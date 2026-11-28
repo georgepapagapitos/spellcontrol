@@ -327,12 +327,17 @@ let schemaName: string;
 describe('ingestCombos (db)', () => {
   beforeAll(async () => {
     schemaName = `t_${crypto.randomBytes(6).toString('hex')}`;
-    pool = new Pool({ connectionString: testDatabaseUrl(), max: 4 });
-    await pool.query(`CREATE SCHEMA IF NOT EXISTS ${schemaName}`);
-    pool.on('connect', (client) => {
-      client.query(`SET search_path TO ${schemaName}`).catch(() => {});
+    const bootstrap = new Pool({ connectionString: testDatabaseUrl(), max: 1 });
+    await bootstrap.query(`CREATE SCHEMA IF NOT EXISTS ${schemaName}`);
+    await bootstrap.end();
+    // search_path as a startup option, not a SET on 'connect': the ingest now
+    // uses several connections, and a query can beat a racing SET to one
+    // (see createTestEnv in test-helpers.ts).
+    pool = new Pool({
+      connectionString: testDatabaseUrl(),
+      max: 4,
+      options: `-c search_path=${schemaName}`,
     });
-    await pool.query(`SET search_path TO ${schemaName}`);
     await pool.query(`
       CREATE TABLE combos (
         id TEXT PRIMARY KEY,
@@ -421,7 +426,7 @@ describe('ingestCombos (db)', () => {
 
   it('accepts an AsyncIterable source (streaming path) and inserts in batches', async () => {
     // Far more variants than FLUSH_AT (500) to exercise multiple flushes
-    // within a single transaction.
+    // into the staging tables before the swap.
     const TOTAL = 1200;
     async function* gen(): AsyncIterable<unknown> {
       for (let i = 0; i < TOTAL; i++) {
@@ -513,6 +518,14 @@ describe('ingestCombos (db)', () => {
   it('bracketTag B variant is excluded from ingest (skipped)', async () => {
     const result = await ingestCombos([
       {
+        id: 'tag-b-sibling',
+        identity: 'U',
+        uses: [{ card: { name: 'Card E', oracleId: 'xe' } }],
+        produces: [{ feature: { name: 'Win the game' } }],
+        legalities: { commander: true },
+        popularity: 1,
+      },
+      {
         id: 'tag-b',
         identity: 'UB',
         uses: [{ card: { name: 'Card C', oracleId: 'xc' } }],
@@ -523,6 +536,7 @@ describe('ingestCombos (db)', () => {
       },
     ]);
     expect(result.skipped).toBe(1);
+    expect(result.written).toBe(1);
     const row = await pool.query("SELECT * FROM combos WHERE id = 'tag-b'");
     expect(row.rows).toHaveLength(0);
   });

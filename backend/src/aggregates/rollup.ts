@@ -287,10 +287,11 @@ export interface RollupResult {
  * from every currently-PUBLIC deck. Idempotent — running twice back-to-back
  * with an unchanged deck_publications table yields the same final state.
  *
- * Mirrors combos/ingest.ts's `ingestCombos` shape: one unbounded read (no
- * chunking on the read side — this is our own small, slow-growing table, not
- * combos' external ~100MB feed; chunk only if it ever becomes a real
- * dataset), then a TRUNCATE + chunked-insert inside one db.transaction() so
+ * Shaped like combos/ingest.ts's `ingestCombos` before E1123 (which now
+ * stages the feed and swaps tables, since its source is a slow download): one
+ * unbounded read (no chunking on the read side — this is our own small,
+ * slow-growing table, not combos' external ~100MB feed; chunk only if it ever
+ * becomes a real dataset), then a TRUNCATE + chunked-insert inside one db.transaction() so
  * readers racing the commit see either the pre- or post-state, never a
  * partial rebuild. TRUNCATE order is child-first (commander_card_inclusion,
  * then commander_stats CASCADE) — reversing it fails every run, since

@@ -6,9 +6,21 @@ import { sql } from 'drizzle-orm';
 import jsonParser from 'stream-json';
 import streamArray from 'stream-json/streamers/stream-array.js';
 import { getDb } from '../db';
-import { combos, comboCards, comboIngestRuns } from '../db/schema';
+import { comboIngestRuns } from '../db/schema';
 import { SCRYFALL_USER_AGENT } from '../scryfall';
 import { pipeForwardingErrors } from '../stream-utils';
+import {
+  acquireIngestLock,
+  analyzeStaging,
+  ComboIngestBusyError,
+  createStaging,
+  dropStaging,
+  insertStagingRows,
+  swapStaging,
+  type SwapOptions,
+} from './swap';
+
+export { ComboIngestBusyError } from './swap';
 
 const SPELLBOOK_BULK_URL = 'https://json.commanderspellbook.com/variants.json';
 
@@ -417,93 +429,85 @@ async function* asAsync<T>(items: Iterable<T> | AsyncIterable<T>): AsyncIterable
  * same final state.
  *
  * Streams the source iterable, parses one variant at a time, and flushes
- * every FLUSH_AT combos to Postgres inside one transaction. Peak memory is
- * bounded by FLUSH_AT (a few MB) regardless of how many variants come
- * through — historically a single `await response.json()` would balloon to
- * 200+ MB and OOM small containers.
+ * every FLUSH_AT combos into staging tables. Peak memory is bounded by
+ * FLUSH_AT (a few MB) regardless of how many variants come through —
+ * historically a single `await response.json()` would balloon to 200+ MB and
+ * OOM small containers.
  *
- * The transaction wraps a TRUNCATE + chunked inserts. Either the whole
- * replacement commits or the previous dataset stays intact, and no reader sees
- * a partial dataset. But readers do not see the old dataset meanwhile: TRUNCATE
- * takes an ACCESS EXCLUSIVE lock on `combos` and `combo_cards` that is held to
- * the commit, and the source here is the streamed Spellbook feed, so every
- * query on those tables BLOCKS for the whole download, each holding a pool
- * connection. With the pool's connect timeout (db/pool-config.ts), once those
- * blocked readers take every slot an unrelated request fails after 10 s
- * instead of queueing.
+ * The live `combos` / `combo_cards` are not locked while the feed downloads:
+ * the rows go into `combos_next` / `combo_cards_next`, and only once the whole
+ * feed is in does one short transaction swap them into place (combos/swap.ts).
+ * Readers see the previous dataset until that commit and the new one after it,
+ * never an empty or partial one. A failed or interrupted run leaves the
+ * previous dataset in place, and so does a feed that yields no combos.
+ *
+ * Throws ComboIngestBusyError, without writing anything, when another ingest
+ * is already running.
  */
 export async function ingestCombos(
-  source: Iterable<unknown> | AsyncIterable<unknown>
+  source: Iterable<unknown> | AsyncIterable<unknown>,
+  swapOptions: SwapOptions = {}
 ): Promise<IngestResult> {
+  const lock = await acquireIngestLock();
+  if (!lock) throw new ComboIngestBusyError();
+
   const runId = crypto.randomUUID();
   const startedAt = Date.now();
   const db = getDb();
-
-  await db.insert(comboIngestRuns).values({
-    id: runId,
-    startedAt,
-    finishedAt: null,
-    combosWritten: null,
-    source: 'spellbook-bulk',
-    error: null,
-  });
 
   let written = 0;
   let skipped = 0;
   let lastError: string | null = null;
 
   try {
-    await db.transaction(async (tx) => {
-      await tx.execute(sql`TRUNCATE TABLE combo_cards`);
-      await tx.execute(sql`TRUNCATE TABLE combos CASCADE`);
+    await db.insert(comboIngestRuns).values({
+      id: runId,
+      startedAt,
+      finishedAt: null,
+      combosWritten: null,
+      source: 'spellbook-bulk',
+      error: null,
+    });
+
+    try {
+      await createStaging();
 
       let queue: ParsedCombo[] = [];
 
       const flush = async () => {
         if (queue.length === 0) return;
         // Insert combos first so the FK from combo_cards has a target.
-        await tx.insert(combos).values(
+        await insertStagingRows(
+          'combos',
           queue.map((p) => ({
             id: p.id,
             identity: p.identity,
             produces: p.produces,
             prerequisites: p.prerequisites,
             description: p.description,
-            manaNeeded: p.manaNeeded,
+            mana_needed: p.manaNeeded,
             popularity: p.popularity,
             legalities: p.legalities,
-            cardCount: p.cardCount,
+            card_count: p.cardCount,
             bracket: p.bracket,
-            bracketTag: p.bracketTag ?? null,
+            bracket_tag: p.bracketTag ?? null,
             templates: p.templates,
-            templateQueries: p.templateQueries,
-            updatedAt: startedAt,
+            template_queries: p.templateQueries,
+            updated_at: startedAt,
           }))
         );
-        const cardRows: Array<{
-          comboId: string;
-          oracleId: string;
-          cardName: string;
-          quantity: number;
-          position: number;
-        }> = [];
-        for (const p of queue) {
-          for (const c of p.cards) {
-            cardRows.push({
-              comboId: p.id,
-              oracleId: c.oracleId,
-              cardName: c.cardName,
+        await insertStagingRows(
+          'combo_cards',
+          queue.flatMap((p) =>
+            p.cards.map((c) => ({
+              combo_id: p.id,
+              oracle_id: c.oracleId,
+              card_name: c.cardName,
               quantity: c.quantity,
               position: c.position,
-            });
-          }
-        }
-        if (cardRows.length > 0) {
-          // The card-rows-per-flush count is bounded (FLUSH_AT × max ~10
-          // cards) so we can insert in one go without hitting Postgres's
-          // 65535-parameter ceiling. ~5000 rows × 4 cols = 20000 params.
-          await tx.insert(comboCards).values(cardRows);
-        }
+            }))
+          )
+        );
         written += queue.length;
         queue = [];
       };
@@ -530,19 +534,30 @@ export async function ingestCombos(
         }
       }
       await flush();
-    });
-  } catch (err) {
-    lastError = err instanceof Error ? err.message : String(err);
-    throw err;
+
+      if (written === 0) {
+        throw new Error('the feed yielded no combos; keeping the current dataset');
+      }
+      await analyzeStaging();
+      await swapStaging(written, swapOptions);
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : String(err);
+      await dropStaging().catch((dropErr: unknown) => {
+        logger.warn('[combos] could not drop the staging tables after a failed ingest:', dropErr);
+      });
+      throw err;
+    } finally {
+      await db
+        .update(comboIngestRuns)
+        .set({
+          finishedAt: Date.now(),
+          combosWritten: written,
+          error: lastError,
+        })
+        .where(sql`id = ${runId}`);
+    }
   } finally {
-    await db
-      .update(comboIngestRuns)
-      .set({
-        finishedAt: Date.now(),
-        combosWritten: written,
-        error: lastError,
-      })
-      .where(sql`id = ${runId}`);
+    await lock.release();
   }
 
   return { written, skipped, runId };
@@ -560,6 +575,10 @@ export async function runScheduledIngest(): Promise<void> {
       `[combos] scheduled ingest done — wrote ${result.written}, skipped ${result.skipped}`
     );
   } catch (err) {
+    if (err instanceof ComboIngestBusyError) {
+      logger.info('[combos] skipping scheduled ingest — another ingest is running');
+      return;
+    }
     logger.error('[combos] scheduled ingest failed:', err);
   }
 }

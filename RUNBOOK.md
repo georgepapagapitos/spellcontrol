@@ -40,6 +40,7 @@ output may differ. Check it the first time you use it, and correct this file.
   "Database unreachable"). It does not go back to `false` when the database drops
   out later, so `true` is not proof the database is up now. (Not observed in
   production: the sample above with `dbReady` was written from the code.)
+
 - A failing check never restarts or replaces the machine. Fly's proxy stops
   routing to it until the check passes again, and that is all (Fly's health-check
   docs: a failing check "won't cause the Machine to restart or stop").
@@ -242,8 +243,8 @@ remain, and each leaves a different trace:
   ("the database schema never became ready"). Roll back. The two boot backfills
   and the admin promotion run after the schema and do not hold routes closed. A
   backfill that fails logs `[game-results] backfill from user_games failed; will
-  retry next boot` or `[publications] color backfill failed; will retry next
-  boot` and does exactly that: it is tried once per boot. Only a failure before
+retry next boot` or `[publications] color backfill failed; will retry next
+boot` and does exactly that: it is tried once per boot. Only a failure before
   it starts (its `app_migrations` check) and a failed admin promotion are
   retried within the boot, logged as `[boot] <step> failed (attempt <n>)`.
 - `[server] listen failed - exiting so the platform can restart:`. The port is
@@ -491,12 +492,19 @@ the whole site down (an exit loop on a refused connection, a process that never
 listens on a black-holed one). Do not roll back across E1120 during an outage.
 
 The same 10 s also limits how long a request waits for a free pool connection
-(the pool has 10). During the nightly combo ingest, which holds a lock on the
-combo tables while it streams the Spellbook feed (`backend/src/combos/ingest.ts`),
-requests that read combos block and each keeps a connection; once all ten are
-taken, other requests fail after 10 s instead of waiting. Look for
-`timeout exceeded when trying to connect` near `[combos] starting scheduled
-ingest` in the logs. (Not observed in production.)
+(the pool has 10). Requests blocked on a lock keep their connections, and once
+all ten are taken, other requests fail after 10 s instead of waiting. The log
+text is `timeout exceeded when trying to connect`. Until E1123 the combo ingest
+caused this: it held a lock on the combo tables for the whole Spellbook download
+(about 2 to 6 minutes per run). It now loads `combos_next` / `combo_cards_next`
+and swaps them in with a short transaction that waits at most 2 s per attempt for
+readers (`backend/src/combos/swap.ts`). A good run logs `[combos] swapped in the
+new dataset (attempt N, M ms)`. A run that cannot get the lock logs `swap attempt
+N waited … retrying` and, after five attempts, fails with `swap gave up`; the
+previous dataset stays live and the next boot or daily tick tries again. A second
+ingest started while one runs (the admin refresh, the CLI script) is turned away:
+`skipping scheduled ingest — another ingest is running`, or a 409 from
+`POST /api/combos/admin/refresh`.
 
 Restart only if the database has been answering for a few minutes and queries
 still fail: `flyctl machine restart <machine id> --app spellcontrol-api`.

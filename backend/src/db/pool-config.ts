@@ -13,10 +13,11 @@
  * - A request waiting for a free slot when all `DB_POOL_MAX` connections are
  *   checked out (pg-pool applies the same option there). Before this a request
  *   queued until a slot freed; now it fails after 10 s. That matters while a
- *   long transaction holds a lock other requests block on: the combo ingest's
- *   TRUNCATE is held while it streams the Spellbook feed (combos/ingest.ts), so
- *   readers of `combos` pile up holding slots, and once all ten are taken an
- *   unrelated request fails at 10 s instead of waiting for the commit.
+ *   long transaction holds a lock other requests block on, because the blocked
+ *   requests keep their slots. The combo ingest used to be one: its TRUNCATE
+ *   was held while it streamed the Spellbook feed. Since E1123 it loads staging
+ *   tables and swaps them in with a short, `lock_timeout`-bounded transaction
+ *   (combos/swap.ts), so combo readers wait at most a couple of seconds.
  *
  * `PG_CONNECT_TIMEOUT_MS` overrides the timeout (the boot test uses 3 s).
  */

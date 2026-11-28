@@ -8,7 +8,7 @@ import { requireAuth, requireAdmin } from '../auth';
 import { getDb } from '../db';
 import { combos, comboCards, comboIngestRuns } from '../db/schema';
 import { matchCombos, type ComboInput } from '../combos/match';
-import { ingestCombos, streamSpellbookVariants } from '../combos/ingest';
+import { ComboIngestBusyError, ingestCombos, streamSpellbookVariants } from '../combos/ingest';
 
 export const combosRouter: Router = Router();
 
@@ -357,6 +357,10 @@ combosRouter.post(
       const result = await ingestCombos(streamSpellbookVariants());
       res.json(result);
     } catch (err) {
+      if (err instanceof ComboIngestBusyError) {
+        res.status(409).json({ error: 'A combo refresh is already running.' });
+        return;
+      }
       logger.error('[combos] admin refresh failed:', err);
       const message = errorMessage(err);
       res.status(500).json({ error: `Refresh failed: ${message}` });
