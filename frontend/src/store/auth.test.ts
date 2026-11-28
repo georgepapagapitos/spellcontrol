@@ -537,11 +537,18 @@ describe('logout', () => {
     vi.spyOn(authApi, 'logout').mockResolvedValue();
     vi.spyOn(sync, 'stopSyncAndWipeLocal').mockRejectedValue(new Error('IDB blocked'));
     const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {});
+    const show = vi.spyOn(toast, 'show');
     await expect(useAuth.getState().logout()).resolves.toEqual({ ok: true });
     expect(useAuth.getState().status).toBe('guest');
     expect(useAuth.getState().user).toBeNull();
     expect(localStorage.getItem('spellcontrol:auth-user')).toBeNull();
     expect(errorSpy).toHaveBeenCalled();
+    // Says plainly that something may be left, and how to finish clearing it.
+    expect(show).toHaveBeenCalledWith({
+      message:
+        "Signed out, but some of this account's data may still be on this device. Reload to finish clearing it.",
+      tone: 'error',
+    });
   });
 
   it('a second call while one runs shares the first instead of starting another', async () => {

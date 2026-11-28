@@ -388,8 +388,15 @@ export const useAuth = create<AuthState>((set, get) => {
         } catch (err) {
           // The server already ended the session, so this device is signed
           // out whatever the local cleanup managed. Staying "signed in" here
-          // would show an account with no cookie behind it.
+          // would show an account with no cookie behind it. The sync layer
+          // still cleared what it could and marked the rest to retry before
+          // anything is read again, so say what is left and how to finish.
           logger.error('[auth] local wipe failed after the server signed out:', err);
+          toast.show({
+            message:
+              "Signed out, but some of this account's data may still be on this device. Reload to finish clearing it.",
+            tone: 'error',
+          });
         }
         storeUser(null);
         set({ user: null, status: 'guest', error: null, profile: null });

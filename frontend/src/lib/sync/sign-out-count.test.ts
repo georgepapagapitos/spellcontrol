@@ -2,8 +2,10 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// What sign-out reads before it wipes the device (E1124): the count must be
-// fresh, must say when it can't be read, and an in-flight push must show.
+// What sign-out relies on in the sync layer (E1124): the count it reads before
+// wiping must be fresh, must say when it can't be read, and an in-flight push
+// must show; a wipe that fails part-way must still clear what it can, and the
+// rest must be retried before anything is read back off the device.
 vi.mock('@/lib/account/auth-api', () => ({
   pullSync: vi.fn(),
   pushSync: vi.fn(),
@@ -14,6 +16,7 @@ import {
   _setAutoPushEnabledForTests,
   countPendingNow,
   getPendingCount,
+  hydrateLocal,
   isWebPushActive,
   recordUpsert,
   startSync,
@@ -22,6 +25,11 @@ import {
 import { pullSync, pushSync } from '@/lib/account/auth-api';
 import * as estore from './entity-store';
 import * as queue from './mutation-queue';
+import { useCollectionStore } from '@/store/collection';
+
+const WIPE_PENDING_KEY = 'spellcontrol-sync-wipe-pending';
+const OWNER_KEY = 'spellcontrol-sync-owner';
+const LEFTOVER = { id: 'b-left', data: { id: 'b-left', name: 'Theirs' }, rev: 4, deletedAt: null };
 
 const mockPull = pullSync as unknown as ReturnType<typeof vi.fn>;
 const mockPush = pushSync as unknown as ReturnType<typeof vi.fn>;
@@ -76,5 +84,50 @@ describe('isWebPushActive', () => {
     release();
     await write;
     expect(isWebPushActive()).toBe(false);
+  });
+});
+
+describe('a local wipe that fails part-way', () => {
+  it('still clears the in-memory stores and owner, sets the marker, and throws', async () => {
+    await estore.putMany('binder', [LEFTOVER]);
+    await hydrateLocal();
+    expect(useCollectionStore.getState().binders.map((b) => b.id)).toEqual(['b-left']);
+    // The FIRST step fails; every later one must still run.
+    vi.spyOn(queue, 'clear').mockRejectedValueOnce(new Error('IDB blocked'));
+    await expect(stopSyncAndWipeLocal()).rejects.toThrow();
+    expect(await estore.getById('binder', 'b-left')).toBeUndefined();
+    expect(useCollectionStore.getState().binders).toEqual([]);
+    expect(localStorage.getItem(OWNER_KEY)).toBeNull();
+    expect(localStorage.getItem(WIPE_PENDING_KEY)).not.toBeNull();
+  });
+
+  it('the next boot finishes the wipe before hydrating, then clears the marker', async () => {
+    await estore.putMany('binder', [LEFTOVER]);
+    vi.spyOn(estore, 'wipeAll').mockRejectedValueOnce(new Error('IDB blocked'));
+    await expect(stopSyncAndWipeLocal()).rejects.toThrow();
+    await hydrateLocal();
+    expect(useCollectionStore.getState().binders).toEqual([]);
+    expect(await estore.getById('binder', 'b-left')).toBeUndefined();
+    expect(localStorage.getItem(WIPE_PENDING_KEY)).toBeNull();
+  });
+
+  it('keeps the marker and shows nothing when the retry fails too', async () => {
+    await estore.putMany('binder', [LEFTOVER]);
+    vi.spyOn(estore, 'wipeAll').mockRejectedValue(new Error('IDB blocked'));
+    await expect(stopSyncAndWipeLocal()).rejects.toThrow();
+    await hydrateLocal();
+    expect(localStorage.getItem(WIPE_PENDING_KEY)).not.toBeNull();
+    // The previous account's row stays unread rather than shown to a guest.
+    expect(useCollectionStore.getState().binders).toEqual([]);
+  });
+
+  it('a sign-in with the marker set retries the wipe through the owner-mismatch path', async () => {
+    await estore.putMany('binder', [LEFTOVER]);
+    vi.spyOn(estore, 'wipeAll').mockRejectedValueOnce(new Error('IDB blocked'));
+    await expect(stopSyncAndWipeLocal()).rejects.toThrow();
+    await startSync('user-2');
+    expect(await estore.getById('binder', 'b-left')).toBeUndefined();
+    expect(localStorage.getItem(WIPE_PENDING_KEY)).toBeNull();
+    expect(useCollectionStore.getState().binders).toEqual([]);
   });
 });

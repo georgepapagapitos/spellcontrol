@@ -776,6 +776,13 @@ reasoning that picked each over its alternatives:
     is httpOnly, so a local-only sign-out would be undone by the next `/me`,
     which on a shared device means someone who thinks they left is still
     signed in.
+  - **If the server confirmed but this device couldn't be fully cleared**
+    (a blocked IndexedDB), the person is still shown signed out, since the
+    session is gone. The screen holds none of the account's data, and an
+    error toast says "Signed out, but some of this account's data may still
+    be on this device. Reload to finish clearing it." The wipe is retried
+    before anything is read back off the device, on the next load or
+    sign-in, and the guest view stays empty until it succeeds.
 
   A sign-out the server started (an expired session, account deletion)
   never goes through this flow and never asks.

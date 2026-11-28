@@ -12,8 +12,7 @@ import {
 } from '@/lib/account/auth-api';
 import * as queue from './mutation-queue';
 import * as estore from './entity-store';
-import { clearAnalysisCache } from '@/lib/deck-analysis/deck-analysis-cache';
-import { clearMovers, clearValueHistory } from '@/lib/collection/value-history';
+import { isWipePending, wipePersistent } from './local-wipe';
 import type { EntityKind } from './entity-store';
 import { applyPrices, setPrices, priceKey } from '@/lib/collection/card-prices';
 import { freshenCollectionImages, freshenDeckImages } from '@/lib/cards/card-image-versions';
@@ -395,6 +394,12 @@ function clearOwner(): void {
  * and their data lives only in this device's IDB until they later sign in.
  */
 export async function hydrateLocal(): Promise<void> {
+  // A sign-out whose wipe failed left the last account's rows behind: finish
+  // that first, and if it still fails show nothing rather than those rows.
+  if (isWipePending() && !(await wipePersistent())) {
+    await resetInMemoryStores();
+    return;
+  }
   loadCursor();
   await estore.deleteLegacyDatabasesOnce();
   await rehydrateStoresFromIdb();
@@ -412,9 +417,10 @@ export async function startSync(userId?: string): Promise<void> {
 
   if (userId) {
     const prior = loadOwner();
-    if (prior && prior !== userId) {
-      // Different user is signing in on this device. Wipe local first so we
-      // don't contaminate their account with the prior user's mutations.
+    if (isWipePending() || (prior && prior !== userId)) {
+      // Different user is signing in on this device, or an earlier wipe never
+      // finished. Wipe local first so we don't contaminate their account with
+      // the prior user's mutations. Throws (marker kept) if it fails again.
       await stopSyncAndWipeLocalInternal();
     }
     saveOwner(userId);
@@ -450,21 +456,16 @@ export async function startSync(userId?: string): Promise<void> {
  */
 export async function stopSyncAndWipeLocal(): Promise<void> {
   detachLifecycleListeners();
-  await stopSyncAndWipeLocalInternal();
-  syncedState = 'idle';
-  emit();
+  try {
+    await stopSyncAndWipeLocalInternal();
+  } finally {
+    syncedState = 'idle';
+    emit();
+  }
 }
 
 async function stopSyncAndWipeLocalInternal(): Promise<void> {
-  await queue.clear();
-  await estore.wipeAll();
-  // The device's copy of each deck's analysis names the account's cards.
-  await clearAnalysisCache();
-  // So do the value log and its movers: without this the next account to sign
-  // in on this device is greeted with the last one's collection value, trend
-  // and price movers. Best effort, like the log's writes: a blocked IndexedDB
-  // must not stop a logout.
-  await Promise.all([clearValueHistory(), clearMovers()]).catch(() => {});
+  const wiped = await wipePersistent();
   clearCursor();
   clearOwner();
   currentOwnerId = null;
@@ -480,6 +481,8 @@ async function stopSyncAndWipeLocalInternal(): Promise<void> {
   pushProgress = null;
   // Reset in-memory stores. Imported here to avoid a top-level cycle.
   await resetInMemoryStores();
+  // The caller still learns of it: on sign-out it says what may be left.
+  if (!wiped) throw new Error('[sync] local wipe incomplete; retried before the next hydrate');
 }
 
 /**
