@@ -502,6 +502,30 @@ describe('logout', () => {
     }
   });
 
+  it('a count that hangs counts as unknown after the deadline, and asks', async () => {
+    vi.useFakeTimers();
+    try {
+      signedInAsEve();
+      cleanDevice();
+      let finish!: (n: number) => void;
+      vi.spyOn(sync, 'countUnsavedOnDevice').mockImplementation(
+        () => new Promise<number>((resolve) => (finish = resolve))
+      );
+      const logoutSpy = vi.spyOn(authApi, 'logout').mockResolvedValue();
+      let settled: unknown;
+      void useAuth
+        .getState()
+        .logout()
+        .then((r) => (settled = r));
+      await vi.advanceTimersByTimeAsync(SIGN_OUT_FLUSH_WAIT_MS);
+      await vi.waitFor(() => expect(settled).toEqual({ ok: false, unsynced: null }));
+      expect(logoutSpy).not.toHaveBeenCalled();
+      finish(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('after the person chose to discard, wipes only once the server confirmed', async () => {
     signedInAsEve();
     const order: string[] = [];

@@ -44,7 +44,7 @@ function storeUser(user: AuthUser | null): void {
 export type LogoutResult =
   { ok: true } | { ok: false; unsynced: number | null } | { ok: false; error: string };
 
-/** How long sign-out waits for the last save before asking instead. */
+/** How long sign-out waits for the last save, then for the count, before asking instead. */
 export const SIGN_OUT_FLUSH_WAIT_MS = 10_000;
 
 /**
@@ -76,17 +76,15 @@ async function wipeAfterServerSignOut(): Promise<void> {
   }
 }
 
-/** Resolves with whether `work` settled before `ms` ran out. Never rejects. */
-function settlesWithin(work: Promise<unknown>, ms: number): Promise<boolean> {
+const TIMED_OUT = Symbol('timed out');
+
+/** `work`'s result, or TIMED_OUT once `ms` runs out. A rejection passes through. */
+function within<T>(work: Promise<T>, ms: number): Promise<T | typeof TIMED_OUT> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<boolean>((resolve) => {
-    timer = setTimeout(() => resolve(false), ms);
+  const deadline = new Promise<typeof TIMED_OUT>((resolve) => {
+    timer = setTimeout(() => resolve(TIMED_OUT), ms);
   });
-  const done = work.then(
-    () => true,
-    () => true
-  );
-  return Promise.race([done, deadline]).finally(() => clearTimeout(timer));
+  return Promise.race([work, deadline]).finally(() => clearTimeout(timer));
 }
 
 interface AuthState {
@@ -376,11 +374,17 @@ export const useAuth = create<AuthState>((set, get) => {
           // doesn't have. Bounded, so a stalled connection or a big import
           // still draining gets the person a question instead of a spinner.
           // The push itself keeps running; only this wait stops.
-          const settled = await settlesWithin(flushSync(), SIGN_OUT_FLUSH_WAIT_MS);
+          const flushed = await within(
+            flushSync().catch(() => undefined),
+            SIGN_OUT_FLUSH_WAIT_MS
+          );
+          const settled = flushed !== TIMED_OUT;
           let unsynced: number | null;
           try {
-            // Every tab's local-only rows, not just this one's.
-            unsynced = await countUnsavedOnDevice();
+            // Every tab's local-only rows, not just this one's. Bounded too: a
+            // read that hangs counts as unknown, and the person is asked.
+            const counted = await within(countUnsavedOnDevice(), SIGN_OUT_FLUSH_WAIT_MS);
+            unsynced = counted === TIMED_OUT ? null : counted;
           } catch (err) {
             logger.warn('[auth] could not count unsaved changes before sign-out:', err);
             unsynced = null;

@@ -102,6 +102,23 @@ describe('a push still in flight when the device is wiped', () => {
     expect(hasSyncError()).toBe(false);
   });
 
+  it("a wipe that lands during the failed push's own restore stops it before the toast", async () => {
+    await estore.putMany('binder', [
+      { id: 'b-3', data: { id: 'b-3', name: 'Theirs' }, rev: 3, deletedAt: null },
+    ]);
+    mockPush.mockRejectedValueOnce(new Error('server error'));
+    // The restore's write is where the wipe lands (sign-out pressed just then).
+    const realPutMany = estore.putMany;
+    vi.spyOn(estore, 'putMany').mockImplementationOnce(async (kind, rows) => {
+      await realPutMany(kind, rows);
+      await stopSyncAndWipeLocal();
+    });
+    await recordDelete('binder', 'b-3');
+    expect(useToastsStore.getState().toasts).toEqual([]);
+    expect(hasSyncError()).toBe(false);
+    expect(useCollectionStore.getState().binders).toEqual([]);
+  });
+
   it('a success that carries a conflict writes nothing', async () => {
     const push = heldPush();
     const write = recordUpsert('deck', 'd-1', { id: 'd-1', name: 'Mine', cards: [] });

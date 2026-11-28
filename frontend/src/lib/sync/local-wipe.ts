@@ -3,7 +3,7 @@ import * as queue from './mutation-queue';
 import * as estore from './entity-store';
 import { clearAnalysisCache } from '@/lib/deck-analysis/deck-analysis-cache';
 import { clearMovers, clearValueHistory } from '@/lib/collection/value-history';
-import { toast } from '@/store/toasts';
+import { toast, useToastsStore } from '@/store/toasts';
 
 /**
  * Set while a local wipe hasn't finished (a blocked IndexedDB, say), so the
@@ -44,7 +44,8 @@ function reportWipe(ok: boolean): void {
     noticeId = null;
     return;
   }
-  if (noticeId) return;
+  // Still up? The person may have dismissed it, or newer toasts shed it.
+  if (noticeId && useToastsStore.getState().toasts.some((t) => t.id === noticeId)) return;
   noticeId = toast.show({
     message: "This device's saved data couldn't be cleared. Changes made now won't be kept.",
     tone: 'error',

@@ -407,9 +407,17 @@ export async function hydrateLocal(): Promise<void> {
   // that first, and if it still fails show nothing rather than those rows.
   // Only the account stores are settled empty; the guest's own device state
   // (a working cube, preferences) is not the last account's and stays.
-  if (isWipePending() && !(await wipePersistent())) {
-    await emptyAccountStores();
-    return;
+  if (isWipePending()) {
+    if (!(await wipePersistent())) {
+      await emptyAccountStores();
+      return;
+    }
+    // Recovered: finish what the failed wipe skipped, so the guest starts on
+    // a device that holds nothing of the last account. Without the owner key
+    // cleared, signing in to another account would wipe the guest's work.
+    clearCursor();
+    clearOwner();
+    await resetInMemoryStores();
   }
   loadCursor();
   await estore.deleteLegacyDatabasesOnce();
@@ -1029,7 +1037,7 @@ async function pull(): Promise<void> {
       appliedAny = appliedAny || again.appliedAny;
     }
 
-    if (appliedAny) await rehydrateStoresFromIdb();
+    if (appliedAny) await rehydrateStoresFromIdb(epoch);
     broadcastCursor();
     pullError = false;
     recomputeError();
@@ -1366,8 +1374,13 @@ async function webPushInner(
       restoreByKind.set(m.kind, arr);
       reverted++;
     }
-    for (const [kind, rows] of restoreByKind) await estore.putMany(kind, rows);
-    if (reverted > 0) await rehydrateStoresFromIdb();
+    for (const [kind, rows] of restoreByKind) {
+      if (isStale(epoch)) return;
+      await estore.putMany(kind, rows);
+    }
+    if (reverted > 0) await rehydrateStoresFromIdb(epoch);
+    // A wipe can land during the restore above: then there is nothing to say.
+    if (isStale(epoch)) return;
     const offline = typeof navigator !== 'undefined' && !navigator.onLine;
     // 413 is the account's storage cap: the server's message says what to do,
     // and a Retry would only hit the same wall.
@@ -1686,7 +1699,7 @@ async function applyServerRows(
   }
 
   if (hydrationSuspendDepth === 0) {
-    await rehydrateStoresFromIdb();
+    await rehydrateStoresFromIdb(epoch);
   }
 }
 
@@ -1909,8 +1922,9 @@ function liveData(rows: estore.StoredRow[]): AnyRecord[] {
  * Late-imports the stores to break a circular dependency (stores import this
  * module for the persist helpers).
  */
-async function rehydrateStoresFromIdb(): Promise<void> {
-  const epoch = currentWipeEpoch();
+/** `epoch`: the caller's captured generation, so a stale caller hydrates nothing. */
+async function rehydrateStoresFromIdb(epoch = currentWipeEpoch()): Promise<void> {
+  if (isStale(epoch)) return;
   // One-time: fold any pre-sync localStorage cubes into IDB BEFORE we read it,
   // so they're part of the hydrated set (no flash, and guests — who have no pull
   // to restore them — don't lose them). Idempotent + self-disabling.
@@ -1930,16 +1944,17 @@ async function rehydrateStoresFromIdb(): Promise<void> {
   // Note the rows still at rev 0 while they are in hand (see
   // hydratedUnsyncedIds) — the same rows a separate scan would have re-read.
   const unsynced = new Set<string>();
-  const byKind: Array<[EntityKind, estore.StoredRow[]]> = [
-    ['card', cards],
-    ['import', imports],
-    ['list', lists],
-    ['binder', binders],
-    ['deck', decks],
-    ['cube', cubes],
-  ];
-  for (const [kind, rows] of byKind) {
-    for (const r of rows) if (r.rev <= 0) unsynced.add(`${kind}:${r.id}`);
+  // Typed by SYNCED_KINDS, so a kind added there must be read here too.
+  const byKind: Record<estore.SyncedKind, estore.StoredRow[]> = {
+    card: cards,
+    import: imports,
+    list: lists,
+    binder: binders,
+    deck: decks,
+    cube: cubes,
+  };
+  for (const kind of estore.SYNCED_KINDS) {
+    for (const r of byKind[kind]) if (estore.isLocalOnly(r)) unsynced.add(`${kind}:${r.id}`);
   }
   hydratedUnsyncedIds = unsynced;
 

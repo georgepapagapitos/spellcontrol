@@ -16,6 +16,7 @@ import {
   _setAutoPushEnabledForTests,
   countPendingNow,
   countUnsavedOnDevice,
+  flushSync,
   getPendingCount,
   hydrateLocal,
   isWebPushActive,
@@ -97,6 +98,26 @@ describe('countUnsavedOnDevice', () => {
     ]);
     await expect(countPendingNow()).resolves.toBe(0);
     await expect(countUnsavedOnDevice()).resolves.toBe(1);
+  });
+
+  it('does not count the rev-0 tombstone a rejected brand-new copy leaves behind', async () => {
+    // The server rejects a new copy (its printing group changed elsewhere)
+    // and has no row for it: serverRev 0, serverData null. The copy is gone,
+    // so nothing is unsaved (review of #3265, reproduced).
+    mockPush.mockResolvedValueOnce({
+      applied: [],
+      conflicts: [{ kind: 'card', id: 'c-new', serverRev: 0, serverData: null }],
+      cursor: 0,
+    });
+    await recordUpsert('card', 'c-new', { copyId: 'c-new', scryfallId: 's1' }, 'imp');
+    await flushSync();
+    expect(await estore.getById('card', 'c-new')).toMatchObject({ rev: 0, data: null });
+    await expect(countUnsavedOnDevice()).resolves.toBe(0);
+  });
+
+  it('does not count a kind the driver never reads back or re-sends', async () => {
+    await estore.putMany('game', [{ id: 'g-old', data: { id: 'g-old' }, rev: 0, deletedAt: null }]);
+    await expect(countUnsavedOnDevice()).resolves.toBe(0);
   });
 
   it('does not count rows the server already has', async () => {
@@ -191,6 +212,51 @@ describe('a local wipe that fails part-way', () => {
     expect(useCollectionStore.getState().binders).toEqual([]);
     expect(useCollectionStore.getState().hydrating).toBe(false);
     expect(localStorage.getItem('spellcontrol-cube')).toBe('{"state":{"size":360}}');
+    expect(noticeToasts()).toHaveLength(1);
+  });
+
+  it('a recovered wipe clears the owner key, so guest work survives a sign-in to another account', async () => {
+    vi.spyOn(estore, 'wipeAll').mockRejectedValueOnce(new Error('IDB blocked'));
+    await expect(stopSyncAndWipeLocal()).rejects.toThrow();
+    // Guest boot: the retry succeeds.
+    await hydrateLocal();
+    expect(localStorage.getItem(OWNER_KEY)).toBeNull();
+    // The guest builds a deck (queued locally), then signs in as someone else.
+    await recordUpsert('deck', 'd-guest', { id: 'd-guest', name: 'Guest deck', cards: [] });
+    expect(await queue.size()).toBe(1);
+    await startSync('user-2');
+    const pushedIds = mockPush.mock.calls.flatMap((c) =>
+      (c[0] as { upserts: Array<{ id: string }> }).upserts.map((u) => u.id)
+    );
+    expect(pushedIds).toContain('d-guest');
+  });
+
+  it("a recovered wipe also clears the last account's device keys", async () => {
+    // A tab that closed mid-wipe: marker, owner and the account's localStorage
+    // keys all still there.
+    await stopSyncAndWipeLocal();
+    await estore.putMany('binder', [LEFTOVER]);
+    localStorage.setItem(WIPE_PENDING_KEY, '1');
+    localStorage.setItem(OWNER_KEY, 'user-1');
+    localStorage.setItem('spellcontrol-cube', '{"state":{"size":360}}');
+    localStorage.setItem('spellcontrol:value-digest-seen', '1');
+    await hydrateLocal();
+    expect(await estore.getById('binder', 'b-left')).toBeUndefined();
+    expect(localStorage.getItem(WIPE_PENDING_KEY)).toBeNull();
+    expect(localStorage.getItem(OWNER_KEY)).toBeNull();
+    // The cube store re-persists its own defaults; the last working cube is gone.
+    expect(localStorage.getItem('spellcontrol-cube') ?? '').not.toContain('"size":360');
+    expect(localStorage.getItem('spellcontrol:value-digest-seen')).toBeNull();
+    expect(useCollectionStore.getState().binders).toEqual([]);
+  });
+
+  it('shows the notice again after the person dismissed it and a later retry fails', async () => {
+    vi.spyOn(estore, 'wipeAll').mockRejectedValue(new Error('IDB blocked'));
+    await expect(stopSyncAndWipeLocal()).rejects.toThrow();
+    const [first] = noticeToasts();
+    useToastsStore.getState().dismiss(first.id);
+    expect(noticeToasts()).toHaveLength(0);
+    await hydrateLocal();
     expect(noticeToasts()).toHaveLength(1);
   });
 
