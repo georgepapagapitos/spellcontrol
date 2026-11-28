@@ -239,6 +239,15 @@ let syncError = false;
 export function getPendingCount(): number {
   return pendingCount;
 }
+/**
+ * The same count as `getPendingCount`, re-read now rather than taken from the
+ * last emit: a failed push refreshes it without waiting. Sign-out asks this
+ * after `flushSync` so it never wipes rows the server doesn't have.
+ */
+export async function countPendingNow(): Promise<number> {
+  await refreshPending();
+  return pendingCount;
+}
 export function isOnline(): boolean {
   return online;
 }

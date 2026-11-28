@@ -1,5 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { register, login, logout, deleteAccount, fetchMe, pullSync, pushSync } from './auth-api';
+import {
+  register,
+  login,
+  logout,
+  LOGOUT_TIMEOUT_MS,
+  deleteAccount,
+  fetchMe,
+  pullSync,
+  pushSync,
+} from './auth-api';
 
 function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
   return new Response(JSON.stringify(body), {
@@ -50,8 +59,47 @@ describe('logout', () => {
     await logout();
     expect(fetchSpy).toHaveBeenCalledWith(
       '/api/auth/logout',
-      expect.objectContaining({ method: 'POST' })
+      expect.objectContaining({ method: 'POST', credentials: 'same-origin' })
     );
+  });
+
+  it('counts a 401 as signed out: the session was already gone', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      jsonResponse({ error: 'Not authenticated.' }, { status: 401 })
+    );
+    await expect(logout()).resolves.toBeUndefined();
+  });
+
+  it('throws on any other non-2xx, so the caller keeps the person signed in', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response('<html>502</html>', { status: 502 })
+    );
+    await expect(logout()).rejects.toMatchObject({ status: 502 });
+  });
+
+  it('throws when the request never reaches the server', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+    await expect(logout()).rejects.toThrow('Failed to fetch');
+  });
+
+  it('gives up after a bounded wait instead of hanging the button', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(
+        (_url, init) =>
+          new Promise((_, reject) => {
+            init?.signal?.addEventListener('abort', () =>
+              reject(new DOMException('aborted', 'AbortError'))
+            );
+          })
+      );
+      const pending = logout();
+      const settled = expect(pending).rejects.toThrow(/took too long/);
+      await vi.advanceTimersByTimeAsync(LOGOUT_TIMEOUT_MS);
+      await settled;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

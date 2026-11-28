@@ -751,6 +751,19 @@ reasoning that picked each over its alternatives:
   Rules, guides, Privacy, Terms and the fan-content notice live in Help &
   about, which on a phone is the only door to the legal pages (the site
   footer is hidden below 1024px).
+- **Sign out shows signed out only once the server says so, and asks only
+  when something would be lost** (E1124). Both doors (the header's account
+  menu and Account's "This device" card) go through `useSignOut`. It saves
+  what it can first. If changes on this device still haven't reached the
+  account, a danger confirm names how many and offers "Stay signed in" or
+  "Sign out anyway". Otherwise there is no confirm, since a synced account
+  loses nothing. The control reads "Signing out…" and is disabled while it
+  runs. If the server doesn't confirm (offline, a 5xx, a timeout), the person
+  stays signed in with everything intact, and an error toast says "Couldn't
+  sign out." plus what to do. The session cookie is httpOnly, so a local-only
+  sign-out would be undone by the next `/me`, which on a shared device means
+  someone who thinks they left is still signed in. A sign-out the server
+  started (an expired session, account deletion) never asks.
 - **The AI row appears only when the backend offers AI.** `YouPage` fetches
   the status once for both the row (On/Off) and the section, and hands it to
   `AiFeaturesSettings`, which no longer fetches for itself.

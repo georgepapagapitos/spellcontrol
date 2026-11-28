@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import * as authApi from '@/lib/account/auth-api';
 import type { AuthUser, Profile } from '@/lib/account/auth-api';
-import { flushSync, stopSyncAndWipeLocal } from '@/lib/sync';
+import { countPendingNow, flushSync, stopSyncAndWipeLocal } from '@/lib/sync';
 import { markEverVisited } from '@/lib/home/first-run';
 import { track } from '@/lib/util/analytics';
 
@@ -33,6 +33,11 @@ function storeUser(user: AuthUser | null): void {
     /* localStorage unavailable — offline identity just won't persist */
   }
 }
+
+export type LogoutResult =
+  { ok: true } | { ok: false; unsynced: number } | { ok: false; error: string };
+
+let logoutInFlight: Promise<LogoutResult> | null = null;
 
 interface AuthState {
   user: AuthUser | null;
@@ -106,7 +111,15 @@ interface AuthState {
     username: string,
     password: string
   ) => Promise<boolean>;
-  logout: () => Promise<void>;
+  /**
+   * Sign this device out, in order: flush, then stop if changes are still
+   * unsaved (`unsynced`, so the caller can ask), then the server call, and
+   * only once the server confirmed it, the local wipe. A failed request
+   * leaves the person signed in with everything intact (`error`). Pass
+   * `discardUnsynced` after the person chose to lose the unsaved changes.
+   * A second call while one runs gets the first one's result.
+   */
+  logout: (opts?: { discardUnsynced?: boolean }) => Promise<LogoutResult>;
   /**
    * Permanently delete the account: hit DELETE /api/auth/me, then tear down
    * sync and wipe the local cache. Resolves to false (and sets `error`) if the
@@ -285,22 +298,40 @@ export const useAuth = create<AuthState>((set) => {
       }
     },
 
-    logout: async () => {
-      // Best-effort flush of any pending writes before tearing down. Failure
-      // is fine — user explicitly chose to leave.
-      try {
-        await flushSync();
-      } catch {
-        /* ignore */
-      }
-      try {
-        await authApi.logout();
-      } catch {
-        /* ignore */
-      }
-      await stopSyncAndWipeLocal();
-      storeUser(null);
-      set({ user: null, status: 'guest', error: null, profile: null });
+    logout: (opts) => {
+      if (logoutInFlight) return logoutInFlight;
+      const run = async (): Promise<LogoutResult> => {
+        if (!opts?.discardUnsynced) {
+          // Last chance to save: the wipe below drops anything the server
+          // doesn't have. A failed flush leaves its rows counted, not lost.
+          try {
+            await flushSync();
+          } catch {
+            /* counted below */
+          }
+          const unsynced = await countPendingNow();
+          if (unsynced > 0) return { ok: false, unsynced };
+        }
+        try {
+          // Resolves only once the server cleared the session cookie (or it
+          // was already gone). Signing out locally while the cookie lives
+          // would let the next /me sign this device straight back in.
+          await authApi.logout();
+        } catch (err) {
+          return {
+            ok: false,
+            error: `Couldn't sign out. ${userMessage(err, 'Check your connection and try again.')}`,
+          };
+        }
+        await stopSyncAndWipeLocal();
+        storeUser(null);
+        set({ user: null, status: 'guest', error: null, profile: null });
+        return { ok: true };
+      };
+      logoutInFlight = run().finally(() => {
+        logoutInFlight = null;
+      });
+      return logoutInFlight;
     },
 
     deleteAccount: async () => {

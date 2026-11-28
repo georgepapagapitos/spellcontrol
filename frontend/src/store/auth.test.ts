@@ -322,23 +322,168 @@ describe('linkGoogleWithPassword', () => {
 });
 
 describe('logout', () => {
-  it('clears user and triggers sync teardown even if API fails', async () => {
+  const EVE = { id: 'u', username: 'eve', role: 'user' as const };
+
+  function signedInAsEve() {
     useAuth.setState({
-      user: { id: 'u', username: 'eve', role: 'user' },
+      user: EVE,
       status: 'authed',
       profile: { ...EMPTY_PROFILE, displayName: 'Eve' },
     });
-    vi.spyOn(authApi, 'logout').mockRejectedValue(new Error('offline'));
+    localStorage.setItem('spellcontrol:auth-user', JSON.stringify(EVE));
+  }
+
+  function expectStillSignedIn() {
+    expect(useAuth.getState().status).toBe('authed');
+    expect(useAuth.getState().user).toEqual(EVE);
+    expect(localStorage.getItem('spellcontrol:auth-user')).not.toBeNull();
+  }
+
+  it('signs out and wipes once the server confirmed it', async () => {
+    signedInAsEve();
     const flushSpy = vi.spyOn(sync, 'flushSync').mockResolvedValue();
+    vi.spyOn(sync, 'countPendingNow').mockResolvedValue(0);
+    vi.spyOn(authApi, 'logout').mockResolvedValue();
     const stopSpy = vi.spyOn(sync, 'stopSyncAndWipeLocal').mockResolvedValue();
-    await useAuth.getState().logout();
+    await expect(useAuth.getState().logout()).resolves.toEqual({ ok: true });
     expect(useAuth.getState().status).toBe('guest');
     expect(useAuth.getState().user).toBeNull();
     // A stale profile must not linger for the next account signed into this
     // session (a mid-session account switch, no page reload).
     expect(useAuth.getState().profile).toBeNull();
+    expect(localStorage.getItem('spellcontrol:auth-user')).toBeNull();
     expect(flushSpy).toHaveBeenCalled();
     expect(stopSpy).toHaveBeenCalled();
+  });
+
+  it('stays signed in with local data intact when the logout request fails', async () => {
+    // The session cookie is httpOnly: if the server never cleared it, the next
+    // /me signs this device straight back in. Showing the guest UI would lie.
+    signedInAsEve();
+    vi.spyOn(sync, 'flushSync').mockResolvedValue();
+    vi.spyOn(sync, 'countPendingNow').mockResolvedValue(0);
+    vi.spyOn(authApi, 'logout').mockRejectedValue(new TypeError('Failed to fetch'));
+    const stopSpy = vi.spyOn(sync, 'stopSyncAndWipeLocal').mockResolvedValue();
+    const result = await useAuth.getState().logout();
+    expect(stopSpy).not.toHaveBeenCalled();
+    expectStillSignedIn();
+    expect(result).toEqual({
+      ok: false,
+      error: "Couldn't sign out. Check your connection and try again.",
+    });
+  });
+
+  it("passes the server's own reason through when it answers with an error", async () => {
+    signedInAsEve();
+    vi.spyOn(sync, 'flushSync').mockResolvedValue();
+    vi.spyOn(sync, 'countPendingNow').mockResolvedValue(0);
+    vi.spyOn(authApi, 'logout').mockRejectedValue(
+      Object.assign(new Error("The server isn't responding right now. Try again in a moment."), {
+        status: 503,
+      })
+    );
+    const stopSpy = vi.spyOn(sync, 'stopSyncAndWipeLocal').mockResolvedValue();
+    const result = await useAuth.getState().logout();
+    expect(result).toEqual({
+      ok: false,
+      error: "Couldn't sign out. The server isn't responding right now. Try again in a moment.",
+    });
+    expect(stopSpy).not.toHaveBeenCalled();
+    expectStillSignedIn();
+  });
+
+  it('stops before the server call when changes are still unsaved after the flush', async () => {
+    signedInAsEve();
+    // The flush's own failure is swallowed by the sync driver; the rows stay
+    // counted, which is what logout reads.
+    vi.spyOn(sync, 'flushSync').mockResolvedValue();
+    vi.spyOn(sync, 'countPendingNow').mockResolvedValue(3);
+    const logoutSpy = vi.spyOn(authApi, 'logout').mockResolvedValue();
+    const stopSpy = vi.spyOn(sync, 'stopSyncAndWipeLocal').mockResolvedValue();
+    const result = await useAuth.getState().logout();
+    // Declining is simply not calling again: nothing was sent, nothing wiped.
+    expect(stopSpy).not.toHaveBeenCalled();
+    expect(logoutSpy).not.toHaveBeenCalled();
+    expectStillSignedIn();
+    expect(result).toEqual({ ok: false, unsynced: 3 });
+  });
+
+  it('counts a thrown flush as unsaved rather than wiping', async () => {
+    signedInAsEve();
+    vi.spyOn(sync, 'flushSync').mockRejectedValue(new Error('IDB blocked'));
+    vi.spyOn(sync, 'countPendingNow').mockResolvedValue(1);
+    const stopSpy = vi.spyOn(sync, 'stopSyncAndWipeLocal').mockResolvedValue();
+    await expect(useAuth.getState().logout()).resolves.toEqual({ ok: false, unsynced: 1 });
+    expect(stopSpy).not.toHaveBeenCalled();
+    expectStillSignedIn();
+  });
+
+  it('after the person chose to discard, wipes only once the server confirmed', async () => {
+    signedInAsEve();
+    const order: string[] = [];
+    const flushSpy = vi.spyOn(sync, 'flushSync').mockResolvedValue();
+    vi.spyOn(sync, 'countPendingNow').mockResolvedValue(3);
+    vi.spyOn(authApi, 'logout').mockImplementation(async () => {
+      order.push('server');
+    });
+    vi.spyOn(sync, 'stopSyncAndWipeLocal').mockImplementation(async () => {
+      order.push('wipe');
+    });
+    await expect(useAuth.getState().logout({ discardUnsynced: true })).resolves.toEqual({
+      ok: true,
+    });
+    expect(order).toEqual(['server', 'wipe']);
+    expect(flushSpy).not.toHaveBeenCalled();
+    expect(useAuth.getState().status).toBe('guest');
+  });
+
+  it('after the person chose to discard, a failed request still wipes nothing', async () => {
+    signedInAsEve();
+    vi.spyOn(authApi, 'logout').mockRejectedValue(new TypeError('Failed to fetch'));
+    const stopSpy = vi.spyOn(sync, 'stopSyncAndWipeLocal').mockResolvedValue();
+    const result = await useAuth.getState().logout({ discardUnsynced: true });
+    expect(result.ok).toBe(false);
+    expect(stopSpy).not.toHaveBeenCalled();
+    expectStillSignedIn();
+  });
+
+  it('a second press while one runs shares the first instead of starting another', async () => {
+    signedInAsEve();
+    vi.spyOn(sync, 'flushSync').mockResolvedValue();
+    vi.spyOn(sync, 'countPendingNow').mockResolvedValue(0);
+    let release!: () => void;
+    const logoutSpy = vi
+      .spyOn(authApi, 'logout')
+      .mockImplementation(() => new Promise<void>((r) => (release = r)));
+    const stopSpy = vi.spyOn(sync, 'stopSyncAndWipeLocal').mockResolvedValue();
+    const first = useAuth.getState().logout();
+    const second = useAuth.getState().logout();
+    await vi.waitFor(() => expect(logoutSpy).toHaveBeenCalledTimes(1));
+    release();
+    await expect(first).resolves.toEqual({ ok: true });
+    await expect(second).resolves.toEqual({ ok: true });
+    expect(logoutSpy).toHaveBeenCalledTimes(1);
+    expect(stopSpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a sign-out the server started', () => {
+  it('a 401 from /me goes to guest with no flush, no ask and no logout request', async () => {
+    localStorage.setItem(
+      'spellcontrol:auth-user',
+      JSON.stringify({ id: 'u1', username: 'alice', role: 'user' })
+    );
+    useAuth.setState({ user: { id: 'u1', username: 'alice', role: 'user' }, status: 'authed' });
+    vi.spyOn(authApi, 'fetchMe').mockResolvedValue(null);
+    const flushSpy = vi.spyOn(sync, 'flushSync').mockResolvedValue();
+    const countSpy = vi.spyOn(sync, 'countPendingNow').mockResolvedValue(5);
+    const logoutSpy = vi.spyOn(authApi, 'logout').mockResolvedValue();
+    await useAuth.getState().bootstrap();
+    expect(useAuth.getState().status).toBe('guest');
+    expect(localStorage.getItem('spellcontrol:auth-user')).toBeNull();
+    expect(flushSpy).not.toHaveBeenCalled();
+    expect(countSpy).not.toHaveBeenCalled();
+    expect(logoutSpy).not.toHaveBeenCalled();
   });
 });
 
