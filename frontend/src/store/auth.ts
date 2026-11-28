@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import * as authApi from '@/lib/account/auth-api';
 import type { AuthUser, Profile } from '@/lib/account/auth-api';
-import { countPendingNow, flushSync, isWebPushActive, stopSyncAndWipeLocal } from '@/lib/sync';
+import { countUnsavedOnDevice, flushSync, isWebPushActive, stopSyncAndWipeLocal } from '@/lib/sync';
 import { markEverVisited } from '@/lib/home/first-run';
 import { track } from '@/lib/util/analytics';
 
@@ -59,6 +59,22 @@ export type SignOutState =
 let logoutInFlight: { discard: boolean; run: Promise<LogoutResult> } | null = null;
 let signOutFlow: Promise<boolean> | null = null;
 let answerAsk: ((discard: boolean) => void) | null = null;
+
+/**
+ * The local wipe once the server has ended the session (sign-out, account
+ * deletion). The device is signed out whatever the cleanup managed: staying
+ * "signed in" would show an account with no session behind it. A failure is
+ * logged here; the sync layer already cleared what it could, kept the rest
+ * marked for a retry before anything is read again, and shows the notice
+ * (and takes it down if the retry succeeds).
+ */
+async function wipeAfterServerSignOut(): Promise<void> {
+  try {
+    await stopSyncAndWipeLocal();
+  } catch (err) {
+    logger.error('[auth] local wipe failed after the server signed out:', err);
+  }
+}
 
 /** Resolves with whether `work` settled before `ms` ran out. Never rejects. */
 function settlesWithin(work: Promise<unknown>, ms: number): Promise<boolean> {
@@ -363,12 +379,13 @@ export const useAuth = create<AuthState>((set, get) => {
           const settled = await settlesWithin(flushSync(), SIGN_OUT_FLUSH_WAIT_MS);
           let unsynced: number | null;
           try {
-            unsynced = await countPendingNow();
+            // Every tab's local-only rows, not just this one's.
+            unsynced = await countUnsavedOnDevice();
           } catch (err) {
             logger.warn('[auth] could not count unsaved changes before sign-out:', err);
             unsynced = null;
           }
-          // Rows in an active push are in neither count until it fails.
+          // Rows in an active push aren't in this tab's count until it fails.
           if (isWebPushActive() || (!settled && unsynced === 0)) unsynced = null;
           if (unsynced !== 0) return { ok: false, unsynced };
         }
@@ -383,21 +400,7 @@ export const useAuth = create<AuthState>((set, get) => {
             error: `Couldn't sign out. ${userMessage(err, 'Check your connection and try again.')}`,
           };
         }
-        try {
-          await stopSyncAndWipeLocal();
-        } catch (err) {
-          // The server already ended the session, so this device is signed
-          // out whatever the local cleanup managed. Staying "signed in" here
-          // would show an account with no cookie behind it. The sync layer
-          // still cleared what it could and marked the rest to retry before
-          // anything is read again, so say what is left and how to finish.
-          logger.error('[auth] local wipe failed after the server signed out:', err);
-          toast.show({
-            message:
-              "Signed out, but some of this account's data may still be on this device. Reload to finish clearing it.",
-            tone: 'error',
-          });
-        }
+        await wipeAfterServerSignOut();
         storeUser(null);
         set({ user: null, status: 'guest', error: null, profile: null });
         return { ok: true };
@@ -430,13 +433,14 @@ export const useAuth = create<AuthState>((set, get) => {
           result = await get().logout({ discardUnsynced: true });
         }
         if (result.ok) return true;
-        if ('error' in result) toast.show({ message: result.error, tone: 'error' });
+        // Asks for an action ("try again"), so it stays until dismissed.
+        if ('error' in result) toast.show({ message: result.error, tone: 'error', durationMs: 0 });
         return false;
       };
       signOutFlow = flow()
         .catch((err: unknown) => {
           logger.error('[auth] sign-out failed:', err);
-          toast.show({ message: "Couldn't sign out. Try again.", tone: 'error' });
+          toast.show({ message: "Couldn't sign out. Try again.", tone: 'error', durationMs: 0 });
           return false;
         })
         .finally(() => {
@@ -465,7 +469,7 @@ export const useAuth = create<AuthState>((set, get) => {
       // Server rows are gone and the cookie is cleared. stopSyncAndWipeLocal
       // detaches subscribers (canceling any pending debounced push) and clears
       // the zustand-persist + IndexedDB cache so nothing can re-push it.
-      await stopSyncAndWipeLocal();
+      await wipeAfterServerSignOut();
       storeUser(null);
       set({ user: null, status: 'guest', error: null, profile: null });
       return true;

@@ -761,31 +761,38 @@ reasoning that picked each over its alternatives:
     session ends. Account's button also reads "Signing out…", disabled. A
     second press anywhere joins the same run.
   - **It saves what it can first**, for at most 10 seconds. If changes on
-    this device still haven't reached the account, the busy dialog becomes a
-    danger confirm with "Stay signed in" (Cancel, focused) and "Sign out
-    anyway". The body names how many changes, or, when that can't be known
-    (the save is still running, or the count couldn't be read), says "Some
-    changes on this device may not have reached your account yet." Only one
-    ask is ever open.
+    this device still haven't reached the account (from any tab), the same
+    dialog turns into a danger ask with "Stay signed in" (focused) and "Sign
+    out anyway". With a known count it reads "Sign out and lose changes?" and
+    names how many. When it can't be known (a save still running, an
+    unreadable count) it claims no loss: "Sign out before every change is
+    saved?" and "This device couldn't confirm that all its changes reached
+    your account. Any that didn't are deleted when you sign out." One dialog
+    serves both phases, so "Stay signed in" returns focus to the control that
+    started it. Only one ask is ever open.
   - **Nothing unsaved means no confirm**, since a synced account loses
     nothing. The dialog closes and the guest UI shows. From Account, that
     lands on the sign-in screen.
   - **If the server doesn't confirm** (offline, a 5xx, a timeout), the
     dialog closes, the person stays signed in with everything intact, and an
-    error toast says "Couldn't sign out." plus what to do. The session cookie
-    is httpOnly, so a local-only sign-out would be undone by the next `/me`,
-    which on a shared device means someone who thinks they left is still
-    signed in.
-  - **If the server confirmed but this device couldn't be fully cleared**
-    (a blocked IndexedDB), the person is still shown signed out, since the
-    session is gone. The screen holds none of the account's data, and an
-    error toast says "Signed out, but some of this account's data may still
-    be on this device. Reload to finish clearing it." The wipe is retried
-    before anything is read back off the device, on the next load or
-    sign-in, and the guest view stays empty until it succeeds.
+    error toast says "Couldn't sign out." plus what to do. It asks for an
+    action, so it stays until dismissed. The session cookie is httpOnly, so a
+    local-only sign-out would be undone by the next `/me`, which on a shared
+    device means someone who thinks they left is still signed in.
+  - **If the server confirmed but this device couldn't be cleared** (a
+    blocked IndexedDB), the person is still shown signed out, since the
+    session is gone, and the screen holds none of the account's data. The
+    wipe is retried at once (the guest hydrate) and before anything is read
+    back off the device on every later load or sign-in. While it stays
+    unfinished, one error notice says "This device's saved data couldn't be
+    cleared. Changes made now won't be kept." with a Reload action. It
+    doesn't time out, and the sync layer takes it down the moment a retry
+    succeeds, so it never shows once it's untrue. Account stays put instead
+    of going to the sign-in screen, which sits outside the app layout and
+    has no toasts. The same holds after Delete account.
 
-  A sign-out the server started (an expired session, account deletion)
-  never goes through this flow and never asks.
+  A sign-out the server started (an expired session) never goes through this
+  flow and never asks.
 
 - **The AI row appears only when the backend offers AI.** `YouPage` fetches
   the status once for both the row (On/Off) and the section, and hands it to

@@ -78,7 +78,11 @@ function getDB(): Promise<IDBPDatabase> {
           }
         },
       })
-    );
+    ).catch((err: unknown) => {
+      // Same as entity-store: never cache a failed open (E1124).
+      dbPromise = null;
+      throw err;
+    });
   }
   return dbPromise;
 }

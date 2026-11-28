@@ -19,6 +19,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // Minimal store mocks so YouPage can render without real stores. auth is a
 // mutable hoisted object so a test can flip to an authed user; beforeEach
 // resets it to a guest.
+const { wipeState } = vi.hoisted(() => ({ wipeState: { pending: false } }));
 const { authState } = vi.hoisted(() => ({
   authState: {
     user: null as { username: string; id: string; role?: string } | null,
@@ -90,7 +91,10 @@ vi.mock('@/lib/import-export/backup', () => ({
   downloadBackup: vi.fn(),
   parseBackup: vi.fn(),
 }));
-vi.mock('@/lib/sync', () => ({ getPendingCount: () => 0 }));
+vi.mock('@/lib/sync', () => ({
+  getPendingCount: () => 0,
+  isLocalWipePending: () => wipeState.pending,
+}));
 vi.mock('@/lib/ai/ai-review', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/ai/ai-review')>()),
   fetchAiStatus: vi.fn(() => Promise.reject(new Error('offline'))),
@@ -159,6 +163,7 @@ beforeEach(() => {
   authState.signOut.mockReset();
   authState.signOut.mockResolvedValue(true);
   authState.signOutState = { phase: 'idle' };
+  wipeState.pending = false;
   collectionState.cards = [];
   collectionState.binders = [];
   vi.mocked(collectionState.restoreFromBackup).mockClear();
@@ -362,6 +367,16 @@ describe('Account — sign-in methods, notifications, this device', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
     expect(authState.signOut).toHaveBeenCalledOnce();
     await waitFor(() => expect(location()).toBe('/auth'));
+  });
+
+  it('stays on Account, where the notice shows, when the device could not be cleared', async () => {
+    wipeState.pending = true;
+    await mockIdentitiesOnce({ password: true });
+    renderYouPage('/you/account');
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+    await waitFor(() => expect(authState.signOut).toHaveBeenCalledOnce());
+    await Promise.resolve();
+    expect(location()).toBe('/you/account');
   });
 
   it('stays on Account when the person stayed signed in', async () => {

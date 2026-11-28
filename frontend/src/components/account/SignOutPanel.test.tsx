@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useAuth } from '@/store/auth';
 import { SignOutPanel } from './SignOutPanel';
@@ -47,11 +47,31 @@ describe('SignOutPanel', () => {
     expect(answer).toHaveBeenCalledWith(true);
   });
 
-  it('says plainly when the count is unknown', () => {
+  it('with an unknown count, asks without claiming a loss it cannot know', () => {
     useAuth.setState({ signOutState: { phase: 'asking', unsynced: null } });
     render(<SignOutPanel />);
-    expect(screen.getByRole('dialog').textContent).toContain(
-      'Some changes on this device may not have reached your account yet.'
+    const dialog = screen.getByRole('dialog', { name: 'Sign out before every change is saved?' });
+    expect(dialog.textContent).toContain(
+      "This device couldn't confirm that all its changes reached your account. Any that didn't are deleted when you sign out."
     );
+    expect(dialog.textContent).not.toMatch(/lose changes/);
+  });
+
+  it('Stay signed in hands focus back to the control that started the sign-out', async () => {
+    const answer = vi.fn(() => useAuth.setState({ signOutState: { phase: 'idle' } }));
+    useAuth.setState({ answerSignOut: answer });
+    render(
+      <>
+        <button type="button">Sign out</button>
+        <SignOutPanel />
+      </>
+    );
+    const opener = screen.getByRole('button', { name: 'Sign out' });
+    opener.focus();
+    act(() => useAuth.setState({ signOutState: { phase: 'working' } }));
+    act(() => useAuth.setState({ signOutState: { phase: 'asking', unsynced: 2 } }));
+    fireEvent.click(screen.getByRole('button', { name: 'Stay signed in' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(document.activeElement).toBe(opener);
   });
 });

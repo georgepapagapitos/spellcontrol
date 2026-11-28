@@ -18,6 +18,7 @@ import {
 } from '@/lib/account/auth-api';
 import { ConfirmDialog } from '@/components/overlays/ConfirmDialog';
 import { SyncIndicator } from '@/components/account/SyncIndicator';
+import { isLocalWipePending } from '@/lib/sync';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 import { SettingsRow } from '@/components/settings/SettingsRow';
 import { SwitchRow } from '@/components/shared/form';
@@ -159,8 +160,10 @@ export function AccountSection() {
 
   async function handleSignOut() {
     // The sign-in screen is dismissable ("Continue without an account"), so
-    // landing there after a sign-out is a convenience, not a wall.
-    if (await signOut()) navigate('/auth');
+    // landing there after a sign-out is a convenience, not a wall. It sits
+    // outside the app layout, so it can't show the notice that this device
+    // couldn't be cleared: in that case stay here, where it shows.
+    if ((await signOut()) && !isLocalWipePending()) navigate('/auth');
   }
 
   async function handleConfirmDelete() {

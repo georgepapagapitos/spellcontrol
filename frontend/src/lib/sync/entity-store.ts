@@ -73,7 +73,12 @@ function getDB(): Promise<IDBPDatabase> {
           }
         },
       })
-    );
+    ).catch((err: unknown) => {
+      // A failed open must not be cached: every later call would fail with
+      // it, and a blocked moment would last the whole session (E1124).
+      dbPromise = null;
+      throw err;
+    });
   }
   return dbPromise;
 }
@@ -111,6 +116,18 @@ export async function countLive(kind: EntityKind): Promise<number> {
   ]);
   await tx.done;
   return total - tombstones;
+}
+
+/**
+ * Rows across every kind that never reached the server (rev 0), from the
+ * existing `rev` index, so it is a count, not a read. Unlike the driver's
+ * in-memory sets it also sees rows another tab left local-only.
+ */
+export async function countLocalOnly(): Promise<number> {
+  const db = await getDB();
+  let n = 0;
+  for (const kind of ALL_KINDS) n += await db.countFromIndex(storeName(kind), 'rev', 0);
+  return n;
 }
 
 /** Read a single row by id, including tombstones (rare; mostly for tests). */
