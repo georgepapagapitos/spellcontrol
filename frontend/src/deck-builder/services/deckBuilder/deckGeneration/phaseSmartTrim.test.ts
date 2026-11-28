@@ -10,7 +10,7 @@ vi.mock('@/deck-builder/services/tagger/client', () => ({
   isFreeInteraction: () => false,
 }));
 
-import { computeTrimResistance, smartTrimPhase } from './phaseSmartTrim';
+import { computeTrimResistance, smartTrimPhase, valueRanks } from './phaseSmartTrim';
 import type { GenerationState } from './state';
 
 function card(name: string, isMustInclude = false): ScryfallCard {
@@ -169,6 +169,35 @@ describe('smartTrimPhase', () => {
     } as unknown as GenerationState['edhrecData'];
     smartTrimPhase(state, { targetDeckSize: 2, landTarget: 0, roleTargets: null });
     expect(allCards(state).map((c) => c.name)).toEqual(['Satyr Wayfinder', 'Skullclamp']);
+  });
+
+  it('cuts the least played card of a bucket, not the one the last type pass added (E1063)', () => {
+    // Yuriko, the Tiger's Shadow's page. The card-draw bucket fills pass by
+    // pass (instants, sorceries, artifacts), so Scroll Rack sat last and the
+    // trim cut it ahead of Preordain.
+    const state = makeState();
+    state.categories.cardDraw = [card('Brainstorm'), card('Preordain'), card('Scroll Rack')];
+    state.edhrecData = {
+      cardlists: {
+        allNonLand: [
+          { name: 'Brainstorm', inclusion: 83, synergy: 0.54 },
+          { name: 'Preordain', inclusion: 22.7, synergy: 0.12 },
+          { name: 'Scroll Rack', inclusion: 35.4, synergy: 0.31 },
+        ],
+        lands: [],
+      },
+    } as unknown as GenerationState['edhrecData'];
+    smartTrimPhase(state, { targetDeckSize: 2, landTarget: 0, roleTargets: null });
+    expect(allCards(state).map((c) => c.name)).toEqual(['Brainstorm', 'Scroll Rack']);
+  });
+
+  it('places a card the page does not list at the average of its bucket', () => {
+    const cards = [card('Low'), card('Unlisted'), card('High')];
+    const page: Record<string, number> = { Low: 10, High: 50 };
+    // High (50), Unlisted (the average, 30), Low (10).
+    expect(valueRanks(cards, (c) => page[c.name])).toEqual([2, 1, 0]);
+    // With no page at all the bucket's own order stands.
+    expect(valueRanks(cards, () => undefined)).toEqual([0, 1, 2]);
   });
 
   it('protects a staple rock by name exactly as much as by the flag', () => {

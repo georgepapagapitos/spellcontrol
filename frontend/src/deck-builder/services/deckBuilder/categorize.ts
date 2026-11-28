@@ -282,10 +282,19 @@ export function roleCapTolerance(target: number): number {
  */
 export const ROLE_CAP_HATCH_MAX_PER_PASS = 3;
 
+/**
+ * The role boost a type pass adds to its candidates' priority. Only a role's
+ * seat holders are boosted (`seatHolders`, from deckGeneration/roleSeats.ts:
+ * the role's best candidates over every pass still to run), and by the same
+ * amount in every pass. The boost used to go to every card of an under-target
+ * role, scaled by deficit / target, so it depended on which passes had already
+ * run: see roleSeats.ts.
+ */
 export function computeRoleBoosts(
   cardRoleMap: Map<string, RoleKey>,
   roleTargets: Record<RoleKey, number>,
   currentRoleCounts: Record<RoleKey, number>,
+  seatHolders: ReadonlySet<string>,
   baseBoosts?: Map<string, number>,
   cardCmcMap?: Map<string, number>,
   cardSubtypeMap?: Map<string, string>,
@@ -333,11 +342,10 @@ export function computeRoleBoosts(
       }
     }
 
-    const deficit = Math.max(0, target - current);
-    if (deficit > 0) {
-      // Stronger boost when user explicitly set targets (up to 120 vs 75)
-      const maxBoost = strictRoles ? 120 : 75;
-      const roleBoost = (deficit / target) * maxBoost;
+    // The role is under target here. Its open seats belong to the holders.
+    if (seatHolders.has(name)) {
+      // Stronger boost when user explicitly set targets (120 vs 75)
+      const roleBoost = strictRoles ? 120 : 75;
       // Early ramp bonus: prefer low-CMC mana producers for reliable early acceleration
       let earlyRampMultiplier = 1.0;
       if (role === 'ramp' && cardCmcMap) {

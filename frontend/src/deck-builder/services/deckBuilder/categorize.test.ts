@@ -102,13 +102,26 @@ describe('computeRoleBoosts', () => {
 
   it('boosts cards whose role is under target', () => {
     const roleMap = new Map<string, RoleKey>([['Cultivate', 'ramp']]);
-    const boosts = computeRoleBoosts(roleMap, targets, {
-      ramp: 0,
-      removal: 0,
-      boardwipe: 0,
-      cardDraw: 0,
-    });
-    expect(boosts.get('Cultivate')).toBeGreaterThan(0);
+    const none = { ramp: 0, removal: 0, boardwipe: 0, cardDraw: 0 };
+    const boosts = computeRoleBoosts(roleMap, targets, none, new Set(['Cultivate']));
+    expect(boosts.get('Cultivate')).toBe(75);
+  });
+
+  it('boosts only the seat holders of an under-target role, each by the same amount', () => {
+    const roleMap = new Map<string, RoleKey>([
+      ['Path', 'removal'],
+      ['Trophy', 'removal'],
+      ['Murder', 'removal'],
+    ]);
+    // Seven of eight removal seats are taken: one is open, and Path holds it.
+    const counts = { ramp: 0, removal: 7, boardwipe: 0, cardDraw: 0 };
+    const boosts = computeRoleBoosts(roleMap, targets, counts, new Set(['Path']));
+    expect(boosts.get('Path')).toBe(75);
+    expect(boosts.has('Trophy')).toBe(false);
+    expect(boosts.has('Murder')).toBe(false);
+    // The amount does not shrink as the role fills.
+    const empty = { ramp: 0, removal: 0, boardwipe: 0, cardDraw: 0 };
+    expect(computeRoleBoosts(roleMap, targets, empty, new Set(['Path'])).get('Path')).toBe(75);
   });
 
   it('gives low-CMC ramp a larger early-acceleration multiplier', () => {
@@ -121,7 +134,14 @@ describe('computeRoleBoosts', () => {
       ['SolRing', 1],
       ['Gilded', 5],
     ]);
-    const boosts = computeRoleBoosts(roleMap, targets, counts, undefined, cmc);
+    const boosts = computeRoleBoosts(
+      roleMap,
+      targets,
+      counts,
+      new Set(roleMap.keys()),
+      undefined,
+      cmc
+    );
     expect(boosts.get('SolRing')!).toBeGreaterThan(boosts.get('Gilded')!);
   });
 
@@ -132,6 +152,7 @@ describe('computeRoleBoosts', () => {
       roleMap,
       targets,
       atTarget,
+      new Set(roleMap.keys()),
       undefined,
       undefined,
       undefined,
@@ -149,6 +170,7 @@ describe('computeRoleBoosts', () => {
       roleMap,
       targets,
       wellOver,
+      new Set(roleMap.keys()),
       undefined,
       undefined,
       undefined,
@@ -165,6 +187,7 @@ describe('computeRoleBoosts', () => {
       roleMap,
       targets,
       atTarget,
+      new Set(roleMap.keys()),
       undefined,
       undefined,
       undefined,
@@ -186,6 +209,7 @@ describe('computeRoleBoosts', () => {
       roleMap,
       zeroBoardwipe,
       { ramp: 0, removal: 0, boardwipe: 0, cardDraw: 0 },
+      new Set(roleMap.keys()),
       undefined,
       undefined,
       undefined,

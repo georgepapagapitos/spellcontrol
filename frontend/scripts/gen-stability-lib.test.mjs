@@ -8,6 +8,7 @@ import {
   finalNames,
   marginRead,
   preLateNames,
+  roleRankRegret,
   searchDivergence,
   stapleLosses,
 } from './gen-stability-lib.mjs';
@@ -173,5 +174,70 @@ describe('netStapleLosses', () => {
     const dropped = [st('A', 60), st('B', 45)];
     expect(netStapleLosses(dropped, [gain(61)]).map((s) => s.name)).toEqual(['B']);
     expect(netStapleLosses([st('Breeding Pool', 40.9)], [gain(null)]).length).toBe(1);
+  });
+});
+
+describe('roleRankRegret', () => {
+  const cand = (name, role, inclusion, primaryType, typeLine = primaryType) => ({
+    name,
+    role,
+    inclusion,
+    synergy: 0,
+    theme: false,
+    isNew: false,
+    primaryType,
+    typeLine,
+  });
+  const pass = (type, candidates, picked) => ({
+    type,
+    target: picked.length,
+    candidates,
+    picked: picked.map((name) => ({
+      name,
+      role: candidates.find((c) => c.name === name)?.role ?? null,
+    })),
+  });
+
+  it('counts a seated card the role had a better candidate for, and says when a later pass held it', () => {
+    const weak = cand('Weak Remover', 'removal', 6, 'Creature');
+    const best = cand('Best Removal', 'removal', 38, 'Instant');
+    const good = cand('Good Removal', 'removal', 30, 'Instant');
+    const dump = {
+      pickTrace: [
+        pass('Creature', [weak], ['Weak Remover']),
+        pass('Instant', [best, good], ['Good Removal']),
+      ],
+    };
+    const r = roleRankRegret(dump);
+    expect(r.misses).toBe(1);
+    expect(r.crossPass).toBe(1);
+    expect(r.roles.removal.misses[0]).toMatchObject({
+      leftOut: 'Best Removal',
+      seated: 'Weak Remover',
+      crossPass: true,
+    });
+  });
+
+  it('is zero when the passes seated the best candidates, and null without a trace', () => {
+    const a = cand('A', 'ramp', 50, 'Artifact');
+    const b = cand('B', 'ramp', 10, 'Creature');
+    const dump = { pickTrace: [pass('Creature', [b], []), pass('Artifact', [a], ['A'])] };
+    expect(roleRankRegret(dump)).toMatchObject({ misses: 0, crossPass: 0 });
+    expect(roleRankRegret({ decklist: {} })).toBeNull();
+  });
+
+  it('places an Unknown row in the pass its real type belongs to', () => {
+    // An untyped row sits in every pool; only the artifact pass can pick it.
+    const rock = cand('Rock', 'ramp', 40, 'Unknown', 'Artifact');
+    const dork = cand('Dork', 'ramp', 10, 'Creature');
+    const dump = {
+      pickTrace: [pass('Creature', [rock, dork], ['Dork']), pass('Artifact', [rock], [])],
+    };
+    expect(roleRankRegret(dump).roles.ramp.misses[0]).toMatchObject({
+      leftOut: 'Rock',
+      leftOutPass: 'Artifact',
+      seated: 'Dork',
+      crossPass: true,
+    });
   });
 });

@@ -2592,18 +2592,18 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       typeTargets,
       getComboBoosts,
       withPackageBoosts,
+      passes: [
+        { type: 'Creature', pool: creaturePool, target: creatureTarget },
+        { type: 'Instant', pool: instantPool, target: instantTarget },
+        { type: 'Sorcery', pool: sorceryPool, target: sorceryTarget },
+        { type: 'Artifact', pool: artifactPool, target: artifactTarget },
+        { type: 'Enchantment', pool: enchantmentPool, target: enchantmentTarget },
+        { type: 'Planeswalker', pool: planeswalkerPool, target: planeswalkerTarget },
+      ],
       onProgress,
     };
     typePassCtx.comboLinePieces = baselineComboSeats(
       typePassCtx,
-      [
-        ['Creature', creaturePool, creatureTarget],
-        ['Instant', instantPool, instantTarget],
-        ['Sorcery', sorceryPool, sorceryTarget],
-        ['Artifact', artifactPool, artifactTarget],
-        ['Enchantment', enchantmentPool, enchantmentTarget],
-        ['Planeswalker', planeswalkerPool, planeswalkerTarget],
-      ],
       achievableComboPieces(state.combos, typePools, (n) => usedNames.has(n)),
       {
         cardAllowed: (card) =>

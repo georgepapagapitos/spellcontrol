@@ -3,8 +3,13 @@
 // (2026-09-29 panel cache). Role boosts come from computeRoleBoosts itself,
 // so the fixtures carry the boosts a live type pass computes.
 import { describe, it, expect } from 'vitest';
-import { pickFromPrefetchedWithCurve, type RoleCapConfig } from './cardPicking';
+import {
+  calculateCardPriority,
+  pickFromPrefetchedWithCurve,
+  type RoleCapConfig,
+} from './cardPicking';
 import { computeRoleBoosts } from './categorize';
+import { rankRoleSeats } from './deckGeneration/roleSeats';
 import { BudgetTracker } from './budgetTracker';
 import type { EDHRECCard, ScryfallCard } from '@/deck-builder/types';
 import type { RoleKey } from '@/deck-builder/services/tagger/client';
@@ -78,6 +83,15 @@ function pass(o: PassOpts): string[] {
     o.roleCap.cardRoleMap,
     o.roleCap.roleTargets,
     o.roleCap.currentRoleCounts,
+    new Set(
+      rankRoleSeats({
+        passes: [{ pool: o.pool, target: o.count, pickable: () => true, leads: () => false }],
+        cardRoleMap: o.roleCap.cardRoleMap,
+        roleTargets: o.roleCap.roleTargets,
+        currentRoleCounts: o.roleCap.currentRoleCounts,
+        priorityOf: (c) => calculateCardPriority(c, o.brewLevel ?? 0.5),
+      }).keys()
+    ),
     undefined,
     new Map(o.cards.map((c) => [c.name, c.cmc]))
   );

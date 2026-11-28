@@ -240,6 +240,16 @@ export function isHighSynergyCard(card: EDHRECCard): boolean {
   return false;
 }
 
+/**
+ * Whether the curve-aware pick loop runs its staple tier (E532, Phase 0 below):
+ * at the Balanced or Staples end of the dial and without a deck budget. One
+ * definition for the loop and for the role-seat ranking that has to know which
+ * candidates a pass tries first (deckGeneration/typePassPick.ts).
+ */
+export function stapleTierOn(brewLevel: number, hasDeckBudget: boolean, e532Off = false): boolean {
+  return !e532Off && brewLevel <= 0.5 && !hasDeckBudget;
+}
+
 // Staples <-> Synergy dial: reweights calculateCardPriority's inclusion vs
 // synergy terms. 0 = Staples, 0.5 = Balanced (default), 1 = Synergy. Every
 // term is piecewise-linear through exactly its Balanced value at 0.5, so a
@@ -323,7 +333,7 @@ export const OWNED_PRIORITY_BOOST = 40;
 // so the filler tier's existing near-tie sizing is untouched.
 export const OWNED_PRIORITY_BOOST_THEME_TIER = 60;
 
-function priorityWithBoosts(
+export function priorityWithBoosts(
   card: EDHRECCard,
   comboPriorityBoost: Map<string, number> | undefined,
   preferOwned: boolean,
@@ -783,7 +793,7 @@ export function pickFromPrefetchedWithCurve(
   // staple the user already owns costs nothing and satisfies the preference, so
   // it still leads: Krenko's owned Purphoros (41.8%) lost a creature slot to
   // 17-27% unowned goblins that sort ahead as high-synergy picks.
-  const stapleTier = !e532Off && brewLevel <= 0.5 && !budgetTracker;
+  const stapleTier = stapleTierOn(brewLevel, !!budgetTracker, e532Off);
   const preferOwnedStaple = (c: EDHRECCard) => !preferOwned || !!collectionNames?.has(c.name);
   // Board wipes keep their own order (the one-sided and collateral
   // tie-breaks, E109/E112, sort allCandidates): a >=40% wipe leads, and so

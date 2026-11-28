@@ -9,7 +9,7 @@ import {
 import type { GenerationState } from './state';
 import { countAllCards } from './state';
 import { STAPLE_ROCK_NAMES } from './phaseStapleManaRocks';
-import { STAPLE_INCLUSION_BAR } from '../cardPicking';
+import { calculateCardPriority, STAPLE_INCLUSION_BAR } from '../cardPicking';
 import { buildInclusionIndex, lookupInclusion } from '../commanderDeckAnalysis';
 import {
   MUST_INCLUDE_BOOST,
@@ -30,12 +30,39 @@ import {
 // importing from the stable public API).
 
 /**
+ * E1063: each card's place in its bucket, most valuable first (0 survives
+ * longest), by EDHREC priority on the commander's page. The trim used to read
+ * a card's position in the bucket as its priority, but a bucket fills one type
+ * pass after another, so its tail is the last pass, not the weakest cards:
+ * Yuriko's trim cut Scroll Rack (35%, the artifact pass) ahead of 23% cards
+ * the instant and sorcery passes had seated before it. A card the page does not
+ * list ranks at the bucket's average (the surplus pass's fallback: an unlisted
+ * card is not a weak one), and ties keep the bucket's order.
+ */
+export function valueRanks(
+  cards: readonly ScryfallCard[],
+  priorityOf: (card: ScryfallCard) => number | undefined
+): number[] {
+  const priorities = cards.map(priorityOf);
+  const listed = priorities.filter((p): p is number => p !== undefined);
+  const average = listed.length ? listed.reduce((sum, p) => sum + p, 0) / listed.length : 0;
+  const bestFirst = cards
+    .map((_, index) => index)
+    .sort((a, b) => (priorities[b] ?? average) - (priorities[a] ?? average) || a - b);
+  const places = new Array<number>(cards.length);
+  bestFirst.forEach((cardIndex, place) => {
+    places[cardIndex] = place;
+  });
+  return places;
+}
+
+/**
  * Per-card trim resistance for the Smart Trim pass: higher survives, lower
- * gets cut first. Position in its category is the base signal (cards are
- * already priority-ordered, so a higher index = lower priority = lower
- * resistance); must-includes, staple rocks, lands (up to the land target),
- * combo pieces, and role-deficit cards all add protection, while role
- * surplus (>= target+3) subtracts it.
+ * gets cut first. The card's place in its category is the base signal
+ * (`positionIndex`: 0 for the card to keep longest, see valueRanks);
+ * must-includes, staple rocks, lands (up to the land target), combo pieces,
+ * and role-deficit cards all add protection, while role surplus
+ * (>= target+3) subtracts it.
  */
 export function computeTrimResistance(
   card: ScryfallCard,
@@ -117,6 +144,10 @@ export function smartTrimPhase(state: GenerationState, ctx: SmartTrimContext): v
   const currentCount = countAllCards(state);
   if (currentCount > targetDeckSize) {
     const pageInclusion = state.edhrecData ? buildInclusionIndex(state.edhrecData) : new Map();
+    const pagePriority = new Map<string, number>();
+    for (const c of state.edhrecData?.cardlists.allNonLand ?? []) {
+      pagePriority.set(c.name, calculateCardPriority(c, state.cfg.brewLevel));
+    }
     const keeps = evictionKeeper(state);
     const trimCandidates: { card: ScryfallCard; category: DeckCategory; trimResistance: number }[] =
       [];
@@ -127,11 +158,16 @@ export function smartTrimPhase(state: GenerationState, ctx: SmartTrimContext): v
 
     for (const cat of Object.keys(categories) as DeckCategory[]) {
       const cards = categories[cat];
+      // Lands keep the land generator's order; spells are placed by value.
+      const places =
+        cat === 'lands'
+          ? null
+          : valueRanks(cards, (card) => lookupInclusion(pagePriority, card.name));
       for (let i = 0; i < cards.length; i++) {
         const card = cards[i];
         const resistance = computeTrimResistance(
           card,
-          i,
+          places ? places[i] : i,
           cards.length,
           cat,
           comboCardNames,

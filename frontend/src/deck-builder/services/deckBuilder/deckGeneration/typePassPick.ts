@@ -16,11 +16,36 @@
 //     short of the ORIGINAL (pre-must-include-subtraction) target
 import type { ScryfallCard, EDHRECCard, MaxRarity, CollectionStrategy } from '@/deck-builder/types';
 import type { RoleKey, WipeScope } from '@/deck-builder/services/tagger/client';
-import { pickFromPrefetchedWithCurve } from '../cardPicking';
-import { computeRoleBoosts, stampRoleSubtypes } from '../categorize';
+import { getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
+import {
+  isHighSynergyCard,
+  pickFromPrefetchedWithCurve,
+  priorityWithBoosts,
+  stapleTierOn,
+  STAPLE_INCLUSION_BAR,
+} from '../cardPicking';
+import { computeRoleBoosts, matchesExpectedType, stampRoleSubtypes } from '../categorize';
+import {
+  constrainsToCollection,
+  fitsColorIdentity,
+  fitsSpellSlot,
+  isOwnedBudgetExempt,
+  notInCollection,
+  violatesUserCaps,
+} from '../deckFilters';
+import { hasCurveRoom } from '../curveUtils';
 import { fillWithScryfall, type FillHardGates } from '../scryfallFill';
+import { wipeAsymmetryTieBreak, wipeScopeCollateralTieBreak } from '../wipeTieBreaks';
+import { rankRoleSeats } from './roleSeats';
 import type { BudgetTracker } from '../budgetTracker';
 import type { BracketGuard } from '../bracketGuard';
+
+/** One of the six EDHREC-pool type passes: its type, its candidates, how many it seats. */
+export interface TypePass {
+  type: string;
+  pool: EDHRECCard[];
+  target: number;
+}
 
 /**
  * Everything the six EDHREC-pool type passes read (and, for the counters,
@@ -90,7 +115,208 @@ export interface TypePassContext {
   typeTargets: Record<string, number>;
   getComboBoosts: () => Map<string, number>;
   withPackageBoosts: (boosts: Map<string, number>, pool: EDHRECCard[]) => Map<string, number>;
+  /** E1061/E1063: the six passes in run order. A role's seats are ranked over
+   *  the current pass and every pass after it (roleSeatHolders below). */
+  passes: readonly TypePass[];
   onProgress?: (message: string, pct: number) => void;
+}
+
+/**
+ * Whether `pass` could still pick `card`: the pick loop's gates that cannot
+ * reopen once they close (pickFromPrefetchedWithCurve's processCards). The
+ * partial-mode quotas and the synergy-dependency gate move as the deck fills,
+ * and so does the budget's cap after this moment: a holder those stop is found
+ * by trying the pass (settledSeatHolders below).
+ */
+function seatPickable(
+  ctx: TypePassContext,
+  pass: TypePass,
+  card: EDHRECCard,
+  /** How many cards the passes before this one still have to seat. */
+  slotsAhead: number
+): boolean {
+  if (ctx.usedNames.has(card.name) || ctx.bannedCards.has(card.name)) return false;
+  if (ctx.gameChangerNames.has(card.name) && ctx.gameChangerCount.value >= ctx.maxGameChangers)
+    return false;
+  if (ctx.bracketGuard?.exceedsCeiling(card.name)) return false;
+  if (
+    constrainsToCollection(ctx.collectionStrategy) &&
+    notInCollection(card.name, ctx.collectionNames)
+  )
+    return false;
+  const scryfallCard = ctx.cardMap.get(card.name);
+  if (!scryfallCard || !fitsSpellSlot(scryfallCard)) return false;
+  if (
+    card.primary_type === 'Unknown' &&
+    !matchesExpectedType(getFrontFaceTypeLine(scryfallCard), pass.type)
+  )
+    return false;
+  if (!fitsColorIdentity(scryfallCard, ctx.colorIdentity)) return false;
+  // A mana value whose curve slots are gone stays closed, except to the cards
+  // the pick loop lets break the curve.
+  const breaksCurve =
+    !ctx.strictCurve &&
+    (isHighSynergyCard(card) ||
+      card.inclusion >= STAPLE_INCLUSION_BAR ||
+      !!ctx.comboLinePieces?.has(card.name));
+  const manaValue = Math.min(Math.floor(scryfallCard.cmc), 7);
+  if (!breaksCurve && !hasCurveRoom(manaValue, ctx.curveTargets, ctx.currentCurveCounts))
+    return false;
+  // Under a deck budget the per-card cap is the tracker's: as it stands for the
+  // pass about to run, and as it will stand for a later one if spending keeps
+  // its pace (the cap falls with the money left).
+  const maxCardPrice =
+    ctx.budgetTracker && !isOwnedBudgetExempt(card.name, ctx.collectionNames, ctx.ignoreOwnedBudget)
+      ? ctx.budgetTracker.projectedCap(
+          ctx.maxCardPrice,
+          slotsAhead,
+          card.inclusion >= STAPLE_INCLUSION_BAR
+        )
+      : ctx.maxCardPrice;
+  return !violatesUserCaps(
+    scryfallCard,
+    {
+      maxRarity: ctx.maxRarity,
+      maxCmc: ctx.maxCmc,
+      arenaOnly: ctx.arenaOnly,
+      maxCardPrice,
+      currency: ctx.currency,
+      mtgFormat: ctx.mtgFormat,
+      allowPreviewCards: ctx.allowPreviewCards,
+      ignoreOwnedRarity: ctx.ignoreOwnedRarity,
+      ignoreOwnedBudget: ctx.ignoreOwnedBudget,
+    },
+    ctx.collectionNames
+  );
+}
+
+/**
+ * E1061/E1063: the candidates holding a role seat as the pass over `pool`
+ * begins, ranked over this pass and every pass after it. A candidate is ranked
+ * by what it is worth to its role: its EDHREC priority, plus the owned
+ * preference where the user set one. The combo and land-face boosts are left
+ * out on purpose: they say a card is wanted for another reason, and a card
+ * picked for that reason fills its role's seat count like any other. Ties go to
+ * lift.
+ */
+function roleSeatHolders(
+  ctx: TypePassContext,
+  roleTargets: Record<RoleKey, number>,
+  current: TypePass,
+  /** Holders of the current pass a trial showed it will not pick. */
+  unseatable: ReadonlySet<string> = new Set()
+): Map<string, number> {
+  const from = ctx.passes.findIndex((p) => p.pool === current.pool);
+  const upcoming = from < 0 ? [current] : [current, ...ctx.passes.slice(from + 1)];
+  const preferOwned = ctx.collectionStrategy === 'prefer';
+  // The candidates a pass tries before its regular ones (the pick loop's
+  // Phase 0 and Phase 1): combo-line pieces, staples while the staple tier
+  // runs, and high-synergy cards.
+  const stapleTier = stapleTierOn(ctx.brewLevel, !!ctx.budgetTracker, ctx.e532Off);
+  const leads = (card: EDHRECCard): boolean =>
+    isHighSynergyCard(card) ||
+    !!ctx.comboLinePieces?.has(card.name) ||
+    (stapleTier &&
+      card.inclusion >= STAPLE_INCLUSION_BAR &&
+      (!preferOwned || !!ctx.collectionNames?.has(card.name)));
+  return rankRoleSeats({
+    passes: upcoming.map((pass, index) => {
+      const slotsAhead = upcoming
+        .slice(0, index)
+        .reduce((sum, earlier) => sum + Math.max(0, earlier.target), 0);
+      return {
+        pool: pass.pool,
+        target: pass.target,
+        pickable: (card) =>
+          !(pass === current && unseatable.has(card.name)) &&
+          seatPickable(ctx, pass, card, slotsAhead),
+        leads,
+      };
+    }),
+    cardRoleMap: ctx.cardRoleMap,
+    roleTargets,
+    currentRoleCounts: ctx.currentRoleCounts,
+    priorityOf: (card) =>
+      priorityWithBoosts(card, undefined, preferOwned, ctx.collectionNames, ctx.brewLevel),
+    tieBreak: (card) => ctx.liftTieBreak.get(card.name.toLowerCase()) ?? 0,
+    // Board wipes keep the pick loop's order between themselves (E109/E112).
+    prefer: (a, b) =>
+      wipeAsymmetryTieBreak(
+        a,
+        b,
+        ctx.cardMap,
+        ctx.cardRoleMap,
+        ctx.preferAsymmetricWipes ? ctx.isOneSidedWipe : undefined
+      ) ||
+      wipeScopeCollateralTieBreak(
+        a,
+        b,
+        ctx.cardMap,
+        ctx.cardRoleMap,
+        ctx.getWipeScope,
+        ctx.typeTargets
+      ),
+  });
+}
+
+/** How many times a pass is tried to find the holders it will not pick. */
+const SEAT_TRIAL_ROUNDS = 3;
+
+/**
+ * A copy of everything one pass mutates, so the pass can be tried and thrown
+ * away (the package boosts and the dependency gate read the deck, which a
+ * single pass does not change).
+ */
+function trialContext(ctx: TypePassContext): TypePassContext {
+  return {
+    ...ctx,
+    usedNames: new Set(ctx.usedNames),
+    currentCurveCounts: { ...ctx.currentCurveCounts },
+    gameChangerCount: { ...ctx.gameChangerCount },
+    budgetTracker: ctx.budgetTracker?.fork() ?? null,
+    bracketGuard: ctx.bracketGuard?.clone(),
+    roleCapOverflowCounts: {},
+    roleCapStapleCounts: {},
+    roleCapComboCounts: {},
+    priceSanityDecided: new Set(),
+    wipeAsymmetryDecided: new Set(),
+    onProgress: undefined,
+  };
+}
+
+/**
+ * E1061/E1063: the seat holders the pass is run with. A seat is worth holding
+ * only if the pass picks its holder, and some gates cannot be read ahead: the
+ * budget's per-card cap falls as the pass spends, a curve slot fills, a quota
+ * closes. So the pass is tried on a copy of its state, and a holder it leaves
+ * behind gives its seat to the role's next candidate, here or in a later pass,
+ * instead of leaving the role a card short. Without this a $50 Krenko deck held
+ * its one board-wipe seat for a Blasphemous Act the budget could no longer pay
+ * for by the time the sorcery pass reached it, and seated no wipe at all.
+ */
+export function settledSeatHolders(
+  ctx: TypePassContext,
+  roleTargets: Record<RoleKey, number>,
+  pass: TypePass
+): Set<string> {
+  const unseatable = new Set<string>();
+  let seats = roleSeatHolders(ctx, roleTargets, pass, unseatable);
+  // The pre-E532 replay only asks which combo pieces the passes seat.
+  if (ctx.e532Off) return new Set(seats.keys());
+  for (let round = 0; round < SEAT_TRIAL_ROUNDS; round++) {
+    const here = [...seats].filter(([, index]) => index === 0).map(([name]) => name);
+    if (here.length === 0) break;
+    const picked = new Set(
+      runTypePass(trialContext(ctx), pass, new Set(seats.keys())).map((card) => card.name)
+    );
+    const left = here.filter(
+      (name) => !picked.has(name) && !picked.has(ctx.cardMap.get(name)?.name ?? name)
+    );
+    if (left.length === 0) break;
+    for (const name of left) unseatable.add(name);
+    seats = roleSeatHolders(ctx, roleTargets, pass, unseatable);
+  }
+  return new Set(seats.keys());
 }
 
 /**
@@ -109,11 +335,26 @@ export function pickEdhrecTypePass(
   progressPct: number
 ): ScryfallCard[] {
   ctx.onProgress?.(progressMessage, progressPct);
+  const pass = { type: expectedType, pool, target };
+  return runTypePass(
+    ctx,
+    pass,
+    ctx.roleTargets ? settledSeatHolders(ctx, ctx.roleTargets, pass) : new Set()
+  );
+}
+
+/** One pass with its seat holders decided: the role boosts, then the pick. */
+function runTypePass(
+  ctx: TypePassContext,
+  { type: expectedType, pool, target }: TypePass,
+  seatHolders: ReadonlySet<string>
+): ScryfallCard[] {
   const boosts = ctx.roleTargets
     ? computeRoleBoosts(
         ctx.cardRoleMap,
         ctx.roleTargets,
         ctx.currentRoleCounts,
+        seatHolders,
         ctx.getComboBoosts(),
         ctx.cardCmcMap,
         ctx.cardSubtypeMap,
@@ -198,7 +439,6 @@ export interface DryRunHooks {
 
 export function baselineComboSeats(
   ctx: TypePassContext,
-  passes: [string, EDHRECCard[], number][],
   linePieces: ReadonlySet<string>,
   baseline: DryRunHooks
 ): Set<string> {
@@ -224,7 +464,7 @@ export function baselineComboSeats(
     onProgress: undefined,
   };
   try {
-    for (const [type, pool, target] of passes) {
+    for (const { type, pool, target } of ctx.passes) {
       if (target <= 0 || pool.length === 0) continue;
       const picked = pickEdhrecTypePass(dry, type, pool, target, '', 0);
       baseline.seat(picked);

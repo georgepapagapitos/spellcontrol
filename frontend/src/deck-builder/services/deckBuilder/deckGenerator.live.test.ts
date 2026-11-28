@@ -77,6 +77,7 @@ import { liveSearchBudgetMs } from './liveGenSearch';
 import { parsePerturbation, perturbEdhrecBody } from './liveGenPerturb';
 import { freezeCards, nameOnlyIdentifiers, thawCards } from './liveGenFrozenCards';
 import { readPhaseTrace, resetPhaseTrace } from './liveGenPhaseTrace';
+import { readPickTrace, resetPickTrace } from './liveGenPickTrace';
 
 // E1061: LIVE_GEN_PERTURB changes one input of the run (an extra pool card, the
 // order of the lists, the goldfish seed) so frontend/scripts/gen-stability.mjs can
@@ -190,6 +191,15 @@ vi.mock('./deckGeneration/budgetLastResort', async (importOriginal) => {
   const real = await importOriginal<typeof import('./deckGeneration/budgetLastResort')>();
   const { tracePhase: trace } = await import('./liveGenPhaseTrace');
   return { ...real, runBudgetLastResort: trace('budget-last-resort', real.runBudgetLastResort) };
+});
+// What each type pass seated for a role and what its pool held (liveGenPickTrace.ts).
+vi.mock('./deckGeneration/typePassPick', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./deckGeneration/typePassPick')>();
+  const { tracePick } = await import('./liveGenPickTrace');
+  return {
+    ...real,
+    pickEdhrecTypePass: tracePick(real.pickEdhrecTypePass, real.settledSeatHolders),
+  };
 });
 vi.mock('./deckObjective', async (importOriginal) => {
   const real = await importOriginal<typeof import('./deckObjective')>();
@@ -1146,6 +1156,7 @@ describe.skipIf(!process.env.LIVE_GEN)('deckGenerator LIVE eval', () => {
 
         (globalThis as SearchTraceHolder).__searchTrace = null;
         resetPhaseTrace();
+        resetPickTrace();
         const deck = await generateDeck(ctx);
         const buildReport = assembleBuildReport({
           generated: deck,
@@ -1279,6 +1290,7 @@ describe.skipIf(!process.env.LIVE_GEN)('deckGenerator LIVE eval', () => {
           perturbation: PERTURB,
           searchTrace: (globalThis as SearchTraceHolder).__searchTrace ?? null,
           phaseTrace: readPhaseTrace(),
+          pickTrace: readPickTrace(),
           themeFidelity: themeFidelityDump(deck, themePages),
           cardRelevancy: buildCardRelevancy(deck),
           swapInclusion: swapInclusion(

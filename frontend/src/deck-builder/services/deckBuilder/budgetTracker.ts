@@ -157,6 +157,35 @@ export class BudgetTracker {
     if (this.landSlots > 0) this.landSlots--;
   }
 
+  /**
+   * E1061: a full copy, holds and totals included, that spends on its own, for
+   * a type pass that is tried and thrown away (clone() below starts a fresh
+   * budget from what is left and drops the land and rock holds).
+   */
+  fork(): BudgetTracker {
+    return Object.assign(Object.create(BudgetTracker.prototype) as BudgetTracker, this);
+  }
+
+  /**
+   * E1061: the per-card cap a pick would see `slotsAhead` picks from now if the
+   * build keeps spending at today's average: the same share of the money for
+   * fewer cards. The cap falls as the budget is spent, so a card a later type
+   * pass could afford today may be out of reach when that pass runs. Reads
+   * only: the tracker itself is left as it is.
+   */
+  projectedCap(
+    staticMax: number | null,
+    slotsAhead: number,
+    mayUseLandReserve = false
+  ): number | null {
+    const later = this.fork();
+    if (slotsAhead > 0 && this.cardsRemaining > 0) {
+      later.cardsRemaining = Math.max(1, this.cardsRemaining - slotsAhead);
+      later.remainingBudget = this.remainingBudget * (later.cardsRemaining / this.cardsRemaining);
+    }
+    return later.getEffectiveCap(staticMax, mayUseLandReserve);
+  }
+
   /** Independent snapshot with the same remaining budget/cards/currency —
    *  for a caller that needs to test a large batch of candidates against
    *  the current picture without committing real deductions for the

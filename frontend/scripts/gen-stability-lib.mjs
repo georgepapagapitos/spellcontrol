@@ -258,6 +258,71 @@ export function searchDivergence(ref, run) {
   };
 }
 
+/** calculateCardPriority at the Balanced dial, for a pick-trace candidate (cardPicking.ts). */
+export function candidateValue(c) {
+  if (c.theme) return 100 + c.synergy * 50 + c.inclusion;
+  const fresh = c.isNew ? 25 : 0;
+  return (c.synergy > 0.3 ? c.synergy * 100 : 0) + c.inclusion + fresh;
+}
+
+/** categorize.ts's matchesExpectedType, for an `Unknown` row's real type. */
+function typeMatches(typeLine, type) {
+  const t = typeLine.split('//')[0].toLowerCase();
+  const want = type.toLowerCase();
+  if (want === 'artifact' || want === 'enchantment')
+    return t.includes(want) && !t.includes('creature') && !t.includes('land');
+  return t.includes(want);
+}
+
+/**
+ * How far the type passes were from filling each role with its best candidates
+ * (board E1061/E1063), from the dump's pickTrace. For a role the passes seated k
+ * cards in, the role's k most valuable candidates over all six pools are the
+ * ones it should hold; every seated card outside them is one `misses` row, paired
+ * with the best candidate left out. `crossPass` counts the rows where that
+ * candidate sat in a later pass than the card seated in its place: the seat was
+ * gone before its pass ran. null without a trace.
+ */
+export function roleRankRegret(dump) {
+  const trace = dump.pickTrace;
+  if (!trace) return null;
+  const seen = new Map();
+  const seated = new Map();
+  trace.forEach((pass, index) => {
+    for (const c of pass.candidates) {
+      if (seen.has(c.name)) continue;
+      if (c.primaryType === 'Unknown' && !typeMatches(c.typeLine, pass.type)) continue;
+      seen.set(c.name, { ...c, pass: index, passType: pass.type, value: candidateValue(c) });
+    }
+    for (const p of pass.picked) if (p.role) seated.set(p.name, index);
+  });
+  const byRole = {};
+  for (const c of seen.values()) (byRole[c.role] ??= []).push(c);
+  const roles = {};
+  let total = 0;
+  let crossPass = 0;
+  for (const [role, cands] of Object.entries(byRole)) {
+    cands.sort((a, b) => b.value - a.value || (a.name < b.name ? -1 : 1));
+    const held = cands.filter((c) => seated.has(c.name));
+    const best = cands.slice(0, held.length);
+    const leftOut = best.filter((c) => !seated.has(c.name));
+    const weak = held.filter((c) => !best.includes(c)).reverse();
+    const misses = leftOut.map((c, i) => ({
+      leftOut: c.name,
+      leftOutValue: Math.round(c.value * 10) / 10,
+      leftOutPass: c.passType,
+      seated: weak[i]?.name ?? null,
+      seatedValue: weak[i] ? Math.round(weak[i].value * 10) / 10 : null,
+      seatedPass: weak[i]?.passType ?? null,
+      crossPass: !!weak[i] && c.pass > weak[i].pass,
+    }));
+    roles[role] = { seated: held.length, candidates: cands.length, misses };
+    total += misses.length;
+    crossPass += misses.filter((m) => m.crossPass).length;
+  }
+  return { misses: total, crossPass, roles };
+}
+
 /** One line per deck: the compact table the CLI prints. */
 export function formatTable(rows, label) {
   const head = ['deck', 'changed', 'preLate', 'staples', 'by pass', 'first diverged', 'by phase'];

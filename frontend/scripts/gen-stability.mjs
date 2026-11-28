@@ -28,6 +28,7 @@ import {
   finalNames,
   formatTable,
   marginRead,
+  roleRankRegret,
 } from './gen-stability-lib.mjs';
 
 /** label -> LIVE_GEN_PERTURB. `ref` is what every other label is compared to. */
@@ -46,6 +47,8 @@ export const RUNS = {
   targeted: 'add:Anticipate@36@instants',
   shuffle: 'shuffle:11',
   seed: 'seed:7',
+  // EDHREC's day-to-day drift: every card's inclusion moved by up to +-1 point
+  drift: 'drift:1@1',
 };
 
 const TEST = 'src/deck-builder/services/deckBuilder/deckGenerator.live.test.ts';
@@ -138,6 +141,27 @@ function report(opts) {
         `\n## ${label} (${RUNS[label]}) vs ref: ${summary.decksChanged}/${summary.decks} decks changed, ${summary.cardsChanged} cards, ${summary.staplesLost} staples >= ${bar}% dropped (${summary.staplesLostNet} with nothing as well played in their place), pre-late cards changed ${summary.preLateCardsChanged}`
       )
     );
+  }
+  // How far the reference run's type passes were from seating each role's best
+  // candidates (E1061/E1063). Needs the pickTrace the live test writes.
+  const regret = Object.fromEntries(Object.keys(ref).map((k) => [k, roleRankRegret(ref[k])]));
+  if (Object.values(regret).some(Boolean)) {
+    result.roleRankRegret = regret;
+    const rows = Object.entries(regret).filter(([, r]) => r);
+    console.log(
+      `\n## ref role seats: ${rows.reduce((s, [, r]) => s + r.misses, 0)} seated cards outside their role's best candidates (${rows.reduce((s, [, r]) => s + r.crossPass, 0)} lost to an earlier pass), ${rows.filter(([, r]) => r.misses > 0).length}/${rows.length} decks`
+    );
+    for (const [slug, r] of rows) {
+      const lines = Object.entries(r.roles).flatMap(([role, v]) =>
+        v.misses.map(
+          (m) =>
+            `${role}: ${m.leftOut} (${m.leftOutValue}, ${m.leftOutPass}) left out, ${m.seated} (${m.seatedValue}, ${m.seatedPass}) seated`
+        )
+      );
+      console.log(
+        `${slug}\t${r.misses}\t${r.crossPass}${lines.length ? `\t${lines.join('; ')}` : ''}`
+      );
+    }
   }
   const slugs = Object.keys(ref);
   console.log(
