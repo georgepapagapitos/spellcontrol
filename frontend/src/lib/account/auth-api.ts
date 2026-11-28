@@ -77,7 +77,12 @@ export interface SyncPushResult {
   cursor: number;
 }
 
-import { authedFetch, describeHttpFailure, handleResponse } from '@/lib/api/fetch-utils';
+import {
+  authedFetch,
+  describeHttpFailure,
+  fetchWithAbortTimeout,
+  handleResponse,
+} from '@/lib/api/fetch-utils';
 import { apiUrl } from '@/lib/api/api-base';
 
 /**
@@ -109,8 +114,31 @@ export async function login(username: string, password: string): Promise<AuthUse
   return data.user;
 }
 
+/** How long sign-out waits before it gives up and keeps the session. */
+export const LOGOUT_TIMEOUT_MS = 10_000;
+
+/**
+ * End the session on the server, which clears the httpOnly cookie. Resolves
+ * only when the server confirmed it: any 2xx, body or not. Anything else
+ * throws, including a timeout, because the cookie may still be live and the
+ * next `/me` would sign the person straight back in. A 401 also resolves, as
+ * a defensive rule: the route always answers 200 today, but a 401 would mean
+ * the session is already gone.
+ */
 export async function logout(): Promise<void> {
-  await authedFetch('/api/auth/logout', { method: 'POST' });
+  await fetchWithAbortTimeout(
+    '/api/auth/logout',
+    { method: 'POST', credentials: 'same-origin' },
+    LOGOUT_TIMEOUT_MS,
+    'That took too long. Try again in a moment.',
+    async (res) => {
+      if (res.ok || res.status === 401) {
+        await res.body?.cancel();
+        return;
+      }
+      await handleResponse<never>(res);
+    }
+  );
 }
 
 /** Which sign-in methods this deployment offers. Google is optional. */

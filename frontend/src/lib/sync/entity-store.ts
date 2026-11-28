@@ -37,6 +37,13 @@ const STORE_NAMES: Record<EntityKind, string> = {
 
 export const ALL_KINDS: EntityKind[] = ['import', 'card', 'binder', 'deck', 'game', 'list', 'cube'];
 
+/**
+ * The kinds the driver hydrates and re-sends. 'game' is not one: its old rows
+ * stay in the schema but are never read back or pushed again.
+ */
+export const SYNCED_KINDS = ['card', 'import', 'list', 'binder', 'deck', 'cube'] as const;
+export type SyncedKind = (typeof SYNCED_KINDS)[number];
+
 export interface StoredRow {
   id: string;
   /** Entity payload — null when the row is a tombstone. */
@@ -73,7 +80,12 @@ function getDB(): Promise<IDBPDatabase> {
           }
         },
       })
-    );
+    ).catch((err: unknown) => {
+      // A failed open must not be cached: every later call would fail with
+      // it, and a blocked moment would last the whole session (E1124).
+      dbPromise = null;
+      throw err;
+    });
   }
   return dbPromise;
 }
@@ -111,6 +123,34 @@ export async function countLive(kind: EntityKind): Promise<number> {
   ]);
   await tx.done;
   return total - tombstones;
+}
+
+/**
+ * A live row that never reached the server: what a retry would send. Shared
+ * with the driver's own scan (`hydratedUnsyncedIds`) so the two can't
+ * disagree. A rev-0 tombstone (a rejected brand-new row) is not one.
+ */
+export function isLocalOnly(row: StoredRow): boolean {
+  return row.deletedAt == null && row.rev <= 0;
+}
+
+/**
+ * Local-only rows (`isLocalOnly`) in every synced kind, read through the
+ * existing `rev` index so only rev-0 rows are touched, never the whole store.
+ * Unlike the driver's in-memory sets it also sees rows another tab left.
+ */
+export async function countLocalOnly(): Promise<number> {
+  const db = await getDB();
+  let n = 0;
+  for (const kind of SYNCED_KINDS) {
+    const rows = (await db.getAllFromIndex(
+      storeName(kind),
+      'rev',
+      IDBKeyRange.upperBound(0)
+    )) as StoredRow[];
+    n += rows.filter(isLocalOnly).length;
+  }
+  return n;
 }
 
 /** Read a single row by id, including tombstones (rare; mostly for tests). */

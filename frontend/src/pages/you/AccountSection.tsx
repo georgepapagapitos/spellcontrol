@@ -18,7 +18,7 @@ import {
 } from '@/lib/account/auth-api';
 import { ConfirmDialog } from '@/components/overlays/ConfirmDialog';
 import { SyncIndicator } from '@/components/account/SyncIndicator';
-import { getPendingCount } from '@/lib/sync';
+import { isLocalWipePending } from '@/lib/sync';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 import { SettingsRow } from '@/components/settings/SettingsRow';
 import { SwitchRow } from '@/components/shared/form';
@@ -34,7 +34,6 @@ import { Surface } from '@/components/shared/Surface';
 export function AccountSection() {
   const username = useAuth((s) => s.user?.username ?? null);
   const signInHref = useSignInPath();
-  const logout = useAuth((s) => s.logout);
   const deleteAccount = useAuth((s) => s.deleteAccount);
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -48,11 +47,8 @@ export function AccountSection() {
   const [emailModalOpen, setEmailModalOpen] = useState(false);
   const [emailResendBusy, setEmailResendBusy] = useState(false);
   const [notifyEmailBusy, setNotifyEmailBusy] = useState(false);
-  // Sign-out confirmation. `signOutPending` snapshots the unsynced-change count
-  // at the moment the dialog opens so the copy can warn about data loss.
-  const [signOutOpen, setSignOutOpen] = useState(false);
-  const [signOutPending, setSignOutPending] = useState(0);
-  const [signOutBusy, setSignOutBusy] = useState(false);
+  const signOut = useAuth((s) => s.signOut);
+  const signOutBusy = useAuth((s) => s.signOutState.phase !== 'idle');
   const [deleteStep, setDeleteStep] = useState<0 | 1 | 2>(0);
   const [deleteBusy, setDeleteBusy] = useState(false);
 
@@ -162,22 +158,12 @@ export function AccountSection() {
     }
   }
 
-  function openSignOut() {
-    setSignOutPending(getPendingCount());
-    setSignOutOpen(true);
-  }
-
-  async function handleLogout() {
-    setSignOutBusy(true);
-    try {
-      await logout();
-      // The sign-in screen is dismissable ("Continue without an account"),
-      // so this is a convenience, not a wall.
-      navigate('/auth');
-    } finally {
-      setSignOutBusy(false);
-      setSignOutOpen(false);
-    }
+  async function handleSignOut() {
+    // The sign-in screen is dismissable ("Continue without an account"), so
+    // landing there after a sign-out is a convenience, not a wall. It sits
+    // outside the app layout, so it can't show the notice that this device
+    // couldn't be cleared: in that case stay here, where it shows.
+    if ((await signOut()) && !isLocalWipePending()) navigate('/auth');
   }
 
   async function handleConfirmDelete() {
@@ -301,7 +287,11 @@ export function AccountSection() {
         <SettingsRow
           label="Signed in as"
           value={username}
-          actions={<Button onClick={openSignOut}>Sign out</Button>}
+          actions={
+            <Button onClick={() => void handleSignOut()} disabled={signOutBusy}>
+              {signOutBusy ? 'Signing out…' : 'Sign out'}
+            </Button>
+          }
         />
         <SettingsRow label="Sync status" actions={<SyncIndicator />} />
       </SettingsSection>
@@ -353,23 +343,6 @@ export function AccountSection() {
           currentEmail={identities.emailVerified ? identities.email : null}
           onClose={() => setEmailModalOpen(false)}
           onSaved={() => void refreshIdentities()}
-        />
-      )}
-
-      {signOutOpen && (
-        <ConfirmDialog
-          title="Sign out?"
-          body={
-            signOutPending > 0
-              ? `${signOutPending} ${
-                  signOutPending === 1 ? 'change hasn' : 'changes haven'
-                }'t synced. Signing out clears this device and loses ${signOutPending === 1 ? 'it' : 'them'}.`
-              : `Signing out clears this device. Your data stays on @${username} and returns when you sign back in.`
-          }
-          confirmLabel={signOutBusy ? 'Signing out…' : 'Sign out'}
-          danger={signOutPending > 0}
-          onConfirm={() => void handleLogout()}
-          onCancel={() => setSignOutOpen(false)}
         />
       )}
 

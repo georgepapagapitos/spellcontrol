@@ -24,7 +24,8 @@ const { authState, activityState } = vi.hoisted(() => ({
     status: 'guest' as 'guest' | 'authed',
     user: null as { username: string } | null,
     profile: null as { displayName: string | null; avatarImageUrl: string | null } | null,
-    logout: vi.fn(),
+    signOut: vi.fn(async () => true),
+    signOutState: { phase: 'idle' } as { phase: string },
   },
   // `count` drives Home's badge (all activity); `actionRequired` drives
   // Friends' (the answerable subset). Both come off the one useActivity()
@@ -69,7 +70,8 @@ afterEach(() => {
   activityState.count = 0;
   activityState.actionRequired = [];
   navigateMock.mockClear();
-  authState.logout.mockClear();
+  authState.signOut.mockClear();
+  authState.signOutState = { phase: 'idle' };
 });
 
 describe('Header — nav counts', () => {
@@ -262,12 +264,21 @@ describe('Header — authed avatar menu', () => {
     expect(navigateMock).toHaveBeenCalledWith(expect.stringMatching(/^\/u\//));
   });
 
-  it('Sign out calls logout()', () => {
+  it('Sign out starts the shared sign-out flow', () => {
     signIn();
     renderHeader();
     fireEvent.click(screen.getByRole('button', { name: /account menu/i }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
-    expect(authState.logout).toHaveBeenCalledOnce();
+    expect(authState.signOut).toHaveBeenCalledOnce();
+  });
+
+  it('reads the shared busy state: Signing out…, disabled', () => {
+    signIn();
+    authState.signOutState = { phase: 'working' };
+    renderHeader();
+    fireEvent.click(screen.getByRole('button', { name: /account menu/i }));
+    const item = screen.getByRole('menuitem', { name: 'Signing out…' }) as HTMLButtonElement;
+    expect(item.disabled).toBe(true);
   });
 });
 

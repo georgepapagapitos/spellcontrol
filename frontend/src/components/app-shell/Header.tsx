@@ -20,7 +20,8 @@ export function Header() {
   const isAuthed = authStatus === 'authed';
   const user = useAuth((s) => s.user);
   const profile = useAuth((s) => s.profile);
-  const logout = useAuth((s) => s.logout);
+  const signOut = useAuth((s) => s.signOut);
+  const signingOut = useAuth((s) => s.signOutState.phase !== 'idle');
   const navigate = useNavigate();
   const signInHref = useSignInPath();
   // One hook, one endpoint, two badges cut from the same bucket so they can
@@ -215,7 +216,12 @@ export function Header() {
                       },
                     ]
                   : []),
-                { label: 'Sign out', icon: LogOut, onClick: logout },
+                {
+                  label: signingOut ? 'Signing out…' : 'Sign out',
+                  icon: LogOut,
+                  onClick: () => void signOut(),
+                  disabled: signingOut,
+                },
               ]}
             />
           ) : (

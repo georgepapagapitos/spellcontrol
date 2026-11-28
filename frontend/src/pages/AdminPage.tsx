@@ -9,7 +9,7 @@ import { useAuth } from '../store/auth';
 import { useCollectionStore } from '../store/collection';
 import { AdminPanel } from '@/components/admin/AdminPanel';
 import { useConfirm } from '@/components/overlays/use-confirm';
-import { stopSyncAndWipeLocal } from '@/lib/sync';
+import { clearStorageKeepingWipeMarker, stopSyncAndWipeLocal } from '@/lib/sync';
 import { Tabs } from '@/components/overlays/Tabs';
 import { useDecksStore, type Deck } from '../store/decks';
 import { useCubeStore } from '../store/cube';
@@ -47,8 +47,15 @@ const EMPTY_COLLECTION: Map<string, EnrichedCard> = new Map();
  * longer exists and silently wiped nothing.
  */
 export async function wipeThisDevice(): Promise<void> {
-  await stopSyncAndWipeLocal();
-  localStorage.clear();
+  try {
+    await stopSyncAndWipeLocal();
+  } catch (err) {
+    // A blocked store: the sync layer cleared the rest and marked this one.
+    // Finish the steps anyway; the reload retries the wipe before it reads
+    // anything, and shows the sync layer's notice if it fails again.
+    logger.error('[admin] wipe this device: a local store could not be cleared:', err);
+  }
+  clearStorageKeepingWipeMarker();
   location.reload();
 }
 

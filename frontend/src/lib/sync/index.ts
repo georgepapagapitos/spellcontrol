@@ -12,12 +12,11 @@ import {
 } from '@/lib/account/auth-api';
 import * as queue from './mutation-queue';
 import * as estore from './entity-store';
-import { clearAnalysisCache } from '@/lib/deck-analysis/deck-analysis-cache';
-import { clearMovers, clearValueHistory } from '@/lib/collection/value-history';
+import { isWipePending, wipePersistent } from './local-wipe';
+import { bumpWipeEpoch, currentWipeEpoch, isStale } from './wipe-epoch';
 import type { EntityKind } from './entity-store';
 import { applyPrices, setPrices, priceKey } from '@/lib/collection/card-prices';
 import { freshenCollectionImages, freshenDeckImages } from '@/lib/cards/card-image-versions';
-import { fetchOracleIds } from '@/lib/api/combos';
 import { remapAllAllocations } from '@/lib/cube/remap-cube-allocations';
 import { toast } from '@/store/toasts';
 import { conflictQueue, type DeckConflict } from '@/store/conflicts';
@@ -200,6 +199,8 @@ let reconciledThisSession = false;
 // synchronously without an import cycle. Re-exported so existing
 // `sync.isApplyingServer()` callers keep working.
 export { isApplyingServer } from './applying-server';
+export { backfillOracleIds } from './oracle-backfill';
+export { clearStorageKeepingWipeMarker, isWipePending as isLocalWipePending } from './local-wipe';
 
 type SyncState = 'idle' | 'syncing' | 'ready';
 let syncedState: SyncState = 'idle';
@@ -238,6 +239,35 @@ let syncError = false;
 
 export function getPendingCount(): number {
   return pendingCount;
+}
+/**
+ * The header's count (`getPendingCount`), re-read now: the durable queue plus
+ * THIS tab's unsynced rows. Another tab's failed write-through is not in it;
+ * `countUnsavedOnDevice` adds those. A failed IndexedDB read throws, so a
+ * caller can treat an unreadable count as unknown, never as the last number.
+ */
+export async function countPendingNow(): Promise<number> {
+  const n = (await queue.size()) + webUnsyncedIds.size;
+  if (n !== pendingCount) {
+    pendingCount = n;
+    emit();
+  }
+  return n;
+}
+/**
+ * What sign-out would lose: this tab's count, or every rev-0 row on the
+ * device (any tab's), whichever is larger. The two overlap, so not summed.
+ * Throws when either can't be read.
+ */
+export async function countUnsavedOnDevice(): Promise<number> {
+  return Math.max(await countPendingNow(), await estore.countLocalOnly());
+}
+/**
+ * True while a web push is in flight. Its rows aren't in this tab's count
+ * until it fails, so sign-out reads an active push as "not known to be saved".
+ */
+export function isWebPushActive(): boolean {
+  return webPushActive > 0;
 }
 export function isOnline(): boolean {
   return online;
@@ -296,11 +326,7 @@ function markSynced(): void {
 /** Re-read the outstanding local work (durable queue + web unsynced rows). */
 async function refreshPending(): Promise<void> {
   try {
-    const n = (await queue.size()) + webUnsyncedIds.size;
-    if (n !== pendingCount) {
-      pendingCount = n;
-      emit();
-    }
+    await countPendingNow();
   } catch {
     /* ignore — a transient IDB read failure shouldn't crash the UI */
   }
@@ -377,6 +403,22 @@ function clearOwner(): void {
  * and their data lives only in this device's IDB until they later sign in.
  */
 export async function hydrateLocal(): Promise<void> {
+  // A sign-out whose wipe failed left the last account's rows behind: finish
+  // that first, and if it still fails show nothing rather than those rows.
+  // Only the account stores are settled empty; the guest's own device state
+  // (a working cube, preferences) is not the last account's and stays.
+  if (isWipePending()) {
+    if (!(await wipePersistent())) {
+      await emptyAccountStores();
+      return;
+    }
+    // Recovered: finish what the failed wipe skipped, so the guest starts on
+    // a device that holds nothing of the last account. Without the owner key
+    // cleared, signing in to another account would wipe the guest's work.
+    clearCursor();
+    clearOwner();
+    await resetInMemoryStores();
+  }
   loadCursor();
   await estore.deleteLegacyDatabasesOnce();
   await rehydrateStoresFromIdb();
@@ -394,14 +436,28 @@ export async function startSync(userId?: string): Promise<void> {
 
   if (userId) {
     const prior = loadOwner();
-    if (prior && prior !== userId) {
-      // Different user is signing in on this device. Wipe local first so we
-      // don't contaminate their account with the prior user's mutations.
-      await stopSyncAndWipeLocalInternal();
+    if (isWipePending() || (prior && prior !== userId)) {
+      // Different user is signing in on this device, or an earlier wipe never
+      // finished. Wipe local first so we don't contaminate their account with
+      // the prior user's mutations.
+      try {
+        await stopSyncAndWipeLocalInternal();
+      } catch (err) {
+        // Still blocked: never hydrate or adopt those rows. Settle on the
+        // sync-error path so loaders stop, and keep the old owner key so the
+        // next start tries again. local-wipe's notice says what to do.
+        logger.error('[sync] could not clear the last account off this device:', err);
+        pullError = true;
+        recomputeError();
+        syncedState = 'idle';
+        emit();
+        throw err;
+      }
     }
     saveOwner(userId);
     currentOwnerId = userId;
   }
+  const epoch = currentWipeEpoch();
 
   loadCursor();
   await estore.deleteLegacyDatabasesOnce();
@@ -422,6 +478,8 @@ export async function startSync(userId?: string): Promise<void> {
   await pushUnsyncedRows();
   await pull();
 
+  // Signed out while starting: the wipe already settled the state.
+  if (isStale(epoch)) return;
   syncedState = 'ready';
   emit();
 }
@@ -432,23 +490,22 @@ export async function startSync(userId?: string): Promise<void> {
  */
 export async function stopSyncAndWipeLocal(): Promise<void> {
   detachLifecycleListeners();
-  await stopSyncAndWipeLocalInternal();
-  syncedState = 'idle';
-  emit();
+  try {
+    await stopSyncAndWipeLocalInternal();
+  } finally {
+    syncedState = 'idle';
+    emit();
+  }
 }
 
 async function stopSyncAndWipeLocalInternal(): Promise<void> {
-  await queue.clear();
-  await estore.wipeAll();
-  // The device's copy of each deck's analysis names the account's cards.
-  await clearAnalysisCache();
-  // So do the value log and its movers: without this the next account to sign
-  // in on this device is greeted with the last one's collection value, trend
-  // and price movers. Best effort, like the log's writes: a blocked IndexedDB
-  // must not stop a logout.
-  await Promise.all([clearValueHistory(), clearMovers()]).catch(() => {});
+  // Before any await: everything already in flight is now stale (wipe-epoch.ts).
+  bumpWipeEpoch();
+  const wiped = await wipePersistent();
   clearCursor();
-  clearOwner();
+  // A failed wipe keeps the owner key: a different account signing in next
+  // still hits the mismatch wipe, even if the marker could not be written.
+  if (wiped) clearOwner();
   currentOwnerId = null;
   lastSyncedAt = null;
   pendingCount = 0;
@@ -462,6 +519,8 @@ async function stopSyncAndWipeLocalInternal(): Promise<void> {
   pushProgress = null;
   // Reset in-memory stores. Imported here to avoid a top-level cycle.
   await resetInMemoryStores();
+  // The caller still learns of it (local-wipe's notice tells the person).
+  if (!wiped) throw new Error('[sync] local wipe incomplete; retried before the next hydrate');
 }
 
 /**
@@ -531,6 +590,7 @@ export async function refreshNow(): Promise<void> {
  */
 export async function pushUnsyncedRows(): Promise<void> {
   if (shouldQueueLocally() || webUnsyncedIds.size === 0) return;
+  const epoch = currentWipeEpoch();
   const muts: queue.Mutation[] = [];
   for (const kind of estore.ALL_KINDS) {
     const wanted = new Set<string>();
@@ -554,11 +614,12 @@ export async function pushUnsyncedRows(): Promise<void> {
       );
     }
   }
+  if (isStale(epoch)) return;
   await refreshPending();
   if (muts.length === 0) return;
   // Deletes never sit in the unsynced set (a failed delete is reverted), so
   // there is nothing to restore on failure and the priors map stays empty.
-  await webPush(muts, new Map());
+  await webPush(muts, new Map(), epoch);
 }
 
 /**
@@ -590,7 +651,9 @@ export async function recordUpsert(
   // row (prices live in card-prices.ts, never on the sync path).
   const syncData =
     kind === 'card' ? stripCardPrice(data as { purchasePrice?: number; pricedAt?: number }) : data;
+  const epoch = currentWipeEpoch();
   const prior = await estore.getById(kind, id);
+  if (isStale(epoch)) return;
   const syncedRev = baseRevFor(prior);
   await estore.putMany(kind, [
     {
@@ -610,12 +673,13 @@ export async function recordUpsert(
     ...(kind === 'card' ? { importId: importId ?? '' } : {}),
     ...(kind === 'deck' && syncedRev > 0 ? { clientRev: syncedRev } : {}),
   };
+  if (isStale(epoch)) return;
   if (shouldQueueLocally()) {
     await queue.enqueue(mut);
     void refreshPending();
     schedulePush();
   } else {
-    await webPush([mut], new Map([[`${kind}:${id}`, prior]]));
+    await webPush([mut], new Map([[`${kind}:${id}`, prior]]), epoch);
   }
 }
 
@@ -627,15 +691,18 @@ export async function recordUpsert(
  * arrive on the next pull and rehydrateStores drops them locally).
  */
 export async function recordDelete(kind: EntityKind, id: string): Promise<void> {
+  const epoch = currentWipeEpoch();
   const prior = await estore.getById(kind, id);
+  if (isStale(epoch)) return;
   await estore.deleteMany(kind, [id]);
   const mut: queue.Mutation = { op: 'delete', kind, id };
+  if (isStale(epoch)) return;
   if (shouldQueueLocally()) {
     await queue.enqueue(mut);
     void refreshPending();
     schedulePush();
   } else {
-    await webPush([mut], new Map([[`${kind}:${id}`, prior]]));
+    await webPush([mut], new Map([[`${kind}:${id}`, prior]]), epoch);
   }
 }
 
@@ -721,7 +788,9 @@ async function persistKind<T>(
   getImportId?: (row: T) => string,
   opts?: PersistOptions
 ): Promise<void> {
+  const epoch = currentWipeEpoch();
   const local = await estore.getAllLive(kind);
+  if (isStale(epoch)) return;
   const localById = new Map(local.map((r) => [r.id, r]));
   const desiredIds = new Set(rows.map(getId));
 
@@ -763,6 +832,7 @@ async function persistKind<T>(
     muts.push(mut);
   }
   if (changedRows.length > 0) await estore.putMany(kind, changedRows);
+  if (isStale(epoch)) return;
 
   const toDelete: string[] = [];
   let unhydratedKept = 0;
@@ -783,6 +853,7 @@ async function persistKind<T>(
     );
   }
   if (toDelete.length > 0) await estore.deleteMany(kind, toDelete);
+  if (isStale(epoch)) return;
   for (const id of toDelete) {
     // Removing a copy is always a cardinality change; read its group from the
     // pre-delete local row (estore.deleteMany hard-deletes, so this is our
@@ -810,7 +881,7 @@ async function persistKind<T>(
       // for the deletes (upserts that fail stay local — see webPushInner).
       const priors = new Map<string, estore.StoredRow | undefined>();
       for (const m of muts) priors.set(`${m.kind}:${m.id}`, localById.get(m.id));
-      const pushed = webPush(muts, priors);
+      const pushed = webPush(muts, priors, epoch);
       if (!opts?.detachPush) await pushed;
     }
   }
@@ -859,99 +930,6 @@ export const persistCubesState = (cubes: ReadonlyArray<{ id: string }>): Promise
 // ── Oracle-id backfill ───────────────────────────────────────────────────────
 
 /** Device-local one-shot marker so a converged collection isn't re-scanned. */
-const ORACLE_BACKFILL_DONE_KEY = 'spellcontrol:oracleIdBackfillDone';
-let backfillingOracleIds = false;
-
-/**
- * Backfill `oracleId` on cards saved before that field existed, resolving it
- * from the server's Scryfall cache (`/api/cards/oracle-ids`) so combos and the
- * Scryfall-query binder rule can join on it.
- *
- * This is a **local-only enrichment**: it patches the IDB card rows in place
- * (preserving `rev`, so they don't look locally-dirty) and reflects the change
- * into the in-memory store under the `applyingServer` guard — it never enqueues
- * or pushes. `oracleId` is derivable from `scryfallId`, so every device just
- * self-heals on hydration rather than one device pushing thousands of rows.
- *
- * Trigger from App's post-hydration effect (keyed on `hasCards`, like the price
- * auto-refresh): on a fresh device the cache is empty and this no-ops, then
- * re-fires once the server pull delivers cards. The localStorage marker + the
- * in-flight guard keep the steady-state firings cheap.
- */
-export async function backfillOracleIds(): Promise<void> {
-  if (backfillingOracleIds) return;
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-  try {
-    if (localStorage.getItem(ORACLE_BACKFILL_DONE_KEY)) return;
-  } catch {
-    /* localStorage unavailable (private mode) — fall through, retry next boot */
-  }
-
-  const { useCollectionStore } = await import('@/store/collection');
-  const cards = useCollectionStore.getState().cards;
-  if (cards.length === 0) return; // not hydrated yet — effect re-fires on hasCards
-
-  const missing = cards.filter((c) => !c.oracleId && c.scryfallId);
-  const markDone = () => {
-    try {
-      localStorage.setItem(ORACLE_BACKFILL_DONE_KEY, '1');
-    } catch {
-      /* ignore */
-    }
-  };
-  if (missing.length === 0) {
-    markDone();
-    return;
-  }
-
-  backfillingOracleIds = true;
-  try {
-    // Resolve scryfallId → oracleId, chunked to the server's 1000-id cap.
-    const ids = [...new Set(missing.map((c) => c.scryfallId))];
-    const map: Record<string, string> = {};
-    for (let i = 0; i < ids.length; i += 1000) {
-      Object.assign(map, await fetchOracleIds(ids.slice(i, i + 1000)));
-    }
-
-    if (Object.keys(map).length > 0) {
-      // Patch IDB rows in place, preserving rev / syncedRev / importId.
-      const rows = await estore.getAllLive('card');
-      const patched: estore.StoredRow[] = [];
-      for (const r of rows) {
-        const d = r.data as { scryfallId?: string; oracleId?: string } | null;
-        if (d && !d.oracleId && d.scryfallId && map[d.scryfallId]) {
-          patched.push({ ...r, data: { ...d, oracleId: map[d.scryfallId] } });
-        }
-      }
-      if (patched.length > 0) await estore.putMany('card', patched);
-
-      // Reflect into the in-memory store WITHOUT enqueuing (guard the binder
-      // subscriber; cards have no auto-persist subscriber).
-      setApplyingServer(true);
-      try {
-        const updated = useCollectionStore
-          .getState()
-          .cards.map((c) =>
-            !c.oracleId && c.scryfallId && map[c.scryfallId]
-              ? { ...c, oracleId: map[c.scryfallId] }
-              : c
-          );
-        useCollectionStore.setState({ cards: updated } as unknown as Parameters<
-          typeof useCollectionStore.setState
-        >[0]);
-      } finally {
-        setApplyingServer(false);
-      }
-    }
-    // Converged (or the cache had nothing for these printings) — don't rescan.
-    markDone();
-  } catch {
-    // Network / endpoint failure: leave the marker unset so it retries next boot.
-  } finally {
-    backfillingOracleIds = false;
-  }
-}
-
 // ── Pull / push ─────────────────────────────────────────────────────────────
 
 /**
@@ -966,7 +944,7 @@ export async function backfillOracleIds(): Promise<void> {
  * applyServerRows still writes each page to IDB per-page; only the expensive
  * in-memory hydration is deferred.
  */
-async function pullPages(): Promise<{
+async function pullPages(epoch: number): Promise<{
   appliedAny: boolean;
   counts?: Partial<Record<EntityKind, number>>;
 }> {
@@ -980,8 +958,11 @@ async function pullPages(): Promise<{
   await withSuspendedHydration(async () => {
     while (true) {
       const page = await pullSync(cursor, undefined, fresh);
+      if (isStale(epoch)) break;
       if (page.rows.length > 0) {
-        await applyServerRows(page.rows, true);
+        await applyServerRows(page.rows, true, epoch);
+        // Never advance a cursor past rows a wipe just threw away.
+        if (isStale(epoch)) break;
         saveCursor(page.cursor);
         markSynced();
         appliedAny = true;
@@ -1033,8 +1014,10 @@ async function hasDriftedFromServer(
 async function pull(): Promise<void> {
   if (isPulling || !currentOwnerId) return;
   isPulling = true;
+  const epoch = currentWipeEpoch();
   try {
-    const first = await pullPages();
+    const first = await pullPages(epoch);
+    if (isStale(epoch)) return;
     const counts = first.counts;
     let appliedAny = first.appliedAny;
 
@@ -1044,19 +1027,22 @@ async function pull(): Promise<void> {
     // disagree after a clean refetch the cause is not staleness, and looping
     // would only hammer the server.
     if (counts && !reconciledThisSession && (await hasDriftedFromServer(counts))) {
+      if (isStale(epoch)) return;
       reconciledThisSession = true;
       logger.warn('[sync] refetching from scratch to resync with the server');
       await estore.wipeAll();
       clearCursor();
-      const again = await pullPages();
+      const again = await pullPages(epoch);
+      if (isStale(epoch)) return;
       appliedAny = appliedAny || again.appliedAny;
     }
 
-    if (appliedAny) await rehydrateStoresFromIdb();
+    if (appliedAny) await rehydrateStoresFromIdb(epoch);
     broadcastCursor();
     pullError = false;
     recomputeError();
   } catch (err) {
+    if (isStale(epoch)) return;
     logger.warn('[sync] pull failed:', err);
     pullError = true;
     recomputeError();
@@ -1116,8 +1102,9 @@ function isDeckShaped(data: unknown): data is Deck {
  * which path it takes (conflict-metrics.ts) — evidence for whether the
  * whole-deck LWW model needs revisiting.
  */
-async function applyPushResult(result: SyncPushResult): Promise<number> {
+async function applyPushResult(result: SyncPushResult, epoch: number): Promise<number> {
   let hint = 0;
+  if (isStale(epoch)) return hint;
   if (result.conflicts && result.conflicts.length > 0) {
     const panelable: DeckConflict[] = [];
     const toastable = result.conflicts.filter((c) => c.kind === 'card');
@@ -1137,6 +1124,7 @@ async function applyPushResult(result: SyncPushResult): Promise<number> {
       }
     }
 
+    if (isStale(epoch)) return hint;
     await applyServerRows(
       result.conflicts.map((c) => ({
         kind: c.kind,
@@ -1145,8 +1133,11 @@ async function applyPushResult(result: SyncPushResult): Promise<number> {
         rev: c.serverRev,
         deletedAt: c.serverData == null ? Date.now() : null,
         ...(c.importId !== undefined ? { importId: c.importId } : {}),
-      }))
+      })),
+      false,
+      epoch
     );
+    if (isStale(epoch)) return hint;
 
     if (panelable.length > 0) conflictQueue.push(panelable);
     if (toastable.length > 0) toast.show({ message: describeConflicts(toastable), tone: 'info' });
@@ -1168,6 +1159,7 @@ async function applyPushResult(result: SyncPushResult): Promise<number> {
     }
   }
   for (const [kind, rows] of Object.entries(byKind)) {
+    if (isStale(epoch)) return hint;
     await estore.putMany(kind as EntityKind, rows);
   }
 
@@ -1296,9 +1288,10 @@ async function buildOutbound(
 let webPushChain: Promise<void> = Promise.resolve();
 function webPush(
   muts: queue.Mutation[],
-  priors: Map<string, estore.StoredRow | undefined>
+  priors: Map<string, estore.StoredRow | undefined>,
+  epoch: number
 ): Promise<void> {
-  const run = webPushChain.then(() => webPushInner(muts, priors));
+  const run = webPushChain.then(() => webPushInner(muts, priors, epoch));
   webPushChain = run.catch(() => {});
   return run;
 }
@@ -1320,8 +1313,12 @@ const WEB_PUSH_CHUNK = 2000;
 
 async function webPushInner(
   muts: queue.Mutation[],
-  priors: Map<string, estore.StoredRow | undefined>
+  priors: Map<string, estore.StoredRow | undefined>,
+  // Captured when the write was made, not when it reaches the chain: a write
+  // queued behind a push that a wipe overtook must not go out at all.
+  epoch: number
 ): Promise<void> {
+  if (isStale(epoch)) return;
   // muts the SERVER has committed — advanced right after pushSync resolves, so a
   // throw in the local rev-stamp (applyPushResult) below never reverts a chunk
   // the server already accepted (F19: that showed a visible revert of committed
@@ -1338,6 +1335,7 @@ async function webPushInner(
       // remainder — not the slice — is the printing-group baseline.
       const { upserts, deletions, cardGroupChecks } = await buildOutbound(slice, muts.slice(start));
       const result = await pushSync({ upserts, deletions, cardGroupChecks });
+      if (isStale(epoch)) return;
       committed = start + slice.length;
       if (reportProgress) {
         setPushProgress({
@@ -1346,13 +1344,16 @@ async function webPushInner(
           ops: muts.length,
         });
       }
-      const hint = await applyPushResult(result);
+      const hint = await applyPushResult(result, epoch);
+      if (isStale(epoch)) return;
       broadcastCursor(hint);
     }
     pushError = false;
     recomputeError();
     markSynced();
   } catch (err) {
+    // The device was wiped meanwhile: nothing to keep, revert or report.
+    if (isStale(epoch)) return;
     logger.warn('[sync] web write failed; keeping unsent rows on this device:', err);
     // Committed chunks keep their optimistic value (the server has them;
     // pull() reconciles the rev). Of the rest, upserts are kept locally and
@@ -1373,8 +1374,13 @@ async function webPushInner(
       restoreByKind.set(m.kind, arr);
       reverted++;
     }
-    for (const [kind, rows] of restoreByKind) await estore.putMany(kind, rows);
-    if (reverted > 0) await rehydrateStoresFromIdb();
+    for (const [kind, rows] of restoreByKind) {
+      if (isStale(epoch)) return;
+      await estore.putMany(kind, rows);
+    }
+    if (reverted > 0) await rehydrateStoresFromIdb(epoch);
+    // A wipe can land during the restore above: then there is nothing to say.
+    if (isStale(epoch)) return;
     const offline = typeof navigator !== 'undefined' && !navigator.onLine;
     // 413 is the account's storage cap: the server's message says what to do,
     // and a Retry would only hit the same wall.
@@ -1411,10 +1417,12 @@ async function webPushInner(
   } finally {
     // Whatever the server took is no longer unsynced (a retry push re-sends
     // rows that are in the set; a first push normally finds none there).
-    for (const m of muts.slice(0, committed)) webUnsyncedIds.delete(`${m.kind}:${m.id}`);
+    if (!isStale(epoch)) {
+      for (const m of muts.slice(0, committed)) webUnsyncedIds.delete(`${m.kind}:${m.id}`);
+      void refreshPending();
+    }
     webPushActive--;
     if (reportProgress) setPushProgress(null);
-    void refreshPending();
   }
 }
 
@@ -1424,6 +1432,7 @@ async function push(): Promise<void> {
     return;
   }
   isPushing = true;
+  const epoch = currentWipeEpoch();
   // Highest rev the server reports while draining. Used only as a cross-tab
   // broadcast hint — never adopted as our own pull cursor (see below).
   let serverRevHint = cursor;
@@ -1458,7 +1467,9 @@ async function push(): Promise<void> {
       );
 
       const result = await pushSync({ upserts, deletions, cardGroupChecks });
-      const hint = await applyPushResult(result);
+      if (isStale(epoch)) return;
+      const hint = await applyPushResult(result, epoch);
+      if (isStale(epoch)) return;
       if (hint > serverRevHint) serverRevHint = hint;
 
       await queue.ack(batch.map((b) => b.seq));
@@ -1503,6 +1514,7 @@ async function push(): Promise<void> {
       schedulePush();
     }
   } catch (err) {
+    if (isStale(epoch)) return;
     logger.warn('[sync] push failed:', err);
     // Leave the queue intact — retry on next mutation, focus, or online.
     pushError = true;
@@ -1577,7 +1589,12 @@ function notifyForeignDeckEdit(count: number): void {
   });
 }
 
-async function applyServerRows(rows: SyncRow[], notifyForeignDeckEdits = false): Promise<void> {
+async function applyServerRows(
+  rows: SyncRow[],
+  notifyForeignDeckEdits: boolean,
+  epoch: number
+): Promise<void> {
+  if (isStale(epoch)) return;
   // Batch by kind so we can write all upserts / all deletes in one IDB tx per kind.
   const upsertsByKind = new Map<EntityKind, estore.StoredRow[]>();
   const deletionsByKind = new Map<EntityKind, { id: string; rev: number; deletedAt: number }[]>();
@@ -1635,6 +1652,7 @@ async function applyServerRows(rows: SyncRow[], notifyForeignDeckEdits = false):
   }
 
   for (const [kind, rows] of upsertsByKind) {
+    if (isStale(epoch)) return;
     await estore.putMany(kind, rows);
     for (const r of rows) unhydratedIds.add(`${kind}:${r.id}`);
   }
@@ -1643,7 +1661,11 @@ async function applyServerRows(rows: SyncRow[], notifyForeignDeckEdits = false):
   // instead of resurrecting as a live row. getAllLive filters these out.
   // Batched (one tx per kind) — a delta carrying thousands of tombstones must
   // not open thousands of IDB transactions.
-  for (const [kind, dels] of deletionsByKind) await estore.putTombstones(kind, dels);
+  for (const [kind, dels] of deletionsByKind) {
+    if (isStale(epoch)) return;
+    await estore.putTombstones(kind, dels);
+  }
+  if (isStale(epoch)) return;
 
   // A deck row genuinely changed on the server (another device edited it —
   // incoming rev strictly higher than what we already had) → this device's
@@ -1677,7 +1699,7 @@ async function applyServerRows(rows: SyncRow[], notifyForeignDeckEdits = false):
   }
 
   if (hydrationSuspendDepth === 0) {
-    await rehydrateStoresFromIdb();
+    await rehydrateStoresFromIdb(epoch);
   }
 }
 
@@ -1900,7 +1922,9 @@ function liveData(rows: estore.StoredRow[]): AnyRecord[] {
  * Late-imports the stores to break a circular dependency (stores import this
  * module for the persist helpers).
  */
-async function rehydrateStoresFromIdb(): Promise<void> {
+/** `epoch`: the caller's captured generation, so a stale caller hydrates nothing. */
+async function rehydrateStoresFromIdb(epoch = currentWipeEpoch()): Promise<void> {
+  if (isStale(epoch)) return;
   // One-time: fold any pre-sync localStorage cubes into IDB BEFORE we read it,
   // so they're part of the hydrated set (no flash, and guests — who have no pull
   // to restore them — don't lose them). Idempotent + self-disabling.
@@ -1920,16 +1944,17 @@ async function rehydrateStoresFromIdb(): Promise<void> {
   // Note the rows still at rev 0 while they are in hand (see
   // hydratedUnsyncedIds) — the same rows a separate scan would have re-read.
   const unsynced = new Set<string>();
-  const byKind: Array<[EntityKind, estore.StoredRow[]]> = [
-    ['card', cards],
-    ['import', imports],
-    ['list', lists],
-    ['binder', binders],
-    ['deck', decks],
-    ['cube', cubes],
-  ];
-  for (const [kind, rows] of byKind) {
-    for (const r of rows) if (r.rev <= 0) unsynced.add(`${kind}:${r.id}`);
+  // Typed by SYNCED_KINDS, so a kind added there must be read here too.
+  const byKind: Record<estore.SyncedKind, estore.StoredRow[]> = {
+    card: cards,
+    import: imports,
+    list: lists,
+    binder: binders,
+    deck: decks,
+    cube: cubes,
+  };
+  for (const kind of estore.SYNCED_KINDS) {
+    for (const r of byKind[kind]) if (estore.isLocalOnly(r)) unsynced.add(`${kind}:${r.id}`);
   }
   hydratedUnsyncedIds = unsynced;
 
@@ -1960,6 +1985,8 @@ async function rehydrateStoresFromIdb(): Promise<void> {
   const { useCollectionStore } = await import('@/store/collection');
   const { useDecksStore } = await import('@/store/decks');
   const { useCubeStore } = await import('@/store/cube');
+  // A wipe ran while the rows were read: they belong to the last account.
+  if (isStale(epoch)) return;
 
   setApplyingServer(true);
   try {
@@ -2014,6 +2041,25 @@ async function rehydrateStoresFromIdb(): Promise<void> {
 }
 
 async function resetInMemoryStores(): Promise<void> {
+  await emptyAccountStores();
+  // Wipe the cube store (persisted in localStorage). Not user-account data but
+  // must be cleared on logout so one user's working + saved cubes don't leak to
+  // the next — reset() drops the saved list too, which clear() intentionally keeps.
+  const { useCubeStore } = await import('@/store/cube');
+  useCubeStore.getState().reset();
+  localStorage.removeItem('spellcontrol-cube');
+  // The retired welcome-digest feature left account-agnostic localStorage keys
+  // (value baseline + binder-move log) on existing devices — keep sweeping them
+  // on cross-user sign-in so a shared device doesn't carry the previous user's
+  // collection value and card names around forever.
+  localStorage.removeItem('spellcontrol:value-digest-seen');
+  localStorage.removeItem('spellcontrol:binder-move-log');
+  // Per-deck "Since" baselines hold card lists and carry no user id.
+  (await import('@/lib/deck/deck-since-store')).clearAllRecords();
+}
+
+/** The account-data stores, emptied and marked hydrated. */
+async function emptyAccountStores(): Promise<void> {
   const { useCollectionStore } = await import('@/store/collection');
   const { useDecksStore } = await import('@/store/decks');
   const { usePlayStore } = await import('@/store/play');
@@ -2043,18 +2089,4 @@ async function resetInMemoryStores(): Promise<void> {
   } finally {
     setApplyingServer(false);
   }
-  // Wipe the cube store (persisted in localStorage). Not user-account data but
-  // must be cleared on logout so one user's working + saved cubes don't leak to
-  // the next — reset() drops the saved list too, which clear() intentionally keeps.
-  const { useCubeStore } = await import('@/store/cube');
-  useCubeStore.getState().reset();
-  localStorage.removeItem('spellcontrol-cube');
-  // The retired welcome-digest feature left account-agnostic localStorage keys
-  // (value baseline + binder-move log) on existing devices — keep sweeping them
-  // on cross-user sign-in so a shared device doesn't carry the previous user's
-  // collection value and card names around forever.
-  localStorage.removeItem('spellcontrol:value-digest-seen');
-  localStorage.removeItem('spellcontrol:binder-move-log');
-  // Per-deck "Since" baselines hold card lists and carry no user id.
-  (await import('@/lib/deck/deck-since-store')).clearAllRecords();
 }
