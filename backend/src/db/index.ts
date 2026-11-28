@@ -272,7 +272,7 @@ export async function ensureSchema(): Promise<void> {
     -- channel it owns, so channels are numbered rather than named by the code.
     ALTER TABLE game_sessions ADD COLUMN IF NOT EXISTS discord_channel_id TEXT;
 
-    CREATE TABLE IF NOT EXISTS combos (
+    CREATE TABLE IF NOT EXISTS combos ( -- no view or outside FK on combos/combo_cards: the ingest swap DROPs them without CASCADE (2BP01, combos/swap.ts)
       id TEXT PRIMARY KEY,
       identity TEXT NOT NULL,
       produces JSONB NOT NULL,

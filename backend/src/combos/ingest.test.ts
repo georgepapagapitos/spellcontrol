@@ -1,11 +1,17 @@
-import { describe, it, expect, beforeAll, afterAll, vi, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi, afterEach } from 'vitest';
 import { Pool } from 'pg';
 import { Readable } from 'node:stream';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import crypto from 'crypto';
 import * as schema from '../db/schema';
 import { setDbForTesting, closeDb } from '../db';
-import { ingestCombos, parseVariant, streamSpellbookVariants, bracketTagToNumber } from './ingest';
+import {
+  summarizeIngestError,
+  ingestCombos,
+  parseVariant,
+  streamSpellbookVariants,
+  bracketTagToNumber,
+} from './ingest';
 import { testDatabaseUrl } from '../test-helpers';
 
 /** Builds a minimal Response-shaped object whose `body` is a WHATWG
@@ -327,12 +333,17 @@ let schemaName: string;
 describe('ingestCombos (db)', () => {
   beforeAll(async () => {
     schemaName = `t_${crypto.randomBytes(6).toString('hex')}`;
-    pool = new Pool({ connectionString: testDatabaseUrl(), max: 4 });
-    await pool.query(`CREATE SCHEMA IF NOT EXISTS ${schemaName}`);
-    pool.on('connect', (client) => {
-      client.query(`SET search_path TO ${schemaName}`).catch(() => {});
+    const bootstrap = new Pool({ connectionString: testDatabaseUrl(), max: 1 });
+    await bootstrap.query(`CREATE SCHEMA IF NOT EXISTS ${schemaName}`);
+    await bootstrap.end();
+    // search_path as a startup option, not a SET on 'connect': the ingest now
+    // uses several connections, and a query can beat a racing SET to one
+    // (see createTestEnv in test-helpers.ts).
+    pool = new Pool({
+      connectionString: testDatabaseUrl(),
+      max: 4,
+      options: `-c search_path=${schemaName}`,
     });
-    await pool.query(`SET search_path TO ${schemaName}`);
     await pool.query(`
       CREATE TABLE combos (
         id TEXT PRIMARY KEY,
@@ -368,6 +379,12 @@ describe('ingestCombos (db)', () => {
       );
     `);
     setDbForTesting(pool, drizzle(pool, { schema }));
+  });
+
+  // Each test replaces the dataset from scratch: the swap refuses a feed under
+  // half the live count (MIN_STAGED_FRACTION), and these feeds are tiny.
+  beforeEach(async () => {
+    await pool.query('DELETE FROM combos');
   });
 
   afterAll(async () => {
@@ -421,7 +438,7 @@ describe('ingestCombos (db)', () => {
 
   it('accepts an AsyncIterable source (streaming path) and inserts in batches', async () => {
     // Far more variants than FLUSH_AT (500) to exercise multiple flushes
-    // within a single transaction.
+    // into the staging tables before the swap.
     const TOTAL = 1200;
     async function* gen(): AsyncIterable<unknown> {
       for (let i = 0; i < TOTAL; i++) {
@@ -513,6 +530,14 @@ describe('ingestCombos (db)', () => {
   it('bracketTag B variant is excluded from ingest (skipped)', async () => {
     const result = await ingestCombos([
       {
+        id: 'tag-b-sibling',
+        identity: 'U',
+        uses: [{ card: { name: 'Card E', oracleId: 'xe' } }],
+        produces: [{ feature: { name: 'Win the game' } }],
+        legalities: { commander: true },
+        popularity: 1,
+      },
+      {
         id: 'tag-b',
         identity: 'UB',
         uses: [{ card: { name: 'Card C', oracleId: 'xc' } }],
@@ -523,6 +548,7 @@ describe('ingestCombos (db)', () => {
       },
     ]);
     expect(result.skipped).toBe(1);
+    expect(result.written).toBe(1);
     const row = await pool.query("SELECT * FROM combos WHERE id = 'tag-b'");
     expect(row.rows).toHaveLength(0);
   });
@@ -545,5 +571,43 @@ describe('ingestCombos (db)', () => {
     );
     expect(row.rows[0].bracket).toBeNull(); // bracketTagToNumber(undefined) = null
     expect(row.rows[0].bracket_tag).toBeNull();
+  });
+});
+
+describe('summarizeIngestError', () => {
+  it('keeps the Postgres message, SQLSTATE, detail, constraint and table, and drops the query', () => {
+    const pgErr = Object.assign(
+      new Error('duplicate key value violates unique constraint "combos_next_pkey"'),
+      {
+        severity: 'ERROR',
+        code: '23505',
+        detail: 'Key (id)=(b-0) already exists.',
+        constraint: 'combos_next_pkey',
+        table: 'combos_next',
+      }
+    );
+    const wrapped = Object.assign(
+      new Error(`Failed query: INSERT …\nparams: ${'x'.repeat(300_000)}`),
+      {
+        cause: pgErr,
+      }
+    );
+    const out = summarizeIngestError(wrapped);
+    expect(out.code).toBe('23505');
+    expect(out.message).toBe(
+      'duplicate key value violates unique constraint "combos_next_pkey" (23505); detail: Key (id)=(b-0) already exists.; constraint: combos_next_pkey; table: combos_next'
+    );
+  });
+
+  it('does not label a Node errno code as a SQLSTATE', () => {
+    const out = summarizeIngestError(Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }));
+    expect(out.message).toBe('write EPIPE');
+    expect(out.code).toBeUndefined();
+  });
+
+  it('caps the message at 500 characters', () => {
+    const out = summarizeIngestError(new Error('y'.repeat(2000)));
+    expect(out.message).toHaveLength(500);
+    expect(out.message.endsWith('…')).toBe(true);
   });
 });

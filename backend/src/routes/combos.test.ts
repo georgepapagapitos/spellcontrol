@@ -1,10 +1,11 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { __resetMatchCacheForTesting, __expireDatasetVersionForTesting } from './combos';
 import request from 'supertest';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { Server } from 'node:http';
 import { createTestEnv, extractSessionCookie } from '../test-helpers';
-import { getDb } from '../db';
+import { getDb, getPool } from '../db';
+import { INGEST_LOCK_NAME } from '../combos/swap';
 import { combos, comboCards, comboIngestRuns } from '../db/schema';
 
 let app: Server;
@@ -313,5 +314,36 @@ describe('POST /api/combos/admin/refresh', () => {
     const cookie = await registerAndGetCookie('combos_grace');
     const res = await request(app).post('/api/combos/admin/refresh').set('Cookie', cookie);
     expect(res.status).toBe(403);
+  });
+
+  it('409s while another combo ingest is running, without starting one', async () => {
+    await request(app).post('/api/auth/register').send({
+      username: 'combos_admin',
+      password: 'correct horse battery',
+      email: 'combos_admin@example.test',
+    });
+    await getDb().execute(sql`UPDATE users SET role = 'admin' WHERE username = 'combos_admin'`);
+    const login = await request(app)
+      .post('/api/auth/login')
+      .send({ username: 'combos_admin', password: 'correct horse battery' });
+    const adminCookie = extractSessionCookie(login.headers['set-cookie'])!;
+
+    // Hold the ingest lock the way a running ingest does. The refresh is
+    // turned away before it would fetch the Spellbook feed.
+    const holder = await getPool().connect();
+    try {
+      await holder.query('BEGIN');
+      await holder.query('SELECT pg_advisory_xact_lock(hashtext($1 || current_schema()))', [
+        INGEST_LOCK_NAME,
+      ]);
+      const runsBefore = await getDb().select().from(comboIngestRuns);
+      const res = await request(app).post('/api/combos/admin/refresh').set('Cookie', adminCookie);
+      expect(res.status).toBe(409);
+      expect(res.body.error).toBe('A combo refresh is already running.');
+      expect(await getDb().select().from(comboIngestRuns)).toHaveLength(runsBefore.length);
+    } finally {
+      await holder.query('ROLLBACK');
+      holder.release();
+    }
   });
 });
