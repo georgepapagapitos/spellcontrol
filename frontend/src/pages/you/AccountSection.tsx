@@ -18,7 +18,6 @@ import {
 } from '@/lib/account/auth-api';
 import { ConfirmDialog } from '@/components/overlays/ConfirmDialog';
 import { SyncIndicator } from '@/components/account/SyncIndicator';
-import { useSignOut } from '@/components/account/use-sign-out';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 import { SettingsRow } from '@/components/settings/SettingsRow';
 import { SwitchRow } from '@/components/shared/form';
@@ -47,9 +46,8 @@ export function AccountSection() {
   const [emailModalOpen, setEmailModalOpen] = useState(false);
   const [emailResendBusy, setEmailResendBusy] = useState(false);
   const [notifyEmailBusy, setNotifyEmailBusy] = useState(false);
-  // The sign-in screen is dismissable ("Continue without an account"), so
-  // landing there after a sign-out is a convenience, not a wall.
-  const { signOut, busy: signOutBusy, dialog: signOutDialog } = useSignOut(() => navigate('/auth'));
+  const signOut = useAuth((s) => s.signOut);
+  const signOutBusy = useAuth((s) => s.signOutState.phase !== 'idle');
   const [deleteStep, setDeleteStep] = useState<0 | 1 | 2>(0);
   const [deleteBusy, setDeleteBusy] = useState(false);
 
@@ -157,6 +155,12 @@ export function AccountSection() {
     } finally {
       setUnlinkBusy(false);
     }
+  }
+
+  async function handleSignOut() {
+    // The sign-in screen is dismissable ("Continue without an account"), so
+    // landing there after a sign-out is a convenience, not a wall.
+    if (await signOut()) navigate('/auth');
   }
 
   async function handleConfirmDelete() {
@@ -281,7 +285,7 @@ export function AccountSection() {
           label="Signed in as"
           value={username}
           actions={
-            <Button onClick={() => void signOut()} disabled={signOutBusy}>
+            <Button onClick={() => void handleSignOut()} disabled={signOutBusy}>
               {signOutBusy ? 'Signing out…' : 'Sign out'}
             </Button>
           }
@@ -338,8 +342,6 @@ export function AccountSection() {
           onSaved={() => void refreshIdentities()}
         />
       )}
-
-      {signOutDialog}
 
       {deleteStep !== 0 && (
         <DeleteAccountDialog

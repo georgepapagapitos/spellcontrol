@@ -119,9 +119,11 @@ export const LOGOUT_TIMEOUT_MS = 10_000;
 
 /**
  * End the session on the server, which clears the httpOnly cookie. Resolves
- * only when the server confirmed it: a 2xx, or a 401 (the session was already
- * gone). Anything else throws, including a timeout, because the cookie may
- * still be live and the next `/me` would sign the person straight back in.
+ * only when the server confirmed it: any 2xx, body or not. Anything else
+ * throws, including a timeout, because the cookie may still be live and the
+ * next `/me` would sign the person straight back in. A 401 also resolves, as
+ * a defensive rule: the route always answers 200 today, but a 401 would mean
+ * the session is already gone.
  */
 export async function logout(): Promise<void> {
   await fetchWithAbortTimeout(
@@ -130,11 +132,11 @@ export async function logout(): Promise<void> {
     LOGOUT_TIMEOUT_MS,
     'That took too long. Try again in a moment.',
     async (res) => {
-      if (res.status === 401) {
+      if (res.ok || res.status === 401) {
         await res.body?.cancel();
         return;
       }
-      await handleResponse<{ ok: true }>(res);
+      await handleResponse<never>(res);
     }
   );
 }

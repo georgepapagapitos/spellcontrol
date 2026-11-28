@@ -25,7 +25,8 @@ const { authState } = vi.hoisted(() => ({
     status: 'guest' as 'guest' | 'authed',
     error: null as string | null,
     profile: null as { displayName?: string | null; avatarImageUrl?: string | null } | null,
-    logout: vi.fn(),
+    signOut: vi.fn(async () => true),
+    signOutState: { phase: 'idle' } as { phase: string },
     deleteAccount: vi.fn(),
     acknowledgeAutoLink: vi.fn(),
     clearError: vi.fn(),
@@ -155,6 +156,9 @@ beforeEach(() => {
   authState.user = null;
   authState.status = 'guest';
   authState.profile = null;
+  authState.signOut.mockReset();
+  authState.signOut.mockResolvedValue(true);
+  authState.signOutState = { phase: 'idle' };
   collectionState.cards = [];
   collectionState.binders = [];
   vi.mocked(collectionState.restoreFromBackup).mockClear();
@@ -350,6 +354,34 @@ describe('Account — sign-in methods, notifications, this device', () => {
     const headings = Array.from(container.querySelectorAll('h2')).map((h) => h.textContent);
     expect(headings).toEqual(['Sign-in methods', 'Notifications', 'This device', 'Delete account']);
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy();
+  });
+
+  it('Sign out goes to the sign-in screen once signed out', async () => {
+    await mockIdentitiesOnce({ password: true });
+    renderYouPage('/you/account');
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+    expect(authState.signOut).toHaveBeenCalledOnce();
+    await waitFor(() => expect(location()).toBe('/auth'));
+  });
+
+  it('stays on Account when the person stayed signed in', async () => {
+    authState.signOut.mockResolvedValue(false);
+    await mockIdentitiesOnce({ password: true });
+    renderYouPage('/you/account');
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+    await waitFor(() => expect(authState.signOut).toHaveBeenCalledOnce());
+    await Promise.resolve();
+    expect(location()).toBe('/you/account');
+  });
+
+  it('reads the shared busy state: Signing out…, disabled', async () => {
+    authState.signOutState = { phase: 'working' };
+    await mockIdentitiesOnce({ password: true });
+    renderYouPage('/you/account');
+    const button = (await screen.findByRole('button', {
+      name: 'Signing out…',
+    })) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
   });
 
   it('offers "Set password" for a passwordless account', async () => {

@@ -63,6 +63,11 @@ describe('logout', () => {
     );
   });
 
+  it('counts an empty 204 as signed out, not as a body it could not parse', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
+    await expect(logout()).resolves.toBeUndefined();
+  });
+
   it('counts a 401 as signed out: the session was already gone', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       jsonResponse({ error: 'Not authenticated.' }, { status: 401 })

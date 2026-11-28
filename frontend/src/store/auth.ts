@@ -1,11 +1,13 @@
 import { create } from 'zustand';
 import * as authApi from '@/lib/account/auth-api';
 import type { AuthUser, Profile } from '@/lib/account/auth-api';
-import { countPendingNow, flushSync, stopSyncAndWipeLocal } from '@/lib/sync';
+import { countPendingNow, flushSync, isWebPushActive, stopSyncAndWipeLocal } from '@/lib/sync';
 import { markEverVisited } from '@/lib/home/first-run';
 import { track } from '@/lib/util/analytics';
 
 import { userMessage } from '@/lib/util/user-error';
+import { logger } from '@/lib/util/logger';
+import { toast } from '@/store/toasts';
 export type AuthStatus = 'unknown' | 'loading' | 'authed' | 'guest';
 
 // Remember the signed-in identity locally so being OFFLINE doesn't look like
@@ -34,10 +36,42 @@ function storeUser(user: AuthUser | null): void {
   }
 }
 
+/**
+ * `unsynced` is how many changes on this device the account doesn't have yet,
+ * or null when that can't be known (the save is still running, or the count
+ * couldn't be read). Either way the person is asked before anything is lost.
+ */
 export type LogoutResult =
-  { ok: true } | { ok: false; unsynced: number } | { ok: false; error: string };
+  { ok: true } | { ok: false; unsynced: number | null } | { ok: false; error: string };
 
-let logoutInFlight: Promise<LogoutResult> | null = null;
+/** How long sign-out waits for the last save before asking instead. */
+export const SIGN_OUT_FLUSH_WAIT_MS = 10_000;
+
+/**
+ * Where the person's own sign-out is. One flow for the whole app, so both
+ * sign-out controls read the same state and only one ask can be open.
+ * `SignOutPanel` (mounted once in the layout) shows it: a blocking "Signing
+ * out…" dialog while `working`, the unsaved-changes confirm while `asking`.
+ */
+export type SignOutState =
+  { phase: 'idle' } | { phase: 'working' } | { phase: 'asking'; unsynced: number | null };
+
+let logoutInFlight: { discard: boolean; run: Promise<LogoutResult> } | null = null;
+let signOutFlow: Promise<boolean> | null = null;
+let answerAsk: ((discard: boolean) => void) | null = null;
+
+/** Resolves with whether `work` settled before `ms` ran out. Never rejects. */
+function settlesWithin(work: Promise<unknown>, ms: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => resolve(false), ms);
+  });
+  const done = work.then(
+    () => true,
+    () => true
+  );
+  return Promise.race([done, deadline]).finally(() => clearTimeout(timer));
+}
 
 interface AuthState {
   user: AuthUser | null;
@@ -112,14 +146,27 @@ interface AuthState {
     password: string
   ) => Promise<boolean>;
   /**
-   * Sign this device out, in order: flush, then stop if changes are still
-   * unsaved (`unsynced`, so the caller can ask), then the server call, and
-   * only once the server confirmed it, the local wipe. A failed request
-   * leaves the person signed in with everything intact (`error`). Pass
-   * `discardUnsynced` after the person chose to lose the unsaved changes.
-   * A second call while one runs gets the first one's result.
+   * Sign this device out, in order: flush (waiting at most
+   * `SIGN_OUT_FLUSH_WAIT_MS`), then stop if changes may be unsaved
+   * (`unsynced`, so the caller can ask), then the server call, and only once
+   * the server confirmed it, the local wipe. A failed request leaves the
+   * person signed in with everything intact (`error`). Pass `discardUnsynced`
+   * after the person chose to lose the unsaved changes. A second call with
+   * the same option while one runs gets the first one's result. UI goes
+   * through `signOut`, which owns the ask; this is its step.
    */
   logout: (opts?: { discardUnsynced?: boolean }) => Promise<LogoutResult>;
+  /** The person's own sign-out, as one app-wide flow. See `SignOutState`. */
+  signOutState: SignOutState;
+  /**
+   * Run the person's own sign-out: `logout`, the ask if changes may be lost,
+   * an error toast if the server didn't confirm. Resolves true once signed
+   * out, false if they stayed signed in. A press while it runs joins it.
+   * Never rejects.
+   */
+  signOut: () => Promise<boolean>;
+  /** Answer the unsaved-changes ask: true signs out anyway, false stays. */
+  answerSignOut: (discard: boolean) => void;
   /**
    * Permanently delete the account: hit DELETE /api/auth/me, then tear down
    * sync and wipe the local cache. Resolves to false (and sets `error`) if the
@@ -137,7 +184,7 @@ interface AuthState {
   clearError: () => void;
 }
 
-export const useAuth = create<AuthState>((set) => {
+export const useAuth = create<AuthState>((set, get) => {
   /** Shared success path: persist user identity, update store, mark visited. */
   function signInAs(user: AuthUser): void {
     storeUser(user);
@@ -299,23 +346,36 @@ export const useAuth = create<AuthState>((set) => {
     },
 
     logout: (opts) => {
-      if (logoutInFlight) return logoutInFlight;
+      const discard = !!opts?.discardUnsynced;
+      if (logoutInFlight) {
+        if (logoutInFlight.discard === discard) return logoutInFlight.run;
+        // A different request must never be handed the other one's answer.
+        return logoutInFlight.run.then(() =>
+          get().user ? get().logout(opts) : { ok: true as const }
+        );
+      }
       const run = async (): Promise<LogoutResult> => {
-        if (!opts?.discardUnsynced) {
+        if (!discard) {
           // Last chance to save: the wipe below drops anything the server
-          // doesn't have. A failed flush leaves its rows counted, not lost.
+          // doesn't have. Bounded, so a stalled connection or a big import
+          // still draining gets the person a question instead of a spinner.
+          // The push itself keeps running; only this wait stops.
+          const settled = await settlesWithin(flushSync(), SIGN_OUT_FLUSH_WAIT_MS);
+          let unsynced: number | null;
           try {
-            await flushSync();
-          } catch {
-            /* counted below */
+            unsynced = await countPendingNow();
+          } catch (err) {
+            logger.warn('[auth] could not count unsaved changes before sign-out:', err);
+            unsynced = null;
           }
-          const unsynced = await countPendingNow();
-          if (unsynced > 0) return { ok: false, unsynced };
+          // Rows in an active push are in neither count until it fails.
+          if (isWebPushActive() || (!settled && unsynced === 0)) unsynced = null;
+          if (unsynced !== 0) return { ok: false, unsynced };
         }
         try {
-          // Resolves only once the server cleared the session cookie (or it
-          // was already gone). Signing out locally while the cookie lives
-          // would let the next /me sign this device straight back in.
+          // Resolves only once the server cleared the session cookie. Signing
+          // out locally while the cookie lives would let the next /me sign
+          // this device straight back in.
           await authApi.logout();
         } catch (err) {
           return {
@@ -323,15 +383,65 @@ export const useAuth = create<AuthState>((set) => {
             error: `Couldn't sign out. ${userMessage(err, 'Check your connection and try again.')}`,
           };
         }
-        await stopSyncAndWipeLocal();
+        try {
+          await stopSyncAndWipeLocal();
+        } catch (err) {
+          // The server already ended the session, so this device is signed
+          // out whatever the local cleanup managed. Staying "signed in" here
+          // would show an account with no cookie behind it.
+          logger.error('[auth] local wipe failed after the server signed out:', err);
+        }
         storeUser(null);
         set({ user: null, status: 'guest', error: null, profile: null });
         return { ok: true };
       };
-      logoutInFlight = run().finally(() => {
-        logoutInFlight = null;
-      });
-      return logoutInFlight;
+      const entry = {
+        discard,
+        run: run().finally(() => {
+          if (logoutInFlight === entry) logoutInFlight = null;
+        }),
+      };
+      logoutInFlight = entry;
+      return entry.run;
+    },
+
+    signOutState: { phase: 'idle' },
+
+    signOut: () => {
+      if (signOutFlow) return signOutFlow;
+      const flow = async (): Promise<boolean> => {
+        set({ signOutState: { phase: 'working' } });
+        let result = await get().logout();
+        if (!result.ok && 'unsynced' in result) {
+          set({ signOutState: { phase: 'asking', unsynced: result.unsynced } });
+          const discard = await new Promise<boolean>((resolve) => {
+            answerAsk = resolve;
+          });
+          answerAsk = null;
+          if (!discard) return false;
+          set({ signOutState: { phase: 'working' } });
+          result = await get().logout({ discardUnsynced: true });
+        }
+        if (result.ok) return true;
+        if ('error' in result) toast.show({ message: result.error, tone: 'error' });
+        return false;
+      };
+      signOutFlow = flow()
+        .catch((err: unknown) => {
+          logger.error('[auth] sign-out failed:', err);
+          toast.show({ message: "Couldn't sign out. Try again.", tone: 'error' });
+          return false;
+        })
+        .finally(() => {
+          signOutFlow = null;
+          answerAsk = null;
+          set({ signOutState: { phase: 'idle' } });
+        });
+      return signOutFlow;
+    },
+
+    answerSignOut: (discard) => {
+      answerAsk?.(discard);
     },
 
     deleteAccount: async () => {

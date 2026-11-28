@@ -7,10 +7,9 @@
  */
 import fs from 'node:fs';
 import nodePath from 'node:path';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { toast } from '@/store/toasts';
 
 const navigateMock = vi.fn();
 vi.mock('react-router-dom', async (importOriginal) => {
@@ -25,9 +24,8 @@ const { authState, activityState } = vi.hoisted(() => ({
     status: 'guest' as 'guest' | 'authed',
     user: null as { username: string } | null,
     profile: null as { displayName: string | null; avatarImageUrl: string | null } | null,
-    logout: vi.fn(async (_opts?: { discardUnsynced?: boolean }): Promise<unknown> => ({
-      ok: true,
-    })),
+    signOut: vi.fn(async () => true),
+    signOutState: { phase: 'idle' } as { phase: string },
   },
   // `count` drives Home's badge (all activity); `actionRequired` drives
   // Friends' (the answerable subset). Both come off the one useActivity()
@@ -72,7 +70,8 @@ afterEach(() => {
   activityState.count = 0;
   activityState.actionRequired = [];
   navigateMock.mockClear();
-  authState.logout.mockClear();
+  authState.signOut.mockClear();
+  authState.signOutState = { phase: 'idle' };
 });
 
 describe('Header — nav counts', () => {
@@ -265,74 +264,21 @@ describe('Header — authed avatar menu', () => {
     expect(navigateMock).toHaveBeenCalledWith(expect.stringMatching(/^\/u\//));
   });
 
-  it('Sign out calls logout()', () => {
+  it('Sign out starts the shared sign-out flow', () => {
     signIn();
     renderHeader();
     fireEvent.click(screen.getByRole('button', { name: /account menu/i }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
-    expect(authState.logout).toHaveBeenCalledOnce();
+    expect(authState.signOut).toHaveBeenCalledOnce();
   });
 
-  function pressSignOut() {
+  it('reads the shared busy state: Signing out…, disabled', () => {
+    signIn();
+    authState.signOutState = { phase: 'working' };
+    renderHeader();
     fireEvent.click(screen.getByRole('button', { name: /account menu/i }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
-  }
-
-  it('with unsaved changes it asks first, and Stay signed in sends nothing more', async () => {
-    signIn();
-    authState.logout.mockResolvedValueOnce({ ok: false, unsynced: 2 });
-    renderHeader();
-    pressSignOut();
-    const dialog = await screen.findByRole('dialog');
-    expect(dialog.textContent).toContain(
-      "2 changes on this device haven't been saved to your account."
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Stay signed in' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(authState.logout).toHaveBeenCalledOnce();
-  });
-
-  it('Sign out anyway signs out, telling logout the person chose to lose them', async () => {
-    signIn();
-    authState.logout
-      .mockResolvedValueOnce({ ok: false, unsynced: 1 })
-      .mockResolvedValueOnce({ ok: true });
-    renderHeader();
-    pressSignOut();
-    await screen.findByRole('dialog');
-    fireEvent.click(screen.getByRole('button', { name: 'Sign out anyway' }));
-    await waitFor(() => expect(authState.logout).toHaveBeenCalledTimes(2));
-    expect(authState.logout).toHaveBeenLastCalledWith({ discardUnsynced: true });
-  });
-
-  it('says so when the server did not confirm the sign-out', async () => {
-    signIn();
-    const show = vi.spyOn(toast, 'show');
-    authState.logout.mockResolvedValueOnce({
-      ok: false,
-      error: "Couldn't sign out. Check your connection and try again.",
-    });
-    renderHeader();
-    pressSignOut();
-    await waitFor(() =>
-      expect(show).toHaveBeenCalledWith({
-        message: "Couldn't sign out. Check your connection and try again.",
-        tone: 'error',
-      })
-    );
-    show.mockRestore();
-  });
-
-  it('shows a busy, disabled item while the sign-out runs', async () => {
-    signIn();
-    let release!: (r: { ok: true }) => void;
-    authState.logout.mockImplementationOnce(() => new Promise((r) => (release = r)));
-    renderHeader();
-    pressSignOut();
-    fireEvent.click(screen.getByRole('button', { name: /account menu/i }));
-    const item = await screen.findByRole('menuitem', { name: 'Signing out…' });
-    expect((item as HTMLButtonElement).disabled).toBe(true);
-    await act(async () => release({ ok: true }));
+    const item = screen.getByRole('menuitem', { name: 'Signing out…' }) as HTMLButtonElement;
+    expect(item.disabled).toBe(true);
   });
 });
 

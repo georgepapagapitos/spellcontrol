@@ -6,6 +6,7 @@ import { ScanFab } from '@/components/scanner/ScanFab';
 import { Footer } from './Footer';
 import { ToastViewport } from '@/components/overlays/ToastViewport';
 import { ConflictPanel } from '@/components/account/ConflictPanel';
+import { SignOutPanel } from '@/components/account/SignOutPanel';
 import { KeyboardShortcutsOverlay } from './KeyboardShortcutsOverlay';
 import { CommandPalette } from './CommandPalette';
 import { RulesReferenceSheet } from '@/components/rules/RulesReferenceSheet';
@@ -224,6 +225,7 @@ function LayoutShell() {
       <ScanFab scrollEl={scrollEl} />
       <ToastViewport />
       <ConflictPanel />
+      <SignOutPanel />
       <RulesReferenceSheet />
       <ActivityLiveRegion />
       {open && <KeyboardShortcutsOverlay groups={overlayGroups} onClose={hide} />}

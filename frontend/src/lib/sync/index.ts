@@ -242,11 +242,24 @@ export function getPendingCount(): number {
 /**
  * The same count as `getPendingCount`, re-read now rather than taken from the
  * last emit: a failed push refreshes it without waiting. Sign-out asks this
- * after `flushSync` so it never wipes rows the server doesn't have.
+ * after `flushSync` so it never wipes rows the server doesn't have. Unlike the
+ * header's refresh, a failed IndexedDB read throws: sign-out must treat an
+ * unreadable count as unknown, never as the last number it saw.
  */
 export async function countPendingNow(): Promise<number> {
-  await refreshPending();
-  return pendingCount;
+  const n = (await queue.size()) + webUnsyncedIds.size;
+  if (n !== pendingCount) {
+    pendingCount = n;
+    emit();
+  }
+  return n;
+}
+/**
+ * True while a web push is in flight. Its rows are in neither count above
+ * until it fails, so sign-out reads an active push as "not known to be saved".
+ */
+export function isWebPushActive(): boolean {
+  return webPushActive > 0;
 }
 export function isOnline(): boolean {
   return online;
@@ -305,11 +318,7 @@ function markSynced(): void {
 /** Re-read the outstanding local work (durable queue + web unsynced rows). */
 async function refreshPending(): Promise<void> {
   try {
-    const n = (await queue.size()) + webUnsyncedIds.size;
-    if (n !== pendingCount) {
-      pendingCount = n;
-      emit();
-    }
+    await countPendingNow();
   } catch {
     /* ignore — a transient IDB read failure shouldn't crash the UI */
   }
