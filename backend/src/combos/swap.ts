@@ -35,11 +35,22 @@ export const STAGING_SUFFIX = '_next';
 const LIVE_TABLES = ['combos', 'combo_cards'] as const;
 const STAGING_TABLES = LIVE_TABLES.map((t) => `${t}${STAGING_SUFFIX}`);
 /**
- * The swap's lock order: the staging pair, then `combo_cards` before `combos`,
- * the same order `ensureSchema()` alters them in, so a boot that overlaps a
- * swap queues behind it instead of deadlocking with it.
+ * The live tables in the order the swap locks them: `combos`, then
+ * `combo_cards`. That is the order the one request-path statement that reads
+ * both acquires them in (`/match`'s candidate query in routes/combos.ts,
+ * `FROM combos WHERE id IN (SELECT … FROM combo_cards …)`; asserted against
+ * Postgres in ingest-swap.test.ts), so a user request can never close a
+ * deadlock cycle with the swap. Every other request-path read touches one
+ * table per statement, outside any transaction.
+ *
+ * `ensureSchema()` alters them the other way round (`combo_cards`, then
+ * `combos`). A boot that overlaps a swap can therefore deadlock with it; that
+ * is rare (the in-process ingest starts after the schema is applied), and both
+ * sides retry: the swap on 40P01, the boot through prepareDatabase's backoff.
  */
-const LOCK_ORDER = [...STAGING_TABLES, 'combo_cards', 'combos'];
+export const LIVE_LOCK_ORDER = ['combos', 'combo_cards'] as const;
+/** The staging pair first (no reader touches it), then the live tables. */
+const LOCK_ORDER = [...STAGING_TABLES, ...LIVE_LOCK_ORDER];
 
 /** Advisory-lock name; the schema is appended so per-schema test files don't contend. */
 export const INGEST_LOCK_NAME = 'spellcontrol:combo-ingest:';
@@ -89,6 +100,14 @@ const stampOf = (runId: string) => `combo ingest run ${runId}`;
  */
 export async function acquireIngestLock(): Promise<{ release: () => Promise<void> } | null> {
   const client = await getPool().connect();
+  // The connection sits idle for the whole run, which is exactly when a dropped
+  // connection surfaces as an 'error' event. getPool() attaches a listener to
+  // every client it opens, but a client opened before an injected pool got its
+  // handlers (tests) has none, and an unhandled 'error' is fatal to the process.
+  const onError = (err: Error) => {
+    logger.warn(`[combos] the ingest lock connection dropped: ${err.message}`);
+  };
+  client.on('error', onError);
   try {
     await client.query('BEGIN');
     const res = await client.query<{ ok: boolean }>(
@@ -97,10 +116,12 @@ export async function acquireIngestLock(): Promise<{ release: () => Promise<void
     );
     if (!res.rows[0]?.ok) {
       await client.query('ROLLBACK');
+      client.off('error', onError);
       client.release();
       return null;
     }
   } catch (err) {
+    client.off('error', onError);
     client.release(err instanceof Error ? err : new Error(String(err)));
     throw err;
   }
@@ -108,9 +129,11 @@ export async function acquireIngestLock(): Promise<{ release: () => Promise<void
     release: async () => {
       try {
         await client.query('ROLLBACK');
+        client.off('error', onError);
         client.release();
       } catch (err) {
         // A broken connection: discarding it ends the session, which frees the lock.
+        client.off('error', onError);
         client.release(err instanceof Error ? err : new Error(String(err)));
       }
     },

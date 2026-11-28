@@ -3,6 +3,8 @@ import { logger } from '../logger';
 import { Pool } from 'pg';
 import { createTestEnv, testDatabaseUrl, type TestEnv } from '../test-helpers';
 import { ComboIngestBusyError, ingestCombos } from './ingest';
+import { LIVE_LOCK_ORDER } from './swap';
+import { loadRelevantCombosWithMeta } from '../routes/combos';
 
 /**
  * E1123: the ingest must never block or empty the live combo tables while it
@@ -259,18 +261,18 @@ describe('ingestCombos stage-and-swap (E1123)', () => {
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/** Waits until some backend is queued for ACCESS EXCLUSIVE on `table` (the swap). */
-async function swapWaitingOn(table: string): Promise<void> {
+/** Waits until some backend is queued for a lock on `table` in `mode` (the swap's by default). */
+async function swapWaitingOn(table: string, mode = 'AccessExclusiveLock'): Promise<void> {
   for (let i = 0; i < 250; i++) {
     const res = await side.query<{ n: number }>(
       `SELECT count(*)::int AS n FROM pg_locks
-        WHERE NOT granted AND mode = 'AccessExclusiveLock' AND relation = to_regclass($1)`,
-      [table]
+        WHERE NOT granted AND mode = $2 AND relation = to_regclass($1)`,
+      [table, mode]
     );
     if (res.rows[0].n > 0) return;
     await sleep(20);
   }
-  throw new Error(`no swap queued on ${table}`);
+  throw new Error(`nothing queued for ${mode} on ${table}`);
 }
 
 /** Backend pid holding this schema's ingest advisory lock. */
@@ -293,15 +295,17 @@ describe('ingestCombos stage-and-swap: review cases (E1123)', () => {
     await ingestCombos(previous);
   });
 
-  it('a reader holding combo_cards and then reading combos does not deadlock the swap', async () => {
+  it('a reader holding combos and then reading combo_cards (the request order) does not deadlock the swap', async () => {
+    // The swap locks in the same order, so it queues on combos and holds
+    // nothing the reader needs.
     const reader = await side.connect();
     try {
       await reader.query('BEGIN');
-      await reader.query('SELECT count(*) FROM combo_cards');
+      await reader.query('SELECT count(*) FROM combos');
       const next = variants('dl', 5);
       const run = ingestCombos(next);
-      await swapWaitingOn('combo_cards');
-      await reader.query('SELECT count(*) FROM combos');
+      await swapWaitingOn('combos');
+      await reader.query('SELECT count(*) FROM combo_cards');
       await reader.query('COMMIT');
       await run;
       expect((await readLive()).ids).toEqual(idsOf(next));
@@ -312,24 +316,83 @@ describe('ingestCombos stage-and-swap: review cases (E1123)', () => {
   });
 
   it('a swap chosen as a deadlock victim retries instead of failing the run', async () => {
-    // The reverse order: the swap holds one live table and waits on the other
-    // while the reader holds that one and asks for the first. Postgres aborts
-    // the swap (it waited first) with 40P01; the next attempt lands.
+    // The reverse order (ensureSchema's: combo_cards, then combos). The swap
+    // holds combos and waits on combo_cards while the reader holds that and
+    // asks for combos. Postgres aborts the swap (it waited first) with 40P01;
+    // the reader's query succeeds and the next attempt lands.
     const reader = await side.connect();
     try {
       await reader.query('BEGIN');
-      await reader.query('SELECT count(*) FROM combos');
+      await reader.query('SELECT count(*) FROM combo_cards');
       const warn = vi.spyOn(logger, 'warn');
       const next = variants('victim', 5);
       const run = ingestCombos(next, { backoffMs: 50 });
-      await swapWaitingOn('combos');
-      await reader.query('SELECT count(*) FROM combo_cards');
+      await swapWaitingOn('combo_cards');
+      await reader.query('SELECT count(*) FROM combos');
       await reader.query('COMMIT');
       await run;
       expect(warn.mock.calls.map((c) => String(c[0]))).toContainEqual(
         expect.stringContaining('swap attempt 1 was chosen as a deadlock victim')
       );
       warn.mockRestore();
+      expect((await readLive()).ids).toEqual(idsOf(next));
+    } finally {
+      await reader.query('ROLLBACK').catch(() => {});
+      reader.release();
+    }
+  });
+
+  it('/match reads combos before combo_cards in one statement, the order the swap locks', async () => {
+    // Hold each table in turn and look at which one the match query waits on,
+    // and what it already holds while it waits.
+    const oracleIds = ['old-a-0', 'old-a-1'];
+    const lockedBy = async (held: string) => {
+      const holder = await side.connect();
+      try {
+        await holder.query('BEGIN');
+        await holder.query(`LOCK TABLE ${held} IN ACCESS EXCLUSIVE MODE`);
+        const query = loadRelevantCombosWithMeta(oracleIds);
+        await swapWaitingOn(held, 'AccessShareLock');
+        const res = await side.query<{ rel: string; granted: boolean }>(
+          `SELECT c.relname AS rel, l.granted FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
+            WHERE l.pid IN (SELECT pid FROM pg_locks WHERE NOT granted AND relation = to_regclass($1))
+              AND c.relname IN ('combos', 'combo_cards')
+            ORDER BY 1`,
+          [held]
+        );
+        await holder.query('COMMIT');
+        expect((await query).combos.map((c) => c.id).sort()).toEqual(['old-0', 'old-1']);
+        return res.rows.map((r) => `${r.rel}:${r.granted ? 'held' : 'waiting'}`);
+      } finally {
+        await holder.query('ROLLBACK').catch(() => {});
+        holder.release();
+      }
+    };
+    // Blocked on combos, it has not touched combo_cards yet.
+    expect(await lockedBy('combos')).toEqual(['combos:waiting']);
+    // Blocked on combo_cards, it already holds combos.
+    expect(await lockedBy('combo_cards')).toEqual(['combo_cards:waiting', 'combos:held']);
+    expect(LIVE_LOCK_ORDER).toEqual(['combos', 'combo_cards']);
+  });
+
+  it('/match keeps answering, without error, while a swap retries against a long reader', async () => {
+    const reader = await side.connect();
+    try {
+      await reader.query('BEGIN');
+      await reader.query('SELECT count(*) FROM combo_cards');
+      const warn = vi.spyOn(logger, 'warn');
+      const next = variants('during', 5);
+      const run = ingestCombos(next, { lockTimeoutMs: 200, attempts: 20, backoffMs: 20 });
+      await swapWaitingOn('combo_cards');
+      // Each call queues behind a waiting attempt at most once, then runs.
+      for (let i = 0; i < 6; i++) {
+        const { combos } = await loadRelevantCombosWithMeta(['old-a-0', 'old-b-2']);
+        expect(combos.map((c) => c.id).sort()).toEqual(['old-0', 'old-2']);
+      }
+      expect(warn.mock.calls.some((c) => String(c[0]).includes('could not lock'))).toBe(true);
+      warn.mockRestore();
+      await reader.query('COMMIT');
+      await run;
       expect((await readLive()).ids).toEqual(idsOf(next));
     } finally {
       await reader.query('ROLLBACK').catch(() => {});
@@ -410,13 +473,14 @@ describe('ingestCombos stage-and-swap: review cases (E1123)', () => {
         () => 'swapped',
         (e: unknown) => (e instanceof Error ? e.message : String(e))
       );
-      // The attempt is queued on its first table; free that one late, keep the other.
-      await swapWaitingOn('combo_cards');
+      // The attempt is queued on its first table (combos); free that one late,
+      // keep the other.
+      await swapWaitingOn('combos');
       const t0 = Date.now();
       // A request that arrives now queues behind the attempt: the worst case for a reader.
-      const fresh = side.query('SELECT count(*) FROM combo_cards').then(() => Date.now() - t0);
+      const fresh = side.query('SELECT count(*) FROM combos').then(() => Date.now() - t0);
       await sleep(700);
-      await holdCards.query('COMMIT');
+      await holdCombos.query('COMMIT');
       expect(await run).toMatch(/swap gave up/);
       // One bound for the whole LOCK statement: about 1000 ms, not 700 + 1000.
       expect(Date.now() - t0).toBeLessThan(1400);
