@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, vi, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi, afterEach } from 'vitest';
 import { Pool } from 'pg';
 import { Readable } from 'node:stream';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -373,6 +373,12 @@ describe('ingestCombos (db)', () => {
       );
     `);
     setDbForTesting(pool, drizzle(pool, { schema }));
+  });
+
+  // Each test replaces the dataset from scratch: the swap refuses a feed under
+  // half the live count (MIN_STAGED_FRACTION), and these feeds are tiny.
+  beforeEach(async () => {
+    await pool.query('DELETE FROM combos');
   });
 
   afterAll(async () => {

@@ -1,6 +1,7 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import type { Pool } from 'pg';
-import { createTestEnv, type TestEnv } from '../test-helpers';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
+import { logger } from '../logger';
+import { Pool } from 'pg';
+import { createTestEnv, testDatabaseUrl, type TestEnv } from '../test-helpers';
 import { ComboIngestBusyError, ingestCombos } from './ingest';
 
 /**
@@ -12,13 +13,23 @@ import { ComboIngestBusyError, ingestCombos } from './ingest';
 
 let env: TestEnv;
 let pool: Pool;
+/** A second pool on the same schema for lock holders and lock polling, so they
+ *  never compete with the ingest for the app pool's four connections. */
+let side: Pool;
 
 beforeAll(async () => {
   env = await createTestEnv();
   pool = env.pool;
+  const schema = (await pool.query<{ s: string }>('SELECT current_schema() AS s')).rows[0].s;
+  side = new Pool({
+    connectionString: testDatabaseUrl(),
+    max: 4,
+    options: `-c search_path=${schema}`,
+  });
 });
 
 afterAll(async () => {
+  await side.end();
   await env.cleanup();
 });
 
@@ -113,6 +124,8 @@ const previous = variants('old', 3);
 
 describe('ingestCombos stage-and-swap (E1123)', () => {
   beforeEach(async () => {
+    // Start each test from exactly `previous` (the FK cascades to combo_cards).
+    await pool.query('DELETE FROM combos');
     await ingestCombos(previous);
   });
 
@@ -176,7 +189,8 @@ describe('ingestCombos stage-and-swap (E1123)', () => {
     expect((await readLive()).ids).toEqual(idsOf(first));
 
     // The lock goes with the run: the next ingest is accepted.
-    const third = variants('third', 4);
+    // At least half the live count, or the floor refuses it (MIN_STAGED_FRACTION).
+    const third = variants('third', 400);
     await ingestCombos(third);
     expect((await readLive()).ids).toEqual(idsOf(third));
   });
@@ -240,5 +254,227 @@ describe('ingestCombos stage-and-swap (E1123)', () => {
       `SELECT count(*)::int AS n FROM combo_cards WHERE combo_id = 'shape-0'`
     );
     expect(orphans.rows[0].n).toBe(0);
+  });
+});
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** Waits until some backend is queued for ACCESS EXCLUSIVE on `table` (the swap). */
+async function swapWaitingOn(table: string): Promise<void> {
+  for (let i = 0; i < 250; i++) {
+    const res = await side.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM pg_locks
+        WHERE NOT granted AND mode = 'AccessExclusiveLock' AND relation = to_regclass($1)`,
+      [table]
+    );
+    if (res.rows[0].n > 0) return;
+    await sleep(20);
+  }
+  throw new Error(`no swap queued on ${table}`);
+}
+
+/** Backend pid holding this schema's ingest advisory lock. */
+async function ingestLockPid(): Promise<number> {
+  const res = await side.query<{ pid: number }>(
+    `WITH k AS (SELECT hashtext('spellcontrol:combo-ingest:' || current_schema())::bigint AS key)
+     SELECT l.pid FROM pg_locks l, k
+      WHERE l.locktype = 'advisory' AND l.granted AND l.objsubid = 1
+        AND l.classid::bigint = ((k.key >> 32) & 4294967295)
+        AND l.objid::bigint = (k.key & 4294967295)`
+  );
+  if (res.rows.length !== 1)
+    throw new Error(`expected one ingest lock holder, saw ${res.rows.length}`);
+  return res.rows[0].pid;
+}
+
+describe('ingestCombos stage-and-swap: review cases (E1123)', () => {
+  beforeEach(async () => {
+    await pool.query('DELETE FROM combos');
+    await ingestCombos(previous);
+  });
+
+  it('a reader holding combo_cards and then reading combos does not deadlock the swap', async () => {
+    const reader = await side.connect();
+    try {
+      await reader.query('BEGIN');
+      await reader.query('SELECT count(*) FROM combo_cards');
+      const next = variants('dl', 5);
+      const run = ingestCombos(next);
+      await swapWaitingOn('combo_cards');
+      await reader.query('SELECT count(*) FROM combos');
+      await reader.query('COMMIT');
+      await run;
+      expect((await readLive()).ids).toEqual(idsOf(next));
+    } finally {
+      await reader.query('ROLLBACK').catch(() => {});
+      reader.release();
+    }
+  });
+
+  it('a swap chosen as a deadlock victim retries instead of failing the run', async () => {
+    // The reverse order: the swap holds one live table and waits on the other
+    // while the reader holds that one and asks for the first. Postgres aborts
+    // the swap (it waited first) with 40P01; the next attempt lands.
+    const reader = await side.connect();
+    try {
+      await reader.query('BEGIN');
+      await reader.query('SELECT count(*) FROM combos');
+      const warn = vi.spyOn(logger, 'warn');
+      const next = variants('victim', 5);
+      const run = ingestCombos(next, { backoffMs: 50 });
+      await swapWaitingOn('combos');
+      await reader.query('SELECT count(*) FROM combo_cards');
+      await reader.query('COMMIT');
+      await run;
+      expect(warn.mock.calls.map((c) => String(c[0]))).toContainEqual(
+        expect.stringContaining('swap attempt 1 was chosen as a deadlock victim')
+      );
+      warn.mockRestore();
+      expect((await readLive()).ids).toEqual(idsOf(next));
+    } finally {
+      await reader.query('ROLLBACK').catch(() => {});
+      reader.release();
+    }
+  });
+
+  it('stores a lone UTF-16 surrogate in a description or card name as U+FFFD instead of failing', async () => {
+    const next = [
+      ...variants('ok', 2),
+      {
+        id: 'surrogate',
+        identity: 'u',
+        description: 'bad \ud800 char',
+        uses: [{ card: { name: 'Name \udc00 here', oracleId: 'surrogate-a' } }],
+        produces: [{ feature: { name: 'Infinite \ud800 mana' } }],
+        legalities: { commander: true },
+        popularity: 1,
+      },
+    ];
+    await ingestCombos(next);
+    const row = await pool.query<{ description: string; produces: string[] }>(
+      `SELECT description, produces FROM combos WHERE id = 'surrogate'`
+    );
+    expect(row.rows[0].description).toBe('bad � char');
+    expect(row.rows[0].produces).toEqual(['Infinite � mana']);
+    const card = await pool.query<{ card_name: string }>(
+      `SELECT card_name FROM combo_cards WHERE combo_id = 'surrogate'`
+    );
+    expect(card.rows[0].card_name).toBe('Name � here');
+  });
+
+  it('a run that lost its lock never swaps in staging tables another run rebuilt', async () => {
+    const a = controllableSource(variants('a', 1000), { parkAt: 500 });
+    const runA = ingestCombos(a.source).then(
+      () => 'swapped',
+      (e: unknown) => (e instanceof Error ? e.message : String(e))
+    );
+    await a.parked;
+    // A's lock connection dies (Neon recycling compute, an idle timeout).
+    await side.query('SELECT pg_terminate_backend($1)', [await ingestLockPid()]);
+    await sleep(200);
+
+    // B takes the free lock, rebuilds the staging tables and writes a batch.
+    const b = controllableSource(variants('b', 1000), { parkAt: 500 });
+    const runB = ingestCombos(b.source).then(
+      () => 'swapped',
+      (e: unknown) => (e instanceof Error ? e.message : String(e))
+    );
+    try {
+      await b.parked;
+
+      // A finishes into B's tables. Its row count matches what it wrote, so
+      // only knowing whose tables they are can stop it.
+      a.release();
+      expect(await runA).toMatch(/belong to another ingest run/);
+      const live = await readLive();
+      expect(live.ids).toEqual(idsOf(previous));
+    } finally {
+      a.release();
+      b.release();
+    }
+    await runB;
+    const after = await readLive();
+    // Whatever B did, the live data is never a mix of two runs.
+    expect([idsOf(previous), idsOf(variants('b', 1000))]).toContainEqual(after.ids);
+  });
+
+  it('one swap attempt blocks for at most its timeout in total, not per table', async () => {
+    const holdCombos = await side.connect();
+    const holdCards = await side.connect();
+    try {
+      await holdCombos.query('BEGIN');
+      await holdCombos.query('SELECT count(*) FROM combos');
+      await holdCards.query('BEGIN');
+      await holdCards.query('SELECT count(*) FROM combo_cards');
+      const run = ingestCombos(variants('bound', 5), { lockTimeoutMs: 1000, attempts: 1 }).then(
+        () => 'swapped',
+        (e: unknown) => (e instanceof Error ? e.message : String(e))
+      );
+      // The attempt is queued on its first table; free that one late, keep the other.
+      await swapWaitingOn('combo_cards');
+      const t0 = Date.now();
+      // A request that arrives now queues behind the attempt: the worst case for a reader.
+      const fresh = side.query('SELECT count(*) FROM combo_cards').then(() => Date.now() - t0);
+      await sleep(700);
+      await holdCards.query('COMMIT');
+      expect(await run).toMatch(/swap gave up/);
+      // One bound for the whole LOCK statement: about 1000 ms, not 700 + 1000.
+      expect(Date.now() - t0).toBeLessThan(1400);
+      expect(await fresh).toBeLessThan(1400);
+    } finally {
+      await holdCombos.query('ROLLBACK').catch(() => {});
+      await holdCards.query('ROLLBACK').catch(() => {});
+      holdCombos.release();
+      holdCards.release();
+    }
+    expect((await readLive()).ids).toEqual(idsOf(previous));
+  });
+
+  it('refuses a feed under half the live count and records both counts', async () => {
+    const live = variants('big', 10);
+    await ingestCombos(live);
+    await expect(ingestCombos(variants('short', 4))).rejects.toThrow(
+      'the feed staged 4 combos against 10 live'
+    );
+    expect((await readLive()).ids).toEqual(idsOf(live));
+    expect(await stagingTables()).toEqual([]);
+    const run = await pool.query<{ error: string }>(
+      'SELECT error FROM combo_ingest_runs ORDER BY started_at DESC LIMIT 1'
+    );
+    expect(run.rows[0].error).toContain('4 combos against 10 live');
+  });
+
+  it('swaps a feed at exactly half the live count', async () => {
+    await ingestCombos(variants('four', 4));
+    const half = variants('half', 2);
+    await ingestCombos(half);
+    expect((await readLive()).ids).toEqual(idsOf(half));
+  });
+
+  it('a first ingest into empty tables is not held to the floor', async () => {
+    await pool.query('DELETE FROM combos');
+    const first = variants('first-ever', 1);
+    await ingestCombos(first);
+    expect((await readLive()).ids).toEqual(idsOf(first));
+  });
+
+  it('stores and rethrows a failed batch as a short message with the SQLSTATE', async () => {
+    // A fractional popularity fails the INTEGER column for the whole 500-row batch.
+    const bad = variants('bad', 600).map((v, i) =>
+      i === 3 ? { ...(v as object), popularity: 1.5 } : v
+    );
+    const err = await ingestCombos(bad).then(
+      () => null,
+      (e: unknown) => e as Error & { code?: string }
+    );
+    expect(err?.code).toBe('22P02');
+    expect(err?.message).toMatch(/\(22P02\)$/);
+    expect(err?.message).not.toContain('params:');
+    expect(err!.message.length).toBeLessThanOrEqual(500);
+    const run = await pool.query<{ error: string }>(
+      'SELECT error FROM combo_ingest_runs ORDER BY started_at DESC LIMIT 1'
+    );
+    expect(run.rows[0].error).toBe(err?.message);
+    expect((await readLive()).ids).toEqual(idsOf(previous));
   });
 });

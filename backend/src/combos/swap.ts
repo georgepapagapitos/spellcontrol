@@ -16,14 +16,16 @@ import { getDb, getPool } from '../db';
  *    connection of its own, so two ingests (two boots, the admin refresh, the
  *    CLI script) cannot interleave. The loser is told the ingest is busy.
  * 2. `createStaging` builds `combos_next` / `combo_cards_next` as copies of the
- *    live tables' definitions (columns, defaults, indexes, foreign keys).
+ *    live tables' definitions (columns, defaults, indexes, foreign keys) and
+ *    stamps them with the run's id.
  * 3. The caller streams rows into them with `insertStagingRows`, one committed
  *    batch at a time. Readers keep seeing the previous dataset.
  * 4. `swapStaging` replaces the live tables in one short transaction: lock,
- *    drop the old pair, rename the staging pair into place, restore the index
- *    names. It waits at most `lockTimeoutMs` for readers to finish, so it can
- *    never queue behind a long reader with everyone else queued behind it; on a
- *    timeout it backs off and tries again.
+ *    check the stamp, drop the old pair, rename the staging pair into place,
+ *    restore the index names. Acquiring the locks is bounded as a whole by
+ *    `lockTimeoutMs`, so the swap can never queue behind a long reader with
+ *    everyone else queued behind it; on a timeout or a deadlock it backs off
+ *    and tries again.
  *
  * A crash or error at any point before the swap commits leaves the live tables
  * as they were. Staging tables a crash leaves behind are dropped by the next run.
@@ -32,13 +34,33 @@ import { getDb, getPool } from '../db';
 export const STAGING_SUFFIX = '_next';
 const LIVE_TABLES = ['combos', 'combo_cards'] as const;
 const STAGING_TABLES = LIVE_TABLES.map((t) => `${t}${STAGING_SUFFIX}`);
+/**
+ * The swap's lock order: the staging pair, then `combo_cards` before `combos`,
+ * the same order `ensureSchema()` alters them in, so a boot that overlaps a
+ * swap queues behind it instead of deadlocking with it.
+ */
+const LOCK_ORDER = [...STAGING_TABLES, 'combo_cards', 'combos'];
 
-/** How long one swap attempt waits for readers of the live tables. */
+/** Advisory-lock name; the schema is appended so per-schema test files don't contend. */
+export const INGEST_LOCK_NAME = 'spellcontrol:combo-ingest:';
+
+/**
+ * How long one swap attempt may wait for its locks, in total across all four
+ * tables (a statement timeout on the one LOCK statement, not a per-lock wait).
+ * A reader that arrives while the attempt waits queues behind it for at most
+ * this long.
+ */
 export const SWAP_LOCK_TIMEOUT_MS = 2_000;
 /** How many swap attempts before the run gives up (the dataset stays as it was). */
 export const SWAP_ATTEMPTS = 5;
 /** Wait before the second attempt; doubles for each one after. */
 export const SWAP_BACKOFF_MS = 1_000;
+/**
+ * The staged dataset must hold at least this fraction of the live combo count,
+ * or the swap is refused: a feed that suddenly lost half its variants is far
+ * more likely broken than real. Skipped while the live table is empty.
+ */
+export const MIN_STAGED_FRACTION = 0.5;
 
 export interface SwapOptions {
   lockTimeoutMs?: number;
@@ -55,21 +77,23 @@ export class ComboIngestBusyError extends Error {
 }
 
 const ident = (name: string) => sql.identifier(name);
+const stampOf = (runId: string) => `combo ingest run ${runId}`;
 
 /**
  * Takes the ingest lock, or returns null when another ingest has it.
  *
  * The lock is transaction-scoped and its transaction does nothing else, so it
  * holds no snapshot and no table lock and works through a transaction-mode
- * pooler (a session-level lock would not). The key includes the schema so
- * test files, each in their own schema, do not contend.
+ * pooler (a session-level lock would not). It costs one pool connection for
+ * the whole run.
  */
 export async function acquireIngestLock(): Promise<{ release: () => Promise<void> } | null> {
   const client = await getPool().connect();
   try {
     await client.query('BEGIN');
     const res = await client.query<{ ok: boolean }>(
-      `SELECT pg_try_advisory_xact_lock(hashtext('spellcontrol:combo-ingest:' || current_schema())) AS ok`
+      `SELECT pg_try_advisory_xact_lock(hashtext($1 || current_schema())) AS ok`,
+      [INGEST_LOCK_NAME]
     );
     if (!res.rows[0]?.ok) {
       await client.query('ROLLBACK');
@@ -94,14 +118,14 @@ export async function acquireIngestLock(): Promise<{ release: () => Promise<void
 }
 
 /**
- * (Re)creates the empty staging tables from the live tables' definitions.
- * `LIKE … INCLUDING ALL` copies columns, defaults, NOT NULL, checks and
- * indexes, so a column `ensureSchema` adds later is staged too. It does not copy
- * foreign keys; those are recreated pointing at the staging tables. Each
- * statement commits on its own, so the live tables are locked only for the
- * instant `LIKE` reads their definition.
+ * (Re)creates the empty staging tables from the live tables' definitions and
+ * stamps them with `runId`. `LIKE … INCLUDING ALL` copies columns, defaults,
+ * NOT NULL, checks and indexes, so a column `ensureSchema` adds later is
+ * staged too. It does not copy foreign keys; those are recreated pointing at
+ * the staging tables. Each statement commits on its own, so the live tables
+ * are locked only for the instant `LIKE` reads their definition.
  */
-export async function createStaging(): Promise<void> {
+export async function createStaging(runId: string): Promise<void> {
   const db = getDb();
   await dropStaging();
   for (const table of LIVE_TABLES) {
@@ -127,13 +151,64 @@ export async function createStaging(): Promise<void> {
       );
     }
   }
+  // The stamp is how the swap knows these are still this run's tables. A run
+  // whose lock connection died can be overtaken by a second run that drops
+  // and rebuilds them; the first must then never swap the second's tables in.
+  for (const table of STAGING_TABLES) {
+    await db.execute(sql`COMMENT ON TABLE ${ident(table)} IS ${sql.raw(`'${stampOf(runId)}'`)}`);
+  }
 }
 
-/** Drops the staging tables if they exist. Safe at any point, including after a swap. */
-export async function dropStaging(): Promise<void> {
-  await getDb().execute(
-    sql`DROP TABLE IF EXISTS ${sql.join([...STAGING_TABLES].reverse().map(ident), sql`, `)}`
-  );
+/**
+ * Drops the staging tables if they exist. With `runId`, drops them only while
+ * they still carry that run's stamp, so a run cleaning up after a failure
+ * cannot drop the tables of a run that overtook it. Safe after a swap.
+ */
+export async function dropStaging(runId?: string): Promise<void> {
+  const db = getDb();
+  if (runId === undefined) {
+    await db.execute(
+      sql`DROP TABLE IF EXISTS ${sql.join([...STAGING_TABLES].reverse().map(ident), sql`, `)}`
+    );
+    return;
+  }
+  await db.transaction(async (tx) => {
+    const stamped = await tx.execute<{ relname: string }>(
+      sql`SELECT relname FROM pg_class
+           WHERE oid IN (${sql.join(
+             STAGING_TABLES.map((t) => sql`to_regclass(${t})`),
+             sql`, `
+           )})
+             AND obj_description(oid, 'pg_class') = ${stampOf(runId)}`
+    );
+    if (stamped.rows.length === 0) return;
+    await tx.execute(
+      sql`DROP TABLE ${sql.join(
+        stamped.rows.map((r) => ident(r.relname)),
+        sql`, `
+      )}`
+    );
+  });
+}
+
+/**
+ * Replaces lone UTF-16 surrogates with U+FFFD in every string, object key
+ * included. The rows travel as JSON text, and Postgres rejects a lone
+ * `\ud800` escape outright (22P02), which would fail the whole run; the old
+ * per-column parameters went through UTF-8 encoding, which made the same
+ * replacement silently.
+ */
+function wellFormed(value: unknown): unknown {
+  if (typeof value === 'string') {
+    return (value as string & { toWellFormed(): string }).toWellFormed();
+  }
+  if (Array.isArray(value)) return value.map(wellFormed);
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) out[wellFormed(k) as string] = wellFormed(v);
+    return out;
+  }
+  return value;
 }
 
 /**
@@ -150,7 +225,7 @@ export async function insertStagingRows(
   const cols = sql.join(Object.keys(rows[0]).map(ident), sql`, `);
   await getDb().execute(
     sql`INSERT INTO ${staging} (${cols})
-        SELECT ${cols} FROM json_populate_recordset(NULL::${staging}, ${JSON.stringify(rows)}::json)`
+        SELECT ${cols} FROM json_populate_recordset(NULL::${staging}, ${JSON.stringify(wellFormed(rows))}::json)`
   );
 }
 
@@ -159,11 +234,17 @@ export async function analyzeStaging(): Promise<void> {
   await getDb().execute(sql`ANALYZE ${sql.join(STAGING_TABLES.map(ident), sql`, `)}`);
 }
 
-function isLockTimeout(err: unknown): boolean {
+/**
+ * The swap's lock wait ran out (57014, the statement timeout on LOCK; 55P03
+ * if a lock_timeout is set) or Postgres chose it as a deadlock victim
+ * (40P01). Either way nothing changed and the next attempt can land.
+ */
+function retryableLockFailure(err: unknown): '57014' | '55P03' | '40P01' | null {
   for (let e: unknown = err; e && typeof e === 'object'; e = (e as { cause?: unknown }).cause) {
-    if ((e as { code?: unknown }).code === '55P03') return true;
+    const code = (e as { code?: unknown }).code;
+    if (code === '57014' || code === '55P03' || code === '40P01') return code;
   }
-  return false;
+  return null;
 }
 
 /**
@@ -208,21 +289,31 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 
 /**
  * Puts the staged dataset live in one short transaction. `expectedCombos` is
- * what this run wrote: a staged table that does not hold exactly that many
- * rows is never swapped in.
+ * what this run wrote: staging tables that are not this run's (`runId`
+ * stamp), do not hold exactly that many combos, or hold under
+ * MIN_STAGED_FRACTION of the live count are never swapped in.
  */
-export async function swapStaging(expectedCombos: number, opts: SwapOptions = {}): Promise<void> {
+export async function swapStaging(
+  runId: string,
+  expectedCombos: number,
+  opts: SwapOptions = {}
+): Promise<void> {
   const lockTimeoutMs = opts.lockTimeoutMs ?? SWAP_LOCK_TIMEOUT_MS;
   const attempts = opts.attempts ?? SWAP_ATTEMPTS;
   const backoffMs = opts.backoffMs ?? SWAP_BACKOFF_MS;
   const db = getDb();
 
-  const staged = await db.execute<{ n: number }>(
-    sql`SELECT count(*)::int AS n FROM ${ident(`combos${STAGING_SUFFIX}`)}`
+  const counts = await db.execute<{ staged: number; live: number }>(
+    sql`SELECT (SELECT count(*)::int FROM ${ident(`combos${STAGING_SUFFIX}`)}) AS staged,
+               (SELECT count(*)::int FROM combos) AS live`
   );
-  if (staged.rows[0]?.n !== expectedCombos) {
+  const { staged, live } = counts.rows[0];
+  if (staged !== expectedCombos) {
+    throw new Error(`staged combos hold ${staged} rows, expected ${expectedCombos}; not swapping`);
+  }
+  if (live > 0 && staged < live * MIN_STAGED_FRACTION) {
     throw new Error(
-      `staged combos hold ${staged.rows[0]?.n} rows, expected ${expectedCombos}; not swapping`
+      `the feed staged ${staged} combos against ${live} live, under the ${MIN_STAGED_FRACTION * 100}% floor; keeping the current dataset`
     );
   }
 
@@ -230,10 +321,34 @@ export async function swapStaging(expectedCombos: number, opts: SwapOptions = {}
     const started = Date.now();
     try {
       await db.transaction(async (tx) => {
-        await tx.execute(sql`SELECT set_config('lock_timeout', ${`${lockTimeoutMs}ms`}, true)`);
-        await tx.execute(
-          sql`LOCK TABLE ${sql.join(LIVE_TABLES.map(ident), sql`, `)} IN ACCESS EXCLUSIVE MODE`
+        // One bound for the whole LOCK statement. lock_timeout would apply to
+        // each table's lock separately, so a reader could stall behind the
+        // attempt for close to twice the timeout.
+        const prev = await tx.execute<{ v: string }>(
+          sql`SELECT current_setting('statement_timeout') AS v`
         );
+        await tx.execute(
+          sql`SELECT set_config('statement_timeout', ${`${lockTimeoutMs}ms`}, true)`
+        );
+        await tx.execute(
+          sql`LOCK TABLE ${sql.join(LOCK_ORDER.map(ident), sql`, `)} IN ACCESS EXCLUSIVE MODE`
+        );
+        await tx.execute(sql`SELECT set_config('statement_timeout', ${prev.rows[0].v}, true)`);
+
+        const stamps = await tx.execute<{ n: number }>(
+          sql`SELECT count(*)::int AS n FROM pg_class
+               WHERE oid IN (${sql.join(
+                 STAGING_TABLES.map((t) => sql`to_regclass(${t})`),
+                 sql`, `
+               )})
+                 AND obj_description(oid, 'pg_class') = ${stampOf(runId)}`
+        );
+        if (stamps.rows[0].n !== STAGING_TABLES.length) {
+          throw new Error(
+            'the staging tables belong to another ingest run (this run lost its lock); not swapping'
+          );
+        }
+
         const renames = await indexRenames(tx);
         await tx.execute(
           sql`DROP TABLE ${sql.join([...LIVE_TABLES].reverse().map(ident), sql`, `)}`
@@ -242,6 +357,8 @@ export async function swapStaging(expectedCombos: number, opts: SwapOptions = {}
           await tx.execute(
             sql`ALTER TABLE ${ident(table + STAGING_SUFFIX)} RENAME TO ${ident(table)}`
           );
+          // The stamp has done its job; the live tables carry no comment.
+          await tx.execute(sql`COMMENT ON TABLE ${ident(table)} IS NULL`);
         }
         // Renaming a constraint's index renames the constraint too (combos_pkey).
         for (const [from, to] of renames) {
@@ -253,17 +370,20 @@ export async function swapStaging(expectedCombos: number, opts: SwapOptions = {}
       );
       return;
     } catch (err) {
-      if (!isLockTimeout(err)) throw err;
+      const code = retryableLockFailure(err);
+      if (!code) throw err;
       if (attempt >= attempts) {
         throw new Error(
-          `swap gave up: readers held the combo tables past the ${lockTimeoutMs} ms lock timeout on all ${attempts} attempts`,
+          `swap gave up: could not lock the combo tables within ${lockTimeoutMs} ms on any of ${attempts} attempts`,
           { cause: err }
         );
       }
       const wait = backoffMs * 2 ** (attempt - 1);
-      logger.warn(
-        `[combos] swap attempt ${attempt} waited ${lockTimeoutMs} ms for readers; retrying in ${wait} ms`
-      );
+      const why =
+        code === '40P01'
+          ? 'was chosen as a deadlock victim'
+          : `could not lock the combo tables within ${lockTimeoutMs} ms`;
+      logger.warn(`[combos] swap attempt ${attempt} ${why}; retrying in ${wait} ms`);
       await sleep(wait);
     }
   }

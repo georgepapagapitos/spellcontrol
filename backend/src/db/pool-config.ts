@@ -16,8 +16,9 @@
  *   long transaction holds a lock other requests block on, because the blocked
  *   requests keep their slots. The combo ingest used to be one: its TRUNCATE
  *   was held while it streamed the Spellbook feed. Since E1123 it loads staging
- *   tables and swaps them in with a short, `lock_timeout`-bounded transaction
- *   (combos/swap.ts), so combo readers wait at most a couple of seconds.
+ *   tables and swaps them in with a short transaction (combos/swap.ts) whose
+ *   lock wait is bounded as a whole by SWAP_LOCK_TIMEOUT_MS (2 s), so a combo
+ *   query queues for at most about 2 s per swap attempt, five attempts at most.
  *
  * `PG_CONNECT_TIMEOUT_MS` overrides the timeout (the boot test uses 3 s).
  */

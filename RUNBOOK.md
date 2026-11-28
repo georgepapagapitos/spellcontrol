@@ -40,7 +40,6 @@ output may differ. Check it the first time you use it, and correct this file.
   "Database unreachable"). It does not go back to `false` when the database drops
   out later, so `true` is not proof the database is up now. (Not observed in
   production: the sample above with `dbReady` was written from the code.)
-
 - A failing check never restarts or replaces the machine. Fly's proxy stops
   routing to it until the check passes again, and that is all (Fly's health-check
   docs: a failing check "won't cause the Machine to restart or stop").
@@ -243,8 +242,8 @@ remain, and each leaves a different trace:
   ("the database schema never became ready"). Roll back. The two boot backfills
   and the admin promotion run after the schema and do not hold routes closed. A
   backfill that fails logs `[game-results] backfill from user_games failed; will
-retry next boot` or `[publications] color backfill failed; will retry next
-boot` and does exactly that: it is tried once per boot. Only a failure before
+  retry next boot` or `[publications] color backfill failed; will retry next
+  boot` and does exactly that: it is tried once per boot. Only a failure before
   it starts (its `app_migrations` check) and a failed admin promotion are
   retried within the boot, logged as `[boot] <step> failed (attempt <n>)`.
 - `[server] listen failed - exiting so the platform can restart:`. The port is
@@ -494,17 +493,44 @@ listens on a black-holed one). Do not roll back across E1120 during an outage.
 The same 10 s also limits how long a request waits for a free pool connection
 (the pool has 10). Requests blocked on a lock keep their connections, and once
 all ten are taken, other requests fail after 10 s instead of waiting. The log
-text is `timeout exceeded when trying to connect`. Until E1123 the combo ingest
-caused this: it held a lock on the combo tables for the whole Spellbook download
-(about 2 to 6 minutes per run). It now loads `combos_next` / `combo_cards_next`
-and swaps them in with a short transaction that waits at most 2 s per attempt for
-readers (`backend/src/combos/swap.ts`). A good run logs `[combos] swapped in the
-new dataset (attempt N, M ms)`. A run that cannot get the lock logs `swap attempt
-N waited … retrying` and, after five attempts, fails with `swap gave up`; the
-previous dataset stays live and the next boot or daily tick tries again. A second
-ingest started while one runs (the admin refresh, the CLI script) is turned away:
-`skipping scheduled ingest — another ingest is running`, or a 409 from
-`POST /api/combos/admin/refresh`.
+text is `timeout exceeded when trying to connect`.
+
+Until E1123 the combo ingest caused this: it held a lock on the combo tables for
+the whole Spellbook download (about 2 to 6 minutes per run). It now loads
+`combos_next` / `combo_cards_next` and swaps them in with one short transaction
+(`backend/src/combos/swap.ts`). What a reader can see:
+
+- A swap attempt waits at most 2 s in total for its locks (`SWAP_LOCK_TIMEOUT_MS`,
+  a statement timeout on its one `LOCK` statement). A combo query that arrives
+  while it waits queues behind it, so the worst stall for one query is about
+  2 s plus the swap itself (tens of milliseconds in tests). A deadlock ends an
+  attempt sooner, after Postgres's `deadlock_timeout` (1 s by default).
+- A run makes up to five attempts, 1, 2, 4 and 8 s apart, and readers are not
+  held between them. Across a run that never gets its locks, combo queries can
+  stall for up to five 2 s windows inside about 25 s.
+- An ingest holds one pool connection for its whole run (the advisory lock's
+  idle transaction) and briefly a second one per batch and for the swap.
+
+What the logs say:
+
+- `[combos] swapped in the new dataset (attempt N, M ms)`: the run landed.
+- `swap attempt N could not lock the combo tables within 2000 ms; retrying` or
+  `swap attempt N was chosen as a deadlock victim; retrying`: a long reader or an
+  overlapping `ensureSchema()` got in the way. After five attempts the run fails
+  with `swap gave up`. The previous dataset stays live, and the next boot or
+  daily tick tries again.
+- `the feed staged N combos against M live, under the 50% floor`: the feed came
+  back with under half the current count (`MIN_STAGED_FRACTION`). The current
+  dataset stays live. Look at the feed before you do anything else. The floor
+  does not apply while the live table is empty.
+- `the staging tables belong to another ingest run`: this run's lock connection
+  died and a second run took over. The second run decides what goes live.
+- `skipping scheduled ingest — another ingest is running`, or a 409 from
+  `POST /api/combos/admin/refresh`: a second ingest was turned away.
+
+Nothing may depend on `combos` or `combo_cards` (a view, or a foreign key from
+another table). The swap drops them without CASCADE, so every ingest would fail
+with 2BP01.
 
 Restart only if the database has been answering for a few minutes and queries
 still fail: `flyctl machine restart <machine id> --app spellcontrol-api`.

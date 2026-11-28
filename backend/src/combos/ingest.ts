@@ -424,6 +424,36 @@ async function* asAsync<T>(items: Iterable<T> | AsyncIterable<T>): AsyncIterable
   for (const item of items as Iterable<T>) yield item;
 }
 
+/** Longest error text stored in `combo_ingest_runs.error` and logged. */
+const MAX_ERROR_CHARS = 500;
+
+/**
+ * Bounds an ingest failure for the run log and the server log, keeping what
+ * explains it: the Postgres message and SQLSTATE rather than drizzle's
+ * `Failed query: … params: …` wrapper, which embeds the whole batch (about
+ * 290 KB for 500 combos).
+ */
+export function summarizeIngestError(err: unknown): Error & { code?: string } {
+  let code: string | undefined;
+  let pgMessage: string | undefined;
+  for (let e: unknown = err; e && typeof e === 'object'; e = (e as { cause?: unknown }).cause) {
+    const c = (e as { code?: unknown }).code;
+    if (typeof c === 'string' && /^[0-9A-Z]{5}$/.test(c)) {
+      code = c;
+      pgMessage = (e as { message?: string }).message;
+      break;
+    }
+  }
+  let message = err instanceof Error ? err.message : String(err);
+  if (message.startsWith('Failed query:')) message = pgMessage ?? message;
+  if (code && !message.includes(code)) {
+    message = pgMessage && pgMessage !== message ? `${message}: ${pgMessage}` : message;
+    message = `${message} (${code})`;
+  }
+  if (message.length > MAX_ERROR_CHARS) message = `${message.slice(0, MAX_ERROR_CHARS - 1)}…`;
+  return Object.assign(new Error(message), code ? { code } : {});
+}
+
 /**
  * Replaces the combo dataset wholesale. Idempotent — running twice yields the
  * same final state.
@@ -439,7 +469,11 @@ async function* asAsync<T>(items: Iterable<T> | AsyncIterable<T>): AsyncIterable
  * feed is in does one short transaction swap them into place (combos/swap.ts).
  * Readers see the previous dataset until that commit and the new one after it,
  * never an empty or partial one. A failed or interrupted run leaves the
- * previous dataset in place, and so does a feed that yields no combos.
+ * previous dataset in place, and so does a feed that yields no combos or far
+ * fewer than the live dataset holds (MIN_STAGED_FRACTION in combos/swap.ts).
+ *
+ * A failure is rethrown as a short Error (see summarizeIngestError): a failed
+ * batch's own error carries the whole 500-row JSON parameter.
  *
  * Throws ComboIngestBusyError, without writing anything, when another ingest
  * is already running.
@@ -470,7 +504,7 @@ export async function ingestCombos(
     });
 
     try {
-      await createStaging();
+      await createStaging(runId);
 
       let queue: ParsedCombo[] = [];
 
@@ -539,13 +573,16 @@ export async function ingestCombos(
         throw new Error('the feed yielded no combos; keeping the current dataset');
       }
       await analyzeStaging();
-      await swapStaging(written, swapOptions);
+      await swapStaging(runId, written, swapOptions);
     } catch (err) {
-      lastError = err instanceof Error ? err.message : String(err);
-      await dropStaging().catch((dropErr: unknown) => {
-        logger.warn('[combos] could not drop the staging tables after a failed ingest:', dropErr);
+      const failure = summarizeIngestError(err);
+      lastError = failure.message;
+      await dropStaging(runId).catch((dropErr: unknown) => {
+        logger.warn(
+          `[combos] could not drop the staging tables after a failed ingest: ${summarizeIngestError(dropErr).message}`
+        );
       });
-      throw err;
+      throw failure;
     } finally {
       await db
         .update(comboIngestRuns)
