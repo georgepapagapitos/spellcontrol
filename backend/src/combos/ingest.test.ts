@@ -5,7 +5,13 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import crypto from 'crypto';
 import * as schema from '../db/schema';
 import { setDbForTesting, closeDb } from '../db';
-import { ingestCombos, parseVariant, streamSpellbookVariants, bracketTagToNumber } from './ingest';
+import {
+  summarizeIngestError,
+  ingestCombos,
+  parseVariant,
+  streamSpellbookVariants,
+  bracketTagToNumber,
+} from './ingest';
 import { testDatabaseUrl } from '../test-helpers';
 
 /** Builds a minimal Response-shaped object whose `body` is a WHATWG
@@ -565,5 +571,43 @@ describe('ingestCombos (db)', () => {
     );
     expect(row.rows[0].bracket).toBeNull(); // bracketTagToNumber(undefined) = null
     expect(row.rows[0].bracket_tag).toBeNull();
+  });
+});
+
+describe('summarizeIngestError', () => {
+  it('keeps the Postgres message, SQLSTATE, detail, constraint and table, and drops the query', () => {
+    const pgErr = Object.assign(
+      new Error('duplicate key value violates unique constraint "combos_next_pkey"'),
+      {
+        severity: 'ERROR',
+        code: '23505',
+        detail: 'Key (id)=(b-0) already exists.',
+        constraint: 'combos_next_pkey',
+        table: 'combos_next',
+      }
+    );
+    const wrapped = Object.assign(
+      new Error(`Failed query: INSERT …\nparams: ${'x'.repeat(300_000)}`),
+      {
+        cause: pgErr,
+      }
+    );
+    const out = summarizeIngestError(wrapped);
+    expect(out.code).toBe('23505');
+    expect(out.message).toBe(
+      'duplicate key value violates unique constraint "combos_next_pkey" (23505); detail: Key (id)=(b-0) already exists.; constraint: combos_next_pkey; table: combos_next'
+    );
+  });
+
+  it('does not label a Node errno code as a SQLSTATE', () => {
+    const out = summarizeIngestError(Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }));
+    expect(out.message).toBe('write EPIPE');
+    expect(out.code).toBeUndefined();
+  });
+
+  it('caps the message at 500 characters', () => {
+    const out = summarizeIngestError(new Error('y'.repeat(2000)));
+    expect(out.message).toHaveLength(500);
+    expect(out.message.endsWith('…')).toBe(true);
   });
 });

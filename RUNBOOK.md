@@ -519,18 +519,60 @@ What the logs say:
   overlapping `ensureSchema()` got in the way. After five attempts the run fails
   with `swap gave up`. The previous dataset stays live, and the next boot or
   daily tick tries again.
-- `the feed staged N combos against M live, under the 50% floor`: the feed came
-  back with under half the current count (`MIN_STAGED_FRACTION`). The current
-  dataset stays live. Look at the feed before you do anything else. The floor
-  does not apply while the live table is empty.
+- `the feed staged N combos against M live, under the 50% floor; keeping the
+  current dataset`: the feed came back with under half the current count
+  (`MIN_STAGED_FRACTION`). The current dataset stays live. The floor does not
+  apply while the live table is empty. See "The combo feed is refused as too
+  small" below.
 - `the staging tables belong to another ingest run`: this run's lock connection
-  died and a second run took over. The second run decides what goes live.
+  died and a second run took over. This run is refused, and the second can fail
+  too: the first run's late batches land in its tables, which shows as a
+  duplicate key on `combos_next_pkey` or as `staged combos hold N rows, expected
+  M`. Either way the live dataset is unchanged and no staging tables are left
+  behind, and the next boot or daily tick runs a clean ingest.
 - `skipping scheduled ingest — another ingest is running`, or a 409 from
   `POST /api/combos/admin/refresh`: a second ingest was turned away.
 
 Nothing may depend on `combos` or `combo_cards` (a view, or a foreign key from
 another table). The swap drops them without CASCADE, so every ingest would fail
 with 2BP01.
+
+### The combo feed is refused as too small
+
+Symptom: every ingest fails with `[combos] the feed staged N combos against M
+live, under the 50% floor; keeping the current dataset`, logged at each attempt
+and stored in `combo_ingest_runs.error`. A refusal is not a success, so the 20 h
+freshness skip never applies and every boot and daily tick downloads the feed
+and refuses it again. Combo data keeps serving, but it stops updating.
+
+1. Decide whether the shrink is real. Count the upstream feed, from any machine:
+   `curl -s https://json.commanderspellbook.com/variants.json | jq '.variants | length'`
+   The ingest stores fewer than that (it skips variants with no oracle ids and
+   those banned in Commander), so compare it with the size of earlier feeds, not
+   with N exactly. A feed that is empty, cut short or in a new shape is a broken
+   feed: leave the floor alone and wait for upstream.
+2. If the shrink is real, turn the floor off for one run. Setting a secret
+   restarts the machine, and the boot runs the ingest because no recent run
+   succeeded:
+
+   ```
+   flyctl secrets set COMBOS_MIN_STAGED_FRACTION=0 --app spellcontrol-api
+   ```
+
+   `0` turns the floor off; a value such as `0.2` lowers it instead. A value
+   that is not a number from 0 to 1 is ignored with a warning, and the floor
+   stays at 0.5.
+3. Wait for `[combos] swapped in the new dataset` in the logs (the boot starts
+   the ingest after its deferred delay; `POST /api/combos/admin/refresh` as an
+   admin runs one at once).
+4. Remove the override so the next feed is checked again. This restarts the
+   machine once more, and that boot skips the ingest because one just succeeded:
+
+   ```
+   flyctl secrets unset COMBOS_MIN_STAGED_FRACTION --app spellcontrol-api
+   ```
+
+(Not observed in production: written from the code on 2026-11-28.)
 
 Restart only if the database has been answering for a few minutes and queries
 still fail: `flyctl machine restart <machine id> --app spellcontrol-api`.

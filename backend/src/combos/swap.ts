@@ -70,8 +70,28 @@ export const SWAP_BACKOFF_MS = 1_000;
  * The staged dataset must hold at least this fraction of the live combo count,
  * or the swap is refused: a feed that suddenly lost half its variants is far
  * more likely broken than real. Skipped while the live table is empty.
+ * `COMBOS_MIN_STAGED_FRACTION` overrides it for a run (see minStagedFraction).
  */
 export const MIN_STAGED_FRACTION = 0.5;
+
+/**
+ * The floor for this run: `COMBOS_MIN_STAGED_FRACTION` when it is a number from
+ * 0 to 1 (0 turns the floor off), else MIN_STAGED_FRACTION. Read at ingest time,
+ * not at boot, so the escape hatch for a real upstream shrink (RUNBOOK.md) is
+ * "set it, run one ingest, unset it". Without it a feed that legitimately
+ * halved would be downloaded and refused on every boot and every daily tick,
+ * since a refusal never counts as the success the 20 h freshness skip needs.
+ */
+export function minStagedFraction(): number {
+  const raw = process.env.COMBOS_MIN_STAGED_FRACTION;
+  if (raw === undefined || raw.trim() === '') return MIN_STAGED_FRACTION;
+  const n = Number(raw);
+  if (Number.isFinite(n) && n >= 0 && n <= 1) return n;
+  logger.warn(
+    `[combos] ignoring COMBOS_MIN_STAGED_FRACTION=${JSON.stringify(raw)}, which is not a number from 0 to 1; using ${MIN_STAGED_FRACTION}`
+  );
+  return MIN_STAGED_FRACTION;
+}
 
 export interface SwapOptions {
   lockTimeoutMs?: number;
@@ -88,7 +108,13 @@ export class ComboIngestBusyError extends Error {
 }
 
 const ident = (name: string) => sql.identifier(name);
-const stampOf = (runId: string) => `combo ingest run ${runId}`;
+/** The run id goes into `COMMENT ON TABLE` as a literal, so it must be a plain UUID. */
+const stampOf = (runId: string) => {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(runId)) {
+    throw new Error(`combo ingest run id is not a UUID: ${JSON.stringify(runId)}`);
+  }
+  return `combo ingest run ${runId}`;
+};
 
 /**
  * Takes the ingest lock, or returns null when another ingest has it.
@@ -314,7 +340,7 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  * Puts the staged dataset live in one short transaction. `expectedCombos` is
  * what this run wrote: staging tables that are not this run's (`runId`
  * stamp), do not hold exactly that many combos, or hold under
- * MIN_STAGED_FRACTION of the live count are never swapped in.
+ * minStagedFraction() of the live count are never swapped in.
  */
 export async function swapStaging(
   runId: string,
@@ -334,10 +360,12 @@ export async function swapStaging(
   if (staged !== expectedCombos) {
     throw new Error(`staged combos hold ${staged} rows, expected ${expectedCombos}; not swapping`);
   }
-  if (live > 0 && staged < live * MIN_STAGED_FRACTION) {
-    throw new Error(
-      `the feed staged ${staged} combos against ${live} live, under the ${MIN_STAGED_FRACTION * 100}% floor; keeping the current dataset`
-    );
+  const floor = minStagedFraction();
+  if (live > 0 && staged < live * floor) {
+    const message = `the feed staged ${staged} combos against ${live} live, under the ${floor * 100}% floor; keeping the current dataset (COMBOS_MIN_STAGED_FRACTION overrides it, see RUNBOOK.md)`;
+    // Logged here as well as by the caller so every refusal, run after run, shows both counts.
+    logger.warn(`[combos] ${message}`);
+    throw new Error(message);
   }
 
   for (let attempt = 1; ; attempt++) {

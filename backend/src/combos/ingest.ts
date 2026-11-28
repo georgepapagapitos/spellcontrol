@@ -434,22 +434,28 @@ const MAX_ERROR_CHARS = 500;
  * 290 KB for 500 combos).
  */
 export function summarizeIngestError(err: unknown): Error & { code?: string } {
-  let code: string | undefined;
-  let pgMessage: string | undefined;
+  // A Postgres error (pg's DatabaseError) carries `severity`; a Node errno
+  // error (EPIPE, ECONNRESET) has a `code` too, but it is not a SQLSTATE.
+  let pg:
+    | { message?: string; code?: string; detail?: string; constraint?: string; table?: string }
+    | undefined;
   for (let e: unknown = err; e && typeof e === 'object'; e = (e as { cause?: unknown }).cause) {
-    const c = (e as { code?: unknown }).code;
-    if (typeof c === 'string' && /^[0-9A-Z]{5}$/.test(c)) {
-      code = c;
-      pgMessage = (e as { message?: string }).message;
+    if (typeof (e as { severity?: unknown }).severity === 'string') {
+      pg = e as typeof pg;
       break;
     }
   }
+  const code = typeof pg?.code === 'string' ? pg.code : undefined;
   let message = err instanceof Error ? err.message : String(err);
-  if (message.startsWith('Failed query:')) message = pgMessage ?? message;
-  if (code && !message.includes(code)) {
-    message = pgMessage && pgMessage !== message ? `${message}: ${pgMessage}` : message;
-    message = `${message} (${code})`;
+  if (message.startsWith('Failed query:')) message = pg?.message ?? message;
+  if (pg?.message && pg.message !== message && !message.includes(pg.message)) {
+    message = `${message}: ${pg.message}`;
   }
+  if (code && !message.includes(code)) message = `${message} (${code})`;
+  const extras = (['detail', 'constraint', 'table'] as const)
+    .filter((k) => typeof pg?.[k] === 'string' && pg[k] !== '')
+    .map((k) => `${k}: ${pg![k]}`);
+  if (extras.length > 0) message = `${message}; ${extras.join('; ')}`;
   if (message.length > MAX_ERROR_CHARS) message = `${message.slice(0, MAX_ERROR_CHARS - 1)}…`;
   return Object.assign(new Error(message), code ? { code } : {});
 }

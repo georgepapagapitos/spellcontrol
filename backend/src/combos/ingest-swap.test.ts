@@ -455,10 +455,13 @@ describe('ingestCombos stage-and-swap: review cases (E1123)', () => {
       a.release();
       b.release();
     }
+    // B can fail too (A's late batches landed in its tables: a duplicate key
+    // or a staged-count mismatch). Either way nothing is mixed and nothing is
+    // left behind, so the next scheduled run starts clean.
     await runB;
     const after = await readLive();
-    // Whatever B did, the live data is never a mix of two runs.
     expect([idsOf(previous), idsOf(variants('b', 1000))]).toContainEqual(after.ids);
+    expect(await stagingTables()).toEqual([]);
   });
 
   it('one swap attempt blocks for at most its timeout in total, not per table', async () => {
@@ -532,7 +535,7 @@ describe('ingestCombos stage-and-swap: review cases (E1123)', () => {
       (e: unknown) => e as Error & { code?: string }
     );
     expect(err?.code).toBe('22P02');
-    expect(err?.message).toMatch(/\(22P02\)$/);
+    expect(err?.message).toContain('(22P02)');
     expect(err?.message).not.toContain('params:');
     expect(err!.message.length).toBeLessThanOrEqual(500);
     const run = await pool.query<{ error: string }>(
@@ -540,5 +543,37 @@ describe('ingestCombos stage-and-swap: review cases (E1123)', () => {
     );
     expect(run.rows[0].error).toBe(err?.message);
     expect((await readLive()).ids).toEqual(idsOf(previous));
+  });
+
+  it('COMBOS_MIN_STAGED_FRACTION=0 lets a short feed through, for a real upstream shrink', async () => {
+    await ingestCombos(variants('big', 10));
+    vi.stubEnv('COMBOS_MIN_STAGED_FRACTION', '0');
+    try {
+      const short = variants('short', 2);
+      await ingestCombos(short);
+      expect((await readLive()).ids).toEqual(idsOf(short));
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('an invalid COMBOS_MIN_STAGED_FRACTION falls back to 0.5 with a warning', async () => {
+    await ingestCombos(variants('big', 10));
+    const warn = vi.spyOn(logger, 'warn');
+    vi.stubEnv('COMBOS_MIN_STAGED_FRACTION', '1.5');
+    try {
+      await expect(ingestCombos(variants('short', 4))).rejects.toThrow(
+        'the feed staged 4 combos against 10 live, under the 50% floor'
+      );
+      const lines = warn.mock.calls.map((c) => String(c[0]));
+      expect(lines).toContainEqual(
+        expect.stringContaining('ignoring COMBOS_MIN_STAGED_FRACTION="1.5"')
+      );
+      // Every refusal is logged with both counts, not only stored.
+      expect(lines).toContainEqual(expect.stringContaining('staged 4 combos against 10 live'));
+    } finally {
+      vi.unstubAllEnvs();
+      warn.mockRestore();
+    }
   });
 });
