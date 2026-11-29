@@ -272,12 +272,16 @@ export default function App() {
       // Guests run fully local — no account, no sync. Hydrate the cached
       // collection from IndexedDB so the collection page isn't stuck on its
       // loading state; signing in later promotes this data to the account.
-      void hydrateLocal().catch((err) => {
-        logger.warn('[sync] guest hydrate failed:', err);
-        if (useCollectionStore.getState().hydrating) {
-          useCollectionStore.setState({ hydrating: false });
-        }
-      });
+      // An ended session's unsaved changes come back as a lock, which
+      // SignOutPanel shows instead of the rows (E1125).
+      void hydrateLocal()
+        .then((lock) => useAuth.getState().setSessionLock(lock))
+        .catch((err) => {
+          logger.warn('[sync] guest hydrate failed:', err);
+          if (useCollectionStore.getState().hydrating) {
+            useCollectionStore.setState({ hydrating: false });
+          }
+        });
       return;
     }
     if (status !== 'authed' || !userId) return;

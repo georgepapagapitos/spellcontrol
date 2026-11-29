@@ -1,13 +1,21 @@
 // @vitest-environment happy-dom
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
 import { useAuth } from '@/store/auth';
 import { SignOutPanel } from './SignOutPanel';
 
 const realAnswer = useAuth.getState().answerSignOut;
+const realClear = useAuth.getState().clearExpiredSession;
 
 afterEach(() => {
-  useAuth.setState({ signOutState: { phase: 'idle' }, answerSignOut: realAnswer });
+  useAuth.setState({
+    signOutState: { phase: 'idle' },
+    answerSignOut: realAnswer,
+    expiredSession: null,
+    clearExpiredSession: realClear,
+    status: 'unknown',
+  });
 });
 
 describe('SignOutPanel', () => {
@@ -73,5 +81,64 @@ describe('SignOutPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Stay signed in' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(document.activeElement).toBe(opener);
+  });
+});
+
+describe('SignOutPanel, after the session ended with unsaved changes (E1125)', () => {
+  const renderAt = (path: string) =>
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <SignOutPanel />
+      </MemoryRouter>
+    );
+
+  it('holds the screen, names the count, and Escape cannot close it', () => {
+    useAuth.setState({ status: 'guest', expiredSession: { unsynced: 3, clearing: false } });
+    renderAt('/decks');
+    const dialog = screen.getByRole('dialog', { name: 'Your session ended' });
+    expect(dialog.textContent).toContain(
+      "3 changes on this device haven't reached your account. Sign in again to save them. Clearing this device, or signing in to a different account, deletes them."
+    );
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getByRole('dialog', { name: 'Your session ended' })).toBe(dialog);
+  });
+
+  it('Sign in returns to the page it was on, and has focus', () => {
+    useAuth.setState({ status: 'guest', expiredSession: { unsynced: 1, clearing: false } });
+    renderAt('/decks');
+    const signIn = screen.getByRole('link', { name: 'Sign in' });
+    expect(signIn.getAttribute('href')).toBe('/auth?returnTo=%2Fdecks');
+    expect(document.activeElement).toBe(signIn);
+    expect(screen.getByRole('dialog').textContent).toContain(
+      "1 change on this device hasn't reached your account. Sign in again to save it."
+    );
+  });
+
+  it('with an unknown count, claims no number', () => {
+    useAuth.setState({ status: 'guest', expiredSession: { unsynced: null, clearing: false } });
+    renderAt('/');
+    expect(screen.getByRole('dialog').textContent).toContain(
+      "This device couldn't confirm that all its changes reached your account. Sign in again to save any that didn't."
+    );
+  });
+
+  it('Clear this device clears, and reads as busy while it does', () => {
+    const clear = vi.fn(async () => {});
+    useAuth.setState({
+      status: 'guest',
+      expiredSession: { unsynced: 2, clearing: false },
+      clearExpiredSession: clear,
+    });
+    renderAt('/');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear this device' }));
+    expect(clear).toHaveBeenCalledTimes(1);
+    act(() => useAuth.setState({ expiredSession: { unsynced: 2, clearing: true } }));
+    expect(screen.getByRole('button', { name: 'Clearing…' })).toHaveProperty('disabled', true);
+  });
+
+  it('shows nothing once someone is signed in', () => {
+    useAuth.setState({ status: 'authed', expiredSession: { unsynced: 2, clearing: false } });
+    renderAt('/');
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

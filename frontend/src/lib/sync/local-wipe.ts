@@ -59,9 +59,11 @@ function reportWipe(ok: boolean): void {
  * The stored half of the sign-out / cross-user wipe (the in-memory half stays
  * in the driver). Every step runs even when an earlier one throws, so one
  * blocked store can't leave the others behind. Returns false, with the marker
- * still set and the notice up, if any step failed.
+ * still set and the notice up, if any step failed. `stamp` is the hand-over's
+ * new device-session stamp, stored with the row wipe (`device-session.ts`); a
+ * retry passes none and keeps the stored one.
  */
-export async function wipePersistent(): Promise<boolean> {
+export async function wipePersistent(stamp?: string): Promise<boolean> {
   try {
     localStorage.setItem(WIPE_PENDING_KEY, '1');
   } catch {
@@ -69,7 +71,8 @@ export async function wipePersistent(): Promise<boolean> {
   }
   let ok = true;
   // The device's copy of each deck's analysis names the account's cards.
-  for (const step of [() => queue.clear(), () => estore.wipeAll(), () => clearAnalysisCache()]) {
+  const steps = [() => queue.clear(), () => estore.wipeAll(stamp), () => clearAnalysisCache()];
+  for (const step of steps) {
     try {
       await step();
     } catch (err) {

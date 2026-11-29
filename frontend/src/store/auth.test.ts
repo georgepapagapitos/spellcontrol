@@ -7,6 +7,7 @@ import * as authApi from '@/lib/account/auth-api';
 import type { Profile } from '@/lib/account/auth-api';
 import * as sync from '@/lib/sync';
 import { hasEverVisited } from '@/lib/home/first-run';
+import { noteSessionRejected } from '@/lib/sync/session-rejected';
 
 const EMPTY_PROFILE: Profile = {
   displayName: null,
@@ -741,3 +742,87 @@ describe('deleteAccount', () => {
     expect(useAuth.getState().error).toMatch(/not authenticated/i);
   });
 });
+
+describe('a session that ends on the server mid-session (E1125)', () => {
+  const ALICE = { id: 'u1', username: 'alice', role: 'user' as const };
+
+  it('a 401 from a sync request re-checks /me, and a confirmed 401 makes the tab a guest', async () => {
+    useAuth.setState({ user: ALICE, status: 'authed' });
+    localStorage.setItem('spellcontrol:auth-user', JSON.stringify(ALICE));
+    const me = vi.spyOn(authApi, 'fetchMe').mockResolvedValue(null);
+    noteSessionRejected(Object.assign(new Error('Not authenticated.'), { status: 401 }));
+    await vi.waitFor(() => expect(useAuth.getState().status).toBe('guest'));
+    expect(me).toHaveBeenCalledTimes(1);
+    expect(useAuth.getState().user).toBeNull();
+    expect(localStorage.getItem('spellcontrol:auth-user')).toBeNull();
+  });
+
+  it('a network failure or a 5xx changes nothing', async () => {
+    useAuth.setState({ user: ALICE, status: 'authed' });
+    const me = vi.spyOn(authApi, 'fetchMe').mockRejectedValue(new Error('offline'));
+    noteSessionRejected(Object.assign(new Error('Server error'), { status: 502 }));
+    expect(me).not.toHaveBeenCalled();
+    noteSessionRejected(Object.assign(new Error('Not authenticated.'), { status: 401 }));
+    await useAuth.getState().recheckSession();
+    expect(useAuth.getState().status).toBe('authed');
+    expect(useAuth.getState().user).toEqual(ALICE);
+  });
+
+  it('a /me that still knows the account keeps it signed in', async () => {
+    useAuth.setState({ user: ALICE, status: 'authed' });
+    vi.spyOn(authApi, 'fetchMe').mockResolvedValue({
+      user: ALICE,
+      autoLinkedAt: null,
+      inboxSeenAt: null,
+      emailVerified: true,
+      hasEmail: true,
+      profile: EMPTY_PROFILE,
+    });
+    await useAuth.getState().recheckSession();
+    expect(useAuth.getState().status).toBe('authed');
+  });
+});
+
+describe('the expired-session lock (E1125)', () => {
+  beforeEach(() => useAuth.setState({ status: 'guest', expiredSession: null }));
+
+  it('holds what the guest hydrate reported', () => {
+    useAuth.getState().setSessionLock({ unsynced: 3 });
+    expect(useAuth.getState().expiredSession).toEqual({ unsynced: 3, clearing: false });
+    useAuth.getState().setSessionLock(null);
+    expect(useAuth.getState().expiredSession).toBeNull();
+  });
+
+  it('Clear this device wipes, then lets the guest in', async () => {
+    useAuth.getState().setSessionLock({ unsynced: 2 });
+    let finish!: () => void;
+    const wipe = vi
+      .spyOn(sync, 'stopSyncAndWipeLocal')
+      .mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
+    const run = useAuth.getState().clearExpiredSession();
+    expect(useAuth.getState().expiredSession).toEqual({ unsynced: 2, clearing: true });
+    // A second press while it runs starts nothing.
+    void useAuth.getState().clearExpiredSession();
+    expect(wipe).toHaveBeenCalledTimes(1);
+    finish();
+    await run;
+    expect(useAuth.getState().expiredSession).toBeNull();
+  });
+
+  it('a failed clear keeps the changes locked', async () => {
+    useAuth.getState().setSessionLock({ unsynced: 2 });
+    vi.spyOn(sync, 'stopSyncAndWipeLocal').mockRejectedValue(new Error('IDB blocked'));
+    vi.spyOn(logger, 'error').mockImplementation(() => {});
+    await useAuth.getState().clearExpiredSession();
+    expect(useAuth.getState().expiredSession).toEqual({ unsynced: 2, clearing: false });
+  });
+
+  it('signing in lifts it', async () => {
+    useAuth.getState().setSessionLock({ unsynced: 2 });
+    vi.spyOn(authApi, 'login').mockResolvedValue(ALICE_USER);
+    await useAuth.getState().login('alice', 'pw');
+    expect(useAuth.getState().expiredSession).toBeNull();
+  });
+});
+
+const ALICE_USER = { id: 'u1', username: 'alice', role: 'user' as const };

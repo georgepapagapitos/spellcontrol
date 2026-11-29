@@ -794,6 +794,31 @@ reasoning that picked each over its alternatives:
   A sign-out the server started (an expired session) never goes through this
   flow and never asks.
 
+- **Every tab signs out together, and a session that ends on the server
+  never shows the account to whoever is next** (E1125). Signing out, deleting
+  the account or wiping the device in one tab makes every other tab of the
+  browser stop saving at once and reload, so it boots as whoever is signed in
+  now (a guest, or the next account). The same happens when one tab signs in
+  and others were guests: they reload into that account, and a guest's own
+  saved work goes to it as before. No tab asks or explains first, because
+  there is nothing left to decide there: its session is already gone, and
+  showing its last screen would show the account on a shared device.
+
+  A session that ends on the server (the next check of it answers "not signed
+  in"; offline, a timeout or a 5xx never count) leaves a guest:
+  - **With everything saved**, the device is cleared exactly as at sign-out,
+    with no dialog, since nothing is lost.
+  - **With changes the account doesn't have yet**, none of the account's data
+    shows, and `SignOutPanel` holds the screen with "Your session ended". It
+    names how many changes ("3 changes on this device haven't reached your
+    account. Sign in again to save them."), says what deletes them (clearing
+    this device, or signing in to a different account), and offers **Sign
+    in** (primary, focused, carrying `returnTo`) and **Clear this device**
+    (danger, "Clearing…" while it runs). It can't be dismissed: behind it is
+    an empty app that saves nothing. When the count can't be read it names
+    no number, as the sign-out ask does. Signing back in to the same account
+    saves the changes; a failed clear keeps them and shows the wipe notice.
+
 - **The AI row appears only when the backend offers AI.** `YouPage` fetches
   the status once for both the row (On/Off) and the section, and hands it to
   `AiFeaturesSettings`, which no longer fetches for itself.

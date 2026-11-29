@@ -2,6 +2,8 @@ import { create } from 'zustand';
 import * as authApi from '@/lib/account/auth-api';
 import type { AuthUser, Profile } from '@/lib/account/auth-api';
 import { countUnsavedOnDevice, flushSync, isWebPushActive, stopSyncAndWipeLocal } from '@/lib/sync';
+import type { SessionLock } from '@/lib/sync';
+import { onSessionRejected } from '@/lib/sync/session-rejected';
 import { markEverVisited } from '@/lib/home/first-run';
 import { track } from '@/lib/util/analytics';
 
@@ -56,7 +58,15 @@ export const SIGN_OUT_FLUSH_WAIT_MS = 10_000;
 export type SignOutState =
   { phase: 'idle' } | { phase: 'working' } | { phase: 'asking'; unsynced: number | null };
 
+/**
+ * An expired session's unsaved changes (E1125): the guest hydrate kept them
+ * for the account's next sign-in and holds the screen until then. `clearing`
+ * while "Clear this device" runs.
+ */
+export type ExpiredSession = SessionLock & { clearing: boolean };
+
 let logoutInFlight: { discard: boolean; run: Promise<LogoutResult> } | null = null;
+let recheckInFlight = false;
 let signOutFlow: Promise<boolean> | null = null;
 let answerAsk: ((discard: boolean) => void) | null = null;
 
@@ -181,6 +191,17 @@ interface AuthState {
   signOut: () => Promise<boolean>;
   /** Answer the unsaved-changes ask: true signs out anyway, false stays. */
   answerSignOut: (discard: boolean) => void;
+  /** Set by the guest hydrate when an ended session left unsaved changes. */
+  expiredSession: ExpiredSession | null;
+  setSessionLock: (lock: SessionLock | null) => void;
+  /** "Clear this device": delete the expired session's changes, then guest. */
+  clearExpiredSession: () => Promise<void>;
+  /**
+   * A sync request got 401: ask `/me` without the boot splash. A confirmed
+   * 401 makes this tab a guest, which runs the expired-session hydrate; a
+   * network failure changes nothing.
+   */
+  recheckSession: () => Promise<void>;
   /**
    * Permanently delete the account: hit DELETE /api/auth/me, then tear down
    * sync and wipe the local cache. Resolves to false (and sets `error`) if the
@@ -202,7 +223,7 @@ export const useAuth = create<AuthState>((set, get) => {
   /** Shared success path: persist user identity, update store, mark visited. */
   function signInAs(user: AuthUser): void {
     storeUser(user);
-    set({ user, status: 'authed', error: null, profile: null });
+    set({ user, status: 'authed', error: null, profile: null, expiredSession: null });
     markEverVisited();
     // login()/register()/the Google flows don't return profile fields (only
     // bootstrap()'s /me call does), and bootstrap() runs once at app mount —
@@ -459,6 +480,45 @@ export const useAuth = create<AuthState>((set, get) => {
       answerAsk?.(discard);
     },
 
+    expiredSession: null,
+
+    setSessionLock: (lock) => set({ expiredSession: lock ? { ...lock, clearing: false } : null }),
+
+    clearExpiredSession: async () => {
+      const lock = get().expiredSession;
+      if (!lock || lock.clearing) return;
+      set({ expiredSession: { ...lock, clearing: true } });
+      try {
+        await stopSyncAndWipeLocal();
+        set({ expiredSession: null });
+      } catch (err) {
+        // The sync layer's notice says what to do, and the changes stay locked.
+        logger.error('[auth] could not clear the expired session off this device:', err);
+        set({ expiredSession: { ...lock, clearing: false } });
+      }
+    },
+
+    recheckSession: async () => {
+      if (get().status !== 'authed' || recheckInFlight || signOutFlow) return;
+      recheckInFlight = true;
+      try {
+        if ((await authApi.fetchMe()) === null && get().status === 'authed') {
+          storeUser(null);
+          set({
+            user: null,
+            status: 'guest',
+            autoLinkedAt: null,
+            inboxSeenAt: null,
+            profile: null,
+          });
+        }
+      } catch {
+        /* a network failure is not a sign-out */
+      } finally {
+        recheckInFlight = false;
+      }
+    },
+
     deleteAccount: async () => {
       set({ error: null });
       try {
@@ -503,3 +563,5 @@ export const useAuth = create<AuthState>((set, get) => {
     clearError: () => set({ error: null }),
   };
 });
+
+onSessionRejected(() => void useAuth.getState().recheckSession());

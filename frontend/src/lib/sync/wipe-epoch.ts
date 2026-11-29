@@ -6,10 +6,21 @@
  * no toasts. Without it a push that failed after "Sign out anyway" put the
  * last account's rows back on the device and toasted the next person.
  *
- * Its own zero-dependency module, like `applying-server.ts`, so the modules
- * split out of the driver can read it without importing the driver back.
+ * Two more states count as stale for every step (E1125):
+ *  - another tab handed the device over (`device-session`), so nothing this
+ *    tab holds in memory may be written;
+ *  - this tab is locked: the session expired with changes the account doesn't
+ *    have yet, and until someone signs in or the device is cleared nothing is
+ *    read or written. Locking and unlocking both bump the generation, so a
+ *    step that started on either side of the change stays fenced.
+ *
+ * Its own module, like `applying-server.ts`, so the modules split out of the
+ * driver can read it without importing the driver back.
  */
+import { isForeignSession } from './device-session';
+
 let epoch = 0;
+let locked = false;
 
 export function currentWipeEpoch(): number {
   return epoch;
@@ -19,7 +30,22 @@ export function bumpWipeEpoch(): void {
   epoch++;
 }
 
-/** True when a wipe has run since `captured` was read. */
+/** True when a wipe has run since `captured` was read, or writing is off. */
 export function isStale(captured: number): boolean {
-  return captured !== epoch;
+  return captured !== epoch || locked || isForeignSession();
+}
+
+export function lockWrites(): void {
+  locked = true;
+  epoch++;
+}
+
+export function unlockWrites(): void {
+  if (!locked) return;
+  locked = false;
+  epoch++;
+}
+
+export function areWritesLocked(): boolean {
+  return locked;
 }
