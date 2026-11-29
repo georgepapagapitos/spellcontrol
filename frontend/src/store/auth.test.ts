@@ -8,6 +8,7 @@ import type { Profile } from '@/lib/account/auth-api';
 import * as sync from '@/lib/sync';
 import { hasEverVisited } from '@/lib/home/first-run';
 import { noteSessionRejected } from '@/lib/sync/session-rejected';
+import { pending } from '@/test/pending';
 
 const EMPTY_PROFILE: Profile = {
   displayName: null,
@@ -804,7 +805,7 @@ describe('the session check that makes a tab a guest (E1125)', () => {
   it('never holds up boot on a slow IndexedDB: the check goes out without one', async () => {
     vi.useFakeTimers();
     try {
-      vi.spyOn(sync, 'deviceCheckpoint').mockReturnValue(new Promise<string>(() => {}));
+      vi.spyOn(sync, 'deviceCheckpoint').mockReturnValue(pending('settled-after-the-test'));
       vi.spyOn(authApi, 'fetchMe').mockResolvedValue(null);
       const boot = useAuth.getState().bootstrap();
       await vi.advanceTimersByTimeAsync(1_500);

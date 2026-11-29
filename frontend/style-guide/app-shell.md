@@ -831,6 +831,14 @@ reasoning that picked each over its alternatives:
   - When the count can't be read it names no number, as the sign-out ask
     does.
 
+  **The account is held back from the first frame.** From the render in
+  which a tab becomes a guest, no page shows until its guest hydrate has
+  resolved: a loader if the device is a guest's own, nothing if an owner key
+  or the lock marker says its rows are an account's. Header counts and the
+  active-game dot follow the same rule (`guestViewOf`). The lock dialog
+  arrives a moment later. A mid-session re-check leaves the stores full, so
+  without this the page showed the account to the guest for that moment.
+
   What deletes: only **Clear this device**, or a different account signing
   in. A clear that doesn't finish leaves the device to finish it on the next
   load or sign-in, so the dialog turns into "This device wasn't cleared",

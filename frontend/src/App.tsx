@@ -283,6 +283,7 @@ export default function App() {
         })
         .catch((err) => {
           logger.warn('[sync] guest hydrate failed:', err);
+          useAuth.getState().markGuestHydrated();
           if (useCollectionStore.getState().hydrating) {
             useCollectionStore.setState({ hydrating: false });
           }

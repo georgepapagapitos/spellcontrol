@@ -5,12 +5,14 @@ import {
   clearLockedDevice,
   countUnsavedOnDevice,
   deviceCheckpoint,
+  hasDeviceOwner,
   flushSync,
   isWebPushActive,
   stopSyncAndWipeLocal,
 } from '@/lib/sync';
 import type { SessionLock } from '@/lib/sync';
 import { onSessionRejected } from '@/lib/sync/session-rejected';
+import { isLockMarked } from '@/lib/sync/session-lock';
 import { markEverVisited } from '@/lib/home/first-run';
 import { track } from '@/lib/util/analytics';
 
@@ -220,6 +222,14 @@ interface AuthState {
   /** Set by the guest hydrate when it finds an expired session's rows. */
   expiredSession: ExpiredSession | null;
   /**
+   * False from the moment this tab becomes a guest until its guest hydrate
+   * has resolved (E1125). Until then the app shows no page, so nothing the
+   * stores still hold of the last account can render (see `guestViewOf`).
+   */
+  guestHydrated: boolean;
+  /** The guest hydrate threw: show the guest app unless the device markers say otherwise. */
+  markGuestHydrated: () => void;
+  /**
    * `deviceCheckpoint()` as it was when the session check that made this tab
    * a guest was sent (undefined after a sign-out, or when it couldn't be
    * read). The guest hydrate compares it, so a check that raced another tab's
@@ -309,6 +319,8 @@ export const useAuth = create<AuthState>((set, get) => {
           set({
             user: null,
             status: 'guest',
+            guestHydrated: false,
+            expiredSession: null,
             autoLinkedAt: null,
             inboxSeenAt: null,
             profile: null,
@@ -336,6 +348,8 @@ export const useAuth = create<AuthState>((set, get) => {
           set({
             user: null,
             status: 'guest',
+            guestHydrated: false,
+            expiredSession: null,
             autoLinkedAt: null,
             inboxSeenAt: null,
             profile: null,
@@ -467,6 +481,8 @@ export const useAuth = create<AuthState>((set, get) => {
         set({
           user: null,
           status: 'guest',
+          guestHydrated: false,
+          expiredSession: null,
           error: null,
           profile: null,
           sessionCheckpoint: undefined,
@@ -526,8 +542,15 @@ export const useAuth = create<AuthState>((set, get) => {
     expiredSession: null,
     sessionCheckpoint: undefined,
 
+    guestHydrated: false,
+
     setSessionLock: (lock) =>
-      set({ expiredSession: lock ? { ...lock, clearing: false, clearFailed: false } : null }),
+      set({
+        expiredSession: lock ? { ...lock, clearing: false, clearFailed: false } : null,
+        guestHydrated: true,
+      }),
+
+    markGuestHydrated: () => set({ guestHydrated: true }),
 
     clearExpiredSession: async () => {
       const lock = get().expiredSession;
@@ -554,6 +577,8 @@ export const useAuth = create<AuthState>((set, get) => {
           set({
             user: null,
             status: 'guest',
+            guestHydrated: false,
+            expiredSession: null,
             autoLinkedAt: null,
             inboxSeenAt: null,
             profile: null,
@@ -586,6 +611,8 @@ export const useAuth = create<AuthState>((set, get) => {
       set({
         user: null,
         status: 'guest',
+        guestHydrated: false,
+        expiredSession: null,
         error: null,
         profile: null,
         sessionCheckpoint: undefined,
@@ -619,3 +646,23 @@ export const useAuth = create<AuthState>((set, get) => {
 });
 
 onSessionRejected(() => void useAuth.getState().recheckSession());
+
+/**
+ * How much of the account's data the app may show (E1125). Signed in, or a
+ * guest whose own device this is: everything ('open'). A guest whose
+ * hydrate hasn't resolved yet: no page ('pending'). A guest on a device whose
+ * rows belong to an account (an expired session, or the device markers that
+ * say so before the hydrate has looked): nothing at all ('locked'). The
+ * markers are read here, synchronously, so the frame in which a tab becomes
+ * a guest already holds the account back: the stores may still hold its rows,
+ * and the play store's persisted history is in memory from boot.
+ */
+export type GuestView = 'open' | 'pending' | 'locked';
+
+export function guestViewOf(s: AuthState): GuestView {
+  if (s.status !== 'guest') return 'open';
+  if (s.expiredSession || hasDeviceOwner() || isLockMarked()) return 'locked';
+  return s.guestHydrated ? 'open' : 'pending';
+}
+
+export const useGuestView = (): GuestView => useAuth(guestViewOf);

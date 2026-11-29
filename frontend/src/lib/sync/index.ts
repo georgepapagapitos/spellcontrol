@@ -401,6 +401,8 @@ function saveOwner(id: string): boolean {
     return false;
   }
 }
+/** True when the device's rows belong to an account (an owner key is set). */
+export const hasDeviceOwner = (): boolean => loadOwner() !== null;
 /**
  * Who holds the device's rows, and since which hand-over: read before a
  * session check goes out, so the guest hydrate it leads to can tell whether

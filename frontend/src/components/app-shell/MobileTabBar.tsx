@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { CircleUserRound, Home, Layers, List, Search, Users } from 'lucide-react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { usePlayStore } from '@/store/play';
-import { useAuth } from '@/store/auth';
+import { useAuth, useGuestView } from '@/store/auth';
 import { useActivity } from '@/lib/social/use-activity';
 import { getPendingCount, hasSyncError, isOnline, onSyncedChange } from '@/lib/sync';
 import { UserAvatar } from '@/components/profile/UserAvatar';
@@ -51,7 +51,9 @@ const ICON_PROPS = {
  * destination — see .mobile-tab-bar-search in responsive-nav.css.
  */
 export function MobileTabBar() {
-  const hasActiveGame = usePlayStore((s) => !!s.local || !!s.online);
+  // Nothing of the last account while it is held back (E1125, `guestViewOf`).
+  const shown = useGuestView() === 'open';
+  const hasActiveGame = usePlayStore((s) => shown && (!!s.local || !!s.online));
   const isAuthed = useAuth((s) => s.status === 'authed');
   const user = useAuth((s) => s.user);
   const profile = useAuth((s) => s.profile);
