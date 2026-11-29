@@ -590,3 +590,38 @@ describe('a failed rebuild, then the reload its notice offers (E1127)', () => {
     expect(Object.keys(Object.fromEntries(accountRows('A')))).toEqual([]);
   });
 });
+
+describe("a stale tab's own sign-out (review of #3268)", () => {
+  it('a refused wipe announces nothing, and the tab that holds the device does not reload', async () => {
+    // The real BroadcastChannel: tab 1 would hear any announcement.
+    const [t1, t2] = await twoTabsSignedInAsA();
+    // Tab 1 signs out and B signs in there: tab 1 holds the device now.
+    server.session = null;
+    await t1.as().stopSyncAndWipeLocal();
+    server.session = 'B';
+    await t1.as().startSync('B');
+    await new Promise((r) => setTimeout(r, 50));
+    const announced = localStorage.getItem('spellcontrol-device-session');
+    // Tab 2 is stale (it heard tab 1 and is reloading), and its own
+    // sign-out runs the wipe anyway: refused.
+    await expect(t2.as().stopSyncAndWipeLocal()).rejects.toThrow();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(localStorage.getItem('spellcontrol-device-session')).toBe(announced);
+    expect(t1.session.isForeignSession()).toBe(false);
+    await t1.as().recordUpsert('binder', 'b-b1', { id: 'b-b1' });
+    expect(liveOnServer('B')).toEqual(['b-b1']);
+  });
+
+  it("the second token never trips the same tab's next account: it writes normally", async () => {
+    vi.stubGlobal('BroadcastChannel', undefined);
+    const [t1] = await twoTabsSignedInAsA();
+    server.session = null;
+    await t1.as().stopSyncAndWipeLocal();
+    server.session = 'B';
+    await t1.as().startSync('B');
+    await t1.as().recordUpsert('binder', 'b-b1', { id: 'b-b1' });
+    await t1.as().recordUpsert('deck', 'd-b1', { id: 'd-b1', cards: [] });
+    expect(t1.session.isForeignSession()).toBe(false);
+    expect(liveOnServer('B')).toEqual(['b-b1']);
+  });
+});

@@ -589,15 +589,16 @@ async function stopSyncAndWipeLocalInternal(): Promise<void> {
   // write lands after it, and they all hear of it (device-session.ts).
   const stamp = rotateDeviceSession();
   const wiped = await wipePersistent(stamp);
-  // Told now, so the others stop writing (their persisted stores included)
-  // before this tab resets those below.
-  announceDeviceSession(stamp);
   // Another tab took the device over first: its rows, its cursor, its
-  // account's keys and the persisted stores are not this tab's to clear.
+  // account's keys and the persisted stores are not this tab's to clear, and
+  // it has nothing to announce.
   if (!wiped && isForeignSession()) {
     resetDriverState();
     throw new Error('[sync] wipe skipped: another tab signed this device in or out');
   }
+  // Told now, so the others stop writing (their persisted stores included)
+  // before this tab resets those below.
+  announceDeviceSession(stamp);
   clearCursor();
   // A failed wipe keeps the owner key: a different account signing in next
   // still hits the mismatch wipe, even if the marker could not be written.
