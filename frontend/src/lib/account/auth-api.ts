@@ -141,6 +141,30 @@ export async function logout(): Promise<void> {
   );
 }
 
+/** How long a quiet session re-check waits before it gives up. */
+export const SESSION_CHECK_TIMEOUT_MS = 10_000;
+
+/**
+ * Whether the session cookie is still live, for a quiet re-check (E1125):
+ * false only on a 401. Throws on a network failure, a timeout (fetch and body
+ * together) or any other status, since none of those says the session ended.
+ */
+export async function sessionIsLive(): Promise<boolean> {
+  return fetchWithAbortTimeout(
+    '/api/auth/me',
+    { method: 'GET', credentials: 'same-origin' },
+    SESSION_CHECK_TIMEOUT_MS,
+    'That took too long. Try again in a moment.',
+    async (res) => {
+      if (res.status === 401 || res.ok) {
+        await res.body?.cancel();
+        return res.ok;
+      }
+      return handleResponse<never>(res);
+    }
+  );
+}
+
 /** Which sign-in methods this deployment offers. Google is optional. */
 export interface AuthProviders {
   password: boolean;

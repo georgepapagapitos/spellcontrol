@@ -8,6 +8,8 @@ import {
   fetchMe,
   pullSync,
   pushSync,
+  sessionIsLive,
+  SESSION_CHECK_TIMEOUT_MS,
 } from './auth-api';
 
 function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
@@ -50,6 +52,46 @@ describe('login', () => {
     );
     const u = await login('bob', 'correct horse battery');
     expect(u.username).toBe('bob');
+  });
+});
+
+describe('sessionIsLive (E1125)', () => {
+  it('is false only on a 401', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      jsonResponse({ error: 'Not authenticated.' }, { status: 401 })
+    );
+    await expect(sessionIsLive()).resolves.toBe(false);
+  });
+
+  it('is true while the session lives', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse({ user: { id: 'u1' } }));
+    await expect(sessionIsLive()).resolves.toBe(true);
+  });
+
+  it('throws on a 5xx, which says nothing about the session', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response('<html>502</html>', { status: 502 })
+    );
+    await expect(sessionIsLive()).rejects.toMatchObject({ status: 502 });
+  });
+
+  it('gives up after a bounded wait instead of hanging the re-check for good', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(
+        (_url, init) =>
+          new Promise((_, reject) => {
+            init?.signal?.addEventListener('abort', () =>
+              reject(new DOMException('aborted', 'AbortError'))
+            );
+          })
+      );
+      const settled = expect(sessionIsLive()).rejects.toThrow(/took too long/);
+      await vi.advanceTimersByTimeAsync(SESSION_CHECK_TIMEOUT_MS);
+      await settled;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

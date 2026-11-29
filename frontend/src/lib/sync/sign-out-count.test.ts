@@ -134,7 +134,9 @@ describe('a local wipe that fails part-way', () => {
 
   it('still runs every step and clears the in-memory stores, keeps the owner key, sets the marker', async () => {
     await estore.putMany('binder', [LEFTOVER]);
-    await hydrateLocal();
+    // Signed in, so the account's rows load (a guest hydrate would not show
+    // them while an owner is set: E1125).
+    await startSync('user-1');
     expect(useCollectionStore.getState().binders.map((b) => b.id)).toEqual(['b-left']);
     // The FIRST step fails; every later one must still run.
     vi.spyOn(queue, 'clear').mockRejectedValueOnce(new Error('IDB blocked'));

@@ -1,7 +1,20 @@
+import { useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import * as authApi from '@/lib/account/auth-api';
 import type { AuthUser, Profile } from '@/lib/account/auth-api';
-import { countUnsavedOnDevice, flushSync, isWebPushActive, stopSyncAndWipeLocal } from '@/lib/sync';
+import {
+  clearLockedDevice,
+  countUnsavedOnDevice,
+  deviceCheckpoint,
+  deviceOwnerId,
+  flushSync,
+  isWebPushActive,
+  stopSyncAndWipeLocal,
+} from '@/lib/sync';
+import type { SessionLock } from '@/lib/sync';
+import { onSessionRejected } from '@/lib/sync/session-rejected';
+import { isLockMarked } from '@/lib/sync/session-lock';
+import { onSettledOwner, settledOwner } from '@/lib/sync/settled-owner';
 import { markEverVisited } from '@/lib/home/first-run';
 import { track } from '@/lib/util/analytics';
 
@@ -40,9 +53,13 @@ function storeUser(user: AuthUser | null): void {
  * `unsynced` is how many changes on this device the account doesn't have yet,
  * or null when that can't be known (the save is still running, or the count
  * couldn't be read). Either way the person is asked before anything is lost.
+ * `games` is how many of them are games played offline that are still waiting
+ * to post (E1125), so the ask can name them.
  */
 export type LogoutResult =
-  { ok: true } | { ok: false; unsynced: number | null } | { ok: false; error: string };
+  | { ok: true }
+  | { ok: false; unsynced: number | null; games: number }
+  | { ok: false; error: string };
 
 /** How long sign-out waits for the last save, then for the count, before asking instead. */
 export const SIGN_OUT_FLUSH_WAIT_MS = 10_000;
@@ -54,9 +71,22 @@ export const SIGN_OUT_FLUSH_WAIT_MS = 10_000;
  * out…" dialog while `working`, the unsaved-changes confirm while `asking`.
  */
 export type SignOutState =
-  { phase: 'idle' } | { phase: 'working' } | { phase: 'asking'; unsynced: number | null };
+  | { phase: 'idle' }
+  | { phase: 'working' }
+  | { phase: 'asking'; unsynced: number | null; games: number };
+
+/**
+ * An expired session (E1125): the guest hydrate kept the account's rows for
+ * its next sign-in and holds the screen until then. `clearing` while "Clear
+ * this device" runs. `clearFailed` when the device's markers say an account's
+ * rows are still on it but there is nothing to sign in to save: a clear that
+ * didn't finish (the next load or sign-in finishes it), or a sign-out whose
+ * wipe never finished. Either way the dialog offers Reload and Clear.
+ */
+export type ExpiredSession = SessionLock & { clearing: boolean; clearFailed: boolean };
 
 let logoutInFlight: { discard: boolean; run: Promise<LogoutResult> } | null = null;
+let recheckInFlight = false;
 let signOutFlow: Promise<boolean> | null = null;
 let answerAsk: ((discard: boolean) => void) | null = null;
 
@@ -77,6 +107,23 @@ async function wipeAfterServerSignOut(): Promise<void> {
 }
 
 const TIMED_OUT = Symbol('timed out');
+
+/**
+ * How long a session check waits for `deviceCheckpoint()` before it goes out
+ * without one (the guest hydrate then locks without the race check). Boot
+ * never waits on IndexedDB longer than this.
+ */
+const CHECKPOINT_WAIT_MS = 1_500;
+
+/** `deviceCheckpoint()`, or undefined when it is slow or unreadable. */
+async function readCheckpoint(): Promise<string | undefined> {
+  try {
+    const read = await within(deviceCheckpoint(), CHECKPOINT_WAIT_MS);
+    return read === TIMED_OUT ? undefined : read;
+  } catch {
+    return undefined;
+  }
+}
 
 /** `work`'s result, or TIMED_OUT once `ms` runs out. A rejection passes through. */
 function within<T>(work: Promise<T>, ms: number): Promise<T | typeof TIMED_OUT> {
@@ -181,6 +228,30 @@ interface AuthState {
   signOut: () => Promise<boolean>;
   /** Answer the unsaved-changes ask: true signs out anyway, false stays. */
   answerSignOut: (discard: boolean) => void;
+  /** Set by the guest hydrate when it finds an expired session's rows. */
+  expiredSession: ExpiredSession | null;
+  /**
+   * The guest hydrate threw or hasn't answered in time. With the device's
+   * markers set, show the expired-session dialog (count unknown) rather than
+   * a page or nothing: see `guestViewOf`.
+   */
+  guestHydrateFailed: () => void;
+  /**
+   * `deviceCheckpoint()` as it was when the session check that made this tab
+   * a guest was sent (undefined after a sign-out, or when it couldn't be
+   * read). The guest hydrate compares it, so a check that raced another tab's
+   * sign-in can't lock this one.
+   */
+  sessionCheckpoint: string | undefined;
+  setSessionLock: (lock: SessionLock | null) => void;
+  /** "Clear this device": delete the expired session's changes, then guest. */
+  clearExpiredSession: () => Promise<void>;
+  /**
+   * A sync request got 401: ask `/me` without the boot splash. A confirmed
+   * 401 makes this tab a guest, which runs the expired-session hydrate; a
+   * network failure changes nothing.
+   */
+  recheckSession: () => Promise<void>;
   /**
    * Permanently delete the account: hit DELETE /api/auth/me, then tear down
    * sync and wipe the local cache. Resolves to false (and sets `error`) if the
@@ -202,7 +273,7 @@ export const useAuth = create<AuthState>((set, get) => {
   /** Shared success path: persist user identity, update store, mark visited. */
   function signInAs(user: AuthUser): void {
     storeUser(user);
-    set({ user, status: 'authed', error: null, profile: null });
+    set({ user, status: 'authed', error: null, profile: null, expiredSession: null });
     markEverVisited();
     // login()/register()/the Google flows don't return profile fields (only
     // bootstrap()'s /me call does), and bootstrap() runs once at app mount —
@@ -233,6 +304,9 @@ export const useAuth = create<AuthState>((set, get) => {
 
     bootstrap: async () => {
       set({ status: 'loading' });
+      // Started before the request goes out (its owner half is read at once)
+      // and awaited only on the guest paths: see `sessionCheckpoint`.
+      const checkpointRead = readCheckpoint();
       try {
         const me = await authApi.fetchMe();
         if (me) {
@@ -250,12 +324,15 @@ export const useAuth = create<AuthState>((set, get) => {
         } else {
           // A real 401 — the session is gone. Forget the cached identity.
           storeUser(null);
+          const checkpoint = await checkpointRead;
           set({
             user: null,
             status: 'guest',
+            expiredSession: null,
             autoLinkedAt: null,
             inboxSeenAt: null,
             profile: null,
+            sessionCheckpoint: checkpoint,
           });
         }
       } catch {
@@ -266,6 +343,7 @@ export const useAuth = create<AuthState>((set, get) => {
         // way — it's never cached offline, so ProfileEditor's "Reconnect to load
         // your profile" state covers the authed-but-offline case.
         const remembered = loadStoredUser();
+        const checkpoint = remembered ? undefined : await checkpointRead;
         if (remembered)
           set({
             user: remembered,
@@ -279,9 +357,11 @@ export const useAuth = create<AuthState>((set, get) => {
           set({
             user: null,
             status: 'guest',
+            expiredSession: null,
             autoLinkedAt: null,
             inboxSeenAt: null,
             profile: null,
+            sessionCheckpoint: checkpoint,
           });
       }
     },
@@ -374,11 +454,21 @@ export const useAuth = create<AuthState>((set, get) => {
           // doesn't have. Bounded, so a stalled connection or a big import
           // still draining gets the person a question instead of a spinner.
           // The push itself keeps running; only this wait stops.
+          // Games played offline go too, in the same wait, so a game that
+          // can post doesn't trigger the ask (E1125).
+          const { usePlayStore } = await import('@/store/play');
           const flushed = await within(
-            flushSync().catch(() => undefined),
+            Promise.all([
+              flushSync().catch(() => undefined),
+              usePlayStore
+                .getState()
+                .flushPendingResults()
+                .catch(() => undefined),
+            ]),
             SIGN_OUT_FLUSH_WAIT_MS
           );
           const settled = flushed !== TIMED_OUT;
+          const games = usePlayStore.getState().pendingResults.length;
           let unsynced: number | null;
           try {
             // Every tab's local-only rows, not just this one's. Bounded too: a
@@ -391,7 +481,7 @@ export const useAuth = create<AuthState>((set, get) => {
           }
           // Rows in an active push aren't in this tab's count until it fails.
           if (isWebPushActive() || (!settled && unsynced === 0)) unsynced = null;
-          if (unsynced !== 0) return { ok: false, unsynced };
+          if (unsynced !== 0) return { ok: false, unsynced, games };
         }
         try {
           // Resolves only once the server cleared the session cookie. Signing
@@ -406,7 +496,14 @@ export const useAuth = create<AuthState>((set, get) => {
         }
         await wipeAfterServerSignOut();
         storeUser(null);
-        set({ user: null, status: 'guest', error: null, profile: null });
+        set({
+          user: null,
+          status: 'guest',
+          expiredSession: null,
+          error: null,
+          profile: null,
+          sessionCheckpoint: undefined,
+        });
         return { ok: true };
       };
       const entry = {
@@ -427,7 +524,9 @@ export const useAuth = create<AuthState>((set, get) => {
         set({ signOutState: { phase: 'working' } });
         let result = await get().logout();
         if (!result.ok && 'unsynced' in result) {
-          set({ signOutState: { phase: 'asking', unsynced: result.unsynced } });
+          set({
+            signOutState: { phase: 'asking', unsynced: result.unsynced, games: result.games },
+          });
           const discard = await new Promise<boolean>((resolve) => {
             answerAsk = resolve;
           });
@@ -459,6 +558,69 @@ export const useAuth = create<AuthState>((set, get) => {
       answerAsk?.(discard);
     },
 
+    expiredSession: null,
+    sessionCheckpoint: undefined,
+
+    setSessionLock: (lock) => {
+      if (lock) {
+        set({ expiredSession: { ...lock, clearing: false, clearFailed: false } });
+      } else if (deviceMarked()) {
+        // No lock, yet the markers say an account's rows are still here: the
+        // retry of an unfinished wipe failed again (or this tab is reloading).
+        // Never a blank screen: say so, with Reload and Clear.
+        set({
+          expiredSession: { unsynced: null, games: 0, clearing: false, clearFailed: true },
+        });
+      } else {
+        set({ expiredSession: null });
+      }
+    },
+
+    guestHydrateFailed: () => {
+      if (get().status !== 'guest' || get().expiredSession || !deviceMarked()) return;
+      set({ expiredSession: { unsynced: null, games: 0, clearing: false, clearFailed: false } });
+    },
+
+    clearExpiredSession: async () => {
+      const lock = get().expiredSession;
+      if (!lock || lock.clearing) return;
+      set({ expiredSession: { ...lock, clearing: true } });
+      try {
+        // False: another tab signed in meanwhile, and this one is reloading.
+        if (await clearLockedDevice()) set({ expiredSession: null });
+      } catch (err) {
+        // Not finished: the next load or sign-in finishes it (the marker), so
+        // the dialog stops offering to save anything and offers Reload.
+        logger.error('[auth] could not clear the expired session off this device:', err);
+        set({ expiredSession: { ...lock, clearing: false, clearFailed: true } });
+      }
+    },
+
+    recheckSession: async () => {
+      if (get().status !== 'authed' || recheckInFlight || signOutFlow) return;
+      recheckInFlight = true;
+      const checkpointRead = readCheckpoint();
+      try {
+        if (!(await authApi.sessionIsLive()) && get().status === 'authed') {
+          const checkpoint = await checkpointRead;
+          storeUser(null);
+          set({
+            user: null,
+            status: 'guest',
+            expiredSession: null,
+            autoLinkedAt: null,
+            inboxSeenAt: null,
+            profile: null,
+            sessionCheckpoint: checkpoint,
+          });
+        }
+      } catch {
+        /* a network failure is not a sign-out */
+      } finally {
+        recheckInFlight = false;
+      }
+    },
+
     deleteAccount: async () => {
       set({ error: null });
       try {
@@ -475,7 +637,14 @@ export const useAuth = create<AuthState>((set, get) => {
       // the zustand-persist + IndexedDB cache so nothing can re-push it.
       await wipeAfterServerSignOut();
       storeUser(null);
-      set({ user: null, status: 'guest', error: null, profile: null });
+      set({
+        user: null,
+        status: 'guest',
+        expiredSession: null,
+        error: null,
+        profile: null,
+        sessionCheckpoint: undefined,
+      });
       return true;
     },
 
@@ -503,3 +672,40 @@ export const useAuth = create<AuthState>((set, get) => {
     clearError: () => set({ error: null }),
   };
 });
+
+onSessionRejected(() => void useAuth.getState().recheckSession());
+
+/**
+ * How much of the account's data the app may show (E1125). Signed in, or a
+ * guest whose own device this is: everything ('open'). A guest whose
+ * hydrate hasn't resolved yet: no page ('pending'). A guest on a device whose
+ * rows belong to an account (an expired session, or the device markers that
+ * say so before the hydrate has looked): nothing at all ('locked'). The
+ * markers are read here, synchronously, so the frame in which a tab becomes
+ * a guest already holds the account back: the stores may still hold its rows,
+ * and the play store's persisted history is in memory from boot.
+ */
+export type GuestView = 'open' | 'pending' | 'locked';
+
+/** An owner key or the lock marker: the device's rows are an account's. */
+function deviceMarked(): boolean {
+  return deviceOwnerId() !== null || isLockMarked();
+}
+
+export function guestViewOf(s: AuthState, settled: string | null): GuestView {
+  if (s.status === 'authed') {
+    // Signed in on a device whose rows are another account's: nothing shows
+    // until sync's owner-mismatch wipe has settled the device on this one.
+    const owner = deviceOwnerId();
+    const id = s.user?.id;
+    return owner && id && owner !== id && settled !== id ? 'pending' : 'open';
+  }
+  // A guest's own device (no markers) shows at once: render first, as always.
+  if (s.status !== 'guest' || !deviceMarked()) return 'open';
+  return s.expiredSession ? 'locked' : 'pending';
+}
+
+export function useGuestView(): GuestView {
+  const settled = useSyncExternalStore(onSettledOwner, settledOwner);
+  return useAuth((s) => guestViewOf(s, settled));
+}

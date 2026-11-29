@@ -761,7 +761,8 @@ reasoning that picked each over its alternatives:
     session ends. Account's button also reads "Signing out…", disabled. A
     second press anywhere joins the same run.
   - **It saves what it can first**, for at most 10 seconds. If changes on
-    this device still haven't reached the account (from any tab), the same
+    this device still haven't reached the account (from any tab, and a game
+    finished offline that is still waiting to post counts as one), the same
     dialog turns into a danger ask with "Stay signed in" (focused) and "Sign
     out anyway". With a known count it reads "Sign out and lose changes?" and
     names how many. When it can't be known (a save still running, an
@@ -793,6 +794,78 @@ reasoning that picked each over its alternatives:
 
   A sign-out the server started (an expired session) never goes through this
   flow and never asks.
+
+- **Every tab signs out together, and a session that ends on the server
+  never shows the account to whoever is next** (E1125). Signing out, deleting
+  the account or wiping the device in one tab makes every other tab of the
+  browser stop saving at once and reload, so it boots as whoever is signed in
+  now (a guest, or the next account). The same happens when one tab signs in
+  and others were guests: they reload into that account, and a guest's own
+  saved work goes to it as before. No tab asks or explains first, because
+  there is nothing left to decide there: its session is already gone, and
+  showing its last screen would show the account on a shared device.
+
+  **A session that ends on the server never deletes anything.** The server
+  ends it when the next check answers "not signed in"; being offline, a
+  timeout or a 5xx never count. Sessions last a fixed 30 days, so every
+  device reaches this, and the same account signing back in must find the
+  device exactly as it left it. That includes what lives only on the device:
+  value history, the games waiting to post, deck "Since" baselines and the
+  working cube. An earlier version cleared the device when nothing was
+  unsaved, on the premise that nothing would be lost. It was false, because
+  the device holds data no account has.
+
+  So the device locks:
+  - The account's rows, its owner and everything device-only stay.
+  - No page renders and nothing is written.
+  - `SignOutPanel` holds the screen with "Your session ended" and offers
+    **Sign in** (primary, focused, carrying `returnTo`) and **Clear this
+    device** (danger, "Clearing…" while it runs). It can't be dismissed.
+  - With changes the account doesn't have yet, it names them in plain
+    words ("3 changes on this device haven't reached your account. Sign in
+    again to save them.") and says what deletes them: clearing this device,
+    or signing in to a different account. A game played offline that is
+    still waiting to post is named as one ("2 changes and 1 game played
+    offline…"). The sign-out ask names games the same way, after first trying
+    to post them in its save wait.
+  - With none, it says only "Sign in again to see your collection on this
+    device, or clear this device to remove your account's data from it." It
+    never mentions unsaved work.
+  - When the count can't be read it names no number, as the sign-out ask
+    does.
+  - Signing back in restores everything. The rows come back from the device
+    before any write is let through, so nothing can diff an empty view against
+    them. The games waiting to post go only once sync has settled the device
+    on the account that signed in; a different account's sign-in deletes them
+    instead, and they never post as theirs.
+
+  **The account is held back from the first frame, and never behind a blank
+  screen.** A guest on their own device (no owner key, no lock marker) sees
+  the page at once, as always: render first, load in the background. On a
+  device whose rows are an account's (from the render in which a tab becomes
+  a guest), no page shows; a loader holds the slot until the guest hydrate
+  answers, and then a dialog always does. If the hydrate throws or hasn't
+  answered after 10 seconds, it is the session-ended dialog with no count. If
+  the markers stay but there is nothing to sign in to save (a wipe that
+  keeps failing), it is "This device wasn't cleared" with **Reload** and
+  **Clear this device**. Signed in on a device that still holds another
+  account's rows, the page waits until sync's owner-mismatch wipe has run.
+  Header counts and the active-game dot follow the same rule
+  (`guestViewOf`).
+
+  Public pages (a shared deck, a profile, the bracket checker) are held back
+  on a locked device too. The lock dialog can't be dismissed, so a page
+  behind it could never be used, and holding back every page keeps the rule
+  simple enough to check. A first-time visitor's device has no markers, so
+  public pages render at once for them.
+
+  What deletes: only **Clear this device**, or a different account signing
+  in. A clear that doesn't finish leaves the device to finish it on the next
+  load or sign-in, so the dialog turns into "This device wasn't cleared",
+  stops offering to sign in, and offers **Reload** and Clear again. A sign-in
+  in any tab, even after a full page load such as Continue with Google, lifts
+  the lock in every other tab, which reload. A tab whose lock was lifted
+  elsewhere never clears.
 
 - **The AI row appears only when the backend offers AI.** `YouPage` fetches
   the status once for both the row (On/Off) and the section, and hands it to

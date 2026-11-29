@@ -13,61 +13,34 @@ import {
 import * as queue from './mutation-queue';
 import * as estore from './entity-store';
 import { isWipePending, wipePersistent } from './local-wipe';
-import { bumpWipeEpoch, currentWipeEpoch, isStale } from './wipe-epoch';
+import { areWritesLocked, bumpWipeEpoch, currentWipeEpoch, isStale, isWiped } from './wipe-epoch';
+import { setSettledOwner } from './settled-owner';
+import { lockWrites, unlockWrites } from './wipe-epoch';
+import { announceDeviceSession, isForeignSession, rotateDeviceSession } from './device-session';
+import { markForeignSession } from './device-session';
+import { emptyAccountStores, hideAccountStores, resetInMemoryStores } from './reset-stores';
+import { clearLockMark, isLockMarked, markLock } from './session-lock';
+import { migrateLegacyCubesWith } from './legacy-cubes';
+import { noteSessionRejected } from './session-rejected';
 import type { EntityKind } from './entity-store';
-import { applyPrices, setPrices, priceKey } from '@/lib/collection/card-prices';
+import { applyPrices } from '@/lib/collection/card-prices';
+import {
+  baseRevFor,
+  cardGroupIdentity,
+  cardGroupKeyStr,
+  seedCardPrices,
+  stripCardPrice,
+  type EnrichedCardish,
+} from './card-rows';
 import { freshenCollectionImages, freshenDeckImages } from '@/lib/cards/card-image-versions';
 import { remapAllAllocations } from '@/lib/cube/remap-cube-allocations';
 import { toast } from '@/store/toasts';
 import { conflictQueue, type DeckConflict } from '@/store/conflicts';
 import { recordDeckConflict } from './conflict-metrics';
+import { describeConflicts, isDeckShaped, notifyForeignDeckEdit } from './conflict-copy';
 import type { EnrichedCard } from '@/types/index';
 import type { Deck } from '@/store/decks';
 import { offlineSavedLine } from '@/lib/util/shared-copy';
-
-/**
- * Card shape as far as the sync layer cares: an id (copyId) + optional importId,
- * plus scryfallId + the price fields we strip before a card ever becomes a
- * synced row. Prices are global reference data held device-locally (see
- * card-prices.ts), so they must never enter the sync queue / IDB-synced row —
- * otherwise a daily price refresh re-pushes the whole collection.
- */
-type EnrichedCardish = {
-  copyId: string;
-  importId?: string;
-  scryfallId?: string;
-  finish?: string;
-  purchasePrice?: number;
-  pricedAt?: number;
-};
-
-/** Return a copy of a card's data with the device-local price fields removed. */
-function stripCardPrice<T extends { purchasePrice?: number; pricedAt?: number }>(
-  card: T
-): Omit<T, 'purchasePrice' | 'pricedAt'> {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { purchasePrice, pricedAt, ...rest } = card;
-  return rest;
-}
-
-function baseRevFor(row: estore.StoredRow | undefined): number {
-  if (!row) return 0;
-  return row.syncedRev ?? (row.rev > 0 ? row.rev : 0);
-}
-
-/**
- * Card-only (E129): a row's printing+finish identity, used to detect a
- * cross-device cardinality change (add/delete) for the same printing before
- * committing it — see buildOutbound. `finish` defaults to 'nonfoil' for the
- * rare pre-finish-field row.
- */
-function cardGroupIdentity(data: unknown): queue.CardGroup | undefined {
-  const d = data as { scryfallId?: string; finish?: string } | null;
-  return d?.scryfallId ? { scryfallId: d.scryfallId, finish: d.finish ?? 'nonfoil' } : undefined;
-}
-function cardGroupKeyStr(g: queue.CardGroup): string {
-  return `${g.scryfallId}::${g.finish}`;
-}
 
 /**
  * Whether a mutation should go to the durable IDB outbox + debounced drain
@@ -79,31 +52,6 @@ function cardGroupKeyStr(g: queue.CardGroup): string {
  */
 function shouldQueueLocally(): boolean {
   return !currentOwnerId;
-}
-
-/**
- * Seed the device-local price cache from cards about to be persisted, BEFORE
- * their price is stripped for the synced row. This is the single chokepoint that
- * keeps every card-entry path (import, add, move-from-list, restore, …) showing
- * the right price after a reload — otherwise a freshly added card's price would
- * be stripped from the synced row with no device-local copy, and read $0 on the
- * next hydrate. Only positive prices are seeded: a placeholder $0 (e.g. a
- * cache-miss card from a prior hydrate) must stay unseeded so it keeps counting
- * as stale and gets a real price on the next refresh, rather than freezing at $0.
- */
-function seedCardPrices(cards: ReadonlyArray<EnrichedCardish>): void {
-  const entries: Record<string, { usd: number; pricedAt: number }> = {};
-  for (const c of cards) {
-    if (c.scryfallId && typeof c.purchasePrice === 'number' && c.purchasePrice > 0) {
-      // Key by printing+finish so a foil copy's price doesn't overwrite the
-      // non-foil entry for the same printing (and vice versa).
-      entries[priceKey(c.scryfallId, c.finish)] = {
-        usd: c.purchasePrice,
-        pricedAt: c.pricedAt ?? Date.now(),
-      };
-    }
-  }
-  setPrices(entries);
 }
 
 /**
@@ -260,7 +208,16 @@ export async function countPendingNow(): Promise<number> {
  * Throws when either can't be read.
  */
 export async function countUnsavedOnDevice(): Promise<number> {
-  return Math.max(await countPendingNow(), await estore.countLocalOnly());
+  const rows = Math.max(await countPendingNow(), await estore.countLocalOnly());
+  return rows + (await countPendingGames());
+}
+/**
+ * Games finished offline that wait on the device to post at the next sign-in
+ * (E1125). A wipe drops them too, so they count as unsaved.
+ */
+export async function countPendingGames(): Promise<number> {
+  const { usePlayStore } = await import('@/store/play');
+  return usePlayStore.getState().pendingResults.length;
 }
 /**
  * True while a web push is in flight. Its rows aren't in this tab's count
@@ -380,12 +337,25 @@ function loadOwner(): string | null {
     return null;
   }
 }
-function saveOwner(id: string): void {
+/** False when the owner key couldn't be written (no localStorage). */
+function saveOwner(id: string): boolean {
   try {
     localStorage.setItem(OWNER_KEY, id);
+    return true;
   } catch {
-    /* ignore */
+    return false;
   }
+}
+/** The account the device's rows belong to (the owner key), or null. */
+export const deviceOwnerId = (): string | null => loadOwner();
+/**
+ * Who holds the device's rows, and since which hand-over: read before a
+ * session check goes out, so the guest hydrate it leads to can tell whether
+ * another tab signed the device in or out meanwhile (any hand-over moves the
+ * stamp, a same-account sign-in included).
+ */
+export async function deviceCheckpoint(): Promise<string> {
+  return `${loadOwner() ?? ''}:${await estore.readDeviceStamp()}`;
 }
 function clearOwner(): void {
   try {
@@ -397,31 +367,117 @@ function clearOwner(): void {
 
 // ── Lifecycle ───────────────────────────────────────────────────────────────
 
+/** The guest hydrate found an ended session's unsaved changes (E1125). */
+export interface SessionLock {
+  /** How many, or null when the count couldn't be read. */
+  unsynced: number | null;
+  /** How many of them are games played offline, waiting to post. */
+  games: number;
+}
+
+/**
+ * What a guest hydrate found: nothing to hold back (null), an expired
+ * session's lock, or 'recheck' when the device was signed in after the
+ * session check that made this tab a guest, which is stale now.
+ */
+export type LocalHydrate = SessionLock | 'recheck' | null;
+
 /**
  * Guest-mode hydration. Loads the local IDB rows into the in-memory stores
  * without starting sync — guests have no account, so nothing is ever pushed
  * and their data lives only in this device's IDB until they later sign in.
+ * Resolves with a lock instead when the rows belong to an account whose
+ * session ended (see `lockEndedSession`). `checkpoint` is `deviceCheckpoint()`
+ * as it was when the session check that made this tab a guest was sent.
  */
-export async function hydrateLocal(): Promise<void> {
+export async function hydrateLocal(checkpoint?: string): Promise<LocalHydrate> {
+  // Another tab signed this device in or out, and this one is reloading.
+  if (!(await estore.confirmDeviceSession())) return null;
   // A sign-out whose wipe failed left the last account's rows behind: finish
   // that first, and if it still fails show nothing rather than those rows.
   // Only the account stores are settled empty; the guest's own device state
   // (a working cube, preferences) is not the last account's and stays.
   if (isWipePending()) {
     if (!(await wipePersistent())) {
-      await emptyAccountStores();
-      return;
+      // Not a foreign tab's to blank: the play store persists what it holds.
+      if (!isForeignSession()) await emptyAccountStores();
+      return null;
     }
     // Recovered: finish what the failed wipe skipped, so the guest starts on
     // a device that holds nothing of the last account. Without the owner key
     // cleared, signing in to another account would wipe the guest's work.
     clearCursor();
     clearOwner();
+    clearLockMark();
     await resetInMemoryStores();
+  }
+  // An owner with nobody signed in: that account's session ended on the
+  // server. Its rows are never shown to whoever is here now. Unless the device
+  // changed hands after the check was sent: another tab signed it in
+  // meanwhile, so the check is stale, and a lock now would offer to clear
+  // what that sign-in just adopted.
+  if (loadOwner()) {
+    // A checkpoint that can't be read now proves nothing: lock as usual.
+    const now = await deviceCheckpoint().catch(() => checkpoint);
+    if (checkpoint !== undefined && checkpoint !== now) return 'recheck';
+    return lockEndedSession();
   }
   loadCursor();
   await estore.deleteLegacyDatabasesOnce();
   await rehydrateStoresFromIdb();
+  return null;
+}
+
+/**
+ * The rows on this device belong to an account whose session the server
+ * ended (E1125). Sessions last a fixed 30 days, so every device gets here, and
+ * it must lose nothing: no wipe, whatever is or isn't unsaved. The rows stay,
+ * the owner key stays, nothing is shown to whoever is here and nothing is
+ * written until that account signs back in (which restores everything) or
+ * someone clears the device. A different account signing in still wipes
+ * them (the owner mismatch). The count is for the dialog's words.
+ */
+async function lockEndedSession(): Promise<SessionLock> {
+  detachLifecycleListeners();
+  lockWrites();
+  markLock();
+  resetDriverState();
+  syncedState = 'idle';
+  emit();
+  await hideAccountStores();
+  let unsynced: number | null;
+  let games = 0;
+  try {
+    games = await countPendingGames();
+    unsynced = await countUnsavedOnDevice();
+  } catch {
+    unsynced = null;
+  }
+  return { unsynced, games };
+}
+
+/**
+ * "Clear this device" from the expired-session lock. Only while the lock
+ * still stands (marked on the device, or held in this tab if the marker
+ * couldn't be written): a sign-in in another tab, even after a full page
+ * load, lifts it and hands the device over, and then this tab reloads instead
+ * of deleting rows that are no longer locked. False means reloading.
+ */
+export async function clearLockedDevice(): Promise<boolean> {
+  // A wipe still owed (a sign-out's, or a clear's) can always be retried.
+  const locked = isLockMarked() || areWritesLocked() || isWipePending();
+  if (!locked || !(await estore.confirmDeviceSession())) {
+    markForeignSession();
+    return false;
+  }
+  try {
+    await stopSyncAndWipeLocal();
+  } catch (err) {
+    // Found foreign partway: nothing was cleared and the tab is reloading.
+    if (isForeignSession()) return false;
+    throw err;
+  }
+  return true;
 }
 
 /**
@@ -433,9 +489,13 @@ export async function hydrateLocal(): Promise<void> {
 export async function startSync(userId?: string): Promise<void> {
   syncedState = 'syncing';
   emit();
+  if (!(await estore.confirmDeviceSession())) return;
 
   if (userId) {
     const prior = loadOwner();
+    // In memory, or on the device: a sign-in after a full page load (Continue
+    // with Google) follows a lock this module instance never saw.
+    const wasLocked = areWritesLocked() || isLockMarked();
     if (isWipePending() || (prior && prior !== userId)) {
       // Different user is signing in on this device, or an earlier wipe never
       // finished. Wipe local first so we don't contaminate their account with
@@ -447,6 +507,10 @@ export async function startSync(userId?: string): Promise<void> {
         // sync-error path so loaders stop, and keep the old owner key so the
         // next start tries again. local-wipe's notice says what to do.
         logger.error('[sync] could not clear the last account off this device:', err);
+        // Shown as this account's only if the wipe provably emptied the
+        // stores (games waiting to post included), and never as one whose
+        // games may post: fail closed. A foreign tab is reloading.
+        if (storesResetByWipe && !isForeignSession()) setSettledOwner(userId, false);
         pullError = true;
         recomputeError();
         syncedState = 'idle';
@@ -454,14 +518,26 @@ export async function startSync(userId?: string): Promise<void> {
         throw err;
       }
     }
-    saveOwner(userId);
+    const ownerSaved = saveOwner(userId);
     currentOwnerId = userId;
+    setSettledOwner(userId);
+    // The device's rows change hands (a guest's, or a locked session's), so
+    // every other tab's view of them is stale (device-session.ts). Not when
+    // the owner key can't be written: every boot would then read "no owner",
+    // hand over again and reload the other tabs, which would do the same.
+    if ((prior !== userId && ownerSaved) || wasLocked) {
+      await handOverDevice(rotateDeviceSession());
+    }
+    clearLockMark();
   }
-  const epoch = currentWipeEpoch();
-
   loadCursor();
   await estore.deleteLegacyDatabasesOnce();
-  await rehydrateStoresFromIdb();
+  // A lock stays on until the stores hold the account again: the hidden
+  // stores are empty, and a write diffed against them would tombstone every
+  // row (E1125). The read itself is let through the lock.
+  await rehydrateStoresFromIdb(currentWipeEpoch(), true);
+  unlockWrites();
+  const epoch = currentWipeEpoch();
   attachLifecycleListeners();
   await refreshPending();
 
@@ -498,15 +574,57 @@ export async function stopSyncAndWipeLocal(): Promise<void> {
   }
 }
 
+/** Whether the last wipe got as far as emptying the in-memory stores. */
+let storesResetByWipe = false;
+
 async function stopSyncAndWipeLocalInternal(): Promise<void> {
+  storesResetByWipe = false;
   // Before any await: everything already in flight is now stale (wipe-epoch.ts).
   bumpWipeEpoch();
-  const wiped = await wipePersistent();
+  // A hand-over: the new stamp is stored with the row wipe, so no other tab's
+  // write lands after it, and they all hear of it (device-session.ts).
+  const stamp = rotateDeviceSession();
+  const wiped = await wipePersistent(stamp);
+  announceDeviceSession(stamp);
+  // Another tab took the device over first: its rows, its cursor, its
+  // account's keys and the persisted stores are not this tab's to clear.
+  if (!wiped && isForeignSession()) {
+    resetDriverState();
+    throw new Error('[sync] wipe skipped: another tab signed this device in or out');
+  }
   clearCursor();
   // A failed wipe keeps the owner key: a different account signing in next
   // still hits the mismatch wipe, even if the marker could not be written.
-  if (wiped) clearOwner();
+  // It keeps an expired session's lock on too.
+  if (wiped) {
+    clearOwner();
+    unlockWrites();
+    clearLockMark();
+  }
+  resetDriverState();
+  // Reset in-memory stores. Imported here to avoid a top-level cycle.
+  await resetInMemoryStores();
+  storesResetByWipe = true;
+  // The caller still learns of it (local-wipe's notice tells the person).
+  if (!wiped) throw new Error('[sync] local wipe incomplete; retried before the next hydrate');
+}
+
+/** Store and announce a sign-in's new device-session stamp. */
+async function handOverDevice(stamp: string): Promise<void> {
+  try {
+    // Compare and set: false means another tab handed over first, and this
+    // one is foreign now (so the announcement below stays quiet).
+    await estore.stampDeviceSession(stamp);
+  } catch (err) {
+    logger.warn('[sync] could not store the device-session stamp:', err);
+  }
+  announceDeviceSession(stamp);
+}
+
+/** The driver's per-session state, back to signed out. */
+function resetDriverState(): void {
   currentOwnerId = null;
+  setSettledOwner(null);
   lastSyncedAt = null;
   pendingCount = 0;
   pushError = false;
@@ -517,10 +635,6 @@ async function stopSyncAndWipeLocalInternal(): Promise<void> {
   webUnsyncedIds.clear();
   hydratedUnsyncedIds = new Set();
   pushProgress = null;
-  // Reset in-memory stores. Imported here to avoid a top-level cycle.
-  await resetInMemoryStores();
-  // The caller still learns of it (local-wipe's notice tells the person).
-  if (!wiped) throw new Error('[sync] local wipe incomplete; retried before the next hydrate');
 }
 
 /**
@@ -538,7 +652,7 @@ async function stopSyncAndWipeLocalInternal(): Promise<void> {
  * rather than claiming a wipe that never happened.
  */
 export async function clearCollectionRemote(): Promise<boolean> {
-  if (!currentOwnerId) return false;
+  if (!currentOwnerId || !(await estore.confirmDeviceSession())) return false;
   await clearCollectionSync();
   // Queued card/import/list ops are now obsolete and would resurrect rows on
   // the next drain; the local rows are gone server-side, so drop both.
@@ -1043,40 +1157,13 @@ async function pull(): Promise<void> {
     recomputeError();
   } catch (err) {
     if (isStale(epoch)) return;
+    noteSessionRejected(err);
     logger.warn('[sync] pull failed:', err);
     pullError = true;
     recomputeError();
   } finally {
     isPulling = false;
   }
-}
-
-/**
- * Word the reject-stale toast for whatever mix of kinds got bounced: decks
- * (per-deck optimistic concurrency) and/or cards (E129's printing-group
- * check). Kept generic so a future reject-stale kind doesn't need a new
- * branch here.
- */
-function describeConflicts(conflicts: NonNullable<SyncPushResult['conflicts']>): string {
-  const deckCount = conflicts.filter((c) => c.kind === 'deck').length;
-  const cardCount = conflicts.filter((c) => c.kind === 'card').length;
-  if (cardCount > 0 && deckCount === 0) {
-    return cardCount === 1
-      ? 'A card quantity changed on another device. Kept the server version.'
-      : 'Card quantities changed on another device. Kept the server versions.';
-  }
-  if (deckCount > 0 && cardCount === 0) {
-    return deckCount === 1
-      ? 'Deck changed on another device. Kept the server version.'
-      : `${deckCount} decks changed on another device. Kept the server versions.`;
-  }
-  return 'Some changes were overwritten by another device. Kept the server version.';
-}
-
-/** A conflict's serverData/local IDB row is Deck-shaped enough to diff (E170) —
- *  has a `cards` array, the one field diffDeckCards actually reads through. */
-function isDeckShaped(data: unknown): data is Deck {
-  return !!data && typeof data === 'object' && Array.isArray((data as { cards?: unknown }).cards);
 }
 
 /**
@@ -1318,7 +1405,8 @@ async function webPushInner(
   // queued behind a push that a wipe overtook must not go out at all.
   epoch: number
 ): Promise<void> {
-  if (isStale(epoch)) return;
+  // The stored stamp too: a message from another tab can be missed.
+  if (isStale(epoch) || !(await estore.confirmDeviceSession())) return;
   // muts the SERVER has committed — advanced right after pushSync resolves, so a
   // throw in the local rev-stamp (applyPushResult) below never reverts a chunk
   // the server already accepted (F19: that showed a visible revert of committed
@@ -1334,6 +1422,7 @@ async function webPushInner(
       // Everything from `start` on is still outstanding on the server, so that
       // remainder — not the slice — is the printing-group baseline.
       const { upserts, deletions, cardGroupChecks } = await buildOutbound(slice, muts.slice(start));
+      if (isStale(epoch)) return;
       const result = await pushSync({ upserts, deletions, cardGroupChecks });
       if (isStale(epoch)) return;
       committed = start + slice.length;
@@ -1354,6 +1443,7 @@ async function webPushInner(
   } catch (err) {
     // The device was wiped meanwhile: nothing to keep, revert or report.
     if (isStale(epoch)) return;
+    noteSessionRejected(err);
     logger.warn('[sync] web write failed; keeping unsent rows on this device:', err);
     // Committed chunks keep their optimistic value (the server has them;
     // pull() reconciles the rev). Of the rest, upserts are kept locally and
@@ -1442,6 +1532,7 @@ async function push(): Promise<void> {
   let pushedSomething = false;
   let reportedProgress = false;
   try {
+    if (!(await estore.confirmDeviceSession())) return;
     // Every confirmed card delete still queued, read ONCE for this drain rather
     // than per batch (a 13k-card clear would otherwise re-walk the whole queue
     // 26 times). Acked ids are dropped below, so each batch's printing-group
@@ -1465,7 +1556,7 @@ async function push(): Promise<void> {
         batch.map((b) => b.m),
         pendingDeletes
       );
-
+      if (isStale(epoch)) return;
       const result = await pushSync({ upserts, deletions, cardGroupChecks });
       if (isStale(epoch)) return;
       const hint = await applyPushResult(result, epoch);
@@ -1515,6 +1606,7 @@ async function push(): Promise<void> {
     }
   } catch (err) {
     if (isStale(epoch)) return;
+    noteSessionRejected(err);
     logger.warn('[sync] push failed:', err);
     // Leave the queue intact — retry on next mutation, focus, or online.
     pushError = true;
@@ -1563,31 +1655,6 @@ function schedulePush(): void {
 }
 
 // ── Apply server deltas → local IDB + in-memory stores ─────────────────────
-
-/**
- * Pull-side conflict signal (E174): a genuinely foreign deck revision (or
- * deletion) just reset that deck's undo/redo stack. This is DELIBERATELY a
- * toast, not the `ConflictPanel` modal `applyPushResult` uses for a rejected
- * push — the two are different severities, not the same event from two call
- * sites. A push rejection just discarded the user's unsaved edit, so the
- * panel exists to let them review a diff and recover it. A pull-side foreign
- * edit discards nothing: the user's current deck state is untouched, only the
- * EPHEMERAL undo history was dropped (those snapshots would replay stale and
- * clobber the remote edit under LWW — see deck-history.ts). That's
- * informational, not a lost-work emergency, so it gets the passive-notice
- * treatment STYLE_GUIDE.md's "Toast vs. panel" ruling already reserves for
- * "saved"/"price refreshed". Batched per applyServerRows call rather than
- * per-deck, so N foreign revisions delivered in one pull produce one toast.
- */
-function notifyForeignDeckEdit(count: number): void {
-  toast.show({
-    message:
-      count === 1
-        ? "A deck you're editing changed on another device. Undo history reset."
-        : `${count} decks you're editing changed on another device. Undo history reset.`,
-    tone: 'info',
-  });
-}
 
 async function applyServerRows(
   rows: SyncRow[],
@@ -1805,7 +1872,7 @@ function onFocus(): void {
  * warn while a push is actually in flight. Silent otherwise.
  */
 function onBeforeUnload(e: BeforeUnloadEvent): void {
-  if (webPushActive === 0) return;
+  if (webPushActive === 0 || isForeignSession()) return;
   e.preventDefault();
   // Legacy hook for browsers that still require it to show the prompt.
   e.returnValue = '';
@@ -1871,44 +1938,8 @@ function onStorageBroadcast(ev: StorageEvent): void {
 
 // ── Store hydration (loads IDB rows into Zustand state) ────────────────────
 
-const LEGACY_CUBE_KEY = 'spellcontrol-cube';
-
-/**
- * One-time migration of saved cubes from their pre-sync home. Feature #737
- * (2026-06-18) persisted `saved` cubes in localStorage under `spellcontrol-cube`
- * before cubes were a synced entity kind. Move any such cubes into IDB as `cube`
- * rows (+ enqueue for upload) and strip `saved` from the blob so it runs once.
- *
- * Runs at the TOP of every rehydrate but is self-disabling (the blob no longer
- * carries `saved` after the first run, and the store's partialize never writes it
- * back). recordUpsert here behaves exactly like the user saving those cubes:
- * IDB-persisted for everyone, durably queued for guests, uploaded once signed in.
- * Safe to delete once all clients have upgraded past 0.8.0.
- */
-export async function migrateLegacyCubes(): Promise<void> {
-  let raw: string | null;
-  try {
-    raw = localStorage.getItem(LEGACY_CUBE_KEY);
-  } catch {
-    return; // no/blocked localStorage (SSR, privacy mode)
-  }
-  if (!raw) return;
-  try {
-    const blob = JSON.parse(raw) as { state?: { saved?: Array<{ id?: unknown }> } };
-    const saved = blob?.state?.saved;
-    if (!Array.isArray(saved) || saved.length === 0) return;
-    for (const c of saved) {
-      if (c && typeof c.id === 'string') await recordUpsert('cube', c.id, c);
-    }
-    // Drop `saved` so this is a no-op on every later rehydrate; keep size/result.
-    if (blob.state) {
-      delete blob.state.saved;
-      localStorage.setItem(LEGACY_CUBE_KEY, JSON.stringify(blob));
-    }
-  } catch {
-    /* malformed blob — nothing safe to migrate */
-  }
-}
+/** One-time move of pre-sync cubes into IDB (`legacy-cubes.ts`). */
+export const migrateLegacyCubes = (): Promise<void> => migrateLegacyCubesWith(recordUpsert);
 
 type AnyRecord = Record<string, unknown>;
 
@@ -1923,8 +1954,13 @@ function liveData(rows: estore.StoredRow[]): AnyRecord[] {
  * module for the persist helpers).
  */
 /** `epoch`: the caller's captured generation, so a stale caller hydrates nothing. */
-async function rehydrateStoresFromIdb(epoch = currentWipeEpoch()): Promise<void> {
-  if (isStale(epoch)) return;
+async function rehydrateStoresFromIdb(
+  epoch = currentWipeEpoch(),
+  throughLock = false
+): Promise<void> {
+  // `throughLock`: startSync's read while an expired session's lock is still on.
+  const stale = () => (throughLock ? isWiped(epoch) : isStale(epoch));
+  if (stale()) return;
   // One-time: fold any pre-sync localStorage cubes into IDB BEFORE we read it,
   // so they're part of the hydrated set (no flash, and guests — who have no pull
   // to restore them — don't lose them). Idempotent + self-disabling.
@@ -1986,7 +2022,7 @@ async function rehydrateStoresFromIdb(epoch = currentWipeEpoch()): Promise<void>
   const { useDecksStore } = await import('@/store/decks');
   const { useCubeStore } = await import('@/store/cube');
   // A wipe ran while the rows were read: they belong to the last account.
-  if (isStale(epoch)) return;
+  if (stale()) return;
 
   setApplyingServer(true);
   try {
@@ -2037,56 +2073,5 @@ async function rehydrateStoresFromIdb(epoch = currentWipeEpoch()): Promise<void>
     void import('@/lib/cards/refresh-image-versions')
       .then((m) => m.refreshImageVersions())
       .catch(() => {});
-  }
-}
-
-async function resetInMemoryStores(): Promise<void> {
-  await emptyAccountStores();
-  // Wipe the cube store (persisted in localStorage). Not user-account data but
-  // must be cleared on logout so one user's working + saved cubes don't leak to
-  // the next — reset() drops the saved list too, which clear() intentionally keeps.
-  const { useCubeStore } = await import('@/store/cube');
-  useCubeStore.getState().reset();
-  localStorage.removeItem('spellcontrol-cube');
-  // The retired welcome-digest feature left account-agnostic localStorage keys
-  // (value baseline + binder-move log) on existing devices — keep sweeping them
-  // on cross-user sign-in so a shared device doesn't carry the previous user's
-  // collection value and card names around forever.
-  localStorage.removeItem('spellcontrol:value-digest-seen');
-  localStorage.removeItem('spellcontrol:binder-move-log');
-  // Per-deck "Since" baselines hold card lists and carry no user id.
-  (await import('@/lib/deck/deck-since-store')).clearAllRecords();
-}
-
-/** The account-data stores, emptied and marked hydrated. */
-async function emptyAccountStores(): Promise<void> {
-  const { useCollectionStore } = await import('@/store/collection');
-  const { useDecksStore } = await import('@/store/decks');
-  const { usePlayStore } = await import('@/store/play');
-  const { deckHistory } = await import('@/store/deck-history');
-  deckHistory.clear();
-  setApplyingServer(true);
-  try {
-    useCollectionStore.setState({
-      cards: [],
-      importHistory: [],
-      lists: [],
-      binders: [],
-      fileName: '',
-      scryfallHits: 0,
-      scryfallMisses: 0,
-      uploadedAt: null,
-      hydrating: false,
-    } as unknown as Parameters<typeof useCollectionStore.setState>[0]);
-    useDecksStore.setState({ decks: [], hydrated: true } as unknown as Parameters<
-      typeof useDecksStore.setState
-    >[0]);
-    usePlayStore.setState({
-      history: [],
-      pendingResults: [],
-      hydrated: true,
-    } as unknown as Parameters<typeof usePlayStore.setState>[0]);
-  } finally {
-    setApplyingServer(false);
   }
 }

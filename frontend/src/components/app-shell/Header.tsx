@@ -5,7 +5,7 @@ import { useCollectionStore } from '@/store/collection';
 import { useDecksStore } from '@/store/decks';
 import { usePlayStore } from '@/store/play';
 import { HeaderSyncIndicator } from '@/components/account/SyncIndicator';
-import { useAuth } from '@/store/auth';
+import { useAuth, useGuestView } from '@/store/auth';
 import { useActivity } from '@/lib/social/use-activity';
 import { formatCount } from '@/lib/util/format-count';
 import { Count } from '@/components/shared/Count';
@@ -13,9 +13,11 @@ import { OverflowMenu } from '@/components/overlays/OverflowMenu';
 import { UserAvatar } from '@/components/profile/UserAvatar';
 
 export function Header() {
-  const cardCount = useCollectionStore((s) => s.cards.length);
-  const deckCount = useDecksStore((s) => s.decks.length);
-  const hasActiveGame = usePlayStore((s) => !!s.local || !!s.online);
+  // Nothing of the last account while it is held back (E1125, `guestViewOf`).
+  const shown = useGuestView() === 'open';
+  const cardCount = useCollectionStore((s) => (shown ? s.cards.length : 0));
+  const deckCount = useDecksStore((s) => (shown ? s.decks.length : 0));
+  const hasActiveGame = usePlayStore((s) => shown && (!!s.local || !!s.online));
   const authStatus = useAuth((s) => s.status);
   const isAuthed = authStatus === 'authed';
   const user = useAuth((s) => s.user);

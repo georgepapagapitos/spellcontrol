@@ -1,12 +1,14 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { SIGN_OUT_FLUSH_WAIT_MS, useAuth } from './auth';
+import { guestViewOf, SIGN_OUT_FLUSH_WAIT_MS, useAuth } from './auth';
 import { toast } from './toasts';
 import { logger } from '@/lib/util/logger';
 import * as authApi from '@/lib/account/auth-api';
 import type { Profile } from '@/lib/account/auth-api';
 import * as sync from '@/lib/sync';
 import { hasEverVisited } from '@/lib/home/first-run';
+import { noteSessionRejected } from '@/lib/sync/session-rejected';
+import { pending } from '@/test/pending';
 
 const EMPTY_PROFILE: Profile = {
   displayName: null,
@@ -348,6 +350,40 @@ describe('logout', () => {
     vi.spyOn(sync, 'isWebPushActive').mockReturnValue(false);
   }
 
+  it('posts a game played offline in the same wait, so it does not trigger the ask (E1125)', async () => {
+    signedInAsEve();
+    cleanDevice();
+    const { usePlayStore } = await import('./play');
+    usePlayStore.setState({ pendingResults: [{ id: 'g-1' }] as never });
+    const flushGames = vi.fn(async () => {
+      usePlayStore.setState({ pendingResults: [] });
+    });
+    usePlayStore.setState({ flushPendingResults: flushGames } as never);
+    vi.spyOn(authApi, 'logout').mockResolvedValue();
+    vi.spyOn(sync, 'stopSyncAndWipeLocal').mockResolvedValue();
+    await expect(useAuth.getState().logout()).resolves.toEqual({ ok: true });
+    expect(flushGames).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks, naming the game, when a game played offline still could not post (E1125)', async () => {
+    signedInAsEve();
+    cleanDevice();
+    const { usePlayStore } = await import('./play');
+    usePlayStore.setState({
+      pendingResults: [{ id: 'g-1' }] as never,
+      flushPendingResults: vi.fn(async () => {}),
+    } as never);
+    vi.spyOn(sync, 'countUnsavedOnDevice').mockResolvedValue(1);
+    const logoutSpy = vi.spyOn(authApi, 'logout').mockResolvedValue();
+    await expect(useAuth.getState().logout()).resolves.toEqual({
+      ok: false,
+      unsynced: 1,
+      games: 1,
+    });
+    expect(logoutSpy).not.toHaveBeenCalled();
+    usePlayStore.setState({ pendingResults: [] });
+  });
+
   it('signs out and wipes once the server confirmed it', async () => {
     signedInAsEve();
     cleanDevice();
@@ -411,7 +447,7 @@ describe('logout', () => {
     expect(stopSpy).not.toHaveBeenCalled();
     expect(logoutSpy).not.toHaveBeenCalled();
     expectStillSignedIn();
-    expect(result).toEqual({ ok: false, unsynced: 3 });
+    expect(result).toEqual({ ok: false, unsynced: 3, games: 0 });
   });
 
   it('counts a thrown flush as unsaved rather than wiping', async () => {
@@ -420,7 +456,11 @@ describe('logout', () => {
     vi.spyOn(sync, 'flushSync').mockRejectedValue(new Error('IDB blocked'));
     vi.spyOn(sync, 'countUnsavedOnDevice').mockResolvedValue(1);
     const stopSpy = vi.spyOn(sync, 'stopSyncAndWipeLocal').mockResolvedValue();
-    await expect(useAuth.getState().logout()).resolves.toEqual({ ok: false, unsynced: 1 });
+    await expect(useAuth.getState().logout()).resolves.toEqual({
+      ok: false,
+      unsynced: 1,
+      games: 0,
+    });
     expect(stopSpy).not.toHaveBeenCalled();
     expectStillSignedIn();
   });
@@ -435,7 +475,7 @@ describe('logout', () => {
     expect(logoutSpy).not.toHaveBeenCalled();
     expect(stopSpy).not.toHaveBeenCalled();
     expectStillSignedIn();
-    expect(result).toEqual({ ok: false, unsynced: null });
+    expect(result).toEqual({ ok: false, unsynced: null, games: 0 });
   });
 
   it('a push still in flight asks as unknown, even when the count reads zero', async () => {
@@ -445,7 +485,7 @@ describe('logout', () => {
     const logoutSpy = vi.spyOn(authApi, 'logout').mockResolvedValue();
     const result = await useAuth.getState().logout();
     expect(logoutSpy).not.toHaveBeenCalled();
-    expect(result).toEqual({ ok: false, unsynced: null });
+    expect(result).toEqual({ ok: false, unsynced: null, games: 0 });
   });
 
   it('stops waiting for a stalled flush after the deadline and asks', async () => {
@@ -469,7 +509,7 @@ describe('logout', () => {
       expect(settled).toBeUndefined();
       await vi.advanceTimersByTimeAsync(1);
       // Within the deadline the person gets a question, not a spinner.
-      await vi.waitFor(() => expect(settled).toEqual({ ok: false, unsynced: null }));
+      await vi.waitFor(() => expect(settled).toEqual({ ok: false, unsynced: null, games: 0 }));
       expect(logoutSpy).not.toHaveBeenCalled();
       expect(stopSpy).not.toHaveBeenCalled();
       expectStillSignedIn();
@@ -495,7 +535,7 @@ describe('logout', () => {
         .logout()
         .then((r) => (settled = r));
       await vi.advanceTimersByTimeAsync(SIGN_OUT_FLUSH_WAIT_MS);
-      await vi.waitFor(() => expect(settled).toEqual({ ok: false, unsynced: 4 }));
+      await vi.waitFor(() => expect(settled).toEqual({ ok: false, unsynced: 4, games: 0 }));
       finish();
     } finally {
       vi.useRealTimers();
@@ -518,7 +558,7 @@ describe('logout', () => {
         .logout()
         .then((r) => (settled = r));
       await vi.advanceTimersByTimeAsync(SIGN_OUT_FLUSH_WAIT_MS);
-      await vi.waitFor(() => expect(settled).toEqual({ ok: false, unsynced: null }));
+      await vi.waitFor(() => expect(settled).toEqual({ ok: false, unsynced: null, games: 0 }));
       expect(logoutSpy).not.toHaveBeenCalled();
       finish(0);
     } finally {
@@ -602,7 +642,7 @@ describe('logout', () => {
     const discarding = useAuth.getState().logout({ discardUnsynced: true });
     await vi.waitFor(() => expect(sync.flushSync).toHaveBeenCalled());
     releaseFlush();
-    await expect(asking).resolves.toEqual({ ok: false, unsynced: 2 });
+    await expect(asking).resolves.toEqual({ ok: false, unsynced: 2, games: 0 });
     await expect(discarding).resolves.toEqual({ ok: true });
     expect(logoutSpy).toHaveBeenCalledTimes(1);
   });
@@ -638,7 +678,7 @@ describe('signOut (the app-wide flow both controls share)', () => {
     const fromSettings = useAuth.getState().signOut();
     expect(fromSettings).toBe(fromHeader);
     await vi.waitFor(() =>
-      expect(useAuth.getState().signOutState).toEqual({ phase: 'asking', unsynced: 2 })
+      expect(useAuth.getState().signOutState).toEqual({ phase: 'asking', unsynced: 2, games: 0 })
     );
     useAuth.getState().answerSignOut(false);
     await expect(fromHeader).resolves.toBe(false);
@@ -741,3 +781,195 @@ describe('deleteAccount', () => {
     expect(useAuth.getState().error).toMatch(/not authenticated/i);
   });
 });
+
+describe('a session that ends on the server mid-session (E1125)', () => {
+  const ALICE = { id: 'u1', username: 'alice', role: 'user' as const };
+
+  it('a 401 from a sync request re-checks /me, and a confirmed 401 makes the tab a guest', async () => {
+    useAuth.setState({ user: ALICE, status: 'authed' });
+    localStorage.setItem('spellcontrol:auth-user', JSON.stringify(ALICE));
+    vi.spyOn(sync, 'deviceCheckpoint').mockResolvedValue('u1:stamp-1');
+    const me = vi.spyOn(authApi, 'sessionIsLive').mockResolvedValue(false);
+    noteSessionRejected(Object.assign(new Error('Not authenticated.'), { status: 401 }));
+    await vi.waitFor(() => expect(useAuth.getState().status).toBe('guest'));
+    expect(me).toHaveBeenCalledTimes(1);
+    // The device as it was when the check went out, for the guest hydrate.
+    expect(useAuth.getState().sessionCheckpoint).toBe('u1:stamp-1');
+    expect(useAuth.getState().user).toBeNull();
+    expect(localStorage.getItem('spellcontrol:auth-user')).toBeNull();
+  });
+
+  it('a network failure or a 5xx changes nothing', async () => {
+    useAuth.setState({ user: ALICE, status: 'authed' });
+    const me = vi.spyOn(authApi, 'sessionIsLive').mockRejectedValue(new Error('offline'));
+    noteSessionRejected(Object.assign(new Error('Server error'), { status: 502 }));
+    expect(me).not.toHaveBeenCalled();
+    noteSessionRejected(Object.assign(new Error('Not authenticated.'), { status: 401 }));
+    await useAuth.getState().recheckSession();
+    expect(useAuth.getState().status).toBe('authed');
+    expect(useAuth.getState().user).toEqual(ALICE);
+  });
+
+  it('a /me that still knows the account keeps it signed in', async () => {
+    useAuth.setState({ user: ALICE, status: 'authed' });
+    vi.spyOn(authApi, 'sessionIsLive').mockResolvedValue(true);
+    await useAuth.getState().recheckSession();
+    expect(useAuth.getState().status).toBe('authed');
+  });
+
+  it('a check that never answers is bounded: a later 401 still gets through', async () => {
+    useAuth.setState({ user: ALICE, status: 'authed' });
+    // The timeout inside sessionIsLive rejects the hung request.
+    vi.spyOn(authApi, 'sessionIsLive')
+      .mockRejectedValueOnce(new Error('That took too long. Try again in a moment.'))
+      .mockResolvedValueOnce(false);
+    await useAuth.getState().recheckSession();
+    expect(useAuth.getState().status).toBe('authed');
+    await useAuth.getState().recheckSession();
+    expect(useAuth.getState().status).toBe('guest');
+  });
+});
+
+describe('the session check that makes a tab a guest (E1125)', () => {
+  it('reads the device checkpoint before the request goes out', async () => {
+    const checkpoint = vi.spyOn(sync, 'deviceCheckpoint').mockResolvedValue('u1:stamp-1');
+    const me = vi.spyOn(authApi, 'fetchMe').mockResolvedValue(null);
+    await useAuth.getState().bootstrap();
+    expect(useAuth.getState().status).toBe('guest');
+    expect(useAuth.getState().sessionCheckpoint).toBe('u1:stamp-1');
+    expect(checkpoint.mock.invocationCallOrder[0]).toBeLessThan(me.mock.invocationCallOrder[0]);
+  });
+
+  it('never holds up boot on a slow IndexedDB: the check goes out without one', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(sync, 'deviceCheckpoint').mockReturnValue(pending('settled-after-the-test'));
+      vi.spyOn(authApi, 'fetchMe').mockResolvedValue(null);
+      const boot = useAuth.getState().bootstrap();
+      await vi.advanceTimersByTimeAsync(1_500);
+      await boot;
+      expect(useAuth.getState().status).toBe('guest');
+      expect(useAuth.getState().sessionCheckpoint).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('never a blank screen while the account is held back (review of #3267)', () => {
+  beforeEach(() => useAuth.setState({ status: 'guest', user: null, expiredSession: null }));
+
+  it("markers without a lock read as 'pending' (a loader), never 'locked' with nothing to show", () => {
+    localStorage.setItem('spellcontrol-sync-owner', 'u1');
+    expect(guestViewOf(useAuth.getState(), null)).toBe('pending');
+  });
+
+  it('a guest hydrate that finds no lock while the owner key stays (a wipe that keeps failing) shows the not-cleared dialog', () => {
+    localStorage.setItem('spellcontrol-sync-owner', 'u1');
+    useAuth.getState().setSessionLock(null);
+    expect(useAuth.getState().expiredSession).toMatchObject({ clearFailed: true });
+    expect(guestViewOf(useAuth.getState(), null)).toBe('locked');
+  });
+
+  it('a guest hydrate that throws, or never answers, with the owner key set shows the session-ended dialog', () => {
+    localStorage.setItem('spellcontrol-sync-owner', 'u1');
+    useAuth.getState().guestHydrateFailed();
+    expect(useAuth.getState().expiredSession).toEqual({
+      unsynced: null,
+      games: 0,
+      clearing: false,
+      clearFailed: false,
+    });
+    expect(guestViewOf(useAuth.getState(), null)).toBe('locked');
+  });
+
+  it("a guest's own device opens at once, and a stalled hydrate there changes nothing", () => {
+    expect(guestViewOf(useAuth.getState(), null)).toBe('open');
+    useAuth.getState().guestHydrateFailed();
+    expect(useAuth.getState().expiredSession).toBeNull();
+  });
+});
+
+describe('the session check does not wait on IndexedDB (review of #3267)', () => {
+  it('sends /me at once, with the checkpoint still being read', async () => {
+    vi.spyOn(sync, 'deviceCheckpoint').mockReturnValue(pending('u1:stamp'));
+    const me = vi.spyOn(authApi, 'fetchMe').mockResolvedValue({
+      user: { id: 'u1', username: 'alice', role: 'user' },
+      autoLinkedAt: null,
+      inboxSeenAt: null,
+      emailVerified: true,
+      hasEmail: true,
+      profile: EMPTY_PROFILE,
+    });
+    const boot = useAuth.getState().bootstrap();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(me).toHaveBeenCalledTimes(1);
+    await boot;
+    expect(useAuth.getState().status).toBe('authed');
+  });
+});
+
+describe('the expired-session lock (E1125)', () => {
+  beforeEach(() => useAuth.setState({ status: 'guest', expiredSession: null }));
+
+  it('holds what the guest hydrate reported', () => {
+    useAuth.getState().setSessionLock({ unsynced: 3, games: 0 });
+    expect(useAuth.getState().expiredSession).toEqual({
+      unsynced: 3,
+      games: 0,
+      clearing: false,
+      clearFailed: false,
+    });
+    useAuth.getState().setSessionLock(null);
+    expect(useAuth.getState().expiredSession).toBeNull();
+  });
+
+  it('Clear this device wipes, then lets the guest in', async () => {
+    useAuth.getState().setSessionLock({ unsynced: 2, games: 0 });
+    let finish!: () => void;
+    const wipe = vi
+      .spyOn(sync, 'clearLockedDevice')
+      .mockImplementation(() => new Promise<boolean>((resolve) => (finish = () => resolve(true))));
+    const run = useAuth.getState().clearExpiredSession();
+    expect(useAuth.getState().expiredSession).toMatchObject({ unsynced: 2, clearing: true });
+    // A second press while it runs starts nothing.
+    void useAuth.getState().clearExpiredSession();
+    expect(wipe).toHaveBeenCalledTimes(1);
+    finish();
+    await run;
+    expect(useAuth.getState().expiredSession).toBeNull();
+  });
+
+  it('a clear that did not finish stays locked, says so, and can be retried', async () => {
+    useAuth.getState().setSessionLock({ unsynced: 2, games: 0 });
+    const wipe = vi.spyOn(sync, 'clearLockedDevice').mockRejectedValue(new Error('IDB blocked'));
+    vi.spyOn(logger, 'error').mockImplementation(() => {});
+    await useAuth.getState().clearExpiredSession();
+    expect(useAuth.getState().expiredSession).toEqual({
+      unsynced: 2,
+      games: 0,
+      clearing: false,
+      clearFailed: true,
+    });
+    // Clear stays on offer: a retry may finish what this one couldn't.
+    await useAuth.getState().clearExpiredSession();
+    expect(wipe).toHaveBeenCalledTimes(2);
+  });
+
+  it('a clear refused because another tab signed in leaves the lock for the reload', async () => {
+    useAuth.getState().setSessionLock({ unsynced: 2, games: 0 });
+    vi.spyOn(sync, 'clearLockedDevice').mockResolvedValue(false);
+    await useAuth.getState().clearExpiredSession();
+    expect(useAuth.getState().expiredSession).toMatchObject({ clearing: true });
+  });
+
+  it('signing in lifts it', async () => {
+    useAuth.getState().setSessionLock({ unsynced: 2, games: 0 });
+    vi.spyOn(authApi, 'login').mockResolvedValue(ALICE_USER);
+    await useAuth.getState().login('alice', 'pw');
+    expect(useAuth.getState().expiredSession).toBeNull();
+  });
+});
+
+const ALICE_USER = { id: 'u1', username: 'alice', role: 'user' as const };

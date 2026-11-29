@@ -32,14 +32,17 @@ const { authState, activityState } = vi.hoisted(() => ({
   // bucket, so a test can't set them into a state the app can't reach.
   activityState: { count: 0, actionRequired: [] as { type: string }[] },
 }));
+const { viewState } = vi.hoisted(() => ({ viewState: { view: 'open' as string } }));
 vi.mock('@/store/auth', () => ({
   useAuth: (selector: (s: typeof authState) => unknown) => selector(authState),
+  useGuestView: () => viewState.view,
 }));
 vi.mock('@/lib/social/use-activity', () => ({
   useActivity: () => activityState,
 }));
+const { collectionState } = vi.hoisted(() => ({ collectionState: { cards: [] as unknown[] } }));
 vi.mock('@/store/collection', () => ({
-  useCollectionStore: (selector: (s: { cards: unknown[] }) => unknown) => selector({ cards: [] }),
+  useCollectionStore: (selector: (s: { cards: unknown[] }) => unknown) => selector(collectionState),
 }));
 const { decksState } = vi.hoisted(() => ({ decksState: { decks: [] as unknown[] } }));
 vi.mock('@/store/decks', () => ({
@@ -304,5 +307,28 @@ describe('Header — the wordmark', () => {
     const brand = screen.getByRole('link', { name: 'SpellControl' });
     expect(brand.textContent).toBe('SpellControl');
     expect(brand.querySelector('svg, img')).toBeNull();
+  });
+});
+
+describe('Header while the last account is held back (E1125)', () => {
+  afterEach(() => {
+    viewState.view = 'open';
+    collectionState.cards = [];
+    decksState.decks = [];
+  });
+
+  it('shows no card or deck count from stores that still hold that account', () => {
+    collectionState.cards = [{}, {}, {}];
+    decksState.decks = [{}];
+    viewState.view = 'pending';
+    renderHeader('/');
+    expect(screen.queryByLabelText('3 cards')).toBeNull();
+    expect(screen.queryByLabelText('1 decks')).toBeNull();
+  });
+
+  it('shows them once the view is open', () => {
+    collectionState.cards = [{}, {}, {}];
+    renderHeader('/');
+    expect(screen.getByLabelText('3 cards')).toBeTruthy();
   });
 });

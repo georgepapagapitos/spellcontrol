@@ -27,13 +27,19 @@ const { authState, hasEverVisitedMock } = vi.hoisted(() => ({
     user: null as { id: string; username: string; role: string } | null,
     autoLinkedAt: null as number | null,
     bootstrap: vi.fn(),
+    sessionCheckpoint: undefined as string | undefined,
+    setSessionLock: vi.fn(),
+    markGuestHydrated: vi.fn(),
   },
   hasEverVisitedMock: vi.fn(),
 }));
 
-vi.mock('./store/auth', () => ({
-  useAuth: (selector: (s: typeof authState) => unknown) => selector(authState),
-}));
+vi.mock('./store/auth', () => {
+  const useAuth = (selector: (s: typeof authState) => unknown) => selector(authState);
+  // The guest effect reads the latest state (E1125): the checkpoint, the lock.
+  useAuth.getState = () => authState;
+  return { useAuth, useGuestView: () => 'open' };
+});
 
 vi.mock('@/lib/home/first-run', () => ({
   hasEverVisited: () => hasEverVisitedMock(),

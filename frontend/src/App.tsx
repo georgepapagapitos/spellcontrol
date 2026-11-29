@@ -21,7 +21,7 @@ const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'));
 const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage'));
 import { useAuth } from './store/auth';
 import { useCollectionStore } from './store/collection';
-import { startSync, hydrateLocal } from '@/lib/sync';
+import { deviceOwnerId, startSync, hydrateLocal } from '@/lib/sync';
 import { setAppNavigator } from '@/lib/util/navigate-bridge';
 import { AutoLinkBanner } from '@/components/account/AutoLinkBanner';
 import { RecoveryBanner } from '@/components/account/RecoveryBanner';
@@ -160,6 +160,9 @@ function SettingsRedirect() {
   return <Navigate to={`/you${search}`} replace />;
 }
 
+/** How long a guest hydrate may take before the expired-session dialog shows anyway. */
+const GUEST_HYDRATE_WAIT_MS = 10_000;
+
 export default function App() {
   const status = useAuth((s) => s.status);
   const userId = useAuth((s) => s.user?.id);
@@ -272,13 +275,31 @@ export default function App() {
       // Guests run fully local — no account, no sync. Hydrate the cached
       // collection from IndexedDB so the collection page isn't stuck on its
       // loading state; signing in later promotes this data to the account.
-      void hydrateLocal().catch((err) => {
-        logger.warn('[sync] guest hydrate failed:', err);
-        if (useCollectionStore.getState().hydrating) {
-          useCollectionStore.setState({ hydrating: false });
-        }
-      });
-      return;
+      // An ended session's unsaved changes come back as a lock, which
+      // SignOutPanel shows instead of the rows (E1125).
+      void hydrateLocal(useAuth.getState().sessionCheckpoint)
+        .then((found) => {
+          // Another tab signed this device in after the check that made this
+          // one a guest: ask again instead of locking rows it just adopted.
+          if (found === 'recheck') void useAuth.getState().bootstrap();
+          else useAuth.getState().setSessionLock(found);
+        })
+        .catch((err) => {
+          logger.warn('[sync] guest hydrate failed:', err);
+          useAuth.getState().guestHydrateFailed();
+          // A guest's own rows only: with an account's rows on the device, an
+          // empty store marked loaded could be diffed against them (E1125).
+          if (deviceOwnerId() === null && useCollectionStore.getState().hydrating) {
+            useCollectionStore.setState({ hydrating: false });
+          }
+        });
+      // A hydrate that never answers (a hung IndexedDB) must not leave a
+      // device with an account's rows on a loader forever: the dialog shows.
+      const stalled = window.setTimeout(
+        () => useAuth.getState().guestHydrateFailed(),
+        GUEST_HYDRATE_WAIT_MS
+      );
+      return () => window.clearTimeout(stalled);
     }
     if (status !== 'authed' || !userId) return;
     if (syncStartedFor.current === userId) return;

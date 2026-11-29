@@ -16,6 +16,7 @@ interface MockAuthState {
 let authState: MockAuthState = { status: 'guest', user: null, profile: null };
 vi.mock('@/store/auth', () => ({
   useAuth: (selector: (s: MockAuthState) => unknown) => selector(authState),
+  useGuestView: () => 'open',
 }));
 
 vi.mock('@/store/play', () => ({

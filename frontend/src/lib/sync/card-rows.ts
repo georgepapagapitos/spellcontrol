@@ -1,0 +1,78 @@
+/**
+ * Pure helpers for the sync driver's card rows: the price fields that never
+ * become synced data, the base rev a write builds on, and a card's
+ * printing-group identity (E129). Split out of the driver (`index.ts`) to keep
+ * it under its size ceiling.
+ */
+import { setPrices, priceKey } from '@/lib/collection/card-prices';
+import type * as estore from './entity-store';
+import type * as queue from './mutation-queue';
+
+/**
+ * Card shape as far as the sync layer cares: an id (copyId) + optional importId,
+ * plus scryfallId + the price fields we strip before a card ever becomes a
+ * synced row. Prices are global reference data held device-locally (see
+ * card-prices.ts), so they must never enter the sync queue / IDB-synced row —
+ * otherwise a daily price refresh re-pushes the whole collection.
+ */
+export type EnrichedCardish = {
+  copyId: string;
+  importId?: string;
+  scryfallId?: string;
+  finish?: string;
+  purchasePrice?: number;
+  pricedAt?: number;
+};
+
+/** Return a copy of a card's data with the device-local price fields removed. */
+export function stripCardPrice<T extends { purchasePrice?: number; pricedAt?: number }>(
+  card: T
+): Omit<T, 'purchasePrice' | 'pricedAt'> {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { purchasePrice, pricedAt, ...rest } = card;
+  return rest;
+}
+
+export function baseRevFor(row: estore.StoredRow | undefined): number {
+  if (!row) return 0;
+  return row.syncedRev ?? (row.rev > 0 ? row.rev : 0);
+}
+
+/**
+ * Card-only (E129): a row's printing+finish identity, used to detect a
+ * cross-device cardinality change (add/delete) for the same printing before
+ * committing it — see buildOutbound. `finish` defaults to 'nonfoil' for the
+ * rare pre-finish-field row.
+ */
+export function cardGroupIdentity(data: unknown): queue.CardGroup | undefined {
+  const d = data as { scryfallId?: string; finish?: string } | null;
+  return d?.scryfallId ? { scryfallId: d.scryfallId, finish: d.finish ?? 'nonfoil' } : undefined;
+}
+export function cardGroupKeyStr(g: queue.CardGroup): string {
+  return `${g.scryfallId}::${g.finish}`;
+}
+
+/**
+ * Seed the device-local price cache from cards about to be persisted, BEFORE
+ * their price is stripped for the synced row. This is the single chokepoint that
+ * keeps every card-entry path (import, add, move-from-list, restore, …) showing
+ * the right price after a reload — otherwise a freshly added card's price would
+ * be stripped from the synced row with no device-local copy, and read $0 on the
+ * next hydrate. Only positive prices are seeded: a placeholder $0 (e.g. a
+ * cache-miss card from a prior hydrate) must stay unseeded so it keeps counting
+ * as stale and gets a real price on the next refresh, rather than freezing at $0.
+ */
+export function seedCardPrices(cards: ReadonlyArray<EnrichedCardish>): void {
+  const entries: Record<string, { usd: number; pricedAt: number }> = {};
+  for (const c of cards) {
+    if (c.scryfallId && typeof c.purchasePrice === 'number' && c.purchasePrice > 0) {
+      // Key by printing+finish so a foil copy's price doesn't overwrite the
+      // non-foil entry for the same printing (and vice versa).
+      entries[priceKey(c.scryfallId, c.finish)] = {
+        usd: c.purchasePrice,
+        pricedAt: c.pricedAt ?? Date.now(),
+      };
+    }
+  }
+  setPrices(entries);
+}
