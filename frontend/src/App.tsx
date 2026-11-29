@@ -279,6 +279,8 @@ export default function App() {
       // SignOutPanel shows instead of the rows (E1125).
       void hydrateLocal(useAuth.getState().sessionCheckpoint)
         .then((found) => {
+          // Signed in while it ran: the guest's result is stale (E1127).
+          if (useAuth.getState().status !== 'guest') return;
           // Another tab signed this device in after the check that made this
           // one a guest: ask again instead of locking rows it just adopted.
           if (found === 'recheck') void useAuth.getState().bootstrap();

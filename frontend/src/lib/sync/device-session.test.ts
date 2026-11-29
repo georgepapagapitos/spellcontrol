@@ -97,3 +97,36 @@ describe('device session', () => {
     expect(acceptStamps(['another-tab'])).toBe(true);
   });
 });
+
+describe('a hand-over during this tab boot (E1127)', () => {
+  it('another tab announced after this tab loaded: adopting its stamp still reloads', () => {
+    // This tab's stores loaded (the module did) before the sign-out elsewhere.
+    localStorage.setItem(ANNOUNCE_KEY, 'other-tab-sign-out');
+    expect(acceptStamps(['other-tab-sign-out'])).toBe(false);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('heard after adopting that same stamp: still a hand-over since load', () => {
+    acceptStamps(['post-wipe']);
+    hear('post-wipe');
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('the reload does not loop: a tab that loads after the announcement adopts quietly', () => {
+    localStorage.setItem(ANNOUNCE_KEY, 'other-tab-sign-out');
+    // What the reloaded tab sees: the announcement was there when it loaded.
+    _resetDeviceSessionForTests(reload);
+    expect(acceptStamps(['other-tab-sign-out'])).toBe(true);
+    hear('other-tab-sign-out');
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("never fires on the tab's own announcement", () => {
+    acceptStamps(['boot']);
+    const mine = rotateDeviceSession();
+    announceDeviceSession(mine);
+    hear(mine);
+    expect(acceptStamps([mine])).toBe(true);
+    expect(reload).not.toHaveBeenCalled();
+  });
+});

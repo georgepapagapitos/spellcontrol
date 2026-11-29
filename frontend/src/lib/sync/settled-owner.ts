@@ -5,9 +5,11 @@
  * device may still hold another account's data (the last one's games waiting
  * to post, its game history), so nothing may send or show it as this one's.
  *
- * Zero imports, so the play store and the auth store can read and subscribe
- * without importing the driver.
+ * Only the zero-import `device-session` beside it, so the play store and the
+ * auth store can read and subscribe without importing the driver.
  */
+import { isForeignSession } from './device-session';
+
 let owner: string | null = null;
 let postable = false;
 const listeners = new Set<() => void>();
@@ -23,7 +25,8 @@ export function settledOwner(): string | null {
  * sent as theirs.
  */
 export function settledOwnerMayPost(): boolean {
-  return postable;
+  // Never from a tab another tab has taken the device from (E1127).
+  return postable && !isForeignSession();
 }
 
 export function setSettledOwner(next: string | null, mayPost = next !== null): void {

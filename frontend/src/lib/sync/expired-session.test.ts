@@ -32,6 +32,8 @@ import * as estore from './entity-store';
 import * as queue from './mutation-queue';
 import { _resetDeviceSessionForTests, markForeignSession } from './device-session';
 import { setApplyingServer } from './applying-server';
+import * as resetStores from './reset-stores';
+import { useToastsStore } from '@/store/toasts';
 import { getValueHistory, recordValueSnapshot } from '@/lib/collection/value-history';
 import { useCollectionStore } from '@/store/collection';
 import { useCubeStore } from '@/store/cube';
@@ -276,5 +278,106 @@ describe("a guest's own device (no owner)", () => {
     expect(await queue.size()).toBe(1);
     await startSync('user-a');
     expect(pushedIds()).toEqual(['b-guest']);
+  });
+});
+
+describe('follow-ups from the final review of #3267 (E1127)', () => {
+  /** Remove every stamp copy, as on a device from before stamps. */
+  function dropAllStampCopies(): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open('spellcontrol-sync');
+      req.onsuccess = () => {
+        const db = req.result;
+        const names = [...db.objectStoreNames];
+        const tx = db.transaction(names, 'readwrite');
+        for (const n of names) tx.objectStore(n).delete('\u0000device-session');
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+        tx.onerror = () => reject(tx.error);
+      };
+    });
+  }
+
+  it('(4) a sign-in during the guest hydrate: the late lock never lands on it', async () => {
+    await endedSessionOf('user-a', [synced('b-1'), unsaved('b-2')]);
+    const checkpoint = await deviceCheckpoint();
+    // Hold the hydrate's own read until the sign-in has finished.
+    let release: (() => void) | undefined;
+    const realRead = estore.readDeviceStamp;
+    vi.spyOn(estore, 'readDeviceStamp').mockImplementationOnce(async () => {
+      await new Promise<void>((r) => (release = r));
+      return realRead();
+    });
+    const hydrate = hydrateLocal(checkpoint);
+    await vi.waitFor(() => expect(release).toBeDefined());
+    await startSync('user-a');
+    release!();
+    await expect(hydrate).resolves.toBeNull();
+    expect(localStorage.getItem(LOCK_KEY)).toBeNull();
+    expect(shownBinders().sort()).toEqual(['b-1', 'b-2']);
+    expect(useCollectionStore.getState().hydrating).toBe(false);
+    // Writes are on: the signed-in tab saves.
+    mockPush.mockClear();
+    await recordUpsert('binder', 'b-3', { id: 'b-3' });
+    expect(pushedIds()).toEqual(['b-3']);
+  });
+
+  it('(4) a sign-in while the lock is hiding the stores: they are not hidden over the rebuilt ones', async () => {
+    await endedSessionOf('user-a', [synced('b-1')]);
+    let release: (() => void) | undefined;
+    const realHide = resetStores.hideAccountStores;
+    vi.spyOn(resetStores, 'hideAccountStores').mockImplementationOnce(async (current) => {
+      await new Promise<void>((r) => (release = r));
+      return realHide(current);
+    });
+    const hydrate = hydrateLocal();
+    await vi.waitFor(() => expect(release).toBeDefined());
+    await startSync('user-a');
+    release!();
+    await expect(hydrate).resolves.toBeNull();
+    expect(shownBinders()).toEqual(['b-1']);
+    expect(useCollectionStore.getState().hydrating).toBe(false);
+  });
+
+  it('(6) the first boot on a device from before stamps does not ask /me twice', async () => {
+    await endedSessionOf('user-a', [synced('b-1')]);
+    await dropAllStampCopies();
+    _resetDeviceSessionForTests(reload);
+    const checkpoint = await deviceCheckpoint();
+    await expect(hydrateLocal(checkpoint)).resolves.toEqual({ unsynced: 0, games: 0 });
+  });
+
+  it('(7) a lock marker with no owner key and no wipe owed is dropped, never a trap', async () => {
+    localStorage.setItem(LOCK_KEY, '1');
+    await expect(hydrateLocal()).resolves.toBeNull();
+    expect(localStorage.getItem(LOCK_KEY)).toBeNull();
+  });
+
+  it('(8) a rebuild that fails on signing back in stays locked over the hidden stores and says so', async () => {
+    await endedSessionOf('user-a', [synced('b-1')]);
+    await hydrateLocal();
+    vi.spyOn(estore, 'getAllLive').mockRejectedValueOnce(new Error('IDB read failed'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(startSync('user-a')).resolves.toBeUndefined();
+    const notice = useToastsStore
+      .getState()
+      .toasts.find(
+        (t) => t.message === "This device's saved data couldn't be loaded. Reload to try again."
+      );
+    expect(notice).toMatchObject({ tone: 'error', durationMs: 0, actionLabel: 'Reload' });
+    // Nothing reads as loaded, and nothing writes the empty view over the device.
+    expect(useCollectionStore.getState().hydrating).toBe(true);
+    await persistBindersState([]);
+    expect(await liveBinders()).toEqual(['b-1']);
+  });
+
+  it('(10) Clear from the dialog of a hydrate that threw (no lock yet) clears instead of reloading', async () => {
+    await endedSessionOf('user-a', [unsaved('b-2')]);
+    // No hydrateLocal: it threw before it could lock.
+    await expect(clearLockedDevice()).resolves.toBe(true);
+    expect(await estore.getAllLive('binder')).toEqual([]);
+    expect(reload).not.toHaveBeenCalled();
   });
 });

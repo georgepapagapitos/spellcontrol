@@ -411,7 +411,11 @@ describe('a session check that raced a same-account sign-in in another tab (E112
     // ...and before the 401 comes back, the locked tab signs back in as A.
     server.session = 'A';
     await locked.as().startSync('A');
-    await expect(late.as().hydrateLocal(checkpoint)).resolves.toBe('recheck');
+    // Either way it doesn't lock the device that was just signed back in: it
+    // asks again, or (having adopted the stamp when it read the checkpoint,
+    // E1127) finds the sign-in's new one and reloads.
+    const found = await late.as().hydrateLocal(checkpoint);
+    expect(found === 'recheck' || (found === null && reload.mock.calls.length === 1)).toBe(true);
     expect(localStorage.getItem('spellcontrol-session-locked')).toBeNull();
   });
 });
@@ -543,5 +547,19 @@ describe('stamp copies that disagree, during a rollout (review of #3267)', () =>
     await fresh.as().startSync('A');
     await writesEverywhere(fresh, '2');
     expect(reload).not.toHaveBeenCalled();
+  });
+});
+
+describe('a tab that boots while another signs out (E1127)', () => {
+  it('reloads instead of keeping what it loaded before the sign-out', async () => {
+    vi.stubGlobal('BroadcastChannel', undefined);
+    const [t1] = await twoTabsSignedInAsA();
+    // Tab 3 starts loading (its stores read storage now)...
+    const booting = await tab();
+    // ...then tab 1 signs out, and tab 3's boot adopts the new stamp.
+    server.session = null;
+    await t1.as().stopSyncAndWipeLocal();
+    await expect(booting.as().hydrateLocal()).resolves.toBeNull();
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 });

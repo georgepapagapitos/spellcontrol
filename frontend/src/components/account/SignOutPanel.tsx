@@ -39,7 +39,7 @@ function expiredCopy(lock: ExpiredSession): { title: string; body: string } {
   if (lock.clearFailed) {
     return {
       title: "This device wasn't cleared",
-      body: "Some of the last account's data is still on this device. Reload to try again, or clear this device.",
+      body: "Some of the last account's data is still on this device. Reload or sign in to finish clearing it, or clear it now.",
     };
   }
   if (lock.unsynced === null) {
@@ -69,8 +69,8 @@ function expiredCopy(lock: ExpiredSession): { title: string; body: string } {
  * or clears the device. It can't be dismissed. With unsaved changes it names
  * them (changes, games played offline); without, it only says to sign in.
  * When there is nothing to sign in to save (a clear or a sign-out's wipe that
- * didn't finish), it says the device wasn't cleared and offers Reload and
- * Clear again, never a blank screen.
+ * didn't finish), it says the device wasn't cleared and offers Reload, Sign in
+ * (which finishes the clear first) and Clear again, never a blank screen.
  */
 function ExpiredSessionDialog({ lock }: { lock: ExpiredSession }) {
   const signInPath = useSignInPath();
@@ -84,9 +84,15 @@ function ExpiredSessionDialog({ lock }: { lock: ExpiredSession }) {
       <p className="choice-dialog-body">{copy.body}</p>
       <div className="choice-dialog-actions">
         {lock.clearFailed ? (
-          <Button variant="primary" onClick={() => location.reload()} autoFocus>
-            Reload
-          </Button>
+          <>
+            <Button variant="primary" onClick={() => location.reload()} autoFocus>
+              Reload
+            </Button>
+            {/* The header's Sign in sits under this dialog, and with a store
+                that never clears, Reload and Clear both fail: signing in
+                retries the clear and gets the person into their account. */}
+            <Button to={signInPath}>Sign in</Button>
+          </>
         ) : (
           /* Signing back in loses nothing, so it takes focus. */
           <Button variant="primary" to={signInPath} autoFocus>

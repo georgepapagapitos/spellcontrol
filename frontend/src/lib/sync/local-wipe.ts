@@ -57,6 +57,22 @@ function reportWipe(ok: boolean): void {
 }
 
 /**
+ * A same-account sign-in after an expired session couldn't read the device's
+ * rows back (E1127). The lock stays on over the hidden stores, so nothing is
+ * written over them; this says so and offers the one thing that helps.
+ */
+export function reportLoadFailure(err: unknown): void {
+  logger.error('[sync] could not load this device after signing back in:', err);
+  toast.show({
+    message: "This device's saved data couldn't be loaded. Reload to try again.",
+    tone: 'error',
+    durationMs: 0,
+    actionLabel: 'Reload',
+    onAction: () => location.reload(),
+  });
+}
+
+/**
  * The stored half of the sign-out / cross-user wipe (the in-memory half stays
  * in the driver). Every step runs even when an earlier one throws, so one
  * blocked store can't leave the others behind. Returns false, with the marker

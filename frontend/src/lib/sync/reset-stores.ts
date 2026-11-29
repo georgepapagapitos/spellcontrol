@@ -67,10 +67,12 @@ export async function emptyAccountStores(): Promise<void> {
  * The same-account sign-in that follows rebuilds all of it from IndexedDB,
  * which also sets the loaded flags back.
  */
-export async function hideAccountStores(): Promise<void> {
+export async function hideAccountStores(current: () => boolean = () => true): Promise<void> {
   const { useCollectionStore } = await import('@/store/collection');
   const { useDecksStore } = await import('@/store/decks');
   const { useCubeStore } = await import('@/store/cube');
+  // A sign-in started meanwhile and is rebuilding these: leave them (E1127).
+  if (!current()) return;
   setApplyingServer(true);
   try {
     useCollectionStore.setState({
