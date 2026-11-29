@@ -4,19 +4,33 @@ import { Modal } from '@/components/overlays/Modal';
 import { Button } from '@/components/shared/Button';
 import { haptics } from '@/lib/util/haptics';
 
-function askCopy(unsynced: number | null): { title: string; body: string } {
+/**
+ * What is unsaved, in plain words (E1125): changes, games played offline
+ * that are still waiting to post, or both. `total` counts both; the verb and
+ * the pronoun agree with it.
+ */
+function unsavedPhrase(total: number, games: number): { what: string; one: boolean } {
+  const changes = Math.max(0, total - games);
+  const count = (n: number, one: string, many: string) =>
+    n === 1 ? `1 ${one}` : `${n.toLocaleString()} ${many}`;
+  const parts = [
+    changes > 0 ? count(changes, 'change', 'changes') : null,
+    games > 0 ? count(games, 'game played offline', 'games played offline') : null,
+  ].filter(Boolean);
+  return { what: parts.join(' and '), one: total === 1 };
+}
+
+function askCopy(unsynced: number | null, games: number): { title: string; body: string } {
   if (unsynced === null) {
     return {
       title: 'Sign out before every change is saved?',
       body: "This device couldn't confirm that all its changes reached your account. Any that didn't are deleted when you sign out.",
     };
   }
+  const { what, one } = unsavedPhrase(unsynced, games);
   return {
     title: 'Sign out and lose changes?',
-    body:
-      unsynced === 1
-        ? "1 change on this device hasn't been saved to your account. Signing out deletes it."
-        : `${unsynced.toLocaleString()} changes on this device haven't been saved to your account. Signing out deletes them.`,
+    body: `${what} on this device ${one ? "hasn't" : "haven't"} been saved to your account. Signing out deletes ${one ? 'it' : 'them'}.`,
   };
 }
 
@@ -25,7 +39,7 @@ function expiredCopy(lock: ExpiredSession): { title: string; body: string } {
   if (lock.clearFailed) {
     return {
       title: "This device wasn't cleared",
-      body: "Reload to finish clearing it. Signing in finishes clearing it first, so the account's data on this device can't be saved now.",
+      body: "Some of the last account's data is still on this device. Reload to try again, or clear this device.",
     };
   }
   if (lock.unsynced === null) {
@@ -40,12 +54,10 @@ function expiredCopy(lock: ExpiredSession): { title: string; body: string } {
       body: "Sign in again to see your collection on this device, or clear this device to remove your account's data from it.",
     };
   }
+  const { what, one } = unsavedPhrase(lock.unsynced, lock.games);
   return {
     title: 'Your session ended',
-    body:
-      lock.unsynced === 1
-        ? `1 change on this device hasn't reached your account. Sign in again to save it. ${after} it.`
-        : `${lock.unsynced.toLocaleString()} changes on this device haven't reached your account. Sign in again to save them. ${after} them.`,
+    body: `${what} on this device ${one ? "hasn't" : "haven't"} reached your account. Sign in again to save ${one ? 'it' : 'them'}. ${after} ${one ? 'it' : 'them'}.`,
   };
 }
 
@@ -55,8 +67,10 @@ function expiredCopy(lock: ExpiredSession): { title: string; body: string } {
  * device's own data untouched, and `Layout` renders no page behind this, so it
  * holds the screen until the person signs back in (which restores everything)
  * or clears the device. It can't be dismissed. With unsaved changes it names
- * them; without, it only says to sign in. A clear that didn't finish says so
- * and offers Reload, which finishes it.
+ * them (changes, games played offline); without, it only says to sign in.
+ * When there is nothing to sign in to save (a clear or a sign-out's wipe that
+ * didn't finish), it says the device wasn't cleared and offers Reload and
+ * Clear again, never a blank screen.
  */
 function ExpiredSessionDialog({ lock }: { lock: ExpiredSession }) {
   const signInPath = useSignInPath();
@@ -74,23 +88,21 @@ function ExpiredSessionDialog({ lock }: { lock: ExpiredSession }) {
             Reload
           </Button>
         ) : (
-          <>
-            {/* Signing back in loses nothing, so it takes focus. */}
-            <Button variant="primary" to={signInPath} autoFocus>
-              Sign in
-            </Button>
-            <Button
-              variant="danger"
-              disabled={lock.clearing}
-              onClick={() => {
-                haptics.warning();
-                void clear();
-              }}
-            >
-              {lock.clearing ? 'Clearing…' : 'Clear this device'}
-            </Button>
-          </>
+          /* Signing back in loses nothing, so it takes focus. */
+          <Button variant="primary" to={signInPath} autoFocus>
+            Sign in
+          </Button>
         )}
+        <Button
+          variant="danger"
+          disabled={lock.clearing}
+          onClick={() => {
+            haptics.warning();
+            void clear();
+          }}
+        >
+          {lock.clearing ? 'Clearing…' : 'Clear this device'}
+        </Button>
       </div>
     </Modal>
   );
@@ -115,7 +127,7 @@ export function SignOutPanel() {
 
   if (state.phase === 'idle') return expired ? <ExpiredSessionDialog lock={expired} /> : null;
   const asking = state.phase === 'asking';
-  const copy = asking ? askCopy(state.unsynced) : null;
+  const copy = asking ? askCopy(state.unsynced, state.games) : null;
   return (
     <Modal onClose={() => answer(false)} dismissable={asking} labelledBy="sign-out-title">
       {copy ? (

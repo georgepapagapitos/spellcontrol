@@ -64,7 +64,8 @@ export async function emptyAccountStores(): Promise<void> {
  * store persists its working cube, never `saved`. The play store is left
  * alone because it persists its history and the games waiting to post, which
  * setting it would overwrite; the locked app renders no page to show them.
- * The same-account sign-in that follows rebuilds all of it from IndexedDB.
+ * The same-account sign-in that follows rebuilds all of it from IndexedDB,
+ * which also sets the loaded flags back.
  */
 export async function hideAccountStores(): Promise<void> {
   const { useCollectionStore } = await import('@/store/collection');
@@ -77,9 +78,12 @@ export async function hideAccountStores(): Promise<void> {
       importHistory: [],
       lists: [],
       binders: [],
-      hydrating: false,
+      // Not loaded, never "loaded and empty": every writer that waits for the
+      // collection (saveCollection, trade settlement) keeps waiting, so none
+      // diffs this empty view against the device and deletes it.
+      hydrating: true,
     } as unknown as Parameters<typeof useCollectionStore.setState>[0]);
-    useDecksStore.setState({ decks: [], hydrated: true } as unknown as Parameters<
+    useDecksStore.setState({ decks: [], hydrated: false } as unknown as Parameters<
       typeof useDecksStore.setState
     >[0]);
     useCubeStore.setState({ saved: [] } as unknown as Parameters<typeof useCubeStore.setState>[0]);

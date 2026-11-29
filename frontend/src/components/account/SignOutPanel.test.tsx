@@ -34,7 +34,10 @@ describe('SignOutPanel', () => {
 
   it('asks with the count, and Stay signed in answers false', () => {
     const answer = vi.fn();
-    useAuth.setState({ signOutState: { phase: 'asking', unsynced: 2 }, answerSignOut: answer });
+    useAuth.setState({
+      signOutState: { phase: 'asking', unsynced: 2, games: 0 },
+      answerSignOut: answer,
+    });
     render(<SignOutPanel />);
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
     expect(screen.getByRole('dialog').textContent).toContain(
@@ -46,7 +49,10 @@ describe('SignOutPanel', () => {
 
   it('Sign out anyway answers true', () => {
     const answer = vi.fn();
-    useAuth.setState({ signOutState: { phase: 'asking', unsynced: 1 }, answerSignOut: answer });
+    useAuth.setState({
+      signOutState: { phase: 'asking', unsynced: 1, games: 0 },
+      answerSignOut: answer,
+    });
     render(<SignOutPanel />);
     expect(screen.getByRole('dialog').textContent).toContain(
       "1 change on this device hasn't been saved to your account. Signing out deletes it."
@@ -56,7 +62,7 @@ describe('SignOutPanel', () => {
   });
 
   it('with an unknown count, asks without claiming a loss it cannot know', () => {
-    useAuth.setState({ signOutState: { phase: 'asking', unsynced: null } });
+    useAuth.setState({ signOutState: { phase: 'asking', unsynced: null, games: 0 } });
     render(<SignOutPanel />);
     const dialog = screen.getByRole('dialog', { name: 'Sign out before every change is saved?' });
     expect(dialog.textContent).toContain(
@@ -77,10 +83,20 @@ describe('SignOutPanel', () => {
     const opener = screen.getByRole('button', { name: 'Sign out' });
     opener.focus();
     act(() => useAuth.setState({ signOutState: { phase: 'working' } }));
-    act(() => useAuth.setState({ signOutState: { phase: 'asking', unsynced: 2 } }));
+    act(() => useAuth.setState({ signOutState: { phase: 'asking', unsynced: 2, games: 0 } }));
     fireEvent.click(screen.getByRole('button', { name: 'Stay signed in' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(document.activeElement).toBe(opener);
+  });
+});
+
+describe('SignOutPanel, asking about games played offline (E1125)', () => {
+  it('says a game is what would be lost', () => {
+    useAuth.setState({ signOutState: { phase: 'asking', unsynced: 1, games: 1 } });
+    render(<SignOutPanel />);
+    expect(screen.getByRole('dialog').textContent).toContain(
+      "1 game played offline on this device hasn't been saved to your account. Signing out deletes it."
+    );
   });
 });
 
@@ -95,7 +111,7 @@ describe('SignOutPanel, after the session ended with unsaved changes (E1125)', (
   it('holds the screen, names the count, and Escape cannot close it', () => {
     useAuth.setState({
       status: 'guest',
-      expiredSession: { unsynced: 3, clearing: false, clearFailed: false },
+      expiredSession: { unsynced: 3, games: 0, clearing: false, clearFailed: false },
     });
     renderAt('/decks');
     const dialog = screen.getByRole('dialog', { name: 'Your session ended' });
@@ -109,7 +125,7 @@ describe('SignOutPanel, after the session ended with unsaved changes (E1125)', (
   it('Sign in returns to the page it was on, and has focus', () => {
     useAuth.setState({
       status: 'guest',
-      expiredSession: { unsynced: 1, clearing: false, clearFailed: false },
+      expiredSession: { unsynced: 1, games: 0, clearing: false, clearFailed: false },
     });
     renderAt('/decks');
     const signIn = screen.getByRole('link', { name: 'Sign in' });
@@ -123,7 +139,7 @@ describe('SignOutPanel, after the session ended with unsaved changes (E1125)', (
   it('with an unknown count, claims no number', () => {
     useAuth.setState({
       status: 'guest',
-      expiredSession: { unsynced: null, clearing: false, clearFailed: false },
+      expiredSession: { unsynced: null, games: 0, clearing: false, clearFailed: false },
     });
     renderAt('/');
     expect(screen.getByRole('dialog').textContent).toContain(
@@ -135,14 +151,16 @@ describe('SignOutPanel, after the session ended with unsaved changes (E1125)', (
     const clear = vi.fn(async () => {});
     useAuth.setState({
       status: 'guest',
-      expiredSession: { unsynced: 2, clearing: false, clearFailed: false },
+      expiredSession: { unsynced: 2, games: 0, clearing: false, clearFailed: false },
       clearExpiredSession: clear,
     });
     renderAt('/');
     fireEvent.click(screen.getByRole('button', { name: 'Clear this device' }));
     expect(clear).toHaveBeenCalledTimes(1);
     act(() =>
-      useAuth.setState({ expiredSession: { unsynced: 2, clearing: true, clearFailed: false } })
+      useAuth.setState({
+        expiredSession: { unsynced: 2, games: 0, clearing: true, clearFailed: false },
+      })
     );
     expect(screen.getByRole('button', { name: 'Clearing…' })).toHaveProperty('disabled', true);
   });
@@ -150,7 +168,7 @@ describe('SignOutPanel, after the session ended with unsaved changes (E1125)', (
   it('with nothing unsaved, only says to sign in, and still offers to clear', () => {
     useAuth.setState({
       status: 'guest',
-      expiredSession: { unsynced: 0, clearing: false, clearFailed: false },
+      expiredSession: { unsynced: 0, games: 0, clearing: false, clearFailed: false },
     });
     renderAt('/collection');
     const dialog = screen.getByRole('dialog', { name: 'Your session ended' });
@@ -162,23 +180,36 @@ describe('SignOutPanel, after the session ended with unsaved changes (E1125)', (
     expect(screen.getByRole('button', { name: 'Clear this device' })).toBeTruthy();
   });
 
-  it('after a clear that did not finish, stops offering to save and offers Reload', () => {
+  it('after a clear that did not finish, stops offering to save, offers Reload and a retry', () => {
     useAuth.setState({
       status: 'guest',
-      expiredSession: { unsynced: 2, clearing: false, clearFailed: true },
+      expiredSession: { unsynced: 2, games: 0, clearing: false, clearFailed: true },
     });
     renderAt('/');
     const dialog = screen.getByRole('dialog', { name: "This device wasn't cleared" });
-    expect(dialog.textContent).not.toMatch(/Sign in again to save/);
+    expect(dialog.textContent).toContain(
+      "Some of the last account's data is still on this device. Reload to try again, or clear this device."
+    );
     expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Clear this device' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Reload' }));
+    expect(screen.getByRole('button', { name: 'Clear this device' })).toBeTruthy();
+  });
+
+  it('names games played offline in plain words', () => {
+    useAuth.setState({
+      status: 'guest',
+      expiredSession: { unsynced: 3, games: 1, clearing: false, clearFailed: false },
+    });
+    renderAt('/');
+    expect(screen.getByRole('dialog').textContent).toContain(
+      "2 changes and 1 game played offline on this device haven't reached your account. Sign in again to save them."
+    );
   });
 
   it('shows nothing once someone is signed in', () => {
     useAuth.setState({
       status: 'authed',
-      expiredSession: { unsynced: 2, clearing: false, clearFailed: false },
+      expiredSession: { unsynced: 2, games: 0, clearing: false, clearFailed: false },
     });
     renderAt('/');
     expect(screen.queryByRole('dialog')).toBeNull();

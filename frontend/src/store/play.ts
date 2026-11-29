@@ -59,6 +59,7 @@ import {
   resultToRecord,
 } from '@/lib/play/game-results-client';
 import { useAuth } from './auth';
+import { onSettledOwner, settledOwner } from '@/lib/sync/settled-owner';
 import { useDecksStore } from './decks';
 import { versionOfDeckId } from '@/lib/deck/deck-version';
 import { toast } from './toasts';
@@ -874,6 +875,13 @@ function signedIn(): boolean {
   return useAuth.getState().status === 'authed';
 }
 
+/** Signed in, and sync has settled the device on this account (E1125): the
+ *  games waiting here are its own to post and show, not the last account's. */
+function ownsDevice(): boolean {
+  const id = useAuth.getState().user?.id;
+  return signedIn() && !!id && settledOwner() === id;
+}
+
 /** A 4xx other than 429 is a verdict, not a hiccup — retrying can't change it. */
 function isPermanentRejection(err: unknown): boolean {
   const status = (err as { status?: number } | null)?.status;
@@ -1561,7 +1569,7 @@ export const usePlayStore = create<PlayState>()(
       },
 
       loadHistory: async () => {
-        if (!signedIn()) return;
+        if (!ownsDevice()) return; // it merges the games waiting here
         const { results, hiddenCount } = await fetchMyResults({ limit: 200 });
         const fromServer = results.map(resultToRecord);
         set({ hiddenCount });
@@ -1579,10 +1587,10 @@ export const usePlayStore = create<PlayState>()(
 
       flushPendingResults: () => {
         if (flushInFlight) return flushInFlight;
-        if (!signedIn() || get().pendingResults.length === 0) return Promise.resolve();
+        if (!ownsDevice() || get().pendingResults.length === 0) return Promise.resolve();
         flushInFlight = (async () => {
           try {
-            while (signedIn()) {
+            while (ownsDevice()) {
               const game = get().pendingResults[0];
               if (!game) break;
               try {
@@ -1723,23 +1731,17 @@ export const usePlayStore = create<PlayState>()(
 // `online` aren't synced either — a local game is a single-device session
 // and an online game is owned by the game_sessions API.
 
-/**
- * A result recorded while signed out (or before the account existed) posts
- * the moment the account is there: queue flush on every guest → authed
- * transition, plus a fresh read of the server's list.
- */
-// Guarded like lib/ai/use-ai-status.ts: component tests stand in a bare selector
-// for `useAuth`, which has no `subscribe`.
-if (typeof useAuth.subscribe === 'function') {
-  useAuth.subscribe((state, prev) => {
-    if (state.status !== 'authed' || prev.status === 'authed') return;
-    const play = usePlayStore.getState();
-    void play
-      .flushPendingResults()
-      .then(() => play.loadHistory())
-      .catch(() => {});
-  });
-}
+/** A game recorded signed out posts once sync settles the device on the
+ *  account that signed in (E1125), never at the sign-in itself: until then it
+ *  may be the last account's, which the owner-mismatch wipe deletes. */
+onSettledOwner(() => {
+  if (!ownsDevice()) return;
+  const play = usePlayStore.getState();
+  void play
+    .flushPendingResults()
+    .then(() => play.loadHistory())
+    .catch(() => {});
+});
 
 // ── Per-deck win/loss aggregation ───────────────────────────────────────────
 

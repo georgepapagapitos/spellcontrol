@@ -35,6 +35,15 @@ export function isStale(captured: number): boolean {
   return captured !== epoch || locked || isForeignSession();
 }
 
+/**
+ * `isStale` without the lock: a wipe since `captured`, or another tab took
+ * the device over. For the one read that must run while a lock is still on,
+ * `startSync` rebuilding the stores before it lifts the lock.
+ */
+export function isWiped(captured: number): boolean {
+  return captured !== epoch || isForeignSession();
+}
+
 export function lockWrites(): void {
   locked = true;
   epoch++;

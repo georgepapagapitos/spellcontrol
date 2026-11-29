@@ -319,9 +319,9 @@ describe('two tabs locked after the session expired (E1125)', () => {
     await t1.estore.putMany('binder', [
       { id: 'b-unsaved', data: { id: 'b-unsaved' }, rev: 0, deletedAt: null },
     ]);
-    await expect(t1.as().hydrateLocal()).resolves.toEqual({ unsynced: 1 });
+    await expect(t1.as().hydrateLocal()).resolves.toEqual({ unsynced: 1, games: 0 });
     const t2 = await tab();
-    await expect(t2.as().hydrateLocal()).resolves.toEqual({ unsynced: 1 });
+    await expect(t2.as().hydrateLocal()).resolves.toEqual({ unsynced: 1, games: 0 });
     return [t1, t2];
   }
 
@@ -413,5 +413,91 @@ describe('a session check that raced a same-account sign-in in another tab (E112
     await locked.as().startSync('A');
     await expect(late.as().hydrateLocal(checkpoint)).resolves.toBe('recheck');
     expect(localStorage.getItem('spellcontrol-session-locked')).toBeNull();
+  });
+});
+
+/** What a tab on a build from before stamps does to the copies: its clears
+ *  take a store's copy with them and write none back. */
+function dropStampCopies(stores: string[]): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open('spellcontrol-sync');
+    req.onsuccess = () => {
+      const db = req.result;
+      const tx = db.transaction(stores, 'readwrite');
+      for (const s of stores) tx.objectStore(s).delete('\u0000device-session');
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onerror = () => reject(tx.error);
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+
+/** Overwrite one store's copy, as a divergent older copy would read. */
+function putStampCopy(store: string, stamp: string, at: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open('spellcontrol-sync');
+    req.onsuccess = () => {
+      const db = req.result;
+      const tx = db.transaction(store, 'readwrite');
+      tx.objectStore(store).put({
+        id: '\u0000device-session',
+        data: null,
+        rev: 0,
+        deletedAt: 1,
+        stamp,
+        at,
+      });
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onerror = () => reject(tx.error);
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+
+describe('stamp copies that disagree, during a rollout (review of #3267)', () => {
+  async function writesEverywhere(t: Tab, suffix: string) {
+    await t.as().recordUpsert('deck', `d-${suffix}`, { id: `d-${suffix}`, cards: [] });
+    await t.as().recordUpsert('card', `c-${suffix}`, { copyId: `c-${suffix}` }, 'imp');
+    await t.as().recordUpsert('binder', `b-${suffix}`, { id: `b-${suffix}` });
+  }
+
+  it("an old build's Clear collection (three copies gone): no tab reloads, and a new tab heals them", async () => {
+    vi.stubGlobal('BroadcastChannel', undefined);
+    const [t1] = await twoTabsSignedInAsA();
+    await dropStampCopies(['cards', 'imports', 'lists']);
+    await writesEverywhere(t1, '1');
+    const fresh = await tab();
+    await fresh.as().startSync('A');
+    await writesEverywhere(fresh, '2');
+    await writesEverywhere(t1, '3');
+    expect(reload).not.toHaveBeenCalled();
+    expect(liveOnServer('A')).toEqual(['b-1', 'b-2', 'b-3', 'b-a1']);
+  });
+
+  it("an old build's sign-out wipe (every copy gone): no tab reloads, a new tab boots and writes", async () => {
+    vi.stubGlobal('BroadcastChannel', undefined);
+    const [t1] = await twoTabsSignedInAsA();
+    await dropStampCopies(['imports', 'cards', 'binders', 'decks', 'games', 'lists', 'cubes']);
+    await writesEverywhere(t1, '1');
+    const fresh = await tab();
+    await fresh.as().startSync('A');
+    await writesEverywhere(fresh, '2');
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('a boot finding an older copy in one store keeps the newest everywhere, and writes go through', async () => {
+    vi.stubGlobal('BroadcastChannel', undefined);
+    await twoTabsSignedInAsA();
+    await putStampCopy('cards', 'an-older-stamp', 1);
+    const fresh = await tab();
+    await fresh.as().startSync('A');
+    await writesEverywhere(fresh, '2');
+    expect(reload).not.toHaveBeenCalled();
   });
 });

@@ -821,31 +821,51 @@ reasoning that picked each over its alternatives:
   - `SignOutPanel` holds the screen with "Your session ended" and offers
     **Sign in** (primary, focused, carrying `returnTo`) and **Clear this
     device** (danger, "Clearing…" while it runs). It can't be dismissed.
-  - With changes the account doesn't have yet, it names them ("3 changes on
-    this device haven't reached your account. Sign in again to save them.")
-    and says what deletes them: clearing this device, or signing in to a
-    different account. A game waiting to post counts as one.
+  - With changes the account doesn't have yet, it names them in plain
+    words ("3 changes on this device haven't reached your account. Sign in
+    again to save them.") and says what deletes them: clearing this device,
+    or signing in to a different account. A game played offline that is
+    still waiting to post is named as one ("2 changes and 1 game played
+    offline…"). The sign-out ask names games the same way, after first trying
+    to post them in its save wait.
   - With none, it says only "Sign in again to see your collection on this
     device, or clear this device to remove your account's data from it." It
     never mentions unsaved work.
   - When the count can't be read it names no number, as the sign-out ask
     does.
+  - Signing back in restores everything. The rows come back from the device
+    before any write is let through, so nothing can diff an empty view against
+    them. The games waiting to post go only once sync has settled the device
+    on the account that signed in; a different account's sign-in deletes them
+    instead, and they never post as theirs.
 
-  **The account is held back from the first frame.** From the render in
-  which a tab becomes a guest, no page shows until its guest hydrate has
-  resolved: a loader if the device is a guest's own, nothing if an owner key
-  or the lock marker says its rows are an account's. Header counts and the
-  active-game dot follow the same rule (`guestViewOf`). The lock dialog
-  arrives a moment later. A mid-session re-check leaves the stores full, so
-  without this the page showed the account to the guest for that moment.
+  **The account is held back from the first frame, and never behind a blank
+  screen.** A guest on their own device (no owner key, no lock marker) sees
+  the page at once, as always: render first, load in the background. On a
+  device whose rows are an account's (from the render in which a tab becomes
+  a guest), no page shows; a loader holds the slot until the guest hydrate
+  answers, and then a dialog always does. If the hydrate throws or hasn't
+  answered after 10 seconds, it is the session-ended dialog with no count. If
+  the markers stay but there is nothing to sign in to save (a wipe that
+  keeps failing), it is "This device wasn't cleared" with **Reload** and
+  **Clear this device**. Signed in on a device that still holds another
+  account's rows, the page waits until sync's owner-mismatch wipe has run.
+  Header counts and the active-game dot follow the same rule
+  (`guestViewOf`).
+
+  Public pages (a shared deck, a profile, the bracket checker) are held back
+  on a locked device too. The lock dialog can't be dismissed, so a page
+  behind it could never be used, and holding back every page keeps the rule
+  simple enough to check. A first-time visitor's device has no markers, so
+  public pages render at once for them.
 
   What deletes: only **Clear this device**, or a different account signing
   in. A clear that doesn't finish leaves the device to finish it on the next
   load or sign-in, so the dialog turns into "This device wasn't cleared",
-  stops offering to save, and offers **Reload**. A sign-in in any tab, even
-  after a full page load such as Continue with Google, lifts the lock in
-  every other tab, which reload. A tab whose lock was lifted elsewhere never
-  clears.
+  stops offering to sign in, and offers **Reload** and Clear again. A sign-in
+  in any tab, even after a full page load such as Continue with Google, lifts
+  the lock in every other tab, which reload. A tab whose lock was lifted
+  elsewhere never clears.
 
 - **The AI row appears only when the backend offers AI.** `YouPage` fetches
   the status once for both the row (On/Off) and the section, and hands it to

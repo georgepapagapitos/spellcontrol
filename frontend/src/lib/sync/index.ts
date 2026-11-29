@@ -13,7 +13,8 @@ import {
 import * as queue from './mutation-queue';
 import * as estore from './entity-store';
 import { isWipePending, wipePersistent } from './local-wipe';
-import { areWritesLocked, bumpWipeEpoch, currentWipeEpoch, isStale } from './wipe-epoch';
+import { areWritesLocked, bumpWipeEpoch, currentWipeEpoch, isStale, isWiped } from './wipe-epoch';
+import { setSettledOwner } from './settled-owner';
 import { lockWrites, unlockWrites } from './wipe-epoch';
 import { announceDeviceSession, isForeignSession, rotateDeviceSession } from './device-session';
 import { markForeignSession } from './device-session';
@@ -22,7 +23,15 @@ import { clearLockMark, isLockMarked, markLock } from './session-lock';
 import { migrateLegacyCubesWith } from './legacy-cubes';
 import { noteSessionRejected } from './session-rejected';
 import type { EntityKind } from './entity-store';
-import { applyPrices, setPrices, priceKey } from '@/lib/collection/card-prices';
+import { applyPrices } from '@/lib/collection/card-prices';
+import {
+  baseRevFor,
+  cardGroupIdentity,
+  cardGroupKeyStr,
+  seedCardPrices,
+  stripCardPrice,
+  type EnrichedCardish,
+} from './card-rows';
 import { freshenCollectionImages, freshenDeckImages } from '@/lib/cards/card-image-versions';
 import { remapAllAllocations } from '@/lib/cube/remap-cube-allocations';
 import { toast } from '@/store/toasts';
@@ -34,50 +43,6 @@ import type { Deck } from '@/store/decks';
 import { offlineSavedLine } from '@/lib/util/shared-copy';
 
 /**
- * Card shape as far as the sync layer cares: an id (copyId) + optional importId,
- * plus scryfallId + the price fields we strip before a card ever becomes a
- * synced row. Prices are global reference data held device-locally (see
- * card-prices.ts), so they must never enter the sync queue / IDB-synced row —
- * otherwise a daily price refresh re-pushes the whole collection.
- */
-type EnrichedCardish = {
-  copyId: string;
-  importId?: string;
-  scryfallId?: string;
-  finish?: string;
-  purchasePrice?: number;
-  pricedAt?: number;
-};
-
-/** Return a copy of a card's data with the device-local price fields removed. */
-function stripCardPrice<T extends { purchasePrice?: number; pricedAt?: number }>(
-  card: T
-): Omit<T, 'purchasePrice' | 'pricedAt'> {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { purchasePrice, pricedAt, ...rest } = card;
-  return rest;
-}
-
-function baseRevFor(row: estore.StoredRow | undefined): number {
-  if (!row) return 0;
-  return row.syncedRev ?? (row.rev > 0 ? row.rev : 0);
-}
-
-/**
- * Card-only (E129): a row's printing+finish identity, used to detect a
- * cross-device cardinality change (add/delete) for the same printing before
- * committing it — see buildOutbound. `finish` defaults to 'nonfoil' for the
- * rare pre-finish-field row.
- */
-function cardGroupIdentity(data: unknown): queue.CardGroup | undefined {
-  const d = data as { scryfallId?: string; finish?: string } | null;
-  return d?.scryfallId ? { scryfallId: d.scryfallId, finish: d.finish ?? 'nonfoil' } : undefined;
-}
-function cardGroupKeyStr(g: queue.CardGroup): string {
-  return `${g.scryfallId}::${g.finish}`;
-}
-
-/**
  * Whether a mutation should go to the durable IDB outbox + debounced drain
  * (vs. immediate server write-through). True for a not-yet-signed-in guest —
  * their local edits must persist and promote to the server on sign-in (the
@@ -87,31 +52,6 @@ function cardGroupKeyStr(g: queue.CardGroup): string {
  */
 function shouldQueueLocally(): boolean {
   return !currentOwnerId;
-}
-
-/**
- * Seed the device-local price cache from cards about to be persisted, BEFORE
- * their price is stripped for the synced row. This is the single chokepoint that
- * keeps every card-entry path (import, add, move-from-list, restore, …) showing
- * the right price after a reload — otherwise a freshly added card's price would
- * be stripped from the synced row with no device-local copy, and read $0 on the
- * next hydrate. Only positive prices are seeded: a placeholder $0 (e.g. a
- * cache-miss card from a prior hydrate) must stay unseeded so it keeps counting
- * as stale and gets a real price on the next refresh, rather than freezing at $0.
- */
-function seedCardPrices(cards: ReadonlyArray<EnrichedCardish>): void {
-  const entries: Record<string, { usd: number; pricedAt: number }> = {};
-  for (const c of cards) {
-    if (c.scryfallId && typeof c.purchasePrice === 'number' && c.purchasePrice > 0) {
-      // Key by printing+finish so a foil copy's price doesn't overwrite the
-      // non-foil entry for the same printing (and vice versa).
-      entries[priceKey(c.scryfallId, c.finish)] = {
-        usd: c.purchasePrice,
-        pricedAt: c.pricedAt ?? Date.now(),
-      };
-    }
-  }
-  setPrices(entries);
 }
 
 /**
@@ -269,10 +209,15 @@ export async function countPendingNow(): Promise<number> {
  */
 export async function countUnsavedOnDevice(): Promise<number> {
   const rows = Math.max(await countPendingNow(), await estore.countLocalOnly());
-  // Games finished offline wait on the device to post at the next sign-in,
-  // and a wipe drops them too (E1125).
+  return rows + (await countPendingGames());
+}
+/**
+ * Games finished offline that wait on the device to post at the next sign-in
+ * (E1125). A wipe drops them too, so they count as unsaved.
+ */
+export async function countPendingGames(): Promise<number> {
   const { usePlayStore } = await import('@/store/play');
-  return rows + usePlayStore.getState().pendingResults.length;
+  return usePlayStore.getState().pendingResults.length;
 }
 /**
  * True while a web push is in flight. Its rows aren't in this tab's count
@@ -401,8 +346,8 @@ function saveOwner(id: string): boolean {
     return false;
   }
 }
-/** True when the device's rows belong to an account (an owner key is set). */
-export const hasDeviceOwner = (): boolean => loadOwner() !== null;
+/** The account the device's rows belong to (the owner key), or null. */
+export const deviceOwnerId = (): string | null => loadOwner();
 /**
  * Who holds the device's rows, and since which hand-over: read before a
  * session check goes out, so the guest hydrate it leads to can tell whether
@@ -426,6 +371,8 @@ function clearOwner(): void {
 export interface SessionLock {
   /** How many, or null when the count couldn't be read. */
   unsynced: number | null;
+  /** How many of them are games played offline, waiting to post. */
+  games: number;
 }
 
 /**
@@ -461,6 +408,7 @@ export async function hydrateLocal(checkpoint?: string): Promise<LocalHydrate> {
     // cleared, signing in to another account would wipe the guest's work.
     clearCursor();
     clearOwner();
+    clearLockMark();
     await resetInMemoryStores();
   }
   // An owner with nobody signed in: that account's session ended on the
@@ -469,7 +417,9 @@ export async function hydrateLocal(checkpoint?: string): Promise<LocalHydrate> {
   // meanwhile, so the check is stale, and a lock now would offer to clear
   // what that sign-in just adopted.
   if (loadOwner()) {
-    if (checkpoint !== undefined && checkpoint !== (await deviceCheckpoint())) return 'recheck';
+    // A checkpoint that can't be read now proves nothing: lock as usual.
+    const now = await deviceCheckpoint().catch(() => checkpoint);
+    if (checkpoint !== undefined && checkpoint !== now) return 'recheck';
     return lockEndedSession();
   }
   loadCursor();
@@ -496,26 +446,37 @@ async function lockEndedSession(): Promise<SessionLock> {
   emit();
   await hideAccountStores();
   let unsynced: number | null;
+  let games = 0;
   try {
+    games = await countPendingGames();
     unsynced = await countUnsavedOnDevice();
   } catch {
     unsynced = null;
   }
-  return { unsynced };
+  return { unsynced, games };
 }
 
 /**
  * "Clear this device" from the expired-session lock. Only while the lock
- * still stands: a sign-in in another tab (even after a full page load) lifts
- * it and hands the device over, and then this tab reloads instead of
- * deleting rows that are no longer locked.
+ * still stands (marked on the device, or held in this tab if the marker
+ * couldn't be written): a sign-in in another tab, even after a full page
+ * load, lifts it and hands the device over, and then this tab reloads instead
+ * of deleting rows that are no longer locked. False means reloading.
  */
 export async function clearLockedDevice(): Promise<boolean> {
-  if (!isLockMarked() || !(await estore.confirmDeviceSession())) {
+  // A wipe still owed (a sign-out's, or a clear's) can always be retried.
+  const locked = isLockMarked() || areWritesLocked() || isWipePending();
+  if (!locked || !(await estore.confirmDeviceSession())) {
     markForeignSession();
     return false;
   }
-  await stopSyncAndWipeLocal();
+  try {
+    await stopSyncAndWipeLocal();
+  } catch (err) {
+    // Found foreign partway: nothing was cleared and the tab is reloading.
+    if (isForeignSession()) return false;
+    throw err;
+  }
   return true;
 }
 
@@ -546,6 +507,9 @@ export async function startSync(userId?: string): Promise<void> {
         // sync-error path so loaders stop, and keep the old owner key so the
         // next start tries again. local-wipe's notice says what to do.
         logger.error('[sync] could not clear the last account off this device:', err);
+        // The wipe still emptied the stores (games waiting to post included):
+        // nothing of the last account is left to show or send.
+        setSettledOwner(userId);
         pullError = true;
         recomputeError();
         syncedState = 'idle';
@@ -553,9 +517,9 @@ export async function startSync(userId?: string): Promise<void> {
         throw err;
       }
     }
-    unlockWrites();
     const ownerSaved = saveOwner(userId);
     currentOwnerId = userId;
+    setSettledOwner(userId);
     // The device's rows change hands (a guest's, or a locked session's), so
     // every other tab's view of them is stale (device-session.ts). Not when
     // the owner key can't be written: every boot would then read "no owner",
@@ -565,11 +529,14 @@ export async function startSync(userId?: string): Promise<void> {
     }
     clearLockMark();
   }
-  const epoch = currentWipeEpoch();
-
   loadCursor();
   await estore.deleteLegacyDatabasesOnce();
-  await rehydrateStoresFromIdb();
+  // A lock stays on until the stores hold the account again: the hidden
+  // stores are empty, and a write diffed against them would tombstone every
+  // row (E1125). The read itself is let through the lock.
+  await rehydrateStoresFromIdb(currentWipeEpoch(), true);
+  unlockWrites();
+  const epoch = currentWipeEpoch();
   attachLifecycleListeners();
   await refreshPending();
 
@@ -651,6 +618,7 @@ async function handOverDevice(stamp: string): Promise<void> {
 /** The driver's per-session state, back to signed out. */
 function resetDriverState(): void {
   currentOwnerId = null;
+  setSettledOwner(null);
   lastSyncedAt = null;
   pendingCount = 0;
   pushError = false;
@@ -1980,8 +1948,13 @@ function liveData(rows: estore.StoredRow[]): AnyRecord[] {
  * module for the persist helpers).
  */
 /** `epoch`: the caller's captured generation, so a stale caller hydrates nothing. */
-async function rehydrateStoresFromIdb(epoch = currentWipeEpoch()): Promise<void> {
-  if (isStale(epoch)) return;
+async function rehydrateStoresFromIdb(
+  epoch = currentWipeEpoch(),
+  throughLock = false
+): Promise<void> {
+  // `throughLock`: startSync's read while an expired session's lock is still on.
+  const stale = () => (throughLock ? isWiped(epoch) : isStale(epoch));
+  if (stale()) return;
   // One-time: fold any pre-sync localStorage cubes into IDB BEFORE we read it,
   // so they're part of the hydrated set (no flash, and guests — who have no pull
   // to restore them — don't lose them). Idempotent + self-disabling.
@@ -2043,7 +2016,7 @@ async function rehydrateStoresFromIdb(epoch = currentWipeEpoch()): Promise<void>
   const { useDecksStore } = await import('@/store/decks');
   const { useCubeStore } = await import('@/store/cube');
   // A wipe ran while the rows were read: they belong to the last account.
-  if (isStale(epoch)) return;
+  if (stale()) return;
 
   setApplyingServer(true);
   try {

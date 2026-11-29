@@ -19,7 +19,12 @@
 import { openDB, type IDBPDatabase } from 'idb';
 import { openWithoutBfcache } from '@/lib/util/idb-open';
 import { logger } from '@/lib/util/logger';
-import { acceptStamp, isForeignSession, NO_STAMP, setDeviceSessionCheck } from './device-session';
+import {
+  acceptStamps,
+  hasAdoptedStamps,
+  isForeignSession,
+  setDeviceSessionCheck,
+} from './device-session';
 
 const DB_NAME = 'spellcontrol-sync';
 const DB_VERSION = 2;
@@ -105,9 +110,14 @@ function storeName(kind: EntityKind): string {
  * store carries its own copy as a tombstone-shaped row, so a row write checks
  * the stamp inside its own single-store transaction (no extra store in its
  * scope, so a big card import never queues a deck save behind it), and every
- * live-row read, count and unsynced scan already skips it. All copies are
- * written in one transaction over every store, so they never disagree. A
- * separate object store would need a database version bump, and a tab still
+ * live-row read, count and unsynced scan already skips it. This build writes
+ * every copy in one transaction, but copies can still go missing: a tab on a
+ * build from before stamps clears a store (Clear collection clears three,
+ * sign-out clears all) without writing one back. So a missing copy says
+ * nothing, only a present copy this tab never held marks it foreign, and boot
+ * puts the newest copy back into every store (`adoptAtBoot`).
+ *
+ * A separate object store would need a database version bump, and a tab still
  * running the previous build never closes its connection, so the new build's
  * open would hang until that tab closed (the E588 failure mode).
  */
@@ -120,23 +130,35 @@ interface StampRow {
   rev: 0;
   deletedAt: 1;
   stamp: string;
+  /** When the hand-over wrote it: boot keeps the newest when copies differ. */
+  at: number;
 }
 
-function stampRow(stamp: string): StampRow {
-  return { id: STAMP_ID, data: null, rev: 0, deletedAt: 1, stamp };
+function stampRow(stamp: string, at = Date.now()): StampRow {
+  return { id: STAMP_ID, data: null, rev: 0, deletedAt: 1, stamp, at };
+}
+
+interface StoreSource {
+  objectStore(name: string): { get(key: string): Promise<unknown> };
+}
+
+/** The stamp copies present in `names`, newest first. */
+async function readCopies(tx: StoreSource, names: string[]): Promise<StampRow[]> {
+  const rows = await Promise.all(names.map((n) => tx.objectStore(n).get(STAMP_ID)));
+  return (rows.filter(Boolean) as StampRow[]).sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
 }
 
 /**
  * A readwrite transaction over `names` that has already checked the stamp
- * inside itself. Null, with the transaction aborted and this tab marked
+ * copies inside itself. Null, with the transaction aborted and this tab marked
  * foreign, when another tab has handed the device over: nothing this tab
  * writes from then on can land, even if its message hasn't arrived.
  */
 async function gatedTx(names: string[]) {
   const db = await getDB();
   const tx = db.transaction(names, 'readwrite');
-  const row = (await tx.objectStore(names[0]).get(STAMP_ID)) as StampRow | undefined;
-  if (acceptStamp(row?.stamp ?? NO_STAMP)) return { tx, stamp: row?.stamp };
+  const copies = await readCopies(tx, names);
+  if (acceptStamps(copies.map((c) => c.stamp))) return { tx, newest: copies[0] };
   tx.abort();
   await tx.done.catch(() => {});
   logger.warn('[entity-store] another tab signed this device in or out; write skipped');
@@ -144,37 +166,61 @@ async function gatedTx(names: string[]) {
 }
 
 /**
- * Store a sign-in's new stamp in every store, only if the stored one is still
- * this tab's (compare and set). False when another tab handed the device over
+ * Store a sign-in's new stamp in every store, only if no copy is another
+ * tab's (compare and set). False when another tab handed the device over
  * first: this tab is foreign then, and its own hand-over never happened.
  */
 export async function stampDeviceSession(stamp: string): Promise<boolean> {
   const gated = await gatedTx(ALL_STORES);
   if (!gated) return false;
-  await Promise.all(ALL_STORES.map((n) => gated.tx.objectStore(n).put(stampRow(stamp))));
+  const row = stampRow(stamp);
+  await Promise.all(ALL_STORES.map((n) => gated.tx.objectStore(n).put(row)));
   await gated.tx.done;
   return true;
 }
 
-/** The stored stamp, read only: nothing is adopted or compared. */
+/** The newest stored stamp, read only: nothing is adopted or compared. */
 export async function readDeviceStamp(): Promise<string> {
   const db = await getDB();
-  return ((await db.get(ALL_STORES[0], STAMP_ID)) as StampRow | undefined)?.stamp ?? NO_STAMP;
+  const copies = await readCopies(db.transaction(ALL_STORES, 'readonly'), ALL_STORES);
+  return copies[0]?.stamp ?? '';
 }
 
 /**
- * Check the stored stamp against this tab (see `acceptStamp`). False means
- * another tab handed the device over and this one is reloading. A stamp that
- * can't be read proves nothing either way, so it counts as unchanged.
+ * Boot: adopt the newest copy, and put it back into every store that lacks
+ * it or holds an older one, in one transaction, so every later write of this
+ * tab and of the others finds the same stamp.
+ */
+async function adoptAtBoot(): Promise<boolean> {
+  const db = await getDB();
+  const tx = db.transaction(ALL_STORES, 'readwrite');
+  const copies = await readCopies(tx, ALL_STORES);
+  const newest = copies[0];
+  if (
+    newest &&
+    (copies.length < ALL_STORES.length || copies.some((c) => c.stamp !== newest.stamp))
+  ) {
+    await Promise.all(ALL_STORES.map((n) => tx.objectStore(n).put(newest)));
+  }
+  await tx.done;
+  return acceptStamps(newest ? [newest.stamp] : []);
+}
+
+/**
+ * Check the stored stamps against this tab (see `acceptStamps`); the first
+ * call adopts them. False means another tab handed the device over and this
+ * one is reloading. Stamps that can't be read prove nothing either way, so
+ * they count as unchanged.
  */
 export async function confirmDeviceSession(): Promise<boolean> {
-  let stamp: string;
   try {
-    stamp = await readDeviceStamp();
+    if (!hasAdoptedStamps()) return await adoptAtBoot();
+    const db = await getDB();
+    const copies = await readCopies(db.transaction(ALL_STORES, 'readonly'), ALL_STORES);
+    return acceptStamps(copies.map((c) => c.stamp));
   } catch {
     return !isForeignSession();
   }
-  return acceptStamp(stamp);
 }
 
 setDeviceSessionCheck(() => void confirmDeviceSession());
@@ -287,12 +333,11 @@ export async function wipeKinds(kinds: EntityKind[]): Promise<void> {
   const names = kinds.map(storeName);
   const gated = await gatedTx(names);
   if (!gated) return;
-  const { tx, stamp } = gated;
+  const { tx, newest } = gated;
   await Promise.all(names.map((n) => tx.objectStore(n).clear()));
-  // The clear took each store's copy of the stamp with it.
-  if (stamp !== undefined) {
-    await Promise.all(names.map((n) => tx.objectStore(n).put(stampRow(stamp))));
-  }
+  // The clear took each store's copy of the stamp with it: put back the one
+  // that was there (none stays none).
+  if (newest) await Promise.all(names.map((n) => tx.objectStore(n).put(newest)));
   await tx.done;
 }
 
@@ -308,10 +353,8 @@ export async function wipeAll(stamp?: string): Promise<void> {
   if (!gated) throw new Error('[entity-store] wipe skipped: another tab owns this device now');
   const { tx } = gated;
   await Promise.all(ALL_STORES.map((n) => tx.objectStore(n).clear()));
-  const next = stamp ?? gated.stamp;
-  if (next !== undefined) {
-    await Promise.all(ALL_STORES.map((n) => tx.objectStore(n).put(stampRow(next))));
-  }
+  const next = stamp !== undefined ? stampRow(stamp) : gated.newest;
+  if (next) await Promise.all(ALL_STORES.map((n) => tx.objectStore(n).put(next)));
   await tx.done;
 }
 

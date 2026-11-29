@@ -30,7 +30,8 @@ import {
 import { pullSync, pushSync } from '@/lib/account/auth-api';
 import * as estore from './entity-store';
 import * as queue from './mutation-queue';
-import { _resetDeviceSessionForTests } from './device-session';
+import { _resetDeviceSessionForTests, markForeignSession } from './device-session';
+import { setApplyingServer } from './applying-server';
 import { getValueHistory, recordValueSnapshot } from '@/lib/collection/value-history';
 import { useCollectionStore } from '@/store/collection';
 import { useCubeStore } from '@/store/cube';
@@ -87,9 +88,11 @@ async function endedSessionOf(user: string, rows: estore.StoredRow[]): Promise<v
 describe('a guest boot on a device whose session ended on the server', () => {
   it('with nothing unsaved, still deletes nothing: it locks, keeps everything, shows nothing', async () => {
     await endedSessionOf('user-a', [synced('b-1')]);
-    await expect(hydrateLocal()).resolves.toEqual({ unsynced: 0 });
+    await expect(hydrateLocal()).resolves.toEqual({ unsynced: 0, games: 0 });
     expect(shownBinders()).toEqual([]);
-    expect(useCollectionStore.getState().hydrating).toBe(false);
+    // Not loaded, never "loaded and empty": nothing that waits for the
+    // collection may diff this empty view against the device.
+    expect(useCollectionStore.getState().hydrating).toBe(true);
     expect(await liveBinders()).toEqual(['b-1']);
     expect(localStorage.getItem(OWNER_KEY)).toBe('user-a');
     expect(localStorage.getItem(LOCK_KEY)).not.toBeNull();
@@ -97,14 +100,14 @@ describe('a guest boot on a device whose session ended on the server', () => {
 
   it('with unsaved changes, says how many', async () => {
     await endedSessionOf('user-a', [synced('b-1'), unsaved('b-2'), unsaved('b-3')]);
-    await expect(hydrateLocal()).resolves.toEqual({ unsynced: 2 });
+    await expect(hydrateLocal()).resolves.toEqual({ unsynced: 2, games: 0 });
     expect(await liveBinders()).toEqual(['b-1', 'b-2', 'b-3']);
   });
 
-  it('counts a game waiting to post as unsaved', async () => {
+  it('counts a game waiting to post as unsaved, and says it is a game', async () => {
     await endedSessionOf('user-a', [synced('b-1')]);
     usePlayStore.setState({ pendingResults: [PENDING_GAME] });
-    await expect(hydrateLocal()).resolves.toEqual({ unsynced: 1 });
+    await expect(hydrateLocal()).resolves.toEqual({ unsynced: 1, games: 1 });
   });
 
   it("keeps the device's own data, and the same account signing back in gets everything back", async () => {
@@ -112,7 +115,11 @@ describe('a guest boot on a device whose session ended on the server', () => {
     await recordValueSnapshot(120, Date.UTC(2026, 10, 1));
     usePlayStore.setState({ pendingResults: [PENDING_GAME] });
     const playBefore = localStorage.getItem('mtg-play');
+    // The account's cube, synced and on screen before the session ended.
+    await estore.putMany('cube', [synced('cube-1')]);
+    setApplyingServer(true);
     useCubeStore.setState({ saved: [{ id: 'cube-1' }] } as never);
+    setApplyingServer(false);
     await hydrateLocal();
     // Hidden, never overwritten: the play store's persisted copy is untouched.
     expect(useCubeStore.getState().saved).toEqual([]);
@@ -121,6 +128,7 @@ describe('a guest boot on a device whose session ended on the server', () => {
     await startSync('user-a');
     expect(pushedIds()).toEqual(['b-2']);
     expect(shownBinders().sort()).toEqual(['b-1', 'b-2']);
+    expect(useCubeStore.getState().saved.map((c) => c.id)).toEqual(['cube-1']);
     expect(usePlayStore.getState().pendingResults).toEqual([PENDING_GAME]);
     expect(await getValueHistory()).toHaveLength(1);
     expect(localStorage.getItem(LOCK_KEY)).toBeNull();
@@ -146,13 +154,16 @@ describe('a guest boot on a device whose session ended on the server', () => {
 
   it('an unchanged checkpoint locks as usual', async () => {
     await endedSessionOf('user-a', [synced('b-1')]);
-    await expect(hydrateLocal(await deviceCheckpoint())).resolves.toEqual({ unsynced: 0 });
+    await expect(hydrateLocal(await deviceCheckpoint())).resolves.toEqual({
+      unsynced: 0,
+      games: 0,
+    });
   });
 
   it('a count that cannot be read still locks', async () => {
     await endedSessionOf('user-a', [synced('b-1')]);
     vi.spyOn(estore, 'countLocalOnly').mockRejectedValueOnce(new Error('IDB blocked'));
-    await expect(hydrateLocal()).resolves.toEqual({ unsynced: null });
+    await expect(hydrateLocal()).resolves.toEqual({ unsynced: null, games: 0 });
     expect(await estore.getAllLive('binder')).toHaveLength(1);
   });
 
@@ -177,14 +188,74 @@ describe('a guest boot on a device whose session ended on the server', () => {
     expect(await queue.size()).toBe(1);
   });
 
-  it('Clear this device after someone signed in elsewhere deletes nothing and reloads', async () => {
+  it('Clear this device works off the lock in memory when the marker could not be written', async () => {
     await endedSessionOf('user-a', [unsaved('b-2')]);
     await hydrateLocal();
-    // Another tab's sign-in lifted the lock (even after a full page load).
+    // localStorage refused the marker (full): the tab still knows it locked.
     localStorage.removeItem(LOCK_KEY);
+    await expect(clearLockedDevice()).resolves.toBe(true);
+    expect(await liveBinders()).toEqual([]);
+    expect(reload).not.toHaveBeenCalled();
+  });
+});
+
+describe('the same tab signing back in after a lock (review of #3267)', () => {
+  it('no write diffs the hidden empty view against the device before the stores are rebuilt', async () => {
+    await endedSessionOf('user-a', [synced('b-1'), synced('b-2'), unsaved('b-3')]);
+    await hydrateLocal();
+    // The sign-in starts; its rebuild of the stores is still reading (slow
+    // on a big collection).
+    let release: (() => void) | undefined;
+    let binderReads = 0;
+    const realGetAllLive = estore.getAllLive;
+    vi.spyOn(estore, 'getAllLive').mockImplementation(async (kind) => {
+      if (kind === 'binder' && binderReads++ === 0) {
+        await new Promise<void>((r) => (release = r));
+      }
+      return realGetAllLive(kind);
+    });
+    const signIn = startSync('user-a');
+    await vi.waitFor(() => expect(release).toBeDefined());
+    // Anything that writes now (a card add, the trade sweep) sees empty stores.
+    expect(useCollectionStore.getState().hydrating).toBe(true);
+    await persistBindersState([{ id: 'b-new' }]);
+    release!();
+    await signIn;
+    expect(await liveBinders()).toEqual(['b-1', 'b-2', 'b-3']);
+    const deleted = mockPush.mock.calls.flatMap((c) =>
+      (c[0] as { deletions: Array<{ id: string }> }).deletions.map((d) => d.id)
+    );
+    expect(deleted).toEqual([]);
+    expect(shownBinders().sort()).toEqual(['b-1', 'b-2', 'b-3']);
+    expect(useCollectionStore.getState().hydrating).toBe(false);
+  });
+});
+
+describe('a clear that did not finish, then Reload (review of #3267)', () => {
+  it('the retry on the next load clears the lock marker with the rest, so the guest app shows', async () => {
+    await endedSessionOf('user-a', [unsaved('b-2')]);
+    await hydrateLocal();
+    // Clear this device failed part-way: the marker that owes a wipe is set,
+    // the owner and the lock marker are still there.
+    vi.spyOn(estore, 'wipeAll').mockRejectedValueOnce(new Error('IDB blocked'));
+    await expect(clearLockedDevice()).rejects.toThrow();
+    expect(localStorage.getItem(LOCK_KEY)).not.toBeNull();
+    // Reload: the guest hydrate retries the wipe first, and it succeeds.
+    await expect(hydrateLocal()).resolves.toBeNull();
+    expect(localStorage.getItem(OWNER_KEY)).toBeNull();
+    expect(localStorage.getItem(LOCK_KEY)).toBeNull();
+    expect(await estore.getAllLive('binder')).toEqual([]);
+  });
+
+  it('a clear that finds another tab took the device over partway reports reloading, not failure', async () => {
+    await endedSessionOf('user-a', [unsaved('b-2')]);
+    await hydrateLocal();
+    vi.spyOn(estore, 'wipeAll').mockImplementationOnce(async () => {
+      markForeignSession();
+      throw new Error('[entity-store] wipe skipped: another tab owns this device now');
+    });
     await expect(clearLockedDevice()).resolves.toBe(false);
     expect(await liveBinders()).toEqual(['b-2']);
-    expect(reload).toHaveBeenCalledTimes(1);
   });
 });
 

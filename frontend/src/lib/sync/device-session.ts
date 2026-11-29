@@ -32,9 +32,6 @@ const CHANNEL_NAME = 'spellcontrol-device-session';
 /** Written on every announcement; its storage event is the fallback signal. */
 const ANNOUNCE_KEY = 'spellcontrol-device-session';
 
-/** The stamp a device that never handed over has (none stored). */
-export const NO_STAMP = '';
-
 /** Every token this tab has held. Old ones stay valid while a hand-over lands. */
 const held = new Set<string>();
 let adopted = false;
@@ -67,21 +64,30 @@ export function markForeignSession(): void {
 }
 
 /**
- * Compare the stored stamp with what this tab holds. The first stamp a tab
- * sees is adopted. Returns false, and marks the tab foreign, for a stamp this
- * tab never held.
+ * Compare the stamp copies a transaction found with what this tab holds.
+ * Every store keeps its own copy (`entity-store`), and a copy can be missing:
+ * a fresh device, or a tab on a build from before stamps cleared a store. A
+ * missing copy says nothing, so only the copies that are there are passed.
+ * The first copies a tab sees are adopted. After that, a present copy this tab
+ * never held is the one sign that another tab handed the device over: it
+ * returns false and marks the tab foreign.
  */
-export function acceptStamp(stamp: string): boolean {
+export function acceptStamps(present: readonly string[]): boolean {
   if (foreign) return false;
   if (!adopted) {
     adopted = true;
-    held.add(stamp);
+    for (const stamp of present) held.add(stamp);
     listen();
     return true;
   }
-  if (held.has(stamp)) return true;
+  if (present.every((stamp) => held.has(stamp))) return true;
   markForeignSession();
   return false;
+}
+
+/** Whether this tab has adopted the device's stamps yet (it does at boot). */
+export function hasAdoptedStamps(): boolean {
+  return adopted;
 }
 
 /**

@@ -1,3 +1,4 @@
+import { setSettledOwner } from '@/lib/sync/settled-owner';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { GameRecord, GameState } from '@spellcontrol/game-core';
 import type { PublicGameResult } from '@/lib/play/game-results-client';
@@ -66,14 +67,17 @@ function resetStores() {
     hydrated: true,
   });
   useAuth.setState({ user: null, status: 'guest' });
+  setSettledOwner(null);
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
-/** Sign in and let the store's own sign-in reaction (flush, then a history
- *  read) settle, so a test's next step never races it. */
+/** Sign in, then let sync settle the device on the account as startSync does
+ *  (E1125: games wait for that, not the sign-in), and let the store's reaction
+ *  (flush, then a history read) finish, so a test's next step never races it. */
 async function signIn(id = 'me') {
   useAuth.setState({ user: { id, username: id, role: 'user' }, status: 'authed' });
+  setSettledOwner(id);
   await flush();
   await flush();
 }
@@ -176,7 +180,7 @@ describe('a finished local game and the server record', () => {
     expect(s.history[0].players[0].deckId).toBe('da');
   });
 
-  it('a queued game posts the moment the account signs in', async () => {
+  it('a queued game posts once sync settles the device on the account that signed in', async () => {
     const game = playAGame();
     await flush();
     expect(mockPost).not.toHaveBeenCalled();
