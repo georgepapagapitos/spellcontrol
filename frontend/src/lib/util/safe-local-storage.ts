@@ -1,5 +1,6 @@
 import type { StateStorage } from 'zustand/middleware';
 import { logger } from './logger';
+import { isForeignSession } from '@/lib/sync/device-session';
 
 /**
  * `localStorage` for zustand's `persist`, minus the throw. A full or blocked
@@ -25,6 +26,10 @@ export const safeLocalStorage: StateStorage = {
     }
   },
   setItem(name, value) {
+    // A tab another tab has taken the device from is reloading: anything it
+    // persists now is the last account's, over what the hand-over just reset
+    // (E1127). The device's own markers don't go through here.
+    if (isForeignSession()) return;
     try {
       localStorage.setItem(name, value);
     } catch (err) {
@@ -32,6 +37,7 @@ export const safeLocalStorage: StateStorage = {
     }
   },
   removeItem(name) {
+    if (isForeignSession()) return;
     try {
       localStorage.removeItem(name);
     } catch {

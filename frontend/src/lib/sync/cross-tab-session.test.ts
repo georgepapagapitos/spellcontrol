@@ -563,3 +563,30 @@ describe('a tab that boots while another signs out (E1127)', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('a failed rebuild, then the reload its notice offers (E1127)', () => {
+  it('the fresh page is still locked, and tombstones nothing', async () => {
+    vi.stubGlobal('BroadcastChannel', undefined);
+    server.session = null;
+    localStorage.setItem('spellcontrol-sync-owner', 'A');
+    const t1 = await tab();
+    await t1.estore.putMany('binder', [
+      { id: 'b-1', data: { id: 'b-1' }, rev: 3, deletedAt: null },
+      { id: 'b-2', data: { id: 'b-2' }, rev: 4, deletedAt: null },
+    ]);
+    await t1.as().hydrateLocal();
+    // Signing back in: the rebuild can't read the device.
+    server.session = 'A';
+    const realGetAllLive = t1.estore.getAllLive;
+    vi.spyOn(t1.estore, 'getAllLive').mockRejectedValueOnce(new Error('IDB read failed'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await t1.as().startSync('A');
+    // Reload: a fresh page, whose rebuild fails the same way.
+    const reloaded = await tab();
+    vi.spyOn(reloaded.estore, 'getAllLive').mockRejectedValueOnce(new Error('IDB read failed'));
+    await reloaded.as().startSync('A');
+    await reloaded.as().persistBindersState([]);
+    expect((await realGetAllLive('binder')).map((r) => r.id).sort()).toEqual(['b-1', 'b-2']);
+    expect(Object.keys(Object.fromEntries(accountRows('A')))).toEqual([]);
+  });
+});

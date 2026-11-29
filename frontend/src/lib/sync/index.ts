@@ -521,7 +521,6 @@ export async function startSync(userId?: string): Promise<void> {
     if ((prior !== userId && ownerSaved) || wasLocked) {
       await handOverDevice(rotateDeviceSession());
     }
-    clearLockMark();
   }
   loadCursor();
   await estore.deleteLegacyDatabasesOnce();
@@ -531,14 +530,17 @@ export async function startSync(userId?: string): Promise<void> {
   try {
     await rehydrateStoresFromIdb(currentWipeEpoch(), true);
   } catch (err) {
-    if (!areWritesLocked()) throw err;
-    // Never lift a lock over the hidden, empty stores: stay locked, say so.
+    // Stores that couldn't be read are not the account: never let a write
+    // diff them against the device, locked or not (E1127). The lock marker
+    // stays, so the reload the notice offers is still locked too.
+    lockWrites();
     reportLoadFailure(err);
     syncedState = 'idle';
     emit();
     return;
   }
   unlockWrites();
+  clearLockMark();
   const epoch = currentWipeEpoch();
   attachLifecycleListeners();
   await refreshPending();
@@ -587,6 +589,9 @@ async function stopSyncAndWipeLocalInternal(): Promise<void> {
   // write lands after it, and they all hear of it (device-session.ts).
   const stamp = rotateDeviceSession();
   const wiped = await wipePersistent(stamp);
+  // Told now, so the others stop writing (their persisted stores included)
+  // before this tab resets those below.
+  announceDeviceSession(stamp);
   // Another tab took the device over first: its rows, its cursor, its
   // account's keys and the persisted stores are not this tab's to clear.
   if (!wiped && isForeignSession()) {
@@ -608,10 +613,11 @@ async function stopSyncAndWipeLocalInternal(): Promise<void> {
     await resetInMemoryStores();
     storesResetByWipe = true;
   } finally {
-    // Announced last, once the stores persisted to localStorage are empty
-    // too: a tab that read them before this holds the older announcement
-    // and reloads when it hears this one (E1127).
-    announceDeviceSession(stamp);
+    // Told again, with a token of its own, once the stores persisted to
+    // localStorage are empty too: a tab that read them before the reset
+    // (even after the first announcement) loaded before this one, and so
+    // reloads when it hears it (E1127). It is never stored as a stamp.
+    announceDeviceSession(rotateDeviceSession());
   }
   // The caller still learns of it (local-wipe's notice tells the person).
   if (!wiped) throw new Error('[sync] local wipe incomplete; retried before the next hydrate');
