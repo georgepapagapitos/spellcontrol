@@ -35,13 +35,17 @@ export function scrollToHeading(id: string): void {
  * arrival target, and taking it back to the heading made that autofocus a
  * no-op on every in-app navigation. A tab the person just arrowed onto is the
  * same case: a strip whose tabs are routes remounts and hands focus to the new
- * tab (`tab-focus-handoff`), and the heading must not take it back.
+ * tab (`tab-focus-handoff`), and the heading must not take it back. Focus
+ * in an open modal dialog stays there too: a dialog that opens while the
+ * route's lazy page is still painting (the expired-session dialog at boot,
+ * E1125) would otherwise lose focus to the heading behind it.
  *
  * Returns whether arrival is settled (heading focused, or the page holds
  * focus), so a caller waiting on a lazy route can stop watching.
  */
 export function focusArrivalHeading(container: HTMLElement): boolean {
   const active = document.activeElement;
+  if (active?.closest('[aria-modal="true"]')) return true;
   if (
     active &&
     container.contains(active) &&

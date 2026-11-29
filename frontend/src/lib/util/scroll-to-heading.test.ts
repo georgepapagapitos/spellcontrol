@@ -83,4 +83,15 @@ describe('focusArrivalHeading', () => {
     focusArrivalHeading(main);
     expect(document.activeElement).toBe(main.querySelector('h1'));
   });
+
+  it('leaves focus in an open modal dialog that opened before the page painted', () => {
+    document.body.innerHTML =
+      '<main><h1>Decks</h1></main><div role="dialog" aria-modal="true"><a href="/auth">Sign in</a></div>';
+    const main = document.querySelector('main')!;
+    const signIn = document.querySelector('a')!;
+    signIn.focus();
+
+    expect(focusArrivalHeading(main)).toBe(true);
+    expect(document.activeElement).toBe(signIn);
+  });
 });
