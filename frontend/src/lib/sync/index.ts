@@ -12,7 +12,8 @@ import {
 } from '@/lib/account/auth-api';
 import * as queue from './mutation-queue';
 import * as estore from './entity-store';
-import { isWipePending, wipePersistent } from './local-wipe';
+import { isWipePending, reportLoadFailure, wipePersistent } from './local-wipe';
+import { clearOwner, loadOwner, saveOwner } from './owner-key';
 import { areWritesLocked, bumpWipeEpoch, currentWipeEpoch, isStale, isWiped } from './wipe-epoch';
 import { setSettledOwner } from './settled-owner';
 import { lockWrites, unlockWrites } from './wipe-epoch';
@@ -98,7 +99,6 @@ function shouldQueueLocally(): boolean {
  */
 
 const CURSOR_KEY = 'spellcontrol-sync-cursor';
-const OWNER_KEY = 'spellcontrol-sync-owner';
 const BROADCAST_CHANNEL_NAME = 'spellcontrol-sync-v2';
 const BROADCAST_STORAGE_KEY = 'spellcontrol-sync-v2-broadcast';
 
@@ -330,22 +330,6 @@ function clearCursor(): void {
     /* ignore */
   }
 }
-function loadOwner(): string | null {
-  try {
-    return localStorage.getItem(OWNER_KEY);
-  } catch {
-    return null;
-  }
-}
-/** False when the owner key couldn't be written (no localStorage). */
-function saveOwner(id: string): boolean {
-  try {
-    localStorage.setItem(OWNER_KEY, id);
-    return true;
-  } catch {
-    return false;
-  }
-}
 /** The account the device's rows belong to (the owner key), or null. */
 export const deviceOwnerId = (): string | null => loadOwner();
 /**
@@ -355,14 +339,10 @@ export const deviceOwnerId = (): string | null => loadOwner();
  * stamp, a same-account sign-in included).
  */
 export async function deviceCheckpoint(): Promise<string> {
+  // Adopt first: on a device's first boot after this build, adopting writes
+  // its first stamp, which would otherwise read as a change (E1127).
+  await estore.confirmDeviceSession();
   return `${loadOwner() ?? ''}:${await estore.readDeviceStamp()}`;
-}
-function clearOwner(): void {
-  try {
-    localStorage.removeItem(OWNER_KEY);
-  } catch {
-    /* ignore */
-  }
 }
 
 // ── Lifecycle ───────────────────────────────────────────────────────────────
@@ -390,7 +370,11 @@ export type LocalHydrate = SessionLock | 'recheck' | null;
  * session ended (see `lockEndedSession`). `checkpoint` is `deviceCheckpoint()`
  * as it was when the session check that made this tab a guest was sent.
  */
+/** Bumped by every sign-in: a guest hydrate that started before one stops (E1127). */
+let signInGeneration = 0;
+
 export async function hydrateLocal(checkpoint?: string): Promise<LocalHydrate> {
+  const generation = signInGeneration;
   // Another tab signed this device in or out, and this one is reloading.
   if (!(await estore.confirmDeviceSession())) return null;
   // A sign-out whose wipe failed left the last account's rows behind: finish
@@ -416,11 +400,14 @@ export async function hydrateLocal(checkpoint?: string): Promise<LocalHydrate> {
   // changed hands after the check was sent: another tab signed it in
   // meanwhile, so the check is stale, and a lock now would offer to clear
   // what that sign-in just adopted.
+  // A lock marker with no owner key and no wipe owed guards nothing: it would
+  // only push a guest into clearing their own rows (E1127).
+  if (!loadOwner()) clearLockMark();
   if (loadOwner()) {
     // A checkpoint that can't be read now proves nothing: lock as usual.
     const now = await deviceCheckpoint().catch(() => checkpoint);
     if (checkpoint !== undefined && checkpoint !== now) return 'recheck';
-    return lockEndedSession();
+    return lockEndedSession(() => generation === signInGeneration);
   }
   loadCursor();
   await estore.deleteLegacyDatabasesOnce();
@@ -437,14 +424,17 @@ export async function hydrateLocal(checkpoint?: string): Promise<LocalHydrate> {
  * someone clears the device. A different account signing in still wipes
  * them (the owner mismatch). The count is for the dialog's words.
  */
-async function lockEndedSession(): Promise<SessionLock> {
+async function lockEndedSession(current: () => boolean): Promise<SessionLock | null> {
+  // Someone signed in while this hydrate ran: a late lock would hit them.
+  if (!current()) return null;
   detachLifecycleListeners();
   lockWrites();
   markLock();
   resetDriverState();
   syncedState = 'idle';
   emit();
-  await hideAccountStores();
+  await hideAccountStores(current);
+  if (!current()) return null;
   let unsynced: number | null;
   let games = 0;
   try {
@@ -465,7 +455,9 @@ async function lockEndedSession(): Promise<SessionLock> {
  */
 export async function clearLockedDevice(): Promise<boolean> {
   // A wipe still owed (a sign-out's, or a clear's) can always be retried.
-  const locked = isLockMarked() || areWritesLocked() || isWipePending();
+  // An owner key with nobody signed in is the device's rows too (a hydrate
+  // that threw before it could lock, E1127): Clear must not just reload.
+  const locked = isLockMarked() || areWritesLocked() || isWipePending() || !!loadOwner();
   if (!locked || !(await estore.confirmDeviceSession())) {
     markForeignSession();
     return false;
@@ -487,6 +479,7 @@ export async function clearLockedDevice(): Promise<boolean> {
  * same user is a no-op-ish (it just re-pulls).
  */
 export async function startSync(userId?: string): Promise<void> {
+  signInGeneration++;
   syncedState = 'syncing';
   emit();
   if (!(await estore.confirmDeviceSession())) return;
@@ -528,15 +521,26 @@ export async function startSync(userId?: string): Promise<void> {
     if ((prior !== userId && ownerSaved) || wasLocked) {
       await handOverDevice(rotateDeviceSession());
     }
-    clearLockMark();
   }
   loadCursor();
   await estore.deleteLegacyDatabasesOnce();
   // A lock stays on until the stores hold the account again: the hidden
   // stores are empty, and a write diffed against them would tombstone every
   // row (E1125). The read itself is let through the lock.
-  await rehydrateStoresFromIdb(currentWipeEpoch(), true);
+  try {
+    await rehydrateStoresFromIdb(currentWipeEpoch(), true);
+  } catch (err) {
+    // Stores that couldn't be read are not the account: never let a write
+    // diff them against the device, locked or not (E1127). The lock marker
+    // stays, so the reload the notice offers is still locked too.
+    lockWrites();
+    reportLoadFailure(err);
+    syncedState = 'idle';
+    emit();
+    return;
+  }
   unlockWrites();
+  clearLockMark();
   const epoch = currentWipeEpoch();
   attachLifecycleListeners();
   await refreshPending();
@@ -585,13 +589,16 @@ async function stopSyncAndWipeLocalInternal(): Promise<void> {
   // write lands after it, and they all hear of it (device-session.ts).
   const stamp = rotateDeviceSession();
   const wiped = await wipePersistent(stamp);
-  announceDeviceSession(stamp);
   // Another tab took the device over first: its rows, its cursor, its
-  // account's keys and the persisted stores are not this tab's to clear.
+  // account's keys and the persisted stores are not this tab's to clear, and
+  // it has nothing to announce.
   if (!wiped && isForeignSession()) {
     resetDriverState();
     throw new Error('[sync] wipe skipped: another tab signed this device in or out');
   }
+  // Told now, so the others stop writing (their persisted stores included)
+  // before this tab resets those below.
+  announceDeviceSession(stamp);
   clearCursor();
   // A failed wipe keeps the owner key: a different account signing in next
   // still hits the mismatch wipe, even if the marker could not be written.
@@ -602,9 +609,17 @@ async function stopSyncAndWipeLocalInternal(): Promise<void> {
     clearLockMark();
   }
   resetDriverState();
-  // Reset in-memory stores. Imported here to avoid a top-level cycle.
-  await resetInMemoryStores();
-  storesResetByWipe = true;
+  try {
+    // Reset in-memory stores. Imported here to avoid a top-level cycle.
+    await resetInMemoryStores();
+    storesResetByWipe = true;
+  } finally {
+    // Told again, with a token of its own, once the stores persisted to
+    // localStorage are empty too: a tab that read them before the reset
+    // (even after the first announcement) loaded before this one, and so
+    // reloads when it hears it (E1127). It is never stored as a stamp.
+    announceDeviceSession(rotateDeviceSession());
+  }
   // The caller still learns of it (local-wipe's notice tells the person).
   if (!wiped) throw new Error('[sync] local wipe incomplete; retried before the next hydrate');
 }

@@ -376,9 +376,8 @@ afterEach(() => {
 describe('a11y (axe): full routes at phone width', () => {
   for (const c of CASES) {
     it(`${c.path} has no violations beyond the documented allowances`, async () => {
-      // A settled guest: App's guest hydrate has resolved, so the page shows
-      // (E1125's Layout shows none until it has).
-      if (c.guest) useAuth.setState({ status: 'guest', user: null, guestHydrated: true } as never);
+      // A guest on their own device (no owner key): the page shows at once.
+      if (c.guest) useAuth.setState({ status: 'guest', user: null });
       let path = c.path;
       if (c.seedDeck) {
         const deck = useDecksStore.getState().createDeck({

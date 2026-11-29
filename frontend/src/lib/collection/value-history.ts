@@ -2,6 +2,7 @@ import { openDB, type IDBPDatabase } from 'idb';
 import { openWithoutBfcache } from '@/lib/util/idb-open';
 import { getCurrency } from './currency';
 import { formatMoney } from './format-money';
+import { isForeignSession } from '@/lib/sync/device-session';
 
 /**
  * Device-local daily log of total collection value (E76).
@@ -141,6 +142,9 @@ export async function recordValueSnapshot(
   at = Date.now(),
   marketMove = 0
 ): Promise<void> {
+  // Not from a tab another tab has taken the device from (E1127): it would
+  // log the last account's value for whoever holds the device now.
+  if (isForeignSession()) return;
   const db = await getDB();
   const tx = db.transaction(STORE, 'readwrite');
   const day = dayKey(at);
@@ -341,7 +345,7 @@ export function computeMarketMove(before: PricedCardLike[], after: PricedCardLik
  * MAX_MOVER_DAYS days. Best-effort like the snapshot: callers swallow errors.
  */
 export async function recordDailyMovers(movers: CardMover[], at = Date.now()): Promise<void> {
-  if (movers.length === 0) return;
+  if (movers.length === 0 || isForeignSession()) return;
   const db = await getDB();
   const tx = db.transaction(MOVERS_STORE, 'readwrite');
   const day = dayKey(at);

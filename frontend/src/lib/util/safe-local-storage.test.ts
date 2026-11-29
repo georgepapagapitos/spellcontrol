@@ -4,6 +4,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { safeLocalStorage } from './safe-local-storage';
 import { logger } from './logger';
+import { _resetDeviceSessionForTests, markForeignSession } from '@/lib/sync/device-session';
 
 function quotaError(): Error {
   const err = new Error('The quota has been exceeded.');
@@ -80,5 +81,27 @@ describe('persist stores never use raw localStorage', () => {
       )
       .map((f) => relative(srcDir, f).split(sep).join('/'));
     expect(offenders).toEqual([]);
+  });
+});
+
+describe('safeLocalStorage in a tab another tab has taken the device from (E1127)', () => {
+  afterEach(() => _resetDeviceSessionForTests());
+
+  it("writes and removes nothing: the tab is reloading, and its stores are the last account's", () => {
+    const setItem = vi.fn();
+    const removeItem = vi.fn();
+    stubStorage({ setItem, removeItem });
+    markForeignSession();
+    safeLocalStorage.setItem('mtg-play', '{"state":{"pendingResults":[{"id":"a-game"}]}}');
+    safeLocalStorage.removeItem('mtg-play');
+    expect(setItem).not.toHaveBeenCalled();
+    expect(removeItem).not.toHaveBeenCalled();
+  });
+
+  it('writes normally in every other tab', () => {
+    const setItem = vi.fn();
+    stubStorage({ setItem });
+    safeLocalStorage.setItem('mtg-play', '{}');
+    expect(setItem).toHaveBeenCalledWith('mtg-play', '{}');
   });
 });

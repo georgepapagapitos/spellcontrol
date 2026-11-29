@@ -788,6 +788,7 @@ describe('a session that ends on the server mid-session (E1125)', () => {
   it('a 401 from a sync request re-checks /me, and a confirmed 401 makes the tab a guest', async () => {
     useAuth.setState({ user: ALICE, status: 'authed' });
     localStorage.setItem('spellcontrol:auth-user', JSON.stringify(ALICE));
+    localStorage.setItem('spellcontrol-sync-owner', 'u1');
     vi.spyOn(sync, 'deviceCheckpoint').mockResolvedValue('u1:stamp-1');
     const me = vi.spyOn(authApi, 'sessionIsLive').mockResolvedValue(false);
     noteSessionRejected(Object.assign(new Error('Not authenticated.'), { status: 401 }));
@@ -832,6 +833,7 @@ describe('a session that ends on the server mid-session (E1125)', () => {
 
 describe('the session check that makes a tab a guest (E1125)', () => {
   it('reads the device checkpoint before the request goes out', async () => {
+    localStorage.setItem('spellcontrol-sync-owner', 'u1');
     const checkpoint = vi.spyOn(sync, 'deviceCheckpoint').mockResolvedValue('u1:stamp-1');
     const me = vi.spyOn(authApi, 'fetchMe').mockResolvedValue(null);
     await useAuth.getState().bootstrap();
@@ -841,6 +843,7 @@ describe('the session check that makes a tab a guest (E1125)', () => {
   });
 
   it('never holds up boot on a slow IndexedDB: the check goes out without one', async () => {
+    localStorage.setItem('spellcontrol-sync-owner', 'u1');
     vi.useFakeTimers();
     try {
       vi.spyOn(sync, 'deviceCheckpoint').mockReturnValue(pending('settled-after-the-test'));
@@ -973,3 +976,20 @@ describe('the expired-session lock (E1125)', () => {
 });
 
 const ALICE_USER = { id: 'u1', username: 'alice', role: 'user' as const };
+
+describe("a guest's own device does not wait on IndexedDB to become a guest (E1127)", () => {
+  it('with no owner key, the 401 turns the tab into a guest without reading the checkpoint', async () => {
+    const checkpoint = vi.spyOn(sync, 'deviceCheckpoint').mockReturnValue(pending('never'));
+    vi.spyOn(authApi, 'fetchMe').mockResolvedValue(null);
+    const outcome = await Promise.race([
+      useAuth
+        .getState()
+        .bootstrap()
+        .then(() => 'guest'),
+      new Promise((r) => setTimeout(() => r('waited'), 200)),
+    ]);
+    expect(outcome).toBe('guest');
+    expect(useAuth.getState().status).toBe('guest');
+    expect(checkpoint).not.toHaveBeenCalled();
+  });
+});

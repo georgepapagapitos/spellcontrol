@@ -115,8 +115,14 @@ const TIMED_OUT = Symbol('timed out');
  */
 const CHECKPOINT_WAIT_MS = 1_500;
 
+/** The checkpoint of a device with no owner: any owner differs from it. */
+const NO_OWNER_CHECKPOINT = ':';
+
 /** `deviceCheckpoint()`, or undefined when it is slow or unreadable. */
 async function readCheckpoint(): Promise<string | undefined> {
+  // A guest's own device (no owner) needs only that fact, read at once: the
+  // guest hydrate asks again if an owner appears meanwhile. No wait (E1127).
+  if (deviceOwnerId() === null) return NO_OWNER_CHECKPOINT;
   try {
     const read = await within(deviceCheckpoint(), CHECKPOINT_WAIT_MS);
     return read === TIMED_OUT ? undefined : read;

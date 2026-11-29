@@ -180,18 +180,23 @@ describe('SignOutPanel, after the session ended with unsaved changes (E1125)', (
     expect(screen.getByRole('button', { name: 'Clear this device' })).toBeTruthy();
   });
 
-  it('after a clear that did not finish, stops offering to save, offers Reload and a retry', () => {
+  it('after a clear that did not finish, offers Reload (focused), Sign in and Clear, and no save', () => {
     useAuth.setState({
       status: 'guest',
       expiredSession: { unsynced: 2, games: 0, clearing: false, clearFailed: true },
     });
-    renderAt('/');
+    renderAt('/collection');
     const dialog = screen.getByRole('dialog', { name: "This device wasn't cleared" });
     expect(dialog.textContent).toContain(
-      "Some of the last account's data is still on this device. Reload to try again, or clear this device."
+      "Some of the last account's data is still on this device. Reload or sign in to finish clearing it, or clear it now."
     );
-    expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
+    expect(dialog.textContent).not.toMatch(/Sign in again to save/);
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Reload' }));
+    // The header's Sign in is under this dialog: the way into the account
+    // when the store never clears (E1127).
+    expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe(
+      '/auth?returnTo=%2Fcollection'
+    );
     expect(screen.getByRole('button', { name: 'Clear this device' })).toBeTruthy();
   });
 

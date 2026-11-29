@@ -14,6 +14,7 @@
 import { openDB, type IDBPDatabase } from 'idb';
 import { openWithoutBfcache } from '@/lib/util/idb-open';
 import type { EntityKind } from './entity-store';
+import { isForeignSession } from './device-session';
 
 export type { EntityKind };
 
@@ -104,6 +105,9 @@ export function _resetDbPromiseForTests(): void {
  * (cards under an import etc.) shouldn't be smuggled into an "upsert".
  */
 export async function enqueue(m: Mutation): Promise<void> {
+  // A tab another tab has taken the device from queues nothing (E1127): its
+  // queued work would drain into whoever holds the device now.
+  if (isForeignSession()) return;
   const db = await getDB();
   const tx = db.transaction(STORE_NAME, 'readwrite');
   // Peek the last entry by walking the cursor in reverse.
@@ -131,7 +135,7 @@ export async function enqueue(m: Mutation): Promise<void> {
 
 /** Enqueue many ops atomically. Used for bulk mutations (clear / import). */
 export async function enqueueBatch(ms: Mutation[]): Promise<void> {
-  if (ms.length === 0) return;
+  if (ms.length === 0 || isForeignSession()) return;
   const db = await getDB();
   const tx = db.transaction(STORE_NAME, 'readwrite');
   for (const m of ms) await tx.store.add({ m });

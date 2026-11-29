@@ -847,8 +847,11 @@ reasoning that picked each over its alternatives:
   answers, and then a dialog always does. If the hydrate throws or hasn't
   answered after 10 seconds, it is the session-ended dialog with no count. If
   the markers stay but there is nothing to sign in to save (a wipe that
-  keeps failing), it is "This device wasn't cleared" with **Reload** and
-  **Clear this device**. Signed in on a device that still holds another
+  keeps failing), it is "This device wasn't cleared" with **Reload**
+  (focused), **Sign in** and **Clear this device**. Sign in is there because
+  the header's sits under the dialog, and on a device whose storage never
+  clears, Reload and Clear both fail; signing in finishes the clear first.
+  Signed in on a device that still holds another
   account's rows, the page waits until sync's owner-mismatch wipe has run.
   Header counts and the active-game dot follow the same rule
   (`guestViewOf`).
@@ -862,7 +865,8 @@ reasoning that picked each over its alternatives:
   What deletes: only **Clear this device**, or a different account signing
   in. A clear that doesn't finish leaves the device to finish it on the next
   load or sign-in, so the dialog turns into "This device wasn't cleared",
-  stops offering to sign in, and offers **Reload** and Clear again. A sign-in
+  stops offering to save anything, and offers **Reload**, **Sign in** and
+  Clear again. A sign-in
   in any tab, even after a full page load such as Continue with Google, lifts
   the lock in every other tab, which reload. A tab whose lock was lifted
   elsewhere never clears.

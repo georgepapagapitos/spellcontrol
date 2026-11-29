@@ -411,7 +411,11 @@ describe('a session check that raced a same-account sign-in in another tab (E112
     // ...and before the 401 comes back, the locked tab signs back in as A.
     server.session = 'A';
     await locked.as().startSync('A');
-    await expect(late.as().hydrateLocal(checkpoint)).resolves.toBe('recheck');
+    // Either way it doesn't lock the device that was just signed back in: it
+    // asks again, or (having adopted the stamp when it read the checkpoint,
+    // E1127) finds the sign-in's new one and reloads.
+    const found = await late.as().hydrateLocal(checkpoint);
+    expect(found === 'recheck' || (found === null && reload.mock.calls.length === 1)).toBe(true);
     expect(localStorage.getItem('spellcontrol-session-locked')).toBeNull();
   });
 });
@@ -543,5 +547,81 @@ describe('stamp copies that disagree, during a rollout (review of #3267)', () =>
     await fresh.as().startSync('A');
     await writesEverywhere(fresh, '2');
     expect(reload).not.toHaveBeenCalled();
+  });
+});
+
+describe('a tab that boots while another signs out (E1127)', () => {
+  it('reloads instead of keeping what it loaded before the sign-out', async () => {
+    vi.stubGlobal('BroadcastChannel', undefined);
+    const [t1] = await twoTabsSignedInAsA();
+    // Tab 3 starts loading (its stores read storage now)...
+    const booting = await tab();
+    // ...then tab 1 signs out, and tab 3's boot adopts the new stamp.
+    server.session = null;
+    await t1.as().stopSyncAndWipeLocal();
+    await expect(booting.as().hydrateLocal()).resolves.toBeNull();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a failed rebuild, then the reload its notice offers (E1127)', () => {
+  it('the fresh page is still locked, and tombstones nothing', async () => {
+    vi.stubGlobal('BroadcastChannel', undefined);
+    server.session = null;
+    localStorage.setItem('spellcontrol-sync-owner', 'A');
+    const t1 = await tab();
+    await t1.estore.putMany('binder', [
+      { id: 'b-1', data: { id: 'b-1' }, rev: 3, deletedAt: null },
+      { id: 'b-2', data: { id: 'b-2' }, rev: 4, deletedAt: null },
+    ]);
+    await t1.as().hydrateLocal();
+    // Signing back in: the rebuild can't read the device.
+    server.session = 'A';
+    const realGetAllLive = t1.estore.getAllLive;
+    vi.spyOn(t1.estore, 'getAllLive').mockRejectedValueOnce(new Error('IDB read failed'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await t1.as().startSync('A');
+    // Reload: a fresh page, whose rebuild fails the same way.
+    const reloaded = await tab();
+    vi.spyOn(reloaded.estore, 'getAllLive').mockRejectedValueOnce(new Error('IDB read failed'));
+    await reloaded.as().startSync('A');
+    await reloaded.as().persistBindersState([]);
+    expect((await realGetAllLive('binder')).map((r) => r.id).sort()).toEqual(['b-1', 'b-2']);
+    expect(Object.keys(Object.fromEntries(accountRows('A')))).toEqual([]);
+  });
+});
+
+describe("a stale tab's own sign-out (review of #3268)", () => {
+  it('a refused wipe announces nothing, and the tab that holds the device does not reload', async () => {
+    // The real BroadcastChannel: tab 1 would hear any announcement.
+    const [t1, t2] = await twoTabsSignedInAsA();
+    // Tab 1 signs out and B signs in there: tab 1 holds the device now.
+    server.session = null;
+    await t1.as().stopSyncAndWipeLocal();
+    server.session = 'B';
+    await t1.as().startSync('B');
+    await new Promise((r) => setTimeout(r, 50));
+    const announced = localStorage.getItem('spellcontrol-device-session');
+    // Tab 2 is stale (it heard tab 1 and is reloading), and its own
+    // sign-out runs the wipe anyway: refused.
+    await expect(t2.as().stopSyncAndWipeLocal()).rejects.toThrow();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(localStorage.getItem('spellcontrol-device-session')).toBe(announced);
+    expect(t1.session.isForeignSession()).toBe(false);
+    await t1.as().recordUpsert('binder', 'b-b1', { id: 'b-b1' });
+    expect(liveOnServer('B')).toEqual(['b-b1']);
+  });
+
+  it("the second token never trips the same tab's next account: it writes normally", async () => {
+    vi.stubGlobal('BroadcastChannel', undefined);
+    const [t1] = await twoTabsSignedInAsA();
+    server.session = null;
+    await t1.as().stopSyncAndWipeLocal();
+    server.session = 'B';
+    await t1.as().startSync('B');
+    await t1.as().recordUpsert('binder', 'b-b1', { id: 'b-b1' });
+    await t1.as().recordUpsert('deck', 'd-b1', { id: 'd-b1', cards: [] });
+    expect(t1.session.isForeignSession()).toBe(false);
+    expect(liveOnServer('B')).toEqual(['b-b1']);
   });
 });
