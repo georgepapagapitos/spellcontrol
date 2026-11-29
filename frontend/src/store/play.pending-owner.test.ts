@@ -31,7 +31,9 @@ import { useAuth } from './auth';
 import { postLocalResult } from '@/lib/play/game-results-client';
 import { _setAutoPushEnabledForTests, startSync, stopSyncAndWipeLocal } from '@/lib/sync';
 import * as estore from '@/lib/sync/entity-store';
-import { _resetDeviceSessionForTests } from '@/lib/sync/device-session';
+import { _resetDeviceSessionForTests, markForeignSession } from '@/lib/sync/device-session';
+import { settledOwner, settledOwnerMayPost } from '@/lib/sync/settled-owner';
+import { deckHistory } from './deck-history';
 
 const mockPost = vi.mocked(postLocalResult);
 const OWNER_KEY = 'spellcontrol-sync-owner';
@@ -54,6 +56,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   _setAutoPushEnabledForTests(true);
 });
 
@@ -90,5 +93,47 @@ describe("a sign-in on a device holding the last account's waiting games", () =>
     const postedBeforeSync = await signInAs(A);
     expect(postedBeforeSync).toBe(0);
     expect(mockPost).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a different account signing in while the mismatch wipe fails (security review)', () => {
+  async function signInAsBWithWipeFailing(fail: () => void) {
+    localStorage.setItem(OWNER_KEY, A.id);
+    fail();
+    useAuth.setState({ status: 'authed', user: B });
+    await settle();
+    await startSync(B.id).catch(() => {});
+    await settle();
+    await settle();
+  }
+
+  it('found foreign partway: nothing of A posts, and the device is never settled on B', async () => {
+    vi.spyOn(estore, 'wipeAll').mockImplementationOnce(async () => {
+      markForeignSession();
+      throw new Error('[entity-store] wipe skipped: another tab owns this device now');
+    });
+    await signInAsBWithWipeFailing(() => {});
+    expect(mockPost).not.toHaveBeenCalled();
+    expect(settledOwner()).toBeNull();
+  });
+
+  it('a store that will not clear (the in-memory stores were emptied): shown as B, nothing of A posts', async () => {
+    vi.spyOn(estore, 'wipeAll').mockRejectedValueOnce(new Error('IDB blocked'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await signInAsBWithWipeFailing(() => {});
+    expect(mockPost).not.toHaveBeenCalled();
+    expect(usePlayStore.getState().pendingResults).toEqual([]);
+    expect(settledOwner()).toBe(B.id);
+    expect(settledOwnerMayPost()).toBe(false);
+  });
+
+  it('the in-memory reset itself failing: never settled, nothing of A posts', async () => {
+    vi.spyOn(deckHistory, 'clear').mockImplementationOnce(() => {
+      throw new Error('reset failed');
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await signInAsBWithWipeFailing(() => {});
+    expect(mockPost).not.toHaveBeenCalled();
+    expect(settledOwner()).toBeNull();
   });
 });

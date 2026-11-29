@@ -507,9 +507,10 @@ export async function startSync(userId?: string): Promise<void> {
         // sync-error path so loaders stop, and keep the old owner key so the
         // next start tries again. local-wipe's notice says what to do.
         logger.error('[sync] could not clear the last account off this device:', err);
-        // The wipe still emptied the stores (games waiting to post included):
-        // nothing of the last account is left to show or send.
-        setSettledOwner(userId);
+        // Shown as this account's only if the wipe provably emptied the
+        // stores (games waiting to post included), and never as one whose
+        // games may post: fail closed. A foreign tab is reloading.
+        if (storesResetByWipe && !isForeignSession()) setSettledOwner(userId, false);
         pullError = true;
         recomputeError();
         syncedState = 'idle';
@@ -573,7 +574,11 @@ export async function stopSyncAndWipeLocal(): Promise<void> {
   }
 }
 
+/** Whether the last wipe got as far as emptying the in-memory stores. */
+let storesResetByWipe = false;
+
 async function stopSyncAndWipeLocalInternal(): Promise<void> {
+  storesResetByWipe = false;
   // Before any await: everything already in flight is now stale (wipe-epoch.ts).
   bumpWipeEpoch();
   // A hand-over: the new stamp is stored with the row wipe, so no other tab's
@@ -599,6 +604,7 @@ async function stopSyncAndWipeLocalInternal(): Promise<void> {
   resetDriverState();
   // Reset in-memory stores. Imported here to avoid a top-level cycle.
   await resetInMemoryStores();
+  storesResetByWipe = true;
   // The caller still learns of it (local-wipe's notice tells the person).
   if (!wiped) throw new Error('[sync] local wipe incomplete; retried before the next hydrate');
 }

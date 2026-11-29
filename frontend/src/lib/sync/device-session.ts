@@ -35,6 +35,8 @@ const ANNOUNCE_KEY = 'spellcontrol-device-session';
 /** Every token this tab has held. Old ones stay valid while a hand-over lands. */
 const held = new Set<string>();
 let adopted = false;
+/** Whether this tab has seen (or written) a stored copy: see `acceptStamps`. */
+let sawStored = false;
 let foreign = false;
 let listening = false;
 let channel: BroadcastChannel | null = null;
@@ -64,25 +66,44 @@ export function markForeignSession(): void {
 }
 
 /**
- * Compare the stamp copies a transaction found with what this tab holds.
- * Every store keeps its own copy (`entity-store`), and a copy can be missing:
- * a fresh device, or a tab on a build from before stamps cleared a store. A
- * missing copy says nothing, so only the copies that are there are passed.
- * The first copies a tab sees are adopted. After that, a present copy this tab
- * never held is the one sign that another tab handed the device over: it
- * returns false and marks the tab foreign.
+ * Judge the stamp copies a transaction found against what this tab holds.
+ * Every store keeps its own copy (`entity-store`). The rules, in order:
+ *  - the first copies a tab sees are adopted;
+ *  - a present copy this tab never held means another tab handed the device
+ *    over: foreign;
+ *  - every copy gone (`everyCopyMissing`, judged across all stores) after
+ *    this tab has seen one stored is a full wipe by a tab on a build from
+ *    before stamps, which is a hand-over too: foreign;
+ *  - some copies gone and the rest all held is that older build clearing
+ *    some stores (Clear collection): not a hand-over, and `entity-store`
+ *    puts the missing copies back.
+ * A tab that adopted a device with no copies at all (boot writes one, so only
+ * if that write failed) has seen none stored, so all-missing is fine for it.
  */
-export function acceptStamps(present: readonly string[]): boolean {
+export function acceptStamps(present: readonly string[], everyCopyMissing = false): boolean {
   if (foreign) return false;
   if (!adopted) {
     adopted = true;
     for (const stamp of present) held.add(stamp);
+    sawStored = present.length > 0;
     listen();
     return true;
   }
-  if (present.every((stamp) => held.has(stamp))) return true;
-  markForeignSession();
-  return false;
+  if (present.some((stamp) => !held.has(stamp))) {
+    markForeignSession();
+    return false;
+  }
+  if (everyCopyMissing && sawStored) {
+    markForeignSession();
+    return false;
+  }
+  if (present.length > 0) sawStored = true;
+  return true;
+}
+
+/** This tab stored its own stamp (a hand-over, or boot on a device with none). */
+export function noteStampStored(): void {
+  sawStored = true;
 }
 
 /** Whether this tab has adopted the device's stamps yet (it does at boot). */
@@ -160,6 +181,7 @@ function listen(): void {
 export function _resetDeviceSessionForTests(onReload: () => void = () => {}): void {
   held.clear();
   adopted = false;
+  sawStored = false;
   foreign = false;
   reload = onReload;
   if (typeof window !== 'undefined') window.removeEventListener('storage', onStorage);

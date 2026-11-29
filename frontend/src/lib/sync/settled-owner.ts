@@ -9,15 +9,27 @@
  * without importing the driver.
  */
 let owner: string | null = null;
+let postable = false;
 const listeners = new Set<() => void>();
 
 export function settledOwner(): string | null {
   return owner;
 }
 
-export function setSettledOwner(next: string | null): void {
-  if (next === owner) return;
+/**
+ * Whether the games waiting on the device may post as `settledOwner()`. Only
+ * a clean settle sets it: after a mismatch wipe that failed, the device may be
+ * shown as the new account's (its stores were emptied) but nothing on it is
+ * sent as theirs.
+ */
+export function settledOwnerMayPost(): boolean {
+  return postable;
+}
+
+export function setSettledOwner(next: string | null, mayPost = next !== null): void {
+  if (next === owner && mayPost === postable) return;
   owner = next;
+  postable = next !== null && mayPost;
   for (const fn of listeners) fn();
 }
 

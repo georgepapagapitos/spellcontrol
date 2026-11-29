@@ -5,6 +5,7 @@ import {
   acceptStamps,
   announceDeviceSession,
   isForeignSession,
+  noteStampStored,
   rotateDeviceSession,
 } from './device-session';
 
@@ -28,15 +29,30 @@ describe('device session', () => {
     expect(isForeignSession()).toBe(false);
   });
 
-  it('a missing copy says nothing: none present is always fine', () => {
+  it('some copies missing, the rest held: an older build cleared some stores, not a hand-over', () => {
     acceptStamps(['boot-token']);
-    expect(acceptStamps([])).toBe(true);
+    expect(acceptStamps([], false)).toBe(true);
+    expect(acceptStamps(['boot-token'], false)).toBe(true);
     expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('every copy missing after one was seen: a full wipe by an older build, which is a hand-over', () => {
+    acceptStamps(['boot-token']);
+    expect(acceptStamps([], true)).toBe(false);
+    expect(isForeignSession()).toBe(true);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('every copy missing is fine only for a tab that never saw one stored', () => {
+    acceptStamps([]);
+    expect(acceptStamps([], true)).toBe(true);
+    // Once it stores its own (a sign-in), a full wipe is a hand-over again.
+    noteStampStored();
+    expect(acceptStamps([], true)).toBe(false);
   });
 
   it('a device with no copies at boot still notices the first hand-over elsewhere', () => {
     acceptStamps([]);
-    expect(acceptStamps([])).toBe(true);
     expect(acceptStamps(['someone-else'])).toBe(false);
     expect(reload).toHaveBeenCalledTimes(1);
   });

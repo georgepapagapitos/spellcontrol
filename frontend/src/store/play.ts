@@ -59,7 +59,7 @@ import {
   resultToRecord,
 } from '@/lib/play/game-results-client';
 import { useAuth } from './auth';
-import { onSettledOwner, settledOwner } from '@/lib/sync/settled-owner';
+import { onSettledOwner, settledOwner, settledOwnerMayPost } from '@/lib/sync/settled-owner';
 import { useDecksStore } from './decks';
 import { versionOfDeckId } from '@/lib/deck/deck-version';
 import { toast } from './toasts';
@@ -879,7 +879,7 @@ function signedIn(): boolean {
  *  games waiting here are its own to post and show, not the last account's. */
 function ownsDevice(): boolean {
   const id = useAuth.getState().user?.id;
-  return signedIn() && !!id && settledOwner() === id;
+  return signedIn() && !!id && settledOwner() === id && settledOwnerMayPost();
 }
 
 /** A 4xx other than 429 is a verdict, not a hiccup — retrying can't change it. */

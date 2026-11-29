@@ -435,6 +435,31 @@ function dropStampCopies(stores: string[]): Promise<void> {
   });
 }
 
+/** Every store's stamp copy that is present. */
+function stampCopies(): Promise<string[]> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open('spellcontrol-sync');
+    req.onsuccess = () => {
+      const db = req.result;
+      const names = [...db.objectStoreNames];
+      const tx = db.transaction(names, 'readonly');
+      const found: string[] = [];
+      let left = names.length;
+      for (const n of names) {
+        const r = tx.objectStore(n).get('\u0000device-session');
+        r.onsuccess = () => {
+          if (r.result) found.push(r.result.stamp);
+          if (--left === 0) {
+            db.close();
+            resolve(found);
+          }
+        };
+      }
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+
 /** Overwrite one store's copy, as a divergent older copy would read. */
 function putStampCopy(store: string, stamp: string, at: number): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -467,11 +492,13 @@ describe('stamp copies that disagree, during a rollout (review of #3267)', () =>
     await t.as().recordUpsert('binder', `b-${suffix}`, { id: `b-${suffix}` });
   }
 
-  it("an old build's Clear collection (three copies gone): no tab reloads, and a new tab heals them", async () => {
+  it("an old build's Clear collection (three copies gone): no tab reloads, and the next write heals them", async () => {
     vi.stubGlobal('BroadcastChannel', undefined);
     const [t1] = await twoTabsSignedInAsA();
     await dropStampCopies(['cards', 'imports', 'lists']);
+    expect(await stampCopies()).toHaveLength(4);
     await writesEverywhere(t1, '1');
+    expect(await stampCopies()).toHaveLength(7);
     const fresh = await tab();
     await fresh.as().startSync('A');
     await writesEverywhere(fresh, '2');
@@ -480,15 +507,32 @@ describe('stamp copies that disagree, during a rollout (review of #3267)', () =>
     expect(liveOnServer('A')).toEqual(['b-1', 'b-2', 'b-3', 'b-a1']);
   });
 
-  it("an old build's sign-out wipe (every copy gone): no tab reloads, a new tab boots and writes", async () => {
+  it("an old build's sign-out wipe (every copy gone) is a hand-over: the old tab stops, a new one boots, no loop", async () => {
     vi.stubGlobal('BroadcastChannel', undefined);
     const [t1] = await twoTabsSignedInAsA();
     await dropStampCopies(['imports', 'cards', 'binders', 'decks', 'games', 'lists', 'cubes']);
-    await writesEverywhere(t1, '1');
+    // Tab 1's next write finds every copy gone: it writes nothing and reloads.
+    await t1.as().recordUpsert('binder', 'b-stale', { id: 'b-stale' });
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(liveOnServer('A')).toEqual(['b-a1']);
+    // The reload boots fresh: it stamps the device and writes normally, and
+    // nothing reloads again.
     const fresh = await tab();
     await fresh.as().startSync('A');
     await writesEverywhere(fresh, '2');
+    await writesEverywhere(fresh, '3');
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(liveOnServer('A')).toEqual(['b-2', 'b-3', 'b-a1']);
+  });
+
+  it('a device that never had a stamp gets one at boot, and a guest writes normally on it', async () => {
+    vi.stubGlobal('BroadcastChannel', undefined);
+    const guest = await tab();
+    await guest.as().hydrateLocal();
+    expect(await stampCopies()).toHaveLength(7);
+    await guest.as().recordUpsert('binder', 'b-guest', { id: 'b-guest' });
     expect(reload).not.toHaveBeenCalled();
+    expect((await guest.estore.getAllLive('binder')).map((r) => r.id)).toEqual(['b-guest']);
   });
 
   it('a boot finding an older copy in one store keeps the newest everywhere, and writes go through', async () => {
