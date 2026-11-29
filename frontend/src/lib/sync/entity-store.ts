@@ -101,16 +101,18 @@ function storeName(kind: EntityKind): string {
 }
 
 /**
- * The device-session stamp (E1125, see `device-session.ts`). It lives in the
- * retired `games` store as a tombstone-shaped row, so every live-row read,
- * count and unsynced scan already skips it. Its own object store would need a
- * database version bump, and a tab still running the previous build never
- * closes its connection, so the new build's open would hang until that tab
- * closed (the E588 failure mode). The wipe keeps the stamp, or writes the new
- * one, in its own transaction.
+ * The device-session stamp (E1125, see `device-session.ts`). Every object
+ * store carries its own copy as a tombstone-shaped row, so a row write checks
+ * the stamp inside its own single-store transaction (no extra store in its
+ * scope, so a big card import never queues a deck save behind it), and every
+ * live-row read, count and unsynced scan already skips it. All copies are
+ * written in one transaction over every store, so they never disagree. A
+ * separate object store would need a database version bump, and a tab still
+ * running the previous build never closes its connection, so the new build's
+ * open would hang until that tab closed (the E588 failure mode).
  */
-const STAMP_STORE = STORE_NAMES.game;
 const STAMP_ID = '\u0000device-session';
+const ALL_STORES = Object.values(STORE_NAMES);
 
 interface StampRow {
   id: string;
@@ -132,19 +134,32 @@ function stampRow(stamp: string): StampRow {
  */
 async function gatedTx(names: string[]) {
   const db = await getDB();
-  const tx = db.transaction([...new Set([...names, STAMP_STORE])], 'readwrite');
-  const row = (await tx.objectStore(STAMP_STORE).get(STAMP_ID)) as StampRow | undefined;
-  if (acceptStamp(row?.stamp ?? NO_STAMP)) return tx;
+  const tx = db.transaction(names, 'readwrite');
+  const row = (await tx.objectStore(names[0]).get(STAMP_ID)) as StampRow | undefined;
+  if (acceptStamp(row?.stamp ?? NO_STAMP)) return { tx, stamp: row?.stamp };
   tx.abort();
   await tx.done.catch(() => {});
   logger.warn('[entity-store] another tab signed this device in or out; write skipped');
   return null;
 }
 
-/** Store a hand-over's new stamp (a sign-in that adopts the device's rows). */
-export async function stampDeviceSession(stamp: string): Promise<void> {
+/**
+ * Store a sign-in's new stamp in every store, only if the stored one is still
+ * this tab's (compare and set). False when another tab handed the device over
+ * first: this tab is foreign then, and its own hand-over never happened.
+ */
+export async function stampDeviceSession(stamp: string): Promise<boolean> {
+  const gated = await gatedTx(ALL_STORES);
+  if (!gated) return false;
+  await Promise.all(ALL_STORES.map((n) => gated.tx.objectStore(n).put(stampRow(stamp))));
+  await gated.tx.done;
+  return true;
+}
+
+/** The stored stamp, read only: nothing is adopted or compared. */
+export async function readDeviceStamp(): Promise<string> {
   const db = await getDB();
-  await db.put(STAMP_STORE, stampRow(stamp));
+  return ((await db.get(ALL_STORES[0], STAMP_ID)) as StampRow | undefined)?.stamp ?? NO_STAMP;
 }
 
 /**
@@ -155,8 +170,7 @@ export async function stampDeviceSession(stamp: string): Promise<void> {
 export async function confirmDeviceSession(): Promise<boolean> {
   let stamp: string;
   try {
-    const db = await getDB();
-    stamp = ((await db.get(STAMP_STORE, STAMP_ID)) as StampRow | undefined)?.stamp ?? NO_STAMP;
+    stamp = await readDeviceStamp();
   } catch {
     return !isForeignSession();
   }
@@ -228,8 +242,9 @@ export async function getById(kind: EntityKind, id: string): Promise<StoredRow |
 /** Bulk upsert. Each row replaces any prior row with the same id. */
 export async function putMany(kind: EntityKind, rows: StoredRow[]): Promise<void> {
   if (rows.length === 0) return;
-  const tx = await gatedTx([storeName(kind)]);
-  if (!tx) return;
+  const gated = await gatedTx([storeName(kind)]);
+  if (!gated) return;
+  const { tx } = gated;
   const store = tx.objectStore(storeName(kind));
   await Promise.all(rows.map((r) => store.put(r)));
   await tx.done;
@@ -245,8 +260,9 @@ export async function putTombstones(
   rows: Array<{ id: string; rev: number; deletedAt: number }>
 ): Promise<void> {
   if (rows.length === 0) return;
-  const tx = await gatedTx([storeName(kind)]);
-  if (!tx) return;
+  const gated = await gatedTx([storeName(kind)]);
+  if (!gated) return;
+  const { tx } = gated;
   const store = tx.objectStore(storeName(kind));
   await Promise.all(
     rows.map((r) => store.put({ id: r.id, data: null, rev: r.rev, deletedAt: r.deletedAt }))
@@ -257,8 +273,9 @@ export async function putTombstones(
 /** Hard-delete a row by id. Used on logout / boot wipe, not on tombstone apply. */
 export async function deleteMany(kind: EntityKind, ids: string[]): Promise<void> {
   if (ids.length === 0) return;
-  const tx = await gatedTx([storeName(kind)]);
-  if (!tx) return;
+  const gated = await gatedTx([storeName(kind)]);
+  if (!gated) return;
+  const { tx } = gated;
   const store = tx.objectStore(storeName(kind));
   await Promise.all(ids.map((id) => store.delete(id)));
   await tx.done;
@@ -267,11 +284,15 @@ export async function deleteMany(kind: EntityKind, ids: string[]): Promise<void>
 /** Drop every row of the named kinds. Used by the server-side collection clear. */
 export async function wipeKinds(kinds: EntityKind[]): Promise<void> {
   if (kinds.length === 0) return;
-  // Never 'game': clearing it would take the stamp with it.
-  const names = kinds.filter((k) => k !== 'game').map(storeName);
-  const tx = await gatedTx(names);
-  if (!tx) return;
+  const names = kinds.map(storeName);
+  const gated = await gatedTx(names);
+  if (!gated) return;
+  const { tx, stamp } = gated;
   await Promise.all(names.map((n) => tx.objectStore(n).clear()));
+  // The clear took each store's copy of the stamp with it.
+  if (stamp !== undefined) {
+    await Promise.all(names.map((n) => tx.objectStore(n).put(stampRow(stamp))));
+  }
   await tx.done;
 }
 
@@ -283,13 +304,14 @@ export async function wipeKinds(kinds: EntityKind[]): Promise<void> {
  * what the next account wrote, and the reload it starts retries the marker.
  */
 export async function wipeAll(stamp?: string): Promise<void> {
-  const names = Object.values(STORE_NAMES);
-  const tx = await gatedTx(names);
-  if (!tx) throw new Error('[entity-store] wipe skipped: another tab owns this device now');
-  const kept = (await tx.objectStore(STAMP_STORE).get(STAMP_ID)) as StampRow | undefined;
-  await Promise.all(names.map((n) => tx.objectStore(n).clear()));
-  const next = stamp ?? kept?.stamp;
-  if (next !== undefined) await tx.objectStore(STAMP_STORE).put(stampRow(next));
+  const gated = await gatedTx(ALL_STORES);
+  if (!gated) throw new Error('[entity-store] wipe skipped: another tab owns this device now');
+  const { tx } = gated;
+  await Promise.all(ALL_STORES.map((n) => tx.objectStore(n).clear()));
+  const next = stamp ?? gated.stamp;
+  if (next !== undefined) {
+    await Promise.all(ALL_STORES.map((n) => tx.objectStore(n).put(stampRow(next))));
+  }
   await tx.done;
 }
 

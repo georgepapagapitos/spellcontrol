@@ -16,7 +16,10 @@ import { isWipePending, wipePersistent } from './local-wipe';
 import { areWritesLocked, bumpWipeEpoch, currentWipeEpoch, isStale } from './wipe-epoch';
 import { lockWrites, unlockWrites } from './wipe-epoch';
 import { announceDeviceSession, isForeignSession, rotateDeviceSession } from './device-session';
-import { emptyAccountStores, resetInMemoryStores } from './reset-stores';
+import { markForeignSession } from './device-session';
+import { emptyAccountStores, hideAccountStores, resetInMemoryStores } from './reset-stores';
+import { clearLockMark, isLockMarked, markLock } from './session-lock';
+import { migrateLegacyCubesWith } from './legacy-cubes';
 import { noteSessionRejected } from './session-rejected';
 import type { EntityKind } from './entity-store';
 import { applyPrices, setPrices, priceKey } from '@/lib/collection/card-prices';
@@ -265,7 +268,11 @@ export async function countPendingNow(): Promise<number> {
  * Throws when either can't be read.
  */
 export async function countUnsavedOnDevice(): Promise<number> {
-  return Math.max(await countPendingNow(), await estore.countLocalOnly());
+  const rows = Math.max(await countPendingNow(), await estore.countLocalOnly());
+  // Games finished offline wait on the device to post at the next sign-in,
+  // and a wipe drops them too (E1125).
+  const { usePlayStore } = await import('@/store/play');
+  return rows + usePlayStore.getState().pendingResults.length;
 }
 /**
  * True while a web push is in flight. Its rows aren't in this tab's count
@@ -385,12 +392,23 @@ function loadOwner(): string | null {
     return null;
   }
 }
-function saveOwner(id: string): void {
+/** False when the owner key couldn't be written (no localStorage). */
+function saveOwner(id: string): boolean {
   try {
     localStorage.setItem(OWNER_KEY, id);
+    return true;
   } catch {
-    /* ignore */
+    return false;
   }
+}
+/**
+ * Who holds the device's rows, and since which hand-over: read before a
+ * session check goes out, so the guest hydrate it leads to can tell whether
+ * another tab signed the device in or out meanwhile (any hand-over moves the
+ * stamp, a same-account sign-in included).
+ */
+export async function deviceCheckpoint(): Promise<string> {
+  return `${loadOwner() ?? ''}:${await estore.readDeviceStamp()}`;
 }
 function clearOwner(): void {
   try {
@@ -409,13 +427,21 @@ export interface SessionLock {
 }
 
 /**
+ * What a guest hydrate found: nothing to hold back (null), an expired
+ * session's lock, or 'recheck' when the device was signed in after the
+ * session check that made this tab a guest, which is stale now.
+ */
+export type LocalHydrate = SessionLock | 'recheck' | null;
+
+/**
  * Guest-mode hydration. Loads the local IDB rows into the in-memory stores
  * without starting sync — guests have no account, so nothing is ever pushed
  * and their data lives only in this device's IDB until they later sign in.
  * Resolves with a lock instead when the rows belong to an account whose
- * session ended (see `settleEndedSession`).
+ * session ended (see `lockEndedSession`). `checkpoint` is `deviceCheckpoint()`
+ * as it was when the session check that made this tab a guest was sent.
  */
-export async function hydrateLocal(): Promise<SessionLock | null> {
+export async function hydrateLocal(checkpoint?: string): Promise<LocalHydrate> {
   // Another tab signed this device in or out, and this one is reloading.
   if (!(await estore.confirmDeviceSession())) return null;
   // A sign-out whose wipe failed left the last account's rows behind: finish
@@ -424,7 +450,8 @@ export async function hydrateLocal(): Promise<SessionLock | null> {
   // (a working cube, preferences) is not the last account's and stays.
   if (isWipePending()) {
     if (!(await wipePersistent())) {
-      await emptyAccountStores();
+      // Not a foreign tab's to blank: the play store persists what it holds.
+      if (!isForeignSession()) await emptyAccountStores();
       return null;
     }
     // Recovered: finish what the failed wipe skipped, so the guest starts on
@@ -435,10 +462,13 @@ export async function hydrateLocal(): Promise<SessionLock | null> {
     await resetInMemoryStores();
   }
   // An owner with nobody signed in: that account's session ended on the
-  // server. Its rows are never shown to whoever is here now.
+  // server. Its rows are never shown to whoever is here now. Unless the device
+  // changed hands after the check was sent: another tab signed it in
+  // meanwhile, so the check is stale, and a lock now would offer to clear
+  // what that sign-in just adopted.
   if (loadOwner()) {
-    const lock = await settleEndedSession();
-    if (lock) return lock;
+    if (checkpoint !== undefined && checkpoint !== (await deviceCheckpoint())) return 'recheck';
+    return lockEndedSession();
   }
   loadCursor();
   await estore.deleteLegacyDatabasesOnce();
@@ -447,30 +477,44 @@ export async function hydrateLocal(): Promise<SessionLock | null> {
 }
 
 /**
- * The rows on this device belong to an account, and the server says its
- * session is gone (E1125). Nothing unsaved: wipe exactly as sign-out does.
- * Unsaved rows (or a count that can't be read): keep them for that account's
- * next sign-in, which pushes them, but show none and write nothing until then
- * (locked). A different account signing in wipes them (the owner mismatch).
+ * The rows on this device belong to an account whose session the server
+ * ended (E1125). Sessions last a fixed 30 days, so every device gets here, and
+ * it must lose nothing: no wipe, whatever is or isn't unsaved. The rows stay,
+ * the owner key stays, nothing is shown to whoever is here and nothing is
+ * written until that account signs back in (which restores everything) or
+ * someone clears the device. A different account signing in still wipes
+ * them (the owner mismatch). The count is for the dialog's words.
  */
-async function settleEndedSession(): Promise<SessionLock | null> {
+async function lockEndedSession(): Promise<SessionLock> {
+  detachLifecycleListeners();
+  lockWrites();
+  markLock();
+  resetDriverState();
+  syncedState = 'idle';
+  emit();
+  await hideAccountStores();
   let unsynced: number | null;
   try {
     unsynced = await countUnsavedOnDevice();
   } catch {
     unsynced = null;
   }
-  if (unsynced === 0) {
-    await stopSyncAndWipeLocal();
-    return null;
-  }
-  detachLifecycleListeners();
-  lockWrites();
-  resetDriverState();
-  syncedState = 'idle';
-  emit();
-  await emptyAccountStores();
   return { unsynced };
+}
+
+/**
+ * "Clear this device" from the expired-session lock. Only while the lock
+ * still stands: a sign-in in another tab (even after a full page load) lifts
+ * it and hands the device over, and then this tab reloads instead of
+ * deleting rows that are no longer locked.
+ */
+export async function clearLockedDevice(): Promise<boolean> {
+  if (!isLockMarked() || !(await estore.confirmDeviceSession())) {
+    markForeignSession();
+    return false;
+  }
+  await stopSyncAndWipeLocal();
+  return true;
 }
 
 /**
@@ -486,7 +530,9 @@ export async function startSync(userId?: string): Promise<void> {
 
   if (userId) {
     const prior = loadOwner();
-    const wasLocked = areWritesLocked();
+    // In memory, or on the device: a sign-in after a full page load (Continue
+    // with Google) follows a lock this module instance never saw.
+    const wasLocked = areWritesLocked() || isLockMarked();
     if (isWipePending() || (prior && prior !== userId)) {
       // Different user is signing in on this device, or an earlier wipe never
       // finished. Wipe local first so we don't contaminate their account with
@@ -506,11 +552,16 @@ export async function startSync(userId?: string): Promise<void> {
       }
     }
     unlockWrites();
-    saveOwner(userId);
+    const ownerSaved = saveOwner(userId);
     currentOwnerId = userId;
     // The device's rows change hands (a guest's, or a locked session's), so
-    // every other tab's view of them is stale (device-session.ts).
-    if (prior !== userId || wasLocked) await handOverDevice(rotateDeviceSession());
+    // every other tab's view of them is stale (device-session.ts). Not when
+    // the owner key can't be written: every boot would then read "no owner",
+    // hand over again and reload the other tabs, which would do the same.
+    if ((prior !== userId && ownerSaved) || wasLocked) {
+      await handOverDevice(rotateDeviceSession());
+    }
+    clearLockMark();
   }
   const epoch = currentWipeEpoch();
 
@@ -561,6 +612,12 @@ async function stopSyncAndWipeLocalInternal(): Promise<void> {
   const stamp = rotateDeviceSession();
   const wiped = await wipePersistent(stamp);
   announceDeviceSession(stamp);
+  // Another tab took the device over first: its rows, its cursor, its
+  // account's keys and the persisted stores are not this tab's to clear.
+  if (!wiped && isForeignSession()) {
+    resetDriverState();
+    throw new Error('[sync] wipe skipped: another tab signed this device in or out');
+  }
   clearCursor();
   // A failed wipe keeps the owner key: a different account signing in next
   // still hits the mismatch wipe, even if the marker could not be written.
@@ -568,6 +625,7 @@ async function stopSyncAndWipeLocalInternal(): Promise<void> {
   if (wiped) {
     clearOwner();
     unlockWrites();
+    clearLockMark();
   }
   resetDriverState();
   // Reset in-memory stores. Imported here to avoid a top-level cycle.
@@ -579,6 +637,8 @@ async function stopSyncAndWipeLocalInternal(): Promise<void> {
 /** Store and announce a sign-in's new device-session stamp. */
 async function handOverDevice(stamp: string): Promise<void> {
   try {
+    // Compare and set: false means another tab handed over first, and this
+    // one is foreign now (so the announcement below stays quiet).
     await estore.stampDeviceSession(stamp);
   } catch (err) {
     logger.warn('[sync] could not store the device-session stamp:', err);
@@ -1902,44 +1962,8 @@ function onStorageBroadcast(ev: StorageEvent): void {
 
 // ── Store hydration (loads IDB rows into Zustand state) ────────────────────
 
-const LEGACY_CUBE_KEY = 'spellcontrol-cube';
-
-/**
- * One-time migration of saved cubes from their pre-sync home. Feature #737
- * (2026-06-18) persisted `saved` cubes in localStorage under `spellcontrol-cube`
- * before cubes were a synced entity kind. Move any such cubes into IDB as `cube`
- * rows (+ enqueue for upload) and strip `saved` from the blob so it runs once.
- *
- * Runs at the TOP of every rehydrate but is self-disabling (the blob no longer
- * carries `saved` after the first run, and the store's partialize never writes it
- * back). recordUpsert here behaves exactly like the user saving those cubes:
- * IDB-persisted for everyone, durably queued for guests, uploaded once signed in.
- * Safe to delete once all clients have upgraded past 0.8.0.
- */
-export async function migrateLegacyCubes(): Promise<void> {
-  let raw: string | null;
-  try {
-    raw = localStorage.getItem(LEGACY_CUBE_KEY);
-  } catch {
-    return; // no/blocked localStorage (SSR, privacy mode)
-  }
-  if (!raw) return;
-  try {
-    const blob = JSON.parse(raw) as { state?: { saved?: Array<{ id?: unknown }> } };
-    const saved = blob?.state?.saved;
-    if (!Array.isArray(saved) || saved.length === 0) return;
-    for (const c of saved) {
-      if (c && typeof c.id === 'string') await recordUpsert('cube', c.id, c);
-    }
-    // Drop `saved` so this is a no-op on every later rehydrate; keep size/result.
-    if (blob.state) {
-      delete blob.state.saved;
-      localStorage.setItem(LEGACY_CUBE_KEY, JSON.stringify(blob));
-    }
-  } catch {
-    /* malformed blob — nothing safe to migrate */
-  }
-}
+/** One-time move of pre-sync cubes into IDB (`legacy-cubes.ts`). */
+export const migrateLegacyCubes = (): Promise<void> => migrateLegacyCubesWith(recordUpsert);
 
 type AnyRecord = Record<string, unknown>;
 

@@ -18,6 +18,7 @@ import { refreshNow } from '@/lib/sync';
 import { useDocumentTitle } from '@/lib/util/use-document-title';
 import { focusArrivalHeading } from '@/lib/util/scroll-to-heading';
 import { useCollectionStore } from '@/store/collection';
+import { useAuth } from '@/store/auth';
 
 // The binder editor (and its stylesheet) loads on its first open, not at boot:
 // it is the largest dialog in the app and a first-time visitor never opens it
@@ -85,6 +86,10 @@ function LayoutShell() {
 
   const { sections, open, toggle, hide } = useShortcutRegistry();
   const [paletteOpen, setPaletteOpen] = useState(false);
+  // An expired session's rows are locked away (E1125): no page renders behind
+  // its dialog, so nothing the stores still hold (the play history, the games
+  // waiting to post) shows. Hiding them here writes nothing to the device.
+  const locked = useAuth((s) => s.status === 'guest' && s.expiredSession !== null);
 
   // App-shell layout: the shell is a fixed-height non-scrolling flex column
   // and <main> is the single scroll container. Nothing is position:fixed and
@@ -211,9 +216,9 @@ function LayoutShell() {
                 </div>
               }
             >
-              <Outlet />
+              {!locked && <Outlet />}
             </Suspense>
-            <LazyBinderEditor />
+            {!locked && <LazyBinderEditor />}
             <Footer />
           </div>
         </ScrollContainerContext.Provider>
@@ -229,7 +234,7 @@ function LayoutShell() {
       <RulesReferenceSheet />
       <ActivityLiveRegion />
       {open && <KeyboardShortcutsOverlay groups={overlayGroups} onClose={hide} />}
-      {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} />}
+      {paletteOpen && !locked && <CommandPalette onClose={() => setPaletteOpen(false)} />}
     </div>
   );
 }

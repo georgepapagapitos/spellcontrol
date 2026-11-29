@@ -93,7 +93,10 @@ describe('SignOutPanel, after the session ended with unsaved changes (E1125)', (
     );
 
   it('holds the screen, names the count, and Escape cannot close it', () => {
-    useAuth.setState({ status: 'guest', expiredSession: { unsynced: 3, clearing: false } });
+    useAuth.setState({
+      status: 'guest',
+      expiredSession: { unsynced: 3, clearing: false, clearFailed: false },
+    });
     renderAt('/decks');
     const dialog = screen.getByRole('dialog', { name: 'Your session ended' });
     expect(dialog.textContent).toContain(
@@ -104,7 +107,10 @@ describe('SignOutPanel, after the session ended with unsaved changes (E1125)', (
   });
 
   it('Sign in returns to the page it was on, and has focus', () => {
-    useAuth.setState({ status: 'guest', expiredSession: { unsynced: 1, clearing: false } });
+    useAuth.setState({
+      status: 'guest',
+      expiredSession: { unsynced: 1, clearing: false, clearFailed: false },
+    });
     renderAt('/decks');
     const signIn = screen.getByRole('link', { name: 'Sign in' });
     expect(signIn.getAttribute('href')).toBe('/auth?returnTo=%2Fdecks');
@@ -115,7 +121,10 @@ describe('SignOutPanel, after the session ended with unsaved changes (E1125)', (
   });
 
   it('with an unknown count, claims no number', () => {
-    useAuth.setState({ status: 'guest', expiredSession: { unsynced: null, clearing: false } });
+    useAuth.setState({
+      status: 'guest',
+      expiredSession: { unsynced: null, clearing: false, clearFailed: false },
+    });
     renderAt('/');
     expect(screen.getByRole('dialog').textContent).toContain(
       "This device couldn't confirm that all its changes reached your account. Sign in again to save any that didn't."
@@ -126,18 +135,51 @@ describe('SignOutPanel, after the session ended with unsaved changes (E1125)', (
     const clear = vi.fn(async () => {});
     useAuth.setState({
       status: 'guest',
-      expiredSession: { unsynced: 2, clearing: false },
+      expiredSession: { unsynced: 2, clearing: false, clearFailed: false },
       clearExpiredSession: clear,
     });
     renderAt('/');
     fireEvent.click(screen.getByRole('button', { name: 'Clear this device' }));
     expect(clear).toHaveBeenCalledTimes(1);
-    act(() => useAuth.setState({ expiredSession: { unsynced: 2, clearing: true } }));
+    act(() =>
+      useAuth.setState({ expiredSession: { unsynced: 2, clearing: true, clearFailed: false } })
+    );
     expect(screen.getByRole('button', { name: 'Clearing…' })).toHaveProperty('disabled', true);
   });
 
+  it('with nothing unsaved, only says to sign in, and still offers to clear', () => {
+    useAuth.setState({
+      status: 'guest',
+      expiredSession: { unsynced: 0, clearing: false, clearFailed: false },
+    });
+    renderAt('/collection');
+    const dialog = screen.getByRole('dialog', { name: 'Your session ended' });
+    expect(dialog.textContent).toContain(
+      "Sign in again to see your collection on this device, or clear this device to remove your account's data from it."
+    );
+    expect(dialog.textContent).not.toMatch(/change/);
+    expect(screen.getByRole('link', { name: 'Sign in' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Clear this device' })).toBeTruthy();
+  });
+
+  it('after a clear that did not finish, stops offering to save and offers Reload', () => {
+    useAuth.setState({
+      status: 'guest',
+      expiredSession: { unsynced: 2, clearing: false, clearFailed: true },
+    });
+    renderAt('/');
+    const dialog = screen.getByRole('dialog', { name: "This device wasn't cleared" });
+    expect(dialog.textContent).not.toMatch(/Sign in again to save/);
+    expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Clear this device' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy();
+  });
+
   it('shows nothing once someone is signed in', () => {
-    useAuth.setState({ status: 'authed', expiredSession: { unsynced: 2, clearing: false } });
+    useAuth.setState({
+      status: 'authed',
+      expiredSession: { unsynced: 2, clearing: false, clearFailed: false },
+    });
     renderAt('/');
     expect(screen.queryByRole('dialog')).toBeNull();
   });

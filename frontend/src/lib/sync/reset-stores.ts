@@ -56,3 +56,34 @@ export async function emptyAccountStores(): Promise<void> {
     setApplyingServer(false);
   }
 }
+
+/**
+ * The account's rows out of sight while an expired session is locked (E1125),
+ * writing nothing anywhere. Only stores that persist none of these fields are
+ * touched: the collection and decks stores persist nothing, and the cube
+ * store persists its working cube, never `saved`. The play store is left
+ * alone because it persists its history and the games waiting to post, which
+ * setting it would overwrite; the locked app renders no page to show them.
+ * The same-account sign-in that follows rebuilds all of it from IndexedDB.
+ */
+export async function hideAccountStores(): Promise<void> {
+  const { useCollectionStore } = await import('@/store/collection');
+  const { useDecksStore } = await import('@/store/decks');
+  const { useCubeStore } = await import('@/store/cube');
+  setApplyingServer(true);
+  try {
+    useCollectionStore.setState({
+      cards: [],
+      importHistory: [],
+      lists: [],
+      binders: [],
+      hydrating: false,
+    } as unknown as Parameters<typeof useCollectionStore.setState>[0]);
+    useDecksStore.setState({ decks: [], hydrated: true } as unknown as Parameters<
+      typeof useDecksStore.setState
+    >[0]);
+    useCubeStore.setState({ saved: [] } as unknown as Parameters<typeof useCubeStore.setState>[0]);
+  } finally {
+    setApplyingServer(false);
+  }
+}

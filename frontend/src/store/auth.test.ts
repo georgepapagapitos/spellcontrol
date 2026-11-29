@@ -749,17 +749,20 @@ describe('a session that ends on the server mid-session (E1125)', () => {
   it('a 401 from a sync request re-checks /me, and a confirmed 401 makes the tab a guest', async () => {
     useAuth.setState({ user: ALICE, status: 'authed' });
     localStorage.setItem('spellcontrol:auth-user', JSON.stringify(ALICE));
-    const me = vi.spyOn(authApi, 'fetchMe').mockResolvedValue(null);
+    vi.spyOn(sync, 'deviceCheckpoint').mockResolvedValue('u1:stamp-1');
+    const me = vi.spyOn(authApi, 'sessionIsLive').mockResolvedValue(false);
     noteSessionRejected(Object.assign(new Error('Not authenticated.'), { status: 401 }));
     await vi.waitFor(() => expect(useAuth.getState().status).toBe('guest'));
     expect(me).toHaveBeenCalledTimes(1);
+    // The device as it was when the check went out, for the guest hydrate.
+    expect(useAuth.getState().sessionCheckpoint).toBe('u1:stamp-1');
     expect(useAuth.getState().user).toBeNull();
     expect(localStorage.getItem('spellcontrol:auth-user')).toBeNull();
   });
 
   it('a network failure or a 5xx changes nothing', async () => {
     useAuth.setState({ user: ALICE, status: 'authed' });
-    const me = vi.spyOn(authApi, 'fetchMe').mockRejectedValue(new Error('offline'));
+    const me = vi.spyOn(authApi, 'sessionIsLive').mockRejectedValue(new Error('offline'));
     noteSessionRejected(Object.assign(new Error('Server error'), { status: 502 }));
     expect(me).not.toHaveBeenCalled();
     noteSessionRejected(Object.assign(new Error('Not authenticated.'), { status: 401 }));
@@ -770,16 +773,47 @@ describe('a session that ends on the server mid-session (E1125)', () => {
 
   it('a /me that still knows the account keeps it signed in', async () => {
     useAuth.setState({ user: ALICE, status: 'authed' });
-    vi.spyOn(authApi, 'fetchMe').mockResolvedValue({
-      user: ALICE,
-      autoLinkedAt: null,
-      inboxSeenAt: null,
-      emailVerified: true,
-      hasEmail: true,
-      profile: EMPTY_PROFILE,
-    });
+    vi.spyOn(authApi, 'sessionIsLive').mockResolvedValue(true);
     await useAuth.getState().recheckSession();
     expect(useAuth.getState().status).toBe('authed');
+  });
+
+  it('a check that never answers is bounded: a later 401 still gets through', async () => {
+    useAuth.setState({ user: ALICE, status: 'authed' });
+    // The timeout inside sessionIsLive rejects the hung request.
+    vi.spyOn(authApi, 'sessionIsLive')
+      .mockRejectedValueOnce(new Error('That took too long. Try again in a moment.'))
+      .mockResolvedValueOnce(false);
+    await useAuth.getState().recheckSession();
+    expect(useAuth.getState().status).toBe('authed');
+    await useAuth.getState().recheckSession();
+    expect(useAuth.getState().status).toBe('guest');
+  });
+});
+
+describe('the session check that makes a tab a guest (E1125)', () => {
+  it('reads the device checkpoint before the request goes out', async () => {
+    const checkpoint = vi.spyOn(sync, 'deviceCheckpoint').mockResolvedValue('u1:stamp-1');
+    const me = vi.spyOn(authApi, 'fetchMe').mockResolvedValue(null);
+    await useAuth.getState().bootstrap();
+    expect(useAuth.getState().status).toBe('guest');
+    expect(useAuth.getState().sessionCheckpoint).toBe('u1:stamp-1');
+    expect(checkpoint.mock.invocationCallOrder[0]).toBeLessThan(me.mock.invocationCallOrder[0]);
+  });
+
+  it('never holds up boot on a slow IndexedDB: the check goes out without one', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(sync, 'deviceCheckpoint').mockReturnValue(new Promise<string>(() => {}));
+      vi.spyOn(authApi, 'fetchMe').mockResolvedValue(null);
+      const boot = useAuth.getState().bootstrap();
+      await vi.advanceTimersByTimeAsync(1_500);
+      await boot;
+      expect(useAuth.getState().status).toBe('guest');
+      expect(useAuth.getState().sessionCheckpoint).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -788,7 +822,11 @@ describe('the expired-session lock (E1125)', () => {
 
   it('holds what the guest hydrate reported', () => {
     useAuth.getState().setSessionLock({ unsynced: 3 });
-    expect(useAuth.getState().expiredSession).toEqual({ unsynced: 3, clearing: false });
+    expect(useAuth.getState().expiredSession).toEqual({
+      unsynced: 3,
+      clearing: false,
+      clearFailed: false,
+    });
     useAuth.getState().setSessionLock(null);
     expect(useAuth.getState().expiredSession).toBeNull();
   });
@@ -797,10 +835,10 @@ describe('the expired-session lock (E1125)', () => {
     useAuth.getState().setSessionLock({ unsynced: 2 });
     let finish!: () => void;
     const wipe = vi
-      .spyOn(sync, 'stopSyncAndWipeLocal')
-      .mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
+      .spyOn(sync, 'clearLockedDevice')
+      .mockImplementation(() => new Promise<boolean>((resolve) => (finish = () => resolve(true))));
     const run = useAuth.getState().clearExpiredSession();
-    expect(useAuth.getState().expiredSession).toEqual({ unsynced: 2, clearing: true });
+    expect(useAuth.getState().expiredSession).toMatchObject({ unsynced: 2, clearing: true });
     // A second press while it runs starts nothing.
     void useAuth.getState().clearExpiredSession();
     expect(wipe).toHaveBeenCalledTimes(1);
@@ -809,12 +847,25 @@ describe('the expired-session lock (E1125)', () => {
     expect(useAuth.getState().expiredSession).toBeNull();
   });
 
-  it('a failed clear keeps the changes locked', async () => {
+  it('a clear that did not finish stays locked and says so, and cannot be pressed again', async () => {
     useAuth.getState().setSessionLock({ unsynced: 2 });
-    vi.spyOn(sync, 'stopSyncAndWipeLocal').mockRejectedValue(new Error('IDB blocked'));
+    const wipe = vi.spyOn(sync, 'clearLockedDevice').mockRejectedValue(new Error('IDB blocked'));
     vi.spyOn(logger, 'error').mockImplementation(() => {});
     await useAuth.getState().clearExpiredSession();
-    expect(useAuth.getState().expiredSession).toEqual({ unsynced: 2, clearing: false });
+    expect(useAuth.getState().expiredSession).toEqual({
+      unsynced: 2,
+      clearing: false,
+      clearFailed: true,
+    });
+    await useAuth.getState().clearExpiredSession();
+    expect(wipe).toHaveBeenCalledTimes(1);
+  });
+
+  it('a clear refused because another tab signed in leaves the lock for the reload', async () => {
+    useAuth.getState().setSessionLock({ unsynced: 2 });
+    vi.spyOn(sync, 'clearLockedDevice').mockResolvedValue(false);
+    await useAuth.getState().clearExpiredSession();
+    expect(useAuth.getState().expiredSession).toMatchObject({ clearing: true });
   });
 
   it('signing in lifts it', async () => {

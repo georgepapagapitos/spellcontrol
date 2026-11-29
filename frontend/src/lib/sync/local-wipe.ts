@@ -4,6 +4,7 @@ import * as estore from './entity-store';
 import { clearAnalysisCache } from '@/lib/deck-analysis/deck-analysis-cache';
 import { clearMovers, clearValueHistory } from '@/lib/collection/value-history';
 import { toast, useToastsStore } from '@/store/toasts';
+import { isForeignSession } from './device-session';
 
 /**
  * Set while a local wipe hasn't finished (a blocked IndexedDB, say), so the
@@ -62,17 +63,34 @@ function reportWipe(ok: boolean): void {
  * still set and the notice up, if any step failed. `stamp` is the hand-over's
  * new device-session stamp, stored with the row wipe (`device-session.ts`); a
  * retry passes none and keeps the stored one.
+ *
+ * A tab another tab has already handed the device over from wipes nothing at
+ * all (E1125): the rows, the queued guest work and the analysis cache belong
+ * to whoever holds the device now. The row wipe runs first because it is the
+ * step that checks, inside its own transaction; finding out there stops the
+ * rest, sets no marker and shows no notice, since nothing is owed.
  */
 export async function wipePersistent(stamp?: string): Promise<boolean> {
+  if (isForeignSession()) return false;
+  const markedBefore = isWipePending();
   try {
     localStorage.setItem(WIPE_PENDING_KEY, '1');
   } catch {
     // No marker possible; on failure the driver keeps the owner key instead.
   }
   let ok = true;
+  try {
+    await estore.wipeAll(stamp);
+  } catch (err) {
+    if (isForeignSession()) {
+      if (!markedBefore) clearMarker();
+      return false;
+    }
+    ok = false;
+    logger.warn('[sync] a local wipe step failed:', err);
+  }
   // The device's copy of each deck's analysis names the account's cards.
-  const steps = [() => queue.clear(), () => estore.wipeAll(stamp), () => clearAnalysisCache()];
-  for (const step of steps) {
+  for (const step of [() => queue.clear(), () => clearAnalysisCache()]) {
     try {
       await step();
     } catch (err) {
@@ -85,13 +103,15 @@ export async function wipePersistent(stamp?: string): Promise<boolean> {
   // and price movers. Best effort, like the log's writes: a blocked IndexedDB
   // must not stop a logout.
   await Promise.all([clearValueHistory(), clearMovers()]).catch(() => {});
-  if (ok) {
-    try {
-      localStorage.removeItem(WIPE_PENDING_KEY);
-    } catch {
-      /* the next hydrate repeats a wipe that already succeeded: harmless */
-    }
-  }
+  if (ok) clearMarker();
   reportWipe(ok);
   return ok;
+}
+
+function clearMarker(): void {
+  try {
+    localStorage.removeItem(WIPE_PENDING_KEY);
+  } catch {
+    /* the next hydrate repeats a wipe that already succeeded: harmless */
+  }
 }

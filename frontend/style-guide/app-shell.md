@@ -761,7 +761,8 @@ reasoning that picked each over its alternatives:
     session ends. Account's button also reads "Signing out…", disabled. A
     second press anywhere joins the same run.
   - **It saves what it can first**, for at most 10 seconds. If changes on
-    this device still haven't reached the account (from any tab), the same
+    this device still haven't reached the account (from any tab, and a game
+    finished offline that is still waiting to post counts as one), the same
     dialog turns into a danger ask with "Stay signed in" (focused) and "Sign
     out anyway". With a known count it reads "Sign out and lose changes?" and
     names how many. When it can't be known (a save still running, an
@@ -804,20 +805,39 @@ reasoning that picked each over its alternatives:
   there is nothing left to decide there: its session is already gone, and
   showing its last screen would show the account on a shared device.
 
-  A session that ends on the server (the next check of it answers "not signed
-  in"; offline, a timeout or a 5xx never count) leaves a guest:
-  - **With everything saved**, the device is cleared exactly as at sign-out,
-    with no dialog, since nothing is lost.
-  - **With changes the account doesn't have yet**, none of the account's data
-    shows, and `SignOutPanel` holds the screen with "Your session ended". It
-    names how many changes ("3 changes on this device haven't reached your
-    account. Sign in again to save them."), says what deletes them (clearing
-    this device, or signing in to a different account), and offers **Sign
-    in** (primary, focused, carrying `returnTo`) and **Clear this device**
-    (danger, "Clearing…" while it runs). It can't be dismissed: behind it is
-    an empty app that saves nothing. When the count can't be read it names
-    no number, as the sign-out ask does. Signing back in to the same account
-    saves the changes; a failed clear keeps them and shows the wipe notice.
+  **A session that ends on the server never deletes anything.** The server
+  ends it when the next check answers "not signed in"; being offline, a
+  timeout or a 5xx never count. Sessions last a fixed 30 days, so every
+  device reaches this, and the same account signing back in must find the
+  device exactly as it left it. That includes what lives only on the device:
+  value history, the games waiting to post, deck "Since" baselines and the
+  working cube. An earlier version cleared the device when nothing was
+  unsaved, on the premise that nothing would be lost. It was false, because
+  the device holds data no account has.
+
+  So the device locks:
+  - The account's rows, its owner and everything device-only stay.
+  - No page renders and nothing is written.
+  - `SignOutPanel` holds the screen with "Your session ended" and offers
+    **Sign in** (primary, focused, carrying `returnTo`) and **Clear this
+    device** (danger, "Clearing…" while it runs). It can't be dismissed.
+  - With changes the account doesn't have yet, it names them ("3 changes on
+    this device haven't reached your account. Sign in again to save them.")
+    and says what deletes them: clearing this device, or signing in to a
+    different account. A game waiting to post counts as one.
+  - With none, it says only "Sign in again to see your collection on this
+    device, or clear this device to remove your account's data from it." It
+    never mentions unsaved work.
+  - When the count can't be read it names no number, as the sign-out ask
+    does.
+
+  What deletes: only **Clear this device**, or a different account signing
+  in. A clear that doesn't finish leaves the device to finish it on the next
+  load or sign-in, so the dialog turns into "This device wasn't cleared",
+  stops offering to save, and offers **Reload**. A sign-in in any tab, even
+  after a full page load such as Continue with Google, lifts the lock in
+  every other tab, which reload. A tab whose lock was lifted elsewhere never
+  clears.
 
 - **The AI row appears only when the backend offers AI.** `YouPage` fetches
   the status once for both the row (On/Off) and the section, and hands it to

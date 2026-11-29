@@ -20,47 +20,77 @@ function askCopy(unsynced: number | null): { title: string; body: string } {
   };
 }
 
-function expiredCopy(unsynced: number | null): string {
+function expiredCopy(lock: ExpiredSession): { title: string; body: string } {
   const after = 'Clearing this device, or signing in to a different account, deletes';
-  if (unsynced === null) {
-    return `This device couldn't confirm that all its changes reached your account. Sign in again to save any that didn't. ${after} them.`;
+  if (lock.clearFailed) {
+    return {
+      title: "This device wasn't cleared",
+      body: "Reload to finish clearing it. Signing in finishes clearing it first, so the account's data on this device can't be saved now.",
+    };
   }
-  return unsynced === 1
-    ? `1 change on this device hasn't reached your account. Sign in again to save it. ${after} it.`
-    : `${unsynced.toLocaleString()} changes on this device haven't reached your account. Sign in again to save them. ${after} them.`;
+  if (lock.unsynced === null) {
+    return {
+      title: 'Your session ended',
+      body: `This device couldn't confirm that all its changes reached your account. Sign in again to save any that didn't. ${after} them.`,
+    };
+  }
+  if (lock.unsynced === 0) {
+    return {
+      title: 'Your session ended',
+      body: "Sign in again to see your collection on this device, or clear this device to remove your account's data from it.",
+    };
+  }
+  return {
+    title: 'Your session ended',
+    body:
+      lock.unsynced === 1
+        ? `1 change on this device hasn't reached your account. Sign in again to save it. ${after} it.`
+        : `${lock.unsynced.toLocaleString()} changes on this device haven't reached your account. Sign in again to save them. ${after} them.`,
+  };
 }
 
 /**
- * The session ended on the server with changes the account doesn't have yet
- * (E1125). The sync layer keeps them for that account and shows none of the
- * rows, so this holds the screen until the person signs back in (which saves
- * them) or clears the device. It can't be dismissed: behind it is an empty
- * app that writes nothing.
+ * The session ended on the server (E1125). Sessions last a fixed 30 days, so
+ * every device sees this. The sync layer keeps the account's rows and the
+ * device's own data untouched, and `Layout` renders no page behind this, so it
+ * holds the screen until the person signs back in (which restores everything)
+ * or clears the device. It can't be dismissed. With unsaved changes it names
+ * them; without, it only says to sign in. A clear that didn't finish says so
+ * and offers Reload, which finishes it.
  */
 function ExpiredSessionDialog({ lock }: { lock: ExpiredSession }) {
   const signInPath = useSignInPath();
   const clear = useAuth((s) => s.clearExpiredSession);
+  const copy = expiredCopy(lock);
   return (
     <Modal onClose={() => {}} dismissable={false} labelledBy="session-ended-title">
       <h2 id="session-ended-title" className="choice-dialog-title">
-        Your session ended
+        {copy.title}
       </h2>
-      <p className="choice-dialog-body">{expiredCopy(lock.unsynced)}</p>
+      <p className="choice-dialog-body">{copy.body}</p>
       <div className="choice-dialog-actions">
-        {/* Saving is the safe choice, so it takes focus. */}
-        <Button variant="primary" to={signInPath} autoFocus>
-          Sign in
-        </Button>
-        <Button
-          variant="danger"
-          disabled={lock.clearing}
-          onClick={() => {
-            haptics.warning();
-            void clear();
-          }}
-        >
-          {lock.clearing ? 'Clearing…' : 'Clear this device'}
-        </Button>
+        {lock.clearFailed ? (
+          <Button variant="primary" onClick={() => location.reload()} autoFocus>
+            Reload
+          </Button>
+        ) : (
+          <>
+            {/* Signing back in loses nothing, so it takes focus. */}
+            <Button variant="primary" to={signInPath} autoFocus>
+              Sign in
+            </Button>
+            <Button
+              variant="danger"
+              disabled={lock.clearing}
+              onClick={() => {
+                haptics.warning();
+                void clear();
+              }}
+            >
+              {lock.clearing ? 'Clearing…' : 'Clear this device'}
+            </Button>
+          </>
+        )}
       </div>
     </Modal>
   );

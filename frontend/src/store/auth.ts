@@ -1,7 +1,14 @@
 import { create } from 'zustand';
 import * as authApi from '@/lib/account/auth-api';
 import type { AuthUser, Profile } from '@/lib/account/auth-api';
-import { countUnsavedOnDevice, flushSync, isWebPushActive, stopSyncAndWipeLocal } from '@/lib/sync';
+import {
+  clearLockedDevice,
+  countUnsavedOnDevice,
+  deviceCheckpoint,
+  flushSync,
+  isWebPushActive,
+  stopSyncAndWipeLocal,
+} from '@/lib/sync';
 import type { SessionLock } from '@/lib/sync';
 import { onSessionRejected } from '@/lib/sync/session-rejected';
 import { markEverVisited } from '@/lib/home/first-run';
@@ -59,11 +66,13 @@ export type SignOutState =
   { phase: 'idle' } | { phase: 'working' } | { phase: 'asking'; unsynced: number | null };
 
 /**
- * An expired session's unsaved changes (E1125): the guest hydrate kept them
- * for the account's next sign-in and holds the screen until then. `clearing`
- * while "Clear this device" runs.
+ * An expired session (E1125): the guest hydrate kept the account's rows for
+ * its next sign-in and holds the screen until then. `clearing` while "Clear
+ * this device" runs; `clearFailed` once it didn't finish, when the next load
+ * or sign-in finishes it instead (the wipe-pending marker), so nothing on the
+ * device can be saved any more.
  */
-export type ExpiredSession = SessionLock & { clearing: boolean };
+export type ExpiredSession = SessionLock & { clearing: boolean; clearFailed: boolean };
 
 let logoutInFlight: { discard: boolean; run: Promise<LogoutResult> } | null = null;
 let recheckInFlight = false;
@@ -87,6 +96,23 @@ async function wipeAfterServerSignOut(): Promise<void> {
 }
 
 const TIMED_OUT = Symbol('timed out');
+
+/**
+ * How long a session check waits for `deviceCheckpoint()` before it goes out
+ * without one (the guest hydrate then locks without the race check). Boot
+ * never waits on IndexedDB longer than this.
+ */
+const CHECKPOINT_WAIT_MS = 1_500;
+
+/** `deviceCheckpoint()`, or undefined when it is slow or unreadable. */
+async function readCheckpoint(): Promise<string | undefined> {
+  try {
+    const read = await within(deviceCheckpoint(), CHECKPOINT_WAIT_MS);
+    return read === TIMED_OUT ? undefined : read;
+  } catch {
+    return undefined;
+  }
+}
 
 /** `work`'s result, or TIMED_OUT once `ms` runs out. A rejection passes through. */
 function within<T>(work: Promise<T>, ms: number): Promise<T | typeof TIMED_OUT> {
@@ -191,8 +217,15 @@ interface AuthState {
   signOut: () => Promise<boolean>;
   /** Answer the unsaved-changes ask: true signs out anyway, false stays. */
   answerSignOut: (discard: boolean) => void;
-  /** Set by the guest hydrate when an ended session left unsaved changes. */
+  /** Set by the guest hydrate when it finds an expired session's rows. */
   expiredSession: ExpiredSession | null;
+  /**
+   * `deviceCheckpoint()` as it was when the session check that made this tab
+   * a guest was sent (undefined after a sign-out, or when it couldn't be
+   * read). The guest hydrate compares it, so a check that raced another tab's
+   * sign-in can't lock this one.
+   */
+  sessionCheckpoint: string | undefined;
   setSessionLock: (lock: SessionLock | null) => void;
   /** "Clear this device": delete the expired session's changes, then guest. */
   clearExpiredSession: () => Promise<void>;
@@ -254,6 +287,8 @@ export const useAuth = create<AuthState>((set, get) => {
 
     bootstrap: async () => {
       set({ status: 'loading' });
+      // Read before the request goes out: see `sessionCheckpoint`.
+      const checkpoint = await readCheckpoint();
       try {
         const me = await authApi.fetchMe();
         if (me) {
@@ -277,6 +312,7 @@ export const useAuth = create<AuthState>((set, get) => {
             autoLinkedAt: null,
             inboxSeenAt: null,
             profile: null,
+            sessionCheckpoint: checkpoint,
           });
         }
       } catch {
@@ -303,6 +339,7 @@ export const useAuth = create<AuthState>((set, get) => {
             autoLinkedAt: null,
             inboxSeenAt: null,
             profile: null,
+            sessionCheckpoint: checkpoint,
           });
       }
     },
@@ -427,7 +464,13 @@ export const useAuth = create<AuthState>((set, get) => {
         }
         await wipeAfterServerSignOut();
         storeUser(null);
-        set({ user: null, status: 'guest', error: null, profile: null });
+        set({
+          user: null,
+          status: 'guest',
+          error: null,
+          profile: null,
+          sessionCheckpoint: undefined,
+        });
         return { ok: true };
       };
       const entry = {
@@ -481,28 +524,32 @@ export const useAuth = create<AuthState>((set, get) => {
     },
 
     expiredSession: null,
+    sessionCheckpoint: undefined,
 
-    setSessionLock: (lock) => set({ expiredSession: lock ? { ...lock, clearing: false } : null }),
+    setSessionLock: (lock) =>
+      set({ expiredSession: lock ? { ...lock, clearing: false, clearFailed: false } : null }),
 
     clearExpiredSession: async () => {
       const lock = get().expiredSession;
-      if (!lock || lock.clearing) return;
+      if (!lock || lock.clearing || lock.clearFailed) return;
       set({ expiredSession: { ...lock, clearing: true } });
       try {
-        await stopSyncAndWipeLocal();
-        set({ expiredSession: null });
+        // False: another tab signed in meanwhile, and this one is reloading.
+        if (await clearLockedDevice()) set({ expiredSession: null });
       } catch (err) {
-        // The sync layer's notice says what to do, and the changes stay locked.
+        // Not finished: the next load or sign-in finishes it (the marker), so
+        // the dialog stops offering to save anything.
         logger.error('[auth] could not clear the expired session off this device:', err);
-        set({ expiredSession: { ...lock, clearing: false } });
+        set({ expiredSession: { ...lock, clearing: false, clearFailed: true } });
       }
     },
 
     recheckSession: async () => {
       if (get().status !== 'authed' || recheckInFlight || signOutFlow) return;
       recheckInFlight = true;
+      const checkpoint = await readCheckpoint();
       try {
-        if ((await authApi.fetchMe()) === null && get().status === 'authed') {
+        if (!(await authApi.sessionIsLive()) && get().status === 'authed') {
           storeUser(null);
           set({
             user: null,
@@ -510,6 +557,7 @@ export const useAuth = create<AuthState>((set, get) => {
             autoLinkedAt: null,
             inboxSeenAt: null,
             profile: null,
+            sessionCheckpoint: checkpoint,
           });
         }
       } catch {
@@ -535,7 +583,13 @@ export const useAuth = create<AuthState>((set, get) => {
       // the zustand-persist + IndexedDB cache so nothing can re-push it.
       await wipeAfterServerSignOut();
       storeUser(null);
-      set({ user: null, status: 'guest', error: null, profile: null });
+      set({
+        user: null,
+        status: 'guest',
+        error: null,
+        profile: null,
+        sessionCheckpoint: undefined,
+      });
       return true;
     },
 

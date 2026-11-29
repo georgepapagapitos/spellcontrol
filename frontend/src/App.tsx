@@ -274,8 +274,13 @@ export default function App() {
       // loading state; signing in later promotes this data to the account.
       // An ended session's unsaved changes come back as a lock, which
       // SignOutPanel shows instead of the rows (E1125).
-      void hydrateLocal()
-        .then((lock) => useAuth.getState().setSessionLock(lock))
+      void hydrateLocal(useAuth.getState().sessionCheckpoint)
+        .then((found) => {
+          // Another tab signed this device in after the check that made this
+          // one a guest: ask again instead of locking rows it just adopted.
+          if (found === 'recheck') void useAuth.getState().bootstrap();
+          else useAuth.getState().setSessionLock(found);
+        })
         .catch((err) => {
           logger.warn('[sync] guest hydrate failed:', err);
           if (useCollectionStore.getState().hydrating) {

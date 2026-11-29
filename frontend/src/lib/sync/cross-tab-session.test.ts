@@ -89,6 +89,7 @@ function fakeStore(name: string) {
   const state = () => ((tabState.stores[tabState.current] ??= {})[name] ??= {});
   return {
     getState: () => ({
+      pendingResults: [],
       ...state(),
       reset() {},
       updateSaved() {},
@@ -107,6 +108,7 @@ async function openTab(index: number) {
   const estore = await import('./entity-store');
   const queue = await import('./mutation-queue');
   const session = await import('./device-session');
+  const { useToastsStore } = await import('@/store/toasts');
   sync._setAutoPushEnabledForTests(false);
   /** Drive this tab: the stores the driver touches from now on are its own. */
   const as = () => {
@@ -115,7 +117,8 @@ async function openTab(index: number) {
   };
   const binders = () =>
     ((tabState.stores[index]?.collection?.binders ?? []) as Array<{ id: string }>).map((b) => b.id);
-  return { as, estore, queue, session, binders };
+  const toasts = () => useToastsStore.getState().toasts.map((t) => t.message);
+  return { as, estore, queue, session, binders, toasts };
 }
 
 type Tab = Awaited<ReturnType<typeof openTab>>;
@@ -304,5 +307,111 @@ describe('tabs that only reload', () => {
     await t2.as().recordUpsert('binder', 'b-2', { id: 'b-2' });
     expect(liveOnServer('A')).toEqual(['b-1', 'b-2', 'b-a1']);
     expect(reload).not.toHaveBeenCalled();
+  });
+});
+
+describe('two tabs locked after the session expired (E1125)', () => {
+  /** A's session ended with one unsaved binder on the device; both tabs boot locked. */
+  async function twoLockedTabs(): Promise<[Tab, Tab]> {
+    server.session = null;
+    localStorage.setItem('spellcontrol-sync-owner', 'A');
+    const t1 = await tab();
+    await t1.estore.putMany('binder', [
+      { id: 'b-unsaved', data: { id: 'b-unsaved' }, rev: 0, deletedAt: null },
+    ]);
+    await expect(t1.as().hydrateLocal()).resolves.toEqual({ unsynced: 1 });
+    const t2 = await tab();
+    await expect(t2.as().hydrateLocal()).resolves.toEqual({ unsynced: 1 });
+    return [t1, t2];
+  }
+
+  it('a sign-in after a full page load still tells the other locked tab, whose Clear then deletes nothing', async () => {
+    vi.stubGlobal('BroadcastChannel', undefined);
+    const [, t2] = await twoLockedTabs();
+    // Tab 1 leaves for Google and comes back: a fresh page, signed in as A.
+    server.session = 'A';
+    const back = await tab();
+    await back.as().startSync('A');
+    expect(liveOnServer('A')).toEqual(['b-unsaved']);
+    // Tab 2 never heard (no channel, no cross-tab storage event here) and
+    // presses Clear this device.
+    await expect(t2.as().clearLockedDevice()).resolves.toBe(false);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect((await back.estore.getAllLive('binder')).map((r) => r.id)).toEqual(['b-unsaved']);
+  });
+
+  it('a lock that outlived its tab still hands over on the sign-in that follows', async () => {
+    vi.stubGlobal('BroadcastChannel', undefined);
+    const [t1] = await twoLockedTabs();
+    server.session = 'A';
+    const back = await tab();
+    await back.as().startSync('A');
+    // Tab 1 (still locked in memory) finds the stamp moved on its next check.
+    await expect(t1.estore.confirmDeviceSession()).resolves.toBe(false);
+  });
+});
+
+describe('an owner key that cannot be written (E1125)', () => {
+  it('does not hand over on every boot, so tabs never reload each other', async () => {
+    vi.stubGlobal('BroadcastChannel', undefined);
+    const real = localStorage;
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => real.getItem(k),
+      removeItem: (k: string) => real.removeItem(k),
+      clear: () => real.clear(),
+      setItem: (k: string, v: string) => {
+        if (k === 'spellcontrol-sync-owner') throw new Error('QuotaExceededError');
+        real.setItem(k, v);
+      },
+    });
+    server.session = 'A';
+    const t1 = await tab();
+    await t1.as().startSync('A');
+    const t2 = await tab();
+    await t2.as().startSync('A');
+    const t3 = await tab();
+    await t3.as().startSync('A');
+    // No hand-over was announced, so nothing would reload the others.
+    expect(real.getItem('spellcontrol-device-session')).toBeNull();
+    await expect(t1.estore.confirmDeviceSession()).resolves.toBe(true);
+    await expect(t2.estore.confirmDeviceSession()).resolves.toBe(true);
+    expect(reload).not.toHaveBeenCalled();
+  });
+});
+
+describe('a tab that lost the device to another tab (E1125)', () => {
+  it("signing out there deletes none of the guest's queued work and says nothing", async () => {
+    vi.stubGlobal('BroadcastChannel', undefined);
+    const [t1, t2] = await twoTabsSignedInAsA();
+    server.session = null;
+    await t1.as().stopSyncAndWipeLocal();
+    await t1.as().hydrateLocal();
+    // The guest now on tab 1 builds something: queued for their sign-in.
+    await t1.as().recordUpsert('binder', 'b-guest', { id: 'b-guest' });
+    expect(await t1.queue.size()).toBe(1);
+    // Tab 2 never heard, and its own sign-out runs the wipe.
+    await expect(t2.as().stopSyncAndWipeLocal()).rejects.toThrow();
+    expect(await t1.queue.size()).toBe(1);
+    expect((await t1.estore.getAllLive('binder')).map((r) => r.id)).toEqual(['b-guest']);
+    expect(t2.toasts().filter((m) => /couldn't be cleared/.test(m))).toEqual([]);
+    expect(localStorage.getItem('spellcontrol-sync-wipe-pending')).toBeNull();
+  });
+});
+
+describe('a session check that raced a same-account sign-in in another tab (E1125)', () => {
+  it('asks again instead of locking the device that tab just signed back in', async () => {
+    vi.stubGlobal('BroadcastChannel', undefined);
+    server.session = null;
+    localStorage.setItem('spellcontrol-sync-owner', 'A');
+    const locked = await tab();
+    await locked.as().hydrateLocal();
+    // Tab 2 boots: its /me goes out (the checkpoint is read first)...
+    const late = await tab();
+    const checkpoint = await late.as().deviceCheckpoint();
+    // ...and before the 401 comes back, the locked tab signs back in as A.
+    server.session = 'A';
+    await locked.as().startSync('A');
+    await expect(late.as().hydrateLocal(checkpoint)).resolves.toBe('recheck');
+    expect(localStorage.getItem('spellcontrol-session-locked')).toBeNull();
   });
 });
