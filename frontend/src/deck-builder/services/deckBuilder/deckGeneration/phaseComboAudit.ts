@@ -26,6 +26,11 @@ import type { BracketGuard } from '../bracketGuard';
 import { getCardRole } from '@/deck-builder/services/tagger/client';
 import { evictionKeeper } from './evictionKeeper';
 
+/** At or below this inclusion (%) a combo piece is combo-dependent: the audit
+ *  evicts it when its combo can't complete. Combo seeding at "Normal" seeds only
+ *  above it (comboSeeding.ts), so a Normal seed is never also an orphan. */
+export const ORPHAN_INCLUSION_THRESHOLD = 25;
+
 export interface ComboAuditContext {
   /** Result of detectCombosPhase — the audit no-ops when undefined. */
   detectedCombos: DetectedCombo[] | undefined;
@@ -76,7 +81,6 @@ export function comboIntegrityAuditPhase(
   const { commander, partnerCommander, colorIdentity, collectionNames } = state.context;
   const { ignoreOwnedBudget, maxCardPrice, currency, collectionStrategy } = state.cfg;
 
-  const ORPHAN_INCLUSION_THRESHOLD = 25; // below this %, the card is considered combo-dependent
   const MAX_AUDIT_SWAPS = 4;
   let auditSwaps = 0;
 

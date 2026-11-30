@@ -178,7 +178,14 @@ import { collectEarlyLiftSeeds, ensureLiftPools, getLiftIndex } from './deckGene
 import * as buildAround from './deckGeneration/buildAround';
 import { deckScorePhase } from './deckGeneration/phaseDeckScore';
 import { cardRelevancyPhase } from './deckGeneration/phaseCardRelevancy';
-import { selectSeedCombos, unseedUnseatableCombos } from './deckGeneration/comboSeeding';
+import {
+  applySeeds,
+  canSeatPiece,
+  releaseStalledSeeds,
+  selectSeedCombos,
+  unseedUnseatableCombos,
+} from './deckGeneration/comboSeeding';
+import { saltedPool } from './deckGeneration/saltPool';
 import { stapleManaRocksPhase, STAPLE_ROCK_NAMES } from './deckGeneration/phaseStapleManaRocks';
 import { guaranteeStaples } from './deckGeneration/phaseStapleGuarantee';
 import { finalStatsPhase } from './deckGeneration/phaseFinalStats';
@@ -235,7 +242,7 @@ import {
   PROTECTION_PIECE_BOOST,
   FREE_INTERACTION_BOOST,
 } from './deckGeneration/trimResistanceConstants';
-import { frontFaceName, getByCardName } from '@/lib/cards/card-text';
+import { frontFaceName } from '@/lib/cards/card-text';
 
 // Re-exported so existing consumers keep importing from here (stable public API).
 export { calculateStats } from './deckStats';
@@ -1163,7 +1170,6 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     currentSubtypeCounts,
     staticComboBoosts,
     comboCardNames,
-    comboCards,
     gameChangerCount,
     mustIncludeNames,
     mustIncludeSources,
@@ -1224,6 +1230,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   if (partnerCommander) {
     markUsed(partnerCommander.name);
   }
+  const commanderNames = [commander.name, ...(partnerCommander ? [partnerCommander.name] : [])];
 
   // --- Phase A: Data Acquisition (skippable via generation cache) ---
   // See deckGeneration/dataAcquisition.ts for the cache-check/prefetch-battery
@@ -1653,82 +1660,34 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
           const salt = saltFor(name);
           return salt !== undefined && salt > saltCap;
         };
-  if (state.edhrecData) {
-    if (saltTolerance !== 2) {
-      const filterFn = (card: EDHRECCard): boolean => !isSaltBlocked?.(card.name);
-      let trimmed = 0;
-      const filterList = (list: EDHRECCard[]): EDHRECCard[] => {
-        const next = list.filter(filterFn);
-        trimmed += list.length - next.length;
-        return next;
-      };
-      if (saltTolerance === 3) {
-        // Embrace salt: bump inclusion of salty cards so they sort higher.
-        // Bump scales with how salty the card is (cap at +60 for very salty).
-        for (const list of Object.values(state.edhrecData.cardlists)) {
-          for (const card of list) {
-            const salt = saltFor(card.name);
-            if (salt !== undefined && salt > 1.0) {
-              card.inclusion = (card.inclusion ?? 0) + Math.min(60, salt * 20);
-            }
-          }
-        }
-        logger.debug('[DeckGen] Salt tolerance "extra": boosting high-salt cards');
-      } else {
-        state.edhrecData.cardlists.creatures = filterList(state.edhrecData.cardlists.creatures);
-        state.edhrecData.cardlists.instants = filterList(state.edhrecData.cardlists.instants);
-        state.edhrecData.cardlists.sorceries = filterList(state.edhrecData.cardlists.sorceries);
-        state.edhrecData.cardlists.artifacts = filterList(state.edhrecData.cardlists.artifacts);
-        state.edhrecData.cardlists.enchantments = filterList(
-          state.edhrecData.cardlists.enchantments
-        );
-        state.edhrecData.cardlists.planeswalkers = filterList(
-          state.edhrecData.cardlists.planeswalkers
-        );
-        state.edhrecData.cardlists.lands = filterList(state.edhrecData.cardlists.lands);
-        state.edhrecData.cardlists.allNonLand = filterList(state.edhrecData.cardlists.allNonLand);
-        logger.debug(
-          `[DeckGen] Salt tolerance "${saltTolerance}" (cap ${saltCap}): trimmed ${trimmed} card slots`
-        );
-      }
-    }
-  }
+  // The generation cache keeps the page as fetched (E1128): the salt view below is
+  // per build, so a Regenerate at another salt setting reads the same page.
+  populateGenerationCachePhase(state, { usingCache, cacheableIntegrityNotes });
 
-  // Combo seeding (E1128): scored here, once the commander's page is loaded
-  // and salt-filtered, so a first build and a Regenerate seed the same combos.
-  // See deckGeneration/comboSeeding.ts for the rules.
+  // Combo seeding (E1128), scored on the loaded page before the salt "extra" bump
+  // so a first build and a Regenerate seed the same combos. Rules: comboSeeding.ts.
   const comboStaticBoost = 75 * comboCountSetting; // 1→75, 2→150, 3→225
-  if (comboCountSetting > 0 && state.combos.length > 0) {
+  if (comboCountSetting > 0) {
+    const { combos, edhrecData, dataSource, gameChangerNames } = state;
     const seeded = selectSeedCombos({
-      combos: state.combos,
-      edhrecData: state.edhrecData,
-      commanderNames: [commander.name, ...(partnerCommander ? [partnerCommander.name] : [])],
+      combos,
+      edhrecData,
+      dataSource,
+      gameChangerNames,
+      commanderNames,
+      seatedNames: usedNames,
       comboCount: comboCountSetting,
       targetBracket,
       deckSize: format,
       bannedCards,
     });
-    logger.debug(
-      `[DeckGen] Combo selection (${seeded.length} seeded):`,
-      seeded.map(
-        (s) =>
-          `${s.combo.cards.map((c) => c.name).join(' + ')} (score=${s.score.toFixed(0)}, weakest piece=${s.evidence.toFixed(0)}%)`
-      )
-    );
-    for (const { combo } of seeded) {
-      comboCards.set(combo.comboId, new Set(combo.cards.map((c) => c.name)));
-      for (const card of combo.cards) {
-        comboCardNames.add(card.name);
-        staticComboBoosts.set(
-          card.name,
-          (staticComboBoosts.get(card.name) ?? 0) + comboStaticBoost
-        );
-      }
-    }
+    applySeeds(state, seeded, comboStaticBoost);
   }
-
-  // Populate generation cache after successful EDHREC fetch
-  populateGenerationCachePhase(state, { usingCache, cacheableIntegrityNotes });
+  if (state.edhrecData) {
+    const salted = saltedPool(state.edhrecData, saltTolerance, saltFor, isSaltBlocked);
+    state.edhrecData = salted.page;
+    logger.debug(`[DeckGen] Salt tolerance ${saltTolerance}: trimmed ${salted.trimmed} card slots`);
+  }
 
   // Resolve pacing: user override > auto-detect from EDHREC stats > fallback
   if (!customization.tempoAutoDetect) {
@@ -2285,11 +2244,8 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       allCardNames.add(name);
     }
     // E1116: off-page cards that play with the seeds join the same fetch and filters.
-    const seedAdmits = buildAround.selectSeedAdmits(seeds.pools, poolMap, [
-      usedNames,
-      bannedCards,
-      comboCardNames,
-    ]);
+    // A combo piece stays admissible: an unseeded combo (below) must not cost it its admit.
+    const seedAdmits = buildAround.selectSeedAdmits(seeds.pools, poolMap, [usedNames, bannedCards]);
     for (const admit of seedAdmits) allCardNames.add(admit.name);
 
     logger.debug(`[DeckGen] Batch fetching ${allCardNames.size} unique card names`);
@@ -2321,33 +2277,19 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     setGenerationCacheCardMap(cardMap);
 
     // E1128: a seeded combo the deck can't take whole is unseeded before any pick.
-    if (comboCards.size > 0) {
-      const effectiveCap = budgetTracker?.getEffectiveCap(maxCardPrice) ?? maxCardPrice;
-      const unseeded = unseedUnseatableCombos(
-        state,
-        comboStaticBoost,
-        [commander.name, ...(partnerCommander ? [partnerCommander.name] : [])],
-        (name) => {
-          const card = getByCardName(cardMap, name);
-          if (!card || !fitsColorIdentity(card, colorIdentity)) return false;
-          if (
-            constrainsToCollection(collectionStrategy) &&
-            notInCollection(name, context.collectionNames)
-          )
-            return false;
-          if (violatesUserCaps(card, userCapsWithoutPrice(state.cfg), context.collectionNames))
-            return false;
-          if (isSaltBlocked?.(name) || bracketGuard?.exceedsCeiling(name)) return false;
-          return (
-            isOwnedBudgetExempt(name, context.collectionNames, ignoreOwnedBudget) ||
-            !exceedsMaxPrice(card, effectiveCap, currency)
-          );
-        }
-      );
-      if (unseeded.length > 0) {
-        logger.debug(`[DeckGen] Unseeded ${unseeded.length} combos the deck can't take whole`);
-      }
-    }
+    const seedCap = budgetTracker?.getEffectiveCap(maxCardPrice) ?? maxCardPrice;
+    const owned = context.collectionNames;
+    const rejectsPiece = (card: ScryfallCard) =>
+      !fitsColorIdentity(card, colorIdentity) ||
+      (constrainsToCollection(collectionStrategy) && notInCollection(card.name, owned)) ||
+      violatesUserCaps(card, userCapsWithoutPrice(state.cfg), owned) ||
+      !!isSaltBlocked?.(card.name) ||
+      !!bracketGuard?.exceedsCeiling(card.name) ||
+      (!isOwnedBudgetExempt(card.name, owned, ignoreOwnedBudget) &&
+        exceedsMaxPrice(card, seedCap, currency));
+    unseedUnseatableCombos(state, comboStaticBoost, usedNames, (name) =>
+      canSeatPiece(cardMap, rejectsPiece, name)
+    );
 
     // MDFC land boost: prioritize spell/land MDFCs in spell pools.
     // These are strictly better than their spell-only equivalents since they can
@@ -4140,6 +4082,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   });
   detectedCombos = comboAuditResult.detectedCombos;
   comboAuditRepairs.push(...comboAuditResult.repairs);
+  releaseStalledSeeds(state, detectedCombos, commanderNames); // E1128
   comboBudgetSkipCount += comboAuditResult.budgetSkipped;
   comboAuditBracketBlockCount += comboAuditResult.bracketBlocked;
 

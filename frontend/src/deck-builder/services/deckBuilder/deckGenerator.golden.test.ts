@@ -287,6 +287,7 @@ import {
   fetchCommanderData,
   fetchCommanderCombosRaw,
   fetchCardLiftPool,
+  fetchSaltIndex,
 } from '@/deck-builder/services/edhrec/client';
 import { generateLands } from './landGenerator';
 import { computeAutoLandCount, computeLandCountSizingAnchor } from './targetCounts';
@@ -1707,6 +1708,79 @@ describe('generateDeck — combo seeding reads the loaded EDHREC page (E1128)', 
       vi.mocked(fetchCommanderData).mockImplementation(realPage);
       vi.mocked(fetchCommanderCombosRaw).mockResolvedValue([]);
       vi.mocked(getCardsByNames).mockImplementation(realFetch);
+      clearGenerationCache();
+    }
+  });
+
+  it('a must-included piece over the price cap keeps its combo seeded and its partner boosted', async () => {
+    // Talrand's Dramatic Reversal + Isochron Scepter at their real rates. Isochron
+    // is a must-include over the $2 card cap; Dramatic Reversal (15%) is below
+    // every fixture instant, so only the seed puts it in the deck.
+    const combo = (talrand.combos as EDHRECCombo[]).find((c) => c.comboId === '4821-5261')!;
+    const rate = (n: string) =>
+      (talrand.page as Record<string, { inclusion: number }>)[n].inclusion;
+    const scepter = { ...mkSC('Isochron Scepter', 'Artifact', 2), prices: { usd: '10.00' } };
+    const reversal = mkSC('Dramatic Reversal', 'Instant', 2);
+    const scepterRow = mkEC('Isochron Scepter', 'Artifact', rate('Isochron Scepter'));
+    const reversalRow = mkEC('Dramatic Reversal', 'Instant', rate('Dramatic Reversal'));
+    const realPage = vi.mocked(fetchCommanderData).getMockImplementation()!;
+    vi.mocked(fetchCommanderData).mockImplementation(async () => {
+      const p = edhrecData();
+      const l = p.cardlists;
+      return {
+        ...p,
+        cardlists: {
+          ...l,
+          artifacts: [...l.artifacts, scepterRow],
+          instants: [...l.instants, reversalRow],
+          allNonLand: [...l.allNonLand, scepterRow, reversalRow],
+        },
+      };
+    });
+    vi.mocked(fetchCommanderCombosRaw).mockResolvedValue([combo]);
+    POOL.scMap.set(scepter.name, scepter);
+    POOL.scMap.set(reversal.name, reversal);
+    try {
+      const ctx = baseContext();
+      ctx.customization = customization({
+        comboCount: 2,
+        maxCardPrice: 2,
+        mustIncludeCards: ['Isochron Scepter'],
+      });
+      const names = Object.values((await generateDeck(ctx)).categories)
+        .flat()
+        .map((c) => c.name);
+      expect(names).toContain('Isochron Scepter');
+      expect(names).toContain('Dramatic Reversal');
+    } finally {
+      vi.mocked(fetchCommanderData).mockImplementation(realPage);
+      vi.mocked(fetchCommanderCombosRaw).mockResolvedValue([]);
+      POOL.scMap.delete(scepter.name);
+      POOL.scMap.delete(reversal.name);
+      clearGenerationCache();
+    }
+  });
+
+  it('salt "Extra" never edits the fetched page: a Regenerate reads the same rates', async () => {
+    // The bump used to land on the EDHREC client's own card objects, twice per
+    // build (type list + allNonLand), and stack on every build after.
+    const salty = POOL.cardlists.creatures[39];
+    const before = salty.inclusion;
+    vi.mocked(fetchSaltIndex).mockResolvedValue(new Map([[salty.name, 3]]));
+    try {
+      const ctx = () => ({ ...baseContext(), customization: customization({ saltTolerance: 3 }) });
+      const names = (d: GeneratedDeck) =>
+        Object.values(d.categories)
+          .flat()
+          .map((c) => c.name)
+          .sort();
+      const first = await generateDeck(ctx());
+      expect(salty.inclusion).toBe(before);
+      const regen = await generateDeck(ctx());
+      expect(salty.inclusion).toBe(before);
+      expect(names(regen)).toEqual(names(first));
+    } finally {
+      vi.mocked(fetchSaltIndex).mockResolvedValue(new Map());
       clearGenerationCache();
     }
   });
