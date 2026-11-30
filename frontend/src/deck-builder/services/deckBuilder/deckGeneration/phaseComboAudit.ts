@@ -346,13 +346,20 @@ export function comboIntegrityAuditPhase(
     }
   }
 
+  // What a card costs the budget (owned copies are free when the user said so).
+  const priceOf = (c: ScryfallCard) =>
+    isOwnedBudgetExempt(c.name, collectionNames, ignoreOwnedBudget)
+      ? 0
+      : parseFloat(getCardPrice(c, currency) ?? '') || 0;
+
   // ── Phase 1b (E1128): the combos generation seeded ──
   // A seed is a combo the commander's decks play that this build should hold.
   // The picks run without it, so a seed the build assembles on its own changes
   // nothing; one the picks left incomplete has its missing pieces swapped in
-  // here through every add gate. On a budget the swap may not push the deck past
-  // it (the pieces cost at most what the cards they replace cost plus what is
-  // left), or the budget pass would buy the pieces back from the deck's staples.
+  // here through every add gate. On a budget a piece may cost no more than the
+  // card it replaces or an even share of the budget per slot, whichever is more:
+  // the budget pass would otherwise buy it back from the deck's other cards
+  // (Krenko $50 on the 2026-11-30 gate lost two 45%+ lords to Goblin Chieftain).
   for (const id of ctx.seedComboIds ?? []) {
     if (auditSwaps >= MAX_AUDIT_SWAPS) break;
     const dc = detectedCombos.find((d) => d.comboId === id);
@@ -371,13 +378,9 @@ export function comboIntegrityAuditPhase(
       plan.push({ add, cut });
     }
     if (plan.length !== missingResolved.length) continue;
-    if (budgetTracker) {
-      const price = (c: ScryfallCard) =>
-        isOwnedBudgetExempt(c.name, collectionNames, ignoreOwnedBudget)
-          ? 0
-          : parseFloat(getCardPrice(c, currency) ?? '') || 0;
-      const net = plan.reduce((sum, p) => sum + price(p.add) - price(p.cut.card), 0);
-      if (net > Math.max(0, budgetTracker.remainingBudget)) {
+    if (state.cfg.deckBudget != null) {
+      const perSlot = state.cfg.deckBudget / Math.max(1, state.cfg.format);
+      if (plan.some((p) => priceOf(p.add) > Math.max(priceOf(p.cut.card), perSlot))) {
         budgetSkipped++;
         continue;
       }

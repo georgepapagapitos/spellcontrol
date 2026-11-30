@@ -1709,9 +1709,10 @@ describe('generateDeck — combo seeding (E1128)', () => {
   });
 
   it('on a budget, a seed piece that would push the deck over it stays out', async () => {
-    // $60 is more than the swap leaves room for under $100, so the budget pass
-    // would buy it back from the deck's other cards.
-    const pricey = { ...HULL, prices: { usd: '60.00' } };
+    // $5 is under the build's per-card cap, but above the $1 a $100 deck has per
+    // slot and above the $1 card it would replace: the budget pass would buy it
+    // back from the deck's other cards. At $1000 ($10 a slot) it comes in.
+    const pricey = { ...HULL, prices: { usd: '5.00' } };
     const restore = universe(talrandRows, [hullPair], [pricey, SOL]);
     try {
       const ctx = baseContext();
