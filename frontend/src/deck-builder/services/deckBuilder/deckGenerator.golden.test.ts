@@ -17,6 +17,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type {
   ScryfallCard,
   EDHRECCard,
+  EDHRECCombo,
   EDHRECCommanderData,
   EDHRECCommanderStats,
   Customization,
@@ -268,6 +269,7 @@ vi.mock('./deckGenerator', async (orig) => {
 });
 
 import { generateDeck, clearGenerationCache } from './deckGenerator';
+import comboFixture from './__fixtures__/combo-seeding.fixture.json';
 import type { GenerationContext } from './deckGeneration/state';
 import type { GeneratedDeck } from '@/deck-builder/types';
 import {
@@ -1591,6 +1593,120 @@ describe('generateDeck — land-squeeze reconciliation (E88, iter-7 Slice B)', (
         expect.objectContaining({ squeezeDelta: 5, wildcardCount: 2 })
       );
     } finally {
+      clearGenerationCache();
+    }
+  });
+});
+
+describe('generateDeck — combo seeding reads the loaded EDHREC page (E1128)', () => {
+  // Real EDHREC data (combo-seeding.fixture.json's _source): Talrand's
+  // Hullbreaker Horror + Sol Ring record and both pieces' rates on Talrand's
+  // page, set into this file's mono-G universe. Hullbreaker's 32% is below every
+  // fixture creature, so only the combo seed puts it in the deck.
+  const talrand = comboFixture.commanders['Talrand, Sky Summoner'];
+  const pair = (talrand.combos as EDHRECCombo[]).find(
+    (c) =>
+      c.cards.length === 2 &&
+      c.cards.some((p) => p.name === 'Hullbreaker Horror') &&
+      c.cards.some((p) => p.name === 'Sol Ring')
+  )!;
+  const HULL = mkSC('Hullbreaker Horror', 'Creature — Kraken Horror', 7);
+  const SOL = mkSC('Sol Ring', 'Artifact', 1);
+  const hullRow = mkEC(
+    'Hullbreaker Horror',
+    'Creature',
+    (talrand.page as Record<string, { inclusion: number }>)['Hullbreaker Horror'].inclusion
+  );
+  const solRow = mkEC(
+    'Sol Ring',
+    'Artifact',
+    (talrand.page as Record<string, { inclusion: number }>)['Sol Ring'].inclusion
+  );
+  const withPieces = (): EDHRECCommanderData => {
+    const page = edhrecData();
+    const l = page.cardlists;
+    return {
+      ...page,
+      cardlists: {
+        ...l,
+        creatures: [...l.creatures, hullRow],
+        artifacts: [...l.artifacts, solRow],
+        allNonLand: [...l.allNonLand, hullRow, solRow],
+      },
+    };
+  };
+
+  it('a first build seeds the same combo a Regenerate does', async () => {
+    const realPage = vi.mocked(fetchCommanderData).getMockImplementation()!;
+    const realFetch = vi.mocked(getCardsByNames).getMockImplementation()!;
+    vi.mocked(fetchCommanderData).mockImplementation(async () => withPieces());
+    vi.mocked(fetchCommanderCombosRaw).mockResolvedValue([pair]);
+    vi.mocked(getCardsByNames).mockImplementation(async (names: string[], ...rest) => {
+      const m = await realFetch(names, ...rest);
+      for (const c of [HULL, SOL]) if (names.includes(c.name)) m.set(c.name, c);
+      return m;
+    });
+    try {
+      const names = (d: GeneratedDeck) =>
+        Object.values(d.categories)
+          .flat()
+          .map((c) => c.name)
+          .sort();
+      const first = await generateDeck(baseContext()); // fresh: fetches the page
+      const regen = await generateDeck(baseContext()); // generation-cache hit
+      expect(names(first)).toContain('Hullbreaker Horror');
+      expect(names(first)).toEqual(names(regen));
+    } finally {
+      vi.mocked(fetchCommanderData).mockImplementation(realPage);
+      vi.mocked(fetchCommanderCombosRaw).mockResolvedValue([]);
+      vi.mocked(getCardsByNames).mockImplementation(realFetch);
+      clearGenerationCache();
+    }
+  });
+
+  it('Sol Ring never carries Hullbreaker Horror into a deck whose page lacks it, first build or Regenerate', async () => {
+    // Atraxa's page: Sol Ring at its real rate, no Hullbreaker Horror row. The
+    // old average, (rate + 0) / 2, cleared the 25% floor, and a Regenerate seeded
+    // the pair, injecting Hullbreaker into the pool at a made-up 50%.
+    const atraxa = comboFixture.commanders["Atraxa, Praetors' Voice"];
+    const page = atraxa.page as Record<string, { inclusion: number }>;
+    expect(page['Hullbreaker Horror']).toBeUndefined();
+    const atraxaSol = mkEC('Sol Ring', 'Artifact', page['Sol Ring'].inclusion);
+    const realPage = vi.mocked(fetchCommanderData).getMockImplementation()!;
+    const realFetch = vi.mocked(getCardsByNames).getMockImplementation()!;
+    vi.mocked(fetchCommanderData).mockImplementation(async () => {
+      const p = edhrecData();
+      const l = p.cardlists;
+      return {
+        ...p,
+        cardlists: {
+          ...l,
+          artifacts: [...l.artifacts, atraxaSol],
+          allNonLand: [...l.allNonLand, atraxaSol],
+        },
+      };
+    });
+    vi.mocked(fetchCommanderCombosRaw).mockResolvedValue([pair]);
+    vi.mocked(getCardsByNames).mockImplementation(async (names: string[], ...rest) => {
+      const m = await realFetch(names, ...rest);
+      for (const c of [HULL, SOL]) if (names.includes(c.name)) m.set(c.name, c);
+      return m;
+    });
+    try {
+      for (const comboCount of [1, 2]) {
+        clearGenerationCache();
+        const ctx = () => ({ ...baseContext(), customization: customization({ comboCount }) });
+        for (const deck of [await generateDeck(ctx()), await generateDeck(ctx())]) {
+          const names = Object.values(deck.categories)
+            .flat()
+            .map((c) => c.name);
+          expect(names).not.toContain('Hullbreaker Horror');
+        }
+      }
+    } finally {
+      vi.mocked(fetchCommanderData).mockImplementation(realPage);
+      vi.mocked(fetchCommanderCombosRaw).mockResolvedValue([]);
+      vi.mocked(getCardsByNames).mockImplementation(realFetch);
       clearGenerationCache();
     }
   });

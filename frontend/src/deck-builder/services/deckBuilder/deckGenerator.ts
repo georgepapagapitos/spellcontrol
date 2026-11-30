@@ -178,6 +178,7 @@ import { collectEarlyLiftSeeds, ensureLiftPools, getLiftIndex } from './deckGene
 import * as buildAround from './deckGeneration/buildAround';
 import { deckScorePhase } from './deckGeneration/phaseDeckScore';
 import { cardRelevancyPhase } from './deckGeneration/phaseCardRelevancy';
+import { selectSeedCombos, unseedUnseatableCombos } from './deckGeneration/comboSeeding';
 import { stapleManaRocksPhase, STAPLE_ROCK_NAMES } from './deckGeneration/phaseStapleManaRocks';
 import { guaranteeStaples } from './deckGeneration/phaseStapleGuarantee';
 import { finalStatsPhase } from './deckGeneration/phaseFinalStats';
@@ -234,7 +235,7 @@ import {
   PROTECTION_PIECE_BOOST,
   FREE_INTERACTION_BOOST,
 } from './deckGeneration/trimResistanceConstants';
-import { frontFaceName } from '@/lib/cards/card-text';
+import { frontFaceName, getByCardName } from '@/lib/cards/card-text';
 
 // Re-exported so existing consumers keep importing from here (stable public API).
 export { calculateStats } from './deckStats';
@@ -1231,77 +1232,6 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   const { usingCache, cacheableIntegrityNotes } = acquireDataResult;
   const integrityNotes = acquireDataResult.integrityNotes;
 
-  // Build combo priority boost map + combo membership index for dynamic boosting
-  if (comboCountSetting > 0 && state.combos.length > 0) {
-    // Scale combo attempts by deck size (baseline: 99 cards → 1→2, 2→4, 3→7)
-    const sizeScale = Math.max(0.5, format / 99);
-    const comboSliceCount = Math.max(1, Math.round(comboCountSetting * 2.33 * sizeScale));
-
-    // Build inclusion index for this commander so we can prefer combos whose pieces
-    // actually appear in this commander's typical builds over globally-popular combos.
-    const comboInclusionIndex = new Map<string, number>();
-    if (state.edhrecData) {
-      for (const c of state.edhrecData.cardlists.allNonLand)
-        comboInclusionIndex.set(c.name, c.inclusion);
-    }
-
-    // Score each combo by: EDHREC rank (already sorted) + relevance to this commander.
-    // A combo where all pieces have 0% inclusion is deprioritized vs one with pieces
-    // that players of this commander actually run.
-    // At lower combo settings, require pieces to actually fit this commander's builds
-    // so we don't pull in random 2-card combos that aren't thematically relevant.
-    const comboInclusionFloor = comboCountSetting === 1 ? 25 : comboCountSetting === 2 ? 10 : 0;
-    const scoredCombos = state.combos
-      .filter((combo) => !combo.cards.some((c) => bannedCards.has(c.name)))
-      .map((combo) => {
-        const avgInclusion =
-          combo.cards.reduce((sum, c) => sum + (comboInclusionIndex.get(c.name) ?? 0), 0) /
-          combo.cards.length;
-        // Rank score: lower rank = better (invert so higher is better)
-        const rankScore = Math.max(0, 100 - combo.rank);
-        // Relevance score: average inclusion % of combo pieces for this commander
-        const relevanceScore = avgInclusion * 2;
-        // Fewer pieces = easier to assemble
-        const pieceBonus = combo.cards.length <= 2 ? 10 : 0;
-        return { combo, score: rankScore + relevanceScore + pieceBonus, avgInclusion };
-      })
-      .filter((s) => s.avgInclusion >= comboInclusionFloor)
-      .sort((a, b) => b.score - a.score);
-
-    const combosToAttempt = scoredCombos.slice(0, comboSliceCount).map((s) => s.combo);
-    logger.debug(
-      `[DeckGen] Combo selection (top ${comboSliceCount} of ${scoredCombos.length}):`,
-      scoredCombos.slice(0, comboSliceCount).map((s) => {
-        const avgIncl =
-          s.combo.cards.reduce((sum, c) => sum + (comboInclusionIndex.get(c.name) ?? 0), 0) /
-          s.combo.cards.length;
-        return `${s.combo.cards.map((c) => c.name).join(' + ')} (score=${s.score.toFixed(0)}, avgIncl=${avgIncl.toFixed(0)}%)`;
-      })
-    );
-    const staticBoost = 75 * comboCountSetting; // 1→75, 2→150, 3→225
-    for (const combo of combosToAttempt) {
-      const cardSet = new Set(combo.cards.map((c) => c.name));
-      comboCards.set(combo.comboId, cardSet);
-      for (const card of combo.cards) {
-        comboCardNames.add(card.name);
-        const existing = staticComboBoosts.get(card.name) ?? 0;
-        staticComboBoosts.set(card.name, existing + staticBoost);
-      }
-    }
-    // Log multi-combo enablers (cards in 2+ combos get disproportionately high boosts)
-    const multiComboCards = [...staticComboBoosts.entries()].filter(
-      ([, boost]) => boost > staticBoost
-    );
-    if (multiComboCards.length > 0) {
-      logger.debug(
-        `[DeckGen] Multi-combo enablers: ${multiComboCards.map(([name, boost]) => `${name} (${boost / staticBoost} combos, ${boost}pts)`).join(', ')}`
-      );
-    }
-    logger.debug(
-      `[DeckGen] Combo priority boost applied to ${staticComboBoosts.size} unique cards from top ${combosToAttempt.length} combos (static boost: ${staticBoost}pts)`
-    );
-  }
-
   // Balanced roles tracking — declared at outer scope so return statement can access them
   let roleTargets: Record<RoleKey, number> | null = null;
   let roleTargetBreakdown: Record<RoleKey, RoleTargetBreakdown> | undefined;
@@ -1759,6 +1689,39 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
         state.edhrecData.cardlists.allNonLand = filterList(state.edhrecData.cardlists.allNonLand);
         logger.debug(
           `[DeckGen] Salt tolerance "${saltTolerance}" (cap ${saltCap}): trimmed ${trimmed} card slots`
+        );
+      }
+    }
+  }
+
+  // Combo seeding (E1128): scored here, once the commander's page is loaded
+  // and salt-filtered, so a first build and a Regenerate seed the same combos.
+  // See deckGeneration/comboSeeding.ts for the rules.
+  const comboStaticBoost = 75 * comboCountSetting; // 1→75, 2→150, 3→225
+  if (comboCountSetting > 0 && state.combos.length > 0) {
+    const seeded = selectSeedCombos({
+      combos: state.combos,
+      edhrecData: state.edhrecData,
+      commanderNames: [commander.name, ...(partnerCommander ? [partnerCommander.name] : [])],
+      comboCount: comboCountSetting,
+      targetBracket,
+      deckSize: format,
+      bannedCards,
+    });
+    logger.debug(
+      `[DeckGen] Combo selection (${seeded.length} seeded):`,
+      seeded.map(
+        (s) =>
+          `${s.combo.cards.map((c) => c.name).join(' + ')} (score=${s.score.toFixed(0)}, weakest piece=${s.evidence.toFixed(0)}%)`
+      )
+    );
+    for (const { combo } of seeded) {
+      comboCards.set(combo.comboId, new Set(combo.cards.map((c) => c.name)));
+      for (const card of combo.cards) {
+        comboCardNames.add(card.name);
+        staticComboBoosts.set(
+          card.name,
+          (staticComboBoosts.get(card.name) ?? 0) + comboStaticBoost
         );
       }
     }
@@ -2356,6 +2319,35 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     // Update generation cache with the cardMap (not used on fast path currently,
     // but kept for potential future use)
     setGenerationCacheCardMap(cardMap);
+
+    // E1128: a seeded combo the deck can't take whole is unseeded before any pick.
+    if (comboCards.size > 0) {
+      const effectiveCap = budgetTracker?.getEffectiveCap(maxCardPrice) ?? maxCardPrice;
+      const unseeded = unseedUnseatableCombos(
+        state,
+        comboStaticBoost,
+        [commander.name, ...(partnerCommander ? [partnerCommander.name] : [])],
+        (name) => {
+          const card = getByCardName(cardMap, name);
+          if (!card || !fitsColorIdentity(card, colorIdentity)) return false;
+          if (
+            constrainsToCollection(collectionStrategy) &&
+            notInCollection(name, context.collectionNames)
+          )
+            return false;
+          if (violatesUserCaps(card, userCapsWithoutPrice(state.cfg), context.collectionNames))
+            return false;
+          if (isSaltBlocked?.(name) || bracketGuard?.exceedsCeiling(name)) return false;
+          return (
+            isOwnedBudgetExempt(name, context.collectionNames, ignoreOwnedBudget) ||
+            !exceedsMaxPrice(card, effectiveCap, currency)
+          );
+        }
+      );
+      if (unseeded.length > 0) {
+        logger.debug(`[DeckGen] Unseeded ${unseeded.length} combos the deck can't take whole`);
+      }
+    }
 
     // MDFC land boost: prioritize spell/land MDFCs in spell pools.
     // These are strictly better than their spell-only equivalents since they can
