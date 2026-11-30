@@ -125,10 +125,8 @@ export const MAX_SURPLUS_CONVERSIONS = 6;
 // swaps were same-role cardDraw churn while removal, the deck's LARGEST
 // disclosed overage, got zero attempts). A third of the total budget is
 // generous enough to still polish a role once every genuine role-exit is
-// exhausted, without being able to dominate it. E1061: three, since Phase 2
-// now runs in every role at or above its target, not only the ones over cap,
-// so the same slots are shared by more roles (Meren's two went to card draw
-// and to Living Death, and Sheoldred, Whispering One never got a turn).
+// exhausted, without being able to dominate it. E1061: three, as Phase 2 now
+// runs in every role at or above target (Meren's two left out Sheoldred).
 const MAX_SAME_ROLE_UPGRADES = 3;
 
 // A replacement must beat the evicted card's own calculateCardPriority score
@@ -140,13 +138,10 @@ const MAX_SAME_ROLE_UPGRADES = 3;
 // +30) or a meaningfully higher-inclusion payoff still clears it.
 const MIN_IMPROVEMENT_MARGIN = 15;
 
-// E1061: role exits from a role above its target but inside its cap (Phase
-// 1b). The cross-pass seat ranking fills a role to its target, not past its
-// cap, so Phase 1 found nothing over cap where it used to convert surplus
-// into payoffs: Yuriko at bracket 4 held card draw at 22/18, four over its
-// target, and converted nothing. A role inside its cap is not overbuilt by
-// the pass's own measure, so it gives a card up only for twice the usual
-// gain, and at most this many times.
+// E1061 Phase 1b: the seat ranking fills a role to target, not past its cap,
+// so Phase 1 stopped converting (Yuriko bracket 4: card draw 22/18, nothing
+// converted). A role above target but inside its cap gives a card to another
+// role only for twice the usual gain, at most this many times.
 const MAX_IN_CAP_EXITS = 2;
 const IN_CAP_EXIT_MARGIN = 2 * MIN_IMPROVEMENT_MARGIN;
 
@@ -369,12 +364,8 @@ export function applyRoleSurplusRebalance(
   const hasBackfillDeficit = DEFICIT_BACKFILL_ROLES.some(
     (role) => (roleTargets[role] ?? 0) > 0 && (liveRoleCounts[role] ?? 0) < (roleTargets[role] ?? 0)
   );
-  // E1061: Phase 2's same-role upgrade leaves a role's count where it is, so
-  // it is open to every role holding at least its target, over cap or not.
-  // It used to need a role over cap, so it fed on a type pass overfilling
-  // the role: Meren's Sheoldred, Whispering One (36%) came in only while
-  // removal sat at 13/10, and once the passes stopped at the cap a 15%
-  // Liliana kept the seat.
+  // E1061: a same-role upgrade keeps the count, so it is open to any role at
+  // or above target. Over cap only, Meren kept a 15% Liliana over Sheoldred.
   const isUpgradeable = (role: RoleKey): boolean => {
     const target = roleTargets[role] ?? 0;
     return target > 0 && (liveRoleCounts[role] ?? 0) >= target;
@@ -676,11 +667,8 @@ export function applyRoleSurplusRebalance(
   // role's worst card (E488), so it can step past a stuck card but never
   // climb to a role's best one just because evicting it frees money.
   const tryOneConversion = (
-    /** 'exit': Phase 1, role exits from a role over its cap. 'exitInCap':
-     *  Phase 1b, role exits from a role above target and inside its cap, at
-     *  IN_CAP_EXIT_MARGIN. 'upgrade': Phase 2, which also upgrades in a role
-     *  at or above target (isUpgradeable), same-role only when the role is not
-     *  over its cap (tryCandidate). */
+    /** 'exit' (Phase 1, over cap), 'exitInCap' (Phase 1b, IN_CAP_EXIT_MARGIN)
+     *  or 'upgrade' (Phase 2, same-role only below cap, see tryCandidate). */
     mode: 'exit' | 'exitInCap' | 'upgrade'
   ): { didConvert: boolean; wasSameRole: boolean } => {
     const allowSameRole = mode === 'upgrade';
