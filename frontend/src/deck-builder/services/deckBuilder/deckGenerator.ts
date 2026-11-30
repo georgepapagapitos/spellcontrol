@@ -5,7 +5,6 @@ import type {
   GeneratedDeck,
   DeckCategory,
   EDHRECCard,
-  EDHRECCombo,
   EDHRECCommanderData,
   TargetBracket,
   GapAnalysisCard,
@@ -179,7 +178,13 @@ import { collectEarlyLiftSeeds, ensureLiftPools, getLiftIndex } from './deckGene
 import * as buildAround from './deckGeneration/buildAround';
 import { deckScorePhase } from './deckGeneration/phaseDeckScore';
 import { cardRelevancyPhase } from './deckGeneration/phaseCardRelevancy';
-import { selectSeedCombos } from './deckGeneration/comboSeeding';
+import {
+  scoreSeedCombos,
+  selectSeedCombos,
+  type ComboSeedInput,
+} from './deckGeneration/comboSeeding';
+import { boostManyCombos, MANY_COMBOS } from './deckGeneration/comboManyBoost';
+import { seedCompletionPhase, seedPieceFits } from './deckGeneration/phaseSeedCompletion';
 import { saltedPool } from './deckGeneration/saltPool';
 import { stapleManaRocksPhase, STAPLE_ROCK_NAMES } from './deckGeneration/phaseStapleManaRocks';
 import { guaranteeStaples } from './deckGeneration/phaseStapleGuarantee';
@@ -1233,6 +1238,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   const acquireDataResult = await acquireCommanderDataPhase(state);
   const { usingCache, cacheableIntegrityNotes } = acquireDataResult;
   const integrityNotes = acquireDataResult.integrityNotes;
+  boostManyCombos(state, format, bannedCards); // "Many" only (comboManyBoost.ts)
 
   // Balanced roles tracking — declared at outer scope so return statement can access them
   let roleTargets: Record<RoleKey, number> | null = null;
@@ -1659,28 +1665,19 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   // per build, so a Regenerate at another salt setting reads the same page.
   populateGenerationCachePhase(state, { usingCache, cacheableIntegrityNotes });
 
-  // Combo seeding (E1128), chosen on the loaded page before the salt "extra" bump
-  // so a first build and a Regenerate seed the same combos (rules: comboSeeding.ts).
-  // A seed boosts nothing before the picks: the combo audit completes a seeded
-  // combo only when the picks left it incomplete, so a combo the build holds
-  // anyway changes nothing.
-  let seedCombos: EDHRECCombo[] = [];
-  if (comboCountSetting > 0) {
-    const { combos, edhrecData, dataSource, gameChangerNames } = state;
-    const seeded = selectSeedCombos({
-      combos,
-      edhrecData,
-      dataSource,
-      gameChangerNames,
-      commanderNames,
-      seatedNames: usedNames,
-      comboCount: comboCountSetting,
-      targetBracket,
-      deckSize: format,
-      bannedCards,
-    });
-    seedCombos = seeded.map((s) => s.combo);
-  }
+  // Combo seeding at Normal / A few extra (E1128) reads the loaded page as it is
+  // here, before the salt view, so a first build and a Regenerate seed the same
+  // combos (rules: comboSeeding.ts). Nothing before the picks reads it: the
+  // seeds are chosen and completed as the last composition step, below.
+  const seedInput: Omit<ComboSeedInput, 'pieceFeasible'> | null =
+    comboCountSetting > 0 && comboCountSetting < MANY_COMBOS
+      ? {
+          ...{ combos: state.combos, edhrecData: state.edhrecData, dataSource: state.dataSource },
+          ...{ gameChangerNames: state.gameChangerNames, maxGameChangers, commanderNames },
+          ...{ seatedNames: new Set(usedNames), bannedCards: new Set(bannedCards) },
+          ...{ comboCount: comboCountSetting, targetBracket, deckSize: format },
+        }
+      : null;
   if (state.edhrecData) {
     const salted = saltedPool(state.edhrecData, saltTolerance, saltFor, isSaltBlocked);
     state.edhrecData = salted.page;
@@ -2241,10 +2238,12 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     for (const name of comboCardNames) {
       allCardNames.add(name);
     }
-    for (const c of seedCombos) for (const p of c.cards) allCardNames.add(p.name);
     // E1116: off-page cards that play with the seeds join the same fetch and filters.
-    // A combo piece stays admissible: an unseeded combo (below) must not cost it its admit.
-    const seedAdmits = buildAround.selectSeedAdmits(seeds.pools, poolMap, [usedNames, bannedCards]);
+    const seedAdmits = buildAround.selectSeedAdmits(seeds.pools, poolMap, [
+      usedNames,
+      bannedCards,
+      comboCardNames,
+    ]);
     for (const admit of seedAdmits) allCardNames.add(admit.name);
 
     logger.debug(`[DeckGen] Batch fetching ${allCardNames.size} unique card names`);
@@ -3136,9 +3135,8 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   const landSqueezeDelta = Math.max(0, resolvedLandCount - typeTargetLandCount);
   // Detected-COMPLETE combo pieces earn the same COMBO_TRIM_BOOST protection
   // as EDHREC-boosted combo attempts. `comboCardNames` above is only the
-  // small top-N "attempted" combo list scored before any card was picked
-  // (bounded by comboSliceCount/comboInclusionFloor, further gated on
-  // edhrecData being present) — a combo can complete via unrelated picks
+  // "Many" setting's top-N boosted combo list, scored before any card was
+  // picked (comboManyBoost.ts) — a combo can complete via unrelated picks
   // (staple inclusion, lift, a Game Changer already in the pool) and never
   // appear there, leaving it invisible to this reconcile's and Smart Trim's
   // COMBO_TRIM_BOOST check (both read `comboCardNames`/`state.comboCardNames`
@@ -4453,13 +4451,39 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     lastResortSwaps: 0,
   });
   ({ detectedCombos, budgetRepairs, budgetConvergedSwaps, budgetResidualReason } = budgetTally);
-  // E1128: seed completion, the last composition step (phaseComboAudit.ts says why).
-  const seedResult = comboIntegrityAuditPhase(state, {
-    ...{ detectedCombos, scryfallCardMap, budgetTracker, bracketGuard, isSaltBlocked },
-    ...{ seedComboIds: seedCombos.map((c) => c.comboId), seedsOnly: true },
-  });
-  detectedCombos = seedResult.detectedCombos;
-  coherenceRepairs.push(...seedResult.repairs);
+  // E1128: the seeds, chosen and completed as the last composition step
+  // (phaseSeedCompletion.ts). Their pieces come from a fetch of their own, with the
+  // batch fetch's filters, so no earlier pass reads a card only a seed asked for.
+  if (seedInput) {
+    const seedCards = new Map<string, ScryfallCard>();
+    const toFetch = new Set<string>();
+    for (const { combo } of scoreSeedCombos(seedInput))
+      for (const { name } of combo.cards) {
+        const known = scryfallCardMap.get(name);
+        if (known) seedCards.set(name, known);
+        else if (!usedNames.has(name)) toFetch.add(name);
+      }
+    if (toFetch.size > 0) {
+      const fetched = await getCardsByNames([...toFetch], undefined, preferredSet, { arenaOnly });
+      if (preferredSet) for (const [n, c] of fetched) if (c.set !== preferredSet) fetched.delete(n);
+      await upgradeCardPrintings(fetched, scryfallQuery, true);
+      for (const [n, c] of fetched) seedCards.set(n, c);
+    }
+    const fits = (n: string) =>
+      usedNames.has(n) ||
+      seedPieceFits(state, n, seedCards.get(n), maxCardPrice, isSaltBlocked) === 'fits';
+    const seeds = selectSeedCombos({ ...seedInput, pieceFeasible: fits });
+    const seedResult = seedCompletionPhase(state, {
+      ...{ seedComboIds: seeds.map((s) => s.combo.comboId), detectedCombos, seedCards },
+      ...{ budgetTracker, bracketGuard, isSaltBlocked },
+    });
+    detectedCombos = seedResult.detectedCombos;
+    coherenceRepairs.push(...seedResult.repairs);
+    comboBudgetSkipCount += seedResult.budgetSkipped;
+    comboAuditBracketBlockCount += seedResult.bracketBlocked;
+    if (budgetTracker && seedResult.budgetSkipped > 0)
+      budgetNote ??= `Some combo upgrades were skipped to honor your ${currency === 'EUR' ? '€' : '$'}${deckBudget} budget`;
+  }
   // Composed after the last pass that changes combo membership, so it
   // reconciles to the final deck by construction.
   const comboCompletionNotes = newlyCompletedComboNotes(state, detectedCombos);

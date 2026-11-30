@@ -157,7 +157,7 @@ describe('scoreSeedCombos: a combo of staples alone is not seeded', () => {
     ]);
     for (const commander of ALL) {
       const ids = new Set(allStaple(commander).map((c) => c.comboId));
-      for (const comboCount of [1, 2, 3])
+      for (const comboCount of [1, 2])
         for (const { combo } of scoreSeedCombos(input(commander, { comboCount })))
           expect(ids.has(combo.comboId)).toBe(false);
     }
@@ -165,7 +165,7 @@ describe('scoreSeedCombos: a combo of staples alone is not seeded', () => {
 
   it('a staple never counts as the weakest piece', () => {
     for (const commander of ALL)
-      for (const { evidence } of scoreSeedCombos(input(commander, { comboCount: 3 })))
+      for (const { evidence } of scoreSeedCombos(input(commander, { comboCount: 2 })))
         expect(evidence).toBeLessThan(40);
     // Talrand's Hullbreaker Horror + Sol Ring rests on Hullbreaker, not Sol Ring.
     const pair = scoreSeedCombos(input(TALRAND)).find((s) =>
@@ -232,27 +232,101 @@ describe('scoreSeedCombos: what counts as evidence', () => {
         namesOf(c).some((n) => lands.includes(n))
       );
       expect(withLand.length).toBeGreaterThan(0);
-      for (const comboCount of [1, 2, 3])
+      for (const comboCount of [1, 2])
         for (const { combo } of scoreSeedCombos(input(commander, { comboCount })))
           expect(namesOf(combo).some((n) => lands.includes(n))).toBe(false);
     }
   });
+
+  it('a land EDHREC first listed under top cards is still a land', () => {
+    // EDHREC lists a card once, under the first list it appears in, so a land can
+    // sit in allNonLand. Its row type rules it out; so does its fetched card.
+    const combo: EDHRECCombo = {
+      ...combosOf(TALRAND)[0],
+      comboId: 'land-in-top-cards',
+      cards: [
+        { name: 'Archaeomancer', id: 'a' },
+        { name: 'Top Card Land', id: 'l' },
+      ],
+      cardCount: 2,
+      rank: 0,
+    };
+    const edhrecData = page(TALRAND);
+    const row = (primary_type: string): EDHRECCard => ({
+      name: 'Top Card Land',
+      sanitized: 'top-card-land',
+      primary_type,
+      inclusion: 60,
+      num_decks: 0,
+    });
+    const seeds = (primary_type: string, pieceFeasible?: (n: string) => boolean) =>
+      scoreSeedCombos(
+        input(TALRAND, {
+          combos: [combo],
+          edhrecData: {
+            ...edhrecData,
+            cardlists: {
+              ...edhrecData.cardlists,
+              allNonLand: [...edhrecData.cardlists.allNonLand, row(primary_type)],
+            },
+          },
+          pieceFeasible,
+        })
+      );
+    expect(seeds('Unknown')).toHaveLength(1);
+    expect(seeds('Land')).toEqual([]);
+    expect(seeds('Unknown', (n) => n !== 'Top Card Land')).toEqual([]);
+  });
 });
 
 describe('scoreSeedCombos: the combo setting', () => {
-  it('seeds nothing at None, and never fewer combos at a higher setting', () => {
+  it('seeds nothing at None or Many, and never fewer at A few extra than at Normal', () => {
+    // "Many" keeps its pre-pick boost (comboManyBoost.ts), not seeding.
     for (const commander of ALL) {
       expect(scoreSeedCombos(input(commander, { comboCount: 0 }))).toEqual([]);
-      const counts = [1, 2, 3].map(
+      expect(scoreSeedCombos(input(commander, { comboCount: 3 }))).toEqual([]);
+      const counts = [1, 2].map(
         (comboCount) => selectSeedCombos(input(commander, { comboCount })).length
       );
       expect(counts[0]).toBeLessThanOrEqual(counts[1]);
-      expect(counts[1]).toBeLessThanOrEqual(counts[2]);
     }
   });
 
   it('seeds nothing without a loaded page: the bug was scoring before the page arrived', () => {
     expect(scoreSeedCombos(input(TALRAND, { edhrecData: null }))).toEqual([]);
+  });
+
+  it('a combo the deck can never take gives its slot to the next one', () => {
+    const slice = comboSeedSliceCount(2, 99);
+    const commander = ALL.find(
+      (c) => scoreSeedCombos(input(c, { comboCount: 2 })).length > slice + 1
+    )!;
+    const best = selectSeedCombos(input(commander, { comboCount: 2 }));
+    expect(best.length).toBe(slice);
+    const out = namesOf(best[0].combo).find((n) => n !== commander)!;
+    const next = selectSeedCombos(
+      input(commander, { comboCount: 2, pieceFeasible: (n) => n !== out })
+    );
+    expect(next.length).toBe(best.length);
+    expect(next.some(({ combo }) => namesOf(combo).includes(out))).toBe(false);
+  });
+
+  it('skips a combo with more Game Changers than the limit leaves room for', () => {
+    const yuriko = (over: Partial<ComboSeedInput>) =>
+      hasPair(
+        selectSeedCombos(
+          input(YURIKO, { gameChangerNames: new Set(["Thassa's Oracle"]), ...over })
+        ),
+        "Thassa's Oracle",
+        'Demonic Consultation'
+      );
+    expect(yuriko({})).toBe(true);
+    expect(yuriko({ maxGameChangers: 1 })).toBe(true);
+    expect(yuriko({ maxGameChangers: 0 })).toBe(false);
+    // A seated Game Changer fills the one slot.
+    const seated = new Set([YURIKO, 'Seated Changer']);
+    const gc = new Set(["Thassa's Oracle", 'Seated Changer']);
+    expect(yuriko({ maxGameChangers: 1, seatedNames: seated, gameChangerNames: gc })).toBe(false);
   });
 
   it('skips a combo with a banned piece', () => {
@@ -265,7 +339,7 @@ describe('selectSeedCombos: the target bracket', () => {
   it('seeds nothing at Bracket 1 or 2, Exhibition loops included', () => {
     for (const targetBracket of [1, 2] as const)
       for (const commander of ALL)
-        for (const comboCount of [1, 2, 3])
+        for (const comboCount of [1, 2])
           expect(
             selectSeedCombos(
               input(commander, { combos: combosOf(commander, true), targetBracket, comboCount })
@@ -282,7 +356,7 @@ describe('selectSeedCombos: the target bracket', () => {
     expect(hasPair(tagged, "Thassa's Oracle", 'Demonic Consultation')).toBe(false);
     expect(TAGS['742-1295']).toBe('R');
     // No tag: Ruthless can't be ruled out, so no two-card combo seeds at all.
-    const untagged = scoreSeedCombos(input(YURIKO, { targetBracket: 3, comboCount: 3 }));
+    const untagged = scoreSeedCombos(input(YURIKO, { targetBracket: 3, comboCount: 2 }));
     expect(untagged.every(({ combo }) => combo.cardCount > 2)).toBe(true);
     // Open target: the same Ruthless pair seeds.
     expect(
@@ -302,7 +376,9 @@ describe('selectSeedCombos: the target bracket', () => {
   });
 
   it('keeps the seeded combos together inside the target (redundancy counts)', () => {
-    const verdict = (set: ScoredSeedCombo[], commander: string) =>
+    // Every piece read as a Game Changer: one combo fits Bracket 3's three, the
+    // best five together do not, so the set is what's judged, not each combo.
+    const verdict = (set: ScoredSeedCombo[], commander: string, gc: Set<string>) =>
       estimateBracket(
         [commander, ...set.flatMap((s) => namesOf(s.combo))],
         set.map((s): DetectedCombo => ({
@@ -320,23 +396,25 @@ describe('selectSeedCombos: the target bracket', () => {
         NaN,
         undefined,
         undefined,
-        new Set(),
+        gc,
         [commander]
       ).bracket;
     let wouldExceed = 0;
     for (const commander of ALL) {
+      const combos = combosOf(commander, true);
+      const gc = new Set(combos.flatMap(namesOf).filter((n) => n !== commander));
       const args = input(commander, {
-        combos: combosOf(commander, true),
+        combos,
         targetBracket: 3,
-        comboCount: 3,
+        comboCount: 2,
+        gameChangerNames: gc,
       });
-      const naive = scoreSeedCombos(args).slice(0, comboSeedSliceCount(3, 99));
-      if (verdict(naive, commander) > 3) wouldExceed++;
+      const naive = scoreSeedCombos(args).slice(0, comboSeedSliceCount(2, 99));
+      if (verdict(naive, commander, gc) > 3) wouldExceed++;
       const chosen = selectSeedCombos(args);
-      expect(chosen.length).toBeGreaterThan(0);
-      expect(verdict(chosen, commander)).toBeLessThanOrEqual(3);
+      if (naive.length > 0) expect(chosen.length).toBeGreaterThan(0);
+      expect(verdict(chosen, commander, gc)).toBeLessThanOrEqual(3);
     }
-    // The real data has commanders where the best seven alone would read Bracket 4.
     expect(wouldExceed).toBeGreaterThan(0);
   });
 });

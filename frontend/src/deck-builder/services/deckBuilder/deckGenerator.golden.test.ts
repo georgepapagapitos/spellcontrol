@@ -238,12 +238,8 @@ vi.mock('./targetCounts', async (orig) => {
   };
 });
 
-// Spies on applyLandSqueezeReconcile (E94 round 2) so a single test can
-// assert the EXACT ctx.wildcardCount deckGenerator.ts computes, without
-// having to reverse-engineer it from final deck composition — the cheapest
-// seam that pins "anchored to typeTargetLandCount, not resolvedLandCount".
 // E1128: switches seed selection off (same combo list, no seeds) for the
-// "a seed the build holds anyway changes nothing" guard.
+// "a seed the build holds anyway changes nothing" guards.
 const seedOff = vi.hoisted(() => ({ value: false }));
 vi.mock('./deckGeneration/comboSeeding', async (orig) => {
   const actual = await orig<typeof import('./deckGeneration/comboSeeding')>();
@@ -253,15 +249,28 @@ vi.mock('./deckGeneration/comboSeeding', async (orig) => {
       seedOff.value ? [] : actual.selectSeedCombos(...args),
   };
 });
-// E1128: the order the passes run in, for the seed-completion ordering guard.
+// E1128: the order the passes run in, and the seed completion's own swaps.
 const passOrder = vi.hoisted(() => [] as string[]);
+const seedSwaps = vi.hoisted(() => [] as { cut: string; added: string; reason: string }[]);
 vi.mock('./deckGeneration/phaseComboAudit', async (orig) => {
   const actual = await orig<typeof import('./deckGeneration/phaseComboAudit')>();
   return {
     ...actual,
     comboIntegrityAuditPhase: (...args: Parameters<typeof actual.comboIntegrityAuditPhase>) => {
-      passOrder.push(args[1].seedComboIds?.length ? 'seed-completion' : 'combo-audit');
+      passOrder.push('combo-audit');
       return actual.comboIntegrityAuditPhase(...args);
+    },
+  };
+});
+vi.mock('./deckGeneration/phaseSeedCompletion', async (orig) => {
+  const actual = await orig<typeof import('./deckGeneration/phaseSeedCompletion')>();
+  return {
+    ...actual,
+    seedCompletionPhase: (...args: Parameters<typeof actual.seedCompletionPhase>) => {
+      passOrder.push('seed-completion');
+      const result = actual.seedCompletionPhase(...args);
+      seedSwaps.push(...result.repairs);
+      return result;
     },
   };
 });
@@ -276,6 +285,10 @@ vi.mock('./deckGeneration/wholeDeckSearchStep', async (orig) => {
   };
 });
 
+// Spies on applyLandSqueezeReconcile (E94 round 2) so a single test can
+// assert the EXACT ctx.wildcardCount deckGenerator.ts computes, without
+// having to reverse-engineer it from final deck composition — the cheapest
+// seam that pins "anchored to typeTargetLandCount, not resolvedLandCount".
 vi.mock('./deckGeneration/phaseLandSqueezeReconcile', async (orig) => {
   const actual = await orig<typeof import('./deckGeneration/phaseLandSqueezeReconcile')>();
   return { ...actual, applyLandSqueezeReconcile: vi.fn(actual.applyLandSqueezeReconcile) };
@@ -1661,7 +1674,13 @@ describe('generateDeck — combo seeding (E1128)', () => {
   /** Mocks the page (capped golden cards + `extra` rows), the combo list and the
    *  card data for `cards`; returns the restore. */
   function universe(
-    extra: { creatures?: EDHRECCard[]; artifacts?: EDHRECCard[]; instants?: EDHRECCard[] },
+    extra: {
+      creatures?: EDHRECCard[];
+      artifacts?: EDHRECCard[];
+      instants?: EDHRECCard[];
+      /** Rows in allNonLand only, like a card EDHREC first lists under "top cards". */
+      offList?: EDHRECCard[];
+    },
     combos: EDHRECCombo[],
     cards: ScryfallCard[]
   ): () => void {
@@ -1694,6 +1713,7 @@ describe('generateDeck — combo seeding (E1128)', () => {
             ...artifacts,
             ...enchantments,
             ...planeswalkers,
+            ...(extra.offList ?? []),
           ],
         },
       };
@@ -1717,12 +1737,12 @@ describe('generateDeck — combo seeding (E1128)', () => {
     // picks leave it out and the combo audit swaps it in for the seed.
     const restore = universe(talrandRows, [hullPair], [HULL, SOL]);
     try {
-      const first = await generateDeck(baseContext()); // fresh: fetches the page
+      const { deck: first, swaps } = await build(baseContext()); // fresh: fetches the page
       const regen = await generateDeck(baseContext()); // generation-cache hit
       expect(names(first)).toContain('Hullbreaker Horror');
       expect(names(first)).toEqual(names(regen));
-      expect(first.coherenceRepairs?.map((r) => r.added)).toContain('Hullbreaker Horror');
-      expectSeedsWhole(first);
+      expect(swaps.map((r) => r.added)).toEqual(['Hullbreaker Horror']);
+      expectSeedsWhole(first, swaps);
     } finally {
       restore();
     }
@@ -1812,12 +1832,17 @@ describe('generateDeck — combo seeding (E1128)', () => {
     }
   });
 
-  /** Every disclosed seed completion left its whole combo in the final deck. */
-  const expectSeedsWhole = (deck: GeneratedDeck) => {
+  /** Builds a deck and returns it with the seed completion's own swaps. */
+  const build = async (ctx: ReturnType<typeof baseContext>) => {
+    seedSwaps.length = 0;
+    const deck = await generateDeck(ctx);
+    return { deck, swaps: [...seedSwaps] };
+  };
+  /** Every seed completion swap left its whole combo in the final deck. */
+  const expectSeedsWhole = (deck: GeneratedDeck, swaps: typeof seedSwaps) => {
     const held = new Set(names(deck));
-    for (const r of deck.coherenceRepairs ?? []) {
-      const m = r.reason.match(/Completes the (.+) combo/);
-      if (!m) continue;
+    for (const r of swaps) {
+      const m = r.reason.match(/Completes the (.+) combo/)!;
       for (const piece of m[1].split(' + ')) expect(held, piece).toContain(piece);
     }
   };
@@ -1826,8 +1851,9 @@ describe('generateDeck — combo seeding (E1128)', () => {
     const restore = universe(talrandRows, [hullPair], [HULL, SOL]);
     try {
       passOrder.length = 0;
-      const deck = await generateDeck(baseContext());
-      expectSeedsWhole(deck);
+      const { deck, swaps } = await build(baseContext());
+      expect(swaps).not.toEqual([]);
+      expectSeedsWhole(deck, swaps);
       expect(passOrder).toContain('seed-completion');
       expect(passOrder.lastIndexOf('whole-deck-search')).toBeLessThan(
         passOrder.indexOf('seed-completion')
@@ -1863,15 +1889,85 @@ describe('generateDeck — combo seeding (E1128)', () => {
     }
   });
 
-  it('a late pass never leaves a seed half seated, on a budget the deck is already over', async () => {
+  it('a seed is completed whole or not at all, on a budget the deck is already over', async () => {
     const restore = universe(talrandRows, [hullPair], [HULL, SOL]);
     try {
+      const completed: number[] = [];
       for (const deckBudget of [60, 90, 100, 1000]) {
         clearGenerationCache();
         const ctx = baseContext();
         ctx.customization = customization({ deckBudget });
-        expectSeedsWhole(await generateDeck(ctx));
+        const { deck, swaps } = await build(ctx);
+        expectSeedsWhole(deck, swaps);
+        if (swaps.length > 0) completed.push(deckBudget);
       }
+      // Not vacuous: the roomy budget completes the seed.
+      expect(completed).toContain(1000);
+    } finally {
+      restore();
+    }
+  });
+
+  it('a seed the deck never takes changes nothing: its pieces reach no earlier pass', async () => {
+    // Seed Piece P and Q sit on the page outside every type list, so the pool
+    // fetch never asks for them. The seed (P + Q + Creature_3) is refused: Q is
+    // over the rarity cap. P alone completes two near-misses the combo audit
+    // reads from the card map; it once came in through the seed's own fetch.
+    const p = mkSC('Seed Piece P', 'Sorcery', 2);
+    const q = { ...mkSC('Seed Piece Q', 'Sorcery', 3), rarity: 'mythic' };
+    const seed: EDHRECCombo = {
+      ...hullPair,
+      comboId: 'e1128-refused-seed',
+      cards: [
+        { name: 'Seed Piece P', id: 'p' },
+        { name: 'Seed Piece Q', id: 'q' },
+        { name: 'Creature_3', id: 'c3' },
+      ],
+      cardCount: 3,
+      rank: 0,
+    };
+    const nearMiss = (id: string, partner: string): EDHRECCombo => ({
+      ...hullPair,
+      comboId: id,
+      cards: [
+        { name: partner, id },
+        { name: 'Seed Piece P', id: 'p' },
+      ],
+      cardCount: 2,
+    });
+    const restore = universe(
+      { offList: [row('Seed Piece P', 'Unknown', 30), row('Seed Piece Q', 'Unknown', 30)] },
+      [seed, nearMiss('e1128-x1', 'Creature_1'), nearMiss('e1128-x2', 'Creature_2')],
+      [p, q]
+    );
+    const ctx = () => ({
+      ...baseContext(),
+      customization: customization({ comboCount: 1, targetBracket: 3, maxRarity: 'rare' }),
+    });
+    try {
+      const seeded = await generateDeck(ctx());
+      clearGenerationCache();
+      seedOff.value = true;
+      const plain = await generateDeck(ctx());
+      expect(names(seeded)).toEqual(names(plain));
+      expect(seeded.coherenceRepairs ?? []).toEqual(plain.coherenceRepairs ?? []);
+    } finally {
+      seedOff.value = false;
+      restore();
+    }
+  });
+
+  it('"Many" seats its combos through the picks, never a late swap', async () => {
+    // comboCount 3 keeps its pre-pick boost (comboManyBoost.ts): Hullbreaker
+    // Horror wins a pick, and nothing is left for a completion to swap in.
+    const restore = universe(talrandRows, [hullPair], [HULL, SOL]);
+    try {
+      const ctx = baseContext();
+      ctx.customization = customization({ comboCount: 3 });
+      const { deck, swaps } = await build(ctx);
+      expect(names(deck)).toContain('Hullbreaker Horror');
+      expect(swaps).toEqual([]);
+      expect((deck.coherenceRepairs ?? []).map((r) => r.added)).not.toContain('Hullbreaker Horror');
     } finally {
       restore();
     }

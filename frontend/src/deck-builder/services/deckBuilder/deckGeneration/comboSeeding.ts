@@ -1,10 +1,11 @@
-// E1128: which of the commander's EDHREC combos generation seeds: the combos the
-// build should hold. A seed boosts nothing before the picks. After them, the combo
-// audit (phaseComboAudit.ts, Phase 1b) completes a seed the picks left incomplete,
-// so a seed only ever brings in a combo the build would not otherwise assemble; a
-// combo the build completes anyway is left exactly as the picks made it (the
-// 2026-11-30 gate: seeding a combo the build already reached only reordered the
-// later passes, and on Krenko $50 and Kozilek that cost staples).
+// E1128: which of the commander's EDHREC combos generation seeds at "Normal" and
+// "A few extra": the combos the build should hold. "Many" keeps its pre-pick boost
+// (comboManyBoost.ts). A seed boosts nothing before the picks. The seed completion
+// (phaseComboAudit.ts), the generator's last composition step, completes a seed the
+// build left incomplete, so a seed only ever brings in a combo the build would not
+// otherwise assemble; a combo the build completes anyway is left exactly as the
+// picks made it (the 2026-11-30 gate: seeding a combo the build already reached
+// only reordered the later passes, and on Krenko $50 and Kozilek that cost staples).
 //
 // The old scoring averaged the pieces' inclusion on the commander's page, and it
 // ran before that page was loaded, so every combo averaged 0% and the 25%/10%
@@ -26,12 +27,16 @@
 //   and a combo of staples alone isn't seeded (the build seats staples anyway).
 // - A card already in the deck (the commander, a must-include, a locked or
 //   build-from-deck card) is neither evidence nor a piece to seat.
-// - At "Normal" and "A few extra" every piece must be on the commander's page;
-//   "Many" keeps its old reach (any combo for the commander, page or not).
-//   "Normal" seeds only above the audit's orphan bar, so a Normal seed is never
-//   evicted as an orphan.
-// - A combo with a land piece is not seeded: the audit's swaps are spells only
-//   and the land pass seats lands on its own terms.
+// - Every piece must be on the commander's page. "Normal" seeds only above the
+//   audit's orphan bar, so a Normal seed is never evicted as an orphan.
+// - A combo with a land piece is not seeded: the completion's swaps are spells
+//   only and the land pass seats lands on its own terms. EDHREC lists a card once,
+//   under the first list it appears in, so a land first seen in "top cards" sits
+//   in allNonLand: the row's type and the fetched card's type both count.
+// - A combo the build can never take is not seeded, so its slot goes to the next
+//   one: a piece the caller rules out on fixed facts (`pieceFeasible`: unowned in
+//   an owned-only build, over the per-card price cap, outside the user's caps,
+//   not fetched), or more Game Changers than the limit allows.
 // - The target bracket holds: Bracket 1-2 seeds nothing (the combo floor's own
 //   rule, bracketAllowsCombos). At Bracket 3 no combo that floors at 4 by itself,
 //   and no two-card combo without a Spellbook tag (Ruthless can't be ruled out).
@@ -50,12 +55,11 @@ import { bracketAllowsCombos } from './phaseApplyComboFloor';
 import { ORPHAN_INCLUSION_THRESHOLD } from './phaseComboAudit';
 import { STAPLE_INCLUSION_BAR } from '../roleCapAllowance';
 
-/** Weakest-piece inclusion (%) a combo needs at each combo setting. Normal must
- *  be ABOVE its floor (the orphan bar); the others at or above. */
+/** Weakest-piece inclusion (%) a combo needs at "Normal" (1) and "A few extra"
+ *  (2). Normal must be ABOVE its floor (the orphan bar); A few extra at or above. */
 export const COMBO_SEED_FLOOR: Record<number, number> = {
   1: ORPHAN_INCLUSION_THRESHOLD,
   2: 10,
-  3: 0,
 };
 
 const EDHREC_PAGE_SOURCES: ReadonlySet<DeckDataSource> = new Set([
@@ -85,6 +89,10 @@ export interface ComboSeedInput {
   deckSize: number;
   bannedCards: ReadonlySet<string>;
   gameChangerNames: Set<string>;
+  /** The deck's Game Changer limit (Infinity when there is none). */
+  maxGameChangers?: number;
+  /** False for a piece the build can never take (see the header). */
+  pieceFeasible?: (name: string) => boolean;
 }
 
 export interface ScoredSeedCombo {
@@ -98,8 +106,10 @@ export interface ScoredSeedCombo {
 function pageIndex(edhrecData: EDHRECCommanderData) {
   const inclusion = new Map<string, number>();
   const lands = new Set<string>();
-  for (const c of edhrecData.cardlists.allNonLand)
+  for (const c of edhrecData.cardlists.allNonLand) {
+    if (c.primary_type === 'Land') lands.add(c.name);
     if (!c.blendSource) inclusion.set(c.name, c.inclusion);
+  }
   for (const c of edhrecData.cardlists.lands) {
     lands.add(c.name);
     if (!c.blendSource) inclusion.set(c.name, c.inclusion);
@@ -132,14 +142,14 @@ function bracketThreeAllows(combo: EDHRECCombo, commanderNames: readonly string[
 /** Every combo that may be seeded, best first (before the cumulative bracket check). */
 export function scoreSeedCombos(input: ComboSeedInput): ScoredSeedCombo[] {
   const { combos, edhrecData, dataSource, commanderNames, seatedNames, comboCount } = input;
-  const { targetBracket, bannedCards } = input;
-  if (comboCount <= 0 || !edhrecData || combos.length === 0) return [];
+  const { targetBracket, bannedCards, gameChangerNames, pieceFeasible } = input;
+  const floor = COMBO_SEED_FLOOR[comboCount];
+  if (floor === undefined || !edhrecData || combos.length === 0) return [];
   if (!dataSource || !EDHREC_PAGE_SOURCES.has(dataSource)) return [];
   if (!bracketAllowsCombos(targetBracket)) return [];
-  const setting = Math.min(comboCount, 3);
-  const floor = COMBO_SEED_FLOOR[setting];
-  const pageOnly = setting < 3;
   const { inclusion, lands } = pageIndex(edhrecData);
+  const gcLimit = input.maxGameChangers ?? Infinity;
+  const seatedGc = [...seatedNames].filter((n) => gameChangerNames.has(n)).length;
   const inDeck = new Set([...commanderNames, ...seatedNames].flatMap((n) => [n, frontFaceName(n)]));
   const scored: ScoredSeedCombo[] = [];
   for (const combo of combos) {
@@ -147,12 +157,15 @@ export function scoreSeedCombos(input: ComboSeedInput): ScoredSeedCombo[] {
     const pieces = combo.cards.filter((c) => !inDeck.has(c.name));
     if (pieces.length === 0) continue;
     if (pieces.some((c) => lands.has(c.name))) continue;
+    if (pieceFeasible && !pieces.every((c) => pieceFeasible(c.name))) continue;
+    const gcPieces = pieces.filter((c) => gameChangerNames.has(c.name)).length;
+    if (gcPieces > 0 && seatedGc + gcPieces > gcLimit) continue;
     const incl = pieces.map((c) => getByCardName(inclusion, c.name));
-    if (pageOnly && incl.some((i) => i === undefined)) continue;
+    if (incl.some((i) => i === undefined)) continue;
     const nonStaple = incl.map((i) => i ?? 0).filter((i) => i < STAPLE_INCLUSION_BAR);
     if (nonStaple.length === 0) continue;
     const evidence = Math.min(...nonStaple);
-    if (setting === 1 ? evidence <= floor : evidence < floor) continue;
+    if (comboCount === 1 ? evidence <= floor : evidence < floor) continue;
     if (targetBracket === 3 && !bracketThreeAllows(combo, commanderNames)) continue;
     // Rank score: lower EDHREC rank = better. Evidence: how many of this
     // commander's decks could run it. Fewer pieces are easier to assemble.
