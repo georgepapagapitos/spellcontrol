@@ -238,11 +238,14 @@ describe('selectSeedCombos: the target bracket', () => {
     expect(
       hasPair(selectSeedCombos(input(YURIKO)), "Thassa's Oracle", 'Demonic Consultation')
     ).toBe(true);
-    // Krenko + Thornbite Staff + Goblin Trashmaster: the commander plus two cards.
+    // Krenko + Thornbite Staff + Goblin Trashmaster (Spicy): the commander plus two
+    // cards floors at 4. An Exhibition loop through Krenko never counts, so it may seed.
     const krenko3 = scoreSeedCombos(
       input(KRENKO, { combos: combosOf(KRENKO, true), targetBracket: 3 })
     );
-    expect(krenko3.some(({ combo }) => namesOf(combo).includes(KRENKO))).toBe(false);
+    expect(hasPair(krenko3, 'Thornbite Staff', 'Goblin Trashmaster')).toBe(false);
+    for (const { combo } of krenko3)
+      if (namesOf(combo).includes(KRENKO)) expect(['E', 'C']).toContain(combo.bracketTag);
     expect(hasPair(scoreSeedCombos(input(KRENKO)), 'Thornbite Staff', 'Goblin Trashmaster')).toBe(
       true
     );

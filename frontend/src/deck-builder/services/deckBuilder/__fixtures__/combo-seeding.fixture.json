@@ -1,141 +1,9 @@
 {
-  "_source": "json.edhrec.com/pages/combos/<slug>.json (every combo, mapped as fetchCommanderCombosRaw maps it) and the generator's parsed commander page (json.edhrec.com/pages/commanders/<slug>.json, base page, targetBracket all) cut to the rows naming a combo piece. Captured from the LIVE_GEN HTTP cache 2026-11-29.",
+  "_source": "json.edhrec.com/pages/combos/<slug>.json (every combo, mapped as fetchCommanderCombosRaw maps it) and json.edhrec.com/pages/commanders/<slug>.json (base page) parsed as the EDHREC client parses it (inclusion = decks / potential decks, the highest row per card, every list including topcards/highsynergycards/newcards/gamechangers), cut to the rows naming a combo piece. Captured from the LIVE_GEN HTTP cache 2026-11-29.",
   "commanders": {
     "Atraxa, Praetors' Voice": {
       "numDecks": 45878,
       "page": {
-        "Sol Ring": {
-          "inclusion": 85.0,
-          "list": "artifacts"
-        },
-        "Teferi, Time Raveler": {
-          "inclusion": 12.88,
-          "list": "planeswalkers"
-        },
-        "The One Ring": {
-          "inclusion": 8.41,
-          "list": "artifacts"
-        },
-        "Teferi, Temporal Archmage": {
-          "inclusion": 13.99,
-          "list": "planeswalkers"
-        },
-        "The Chain Veil": {
-          "inclusion": 14.02,
-          "list": "artifacts"
-        },
-        "Teferi, Master of Time": {
-          "inclusion": 16.8,
-          "list": "planeswalkers"
-        },
-        "Ichormoon Gauntlet": {
-          "inclusion": 21.57,
-          "list": "artifacts"
-        },
-        "Oath of Teferi": {
-          "inclusion": 19.0,
-          "list": "enchantments"
-        },
-        "Innkeeper's Talent": {
-          "inclusion": 20.03,
-          "list": "enchantments"
-        },
-        "Teferi, Who Slows the Sunset": {
-          "inclusion": 9.35,
-          "list": "planeswalkers"
-        },
-        "Carth the Lion": {
-          "inclusion": 14.05,
-          "list": "creatures"
-        },
-        "The Eternal Wanderer": {
-          "inclusion": 9.87,
-          "list": "planeswalkers"
-        },
-        "Deepglow Skate": {
-          "inclusion": 30.76,
-          "list": "creatures"
-        },
-        "Magistrate's Scepter": {
-          "inclusion": 7.04,
-          "list": "artifacts"
-        },
-        "Spark Double": {
-          "inclusion": 16.06,
-          "list": "creatures"
-        },
-        "Prologue to Phyresis": {
-          "inclusion": 40.31,
-          "list": "instants"
-        },
-        "Expansion Algorithm": {
-          "inclusion": 15.22,
-          "list": "sorceries"
-        },
-        "Contagion Engine": {
-          "inclusion": 28.07,
-          "list": "artifacts"
-        },
-        "Crystalline Crawler": {
-          "inclusion": 11.37,
-          "list": "creatures"
-        },
-        "Viral Drake": {
-          "inclusion": 11.5,
-          "list": "creatures"
-        },
-        "Metastatic Evangel": {
-          "inclusion": 29.68,
-          "list": "creatures"
-        },
-        "Simic Ascendancy": {
-          "inclusion": 8.11,
-          "list": "enchantments"
-        },
-        "Hardened Scales": {
-          "inclusion": 13.65,
-          "list": "enchantments"
-        },
-        "Branching Evolution": {
-          "inclusion": 7.3,
-          "list": "enchantments"
-        },
-        "Doubling Season": {
-          "inclusion": 32.45,
-          "list": "enchantments"
-        },
-        "Nesting Grounds": {
-          "inclusion": 11.06,
-          "list": "lands"
-        },
-        "Karn's Bastion": {
-          "inclusion": 59.53,
-          "list": "lands"
-        },
-        "Kami of Whispered Hopes": {
-          "inclusion": 9.61,
-          "list": "creatures"
-        },
-        "Ugin, the Spirit Dragon": {
-          "inclusion": 13.38,
-          "list": "planeswalkers"
-        },
-        "Liliana, Dreadhorde General": {
-          "inclusion": 9.14,
-          "list": "planeswalkers"
-        },
-        "Corpsejack Menace": {
-          "inclusion": 9.36,
-          "list": "creatures"
-        },
-        "Ozolith, the Shattered Spire": {
-          "inclusion": 7.28,
-          "list": "artifacts"
-        },
-        "Cathars' Crusade": {
-          "inclusion": 7.5,
-          "list": "enchantments"
-        },
         "Ajani Steadfast": {
           "inclusion": 9.02,
           "list": "planeswalkers"
@@ -144,13 +12,161 @@
           "inclusion": 8.25,
           "list": "planeswalkers"
         },
+        "Branching Evolution": {
+          "inclusion": 7.3,
+          "list": "enchantments"
+        },
+        "Carth the Lion": {
+          "inclusion": 14.05,
+          "list": "creatures"
+        },
+        "Cathars' Crusade": {
+          "inclusion": 7.5,
+          "list": "enchantments"
+        },
+        "Contagion Engine": {
+          "inclusion": 28.07,
+          "list": "utilityartifacts"
+        },
+        "Corpsejack Menace": {
+          "inclusion": 9.36,
+          "list": "creatures"
+        },
+        "Crystalline Crawler": {
+          "inclusion": 11.37,
+          "list": "creatures"
+        },
+        "Deepglow Skate": {
+          "inclusion": 30.76,
+          "list": "creatures"
+        },
+        "Doubling Season": {
+          "inclusion": 32.45,
+          "list": "enchantments"
+        },
+        "Expansion Algorithm": {
+          "inclusion": 15.22,
+          "list": "sorceries"
+        },
+        "Hardened Scales": {
+          "inclusion": 13.65,
+          "list": "enchantments"
+        },
+        "Ichormoon Gauntlet": {
+          "inclusion": 21.57,
+          "list": "utilityartifacts"
+        },
+        "Inexorable Tide": {
+          "inclusion": 50.68,
+          "list": "nonland"
+        },
+        "Innkeeper's Talent": {
+          "inclusion": 20.03,
+          "list": "enchantments"
+        },
+        "Kami of Whispered Hopes": {
+          "inclusion": 9.61,
+          "list": "creatures"
+        },
+        "Karn's Bastion": {
+          "inclusion": 59.53,
+          "list": "lands"
+        },
         "Lae'zel, Vlaakith's Champion": {
           "inclusion": 13.61,
           "list": "creatures"
         },
+        "Liliana, Dreadhorde General": {
+          "inclusion": 9.14,
+          "list": "planeswalkers"
+        },
+        "Magistrate's Scepter": {
+          "inclusion": 7.04,
+          "list": "utilityartifacts"
+        },
+        "Metastatic Evangel": {
+          "inclusion": 29.68,
+          "list": "creatures"
+        },
+        "Nesting Grounds": {
+          "inclusion": 11.06,
+          "list": "lands"
+        },
+        "Oath of Teferi": {
+          "inclusion": 19.0,
+          "list": "enchantments"
+        },
+        "Ozolith, the Shattered Spire": {
+          "inclusion": 7.28,
+          "list": "utilityartifacts"
+        },
+        "Prologue to Phyresis": {
+          "inclusion": 40.31,
+          "list": "instants"
+        },
         "Rings of Brighthearth": {
           "inclusion": 5.67,
-          "list": "artifacts"
+          "list": "utilityartifacts"
+        },
+        "Simic Ascendancy": {
+          "inclusion": 8.11,
+          "list": "enchantments"
+        },
+        "Sol Ring": {
+          "inclusion": 85.0,
+          "list": "manaartifacts"
+        },
+        "Spark Double": {
+          "inclusion": 16.06,
+          "list": "creatures"
+        },
+        "Teferi, Master of Time": {
+          "inclusion": 16.8,
+          "list": "planeswalkers"
+        },
+        "Teferi, Temporal Archmage": {
+          "inclusion": 13.99,
+          "list": "planeswalkers"
+        },
+        "Teferi, Time Raveler": {
+          "inclusion": 12.88,
+          "list": "planeswalkers"
+        },
+        "Teferi, Who Slows the Sunset": {
+          "inclusion": 9.35,
+          "list": "planeswalkers"
+        },
+        "Tekuthal, Inquiry Dominus": {
+          "inclusion": 66.88,
+          "list": "nonland"
+        },
+        "The Chain Veil": {
+          "inclusion": 14.02,
+          "list": "utilityartifacts"
+        },
+        "The Eternal Wanderer": {
+          "inclusion": 9.87,
+          "list": "planeswalkers"
+        },
+        "The One Ring": {
+          "inclusion": 8.41,
+          "list": "utilityartifacts"
+        },
+        "Ugin, the Spirit Dragon": {
+          "inclusion": 13.38,
+          "list": "planeswalkers"
+        },
+        "Viral Drake": {
+          "inclusion": 11.5,
+          "list": "creatures"
+        },
+        "Vorinclex, Monstrous Raider": {
+          "inclusion": 41.93,
+          "list": "nonland"
+        },
+        "Vraska, Betrayal's Sting": {
+          "inclusion": 52.7,
+          "list": "nonland"
         }
       },
       "combos": [
@@ -2732,121 +2748,157 @@
     "Krenko, Mob Boss": {
       "numDecks": 44870,
       "page": {
-        "Wheel of Fortune": {
-          "inclusion": 7.71,
-          "list": "sorceries"
+        "Aggravated Assault": {
+          "inclusion": 11.02,
+          "list": "enchantments"
         },
-        "Jeska's Will": {
-          "inclusion": 25.3,
-          "list": "sorceries"
+        "Ashnod's Altar": {
+          "inclusion": 22.76,
+          "list": "utilityartifacts"
+        },
+        "Battle Cry Goblin": {
+          "inclusion": 37.37,
+          "list": "creatures"
         },
         "Blasphemous Act": {
           "inclusion": 37.58,
           "list": "sorceries"
         },
-        "Kiki-Jiki, Mirror Breaker": {
-          "inclusion": 37.47,
-          "list": "creatures"
-        },
-        "Howlsquad Heavy": {
-          "inclusion": 45.93,
-          "list": "creatures"
-        },
-        "Goblin Sharpshooter": {
-          "inclusion": 24.5,
-          "list": "creatures"
-        },
-        "Helm of the Host": {
-          "inclusion": 7.01,
-          "list": "artifacts"
-        },
-        "Thousand-Year Elixir": {
-          "inclusion": 32.81,
-          "list": "artifacts"
-        },
-        "Thornbite Staff": {
-          "inclusion": 26.09,
-          "list": "artifacts"
-        },
-        "Staff of Domination": {
-          "inclusion": 26.85,
-          "list": "artifacts"
-        },
-        "Ashnod's Altar": {
-          "inclusion": 22.76,
-          "list": "artifacts"
-        },
-        "Rising of the Day": {
-          "inclusion": 25.26,
-          "list": "enchantments"
-        },
-        "Goblin Trashmaster": {
-          "inclusion": 61.5,
-          "list": "creatures"
-        },
-        "Fervor": {
-          "inclusion": 21.84,
-          "list": "enchantments"
-        },
-        "Mana Echoes": {
-          "inclusion": 16.9,
-          "list": "enchantments"
-        },
-        "Mass Hysteria": {
-          "inclusion": 17.68,
-          "list": "enchantments"
-        },
-        "Phyrexian Altar": {
-          "inclusion": 14.57,
-          "list": "artifacts"
-        },
-        "Aggravated Assault": {
-          "inclusion": 11.02,
-          "list": "enchantments"
-        },
-        "The Fire Crystal": {
-          "inclusion": 16.27,
-          "list": "artifacts"
-        },
-        "Legion Warboss": {
-          "inclusion": 43.7,
-          "list": "creatures"
-        },
-        "Hammer of Purphoros": {
-          "inclusion": 10.33,
-          "list": "artifacts"
-        },
-        "Goblin Recruiter": {
-          "inclusion": 58.02,
-          "list": "creatures"
+        "Brightstone Ritual": {
+          "inclusion": 68.33,
+          "list": "nonland"
         },
         "Conspicuous Snoop": {
           "inclusion": 61.41,
-          "list": "creatures"
-        },
-        "Torch Courier": {
-          "inclusion": 21.72,
-          "list": "creatures"
-        },
-        "Goblin Rabblemaster": {
-          "inclusion": 19.67,
           "list": "creatures"
         },
         "Fable of the Mirror-Breaker": {
           "inclusion": 10.56,
           "list": "enchantments"
         },
-        "Warstorm Surge": {
-          "inclusion": 8.14,
+        "Fervor": {
+          "inclusion": 21.84,
           "list": "enchantments"
         },
         "General Kreat, the Boltbringer": {
           "inclusion": 44.81,
           "list": "creatures"
         },
-        "Battle Cry Goblin": {
-          "inclusion": 37.37,
+        "Goblin Bombardment": {
+          "inclusion": 73.95,
+          "list": "nonland"
+        },
+        "Goblin Chieftain": {
+          "inclusion": 77.47,
+          "list": "nonland"
+        },
+        "Goblin Rabblemaster": {
+          "inclusion": 19.67,
           "list": "creatures"
+        },
+        "Goblin Recruiter": {
+          "inclusion": 58.02,
+          "list": "creatures"
+        },
+        "Goblin Sharpshooter": {
+          "inclusion": 24.5,
+          "list": "creatures"
+        },
+        "Goblin Trashmaster": {
+          "inclusion": 61.5,
+          "list": "creatures"
+        },
+        "Goblin Warchief": {
+          "inclusion": 87.48,
+          "list": "nonland"
+        },
+        "Hammer of Purphoros": {
+          "inclusion": 10.33,
+          "list": "utilityartifacts"
+        },
+        "Helm of the Host": {
+          "inclusion": 7.01,
+          "list": "utilityartifacts"
+        },
+        "Howlsquad Heavy": {
+          "inclusion": 45.93,
+          "list": "creatures"
+        },
+        "Jeska's Will": {
+          "inclusion": 25.3,
+          "list": "sorceries"
+        },
+        "Kiki-Jiki, Mirror Breaker": {
+          "inclusion": 37.47,
+          "list": "creatures"
+        },
+        "Legion Warboss": {
+          "inclusion": 43.7,
+          "list": "creatures"
+        },
+        "Mana Echoes": {
+          "inclusion": 16.9,
+          "list": "enchantments"
+        },
+        "Marvin, Murderous Mimic": {
+          "inclusion": 27.5,
+          "list": "highliftcards"
+        },
+        "Mass Hysteria": {
+          "inclusion": 17.68,
+          "list": "enchantments"
+        },
+        "Pashalik Mons": {
+          "inclusion": 67.53,
+          "list": "nonland"
+        },
+        "Phyrexian Altar": {
+          "inclusion": 14.57,
+          "list": "utilityartifacts"
+        },
+        "Rising of the Day": {
+          "inclusion": 25.26,
+          "list": "enchantments"
+        },
+        "Skirk Prospector": {
+          "inclusion": 86.35,
+          "list": "nonland"
+        },
+        "Staff of Domination": {
+          "inclusion": 26.85,
+          "list": "utilityartifacts"
+        },
+        "Sword of the Paruns": {
+          "inclusion": 10.4,
+          "list": "highliftcards"
+        },
+        "The Fire Crystal": {
+          "inclusion": 16.27,
+          "list": "utilityartifacts"
+        },
+        "Thornbite Staff": {
+          "inclusion": 26.09,
+          "list": "utilityartifacts"
+        },
+        "Thousand-Year Elixir": {
+          "inclusion": 32.81,
+          "list": "utilityartifacts"
+        },
+        "Torch Courier": {
+          "inclusion": 21.72,
+          "list": "creatures"
+        },
+        "Umbral Mantle": {
+          "inclusion": 20.01,
+          "list": "highliftcards"
+        },
+        "Warstorm Surge": {
+          "inclusion": 8.14,
+          "list": "enchantments"
+        },
+        "Wheel of Fortune": {
+          "inclusion": 7.71,
+          "list": "sorceries"
         }
       },
       "combos": [
@@ -5250,113 +5302,121 @@
     "Talrand, Sky Summoner": {
       "numDecks": 7057,
       "page": {
-        "Hullbreaker Horror": {
-          "inclusion": 32.15,
+        "Archaeomancer": {
+          "inclusion": 25.32,
           "list": "creatures"
         },
-        "Sol Ring": {
-          "inclusion": 82.15,
-          "list": "artifacts"
+        "Caged Sun": {
+          "inclusion": 8.74,
+          "list": "manaartifacts"
         },
         "Dramatic Reversal": {
           "inclusion": 15.25,
           "list": "instants"
         },
-        "Isochron Scepter": {
-          "inclusion": 21.03,
-          "list": "artifacts"
-        },
-        "Peregrine Drake": {
-          "inclusion": 8.67,
-          "list": "creatures"
-        },
-        "Archaeomancer": {
-          "inclusion": 25.32,
-          "list": "creatures"
-        },
-        "Narset's Reversal": {
-          "inclusion": 22.87,
-          "list": "instants"
-        },
-        "High Tide": {
-          "inclusion": 54.44,
-          "list": "instants"
-        },
-        "Snap": {
-          "inclusion": 45.64,
-          "list": "instants"
-        },
-        "Stormtide Leviathan": {
-          "inclusion": 17.4,
-          "list": "creatures"
-        },
-        "Jace, Wielder of Mysteries": {
-          "inclusion": 5.47,
-          "list": "planeswalkers"
-        },
-        "Thassa's Oracle": {
-          "inclusion": 5.21,
-          "list": "creatures"
-        },
-        "Laboratory Maniac": {
-          "inclusion": 8.13,
-          "list": "creatures"
-        },
-        "Primal Amulet": {
-          "inclusion": 6.94,
-          "list": "artifacts"
-        },
-        "Narset, Parter of Veils": {
-          "inclusion": 13.89,
-          "list": "planeswalkers"
-        },
-        "Mystical Tutor": {
-          "inclusion": 24.74,
-          "list": "instants"
-        },
-        "Mystic Sanctuary": {
-          "inclusion": 57.46,
-          "list": "lands"
-        },
-        "Wizard Class": {
-          "inclusion": 11.39,
-          "list": "enchantments"
-        },
-        "Time Warp": {
-          "inclusion": 7.11,
-          "list": "sorceries"
-        },
-        "Rite of Replication": {
-          "inclusion": 5.09,
-          "list": "sorceries"
-        },
-        "Kindred Discovery": {
-          "inclusion": 15.09,
-          "list": "enchantments"
-        },
-        "Mindsplice Apparatus": {
-          "inclusion": 9.34,
-          "list": "artifacts"
-        },
-        "Irenicus's Vile Duplication": {
-          "inclusion": 6.62,
-          "list": "sorceries"
-        },
-        "Riptide Laboratory": {
-          "inclusion": 23.37,
-          "list": "lands"
+        "Frantic Search": {
+          "inclusion": 56.79,
+          "list": "nonland"
         },
         "Guile": {
           "inclusion": 6.01,
           "list": "creatures"
         },
-        "Caged Sun": {
-          "inclusion": 8.74,
-          "list": "artifacts"
-        },
         "Hidden Strings": {
           "inclusion": 6.4,
           "list": "sorceries"
+        },
+        "High Tide": {
+          "inclusion": 54.44,
+          "list": "instants"
+        },
+        "Hullbreaker Horror": {
+          "inclusion": 32.15,
+          "list": "creatures"
+        },
+        "Irenicus's Vile Duplication": {
+          "inclusion": 6.62,
+          "list": "sorceries"
+        },
+        "Isochron Scepter": {
+          "inclusion": 21.03,
+          "list": "utilityartifacts"
+        },
+        "Jace, Wielder of Mysteries": {
+          "inclusion": 5.47,
+          "list": "planeswalkers"
+        },
+        "Kindred Discovery": {
+          "inclusion": 15.09,
+          "list": "enchantments"
+        },
+        "Laboratory Maniac": {
+          "inclusion": 8.13,
+          "list": "creatures"
+        },
+        "Mindsplice Apparatus": {
+          "inclusion": 9.34,
+          "list": "utilityartifacts"
+        },
+        "Mystic Sanctuary": {
+          "inclusion": 57.46,
+          "list": "lands"
+        },
+        "Mystical Tutor": {
+          "inclusion": 24.74,
+          "list": "instants"
+        },
+        "Narset's Reversal": {
+          "inclusion": 22.87,
+          "list": "instants"
+        },
+        "Narset, Parter of Veils": {
+          "inclusion": 13.89,
+          "list": "planeswalkers"
+        },
+        "Peregrine Drake": {
+          "inclusion": 8.67,
+          "list": "creatures"
+        },
+        "Precognition Field": {
+          "inclusion": 8.18,
+          "list": "highliftcards"
+        },
+        "Primal Amulet": {
+          "inclusion": 6.94,
+          "list": "utilityartifacts"
+        },
+        "Riptide Laboratory": {
+          "inclusion": 23.37,
+          "list": "lands"
+        },
+        "Rite of Replication": {
+          "inclusion": 5.09,
+          "list": "sorceries"
+        },
+        "Snap": {
+          "inclusion": 45.64,
+          "list": "instants"
+        },
+        "Sol Ring": {
+          "inclusion": 82.15,
+          "list": "manaartifacts"
+        },
+        "Stormtide Leviathan": {
+          "inclusion": 17.4,
+          "list": "creatures"
+        },
+        "Thassa's Oracle": {
+          "inclusion": 5.21,
+          "list": "creatures"
+        },
+        "Time Warp": {
+          "inclusion": 7.11,
+          "list": "sorceries"
+        },
+        "Wizard Class": {
+          "inclusion": 11.39,
+          "list": "enchantments"
         }
       },
       "combos": [
@@ -7651,40 +7711,24 @@
     "Yuriko, the Tiger's Shadow": {
       "numDecks": 31729,
       "page": {
-        "Sol Ring": {
-          "inclusion": 85.49,
-          "list": "artifacts"
-        },
-        "Demonic Consultation": {
-          "inclusion": 25.13,
-          "list": "instants"
-        },
-        "Thassa's Oracle": {
-          "inclusion": 27.61,
+        "Biting-Palm Ninja": {
+          "inclusion": 21.17,
           "list": "creatures"
-        },
-        "Tainted Pact": {
-          "inclusion": 17.58,
-          "list": "instants"
-        },
-        "Mox Amber": {
-          "inclusion": 24.32,
-          "list": "artifacts"
         },
         "Bloodchief Ascension": {
           "inclusion": 11.52,
           "list": "enchantments"
         },
-        "Sensei's Divining Top": {
-          "inclusion": 44.57,
-          "list": "artifacts"
-        },
         "Bolas's Citadel": {
           "inclusion": 7.04,
-          "list": "artifacts"
+          "list": "utilityartifacts"
         },
-        "Orcish Bowmasters": {
-          "inclusion": 19.64,
+        "Demonic Consultation": {
+          "inclusion": 25.13,
+          "list": "instants"
+        },
+        "Dokuchi Silencer": {
+          "inclusion": 33.19,
           "list": "creatures"
         },
         "Doomsday": {
@@ -7695,60 +7739,112 @@
           "inclusion": 7.09,
           "list": "sorceries"
         },
-        "Nexus of Fate": {
-          "inclusion": 7.46,
-          "list": "instants"
+        "Fblthp, Impossibly Lost": {
+          "inclusion": 4.95,
+          "list": "nonland"
         },
-        "Mystical Tutor": {
-          "inclusion": 47.08,
-          "list": "instants"
+        "Ingenious Infiltrator": {
+          "inclusion": 85.63,
+          "list": "nonland"
         },
         "Memnite": {
           "inclusion": 25.81,
-          "list": "creatures"
-        },
-        "Phyrexian Walker": {
-          "inclusion": 23.74,
-          "list": "creatures"
-        },
-        "Satoru Umezawa": {
-          "inclusion": 35.14,
-          "list": "creatures"
-        },
-        "Moon-Circuit Hacker": {
-          "inclusion": 71.79,
-          "list": "creatures"
-        },
-        "Sakashima's Student": {
-          "inclusion": 55.58,
           "list": "creatures"
         },
         "Mist-Syndicate Naga": {
           "inclusion": 53.14,
           "list": "creatures"
         },
+        "Mistblade Shinobi": {
+          "inclusion": 78.33,
+          "list": "nonland"
+        },
+        "Moon-Circuit Hacker": {
+          "inclusion": 71.79,
+          "list": "creatures"
+        },
+        "Moonblade Shinobi": {
+          "inclusion": 23.35,
+          "list": "creatures"
+        },
         "Moonsnare Specialist": {
           "inclusion": 26.79,
           "list": "creatures"
         },
-        "Throat Slitter": {
-          "inclusion": 37.95,
-          "list": "creatures"
+        "Mox Amber": {
+          "inclusion": 24.32,
+          "list": "manaartifacts"
         },
-        "Dokuchi Silencer": {
-          "inclusion": 33.19,
-          "list": "creatures"
+        "Mystical Tutor": {
+          "inclusion": 47.08,
+          "list": "instants"
+        },
+        "Nexus of Fate": {
+          "inclusion": 7.46,
+          "list": "instants"
         },
         "Nezumi Prowler": {
           "inclusion": 20.25,
           "list": "creatures"
         },
-        "Biting-Palm Ninja": {
-          "inclusion": 21.17,
+        "Ninja of the Deep Hours": {
+          "inclusion": 74.69,
+          "list": "nonland"
+        },
+        "Orcish Bowmasters": {
+          "inclusion": 19.64,
           "list": "creatures"
         },
-        "Moonblade Shinobi": {
-          "inclusion": 23.35,
+        "Ornithopter": {
+          "inclusion": 79.6,
+          "list": "nonland"
+        },
+        "Phyrexian Walker": {
+          "inclusion": 23.74,
+          "list": "creatures"
+        },
+        "Prosperous Thief": {
+          "inclusion": 84.38,
+          "list": "nonland"
+        },
+        "Sakashima's Student": {
+          "inclusion": 55.58,
+          "list": "creatures"
+        },
+        "Satoru Umezawa": {
+          "inclusion": 35.14,
+          "list": "creatures"
+        },
+        "Sensei's Divining Top": {
+          "inclusion": 44.57,
+          "list": "utilityartifacts"
+        },
+        "Silver-Fur Master": {
+          "inclusion": 78.59,
+          "list": "nonland"
+        },
+        "Skullsnatcher": {
+          "inclusion": 50.6,
+          "list": "highliftcards"
+        },
+        "Sol Ring": {
+          "inclusion": 85.49,
+          "list": "manaartifacts"
+        },
+        "Tainted Pact": {
+          "inclusion": 17.58,
+          "list": "instants"
+        },
+        "Thassa's Oracle": {
+          "inclusion": 27.61,
+          "list": "creatures"
+        },
+        "Thousand-Faced Shadow": {
+          "inclusion": 85.23,
+          "list": "nonland"
+        },
+        "Throat Slitter": {
+          "inclusion": 37.95,
           "list": "creatures"
         },
         "Walker of Secret Ways": {
