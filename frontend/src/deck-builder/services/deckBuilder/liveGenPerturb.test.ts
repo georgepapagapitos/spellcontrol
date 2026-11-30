@@ -146,4 +146,17 @@ describe('live panel perturbations (E1061)', () => {
     expect(perturbEdhrecBody(body, p, 'https://x/pages/cards/sol-ring.json')).toBe(body);
     expect(perturbEdhrecBody(body, { kind: 'drift', points: 1, seed: 4 }, PAGE)).not.toBe(a);
   });
+
+  it('adds a card with colors only to the pages of a deck that can play it', () => {
+    const p = parsePerturbation('add:Anticipate@36@utilityartifacts@U');
+    expect(p).toMatchObject({ kind: 'add', name: 'Anticipate', colors: 'U' });
+    expect(names(perturbEdhrecBody(page(), p, PAGE, ['R']))).not.toContain('Anticipate');
+    expect(names(perturbEdhrecBody(page(), p, PAGE, ['U', 'B']))).toContain('Anticipate');
+    // No identity known: the old behavior, every page.
+    expect(names(perturbEdhrecBody(page(), p, PAGE))).toContain('Anticipate');
+    // A colorless card reaches every deck.
+    const colorless = parsePerturbation('add:Ornithopter@1@utilityartifacts@');
+    expect(names(perturbEdhrecBody(page(), colorless, PAGE, []))).toContain('Ornithopter');
+    expect(() => parsePerturbation('add:X@1@utilityartifacts@Q')).toThrow();
+  });
 });

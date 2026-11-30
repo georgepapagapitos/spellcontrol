@@ -43,8 +43,10 @@ export const RUNS = {
   floorDrop: 'add:Black Lotus@1',
   // the tail card at 1%: the floor drops and some decks seat the card
   tail1pct: 'add:Ornithopter@1',
-  // E1052's case: a 36% blue instant, so only blue decks have a reason to move
-  targeted: 'add:Anticipate@36@instants',
+  // E1052's case: a 36% blue instant, on blue decks' pages only (a real commander
+  // page never lists an off-identity card; the old all-pages run is targetedAllPages)
+  targeted: 'add:Anticipate@36@instants@U',
+  targetedAllPages: 'add:Anticipate@36@instants',
   shuffle: 'shuffle:11',
   seed: 'seed:7',
   // EDHREC's day-to-day drift: every card's inclusion moved by up to +-1 point

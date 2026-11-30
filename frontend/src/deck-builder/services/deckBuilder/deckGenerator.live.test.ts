@@ -83,6 +83,8 @@ import { readPickTrace, resetPickTrace } from './liveGenPickTrace';
 // order of the lists, the goldfish seed) so frontend/scripts/gen-stability.mjs can
 // diff the decks against an unperturbed run. See liveGenPerturb.ts.
 const PERTURB = parsePerturbation(process.env.LIVE_GEN_PERTURB);
+/** The deck being built's color identity, read by an `add` perturbation with colors. */
+let perturbIdentity: string[] | undefined;
 // What the whole-deck search kept and undid, with each swap's gain, for the
 // stability report: the build report records the swaps but not their gains,
 // which is what says how close to MIN_GAIN a late swap was.
@@ -479,7 +481,7 @@ beforeAll(async () => {
       const res = await realFetch(input, { ...init, headers });
       if (isScryfall && res.ok) recordNameResolutions(url, await res.clone().text());
       if (PERTURB.kind !== 'none' && !isScryfall && res.ok)
-        return new Response(perturbEdhrecBody(await res.text(), PERTURB, url), {
+        return new Response(perturbEdhrecBody(await res.text(), PERTURB, url, perturbIdentity), {
           status: res.status,
         });
       return res;
@@ -511,9 +513,12 @@ beforeAll(async () => {
       const hit = JSON.parse(readFileSync(file, 'utf8')) as { status: number; body: string };
       if (isScryfall && hit.status === 200) recordNameResolutions(url, hit.body);
       return respond(
-        new Response(isScryfall ? hit.body : perturbEdhrecBody(hit.body, PERTURB, url), {
-          status: hit.status,
-        })
+        new Response(
+          isScryfall ? hit.body : perturbEdhrecBody(hit.body, PERTURB, url, perturbIdentity),
+          {
+            status: hit.status,
+          }
+        )
       );
     }
     const res = await realFetch(input, { ...init, headers });
@@ -524,7 +529,7 @@ beforeAll(async () => {
       writeFileSync(file, JSON.stringify({ status: res.status, body }));
       if (isScryfall && res.ok) recordNameResolutions(url, body);
       return respond(
-        new Response(isScryfall ? body : perturbEdhrecBody(body, PERTURB, url), {
+        new Response(isScryfall ? body : perturbEdhrecBody(body, PERTURB, url, perturbIdentity), {
           status: res.status,
         })
       );
@@ -1092,6 +1097,7 @@ describe.skipIf(!process.env.LIVE_GEN)('deckGenerator LIVE eval', () => {
         const colorIdentity = [
           ...new Set([...commander.color_identity, ...(partnerCommander?.color_identity ?? [])]),
         ];
+        perturbIdentity = colorIdentity;
         const custom = customization(spec.overrides);
         // Start from the land count the APP builds with. use-deck-generation
         // pre-fills the land sliders from the commander's EDHREC averages the

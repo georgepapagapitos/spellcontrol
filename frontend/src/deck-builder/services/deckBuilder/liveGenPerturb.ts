@@ -9,8 +9,14 @@
  * touched. LIVE_GEN_PERTURB takes one of:
  *
  *   none                          identical rerun: the determinism check
- *   add:<Card>@<pct>[@<list>]     one more card on every EDHREC page, `pct` percent
+ *   add:<Card>@<pct>[@<list>][@<colors>]
+ *                                 one more card on every EDHREC page, `pct` percent
  *                                 inclusion, in list `list` (default utilityartifacts).
+ *                                 With `colors` (its color identity, e.g. U) it reaches
+ *                                 only the pages of a deck that can play it: a real
+ *                                 commander page never lists an off-identity card, and
+ *                                 counted there it moved role targets in Kozilek, Sythis
+ *                                 and Lathril (E1061, 2026-11-29).
  *                                 `floor` seats it at the page's lowest inclusion, so the
  *                                 page floor the objective reads off-page cards at does
  *                                 not move (a lower pct does move it: board E1061)
@@ -26,7 +32,7 @@
 
 export type Perturbation =
   | { kind: 'none' }
-  | { kind: 'add'; name: string; pct: number | 'floor'; list: string }
+  | { kind: 'add'; name: string; pct: number | 'floor'; list: string; colors?: string }
   | { kind: 'shuffle'; seed: number }
   | { kind: 'seed'; seed: number }
   | { kind: 'drift'; points: number; seed: number };
@@ -51,11 +57,19 @@ export function parsePerturbation(raw: string | undefined): Perturbation {
     return { kind, points, seed };
   }
   if (kind === 'add') {
-    const [name, pct, list] = rest.split('@');
+    const [name, pct, list, colors] = rest.split('@');
     const n = pct === 'floor' ? 'floor' : Number(pct);
     if (!name || (n !== 'floor' && (!Number.isFinite(n) || n < 0 || n > 100)))
       throw new Error('LIVE_GEN_PERTURB add: wants add:<Card>@<pct 0-100 | floor>[@<list>]');
-    return { kind, name, pct: n, list: list || 'utilityartifacts' };
+    if (colors !== undefined && !/^[WUBRG]*$/.test(colors))
+      throw new Error('LIVE_GEN_PERTURB add: colors are a WUBRG string (empty = colorless)');
+    return {
+      kind,
+      name,
+      pct: n,
+      list: list || 'utilityartifacts',
+      ...(colors !== undefined ? { colors } : {}),
+    };
   }
   throw new Error(`LIVE_GEN_PERTURB: unknown perturbation "${text}"`);
 }
@@ -127,11 +141,24 @@ function sanitize(name: string): string {
  * The body with the perturbation applied. A body that is not an EDHREC card
  * page, or a perturbation that does not touch card lists, comes back as given.
  */
-export function perturbEdhrecBody(body: string, p: Perturbation, url: string): string {
+export function perturbEdhrecBody(
+  body: string,
+  p: Perturbation,
+  url: string,
+  /** The color identity of the deck being built, for an `add` with colors. */
+  deckIdentity?: readonly string[]
+): string {
   // Commander pages only (base, bracket, budget, theme): the pool the generator picks
   // from. Card pages feed the lift pools, and a card added there is a different change.
   if (!url.includes('/pages/commanders/')) return body;
   if (p.kind === 'none' || p.kind === 'seed' || !body.includes('"cardlists"')) return body;
+  if (
+    p.kind === 'add' &&
+    p.colors !== undefined &&
+    deckIdentity &&
+    ![...p.colors].every((c) => deckIdentity.includes(c))
+  )
+    return body;
   let json: unknown;
   try {
     json = JSON.parse(body);
