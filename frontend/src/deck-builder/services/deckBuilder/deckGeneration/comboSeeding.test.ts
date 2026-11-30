@@ -8,19 +8,14 @@ import type {
   EDHRECCard,
   EDHRECCombo,
   EDHRECCommanderData,
-  ScryfallCard,
 } from '@/deck-builder/types';
 import fixture from '../__fixtures__/combo-seeding.fixture.json';
 import tagFixture from '../__fixtures__/live-bracket-tags.fixture.json';
 import { estimateBracket } from '../bracketEstimator';
 import {
-  applySeeds,
-  canSeatPiece,
   comboSeedSliceCount,
-  releaseStalledSeeds,
   scoreSeedCombos,
   selectSeedCombos,
-  unseedUnseatableCombos,
   type ComboSeedInput,
   type ScoredSeedCombo,
 } from './comboSeeding';
@@ -143,13 +138,68 @@ describe('scoreSeedCombos: a staple never carries a combo', () => {
   });
 });
 
+describe('scoreSeedCombos: a combo of staples alone is not seeded', () => {
+  // The build seats a 40%+ card on its own; seeding a combo of them only reorders
+  // the later passes (Krenko $50 on the 2026-11-30 gate: Skirk Prospector 86% +
+  // Goblin Chieftain 77% cost Hobgoblin Bandit Lord and Rundvelt Hordemaster).
+  const allStaple = (commander: string) =>
+    COMMANDERS[commander].combos.filter((c) => {
+      const pieces = c.cards.filter((p) => p.name !== commander);
+      return pieces.every((p) => (COMMANDERS[commander].page[p.name]?.inclusion ?? 0) >= 40);
+    });
+
+  it('the real pages have such combos, and none of them is ever seeded', () => {
+    const krenko = allStaple(KRENKO).map(namesOf);
+    expect(krenko).toContainEqual(['Skirk Prospector', 'Goblin Chieftain', KRENKO]);
+    expect(allStaple(ATRAXA).map(namesOf)).toContainEqual([
+      "Vraska, Betrayal's Sting",
+      'Vorinclex, Monstrous Raider',
+    ]);
+    for (const commander of ALL) {
+      const ids = new Set(allStaple(commander).map((c) => c.comboId));
+      for (const comboCount of [1, 2, 3])
+        for (const { combo } of scoreSeedCombos(input(commander, { comboCount })))
+          expect(ids.has(combo.comboId)).toBe(false);
+    }
+  });
+
+  it('a staple never counts as the weakest piece', () => {
+    for (const commander of ALL)
+      for (const { evidence } of scoreSeedCombos(input(commander, { comboCount: 3 })))
+        expect(evidence).toBeLessThan(40);
+    // Talrand's Hullbreaker Horror + Sol Ring rests on Hullbreaker, not Sol Ring.
+    const pair = scoreSeedCombos(input(TALRAND)).find((s) =>
+      hasPair([s], 'Hullbreaker Horror', 'Sol Ring')
+    )!;
+    expect(pair.evidence).toBe(COMMANDERS[TALRAND].page['Hullbreaker Horror'].inclusion);
+  });
+});
+
 describe('scoreSeedCombos: what counts as evidence', () => {
   it('a card already in the deck is neither evidence nor a reason to reject', () => {
-    // A must-included Hullbreaker in Atraxa: Sol Ring is the piece left to seat.
+    // An Atraxa combo with one off-page piece: seated (a must-include), the combo
+    // rests on its other pieces; unseated, the off-page piece rules it out.
+    const page = COMMANDERS[ATRAXA].page;
+    const combo = COMMANDERS[ATRAXA].combos.find((c) => {
+      const off = c.cards.filter((p) => !page[p.name]);
+      const rest = c.cards.filter((p) => page[p.name]).map((p) => page[p.name].inclusion);
+      return off.length === 1 && rest.some((i) => i < 40) && Math.min(...rest) >= 10;
+    })!;
+    const off = combo.cards.find((p) => !page[p.name])!.name;
+    const rest = combo.cards.filter((p) => p.name !== off).map((p) => page[p.name].inclusion);
+    const has = (seated: Set<string>) =>
+      scoreSeedCombos(input(ATRAXA, { comboCount: 2, seatedNames: seated })).find(
+        (s) => s.combo.comboId === combo.comboId
+      );
+    expect(has(new Set([ATRAXA]))).toBeUndefined();
+    expect(has(new Set([ATRAXA, off]))?.evidence).toBe(Math.min(...rest.filter((i) => i < 40)));
+  });
+
+  it('a seated piece leaves a combo of staples alone unseeded: the build seats those', () => {
+    // A must-included Hullbreaker in Atraxa leaves only Sol Ring (85%) to seat.
     const seated = new Set([ATRAXA, 'Hullbreaker Horror']);
     const scored = scoreSeedCombos(input(ATRAXA, { seatedNames: seated }));
-    const pair = scored.find((s) => hasPair([s], 'Hullbreaker Horror', 'Sol Ring'));
-    expect(pair?.evidence).toBe(COMMANDERS[ATRAXA].page['Sol Ring'].inclusion);
+    expect(hasPair(scored, 'Hullbreaker Horror', 'Sol Ring')).toBe(false);
   });
 
   it('seeds nothing from a Scryfall-built pool, whose rates are global rank', () => {
@@ -288,96 +338,5 @@ describe('selectSeedCombos: the target bracket', () => {
     }
     // The real data has commanders where the best seven alone would read Bracket 4.
     expect(wouldExceed).toBeGreaterThan(0);
-  });
-});
-
-function seededState(commander: string, comboCount = 2) {
-  const state = {
-    comboCards: new Map<string, Set<string>>(),
-    comboCardNames: new Set<string>(),
-    staticComboBoosts: new Map<string, number>(),
-    usedNames: new Set<string>([commander]),
-  };
-  applySeeds(state, selectSeedCombos(input(commander, { comboCount })), 75 * comboCount);
-  return state;
-}
-
-describe('unseedUnseatableCombos', () => {
-  it('unseeds every combo a piece of which the deck cannot take, and only those', () => {
-    const state = seededState(YURIKO);
-    const before = [...state.comboCards.keys()];
-    expect(before.length).toBeGreaterThan(1);
-    // Thassa's Oracle is in every Yuriko combo seeded at "A few extra".
-    const dropped = unseedUnseatableCombos(
-      state,
-      150,
-      state.usedNames,
-      (n) => n !== 'Demonic Consultation'
-    );
-    expect(dropped).toHaveLength(1);
-    expect(state.comboCardNames.has('Demonic Consultation')).toBe(false);
-    expect(state.staticComboBoosts.has('Demonic Consultation')).toBe(false);
-    expect(state.comboCardNames.has("Thassa's Oracle")).toBe(true);
-    expect(state.staticComboBoosts.get("Thassa's Oracle")).toBe(150 * (before.length - 1));
-  });
-
-  it('never rejects a piece already in the deck (a must-include over the price cap)', () => {
-    const state = seededState(YURIKO);
-    const asked: string[] = [];
-    const dropped = unseedUnseatableCombos(
-      state,
-      150,
-      new Set([YURIKO, "Thassa's Oracle"]),
-      (n) => {
-        asked.push(n);
-        return n !== "Thassa's Oracle";
-      }
-    );
-    expect(dropped).toEqual([]);
-    expect(asked).not.toContain("Thassa's Oracle");
-    expect(asked).not.toContain(YURIKO);
-  });
-});
-
-describe('canSeatPiece', () => {
-  const card = (name: string, type_line: string) => ({ name, type_line }) as ScryfallCard;
-  const map = new Map([
-    ['Riptide Laboratory', card('Riptide Laboratory', 'Land')],
-    ['Isochron Scepter', card('Isochron Scepter', 'Artifact')],
-  ]);
-  it('never seats a land, a card it has no data for, or a rejected card', () => {
-    expect(canSeatPiece(map, () => false, 'Riptide Laboratory')).toBe(false);
-    expect(canSeatPiece(map, () => false, 'Dramatic Reversal')).toBe(false);
-    expect(canSeatPiece(map, () => true, 'Isochron Scepter')).toBe(false);
-    expect(canSeatPiece(map, () => false, 'Isochron Scepter')).toBe(true);
-  });
-});
-
-describe('releaseStalledSeeds', () => {
-  it('a seed still missing a piece after the audit lets go of its protection', () => {
-    const state = seededState(TALRAND, 1);
-    const ids = [...state.comboCards.keys()];
-    expect(ids.length).toBe(2); // Hullbreaker + Sol Ring, High Tide + Archaeomancer + Snap
-    for (const n of ['Hullbreaker Horror', 'Sol Ring', 'High Tide', 'Snap']) state.usedNames.add(n);
-    const released = releaseStalledSeeds(state, [], [TALRAND]);
-    expect(released).toHaveLength(1);
-    expect(state.comboCardNames.has('Archaeomancer')).toBe(false);
-    expect(state.comboCardNames.has('High Tide')).toBe(false);
-    expect(state.comboCardNames.has('Hullbreaker Horror')).toBe(true);
-  });
-
-  it('keeps protection on a name in a combo the deck holds whole', () => {
-    const state = seededState(TALRAND, 1);
-    for (const n of ['High Tide', 'Snap']) state.usedNames.add(n);
-    const whole = [
-      {
-        comboId: 'x',
-        cards: ['High Tide', 'Snap', 'Rapid Hybridization'],
-        isComplete: true,
-      } as DetectedCombo,
-    ];
-    releaseStalledSeeds(state, whole, [TALRAND]);
-    expect(state.comboCardNames.has('High Tide')).toBe(true);
-    expect(state.comboCardNames.has('Archaeomancer')).toBe(false);
   });
 });

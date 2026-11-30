@@ -9,7 +9,7 @@ import type {
 import type { GenerationState } from './state';
 import { markBanned, protectedMustIncludeNames } from './state';
 import { frontFaceName, getByCardName } from '@/lib/cards/card-text';
-import { getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
+import { getCardPrice, getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
 import { readsAsProtection, isFreeInteraction } from '@/deck-builder/services/tagger/client';
 import {
   fitsColorIdentity,
@@ -41,6 +41,9 @@ export interface ComboAuditContext {
   /** Salt-tolerance gate (E1005): a combo piece over the user's salt cap is
    *  refused like on every other add path. Undefined when no cap is active. */
   isSaltBlocked?: (name: string) => boolean;
+  /** E1128: the combos generation seeded (comboSeeding.ts), best first. One the
+   *  picks left incomplete is completed here, before the orphan pass. */
+  seedComboIds?: readonly string[];
 }
 
 export interface ComboAuditResult {
@@ -214,6 +217,38 @@ export function comboIntegrityAuditPhase(
     bracketGuard?.record(card.name);
   }
 
+  // The missing pieces the deck may take: not banned, owned where the build is
+  // owned-only, fetched, on color, inside the user's caps, the bracket ceiling,
+  // the salt cap and the budget.
+  function resolveMissing(trulyMissing: string[]): ScryfallCard[] {
+    return (
+      trulyMissing
+        .filter((n) => !bannedCards.has(n))
+        .filter(
+          (n) =>
+            !(constrainsToCollection(collectionStrategy) && notInCollection(n, collectionNames))
+        )
+        .map((n) => scryfallCardMap.get(n))
+        .filter((c): c is ScryfallCard => !!c)
+        // The batch fetch above resolves every combo's cards regardless of
+        // color identity (needed to detect near-misses at all) — this is
+        // the only gate keeping an off-identity combo card out of the deck.
+        .filter((c) => fitsColorIdentity(c, colorIdentity))
+        // Pre-filter mirrors auditCanAdd's user-caps gate so an eviction is never
+        // stranded by a rejected add.
+        .filter((c) => !violatesUserCaps(c, userCapsWithoutPrice(state.cfg), collectionNames))
+        // E101: pre-filter mirrors auditCanAdd's bracket-ceiling gate — same
+        // stranding concern as the caps gate above.
+        .filter((c) => !bracketGuard?.exceedsCeiling(c.name))
+        .filter((c) => !isSaltBlocked?.(c.name)) // E1005
+        .filter((c) => {
+          if (auditPassesBudget(c)) return true;
+          budgetSkipped++;
+          return false;
+        })
+    );
+  }
+
   // ── Phase 1: Multi-combo enablers ──
   // Before processing individual combos, find single cards NOT in the deck that
   // would complete the most near-miss combos. One Gravecrawler completing 5 combos
@@ -311,6 +346,65 @@ export function comboIntegrityAuditPhase(
     }
   }
 
+  // ── Phase 1b (E1128): the combos generation seeded ──
+  // A seed is a combo the commander's decks play that this build should hold.
+  // The picks run without it, so a seed the build assembles on its own changes
+  // nothing; one the picks left incomplete has its missing pieces swapped in
+  // here through every add gate. On a budget the swap may not push the deck past
+  // it (the pieces cost at most what the cards they replace cost plus what is
+  // left), or the budget pass would buy the pieces back from the deck's staples.
+  for (const id of ctx.seedComboIds ?? []) {
+    if (auditSwaps >= MAX_AUDIT_SWAPS) break;
+    const dc = detectedCombos.find((d) => d.comboId === id);
+    if (!dc || dc.isComplete) continue;
+    const trulyMissing = dc.missingCards.filter((n) => !usedNames.has(n));
+    const missingResolved = resolveMissing(trulyMissing);
+    if (missingResolved.length !== trulyMissing.length) continue;
+    if (auditSwaps + trulyMissing.length > MAX_AUDIT_SWAPS) continue;
+    // Choose every eviction first, so a seed is completed whole or not touched.
+    const skip = new Set<string>(dc.cards);
+    const plan: { add: ScryfallCard; cut: { card: ScryfallCard; category: DeckCategory } }[] = [];
+    for (const add of missingResolved) {
+      const cut = auditWeakest(skip, add);
+      if (!cut) break;
+      skip.add(cut.card.name);
+      plan.push({ add, cut });
+    }
+    if (plan.length !== missingResolved.length) continue;
+    if (budgetTracker) {
+      const price = (c: ScryfallCard) =>
+        isOwnedBudgetExempt(c.name, collectionNames, ignoreOwnedBudget)
+          ? 0
+          : parseFloat(getCardPrice(c, currency) ?? '') || 0;
+      const net = plan.reduce((sum, p) => sum + price(p.add) - price(p.cut.card), 0);
+      if (net > Math.max(0, budgetTracker.remainingBudget)) {
+        budgetSkipped++;
+        continue;
+      }
+    }
+    // The bracket ceiling counts the whole plan, not each piece alone.
+    const guard = bracketGuard?.clone();
+    const fitsCeiling = plan.every((p) => {
+      if (guard?.exceedsCeiling(p.add.name)) return false;
+      guard?.record(p.add.name);
+      return true;
+    });
+    if (!fitsCeiling || !plan.every((p) => auditCanAdd(p.add))) continue;
+    for (const { add, cut } of plan) {
+      auditRemove(cut.card, cut.category);
+      auditCommitAdd(add);
+      auditSwaps++;
+      repairs.push({
+        cut: cut.card.name,
+        added: add.name,
+        reason: `Swapped in ${add.name}. Completes the ${dc.cards.join(' + ')} combo${dc.results[0] ? `: ${dc.results[0]}` : ''}.`,
+      });
+    }
+    dc.isComplete = true;
+    dc.missingCards = [];
+    for (const n of dc.cards) completeComboCards.add(n);
+  }
+
   // ── Phase 2: Per-combo completion / orphan eviction (existing logic) ──
   for (const dc of detectedCombos) {
     if (dc.isComplete || auditSwaps >= MAX_AUDIT_SWAPS) continue;
@@ -329,29 +423,7 @@ export function comboIntegrityAuditPhase(
 
     // Check if we can complete the combo: missing pieces must be available, not banned, and not already in deck
     const trulyMissing = dc.missingCards.filter((n) => !usedNames.has(n));
-    const missingResolved = trulyMissing
-      .filter((n) => !bannedCards.has(n))
-      .filter(
-        (n) => !(constrainsToCollection(collectionStrategy) && notInCollection(n, collectionNames))
-      )
-      .map((n) => scryfallCardMap.get(n))
-      .filter((c): c is ScryfallCard => !!c)
-      // The batch fetch above resolves every combo's cards regardless of
-      // color identity (needed to detect near-misses at all) — this is
-      // the only gate keeping an off-identity combo card out of the deck.
-      .filter((c) => fitsColorIdentity(c, colorIdentity))
-      // Pre-filter mirrors auditCanAdd's user-caps gate so an eviction is never
-      // stranded by a rejected add.
-      .filter((c) => !violatesUserCaps(c, userCapsWithoutPrice(state.cfg), collectionNames))
-      // E101: pre-filter mirrors auditCanAdd's bracket-ceiling gate — same
-      // stranding concern as the caps gate above.
-      .filter((c) => !bracketGuard?.exceedsCeiling(c.name))
-      .filter((c) => !isSaltBlocked?.(c.name)) // E1005
-      .filter((c) => {
-        if (auditPassesBudget(c)) return true;
-        budgetSkipped++;
-        return false;
-      });
+    const missingResolved = resolveMissing(trulyMissing);
 
     // If all "missing" pieces are actually already in the deck now, mark complete and move on
     if (trulyMissing.length === 0) {

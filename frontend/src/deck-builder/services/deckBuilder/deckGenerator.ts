@@ -5,6 +5,7 @@ import type {
   GeneratedDeck,
   DeckCategory,
   EDHRECCard,
+  EDHRECCombo,
   EDHRECCommanderData,
   TargetBracket,
   GapAnalysisCard,
@@ -178,13 +179,7 @@ import { collectEarlyLiftSeeds, ensureLiftPools, getLiftIndex } from './deckGene
 import * as buildAround from './deckGeneration/buildAround';
 import { deckScorePhase } from './deckGeneration/phaseDeckScore';
 import { cardRelevancyPhase } from './deckGeneration/phaseCardRelevancy';
-import {
-  applySeeds,
-  canSeatPiece,
-  releaseStalledSeeds,
-  selectSeedCombos,
-  unseedUnseatableCombos,
-} from './deckGeneration/comboSeeding';
+import { selectSeedCombos } from './deckGeneration/comboSeeding';
 import { saltedPool } from './deckGeneration/saltPool';
 import { stapleManaRocksPhase, STAPLE_ROCK_NAMES } from './deckGeneration/phaseStapleManaRocks';
 import { guaranteeStaples } from './deckGeneration/phaseStapleGuarantee';
@@ -1664,9 +1659,12 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   // per build, so a Regenerate at another salt setting reads the same page.
   populateGenerationCachePhase(state, { usingCache, cacheableIntegrityNotes });
 
-  // Combo seeding (E1128), scored on the loaded page before the salt "extra" bump
-  // so a first build and a Regenerate seed the same combos. Rules: comboSeeding.ts.
-  const comboStaticBoost = 75 * comboCountSetting; // 1→75, 2→150, 3→225
+  // Combo seeding (E1128), chosen on the loaded page before the salt "extra" bump
+  // so a first build and a Regenerate seed the same combos (rules: comboSeeding.ts).
+  // A seed boosts nothing before the picks: the combo audit completes a seeded
+  // combo only when the picks left it incomplete, so a combo the build holds
+  // anyway changes nothing.
+  let seedCombos: EDHRECCombo[] = [];
   if (comboCountSetting > 0) {
     const { combos, edhrecData, dataSource, gameChangerNames } = state;
     const seeded = selectSeedCombos({
@@ -1681,7 +1679,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       deckSize: format,
       bannedCards,
     });
-    applySeeds(state, seeded, comboStaticBoost);
+    seedCombos = seeded.map((s) => s.combo);
   }
   if (state.edhrecData) {
     const salted = saltedPool(state.edhrecData, saltTolerance, saltFor, isSaltBlocked);
@@ -2243,6 +2241,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     for (const name of comboCardNames) {
       allCardNames.add(name);
     }
+    for (const c of seedCombos) for (const p of c.cards) allCardNames.add(p.name);
     // E1116: off-page cards that play with the seeds join the same fetch and filters.
     // A combo piece stays admissible: an unseeded combo (below) must not cost it its admit.
     const seedAdmits = buildAround.selectSeedAdmits(seeds.pools, poolMap, [usedNames, bannedCards]);
@@ -2275,21 +2274,6 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     // Update generation cache with the cardMap (not used on fast path currently,
     // but kept for potential future use)
     setGenerationCacheCardMap(cardMap);
-
-    // E1128: a seeded combo the deck can't take whole is unseeded before any pick.
-    const seedCap = budgetTracker?.getEffectiveCap(maxCardPrice) ?? maxCardPrice;
-    const owned = context.collectionNames;
-    const rejectsPiece = (card: ScryfallCard) =>
-      !fitsColorIdentity(card, colorIdentity) ||
-      (constrainsToCollection(collectionStrategy) && notInCollection(card.name, owned)) ||
-      violatesUserCaps(card, userCapsWithoutPrice(state.cfg), owned) ||
-      !!isSaltBlocked?.(card.name) ||
-      !!bracketGuard?.exceedsCeiling(card.name) ||
-      (!isOwnedBudgetExempt(card.name, owned, ignoreOwnedBudget) &&
-        exceedsMaxPrice(card, seedCap, currency));
-    unseedUnseatableCombos(state, comboStaticBoost, usedNames, (name) =>
-      canSeatPiece(cardMap, rejectsPiece, name)
-    );
 
     // MDFC land boost: prioritize spell/land MDFCs in spell pools.
     // These are strictly better than their spell-only equivalents since they can
@@ -4079,10 +4063,10 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     budgetTracker,
     bracketGuard,
     isSaltBlocked,
+    seedComboIds: seedCombos.map((c) => c.comboId),
   });
   detectedCombos = comboAuditResult.detectedCombos;
   comboAuditRepairs.push(...comboAuditResult.repairs);
-  releaseStalledSeeds(state, detectedCombos, commanderNames); // E1128
   comboBudgetSkipCount += comboAuditResult.budgetSkipped;
   comboAuditBracketBlockCount += comboAuditResult.bracketBlocked;
 

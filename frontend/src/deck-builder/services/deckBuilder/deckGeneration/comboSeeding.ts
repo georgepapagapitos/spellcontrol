@@ -1,7 +1,10 @@
-// E1128: which of the commander's EDHREC combos generation deliberately seeds
-// (the static combo boost, pool injection and the trim protection that
-// `comboCardNames` carries), which seeded combos the deck can't seat, and when
-// a seed that never completed lets go of that protection.
+// E1128: which of the commander's EDHREC combos generation seeds: the combos the
+// build should hold. A seed boosts nothing before the picks. After them, the combo
+// audit (phaseComboAudit.ts, Phase 1b) completes a seed the picks left incomplete,
+// so a seed only ever brings in a combo the build would not otherwise assemble; a
+// combo the build completes anyway is left exactly as the picks made it (the
+// 2026-11-30 gate: seeding a combo the build already reached only reordered the
+// later passes, and on Krenko $50 and Kozilek that cost staples).
 //
 // The old scoring averaged the pieces' inclusion on the commander's page, and it
 // ran before that page was loaded, so every combo averaged 0% and the 25%/10%
@@ -19,15 +22,16 @@
 //   carries that page's rate: neither says what this commander's decks play.
 // - A combo can be in at most as many of the commander's decks as its least-
 //   played piece, so the evidence is the WEAKEST piece's inclusion, not the mean.
-//   A staple can't carry a pair: the weakest piece is never the staple.
+//   A staple can't carry a pair: the evidence is the weakest NON-staple piece,
+//   and a combo of staples alone isn't seeded (the build seats staples anyway).
 // - A card already in the deck (the commander, a must-include, a locked or
 //   build-from-deck card) is neither evidence nor a piece to seat.
 // - At "Normal" and "A few extra" every piece must be on the commander's page;
 //   "Many" keeps its old reach (any combo for the commander, page or not).
 //   "Normal" seeds only above the audit's orphan bar, so a Normal seed is never
 //   evicted as an orphan.
-// - A combo with a land piece is not seeded: lands are picked by the land pass,
-//   which no combo boost reaches, so the other pieces would wait on nothing.
+// - A combo with a land piece is not seeded: the audit's swaps are spells only
+//   and the land pass seats lands on its own terms.
 // - The target bracket holds: Bracket 1-2 seeds nothing (the combo floor's own
 //   rule, bracketAllowsCombos). At Bracket 3 no combo that floors at 4 by itself,
 //   and no two-card combo without a Spellbook tag (Ruthless can't be ruled out).
@@ -38,15 +42,13 @@ import type {
   DetectedCombo,
   EDHRECCombo,
   EDHRECCommanderData,
-  ScryfallCard,
   TargetBracket,
 } from '@/deck-builder/types';
 import { getByCardName, frontFaceName } from '@/lib/cards/card-text';
-import { getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
 import { estimateBracket, floorsAtFourAlone } from '../bracketEstimator';
 import { bracketAllowsCombos } from './phaseApplyComboFloor';
 import { ORPHAN_INCLUSION_THRESHOLD } from './phaseComboAudit';
-import type { GenerationState } from './state';
+import { STAPLE_INCLUSION_BAR } from '../roleCapAllowance';
 
 /** Weakest-piece inclusion (%) a combo needs at each combo setting. Normal must
  *  be ABOVE its floor (the orphan bar); the others at or above. */
@@ -147,7 +149,9 @@ export function scoreSeedCombos(input: ComboSeedInput): ScoredSeedCombo[] {
     if (pieces.some((c) => lands.has(c.name))) continue;
     const incl = pieces.map((c) => getByCardName(inclusion, c.name));
     if (pageOnly && incl.some((i) => i === undefined)) continue;
-    const evidence = Math.min(...incl.map((i) => i ?? 0));
+    const nonStaple = incl.map((i) => i ?? 0).filter((i) => i < STAPLE_INCLUSION_BAR);
+    if (nonStaple.length === 0) continue;
+    const evidence = Math.min(...nonStaple);
     if (setting === 1 ? evidence <= floor : evidence < floor) continue;
     if (targetBracket === 3 && !bracketThreeAllows(combo, commanderNames)) continue;
     // Rank score: lower EDHREC rank = better. Evidence: how many of this
@@ -189,110 +193,4 @@ export function selectSeedCombos(input: ComboSeedInput): ScoredSeedCombo[] {
     current = next;
   }
   return chosen;
-}
-
-type SeedState = Pick<GenerationState, 'comboCards' | 'comboCardNames' | 'staticComboBoosts'>;
-
-/** Seeds the chosen combos into the state: membership, protection, static boost. */
-export function applySeeds(
-  state: SeedState,
-  seeded: readonly ScoredSeedCombo[],
-  staticBoost: number
-): void {
-  for (const { combo } of seeded) {
-    state.comboCards.set(combo.comboId, new Set(combo.cards.map((c) => c.name)));
-    for (const card of combo.cards) {
-      state.comboCardNames.add(card.name);
-      state.staticComboBoosts.set(
-        card.name,
-        (state.staticComboBoosts.get(card.name) ?? 0) + staticBoost
-      );
-    }
-  }
-}
-
-/** Drops each of `names` from `comboCardNames` unless a kept seed or `keep` holds it. */
-function releaseNames(
-  state: Pick<GenerationState, 'comboCards' | 'comboCardNames'>,
-  names: Iterable<string>,
-  keep: ReadonlySet<string>
-): void {
-  const kept = new Set([...state.comboCards.values()].flatMap((p) => [...p]));
-  for (const n of names) if (!kept.has(n) && !keep.has(n)) state.comboCardNames.delete(n);
-}
-
-/**
- * Unseeds every seeded combo with a piece the deck can't take (`canSeat`), once
- * the pieces' card data is in. A piece already in the deck (`seatedNames`: the
- * commander, a must-include, a locked card) is never the reason. Seeding half a
- * combo boosts and protects a piece that then does nothing. Takes back the
- * boost and protection those combos gave; a name another kept combo seeds keeps
- * that combo's. Returns the unseeded ids.
- */
-export function unseedUnseatableCombos(
-  state: SeedState,
-  staticBoost: number,
-  seatedNames: ReadonlySet<string>,
-  canSeat: (name: string) => boolean
-): string[] {
-  const seated = new Set([...seatedNames].flatMap((n) => [n, frontFaceName(n)]));
-  const dropped: string[] = [];
-  const names: string[] = [];
-  for (const [id, pieces] of state.comboCards) {
-    if ([...pieces].every((n) => seated.has(n) || canSeat(n))) continue;
-    dropped.push(id);
-    state.comboCards.delete(id);
-    for (const n of pieces) {
-      names.push(n);
-      const left = (state.staticComboBoosts.get(n) ?? 0) - staticBoost;
-      if (left > 0) state.staticComboBoosts.set(n, left);
-      else state.staticComboBoosts.delete(n);
-    }
-  }
-  releaseNames(state, names, new Set());
-  return dropped;
-}
-
-/**
- * May the deck take this seeded piece? `rejects` is the add paths' own gate set
- * (caps, collection, color identity, salt, bracket ceiling, price). A land is
- * never seated by a combo seed.
- */
-export function canSeatPiece(
-  cardMap: ReadonlyMap<string, ScryfallCard>,
-  rejects: (card: ScryfallCard) => boolean,
-  name: string
-): boolean {
-  const card = getByCardName(cardMap, name);
-  if (!card) return false;
-  if (getFrontFaceTypeLine(card).toLowerCase().includes('land')) return false;
-  return !rejects(card);
-}
-
-/**
- * After the combo audit: a seeded combo still missing a piece lets go of the
- * trim protection its seed gave (the audit has had its chance to finish it, and
- * a piece of a combo that never assembles is just a card). A name in a combo
- * the deck holds whole keeps its protection. Returns the released ids.
- */
-export function releaseStalledSeeds(
-  state: Pick<GenerationState, 'comboCards' | 'comboCardNames' | 'usedNames'>,
-  detectedCombos: readonly DetectedCombo[] | undefined,
-  commanderNames: readonly string[]
-): string[] {
-  const held = new Set(
-    [...state.usedNames, ...commanderNames].flatMap((n) => [n, frontFaceName(n)])
-  );
-  const inDeck = (n: string) => held.has(n);
-  const released: string[] = [];
-  const names: string[] = [];
-  for (const [id, pieces] of state.comboCards) {
-    if ([...pieces].every(inDeck)) continue;
-    released.push(id);
-    names.push(...pieces);
-    state.comboCards.delete(id);
-  }
-  const whole = new Set((detectedCombos ?? []).filter((d) => d.isComplete).flatMap((d) => d.cards));
-  releaseNames(state, names, whole);
-  return released;
 }
