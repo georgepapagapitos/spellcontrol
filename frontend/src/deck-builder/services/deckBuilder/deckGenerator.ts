@@ -4063,7 +4063,6 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     budgetTracker,
     bracketGuard,
     isSaltBlocked,
-    seedComboIds: seedCombos.map((c) => c.comboId),
   });
   detectedCombos = comboAuditResult.detectedCombos;
   comboAuditRepairs.push(...comboAuditResult.repairs);
@@ -4454,6 +4453,13 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     lastResortSwaps: 0,
   });
   ({ detectedCombos, budgetRepairs, budgetConvergedSwaps, budgetResidualReason } = budgetTally);
+  // E1128: seed completion, the last composition step (phaseComboAudit.ts says why).
+  const seedResult = comboIntegrityAuditPhase(state, {
+    ...{ detectedCombos, scryfallCardMap, budgetTracker, bracketGuard, isSaltBlocked },
+    ...{ seedComboIds: seedCombos.map((c) => c.comboId), seedsOnly: true },
+  });
+  detectedCombos = seedResult.detectedCombos;
+  coherenceRepairs.push(...seedResult.repairs);
   // Composed after the last pass that changes combo membership, so it
   // reconciles to the final deck by construction.
   const comboCompletionNotes = newlyCompletedComboNotes(state, detectedCombos);
