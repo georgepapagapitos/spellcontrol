@@ -14,7 +14,8 @@
 // - the cuts are planned one after another on a working copy of the deck, so the
 //   keeper (evictionKeeper.ts) and the role counts see each earlier planned swap.
 //   A cut never takes a role below its target, prefers a role over its target,
-//   and never takes a piece of any seed, a piece of a whole combo, a must-include,
+//   and never takes a piece of any seed, a piece of a combo the deck holds whole
+//   (double-faced cards by their front face), a must-include,
 //   a staple rock or a protection piece. No legal cut refuses the seed;
 // - Game Changers and the bracket ceiling count the whole plan, not each piece;
 // - on a budget the swap may not take the deck past it, nor raise the total of a
@@ -139,9 +140,16 @@ export function seedCompletionPhase(
     .map((id) => detectedCombos!.find((d) => d.comboId === id))
     .filter((d): d is DetectedCombo => !!d);
   const seedPieces = new Set(seeds.flatMap((d) => d.cards));
-  const wholeComboPieces = new Set(
-    detectedCombos.filter((d) => d.isComplete).flatMap((d) => d.cards)
-  );
+  const commanders = [commander, ...(partnerCommander ? [partnerCommander] : [])];
+  // Pieces of every combo the deck holds whole, read from the deck itself (a combo
+  // names a double-faced card by its front face).
+  const wholeComboPieces = (deck: Categories) => {
+    const inDeck = new Set(
+      [...Object.values(deck).flat(), ...commanders].flatMap((c) => [c.name, frontFaceName(c.name)])
+    );
+    const whole = state.combos.filter((c) => c.cards.every((p) => inDeck.has(p.name)));
+    return new Set(whole.flatMap((c) => c.cards.map((p) => p.name)));
+  };
 
   // The card for a missing piece, or null when the deck can't take it.
   function takeable(name: string): ScryfallCard | null {
@@ -167,13 +175,15 @@ export function seedCompletionPhase(
         if (role) counts.set(role, (counts.get(role) ?? 0) + 1);
       }
       const addRole = countedRoleOf(add);
+      const whole = wholeComboPieces(working);
       let best: { cut: ScryfallCard; category: DeckCategory; tier: number; incl: number } | null =
         null;
       for (const category of Object.keys(working) as DeckCategory[]) {
         if (category === 'lands') continue;
         for (const card of working[category]) {
           if (seedPieces.has(card.name) || seedPieces.has(frontFaceName(card.name))) continue;
-          if (wholeComboPieces.has(card.name) || mustInclude.has(card.name.toLowerCase())) continue;
+          if (whole.has(card.name) || whole.has(frontFaceName(card.name))) continue;
+          if (mustInclude.has(card.name.toLowerCase())) continue;
           if (STAPLE_ROCK_NAMES.has(card.name)) continue;
           if (readsAsProtection(card) || isFreeInteraction(card)) continue;
           if (cfg.ownedQuotaProtects?.(card.name) || keeps(card, add)) continue;
@@ -272,7 +282,6 @@ export function seedCompletionPhase(
     swaps += plan.length;
     dc.isComplete = true;
     dc.missingCards = [];
-    for (const n of dc.cards) wholeComboPieces.add(n);
   }
   // Near-misses and the report read the deck as it now is.
   if (swaps > 0) detectedCombos = refreshComboCompleteness(detectedCombos, state);

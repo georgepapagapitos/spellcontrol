@@ -219,6 +219,42 @@ describe('seedCompletionPhase: which card a seed piece replaces', () => {
   });
 });
 
+describe('seedCompletionPhase: a whole combo keeps its pieces', () => {
+  beforeEach(() => ROLE.clear());
+
+  it('never cuts a double-faced piece of a combo the deck holds whole', () => {
+    // Talrand on the gate-5 panel: Primal Amulet // Primal Wellspring (6.9%) was cut
+    // for Hullbreaker Horror, breaking two whole Amulet loops. The combo names the
+    // front face only.
+    const held = ['Piece A', 'Primal Amulet // Primal Wellspring', 'Loop Partner', 'Flex'].map(
+      (n) => card(n)
+    );
+    const rates = {
+      'Piece A': 30,
+      'Primal Amulet // Primal Wellspring': 2,
+      'Loop Partner': 3,
+      Flex: 20,
+      'Piece B': 30,
+    };
+    const state = makeState(held, rates);
+    state.combos = [
+      {
+        comboId: 'amulet-loop',
+        cards: [
+          { name: 'Primal Amulet', id: 'a' },
+          { name: 'Loop Partner', id: 'b' },
+        ],
+      },
+    ] as unknown as GenerationState['combos'];
+    const result = complete(
+      state,
+      [nearMiss('s1', ['Piece A', 'Piece B'], ['Piece B'])],
+      [card('Piece B')]
+    );
+    expect(result.repairs.map((r) => r.cut)).toEqual(['Flex']);
+  });
+});
+
 describe('seedCompletionPhase: limits count the whole plan', () => {
   beforeEach(() => ROLE.clear());
 
