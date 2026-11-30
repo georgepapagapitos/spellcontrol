@@ -217,3 +217,64 @@ describe('type passes fill a role with its best candidates (E1061/E1063)', () =>
     expect(runPasses(ctx).sort()).toEqual(['Heroic Intervention', 'Path to Exile']);
   });
 });
+
+describe('a budget pass keeps slots for staples only the shortage fill can pay for (E1061)', () => {
+  // $10 over 20 slots: a pass's cap starts at $1.50, the shortage fill's is
+  // $2.50 (BudgetTracker.relaxedCap). A $50 Krenko build got Battle Hymn and
+  // Swiftfoot Boots only when an earlier pass happened to spend more, leaving
+  // the later passes too poor to fill their slots with 0-12% cards.
+  const instants = () => [
+    ec('Battle Hymn', 52, 'Instant'),
+    ec('Tutor', 30, 'Instant'),
+    ec('Junk A', 8, 'Instant'),
+    ec('Junk B', 6, 'Instant'),
+  ];
+  const usd = { 'Battle Hymn': '2.00', Tutor: '0.30', 'Junk A': '0.20', 'Junk B': '0.20' };
+
+  it('leaves the slot of its weakest pick open for a priced-out staple', () => {
+    const ctx = context(
+      [{ type: 'Instant', pool: instants(), target: 3 }],
+      {},
+      { ...NO_ROLES },
+      { ...NO_ROLES },
+      { tracker: new BudgetTracker(10, 20), usd }
+    );
+    expect(runPasses(ctx).sort()).toEqual(['Junk A', 'Tutor']);
+    // The card that sat the pass out is free for later phases.
+    expect(ctx.usedNames.has('Junk B')).toBe(false);
+  });
+
+  it('a pick holding a role seat gives its slot only to a staple of its own role', () => {
+    const ctx = context(
+      [{ type: 'Instant', pool: instants(), target: 3 }],
+      { 'Junk B': 'removal' },
+      { ...NO_ROLES, removal: 1 },
+      { ...NO_ROLES },
+      { tracker: new BudgetTracker(10, 20), usd }
+    );
+    expect(runPasses(ctx).sort()).toEqual(['Junk B', 'Tutor']);
+  });
+
+  it('keeps every slot when the staple is out of reach of the shortage fill too', () => {
+    const ctx = context(
+      [{ type: 'Instant', pool: instants(), target: 3 }],
+      {},
+      { ...NO_ROLES },
+      { ...NO_ROLES },
+      { tracker: new BudgetTracker(10, 20), usd: { ...usd, 'Battle Hymn': '3.00' } }
+    );
+    expect(runPasses(ctx).sort()).toEqual(['Junk A', 'Junk B', 'Tutor']);
+  });
+
+  it('the creature pass keeps every slot (an open creature slot is refilled from Scryfall at once)', () => {
+    const creatures = instants().map((c) => ({ ...c, primary_type: 'Creature' }));
+    const ctx = context(
+      [{ type: 'Creature', pool: creatures, target: 3 }],
+      {},
+      { ...NO_ROLES },
+      { ...NO_ROLES },
+      { tracker: new BudgetTracker(10, 20), usd }
+    );
+    expect(runPasses(ctx).sort()).toEqual(['Junk A', 'Junk B', 'Tutor']);
+  });
+});

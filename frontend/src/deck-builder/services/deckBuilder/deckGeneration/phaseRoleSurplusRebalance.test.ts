@@ -642,10 +642,14 @@ describe('applyRoleSurplusRebalance', () => {
     const roleTargets = { ramp: 5, removal: 8, boardwipe: 0, cardDraw: 0 };
     const result = applyRoleSurplusRebalance(state, makeCtx(state, { roleTargets }));
 
-    expect(result.conversions).toHaveLength(1);
     // The higher-priority REMOVAL-role candidate is a legitimate winner —
     // its own role (removal) has plenty of room under cap.
     expect(result.conversions[0].added).toBe('Removal Payoff');
+    // E1061: ramp is then at its cap (7/5) but still above target, and the
+    // generic payoff clears the doubled in-cap bar.
+    expect(result.conversions).toHaveLength(2);
+    expect(result.conversions[1].added).toBe('Generic Payoff');
+    expect(result.conversions[1].reason).toContain('Ramp is above target (7/5).');
   });
 
   it('never applies more than MAX_SURPLUS_CONVERSIONS swaps', () => {
@@ -1252,12 +1256,16 @@ describe('applyRoleSurplusRebalance', () => {
       const roleTargets = { ramp: 0, removal: 2, boardwipe: 0, cardDraw: 0 };
       const result = applyRoleSurplusRebalance(state, makeCtx(state, { roleTargets }));
 
-      expect(result.conversions).toHaveLength(1);
       expect(result.conversions[0].added).toBe('Payoff');
       expect(result.conversions[0].reason).toMatch(/over cap/);
       // ROLE_LABEL is lowercase; the reason opens a sentence, so it's capitalized.
       expect(result.conversions[0].reason).toMatch(/^[A-Z]/);
       expect(result.conversions[0].reason).not.toMatch(/The count stays/);
+      // E1061: the same-role candidate still upgrades the role once the exit
+      // has brought it to its cap, without claiming the role is over cap.
+      expect(result.conversions).toHaveLength(2);
+      expect(result.conversions[1].added).toBe('Removal Payoff');
+      expect(result.conversions[1].reason).toMatch(/^Removal is at 4\/2\. .*The count stays/);
     });
 
     it('labels a same-role swap as an upgrade, never as fixing the overage', () => {
@@ -1295,7 +1303,7 @@ describe('applyRoleSurplusRebalance', () => {
 
       // Every candidate is same-role — the pass must NOT spend its whole
       // 6-swap budget on churn that never reduces the ramp overage.
-      expect(result.conversions.length).toBeLessThanOrEqual(2);
+      expect(result.conversions.length).toBeLessThanOrEqual(3);
       expect(result.conversions.length).toBeGreaterThan(0);
     });
   });
@@ -1304,7 +1312,7 @@ describe('applyRoleSurplusRebalance', () => {
   // Grisly Salvage -> Bolas's Citadel (card draw) and ramp, and the removal
   // upgrade Liliana (15%) -> Grave Pact (34%) never ran.
   describe('same-role upgrades are ranked across roles by what they gain', () => {
-    it('spends the two upgrades on the largest gains, not on the roles most over target', () => {
+    it('spends the upgrades on the largest gains, not on the roles most over target', () => {
       const state = makeState();
       const mk = (role: RoleKey, prefix: string, n: number) => {
         const cards = Array.from({ length: n }, (_, i) => scryfallCard(`${prefix}_${i + 1}`));
@@ -1334,8 +1342,8 @@ describe('applyRoleSurplusRebalance', () => {
       const roleTargets = { ramp: 3, removal: 3, boardwipe: 0, cardDraw: 3 };
       const result = applyRoleSurplusRebalance(state, makeCtx(state, { roleTargets }));
       const added = result.conversions.map((c) => c.added);
-      expect(added).toContain('Grave Pact');
-      expect(added).toHaveLength(2);
+      expect(added[0]).toBe('Grave Pact');
+      expect(added).toHaveLength(3);
     });
   });
 
@@ -2299,5 +2307,132 @@ describe('applyRoleSurplusRebalance', () => {
       expect(result.conversions).toHaveLength(1);
       expect(result.conversions[0].added).toBe('Ramp Candidate');
     });
+  });
+});
+
+// E1061: the cross-pass seat ranking fills a role to its target, not past its
+// cap, so a surplus pass that only ran over cap stopped improving decks:
+// Meren kept a 15% Liliana in removal with Sheoldred, Whispering One (36%)
+// unseated, and Yuriko at bracket 4 kept a 21% Preordain at card draw 22/18
+// with Force of Negation (39%) unpicked.
+describe('applyRoleSurplusRebalance at and above target, inside the cap (E1061)', () => {
+  beforeEach(() => {
+    vi.mocked(readsAsProtection).mockImplementation(() => false);
+    ROLE_OF.clear();
+    NONBO_FLAGGED.clear();
+    ONE_SIDED_WIPE_NAMES.clear();
+    COLORED_ONLY_WIPE_NAMES.clear();
+    WIPE_SCOPE_OF.clear();
+    FREE_INTERACTION_NAMES.clear();
+    VALIDATED_OF.clear();
+  });
+
+  /** `seated` in the deck with their role, plus `unseated` pool entries. */
+  function deckWith(
+    role: RoleKey,
+    seated: [string, number][],
+    unseated: [string, number, RoleKey | null][]
+  ): GenerationState {
+    const state = makeState();
+    for (const [name] of seated) {
+      ROLE_OF.set(name, role);
+      state.usedNames.add(name);
+      state.categories.utility.push(scryfallCard(name));
+    }
+    for (const [name, , r] of unseated) if (r) ROLE_OF.set(name, r);
+    state.edhrecData = {
+      cardlists: {
+        allNonLand: [
+          ...seated.map(([name, incl]) => edhrecCard(name, incl)),
+          ...unseated.map(([name, incl]) => edhrecCard(name, incl)),
+        ],
+      },
+    } as unknown as GenerationState['edhrecData'];
+    return state;
+  }
+
+  it('upgrades a role sitting exactly at its target, not only one over its cap', () => {
+    const state = deckWith(
+      'removal',
+      [
+        ['Weak Removal', 15],
+        ['Mid Removal A', 30],
+        ['Mid Removal B', 31],
+      ],
+      [['Better Removal', 36, 'removal']]
+    );
+    const roleTargets = { ramp: 0, removal: 3, boardwipe: 0, cardDraw: 0 };
+    const result = applyRoleSurplusRebalance(state, makeCtx(state, { roleTargets }));
+
+    expect(result.conversions).toEqual([
+      expect.objectContaining({ cut: 'Weak Removal', added: 'Better Removal' }),
+    ]);
+    expect(result.conversions[0].reason).toContain('Removal is at 3/3.');
+    expect(result.conversions[0].reason).not.toContain('over cap');
+  });
+
+  it('never lets a role at its target trade a card to another role', () => {
+    const state = deckWith(
+      'removal',
+      [
+        ['Weak Removal', 15],
+        ['Mid Removal A', 30],
+        ['Mid Removal B', 31],
+      ],
+      [['Roleless Payoff', 90, null]]
+    );
+    const roleTargets = { ramp: 0, removal: 3, boardwipe: 0, cardDraw: 0 };
+    const result = applyRoleSurplusRebalance(state, makeCtx(state, { roleTargets }));
+
+    expect(result.conversions).toEqual([]);
+    expect(state.usedNames.has('Weak Removal')).toBe(true);
+  });
+
+  it('converts a role above target inside its cap only past twice the usual bar', () => {
+    // Ramp 6 on a target of 5 (cap 7): one card above target, not over cap.
+    const seated: [string, number][] = [
+      ['Ramp A', 10],
+      ['Ramp B', 40],
+      ['Ramp C', 40],
+      ['Ramp D', 40],
+      ['Ramp E', 40],
+      ['Ramp F', 40],
+    ];
+    const roleTargets = { ramp: 5, removal: 0, boardwipe: 0, cardDraw: 0 };
+
+    // 35 points over Ramp A clears the doubled bar (30).
+    const clears = deckWith('ramp', seated, [['Force of Negation', 45, null]]);
+    const converted = applyRoleSurplusRebalance(clears, makeCtx(clears, { roleTargets }));
+    expect(converted.conversions).toEqual([
+      expect.objectContaining({ cut: 'Ramp A', added: 'Force of Negation' }),
+    ]);
+    expect(converted.conversions[0].reason).toContain('Ramp is above target (6/5).');
+
+    // 25 points over it clears the usual bar (15) but not the doubled one.
+    const short = deckWith('ramp', seated, [['Force of Negation', 35, null]]);
+    expect(applyRoleSurplusRebalance(short, makeCtx(short, { roleTargets })).conversions).toEqual(
+      []
+    );
+  });
+
+  it('stops converting inside the cap at the role target', () => {
+    const state = deckWith(
+      'ramp',
+      [
+        ['Ramp A', 5],
+        ['Ramp B', 6],
+        ['Ramp C', 7],
+      ],
+      [
+        ['Payoff A', 90, null],
+        ['Payoff B', 89, null],
+        ['Payoff C', 88, null],
+      ]
+    );
+    // Target 2, cap 4: three ramp cards, one above target.
+    const roleTargets = { ramp: 2, removal: 0, boardwipe: 0, cardDraw: 0 };
+    const result = applyRoleSurplusRebalance(state, makeCtx(state, { roleTargets }));
+    expect(result.conversions).toHaveLength(1);
+    expect(state.categories.utility.filter((c) => ROLE_OF.get(c.name) === 'ramp')).toHaveLength(2);
   });
 });

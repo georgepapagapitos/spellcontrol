@@ -186,6 +186,17 @@ export class BudgetTracker {
     return later.getEffectiveCap(staticMax, mayUseLandReserve);
   }
 
+  /**
+   * The per-card cap of the shortage fill that runs after the type passes:
+   * five times the budget's average slot, never past the user's own card cap.
+   * Fixed for the whole build, unlike getEffectiveCap, which falls as the
+   * passes spend.
+   */
+  relaxedCap(staticMax: number | null): number {
+    const relaxed = (this.totalBudget / this.totalSlots) * 5;
+    return staticMax === null ? relaxed : Math.min(relaxed, staticMax);
+  }
+
   /** Independent snapshot with the same remaining budget/cards/currency —
    *  for a caller that needs to test a large batch of candidates against
    *  the current picture without committing real deductions for the

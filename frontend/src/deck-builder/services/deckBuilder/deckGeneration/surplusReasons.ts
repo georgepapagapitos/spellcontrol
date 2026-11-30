@@ -26,6 +26,11 @@ export function buildConversionReason(params: {
    *  reduce this role's over-cap count, so the wording must never claim it
    *  fixes the overage (defect 6b: dishonest disclosure). */
   isRoleExit: boolean;
+  /** E1061: the surplus pass also converts in a role above its target that
+   *  is not over its cap (a role exit at a higher bar, or a same-role
+   *  upgrade); the wording then says where the role stands instead of calling
+   *  it over cap. Defaults to over cap. */
+  overCap?: boolean;
   cutPrice: number;
   addedPrice: number;
   currency: 'USD' | 'EUR';
@@ -44,13 +49,20 @@ export function buildConversionReason(params: {
       : `${params.isRoleExit ? 'Converted' : 'Upgraded'} to ${params.addedName}${priceClause} for a stronger payoff.`;
 
   if (params.isRoleExit) {
-    const capClause = `${roleLabel} is over cap (${params.have}/${params.target}).`;
+    const capClause =
+      params.overCap === false
+        ? `${roleLabel} is above target (${params.have}/${params.target}).`
+        : `${roleLabel} is over cap (${params.have}/${params.target}).`;
     return `${capClause}${nonboClause} ${addedClause}`;
   }
   // Same-role swap: context for WHY this role's slots are under scrutiny at
   // all, without claiming this specific swap resolves the overage (it can't:
   // evicting and re-adding the same role nets to zero count change).
-  const contextClause = `${roleLabel} is over cap (${params.have}/${params.target}). This swap upgrades a slot in the role. The count stays.`;
+  const standing =
+    params.overCap === false
+      ? `${roleLabel} is at ${params.have}/${params.target}.`
+      : `${roleLabel} is over cap (${params.have}/${params.target}).`;
+  const contextClause = `${standing} This swap upgrades a slot in the role. The count stays.`;
   return `${contextClause}${nonboClause} ${addedClause}`;
 }
 

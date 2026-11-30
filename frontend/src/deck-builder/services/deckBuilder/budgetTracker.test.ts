@@ -144,3 +144,16 @@ describe('BudgetTracker deductions', () => {
     expect(t.remainingBudget).toBeCloseTo(99); // original untouched
   });
 });
+
+describe('BudgetTracker.relaxedCap', () => {
+  it("is the shortage fill's cap: five average slots, fixed while the budget is spent", () => {
+    // E1061: the type passes leave slots for staples by this cap, so it has to
+    // be the one the shortage fill seats under, and it must not fall as picks
+    // spend (getEffectiveCap does).
+    const t = new BudgetTracker(50, 69);
+    expect(t.relaxedCap(null)).toBeCloseTo((50 / 69) * 5);
+    t.deductCard(makeCard({ prices: { usd: '30.00' } }));
+    expect(t.relaxedCap(null)).toBeCloseTo((50 / 69) * 5);
+    expect(t.relaxedCap(1)).toBe(1);
+  });
+});

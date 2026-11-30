@@ -3221,16 +3221,9 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     // relaxed past it. The old Math.max(relaxed, maxCardPrice) could RAISE
     // the cap above an explicit maxCardPrice (LIVE-CONFIRMED: a $0.25 cap
     // with a $15 deck budget shipped 30+ cards over $0.25, undisclosed).
-    const relaxedShortageCap =
-      ((deckBudget ?? 0) /
-        Math.max(1, nonLandSlotsTotal + (customization.nonBasicLandCount ?? 15))) *
-      5;
-    const shortagePriceCap =
-      deckBudget !== null
-        ? maxCardPrice !== null
-          ? Math.min(relaxedShortageCap, maxCardPrice)
-          : relaxedShortageCap
-        : maxCardPrice;
+    // The type passes read the same cap (BudgetTracker.relaxedCap) to leave a
+    // slot open for a staple only this fill can pay for (E1061).
+    const shortagePriceCap = budgetTracker ? budgetTracker.relaxedCap(maxCardPrice) : maxCardPrice;
     if (budgetTracker) {
       logger.debug(
         `[DeckGen] Budget exhausted — filling remaining slots with relaxed cap: $${shortagePriceCap?.toFixed(2) ?? 'none'}`

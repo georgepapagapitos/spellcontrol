@@ -27,6 +27,7 @@ import {
 import { computeRoleBoosts, matchesExpectedType, stampRoleSubtypes } from '../categorize';
 import {
   constrainsToCollection,
+  exceedsMaxPrice,
   fitsColorIdentity,
   fitsSpellSlot,
   isOwnedBudgetExempt,
@@ -34,6 +35,7 @@ import {
   violatesUserCaps,
 } from '../deckFilters';
 import { hasCurveRoom } from '../curveUtils';
+import { roleCapLimit } from '../roleCapAllowance';
 import { fillWithScryfall, type FillHardGates } from '../scryfallFill';
 import { wipeAsymmetryTieBreak, wipeScopeCollateralTieBreak } from '../wipeTieBreaks';
 import { rankRoleSeats } from './roleSeats';
@@ -133,7 +135,9 @@ function seatPickable(
   pass: TypePass,
   card: EDHRECCard,
   /** How many cards the passes before this one still have to seat. */
-  slotsAhead: number
+  slotsAhead: number,
+  /** A per-card cap to judge the card by instead of the budget's (budgetSlotsForStaples). */
+  priceCap?: number | null
 ): boolean {
   if (ctx.usedNames.has(card.name) || ctx.bannedCards.has(card.name)) return false;
   if (ctx.gameChangerNames.has(card.name) && ctx.gameChangerCount.value >= ctx.maxGameChangers)
@@ -166,13 +170,16 @@ function seatPickable(
   // pass about to run, and as it will stand for a later one if spending keeps
   // its pace (the cap falls with the money left).
   const maxCardPrice =
-    ctx.budgetTracker && !isOwnedBudgetExempt(card.name, ctx.collectionNames, ctx.ignoreOwnedBudget)
-      ? ctx.budgetTracker.projectedCap(
-          ctx.maxCardPrice,
-          slotsAhead,
-          card.inclusion >= STAPLE_INCLUSION_BAR
-        )
-      : ctx.maxCardPrice;
+    priceCap !== undefined
+      ? priceCap
+      : ctx.budgetTracker &&
+          !isOwnedBudgetExempt(card.name, ctx.collectionNames, ctx.ignoreOwnedBudget)
+        ? ctx.budgetTracker.projectedCap(
+            ctx.maxCardPrice,
+            slotsAhead,
+            card.inclusion >= STAPLE_INCLUSION_BAR
+          )
+        : ctx.maxCardPrice;
   return !violatesUserCaps(
     scryfallCard,
     {
@@ -336,11 +343,107 @@ export function pickEdhrecTypePass(
 ): ScryfallCard[] {
   ctx.onProgress?.(progressMessage, progressPct);
   const pass = { type: expectedType, pool, target };
-  return runTypePass(
-    ctx,
-    pass,
-    ctx.roleTargets ? settledSeatHolders(ctx, ctx.roleTargets, pass) : new Set()
-  );
+  const seats = ctx.roleTargets
+    ? settledSeatHolders(ctx, ctx.roleTargets, pass)
+    : new Set<string>();
+  const { yielding, target: seated } = budgetSlotsForStaples(ctx, pass, seats);
+  if (yielding.length === 0) return runTypePass(ctx, pass, seats);
+  // The cards that give up their slots sit the pass out.
+  for (const name of yielding) ctx.usedNames.add(name);
+  try {
+    return runTypePass(ctx, { ...pass, target: seated }, seats);
+  } finally {
+    for (const name of yielding) ctx.usedNames.delete(name);
+  }
+}
+
+/** How far a staple's priority must clear the card whose slot it keeps open
+ *  (phaseRoleSurplusRebalance's MIN_IMPROVEMENT_MARGIN: below it, a swap is churn). */
+const DEFERRAL_MARGIN = 15;
+
+/**
+ * E1061: under a deck budget, the picks of this pass that give their slots to
+ * staples the shortage fill can pay for, and how many cards the pass seats.
+ *
+ * A pass prices its candidates against the budget's pacing cap, which falls as
+ * the money is spent, so a staple can be out of reach when its pass runs and
+ * the pass fills the slot with a cheap card instead. The shortage fill after
+ * the six passes seats by play rate under a fixed, higher cap
+ * (BudgetTracker.relaxedCap), but it only gets the slots the passes left
+ * empty, and how many that was depended on what the earlier passes happened to
+ * spend: a $50 Krenko build got Battle Hymn (52%) and Swiftfoot Boots (55%)
+ * when one sorcery cost a dollar more, and three 0-12% enchantments when it
+ * did not. So the pass is tried, and each staple of its pool that only the
+ * relaxed cap can pay for takes a slot the trial left empty or, failing that,
+ * the slot of its weakest pick that ranks DEFERRAL_MARGIN below it and is not
+ * a staple, a theme card or a combo piece. A pick holding a role seat gives
+ * its slot only to a staple of the same role, which then fills that seat.
+ *
+ * Not the creature pass: a creature slot left open is refilled from Scryfall
+ * at once (deckGenerator.ts), under the pacing cap, so it never reaches the
+ * shortage fill.
+ */
+export function budgetSlotsForStaples(
+  ctx: TypePassContext,
+  pass: TypePass,
+  seatHolders: ReadonlySet<string>
+): { yielding: string[]; target: number } {
+  const none = { yielding: [], target: pass.target };
+  const tracker = ctx.budgetTracker;
+  if (!tracker || ctx.e532Off || pass.type === 'Creature' || pass.target <= 0) return none;
+  const relaxedCap = tracker.relaxedCap(ctx.maxCardPrice);
+  const picked = runTypePass(trialContext(ctx), pass, seatHolders);
+  const pickedNames = new Set(picked.map((card) => card.name));
+  const preferOwned = ctx.collectionStrategy === 'prefer';
+  const priorityOf = (card: EDHRECCard) =>
+    priorityWithBoosts(card, undefined, preferOwned, ctx.collectionNames, ctx.brewLevel);
+  const staples = pass.pool
+    .filter((card) => {
+      if (card.inclusion < STAPLE_INCLUSION_BAR || pickedNames.has(card.name)) return false;
+      if (isOwnedBudgetExempt(card.name, ctx.collectionNames, ctx.ignoreOwnedBudget)) return false;
+      const scryfallCard = ctx.cardMap.get(card.name);
+      if (!scryfallCard) return false;
+      // Out of reach now, within reach of the shortage fill, and open otherwise.
+      const capNow = tracker.getEffectiveCap(ctx.maxCardPrice, true);
+      if (!exceedsMaxPrice(scryfallCard, capNow, ctx.currency)) return false;
+      if (!seatPickable(ctx, pass, card, 0, relaxedCap)) return false;
+      if (!ctx.isCardAllowedBySynergyDependencies(scryfallCard)) return false;
+      const role = ctx.cardRoleMap.get(card.name);
+      const roleTarget = role ? (ctx.roleTargets?.[role] ?? 0) : 0;
+      return (
+        !role || roleTarget <= 0 || (ctx.currentRoleCounts[role] ?? 0) < roleCapLimit(roleTarget)
+      );
+    })
+    .sort((a, b) => priorityOf(b) - priorityOf(a));
+  const byName = new Map(pass.pool.map((card) => [card.name, card]));
+  const victims = picked
+    .map((card) => byName.get(card.name))
+    .filter(
+      (card): card is EDHRECCard =>
+        !!card &&
+        card.inclusion < STAPLE_INCLUSION_BAR &&
+        !isHighSynergyCard(card) &&
+        !ctx.comboLinePieces?.has(card.name)
+    )
+    .sort((a, b) => priorityOf(a) - priorityOf(b));
+  let empty = Math.max(0, pass.target - picked.length);
+  const yielding: string[] = [];
+  for (const staple of staples) {
+    if (empty > 0) {
+      empty--;
+      continue;
+    }
+    const role = ctx.cardRoleMap.get(staple.name);
+    const victim = victims.find(
+      (card) =>
+        !yielding.includes(card.name) &&
+        priorityOf(card) + DEFERRAL_MARGIN <= priorityOf(staple) &&
+        (!seatHolders.has(card.name) || ctx.cardRoleMap.get(card.name) === role)
+    );
+    if (victim) yielding.push(victim.name);
+  }
+  if (yielding.length === 0) return none;
+  return { yielding, target: picked.length - yielding.length };
 }
 
 /** One pass with its seat holders decided: the role boosts, then the pick. */

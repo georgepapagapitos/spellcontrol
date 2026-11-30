@@ -18,6 +18,8 @@ interface PoolCard {
   isThemeSynergyCard?: boolean;
   isNewCard?: boolean;
 }
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type P2 = any;
 interface CtxLike {
   cardMap: Map<string, { name: string; type_line?: string; color_identity?: string[] }>;
   usedNames: Set<string>;
@@ -27,6 +29,17 @@ interface CtxLike {
   roleTargets: Record<string, number> | null;
   currentRoleCounts: Record<string, number>;
   brewLevel: number;
+  maxCardPrice?: number | null;
+  getComboBoosts?: () => Map<string, number>;
+  comboLinePieces?: ReadonlySet<string>;
+  withPackageBoosts?: (boosts: Map<string, number>, pool: P2[]) => Map<string, number>;
+  curveTargets?: Record<number, number>;
+  currentCurveCounts?: Record<number, number>;
+  budgetTracker?: {
+    remainingBudget: number;
+    cardsRemaining: number;
+    getEffectiveCap: (max: number | null) => number | null;
+  } | null;
 }
 
 export interface PickTraceCandidate {
@@ -52,6 +65,15 @@ export interface PickTracePass {
    *  ones after it (typePassPick.ts's settledSeatHolders); absent before E1061. */
   holders?: string[];
   picked: { name: string; role: string | null }[];
+  /** Under a deck budget: the tracker as the pass began. */
+  budget?: { cap: number | null; remaining: number; cardsRemaining: number };
+  /** Every free pool card, role or not: [name, inclusion, synergy, theme]. */
+  pool?: [string, number, number, boolean][];
+  /** Combo boosts (> 0) and the E532 combo-line pieces as the pass began. */
+  combo?: { boosts: [string, number][]; linePieces: string[] };
+  /** Package and lift boosts the pass adds (role boosts aside), > 0 only. */
+  pkg?: [string, number][];
+  curve?: { targets: Record<number, number>; counts: Record<number, number> };
 }
 
 type TraceHolder = { __pickTrace?: PickTracePass[] };
@@ -114,6 +136,27 @@ export function tracePick<C extends CtxLike, P extends PoolCard, R extends { nam
           ? [...holdersOf(ctx, ctx.roleTargets, { type, pool, target })]
           : undefined,
       picked: [],
+      pool: pool
+        .filter((c) => !ctx.usedNames.has(c.name) && !ctx.bannedCards.has(c.name))
+        .map((c) => [c.name, c.inclusion, c.synergy ?? 0, !!c.isThemeSynergyCard]),
+      combo: {
+        boosts: [...(ctx.getComboBoosts?.() ?? new Map<string, number>())].filter(([, v]) => v > 0),
+        linePieces: [...(ctx.comboLinePieces ?? [])],
+      },
+      pkg: ctx.withPackageBoosts
+        ? [...ctx.withPackageBoosts(new Map(), pool)].filter(([, v]) => v > 0)
+        : undefined,
+      curve:
+        ctx.curveTargets && ctx.currentCurveCounts
+          ? { targets: { ...ctx.curveTargets }, counts: { ...ctx.currentCurveCounts } }
+          : undefined,
+      budget: ctx.budgetTracker
+        ? {
+            cap: ctx.budgetTracker.getEffectiveCap(ctx.maxCardPrice ?? null),
+            remaining: ctx.budgetTracker.remainingBudget,
+            cardsRemaining: ctx.budgetTracker.cardsRemaining,
+          }
+        : undefined,
     };
     const out = fn(ctx, type, pool, target, message, pct);
     pass.picked = out.map((c) => ({ name: c.name, role: ctx.cardRoleMap.get(c.name) ?? null }));

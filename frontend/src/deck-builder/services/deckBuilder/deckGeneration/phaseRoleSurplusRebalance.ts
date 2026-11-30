@@ -125,8 +125,11 @@ export const MAX_SURPLUS_CONVERSIONS = 6;
 // swaps were same-role cardDraw churn while removal, the deck's LARGEST
 // disclosed overage, got zero attempts). A third of the total budget is
 // generous enough to still polish a role once every genuine role-exit is
-// exhausted, without being able to dominate it.
-const MAX_SAME_ROLE_UPGRADES = 2;
+// exhausted, without being able to dominate it. E1061: three, since Phase 2
+// now runs in every role at or above its target, not only the ones over cap,
+// so the same slots are shared by more roles (Meren's two went to card draw
+// and to Living Death, and Sheoldred, Whispering One never got a turn).
+const MAX_SAME_ROLE_UPGRADES = 3;
 
 // A replacement must beat the evicted card's own calculateCardPriority score
 // (lift boost included) by at least this much to be worth the churn —
@@ -136,6 +139,16 @@ const MAX_SAME_ROLE_UPGRADES = 2;
 // trigger a swap on noise, low enough that a real lift-driven pick (up to
 // +30) or a meaningfully higher-inclusion payoff still clears it.
 const MIN_IMPROVEMENT_MARGIN = 15;
+
+// E1061: role exits from a role above its target but inside its cap (Phase
+// 1b). The cross-pass seat ranking fills a role to its target, not past its
+// cap, so Phase 1 found nothing over cap where it used to convert surplus
+// into payoffs: Yuriko at bracket 4 held card draw at 22/18, four over its
+// target, and converted nothing. A role inside its cap is not overbuilt by
+// the pass's own measure, so it gives a card up only for twice the usual
+// gain, and at most this many times.
+const MAX_IN_CAP_EXITS = 2;
+const IN_CAP_EXIT_MARGIN = 2 * MIN_IMPROVEMENT_MARGIN;
 
 // E488: how far above its role's worst evictable card an eviction may reach.
 // Within one role, a better card can only succeed where the worst one failed
@@ -356,7 +369,18 @@ export function applyRoleSurplusRebalance(
   const hasBackfillDeficit = DEFICIT_BACKFILL_ROLES.some(
     (role) => (roleTargets[role] ?? 0) > 0 && (liveRoleCounts[role] ?? 0) < (roleTargets[role] ?? 0)
   );
-  if (!REACTIVE_ROLES.some(isOverCap) && !hasBackfillDeficit) return { conversions };
+  // E1061: Phase 2's same-role upgrade leaves a role's count where it is, so
+  // it is open to every role holding at least its target, over cap or not.
+  // It used to need a role over cap, so it fed on a type pass overfilling
+  // the role: Meren's Sheoldred, Whispering One (36%) came in only while
+  // removal sat at 13/10, and once the passes stopped at the cap a 15%
+  // Liliana kept the seat.
+  const isUpgradeable = (role: RoleKey): boolean => {
+    const target = roleTargets[role] ?? 0;
+    return target > 0 && (liveRoleCounts[role] ?? 0) >= target;
+  };
+  if (!REACTIVE_ROLES.some(isOverCap) && !hasBackfillDeficit && !REACTIVE_ROLES.some(isUpgradeable))
+    return { conversions };
 
   const completeComboNames = new Set<string>();
   for (const combo of ctx.detectedCombos ?? []) {
@@ -536,7 +560,9 @@ export function applyRoleSurplusRebalance(
     /** E563: skips a candidate the keeper blocks for the evicted card. */
     canReplace?: (card: ScryfallCard) => boolean,
     /** E572: leaving card's inclusion for the price bar; undefined skips it. */
-    evictedInclusion?: number
+    evictedInclusion?: number,
+    /** How far the replacement must clear the evicted card's score. */
+    margin: number = MIN_IMPROVEMENT_MARGIN
   ): ScryfallCard | null => {
     const eligible = pool.filter(
       (c) =>
@@ -576,7 +602,7 @@ export function applyRoleSurplusRebalance(
       .sort((a, b) => b.score - a.score);
 
     for (const { ec, score } of ranked) {
-      if (score < evictedScore + MIN_IMPROVEMENT_MARGIN) break; // sorted desc — nothing further clears the bar
+      if (score < evictedScore + margin) break; // sorted desc — nothing further clears the bar
       const card = ctx.scryfallCardMap.get(ec.name)!;
       // E485: the pool is `allNonLand`, which still carries utility lands. A
       // conversion swaps a spell slot, so a land here pushes the deck past its
@@ -650,10 +676,22 @@ export function applyRoleSurplusRebalance(
   // role's worst card (E488), so it can step past a stuck card but never
   // climb to a role's best one just because evicting it frees money.
   const tryOneConversion = (
-    allowSameRole: boolean
+    /** 'exit': Phase 1, role exits from a role over its cap. 'exitInCap':
+     *  Phase 1b, role exits from a role above target and inside its cap, at
+     *  IN_CAP_EXIT_MARGIN. 'upgrade': Phase 2, which also upgrades in a role
+     *  at or above target (isUpgradeable), same-role only when the role is not
+     *  over its cap (tryCandidate). */
+    mode: 'exit' | 'exitInCap' | 'upgrade'
   ): { didConvert: boolean; wasSameRole: boolean } => {
-    const overCapRoles = REACTIVE_ROLES.filter(isOverCap);
-    if (overCapRoles.length === 0) return { didConvert: false, wasSameRole: false };
+    const allowSameRole = mode === 'upgrade';
+    const evictRoles = REACTIVE_ROLES.filter((role) =>
+      mode === 'exit'
+        ? isOverCap(role)
+        : mode === 'exitInCap'
+          ? !isOverCap(role) && (liveRoleCounts[role] ?? 0) > (roleTargets[role] ?? 0)
+          : isOverCap(role) || isUpgradeable(role)
+    );
+    if (evictRoles.length === 0) return { didConvert: false, wasSameRole: false };
 
     const evictable: {
       card: ScryfallCard;
@@ -666,7 +704,7 @@ export function applyRoleSurplusRebalance(
       const cards = state.categories[cat];
       for (const card of cards) {
         const role = countedRoleOf(card);
-        if (!role || !overCapRoles.includes(role)) continue;
+        if (!role || !evictRoles.includes(role)) continue;
         if (isProtected(card)) continue;
         evictable.push({ card, category: cat, role, nonbo: nonboNames.has(card.name) });
       }
@@ -713,11 +751,14 @@ export function applyRoleSurplusRebalance(
       }
       const roleTarget = roleTargets[candidate.role] ?? 0;
       const beforeCount = liveRoleCounts[candidate.role] ?? 0;
+      // A role at or above target but not over its cap only trades within
+      // itself (E1061), so its count never moves.
+      const sameRoleOnly = allowSameRole && !isOverCap(candidate.role);
       // Never evict below the role's own target — should be unreachable (the
       // outer isOverCap guard only evicts from counts strictly over cap, and
       // cap >= target by construction), asserted defensively rather than
       // trusted silently.
-      if (beforeCount - 1 < roleTarget) return null;
+      if (!sameRoleOnly && beforeCount - 1 < roleTarget) return null;
 
       const evictedPrice = priceOf(candidate.card);
       const replacement = findReplacement(
@@ -725,11 +766,13 @@ export function applyRoleSurplusRebalance(
         evictedPrice,
         candidate.role,
         allowSameRole,
-        undefined,
+        sameRoleOnly ? candidate.role : undefined,
         (incoming) => !keeps(candidate.card, incoming),
-        candidate.nonbo ? undefined : inclusionOfEvicted(candidate.card, candidate.role)
+        candidate.nonbo ? undefined : inclusionOfEvicted(candidate.card, candidate.role),
+        mode === 'exitInCap' ? IN_CAP_EXIT_MARGIN : MIN_IMPROVEMENT_MARGIN
       );
       if (!replacement) return null; // this candidate has no legal upgrade — try the next-worst one
+      if (sameRoleOnly && countedRoleOf(replacement) !== candidate.role) return null;
       const gain =
         (getByCardName(poolByName, replacement.name)?.inclusion ?? 0) -
         inclusionOfEvicted(candidate.card, candidate.role);
@@ -764,6 +807,7 @@ export function applyRoleSurplusRebalance(
     if (chosen) {
       const { candidate, replacement, roleTarget, beforeCount, evictedPrice } = chosen;
       const wasSameRole = countedRoleOf(replacement) === candidate.role;
+      const overCap = isOverCap(candidate.role);
       removeCard(candidate.card, candidate.category, candidate.role);
       addCard(replacement);
       runningTotal += priceOf(replacement) - evictedPrice;
@@ -785,6 +829,7 @@ export function applyRoleSurplusRebalance(
           addedName: replacement.name,
           liftedBy,
           isRoleExit: !wasSameRole,
+          overCap,
           cutPrice: evictedPrice,
           addedPrice: priceOf(replacement),
           currency: ctx.currency,
@@ -807,7 +852,17 @@ export function applyRoleSurplusRebalance(
   // before phase 2 ever starts, so the bounded 6-swap budget is spent on
   // real fixes first.
   while (conversionsApplied < MAX_SURPLUS_CONVERSIONS) {
-    if (!tryOneConversion(false).didConvert) break;
+    if (!tryOneConversion('exit').didConvert) break;
+  }
+
+  // Phase 1b (E1061): role exits from a role above target but inside its cap,
+  // at the higher bar (MAX_IN_CAP_EXITS doc).
+  for (
+    let inCapExits = 0;
+    inCapExits < MAX_IN_CAP_EXITS && conversionsApplied < MAX_SURPLUS_CONVERSIONS;
+    inCapExits++
+  ) {
+    if (!tryOneConversion('exitInCap').didConvert) break;
   }
 
   // Phase 2: same-role quality upgrades — net-zero on the role's count (see
@@ -820,7 +875,7 @@ export function applyRoleSurplusRebalance(
     conversionsApplied < MAX_SURPLUS_CONVERSIONS &&
     sameRoleUpgrades < MAX_SAME_ROLE_UPGRADES
   ) {
-    const result = tryOneConversion(true);
+    const result = tryOneConversion('upgrade');
     if (!result.didConvert) break;
     if (result.wasSameRole) sameRoleUpgrades++;
   }
