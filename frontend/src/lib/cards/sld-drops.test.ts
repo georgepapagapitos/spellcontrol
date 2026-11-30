@@ -5,7 +5,41 @@ import {
   decorateSldDrops,
   dropsForNumber,
   parseSldDrops,
+  resolveSldDropName,
+  sldDropKey,
 } from './sld-drops';
+
+describe('resolveSldDropName (E1129)', () => {
+  const index = parseSldDrops({
+    drops: [
+      {
+        name: 'Secret Lair x Dungeons & Dragons Honor Among Thieves',
+        releasedAt: '',
+        numbers: ['728'],
+      },
+      { name: 'Secret Lair x Dungeons and Dragons Honor', releasedAt: '', numbers: ['1'] },
+    ],
+  })!;
+
+  it('maps an older spelling of a drop to its current name', () => {
+    expect(
+      resolveSldDropName(index, 'Secret Lair x Dungeons and Dragons Honor Among Thieves')
+    ).toBe('Secret Lair x Dungeons & Dragons Honor Among Thieves');
+  });
+
+  it('keeps an exact name and leaves an unknown one alone', () => {
+    expect(resolveSldDropName(index, 'Secret Lair x Dungeons and Dragons Honor')).toBe(
+      'Secret Lair x Dungeons and Dragons Honor'
+    );
+    expect(resolveSldDropName(index, 'Nope')).toBe('Nope');
+    expect(resolveSldDropName(null, 'Nope')).toBe('Nope');
+  });
+
+  it('keys the same way as the refresh script', () => {
+    expect(sldDropKey("Li'l Walkers")).toBe('lilwalkers');
+    expect(sldDropKey('Avatar The Last Air Bender')).toBe(sldDropKey('Avatar The Last Airbender'));
+  });
+});
 
 const VALID = {
   generatedAt: '2026-07-16T00:00:00.000Z',

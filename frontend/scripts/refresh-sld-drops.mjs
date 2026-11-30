@@ -266,7 +266,14 @@ console.log(`[sld] Dropped ${removed.length} number/drop pairs far from the prin
 // Refuse a rewrite that guts the map (a structural upstream change) instead of
 // shipping it as a quiet snapshot PR. Exits non-zero so the workflow run fails.
 try {
-  const { before, lost } = assertNoShrink(drops, previousSnapshot?.drops);
+  const { before, lost, renames } = assertNoShrink(drops, previousSnapshot?.drops);
+  if (renames.length) {
+    const carried = renames.reduce((n, r) => n + r.numbers, 0);
+    console.log(
+      `[sld] ${renames.length} drops respelled upstream (${carried} pairs carried over): ` +
+        renames.map((r) => `"${r.from}" -> "${r.to}"`).join(', ')
+    );
+  }
   console.log(`[sld] Shrink guard: ${lost.length} of ${before} committed pairs not in the result`);
 } catch (err) {
   if (!allowShrink) {
