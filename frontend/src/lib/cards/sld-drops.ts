@@ -75,6 +75,32 @@ export function dropsForNumber(index: SldDropsIndex, collectorNumber: string): S
 }
 
 /**
+ * A drop's identity across spellings: lowercase, `&` read as "and", everything
+ * but letters and digits dropped. Upstream respells drops without changing them
+ * ("Jim Hensons" → "Jim Henson's", "Dungeons and Dragons" → "Dungeons &
+ * Dragons"), so a `?drop=` link saved before the snapshot refreshed carries the
+ * old spelling. Duplicated in scripts/sld-drop-merge.mjs `dropKey` (a Node
+ * script can't import this module); change both together.
+ */
+export function sldDropKey(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/&/g, 'and')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+/**
+ * Today's spelling of the drop a `?drop=` value names: the exact name when the
+ * snapshot has it, else the one drop with the same `sldDropKey`, else the value
+ * unchanged (an unknown drop still filters to nothing, as before).
+ */
+export function resolveSldDropName(index: SldDropsIndex | null | undefined, name: string): string {
+  if (!index || index.drops.some((d) => d.name === name)) return name;
+  const key = sldDropKey(name);
+  return index.drops.find((d) => sldDropKey(d.name) === key)?.name ?? name;
+}
+
+/**
  * Stamp `sldDrop`/`sldDropReleasedAt` onto every SLD card so the binder engine
  * can section by drop. Reference decoration, exactly like the otag `tags`
  * field: never persisted or synced, applied just before materializing.

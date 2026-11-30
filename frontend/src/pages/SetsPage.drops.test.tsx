@@ -9,9 +9,14 @@ import { useAuth } from '../store/auth';
 import { parseSldDrops } from '@/lib/cards/sld-drops';
 import type { EnrichedCard } from '../types';
 
-// Ten drops, so a broad query runs past the six-row preview.
+// Eleven drops, so a broad query runs past the six-row preview.
 const INDEX = parseSldDrops({
   drops: [
+    {
+      name: "Jim Henson's Labyrinth Fear Me, Love Me",
+      releasedAt: '2026-04-02',
+      numbers: ['2833'],
+    },
     { name: 'Stardew Valley Life in Pelican Town', releasedAt: '2026-03-01', numbers: ['2001'] },
     { name: 'The Oddlands Forests', releasedAt: '2026-02-01', numbers: ['1901', '1902'] },
     ...Array.from({ length: 8 }, (_, i) => ({
@@ -119,5 +124,15 @@ describe('Secret Lair drop search', () => {
       target: { value: 'zzz' },
     });
     expect(screen.getByText('No drops match “zzz”.').getAttribute('role')).toBe('status');
+  });
+
+  // E1129: upstream respelled 52 drops on 2026-11-05; a link saved before the
+  // snapshot refreshed still names the old spelling.
+  it('a drop link saved under the older spelling opens the respelled drop', () => {
+    renderAt('/collection/sets/sld?drop=Jim%20Hensons%20Labyrinth%20Fear%20Me%2C%20Love%20Me');
+    expect(document.querySelector('.sets-detail-name')?.textContent).toBe(
+      "Jim Henson's Labyrinth Fear Me, Love Me"
+    );
+    expect(screen.getByText(/Secret Lair drop · released 2026-04-02/)).toBeTruthy();
   });
 });

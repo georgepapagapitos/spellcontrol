@@ -72,31 +72,53 @@ jobs:
       # Each script no-ops when its snapshot is under 30 days old, so most runs
       # do nothing and open no PR. Kept as separate steps so a single upstream
       # outage is attributable at a glance in the run summary.
+      #
+      # continue-on-error on every refresher: one upstream failing must not skip
+      # the rest and the PR. On 2026-11-30 (run 46465354873) the SLD shrink guard
+      # tripped and took six later refreshes and the PR step down with it (E1129).
+      # The next step discards whatever a failed refresher left behind, and the
+      # last step turns any failure back into a red run that names it.
+
       - name: Refresh tagger tags (Scryfall)
+        id: tagger
+        continue-on-error: true
         working-directory: frontend
         run: node scripts/refresh-tagger.mjs
 
       - name: Refresh oracle-tag index (Scryfall bulk)
+        id: otag
+        continue-on-error: true
         working-directory: frontend
         run: node scripts/refresh-otag-index.mjs
 
       - name: Refresh comprehensive rules
+        id: rules
+        continue-on-error: true
         working-directory: frontend
         run: node scripts/refresh-rules.mjs
 
       - name: Refresh Secret Lair drops (MTGJSON)
+        id: sld
+        continue-on-error: true
         working-directory: frontend
         run: node scripts/refresh-sld-drops.mjs
+
       # About 270 EDHREC tag pages, two at a time with a pause: under a minute. Age-gated.
       - name: Refresh deck ideas (EDHREC tags)
+        id: ideas
+        continue-on-error: true
         working-directory: frontend
         run: node scripts/refresh-idea-index.mjs
 
       - name: Refresh cube power signal (CubeCobra)
+        id: cube
+        continue-on-error: true
         working-directory: frontend
         run: node scripts/refresh-cube-signal.mjs
 
       - name: Refresh pauper/peasant cube power signal (CubeCobra)
+        id: cube_budget
+        continue-on-error: true
         working-directory: frontend
         run: node scripts/refresh-cube-signal-budget.mjs
 
@@ -104,18 +126,70 @@ jobs:
       # adds flavor names between refreshes. Fails loudly (nothing builds from
       # the network), and refuses to write a collapsed table.
       - name: Refresh Daily puzzle cards and schedule (Scryfall bulk)
+        id: daily
+        continue-on-error: true
         working-directory: frontend
         run: node scripts/refresh-daily-cards.mjs
 
       # About 2,200 EDHREC pages 120 ms apart plus the Scryfall commander list: roughly 5 minutes.
       # Age-gated like the rest, so most weeks it does nothing.
       - name: Refresh Voltron veto (EDHREC themes)
+        id: voltron
+        continue-on-error: true
         working-directory: frontend
         run: node scripts/refresh-voltron-veto.mjs
 
       - name: Refresh flavor names (Scryfall)
+        id: flavor
+        continue-on-error: true
         working-directory: packages/binder-routing
         run: node scripts/refresh-flavor-names.mjs
+
+      # Every script writes its output only after its own checks pass, but a
+      # failed step must never reach the PR on that promise alone: put its files
+      # back to what main has committed. `always()` so it runs after a failed
+      # refresher too; the outcomes are fixed words (success, failure, skipped).
+      - name: Discard the output of any refresh that failed
+        id: discard
+        if: always()
+        run: |
+          failed=()
+          discard() {
+            local outcome="$1" step="$2"
+            shift 2
+            [ "$outcome" = failure ] || return 0
+            failed+=("$step")
+            git checkout -- "$@"
+            echo "::warning::\"$step\" failed; kept the committed $*"
+          }
+          discard '${{ steps.tagger.outcome }}' 'Refresh tagger tags (Scryfall)' \
+            frontend/public/tagger-tags.json
+          discard '${{ steps.otag.outcome }}' 'Refresh oracle-tag index (Scryfall bulk)' \
+            frontend/public/otag-index.json
+          discard '${{ steps.rules.outcome }}' 'Refresh comprehensive rules' \
+            frontend/public/comprehensive-rules.json \
+            frontend/public/keyword-glossary.json \
+            frontend/public/rules-glossary.json
+          discard '${{ steps.sld.outcome }}' 'Refresh Secret Lair drops (MTGJSON)' \
+            frontend/public/sld-drops.json
+          discard '${{ steps.ideas.outcome }}' 'Refresh deck ideas (EDHREC tags)' \
+            frontend/public/idea-index.json
+          discard '${{ steps.cube.outcome }}' 'Refresh cube power signal (CubeCobra)' \
+            frontend/public/cube-signal.json
+          discard '${{ steps.cube_budget.outcome }}' 'Refresh pauper/peasant cube power signal (CubeCobra)' \
+            frontend/public/cube-signal-pauper.json \
+            frontend/public/cube-signal-peasant.json
+          discard '${{ steps.daily.outcome }}' 'Refresh Daily puzzle cards and schedule (Scryfall bulk)' \
+            backend/data/daily/cards.json \
+            backend/data/daily/pool.json \
+            frontend/public/daily-names.json
+          discard '${{ steps.voltron.outcome }}' 'Refresh Voltron veto (EDHREC themes)' \
+            frontend/public/voltron-veto.json
+          discard '${{ steps.flavor.outcome }}' 'Refresh flavor names (Scryfall)' \
+            packages/binder-routing/src/flavor-names.ts
+          joined=""
+          for step in "${failed[@]}"; do joined="${joined:+$joined; }$step"; done
+          echo "failed=$joined" >> "$GITHUB_OUTPUT"
 
       # Gate quality BEFORE opening a PR — mirrors refresh-card-similar.yml. The
       # scripts' own shrink guard catches a collapsed tag pool; this catches the
@@ -259,4 +333,14 @@ jobs:
         if: steps.freshness.outcome == 'failure'
         run: |
           echo "::error::A snapshot is still past its age gate. See the \"Check the snapshots are inside their age gates\" step above for which one, and the refresh step named there for why it soft-failed."
+          exit 1
+
+      # A refresher that failed outright already had its output discarded and
+      # the others' PR opened; end red so the failure is still seen. The step
+      # names come from this file, not from upstream data, so they are safe to
+      # interpolate.
+      - name: Fail if any refresh failed
+        if: always() && steps.discard.outputs.failed != ''
+        run: |
+          echo "::error::These refresh steps failed, and their snapshots were left as committed: ${{ steps.discard.outputs.failed }}"
           exit 1

@@ -37,6 +37,7 @@ import {
   SLD_CODE,
   SLD_UNASSIGNED,
   dropsForNumber,
+  resolveSldDropName,
   useSldDrops,
   type SldDropsIndex,
 } from '@/lib/cards/sld-drops';
@@ -483,7 +484,12 @@ function SetDetail({ code }: { code: string }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const isSld = upper === SLD_CODE;
   const sldIndex = useSldDrops();
-  const dropParam = isSld ? searchParams.get('drop') : null;
+  const rawDropParam = isSld ? searchParams.get('drop') : null;
+  // A link saved under an older spelling of the drop still opens it (E1129).
+  const dropParam =
+    rawDropParam && rawDropParam !== SLD_UNASSIGNED
+      ? resolveSldDropName(sldIndex, rawDropParam)
+      : rawDropParam;
 
   // Result is keyed by code+attempt; a key mismatch (new set / retry) reads
   // as loading, so the effect never has to set state synchronously.
