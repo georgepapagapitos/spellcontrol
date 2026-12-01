@@ -315,8 +315,8 @@ async function resolveLiveOwnerId(slug: string): Promise<string | null> {
  */
 discoverRouter.post(
   '/decks/:slug/like',
-  requireOwner,
   discoverWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const slug = readSlugParam(req);
     const ownerId = await resolveLiveOwnerId(slug);
@@ -349,8 +349,8 @@ discoverRouter.post(
 
 discoverRouter.delete(
   '/decks/:slug/like',
-  requireOwner,
   discoverWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const slug = readSlugParam(req);
     const pool = getPool();
@@ -372,8 +372,8 @@ discoverRouter.delete(
  *  (bookmarks are private, never publicly aggregated). */
 discoverRouter.post(
   '/decks/:slug/bookmark',
-  requireOwner,
   discoverWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const slug = readSlugParam(req);
     const ownerId = await resolveLiveOwnerId(slug);
@@ -390,8 +390,8 @@ discoverRouter.post(
 
 discoverRouter.delete(
   '/decks/:slug/bookmark',
-  requireOwner,
   discoverWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const slug = readSlugParam(req);
     await getPool().query(`DELETE FROM deck_bookmarks WHERE user_id = $1 AND slug = $2`, [

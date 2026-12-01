@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { optionalAuth, requireAuth } from '../auth';
+import { optionalOwner, requireOwner } from '../owner-guard';
 import { getPool } from '../db';
 import { listFriendIds } from '../friends/relations';
 import { blurredArt, BLUR_SIGMA } from '../daily/art';
@@ -71,7 +72,7 @@ function parseEntries(body: unknown): Entry[] | string {
   return out;
 }
 
-dailyRouter.post('/results', requireAuth, writeLimiter, async (req: Request, res: Response) => {
+dailyRouter.post('/results', writeLimiter, requireOwner, async (req: Request, res: Response) => {
   const entries = parseEntries(req.body);
   if (typeof entries === 'string') return res.status(400).json({ error: entries });
   // The first row for a date wins, including a duplicate date inside one batch.
@@ -101,7 +102,7 @@ function playError(res: Response, err: unknown): Response {
   throw err;
 }
 
-dailyRouter.post('/play', optionalAuth, playLimiter, async (req: Request, res: Response) => {
+dailyRouter.post('/play', playLimiter, optionalOwner, async (req: Request, res: Response) => {
   const body = (req.body ?? {}) as { guesses?: unknown; guess?: unknown; giveUp?: unknown };
   const hasGuess = body.guess !== undefined && body.guess !== null;
   const giveUp = body.giveUp === true;

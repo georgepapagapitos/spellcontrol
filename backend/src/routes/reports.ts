@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { Router, type Request, type Response } from 'express';
 import { testAwareLimiter } from '../route-utils';
-import { optionalAuth } from '../auth';
+import { optionalOwner } from '../owner-guard';
 import { getPool } from '../db';
 
 /**
@@ -76,7 +76,7 @@ async function resolveTargetOwner(kind: ReportKind, targetId: string): Promise<s
  * report. `reporter_user_id` is stored only when signed in and is never
  * echoed back to the caller; no IP/email/UA is persisted.
  */
-reportsRouter.post('/', reportLimiter, optionalAuth, async (req: Request, res: Response) => {
+reportsRouter.post('/', reportLimiter, optionalOwner, async (req: Request, res: Response) => {
   const body = req.body as { kind?: unknown; targetId?: unknown; reason?: unknown };
   if (!isReportKind(body.kind)) {
     return res

@@ -22,8 +22,8 @@ const inboxSeenLimiter = testAwareLimiter({ windowMs: 60_000, max: 60 });
  */
 usersRouter.post(
   '/me/inbox-seen',
-  requireOwner,
   inboxSeenLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const inboxSeenAt = Date.now();
     await getDb().update(usersTable).set({ inboxSeenAt }).where(eq(usersTable.id, req.user!.id));

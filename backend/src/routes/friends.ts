@@ -303,8 +303,8 @@ friendsRouter.get(
 // ────────────────────────────────────────────────
 friendsRouter.post(
   '/requests',
-  requireOwner,
   friendWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const callerId = req.user!.id;
     const body = req.body as { username?: unknown };
@@ -435,8 +435,8 @@ friendsRouter.post(
 // ────────────────────────────────────────────────
 friendsRouter.post(
   '/requests/:requesterId/accept',
-  requireOwner,
   friendWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const callerId = req.user!.id;
     const requesterId = String(req.params.requesterId ?? '');
@@ -484,8 +484,8 @@ friendsRouter.post(
 // ────────────────────────────────────────────────
 friendsRouter.post(
   '/requests/:requesterId/decline',
-  requireOwner,
   friendWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const callerId = req.user!.id;
     const requesterId = String(req.params.requesterId ?? '');
@@ -510,8 +510,8 @@ friendsRouter.post(
 // ────────────────────────────────────────────────
 friendsRouter.delete(
   '/requests/:addresseeId',
-  requireOwner,
   friendWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const callerId = req.user!.id;
     const addresseeId = String(req.params.addresseeId ?? '');
@@ -1165,8 +1165,8 @@ friendsRouter.get(
 // ────────────────────────────────────────────────
 friendsRouter.delete(
   '/:friendId',
-  requireOwner,
   friendWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const callerId = req.user!.id;
     const friendId = String(req.params.friendId ?? '');

@@ -950,7 +950,7 @@ authRouter.patch('/profile', profileLimiter, requireOwner, async (req: Request, 
   });
 });
 
-authRouter.delete('/me', requireOwner, profileLimiter, async (req: Request, res: Response) => {
+authRouter.delete('/me', profileLimiter, requireOwner, async (req: Request, res: Response) => {
   const db = getDb();
   const userId = req.user!.id;
 
@@ -973,8 +973,8 @@ authRouter.delete('/me', requireOwner, profileLimiter, async (req: Request, res:
  */
 authRouter.post(
   '/me/acknowledge-auto-link',
-  requireOwner,
   profileLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const db = getDb();
     await db.update(users).set({ autoLinkedAt: null }).where(eq(users.id, req.user!.id));
@@ -1264,8 +1264,8 @@ authRouter.get(
  */
 authRouter.patch(
   '/me/notify-email',
-  requireOwner,
   profileLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     if (typeof req.body?.enabled !== 'boolean') {
       return res.status(400).json({ error: 'enabled must be a boolean.' });
@@ -1284,8 +1284,8 @@ authRouter.patch(
  */
 authRouter.patch(
   '/me/collection-visibility',
-  requireOwner,
   profileLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const visibility = parseCollectionVisibility(req.body?.visibility);
     if (!visibility) {
@@ -1320,8 +1320,8 @@ authRouter.patch(
  */
 authRouter.delete(
   '/me/identities/google',
-  requireOwner,
   profileLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const db = getDb();
     const exists = await db

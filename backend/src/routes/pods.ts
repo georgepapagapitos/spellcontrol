@@ -57,7 +57,7 @@ interface PodMemberView {
 // ────────────────────────────────────────────────
 // POST /api/pods
 // ────────────────────────────────────────────────
-podsRouter.post('/', requireOwner, podWriteLimiter, async (req: Request, res: Response) => {
+podsRouter.post('/', podWriteLimiter, requireOwner, async (req: Request, res: Response) => {
   const name = cleanRequired((req.body as Record<string, unknown>)?.name, POD_NAME_MAX);
   if (!name) {
     return res
@@ -204,7 +204,7 @@ podsRouter.get('/:id', requireAuth, podReadLimiter, async (req: Request, res: Re
 // ────────────────────────────────────────────────
 // PATCH /api/pods/:id  (owner only)
 // ────────────────────────────────────────────────
-podsRouter.patch('/:id', requireOwner, podWriteLimiter, async (req: Request, res: Response) => {
+podsRouter.patch('/:id', podWriteLimiter, requireOwner, async (req: Request, res: Response) => {
   const callerId = req.user!.id;
   const podId = String(req.params.id ?? '');
   const name = cleanRequired((req.body as Record<string, unknown>)?.name, POD_NAME_MAX);
@@ -245,7 +245,7 @@ podsRouter.patch('/:id', requireOwner, podWriteLimiter, async (req: Request, res
 // ────────────────────────────────────────────────
 // DELETE /api/pods/:id  (owner only) — hard delete, pod_members cascades
 // ────────────────────────────────────────────────
-podsRouter.delete('/:id', requireOwner, podWriteLimiter, async (req: Request, res: Response) => {
+podsRouter.delete('/:id', podWriteLimiter, requireOwner, async (req: Request, res: Response) => {
   const callerId = req.user!.id;
   const podId = String(req.params.id ?? '');
   const db = getDb();
@@ -265,8 +265,8 @@ podsRouter.delete('/:id', requireOwner, podWriteLimiter, async (req: Request, re
 // ────────────────────────────────────────────────
 podsRouter.post(
   '/:id/invites',
-  requireOwner,
   podWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const callerId = req.user!.id;
     const podId = String(req.params.id ?? '');
@@ -328,8 +328,8 @@ podsRouter.post(
 // ────────────────────────────────────────────────
 podsRouter.post(
   '/:id/accept',
-  requireOwner,
   podWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const callerId = req.user!.id;
     const podId = String(req.params.id ?? '');
@@ -352,8 +352,8 @@ podsRouter.post(
 // ────────────────────────────────────────────────
 podsRouter.post(
   '/:id/decline',
-  requireOwner,
   podWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const callerId = req.user!.id;
     const podId = String(req.params.id ?? '');
@@ -378,8 +378,8 @@ podsRouter.post(
 // ────────────────────────────────────────────────
 podsRouter.delete(
   '/:id/members/me',
-  requireOwner,
   podWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const callerId = req.user!.id;
     const podId = String(req.params.id ?? '');
@@ -414,8 +414,8 @@ podsRouter.delete(
 // ────────────────────────────────────────────────
 podsRouter.delete(
   '/:id/members/:userId',
-  requireOwner,
   podWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const callerId = req.user!.id;
     const podId = String(req.params.id ?? '');
@@ -470,8 +470,8 @@ podsRouter.get('/:id/rule0', requireAuth, podReadLimiter, async (req: Request, r
 // ────────────────────────────────────────────────
 podsRouter.put(
   '/:id/decks/:deckId',
-  requireOwner,
   podWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const callerId = req.user!.id;
     const podId = String(req.params.id ?? '');
@@ -518,8 +518,8 @@ podsRouter.put(
 
 podsRouter.delete(
   '/:id/decks/:deckId',
-  requireOwner,
   podWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const callerId = req.user!.id;
     const podId = String(req.params.id ?? '');

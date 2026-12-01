@@ -113,7 +113,7 @@ async function friendIdsOf(userId: string): Promise<Set<string>> {
 // response returns the existing row; a different account claiming the same
 // id is a 409.
 // ────────────────────────────────────────────────
-gameResultsRouter.post('/', requireOwner, writeLimiter, async (req: Request, res: Response) => {
+gameResultsRouter.post('/', writeLimiter, requireOwner, async (req: Request, res: Response) => {
   const callerId = req.user!.id;
   if (JSON.stringify(req.body ?? null).length > MAX_LOCAL_RESULT_BYTES) {
     return res.status(413).json({ error: 'That game is too large to record.' });
@@ -154,7 +154,7 @@ gameResultsRouter.post('/', requireOwner, writeLimiter, async (req: Request, res
 // every local game they recorded (a recorder needn't have been seated).
 // Newest first, keyset-paged on (ended_at, session_id).
 // ────────────────────────────────────────────────
-gameResultsRouter.get('/mine', requireOwner, readLimiter, async (req: Request, res: Response) => {
+gameResultsRouter.get('/mine', readLimiter, requireOwner, async (req: Request, res: Response) => {
   const callerId = req.user!.id;
   const mf = modeFilter(req.query.mode);
   if ('error' in mf) return res.status(400).json({ error: mf.error });
@@ -241,8 +241,8 @@ gameResultsRouter.get('/mine', requireOwner, readLimiter, async (req: Request, r
 // ────────────────────────────────────────────────
 gameResultsRouter.delete(
   '/:sessionId',
-  requireOwner,
   writeLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const callerId = req.user!.id;
     const sessionId = String(req.params.sessionId ?? '');
@@ -269,8 +269,8 @@ gameResultsRouter.delete(
 // ────────────────────────────────────────────────
 gameResultsRouter.patch(
   '/:sessionId',
-  requireOwner,
   writeLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const callerId = req.user!.id;
     const sessionId = String(req.params.sessionId ?? '');
@@ -356,8 +356,8 @@ async function callerCanHide(sessionId: string, callerId: string): Promise<boole
 
 gameResultsRouter.put(
   '/:sessionId/hidden',
-  requireOwner,
   writeLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const callerId = req.user!.id;
     const sessionId = String(req.params.sessionId ?? '');
@@ -376,8 +376,8 @@ gameResultsRouter.put(
 
 gameResultsRouter.delete(
   '/:sessionId/hidden',
-  requireOwner,
   writeLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const callerId = req.user!.id;
     const sessionId = String(req.params.sessionId ?? '');

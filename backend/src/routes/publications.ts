@@ -95,8 +95,8 @@ async function retireLesserRungs(
 
 publicationsRouter.post(
   '/decks/:deckId',
-  requireOwner,
   publishLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const userId = req.user!.id;
     const deckId = req.params.deckId;
@@ -202,8 +202,8 @@ publicationsRouter.post(
  */
 publicationsRouter.delete(
   '/decks/:deckId',
-  requireOwner,
   publishLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const userId = req.user!.id;
     const deckId = req.params.deckId;
@@ -312,7 +312,7 @@ function registerResourceRoutes(kind: ResourceKind, segment: string): void {
   const base = `/${segment}/:resourceId`;
   const noun = kind === 'binder' ? 'binder' : 'list';
 
-  publicationsRouter.post(base, requireOwner, publishLimiter, async (req, res) => {
+  publicationsRouter.post(base, publishLimiter, requireOwner, async (req, res) => {
     const userId = req.user!.id;
     const resourceId = String(req.params.resourceId);
     const pool = getPool();
@@ -371,7 +371,7 @@ function registerResourceRoutes(kind: ResourceKind, segment: string): void {
     return res.status(created ? 201 : 200).json({ publication: toResourcePublication(kind, row) });
   });
 
-  publicationsRouter.delete(base, requireOwner, publishLimiter, async (req, res) => {
+  publicationsRouter.delete(base, publishLimiter, requireOwner, async (req, res) => {
     const result = await getPool().query<{ slug: string }>(
       `UPDATE resource_publications SET unpublished_at = $4
          WHERE user_id = $1 AND kind = $2 AND resource_id = $3 AND unpublished_at IS NULL

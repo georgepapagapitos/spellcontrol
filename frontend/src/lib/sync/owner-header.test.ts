@@ -24,7 +24,10 @@ beforeEach(() => {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: unknown, init?: RequestInit) => {
-      sent.push({ url, headers: new Headers(init?.headers) });
+      sent.push({
+        url,
+        headers: new Headers(init?.headers ?? (url instanceof Request ? url.headers : undefined)),
+      });
       return answer();
     })
   );
@@ -55,12 +58,79 @@ describe('the owner on every /api request', () => {
     expect(ownerHeaders()).toEqual({});
   });
 
-  it('never sends it to another origin, and never overrides a caller who set one', async () => {
+  it('never overrides a caller who set one', async () => {
+    setSettledOwner('user-a');
+    await fetch('/api/y', { headers: { 'X-SpellControl-Owner': 'someone-else' } });
+    expect(sent[0].headers.get('X-SpellControl-Owner')).toBe('someone-else');
+  });
+});
+
+describe('which requests are ours', () => {
+  const owner = (i: number) => sent[i].headers.get('X-SpellControl-Owner');
+
+  it('a string, a URL or a Request, relative or absolute on the page origin', async () => {
+    setSettledOwner('user-a');
+    const origin = location.origin;
+    await fetch('/api/a');
+    await fetch(`${origin}/api/b`);
+    await fetch(new URL('/api/c', origin));
+    await fetch(new Request(`${origin}/api/d`, { method: 'POST', headers: { 'X-Keep': '1' } }));
+    expect(sent.map((_, i) => owner(i))).toEqual(['user-a', 'user-a', 'user-a', 'user-a']);
+    expect(sent[3].headers.get('X-Keep')).toBe('1');
+  });
+
+  it('a request carrying the owner still goes foreign on a 412 in every shape', async () => {
+    setSettledOwner('user-a');
+    for (const input of [
+      '/api/a',
+      `${location.origin}/api/b`,
+      new URL('/api/c', location.origin),
+      new Request(`${location.origin}/api/d`),
+    ]) {
+      _resetDeviceSessionForTests(reload);
+      answer = mismatch;
+      await fetch(input);
+      expect(isForeignSession(), String(input instanceof Request ? input.url : input)).toBe(true);
+    }
+  });
+
+  it('the configured API_BASE_URL is ours, and nothing else on another origin is', async () => {
+    _resetOwnerGuardForTests();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: unknown, init?: RequestInit) => {
+        sent.push({
+          url,
+          headers: new Headers(init?.headers ?? (url instanceof Request ? url.headers : undefined)),
+        });
+        return answer();
+      })
+    );
+    installOwnerGuard('https://api.example.test');
+    setSettledOwner('user-a');
+    await fetch('https://api.example.test/api/a');
+    await fetch('https://elsewhere.test/api/b');
+    await fetch('//elsewhere.test/api/c');
+    await fetch('https://api.example.test.evil.test/api/d');
+    expect([0, 1, 2, 3].map(owner)).toEqual(['user-a', null, null, null]);
+  });
+
+  it('another origin, and the page origin outside /api, never get it', async () => {
     setSettledOwner('user-a');
     await fetch('https://example.test/api/x');
-    await fetch('/api/y', { headers: { 'X-SpellControl-Owner': 'someone-else' } });
-    expect(sent[0].headers.has('X-SpellControl-Owner')).toBe(false);
-    expect(sent[1].headers.get('X-SpellControl-Owner')).toBe('someone-else');
+    await fetch(new URL('https://example.test/api/y'));
+    await fetch(new Request('https://example.test/api/z'));
+    await fetch('//example.test/api/w');
+    await fetch('/assets/app.js');
+    await fetch(`${location.origin}/apiary`);
+    expect(sent.map((_, i) => owner(i))).toEqual([null, null, null, null, null, null]);
+  });
+
+  it('a 412 from another origin is not ours to act on', async () => {
+    setSettledOwner('user-a');
+    answer = mismatch;
+    await fetch('https://example.test/api/x');
+    expect(isForeignSession()).toBe(false);
   });
 });
 

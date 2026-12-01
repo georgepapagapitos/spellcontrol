@@ -147,7 +147,7 @@ async function retireOtherRung(
  * per (userId, kind, resourceId): re-clicking "Share" returns the same token
  * unless it was revoked, in which case a new one is minted.
  */
-sharesRouter.post('/', requireOwner, writeLimiter, async (req: Request, res: Response) => {
+sharesRouter.post('/', writeLimiter, requireOwner, async (req: Request, res: Response) => {
   const body = req.body as {
     kind?: unknown;
     resourceId?: unknown;
@@ -322,7 +322,7 @@ function readTokenParam(req: Request): string {
 }
 
 /** Revoke a share token. Returns 204 on success, 404 if the caller doesn't own it. */
-sharesRouter.delete('/:token', requireOwner, writeLimiter, async (req: Request, res: Response) => {
+sharesRouter.delete('/:token', writeLimiter, requireOwner, async (req: Request, res: Response) => {
   const token = readTokenParam(req);
   const db = getDb();
   const updated = await db

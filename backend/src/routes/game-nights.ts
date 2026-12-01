@@ -3,7 +3,7 @@ import { Router, type Request, type Response } from 'express';
 import { and, eq, isNull } from 'drizzle-orm';
 import { testAwareLimiter } from '../route-utils';
 import { optionalAuth, requireAuth, resolveDisplayLabel } from '../auth';
-import { requireOwner } from '../owner-guard';
+import { optionalOwner, requireOwner } from '../owner-guard';
 import { getDb, getPool } from '../db';
 import {
   gameNightInvites,
@@ -764,7 +764,7 @@ async function cleanInvitees(callerId: string, raw: unknown): Promise<string[] |
  * the host locks one in later. While polling, `startsAt` mirrors the latest
  * candidate so the upcoming-list and grace-window queries need no special case.
  */
-gameNightsRouter.post('/', requireOwner, hostWriteLimiter, async (req: Request, res: Response) => {
+gameNightsRouter.post('/', hostWriteLimiter, requireOwner, async (req: Request, res: Response) => {
   const body = req.body as Record<string, unknown>;
   const title = cleanRequired(body.title, TITLE_MAX);
   if (!title) {
@@ -986,8 +986,8 @@ gameNightsRouter.get('/', requireAuth, publicLimiter, async (req: Request, res: 
 /** Edit a night (host only): details and/or additional friend invites. */
 gameNightsRouter.patch(
   '/:id',
-  requireOwner,
   hostWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const id = typeof req.params.id === 'string' ? req.params.id : '';
     const db = getDb();
@@ -1099,8 +1099,8 @@ gameNightsRouter.patch(
  */
 gameNightsRouter.post(
   '/:id/lock',
-  requireOwner,
   hostWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const id = typeof req.params.id === 'string' ? req.params.id : '';
     const db = getDb();
@@ -1157,8 +1157,8 @@ gameNightsRouter.post(
  */
 gameNightsRouter.post(
   '/:id/poll',
-  requireOwner,
   hostWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const id = typeof req.params.id === 'string' ? req.params.id : '';
     const db = getDb();
@@ -1222,8 +1222,8 @@ gameNightsRouter.post(
  */
 gameNightsRouter.delete(
   '/series/:id',
-  requireOwner,
   hostWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const id = typeof req.params.id === 'string' ? req.params.id : '';
     const updated = await getDb()
@@ -1339,8 +1339,8 @@ gameNightsRouter.get(
  */
 gameNightsRouter.delete(
   '/:id/rsvps/:rsvpId',
-  requireOwner,
   hostWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const id = typeof req.params.id === 'string' ? req.params.id : '';
     const rsvpId = typeof req.params.rsvpId === 'string' ? req.params.rsvpId : '';
@@ -1391,8 +1391,8 @@ gameNightsRouter.delete(
 /** Un-invite a friend who hasn't replied yet (host only), by username. */
 gameNightsRouter.delete(
   '/:id/invites/:username',
-  requireOwner,
   hostWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const id = typeof req.params.id === 'string' ? req.params.id : '';
     const username = typeof req.params.username === 'string' ? req.params.username : '';
@@ -1428,8 +1428,8 @@ gameNightsRouter.delete(
  */
 gameNightsRouter.post(
   '/:id/guest-invites',
-  requireOwner,
   hostWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const id = typeof req.params.id === 'string' ? req.params.id : '';
     const found = await getDb()
@@ -1476,8 +1476,8 @@ gameNightsRouter.post(
  */
 gameNightsRouter.delete(
   '/:id/guest-invites/:inviteId',
-  requireOwner,
   hostWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const id = typeof req.params.id === 'string' ? req.params.id : '';
     const inviteId = typeof req.params.inviteId === 'string' ? req.params.inviteId : '';
@@ -1505,8 +1505,8 @@ gameNightsRouter.delete(
 /** Unblock a previously-blocked account (host only), by username. */
 gameNightsRouter.delete(
   '/:id/blocks/:username',
-  requireOwner,
   hostWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const id = typeof req.params.id === 'string' ? req.params.id : '';
     const username = typeof req.params.username === 'string' ? req.params.username : '';
@@ -1539,8 +1539,8 @@ gameNightsRouter.delete(
  */
 gameNightsRouter.delete(
   '/:id',
-  requireOwner,
   hostWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const id = typeof req.params.id === 'string' ? req.params.id : '';
     const db = getDb();
@@ -1732,7 +1732,7 @@ gameNightsRouter.get(
 gameNightsRouter.post(
   '/public/:token/rsvp',
   rsvpLimiter,
-  optionalAuth,
+  optionalOwner,
   async (req: Request, res: Response) => {
     const token = typeof req.params.token === 'string' ? req.params.token : '';
     const found = await findNightByToken(token);
@@ -1853,7 +1853,7 @@ gameNightsRouter.post(
 gameNightsRouter.post(
   '/public/:token/votes',
   rsvpLimiter,
-  optionalAuth,
+  optionalOwner,
   async (req: Request, res: Response) => {
     const token = typeof req.params.token === 'string' ? req.params.token : '';
     const found = await findNightByToken(token);
@@ -1929,7 +1929,7 @@ gameNightsRouter.post(
 gameNightsRouter.post(
   '/public/:token/options',
   rsvpLimiter,
-  optionalAuth,
+  optionalOwner,
   async (req: Request, res: Response) => {
     const token = typeof req.params.token === 'string' ? req.params.token : '';
     const found = await findNightByToken(token);

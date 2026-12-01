@@ -260,7 +260,7 @@ async function viewFor(row: TradeOfferRow, callerId: string): Promise<TradeOffer
  * oracle-level because the friend-collection projection they picked from is
  * oracle-level by design (contents yes, value no).
  */
-tradesRouter.post('/', requireOwner, tradeWriteLimiter, async (req: Request, res: Response) => {
+tradesRouter.post('/', tradeWriteLimiter, requireOwner, async (req: Request, res: Response) => {
   const callerId = req.user!.id;
   const body = asRecord(req.body) ?? {};
   const recipientId = typeof body.recipientId === 'string' ? body.recipientId : '';
@@ -321,8 +321,8 @@ tradesRouter.post('/', requireOwner, tradeWriteLimiter, async (req: Request, res
  */
 tradesRouter.post(
   '/:id/counter',
-  requireOwner,
   tradeWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const callerId = req.user!.id;
     const offerId = typeof req.params.id === 'string' ? req.params.id : '';
@@ -461,7 +461,7 @@ tradesRouter.get('/', requireAuth, tradeReadLimiter, async (req: Request, res: R
  * racing, or an accept racing a withdraw, means exactly one wins and the loser
  * gets a 409 telling it to re-read.
  */
-tradesRouter.patch('/:id', requireOwner, tradeWriteLimiter, async (req: Request, res: Response) => {
+tradesRouter.patch('/:id', tradeWriteLimiter, requireOwner, async (req: Request, res: Response) => {
   const callerId = req.user!.id;
   const offerId = typeof req.params.id === 'string' ? req.params.id : '';
   const body = asRecord(req.body) ?? {};
@@ -541,8 +541,8 @@ tradesRouter.patch('/:id', requireOwner, tradeWriteLimiter, async (req: Request,
  */
 tradesRouter.post(
   '/:id/settled',
-  requireOwner,
   tradeWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const callerId = req.user!.id;
     const offerId = typeof req.params.id === 'string' ? req.params.id : '';
@@ -576,8 +576,8 @@ tradesRouter.post(
  */
 tradesRouter.delete(
   '/:id',
-  requireOwner,
   tradeWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const callerId = req.user!.id;
     const offerId = typeof req.params.id === 'string' ? req.params.id : '';
@@ -609,7 +609,7 @@ tradesRouter.delete(
  * one write. The per-row route under the write limiter would take minutes to
  * clear a full history; this is the "Clear history" button.
  */
-tradesRouter.delete('/', requireOwner, tradeWriteLimiter, async (req: Request, res: Response) => {
+tradesRouter.delete('/', tradeWriteLimiter, requireOwner, async (req: Request, res: Response) => {
   const callerId = req.user!.id;
   const { rowCount } = await getPool().query(
     `UPDATE trade_offers SET

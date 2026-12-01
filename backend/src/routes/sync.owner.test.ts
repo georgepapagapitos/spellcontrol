@@ -10,6 +10,8 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Server } from 'node:http';
 import type { Pool } from 'pg';
 import { createTestEnv, extractSessionCookie } from '../test-helpers';
@@ -66,8 +68,14 @@ const count = async (sql: string, args: unknown[]) =>
 const upsert = { upserts: [{ kind: 'binder', id: 'b-1', data: { id: 'b-1', name: 'A binder' } }] };
 
 describe('owner check on /api/sync', () => {
-  it('the header name is the one the client sends (frontend lib/sync/owner-header.ts)', () => {
-    expect(OWNER_HEADER).toBe('x-spellcontrol-owner');
+  it('the header name is the one the client sends (read from the client source)', () => {
+    const client = readFileSync(
+      join(__dirname, '../../../frontend/src/lib/sync/owner-header.ts'),
+      'utf8'
+    );
+    const sent = /export const OWNER_HEADER = '([^']+)'/.exec(client)?.[1];
+    expect(sent).toBeDefined();
+    expect(sent!.toLowerCase()).toBe(OWNER_HEADER);
   });
 
   it('POST naming another account is 412 owner_mismatch, writes nothing and allocates no rev', async () => {
@@ -511,6 +519,135 @@ describe('owner check on the other writes for the account', () => {
         .set(OWNER_HEADER, a.id)
         .send({});
       expect([path, res.status, res.body.code]).toEqual([path, 412, OWNER_MISMATCH_CODE]);
+    }
+  });
+});
+
+// ── Guest promotion, and the writes that serve guests too ────────────────────
+
+describe('owner check on the guest merge at sign-in (daily results)', () => {
+  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const results = { results: [{ date: yesterday, solved: true, guesses: 3 }] };
+  const saved = (id: string) =>
+    count(`SELECT count(*) FROM daily_results WHERE user_id = $1`, [id]);
+
+  it('a guest who has not settled sends no header and the merge succeeds; naming the account does too', async () => {
+    const a = await makeUser('own_daily_a');
+    const bare = await request(app)
+      .post('/api/daily/results')
+      .set('Cookie', a.cookie)
+      .send(results);
+    expect(bare.status).toBe(200);
+    expect(bare.body).toEqual({ saved: 1 });
+    const b = await makeUser('own_daily_b');
+    const named = await request(app)
+      .post('/api/daily/results')
+      .set('Cookie', b.cookie)
+      .set(OWNER_HEADER, b.id)
+      .send(results);
+    expect(named.status).toBe(200);
+    expect(await saved(b.id)).toBe(1);
+  });
+
+  it("a stale tab's results are refused and saved nowhere", async () => {
+    const a = await makeUser('own_daily_stale_a');
+    const b = await makeUser('own_daily_stale_b');
+    const res = await request(app)
+      .post('/api/daily/results')
+      .set('Cookie', b.cookie)
+      .set(OWNER_HEADER, a.id)
+      .send(results);
+    expect(res.status).toBe(412);
+    expect(await saved(b.id)).toBe(0);
+  });
+});
+
+describe('owner check on writes that serve guests too (optionalOwner)', () => {
+  async function night(host: { cookie: string }) {
+    const res = await request(app)
+      .post('/api/game-nights')
+      .set('Cookie', host.cookie)
+      .send({ title: 'Owner night', startsAt: Date.now() + 7 * 86_400_000 });
+    expect(res.status).toBe(201);
+    return { id: res.body.night.id as string, token: res.body.night.token as string };
+  }
+  const rsvps = (nightId: string) =>
+    count(`SELECT count(*) FROM game_night_rsvps WHERE night_id = $1`, [nightId]);
+
+  it('a guest with a stale header RSVPs as a guest', async () => {
+    const host = await makeUser('own_night_host');
+    const stale = await makeUser('own_night_stale');
+    const { id, token } = await night(host);
+    const before = await rsvps(id);
+    const res = await request(app)
+      .post(`/api/game-nights/public/${token}/rsvp`)
+      .set(OWNER_HEADER, stale.id)
+      .send({ status: 'going', displayName: 'Guesty' });
+    expect(res.status).toBeLessThan(300);
+    expect(await rsvps(id)).toBe(before + 1);
+  });
+
+  it('a signed-in mismatch is refused with nothing written; a match or no header RSVPs', async () => {
+    const host = await makeUser('own_night_host2');
+    const a = await makeUser('own_night_a');
+    const b = await makeUser('own_night_b');
+    const { id, token } = await night(host);
+    const before = await rsvps(id);
+    const refused = await request(app)
+      .post(`/api/game-nights/public/${token}/rsvp`)
+      .set('Cookie', b.cookie)
+      .set(OWNER_HEADER, a.id)
+      .send({ status: 'going' });
+    expect(refused.status).toBe(412);
+    expect(refused.body.code).toBe(OWNER_MISMATCH_CODE);
+    expect(await rsvps(id)).toBe(before);
+    for (const path of ['votes', 'options']) {
+      const res = await request(app)
+        .post(`/api/game-nights/public/${token}/${path}`)
+        .set('Cookie', b.cookie)
+        .set(OWNER_HEADER, a.id)
+        .send({});
+      expect([path, res.status, res.body.code]).toEqual([path, 412, OWNER_MISMATCH_CODE]);
+    }
+    const named = await request(app)
+      .post(`/api/game-nights/public/${token}/rsvp`)
+      .set('Cookie', b.cookie)
+      .set(OWNER_HEADER, b.id)
+      .send({ status: 'going' });
+    expect(named.status).toBeLessThan(300);
+    const bare = await request(app)
+      .post(`/api/game-nights/public/${token}/rsvp`)
+      .set('Cookie', a.cookie)
+      .send({ status: 'going' });
+    expect(bare.status).toBeLessThan(300);
+    expect(await rsvps(id)).toBe(before + 2);
+  });
+
+  it('reports, daily play and public feedback: a guest passes, a signed-in mismatch is refused', async () => {
+    const a = await makeUser('own_opt_a');
+    const b = await makeUser('own_opt_b');
+    const paths: Array<[string, object]> = [
+      ['/api/reports', { kind: 'bogus', targetId: 'x', reason: 'x' }],
+      ['/api/daily/play', {}],
+      ['/api/feedback/public/no-such-token', { text: 'hi' }],
+    ];
+    for (const [path, body] of paths) {
+      const guest = await request(app).post(path).set(OWNER_HEADER, a.id).send(body);
+      expect([path, guest.status === 412]).toEqual([path, false]);
+      const refused = await request(app)
+        .post(path)
+        .set('Cookie', b.cookie)
+        .set(OWNER_HEADER, a.id)
+        .send(body);
+      expect([path, refused.status, refused.body.code]).toEqual([path, 412, OWNER_MISMATCH_CODE]);
+      const matched = await request(app)
+        .post(path)
+        .set('Cookie', b.cookie)
+        .set(OWNER_HEADER, b.id)
+        .send(body);
+      expect([path, matched.status === 412]).toEqual([path, false]);
+      const bare = await request(app).post(path).set('Cookie', b.cookie).send(body);
+      expect([path, bare.status === 412]).toEqual([path, false]);
     }
   });
 });
