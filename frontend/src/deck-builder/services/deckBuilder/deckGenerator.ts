@@ -4114,6 +4114,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     swapCandidates,
     scryfallCardMap,
     repairAddedNames,
+    budgetCardCap: budgetTracker ? budgetTracker.relaxedCap(maxCardPrice) : null,
   });
   const fixupRepairs = fixupResult.fixupRepairs;
 

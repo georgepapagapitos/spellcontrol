@@ -222,6 +222,70 @@ describe('postGenFixupPhase', () => {
     expect(state.usedNames.has('Cheap Wipe')).toBe(true);
   });
 
+  // E1061: this pass runs before the budget convergence, which then cut what it
+  // seated: a $25 Yuriko got $82.92 of Cyclonic Rift, Lotus Petal and Mistblade
+  // Shinobi (78%) here, and the convergence traded each away again.
+  describe('under a deck budget', () => {
+    const build = (budgetCardCap: number | null | undefined, ignoreOwnedBudget = false) => {
+      const state = makeState();
+      const filler = scryfallCard('Filler');
+      const dear = scryfallCard('Cyclonic Rift', { cmc: 7, prices: { usd: '38.00' } });
+      const cheap = scryfallCard('Cheap Wipe', { cmc: 4, prices: { usd: '0.50' } });
+      roleMap['Cyclonic Rift'] = 'boardwipe';
+      roleMap['Cheap Wipe'] = 'boardwipe';
+      state.categories.creatures = [filler];
+      state.usedNames = new Set(['Filler']);
+      state.currentRoleCounts = { ramp: 0, removal: 0, boardwipe: 0, cardDraw: 0 };
+      if (ignoreOwnedBudget) {
+        // Owned cards the budget ignores: a partial build, so the unowned wipe is a candidate too.
+        state.cfg.collectionStrategy = 'partial';
+        state.cfg.ignoreOwnedBudget = true;
+        state.context.collectionNames = new Set(['Cyclonic Rift']);
+      }
+      state.edhrecData = {
+        cardlists: {
+          allNonLand: [
+            { name: 'Cyclonic Rift', inclusion: 90 },
+            { name: 'Cheap Wipe', inclusion: 60 },
+          ],
+        },
+      } as unknown as GenerationState['edhrecData'];
+      const result = postGenFixupPhase(state, {
+        roleTargets: { ramp: 0, removal: 0, boardwipe: 4, cardDraw: 0 },
+        swapCandidates: undefined,
+        scryfallCardMap: new Map([
+          ['Cyclonic Rift', dear],
+          ['Cheap Wipe', cheap],
+        ]),
+        repairAddedNames: new Set(),
+        budgetCardCap,
+      });
+      return { state, result };
+    };
+
+    it('seats the best card the budget can pay for, not the best card', () => {
+      const { state, result } = build(1.5);
+      expect(result.fixupSwaps).toBe(1);
+      expect(state.usedNames.has('Cyclonic Rift')).toBe(false);
+      expect(state.usedNames.has('Cheap Wipe')).toBe(true);
+    });
+
+    it('still seats the best card when the budget can pay for none of the role', () => {
+      const { state } = build(0.1);
+      expect(state.usedNames.has('Cyclonic Rift')).toBe(true);
+    });
+
+    it('seats the best card with no deck budget', () => {
+      const { state } = build(null);
+      expect(state.usedNames.has('Cyclonic Rift')).toBe(true);
+    });
+
+    it('prices an owned card the budget ignores as free', () => {
+      const { state } = build(1.5, true);
+      expect(state.usedNames.has('Cyclonic Rift')).toBe(true);
+    });
+  });
+
   it('never fires a role-deficit swap when every candidate violates the user caps', () => {
     const state = makeState();
     state.cfg.maxCmc = 3; // tinyLeaders-style cap

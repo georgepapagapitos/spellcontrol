@@ -7,15 +7,17 @@ import {
   isFreeInteraction,
   type RoleKey,
 } from '@/deck-builder/services/tagger/client';
-import { getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
+import { getCardPrice, getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
 import { type GenerationState, protectedMustIncludeNames } from './state';
 import { stampRoleSubtypes, routeCardByType } from '../categorize';
 import {
   constrainsToCollection,
   fitsSpellSlot,
+  isOwnedBudgetExempt,
   notInCollection,
   violatesUserCaps,
 } from '../deckFilters';
+import { parsePrice } from '../costAnalyzer';
 import { calculateCardPriority } from '../cardPicking';
 import { STAPLE_ROCK_NAMES } from './phaseStapleManaRocks';
 import { countedRoleOf } from '../commanderDeckAnalysis';
@@ -40,6 +42,12 @@ export interface PostGenFixupContext {
    *  last-in-array, i.e. the top eviction candidate by construction, so
    *  those adds need their own protection here on top of comboCardNames. */
   repairAddedNames: ReadonlySet<string>;
+  /** E1061: under a deck budget, the dearest card a gap-closing swap may seat
+   *  (BudgetTracker.relaxedCap, the cap the shortage fill uses). Null with no
+   *  deck budget. This pass runs before the budget convergence, which then
+   *  had to cut what it seated: $82.92 of Cyclonic Rift, Lotus Petal and
+   *  Mistblade Shinobi in a $25 Yuriko, a 78% card cut again for a 1.5% one. */
+  budgetCardCap?: number | null;
 }
 
 export interface PostGenFixupResult {
@@ -59,7 +67,7 @@ export function postGenFixupPhase(
   state: GenerationState,
   ctx: PostGenFixupContext
 ): PostGenFixupResult {
-  const { roleTargets, swapCandidates, scryfallCardMap, repairAddedNames } = ctx;
+  const { roleTargets, swapCandidates, scryfallCardMap, repairAddedNames, budgetCardCap } = ctx;
   let fixupSwaps = 0;
   const fixupRepairs: CoherenceRepair[] = [];
 
@@ -169,6 +177,15 @@ export function postGenFixupPhase(
   const ownedOnly = constrainsToCollection(collectionStrategy);
   const isOwnedCandidate = (name: string) => !ownedOnly || !notInCollection(name, collectionNames);
 
+  // Whether the deck budget can pay for the card: an owned card the budget
+  // ignores is free, and a card with no price is left to the caps above.
+  const withinBudgetCap = (card: ScryfallCard): boolean => {
+    if (budgetCardCap == null) return true;
+    if (isOwnedBudgetExempt(card.name, collectionNames, state.cfg.ignoreOwnedBudget)) return true;
+    const price = parsePrice(getCardPrice(card, state.cfg.currency));
+    return price == null || price <= budgetCardCap;
+  };
+
   // Helper: find best EDHREC candidate for a role that's already fetched.
   // E-arena-leak: this pass had NO price/rarity/CMC/Arena/legality gate at
   // all (LIVE-CONFIRMED: Massacre Wurm/Farewell/Blasphemous Act/Goblin
@@ -196,6 +213,11 @@ export function postGenFixupPhase(
           calculateCardPriority(b, state.cfg.brewLevel) -
           calculateCardPriority(a, state.cfg.brewLevel)
       );
+    // E1061: under a deck budget the card is one the budget can pay for. When no
+    // candidate of the role is, the best one still comes in and the budget
+    // convergence trades it, as before.
+    const affordable = candidates.filter((c) => withinBudgetCap(scryfallCardMap.get(c.name)!));
+    if (affordable.length > 0) candidates.splice(0, candidates.length, ...affordable);
     // E571: under its owned share, an owned candidate of the role wins a tie:
     // it is taken unless the best candidate is clearly better by the price bar.
     const ownedPick = share.short() ? candidates.find((c) => share.owned(c.name)) : undefined;
