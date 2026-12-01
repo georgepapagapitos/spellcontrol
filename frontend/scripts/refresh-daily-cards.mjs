@@ -25,7 +25,7 @@
 // Flags:
 //   --force   rebuild unconditionally, bypassing the age check and shrink guard
 
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { createGunzip } from 'node:zlib';
 import { createInterface } from 'node:readline';
 import { Readable } from 'node:stream';
@@ -243,6 +243,39 @@ export function buildNames(index, generatedAt) {
   return { version: 1, generatedAt, names };
 }
 
+/**
+ * Write every file or none. Bodies go to temp files beside their destinations first, so
+ * a failing disk or permission stops before any original is touched; then each temp is
+ * renamed into place, and a rename that fails puts back the ones already moved. A
+ * half-written set would pass the age check yet mix two generations of the snapshot, and
+ * the workflow's discard step only reverts a step that exits non-zero.
+ */
+export async function writeAllOrNothing(files) {
+  const tag = `.tmp-${process.pid}`;
+  const originals = await Promise.all(files.map((f) => readFile(f.path, 'utf8').catch(() => null)));
+  const done = [];
+  try {
+    for (const f of files) {
+      await mkdir(dirname(f.path), { recursive: true });
+      await writeFile(f.path + tag, f.body);
+    }
+    for (const [i, f] of files.entries()) {
+      await rename(f.path + tag, f.path);
+      done.push(i);
+    }
+  } catch (err) {
+    for (const i of done) {
+      if (originals[i] === null) await rm(files[i].path, { force: true }).catch(() => {});
+      else await writeFile(files[i].path, originals[i]).catch(() => {});
+    }
+    throw new WriteFailure(err.message);
+  } finally {
+    await Promise.all(files.map((f) => rm(f.path + tag, { force: true }).catch(() => {})));
+  }
+}
+
+class WriteFailure extends Error {}
+
 // ── network + files (not unit-tested) ────────────────────────────────────────
 
 async function bulkUri(type) {
@@ -324,16 +357,22 @@ async function main() {
       );
     }
     if (pool.length < 500) throw new Error(`answer pool is only ${pool.length} cards`);
-    await mkdir(backendDir, { recursive: true });
     const cardsBody = `${JSON.stringify(index)}\n`;
-    await writeFile(cardsDest, cardsBody);
-    await writeFile(poolDest, `${JSON.stringify(buildPoolFile(pool, generatedAt))}\n`);
-    await mkdir(dirname(namesDest), { recursive: true });
-    await writeFile(namesDest, `${JSON.stringify(buildNames(index, generatedAt))}\n`);
+    await writeAllOrNothing([
+      { path: cardsDest, body: cardsBody },
+      { path: poolDest, body: `${JSON.stringify(buildPoolFile(pool, generatedAt))}\n` },
+      { path: namesDest, body: `${JSON.stringify(buildNames(index, generatedAt))}\n` },
+    ]);
     console.log(
       `[daily] Wrote ${cardsDest} (${(cardsBody.length / 1048576).toFixed(2)} MB), ${poolDest} and ${namesDest}`
     );
   } catch (err) {
+    // A failed write is not a network problem: exit non-zero so the workflow discards
+    // the step. (--no-fetch returns before this try, so a build never reaches it.)
+    if (err instanceof WriteFailure) {
+      console.error(`[daily] Could not write the snapshots, originals kept: ${err.message}`);
+      process.exit(1);
+    }
     // A stale snapshot beats none: the committed copies keep working.
     if (have) {
       console.warn(`[daily] Refresh failed (${err.message}), keeping the existing snapshots`);
