@@ -55,6 +55,7 @@ import {
   setGameResultHidden,
   type GameResultEdit,
   fetchMyResults,
+  isPermanentRejection,
   postLocalResult,
   resultToRecord,
 } from '@/lib/play/game-results-client';
@@ -880,12 +881,6 @@ function signedIn(): boolean {
 function ownsDevice(): boolean {
   const id = useAuth.getState().user?.id;
   return signedIn() && !!id && settledOwner() === id && settledOwnerMayPost();
-}
-
-/** A 4xx other than 429 is a verdict, not a hiccup — retrying can't change it. */
-function isPermanentRejection(err: unknown): boolean {
-  const status = (err as { status?: number } | null)?.status;
-  return typeof status === 'number' && status >= 400 && status < 500 && status !== 429;
 }
 
 let flushInFlight: Promise<void> | null = null;

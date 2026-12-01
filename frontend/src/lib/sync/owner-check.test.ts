@@ -29,6 +29,8 @@ const server = vi.hoisted(() => ({
 
 const tabState = vi.hoisted(() => ({
   current: 0,
+  /** Each tab's own guarded fetch, as each real tab has its own window. */
+  fetches: [] as Array<typeof fetch>,
   stores: [] as Array<Record<string, Record<string, unknown>>>,
 }));
 
@@ -48,7 +50,7 @@ function reply(status: number, body: unknown): Response {
 async function fakeServer(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = new URL(String(input), 'http://localhost');
   const method = init?.method ?? 'GET';
-  const owner = ((init?.headers ?? {}) as Record<string, string>)['X-SpellControl-Owner'] ?? null;
+  const owner = new Headers(init?.headers).get('X-SpellControl-Owner');
   const n = ++server.fetches;
   await server.onWire?.(n);
   const answer = (status: number, body: unknown) => {
@@ -122,6 +124,14 @@ async function openTab(index: number) {
   const session = await import('./device-session');
   const { useToastsStore } = await import('@/store/toasts');
   sync._setAutoPushEnabledForTests(false);
+  // This tab's own owner guard, wrapped over the server.
+  const guard = await import('./owner-header');
+  globalThis.fetch = fakeServer as typeof fetch;
+  guard.installOwnerGuard();
+  tabState.fetches[index] = globalThis.fetch;
+  // Whichever tab is being driven sends the request.
+  globalThis.fetch = ((input, init) =>
+    tabState.fetches[tabState.current](input, init)) as typeof fetch;
   const as = () => {
     tabState.current = index;
     return sync;
@@ -167,7 +177,8 @@ beforeEach(async () => {
   vi.stubGlobal('indexedDB', new IDBFactory());
   // No message between tabs: a frozen or throttled tab hears nothing.
   vi.stubGlobal('BroadcastChannel', undefined);
-  vi.stubGlobal('fetch', vi.fn(fakeServer));
+  vi.stubGlobal('fetch', fakeServer);
+  tabState.fetches = [];
 });
 
 afterEach(async () => {
@@ -266,22 +277,30 @@ describe('a stale tab whose cookie changed hands mid-push', () => {
     expect(server.calls.filter((c) => c.method === 'POST').map((c) => c.status)).toEqual([412]);
   });
 
-  it('a pull refused as owner_mismatch applies nothing and keeps the cursor', async () => {
-    const [t1, t2] = await twoTabsAsA();
+  it('a pull answered owner_mismatch applies nothing and keeps the cursor', async () => {
+    // The cookie moves to B while the GET is on the wire, and nothing tells
+    // this tab (no message, no stamp change: only the server can). Its first
+    // push-time checks have long passed, so the 412 is all that stands between
+    // B's rows and this tab's stores.
+    const [t1] = await twoTabsAsA();
     const cursorKey = 'spellcontrol-sync-cursor';
-    await handOverToB(t2);
     seed('B', 'b-b1');
     const cursor = localStorage.getItem(cursorKey);
-    tabState.current = 0;
+    server.calls = [];
+    server.onWire = async () => {
+      server.onWire = null;
+      server.session = 'B';
+    };
     await t1.as().refreshNow();
     await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
-    const pulls = server.calls.filter((c) => c.method === 'GET' && c.owner === 'A');
-    expect(pulls.at(-1)?.status).toBe(412);
+    const pulls = server.calls.filter((c) => c.method === 'GET');
+    expect(pulls.map((c) => [c.owner, c.status])).toEqual([['A', 412]]);
     expect(t1.binders()).toEqual(['b-a1']);
-    expect((await t1.estore.getAllLive('binder')).map((r) => r.id)).not.toContain('b-b1');
+    expect((await t1.estore.getAllLive('binder')).map((r) => r.id)).toEqual(['b-a1']);
     expect(localStorage.getItem(cursorKey)).toBe(cursor);
     expect(t1.toasts()).toEqual([]);
     expect(t1.as().hasSyncError()).toBe(false);
+    expect(t1.session.isForeignSession()).toBe(true);
   });
 });
 

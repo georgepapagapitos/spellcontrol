@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { addToast } from '@/lib/overlays/toast-stack';
 import { genId } from '@/lib/util/id';
+import { isForeignSession } from '@/lib/sync/device-session';
 
 export type ToastTone = 'info' | 'success' | 'warn' | 'error';
 
@@ -38,6 +39,9 @@ export const useToastsStore = create<ToastsState>((set) => ({
   toasts: [],
   push: ({ message, tone = 'info', actionLabel, onAction, durationMs = 5000 }) => {
     const id = genId('toast');
+    // Another tab took the device over and this one is reloading: whatever it
+    // would say (a save failed, N cards removed) is about an account it no longer is.
+    if (isForeignSession()) return id;
     const toast: Toast = {
       id,
       message,

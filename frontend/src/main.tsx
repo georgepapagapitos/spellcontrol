@@ -71,10 +71,13 @@ import { registerPwa } from '@/lib/util/register-pwa';
 import { initKeyboardLayer } from '@/lib/util/keyboard';
 import { installErrorReporting, startVitals } from '@/lib/util/analytics';
 import { hasEverVisited } from '@/lib/home/first-run';
+import { installOwnerGuard } from '@/lib/sync/owner-header';
 
 // First, so an exception anywhere in the boot below is counted too.
 installErrorReporting();
 startVitals();
+// Before any request: every /api call names the account this tab acts for (E1126).
+installOwnerGuard();
 bootstrapTheme();
 bootstrapTypeSet();
 initKeyboardLayer();

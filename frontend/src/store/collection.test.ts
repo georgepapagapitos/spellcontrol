@@ -2300,3 +2300,40 @@ describe('importCards into a new binder', () => {
     expect(binder.tradeable).toBeUndefined();
   });
 });
+
+describe('deleteImports in a tab another tab took the device from (E1126)', () => {
+  const twoCards = () => ({
+    cards: [
+      enriched({ copyId: 'a', scryfallId: 'sfA', importId: 'imp1' }),
+      enriched({ copyId: 'b', scryfallId: 'sfB', importId: 'imp2' }),
+    ],
+    importHistory: [
+      { id: 'imp1', name: 'one', count: 1, format: '', addedAt: 1 },
+      { id: 'imp2', name: 'two', count: 1, format: '', addedAt: 2 },
+    ],
+    error: null,
+  });
+
+  it('says nothing when the save is refused: no "saved locally" error, no "Removed" toast', async () => {
+    const { _resetDeviceSessionForTests, markForeignSession } =
+      await import('@/lib/sync/device-session');
+    _resetDeviceSessionForTests(() => {});
+    useToastsStore.setState({ toasts: [] });
+    useCollectionStore.setState(twoCards());
+    vi.mocked(saveCollection).mockRejectedValueOnce(new Error('refused'));
+    markForeignSession();
+    await useCollectionStore.getState().deleteImports(['imp1']);
+    expect(useCollectionStore.getState().error).toBeNull();
+    expect(useToastsStore.getState().toasts).toEqual([]);
+    _resetDeviceSessionForTests(() => {});
+  });
+
+  it('still reports a refused save in a tab that holds the device', async () => {
+    useToastsStore.setState({ toasts: [] });
+    useCollectionStore.setState(twoCards());
+    vi.mocked(saveCollection).mockRejectedValueOnce(new Error('disk full'));
+    await useCollectionStore.getState().deleteImports(['imp1']);
+    expect(useCollectionStore.getState().error).toMatch(/couldn't be saved locally/);
+    expect(useToastsStore.getState().toasts.map((t) => t.message)).toEqual(['Removed 1 card']);
+  });
+});

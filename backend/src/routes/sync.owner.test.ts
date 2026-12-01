@@ -30,7 +30,9 @@ afterAll(async () => {
   if (cleanup) await cleanup();
 });
 
-async function makeUser(username: string): Promise<{ cookie: string; id: string }> {
+async function makeUser(
+  username: string
+): Promise<{ cookie: string; id: string; username: string }> {
   const reg = await request(app)
     .post('/api/auth/register')
     .send({ username, password: 'correct horse battery', email: `${username}@example.test` });
@@ -38,7 +40,11 @@ async function makeUser(username: string): Promise<{ cookie: string; id: string 
   const r = await pool.query<{ id: string }>(`SELECT id FROM users WHERE username = $1`, [
     username,
   ]);
-  return { cookie: extractSessionCookie(reg.headers['set-cookie'])!, id: r.rows[0].id };
+  return {
+    cookie: extractSessionCookie(reg.headers['set-cookie'])!,
+    id: r.rows[0].id,
+    username,
+  };
 }
 
 async function revSeq(): Promise<string> {
@@ -53,6 +59,9 @@ const rowCount = async (userId: string) =>
     (await pool.query(`SELECT count(*) FROM user_binders WHERE user_id = $1`, [userId])).rows[0]
       .count
   );
+
+const count = async (sql: string, args: unknown[]) =>
+  Number((await pool.query(sql, args)).rows[0].count);
 
 const upsert = { upserts: [{ kind: 'binder', id: 'b-1', data: { id: 'b-1', name: 'A binder' } }] };
 
@@ -157,34 +166,86 @@ describe('owner check on /api/sync', () => {
   });
 });
 
+/** A finished local game, valid as the client posts it (see game-results.local.test.ts). */
+function localGame(id: string) {
+  const endedAt = 20_000;
+  return {
+    id,
+    code: '',
+    mode: 'local',
+    status: 'finished',
+    hostUserId: null,
+    format: 'commander',
+    startingLife: 40,
+    commanderDamageEnabled: true,
+    poisonEnabled: false,
+    layout: 'pod',
+    tapOrientation: 'horizontal',
+    activeSeat: null,
+    startingSeat: 0,
+    designations: { monarch: null, initiative: null },
+    players: [0, 1].map((i) => ({
+      id: `local_${i}`,
+      userId: null,
+      seat: i,
+      name: `P${i}`,
+      deckId: null,
+      deckName: null,
+      commander: null,
+      partner: null,
+      colorIdentity: [],
+      panelColorKey: null,
+      life: 40,
+      poison: 0,
+      commanderDamage: {},
+      eliminated: false,
+      isHost: i === 0,
+      connected: true,
+    })),
+    events: [
+      { id: 'e1', ts: 1000, kind: 'start', actorSeat: null, targetSeat: null },
+      { id: 'e2', ts: endedAt, kind: 'end', actorSeat: null, targetSeat: 0 },
+    ],
+    winnerSeat: 0,
+    createdAt: 1000,
+    updatedAt: endedAt,
+    startedAt: 1000,
+    endedAt,
+    version: 3,
+  };
+}
+
 describe('owner check on POST /api/game-results', () => {
-  it('a game posted under another account is refused before it is read', async () => {
+  it('a valid game posted under another account is refused and recorded nowhere', async () => {
     const a = await makeUser('own_game_a');
     const b = await makeUser('own_game_b');
+    const game = localGame('game_stale_tab');
     const res = await request(app)
       .post('/api/game-results')
       .set('Cookie', b.cookie)
       .set(OWNER_HEADER, a.id)
-      .send({ game: { id: 'game_stale_tab' } });
+      .send({ game });
     expect(res.status).toBe(412);
     expect(res.body.code).toBe(OWNER_MISMATCH_CODE);
-    const stored = await pool.query(`SELECT 1 FROM game_results WHERE session_id = $1`, [
-      'game_stale_tab',
-    ]);
-    expect(stored.rowCount).toBe(0);
+    const rows = () => count(`SELECT count(*) FROM game_results WHERE session_id = $1`, [game.id]);
+    expect(await rows()).toBe(0);
+    // The same body with no header is recorded, so the zero above is the guard's doing.
+    const bare = await request(app)
+      .post('/api/game-results')
+      .set('Cookie', b.cookie)
+      .send({ game });
+    expect(bare.status).toBe(201);
+    expect(await rows()).toBe(1);
   });
 
-  it('a matching or absent owner reaches the handler (validation answers, not the guard)', async () => {
+  it('a matching owner is recorded', async () => {
     const a = await makeUser('own_game_ok');
-    const withOwner = await request(app)
+    const res = await request(app)
       .post('/api/game-results')
       .set('Cookie', a.cookie)
       .set(OWNER_HEADER, a.id)
-      .send({});
-    const without = await request(app).post('/api/game-results').set('Cookie', a.cookie).send({});
-    expect(withOwner.status).toBe(without.status);
-    expect(withOwner.status).not.toBe(412);
-    expect(withOwner.body.code).toBeUndefined();
+      .send({ game: localGame('game_named_owner') });
+    expect(res.status).toBe(201);
   });
 });
 
@@ -222,6 +283,234 @@ describe('owner check on the AI posts that carry a device-held deck or consent',
       else process.env.ANTHROPIC_API_KEY = prior.key;
       if (prior.pub === undefined) delete process.env.AI_PUBLIC;
       else process.env.AI_PUBLIC = prior.pub;
+    }
+  });
+});
+
+// ── The writes a stale tab would make as the wrong account ───────────────────
+// A tab showing account A, with account B's cookie. Each case refuses before
+// the handler, so nothing of B's changes; a request naming B (or naming no one)
+// still goes through, which is what keeps old bundles and sign-in flows working.
+
+const HASH = 'a'.repeat(64);
+const VOTE = {
+  deckId: 'deck-1',
+  deckHash: HASH,
+  estimatorVersion: 1,
+  estimatedBracket: 2,
+  signals: { softScore: 30, hardFloors: [], breakdown: { gameChangerCount: 0 } },
+  statedBracket: 3,
+  vote: 'disagree',
+  note: 'We play it at 3.',
+};
+const SOL_RING = {
+  oracleId: 'oracle-sol-ring',
+  name: 'Sol Ring',
+  quantity: 1,
+  copies: [{ scryfallId: 'scry-sol-ring-c21', finish: 'nonfoil', condition: 'NM' }],
+};
+const RHYSTIC = { oracleId: 'oracle-rhystic', name: 'Rhystic Study', quantity: 1, copies: [] };
+
+async function befriend(
+  a: { cookie: string; username: string },
+  b: { cookie: string; username: string }
+): Promise<void> {
+  await request(app)
+    .post('/api/friends/requests')
+    .set('Cookie', a.cookie)
+    .send({ username: b.username });
+  const auto = await request(app)
+    .post('/api/friends/requests')
+    .set('Cookie', b.cookie)
+    .send({ username: a.username });
+  expect(auto.body.friendStatus).toBe('friends');
+}
+
+async function userRow(id: string) {
+  const r = await pool.query(
+    `SELECT username, display_name, notify_email, collection_visibility FROM users WHERE id = $1`,
+    [id]
+  );
+  return r.rows[0] as
+    | {
+        username: string;
+        display_name: string | null;
+        notify_email: boolean;
+        collection_visibility: string;
+      }
+    | undefined;
+}
+
+describe('owner check on the other writes for the account', () => {
+  it('a bracket vote for another account is refused and stores nothing', async () => {
+    const a = await makeUser('own_vote_a');
+    const b = await makeUser('own_vote_b');
+    const res = await request(app)
+      .put('/api/bracket-votes')
+      .set('Cookie', b.cookie)
+      .set(OWNER_HEADER, a.id)
+      .send(VOTE);
+    expect(res.status).toBe(412);
+    expect(res.body.code).toBe(OWNER_MISMATCH_CODE);
+    expect(await count(`SELECT count(*) FROM bracket_votes WHERE user_id = $1`, [b.id])).toBe(0);
+    // Naming the right account, or no one, records the vote.
+    const named = await request(app)
+      .put('/api/bracket-votes')
+      .set('Cookie', b.cookie)
+      .set(OWNER_HEADER, b.id)
+      .send(VOTE);
+    expect(named.status).toBe(200);
+    const bare = await request(app).put('/api/bracket-votes').set('Cookie', b.cookie).send(VOTE);
+    expect(bare.status).toBe(200);
+  });
+
+  it('a trade offer and a counter composed for another account are refused', async () => {
+    const a = await makeUser('own_trade_a');
+    const b = await makeUser('own_trade_b');
+    await befriend(b, a);
+    const offer = { recipientId: a.id, give: [SOL_RING], receive: [RHYSTIC] };
+    const refused = await request(app)
+      .post('/api/trades')
+      .set('Cookie', b.cookie)
+      .set(OWNER_HEADER, a.id)
+      .send(offer);
+    expect(refused.status).toBe(412);
+    expect(refused.body.code).toBe(OWNER_MISMATCH_CODE);
+    const trades = () => count(`SELECT count(*) FROM trade_offers WHERE proposer_id = $1`, [b.id]);
+    expect(await trades()).toBe(0);
+    const made = await request(app)
+      .post('/api/trades')
+      .set('Cookie', b.cookie)
+      .set(OWNER_HEADER, b.id)
+      .send(offer);
+    expect(made.status).toBe(201);
+    expect(await trades()).toBe(1);
+
+    // A counter from a tab showing someone else leaves the original standing.
+    const counter = await request(app)
+      .post(`/api/trades/${made.body.offer.id}/counter`)
+      .set('Cookie', a.cookie)
+      .set(OWNER_HEADER, b.id)
+      .send({ give: [RHYSTIC], receive: [SOL_RING] });
+    expect(counter.status).toBe(412);
+    const status = await pool.query(`SELECT status FROM trade_offers WHERE id = $1`, [
+      made.body.offer.id,
+    ]);
+    expect(status.rows[0].status).toBe('proposed');
+  });
+
+  it('a collection share link is not minted for another account', async () => {
+    const a = await makeUser('own_share_a');
+    const b = await makeUser('own_share_b');
+    const res = await request(app)
+      .post('/api/shares')
+      .set('Cookie', b.cookie)
+      .set(OWNER_HEADER, a.id)
+      .send({ kind: 'collection', audience: 'link' });
+    expect(res.status).toBe(412);
+    const shares = () => count(`SELECT count(*) FROM shares WHERE user_id = $1`, [b.id]);
+    expect(await shares()).toBe(0);
+    const own = await request(app)
+      .post('/api/shares')
+      .set('Cookie', b.cookie)
+      .set(OWNER_HEADER, b.id)
+      .send({ kind: 'collection', audience: 'link' });
+    expect(own.status).toBe(201);
+    expect(await shares()).toBe(1);
+  });
+
+  it('account settings for another account change nothing', async () => {
+    const a = await makeUser('own_set_a');
+    const b = await makeUser('own_set_b');
+    const before = await userRow(b.id);
+    const attempts: Array<[string, string, object]> = [
+      ['patch', '/api/auth/me/collection-visibility', { visibility: 'private' }],
+      ['patch', '/api/auth/me/notify-email', { enabled: false }],
+      ['patch', '/api/auth/profile', { displayName: 'Mallory' }],
+      ['patch', '/api/auth/me/username', { username: 'own_set_renamed' }],
+      ['post', '/api/auth/me/password', { currentPassword: 'x', newPassword: 'y'.repeat(12) }],
+      ['delete', '/api/auth/me', {}],
+    ];
+    for (const [method, path, body] of attempts) {
+      const res = await (request(app) as unknown as Record<string, (p: string) => request.Test>)
+        [method](path)
+        .set('Cookie', b.cookie)
+        .set(OWNER_HEADER, a.id)
+        .send(body);
+      expect([path, res.status, res.body.code]).toEqual([path, 412, OWNER_MISMATCH_CODE]);
+    }
+    expect(await userRow(b.id)).toEqual(before);
+    // Still signed in as B, and the account still exists.
+    const me = await request(app).get('/api/auth/me').set('Cookie', b.cookie);
+    expect(me.status).toBe(200);
+  });
+
+  it('a legitimate username change still works with the owner named, and mints the new cookie', async () => {
+    const a = await makeUser('own_rename_a');
+    const res = await request(app)
+      .patch('/api/auth/me/username')
+      .set('Cookie', a.cookie)
+      .set(OWNER_HEADER, a.id)
+      .send({ username: 'own_rename_new' });
+    expect(res.status).toBe(200);
+    expect(res.body.user.username).toBe('own_rename_new');
+    // The session id is the same account's, so the next request naming it passes.
+    const cookie = extractSessionCookie(res.headers['set-cookie']) ?? a.cookie;
+    const next = await request(app)
+      .patch('/api/auth/me/notify-email')
+      .set('Cookie', cookie)
+      .set(OWNER_HEADER, a.id)
+      .send({ enabled: false });
+    expect(next.status).toBe(200);
+  });
+
+  it('account settings with the owner named, or no header, are accepted', async () => {
+    const a = await makeUser('own_ok_a');
+    const named = await request(app)
+      .patch('/api/auth/me/collection-visibility')
+      .set('Cookie', a.cookie)
+      .set(OWNER_HEADER, a.id)
+      .send({ visibility: 'friends' });
+    expect(named.status).toBe(200);
+    const bare = await request(app)
+      .patch('/api/auth/me/collection-visibility')
+      .set('Cookie', a.cookie)
+      .send({ visibility: 'private' });
+    expect(bare.status).toBe(200);
+    expect((await userRow(a.id))?.collection_visibility).toBe('private');
+  });
+
+  it('DELETE /api/auth/me deletes the account when the owner matches', async () => {
+    const a = await makeUser('own_del_a');
+    const res = await request(app)
+      .delete('/api/auth/me')
+      .set('Cookie', a.cookie)
+      .set(OWNER_HEADER, a.id);
+    expect(res.status).toBe(200);
+    expect(await userRow(a.id)).toBeUndefined();
+  });
+
+  it('the other account writes (friends, pods, follows, publish, discover, game nights, games, results, inbox) are refused', async () => {
+    const a = await makeUser('own_misc_a');
+    const b = await makeUser('own_misc_b');
+    const attempts: Array<[string, string]> = [
+      ['post', '/api/friends/requests'],
+      ['post', '/api/pods'],
+      ['post', `/api/follows/${a.username}`],
+      ['post', '/api/publications/decks/d-1'],
+      ['post', '/api/discover/decks/some-deck/like'],
+      ['post', '/api/game-nights'],
+      ['post', '/api/games'],
+      ['put', '/api/game-results/g-1/hidden'],
+      ['post', '/api/users/me/inbox-seen'],
+    ];
+    for (const [method, path] of attempts) {
+      const res = await (request(app) as unknown as Record<string, (p: string) => request.Test>)
+        [method](path)
+        .set('Cookie', b.cookie)
+        .set(OWNER_HEADER, a.id)
+        .send({});
+      expect([path, res.status, res.body.code]).toEqual([path, 412, OWNER_MISMATCH_CODE]);
     }
   });
 });

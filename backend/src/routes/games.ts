@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { Router, type Request, type Response } from 'express';
 import { and, desc, eq, gt, inArray, or, sql } from 'drizzle-orm';
 import { requireAuth, resolveDisplayLabel } from '../auth';
+import { requireOwner } from '../owner-guard';
 import { getDb, getPool } from '../db';
 import { gameSessions } from '../db/schema';
 import { listFriendIds } from '../friends/relations';
@@ -118,7 +119,7 @@ gamesRouter.get('/', readLimiter, requireAuth, async (req: Request, res: Respons
 });
 
 /** POST /api/games — create a new session (host). */
-gamesRouter.post('/', createLimiter, requireAuth, async (req: Request, res: Response) => {
+gamesRouter.post('/', createLimiter, requireOwner, async (req: Request, res: Response) => {
   const body = req.body as {
     format?: unknown;
     startingLife?: unknown;
@@ -288,7 +289,7 @@ gamesRouter.use(streamRouter);
 gamesRouter.use(tableRouter);
 
 /** POST /api/games/:code/join — claim a seat. */
-gamesRouter.post('/:code/join', writeLimiter, requireAuth, async (req: Request, res: Response) => {
+gamesRouter.post('/:code/join', writeLimiter, requireOwner, async (req: Request, res: Response) => {
   const code = String(req.params.code).toUpperCase();
   const body = req.body as {
     name?: unknown;
@@ -398,7 +399,7 @@ gamesRouter.post('/:code/join', writeLimiter, requireAuth, async (req: Request, 
 const MAX_PATCH_BATCH_BYTES = 32 * 1024;
 
 /** PATCH /api/games/:code — apply a batch of actions atomically. */
-gamesRouter.patch('/:code', writeLimiter, requireAuth, async (req: Request, res: Response) => {
+gamesRouter.patch('/:code', writeLimiter, requireOwner, async (req: Request, res: Response) => {
   const code = String(req.params.code).toUpperCase();
   const body = req.body as { actions?: unknown; baseVersion?: unknown };
   if (!Array.isArray(body.actions) || body.actions.length === 0) {
@@ -497,7 +498,7 @@ gamesRouter.patch('/:code', writeLimiter, requireAuth, async (req: Request, res:
   res.json({ game: next });
 });
 
-gamesRouter.post('/:code/discord', createLimiter, requireAuth, openDiscordTable);
+gamesRouter.post('/:code/discord', createLimiter, requireOwner, openDiscordTable);
 
 /**
  * POST /api/games/:code/leave — leave the game. In the lobby the seat goes;
@@ -514,53 +515,60 @@ gamesRouter.post('/:code/discord', createLimiter, requireAuth, openDiscordTable)
  * why that stealth matters); this route now matches them — there is nothing
  * to leave for a caller who never held a seat, so 404 is also just correct.
  */
-gamesRouter.post('/:code/leave', writeLimiter, requireAuth, async (req: Request, res: Response) => {
-  const code = String(req.params.code).toUpperCase();
-  const db = getDb();
-  const rows = await db.select().from(gameSessions).where(eq(gameSessions.code, code)).limit(1);
-  const row = rows[0];
-  if (!row) return res.status(404).json({ error: 'Game not found.' });
-  const current = row.state as GameState;
-  const me = current.players.find((p) => p.userId === req.user!.id);
-  if (!me) return res.status(404).json({ error: 'Game not found.' });
+gamesRouter.post(
+  '/:code/leave',
+  writeLimiter,
+  requireOwner,
+  async (req: Request, res: Response) => {
+    const code = String(req.params.code).toUpperCase();
+    const db = getDb();
+    const rows = await db.select().from(gameSessions).where(eq(gameSessions.code, code)).limit(1);
+    const row = rows[0];
+    if (!row) return res.status(404).json({ error: 'Game not found.' });
+    const current = row.state as GameState;
+    const me = current.players.find((p) => p.userId === req.user!.id);
+    if (!me) return res.status(404).json({ error: 'Game not found.' });
 
-  // E430: a host who leaves hands the table on rather than ending it for
-  // everyone, then leaves like anyone else. game-core picks the successor,
-  // so the Leave dialog names the same seat the server hands it to.
-  const successor = me.isHost ? nextHostSeat(current) : null;
-  let next =
-    successor !== null ? applyAction(current, { type: 'transfer-host', seat: successor }) : current;
-  next =
-    current.status === 'lobby'
-      ? applyAction(next, { type: 'remove-player', seat: me.seat })
-      : // Mid-game or finished: keep the seat so life totals are intact.
-        applyAction(next, { type: 'update-player', seat: me.seat, patch: { connected: false } });
+    // E430: a host who leaves hands the table on rather than ending it for
+    // everyone, then leaves like anyone else. game-core picks the successor,
+    // so the Leave dialog names the same seat the server hands it to.
+    const successor = me.isHost ? nextHostSeat(current) : null;
+    let next =
+      successor !== null
+        ? applyAction(current, { type: 'transfer-host', seat: successor })
+        : current;
+    next =
+      current.status === 'lobby'
+        ? applyAction(next, { type: 'remove-player', seat: me.seat })
+        : // Mid-game or finished: keep the seat so life totals are intact.
+          applyAction(next, { type: 'update-player', seat: me.seat, patch: { connected: false } });
 
-  // Nobody with an account is left at the table (a host with no successor,
-  // or the last one out): nothing can act on it any more, so it ends now
-  // rather than sitting until the 24h sweep.
-  if (
-    (me.isHost && successor === null) ||
-    !next.players.some((p) => p.userId !== null && p.connected)
-  ) {
-    await db.delete(gameSessions).where(eq(gameSessions.code, code));
-    broadcastGameDeleted(code);
-    return res.json({ deleted: true });
+    // Nobody with an account is left at the table (a host with no successor,
+    // or the last one out): nothing can act on it any more, so it ends now
+    // rather than sitting until the 24h sweep.
+    if (
+      (me.isHost && successor === null) ||
+      !next.players.some((p) => p.userId !== null && p.connected)
+    ) {
+      await db.delete(gameSessions).where(eq(gameSessions.code, code));
+      broadcastGameDeleted(code);
+      return res.json({ deleted: true });
+    }
+
+    await db
+      .update(gameSessions)
+      .set({
+        state: next,
+        status: next.status,
+        version: next.version,
+        updatedAt: next.updatedAt,
+        hostUserId: next.hostUserId ?? undefined,
+      })
+      .where(eq(gameSessions.code, code));
+    broadcastGameState(code, next);
+    res.json({ game: next });
   }
-
-  await db
-    .update(gameSessions)
-    .set({
-      state: next,
-      status: next.status,
-      version: next.version,
-      updatedAt: next.updatedAt,
-      hostUserId: next.hostUserId ?? undefined,
-    })
-    .where(eq(gameSessions.code, code));
-  broadcastGameState(code, next);
-  res.json({ game: next });
-});
+);
 
 /**
  * Whether `userId` may take the table over from an absent host (E451): seated
@@ -604,7 +612,7 @@ gamesRouter.get(
 gamesRouter.post(
   '/:code/claim-host',
   writeLimiter,
-  requireAuth,
+  requireOwner,
   async (req: Request, res: Response) => {
     const code = String(req.params.code).toUpperCase();
     const db = getDb();

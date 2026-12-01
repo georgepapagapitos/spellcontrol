@@ -2,13 +2,14 @@ import type { NextFunction, Request, Response } from 'express';
 import { requireAuth } from './auth';
 
 /**
- * Owner check for routes that take device-held account data (E1126).
+ * Owner check for routes that act for the signed-in account (E1126).
  *
  * The session cookie says WHO is signed in; it says nothing about whose data
- * the request carries. A tab that kept account A's rows in memory while another
- * tab signed in as B sends A's rows with B's cookie, and a cookie-only check
- * accepts them. The client names the account it believes it is acting for in
- * this header, and the guard refuses a request whose header names someone else.
+ * the request carries or which account the person meant to act on. A tab that
+ * kept account A's rows in memory while another tab signed in as B sends A's
+ * rows (or A's clicks) with B's cookie, and a cookie-only check accepts them.
+ * The client names the account it believes it is acting for in this header,
+ * and the guard refuses a request whose header names someone else.
  *
  * - A request with no header passes, exactly as before. Tabs still running a
  *   bundle from before this guard keep syncing, and so does a guest whose
@@ -17,17 +18,21 @@ import { requireAuth } from './auth';
  * - A mismatch is 412 with `code: 'owner_mismatch'`. Nothing else on these
  *   routes answers 412, and the client keys on the code, so it can never be
  *   read as an expired session (401) or the storage cap (413).
+ * - It checks identity only. A stale tab of the SAME account that signed out
+ *   and back in names the right id and is not caught.
  *
- * `ownerAuth` is `requireAuth` followed by the check, for a route that takes
- * device-held account data: mount it where `requireAuth` would go.
+ * `requireOwner` is `requireAuth` followed by the check: mount it where
+ * `requireAuth` would go on any route that writes for the account. The
+ * structural test in `owner-guard.test.ts` fails for a write route that still
+ * uses bare `requireAuth` without a stated reason.
  */
 export const OWNER_HEADER = 'x-spellcontrol-owner';
 export const OWNER_MISMATCH_CODE = 'owner_mismatch';
 
+/** Refuse a request whose named owner is not the authenticated user. */
 export function requireOwnerMatch(req: Request, res: Response, next: NextFunction): void {
-  const raw = req.headers[OWNER_HEADER];
-  const claimed = Array.isArray(raw) ? raw[0] : raw;
-  if (claimed === undefined || claimed === '' || claimed === req.user?.id) {
+  const claimed = req.get(OWNER_HEADER);
+  if (!claimed || claimed === req.user?.id) {
     next();
     return;
   }
@@ -38,9 +43,7 @@ export function requireOwnerMatch(req: Request, res: Response, next: NextFunctio
 }
 
 /** `requireAuth`, then the owner check, as one handler (so a route's own handler stays typed). */
-export async function ownerAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
-  await requireAuth(req, res, (err?: unknown) => {
-    if (err) next(err);
-    else requireOwnerMatch(req, res, next);
-  });
+export async function requireOwner(req: Request, res: Response, next: NextFunction): Promise<void> {
+  // requireAuth answers 401 itself, or calls next() with no argument.
+  await requireAuth(req, res, () => requireOwnerMatch(req, res, next));
 }

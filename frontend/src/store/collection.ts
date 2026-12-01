@@ -1,5 +1,6 @@
 import { logger } from '@/lib/util/logger';
 import { isApplyingServer } from '@/lib/sync/applying-server';
+import { isForeignSession } from '@/lib/sync/device-session';
 import { track } from '@/lib/util/analytics';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
@@ -837,10 +838,12 @@ export const useCollectionStore = create<CollectionState>()(
           }
         } catch (err) {
           logger.warn('[store] Failed to persist after deleteImports:', err);
-          set({
-            error:
-              "Cards removed in memory but couldn't be saved locally. They will reappear if you refresh the page.",
-          });
+          // A foreign tab (another tab took the device) writes nothing and reloads.
+          if (!isForeignSession())
+            set({
+              error:
+                "Cards removed in memory but couldn't be saved locally. They will reappear if you refresh the page.",
+            });
         }
         if (removedCount > 0) {
           toast.show({

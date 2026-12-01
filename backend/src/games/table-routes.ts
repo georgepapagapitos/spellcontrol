@@ -1,7 +1,8 @@
 import crypto from 'crypto';
 import { Router, type Request, type Response } from 'express';
 import { eq } from 'drizzle-orm';
-import { requireAuth } from '../auth';
+
+import { requireOwner } from '../owner-guard';
 import { getDb } from '../db';
 import { gameSessions } from '../db/schema';
 import { testAwareLimiter } from '../route-utils';
@@ -88,40 +89,45 @@ function isPlausibleBoard(body: unknown): body is Record<string, unknown> {
  * seat is silently overwritten, so a participant can never forge another
  * seat's board.
  */
-tableRouter.post('/:code/board', boardLimiter, requireAuth, async (req: Request, res: Response) => {
-  const code = String(req.params.code).toUpperCase();
-  const db = getDb();
-  const rows = await db.select().from(gameSessions).where(eq(gameSessions.code, code)).limit(1);
-  const row = rows[0];
-  if (!row) return res.status(404).json({ error: 'Game not found.' });
-  const state = row.state as GameState;
-  // Stealth 404, byte-identical to an unknown code — deliberately NOT a 403.
-  // Join codes are 4 chars (~1M of them), so a route that distinguishes
-  // "exists but isn't yours" from "no such code" lets one account sweep the
-  // space and enumerate every live session. Every sibling route returns this
-  // same 404 for exactly that reason (see the long comment on GET /:code); a
-  // 403 here would reopen the hole they all close.
-  const me = state.players.find((p) => p.userId === req.user!.id);
-  if (!me) return res.status(404).json({ error: 'Game not found.' });
+tableRouter.post(
+  '/:code/board',
+  boardLimiter,
+  requireOwner,
+  async (req: Request, res: Response) => {
+    const code = String(req.params.code).toUpperCase();
+    const db = getDb();
+    const rows = await db.select().from(gameSessions).where(eq(gameSessions.code, code)).limit(1);
+    const row = rows[0];
+    if (!row) return res.status(404).json({ error: 'Game not found.' });
+    const state = row.state as GameState;
+    // Stealth 404, byte-identical to an unknown code — deliberately NOT a 403.
+    // Join codes are 4 chars (~1M of them), so a route that distinguishes
+    // "exists but isn't yours" from "no such code" lets one account sweep the
+    // space and enumerate every live session. Every sibling route returns this
+    // same 404 for exactly that reason (see the long comment on GET /:code); a
+    // 403 here would reopen the hole they all close.
+    const me = state.players.find((p) => p.userId === req.user!.id);
+    if (!me) return res.status(404).json({ error: 'Game not found.' });
 
-  if (JSON.stringify(req.body ?? {}).length > MAX_BOARD_BYTES) {
-    return res.status(413).json({ error: 'Board payload too large.' });
-  }
-  if (!isPlausibleBoard(req.body)) {
-    return res.status(400).json({ error: 'Invalid board payload.' });
-  }
+    if (JSON.stringify(req.body ?? {}).length > MAX_BOARD_BYTES) {
+      return res.status(413).json({ error: 'Board payload too large.' });
+    }
+    if (!isPlausibleBoard(req.body)) {
+      return res.status(400).json({ error: 'Invalid board payload.' });
+    }
 
-  const board = { ...req.body, seat: me.seat };
-  let codeBoards = boards.get(code);
-  if (!codeBoards) {
-    codeBoards = new Map();
-    boards.set(code, codeBoards);
-  }
-  codeBoards.set(me.seat, board);
+    const board = { ...req.body, seat: me.seat };
+    let codeBoards = boards.get(code);
+    if (!codeBoards) {
+      codeBoards = new Map();
+      boards.set(code, codeBoards);
+    }
+    codeBoards.set(me.seat, board);
 
-  broadcastBoard(code, me.seat, board);
-  res.json({ ok: true });
-});
+    broadcastBoard(code, me.seat, board);
+    res.json({ ok: true });
+  }
+);
 
 // Emotes/rolls/points are bursty (a flurry after a big play) but still
 // human-paced, and chat is the one signal a player produces in a sustained
@@ -169,7 +175,7 @@ const signalLimiter = testAwareLimiter({ windowMs: 60_000, max: 180 });
 tableRouter.post(
   '/:code/signal',
   signalLimiter,
-  requireAuth,
+  requireOwner,
   async (req: Request, res: Response) => {
     const code = String(req.params.code).toUpperCase();
     const db = getDb();
@@ -384,7 +390,7 @@ function holdSummary(raw: unknown): string {
 tableRouter.post(
   '/:code/request',
   requestLimiter,
-  requireAuth,
+  requireOwner,
   async (req: Request, res: Response) => {
     const code = String(req.params.code).toUpperCase();
     const db = getDb();
@@ -491,7 +497,7 @@ tableRouter.post(
 tableRouter.post(
   '/:code/request/:id/respond',
   requestLimiter,
-  requireAuth,
+  requireOwner,
   async (req: Request, res: Response) => {
     const code = String(req.params.code).toUpperCase();
     const db = getDb();
@@ -551,7 +557,7 @@ tableRouter.post(
 tableRouter.post(
   '/:code/request/:id/cancel',
   requestLimiter,
-  requireAuth,
+  requireOwner,
   async (req: Request, res: Response) => {
     const code = String(req.params.code).toUpperCase();
     const db = getDb();

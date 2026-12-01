@@ -1,5 +1,5 @@
 import { apiUrl } from '@/lib/api/api-base';
-import { noteOwnerMismatchResponse, ownerHeaders } from '@/lib/sync/owner-header';
+import { isOwnerMismatchResponse, OwnerMismatchError } from '@/lib/sync/owner-header';
 import type { GameEvent, GameRecord, GameState, GameSummary } from '@spellcontrol/game-core';
 
 /** One friend's shared-game W/L, as returned by GET /api/game-results/leaderboard. */
@@ -253,15 +253,12 @@ export async function postLocalResult(game: GameState): Promise<PublicGameResult
   const res = await fetch(apiUrl('/api/game-results'), {
     method: 'POST',
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json', ...ownerHeaders() },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ game }),
   });
-  // A game from another account's session: this tab is foreign now. The error
-  // carries no status, so the caller keeps the game rather than dropping it as
-  // a refusal; nothing posts from a foreign tab again (E1126).
-  if (await noteOwnerMismatchResponse(res)) {
-    throw new Error('This tab was signed in as a different account.');
-  }
+  // A game from another account's session is not refused for what it holds: the
+  // tab is foreign (the owner guard saw to that) and the game stays on the device.
+  if (await isOwnerMismatchResponse(res)) throw new OwnerMismatchError();
   if (!res.ok) {
     const err = new Error(
       await readError(res, "Couldn't save the game to your record. Try again.")
@@ -273,6 +270,17 @@ export async function postLocalResult(game: GameState): Promise<PublicGameResult
   }
   const body = (await res.json()) as { result: PublicGameResult };
   return body.result;
+}
+
+/**
+ * A 4xx other than 429 is a verdict, not a hiccup: retrying can't change it, so
+ * the game waiting to post is dropped. Not the owner mismatch, which says
+ * nothing about the game (the class, not a status, is what exempts it).
+ */
+export function isPermanentRejection(err: unknown): boolean {
+  if (err instanceof OwnerMismatchError) return false;
+  const status = (err as { status?: number } | null)?.status;
+  return typeof status === 'number' && status >= 400 && status < 500 && status !== 429;
 }
 
 /** Remove a local game the caller recorded. Online rows can't be removed. */

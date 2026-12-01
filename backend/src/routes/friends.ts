@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { requireAuth, normalizeUsername, resolveDisplayLabel } from '../auth';
+import { requireOwner } from '../owner-guard';
 import { getDb, getPool } from '../db';
 import { users } from '../db/schema';
 import { and, eq } from 'drizzle-orm';
@@ -302,7 +303,7 @@ friendsRouter.get(
 // ────────────────────────────────────────────────
 friendsRouter.post(
   '/requests',
-  requireAuth,
+  requireOwner,
   friendWriteLimiter,
   async (req: Request, res: Response) => {
     const callerId = req.user!.id;
@@ -434,7 +435,7 @@ friendsRouter.post(
 // ────────────────────────────────────────────────
 friendsRouter.post(
   '/requests/:requesterId/accept',
-  requireAuth,
+  requireOwner,
   friendWriteLimiter,
   async (req: Request, res: Response) => {
     const callerId = req.user!.id;
@@ -483,7 +484,7 @@ friendsRouter.post(
 // ────────────────────────────────────────────────
 friendsRouter.post(
   '/requests/:requesterId/decline',
-  requireAuth,
+  requireOwner,
   friendWriteLimiter,
   async (req: Request, res: Response) => {
     const callerId = req.user!.id;
@@ -509,7 +510,7 @@ friendsRouter.post(
 // ────────────────────────────────────────────────
 friendsRouter.delete(
   '/requests/:addresseeId',
-  requireAuth,
+  requireOwner,
   friendWriteLimiter,
   async (req: Request, res: Response) => {
     const callerId = req.user!.id;
@@ -1164,7 +1165,7 @@ friendsRouter.get(
 // ────────────────────────────────────────────────
 friendsRouter.delete(
   '/:friendId',
-  requireAuth,
+  requireOwner,
   friendWriteLimiter,
   async (req: Request, res: Response) => {
     const callerId = req.user!.id;

@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { Router, type Request, type Response } from 'express';
 import { and, count, desc, eq } from 'drizzle-orm';
 import { optionalAuth, requireAuth, resolveDisplayLabel } from '../auth';
+import { requireOwner } from '../owner-guard';
 import { getDb } from '../db';
 import { deckFeedback } from '../db/schema';
 import { areFriends } from '../friends/relations';
@@ -224,7 +225,7 @@ feedbackRouter.get(
  */
 feedbackRouter.post(
   '/:id/suggestions/:suggestionId',
-  requireAuth,
+  requireOwner,
   actionLimiter,
   async (req: Request, res: Response) => {
     const id = readParam(req, 'id');
@@ -270,7 +271,7 @@ feedbackRouter.post(
 );
 
 /** Delete a feedback response (owner only). 404 if it isn't the caller's. */
-feedbackRouter.delete('/:id', requireAuth, actionLimiter, async (req: Request, res: Response) => {
+feedbackRouter.delete('/:id', requireOwner, actionLimiter, async (req: Request, res: Response) => {
   const id = readParam(req, 'id');
   const deleted = await getDb()
     .delete(deckFeedback)

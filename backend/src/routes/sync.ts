@@ -1,6 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { logger } from '../logger';
-import { ownerAuth } from '../owner-guard';
+import { requireOwner } from '../owner-guard';
 import { testAwareLimiter } from '../route-utils';
 import { getPool } from '../db';
 import { refreshDeckPublications } from '../publications/sync-hook';
@@ -230,7 +230,7 @@ function parseLimit(raw: unknown): number {
  * `rev > since`, ordered by `rev ASC` so the client can apply in order and
  * advance its cursor monotonically.
  */
-syncRouter.get('/', ownerAuth, syncLimiter, async (req: Request, res: Response) => {
+syncRouter.get('/', requireOwner, syncLimiter, async (req: Request, res: Response) => {
   const userId = req.user!.id;
   const since = parseSince(req.query.since);
   const limit = parseLimit(req.query.limit);
@@ -381,7 +381,7 @@ async function liveCountsByKind(userId: string): Promise<Record<Kind, number>> {
  * only row anyway — defensive, so a future upsert with the same id from a
  * peer can still observe the deletion.
  */
-syncRouter.post('/', ownerAuth, syncLimiter, async (req: Request, res: Response) => {
+syncRouter.post('/', requireOwner, syncLimiter, async (req: Request, res: Response) => {
   const userId = req.user!.id;
   const body = req.body as {
     upserts?: unknown;
@@ -795,7 +795,7 @@ syncRouter.post('/', ownerAuth, syncLimiter, async (req: Request, res: Response)
  * Binders, decks, games and cubes are deliberately untouched — this is the
  * collection, not the account.
  */
-syncRouter.post('/clear-collection', ownerAuth, syncLimiter, async (req, res) => {
+syncRouter.post('/clear-collection', requireOwner, syncLimiter, async (req, res) => {
   const userId = req.user!.id;
   const now = Date.now();
   const client = await getPool().connect();

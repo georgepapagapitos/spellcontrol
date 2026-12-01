@@ -1,5 +1,4 @@
 import { authedFetch, handleResponse } from '@/lib/api/fetch-utils';
-import { ownerHeaders } from '@/lib/sync/owner-header';
 import { readNdjson } from '@/lib/api/ndjson';
 import type { AiPriceCurrency, AiScope } from './ai-scope';
 import type { DeckAnalysisResult } from '@/lib/deck-analysis/deck-analysis';
@@ -239,7 +238,7 @@ export async function fetchReviewHistory(deckId: string): Promise<ReviewReading[
 export async function setAiOptIn(enabled: boolean): Promise<boolean> {
   const res = await authedFetch('/api/ai/opt-in', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...ownerHeaders() },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ enabled }),
   });
   const data = await handleResponse<{ optIn: boolean }>(res);
@@ -267,7 +266,7 @@ export async function requestDeckReview(
 ): Promise<DeckReviewResult> {
   const res = await authedFetch('/api/ai/deck-review', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...ownerHeaders() },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
     signal,
   });

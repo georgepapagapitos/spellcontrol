@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { normalizeUsername, requireAuth } from '../auth';
+import { requireOwner } from '../owner-guard';
 import { getPool } from '../db';
 import { testAwareLimiter } from '../route-utils';
 import { loadBrewerCards } from '../brewers/cards';
@@ -46,7 +47,7 @@ async function followerCount(userId: string): Promise<number> {
 followsRouter.post(
   '/:username',
   followLimiter,
-  requireAuth,
+  requireOwner,
   async (req: Request, res: Response) => {
     const target = await findTarget(req.params.username);
     if (!target) return res.status(404).json(USER_NOT_FOUND);
@@ -69,7 +70,7 @@ followsRouter.post(
 followsRouter.delete(
   '/:username',
   followLimiter,
-  requireAuth,
+  requireOwner,
   async (req: Request, res: Response) => {
     const target = await findTarget(req.params.username);
     if (!target) return res.status(404).json(USER_NOT_FOUND);

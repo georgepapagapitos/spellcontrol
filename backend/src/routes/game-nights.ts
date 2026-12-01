@@ -3,6 +3,7 @@ import { Router, type Request, type Response } from 'express';
 import { and, eq, isNull } from 'drizzle-orm';
 import { testAwareLimiter } from '../route-utils';
 import { optionalAuth, requireAuth, resolveDisplayLabel } from '../auth';
+import { requireOwner } from '../owner-guard';
 import { getDb, getPool } from '../db';
 import {
   gameNightInvites,
@@ -763,7 +764,7 @@ async function cleanInvitees(callerId: string, raw: unknown): Promise<string[] |
  * the host locks one in later. While polling, `startsAt` mirrors the latest
  * candidate so the upcoming-list and grace-window queries need no special case.
  */
-gameNightsRouter.post('/', requireAuth, hostWriteLimiter, async (req: Request, res: Response) => {
+gameNightsRouter.post('/', requireOwner, hostWriteLimiter, async (req: Request, res: Response) => {
   const body = req.body as Record<string, unknown>;
   const title = cleanRequired(body.title, TITLE_MAX);
   if (!title) {
@@ -985,7 +986,7 @@ gameNightsRouter.get('/', requireAuth, publicLimiter, async (req: Request, res: 
 /** Edit a night (host only): details and/or additional friend invites. */
 gameNightsRouter.patch(
   '/:id',
-  requireAuth,
+  requireOwner,
   hostWriteLimiter,
   async (req: Request, res: Response) => {
     const id = typeof req.params.id === 'string' ? req.params.id : '';
@@ -1098,7 +1099,7 @@ gameNightsRouter.patch(
  */
 gameNightsRouter.post(
   '/:id/lock',
-  requireAuth,
+  requireOwner,
   hostWriteLimiter,
   async (req: Request, res: Response) => {
     const id = typeof req.params.id === 'string' ? req.params.id : '';
@@ -1156,7 +1157,7 @@ gameNightsRouter.post(
  */
 gameNightsRouter.post(
   '/:id/poll',
-  requireAuth,
+  requireOwner,
   hostWriteLimiter,
   async (req: Request, res: Response) => {
     const id = typeof req.params.id === 'string' ? req.params.id : '';
@@ -1221,7 +1222,7 @@ gameNightsRouter.post(
  */
 gameNightsRouter.delete(
   '/series/:id',
-  requireAuth,
+  requireOwner,
   hostWriteLimiter,
   async (req: Request, res: Response) => {
     const id = typeof req.params.id === 'string' ? req.params.id : '';
@@ -1338,7 +1339,7 @@ gameNightsRouter.get(
  */
 gameNightsRouter.delete(
   '/:id/rsvps/:rsvpId',
-  requireAuth,
+  requireOwner,
   hostWriteLimiter,
   async (req: Request, res: Response) => {
     const id = typeof req.params.id === 'string' ? req.params.id : '';
@@ -1390,7 +1391,7 @@ gameNightsRouter.delete(
 /** Un-invite a friend who hasn't replied yet (host only), by username. */
 gameNightsRouter.delete(
   '/:id/invites/:username',
-  requireAuth,
+  requireOwner,
   hostWriteLimiter,
   async (req: Request, res: Response) => {
     const id = typeof req.params.id === 'string' ? req.params.id : '';
@@ -1427,7 +1428,7 @@ gameNightsRouter.delete(
  */
 gameNightsRouter.post(
   '/:id/guest-invites',
-  requireAuth,
+  requireOwner,
   hostWriteLimiter,
   async (req: Request, res: Response) => {
     const id = typeof req.params.id === 'string' ? req.params.id : '';
@@ -1475,7 +1476,7 @@ gameNightsRouter.post(
  */
 gameNightsRouter.delete(
   '/:id/guest-invites/:inviteId',
-  requireAuth,
+  requireOwner,
   hostWriteLimiter,
   async (req: Request, res: Response) => {
     const id = typeof req.params.id === 'string' ? req.params.id : '';
@@ -1504,7 +1505,7 @@ gameNightsRouter.delete(
 /** Unblock a previously-blocked account (host only), by username. */
 gameNightsRouter.delete(
   '/:id/blocks/:username',
-  requireAuth,
+  requireOwner,
   hostWriteLimiter,
   async (req: Request, res: Response) => {
     const id = typeof req.params.id === 'string' ? req.params.id : '';
@@ -1538,7 +1539,7 @@ gameNightsRouter.delete(
  */
 gameNightsRouter.delete(
   '/:id',
-  requireAuth,
+  requireOwner,
   hostWriteLimiter,
   async (req: Request, res: Response) => {
     const id = typeof req.params.id === 'string' ? req.params.id : '';

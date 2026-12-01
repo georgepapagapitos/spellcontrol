@@ -31,6 +31,12 @@ import { useToastsStore } from './toasts';
 import { _setAutoPushEnabledForTests, startSync, stopSyncAndWipeLocal } from '@/lib/sync';
 import * as estore from '@/lib/sync/entity-store';
 import { _resetDeviceSessionForTests, isForeignSession } from '@/lib/sync/device-session';
+import {
+  _resetOwnerGuardForTests,
+  installOwnerGuard,
+  OwnerMismatchError,
+} from '@/lib/sync/owner-header';
+import { isPermanentRejection } from '@/lib/play/game-results-client';
 
 const A = { id: 'user-a', username: 'a', role: 'user' as const };
 const WAITING = { id: 'g-offline', mode: 'local', players: [] } as unknown as GameState;
@@ -42,7 +48,7 @@ let posts: Array<{ owner: string | null; status: number }>;
 let reload: ReturnType<typeof vi.fn<() => void>>;
 
 function serverFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  const owner = ((init?.headers ?? {}) as Record<string, string>)['X-SpellControl-Owner'] ?? null;
+  const owner = new Headers(init?.headers).get('X-SpellControl-Owner');
   const json = (status: number, body: unknown) => {
     posts.push({ owner, status });
     return Promise.resolve(
@@ -81,6 +87,8 @@ beforeEach(async () => {
   reload = vi.fn<() => void>();
   _resetDeviceSessionForTests(reload);
   vi.stubGlobal('fetch', vi.fn(serverFetch));
+  _resetOwnerGuardForTests();
+  installOwnerGuard();
 });
 
 afterEach(() => {
@@ -121,5 +129,17 @@ describe('posting the games waiting on the device', () => {
     // Foreign: it never tries again.
     await usePlayStore.getState().flushPendingResults();
     expect(posts).toHaveLength(1);
+  });
+});
+
+describe('what counts as a refusal of a waiting game', () => {
+  it('an owner mismatch is never one, whatever else the error carries', () => {
+    const err = Object.assign(new OwnerMismatchError(), { status: 412 });
+    expect(isPermanentRejection(err)).toBe(false);
+    // ...while a 4xx of the game's own is, and a rate limit or a hiccup is not.
+    expect(isPermanentRejection(Object.assign(new Error('x'), { status: 400 }))).toBe(true);
+    expect(isPermanentRejection(Object.assign(new Error('x'), { status: 412 }))).toBe(true);
+    expect(isPermanentRejection(Object.assign(new Error('x'), { status: 429 }))).toBe(false);
+    expect(isPermanentRejection(new Error('offline'))).toBe(false);
   });
 });
