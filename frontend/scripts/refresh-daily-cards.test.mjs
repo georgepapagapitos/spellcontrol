@@ -1,6 +1,9 @@
 // Pure-part tests for refresh-daily-cards.mjs: no network, no fs writes.
 // Importing the module doesn't run main() (guarded by the isMain check).
 import { describe, it, expect } from 'vitest';
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   isPlayablePrinting,
   colorsOf,
@@ -12,6 +15,7 @@ import {
   buildPoolFile,
   buildNames,
   POOL_MAX_RANK,
+  writeAllOrNothing,
 } from './refresh-daily-cards.mjs';
 
 function printing(over = {}) {
@@ -241,5 +245,36 @@ describe('foldPrinting art URL', () => {
       printing({ image_uris: { art: `https://cards.scryfall.io/art/front/f/c/${ID}.webp?1` } })
     );
     expect(map.get('o-bolt').art).toBe(`https://cards.scryfall.io/art/front/f/c/${ID}.webp?1`);
+  });
+});
+
+describe('writeAllOrNothing', () => {
+  it('writes every file and leaves no temp files', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'daily-'));
+    await writeAllOrNothing([
+      { path: join(dir, 'a.json'), body: 'A' },
+      { path: join(dir, 'sub', 'b.json'), body: 'B' },
+    ]);
+    expect(readFileSync(join(dir, 'a.json'), 'utf8')).toBe('A');
+    expect(readFileSync(join(dir, 'sub', 'b.json'), 'utf8')).toBe('B');
+    expect(readdirSync(dir).sort()).toEqual(['a.json', 'sub']);
+  });
+
+  it('keeps every original when the last file cannot be written', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'daily-'));
+    writeFileSync(join(dir, 'a.json'), 'old-a');
+    writeFileSync(join(dir, 'b.json'), 'old-b');
+    // A directory where the third file belongs: its rename fails after the first two moved.
+    mkdirSync(join(dir, 'c.json', 'keep'), { recursive: true });
+    await expect(
+      writeAllOrNothing([
+        { path: join(dir, 'a.json'), body: 'new-a' },
+        { path: join(dir, 'b.json'), body: 'new-b' },
+        { path: join(dir, 'c.json'), body: 'new-c' },
+      ])
+    ).rejects.toThrow();
+    expect(readFileSync(join(dir, 'a.json'), 'utf8')).toBe('old-a');
+    expect(readFileSync(join(dir, 'b.json'), 'utf8')).toBe('old-b');
+    expect(readdirSync(dir).sort()).toEqual(['a.json', 'b.json', 'c.json']);
   });
 });

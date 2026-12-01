@@ -293,6 +293,7 @@ jobs:
           private-key: ${{ secrets.SCANNER_BOT_PRIVATE_KEY }}
 
       - name: Open a PR if anything changed
+        id: cpr
         uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
         with:
           token: ${{ steps.app-token.outputs.token }}
@@ -324,6 +325,20 @@ jobs:
 
             Nothing is blocked on merging this — `prebuild` passes `--no-fetch`, so builds use whatever snapshot is committed and never reach for the network. This just keeps the shipped data current.
 
+            Auto-merge is enabled on this PR: it squash-merges itself once the required CI checks go green. A refresher that failed has had its files reverted before this PR opened, so the diff holds only validated output; that run still ends red so the failure is seen.
+
+      # Same pattern and token as scanner-ingest.yml's "Enable auto-merge": the
+      # diff is machine-validated data and the required checks are the gate. A
+      # refresher that failed already had its files reverted by the discard step
+      # above, so arming is safe even on a run that ends red below. If main moves
+      # during CI the merge waits, and next Monday's run rebases this same branch.
+      - name: Enable auto-merge
+        if: steps.cpr.outputs.pull-request-number
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          PR_NUMBER: ${{ steps.cpr.outputs.pull-request-number }}
+        run: gh pr merge --auto --squash "$PR_NUMBER"
+
       # The job of a scheduled refresh is to leave every snapshot inside its
       # gate, so ending with one outside is a failure of this workflow whatever
       # the scripts decided to do about it. Deliberately last: a partial refresh
@@ -344,3 +359,21 @@ jobs:
         run: |
           echo "::error::These refresh steps failed, and their snapshots were left as committed: ${{ steps.discard.outputs.failed }}"
           exit 1
+
+      # A snapshot PR that has not merged in 7 days is stuck (red CI, a conflict,
+      # auto-merge disarmed). Runs after the PR step above so the PR is refreshed
+      # first; a red scheduled run is this repo's alert channel, as in
+      # uptime-heartbeat and nightly-journey. Age is from the PR's creation, which
+      # create-pull-request keeps when it updates the branch in place.
+      - name: Fail if a snapshot PR has been open over 7 days
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          stale=$(gh pr list --repo "$GITHUB_REPOSITORY" --head chore/refresh-build-snapshots --state open \
+            --json number,createdAt \
+            --jq '[.[] | select((now - (.createdAt | fromdateiso8601)) > 7*86400)] | map("#\(.number) (opened \(.createdAt))") | join(", ")')
+          if [ -n "$stale" ]; then
+            echo "::error::Snapshot refresh PR $stale has been open for more than 7 days. Check why it has not merged (failing checks, a conflict, or auto-merge not armed)."
+            exit 1
+          fi
