@@ -178,6 +178,10 @@ import { collectEarlyLiftSeeds, ensureLiftPools, getLiftIndex } from './deckGene
 import * as buildAround from './deckGeneration/buildAround';
 import { deckScorePhase } from './deckGeneration/phaseDeckScore';
 import { cardRelevancyPhase } from './deckGeneration/phaseCardRelevancy';
+import { type ComboSeedInput } from './deckGeneration/comboSeeding';
+import { boostManyCombos, MANY_COMBOS } from './deckGeneration/comboManyBoost';
+import { chooseSeeds, seedCompletionPhase } from './deckGeneration/phaseSeedCompletion';
+import { saltedPool } from './deckGeneration/saltPool';
 import { stapleManaRocksPhase, STAPLE_ROCK_NAMES } from './deckGeneration/phaseStapleManaRocks';
 import { guaranteeStaples } from './deckGeneration/phaseStapleGuarantee';
 import { finalStatsPhase } from './deckGeneration/phaseFinalStats';
@@ -1162,7 +1166,6 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     currentSubtypeCounts,
     staticComboBoosts,
     comboCardNames,
-    comboCards,
     gameChangerCount,
     mustIncludeNames,
     mustIncludeSources,
@@ -1223,6 +1226,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   if (partnerCommander) {
     markUsed(partnerCommander.name);
   }
+  const commanderNames = [commander.name, ...(partnerCommander ? [partnerCommander.name] : [])];
 
   // --- Phase A: Data Acquisition (skippable via generation cache) ---
   // See deckGeneration/dataAcquisition.ts for the cache-check/prefetch-battery
@@ -1230,77 +1234,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   const acquireDataResult = await acquireCommanderDataPhase(state);
   const { usingCache, cacheableIntegrityNotes } = acquireDataResult;
   const integrityNotes = acquireDataResult.integrityNotes;
-
-  // Build combo priority boost map + combo membership index for dynamic boosting
-  if (comboCountSetting > 0 && state.combos.length > 0) {
-    // Scale combo attempts by deck size (baseline: 99 cards → 1→2, 2→4, 3→7)
-    const sizeScale = Math.max(0.5, format / 99);
-    const comboSliceCount = Math.max(1, Math.round(comboCountSetting * 2.33 * sizeScale));
-
-    // Build inclusion index for this commander so we can prefer combos whose pieces
-    // actually appear in this commander's typical builds over globally-popular combos.
-    const comboInclusionIndex = new Map<string, number>();
-    if (state.edhrecData) {
-      for (const c of state.edhrecData.cardlists.allNonLand)
-        comboInclusionIndex.set(c.name, c.inclusion);
-    }
-
-    // Score each combo by: EDHREC rank (already sorted) + relevance to this commander.
-    // A combo where all pieces have 0% inclusion is deprioritized vs one with pieces
-    // that players of this commander actually run.
-    // At lower combo settings, require pieces to actually fit this commander's builds
-    // so we don't pull in random 2-card combos that aren't thematically relevant.
-    const comboInclusionFloor = comboCountSetting === 1 ? 25 : comboCountSetting === 2 ? 10 : 0;
-    const scoredCombos = state.combos
-      .filter((combo) => !combo.cards.some((c) => bannedCards.has(c.name)))
-      .map((combo) => {
-        const avgInclusion =
-          combo.cards.reduce((sum, c) => sum + (comboInclusionIndex.get(c.name) ?? 0), 0) /
-          combo.cards.length;
-        // Rank score: lower rank = better (invert so higher is better)
-        const rankScore = Math.max(0, 100 - combo.rank);
-        // Relevance score: average inclusion % of combo pieces for this commander
-        const relevanceScore = avgInclusion * 2;
-        // Fewer pieces = easier to assemble
-        const pieceBonus = combo.cards.length <= 2 ? 10 : 0;
-        return { combo, score: rankScore + relevanceScore + pieceBonus, avgInclusion };
-      })
-      .filter((s) => s.avgInclusion >= comboInclusionFloor)
-      .sort((a, b) => b.score - a.score);
-
-    const combosToAttempt = scoredCombos.slice(0, comboSliceCount).map((s) => s.combo);
-    logger.debug(
-      `[DeckGen] Combo selection (top ${comboSliceCount} of ${scoredCombos.length}):`,
-      scoredCombos.slice(0, comboSliceCount).map((s) => {
-        const avgIncl =
-          s.combo.cards.reduce((sum, c) => sum + (comboInclusionIndex.get(c.name) ?? 0), 0) /
-          s.combo.cards.length;
-        return `${s.combo.cards.map((c) => c.name).join(' + ')} (score=${s.score.toFixed(0)}, avgIncl=${avgIncl.toFixed(0)}%)`;
-      })
-    );
-    const staticBoost = 75 * comboCountSetting; // 1→75, 2→150, 3→225
-    for (const combo of combosToAttempt) {
-      const cardSet = new Set(combo.cards.map((c) => c.name));
-      comboCards.set(combo.comboId, cardSet);
-      for (const card of combo.cards) {
-        comboCardNames.add(card.name);
-        const existing = staticComboBoosts.get(card.name) ?? 0;
-        staticComboBoosts.set(card.name, existing + staticBoost);
-      }
-    }
-    // Log multi-combo enablers (cards in 2+ combos get disproportionately high boosts)
-    const multiComboCards = [...staticComboBoosts.entries()].filter(
-      ([, boost]) => boost > staticBoost
-    );
-    if (multiComboCards.length > 0) {
-      logger.debug(
-        `[DeckGen] Multi-combo enablers: ${multiComboCards.map(([name, boost]) => `${name} (${boost / staticBoost} combos, ${boost}pts)`).join(', ')}`
-      );
-    }
-    logger.debug(
-      `[DeckGen] Combo priority boost applied to ${staticComboBoosts.size} unique cards from top ${combosToAttempt.length} combos (static boost: ${staticBoost}pts)`
-    );
-  }
+  boostManyCombos(state, format, bannedCards); // "Many" only (comboManyBoost.ts)
 
   // Balanced roles tracking — declared at outer scope so return statement can access them
   let roleTargets: Record<RoleKey, number> | null = null;
@@ -1723,49 +1657,28 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
           const salt = saltFor(name);
           return salt !== undefined && salt > saltCap;
         };
-  if (state.edhrecData) {
-    if (saltTolerance !== 2) {
-      const filterFn = (card: EDHRECCard): boolean => !isSaltBlocked?.(card.name);
-      let trimmed = 0;
-      const filterList = (list: EDHRECCard[]): EDHRECCard[] => {
-        const next = list.filter(filterFn);
-        trimmed += list.length - next.length;
-        return next;
-      };
-      if (saltTolerance === 3) {
-        // Embrace salt: bump inclusion of salty cards so they sort higher.
-        // Bump scales with how salty the card is (cap at +60 for very salty).
-        for (const list of Object.values(state.edhrecData.cardlists)) {
-          for (const card of list) {
-            const salt = saltFor(card.name);
-            if (salt !== undefined && salt > 1.0) {
-              card.inclusion = (card.inclusion ?? 0) + Math.min(60, salt * 20);
-            }
-          }
-        }
-        logger.debug('[DeckGen] Salt tolerance "extra": boosting high-salt cards');
-      } else {
-        state.edhrecData.cardlists.creatures = filterList(state.edhrecData.cardlists.creatures);
-        state.edhrecData.cardlists.instants = filterList(state.edhrecData.cardlists.instants);
-        state.edhrecData.cardlists.sorceries = filterList(state.edhrecData.cardlists.sorceries);
-        state.edhrecData.cardlists.artifacts = filterList(state.edhrecData.cardlists.artifacts);
-        state.edhrecData.cardlists.enchantments = filterList(
-          state.edhrecData.cardlists.enchantments
-        );
-        state.edhrecData.cardlists.planeswalkers = filterList(
-          state.edhrecData.cardlists.planeswalkers
-        );
-        state.edhrecData.cardlists.lands = filterList(state.edhrecData.cardlists.lands);
-        state.edhrecData.cardlists.allNonLand = filterList(state.edhrecData.cardlists.allNonLand);
-        logger.debug(
-          `[DeckGen] Salt tolerance "${saltTolerance}" (cap ${saltCap}): trimmed ${trimmed} card slots`
-        );
-      }
-    }
-  }
-
-  // Populate generation cache after successful EDHREC fetch
+  // The generation cache keeps the page as fetched (E1128): the salt view below is
+  // per build, so a Regenerate at another salt setting reads the same page.
   populateGenerationCachePhase(state, { usingCache, cacheableIntegrityNotes });
+
+  // Combo seeding at Normal / A few extra (E1128) reads the loaded page as it is
+  // here, before the salt view, so a first build and a Regenerate seed the same
+  // combos (rules: comboSeeding.ts). Nothing before the picks reads it: the
+  // seeds are chosen and completed as the last composition step, below.
+  const seedInput: Omit<ComboSeedInput, 'pieceFeasible'> | null =
+    comboCountSetting > 0 && comboCountSetting < MANY_COMBOS
+      ? {
+          ...{ combos: state.combos, edhrecData: state.edhrecData, dataSource: state.dataSource },
+          ...{ gameChangerNames: state.gameChangerNames, maxGameChangers, commanderNames },
+          ...{ seatedNames: new Set(usedNames), bannedCards: new Set(bannedCards) },
+          ...{ comboCount: comboCountSetting, targetBracket, deckSize: format },
+        }
+      : null;
+  if (state.edhrecData) {
+    const salted = saltedPool(state.edhrecData, saltTolerance, saltFor, isSaltBlocked);
+    state.edhrecData = salted.page;
+    logger.debug(`[DeckGen] Salt tolerance ${saltTolerance}: trimmed ${salted.trimmed} card slots`);
+  }
 
   // Resolve pacing: user override > auto-detect from EDHREC stats > fallback
   if (!customization.tempoAutoDetect) {
@@ -3218,9 +3131,8 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   const landSqueezeDelta = Math.max(0, resolvedLandCount - typeTargetLandCount);
   // Detected-COMPLETE combo pieces earn the same COMBO_TRIM_BOOST protection
   // as EDHREC-boosted combo attempts. `comboCardNames` above is only the
-  // small top-N "attempted" combo list scored before any card was picked
-  // (bounded by comboSliceCount/comboInclusionFloor, further gated on
-  // edhrecData being present) — a combo can complete via unrelated picks
+  // "Many" setting's top-N boosted combo list, scored before any card was
+  // picked (comboManyBoost.ts) — a combo can complete via unrelated picks
   // (staple inclusion, lift, a Game Changer already in the pool) and never
   // appear there, leaving it invisible to this reconcile's and Smart Trim's
   // COMBO_TRIM_BOOST check (both read `comboCardNames`/`state.comboCardNames`
@@ -4535,6 +4447,36 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     lastResortSwaps: 0,
   });
   ({ detectedCombos, budgetRepairs, budgetConvergedSwaps, budgetResidualReason } = budgetTally);
+  // E1128: the seeds, chosen and completed as the last composition step
+  // (phaseSeedCompletion.ts). Their pieces come from a fetch of their own, with the
+  // batch fetch's filters, so no earlier pass reads a card only a seed asked for.
+  // A failed fetch skips seeding; the deck as built still ships.
+  const fetchSeedCards = async (names: string[]) => {
+    const fetched = await getCardsByNames(names, undefined, preferredSet, { arenaOnly });
+    if (preferredSet) for (const [n, c] of fetched) if (c.set !== preferredSet) fetched.delete(n);
+    await upgradeCardPrintings(fetched, scryfallQuery, true);
+    return fetched;
+  };
+  const chosen =
+    seedInput &&
+    (await chooseSeeds(state, seedInput, scryfallCardMap, fetchSeedCards, isSaltBlocked).catch(
+      (err: unknown) => {
+        logger.warn('[DeckGen] Combo seeding skipped: the seed pieces did not load', err);
+        return null;
+      }
+    ));
+  if (chosen) {
+    const seedResult = seedCompletionPhase(state, {
+      ...{ seedComboIds: chosen.seeds.map((s) => s.combo.comboId), detectedCombos },
+      ...{ seedCards: chosen.seedCards, budgetTracker, bracketGuard, isSaltBlocked },
+    });
+    detectedCombos = seedResult.detectedCombos;
+    coherenceRepairs.push(...seedResult.repairs);
+    comboBudgetSkipCount += seedResult.budgetSkipped;
+    comboAuditBracketBlockCount += seedResult.bracketBlocked;
+    if (budgetTracker && seedResult.budgetSkipped > 0)
+      budgetNote ??= `Some combo upgrades were skipped to honor your ${currency === 'EUR' ? '€' : '$'}${deckBudget} budget`;
+  }
   // Composed after the last pass that changes combo membership, so it
   // reconciles to the final deck by construction.
   const comboCompletionNotes = newlyCompletedComboNotes(state, detectedCombos);

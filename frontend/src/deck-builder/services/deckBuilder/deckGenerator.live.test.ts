@@ -106,6 +106,16 @@ vi.mock('./deckObjective/optimizerAsync', async (importOriginal) => {
     },
   };
 });
+// E1128: LIVE_GEN_BRACKET_TAGS=1 (or a path) answers the app's Spellbook bracket-tag
+// lookup (/api/combos/bracket-tags) from __fixtures__/live-bracket-tags.fixture.json,
+// refreshed from production by scripts/refresh-live-bracket-tags.mjs, so a panel's
+// bracket-targeted rows see the tags the app sees. Without it the lookup dies on
+// node's missing indexedDB and every combo stays untagged, as before.
+vi.mock('@/lib/offline', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/offline')>();
+  if (!process.env.LIVE_GEN_BRACKET_TAGS) return real;
+  return { ...real, offlineCombosCached: async () => false };
+});
 // The deck after each card-moving phase, so a card that differs between two
 // runs is attributed to the phase that first let them diverge (liveGenPhaseTrace.ts).
 vi.mock('./deckGeneration/phaseStapleManaRocks', async (importOriginal) => {
@@ -214,6 +224,19 @@ function edhrecFailure(url: string): Response | null {
   throw new TypeError('fetch failed');
 }
 if (HTTP_CACHE_DIR) mkdirSync(HTTP_CACHE_DIR, { recursive: true });
+const BRACKET_TAGS_ENV = process.env.LIVE_GEN_BRACKET_TAGS;
+const BRACKET_TAGS: Record<string, string | null> | undefined = BRACKET_TAGS_ENV
+  ? (
+      JSON.parse(
+        readFileSync(
+          BRACKET_TAGS_ENV === '1'
+            ? resolve(here, '__fixtures__', 'live-bracket-tags.fixture.json')
+            : resolve(BRACKET_TAGS_ENV),
+          'utf8'
+        )
+      ) as { tags: Record<string, string | null> }
+    ).tags
+  : undefined;
 
 // E122: env-gated owned-collection knob so the panel can A/B
 // collectionStrategy=prefer (and 'partial'/'available') against a real
@@ -426,6 +449,14 @@ beforeAll(async () => {
     }
     if (url.endsWith('/card-similar.json')) {
       return { ok: true, status: 200, json: async () => cardSimilarData } as Response;
+    }
+    const known = BRACKET_TAGS;
+    if (known && url.endsWith('/api/combos/bracket-tags')) {
+      const { ids } = JSON.parse(String(init?.body ?? '{}')) as { ids?: string[] };
+      const tags = Object.fromEntries(
+        (ids ?? []).filter((id) => id in known).map((id) => [id, known[id]])
+      );
+      return new Response(JSON.stringify({ tags }), { status: 200 });
     }
     const failed = edhrecFailure(url);
     if (failed) return failed;

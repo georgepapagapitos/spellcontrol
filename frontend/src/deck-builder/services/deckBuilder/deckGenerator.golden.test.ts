@@ -17,6 +17,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type {
   ScryfallCard,
   EDHRECCard,
+  EDHRECCombo,
   EDHRECCommanderData,
   EDHRECCommanderStats,
   Customization,
@@ -237,6 +238,56 @@ vi.mock('./targetCounts', async (orig) => {
   };
 });
 
+// E1128: switches seed selection off (same combo list, no seeds) for the
+// "a seed the build holds anyway changes nothing" guards.
+const seedOff = vi.hoisted(() => ({ value: false }));
+vi.mock('./deckGeneration/comboSeeding', async (orig) => {
+  const actual = await orig<typeof import('./deckGeneration/comboSeeding')>();
+  return {
+    ...actual,
+    selectSeedCombos: (...args: Parameters<typeof actual.selectSeedCombos>) =>
+      seedOff.value ? [] : actual.selectSeedCombos(...args),
+  };
+});
+// E1128: the order the passes run in, and the seed completion's own swaps.
+const passOrder = vi.hoisted(() => [] as string[]);
+const seedSwaps = vi.hoisted(() => [] as { cut: string; added: string; reason: string }[]);
+const seedRefusals = vi.hoisted(() => ({ budget: 0, bracket: 0 }));
+vi.mock('./deckGeneration/phaseComboAudit', async (orig) => {
+  const actual = await orig<typeof import('./deckGeneration/phaseComboAudit')>();
+  return {
+    ...actual,
+    comboIntegrityAuditPhase: (...args: Parameters<typeof actual.comboIntegrityAuditPhase>) => {
+      passOrder.push('combo-audit');
+      return actual.comboIntegrityAuditPhase(...args);
+    },
+  };
+});
+vi.mock('./deckGeneration/phaseSeedCompletion', async (orig) => {
+  const actual = await orig<typeof import('./deckGeneration/phaseSeedCompletion')>();
+  return {
+    ...actual,
+    seedCompletionPhase: (...args: Parameters<typeof actual.seedCompletionPhase>) => {
+      passOrder.push('seed-completion');
+      const result = actual.seedCompletionPhase(...args);
+      seedSwaps.push(...result.repairs);
+      seedRefusals.budget += result.budgetSkipped;
+      seedRefusals.bracket += result.bracketBlocked;
+      return result;
+    },
+  };
+});
+vi.mock('./deckGeneration/wholeDeckSearchStep', async (orig) => {
+  const actual = await orig<typeof import('./deckGeneration/wholeDeckSearchStep')>();
+  return {
+    ...actual,
+    run: (...args: Parameters<typeof actual.run>) => {
+      passOrder.push('whole-deck-search');
+      return actual.run(...args);
+    },
+  };
+});
+
 // Spies on applyLandSqueezeReconcile (E94 round 2) so a single test can
 // assert the EXACT ctx.wildcardCount deckGenerator.ts computes, without
 // having to reverse-engineer it from final deck composition — the cheapest
@@ -251,7 +302,12 @@ vi.mock('./deckGeneration/phaseLandSqueezeReconcile', async (orig) => {
 // checker in afterEach below, so the golden fixtures double as an always-on
 // invariant sweep. The wrapper calls the real generateDeck unchanged.
 const invariantRuns = vi.hoisted(
-  () => [] as Array<{ ctx: GenerationContext; deck: GeneratedDeck }>
+  () =>
+    [] as Array<{
+      ctx: GenerationContext;
+      deck: GeneratedDeck;
+      seedSwaps: { cut: string; added: string; reason: string }[];
+    }>
 );
 vi.mock('./deckGenerator', async (orig) => {
   const actual = await orig<typeof import('./deckGenerator')>();
@@ -260,14 +316,16 @@ vi.mock('./deckGenerator', async (orig) => {
     generateDeck: async (ctx: GenerationContext) => {
       // Snapshot the settings at call time: a test may mutate ctx afterward.
       const snapshot = { ...ctx, customization: { ...ctx.customization } };
+      const from = seedSwaps.length;
       const deck = await actual.generateDeck(ctx);
-      invariantRuns.push({ ctx: snapshot, deck });
+      invariantRuns.push({ ctx: snapshot, deck, seedSwaps: seedSwaps.slice(from) });
       return deck;
     },
   };
 });
 
 import { generateDeck, clearGenerationCache } from './deckGenerator';
+import comboFixture from './__fixtures__/combo-seeding.fixture.json';
 import type { GenerationContext } from './deckGeneration/state';
 import type { GeneratedDeck } from '@/deck-builder/types';
 import {
@@ -285,6 +343,7 @@ import {
   fetchCommanderData,
   fetchCommanderCombosRaw,
   fetchCardLiftPool,
+  fetchSaltIndex,
 } from '@/deck-builder/services/edhrec/client';
 import { generateLands } from './landGenerator';
 import { computeAutoLandCount, computeLandCountSizingAnchor } from './targetCounts';
@@ -376,7 +435,19 @@ const KNOWN_INVARIANT_FAILURES: Record<string, { checks: InvariantCheck[]; why: 
 afterEach(({ task }) => {
   const pinned = new Set(KNOWN_INVARIANT_FAILURES[task.name]?.checks ?? []);
   const fired = new Set<InvariantCheck>();
-  for (const { ctx, deck } of invariantRuns) {
+  for (const { ctx, deck, seedSwaps: swaps } of invariantRuns) {
+    // E1128: every disclosed seed completion ends with its whole combo in the deck.
+    const held = new Set(
+      Object.values(deck.categories)
+        .flat()
+        .flatMap((c) => [c.name, c.name.split(' // ')[0]])
+    );
+    for (const r of swaps) {
+      const pieces = r.reason.match(/Completes the (.+) combo/)![1].split(' + ');
+      const commander = deck.commander?.name;
+      const absent = pieces.filter((p) => !held.has(p) && p !== commander);
+      expect(absent, `${task.name}: seed completion "${r.added}" left pieces out`).toEqual([]);
+    }
     const hard = hardViolations(checkDeckInvariants(deck, ctx));
     for (const x of hard) fired.add(x.check);
     const unexpected = hard.filter((x) => !pinned.has(x.check));
@@ -1591,6 +1662,361 @@ describe('generateDeck — land-squeeze reconciliation (E88, iter-7 Slice B)', (
         expect.objectContaining({ squeezeDelta: 5, wildcardCount: 2 })
       );
     } finally {
+      clearGenerationCache();
+    }
+  });
+});
+
+describe('generateDeck — combo seeding (E1128)', () => {
+  // Real EDHREC data (combo-seeding.fixture.json's _source): Talrand's combo
+  // records and the pieces' rates on the commanders' pages, set into this file's
+  // mono-G universe. Its own cards are capped at 35% here so the deck holds
+  // non-staples a combo completion may replace (the real decks do).
+  const talrand = comboFixture.commanders['Talrand, Sky Summoner'];
+  const rate = (page: unknown, n: string) =>
+    (page as Record<string, { inclusion: number }>)[n].inclusion;
+  const comboOf = (a: string, b: string) =>
+    (talrand.combos as EDHRECCombo[]).find(
+      (c) =>
+        c.cards.length === 2 &&
+        c.cards.some((p) => p.name === a) &&
+        c.cards.some((p) => p.name === b)
+    )!;
+  const hullPair = comboOf('Hullbreaker Horror', 'Sol Ring');
+  const HULL = mkSC('Hullbreaker Horror', 'Creature — Kraken Horror', 7);
+  const SOL = mkSC('Sol Ring', 'Artifact', 1);
+  const row = (n: string, type: string, incl: number) => mkEC(n, type, incl);
+  const names = (d: GeneratedDeck) =>
+    Object.values(d.categories)
+      .flat()
+      .map((c) => c.name)
+      .sort();
+
+  /** Mocks the page (capped golden cards + `extra` rows), the combo list and the
+   *  card data for `cards`; returns the restore. */
+  function universe(
+    extra: {
+      creatures?: EDHRECCard[];
+      artifacts?: EDHRECCard[];
+      instants?: EDHRECCard[];
+      /** Rows in allNonLand only, like a card EDHREC first lists under "top cards". */
+      offList?: EDHRECCard[];
+    },
+    combos: EDHRECCombo[],
+    cards: ScryfallCard[]
+  ): () => void {
+    const realPage = vi.mocked(fetchCommanderData).getMockImplementation()!;
+    vi.mocked(fetchCommanderData).mockImplementation(async () => {
+      const p = edhrecData();
+      const cap = (l: EDHRECCard[]) =>
+        l.map((c) => ({ ...c, inclusion: Math.min(c.inclusion, 35) }));
+      const l = p.cardlists;
+      const creatures = [...cap(l.creatures), ...(extra.creatures ?? [])];
+      const artifacts = [...cap(l.artifacts), ...(extra.artifacts ?? [])];
+      const instants = [...cap(l.instants), ...(extra.instants ?? [])];
+      const sorceries = cap(l.sorceries);
+      const enchantments = cap(l.enchantments);
+      const planeswalkers = cap(l.planeswalkers);
+      return {
+        ...p,
+        cardlists: {
+          ...l,
+          creatures,
+          artifacts,
+          instants,
+          sorceries,
+          enchantments,
+          planeswalkers,
+          allNonLand: [
+            ...creatures,
+            ...instants,
+            ...sorceries,
+            ...artifacts,
+            ...enchantments,
+            ...planeswalkers,
+            ...(extra.offList ?? []),
+          ],
+        },
+      };
+    });
+    vi.mocked(fetchCommanderCombosRaw).mockResolvedValue(combos);
+    for (const c of cards) POOL.scMap.set(c.name, c);
+    return () => {
+      vi.mocked(fetchCommanderData).mockImplementation(realPage);
+      vi.mocked(fetchCommanderCombosRaw).mockResolvedValue([]);
+      for (const c of cards) POOL.scMap.delete(c.name);
+      clearGenerationCache();
+    };
+  }
+  const talrandRows = {
+    creatures: [row('Hullbreaker Horror', 'Creature', rate(talrand.page, 'Hullbreaker Horror'))],
+    artifacts: [row('Sol Ring', 'Artifact', rate(talrand.page, 'Sol Ring'))],
+  };
+
+  it('completes a seeded combo the picks left out, the same on a first build and a Regenerate', async () => {
+    // Hullbreaker Horror's 32% is below every capped fixture creature, so the
+    // picks leave it out and the combo audit swaps it in for the seed.
+    const restore = universe(talrandRows, [hullPair], [HULL, SOL]);
+    try {
+      const { deck: first, swaps } = await build(baseContext()); // fresh: fetches the page
+      const regen = await generateDeck(baseContext()); // generation-cache hit
+      expect(names(first)).toContain('Hullbreaker Horror');
+      expect(names(first)).toEqual(names(regen));
+      expect(swaps.map((r) => r.added)).toEqual(['Hullbreaker Horror']);
+      expectSeedsWhole(first, swaps);
+    } finally {
+      restore();
+    }
+  });
+
+  it('a seed boosts nothing before the picks: its piece arrives by a disclosed completion', async () => {
+    // The 2026-11-30 gate: a pre-pick boost reordered the later passes and that
+    // alone cost staples. Hullbreaker Horror (32%) now never wins a pick; it is
+    // the audit's swap after the picks, and the report says so.
+    const restore = universe(talrandRows, [hullPair], [HULL, SOL]);
+    try {
+      const deck = await generateDeck(baseContext());
+      const swaps = (deck.coherenceRepairs ?? []).filter((r) => r.reason.includes('Completes the'));
+      expect(swaps.map((r) => r.added)).toEqual(['Hullbreaker Horror']);
+      expect(swaps[0].reason).toContain('Hullbreaker Horror + Sol Ring');
+    } finally {
+      restore();
+    }
+  });
+
+  it('on a budget, a seed piece that would push the deck over it stays out', async () => {
+    // Seed completion is the last step, so nothing after it buys a piece back:
+    // the swap may not take the deck past its budget. $30 would ($86 deck here).
+    const pricey = { ...HULL, prices: { usd: '30.00' } };
+    const restore = universe(talrandRows, [hullPair], [pricey, SOL]);
+    try {
+      const ctx = baseContext();
+      ctx.customization = customization({ deckBudget: 100 });
+      const tight = await build(ctx);
+      expect(names(tight.deck)).not.toContain('Hullbreaker Horror');
+      // Refused by the completion's budget rule, not left out by chance.
+      expect(seedRefusals.budget).toBeGreaterThan(0);
+      expect(tight.deck.budgetNote ?? '').not.toBe('');
+      clearGenerationCache();
+      ctx.customization = customization({ deckBudget: 1000 });
+      expect(names((await build(ctx)).deck)).toContain('Hullbreaker Horror');
+      expect(seedRefusals.budget).toBe(0);
+    } finally {
+      restore();
+    }
+  });
+
+  it('Sol Ring never carries Hullbreaker Horror into a deck whose page lacks it, first build or Regenerate', async () => {
+    // Atraxa's page: Sol Ring at its real rate, no Hullbreaker Horror row. The
+    // old average, (rate + 0) / 2, cleared the 25% floor.
+    const atraxa = comboFixture.commanders["Atraxa, Praetors' Voice"];
+    expect((atraxa.page as Record<string, unknown>)['Hullbreaker Horror']).toBeUndefined();
+    const restore = universe(
+      { artifacts: [row('Sol Ring', 'Artifact', rate(atraxa.page, 'Sol Ring'))] },
+      [hullPair],
+      [HULL, SOL]
+    );
+    try {
+      for (const comboCount of [1, 2]) {
+        clearGenerationCache();
+        const ctx = () => ({ ...baseContext(), customization: customization({ comboCount }) });
+        for (const deck of [await generateDeck(ctx()), await generateDeck(ctx())])
+          expect(names(deck)).not.toContain('Hullbreaker Horror');
+      }
+    } finally {
+      restore();
+    }
+  });
+
+  it('a must-included piece over the price cap still counts: its partner comes in', async () => {
+    // Talrand's Dramatic Reversal + Isochron Scepter at their real rates. Isochron
+    // is a must-include over the $2 card cap; Dramatic Reversal (15%) is below
+    // every fixture instant, so only the seed puts it in the deck.
+    const combo = comboOf('Dramatic Reversal', 'Isochron Scepter');
+    const scepter = { ...mkSC('Isochron Scepter', 'Artifact', 2), prices: { usd: '10.00' } };
+    const reversal = mkSC('Dramatic Reversal', 'Instant', 2);
+    const restore = universe(
+      {
+        artifacts: [row('Isochron Scepter', 'Artifact', rate(talrand.page, 'Isochron Scepter'))],
+        instants: [row('Dramatic Reversal', 'Instant', rate(talrand.page, 'Dramatic Reversal'))],
+      },
+      [combo],
+      [scepter, reversal]
+    );
+    try {
+      const ctx = baseContext();
+      ctx.customization = customization({
+        comboCount: 2,
+        maxCardPrice: 2,
+        mustIncludeCards: ['Isochron Scepter'],
+      });
+      const deck = names(await generateDeck(ctx));
+      expect(deck).toContain('Isochron Scepter');
+      expect(deck).toContain('Dramatic Reversal');
+    } finally {
+      restore();
+    }
+  });
+
+  /** Builds a deck and returns it with the seed completion's own swaps. */
+  const build = async (ctx: ReturnType<typeof baseContext>) => {
+    seedRefusals.budget = 0;
+    const deck = await generateDeck(ctx);
+    return { deck, swaps: invariantRuns[invariantRuns.length - 1].seedSwaps };
+  };
+  /** Every seed completion swap left its whole combo in the final deck. */
+  const expectSeedsWhole = (deck: GeneratedDeck, swaps: typeof seedSwaps) => {
+    const held = new Set(names(deck));
+    for (const r of swaps) {
+      const m = r.reason.match(/Completes the (.+) combo/)!;
+      for (const piece of m[1].split(' + ')) expect(held, piece).toContain(piece);
+    }
+  };
+
+  it('seed completion runs after the whole-deck search: the last step that seats a card', async () => {
+    const restore = universe(talrandRows, [hullPair], [HULL, SOL]);
+    try {
+      passOrder.length = 0;
+      const { deck, swaps } = await build(baseContext());
+      expect(swaps).not.toEqual([]);
+      expectSeedsWhole(deck, swaps);
+      expect(passOrder).toContain('seed-completion');
+      expect(passOrder.lastIndexOf('whole-deck-search')).toBeLessThan(
+        passOrder.indexOf('seed-completion')
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  it('a seed the build holds whole on its own is left exactly as the plain build made it', async () => {
+    // Two of this universe's own creatures, both picked on their own rates.
+    const own: EDHRECCombo = {
+      ...hullPair,
+      comboId: 'e1128-own-pair',
+      cards: [
+        { name: 'Creature_1', id: 'c1' },
+        { name: 'Creature_2', id: 'c2' },
+      ],
+      cardCount: 2,
+    };
+    const restore = universe({}, [own], []);
+    try {
+      const seeded = await generateDeck(baseContext());
+      expect(names(seeded)).toEqual(expect.arrayContaining(['Creature_1', 'Creature_2']));
+      clearGenerationCache();
+      seedOff.value = true; // the same combo list, nothing seeded
+      const plain = await generateDeck(baseContext());
+      expect(names(seeded)).toEqual(names(plain));
+      expect(seeded.coherenceRepairs ?? []).toEqual(plain.coherenceRepairs ?? []);
+    } finally {
+      seedOff.value = false;
+      restore();
+    }
+  });
+
+  it('a seed is completed whole or not at all, on a budget the deck is already over', async () => {
+    const restore = universe(talrandRows, [hullPair], [HULL, SOL]);
+    try {
+      const completed: number[] = [];
+      for (const deckBudget of [60, 90, 100, 1000]) {
+        clearGenerationCache();
+        const ctx = baseContext();
+        ctx.customization = customization({ deckBudget });
+        const { deck, swaps } = await build(ctx);
+        expectSeedsWhole(deck, swaps);
+        if (swaps.length > 0) completed.push(deckBudget);
+        // A seed left out on a budget was refused by the budget rule.
+        else expect(seedRefusals.budget, `budget ${deckBudget}`).toBeGreaterThan(0);
+      }
+      // Not vacuous: the roomy budget completes the seed.
+      expect(completed).toContain(1000);
+    } finally {
+      restore();
+    }
+  });
+
+  it('a seed the deck never takes changes nothing: its pieces reach no earlier pass', async () => {
+    // Seed Piece P and Q sit on the page outside every type list, so the pool
+    // fetch never asks for them. The seed (P + Q + Creature_3) is refused: Q is
+    // over the rarity cap. P alone completes two near-misses the combo audit
+    // reads from the card map; it once came in through the seed's own fetch.
+    const p = mkSC('Seed Piece P', 'Sorcery', 2);
+    const q = { ...mkSC('Seed Piece Q', 'Sorcery', 3), rarity: 'mythic' };
+    const seed: EDHRECCombo = {
+      ...hullPair,
+      comboId: 'e1128-refused-seed',
+      cards: [
+        { name: 'Seed Piece P', id: 'p' },
+        { name: 'Seed Piece Q', id: 'q' },
+        { name: 'Creature_3', id: 'c3' },
+      ],
+      cardCount: 3,
+      rank: 0,
+    };
+    const nearMiss = (id: string, partner: string): EDHRECCombo => ({
+      ...hullPair,
+      comboId: id,
+      cards: [
+        { name: partner, id },
+        { name: 'Seed Piece P', id: 'p' },
+      ],
+      cardCount: 2,
+    });
+    const restore = universe(
+      { offList: [row('Seed Piece P', 'Unknown', 30), row('Seed Piece Q', 'Unknown', 30)] },
+      [seed, nearMiss('e1128-x1', 'Creature_1'), nearMiss('e1128-x2', 'Creature_2')],
+      [p, q]
+    );
+    const ctx = () => ({
+      ...baseContext(),
+      customization: customization({ comboCount: 1, targetBracket: 3, maxRarity: 'rare' }),
+    });
+    try {
+      const seeded = await generateDeck(ctx());
+      clearGenerationCache();
+      seedOff.value = true;
+      const plain = await generateDeck(ctx());
+      expect(names(seeded)).toEqual(names(plain));
+      expect(seeded.coherenceRepairs ?? []).toEqual(plain.coherenceRepairs ?? []);
+    } finally {
+      seedOff.value = false;
+      restore();
+    }
+  });
+
+  it('"Many" seats its combos through the picks, never a late swap', async () => {
+    // comboCount 3 keeps its pre-pick boost (comboManyBoost.ts): Hullbreaker
+    // Horror wins a pick, and the seed completion never runs.
+    const restore = universe(talrandRows, [hullPair], [HULL, SOL]);
+    try {
+      const ctx = baseContext();
+      ctx.customization = customization({ comboCount: 3 });
+      passOrder.length = 0;
+      const { deck } = await build(ctx);
+      expect(names(deck)).toContain('Hullbreaker Horror');
+      expect(passOrder).not.toContain('seed-completion');
+      expect((deck.coherenceRepairs ?? []).map((r) => r.added)).not.toContain('Hullbreaker Horror');
+    } finally {
+      restore();
+    }
+  });
+
+  it('salt "Extra" never edits the fetched page: a Regenerate reads the same rates', async () => {
+    // The bump used to land on the EDHREC client's own card objects, twice per
+    // build (type list + allNonLand), and stack on every build after.
+    const salty = POOL.cardlists.creatures[39];
+    const before = salty.inclusion;
+    vi.mocked(fetchSaltIndex).mockResolvedValue(new Map([[salty.name, 3]]));
+    try {
+      const ctx = () => ({ ...baseContext(), customization: customization({ saltTolerance: 3 }) });
+      const first = await generateDeck(ctx());
+      expect(salty.inclusion).toBe(before);
+      const regen = await generateDeck(ctx());
+      expect(salty.inclusion).toBe(before);
+      expect(names(regen)).toEqual(names(first));
+    } finally {
+      vi.mocked(fetchSaltIndex).mockResolvedValue(new Map());
       clearGenerationCache();
     }
   });
