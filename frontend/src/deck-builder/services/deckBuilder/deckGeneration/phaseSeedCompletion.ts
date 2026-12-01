@@ -55,9 +55,19 @@ import { evictionKeeper } from './evictionKeeper';
 import type { ComboAuditResult } from './phaseComboAudit';
 import { refreshComboCompleteness } from './phaseDetectCombos';
 import { STAPLE_ROCK_NAMES } from './phaseStapleManaRocks';
-import { markBanned, protectedMustIncludeNames, type GenerationState } from './state';
+import { markBanned, markUsed, protectedMustIncludeNames, type GenerationState } from './state';
+import {
+  comboSeedSliceCount,
+  scoreSeedCombos,
+  selectSeedCombos,
+  type ComboSeedInput,
+  type ScoredSeedCombo,
+} from './comboSeeding';
 
 const MAX_SEED_SWAPS = 4;
+/** Fallback combos fetched past the slot count each round, and the rounds allowed. */
+const SEED_FALLBACKS = 8;
+const MAX_FETCH_ROUNDS = 3;
 
 export interface SeedCompletionContext {
   /** The seeded combos, best first. */
@@ -101,6 +111,70 @@ export function seedPieceFits(
   return exceedsMaxPrice(card, cap, cfg.currency) ? 'over-cap' : 'fits';
 }
 
+/** Names of the cards a deck holds, commanders included, double-faced cards by
+ *  their front face too (a combo names one by its front face). Not `usedNames`:
+ *  Smart Trim and the land squeeze leave a cut card's name there on purpose. */
+export function deckNames(
+  state: GenerationState,
+  deck: Record<DeckCategory, ScryfallCard[]> = state.categories
+): Set<string> {
+  const { commander, partnerCommander } = state.context;
+  const cards = [
+    ...Object.values(deck).flat(),
+    commander,
+    ...(partnerCommander ? [partnerCommander] : []),
+  ];
+  return new Set(cards.flatMap((c) => [c.name, frontFaceName(c.name)]));
+}
+
+/**
+ * Chooses the seeds (comboSeeding.ts) and fetches only the pieces that choice can
+ * need, best-ranked combos first: the slot count plus SEED_FALLBACKS per round, at
+ * most MAX_FETCH_ROUNDS rounds (30 combos at "Normal", 39 at "A few extra").
+ * Selection walks combos in rank order and stops once the slots fill, so it reaches
+ * a combo past a round only when every earlier one was ruled out; another round
+ * then fetches the next block. The choice equals the one made with every piece
+ * fetched unless three rounds still leave a slot open. A piece the deck held and
+ * lost (in `usedNames`, no longer in the deck) is never taken: the build already
+ * cut it.
+ */
+export async function chooseSeeds(
+  state: GenerationState,
+  input: Omit<ComboSeedInput, 'pieceFeasible'>,
+  known: ReadonlyMap<string, ScryfallCard>,
+  fetchCards: (names: string[]) => Promise<Map<string, ScryfallCard>>,
+  isSaltBlocked?: (name: string) => boolean
+): Promise<{ seeds: ScoredSeedCombo[]; seedCards: Map<string, ScryfallCard> }> {
+  const ranked = scoreSeedCombos(input);
+  const slots = comboSeedSliceCount(input.comboCount, input.deckSize);
+  const live = deckNames(state);
+  const seedCards = new Map<string, ScryfallCard>();
+  const feasible = (n: string) =>
+    live.has(n) ||
+    (!state.usedNames.has(n) &&
+      seedPieceFits(state, n, seedCards.get(n), state.cfg.maxCardPrice, isSaltBlocked) === 'fits');
+  let seeds: ScoredSeedCombo[] = [];
+  let reach = 0;
+  for (let round = 0; round < MAX_FETCH_ROUNDS && reach < ranked.length; round++) {
+    const block = ranked.slice(reach, reach + slots + SEED_FALLBACKS);
+    reach += block.length;
+    const toFetch = new Set<string>();
+    for (const { combo } of block)
+      for (const { name } of combo.cards) {
+        if (seedCards.has(name) || live.has(name) || state.usedNames.has(name)) continue;
+        const card = known.get(name);
+        if (card) seedCards.set(name, card);
+        else toFetch.add(name);
+      }
+    if (toFetch.size > 0) for (const [n, c] of await fetchCards([...toFetch])) seedCards.set(n, c);
+    const reached = new Set(ranked.slice(0, reach).map((s) => s.combo.comboId));
+    const combos = input.combos.filter((c) => reached.has(c.comboId));
+    seeds = selectSeedCombos({ ...input, combos, pieceFeasible: feasible });
+    if (seeds.length >= slots) break;
+  }
+  return { seeds, seedCards };
+}
+
 export function seedCompletionPhase(
   state: GenerationState,
   ctx: SeedCompletionContext
@@ -140,18 +214,22 @@ export function seedCompletionPhase(
     .map((id) => detectedCombos!.find((d) => d.comboId === id))
     .filter((d): d is DetectedCombo => !!d);
   const seedPieces = new Set(seeds.flatMap((d) => d.cards));
-  const commanders = [commander, ...(partnerCommander ? [partnerCommander] : [])];
-  // Pieces of every combo the deck holds whole, read from the deck itself (a combo
-  // names a double-faced card by its front face).
+  // Pieces of every combo the deck holds whole, read from the deck itself.
   const wholeComboPieces = (deck: Categories) => {
-    const inDeck = new Set(
-      [...Object.values(deck).flat(), ...commanders].flatMap((c) => [c.name, frontFaceName(c.name)])
-    );
+    const inDeck = deckNames(state, deck);
     const whole = state.combos.filter((c) => c.cards.every((p) => inDeck.has(p.name)));
     return new Set(whole.flatMap((c) => c.cards.map((p) => p.name)));
   };
+  // The detected combos a deck holds whole, read from its cards (not stale flags).
+  const wholeIn = (deck: Categories) => {
+    const inDeck = deckNames(state, deck);
+    return detectedCombos!
+      .filter((d) => d.cards.every((n) => inDeck.has(n)))
+      .map((d) => ({ ...d, isComplete: true, missingCards: [] }));
+  };
 
-  // The card for a missing piece, or null when the deck can't take it.
+  // The card for a missing piece, or null when the deck can't take it. A name in
+  // `usedNames` but not in the deck was cut by the build: it is not taken back.
   function takeable(name: string): ScryfallCard | null {
     if (usedNames.has(name)) return null;
     const card = ctx.seedCards.get(name);
@@ -162,11 +240,15 @@ export function seedCompletionPhase(
   }
 
   // Plans one cut per add on a working copy, applying each swap before the next.
-  function planSwaps(adds: ScryfallCard[]): Swap[] | null {
+  // The keeper's blocked-add record is the plan's own until the plan commits.
+  function planSwaps(
+    adds: ScryfallCard[]
+  ): { plan: Swap[]; working: Categories; blocked: Set<string> } | null {
     const working = Object.fromEntries(
       Object.entries(categories).map(([cat, cards]) => [cat, [...cards]])
     ) as Categories;
-    const keeps = evictionKeeper({ ...state, categories: working });
+    const blocked = new Set<string>();
+    const keeps = evictionKeeper({ ...state, categories: working, keeperBlocked: blocked });
     const plan: Swap[] = [];
     for (const add of adds) {
       const counts = new Map<string, number>();
@@ -203,11 +285,11 @@ export function seedCompletionPhase(
       routeCardByType(add, working);
       plan.push({ add, cut, category });
     }
-    return plan;
+    return { plan, working, blocked };
   }
 
   // Whether the plan fits the Game Changer limit, the budget and the bracket.
-  function fits(plan: Swap[], dc: DetectedCombo): boolean {
+  function fits(plan: Swap[], after: Categories): boolean {
     const gcIn = plan.filter((p) => isGc(p.add.name)).length;
     if (gcIn > 0 && cfg.maxGameChangers !== Infinity) {
       const gcAfter =
@@ -225,12 +307,14 @@ export function seedCompletionPhase(
       }
     }
     if (typeof cfg.targetBracket === 'number') {
-      const names = held().map((c) => c.name);
-      const whole = detectedCombos!.filter((d) => d.isComplete);
-      const cuts = new Set(plan.map((p) => p.cut.name));
-      const after = [...names.filter((n) => !cuts.has(n)), ...plan.map((p) => p.add.name)];
-      const before = estimate(names, whole);
-      const next = estimate(after, [...whole, { ...dc, isComplete: true, missingCards: [] }]);
+      // Every combo the planned deck holds whole counts, not just this seed: a piece
+      // can complete another combo too.
+      const names = (deck: Categories) =>
+        Object.values(deck)
+          .flat()
+          .map((c) => c.name);
+      const before = estimate(names(categories), wholeIn(categories));
+      const next = estimate(names(after), wholeIn(after));
       if (next > cfg.targetBracket && next > before) {
         bracketBlocked++;
         return false;
@@ -250,12 +334,13 @@ export function seedCompletionPhase(
   function commit({ add, cut, category }: Swap): void {
     categories[category] = categories[category].filter((c) => c !== cut);
     usedNames.delete(cut.name);
+    usedNames.delete(frontFaceName(cut.name));
     const cutRole = getCardRole(cut.name);
     if (cutRole && state.currentRoleCounts[cutRole] > 0) state.currentRoleCounts[cutRole]--;
     markBanned(state, cut.name); // the disclosed cut stays cut
     stampRoleSubtypes(add);
     routeCardByType(add, categories);
-    usedNames.add(add.name);
+    markUsed(state, add.name);
     const addRole = getCardRole(add.name);
     if (addRole) state.currentRoleCounts[addRole] = (state.currentRoleCounts[addRole] ?? 0) + 1;
     if (!exempt(add.name)) budgetTracker?.deductCard(add);
@@ -264,13 +349,17 @@ export function seedCompletionPhase(
 
   let swaps = 0;
   for (const dc of seeds) {
-    if (dc.isComplete) continue;
-    const missing = dc.missingCards.filter((n) => !usedNames.has(n));
+    // What is missing, read from the deck as it now is (an earlier seed may have
+    // seated a shared piece).
+    const inDeck = deckNames(state);
+    const missing = dc.cards.filter((n) => !inDeck.has(n));
     if (missing.length === 0 || swaps + missing.length > MAX_SEED_SWAPS) continue;
     const adds = missing.map(takeable);
     if (adds.some((c) => !c)) continue;
-    const plan = planSwaps(adds as ScryfallCard[]);
-    if (!plan || !fits(plan, dc)) continue;
+    const planned = planSwaps(adds as ScryfallCard[]);
+    if (!planned || !fits(planned.plan, planned.working)) continue;
+    const { plan } = planned;
+    for (const n of planned.blocked) state.keeperBlocked.add(n);
     for (const swap of plan) {
       commit(swap);
       repairs.push({
@@ -280,8 +369,6 @@ export function seedCompletionPhase(
       });
     }
     swaps += plan.length;
-    dc.isComplete = true;
-    dc.missingCards = [];
   }
   // Near-misses and the report read the deck as it now is.
   if (swaps > 0) detectedCombos = refreshComboCompleteness(detectedCombos, state);

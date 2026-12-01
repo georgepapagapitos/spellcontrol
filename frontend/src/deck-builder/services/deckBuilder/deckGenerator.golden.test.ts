@@ -252,6 +252,7 @@ vi.mock('./deckGeneration/comboSeeding', async (orig) => {
 // E1128: the order the passes run in, and the seed completion's own swaps.
 const passOrder = vi.hoisted(() => [] as string[]);
 const seedSwaps = vi.hoisted(() => [] as { cut: string; added: string; reason: string }[]);
+const seedRefusals = vi.hoisted(() => ({ budget: 0, bracket: 0 }));
 vi.mock('./deckGeneration/phaseComboAudit', async (orig) => {
   const actual = await orig<typeof import('./deckGeneration/phaseComboAudit')>();
   return {
@@ -270,6 +271,8 @@ vi.mock('./deckGeneration/phaseSeedCompletion', async (orig) => {
       passOrder.push('seed-completion');
       const result = actual.seedCompletionPhase(...args);
       seedSwaps.push(...result.repairs);
+      seedRefusals.budget += result.budgetSkipped;
+      seedRefusals.bracket += result.bracketBlocked;
       return result;
     },
   };
@@ -299,7 +302,12 @@ vi.mock('./deckGeneration/phaseLandSqueezeReconcile', async (orig) => {
 // checker in afterEach below, so the golden fixtures double as an always-on
 // invariant sweep. The wrapper calls the real generateDeck unchanged.
 const invariantRuns = vi.hoisted(
-  () => [] as Array<{ ctx: GenerationContext; deck: GeneratedDeck }>
+  () =>
+    [] as Array<{
+      ctx: GenerationContext;
+      deck: GeneratedDeck;
+      seedSwaps: { cut: string; added: string; reason: string }[];
+    }>
 );
 vi.mock('./deckGenerator', async (orig) => {
   const actual = await orig<typeof import('./deckGenerator')>();
@@ -308,8 +316,9 @@ vi.mock('./deckGenerator', async (orig) => {
     generateDeck: async (ctx: GenerationContext) => {
       // Snapshot the settings at call time: a test may mutate ctx afterward.
       const snapshot = { ...ctx, customization: { ...ctx.customization } };
+      const from = seedSwaps.length;
       const deck = await actual.generateDeck(ctx);
-      invariantRuns.push({ ctx: snapshot, deck });
+      invariantRuns.push({ ctx: snapshot, deck, seedSwaps: seedSwaps.slice(from) });
       return deck;
     },
   };
@@ -426,7 +435,19 @@ const KNOWN_INVARIANT_FAILURES: Record<string, { checks: InvariantCheck[]; why: 
 afterEach(({ task }) => {
   const pinned = new Set(KNOWN_INVARIANT_FAILURES[task.name]?.checks ?? []);
   const fired = new Set<InvariantCheck>();
-  for (const { ctx, deck } of invariantRuns) {
+  for (const { ctx, deck, seedSwaps: swaps } of invariantRuns) {
+    // E1128: every disclosed seed completion ends with its whole combo in the deck.
+    const held = new Set(
+      Object.values(deck.categories)
+        .flat()
+        .flatMap((c) => [c.name, c.name.split(' // ')[0]])
+    );
+    for (const r of swaps) {
+      const pieces = r.reason.match(/Completes the (.+) combo/)![1].split(' + ');
+      const commander = deck.commander?.name;
+      const absent = pieces.filter((p) => !held.has(p) && p !== commander);
+      expect(absent, `${task.name}: seed completion "${r.added}" left pieces out`).toEqual([]);
+    }
     const hard = hardViolations(checkDeckInvariants(deck, ctx));
     for (const x of hard) fired.add(x.check);
     const unexpected = hard.filter((x) => !pinned.has(x.check));
@@ -1771,10 +1792,15 @@ describe('generateDeck — combo seeding (E1128)', () => {
     try {
       const ctx = baseContext();
       ctx.customization = customization({ deckBudget: 100 });
-      expect(names(await generateDeck(ctx))).not.toContain('Hullbreaker Horror');
+      const tight = await build(ctx);
+      expect(names(tight.deck)).not.toContain('Hullbreaker Horror');
+      // Refused by the completion's budget rule, not left out by chance.
+      expect(seedRefusals.budget).toBeGreaterThan(0);
+      expect(tight.deck.budgetNote ?? '').not.toBe('');
       clearGenerationCache();
       ctx.customization = customization({ deckBudget: 1000 });
-      expect(names(await generateDeck(ctx))).toContain('Hullbreaker Horror');
+      expect(names((await build(ctx)).deck)).toContain('Hullbreaker Horror');
+      expect(seedRefusals.budget).toBe(0);
     } finally {
       restore();
     }
@@ -1834,9 +1860,9 @@ describe('generateDeck — combo seeding (E1128)', () => {
 
   /** Builds a deck and returns it with the seed completion's own swaps. */
   const build = async (ctx: ReturnType<typeof baseContext>) => {
-    seedSwaps.length = 0;
+    seedRefusals.budget = 0;
     const deck = await generateDeck(ctx);
-    return { deck, swaps: [...seedSwaps] };
+    return { deck, swaps: invariantRuns[invariantRuns.length - 1].seedSwaps };
   };
   /** Every seed completion swap left its whole combo in the final deck. */
   const expectSeedsWhole = (deck: GeneratedDeck, swaps: typeof seedSwaps) => {
@@ -1900,6 +1926,8 @@ describe('generateDeck — combo seeding (E1128)', () => {
         const { deck, swaps } = await build(ctx);
         expectSeedsWhole(deck, swaps);
         if (swaps.length > 0) completed.push(deckBudget);
+        // A seed left out on a budget was refused by the budget rule.
+        else expect(seedRefusals.budget, `budget ${deckBudget}`).toBeGreaterThan(0);
       }
       // Not vacuous: the roomy budget completes the seed.
       expect(completed).toContain(1000);
@@ -1959,14 +1987,15 @@ describe('generateDeck — combo seeding (E1128)', () => {
 
   it('"Many" seats its combos through the picks, never a late swap', async () => {
     // comboCount 3 keeps its pre-pick boost (comboManyBoost.ts): Hullbreaker
-    // Horror wins a pick, and nothing is left for a completion to swap in.
+    // Horror wins a pick, and the seed completion never runs.
     const restore = universe(talrandRows, [hullPair], [HULL, SOL]);
     try {
       const ctx = baseContext();
       ctx.customization = customization({ comboCount: 3 });
-      const { deck, swaps } = await build(ctx);
+      passOrder.length = 0;
+      const { deck } = await build(ctx);
       expect(names(deck)).toContain('Hullbreaker Horror');
-      expect(swaps).toEqual([]);
+      expect(passOrder).not.toContain('seed-completion');
       expect((deck.coherenceRepairs ?? []).map((r) => r.added)).not.toContain('Hullbreaker Horror');
     } finally {
       restore();

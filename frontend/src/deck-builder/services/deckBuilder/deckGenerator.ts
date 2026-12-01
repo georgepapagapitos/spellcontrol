@@ -178,13 +178,9 @@ import { collectEarlyLiftSeeds, ensureLiftPools, getLiftIndex } from './deckGene
 import * as buildAround from './deckGeneration/buildAround';
 import { deckScorePhase } from './deckGeneration/phaseDeckScore';
 import { cardRelevancyPhase } from './deckGeneration/phaseCardRelevancy';
-import {
-  scoreSeedCombos,
-  selectSeedCombos,
-  type ComboSeedInput,
-} from './deckGeneration/comboSeeding';
+import { type ComboSeedInput } from './deckGeneration/comboSeeding';
 import { boostManyCombos, MANY_COMBOS } from './deckGeneration/comboManyBoost';
-import { seedCompletionPhase, seedPieceFits } from './deckGeneration/phaseSeedCompletion';
+import { chooseSeeds, seedCompletionPhase } from './deckGeneration/phaseSeedCompletion';
 import { saltedPool } from './deckGeneration/saltPool';
 import { stapleManaRocksPhase, STAPLE_ROCK_NAMES } from './deckGeneration/phaseStapleManaRocks';
 import { guaranteeStaples } from './deckGeneration/phaseStapleGuarantee';
@@ -4454,28 +4450,25 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   // E1128: the seeds, chosen and completed as the last composition step
   // (phaseSeedCompletion.ts). Their pieces come from a fetch of their own, with the
   // batch fetch's filters, so no earlier pass reads a card only a seed asked for.
-  if (seedInput) {
-    const seedCards = new Map<string, ScryfallCard>();
-    const toFetch = new Set<string>();
-    for (const { combo } of scoreSeedCombos(seedInput))
-      for (const { name } of combo.cards) {
-        const known = scryfallCardMap.get(name);
-        if (known) seedCards.set(name, known);
-        else if (!usedNames.has(name)) toFetch.add(name);
+  // A failed fetch skips seeding; the deck as built still ships.
+  const fetchSeedCards = async (names: string[]) => {
+    const fetched = await getCardsByNames(names, undefined, preferredSet, { arenaOnly });
+    if (preferredSet) for (const [n, c] of fetched) if (c.set !== preferredSet) fetched.delete(n);
+    await upgradeCardPrintings(fetched, scryfallQuery, true);
+    return fetched;
+  };
+  const chosen =
+    seedInput &&
+    (await chooseSeeds(state, seedInput, scryfallCardMap, fetchSeedCards, isSaltBlocked).catch(
+      (err: unknown) => {
+        logger.warn('[DeckGen] Combo seeding skipped: the seed pieces did not load', err);
+        return null;
       }
-    if (toFetch.size > 0) {
-      const fetched = await getCardsByNames([...toFetch], undefined, preferredSet, { arenaOnly });
-      if (preferredSet) for (const [n, c] of fetched) if (c.set !== preferredSet) fetched.delete(n);
-      await upgradeCardPrintings(fetched, scryfallQuery, true);
-      for (const [n, c] of fetched) seedCards.set(n, c);
-    }
-    const fits = (n: string) =>
-      usedNames.has(n) ||
-      seedPieceFits(state, n, seedCards.get(n), maxCardPrice, isSaltBlocked) === 'fits';
-    const seeds = selectSeedCombos({ ...seedInput, pieceFeasible: fits });
+    ));
+  if (chosen) {
     const seedResult = seedCompletionPhase(state, {
-      ...{ seedComboIds: seeds.map((s) => s.combo.comboId), detectedCombos, seedCards },
-      ...{ budgetTracker, bracketGuard, isSaltBlocked },
+      ...{ seedComboIds: chosen.seeds.map((s) => s.combo.comboId), detectedCombos },
+      ...{ seedCards: chosen.seedCards, budgetTracker, bracketGuard, isSaltBlocked },
     });
     detectedCombos = seedResult.detectedCombos;
     coherenceRepairs.push(...seedResult.repairs);
