@@ -84,6 +84,7 @@ import {
   handleResponse,
 } from '@/lib/api/fetch-utils';
 import { apiUrl } from '@/lib/api/api-base';
+import { ownerHeaders } from '@/lib/sync/owner-header';
 
 /**
  * Create a password account. The email is required by the server: password
@@ -551,7 +552,10 @@ export async function pullSync(
   const params = new URLSearchParams({ since: String(since) });
   if (typeof limit === 'number' && limit > 0) params.set('limit', String(limit));
   if (fresh) params.set('fresh', '1');
-  const res = await authedFetch(`/api/sync?${params.toString()}`, { method: 'GET' });
+  const res = await authedFetch(`/api/sync?${params.toString()}`, {
+    method: 'GET',
+    headers: ownerHeaders(),
+  });
   return handleResponse<SyncPullPage>(res);
 }
 
@@ -572,7 +576,10 @@ export async function clearCollectionSync(): Promise<{
   cleared: { card: number; import: number; list: number };
   cursor: number;
 }> {
-  const res = await authedFetch('/api/sync/clear-collection', { method: 'POST' });
+  const res = await authedFetch('/api/sync/clear-collection', {
+    method: 'POST',
+    headers: ownerHeaders(),
+  });
   return handleResponse<{
     cleared: { card: number; import: number; list: number };
     cursor: number;
@@ -586,7 +593,7 @@ export async function pushSync(input: {
 }): Promise<SyncPushResult> {
   const res = await authedFetch('/api/sync', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...ownerHeaders() },
     body: JSON.stringify(input),
   });
   return handleResponse<SyncPushResult>(res);

@@ -1,4 +1,5 @@
 import { apiUrl } from '@/lib/api/api-base';
+import { noteOwnerMismatchResponse, ownerHeaders } from '@/lib/sync/owner-header';
 import type { GameEvent, GameRecord, GameState, GameSummary } from '@spellcontrol/game-core';
 
 /** One friend's shared-game W/L, as returned by GET /api/game-results/leaderboard. */
@@ -252,9 +253,15 @@ export async function postLocalResult(game: GameState): Promise<PublicGameResult
   const res = await fetch(apiUrl('/api/game-results'), {
     method: 'POST',
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...ownerHeaders() },
     body: JSON.stringify({ game }),
   });
+  // A game from another account's session: this tab is foreign now. The error
+  // carries no status, so the caller keeps the game rather than dropping it as
+  // a refusal; nothing posts from a foreign tab again (E1126).
+  if (await noteOwnerMismatchResponse(res)) {
+    throw new Error('This tab was signed in as a different account.');
+  }
   if (!res.ok) {
     const err = new Error(
       await readError(res, "Couldn't save the game to your record. Try again.")

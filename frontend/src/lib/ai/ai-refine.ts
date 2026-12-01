@@ -1,4 +1,5 @@
 import { authedFetch, handleResponse } from '@/lib/api/fetch-utils';
+import { ownerHeaders } from '@/lib/sync/owner-header';
 import { readNdjson } from '@/lib/api/ndjson';
 import type { AiAnalysisPayload } from './ai-review';
 import type { AiPriceCurrency, AiScope } from './ai-scope';
@@ -73,7 +74,7 @@ export async function requestDeckRefine(
 ): Promise<DeckRefineResult> {
   const res = await authedFetch('/api/ai/deck-refine', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...ownerHeaders() },
     body: JSON.stringify(payload),
     signal,
   });

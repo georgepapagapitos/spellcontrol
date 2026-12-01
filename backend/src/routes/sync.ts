@@ -1,6 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { logger } from '../logger';
-import { requireAuth } from '../auth';
+import { ownerAuth } from '../owner-guard';
 import { testAwareLimiter } from '../route-utils';
 import { getPool } from '../db';
 import { refreshDeckPublications } from '../publications/sync-hook';
@@ -35,6 +35,11 @@ const syncLimiter = testAwareLimiter({ windowMs: 60_000, max: 600 });
  * No `baseVersion`, no 409 (HTTP always 200). Last-write-wins per row for
  * every kind except decks, which use per-row optimistic concurrency via
  * `clientRev`: a stale write is rejected in-band and returned in `conflicts[]`.
+ *
+ * Owner check (E1126): a request may name the account the client believes it is
+ * acting for in `X-SpellControl-Owner`; a mismatch with the session is 412
+ * `owner_mismatch` and nothing is read or written (owner-guard.ts). No header is
+ * accepted, so older bundles keep syncing.
  *
  * Deleting an import cascades to all `user_cards` rows with that `import_id`
  * inside the same transaction — each cascaded card gets its own tombstone row
@@ -225,7 +230,7 @@ function parseLimit(raw: unknown): number {
  * `rev > since`, ordered by `rev ASC` so the client can apply in order and
  * advance its cursor monotonically.
  */
-syncRouter.get('/', requireAuth, syncLimiter, async (req: Request, res: Response) => {
+syncRouter.get('/', ownerAuth, syncLimiter, async (req: Request, res: Response) => {
   const userId = req.user!.id;
   const since = parseSince(req.query.since);
   const limit = parseLimit(req.query.limit);
@@ -376,7 +381,7 @@ async function liveCountsByKind(userId: string): Promise<Record<Kind, number>> {
  * only row anyway — defensive, so a future upsert with the same id from a
  * peer can still observe the deletion.
  */
-syncRouter.post('/', requireAuth, syncLimiter, async (req: Request, res: Response) => {
+syncRouter.post('/', ownerAuth, syncLimiter, async (req: Request, res: Response) => {
   const userId = req.user!.id;
   const body = req.body as {
     upserts?: unknown;
@@ -790,7 +795,7 @@ syncRouter.post('/', requireAuth, syncLimiter, async (req: Request, res: Respons
  * Binders, decks, games and cubes are deliberately untouched — this is the
  * collection, not the account.
  */
-syncRouter.post('/clear-collection', requireAuth, syncLimiter, async (req, res) => {
+syncRouter.post('/clear-collection', ownerAuth, syncLimiter, async (req, res) => {
   const userId = req.user!.id;
   const now = Date.now();
   const client = await getPool().connect();

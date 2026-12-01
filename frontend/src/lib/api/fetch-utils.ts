@@ -1,5 +1,6 @@
 import { apiUrl } from './api-base';
 import { logger } from '@/lib/util/logger';
+import { noteOwnerMismatch } from '@/lib/sync/owner-header';
 
 /** `fetch` against the backend with cookie auth. Resolves the path via `apiUrl`. */
 export function authedFetch(url: string, init?: RequestInit): Promise<Response> {
@@ -78,11 +79,13 @@ export function describeHttpFailure(status: number): string {
 export async function handleResponse<T>(response: Response): Promise<T> {
   if (!response.ok) {
     let msg = describeHttpFailure(response.status);
+    let code: unknown;
     try {
       const body = await response.text();
       try {
         const err = JSON.parse(body);
         if (typeof err?.error === 'string' && err.error) msg = err.error;
+        code = err?.code;
       } catch {
         // A short plain-text body from our own server is authored copy; an
         // HTML error page from a proxy is not, and neither is a bare status.
@@ -93,6 +96,9 @@ export async function handleResponse<T>(response: Response): Promise<T> {
       /* ignore */
     }
     logger.warn(`[api] ${response.status} ${response.url || ''}`.trim(), msg);
+    // The server says this tab's account is not the one signed in (E1126): the
+    // tab is foreign now, and the drivers stop on that without reporting it.
+    noteOwnerMismatch(response.status, code);
     const e = new Error(msg) as Error & { status?: number };
     e.status = response.status;
     throw e;

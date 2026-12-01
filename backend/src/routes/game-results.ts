@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { requireAuth } from '../auth';
+import { ownerAuth } from '../owner-guard';
 import { getPool } from '../db';
 import { testAwareLimiter } from '../route-utils';
 import { areFriends, listFriendIds } from '../friends/relations';
@@ -112,7 +113,7 @@ async function friendIdsOf(userId: string): Promise<Set<string>> {
 // response returns the existing row; a different account claiming the same
 // id is a 409.
 // ────────────────────────────────────────────────
-gameResultsRouter.post('/', requireAuth, writeLimiter, async (req: Request, res: Response) => {
+gameResultsRouter.post('/', ownerAuth, writeLimiter, async (req: Request, res: Response) => {
   const callerId = req.user!.id;
   if (JSON.stringify(req.body ?? null).length > MAX_LOCAL_RESULT_BYTES) {
     return res.status(413).json({ error: 'That game is too large to record.' });
