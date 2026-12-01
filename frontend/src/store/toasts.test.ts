@@ -96,3 +96,17 @@ describe('useToastsStore', () => {
     }
   });
 });
+
+describe('a foreign tab (E1126)', () => {
+  it('raises no toast: another tab took the device and this one is reloading', async () => {
+    const { _resetDeviceSessionForTests, markForeignSession } =
+      await import('@/lib/sync/device-session');
+    _resetDeviceSessionForTests(() => {});
+    markForeignSession();
+    toast.show({ message: "Couldn't save that change. Try again.", tone: 'error' });
+    expect(useToastsStore.getState().toasts).toEqual([]);
+    _resetDeviceSessionForTests(() => {});
+    toast.show({ message: 'back to normal' });
+    expect(useToastsStore.getState().toasts).toHaveLength(1);
+  });
+});

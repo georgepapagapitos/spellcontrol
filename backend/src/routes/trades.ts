@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { Router, type Request, type Response } from 'express';
 import { requireAuth, resolveDisplayLabel } from '../auth';
+import { requireOwner } from '../owner-guard';
 import { getPool } from '../db';
 import { areFriends } from '../friends/relations';
 import { testAwareLimiter } from '../route-utils';
@@ -259,7 +260,7 @@ async function viewFor(row: TradeOfferRow, callerId: string): Promise<TradeOffer
  * oracle-level because the friend-collection projection they picked from is
  * oracle-level by design (contents yes, value no).
  */
-tradesRouter.post('/', requireAuth, tradeWriteLimiter, async (req: Request, res: Response) => {
+tradesRouter.post('/', tradeWriteLimiter, requireOwner, async (req: Request, res: Response) => {
   const callerId = req.user!.id;
   const body = asRecord(req.body) ?? {};
   const recipientId = typeof body.recipientId === 'string' ? body.recipientId : '';
@@ -320,8 +321,8 @@ tradesRouter.post('/', requireAuth, tradeWriteLimiter, async (req: Request, res:
  */
 tradesRouter.post(
   '/:id/counter',
-  requireAuth,
   tradeWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const callerId = req.user!.id;
     const offerId = typeof req.params.id === 'string' ? req.params.id : '';
@@ -460,7 +461,7 @@ tradesRouter.get('/', requireAuth, tradeReadLimiter, async (req: Request, res: R
  * racing, or an accept racing a withdraw, means exactly one wins and the loser
  * gets a 409 telling it to re-read.
  */
-tradesRouter.patch('/:id', requireAuth, tradeWriteLimiter, async (req: Request, res: Response) => {
+tradesRouter.patch('/:id', tradeWriteLimiter, requireOwner, async (req: Request, res: Response) => {
   const callerId = req.user!.id;
   const offerId = typeof req.params.id === 'string' ? req.params.id : '';
   const body = asRecord(req.body) ?? {};
@@ -540,8 +541,8 @@ tradesRouter.patch('/:id', requireAuth, tradeWriteLimiter, async (req: Request, 
  */
 tradesRouter.post(
   '/:id/settled',
-  requireAuth,
   tradeWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const callerId = req.user!.id;
     const offerId = typeof req.params.id === 'string' ? req.params.id : '';
@@ -573,37 +574,42 @@ tradesRouter.post(
  * (204 on a row already hidden). 409 while the offer is still open or still
  * settling, since either would strand something the list is needed for.
  */
-tradesRouter.delete('/:id', requireAuth, tradeWriteLimiter, async (req: Request, res: Response) => {
-  const callerId = req.user!.id;
-  const offerId = typeof req.params.id === 'string' ? req.params.id : '';
+tradesRouter.delete(
+  '/:id',
+  tradeWriteLimiter,
+  requireOwner,
+  async (req: Request, res: Response) => {
+    const callerId = req.user!.id;
+    const offerId = typeof req.params.id === 'string' ? req.params.id : '';
 
-  const existing = await loadOwnOffer(res, callerId, offerId);
-  if (!existing) return;
-  const side = sideOf(existing, callerId);
-  if (existing[`${side}_hidden_at`] !== null) return res.status(204).end();
+    const existing = await loadOwnOffer(res, callerId, offerId);
+    if (!existing) return;
+    const side = sideOf(existing, callerId);
+    if (existing[`${side}_hidden_at`] !== null) return res.status(204).end();
 
-  const { rowCount } = await getPool().query(
-    `UPDATE trade_offers SET ${side}_hidden_at = $2
+    const { rowCount } = await getPool().query(
+      `UPDATE trade_offers SET ${side}_hidden_at = $2
       WHERE id = $1 AND ${side}_hidden_at IS NULL AND ${hideableSql(side)}`,
-    [offerId, Date.now()]
-  );
-  if (rowCount === 0) {
-    return res.status(409).json({
-      error:
-        existing.status === 'proposed'
-          ? 'That trade is still open. Answer or withdraw it first.'
-          : 'That trade is still being added to your collection.',
-    });
+      [offerId, Date.now()]
+    );
+    if (rowCount === 0) {
+      return res.status(409).json({
+        error:
+          existing.status === 'proposed'
+            ? 'That trade is still open. Answer or withdraw it first.'
+            : 'That trade is still being added to your collection.',
+      });
+    }
+    res.status(204).end();
   }
-  res.status(204).end();
-});
+);
 
 /**
  * DELETE /api/trades — remove every finished trade from the caller's list in
  * one write. The per-row route under the write limiter would take minutes to
  * clear a full history; this is the "Clear history" button.
  */
-tradesRouter.delete('/', requireAuth, tradeWriteLimiter, async (req: Request, res: Response) => {
+tradesRouter.delete('/', tradeWriteLimiter, requireOwner, async (req: Request, res: Response) => {
   const callerId = req.user!.id;
   const { rowCount } = await getPool().query(
     `UPDATE trade_offers SET

@@ -36,6 +36,7 @@ import {
   verifySignupToken,
   type UserRole,
 } from '../auth';
+import { requireOwner } from '../owner-guard';
 import {
   adoptVerifiedGoogleEmail,
   autoLinkGoogleIdentity,
@@ -834,7 +835,7 @@ const profileLimiter = testAwareLimiter({ windowMs: 60_000, max: 20 });
  * any other value is validated then set. Never touches the JWT — profile
  * fields are always read fresh from the DB (see GET /me).
  */
-authRouter.patch('/profile', profileLimiter, requireAuth, async (req: Request, res: Response) => {
+authRouter.patch('/profile', profileLimiter, requireOwner, async (req: Request, res: Response) => {
   const body = (req.body ?? {}) as Record<string, unknown>;
   const updates: Partial<{
     displayName: string | null;
@@ -949,7 +950,7 @@ authRouter.patch('/profile', profileLimiter, requireAuth, async (req: Request, r
   });
 });
 
-authRouter.delete('/me', requireAuth, profileLimiter, async (req: Request, res: Response) => {
+authRouter.delete('/me', profileLimiter, requireOwner, async (req: Request, res: Response) => {
   const db = getDb();
   const userId = req.user!.id;
 
@@ -972,8 +973,8 @@ authRouter.delete('/me', requireAuth, profileLimiter, async (req: Request, res: 
  */
 authRouter.post(
   '/me/acknowledge-auto-link',
-  requireAuth,
   profileLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const db = getDb();
     await db.update(users).set({ autoLinkedAt: null }).where(eq(users.id, req.user!.id));
@@ -1025,7 +1026,7 @@ async function latestPendingVerify(userId: string): Promise<{ email: string } | 
 authRouter.patch(
   '/me/username',
   usernameChangeLimiter,
-  requireAuth,
+  requireOwner,
   async (req: Request, res: Response) => {
     const userId = req.user!.id;
     const result = await renameUser(userId, req.body?.username);
@@ -1084,7 +1085,7 @@ authRouter.post(
   '/me/email',
   emailChangeLimiter,
   mailTargetLimiter,
-  requireAuth,
+  requireOwner,
   async (req: Request, res: Response) => {
     const email = normalizeEmail(req.body?.email);
     if (!email) return res.status(400).json({ error: 'Enter a valid email address.' });
@@ -1151,7 +1152,7 @@ authRouter.post('/verify-email', verifyEmailLimiter, async (req: Request, res: R
 authRouter.post(
   '/me/email/resend',
   emailResendLimiter,
-  requireAuth,
+  requireOwner,
   mailResendAccountLimiter,
   async (req: Request, res: Response) => {
     const pending = await latestPendingVerify(req.user!.id);
@@ -1175,7 +1176,7 @@ authRouter.post(
 authRouter.post(
   '/me/password',
   passwordChangeLimiter,
-  requireAuth,
+  requireOwner,
   async (req: Request, res: Response) => {
     const newPassword = validatePassword(req.body?.newPassword);
     if (!newPassword) {
@@ -1263,8 +1264,8 @@ authRouter.get(
  */
 authRouter.patch(
   '/me/notify-email',
-  requireAuth,
   profileLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     if (typeof req.body?.enabled !== 'boolean') {
       return res.status(400).json({ error: 'enabled must be a boolean.' });
@@ -1283,8 +1284,8 @@ authRouter.patch(
  */
 authRouter.patch(
   '/me/collection-visibility',
-  requireAuth,
   profileLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const visibility = parseCollectionVisibility(req.body?.visibility);
     if (!visibility) {
@@ -1319,8 +1320,8 @@ authRouter.patch(
  */
 authRouter.delete(
   '/me/identities/google',
-  requireAuth,
   profileLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const db = getDb();
     const exists = await db

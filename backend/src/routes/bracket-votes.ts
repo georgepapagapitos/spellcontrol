@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { requireAuth } from '../auth';
+import { requireOwner } from '../owner-guard';
 import { getPool } from '../db';
 import { testAwareLimiter } from '../route-utils';
 
@@ -113,7 +114,7 @@ bracketVotesRouter.get('/', voteLimiter, requireAuth, async (req: Request, res: 
 });
 
 /** Record or update the vote. */
-bracketVotesRouter.put('/', voteLimiter, requireAuth, async (req: Request, res: Response) => {
+bracketVotesRouter.put('/', voteLimiter, requireOwner, async (req: Request, res: Response) => {
   const parsed = parseBracketVote(req.body);
   if (typeof parsed === 'string') return res.status(400).json({ error: parsed });
   const pool = getPool();

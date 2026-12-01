@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { eq } from 'drizzle-orm';
 import { requireAuth } from '../auth';
+import { requireOwner } from '../owner-guard';
 import { getDb, getPool } from '../db';
 import { users as usersTable } from '../db/schema';
 import { testAwareLimiter } from '../route-utils';
@@ -21,8 +22,8 @@ const inboxSeenLimiter = testAwareLimiter({ windowMs: 60_000, max: 60 });
  */
 usersRouter.post(
   '/me/inbox-seen',
-  requireAuth,
   inboxSeenLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const inboxSeenAt = Date.now();
     await getDb().update(usersTable).set({ inboxSeenAt }).where(eq(usersTable.id, req.user!.id));

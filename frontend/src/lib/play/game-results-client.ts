@@ -1,4 +1,5 @@
 import { apiUrl } from '@/lib/api/api-base';
+import { isOwnerMismatchResponse, OwnerMismatchError } from '@/lib/sync/owner-header';
 import type { GameEvent, GameRecord, GameState, GameSummary } from '@spellcontrol/game-core';
 
 /** One friend's shared-game W/L, as returned by GET /api/game-results/leaderboard. */
@@ -255,6 +256,9 @@ export async function postLocalResult(game: GameState): Promise<PublicGameResult
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ game }),
   });
+  // A game from another account's session is not refused for what it holds: the
+  // tab is foreign (the owner guard saw to that) and the game stays on the device.
+  if (await isOwnerMismatchResponse(res)) throw new OwnerMismatchError();
   if (!res.ok) {
     const err = new Error(
       await readError(res, "Couldn't save the game to your record. Try again.")
@@ -266,6 +270,17 @@ export async function postLocalResult(game: GameState): Promise<PublicGameResult
   }
   const body = (await res.json()) as { result: PublicGameResult };
   return body.result;
+}
+
+/**
+ * A 4xx other than 429 is a verdict, not a hiccup: retrying can't change it, so
+ * the game waiting to post is dropped. Not the owner mismatch, which says
+ * nothing about the game (the class, not a status, is what exempts it).
+ */
+export function isPermanentRejection(err: unknown): boolean {
+  if (err instanceof OwnerMismatchError) return false;
+  const status = (err as { status?: number } | null)?.status;
+  return typeof status === 'number' && status >= 400 && status < 500 && status !== 429;
 }
 
 /** Remove a local game the caller recorded. Online rows can't be removed. */

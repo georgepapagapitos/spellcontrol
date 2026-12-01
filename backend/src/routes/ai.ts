@@ -3,6 +3,7 @@ import { Router, type Request, type Response } from 'express';
 import { APIUserAbortError } from '@anthropic-ai/sdk';
 import { logger } from '../logger';
 import { loadAuthedUser, readSessionCookie, requireAuth } from '../auth';
+import { requireOwner } from '../owner-guard';
 import { getPool } from '../db';
 import { loadOwnedNames } from '../ai/owned-names';
 import { deckSnapshot, type Grounding } from '../ai/grounding';
@@ -235,7 +236,7 @@ aiRouter.get('/history', requireAuth, aiReadLimiter, async (req: Request, res: R
 // ────────────────────────────────────────────────
 // POST /api/ai/opt-in { enabled: boolean }
 // ────────────────────────────────────────────────
-aiRouter.post('/opt-in', optInLimiter, requireAuth, async (req: Request, res: Response) => {
+aiRouter.post('/opt-in', optInLimiter, requireOwner, async (req: Request, res: Response) => {
   const enabled = (req.body as { enabled?: unknown } | null)?.enabled;
   if (typeof enabled !== 'boolean') {
     return res.status(400).json({ error: 'Body must be { enabled: boolean }.' });
@@ -293,7 +294,7 @@ type ReviewLine = { delta: string } | { done: ReviewDone } | { error: string };
 // cache hit (free, no quota) → quota → hydrate oracle text (cache-only,
 // never a live Scryfall fetch) → one streamed model call → store + terminate.
 // ────────────────────────────────────────────────
-aiRouter.post('/deck-review', reviewLimiter, requireAuth, async (req: Request, res: Response) => {
+aiRouter.post('/deck-review', reviewLimiter, requireOwner, async (req: Request, res: Response) => {
   const parsed = parseDeckReviewRequest(req.body);
   if (!parsed.ok) return res.status(400).json({ error: parsed.error });
   const request = parsed.value;
@@ -686,7 +687,7 @@ const plainWhys = (tweaks: RefineTweak[]) => tweaks.map((t) => ({ ...t, why: pla
 // re-verifies the tweaks against the pool it is being replayed for rather than
 // trusting a parse from an earlier request.
 // ────────────────────────────────────────────────
-aiRouter.post('/deck-refine', reviewLimiter, requireAuth, async (req: Request, res: Response) => {
+aiRouter.post('/deck-refine', reviewLimiter, requireOwner, async (req: Request, res: Response) => {
   const parsed = parseRefineRequest(req.body);
   if (!parsed.ok) return res.status(400).json({ error: parsed.error });
   const request = parsed.value;

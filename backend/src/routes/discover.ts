@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { testAwareLimiter } from '../route-utils';
 import { requireAuth, optionalAuth } from '../auth';
+import { requireOwner } from '../owner-guard';
 import { getPool } from '../db';
 import { parseColorMatchMode, type ColorMatchMode } from '@spellcontrol/binder-routing';
 import { hydratePublicationRows, type PublicationListingRow } from '../discover/hydrate';
@@ -314,8 +315,8 @@ async function resolveLiveOwnerId(slug: string): Promise<string | null> {
  */
 discoverRouter.post(
   '/decks/:slug/like',
-  requireAuth,
   discoverWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const slug = readSlugParam(req);
     const ownerId = await resolveLiveOwnerId(slug);
@@ -348,8 +349,8 @@ discoverRouter.post(
 
 discoverRouter.delete(
   '/decks/:slug/like',
-  requireAuth,
   discoverWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const slug = readSlugParam(req);
     const pool = getPool();
@@ -371,8 +372,8 @@ discoverRouter.delete(
  *  (bookmarks are private, never publicly aggregated). */
 discoverRouter.post(
   '/decks/:slug/bookmark',
-  requireAuth,
   discoverWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const slug = readSlugParam(req);
     const ownerId = await resolveLiveOwnerId(slug);
@@ -389,8 +390,8 @@ discoverRouter.post(
 
 discoverRouter.delete(
   '/decks/:slug/bookmark',
-  requireAuth,
   discoverWriteLimiter,
+  requireOwner,
   async (req: Request, res: Response) => {
     const slug = readSlugParam(req);
     await getPool().query(`DELETE FROM deck_bookmarks WHERE user_id = $1 AND slug = $2`, [
