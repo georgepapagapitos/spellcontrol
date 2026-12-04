@@ -24,7 +24,7 @@
     "format:check": "prettier --check \"src/**/*.{ts,json}\""
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.13.0",
+    "@anthropic-ai/sdk": "^1.15.0",
     "@spellcontrol/binder-routing": "file:../packages/binder-routing",
     "@spellcontrol/deck-metrics": "file:../packages/deck-metrics",
     "@spellcontrol/game-core": "file:../packages/game-core",
@@ -40,7 +40,7 @@
     "multer": "^2.5.0",
     "onnxruntime-node": "^1.31.1",
     "pg": "^8.23.1",
-    "sharp": "^0.35.5",
+    "sharp": "^0.35.6",
     "stream-json": "^3.9.0"
   },
   "devDependencies": {
