@@ -112,8 +112,24 @@ export interface CardSearchOptions {
    * can check is not a ceiling.
    */
   maxPrice?: PriceCeiling;
+  /**
+   * Names to restrict TO by tagger role (every card tagged `removal`, say), on
+   * top of any {@link ownedNames} restriction. In the query for the same reason:
+   * a role holds thousands of names, and the role's cards for a given effect
+   * routinely rank below the LIMIT, so post-filtering would come back empty.
+   */
+  roleNames?: readonly string[];
+  /**
+   * Skip the any-word fallback: return only cards matching EVERY query word,
+   * or nothing. For a caller that has already narrowed the search another way
+   * (a role) and must be able to tell "nothing does this" from loose matches.
+   */
+  allWordsOnly?: boolean;
   limit?: number;
 }
+
+/** The case fold every name comparison in a search uses, on both sides. */
+const nameKey = (name: string): string => name.toLowerCase();
 
 const SEARCH_LIMIT_DEFAULT = 20;
 const SEARCH_LIMIT_MAX = 100;
@@ -149,6 +165,13 @@ export class ScryfallCache {
 
     this.db = new Database(dbPath);
     this.db.pragma('journal_mode = WAL');
+    // SQLite's lower() folds ASCII only, so lower('Éowyn') stays 'Éowyn' while
+    // JavaScript gives 'éowyn': a name list lowered in JS never matched a card
+    // whose name opens on an accented capital (E1028: an owned Éowyn missing
+    // from owned-only search). Fold both sides with the same function instead.
+    this.db.function('name_key', { deterministic: true }, (s: unknown) =>
+      typeof s === 'string' ? nameKey(s) : null
+    );
 
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS cards (
@@ -645,7 +668,7 @@ export class ScryfallCache {
     // possible answer here — it sends the caller back to reciting cards from
     // memory, which is the whole failure this index exists to remove.
     const strict = this.runSearch(options, 'AND');
-    if (strict.length > 0) return strict;
+    if (strict.length > 0 || options.allWordsOnly) return strict;
     return this.runSearch(options, 'OR');
   }
 
@@ -674,14 +697,21 @@ export class ScryfallCache {
       // a real collection, past SQLite's variable limit — so the names ride in
       // as a single JSON array and json_each unpacks them. Compared
       // case-insensitively because collection rows and cache rows are entered
-      // by different paths.
-      where.push('lower(name) IN (SELECT value FROM json_each(?))');
-      params.push(JSON.stringify(options.ownedNames.map((n) => n.toLowerCase())));
+      // by different paths, and through `name_key` on BOTH sides (see the
+      // constructor): SQLite's own lower() leaves accented capitals alone.
+      where.push('name_key(name) IN (SELECT value FROM json_each(?))');
+      params.push(JSON.stringify(options.ownedNames.map(nameKey)));
     }
     if (options.notOwnedNames && options.notOwnedNames.length > 0) {
       // Same one-parameter JSON shape as ownedNames, inverted.
-      where.push('lower(name) NOT IN (SELECT value FROM json_each(?))');
-      params.push(JSON.stringify(options.notOwnedNames.map((n) => n.toLowerCase())));
+      where.push('name_key(name) NOT IN (SELECT value FROM json_each(?))');
+      params.push(JSON.stringify(options.notOwnedNames.map(nameKey)));
+    }
+    if (options.roleNames) {
+      // Same one-parameter JSON shape as ownedNames. An empty list matches
+      // nothing, which is right: the caller asked for a role no card carries.
+      where.push('name_key(name) IN (SELECT value FROM json_each(?))');
+      params.push(JSON.stringify(options.roleNames.map(nameKey)));
     }
 
     // The index carries no prices (they move nightly; oracle text does not), so

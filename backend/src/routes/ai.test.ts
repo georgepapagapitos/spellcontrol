@@ -915,6 +915,18 @@ describe('POST /api/ai/deck-review', () => {
 
     // Pass 1: tools, and NOT streamed — the reader never sees research.
     expect(research[4]?.tools?.map((t) => t.definition.name)).toEqual(['lookup_cards']);
+    // The review's search keeps the schema its prompt was evaluated against:
+    // the role filter (E1028) is refine's alone. That only means something if
+    // the tag data loaded: without it NO tool offers `role`, and the check
+    // below would pass vacuously.
+    const { getTaggerTags } = await import('../ai/tags');
+    expect(getTaggerTags()?.removal?.length ?? 0).toBeGreaterThan(0);
+    const reviewSchema = (
+      research[4]?.tools?.[0]?.definition as unknown as {
+        input_schema: { properties: Record<string, unknown> };
+      }
+    ).input_schema;
+    expect(Object.keys(reviewSchema.properties)).toEqual(['query', 'type_line', 'limit']);
     expect(research[2]).toBeUndefined();
     expect(research[4]?.answerMarker).toBeUndefined();
 
@@ -1260,6 +1272,14 @@ describe('POST /api/ai/deck-refine', () => {
       answerMarker: string;
     };
     expect(options.tools.map((t) => t.definition.name)).toEqual(['lookup_cards', 'check_bracket']);
+    // Refine's search takes a tagger role (E1028), built from the same tag
+    // file check_bracket reads.
+    const schema = (
+      options.tools[0].definition as unknown as {
+        input_schema: { properties: { role?: { enum: string[] } } };
+      }
+    ).input_schema;
+    expect(schema.properties.role?.enum).toContain('removal');
     // Without a marker the model's research narration would stream into the
     // strategy read and be stored as part of it.
     expect(options.answerMarker).toBe('---STRATEGY---');
@@ -1340,6 +1360,13 @@ describe('POST /api/ai/deck-refine', () => {
       tools: { definition: { name: string } }[];
     };
     expect(options.tools.map((t) => t.definition.name)).toEqual(['lookup_cards']);
+    // Same rule for the role filter: no tag data, no `role` in the schema.
+    const schema = (
+      options.tools[0].definition as unknown as {
+        input_schema: { properties: Record<string, unknown> };
+      }
+    ).input_schema;
+    expect(schema.properties.role).toBeUndefined();
 
     cwdSpy.mockRestore();
     __resetTagLookup();

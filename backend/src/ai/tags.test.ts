@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import os from 'os';
 import path from 'path';
 import fs from 'fs';
-import { getTagLookup, __resetTagLookup } from './tags';
+import { getTagLookup, getTaggerTags, __resetTagLookup } from './tags';
 
 /**
  * The behavior worth pinning is the ABSENCE case. Every `TagLookup` predicate
@@ -88,5 +88,18 @@ describe('getTagLookup', () => {
     expect(getTagLookup()).toBeNull();
     writeTags({ tags: { ramp: ['Cultivate'] } });
     expect(getTagLookup()).toBeNull();
+  });
+});
+
+describe('getTaggerTags (E1028 role filter)', () => {
+  it('is null when the data is absent, so the role filter is not offered', () => {
+    expect(getTaggerTags()).toBeNull();
+  });
+
+  it('returns the raw tag sets from the same one-time load', () => {
+    writeTags({ tags: { removal: ['Shatter'], ramp: ['Cultivate'] } });
+    expect(getTaggerTags()).toEqual({ removal: ['Shatter'], ramp: ['Cultivate'] });
+    // Loaded once: the predicate lookup came from the same parse.
+    expect(getTagLookup()!.hasTag('Shatter', 'removal')).toBe(true);
   });
 });

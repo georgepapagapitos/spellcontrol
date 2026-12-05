@@ -653,3 +653,276 @@ describe('deck format legality (E612)', () => {
     expect(makeCandidateResolver(cache, {})('Sol Ring')).toBe('Sol Ring');
   });
 });
+
+describe('lookup_cards, role filter (E1028)', () => {
+  // Tagger sets as the file ships them: tag slug → card names. Relic Crush is
+  // deliberately in NO set: a card the tagger has never filed.
+  const roleTags: Record<string, string[]> = {
+    removal: ['Naturalize', 'Shatter', 'Cheap Smash', 'Dear Smash'],
+    ramp: ['Some Mana Rock'],
+    draw: [],
+    'mass-land-denial': ['Naturalize'],
+  };
+
+  beforeEach(() => {
+    cache.setMany([
+      card({
+        id: 'id-cheap-smash',
+        name: 'Cheap Smash',
+        oracle_id: 'o-cheap-smash',
+        type_line: 'Instant',
+        oracle_text: 'Destroy target artifact.',
+        color_identity: ['R'],
+        prices: { usd: '1.00' },
+        legalities: { commander: 'legal', brawl: 'legal' },
+      }),
+      card({
+        id: 'id-dear-smash',
+        name: 'Dear Smash',
+        oracle_id: 'o-dear-smash',
+        type_line: 'Instant',
+        oracle_text: 'Destroy target artifact.',
+        color_identity: ['R'],
+        prices: { usd: '30.00' },
+        legalities: { commander: 'legal', brawl: 'banned' },
+      }),
+    ]);
+  });
+
+  const search = async (
+    context: Parameters<typeof lookupCardsTool>[1],
+    input: Record<string, unknown>
+  ) => {
+    const out = await lookupCardsTool(cache, context).run({
+      query: 'destroy target artifact',
+      ...input,
+    });
+    return { ...out, names: out.fetched.map((f) => f.name).sort() };
+  };
+
+  it('pins the schema: no tag data means exactly the tool the review was evaluated with', () => {
+    const { input_schema, name } = lookupCardsTool(cache, {}).definition;
+    expect(name).toBe('lookup_cards');
+    expect(input_schema).toEqual({
+      type: 'object',
+      properties: {
+        query: {
+          type: 'string',
+          description:
+            'The effect, in rules wording. E.g. "destroy target artifact or enchantment".',
+        },
+        type_line: {
+          type: 'string',
+          description:
+            'Optional. Restrict to a card type, e.g. "Instant", "Land", "Artifact Creature".',
+        },
+        limit: { type: 'integer', description: 'Optional. Max cards to return (default 8).' },
+      },
+      required: ['query'],
+    });
+    expect(lookupCardsTool(cache, {}).definition.description).not.toMatch(/`role`/);
+  });
+
+  it('pins the schema with tag data: role is an optional enum of the roles that have cards', () => {
+    const { input_schema, description } = lookupCardsTool(cache, { roleTags }).definition;
+    const props = input_schema.properties as Record<string, unknown>;
+    expect(Object.keys(props)).toEqual(['query', 'type_line', 'limit', 'role']);
+    // Offered in LOOKUP_ROLES order; `draw` has no cards so it is not offered,
+    // and `mass-land-denial` is never offered even when the data has it.
+    expect(props.role).toEqual({
+      type: 'string',
+      enum: ['ramp', 'removal'],
+      description: 'Optional. Only cards the tagger files under this role, e.g. "removal".',
+    });
+    expect(input_schema.required).toEqual(['query']);
+    expect(description).toMatch(/Pass `role`/);
+  });
+
+  it('keeps results to cards carrying the role, and leaves out a card with no role data', async () => {
+    const { names } = await search({ roleTags }, { role: 'removal' });
+    expect(names).toEqual(['Cheap Smash', 'Dear Smash', 'Naturalize', 'Shatter']);
+    // Without the role the untagged card is a perfectly good result.
+    expect((await search({ roleTags }, {})).names).toContain('Relic Crush');
+  });
+
+  it('matches the role case-insensitively', async () => {
+    expect((await search({ roleTags }, { role: 'Removal' })).names).toContain('Naturalize');
+  });
+
+  it('answers an unknown role with the roles it knows, instead of searching unfiltered', async () => {
+    const out = await search({ roleTags }, { role: 'flicker' });
+    expect(out.fetched).toEqual([]);
+    expect(out.text).toMatch(/not a role this search knows/);
+    expect(out.text).toMatch(/ramp, removal/);
+  });
+
+  it('refuses a role left out on purpose, and one with no cards', async () => {
+    expect((await search({ roleTags }, { role: 'mass-land-denial' })).fetched).toEqual([]);
+    expect((await search({ roleTags }, { role: 'draw' })).fetched).toEqual([]);
+  });
+
+  it('says role filtering is unavailable when the tool was built without tag data', async () => {
+    const out = await search({}, { role: 'removal' });
+    expect(out.fetched).toEqual([]);
+    expect(out.text).toMatch(/Role filtering is not available/);
+  });
+
+  it('names the role as the reason when the same words find cards outside it', async () => {
+    const out = await search({ roleTags }, { role: 'ramp' });
+    expect(out.fetched).toEqual([]);
+    expect(out.text).toMatch(/none the tagger files under ramp/);
+    expect(out.text).toMatch(/without `role`/);
+  });
+
+  it('gives the scope as the reason, in one turn, when nothing in scope matches either way', async () => {
+    // Dropping the role would only buy a second empty search, so the model is
+    // told the true reason: the collection, or the ceiling.
+    const owned = await search(
+      { roleTags, ownedNames: ['Some Card They Own'] },
+      { role: 'removal' }
+    );
+    expect(owned.fetched).toEqual([]);
+    expect(owned.text).toMatch(/Nothing this player owns matched/);
+    expect(owned.text).not.toMatch(/role/);
+
+    const budget = { amount: 0.5, currency: 'usd' as const };
+    const cheap = await search({ roleTags, maxPrice: budget }, { role: 'removal' });
+    expect(cheap.fetched).toEqual([]);
+    expect(cheap.text).toMatch(/Nothing under \$0\.5 USD matched/);
+  });
+
+  it('with a role, returns no loose any-word matches', async () => {
+    // Naturalize shares "destroy" and "target" with the query and nothing else.
+    // Without a role the any-word fallback still offers it; with one, it must
+    // not come back looking like an answer.
+    const query = 'destroy target creature at instant speed';
+    const ctx = { roleTags, colorIdentity: ['G'] };
+    const roled = await search(ctx, { query, role: 'removal' });
+    expect(roled.fetched).toEqual([]);
+    expect(roled.text).toMatch(/No cards matched/);
+    expect((await search(ctx, { query })).names).toContain('Naturalize');
+  });
+
+  it('refuses a role of the wrong type instead of searching unfiltered', async () => {
+    for (const role of [42, ['removal'], { role: 'removal' }, true, '  ']) {
+      const out = await search({ roleTags }, { role });
+      expect(out.fetched).toEqual([]);
+      expect(out.text).toMatch(/not a role this search knows/);
+    }
+    // null is how a model leaves an optional field out: no role, a normal search.
+    expect((await search({ roleTags }, { role: null })).names).toContain('Relic Crush');
+  });
+
+  it('stays inside the color identity', async () => {
+    expect((await search({ roleTags, colorIdentity: ['G'] }, { role: 'removal' })).names).toEqual([
+      'Naturalize',
+    ]);
+  });
+
+  it('intersects with the owned-only scope', async () => {
+    const ctx = { roleTags, ownedNames: ['shatter', 'Relic Crush'] };
+    // Relic Crush is owned but untagged; Naturalize is tagged but not owned.
+    expect((await search(ctx, { role: 'removal' })).names).toEqual(['Shatter']);
+  });
+
+  it('intersects with the not-owned scope', async () => {
+    const ctx = { roleTags, notOwnedNames: ['naturalize', 'shatter', 'dear smash'] };
+    expect((await search(ctx, { role: 'removal' })).names).toEqual(['Cheap Smash']);
+  });
+
+  it('intersects with the budget scope', async () => {
+    const ctx = { roleTags, maxPrice: { amount: 5, currency: 'usd' as const } };
+    // Unpriced Naturalize/Shatter fail the ceiling, Dear Smash is over it.
+    expect((await search(ctx, { role: 'removal' })).names).toEqual(['Cheap Smash']);
+  });
+
+  it("intersects with the deck format's legality", async () => {
+    expect((await search({ roleTags, format: 'brawl' }, { role: 'removal' })).names).toEqual([
+      'Cheap Smash',
+    ]);
+  });
+
+  it('still excludes cards the deck already runs', async () => {
+    const ctx = { roleTags, exclude: ['Naturalize'] };
+    expect((await search(ctx, { role: 'removal' })).names).not.toContain('Naturalize');
+  });
+});
+
+describe('lookup_cards, real card names (E1028)', () => {
+  // Real oracle data, as the bulk ingest stores it. Éowyn's name opens on an
+  // accented capital, which SQLite's ASCII-only lower() never folded, so the
+  // owned, not-owned and role lists (all lowered in JS) never matched her.
+  // Invasion of Alara is a transform card: its name joins both faces and its
+  // rules text lives only on the faces.
+  const EOWYN = 'Éowyn, Fearless Knight';
+  const INVASION = 'Invasion of Alara // Awaken the Maelstrom';
+  const roleTags = { removal: [EOWYN, INVASION] };
+
+  beforeEach(() => {
+    cache.setMany([
+      card({
+        id: 'id-eowyn',
+        name: EOWYN,
+        oracle_id: 'o-eowyn',
+        type_line: 'Legendary Creature — Human Knight',
+        oracle_text:
+          "Haste\nWhen Éowyn enters, exile target creature an opponent controls with greater power. Legendary creatures you control gain protection from each of that creature's colors until end of turn.",
+        color_identity: ['R', 'W'],
+        cmc: 4,
+      }),
+      card({
+        id: 'id-invasion-alara',
+        name: INVASION,
+        oracle_id: 'o-invasion-alara',
+        type_line: 'Battle — Siege // Sorcery',
+        color_identity: ['B', 'G', 'R', 'U', 'W'],
+        cmc: 5,
+        card_faces: [
+          {
+            name: 'Invasion of Alara',
+            type_line: 'Battle — Siege',
+            oracle_text:
+              'When this Siege enters, exile cards from the top of your library until you exile two nonland cards with mana value 4 or less. You may cast one of those two cards without paying its mana cost. Put one of them into your hand. Then put the other cards exiled this way on the bottom of your library in a random order.',
+          },
+          {
+            name: 'Awaken the Maelstrom',
+            type_line: 'Sorcery',
+            oracle_text:
+              "Awaken the Maelstrom is all colors.\nTarget player draws two cards. You may put an artifact card from your hand onto the battlefield. Create a token that's a copy of a permanent you control. Distribute three +1/+1 counters among one, two, or three creatures you control. Destroy target permanent an opponent controls.",
+          },
+        ],
+      }),
+    ]);
+  });
+
+  const names = async (
+    context: Parameters<typeof lookupCardsTool>[1],
+    input: Record<string, unknown>
+  ) => (await lookupCardsTool(cache, context).run(input)).fetched.map((f) => f.name);
+
+  const exileQuery = { query: 'exile target creature an opponent controls' };
+
+  it('finds an accented name under its role', async () => {
+    expect(await names({ roleTags }, { ...exileQuery, role: 'removal' })).toEqual([EOWYN]);
+  });
+
+  it('finds an owned accented name under owned-only, however the collection cases it', async () => {
+    expect(await names({ ownedNames: [EOWYN] }, exileQuery)).toEqual([EOWYN]);
+    expect(await names({ ownedNames: ['éowyn, fearless knight'] }, exileQuery)).toEqual([EOWYN]);
+  });
+
+  it('leaves an owned accented name out of "cards I don\'t own"', async () => {
+    // Excluded, so the all-words search is empty and the any-word fallback
+    // answers instead: Éowyn must not be among what it finds.
+    expect(await names({ notOwnedNames: [EOWYN] }, exileQuery)).not.toContain(EOWYN);
+    expect(await names({}, exileQuery)).toEqual([EOWYN]);
+  });
+
+  it('finds a double-faced card under its role by its full name and back-face text', async () => {
+    const got = await names(
+      { roleTags },
+      { query: 'destroy target permanent an opponent controls', role: 'removal' }
+    );
+    expect(got).toEqual([INVASION]);
+  });
+});
