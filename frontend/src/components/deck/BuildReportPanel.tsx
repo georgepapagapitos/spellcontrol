@@ -784,7 +784,9 @@ export function BuildReportPanel({
                                   ? 'Nonbo'
                                   : f.kind === 'qualified-payoff'
                                     ? 'Thin payoff'
-                                    : 'Engine note'
+                                    : f.kind === 'combo-left-out'
+                                      ? 'Combo left out'
+                                      : 'Engine note'
                     }
                   />
                 </span>

@@ -8,6 +8,7 @@ import type {
   EDHRECCommanderData,
   TargetBracket,
   GapAnalysisCard,
+  CoherenceFinding,
   CoherenceRepair,
   Customization,
   DetectedCombo,
@@ -4465,11 +4466,14 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
         return null;
       }
     ));
+  const seedsLeftOut: CoherenceFinding[] = []; // E1131: a seed slot no fallback filled
   if (chosen) {
     const seedResult = seedCompletionPhase(state, {
-      ...{ seedComboIds: chosen.seeds.map((s) => s.combo.comboId), detectedCombos },
-      ...{ seedCards: chosen.seedCards, budgetTracker, bracketGuard, isSaltBlocked },
+      ...{ candidates: [...chosen.seeds, ...chosen.fallbacks].map((s) => s.combo), detectedCombos },
+      ...{ slots: chosen.seeds.length, seedCards: chosen.seedCards, budgetTracker, bracketGuard },
+      isSaltBlocked,
     });
+    seedsLeftOut.push(...seedResult.leftOut);
     detectedCombos = seedResult.detectedCombos;
     coherenceRepairs.push(...seedResult.repairs);
     comboBudgetSkipCount += seedResult.budgetSkipped;
@@ -4873,7 +4877,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     tribal: isTribalProfile(commanderProfile, colorIdentity),
     format: 'commander', // the deck builder only generates Commander-family decks
     colorIdentity, // enables the answer-coverage matrix (E79)
-  });
+  }).concat(seedsLeftOut);
 
   // E221: `state.archetypeBlendNames` is what the blend put in the POOL — up to
   // 15 per category. Only some of those survive the type passes into the final

@@ -13,14 +13,37 @@ vi.mock('@/deck-builder/services/tagger/client', () => ({
   isMassLandDenial: () => false,
   isExtraTurn: () => false,
 }));
-vi.mock('../commanderDeckAnalysis', () => ({
-  countedRoleOf: (card: { name: string; type_line?: string }) =>
-    card.type_line?.includes('Land') ? null : (ROLE.get(card.name) ?? null),
-}));
+vi.mock('../commanderDeckAnalysis', () => {
+  const countedRoleOf = (card: { name: string; type_line?: string }) =>
+    card.type_line?.includes('Land') ? null : (ROLE.get(card.name) ?? null);
+  return {
+    countedRoleOf,
+    computeRoleCounts: (cards: Array<{ name: string; type_line?: string }>) => {
+      const roleCounts: Record<string, number> = { ramp: 0, removal: 0, boardwipe: 0, cardDraw: 0 };
+      for (const c of cards) {
+        const role = countedRoleOf(c);
+        if (role) roleCounts[role]++;
+      }
+      return { roleCounts };
+    },
+  };
+});
 vi.mock('../categorize', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../categorize')>()),
   stampRoleSubtypes: () => {},
 }));
+// The real estimator, recorded so a test can read what the completion asked it.
+const estimateCalls: unknown[][] = [];
+vi.mock('../bracketEstimator', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../bracketEstimator')>();
+  return {
+    ...real,
+    estimateBracket: (...args: Parameters<typeof real.estimateBracket>) => {
+      estimateCalls.push(args);
+      return real.estimateBracket(...args);
+    },
+  };
+});
 
 import { chooseSeeds, seedCompletionPhase } from './phaseSeedCompletion';
 import type { EDHRECCombo } from '@/deck-builder/types';
@@ -130,14 +153,40 @@ const names = (state: GenerationState) =>
     .map((c) => c.name)
     .sort();
 
-function complete(state: GenerationState, seeds: DetectedCombo[], pieces: ScryfallCard[]) {
+/** The page's combo a detected combo was read from. */
+const asCombo = (d: DetectedCombo): EDHRECCombo =>
+  ({
+    comboId: d.comboId,
+    cards: d.cards.map((name) => ({ name, id: name })),
+    results: d.results,
+    deckCount: d.deckCount,
+    rank: 1,
+    bracket: d.bracket,
+    bracketTag: d.bracketTag,
+    prereqCount: 0,
+    cardCount: d.cardCount,
+    href: null,
+  }) as EDHRECCombo;
+
+/** Completes `seeds` (all of them slots), with `detected` as the detection listed them. */
+function completeSeeds(
+  state: GenerationState,
+  seeds: DetectedCombo[],
+  pieces: ScryfallCard[],
+  opts: { detected?: DetectedCombo[]; fallbacks?: DetectedCombo[] } = {}
+) {
   return seedCompletionPhase(state, {
-    seedComboIds: seeds.map((s) => s.comboId),
-    detectedCombos: seeds,
+    candidates: [...seeds, ...(opts.fallbacks ?? [])].map(asCombo),
+    slots: seeds.length,
+    detectedCombos: opts.detected ?? [...seeds, ...(opts.fallbacks ?? [])],
     seedCards: new Map(pieces.map((c) => [c.name, c])),
     budgetTracker: null,
     bracketGuard: undefined,
   });
+}
+
+function complete(state: GenerationState, seeds: DetectedCombo[], pieces: ScryfallCard[]) {
+  return completeSeeds(state, seeds, pieces, { detected: seeds });
 }
 
 describe('seedCompletionPhase: which card a seed piece replaces', () => {
@@ -209,6 +258,39 @@ describe('seedCompletionPhase: which card a seed piece replaces', () => {
     );
     expect(result.repairs).toEqual([]);
     expect(names(state)).toEqual(before);
+  });
+
+  it('an over-target card played more often than the piece competes on inclusion, not first', () => {
+    // Yuriko at "A few extra" on the 2026-11-29 stress panel: card draw sat over
+    // target, so Demonic Tutor (32.4%) went for Doomsday (13.5%) while a weaker
+    // card with no counted role sat in the deck.
+    ROLE.set('Demonic Tutor', 'cardDraw');
+    ROLE.set('Draw B', 'cardDraw');
+    const held = ['Thassa', 'Demonic Tutor', 'Draw B', 'Flex'].map((n) => card(n));
+    const rates = { Thassa: 27.6, 'Demonic Tutor': 32.4, 'Draw B': 40, Flex: 8, Doomsday: 13.5 };
+    const state = makeState(held, rates, { cardDraw: 1, boardwipe: 0, ramp: 0, removal: 0 });
+    const result = complete(
+      state,
+      [nearMiss('s1', ['Thassa', 'Doomsday'], ['Doomsday'])],
+      [card('Doomsday')]
+    );
+    expect(result.repairs.map((r) => r.cut)).toEqual(['Flex']);
+    expect(names(state)).toContain('Demonic Tutor');
+  });
+
+  it('with no weaker card left, the least-played over-target card still goes', () => {
+    ROLE.set('Draw A', 'cardDraw');
+    ROLE.set('Draw B', 'cardDraw');
+    ROLE.set('Only Wipe', 'boardwipe');
+    const held = ['Piece A', 'Draw A', 'Draw B', 'Only Wipe'].map((n) => card(n));
+    const rates = { 'Piece A': 30, 'Draw A': 32, 'Draw B': 40, 'Only Wipe': 5, 'Piece B': 13 };
+    const state = makeState(held, rates, { cardDraw: 1, boardwipe: 1, ramp: 0, removal: 0 });
+    const result = complete(
+      state,
+      [nearMiss('s1', ['Piece A', 'Piece B'], ['Piece B'])],
+      [card('Piece B')]
+    );
+    expect(result.repairs.map((r) => r.cut)).toEqual(['Draw A']);
   });
 
   it("never cuts another seed's piece", () => {
@@ -293,12 +375,8 @@ describe('seedCompletionPhase: limits count the whole plan', () => {
     const state = makeState(held, { 'Piece A': 30, Flex: 5, 'Piece B': 30 });
     const seed = nearMiss('s1', ['Piece A', 'Piece B'], ['Piece B']);
     const other = nearMiss('x', ['Flex', 'Elsewhere'], ['Elsewhere']);
-    const { detectedCombos } = seedCompletionPhase(state, {
-      seedComboIds: ['s1'],
-      detectedCombos: [seed, other],
-      seedCards: new Map([['Piece B', card('Piece B')]]),
-      budgetTracker: null,
-      bracketGuard: undefined,
+    const { detectedCombos } = completeSeeds(state, [seed], [card('Piece B')], {
+      detected: [seed, other],
     });
     expect(detectedCombos?.find((d) => d.comboId === 's1')?.isComplete).toBe(true);
     // Flex was cut: its near-miss now misses both pieces.
@@ -342,7 +420,8 @@ describe('seedCompletionPhase: what is missing is read from the deck', () => {
     ];
     // Pieces are keyed by the name the combo uses (the front face).
     const result = seedCompletionPhase(state, {
-      seedComboIds: ['s1', 's2'],
+      candidates: seeds.map(asCombo),
+      slots: 2,
       detectedCombos: seeds,
       seedCards: new Map([['Shared', dfc]]),
       budgetTracker: null,
@@ -387,12 +466,8 @@ describe('seedCompletionPhase: protections and refusals', () => {
       const state = makeState(held, rates, null, { targetBracket: 3 });
       const seed = { ...nearMiss('s1', ['Piece A', 'Piece Q', 'P'], ['P']) };
       const pair = { ...nearMiss('r', ['Held', 'P'], ['P']), bracketTag: 'R' };
-      return seedCompletionPhase(state, {
-        seedComboIds: ['s1'],
-        detectedCombos: withPair ? [seed, pair] : [seed],
-        seedCards: new Map([['P', card('P')]]),
-        budgetTracker: null,
-        bracketGuard: undefined,
+      return completeSeeds(state, [seed], [card('P')], {
+        detected: withPair ? [seed, pair] : [seed],
       });
     };
     expect(run(false).repairs.map((r) => r.added)).toEqual(['P']);
@@ -416,6 +491,149 @@ describe('seedCompletionPhase: protections and refusals', () => {
     );
     complete(state, [nearMiss('s1', ['Piece A', 'Piece B'], ['Piece B'])], [card('Piece B')]);
     expect([...state.keeperBlocked]).toEqual([]);
+  });
+});
+
+describe('seedCompletionPhase: a refused seed gives its slot to the next combo', () => {
+  beforeEach(() => ROLE.clear());
+
+  it('completes a seed the detection dropped for three missing pieces', () => {
+    const held = ['Flex 1', 'Flex 2', 'Flex 3', 'Flex 4'].map((n) => card(n));
+    const rates = { 'Flex 1': 1, 'Flex 2': 2, 'Flex 3': 3, 'Flex 4': 4, P: 30, Q: 30, R: 30 };
+    const state = makeState(held, rates);
+    const seed = nearMiss('s1', ['P', 'Q', 'R'], ['P', 'Q', 'R']);
+    const result = completeSeeds(state, [seed], [card('P'), card('Q'), card('R')], {
+      detected: [],
+    });
+    expect(result.repairs.map((r) => r.added)).toEqual(['P', 'Q', 'R']);
+    expect(result.detectedCombos?.find((d) => d.comboId === 's1')?.isComplete).toBe(true);
+    expect(result.leftOut).toEqual([]);
+  });
+
+  it('completes a seed listed under another id with the same cards, and lists it once', () => {
+    const held = ['Piece A', 'Flex'].map((n) => card(n));
+    const state = makeState(held, { 'Piece A': 30, Flex: 5, 'Piece B': 30 });
+    const seed = nearMiss('s1', ['Piece A', 'Piece B'], ['Piece B']);
+    const dup = { ...nearMiss('dup', ['Piece B', 'Piece A'], ['Piece B']), deckCount: 900 };
+    const result = completeSeeds(state, [seed], [card('Piece B')], { detected: [dup] });
+    expect(result.repairs.map((r) => r.added)).toEqual(['Piece B']);
+    expect(result.detectedCombos?.map((d) => [d.comboId, d.isComplete])).toEqual([['dup', true]]);
+  });
+
+  it('tries the next combo when a seed runs into the Game Changer limit', () => {
+    const held = ['Piece A', 'Held Changer', 'Flex 1', 'Flex 2'].map((n) => card(n));
+    const rates = { 'Piece A': 30, 'Held Changer': 50, 'Flex 1': 5, 'Flex 2': 6, P: 30, Q: 30 };
+    const state = makeState(held, { ...rates, 'Piece C': 30, R: 30 }, null, {
+      maxGameChangers: 2,
+    });
+    for (const n of ['Held Changer', 'P', 'Q']) state.gameChangerNames.add(n);
+    state.categories.synergy.push(card('Piece C'));
+    state.usedNames.add('Piece C');
+    const seed = nearMiss('s1', ['Piece A', 'P', 'Q'], ['P', 'Q']);
+    const fallback = nearMiss('f1', ['Piece C', 'R'], ['R']);
+    const result = completeSeeds(state, [seed], [card('P'), card('Q'), card('R')], {
+      fallbacks: [fallback],
+    });
+    expect(result.repairs.map((r) => r.added)).toEqual(['R']);
+    expect(result.leftOut).toEqual([]);
+  });
+
+  it('tries the next combo when a seed has no legal cut', () => {
+    ROLE.set('Only Wipe', 'boardwipe');
+    ROLE.set('Draw A', 'cardDraw');
+    ROLE.set('Draw B', 'cardDraw');
+    const held = ['Piece A', 'Piece C', 'Only Wipe', 'Draw A', 'Draw B'].map((n) => card(n));
+    const rates = { 'Piece A': 30, 'Piece C': 30, 'Only Wipe': 5, 'Draw A': 4, 'Draw B': 6 };
+    const state = makeState(
+      held,
+      { ...rates, P: 30, Q: 30, R: 30 },
+      { boardwipe: 1, cardDraw: 1, ramp: 0, removal: 0 }
+    );
+    state.context.customization.mustIncludeCards = ['Piece C'];
+    // Two cuts needed, one card over target: the seed has no second cut.
+    const seed = nearMiss('s1', ['Piece A', 'P', 'Q'], ['P', 'Q']);
+    const fallback = nearMiss('f1', ['Piece C', 'R'], ['R']);
+    const result = completeSeeds(state, [seed], [card('P'), card('Q'), card('R')], {
+      fallbacks: [fallback],
+    });
+    expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([['Draw A', 'R']]);
+  });
+
+  it('leaves the fallbacks alone while the seeds hold', () => {
+    const held = ['Piece A', 'Piece C', 'Flex 1', 'Flex 2'].map((n) => card(n));
+    const rates = { 'Piece A': 30, 'Piece C': 30, 'Flex 1': 5, 'Flex 2': 6, 'Piece B': 30, R: 30 };
+    const state = makeState(held, rates);
+    const seed = nearMiss('s1', ['Piece A', 'Piece B'], ['Piece B']);
+    const fallback = nearMiss('f1', ['Piece C', 'R'], ['R']);
+    const result = completeSeeds(state, [seed], [card('Piece B'), card('R')], {
+      fallbacks: [fallback],
+    });
+    expect(result.repairs.map((r) => r.added)).toEqual(['Piece B']);
+  });
+
+  it('discloses a slot no combo filled, naming the best-ranked refusal and why', () => {
+    ROLE.set('Only Wipe', 'boardwipe');
+    const held = ['Piece A', 'Piece C', 'Only Wipe'].map((n) => card(n));
+    const state = makeState(
+      held,
+      { 'Piece A': 30, 'Piece C': 30, 'Only Wipe': 5, 'Piece B': 30, R: 30 },
+      { boardwipe: 1, cardDraw: 0, ramp: 0, removal: 0 }
+    );
+    state.context.customization.mustIncludeCards = ['Piece C'];
+    const before = names(state);
+    const result = completeSeeds(
+      state,
+      [nearMiss('s1', ['Piece A', 'Piece B'], ['Piece B'])],
+      [card('Piece B'), card('R')],
+      { fallbacks: [nearMiss('f1', ['Piece C', 'R'], ['R'])] }
+    );
+    expect(names(state)).toEqual(before);
+    expect(result.leftOut).toEqual([
+      {
+        kind: 'combo-left-out',
+        severity: 'info',
+        message:
+          'Left out the Piece A + Piece B combo: no card in the deck could make room for it.',
+      },
+    ]);
+  });
+
+  it('discloses nothing for a seed the deck already holds whole', () => {
+    const held = ['Piece A', 'Piece B'].map((n) => card(n));
+    const state = makeState(held, { 'Piece A': 30, 'Piece B': 30 });
+    const seed = { ...nearMiss('s1', ['Piece A', 'Piece B'], []), isComplete: true };
+    expect(complete(state, [seed], []).leftOut).toEqual([]);
+  });
+});
+
+describe('seedCompletionPhase: the bracket estimate reads the deck as the grade does', () => {
+  beforeEach(() => {
+    ROLE.clear();
+    estimateCalls.length = 0;
+  });
+
+  it('passes the average mana value and, with role targets, the role counts', () => {
+    ROLE.set('Draw A', 'cardDraw');
+    const held = [
+      card('Piece A', { cmc: 1 }),
+      card('Draw A', { cmc: 3 }),
+      card('Flex', { cmc: 5 }),
+      card('Basic', { type_line: 'Basic Land', cmc: 0 }),
+    ];
+    const state = makeState(
+      held,
+      { 'Piece A': 30, 'Draw A': 20, Flex: 1, 'Piece B': 30 },
+      { cardDraw: 1, boardwipe: 0, ramp: 0, removal: 0 },
+      { targetBracket: 4 }
+    );
+    state.categories.synergy = held.slice(0, 3);
+    state.categories.lands = [held[3]];
+    complete(state, [nearMiss('s1', ['Piece A', 'Piece B'], ['Piece B'])], [card('Piece B')]);
+    // The deck before the swap (1 + 3 + 5) / 3 nonland cards, then after it.
+    const [before, after] = estimateCalls;
+    expect(before[2]).toBe(3);
+    expect(after[2]).toBe((1 + 3 + 2) / 3);
+    expect(before[4]).toEqual({ ramp: 0, removal: 0, boardwipe: 0, cardDraw: 1 });
   });
 });
 
@@ -461,8 +679,12 @@ describe('chooseSeeds: fetches only what the choice can need', () => {
       asked.push(n);
       return new Map(n.map((x) => [x, card(x)]));
     };
-    const { seeds } = await chooseSeeds(state, input(state), new Map(), fetch);
+    const { seeds, fallbacks } = await chooseSeeds(state, input(state), new Map(), fetch);
     expect(seeds.map((s) => s.combo.comboId)).toEqual(['c0', 'c1']);
+    // The rest of the fetched block, in rank order, is what a refused seed falls to.
+    expect(fallbacks.map((s) => s.combo.comboId)).toEqual(
+      Array.from({ length: 8 }, (_, i) => `c${i + 2}`)
+    );
     expect(asked).toHaveLength(1);
     expect(asked[0]).toHaveLength(2 * (2 + 8)); // two pieces each, 2 slots + 8 fallbacks
   });

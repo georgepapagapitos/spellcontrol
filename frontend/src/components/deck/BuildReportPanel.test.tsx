@@ -564,6 +564,25 @@ describe('BuildReportPanel', () => {
       expect(screen.getByText(/No clear way to win/)).toBeTruthy();
     });
 
+    it('labels a combo the build left out with a Combo left out badge (E1131)', () => {
+      render(
+        <BuildReportPanel
+          report={makeReport({
+            coherenceFindings: [
+              {
+                kind: 'combo-left-out',
+                severity: 'info',
+                message:
+                  "Left out the Doomsday + Thassa's Oracle combo: it would go past your Game Changer limit.",
+              },
+            ],
+          })}
+        />
+      );
+      expect(screen.getByText('Combo left out')).toBeTruthy();
+      expect(screen.getByText(/Left out the Doomsday/)).toBeTruthy();
+    });
+
     it('labels answer-coverage findings with an Answer gap badge (deck-level, no card name)', () => {
       render(
         <BuildReportPanel

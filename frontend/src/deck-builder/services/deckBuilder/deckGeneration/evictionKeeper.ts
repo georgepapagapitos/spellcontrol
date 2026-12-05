@@ -20,7 +20,7 @@
 //
 // If every card left is kept, the cut doesn't happen and the combo stays
 // one-away (the E532 pattern).
-import { frontFaceName, getByCardName } from '@/lib/cards/card-text';
+import { frontFaceName, getByCardName, hasCardName } from '@/lib/cards/card-text';
 import {
   getCardDrawSubtype,
   isFreeInteraction,
@@ -98,7 +98,9 @@ export function evictionKeeper(
   return (card, incoming) => {
     refresh();
     const staple = inclusionOf(card.name) >= STAPLE_INCLUSION_BAR;
-    const tutorOrLine = getCardDrawSubtype(card.name) === 'tutor' || comboPieces.has(card.name);
+    // A line names a double-faced piece by its front face (E1131).
+    const inLine = hasCardName(comboPieces, card.name);
+    const tutorOrLine = getCardDrawSubtype(card.name) === 'tutor' || inLine;
     const lastClasses = answerClassesOf(card).filter((cls) => (classCounts.get(cls) ?? 0) <= 1);
     const seedPick = !!seedAdmits?.has(card.name);
     if (!staple && !tutorOrLine && !seedPick && lastClasses.length === 0) return false;
@@ -108,8 +110,7 @@ export function evictionKeeper(
     // A piece of a line leaves only for another kept card: inclusion says nothing
     // about a line (Leyline of Abundance, 5.7%, is the engine of Lathril's infinite).
     const asStrong =
-      isKeptKind(incoming) ||
-      (!comboPieces.has(card.name) && inclusionOf(incoming.name) >= inclusionOf(card.name));
+      isKeptKind(incoming) || (!inLine && inclusionOf(incoming.name) >= inclusionOf(card.name));
     if (asStrong || (!staple && !tutorOrLine && !seedPick && covers)) return false;
     state.keeperBlocked?.add(incoming.name);
     return true;
