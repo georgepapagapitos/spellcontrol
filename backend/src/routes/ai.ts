@@ -22,7 +22,7 @@ import {
   withinBudget,
   type AiTool,
 } from '../ai/tools';
-import { getTagLookup } from '../ai/tags';
+import { getTagLookup, getTaggerTags } from '../ai/tags';
 import { estimateForNames, renderBracketCheck } from '../ai/bracket';
 import { backendOracleTagLookup } from '../ai/otag-lookup';
 import { loadRelevantCombos } from './combos';
@@ -804,7 +804,12 @@ aiRouter.post('/deck-refine', reviewLimiter, requireOwner, async (req: Request, 
         // Same deck scoping as the review, plus the owned-only restriction:
         // under an owned-only build a card the player would have to buy is not
         // a suggestion, so it never enters the search results at all.
-        tools: [lookupCardsTool(cache, searchContext), ...bracketTools(request, cache)],
+        // Refine alone gets the role filter (E1028): the review's research pass
+        // keeps the schema its prompt was evaluated against.
+        tools: [
+          lookupCardsTool(cache, { ...searchContext, roleTags: getTaggerTags() ?? undefined }),
+          ...bracketTools(request, cache),
+        ],
         answerMarker: STRATEGY_MARK,
         model: REFINE_MODEL,
       }

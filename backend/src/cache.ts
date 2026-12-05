@@ -112,6 +112,13 @@ export interface CardSearchOptions {
    * can check is not a ceiling.
    */
   maxPrice?: PriceCeiling;
+  /**
+   * Names to restrict TO by tagger role (every card tagged `removal`, say), on
+   * top of any {@link ownedNames} restriction. In the query for the same reason:
+   * a role holds thousands of names, and the role's cards for a given effect
+   * routinely rank below the LIMIT, so post-filtering would come back empty.
+   */
+  roleNames?: readonly string[];
   limit?: number;
 }
 
@@ -682,6 +689,12 @@ export class ScryfallCache {
       // Same one-parameter JSON shape as ownedNames, inverted.
       where.push('lower(name) NOT IN (SELECT value FROM json_each(?))');
       params.push(JSON.stringify(options.notOwnedNames.map((n) => n.toLowerCase())));
+    }
+    if (options.roleNames) {
+      // Same one-parameter JSON shape as ownedNames. An empty list matches
+      // nothing, which is right: the caller asked for a role no card carries.
+      where.push('lower(name) IN (SELECT value FROM json_each(?))');
+      params.push(JSON.stringify(options.roleNames.map((n) => n.toLowerCase())));
     }
 
     // The index carries no prices (they move nightly; oracle text does not), so

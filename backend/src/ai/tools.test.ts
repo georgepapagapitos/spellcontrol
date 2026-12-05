@@ -653,3 +653,158 @@ describe('deck format legality (E612)', () => {
     expect(makeCandidateResolver(cache, {})('Sol Ring')).toBe('Sol Ring');
   });
 });
+
+describe('lookup_cards, role filter (E1028)', () => {
+  // Tagger sets as the file ships them: tag slug → card names. Relic Crush is
+  // deliberately in NO set: a card the tagger has never filed.
+  const roleTags: Record<string, string[]> = {
+    removal: ['Naturalize', 'Shatter', 'Cheap Smash', 'Dear Smash'],
+    ramp: ['Some Mana Rock'],
+    draw: [],
+    'mass-land-denial': ['Naturalize'],
+  };
+
+  beforeEach(() => {
+    cache.setMany([
+      card({
+        id: 'id-cheap-smash',
+        name: 'Cheap Smash',
+        oracle_id: 'o-cheap-smash',
+        type_line: 'Instant',
+        oracle_text: 'Destroy target artifact.',
+        color_identity: ['R'],
+        prices: { usd: '1.00' },
+        legalities: { commander: 'legal', brawl: 'legal' },
+      }),
+      card({
+        id: 'id-dear-smash',
+        name: 'Dear Smash',
+        oracle_id: 'o-dear-smash',
+        type_line: 'Instant',
+        oracle_text: 'Destroy target artifact.',
+        color_identity: ['R'],
+        prices: { usd: '30.00' },
+        legalities: { commander: 'legal', brawl: 'banned' },
+      }),
+    ]);
+  });
+
+  const search = async (
+    context: Parameters<typeof lookupCardsTool>[1],
+    input: Record<string, unknown>
+  ) => {
+    const out = await lookupCardsTool(cache, context).run({
+      query: 'destroy target artifact',
+      ...input,
+    });
+    return { ...out, names: out.fetched.map((f) => f.name).sort() };
+  };
+
+  it('pins the schema: no tag data means exactly the tool the review was evaluated with', () => {
+    const { input_schema, name } = lookupCardsTool(cache, {}).definition;
+    expect(name).toBe('lookup_cards');
+    expect(input_schema).toEqual({
+      type: 'object',
+      properties: {
+        query: {
+          type: 'string',
+          description:
+            'The effect, in rules wording. E.g. "destroy target artifact or enchantment".',
+        },
+        type_line: {
+          type: 'string',
+          description:
+            'Optional. Restrict to a card type, e.g. "Instant", "Land", "Artifact Creature".',
+        },
+        limit: { type: 'integer', description: 'Optional. Max cards to return (default 8).' },
+      },
+      required: ['query'],
+    });
+    expect(lookupCardsTool(cache, {}).definition.description).not.toMatch(/`role`/);
+  });
+
+  it('pins the schema with tag data: role is an optional enum of the roles that have cards', () => {
+    const { input_schema, description } = lookupCardsTool(cache, { roleTags }).definition;
+    const props = input_schema.properties as Record<string, unknown>;
+    expect(Object.keys(props)).toEqual(['query', 'type_line', 'limit', 'role']);
+    // Offered in LOOKUP_ROLES order; `draw` has no cards so it is not offered,
+    // and `mass-land-denial` is never offered even when the data has it.
+    expect(props.role).toEqual({
+      type: 'string',
+      enum: ['ramp', 'removal'],
+      description: 'Optional. Only cards the tagger files under this role, e.g. "removal".',
+    });
+    expect(input_schema.required).toEqual(['query']);
+    expect(description).toMatch(/Pass `role`/);
+  });
+
+  it('keeps results to cards carrying the role, and leaves out a card with no role data', async () => {
+    const { names } = await search({ roleTags }, { role: 'removal' });
+    expect(names).toEqual(['Cheap Smash', 'Dear Smash', 'Naturalize', 'Shatter']);
+    // Without the role the untagged card is a perfectly good result.
+    expect((await search({ roleTags }, {})).names).toContain('Relic Crush');
+  });
+
+  it('matches the role case-insensitively', async () => {
+    expect((await search({ roleTags }, { role: 'Removal' })).names).toContain('Naturalize');
+  });
+
+  it('answers an unknown role with the roles it knows, instead of searching unfiltered', async () => {
+    const out = await search({ roleTags }, { role: 'flicker' });
+    expect(out.fetched).toEqual([]);
+    expect(out.text).toMatch(/not a role this search knows/);
+    expect(out.text).toMatch(/ramp, removal/);
+  });
+
+  it('refuses a role left out on purpose, and one with no cards', async () => {
+    expect((await search({ roleTags }, { role: 'mass-land-denial' })).fetched).toEqual([]);
+    expect((await search({ roleTags }, { role: 'draw' })).fetched).toEqual([]);
+  });
+
+  it('says role filtering is unavailable when the tool was built without tag data', async () => {
+    const out = await search({}, { role: 'removal' });
+    expect(out.fetched).toEqual([]);
+    expect(out.text).toMatch(/Role filtering is not available/);
+  });
+
+  it('suggests dropping the role when the role search finds nothing', async () => {
+    const out = await search({ roleTags }, { role: 'ramp' });
+    expect(out.fetched).toEqual([]);
+    expect(out.text).toMatch(/No card filed under ramp matched/);
+    expect(out.text).toMatch(/without `role`/);
+  });
+
+  it('stays inside the color identity', async () => {
+    expect((await search({ roleTags, colorIdentity: ['G'] }, { role: 'removal' })).names).toEqual([
+      'Naturalize',
+    ]);
+  });
+
+  it('intersects with the owned-only scope', async () => {
+    const ctx = { roleTags, ownedNames: ['shatter', 'Relic Crush'] };
+    // Relic Crush is owned but untagged; Naturalize is tagged but not owned.
+    expect((await search(ctx, { role: 'removal' })).names).toEqual(['Shatter']);
+  });
+
+  it('intersects with the not-owned scope', async () => {
+    const ctx = { roleTags, notOwnedNames: ['naturalize', 'shatter', 'dear smash'] };
+    expect((await search(ctx, { role: 'removal' })).names).toEqual(['Cheap Smash']);
+  });
+
+  it('intersects with the budget scope', async () => {
+    const ctx = { roleTags, maxPrice: { amount: 5, currency: 'usd' as const } };
+    // Unpriced Naturalize/Shatter fail the ceiling, Dear Smash is over it.
+    expect((await search(ctx, { role: 'removal' })).names).toEqual(['Cheap Smash']);
+  });
+
+  it("intersects with the deck format's legality", async () => {
+    expect((await search({ roleTags, format: 'brawl' }, { role: 'removal' })).names).toEqual([
+      'Cheap Smash',
+    ]);
+  });
+
+  it('still excludes cards the deck already runs', async () => {
+    const ctx = { roleTags, exclude: ['Naturalize'] };
+    expect((await search(ctx, { role: 'removal' })).names).not.toContain('Naturalize');
+  });
+});

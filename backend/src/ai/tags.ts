@@ -41,7 +41,11 @@ interface TaggerFile {
   tags?: Record<string, string[]>;
 }
 
+/** Tag slug → card names, as the tagger file ships it. */
+export type TaggerTags = Readonly<Record<string, readonly string[]>>;
+
 let cached: TagLookup | null = null;
+let cachedTags: TaggerTags | null = null;
 let attempted = false;
 
 /**
@@ -67,6 +71,7 @@ export function getTagLookup(): TagLookup | null {
         continue;
       }
       cached = createTagLookup(tags);
+      cachedTags = tags;
       logger.info(
         `[ai] tagger data loaded from ${file} (${Object.keys(tags).length} tags, generated ${parsed.generatedAt ?? 'unknown'})`
       );
@@ -83,8 +88,20 @@ export function getTagLookup(): TagLookup | null {
   return null;
 }
 
+/**
+ * The raw tag sets behind {@link getTagLookup}, from the same one-time load, for
+ * `lookup_cards`' role filter: a search has to hand SQL the whole name list for a
+ * role, which a membership predicate can't give it. Same `null` contract: no
+ * data means the filter is not offered, never one that matches nothing.
+ */
+export function getTaggerTags(): TaggerTags | null {
+  getTagLookup();
+  return cachedTags;
+}
+
 /** Test seam — the memo would otherwise leak a null result between cases. */
 export function __resetTagLookup(): void {
   cached = null;
+  cachedTags = null;
   attempted = false;
 }

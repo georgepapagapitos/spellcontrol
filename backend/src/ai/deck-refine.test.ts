@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { parseDeckReviewRequest } from './deck-review';
+import { LOOKUP_ROLES } from './tools';
 import {
+  DECK_REFINE_SYSTEM_PROMPT,
   MAX_TWEAKS,
   STRATEGY_MARK,
   TWEAKS_DELIMITER,
@@ -494,5 +496,26 @@ ${reply("Your deck burns. Lands and Zo-Zu's trigger turn each land drop into dam
 describe('hashRefineInput — the check is part of the key', () => {
   it('is stable for the same request', () => {
     expect(hashRefineInput(REQ)).toBe(hashRefineInput({ ...REQ }));
+  });
+});
+
+describe('refine prompt v8 (E1028)', () => {
+  it('tells the model to search each gap before it picks a card', () => {
+    // v7 left searching for when the engine list "does not cover" a gap, and
+    // Haiku 5.5 made 1 lookup in 36 live runs. Rewording the condition didn't
+    // move it (0 in 9); only searching FIRST did (8 in 40).
+    expect(DECK_REFINE_SYSTEM_PROMPT).toMatch(
+      /Call lookup_cards for each effect you named, before you pick/
+    );
+  });
+
+  it('names only roles lookup_cards actually offers', () => {
+    // The prompt points at the role filter by example; a role it names that the
+    // tool does not offer would be answered "not a role this search knows".
+    const named = /\(([a-z-]+),\s+([a-z-]+),\s+([a-z-]+) and so on\)/.exec(
+      DECK_REFINE_SYSTEM_PROMPT
+    );
+    expect(named).not.toBeNull();
+    for (const role of named!.slice(1)) expect(LOOKUP_ROLES).toContain(role);
   });
 });

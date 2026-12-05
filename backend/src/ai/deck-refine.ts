@@ -57,11 +57,21 @@ import { WHY_CHECK_VERSION } from './why-check';
  * 5.5 the blind critic caught engine suggestions described as deck cards in 5
  * of 6 fixture-8 runs ("Sol Ring, Mind Stone and the other ramp pieces"). v6
  * was a measured, unshipped variant (read-before-cut) that scored no better.
+ *
+ * v8 (E1028): search each named gap BEFORE picking a card, then weigh the
+ * ENGINE SUGGESTIONS against what came back, passing lookup_cards' tagger
+ * `role` when the gap is a deck job. v7 made 1 lookup in 36 live runs: Haiku
+ * 5.5 settles on an engine card while thinking and never calls the tool. A
+ * "search only when the list misses" wording (v8a) still made 0 in 9. v8
+ * searched in 8 of 40, and on the precon panel, where a random pool can miss a
+ * gap outright, 3 of its 6 swaps came from a search (v7: 0 of 39 overall).
+ * Grounding held (0 rejected or recalled names vs 2 for v7). It proposes fewer
+ * swaps (0.93 a run vs 1.25), so fewer survive the why check (0.40 vs 0.69).
  */
 export const DECK_REFINE_FEATURE = 'deck-refine';
 
 /** Bump whenever DECK_REFINE_SYSTEM_PROMPT's text changes. */
-export const DECK_REFINE_PROMPT_VERSION = 'v7';
+export const DECK_REFINE_PROMPT_VERSION = 'v8';
 
 /** Cap on what the model may propose, enforced again after parsing. */
 export const MAX_TWEAKS = 5;
@@ -97,11 +107,17 @@ Work in this order:
    yourself as an EFFECT, never as a card name: "no way to answer an
    artifact at instant speed", "nothing that refills the hand after a board
    wipe".
-2. Check the ENGINE SUGGESTIONS for something that fills it. Those came from
-   the app's analysis of this exact commander, so they carry evidence a text
-   search does not - prefer them where they fit.
-3. For anything they do not cover, call lookup_cards with that effect. One
-   search per change you intend to make, not one per passing idea.
+2. Call lookup_cards for each effect you named, before you pick a card for
+   it. The ENGINE SUGGESTIONS are a short list drawn from what other decks
+   with this commander already run; a search reaches every legal card that
+   does the effect, including ones that list never shows. When the gap is
+   one of the jobs lookup_cards lists under role (removal, ramp,
+   card-advantage and so on), pass that role. One search per change you
+   intend to make, not one per passing idea.
+3. Then choose between what the search returned and any ENGINE SUGGESTION
+   that does the same effect. The suggestions came from the app's analysis
+   of this exact commander, so they carry evidence a text search does not -
+   prefer one where it does the job as well.
 4. Propose changes only from what is actually in front of you: an ENGINE
    SUGGESTION, or a card lookup_cards returned. A card you merely remember
    is one whose text you have not read - you do not know what it does, and

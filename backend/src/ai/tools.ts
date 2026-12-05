@@ -55,6 +55,37 @@ function asString(value: unknown): string | undefined {
 }
 
 /**
+ * The tagger roles `lookup_cards` can filter by: the jobs a deck fills slots
+ * for. The tagger file carries three more tags that are left out on purpose.
+ * `mass-land-denial` and `extra-turn` are bracket floors, so a search shaped to
+ * find them would only surface cards that push a deck up a bracket; `tapland`
+ * is a land's drawback, not a job a deck is short of.
+ */
+export const LOOKUP_ROLES = [
+  'ramp',
+  'mana-rock',
+  'mana-dork',
+  'cost-reducer',
+  'mana-fix',
+  'removal',
+  'spot-removal',
+  'boardwipe',
+  'counterspell',
+  'bounce',
+  'graveyard-hate',
+  'card-advantage',
+  'draw',
+  'cantrip',
+  'wheel',
+  'tutor',
+  'land-tutor',
+  'protection',
+  'sacrifice',
+  'lifegain',
+  'utility-land',
+] as const;
+
+/**
  * `lookup_cards` — search the oracle text in our own Scryfall cache.
  *
  * Deliberately shaped around EFFECTS rather than names. The review prompt
@@ -86,12 +117,24 @@ export function lookupCardsTool(
     maxPrice?: PriceCeiling;
     /** The deck's format key (a Scryfall legality key). Absent or unknown means Commander. */
     format?: string;
+    /**
+     * The tagger's tag sets (`getTaggerTags()`). When set, the tool takes an
+     * optional `role` and keeps results to cards carrying it. Absent, the
+     * schema has no `role` at all, so a caller without tag data, or one that
+     * hasn't opted in (the review), offers exactly the tool it always did.
+     */
+    roleTags?: Readonly<Record<string, readonly string[]>>;
   }
 ): AiTool {
   const legalityKey = deckLegalityKey(context.format);
   const ownedOnly = context.ownedNames !== undefined;
   const unownedOnly = context.notOwnedNames !== undefined;
   const budget = context.maxPrice;
+  // Only roles the data actually has cards for: an offered role with an empty
+  // set would answer every search with "nothing does this", which is a wrong
+  // answer rather than an unavailable filter.
+  const roleTags = context.roleTags;
+  const roles = roleTags ? LOOKUP_ROLES.filter((r) => (roleTags[r]?.length ?? 0) > 0) : [];
   return {
     definition: {
       name: 'lookup_cards',
@@ -130,6 +173,16 @@ export function lookupCardsTool(
               'over their ceiling however strong it would be.',
             ]
           : []),
+        ...(roles.length > 0
+          ? [
+              '',
+              "Pass `role` to keep results to cards that do that JOB in a deck, as Scryfall's",
+              'tagger files them: "removal", "ramp", "card-advantage" and so on. Use it when the',
+              'gap you are filling is one of those jobs; the query still says HOW ("target',
+              'creature", "at instant speed"). A card the tagger has not filed under the role will',
+              'not come back, so if a role search finds nothing, try again without it.',
+            ]
+          : []),
         '',
         "Returns each card's exact name, type line, mana value and oracle text. Quote behaviour",
         'from that text, never from memory. An empty result means try different wording.',
@@ -151,6 +204,16 @@ export function lookupCardsTool(
             type: 'integer',
             description: `Optional. Max cards to return (default ${LOOKUP_LIMIT}).`,
           },
+          ...(roles.length > 0
+            ? {
+                role: {
+                  type: 'string',
+                  enum: [...roles],
+                  description:
+                    'Optional. Only cards the tagger files under this role, e.g. "removal".',
+                },
+              }
+            : {}),
         },
         required: ['query'],
       },
@@ -161,6 +224,19 @@ export function lookupCardsTool(
       if (!query) {
         return {
           text: 'No query given. Pass the effect you are looking for as `query`.',
+          fetched: [],
+        };
+      }
+      // A role the schema didn't offer is answered, not ignored: dropping it
+      // silently would hand back unfiltered cards the model reads as filtered.
+      const roleRaw = asString(input.role)?.toLowerCase();
+      const role = roleRaw ? roles.find((r) => r === roleRaw) : undefined;
+      if (roleRaw && !role) {
+        return {
+          text:
+            roles.length > 0
+              ? `"${roleRaw.slice(0, 40)}" is not a role this search knows. Use one of: ${roles.join(', ')}. Or leave role out.`
+              : 'Role filtering is not available. Search again without `role`.',
           fetched: [],
         };
       }
@@ -176,10 +252,17 @@ export function lookupCardsTool(
         ownedNames: context.ownedNames,
         notOwnedNames: context.notOwnedNames,
         maxPrice: context.maxPrice,
+        roleNames: role ? roleTags?.[role] : undefined,
         limit: Math.min(Math.max(1, Math.trunc(limitRaw)), LOOKUP_LIMIT_MAX),
       });
 
       if (hits.length === 0) {
+        if (role) {
+          return {
+            text: `No card filed under ${role} matched "${query}". Try again without \`role\`, or in different rules wording.`,
+            fetched: [],
+          };
+        }
         return {
           text: ownedOnly
             ? `Nothing this player owns matched "${query}". Try different rules wording, or accept that their collection has no answer to this and look for a different improvement.`
