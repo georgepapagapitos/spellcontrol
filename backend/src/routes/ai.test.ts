@@ -916,7 +916,11 @@ describe('POST /api/ai/deck-review', () => {
     // Pass 1: tools, and NOT streamed — the reader never sees research.
     expect(research[4]?.tools?.map((t) => t.definition.name)).toEqual(['lookup_cards']);
     // The review's search keeps the schema its prompt was evaluated against:
-    // the role filter (E1028) is refine's alone.
+    // the role filter (E1028) is refine's alone. That only means something if
+    // the tag data loaded: without it NO tool offers `role`, and the check
+    // below would pass vacuously.
+    const { getTaggerTags } = await import('../ai/tags');
+    expect(getTaggerTags()?.removal?.length ?? 0).toBeGreaterThan(0);
     const reviewSchema = (
       research[4]?.tools?.[0]?.definition as unknown as {
         input_schema: { properties: Record<string, unknown> };

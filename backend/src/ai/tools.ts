@@ -178,9 +178,10 @@ export function lookupCardsTool(
               '',
               "Pass `role` to keep results to cards that do that JOB in a deck, as Scryfall's",
               'tagger files them: "removal", "ramp", "card-advantage" and so on. Use it when the',
-              'gap you are filling is one of those jobs; the query still says HOW ("target',
-              'creature", "at instant speed"). A card the tagger has not filed under the role will',
-              'not come back, so if a role search finds nothing, try again without it.',
+              'gap you are filling is one of those jobs. The query is still words from the',
+              'card\'s rules text ("destroy target creature", "counter target spell"), and with a',
+              'role set every one of those words must be on the card. A card the tagger has not',
+              'filed under the role will not come back.',
             ]
           : []),
         '',
@@ -229,19 +230,22 @@ export function lookupCardsTool(
       }
       // A role the schema didn't offer is answered, not ignored: dropping it
       // silently would hand back unfiltered cards the model reads as filtered.
-      const roleRaw = asString(input.role)?.toLowerCase();
-      const role = roleRaw ? roles.find((r) => r === roleRaw) : undefined;
-      if (roleRaw && !role) {
+      // That covers a role of the wrong TYPE too (a number, an array): only an
+      // absent or null role means "no role".
+      const roleGiven = input.role !== undefined && input.role !== null;
+      const roleRaw = typeof input.role === 'string' ? input.role.trim().toLowerCase() : '';
+      const role = roles.find((r) => r === roleRaw);
+      if (roleGiven && !role) {
         return {
           text:
             roles.length > 0
-              ? `"${roleRaw.slice(0, 40)}" is not a role this search knows. Use one of: ${roles.join(', ')}. Or leave role out.`
+              ? `${roleRaw ? `"${roleRaw.slice(0, 40)}"` : 'That'} is not a role this search knows. Use one of: ${roles.join(', ')}. Or leave role out.`
               : 'Role filtering is not available. Search again without `role`.',
           fetched: [],
         };
       }
       const limitRaw = typeof input.limit === 'number' ? input.limit : LOOKUP_LIMIT;
-      const hits = cache.searchCards({
+      const scoped = {
         query,
         typeLine: asString(input.type_line),
         colorIdentity: context.colorIdentity,
@@ -252,14 +256,24 @@ export function lookupCardsTool(
         ownedNames: context.ownedNames,
         notOwnedNames: context.notOwnedNames,
         maxPrice: context.maxPrice,
-        roleNames: role ? roleTags?.[role] : undefined,
         limit: Math.min(Math.max(1, Math.trunc(limitRaw)), LOOKUP_LIMIT_MAX),
-      });
+      };
+      // With a role, no any-word fallback: the role already widens recall past
+      // the exact wording, and the fallback's loosely related cards would come
+      // back with nothing telling the model they are loose (a G deck asking for
+      // "destroy target creature at instant speed" got Naturalize-type cards).
+      const hits = cache.searchCards(
+        role ? { ...scoped, roleNames: roleTags?.[role], allWordsOnly: true } : scoped
+      );
 
       if (hits.length === 0) {
-        if (role) {
+        // Give the TRUE reason in one turn. If the same words find cards in
+        // scope outside the role, the role is what emptied it; if not, the
+        // scope or the wording is, and "drop the role" would only buy a second
+        // empty search.
+        if (role && cache.searchCards({ ...scoped, allWordsOnly: true, limit: 1 }).length > 0) {
           return {
-            text: `No card filed under ${role} matched "${query}". Try again without \`role\`, or in different rules wording.`,
+            text: `Cards matching "${query}" exist for this deck, but none the tagger files under ${role}. Search again without \`role\` to see them.`,
             fetched: [],
           };
         }
