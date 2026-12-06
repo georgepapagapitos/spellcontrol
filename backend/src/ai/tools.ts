@@ -1,7 +1,8 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import type { BracketEstimation } from '@spellcontrol/deck-metrics';
 import { logger } from '../logger';
-import { LEGALITY_KEYS, type PriceCeiling, type ScryfallCache } from '../cache';
+import type { ScryfallCache } from '../cache';
+import { LEGALITY_KEYS, type PriceCeiling } from '../card-search';
 
 /** The legality key a deck's format is judged by; unknown or absent is Commander. */
 export function deckLegalityKey(format: string | undefined): string {

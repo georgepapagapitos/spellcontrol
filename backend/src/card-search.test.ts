@@ -3,7 +3,8 @@ import os from 'os';
 import path from 'path';
 import fs from 'fs';
 import Database from 'better-sqlite3';
-import { ANY_WORD_CARDS, ScryfallCache, colorIdentityMask, toMatchExpression } from './cache';
+import { ScryfallCache } from './cache';
+import { ANY_WORD_CARDS, colorIdentityMask, toMatchExpression } from './card-search';
 import type { ScryfallCard } from './types';
 
 function card(overrides: Partial<ScryfallCard> & { id: string; name: string }): ScryfallCard {
