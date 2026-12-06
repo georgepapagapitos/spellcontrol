@@ -595,6 +595,29 @@ describe('searchCards on reversible cards', () => {
     expect(cache.searchCards({ query: 'demand answers' })).toEqual([]);
   });
 
+  it('completes the upgrade when a stored card no longer parses, leaving that card out', () => {
+    // One truncated blob among the printings the upgrade re-indexes used to
+    // throw, roll the upgrade back, and leave search unavailable for good.
+    cache.close();
+    const raw = new Database(path.join(dir, 'cards.db'));
+    raw.exec(`
+      UPDATE card_search
+         SET name = name || ' // ' || name, oracle_id = '', cmc = NULL
+       WHERE scryfall_id = '0489be0d-2117-46a8-97ab-31fe480685e2';
+      UPDATE cards SET data = substr(data, 1, 40)
+       WHERE scryfall_id = '0489be0d-2117-46a8-97ab-31fe480685e2';
+      DROP TABLE card_search_map;
+      CREATE TABLE card_search_map (scryfall_id TEXT PRIMARY KEY, rid INTEGER NOT NULL);
+      INSERT INTO card_search_map SELECT scryfall_id, rowid FROM card_search;
+    `);
+    raw.close();
+    cache = new ScryfallCache(path.join(dir, 'cards.db'));
+    expect(cache.searchCards({ query: 'trample pay life zzqx' }).map((r) => r.name)).toEqual([
+      'Hallowed Fountain',
+    ]);
+    expect(cache.searchCards({ query: 'trample' })).toEqual([]);
+  });
+
   it('prices a card over every matching printing, even ones that rank behind 2,500 others', () => {
     // The Demand Answers shape: its reversible printing has no price, the MKM
     // printing costs $0.51, and 2,500 other $20 cards with slightly shorter

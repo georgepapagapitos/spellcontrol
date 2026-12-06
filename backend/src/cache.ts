@@ -368,10 +368,29 @@ export class ScryfallCache {
       .pluck()
       .all() as string[];
     const data = this.db.prepare('SELECT data FROM cards WHERE scryfall_id = ?').pluck();
+    let unparseable = 0;
     for (const id of stale) {
       const json = data.get(id) as string | undefined;
-      if (json) this.reindexCard(JSON.parse(json) as ScryfallCard);
+      if (!json) continue;
+      let card: ScryfallCard;
+      try {
+        card = JSON.parse(json) as ScryfallCard;
+      } catch {
+        // One unreadable blob must not roll the whole upgrade back: search
+        // would stay unavailable and every retry would redo it. Its old row
+        // comes out, as the backfill would never have indexed it.
+        unparseable++;
+        const rid = this.searchRowidStmt?.get(id) as { rid: number } | undefined;
+        if (rid) this.searchDeleteStmt?.run(rid.rid);
+        this.searchMapDeleteStmt?.run(id);
+        continue;
+      }
+      this.reindexCard(card);
     }
+    if (unparseable > 0)
+      logger.warn(
+        `[cache] ${unparseable} cached cards could not be parsed and were left out of search`
+      );
     logger.info(
       `[cache] upgraded the card_search map: ${filled} rows filled, ${stale.length} printings re-indexed, in ${Date.now() - started}ms`
     );
