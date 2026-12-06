@@ -51,6 +51,11 @@ const { dbPath } = workerData as { dbPath: string };
 // worker spawned within 20h of a successful run exits almost immediately.
 const cache = new ScryfallCache(dbPath);
 
+// Off the main thread and before the recency guard, so it runs at every boot
+// and every interval: index rows no card points to, left by an old race
+// (E1133). A no-op once the index is clean.
+cache.repairSearchIndex();
+
 runScryfallBulkIngest(cache, dbPath)
   .catch((err) => {
     // A failed ingest is a failed JOB. The worker exits non-zero, the parent

@@ -107,6 +107,8 @@ export interface ScryfallCard {
   };
   card_faces?: Array<{
     name: string;
+    /** Set per face on reversible_card printings, which carry none at the top level. */
+    oracle_id?: string;
     type_line?: string;
     cmc?: number;
     colors?: string[];

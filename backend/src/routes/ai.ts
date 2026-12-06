@@ -9,7 +9,7 @@ import { loadOwnedNames } from '../ai/owned-names';
 import { deckSnapshot, type Grounding } from '../ai/grounding';
 import { testAwareLimiter } from '../route-utils';
 import { getScryfallCache } from '../scryfall-cache';
-import type { PriceCeiling } from '../cache';
+import type { PriceCeiling } from '../card-search';
 import { cardFaceText } from '../card-text';
 import type { ScryfallCard } from '../types';
 import { aiEnabled, generateReview, REFINE_MODEL, REVIEW_GENERATION } from '../ai/client';
