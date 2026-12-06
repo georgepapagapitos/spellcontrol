@@ -22,26 +22,28 @@
 //   keeper (evictionKeeper.ts) and the role counts see each earlier planned swap.
 //   A cut never takes a role below its target and never takes a piece of any seed,
 //   a piece of a combo the deck holds whole (double-faced cards by their front
-//   face), a must-include, a staple rock, or a card the page or the seeds single out
-//   (singledOutBy, phaseSeedRoleRestore.ts: protection, free interaction, a theme or
-//   high-synergy card, a card a build-around seed lifts, a land-side card). No legal
-//   cut refuses the seed;
-// - E1131: which legal card goes. A card in a role over its target goes first when
-//   it is played no more often than the incoming piece; among those, and then among
-//   the rest, the least-played card goes. Before this a card over target went first
-//   whatever its rate: card draw over target put Demonic Tutor (32%) out for
-//   Doomsday (13.5%) in Yuriko at "A few extra" while weaker cards sat elsewhere.
+//   face), a must-include, a staple rock, protection, free interaction, or a card
+//   the keeper holds against the piece. No legal cut refuses the seed;
+// - E1131: which legal card goes. First a card in a role over its target, then any
+//   other card, and last a card the page or the seeds single out (singledOutBy,
+//   phaseSeedRoleRestore.ts: a theme or high-synergy card, a card a build-around
+//   seed lifts, a land-side card); the least-played card first within each. The
+//   surplus of a role is the cut the deck can best spare: Sythis at "A few extra"
+//   lost Replenish, Starfield of Nyx and Ondu Spiritdancer while ramp and removal sat
+//   over target when a card over target had to be played less than the piece.
+//   Making a singled-out card no cut at all refused completions with nothing else
+//   to cut (Yuriko's Demonic Consultation + Thassa's Oracle in a half-owned build).
 //   Play rates are the commander's page before the salt view (salt tolerance 3 adds
 //   up to 60 points to a salty card), with a build-around pick at the rate it was
 //   admitted at (cardInclusion, the keeper's own measure). The keeper and the
 //   singled-out check read that same page: on the salted one Thassa's Oracle
 //   (27.6%) read about 78 and the keeper let Demonic Tutor (32.4%) go for it;
-// - a card kept for what it is (a tutor, say) is not a cut for a piece of the same
-//   kind played less: the keeper lets it go then, since the piece is kept-kind too,
-//   but Doomsday (13.5%) is no reason to lose Demonic Tutor (32.4%). The next legal
-//   card goes instead, and the seed is refused only when no other card is left;
-// - the seed is also refused when every legal cut is a staple (STAPLE_INCLUSION_BAR
-//   or more, the keeper's own bar) played more than the incoming piece;
+// - two cards are passed over for the next one in that order, each when played more
+//   than the piece: a card kept for what it is (a tutor, say), which the keeper lets
+//   go only because the piece is that kind too (Doomsday, 13.5%, is no reason to
+//   lose Demonic Tutor, 32.4%, though card draw sat over target), and a staple
+//   (STAPLE_INCLUSION_BAR or more, the keeper's own bar). When every legal cut is
+//   passed over the seed is refused, naming the best of them;
 // - Game Changers and the bracket ceiling count the whole plan, not each piece;
 // - on a budget the swap may not take the deck past it, nor raise the total of a
 //   deck already past it: no pass after this would buy it back;
@@ -68,7 +70,12 @@ import type {
 } from '@/deck-builder/types';
 import { frontFaceName, hasCardName } from '@/lib/cards/card-text';
 import { getCardPrice, getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
-import { getCardRole, type RoleKey } from '@/deck-builder/services/tagger/client';
+import {
+  getCardRole,
+  isFreeInteraction,
+  readsAsProtection,
+  type RoleKey,
+} from '@/deck-builder/services/tagger/client';
 import {
   constrainsToCollection,
   exceedsMaxPrice,
@@ -434,20 +441,23 @@ export function seedCompletionPhase(
           if (hasCardName(whole, card.name)) continue;
           if (mustInclude.has(card.name.toLowerCase())) continue;
           if (STAPLE_ROCK_NAMES.has(card.name)) continue;
-          if (singledOut(card)) continue;
+          if (readsAsProtection(card) || isFreeInteraction(card)) continue;
           if (cfg.ownedQuotaProtects?.(card.name) || keeps(card, add)) continue;
           const role = countedRoleOf(card);
           const target = role ? state.roleTargets?.[role as RoleKey] : undefined;
           const over = target !== undefined && (counts.get(role!) ?? 0) > target;
           if (target !== undefined && !over && role !== addRole) continue;
           const incl = inclusionOf(card.name);
-          // A role over target gives first, but only a card played no more often
-          // than the piece coming in; the rest compete with every other cut.
-          const tier = over && incl <= addIncl ? 0 : 1;
+          // A role's surplus goes first, then any other card, and a card the page
+          // singles out only when nothing else is left.
+          const tier = singledOut(card) ? 2 : over ? 0 : 1;
           const option = { cut: card, category, tier, incl };
-          // A card kept for its kind, which the keeper lets go only because the piece
-          // is that kind too, leaves only for a piece played as often: try the next.
-          if (addKept && incl > addIncl && isKeptKind(card)) {
+          // Passed over for the next card: a card kept for its kind, which the keeper
+          // lets go only because the piece is that kind too, and a staple, each when
+          // played more than the piece.
+          const keptKind = addKept && isKeptKind(card) && incl > addIncl;
+          const staple = incl >= STAPLE_INCLUSION_BAR && incl > addIncl;
+          if (keptKind || staple) {
             if (before(option, spared)) spared = option;
             continue;
           }
@@ -455,9 +465,6 @@ export function seedCompletionPhase(
         }
       }
       if (!best) return spared ? { kind: 'stronger', card: spared.cut.name } : { kind: 'no-cut' };
-      // Every legal cut is a staple played more than the piece.
-      if (best.incl > addIncl && best.incl >= STAPLE_INCLUSION_BAR)
-        return { kind: 'stronger', card: best.cut.name };
       const { cut, category } = best;
       working[category] = working[category].filter((c) => c !== cut);
       routeCardByType(add, working);

@@ -111,6 +111,140 @@ const YURIKO: Record<string, Partial<EDHRECCard>> = {
   'Imperial Seal': { inclusion: 21.28, synergy: 0.1612, isThemeSynergyCard: false },
   'Ingenious Prodigy': { inclusion: 22.66, synergy: 0.199, isThemeSynergyCard: false },
 };
+const PONDER = () =>
+  real(
+    'Ponder',
+    '{U}',
+    1,
+    'Sorcery',
+    'Look at the top three cards of your library, then put them back in any order. You may shuffle.\nDraw a card.'
+  );
+// Sythis, Harvest's Hand's page as the 2026-12-05 panel read it (sythis base, "A few
+// extra"): ramp sat two over target and removal one over when the completion seated
+// Cleric Class (+ Walking Ballista) and Devoted Druid + Swift Reconfiguration. None
+// of these is on a top-cards, high-synergy or Game Changer list.
+const SYTHIS: Record<string, Partial<EDHRECCard>> = {
+  'Walking Ballista': { inclusion: 22.46, synergy: 0.1652, isThemeSynergyCard: false },
+  'Thought Vessel': { inclusion: 21.51, synergy: 0.1316, isThemeSynergyCard: false },
+  'Birds of Paradise': { inclusion: 23.06, synergy: -0.026, isThemeSynergyCard: false },
+  'Beast Within': { inclusion: 23.88, synergy: -0.125, isThemeSynergyCard: false },
+  'Grasp of Fate': { inclusion: 48.32, synergy: 0.4119, isThemeSynergyCard: false },
+  Replenish: { inclusion: 17.93, synergy: 0.161, isThemeSynergyCard: false },
+  'Starfield of Nyx': { inclusion: 17.72, synergy: 0.152, isThemeSynergyCard: false },
+  'Ondu Spiritdancer': { inclusion: 15.36, synergy: 0.116, isThemeSynergyCard: false },
+  'Cleric Class': { inclusion: 14.16, synergy: 0.075, isThemeSynergyCard: false },
+  'Devoted Druid': { inclusion: 10.18, synergy: 0.076, isThemeSynergyCard: false },
+  'Swift Reconfiguration': { inclusion: 13.12, synergy: 0.116, isThemeSynergyCard: false },
+};
+const SYTHIS_CARDS = {
+  'Walking Ballista': [
+    '{X}{X}',
+    0,
+    'Artifact Creature — Construct',
+    'This creature enters with X +1/+1 counters on it.\n{4}: Put a +1/+1 counter on this creature.\nRemove a +1/+1 counter from this creature: It deals 1 damage to any target.',
+  ],
+  'Thought Vessel': ['{2}', 2, 'Artifact', 'You have no maximum hand size.\n{T}: Add {C}.'],
+  'Birds of Paradise': ['{G}', 1, 'Creature — Bird', 'Flying\n{T}: Add one mana of any color.'],
+  'Beast Within': [
+    '{2}{G}',
+    3,
+    'Instant',
+    'Destroy target permanent. Its controller creates a 3/3 green Beast creature token.',
+  ],
+  'Grasp of Fate': [
+    '{1}{W}{W}',
+    3,
+    'Enchantment',
+    "When this enchantment enters, for each opponent, exile up to one target nonland permanent that player controls until this enchantment leaves the battlefield. (Those permanents return under their owners' control.)",
+  ],
+  Replenish: [
+    '{3}{W}',
+    4,
+    'Sorcery',
+    'Return all enchantment cards from your graveyard to the battlefield. (Auras with nothing to enchant remain in your graveyard.)',
+  ],
+  'Starfield of Nyx': [
+    '{4}{W}',
+    5,
+    'Enchantment',
+    'At the beginning of your upkeep, you may return target enchantment card from your graveyard to the battlefield.\nAs long as you control five or more enchantments, each other non-Aura enchantment you control is a creature in addition to its other types and has base power and base toughness each equal to its mana value.',
+  ],
+  'Ondu Spiritdancer': [
+    '{4}{W}',
+    5,
+    'Creature — Kor Cleric',
+    "Whenever an enchantment you control enters, you may create a token that's a copy of it. Do this only once each turn.",
+  ],
+  'Cleric Class': [
+    '{W}',
+    1,
+    'Enchantment — Class',
+    "(Gain the next level as a sorcery to add its ability.)\nIf you would gain life, you gain that much life plus 1 instead.\n{3}{W}: Level 2\nWhenever you gain life, put a +1/+1 counter on target creature you control.\n{4}{W}: Level 3\nWhen this Class becomes level 3, return target creature card from your graveyard to the battlefield. You gain life equal to that creature's toughness.",
+  ],
+  'Devoted Druid': [
+    '{1}{G}',
+    2,
+    'Creature — Elf Druid',
+    '{T}: Add {G}.\nPut a -1/-1 counter on this creature: Untap this creature.',
+  ],
+  'Swift Reconfiguration': [
+    '{W}',
+    1,
+    'Enchantment — Aura',
+    "Flash\nEnchant creature or Vehicle\nEnchanted permanent is a Vehicle artifact with crew 5 and it loses all other card types. (It's not a creature unless it's crewed.)",
+  ],
+} as const;
+const sythis = (name: keyof typeof SYTHIS_CARDS) => {
+  const [manaCost, cmc, typeLine, oracleText] = SYTHIS_CARDS[name];
+  return real(name, manaCost, cmc, typeLine, oracleText);
+};
+// Yuriko's Optimized page (the bracket 4 build) on the same panel.
+const YURIKO_OPTIMIZED: Record<string, Partial<EDHRECCard>> = {
+  "Thassa's Oracle": { inclusion: 34.41, synergy: 0.2742, isThemeSynergyCard: false },
+  'Demonic Consultation': { inclusion: 30.43, synergy: 0.2477, isThemeSynergyCard: false },
+  'Tainted Pact': { inclusion: 15.4, synergy: 0.1132, isThemeSynergyCard: false },
+  'Roaming Throne': { inclusion: 35.62, synergy: 0.2335, isThemeSynergyCard: false },
+  "Agadeem's Awakening": { inclusion: 27.78, synergy: 0.2304, isThemeSynergyCard: false },
+};
+const DEMONIC_CONSULTATION = () =>
+  real(
+    'Demonic Consultation',
+    '{B}',
+    1,
+    'Instant',
+    'Choose a card name. Exile the top six cards of your library, then reveal cards from the top of your library until you reveal a card with the chosen name. Put that card into your hand and exile all other cards revealed this way.'
+  );
+const TAINTED_PACT = () =>
+  real(
+    'Tainted Pact',
+    '{1}{B}',
+    2,
+    'Instant',
+    'Exile the top card of your library. You may put that card into your hand unless it has the same name as another card exiled this way. Repeat this process until you put a card into your hand or you exile two cards with the same name, whichever comes first.'
+  );
+const AGADEEMS_AWAKENING = () =>
+  card("Agadeem's Awakening // Agadeem, the Undercrypt", {
+    cmc: 3,
+    layout: 'modal_dfc',
+    type_line: 'Sorcery // Land',
+    oracle_text: undefined,
+    card_faces: [
+      {
+        name: "Agadeem's Awakening",
+        mana_cost: '{X}{B}{B}{B}',
+        type_line: 'Sorcery',
+        oracle_text:
+          'Return from your graveyard to the battlefield any number of target creature cards that each have a different mana value X or less.',
+      },
+      {
+        name: 'Agadeem, the Undercrypt',
+        mana_cost: '',
+        type_line: 'Land',
+        oracle_text:
+          "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {B}.",
+      },
+    ],
+  } as Partial<ScryfallCard>);
 /** Thassa's Oracle's salt score on EDHREC's Top 100 Saltiest Cards page. */
 const ORACLE_SALT = 2.5042;
 const DOOMSDAY_SEED = () => nearMiss('yuriko', ["Thassa's Oracle", 'Doomsday'], ['Doomsday']);
@@ -344,7 +478,7 @@ describe('seedCompletionPhase: which card a seed piece replaces', () => {
     expect(names(state)).toEqual(before);
   });
 
-  it('an over-target card played more often than the piece competes on inclusion, not first', () => {
+  it('passes over an over-target tutor played more than a tutor piece', () => {
     // Yuriko at "A few extra" on the 2026-11-29 stress panel: card draw sat over
     // target, so Demonic Tutor (32.41%) went for Doomsday (13.47%) while Roaming
     // Throne (29.1%, no counted role) sat in the deck.
@@ -390,18 +524,96 @@ describe('seedCompletionPhase: which card a seed piece replaces', () => {
     ]);
   });
 
-  it('an over-target card at or under the piece goes before a less-played card elsewhere', () => {
-    ROLE.set('Draw Low', 'cardDraw');
-    ROLE.set('Draw High', 'cardDraw');
-    const held = ['Piece A', 'Draw Low', 'Draw High', 'Roleless'].map((n) => card(n));
-    const rates = { 'Piece A': 30, 'Draw Low': 10, 'Draw High': 20, Roleless: 5, 'Piece B': 13.5 };
-    const state = makeState(held, rates, { cardDraw: 1, boardwipe: 0, ramp: 0, removal: 0 });
+  it("cuts a role's surplus before the search's roleless picks, however little the pieces are played", () => {
+    // Sythis at "A few extra" on the 2026-12-05 panel: with the pieces at 10-14%, a
+    // rule that let an over-target card go first only when played less than the piece
+    // cut Ondu Spiritdancer, Starfield of Nyx and Replenish and left ramp three over.
+    for (const n of ['Thought Vessel', 'Birds of Paradise', 'Devoted Druid']) ROLE.set(n, 'ramp');
+    for (const n of ['Walking Ballista', 'Beast Within', 'Grasp of Fate']) ROLE.set(n, 'removal');
+    const held = (
+      [
+        'Walking Ballista',
+        'Thought Vessel',
+        'Birds of Paradise',
+        'Beast Within',
+        'Grasp of Fate',
+        'Replenish',
+        'Starfield of Nyx',
+        'Ondu Spiritdancer',
+      ] as const
+    ).map(sythis);
+    // Ramp two over target and removal one over, as on the panel (15/13, 8/7).
+    const state = makeState(held, SYTHIS, { ramp: 0, removal: 2, boardwipe: 0, cardDraw: 0 });
     const result = complete(
       state,
-      [nearMiss('s1', ['Piece A', 'Piece B'], ['Piece B'])],
-      [card('Piece B')]
+      [
+        nearMiss('cleric', ['Cleric Class', 'Walking Ballista'], ['Cleric Class']),
+        nearMiss(
+          'druid',
+          ['Devoted Druid', 'Swift Reconfiguration'],
+          ['Devoted Druid', 'Swift Reconfiguration']
+        ),
+      ],
+      [sythis('Cleric Class'), sythis('Devoted Druid'), sythis('Swift Reconfiguration')]
     );
-    expect(result.repairs.map((r) => r.cut)).toEqual(['Draw Low']);
+    expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([
+      ['Thought Vessel', 'Cleric Class'],
+      ['Birds of Paradise', 'Devoted Druid'],
+      ['Beast Within', 'Swift Reconfiguration'],
+    ]);
+    expect(names(state)).toEqual(
+      expect.arrayContaining(['Replenish', 'Starfield of Nyx', 'Ondu Spiritdancer'])
+    );
+  });
+
+  it("keeps Demonic Tutor when seating Thassa's Oracle: the keeper holds it", () => {
+    // The Oracle (27.61%) is not a tutor and is played less than Demonic Tutor
+    // (32.41%), which sits in card draw over target; Roaming Throne goes.
+    tagYuriko();
+    const held = [DOOMSDAY(), DEMONIC_TUTOR(), ROAMING_THRONE()];
+    const state = makeState(held, YURIKO, { cardDraw: 1, boardwipe: 0, ramp: 0, removal: 0 });
+    const seed = nearMiss('yuriko', ["Thassa's Oracle", 'Doomsday'], ["Thassa's Oracle"]);
+    const result = complete(state, [seed], [THASSAS_ORACLE()]);
+    expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([
+      ['Roaming Throne', "Thassa's Oracle"],
+    ]);
+    expect(names(state)).toContain('Demonic Tutor');
+  });
+
+  it('passes over a staple played more than the piece and cuts the next card', () => {
+    // Ponder (45.66%) is the role surplus, and the keeper lets it go for Doomsday, a
+    // tutor; a staple is no cut for a piece played a third as often.
+    tagYuriko();
+    const held = [THASSAS_ORACLE(), PONDER(), ROAMING_THRONE()];
+    const state = makeState(held, YURIKO, { cardDraw: 1, boardwipe: 0, ramp: 0, removal: 0 });
+    const result = complete(state, [DOOMSDAY_SEED()], [DOOMSDAY()]);
+    expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([['Roaming Throne', 'Doomsday']]);
+    expect(names(state)).toContain('Ponder');
+  });
+
+  it('cuts a card the page singles out only when no other card is left', () => {
+    // Yuriko at bracket 4, "A few extra": Agadeem's Awakening (27.78%) has a land
+    // side, so Roaming Throne (35.62%) goes for Demonic Consultation first; Agadeem
+    // then makes room for Tainted Pact rather than leaving that combo out.
+    const held = [THASSAS_ORACLE(), ROAMING_THRONE(), AGADEEMS_AWAKENING()];
+    const state = makeState(held, YURIKO_OPTIMIZED);
+    const result = complete(
+      state,
+      [
+        nearMiss(
+          'consultation',
+          ['Demonic Consultation', "Thassa's Oracle"],
+          ['Demonic Consultation']
+        ),
+        nearMiss('pact', ['Tainted Pact', "Thassa's Oracle"], ['Tainted Pact']),
+      ],
+      [DEMONIC_CONSULTATION(), TAINTED_PACT()]
+    );
+    expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([
+      ['Roaming Throne', 'Demonic Consultation'],
+      ["Agadeem's Awakening // Agadeem, the Undercrypt", 'Tainted Pact'],
+    ]);
+    expect(result.leftOut).toEqual([]);
   });
 
   it('compares play rates before the salt view: a salty piece reads at its real rate', () => {
@@ -494,7 +706,7 @@ describe('seedCompletionPhase: which card a seed piece replaces', () => {
     expect(result.repairs.map((r) => r.cut)).toEqual(['Owned Off Page']);
   });
 
-  it('with no weaker card left, the least-played over-target card still goes', () => {
+  it('the least-played over-target card goes, a staple in the role passed over', () => {
     ROLE.set('Draw A', 'cardDraw');
     ROLE.set('Draw B', 'cardDraw');
     ROLE.set('Only Wipe', 'boardwipe');
