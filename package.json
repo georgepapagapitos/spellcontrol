@@ -26,9 +26,9 @@
   "devDependencies": {
     "concurrently": "^10.0.7",
     "husky": "^9.1.7",
-    "lint-staged": "^17.6.2",
+    "lint-staged": "^17.6.3",
     "prettier": "^3.10.1",
-    "puppeteer-core": "^25.18.1",
+    "puppeteer-core": "^25.19.0",
     "yaml": "^2.9.1"
   }
 }
