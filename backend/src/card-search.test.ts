@@ -3,7 +3,7 @@ import os from 'os';
 import path from 'path';
 import fs from 'fs';
 import Database from 'better-sqlite3';
-import { ANY_WORD_CANDIDATES, ScryfallCache, colorIdentityMask, toMatchExpression } from './cache';
+import { ANY_WORD_CARDS, ScryfallCache, colorIdentityMask, toMatchExpression } from './cache';
 import type { ScryfallCard } from './types';
 
 function card(overrides: Partial<ScryfallCard> & { id: string; name: string }): ScryfallCard {
@@ -392,25 +392,115 @@ describe('searchCards', () => {
     expect(names).toEqual(expect.arrayContaining(['Shatter', 'Naturalize']));
   });
 
-  it('returns one row per card when its printings span more than one round of the walk', () => {
-    // The walk reads 1,000 printings first; 1,200 identical printings of one
-    // card straddle that boundary and must still come back once.
+  it('takes price and mana value over every printing of a card that spans the first window', () => {
+    // The walk ranks 2,000 printings first. These 2,500 identical printings of
+    // one card straddle that window. The first is the only cheap one; the
+    // first 1,500 carry no top-level mana value (as a reversible card's do
+    // not). Reading only part of them returned the card with mana value null.
     cache.setMany(
-      Array.from({ length: 1200 }, (_, i) =>
+      Array.from({ length: 2500 }, (_, i) =>
         card({
-          id: `id-shatter-${i}`,
-          name: 'Shatter',
-          oracle_id: 'o-shatter',
-          type_line: 'Instant',
+          id: `id-straddle-${String(i).padStart(4, '0')}`,
+          name: 'Straddle Crush',
+          oracle_id: 'o-straddle',
+          type_line: 'Sorcery',
           oracle_text: 'Destroy target artifact.',
-          color_identity: ['R'],
-          cmc: 2,
+          prices: { usd: i === 0 ? '1.00' : '20.00' },
+          ...(i < 1500 ? {} : { cmc: 3 }),
         })
       )
     );
-    const names = cache.searchCards({ query: 'destroy target artifact' }).map((r) => r.name);
-    expect(names.filter((n) => n === 'Shatter')).toHaveLength(1);
-    expect(names).toContain('Naturalize');
+    const hits = cache.searchCards({
+      query: 'destroy target artifact',
+      maxPrice: { amount: 5, currency: 'usd' },
+    });
+    const straddle = hits.filter((h) => h.name === 'Straddle Crush');
+    expect(straddle).toHaveLength(1);
+    expect(straddle[0].cmc).toBe(3);
+  });
+});
+
+describe('searchCards on reversible cards', () => {
+  // Real records from the card cache (trimmed to the fields the index reads).
+  // A reversible_card printing has no top-level oracle_id, cmc or oracle_text;
+  // its faces carry them.
+  const ghaltaReversible = {
+    id: '0489be0d-2117-46a8-97ab-31fe480685e2',
+    name: 'Ghalta, Primal Hunger // Ghalta, Primal Hunger',
+    layout: 'reversible_card',
+    set: 'sld',
+    collector_number: '1124',
+    color_identity: ['G'],
+    legalities: { commander: 'legal' },
+    card_faces: [0, 1].map(() => ({
+      name: 'Ghalta, Primal Hunger',
+      oracle_id: 'b0b6be0c-41cf-4757-9f0e-87227b6ba6b3',
+      mana_cost: '{10}{G}{G}',
+      cmc: 12,
+      type_line: 'Legendary Creature — Elder Dinosaur',
+      oracle_text:
+        'This spell costs {X} less to cast, where X is the total power of creatures you control.\n' +
+        "Trample (This creature can deal excess combat damage to the player or planeswalker it's attacking.)",
+    })),
+  } as unknown as ScryfallCard;
+  const fountainText =
+    "({T}: Add {W} or {U}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped.";
+  const fountainReversible = {
+    id: '19cba6be-7291-4788-9241-87dad3b68363',
+    name: 'Hallowed Fountain // Hallowed Fountain',
+    layout: 'reversible_card',
+    set: 'ecl',
+    collector_number: '347',
+    color_identity: ['U', 'W'],
+    legalities: { commander: 'legal' },
+    card_faces: [0, 1].map(() => ({
+      name: 'Hallowed Fountain',
+      oracle_id: 'f1750962-a87c-49f6-b731-02ae971ac6ea',
+      mana_cost: '',
+      cmc: 0,
+      type_line: 'Land — Plains Island',
+      oracle_text: fountainText,
+    })),
+  } as unknown as ScryfallCard;
+  const fountain = card({
+    id: '029eaaa9-e45e-4c50-a03d-ad67e3dfcc3e',
+    name: 'Hallowed Fountain',
+    oracle_id: 'f1750962-a87c-49f6-b731-02ae971ac6ea',
+    set: 'unf',
+    cmc: 0,
+    type_line: 'Land — Plains Island',
+    oracle_text: fountainText,
+    color_identity: ['U', 'W'],
+  });
+
+  beforeEach(() => cache.setMany([ghaltaReversible, fountainReversible, fountain]));
+
+  it('keeps reversible cards apart, each under its own oracle id with its mana value', () => {
+    // No card has every word, so this is the any-word pass. Grouping on the
+    // empty top-level oracle_id used to merge every reversible card into one.
+    const hits = cache.searchCards({ query: 'trample pay life zzqx' });
+    const ghalta = hits.find((h) => h.name.startsWith('Ghalta'));
+    expect(ghalta?.oracleId).toBe('b0b6be0c-41cf-4757-9f0e-87227b6ba6b3');
+    expect(ghalta?.cmc).toBe(12);
+    const fountains = hits.filter((h) => h.name.startsWith('Hallowed Fountain'));
+    // The reversible printing groups with the regular one: same card.
+    expect(fountains).toHaveLength(1);
+    expect(fountains[0].oracleId).toBe('f1750962-a87c-49f6-b731-02ae971ac6ea');
+  });
+
+  it('keeps a reversible card indexed before its face oracle id was read apart too', () => {
+    // Rows indexed before this fix carry an empty oracle_id. The search keys
+    // those on the printing's own id rather than merging them.
+    const raw = new Database(path.join(dir, 'cards.db'));
+    raw.exec("UPDATE card_search SET oracle_id = '' WHERE name LIKE '% // %'");
+    raw.exec("UPDATE card_search_map SET oracle_key = scryfall_id WHERE name_fold LIKE '% // %'");
+    raw.close();
+    const hits = cache.searchCards({ query: 'trample pay life zzqx' });
+    const ghalta = hits.filter((h) => h.name.startsWith('Ghalta'));
+    expect(ghalta).toHaveLength(1);
+    expect(ghalta[0].oracleId).toBe('0489be0d-2117-46a8-97ab-31fe480685e2');
+    const fountain = hits.find((h) => h.name === 'Hallowed Fountain // Hallowed Fountain');
+    expect(fountain?.oracleId).toBe('19cba6be-7291-4788-9241-87dad3b68363');
   });
 });
 
@@ -418,51 +508,160 @@ describe('searchCards candidate bound (E1133)', () => {
   // The any-word pass used to read every row its OR matched: on the real cache
   // an OR of common words matched 59k-176k printings, and reading them blocked
   // the event loop for 1.2-2.5 s (5-15 s with the price or legality join). It
-  // now ranks from the index and reads at most ANY_WORD_CANDIDATES printings.
-  // This pins that bound by its effect, not by a timer: a card ranked past the
-  // bound is invisible to the any-word pass even when the filter wants it.
-  beforeEach(() => {
-    // Short rules text with "alpha" twice: every filler outranks the deep card.
+  // now ranks from the index, applies any name list while ranking, and without
+  // one reads at most ANY_WORD_CARDS cards. These pin that by its effect, not
+  // by a timer.
+
+  /** `count` filler cards, `printings` rows each, that all outrank the deep card. */
+  function fillers(count: number, printings = 1) {
     cache.setMany(
-      Array.from({ length: ANY_WORD_CANDIDATES }, (_, i) =>
+      Array.from({ length: count * printings }, (_, i) =>
         card({
-          id: `id-filler-${i}`,
-          name: `Filler ${i}`,
-          oracle_id: `o-filler-${i}`,
+          id: `id-filler-${String(i).padStart(5, '0')}`,
+          name: `Filler ${i % count}`,
+          oracle_id: `o-filler-${i % count}`,
           type_line: 'Sorcery',
+          // Short rules text with "alpha" twice.
           oracle_text: 'Alpha alpha.',
           cmc: 1,
         })
       )
     );
-    cache.setMany([
-      card({
-        id: 'id-deep',
-        name: 'Deep Card',
-        oracle_id: 'o-deep',
-        type_line: 'Sorcery',
-        // One "alpha" in a long text ranks below every filler.
-        oracle_text:
-          'Alpha. Then return each card from every graveyard to its owner hand, ' +
-          'shuffle each library, and each player draws seven cards at the next end step.',
-        cmc: 1,
-      }),
+  }
+  const deep = card({
+    id: 'id-deep',
+    name: 'Deep Card',
+    oracle_id: 'o-deep',
+    type_line: 'Instant',
+    // One "alpha" in a long text ranks below every filler.
+    oracle_text:
+      'Alpha. Then return each card from every graveyard to its owner hand, ' +
+      'shuffle each library, and each player draws seven cards at the next end step.',
+    cmc: 1,
+  });
+
+  it('finds an owned card on the any-word pass however many better-ranked cards it does not own', () => {
+    fillers(ANY_WORD_CARDS);
+    cache.setMany([deep]);
+    // "zzqx" is on no card, so this is the any-word pass.
+    const owned = cache.searchCards({ query: 'alpha zzqx', ownedNames: ['Deep Card'] });
+    expect(owned.map((r) => r.name)).toEqual(['Deep Card']);
+    const role = cache.searchCards({ query: 'alpha zzqx', roleNames: ['Deep Card'] });
+    expect(role.map((r) => r.name)).toEqual(['Deep Card']);
+  });
+
+  it('without a name list, stops the any-word pass after ANY_WORD_CARDS cards', () => {
+    fillers(ANY_WORD_CARDS);
+    cache.setMany([deep]);
+    // Deep Card is the only Instant, ranked after every filler: card 5,001.
+    expect(cache.searchCards({ query: 'alpha zzqx', typeLine: 'Instant' })).toEqual([]);
+    // The all-words pass has no bound: an exact match is never missed.
+    expect(cache.searchCards({ query: 'alpha', typeLine: 'Instant' }).map((r) => r.name)).toEqual([
+      'Deep Card',
     ]);
   });
 
-  it('stops the any-word pass at the candidate bound, before the filters read a row', () => {
-    // "zzqx" is on no card, so this is the any-word pass. Deep Card matches
-    // "alpha" but ranks past the bound, so the owned filter never sees it.
-    expect(cache.searchCards({ query: 'alpha zzqx', ownedNames: ['Deep Card'] })).toEqual([]);
-    // Without the owned filter the bound still fills the limit from the top.
-    expect(cache.searchCards({ query: 'alpha zzqx', limit: 5 })).toHaveLength(5);
+  it('counts that bound in cards, not printings', () => {
+    // 2,000 cards with three printings each: 6,000 index rows ahead of Deep
+    // Card, but only 2,000 cards, well inside the bound.
+    fillers(2000, 3);
+    cache.setMany([deep]);
+    expect(
+      cache.searchCards({ query: 'alpha zzqx', typeLine: 'Instant' }).map((r) => r.name)
+    ).toEqual(['Deep Card']);
+  });
+});
+
+describe('repairSearchIndex (E1133)', () => {
+  function indexRows(): number {
+    const db = new Database(path.join(dir, 'cards.db'), { readonly: true });
+    try {
+      return db.prepare('SELECT COUNT(*) FROM card_search').pluck().get() as number;
+    } finally {
+      db.close();
+    }
+  }
+
+  beforeEach(() => {
+    cache.setMany(
+      Array.from({ length: 30 }, (_, i) =>
+        card({
+          id: `id-r-${i}`,
+          name: `Repair Card ${i}`,
+          oracle_id: `o-r-${i}`,
+          type_line: 'Instant',
+          oracle_text: i % 2 ? 'Destroy target artifact.' : 'Counter target spell.',
+          cmc: 2,
+        })
+      )
+    );
+    // Orphans as the race left them: a second copy of every row, which the map
+    // does not point to, with stale text on one of them. Enough copies to take
+    // more than one repair batch.
+    const raw = new Database(path.join(dir, 'cards.db'));
+    const copy = raw.prepare(
+      `INSERT INTO card_search (name, type_line, oracle_text, scryfall_id, oracle_id, ci_mask, commander_legal, cmc)
+       SELECT name, type_line, oracle_text, scryfall_id, oracle_id, ci_mask, commander_legal, cmc
+         FROM card_search WHERE rowid IN (SELECT rid FROM card_search_map)`
+    );
+    for (let i = 0; i < 70; i++) copy.run();
+    raw.exec(
+      "UPDATE card_search SET oracle_text = 'Destroy target artifact. Outdated wording.' WHERE rowid = (SELECT max(rowid) FROM card_search)"
+    );
+    raw.close();
   });
 
-  it('walks every match on the all-words pass, so an exact owned match is never missed', () => {
+  it('deletes index rows the map does not point to, and a second run is a no-op', () => {
+    const before = cache.searchCards({ query: 'destroy target artifact', limit: 100 });
+    expect(indexRows()).toBe(30 * 71);
+
+    expect(cache.repairSearchIndex()).toBe(30 * 70);
+    expect(indexRows()).toBe(30);
+    expect(cache.searchCards({ query: 'destroy target artifact', limit: 100 })).toEqual(before);
+    expect(cache.repairSearchIndex()).toBe(0);
+  });
+
+  it('keeps orphaned rows out of search results even before the repair runs', () => {
+    expect(cache.searchCards({ query: 'outdated wording' })).toEqual([]);
+    const hits = cache.searchCards({ query: 'destroy target artifact', limit: 100 });
+    expect(hits).toHaveLength(15);
+    expect(new Set(hits.map((h) => h.name)).size).toBe(15);
+  });
+
+  it('deletes nothing when the map is empty, since then no row is known to be live', () => {
+    const raw = new Database(path.join(dir, 'cards.db'));
+    raw.exec('DELETE FROM card_search_map');
+    raw.close();
+    expect(cache.repairSearchIndex()).toBe(0);
+    expect(indexRows()).toBe(30 * 71);
+  });
+});
+
+describe('card_search map upgrade (E1133)', () => {
+  it('adds and fills the name and card-key columns on a map created before them', () => {
+    cache.setMany([
+      card({
+        id: 'id-old',
+        name: 'Éowyn, Lady of Rohan',
+        oracle_id: 'o-eowyn',
+        type_line: 'Legendary Creature',
+        oracle_text: 'Destroy target artifact.',
+      }),
+    ]);
+    cache.close();
+    const raw = new Database(path.join(dir, 'cards.db'));
+    raw.exec(`
+      DROP TABLE card_search_map;
+      CREATE TABLE card_search_map (scryfall_id TEXT PRIMARY KEY, rid INTEGER NOT NULL);
+      INSERT INTO card_search_map SELECT scryfall_id, rowid FROM card_search;
+    `);
+    raw.close();
+
+    cache = new ScryfallCache(path.join(dir, 'cards.db'));
     const names = cache
-      .searchCards({ query: 'alpha', ownedNames: ['Deep Card'] })
+      .searchCards({ query: 'destroy target artifact', ownedNames: ['Éowyn, Lady of Rohan'] })
       .map((r) => r.name);
-    expect(names).toEqual(['Deep Card']);
+    expect(names).toEqual(['Éowyn, Lady of Rohan']);
   });
 });
 
