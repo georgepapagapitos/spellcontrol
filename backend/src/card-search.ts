@@ -4,6 +4,7 @@
 // runCardSearch with its connection.
 
 import type Database from 'better-sqlite3';
+import { cardFaceText } from './card-text';
 import { logger } from './logger';
 import type { ScryfallCard } from './types';
 
@@ -130,35 +131,75 @@ export interface CardSearchOptions {
 export const nameKey = (name: string): string => name.toLowerCase();
 
 /**
- * One key per card: the oracle id, else the printing's own id. A reversible
- * card (Ghalta, Primal Hunger; Hallowed Fountain) has no top-level oracle id,
- * and grouping on the empty string collapsed all 81 of them into one result.
- * New index rows carry the face's oracle id (see {@link indexedOracleId}); this covers rows
- * indexed before that. `t` is the card_search table's name or alias.
+ * One key per card: the oracle id, else the printing's own id, so a printing
+ * indexed without an oracle id is its own card rather than one bucket shared
+ * by all of them. `t` is the card_search table's name or alias.
  */
 export const cardKeySql = (t: string): string =>
   `COALESCE(NULLIF(${t}.oracle_id, ''), ${t}.scryfall_id)`;
 
-/** The oracle id the index stores for a printing: top level, else the first face's. */
-export const indexedOracleId = (card: ScryfallCard): string =>
-  card.oracle_id || card.card_faces?.[0]?.oracle_id || '';
+/** What the index stores for one printing: the document it matches and the card it belongs to. */
+export interface SearchDoc {
+  name: string;
+  typeLine: string;
+  oracleText: string;
+  /** '' when the printing names no single oracle card; the search keys it on its own id. */
+  oracleId: string;
+  cmc: number | null;
+}
+
+/**
+ * The indexed document for a printing. A reversible_card printing (Hallowed
+ * Fountain ECL 347, Ghalta SLD 1124) carries two identical faces and nothing at
+ * the top level: joining the faces doubled its name, type line and text, so it
+ * ranked apart from its regular printings, showed as "Hallowed Fountain //
+ * Hallowed Fountain", and slipped past an exclude or not-owned list naming
+ * "Hallowed Fountain" (E1133). Identical faces are indexed once, under the
+ * face's name, oracle id and mana value. Faces that differ keep the joined
+ * document, as every other multi-face layout does.
+ *
+ * Null for an art_series printing: a picture of a card, not a card, which
+ * shares the depicted card's name ("Make an Example // Make an Example") and
+ * used to come back from plain-word searches as though it were one.
+ */
+export function searchDoc(card: ScryfallCard): SearchDoc | null {
+  if (card.layout === 'art_series') return null;
+  const faces = card.card_faces ?? [];
+  const [face] = faces;
+  const same =
+    faces.length > 1 &&
+    faces.every(
+      (f) =>
+        f.name === face.name &&
+        (f.type_line ?? '') === (face.type_line ?? '') &&
+        (f.oracle_text ?? '') === (face.oracle_text ?? '')
+    );
+  if (same && !card.oracle_text) {
+    return {
+      name: face.name,
+      typeLine: face.type_line ?? '',
+      oracleText: face.oracle_text ?? '',
+      oracleId: card.oracle_id || face.oracle_id || '',
+      cmc: typeof card.cmc === 'number' ? card.cmc : (face.cmc ?? null),
+    };
+  }
+  const { typeLine, oracleText } = cardFaceText(card);
+  // A reversible printing whose faces differ (the Dragonstorm Regents) still
+  // names one card when every face carries the same oracle id.
+  const faceIds = new Set(faces.map((f) => f.oracle_id));
+  const sharedId = faceIds.size === 1 ? [...faceIds][0] : undefined;
+  return {
+    name: card.name ?? '',
+    typeLine,
+    oracleText,
+    oracleId: card.oracle_id || sharedId || '',
+    // A reversible card whose faces differ has no top-level mana value either.
+    cmc: typeof card.cmc === 'number' ? card.cmc : (face?.cmc ?? null),
+  };
+}
 
 const SEARCH_LIMIT_DEFAULT = 20;
 const SEARCH_LIMIT_MAX = 100;
-/**
- * The most CARDS the any-word pass reads, best-ranked first, when no name list
- * narrows the search (E1133). Common words ("creature", "target", "a") put an
- * OR of a sentence on most of the index, and reading every matched row is what
- * made that pass block for seconds. Counted in cards, not index rows, because a
- * card has one row per printing. Sized from the local cache: ranked over every
- * card, Path to Exile is card 3,787 in "destroy target creature at instant
- * speed" and Arcane Signet card 4,729 in "cheap mana rock that taps for two",
- * so a bound of 5,000 still reaches both. (In a W/B/G Commander search neither
- * makes the top 100 for those queries, before or after the bound.)
- */
-export const ANY_WORD_CARDS = 5000;
-/** Ranked printings fetched before the search decides whether it needs the rest. */
-const SEARCH_FIRST_WINDOW = 2000;
 /** Cards read in the first round of the walk; each round after is 4x. */
 const SEARCH_FIRST_ROUND = 250;
 
@@ -177,33 +218,33 @@ export function runCardSearch(
   if (!match) return [];
 
   const limit = Math.min(Math.max(1, options.limit ?? SEARCH_LIMIT_DEFAULT), SEARCH_LIMIT_MAX);
-  const where: string[] = [];
-  const params: Array<string | number> = [];
-
-  if (options.commanderLegalOnly) where.push('commander_legal = 1');
+  // Filters on columns the rowid map carries, applied while ranking (E1133).
+  // They are cheap there: the map is a small table the rank joins anyway. Read
+  // from the index's content rows instead, the same test costs a content
+  // lookup per matched printing, which is what made the old any-word pass block.
+  const filters: string[] = [];
+  const filterParams: Array<string | number> = [];
+  if (options.commanderLegalOnly) filters.push('m.commander_legal = 1');
   if (options.colorIdentity) {
     // Subset test: every color bit the card needs must be present in the
     // deck's identity. Colorless (0) passes against every identity.
-    where.push('(ci_mask & ~?) = 0');
-    params.push(colorIdentityMask(options.colorIdentity));
+    filters.push('(m.ci_mask & ~?) = 0');
+    filterParams.push(colorIdentityMask(options.colorIdentity));
   }
   if (options.typeLine) {
-    where.push('type_line LIKE ?');
-    params.push(`%${options.typeLine}%`);
+    filters.push('m.type_line LIKE ?');
+    filterParams.push(`%${options.typeLine}%`);
   }
-  // Name lists filter on the map's folded name while ranking, before any
-  // content row is read (E1133). ONE bound parameter each whatever the list's
-  // size: a literal IN list would need a placeholder per owned name, tens of
-  // thousands for a real collection, past SQLite's variable limit, so the
-  // names ride in as a single JSON array and json_each unpacks them. Compared
-  // case-insensitively because collection rows and cache rows are entered by
-  // different paths, and through `nameKey` on BOTH sides (the map stores it):
-  // SQLite's own lower() leaves accented capitals alone.
-  const nameWhere: string[] = [];
-  const nameParams: string[] = [];
+  // Name lists: ONE bound parameter each whatever the list's size. A literal
+  // IN list would need a placeholder per owned name, tens of thousands for a
+  // real collection, past SQLite's variable limit, so the names ride in as a
+  // single JSON array and json_each unpacks them. Compared case-insensitively
+  // because collection rows and cache rows are entered by different paths, and
+  // through `nameKey` on BOTH sides (the map stores it): SQLite's own lower()
+  // leaves accented capitals alone.
   const nameList = (sql: string, names: readonly string[]) => {
-    nameWhere.push(sql);
-    nameParams.push(JSON.stringify(names.map(nameKey)));
+    filters.push(sql);
+    filterParams.push(JSON.stringify(names.map(nameKey)));
   };
   if (options.ownedNames)
     nameList('m.name_fold IN (SELECT value FROM json_each(?))', options.ownedNames);
@@ -213,13 +254,14 @@ export function runCardSearch(
     nameList('m.name_fold IN (SELECT value FROM json_each(?))', options.roleNames);
   if (options.notOwnedNames && options.notOwnedNames.length > 0)
     nameList('m.name_fold NOT IN (SELECT value FROM json_each(?))', options.notOwnedNames);
-  // A list of names to restrict TO bounds the walk by itself, so it walks
-  // every match: the owned card for an effect can rank anywhere.
-  const restricted = options.ownedNames !== undefined || options.roleNames !== undefined;
 
-  // The index carries no prices (they move nightly; oracle text does not), so
-  // a ceiling joins the card rows and takes the cheapest fresh printing per
-  // oracle card. NULLIF guards the CAST: '' would cast to 0 and read as free.
+  // Legality and price live only in the card JSON, so they are read per card,
+  // in rank order, and only until the limit is met. The index carries no prices
+  // (they move nightly; oracle text does not), so a ceiling takes the cheapest
+  // fresh printing per card. NULLIF guards the CAST: '' would cast to 0 and
+  // read as free.
+  const where: string[] = [];
+  const params: Array<string | number> = [];
   const ceiling = options.maxPrice;
   const legalityKey =
     options.legalityKey && LEGALITY_KEYS.has(options.legalityKey) ? options.legalityKey : null;
@@ -236,49 +278,35 @@ export function runCardSearch(
   if (ceiling) params.push(freshSince, ceiling.amount);
 
   try {
-    // Two stages, because reading a matched row is what costs (E1133).
-    //
-    // Ranking reads only the FTS index and the small map: an any-word query
-    // matching 59k-176k printings ranked in 40-240 ms on the Mac. Reading any
-    // content column of those rows (the filters, the GROUP BY, the cards join
-    // for price and legality) took 1.2-2.5 s, and 5-15 s with the join,
-    // because each matched row is a lookup into the content table and each
-    // joined row a parse of its full Scryfall JSON. So rank first, then read
-    // rows card by card in rank order, a round at a time, until the limit is
-    // met.
-    //
-    // Each ranked row comes back as [rowid, rank, card key]. The join to the
-    // map drops rows the map does not point to (see repairSearchIndex) and
-    // applies the name lists; a NULL key marks a row to skip.
-    //
-    // `ORDER BY r, rid` rather than `ORDER BY rank`: FTS5 takes a bare
-    // `ORDER BY rank` over and materializes every match in its own sorter,
-    // measured up to 2.7x slower than SQLite's sorter here. The rowid breaks
-    // ties so the walk is deterministic.
-    type Ranked = [rid: number, r: number, key: string | null];
-    const fts = 'SELECT rowid AS rid, rank AS r FROM card_search WHERE card_search MATCH ?';
-    const nameFilter = nameWhere.length > 0 ? nameWhere.join(' AND ') : '';
-    const rankAll = db
+    // Rank every match that passes the map filters, best first, as [rowid,
+    // card key]. The join also drops index rows the map does not point to (see
+    // ScryfallCache.repairSearchIndex). `ORDER BY r, rid` rather than `ORDER BY
+    // rank`: FTS5 takes a bare `ORDER BY rank` over and materializes every
+    // match in its own sorter, measured up to 2.7x slower than SQLite's sorter
+    // here. The rowid breaks ties so the order is deterministic.
+    const ranked = db
       .prepare(
-        `SELECT s.rid, s.r, m.oracle_key FROM (${fts}) AS s
+        `SELECT s.rid, m.oracle_key
+           FROM (SELECT rowid AS rid, rank AS r FROM card_search WHERE card_search MATCH ?) AS s
            CROSS JOIN card_search_map AS m ON m.rid = s.rid
-          ${nameFilter ? `WHERE ${nameFilter}` : ''}
+          ${filters.length > 0 ? `WHERE ${filters.join(' AND ')}` : ''}
           ORDER BY s.r, s.rid`
       )
-      .raw();
-    // The first window: only the best-ranked rows are joined and returned,
-    // which is all most searches read. LEFT JOIN so the window's length
-    // says whether the match set ended inside it.
-    const rankTop = db
-      .prepare(
-        `SELECT s.rid, s.r, CASE WHEN m.rid IS NOT NULL ${nameFilter ? `AND ${nameFilter}` : ''} THEN m.oracle_key END
-           FROM (SELECT rid, r FROM (${fts}) ORDER BY r, rid LIMIT ?) AS s
-           LEFT JOIN card_search_map AS m ON m.rid = s.rid
-          ORDER BY s.r, s.rid`
-      )
-      .raw();
+      .raw()
+      .all(match, ...filterParams) as Array<[rid: number, key: string]>;
 
-    // The rowids ride in as ONE JSON parameter, grouped by card in rank
+    // Every ranked printing of a card, in the card's best-rank order. All of
+    // them are in hand before any card is read, so a card's price and mana
+    // value are taken over every printing that matched, however they ranked.
+    const printings = new Map<string, number[]>();
+    for (const [rid, key] of ranked) {
+      const list = printings.get(key);
+      if (list) list.push(rid);
+      else printings.set(key, [rid]);
+    }
+    const cards = [...printings.keys()];
+
+    // A round's rowids ride in as ONE JSON parameter, card by card in rank
     // order, so `MIN(c.key)` is each card's rank position. CROSS JOIN pins
     // json_each as the outer loop: every card_search read is a rowid seek.
     const readRound = db.prepare(
@@ -299,73 +327,40 @@ export function runCardSearch(
     // the top matches still gets an answer.
     const excluded = new Set((options.exclude ?? []).map((n) => n.toLowerCase()));
     const results: CardSearchResult[] = [];
-    const read = new Set<string>();
-    const cap = join === 'OR' && !restricted ? ANY_WORD_CARDS : Infinity;
-    const finished = () => results.length >= limit || read.size >= cap;
-
-    /** Read the cards in `rows` not read yet, best first. `complete` says no rows follow. */
-    const walk = (rows: Ranked[], complete: boolean): void => {
-      // If more rows may follow, hold back the cards tied with the last row:
-      // their other printings can sit just past the window.
-      let end = rows.length;
-      if (!complete && end > 0) {
-        const last = rows[end - 1][1];
-        while (end > 0 && rows[end - 1][1] === last) end--;
+    // Read cards in rounds until the limit is met or every match is read, so
+    // a short list means nothing else matched, never that the walk gave up.
+    for (
+      let start = 0, size = SEARCH_FIRST_ROUND;
+      start < cards.length && results.length < limit;
+      start += size, size *= 4
+    ) {
+      const round = cards.slice(start, start + size);
+      const found = readRound.all(
+        JSON.stringify(round.flatMap((key) => printings.get(key) ?? [])),
+        ...params
+      ) as Array<{
+        card_key: string;
+        name: string;
+        type_line: string;
+        oracle_text: string;
+        ci_mask: number;
+        cmc: number | null;
+      }>;
+      for (const r of found) {
+        if (results.length >= limit) break;
+        if (excluded.has(r.name.toLowerCase())) continue;
+        results.push({
+          oracleId: r.card_key,
+          name: r.name,
+          typeLine: r.type_line,
+          oracleText: r.oracle_text,
+          cmc: r.cmc,
+          colorIdentity: Object.entries(COLOR_BITS)
+            .filter(([, bit]) => (r.ci_mask & bit) !== 0)
+            .map(([c]) => c)
+            .join(''),
+        });
       }
-      const printings = new Map<string, number[]>();
-      for (let i = 0; i < end; i++) {
-        const key = rows[i][2];
-        if (key !== null && !read.has(key)) printings.set(key, []);
-      }
-      // Every printing of a card goes into the same round, so its price
-      // ceiling and mana value are taken over all of them.
-      for (const [rid, , key] of rows) if (key !== null) printings.get(key)?.push(rid);
-      const cards = [...printings.keys()];
-      for (
-        let start = 0, size = SEARCH_FIRST_ROUND;
-        start < cards.length && !finished();
-        start += size, size *= 4
-      ) {
-        const round = cards.slice(start, start + Math.min(size, cap - read.size));
-        for (const key of round) read.add(key);
-        const found = readRound.all(
-          JSON.stringify(round.flatMap((key) => printings.get(key) ?? [])),
-          ...params
-        ) as Array<{
-          card_key: string;
-          name: string;
-          type_line: string;
-          oracle_text: string;
-          ci_mask: number;
-          cmc: number | null;
-        }>;
-        for (const r of found) {
-          if (results.length >= limit) break;
-          if (excluded.has(r.name.toLowerCase())) continue;
-          results.push({
-            oracleId: r.card_key,
-            name: r.name,
-            typeLine: r.type_line,
-            oracleText: r.oracle_text,
-            cmc: r.cmc,
-            colorIdentity: Object.entries(COLOR_BITS)
-              .filter(([, bit]) => (r.ci_mask & bit) !== 0)
-              .map(([c]) => c)
-              .join(''),
-          });
-        }
-      }
-    };
-
-    if (restricted) {
-      walk(rankAll.all(match, ...nameParams) as Ranked[], true);
-    } else {
-      // Parameters bind in textual order: the CASE's name lists come first.
-      const top = rankTop.all(...nameParams, match, SEARCH_FIRST_WINDOW) as Ranked[];
-      const complete = top.length < SEARCH_FIRST_WINDOW;
-      walk(top, complete);
-      // Only when the window ran out first: rank again and walk the rest.
-      if (!complete && !finished()) walk(rankAll.all(match, ...nameParams) as Ranked[], true);
     }
     return results;
   } catch (err) {
