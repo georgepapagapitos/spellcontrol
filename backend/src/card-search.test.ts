@@ -3,7 +3,7 @@ import os from 'os';
 import path from 'path';
 import fs from 'fs';
 import Database from 'better-sqlite3';
-import { ScryfallCache, colorIdentityMask, toMatchExpression } from './cache';
+import { ANY_WORD_CANDIDATES, ScryfallCache, colorIdentityMask, toMatchExpression } from './cache';
 import type { ScryfallCard } from './types';
 
 function card(overrides: Partial<ScryfallCard> & { id: string; name: string }): ScryfallCard {
@@ -379,6 +379,90 @@ describe('searchCards', () => {
 
   it('caps the result count', () => {
     expect(cache.searchCards({ query: 'destroy target artifact', limit: 1 })).toHaveLength(1);
+  });
+
+  it('ranks the any-word results by how much of the query they share', () => {
+    // No card has every word ("anywhere" is on none), so this is the fallback.
+    // Relic shares exile, target, card and graveyard; Shatter and Naturalize
+    // only "target".
+    const names = cache
+      .searchCards({ query: 'exile target card from a graveyard anywhere' })
+      .map((r) => r.name);
+    expect(names[0]).toBe('Relic of Progenitus');
+    expect(names).toEqual(expect.arrayContaining(['Shatter', 'Naturalize']));
+  });
+
+  it('returns one row per card when its printings span more than one round of the walk', () => {
+    // The walk reads 1,000 printings first; 1,200 identical printings of one
+    // card straddle that boundary and must still come back once.
+    cache.setMany(
+      Array.from({ length: 1200 }, (_, i) =>
+        card({
+          id: `id-shatter-${i}`,
+          name: 'Shatter',
+          oracle_id: 'o-shatter',
+          type_line: 'Instant',
+          oracle_text: 'Destroy target artifact.',
+          color_identity: ['R'],
+          cmc: 2,
+        })
+      )
+    );
+    const names = cache.searchCards({ query: 'destroy target artifact' }).map((r) => r.name);
+    expect(names.filter((n) => n === 'Shatter')).toHaveLength(1);
+    expect(names).toContain('Naturalize');
+  });
+});
+
+describe('searchCards candidate bound (E1133)', () => {
+  // The any-word pass used to read every row its OR matched: on the real cache
+  // an OR of common words matched 59k-176k printings, and reading them blocked
+  // the event loop for 1.2-2.5 s (5-15 s with the price or legality join). It
+  // now ranks from the index and reads at most ANY_WORD_CANDIDATES printings.
+  // This pins that bound by its effect, not by a timer: a card ranked past the
+  // bound is invisible to the any-word pass even when the filter wants it.
+  beforeEach(() => {
+    // Short rules text with "alpha" twice: every filler outranks the deep card.
+    cache.setMany(
+      Array.from({ length: ANY_WORD_CANDIDATES }, (_, i) =>
+        card({
+          id: `id-filler-${i}`,
+          name: `Filler ${i}`,
+          oracle_id: `o-filler-${i}`,
+          type_line: 'Sorcery',
+          oracle_text: 'Alpha alpha.',
+          cmc: 1,
+        })
+      )
+    );
+    cache.setMany([
+      card({
+        id: 'id-deep',
+        name: 'Deep Card',
+        oracle_id: 'o-deep',
+        type_line: 'Sorcery',
+        // One "alpha" in a long text ranks below every filler.
+        oracle_text:
+          'Alpha. Then return each card from every graveyard to its owner hand, ' +
+          'shuffle each library, and each player draws seven cards at the next end step.',
+        cmc: 1,
+      }),
+    ]);
+  });
+
+  it('stops the any-word pass at the candidate bound, before the filters read a row', () => {
+    // "zzqx" is on no card, so this is the any-word pass. Deep Card matches
+    // "alpha" but ranks past the bound, so the owned filter never sees it.
+    expect(cache.searchCards({ query: 'alpha zzqx', ownedNames: ['Deep Card'] })).toEqual([]);
+    // Without the owned filter the bound still fills the limit from the top.
+    expect(cache.searchCards({ query: 'alpha zzqx', limit: 5 })).toHaveLength(5);
+  });
+
+  it('walks every match on the all-words pass, so an exact owned match is never missed', () => {
+    const names = cache
+      .searchCards({ query: 'alpha', ownedNames: ['Deep Card'] })
+      .map((r) => r.name);
+    expect(names).toEqual(['Deep Card']);
   });
 });
 

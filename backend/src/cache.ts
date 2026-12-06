@@ -133,6 +133,16 @@ const nameKey = (name: string): string => name.toLowerCase();
 
 const SEARCH_LIMIT_DEFAULT = 20;
 const SEARCH_LIMIT_MAX = 100;
+/**
+ * The most printings the any-word pass reads, best-ranked first (E1133).
+ * Common words ("creature", "target", "a") put an OR of a sentence on most of
+ * the index, and reading every matched row is what made that pass block for
+ * seconds. Past the top few thousand the matches share only a stray common
+ * word with the query, so they are not answers anyway.
+ */
+export const ANY_WORD_CANDIDATES = 5000;
+/** Printings read in the first round of the candidate walk; each round after is 4x. */
+const SEARCH_FIRST_ROUND = 1000;
 /** Rows per backfill page — bounds both heap and WAL growth. ~22MB of JSON. */
 const BACKFILL_PAGE_SIZE = 5000;
 
@@ -666,7 +676,9 @@ export class ScryfallCache {
     // "graveyard cards cannot be exiled" returned 0 against the real 107k-card
     // cache even though the effect plainly exists. An empty result is the worst
     // possible answer here — it sends the caller back to reciting cards from
-    // memory, which is the whole failure this index exists to remove.
+    // memory, which is the whole failure this index exists to remove. The
+    // fallback reads at most ANY_WORD_CANDIDATES printings, so an owned-only or
+    // budget filter that rejects most of them can come back short or empty.
     const strict = this.runSearch(options, 'AND');
     if (strict.length > 0 || options.allWordsOnly) return strict;
     return this.runSearch(options, 'OR');
@@ -677,8 +689,8 @@ export class ScryfallCache {
     if (!match) return [];
 
     const limit = Math.min(Math.max(1, options.limit ?? SEARCH_LIMIT_DEFAULT), SEARCH_LIMIT_MAX);
-    const where: string[] = ['card_search MATCH ?'];
-    const params: Array<string | number> = [match];
+    const where: string[] = [];
+    const params: Array<string | number> = [];
 
     if (options.commanderLegalOnly) where.push('commander_legal = 1');
     if (options.colorIdentity) {
@@ -724,8 +736,10 @@ export class ScryfallCache {
     // JSON path is safe (SQLite cannot bind a JSON path inside the literal).
     if (legalityKey)
       where.push(`json_extract(cards.data, '$.legalities.${legalityKey}') = 'legal'`);
-    const from =
-      ceiling || legalityKey ? 'card_search JOIN cards USING (scryfall_id)' : 'card_search';
+    const joinCards =
+      ceiling || legalityKey
+        ? 'CROSS JOIN cards ON cards.scryfall_id = card_search.scryfall_id'
+        : '';
     // The JSON path is one of two literals, never the caller's string.
     const priceCol = ceiling?.currency === 'eur' ? '$.prices.eur' : '$.prices.usd';
     const having = ceiling
@@ -734,45 +748,89 @@ export class ScryfallCache {
     if (ceiling) params.push(Date.now() - TTL_MS, ceiling.amount);
 
     try {
-      const rows = this.db
+      // Two stages, because reading a matched row is what costs (E1133).
+      //
+      // Ranking reads only the FTS index: an any-word query matching 59k-176k
+      // printings ranked in 40-240 ms on the Mac. Reading any column of those
+      // rows (the filters, the GROUP BY, the cards join for price and
+      // legality) took 1.2-2.5 s, and 5-15 s with the join, because each
+      // matched row is a lookup into the content table and each joined row a
+      // parse of its full Scryfall JSON. So rank first, then read rows only in
+      // rank order, a round at a time, until the limit is met.
+      //
+      // `ORDER BY r, rid` rather than `ORDER BY rank`: FTS5 takes a bare
+      // `ORDER BY rank` over and materializes every match in its own sorter,
+      // measured up to 2.7x slower than SQLite's sorter here. The rowid breaks
+      // ties so the walk is deterministic.
+      const ranked = this.db
         .prepare(
-          `SELECT oracle_id, name, type_line, oracle_text, ci_mask, MIN(cmc) AS cmc
-             FROM ${from}
-            WHERE ${where.join(' AND ')}
-            GROUP BY oracle_id
-            ${having}
-            ORDER BY rank
+          `SELECT rid FROM (SELECT rowid AS rid, rank AS r FROM card_search WHERE card_search MATCH ?)
+            ORDER BY r, rid
             LIMIT ?`
         )
-        // Over-fetch by the exclusion count: excluded cards are dropped below,
-        // and a deck that already runs the top matches would otherwise get an
-        // empty answer to a perfectly good question.
-        .all(...params, limit + (options.exclude?.length ?? 0)) as Array<{
-        oracle_id: string;
-        name: string;
-        type_line: string;
-        oracle_text: string;
-        ci_mask: number;
-        cmc: number | null;
-      }>;
+        .pluck()
+        // The all-words pass walks every match: the owned cards for a niche
+        // effect can rank anywhere, and an exact match must never be missed.
+        // The any-word pass stops at the cap (see ANY_WORD_CANDIDATES).
+        .all(match, join === 'OR' ? ANY_WORD_CANDIDATES : -1) as number[];
+
+      // The rowids ride in as ONE JSON parameter, in rank order, so `c.key` is
+      // each printing's rank position. CROSS JOIN pins json_each as the outer
+      // loop: every card_search read is then a rowid seek.
+      const readRound = this.db.prepare(
+        `SELECT oracle_id, name, type_line, oracle_text, ci_mask, MIN(cmc) AS cmc
+           FROM json_each(?) AS c
+           CROSS JOIN card_search ON card_search.rowid = c.value
+           ${joinCards}
+          ${where.length > 0 ? `WHERE ${where.join(' AND ')}` : ''}
+          GROUP BY oracle_id
+          ${having}
+          ORDER BY MIN(c.key)`
+      );
 
       // Excluding by NAME in SQL would need a variable-length IN clause for what
       // is usually a 100-card decklist; filtering here keeps the query fixed.
+      // The walk carries on past an excluded card, so a deck that already runs
+      // the top matches still gets an answer.
       const excluded = new Set((options.exclude ?? []).map((n) => n.toLowerCase()));
-      return rows
-        .filter((r) => !excluded.has(r.name.toLowerCase()))
-        .slice(0, limit)
-        .map((r) => ({
-          oracleId: r.oracle_id,
-          name: r.name,
-          typeLine: r.type_line,
-          oracleText: r.oracle_text,
-          cmc: r.cmc,
-          colorIdentity: Object.entries(COLOR_BITS)
-            .filter(([, bit]) => (r.ci_mask & bit) !== 0)
-            .map(([c]) => c)
-            .join(''),
-        }));
+      // A card whose printings straddle two rounds comes back from both.
+      const seen = new Set<string>();
+      const results: CardSearchResult[] = [];
+      for (
+        let start = 0, size = SEARCH_FIRST_ROUND;
+        results.length < limit && start < ranked.length;
+        start += size, size *= 4
+      ) {
+        const rows = readRound.all(
+          JSON.stringify(ranked.slice(start, start + size)),
+          ...params
+        ) as Array<{
+          oracle_id: string;
+          name: string;
+          type_line: string;
+          oracle_text: string;
+          ci_mask: number;
+          cmc: number | null;
+        }>;
+        for (const r of rows) {
+          if (results.length >= limit) break;
+          if (seen.has(r.oracle_id)) continue;
+          seen.add(r.oracle_id);
+          if (excluded.has(r.name.toLowerCase())) continue;
+          results.push({
+            oracleId: r.oracle_id,
+            name: r.name,
+            typeLine: r.type_line,
+            oracleText: r.oracle_text,
+            cmc: r.cmc,
+            colorIdentity: Object.entries(COLOR_BITS)
+              .filter(([, bit]) => (r.ci_mask & bit) !== 0)
+              .map(([c]) => c)
+              .join(''),
+          });
+        }
+      }
+      return results;
     } catch (err) {
       logger.error('[cache] searchCards failed, returning no results:', err);
       return [];
