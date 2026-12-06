@@ -12,6 +12,7 @@ import type { ComboMatch, ComboSeedContext } from '@/types/combos';
 import { ROLE_TITLES, type RoleKey } from '@/lib/deck-analysis/role-badges';
 import { comboPayoffScore } from '@/lib/deck-analysis/combo-payoff';
 import { VerdictBadge } from './VerdictBadge';
+import { COHERENCE_FINDING_LABEL } from './coherence-finding-labels';
 import { OwnershipBadge } from './OwnershipBadge';
 import { useOwnedNames } from '@/lib/discover/use-owned-names';
 import { isOwnedName } from '@/lib/discover/browse-lists';
@@ -780,25 +781,7 @@ export function BuildReportPanel({
                 <span className="build-report-lift-chips">
                   <VerdictBadge
                     tone={f.severity === 'warn' ? 'warn' : 'info'}
-                    label={
-                      f.kind === 'dead-payoff'
-                        ? 'Dead payoff'
-                        : f.kind === 'unjustified-slot'
-                          ? 'No deck link'
-                          : f.kind === 'land-sanity'
-                            ? 'Land sanity'
-                            : f.kind === 'win-condition'
-                              ? 'Win path'
-                              : f.kind === 'answer-coverage'
-                                ? 'Answer gap'
-                                : f.kind === 'nonbo'
-                                  ? 'Nonbo'
-                                  : f.kind === 'qualified-payoff'
-                                    ? 'Thin payoff'
-                                    : f.kind === 'combo-left-out'
-                                      ? 'Combo left out'
-                                      : 'Engine note'
-                    }
+                    label={COHERENCE_FINDING_LABEL[f.kind] ?? 'Engine note'}
                   />
                 </span>
               </li>
