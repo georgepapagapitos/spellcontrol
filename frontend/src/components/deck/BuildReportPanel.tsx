@@ -1,4 +1,4 @@
-import { useMemo, useState, type JSX } from 'react';
+import { Fragment, useMemo, useState, type JSX } from 'react';
 import { describeTargetMiss } from '@/deck-builder/services/deckBuilder/targetMisses';
 import './BuildReportPanel.css';
 import { AlertOctagon, Check, InfinityIcon, Loader2, Plus } from 'lucide-react';
@@ -274,6 +274,27 @@ export function BuildReportPanel({
   const sourceLine = describeDataSource(dataSource, targetBracket !== 'all');
 
   const isPartial = collectionStrategy === 'partial';
+  // A combo the build left out is not a card the build may not support (E1131).
+  const combosLeftOut = (coherenceFindings ?? []).filter((f) => f.kind === 'combo-left-out').length;
+  const cardFindings = (coherenceFindings?.length ?? 0) - combosLeftOut;
+  const subsSummary = [
+    cardFindings > 0 && (
+      <>
+        <strong>{cardFindings}</strong> card{cardFindings === 1 ? '' : 's'} this build may not
+        support
+      </>
+    ),
+    combosLeftOut > 0 && (
+      <>
+        <strong>{combosLeftOut}</strong> combo{combosLeftOut === 1 ? '' : 's'} left out
+      </>
+    ),
+    coherenceRepairs && coherenceRepairs.length > 0 && (
+      <>
+        <strong>{coherenceRepairs.length}</strong> swapped for a better fit
+      </>
+    ),
+  ].filter(Boolean);
 
   // One-away Spellbook combos, owned-missing-piece first (they're the payoff:
   // "add X — you already own it"), then by payoff quality (E83 — a wincon
@@ -725,22 +746,12 @@ export function BuildReportPanel({
         (coherenceRepairs && coherenceRepairs.length > 0)) && (
         <details className="build-report-subs">
           <summary>
-            {coherenceFindings && coherenceFindings.length > 0 && (
-              <>
-                <strong>{coherenceFindings.length}</strong> card
-                {coherenceFindings.length === 1 ? '' : 's'} this build may not support
-              </>
-            )}
-            {coherenceFindings &&
-              coherenceFindings.length > 0 &&
-              coherenceRepairs &&
-              coherenceRepairs.length > 0 &&
-              ' · '}
-            {coherenceRepairs && coherenceRepairs.length > 0 && (
-              <>
-                <strong>{coherenceRepairs.length}</strong> swapped for a better fit
-              </>
-            )}
+            {subsSummary.map((part, i) => (
+              <Fragment key={i}>
+                {i > 0 && ' · '}
+                {part}
+              </Fragment>
+            ))}
           </summary>
           <ul className="build-report-subs-list">
             {(coherenceRepairs ?? []).map((r) => (

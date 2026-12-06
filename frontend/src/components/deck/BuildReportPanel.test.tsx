@@ -583,6 +583,55 @@ describe('BuildReportPanel', () => {
       expect(screen.getByText(/Left out the Doomsday/)).toBeTruthy();
     });
 
+    it('counts a combo left out as a combo, not as a card the build may not support (E1131)', () => {
+      const { container } = render(
+        <BuildReportPanel
+          report={makeReport({
+            coherenceFindings: [
+              {
+                kind: 'dead-payoff',
+                severity: 'warn',
+                card: 'Academy Manufactor',
+                message: 'Its Artifacts payoff has almost nothing feeding it in this deck.',
+              },
+              {
+                kind: 'combo-left-out',
+                severity: 'info',
+                message:
+                  "Left out the Doomsday + Thassa's Oracle combo: it would go past your Game Changer limit.",
+              },
+            ],
+            coherenceRepairs: [
+              { cut: 'Opt', added: 'Brainstorm', reason: 'Swapped in Brainstorm.' },
+            ],
+          })}
+        />
+      );
+      const summary = container.querySelector('.build-report-subs summary')?.textContent;
+      expect(summary).toBe(
+        '1 card this build may not support · 1 combo left out · 1 swapped for a better fit'
+      );
+    });
+
+    it('summarizes a lone combo left out without a card count (E1131)', () => {
+      const { container } = render(
+        <BuildReportPanel
+          report={makeReport({
+            coherenceFindings: [
+              {
+                kind: 'combo-left-out',
+                severity: 'info',
+                message:
+                  "Left out the Doomsday + Thassa's Oracle combo: it would go past your budget.",
+              },
+            ],
+          })}
+        />
+      );
+      const summary = container.querySelector('.build-report-subs summary')?.textContent;
+      expect(summary).toBe('1 combo left out');
+    });
+
     it('labels answer-coverage findings with an Answer gap badge (deck-level, no card name)', () => {
       render(
         <BuildReportPanel

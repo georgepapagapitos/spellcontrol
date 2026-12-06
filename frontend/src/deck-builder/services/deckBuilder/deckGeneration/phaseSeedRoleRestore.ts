@@ -59,6 +59,33 @@ const ROLE_WORD: Record<RoleKey, string> = {
   cardDraw: 'card draw',
 };
 
+/**
+ * Whether the page or the seeds single a card out, so it is never a generic card to
+ * cut, whatever its play rate: a high-synergy or theme card, a card a build-around
+ * seed lifts, protection, free interaction, a land-side card. The seeds' lift is read
+ * from the deck as it is when this is called. Also the seed completion's (E1131).
+ */
+export function singledOutBy(
+  state: Pick<
+    GenerationState,
+    'edhrecData' | 'liftSeedPools' | 'cfg' | 'seedAdmitInclusion' | 'categories'
+  >
+): (card: ScryfallCard) => boolean {
+  const rows = new Map((state.edhrecData?.cardlists.allNonLand ?? []).map((c) => [c.name, c]));
+  const seeds = seedLift(state);
+  return (card) => {
+    const row = getByCardName(rows, card.name);
+    return (
+      (row ? isHighSynergyCard(row) : false) ||
+      !!card.isThemeSynergyCard ||
+      seeds.scoreOf(card.name) > 0 ||
+      readsAsProtection(card) ||
+      isFreeInteraction(card) ||
+      isMdfcLand(card)
+    );
+  };
+}
+
 export async function seedRoleRestorePhase(
   state: GenerationState,
   roleTargets: Record<RoleKey, number> | null
@@ -73,19 +100,7 @@ export async function seedRoleRestorePhase(
   const page = state.edhrecData.cardlists.allNonLand;
   const rows = new Map(page.map((c) => [c.name, c]));
   const inclusionOf = (name: string) => getByCardName(rows, name)?.inclusion ?? 0;
-  const seeds = seedLift(state);
-  // A card the page or the seeds single out is not generic, whatever its play rate.
-  const singledOut = (card: ScryfallCard) => {
-    const row = getByCardName(rows, card.name);
-    return (
-      (row ? isHighSynergyCard(row) : false) ||
-      !!card.isThemeSynergyCard ||
-      seeds.scoreOf(card.name) > 0 ||
-      readsAsProtection(card) ||
-      isFreeInteraction(card) ||
-      isMdfcLand(card)
-    );
-  };
+  const singledOut = singledOutBy(state);
   const mustInclude = protectedMustIncludeNames(state);
   // The seeds are must-includes already; named here so the cut can never fall on one.
   const seedNames = new Set((cfg.buildAround ?? []).map((n) => n.toLowerCase()));

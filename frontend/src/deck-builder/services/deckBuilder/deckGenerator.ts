@@ -4471,7 +4471,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     const seedResult = seedCompletionPhase(state, {
       ...{ candidates: [...chosen.seeds, ...chosen.fallbacks].map((s) => s.combo), detectedCombos },
       ...{ slots: chosen.seeds.length, seedCards: chosen.seedCards, budgetTracker, bracketGuard },
-      isSaltBlocked,
+      ...{ isSaltBlocked, unsaltedPage: seedInput?.edhrecData },
     });
     seedsLeftOut.push(...seedResult.leftOut);
     detectedCombos = seedResult.detectedCombos;

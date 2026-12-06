@@ -26,10 +26,27 @@ import {
   isFreeInteraction,
   readsAsProtection,
 } from '@/deck-builder/services/tagger/client';
-import type { ScryfallCard } from '@/deck-builder/types';
+import type { EDHRECCommanderData, ScryfallCard } from '@/deck-builder/types';
 import { STAPLE_INCLUSION_BAR } from '../roleCapAllowance';
 import { answerClassesOf } from '../deckObjective/classFloors';
 import type { GenerationState } from './state';
+
+/**
+ * How often the commander's decks play a card, the measure the keeper and the
+ * seed completion's cut both read: its rate on `page`, else the rate a
+ * build-around pick was admitted at (E1116), else 0 (an off-page card).
+ */
+export function cardInclusion(
+  page: EDHRECCommanderData | null | undefined,
+  seedAdmits?: ReadonlyMap<string, number>
+): (name: string) => number {
+  const inclusion = new Map((page?.cardlists.allNonLand ?? []).map((c) => [c.name, c.inclusion]));
+  return (name) => getByCardName(inclusion, name) ?? seedAdmits?.get(name) ?? 0;
+}
+
+/** A card kept for what it is: a tutor, a protection piece, free interaction. */
+export const isKeptKind = (card: ScryfallCard): boolean =>
+  getCardDrawSubtype(card.name) === 'tutor' || readsAsProtection(card) || isFreeInteraction(card);
 
 /**
  * `keeps(card)` is whether the card is kept. `keeps(card, incoming)` is
@@ -46,13 +63,10 @@ export function evictionKeeper(
   state: Pick<GenerationState, 'edhrecData' | 'combos' | 'categories'> &
     Partial<Pick<GenerationState, 'keeperBlocked' | 'context' | 'seedAdmitInclusion'>>
 ): (card: ScryfallCard, incoming?: ScryfallCard) => boolean {
-  const pool = state.edhrecData?.cardlists.allNonLand ?? [];
-  const inclusion = new Map(pool.map((c) => [c.name, c.inclusion]));
   // E1116: a build-around pick from off the page stands at the inclusion it was
   // ranked at, and is kept like a tutor: it leaves only for a card as strong.
   const seedAdmits = state.seedAdmitInclusion;
-  const inclusionOf = (name: string) =>
-    getByCardName(inclusion, name) ?? seedAdmits?.get(name) ?? 0;
+  const inclusionOf = cardInclusion(state.edhrecData, seedAdmits);
   let signature = '';
   let comboPieces = new Set<string>();
   let classCounts = new Map<string, number>();
@@ -90,11 +104,8 @@ export function evictionKeeper(
     }
   };
 
-  // The incoming card's own standing. A card that is a combo piece only because
-  // this swap would complete the line (Siona, for Enlightened Tutor) does not count.
-  const isKeptKind = (card: ScryfallCard): boolean =>
-    getCardDrawSubtype(card.name) === 'tutor' || readsAsProtection(card) || isFreeInteraction(card);
-
+  // The incoming card's own standing (isKeptKind). A card that is a combo piece only
+  // because this swap would complete the line (Siona, for Enlightened Tutor) does not count.
   return (card, incoming) => {
     refresh();
     const staple = inclusionOf(card.name) >= STAPLE_INCLUSION_BAR;

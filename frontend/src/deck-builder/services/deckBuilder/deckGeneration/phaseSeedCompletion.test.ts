@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { DetectedCombo, EDHRECCard, ScryfallCard } from '@/deck-builder/types';
 
-// Roles by name, set per test.
+// Roles and card-draw subtypes (a tutor, say) by name, set per test.
 const ROLE = new Map<string, string>();
+const SUBTYPE = new Map<string, string>();
 vi.mock('@/deck-builder/services/tagger/client', () => ({
-  getCardDrawSubtype: () => null,
+  getCardDrawSubtype: (name: string) => SUBTYPE.get(name) ?? null,
   getCardRole: (name: string) => ROLE.get(name) ?? null,
   validateCardRole: (card: { name: string }) => ROLE.get(card.name) ?? null,
   readsAsProtection: () => false,
@@ -32,22 +33,71 @@ vi.mock('../categorize', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../categorize')>()),
   stampRoleSubtypes: () => {},
 }));
-// The real estimator, recorded so a test can read what the completion asked it.
-const estimateCalls: unknown[][] = [];
-vi.mock('../bracketEstimator', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../bracketEstimator')>();
-  return {
-    ...real,
-    estimateBracket: (...args: Parameters<typeof real.estimateBracket>) => {
-      estimateCalls.push(args);
-      return real.estimateBracket(...args);
-    },
-  };
-});
 
 import { chooseSeeds, seedCompletionPhase } from './phaseSeedCompletion';
-import type { EDHRECCombo } from '@/deck-builder/types';
+import { saltedPool } from './saltPool';
+import type { EDHRECCombo, EDHRECCommanderData } from '@/deck-builder/types';
+import type { BudgetTracker } from '../budgetTracker';
 import type { GenerationState } from './state';
+
+/** A card as Scryfall records it (type line, mana cost, oracle text verbatim). */
+const real = (
+  name: string,
+  mana_cost: string,
+  cmc: number,
+  type_line: string,
+  oracle_text: string
+): ScryfallCard => card(name, { mana_cost, cmc, type_line, oracle_text });
+const THASSAS_ORACLE = () =>
+  real(
+    "Thassa's Oracle",
+    '{U}{U}',
+    2,
+    'Creature — Merfolk Wizard',
+    'When this creature enters, look at the top X cards of your library, where X is your devotion to blue. Put up to one of them on top of your library and the rest on the bottom of your library in a random order. If X is greater than or equal to the number of cards in your library, you win the game. (Each {U} in the mana costs of permanents you control counts toward your devotion to blue.)'
+  );
+const DOOMSDAY = () =>
+  real(
+    'Doomsday',
+    '{B}{B}{B}',
+    3,
+    'Sorcery',
+    'Search your library and graveyard for five cards and exile the rest. Put the chosen cards on top of your library in any order. You lose half your life, rounded up.'
+  );
+const DEMONIC_TUTOR = () =>
+  real(
+    'Demonic Tutor',
+    '{1}{B}',
+    2,
+    'Sorcery',
+    'Search your library for a card, put that card into your hand, then shuffle.'
+  );
+const ROAMING_THRONE = () =>
+  real(
+    'Roaming Throne',
+    '{4}',
+    4,
+    'Artifact Creature — Golem',
+    'Ward {2}\nAs this creature enters, choose a creature type.\nThis creature is the chosen type in addition to its other types.\nIf a triggered ability of another creature you control of the chosen type triggers, it triggers an additional time.'
+  );
+// Yuriko, the Tiger's Shadow's page as the 2026-11-29 stress panel read it
+// (yuriko-the-tiger-s-shadow-combo2, "A few extra"): card draw sat at 23 against a
+// target of 19, and Doomsday + Thassa's Oracle was a seed.
+const YURIKO = {
+  "Thassa's Oracle": 27.61,
+  'Demonic Tutor': 32.41,
+  'Roaming Throne': 29.1,
+  Ponder: 45.66,
+  Doomsday: 13.47,
+};
+const DOOMSDAY_SEED = () => nearMiss('yuriko', ["Thassa's Oracle", 'Doomsday'], ['Doomsday']);
+/** Yuriko's tagging: all four count as card draw, and the two tutors are tutors. */
+function tagYuriko() {
+  for (const n of ["Thassa's Oracle", 'Demonic Tutor', 'Doomsday', 'Ponder'])
+    ROLE.set(n, 'cardDraw');
+  SUBTYPE.set('Demonic Tutor', 'tutor');
+  SUBTYPE.set('Doomsday', 'tutor');
+}
 
 function card(name: string, overrides: Partial<ScryfallCard> = {}): ScryfallCard {
   return {
@@ -131,6 +181,8 @@ function makeState(
     mustIncludeNames: [],
     mustIncludeSources: new Map(),
     keeperBlocked: new Set<string>(),
+    liftSeedPools: new Map(),
+    seedAdmitInclusion: new Map<string, number>(),
     gameChangerNames,
     combos: [],
     edhrecData: {
@@ -173,15 +225,21 @@ function completeSeeds(
   state: GenerationState,
   seeds: DetectedCombo[],
   pieces: ScryfallCard[],
-  opts: { detected?: DetectedCombo[]; fallbacks?: DetectedCombo[] } = {}
+  opts: {
+    detected?: DetectedCombo[];
+    fallbacks?: DetectedCombo[];
+    unsaltedPage?: EDHRECCommanderData;
+    budgetTracker?: BudgetTracker;
+  } = {}
 ) {
   return seedCompletionPhase(state, {
     candidates: [...seeds, ...(opts.fallbacks ?? [])].map(asCombo),
     slots: seeds.length,
     detectedCombos: opts.detected ?? [...seeds, ...(opts.fallbacks ?? [])],
     seedCards: new Map(pieces.map((c) => [c.name, c])),
-    budgetTracker: null,
+    budgetTracker: opts.budgetTracker ?? null,
     bracketGuard: undefined,
+    unsaltedPage: opts.unsaltedPage,
   });
 }
 
@@ -190,7 +248,10 @@ function complete(state: GenerationState, seeds: DetectedCombo[], pieces: Scryfa
 }
 
 describe('seedCompletionPhase: which card a seed piece replaces', () => {
-  beforeEach(() => ROLE.clear());
+  beforeEach(() => {
+    ROLE.clear();
+    SUBTYPE.clear();
+  });
 
   it("never takes a role's last card below its target; a role over target gives first", () => {
     // Yuriko on the 2026-11-30 gate: the completion cut Cyclonic Rift, the only
@@ -262,20 +323,107 @@ describe('seedCompletionPhase: which card a seed piece replaces', () => {
 
   it('an over-target card played more often than the piece competes on inclusion, not first', () => {
     // Yuriko at "A few extra" on the 2026-11-29 stress panel: card draw sat over
-    // target, so Demonic Tutor (32.4%) went for Doomsday (13.5%) while a weaker
-    // card with no counted role sat in the deck.
-    ROLE.set('Demonic Tutor', 'cardDraw');
-    ROLE.set('Draw B', 'cardDraw');
-    const held = ['Thassa', 'Demonic Tutor', 'Draw B', 'Flex'].map((n) => card(n));
-    const rates = { Thassa: 27.6, 'Demonic Tutor': 32.4, 'Draw B': 40, Flex: 8, Doomsday: 13.5 };
+    // target, so Demonic Tutor (32.41%) went for Doomsday (13.47%) while Roaming
+    // Throne (29.1%, no counted role) sat in the deck.
+    tagYuriko();
+    const held = [THASSAS_ORACLE(), DEMONIC_TUTOR(), ROAMING_THRONE()];
+    const state = makeState(held, YURIKO, { cardDraw: 1, boardwipe: 0, ramp: 0, removal: 0 });
+    const result = complete(state, [DOOMSDAY_SEED()], [DOOMSDAY()]);
+    expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([['Roaming Throne', 'Doomsday']]);
+    expect(names(state)).toContain('Demonic Tutor');
+  });
+
+  it('refuses the seed when the only cut is a tutor the keeper lets go for a lesser tutor', () => {
+    // Doomsday is tagged a tutor, so the keeper reads it as strong enough to take
+    // Demonic Tutor's place. Played in 13.47% of Yuriko decks against 32.41%, it is not.
+    tagYuriko();
+    const held = [THASSAS_ORACLE(), DEMONIC_TUTOR()];
+    const state = makeState(held, YURIKO, { cardDraw: 1, boardwipe: 0, ramp: 0, removal: 0 });
+    const before = names(state);
+    const result = complete(state, [DOOMSDAY_SEED()], [DOOMSDAY()]);
+    expect(names(state)).toEqual(before);
+    expect(result.leftOut.map((f) => f.message)).toEqual([
+      "Left out the Thassa's Oracle + Doomsday combo: it would replace Demonic Tutor, which more of this commander's decks play.",
+    ]);
+  });
+
+  it('refuses the seed when the only cut is a staple played more than the piece', () => {
+    tagYuriko();
+    const held = [
+      THASSAS_ORACLE(),
+      real(
+        'Ponder',
+        '{U}',
+        1,
+        'Sorcery',
+        'Look at the top three cards of your library, then put them back in any order. You may shuffle.\nDraw a card.'
+      ),
+    ];
+    const state = makeState(held, YURIKO, { cardDraw: 1, boardwipe: 0, ramp: 0, removal: 0 });
+    const result = complete(state, [DOOMSDAY_SEED()], [DOOMSDAY()]);
+    expect(result.repairs).toEqual([]);
+    expect(result.leftOut.map((f) => f.message)).toEqual([
+      "Left out the Thassa's Oracle + Doomsday combo: it would replace Ponder, which more of this commander's decks play.",
+    ]);
+  });
+
+  it('an over-target card at or under the piece goes before a less-played card elsewhere', () => {
+    ROLE.set('Draw Low', 'cardDraw');
+    ROLE.set('Draw High', 'cardDraw');
+    const held = ['Piece A', 'Draw Low', 'Draw High', 'Roleless'].map((n) => card(n));
+    const rates = { 'Piece A': 30, 'Draw Low': 10, 'Draw High': 20, Roleless: 5, 'Piece B': 13.5 };
     const state = makeState(held, rates, { cardDraw: 1, boardwipe: 0, ramp: 0, removal: 0 });
     const result = complete(
       state,
-      [nearMiss('s1', ['Thassa', 'Doomsday'], ['Doomsday'])],
-      [card('Doomsday')]
+      [nearMiss('s1', ['Piece A', 'Piece B'], ['Piece B'])],
+      [card('Piece B')]
     );
-    expect(result.repairs.map((r) => r.cut)).toEqual(['Flex']);
-    expect(names(state)).toContain('Demonic Tutor');
+    expect(result.repairs.map((r) => r.cut)).toEqual(['Draw Low']);
+  });
+
+  it('compares play rates before the salt view: a salty piece reads at its real rate', () => {
+    // At salt tolerance 3 the page adds up to 60 points to a salty card, which put
+    // Doomsday "over" Demonic Tutor and gave the over-target tutor up first again.
+    tagYuriko();
+    const held = [THASSAS_ORACLE(), DEMONIC_TUTOR(), ROAMING_THRONE()];
+    const state = makeState(held, YURIKO, { cardDraw: 1, boardwipe: 0, ramp: 0, removal: 0 });
+    const page = state.edhrecData!;
+    const salt = new Map([['Doomsday', 3]]); // a stand-in score: 3 adds the full 60
+    state.edhrecData = saltedPool(page, 3, (n) => salt.get(n), undefined).page;
+    expect(
+      state.edhrecData.cardlists.allNonLand.find((c) => c.name === 'Doomsday')?.inclusion
+    ).toBeCloseTo(73.47);
+    const result = completeSeeds(state, [DOOMSDAY_SEED()], [DOOMSDAY()], {
+      detected: [DOOMSDAY_SEED()],
+      unsaltedPage: page,
+    });
+    expect(result.repairs.map((r) => r.cut)).toEqual(['Roaming Throne']);
+  });
+
+  it('values a build-around pick at the rate it was admitted at, as the keeper does', () => {
+    const held = ['Piece A', 'Pick', 'Page Card'].map((n) => card(n));
+    const state = makeState(held, { 'Piece A': 30, 'Page Card': 10, 'Piece B': 30 });
+    state.seedAdmitInclusion.set('Pick', 25); // off the page, admitted at 25
+    const result = complete(
+      state,
+      [nearMiss('s1', ['Piece A', 'Piece B'], ['Piece B'])],
+      [card('Piece B')]
+    );
+    expect(result.repairs.map((r) => r.cut)).toEqual(['Page Card']);
+  });
+
+  it('in an owned-only build an owned card off the page reads 0 and goes first', () => {
+    const held = ['Piece A', 'Owned Off Page', 'Page Card'].map((n) => card(n));
+    const state = makeState(held, { 'Piece A': 30, 'Page Card': 10, 'Piece B': 30 }, null, {
+      collectionStrategy: 'full',
+    });
+    state.context.collectionNames = new Set([...held.map((c) => c.name), 'Piece B']);
+    const result = complete(
+      state,
+      [nearMiss('s1', ['Piece A', 'Piece B'], ['Piece B'])],
+      [card('Piece B')]
+    );
+    expect(result.repairs.map((r) => r.cut)).toEqual(['Owned Off Page']);
   });
 
   it('with no weaker card left, the least-played over-target card still goes', () => {
@@ -307,7 +455,10 @@ describe('seedCompletionPhase: which card a seed piece replaces', () => {
 });
 
 describe('seedCompletionPhase: a whole combo keeps its pieces', () => {
-  beforeEach(() => ROLE.clear());
+  beforeEach(() => {
+    ROLE.clear();
+    SUBTYPE.clear();
+  });
 
   it('never cuts a double-faced piece of a combo the deck holds whole', () => {
     // Talrand on the gate-5 panel: Primal Amulet // Primal Wellspring (6.9%) was cut
@@ -343,7 +494,10 @@ describe('seedCompletionPhase: a whole combo keeps its pieces', () => {
 });
 
 describe('seedCompletionPhase: limits count the whole plan', () => {
-  beforeEach(() => ROLE.clear());
+  beforeEach(() => {
+    ROLE.clear();
+    SUBTYPE.clear();
+  });
 
   it('two Game Changer pieces need two free slots under the limit, not one', () => {
     const held = ['Piece A', 'Held Changer', 'Flex 1', 'Flex 2'].map((n) => card(n));
@@ -388,7 +542,10 @@ describe('seedCompletionPhase: limits count the whole plan', () => {
 });
 
 describe('seedCompletionPhase: what is missing is read from the deck', () => {
-  beforeEach(() => ROLE.clear());
+  beforeEach(() => {
+    ROLE.clear();
+    SUBTYPE.clear();
+  });
 
   it('a piece the build cut (still in usedNames, not in the deck) refuses the seed', () => {
     // Smart Trim and the land squeeze leave a cut card's name in usedNames.
@@ -400,6 +557,9 @@ describe('seedCompletionPhase: what is missing is read from the deck', () => {
     const result = complete(state, [seed], [card('Piece A'), card('Piece B')]);
     expect(result.repairs).toEqual([]);
     expect(names(state)).toEqual(['Flex 1', 'Flex 2']);
+    expect(result.leftOut.map((f) => f.message)).toEqual([
+      'Left out the Piece A + Piece B combo: Piece A was cut earlier in the build.',
+    ]);
   });
 
   it('a double-faced piece two seeds share is seated once', () => {
@@ -443,7 +603,10 @@ describe('seedCompletionPhase: what is missing is read from the deck', () => {
 });
 
 describe('seedCompletionPhase: protections and refusals', () => {
-  beforeEach(() => ROLE.clear());
+  beforeEach(() => {
+    ROLE.clear();
+    SUBTYPE.clear();
+  });
 
   it('never cuts a must-include, however unplayed', () => {
     const held = ['Piece A', 'Pet Card', 'Flex'].map((n) => card(n));
@@ -495,19 +658,36 @@ describe('seedCompletionPhase: protections and refusals', () => {
 });
 
 describe('seedCompletionPhase: a refused seed gives its slot to the next combo', () => {
-  beforeEach(() => ROLE.clear());
+  beforeEach(() => {
+    ROLE.clear();
+    SUBTYPE.clear();
+  });
 
-  it('completes a seed the detection dropped for three missing pieces', () => {
-    const held = ['Flex 1', 'Flex 2', 'Flex 3', 'Flex 4'].map((n) => card(n));
-    const rates = { 'Flex 1': 1, 'Flex 2': 2, 'Flex 3': 3, 'Flex 4': 4, P: 30, Q: 30, R: 30 };
-    const state = makeState(held, rates);
+  it('refuses a seed three pieces short and gives its slot to the next combo', () => {
+    // The detection lists a near-miss only one or two pieces short; the completion
+    // finishes no combo further away than that.
+    const held = ['Piece C', 'Flex 1', 'Flex 2', 'Flex 3'].map((n) => card(n));
+    const rates = { 'Piece C': 30, 'Flex 1': 1, 'Flex 2': 2, 'Flex 3': 3, P: 30, Q: 30, R: 30 };
+    const state = makeState(held, { ...rates, Z: 30 });
+    const seed = nearMiss('s1', ['P', 'Q', 'R'], ['P', 'Q', 'R']);
+    const fallback = nearMiss('f1', ['Piece C', 'Z'], ['Z']);
+    const pieces = [card('P'), card('Q'), card('R'), card('Z')];
+    const result = completeSeeds(state, [seed], pieces, { detected: [], fallbacks: [fallback] });
+    expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([['Flex 1', 'Z']]);
+    expect(result.leftOut).toEqual([]);
+  });
+
+  it('discloses a seed three pieces short when nothing fills its slot', () => {
+    const held = ['Flex 1', 'Flex 2', 'Flex 3'].map((n) => card(n));
+    const state = makeState(held, { 'Flex 1': 1, 'Flex 2': 2, 'Flex 3': 3, P: 30, Q: 30, R: 30 });
     const seed = nearMiss('s1', ['P', 'Q', 'R'], ['P', 'Q', 'R']);
     const result = completeSeeds(state, [seed], [card('P'), card('Q'), card('R')], {
       detected: [],
     });
-    expect(result.repairs.map((r) => r.added)).toEqual(['P', 'Q', 'R']);
-    expect(result.detectedCombos?.find((d) => d.comboId === 's1')?.isComplete).toBe(true);
-    expect(result.leftOut).toEqual([]);
+    expect(result.repairs).toEqual([]);
+    expect(result.leftOut.map((f) => f.message)).toEqual([
+      "Left out the P + Q + R combo: it needs 3 cards the deck doesn't have, and the build only finishes a combo one or two cards short.",
+    ]);
   });
 
   it('completes a seed listed under another id with the same cards, and lists it once', () => {
@@ -610,7 +790,54 @@ describe('seedCompletionPhase: a refused seed gives its slot to the next combo',
     );
     expect(result.repairs.map((r) => r.added)).toEqual(['Piece B']);
     expect(result.leftOut.map((f) => f.message)).toEqual([
-      "Left out the Flex 2 + Q combo: one of its pieces doesn't fit your settings.",
+      "Left out the Flex 2 + Q combo: Q doesn't fit your settings.",
+    ]);
+  });
+
+  it('counts a budget refusal only for a slot left empty', () => {
+    const held = ['Piece A', 'Piece C', 'Piece D', 'Flex 1', 'Flex 2'].map((n) => card(n));
+    const rates = { 'Piece A': 30, 'Piece C': 30, 'Piece D': 30, 'Flex 1': 5, 'Flex 2': 6 };
+    const run = (cheapFallback: boolean) => {
+      // The deck costs $5 and the budget is $10: a $50 piece can't come in.
+      const state = makeState(held, { ...rates, P: 30, Q: 30, R: 30 }, null, { deckBudget: 10 });
+      const dear = (n: string) => card(n, { prices: { usd: '50.00' } });
+      return completeSeeds(
+        state,
+        [nearMiss('s1', ['Piece A', 'P'], ['P'])],
+        [dear('P'), dear('Q'), cheapFallback ? card('R') : dear('R')],
+        {
+          fallbacks: [
+            nearMiss('f1', ['Piece C', 'Q'], ['Q']),
+            nearMiss('f2', ['Piece D', 'R'], ['R']),
+          ],
+        }
+      );
+    };
+    // Two refusals on the way to a slot a fallback filled: nothing was skipped.
+    const filled = run(true);
+    expect(filled.repairs.map((r) => r.added)).toEqual(['R']);
+    expect([filled.budgetSkipped, filled.leftOut.length]).toEqual([0, 0]);
+    // Three refusals and one empty slot: one combo skipped for the budget.
+    const empty = run(false);
+    expect(empty.budgetSkipped).toBe(1);
+    expect(empty.leftOut.map((f) => f.message)).toEqual([
+      'Left out the Piece A + P combo: it would go past your budget.',
+    ]);
+  });
+
+  it("names the piece the budget's remaining room can't take", () => {
+    const held = ['Piece A', 'Flex'].map((n) => card(n));
+    const state = makeState(held, { 'Piece A': 30, Flex: 5, 'Piece B': 30 });
+    const tracker = { getEffectiveCap: () => 5, deductCard: () => {} } as unknown as BudgetTracker;
+    const result = completeSeeds(
+      state,
+      [nearMiss('s1', ['Piece A', 'Piece B'], ['Piece B'])],
+      [card('Piece B', { prices: { usd: '12.00' } })],
+      { budgetTracker: tracker }
+    );
+    expect(result.budgetSkipped).toBe(1);
+    expect(result.leftOut.map((f) => f.message)).toEqual([
+      'Left out the Piece A + Piece B combo: Piece B costs more than your budget has left.',
     ]);
   });
 
@@ -625,31 +852,63 @@ describe('seedCompletionPhase: a refused seed gives its slot to the next combo',
 describe('seedCompletionPhase: the bracket estimate reads the deck as the grade does', () => {
   beforeEach(() => {
     ROLE.clear();
-    estimateCalls.length = 0;
+    SUBTYPE.clear();
   });
 
-  it('passes the average mana value and, with role targets, the role counts', () => {
-    ROLE.set('Draw A', 'cardDraw');
+  // Five fast mana pieces score 40 of the 66 points that lift a deck a bracket. A
+  // curve under 2 adds 20 more, and a complete loop (a Core-tagged combo, no floor)
+  // adds 10: 70 in a fast deck, 50 in a slow one.
+  const FAST_MANA: Array<[string, number]> = [
+    ['Mana Vault', 1],
+    ['Grim Monolith', 2],
+    ['Chrome Mox', 0],
+    ['Mox Diamond', 0],
+    ['Lotus Petal', 0],
+  ];
+  const run = (fast: boolean) => {
+    const mv = (cmc: number) => (fast ? cmc : 6);
     const held = [
-      card('Piece A', { cmc: 1 }),
-      card('Draw A', { cmc: 3 }),
-      card('Flex', { cmc: 5 }),
-      card('Basic', { type_line: 'Basic Land', cmc: 0 }),
+      ...FAST_MANA.map(([n, cmc]) => card(n, { cmc: mv(cmc) })),
+      card('Piece A', { cmc: mv(1) }),
+      card('Flex', { cmc: mv(1) }),
     ];
-    const state = makeState(
-      held,
-      { 'Piece A': 30, 'Draw A': 20, Flex: 1, 'Piece B': 30 },
-      { cardDraw: 1, boardwipe: 0, ramp: 0, removal: 0 },
-      { targetBracket: 4 }
-    );
-    state.categories.synergy = held.slice(0, 3);
-    state.categories.lands = [held[3]];
-    complete(state, [nearMiss('s1', ['Piece A', 'Piece B'], ['Piece B'])], [card('Piece B')]);
-    // The deck before the swap (1 + 3 + 5) / 3 nonland cards, then after it.
-    const [before, after] = estimateCalls;
-    expect(before[2]).toBe(3);
-    expect(after[2]).toBe((1 + 3 + 2) / 3);
-    expect(before[4]).toEqual({ ramp: 0, removal: 0, boardwipe: 0, cardDraw: 1 });
+    const rates = Object.fromEntries([
+      ...FAST_MANA.map(([n]) => [n, 30]),
+      ['Piece A', 30],
+      ['Flex', 1],
+      ['Piece B', 30],
+    ]);
+    const state = makeState(held, rates, null, { targetBracket: 2 });
+    const loop = { ...nearMiss('loop', ['Piece A', 'Piece B'], ['Piece B']), bracketTag: 'C' };
+    return complete(state, [loop], [card('Piece B', { cmc: mv(1) })]);
+  };
+
+  it('reads the average mana value: the loop lifts a fast deck past its target, not a slow one', () => {
+    const fastDeck = run(true);
+    expect(fastDeck.repairs).toEqual([]);
+    expect(fastDeck.bracketBlocked).toBe(1);
+    expect(fastDeck.leftOut.map((f) => f.message)).toEqual([
+      'Left out the Piece A + Piece B combo: it would lift the deck past your target bracket.',
+    ]);
+    expect(run(false).repairs.map((r) => r.added)).toEqual(['Piece B']);
+  });
+
+  it('counts a combo this step completed that the detection never listed', () => {
+    // One three-card combo counts half toward the combo floor; two of them fire it
+    // (Bracket 3). Each passes alone; the second must see the first.
+    const held = ['A1', 'A2', 'B1', 'B2', 'Flex 1', 'Flex 2'].map((n) => card(n));
+    const rates = { A1: 30, A2: 30, B1: 30, B2: 30, 'Flex 1': 1, 'Flex 2': 2, P1: 30, P2: 30 };
+    const state = makeState(held, rates, null, { targetBracket: 2 });
+    const seeds = [
+      nearMiss('s1', ['A1', 'A2', 'P1'], ['P1']),
+      nearMiss('s2', ['B1', 'B2', 'P2'], ['P2']),
+    ];
+    const result = completeSeeds(state, seeds, [card('P1'), card('P2')], { detected: [] });
+    expect(result.repairs.map((r) => r.added)).toEqual(['P1']);
+    expect(result.bracketBlocked).toBe(1);
+    expect(result.leftOut.map((f) => f.message)).toEqual([
+      'Left out the B1 + B2 + P2 combo: it would lift the deck past your target bracket.',
+    ]);
   });
 });
 

@@ -8,6 +8,8 @@
 //
 // A seed still incomplete has its missing pieces swapped in whole, or the deck is
 // not touched:
+// - it is one or two pieces short (NEAR_MISS_MAX_MISSING, the bound the combo
+//   detection lists a near-miss under). A seed further away is refused;
 // - every piece clears the gates every other add path holds (banned, owned-only,
 //   color, the user's caps, salt, the per-card price cap) and is not a land: the
 //   land pass seats lands on its own terms;
@@ -15,43 +17,49 @@
 //   keeper (evictionKeeper.ts) and the role counts see each earlier planned swap.
 //   A cut never takes a role below its target and never takes a piece of any seed,
 //   a piece of a combo the deck holds whole (double-faced cards by their front
-//   face), a must-include, a staple rock or a protection piece. No legal cut
-//   refuses the seed;
-// - E1131: the cut is the least-played legal card. A card in a role over its
-//   target goes first only when it is played no more often than the incoming
-//   piece: before that rule, card draw over target put Demonic Tutor (32%) out
-//   for Doomsday (13.5%) in Yuriko at "A few extra" while weaker cards sat
-//   elsewhere. Doomsday is itself tagged a tutor, so "keep a tutor unless a
-//   tutor replaces it" would not have held that cut;
+//   face), a must-include, a staple rock, or a card the page or the seeds single out
+//   (singledOutBy, phaseSeedRoleRestore.ts: protection, free interaction, a theme or
+//   high-synergy card, a card a build-around seed lifts, a land-side card). No legal
+//   cut refuses the seed;
+// - E1131: which legal card goes. A card in a role over its target goes first when
+//   it is played no more often than the incoming piece; among those, and then among
+//   the rest, the least-played card goes. Before this a card over target went first
+//   whatever its rate: card draw over target put Demonic Tutor (32%) out for
+//   Doomsday (13.5%) in Yuriko at "A few extra" while weaker cards sat elsewhere.
+//   Play rates are the commander's page before the salt view (salt tolerance 3 adds
+//   up to 60 points to a salty card), with a build-around pick at the rate it was
+//   admitted at (cardInclusion, the keeper's own measure);
+// - the seed is refused when the card that would go is played more than the
+//   incoming piece and is either a staple (over STAPLE_INCLUSION_BAR) or a card kept
+//   for what it is (a tutor, say) that the keeper lets go only because the piece is
+//   that kind of card too. Doomsday is tagged a tutor, so the keeper alone would let
+//   it take Demonic Tutor's slot;
 // - Game Changers and the bracket ceiling count the whole plan, not each piece;
 // - on a budget the swap may not take the deck past it, nor raise the total of a
 //   deck already past it: no pass after this would buy it back;
 // - at a numeric target bracket the swap may not lift the estimate past it. The
-//   estimate reads the deck's average mana value and role counts, as the final
-//   grade does; it leaves out the deck score (computed after this step), so it
-//   can still read a step apart from the final grade on a borderline deck.
+//   estimate reads what the final grade reads (average mana value, role counts, and
+//   every combo the deck holds whole, those this step completed included); the
+//   estimator does not use the deck score.
 //
 // E1131: a refused seed gives its slot to the next combo chooseSeeds reached (the
-// fallbacks, in rank order), and the seed is read from the combo itself, so a seed
-// the combo detection dropped (three or more pieces missing, or a duplicate card
-// set under another id) is still completed. A slot still empty when the fallbacks
-// run out is disclosed as a coherence finding naming the combo and why.
+// fallbacks, in rank order). A seed is read from the combo itself, so one the
+// detection listed under another id with the same cards is still completed; a card
+// set is tried once. A slot still empty when the fallbacks run out is disclosed as a
+// coherence finding naming the combo and why, and only those refusals count toward
+// the report's budget and bracket skip counts.
 import type {
   CoherenceFinding,
   CoherenceRepair,
   DeckCategory,
   DetectedCombo,
   EDHRECCombo,
+  EDHRECCommanderData,
   ScryfallCard,
 } from '@/deck-builder/types';
-import { frontFaceName, getByCardName, hasCardName } from '@/lib/cards/card-text';
+import { frontFaceName, hasCardName } from '@/lib/cards/card-text';
 import { getCardPrice, getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
-import {
-  getCardRole,
-  isFreeInteraction,
-  readsAsProtection,
-  type RoleKey,
-} from '@/deck-builder/services/tagger/client';
+import { getCardRole, type RoleKey } from '@/deck-builder/services/tagger/client';
 import {
   constrainsToCollection,
   exceedsMaxPrice,
@@ -65,11 +73,13 @@ import { routeCardByType, stampRoleSubtypes } from '../categorize';
 import { computeRoleCounts, countedRoleOf } from '../commanderDeckAnalysis';
 import { calculateStats } from '../deckStats';
 import { estimateBracket } from '../bracketEstimator';
+import { STAPLE_INCLUSION_BAR } from '../roleCapAllowance';
 import type { BudgetTracker } from '../budgetTracker';
 import type { BracketGuard } from '../bracketGuard';
-import { evictionKeeper } from './evictionKeeper';
+import { cardInclusion, evictionKeeper, isKeptKind } from './evictionKeeper';
 import type { ComboAuditResult } from './phaseComboAudit';
-import { refreshComboCompleteness } from './phaseDetectCombos';
+import { NEAR_MISS_MAX_MISSING, refreshComboCompleteness } from './phaseDetectCombos';
+import { singledOutBy } from './phaseSeedRoleRestore';
 import { STAPLE_ROCK_NAMES } from './phaseStapleManaRocks';
 import { markBanned, markUsed, protectedMustIncludeNames, type GenerationState } from './state';
 import {
@@ -96,6 +106,9 @@ export interface SeedCompletionContext {
   budgetTracker: BudgetTracker | null;
   bracketGuard: BracketGuard | undefined;
   isSaltBlocked?: (name: string) => boolean;
+  /** The commander's page before the salt view, which the cut's play rates read.
+   *  Absent, the page the build holds. */
+  unsaltedPage?: EDHRECCommanderData | null;
 }
 
 export interface SeedCompletionResult extends ComboAuditResult {
@@ -109,16 +122,43 @@ interface Swap {
   cut: ScryfallCard;
   category: DeckCategory;
 }
-type Refusal = 'swaps' | 'piece' | 'cut' | 'game-changers' | 'budget' | 'bracket';
+type Refusal =
+  | { kind: 'too-far'; missing: number }
+  | { kind: 'swaps' | 'no-cut' | 'game-changers' | 'budget' | 'bracket' }
+  | {
+      kind: 'cut-here' | 'cut-earlier' | 'over-budget' | 'over-price-cap' | 'settings' | 'stronger';
+      card: string;
+    };
 
-const REFUSAL_REASON: Record<Refusal, string> = {
-  swaps: 'it needs more swaps than the build makes for combos.',
-  piece: "one of its pieces doesn't fit your settings.",
-  cut: 'no card in the deck could make room for it.',
-  'game-changers': 'it would go past your Game Changer limit.',
-  budget: 'it would go past your budget.',
-  bracket: 'it would lift the deck past your target bracket.',
-};
+/** Why a combo was left out, in the player's terms. */
+function refusalReason(r: Refusal): string {
+  switch (r.kind) {
+    case 'too-far':
+      return `it needs ${r.missing} cards the deck doesn't have, and the build only finishes a combo one or two cards short.`;
+    case 'swaps':
+      return `the build adds at most ${MAX_SEED_SWAPS} cards to finish combos, and this one needed more.`;
+    case 'no-cut':
+      return 'no card in the deck could make room for it.';
+    case 'game-changers':
+      return 'it would go past your Game Changer limit.';
+    case 'budget':
+      return 'it would go past your budget.';
+    case 'bracket':
+      return 'it would lift the deck past your target bracket.';
+    case 'cut-here':
+      return `${r.card} made room for another combo.`;
+    case 'cut-earlier':
+      return `${r.card} was cut earlier in the build.`;
+    case 'over-budget':
+      return `${r.card} costs more than your budget has left.`;
+    case 'over-price-cap':
+      return `${r.card} costs more than your price limit per card.`;
+    case 'settings':
+      return `${r.card} doesn't fit your settings.`;
+    case 'stronger':
+      return `it would replace ${r.card}, which more of this commander's decks play.`;
+  }
+}
 
 /** A seed read as the combo detection would list it (phaseDetectCombos.ts). */
 function asDetected(combo: EDHRECCombo, missingCards: string[] = []): DetectedCombo {
@@ -245,10 +285,8 @@ export function seedCompletionPhase(
   const { categories, usedNames, cfg } = state;
   const { commander, partnerCommander, collectionNames } = state.context;
   const { budgetTracker, bracketGuard } = ctx;
-  const inclusion = new Map(
-    state.edhrecData.cardlists.allNonLand.map((c) => [c.name, c.inclusion])
-  );
-  const inclusionOf = (name: string) => getByCardName(inclusion, name) ?? 0;
+  const inclusionOf = cardInclusion(ctx.unsaltedPage ?? state.edhrecData, state.seedAdmitInclusion);
+  const singledOut = singledOutBy(state);
   const mustInclude = protectedMustIncludeNames(state);
   const exempt = (name: string) =>
     isOwnedBudgetExempt(name, collectionNames, cfg.ignoreOwnedBudget);
@@ -272,21 +310,28 @@ export function seedCompletionPhase(
   // The seeds' pieces: never cut while a seed waits its turn. A fallback adds its
   // own pieces while it is planned; one completed is then whole, and kept as such.
   const seedPieces = new Set(ctx.candidates.slice(0, ctx.slots).flatMap((c) => pieceNames(c)));
+  // The combos this step completed, which the detection may not list.
+  const completedHere: DetectedCombo[] = [];
+  // Cards this step took out, so a later combo that needs one says so.
+  const cutHere = new Set<string>();
   // Pieces of every combo the deck holds whole, read from the deck itself.
   const wholeComboPieces = (deck: Categories) => {
     const inDeck = deckNames(state, deck);
     const whole = state.combos.filter((c) => c.cards.every((p) => inDeck.has(p.name)));
     return new Set(whole.flatMap((c) => c.cards.map((p) => p.name)));
   };
-  // The detected combos a deck holds whole, read from its cards (not stale flags),
-  // with the seed being planned when the detection didn't list its cards.
+  // The combos a deck holds whole, read from its cards (not stale flags): the
+  // detected ones, the ones this step completed, and the seed being planned.
   const wholeIn = (deck: Categories, seed: DetectedCombo) => {
     const inDeck = deckNames(state, deck);
-    const listed = detectedCombos ?? [];
-    const known = new Set(listed.map((d) => cardSetKey(d.cards)));
-    const combos = known.has(cardSetKey(seed.cards)) ? listed : [...listed, seed];
-    return combos
-      .filter((d) => d.cards.every((n) => inDeck.has(n)))
+    const seen = new Set<string>();
+    return [...(detectedCombos ?? []), ...completedHere, seed]
+      .filter((d) => {
+        const key = cardSetKey(d.cards);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return d.cards.every((n) => inDeck.has(n));
+      })
       .map((d) => ({ ...d, isComplete: true, missingCards: [] }));
   };
 
@@ -294,15 +339,20 @@ export function seedCompletionPhase(
     return combo.cards.map((c) => c.name);
   }
 
-  // The card for a missing piece, or null when the deck can't take it. A name in
+  // The card for a missing piece, or why the deck can't take it. A name in
   // `usedNames` but not in the deck was cut by the build: it is not taken back.
-  function takeable(name: string): ScryfallCard | null {
-    if (usedNames.has(name)) return null;
+  function takeable(name: string): ScryfallCard | Refusal {
+    if (cutHere.has(name)) return { kind: 'cut-here', card: name };
+    if (usedNames.has(name)) return { kind: 'cut-earlier', card: name };
     const card = ctx.seedCards.get(name);
     const cap = budgetTracker?.getEffectiveCap(cfg.maxCardPrice) ?? cfg.maxCardPrice;
     const fit = seedPieceFits(state, name, card, cap, ctx.isSaltBlocked);
-    if (fit === 'over-cap') budgetSkipped++;
-    return fit === 'fits' ? card! : null;
+    if (fit === 'fits') return card!;
+    if (fit === 'over-cap')
+      return exceedsMaxPrice(card!, cfg.maxCardPrice, cfg.currency)
+        ? { kind: 'over-price-cap', card: name }
+        : { kind: 'over-budget', card: name };
+    return { kind: 'settings', card: name };
   }
 
   // Plans one cut per add on a working copy, applying each swap before the next.
@@ -310,7 +360,7 @@ export function seedCompletionPhase(
   function planSwaps(
     adds: ScryfallCard[],
     own: ReadonlySet<string>
-  ): { plan: Swap[]; working: Categories; blocked: Set<string> } | null {
+  ): { plan: Swap[]; working: Categories; blocked: Set<string> } | Refusal {
     const working = Object.fromEntries(
       Object.entries(categories).map(([cat, cards]) => [cat, [...cards]])
     ) as Categories;
@@ -335,21 +385,28 @@ export function seedCompletionPhase(
           if (hasCardName(whole, card.name)) continue;
           if (mustInclude.has(card.name.toLowerCase())) continue;
           if (STAPLE_ROCK_NAMES.has(card.name)) continue;
-          if (readsAsProtection(card) || isFreeInteraction(card)) continue;
+          if (singledOut(card)) continue;
           if (cfg.ownedQuotaProtects?.(card.name) || keeps(card, add)) continue;
           const role = countedRoleOf(card);
           const target = role ? state.roleTargets?.[role as RoleKey] : undefined;
           const over = target !== undefined && (counts.get(role!) ?? 0) > target;
           if (target !== undefined && !over && role !== addRole) continue;
           const incl = inclusionOf(card.name);
-          // A role over target gives first, but never a card played more often than
-          // the piece coming in: that card competes with the rest on inclusion.
+          // A role over target gives first, but only a card played no more often
+          // than the piece coming in; the rest compete with every other cut.
           const tier = over && incl <= addIncl ? 0 : 1;
           if (!best || tier < best.tier || (tier === best.tier && incl < best.incl))
             best = { cut: card, category, tier, incl };
         }
       }
-      if (!best) return null;
+      if (!best) return { kind: 'no-cut' };
+      // A staple, or a card kept for its kind that the keeper lets go only because
+      // the piece is that kind too, leaves only for a piece played as often.
+      if (
+        best.incl > addIncl &&
+        (best.incl > STAPLE_INCLUSION_BAR || (isKeptKind(best.cut) && isKeptKind(add)))
+      )
+        return { kind: 'stronger', card: best.cut.name };
       const { cut, category } = best;
       working[category] = working[category].filter((c) => c !== cut);
       routeCardByType(add, working);
@@ -367,32 +424,23 @@ export function seedCompletionPhase(
         held().filter((c) => isGc(c.name)).length +
         gcIn -
         plan.filter((p) => isGc(p.cut.name)).length;
-      if (gcAfter > cfg.maxGameChangers) return 'game-changers';
+      if (gcAfter > cfg.maxGameChangers) return { kind: 'game-changers' };
     }
     if (cfg.deckBudget != null) {
       const net = plan.reduce((sum, p) => sum + priceOf(p.add) - priceOf(p.cut), 0);
       const total = held().reduce((sum, c) => sum + priceOf(c), 0);
-      if (net > 0 && total + net > cfg.deckBudget) {
-        budgetSkipped++;
-        return 'budget';
-      }
+      if (net > 0 && total + net > cfg.deckBudget) return { kind: 'budget' };
     }
     if (typeof cfg.targetBracket === 'number') {
       // Every combo the planned deck holds whole counts, not just this seed: a piece
       // can complete another combo too.
       const before = estimate(categories, wholeIn(categories, seed));
       const next = estimate(after, wholeIn(after, seed));
-      if (next > cfg.targetBracket && next > before) {
-        bracketBlocked++;
-        return 'bracket';
-      }
+      if (next > cfg.targetBracket && next > before) return { kind: 'bracket' };
     }
     const guard = bracketGuard?.clone();
     for (const { add } of plan) {
-      if (guard?.exceedsCeiling(add.name)) {
-        bracketBlocked++;
-        return 'bracket';
-      }
+      if (guard?.exceedsCeiling(add.name)) return { kind: 'bracket' };
       guard?.record(add.name);
     }
     return null;
@@ -402,6 +450,7 @@ export function seedCompletionPhase(
     categories[category] = categories[category].filter((c) => c !== cut);
     usedNames.delete(cut.name);
     usedNames.delete(frontFaceName(cut.name));
+    cutHere.add(cut.name).add(frontFaceName(cut.name));
     const cutRole = getCardRole(cut.name);
     if (cutRole && state.currentRoleCounts[cutRole] > 0) state.currentRoleCounts[cutRole]--;
     markBanned(state, cut.name); // the disclosed cut stays cut
@@ -416,11 +465,16 @@ export function seedCompletionPhase(
 
   // Completes one combo, or says why it can't.
   function complete(combo: EDHRECCombo, missing: string[], swaps: number): Refusal | Swap[] {
-    if (swaps + missing.length > MAX_SEED_SWAPS) return 'swaps';
-    const adds = missing.map(takeable);
-    if (adds.some((c) => !c)) return 'piece';
-    const planned = planSwaps(adds as ScryfallCard[], new Set(pieceNames(combo)));
-    if (!planned) return 'cut';
+    if (missing.length > NEAR_MISS_MAX_MISSING) return { kind: 'too-far', missing: missing.length };
+    if (swaps + missing.length > MAX_SEED_SWAPS) return { kind: 'swaps' };
+    const adds: ScryfallCard[] = [];
+    for (const name of missing) {
+      const taken = takeable(name);
+      if ('kind' in taken) return taken;
+      adds.push(taken);
+    }
+    const planned = planSwaps(adds, new Set(pieceNames(combo)));
+    if ('kind' in planned) return planned;
     const seed = asDetected(combo);
     const why = misfit(planned.plan, planned.working, seed);
     if (why) return why;
@@ -434,12 +488,12 @@ export function seedCompletionPhase(
         reason: `Swapped in ${swap.add.name}. Completes the ${cards} combo${seed.results[0] ? `: ${seed.results[0]}` : ''}.`,
       });
     }
+    completedHere.push(seed);
     return planned.plan;
   }
 
   let swaps = 0;
   let filled = 0;
-  const completed: EDHRECCombo[] = [];
   const refused: Array<{ combo: EDHRECCombo; why: Refusal }> = [];
   // A card set listed again under another id is the same combo: it fills no second
   // slot and is not tried twice.
@@ -458,32 +512,33 @@ export function seedCompletionPhase(
       continue;
     }
     const result = complete(combo, missing, swaps);
-    if (typeof result === 'string') {
+    if (!Array.isArray(result)) {
       refused.push({ combo, why: result });
       continue;
     }
     swaps += result.length;
     filled++;
-    completed.push(combo);
   }
   // Near-misses and the report read the deck as it now is. A completed seed the
   // detection never listed (its card set not among the detected combos) joins them.
   if (swaps > 0) {
     detectedCombos = refreshComboCompleteness(detectedCombos, state) ?? [];
     const known = new Set(detectedCombos.map((d) => cardSetKey(d.cards)));
-    for (const combo of completed) {
-      const seed = asDetected(combo);
+    for (const seed of completedHere) {
       if (known.has(cardSetKey(seed.cards))) continue;
       known.add(cardSetKey(seed.cards));
       detectedCombos.push(seed);
     }
   }
-  // The best-ranked refusals, one per slot no fallback filled.
+  // The best-ranked refusals, one per slot no fallback filled. Only these count as
+  // skipped: a fallback refused on the way to a slot that filled cost the deck nothing.
   for (const { combo, why } of refused.slice(0, Math.max(0, ctx.slots - filled))) {
+    if (why.kind === 'budget' || why.kind === 'over-budget') budgetSkipped++;
+    if (why.kind === 'bracket') bracketBlocked++;
     leftOut.push({
       kind: 'combo-left-out',
       severity: 'info',
-      message: `Left out the ${pieceNames(combo).join(' + ')} combo: ${REFUSAL_REASON[why]}`,
+      message: `Left out the ${pieceNames(combo).join(' + ')} combo: ${refusalReason(why)}`,
     });
   }
   return { detectedCombos, repairs, budgetSkipped, bracketBlocked, leftOut };
