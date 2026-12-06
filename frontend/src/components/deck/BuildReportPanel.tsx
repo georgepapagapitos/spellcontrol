@@ -856,7 +856,7 @@ export function BuildReportPanel({
                 <span className="build-report-lift-chips">
                   <VerdictBadge
                     tone="info"
-                    label={r.discovery ? 'Discovery pick' : 'Whole-deck check'}
+                    label={r.discovery !== undefined ? 'Discovery pick' : 'Whole-deck check'}
                   />
                 </span>
               </li>

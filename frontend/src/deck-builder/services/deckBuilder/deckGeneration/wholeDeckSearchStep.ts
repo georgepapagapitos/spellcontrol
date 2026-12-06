@@ -5,7 +5,7 @@
 // (wholeDeckSearch.run, .stampProvenance, .reportFields) and calls run after
 // the last phase that changes the list, before any note is written.
 import type { CoherenceRepair, DetectedCombo, ScryfallCard } from '@/deck-builder/types';
-import type { WholeDeckSearchInput } from './phaseWholeDeckSearch';
+import type { WholeDeckSearchInput, WholeDeckSwapRecord } from './phaseWholeDeckSearch';
 import { detectCombosPhase, refreshComboCompleteness } from './phaseDetectCombos';
 import type { GenerationState } from './state';
 import { SEARCH_PROGRESS_MESSAGE, SEARCH_PROGRESS_PERCENT } from './searchProgress';
@@ -77,17 +77,62 @@ export function standing(
   return Math.max(0, applied - reversed);
 }
 
+/**
+ * The search's records as true of the deck now (E1134). A reason is prose
+ * written at search time, and a later phase can cut a card it names (a
+ * feeder, a lift seed, a combo piece, a discovery partner): such a record is
+ * told again naming only the cards still here, and a discovery label that
+ * changed is changed in the note too. Report text only: nothing here reads or
+ * writes the deck's cards. The in-memory fields (cites, retell) never leave.
+ */
+function told(state: GenerationState): {
+  swaps: CoherenceRepair[];
+  note: string | undefined;
+  has: ((name: string) => boolean) | null;
+} {
+  const search = state.wholeDeckSearch;
+  const bare = (s: WholeDeckSwapRecord): CoherenceRepair => ({
+    cut: s.cut,
+    added: s.added,
+    reason: s.reason,
+    ...(s.discovery !== undefined ? { discovery: s.discovery } : {}),
+  });
+  if (!search) return { swaps: [], note: undefined, has: null };
+  if (!state.categories) return { swaps: search.swaps.map(bare), note: search.note, has: null };
+  const inDeck = new Set(
+    Object.values(state.categories)
+      .flat()
+      .flatMap((c) => [c.name, c.name.split(' // ')[0]])
+  );
+  const has = (name: string) => inDeck.has(name) || inDeck.has(name.split(' // ')[0]);
+  let note = search.note;
+  const swaps = search.swaps.map((s) => {
+    if (!s.retell || (s.cites ?? []).every(has)) return bare(s);
+    const again = s.retell(has);
+    if (note && s.discovery && again.discovery !== s.discovery) {
+      const pair = `${s.added} for ${s.cut}`;
+      note = note.replace(
+        `${pair} (${s.discovery})`,
+        again.discovery ? `${pair} (${again.discovery})` : pair
+      );
+    }
+    return bare({ ...s, ...again });
+  });
+  return { swaps, note, has };
+}
+
 /** Labels each card the search brought in that is still in the deck. */
 export function stampProvenance(
   state: GenerationState,
   nonLandCards: readonly ScryfallCard[],
   cardProvenance: Record<string, string>
 ): void {
-  for (const swap of state.wholeDeckSearch?.swaps ?? [])
+  for (const swap of told(state).swaps)
     if (nonLandCards.some((c) => c.name === swap.added))
-      cardProvenance[swap.added] = swap.discovery
-        ? `Discovery pick: ${swap.discovery} (swapped in for ${swap.cut})`
-        : `Swapped in for ${swap.cut} after checking the whole deck`;
+      cardProvenance[swap.added] =
+        swap.discovery !== undefined
+          ? `Discovery pick${swap.discovery ? `: ${swap.discovery}` : ''} (swapped in for ${swap.cut})`
+          : `Swapped in for ${swap.cut} after checking the whole deck`;
 }
 
 /** The report's fields for the search: no key at all when it changed nothing.
@@ -95,22 +140,16 @@ export function stampProvenance(
  *  resort, E1044) is said so on its swap and in the note, the way the build
  *  report annotates every other add-claiming record. */
 export function reportFields(state: GenerationState) {
-  const search = state.wholeDeckSearch;
-  if (!search?.swaps.length) return {};
-  if (!state.categories)
-    return { wholeDeckSearchSwaps: search.swaps, wholeDeckSearchNote: search.note };
-  const inDeck = new Set(
-    Object.values(state.categories)
-      .flat()
-      .flatMap((c) => [c.name, c.name.split(' // ')[0]])
+  if (!state.wholeDeckSearch?.swaps.length) return {};
+  const { swaps: records, note: toldNote, has } = told(state);
+  if (!has) return { wholeDeckSearchSwaps: records, wholeDeckSearchNote: toldNote };
+  const swaps = records.map((s) =>
+    has(s.added) ? s : { ...s, reason: `${s.reason} ${s.added} was cut later.` }
   );
-  const swaps = search.swaps.map((s) =>
-    inDeck.has(s.added) ? s : { ...s, reason: `${s.reason} ${s.added} was cut later.` }
-  );
-  const gone = search.swaps.filter((s) => !inDeck.has(s.added)).map((s) => s.added);
+  const gone = records.filter((s) => !has(s.added)).map((s) => s.added);
   const note =
-    search.note && gone.length > 0
-      ? `${search.note} ${gone.join(', ')} ${gone.length === 1 ? 'was' : 'were'} cut later.`
-      : search.note;
+    toldNote && gone.length > 0
+      ? `${toldNote} ${gone.join(', ')} ${gone.length === 1 ? 'was' : 'were'} cut later.`
+      : toldNote;
   return { wholeDeckSearchSwaps: swaps, wholeDeckSearchNote: note };
 }

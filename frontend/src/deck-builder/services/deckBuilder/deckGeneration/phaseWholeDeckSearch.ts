@@ -32,7 +32,7 @@ import { cardIneligibility, checkConstraints } from '../deckObjective/constraint
 import { isBasicLand, isLandCard } from '../deckObjective/context';
 import { MAX_SWAPS, fastGains, repairSlotOf, type AppliedSwap } from '../deckObjective/optimizer';
 import { optimizeDeckAsync } from '../deckObjective/optimizerAsync';
-import { discover, type DiscoveryPick } from '../deckObjective/discovery';
+import { discover, labelFor, type DiscoveryPick } from '../deckObjective/discovery';
 import { countRoles } from '../deckObjective/trustRegion';
 import type { ObjectiveContext, ObjectiveDeck } from '../deckObjective/types';
 import { edhrecRowsFrom } from '../deckObjective/panelDump';
@@ -43,7 +43,7 @@ import {
   SEARCH_PROGRESS_PERCENT,
   SEARCH_PROGRESS_SPAN,
 } from './searchProgress';
-import { plainDisclosure, swapSentences } from './swapCopy';
+import { swapReasonLine, swapSentences } from './swapCopy';
 
 /**
  * Cap on the search's WORK time (the waits that let the page paint don't
@@ -95,6 +95,12 @@ export interface WholeDeckSwapRecord {
   reason: string;
   /** E515: the link that earned a discovery pick its slot; absent on a search swap. */
   discovery?: string;
+  /** E1134: the deck cards the reason names besides cut and added. A later
+   *  phase can cut one, so the report checks them against the final deck. */
+  cites?: string[];
+  /** E1134: the reason (and a discovery pick's link) told again naming only
+   *  the cards `has` finds. Lives in memory only: reportFields strips it. */
+  retell?: (has: (name: string) => boolean) => { reason: string; discovery?: string };
 }
 
 export interface WholeDeckSearchResult {
@@ -105,26 +111,47 @@ export interface WholeDeckSearchResult {
   stoppedBy?: string;
 }
 
-/**
- * The swap's reasons as the report states them (swapCopy.ts): why the card
- * that came in, then why the one that left was the weaker pick. The heading
- * above them already says which is which.
- */
+/** The swap's reasons as the report states them (swapCopy.ts). */
 export function reasonLine(s: AppliedSwap): string {
-  const { why, weaker } = swapSentences(s);
-  const outside = s.disclosure
-    ? ` Outside the usual limits, because ${plainDisclosure(s.disclosure)}.`
-    : '';
-  return `${[why, weaker].filter(Boolean).join(' ')}${outside}`;
+  return swapReasonLine(s);
 }
 
-/** A discovery pick's reason: its link first, then what it replaced and why that was filler. */
-export function discoveryReason(p: DiscoveryPick): string {
+/** A discovery pick's reason: its link first, then what it replaced and why
+ *  that was filler. With no link left to name (E1134), it starts at the play rate. */
+export function discoveryReason(
+  p: Pick<DiscoveryPick, 'label' | 'inclusion' | 'rank' | 'cut'>
+): string {
   const played =
     p.inclusion === null
       ? "is not in this commander's decks"
       : `is in ${Math.round(p.inclusion)}% of this commander's decks`;
-  return `Discovery pick: ${p.label}. It ${played} but ranks ${p.rank ?? 'unranked'} on EDHREC overall. ${p.cut.name} was filler.`;
+  return `Discovery pick${p.label ? `: ${p.label}` : ''}. It ${played} but ranks ${p.rank ?? 'unranked'} on EDHREC overall. ${p.cut.name} was filler.`;
+}
+
+/** A search swap's record, with the cards its reason names and a way to retell it. */
+function searchRecord(s: AppliedSwap, cut: string, added: string): WholeDeckSwapRecord {
+  return {
+    cut,
+    added,
+    reason: swapReasonLine(s),
+    cites: swapSentences(s).cites,
+    retell: (has) => ({ reason: swapReasonLine(s, has) }),
+  };
+}
+
+/** A discovery pick's record: its link names the partners labelFor shows. */
+export function discoveryRecord(p: DiscoveryPick): WholeDeckSwapRecord {
+  return {
+    cut: p.cut.name,
+    added: p.card.name,
+    reason: discoveryReason(p),
+    discovery: p.label,
+    cites: [...new Set(p.links.slice(0, 3).map((l) => l.partner))],
+    retell: (has) => {
+      const label = labelFor(p.links.filter((l) => has(l.partner)));
+      return { reason: discoveryReason({ ...p, label }), discovery: label };
+    },
+  };
 }
 
 export async function wholeDeckSearchPhase(
@@ -259,12 +286,7 @@ export async function wholeDeckSearchPhase(
     for (const p of found.picks) {
       removeFromDeck(state, p.cut.name);
       addToDeck(state, p.card);
-      records.push({
-        cut: p.cut.name,
-        added: p.card.name,
-        reason: discoveryReason(p),
-        discovery: p.label,
-      });
+      records.push(discoveryRecord(p));
     }
     if (found.picks.length > 0)
       discoveryNote = `${result.swaps.length > 0 ? ' ' : ''}Discovery picks: ${found.picks.map((p) => `${p.card.name} for ${p.cut.name} (${p.label})`).join('; ')}.`;
@@ -311,7 +333,7 @@ export function applySearchSwaps(
       if (!inCard) return;
       removeFromDeck(state, outName);
       addToDeck(state, inCard);
-      records.push({ cut: outName, added: inCard.name, reason: reasonLine(s) });
+      records.push(searchRecord(s, outName, inCard.name));
     });
   }
   return records;
