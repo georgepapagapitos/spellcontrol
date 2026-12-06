@@ -441,8 +441,14 @@ export function seedCompletionPhase(
   let filled = 0;
   const completed: EDHRECCombo[] = [];
   const refused: Array<{ combo: EDHRECCombo; why: Refusal }> = [];
+  // A card set listed again under another id is the same combo: it fills no second
+  // slot and is not tried twice.
+  const tried = new Set<string>();
   for (const combo of ctx.candidates) {
     if (filled >= ctx.slots) break;
+    const key = cardSetKey(pieceNames(combo));
+    if (tried.has(key)) continue;
+    tried.add(key);
     // What is missing, read from the deck as it now is (an earlier seed may have
     // seated a shared piece).
     const inDeck = deckNames(state);

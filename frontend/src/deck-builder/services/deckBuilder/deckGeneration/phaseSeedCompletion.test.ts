@@ -598,6 +598,22 @@ describe('seedCompletionPhase: a refused seed gives its slot to the next combo',
     ]);
   });
 
+  it('a fallback listing a completed seed again under another id fills no second slot', () => {
+    const held = ['Piece A', 'Flex 1', 'Flex 2'].map((n) => card(n));
+    const state = makeState(held, { 'Piece A': 30, 'Flex 1': 5, 'Flex 2': 6, 'Piece B': 30 });
+    // s2's piece Q was never fetched: s2 is refused, and its slot stays open.
+    const result = completeSeeds(
+      state,
+      [nearMiss('s1', ['Piece A', 'Piece B'], ['Piece B']), nearMiss('s2', ['Flex 2', 'Q'], ['Q'])],
+      [card('Piece B')],
+      { fallbacks: [nearMiss('dup', ['Piece B', 'Piece A'], [])] }
+    );
+    expect(result.repairs.map((r) => r.added)).toEqual(['Piece B']);
+    expect(result.leftOut.map((f) => f.message)).toEqual([
+      "Left out the Flex 2 + Q combo: one of its pieces doesn't fit your settings.",
+    ]);
+  });
+
   it('discloses nothing for a seed the deck already holds whole', () => {
     const held = ['Piece A', 'Piece B'].map((n) => card(n));
     const state = makeState(held, { 'Piece A': 30, 'Piece B': 30 });
