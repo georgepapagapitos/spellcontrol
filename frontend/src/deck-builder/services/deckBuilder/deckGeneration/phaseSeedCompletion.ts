@@ -62,8 +62,9 @@
 // fallbacks, in rank order). A seed is read from the combo itself, so one the
 // detection listed under another id with the same cards is still completed; a card
 // set is tried once. A slot still empty when the fallbacks run out is disclosed as a
-// coherence finding naming the combo and why, and only those refusals count toward
-// the report's budget and bracket skip counts.
+// coherence finding naming the combo and why, the why read from the final deck (a
+// later completion can cut the card a refusal named, or free budget), and only those
+// refusals count toward the report's budget and bracket skip counts.
 import type {
   CoherenceFinding,
   CoherenceRepair,
@@ -156,7 +157,7 @@ type PieceMisfit =
 type Refusal =
   | { kind: 'too-far'; missing: number }
   | { kind: 'swaps'; needs: number; used: number }
-  | { kind: 'no-cut' | 'game-changers' | 'budget' | 'bracket' }
+  | { kind: 'no-cut' | 'game-changers' | 'budget' | 'bracket' | 'tried-once' }
   | { kind: 'cut-here' | 'stronger' | PieceMisfit; card: string };
 
 /** Why a combo was left out, in the player's terms. */
@@ -196,6 +197,8 @@ function refusalReason(r: Refusal): string {
       return `${r.card} doesn't fit your settings.`;
     case 'stronger':
       return `it would replace ${r.card}, which more of this commander's decks play.`;
+    case 'tried-once':
+      return "it didn't fit until another combo was finished, and the build tries each combo once.";
   }
 }
 
@@ -534,8 +537,13 @@ export function seedCompletionPhase(
     bracketGuard?.record(add.name);
   }
 
-  // Completes one combo, or says why it can't.
-  function complete(combo: EDHRECCombo, missing: string[], swaps: number): Refusal | Swap[] {
+  // Plans one combo on a working copy, or says why it can't be completed. Reads the
+  // state and changes nothing: only `complete` commits.
+  function plan(
+    combo: EDHRECCombo,
+    missing: string[],
+    swaps: number
+  ): Refusal | { plan: Swap[]; blocked: Set<string> } {
     if (missing.length > NEAR_MISS_MAX_MISSING) return { kind: 'too-far', missing: missing.length };
     if (swaps + missing.length > MAX_SEED_SWAPS)
       return { kind: 'swaps', needs: missing.length, used: swaps };
@@ -547,9 +555,14 @@ export function seedCompletionPhase(
     }
     const planned = planSwaps(adds, new Set(pieceNames(combo)));
     if ('kind' in planned) return planned;
+    return misfit(planned.plan, planned.working, asDetected(combo)) ?? planned;
+  }
+
+  // Completes one combo, or says why it can't.
+  function complete(combo: EDHRECCombo, missing: string[], swaps: number): Refusal | Swap[] {
+    const planned = plan(combo, missing, swaps);
+    if ('kind' in planned) return planned;
     const seed = asDetected(combo);
-    const why = misfit(planned.plan, planned.working, seed);
-    if (why) return why;
     for (const n of planned.blocked) state.keeperBlocked.add(n);
     const cards = seed.cards.join(' + ');
     for (const swap of planned.plan) {
@@ -566,7 +579,8 @@ export function seedCompletionPhase(
 
   let swaps = 0;
   let filled = 0;
-  const refused: Array<{ combo: EDHRECCombo; why: Refusal }> = [];
+  // Each refusal with the swap count when it was made: a later swap changes the deck.
+  const refused: Array<{ combo: EDHRECCombo; why: Refusal; at: number }> = [];
   // A card set listed again under another id is the same combo: it fills no second
   // slot and is not tried twice.
   const tried = new Set<string>();
@@ -589,7 +603,7 @@ export function seedCompletionPhase(
     }
     const result = complete(combo, missing, swaps);
     if (!Array.isArray(result)) {
-      refused.push({ combo, why: result });
+      refused.push({ combo, why: result, at: swaps });
       continue;
     }
     swaps += result.length;
@@ -606,9 +620,24 @@ export function seedCompletionPhase(
       detectedCombos.push(seed);
     }
   }
+  // Why a refused combo is out of the deck as it ends up. A completion after the
+  // refusal can make its reason untrue (it cut the card the refusal named, or freed
+  // budget), so the same planning runs again, read-only, on the final deck: whatever
+  // it refuses on now is the reason. Null when the combo is whole in the final deck.
+  const leftOutNow = (combo: EDHRECCombo): Refusal | null => {
+    const inDeck = deckNames(state);
+    const missing = pieceNames(combo).filter((n) => !inDeck.has(n));
+    if (missing.length === 0) return null;
+    const now = plan(combo, missing, swaps);
+    return 'kind' in now ? now : { kind: 'tried-once' };
+  };
   // The best-ranked refusals, one per slot no fallback filled. Only these count as
   // skipped: a fallback refused on the way to a slot that filled cost the deck nothing.
-  for (const { combo, why } of refused.slice(0, Math.max(0, ctx.slots - filled))) {
+  for (const refusal of refused.slice(0, Math.max(0, ctx.slots - filled))) {
+    const { combo } = refusal;
+    // No swap since the refusal: the deck is the one it was made on.
+    const why = refusal.at === swaps ? refusal.why : leftOutNow(combo);
+    if (!why) continue;
     if (why.kind === 'budget') budgetSkipped++;
     if (why.kind === 'bracket') bracketBlocked++;
     leftOut.push({

@@ -1341,6 +1341,96 @@ describe('seedCompletionPhase: a refused seed gives its slot to the next combo',
   });
 });
 
+// A seed refused early can be disclosed after a fallback changed the deck. Two seed
+// slots, the second seed three pieces short, so one slot stays empty and the first
+// seed's refusal is the one disclosed.
+describe('seedCompletionPhase: a left-out reason is true of the final deck', () => {
+  beforeEach(() => {
+    ROLE.clear();
+    SUBTYPE.clear();
+  });
+
+  const tooFar = () => nearMiss('far', ['X1', 'X2', 'X3'], ['X1', 'X2', 'X3']);
+  const messages = (r: ReturnType<typeof complete>) => r.leftOut.map((f) => f.message);
+
+  it('does not name a card a later completion cut as the reason', () => {
+    // The seed's tutor piece (13.5%) can only replace the tutor (32.4%), which is
+    // passed over. The fallback's piece is played more than the tutor, so the keeper
+    // lets the tutor go for it: the tutor is cut, and naming it would be untrue.
+    SUBTYPE.set('Tutor', 'tutor');
+    SUBTYPE.set('Tutor Piece', 'tutor');
+    const state = makeState([card('Line'), card('Tutor')], {
+      Line: 27,
+      Tutor: 32.4,
+      'Tutor Piece': 13.5,
+      'Strong Piece': 35,
+    });
+    const fallback = nearMiss('f1', ['Line', 'Strong Piece'], ['Strong Piece']);
+    // The page lists the fallback, so once it is whole its pieces are no cut.
+    state.combos = [asCombo(fallback)];
+    const result = completeSeeds(
+      state,
+      [nearMiss('s1', ['Line', 'Tutor Piece'], ['Tutor Piece']), tooFar()],
+      [card('Tutor Piece'), card('Strong Piece')],
+      { fallbacks: [fallback] }
+    );
+    expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([['Tutor', 'Strong Piece']]);
+    expect(messages(result)).toEqual([
+      'Left out the Line + Tutor Piece combo: no card in the deck could make room for it.',
+    ]);
+  });
+
+  it('does not blame the budget when a later completion brought the deck under it', () => {
+    // $25 of a $26 budget. The seed's $15 piece for the $12 card it would cut ends at
+    // $28. The fallback swaps that $12 card for a $1 piece, and the deck is at $14:
+    // the seed's plan now fits, so the budget is not why it is out.
+    const priced = (n: string, usd: string) => card(n, { prices: { usd } });
+    const state = makeState(
+      [priced('Line', '1.00'), priced('Dear Low', '12.00'), priced('Dear Spare', '12.00')],
+      { Line: 30, 'Dear Low': 5, 'Dear Spare': 20, 'Dear Piece': 30, 'Cheap Piece': 30 },
+      null,
+      { deckBudget: 26 }
+    );
+    const result = completeSeeds(
+      state,
+      [nearMiss('s1', ['Line', 'Dear Piece'], ['Dear Piece']), tooFar()],
+      [priced('Dear Piece', '15.00'), priced('Cheap Piece', '1.00')],
+      { fallbacks: [nearMiss('f1', ['Line', 'Cheap Piece'], ['Cheap Piece'])] }
+    );
+    expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([['Dear Low', 'Cheap Piece']]);
+    expect(result.budgetSkipped).toBe(0);
+    expect(messages(result)).toEqual([
+      "Left out the Line + Dear Piece combo: it didn't fit until another combo was finished, and the build tries each combo once.",
+    ]);
+  });
+
+  it('discloses a reason a later completion left true as it was given', () => {
+    // The fallback cuts a removal card the seed could not take (removal sat at its
+    // target and the seed's piece is no removal); the tutor the seed would replace is
+    // still in the deck, so the reason stands.
+    SUBTYPE.set('Tutor', 'tutor');
+    SUBTYPE.set('Tutor Piece', 'tutor');
+    ROLE.set('Removal', 'removal');
+    ROLE.set('Removal Piece', 'removal');
+    const state = makeState(
+      [card('Line'), card('Tutor'), card('Removal')],
+      { Line: 27, Tutor: 32.4, Removal: 10, 'Tutor Piece': 13.5, 'Removal Piece': 20 },
+      { removal: 1, ramp: 0, cardDraw: 0, boardwipe: 0 }
+    );
+    const result = completeSeeds(
+      state,
+      [nearMiss('s1', ['Line', 'Tutor Piece'], ['Tutor Piece']), tooFar()],
+      [card('Tutor Piece'), card('Removal Piece')],
+      { fallbacks: [nearMiss('f1', ['Line', 'Removal Piece'], ['Removal Piece'])] }
+    );
+    expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([['Removal', 'Removal Piece']]);
+    expect(names(state)).toContain('Tutor');
+    expect(messages(result)).toEqual([
+      "Left out the Line + Tutor Piece combo: it would replace Tutor, which more of this commander's decks play.",
+    ]);
+  });
+});
+
 describe('seedCompletionPhase: the bracket estimate reads the deck as the grade does', () => {
   beforeEach(() => {
     ROLE.clear();
