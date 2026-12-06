@@ -179,11 +179,15 @@ export function scoreSeedCombos(input: ComboSeedInput): ScoredSeedCombo[] {
 /**
  * The combos generation seeds: the best of the scored list, up to
  * `comboSeedSliceCount`, skipping any that would lift the estimator's verdict on
- * the seated cards plus every seeded combo past a numeric target.
+ * the seated cards plus every seeded combo past a numeric target. A larger `slice`
+ * walks on past the seeds in the same order: the seeds stay the first ones, and the
+ * rest are the fallbacks a refused seed falls through to (phaseSeedCompletion.ts).
  */
-export function selectSeedCombos(input: ComboSeedInput): ScoredSeedCombo[] {
+export function selectSeedCombos(
+  input: ComboSeedInput,
+  slice = comboSeedSliceCount(input.comboCount, input.deckSize)
+): ScoredSeedCombo[] {
   const scored = scoreSeedCombos(input);
-  const slice = comboSeedSliceCount(input.comboCount, input.deckSize);
   const target = input.targetBracket;
   if (target === undefined || target === 'all') return scored.slice(0, slice);
   const verdict = (set: ScoredSeedCombo[]) =>

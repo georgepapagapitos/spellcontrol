@@ -457,7 +457,9 @@ export interface CoherenceFinding {
     | 'win-condition'
     | 'answer-coverage'
     | 'nonbo'
-    | 'qualified-payoff';
+    | 'qualified-payoff'
+    /** E1131: a seeded combo the last step couldn't complete (phaseSeedCompletion.ts). */
+    | 'combo-left-out';
   severity: 'warn' | 'info';
   /** Card the finding is about; absent for deck-level findings. */
   card?: string;

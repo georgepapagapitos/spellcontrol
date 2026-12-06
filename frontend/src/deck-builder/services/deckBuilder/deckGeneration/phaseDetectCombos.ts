@@ -3,6 +3,9 @@ import type { DetectedCombo } from '@/deck-builder/types';
 import type { GenerationState } from './state';
 import { frontFaceName } from '@/lib/cards/card-text';
 
+/** The most pieces a combo can be missing and still be listed as a near-miss. */
+export const NEAR_MISS_MAX_MISSING = 2;
+
 // Detect combos present in the generated deck.
 // Verbatim extraction from generateDeck: the closed-over containers
 // `categories`/`bannedCards` are rewritten to `state.X`; `commander`/
@@ -46,7 +49,7 @@ export function detectCombosPhase(state: GenerationState): DetectedCombo[] | und
           cardCount: combo.cardCount,
         };
       })
-      .filter((dc) => dc.isComplete || dc.missingCards.length <= 2);
+      .filter((dc) => dc.isComplete || dc.missingCards.length <= NEAR_MISS_MAX_MISSING);
 
     // Deduplicate combos with identical card sets (keep higher deck count)
     {
@@ -126,7 +129,7 @@ export function refreshComboCompleteness(
       const missing = dc.cards.filter((n) => !liveNames.has(n));
       return { ...dc, isComplete: missing.length === 0, missingCards: missing };
     })
-    .filter((dc) => dc.isComplete || dc.missingCards.length <= 2);
+    .filter((dc) => dc.isComplete || dc.missingCards.length <= NEAR_MISS_MAX_MISSING);
   return refreshed.length > 0 ? refreshed : undefined;
 }
 

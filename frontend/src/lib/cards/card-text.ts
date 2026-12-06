@@ -23,3 +23,13 @@ export function getByCardName<T>(index: ReadonlyMap<string, T>, name: string): T
   if (direct !== undefined || !name.includes(' // ')) return direct;
   return index.get(frontFaceName(name));
 }
+
+/**
+ * Whether a name set holds a card, by its full name or by its front face. The
+ * set twin of `getByCardName`: a combo names a double-faced piece by its front
+ * face ("Primal Amulet") while the deck card carries both ("Primal Amulet //
+ * Primal Wellspring"), so an exact `has` never finds the piece (E1131).
+ */
+export function hasCardName(names: ReadonlySet<string>, name: string): boolean {
+  return names.has(name) || (name.includes(' // ') && names.has(frontFaceName(name)));
+}

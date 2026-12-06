@@ -20,16 +20,33 @@
 //
 // If every card left is kept, the cut doesn't happen and the combo stays
 // one-away (the E532 pattern).
-import { frontFaceName, getByCardName } from '@/lib/cards/card-text';
+import { frontFaceName, getByCardName, hasCardName } from '@/lib/cards/card-text';
 import {
   getCardDrawSubtype,
   isFreeInteraction,
   readsAsProtection,
 } from '@/deck-builder/services/tagger/client';
-import type { ScryfallCard } from '@/deck-builder/types';
+import type { EDHRECCommanderData, ScryfallCard } from '@/deck-builder/types';
 import { STAPLE_INCLUSION_BAR } from '../roleCapAllowance';
 import { answerClassesOf } from '../deckObjective/classFloors';
 import type { GenerationState } from './state';
+
+/**
+ * How often the commander's decks play a card, the measure the keeper and the
+ * seed completion's cut both read: its rate on `page`, else the rate a
+ * build-around pick was admitted at (E1116), else 0 (an off-page card).
+ */
+export function cardInclusion(
+  page: EDHRECCommanderData | null | undefined,
+  seedAdmits?: ReadonlyMap<string, number>
+): (name: string) => number {
+  const inclusion = new Map((page?.cardlists.allNonLand ?? []).map((c) => [c.name, c.inclusion]));
+  return (name) => getByCardName(inclusion, name) ?? seedAdmits?.get(name) ?? 0;
+}
+
+/** A card kept for what it is: a tutor, a protection piece, free interaction. */
+export const isKeptKind = (card: ScryfallCard): boolean =>
+  getCardDrawSubtype(card.name) === 'tutor' || readsAsProtection(card) || isFreeInteraction(card);
 
 /**
  * `keeps(card)` is whether the card is kept. `keeps(card, incoming)` is
@@ -46,13 +63,10 @@ export function evictionKeeper(
   state: Pick<GenerationState, 'edhrecData' | 'combos' | 'categories'> &
     Partial<Pick<GenerationState, 'keeperBlocked' | 'context' | 'seedAdmitInclusion'>>
 ): (card: ScryfallCard, incoming?: ScryfallCard) => boolean {
-  const pool = state.edhrecData?.cardlists.allNonLand ?? [];
-  const inclusion = new Map(pool.map((c) => [c.name, c.inclusion]));
   // E1116: a build-around pick from off the page stands at the inclusion it was
   // ranked at, and is kept like a tutor: it leaves only for a card as strong.
   const seedAdmits = state.seedAdmitInclusion;
-  const inclusionOf = (name: string) =>
-    getByCardName(inclusion, name) ?? seedAdmits?.get(name) ?? 0;
+  const inclusionOf = cardInclusion(state.edhrecData, seedAdmits);
   let signature = '';
   let comboPieces = new Set<string>();
   let classCounts = new Map<string, number>();
@@ -90,15 +104,14 @@ export function evictionKeeper(
     }
   };
 
-  // The incoming card's own standing. A card that is a combo piece only because
-  // this swap would complete the line (Siona, for Enlightened Tutor) does not count.
-  const isKeptKind = (card: ScryfallCard): boolean =>
-    getCardDrawSubtype(card.name) === 'tutor' || readsAsProtection(card) || isFreeInteraction(card);
-
+  // The incoming card's own standing (isKeptKind). A card that is a combo piece only
+  // because this swap would complete the line (Siona, for Enlightened Tutor) does not count.
   return (card, incoming) => {
     refresh();
     const staple = inclusionOf(card.name) >= STAPLE_INCLUSION_BAR;
-    const tutorOrLine = getCardDrawSubtype(card.name) === 'tutor' || comboPieces.has(card.name);
+    // A line names a double-faced piece by its front face (E1131).
+    const inLine = hasCardName(comboPieces, card.name);
+    const tutorOrLine = getCardDrawSubtype(card.name) === 'tutor' || inLine;
     const lastClasses = answerClassesOf(card).filter((cls) => (classCounts.get(cls) ?? 0) <= 1);
     const seedPick = !!seedAdmits?.has(card.name);
     if (!staple && !tutorOrLine && !seedPick && lastClasses.length === 0) return false;
@@ -108,8 +121,7 @@ export function evictionKeeper(
     // A piece of a line leaves only for another kept card: inclusion says nothing
     // about a line (Leyline of Abundance, 5.7%, is the engine of Lathril's infinite).
     const asStrong =
-      isKeptKind(incoming) ||
-      (!comboPieces.has(card.name) && inclusionOf(incoming.name) >= inclusionOf(card.name));
+      isKeptKind(incoming) || (!inLine && inclusionOf(incoming.name) >= inclusionOf(card.name));
     if (asStrong || (!staple && !tutorOrLine && !seedPick && covers)) return false;
     state.keeperBlocked?.add(incoming.name);
     return true;

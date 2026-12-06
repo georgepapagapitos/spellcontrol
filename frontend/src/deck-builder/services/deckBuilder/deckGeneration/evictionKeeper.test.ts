@@ -97,3 +97,109 @@ describe('evictionKeeper build-around picks', () => {
     expect(evictionKeeper(state(new Map()))(PICK)).toBe(false);
   });
 });
+
+// E1131: Commander Spellbook names a double-faced piece by its front face, the
+// deck card carries both faces. The keeper looked the full name up in the line's
+// piece set, so it never kept the piece and every other phase could cut it. Card
+// records are Scryfall's (type line, mana value, oracle text verbatim, 2026-12);
+// the combo is Spellbook's 11-551-1484 and the rates are Talrand's EDHREC page as
+// the 2026-11-29 stress panel read them (talrand-sky-summoner-combo2).
+describe('evictionKeeper double-faced line pieces (real card data)', () => {
+  const real = (name: string, type_line: string, cmc: number, oracle_text?: string) =>
+    ({ ...card(name, type_line, oracle_text ?? ''), cmc, color_identity: ['U'] }) as ScryfallCard;
+  const AMULET = {
+    ...real('Primal Amulet // Primal Wellspring', 'Artifact // Land', 4),
+    oracle_text: undefined,
+    color_identity: [],
+    layout: 'transform',
+    card_faces: [
+      {
+        name: 'Primal Amulet',
+        mana_cost: '{4}',
+        type_line: 'Artifact',
+        oracle_text:
+          'Instant and sorcery spells you cast cost {1} less to cast.\nWhenever you cast an instant or sorcery spell, put a charge counter on this artifact. Then if there are four or more charge counters on it, you may remove those counters and transform it.',
+      },
+      {
+        name: 'Primal Wellspring',
+        type_line: 'Land',
+        oracle_text:
+          '(Transforms from Primal Amulet.)\n{T}: Add one mana of any color. When that mana is spent to cast an instant or sorcery spell, copy that spell and you may choose new targets for the copy.',
+      },
+    ],
+  } as unknown as ScryfallCard;
+  const HIDDEN_STRINGS = real(
+    'Hidden Strings',
+    'Sorcery',
+    2,
+    'You may tap or untap target permanent, then you may tap or untap another target permanent.\nCipher (Then you may exile this spell card encoded on a creature you control. Whenever that creature deals combat damage to a player, its controller may cast a copy of the encoded card without paying its mana cost.)'
+  );
+  const REVERSAL = real(
+    "Narset's Reversal",
+    'Instant',
+    2,
+    "Copy target instant or sorcery spell, then return it to its owner's hand. You may choose new targets for the copy."
+  );
+  const HULLBREAKER = real(
+    'Hullbreaker Horror',
+    'Creature — Kraken Horror',
+    7,
+    "Flash\nThis spell can't be countered.\nWhenever you cast a spell, choose up to one —\n• Return target spell you don't control to its owner's hand.\n• Return target nonland permanent to its owner's hand."
+  );
+  const TALRAND = real(
+    'Talrand, Sky Summoner',
+    'Legendary Creature — Merfolk Wizard',
+    4,
+    'Whenever you cast an instant or sorcery spell, create a 2/2 blue Drake creature token with flying.'
+  );
+  const state = (deck: ScryfallCard[]) =>
+    ({
+      context: { commander: TALRAND, partnerCommander: null },
+      // EDHREC lists the card under its front face too.
+      edhrecData: {
+        cardlists: {
+          allNonLand: [
+            { name: 'Primal Amulet', inclusion: 6.9 },
+            { name: 'Hidden Strings', inclusion: 9.1 },
+            { name: "Narset's Reversal", inclusion: 22.9 },
+            { name: 'Hullbreaker Horror', inclusion: 32.2 },
+          ],
+        },
+      },
+      combos: [
+        {
+          comboId: '11-551-1484',
+          cards: [
+            { name: 'Primal Amulet', id: 'd4d379b5-7f56-4a7d-a4ac-131fc3d579c6' },
+            { name: 'Hidden Strings', id: 'hidden-strings' },
+            { name: "Narset's Reversal", id: 'narsets-reversal' },
+          ],
+          results: ['Infinite magecraft triggers', 'Infinite storm count'],
+        },
+      ],
+      categories: {
+        lands: [],
+        ramp: [],
+        cardDraw: [],
+        singleRemoval: [],
+        boardWipes: [],
+        creatures: [],
+        synergy: deck,
+        utility: [],
+      },
+    }) as unknown as GenerationState;
+
+  it('keeps the double-faced piece of a whole line against a more-played card', () => {
+    const keeps = evictionKeeper(state([AMULET, HIDDEN_STRINGS, REVERSAL]));
+    expect(keeps(AMULET)).toBe(true);
+    expect(keeps(AMULET, HULLBREAKER)).toBe(true);
+    // The single-faced pieces were already kept; the front-face rule doesn't widen it.
+    expect(keeps(HIDDEN_STRINGS, HULLBREAKER)).toBe(true);
+  });
+
+  it('does not keep it when the line is missing a piece', () => {
+    const keeps = evictionKeeper(state([AMULET, REVERSAL]));
+    expect(keeps(AMULET)).toBe(false);
+    expect(keeps(AMULET, HULLBREAKER)).toBe(false);
+  });
+});

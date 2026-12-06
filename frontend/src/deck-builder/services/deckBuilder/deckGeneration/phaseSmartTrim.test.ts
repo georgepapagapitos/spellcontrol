@@ -171,6 +171,42 @@ describe('smartTrimPhase', () => {
     expect(allCards(state).map((c) => c.name)).toEqual(['Satyr Wayfinder', 'Skullclamp']);
   });
 
+  it('keeps a double-faced piece of a whole combo line (E1131)', () => {
+    // Talrand's Spellbook combo 11-551-1484 names Primal Amulet by its front face;
+    // the deck card carries both faces. The keeper missed it, so the trim took the
+    // Amulet, the weakest by position, and broke the line. Combo pieces only, no
+    // page rates: what keeps it is the line, not its play rate.
+    const state = makeState();
+    const amulet = {
+      ...card('Primal Amulet // Primal Wellspring'),
+      type_line: 'Artifact // Land',
+      layout: 'transform',
+    } as ScryfallCard;
+    state.categories.synergy = [
+      card('Hidden Strings'),
+      card("Narset's Reversal"),
+      card('Opt'),
+      amulet,
+    ];
+    state.combos = [
+      {
+        comboId: '11-551-1484',
+        cards: [
+          { name: 'Primal Amulet', id: 'd4d379b5-7f56-4a7d-a4ac-131fc3d579c6' },
+          { name: 'Hidden Strings', id: 'hidden-strings' },
+          { name: "Narset's Reversal", id: 'narsets-reversal' },
+        ],
+        results: ['Infinite magecraft triggers', 'Infinite storm count'],
+      },
+    ] as unknown as GenerationState['combos'];
+    smartTrimPhase(state, { targetDeckSize: 3, landTarget: 0, roleTargets: null });
+    expect(allCards(state).map((c) => c.name)).toEqual([
+      'Hidden Strings',
+      "Narset's Reversal",
+      'Primal Amulet // Primal Wellspring',
+    ]);
+  });
+
   it('protects a staple rock by name exactly as much as by the flag', () => {
     const flagged = { ...card('Arcane Signet'), isStapleRock: true } as ScryfallCard;
     const byName = card('Arcane Signet');
