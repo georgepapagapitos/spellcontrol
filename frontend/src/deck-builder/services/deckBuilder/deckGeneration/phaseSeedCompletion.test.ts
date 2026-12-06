@@ -16,8 +16,9 @@ vi.mock('@/deck-builder/services/tagger/client', async (importOriginal) => ({
   isExtraTurn: () => false,
 }));
 vi.mock('../commanderDeckAnalysis', () => {
+  // A spell // land card counts for its spell half, as the real one reads the front face.
   const countedRoleOf = (card: { name: string; type_line?: string }) =>
-    card.type_line?.includes('Land') ? null : (ROLE.get(card.name) ?? null);
+    card.type_line?.split(' // ')[0].includes('Land') ? null : (ROLE.get(card.name) ?? null);
   return {
     countedRoleOf,
     computeRoleCounts: (cards: Array<{ name: string; type_line?: string }>) => {
@@ -591,10 +592,10 @@ describe('seedCompletionPhase: which card a seed piece replaces', () => {
     expect(names(state)).toContain('Ponder');
   });
 
-  it('cuts a card the page singles out only when no other card is left', () => {
-    // Yuriko at bracket 4, "A few extra": Agadeem's Awakening (27.78%) has a land
-    // side, so Roaming Throne (35.62%) goes for Demonic Consultation first; Agadeem
-    // then makes room for Tainted Pact rather than leaving that combo out.
+  it('a land-side card played less than the alternative makes room first', () => {
+    // Yuriko at bracket 4 on the 2026-12-06 panel: sparing Agadeem's Awakening
+    // (27.78%) for its land side cost Roaming Throne (35.62%). Agadeem goes for
+    // Demonic Consultation; Roaming Throne then makes room for Tainted Pact.
     const held = [THASSAS_ORACLE(), ROAMING_THRONE(), AGADEEMS_AWAKENING()];
     const state = makeState(held, YURIKO_OPTIMIZED);
     const result = complete(
@@ -610,8 +611,8 @@ describe('seedCompletionPhase: which card a seed piece replaces', () => {
       [DEMONIC_CONSULTATION(), TAINTED_PACT()]
     );
     expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([
-      ['Roaming Throne', 'Demonic Consultation'],
-      ["Agadeem's Awakening // Agadeem, the Undercrypt", 'Tainted Pact'],
+      ["Agadeem's Awakening // Agadeem, the Undercrypt", 'Demonic Consultation'],
+      ['Roaming Throne', 'Tainted Pact'],
     ]);
     expect(result.leftOut).toEqual([]);
   });
@@ -731,6 +732,160 @@ describe('seedCompletionPhase: which card a seed piece replaces', () => {
     ];
     const result = complete(state, seeds, [card('Piece B')]);
     expect(result.repairs.map((r) => r.cut)).toEqual(['Flex']);
+  });
+});
+
+// The rule for a card the page or the seeds single out, on rates and flags alone.
+// Each case carries the 2026-12-06 panel's numbers; the names say what a card is.
+describe('seedCompletionPhase: a singled-out card is spared only when that costs nothing', () => {
+  beforeEach(() => {
+    ROLE.clear();
+    SUBTYPE.clear();
+  });
+
+  /** A spell with a land back face: singledOutBy counts it as singled out. */
+  const landSide = (name: string) =>
+    card(name, {
+      layout: 'modal_dfc',
+      type_line: 'Sorcery // Land',
+      card_faces: [
+        { name, mana_cost: '{3}', type_line: 'Sorcery', oracle_text: '' },
+        { name: `${name} Land`, mana_cost: '', type_line: 'Land', oracle_text: '{T}: Add {U}.' },
+      ],
+    } as Partial<ScryfallCard>);
+  /** Singled out by its land side, or by the page's synergy score (over 0.3). */
+  const FLAGS = {
+    'land-side': (n: string, rate: number) => ({ held: landSide(n), row: rate }),
+    'high-synergy': (n: string, rate: number) => ({
+      held: card(n),
+      row: { inclusion: rate, synergy: 0.5 },
+    }),
+  } as const;
+  const seed = (missing: string) => nearMiss(missing, ['Piece', missing], [missing]);
+  const cuts = (r: ReturnType<typeof complete>) => r.repairs.map((x) => x.cut);
+
+  it.each(Object.keys(FLAGS) as (keyof typeof FLAGS)[])(
+    'goes instead of a card played more (%s): sparing it would cost the more-played card',
+    (flag) => {
+      // Yuriko at bracket 4: a roleless card at 35.62% went to spare a roleless
+      // singled-out card at 27.78%, for a piece at 30.43%.
+      const singled = FLAGS[flag]('Singled Out', 27.78);
+      const state = makeState([card('Piece'), card('Played More'), singled.held], {
+        Piece: 34.41,
+        'Played More': 35.62,
+        'Singled Out': singled.row,
+        Added: 30.43,
+      });
+      const result = complete(state, [seed('Added')], [card('Added')]);
+      expect(cuts(result)).toEqual(['Singled Out']);
+      expect(names(state)).toContain('Played More');
+    }
+  );
+
+  it("goes instead of a role's surplus played more, while a roleless card played less stays", () => {
+    // Talrand: ramp one over target and card draw two over. The ramp surplus at
+    // 16.7% went to spare a land-side card-draw card at 9.0%; a roleless card at 5.8%
+    // was never in question, since a role's surplus goes before any other card.
+    ROLE.set('Ramp Surplus', 'ramp');
+    ROLE.set('Ramp Kept', 'ramp');
+    for (const n of ['Land-Side Draw', 'Draw Kept', 'Draw Kept Too']) ROLE.set(n, 'cardDraw');
+    const held = [
+      card('Piece'),
+      card('Ramp Surplus'),
+      card('Ramp Kept'),
+      landSide('Land-Side Draw'),
+      card('Draw Kept'),
+      card('Draw Kept Too'),
+      card('Roleless Low'),
+    ];
+    const rates = {
+      Piece: 21,
+      'Ramp Surplus': 16.7,
+      'Ramp Kept': 35,
+      'Land-Side Draw': 9.0,
+      'Draw Kept': 19.6,
+      'Draw Kept Too': 25,
+      'Roleless Low': 5.8,
+      Added: 15.2,
+    };
+    const state = makeState(held, rates, { ramp: 1, cardDraw: 1, boardwipe: 0, removal: 0 });
+    const result = complete(state, [seed('Added')], [card('Added')]);
+    expect(cuts(result)).toEqual(['Land-Side Draw']);
+    expect(names(state)).toEqual(expect.arrayContaining(['Ramp Surplus', 'Roleless Low']));
+  });
+
+  it("stays when every other cut is played less, though it sits in a role's surplus", () => {
+    // Yuriko at "A few extra": a land-side card-draw card at 34.0% with card draw
+    // over target stays; the roleless cards at 29.1% and 30.8% go. The tutor at
+    // 32.4% is held by the keeper for the first piece and passed over for the
+    // second, a tutor played less than it.
+    ROLE.set('Land-Side Draw', 'cardDraw');
+    ROLE.set('Tutor', 'cardDraw');
+    ROLE.set('Draw Filler', 'cardDraw');
+    SUBTYPE.set('Tutor', 'tutor');
+    SUBTYPE.set('Tutor Piece', 'tutor');
+    const held = [
+      card('Piece'),
+      landSide('Land-Side Draw'),
+      card('Tutor'),
+      card('Draw Filler'),
+      card('Roleless A'),
+      card('Roleless B'),
+    ];
+    const rates = {
+      Piece: 27.6,
+      'Land-Side Draw': 34.0,
+      Tutor: 32.4,
+      'Draw Filler': 45,
+      'Roleless A': 29.1,
+      'Roleless B': 30.8,
+      'Plain Piece': 17.6,
+      'Tutor Piece': 13.5,
+    };
+    const state = makeState(held, rates, { cardDraw: 1, ramp: 0, removal: 0, boardwipe: 0 });
+    const result = complete(
+      state,
+      [seed('Plain Piece'), seed('Tutor Piece')],
+      [card('Plain Piece'), card('Tutor Piece')]
+    );
+    expect(cuts(result)).toEqual(['Roleless A', 'Roleless B']);
+    expect(names(state)).toEqual(expect.arrayContaining(['Land-Side Draw', 'Tutor']));
+  });
+
+  it('on a tie the card nothing singles out goes', () => {
+    // Krenko on a budget: the removal surplus read 0% (off the page); a singled-out
+    // card at the same rate is not the cut.
+    ROLE.set('Removal Surplus', 'removal');
+    ROLE.set('Removal Kept', 'removal');
+    const held = [card('Piece'), card('Removal Surplus'), card('Removal Kept'), landSide('Tie')];
+    const rates = { Piece: 20, 'Removal Kept': 30, Tie: 0, Added: 25.3 };
+    const state = makeState(held, rates, { removal: 1, ramp: 0, cardDraw: 0, boardwipe: 0 });
+    const result = complete(state, [seed('Added')], [card('Added')]);
+    expect(cuts(result)).toEqual(['Removal Surplus']);
+  });
+
+  it('still makes room when nothing else is left, rather than refusing the seed', () => {
+    const state = makeState([card('Piece'), landSide('Only Cut')], {
+      Piece: 27.6,
+      'Only Cut': 37,
+      Added: 25.1,
+    });
+    const result = complete(state, [seed('Added')], [card('Added')]);
+    expect(cuts(result)).toEqual(['Only Cut']);
+    expect(result.leftOut).toEqual([]);
+  });
+
+  it('a singled-out staple is passed over before the rule weighs it', () => {
+    // At 45% against a piece at 20% it is a staple, so it is no cut, and the card
+    // nothing singles out goes even though it is played more than the piece.
+    const state = makeState([card('Piece'), landSide('Staple'), card('Generic')], {
+      Piece: 30,
+      Staple: 45,
+      Generic: 25,
+      Added: 20,
+    });
+    const result = complete(state, [seed('Added')], [card('Added')]);
+    expect(cuts(result)).toEqual(['Generic']);
   });
 });
 

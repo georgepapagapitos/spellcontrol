@@ -63,8 +63,8 @@ const ROLE_WORD: Record<RoleKey, string> = {
  * Whether the page or the seeds single a card out, so it is never a generic card to
  * cut, whatever its play rate: a high-synergy or theme card, a card a build-around
  * seed lifts, protection, free interaction, a land-side card. The seeds' lift is read
- * from the deck as it is when this is called. The seed completion cuts such a card
- * only when no other card is left (E1131).
+ * from the deck as it is when this is called. The seed completion spares such a card
+ * only for a cut played no more than it (E1131).
  */
 export function singledOutBy(
   state: Pick<

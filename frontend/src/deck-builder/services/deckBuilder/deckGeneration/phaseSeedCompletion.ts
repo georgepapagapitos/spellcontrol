@@ -25,14 +25,19 @@
 //   face), a must-include, a staple rock, protection, free interaction, or a card
 //   the keeper holds against the piece. No legal cut refuses the seed;
 // - E1131: which legal card goes. First a card in a role over its target, then any
-//   other card, and last a card the page or the seeds single out (singledOutBy,
-//   phaseSeedRoleRestore.ts: a theme or high-synergy card, a card a build-around
-//   seed lifts, a land-side card); the least-played card first within each. The
-//   surplus of a role is the cut the deck can best spare: Sythis at "A few extra"
-//   lost Replenish, Starfield of Nyx and Ondu Spiritdancer while ramp and removal sat
-//   over target when a card over target had to be played less than the piece.
-//   Making a singled-out card no cut at all refused completions with nothing else
-//   to cut (Yuriko's Demonic Consultation + Thassa's Oracle in a half-owned build).
+//   other card, the least-played card first within each. The surplus of a role is
+//   the cut the deck can best spare: Sythis at "A few extra" lost Replenish,
+//   Starfield of Nyx and Ondu Spiritdancer while ramp and removal sat over target
+//   when a card over target had to be played less than the piece. A card the page
+//   or the seeds single out (singledOutBy, phaseSeedRoleRestore.ts: a theme or
+//   high-synergy card, a card a build-around seed lifts, a land-side card) is
+//   spared only when that costs nothing: the least-played of them goes instead of
+//   the card chosen above whenever that card is played more. Sparing it outright
+//   cost Yuriko at bracket 4 Roaming Throne (35.6%) for Agadeem's Awakening
+//   (27.8%), and Talrand Thunderclap Drake (16.7%) for Sea Gate Restoration (9.0%),
+//   both land-side cards. Making a singled-out card no cut at all refused
+//   completions with nothing else to cut (Yuriko's Demonic Consultation + Thassa's
+//   Oracle in a half-owned build).
 //   Play rates are the commander's page before the salt view (salt tolerance 3 adds
 //   up to 60 points to a salty card), with a build-around pick at the rate it was
 //   admitted at (cardInclusion, the keeper's own measure). The keeper and the
@@ -431,7 +436,9 @@ export function seedCompletionPhase(
       type Cut = { cut: ScryfallCard; category: DeckCategory; tier: number; incl: number };
       const before = (a: Cut, b: Cut | null) =>
         !b || a.tier < b.tier || (a.tier === b.tier && a.incl < b.incl);
+      // The best card nothing singles out, and the least-played card something does.
       let best: Cut | null = null;
+      let singled: Cut | null = null;
       // The best card passed over for being kept-kind and played more than the piece.
       let spared: Cut | null = null;
       for (const category of Object.keys(working) as DeckCategory[]) {
@@ -448,8 +455,8 @@ export function seedCompletionPhase(
           const over = target !== undefined && (counts.get(role!) ?? 0) > target;
           if (target !== undefined && !over && role !== addRole) continue;
           const incl = inclusionOf(card.name);
-          // A role's surplus goes first, then any other card, and a card the page
-          // singles out only when nothing else is left.
+          // A role's surplus goes first, then any other card. A card the page or the
+          // seeds single out (tier 2) is weighed against that choice below.
           const tier = singledOut(card) ? 2 : over ? 0 : 1;
           const option = { cut: card, category, tier, incl };
           // Passed over for the next card: a card kept for its kind, which the keeper
@@ -461,11 +468,17 @@ export function seedCompletionPhase(
             if (before(option, spared)) spared = option;
             continue;
           }
-          if (before(option, best)) best = option;
+          if (tier === 2) {
+            if (!singled || incl < singled.incl) singled = option;
+          } else if (before(option, best)) best = option;
         }
       }
-      if (!best) return spared ? { kind: 'stronger', card: spared.cut.name } : { kind: 'no-cut' };
-      const { cut, category } = best;
+      // Sparing a singled-out card never costs a card played more than it: when the
+      // card that would go instead is played more, the singled-out card goes. On a
+      // tie, or against a card played less, it stays, whatever that card's tier.
+      const chosen = singled && (!best || singled.incl < best.incl) ? singled : best;
+      if (!chosen) return spared ? { kind: 'stronger', card: spared.cut.name } : { kind: 'no-cut' };
+      const { cut, category } = chosen;
       working[category] = working[category].filter((c) => c !== cut);
       routeCardByType(add, working);
       plan.push({ add, cut, category });
