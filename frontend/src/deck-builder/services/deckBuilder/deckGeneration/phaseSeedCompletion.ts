@@ -473,9 +473,14 @@ export function seedCompletionPhase(
   // The combos a deck holds whole, read from its cards (not stale flags): the
   // detected ones, the ones this step completed, the page's own (a piece can finish
   // a combo the detection never listed) and the seed being planned.
+  // E1135: a template combo ("plus any instant", an id with `--`) the build seeds
+  // counts as met, as selectSeedCombos counts a seed (asComplete, comboSeeding.ts):
+  // the seed being planned and those this step completed. Read as detection lists
+  // it the estimator skips it, and a template fallback slipped under the estimate.
   const pageCombos = state.combos.map((c) => asDetected(c));
   const wholeIn = (deck: Categories, seed: DetectedCombo) => {
     const inDeck = deckNames(state, deck);
+    const judged = new Set([seed, ...completedHere].map((d) => cardSetKey(d.cards)));
     const seen = new Set<string>();
     return [...(detectedCombos ?? []), ...completedHere, ...pageCombos, seed]
       .filter((d) => {
@@ -484,7 +489,12 @@ export function seedCompletionPhase(
         seen.add(key);
         return d.cards.every((n) => inDeck.has(n));
       })
-      .map((d) => ({ ...d, isComplete: true, missingCards: [] }));
+      .map((d) => ({
+        ...d,
+        isComplete: true,
+        missingCards: [],
+        templatesSatisfied: judged.has(cardSetKey(d.cards)) || d.templatesSatisfied,
+      }));
   };
 
   function pieceNames(combo: EDHRECCombo): string[] {
@@ -704,7 +714,9 @@ export function seedCompletionPhase(
     if (cheap) return cheap;
     if (typeof cfg.targetBracket === 'number') {
       // Every combo the planned deck holds whole counts, not just this seed: a piece
-      // can complete another combo too.
+      // can complete another combo too. A deck already past the target may still
+      // take a combo that leaves its estimate where it is: the rule selectSeedCombos
+      // holds a seed to, which refuses only a combo that lifts the verdict.
       const next = estimate(after, wholeIn(after, seed));
       if (next > cfg.targetBracket && next > base.before()) return { kind: 'bracket' };
     }

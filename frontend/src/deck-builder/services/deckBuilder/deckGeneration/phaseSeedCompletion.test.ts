@@ -2501,3 +2501,45 @@ describe('seedCompletionPhase: a seed refused for a cut held for another seed', 
     ]);
   });
 });
+
+// E1135: a template combo ("plus any instant", an id with `--`) the build seeds is
+// counted as met, as the seed choice counts it (asComplete, comboSeeding.ts). Read as
+// detection lists it, the estimator skips it and the combo slips under the target.
+describe('seedCompletionPhase: a template combo counts as the seed choice counts it', () => {
+  beforeEach(() => {
+    ROLE.clear();
+    SUBTYPE.clear();
+  });
+
+  // Three two-card combos Spellbook rates Spicy are whole (Bracket 3, late game). A
+  // fourth independent line makes the deck combo-dense: Bracket 4.
+  const run = (comboId: string) => {
+    const held = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2', 'T1', 'Flex'].map((n) => card(n));
+    const rates = Object.fromEntries(held.map((c) => [c.name, c.name === 'Flex' ? 1 : 30]));
+    const state = makeState(held, { ...rates, T2: 30 }, null, { targetBracket: 3 });
+    const spicy = (id: string, cards: string[], missing: string[] = []) => ({
+      ...nearMiss(id, cards, missing),
+      bracketTag: 'S',
+    });
+    state.combos = [
+      spicy('a', ['A1', 'A2']),
+      spicy('b', ['B1', 'B2']),
+      spicy('c', ['C1', 'C2']),
+    ].map(asCombo);
+    const fourth = spicy(comboId, ['T1', 'T2'], ['T2']);
+    return completeSeeds(state, [fourth], [card('T2')]);
+  };
+
+  it('refuses a template combo that would make the deck combo-dense (Bracket 3)', () => {
+    const result = run('T1-T2--any-instant');
+    expect(result.repairs).toEqual([]);
+    expect(result.bracketBlocked).toBe(1);
+    expect(result.leftOut.map((f) => f.message)).toEqual([
+      'Left out the T1 + T2 combo: it would lift the deck past your target bracket.',
+    ]);
+  });
+
+  it('refuses the same combo with no template the same way', () => {
+    expect(run('T1-T2').bracketBlocked).toBe(1);
+  });
+});
