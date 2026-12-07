@@ -1586,25 +1586,26 @@ describe('seedCompletionPhase: the bracket estimate reads the deck as the grade 
 });
 
 // E1135: the bracket guard's per-card ceilings, with the guard the generator builds
-// for the target (bracketCeilings: Bracket 3 allows three Game Changers). The guard
-// counts every card the build picked, so it can stop a piece the estimate lets in.
+// for the target (bracketCeilings: Bracket 3 allows three Game Changers). They are
+// counted on the planned deck and its commanders, never on the guard's running
+// count, which keeps every card the build picked, including ones a later pass cut.
 describe('seedCompletionPhase: the bracket guard', () => {
   beforeEach(() => {
     ROLE.clear();
     SUBTYPE.clear();
   });
 
-  it('records each completion, and the next Game Changer past the ceiling is refused', () => {
-    // The deck holds one Game Changer; the build picked two more that a later pass cut.
-    const held = ['GC Held', 'A1', 'A2', 'Flex 1', 'Flex 2'].map((n) => card(n));
-    const rates = { 'GC Held': 30, A1: 30, A2: 30, 'Flex 1': 1, 'Flex 2': 2, B1: 30, B2: 30 };
-    const state = makeState(held, rates, null, { targetBracket: 3 });
-    for (const n of ['GC Held', 'GC Cut 1', 'B1', 'B2']) state.gameChangerNames.add(n);
-    const guard = new BracketGuard(bracketCeilings(3), state.gameChangerNames);
-    guard.record('GC Held');
-    guard.record('GC Cut 1');
-    const seeds = [nearMiss('s1', ['A1', 'B1'], ['B1']), nearMiss('s2', ['A2', 'B2'], ['B2'])];
-    const result = seedCompletionPhase(state, {
+  const gcState = (held: string[], gcs: string[]) => {
+    const rates: Record<string, number> = { A1: 30, A2: 30, B1: 30, B2: 30, Flex: 1, 'Flex 2': 2 };
+    for (const n of held) rates[n] ??= 30;
+    const deck = [...held, 'A1', 'A2', 'Flex', 'Flex 2'].map((n) => card(n));
+    const state = makeState(deck, rates, null, { targetBracket: 3 });
+    for (const n of gcs) state.gameChangerNames.add(n);
+    return state;
+  };
+  const seeds = [nearMiss('s1', ['A1', 'B1'], ['B1']), nearMiss('s2', ['A2', 'B2'], ['B2'])];
+  const run = (state: GenerationState, guard: BracketGuard) =>
+    seedCompletionPhase(state, {
       candidates: seeds.map(asCombo),
       slots: 2,
       detectedCombos: seeds,
@@ -1612,13 +1613,84 @@ describe('seedCompletionPhase: the bracket guard', () => {
       budgetTracker: null,
       bracketGuard: guard,
     });
-    // B1 is the third Game Changer picked; B2 would be the fourth. The deck would hold
-    // three, so the estimate alone lets B2 in: the guard is what refuses it.
-    expect(result.repairs.map((r) => r.added)).toEqual(['B1']);
-    expect(guard.exceedsCeiling('B2')).toBe(true);
+
+  it('a Game Changer the build picked and a later pass cut no longer counts', () => {
+    // The deck holds one Game Changer; the guard also counted one a later pass cut.
+    // B1 and B2 bring the deck to three, the most Bracket 3 allows: both go in.
+    const state = gcState(['GC Held'], ['GC Held', 'GC Cut', 'B1', 'B2']);
+    const guard = new BracketGuard(bracketCeilings(3), state.gameChangerNames);
+    guard.record('GC Held');
+    guard.record('GC Cut');
+    const result = run(state, guard);
+    expect(result.repairs.map((r) => r.added)).toEqual(['B1', 'B2']);
+    expect(result.leftOut).toEqual([]);
+    expect(result.bracketBlocked).toBe(0);
+  });
+
+  it('refuses a piece only when the deck itself would hold more than the ceiling', () => {
+    // The deck already holds four Game Changers (a build past its target), so the
+    // estimate reads Bracket 4 before and after and lets B1 in. The guard, counted on
+    // the deck, refuses it. B2 is no Game Changer and goes in.
+    const four = ['GC 1', 'GC 2', 'GC 3', 'GC 4'];
+    const state = gcState(four, [...four, 'B1']);
+    const result = run(state, new BracketGuard(bracketCeilings(3), state.gameChangerNames));
+    expect(result.repairs.map((r) => r.added)).toEqual(['B2']);
     expect(result.bracketBlocked).toBe(1);
     expect(result.leftOut.map((f) => f.message)).toEqual([
-      'Left out the A2 + B2 combo: with B2, the build would pick more Game Changers than your target bracket allows.',
+      'Left out the A1 + B1 combo: with B1, the deck would hold more Game Changers than your target bracket allows.',
+    ]);
+  });
+
+  it('counts the planned deck: a Game Changer cut for a Game Changer piece holds the count', () => {
+    // Three Game Changers, the ceiling, and the only legal cut is one of them: the
+    // planned deck still holds three, so B1 goes in. The running count plus the add
+    // would have read four.
+    const three = ['GC 1', 'GC 2', 'GC 3'];
+    const rates: Record<string, number> = { A1: 30, B1: 30, 'GC 1': 5, 'GC 2': 30, 'GC 3': 30 };
+    const state = makeState(
+      [...three, 'A1'].map((n) => card(n)),
+      rates,
+      null,
+      { targetBracket: 3 }
+    );
+    for (const n of [...three, 'B1']) state.gameChangerNames.add(n);
+    const guard = new BracketGuard(bracketCeilings(3), state.gameChangerNames);
+    for (const n of three) guard.record(n);
+    const result = seedCompletionPhase(state, {
+      candidates: [asCombo(seeds[0])],
+      slots: 1,
+      detectedCombos: [seeds[0]],
+      seedCards: new Map([['B1', card('B1')]]),
+      budgetTracker: null,
+      bracketGuard: guard,
+    });
+    expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([['GC 1', 'B1']]);
+  });
+
+  it('counts a commander that is a Game Changer, as the estimate does', () => {
+    // A Ruthless two-card combo the deck holds already floors it at Bracket 4, so the
+    // estimate lets B1 in. Two Game Changers in the deck, one in the command zone: B1
+    // makes four, past the ceiling. Counted without the commander it would be three.
+    const deck = ['GC 1', 'GC 2', 'R1', 'R2', 'A1', 'Flex'].map((n) => card(n));
+    const state = makeState(
+      deck,
+      { 'GC 1': 30, 'GC 2': 30, R1: 30, R2: 30, A1: 30, Flex: 1, B1: 30 },
+      null,
+      { targetBracket: 3 }
+    );
+    state.combos = [asCombo({ ...nearMiss('ruthless', ['R1', 'R2'], []), bracketTag: 'R' })];
+    for (const n of ['GC 1', 'GC 2', 'Commander', 'B1']) state.gameChangerNames.add(n);
+    const result = seedCompletionPhase(state, {
+      candidates: [asCombo(seeds[0])],
+      slots: 1,
+      detectedCombos: [seeds[0]],
+      seedCards: new Map([['B1', card('B1')]]),
+      budgetTracker: null,
+      bracketGuard: new BracketGuard(bracketCeilings(3), state.gameChangerNames),
+    });
+    expect(result.repairs).toEqual([]);
+    expect(result.leftOut.map((f) => f.message)).toEqual([
+      'Left out the A1 + B1 combo: with B1, the deck would hold more Game Changers than your target bracket allows.',
     ]);
   });
 });

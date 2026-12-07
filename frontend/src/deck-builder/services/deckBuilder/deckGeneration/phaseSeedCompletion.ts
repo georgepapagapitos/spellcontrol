@@ -61,8 +61,10 @@
 //   this step completed; the estimator does not use the deck score. The final grade
 //   reads only the list (E1135): a page combo an earlier refresh dropped counts here
 //   and not there.
-// - the bracket guard's per-card ceilings (bracketGuard.ts) hold too. The guard counts
-//   every card the build picked, cut ones too, and the refusal says so.
+// - the bracket guard's per-card ceilings (bracketGuard.ts) hold too, counted on the
+//   planned deck and its commanders: a piece is refused only when the deck itself
+//   would hold more of its kind than the ceiling. The guard's running count keeps
+//   every card the build picked, cut ones too, so it is not read here (E1135).
 //
 // E1131: a refused seed gives its slot to the next combo chooseSeeds reached (the
 // fallbacks, in rank order). A seed is read from the combo itself, so one the
@@ -220,9 +222,8 @@ function refusalReason(r: Refusal): string {
       if (r.rate === 'blend') return `it would replace ${r.card}, which the build rates higher.`;
       return `it would replace ${r.card}, which more of this commander's decks play.`;
     case 'ceiling':
-      // The guard counts every card the build picked, cut ones too, so the deck
-      // itself may hold fewer (E1135).
-      return `with ${r.card}, the build would pick more ${CEILING_WORD[r.of]} than your target bracket allows.`;
+      // Counted on the planned deck: the deck would hold more than the ceiling.
+      return `with ${r.card}, the deck would hold more ${CEILING_WORD[r.of]} than your target bracket allows.`;
     case 'tried-once':
       return "it didn't fit until another combo was finished, and the build tries each combo once.";
   }
@@ -565,11 +566,20 @@ export function seedCompletionPhase(
       const next = estimate(after, wholeIn(after, seed));
       if (next > cfg.targetBracket && next > before) return { kind: 'bracket' };
     }
-    const guard = bracketGuard?.clone();
-    for (const { add } of plan) {
-      const of = guard?.exceedsCeiling(add.name) ? guard.category(add.name) : null;
-      if (of) return { kind: 'ceiling', card: add.name, of };
-      guard?.record(add.name);
+    // The ceilings, counted on the planned deck and its commanders (not the guard's
+    // running count, which keeps cards a later pass cut). Only a ceiling one of the
+    // plan's own adds counts toward can refuse it.
+    if (bracketGuard) {
+      const deck = bracketGuard.recount([
+        ...Object.values(after)
+          .flat()
+          .map((c) => c.name),
+        ...commanderNames,
+      ]);
+      for (const { add } of plan) {
+        const of = deck.category(add.name);
+        if (of && deck.isOver(of)) return { kind: 'ceiling', card: add.name, of };
+      }
     }
     return null;
   }

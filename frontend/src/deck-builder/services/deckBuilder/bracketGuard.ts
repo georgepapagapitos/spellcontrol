@@ -106,4 +106,18 @@ export class BracketGuard {
     copy.counts = { ...this.counts };
     return copy;
   }
+
+  // E1135: a guard with the same ceilings whose counts are read from `names` (a
+  // deck as it stands) rather than the running count, which keeps every card the
+  // build picked, including ones a later pass cut.
+  recount(names: Iterable<string>): BracketGuard {
+    const copy = new BracketGuard(this.ceilings, this.gameChangerNames);
+    for (const name of names) copy.record(name);
+    return copy;
+  }
+
+  // Is the count for `cat` past its ceiling?
+  isOver(cat: keyof BracketCeilings): boolean {
+    return this.counts[cat] > this.ceilings[cat];
+  }
 }
