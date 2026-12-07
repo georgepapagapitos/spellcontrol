@@ -1756,3 +1756,68 @@ describe('chooseSeeds: fetches only what the choice can need', () => {
     expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([['Flex', 'P']]);
   });
 });
+
+// E1135: a tie at the same tier and rate goes by name, not by deck position.
+describe('seedCompletionPhase: a tie goes by name, whatever the deck order', () => {
+  beforeEach(() => {
+    ROLE.clear();
+    SUBTYPE.clear();
+  });
+  const seed = () => nearMiss('s1', ['Piece A', 'Piece B'], ['Piece B']);
+
+  it('two off-page cards, both at 0%: the same card goes in either order', () => {
+    const run = (order: string[]) => {
+      const state = makeState(
+        ['Piece A', ...order].map((n) => card(n)),
+        { 'Piece A': 30, 'Piece B': 30 }
+      );
+      return complete(state, [seed()], [card('Piece B')]).repairs.map((r) => r.cut);
+    };
+    expect(run(['Zulaport Off Page', 'Arcane Off Page'])).toEqual(['Arcane Off Page']);
+    expect(run(['Arcane Off Page', 'Zulaport Off Page'])).toEqual(['Arcane Off Page']);
+  });
+
+  it('two singled-out cards at the same rate: the same card goes in either order', () => {
+    const run = (order: string[]) => {
+      const rates: Record<string, number | Partial<EDHRECCard>> = { 'Piece A': 30, 'Piece B': 30 };
+      for (const n of order) rates[n] = { inclusion: 12, isThemeSynergyCard: false };
+      const state = makeState(
+        ['Piece A', ...order].map((n) => card(n, { isThemeSynergyCard: true })),
+        rates
+      );
+      return complete(state, [seed()], [card('Piece B')]).repairs.map((r) => r.cut);
+    };
+    expect(run(['Theme Z', 'Theme A'])).toEqual(['Theme A']);
+    expect(run(['Theme A', 'Theme Z'])).toEqual(['Theme A']);
+  });
+
+  it('the name is the last key: a lower rate still goes first', () => {
+    const state = makeState(
+      ['Piece A', 'Aaa Played More', 'Zzz Played Less'].map((n) => card(n)),
+      {
+        'Piece A': 30,
+        'Piece B': 30,
+        'Aaa Played More': 9,
+        'Zzz Played Less': 8,
+      }
+    );
+    expect(complete(state, [seed()], [card('Piece B')]).repairs.map((r) => r.cut)).toEqual([
+      'Zzz Played Less',
+    ]);
+  });
+
+  it('names compare by code unit, not by locale', () => {
+    // An uppercase letter sorts before every lowercase one by code unit; a locale
+    // compare puts "a" first.
+    const state = makeState(
+      ['Piece A', 'b card', 'Z card'].map((n) => card(n)),
+      {
+        'Piece A': 30,
+        'Piece B': 30,
+      }
+    );
+    expect(complete(state, [seed()], [card('Piece B')]).repairs.map((r) => r.cut)).toEqual([
+      'Z card',
+    ]);
+  });
+});

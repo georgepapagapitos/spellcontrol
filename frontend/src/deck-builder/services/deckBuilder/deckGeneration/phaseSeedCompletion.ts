@@ -469,8 +469,15 @@ export function seedCompletionPhase(
       const addKept = isKeptKind(add);
       const whole = wholeComboPieces(working);
       type Cut = { cut: ScryfallCard; category: DeckCategory; tier: number; incl: number };
+      // The last key is the card's name, compared by code unit (E1135). It carries no
+      // meaning: it only makes the order total, so the same deck gives the same cut
+      // whatever order the pool seated its cards in. Without it a tie (two off-page
+      // cards both read 0%) went to whichever card sat first in the deck.
+      const nameFirst = (a: ScryfallCard, b: ScryfallCard) => a.name < b.name;
       const before = (a: Cut, b: Cut | null) =>
-        !b || a.tier < b.tier || (a.tier === b.tier && a.incl < b.incl);
+        !b ||
+        a.tier < b.tier ||
+        (a.tier === b.tier && (a.incl < b.incl || (a.incl === b.incl && nameFirst(a.cut, b.cut))));
       // The best card nothing singles out, and the least-played card something does.
       let best: Cut | null = null;
       let singled: Cut | null = null;
@@ -508,13 +515,19 @@ export function seedCompletionPhase(
             continue;
           }
           if (tier === 2) {
-            if (!singled || incl < singled.incl) singled = option;
+            if (
+              !singled ||
+              incl < singled.incl ||
+              (incl === singled.incl && nameFirst(card, singled.cut))
+            )
+              singled = option;
           } else if (before(option, best)) best = option;
         }
       }
       // Sparing a singled-out card never costs a card played more than it: when the
       // card that would go instead is played more, the singled-out card goes. On a
-      // tie, or against a card played less, it stays, whatever that card's tier.
+      // tie, or against a card played less, it stays, whatever that card's tier. That
+      // rule is already total, so no name is needed here.
       const chosen = singled && (!best || singled.incl < best.incl) ? singled : best;
       if (!chosen) {
         if (!spared) return { kind: 'no-cut' };
