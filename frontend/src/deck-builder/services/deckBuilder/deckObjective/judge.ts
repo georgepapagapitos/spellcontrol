@@ -82,8 +82,13 @@ export const GENERIC_GAIN: readonly TermKey[] = ['roles', 'synergy', 'engines', 
 /**
  * What a card the commander's page has no row for must gain outside
  * GENERIC_GAIN (twice MIN_GAIN): the swap has to improve the deck by what the
- * card itself does, not by a role count or an incidental theme read. Coach and
- * the generator's search hold an off-page card to the same bar.
+ * card itself does, not by a role count or an incidental theme read.
+ *
+ * The two callers hold different bars. Coach holds every off-page card to
+ * OFF_PAGE_MIN_GAIN on `ownGain`, whatever it replaces. The generator's search
+ * reads `offPageGain` (ownership left out too) and asks OFF_PAGE_MIN_GAIN in
+ * place of a page card, MIN_GAIN in place of a card the page doesn't rank
+ * either (E1016, optimizer.ts).
  */
 export const OFF_PAGE_MIN_GAIN = 0.6;
 

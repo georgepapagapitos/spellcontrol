@@ -141,9 +141,9 @@ export interface OptimizeOptions {
   /**
    * Owned cards with no page evidence for this commander (E509): the rest of
    * the collection, resolved so it competes. A spell comes in as a repair, or
-   * as an improvement that takes out an unowned card or one the page doesn't
-   * vouch for. It takes out an owned card the page's players play only past
-   * OFF_PAGE_MIN_GAIN of its own, the bar Coach holds it to.
+   * as an improvement by its own gain: past OFF_PAGE_MIN_GAIN (the bar Coach
+   * holds it to) in place of a page card, past MIN_GAIN in place of a card
+   * the page doesn't rank either.
    */
   offPageOwned?: ReadonlySet<string>;
   /**
@@ -693,17 +693,26 @@ export function* optimizeSteps(
       }
       if (!isRepair && opts.repairOnly && move.in.some((c) => opts.repairOnly!.has(c.name)))
         continue;
-      // An owned spell the page never ranked takes the place of a card its
-      // players play only by what it does itself: Coach's off-page bar. An
-      // "available only" deck is all owned page cards, so a flat refusal kept
-      // every off-page owned card out (Zo-Zu's Zealous Conscripts beside Kiki-Jiki).
-      // Owning it is not play: a "prefer" Isshin took Goblin King for an
-      // unowned Relentless Assault on the ownership term alone.
+      // An owned spell the page never ranked takes a seat only by what it does
+      // itself (judge.ts OFF_PAGE_MIN_GAIN). An "available only" deck is all owned
+      // page cards, so a flat refusal kept every off-page owned card out
+      // (Zo-Zu's Zealous Conscripts beside Kiki-Jiki). Owning it is not play: a
+      // "prefer" Isshin took Goblin King for an unowned Relentless Assault on
+      // the ownership term alone.
+      // The rule: its own gain (offPageGain) clears OFF_PAGE_MIN_GAIN in place
+      // of a page card, and MIN_GAIN in place of a card the page doesn't rank
+      // either. Cutting such a card still pays the roles term for a role it
+      // overfilled, whatever comes in: a Tatyova build took Emry, Lurker of
+      // the Loch (no artifact cards to recast) for Cryptic Command on the
+      // removal surplus, 0.12 of the gain Emry's own (E1016).
       const offPageBar =
         !isRepair &&
         !!opts.offPageOwned &&
-        move.in.some((c) => opts.offPageOwned!.has(c.name) && !isLandCard(c)) &&
-        move.out.some((i) => ctx.qualityOf(current.cards[i]).source === 'page');
+        move.in.some((c) => opts.offPageOwned!.has(c.name) && !isLandCard(c))
+          ? move.out.some((i) => ctx.qualityOf(current.cards[i]).source === 'page')
+            ? OFF_PAGE_MIN_GAIN
+            : MIN_GAIN
+          : null;
       let required = opts.minGain;
       if (trust) {
         const verdict = judgeOf(move, false);
@@ -744,10 +753,15 @@ export function* optimizeSteps(
       // While the deck breaks a constraint, only a repair is taken; past the
       // cap, nothing else is.
       if (bestRepair || forced.length > 0) continue;
+      // ponytail: own gain still counts what the LEAVING card's faults earn
+      // (nonbo relief, curve, mana), so an off-page card can clear MIN_GAIN on
+      // the cut alone: Emry for Turtles in Time reads 0.46, 0.33 of it nonbo
+      // for cutting a wipe (offPageOwned.real.test.ts pins it). Upgrade: judge
+      // the incoming card against the best available replacement for the same
+      // cut, not against the cut card alone.
       if (
-        offPageBar &&
-        offPageGain(termDeltas(score, currentScore), score.total - currentScore.total) <
-          OFF_PAGE_MIN_GAIN
+        offPageBar !== null &&
+        offPageGain(termDeltas(score, currentScore), score.total - currentScore.total) < offPageBar
       )
         continue;
       if (score.total - currentScore.total >= required) {
