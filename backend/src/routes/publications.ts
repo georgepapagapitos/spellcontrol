@@ -7,6 +7,7 @@ import { extractListingFields } from '../publications/listing-fields';
 import { insertPublication, type PublicationRow } from '../publications/insert';
 import { invalidateDeckPublicationCache } from '../publications/cache';
 import { invalidatePublicUserCacheById } from '../publications/purge';
+import { unpublishResources } from '../publications/unpublish';
 import { invalidateShareContext } from '../shares/context';
 import {
   invalidateResourcePageCache,
@@ -372,16 +373,17 @@ function registerResourceRoutes(kind: ResourceKind, segment: string): void {
   });
 
   publicationsRouter.delete(base, publishLimiter, requireOwner, async (req, res) => {
-    const result = await getPool().query<{ slug: string }>(
-      `UPDATE resource_publications SET unpublished_at = $4
-         WHERE user_id = $1 AND kind = $2 AND resource_id = $3 AND unpublished_at IS NULL
-       RETURNING slug`,
-      [req.user!.id, kind, String(req.params.resourceId), Date.now()]
+    const slugs = await unpublishResources(
+      getPool(),
+      req.user!.id,
+      kind,
+      [String(req.params.resourceId)],
+      Date.now()
     );
-    if (result.rowCount === 0) {
+    if (slugs.length === 0) {
       return res.status(404).json({ error: `This ${noun} is not published.` });
     }
-    invalidateResourcePageCache(result.rows[0].slug);
+    invalidateResourcePageCache(slugs[0]);
     await invalidatePublicUserCacheById(req.user!.id);
     res.status(204).end();
   });
