@@ -3,7 +3,7 @@ import { logger } from '../logger';
 import { requireOwner } from '../owner-guard';
 import { testAwareLimiter } from '../route-utils';
 import { getPool } from '../db';
-import { refreshDeckPublications } from '../publications/sync-hook';
+import { invalidateResourcePublications, refreshDeckPublications } from '../publications/sync-hook';
 
 export const syncRouter: Router = Router();
 
@@ -773,6 +773,9 @@ syncRouter.post('/', syncLimiter, requireOwner, async (req: Request, res: Respon
 
   refreshDeckPublications(userId, applied).catch((err) =>
     logger.warn(`[sync] publications refresh failed user=${userId}`, err)
+  );
+  invalidateResourcePublications(userId, applied).catch((err) =>
+    logger.warn(`[sync] resource page invalidation failed user=${userId}`, err)
   );
 
   res.json({ applied, conflicts, cursor });

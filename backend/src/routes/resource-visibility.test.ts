@@ -58,7 +58,7 @@ const card = (name: string, typeLine: string) => ({
   sourceCategory: 'x',
 });
 
-async function seed(cookie: string) {
+async function seed(cookie: string, names = { list: 'Wantlist', binder: 'Artifacts <b>' }) {
   await setSnapshotViaSyncApi(request(app), cookie, {
     collection: {
       fileName: 'export.csv',
@@ -69,7 +69,7 @@ async function seed(cookie: string) {
       lists: [
         {
           id: 'l-1',
-          name: 'Wantlist',
+          name: names.list,
           entries: [
             {
               id: 'e1',
@@ -90,7 +90,7 @@ async function seed(cookie: string) {
     binders: [
       {
         id: 'b-1',
-        name: 'Artifacts <b>',
+        name: names.binder,
         position: 0,
         filterGroups: [
           { filter: { typeChips: { chips: [{ value: 'artifact', negate: false }], joiners: [] } } },
@@ -250,3 +250,82 @@ for (const k of KINDS) {
     });
   });
 }
+
+// The profile shelf (/u/:name) reads the live binder and list rows, the same as
+// the /b and /l pages, so a rename through sync shows on both, and a deleted
+// resource leaves the shelf and the sitemap instead of linking to a 404.
+describe('profile shelf follows the live binder and list', () => {
+  const ownerName = 'rv-shelf-own';
+  const strangerName = 'rv-shelf-str';
+  let owner: string;
+  let stranger: string;
+  const profile = () => request(app).get(`/api/public/users/${ownerName}`);
+  const shelfNames = async () => {
+    const body = (await profile()).body as Record<string, Array<{ name: string }>>;
+    return { binders: body.binders.map((r) => r.name), lists: body.lists.map((r) => r.name) };
+  };
+
+  beforeAll(async () => {
+    owner = await makeUser(ownerName);
+    stranger = await makeUser(strangerName);
+    await seed(owner);
+    // Same resource ids on another account: the join must never read them.
+    await seed(stranger, { list: 'Stranger list', binder: 'Stranger binder' });
+    for (const segment of ['binders', 'lists']) {
+      const id = segment === 'binders' ? 'b-1' : 'l-1';
+      const pub = await request(app)
+        .post(`/api/publications/${segment}/${id}`)
+        .set('Cookie', owner);
+      expect(pub.status).toBe(201);
+    }
+  });
+
+  it('a rename through sync shows on the profile and on the page', async () => {
+    // Warm the 60 s profile and page caches first, as a real visitor would.
+    expect(await shelfNames()).toEqual({ binders: ['Artifacts <b>'], lists: ['Wantlist'] });
+    const slugs = (await profile()).body as Record<string, Array<{ slug: string }>>;
+    const binderSlug = slugs.binders[0].slug;
+    const listSlug = slugs.lists[0].slug;
+    await request(app).get(`/api/public/binders/${binderSlug}`);
+    await request(app).get(`/api/public/lists/${listSlug}`);
+
+    await seed(owner, { list: 'Trade bait', binder: 'Rocks' });
+
+    await expect.poll(shelfNames).toEqual({ binders: ['Rocks'], lists: ['Trade bait'] });
+    await expect
+      .poll(
+        async () => (await request(app).get(`/api/public/binders/${binderSlug}`)).body.data?.name
+      )
+      .toBe('Rocks');
+    await expect
+      .poll(async () => (await request(app).get(`/api/public/lists/${listSlug}`)).body.data?.name)
+      .toBe('Trade bait');
+  });
+
+  it('an unpublished resource stays off the shelf after a rename', async () => {
+    const del = await request(app).delete('/api/publications/lists/l-1').set('Cookie', owner);
+    expect(del.status).toBe(204);
+    await seed(owner, { list: 'Renamed while private', binder: 'Rocks' });
+    await expect.poll(shelfNames).toEqual({ binders: ['Rocks'], lists: [] });
+  });
+
+  it('a deleted binder leaves the shelf and the sitemap', async () => {
+    const slug = ((await profile()).body.binders as Array<{ slug: string }>)[0].slug;
+    await setSnapshotViaSyncApi(request(app), owner, {
+      collection: {
+        fileName: 'x.csv',
+        cards: [],
+        scryfallHits: 0,
+        scryfallMisses: 0,
+        uploadedAt: 1,
+        lists: [],
+      },
+      binders: [],
+    });
+    await expect.poll(shelfNames).toEqual({ binders: [], lists: [] });
+    const paths = (await loadDynamicEntries()).map((e) => e.path);
+    expect(paths).not.toContain(`/b/${slug}`);
+    expect(paths).not.toContain(`/u/${ownerName}`);
+    expect((await request(app).get(`/api/public/binders/${slug}`)).status).toBe(404);
+  });
+});

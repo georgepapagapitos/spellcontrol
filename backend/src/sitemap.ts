@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { getPool } from './db';
 import { logger } from './logger';
 import { ORIGIN } from './shares/og';
+import { RP_HAS_LIVE_RESOURCE } from './publications/resource-pages';
 
 /** Hand-maintained static pages; public decks and profiles are appended live. */
 export const STATIC_URLS: ReadonlyArray<{ path: string; priority: number }> = [
@@ -77,7 +78,8 @@ export async function loadDynamicEntries(): Promise<SitemapEntry[]> {
          FROM users u
          JOIN (SELECT user_id, updated_at FROM deck_publications WHERE unpublished_at IS NULL
                UNION ALL
-               SELECT user_id, updated_at FROM resource_publications WHERE unpublished_at IS NULL) p
+               SELECT rp.user_id, rp.updated_at FROM resource_publications rp
+                WHERE rp.unpublished_at IS NULL AND ${RP_HAS_LIVE_RESOURCE}) p
            ON p.user_id = u.id
         WHERE u.profile_hidden_at IS NULL GROUP BY u.username LIMIT $1`,
       [MAX_DYNAMIC]
@@ -86,6 +88,7 @@ export async function loadDynamicEntries(): Promise<SitemapEntry[]> {
       `SELECT rp.kind, rp.slug, rp.updated_at
          FROM resource_publications rp JOIN users u ON u.id = rp.user_id
         WHERE rp.unpublished_at IS NULL AND u.profile_hidden_at IS NULL
+          AND ${RP_HAS_LIVE_RESOURCE}
         ORDER BY rp.updated_at DESC LIMIT $1`,
       [MAX_DYNAMIC]
     ),

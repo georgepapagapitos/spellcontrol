@@ -5,7 +5,33 @@ import { invalidateDeckPublicationCache, invalidatePublicUserCache } from './cac
 import { insertPublication } from './insert';
 import { invalidatePublicUserCacheById } from './purge';
 import { forkedFromSlug, recountDeckCopies } from './copies';
+import { invalidateResourcePageCache } from './resource-pages';
 import type { AppliedRow } from '../routes/sync';
+
+/**
+ * Fire-and-forget companion to `refreshDeckPublications` for binders and lists.
+ * Their public page and the owner's profile shelf read the live rows, so there
+ * is nothing to copy; this only drops the 60 s cache entries that would keep
+ * serving the old name or contents after an edit, rename or delete.
+ */
+export async function invalidateResourcePublications(
+  userId: string,
+  applied: AppliedRow[]
+): Promise<void> {
+  const binders = applied.filter((r) => r.kind === 'binder').map((r) => r.id);
+  const lists = applied.filter((r) => r.kind === 'list').map((r) => r.id);
+  if (binders.length === 0 && lists.length === 0) return;
+  const { rows } = await getPool().query<{ slug: string }>(
+    `SELECT slug FROM resource_publications
+      WHERE user_id = $1
+        AND ((kind = 'binder' AND resource_id = ANY($2::text[]))
+          OR (kind = 'list' AND resource_id = ANY($3::text[])))`,
+    [userId, binders, lists]
+  );
+  if (rows.length === 0) return;
+  for (const { slug } of rows) invalidateResourcePageCache(slug);
+  await invalidatePublicUserCacheById(userId);
+}
 
 /**
  * Fire-and-forget consistency hook called after a `/api/sync` push commits

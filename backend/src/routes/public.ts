@@ -9,6 +9,7 @@ import { projectDeck, type PublicDeck } from '../shares/projections';
 import {
   listPublishedResources,
   loadPublicResourcePage,
+  RP_HAS_LIVE_RESOURCE,
   type ResourceKind,
 } from '../publications/resource-pages';
 import { projectWithSignals } from '../shares/project-with-signals';
@@ -578,7 +579,8 @@ export async function lookupPublicUserLandingMeta(
             (EXISTS(SELECT 1 FROM deck_publications dp
                     WHERE dp.user_id = u.id AND dp.unpublished_at IS NULL)
              OR EXISTS(SELECT 1 FROM resource_publications rp
-                    WHERE rp.user_id = u.id AND rp.unpublished_at IS NULL)) AS has_live
+                    WHERE rp.user_id = u.id AND rp.unpublished_at IS NULL
+                      AND ${RP_HAS_LIVE_RESOURCE})) AS has_live
        FROM users u WHERE u.username = $1`,
     [handle]
   );
