@@ -2,6 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { STATIC_URLS, buildSitemapXml } from './sitemap';
+import { BRACKET_PATH } from './bracket-landing';
+import { DISCOVER_PATH } from './discover-landing';
 
 describe('buildSitemapXml', () => {
   it('emits every static page and escapes dynamic paths', () => {
@@ -16,6 +18,26 @@ describe('buildSitemapXml', () => {
     expect(xml).toContain('<lastmod>2026-09-07</lastmod>');
     expect(xml).toContain('<priority>0.7</priority>');
     expect((xml.match(/<url>/g) ?? []).length).toBe(STATIC_URLS.length + 1);
+  });
+});
+
+describe('static landings', () => {
+  // Every fixed public page server.ts gives its own head tags is a page meant
+  // for search, so it belongs in the sitemap. A new landing fails here until
+  // its path constant is added below and its path is in STATIC_URLS (E265).
+  const LANDING_PATHS: Record<string, string> = { BRACKET_PATH, DISCOVER_PATH };
+
+  it('lists every static landing registered in server.ts', () => {
+    const src = readFileSync(join(__dirname, 'server.ts'), 'utf8');
+    const names = [...src.matchAll(/app\.get\((\w+), createStaticLandingHandler\(/g)].map(
+      (m) => m[1]
+    );
+    expect(names.length).toBeGreaterThan(0);
+    const listed = new Set(STATIC_URLS.map((u) => u.path));
+    for (const name of names) {
+      expect(LANDING_PATHS, name).toHaveProperty(name);
+      expect(listed, name).toContain(LANDING_PATHS[name]);
+    }
   });
 });
 
