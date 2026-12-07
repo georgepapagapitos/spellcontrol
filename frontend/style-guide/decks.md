@@ -554,7 +554,12 @@ named button, and each holds exactly one kind of thing:
   A, B, C, and N more.", or that the cards that go with it didn't beat the
   commander's own picks, that too few decks play the card to read what goes
   with it, that the build had no EDHREC data, or that the card was skipped and
-  nothing was built around it. A card brought in
+  nothing was built around it. A card two named cards both lift is listed
+  once, under the first of them in the block's order; a later row names only
+  what it adds and counts the rest ("Brought in A, plus 2 counted under Sai
+  above."), and a row whose cards are all listed above says so in place of an
+  empty list ("In the deck. The 2 cards it brought in are counted under Sai
+  above."). A card brought in
   from off the commander's page says "Plays with <card>" as its reason, and
   never shows an EDHREC percentage it does not have.
 - **Lock card keeps a card through Regenerate** (E1116). The card menu's
