@@ -63,10 +63,12 @@ const SELF_GATED: Record<string, string> = {
 const MODULE_FALSE_POSITIVES: Record<string, string> = {
   'get BRACKET_PATH':
     'createStaticLandingHandler serves one constant meta; shares/og.ts reaches Postgres only through lookupShareLandingMeta, which it never calls',
+  'get DISCOVER_PATH':
+    'createStaticLandingHandler serves one constant meta; shares/og.ts reaches Postgres only through lookupShareLandingMeta, which it never calls',
 };
 
 /** Identifiers used as a registration path rather than a handler. */
-const PATH_CONSTANTS = new Set(['BRACKET_PATH']);
+const PATH_CONSTANTS = new Set(['BRACKET_PATH', 'DISCOVER_PATH']);
 
 const APP_METHODS = new Set(['use', 'get', 'post', 'put', 'patch', 'delete', 'all', 'head']);
 

@@ -72,6 +72,7 @@ import { discoverRouter } from './routes/discover';
 import { eventsRouter, recentErrorCount, ERROR_BURST_DEFAULT_THRESHOLD } from './routes/events';
 import { sitemapHandler } from './sitemap';
 import { BRACKET_PATH, bracketLandingMeta } from './bracket-landing';
+import { DISCOVER_PATH, discoverLandingMeta } from './discover-landing';
 import { isSpaRoute } from './spa-routes';
 import { redirectLegacyApiHost } from './legacy-host';
 import { activityRouter } from './routes/activity';
@@ -1165,6 +1166,7 @@ if (existsSync(SPA_DIR)) {
   // index.html, but after every /api/* route so nothing here can shadow
   // the API surface.
   app.get(BRACKET_PATH, createStaticLandingHandler(SPA_DIR, bracketLandingMeta()));
+  app.get(DISCOVER_PATH, createStaticLandingHandler(SPA_DIR, discoverLandingMeta()));
   // Every lookup below reads Postgres; until the schema is in, they serve the bare shell.
   const landing = (lookup?: Parameters<typeof createShareLandingHandler>[1]) =>
     createShareLandingHandler(SPA_DIR, lookup, isDbReady);
