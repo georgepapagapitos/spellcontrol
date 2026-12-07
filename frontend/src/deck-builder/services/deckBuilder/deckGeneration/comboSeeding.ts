@@ -41,7 +41,8 @@
 //   rule, bracketAllowsCombos). At Bracket 3 no combo that floors at 4 by itself,
 //   and no two-card combo without a Spellbook tag (Ruthless can't be ruled out).
 //   At any numeric target the seeded set TOGETHER must not raise the
-//   estimator's verdict past it (redundancy, acceleration, counted combos).
+//   estimator's verdict past it (redundancy, acceleration, counted combos). A
+//   fallback for a refused seed is judged on the real deck by the completion.
 import type {
   DeckDataSource,
   DetectedCombo,
@@ -179,9 +180,10 @@ export function scoreSeedCombos(input: ComboSeedInput): ScoredSeedCombo[] {
 /**
  * The combos generation seeds: the best of the scored list, up to
  * `comboSeedSliceCount`, skipping any that would lift the estimator's verdict on
- * the seated cards plus every seeded combo past a numeric target. A larger `slice`
- * walks on past the seeds in the same order: the seeds stay the first ones, and the
- * rest are the fallbacks a refused seed falls through to (phaseSeedCompletion.ts).
+ * the seated cards plus every seeded combo past a numeric target. The fallbacks a
+ * refused seed falls through to are not chosen here: they pass the per-combo rules
+ * (scoreSeedCombos) and the completion judges each on the real deck (E1135,
+ * phaseSeedCompletion.ts).
  */
 export function selectSeedCombos(
   input: ComboSeedInput,

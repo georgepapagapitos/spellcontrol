@@ -27,7 +27,9 @@ import { chooseSeeds, seedCompletionPhase } from './phaseSeedCompletion';
 import { saltedPool } from './saltPool';
 import type { EDHRECCombo, EDHRECCommanderData } from '@/deck-builder/types';
 import { BudgetTracker } from '../budgetTracker';
-import { BracketGuard, bracketCeilings } from '../bracketGuard';
+import { BracketGuard, bracketCeilings, ceilingsAreOpen } from '../bracketGuard';
+import { estimateBracket } from '../bracketEstimator';
+import { calculateStats } from '../deckStats';
 import type { GenerationState } from './state';
 
 /** A card as Scryfall records it (type line, mana cost, oracle text verbatim). */
@@ -1976,5 +1978,193 @@ describe("seedCompletionPhase: a refused seed's pieces", () => {
       fallbacks: [nearMiss('f', ['F1', 'F2'], ['F2'])],
     });
     expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([['Weak', 'F2']]);
+  });
+});
+
+// E1135: only the seeds share the cumulative bracket check. A fallback stands in for
+// a refused seed and is judged by the completion on the real deck.
+describe('chooseSeeds + seedCompletionPhase: fallbacks at every target', () => {
+  beforeEach(() => {
+    ROLE.clear();
+    SUBTYPE.clear();
+  });
+
+  const tri = (id: string, names: string[], rank: number): EDHRECCombo =>
+    ({
+      comboId: id,
+      cards: names.map((name) => ({ name, id: name })),
+      results: ['Infinite mana'],
+      deckCount: 100,
+      rank,
+      bracket: 3,
+      bracketTag: 'S',
+      prereqCount: 0,
+      cardCount: 3,
+      href: null,
+    }) as EDHRECCombo;
+  // Eight three-card combos, each two held pieces and one missing; four of the
+  // missing pieces are Game Changers (G1-G4). Ranked c1 first.
+  const missing = ['G1', 'G2', 'P3', 'G3', 'P5', 'G4', 'P7', 'P8'];
+  const COMBOS = missing.map((m, i) =>
+    tri(`c${i + 1}`, [`H${2 * i + 1}`, `H${2 * i + 2}`, m], i + 1)
+  );
+  const GCS = ['G1', 'G2', 'G3', 'G4'];
+  const pageRates = (): Record<string, number> => {
+    const rates: Record<string, number> = {};
+    for (const c of COMBOS) for (const p of c.cards) rates[p.name] = 30;
+    for (let i = 1; i <= 20; i++) rates[`Flex ${String(i).padStart(2, '0')}`] = i;
+    return rates;
+  };
+  const build = (target: GenerationState['cfg']['targetBracket']) => {
+    const rates = pageRates();
+    const held = [
+      ...COMBOS.flatMap((c) => c.cards.slice(0, 2).map((p) => p.name)),
+      ...Object.keys(rates).filter((n) => n.startsWith('Flex')),
+    ];
+    const state = makeState(
+      held.map((n) => card(n)),
+      rates,
+      null,
+      { targetBracket: target }
+    );
+    for (const n of GCS) state.gameChangerNames.add(n);
+    state.combos = COMBOS;
+    (state.edhrecData!.cardlists as { lands: EDHRECCard[] }).lands = [];
+    return state;
+  };
+  const input = (state: GenerationState) => ({
+    combos: COMBOS,
+    edhrecData: state.edhrecData,
+    dataSource: 'base' as const,
+    commanderNames: ['Commander'],
+    seatedNames: new Set<string>(),
+    comboCount: 2,
+    targetBracket: state.cfg.targetBracket,
+    deckSize: 99,
+    bannedCards: new Set<string>(),
+    gameChangerNames: state.gameChangerNames,
+  });
+  const verdict = (state: GenerationState) => {
+    const cards = Object.values(state.categories).flat();
+    const inDeck = new Set([...cards.map((c) => c.name), 'Commander']);
+    const whole = state.combos
+      .filter((c) => c.cards.every((p) => inDeck.has(p.name)))
+      .map((c): DetectedCombo => ({
+        comboId: c.comboId,
+        cards: c.cards.map((p) => p.name),
+        results: c.results,
+        isComplete: true,
+        missingCards: [],
+        deckCount: c.deckCount,
+        bracket: c.bracket,
+        bracketTag: c.bracketTag ?? null,
+        cardCount: c.cardCount,
+      }));
+    return estimateBracket(
+      [...inDeck],
+      whole,
+      calculateStats(state.categories).averageCmc,
+      undefined,
+      undefined,
+      state.gameChangerNames,
+      ['Commander']
+    ).bracket;
+  };
+  const gcCount = (state: GenerationState) =>
+    Object.values(state.categories)
+      .flat()
+      .filter((c) => GCS.includes(c.name)).length;
+  // The two best-ranked combos are refused (their pieces won't load), so the
+  // fallbacks are what fills their slots.
+  const run = async (target: GenerationState['cfg']['targetBracket']) => {
+    const state = build(target);
+    const chosen = await chooseSeeds(state, input(state), new Map(), async (n) => {
+      return new Map(n.map((x) => [x, card(x)]));
+    });
+    const before = { bracket: verdict(state), gcs: gcCount(state) };
+    const ceilings = bracketCeilings(target);
+    const result = seedCompletionPhase(state, {
+      candidates: [...chosen.seeds, ...chosen.fallbacks].map((s) => s.combo),
+      slots: chosen.seeds.length,
+      detectedCombos: [],
+      seedCards: new Map([...chosen.seedCards].filter(([n]) => n !== 'G1' && n !== 'G2')),
+      budgetTracker: null,
+      bracketGuard: ceilingsAreOpen(ceilings)
+        ? undefined
+        : new BracketGuard(ceilings, state.gameChangerNames),
+    });
+    return {
+      state,
+      chosen,
+      result,
+      before,
+      after: { bracket: verdict(state), gcs: gcCount(state) },
+    };
+  };
+
+  it('a fallback takes the room a refused seed held (Bracket 3)', async () => {
+    // The seeds are c1-c5 (G1, G2 and G3: three Game Changers). c6's G4 makes four
+    // with every seed counted, so it used to be no fallback. c1 and c2 are refused,
+    // and with G3 and G4 the deck holds two: c6 fills a slot.
+    const { chosen, result, after } = await run(3);
+    expect(chosen.seeds.map((s) => s.combo.comboId)).toEqual(['c1', 'c2', 'c3', 'c4', 'c5']);
+    expect(chosen.fallbacks.map((s) => s.combo.comboId)).toEqual(['c6', 'c7', 'c8']);
+    // Four swaps is the most the step makes (MAX_SEED_SWAPS), so c7 waits.
+    expect(result.repairs.map((r) => r.added)).toEqual(['P3', 'G3', 'P5', 'G4']);
+    expect(after.gcs).toBe(2);
+    expect(after.bracket).toBeLessThanOrEqual(3);
+  });
+
+  it.each([1, 2, 3, 4, 5, 'all', undefined] as const)(
+    'target %s: no fallback takes the deck past the target or a ceiling, slots and tried-once hold',
+    async (target) => {
+      const { chosen, result, before, after } = await run(target);
+      if (target === 1 || target === 2) {
+        // Bracket 1-2 seed nothing.
+        expect(chosen.seeds).toEqual([]);
+        expect(result.repairs).toEqual([]);
+        return;
+      }
+      if (typeof target === 'number') {
+        expect(after.bracket).toBeLessThanOrEqual(Math.max(target, before.bracket));
+        const ceiling = bracketCeilings(target).gameChangers;
+        expect(after.gcs).toBeLessThanOrEqual(Math.max(ceiling, before.gcs));
+      }
+      // At most one completion per slot, and each combo at most once.
+      const completed = result.repairs.map((r) => r.reason);
+      expect(completed.length).toBeLessThanOrEqual(chosen.seeds.length);
+      expect(new Set(result.repairs.map((r) => r.added)).size).toBe(result.repairs.length);
+      const ids = (result.detectedCombos ?? []).filter((d) => d.isComplete).map((d) => d.comboId);
+      expect(new Set(ids).size).toBe(ids.length);
+    }
+  );
+
+  it('a fallback that would lift the deck past the target is refused on the real deck', async () => {
+    // Bracket 3 with two Game Changers already held: G3 makes three, G4 would make
+    // four. The completion's own estimate refuses c6.
+    const state = build(3);
+    for (const n of ['GC Held 1', 'GC Held 2']) {
+      state.gameChangerNames.add(n);
+      state.categories.synergy.push(card(n));
+      // Played by most decks, so neither is the cut that makes room.
+      state.edhrecData!.cardlists.allNonLand.push({ name: n, inclusion: 45 } as EDHRECCard);
+      state.usedNames.add(n);
+    }
+    const chosen = await chooseSeeds(
+      state,
+      input(state),
+      new Map(),
+      async (n) => new Map(n.map((x) => [x, card(x)]))
+    );
+    const result = seedCompletionPhase(state, {
+      candidates: [...chosen.seeds, ...chosen.fallbacks].map((s) => s.combo),
+      slots: chosen.seeds.length,
+      detectedCombos: [],
+      seedCards: new Map([...chosen.seedCards].filter(([n]) => n !== 'G1' && n !== 'G2')),
+      budgetTracker: null,
+      bracketGuard: new BracketGuard(bracketCeilings(3), state.gameChangerNames),
+    });
+    expect(result.repairs.map((r) => r.added)).not.toContain('G4');
+    expect(gcCount(state) + 2).toBeLessThanOrEqual(3);
   });
 });

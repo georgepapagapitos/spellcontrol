@@ -299,8 +299,14 @@ export function deckNames(
  * then fetches the next block. The choice equals the one made with every piece
  * fetched unless three rounds still leave a slot open. A piece the deck held and
  * lost (in `usedNames`, no longer in the deck) is never taken: the build already
- * cut it. `fallbacks` are the selectable combos past the seeds among those fetched,
- * in the same order: the completion's second choices (E1131).
+ * cut it. `fallbacks` are the other combos among those fetched that pass the
+ * per-combo rules, in rank order: the completion's second choices (E1131).
+ *
+ * E1135: only the seeds share the cumulative bracket check. A fallback stands in
+ * for a refused seed, so judging it with every seed still counted starved it of
+ * the room the refused seed held. The completion's own checks decide each fallback
+ * on the real deck: the bracket estimate, the bracket guard's ceilings and the
+ * Game Changer limit.
  *
  * E1131: a combo more than NEAR_MISS_MAX_MISSING pieces short of the deck as it is
  * now is dropped before anything counts it. The scoring reads the cards seated
@@ -330,7 +336,8 @@ export async function chooseSeeds(
     live.has(n) ||
     (!state.usedNames.has(n) &&
       seedPieceMisfit(state, n, seedCards.get(n), isSaltBlocked) === null);
-  let selected: ScoredSeedCombo[] = [];
+  let seeds: ScoredSeedCombo[] = [];
+  let fallbacks: ScoredSeedCombo[] = [];
   let reach = 0;
   for (let round = 0; round < MAX_FETCH_ROUNDS && reach < ranked.length; round++) {
     const block = ranked.slice(reach, reach + slots + SEED_FALLBACKS);
@@ -346,10 +353,13 @@ export async function chooseSeeds(
     if (toFetch.size > 0) for (const [n, c] of await fetchCards([...toFetch])) seedCards.set(n, c);
     const reached = new Set(ranked.slice(0, reach).map((s) => s.combo.comboId));
     const combos = input.combos.filter((c) => reached.has(c.comboId));
-    selected = selectSeedCombos({ ...input, combos, pieceFeasible: feasible }, Infinity);
-    if (selected.length >= slots) break;
+    const reachable = { ...input, combos, pieceFeasible: feasible };
+    seeds = selectSeedCombos(reachable, slots);
+    const seeded = new Set(seeds.map((s) => s.combo));
+    fallbacks = scoreSeedCombos(reachable).filter((s) => !seeded.has(s.combo));
+    if (seeds.length >= slots) break;
   }
-  return { seeds: selected.slice(0, slots), fallbacks: selected.slice(slots), seedCards };
+  return { seeds, fallbacks, seedCards };
 }
 
 export function seedCompletionPhase(
