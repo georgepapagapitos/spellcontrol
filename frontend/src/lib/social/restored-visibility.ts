@@ -66,6 +66,10 @@ export async function noticeRestoredPrivate(
 async function makePublic(kind: ResourcePublicationKind, items: RestoredResource[]) {
   let published: string[];
   try {
+    // A quick tap can beat the Undo's own restore push: until it lands the rows
+    // are still tombstones server-side and nothing would publish.
+    const sync = await import('@/lib/sync');
+    await sync.writeThroughSettled();
     published = await republishRestorable(
       kind,
       items.map((i) => i.id)

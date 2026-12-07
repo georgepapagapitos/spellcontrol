@@ -7,7 +7,7 @@ import { extractListingFields } from '../publications/listing-fields';
 import { insertPublication, type PublicationRow } from '../publications/insert';
 import { invalidateDeckPublicationCache } from '../publications/cache';
 import { invalidatePublicUserCacheById } from '../publications/purge';
-import { unpublishResources } from '../publications/unpublish';
+import { supersedeDeleteReason, unpublishResources } from '../publications/unpublish';
 import { invalidateShareContext } from '../shares/context';
 import {
   invalidateResourcePageCache,
@@ -335,6 +335,14 @@ function registerResourceRoutes(kind: ResourceKind, segment: string): void {
       kind,
       [String(req.params.resourceId)],
       Date.now(),
+      'owner'
+    );
+    // Private is the owner's answer even when nothing was live to take down.
+    await supersedeDeleteReason(
+      getPool(),
+      req.user!.id,
+      kind,
+      String(req.params.resourceId),
       'owner'
     );
     if (slugs.length === 0) {

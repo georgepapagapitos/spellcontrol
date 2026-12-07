@@ -61,6 +61,24 @@ describe('noticeRestoredPrivate', () => {
     expect(toasts().find((x) => x.message === 'Made Binder 1 public')?.tone).toBe('success');
   });
 
+  it('Make public waits for the Undo restore push to land before it publishes', async () => {
+    await noticeRestoredPrivate('binder', binders(1));
+    let landed!: () => void;
+    writeThroughSettled
+      .mockClear()
+      .mockImplementationOnce(() => new Promise<void>((resolve) => (landed = resolve)));
+    toasts()[0].onAction!();
+    await vi.waitFor(() => expect(writeThroughSettled).toHaveBeenCalledTimes(1));
+    // The restore push is still in flight: nothing is sent yet.
+    await new Promise((r) => setTimeout(r, 20));
+    expect(republishRestorable).not.toHaveBeenCalled();
+    landed();
+    await vi.waitFor(() => expect(republishRestorable).toHaveBeenCalledWith('binder', ['b-1']));
+    await vi.waitFor(() =>
+      expect(toasts().some((x) => x.message === 'Made Binder 1 public')).toBe(true)
+    );
+  });
+
   it('forty binders: still one lookup and one publish, and the copy names the kind', async () => {
     await noticeRestoredPrivate('binder', binders(40));
     expect(findRestorable).toHaveBeenCalledTimes(1);

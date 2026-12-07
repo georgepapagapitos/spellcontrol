@@ -62,6 +62,29 @@ export async function unpublishResources(
 }
 
 /**
+ * An owner's own visibility action on a binder or list supersedes a leftover
+ * 'delete' reason. The reason survives a restore push on purpose (Undo's
+ * Make public reads it), but one the owner never acted on must not stay
+ * redeemable for months: `POST /restorable/publish` would put the page up
+ * long after the delete. Called by the Private choice and by minting a link
+ * or friends share, whether or not a page was live. Never by a sync push.
+ */
+export async function supersedeDeleteReason(
+  db: QueryClient,
+  userId: string,
+  kind: 'binder' | 'list',
+  resourceId: string,
+  reason: 'owner' | 'share'
+): Promise<void> {
+  await db.query(
+    `UPDATE resource_publications SET unpublished_reason = $4
+       WHERE user_id = $1 AND kind = $2 AND resource_id = $3
+         AND unpublished_at IS NOT NULL AND unpublished_reason = 'delete'`,
+    [userId, kind, resourceId, reason]
+  );
+}
+
+/**
  * Unpublish binders or lists a delete is taking away (sync push and
  * clear-collection). They pass their transaction's client, after the
  * tombstone UPDATE, so the unpublish commits with the tombstone: a stale

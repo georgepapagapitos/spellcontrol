@@ -12,7 +12,7 @@ import { invalidateShareContext, loadShareContext } from '../shares/context';
 import { invalidateDeckPublicationCache } from '../publications/cache';
 import { invalidatePublicUserCacheById } from '../publications/purge';
 import { invalidateResourcePageCache } from '../publications/resource-pages';
-import { unpublishResources } from '../publications/unpublish';
+import { supersedeDeleteReason, unpublishResources } from '../publications/unpublish';
 import { resolveShareLabels } from '../shares/labels';
 import { getSetMap } from '../sets';
 import { collectAllocatedCopyIds } from '@spellcontrol/binder-routing';
@@ -116,6 +116,7 @@ async function retireResourcePublication(
     Date.now(),
     'share'
   );
+  await supersedeDeleteReason(getPool(), userId, kind, resourceId, 'share');
   for (const slug of slugs) invalidateResourcePageCache(slug);
   if (slugs.length > 0) await invalidatePublicUserCacheById(userId);
 }
