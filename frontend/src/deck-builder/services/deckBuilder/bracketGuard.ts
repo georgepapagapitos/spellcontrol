@@ -76,7 +76,8 @@ export class BracketGuard {
     private readonly gameChangerNames: Set<string>
   ) {}
 
-  private category(name: string): keyof BracketCeilings | null {
+  /** The ceiling a card counts against, or null. Public so a refusal can name it. */
+  category(name: string): keyof BracketCeilings | null {
     if (isGameChangerCard(name, this.gameChangerNames)) return 'gameChangers';
     if (isMassLandDenialFloor(name)) return 'massLandDenial';
     if (isExtraTurn(name)) return 'extraTurns';

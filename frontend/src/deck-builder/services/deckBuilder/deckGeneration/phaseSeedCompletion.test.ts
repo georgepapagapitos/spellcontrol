@@ -15,22 +15,9 @@ vi.mock('@/deck-builder/services/tagger/client', async (importOriginal) => ({
   isMassLandDenial: () => false,
   isExtraTurn: () => false,
 }));
-vi.mock('../commanderDeckAnalysis', () => {
-  // A spell // land card counts for its spell half, as the real one reads the front face.
-  const countedRoleOf = (card: { name: string; type_line?: string }) =>
-    card.type_line?.split(' // ')[0].includes('Land') ? null : (ROLE.get(card.name) ?? null);
-  return {
-    countedRoleOf,
-    computeRoleCounts: (cards: Array<{ name: string; type_line?: string }>) => {
-      const roleCounts: Record<string, number> = { ramp: 0, removal: 0, boardwipe: 0, cardDraw: 0 };
-      for (const c of cards) {
-        const role = countedRoleOf(c);
-        if (role) roleCounts[role]++;
-      }
-      return { roleCounts };
-    },
-  };
-});
+// The role a cut counts under is the real countedRoleOf (commanderDeckAnalysis.ts),
+// which reads the front face and the tagger's role above (E1135: a stand-in for it
+// read a card with no card_faces differently).
 vi.mock('../categorize', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../categorize')>()),
   stampRoleSubtypes: () => {},
@@ -40,6 +27,7 @@ import { chooseSeeds, seedCompletionPhase } from './phaseSeedCompletion';
 import { saltedPool } from './saltPool';
 import type { EDHRECCombo, EDHRECCommanderData } from '@/deck-builder/types';
 import { BudgetTracker } from '../budgetTracker';
+import { BracketGuard, bracketCeilings } from '../bracketGuard';
 import type { GenerationState } from './state';
 
 /** A card as Scryfall records it (type line, mana cost, oracle text verbatim). */
@@ -617,6 +605,27 @@ describe('seedCompletionPhase: which card a seed piece replaces', () => {
     expect(result.leftOut).toEqual([]);
   });
 
+  it('a spell // land card counts in its role by its spell face', () => {
+    // The real countedRoleOf reads the front face of Agadeem's Awakening (a sorcery),
+    // so card draw sits one over its target and Draw, the least-played, may go. Read
+    // as a land, Agadeem would count for nothing: Draw would be the role's last card
+    // and Agadeem would go instead.
+    const agadeem = AGADEEMS_AWAKENING();
+    ROLE.set(agadeem.name, 'cardDraw');
+    ROLE.set('Draw', 'cardDraw');
+    const state = makeState(
+      [card('Piece A'), card('Draw'), agadeem],
+      { 'Piece A': 30, Draw: 3, "Agadeem's Awakening": 5, 'Piece B': 30 },
+      { cardDraw: 1, boardwipe: 0, ramp: 0, removal: 0 }
+    );
+    const result = complete(
+      state,
+      [nearMiss('s1', ['Piece A', 'Piece B'], ['Piece B'])],
+      [card('Piece B')]
+    );
+    expect(result.repairs.map((r) => r.cut)).toEqual(['Draw']);
+  });
+
   it('compares play rates before the salt view: a salty piece reads at its real rate', () => {
     // At salt tolerance 3 the page adds up to 60 points to a salty card, which put
     // Doomsday "over" Demonic Tutor and gave the over-target tutor up first again.
@@ -663,9 +672,30 @@ describe('seedCompletionPhase: which card a seed piece replaces', () => {
     });
     expect(result.repairs).toEqual([]);
     expect(names(state)).toContain('Demonic Tutor');
+    // The keeper holds both; the refusal names the one the build would have cut.
     expect(result.leftOut.map((f) => f.message)).toEqual([
-      "Left out the Thassa's Oracle + Doomsday combo: no card in the deck could make room for it.",
+      "Left out the Thassa's Oracle + Doomsday combo: it would replace Demonic Tutor, which more of this commander's decks play.",
     ]);
+  });
+
+  it('a card the keeper holds reads as a card passed over: the same deck, one sentence for either piece', () => {
+    // E1135: Demonic Tutor (32.41%) is the only cut. For Doomsday, a tutor, the keeper
+    // lets it go and the completion passes over it; for Thassa's Oracle the keeper
+    // holds it. Either way the combo is out because Demonic Tutor is played more.
+    tagYuriko();
+    const targets = { cardDraw: 1, boardwipe: 0, ramp: 0, removal: 0 };
+    const refusal = (held: ScryfallCard, missing: ScryfallCard) => {
+      const state = makeState([held, DEMONIC_TUTOR()], YURIKO, targets);
+      const seed = nearMiss('yuriko', ["Thassa's Oracle", 'Doomsday'], [missing.name]);
+      const result = complete(state, [seed], [missing]);
+      expect(result.repairs).toEqual([]);
+      return result.leftOut.map((f) => f.message);
+    };
+    const said = [
+      "Left out the Thassa's Oracle + Doomsday combo: it would replace Demonic Tutor, which more of this commander's decks play.",
+    ];
+    expect(refusal(THASSAS_ORACLE(), DOOMSDAY())).toEqual(said);
+    expect(refusal(DOOMSDAY(), THASSAS_ORACLE())).toEqual(said);
   });
 
   it('passes over a tutor played more than a tutor piece and cuts the next card', () => {
@@ -691,6 +721,54 @@ describe('seedCompletionPhase: which card a seed piece replaces', () => {
       [card('Piece B')]
     );
     expect(result.repairs.map((r) => r.cut)).toEqual(['Page Card']);
+  });
+
+  // E1135: a refusal names the card the build would replace and says where its rate
+  // comes from. Only a page row the page itself lists is a share of this commander's
+  // decks: an admit rate is half a seed's co-play share, and a blended row carries a
+  // tag page's or similar commanders' rate.
+  describe('a refusal says what the named card is played by', () => {
+    const refuse = (
+      seedAdmits: Record<string, number>,
+      rates: Record<string, Partial<EDHRECCard>>
+    ) => {
+      const held = ['Piece A', 'Held'].map((n) => card(n));
+      const state = makeState(held, { 'Piece A': 30, 'Piece B': 10, ...rates });
+      for (const [n, i] of Object.entries(seedAdmits)) state.seedAdmitInclusion.set(n, i);
+      const result = complete(
+        state,
+        [nearMiss('s1', ['Piece A', 'Piece B'], ['Piece B'])],
+        [card('Piece B')]
+      );
+      expect(result.repairs).toEqual([]);
+      return result.leftOut.map((f) => f.message.split(': ')[1]);
+    };
+
+    it('a build-around pick off the page, held by the keeper', () => {
+      expect(refuse({ Held: 25 }, {})).toEqual([
+        'it would replace Held, which plays with the cards you built around.',
+      ]);
+    });
+
+    it('a build-around pick off the page, passed over as a tutor for a tutor piece', () => {
+      SUBTYPE.set('Held', 'tutor');
+      SUBTYPE.set('Piece B', 'tutor');
+      expect(refuse({ Held: 25 }, {})).toEqual([
+        'it would replace Held, which plays with the cards you built around.',
+      ]);
+    });
+
+    it("a page staple blended in from similar commanders' decks", () => {
+      expect(refuse({}, { Held: { inclusion: 45, blendSource: 'similar-commanders' } })).toEqual([
+        'it would replace Held, which the build rates higher.',
+      ]);
+    });
+
+    it("a card on the commander's own page", () => {
+      expect(refuse({}, { Held: { inclusion: 45 } })).toEqual([
+        "it would replace Held, which more of this commander's decks play.",
+      ]);
+    });
   });
 
   it('in an owned-only build an owned card off the page reads 0 and goes first', () => {
@@ -1504,6 +1582,69 @@ describe('seedCompletionPhase: the bracket estimate reads the deck as the grade 
     const result = completeSeeds(state, [seed], [card('P1')], { detected: [] });
     expect(result.repairs).toEqual([]);
     expect(result.bracketBlocked).toBe(1);
+  });
+});
+
+// E1135: the bracket guard's per-card ceilings, with the guard the generator builds
+// for the target (bracketCeilings: Bracket 3 allows three Game Changers). The guard
+// counts every card the build picked, so it can stop a piece the estimate lets in.
+describe('seedCompletionPhase: the bracket guard', () => {
+  beforeEach(() => {
+    ROLE.clear();
+    SUBTYPE.clear();
+  });
+
+  it('records each completion, and the next Game Changer past the ceiling is refused', () => {
+    // The deck holds one Game Changer; the build picked two more that a later pass cut.
+    const held = ['GC Held', 'A1', 'A2', 'Flex 1', 'Flex 2'].map((n) => card(n));
+    const rates = { 'GC Held': 30, A1: 30, A2: 30, 'Flex 1': 1, 'Flex 2': 2, B1: 30, B2: 30 };
+    const state = makeState(held, rates, null, { targetBracket: 3 });
+    for (const n of ['GC Held', 'GC Cut 1', 'B1', 'B2']) state.gameChangerNames.add(n);
+    const guard = new BracketGuard(bracketCeilings(3), state.gameChangerNames);
+    guard.record('GC Held');
+    guard.record('GC Cut 1');
+    const seeds = [nearMiss('s1', ['A1', 'B1'], ['B1']), nearMiss('s2', ['A2', 'B2'], ['B2'])];
+    const result = seedCompletionPhase(state, {
+      candidates: seeds.map(asCombo),
+      slots: 2,
+      detectedCombos: seeds,
+      seedCards: new Map([card('B1'), card('B2')].map((c) => [c.name, c])),
+      budgetTracker: null,
+      bracketGuard: guard,
+    });
+    // B1 is the third Game Changer picked; B2 would be the fourth. The deck would hold
+    // three, so the estimate alone lets B2 in: the guard is what refuses it.
+    expect(result.repairs.map((r) => r.added)).toEqual(['B1']);
+    expect(guard.exceedsCeiling('B2')).toBe(true);
+    expect(result.bracketBlocked).toBe(1);
+    expect(result.leftOut.map((f) => f.message)).toEqual([
+      'Left out the A2 + B2 combo: with B2, the build would pick more Game Changers than your target bracket allows.',
+    ]);
+  });
+});
+
+describe('seedCompletionPhase: a card this step cut', () => {
+  beforeEach(() => {
+    ROLE.clear();
+    SUBTYPE.clear();
+  });
+
+  it('a fallback that needs it says it made room for another combo', () => {
+    // The page lists the seed twice under two ids: the second fills no slot, so the
+    // fallback is the one tried for it. The seed's cut, X, is a fallback piece.
+    const held = ['A', 'X', 'Flex'].map((n) => card(n));
+    const state = makeState(held, { A: 30, X: 1, Flex: 20, B: 30, Y: 30 });
+    const seed = nearMiss('s1', ['A', 'B'], ['B']);
+    const result = completeSeeds(
+      state,
+      [seed, { ...seed, comboId: 's1-again' }],
+      [card('B'), card('Y')],
+      { fallbacks: [nearMiss('f1', ['X', 'Y'], ['Y'])] }
+    );
+    expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([['X', 'B']]);
+    expect(result.leftOut.map((f) => f.message)).toEqual([
+      'Left out the X + Y combo: X made room for another combo.',
+    ]);
   });
 });
 

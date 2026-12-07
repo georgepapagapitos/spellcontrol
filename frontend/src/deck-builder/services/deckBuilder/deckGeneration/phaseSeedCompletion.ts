@@ -48,15 +48,21 @@
 //   go only because the piece is that kind too (Doomsday, 13.5%, is no reason to
 //   lose Demonic Tutor, 32.4%, though card draw sat over target), and a staple
 //   (STAPLE_INCLUSION_BAR or more, the keeper's own bar). When every legal cut is
-//   passed over the seed is refused, naming the best of them;
+//   passed over or held by the keeper the seed is refused, naming the best of them.
+//   A card the keeper holds against a piece is always played more than the piece,
+//   so both refusals read the same (E1135). The sentence says where that rate comes
+//   from: the commander's page, a build-around pick's admit rate, or a blended row;
 // - Game Changers and the bracket ceiling count the whole plan, not each piece;
 // - on a budget the swap may not take the deck past it, nor raise the total of a
 //   deck already past it: no pass after this would buy it back;
 // - at a numeric target bracket the swap may not lift the estimate past it. The
-//   estimate reads what the final grade reads (average mana value, role counts, and
-//   every combo the deck holds whole: the page's combos read from the cards, the
-//   detection's list and those this step completed); the estimator does not use
-//   the deck score.
+//   estimate reads average mana value, role counts, and every combo the deck holds
+//   whole: the page's combos read from the cards, the detection's list and those
+//   this step completed; the estimator does not use the deck score. The final grade
+//   reads only the list (E1135): a page combo an earlier refresh dropped counts here
+//   and not there.
+// - the bracket guard's per-card ceilings (bracketGuard.ts) hold too. The guard counts
+//   every card the build picked, cut ones too, and the refusal says so.
 //
 // E1131: a refused seed gives its slot to the next combo chooseSeeds reached (the
 // fallbacks, in rank order). A seed is read from the combo itself, so one the
@@ -74,7 +80,7 @@ import type {
   EDHRECCommanderData,
   ScryfallCard,
 } from '@/deck-builder/types';
-import { frontFaceName, hasCardName } from '@/lib/cards/card-text';
+import { frontFaceName, getByCardName, hasCardName } from '@/lib/cards/card-text';
 import { getCardPrice, getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
 import {
   getCardRole,
@@ -97,7 +103,7 @@ import { calculateStats } from '../deckStats';
 import { estimateBracket } from '../bracketEstimator';
 import { STAPLE_INCLUSION_BAR } from '../roleCapAllowance';
 import type { BudgetTracker } from '../budgetTracker';
-import type { BracketGuard } from '../bracketGuard';
+import type { BracketCeilings, BracketGuard } from '../bracketGuard';
 import { cardInclusion, evictionKeeper, isKeptKind } from './evictionKeeper';
 import type { ComboAuditResult } from './phaseComboAudit';
 import { NEAR_MISS_MAX_MISSING, refreshComboCompleteness } from './phaseDetectCombos';
@@ -158,7 +164,18 @@ type Refusal =
   | { kind: 'too-far'; missing: number }
   | { kind: 'swaps'; needs: number; used: number }
   | { kind: 'no-cut' | 'game-changers' | 'budget' | 'bracket' | 'tried-once' }
-  | { kind: 'cut-here' | 'stronger' | PieceMisfit; card: string };
+  | { kind: 'cut-here' | PieceMisfit; card: string }
+  | { kind: 'stronger'; card: string; rate: RateSource }
+  | { kind: 'ceiling'; card: string; of: keyof BracketCeilings };
+/** Where the rate a cut is weighed at comes from (cardInclusion). */
+type RateSource = 'page' | 'pick' | 'blend';
+
+const CEILING_WORD: Record<keyof BracketCeilings, string> = {
+  gameChangers: 'Game Changers',
+  massLandDenial: 'mass land denial cards',
+  extraTurns: 'extra turn cards',
+  stax: 'stax pieces',
+};
 
 /** Why a combo was left out, in the player's terms. */
 function refusalReason(r: Refusal): string {
@@ -196,7 +213,16 @@ function refusalReason(r: Refusal): string {
     case 'settings':
       return `${r.card} doesn't fit your settings.`;
     case 'stronger':
+      // The card's rate is higher than the piece's in every case. Only a page rate
+      // is a share of this commander's decks.
+      if (r.rate === 'pick')
+        return `it would replace ${r.card}, which plays with the cards you built around.`;
+      if (r.rate === 'blend') return `it would replace ${r.card}, which the build rates higher.`;
       return `it would replace ${r.card}, which more of this commander's decks play.`;
+    case 'ceiling':
+      // The guard counts every card the build picked, cut ones too, so the deck
+      // itself may hold fewer (E1135).
+      return `with ${r.card}, the build would pick more ${CEILING_WORD[r.of]} than your target bracket allows.`;
     case 'tried-once':
       return "it didn't fit until another combo was finished, and the build tries each combo once.";
   }
@@ -344,6 +370,12 @@ export function seedCompletionPhase(
   // view. Salt only moves rates (or drops salty rows): synergy and lists stay put.
   const page = ctx.unsaltedPage ?? state.edhrecData;
   const inclusionOf = cardInclusion(page, state.seedAdmitInclusion);
+  // Which rate inclusionOf read, from the same rows it reads (the last row per name).
+  const pageRows = new Map((page.cardlists.allNonLand ?? []).map((c) => [c.name, c]));
+  const rateSource = (name: string): RateSource => {
+    const row = getByCardName(pageRows, name);
+    return !row ? 'pick' : row.blendSource ? 'blend' : 'page';
+  };
   const singledOut = singledOutBy({ ...state, edhrecData: page });
   const mustInclude = protectedMustIncludeNames(state);
   const exempt = (name: string) =>
@@ -442,7 +474,8 @@ export function seedCompletionPhase(
       // The best card nothing singles out, and the least-played card something does.
       let best: Cut | null = null;
       let singled: Cut | null = null;
-      // The best card passed over for being kept-kind and played more than the piece.
+      // The best card passed over (below) or held by the keeper: each is played more
+      // than the piece, and the refusal names it.
       let spared: Cut | null = null;
       for (const category of Object.keys(working) as DeckCategory[]) {
         if (category === 'lands') continue;
@@ -452,7 +485,10 @@ export function seedCompletionPhase(
           if (mustInclude.has(card.name.toLowerCase())) continue;
           if (STAPLE_ROCK_NAMES.has(card.name)) continue;
           if (readsAsProtection(card) || isFreeInteraction(card)) continue;
-          if (cfg.ownedQuotaProtects?.(card.name) || keeps(card, add)) continue;
+          if (cfg.ownedQuotaProtects?.(card.name)) continue;
+          // Asked before the role check, so the keeper's blocked-add record covers
+          // every card it holds. A held card is never cut; a refusal can name it.
+          const held = keeps(card, add);
           const role = countedRoleOf(card);
           const target = role ? state.roleTargets?.[role as RoleKey] : undefined;
           const over = target !== undefined && (counts.get(role!) ?? 0) > target;
@@ -467,7 +503,7 @@ export function seedCompletionPhase(
           // played more than the piece.
           const keptKind = addKept && isKeptKind(card) && incl > addIncl;
           const staple = incl >= STAPLE_INCLUSION_BAR && incl > addIncl;
-          if (keptKind || staple) {
+          if (held || keptKind || staple) {
             if (before(option, spared)) spared = option;
             continue;
           }
@@ -480,7 +516,11 @@ export function seedCompletionPhase(
       // card that would go instead is played more, the singled-out card goes. On a
       // tie, or against a card played less, it stays, whatever that card's tier.
       const chosen = singled && (!best || singled.incl < best.incl) ? singled : best;
-      if (!chosen) return spared ? { kind: 'stronger', card: spared.cut.name } : { kind: 'no-cut' };
+      if (!chosen) {
+        if (!spared) return { kind: 'no-cut' };
+        const card = spared.cut.name;
+        return { kind: 'stronger', card, rate: rateSource(card) };
+      }
       const { cut, category } = chosen;
       working[category] = working[category].filter((c) => c !== cut);
       routeCardByType(add, working);
@@ -514,7 +554,8 @@ export function seedCompletionPhase(
     }
     const guard = bracketGuard?.clone();
     for (const { add } of plan) {
-      if (guard?.exceedsCeiling(add.name)) return { kind: 'bracket' };
+      const of = guard?.exceedsCeiling(add.name) ? guard.category(add.name) : null;
+      if (of) return { kind: 'ceiling', card: add.name, of };
       guard?.record(add.name);
     }
     return null;
@@ -639,7 +680,7 @@ export function seedCompletionPhase(
     const why = refusal.at === swaps ? refusal.why : leftOutNow(combo);
     if (!why) continue;
     if (why.kind === 'budget') budgetSkipped++;
-    if (why.kind === 'bracket') bracketBlocked++;
+    if (why.kind === 'bracket' || why.kind === 'ceiling') bracketBlocked++;
     leftOut.push({
       kind: 'combo-left-out',
       severity: 'info',
