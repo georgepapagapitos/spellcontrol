@@ -85,3 +85,11 @@ primary_region = "ord"
   source = "spellcontrol_data"
   destination = "/data"
   initial_size = "1gb"
+  # Grow the volume by 1GB when it passes 80% used, up to 3GB. The Scryfall
+  # cache plus the nightly bulk ingest (~80MB parked here while it runs) sat at
+  # 75% of 1GB. Volumes are billed on provisioned size, $0.15/GB/month
+  # (docs.fly.io/about/pricing), and can never be shrunk, hence the 3GB cap.
+  # Both increment and limit are required or nothing extends.
+  auto_extend_size_threshold = 80
+  auto_extend_size_increment = "1GB"
+  auto_extend_size_limit = "3GB"
