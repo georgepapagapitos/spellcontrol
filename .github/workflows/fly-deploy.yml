@@ -3,7 +3,9 @@ name: Deploy to Fly
 # Chained off the CI workflow's success on `main`. Pushing to main triggers
 # CI; once CI's typecheck + lint + tests all pass, this workflow fires and
 # `flyctl deploy --remote-only` ships the new image to the spellcontrol-api
-# app. PRs do not deploy — they only run CI.
+# app. PRs do not deploy — they only run CI. `branches: [main]` alone would
+# also match a fork PR's branch named `main`, so `deploy` also requires a
+# `push` CI run on this repo (see its `if`).
 on:
   workflow_run:
     workflows: ['CI']
@@ -38,10 +40,15 @@ jobs:
   # recovery command. It does NOT auto-rerun CI: when the failure is real,
   # retrying just burns a cycle and fails again, and telling flake from real
   # failure needs log-sniffing this doesn't want to own.
+  #
+  # Same push-on-this-repo test as `deploy`, so a failing fork PR from a branch
+  # named `main` doesn't report main as undeployed.
   not-deployed:
     if: |
       github.event_name == 'workflow_run' &&
-      github.event.workflow_run.conclusion != 'success'
+      github.event.workflow_run.conclusion != 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - name: Report that main is undeployed
@@ -72,9 +79,18 @@ jobs:
     # workflow_run fires on both success and failure; gate on success only.
     # The workflow_dispatch path has no workflow_run context, so allow it
     # unconditionally.
+    #
+    # `branches: [main]` matches the triggering run's head BRANCH NAME, and a
+    # fork PR whose branch is called `main` matches it too. Its passing CI
+    # would then start a production deploy with the Fly secrets. So the CI run
+    # must also be a `push` to this repo. A merge (by a person or the
+    # scanner-bot app) is a push, and a `gh run rerun --failed` of main's CI
+    # keeps the run's `push` event, so both still deploy.
     if: |
       github.event_name == 'workflow_dispatch' ||
-      github.event.workflow_run.conclusion == 'success'
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     steps:
       # lfs-pull is load-bearing — card-embeddings.bin (28 MB) is Git-LFS

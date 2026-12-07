@@ -1,26 +1,61 @@
 name: Dependabot auto-merge
 
-# Two choices here are load-bearing, and both exist for the same reason: a
-# merge performed with the workflow's own GITHUB_TOKEN does not emit a push
-# event, so main's CI never ran on a dependabot auto-merge and the Fly deploy
-# (chained off that CI run) never fired. Every bot merge sat on main untested
-# and undeployed until the next human merge carried it along. Found
-# 2026-09-08: #1788–#1800, eight merges, zero CI runs on main — and #1762 the
-# day before, so it was never about that day's protection change.
+# Arms auto-merge on dependabot's patch and minor PRs. Three choices here are
+# load-bearing.
 #
 # 1. The merge is armed with the scanner-bot app token (the identity
 #    scanner-ingest.yml and refresh-card-similar.yml already merge with). A
-#    merge by an app installation is an ordinary push: CI runs, deploy fires.
-# 2. The trigger is `pull_request_target`, not `pull_request`. A
-#    dependabot-triggered `pull_request` run can only read Dependabot secrets,
-#    and the app credentials are Actions secrets; `pull_request_target` on a
-#    base branch dependabot did not create runs with the base repo's secrets.
-#    That event executes in the base-branch context, so this workflow must
-#    NEVER check out or run code from the PR — it reads metadata and arms
-#    auto-merge, nothing else. Keep it that way.
-on: pull_request_target
+#    merge performed with the workflow's own GITHUB_TOKEN does not emit a push
+#    event, so main's CI never ran on a dependabot auto-merge and the Fly
+#    deploy (chained off that CI run) never fired. Every bot merge sat on main
+#    untested and undeployed until the next human merge carried it along.
+#    Found 2026-09-08: #1788–#1800, eight merges, zero CI runs on main, and
+#    #1762 the day before, so it was never about that day's protection change.
+#    A merge by an app installation is an ordinary push: CI runs, deploy fires.
+#
+# 2. The trigger can't be `pull_request`. A dependabot-triggered
+#    `pull_request` run can only read Dependabot secrets, and the app
+#    credentials are Actions secrets.
+#
+# 3. The trigger can't be `pull_request_target` either, which is what this
+#    used until 2026-12. GitHub's default Actions event policy blocks
+#    `pull_request_target` on public repositories, enforced from 2026-12-02;
+#    every run from 2026-12-04 on ended in `startup_failure`. Allowing it back
+#    would take a repo policy, and scripts/check-no-pull-request-target.mjs
+#    (CI's `shared packages — registration` job) now fails any workflow that
+#    uses it.
+#
+# So it runs on `workflow_run` of CI. A `workflow_run` run executes the
+# default branch's copy of this file and can read Actions secrets even when
+# the run that triggered it could not. `requested` fires as CI starts on the
+# PR, so auto-merge is armed early and still waits for the required checks.
+# GitHub does not emit `requested` for a re-run, so a PR whose CI predates
+# this file is armed on its next fresh CI run (`@dependabot rebase`).
+#
+# Nothing in the event is trusted on its own. The job runs only for a
+# `pull_request` CI run started by dependabot[bot] on a branch of this repo;
+# the step then re-reads the PR (author dependabot[bot], open, same repo, head
+# still at the sha CI ran) and the head commit (authored by dependabot[bot],
+# signature verified) from the API. The update type comes from the
+# `updated-dependencies:` block dependabot writes into that commit's message,
+# read entry by entry: an entry's `update-type` must be
+# `version-update:semver-patch` or `-minor`. Indirect and security updates
+# have no `update-type`, so those are judged by the from/to versions the same
+# message states for them, as fetch-metadata did: same major, and the same
+# minor on 0.x. Any major, pre-release, unparseable or missing version, a
+# second block, or a block the parser doesn't recognize leaves the PR for a
+# human.
+#
+# This workflow must NEVER check out or run code from the PR. It reads
+# metadata and arms auto-merge, nothing else. Branch names, titles and commit
+# messages reach the shell only through `env:`, never through `${{ }}` in a
+# `run:` script. Keep it that way.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [requested]
 
-# GITHUB_TOKEN only serves fetch-metadata; the merge uses the app token.
+# GITHUB_TOKEN only reads the PR and its commit; the merge uses the app token.
 permissions:
   contents: read
   pull-requests: read
@@ -28,16 +63,138 @@ permissions:
 jobs:
   auto-merge:
     runs-on: ubuntu-latest
-    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    timeout-minutes: 5
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     steps:
-      - name: Fetch Dependabot metadata
-        id: meta
-        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Check the PR and its update type
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT_PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          skip() { echo "Not arming: $1"; echo "arm=false" >> "$GITHUB_OUTPUT"; exit 0; }
+
+          pr="$EVENT_PR"
+          if [ -z "$pr" ]; then
+            pr=$(gh api "repos/$REPO/commits/$HEAD_SHA/pulls" \
+              --jq '[.[] | select(.state == "open" and .head.repo.full_name == env.REPO)][0].number // empty')
+          fi
+          if [ -z "$pr" ]; then
+            pr=$(gh api -X GET "repos/$REPO/pulls" -f state=open -f head="${REPO%%/*}:$HEAD_BRANCH" \
+              --jq '[.[] | select(.head.repo.full_name == env.REPO)][0].number // empty')
+          fi
+          [ -n "$pr" ] || skip "no open PR from this repo for $HEAD_SHA"
+
+          pull=$(gh api "repos/$REPO/pulls/$pr")
+          [ "$(jq -r '.user.login' <<< "$pull")" = 'dependabot[bot]' ] || skip "#$pr was not opened by dependabot[bot]"
+          [ "$(jq -r '.state' <<< "$pull")" = open ] || skip "#$pr is not open"
+          [ "$(jq -r '.head.repo.full_name' <<< "$pull")" = "$REPO" ] || skip "#$pr's head is not in $REPO"
+          [ "$(jq -r '.head.sha' <<< "$pull")" = "$HEAD_SHA" ] || skip "#$pr's head moved past $HEAD_SHA; its own CI run decides"
+
+          commit=$(gh api "repos/$REPO/commits/$HEAD_SHA")
+          [ "$(jq -r '.author.login' <<< "$commit")" = 'dependabot[bot]' ] || skip "$HEAD_SHA was not authored by dependabot[bot]"
+          [ "$(jq -r '.commit.verification.verified' <<< "$commit")" = true ] || skip "$HEAD_SHA has no verified signature"
+
+          # Dependabot ends its commit message with a YAML block, one entry per
+          # dependency (a grouped PR has many):
+          #   updated-dependencies:
+          #   - dependency-name: vitest
+          #     dependency-version: 5.1.2
+          #     update-type: version-update:semver-patch
+          #   ...
+          # Indirect and security updates carry no update-type. For those the
+          # versions come from the same message's `Bumps [name](url) from A to
+          # B.` or `Updates `name` from A to B` line for that name and
+          # dependency-version, and both must be plain X.Y.Z in the same major
+          # (the same minor on 0.x). Anything the parser doesn't recognize
+          # refuses.
+          verdict=$(jq -r '.commit.message' <<< "$commit" | awk '
+            # X.Y.Z with no leading zeros, so components compare as strings.
+            function plain(v) {
+              sub(/^v/, "", v)
+              return v ~ /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/ ? v : ""
+            }
+            # Same major and not 0, or for 0.x the same minor too. Compared as
+            # strings: as numbers, huge components round to the same double.
+            function same_line(a, b,   x, y) {
+              a = plain(a); b = plain(b)
+              if (a == "" || b == "") return 0
+              split(a, x, "."); split(b, y, ".")
+              if ((x[1] "") != (y[1] "")) return 0
+              return (x[1] "") != "0" || (x[2] "") == (y[2] "")
+            }
+            function refuse(why) { if (reason == "") reason = why }
+            /\r/ { refuse("carriage return in the message") }
+            /^updated-dependencies:$/ {
+              if (++headers > 1) refuse("more than one updated-dependencies block")
+              else state = 1
+              next
+            }
+            # Before the block: the from/to lines.
+            #   Bumps [name](url) from A to B.
+            #   Updates `name` from A to B
+            state == 0 && NF == 6 && $3 == "from" && $5 == "to" {
+              name = $2; from = $4; to = $6
+              if ($1 == "Updates" && name ~ /^`[^`]+`$/) name = substr(name, 2, length(name) - 2)
+              else if ($1 == "Bumps" && name ~ /^\[[^]]+\]\([^)]*\)$/ && to ~ /\.$/) {
+                sub(/^\[/, "", name); sub(/\]\(.*$/, "", name); to = substr(to, 1, length(to) - 1)
+              } else next
+              key = name SUBSEP plain(to)
+              pairs[key]++
+              if (!same_line(from, to)) wide[key]++
+              next
+            }
+            state != 1 { next }
+            /^\.\.\.$/ { state = 2; next }
+            /^- dependency-name: / {
+              name = substr($0, 20)
+              if (name ~ /^".*"$/) name = substr(name, 2, length(name) - 2)
+              dep[++deps] = name
+              next
+            }
+            deps > 0 && /^  [a-z-]+: / {
+              field = $1; sub(/:$/, "", field)
+              value = substr($0, length(field) + 5)
+              if (field == "update-type") { types[deps]++; type[deps] = value }
+              if (field == "dependency-version") { versions[deps]++; version[deps] = value }
+              next
+            }
+            { refuse("unexpected line in the block: " $0) }
+            END {
+              if (headers == 0 || state != 2) refuse("no closed updated-dependencies block")
+              if (deps == 0) refuse("no dependencies in the block")
+              for (i = 1; i <= deps; i++) {
+                if (types[i] > 1) refuse(dep[i] " has more than one update-type")
+                else if (types[i] == 1) {
+                  if (type[i] !~ /^version-update:semver-(patch|minor)$/) refuse(dep[i] " is " type[i])
+                } else if (versions[i] != 1 || plain(version[i]) == "") {
+                  refuse(dep[i] " has no update-type and no plain X.Y.Z dependency-version")
+                } else {
+                  key = dep[i] SUBSEP plain(version[i])
+                  # One from/to line vouches for one untyped entry at most.
+                  if (++vouched[key] > pairs[key] + 0) refuse(dep[i] " has no update-type and no from/to line of its own for " version[i])
+                  else if (wide[key]) refuse(dep[i] " has no update-type and its bump to " version[i] " changes the major, or the minor on 0.x")
+                }
+              }
+              print (reason == "" ? "ok" : reason)
+            }')
+          [ "$verdict" = ok ] || skip "$verdict"
+
+          echo "Arming #$pr"
+          {
+            echo "arm=true"
+            echo "pr_url=$(jq -r '.html_url' <<< "$pull")"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Generate app token
-        if: steps.meta.outputs.update-type != 'version-update:semver-major'
+        if: steps.check.outputs.arm == 'true'
         id: app-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
@@ -45,8 +202,8 @@ jobs:
           private-key: ${{ secrets.SCANNER_BOT_PRIVATE_KEY }}
 
       - name: Enable auto-merge (patch and minor only)
-        if: steps.meta.outputs.update-type != 'version-update:semver-major'
+        if: steps.check.outputs.arm == 'true'
         run: gh pr merge --auto --squash "$PR_URL"
         env:
-          PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_URL: ${{ steps.check.outputs.pr_url }}
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
