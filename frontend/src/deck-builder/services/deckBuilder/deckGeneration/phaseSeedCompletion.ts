@@ -400,7 +400,18 @@ export function seedCompletionPhase(
   };
   // The seeds' pieces: never cut while a seed waits its turn. A fallback adds its
   // own pieces while it is planned; one completed is then whole, and kept as such.
-  const seedPieces = new Set(ctx.candidates.slice(0, ctx.slots).flatMap((c) => pieceNames(c)));
+  // E1135: a refused seed waits for nothing (each combo is tried once), so its
+  // pieces are no longer held for it; a piece another seed still waits on stays held. Held
+  // for a refused seed, a weak piece of a combo the deck never gets kept a stronger
+  // card from making room for a fallback.
+  const seeds = ctx.candidates.slice(0, ctx.slots);
+  const doneSeeds = new Set<EDHRECCombo>();
+  let seedPieces = new Set(seeds.flatMap((c) => pieceNames(c)));
+  const releaseSeed = (combo: EDHRECCombo) => {
+    if (!seeds.includes(combo)) return;
+    doneSeeds.add(combo);
+    seedPieces = new Set(seeds.filter((c) => !doneSeeds.has(c)).flatMap((c) => pieceNames(c)));
+  };
   // The combos this step completed, which the detection may not list.
   const completedHere: DetectedCombo[] = [];
   // Cards this step took out, so a later combo that needs one says so.
@@ -652,7 +663,12 @@ export function seedCompletionPhase(
   for (const combo of ctx.candidates) {
     if (filled >= ctx.slots) break;
     const key = cardSetKey(pieceNames(combo));
-    if (tried.has(key)) continue;
+    if (tried.has(key)) {
+      // Never tried itself, so it waits for nothing: whole, its pieces are held as a
+      // whole combo's; refused, they are released with the first listing's.
+      releaseSeed(combo);
+      continue;
+    }
     tried.add(key);
     // What is missing, read from the deck as it now is (an earlier seed may have
     // seated a shared piece).
@@ -668,6 +684,7 @@ export function seedCompletionPhase(
     const result = complete(combo, missing, swaps);
     if (!Array.isArray(result)) {
       refused.push({ combo, why: result, at: swaps });
+      releaseSeed(combo);
       continue;
     }
     swaps += result.length;

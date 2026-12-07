@@ -1292,7 +1292,9 @@ describe('seedCompletionPhase: a refused seed gives its slot to the next combo',
       { 'Piece A': 30, 'Piece C': 30, 'Only Wipe': 5, 'Piece B': 30, R: 30 },
       { boardwipe: 1, cardDraw: 0, ramp: 0, removal: 0 }
     );
-    state.context.customization.mustIncludeCards = ['Piece C'];
+    // Both pieces are must-includes: a refused seed's piece is no longer held for it
+    // (E1135), so only this keeps Piece A from making room for the fallback.
+    state.context.customization.mustIncludeCards = ['Piece A', 'Piece C'];
     const before = names(state);
     const result = completeSeeds(
       state,
@@ -1891,5 +1893,88 @@ describe('seedCompletionPhase: a tie goes by name, whatever the deck order', () 
     expect(complete(state, [seed()], [card('Piece B')]).repairs.map((r) => r.cut)).toEqual([
       'Z card',
     ]);
+  });
+});
+
+// E1135: a refused seed waits for nothing, so its pieces are no longer held for it.
+describe("seedCompletionPhase: a refused seed's pieces", () => {
+  beforeEach(() => {
+    ROLE.clear();
+    SUBTYPE.clear();
+  });
+
+  it('are cut before a card played more, once the seed is refused', () => {
+    // S1 is refused (its piece never loaded). Its held piece Weak (2%) is a piece of
+    // a combo the deck will not hold, so it makes room for the fallback, not Strong.
+    const state = makeState(
+      ['Weak', 'Strong', 'F1'].map((n) => card(n)),
+      {
+        Weak: 2,
+        Strong: 25,
+        F1: 30,
+        'S1 Piece': 30,
+        F2: 30,
+      }
+    );
+    const result = completeSeeds(
+      state,
+      [nearMiss('s1', ['Weak', 'S1 Piece'], ['S1 Piece'])],
+      [card('F2')],
+      { fallbacks: [nearMiss('f', ['F1', 'F2'], ['F2'])] }
+    );
+    expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([['Weak', 'F2']]);
+    expect(names(state)).toContain('Strong');
+    // The refusal still reads true of the final deck: S1 is out for its piece.
+    expect(result.leftOut).toEqual([]);
+  });
+
+  it('stay held while another seed that shares them still waits its turn', () => {
+    // S1 is refused; S3 shares its piece Shared and has not been tried when S2 makes
+    // room, so Shared stays and Mid goes. S3 then makes room with Hi.
+    const state = makeState(
+      ['Shared', 'A', 'Mid', 'Hi'].map((n) => card(n)),
+      {
+        Shared: 1,
+        A: 30,
+        Mid: 10,
+        Hi: 20,
+        P1: 30,
+        P2: 30,
+        P3: 30,
+      }
+    );
+    const result = completeSeeds(
+      state,
+      [
+        nearMiss('s1', ['Shared', 'P1'], ['P1']),
+        nearMiss('s2', ['A', 'P2'], ['P2']),
+        nearMiss('s3', ['Shared', 'P3'], ['P3']),
+      ],
+      [card('P2'), card('P3')] // P1 never loaded
+    );
+    expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([
+      ['Mid', 'P2'],
+      ['Hi', 'P3'],
+    ]);
+    expect(names(state)).toContain('Shared');
+  });
+
+  it('are released with a repeat listing of the refused seed', () => {
+    // The page lists S1 twice; the repeat is never tried, so it holds nothing either.
+    const state = makeState(
+      ['Weak', 'Strong', 'F1'].map((n) => card(n)),
+      {
+        Weak: 2,
+        Strong: 25,
+        F1: 30,
+        'S1 Piece': 30,
+        F2: 30,
+      }
+    );
+    const s1 = nearMiss('s1', ['Weak', 'S1 Piece'], ['S1 Piece']);
+    const result = completeSeeds(state, [s1, { ...s1, comboId: 's1-again' }], [card('F2')], {
+      fallbacks: [nearMiss('f', ['F1', 'F2'], ['F2'])],
+    });
+    expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([['Weak', 'F2']]);
   });
 });
