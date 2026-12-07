@@ -22,8 +22,12 @@ const reason = (note: string, names?: string[], term: SwapReason['term'] = 'syne
   ({ name: 'Aura Shards', term, value: 0.8, note, ...(names ? { names } : {}) }) as SwapReason;
 const QUALITY = reason("31.4% of this page's decks", undefined, 'quality');
 
+const SYTHIS = 'Sythis, Harmony Wielder';
+
+// The commander sits in the command zone, outside every category, as in a real build.
 const stateWith = (cards: string[]) =>
   ({
+    context: { commander: named(SYTHIS) },
     categories: {
       lands: [],
       ramp: [],
@@ -59,11 +63,16 @@ function searchThenCut(deck: string[], reasons: SwapReason[], later: string[]) {
     note: 'A whole-deck check made 1 swap: Aura Shards for Swords to Plowshares.',
   };
   const before = records[0].reason;
-  state.categories.synergy = state.categories.synergy.filter((c) => !later.includes(c.name));
-  const deckAfterCut = state.categories.synergy.map((c) => c.name);
+  for (const k of Object.keys(state.categories) as Array<keyof GenerationState['categories']>)
+    state.categories[k] = state.categories[k].filter((c) => !later.includes(c.name));
+  const deckNow = () =>
+    Object.values(state.categories)
+      .flat()
+      .map((c) => c.name);
+  const deckAfterCut = deckNow();
   const fields = reportFields(state);
   // Report text only: telling the reason again never touches the deck.
-  expect(state.categories.synergy.map((c) => c.name)).toEqual(deckAfterCut);
+  expect(deckNow()).toEqual(deckAfterCut);
   return { before, after: fields.wholeDeckSearchSwaps![0], fields };
 }
 
@@ -164,6 +173,128 @@ describe('a swap reason names only cards the final deck holds (E1134)', () => {
       "Discovery pick. It is in 12% of this commander's decks but ranks 900 on EDHREC overall. Fathom Mage was filler."
     );
     expect(bare.wholeDeckSearchNote).toBe('Discovery picks: Cordial Vampire for Fathom Mage.');
+    expect(Object.keys(bare.wholeDeckSearchSwaps![0]).sort()).toEqual([
+      'added',
+      'cut',
+      'discovery',
+      'reason',
+    ]);
+  });
+
+  it('strips the in-memory fields from a retold record too', () => {
+    const { before, after } = searchThenCut(
+      ['Ondu Spiritdancer', 'Sterling Grove'],
+      [
+        reason('pays off tokens (payoff 1 of 2), fed by Ondu Spiritdancer, Sterling Grove', [
+          'Ondu Spiritdancer',
+          'Sterling Grove',
+        ]),
+      ],
+      ['Ondu Spiritdancer']
+    );
+    expect(after.reason).not.toBe(before);
+    expect(Object.keys(after).sort()).toEqual(['added', 'cut', 'reason']);
+  });
+});
+
+// The commander is in the command zone, never in a category, and the search
+// read its deck with the commanders in it: a reason naming the commander is
+// true of every final deck.
+describe('the commander always counts as in the deck (E1134 review)', () => {
+  const unchanged = (reasons: SwapReason[]) => {
+    const { before, after } = searchThenCut(['Ondu Spiritdancer'], [...reasons, QUALITY], []);
+    expect(before).toMatch(/Sythis/);
+    expect(after.reason).toBe(before);
+  };
+
+  it("keeps a clause that feeds the commander's payoff", () =>
+    unchanged([reason(`feeds ${SYTHIS}'s enchantment-cast payoff`)]));
+
+  it('keeps a combo the commander completes', () =>
+    unchanged([
+      reason(`piece of Aura Shards + ${SYTHIS} (120 decks: removal)`, undefined, 'combos'),
+    ]));
+
+  it('keeps the commander as a lift seed', () =>
+    unchanged([reason(`lifted by ${SYTHIS}`, [SYTHIS], 'lift')]));
+
+  it('keeps the commander as a feeder when another feeder is cut', () => {
+    const { after } = searchThenCut(
+      ['Ondu Spiritdancer'],
+      [
+        reason(`pays off tokens (payoff 1 of 2), fed by ${SYTHIS}, Ondu Spiritdancer`, [
+          SYTHIS,
+          'Ondu Spiritdancer',
+        ]),
+      ],
+      ['Ondu Spiritdancer']
+    );
+    expect(after.reason).toBe(`Pays off the deck's tokens theme (fed by ${SYTHIS}).`);
+  });
+
+  it('keeps the commander as a discovery partner when another partner is cut', () => {
+    const pick = {
+      cut: named('Fathom Mage'),
+      card: named('Sigil of the Empty Throne'),
+      links: [
+        { kind: 'feeds-on', resource: 'enchantment-cast', partner: SYTHIS, strength: 2 },
+        {
+          kind: 'feeds-on',
+          resource: 'enchantment-cast',
+          partner: 'Ondu Spiritdancer',
+          strength: 1,
+        },
+      ],
+      inclusion: 20,
+      rank: 700,
+    } as unknown as DiscoveryPick;
+    const state = stateWith(['Sigil of the Empty Throne']);
+    state.wholeDeckSearch = {
+      swaps: [discoveryRecord({ ...pick, label: 'old label' })],
+      note: undefined,
+    };
+    const told = reportFields(state).wholeDeckSearchSwaps![0];
+    expect(told.discovery).toMatch(new RegExp(`that ${SYTHIS} makes$`));
+    expect(told.discovery).not.toMatch(/Ondu/);
+  });
+});
+
+describe('a swap whose own card a later pass cut keeps its historical reason', () => {
+  it('states the reason as written plus the cut-later note, even with a cited card also gone', () => {
+    const { before, after } = searchThenCut(
+      ['Ondu Spiritdancer'],
+      [
+        reason('piece of Aura Shards + Ondu Spiritdancer (12 decks: removal)', undefined, 'combos'),
+        reason('pays off tokens (payoff 1 of 2), fed by Ondu Spiritdancer', ['Ondu Spiritdancer']),
+      ],
+      ['Aura Shards', 'Ondu Spiritdancer']
+    );
+    expect(before).toMatch(/Ondu Spiritdancer/);
+    expect(after.reason).toBe(`${before} Aura Shards was cut later.`);
+  });
+});
+
+describe('names match the way the terms keyed them', () => {
+  it('reads an accent, case or punctuation difference as the same card', () => {
+    const { after } = searchThenCut(
+      ["Lim-Dûl's Vault", 'Sterling Grove', 'Ondu Spiritdancer'],
+      [
+        reason("pays off tokens (payoff 1 of 2), fed by Lim-Dul's Vault, Ondu Spiritdancer", [
+          "Lim-Dul's Vault",
+          'Ondu Spiritdancer',
+        ]),
+        // Lift seeds are keyed in lowercase.
+        reason(
+          'lifted by sterling grove, Ondu Spiritdancer',
+          ['sterling grove', 'Ondu Spiritdancer'],
+          'lift'
+        ),
+      ],
+      ['Ondu Spiritdancer']
+    );
+    expect(after.reason).toBe(
+      "Pays off the deck's tokens theme (fed by Lim-Dul's Vault) and is played more often alongside sterling grove."
+    );
   });
 });
 

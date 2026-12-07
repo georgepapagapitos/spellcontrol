@@ -8,6 +8,8 @@ import type { CoherenceRepair, DetectedCombo, ScryfallCard } from '@/deck-builde
 import type { WholeDeckSearchInput, WholeDeckSwapRecord } from './phaseWholeDeckSearch';
 import { detectCombosPhase, refreshComboCompleteness } from './phaseDetectCombos';
 import type { GenerationState } from './state';
+import { frontFaceName } from '@/lib/cards/card-text';
+import { normalizeCardName } from '../cardIdentity';
 import { SEARCH_PROGRESS_MESSAGE, SEARCH_PROGRESS_PERCENT } from './searchProgress';
 
 /**
@@ -78,12 +80,34 @@ export function standing(
 }
 
 /**
+ * Whether the final deck holds a card, the way the search read its deck: the
+ * commanders count (the search seeds them as `commanders`, outside every
+ * category), and a name matches by its normalized full name or front face,
+ * as loose as the terms' own keys (normalizeCardName folds the lowercase
+ * lift keys, accents and punctuation), so a card a term counted never reads
+ * as gone.
+ */
+function deckHas(state: GenerationState): (name: string) => boolean {
+  const keys = (name: string) => [normalizeCardName(name), normalizeCardName(frontFaceName(name))];
+  const held = new Set(
+    [
+      ...Object.values(state.categories).flat(),
+      state.context?.commander,
+      state.context?.partnerCommander,
+    ]
+      .filter((c): c is ScryfallCard => !!c)
+      .flatMap((c) => keys(c.name))
+  );
+  return (name) => keys(name).some((k) => held.has(k));
+}
+
+/**
  * The search's records as true of the deck now (E1134). A reason is prose
  * written at search time, and a later phase can cut a card it names (a
  * feeder, a lift seed, a combo piece, a discovery partner): such a record is
  * told again naming only the cards still here, and a discovery label that
- * changed is changed in the note too. Report text only: nothing here reads or
- * writes the deck's cards. The in-memory fields (cites, retell) never leave.
+ * changed is changed in the note too. Report text only: nothing here changes
+ * the deck's cards. The in-memory fields (cites, retell) never leave.
  */
 function told(state: GenerationState): {
   swaps: CoherenceRepair[];
@@ -99,15 +123,12 @@ function told(state: GenerationState): {
   });
   if (!search) return { swaps: [], note: undefined, has: null };
   if (!state.categories) return { swaps: search.swaps.map(bare), note: search.note, has: null };
-  const inDeck = new Set(
-    Object.values(state.categories)
-      .flat()
-      .flatMap((c) => [c.name, c.name.split(' // ')[0]])
-  );
-  const has = (name: string) => inDeck.has(name) || inDeck.has(name.split(' // ')[0]);
+  const has = deckHas(state);
   let note = search.note;
   const swaps = search.swaps.map((s) => {
-    if (!s.retell || (s.cites ?? []).every(has)) return bare(s);
+    // A swap whose own card a later pass cut keeps its reason as it was: the
+    // sentence is then about a past swap, and reportFields says the card went.
+    if (!s.retell || !has(s.added) || (s.cites ?? []).every(has)) return bare(s);
     const again = s.retell(has);
     if (note && s.discovery && again.discovery !== s.discovery) {
       const pair = `${s.added} for ${s.cut}`;

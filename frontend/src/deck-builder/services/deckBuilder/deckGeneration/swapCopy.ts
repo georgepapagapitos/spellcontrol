@@ -40,7 +40,7 @@ function listed(r: SwapReason, fromNote: string): string[] {
  * notes that name a set (feeders, lift seeds), where any one of them still
  * makes the sentence true; every other note needs all the cards it names.
  */
-function cited(r: SwapReason): { names: string[]; list: boolean } {
+export function cited(r: SwapReason): { names: string[]; list: boolean } {
   let m: RegExpMatchArray | null;
   if ((m = r.note.match(/^pays off .+?, fed by (.+)$/)) || (m = r.note.match(/^lifted by (.+)$/)))
     return { names: listed(r, m[1]), list: true };
