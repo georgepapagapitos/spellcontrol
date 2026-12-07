@@ -1483,7 +1483,7 @@ describe('seedCompletionPhase: a left-out reason is true of the final deck', () 
     expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([['Dear Low', 'Cheap Piece']]);
     expect(result.budgetSkipped).toBe(0);
     expect(messages(result)).toEqual([
-      "Left out the Line + Dear Piece combo: it didn't fit until another combo was finished, and the build tries each combo once.",
+      "Left out the Line + Dear Piece combo: it didn't fit until another combo was finished, and finishing a combo doesn't send the build back to one it left out.",
     ]);
   });
 
@@ -2427,5 +2427,77 @@ describe('seedCompletionPhase: the cost of a refused combo is bounded', () => {
     const result = completeSeeds(state, [nearMiss('s1', ['Line', 'P'], ['P'])], [card('P')]);
     expect(result.repairs.map((r) => r.added)).toEqual(['P']);
     expect(result.work).toEqual({ plans: 1, estimates: 1 });
+  });
+});
+
+// E1135: a seed whose only cut was held for another seed waits on that seed. Once
+// that seed is refused and lets the cut go, the first is tried again before any
+// fallback, and what is disclosed is the reason the build acted on.
+describe('seedCompletionPhase: a seed refused for a cut held for another seed', () => {
+  beforeEach(() => {
+    ROLE.clear();
+    SUBTYPE.clear();
+  });
+
+  const priced = (name: string, usd: string) => card(name, { prices: { usd } });
+  // S1 needs P1; its only cut is Y, a piece of S2 (B is a must-include). S2's Q never
+  // loads, so S2 is refused and lets Y go. F1 would cut Y too.
+  const run = (p1Usd: string, cfg: Partial<GenerationState['cfg']> = {}, withFallback = true) => {
+    const state = makeState(
+      [priced('A', '1.00'), priced('Y', '0.10'), priced('B', '1.00')],
+      { A: 30, Y: 1, B: 30, P1: 30, Q: 30, F: 30 },
+      null,
+      cfg
+    );
+    state.context.customization.mustIncludeCards = ['B'];
+    const s1 = nearMiss('s1', ['A', 'P1'], ['P1']);
+    const s2 = nearMiss('s2', ['Y', 'Q'], ['Q']);
+    const f1 = nearMiss('f1', ['B', 'F'], ['F']);
+    state.combos = [s1, s2, f1].map(asCombo);
+    const result = completeSeeds(state, [s1, s2], [priced('P1', p1Usd), card('F')], {
+      fallbacks: withFallback ? [f1] : [],
+    });
+    return { state, result };
+  };
+
+  it('is tried again once that seed is refused, and completes before the fallback is weighed', () => {
+    const { state, result } = run('1.00');
+    expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([['Y', 'P1']]);
+    expect(names(state)).not.toContain('F');
+    // S2's reason, read from the final deck: its own piece Y went to S1.
+    expect(result.leftOut.map((f) => f.message)).toEqual([
+      'Left out the Y + Q combo: Y made room for another combo.',
+    ]);
+  });
+
+  it("discloses the retry's reason, not the cut the other seed held", () => {
+    // $2.10 held, a $3.20 budget: P1 for Y would end at $11.00.
+    const { result } = run('9.00', { deckBudget: 3.2 }, false);
+    expect(result.repairs).toEqual([]);
+    expect(result.budgetSkipped).toBe(1);
+    expect(result.leftOut.map((f) => f.message)).toEqual([
+      'Left out the A + P1 combo: it would go past your budget.',
+      "Left out the Y + Q combo: Q couldn't be loaded.",
+    ]);
+  });
+
+  it('is tried again only when a piece its plans passed over is let go', () => {
+    // Y is a must-include here, so S1's one plan cuts C, which the budget refuses. S2
+    // lets Y go, but no plan of S1's passed over Y: one plan weighed, no second try.
+    const state = makeState(
+      [priced('A', '1.00'), priced('Y', '0.10'), priced('B', '1.00'), priced('C', '0.10')],
+      { A: 30, Y: 1, B: 30, C: 0, P1: 30, Q: 30 },
+      null,
+      { deckBudget: 3.3 }
+    );
+    state.context.customization.mustIncludeCards = ['B', 'Y'];
+    const s1 = nearMiss('s1', ['A', 'P1'], ['P1']);
+    const s2 = nearMiss('s2', ['Y', 'Q'], ['Q']);
+    const result = completeSeeds(state, [s1, s2], [priced('P1', '9.00')]);
+    expect(result.work.plans).toBe(1);
+    expect(result.leftOut.map((f) => f.message)).toEqual([
+      'Left out the A + P1 combo: it would go past your budget.',
+      "Left out the Y + Q combo: Q couldn't be loaded.",
+    ]);
   });
 });

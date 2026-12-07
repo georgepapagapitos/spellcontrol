@@ -20,10 +20,11 @@
 //   held by the whole plan (below);
 // - the cuts are planned one after another on a working copy of the deck, so the
 //   keeper (evictionKeeper.ts) and the role counts see each earlier planned swap.
-//   A cut never takes a role below its target and never takes a piece of any seed,
-//   a piece of a combo the deck holds whole (double-faced cards by their front
-//   face), a must-include, a staple rock, protection, free interaction, or a card
-//   the keeper holds against the piece. No legal cut refuses the seed;
+//   A cut never takes a role below its target and never takes a piece of a seed
+//   still waiting its turn (E1135: a refused seed's pieces are let go), a piece of
+//   a combo the deck holds whole (double-faced cards by their front face), a
+//   must-include, a staple rock, protection, free interaction, or a card the keeper
+//   holds against the piece. No legal cut refuses the seed;
 // - E1131: which legal card goes. First a card in a role over its target, then any
 //   other card, the least-played card first within each. The surplus of a role is
 //   the cut the deck can best spare: Sythis at "A few extra" lost Replenish,
@@ -77,10 +78,13 @@
 // E1131: a refused seed gives its slot to the next combo chooseSeeds reached (the
 // fallbacks, in rank order). A seed is read from the combo itself, so one the
 // detection listed under another id with the same cards is still completed; a card
-// set is tried once. A slot still empty when the fallbacks run out is disclosed as a
-// coherence finding naming the combo and why, the why read from the final deck (a
-// later completion can cut the card a refusal named, or free budget), and only those
-// refusals count toward the report's budget and bracket skip counts.
+// set is tried once, except that (E1135) a seed refused for a cut held for another
+// seed is tried again, before any fallback, once that seed is refused and lets it go.
+// A slot still empty when the fallbacks run out is disclosed as a coherence finding
+// naming the combo and why, the why read from the final deck with the pieces held
+// when the build refused it (a later completion can cut the card a refusal named, or
+// free budget), and only those refusals count toward the report's budget and
+// bracket skip counts.
 import type {
   CoherenceFinding,
   CoherenceRepair,
@@ -255,7 +259,7 @@ function refusalReason(r: Refusal): string {
       // Counted on the planned deck: the deck would hold more than the ceiling.
       return `with ${r.card}, the deck would hold more ${CEILING_WORD[r.of]} than your target bracket allows.`;
     case 'tried-once':
-      return "it didn't fit until another combo was finished, and the build tries each combo once.";
+      return "it didn't fit until another combo was finished, and finishing a combo doesn't send the build back to one it left out.";
   }
 }
 
@@ -442,13 +446,15 @@ export function seedCompletionPhase(
   };
   // The seeds' pieces: never cut while a seed waits its turn. A fallback adds its
   // own pieces while it is planned; one completed is then whole, and kept as such.
-  // E1135: a refused seed waits for nothing (each combo is tried once), so its
-  // pieces are no longer held for it; a piece another seed still waits on stays held. Held
-  // for a refused seed, a weak piece of a combo the deck never gets kept a stronger
-  // card from making room for a fallback.
+  // E1135: a refused seed waits for nothing, so its pieces are no longer held for
+  // it; a piece another seed still waits on stays held. Held for a refused seed, a
+  // weak piece of a combo the deck never gets kept a stronger card from making room
+  // for a fallback. A held piece a plan passed over is noted (`passedOver`): the
+  // refusal rested on it, and is tried again once it is let go (`releaseAndRetry`).
   const seeds = ctx.candidates.slice(0, ctx.slots);
   const doneSeeds = new Set<EDHRECCombo>();
   let seedPieces = new Set(seeds.flatMap((c) => pieceNames(c)));
+  let passedOver = new Set<string>();
   const releaseSeed = (combo: EDHRECCombo) => {
     if (!seeds.includes(combo)) return;
     doneSeeds.add(combo);
@@ -535,12 +541,16 @@ export function seedCompletionPhase(
     for (const category of Object.keys(working) as DeckCategory[]) {
       if (category === 'lands') continue;
       for (const card of working[category]) {
-        if (hasCardName(seedPieces, card.name) || hasCardName(own, card.name)) continue;
+        if (hasCardName(own, card.name)) continue;
         if (hasCardName(whole, card.name)) continue;
         if (mustInclude.has(card.name.toLowerCase())) continue;
         if (STAPLE_ROCK_NAMES.has(card.name)) continue;
         if (readsAsProtection(card) || isFreeInteraction(card)) continue;
         if (cfg.ownedQuotaProtects?.(card.name)) continue;
+        if (hasCardName(seedPieces, card.name)) {
+          passedOver.add(card.name).add(frontFaceName(card.name));
+          continue;
+        }
         // Asked before the role check, so the keeper's blocked-add record covers
         // every card it holds. A held card is never cut; a refusal can name it.
         const held = keeps(card, add);
@@ -750,6 +760,7 @@ export function seedCompletionPhase(
       adds.push(taken);
     }
     const own = new Set(pieceNames(combo));
+    passedOver = new Set();
     const blocked = new Set<string>();
     const seed = asDetected(combo);
     const base = baseline(seed);
@@ -803,8 +814,51 @@ export function seedCompletionPhase(
 
   let swaps = 0;
   let filled = 0;
-  // Each refusal with the swap count when it was made: a later swap changes the deck.
-  const refused: Array<{ combo: EDHRECCombo; why: Refusal; at: number }> = [];
+  // Each refusal with the swap count when it was made (a later swap changes the
+  // deck), the held pieces its plans passed over and the pieces then held.
+  type Refused = {
+    combo: EDHRECCombo;
+    why: Refusal;
+    at: number;
+    passedOver: Set<string>;
+    hold: Set<string>;
+  };
+  let refused: Refused[] = [];
+  const missingNow = (combo: EDHRECCombo) => {
+    const inDeck = deckNames(state);
+    return pieceNames(combo).filter((n) => !inDeck.has(n));
+  };
+  // Tries a combo; refused, records why on `record` (a retry) or as a new refusal.
+  const attempt = (combo: EDHRECCombo, missing: string[], record?: Refused) => {
+    const hold = seedPieces;
+    const result = complete(combo, missing, swaps);
+    if (Array.isArray(result)) {
+      swaps += result.length;
+      filled++;
+      refused = refused.filter((r) => r !== record);
+      return true;
+    }
+    const why = { combo, why: result, at: swaps, passedOver, hold };
+    if (record) Object.assign(record, why);
+    else refused.push(why);
+    return false;
+  };
+  // E1135: lets a seed's pieces go and, before any fallback, tries again each earlier
+  // refusal whose plans passed over one of them: it was refused for a cut held for
+  // a seed that is now refused itself. One pass per release, in rank order. It ends:
+  // a seed's pieces go once, a retry lets nothing new go, so a refusal is retried
+  // at most once per seed refused after it.
+  const releaseAndRetry = (combo: EDHRECCombo) => {
+    const before = seedPieces;
+    releaseSeed(combo);
+    const released = [...before].filter((n) => !seedPieces.has(n));
+    for (const r of [...refused]) {
+      if (filled >= ctx.slots) return;
+      if (r.combo === combo || !released.some((n) => r.passedOver.has(n))) continue;
+      const missing = missingNow(r.combo);
+      if (missing.length > 0) attempt(r.combo, missing, r);
+    }
+  };
   // A card set listed again under another id is the same combo: it fills no second
   // slot and is not tried twice.
   const tried = new Set<string>();
@@ -815,14 +869,13 @@ export function seedCompletionPhase(
     if (tried.has(key)) {
       // Never tried itself, so it waits for nothing: whole, its pieces are held as a
       // whole combo's; refused, they are released with the first listing's.
-      releaseSeed(combo);
+      releaseAndRetry(combo);
       continue;
     }
     tried.add(key);
     // What is missing, read from the deck as it now is (an earlier seed may have
     // seated a shared piece).
-    const inDeck = deckNames(state);
-    const missing = pieceNames(combo).filter((n) => !inDeck.has(n));
+    const missing = missingNow(combo);
     if (missing.length === 0) {
       // Made whole by an earlier completion's adds: this step completed it too.
       if (!pieceNames(combo).every((n) => heldAtStart.has(n)))
@@ -830,14 +883,7 @@ export function seedCompletionPhase(
       filled++;
       continue;
     }
-    const result = complete(combo, missing, swaps);
-    if (!Array.isArray(result)) {
-      refused.push({ combo, why: result, at: swaps });
-      releaseSeed(combo);
-      continue;
-    }
-    swaps += result.length;
-    filled++;
+    if (!attempt(combo, missing)) releaseAndRetry(combo);
   }
   // Near-misses and the report read the deck as it now is. A completed seed the
   // detection never listed (its card set not among the detected combos) joins them.
@@ -855,12 +901,16 @@ export function seedCompletionPhase(
   // Why a refused combo is out of the deck as it ends up. A completion after the
   // refusal can make its reason untrue (it cut the card the refusal named, or freed
   // budget), so the same planning runs again, read-only, on the final deck: whatever
-  // it refuses on now is the reason. Null when the combo is whole in the final deck.
-  const leftOutNow = (combo: EDHRECCombo): Refusal | null => {
-    const inDeck = deckNames(state);
-    const missing = pieceNames(combo).filter((n) => !inDeck.has(n));
+  // it refuses on now is the reason. It holds the pieces the build held when it made
+  // the refusal (E1135): the deck is the only thing that differs from what the build
+  // acted on. Null when the combo is whole in the final deck.
+  const leftOutNow = ({ combo, hold }: Refused): Refusal | null => {
+    const missing = missingNow(combo);
     if (missing.length === 0) return null;
+    const held = seedPieces;
+    seedPieces = hold;
     const now = plan(combo, missing, swaps);
+    seedPieces = held;
     return 'kind' in now ? now : { kind: 'tried-once' };
   };
   // The best-ranked refusals, one per slot no fallback filled. Only these count as
@@ -868,7 +918,7 @@ export function seedCompletionPhase(
   for (const refusal of refused.slice(0, Math.max(0, ctx.slots - filled))) {
     const { combo } = refusal;
     // No swap since the refusal: the deck is the one it was made on.
-    const why = refusal.at === swaps ? refusal.why : leftOutNow(combo);
+    const why = refusal.at === swaps ? refusal.why : leftOutNow(refusal);
     if (!why) continue;
     if (why.kind === 'budget') budgetSkipped++;
     if (why.kind === 'bracket' || why.kind === 'ceiling') bracketBlocked++;
