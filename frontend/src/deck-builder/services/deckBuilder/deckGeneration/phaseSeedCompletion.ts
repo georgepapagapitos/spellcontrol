@@ -70,6 +70,9 @@
 //   the chosen one or one played less than the piece, never a card any rule above
 //   protects. Krenko at a $50 budget left out Rising of the Day because the first of
 //   four off-page cards at 0% was too cheap a cut, though the fourth paid for it.
+//   A combo is weighed on MAX_PLANS plans at most, and on at most six whole-deck
+//   estimates (MAX_REPLAN_ESTIMATES past the first plan): the walk is bounded
+//   however many cuts tie.
 //
 // E1131: a refused seed gives its slot to the next combo chooseSeeds reached (the
 // fallbacks, in rank order). A seed is read from the combo itself, so one the
@@ -149,6 +152,9 @@ export interface SeedCompletionContext {
 export interface SeedCompletionResult extends ComboAuditResult {
   /** One finding per seed slot left empty: the combo and why it was left out. */
   leftOut: CoherenceFinding[];
+  /** What the step weighed: plans and whole-deck bracket estimates. Read by the
+   *  tests and the live panel's dump only (E1135). */
+  work: { plans: number; estimates: number };
 }
 
 type Categories = Record<DeckCategory, ScryfallCard[]>;
@@ -162,15 +168,20 @@ interface PlanTry {
   working: Categories;
 }
 /**
- * E1135: the most plans past the first one a refused combo is weighed on with the
- * bracket estimate and the ceilings. Each costs an estimate of the whole deck, so a
- * deck with dozens of legal cuts can't spend dozens of estimates on one combo.
- * The Game Changer limit and the budget are sums, so they are checked on every
- * plan and don't count toward this: a combo left out on budget had no plan in the
- * cut order that fit it. Sixteen covers every tie the panels showed (Krenko at a
- * $50 budget: four off-page cards at 0%, the fourth the one it could afford).
+ * E1135: the most plans one combo is weighed on (`plans`), the planned one first, a
+ * branch that ends with no plan counted as one. Each costs a copy of the deck and,
+ * past the first add, a cut order; generation runs on phones. The panels needed four
+ * at most (Krenko at a $50 budget: four off-page cards at 0%, the fourth the one it
+ * could afford), so eight is twice that.
  */
-const MAX_REPLAN_ESTIMATES = 16;
+const MAX_PLANS = 8;
+/**
+ * The most plans past the first one weighed with the bracket estimate and the
+ * ceilings (the Game Changer limit and the budget are sums, checked on every plan).
+ * Each costs an estimate of the whole deck: with the deck as it is (once) and the
+ * first plan, a combo costs at most six. No panel deck needed one past the first.
+ */
+const MAX_REPLAN_ESTIMATES = 4;
 /** Why the deck can't take a seed piece (seedPieceMisfit). */
 type PieceMisfit =
   | 'cut-earlier'
@@ -390,8 +401,9 @@ export function seedCompletionPhase(
   let budgetSkipped = 0;
   let bracketBlocked = 0;
   let detectedCombos = ctx.detectedCombos;
+  const work = { plans: 0, estimates: 0 };
   if (!state.edhrecData || ctx.slots === 0 || ctx.candidates.length === 0) {
-    return { detectedCombos, repairs, budgetSkipped, bracketBlocked, leftOut };
+    return { detectedCombos, repairs, budgetSkipped, bracketBlocked, leftOut, work };
   }
   const { categories, usedNames, cfg } = state;
   const { commander, partnerCommander, collectionNames } = state.context;
@@ -416,6 +428,7 @@ export function seedCompletionPhase(
   const isGc = (name: string) => state.gameChangerNames.has(name);
   const commanderNames = [commander.name, ...(partnerCommander ? [partnerCommander.name] : [])];
   const estimate = (deck: Categories, combos: DetectedCombo[]) => {
+    work.estimates++;
     const cards = Object.values(deck).flat();
     return estimateBracket(
       [...cards.map((c) => c.name), ...commanderNames],
@@ -577,105 +590,113 @@ export function seedCompletionPhase(
     return { order, spared };
   }
 
-  // Plans one cut per add on a working copy, applying each swap before the next.
-  // The keeper's blocked-add record is the plan's own until the plan commits.
-  function planSwaps(
+  // E1135: every plan the cut order allows, in that order, the planned one first:
+  // each add's first cut, each swap applied on a working copy before the next add's
+  // cut is chosen. The first plan used to be the only one: when it was refused
+  // (budget, say) the combo was left out though the next cut in the same order fit,
+  // so which card stood first (deck position, then name) decided whether the deck
+  // held the combo. A later plan takes, for each add, a cut tied with the cut the
+  // rules chose (same tier, same rate), or else a cut played strictly less than the
+  // piece: a card is never cut for a less-played piece to save money or room. Every
+  // rule that protects a card (the keeper, staples, kept kinds, role floors, pieces,
+  // must-includes) holds in every plan, since each comes from the same cutOrder.
+  // Adds vary last-first. Yields a refusal when the planned path finds no cut, and
+  // null for a branch that ends with no plan, so the caller counts every branch it
+  // pays a cut order for. Two cut sets the same up to order are one deck: the second
+  // is skipped. One keeper serves the walk: it reads the deck it is pointed at and
+  // recomputes only when that deck's cards change. The keeper's blocked-add record is
+  // the walk's own until a plan commits.
+  function* plans(
     adds: ScryfallCard[],
-    own: ReadonlySet<string>
-  ): { plan: Swap[]; working: Categories; blocked: Set<string> } | Refusal {
-    const working = copyOf(categories);
-    const blocked = new Set<string>();
-    const keeps = evictionKeeper({
-      ...state,
-      edhrecData: page,
-      categories: working,
-      keeperBlocked: blocked,
-    });
-    const plan: Swap[] = [];
-    for (const add of adds) {
-      const { order, spared } = cutOrder(add, own, working, keeps);
-      const chosen = order[0];
-      if (!chosen) {
-        if (!spared) return { kind: 'no-cut' };
-        const card = spared.cut.name;
-        return { kind: 'stronger', card, rate: rateSource(card) };
-      }
-      const { cut, category } = chosen;
-      working[category] = working[category].filter((c) => c !== cut);
-      routeCardByType(add, working);
-      plan.push({ add, cut, category });
-    }
-    return { plan, working, blocked };
-  }
-
-  // E1135: every plan the cut order allows, in that order, the planned one first. The
-  // first plan used to be the only one: when it was refused (budget, say) the combo
-  // was left out though the next cut in the same order fit, so which card stood first
-  // (deck position, then name) decided whether the deck held the combo. A later plan
-  // takes, for each add, a cut tied with the cut the rules chose (same tier, same
-  // rate), or else a cut played strictly less than the piece: a card is never cut
-  // for a less-played piece to save money or room. Every rule that protects a card
-  // (the keeper, staples, kept kinds, role floors, pieces, must-includes) holds in
-  // every plan, since each comes from the same cutOrder. Adds vary last-first.
-  function* plans(adds: ScryfallCard[], own: ReadonlySet<string>, blocked: Set<string>) {
-    function* walk(i: number, working: Categories, plan: Swap[]): Generator<PlanTry> {
+    own: ReadonlySet<string>,
+    blocked: Set<string>
+  ): Generator<PlanTry | Refusal | null> {
+    const view = { ...state, edhrecData: page, categories, keeperBlocked: blocked };
+    const keeps = evictionKeeper(view);
+    const seen = new Set<string>();
+    function* walk(
+      i: number,
+      working: Categories,
+      plan: Swap[],
+      planned: boolean
+    ): Generator<PlanTry | Refusal | null> {
       if (i === adds.length) {
         yield { plan, working };
         return;
       }
       const add = adds[i];
-      const keeps = evictionKeeper({
-        ...state,
-        edhrecData: page,
-        categories: working,
-        keeperBlocked: blocked,
-      });
-      const { order } = cutOrder(add, own, working, keeps);
+      view.categories = working;
+      const { order, spared } = cutOrder(add, own, working, keeps);
       const first = order[0];
-      if (!first) return;
+      if (!first) {
+        if (!planned) yield null;
+        else if (!spared) yield { kind: 'no-cut' };
+        else yield { kind: 'stronger', card: spared.cut.name, rate: rateSource(spared.cut.name) };
+        return;
+      }
       const addIncl = inclusionOf(add.name);
+      let any = false;
       for (const option of order) {
         const tied = option.tier === first.tier && option.incl === first.incl;
         if (!tied && !(option.incl < addIncl)) continue;
+        if (i === adds.length - 1) {
+          const key = cardSetKey([...plan.map((s) => s.cut.name), option.cut.name]);
+          if (seen.has(key)) continue;
+          seen.add(key);
+        }
+        any = true;
         const next = copyOf(working);
         next[option.category] = next[option.category].filter((c) => c !== option.cut);
         routeCardByType(add, next);
-        yield* walk(i + 1, next, [...plan, { add, cut: option.cut, category: option.category }]);
+        const swap = { add, cut: option.cut, category: option.category };
+        yield* walk(i + 1, next, [...plan, swap], planned && option === first);
       }
+      if (!any) yield null;
     }
-    yield* walk(0, copyOf(categories), []);
+    yield* walk(0, copyOf(categories), [], true);
   }
+
+  // The deck as it is, read once per combo: what every plan for it is weighed against.
+  function baseline(seed: DetectedCombo) {
+    let before: number | undefined;
+    return {
+      total: held().reduce((sum, c) => sum + priceOf(c), 0),
+      gcHeld: held().filter((c) => isGc(c.name)).length,
+      before: () => (before ??= estimate(categories, wholeIn(categories, seed))),
+    };
+  }
+  type Baseline = ReturnType<typeof baseline>;
 
   // Why the plan doesn't fit the Game Changer limit or the budget: sums over the
   // plan, so cheap to check on every plan.
-  function cheapMisfit(plan: Swap[]): Refusal | null {
+  function cheapMisfit(plan: Swap[], base: Baseline): Refusal | null {
     const gcIn = plan.filter((p) => isGc(p.add.name)).length;
     if (gcIn > 0 && cfg.maxGameChangers !== Infinity) {
-      const gcAfter =
-        held().filter((c) => isGc(c.name)).length +
-        gcIn -
-        plan.filter((p) => isGc(p.cut.name)).length;
+      const gcAfter = base.gcHeld + gcIn - plan.filter((p) => isGc(p.cut.name)).length;
       if (gcAfter > cfg.maxGameChangers) return { kind: 'game-changers' };
     }
     if (cfg.deckBudget != null) {
       const net = plan.reduce((sum, p) => sum + priceOf(p.add) - priceOf(p.cut), 0);
-      const total = held().reduce((sum, c) => sum + priceOf(c), 0);
-      if (net > 0 && total + net > cfg.deckBudget) return { kind: 'budget' };
+      if (net > 0 && base.total + net > cfg.deckBudget) return { kind: 'budget' };
     }
     return null;
   }
 
   // Why the plan doesn't fit the Game Changer limit, the budget, the bracket or a
   // ceiling, or null when it fits.
-  function misfit(plan: Swap[], after: Categories, seed: DetectedCombo): Refusal | null {
-    const cheap = cheapMisfit(plan);
+  function misfit(
+    plan: Swap[],
+    after: Categories,
+    seed: DetectedCombo,
+    base: Baseline
+  ): Refusal | null {
+    const cheap = cheapMisfit(plan, base);
     if (cheap) return cheap;
     if (typeof cfg.targetBracket === 'number') {
       // Every combo the planned deck holds whole counts, not just this seed: a piece
       // can complete another combo too.
-      const before = estimate(categories, wholeIn(categories, seed));
       const next = estimate(after, wholeIn(after, seed));
-      if (next > cfg.targetBracket && next > before) return { kind: 'bracket' };
+      if (next > cfg.targetBracket && next > base.before()) return { kind: 'bracket' };
     }
     // The ceilings, counted on the planned deck and its commanders (not the guard's
     // running count, which keeps cards a later pass cut). Only a ceiling one of the
@@ -729,35 +750,36 @@ export function seedCompletionPhase(
       adds.push(taken);
     }
     const own = new Set(pieceNames(combo));
-    const planned = planSwaps(adds, own);
-    if ('kind' in planned) return planned;
+    const blocked = new Set<string>();
     const seed = asDetected(combo);
-    const first = misfit(planned.plan, planned.working, seed);
-    if (!first) return planned;
+    const base = baseline(seed);
     // E1135: refused, the next plan in the cut order is tried (`plans`), each
-    // weighed the same way. A different cut can change every check: its price
-    // (budget), a Game Changer cut (the limit), its mana value, role or kind (the
-    // estimate), or its kind (a ceiling). Left out, the combo names the refusal of
-    // the plan that passed the most checks, in misfit's order, the earliest such plan
-    // on a tie: so "past your budget" means no plan within the Game Changer limit
-    // was affordable, and a bracket or ceiling reason names what stopped the first
-    // plan the deck could afford.
+    // weighed the same way, up to MAX_PLANS. A different cut can change every check:
+    // its price (budget), a Game Changer cut (the limit), its mana value, role or kind
+    // (the estimate), or its kind (a ceiling). Left out, the combo names the refusal
+    // of the plan that passed the most checks, in misfit's order, the earliest such
+    // plan on a tie: so "past your budget" means no plan weighed within the Game
+    // Changer limit was affordable, and a bracket or ceiling reason names what stopped
+    // the first plan weighed that the deck could afford.
     const rank = (r: Refusal) =>
       ['game-changers', 'budget', 'bracket', 'ceiling'].indexOf(r.kind as string);
-    let furthest = first;
+    let furthest: Refusal | null = null;
+    let walked = 0;
     let estimates = 0;
-    let index = 0;
-    for (const option of plans(adds, own, planned.blocked)) {
-      if (index++ === 0) continue; // the plan refused above
-      let why = cheapMisfit(option.plan);
+    for (const option of plans(adds, own, blocked)) {
+      if (option && 'kind' in option) return option; // the planned path has no cut
+      if (walked++ >= MAX_PLANS) break;
+      work.plans++;
+      if (!option) continue;
+      let why: Refusal | null = furthest ? cheapMisfit(option.plan, base) : null;
       if (!why) {
-        if (estimates++ >= MAX_REPLAN_ESTIMATES) break;
-        why = misfit(option.plan, option.working, seed);
-        if (!why) return { plan: option.plan, blocked: planned.blocked };
+        if (furthest && estimates++ >= MAX_REPLAN_ESTIMATES) break;
+        why = misfit(option.plan, option.working, seed, base);
+        if (!why) return { plan: option.plan, blocked };
       }
-      if (rank(why) > rank(furthest)) furthest = why;
+      if (!furthest || rank(why) > rank(furthest)) furthest = why;
     }
-    return furthest;
+    return furthest ?? { kind: 'no-cut' };
   }
 
   // Completes one combo, or says why it can't.
@@ -865,5 +887,5 @@ export function seedCompletionPhase(
       message: `Left out the ${pieceNames(combo).join(' + ')} combo: ${refusalReason(why)}`,
     });
   }
-  return { detectedCombos, repairs, budgetSkipped, bracketBlocked, leftOut };
+  return { detectedCombos, repairs, budgetSkipped, bracketBlocked, leftOut, work };
 }

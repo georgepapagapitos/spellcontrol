@@ -2332,3 +2332,87 @@ describe('seedCompletionPhase: a refused plan tries the next cut in the order', 
     expect(result.bracketBlocked).toBe(0);
   });
 });
+
+// E1135: what one combo may cost. Generation runs in the browser on phones, so the
+// walk over the cut order stops at MAX_PLANS plans and six whole-deck estimates,
+// however many cuts tie.
+describe('seedCompletionPhase: the cost of a refused combo is bounded', () => {
+  beforeEach(() => {
+    ROLE.clear();
+    SUBTYPE.clear();
+  });
+
+  const priced = (name: string, usd: string) => card(name, { prices: { usd } });
+  const offs = (n: number, usd = '0.10') =>
+    Array.from({ length: n }, (_, i) => priced(`Off ${String(i).padStart(2, '0')}`, usd));
+  // Forty off-page cards at 0% (all tied), three Game Changers (Bracket 3) and a
+  // combo two pieces short, one of them a fourth Game Changer.
+  const tiedDeck = (cfg: Partial<GenerationState['cfg']>, pieceUsd = '1.00') => {
+    const gcs = ['GC A', 'GC B', 'GC C'];
+    const held = [card('Line'), ...gcs.map((n) => card(n)), ...offs(40)];
+    const state = makeState(
+      held,
+      { Line: 30, 'GC A': 35, 'GC B': 35, 'GC C': 35, P: 25, GP: 25 },
+      null,
+      cfg
+    );
+    for (const n of [...gcs, 'GP']) state.gameChangerNames.add(n);
+    const result = completeSeeds(
+      state,
+      [nearMiss('s1', ['Line', 'P', 'GP'], ['P', 'GP'])],
+      [priced('P', pieceUsd), priced('GP', pieceUsd)]
+    );
+    return { state, result };
+  };
+
+  it('stops at six estimates when every plan lifts the deck past the target', () => {
+    const { result } = tiedDeck({ targetBracket: 3 });
+    expect(result.repairs).toEqual([]);
+    expect(result.work.estimates).toBe(6);
+    expect(result.work.plans).toBeLessThanOrEqual(8);
+    expect(result.leftOut.map((f) => f.message)).toEqual([
+      'Left out the Line + P + GP combo: it would lift the deck past your target bracket.',
+    ]);
+  });
+
+  it('stops at eight plans when every plan is past the budget, and says so', () => {
+    const { state, result } = tiedDeck({ deckBudget: 9 }, '9.00');
+    const total = Object.values(state.categories)
+      .flat()
+      .reduce((sum, c) => sum + Number(c.prices?.usd), 0);
+    expect(total).toBeCloseTo(8, 5); // $8.00 held, $1.00 of room
+    expect(result.repairs).toEqual([]);
+    expect(result.work).toEqual({ plans: 8, estimates: 0 });
+    expect(result.budgetSkipped).toBe(1);
+    expect(result.leftOut.map((f) => f.message)).toEqual([
+      'Left out the Line + P + GP combo: it would go past your budget.',
+    ]);
+  });
+
+  it('weighs two cuts once whichever piece each makes room for', () => {
+    // Three tied cuts and two pieces: six ordered plans, three decks, all too dear.
+    // The last branch, whose plans were all weighed already, counts once.
+    const state = makeState([card('Line'), ...offs(3)], { Line: 30, P: 25, Q: 25 }, null, {
+      deckBudget: 4,
+    });
+    const result = completeSeeds(
+      state,
+      [nearMiss('s1', ['Line', 'P', 'Q'], ['P', 'Q'])],
+      [priced('P', '5.00'), priced('Q', '5.00')]
+    );
+    expect(result.work).toEqual({ plans: 4, estimates: 0 });
+    expect(result.leftOut.map((f) => f.message)).toEqual([
+      'Left out the Line + P + Q combo: it would go past your budget.',
+    ]);
+  });
+
+  it('estimates the deck as it is once per combo, and only when a plan reads past the target', () => {
+    // One cut, one plan, inside the target: the plan's own estimate is the only one.
+    const state = makeState([card('Line'), card('Flex')], { Line: 30, Flex: 1, P: 30 }, null, {
+      targetBracket: 3,
+    });
+    const result = completeSeeds(state, [nearMiss('s1', ['Line', 'P'], ['P'])], [card('P')]);
+    expect(result.repairs.map((r) => r.added)).toEqual(['P']);
+    expect(result.work).toEqual({ plans: 1, estimates: 1 });
+  });
+});
