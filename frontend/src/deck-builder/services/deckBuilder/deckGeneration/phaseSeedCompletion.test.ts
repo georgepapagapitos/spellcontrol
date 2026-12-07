@@ -2395,7 +2395,7 @@ describe('seedCompletionPhase: the cost of a refused combo is bounded', () => {
       .reduce((sum, c) => sum + Number(c.prices?.usd), 0);
     expect(total).toBeCloseTo(8, 5); // $8.00 held, $1.00 of room
     expect(result.repairs).toEqual([]);
-    expect(result.work).toEqual({ plans: 8, estimates: 0 });
+    expect(result.work).toEqual({ plans: 8, estimates: 0, retries: 0 });
     expect(result.budgetSkipped).toBe(1);
     expect(result.leftOut.map((f) => f.message)).toEqual([
       'Left out the Line + P + GP combo: it would go past your budget.',
@@ -2413,7 +2413,7 @@ describe('seedCompletionPhase: the cost of a refused combo is bounded', () => {
       [nearMiss('s1', ['Line', 'P', 'Q'], ['P', 'Q'])],
       [priced('P', '5.00'), priced('Q', '5.00')]
     );
-    expect(result.work).toEqual({ plans: 4, estimates: 0 });
+    expect(result.work).toEqual({ plans: 4, estimates: 0, retries: 0 });
     expect(result.leftOut.map((f) => f.message)).toEqual([
       'Left out the Line + P + Q combo: it would go past your budget.',
     ]);
@@ -2426,7 +2426,7 @@ describe('seedCompletionPhase: the cost of a refused combo is bounded', () => {
     });
     const result = completeSeeds(state, [nearMiss('s1', ['Line', 'P'], ['P'])], [card('P')]);
     expect(result.repairs.map((r) => r.added)).toEqual(['P']);
-    expect(result.work).toEqual({ plans: 1, estimates: 1 });
+    expect(result.work).toEqual({ plans: 1, estimates: 1, retries: 0 });
   });
 });
 
@@ -2464,9 +2464,11 @@ describe('seedCompletionPhase: a seed refused for a cut held for another seed', 
     const { state, result } = run('1.00');
     expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([['Y', 'P1']]);
     expect(names(state)).not.toContain('F');
-    // S2's reason, read from the final deck: its own piece Y went to S1.
+    // S2's reason is a piece that never loaded: true whatever the deck holds, so it
+    // stands, though S2's own Y later went to S1.
+    expect(result.work.retries).toBe(1);
     expect(result.leftOut.map((f) => f.message)).toEqual([
-      'Left out the Y + Q combo: Y made room for another combo.',
+      "Left out the Y + Q combo: Q couldn't be loaded.",
     ]);
   });
 
@@ -2608,5 +2610,42 @@ describe('seedCompletionPhase: retries with two pieces and mixed refusals', () =
     expect(result.work.plans).toBe(2);
     expect(result.leftOut.map((f) => f.message)).toEqual([BRACKET]);
     expect([result.bracketBlocked, result.budgetSkipped]).toEqual([1, 0]);
+  });
+});
+
+// E1135 (review): which refusals a release tries again. Only a refusal whose own
+// plans passed over the released piece, and only when every other rule would have
+// let that piece go.
+describe('seedCompletionPhase: a release retries only the refusals that rested on it', () => {
+  beforeEach(() => {
+    ROLE.clear();
+    SUBTYPE.clear();
+  });
+
+  it('never retries a seed refused before any plan, for a piece another seed passed over', () => {
+    // S1's only cut is Y, held for S3: refused, having passed over Y. S2's Q never
+    // loads: refused before any plan. S3's R never loads: S3 lets Y go, and S1 is
+    // tried again and completes. S2 is not: no plan of its own passed over Y.
+    const state = makeState([card('A'), card('Y'), card('B')], { A: 30, Y: 1, B: 30, P1: 30 });
+    state.context.customization.mustIncludeCards = ['B'];
+    const s1 = nearMiss('s1', ['A', 'P1'], ['P1']);
+    const s2 = nearMiss('s2', ['B', 'Q'], ['Q']);
+    const s3 = nearMiss('s3', ['Y', 'R'], ['R']);
+    state.combos = [s1, s2, s3].map(asCombo);
+    const result = completeSeeds(state, [s1, s2, s3], [card('P1')]);
+    expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([['Y', 'P1']]);
+    expect(result.work.retries).toBe(1);
+  });
+
+  it('never retries for a held piece the other rules keep anyway', () => {
+    // Y is held for S2 and is also a staple played more than P1: letting it go
+    // changes no plan, so S2's refusal sends S1 back to nothing.
+    const state = makeState([card('A'), card('Y'), card('B')], { A: 30, Y: 45, B: 30, P1: 30 });
+    state.context.customization.mustIncludeCards = ['B'];
+    const s1 = nearMiss('s1', ['A', 'P1'], ['P1']);
+    const s2 = nearMiss('s2', ['Y', 'Q'], ['Q']);
+    const result = completeSeeds(state, [s1, s2], [card('P1')]);
+    expect(result.repairs).toEqual([]);
+    expect(result.work.retries).toBe(0);
   });
 });
