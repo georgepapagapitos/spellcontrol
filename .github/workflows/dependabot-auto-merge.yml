@@ -37,10 +37,14 @@ name: Dependabot auto-merge
 # the step then re-reads the PR (author dependabot[bot], open, same repo, head
 # still at the sha CI ran) and the head commit (authored by dependabot[bot],
 # signature verified) from the API. The update type comes from the
-# `updated-dependencies:` block dependabot writes into that commit's message:
-# every entry must be `version-update:semver-patch` or `-minor`. Any
-# `semver-major`, an entry without an update type, or a missing block leaves
-# the PR for a human.
+# `updated-dependencies:` block dependabot writes into that commit's message,
+# read entry by entry: an entry's `update-type` must be
+# `version-update:semver-patch` or `-minor`. Indirect and security updates
+# have no `update-type`, so those are judged by the from/to versions the same
+# message states for them, as fetch-metadata did: same major, and the same
+# minor on 0.x. Any major, pre-release, unparseable or missing version, a
+# second block, or a block the parser doesn't recognize leaves the PR for a
+# human.
 #
 # This workflow must NEVER check out or run code from the PR. It reads
 # metadata and arms auto-merge, nothing else. Branch names, titles and commit
@@ -102,22 +106,80 @@ jobs:
           # dependency (a grouped PR has many):
           #   updated-dependencies:
           #   - dependency-name: vitest
-          #     ...
+          #     dependency-version: 5.1.2
           #     update-type: version-update:semver-patch
           #   ...
-          verdict=$(jq -r '.commit.message' <<< "$commit" | tr -d '\r' | awk '
-            /^updated-dependencies:$/ && !state { state = 1; next }
-            state == 1 && /^\.\.\.$/ { state = 2; next }
-            state == 1 && /^- dependency-name: / { deps++ }
-            state == 1 && /^  update-type: / {
-              types++
-              if ($0 !~ /^  update-type: version-update:semver-(patch|minor)$/) majors++
+          # Indirect and security updates carry no update-type. For those the
+          # versions come from the same message's `Bumps [name](url) from A to
+          # B.` or `Updates `name` from A to B` line for that name and
+          # dependency-version, and both must be plain X.Y.Z in the same major
+          # (the same minor on 0.x). Anything the parser doesn't recognize
+          # refuses.
+          verdict=$(jq -r '.commit.message' <<< "$commit" | awk '
+            function plain(v) { sub(/^v/, "", v); return v ~ /^[0-9]+\.[0-9]+\.[0-9]+$/ ? v : "" }
+            # Same major and not 0, or for 0.x the same minor too.
+            function same_line(a, b,   x, y) {
+              a = plain(a); b = plain(b)
+              if (a == "" || b == "") return 0
+              split(a, x, "."); split(b, y, ".")
+              if (x[1] + 0 != y[1] + 0) return 0
+              return x[1] + 0 > 0 || x[2] + 0 == y[2] + 0
             }
+            function refuse(why) { if (reason == "") reason = why }
+            /\r/ { refuse("carriage return in the message") }
+            /^updated-dependencies:$/ {
+              if (++headers > 1) refuse("more than one updated-dependencies block")
+              else state = 1
+              next
+            }
+            # Before the block: the from/to lines.
+            #   Bumps [name](url) from A to B.
+            #   Updates `name` from A to B
+            state == 0 && NF == 6 && $3 == "from" && $5 == "to" {
+              name = $2; from = $4; to = $6
+              if ($1 == "Updates" && name ~ /^`[^`]+`$/) name = substr(name, 2, length(name) - 2)
+              else if ($1 == "Bumps" && name ~ /^\[[^]]+\]\([^)]*\)$/ && to ~ /\.$/) {
+                sub(/^\[/, "", name); sub(/\]\(.*$/, "", name); to = substr(to, 1, length(to) - 1)
+              } else next
+              key = name SUBSEP plain(to)
+              pairs[key]++
+              if (!same_line(from, to)) wide[key]++
+              next
+            }
+            state != 1 { next }
+            /^\.\.\.$/ { state = 2; next }
+            /^- dependency-name: / {
+              name = substr($0, 20)
+              if (name ~ /^".*"$/) name = substr(name, 2, length(name) - 2)
+              dep[++deps] = name
+              next
+            }
+            deps > 0 && /^  [a-z-]+: / {
+              field = $1; sub(/:$/, "", field)
+              value = substr($0, length(field) + 5)
+              if (field == "update-type") { types[deps]++; type[deps] = value }
+              if (field == "dependency-version") { versions[deps]++; version[deps] = value }
+              next
+            }
+            { refuse("unexpected line in the block: " $0) }
             END {
-              if (state == 2 && deps > 0 && deps == types && majors == 0) print "ok"
-              else printf "deps=%d types=%d not-patch-or-minor=%d block-closed=%s\n", deps, types, majors, (state == 2 ? "yes" : "no")
+              if (headers == 0 || state != 2) refuse("no closed updated-dependencies block")
+              if (deps == 0) refuse("no dependencies in the block")
+              for (i = 1; i <= deps; i++) {
+                if (types[i] > 1) refuse(dep[i] " has more than one update-type")
+                else if (types[i] == 1) {
+                  if (type[i] !~ /^version-update:semver-(patch|minor)$/) refuse(dep[i] " is " type[i])
+                } else if (versions[i] != 1 || plain(version[i]) == "") {
+                  refuse(dep[i] " has no update-type and no plain X.Y.Z dependency-version")
+                } else {
+                  key = dep[i] SUBSEP plain(version[i])
+                  if (!pairs[key]) refuse(dep[i] " has no update-type and no from/to line for " version[i])
+                  else if (wide[key]) refuse(dep[i] " has no update-type and its bump to " version[i] " changes the major, or the minor on 0.x")
+                }
+              }
+              print (reason == "" ? "ok" : reason)
             }')
-          [ "$verdict" = ok ] || skip "update type is not patch or minor for every dependency ($verdict)"
+          [ "$verdict" = ok ] || skip "$verdict"
 
           echo "Arming #$pr"
           {

@@ -31,14 +31,27 @@ function events(on) {
 }
 
 const offenders = [];
+const unreadable = [];
 for (const name of readdirSync(DIR).sort()) {
-  if (!/\.ya?ml$/.test(name)) continue;
-  const doc = parse(readFileSync(join(DIR, name), 'utf8'));
+  if (!/\.ya?ml$/i.test(name)) continue;
+  let doc;
+  try {
+    doc = parse(readFileSync(join(DIR, name), 'utf8'));
+  } catch (err) {
+    unreadable.push(`.github/workflows/${name}: ${err.message.split('\n')[0]}`);
+    continue;
+  }
   // YAML 1.1 readers turn a bare `on` key into `true`; accept either.
   const on = doc?.on ?? doc?.true;
   if (events(on).includes(EVENT)) offenders.push(`.github/workflows/${name}`);
 }
 
+if (unreadable.length) {
+  console.error(
+    `${unreadable.join('\n')}\n\nThese workflow files do not parse as YAML, so ` +
+      `this check cannot tell whether they trigger on \`${EVENT}\`. Fix the YAML.`
+  );
+}
 if (offenders.length) {
   console.error(
     `${offenders.join('\n')}\n\n` +
@@ -49,6 +62,6 @@ if (offenders.length) {
       `dependabot-auto-merge.yml does (its header explains why). Do not add an ` +
       `Actions policy to allow the event back.`
   );
-  process.exit(1);
 }
+if (unreadable.length || offenders.length) process.exit(1);
 console.log(`No workflow triggers on ${EVENT}.`);
