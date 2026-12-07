@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import request from 'supertest';
 import type { Server } from 'node:http';
 import { createTestEnv, extractSessionCookie, setSnapshotViaSyncApi } from '../test-helpers';
@@ -6,6 +6,7 @@ import { unpublishDeleted } from '../publications/unpublish';
 import { MAX_RESTORE_IDS } from './publications';
 import { resourceLandingLookup } from '../publications/resource-pages';
 import { loadDynamicEntries } from '../sitemap';
+import type { PoolClient } from 'pg';
 import { getPool } from '../db';
 import { lookupPublicUserLandingMeta } from './public';
 
@@ -656,6 +657,44 @@ describe('Undo: restorable and re-publish in one request each', () => {
     expect((await restorable(other, 'binder', ['b-1'])).body.ids).toEqual([]);
   });
 
+  it('a restored page stays restorable until the owner acts (control)', async () => {
+    const cookie = await scene('rv-stale-control');
+    await seed(cookie); // Undo, and the owner ignores the toast
+    expect((await restorable(cookie, 'binder', ['b-1'])).body.ids).toEqual(['b-1']);
+    expect((await restorable(cookie, 'list', ['l-1'])).body.ids).toEqual(['l-1']);
+  });
+
+  it('choosing Private on the restored, already-private page ends the offer', async () => {
+    const name = 'rv-stale-private';
+    const cookie = await scene(name);
+    await seed(cookie);
+    // Nothing live to take down, so the route answers 404 as before.
+    const res = await request(app).delete('/api/publications/binders/b-1').set('Cookie', cookie);
+    expect(res.status).toBe(404);
+    expect((await pubRow(name, 'binder', 'b-1')).reason).toBe('owner');
+    expect((await restorable(cookie, 'binder', ['b-1'])).body.ids).toEqual([]);
+    expect((await republish(cookie, 'binder', ['b-1'])).body.ids).toEqual([]);
+    expect((await pubRow(name, 'binder', 'b-1')).unpublished_at).not.toBeNull();
+    // The other kind is untouched.
+    expect((await restorable(cookie, 'list', ['l-1'])).body.ids).toEqual(['l-1']);
+  });
+
+  it('minting a link share for the restored page ends the offer', async () => {
+    const name = 'rv-stale-share';
+    const cookie = await scene(name);
+    await seed(cookie);
+    const share = await request(app)
+      .post('/api/shares')
+      .set('Cookie', cookie)
+      .send({ kind: 'list', resourceId: 'l-1', audience: 'link' });
+    expect(share.status).toBeLessThan(300);
+    expect((await pubRow(name, 'list', 'l-1')).reason).toBe('share');
+    expect((await restorable(cookie, 'list', ['l-1'])).body.ids).toEqual([]);
+    expect((await republish(cookie, 'list', ['l-1'])).body.ids).toEqual([]);
+    expect((await pubRow(name, 'list', 'l-1')).unpublished_at).not.toBeNull();
+    expect((await restorable(cookie, 'binder', ['b-1'])).body.ids).toEqual(['b-1']);
+  });
+
   it('re-publish puts back only live pages a delete took down, at the same slug', async () => {
     const name = 'rv-republish-batch';
     const cookie = await scene(name);
@@ -807,5 +846,48 @@ describe('cache clearing without a following push', () => {
     expect(push.status).toBe(200);
     // The deck holds one copy, so the other is the one kept: nothing is spare.
     await expect.poll(async () => (await page()).body.data.totalCards).toBe(0);
+  });
+});
+
+describe('a publish whose ROLLBACK fails', () => {
+  it('releases the connection with the error so the pool destroys it', async () => {
+    const cookie = await makeUser('rv-rollback');
+    await seed(cookie);
+    const pool = getPool();
+    const realConnect = pool.connect.bind(pool) as (...a: unknown[]) => unknown;
+    const rollbackError = new Error('rollback failed');
+    const releases: unknown[][] = [];
+    const spy = vi.spyOn(pool, 'connect').mockImplementation(((...args: unknown[]) => {
+      // pool.query() reaches connect() with a callback; only the promise form
+      // (a caller that holds a client, as the publish transaction does) is wrapped.
+      if (args.length > 0) return realConnect(...args);
+      return wrapped();
+    }) as unknown as typeof pool.connect);
+    const wrapped = async () => {
+      const client = (await realConnect()) as PoolClient;
+      const realQuery = client.query.bind(client) as (...a: unknown[]) => Promise<unknown>;
+      const realRelease = client.release.bind(client);
+      // The publish fails inside its transaction; the ROLLBACK then fails too.
+      client.query = ((sql: unknown, ...rest: unknown[]) => {
+        if (typeof sql === 'string' && sql.includes('FOR SHARE')) {
+          return Promise.reject(new Error('boom'));
+        }
+        if (sql === 'ROLLBACK') return Promise.reject(rollbackError);
+        return realQuery(sql, ...rest);
+      }) as typeof client.query;
+      client.release = ((err?: Error | boolean) => {
+        releases.push([err]);
+        // Destroy the real connection, which is left mid-transaction.
+        realRelease(err ?? true);
+      }) as typeof client.release;
+      return client;
+    };
+    try {
+      const res = await publishVia(cookie, 'binders', 'b-1');
+      expect(res.status).toBe(500);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(releases).toEqual([[rollbackError]]);
   });
 });

@@ -74,16 +74,23 @@ async function retireLesserShares(
 
 async function inTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
   const client = await getPool().connect();
+  // A failed ROLLBACK leaves the connection in an unknown state: hand the error
+  // to release() so pg destroys it instead of recycling it (as routes/sync.ts does).
+  let rollbackFailed: Error | undefined;
   try {
     await client.query('BEGIN');
     const out = await fn(client);
     await client.query('COMMIT');
     return out;
   } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
+    try {
+      await client.query('ROLLBACK');
+    } catch (rbErr) {
+      rollbackFailed = rbErr instanceof Error ? rbErr : new Error(String(rbErr));
+    }
     throw err;
   } finally {
-    client.release();
+    client.release(rollbackFailed);
   }
 }
 
