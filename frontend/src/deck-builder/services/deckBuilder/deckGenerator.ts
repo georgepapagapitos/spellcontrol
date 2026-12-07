@@ -170,6 +170,7 @@ import {
 } from './deckGeneration/state';
 import {
   detectCombosPhase,
+  finalComboList,
   newlyCompletedComboNotes,
   refreshComboCompleteness,
 } from './deckGeneration/phaseDetectCombos';
@@ -4481,6 +4482,8 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     if (budgetTracker && seedResult.budgetSkipped > 0)
       budgetNote ??= `Some combo upgrades were skipped to honor your ${currency === 'EUR' ? '€' : '$'}${deckBudget} budget`;
   }
+  // E1135: every page combo the final deck holds whole, seeding or not.
+  detectedCombos = finalComboList(detectedCombos, state);
   // Composed after the last pass that changes combo membership, so it
   // reconciles to the final deck by construction.
   const comboCompletionNotes = newlyCompletedComboNotes(state, detectedCombos);

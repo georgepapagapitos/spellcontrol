@@ -191,6 +191,21 @@ vi.mock('./deckGeneration/budgetLastResort', async (importOriginal) => {
   const { tracePhase: trace } = await import('./liveGenPhaseTrace');
   return { ...real, runBudgetLastResort: trace('budget-last-resort', real.runBudgetLastResort) };
 });
+// E1135: what seed completion weighed (plans, whole-deck bracket estimates) and how
+// long it took, per deck, for the cost report in the dump.
+type SeedWorkHolder = { __seedWork?: { ms: number; plans: number; estimates: number } | null };
+vi.mock('./deckGeneration/phaseSeedCompletion', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./deckGeneration/phaseSeedCompletion')>();
+  return {
+    ...real,
+    seedCompletionPhase: (...args: Parameters<typeof real.seedCompletionPhase>) => {
+      const t0 = performance.now();
+      const r = real.seedCompletionPhase(...args);
+      (globalThis as SeedWorkHolder).__seedWork = { ms: performance.now() - t0, ...r.work };
+      return r;
+    },
+  };
+});
 vi.mock('./deckObjective', async (importOriginal) => {
   const real = await importOriginal<typeof import('./deckObjective')>();
   const raw = process.env.LIVE_GEN_PERTURB ?? '';
@@ -1145,6 +1160,7 @@ describe.skipIf(!process.env.LIVE_GEN)('deckGenerator LIVE eval', () => {
         };
 
         (globalThis as SearchTraceHolder).__searchTrace = null;
+        (globalThis as SeedWorkHolder).__seedWork = null;
         resetPhaseTrace();
         const deck = await generateDeck(ctx);
         const buildReport = assembleBuildReport({
@@ -1279,6 +1295,7 @@ describe.skipIf(!process.env.LIVE_GEN)('deckGenerator LIVE eval', () => {
           perturbation: PERTURB,
           searchTrace: (globalThis as SearchTraceHolder).__searchTrace ?? null,
           phaseTrace: readPhaseTrace(),
+          seedWork: (globalThis as SeedWorkHolder).__seedWork ?? null,
           themeFidelity: themeFidelityDump(deck, themePages),
           cardRelevancy: buildCardRelevancy(deck),
           swapInclusion: swapInclusion(
