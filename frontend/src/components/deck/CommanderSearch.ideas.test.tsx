@@ -245,6 +245,10 @@ describe('an idea applied', () => {
   it('applies the ?idea= link once the list has loaded, and ignores a slug it does not know', async () => {
     finder({ ideaFinder: { initialSlug: 'angels', onPickWithIdea: vi.fn(async () => {}) } });
     await screen.findByRole('button', { name: 'Remove Angels' });
+    // The chip is derived in render, but the list is fetched by an effect that runs after the
+    // commit, so the chip being in the DOM does not mean the fetch has started. Wait on the list
+    // the fetch returns; asserting the call straight after the chip raced the effect (E1138).
+    await screen.findByText('Giada, Font of Hope');
     expect(fetchTagPageData).toHaveBeenCalledWith('angels', [], Infinity);
   });
 
