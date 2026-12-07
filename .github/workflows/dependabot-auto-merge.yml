@@ -116,14 +116,19 @@ jobs:
           # (the same minor on 0.x). Anything the parser doesn't recognize
           # refuses.
           verdict=$(jq -r '.commit.message' <<< "$commit" | awk '
-            function plain(v) { sub(/^v/, "", v); return v ~ /^[0-9]+\.[0-9]+\.[0-9]+$/ ? v : "" }
-            # Same major and not 0, or for 0.x the same minor too.
+            # X.Y.Z with no leading zeros, so components compare as strings.
+            function plain(v) {
+              sub(/^v/, "", v)
+              return v ~ /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/ ? v : ""
+            }
+            # Same major and not 0, or for 0.x the same minor too. Compared as
+            # strings: as numbers, huge components round to the same double.
             function same_line(a, b,   x, y) {
               a = plain(a); b = plain(b)
               if (a == "" || b == "") return 0
               split(a, x, "."); split(b, y, ".")
-              if (x[1] + 0 != y[1] + 0) return 0
-              return x[1] + 0 > 0 || x[2] + 0 == y[2] + 0
+              if ((x[1] "") != (y[1] "")) return 0
+              return (x[1] "") != "0" || (x[2] "") == (y[2] "")
             }
             function refuse(why) { if (reason == "") reason = why }
             /\r/ { refuse("carriage return in the message") }
@@ -173,7 +178,8 @@ jobs:
                   refuse(dep[i] " has no update-type and no plain X.Y.Z dependency-version")
                 } else {
                   key = dep[i] SUBSEP plain(version[i])
-                  if (!pairs[key]) refuse(dep[i] " has no update-type and no from/to line for " version[i])
+                  # One from/to line vouches for one untyped entry at most.
+                  if (++vouched[key] > pairs[key] + 0) refuse(dep[i] " has no update-type and no from/to line of its own for " version[i])
                   else if (wide[key]) refuse(dep[i] " has no update-type and its bump to " version[i] " changes the major, or the minor on 0.x")
                 }
               }

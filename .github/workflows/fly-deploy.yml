@@ -40,10 +40,15 @@ jobs:
   # recovery command. It does NOT auto-rerun CI: when the failure is real,
   # retrying just burns a cycle and fails again, and telling flake from real
   # failure needs log-sniffing this doesn't want to own.
+  #
+  # Same push-on-this-repo test as `deploy`, so a failing fork PR from a branch
+  # named `main` doesn't report main as undeployed.
   not-deployed:
     if: |
       github.event_name == 'workflow_run' &&
-      github.event.workflow_run.conclusion != 'success'
+      github.event.workflow_run.conclusion != 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - name: Report that main is undeployed
