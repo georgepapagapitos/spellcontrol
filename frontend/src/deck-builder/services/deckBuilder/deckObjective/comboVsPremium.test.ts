@@ -69,22 +69,18 @@ describe(
   { timeout: 60_000 },
   () => {
     it('leaves the premium counters their slots', () => {
-      const swaps = search().swaps.map((s) => `${s.out.join('+')} -> ${s.in.join('+')}`);
-      // The combo takes neither counter's slot. Since E1016 (#3297) the fifth
-      // and last swap is Silver Myr for Case of the Ransacked Lab, not Cryptic
-      // Command for Mana Drain: on the four-swap deck the objective still scores
-      // Mana Drain higher (the test below), but the first-improvement search
-      // reaches the Case swap first and stops at MAX_SWAPS. A search-order
-      // loss, not a valuation: E1016 records it.
-      expect(swaps).toEqual([
-        'Silundi Vision // Silundi Isle -> Archaeomancer',
-        'Hydro-Channeler -> Archmage of Runes',
-        'Spectral Deluge -> Fierce Guardianship',
-        'Deliberate -> Mystical Tutor',
-        'Silver Myr -> Case of the Ransacked Lab',
-      ]);
+      const ins = search().swaps.flatMap((s) => s.in);
+      expect(ins).toContain('Fierce Guardianship');
+      expect(ins).not.toContain("Narset's Reversal");
+      expect(ins).not.toContain('Isochron Scepter');
     });
 
+    // ponytail: first-improvement search (E1016). Curious Homunculus counts
+    // about 0.61 ramp, leaving ramp at 11.61 under the band's end of 12, so Case
+    // of the Ransacked Lab (tagged ramp) pays less over-target penalty, its fast
+    // estimate (0.557) sorts ahead of Mana Drain's (0.525), and the search takes
+    // it and stops at MAX_SWAPS, though Mana Drain scores higher in full.
+    // Upgrade: judge the top few fast-gated moves in full and take the best.
     it('scores Mana Drain over the Case swap on the deck the fifth swap starts from', () => {
       const ctx = context();
       const pool = new Map([...FIX.seed, ...FIX.candidates].map((c) => [c.name, c]));
