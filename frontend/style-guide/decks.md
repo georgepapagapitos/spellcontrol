@@ -554,7 +554,14 @@ named button, and each holds exactly one kind of thing:
   A, B, C, and N more.", or that the cards that go with it didn't beat the
   commander's own picks, that too few decks play the card to read what goes
   with it, that the build had no EDHREC data, or that the card was skipped and
-  nothing was built around it. A card brought in
+  nothing was built around it. Each brought-in card is named once, in the
+  first row that shows it; a card an earlier row only counted in its "and N
+  more" is named by the next row that brings it in. A later row names what it
+  adds and counts the rest without naming the rows above ("Brought in C, D, E,
+  F, and 1 more. 2 others are listed above."), and a row whose cards are all
+  named above says so in place of an empty list ("In the deck. The 2 cards it
+  brought in are listed above."). Names are compared by front face, so a
+  double-faced card spelled two ways is still one card. A card brought in
   from off the commander's page says "Plays with <card>" as its reason, and
   never shows an EDHREC percentage it does not have.
 - **Lock card keeps a card through Regenerate** (E1116). The card menu's

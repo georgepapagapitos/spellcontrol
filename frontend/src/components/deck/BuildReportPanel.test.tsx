@@ -1079,3 +1079,30 @@ describe('BuildReportPanel — target misses (E1006)', () => {
     expect(container.querySelector('[data-target-miss]')).toBeNull();
   });
 });
+
+describe('BuildReportPanel — built around (E1116)', () => {
+  it('names a card two named cards share once, and a fully shared row says it is listed above', () => {
+    const { container } = render(
+      <BuildReportPanel
+        report={makeReport({
+          buildAround: [
+            { seed: 'Sai, Master Thopterist', broughtIn: ['Thopter Spy Network', 'Mox Amber'] },
+            { seed: 'Emry, Lurker of the Loch', broughtIn: ['Mox Amber', 'Thopter Spy Network'] },
+          ],
+        })}
+      />
+    );
+    const block = [...container.querySelectorAll('details')].find((d) =>
+      d.querySelector('summary')?.textContent?.includes('Built around')
+    )!;
+    expect(block.querySelector('summary')?.textContent).toBe('Built around 2 cards you named');
+    expect(block.textContent!.match(/Mox Amber/g)).toHaveLength(1);
+    const reasons = [...block.querySelectorAll('.build-report-sub-reason')].map(
+      (n) => n.textContent
+    );
+    expect(reasons).toEqual([
+      'Brought in Thopter Spy Network, Mox Amber.',
+      'In the deck. The 2 cards it brought in are listed above.',
+    ]);
+  });
+});

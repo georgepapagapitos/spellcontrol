@@ -6,7 +6,7 @@ import type {
   LiftEntry,
   ScryfallCard,
 } from '@/deck-builder/types';
-import { buildAroundLine } from '@/components/deck/BuildReportPanel';
+import { buildAroundLine } from '@/components/deck/build-around-lines';
 import {
   ADMIT_OVERFETCH,
   MAX_BUILD_AROUND,
