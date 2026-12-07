@@ -702,15 +702,26 @@ export function seedCompletionPhase(
   }
   // Near-misses and the report read the deck as it now is. A completed seed the
   // detection never listed (its card set not among the detected combos) joins them.
-  if (swaps > 0) {
-    detectedCombos = refreshComboCompleteness(detectedCombos, state) ?? [];
-    const known = new Set(detectedCombos.map((d) => cardSetKey(d.cards)));
-    for (const seed of completedHere) {
-      if (known.has(cardSetKey(seed.cards))) continue;
-      known.add(cardSetKey(seed.cards));
-      detectedCombos.push(seed);
-    }
+  if (swaps > 0) detectedCombos = refreshComboCompleteness(detectedCombos, state) ?? [];
+  // E1135: so do the page's combos the deck holds whole that the list lacks (an
+  // earlier refresh dropped them while they were far from whole). Every decision
+  // above read them (`wholeIn`), so the grade and the report read them too. One per
+  // card set, as the detection keeps: the most-played listing.
+  const inDeck = deckNames(state);
+  const known = new Set((detectedCombos ?? []).map((d) => cardSetKey(d.cards)));
+  const joining = new Map<string, DetectedCombo>();
+  for (const d of [...completedHere, ...pageCombos]) {
+    const key = cardSetKey(d.cards);
+    if (known.has(key) || !d.cards.every((n) => inDeck.has(n))) continue;
+    const held = joining.get(key);
+    if (!held || (d.deckCount > held.deckCount && !completedHere.includes(held)))
+      joining.set(key, d);
   }
+  if (joining.size > 0)
+    detectedCombos = [
+      ...(detectedCombos ?? []),
+      ...[...joining.values()].map((d) => ({ ...d, isComplete: true, missingCards: [] })),
+    ];
   // Why a refused combo is out of the deck as it ends up. A completion after the
   // refusal can make its reason untrue (it cut the card the refusal named, or freed
   // budget), so the same planning runs again, read-only, on the final deck: whatever

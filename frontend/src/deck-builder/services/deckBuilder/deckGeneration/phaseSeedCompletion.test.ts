@@ -2168,3 +2168,62 @@ describe('chooseSeeds + seedCompletionPhase: fallbacks at every target', () => {
     expect(gcCount(state) + 2).toBeLessThanOrEqual(3);
   });
 });
+
+// E1135: the final list holds every page combo the deck holds whole, as the
+// step's own decisions read it, so the grade and the report read the same combos.
+describe('seedCompletionPhase: the final combo list', () => {
+  beforeEach(() => {
+    ROLE.clear();
+    SUBTYPE.clear();
+  });
+
+  const sideState = () => {
+    const held = ['A1', 'A2', 'B1', 'B2', 'Flex 1'].map((n) => card(n));
+    return makeState(held, { A1: 30, A2: 30, B1: 30, B2: 30, 'Flex 1': 1, P1: 30 });
+  };
+
+  it('lists a page combo the step made whole on the side', () => {
+    // The seed's piece P1 also makes the page's B1 + B2 + P1 whole.
+    const state = sideState();
+    state.combos = [asCombo(nearMiss('side', ['B1', 'B2', 'P1'], ['P1']))];
+    const seed = nearMiss('s1', ['A1', 'A2', 'P1'], ['P1']);
+    const result = completeSeeds(state, [seed], [card('P1')], { detected: [] });
+    expect(result.repairs.map((r) => r.added)).toEqual(['P1']);
+    expect(names(state)).toEqual(expect.arrayContaining(['B1', 'B2', 'P1']));
+    const listed = result.detectedCombos ?? [];
+    expect(listed.map((d) => d.comboId)).toEqual(['s1', 'side']);
+    expect(listed.every((d) => d.isComplete && d.missingCards.length === 0)).toBe(true);
+  });
+
+  it('lists a card set once: the most-played page listing, never a second copy', () => {
+    const state = sideState();
+    state.combos = [
+      { ...asCombo(nearMiss('side-a', ['B1', 'B2', 'P1'], ['P1'])), deckCount: 10 },
+      { ...asCombo(nearMiss('side-b', ['P1', 'B2', 'B1'], ['P1'])), deckCount: 90 },
+      // The seed's own card set, listed by the page under another id.
+      { ...asCombo(nearMiss('s1-page', ['A2', 'A1', 'P1'], ['P1'])), deckCount: 500 },
+    ];
+    const seed = nearMiss('s1', ['A1', 'A2', 'P1'], ['P1']);
+    const result = completeSeeds(state, [seed], [card('P1')], { detected: [] });
+    expect((result.detectedCombos ?? []).map((d) => d.comboId)).toEqual(['s1', 'side-b']);
+  });
+
+  it('adds nothing already listed and nothing the deck does not hold whole', () => {
+    const state = sideState();
+    const side = nearMiss('side', ['B1', 'B2', 'P1'], ['P1']);
+    state.combos = [asCombo(side), asCombo(nearMiss('far', ['B1', 'Q1', 'Q2'], ['Q1', 'Q2']))];
+    const seed = nearMiss('s1', ['A1', 'A2', 'P1'], ['P1']);
+    const result = completeSeeds(state, [seed], [card('P1')], { detected: [seed, side] });
+    expect((result.detectedCombos ?? []).map((d) => d.comboId)).toEqual(['s1', 'side']);
+  });
+
+  it('lists a whole page combo the detection lacks even when the step swaps nothing', () => {
+    // Already whole, the seed fills its slot with no swap; the list still reads it.
+    const state = sideState();
+    const seed = nearMiss('s1', ['A1', 'A2'], []);
+    state.combos = [asCombo(seed), asCombo(nearMiss('whole', ['B1', 'B2'], []))];
+    const result = completeSeeds(state, [seed], [], { detected: [] });
+    expect(result.repairs).toEqual([]);
+    expect((result.detectedCombos ?? []).map((d) => d.comboId)).toEqual(['s1', 'whole']);
+  });
+});
