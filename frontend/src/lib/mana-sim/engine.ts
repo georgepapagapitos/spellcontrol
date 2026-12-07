@@ -5,6 +5,7 @@
 
 import {
   beats,
+  karstenKeeps,
   ManaTally,
   newCostStat,
   reachOf,
@@ -688,13 +689,6 @@ function* playGames(
     return { kept, bottomed };
   };
 
-  /** Karsten's 2022 keep rule for Commander (lands after bottoming). */
-  const karstenKeeps = (kept: number[], free: boolean): boolean => {
-    const n = kept.filter((id) => cards[id].sim.isLand).length;
-    if (kept.length >= 7) return free ? n >= 3 && n <= 5 : n >= 2 && n <= 5;
-    return n >= 2 && n <= 4;
-  };
-
   const firstGame = Math.max(0, Math.floor(options.firstGame ?? 0));
   for (let g = firstGame; g < firstGame + games; g++) {
     if (budget && performance.now() >= budget.until) yield;
@@ -733,7 +727,8 @@ function* playGames(
         ({ kept, bottomed } = bottom(seven, keeps ? mulls : 0));
       } else {
         ({ kept, bottomed } = bottom(seven, mulls));
-        keeps = last || karstenKeeps(kept, freeLeft && attempt === 0);
+        const n = kept.filter((id) => cards[id].sim.isLand).length;
+        keeps = last || karstenKeeps(n, kept.length, freeLeft && attempt === 0);
       }
       if (keeps) {
         hand = kept;

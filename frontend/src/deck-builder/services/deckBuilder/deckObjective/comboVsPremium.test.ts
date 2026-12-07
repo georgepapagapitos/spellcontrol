@@ -69,11 +69,18 @@ describe(
   { timeout: 60_000 },
   () => {
     it('leaves Fierce Guardianship and Mana Drain their slots', () => {
-      const ins = search().swaps.flatMap((s) => s.in);
+      const result = search();
+      const ins = result.swaps.flatMap((s) => s.in);
+      const deck = result.deck.cards.map((c) => c.name);
       expect(ins).toContain('Fierce Guardianship');
-      expect(ins).toContain('Mana Drain');
       expect(ins).not.toContain("Narset's Reversal");
       expect(ins).not.toContain('Isochron Scepter');
+      // Mana Drain's slot is not the combo's: it comes in, or the counter it
+      // replaces (Cryptic Command) stays. Since E1016 the seed's Curious
+      // Homunculus counts as the share of a dork its instant-and-sorcery mana
+      // can pay for, and the search's fifth and last swap goes to Silver Myr
+      // for Case of the Ransacked Lab instead.
+      expect(ins.includes('Mana Drain') || deck.includes('Cryptic Command')).toBe(true);
     });
 
     it('still seats the combo when no premium answer is there to take the slots', () => {
