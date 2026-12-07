@@ -4,6 +4,8 @@ import type { Server } from 'node:http';
 import { createTestEnv, extractSessionCookie, setSnapshotViaSyncApi } from '../test-helpers';
 import { resourceLandingLookup } from '../publications/resource-pages';
 import { loadDynamicEntries } from '../sitemap';
+import { getPool } from '../db';
+import { lookupPublicUserLandingMeta } from './public';
 
 // Who can see a binder or a list (E401): Public / Friends / Private, for every
 // kind of viewer. Public is a /b/:slug or /l/:slug page; Friends is a
@@ -58,7 +60,7 @@ const card = (name: string, typeLine: string) => ({
   sourceCategory: 'x',
 });
 
-async function seed(cookie: string) {
+async function seed(cookie: string, names = { list: 'Wantlist', binder: 'Artifacts <b>' }) {
   await setSnapshotViaSyncApi(request(app), cookie, {
     collection: {
       fileName: 'export.csv',
@@ -69,7 +71,7 @@ async function seed(cookie: string) {
       lists: [
         {
           id: 'l-1',
-          name: 'Wantlist',
+          name: names.list,
           entries: [
             {
               id: 'e1',
@@ -90,7 +92,7 @@ async function seed(cookie: string) {
     binders: [
       {
         id: 'b-1',
-        name: 'Artifacts <b>',
+        name: names.binder,
         position: 0,
         filterGroups: [
           { filter: { typeChips: { chips: [{ value: 'artifact', negate: false }], joiners: [] } } },
@@ -250,3 +252,207 @@ for (const k of KINDS) {
     });
   });
 }
+
+// The profile shelf (/u/:name) reads the live binder and list rows, the same as
+// the /b and /l pages, so a rename through sync shows on both, and a deleted
+// resource leaves the shelf and the sitemap instead of linking to a 404.
+describe('profile shelf follows the live binder and list', () => {
+  const ownerName = 'rv-shelf-own';
+  const strangerName = 'rv-shelf-str';
+  let owner: string;
+  let stranger: string;
+  const profile = () => request(app).get(`/api/public/users/${ownerName}`);
+  const shelfNames = async () => {
+    const body = (await profile()).body as Record<string, Array<{ name: string }>>;
+    return { binders: body.binders.map((r) => r.name), lists: body.lists.map((r) => r.name) };
+  };
+
+  beforeAll(async () => {
+    owner = await makeUser(ownerName);
+    stranger = await makeUser(strangerName);
+    await seed(owner);
+    // Same resource ids on another account: the join must never read them.
+    await seed(stranger, { list: 'Stranger list', binder: 'Stranger binder' });
+    for (const segment of ['binders', 'lists']) {
+      const id = segment === 'binders' ? 'b-1' : 'l-1';
+      const pub = await request(app)
+        .post(`/api/publications/${segment}/${id}`)
+        .set('Cookie', owner);
+      expect(pub.status).toBe(201);
+    }
+  });
+
+  it('a rename through sync shows on the profile and on the page', async () => {
+    // Warm the 60 s profile and page caches first, as a real visitor would.
+    expect(await shelfNames()).toEqual({ binders: ['Artifacts <b>'], lists: ['Wantlist'] });
+    const slugs = (await profile()).body as Record<string, Array<{ slug: string }>>;
+    const binderSlug = slugs.binders[0].slug;
+    const listSlug = slugs.lists[0].slug;
+    await request(app).get(`/api/public/binders/${binderSlug}`);
+    await request(app).get(`/api/public/lists/${listSlug}`);
+
+    await seed(owner, { list: 'Trade bait', binder: 'Rocks' });
+
+    await expect.poll(shelfNames).toEqual({ binders: ['Rocks'], lists: ['Trade bait'] });
+    await expect
+      .poll(
+        async () => (await request(app).get(`/api/public/binders/${binderSlug}`)).body.data?.name
+      )
+      .toBe('Rocks');
+    await expect
+      .poll(async () => (await request(app).get(`/api/public/lists/${listSlug}`)).body.data?.name)
+      .toBe('Trade bait');
+  });
+
+  it('an unpublished resource stays off the shelf after a rename', async () => {
+    const del = await request(app).delete('/api/publications/lists/l-1').set('Cookie', owner);
+    expect(del.status).toBe(204);
+    await seed(owner, { list: 'Renamed while private', binder: 'Rocks' });
+    await expect.poll(shelfNames).toEqual({ binders: ['Rocks'], lists: [] });
+  });
+
+  it('a deleted binder leaves the shelf and the sitemap', async () => {
+    const slug = ((await profile()).body.binders as Array<{ slug: string }>)[0].slug;
+    await setSnapshotViaSyncApi(request(app), owner, {
+      collection: {
+        fileName: 'x.csv',
+        cards: [],
+        scryfallHits: 0,
+        scryfallMisses: 0,
+        uploadedAt: 1,
+        lists: [],
+      },
+      binders: [],
+    });
+    await expect.poll(shelfNames).toEqual({ binders: [], lists: [] });
+    const paths = (await loadDynamicEntries()).map((e) => e.path);
+    expect(paths).not.toContain(`/b/${slug}`);
+    expect(paths).not.toContain(`/u/${ownerName}`);
+    expect((await request(app).get(`/api/public/binders/${slug}`)).status).toBe(404);
+  });
+});
+
+// Deleting a published binder or list unpublishes it, in the sync transaction,
+// so a stale device re-sending the same id brings it back private, not public.
+describe('a deleted binder or list stops being public', () => {
+  async function publishedOwner(name: string) {
+    const cookie = await makeUser(name);
+    await seed(cookie);
+    const slugs: Record<'binder' | 'list', string> = { binder: '', list: '' };
+    for (const k of KINDS) {
+      const pub = await request(app)
+        .post(`/api/publications/${k.segment}/${k.id}`)
+        .set('Cookie', cookie);
+      expect(pub.status).toBe(201);
+      slugs[k.kind] = pub.body.publication.slug as string;
+    }
+    return { cookie, slugs };
+  }
+  const emptyCollection = {
+    collection: {
+      fileName: 'x.csv',
+      cards: [],
+      scryfallHits: 0,
+      scryfallMisses: 0,
+      uploadedAt: 1,
+      lists: [],
+    },
+    binders: [],
+  };
+  const shelf = async (name: string) => {
+    const body = (await request(app).get(`/api/public/users/${name}`)).body as Record<
+      string,
+      unknown[]
+    >;
+    return { binders: body.binders, lists: body.lists };
+  };
+  const expectPrivate = async (name: string, slugs: Record<'binder' | 'list', string>) => {
+    await expect.poll(() => shelf(name)).toEqual({ binders: [], lists: [] });
+    expect((await request(app).get(`/api/public/binders/${slugs.binder}`)).status).toBe(404);
+    expect((await request(app).get(`/api/public/lists/${slugs.list}`)).status).toBe(404);
+    const paths = (await loadDynamicEntries()).map((e) => e.path);
+    expect(paths).not.toContain(`/b/${slugs.binder}`);
+    expect(paths).not.toContain(`/l/${slugs.list}`);
+    expect(paths).not.toContain(`/u/${name}`);
+    expect(await lookupPublicUserLandingMeta(name)).toBeNull();
+  };
+
+  it('a stale device re-sending a deleted binder and list brings them back private', async () => {
+    const name = 'rv-resurrect';
+    const { cookie, slugs } = await publishedOwner(name);
+    await setSnapshotViaSyncApi(request(app), cookie, emptyCollection);
+    // The same ids come back from a device that never saw the delete.
+    await seed(cookie, { list: 'Wantlist', binder: 'Artifacts <b>' });
+    await expectPrivate(name, slugs);
+    for (const k of KINDS) {
+      const status = await request(app)
+        .get(`/api/publications/${k.segment}/${k.id}`)
+        .set('Cookie', cookie);
+      expect(status.body.publication.unpublishedAt).not.toBeNull();
+      expect(status.body.publication.slug).toBe(slugs[k.kind]);
+    }
+  });
+
+  it('clear-collection unpublishes every list it deletes', async () => {
+    const name = 'rv-clear';
+    const { cookie, slugs } = await publishedOwner(name);
+    // Take the binder down first so the list is the only publication.
+    expect(
+      (await request(app).delete('/api/publications/binders/b-1').set('Cookie', cookie)).status
+    ).toBe(204);
+    // Warm the list page and the profile so the test also covers their caches.
+    expect((await request(app).get(`/api/public/lists/${slugs.list}`)).status).toBe(200);
+    expect((await shelf(name)).lists).toHaveLength(1);
+    const clear = await request(app).post('/api/sync/clear-collection').set('Cookie', cookie);
+    expect(clear.status).toBe(200);
+    expect(clear.body.cleared.list).toBe(1);
+    await seed(cookie, { list: 'Wantlist', binder: 'Artifacts <b>' });
+    await expectPrivate(name, slugs);
+  });
+
+  it('a resource deleted before this shipped (still marked published) is not live anywhere', async () => {
+    const name = 'rv-legacy';
+    const { slugs } = await publishedOwner(name);
+    // Tombstone both rows the way a pre-fix delete left them: publication still live.
+    await getPool().query(
+      `UPDATE user_binders SET data = NULL, deleted_at = 1
+        WHERE user_id = (SELECT id FROM users WHERE username = $1)`,
+      [name]
+    );
+    await getPool().query(
+      `UPDATE user_lists SET data = NULL, deleted_at = 1
+        WHERE user_id = (SELECT id FROM users WHERE username = $1)`,
+      [name]
+    );
+    const live = await getPool().query(
+      `SELECT 1 FROM resource_publications rp JOIN users u ON u.id = rp.user_id
+        WHERE u.username = $1 AND rp.unpublished_at IS NULL`,
+      [name]
+    );
+    expect(live.rows).toHaveLength(2);
+    await expectPrivate(name, slugs);
+  });
+
+  it('a push of cards alone refreshes a published binder page', async () => {
+    const name = 'rv-cards';
+    const { cookie, slugs } = await publishedOwner(name);
+    const page = () => request(app).get(`/api/public/binders/${slugs.binder}`);
+    expect((await page()).body.data.totalCards).toBe(1);
+    const push = await request(app)
+      .post('/api/sync')
+      .set('Cookie', cookie)
+      .send({
+        upserts: [
+          {
+            kind: 'card',
+            id: 'copy-Mind Stone',
+            data: card('Mind Stone', 'Artifact'),
+            importId: 'import-1',
+          },
+        ],
+        deletions: [],
+      });
+    expect(push.status).toBe(200);
+    await expect.poll(async () => (await page()).body.data.totalCards).toBe(2);
+  });
+});

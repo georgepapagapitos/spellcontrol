@@ -3,7 +3,8 @@ import { logger } from '../logger';
 import { requireOwner } from '../owner-guard';
 import { testAwareLimiter } from '../route-utils';
 import { getPool } from '../db';
-import { refreshDeckPublications } from '../publications/sync-hook';
+import { invalidateResourcePublications, refreshDeckPublications } from '../publications/sync-hook';
+import { unpublishResources } from '../publications/unpublish';
 
 export const syncRouter: Router = Router();
 
@@ -739,6 +740,15 @@ syncRouter.post('/', syncLimiter, requireOwner, async (req: Request, res: Respon
       }
     }
 
+    // A deleted binder or list stops being public, in this transaction, so the
+    // two commit together. Otherwise a stale device re-sending the same id
+    // (which clears deleted_at) would bring it back public without the owner
+    // choosing that. Undo restores it private. Caches clear after COMMIT
+    // (invalidateResourcePublications, below).
+    for (const kind of ['binder', 'list'] as const) {
+      await unpublishResources(client, userId, kind, [...(delByKind.get(kind)?.keys() ?? [])], now);
+    }
+
     await client.query('COMMIT');
   } catch (err) {
     try {
@@ -774,6 +784,9 @@ syncRouter.post('/', syncLimiter, requireOwner, async (req: Request, res: Respon
   refreshDeckPublications(userId, applied).catch((err) =>
     logger.warn(`[sync] publications refresh failed user=${userId}`, err)
   );
+  invalidateResourcePublications(userId, applied).catch((err) =>
+    logger.warn(`[sync] resource page invalidation failed user=${userId}`, err)
+  );
 
   res.json({ applied, conflicts, cursor });
 });
@@ -804,6 +817,7 @@ syncRouter.post('/clear-collection', syncLimiter, requireOwner, async (req, res)
     await client.query('BEGIN');
     await lockUserRevs(client, userId);
     const cleared: Record<string, number> = {};
+    const applied: AppliedRow[] = [];
     let cursor = 0;
     for (const [kind, table] of [
       ['card', 'user_cards'],
@@ -812,20 +826,29 @@ syncRouter.post('/clear-collection', syncLimiter, requireOwner, async (req, res)
     ] as const) {
       // nextval() is evaluated per updated row, so each tombstone gets its own
       // increasing rev — same ordering guarantee the batched POST path relies on.
-      const { rows } = await client.query<{ rev: string }>(
+      const { rows } = await client.query<{ id: string; rev: string }>(
         `UPDATE ${table}
             SET data = NULL,
                 deleted_at = $2,
                 updated_at = $2,
                 rev = nextval('user_data_rev_seq')
           WHERE user_id = $1 AND deleted_at IS NULL
-        RETURNING rev`,
+        RETURNING id, rev`,
         [userId, now]
       );
       cleared[kind] = rows.length;
-      for (const r of rows) cursor = Math.max(cursor, Number(r.rev));
+      for (const r of rows) {
+        cursor = Math.max(cursor, Number(r.rev));
+        applied.push({ kind, id: r.id, rev: Number(r.rev), deletedAt: now });
+      }
     }
+    // Deleted lists stop being public, as on the push path.
+    const listIds = applied.filter((r) => r.kind === 'list').map((r) => r.id);
+    await unpublishResources(client, userId, 'list', listIds, now);
     await client.query('COMMIT');
+    invalidateResourcePublications(userId, applied).catch((err) =>
+      logger.warn(`[sync] resource page invalidation failed user=${userId}`, err)
+    );
     storageUsage.delete(userId); // it shrank; re-measure on the next push
     logger.debug(
       `[sync] clear-collection user=${userId} cards=${cleared.card} ` +

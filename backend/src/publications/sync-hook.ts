@@ -5,7 +5,49 @@ import { invalidateDeckPublicationCache, invalidatePublicUserCache } from './cac
 import { insertPublication } from './insert';
 import { invalidatePublicUserCacheById } from './purge';
 import { forkedFromSlug, recountDeckCopies } from './copies';
+import { invalidateResourcePageCache } from './resource-pages';
 import type { AppliedRow } from '../routes/sync';
+
+/** Row kinds a binder page is projected from: its cards, the copies a deck or
+ *  cube holds (those leave the binder), and every binder (routing sends each
+ *  card to one binder, so editing one can move cards in or out of another). */
+const BINDER_PAGE_SOURCES = new Set<AppliedRow['kind']>(['card', 'deck', 'cube', 'binder']);
+
+/**
+ * Fire-and-forget companion to `refreshDeckPublications` for binders and lists,
+ * run after a sync push or clear-collection commits. Their pages and the
+ * owner's profile shelf read live rows, so there is nothing to copy; this
+ * drops the 60 s cache entries that would keep serving old data:
+ *
+ * - every live binder page the owner has, when the batch touched a card, deck,
+ *   cube or binder row (any of them can change what a binder holds);
+ * - the page of each binder or list the batch upserted or deleted;
+ * - the owner's profile, when one of those was a published binder or list
+ *   (the shelf shows their names).
+ *
+ * A list page is projected from the list row alone, so only a list's own row
+ * clears it. The unpublish on delete happens earlier, inside the transaction.
+ */
+export async function invalidateResourcePublications(
+  userId: string,
+  applied: AppliedRow[]
+): Promise<void> {
+  const binders = applied.filter((r) => r.kind === 'binder').map((r) => r.id);
+  const lists = applied.filter((r) => r.kind === 'list').map((r) => r.id);
+  const binderContents = applied.some((r) => BINDER_PAGE_SOURCES.has(r.kind));
+  if (!binderContents && lists.length === 0) return;
+  const { rows } = await getPool().query<{ slug: string; resource_id: string }>(
+    `SELECT slug, resource_id FROM resource_publications
+      WHERE user_id = $1
+        AND ((kind = 'binder' AND (resource_id = ANY($2::text[])
+                                   OR ($4 AND unpublished_at IS NULL)))
+          OR (kind = 'list' AND resource_id = ANY($3::text[])))`,
+    [userId, binders, lists, binderContents]
+  );
+  for (const { slug } of rows) invalidateResourcePageCache(slug);
+  const named = new Set([...binders, ...lists]);
+  if (rows.some((r) => named.has(r.resource_id))) await invalidatePublicUserCacheById(userId);
+}
 
 /**
  * Fire-and-forget consistency hook called after a `/api/sync` push commits

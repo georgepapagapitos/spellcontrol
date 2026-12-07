@@ -12,6 +12,7 @@ import { invalidateShareContext, loadShareContext } from '../shares/context';
 import { invalidateDeckPublicationCache } from '../publications/cache';
 import { invalidatePublicUserCacheById } from '../publications/purge';
 import { invalidateResourcePageCache } from '../publications/resource-pages';
+import { unpublishResources } from '../publications/unpublish';
 import { resolveShareLabels } from '../shares/labels';
 import { getSetMap } from '../sets';
 import { collectAllocatedCopyIds } from '@spellcontrol/binder-routing';
@@ -107,14 +108,9 @@ async function retireResourcePublication(
   kind: 'binder' | 'list',
   resourceId: string
 ): Promise<void> {
-  const result = await getPool().query<{ slug: string }>(
-    `UPDATE resource_publications SET unpublished_at = $4
-       WHERE user_id = $1 AND kind = $2 AND resource_id = $3 AND unpublished_at IS NULL
-     RETURNING slug`,
-    [userId, kind, resourceId, Date.now()]
-  );
-  for (const row of result.rows) invalidateResourcePageCache(row.slug);
-  if (result.rows.length > 0) await invalidatePublicUserCacheById(userId);
+  const slugs = await unpublishResources(getPool(), userId, kind, [resourceId], Date.now());
+  for (const slug of slugs) invalidateResourcePageCache(slug);
+  if (slugs.length > 0) await invalidatePublicUserCacheById(userId);
 }
 
 /**

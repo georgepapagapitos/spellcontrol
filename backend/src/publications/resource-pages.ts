@@ -159,25 +159,49 @@ export function resourceLandingLookup(kind: ResourceKind) {
   };
 }
 
-/** The owner's live published binders and lists, newest first (profile page + landing body). */
+/**
+ * SQL over a `resource_publications rp` row: the owner still has the binder or
+ * list. A deleted one is a tombstone (`deleted_at` set, `data` NULL) and its
+ * page answers 404, so nothing that links to pages may list it.
+ */
+export const RP_HAS_LIVE_RESOURCE = `(
+  (rp.kind = 'binder' AND EXISTS (SELECT 1 FROM user_binders b
+     WHERE b.user_id = rp.user_id AND b.id = rp.resource_id AND b.deleted_at IS NULL))
+  OR (rp.kind = 'list' AND EXISTS (SELECT 1 FROM user_lists l
+     WHERE l.user_id = rp.user_id AND l.id = rp.resource_id AND l.deleted_at IS NULL)))`;
+
+/**
+ * The owner's live published binders and lists, newest first (profile page +
+ * landing body). The name is read from the live row, like the page itself:
+ * `resource_publications.name` is a snapshot from publish time, and a rename
+ * through sync never touches it.
+ */
 export async function listPublishedResources(userId: string): Promise<PublicResourceSummary[]> {
   const { rows } = await getPool().query<{
     kind: ResourceKind;
     slug: string;
-    name: string;
+    name: string | null;
     published_at: string;
     updated_at: string;
   }>(
-    `SELECT kind, slug, name, published_at, updated_at
-       FROM resource_publications
-      WHERE user_id = $1 AND unpublished_at IS NULL
-      ORDER BY updated_at DESC LIMIT 200`,
+    `SELECT rp.kind, rp.slug, rp.published_at, rp.updated_at,
+            COALESCE(b.data, l.data)->>'name' AS name
+       FROM resource_publications rp
+       LEFT JOIN user_binders b
+         ON rp.kind = 'binder' AND b.user_id = rp.user_id AND b.id = rp.resource_id
+            AND b.deleted_at IS NULL
+       LEFT JOIN user_lists l
+         ON rp.kind = 'list' AND l.user_id = rp.user_id AND l.id = rp.resource_id
+            AND l.deleted_at IS NULL
+      WHERE rp.user_id = $1 AND rp.unpublished_at IS NULL
+        AND (b.id IS NOT NULL OR l.id IS NOT NULL)
+      ORDER BY rp.updated_at DESC LIMIT 200`,
     [userId]
   );
   return rows.map((r) => ({
     kind: r.kind,
     slug: r.slug,
-    name: r.name,
+    name: r.name?.trim() || FALLBACK_NAME[r.kind],
     publishedAt: Number(r.published_at),
     updatedAt: Number(r.updated_at),
   }));
