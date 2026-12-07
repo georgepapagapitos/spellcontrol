@@ -82,8 +82,23 @@ export const GENERIC_GAIN: readonly TermKey[] = ['roles', 'synergy', 'engines', 
 /**
  * What a card the commander's page has no row for must gain outside
  * GENERIC_GAIN (twice MIN_GAIN): the swap has to improve the deck by what the
- * card itself does, not by a role count or an incidental theme read. Coach and
- * the generator's search hold an off-page card to the same bar.
+ * card itself does, not by a role count or an incidental theme read.
+ *
+ * The two callers hold different bars, on different cards.
+ *
+ * - Coach (`grounded`, in the Cuts lane's move scorer under lib/coach)
+ *   judges a move with one incoming card (a pair, or a cut-paired row). It
+ *   treats any card not on the page as off-page, owned or not, and asks
+ *   OFF_PAGE_MIN_GAIN of `ownGain`, whatever the move cuts.
+ * - The generator's search (optimizer.ts) bars only the collection's off-page
+ *   owned nonland cards (`offPageOwned`); an off-page card the generator
+ *   fetched that the user doesn't own gets no bar. It reads `offPageGain`
+ *   (ownership left out too) for the whole move, not one card, and asks
+ *   OFF_PAGE_MIN_GAIN in place of a page card, MIN_GAIN in place of a card
+ *   the page doesn't rank either (E1016).
+ *
+ * Coach's Fill and land re-check run generateDeck, so on a collection deck
+ * the search's bar decides their picks, not Coach's.
  */
 export const OFF_PAGE_MIN_GAIN = 0.6;
 
