@@ -605,7 +605,7 @@ export function* optimizeSteps(
     } | null = null;
     let bestTried: { move: Move; score: ObjectiveScore } | null = null;
     const picks: JudgedMove[] = []; // moves that pass every rule (searchMoves.ts BEST_OF)
-    let judgedPast = 0;
+    let judgedPast = 0; // full scores after the first pick: bestOf - 1 of them end the step
     // The shortlist counts moves inside every bound: under a budget the
     // best-estimated pairs are often the ones that break it, and skipping
     // them must not use up the step. The checks themselves are capped.
@@ -677,6 +677,7 @@ export function* optimizeSteps(
       return t;
     };
     for (const move of moves) {
+      if (picks.length > 0 && judgedPast >= opts.bestOf - 1) break;
       yield beat();
       if (judged >= opts.shortlist || checked >= opts.shortlist * CHECKS_PER_SLOT) break;
       if (evaluations.full >= opts.maxEvaluations || worked() > opts.timeBudgetMs) break;
@@ -742,8 +743,7 @@ export function* optimizeSteps(
       else if (landEvals >= MAX_LAND_EVALUATIONS) continue;
       const fastGain = fast(next) - fastNow;
       if (!isRepair && move.landUp === undefined && fastGain < FAST_GATE * required) continue;
-      // Past the first pick, bestOf - 1 more full scores at most, whatever they find.
-      if (picks.length > 0 && judgedPast++ >= opts.bestOf - 1) break;
+      if (picks.length > 0) judgedPast++;
       const score = full(next);
       if (landMove(move)) {
         evaluations.full--;
