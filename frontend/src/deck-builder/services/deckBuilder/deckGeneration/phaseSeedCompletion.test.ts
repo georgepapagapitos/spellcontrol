@@ -2543,3 +2543,70 @@ describe('seedCompletionPhase: a template combo counts as the seed choice counts
     expect(run('T1-T2').bracketBlocked).toBe(1);
   });
 });
+
+// E1135: the retry walk (`plans`) with two pieces, and the refusal it names when
+// plans fail on different checks.
+describe('seedCompletionPhase: retries with two pieces and mixed refusals', () => {
+  beforeEach(() => {
+    ROLE.clear();
+    SUBTYPE.clear();
+  });
+
+  const priced = (name: string, usd: string) => card(name, { prices: { usd } });
+
+  it('finds the pair of cuts the budget can take', () => {
+    // Three off-page cards at 0%. Off A + Off B pay $0.20 of $6.00; Off A + Off C pay
+    // $5.10, and the deck has $1.00 of room.
+    const held = [
+      card('Line'),
+      priced('Off A', '0.10'),
+      priced('Off B', '0.10'),
+      priced('Off C', '5.00'),
+    ];
+    const state = makeState(held, { Line: 30, P: 25, Q: 25 }, null, { deckBudget: 7.2 });
+    const result = completeSeeds(
+      state,
+      [nearMiss('s1', ['Line', 'P', 'Q'], ['P', 'Q'])],
+      [priced('P', '3.00'), priced('Q', '3.00')]
+    );
+    expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([
+      ['Off A', 'P'],
+      ['Off C', 'Q'],
+    ]);
+    expect(result.work.plans).toBe(2);
+  });
+
+  // Bracket 3 with three Game Changers held; the piece is a fourth. Of two off-page
+  // cuts at 0%, one is too cheap for the budget and the other lifts the deck to
+  // Bracket 4 (it keeps four Game Changers).
+  const mixed = (offA: string, offB: string) => {
+    const gcs = ['GC A', 'GC B', 'GC C'];
+    const held = [
+      card('Line'),
+      ...gcs.map((n) => card(n)),
+      priced('Off A', offA),
+      priced('Off B', offB),
+    ];
+    const state = makeState(held, { Line: 30, 'GC A': 35, 'GC B': 35, 'GC C': 35, GP: 25 }, null, {
+      targetBracket: 3,
+      deckBudget: 6.5,
+    });
+    for (const n of [...gcs, 'GP']) state.gameChangerNames.add(n);
+    return completeSeeds(state, [nearMiss('s1', ['Line', 'GP'], ['GP'])], [priced('GP', '2.00')]);
+  };
+  const BRACKET = 'Left out the Line + GP combo: it would lift the deck past your target bracket.';
+
+  it('names the bracket when the first plan is past the budget and the next past the target', () => {
+    const result = mixed('0.10', '1.90');
+    expect(result.work.plans).toBe(2);
+    expect(result.leftOut.map((f) => f.message)).toEqual([BRACKET]);
+    expect([result.bracketBlocked, result.budgetSkipped]).toEqual([1, 0]);
+  });
+
+  it('names the bracket, not the last refusal, when the first plan is past the target', () => {
+    const result = mixed('1.90', '0.10');
+    expect(result.work.plans).toBe(2);
+    expect(result.leftOut.map((f) => f.message)).toEqual([BRACKET]);
+    expect([result.bracketBlocked, result.budgetSkipped]).toEqual([1, 0]);
+  });
+});

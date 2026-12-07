@@ -39,6 +39,12 @@
 //   both land-side cards. Making a singled-out card no cut at all refused
 //   completions with nothing else to cut (Yuriko's Demonic Consultation + Thassa's
 //   Oracle in a half-owned build).
+//   That is the first plan. When the first plan is refused, a later one (E1135,
+//   `plans`) may cut a singled-out card even though a plain card played less was
+//   chosen first: that card was refused (too cheap a cut for the budget, say), and
+//   finishing a combo the build chose is worth the singled-out card. A later plan
+//   cuts a singled-out card only when the piece is played more than it (a tie is
+//   the same tier, so a plain first choice never ties with it).
 //   Play rates are the commander's page before the salt view (salt tolerance 3 adds
 //   up to 60 points to a salty card), with a build-around pick at the rate it was
 //   admitted at (cardInclusion, the keeper's own measure). The keeper and the
