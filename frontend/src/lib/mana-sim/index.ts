@@ -134,6 +134,7 @@ export { canPay, maskOf, parseManaCost } from './cost';
 export {
   parseSpendRestriction,
   rampShare,
+  sourceShare,
   spendShare,
   type SpendFilter,
   type SpendRestriction,

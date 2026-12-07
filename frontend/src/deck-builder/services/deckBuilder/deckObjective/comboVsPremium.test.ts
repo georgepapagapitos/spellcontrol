@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { DetectedCombo, LiftEntry, Pacing, ScryfallCard } from '@/deck-builder/types';
 import { loadTaggerData } from '@/deck-builder/services/tagger/client';
 import { countedRoleOf } from '../commanderDeckAnalysis';
-import { createObjectiveContext, type EdhrecRow } from './index';
+import { createObjectiveContext, scoreDeck, type EdhrecRow } from './index';
 import { optimizeDeck } from './optimizer';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -43,8 +43,8 @@ beforeAll(async () => {
 });
 afterAll(() => vi.unstubAllGlobals());
 
-const search = (without: string[] = []) => {
-  const ctx = createObjectiveContext({
+const context = () =>
+  createObjectiveContext({
     colorIdentity: FIX.colorIdentity,
     customization: FIX.customization,
     edhrec: new Map(FIX.rows),
@@ -56,31 +56,54 @@ const search = (without: string[] = []) => {
     globalRank: new Map(FIX.globalRank),
     gameChangerNames: new Set(FIX.gameChangerNames),
   });
-  return optimizeDeck(
+const search = (without: string[] = []) =>
+  optimizeDeck(
     { commanders: FIX.commanders, cards: FIX.seed },
     FIX.candidates.filter((c) => !without.includes(c.name)),
-    ctx,
+    context(),
     { trust: { roleCeilings: FIX.roleCeilings } }
   );
-};
 
 describe(
   'a combo seating against the premium answers it would pre-empt',
   { timeout: 60_000 },
   () => {
-    it('leaves Fierce Guardianship and Mana Drain their slots', () => {
-      const result = search();
-      const ins = result.swaps.flatMap((s) => s.in);
-      const deck = result.deck.cards.map((c) => c.name);
-      expect(ins).toContain('Fierce Guardianship');
-      expect(ins).not.toContain("Narset's Reversal");
-      expect(ins).not.toContain('Isochron Scepter');
-      // Mana Drain's slot is not the combo's: it comes in, or the counter it
-      // replaces (Cryptic Command) stays. Since E1016 the seed's Curious
-      // Homunculus counts as the share of a dork its instant-and-sorcery mana
-      // can pay for, and the search's fifth and last swap goes to Silver Myr
-      // for Case of the Ransacked Lab instead.
-      expect(ins.includes('Mana Drain') || deck.includes('Cryptic Command')).toBe(true);
+    it('leaves the premium counters their slots', () => {
+      const swaps = search().swaps.map((s) => `${s.out.join('+')} -> ${s.in.join('+')}`);
+      // The combo takes neither counter's slot. Since E1016 (#3297) the fifth
+      // and last swap is Silver Myr for Case of the Ransacked Lab, not Cryptic
+      // Command for Mana Drain: on the four-swap deck the objective still scores
+      // Mana Drain higher (the test below), but the first-improvement search
+      // reaches the Case swap first and stops at MAX_SWAPS. A search-order
+      // loss, not a valuation: E1016 records it.
+      expect(swaps).toEqual([
+        'Silundi Vision // Silundi Isle -> Archaeomancer',
+        'Hydro-Channeler -> Archmage of Runes',
+        'Spectral Deluge -> Fierce Guardianship',
+        'Deliberate -> Mystical Tutor',
+        'Silver Myr -> Case of the Ransacked Lab',
+      ]);
+    });
+
+    it('scores Mana Drain over the Case swap on the deck the fifth swap starts from', () => {
+      const ctx = context();
+      const pool = new Map([...FIX.seed, ...FIX.candidates].map((c) => [c.name, c]));
+      const swap = (cards: ScryfallCard[], out: string, inn: string) =>
+        cards.map((c) => (c.name === out ? pool.get(inn)! : c));
+      let cards = FIX.seed;
+      for (const [o, i] of [
+        ['Silundi Vision // Silundi Isle', 'Archaeomancer'],
+        ['Hydro-Channeler', 'Archmage of Runes'],
+        ['Spectral Deluge', 'Fierce Guardianship'],
+        ['Deliberate', 'Mystical Tutor'],
+      ])
+        cards = swap(cards, o, i);
+      const total = (cs: ScryfallCard[]) =>
+        scoreDeck({ commanders: FIX.commanders, cards: cs }, ctx).total;
+      const now = total(cards);
+      const drain = total(swap(cards, 'Cryptic Command', 'Mana Drain')) - now;
+      const casePick = total(swap(cards, 'Silver Myr', 'Case of the Ransacked Lab')) - now;
+      expect(drain).toBeGreaterThan(casePick + 0.2);
     });
 
     it('still seats the combo when no premium answer is there to take the slots', () => {

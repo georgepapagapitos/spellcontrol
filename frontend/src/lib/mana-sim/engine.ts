@@ -167,7 +167,7 @@ function* playGames(
     return id;
   };
   const libraryIds = deck.library.map(idOf);
-  const commanders = deck.commanders;
+  const commanders = [...deck.commanders];
   const opening = options.opening;
   const openingIds = (opening?.hand ?? [])
     .map((n) => idByName.get(n))
@@ -247,8 +247,8 @@ function* playGames(
   if (demandSum > 0) for (let b = 0; b < 6; b++) demand[b] /= demandSum;
 
   const landReach = cards.map((c) => (c.land ? reachOf(c.land) : 0));
-  // Restricted mana: each game picks a reading per card (spend.ts).
-  const rollSpend = createSpendRoll(cards, deck, seed);
+  // Restricted or costly mana: each game picks a reading per card and commander (spend.ts).
+  const rollSpend = createSpendRoll(cards, commanders, deck, seed);
 
   const deckCount = new Int32Array(cards.length);
   for (const id of libraryIds) deckCount[id]++;

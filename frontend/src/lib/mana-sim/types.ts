@@ -197,13 +197,17 @@ export interface ManaCard {
   legendary: boolean;
   /**
    * Mana that carries a spend restriction ("Spend this mana only to cast Myr
-   * spells"). `land`, `ramp` and `ritual` above read the card WITHOUT that
-   * mana; these read it with it, for a game where the deck can spend it.
-   * The engine picks one per game by the restriction's share of the deck
-   * (`spend.ts`). Absent when no mana the card makes is restricted.
+   * spells") or a cost the goldfish can't always pay (Springleaf Drum's other
+   * creature, Cryptex's graveyard). `land`, `ramp` and `ritual` above read the
+   * card WITHOUT that mana; these read it with it, for a game where the deck
+   * can spend and pay for it. The engine picks one per game by the share of
+   * the deck (`sourceShare` in `spend.ts`). Absent when neither applies.
    */
   spend?: {
-    restriction: SpendRestriction;
+    /** The spells the mana pays for; null when it pays for any. */
+    restriction: SpendRestriction | null;
+    /** What the cost needs in play, as the cards that supply it; no filters = unpayable. */
+    needs?: SpendRestriction;
     land: LandFace | null;
     ramp: RampEffect | null;
     ritual: readonly ManaMask[] | null;

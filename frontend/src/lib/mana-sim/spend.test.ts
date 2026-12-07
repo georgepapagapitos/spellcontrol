@@ -131,7 +131,7 @@ describe('unrestricted mana reads exactly as before', () => {
 
 describe('the share of the deck a restriction can pay for', () => {
   const share = (name: string, deck: ManaDeck): number =>
-    spendShare(mana(name).spend!.restriction, deck);
+    spendShare(mana(name).spend!.restriction!, deck);
 
   it('Myr Reservoir in a Krenko goblin deck pays for nothing', () => {
     const deck = deckOf(['Krenko, Mob Boss'], [...GOBLINS, ['Myr Reservoir', 1]]);
@@ -217,7 +217,7 @@ describe('the engine credits restricted mana by its share', () => {
   };
   const LANDS: readonly [string, number] = ['Mountain', 36];
 
-  it('Myr Reservoir in a goblin deck plays as a rock that makes nothing', () => {
+  it('Myr Reservoir in a goblin deck (share 0) plays the same games as the deck with it read as its base', () => {
     const deck = deckOf(
       ['Krenko, Mob Boss'],
       [LANDS, ['Myr Reservoir', 8], ['Goblin Matron', 20], ['Lightning Bolt', 35]]
@@ -225,7 +225,7 @@ describe('the engine credits restricted mana by its share', () => {
     const now = run(deck);
     const noMana = run(swapRead(deck, 'Myr Reservoir', withoutSpend));
     const unrestricted = run(swapRead(deck, 'Myr Reservoir', withSpendableMana));
-    expect(now.mana.average).toEqual(noMana.mana.average);
+    expect(now).toEqual(noMana);
     expect(unrestricted.mana.average[4]).toBeGreaterThan(now.mana.average[4]);
   });
 
@@ -262,9 +262,6 @@ describe('the engine credits restricted mana by its share', () => {
     );
   });
 
-  it('a deck with no restricted mana plays the same games as before', () => {
-    const deck = deckOf(['Krenko, Mob Boss'], [LANDS, ['Sol Ring', 4], ['Goblin Matron', 59]]);
-    const plain = buildManaDeck(deck.commanders, deck.library.map(withoutSpend));
-    expect(run(deck)).toEqual(run(plain));
-  });
+  // A deck with no restricted mana is pinned to main's recorded games in
+  // mana-costs.test.ts.
 });

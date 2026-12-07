@@ -15,9 +15,11 @@
  * Wood Elves, Sakura-Tribe Elder), or a one-shot Treasure maker.
  *
  * Mana with a spend restriction (Myr Reservoir, Ancient Ziggurat, Eldrazi
- * Temple's second {C}) reads as no mana in `land`/`ramp`/`ritual`; `spend`
- * holds the reading with it, and the engine credits it by the share of the
- * deck's spells it can pay for (`spend.ts`).
+ * Temple's second {C}) reads as no mana in `land`/`ramp`/`ritual`, and so does
+ * a nonland ability whose cost asks for more than a goldfish always has
+ * (`costNeed`: Springleaf Drum's other creature, Cryptex's graveyard). `spend`
+ * holds the reading with that mana, and the engine credits it by the share of
+ * the deck that can spend and pay for it (`spend.ts`).
  */
 
 import type { ScryfallCard } from '@/deck-builder/types';
@@ -25,9 +27,10 @@ import { producedManaColors } from '@/lib/deck-analysis/mana-sources';
 import { parseDraw } from './draw';
 import type { SimCard } from './opening-hand-sim';
 import { maskOf, parseManaCost } from './cost';
-import { kindsOf, parseReducers, subtypesOf } from './reducers';
 import { CHOSEN_OTHER_THAN, costMana, unconditionalMana } from './unconditional-mana';
+import { kindsOf, KIND_BITS, parseReducers, subtypesOf } from './reducers';
 import {
+  blankFilter,
   parseSpendRestriction,
   RESTRICTION,
   type SpendFilter,
@@ -104,41 +107,81 @@ interface ManaClause {
   /** Units of "any color" (Gilded Lotus's three). */
   anyCount: number;
   oneShot: boolean;
-  /**
-   * The cost asks for something besides mana, {T}, a sacrifice or life: a
-   * card from the graveyard (Cryptex's collect evidence), another permanent
-   * tapped (Springleaf Drum), a counter removed, a discard.
-   */
-  resource: boolean;
+  /** What the cost asks for beyond what a goldfish always has (`costNeed`). */
+  need: CostNeed;
 }
 
-/** True when an activation cost holds a component other than mana, {T}, a sacrifice or life. */
-function asksForResource(cost: string): boolean {
-  return (
-    cost
-      .replace(/\{[^}]*\}/g, '')
-      .replace(/sacrifice [^,]*/g, '')
-      .replace(/pay \w+ life/g, '')
-      .replace(/[,\s]/g, '') !== ''
-  );
+/**
+ * What a mana ability's cost asks for beyond mana, {T}, a sacrifice, life and
+ * the card itself. Main's reading is kept for anything a goldfish can always
+ * pay; only a resource it can't count on changes the card.
+ * - `'free'`: read as it always was. Milling a card, exerting or exiling the
+ *   card itself, removing the card's own counters (Channeler Initiate, the
+ *   Mana Batteries), tapping any untapped permanent (a land always is: Gene
+ *   Pollinator), and any wording not listed below.
+ * - filters: another untapped permanent of that kind to tap (Springleaf
+ *   Drum's creature, Citanul Stalwart's artifact or creature), credited by
+ *   the deck's share of such cards, the way restricted mana is (`spend.ts`).
+ * - `'never'`: what an early goldfish turn doesn't have or can't spare: cards
+ *   in the graveyard (collect evidence, forage, exiling from the graveyard),
+ *   a discard, counters the card doesn't put on itself. No mana.
+ */
+type CostNeed = 'free' | 'never' | SpendFilter[];
+
+const TAP_KINDS: Record<string, number> = {
+  creature: KIND_BITS.creature,
+  artifact: KIND_BITS.artifact,
+};
+
+/** `cost` is one mana ability's cost; `self` matches the card's name for itself (`selfSubject`). */
+function costNeed(cost: string, self: string): CostNeed {
+  const parts = cost
+    .replace(/\{[^}]*\}/g, '')
+    .replace(/sacrifice [^,]*/g, '')
+    .replace(/pay \w+ life/g, '')
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const ownCounters = new RegExp(` from ${self}$`);
+  let need: CostNeed = 'free';
+  for (const part of parts) {
+    const tap = /^tap an(?:other)? untapped (.+?) you control$/.exec(part);
+    const kinds = tap ? tap[1].split(' or ').map((w) => TAP_KINDS[w]) : [];
+    if (kinds.length > 0 && kinds.every(Boolean)) {
+      if (need === 'free') need = [];
+      if (need !== 'never') need.push(...kinds.map((k) => ({ ...blankFilter(), kinds: k })));
+    } else if (
+      /^(?:collect evidence|forage|discard)\b|^exile .* from your graveyard$/.test(part) ||
+      (/^remove .* counters? from /.test(part) && !ownCounters.test(part))
+    ) {
+      need = 'never';
+    }
+  }
+  return need;
 }
 
-/** The mana abilities of a normalized text that cost {T} and no colored mana. */
-function manaClauses(text: string): ManaClause[] {
+/**
+ * The mana abilities of a normalized text that cost {T} and no colored mana.
+ * `self` matches the card's own name in its costs.
+ */
+function manaClauses(text: string, self = selfSubject([])): ManaClause[] {
   const out: ManaClause[] = [];
   for (const line of text.split('\n')) {
-    for (const [, cost, effect] of line.matchAll(/([^:.]*):\s*adds?\s([^.]*)/g)) {
+    for (const [, written, effect] of line.matchAll(/([^:.]*):\s*adds?\s([^.]*)/g)) {
+      // An ability word or flavor word before the cost ("Metalcraft — {T}")
+      // labels the ability; it is not part of the cost.
+      const cost = written.replace(/^[^{]*—\s*/, '');
       if (!cost.includes('{t}')) continue;
       const generic = costMana(cost);
       if (generic < 0) continue;
       const oneShot = /sacrifice/.test(cost);
-      const resource = asksForResource(cost);
+      const need = costNeed(cost, self);
       const any = effect.match(
         /(\w+) mana (?:of any (?:one )?colou?r|in any combination of colou?rs|of the chosen colou?r)/
       );
       if (any) {
         const k = countWord(any[1]);
-        out.push({ net: k - generic, symbols: [], anyCount: k, oneShot, resource });
+        out.push({ net: k - generic, symbols: [], anyCount: k, oneShot, need });
         continue;
       }
       const syms = [...effect.split(' for each')[0].matchAll(/\{([wubrgc])\}/g)].map(([, s]) =>
@@ -155,7 +198,7 @@ function manaClauses(text: string): ManaClause[] {
         symbols: choice ? [] : syms,
         anyCount: 0,
         oneShot,
-        resource,
+        need,
       });
     }
   }
@@ -351,8 +394,31 @@ function landFaceOf(
   };
 }
 
+/** The card naming itself: "this artifact", its name, a legend's short name ("Rasputin"). */
+const ownName = (card: ScryfallCard, face: Face): string =>
+  selfSubject([face.name, card.name, card.name.split(',')[0]]);
+
+/**
+ * What the face's mana abilities need beyond a goldfish's reach (`costNeed`),
+ * joined: null when none needs anything, no filters when one can't be paid.
+ */
+function needsOf(card: ScryfallCard, face: Face): SpendRestriction | null {
+  let filters: SpendFilter[] | null = null;
+  for (const c of manaClauses(normalise(face.text), ownName(card, face))) {
+    if (c.need === 'free') continue;
+    if (c.need === 'never') return { filters: [] };
+    (filters ??= []).push(...c.need);
+  }
+  return filters ? { filters } : null;
+}
+
 /** The ramp a nonland face provides when cast, or null. */
-function rampOf(card: ScryfallCard, face: Face, identity: ManaMask): RampEffect | null {
+function rampOf(
+  card: ScryfallCard,
+  face: Face,
+  identity: ManaMask,
+  withNeeds: boolean
+): RampEffect | null {
   const text = normalise(face.text);
   const typeLine = face.typeLine.toLowerCase();
   const spell = /\b(instant|sorcery)\b/.test(typeLine);
@@ -384,13 +450,17 @@ function rampOf(card: ScryfallCard, face: Face, identity: ManaMask): RampEffect 
   if (spell) return null;
   // A Signet is one unit of its two colors (its {1} filter is not modeled),
   // slightly generous. Restricted mana ("Spend this mana only to cast…") is
-  // read by `classifyManaCard`, which reads the card with and without it.
-  // ponytail: an ability that asks for a resource the goldfish doesn't track
-  // (Cryptex's collect evidence, Springleaf Drum's other creature, a charge
-  // counter) makes no mana here: a graveyard is empty early, tapping a
-  // creature for mana nets nothing, and counters run out. Model the resource
-  // if a deck leans on such a rock.
-  const clauses = manaClauses(text).filter((c) => !c.resource);
+  // read by `classifyManaCard`, which reads the card with and without it, and
+  // so is an ability whose cost asks for more than a goldfish always has
+  // (`costNeed`): `withNeeds` false leaves those abilities out.
+  // ponytail: a cost's resource is a share or nothing, never tracked. Tapping
+  // another creature is credited by the deck's creature share (a creature in
+  // play, not one in the deck, is what pays it); a graveyard, a discard or
+  // someone else's counters read as unpayable, though a late game pays them.
+  // Model the board and graveyard per turn if a deck leans on such a rock.
+  const clauses = manaClauses(text, ownName(card, face)).filter(
+    (c) => withNeeds || c.need === 'free'
+  );
   if (!clauses.some((c) => c.net > 0)) return null;
   const identitySet = new Set(['W', 'U', 'B', 'R', 'G'].filter((_, i) => identity & (1 << i)));
   const produced = maskOf(producedManaColors({ ...card, oracle_text: face.text }, identitySet));
@@ -443,7 +513,12 @@ interface ManaReading {
 }
 
 /** The mana a card makes: its land face, its ramp when cast, its ritual. */
-function manaOf(card: ScryfallCard, identity: ManaMask, cost: ManaCost | null): ManaReading {
+function manaOf(
+  card: ScryfallCard,
+  identity: ManaMask,
+  cost: ManaCost | null,
+  withNeeds: boolean
+): ManaReading {
   const [front, back] = facesOf(card);
   const landCard = isLandType(front.typeLine);
   const mdfc =
@@ -460,7 +535,7 @@ function manaOf(card: ScryfallCard, identity: ManaMask, cost: ManaCost | null): 
   return {
     land,
     mdfc,
-    ramp: landCard ? null : rampOf(card, front, identity),
+    ramp: landCard ? null : rampOf(card, front, identity, withNeeds),
     ritual: landCard ? null : ritualOf(front, cost),
   };
 }
@@ -526,21 +601,30 @@ export function classifyManaCard(
   const front = faces[0];
   const landCard = isLandType(front.typeLine);
   const cost = landCard ? null : parseManaCost(front.cost);
-  // The full reading, restricted mana included: what the card makes in a
-  // deck that can spend all of it, and what its role label reads.
-  const full = manaOf(card, identity, cost);
+  // The full reading, restricted mana and costly abilities included: what the
+  // card makes in a deck that can spend and pay for all of it, and what its
+  // role label reads.
+  const full = manaOf(card, identity, cost, true);
   const typeForKeep = (card.type_line ?? front.typeLine).toLowerCase();
   const role = opts.roleOf ? opts.roleOf(card.name) : full.ramp ? 'ramp' : null;
-  // Restricted mana reads as no mana; `spend` carries the full reading for
-  // the engine to use in the share of games the deck can spend it.
+  // Restricted mana and abilities whose cost needs more than a goldfish has
+  // read as no mana; `spend` carries the full reading for the engine to use
+  // in the share of games the deck can spend and pay for it.
   const restriction = spendRestrictionOf(faces);
+  const needs = landCard ? null : needsOf(card, front);
   let mana = full;
   let spend: ManaCard['spend'];
-  if (restriction) {
-    const base = manaOf(withoutRestrictedMana(card), identity, cost);
+  if (restriction || needs) {
+    const base = manaOf(restriction ? withoutRestrictedMana(card) : card, identity, cost, false);
     if (JSON.stringify(base) !== JSON.stringify(full)) {
       mana = base;
-      spend = { restriction, land: full.land, ramp: full.ramp, ritual: full.ritual };
+      spend = {
+        restriction,
+        ...(needs ? { needs } : {}),
+        land: full.land,
+        ramp: full.ramp,
+        ritual: full.ritual,
+      };
     }
   }
   return {

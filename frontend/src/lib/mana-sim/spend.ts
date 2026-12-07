@@ -11,6 +11,10 @@
  * here, and a wording this reader doesn't know pays for nothing too. Both read
  * low on purpose: an unread restriction must never read as free mana.
  *
+ * The same share credits a cost the goldfish can't always pay (`costNeed` in
+ * classify.ts): tapping another creature reads as the deck's share of
+ * creatures, an unpayable cost as 0 (`sourceShare`).
+ *
  * ponytail: a share, not a payment rule. The engine pays costs from a pool of
  * interchangeable color masks and measures castability per distinct cost, so a
  * restricted unit can't follow the one spell it may pay for; each game the
@@ -70,7 +74,8 @@ const COLOR_WORDS: Record<string, string> = {
   green: 'G',
 };
 
-const blank = (): SpendFilter => ({
+/** A filter with nothing set: any spell. */
+export const blankFilter = (): SpendFilter => ({
   kinds: 0,
   notKinds: 0,
   colors: 0,
@@ -88,7 +93,7 @@ const blank = (): SpendFilter => ({
 
 /** One "colorless eldrazi" / "dragon creature" / "noncreature" phrase before "spell". */
 function itemFilter(item: string, extra: Partial<SpendFilter>): SpendFilter {
-  const f: SpendFilter = { ...blank(), ...extra };
+  const f: SpendFilter = { ...blankFilter(), ...extra };
   const tribes: string[] = [];
   for (const w of item.split(/\s+/).filter(Boolean)) {
     const non = /^non-?(\w+)$/.exec(w);
@@ -117,7 +122,7 @@ const SUFFIXES: ReadonlyArray<[RegExp, (m: RegExpMatchArray) => Partial<SpendFil
 /** The filters of a "cast …" alternative: "an instant or sorcery spell", "Myr spells". */
 function castFilters(part: string): SpendFilter[] {
   if (/^(?:your commander|a commander spell|commander spells)\b/.test(part)) {
-    return [{ ...blank(), commander: true }];
+    return [{ ...blankFilter(), commander: true }];
   }
   const out: SpendFilter[] = [];
   // "Or greater" would otherwise split as an alternative.
@@ -167,7 +172,7 @@ export function parseSpendRestriction(text: string): SpendRestriction | null {
   if (only) {
     const body = only[1].trim();
     const xOnly = /^on costs that contain \{x\}/.test(body);
-    if (xOnly) return { filters: [{ ...blank(), xCost: true }] };
+    if (xOnly) return { filters: [{ ...blankFilter(), xCost: true }] };
     const filters: SpendFilter[] = [];
     for (const alt of body.split(ALTERNATIVES)) {
       const cast = /^(?:to\s+)?cast\s+(.*)$/.exec(alt.trim());
@@ -183,7 +188,7 @@ export function parseSpendRestriction(text: string): SpendRestriction | null {
   );
   if (not && not[1] in KIND_BITS) {
     return {
-      filters: [{ ...blank(), kinds: KIND_BITS[not[1] as keyof typeof KIND_BITS] }],
+      filters: [{ ...blankFilter(), kinds: KIND_BITS[not[1] as keyof typeof KIND_BITS] }],
     };
   }
   // ponytail: "can't be spent to cast spells (from your hand)" and "can't be
@@ -230,9 +235,17 @@ function matches(
  * library spells one per copy, each commander counted twice (it is always in
  * reach, as the engine's color demand counts it). A chosen type or color
  * takes the deck's best choice.
+ *
+ * Mana only for your commander is the exception: it pays for one card, but a
+ * card the goldfish casts in every game, so it reads as usable in every game
+ * the deck has a commander to cast (share 1), not as that card's 2 of N+2.
+ * ponytail: it overstates the turns after the commander resolves, when the
+ * mana has nothing left to pay for; count those turns per game if a deck
+ * leans on commander-only mana.
  */
 export function spendShare(r: SpendRestriction, deck: ManaDeck): number {
   if (r.filters.length === 0) return 0;
+  if (r.filters.some((f) => f.commander) && deck.commanders.some((c) => c.cost)) return 1;
   const spells: Array<{ c: ManaCard; w: number; cmd: boolean }> = [];
   for (const c of deck.library) if (c.cost && !c.landCard) spells.push({ c, w: 1, cmd: false });
   for (const c of deck.commanders) if (c.cost) spells.push({ c, w: 2, cmd: true });
@@ -258,13 +271,25 @@ export function spendShare(r: SpendRestriction, deck: ManaDeck): number {
 }
 
 /**
+ * The share of games a card's `spend` reading holds in this deck: the share
+ * of spells its mana can pay for, times the share of cards that pay its cost
+ * (another creature to tap: the deck's creatures, read like a restriction's
+ * spells). A cost with no filters can't be paid: 0.
+ */
+export function sourceShare(spend: NonNullable<ManaCard['spend']>, deck: ManaDeck): number {
+  const pays = spend.restriction ? spendShare(spend.restriction, deck) : 1;
+  return spend.needs ? pays * spendShare(spend.needs, deck) : pays;
+}
+
+/**
  * How much of a card's ramp this deck can use: 1 for any card whose ramp
- * needs no restricted mana, else the restriction's share. For counting a card
- * toward the ramp role (the objective's roles term).
+ * needs no restricted or costly mana, else that mana's share (`sourceShare`),
+ * the same share the engine plays it at. For counting a card toward the ramp
+ * role (the objective's roles term).
  */
 export function rampShare(card: ManaCard, deck: ManaDeck): number {
   if (!card.spend || card.ramp || !card.spend.ramp) return 1;
-  return spendShare(card.spend.restriction, deck);
+  return sourceShare(card.spend, deck);
 }
 
 /** FNV-1a of a card name: the salt of its own per-game stream. */
@@ -275,38 +300,44 @@ function nameHash(name: string): number {
 }
 
 /**
- * The engine's per-game pick for restricted mana. Each game a restricted
- * card reads as making its mana with probability equal to its share of the
- * deck (`spendShare`), and as making none otherwise: the returned function
- * writes that reading into `cards` (the engine's card table, by id) and
- * returns the ids it wrote. The draw comes from a stream keyed by the game
- * and the card's name, never the game's shuffle stream, so a deck with no
- * restricted mana plays exactly the games it always did and two decks a swap
- * apart agree on every other card.
+ * The engine's per-game pick for restricted or costly mana. Each game such a
+ * card reads as making that mana with probability equal to its share of the
+ * deck (`sourceShare`), and as making none otherwise: the returned function
+ * writes that reading into `cards` (the engine's card table, by id) and into
+ * `commanders` (the engine's own copy, by seat), and returns the card ids it
+ * wrote. The draw comes from a stream keyed by the game and the card's name,
+ * never the game's shuffle stream, so a deck with none of this mana plays
+ * exactly the games it always did and two decks a swap apart agree on every
+ * other card.
  */
 export function createSpendRoll(
   cards: ManaCard[],
+  commanders: ManaCard[],
   deck: ManaDeck,
   seed: number
 ): (game: number) => number[] {
-  const restricted = cards.flatMap((c, id) =>
-    c.spend
-      ? [
-          {
-            id,
-            base: c,
-            usable: withSpendableMana(c),
-            share: spendShare(c.spend.restriction, deck),
-            salt: nameHash(c.name),
-          },
-        ]
-      : []
-  );
-  const ids = restricted.map((r) => r.id);
+  const rolled = (table: ManaCard[]) =>
+    table.flatMap((c, id) =>
+      c.spend
+        ? [
+            {
+              table,
+              id,
+              base: c,
+              usable: withSpendableMana(c),
+              share: sourceShare(c.spend, deck),
+              salt: nameHash(c.name),
+            },
+          ]
+        : []
+    );
+  const fromCards = rolled(cards);
+  const all = [...fromCards, ...rolled(commanders)];
+  const ids = fromCards.map((r) => r.id);
   return (game) => {
-    for (const r of restricted) {
+    for (const r of all) {
       const spendable = mulberry32((gameSeed(seed, game) ^ r.salt) >>> 0)() < r.share;
-      cards[r.id] = spendable ? r.usable : r.base;
+      r.table[r.id] = spendable ? r.usable : r.base;
     }
     return ids;
   };
