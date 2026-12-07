@@ -6,8 +6,10 @@ import fs from 'fs';
 import type { ScryfallCard, Ruling } from './types';
 import { normalizeCardImages } from './scryfall-images';
 import {
+  cardFactsSql,
   cardKeySql,
   colorIdentityMask,
+  LEGALITY_ORDER,
   nameKey,
   runCardSearch,
   searchDoc,
@@ -21,13 +23,17 @@ const TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const REPAIR_BATCH_SIZE = 2000;
 /** How long an unavailable search waits before it tries to set the index up again. */
 const SEARCH_RETRY_MS = 60_000;
-/** The card_search_map columns added after the map first shipped (E1133), with their types. */
+/** The card_search_map columns added after the map first shipped (E1133, E1136), with their types. */
 const MAP_COLUMNS: ReadonlyArray<[string, string]> = [
   ['name_fold', 'TEXT'],
   ['oracle_key', 'TEXT'],
   ['ci_mask', 'INTEGER'],
   ['commander_legal', 'INTEGER'],
   ['type_line', 'TEXT'],
+  ['cached_at', 'INTEGER'],
+  ['legal_mask', 'INTEGER'],
+  ['price_usd', 'REAL'],
+  ['price_eur', 'REAL'],
 ];
 /** Rows per backfill page — bounds both heap and WAL growth. ~22MB of JSON. */
 const BACKFILL_PAGE_SIZE = 5000;
@@ -167,8 +173,10 @@ export class ScryfallCache {
       // The map also carries, per live row, what a search filters and groups
       // on, so ranking never reads the index's content rows (E1133): the folded
       // name, the card key, the color identity, the Commander bit and the type
-      // line. Being the record of which rows are live, it also lets a search
-      // skip rows it does not point to.
+      // line. And so it never reads a card's JSON (E1136): the printing's
+      // legality bits, its USD and EUR prices, and its card row's cached_at,
+      // written with the card row. Being the record of which rows are live, it
+      // also lets a search skip rows it does not point to.
       this.db.exec(`
         CREATE TABLE IF NOT EXISTS card_search_map (
           scryfall_id TEXT PRIMARY KEY,
@@ -177,7 +185,15 @@ export class ScryfallCache {
           oracle_key TEXT,
           ci_mask INTEGER,
           commander_legal INTEGER,
-          type_line TEXT
+          type_line TEXT,
+          cached_at INTEGER,
+          legal_mask INTEGER,
+          price_usd REAL,
+          price_eur REAL
+        );
+        CREATE TABLE IF NOT EXISTS card_search_meta (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL
         );
       `);
       // A map created before E1133 lacks the newer columns. Added in one write
@@ -196,10 +212,13 @@ export class ScryfallCache {
       this.searchRowidStmt = this.db.prepare(
         'SELECT rid FROM card_search_map WHERE scryfall_id = ?'
       );
+      // `@facts` is the card's legalities and prices as JSON, read by the same
+      // expressions the upgrade runs over a stored card (cardFactsSql).
       this.searchMapSetStmt = this.db.prepare(
         `INSERT OR REPLACE INTO card_search_map
-           (scryfall_id, rid, name_fold, oracle_key, ci_mask, commander_legal, type_line)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`
+           (scryfall_id, rid, name_fold, oracle_key, ci_mask, commander_legal, type_line,
+            cached_at, legal_mask, price_usd, price_eur)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ${cardFactsSql('@facts')})`
       );
       this.searchMapDeleteStmt = this.db.prepare(
         'DELETE FROM card_search_map WHERE scryfall_id = ?'
@@ -208,13 +227,20 @@ export class ScryfallCache {
 
       // One write transaction: an interrupted fill leaves the rows unfilled, and
       // the next open (or the next search, see searchCards) fills them.
-      this.db.transaction(() => this.fillSearchMap()).immediate();
+      this.db
+        .transaction(() => {
+          this.fillSearchMap();
+          this.fillMapFacts();
+        })
+        .immediate();
       // The rank stage joins the map by rowid and filters on these columns, so
       // the index covers them: one seek per matched printing, no table read.
-      // The old rowid-only and name indexes are superseded.
+      // The old rowid-only, name and pre-E1136 rank indexes are superseded.
       this.db.exec(`
-        CREATE INDEX IF NOT EXISTS idx_card_search_map_rank
-          ON card_search_map(rid, oracle_key, ci_mask, commander_legal, name_fold, type_line);
+        CREATE INDEX IF NOT EXISTS idx_card_search_map_cover
+          ON card_search_map(rid, oracle_key, ci_mask, commander_legal, name_fold, type_line,
+                             legal_mask, cached_at, price_usd, price_eur);
+        DROP INDEX IF EXISTS idx_card_search_map_rank;
         DROP INDEX IF EXISTS idx_card_search_map_rid;
         DROP INDEX IF EXISTS idx_card_search_map_name;
       `);
@@ -248,7 +274,7 @@ export class ScryfallCache {
       // `scryfall_id` is the PK. One transaction per page also bounds WAL
       // growth, which matters on a 1GB volume.
       const page = this.db.prepare(
-        'SELECT scryfall_id, data FROM cards WHERE scryfall_id > ? ORDER BY scryfall_id LIMIT ?'
+        'SELECT scryfall_id, data, cached_at FROM cards WHERE scryfall_id > ? ORDER BY scryfall_id LIMIT ?'
       );
       //
       // The first page also CLAIMS the backfill: it re-checks that the index is
@@ -262,7 +288,7 @@ export class ScryfallCache {
       // through reindexCard, not indexCard, so a card the bulk ingest wrote
       // meanwhile is replaced rather than indexed twice.
       const indexPage = this.db.transaction(
-        (items: Array<{ data: string }>, first: boolean): boolean => {
+        (items: Array<{ data: string; cached_at: number }>, first: boolean): boolean => {
           if (first) {
             if (this.db.prepare('SELECT 1 FROM card_search LIMIT 1').get()) return false;
             // Map entries into an empty index are stale (the table was
@@ -271,7 +297,7 @@ export class ScryfallCache {
           }
           for (const row of items) {
             try {
-              this.reindexCard(JSON.parse(row.data) as ScryfallCard);
+              this.reindexCard(JSON.parse(row.data) as ScryfallCard, row.cached_at);
             } catch {
               // A single unparseable blob shouldn't abort the whole backfill.
             }
@@ -286,6 +312,7 @@ export class ScryfallCache {
         const rows = page.all(after, BACKFILL_PAGE_SIZE) as Array<{
           scryfall_id: string;
           data: string;
+          cached_at: number;
         }>;
         if (rows.length === 0) break;
         if (!indexPage.immediate(rows, count === 0)) {
@@ -367,14 +394,14 @@ export class ScryfallCache {
       )
       .pluck()
       .all() as string[];
-    const data = this.db.prepare('SELECT data FROM cards WHERE scryfall_id = ?').pluck();
+    const data = this.db.prepare('SELECT data, cached_at FROM cards WHERE scryfall_id = ?');
     let unparseable = 0;
     for (const id of stale) {
-      const json = data.get(id) as string | undefined;
-      if (!json) continue;
+      const row = data.get(id) as { data: string; cached_at: number } | undefined;
+      if (!row) continue;
       let card: ScryfallCard;
       try {
-        card = JSON.parse(json) as ScryfallCard;
+        card = JSON.parse(row.data) as ScryfallCard;
       } catch {
         // One unreadable blob must not roll the whole upgrade back: search
         // would stay unavailable and every retry would redo it. Its old row
@@ -385,7 +412,7 @@ export class ScryfallCache {
         this.searchMapDeleteStmt?.run(id);
         continue;
       }
-      this.reindexCard(card);
+      this.reindexCard(card, row.cached_at);
     }
     if (unparseable > 0)
       logger.warn(
@@ -397,12 +424,68 @@ export class ScryfallCache {
   }
 
   /**
+   * Fill the map's legality, price and cached_at columns (E1136) on rows
+   * written before them, inside the caller's write transaction. One pass over
+   * the stored cards, in SQL, with the expressions the write path uses
+   * (cardFactsSql); the index's own rows are not touched. A row whose card is
+   * gone or no longer parses gets no legality and no cached_at, which keeps it
+   * out of every legality or price filter (a ceiling nobody can check is not a
+   * ceiling) and in every other search. Every later open finds no unfilled row
+   * (a scan of the small map).
+   *
+   * The masks' bit order is recorded in card_search_meta. Masks built with a
+   * different order (a format added to or moved in LEGALITY_ORDER, or a cache
+   * from before the record) would answer for the wrong format, so they are
+   * cleared here and refilled with the rest.
+   */
+  private fillMapFacts(): void {
+    const order = LEGALITY_ORDER.join(',');
+    const built = this.db
+      .prepare("SELECT value FROM card_search_meta WHERE key = 'legality_order'")
+      .pluck()
+      .get();
+    if (built !== order) {
+      this.db.prepare('UPDATE card_search_map SET legal_mask = NULL').run();
+      this.db
+        .prepare(
+          "INSERT OR REPLACE INTO card_search_meta (key, value) VALUES ('legality_order', ?)"
+        )
+        .run(order);
+    }
+    const unfilled = this.db
+      .prepare('SELECT EXISTS (SELECT 1 FROM card_search_map WHERE legal_mask IS NULL)')
+      .pluck()
+      .get();
+    if (!unfilled) return;
+    const started = Date.now();
+    // json_valid first: json_extract throws on a malformed blob, and one must
+    // not roll the whole upgrade back.
+    const filled = this.db
+      .prepare(
+        `UPDATE card_search_map
+            SET (legal_mask, price_usd, price_eur) = (${cardFactsSql('c.data')}),
+                cached_at = c.cached_at
+           FROM cards AS c
+          WHERE c.scryfall_id = card_search_map.scryfall_id
+            AND card_search_map.legal_mask IS NULL AND json_valid(c.data)`
+      )
+      .run().changes;
+    const unreadable = this.db
+      .prepare('UPDATE card_search_map SET legal_mask = 0 WHERE legal_mask IS NULL')
+      .run().changes;
+    logger.info(
+      `[cache] filled card_search map legality and prices: ${filled} rows, ${unreadable} with no readable card, in ${Date.now() - started}ms`
+    );
+  }
+
+  /**
    * Index one printing. Shared by the backfill and `setMany` so the flattening
    * rules live in exactly one place — the reason this is TypeScript rather than
    * a SQLite trigger over `json_extract`, which would have been a second
-   * implementation of the same transform, free to drift.
+   * implementation of the same transform, free to drift. `cachedAt` is the
+   * card row's own stamp, which a price ceiling reads off the map.
    */
-  private indexCard(card: ScryfallCard): boolean {
+  private indexCard(card: ScryfallCard, cachedAt: number): boolean {
     if (!this.searchInsertStmt) return false;
     // Multi-face layouts carry their rules text per face, so a search for a back
     // face's ability would miss the card entirely if we only read the top level.
@@ -430,7 +513,9 @@ export class ScryfallCache {
       doc.oracleId || card.id,
       ciMask,
       commander,
-      doc.typeLine
+      doc.typeLine,
+      cachedAt,
+      { facts: JSON.stringify({ legalities: card.legalities, prices: card.prices }) }
     );
     return true;
   }
@@ -751,7 +836,7 @@ export class ScryfallCache {
           // Keep the oracle-text index in step with the rows it indexes. Cheap
           // (~80k rows/sec measured), and without it a newly-cached set stays
           // invisible to card search until someone rebuilds the index.
-          this.reindexCard(card);
+          this.reindexCard(card, now);
         }
       });
       insert(cards);
@@ -765,13 +850,13 @@ export class ScryfallCache {
    * upsert, so the old row is deleted first — otherwise re-caching a card (which
    * the price refresh does routinely) would accumulate duplicate index rows.
    */
-  private reindexCard(card: ScryfallCard): void {
+  private reindexCard(card: ScryfallCard, cachedAt: number): void {
     if (!this.searchDeleteStmt || !this.searchRowidStmt) return;
     const existing = this.searchRowidStmt.get(card.id) as { rid: number } | undefined;
     if (existing) this.searchDeleteStmt.run(existing.rid);
     // A card with no text left to index loses its map entry with its row: a
     // stale entry would read as live to repairSearchIndex's count.
-    if (!this.indexCard(card) && existing) this.searchMapDeleteStmt?.run(card.id);
+    if (!this.indexCard(card, cachedAt) && existing) this.searchMapDeleteStmt?.run(card.id);
   }
 
   /**

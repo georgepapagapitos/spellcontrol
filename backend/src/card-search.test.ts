@@ -4,7 +4,14 @@ import path from 'path';
 import fs from 'fs';
 import Database from 'better-sqlite3';
 import { ScryfallCache } from './cache';
-import { colorIdentityMask, searchDoc, toMatchExpression } from './card-search';
+import {
+  colorIdentityMask,
+  LEGALITY_KEYS,
+  searchDoc,
+  toMatchExpression,
+  type CardSearchOptions,
+} from './card-search';
+import { logger } from './logger';
 import type { ScryfallCard } from './types';
 
 function card(overrides: Partial<ScryfallCard> & { id: string; name: string }): ScryfallCard {
@@ -277,22 +284,25 @@ describe('searchCards', () => {
         oracle_text: 'Destroy target artifact.',
         prices: { usd: '3.00' },
       }),
-      card({
-        id: 'id-stale',
-        name: 'Stale Crush',
-        oracle_id: 'o-stale',
-        type_line: 'Sorcery',
-        oracle_text: 'Destroy target artifact.',
-        prices: { usd: '1.00' },
-      }),
     ]);
-    // A price older than the ingest window is not a price.
-    const db = new Database(path.join(dir, 'cards.db'));
-    db.prepare('UPDATE cards SET cached_at = ? WHERE scryfall_id = ?').run(
-      Date.now() - 30 * 24 * 60 * 60 * 1000,
-      'id-stale'
-    );
-    db.close();
+    // A price older than the ingest window is not a price. Cached 30 days ago
+    // through the write path, which stamps the card row and its map entry.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(Date.now() - 30 * 24 * 60 * 60 * 1000);
+      cache.setMany([
+        card({
+          id: 'id-stale',
+          name: 'Stale Crush',
+          oracle_id: 'o-stale',
+          type_line: 'Sorcery',
+          oracle_text: 'Destroy target artifact.',
+          prices: { usd: '1.00' },
+        }),
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
 
     const names = cache
       .searchCards({ query: 'destroy target artifact', maxPrice: { amount: 5, currency: 'usd' } })
@@ -936,6 +946,272 @@ describe('card_search map upgrade (E1133)', () => {
       ]);
     } finally {
       vi.useRealTimers();
+    }
+  });
+});
+
+describe('legality and price filters off the map (E1136)', () => {
+  // A legality key or a price ceiling used to read every matching card's
+  // stored JSON, card by card, which blocked the event loop for seconds when
+  // the filter rejected nearly every match. The map now carries each
+  // printing's legality bits, prices and cached_at, written with its card row.
+  const names = (o: Omit<CardSearchOptions, 'query'>, query = 'destroy target artifact') =>
+    cache.searchCards({ query, limit: 100, ...o }).map((r) => r.name);
+  const modern = { legalityKey: 'modern' };
+  const underFive = { maxPrice: { amount: 5, currency: 'usd' as const } };
+  const crush = (extra: Partial<ScryfallCard>) =>
+    card({
+      id: 'id-crush',
+      name: 'Crush',
+      oracle_id: 'o-crush',
+      type_line: 'Sorcery',
+      oracle_text: 'Destroy target artifact.',
+      ...extra,
+    });
+
+  /** Cached `days` ago through the write path, which stamps the card row and its map entry. */
+  function cacheAt(days: number, cards: ScryfallCard[]) {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(Date.now() - days * 24 * 60 * 60 * 1000);
+      cache.setMany(cards);
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  /** Put the map back in the shape production has before E1136: E1133's columns and index. */
+  function productionMap(): Database.Database {
+    cache.close();
+    const raw = new Database(path.join(dir, 'cards.db'));
+    raw.exec(`
+      DROP INDEX idx_card_search_map_cover;
+      DROP TABLE IF EXISTS card_search_meta;
+      ALTER TABLE card_search_map DROP COLUMN cached_at;
+      ALTER TABLE card_search_map DROP COLUMN legal_mask;
+      ALTER TABLE card_search_map DROP COLUMN price_usd;
+      ALTER TABLE card_search_map DROP COLUMN price_eur;
+      CREATE INDEX idx_card_search_map_rank
+        ON card_search_map(rid, oracle_key, ci_mask, commander_legal, name_fold, type_line);
+    `);
+    return raw;
+  }
+
+  it('follows a ban and an unban when a card is re-fetched', () => {
+    cache.setMany([crush({ legalities: { commander: 'legal', modern: 'legal' } })]);
+    expect(names(modern)).toEqual(['Crush']);
+    cache.setMany([crush({ legalities: { commander: 'legal', modern: 'banned' } })]);
+    expect(names(modern)).toEqual([]);
+    expect(names({ legalityKey: 'commander' })).toEqual(['Crush']);
+    cache.setMany([crush({ legalities: { commander: 'banned', modern: 'legal' } })]);
+    expect(names(modern)).toEqual(['Crush']);
+    expect(names({ legalityKey: 'commander' })).toEqual([]);
+  });
+
+  it('follows a price change when a card is re-fetched', () => {
+    cache.setMany([crush({ prices: { usd: '20.00', eur: '1.00' } })]);
+    expect(names(underFive)).toEqual([]);
+    expect(names({ maxPrice: { amount: 5, currency: 'eur' } })).toEqual(['Crush']);
+    cache.setMany([crush({ prices: { usd: '4.00', eur: '9.00' } })]);
+    expect(names(underFive)).toEqual(['Crush']);
+    expect(names({ maxPrice: { amount: 5, currency: 'eur' } })).toEqual([]);
+    // A price the dump no longer carries is no price.
+    cache.setMany([crush({ prices: { usd: null, eur: '' } })]);
+    expect(names(underFive)).toEqual([]);
+    expect(names({ maxPrice: { amount: 5, currency: 'eur' } })).toEqual([]);
+    // A stale price is no price, and a fresh re-fetch of it counts again.
+    cacheAt(30, [crush({ prices: { usd: '1.00' } })]);
+    expect(names(underFive)).toEqual([]);
+    cache.setMany([crush({ prices: { usd: '1.00' } })]);
+    expect(names(underFive)).toEqual(['Crush']);
+  });
+
+  it('finds a card whose only affordable printing ranks last, in the place of its best printing', () => {
+    // Ranked for "alpha": Twice's $20 printing, then Mid ($0.50), then 300 $20
+    // cards, then Twice's $0.50 printing. A card takes the place of its best
+    // printing of any price, as it did when its JSON was read.
+    const cards = [
+      card({
+        id: 'id-twice-a',
+        name: 'Twice',
+        oracle_id: 'o-twice',
+        oracle_text: 'Alpha alpha alpha.',
+        prices: { usd: '20.00' },
+      }),
+      card({
+        id: 'id-mid',
+        name: 'Mid',
+        oracle_id: 'o-mid',
+        oracle_text: 'Alpha alpha.',
+        prices: { usd: '0.50' },
+      }),
+      ...Array.from({ length: 300 }, (_, i) =>
+        card({
+          id: `id-fill-${i}`,
+          name: `Fill ${i}`,
+          oracle_id: `o-fill-${i}`,
+          oracle_text: 'Alpha, then beta gamma.',
+          prices: { usd: '20.00' },
+        })
+      ),
+      card({
+        id: 'id-twice-b',
+        name: 'Twice',
+        oracle_id: 'o-twice',
+        set: 'tsb',
+        oracle_text:
+          'Alpha. Then return each card from every graveyard to its owner hand, shuffle each library, and each player draws seven cards.',
+        prices: { usd: '0.50' },
+      }),
+    ];
+    cache.setMany(cards);
+    expect(names({ limit: 2 }, 'alpha')).toEqual(['Twice', 'Mid']);
+    expect(names({ maxPrice: { amount: 1, currency: 'usd' } }, 'alpha')).toEqual(['Twice', 'Mid']);
+  });
+
+  it('answers legality and price from the map, never from the stored card JSON', () => {
+    cache.setMany([
+      crush({ legalities: { commander: 'legal', modern: 'legal' }, prices: { usd: '1.00' } }),
+      card({
+        id: 'id-dear',
+        name: 'Dear Crush',
+        oracle_id: 'o-dear',
+        oracle_text: 'Destroy target artifact.',
+        prices: { usd: '9.00' },
+      }),
+    ]);
+    // Unreadable JSON would throw on any read of it, so a search that still
+    // answers never read it.
+    const raw = new Database(path.join(dir, 'cards.db'));
+    raw.exec("UPDATE cards SET data = '{'");
+    raw.close();
+    expect(names(modern)).toEqual(['Crush']);
+    expect(names(underFive)).toEqual(['Crush']);
+  });
+
+  it('fills legality and prices on a map from before them, once', () => {
+    cache.setMany([
+      crush({
+        legalities: { commander: 'legal', modern: 'legal' },
+        prices: { usd: '1.00', eur: '7.00' },
+      }),
+      card({
+        id: 'id-dear',
+        name: 'Dear Crush',
+        oracle_id: 'o-dear',
+        oracle_text: 'Destroy target artifact.',
+        prices: { usd: '9.00', eur: '2.00' },
+      }),
+      card({
+        id: 'id-banned',
+        name: 'Banned Crush',
+        oracle_id: 'o-banned',
+        oracle_text: 'Destroy target artifact.',
+        legalities: { commander: 'legal', modern: 'banned' },
+        prices: { usd: '0.10' },
+      }),
+    ]);
+    cacheAt(30, [
+      card({
+        id: 'id-stale',
+        name: 'Stale Crush',
+        oracle_id: 'o-stale',
+        oracle_text: 'Destroy target artifact.',
+        prices: { usd: '0.10' },
+      }),
+    ]);
+    productionMap().close();
+    const info = vi.spyOn(logger, 'info');
+    try {
+      cache = new ScryfallCache(path.join(dir, 'cards.db'));
+      const fills = () =>
+        info.mock.calls.filter(([m]) => String(m).includes('legality and prices'));
+      expect(fills()).toHaveLength(1);
+      expect(String(fills()[0][0])).toMatch(/: 4 rows, 0 with no readable card, in \d+ms$/);
+      expect(names(modern)).toEqual(['Crush']);
+      expect(names(underFive).sort()).toEqual(['Banned Crush', 'Crush']);
+      expect(names({ maxPrice: { amount: 5, currency: 'eur' } })).toEqual(['Dear Crush']);
+      expect(names({}).sort()).toEqual(['Banned Crush', 'Crush', 'Dear Crush', 'Stale Crush']);
+      // A later open finds nothing to fill.
+      cache.close();
+      cache = new ScryfallCache(path.join(dir, 'cards.db'));
+      expect(fills()).toHaveLength(1);
+    } finally {
+      info.mockRestore();
+    }
+  });
+
+  it('completes the fill when a stored card no longer parses, leaving it out of legality and price filters only', () => {
+    cache.setMany([
+      crush({ legalities: { commander: 'legal', modern: 'legal' }, prices: { usd: '1.00' } }),
+      card({
+        id: 'id-torn',
+        name: 'Torn Crush',
+        oracle_id: 'o-torn',
+        oracle_text: 'Destroy target artifact.',
+        legalities: { commander: 'legal', modern: 'legal' },
+        prices: { usd: '1.00' },
+      }),
+    ]);
+    const raw = productionMap();
+    raw.exec("UPDATE cards SET data = substr(data, 1, 40) WHERE scryfall_id = 'id-torn'");
+    raw.close();
+    const info = vi.spyOn(logger, 'info');
+    try {
+      cache = new ScryfallCache(path.join(dir, 'cards.db'));
+      expect(info.mock.calls.map(([m]) => String(m))).toContainEqual(
+        expect.stringMatching(/legality and prices: 1 rows, 1 with no readable card/)
+      );
+    } finally {
+      info.mockRestore();
+    }
+    expect(names({}).sort()).toEqual(['Crush', 'Torn Crush']);
+    expect(names(modern)).toEqual(['Crush']);
+    expect(names(underFive)).toEqual(['Crush']);
+  });
+
+  it('rebuilds the legality masks when they were built with another bit order, and only then', () => {
+    cache.setMany([
+      crush({ legalities: { commander: 'legal', modern: 'legal' } }),
+      card({
+        id: 'id-pauper',
+        name: 'Pauper Crush',
+        oracle_id: 'o-pauper',
+        oracle_text: 'Destroy target artifact.',
+        legalities: { commander: 'legal', pauper: 'legal' },
+      }),
+    ]);
+    cache.close();
+    // Masks as a build with the same formats in reverse order wrote them.
+    const old = [...LEGALITY_KEYS].reverse();
+    const mask = (...keys: string[]) => keys.reduce((m, k) => m | (1 << old.indexOf(k)), 0);
+    const raw = new Database(path.join(dir, 'cards.db'));
+    const set = raw.prepare('UPDATE card_search_map SET legal_mask = ? WHERE scryfall_id = ?');
+    set.run(mask('commander', 'modern'), 'id-crush');
+    set.run(mask('commander', 'pauper'), 'id-pauper');
+    raw.exec(
+      'CREATE TABLE IF NOT EXISTS card_search_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)'
+    );
+    raw
+      .prepare("INSERT OR REPLACE INTO card_search_meta (key, value) VALUES ('legality_order', ?)")
+      .run(old.join(','));
+    raw.close();
+
+    const info = vi.spyOn(logger, 'info');
+    const fills = () => info.mock.calls.filter(([m]) => String(m).includes('legality and prices'));
+    try {
+      cache = new ScryfallCache(path.join(dir, 'cards.db'));
+      expect(fills()).toHaveLength(1);
+      expect(names(modern)).toEqual(['Crush']);
+      expect(names({ legalityKey: 'pauper' })).toEqual(['Pauper Crush']);
+      expect(names({ legalityKey: 'vintage' })).toEqual([]);
+      // The order now matches: a later open rebuilds nothing.
+      cache.close();
+      cache = new ScryfallCache(path.join(dir, 'cards.db'));
+      expect(fills()).toHaveLength(1);
+      expect(names(modern)).toEqual(['Crush']);
+    } finally {
+      info.mockRestore();
     }
   });
 });

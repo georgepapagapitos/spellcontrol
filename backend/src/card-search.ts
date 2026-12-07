@@ -59,8 +59,14 @@ export interface PriceCeiling {
   currency: 'usd' | 'eur';
 }
 
-/** Scryfall legality keys a search may filter on (the deck formats the app builds). */
-export const LEGALITY_KEYS: ReadonlySet<string> = new Set([
+/**
+ * Scryfall legality keys a search may filter on (the deck formats the app
+ * builds), in bit order: the rowid map keeps a printing's legality in them as
+ * one `legal_mask`. The cache records the order its masks were built with, and
+ * an open that finds a different one rebuilds every mask
+ * (ScryfallCache.fillMapFacts), so keys can be added or reordered freely.
+ */
+export const LEGALITY_ORDER: readonly string[] = [
   'commander',
   'brawl',
   'paupercommander',
@@ -70,7 +76,26 @@ export const LEGALITY_KEYS: ReadonlySet<string> = new Set([
   'pioneer',
   'legacy',
   'vintage',
-]);
+];
+export const LEGALITY_KEYS: ReadonlySet<string> = new Set(LEGALITY_ORDER);
+
+/**
+ * The map's `legal_mask, price_usd, price_eur` for a printing, as SQL over its
+ * JSON text `json` (a column, or a parameter holding a card's `legalities` and
+ * `prices`). These are the expressions a search used to evaluate on
+ * `cards.data` card by card (E1136), so a column answers exactly as the JSON
+ * did. One definition for the write path and the upgrade of existing rows.
+ */
+export function cardFactsSql(json: string): string {
+  const mask = LEGALITY_ORDER.map(
+    (key, bit) =>
+      `(CASE WHEN json_extract(${json}, '$.legalities.${key}') = 'legal' THEN ${1 << bit} ELSE 0 END)`
+  ).join(' | ');
+  // NULLIF guards the CAST: '' would cast to 0 and read as free.
+  const price = (currency: string) =>
+    `CAST(NULLIF(json_extract(${json}, '$.prices.${currency}'), '') AS REAL)`;
+  return `${mask}, ${price('usd')}, ${price('eur')}`;
+}
 
 export interface CardSearchOptions {
   /** Plain-language effect text. Not FTS5 syntax — see {@link toMatchExpression}. */
@@ -80,10 +105,9 @@ export interface CardSearchOptions {
   /** Restrict to cards legal in Commander. */
   commanderLegalOnly?: boolean;
   /**
-   * Restrict to cards legal in this Scryfall legality key (e.g. 'brawl'). For
-   * non-Commander formats only: the index carries just a Commander bit, so
-   * this joins `cards` and reads the key out of the stored JSON. The key must
-   * come from a closed list ({@link LEGALITY_KEYS}); anything else is ignored.
+   * Restrict to cards legal in this Scryfall legality key (e.g. 'brawl'). The
+   * key must come from a closed list ({@link LEGALITY_KEYS}); anything else is
+   * ignored.
    */
   legalityKey?: string;
   /** Substring match on the type line, e.g. 'Instant', 'Land'. */
@@ -255,56 +279,69 @@ export function runCardSearch(
   if (options.notOwnedNames && options.notOwnedNames.length > 0)
     nameList('m.name_fold NOT IN (SELECT value FROM json_each(?))', options.notOwnedNames);
 
-  // Legality and price live only in the card JSON, so they are read per card,
-  // in rank order, and only until the limit is met. The index carries no prices
-  // (they move nightly; oracle text does not), so a ceiling takes the cheapest
-  // fresh printing per card. NULLIF guards the CAST: '' would cast to 0 and
-  // read as free.
-  const where: string[] = [];
-  const params: Array<string | number> = [];
+  // Legality and price ride along from the map too (E1136), as the stored
+  // card's legality bits, its two prices and when it was cached, but they are
+  // applied per CARD below rather than per printing, exactly as the old read of
+  // each card's JSON applied them: a card is ranked by its best printing of
+  // any legality or price, a printing that fails the legality key does not
+  // count towards it, and a ceiling takes the cheapest fresh printing that
+  // does. A null `cached_at` is a printing with no readable card row, which a
+  // legality or price filter leaves out, as the old join to `cards` did.
   const ceiling = options.maxPrice;
   const legalityKey =
     options.legalityKey && LEGALITY_KEYS.has(options.legalityKey) ? options.legalityKey : null;
-  // The key is validated against a closed list above, so splicing it into the
-  // JSON path is safe (SQLite cannot bind a JSON path inside the literal).
-  if (legalityKey) where.push(`json_extract(cards.data, '$.legalities.${legalityKey}') = 'legal'`);
-  const joinCards =
-    ceiling || legalityKey ? 'CROSS JOIN cards ON cards.scryfall_id = card_search.scryfall_id' : '';
-  // The JSON path is one of two literals, never the caller's string.
-  const priceCol = ceiling?.currency === 'eur' ? '$.prices.eur' : '$.prices.usd';
-  const having = ceiling
-    ? `HAVING MIN(CASE WHEN cards.cached_at >= ? THEN CAST(NULLIF(json_extract(cards.data, '${priceCol}'), '') AS REAL) END) <= ?`
-    : '';
-  if (ceiling) params.push(freshSince, ceiling.amount);
+  const legalBit = legalityKey ? 1 << LEGALITY_ORDER.indexOf(legalityKey) : 0;
+  const checksCard = legalBit !== 0 || ceiling !== undefined;
+  // One of two literals, never the caller's string.
+  const priceCol = ceiling?.currency === 'eur' ? 'm.price_eur' : 'm.price_usd';
 
   try {
     // Rank every match that passes the map filters, best first, as [rowid,
-    // card key]. The join also drops index rows the map does not point to (see
-    // ScryfallCache.repairSearchIndex). `ORDER BY r, rid` rather than `ORDER BY
-    // rank`: FTS5 takes a bare `ORDER BY rank` over and materializes every
-    // match in its own sorter, measured up to 2.7x slower than SQLite's sorter
-    // here. The rowid breaks ties so the order is deterministic.
+    // card key, ...]. The join also drops index rows the map does not point to
+    // (see ScryfallCache.repairSearchIndex). `ORDER BY r, rid` rather than
+    // `ORDER BY rank`: FTS5 takes a bare `ORDER BY rank` over and materializes
+    // every match in its own sorter, measured up to 2.7x slower than SQLite's
+    // sorter here. The rowid breaks ties so the order is deterministic.
     const ranked = db
       .prepare(
-        `SELECT s.rid, m.oracle_key
+        `SELECT s.rid, m.oracle_key${checksCard ? `, m.legal_mask, m.cached_at, ${priceCol}` : ''}
            FROM (SELECT rowid AS rid, rank AS r FROM card_search WHERE card_search MATCH ?) AS s
            CROSS JOIN card_search_map AS m ON m.rid = s.rid
           ${filters.length > 0 ? `WHERE ${filters.join(' AND ')}` : ''}
           ORDER BY s.r, s.rid`
       )
       .raw()
-      .all(match, ...filterParams) as Array<[rid: number, key: string]>;
+      .all(match, ...filterParams) as Array<
+      [
+        rid: number,
+        key: string,
+        mask?: number | null,
+        cachedAt?: number | null,
+        price?: number | null,
+      ]
+    >;
 
-    // Every ranked printing of a card, in the card's best-rank order. All of
-    // them are in hand before any card is read, so a card's price and mana
-    // value are taken over every printing that matched, however they ranked.
+    // Every ranked printing of a card that counts, in the card's best-rank
+    // order. All of them are in hand before any card is read, so a card's price
+    // and mana value are taken over every printing that matched, however they
+    // ranked.
     const printings = new Map<string, number[]>();
-    for (const [rid, key] of ranked) {
-      const list = printings.get(key);
-      if (list) list.push(rid);
-      else printings.set(key, [rid]);
+    const affordable = new Set<string>();
+    for (const [rid, key, mask, cachedAt, price] of ranked) {
+      let list = printings.get(key);
+      if (!list) printings.set(key, (list = []));
+      if (!checksCard) {
+        list.push(rid);
+        continue;
+      }
+      if (cachedAt == null || (legalBit !== 0 && ((mask ?? 0) & legalBit) === 0)) continue;
+      list.push(rid);
+      if (ceiling && price != null && cachedAt >= freshSince && price <= ceiling.amount)
+        affordable.add(key);
     }
-    const cards = [...printings.keys()];
+    const cards = [...printings]
+      .filter(([key, list]) => list.length > 0 && (!ceiling || affordable.has(key)))
+      .map(([key]) => key);
 
     // A round's rowids ride in as ONE JSON parameter, card by card in rank
     // order, so `MIN(c.key)` is each card's rank position. CROSS JOIN pins
@@ -314,10 +351,7 @@ export function runCardSearch(
               MIN(cmc) AS cmc
          FROM json_each(?) AS c
          CROSS JOIN card_search ON card_search.rowid = c.value
-         ${joinCards}
-        ${where.length > 0 ? `WHERE ${where.join(' AND ')}` : ''}
         GROUP BY card_key
-        ${having}
         ORDER BY MIN(c.key)`
     );
 
@@ -336,8 +370,7 @@ export function runCardSearch(
     ) {
       const round = cards.slice(start, start + size);
       const found = readRound.all(
-        JSON.stringify(round.flatMap((key) => printings.get(key) ?? [])),
-        ...params
+        JSON.stringify(round.flatMap((key) => printings.get(key) ?? []))
       ) as Array<{
         card_key: string;
         name: string;
