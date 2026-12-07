@@ -1,0 +1,620 @@
+{
+  "_assembly": "Recorded 2026-12-07 from origin/main fa6affb89, before restricted and costly mana were read (E1016): classifyManaCard(card, 31) on each named card of spend.fixture.json, keeping land, mdfc, ramp and ritual; and simulateManaDeck({games: 400, seed: 7}) on the deck in mana-costs.test.ts, keeping mana.average and landDrops.avgLandsInPlay. Recorded by bundling frontend/src/lib/mana-sim from a checkout of that commit and running it under node; re-record the same way only when a change means to move these readings.",
+  "readings": {
+    "Sol Ring": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [32, 32],
+        "delay": 0,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Mind Stone": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [32],
+        "delay": 0,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Arcane Signet": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [31],
+        "delay": 0,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Talisman of Dominance": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [38],
+        "delay": 0,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Azorius Signet": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [3],
+        "delay": 0,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Fellwar Stone": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [31],
+        "delay": 0,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Commander's Sphere": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [31],
+        "delay": 0,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Thought Vessel": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [32],
+        "delay": 0,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Chromatic Lantern": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [31],
+        "delay": 0,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Gilded Lotus": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [31, 31, 31],
+        "delay": 0,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Grim Monolith": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [32, 32, 32],
+        "delay": 0,
+        "oneShot": true,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Worn Powerstone": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [32, 32],
+        "delay": 1,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Lotus Petal": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [31],
+        "delay": 0,
+        "oneShot": true,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Llanowar Elves": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [16],
+        "delay": 1,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Elvish Mystic": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [16],
+        "delay": 1,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Birds of Paradise": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [31],
+        "delay": 1,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Bloom Tender": {
+      "land": null,
+      "mdfc": false,
+      "ramp": null,
+      "ritual": null
+    },
+    "Priest of Titania": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [16],
+        "delay": 1,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Selvala, Heart of the Wilds": {
+      "land": null,
+      "mdfc": false,
+      "ramp": null,
+      "ritual": null
+    },
+    "Utopia Sprawl": {
+      "land": null,
+      "mdfc": false,
+      "ramp": null,
+      "ritual": null
+    },
+    "Wild Growth": {
+      "land": null,
+      "mdfc": false,
+      "ramp": null,
+      "ritual": null
+    },
+    "Cultivate": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "search",
+        "search": {
+          "basicOnly": true,
+          "types": 31,
+          "count": 1,
+          "toHand": 1,
+          "tapped": true,
+          "untapAtLands": 0
+        },
+        "sacrificeLand": false
+      },
+      "ritual": null
+    },
+    "Rampant Growth": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "search",
+        "search": {
+          "basicOnly": true,
+          "types": 31,
+          "count": 1,
+          "toHand": 0,
+          "tapped": true,
+          "untapAtLands": 0
+        },
+        "sacrificeLand": false
+      },
+      "ritual": null
+    },
+    "Dark Ritual": {
+      "land": null,
+      "mdfc": false,
+      "ramp": null,
+      "ritual": [4, 4, 4]
+    },
+    "Simian Spirit Guide": {
+      "land": null,
+      "mdfc": false,
+      "ramp": null,
+      "ritual": null
+    },
+    "Command Tower": {
+      "land": {
+        "units": [31],
+        "entry": {
+          "kind": "untapped"
+        },
+        "types": 0,
+        "basic": false,
+        "fetch": null,
+        "bounce": false,
+        "minLands": 0,
+        "choice": null
+      },
+      "mdfc": false,
+      "ramp": null,
+      "ritual": null
+    },
+    "Exotic Orchard": {
+      "land": {
+        "units": [31],
+        "entry": {
+          "kind": "untapped"
+        },
+        "types": 0,
+        "basic": false,
+        "fetch": null,
+        "bounce": false,
+        "minLands": 0,
+        "choice": null
+      },
+      "mdfc": false,
+      "ramp": null,
+      "ritual": null
+    },
+    "Path of Ancestry": {
+      "land": {
+        "units": [31],
+        "entry": {
+          "kind": "tapped"
+        },
+        "types": 0,
+        "basic": false,
+        "fetch": null,
+        "bounce": false,
+        "minLands": 0,
+        "choice": null
+      },
+      "mdfc": false,
+      "ramp": null,
+      "ritual": null
+    },
+    "Ancient Tomb": {
+      "land": {
+        "units": [32, 32],
+        "entry": {
+          "kind": "untapped"
+        },
+        "types": 0,
+        "basic": false,
+        "fetch": null,
+        "bounce": false,
+        "minLands": 0,
+        "choice": null
+      },
+      "mdfc": false,
+      "ramp": null,
+      "ritual": null
+    },
+    "Gemstone Mine": {
+      "land": {
+        "units": [31],
+        "entry": {
+          "kind": "untapped"
+        },
+        "types": 0,
+        "basic": false,
+        "fetch": null,
+        "bounce": false,
+        "minLands": 0,
+        "choice": null
+      },
+      "mdfc": false,
+      "ramp": null,
+      "ritual": null
+    },
+    "Mox Opal": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [31],
+        "delay": 0,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Biophagus": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [31],
+        "delay": 1,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Fanatic of Rhonas": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [16, 16, 16, 16],
+        "delay": 1,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Whisperer of the Wilds": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [16, 16],
+        "delay": 1,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Glistening Sphere": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [31, 31, 31],
+        "delay": 1,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Circle of Elders": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [32, 32, 32],
+        "delay": 1,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Yuna, Grand Summoner": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [31],
+        "delay": 1,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Magus Lucea Kane": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [32, 32],
+        "delay": 1,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Endrider Catalyzer": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [8, 8],
+        "delay": 1,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Howlsquad Heavy": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [8],
+        "delay": 1,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "The Golden Throne": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [31, 31, 31],
+        "delay": 0,
+        "oneShot": true,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Illuminor Szeras": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [4],
+        "delay": 1,
+        "oneShot": true,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Millikin": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [32],
+        "delay": 1,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Deranged Assistant": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [32],
+        "delay": 1,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Channeler Initiate": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [31],
+        "delay": 1,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Weather Maker": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [32, 32],
+        "delay": 0,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Rasputin, the Oneiromancer": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [32],
+        "delay": 1,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Sphere of the Suns": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [31],
+        "delay": 1,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Blue Mana Battery": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [2],
+        "delay": 0,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Oasis Ritualist": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [31, 31],
+        "delay": 1,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    },
+    "Gene Pollinator": {
+      "land": null,
+      "mdfc": false,
+      "ramp": {
+        "kind": "source",
+        "units": [31],
+        "delay": 1,
+        "oneShot": false,
+        "choice": null
+      },
+      "ritual": null
+    }
+  },
+  "game": {
+    "manaAverage": [0, 0.995, 2.5275, 4.1225, 5.33, 6.2275, 7.0175, 7.8225, 8.41, 9.0875, 9.68],
+    "lands": [0, 0.9975, 1.9675, 2.88, 3.64, 4.28, 4.8025, 5.3525, 5.75, 6.185, 6.615]
+  }
+}

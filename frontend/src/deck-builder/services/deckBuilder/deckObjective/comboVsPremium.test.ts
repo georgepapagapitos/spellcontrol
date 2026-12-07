@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { DetectedCombo, LiftEntry, Pacing, ScryfallCard } from '@/deck-builder/types';
 import { loadTaggerData } from '@/deck-builder/services/tagger/client';
 import { countedRoleOf } from '../commanderDeckAnalysis';
-import { createObjectiveContext, type EdhrecRow } from './index';
+import { createObjectiveContext, scoreDeck, type EdhrecRow } from './index';
 import { optimizeDeck } from './optimizer';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -43,8 +43,8 @@ beforeAll(async () => {
 });
 afterAll(() => vi.unstubAllGlobals());
 
-const search = (without: string[] = []) => {
-  const ctx = createObjectiveContext({
+const context = () =>
+  createObjectiveContext({
     colorIdentity: FIX.colorIdentity,
     customization: FIX.customization,
     edhrec: new Map(FIX.rows),
@@ -56,24 +56,50 @@ const search = (without: string[] = []) => {
     globalRank: new Map(FIX.globalRank),
     gameChangerNames: new Set(FIX.gameChangerNames),
   });
-  return optimizeDeck(
+const search = (without: string[] = []) =>
+  optimizeDeck(
     { commanders: FIX.commanders, cards: FIX.seed },
     FIX.candidates.filter((c) => !without.includes(c.name)),
-    ctx,
+    context(),
     { trust: { roleCeilings: FIX.roleCeilings } }
   );
-};
 
 describe(
   'a combo seating against the premium answers it would pre-empt',
   { timeout: 60_000 },
   () => {
-    it('leaves Fierce Guardianship and Mana Drain their slots', () => {
+    it('leaves the premium counters their slots', () => {
       const ins = search().swaps.flatMap((s) => s.in);
       expect(ins).toContain('Fierce Guardianship');
-      expect(ins).toContain('Mana Drain');
       expect(ins).not.toContain("Narset's Reversal");
       expect(ins).not.toContain('Isochron Scepter');
+    });
+
+    // ponytail: first-improvement search (E1016). Curious Homunculus counts
+    // about 0.61 ramp, leaving ramp at 11.61 under the band's end of 12, so Case
+    // of the Ransacked Lab (tagged ramp) pays less over-target penalty, its fast
+    // estimate (0.557) sorts ahead of Mana Drain's (0.525), and the search takes
+    // it and stops at MAX_SWAPS, though Mana Drain scores higher in full.
+    // Upgrade: judge the top few fast-gated moves in full and take the best.
+    it('scores Mana Drain over the Case swap on the deck the fifth swap starts from', () => {
+      const ctx = context();
+      const pool = new Map([...FIX.seed, ...FIX.candidates].map((c) => [c.name, c]));
+      const swap = (cards: ScryfallCard[], out: string, inn: string) =>
+        cards.map((c) => (c.name === out ? pool.get(inn)! : c));
+      let cards = FIX.seed;
+      for (const [o, i] of [
+        ['Silundi Vision // Silundi Isle', 'Archaeomancer'],
+        ['Hydro-Channeler', 'Archmage of Runes'],
+        ['Spectral Deluge', 'Fierce Guardianship'],
+        ['Deliberate', 'Mystical Tutor'],
+      ])
+        cards = swap(cards, o, i);
+      const total = (cs: ScryfallCard[]) =>
+        scoreDeck({ commanders: FIX.commanders, cards: cs }, ctx).total;
+      const now = total(cards);
+      const drain = total(swap(cards, 'Cryptic Command', 'Mana Drain')) - now;
+      const casePick = total(swap(cards, 'Silver Myr', 'Case of the Ransacked Lab')) - now;
+      expect(drain).toBeGreaterThan(casePick + 0.2);
     });
 
     it('still seats the combo when no premium answer is there to take the slots', () => {

@@ -6,6 +6,7 @@
 import type { Utilization } from './engine-helpers';
 import type { SimCard } from './opening-hand-sim';
 import type { CostReducer } from './reducers';
+import type { SpendRestriction } from './spend';
 
 /**
  * A set of mana types as bits: W U B R G, then C for colourless-specific mana
@@ -192,6 +193,25 @@ export interface ManaCard {
   reducers: readonly CostReducer[];
   /** Legendary creature (turns on "unless you control a legendary creature"). */
   legendaryCreature: boolean;
+  /** Legendary front face (a "legendary spells" restriction reads it). */
+  legendary: boolean;
+  /**
+   * Mana that carries a spend restriction ("Spend this mana only to cast Myr
+   * spells") or a cost the goldfish can't always pay (Springleaf Drum's other
+   * creature, Cryptex's graveyard). `land`, `ramp` and `ritual` above read the
+   * card WITHOUT that mana; these read it with it, for a game where the deck
+   * can spend and pay for it. The engine picks one per game by the share of
+   * the deck (`sourceShare` in `spend.ts`). Absent when neither applies.
+   */
+  spend?: {
+    /** The spells the mana pays for; null when it pays for any. */
+    restriction: SpendRestriction | null;
+    /** What the cost needs in play, as the cards that supply it; no filters = unpayable. */
+    needs?: SpendRestriction;
+    land: LandFace | null;
+    ramp: RampEffect | null;
+    ritual: readonly ManaMask[] | null;
+  };
   /** The reduction `isKeepableHand` reads, so the keep rule matches the app's panels. */
   sim: SimCard;
 }

@@ -5,6 +5,7 @@
 
 import {
   beats,
+  karstenKeeps,
   ManaTally,
   newCostStat,
   reachOf,
@@ -22,6 +23,7 @@ import { isKeepableHand, librarySeed } from './opening-hand-sim';
 import { summarizeTurns, type TurnDistribution } from './turn-distribution';
 import { mulberry32, shuffle } from '../playtest/rng';
 import { gameSeed } from './game-seed';
+import { createSpendRoll } from './spend';
 import {
   allocate,
   canPay,
@@ -165,7 +167,7 @@ function* playGames(
     return id;
   };
   const libraryIds = deck.library.map(idOf);
-  const commanders = deck.commanders;
+  const commanders = [...deck.commanders];
   const opening = options.opening;
   const openingIds = (opening?.hand ?? [])
     .map((n) => idByName.get(n))
@@ -245,6 +247,9 @@ function* playGames(
   if (demandSum > 0) for (let b = 0; b < 6; b++) demand[b] /= demandSum;
 
   const landReach = cards.map((c) => (c.land ? reachOf(c.land) : 0));
+  // Restricted or costly mana: each game picks a reading per card and commander (spend.ts).
+  const rollSpend = createSpendRoll(cards, commanders, deck, seed);
+
   const deckCount = new Int32Array(cards.length);
   for (const id of libraryIds) deckCount[id]++;
   /** Per-card stamp: tried as a land candidate in this land-drop phase. */
@@ -684,18 +689,12 @@ function* playGames(
     return { kept, bottomed };
   };
 
-  /** Karsten's 2022 keep rule for Commander (lands after bottoming). */
-  const karstenKeeps = (kept: number[], free: boolean): boolean => {
-    const n = kept.filter((id) => cards[id].sim.isLand).length;
-    if (kept.length >= 7) return free ? n >= 3 && n <= 5 : n >= 2 && n <= 5;
-    return n >= 2 && n <= 4;
-  };
-
   const firstGame = Math.max(0, Math.floor(options.firstGame ?? 0));
   for (let g = firstGame; g < firstGame + games; g++) {
     if (budget && performance.now() >= budget.until) yield;
     // One stream per game, so decks a slot apart share games (game-seed.ts).
     const rand = mulberry32(gameSeed(seed, g));
+    for (const id of rollSpend(g)) landReach[id] = cards[id].land ? reachOf(cards[id].land) : 0;
     lands = [];
     sources = [];
     treasures = 0;
@@ -728,7 +727,8 @@ function* playGames(
         ({ kept, bottomed } = bottom(seven, keeps ? mulls : 0));
       } else {
         ({ kept, bottomed } = bottom(seven, mulls));
-        keeps = last || karstenKeeps(kept, freeLeft && attempt === 0);
+        const n = kept.filter((id) => cards[id].sim.isLand).length;
+        keeps = last || karstenKeeps(n, kept.length, freeLeft && attempt === 0);
       }
       if (keeps) {
         hand = kept;

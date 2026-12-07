@@ -235,7 +235,8 @@ export function createGoalPlay(
     play.addHandPips(want, 1);
   };
 
-  const rituals = cards.some((c) => c.ritual);
+  // A restricted ritual (spend.ts) is swapped in per game, so count its spendable reading too.
+  const rituals = cards.some((c) => c.ritual || c.spend?.ritual);
   /** Mana cast this turn by a ritual is spent on the goal before anything else. */
   let ritualLive = false;
 

@@ -131,6 +131,14 @@ export {
   type ClassifyOptions,
 } from './classify';
 export { canPay, maskOf, parseManaCost } from './cost';
+export {
+  parseSpendRestriction,
+  rampShare,
+  sourceShare,
+  spendShare,
+  type SpendFilter,
+  type SpendRestriction,
+} from './spend';
 export { FLOOD_SURPLUS, FLOOD_TURN, simulateGoal, simulateManaDeck } from './engine';
 export { summarizeTurns, wilsonInterval, type TurnDistribution } from './turn-distribution';
 export * from './types';

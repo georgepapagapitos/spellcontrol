@@ -70,6 +70,12 @@ export interface CostStat {
   short: Float64Array;
 }
 
+/** Karsten's 2022 keep rule for Commander: `lands` of `size` cards kept after bottoming. */
+export function karstenKeeps(lands: number, size: number, free: boolean): boolean {
+  if (size >= 7) return free ? lands >= 3 && lands <= 5 : lands >= 2 && lands <= 5;
+  return lands >= 2 && lands <= 4;
+}
+
 /** `order` with one copy of each id in `ids` taken out, the rest in their order. */
 export function withoutOne(order: readonly number[], ids: readonly number[]): number[] {
   const rest = order.slice();
