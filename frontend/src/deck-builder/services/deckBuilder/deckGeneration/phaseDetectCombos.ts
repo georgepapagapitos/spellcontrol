@@ -1,5 +1,5 @@
 import { logger } from '@/lib/util/logger';
-import type { DetectedCombo } from '@/deck-builder/types';
+import type { DetectedCombo, EDHRECCombo } from '@/deck-builder/types';
 import type { GenerationState } from './state';
 import { frontFaceName } from '@/lib/cards/card-text';
 
@@ -33,22 +33,12 @@ export function detectCombosPhase(state: GenerationState): DetectedCombo[] | und
 
     detectedCombos = state.combos
       .filter((combo) => !combo.cards.some((c) => state.bannedCards.has(c.name)))
-      .map((combo) => {
-        const comboCardNames = combo.cards.map((c) => c.name);
-        const missingCards = comboCardNames.filter((name) => !allDeckNames.has(name));
-
-        return {
-          comboId: combo.comboId,
-          cards: comboCardNames,
-          results: combo.results,
-          isComplete: missingCards.length === 0,
-          missingCards,
-          deckCount: combo.deckCount,
-          bracket: combo.bracket,
-          bracketTag: combo.bracketTag ?? null,
-          cardCount: combo.cardCount,
-        };
-      })
+      .map((combo) =>
+        asListed(
+          combo,
+          combo.cards.map((c) => c.name).filter((name) => !allDeckNames.has(name))
+        )
+      )
       .filter((dc) => dc.isComplete || dc.missingCards.length <= NEAR_MISS_MAX_MISSING);
 
     // Deduplicate combos with identical card sets (keep higher deck count)
@@ -110,20 +100,7 @@ export function refreshComboCompleteness(
   state: GenerationState
 ): DetectedCombo[] | undefined {
   if (!detectedCombos) return detectedCombos;
-  const { commander, partnerCommander } = state.context;
-  const liveNames = new Set<string>();
-  if (commander) {
-    liveNames.add(commander.name);
-    if (commander.name.includes(' // ')) liveNames.add(frontFaceName(commander.name));
-  }
-  if (partnerCommander) {
-    liveNames.add(partnerCommander.name);
-    if (partnerCommander.name.includes(' // ')) liveNames.add(frontFaceName(partnerCommander.name));
-  }
-  for (const c of Object.values(state.categories).flat()) {
-    liveNames.add(c.name);
-    if (c.name.includes(' // ')) liveNames.add(frontFaceName(c.name));
-  }
+  const liveNames = deckNameSet(state);
   const refreshed = detectedCombos
     .map((dc) => {
       const missing = dc.cards.filter((n) => !liveNames.has(n));
@@ -131,6 +108,61 @@ export function refreshComboCompleteness(
     })
     .filter((dc) => dc.isComplete || dc.missingCards.length <= NEAR_MISS_MAX_MISSING);
   return refreshed.length > 0 ? refreshed : undefined;
+}
+
+/** A page combo as the detection lists it, with the pieces the deck lacks. */
+function asListed(combo: EDHRECCombo, missingCards: string[]): DetectedCombo {
+  return {
+    comboId: combo.comboId,
+    cards: combo.cards.map((c) => c.name),
+    results: combo.results,
+    isComplete: missingCards.length === 0,
+    missingCards,
+    deckCount: combo.deckCount,
+    bracket: combo.bracket,
+    bracketTag: combo.bracketTag ?? null,
+    cardCount: combo.cardCount,
+  };
+}
+
+/** The deck's names, commanders included, a double-faced card by its front face too. */
+function deckNameSet(state: GenerationState): Set<string> {
+  const { commander, partnerCommander } = state.context;
+  const names = new Set<string>();
+  for (const c of [commander, partnerCommander, ...Object.values(state.categories).flat()]) {
+    if (!c) continue;
+    names.add(c.name);
+    if (c.name.includes(' // ')) names.add(frontFaceName(c.name));
+  }
+  return names;
+}
+
+/**
+ * E1135: the combo list the grade and the report read, from the final deck: the list
+ * refreshed, then every page combo the deck holds whole that the list lacks, read as
+ * detection reads it (no banned piece, one per card set: the most-played listing).
+ * A refresh drops a combo while it is more than two pieces short, and nothing lists
+ * it again when later picks complete it, so the grade read which passes ran rather
+ * than the deck. deckGenerator.ts calls this once, whether combo seeding ran or not.
+ */
+export function finalComboList(
+  detectedCombos: DetectedCombo[] | undefined,
+  state: GenerationState
+): DetectedCombo[] | undefined {
+  const refreshed = refreshComboCompleteness(detectedCombos, state);
+  const inDeck = deckNameSet(state);
+  const key = (cards: readonly string[]) => [...cards].sort().join('|');
+  const known = new Set((refreshed ?? []).map((d) => key(d.cards)));
+  const joining = new Map<string, EDHRECCombo>();
+  for (const combo of state.combos) {
+    const cards = combo.cards.map((c) => c.name);
+    if (cards.some((n) => state.bannedCards.has(n)) || !cards.every((n) => inDeck.has(n))) continue;
+    const k = key(cards);
+    const held = joining.get(k);
+    if (!known.has(k) && (!held || combo.deckCount > held.deckCount)) joining.set(k, combo);
+  }
+  if (joining.size === 0) return refreshed;
+  return [...(refreshed ?? []), ...[...joining.values()].map((c) => asListed(c, []))];
 }
 
 /**

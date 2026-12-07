@@ -24,6 +24,7 @@ vi.mock('../categorize', async (importOriginal) => ({
 }));
 
 import { chooseSeeds, seedCompletionPhase } from './phaseSeedCompletion';
+import { finalComboList } from './phaseDetectCombos';
 import { saltedPool } from './saltPool';
 import type { EDHRECCombo, EDHRECCommanderData } from '@/deck-builder/types';
 import { BudgetTracker } from '../budgetTracker';
@@ -2169,8 +2170,9 @@ describe('chooseSeeds + seedCompletionPhase: fallbacks at every target', () => {
   });
 });
 
-// E1135: the final list holds every page combo the deck holds whole, as the
-// step's own decisions read it, so the grade and the report read the same combos.
+// E1135: the final list (the step's, then finalComboList as deckGenerator.ts runs
+// it) holds every page combo the deck holds whole, as the step's own decisions read
+// it, so the grade and the report read the same combos.
 describe('seedCompletionPhase: the final combo list', () => {
   beforeEach(() => {
     ROLE.clear();
@@ -2183,6 +2185,7 @@ describe('seedCompletionPhase: the final combo list', () => {
   };
 
   it('lists a page combo the step made whole on the side', () => {
+    // The step lists the seed it completed; the page's combo joins after.
     // The seed's piece P1 also makes the page's B1 + B2 + P1 whole.
     const state = sideState();
     state.combos = [asCombo(nearMiss('side', ['B1', 'B2', 'P1'], ['P1']))];
@@ -2190,7 +2193,8 @@ describe('seedCompletionPhase: the final combo list', () => {
     const result = completeSeeds(state, [seed], [card('P1')], { detected: [] });
     expect(result.repairs.map((r) => r.added)).toEqual(['P1']);
     expect(names(state)).toEqual(expect.arrayContaining(['B1', 'B2', 'P1']));
-    const listed = result.detectedCombos ?? [];
+    expect((result.detectedCombos ?? []).map((d) => d.comboId)).toEqual(['s1']);
+    const listed = finalComboList(result.detectedCombos, state) ?? [];
     expect(listed.map((d) => d.comboId)).toEqual(['s1', 'side']);
     expect(listed.every((d) => d.isComplete && d.missingCards.length === 0)).toBe(true);
   });
@@ -2205,7 +2209,10 @@ describe('seedCompletionPhase: the final combo list', () => {
     ];
     const seed = nearMiss('s1', ['A1', 'A2', 'P1'], ['P1']);
     const result = completeSeeds(state, [seed], [card('P1')], { detected: [] });
-    expect((result.detectedCombos ?? []).map((d) => d.comboId)).toEqual(['s1', 'side-b']);
+    expect((finalComboList(result.detectedCombos, state) ?? []).map((d) => d.comboId)).toEqual([
+      's1',
+      'side-b',
+    ]);
   });
 
   it('adds nothing already listed and nothing the deck does not hold whole', () => {
@@ -2214,7 +2221,10 @@ describe('seedCompletionPhase: the final combo list', () => {
     state.combos = [asCombo(side), asCombo(nearMiss('far', ['B1', 'Q1', 'Q2'], ['Q1', 'Q2']))];
     const seed = nearMiss('s1', ['A1', 'A2', 'P1'], ['P1']);
     const result = completeSeeds(state, [seed], [card('P1')], { detected: [seed, side] });
-    expect((result.detectedCombos ?? []).map((d) => d.comboId)).toEqual(['s1', 'side']);
+    expect((finalComboList(result.detectedCombos, state) ?? []).map((d) => d.comboId)).toEqual([
+      's1',
+      'side',
+    ]);
   });
 
   it('lists a whole page combo the detection lacks even when the step swaps nothing', () => {
@@ -2224,7 +2234,10 @@ describe('seedCompletionPhase: the final combo list', () => {
     state.combos = [asCombo(seed), asCombo(nearMiss('whole', ['B1', 'B2'], []))];
     const result = completeSeeds(state, [seed], [], { detected: [] });
     expect(result.repairs).toEqual([]);
-    expect((result.detectedCombos ?? []).map((d) => d.comboId)).toEqual(['s1', 'whole']);
+    expect((finalComboList(result.detectedCombos, state) ?? []).map((d) => d.comboId)).toEqual([
+      's1',
+      'whole',
+    ]);
   });
 });
 
