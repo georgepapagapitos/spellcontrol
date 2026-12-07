@@ -62,11 +62,11 @@ export interface PriceCeiling {
 /**
  * Scryfall legality keys a search may filter on (the deck formats the app
  * builds), in bit order: the rowid map keeps a printing's legality in them as
- * one `legal_mask`. The order is stored, so a new key goes on the end, and the
- * map's existing rows lack its bit until refilled: set their `legal_mask` to
- * NULL and the next open fills every row again (ScryfallCache.fillMapFacts).
+ * one `legal_mask`. The cache records the order its masks were built with, and
+ * an open that finds a different one rebuilds every mask
+ * (ScryfallCache.fillMapFacts), so keys can be added or reordered freely.
  */
-const LEGALITY_ORDER: readonly string[] = [
+export const LEGALITY_ORDER: readonly string[] = [
   'commander',
   'brawl',
   'paupercommander',

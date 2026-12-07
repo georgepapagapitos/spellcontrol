@@ -6,6 +6,7 @@ import Database from 'better-sqlite3';
 import { ScryfallCache } from './cache';
 import {
   colorIdentityMask,
+  LEGALITY_KEYS,
   searchDoc,
   toMatchExpression,
   type CardSearchOptions,
@@ -985,6 +986,7 @@ describe('legality and price filters off the map (E1136)', () => {
     const raw = new Database(path.join(dir, 'cards.db'));
     raw.exec(`
       DROP INDEX idx_card_search_map_cover;
+      DROP TABLE IF EXISTS card_search_meta;
       ALTER TABLE card_search_map DROP COLUMN cached_at;
       ALTER TABLE card_search_map DROP COLUMN legal_mask;
       ALTER TABLE card_search_map DROP COLUMN price_usd;
@@ -1166,6 +1168,51 @@ describe('legality and price filters off the map (E1136)', () => {
     expect(names({}).sort()).toEqual(['Crush', 'Torn Crush']);
     expect(names(modern)).toEqual(['Crush']);
     expect(names(underFive)).toEqual(['Crush']);
+  });
+
+  it('rebuilds the legality masks when they were built with another bit order, and only then', () => {
+    cache.setMany([
+      crush({ legalities: { commander: 'legal', modern: 'legal' } }),
+      card({
+        id: 'id-pauper',
+        name: 'Pauper Crush',
+        oracle_id: 'o-pauper',
+        oracle_text: 'Destroy target artifact.',
+        legalities: { commander: 'legal', pauper: 'legal' },
+      }),
+    ]);
+    cache.close();
+    // Masks as a build with the same formats in reverse order wrote them.
+    const old = [...LEGALITY_KEYS].reverse();
+    const mask = (...keys: string[]) => keys.reduce((m, k) => m | (1 << old.indexOf(k)), 0);
+    const raw = new Database(path.join(dir, 'cards.db'));
+    const set = raw.prepare('UPDATE card_search_map SET legal_mask = ? WHERE scryfall_id = ?');
+    set.run(mask('commander', 'modern'), 'id-crush');
+    set.run(mask('commander', 'pauper'), 'id-pauper');
+    raw.exec(
+      'CREATE TABLE IF NOT EXISTS card_search_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)'
+    );
+    raw
+      .prepare("INSERT OR REPLACE INTO card_search_meta (key, value) VALUES ('legality_order', ?)")
+      .run(old.join(','));
+    raw.close();
+
+    const info = vi.spyOn(logger, 'info');
+    const fills = () => info.mock.calls.filter(([m]) => String(m).includes('legality and prices'));
+    try {
+      cache = new ScryfallCache(path.join(dir, 'cards.db'));
+      expect(fills()).toHaveLength(1);
+      expect(names(modern)).toEqual(['Crush']);
+      expect(names({ legalityKey: 'pauper' })).toEqual(['Pauper Crush']);
+      expect(names({ legalityKey: 'vintage' })).toEqual([]);
+      // The order now matches: a later open rebuilds nothing.
+      cache.close();
+      cache = new ScryfallCache(path.join(dir, 'cards.db'));
+      expect(fills()).toHaveLength(1);
+      expect(names(modern)).toEqual(['Crush']);
+    } finally {
+      info.mockRestore();
+    }
   });
 });
 

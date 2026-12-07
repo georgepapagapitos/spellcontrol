@@ -9,6 +9,7 @@ import {
   cardFactsSql,
   cardKeySql,
   colorIdentityMask,
+  LEGALITY_ORDER,
   nameKey,
   runCardSearch,
   searchDoc,
@@ -189,6 +190,10 @@ export class ScryfallCache {
           legal_mask INTEGER,
           price_usd REAL,
           price_eur REAL
+        );
+        CREATE TABLE IF NOT EXISTS card_search_meta (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL
         );
       `);
       // A map created before E1133 lacks the newer columns. Added in one write
@@ -427,8 +432,26 @@ export class ScryfallCache {
    * out of every legality or price filter (a ceiling nobody can check is not a
    * ceiling) and in every other search. Every later open finds no unfilled row
    * (a scan of the small map).
+   *
+   * The masks' bit order is recorded in card_search_meta. Masks built with a
+   * different order (a format added to or moved in LEGALITY_ORDER, or a cache
+   * from before the record) would answer for the wrong format, so they are
+   * cleared here and refilled with the rest.
    */
   private fillMapFacts(): void {
+    const order = LEGALITY_ORDER.join(',');
+    const built = this.db
+      .prepare("SELECT value FROM card_search_meta WHERE key = 'legality_order'")
+      .pluck()
+      .get();
+    if (built !== order) {
+      this.db.prepare('UPDATE card_search_map SET legal_mask = NULL').run();
+      this.db
+        .prepare(
+          "INSERT OR REPLACE INTO card_search_meta (key, value) VALUES ('legality_order', ?)"
+        )
+        .run(order);
+    }
     const unfilled = this.db
       .prepare('SELECT EXISTS (SELECT 1 FROM card_search_map WHERE legal_mask IS NULL)')
       .pluck()
