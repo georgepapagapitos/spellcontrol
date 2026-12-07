@@ -11,12 +11,16 @@ import { unpublishResources } from '../publications/unpublish';
 import { invalidateShareContext } from '../shares/context';
 import {
   invalidateResourcePageCache,
-  newResourceSlug,
-  readResourceName,
+  isResourceKind,
   RESOURCE_PATH,
-  RP_HAS_LIVE_RESOURCE,
   type ResourceKind,
 } from '../publications/resource-pages';
+import {
+  findRestorable,
+  publishOne,
+  republishRestorable,
+  type ResourcePublicationRow,
+} from '../publications/resource-publish';
 
 /**
  * Owner-facing publish/unpublish/status endpoints for `deck_publications` —
@@ -290,13 +294,6 @@ publicationsRouter.get(
  * (routes/shares.ts). A binder or list has no moderation state of its own, but
  * an account a moderator hid can't put new pages up.
  */
-interface ResourcePublicationRow {
-  slug: string;
-  published_at: string;
-  updated_at: string;
-  unpublished_at: string | null;
-}
-
 function toResourcePublication(kind: ResourceKind, row: ResourcePublicationRow) {
   return {
     slug: row.slug,
@@ -316,74 +313,19 @@ function registerResourceRoutes(kind: ResourceKind, segment: string): void {
 
   publicationsRouter.post(base, publishLimiter, requireOwner, async (req, res) => {
     const userId = req.user!.id;
-    const resourceId = String(req.params.resourceId);
-    const pool = getPool();
-    const name = await readResourceName(userId, kind, resourceId);
-    if (name === null) return res.status(404).json({ error: `${noun} not found.` });
-
-    const hidden = await pool.query<{ profile_hidden_at: string | null }>(
-      `SELECT profile_hidden_at FROM users WHERE id = $1`,
-      [userId]
-    );
-    if (hidden.rows[0]?.profile_hidden_at != null) {
+    if (await profileHidden(userId)) {
       return res.status(403).json({
         error: `A moderator hid this account, so its ${noun}s can't be made public.`,
       });
     }
-
-    const now = Date.now();
-    // Both statements re-check that the resource is live, in the same statement:
-    // the name read above can race a delete on another device, and a publish
-    // landing after that delete commits must not bring the tombstone back public.
-    const existing = await pool.query<ResourcePublicationRow>(
-      `UPDATE resource_publications rp
-          SET name = $4, updated_at = $5, unpublished_at = NULL
-        WHERE rp.user_id = $1 AND rp.kind = $2 AND rp.resource_id = $3
-          AND ${RP_HAS_LIVE_RESOURCE}
-        RETURNING slug, published_at, updated_at, unpublished_at`,
-      [userId, kind, resourceId, name, now]
-    );
-    let row = existing.rows[0];
-    let created = false;
-    if (!row) {
-      for (let attempt = 0; attempt < 3 && !row; attempt++) {
-        const inserted = await pool
-          .query<ResourcePublicationRow>(
-            `INSERT INTO resource_publications
-               (user_id, kind, resource_id, slug, name, published_at, updated_at)
-             SELECT rp.* FROM (VALUES ($1::text, $2::text, $3::text, $4::text, $5::text,
-                                       $6::bigint, $6::bigint))
-                    AS rp(user_id, kind, resource_id, slug, name, published_at, updated_at)
-              WHERE ${RP_HAS_LIVE_RESOURCE}
-             ON CONFLICT DO NOTHING
-             RETURNING slug, published_at, updated_at, unpublished_at`,
-            [userId, kind, resourceId, newResourceSlug(kind, name), name, now]
-          )
-          .catch(() => null);
-        row = inserted?.rows[0] as ResourcePublicationRow;
-        created = !!row;
-      }
-      if (!row) {
-        // Deleted since the read above: the same answer as a missing one.
-        if ((await readResourceName(userId, kind, resourceId)) === null) {
-          return res.status(404).json({ error: `${noun} not found.` });
-        }
-        return res.status(500).json({ error: 'Could not allocate a unique page address.' });
-      }
+    const out = await publishOne(userId, kind, String(req.params.resourceId));
+    if (out.status === 'missing') return res.status(404).json({ error: `${noun} not found.` });
+    if (out.status === 'no-slug') {
+      return res.status(500).json({ error: 'Could not allocate a unique page address.' });
     }
-
-    // Retire the lesser rungs: a publication replaces a link or friends share.
-    const retired = await pool.query<{ token: string }>(
-      `UPDATE shares SET revoked_at = $4
-         WHERE user_id = $1 AND kind = $2 AND resource_id = $3
-           AND audience IN ('link', 'friends') AND revoked_at IS NULL
-       RETURNING token`,
-      [userId, kind, resourceId, now]
-    );
-    for (const r of retired.rows) invalidateShareContext(r.token);
-    invalidateResourcePageCache(row.slug);
-    await invalidatePublicUserCacheById(userId);
-    return res.status(created ? 201 : 200).json({ publication: toResourcePublication(kind, row) });
+    return res
+      .status(out.created ? 201 : 200)
+      .json({ publication: toResourcePublication(kind, out.row) });
   });
 
   publicationsRouter.delete(base, publishLimiter, requireOwner, async (req, res) => {
@@ -392,7 +334,8 @@ function registerResourceRoutes(kind: ResourceKind, segment: string): void {
       req.user!.id,
       kind,
       [String(req.params.resourceId)],
-      Date.now()
+      Date.now(),
+      'owner'
     );
     if (slugs.length === 0) {
       return res.status(404).json({ error: `This ${noun} is not published.` });
@@ -413,6 +356,53 @@ function registerResourceRoutes(kind: ResourceKind, segment: string): void {
     });
   });
 }
+
+async function profileHidden(userId: string): Promise<boolean> {
+  const { rows } = await getPool().query<{ profile_hidden_at: string | null }>(
+    `SELECT profile_hidden_at FROM users WHERE id = $1`,
+    [userId]
+  );
+  return rows[0]?.profile_hidden_at != null;
+}
+
+/**
+ * Undo after deleting public binders or lists (E401). A delete takes their
+ * pages down and Undo restores them private; these two let the client say so
+ * in one request and put them back up in one more, however many came back.
+ * Their own limiter, so a big Undo never spends the publish bucket above.
+ */
+const restoreLimiter = testAwareLimiter({ windowMs: 60_000, max: 30 });
+/** One Undo restores at most this many; a longer list is not an Undo. */
+export const MAX_RESTORE_IDS = 500;
+
+function parseRestoreBody(body: unknown): { kind: ResourceKind; ids: string[] } | null {
+  const b = body as { kind?: unknown; ids?: unknown } | null;
+  if (!b || !isResourceKind(b.kind) || !Array.isArray(b.ids)) return null;
+  if (b.ids.length > MAX_RESTORE_IDS) return null;
+  if (!b.ids.every((id) => typeof id === 'string' && id.length > 0 && id.length <= 200)) {
+    return null;
+  }
+  return { kind: b.kind, ids: [...new Set(b.ids as string[])] };
+}
+
+const BAD_RESTORE_BODY = `Send a kind (binder or list) and up to ${MAX_RESTORE_IDS} ids.`;
+
+publicationsRouter.post('/restorable', restoreLimiter, requireOwner, async (req, res) => {
+  const parsed = parseRestoreBody(req.body);
+  if (!parsed) return res.status(400).json({ error: BAD_RESTORE_BODY });
+  res.json({ ids: await findRestorable(req.user!.id, parsed.kind, parsed.ids) });
+});
+
+publicationsRouter.post('/restorable/publish', restoreLimiter, requireOwner, async (req, res) => {
+  const parsed = parseRestoreBody(req.body);
+  if (!parsed) return res.status(400).json({ error: BAD_RESTORE_BODY });
+  if (await profileHidden(req.user!.id)) {
+    return res.status(403).json({
+      error: `A moderator hid this account, so its ${parsed.kind}s can't be made public.`,
+    });
+  }
+  res.json({ ids: await republishRestorable(req.user!.id, parsed.kind, parsed.ids) });
+});
 
 registerResourceRoutes('binder', 'binders');
 registerResourceRoutes('list', 'lists');

@@ -1,8 +1,9 @@
-import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import type { Server } from 'node:http';
 import { createTestEnv, extractSessionCookie, setSnapshotViaSyncApi } from '../test-helpers';
-import * as resourcePages from '../publications/resource-pages';
+import { unpublishDeleted } from '../publications/unpublish';
+import { MAX_RESTORE_IDS } from './publications';
 import { resourceLandingLookup } from '../publications/resource-pages';
 import { loadDynamicEntries } from '../sitemap';
 import { getPool } from '../db';
@@ -458,77 +459,271 @@ describe('a deleted binder or list stops being public', () => {
   });
 });
 
-// A publish that read the resource as live just before another device deleted
-// it must not bring the tombstone back public: both publish statements re-check
-// liveness themselves.
-describe('publish requires a live resource', () => {
-  const emptyBinders = (cookie: string) =>
-    setSnapshotViaSyncApi(request(app), cookie, {
-      collection: {
-        fileName: 'export.csv',
-        cards: [card('Sol Ring', 'Artifact')],
-        scryfallHits: 1,
-        scryfallMisses: 0,
-        uploadedAt: 1700000000000,
-        lists: [],
-      },
-      binders: [],
-    });
-  const liveCount = async (name: string) =>
-    (
-      await getPool().query(
-        `SELECT 1 FROM resource_publications rp JOIN users u ON u.id = rp.user_id
-          WHERE u.username = $1 AND rp.unpublished_at IS NULL`,
-        [name]
-      )
-    ).rows.length;
-  const publish = (cookie: string) =>
-    request(app).post('/api/publications/binders/b-1').set('Cookie', cookie);
+const userIdOf = async (name: string) =>
+  (await getPool().query<{ id: string }>(`SELECT id FROM users WHERE username = $1`, [name]))
+    .rows[0].id;
+const pubRow = async (name: string, kind: 'binder' | 'list', id: string) =>
+  (
+    await getPool().query<{ reason: string | null; unpublished_at: string | null }>(
+      `SELECT rp.unpublished_reason AS reason, rp.unpublished_at
+         FROM resource_publications rp JOIN users u ON u.id = rp.user_id
+        WHERE u.username = $1 AND rp.kind = $2 AND rp.resource_id = $3`,
+      [name, kind, id]
+    )
+  ).rows[0];
+const deleteVia = (cookie: string, kind: 'binder' | 'list', id: string) =>
+  request(app)
+    .post('/api/sync')
+    .set('Cookie', cookie)
+    .send({ upserts: [], deletions: [{ kind, id }] });
+const publishVia = (cookie: string, segment: 'binders' | 'lists', id: string) =>
+  request(app).post(`/api/publications/${segment}/${id}`).set('Cookie', cookie);
+const restorable = (cookie: string, kind: string, ids: unknown) =>
+  request(app).post('/api/publications/restorable').set('Cookie', cookie).send({ kind, ids });
+const republish = (cookie: string, kind: string, ids: unknown) =>
+  request(app)
+    .post('/api/publications/restorable/publish')
+    .set('Cookie', cookie)
+    .send({ kind, ids });
 
-  it('a publish racing a delete does not revive a published binder (UPDATE path)', async () => {
+// A publish and a delete of the same binder serialize on the binder row: the
+// publish takes FOR SHARE on it before writing the publication. These hold a
+// real delete transaction open on a second connection, start the real publish
+// route, wait until Postgres shows it blocked on that row, then commit the
+// delete the way the sync push does.
+describe('publish and a concurrent delete serialize', () => {
+  async function raceDelete(name: string, cookie: string) {
+    const userId = await userIdOf(name);
+    const del = await getPool().connect();
+    try {
+      await del.query('BEGIN');
+      await del.query(
+        `UPDATE user_binders SET data = NULL, deleted_at = $2, updated_at = $2
+          WHERE user_id = $1 AND id = 'b-1'`,
+        [userId, Date.now()]
+      );
+      const pending = publishVia(cookie, 'binders', 'b-1').then((r) => r);
+      // The publish is waiting on the binder row the delete holds.
+      await expect
+        .poll(
+          async () =>
+            (
+              await getPool().query(
+                `SELECT 1 FROM pg_stat_activity
+                  WHERE wait_event_type = 'Lock' AND query ILIKE '%FOR SHARE%'
+                    AND query ILIKE '%user_binders%'`
+              )
+            ).rows.length,
+          { timeout: 5000, interval: 50 }
+        )
+        .toBeGreaterThan(0);
+      await unpublishDeleted(del, userId, 'binder', ['b-1'], ['b-1'], Date.now());
+      await del.query('COMMIT');
+      return await pending;
+    } catch (err) {
+      await del.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      del.release();
+    }
+  }
+
+  it('a publish that waits on a delete of a published binder answers 404 and stays private', async () => {
     const name = 'rv-race-upd';
     const cookie = await makeUser(name);
     await seed(cookie);
-    expect((await publish(cookie)).status).toBe(201);
-    await emptyBinders(cookie); // deleted on another device: unpublished in the same commit
-    expect(await liveCount(name)).toBe(0);
-    // This request read the binder as live before that delete committed.
-    vi.spyOn(resourcePages, 'readResourceName').mockResolvedValueOnce('Artifacts');
-    const res = await publish(cookie);
+    expect((await publishVia(cookie, 'binders', 'b-1')).status).toBe(201);
+    const res = await raceDelete(name, cookie);
     expect(res.status).toBe(404);
-    expect(await liveCount(name)).toBe(0);
+    const row = await pubRow(name, 'binder', 'b-1');
+    expect(row.unpublished_at).not.toBeNull();
     expect((await request(app).get(`/api/public/users/${name}`)).body.binders).toEqual([]);
   });
 
-  it('a publish racing a delete does not publish a never-published binder (INSERT path)', async () => {
+  it('a publish that waits on a delete of a never-published binder writes nothing', async () => {
     const name = 'rv-race-ins';
     const cookie = await makeUser(name);
     await seed(cookie);
-    await emptyBinders(cookie);
-    vi.spyOn(resourcePages, 'readResourceName').mockResolvedValueOnce('Artifacts');
-    expect((await publish(cookie)).status).toBe(404);
-    const rows = await getPool().query(
-      `SELECT 1 FROM resource_publications rp JOIN users u ON u.id = rp.user_id
-        WHERE u.username = $1`,
-      [name]
-    );
-    expect(rows.rows).toHaveLength(0);
+    const res = await raceDelete(name, cookie);
+    expect(res.status).toBe(404);
+    expect(await pubRow(name, 'binder', 'b-1')).toBeUndefined();
   });
 
   it('a normal publish works, and so does publishing again after Undo, at the same address', async () => {
     const name = 'rv-republish';
     const cookie = await makeUser(name);
     await seed(cookie);
-    const first = await publish(cookie);
+    const first = await publishVia(cookie, 'binders', 'b-1');
     expect(first.status).toBe(201);
     const slug = first.body.publication.slug as string;
-    await emptyBinders(cookie);
+    expect((await deleteVia(cookie, 'binder', 'b-1')).status).toBe(200);
     await seed(cookie); // Undo: the same id comes back, private
-    expect(await liveCount(name)).toBe(0);
-    const again = await publish(cookie);
+    expect((await pubRow(name, 'binder', 'b-1')).unpublished_at).not.toBeNull();
+    const again = await publishVia(cookie, 'binders', 'b-1');
     expect(again.status).toBe(200);
     expect(again.body.publication.slug).toBe(slug);
+    expect((await pubRow(name, 'binder', 'b-1')).reason).toBeNull();
     expect((await request(app).get(`/api/public/binders/${slug}`)).status).toBe(200);
+  });
+});
+
+describe('why a binder or list page went down', () => {
+  it('records delete, owner and share, and a publish clears it', async () => {
+    const name = 'rv-reason';
+    const cookie = await makeUser(name);
+    await seed(cookie);
+    // Owner's Private choice.
+    expect((await publishVia(cookie, 'lists', 'l-1')).status).toBe(201);
+    expect((await pubRow(name, 'list', 'l-1')).reason).toBeNull();
+    await request(app).delete('/api/publications/lists/l-1').set('Cookie', cookie).expect(204);
+    expect((await pubRow(name, 'list', 'l-1')).reason).toBe('owner');
+    // A link share replacing it.
+    expect((await publishVia(cookie, 'lists', 'l-1')).status).toBe(200);
+    const share = await request(app)
+      .post('/api/shares')
+      .set('Cookie', cookie)
+      .send({ kind: 'list', resourceId: 'l-1', audience: 'link' });
+    expect(share.status).toBeLessThan(300);
+    expect((await pubRow(name, 'list', 'l-1')).reason).toBe('share');
+    // Deleted through a sync push.
+    expect((await publishVia(cookie, 'binders', 'b-1')).status).toBe(201);
+    expect((await deleteVia(cookie, 'binder', 'b-1')).status).toBe(200);
+    expect((await pubRow(name, 'binder', 'b-1')).reason).toBe('delete');
+  });
+
+  it('clear-collection records delete', async () => {
+    const name = 'rv-reason-clear';
+    const cookie = await makeUser(name);
+    await seed(cookie);
+    expect((await publishVia(cookie, 'lists', 'l-1')).status).toBe(201);
+    await request(app).post('/api/sync/clear-collection').set('Cookie', cookie).expect(200);
+    expect((await pubRow(name, 'list', 'l-1')).reason).toBe('delete');
+  });
+
+  it('a binder already private when it is deleted again is not offered back', async () => {
+    const name = 'rv-reason-again';
+    const cookie = await makeUser(name);
+    await seed(cookie);
+    expect((await publishVia(cookie, 'binders', 'b-1')).status).toBe(201);
+    expect((await deleteVia(cookie, 'binder', 'b-1')).status).toBe(200);
+    await seed(cookie); // back, private (an Undo left private, or a stale device)
+    expect((await restorable(cookie, 'binder', ['b-1'])).body.ids).toEqual(['b-1']);
+    expect((await deleteVia(cookie, 'binder', 'b-1')).status).toBe(200);
+    await seed(cookie);
+    expect((await restorable(cookie, 'binder', ['b-1'])).body.ids).toEqual([]);
+  });
+
+  it('a delete sent again for a tombstone keeps the binder restorable', async () => {
+    const name = 'rv-reason-resend';
+    const cookie = await makeUser(name);
+    await seed(cookie);
+    expect((await publishVia(cookie, 'binders', 'b-1')).status).toBe(201);
+    expect((await deleteVia(cookie, 'binder', 'b-1')).status).toBe(200);
+    expect((await deleteVia(cookie, 'binder', 'b-1')).status).toBe(200); // a retried push
+    await seed(cookie);
+    expect((await restorable(cookie, 'binder', ['b-1'])).body.ids).toEqual(['b-1']);
+  });
+});
+
+describe('Undo: restorable and re-publish in one request each', () => {
+  // b-1 and l-1 deleted while public, then restored; plus one of each that
+  // must never qualify.
+  async function scene(name: string) {
+    const cookie = await makeUser(name);
+    await seed(cookie);
+    expect((await publishVia(cookie, 'binders', 'b-1')).status).toBe(201);
+    expect((await publishVia(cookie, 'lists', 'l-1')).status).toBe(201);
+    expect((await deleteVia(cookie, 'binder', 'b-1')).status).toBe(200);
+    expect((await deleteVia(cookie, 'list', 'l-1')).status).toBe(200);
+    return cookie;
+  }
+
+  it('restorable names only pages a delete took down', async () => {
+    const cookie = await scene('rv-restorable');
+    // Still deleted: the client asks right after its Undo, before the restore lands.
+    expect((await restorable(cookie, 'binder', ['b-1', 'nope'])).body.ids).toEqual(['b-1']);
+    await seed(cookie);
+    expect((await restorable(cookie, 'binder', ['b-1'])).body.ids).toEqual(['b-1']);
+    expect((await restorable(cookie, 'list', ['l-1'])).body.ids).toEqual(['l-1']);
+    // Kinds do not cross.
+    expect((await restorable(cookie, 'list', ['b-1'])).body.ids).toEqual([]);
+    // Made private by the owner: not restorable.
+    expect((await publishVia(cookie, 'lists', 'l-1')).status).toBe(200);
+    await request(app).delete('/api/publications/lists/l-1').set('Cookie', cookie).expect(204);
+    expect((await restorable(cookie, 'list', ['l-1'])).body.ids).toEqual([]);
+    // Another account sees none of it.
+    const other = await makeUser('rv-restorable-o');
+    expect((await restorable(other, 'binder', ['b-1'])).body.ids).toEqual([]);
+  });
+
+  it('re-publish puts back only live pages a delete took down, at the same slug', async () => {
+    const name = 'rv-republish-batch';
+    const cookie = await scene(name);
+    const slug = (await request(app).get('/api/publications/binders/b-1').set('Cookie', cookie))
+      .body.publication.slug as string;
+    // Not live yet: refused.
+    expect((await republish(cookie, 'binder', ['b-1'])).body.ids).toEqual([]);
+    await seed(cookie);
+    // Another account cannot publish it.
+    const other = await makeUser('rv-republish-o');
+    expect((await republish(other, 'binder', ['b-1'])).body.ids).toEqual([]);
+    expect((await pubRow(name, 'binder', 'b-1')).unpublished_at).not.toBeNull();
+
+    const res = await republish(cookie, 'binder', ['b-1', 'nope']);
+    expect(res.status).toBe(200);
+    expect(res.body.ids).toEqual(['b-1']);
+    expect((await pubRow(name, 'binder', 'b-1')).reason).toBeNull();
+    expect((await request(app).get(`/api/public/binders/${slug}`)).status).toBe(200);
+    await expect
+      .poll(async () => (await request(app).get(`/api/public/users/${name}`)).body.binders)
+      .toHaveLength(1);
+    // Only once: it is live now, so a second call publishes nothing.
+    expect((await republish(cookie, 'binder', ['b-1'])).body.ids).toEqual([]);
+  });
+
+  it('re-publish refuses a page the owner or a share took down, and one never published', async () => {
+    const name = 'rv-republish-no';
+    const cookie = await makeUser(name);
+    await seed(cookie);
+    expect((await republish(cookie, 'binder', ['b-1'])).body.ids).toEqual([]); // never published
+    expect((await publishVia(cookie, 'binders', 'b-1')).status).toBe(201);
+    await request(app).delete('/api/publications/binders/b-1').set('Cookie', cookie).expect(204);
+    expect((await republish(cookie, 'binder', ['b-1'])).body.ids).toEqual([]); // owner
+    expect((await publishVia(cookie, 'lists', 'l-1')).status).toBe(201);
+    await request(app)
+      .post('/api/shares')
+      .set('Cookie', cookie)
+      .send({ kind: 'list', resourceId: 'l-1', audience: 'friends' });
+    expect((await pubRow(name, 'list', 'l-1')).reason).toBe('share');
+    expect((await republish(cookie, 'list', ['l-1'])).body.ids).toEqual([]); // share
+    expect((await pubRow(name, 'binder', 'b-1')).unpublished_at).not.toBeNull();
+    expect((await pubRow(name, 'list', 'l-1')).unpublished_at).not.toBeNull();
+  });
+
+  it(`caps a request at ${MAX_RESTORE_IDS} ids and checks its shape`, async () => {
+    const cookie = await makeUser('rv-restore-cap');
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => `id-${i}`);
+    expect((await restorable(cookie, 'binder', ids(MAX_RESTORE_IDS))).status).toBe(200);
+    expect((await restorable(cookie, 'binder', ids(MAX_RESTORE_IDS + 1))).status).toBe(400);
+    expect((await republish(cookie, 'binder', ids(MAX_RESTORE_IDS + 1))).status).toBe(400);
+    expect((await restorable(cookie, 'deck', ['x'])).status).toBe(400);
+    expect((await restorable(cookie, 'binder', [1])).status).toBe(400);
+    expect((await restorable(cookie, 'binder', 'b-1')).status).toBe(400);
+    expect((await republish(cookie, 'list', [''])).status).toBe(400);
+  });
+
+  it('needs a session', async () => {
+    expect(
+      (await request(app).post('/api/publications/restorable').send({ kind: 'binder', ids: [] }))
+        .status
+    ).toBe(401);
+    expect(
+      (
+        await request(app)
+          .post('/api/publications/restorable/publish')
+          .send({ kind: 'binder', ids: [] })
+      ).status
+    ).toBe(401);
   });
 });
 

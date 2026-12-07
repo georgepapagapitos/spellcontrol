@@ -3,72 +3,101 @@ import { userMessage } from '@/lib/util/user-error';
 import { settledOwner } from '@/lib/sync/settled-owner';
 import { toast } from '@/store/toasts';
 import {
-  getResourcePublication,
-  publishResource,
+  findRestorable,
+  republishRestorable,
   type ResourcePublicationKind,
 } from './publications-client';
 
+/**
+ * Deleting a public binder or list takes its page down on the server, and the
+ * server never puts it back up by itself (a stale device re-sending the row
+ * must not re-publish it). So Undo brings it back private. This says so after
+ * the Undo, and offers to make the ones that were public until the delete
+ * public again at the same address. One request to ask and one to publish,
+ * however many came back; the server decides which ones qualify.
+ */
+
 export interface RestoredResource {
-  kind: ResourcePublicationKind;
   id: string;
+  name: string;
 }
 
-/**
- * How far the server's clock may trail this device's. `unpublishedAt` is
- * server time and the delete time is ours, with no shared clock between them.
- * ponytail: fixed allowance, so a resource made private less than this long
- * before its delete is offered "Make public" too; derive a measured server
- * offset if that offer ever lands on the wrong one.
- */
-const CLOCK_SKEW_MS = 2 * 60_000;
+const NOUN: Record<ResourcePublicationKind, [string, string]> = {
+  binder: ['binder', 'binders'],
+  list: ['list', 'lists'],
+};
+const counted = (kind: ResourcePublicationKind, n: number) => `${n} ${NOUN[kind][n === 1 ? 0 : 1]}`;
 
-/**
- * Undo after deleting a public binder or list brings it back private: the
- * server unpublishes on delete and never republishes on a re-upsert (E401). So
- * when Undo restores any that were public until the delete, say so once and
- * offer to make them public again, at the same address (the slug is kept).
- *
- * One toast for the whole Undo, however many came back. A resource the owner
- * had already made private before deleting gets nothing: its `unpublishedAt`
- * is older than the delete. A guest has no publications, so nothing is asked.
- * A failed lookup leaves Undo as it was and says nothing.
- */
+/** Fire-and-forget after an Undo that restored binders or lists of one kind. */
 export async function noticeRestoredPrivate(
-  restored: RestoredResource[],
-  deletedAt: number
+  kind: ResourcePublicationKind,
+  restored: RestoredResource[]
 ): Promise<void> {
+  // Signed out there are no pages; offline the question can't be asked.
   if (restored.length === 0 || !settledOwner()) return;
-  let wasPublic: RestoredResource[];
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  let ids: string[];
   try {
-    // The delete's push is what unpublishes; let it land before asking.
+    // The delete's own write-through is what took the pages down; let it land.
     const sync = await import('@/lib/sync');
-    await sync.flushSync();
-    const pubs = await Promise.all(restored.map((r) => getResourcePublication(r.kind, r.id)));
-    wasPublic = restored.filter((_, i) => {
-      const at = pubs[i]?.unpublishedAt;
-      return at != null && at >= deletedAt - CLOCK_SKEW_MS;
-    });
+    await sync.writeThroughSettled();
+    ids = await findRestorable(
+      kind,
+      restored.map((r) => r.id)
+    );
   } catch (err) {
+    // Undo itself worked; only the notice is lost.
     logger.warn('[visibility] restored-resource lookup failed:', err);
     return;
   }
-  if (wasPublic.length === 0) return;
-  const one = wasPublic.length === 1;
+  const back = restored.filter((r) => ids.includes(r.id));
+  if (back.length === 0) return;
   toast.show({
-    message: one ? 'Restored as private.' : `Restored ${wasPublic.length} as private.`,
+    message:
+      back.length === 1
+        ? 'Restored as private.'
+        : `Restored ${counted(kind, back.length)} as private.`,
     tone: 'info',
     actionLabel: 'Make public',
-    onAction: () => void makePublic(wasPublic),
+    onAction: () => void makePublic(kind, back),
   });
 }
 
-async function makePublic(items: RestoredResource[]): Promise<void> {
-  const results = await Promise.allSettled(items.map((r) => publishResource(r.kind, r.id)));
-  const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
-  if (!failed) return;
+async function makePublic(kind: ResourcePublicationKind, items: RestoredResource[]) {
+  let published: string[];
+  try {
+    published = await republishRestorable(
+      kind,
+      items.map((i) => i.id)
+    );
+  } catch (err) {
+    logger.warn('[visibility] make public after Undo failed:', err);
+    showFailure(kind, items, err);
+    return;
+  }
+  const done = items.filter((i) => published.includes(i.id));
+  const failed = items.filter((i) => !published.includes(i.id));
+  if (done.length > 0) {
+    toast.show({
+      message:
+        done.length === 1
+          ? `Made ${done[0].name} public`
+          : `Made ${counted(kind, done.length)} public`,
+      tone: 'success',
+    });
+  }
+  if (failed.length > 0) showFailure(kind, failed);
+}
+
+function showFailure(kind: ResourcePublicationKind, failed: RestoredResource[], err?: unknown) {
   const fallback =
-    items.length === 1
-      ? "Couldn't make it public. Try again."
-      : "Couldn't make them public. Try again.";
-  toast.show({ message: userMessage(failed.reason, fallback), tone: 'error' });
+    failed.length === 1
+      ? "Couldn't make it public."
+      : `Couldn't make ${counted(kind, failed.length)} public.`;
+  toast.show({
+    message: err === undefined ? fallback : userMessage(err, fallback),
+    tone: 'error',
+    actionLabel: 'Retry',
+    onAction: () => void makePublic(kind, failed),
+  });
 }

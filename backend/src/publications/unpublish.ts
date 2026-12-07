@@ -29,14 +29,15 @@ interface QueryClient {
   ): Promise<{ rows: T[] }>;
 }
 
+/** What took a binder or list page down (`resource_publications.unpublished_reason`). */
+export type UnpublishReason = 'delete' | 'owner' | 'share';
+
 /**
  * Take live binder or list publications down by id, keeping the slug so a
- * later publish reuses the URL. The one statement behind every way a /b or /l
- * page goes private: the owner's Private choice (`DELETE /api/publications`),
- * minting a link or friends share in its place, and deleting the resource
- * (sync push and clear-collection). The delete paths pass their transaction's
- * client, so the unpublish commits with the tombstone: a stale device that
- * later re-sends the same id brings the resource back private, never public.
+ * later publish reuses the URL, and record why. The one statement behind every
+ * way a /b or /l page goes private: the owner's Private choice
+ * (`DELETE /api/publications`, 'owner'), minting a link or friends share in
+ * its place ('share'), and deleting the resource (`unpublishDeleted`).
  *
  * Returns the slugs it took down. It clears no cache, because a caller inside
  * a transaction must wait for COMMIT; callers drop the page and profile caches.
@@ -46,15 +47,48 @@ export async function unpublishResources(
   userId: string,
   kind: 'binder' | 'list',
   resourceIds: string[],
-  now: number
+  now: number,
+  reason: UnpublishReason
 ): Promise<string[]> {
   if (resourceIds.length === 0) return [];
   const { rows } = await db.query<{ slug: string }>(
-    `UPDATE resource_publications SET unpublished_at = $4
+    `UPDATE resource_publications SET unpublished_at = $4, unpublished_reason = $5
        WHERE user_id = $1 AND kind = $2 AND resource_id = ANY($3::text[])
          AND unpublished_at IS NULL
      RETURNING slug`,
-    [userId, kind, resourceIds, now]
+    [userId, kind, resourceIds, now, reason]
   );
   return rows.map((r) => r.slug);
+}
+
+/**
+ * Unpublish binders or lists a delete is taking away (sync push and
+ * clear-collection). They pass their transaction's client, after the
+ * tombstone UPDATE, so the unpublish commits with the tombstone: a stale
+ * device that later re-sends the same id brings the resource back private,
+ * never public, and Undo offers Make public for exactly these ('delete').
+ *
+ * `liveBefore` is the subset of `resourceIds` that was live when this delete
+ * ran (a re-sent delete of a tombstone is not in it). One of those whose page
+ * was already down for an earlier delete (revived private by a stale device,
+ * or an Undo the owner left private) was private at THIS delete, so it stops
+ * counting as taken down by a delete and Undo leaves it alone.
+ */
+export async function unpublishDeleted(
+  db: QueryClient,
+  userId: string,
+  kind: 'binder' | 'list',
+  resourceIds: string[],
+  liveBefore: string[],
+  now: number
+): Promise<string[]> {
+  if (liveBefore.length > 0) {
+    await db.query(
+      `UPDATE resource_publications SET unpublished_reason = NULL
+         WHERE user_id = $1 AND kind = $2 AND resource_id = ANY($3::text[])
+           AND unpublished_at IS NOT NULL AND unpublished_reason = 'delete'`,
+      [userId, kind, liveBefore]
+    );
+  }
+  return unpublishResources(db, userId, kind, resourceIds, now, 'delete');
 }

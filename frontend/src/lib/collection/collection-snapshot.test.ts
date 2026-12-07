@@ -55,7 +55,6 @@ describe('captureCollectionSnapshot', () => {
 
     expect(Object.keys(snap).sort()).toEqual(
       [
-        'capturedAt',
         'cards',
         'detectedFormat',
         'fileName',
@@ -85,13 +84,6 @@ describe('captureCollectionSnapshot', () => {
     expect(snap.importHistory).toBe(original.importHistory);
     expect(snap.lists).toBe(original.lists);
     expect(snap.unresolvedNames).toBe(original.unresolvedNames);
-  });
-
-  it('records when it was taken (Undo compares it with an unpublish time, E401)', () => {
-    const before = Date.now();
-    const snap = captureCollectionSnapshot(fullSnapshot());
-    expect(snap.capturedAt).toBeGreaterThanOrEqual(before);
-    expect(snap.capturedAt).toBeLessThanOrEqual(Date.now());
   });
 
   it('handles a null uploadedAt', () => {

@@ -1,14 +1,17 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import type { Publication } from './publications-client';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
-const getResourcePublication = vi.fn();
-const publishResource = vi.fn();
+const findRestorable = vi.fn();
+const republishRestorable = vi.fn();
 vi.mock('./publications-client', () => ({
-  getResourcePublication: (...a: unknown[]) => getResourcePublication(...a),
-  publishResource: (...a: unknown[]) => publishResource(...a),
+  findRestorable: (...a: unknown[]) => findRestorable(...a),
+  republishRestorable: (...a: unknown[]) => republishRestorable(...a),
 }));
+const writeThroughSettled = vi.fn(async () => {});
 const flushSync = vi.fn(async () => {});
-vi.mock('@/lib/sync', () => ({ flushSync: () => flushSync() }));
+vi.mock('@/lib/sync', () => ({
+  writeThroughSettled: () => writeThroughSettled(),
+  flushSync: () => flushSync(),
+}));
 let owner: string | null = 'user-1';
 vi.mock('@/lib/sync/settled-owner', () => ({ settledOwner: () => owner }));
 const warn = vi.fn();
@@ -17,146 +20,133 @@ vi.mock('@/lib/util/logger', () => ({ logger: { warn: (...a: unknown[]) => warn(
 import { noticeRestoredPrivate } from './restored-visibility';
 import { useToastsStore } from '@/store/toasts';
 
-const DELETED_AT = 1_700_000_000_000;
-const pub = (unpublishedAt: number | null): Publication => ({
-  slug: 'artifacts-1a2b3c4d',
-  url: 'https://spellcontrol.com/b/artifacts-1a2b3c4d',
-  publishedAt: DELETED_AT - 86_400_000,
-  updatedAt: DELETED_AT - 86_400_000,
-  unpublishedAt,
-  viewCount: 0,
-  copyCount: 0,
-});
 const toasts = () => useToastsStore.getState().toasts;
+const binders = (n: number) =>
+  Array.from({ length: n }, (_, i) => ({ id: `b-${i + 1}`, name: `Binder ${i + 1}` }));
+/** The server answers with the ids it was asked about, unless told otherwise. */
+const echo = (_kind: string, ids: string[]) => Promise.resolve(ids);
 
 beforeEach(() => {
   owner = 'user-1';
-  getResourcePublication.mockReset();
-  publishResource.mockReset();
+  findRestorable.mockReset().mockImplementation(echo);
+  republishRestorable.mockReset().mockImplementation(echo);
+  writeThroughSettled.mockClear();
   flushSync.mockClear();
   warn.mockClear();
   useToastsStore.setState({ toasts: [] });
 });
+afterEach(() => vi.unstubAllGlobals());
 
 describe('noticeRestoredPrivate', () => {
-  it('one public binder the delete unpublished: one toast whose action republishes it', async () => {
-    getResourcePublication.mockResolvedValue(pub(DELETED_AT + 300));
-    publishResource.mockResolvedValue(pub(null));
-    await noticeRestoredPrivate([{ kind: 'binder', id: 'b-1' }], DELETED_AT);
+  it('one binder: one request, then "Restored as private." whose action publishes it', async () => {
+    await noticeRestoredPrivate('binder', binders(1));
 
-    // The delete's push lands before the lookup asks.
-    expect(flushSync.mock.invocationCallOrder[0]).toBeLessThan(
-      getResourcePublication.mock.invocationCallOrder[0]
+    expect(findRestorable).toHaveBeenCalledTimes(1);
+    expect(findRestorable).toHaveBeenCalledWith('binder', ['b-1']);
+    // The delete's write-through lands first; nothing is re-sent (no logout flush).
+    expect(writeThroughSettled.mock.invocationCallOrder[0]).toBeLessThan(
+      findRestorable.mock.invocationCallOrder[0]
     );
+    expect(flushSync).not.toHaveBeenCalled();
     expect(toasts()).toHaveLength(1);
     const t = toasts()[0];
-    expect(t.message).toBe('Restored as private.');
+    expect(t).toMatchObject({ message: 'Restored as private.', tone: 'info' });
     expect(t.actionLabel).toBe('Make public');
+
     t.onAction!();
-    await vi.waitFor(() => expect(publishResource).toHaveBeenCalledWith('binder', 'b-1'));
-    expect(toasts().filter((x) => x.tone === 'error')).toHaveLength(0);
-  });
-
-  it('several at once: one toast with a count, and Make public republishes all of them', async () => {
-    getResourcePublication.mockResolvedValue(pub(DELETED_AT + 50));
-    publishResource.mockResolvedValue(pub(null));
-    const restored = [
-      { kind: 'list' as const, id: 'l-1' },
-      { kind: 'list' as const, id: 'l-2' },
-      { kind: 'list' as const, id: 'l-3' },
-    ];
-    await noticeRestoredPrivate(restored, DELETED_AT);
-
-    expect(toasts()).toHaveLength(1);
-    expect(toasts()[0].message).toBe('Restored 3 as private.');
-    toasts()[0].onAction!();
-    await vi.waitFor(() => expect(publishResource).toHaveBeenCalledTimes(3));
-    for (const r of restored) expect(publishResource).toHaveBeenCalledWith('list', r.id);
-  });
-
-  it('counts only the ones that were public until the delete', async () => {
-    getResourcePublication
-      .mockResolvedValueOnce(pub(DELETED_AT + 10)) // the delete took it down
-      .mockResolvedValueOnce(null) // never published
-      .mockResolvedValueOnce(pub(DELETED_AT - 3_600_000)); // private an hour before
-    await noticeRestoredPrivate(
-      [
-        { kind: 'binder', id: 'b-1' },
-        { kind: 'binder', id: 'b-2' },
-        { kind: 'binder', id: 'b-3' },
-      ],
-      DELETED_AT
+    await vi.waitFor(() => expect(republishRestorable).toHaveBeenCalledWith('binder', ['b-1']));
+    await vi.waitFor(() =>
+      expect(toasts().some((x) => x.message === 'Made Binder 1 public')).toBe(true)
     );
-    expect(toasts().map((t) => t.message)).toEqual(['Restored as private.']);
-    toasts()[0].onAction!();
-    await vi.waitFor(() => expect(publishResource).toHaveBeenCalledTimes(1));
-    expect(publishResource).toHaveBeenCalledWith('binder', 'b-1');
+    expect(toasts().find((x) => x.message === 'Made Binder 1 public')?.tone).toBe('success');
   });
 
-  it('a resource made private before it was deleted gets no toast', async () => {
-    getResourcePublication.mockResolvedValue(pub(DELETED_AT - 3_600_000));
-    await noticeRestoredPrivate([{ kind: 'list', id: 'l-1' }], DELETED_AT);
+  it('forty binders: still one lookup and one publish, and the copy names the kind', async () => {
+    await noticeRestoredPrivate('binder', binders(40));
+    expect(findRestorable).toHaveBeenCalledTimes(1);
+    expect(findRestorable.mock.calls[0][1]).toHaveLength(40);
+    const t = toasts()[0];
+    expect(t.message).toBe('Restored 40 binders as private.');
+    t.onAction!();
+    await vi.waitFor(() =>
+      expect(toasts().some((x) => x.message === 'Made 40 binders public')).toBe(true)
+    );
+    expect(republishRestorable).toHaveBeenCalledTimes(1);
+  });
+
+  it('several lists say lists', async () => {
+    await noticeRestoredPrivate('list', [
+      { id: 'l-1', name: 'Wants' },
+      { id: 'l-2', name: 'Trades' },
+      { id: 'l-3', name: 'Foils' },
+    ]);
+    expect(toasts()[0].message).toBe('Restored 3 lists as private.');
+  });
+
+  it('counts only the ones the server says a delete took down', async () => {
+    findRestorable.mockResolvedValue(['b-2']);
+    await noticeRestoredPrivate('binder', binders(3));
+    expect(toasts()[0].message).toBe('Restored as private.');
+    toasts()[0].onAction!();
+    await vi.waitFor(() => expect(republishRestorable).toHaveBeenCalledWith('binder', ['b-2']));
+  });
+
+  it('none of them qualify (private before the delete, never published): no toast', async () => {
+    findRestorable.mockResolvedValue([]);
+    await noticeRestoredPrivate('binder', binders(2));
     expect(toasts()).toHaveLength(0);
   });
 
-  it('a still-live or never-published resource gets no toast', async () => {
-    getResourcePublication.mockResolvedValueOnce(pub(null)).mockResolvedValueOnce(null);
-    await noticeRestoredPrivate(
-      [
-        { kind: 'list', id: 'l-1' },
-        { kind: 'list', id: 'l-2' },
-      ],
-      DELETED_AT
-    );
-    expect(toasts()).toHaveLength(0);
-  });
-
-  it('a failed lookup stays silent and logs', async () => {
-    getResourcePublication.mockRejectedValue(new Error('Failed to fetch'));
-    await expect(
-      noticeRestoredPrivate([{ kind: 'binder', id: 'b-1' }], DELETED_AT)
-    ).resolves.toBeUndefined();
+  it('the lookup fails: Undo stays quiet and the failure is logged', async () => {
+    findRestorable.mockRejectedValue(new Error('Too many requests'));
+    await noticeRestoredPrivate('binder', binders(1));
     expect(toasts()).toHaveLength(0);
     expect(warn).toHaveBeenCalled();
   });
 
-  it('signed out: no lookup at all', async () => {
+  it('signed out: no request at all', async () => {
     owner = null;
-    await noticeRestoredPrivate([{ kind: 'binder', id: 'b-1' }], DELETED_AT);
-    expect(flushSync).not.toHaveBeenCalled();
-    expect(getResourcePublication).not.toHaveBeenCalled();
+    await noticeRestoredPrivate('binder', binders(1));
+    expect(writeThroughSettled).not.toHaveBeenCalled();
+    expect(findRestorable).not.toHaveBeenCalled();
     expect(toasts()).toHaveLength(0);
   });
 
-  it('Make public failing shows an error toast', async () => {
-    getResourcePublication.mockResolvedValue(pub(DELETED_AT + 10));
-    publishResource.mockRejectedValue(new Error('Failed to fetch'));
-    await noticeRestoredPrivate([{ kind: 'binder', id: 'b-1' }], DELETED_AT);
+  it('offline: no request at all', async () => {
+    vi.stubGlobal('navigator', { onLine: false });
+    await noticeRestoredPrivate('binder', binders(1));
+    expect(findRestorable).not.toHaveBeenCalled();
+    expect(toasts()).toHaveLength(0);
+  });
+
+  it('Make public fails: an error toast whose Retry tries the same ones again', async () => {
+    republishRestorable.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await noticeRestoredPrivate('binder', binders(1));
     toasts()[0].onAction!();
+    await vi.waitFor(() => expect(toasts().some((x) => x.tone === 'error')).toBe(true));
+    const err = toasts().find((x) => x.tone === 'error')!;
+    expect(err.message).toBe("Couldn't make it public.");
+    expect(err.actionLabel).toBe('Retry');
+
+    err.onAction!();
+    await vi.waitFor(() => expect(republishRestorable).toHaveBeenCalledTimes(2));
+    expect(republishRestorable).toHaveBeenLastCalledWith('binder', ['b-1']);
     await vi.waitFor(() =>
-      expect(toasts().find((t) => t.tone === 'error')?.message).toBe(
-        "Couldn't make it public. Try again."
-      )
+      expect(toasts().some((x) => x.message === 'Made Binder 1 public')).toBe(true)
     );
   });
 
-  it('Make public failing for several uses the plural copy', async () => {
-    getResourcePublication.mockResolvedValue(pub(DELETED_AT + 10));
-    publishResource
-      .mockResolvedValueOnce(pub(null))
-      .mockRejectedValueOnce(new Error('Failed to fetch'));
-    await noticeRestoredPrivate(
-      [
-        { kind: 'list', id: 'l-1' },
-        { kind: 'list', id: 'l-2' },
-      ],
-      DELETED_AT
-    );
+  it('some publish and some do not: a success for those, and Retry for the rest only', async () => {
+    republishRestorable.mockResolvedValueOnce(['b-1']);
+    await noticeRestoredPrivate('binder', binders(3));
     toasts()[0].onAction!();
+    await vi.waitFor(() => expect(toasts().some((x) => x.tone === 'error')).toBe(true));
+    expect(toasts().some((x) => x.message === 'Made Binder 1 public')).toBe(true);
+    const err = toasts().find((x) => x.tone === 'error')!;
+    expect(err.message).toBe("Couldn't make 2 binders public.");
+    err.onAction!();
     await vi.waitFor(() =>
-      expect(toasts().find((t) => t.tone === 'error')?.message).toBe(
-        "Couldn't make them public. Try again."
-      )
+      expect(republishRestorable).toHaveBeenLastCalledWith('binder', ['b-2', 'b-3'])
     );
   });
 });

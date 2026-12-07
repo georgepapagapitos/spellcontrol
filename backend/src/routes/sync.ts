@@ -4,7 +4,7 @@ import { requireOwner } from '../owner-guard';
 import { testAwareLimiter } from '../route-utils';
 import { getPool } from '../db';
 import { invalidateResourcePublications, refreshDeckPublications } from '../publications/sync-hook';
-import { unpublishResources } from '../publications/unpublish';
+import { unpublishDeleted } from '../publications/unpublish';
 
 export const syncRouter: Router = Router();
 
@@ -702,6 +702,23 @@ syncRouter.post('/', syncLimiter, requireOwner, async (req: Request, res: Respon
       }
     }
 
+    // The binders and lists this push deletes while they are still live, read
+    // before the tombstones go in (a re-sent delete of a tombstone is not one).
+    const liveBefore = new Map<'binder' | 'list', string[]>();
+    for (const kind of ['binder', 'list'] as const) {
+      const ids = [...(delByKind.get(kind)?.keys() ?? [])];
+      if (ids.length === 0) continue;
+      const { rows } = await client.query<{ id: string }>(
+        `SELECT id FROM ${KIND_TO_TABLE[kind]}
+          WHERE user_id = $1 AND id = ANY($2::text[]) AND deleted_at IS NULL`,
+        [userId, ids]
+      );
+      liveBefore.set(
+        kind,
+        rows.map((r) => r.id)
+      );
+    }
+
     for (const [kind, bucket] of delByKind) {
       const ids = [...bucket.keys()];
       const delRevs = ids.map((id) => bucket.get(id)!);
@@ -746,7 +763,8 @@ syncRouter.post('/', syncLimiter, requireOwner, async (req: Request, res: Respon
     // choosing that. Undo restores it private. Caches clear after COMMIT
     // (invalidateResourcePublications, below).
     for (const kind of ['binder', 'list'] as const) {
-      await unpublishResources(client, userId, kind, [...(delByKind.get(kind)?.keys() ?? [])], now);
+      const ids = [...(delByKind.get(kind)?.keys() ?? [])];
+      await unpublishDeleted(client, userId, kind, ids, liveBefore.get(kind) ?? [], now);
     }
 
     await client.query('COMMIT');
@@ -844,7 +862,8 @@ syncRouter.post('/clear-collection', syncLimiter, requireOwner, async (req, res)
     }
     // Deleted lists stop being public, as on the push path.
     const listIds = applied.filter((r) => r.kind === 'list').map((r) => r.id);
-    await unpublishResources(client, userId, 'list', listIds, now);
+    // Every one was live (the UPDATE above only takes live rows).
+    await unpublishDeleted(client, userId, 'list', listIds, listIds, now);
     await client.query('COMMIT');
     invalidateResourcePublications(userId, applied).catch((err) =>
       logger.warn(`[sync] resource page invalidation failed user=${userId}`, err)
