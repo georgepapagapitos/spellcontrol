@@ -56,31 +56,43 @@ const context = () =>
     globalRank: new Map(FIX.globalRank),
     gameChangerNames: new Set(FIX.gameChangerNames),
   });
-const search = (without: string[] = []) =>
+const search = (without: string[] = [], bestOf?: number) =>
   optimizeDeck(
     { commanders: FIX.commanders, cards: FIX.seed },
     FIX.candidates.filter((c) => !without.includes(c.name)),
     context(),
-    { trust: { roleCeilings: FIX.roleCeilings } }
+    { trust: { roleCeilings: FIX.roleCeilings }, ...(bestOf ? { bestOf } : {}) }
   );
 
 describe(
   'a combo seating against the premium answers it would pre-empt',
   { timeout: 60_000 },
   () => {
-    it('leaves the premium counters their slots', () => {
-      const ins = search().swaps.flatMap((s) => s.in);
+    // Run once, after beforeAll has loaded the tagger.
+    let memo: ReturnType<typeof search> | undefined;
+    const best = () => (memo ??= search());
+
+    it('leaves Fierce Guardianship and Mana Drain their slots', () => {
+      const ins = best().swaps.flatMap((s) => s.in);
       expect(ins).toContain('Fierce Guardianship');
+      expect(ins).toContain('Mana Drain');
       expect(ins).not.toContain("Narset's Reversal");
       expect(ins).not.toContain('Isochron Scepter');
     });
 
-    // ponytail: first-improvement search (E1016). Curious Homunculus counts
-    // about 0.61 ramp, leaving ramp at 11.61 under the band's end of 12, so Case
-    // of the Ransacked Lab (tagged ramp) pays less over-target penalty, its fast
-    // estimate (0.557) sorts ahead of Mana Drain's (0.525), and the search takes
-    // it and stops at MAX_SWAPS, though Mana Drain scores higher in full.
-    // Upgrade: judge the top few fast-gated moves in full and take the best.
+    // E1139. Curious Homunculus counts about 0.61 ramp, leaving ramp at 11.61
+    // under the band's end of 12, so Case of the Ransacked Lab (tagged ramp)
+    // pays less over-target penalty and its fast estimate (0.557) sorts ahead of
+    // Mana Drain's (0.525), though Mana Drain scores higher in full. Taking the
+    // first move to clear its margin seated Case with the fifth and last swap.
+    it('takes the best of the moves it judged, not the first to clear its margin', () => {
+      const first = search([], 1);
+      const firstIns = first.swaps.flatMap((s) => s.in);
+      expect(firstIns).toContain('Case of the Ransacked Lab');
+      expect(firstIns).not.toContain('Mana Drain');
+      expect(best().score.total).toBeGreaterThan(first.score.total);
+    });
+
     it('scores Mana Drain over the Case swap on the deck the fifth swap starts from', () => {
       const ctx = context();
       const pool = new Map([...FIX.seed, ...FIX.candidates].map((c) => [c.name, c]));
