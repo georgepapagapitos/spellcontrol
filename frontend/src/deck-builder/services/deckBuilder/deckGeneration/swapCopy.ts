@@ -35,6 +35,38 @@ function listed(r: SwapReason, fromNote: string): string[] {
     .filter(Boolean);
 }
 
+/**
+ * E1134: the deck cards a reason names besides its own card. `list` marks the
+ * notes that name a set (feeders, lift seeds), where any one of them still
+ * makes the sentence true; every other note needs all the cards it names.
+ */
+export function cited(r: SwapReason): { names: string[]; list: boolean } {
+  let m: RegExpMatchArray | null;
+  if ((m = r.note.match(/^pays off .+?, fed by (.+)$/)) || (m = r.note.match(/^lifted by (.+)$/)))
+    return { names: listed(r, m[1]), list: true };
+  if ((m = r.note.match(/^feeds (.+)'s [\w-]+ payoff$/))) return { names: [m[1]], list: false };
+  if ((m = r.note.match(/^piece of (.+?) \(\d+ decks/)))
+    return { names: m[1].split(' + '), list: false };
+  if (
+    (m = r.note.match(
+      /^tutor #\d+: finds (.+?), (?:a piece of (.+?)|a finisher|in \S+ of decks)(?:, into the graveyard to bring back)? \([\d.]+\)$/
+    ))
+  )
+    return { names: [m[1], ...(m[2]?.split(' + ') ?? [])], list: false };
+  return { names: [], list: false };
+}
+
+/**
+ * The reason as it is true of a deck that holds only what `has` finds: a list
+ * narrowed to the cards still there, null when a card it needs is gone.
+ */
+export function reasonInDeck(r: SwapReason, has: (name: string) => boolean): SwapReason | null {
+  const { names, list } = cited(r);
+  const kept = names.filter(has);
+  if (kept.length === names.length) return r;
+  return list && kept.length > 0 ? { ...r, names: kept } : null;
+}
+
 type Clause = (m: RegExpMatchArray, r: SwapReason) => string | null;
 
 function castable(p: number, turn: string): string {
@@ -118,15 +150,26 @@ export function swapSentences(s: {
   reasons: SwapReason[];
   /** Name the card that came in even when it is the only one ("Sol Ring is in 90%..."). */
   named?: boolean;
-}): { why: string; weaker: string | null } {
+  /** E1134: the cards a later phase left in the deck; a reason naming one it cut is narrowed or skipped. */
+  has?: (name: string) => boolean;
+}): { why: string; weaker: string | null; cites: string[] } {
   const ins = new Set(s.in);
   const outs = new Set(s.out);
+  const has = s.has;
+  const reasons = has
+    ? s.reasons.flatMap((r) => {
+        const kept = reasonInDeck(r, has);
+        return kept ? [kept] : [];
+      })
+    : s.reasons;
   const clauses: Array<{ name: string; text: string; term: string }> = [];
-  for (const r of s.reasons) {
+  const cites = new Set<string>();
+  for (const r of reasons) {
     if (r.value <= 0 || !ins.has(r.name)) continue;
     const text = countsClause(r.note) ?? clauseFor(WHY_IN, r);
     if (!text || clauses.some((c) => c.term === r.term)) continue;
     clauses.push({ name: r.name, text, term: r.term });
+    for (const n of cited(r).names) cites.add(n);
     if (clauses.length === 2) break;
   }
   const named = s.in.length > 1 || s.named === true;
@@ -179,7 +222,25 @@ export function swapSentences(s: {
     weaker: entries.length
       ? `${entries.map(([name, texts]) => `${name} ${texts.slice(0, 2).join(' and ')}`).join(', and ')}.`
       : null,
+    cites: [...cites],
   };
+}
+
+/**
+ * The swap's reasons as the report states them: why the card that came in,
+ * then why the one that left was the weaker pick, then any disclosure. The
+ * heading above them already says which is which. Given `has`, only the
+ * cards it finds are named (E1134).
+ */
+export function swapReasonLine(
+  s: Parameters<typeof swapSentences>[0] & { disclosure?: string },
+  has?: (name: string) => boolean
+): string {
+  const { why, weaker } = swapSentences({ ...s, has });
+  const outside = s.disclosure
+    ? ` Outside the usual limits, because ${plainDisclosure(s.disclosure)}.`
+    : '';
+  return `${[why, weaker].filter(Boolean).join(' ')}${outside}`;
 }
 
 /** The disclosure behind a repair that left the usual limits, without the objective's own terms. */

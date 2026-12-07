@@ -123,6 +123,27 @@ describe('BuildReportPanel', () => {
     expect(screen.getByText('Whole-deck check')).toBeTruthy();
   });
 
+  // E1134: a discovery pick whose every linked partner a later pass cut keeps
+  // an empty link, and is still a discovery pick.
+  it('badges a discovery pick whose link names no card as a discovery pick', () => {
+    render(
+      <BuildReportPanel
+        report={makeReport({
+          wholeDeckSearchSwaps: [
+            {
+              cut: 'Fathom Mage',
+              added: 'Cordial Vampire',
+              reason: 'Discovery pick. Fathom Mage was filler.',
+              discovery: '',
+            },
+          ],
+        })}
+      />
+    );
+    expect(screen.getByText('Discovery pick')).toBeTruthy();
+    expect(screen.queryByText('Whole-deck check')).toBeNull();
+  });
+
   it('shows padded basics when present', () => {
     const { container } = render(<BuildReportPanel report={makeReport({ basicsPadded: 4 })} />);
     expect(container.textContent?.replace(/\s+/g, ' ')).toContain('padded 4 basics');
