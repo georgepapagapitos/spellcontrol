@@ -1081,7 +1081,7 @@ describe('BuildReportPanel — target misses (E1006)', () => {
 });
 
 describe('BuildReportPanel — built around (E1116)', () => {
-  it('lists a card two named cards share once, and a fully shared row names where it is', () => {
+  it('names a card two named cards share once, and a fully shared row says it is listed above', () => {
     const { container } = render(
       <BuildReportPanel
         report={makeReport({
@@ -1102,7 +1102,7 @@ describe('BuildReportPanel — built around (E1116)', () => {
     );
     expect(reasons).toEqual([
       'Brought in Thopter Spy Network, Mox Amber.',
-      'In the deck. The 2 cards it brought in are counted under Sai, Master Thopterist above.',
+      'In the deck. The 2 cards it brought in are listed above.',
     ]);
   });
 });
