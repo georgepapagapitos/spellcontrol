@@ -108,7 +108,14 @@ async function retireResourcePublication(
   kind: 'binder' | 'list',
   resourceId: string
 ): Promise<void> {
-  const slugs = await unpublishResources(getPool(), userId, kind, [resourceId], Date.now());
+  const slugs = await unpublishResources(
+    getPool(),
+    userId,
+    kind,
+    [resourceId],
+    Date.now(),
+    'share'
+  );
   for (const slug of slugs) invalidateResourcePageCache(slug);
   if (slugs.length > 0) await invalidatePublicUserCacheById(userId);
 }

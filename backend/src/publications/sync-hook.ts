@@ -22,8 +22,9 @@ const BINDER_PAGE_SOURCES = new Set<AppliedRow['kind']>(['card', 'deck', 'cube',
  * - every live binder page the owner has, when the batch touched a card, deck,
  *   cube or binder row (any of them can change what a binder holds);
  * - the page of each binder or list the batch upserted or deleted;
- * - the owner's profile, when one of those was a published binder or list
- *   (the shelf shows their names).
+ * - the owner's profile, when one of those has a publication row at all, live
+ *   or unpublished (the shelf shows names, and a delete in this same batch has
+ *   just unpublished the row, so "live" would miss exactly that case).
  *
  * A list page is projected from the list row alone, so only a list's own row
  * clears it. The unpublish on delete happens earlier, inside the transaction.

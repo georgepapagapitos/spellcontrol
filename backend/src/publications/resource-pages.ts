@@ -1,13 +1,9 @@
-import { and, eq, isNull } from 'drizzle-orm';
 import { collectAllocatedCopyIds } from '@spellcontrol/binder-routing';
-import { getDb, getPool } from '../db';
-import { userBinders, userLists } from '../db/schema';
+import { getPool } from '../db';
 import { logger } from '../logger';
 import { loadOwnerShareData } from '../shares/context';
 import { ORIGIN, type ShareLandingMeta } from '../shares/og';
 import {
-  asRecord,
-  asString,
   findListById,
   projectBinder,
   projectList,
@@ -28,7 +24,7 @@ import { generateDeckSlug } from './slug';
 export type ResourceKind = 'binder' | 'list';
 
 export const RESOURCE_PATH: Record<ResourceKind, string> = { binder: '/b/', list: '/l/' };
-const FALLBACK_NAME: Record<ResourceKind, string> = { binder: 'Binder', list: 'List' };
+export const FALLBACK_NAME: Record<ResourceKind, string> = { binder: 'Binder', list: 'List' };
 
 export function isResourceKind(x: unknown): x is ResourceKind {
   return x === 'binder' || x === 'list';
@@ -53,23 +49,6 @@ export const resourcePageCache = new LruTtlCache<PublicResourcePage>();
 
 export function invalidateResourcePageCache(slug: string): void {
   resourcePageCache.invalidate(slug);
-}
-
-/** The owner's current name for the entity, or null when it is missing or deleted. */
-export async function readResourceName(
-  userId: string,
-  kind: ResourceKind,
-  resourceId: string
-): Promise<string | null> {
-  const db = getDb();
-  const table = kind === 'binder' ? userBinders : userLists;
-  const rows = await db
-    .select({ data: table.data })
-    .from(table)
-    .where(and(eq(table.userId, userId), eq(table.id, resourceId), isNull(table.deletedAt)))
-    .limit(1);
-  if (rows.length === 0) return null;
-  return asString(asRecord(rows[0].data)?.name)?.trim() || FALLBACK_NAME[kind];
 }
 
 export function newResourceSlug(kind: ResourceKind, name: string): string {

@@ -64,12 +64,8 @@ import { buildAllocationMap } from '@/lib/collection/allocations-core';
 import { remapAllAllocations } from '@/lib/cube/remap-cube-allocations';
 import { appNavigate } from '@/lib/util/navigate-bridge';
 import { findPriceTargetHits, filterNewPriceTargetHits } from '@/lib/collection/price-alerts';
-import {
-  findOwnedPriceAlerts,
-  saveOwnedAlertResult,
-  useOwnedAlertStore,
-  type OwnedPriceHit,
-} from '@/lib/collection/owned-price-alerts';
+import { findOwnedPriceAlerts, useOwnedAlertStore } from '@/lib/collection/owned-price-alerts';
+import { notifyOwnedPriceAlerts, notifyPriceTargetHits } from '@/lib/collection/price-alert-toasts';
 import { MAX_VISIBLE_TOASTS } from '@/lib/overlays/toast-stack';
 import { clampListName, entryToCards, makeListEntry } from '@/lib/collection/lists';
 import {
@@ -78,6 +74,7 @@ import {
   type CollectionSnapshot,
 } from '@/lib/collection/collection-snapshot';
 import { toast } from './toasts';
+import { noticeRestoredPrivate } from '@/lib/social/restored-visibility';
 
 import { userMessage } from '@/lib/util/user-error';
 function newBinderId(): string {
@@ -471,6 +468,8 @@ function restoreBinders(removed: BinderDef[]): void {
   useCollectionStore.setState({
     binders: sorted.map((b, i) => (b.position === i ? b : { ...b, position: i, updatedAt: now })),
   });
+  // A public binder comes back private (the delete unpublished it); say so.
+  void noticeRestoredPrivate('binder', removed);
 }
 
 /**
@@ -529,42 +528,6 @@ function notifyBinderMoves(moves: BinderMove[]): void {
 }
 
 /**
- * T117 price-target alerts: one toast for every want-list entry that just
- * crossed under its target price this refresh (`filterNewPriceTargetHits`
- * already excludes repeats). Links into the affected list, or the Lists hub
- * when the hits span more than one.
- */
-function notifyPriceTargetHits(hits: ReturnType<typeof findPriceTargetHits>): void {
-  if (hits.length === 0) return;
-  const listIds = new Set(hits.map((h) => h.listId));
-  const dest = listIds.size === 1 ? `/collection/lists/${hits[0].listId}` : '/collection/lists';
-  const noun = hits.length === 1 ? 'want' : 'wants';
-  toast.show({
-    message: `${hits.length} ${noun} dropped under your target price.`,
-    tone: 'info',
-    actionLabel: 'View',
-    onAction: () => appNavigate(dest),
-  });
-}
-
-/**
- * E1102 owned-card price alerts: one toast for the cards you hold that moved
- * past your spike / dip threshold this refresh, and the result kept so Home's
- * "Waiting on you" shows it on the next open too.
- */
-function notifyOwnedPriceAlerts(hits: OwnedPriceHit[]): void {
-  if (hits.length === 0) return;
-  saveOwnedAlertResult(hits, getCurrency(), Date.now());
-  const noun = hits.length === 1 ? 'card you own' : 'cards you own';
-  toast.show({
-    message: `${hits.length} ${noun} moved past your price alert.`,
-    tone: 'info',
-    actionLabel: 'View',
-    onAction: () => appNavigate('/collection?stats'),
-  });
-}
-
-/**
  * Persists only the lists kind. Used by list-only mutators so they don't
  * fan out to cards + importHistory unnecessarily (those are unchanged and
  * the per-row diff in persistKind would skip them anyway, but we avoid the
@@ -593,6 +556,8 @@ function restoreLists(removed: ListDef[]): void {
   }
   useCollectionStore.setState({ lists: sorted.map((l, i) => ({ ...l, order: i })) });
   void persistListsOnly(useCollectionStore.getState().lists);
+  // A public list comes back private (the delete unpublished it); say so.
+  void noticeRestoredPrivate('list', removed);
 }
 
 /**
@@ -830,8 +795,9 @@ export const useCollectionStore = create<CollectionState>()(
         if (remainingCards.length < s.cards.length) {
           remapCollectionDependents(s.cards, remainingCards);
         }
+        const wiped = remainingCards.length === 0 && remainingHistory.length === 0;
         try {
-          if (remainingCards.length === 0 && remainingHistory.length === 0) {
+          if (wiped) {
             await clearCollection();
           } else {
             await saveCollection(buildStored({ ...get() }));
@@ -850,13 +816,17 @@ export const useCollectionStore = create<CollectionState>()(
             message: `Removed ${removedCount} card${removedCount === 1 ? '' : 's'}`,
             tone: 'success',
             actionLabel: 'Undo',
+            // Removing the last import wipes the lists too; any other leaves them.
             onAction: () => {
-              void get().restoreCollectionSnapshot(snap);
+              void get()
+                .restoreCollectionSnapshot(snap)
+                .then(() => {
+                  if (wiped) void noticeRestoredPrivate('list', snap.lists);
+                });
             },
           });
         }
       },
-
       updateCard: async (copyId, updates) => {
         const s = get();
         const updated = s.cards.map((c) =>
@@ -1320,8 +1290,11 @@ export const useCollectionStore = create<CollectionState>()(
             message: 'Collection cleared.',
             tone: 'success',
             actionLabel: 'Undo',
+            // The wipe deleted every list, so a public one comes back private.
             onAction: () => {
-              void get().restoreCollectionSnapshot(snap);
+              void get()
+                .restoreCollectionSnapshot(snap)
+                .then(() => noticeRestoredPrivate('list', snap.lists));
             },
           });
         }

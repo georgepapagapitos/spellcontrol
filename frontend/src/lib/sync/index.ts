@@ -1398,6 +1398,12 @@ function webPush(
   return run;
 }
 
+/** Settles once the write-throughs already started have finished, ok or not.
+ *  Sends nothing and re-sends nothing; a write started later is not awaited. */
+export function writeThroughSettled(): Promise<void> {
+  return webPushChain;
+}
+
 /**
  * Web (online-only) outbound write. In place of the native durable queue +
  * debounced drain, web POSTs the batch straight to the server and reflects the

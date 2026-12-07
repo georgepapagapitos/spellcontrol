@@ -172,6 +172,48 @@ export async function unpublishResource(kind: ResourcePublicationKind, id: strin
   }
 }
 
+async function restoreRequest(
+  path: string,
+  kind: ResourcePublicationKind,
+  ids: string[],
+  fallback: string
+): Promise<string[]> {
+  const res = await fetch(apiUrl(path), {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind, ids }),
+  });
+  if (!res.ok) throw new Error(await readError(res, fallback));
+  return ((await res.json()) as { ids: string[] }).ids;
+}
+
+/** Of binders or lists an Undo just restored, the ones whose page the delete
+ *  took down (one request, however many). */
+export function findRestorable(kind: ResourcePublicationKind, ids: string[]): Promise<string[]> {
+  return restoreRequest(
+    '/api/publications/restorable',
+    kind,
+    ids,
+    "Couldn't check who can see this. Try again."
+  );
+}
+
+/** Put those pages back up at the same address (one request); returns the ids
+ *  the server published. */
+export function republishRestorable(
+  kind: ResourcePublicationKind,
+  ids: string[]
+): Promise<string[]> {
+  return restoreRequest(
+    '/api/publications/restorable/publish',
+    kind,
+    ids,
+    // Its toast carries a Retry button, so the copy does not say to try again.
+    "Couldn't make it public."
+  );
+}
+
 /** Displayed URL of a published binder (/b/:slug) or list (/l/:slug). */
 export function resourcePublicationUrl(kind: ResourcePublicationKind, slug: string): string {
   const path = `${kind === 'binder' ? '/b/' : '/l/'}${slug}`;
