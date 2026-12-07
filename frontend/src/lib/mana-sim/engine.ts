@@ -22,6 +22,7 @@ import { isKeepableHand, librarySeed } from './opening-hand-sim';
 import { summarizeTurns, type TurnDistribution } from './turn-distribution';
 import { mulberry32, shuffle } from '../playtest/rng';
 import { gameSeed } from './game-seed';
+import { createSpendRoll } from './spend';
 import {
   allocate,
   canPay,
@@ -245,6 +246,9 @@ function* playGames(
   if (demandSum > 0) for (let b = 0; b < 6; b++) demand[b] /= demandSum;
 
   const landReach = cards.map((c) => (c.land ? reachOf(c.land) : 0));
+  // Restricted mana: each game picks a reading per card (spend.ts).
+  const rollSpend = createSpendRoll(cards, deck, seed);
+
   const deckCount = new Int32Array(cards.length);
   for (const id of libraryIds) deckCount[id]++;
   /** Per-card stamp: tried as a land candidate in this land-drop phase. */
@@ -696,6 +700,7 @@ function* playGames(
     if (budget && performance.now() >= budget.until) yield;
     // One stream per game, so decks a slot apart share games (game-seed.ts).
     const rand = mulberry32(gameSeed(seed, g));
+    for (const id of rollSpend(g)) landReach[id] = cards[id].land ? reachOf(cards[id].land) : 0;
     lands = [];
     sources = [];
     treasures = 0;

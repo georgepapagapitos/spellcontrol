@@ -72,24 +72,30 @@ export interface ManaBaseMetrics {
 
 const LAND_ENTERS_UNTAPPED = new Set(['untapped', 'shock', 'bond']);
 
-/** Can this card, played as a land, enter tapped? */
-function entersTapped(card: ManaCard): boolean {
-  const f = card.land;
+/** Can this land face enter tapped? */
+function entersTapped(f: ManaCard['land']): boolean {
   if (!f) return false;
   return !LAND_ENTERS_UNTAPPED.has(f.entry.kind) || (f.fetch?.tapped ?? false);
 }
 
+const untappedFace = (f: ManaCard['land']): ManaCard['land'] =>
+  f && entersTapped(f)
+    ? {
+        ...f,
+        entry: { kind: 'untapped' },
+        fetch: f.fetch ? { ...f.fetch, tapped: false } : null,
+      }
+    : f;
+
 /** The deck with every land that can enter tapped entering untapped. Same slots, same names. */
 export function untappedVariant(deck: ManaDeck): ManaDeck {
   const fix = (c: ManaCard): ManaCard =>
-    entersTapped(c)
+    entersTapped(c.land) || entersTapped(c.spend?.land ?? null)
       ? {
           ...c,
-          land: {
-            ...(c.land as NonNullable<ManaCard['land']>),
-            entry: { kind: 'untapped' },
-            fetch: c.land?.fetch ? { ...c.land.fetch, tapped: false } : null,
-          },
+          land: untappedFace(c.land),
+          // A restricted land's spendable reading enters untapped too.
+          ...(c.spend ? { spend: { ...c.spend, land: untappedFace(c.spend.land) } } : {}),
         }
       : c;
   return { commanders: deck.commanders.map(fix), library: deck.library.map(fix) };
@@ -140,7 +146,12 @@ export function readMetrics(
   const curve = main.tipping ?? [];
   return {
     runs: main.games,
-    tapped: { lands: deck.library.filter(entersTapped).length, lost, actual, untapped },
+    tapped: {
+      lands: deck.library.filter((c) => entersTapped(c.land)).length,
+      lost,
+      actual,
+      untapped,
+    },
     tipping: { cost, curve, turns: TIPPING_BARS.map((bar) => firstTurnAt(curve, bar)) },
     utilization: main.utilization,
   };

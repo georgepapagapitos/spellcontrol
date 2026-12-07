@@ -6,6 +6,7 @@
 import type { Utilization } from './engine-helpers';
 import type { SimCard } from './opening-hand-sim';
 import type { CostReducer } from './reducers';
+import type { SpendRestriction } from './spend';
 
 /**
  * A set of mana types as bits: W U B R G, then C for colourless-specific mana
@@ -192,6 +193,21 @@ export interface ManaCard {
   reducers: readonly CostReducer[];
   /** Legendary creature (turns on "unless you control a legendary creature"). */
   legendaryCreature: boolean;
+  /** Legendary front face (a "legendary spells" restriction reads it). */
+  legendary: boolean;
+  /**
+   * Mana that carries a spend restriction ("Spend this mana only to cast Myr
+   * spells"). `land`, `ramp` and `ritual` above read the card WITHOUT that
+   * mana; these read it with it, for a game where the deck can spend it.
+   * The engine picks one per game by the restriction's share of the deck
+   * (`spend.ts`). Absent when no mana the card makes is restricted.
+   */
+  spend?: {
+    restriction: SpendRestriction;
+    land: LandFace | null;
+    ramp: RampEffect | null;
+    ritual: readonly ManaMask[] | null;
+  };
   /** The reduction `isKeepableHand` reads, so the keep rule matches the app's panels. */
   sim: SimCard;
 }

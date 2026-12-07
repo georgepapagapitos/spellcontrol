@@ -10,7 +10,9 @@
  * not her ultimate's wipe. A card counts at most once per role. Tutors count
  * toward draw (the tagger's vocabulary the targets were set in, ROLE_TO_TAGGER).
  * Counterspells do NOT count as removal: a counter can't answer a resolved
- * permanent (E486); the interaction term values them instead.
+ * permanent (E486); the interaction term values them instead. A ramp card
+ * whose mana is spend-restricted counts by the share of the deck's spells it
+ * can pay for (lib/mana-sim/spend.ts), under either counting.
  *
  * Per role with target t and count c, s = max(t, MIN_ROLE_SPAN):
  *   under = softSat(max(0, UNDER_BAND·t − c) / s, SOFT_WIDTH) × UNDER_SCALE
@@ -22,7 +24,9 @@
  * one card into a huge relative miss: a third wipe on a target of two is one
  * card over, not "50% overbuilt".
  */
+import type { ScryfallCard } from '@/deck-builder/types';
 import { TIER_WEIGHT, countsAsRole, type FactRole } from '@/deck-builder/services/cardFacts';
+import { rampShare, type ManaDeck } from '@/lib/mana-sim';
 import { OBJECTIVE_ROLES, type CardNote, type ObjectiveRole } from '../types';
 import { nonLandCards, round2, softSat, type TermFn } from './shared';
 
@@ -58,6 +62,16 @@ export const rolesTerm: TermFn = (deck, ctx) => {
     removal: [],
     boardwipe: [],
   };
+  let manaDeck: ManaDeck | null = null;
+  const rampShareOf = (card: ScryfallCard): number => {
+    const m = ctx.manaCardOf(card);
+    if (!m.spend) return 1;
+    manaDeck ??= {
+      commanders: deck.commanders.map(ctx.manaCardOf),
+      library: deck.cards.map(ctx.manaCardOf),
+    };
+    return rampShare(m, manaDeck);
+  };
   for (const card of nonLandCards(deck)) {
     const best = new Map<ObjectiveRole, number>();
     if (ctx.roleOf) {
@@ -73,7 +87,12 @@ export const rolesTerm: TermFn = (deck, ctx) => {
         best.set(role, Math.max(best.get(role) ?? 0, TIER_WEIGHT[fact.tier]));
       }
     }
+    // Ramp whose mana is spend-restricted counts by the share of this deck's
+    // spells it can pay for: Myr Reservoir is no ramp in a deck with no Myr.
+    const ramp = best.get('ramp');
+    if (ramp) best.set('ramp', ramp * rampShareOf(card));
     for (const [role, w] of best) {
+      if (w <= 0) continue;
       counts[role] += w;
       members[role].push({ name: card.name, w });
     }

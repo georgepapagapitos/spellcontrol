@@ -13,6 +13,11 @@
  * Ramp is recognized the same way: a nonland permanent with a mana ability (a
  * rock, a dork), a land search that puts lands onto the battlefield (Cultivate,
  * Wood Elves, Sakura-Tribe Elder), or a one-shot Treasure maker.
+ *
+ * Mana with a spend restriction (Myr Reservoir, Ancient Ziggurat, Eldrazi
+ * Temple's second {C}) reads as no mana in `land`/`ramp`/`ritual`; `spend`
+ * holds the reading with it, and the engine credits it by the share of the
+ * deck's spells it can pay for (`spend.ts`).
  */
 
 import type { ScryfallCard } from '@/deck-builder/types';
@@ -22,6 +27,12 @@ import type { SimCard } from './opening-hand-sim';
 import { maskOf, parseManaCost } from './cost';
 import { kindsOf, parseReducers, subtypesOf } from './reducers';
 import { CHOSEN_OTHER_THAN, costMana, unconditionalMana } from './unconditional-mana';
+import {
+  parseSpendRestriction,
+  RESTRICTION,
+  type SpendFilter,
+  type SpendRestriction,
+} from './spend';
 import {
   ANY_COLOR,
   type LandEntry,
@@ -93,6 +104,23 @@ interface ManaClause {
   /** Units of "any color" (Gilded Lotus's three). */
   anyCount: number;
   oneShot: boolean;
+  /**
+   * The cost asks for something besides mana, {T}, a sacrifice or life: a
+   * card from the graveyard (Cryptex's collect evidence), another permanent
+   * tapped (Springleaf Drum), a counter removed, a discard.
+   */
+  resource: boolean;
+}
+
+/** True when an activation cost holds a component other than mana, {T}, a sacrifice or life. */
+function asksForResource(cost: string): boolean {
+  return (
+    cost
+      .replace(/\{[^}]*\}/g, '')
+      .replace(/sacrifice [^,]*/g, '')
+      .replace(/pay \w+ life/g, '')
+      .replace(/[,\s]/g, '') !== ''
+  );
 }
 
 /** The mana abilities of a normalized text that cost {T} and no colored mana. */
@@ -104,12 +132,13 @@ function manaClauses(text: string): ManaClause[] {
       const generic = costMana(cost);
       if (generic < 0) continue;
       const oneShot = /sacrifice/.test(cost);
+      const resource = asksForResource(cost);
       const any = effect.match(
         /(\w+) mana (?:of any (?:one )?colou?r|in any combination of colou?rs|of the chosen colou?r)/
       );
       if (any) {
         const k = countWord(any[1]);
-        out.push({ net: k - generic, symbols: [], anyCount: k, oneShot });
+        out.push({ net: k - generic, symbols: [], anyCount: k, oneShot, resource });
         continue;
       }
       const syms = [...effect.split(' for each')[0].matchAll(/\{([wubrgc])\}/g)].map(([, s]) =>
@@ -121,7 +150,13 @@ function manaClauses(text: string): ManaClause[] {
       // colors: a dual. Model the filter step if a filter-heavy deck misreads.
       const choice = /\bor\b|,/.test(effect);
       const k = choice ? 1 : syms.length;
-      out.push({ net: k - generic, symbols: choice ? [] : syms, anyCount: 0, oneShot });
+      out.push({
+        net: k - generic,
+        symbols: choice ? [] : syms,
+        anyCount: 0,
+        oneShot,
+        resource,
+      });
     }
   }
   return out;
@@ -347,10 +382,15 @@ function rampOf(card: ScryfallCard, face: Face, identity: ManaMask): RampEffect 
   }
 
   if (spell) return null;
-  // "Spend this mana only to cast…" restrictions are ignored and a
-  // Signet is one unit of its two colors (its {1} filter is not modeled).
-  // Both read slightly generous; model the restriction if a deck leans on it.
-  const clauses = manaClauses(text);
+  // A Signet is one unit of its two colors (its {1} filter is not modeled),
+  // slightly generous. Restricted mana ("Spend this mana only to cast…") is
+  // read by `classifyManaCard`, which reads the card with and without it.
+  // ponytail: an ability that asks for a resource the goldfish doesn't track
+  // (Cryptex's collect evidence, Springleaf Drum's other creature, a charge
+  // counter) makes no mana here: a graveyard is empty early, tapping a
+  // creature for mana nets nothing, and counters run out. Model the resource
+  // if a deck leans on such a rock.
+  const clauses = manaClauses(text).filter((c) => !c.resource);
   if (!clauses.some((c) => c.net > 0)) return null;
   const identitySet = new Set(['W', 'U', 'B', 'R', 'G'].filter((_, i) => identity & (1 << i)));
   const produced = maskOf(producedManaColors({ ...card, oracle_text: face.text }, identitySet));
@@ -395,19 +435,16 @@ export interface ClassifyOptions {
   roleOf?: (name: string) => SimCard['role'];
 }
 
-/**
- * Reduce a card to what the simulator reads. `identity` (a mask) clamps
- * commander-identity fixers (Command Tower, Arcane Signet) and sets the
- * options of choose-a-colour producers.
- */
-export function classifyManaCard(
-  card: ScryfallCard,
-  identity: ManaMask,
-  opts: ClassifyOptions = {}
-): ManaCard {
-  const faces = facesOf(card);
-  const front = faces[0];
-  const back = faces[1];
+interface ManaReading {
+  land: LandFace | null;
+  mdfc: boolean;
+  ramp: RampEffect | null;
+  ritual: ManaMask[] | null;
+}
+
+/** The mana a card makes: its land face, its ramp when cast, its ritual. */
+function manaOf(card: ScryfallCard, identity: ManaMask, cost: ManaCost | null): ManaReading {
+  const [front, back] = facesOf(card);
   const landCard = isLandType(front.typeLine);
   const mdfc =
     card.layout === 'modal_dfc' && !landCard && back !== undefined && isLandType(back.typeLine);
@@ -420,18 +457,101 @@ export function classifyManaCard(
     : mdfc
       ? landFaceOf(card, back, identity, null)
       : null;
+  return {
+    land,
+    mdfc,
+    ramp: landCard ? null : rampOf(card, front, identity),
+    ritual: landCard ? null : ritualOf(front, cost),
+  };
+}
+
+const isRestrictedLine = (line: string): boolean => RESTRICTION.test(normalise(line));
+
+/** The spend restriction on any of the card's mana, every restricted ability's spells united; null when none. */
+function spendRestrictionOf(faces: readonly Face[]): SpendRestriction | null {
+  let out: SpendFilter[] | null = null;
+  for (const face of faces) {
+    for (const line of face.text.split('\n')) {
+      if (!isRestrictedLine(line)) continue;
+      const r = parseSpendRestriction(normalise(line));
+      if (r) (out ??= []).push(...r.filters);
+    }
+  }
+  return out ? { filters: out } : null;
+}
+
+/**
+ * The card with every ability whose mana is restricted taken out. Scryfall's
+ * `produced_mana` lists the restricted mana too (Ancient Ziggurat's five
+ * colors), so it is re-read from the abilities left: their symbols, or the
+ * printed list when one of them still makes a color of choice.
+ */
+function withoutRestrictedMana(card: ScryfallCard): ScryfallCard {
+  const strip = (text: string | undefined): string | undefined =>
+    text === undefined
+      ? undefined
+      : text
+          .split('\n')
+          .filter((l) => !isRestrictedLine(l))
+          .join('\n');
+  const faces = card.card_faces?.map((f) => ({ ...f, oracle_text: strip(f.oracle_text) }));
+  const left = normalise(
+    [strip(card.oracle_text), ...(faces ?? []).map((f) => f.oracle_text)].join('\n')
+  );
+  const symbols = new Set<string>();
+  let choice = false;
+  for (const [, effect] of left.matchAll(/\badds?\s([^.]*)/g)) {
+    for (const [, s] of effect.matchAll(/\{([wubrgc])\}/g)) symbols.add(s.toUpperCase());
+    if (/\bany\b|chosen colou?r|colou?r identity|could produce/.test(effect)) choice = true;
+  }
+  return {
+    ...card,
+    oracle_text: strip(card.oracle_text),
+    ...(faces ? { card_faces: faces } : {}),
+    ...(card.produced_mana ? { produced_mana: choice ? card.produced_mana : [...symbols] } : {}),
+  };
+}
+
+/**
+ * Reduce a card to what the simulator reads. `identity` (a mask) clamps
+ * commander-identity fixers (Command Tower, Arcane Signet) and sets the
+ * options of choose-a-colour producers.
+ */
+export function classifyManaCard(
+  card: ScryfallCard,
+  identity: ManaMask,
+  opts: ClassifyOptions = {}
+): ManaCard {
+  const faces = facesOf(card);
+  const front = faces[0];
+  const landCard = isLandType(front.typeLine);
   const cost = landCard ? null : parseManaCost(front.cost);
-  const ramp = landCard ? null : rampOf(card, front, identity);
+  // The full reading, restricted mana included: what the card makes in a
+  // deck that can spend all of it, and what its role label reads.
+  const full = manaOf(card, identity, cost);
   const typeForKeep = (card.type_line ?? front.typeLine).toLowerCase();
-  const role = opts.roleOf ? opts.roleOf(card.name) : ramp ? 'ramp' : null;
+  const role = opts.roleOf ? opts.roleOf(card.name) : full.ramp ? 'ramp' : null;
+  // Restricted mana reads as no mana; `spend` carries the full reading for
+  // the engine to use in the share of games the deck can spend it.
+  const restriction = spendRestrictionOf(faces);
+  let mana = full;
+  let spend: ManaCard['spend'];
+  if (restriction) {
+    const base = manaOf(withoutRestrictedMana(card), identity, cost);
+    if (JSON.stringify(base) !== JSON.stringify(full)) {
+      mana = base;
+      spend = { restriction, land: full.land, ramp: full.ramp, ritual: full.ritual };
+    }
+  }
   return {
     name: card.name,
     landCard,
-    land,
-    mdfc,
+    land: mana.land,
+    mdfc: mana.mdfc,
     cost,
-    ramp,
-    ritual: landCard ? null : ritualOf(front, cost),
+    ramp: mana.ramp,
+    ritual: mana.ritual,
+    ...(spend ? { spend } : {}),
     draw: landCard ? null : parseDraw(front),
     kinds: kindsOf(front.typeLine),
     colors: maskOf(card.colors ?? card.card_faces?.[0]?.colors ?? []),
@@ -441,6 +561,7 @@ export function classifyManaCard(
     reducers: landCard ? [] : parseReducers(front.text, front.typeLine),
     legendaryCreature:
       /\blegendary\b/i.test(front.typeLine) && /\bcreature\b/i.test(front.typeLine),
+    legendary: /\blegendary\b/i.test(front.typeLine),
     sim: {
       // Mirrors hand-classify's isLand/cardCmc so the keep rule sees the
       // same hand the deck view's test-hand panel does.
