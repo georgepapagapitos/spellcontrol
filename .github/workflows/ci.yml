@@ -152,6 +152,12 @@ jobs:
       - name: Check file size ratchet
         run: node scripts/check-file-size-ratchet.mjs
 
+      # GitHub blocks `pull_request_target` on public repos (enforced
+      # 2026-12-02), and a blocked workflow fails silently at startup. The
+      # script's header has the history.
+      - name: Check no workflow uses pull_request_target
+        run: node scripts/check-no-pull-request-target.mjs
+
       # A PR that deletes a test file must account for it in a `## Deleted tests`
       # section of its body (E1115, after #3210). This job is already a required
       # check ("shared packages — registration"), so the gate blocks merges from
