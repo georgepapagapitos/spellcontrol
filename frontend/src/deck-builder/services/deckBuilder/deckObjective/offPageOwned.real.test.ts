@@ -2,13 +2,17 @@
 //
 // E1016, on Tatyova, Benthic Druid's real page, combos and cards: the seed and
 // candidates the whole-deck search got in an "available" build (2026-12-06).
-// The search took Emry, Lurker of the Loch, an owned card the page has no row
-// for, in place of Cryptic Command, which the page has no row for either. The
-// off-page bar held only a swap that took out a page card, so the removal
-// surplus Cryptic Command left paid for the seat: 0.12 of the gain was Emry's
-// own, and the deck has no artifact cards for Emry to recast. An owned spell
-// the page never ranked now clears MIN_GAIN of its own in place of a card the
-// page doesn't rank either (OFF_PAGE_MIN_GAIN in place of a page card).
+// The collection was a repro, not the repo's coll33 fixture as it stands: it is
+// owned-collection.fixture.json with EDHREC ranks added and three names
+// hand-added as owned (Emry, Lurker of the Loch; Tezzeret, Cruel Captain;
+// Tenuous Truce), none of which coll33 holds. The search took Emry, an owned
+// card the page has no row for, in place of Cryptic Command, which the page
+// has no row for either. The off-page bar held only a swap that took out a
+// page card, so the removal surplus Cryptic Command left paid for the seat:
+// 0.12 of the gain was Emry's own, and the deck has no artifact cards for Emry
+// to recast. An owned spell the page never ranked now clears MIN_GAIN of its
+// own in place of a card the page doesn't rank either (OFF_PAGE_MIN_GAIN in
+// place of a page card).
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -89,6 +93,10 @@ describe(
       expect(offPageGain(j.terms, j.delta)).toBeLessThan(MIN_GAIN / 2);
     });
 
+    // Each swap's own gain and its cut card's page standing are read off the
+    // final-deck re-read (optimizeDeck's swaps), not the step that chose it. The
+    // cut card is resolved from the deck as it stood at that swap, so a swap
+    // that cuts a card an earlier swap seated still finds it.
     const search = (names: string[]) => {
       const c = ctx();
       const cands = FIX.candidates.filter((x) => names.includes(x.name));
@@ -97,22 +105,35 @@ describe(
         offPageOwned: offPage,
         trust: { roleCeilings: FIX.roleCeilings },
       });
-      return r.swaps.map((s) => ({
-        in: s.in[0],
-        out: s.out[0],
-        own: offPageGain(s.terms, s.delta),
-        nonbo: s.terms.nonbo,
-        outOnPage: c.qualityOf(deck.cards.find((x) => x.name === s.out[0])!).source === 'page',
-      }));
+      let cards = [...deck.cards];
+      return r.swaps.map((s) => {
+        const out = cards.find((x) => x.name === s.out[0]);
+        expect(out, `cut card ${s.out[0]} is not in the deck at its swap`).toBeDefined();
+        cards = [
+          ...cards.filter((x) => !s.out.includes(x.name)),
+          ...s.in.map((n) => cands.find((x) => x.name === n)!),
+        ];
+        return {
+          in: s.in[0],
+          out: s.out[0],
+          own: offPageGain(s.terms, s.delta),
+          nonbo: s.terms.nonbo,
+          outOnPage: c.qualityOf(out!).source === 'page',
+        };
+      });
     };
-
-    it('is not seated below MIN_GAIN of its own', () => {
-      const swaps = search([
+    // Tests 2 and 3 read the same search; run it once.
+    let four: ReturnType<typeof search> | undefined;
+    const fourSwaps = () =>
+      (four ??= search([
         EMRY,
         'Tezzeret, Cruel Captain',
         "Sojourner's Companion",
         'Defend the Rider',
-      ]);
+      ]));
+
+    it('is not seated below MIN_GAIN of its own', () => {
+      const swaps = fourSwaps();
       const seated = swaps.map((s) => s.in);
       // Tezzeret's seat is a theme read (synergy) and its emblem; 0.22 its own.
       expect(seated).not.toContain('Tezzeret, Cruel Captain');
@@ -127,13 +148,7 @@ describe(
     // another card took that slot first. Whoever judges the incoming card
     // against the best replacement for the same cut flips this expectation.
     it("is seated on the cut card's faults: Emry for Turtles in Time (known ceiling)", () => {
-      const swaps = search([
-        EMRY,
-        'Tezzeret, Cruel Captain',
-        "Sojourner's Companion",
-        'Defend the Rider',
-      ]);
-      const emry = swaps.find((s) => s.in === EMRY);
+      const emry = fourSwaps().find((s) => s.in === EMRY);
       expect(emry?.out).toBe('Turtles in Time');
       expect(emry!.outOnPage).toBe(false);
       expect(emry!.own).toBeGreaterThanOrEqual(MIN_GAIN);

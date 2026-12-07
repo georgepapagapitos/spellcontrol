@@ -694,17 +694,14 @@ export function* optimizeSteps(
       if (!isRepair && opts.repairOnly && move.in.some((c) => opts.repairOnly!.has(c.name)))
         continue;
       // An owned spell the page never ranked takes a seat only by what it does
-      // itself (judge.ts OFF_PAGE_MIN_GAIN). An "available only" deck is all owned
-      // page cards, so a flat refusal kept every off-page owned card out
-      // (Zo-Zu's Zealous Conscripts beside Kiki-Jiki). Owning it is not play: a
-      // "prefer" Isshin took Goblin King for an unowned Relentless Assault on
-      // the ownership term alone.
-      // The rule: its own gain (offPageGain) clears OFF_PAGE_MIN_GAIN in place
-      // of a page card, and MIN_GAIN in place of a card the page doesn't rank
-      // either. Cutting such a card still pays the roles term for a role it
-      // overfilled, whatever comes in: a Tatyova build took Emry, Lurker of
-      // the Loch (no artifact cards to recast) for Cryptic Command on the
-      // removal surplus, 0.12 of the gain Emry's own (E1016).
+      // itself (judge.ts OFF_PAGE_MIN_GAIN): the move's offPageGain clears
+      // OFF_PAGE_MIN_GAIN in place of a page card, MIN_GAIN in place of a card
+      // the page doesn't rank either. A flat refusal kept every off-page owned
+      // card out of an "available only" deck (Zo-Zu's Zealous Conscripts beside
+      // Kiki-Jiki); owning it is not play (a "prefer" Isshin took Goblin King on
+      // the ownership term alone); a cut card's role surplus is not the incoming
+      // card's play (Tatyova took Emry, Lurker of the Loch for Cryptic Command
+      // at 0.12 own, E1016). Coach's Fill and land re-check run this search.
       const offPageBar =
         !isRepair &&
         !!opts.offPageOwned &&
@@ -753,12 +750,13 @@ export function* optimizeSteps(
       // While the deck breaks a constraint, only a repair is taken; past the
       // cap, nothing else is.
       if (bestRepair || forced.length > 0) continue;
-      // ponytail: own gain still counts what the LEAVING card's faults earn
-      // (nonbo relief, curve, mana), so an off-page card can clear MIN_GAIN on
-      // the cut alone: Emry for Turtles in Time reads 0.46, 0.33 of it nonbo
-      // for cutting a wipe (offPageOwned.real.test.ts pins it). Upgrade: judge
-      // the incoming card against the best available replacement for the same
-      // cut, not against the cut card alone.
+      // ponytail: two ceilings. Own gain still counts what the LEAVING card's
+      // faults earn, so Emry for Turtles in Time reads 0.46, 0.33 of it nonbo
+      // (offPageOwned.real.test.ts pins it); upgrade: judge the incoming card
+      // against the best replacement for the same cut. And the bar holds only
+      // here: the final-deck re-read re-checks `delta >= minGain` alone, so a
+      // seat can read lower there and stay; upgrade: re-check offPageGain in
+      // that pass.
       if (
         offPageBar !== null &&
         offPageGain(termDeltas(score, currentScore), score.total - currentScore.total) < offPageBar

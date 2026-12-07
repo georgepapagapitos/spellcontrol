@@ -1,5 +1,5 @@
 {
-  "_source": "Tatyova, Benthic Druid, 2026-12-06 LIVE_GEN panel (an 'available' build on the coll33 owned-collection fixture with edhrec ranks): the whole-deck search's inputs at the moment it ran. Scryfall records trimmed to the fields the objective reads, candidates cut to five owned cards the page has no row for; EDHREC page rows, lift pools (cut to the fixture's names) and Commander Spellbook combos as fetched; E1016.",
+  "_source": "Tatyova, Benthic Druid, 2026-12-06 LIVE_GEN panel: an 'available' build on a repro collection, the repo's __fixtures__/owned-collection.fixture.json (coll33) with edhrecRank added to the 1,175 of its 1,252 pool entries the deck-gen HTTP cache had a rank for, and three names hand-added as owned for the E1016 repro: Emry, Lurker of the Loch; Tezzeret, Cruel Captain; Tenuous Truce (none of them is in owned-collection.fixture.json). The whole-deck search's inputs at the moment it ran. Scryfall records trimmed to the fields the objective reads, candidates cut to five owned cards the page has no row for; EDHREC page rows, lift pools (cut to the fixture's names) and Commander Spellbook combos as fetched; E1016.",
   "commanders": [
     {
       "id": "eabc978a-0666-472d-bdc6-d4b29d29eca4",
