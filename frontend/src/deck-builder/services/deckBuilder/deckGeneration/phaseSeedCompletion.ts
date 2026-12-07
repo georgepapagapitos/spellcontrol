@@ -65,6 +65,11 @@
 //   planned deck and its commanders: a piece is refused only when the deck itself
 //   would hold more of its kind than the ceiling. The guard's running count keeps
 //   every card the build picked, cut ones too, so it is not read here (E1135).
+// - E1135: a plan one of these four checks refuses is not the last word: the next
+//   plan in the cut order is weighed the same way (`plans`), taking a cut tied with
+//   the chosen one or one played less than the piece, never a card any rule above
+//   protects. Krenko at a $50 budget left out Rising of the Day because the first of
+//   four off-page cards at 0% was too cheap a cut, though the fourth paid for it.
 //
 // E1131: a refused seed gives its slot to the next combo chooseSeeds reached (the
 // fallbacks, in rank order). A seed is read from the combo itself, so one the
@@ -152,6 +157,20 @@ interface Swap {
   cut: ScryfallCard;
   category: DeckCategory;
 }
+interface PlanTry {
+  plan: Swap[];
+  working: Categories;
+}
+/**
+ * E1135: the most plans past the first one a refused combo is weighed on with the
+ * bracket estimate and the ceilings. Each costs an estimate of the whole deck, so a
+ * deck with dozens of legal cuts can't spend dozens of estimates on one combo.
+ * The Game Changer limit and the budget are sums, so they are checked on every
+ * plan and don't count toward this: a combo left out on budget had no plan in the
+ * cut order that fit it. Sixteen covers every tie the panels showed (Krenko at a
+ * $50 budget: four off-page cards at 0%, the fourth the one it could afford).
+ */
+const MAX_REPLAN_ESTIMATES = 16;
 /** Why the deck can't take a seed piece (seedPieceMisfit). */
 type PieceMisfit =
   | 'cut-earlier'
@@ -463,15 +482,108 @@ export function seedCompletionPhase(
     return why ? { kind: why, card: name } : card!;
   }
 
+  type Cut = { cut: ScryfallCard; category: DeckCategory; tier: number; incl: number };
+  // The last key is the card's name, compared by code unit (E1135). It carries no
+  // meaning: it only makes the order total, so the same deck gives the same cut
+  // whatever order the pool seated its cards in. Without it a tie (two off-page
+  // cards both read 0%) went to whichever card sat first in the deck.
+  const nameFirst = (a: ScryfallCard, b: ScryfallCard) => a.name < b.name;
+  const before = (a: Cut, b: Cut | null) =>
+    !b ||
+    a.tier < b.tier ||
+    (a.tier === b.tier && (a.incl < b.incl || (a.incl === b.incl && nameFirst(a.cut, b.cut))));
+  const copyOf = (deck: Categories) =>
+    Object.fromEntries(Object.entries(deck).map(([cat, cards]) => [cat, [...cards]])) as Categories;
+
+  // The legal cuts for one add on `working`, in the order they are chosen: the first
+  // is the cut, the rest are what a refused plan may try next (`plans`). `spared` is
+  // the best card passed over or held by the keeper, which a refusal names.
+  function cutOrder(
+    add: ScryfallCard,
+    own: ReadonlySet<string>,
+    working: Categories,
+    keeps: (card: ScryfallCard, incoming?: ScryfallCard) => boolean
+  ): { order: Cut[]; spared: Cut | null } {
+    const counts = new Map<string, number>();
+    for (const c of Object.values(working).flat()) {
+      const role = countedRoleOf(c);
+      if (role) counts.set(role, (counts.get(role) ?? 0) + 1);
+    }
+    const addRole = countedRoleOf(add);
+    const addIncl = inclusionOf(add.name);
+    const addKept = isKeptKind(add);
+    const whole = wholeComboPieces(working);
+    // The cards nothing singles out, and those something does.
+    const plain: Cut[] = [];
+    const singled: Cut[] = [];
+    // The best card passed over (below) or held by the keeper: each is played more
+    // than the piece, and the refusal names it.
+    let spared: Cut | null = null;
+    for (const category of Object.keys(working) as DeckCategory[]) {
+      if (category === 'lands') continue;
+      for (const card of working[category]) {
+        if (hasCardName(seedPieces, card.name) || hasCardName(own, card.name)) continue;
+        if (hasCardName(whole, card.name)) continue;
+        if (mustInclude.has(card.name.toLowerCase())) continue;
+        if (STAPLE_ROCK_NAMES.has(card.name)) continue;
+        if (readsAsProtection(card) || isFreeInteraction(card)) continue;
+        if (cfg.ownedQuotaProtects?.(card.name)) continue;
+        // Asked before the role check, so the keeper's blocked-add record covers
+        // every card it holds. A held card is never cut; a refusal can name it.
+        const held = keeps(card, add);
+        const role = countedRoleOf(card);
+        const target = role ? state.roleTargets?.[role as RoleKey] : undefined;
+        const over = target !== undefined && (counts.get(role!) ?? 0) > target;
+        if (target !== undefined && !over && role !== addRole) continue;
+        const incl = inclusionOf(card.name);
+        // A role's surplus goes first, then any other card. A card the page or the
+        // seeds single out (tier 2) is weighed against that choice below.
+        const tier = singledOut(card) ? 2 : over ? 0 : 1;
+        const option = { cut: card, category, tier, incl };
+        // Passed over for the next card: a card kept for its kind, which the keeper
+        // lets go only because the piece is that kind too, and a staple, each when
+        // played more than the piece.
+        const keptKind = addKept && isKeptKind(card) && incl > addIncl;
+        const staple = incl >= STAPLE_INCLUSION_BAR && incl > addIncl;
+        if (held || keptKind || staple) {
+          if (before(option, spared)) spared = option;
+          continue;
+        }
+        (tier === 2 ? singled : plain).push(option);
+      }
+    }
+    plain.sort((a, b) => (before(a, b) ? -1 : before(b, a) ? 1 : 0));
+    singled.sort((a, b) =>
+      a.incl !== b.incl
+        ? a.incl - b.incl
+        : nameFirst(a.cut, b.cut)
+          ? -1
+          : nameFirst(b.cut, a.cut)
+            ? 1
+            : 0
+    );
+    // Sparing a singled-out card never costs a card played more than it: when the
+    // card that would go instead is played more, the singled-out card goes. On a
+    // tie, or against a card played less, it stays, whatever that card's tier. Taken
+    // one at a time, that rule orders every legal cut.
+    const order: Cut[] = [];
+    let p = 0;
+    let s = 0;
+    while (p < plain.length || s < singled.length) {
+      const takeSingled =
+        s < singled.length && (p >= plain.length || singled[s].incl < plain[p].incl);
+      order.push(takeSingled ? singled[s++] : plain[p++]);
+    }
+    return { order, spared };
+  }
+
   // Plans one cut per add on a working copy, applying each swap before the next.
   // The keeper's blocked-add record is the plan's own until the plan commits.
   function planSwaps(
     adds: ScryfallCard[],
     own: ReadonlySet<string>
   ): { plan: Swap[]; working: Categories; blocked: Set<string> } | Refusal {
-    const working = Object.fromEntries(
-      Object.entries(categories).map(([cat, cards]) => [cat, [...cards]])
-    ) as Categories;
+    const working = copyOf(categories);
     const blocked = new Set<string>();
     const keeps = evictionKeeper({
       ...state,
@@ -481,76 +593,8 @@ export function seedCompletionPhase(
     });
     const plan: Swap[] = [];
     for (const add of adds) {
-      const counts = new Map<string, number>();
-      for (const c of Object.values(working).flat()) {
-        const role = countedRoleOf(c);
-        if (role) counts.set(role, (counts.get(role) ?? 0) + 1);
-      }
-      const addRole = countedRoleOf(add);
-      const addIncl = inclusionOf(add.name);
-      const addKept = isKeptKind(add);
-      const whole = wholeComboPieces(working);
-      type Cut = { cut: ScryfallCard; category: DeckCategory; tier: number; incl: number };
-      // The last key is the card's name, compared by code unit (E1135). It carries no
-      // meaning: it only makes the order total, so the same deck gives the same cut
-      // whatever order the pool seated its cards in. Without it a tie (two off-page
-      // cards both read 0%) went to whichever card sat first in the deck.
-      const nameFirst = (a: ScryfallCard, b: ScryfallCard) => a.name < b.name;
-      const before = (a: Cut, b: Cut | null) =>
-        !b ||
-        a.tier < b.tier ||
-        (a.tier === b.tier && (a.incl < b.incl || (a.incl === b.incl && nameFirst(a.cut, b.cut))));
-      // The best card nothing singles out, and the least-played card something does.
-      let best: Cut | null = null;
-      let singled: Cut | null = null;
-      // The best card passed over (below) or held by the keeper: each is played more
-      // than the piece, and the refusal names it.
-      let spared: Cut | null = null;
-      for (const category of Object.keys(working) as DeckCategory[]) {
-        if (category === 'lands') continue;
-        for (const card of working[category]) {
-          if (hasCardName(seedPieces, card.name) || hasCardName(own, card.name)) continue;
-          if (hasCardName(whole, card.name)) continue;
-          if (mustInclude.has(card.name.toLowerCase())) continue;
-          if (STAPLE_ROCK_NAMES.has(card.name)) continue;
-          if (readsAsProtection(card) || isFreeInteraction(card)) continue;
-          if (cfg.ownedQuotaProtects?.(card.name)) continue;
-          // Asked before the role check, so the keeper's blocked-add record covers
-          // every card it holds. A held card is never cut; a refusal can name it.
-          const held = keeps(card, add);
-          const role = countedRoleOf(card);
-          const target = role ? state.roleTargets?.[role as RoleKey] : undefined;
-          const over = target !== undefined && (counts.get(role!) ?? 0) > target;
-          if (target !== undefined && !over && role !== addRole) continue;
-          const incl = inclusionOf(card.name);
-          // A role's surplus goes first, then any other card. A card the page or the
-          // seeds single out (tier 2) is weighed against that choice below.
-          const tier = singledOut(card) ? 2 : over ? 0 : 1;
-          const option = { cut: card, category, tier, incl };
-          // Passed over for the next card: a card kept for its kind, which the keeper
-          // lets go only because the piece is that kind too, and a staple, each when
-          // played more than the piece.
-          const keptKind = addKept && isKeptKind(card) && incl > addIncl;
-          const staple = incl >= STAPLE_INCLUSION_BAR && incl > addIncl;
-          if (held || keptKind || staple) {
-            if (before(option, spared)) spared = option;
-            continue;
-          }
-          if (tier === 2) {
-            if (
-              !singled ||
-              incl < singled.incl ||
-              (incl === singled.incl && nameFirst(card, singled.cut))
-            )
-              singled = option;
-          } else if (before(option, best)) best = option;
-        }
-      }
-      // Sparing a singled-out card never costs a card played more than it: when the
-      // card that would go instead is played more, the singled-out card goes. On a
-      // tie, or against a card played less, it stays, whatever that card's tier. That
-      // rule is already total, so no name is needed here.
-      const chosen = singled && (!best || singled.incl < best.incl) ? singled : best;
+      const { order, spared } = cutOrder(add, own, working, keeps);
+      const chosen = order[0];
       if (!chosen) {
         if (!spared) return { kind: 'no-cut' };
         const card = spared.cut.name;
@@ -564,9 +608,47 @@ export function seedCompletionPhase(
     return { plan, working, blocked };
   }
 
-  // Why the plan doesn't fit the Game Changer limit, the budget or the bracket,
-  // or null when it fits.
-  function misfit(plan: Swap[], after: Categories, seed: DetectedCombo): Refusal | null {
+  // E1135: every plan the cut order allows, in that order, the planned one first. The
+  // first plan used to be the only one: when it was refused (budget, say) the combo
+  // was left out though the next cut in the same order fit, so which card stood first
+  // (deck position, then name) decided whether the deck held the combo. A later plan
+  // takes, for each add, a cut tied with the cut the rules chose (same tier, same
+  // rate), or else a cut played strictly less than the piece: a card is never cut
+  // for a less-played piece to save money or room. Every rule that protects a card
+  // (the keeper, staples, kept kinds, role floors, pieces, must-includes) holds in
+  // every plan, since each comes from the same cutOrder. Adds vary last-first.
+  function* plans(adds: ScryfallCard[], own: ReadonlySet<string>, blocked: Set<string>) {
+    function* walk(i: number, working: Categories, plan: Swap[]): Generator<PlanTry> {
+      if (i === adds.length) {
+        yield { plan, working };
+        return;
+      }
+      const add = adds[i];
+      const keeps = evictionKeeper({
+        ...state,
+        edhrecData: page,
+        categories: working,
+        keeperBlocked: blocked,
+      });
+      const { order } = cutOrder(add, own, working, keeps);
+      const first = order[0];
+      if (!first) return;
+      const addIncl = inclusionOf(add.name);
+      for (const option of order) {
+        const tied = option.tier === first.tier && option.incl === first.incl;
+        if (!tied && !(option.incl < addIncl)) continue;
+        const next = copyOf(working);
+        next[option.category] = next[option.category].filter((c) => c !== option.cut);
+        routeCardByType(add, next);
+        yield* walk(i + 1, next, [...plan, { add, cut: option.cut, category: option.category }]);
+      }
+    }
+    yield* walk(0, copyOf(categories), []);
+  }
+
+  // Why the plan doesn't fit the Game Changer limit or the budget: sums over the
+  // plan, so cheap to check on every plan.
+  function cheapMisfit(plan: Swap[]): Refusal | null {
     const gcIn = plan.filter((p) => isGc(p.add.name)).length;
     if (gcIn > 0 && cfg.maxGameChangers !== Infinity) {
       const gcAfter =
@@ -580,6 +662,14 @@ export function seedCompletionPhase(
       const total = held().reduce((sum, c) => sum + priceOf(c), 0);
       if (net > 0 && total + net > cfg.deckBudget) return { kind: 'budget' };
     }
+    return null;
+  }
+
+  // Why the plan doesn't fit the Game Changer limit, the budget, the bracket or a
+  // ceiling, or null when it fits.
+  function misfit(plan: Swap[], after: Categories, seed: DetectedCombo): Refusal | null {
+    const cheap = cheapMisfit(plan);
+    if (cheap) return cheap;
     if (typeof cfg.targetBracket === 'number') {
       // Every combo the planned deck holds whole counts, not just this seed: a piece
       // can complete another combo too.
@@ -638,9 +728,36 @@ export function seedCompletionPhase(
       if ('kind' in taken) return taken;
       adds.push(taken);
     }
-    const planned = planSwaps(adds, new Set(pieceNames(combo)));
+    const own = new Set(pieceNames(combo));
+    const planned = planSwaps(adds, own);
     if ('kind' in planned) return planned;
-    return misfit(planned.plan, planned.working, asDetected(combo)) ?? planned;
+    const seed = asDetected(combo);
+    const first = misfit(planned.plan, planned.working, seed);
+    if (!first) return planned;
+    // E1135: refused, the next plan in the cut order is tried (`plans`), each
+    // weighed the same way. A different cut can change every check: its price
+    // (budget), a Game Changer cut (the limit), its mana value, role or kind (the
+    // estimate), or its kind (a ceiling). Left out, the combo names the refusal of
+    // the plan that passed the most checks, in misfit's order, the earliest such plan
+    // on a tie: so "past your budget" means no plan within the Game Changer limit
+    // was affordable, and a bracket or ceiling reason names what stopped the first
+    // plan the deck could afford.
+    const rank = (r: Refusal) =>
+      ['game-changers', 'budget', 'bracket', 'ceiling'].indexOf(r.kind as string);
+    let furthest = first;
+    let estimates = 0;
+    let index = 0;
+    for (const option of plans(adds, own, planned.blocked)) {
+      if (index++ === 0) continue; // the plan refused above
+      let why = cheapMisfit(option.plan);
+      if (!why) {
+        if (estimates++ >= MAX_REPLAN_ESTIMATES) break;
+        why = misfit(option.plan, option.working, seed);
+        if (!why) return { plan: option.plan, blocked: planned.blocked };
+      }
+      if (rank(why) > rank(furthest)) furthest = why;
+    }
+    return furthest;
   }
 
   // Completes one combo, or says why it can't.

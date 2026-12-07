@@ -2227,3 +2227,108 @@ describe('seedCompletionPhase: the final combo list', () => {
     expect((result.detectedCombos ?? []).map((d) => d.comboId)).toEqual(['s1', 'whole']);
   });
 });
+
+// E1135: a refused plan is not the last word. The next cut in the same order is
+// tried, a tie with the chosen cut or a card played less than the piece.
+describe('seedCompletionPhase: a refused plan tries the next cut in the order', () => {
+  beforeEach(() => {
+    ROLE.clear();
+    SUBTYPE.clear();
+  });
+
+  const priced = (name: string, usd: string) => card(name, { prices: { usd } });
+  // The Krenko shape at a $50 budget: four off-page cards at 0%, the three that sort
+  // first too cheap a cut for a $0.46 piece; the deck costs $49.83.
+  const krenko = (order: string[], lastPrice = '0.37') => {
+    const cards: Record<string, ScryfallCard> = {
+      'Off A': priced('Off A', '0.10'),
+      'Off B': priced('Off B', '0.25'),
+      'Off C': priced('Off C', '0.16'),
+      'Off D': priced('Off D', lastPrice),
+      Skirk: priced('Skirk', '0.28'),
+      Engine: priced('Engine', (49.83 - 0.1 - 0.25 - 0.16 - Number(lastPrice) - 0.28).toFixed(2)),
+    };
+    const state = makeState(
+      order.map((n) => cards[n]),
+      { Skirk: 86, Engine: 30, Rising: 25 },
+      null,
+      { deckBudget: 50 }
+    );
+    return completeSeeds(
+      state,
+      [nearMiss('s1', ['Skirk', 'Rising', 'Commander'], ['Rising'])],
+      [priced('Rising', '0.46')]
+    );
+  };
+  const ORDER = ['Off A', 'Off B', 'Off C', 'Off D', 'Skirk', 'Engine'];
+
+  it('completes the combo with the tied cut the budget can take', () => {
+    const result = krenko(ORDER);
+    expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([['Off D', 'Rising']]);
+    expect(result.leftOut).toEqual([]);
+    expect(result.budgetSkipped).toBe(0);
+  });
+
+  it('takes the same cut whatever order the deck holds its cards in', () => {
+    for (const order of [
+      [...ORDER].reverse(),
+      ['Engine', 'Off C', 'Skirk', 'Off D', 'Off A', 'Off B'],
+    ])
+      expect(krenko(order).repairs.map((r) => r.cut)).toEqual(['Off D']);
+  });
+
+  it('refuses on budget, truly, when no cut it may take is affordable', () => {
+    // Every off-page cut is too cheap. Engine (30%) would pay for it but is played
+    // more than the piece (25%): never cut to save money.
+    const result = krenko(ORDER, '0.20');
+    expect(result.repairs).toEqual([]);
+    expect(result.budgetSkipped).toBe(1);
+    expect(result.leftOut.map((f) => f.message)).toEqual([
+      'Left out the Skirk + Rising + Commander combo: it would go past your budget.',
+    ]);
+  });
+
+  it('moves on to a card played more than the first cut but less than the piece', () => {
+    const state = makeState(
+      [
+        priced('Off A', '0.10'),
+        priced('Low', '1.00'),
+        priced('Skirk', '0.28'),
+        priced('Engine', '48.00'),
+      ],
+      { Skirk: 86, Engine: 30, Low: 10, Rising: 25 },
+      null,
+      { deckBudget: 50 }
+    );
+    const result = completeSeeds(
+      state,
+      [nearMiss('s1', ['Skirk', 'Rising', 'Commander'], ['Rising'])],
+      [priced('Rising', '1.50')]
+    );
+    expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([['Low', 'Rising']]);
+  });
+
+  it('a Game Changer cut keeps a Game Changer piece inside the target bracket', () => {
+    // Bracket 3 with three Game Changers held. Cutting Flex (1%) would make four
+    // (Bracket 4), so the next cut goes: GC 1, played less than the piece.
+    const three = ['GC 1', 'GC 2', 'GC 3'];
+    const state = makeState(
+      [...three, 'A1', 'Flex'].map((n) => card(n)),
+      { A1: 30, B1: 30, Flex: 1, 'GC 1': 5, 'GC 2': 35, 'GC 3': 35 },
+      null,
+      { targetBracket: 3 }
+    );
+    for (const n of [...three, 'B1']) state.gameChangerNames.add(n);
+    const seed = nearMiss('s1', ['A1', 'B1'], ['B1']);
+    const result = seedCompletionPhase(state, {
+      candidates: [asCombo(seed)],
+      slots: 1,
+      detectedCombos: [seed],
+      seedCards: new Map([['B1', card('B1')]]),
+      budgetTracker: null,
+      bracketGuard: new BracketGuard(bracketCeilings(3), state.gameChangerNames),
+    });
+    expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([['GC 1', 'B1']]);
+    expect(result.bracketBlocked).toBe(0);
+  });
+});
