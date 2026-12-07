@@ -29,6 +29,9 @@ export interface CollectionSnapshot {
   detectedFormat: string;
   importHistory: ImportHistoryEntry[];
   lists: ListDef[];
+  /** When it was taken, so Undo can tell a list the wipe unpublished from one
+   *  that was already private. Absent on a snapshot built by hand. */
+  capturedAt?: number;
 }
 
 /**
@@ -49,6 +52,7 @@ export function captureCollectionSnapshot(state: CollectionSnapshot): Collection
     detectedFormat: state.detectedFormat,
     importHistory: state.importHistory,
     lists: state.lists,
+    capturedAt: Date.now(),
   };
 }
 

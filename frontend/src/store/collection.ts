@@ -64,12 +64,8 @@ import { buildAllocationMap } from '@/lib/collection/allocations-core';
 import { remapAllAllocations } from '@/lib/cube/remap-cube-allocations';
 import { appNavigate } from '@/lib/util/navigate-bridge';
 import { findPriceTargetHits, filterNewPriceTargetHits } from '@/lib/collection/price-alerts';
-import {
-  findOwnedPriceAlerts,
-  saveOwnedAlertResult,
-  useOwnedAlertStore,
-  type OwnedPriceHit,
-} from '@/lib/collection/owned-price-alerts';
+import { findOwnedPriceAlerts, useOwnedAlertStore } from '@/lib/collection/owned-price-alerts';
+import { notifyOwnedPriceAlerts, notifyPriceTargetHits } from '@/lib/collection/price-alert-toasts';
 import { MAX_VISIBLE_TOASTS } from '@/lib/overlays/toast-stack';
 import { clampListName, entryToCards, makeListEntry } from '@/lib/collection/lists';
 import {
@@ -78,6 +74,7 @@ import {
   type CollectionSnapshot,
 } from '@/lib/collection/collection-snapshot';
 import { toast } from './toasts';
+import { noticeRestoredPrivate } from '@/lib/social/restored-visibility';
 
 import { userMessage } from '@/lib/util/user-error';
 function newBinderId(): string {
@@ -462,7 +459,7 @@ function remapBinderRefs(prevCards: EnrichedCard[], newCards: EnrichedCard[]): v
  * 0..n-1. Same "insert at position, renumber" shape `deleteBinder` itself
  * already uses going forward.
  */
-function restoreBinders(removed: BinderDef[]): void {
+function restoreBinders(removed: BinderDef[], deletedAt: number): void {
   const sorted = [...useCollectionStore.getState().binders].sort((a, b) => a.position - b.position);
   for (const b of [...removed].sort((a, c) => a.position - c.position)) {
     sorted.splice(Math.min(b.position, sorted.length), 0, b);
@@ -471,6 +468,11 @@ function restoreBinders(removed: BinderDef[]): void {
   useCollectionStore.setState({
     binders: sorted.map((b, i) => (b.position === i ? b : { ...b, position: i, updatedAt: now })),
   });
+  // A public binder comes back private (the delete unpublished it); say so.
+  void noticeRestoredPrivate(
+    removed.map((b) => ({ kind: 'binder', id: b.id })),
+    deletedAt
+  );
 }
 
 /**
@@ -529,42 +531,6 @@ function notifyBinderMoves(moves: BinderMove[]): void {
 }
 
 /**
- * T117 price-target alerts: one toast for every want-list entry that just
- * crossed under its target price this refresh (`filterNewPriceTargetHits`
- * already excludes repeats). Links into the affected list, or the Lists hub
- * when the hits span more than one.
- */
-function notifyPriceTargetHits(hits: ReturnType<typeof findPriceTargetHits>): void {
-  if (hits.length === 0) return;
-  const listIds = new Set(hits.map((h) => h.listId));
-  const dest = listIds.size === 1 ? `/collection/lists/${hits[0].listId}` : '/collection/lists';
-  const noun = hits.length === 1 ? 'want' : 'wants';
-  toast.show({
-    message: `${hits.length} ${noun} dropped under your target price.`,
-    tone: 'info',
-    actionLabel: 'View',
-    onAction: () => appNavigate(dest),
-  });
-}
-
-/**
- * E1102 owned-card price alerts: one toast for the cards you hold that moved
- * past your spike / dip threshold this refresh, and the result kept so Home's
- * "Waiting on you" shows it on the next open too.
- */
-function notifyOwnedPriceAlerts(hits: OwnedPriceHit[]): void {
-  if (hits.length === 0) return;
-  saveOwnedAlertResult(hits, getCurrency(), Date.now());
-  const noun = hits.length === 1 ? 'card you own' : 'cards you own';
-  toast.show({
-    message: `${hits.length} ${noun} moved past your price alert.`,
-    tone: 'info',
-    actionLabel: 'View',
-    onAction: () => appNavigate('/collection?stats'),
-  });
-}
-
-/**
  * Persists only the lists kind. Used by list-only mutators so they don't
  * fan out to cards + importHistory unnecessarily (those are unchanged and
  * the per-row diff in persistKind would skip them anyway, but we avoid the
@@ -586,13 +552,17 @@ async function persistListsOnly(lists: ReadonlyArray<{ id: string }>): Promise<v
  * Each `ListDef` was captured whole before the delete, so its entries are
  * restored with it.
  */
-function restoreLists(removed: ListDef[]): void {
+function restoreLists(removed: ListDef[], deletedAt: number): void {
   const sorted = [...useCollectionStore.getState().lists].sort((a, b) => a.order - b.order);
   for (const l of [...removed].sort((a, c) => a.order - c.order)) {
     sorted.splice(Math.min(l.order, sorted.length), 0, l);
   }
   useCollectionStore.setState({ lists: sorted.map((l, i) => ({ ...l, order: i })) });
   void persistListsOnly(useCollectionStore.getState().lists);
+  void noticeRestoredPrivate(
+    removed.map((l) => ({ kind: 'list', id: l.id })),
+    deletedAt
+  );
 }
 
 /**
@@ -1457,6 +1427,13 @@ export const useCollectionStore = create<CollectionState>()(
               "Undo applied in memory but couldn't be saved locally. It will be lost if you refresh the page.",
           });
         }
+        // Clearing the collection deletes every list, which unpublishes a public one.
+        if (snap.capturedAt !== undefined) {
+          void noticeRestoredPrivate(
+            snap.lists.map((l) => ({ kind: 'list', id: l.id })),
+            snap.capturedAt
+          );
+        }
       },
 
       // Binder card customization actions
@@ -1658,6 +1635,7 @@ export const useCollectionStore = create<CollectionState>()(
       deleteList: (id) => {
         const removed = get().lists.find((l) => l.id === id);
         if (!removed) return;
+        const deletedAt = Date.now();
         set({
           lists: get()
             .lists.filter((l) => l.id !== id)
@@ -1668,13 +1646,14 @@ export const useCollectionStore = create<CollectionState>()(
           message: `Deleted ${removed.name}`,
           tone: 'success',
           actionLabel: 'Undo',
-          onAction: () => restoreLists([removed]),
+          onAction: () => restoreLists([removed], deletedAt),
         });
       },
       deleteLists: (ids) => {
         const idSet = new Set(ids);
         const removed = get().lists.filter((l) => idSet.has(l.id));
         if (removed.length === 0) return;
+        const deletedAt = Date.now();
         set({
           lists: get()
             .lists.filter((l) => !idSet.has(l.id))
@@ -1685,19 +1664,20 @@ export const useCollectionStore = create<CollectionState>()(
           message: `Deleted ${removed.length} list${removed.length === 1 ? '' : 's'}`,
           tone: 'success',
           actionLabel: 'Undo',
-          onAction: () => restoreLists(removed),
+          onAction: () => restoreLists(removed, deletedAt),
         });
       },
       deleteAllLists: () => {
         const removed = get().lists;
         if (removed.length === 0) return;
+        const deletedAt = Date.now();
         set({ lists: [] });
         void persistListsOnly([]);
         toast.show({
           message: `Deleted ${removed.length} list${removed.length === 1 ? '' : 's'}`,
           tone: 'success',
           actionLabel: 'Undo',
-          onAction: () => restoreLists(removed),
+          onAction: () => restoreLists(removed, deletedAt),
         });
       },
       addListEntry: async (listId, card, quantity) => {
@@ -1916,6 +1896,7 @@ export const useCollectionStore = create<CollectionState>()(
       deleteBinder: (id) => {
         const removed = get().binders.find((b) => b.id === id);
         if (!removed) return;
+        const deletedAt = Date.now();
         set((s) => {
           const now = Date.now();
           const remaining = s.binders
@@ -1933,7 +1914,7 @@ export const useCollectionStore = create<CollectionState>()(
           message: `Deleted ${removed.name} and moved its cards to other binders`,
           tone: 'success',
           actionLabel: 'Undo',
-          onAction: () => restoreBinders([removed]),
+          onAction: () => restoreBinders([removed], deletedAt),
         });
       },
 
@@ -1941,6 +1922,7 @@ export const useCollectionStore = create<CollectionState>()(
         const idSet = new Set(ids);
         const removed = get().binders.filter((b) => idSet.has(b.id));
         if (removed.length === 0) return;
+        const deletedAt = Date.now();
         set((s) => {
           const now = Date.now();
           const remaining = s.binders
@@ -1956,19 +1938,20 @@ export const useCollectionStore = create<CollectionState>()(
           message: `Deleted ${removed.length} binder${removed.length === 1 ? '' : 's'}`,
           tone: 'success',
           actionLabel: 'Undo',
-          onAction: () => restoreBinders(removed),
+          onAction: () => restoreBinders(removed, deletedAt),
         });
       },
 
       deleteAllBinders: () => {
         const removed = get().binders;
         if (removed.length === 0) return;
+        const deletedAt = Date.now();
         set({ binders: [], activeTab: 'uncategorized' });
         toast.show({
           message: `Deleted ${removed.length} binder${removed.length === 1 ? '' : 's'}`,
           tone: 'success',
           actionLabel: 'Undo',
-          onAction: () => restoreBinders(removed),
+          onAction: () => restoreBinders(removed, deletedAt),
         });
       },
 

@@ -14,6 +14,7 @@ import {
   newResourceSlug,
   readResourceName,
   RESOURCE_PATH,
+  RP_HAS_LIVE_RESOURCE,
   type ResourceKind,
 } from '../publications/resource-pages';
 
@@ -331,10 +332,14 @@ function registerResourceRoutes(kind: ResourceKind, segment: string): void {
     }
 
     const now = Date.now();
+    // Both statements re-check that the resource is live, in the same statement:
+    // the name read above can race a delete on another device, and a publish
+    // landing after that delete commits must not bring the tombstone back public.
     const existing = await pool.query<ResourcePublicationRow>(
-      `UPDATE resource_publications
+      `UPDATE resource_publications rp
           SET name = $4, updated_at = $5, unpublished_at = NULL
-        WHERE user_id = $1 AND kind = $2 AND resource_id = $3
+        WHERE rp.user_id = $1 AND rp.kind = $2 AND rp.resource_id = $3
+          AND ${RP_HAS_LIVE_RESOURCE}
         RETURNING slug, published_at, updated_at, unpublished_at`,
       [userId, kind, resourceId, name, now]
     );
@@ -346,7 +351,10 @@ function registerResourceRoutes(kind: ResourceKind, segment: string): void {
           .query<ResourcePublicationRow>(
             `INSERT INTO resource_publications
                (user_id, kind, resource_id, slug, name, published_at, updated_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $6)
+             SELECT rp.* FROM (VALUES ($1::text, $2::text, $3::text, $4::text, $5::text,
+                                       $6::bigint, $6::bigint))
+                    AS rp(user_id, kind, resource_id, slug, name, published_at, updated_at)
+              WHERE ${RP_HAS_LIVE_RESOURCE}
              ON CONFLICT DO NOTHING
              RETURNING slug, published_at, updated_at, unpublished_at`,
             [userId, kind, resourceId, newResourceSlug(kind, name), name, now]
@@ -355,7 +363,13 @@ function registerResourceRoutes(kind: ResourceKind, segment: string): void {
         row = inserted?.rows[0] as ResourcePublicationRow;
         created = !!row;
       }
-      if (!row) return res.status(500).json({ error: 'Could not allocate a unique page address.' });
+      if (!row) {
+        // Deleted since the read above: the same answer as a missing one.
+        if ((await readResourceName(userId, kind, resourceId)) === null) {
+          return res.status(404).json({ error: `${noun} not found.` });
+        }
+        return res.status(500).json({ error: 'Could not allocate a unique page address.' });
+      }
     }
 
     // Retire the lesser rungs: a publication replaces a link or friends share.

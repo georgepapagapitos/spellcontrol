@@ -143,6 +143,22 @@ form, and the online lobby's in-game setting all render through it. A public
 or friends-only collection lives on the owner's profile
 (`/u/:name?tab=collection`), not at a link of its own.
 
+**Deleting a public binder or list makes it private; Undo says so (E401).**
+The server unpublishes a binder or list in the same commit that deletes it,
+and never publishes one again on its own, so a device that re-sends it can't
+put it back on the owner's profile. Undo therefore restores it private. When
+an Undo brings back any that were public until the delete, one `info` toast
+follows it: `Restored as private.` (or `Restored 3 as private.`) with the
+action **Make public**, which publishes all of them again at the same address
+(the slug is kept). It is one toast per Undo, however many came back, with
+the default action-toast duration, like the Undo toast before it. A resource
+the owner had already made private before deleting it gets nothing: the
+check is the publication's `unpublishedAt` against the time the delete ran.
+Signed out there is nothing to check. A failed lookup stays silent, since
+Undo itself worked; a failed **Make public** shows the error toast
+`Couldn't make it public. Try again.` (`them` for several).
+`lib/social/restored-visibility.ts` owns this; the store's Undo paths call it.
+
 **A deck can be created as Friends, end to end.** Picking Friends mints the
 same share `ShareDialog`'s own Friends choice does
 (`createShare({kind:'deck', audience:'friends'})`); the deck's first sync

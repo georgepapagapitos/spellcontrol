@@ -1,7 +1,8 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import request from 'supertest';
 import type { Server } from 'node:http';
 import { createTestEnv, extractSessionCookie, setSnapshotViaSyncApi } from '../test-helpers';
+import * as resourcePages from '../publications/resource-pages';
 import { resourceLandingLookup } from '../publications/resource-pages';
 import { loadDynamicEntries } from '../sitemap';
 import { getPool } from '../db';
@@ -454,5 +455,162 @@ describe('a deleted binder or list stops being public', () => {
       });
     expect(push.status).toBe(200);
     await expect.poll(async () => (await page()).body.data.totalCards).toBe(2);
+  });
+});
+
+// A publish that read the resource as live just before another device deleted
+// it must not bring the tombstone back public: both publish statements re-check
+// liveness themselves.
+describe('publish requires a live resource', () => {
+  const emptyBinders = (cookie: string) =>
+    setSnapshotViaSyncApi(request(app), cookie, {
+      collection: {
+        fileName: 'export.csv',
+        cards: [card('Sol Ring', 'Artifact')],
+        scryfallHits: 1,
+        scryfallMisses: 0,
+        uploadedAt: 1700000000000,
+        lists: [],
+      },
+      binders: [],
+    });
+  const liveCount = async (name: string) =>
+    (
+      await getPool().query(
+        `SELECT 1 FROM resource_publications rp JOIN users u ON u.id = rp.user_id
+          WHERE u.username = $1 AND rp.unpublished_at IS NULL`,
+        [name]
+      )
+    ).rows.length;
+  const publish = (cookie: string) =>
+    request(app).post('/api/publications/binders/b-1').set('Cookie', cookie);
+
+  it('a publish racing a delete does not revive a published binder (UPDATE path)', async () => {
+    const name = 'rv-race-upd';
+    const cookie = await makeUser(name);
+    await seed(cookie);
+    expect((await publish(cookie)).status).toBe(201);
+    await emptyBinders(cookie); // deleted on another device: unpublished in the same commit
+    expect(await liveCount(name)).toBe(0);
+    // This request read the binder as live before that delete committed.
+    vi.spyOn(resourcePages, 'readResourceName').mockResolvedValueOnce('Artifacts');
+    const res = await publish(cookie);
+    expect(res.status).toBe(404);
+    expect(await liveCount(name)).toBe(0);
+    expect((await request(app).get(`/api/public/users/${name}`)).body.binders).toEqual([]);
+  });
+
+  it('a publish racing a delete does not publish a never-published binder (INSERT path)', async () => {
+    const name = 'rv-race-ins';
+    const cookie = await makeUser(name);
+    await seed(cookie);
+    await emptyBinders(cookie);
+    vi.spyOn(resourcePages, 'readResourceName').mockResolvedValueOnce('Artifacts');
+    expect((await publish(cookie)).status).toBe(404);
+    const rows = await getPool().query(
+      `SELECT 1 FROM resource_publications rp JOIN users u ON u.id = rp.user_id
+        WHERE u.username = $1`,
+      [name]
+    );
+    expect(rows.rows).toHaveLength(0);
+  });
+
+  it('a normal publish works, and so does publishing again after Undo, at the same address', async () => {
+    const name = 'rv-republish';
+    const cookie = await makeUser(name);
+    await seed(cookie);
+    const first = await publish(cookie);
+    expect(first.status).toBe(201);
+    const slug = first.body.publication.slug as string;
+    await emptyBinders(cookie);
+    await seed(cookie); // Undo: the same id comes back, private
+    expect(await liveCount(name)).toBe(0);
+    const again = await publish(cookie);
+    expect(again.status).toBe(200);
+    expect(again.body.publication.slug).toBe(slug);
+    expect((await request(app).get(`/api/public/binders/${slug}`)).status).toBe(200);
+  });
+});
+
+describe('cache clearing without a following push', () => {
+  it('clear-collection clears the list page and the shelf by itself', async () => {
+    const name = 'rv-clear-cache';
+    const cookie = await makeUser(name);
+    await seed(cookie);
+    const pub = await request(app).post('/api/publications/lists/l-1').set('Cookie', cookie);
+    expect(pub.status).toBe(201);
+    const slug = pub.body.publication.slug as string;
+    // Warm both caches.
+    expect((await request(app).get(`/api/public/lists/${slug}`)).status).toBe(200);
+    expect((await request(app).get(`/api/public/users/${name}`)).body.lists).toHaveLength(1);
+
+    expect(
+      (await request(app).post('/api/sync/clear-collection').set('Cookie', cookie)).status
+    ).toBe(200);
+    await expect
+      .poll(async () => (await request(app).get(`/api/public/lists/${slug}`)).status)
+      .toBe(404);
+    await expect
+      .poll(async () => (await request(app).get(`/api/public/users/${name}`)).body.lists)
+      .toEqual([]);
+  });
+
+  it('a deck-only push that claims a copy refreshes a published Spare copies binder', async () => {
+    const name = 'rv-deck-push';
+    const cookie = await makeUser(name);
+    await setSnapshotViaSyncApi(request(app), cookie, {
+      collection: {
+        fileName: 'export.csv',
+        cards: [
+          { ...card('Sol Ring', 'Artifact'), copyId: 'copy-a' },
+          { ...card('Sol Ring', 'Artifact'), copyId: 'copy-b' },
+        ],
+        scryfallHits: 2,
+        scryfallMisses: 0,
+        uploadedAt: 1700000000000,
+        lists: [],
+      },
+      binders: [
+        {
+          id: 'b-spares',
+          name: 'Spares',
+          position: 0,
+          filterGroups: [{ filter: { spareCopies: true } }],
+          sorts: [{ field: 'name', dir: 'asc' }],
+          pocketSize: 9,
+          doubleSided: false,
+          fixedCapacity: null,
+          color: '#c2a14a',
+          createdAt: 1700000000000,
+          updatedAt: 1700000000000,
+        },
+      ],
+    });
+    const pub = await request(app).post('/api/publications/binders/b-spares').set('Cookie', cookie);
+    expect(pub.status).toBe(201);
+    const page = () => request(app).get(`/api/public/binders/${pub.body.publication.slug}`);
+    expect((await page()).body.data.totalCards).toBe(1); // two copies, one kept, one spare
+
+    const push = await request(app)
+      .post('/api/sync')
+      .set('Cookie', cookie)
+      .send({
+        upserts: [
+          {
+            kind: 'deck',
+            id: 'd-1',
+            data: {
+              id: 'd-1',
+              name: 'Rocks',
+              format: 'commander',
+              cards: [{ allocatedCopyId: 'copy-b' }],
+            },
+          },
+        ],
+        deletions: [],
+      });
+    expect(push.status).toBe(200);
+    // The deck holds one copy, so the other is the one kept: nothing is spare.
+    await expect.poll(async () => (await page()).body.data.totalCards).toBe(0);
   });
 });
