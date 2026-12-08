@@ -34,14 +34,17 @@
  * rocks every phase of the generator protects by name (Sol Ring, Arcane
  * Signet), and `locks`.
  *
- * Search: first-improvement hill climbing, cheapest-to-judge first.
+ * Search: best-of-two hill climbing, cheapest-to-judge first.
  *  1. Every removable card's loss and every candidate's gain are read with the
  *     FAST terms (all but the two simulated ones, mana and winline).
  *  2. Pairs are ranked by gain − loss; the best `shortlist` inside the trust
  *     region are checked with the fast terms, and a pair that clears FAST_GATE
  *     of its margin is scored in full (both simulations, the library laid out
  *     in the current deck's slots, so the two decks play the same shuffled
- *     positions). The first whose full gain clears its margin is applied.
+ *     positions). Once one passes every rule, BEST_OF - 1 (1) more is scored
+ *     in full, and the best that passes is applied (E1139: the estimate leaves
+ *     out mana and the winline, so the first to clear is not the best; Talrand
+ *     took Case of the Ransacked Lab at +0.42 over Mana Drain at +0.59).
  *  3. While the deck breaks a hard constraint, moves that repair it come
  *     first and are taken whatever they cost (a constraint is the user's).
  *
@@ -77,7 +80,17 @@ import {
 import { reasonProblem } from './reasonCheck';
 import { protectionValue } from './terms/interaction';
 import { isPremiumAnswer, singlesOutscore } from './comboVsPremium';
-import { keptUpTo, type Move } from './searchMoves';
+import {
+  BEST_OF,
+  bestPick,
+  forcedDisclosure,
+  keptUpTo,
+  pickKey,
+  replaceByName,
+  type ForcedTier,
+  type JudgedMove,
+  type Move,
+} from './searchMoves';
 import {
   reasonsFor,
   rolesMovedBetween,
@@ -119,6 +132,8 @@ export interface OptimizeOptions {
   minGain?: number;
   /** Fast-judged pairs per step. Default 40. */
   shortlist?: number;
+  /** Full scores a step spends from its first passing move on, then takes the best. Default BEST_OF; 1 takes the first. */
+  bestOf?: number;
   /** Local-optimum escapes. Default 0 (a trust region doesn't wander). */
   escapes?: number;
   /** An escape may cost at most this much. Default 0.3. */
@@ -209,6 +224,7 @@ const DEFAULTS = {
   maxEvaluations: 300,
   minGain: MIN_GAIN,
   shortlist: 40,
+  bestOf: BEST_OF,
   escapes: 0,
   escapeTolerance: 0.3,
   tabuTenure: 6,
@@ -234,14 +250,6 @@ const REPAIR_CHOICES = 8;
  * picked from all of them, not from the first by estimate.
  */
 const FORCED_KEPT = 1000;
-type ForcedTier = 1 | 2 | 3;
-/** What a forced repair that left the trust region says; only an owned-only build blames ownership (E1047). */
-function forcedDisclosure(tier: ForcedTier, why: string, ownedOnly: boolean): string {
-  const card = ownedOnly ? 'no owned card' : 'no card';
-  return tier === 2
-    ? `${card} keeps the class floor (${why})`
-    : `${card} fits inside the role limits (${why})`;
-}
 /** Constraint checks allowed per shortlist slot before a step gives up. */
 const CHECKS_PER_SLOT = 25;
 
@@ -596,6 +604,8 @@ export function* optimizeSteps(
       disclosure?: string;
     } | null = null;
     let bestTried: { move: Move; score: ObjectiveScore } | null = null;
+    const picks: JudgedMove[] = []; // moves that pass every rule (searchMoves.ts BEST_OF)
+    let judgedPast = 0; // full scores after the first pick: bestOf - 1 of them end the step
     // The shortlist counts moves inside every bound: under a budget the
     // best-estimated pairs are often the ones that break it, and skipping
     // them must not use up the step. The checks themselves are capped.
@@ -667,6 +677,7 @@ export function* optimizeSteps(
       return t;
     };
     for (const move of moves) {
+      if (picks.length > 0 && judgedPast >= opts.bestOf - 1) break;
       yield beat();
       if (judged >= opts.shortlist || checked >= opts.shortlist * CHECKS_PER_SLOT) break;
       if (evaluations.full >= opts.maxEvaluations || worked() > opts.timeBudgetMs) break;
@@ -680,6 +691,7 @@ export function* optimizeSteps(
       const isRepair =
         repairable(violations) < curRepairable &&
         (otherFixed || budgetRule.counts(curOver - nextOver, move));
+      if (isRepair && picks.length > 0) continue; // decided before this repair was met
       if (!isRepair && opts.landUpgrades) {
         if (landMove(move) !== landPhase) continue;
         if (landPhase && !landsLeft) continue;
@@ -731,6 +743,7 @@ export function* optimizeSteps(
       else if (landEvals >= MAX_LAND_EVALUATIONS) continue;
       const fastGain = fast(next) - fastNow;
       if (!isRepair && move.landUp === undefined && fastGain < FAST_GATE * required) continue;
+      if (picks.length > 0) judgedPast++;
       const score = full(next);
       if (landMove(move)) {
         evaluations.full--;
@@ -777,9 +790,13 @@ export function* optimizeSteps(
           landEvals += 2;
           if (!replicates(current, next, ctx, required)) continue;
         }
-        taken = { move, score, kind: move.kind };
-        break;
+        // E1139: a pick, not yet taken; the step takes the best (BEST_OF).
+        picks.push({ move, score, key: pickKey(move, current) });
       }
+    }
+    if (picks.length > 0) {
+      const pick = bestPick(picks);
+      taken = { move: pick.move, score: pick.score, kind: pick.move.kind };
     }
     if (!taken && !bestRepair && forced.length > 0) {
       // No repair keeps to the trust region: the least damaging one that
@@ -889,22 +906,8 @@ export function* optimizeSteps(
   // check, it no longer pays its margin there (a later swap made it redundant,
   // or it rested on a claim the cards don't bear out), until none does.
   const undone: OptimizeResult['undone'] = [];
-  const undo = (d: ObjectiveDeck, s: (typeof kept)[number]): ObjectiveDeck => {
-    const cards = [...d.cards];
-    s.in.forEach((c, j) => {
-      const i = cards.findIndex((x) => x.name === c.name);
-      if (i >= 0) cards[i] = s.out[j];
-    });
-    return { commanders: d.commanders, cards };
-  };
-  const applyKept = (d: ObjectiveDeck, s: (typeof kept)[number]): ObjectiveDeck => {
-    const cards = [...d.cards];
-    s.out.forEach((o, j) => {
-      const i = cards.findIndex((x) => x.name === o.name);
-      if (i >= 0) cards[i] = s.in[j];
-    });
-    return { commanders: d.commanders, cards };
-  };
+  const undo = (d: ObjectiveDeck, s: (typeof kept)[number]) => replaceByName(d, s.in, s.out);
+  const applyKept = (d: ObjectiveDeck, s: (typeof kept)[number]) => replaceByName(d, s.out, s.in);
   const readSwaps = () => {
     const c = withSlots(deck);
     const now = full(deck, c);
