@@ -25,6 +25,10 @@ vi.mock('@/lib/sync', () => ({
 // Flushes both the microtask queue AND the mocked dynamic `import('@/lib/sync')`'s
 // own `.then()` continuation, which resolves on a later microtask tick than
 // the import call itself — a macrotask boundary reliably drains all of it.
+// A test that counts pushes must `await flush()` between seeding the store and
+// `persistDecksState.mockClear()`: the seeding setState pushes too, and its push
+// lands after a synchronous mockClear. Vitest 5.0 didn't count that push;
+// vitest 5.1 does, which is how a missing flush showed up as "2 times".
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 function enriched(overrides: Partial<EnrichedCard> = {}): EnrichedCard {
@@ -1184,6 +1188,7 @@ describe('resyncDeck (E173)', () => {
 
   it('fires exactly one persistDecksState push for the whole resync, not one per card', async () => {
     useDecksStore.setState({ decks: [baseDeck({ id: 'd-resync-4' })] });
+    await flush();
     persistDecksState.mockClear();
 
     useDecksStore.getState().resyncDeck('d-resync-4', {
@@ -1240,6 +1245,7 @@ describe('card tags (E171)', () => {
     const s2 = slot('Sol Ring', null);
     useDecksStore.setState({ decks: [baseDeck({ id: 'd-tags-3', cards: [s1, s2] })] });
     const before = getLocalMutationToken('d-tags-3');
+    await flush();
     persistDecksState.mockClear();
 
     useDecksStore
@@ -1348,6 +1354,7 @@ describe('card tags (E171)', () => {
     const s2 = { ...slot('Mana Crypt', null), tags: ['Ramp'] };
     useDecksStore.setState({ decks: [baseDeck({ id: 'd-tags-9', cards: [s1, s2] })] });
     const before = getLocalMutationToken('d-tags-9');
+    await flush();
     persistDecksState.mockClear();
 
     useDecksStore
@@ -1367,6 +1374,7 @@ describe('bulk zone primitives (E172)', () => {
   it('bulkAddCards adds N slots to one zone in ONE write and returns their ids in order', async () => {
     useDecksStore.setState({ decks: [baseDeck({ id: 'd-bulk-1' })] });
     const before = getLocalMutationToken('d-bulk-1');
+    await flush();
     persistDecksState.mockClear();
 
     const ids = useDecksStore.getState().bulkAddCards('d-bulk-1', 'cards', [
@@ -1393,6 +1401,7 @@ describe('bulk zone primitives (E172)', () => {
       decks: [baseDeck({ id: 'd-bulk-2', cards: [s1, s2, keep], sideboard: [sideKeep] })],
     });
     const before = getLocalMutationToken('d-bulk-2');
+    await flush();
     persistDecksState.mockClear();
 
     useDecksStore.getState().bulkRemoveCards('d-bulk-2', 'cards', [s1.slotId, s2.slotId]);
@@ -1410,6 +1419,7 @@ describe('bulk zone primitives (E172)', () => {
     const s2 = slot('Mana Crypt', null);
     useDecksStore.setState({ decks: [baseDeck({ id: 'd-bulk-3', cards: [s1, s2] })] });
     const before = getLocalMutationToken('d-bulk-3');
+    await flush();
     persistDecksState.mockClear();
 
     useDecksStore.getState().bulkMoveZone('d-bulk-3', [s1.slotId, s2.slotId], 'cards', 'sideboard');
@@ -1439,6 +1449,7 @@ describe('bulk zone primitives (E172)', () => {
     const other = slot('Mana Crypt', null);
     useDecksStore.setState({ decks: [baseDeck({ id: 'd-bulk-5', cards: [s1, s2, other] })] });
     const before = getLocalMutationToken('d-bulk-5');
+    await flush();
     persistDecksState.mockClear();
 
     useDecksStore.getState().setCardSortIndex('d-bulk-5', 'cards', [s1.slotId, s2.slotId], 42.5);
