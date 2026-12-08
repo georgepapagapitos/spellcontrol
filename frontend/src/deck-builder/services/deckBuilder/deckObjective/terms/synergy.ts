@@ -16,6 +16,10 @@
  *                  per resource the commander pays off: Meren wants a deck of
  *                  things that die, and every feeder is named.
  *
+ *   Creature types are the one resource read by tribe (tribal.ts): a Goblin
+ *   payoff is fed by the deck's Goblins, and a card that chooses a type is a
+ *   payoff, not a producer (E1139).
+ *
  *   A payoff with nothing feeding it scores 0: that is the loss. Resources
  *   every deck makes ('mana', 'cards') are left out: they'd pay every
  *   payoff for nothing specific. Payoffs of ONE resource are redundant with
@@ -40,6 +44,7 @@ import type { CardNote } from '../types';
 import { frontTypeLine, isBasicLand } from '../context';
 import { rulesText } from '../factsReading';
 import { expSat, nameKeys, round2, type TermFn } from './shared';
+import { readTribes } from './tribal';
 
 export const PAYOFF_SCALE = 0.5;
 export const PAYOFF_K = 3;
@@ -67,13 +72,14 @@ export const synergyTerm: TermFn = (deck, ctx) => {
   const all = [...deck.commanders, ...deck.cards.filter((c) => !isBasicLand(c))];
   // producers[r] = [name, weight]; one entry per copy of a card.
   const producers = new Map<Resource, Array<{ name: string; w: number }>>();
-  const payoffs: Array<{ name: string; r: Resource; conf: number }> = [];
+  const payoffs: Array<{ name: string; r: Resource; conf: number; tribe?: string }> = [];
   for (const card of all) {
     const facts = ctx.factsOf(card);
     const isCmd = commanderNames.has(card.name);
     const made = new Map<Resource, number>();
     for (const f of facts.produces) {
-      if (GENERIC.has(f.r)) continue;
+      // Creature types are read by tribe (tribal.ts), not matched as one resource.
+      if (GENERIC.has(f.r) || f.r === 'creature-type') continue;
       const w = f.conf * (f.repeat === 'once' ? 0.5 : 1) * (isCmd ? COMMANDER_FEED : 1);
       made.set(f.r, Math.max(made.get(f.r) ?? 0, w));
     }
@@ -84,11 +90,13 @@ export const synergyTerm: TermFn = (deck, ctx) => {
     }
     const paid = new Map<Resource, number>();
     for (const f of facts.payoffs) {
-      if (GENERIC.has(f.r)) continue;
+      if (GENERIC.has(f.r) || f.r === 'creature-type') continue;
       paid.set(f.r, Math.max(paid.get(f.r) ?? 0, f.conf));
     }
     for (const [r, conf] of paid) payoffs.push({ name: card.name, r, conf });
   }
+  const tribes = readTribes(all, ctx.factsOf, commanderNames, COMMANDER_FEED);
+  for (const p of tribes.payoffs) payoffs.push({ ...p, r: 'creature-type' });
 
   // A payoff that triggers on CASTING a kind of spell ("whenever you cast an
   // enchantment spell": Sythis) is fed by cards of that kind, not by a card
@@ -103,7 +111,8 @@ export const synergyTerm: TermFn = (deck, ctx) => {
     }
     return castKind.get(name)!;
   };
-  const supplyFor = (r: Resource, except: string) => {
+  const supplyFor = (r: Resource, except: string, tribe: string | undefined) => {
+    if (r === 'creature-type') return tribe ? tribes.feed(tribe, except) : [];
     const kind = castKindOf(except);
     return (producers.get(r) ?? []).filter(
       (p) =>
@@ -118,13 +127,14 @@ export const synergyTerm: TermFn = (deck, ctx) => {
   const best = new Map<string, { v: number; r: Resource; feeders: string[] }>();
   const commanderLines: string[] = [];
   for (const p of payoffs) {
-    const feed = supplyFor(p.r, p.name);
+    const feed = supplyFor(p.r, p.name, p.tribe);
     const supply = feed.reduce((s, f) => s + f.w, 0);
     if (commanderNames.has(p.name)) {
       const v = COMMANDER_PAYOFF_SCALE * expSat(supply, COMMANDER_K);
       if (v <= 0) continue;
       value += v;
-      commanderLines.push(`${p.name} pays off ${p.r} (${round2(supply)} supply)`);
+      const tribe = p.tribe ? `${p.tribe}, ` : '';
+      commanderLines.push(`${p.name} pays off ${p.r} (${tribe}${round2(supply)} supply)`);
       // The commander's payoff value is its feeders' doing: share it among them.
       for (const f of feed) {
         notes.push({
