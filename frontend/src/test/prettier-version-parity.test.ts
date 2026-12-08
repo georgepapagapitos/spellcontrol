@@ -8,6 +8,8 @@
  * the hook rewrote any of them on commit, and CI then failed the commit it had
  * just formatted. Dependabot updates these directories in separate groups, so
  * a partial bump is the normal failure, not a freak one. This fails that PR.
+ * `.github/dependabot.yml` now bumps prettier in all six directories in one PR,
+ * and scripts/check-shared-package-registration.mjs fails if that stops holding.
  *
  * Fix when it fails: move every listed package.json to the same prettier range
  * (and run `npm run format --prefix <pkg>` for the ones that moved).

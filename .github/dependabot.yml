@@ -48,46 +48,48 @@ updates:
         applies-to: version-updates
         update-types: ['minor', 'patch']
 
-  - package-ecosystem: 'npm'
-    directory: '/frontend'
-    schedule:
-      interval: 'weekly'
-    groups:
-      frontend-dev:
-        applies-to: version-updates
-        dependency-type: 'development'
-        update-types: ['minor', 'patch']
-      frontend-prod:
-        applies-to: version-updates
-        dependency-type: 'production'
-        update-types: ['minor', 'patch']
-
-  # Root dev tooling (prettier, husky, the YAML parser the registration check
-  # needs) and the packages/* shared packages, which pin their own typescript /
-  # vitest. Multi-directory + a group = one PR bumping all four in lockstep, so
-  # the shared packages can't drift from each other.
+  # Every npm package in ONE entry, so prettier can move in ONE pull request.
+  # frontend/src/test/prettier-version-parity.test.ts requires all six
+  # package.json files (root, frontend, backend, packages/*) to pin and install
+  # the same prettier, because the commit hook formats with the root copy while
+  # CI's format:check uses each package's own. When frontend and backend sat in
+  # their own entries, a prettier bump arrived as two or three PRs
+  # (#3302 bumped four directories and left the two apps behind) and none of
+  # them could pass the parity test alone. GitHub's docs: "If you need to use
+  # more than one block in the configuration file to define updates for a single
+  # target branch of an ecosystem, you must ensure that all values are unique
+  # and there is no overlap in directories defined", so the directories are
+  # folded into this one entry rather than split by group.
+  #
+  # A group spans every directory of its entry, so the groups below cannot be
+  # per-package any more: one `prettier` group, then all other dev and all other
+  # production patch/minor bumps. `exclude-patterns` keeps prettier out of the
+  # latter two (GitHub's docs: "If a dependency matches more than one rule, it's
+  # included in the first group that it matches"; the exclusion states it
+  # rather than relying on order). Majors stay ungrouped, as above: a prettier
+  # major arrives as one PR per directory and a human lands them together.
+  # scripts/check-shared-package-registration.mjs fails if this entry stops
+  # covering every npm package or stops grouping prettier first.
   - package-ecosystem: 'npm'
     directories:
       - '/'
+      - '/frontend'
+      - '/backend'
       - '/packages/*'
     schedule:
       interval: 'weekly'
     groups:
-      shared-dev:
+      prettier:
+        applies-to: version-updates
+        patterns: ['prettier']
+        update-types: ['minor', 'patch']
+      dev:
         applies-to: version-updates
         dependency-type: 'development'
+        exclude-patterns: ['prettier']
         update-types: ['minor', 'patch']
-
-  - package-ecosystem: 'npm'
-    directory: '/backend'
-    schedule:
-      interval: 'weekly'
-    groups:
-      backend-dev:
-        applies-to: version-updates
-        dependency-type: 'development'
-        update-types: ['minor', 'patch']
-      backend-prod:
+      prod:
         applies-to: version-updates
         dependency-type: 'production'
+        exclude-patterns: ['prettier']
         update-types: ['minor', 'patch']

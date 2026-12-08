@@ -230,6 +230,66 @@ if (runtimeInstallIdx === -1) {
   }
 }
 
+// -------------------------------------------------------------- dependabot
+
+// frontend/src/test/prettier-version-parity.test.ts needs every package on the
+// same prettier. A Dependabot group spans only the directories of its own
+// entry, so prettier must be grouped in ONE entry that covers every npm
+// package, ahead of any other group; otherwise a bump lands in two or three PRs
+// and none can pass the parity test alone (#3302 bumped four directories and
+// left frontend and backend behind).
+{
+  const file = '.github/dependabot.yml';
+  const npmEntries = (parseYaml(readFileSync(resolve(root, file), 'utf8')).updates ?? []).filter(
+    (u) => u['package-ecosystem'] === 'npm'
+  );
+  const expandDir = (d) => (d === '/packages/*' ? onDisk.map((p) => `/packages/${p}`) : [d]);
+  const entryDirs = (u) => (u.directories ?? [u.directory]).filter(Boolean).flatMap(expandDir);
+  const wanted = ['/', '/frontend', '/backend', ...onDisk.map((p) => `/packages/${p}`)];
+  const holder = npmEntries.find((u) => 'prettier' in (u.groups ?? {}));
+  if (!holder) {
+    errors.push(`${file} has no npm group named "prettier", so its bumps are not batched.`);
+  } else {
+    const dirs = entryDirs(holder);
+    const missing = wanted.filter((d) => !dirs.includes(d));
+    if (missing.length) {
+      errors.push(
+        `${file}: the entry holding the prettier group does not cover ${missing.join(', ')}. ` +
+          `prettier would be bumped in some packages without the others and prettier-version-parity would fail.`
+      );
+    }
+    const names = Object.keys(holder.groups);
+    const g = holder.groups.prettier;
+    const types = g['update-types'] ?? ['minor', 'patch'];
+    if (names[0] !== 'prettier' || !(g.patterns ?? []).includes('prettier')) {
+      errors.push(
+        `${file}: "prettier" must be the first group of its entry and list the pattern 'prettier'.`
+      );
+    }
+    for (const t of ['minor', 'patch']) {
+      if (!types.includes(t)) errors.push(`${file}: the prettier group must include ${t} updates.`);
+    }
+    for (const [name, other] of Object.entries(holder.groups)) {
+      if (name !== 'prettier' && !(other['exclude-patterns'] ?? []).includes('prettier')) {
+        errors.push(
+          `${file}: group "${name}" must exclude-patterns 'prettier' so two PRs never race on it.`
+        );
+      }
+    }
+  }
+  // No other npm entry may touch a directory the prettier entry owns (GitHub
+  // rejects overlapping entries for one ecosystem anyway; this names the cause).
+  for (const u of npmEntries) {
+    if (u === holder) continue;
+    const overlap = entryDirs(u).filter((d) => wanted.includes(d));
+    if (overlap.length) {
+      errors.push(
+        `${file}: another npm entry also lists ${overlap.join(', ')}, splitting prettier across PRs.`
+      );
+    }
+  }
+}
+
 // ------------------------------------------------------------------ report
 
 const summary = CONSUMERS.map(
