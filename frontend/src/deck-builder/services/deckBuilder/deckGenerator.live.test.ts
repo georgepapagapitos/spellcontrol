@@ -97,6 +97,7 @@ vi.mock('./deckObjective/optimizerAsync', async (importOriginal) => {
         total: r.score.total,
         stoppedBy: r.stoppedBy,
         evaluations: r.evaluations,
+        ms: r.ms, // E1139: the search's wall clock, waits for the page included
         refusals: r.refusals,
         minGain: args[3]?.minGain ?? null,
         swaps: r.swaps.map((x) => ({ out: x.out, in: x.in, kind: x.kind, delta: x.delta })),
