@@ -178,6 +178,7 @@ import { gapAnalysisPhase } from './deckGeneration/phaseGapAnalysis';
 import { liftPicksPhase } from './deckGeneration/phaseLiftPicks';
 import { collectEarlyLiftSeeds, ensureLiftPools, getLiftIndex } from './deckGeneration/liftPools';
 import * as buildAround from './deckGeneration/buildAround';
+import * as anotherTake from './deckGeneration/anotherTake';
 import { deckScorePhase } from './deckGeneration/phaseDeckScore';
 import { cardRelevancyPhase } from './deckGeneration/phaseCardRelevancy';
 import { type ComboSeedInput } from './deckGeneration/comboSeeding';
@@ -1358,6 +1359,8 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       addMustInclude(name, 'combo');
     }
   }
+  // E1116 Another take: which of the last build's picks this build demotes.
+  anotherTake.resolveTake(state);
 
   // A must-include that's also on the ban list silently no-ops inside
   // addMustInclude (deckGeneration/state.ts) — route it through the same
@@ -2530,6 +2533,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
         isExtraCombatPiece
       );
       applyBoost(extraCombat, 'Extra-combat synergy pick');
+      applyBoost(anotherTake.takePenalties(state, pool), 'Another take');
       return boosts;
     };
 
@@ -2806,6 +2810,8 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       ...mustIncludeLands,
       ...(await landsFor(cardlists.lands, adjustedLandTarget, basicCount, allNonLandCards)),
     ];
+    // Picks are done: no later pass may seat a demoted card they passed over.
+    anotherTake.closeTake(state);
 
     // Log category counts after EDHREC selection
     logger.debug('[DeckGen] After EDHREC selection - Category counts:', {
@@ -2847,6 +2853,8 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     logger.warn(
       '[DeckGen] FALLBACK: No EDHREC data — using Scryfall-only generation with fallback type targets'
     );
+    // No pick priority here: a take's demoted cards sit this build out.
+    anotherTake.closeTake(state);
     onProgress?.('Ramping up…', 20);
     categories.ramp = await fillWithScryfall(
       '(t:artifact o:"add" OR o:"search your library" o:land t:sorcery cmc<=3)',

@@ -574,6 +574,17 @@ named button, and each holds exactly one kind of thing:
   "Locked" badge bottom-start. Cutting a locked card or moving it out of the
   mainboard releases the lock for good; it never comes back on its own. The
   generator page's Must-include hint counts the locked cards it will keep.
+- **Another take rebuilds at the same settings with different flexible picks**
+  (E1116). Generation is deterministic, so a plain Regenerate gives the same
+  deck back. The regenerate page carries an "Another take" switch
+  (`SwitchRow`) under Keep my edits, off by default; its hint says what stays
+  (locked cards, lands, staples and whole combos). On a deck with no recorded
+  last build it is disabled and the hint says why, never hidden. The compare
+  page a regenerate lands on offers the same thing as a plain "Another take"
+  button under the overlap legend, for deck B only, and only when B can take
+  one; it opens the regenerate page with the switch on, so the player still
+  sees every setting before building. A take never hides that it changed
+  nothing: the compare headline already says when the two decks match.
 - **A shared deck** has no Deck ▾ and no edits: its Test hand and Export keep
   a kebab in the toolbar, after View. With no header menu on that page there
   is no second kebab to mistake it for.

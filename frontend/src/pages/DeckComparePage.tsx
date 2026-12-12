@@ -23,6 +23,8 @@ import { formatMoney } from '@/lib/collection/format-money';
 import { useTaggerReady } from '@/lib/cards/use-tagger-ready';
 import { EmptyState } from '../components/shared/EmptyState';
 import { Button } from '@/components/shared/Button';
+import { canRegenerate, regenerateHref, regenerateState } from '@/lib/deck/regenerate-prefill';
+import { lastBuildNames } from '@/lib/deck/another-take';
 
 // Totals are computed by diffDecks in the active display currency, and
 // formatMoney's default is that same currency — number and symbol agree.
@@ -517,6 +519,19 @@ function CompareBody({
             <strong>{onlyB}</strong> only in {nameB}
           </li>
         </ul>
+        {/* A regenerate lands here with the new build as B (E1116): another
+            take rebuilds it at the same settings with different flexible picks. */}
+        {canRegenerate(deckB) && lastBuildNames(deckB).length > 0 && (
+          <div>
+            <Button
+              to={regenerateHref(deckB)}
+              state={regenerateState(deckB, { anotherTake: true })}
+              aria-label={`Another take on ${nameB}`}
+            >
+              Another take
+            </Button>
+          </div>
+        )}
       </section>
 
       {/* ── 1 — Which cards differ ───────────────────────────────────── */}

@@ -1,0 +1,184 @@
+// The Another take demotion rule (E1116 slice 3) on real EDHREC data: Talrand,
+// Sky Summoner's page rates and combo records, from the combo-seeding fixture
+// (captured from the LIVE_GEN HTTP cache, 2026-11-29).
+import { describe, it, expect } from 'vitest';
+import type { EDHRECCard, EDHRECCombo } from '@/deck-builder/types';
+import comboFixture from '../__fixtures__/combo-seeding.fixture.json';
+import { baseContext, customization } from '../__fixtures__/settings-universe';
+import { closeTake, demotedCards, resolveTake, takePenalties, TAKE_PENALTY } from './anotherTake';
+import { createState } from './state';
+
+const talrand = comboFixture.commanders['Talrand, Sky Summoner'];
+const page = talrand.page as Record<string, { inclusion: number; list: string }>;
+const combos = talrand.combos as EDHRECCombo[];
+const lands = new Set(Object.keys(page).filter((n) => page[n].list === 'lands'));
+/** Talrand's last build: every nonland card on the fixture's page, in page order. */
+const lastBuild = Object.keys(page).filter((n) => !lands.has(n));
+
+const rule = (over: Partial<Parameters<typeof demotedCards>[0]> = {}) =>
+  demotedCards({
+    lastBuild,
+    kept: [],
+    commanders: ['Talrand, Sky Summoner'],
+    inclusionOf: (n) => page[n]?.inclusion,
+    landNames: lands,
+    combos,
+    ...over,
+  });
+
+describe('demotedCards: which of the last build a take demotes', () => {
+  it('demotes the flexible picks and nothing else (pinned on the real page)', () => {
+    expect(rule()).toEqual([
+      'Caged Sun',
+      'Guile',
+      "Irenicus's Vile Duplication",
+      'Jace, Wielder of Mysteries',
+      'Kindred Discovery',
+      'Laboratory Maniac',
+      'Mindsplice Apparatus',
+      'Mystical Tutor',
+      'Narset, Parter of Veils',
+      'Peregrine Drake',
+      'Precognition Field',
+      'Rite of Replication',
+      'Stormtide Leviathan',
+      "Thassa's Oracle",
+      'Time Warp',
+      'Wizard Class',
+    ]);
+  });
+
+  it('never demotes a staple of this page (40% and up)', () => {
+    const staples = lastBuild.filter((n) => page[n].inclusion >= 40);
+    expect(staples).toEqual(['Frantic Search', 'High Tide', 'Snap', 'Sol Ring']);
+    for (const n of staples) expect(rule()).not.toContain(n);
+  });
+
+  it('keeps every piece of a combo the last build held whole', () => {
+    // Hullbreaker Horror + Sol Ring, Dramatic Reversal + Isochron Scepter,
+    // High Tide + Archaeomancer + Snap, Primal Amulet + Hidden Strings + Narset's Reversal.
+    for (const n of [
+      'Hullbreaker Horror',
+      'Dramatic Reversal',
+      'Isochron Scepter',
+      "Narset's Reversal",
+      'Archaeomancer',
+      'Primal Amulet',
+      'Hidden Strings',
+    ])
+      expect(rule()).not.toContain(n);
+  });
+
+  it('demotes a combo piece whose partner the last build did not hold', () => {
+    const noSolRing = lastBuild.filter((n) => n !== 'Sol Ring');
+    expect(rule({ lastBuild: noSolRing })).toContain('Hullbreaker Horror');
+  });
+
+  it('counts the commander as held when a combo names it', () => {
+    const withCommander: EDHRECCombo = {
+      ...combos[0],
+      cards: [
+        { name: 'Talrand, Sky Summoner', id: 'talrand' },
+        { name: 'Guile', id: 'guile' },
+      ],
+    };
+    expect(rule({ combos: [withCommander] })).not.toContain('Guile');
+    expect(rule({ combos: [withCommander], commanders: [] })).toContain('Guile');
+  });
+
+  it('never demotes a locked, build-around or must-include card', () => {
+    const kept = ['Guile', 'Mystical Tutor', 'Time Warp'];
+    const out = rule({ kept });
+    for (const n of kept) expect(out).not.toContain(n);
+    expect(out).toHaveLength(rule().length - kept.length);
+  });
+
+  it('never demotes a land, and reads a card off the page as under the bar', () => {
+    const out = rule({ lastBuild: [...lastBuild, 'Riptide Laboratory', 'Off Page Card'] });
+    expect(out).not.toContain('Riptide Laboratory');
+    expect(out).toContain('Off Page Card');
+  });
+
+  it('matches a two-faced card by its front face', () => {
+    const out = rule({
+      lastBuild: ['Guile', 'Delver of Secrets // Insectile Aberration'],
+      kept: ['Delver of Secrets'],
+    });
+    expect(out).toEqual(['Guile']);
+  });
+
+  it('is empty with no last build, and the same for the same inputs', () => {
+    expect(rule({ lastBuild: [] })).toEqual([]);
+    expect(rule()).toEqual(rule());
+  });
+});
+
+describe('the take in a generation', () => {
+  const state = (tempDemotedCards?: string[]) => {
+    const s = createState({
+      ...baseContext(),
+      customization: customization({ tempDemotedCards }),
+    });
+    const row = (n: string): EDHRECCard => ({
+      name: n,
+      sanitized: n,
+      primary_type: 'Creature',
+      inclusion: page[n]?.inclusion ?? 0,
+      num_decks: 1,
+    });
+    const nonland = lastBuild.map(row);
+    s.edhrecData = {
+      themes: [],
+      stats: {} as never,
+      similarCommanders: [],
+      cardlists: {
+        creatures: nonland,
+        instants: [],
+        sorceries: [],
+        artifacts: [],
+        enchantments: [],
+        planeswalkers: [],
+        lands: [...lands].map(row),
+        allNonLand: nonland,
+      },
+    };
+    s.combos = combos;
+    return { s, nonland };
+  };
+
+  it('does nothing with no take: no demotion, no penalty, no ban', () => {
+    const { s, nonland } = state();
+    resolveTake(s);
+    expect(s.takeDemoted).toEqual([]);
+    expect(takePenalties(s, nonland).size).toBe(0);
+    closeTake(s);
+    expect(s.bannedCards.size).toBe(0);
+  });
+
+  it('penalizes each demoted card in the pool by the fixed amount', () => {
+    const { s, nonland } = state(lastBuild);
+    resolveTake(s);
+    const penalties = takePenalties(s, nonland);
+    expect([...penalties.keys()]).toEqual(s.takeDemoted);
+    expect(new Set(penalties.values())).toEqual(new Set([-TAKE_PENALTY]));
+  });
+
+  it('keeps a must-include out of the demotion', () => {
+    const { s } = state(lastBuild);
+    s.mustIncludeNames.push('Guile');
+    resolveTake(s);
+    expect(s.takeDemoted).not.toContain('Guile');
+    expect(s.takeDemoted).toContain('Laboratory Maniac');
+  });
+
+  it('after the pick phase, bans only the demoted cards it did not seat', () => {
+    const { s } = state(lastBuild);
+    resolveTake(s);
+    s.usedNames.add('Guile');
+    closeTake(s);
+    expect(s.bannedCards.has('Guile')).toBe(false);
+    expect(s.bannedCards.has('Laboratory Maniac')).toBe(true);
+    expect(s.bannedCards.has('Sol Ring')).toBe(false);
+    expect(s.bannedCards.has('Hullbreaker Horror')).toBe(false);
+  });
+});

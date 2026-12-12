@@ -429,7 +429,7 @@ export function useDeckGeneration({
         throw new Error(gate.message);
       }
 
-      updateCustomization({ tempBannedCards: [], tempMustIncludeCards: [] });
+      updateCustomization({ tempBannedCards: [], tempMustIncludeCards: [], tempDemotedCards: [] });
 
       // Every deck, the Regenerate source included: it still exists beside the
       // new build until the player picks one, so its copies stay bound to it

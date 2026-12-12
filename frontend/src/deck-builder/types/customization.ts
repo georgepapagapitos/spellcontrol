@@ -119,6 +119,10 @@ export interface Customization {
    *  the cards that play best with them join the pool (deckGeneration/buildAround). */
   buildAroundCards?: string[];
   tempBannedCards: string[]; // Temporary bans from deck toolbar (cleared on generation)
+  /** Another take (E1116): the last build's picks, for one regenerate. The
+   *  generator demotes the flexible ones (deckGeneration/anotherTake). Cleared
+   *  after the build and never saved with it, like the other temp lists. */
+  tempDemotedCards?: string[];
   tempMustIncludeCards: string[]; // Temporary must-includes from combo section (cleared on generation)
   maxCardPrice: number | null; // Max USD price per card, null = no limit
   deckBudget: number | null; // Total deck budget in USD, null = no limit

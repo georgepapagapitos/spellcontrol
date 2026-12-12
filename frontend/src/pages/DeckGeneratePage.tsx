@@ -38,6 +38,7 @@ import { formatCount } from '@/lib/util/format-count';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
 import { Button } from '@/components/shared/Button';
 import { KeepEditsToggle } from '@/components/deck/KeepEditsToggle';
+import { AnotherTakeToggle } from '@/components/deck/AnotherTakeToggle';
 import { keepEditsPatch, type DeckEdits } from '@/lib/deck/regenerate-edits';
 import { parseDeckFormat } from '@/lib/deck/deck-format-param';
 import { fillFormatSettings } from '@/lib/coach/fill-deck';
@@ -85,6 +86,11 @@ export interface GeneratePrefill {
   /** What the player added and cut since the source deck was generated;
    *  absent when there is nothing to carry. */
   edits?: DeckEdits;
+  /** The source deck's last-build picks still in its main deck, which
+   *  Another take works from (lib/deck/another-take). Regenerate only. */
+  lastBuild?: string[];
+  /** Open with Another take on (the compare page's button). */
+  anotherTake?: boolean;
 }
 
 /** Router state /decks/new/generate reads. The format itself rides in `?format=`. */
@@ -283,6 +289,7 @@ export function DeckGeneratePage() {
         ...(prefill.landCount !== undefined && { landCount: prefill.landCount }),
         ...(prefill.collectionMode !== undefined && { collectionMode: prefill.collectionMode }),
         ...(prefill.mustIncludeCards?.length ? { mustIncludeCards: prefill.mustIncludeCards } : {}),
+        tempDemotedCards: prefill.anotherTake ? (prefill.lastBuild ?? []) : [],
       });
       // Keep-my-edits starts on: the regenerate carries what the player added
       // and cut. Written after setCommander for the same reason as above.
@@ -308,6 +315,14 @@ export function DeckGeneratePage() {
     updateCustomizationStore(
       keepEditsPatch(now, edits, keep, prefill?.customization?.mustIncludeCards)
     );
+  };
+
+  // Another take (E1116): the last build's picks ride in as one-shot demotions.
+  const lastBuild = prefill?.lastBuild ?? [];
+  const [anotherTake, setAnotherTake] = useState(!!prefill?.anotherTake);
+  const toggleAnotherTake = (on: boolean) => {
+    setAnotherTake(on);
+    updateCustomizationStore({ tempDemotedCards: on ? lastBuild : [] });
   };
 
   // `?commander=<name>` (the Trending rail's "Build with …" tiles) lands with
@@ -620,6 +635,14 @@ export function DeckGeneratePage() {
           edits={sourceEdits}
           checked={keepEdits}
           onChange={(keep) => toggleKeepEdits(sourceEdits, keep)}
+        />
+      )}
+
+      {prefill?.sourceDeckId && (
+        <AnotherTakeToggle
+          lastBuild={lastBuild}
+          checked={anotherTake}
+          onChange={toggleAnotherTake}
         />
       )}
 

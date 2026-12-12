@@ -29,6 +29,7 @@ export function regenerateSettings(c: Customization): Partial<Customization> {
   const {
     tempBannedCards: _tempBans,
     tempMustIncludeCards: _tempIncludes,
+    tempDemotedCards: _tempDemoted,
     currency: _currency,
     bannedCards: _bans,
     banLists: _banLists,

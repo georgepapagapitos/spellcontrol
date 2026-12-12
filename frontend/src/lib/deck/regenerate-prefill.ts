@@ -1,4 +1,5 @@
 import type { Deck } from '@/store/decks';
+import { lastBuildNames } from './another-take';
 import { lockedNames } from './deck-locks';
 import { deckEdits } from './regenerate-edits';
 
@@ -16,10 +17,14 @@ function liveLocksOnly(deck: Deck) {
   return { ...saved, lockedCards: [...lockedNames(deck)] };
 }
 
-export function regenerateState(deck: Deck) {
+/** `anotherTake` opens the generator with Another take already on (the
+ *  compare page's button); the generator page still lets the player turn it off. */
+export function regenerateState(deck: Deck, { anotherTake = false } = {}) {
   return {
     prefill: {
       sourceDeckId: deck.id,
+      lastBuild: lastBuildNames(deck),
+      ...(anotherTake && { anotherTake }),
       format: deck.format,
       commander: deck.commander,
       partnerCommander: deck.partnerCommander,
