@@ -35,6 +35,7 @@ import {
 import type { BudgetTracker } from '../budgetTracker';
 import type { BracketGuard } from '../bracketGuard';
 import { markUsed, type GenerationState } from './state';
+import { isDemoted } from './anotherTake';
 
 /** Leaning staples: an average-deck card has to be in more than half of decks. */
 export const CORE_STAPLE_INCLUSION = 50;
@@ -152,6 +153,8 @@ export async function dialSeedPhase(
       seated++; // already in the deck (a must-include or multi-copy card)
       continue;
     }
+    // A take's demoted card (E1116) is not a seed: the passes reach it last.
+    if (isDemoted(state, card.name)) continue;
     const isGameChanger = state.gameChangerNames.has(card.name);
     const price = parseFloat(getCardPrice(card, state.cfg.currency) ?? '') || 0;
     const blocked =

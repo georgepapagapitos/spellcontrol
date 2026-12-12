@@ -3,6 +3,7 @@ import { STAPLE_ROCK_NAMES } from './phaseStapleManaRocks';
 import { evictionKeeper } from './evictionKeeper';
 import type { DeckCategory, DetectedCombo, EDHRECCard, ScryfallCard } from '@/deck-builder/types';
 import { markBanned, type GenerationState } from './state';
+import { takeLast } from './anotherTake';
 import { frontFaceName, getByCardName } from '@/lib/cards/card-text';
 import { getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
 import {
@@ -333,7 +334,8 @@ export function applyBracketConvergence(
         (a, b) =>
           calculateCardPriority(b, state.cfg.brewLevel) -
           calculateCardPriority(a, state.cfg.brewLevel)
-      );
+      )
+      .sort(takeLast(state));
     if (ranked.length === 0) return null;
 
     if (cutRole) {

@@ -6,32 +6,33 @@
 // Demoted: a card of the last build that is not a must-include (locks and
 // build-around cards are must-includes here), not a staple on this build's
 // page (STAPLE_INCLUSION_BAR), not a land, and not part of a combo the last
-// build held whole. A demoted card is never banned from the pick phase: it
-// takes a fixed penalty there (`takePenalties`, folded into the type passes'
-// boosts), so a card with no real replacement still returns. Once the type
-// passes and the land pick are done, `closeTake` bans the demoted cards that
-// were not seated, so no later pass (surplus rebalance, repairs, convergence,
-// the whole-deck search) seats one the pick phase passed over.
+// build held whole. Resolved once the page this build uses is loaded, warm
+// cache or cold (`resolveTake`).
 //
-// A build with no EDHREC data at all (the Scryfall-only fallback) never
-// closes the take: with no page it cannot tell a staple from a flexible pick.
+// Demoted is not banned, and it means one thing in every pass: a last resort.
+// - The type passes (cardPicking.ts) try a demoted card after every other
+//   candidate of the pass, unless no other candidate shares its role, so a role
+//   nothing else fills still gets it.
+// - Every later pass that adds a card (surplus rebalance, repairs, fixups,
+//   budget and bracket passes, combo completion, the Scryfall fill) sorts its
+//   candidates with `takeLast`: a demoted card is reached only when no legal
+//   other candidate is.
+// - The whole-deck search never brings a demoted card in; it can still keep one.
+// - A combo this build seeds is completed whole: its pieces leave the demoted
+//   set before the seed completion (`keepSeeded`).
+// None of it changes a score, so the curve-break and combo gates read the same
+// numbers with a take as without, and nothing a take does reads as a ban.
 //
-// Inert with no take: an empty list demotes nothing, the penalty map is empty
-// and nothing is banned, so the default build is unchanged.
-import type { EDHRECCard, EDHRECCombo } from '@/deck-builder/types';
+// A build with no EDHREC data at all (the Scryfall-only fallback) demotes
+// nothing: with no page it cannot tell a staple from a flexible pick.
+//
+// Inert with no take: the demoted set is empty, every comparator returns 0 and
+// every sort is stable, so the default build is unchanged.
+import type { EDHRECCombo } from '@/deck-builder/types';
 import { frontFaceName } from '@/lib/cards/card-text';
 import { STAPLE_INCLUSION_BAR } from '../roleCapAllowance';
-import { markBanned, type GenerationState } from './state';
-
-/**
- * Priority points a demoted card gives up at pick time: it ranks as if played
- * in 50 fewer of every 100 decks, below every sub-staple card of its tier that
- * was not in the last build, while a strong role or combo boost can still seat it.
- */
-// ponytail: one fixed penalty, chosen by reasoning, not measured. Tune it with a
-// `demote` perturbation in frontend/scripts/gen-stability.mjs (spec target: 15 to
-// 25 changed cards per deck, 0 staples lost across the panel).
-export const TAKE_PENALTY = 50;
+import type { GenerationState } from './state';
+import { STAPLE_ROCK_NAMES } from './phaseStapleManaRocks';
 
 export interface TakeInput {
   /** The last build's nonland cards, as the deck names them. */
@@ -68,41 +69,64 @@ export function demotedCards(input: TakeInput): string[] {
 }
 
 /** Resolves the take for this build into `state.takeDemoted`. Call once the
- *  page, the combos and every must-include are in. */
+ *  page this build reads, its combos and every must-include are in. */
 export function resolveTake(state: GenerationState): void {
   const lastBuild = state.context.customization.tempDemotedCards ?? [];
-  if (lastBuild.length === 0) return;
-  const { commander, partnerCommander, customization: cz } = state.context;
   const lists = state.edhrecData?.cardlists;
+  if (lastBuild.length === 0 || !lists) return;
+  const { commander, partnerCommander, customization: cz } = state.context;
   const inclusion = new Map<string, number>();
-  for (const row of lists?.allNonLand ?? []) {
+  for (const row of lists.allNonLand) {
     const face = frontFaceName(row.name);
     inclusion.set(face, Math.max(inclusion.get(face) ?? 0, row.inclusion));
   }
-  state.takeDemoted = demotedCards({
+  const demoted = demotedCards({
     lastBuild,
-    kept: [...state.mustIncludeNames, ...(cz.lockedCards ?? []), ...(cz.buildAroundCards ?? [])],
+    // The staple rocks go in every deck (phaseStapleManaRocks.ts): never demoted.
+    kept: [
+      ...state.mustIncludeNames,
+      ...(cz.lockedCards ?? []),
+      ...(cz.buildAroundCards ?? []),
+      ...STAPLE_ROCK_NAMES,
+    ],
     commanders: [commander.name, ...(partnerCommander ? [partnerCommander.name] : [])],
     inclusionOf: (n) => inclusion.get(frontFaceName(n)),
-    landNames: new Set((lists?.lands ?? []).map((c) => c.name)),
+    landNames: new Set(lists.lands.map((c) => c.name)),
     combos: state.combos,
   });
+  const faces = new Set(demoted.map(frontFaceName));
+  state.takeDemoted = new Set([...demoted, ...faces]);
+  // A page row may spell a card in full where the last build has its front face.
+  for (const row of lists.allNonLand)
+    if (faces.has(frontFaceName(row.name))) state.takeDemoted.add(row.name);
 }
 
-/** The pick-time penalty for the demoted cards in `pool`; empty with no take. */
-export function takePenalties(state: GenerationState, pool: readonly EDHRECCard[]) {
-  const penalties = new Map<string, number>();
-  if (state.takeDemoted.length === 0) return penalties;
-  const demoted = new Set(state.takeDemoted.map(frontFaceName));
-  for (const c of pool)
-    if (demoted.has(frontFaceName(c.name))) penalties.set(c.name, -TAKE_PENALTY);
-  return penalties;
+/** A demoted card of this build's take; always false with no take. Reads a
+ *  hand-built state (a pass's own unit test) with no set as no take. */
+export function isDemoted(state: GenerationState, name: string): boolean {
+  return !!state.takeDemoted?.has(name);
 }
 
-/** Bans every demoted card the pick phase did not seat, for the passes after it. */
-export function closeTake(state: GenerationState): void {
-  for (const name of state.takeDemoted) {
-    if (!state.usedNames.has(name) && !state.usedNames.has(frontFaceName(name)))
-      markBanned(state, name);
+/**
+ * A comparator that moves demoted candidates behind every other, keeping each
+ * group's order. Chain it after a pass's own ranking (`.sort(rank).sort(takeLast(state))`):
+ * Array.prototype.sort is stable, so with no take it changes nothing.
+ */
+export function takeLast<T = { name: string }>(
+  state: GenerationState,
+  nameOf: (item: T) => string = (item) => (item as { name: string }).name
+): (a: T, b: T) => number {
+  return (a, b) =>
+    !state.takeDemoted?.size
+      ? 0
+      : Number(isDemoted(state, nameOf(a))) - Number(isDemoted(state, nameOf(b)));
+}
+
+/** The pieces of the combos this build seeds are must-includes: no longer demoted. */
+export function keepSeeded(state: GenerationState, pieces: Iterable<string>): void {
+  if (!state.takeDemoted?.size) return;
+  for (const name of pieces) {
+    state.takeDemoted.delete(name);
+    state.takeDemoted.delete(frontFaceName(name));
   }
 }

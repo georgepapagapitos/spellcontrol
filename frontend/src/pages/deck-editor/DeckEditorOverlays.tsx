@@ -1,6 +1,7 @@
 import { haptics } from '@/lib/util/haptics';
 import { useNavigate } from 'react-router-dom';
 import { canRegenerate, regenerateHref, regenerateState } from '@/lib/deck/regenerate-prefill';
+import { lastBuildNames } from '@/lib/deck/another-take';
 import { useDecksStore, type Deck } from '@/store/decks';
 import { useCubeStore } from '@/store/cube';
 import { useDeckHistoryStore } from '@/store/deck-history';
@@ -542,6 +543,14 @@ export function DeckEditorOverlays({
           onAdjustSettings={
             canRegenerate(deck)
               ? () => navigate(regenerateHref(deck), { state: regenerateState(deck) })
+              : undefined
+          }
+          onAnotherTake={
+            canRegenerate(deck) && lastBuildNames(deck).length > 0
+              ? () =>
+                  navigate(regenerateHref(deck), {
+                    state: regenerateState(deck, { anotherTake: true }),
+                  })
               : undefined
           }
           /* The post-generation moment (T102 slice 4). Same panel as the Coach

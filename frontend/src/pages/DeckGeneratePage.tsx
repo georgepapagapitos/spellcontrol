@@ -317,8 +317,12 @@ export function DeckGeneratePage() {
     );
   };
 
-  // Another take (E1116): the last build's picks ride in as one-shot demotions.
-  const lastBuild = prefill?.lastBuild ?? [];
+  // Another take (E1116): the last build's picks ride in as one-shot demotions,
+  // for the commander(s) that build was for. Another commander has no last build.
+  const sameCommanders =
+    commander?.name === prefill?.commander?.name &&
+    partnerCommander?.name === prefill?.partnerCommander?.name;
+  const lastBuild = (sameCommanders && prefill?.lastBuild) || [];
   // Read from the store, so a commander change (which clears the list) turns it off.
   const anotherTake = useDeckBuilderStore(
     (s) => (s.customization.tempDemotedCards?.length ?? 0) > 0

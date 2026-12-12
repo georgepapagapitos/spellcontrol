@@ -226,6 +226,14 @@ describe('DeckGeneratePage prefill', () => {
       );
       expect(useDeckBuilderStore.getState().customization.tempDemotedCards).toEqual([]);
       expect(takeSwitch().getAttribute('aria-checked')).toBe('false');
+      // Another commander has no last build: the switch cannot turn back on.
+      expect((takeSwitch() as HTMLButtonElement).disabled).toBe(true);
+      expect(screen.getByText('No last build to work from for this commander.')).toBeTruthy();
+      fireEvent.click(takeSwitch());
+      expect(useDeckBuilderStore.getState().customization.tempDemotedCards).toEqual([]);
+      // Back to the commander the build was for, it is offered again.
+      act(() => useDeckBuilderStore.getState().setCommander(commander as never));
+      expect((takeSwitch() as HTMLButtonElement).disabled).toBe(false);
     });
 
     it('is disabled with no last build', () => {

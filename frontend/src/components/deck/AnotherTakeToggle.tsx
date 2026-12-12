@@ -10,8 +10,8 @@ interface AnotherTakeToggleProps {
 /**
  * The regenerate page's "Another take" (E1116): rebuild at the same settings
  * with different flexible picks. Off by default, since a plain regenerate
- * replays the build. Disabled, and says why, when the deck has no recorded
- * last build to take from.
+ * replays the build. Disabled, and says why, when there is no last build to
+ * take from: the deck has none on record, or the commander has changed.
  */
 export function AnotherTakeToggle({ lastBuild, checked, onChange }: AnotherTakeToggleProps) {
   const available = lastBuild.length > 0;
@@ -21,8 +21,8 @@ export function AnotherTakeToggle({ lastBuild, checked, onChange }: AnotherTakeT
         label="Another take"
         hint={
           available
-            ? 'Swaps the flexible picks of the last build for different ones. Locked cards, lands, staples and whole combos stay.'
-            : 'Not available for this deck: it has no record of the cards its last build picked.'
+            ? 'New flexible picks. Staples, locks and combos stay.'
+            : 'No last build to work from for this commander.'
         }
         checked={available && checked}
         disabled={!available}

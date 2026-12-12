@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import type { EDHRECCard, EDHRECCombo } from '@/deck-builder/types';
 import comboFixture from '../__fixtures__/combo-seeding.fixture.json';
 import { baseContext, customization } from '../__fixtures__/settings-universe';
-import { closeTake, demotedCards, resolveTake, takePenalties, TAKE_PENALTY } from './anotherTake';
+import { demotedCards, isDemoted, keepSeeded, resolveTake, takeLast } from './anotherTake';
 import { createState } from './state';
 
 const talrand = comboFixture.commanders['Talrand, Sky Summoner'];
@@ -146,39 +146,46 @@ describe('the take in a generation', () => {
     return { s, nonland };
   };
 
-  it('does nothing with no take: no demotion, no penalty, no ban', () => {
+  it('does nothing with no take: no demotion, no reorder, no ban', () => {
     const { s, nonland } = state();
     resolveTake(s);
-    expect(s.takeDemoted).toEqual([]);
-    expect(takePenalties(s, nonland).size).toBe(0);
-    closeTake(s);
+    expect(s.takeDemoted.size).toBe(0);
+    expect([...nonland].sort(takeLast(s))).toEqual(nonland);
     expect(s.bannedCards.size).toBe(0);
   });
 
-  it('penalizes each demoted card in the pool by the fixed amount', () => {
+  it('demotes without banning, and orders demoted cards last, each group in its own order', () => {
     const { s, nonland } = state(lastBuild);
     resolveTake(s);
-    const penalties = takePenalties(s, nonland);
-    expect([...penalties.keys()]).toEqual(s.takeDemoted);
-    expect(new Set(penalties.values())).toEqual(new Set([-TAKE_PENALTY]));
+    expect(s.bannedCards.size).toBe(0);
+    const sorted = [...nonland].sort(takeLast(s)).map((c) => c.name);
+    const demoted = rule();
+    const kept = lastBuild.filter((n) => !demoted.includes(n));
+    expect(sorted).toEqual([...kept, ...demoted]);
+  });
+
+  it('resolves nothing before the page is loaded', () => {
+    const { s } = state(lastBuild);
+    s.edhrecData = null;
+    resolveTake(s);
+    expect(s.takeDemoted.size).toBe(0);
   });
 
   it('keeps a must-include out of the demotion', () => {
     const { s } = state(lastBuild);
     s.mustIncludeNames.push('Guile');
     resolveTake(s);
-    expect(s.takeDemoted).not.toContain('Guile');
-    expect(s.takeDemoted).toContain('Laboratory Maniac');
+    expect(isDemoted(s, 'Guile')).toBe(false);
+    expect(isDemoted(s, 'Laboratory Maniac')).toBe(true);
   });
 
-  it('after the pick phase, bans only the demoted cards it did not seat', () => {
+  it("a seeded combo's pieces leave the demotion", () => {
     const { s } = state(lastBuild);
     resolveTake(s);
-    s.usedNames.add('Guile');
-    closeTake(s);
-    expect(s.bannedCards.has('Guile')).toBe(false);
-    expect(s.bannedCards.has('Laboratory Maniac')).toBe(true);
-    expect(s.bannedCards.has('Sol Ring')).toBe(false);
-    expect(s.bannedCards.has('Hullbreaker Horror')).toBe(false);
+    expect(isDemoted(s, "Thassa's Oracle")).toBe(true);
+    keepSeeded(s, ["Thassa's Oracle", 'Mystical Tutor']);
+    expect(isDemoted(s, "Thassa's Oracle")).toBe(false);
+    expect(isDemoted(s, 'Mystical Tutor')).toBe(false);
+    expect(isDemoted(s, 'Laboratory Maniac')).toBe(true);
   });
 });

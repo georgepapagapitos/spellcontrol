@@ -50,6 +50,14 @@ describe('lastBuildNames', () => {
     ]);
   });
 
+  it('is empty once the commander is not the one the build was for', () => {
+    const swapped = { ...built, commander: { name: 'Purphoros, God of the Forge' } } as Deck;
+    expect(lastBuildNames(swapped)).toEqual([]);
+    const partnered = { ...built, partnerCommander: { name: 'Tymna the Weaver' } } as Deck;
+    expect(lastBuildNames(partnered)).toEqual([]);
+    expect(regenerateState(swapped).prefill.lastBuild).toEqual([]);
+  });
+
   it('is empty for a deck saved before its build was recorded', () => {
     expect(lastBuildNames(deck([card('Skullclamp', 'Artifact')]))).toEqual([]);
   });

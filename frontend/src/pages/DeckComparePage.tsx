@@ -522,13 +522,12 @@ function CompareBody({
         {/* A regenerate lands here with the new build as B (E1116): another
             take rebuilds it at the same settings with different flexible picks. */}
         {canRegenerate(deckB) && lastBuildNames(deckB).length > 0 && (
-          <div>
+          <div className="deck-compare-take">
             <Button
               to={regenerateHref(deckB)}
               state={regenerateState(deckB, { anotherTake: true })}
-              aria-label={`Another take on ${nameB}`}
             >
-              Another take
+              Another take on {nameB}
             </Button>
           </div>
         )}

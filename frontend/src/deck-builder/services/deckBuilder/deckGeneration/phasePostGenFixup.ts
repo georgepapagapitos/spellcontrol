@@ -9,6 +9,7 @@ import {
 } from '@/deck-builder/services/tagger/client';
 import { getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
 import { type GenerationState, protectedMustIncludeNames } from './state';
+import { isDemoted, takeLast } from './anotherTake';
 import { stampRoleSubtypes, routeCardByType } from '../categorize';
 import {
   constrainsToCollection,
@@ -195,10 +196,15 @@ export function postGenFixupPhase(
         (a, b) =>
           calculateCardPriority(b, state.cfg.brewLevel) -
           calculateCardPriority(a, state.cfg.brewLevel)
-      );
+      )
+      .sort(takeLast(state));
     // E571: under its owned share, an owned candidate of the role wins a tie:
     // it is taken unless the best candidate is clearly better by the price bar.
-    const ownedPick = share.short() ? candidates.find((c) => share.owned(c.name)) : undefined;
+    // A take's demoted card wins no tie over a candidate that is not (E1116).
+    const lastResort = (n: string) => isDemoted(state, n) && !isDemoted(state, candidates[0].name);
+    const ownedPick = share.short()
+      ? candidates.find((c) => share.owned(c.name) && !lastResort(c.name))
+      : undefined;
     const pick =
       ownedPick &&
       share.ownedIsAsGood(
@@ -330,7 +336,8 @@ export function postGenFixupPhase(
               (a, b) =>
                 calculateCardPriority(b, state.cfg.brewLevel) -
                 calculateCardPriority(a, state.cfg.brewLevel)
-            );
+            )
+            .sort(takeLast(state));
           if (candidates.length > 0) {
             const replacement = scryfallCardMap.get(candidates[0].name)!;
             const weak = findWeakestFor((card) => (card.cmc ?? 0) === overfullCmc, replacement);

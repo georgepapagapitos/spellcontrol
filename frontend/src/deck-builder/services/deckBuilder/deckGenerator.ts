@@ -1359,8 +1359,6 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       addMustInclude(name, 'combo');
     }
   }
-  // E1116 Another take: which of the last build's picks this build demotes.
-  anotherTake.resolveTake(state);
 
   // A must-include that's also on the ban list silently no-ops inside
   // addMustInclude (deckGeneration/state.ts) — route it through the same
@@ -1665,6 +1663,9 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   // The generation cache keeps the page as fetched (E1128): the salt view below is
   // per build, so a Regenerate at another salt setting reads the same page.
   populateGenerationCachePhase(state, { usingCache, cacheableIntegrityNotes });
+  // E1116 Another take: which of the last build's picks this build demotes,
+  // read off the page this build uses (loaded here on a warm or a cold cache).
+  anotherTake.resolveTake(state);
 
   // Combo seeding at Normal / A few extra (E1128) reads the loaded page as it is
   // here, before the salt view, so a first build and a Regenerate seed the same
@@ -1997,6 +1998,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   // the fallback fill enforces the same salt / game-changer-cap / bracket-
   // ceiling gates as the EDHREC-pool picker, sharing its running counts.
   const fillGates: FillHardGates = {
+    demoted: state.takeDemoted,
     isSaltBlocked,
     bracketGuard,
     gameChangerNames: state.gameChangerNames,
@@ -2213,9 +2215,13 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
           !(poolOwnedOnly && notInCollection(c.name, context.collectionNames))
       );
 
+      // A take's demoted cards (E1116) widen the window, so they take no
+      // other candidate's place in the fetch.
+      const plus = (l: EDHRECCard[]) =>
+        l.filter((c) => anotherTake.isDemoted(state, c.name)).length;
       // First, add ALL typed cards (these are confirmed to be the right type by EDHREC)
       const typedCards = candidates.filter((c) => c.primary_type !== 'Unknown');
-      for (const card of typedCards.slice(0, Math.max(target * 3 + 15, 35))) {
+      for (const card of typedCards.slice(0, Math.max(target * 3 + 15, 35) + plus(typedCards))) {
         allCardNames.add(card.name);
       }
 
@@ -2223,7 +2229,8 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       const highSynergyUnknown = candidates.filter(
         (c) => c.primary_type === 'Unknown' && isHighSynergyCard(c)
       );
-      for (const card of highSynergyUnknown.slice(0, Math.max(target * 2 + 15, 30))) {
+      const window = Math.max(target * 2 + 15, 30) + plus(highSynergyUnknown);
+      for (const card of highSynergyUnknown.slice(0, window)) {
         allCardNames.add(card.name);
       }
     };
@@ -2533,7 +2540,6 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
         isExtraCombatPiece
       );
       applyBoost(extraCombat, 'Extra-combat synergy pick');
-      applyBoost(anotherTake.takePenalties(state, pool), 'Another take');
       return boosts;
     };
 
@@ -2564,6 +2570,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       arenaOnly,
       mtgFormat: state.cfg.mtgFormat,
       allowPreviewCards: state.cfg.allowPreviewCards,
+      takeDemoted: state.takeDemoted,
       strictCurve,
       collectionStrategy,
       collectionOwnedPercent,
@@ -2810,8 +2817,6 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       ...mustIncludeLands,
       ...(await landsFor(cardlists.lands, adjustedLandTarget, basicCount, allNonLandCards)),
     ];
-    // Picks are done: no later pass may seat a demoted card they passed over.
-    anotherTake.closeTake(state);
 
     // Log category counts after EDHREC selection
     logger.debug('[DeckGen] After EDHREC selection - Category counts:', {
@@ -3318,7 +3323,8 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       }[] = [];
 
       let filled = 0;
-      for (const edhrecCard of remainingEdhrecCards) {
+      // Fetched in rate order; a take's demoted cards are tried last (E1116).
+      for (const edhrecCard of [...remainingEdhrecCards].sort(anotherTake.takeLast(state))) {
         if (filled >= shortage) break;
 
         const scryfallCard = fillCardMap.get(edhrecCard.name);
@@ -3950,7 +3956,8 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     if (deficit > 0) {
       const candidates = eligibleOwned
         .filter((ec) => !usedNames.has(ec.name) && !bannedCards.has(ec.name))
-        .sort((a, b) => b.inclusion - a.inclusion);
+        .sort((a, b) => b.inclusion - a.inclusion)
+        .sort(anotherTake.takeLast(state));
       for (const ec of candidates) {
         if (deficit <= 0) break;
         const card = scryfallCardMap.get(ec.name);
@@ -4477,6 +4484,10 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     ));
   const seedsLeftOut: CoherenceFinding[] = []; // E1131: a seed slot no fallback filled
   if (chosen) {
+    anotherTake.keepSeeded(
+      state,
+      chosen.seeds.flatMap((s) => s.combo.cards.map((c) => c.name))
+    );
     const seedResult = seedCompletionPhase(state, {
       ...{ candidates: [...chosen.seeds, ...chosen.fallbacks].map((s) => s.combo), detectedCombos },
       ...{ slots: chosen.seeds.length, seedCards: chosen.seedCards, budgetTracker, bracketGuard },

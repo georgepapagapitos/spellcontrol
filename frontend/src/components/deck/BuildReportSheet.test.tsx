@@ -123,6 +123,25 @@ describe('BuildReportSheet', () => {
     expect(screen.queryByText('Adjust settings')).toBeNull();
   });
 
+  it('offers Another take after a build that has a list to take from (E1116)', () => {
+    const onAnotherTake = vi.fn();
+    render(
+      <BuildReportSheet
+        deckId="take"
+        report={makeReport()}
+        onClose={vi.fn()}
+        onAnotherTake={onAnotherTake}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Another take' }));
+    expect(onAnotherTake).toHaveBeenCalledTimes(1);
+  });
+
+  it('has no Another take when the caller offers none', () => {
+    render(<BuildReportSheet deckId="no-take" report={makeReport()} onClose={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Another take' })).toBeNull();
+  });
+
   it('renders into the document body (portal)', () => {
     render(<BuildReportSheet deckId="d4" report={makeReport()} onClose={vi.fn()} />);
     // The sheet is portalled to document.body; check it exists there.

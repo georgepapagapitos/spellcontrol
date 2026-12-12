@@ -55,14 +55,21 @@ export function snapshotGeneratedList(
  * main deck counts;
  * a card parked in the sideboard or the considering pile is out of the list.
  */
+/** The commanders a generated list was built around are the deck's own now:
+ *  a swapped commander means the list was built around someone else. */
+export function builtForCommanders(
+  deck: Pick<Deck, 'commander' | 'partnerCommander' | 'generationContext'>
+): boolean {
+  const recorded = deck.generationContext?.generatedList?.commanders ?? [];
+  const now = [deck.commander?.name, deck.partnerCommander?.name].filter(Boolean);
+  return now.length === recorded.length && now.every((n, i) => n === recorded[i]);
+}
+
 export function deckEdits(
   deck: Pick<Deck, 'cards' | 'commander' | 'partnerCommander' | 'generationContext'>
 ): DeckEdits | null {
   const baseline = deck.generationContext?.generatedList;
-  if (!baseline) return null;
-  const now = [deck.commander?.name, deck.partnerCommander?.name].filter(Boolean);
-  if (now.length !== baseline.commanders.length || now.some((n, i) => n !== baseline.commanders[i]))
-    return null;
+  if (!baseline || !builtForCommanders(deck)) return null;
   const before = new Set(baseline.cards);
   const after = nonBasicNames(deck.cards);
   // A carried cut still absent from the deck stays a cut; the player putting

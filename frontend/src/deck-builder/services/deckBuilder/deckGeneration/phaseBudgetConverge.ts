@@ -10,6 +10,7 @@ import type {
   ScryfallCard,
 } from '@/deck-builder/types';
 import type { GenerationState } from './state';
+import { takeLast } from './anotherTake';
 import { frontFaceName } from '@/lib/cards/card-text';
 import {
   getCardRole,
@@ -592,7 +593,8 @@ export async function applyBudgetConvergence(
         (a, b) =>
           calculateCardPriority(b, state.cfg.brewLevel) -
           calculateCardPriority(a, state.cfg.brewLevel)
-      );
+      )
+      .sort(takeLast(state));
 
     const isLand = (card: ScryfallCard) => getFrontFaceTypeLine(card).includes('Land');
     const gateOk = (card: ScryfallCard): boolean => {

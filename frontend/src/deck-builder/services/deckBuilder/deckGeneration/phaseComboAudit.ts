@@ -8,6 +8,7 @@ import type {
 } from '@/deck-builder/types';
 import type { GenerationState } from './state';
 import { markBanned, protectedMustIncludeNames } from './state';
+import { takeLast } from './anotherTake';
 import { frontFaceName, getByCardName } from '@/lib/cards/card-text';
 import { getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
 import { readsAsProtection, isFreeInteraction } from '@/deck-builder/services/tagger/client';
@@ -441,7 +442,8 @@ export function comboIntegrityAuditPhase(
                 notInCollection(c.name, collectionNames)
               )
           )
-          .sort((a, b) => b.inclusion - a.inclusion);
+          .sort((a, b) => b.inclusion - a.inclusion)
+          .sort(takeLast(state));
         // Fall through past budget-exceeding or otherwise-ineligible
         // candidates to the next-best one. auditCanAdd re-verified here
         // (E-strand-fix) — evaluated fresh, immediately before the eviction

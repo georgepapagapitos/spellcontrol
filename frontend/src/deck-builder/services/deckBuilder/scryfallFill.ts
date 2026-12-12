@@ -139,6 +139,8 @@ function fillRoleCap(role: RoleKey, target: number, boardCentric: boolean): numb
 // target-bracket ceilings. All shared refs — counts accumulate across every
 // fill in the same generation, exactly like the picking phases.
 export interface FillHardGates {
+  /** E1116: a take's demoted cards, reached only after every other candidate. */
+  demoted?: ReadonlySet<string>;
   isSaltBlocked?: (name: string) => boolean;
   bracketGuard?: BracketGuard;
   gameChangerNames?: Set<string>;
@@ -423,6 +425,16 @@ export async function fillWithScryfall(
       return true;
     };
 
+    if (gates?.demoted?.size) {
+      const late = passing.filter((c) => gates.demoted!.has(c.name));
+      if (late.length > 0)
+        passing.splice(
+          0,
+          passing.length,
+          ...passing.filter((c) => !gates.demoted!.has(c.name)),
+          ...late
+        );
+    }
     for (const card of passing) {
       if (result.length >= count) break;
       tryAcceptCard(card, false);

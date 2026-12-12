@@ -22,6 +22,9 @@ interface Props {
   /** Back to the generator with this deck's settings. Offered only when the
    *  build could not meet one of them (E1119). */
   onAdjustSettings?: () => void;
+  /** Back to the generator with Another take on (E1116): the same settings,
+   *  different flexible picks. Offered when the build has a list to take from. */
+  onAnotherTake?: () => void;
   /** Optional post-generation AI refine surface, rendered under the report.
    *  A slot rather than a direct import so this sheet stays unaware of AI and
    *  renders nothing extra when the feature is off. */
@@ -63,6 +66,7 @@ export function BuildReportSheet({
   onClose,
   onReviewConflicts,
   onAdjustSettings,
+  onAnotherTake,
   refineSlot,
   oneAwayCombos,
   ownedOracleIds,
@@ -150,6 +154,16 @@ export function BuildReportSheet({
               }}
             >
               Adjust settings
+            </Button>
+          )}
+          {onAnotherTake && (
+            <Button
+              onClick={() => {
+                beginClose();
+                onAnotherTake();
+              }}
+            >
+              Another take
             </Button>
           )}
           <Button variant="primary" onClick={() => beginClose()}>

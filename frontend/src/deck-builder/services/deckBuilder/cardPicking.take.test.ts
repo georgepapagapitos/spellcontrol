@@ -1,0 +1,137 @@
+// E1116 Another take at pick time: a demoted card is tried after every other
+// candidate of the pass, at every dial position, unless no other candidate
+// shares its role. Ordering only: no score moves, so the gates read the same
+// numbers with a take as without. Real cards; rates from Talrand, Sky
+// Summoner's page (combo-seeding.fixture.json, 2026-11-29 LIVE_GEN cache).
+import { describe, it, expect } from 'vitest';
+import { pickFromPrefetchedWithCurve, type RoleCapConfig } from './cardPicking';
+import type { EDHRECCard, ScryfallCard } from '@/deck-builder/types';
+import type { RoleKey } from '@/deck-builder/services/tagger/client';
+import comboFixture from './__fixtures__/combo-seeding.fixture.json';
+
+const page = comboFixture.commanders['Talrand, Sky Summoner'].page as Record<
+  string,
+  { inclusion: number }
+>;
+
+function ec(name: string, synergy: number, inclusion = page[name].inclusion): EDHRECCard {
+  return { name, sanitized: name, primary_type: 'Instant', inclusion, synergy, num_decks: 100 };
+}
+function sc(name: string, cmc: number): ScryfallCard {
+  return {
+    id: name,
+    oracle_id: name,
+    name,
+    cmc,
+    type_line: 'Instant',
+    oracle_text: '',
+    color_identity: ['U'],
+    keywords: [],
+    rarity: 'rare',
+    set: 'tst',
+    set_name: 'Test',
+    prices: {},
+    legalities: { commander: 'legal' },
+  };
+}
+
+function pass(
+  pool: EDHRECCard[],
+  count: number,
+  roles: Record<string, RoleKey>,
+  brewLevel: number,
+  demoted?: ReadonlySet<string>
+): string[] {
+  const cardMap = new Map(pool.map((c) => [c.name, sc(c.name, 2)]));
+  const roleCap: RoleCapConfig = {
+    cardRoleMap: new Map(Object.entries(roles)),
+    roleTargets: { ramp: 10, removal: 10, boardwipe: 3, cardDraw: 10 },
+    currentRoleCounts: { ramp: 0, removal: 0, boardwipe: 0, cardDraw: 0 },
+    overflowCounts: {},
+  };
+  // The live type pass's argument order (typePassPick.ts's pickEdhrecTypePass).
+  return pickFromPrefetchedWithCurve(
+    pool,
+    cardMap,
+    count,
+    new Set(),
+    ['U'],
+    { 2: 20 },
+    {},
+    new Set(),
+    'Instant',
+    null,
+    Infinity,
+    { value: 0 },
+    null,
+    null,
+    null,
+    undefined,
+    undefined,
+    'USD',
+    new Set(),
+    false,
+    false,
+    'full',
+    100,
+    false,
+    false,
+    undefined,
+    undefined,
+    undefined,
+    roleCap,
+    false,
+    undefined,
+    undefined,
+    brewLevel,
+    undefined,
+    undefined,
+    undefined,
+    false,
+    false,
+    demoted
+  ).map((c) => c.name);
+}
+
+// Mystical Tutor (a demoted flexible pick on Talrand's page) as a high-synergy
+// theme card, against a plain card of the same role with no synergy at all
+// (Impulse is not on that page; its 5% is a placeholder).
+const TUTOR = ec('Mystical Tutor', 0.6);
+const IMPULSE = ec('Impulse', 0, 5);
+const ROLES = { 'Mystical Tutor': 'cardDraw', Impulse: 'cardDraw' } as Record<string, RoleKey>;
+
+describe('a demoted card at pick time', () => {
+  for (const [dial, level] of [
+    ['Staples end', 0],
+    ['middle', 0.5],
+    ['Synergy end', 1],
+  ] as const) {
+    it(`ranks below every other candidate of its role, ${dial}`, () => {
+      // Without a take the theme card leads its tier and wins the slot.
+      expect(pass([TUTOR, IMPULSE], 1, ROLES, level)).toEqual(['Mystical Tutor']);
+      // Demoted, it waits behind a 5% card with no synergy.
+      expect(pass([TUTOR, IMPULSE], 1, ROLES, level, new Set(['Mystical Tutor']))).toEqual([
+        'Impulse',
+      ]);
+      // And still takes a slot nothing else fills.
+      expect(pass([TUTOR, IMPULSE], 2, ROLES, level, new Set(['Mystical Tutor']))).toEqual([
+        'Impulse',
+        'Mystical Tutor',
+      ]);
+    });
+  }
+
+  it('keeps its place when no other candidate shares its role', () => {
+    // A real removal need with only the demoted card to meet it.
+    const roles = { 'Mystical Tutor': 'removal', Impulse: 'cardDraw' } as Record<string, RoleKey>;
+    const demoted = new Set(['Mystical Tutor']);
+    expect(pass([TUTOR, IMPULSE], 1, roles, 0.5, demoted)).toEqual(
+      pass([TUTOR, IMPULSE], 1, roles, 0.5)
+    );
+  });
+
+  it('changes nothing with no take: an empty set picks as no set', () => {
+    const pool = [TUTOR, IMPULSE, ec('Snap', 0.2), ec('Frantic Search', 0.1)];
+    expect(pass(pool, 3, ROLES, 0.5, new Set())).toEqual(pass(pool, 3, ROLES, 0.5));
+  });
+});

@@ -4,11 +4,13 @@ import { evictionKeeper } from './evictionKeeper';
 import type {
   CoherenceRepair,
   DetectedCombo,
+  EDHRECCombo,
   ScryfallCard,
   DeckCategory,
   TargetBracket,
 } from '@/deck-builder/types';
 import type { GenerationState } from './state';
+import { takeLast } from './anotherTake';
 import { frontFaceName } from '@/lib/cards/card-text';
 import {
   constrainsToCollection,
@@ -158,7 +160,16 @@ export function applyComboFloor(state: GenerationState, ctx: ComboFloorContext):
   // Sort combos descending by deckCount so we pick the most popular first.
   const sorted = [...state.combos]
     .filter((c) => c.cardCount <= 2 && !c.cards.some((p) => state.bannedCards.has(p.name)))
-    .sort((a, b) => b.deckCount - a.deckCount);
+    .sort((a, b) => b.deckCount - a.deckCount)
+    // A combo whose missing piece a take demoted (E1116) comes last.
+    .sort(
+      takeLast(state, (c: EDHRECCombo) =>
+        c.cards
+          .map((p) => p.name)
+          .filter((n) => !deckNames.has(n))
+          .join()
+      )
+    );
 
   for (const combo of sorted) {
     const missingPieces = combo.cards.map((p) => p.name).filter((name) => !deckNames.has(name));

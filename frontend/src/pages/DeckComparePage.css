@@ -82,6 +82,14 @@
   gap: var(--space-3);
   margin-bottom: var(--space-2);
 }
+/* "Another take on <deck>" names the deck, so it may wrap: .btn is nowrap and
+   a long deck name is wider than a phone. */
+.deck-compare-take .btn {
+  white-space: normal;
+  height: auto;
+  max-width: 100%;
+}
+
 .deck-compare-overlap-headline {
   font-size: var(--text-base);
   color: var(--text-primary);

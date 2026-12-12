@@ -493,7 +493,10 @@ export function pickFromPrefetchedWithCurve(
   /** E532 off: the pre-E532 pass, for baselineComboSeats' dry run. */
   e532Off = false,
   /** The commander is a preview (GenerationConfig.allowPreviewCards). */
-  allowPreview = false
+  allowPreview = false,
+  /** E1116 Another take: names tried only after every other candidate of
+   *  this pass, the role-cap hatch included (deckGeneration/anotherTake.ts). */
+  demoted?: ReadonlySet<string>
 ): ScryfallCard[] {
   const result: ScryfallCard[] = [];
   const preferOwned = collectionStrategy === 'prefer';
@@ -583,12 +586,21 @@ export function pickFromPrefetchedWithCurve(
       return priorityDiff || liftTie(b.name, liftTieBreak) - liftTie(a.name, liftTieBreak);
     });
 
-  // Separate into high-synergy cards (any type) and regular cards
-  const highSynergyCards = allCandidates.filter((c) => isHighSynergyCard(c));
-  const regularTypedCards = allCandidates.filter(
+  // Separate into high-synergy cards (any type) and regular cards. A take's
+  // demoted card (E1116) sits out every tier and waits for the last phase
+  // below, unless no other candidate of the pass shares its role: then it
+  // keeps its place, so a role nothing else can fill still gets it.
+  const roleOf = (c: EDHRECCard) => roleCapConfig?.cardRoleMap.get(c.name) ?? '';
+  const otherRoles = new Set(
+    demoted?.size ? allCandidates.filter((c) => !demoted.has(c.name)).map(roleOf) : []
+  );
+  const isDemoted = (c: EDHRECCard) => !!demoted?.has(c.name) && otherRoles.has(roleOf(c));
+  const tiered = demoted?.size ? allCandidates.filter((c) => !isDemoted(c)) : allCandidates;
+  const highSynergyCards = tiered.filter((c) => isHighSynergyCard(c));
+  const regularTypedCards = tiered.filter(
     (c) => c.primary_type !== 'Unknown' && !isHighSynergyCard(c)
   );
-  const regularUnknownCards = allCandidates.filter(
+  const regularUnknownCards = tiered.filter(
     (c) => c.primary_type === 'Unknown' && !isHighSynergyCard(c)
   );
 
@@ -798,9 +810,10 @@ export function pickFromPrefetchedWithCurve(
   const wipeMayLead = (c: EDHRECCard, i: number) => isStaple(c) || i < lastStapleWipe;
   // The admitFirst names lead: sorted among the staples, an 18.8% Swiftfoot
   // Boots lost Meren's last artifact slot to them and never reached the deck.
-  const admitted = allCandidates.filter((c) => !e532Off && !!admitFirst?.has(c.name));
+  const admitted = tiered.filter((c) => !e532Off && !!admitFirst?.has(c.name));
   const staples = allCandidates.filter(
     (c, i) =>
+      !isDemoted(c) &&
       stapleTier &&
       preferOwnedStaple(c) &&
       (isWipe(c) ? wipeMayLead(c, i) : isStaple(c)) &&
@@ -811,9 +824,7 @@ export function pickFromPrefetchedWithCurve(
   // lead it, and pass the cap and the curve like a staple. The E532 gate lost
   // Hermit Druid + Thassa's Oracle, Karn + Mycosynth Lattice and Hullbreaker
   // Horror + Mox Amber to staples without it.
-  const combos = allCandidates.filter(
-    (c) => protectedCombos.has(c.name) && !admitFirst?.has(c.name)
-  );
+  const combos = tiered.filter((c) => protectedCombos.has(c.name) && !admitFirst?.has(c.name));
   processCards([...combos, ...admitted, ...staples.filter((c) => !combos.includes(c))], true);
 
   // Phase 1: Process HIGH SYNERGY cards first (these are the theme cards!)
@@ -858,6 +869,13 @@ export function pickFromPrefetchedWithCurve(
     });
     allowCapOverflow = true;
     processCards(capSkipped, true, ROLE_CAP_HATCH_MAX_PER_PASS);
+  }
+
+  // Last: a take's demoted cards, in their own priority order, under every
+  // gate above (role cap included), for slots nothing else could fill.
+  if (demoted?.size && result.length < count) {
+    allowCapOverflow = false;
+    processCards(allCandidates.filter(isDemoted), true);
   }
 
   return result;

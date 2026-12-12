@@ -53,6 +53,8 @@ export interface TypePassContext {
   mtgFormat?: string;
   /** The commander is a preview (GenerationConfig.allowPreviewCards). */
   allowPreviewCards?: boolean;
+  /** E1116: a take's demoted cards, tried last (deckGeneration/anotherTake.ts). */
+  takeDemoted?: ReadonlySet<string>;
   strictCurve: boolean;
   collectionStrategy: CollectionStrategy;
   collectionOwnedPercent: number;
@@ -172,7 +174,8 @@ export function pickEdhrecTypePass(
     ctx.protectionAdmits?.(),
     ctx.comboLinePieces,
     ctx.e532Off,
-    ctx.allowPreviewCards
+    ctx.allowPreviewCards,
+    ctx.takeDemoted
   );
 }
 

@@ -13,7 +13,7 @@ describe('AnotherTakeToggle', () => {
     expect(sw.getAttribute('aria-checked')).toBe('false');
     expect((sw as HTMLButtonElement).disabled).toBe(false);
     expect(sw.getAttribute('aria-describedby')).toBeTruthy();
-    expect(screen.getByText(/Locked cards, lands, staples and whole combos stay\./)).toBeTruthy();
+    expect(screen.getByText('New flexible picks. Staples, locks and combos stay.')).toBeTruthy();
   });
 
   it('turns on and off by keyboard and pointer, reporting each change', () => {
@@ -51,11 +51,7 @@ describe('AnotherTakeToggle', () => {
     expect(sw.disabled).toBe(true);
     // Never reads as on when it cannot run.
     expect(sw.getAttribute('aria-checked')).toBe('false');
-    expect(
-      screen.getByText(
-        'Not available for this deck: it has no record of the cards its last build picked.'
-      )
-    ).toBeTruthy();
+    expect(screen.getByText('No last build to work from for this commander.')).toBeTruthy();
     fireEvent.click(sw);
     expect(onChange).not.toHaveBeenCalled();
   });

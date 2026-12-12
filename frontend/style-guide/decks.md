@@ -577,14 +577,16 @@ named button, and each holds exactly one kind of thing:
 - **Another take rebuilds at the same settings with different flexible picks**
   (E1116). Generation is deterministic, so a plain Regenerate gives the same
   deck back. The regenerate page carries an "Another take" switch
-  (`SwitchRow`) under Keep my edits, off by default; its hint says what stays
-  (locked cards, lands, staples and whole combos). On a deck with no recorded
-  last build it is disabled and the hint says why, never hidden. The compare
-  page a regenerate lands on offers the same thing as a plain "Another take"
-  button under the overlap legend, for deck B only, and only when B can take
-  one; it opens the regenerate page with the switch on, so the player still
-  sees every setting before building. A take never hides that it changed
-  nothing: the compare headline already says when the two decks match.
+  (`SwitchRow`) under Keep my edits, off by default, with a one-line hint of
+  what stays. With no last build to take from (none on record, or the
+  commander has changed since) it is disabled and the hint says so, never
+  hidden. Two buttons open that page with the switch on, so the player still
+  sees every setting before building: "Another take on <deck>" on the compare
+  page a regenerate lands on (deck B only, under the overlap legend; the
+  visible text names the deck and may wrap), and "Another take" in the build
+  report's footer after a fresh build. Each shows only when the deck can take
+  one. A take never hides that it changed nothing: the compare headline
+  already says when the two decks match.
 - **A shared deck** has no Deck ▾ and no edits: its Test hand and Export keep
   a kebab in the toolbar, after View. With no header menu on that page there
   is no second kebab to mistake it for.

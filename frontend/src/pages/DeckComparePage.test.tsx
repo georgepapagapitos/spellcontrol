@@ -186,6 +186,33 @@ describe('DeckComparePage', () => {
     expect(screen.getByRole('button', { name: /show fewer/i })).toBeTruthy();
   });
 
+  it('offers Another take on the new deck, naming it in the visible text (E1116)', () => {
+    const regenerated = {
+      ...deckB,
+      name: 'Krenko take two',
+      source: 'generated',
+      commander: { name: 'Krenko, Mob Boss' },
+      cards: [{ slotId: 's', card: { name: 'Skullclamp', type_line: 'Artifact' } }],
+      generationContext: {
+        customization: {},
+        generatedList: { cards: ['Skullclamp'], commanders: ['Krenko, Mob Boss'] },
+      },
+    };
+    mockUseDecksStore.mockImplementation(
+      (sel: (s: { decks: unknown[]; hydrated: boolean }) => unknown) =>
+        sel({ decks: [deckA, regenerated], hydrated: true })
+    );
+    renderPage('?a=a&b=b');
+    const link = screen.getByRole('link', { name: 'Another take on Krenko take two' });
+    expect(link.textContent).toBe('Another take on Krenko take two');
+    expect(link.hasAttribute('aria-label')).toBe(false);
+  });
+
+  it('has no Another take for a deck with no last build', () => {
+    renderPage('?a=a&b=b');
+    expect(screen.queryByRole('link', { name: /Another take/ })).toBeNull();
+  });
+
   // Price is each deck's own value (proxies count 0), the number its hero
   // shows, and the deck with proxies says what was left out.
   it('prices each deck without its proxies and says what was left out', () => {

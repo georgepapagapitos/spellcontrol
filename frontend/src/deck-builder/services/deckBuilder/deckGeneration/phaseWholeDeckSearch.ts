@@ -38,6 +38,7 @@ import type { ObjectiveContext, ObjectiveDeck } from '../deckObjective/types';
 import { edhrecRowsFrom } from '../deckObjective/panelDump';
 import { combosEarn } from '../deckObjective/terms/combos';
 import { markBanned, type GenerationState } from './state';
+import { isDemoted } from './anotherTake';
 import {
   SEARCH_PROGRESS_MESSAGE,
   SEARCH_PROGRESS_PERCENT,
@@ -188,8 +189,11 @@ export async function wholeDeckSearchPhase(
     ownedNames: cz.collectionMode && collectionNames ? collectionNames : undefined,
     gameChangerNames: state.gameChangerNames,
   });
+  // A take's demoted card (E1116) is never brought in; one the deck holds stays a candidate.
+  const seated = new Set(seed.cards.map((c) => c.name));
   const passesGates = (c: ScryfallCard) =>
     !state.bannedCards.has(c.name) &&
+    (seated.has(c.name) || !isDemoted(state, c.name)) &&
     !input.isSaltBlocked?.(c.name) &&
     (input.cardAllowed?.(c) ?? true) &&
     !exceedsCmcCap(c, input.maxCmc);
@@ -387,6 +391,7 @@ export async function ownedExtraCandidates(
     (c) =>
       !known.has(c.name) &&
       !state.bannedCards.has(c.name) &&
+      !isDemoted(state, c.name) &&
       c.colorIdentity.every((x) => colorIdentity.includes(x))
   );
   const inclusion = (name: string) =>
