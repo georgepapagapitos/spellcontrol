@@ -13,6 +13,9 @@
 // were not seated, so no later pass (surplus rebalance, repairs, convergence,
 // the whole-deck search) seats one the pick phase passed over.
 //
+// A build with no EDHREC data at all (the Scryfall-only fallback) never
+// closes the take: with no page it cannot tell a staple from a flexible pick.
+//
 // Inert with no take: an empty list demotes nothing, the penalty map is empty
 // and nothing is banned, so the default build is unchanged.
 import type { EDHRECCard, EDHRECCombo } from '@/deck-builder/types';

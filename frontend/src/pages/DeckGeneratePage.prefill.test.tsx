@@ -45,7 +45,7 @@ vi.mock('../components/deck/DeckCustomizer', () => ({ DeckCustomizer: () => null
 vi.mock('../components/deck/GenerationModePicker', () => ({ GenerationModePicker: () => null }));
 vi.mock('../components/deck/GenerationTakeover', () => ({ GenerationTakeover: () => null }));
 
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { DeckGeneratePage } from './DeckGeneratePage';
 import { useDeckBuilderStore } from '@/deck-builder/store';
 
@@ -201,6 +201,41 @@ describe('DeckGeneratePage prefill', () => {
       renderWithPrefill({ commander });
       expect(screen.queryByRole('checkbox', { name: /Keep my edits/ })).toBeNull();
       expect(useDeckBuilderStore.getState().customization.tempBannedCards).toEqual([]);
+    });
+  });
+
+  describe('another take', () => {
+    const lastBuild = ['Skullclamp', 'Impact Tremors'];
+    const takeSwitch = () => screen.getByRole('switch', { name: 'Another take' });
+
+    it('is off on a plain regenerate, and turning it on sends the last build', () => {
+      renderWithPrefill({ commander, sourceDeckId: 'd1', lastBuild });
+      expect(takeSwitch().getAttribute('aria-checked')).toBe('false');
+      expect(useDeckBuilderStore.getState().customization.tempDemotedCards).toEqual([]);
+      fireEvent.click(takeSwitch());
+      expect(takeSwitch().getAttribute('aria-checked')).toBe('true');
+      expect(useDeckBuilderStore.getState().customization.tempDemotedCards).toEqual(lastBuild);
+    });
+
+    it("opens on from the compare page's button, and a commander change turns it off", () => {
+      renderWithPrefill({ commander, sourceDeckId: 'd1', lastBuild, anotherTake: true });
+      expect(takeSwitch().getAttribute('aria-checked')).toBe('true');
+      expect(useDeckBuilderStore.getState().customization.tempDemotedCards).toEqual(lastBuild);
+      act(() =>
+        useDeckBuilderStore.getState().setCommander({ ...commander, name: 'Other' } as never)
+      );
+      expect(useDeckBuilderStore.getState().customization.tempDemotedCards).toEqual([]);
+      expect(takeSwitch().getAttribute('aria-checked')).toBe('false');
+    });
+
+    it('is disabled with no last build', () => {
+      renderWithPrefill({ commander, sourceDeckId: 'd1', lastBuild: [] });
+      expect((takeSwitch() as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('does not show on a build that is not a regenerate', () => {
+      renderWithPrefill({ commander });
+      expect(screen.queryByRole('switch', { name: 'Another take' })).toBeNull();
     });
   });
 });

@@ -319,9 +319,11 @@ export function DeckGeneratePage() {
 
   // Another take (E1116): the last build's picks ride in as one-shot demotions.
   const lastBuild = prefill?.lastBuild ?? [];
-  const [anotherTake, setAnotherTake] = useState(!!prefill?.anotherTake);
+  // Read from the store, so a commander change (which clears the list) turns it off.
+  const anotherTake = useDeckBuilderStore(
+    (s) => (s.customization.tempDemotedCards?.length ?? 0) > 0
+  );
   const toggleAnotherTake = (on: boolean) => {
-    setAnotherTake(on);
     updateCustomizationStore({ tempDemotedCards: on ? lastBuild : [] });
   };
 

@@ -2853,8 +2853,8 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     logger.warn(
       '[DeckGen] FALLBACK: No EDHREC data — using Scryfall-only generation with fallback type targets'
     );
-    // No pick priority here: a take's demoted cards sit this build out.
-    anotherTake.closeTake(state);
+    // No page here to tell a staple from a flexible pick, so a take changes
+    // nothing (the compare page says when two decks match).
     onProgress?.('Ramping up…', 20);
     categories.ramp = await fillWithScryfall(
       '(t:artifact o:"add" OR o:"search your library" o:land t:sorcery cmc<=3)',
