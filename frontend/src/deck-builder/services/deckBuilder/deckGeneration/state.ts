@@ -166,6 +166,11 @@ export interface GenerationState {
   /** E1116: the cards this build's own take demoted (no earlier take's), which
    *  the saved deck carries so the next take tries them last too. */
   takeOwn: string[];
+  /** E1116: the last build's cards at or above the staple bar on the page the
+   *  take was resolved against (before the salt view), which a take keeps. */
+  takeStaples: string[];
+  /** E1116: the take's line in the build report (takeKeepsStaples.ts). */
+  takeNote?: string;
   /** Memoization cache for liftPools.ts:getLiftIndex — invalidated whenever
    *  liftSeedPools.size changes. */
   liftIndexCache?: {
@@ -302,6 +307,7 @@ export function createState(context: GenerationContext): GenerationState {
     seedAdmitInclusion: new Map<string, number>(),
     takeDemoted: new Set<string>(),
     takeOwn: [],
+    takeStaples: [],
 
     gameChangerNames: new Set<string>(),
     combos: [],

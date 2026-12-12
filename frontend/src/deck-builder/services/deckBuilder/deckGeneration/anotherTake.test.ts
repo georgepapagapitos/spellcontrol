@@ -4,6 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import type { EDHRECCard, EDHRECCombo } from '@/deck-builder/types';
 import comboFixture from '../__fixtures__/combo-seeding.fixture.json';
+import krenkoFixture from '../__fixtures__/krenko-take.fixture.json';
 import { baseContext, customization } from '../__fixtures__/settings-universe';
 import {
   TAKE_SIZE,
@@ -11,6 +12,7 @@ import {
   isDemoted,
   keepSeeded,
   resolveTake,
+  takeCards,
   takeLast,
 } from './anotherTake';
 import { createState } from './state';
@@ -225,5 +227,46 @@ describe('the take in a generation', () => {
     expect(isDemoted(s, "Thassa's Oracle")).toBe(false);
     expect(isDemoted(s, 'Mystical Tutor')).toBe(false);
     expect(isDemoted(s, 'Laboratory Maniac')).toBe(true);
+  });
+});
+
+// Krenko, Mob Boss on the real page (a default-settings local-stack run, review of
+// #3315): its takes demoted 17, 17 and 14 cards, not TAKE_SIZE. The rule is right:
+// 39 of the 64 picks are staples on this page, and 8 of the other 25 are pieces
+// of the 24 page combos the build held whole.
+describe('Another take on the real Krenko page', () => {
+  const krenko = krenkoFixture as {
+    inclusion: Record<string, number>;
+    lands: string[];
+    combos: string[][];
+    lastBuild: string[];
+    savedTakes: { takes: string[][] }[];
+  };
+  const input = {
+    lastBuild: krenko.lastBuild,
+    kept: [],
+    commanders: ['Krenko, Mob Boss'],
+    inclusionOf: (n: string) => krenko.inclusion[n],
+    landNames: new Set(krenko.lands),
+    combos: krenko.combos.map((cards) => ({ cards: cards.map((name) => ({ name })) })) as never,
+  };
+
+  it('has 17 eligible picks: the 25 under the bar less 8 whole-combo pieces', () => {
+    const under = krenko.lastBuild.filter((n) => (krenko.inclusion[n] ?? 0) < 40);
+    expect(krenko.lastBuild).toHaveLength(64);
+    expect(under).toHaveLength(25);
+    const own = takeCards(input).own;
+    expect(own).toHaveLength(17);
+    expect(new Set(own)).toEqual(new Set(krenko.savedTakes[0].takes[0]));
+    expect(under.filter((n) => !own.includes(n)).sort()).toEqual([
+      'Aggravated Assault',
+      "Ashnod's Altar",
+      'Goblin Sharpshooter',
+      'Kiki-Jiki, Mirror Breaker',
+      'Phyrexian Altar',
+      'Staff of Domination',
+      'Thornbite Staff',
+      'Thousand-Year Elixir',
+    ]);
   });
 });

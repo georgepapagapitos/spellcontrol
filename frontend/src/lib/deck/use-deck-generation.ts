@@ -415,7 +415,10 @@ export function useDeckGeneration({
         partnerCommander,
         colorIdentity,
         // Earlier takes count only at the settings they were built at (E1116).
-        customization: { ...customization, tempEarlierTakes: liveEarlierTakes(customization) },
+        customization: {
+          ...customization,
+          tempEarlierTakes: liveEarlierTakes(customization, themesForGenerator),
+        },
         selectedThemes: themesForGenerator,
         collectionNames,
         collectionAvailableCounts,
@@ -436,6 +439,7 @@ export function useDeckGeneration({
         tempMustIncludeCards: [],
         tempDemotedCards: [],
         tempEarlierTakes: undefined,
+        tempTakeLands: [],
       });
 
       // Every deck, the Regenerate source included: it still exists beside the

@@ -346,7 +346,7 @@ describe('saveGeneratedDeck', () => {
       createDeck
     );
     expect(calls[0].generationContext?.generatedList?.takes).toEqual({
-      settings: takeSettingsKey(settings),
+      settings: takeSettingsKey(settings, []),
       takes: [['Goblin Lackey']],
     });
     // A plain build records none, so the next take starts over.

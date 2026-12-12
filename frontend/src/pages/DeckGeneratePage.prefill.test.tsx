@@ -249,7 +249,7 @@ describe('DeckGeneratePage prefill', () => {
         });
       });
       const built = useDeckBuilderStore.getState().customization;
-      const earlierTakes = { settings: takeSettingsKey(built), takes: [['Goblin Lackey']] };
+      const earlierTakes = { settings: takeSettingsKey(built, []), takes: [['Goblin Lackey']] };
       // Saved and synced (a JSON round trip), then regenerated with another take.
       const saved = JSON.parse(JSON.stringify(regenerateSettings(built)));
       cleanup();
@@ -265,7 +265,7 @@ describe('DeckGeneratePage prefill', () => {
         landCount: built.landCount,
         collectionMode: built.collectionMode,
       });
-      const live = () => liveEarlierTakes(useDeckBuilderStore.getState().customization);
+      const live = () => liveEarlierTakes(useDeckBuilderStore.getState().customization, []);
       expect(live()).toEqual(earlierTakes);
       // Off and on again keeps them.
       fireEvent.click(takeSwitch());

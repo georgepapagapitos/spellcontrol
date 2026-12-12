@@ -4509,7 +4509,14 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     if (budgetTracker && seedResult.budgetSkipped > 0)
       budgetNote ??= `Some combo upgrades were skipped to honor your ${currency === 'EUR' ? '€' : '$'}${deckBudget} budget`;
   }
-  coherenceRepairs.push(...(await takeKeepsStaples(state, bracketGuard))); // E1116
+  const recorded = [coherenceRepairs, budgetRepairs, fixupRepairs, surplusConversions];
+  coherenceRepairs.push(
+    ...(await takeKeepsStaples(state, {
+      ...{ cards: scryfallCardMap, bracketGuard, cardAllowed: isCardAllowedBySynergyDependencies },
+      ...{ isSaltBlocked, recorded: [...recorded, flagshipSeatings, state.wholeDeckSearch?.swaps] },
+      getLand: (name) => getCardByName(name, arenaOnly).catch(() => null),
+    }))
+  ); // E1116: the take keeps its staples and lands, and reports what it moved
   // E1135: every page combo the final deck holds whole, seeding or not.
   detectedCombos = finalComboList(detectedCombos, state);
   // Composed after the last pass that changes combo membership, so it
@@ -4953,6 +4960,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     stats,
     usedThemes,
     ...(state.takeOwn.length > 0 && { takeDemoted: state.takeOwn }),
+    takeNote: state.takeNote,
     ...themeFidelity,
     gapAnalysis: finalGaps,
     packagePicks: liftPicks?.packagePicks,

@@ -116,6 +116,10 @@ export function resolveTake(state: GenerationState): void {
     combos: state.combos,
   });
   state.takeOwn = own;
+  // The staples a take keeps, read off the same page and bar as the demotions.
+  state.takeStaples = lastBuild.filter(
+    (n) => (inclusion.get(frontFaceName(n)) ?? 0) >= STAPLE_INCLUSION_BAR
+  );
   const faces = new Set(demoted.map(frontFaceName));
   state.takeDemoted = new Set([...demoted, ...faces]);
   // A page row may spell a card in full where the last build has its front face.

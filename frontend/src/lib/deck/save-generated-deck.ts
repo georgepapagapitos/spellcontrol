@@ -12,9 +12,9 @@ import {
 import { assembleBuildReport } from '@/deck-builder/services/deckBuilder/buildReport';
 import { regenerateSettings, snapshotGeneratedList } from './regenerate-edits';
 import { nextTakes } from './another-take';
+import { defaultNewDeckVisibility, type NewDeckVisibility } from './new-deck-visibility';
 
 export { regenerateSettings };
-import { defaultNewDeckVisibility, type NewDeckVisibility } from './new-deck-visibility';
 
 /**
  * Persist a generated deck and return its new id. Shared by the one-shot
@@ -84,7 +84,7 @@ export function saveGeneratedDeck(
     selectedThemes,
   });
 
-  const takes = nextTakes(customization, generated);
+  const takes = nextTakes(customization, generated, selectedThemes);
   return createDeck({
     source: 'generated',
     // Only PDH generates as its own format today; everything else stays the

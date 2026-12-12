@@ -206,6 +206,16 @@ const names = (deck: Deck) =>
 const digest = (deck: Deck) => createHash('sha1').update(names(deck).join('\n')).digest('hex');
 const isLand = (c: ScryfallCard) => /\bLand\b/.test(c.type_line.split(' // ')[0]);
 const landCount = (deck: Deck) => all(deck).filter(isLand).length;
+/** A build's nonbasic lands: what the app hands a take beside its picks. */
+const nonbasicsOf = (deck: Deck) =>
+  all(deck)
+    .filter((c) => isLand(c) && !c.type_line.includes('Basic'))
+    .map((c) => c.name);
+/** The take fields the regenerate page sets from a build. */
+const takeFrom = (deck: Deck) => ({
+  tempDemotedCards: lastBuildOf(deck),
+  tempTakeLands: nonbasicsOf(deck),
+});
 
 const OWNED = new Set(page().cardlists.allNonLand.map((c) => c.name));
 
@@ -274,7 +284,7 @@ type Settings = Parameters<typeof customization>[0];
  * (a regenerate after a reload), which must agree; returns the warm one.
  */
 async function takeOf(first: Deck, settings: Settings, extra: Partial<GenerationContext>) {
-  const run = () => generateDeck(ctx({ ...settings, tempDemotedCards: lastBuildOf(first) }, extra));
+  const run = () => generateDeck(ctx({ ...settings, ...takeFrom(first) }, extra));
   const warm = await run();
   expect(names(await run())).toEqual(names(warm)); // deterministic
   clearGenerationCache();
@@ -286,8 +296,7 @@ async function takeOf(first: Deck, settings: Settings, extra: Partial<Generation
 function expectTakeRules(first: Deck, take: Deck, kept: string[] = []) {
   const last = lastBuildOf(first);
   const demoted = expectedDemoted(last, kept);
-  // What a take may move at all: the flexible picks, demoted or not (a
-  // replacement can cost a curve slot another flexible pick held).
+  // What a take may move at all: the flexible picks, demoted or not.
   const flexible = expectedDemoted(last, kept, [], Infinity);
   const inTake = new Set(names(take));
   // Staples, locks, build-around cards, lands and whole combos stay, under a
@@ -297,31 +306,47 @@ function expectTakeRules(first: Deck, take: Deck, kept: string[] = []) {
   const left = last.filter((n) => !inTake.has(n));
   expect(left.length).toBeGreaterThan(0); // a take is never silently the same deck
   for (const n of left) expect(flexible, `${n} left but is not a flexible pick`).toContain(n);
-  // A flexible pick the take did not demote leaves only when a replacement
-  // displaced it: either a card of its type at another mana value entered (the
-  // curve slot it held went to the replacement), or its type holds fewer cards
-  // than before (the type slot went to a replacement of another type, which a
-  // collection or a budget can force). Nothing else moves it.
-  const typeOf = (d: Deck, n: string) =>
-    all(d)
-      .find((c) => c.name === n)!
-      .type_line.split(' ')[0];
-  const cmcOf = (d: Deck, n: string) => all(d).find((c) => c.name === n)!.cmc;
-  const typeCount = (d: Deck, t: string) => lastBuildOf(d).filter((n) => typeOf(d, n) === t).length;
-  const entered = lastBuildOf(take).filter((n) => !last.includes(n));
-  for (const n of left.filter((n) => !demoted.has(n))) {
-    const t = typeOf(first, n);
-    const curve = entered.some((e) => typeOf(take, e) === t && cmcOf(take, e) !== cmcOf(first, n));
-    const typeSlot = typeCount(take, t) < typeCount(first, t);
-    expect(curve || typeSlot, `${n} left, and no replacement took its curve or type slot`).toBe(
-      true
-    );
+  // Every card that left is demoted, or a recorded swap cut it, or the take's
+  // own line names it as a pick that gave up its slot. A card that leaves with
+  // none of the three is a reporting gap.
+  const cuts = new Set(
+    [
+      take.coherenceRepairs,
+      take.budgetRepairs,
+      take.fixupRepairs,
+      take.surplusConversions,
+      take.flagshipSeatings,
+      take.wholeDeckSearchSwaps,
+    ].flatMap((list) => (list ?? []).map((r) => r.cut))
+  );
+  const note = take.takeNote ?? '';
+  const gaveUp =
+    / ([^.]*) gave up (?:its slot|their slots) to the new picks\./.exec(note)?.[1] ?? '';
+  for (const n of left)
+    expect(
+      demoted.has(n) || cuts.has(n) || gaveUp.split(/, | and /).includes(n),
+      `${n} left with no demotion and no reported reason`
+    ).toBe(true);
+  // The line names no demoted card and no staple as a pick that gave up its slot.
+  for (const n of gaveUp ? gaveUp.split(/, | and /) : []) {
+    expect(flexible).toContain(n);
+    expect(demoted.has(n), `${n} is demoted`).toBe(false);
   }
-  // Same shape: size, and the land count (a budget that padded basics may pad
-  // fewer for a take, never more).
+  // The take's line states how many picks it swapped, and says so when few are left.
+  expect(note).toContain(
+    `Another take swapped ${left.length} of the last build's ${last.length} picks.`
+  );
+  expect(note.includes('Few fresh picks are left for this commander at these settings.')).toBe(
+    left.length < 15
+  );
+  // Same shape: size, every nonbasic land, and basics that differ only by the
+  // budget's padding, which the report states.
   expect(names(take)).toHaveLength(names(first).length);
-  if (first.budgetNote) expect(landCount(take)).toBeLessThanOrEqual(landCount(first));
-  else expect(landCount(take)).toBe(landCount(first));
+  for (const n of nonbasicsOf(first)) expect(nonbasicsOf(take), `land ${n}`).toContain(n);
+  if (landCount(take) !== landCount(first)) {
+    expect(first.poolExhaustionNote, 'the first build padded with basics').toBeTruthy();
+    expect(landCount(take)).toBeLessThan(landCount(first));
+  }
   for (const n of kept) expect(inTake).toContain(n);
   // A take is never reported as the player's ban.
   expect(JSON.stringify(take)).not.toMatch(/was cut earlier|you banned|your ban list/i);
@@ -373,7 +398,7 @@ describe('Another take: a different deck at the same settings', () => {
 
   it('keeps locked and build-around cards that a take would otherwise demote', async () => {
     const first = await generateDeck(ctx());
-    const plain = await generateDeck(ctx({ tempDemotedCards: lastBuildOf(first) }));
+    const plain = await generateDeck(ctx(takeFrom(first)));
     // Three cards a plain take moves out.
     const [lockA, lockB, around] = lastBuildOf(first).filter((n) => !names(plain).includes(n));
     expect(around).toBeDefined();
@@ -390,7 +415,7 @@ async function takesInARow(n: number, settings: Settings, extra: Partial<Generat
     const prev = decks[decks.length - 1];
     const tempEarlierTakes = takes.length > 0 ? { settings: 'same', takes } : undefined;
     const next = await generateDeck(
-      ctx({ ...settings, tempDemotedCards: lastBuildOf(prev), tempEarlierTakes }, extra)
+      ctx({ ...settings, ...takeFrom(prev), tempEarlierTakes }, extra)
     );
     expect(next.takeDemoted?.length ?? 0).toBeLessThanOrEqual(TAKE_SIZE);
     takes = [...takes, next.takeDemoted ?? []].slice(-3);

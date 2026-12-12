@@ -119,7 +119,7 @@ export async function dialSeedPhase(
       (core
         ? `Started from the ${total} cards in over half of EDHREC's ${label} decks. ${present} are in this one.`
         : `Started from EDHREC's average${page} deck for ${label}. ${present} of its ${total} spells are in this one.`) +
-      (swapped > 0 ? ` Another take swapped out ${swapped}.` : '') +
+      (swapped > 0 ? ` ${swapped} gave way to another take.` : '') +
       (present + swapped < total
         ? ` The ${swapped > 0 ? 'others' : 'rest'} hit your settings or lost their slot to lands.`
         : '');

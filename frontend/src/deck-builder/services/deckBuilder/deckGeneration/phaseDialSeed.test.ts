@@ -116,10 +116,10 @@ describe('dialSeedPhase', () => {
     expect(seeded(state).sort()).toEqual(['Goblin Chieftain', 'Skullclamp']);
     const all = result.describe!((n) => n !== 'Fringe Goblin');
     expect(all).toBe(
-      "Started from EDHREC's average deck for Krenko, Mob Boss. 2 of its 3 spells are in this one. Another take swapped out 1."
+      "Started from EDHREC's average deck for Krenko, Mob Boss. 2 of its 3 spells are in this one. 1 gave way to another take."
     );
     const lost = result.describe!((n) => n === 'Skullclamp');
-    expect(lost).toMatch(/Another take swapped out 1\. The others hit your settings/);
+    expect(lost).toMatch(/1 gave way to another take\. The others hit your settings/);
   });
 
   it('Leaning staples seats only cards in over half of decks', async () => {

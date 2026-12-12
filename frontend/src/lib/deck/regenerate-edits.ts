@@ -34,6 +34,7 @@ export function regenerateSettings(c: Customization): Partial<Customization> {
     tempMustIncludeCards: _tempIncludes,
     tempDemotedCards: _tempDemoted,
     tempEarlierTakes: _earlierTakes,
+    tempTakeLands: _takeLands,
     currency: _currency,
     bannedCards: _bans,
     banLists: _banLists,

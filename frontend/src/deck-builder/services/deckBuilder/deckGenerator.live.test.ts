@@ -1163,17 +1163,24 @@ describe.skipIf(!process.env.LIVE_GEN)('deckGenerator LIVE eval', () => {
         (globalThis as SeedWorkHolder).__seedWork = null;
         resetPhaseTrace();
         let deck = await generateDeck(ctx);
+        let built = custom;
         if (PERTURB.kind === 'demote') {
-          // E1116: the dump is a take on the build above, traced on its own.
-          const take = { ...custom, tempDemotedCards: takeListOf(deck) };
+          // E1116: the dump is a take on the build above, traced on its own,
+          // and its report reads the customization that carried the take.
+          const lands = deck.categories.lands.filter((c) => !c.type_line.includes('Basic'));
+          built = {
+            ...custom,
+            tempDemotedCards: takeListOf(deck),
+            tempTakeLands: lands.map((c) => c.name),
+          };
           (globalThis as SearchTraceHolder).__searchTrace = null;
           (globalThis as SeedWorkHolder).__seedWork = null;
           resetPhaseTrace();
-          deck = await generateDeck({ ...ctx, customization: take });
+          deck = await generateDeck({ ...ctx, customization: built });
         }
         const buildReport = assembleBuildReport({
           generated: deck,
-          customization: custom,
+          customization: built,
           collectionNames: collectionNames ?? new Set(),
         });
 

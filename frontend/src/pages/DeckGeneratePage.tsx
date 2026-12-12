@@ -89,6 +89,8 @@ export interface GeneratePrefill {
   /** The source deck's last-build picks still in its main deck, which
    *  Another take works from (lib/deck/another-take). Regenerate only. */
   lastBuild?: string[];
+  /** The source deck's last-build nonbasic lands, which a take keeps. */
+  lastBuildLands?: string[];
   /** Open with Another take on (the compare page's button). */
   anotherTake?: boolean;
   /** The takes behind the source deck's build, tried last again by the next
@@ -294,6 +296,7 @@ export function DeckGeneratePage() {
         ...(prefill.mustIncludeCards?.length ? { mustIncludeCards: prefill.mustIncludeCards } : {}),
         tempDemotedCards: prefill.anotherTake ? (prefill.lastBuild ?? []) : [],
         tempEarlierTakes: prefill.anotherTake ? prefill.earlierTakes : undefined,
+        tempTakeLands: prefill.anotherTake ? (prefill.lastBuildLands ?? []) : [],
       });
       // Keep-my-edits starts on: the regenerate carries what the player added
       // and cut. Written after setCommander for the same reason as above.
@@ -335,6 +338,7 @@ export function DeckGeneratePage() {
     updateCustomizationStore({
       tempDemotedCards: on ? lastBuild : [],
       tempEarlierTakes: on && sameCommanders ? prefill?.earlierTakes : undefined,
+      tempTakeLands: on && sameCommanders ? (prefill?.lastBuildLands ?? []) : [],
     });
   };
 

@@ -228,6 +228,7 @@ export function assembleBuildReport(input: {
   if (generated.bracketPoolFallbackNote)
     report.bracketPoolFallbackNote = generated.bracketPoolFallbackNote;
   if (generated.dialSeedNote) report.dialSeedNote = generated.dialSeedNote;
+  if (generated.takeNote) report.takeNote = generated.takeNote;
   if (generated.themeFidelity)
     report.themeFidelityNote = describeThemeFidelity(generated.themeFidelity);
   if (generated.archetypeBlendNote) report.archetypeBlendNote = generated.archetypeBlendNote;

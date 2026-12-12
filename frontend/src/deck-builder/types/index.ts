@@ -583,6 +583,8 @@ export interface BuildReport extends TargetMissFields {
   landSqueezeTrimNote?: string;
   /** What the Staples/Synergy dial seated up front (phaseDialSeed.ts). */
   dialSeedNote?: string;
+  /** Another take (E1116): how many of the last build's picks it swapped (takeKeepsStaples.ts). */
+  takeNote?: string;
   /** E574: cards per selected theme, e.g. "Cats theme: 24 cards. Dogs theme: 6 cards." */
   themeFidelityNote?: string;
   /** E93: the bracket-narrowed EDHREC page was too thin, so generation laddered down to a
@@ -730,6 +732,8 @@ export interface GeneratedDeck extends TargetMissFields {
   /** Another take (E1116): the last build's cards this take demoted, which the
    *  saved deck carries so the next take tries them last too. */
   takeDemoted?: string[];
+  /** Another take (E1116): its line in the build report (takeKeepsStaples.ts). */
+  takeNote?: string;
   gapAnalysis?: GapAnalysisCard[];
   /** "Hidden synergy" suggestions from EDHREC lift data — never added to the
    *  deck, surfaced only in the build report. See LiftPackagePick. */
