@@ -19,6 +19,7 @@ import { typalReasonType } from '@/deck-builder/services/synergy/axes';
 import { BASELINE, merenCtx } from './__fixtures__/objectiveFixture';
 import { reasonProblem } from './reasonCheck';
 import { synergyTerm } from './terms/synergy';
+import { creatureTypes } from './terms/tribal';
 import type { ObjectiveDeck } from './types';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -150,11 +151,14 @@ describe('Krenko: the Goblins feed it, on a saturating curve', () => {
     // Main: 0 for every plain Goblin. The first version: 0.026 for Goblin
     // King (the shared 0.85 ladder ate it). Now a Goblin sits near a sacrifice
     // outlet's worth and a lord near Impact Tremors's.
-    // Goblins with no other synergy reading (Goblin Sharpshooter also untaps
-    // on deaths, so its delta is not the tribe's alone).
+    // Goblins with no other synergy reading, as payoff or feeder (Goblin
+    // Sharpshooter also untaps on deaths, so its delta is not the tribe's alone).
     const notes = synergyTerm(withCoat, ctx).cards;
-    const onlyTribal = plain.filter((g) =>
-      notes.filter((n) => n.name === g).every((n) => n.note.includes('creature-type'))
+    const onlyTribal = plain.filter(
+      (g) =>
+        !notes.some(
+          (n) => !n.note.includes('creature-type') && (n.name === g || n.names?.includes(g))
+        )
     );
     expect(onlyTribal.length).toBeGreaterThan(3);
     const lord = syn(withCoat) - syn(minus(withCoat, 'Goblin King'));
@@ -175,6 +179,27 @@ describe('Krenko: the Goblins feed it, on a saturating curve', () => {
       expect(d, c).toBeGreaterThan(0.05);
       expect(d, c).toBeLessThan(0.2);
       expect(d, c).toBeLessThanOrEqual(lord);
+    }
+  });
+
+  it('a type setter (Arcane Adaptation, Conspiracy, Xenograft) is a Goblin feeder, never a payoff', () => {
+    for (const c of ['Arcane Adaptation', 'Conspiracy', 'Xenograft']) {
+      const deck = plus(withCoat, c);
+      const notes = synergyTerm(deck, ctx).cards.filter((n) => n.name === c);
+      expect(
+        notes.some((n) => n.note.startsWith('pays off')),
+        c
+      ).toBe(false);
+      expect(feedersOf(deck, KRENKO), c).toContain(c);
+    }
+  });
+
+  it('a creature that becomes the chosen type (Metallic Mimic, Adaptive Automaton) is a Goblin', () => {
+    for (const c of ['Metallic Mimic', 'Adaptive Automaton', 'Roaming Throne']) {
+      const deck = plus(withCoat, c);
+      expect(feedersOf(deck, KRENKO), c).toContain(c);
+      // It joins the tribe it chooses, not every tribe.
+      expect(feedersOf(plus(deckOf(LATHRIL, FIX.lathril.cards), c), LATHRIL), c).toContain(c);
     }
   });
 
@@ -216,6 +241,31 @@ describe('the same rule for an Elf commander', () => {
 
   it('Gilt-Leaf Palace reveals an Elf from hand: it finds nothing', () => {
     expect(tribal(rec('Gilt-Leaf Palace')).producer).toBeUndefined();
+  });
+
+  it('bands hold in a second dense tribe: an Elf lord, a plain Elf and a chooser', () => {
+    const notes = synergyTerm(deck, ctx).cards;
+    const plain = plainMembers(FIX.lathril.cards, 'Elf').filter(
+      (g) =>
+        !notes.some(
+          (n) => !n.note.includes('creature-type') && (n.name === g || n.names?.includes(g))
+        )
+    );
+    expect(plain.length).toBeGreaterThan(3);
+    const lord = syn(deck) - syn(minus(deck, 'Elvish Archdruid'));
+    expect(lord).toBeGreaterThan(0.15);
+    expect(lord).toBeLessThan(0.3);
+    for (const g of plain) {
+      const d = syn(deck) - syn(minus(deck, g));
+      expect(d, g).toBeGreaterThan(0.04);
+      expect(d, g).toBeLessThan(0.15);
+      expect(d, g).toBeLessThan((lord * 2) / 3);
+    }
+    for (const c of ["Herald's Horn", 'Kindred Discovery']) {
+      const d = syn(plus(deck, c)) - syn(deck);
+      expect(d, c).toBeGreaterThan(0.04);
+      expect(d, c).toBeLessThanOrEqual(lord);
+    }
   });
 });
 
@@ -274,6 +324,45 @@ describe('a payoff that names no tribe reads the tribe with the most members', (
     ]);
     expect(synergyTerm(deck, ctx).summary).toMatch(/Morophon.*\(Goblin, /);
   });
+
+  it('reads a two-word type whole (Time Lord)', () => {
+    const line = rec('The Fifth Doctor').type_line!.split(' — ')[1].toLowerCase();
+    expect(creatureTypes(line)).toEqual(['Time Lord', 'Doctor']);
+  });
+
+  // The gate and the amount read one supply (members, finders, grants), so a
+  // chooser's worth rises from zero with no step at the floor.
+  const CHOICE = ["Herald's Horn", 'Kindred Discovery', 'Banner of Kinship', 'Path of Ancestry'];
+  const GRANTS = ['Arcane Adaptation', 'Conspiracy', 'Xenograft', 'Maskwood Nexus'];
+  const choosersWorth = (n: number, grants: readonly string[]) => {
+    const goblins = plainMembers(FIX.krenko.cards, 'Goblin').slice(0, n);
+    expect(goblins).toHaveLength(n);
+    // The choosers' own creature-type value (a Goblin may pay off something
+    // else a chooser happens to make).
+    const deck: ObjectiveDeck = {
+      commanders: BASELINE.commanders,
+      cards: [...goblins, ...grants, ...CHOICE, ...Array(40).fill('Forest')].map(rec),
+    };
+    return synergyTerm(deck, ctx)
+      .cards.filter((c) => CHOICE.includes(c.name) && c.note.startsWith('pays off creature-type'))
+      .reduce((sum, c) => sum + c.value, 0);
+  };
+
+  it('without grants: choosers are worth nothing at 11 and 12 Goblins, a sliver at 13', () => {
+    expect(choosersWorth(11, [])).toBeCloseTo(0, 12);
+    expect(choosersWorth(12, [])).toBeCloseTo(0, 12);
+    const at13 = choosersWorth(13, []);
+    expect(at13).toBeGreaterThan(0);
+    expect(at13).toBeLessThan(0.02);
+  });
+
+  it('with four grants: choosers rise smoothly through 11, 12 and 13 Goblins', () => {
+    const v = [10, 11, 12, 13].map((n) => choosersWorth(n, GRANTS));
+    for (let i = 1; i < v.length; i++) {
+      expect(v[i]).toBeGreaterThanOrEqual(v[i - 1]);
+      expect(v[i] - v[i - 1]).toBeLessThan(0.06);
+    }
+  });
 });
 
 describe('two tribes in one deck', () => {
@@ -319,11 +408,6 @@ describe('no tribe, no typal value', () => {
     const deck = plus(BASELINE, 'Goblin King', goblin);
     expect(syn(deck) - syn(minus(deck, goblin))).toBeLessThan(0.01);
     expect(syn(deck) - syn(BASELINE)).toBeLessThan(0.02);
-  });
-
-  it('a type setter (Arcane Adaptation, Conspiracy, Xenograft) makes the type, so it is no payoff', () => {
-    for (const c of ['Arcane Adaptation', 'Conspiracy', 'Xenograft'])
-      expect(syn(plus(BASELINE, c)), c).toBeCloseTo(MEREN_MAIN, 9);
   });
 
   it('a type setter feeds a Goblin lord as a grant', () => {

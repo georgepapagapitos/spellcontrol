@@ -224,6 +224,20 @@
       "color_identity": ["B", "G"]
     },
     {
+      "cmc": 3.0,
+      "color_identity": [],
+      "colors": [],
+      "keywords": [],
+      "layout": "normal",
+      "mana_cost": "{3}",
+      "name": "Adaptive Automaton",
+      "oracle_id": "53c730c6-2f8c-4af8-b400-b9d573a71e60",
+      "oracle_text": "As this creature enters, choose a creature type.\nThis creature is the chosen type in addition to its other types.\nOther creatures you control of the chosen type get +1/+1.",
+      "power": "2",
+      "toughness": "2",
+      "type_line": "Artifact Creature — Construct"
+    },
+    {
       "name": "Aggravated Assault",
       "oracle_id": "20129459-a386-41eb-899d-1aede3427300",
       "layout": "normal",
@@ -576,6 +590,18 @@
       "cmc": 8,
       "colors": ["G"],
       "color_identity": ["G"]
+    },
+    {
+      "cmc": 3.0,
+      "color_identity": ["W"],
+      "colors": ["W"],
+      "keywords": ["Changeling"],
+      "layout": "normal",
+      "mana_cost": "{2}{W}",
+      "name": "Crib Swap",
+      "oracle_id": "2987c385-011a-4032-a516-a46d1e9dc9e8",
+      "oracle_text": "Changeling (This card is every creature type.)\nExile target creature. Its controller creates a 1/1 colorless Shapeshifter creature token with changeling.",
+      "type_line": "Kindred Instant — Shapeshifter"
     },
     {
       "cmc": 2.0,
@@ -1500,6 +1526,32 @@
       "color_identity": ["G"]
     },
     {
+      "cmc": 4.0,
+      "color_identity": [],
+      "colors": [],
+      "keywords": [],
+      "layout": "normal",
+      "mana_cost": "{4}",
+      "name": "Maskwood Nexus",
+      "oracle_id": "9b2cdbed-c733-409b-b0e4-2c8960c25111",
+      "oracle_text": "Creatures you control are every creature type. The same is true for creature spells you control and creature cards you own that aren't on the battlefield.\n{3}, {T}: Create a 2/2 blue Shapeshifter creature token with changeling. (It is every creature type.)",
+      "type_line": "Artifact"
+    },
+    {
+      "cmc": 2.0,
+      "color_identity": [],
+      "colors": [],
+      "keywords": [],
+      "layout": "normal",
+      "mana_cost": "{2}",
+      "name": "Metallic Mimic",
+      "oracle_id": "1f91297a-ec2b-4ea8-9198-aa1daac20ff8",
+      "oracle_text": "As this creature enters, choose a creature type.\nThis creature is the chosen type in addition to its other types.\nEach other creature you control of the chosen type enters with an additional +1/+1 counter on it.",
+      "power": "2",
+      "toughness": "1",
+      "type_line": "Artifact Creature — Shapeshifter"
+    },
+    {
       "name": "Mogg War Marshal",
       "oracle_id": "7b8f4879-578e-40e4-863a-41d0c32c6bdd",
       "layout": "normal",
@@ -1810,6 +1862,20 @@
       "color_identity": ["G"]
     },
     {
+      "cmc": 4.0,
+      "color_identity": [],
+      "colors": [],
+      "keywords": ["Ward"],
+      "layout": "normal",
+      "mana_cost": "{4}",
+      "name": "Roaming Throne",
+      "oracle_id": "3640c29b-1534-4952-b297-619ade948431",
+      "oracle_text": "Ward {2}\nAs this creature enters, choose a creature type.\nThis creature is the chosen type in addition to its other types.\nIf a triggered ability of another creature you control of the chosen type triggers, it triggers an additional time.",
+      "power": "4",
+      "toughness": "4",
+      "type_line": "Artifact Creature — Golem"
+    },
+    {
       "name": "Ruby Medallion",
       "oracle_id": "0c367958-729e-416d-988b-098e90e7a1fd",
       "layout": "normal",
@@ -2052,6 +2118,20 @@
       "cmc": 0,
       "colors": [],
       "color_identity": ["B"]
+    },
+    {
+      "cmc": 4.0,
+      "color_identity": ["U", "W"],
+      "colors": ["U", "W"],
+      "keywords": ["Peaceful Coexistence"],
+      "layout": "normal",
+      "mana_cost": "{2}{W}{U}",
+      "name": "The Fifth Doctor",
+      "oracle_id": "992ddd9f-e0db-4383-909c-6dacca41d188",
+      "oracle_text": "Peaceful Coexistence — At the beginning of your end step, put a +1/+1 counter on each creature you control that didn't attack or enter this turn. Untap those creatures.",
+      "power": "2",
+      "toughness": "2",
+      "type_line": "Legendary Creature — Time Lord Doctor"
     },
     {
       "name": "Thornbite Staff",
