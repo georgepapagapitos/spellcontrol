@@ -163,6 +163,9 @@ export interface GenerationState {
   /** E1116: the last build's cards this build demotes (anotherTake.ts). Empty
    *  unless the player asked for another take. */
   takeDemoted: Set<string>;
+  /** E1116: the cards this build's own take demoted (no earlier take's), which
+   *  the saved deck carries so the next take tries them last too. */
+  takeOwn: string[];
   /** Memoization cache for liftPools.ts:getLiftIndex — invalidated whenever
    *  liftSeedPools.size changes. */
   liftIndexCache?: {
@@ -298,6 +301,7 @@ export function createState(context: GenerationContext): GenerationState {
     keeperBlocked: new Set<string>(),
     seedAdmitInclusion: new Map<string, number>(),
     takeDemoted: new Set<string>(),
+    takeOwn: [],
 
     gameChangerNames: new Set<string>(),
     combos: [],

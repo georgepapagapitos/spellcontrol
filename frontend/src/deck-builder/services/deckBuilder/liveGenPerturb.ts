@@ -16,6 +16,8 @@
  *                                 not move (a lower pct does move it: board E1061)
  *   shuffle:<seed>                the order of the cards inside every EDHREC list
  *   seed:<n>                      the whole-deck search's goldfish seed
+ *   demote                        Another take (E1116): each deck is a take on the
+ *                                 unperturbed build, so the diff is what a take changes
  *
  * `shuffle` only reaches the generator through ties: parseCardlists sorts each
  * list by inclusion, and the sort is stable.
@@ -25,11 +27,13 @@ export type Perturbation =
   | { kind: 'none' }
   | { kind: 'add'; name: string; pct: number | 'floor'; list: string }
   | { kind: 'shuffle'; seed: number }
-  | { kind: 'seed'; seed: number };
+  | { kind: 'seed'; seed: number }
+  | { kind: 'demote' };
 
 export function parsePerturbation(raw: string | undefined): Perturbation {
   const text = (raw ?? '').trim();
   if (!text || text === 'none') return { kind: 'none' };
+  if (text === 'demote') return { kind: 'demote' };
   const colon = text.indexOf(':');
   const kind = colon < 0 ? text : text.slice(0, colon);
   const rest = colon < 0 ? '' : text.slice(colon + 1);
@@ -98,7 +102,8 @@ export function perturbEdhrecBody(body: string, p: Perturbation, url: string): s
   // Commander pages only (base, bracket, budget, theme): the pool the generator picks
   // from. Card pages feed the lift pools, and a card added there is a different change.
   if (!url.includes('/pages/commanders/')) return body;
-  if (p.kind === 'none' || p.kind === 'seed' || !body.includes('"cardlists"')) return body;
+  if (p.kind === 'none' || p.kind === 'seed' || p.kind === 'demote') return body;
+  if (!body.includes('"cardlists"')) return body;
   let json: unknown;
   try {
     json = JSON.parse(body);
@@ -146,4 +151,14 @@ export function perturbEdhrecBody(body: string, p: Perturbation, url: string): s
     });
   }
   return JSON.stringify(json);
+}
+
+/** What a regenerate passes for a take (lib/deck/another-take): the build's nonland picks. */
+export function takeListOf(deck: {
+  categories: Record<string, Array<{ name: string; type_line: string }>>;
+}): string[] {
+  return Object.values(deck.categories)
+    .flat()
+    .filter((c) => !/\bLand\b/.test(c.type_line.split(' // ')[0]))
+    .map((c) => c.name);
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parsePerturbation, perturbEdhrecBody } from './liveGenPerturb';
+import { parsePerturbation, perturbEdhrecBody, takeListOf } from './liveGenPerturb';
 
 const PAGE = 'https://json.edhrec.com/pages/commanders/krenko-mob-boss.json';
 const page = () =>
@@ -35,6 +35,7 @@ describe('live panel perturbations (E1061)', () => {
       list: 'utilityartifacts',
     });
     expect(parsePerturbation('seed:5')).toEqual({ kind: 'seed', seed: 5 });
+    expect(parsePerturbation('demote')).toEqual({ kind: 'demote' });
     expect(() => parsePerturbation('add:X')).toThrow();
     expect(() => parsePerturbation('wiggle')).toThrow();
   });
@@ -43,6 +44,7 @@ describe('live panel perturbations (E1061)', () => {
     const body = page();
     expect(perturbEdhrecBody(body, { kind: 'none' }, PAGE)).toBe(body);
     expect(perturbEdhrecBody(body, { kind: 'seed', seed: 1 }, PAGE)).toBe(body);
+    expect(perturbEdhrecBody(body, { kind: 'demote' }, PAGE)).toBe(body);
     expect(perturbEdhrecBody('{"a":1}', { kind: 'shuffle', seed: 1 }, PAGE)).toBe('{"a":1}');
   });
 
@@ -110,5 +112,18 @@ describe('live panel perturbations (E1061)', () => {
     const view = JSON.parse(out).container.json_dict.cardlists[0].cardviews.at(-1);
     expect(view.synergy).toBe(0);
     expect(view.lift).toBeUndefined();
+  });
+
+  it("a take works from the build's nonland picks (demote)", () => {
+    const card = (name: string, type_line: string) => ({ name, type_line });
+    const deck = {
+      categories: {
+        creatures: [card('Dryad Arbor', 'Land Creature — Forest Dryad')],
+        ramp: [card('Sol Ring', 'Artifact')],
+        lands: [card('Forest', 'Basic Land — Forest')],
+        utility: [card('Bala Ged Recovery // Bala Ged Sanctuary', 'Sorcery // Land')],
+      },
+    };
+    expect(takeListOf(deck)).toEqual(['Sol Ring', 'Bala Ged Recovery // Bala Ged Sanctuary']);
   });
 });

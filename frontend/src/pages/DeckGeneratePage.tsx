@@ -91,6 +91,9 @@ export interface GeneratePrefill {
   lastBuild?: string[];
   /** Open with Another take on (the compare page's button). */
   anotherTake?: boolean;
+  /** The takes behind the source deck's build, tried last again by the next
+   *  take (lib/deck/another-take). Regenerate only. */
+  earlierTakes?: Customization['tempEarlierTakes'];
 }
 
 /** Router state /decks/new/generate reads. The format itself rides in `?format=`. */
@@ -290,6 +293,7 @@ export function DeckGeneratePage() {
         ...(prefill.collectionMode !== undefined && { collectionMode: prefill.collectionMode }),
         ...(prefill.mustIncludeCards?.length ? { mustIncludeCards: prefill.mustIncludeCards } : {}),
         tempDemotedCards: prefill.anotherTake ? (prefill.lastBuild ?? []) : [],
+        tempEarlierTakes: prefill.anotherTake ? prefill.earlierTakes : undefined,
       });
       // Keep-my-edits starts on: the regenerate carries what the player added
       // and cut. Written after setCommander for the same reason as above.
@@ -328,7 +332,10 @@ export function DeckGeneratePage() {
     (s) => (s.customization.tempDemotedCards?.length ?? 0) > 0
   );
   const toggleAnotherTake = (on: boolean) => {
-    updateCustomizationStore({ tempDemotedCards: on ? lastBuild : [] });
+    updateCustomizationStore({
+      tempDemotedCards: on ? lastBuild : [],
+      tempEarlierTakes: on && sameCommanders ? prefill?.earlierTakes : undefined,
+    });
   };
 
   // `?commander=<name>` (the Trending rail's "Build with …" tiles) lands with

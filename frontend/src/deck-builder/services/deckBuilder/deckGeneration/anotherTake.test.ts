@@ -5,7 +5,14 @@ import { describe, it, expect } from 'vitest';
 import type { EDHRECCard, EDHRECCombo } from '@/deck-builder/types';
 import comboFixture from '../__fixtures__/combo-seeding.fixture.json';
 import { baseContext, customization } from '../__fixtures__/settings-universe';
-import { demotedCards, isDemoted, keepSeeded, resolveTake, takeLast } from './anotherTake';
+import {
+  TAKE_SIZE,
+  demotedCards,
+  isDemoted,
+  keepSeeded,
+  resolveTake,
+  takeLast,
+} from './anotherTake';
 import { createState } from './state';
 
 const talrand = comboFixture.commanders['Talrand, Sky Summoner'];
@@ -27,25 +34,44 @@ const rule = (over: Partial<Parameters<typeof demotedCards>[0]> = {}) =>
   });
 
 describe('demotedCards: which of the last build a take demotes', () => {
-  it('demotes the flexible picks and nothing else (pinned on the real page)', () => {
+  it('demotes the flexible picks and nothing else, lowest rate first (pinned on the real page)', () => {
     expect(rule()).toEqual([
-      'Caged Sun',
+      'Rite of Replication', // 5.09%
+      "Thassa's Oracle",
+      'Jace, Wielder of Mysteries',
       'Guile',
       "Irenicus's Vile Duplication",
-      'Jace, Wielder of Mysteries',
-      'Kindred Discovery',
-      'Laboratory Maniac',
-      'Mindsplice Apparatus',
-      'Mystical Tutor',
-      'Narset, Parter of Veils',
-      'Peregrine Drake',
-      'Precognition Field',
-      'Rite of Replication',
-      'Stormtide Leviathan',
-      "Thassa's Oracle",
       'Time Warp',
+      'Laboratory Maniac',
+      'Precognition Field',
+      'Peregrine Drake',
+      'Caged Sun',
+      'Mindsplice Apparatus',
       'Wizard Class',
+      'Narset, Parter of Veils',
+      'Kindred Discovery',
+      'Stormtide Leviathan',
+      'Mystical Tutor', // 24.74%
     ]);
+  });
+
+  it('demotes at most TAKE_SIZE: the most flexible, off the page first, ties by name', () => {
+    const offPage = Array.from({ length: TAKE_SIZE }, (_, i) => `Off Page ${100 + i}`);
+    const shuffled = [...offPage].reverse();
+    const got = rule({ lastBuild: [...lastBuild, ...shuffled] });
+    expect(got).toHaveLength(TAKE_SIZE);
+    expect(got).toEqual(offPage);
+    const fewer = rule({ lastBuild: [...lastBuild, ...offPage.slice(0, 5)] });
+    expect(fewer).toEqual([...offPage.slice(0, 5), ...rule().slice(0, TAKE_SIZE - 5)]);
+  });
+
+  it("demotes an earlier take's cards again, past TAKE_SIZE, unless they are kept", () => {
+    const offPage = Array.from({ length: TAKE_SIZE }, (_, i) => `Off Page ${100 + i}`);
+    const earlier = ['Mystical Tutor', 'Snap', 'Isochron Scepter', 'Old Pick'];
+    const got = rule({ lastBuild: [...lastBuild, ...offPage], earlier });
+    // The take's own TAKE_SIZE, then the earlier ones still flexible: Snap is a
+    // staple and Isochron Scepter part of a whole combo, so both stay.
+    expect(got).toEqual([...offPage, 'Mystical Tutor', 'Old Pick']);
   });
 
   it('never demotes a staple of this page (40% and up)', () => {
@@ -114,10 +140,13 @@ describe('demotedCards: which of the last build a take demotes', () => {
 });
 
 describe('the take in a generation', () => {
-  const state = (tempDemotedCards?: string[]) => {
+  const state = (tempDemotedCards?: string[], earlier?: string[][]) => {
     const s = createState({
       ...baseContext(),
-      customization: customization({ tempDemotedCards }),
+      customization: customization({
+        tempDemotedCards,
+        tempEarlierTakes: earlier && { settings: 'same', takes: earlier },
+      }),
     });
     const row = (n: string): EDHRECCard => ({
       name: n,
@@ -161,7 +190,16 @@ describe('the take in a generation', () => {
     const sorted = [...nonland].sort(takeLast(s)).map((c) => c.name);
     const demoted = rule();
     const kept = lastBuild.filter((n) => !demoted.includes(n));
-    expect(sorted).toEqual([...kept, ...demoted]);
+    expect(sorted).toEqual([...kept, ...lastBuild.filter((n) => demoted.includes(n))]);
+  });
+
+  it("tries an earlier take's cards last too, and records only its own", () => {
+    const { s } = state(['Guile'], [['Mystical Tutor'], ['Snap']]);
+    resolveTake(s);
+    expect(s.takeOwn).toEqual(['Guile']);
+    expect(isDemoted(s, 'Guile')).toBe(true);
+    expect(isDemoted(s, 'Mystical Tutor')).toBe(true);
+    expect(isDemoted(s, 'Snap')).toBe(false); // a staple of this page
   });
 
   it('resolves nothing before the page is loaded', () => {

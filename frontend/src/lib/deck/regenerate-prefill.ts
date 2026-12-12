@@ -1,5 +1,5 @@
 import type { Deck } from '@/store/decks';
-import { lastBuildNames } from './another-take';
+import { earlierTakes, lastBuildNames } from './another-take';
 import { lockedNames } from './deck-locks';
 import { deckEdits } from './regenerate-edits';
 
@@ -24,6 +24,7 @@ export function regenerateState(deck: Deck, { anotherTake = false } = {}) {
     prefill: {
       sourceDeckId: deck.id,
       lastBuild: lastBuildNames(deck),
+      earlierTakes: earlierTakes(deck),
       ...(anotherTake && { anotherTake }),
       format: deck.format,
       commander: deck.commander,

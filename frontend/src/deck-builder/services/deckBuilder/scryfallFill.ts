@@ -30,6 +30,7 @@ import {
 import { wipeQualityPenalty } from './wipeTieBreaks';
 import { roleCapTolerance, ROLE_CAP_HATCH_MAX_PER_PASS } from './categorize';
 import { qualifiedPayoffMismatch } from './nonbo';
+import { takeLast } from './deckGeneration/anotherTake';
 import type { SubstituteCandidate } from './substituteFinder';
 
 /** Names per owned-pool search: a `!"A" or !"B"` clause stays well inside URL limits. */
@@ -425,16 +426,8 @@ export async function fillWithScryfall(
       return true;
     };
 
-    if (gates?.demoted?.size) {
-      const late = passing.filter((c) => gates.demoted!.has(c.name));
-      if (late.length > 0)
-        passing.splice(
-          0,
-          passing.length,
-          ...passing.filter((c) => !gates.demoted!.has(c.name)),
-          ...late
-        );
-    }
+    const take = { takeDemoted: gates?.demoted };
+    passing.sort(takeLast(take));
     for (const card of passing) {
       if (result.length >= count) break;
       tryAcceptCard(card, false);
@@ -453,6 +446,7 @@ export async function fillWithScryfall(
           : 0;
         return overA - overB || wipeCost(a, gates) - wipeCost(b, gates);
       });
+      capSkipped.sort(takeLast(take));
       let admitted = 0;
       for (const card of capSkipped) {
         if (result.length >= count) break;
@@ -472,7 +466,7 @@ export async function fillWithScryfall(
     // short, so replay the skipped candidates once nothing else is left.
     if (result.length < count && qualifiedGateSkipped.length > 0) {
       let admitted = 0;
-      for (const card of qualifiedGateSkipped) {
+      for (const card of qualifiedGateSkipped.sort(takeLast(take))) {
         if (result.length >= count) break;
         if (admitted >= ROLE_CAP_HATCH_MAX_PER_PASS) break;
         if (tryAcceptCard(card, false, true)) admitted++;

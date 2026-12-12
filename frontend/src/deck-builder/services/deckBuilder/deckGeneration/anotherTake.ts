@@ -3,11 +3,14 @@
 // the same deck; a take passes the last build's nonland picks in
 // `customization.tempDemotedCards` and this module demotes the flexible ones.
 //
-// Demoted: a card of the last build that is not a must-include (locks and
+// Eligible: a card of the last build that is not a must-include (locks and
 // build-around cards are must-includes here), not a staple on this build's
 // page (STAPLE_INCLUSION_BAR), not a land, and not part of a combo the last
-// build held whole. Resolved once the page this build uses is loaded, warm
-// cache or cold (`resolveTake`).
+// build held whole. Demoted: the TAKE_SIZE most flexible of those (the lowest
+// page rate, off-page first), which sets how much a take changes, plus every
+// eligible card an earlier take demoted, so takes never swing back and forth.
+// Resolved once the page this build uses is loaded, warm cache or cold
+// (`resolveTake`).
 //
 // Demoted is not banned, and it means one thing in every pass: a last resort.
 // - The type passes (cardPicking.ts) try a demoted card after every other
@@ -34,9 +37,20 @@ import { STAPLE_INCLUSION_BAR } from '../roleCapAllowance';
 import type { GenerationState } from './state';
 import { STAPLE_ROCK_NAMES } from './phaseStapleManaRocks';
 
+// ponytail: tuned on the offline fixtures only (Talrand, Krenko, Yuriko change
+// 15-25 cards at every dial position). Upgrade: tune on the live panel with
+// gen-stability.mjs's `demote` run.
+/** How many of the last build's cards a take demotes. */
+export const TAKE_SIZE = 20;
+
 export interface TakeInput {
   /** The last build's nonland cards, as the deck names them. */
   lastBuild: readonly string[];
+  /** Cards earlier takes demoted (lib/deck/another-take): demoted again when
+   *  still eligible, and not counted toward TAKE_SIZE. */
+  earlier?: readonly string[];
+  /** How many of the last build to demote; TAKE_SIZE unless said. */
+  size?: number;
   /** Must-includes of this build: locked, build-around, typed, combo-seeded. */
   kept: Iterable<string>;
   /** The commander(s): a combo piece, never in the last build's list. */
@@ -49,9 +63,15 @@ export interface TakeInput {
   combos: readonly EDHRECCombo[];
 }
 
-/** The last build's cards a take demotes, in last-build order. */
+/** The last build's cards a take demotes, most flexible first. */
 export function demotedCards(input: TakeInput): string[] {
-  if (input.lastBuild.length === 0) return [];
+  return takeCards(input).all;
+}
+
+/** A take's own demotions (`own`, at most TAKE_SIZE) and those plus the earlier
+ *  takes' (`all`). */
+export function takeCards(input: TakeInput): { own: string[]; all: string[] } {
+  if (input.lastBuild.length === 0) return { own: [], all: [] };
   const built = new Set([...input.lastBuild, ...input.commanders].map(frontFaceName));
   const keep = new Set([...input.kept].map(frontFaceName));
   for (const n of input.landNames) keep.add(frontFaceName(n));
@@ -59,13 +79,13 @@ export function demotedCards(input: TakeInput): string[] {
     const pieces = combo.cards.map((c) => frontFaceName(c.name));
     if (pieces.length > 0 && pieces.every((p) => built.has(p))) for (const p of pieces) keep.add(p);
   }
-  return [
-    ...new Set(
-      input.lastBuild.filter(
-        (n) => !keep.has(frontFaceName(n)) && (input.inclusionOf(n) ?? 0) < STAPLE_INCLUSION_BAR
-      )
-    ),
-  ];
+  const eligible = (n: string) =>
+    !keep.has(frontFaceName(n)) && (input.inclusionOf(n) ?? 0) < STAPLE_INCLUSION_BAR;
+  const rate = (n: string) => input.inclusionOf(n) ?? -1;
+  const own = [...new Set(input.lastBuild.filter(eligible))]
+    .sort((a, b) => rate(a) - rate(b) || (a < b ? -1 : a > b ? 1 : 0))
+    .slice(0, input.size ?? TAKE_SIZE);
+  return { own, all: [...new Set([...own, ...(input.earlier ?? []).filter(eligible)])] };
 }
 
 /** Resolves the take for this build into `state.takeDemoted`. Call once the
@@ -80,8 +100,9 @@ export function resolveTake(state: GenerationState): void {
     const face = frontFaceName(row.name);
     inclusion.set(face, Math.max(inclusion.get(face) ?? 0, row.inclusion));
   }
-  const demoted = demotedCards({
+  const { own, all: demoted } = takeCards({
     lastBuild,
+    earlier: cz.tempEarlierTakes?.takes.flat(),
     // The staple rocks go in every deck (phaseStapleManaRocks.ts): never demoted.
     kept: [
       ...state.mustIncludeNames,
@@ -94,6 +115,7 @@ export function resolveTake(state: GenerationState): void {
     landNames: new Set(lists.lands.map((c) => c.name)),
     combos: state.combos,
   });
+  state.takeOwn = own;
   const faces = new Set(demoted.map(frontFaceName));
   state.takeDemoted = new Set([...demoted, ...faces]);
   // A page row may spell a card in full where the last build has its front face.
@@ -101,10 +123,21 @@ export function resolveTake(state: GenerationState): void {
     if (faces.has(frontFaceName(row.name))) state.takeDemoted.add(row.name);
 }
 
+/** Anything that carries a take: the generation state, or a pass's own gates. */
+export type TakeHolder = { readonly takeDemoted?: ReadonlySet<string> };
+
 /** A demoted card of this build's take; always false with no take. Reads a
  *  hand-built state (a pass's own unit test) with no set as no take. */
-export function isDemoted(state: GenerationState, name: string): boolean {
+export function isDemoted(state: TakeHolder, name: string): boolean {
   return !!state.takeDemoted?.has(name);
+}
+
+/** How many of `names` the take demotes: what a fetch window widens by, so a
+ *  demoted row takes no other candidate's place in it. */
+export function demotedCount(state: TakeHolder, names: Iterable<string>): number {
+  let n = 0;
+  for (const name of names) if (isDemoted(state, name)) n++;
+  return n;
 }
 
 /**
@@ -113,7 +146,7 @@ export function isDemoted(state: GenerationState, name: string): boolean {
  * Array.prototype.sort is stable, so with no take it changes nothing.
  */
 export function takeLast<T = { name: string }>(
-  state: GenerationState,
+  state: TakeHolder,
   nameOf: (item: T) => string = (item) => (item as { name: string }).name
 ): (a: T, b: T) => number {
   return (a, b) =>

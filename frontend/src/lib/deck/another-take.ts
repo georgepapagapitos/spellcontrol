@@ -1,5 +1,6 @@
+import type { Customization, GeneratedDeck } from '@/deck-builder/types';
 import type { Deck } from '@/store/decks';
-import { builtForCommanders } from './regenerate-edits';
+import { builtForCommanders, regenerateSettings, type GeneratedList } from './regenerate-edits';
 
 type TakeSource = Pick<Deck, 'cards' | 'commander' | 'partnerCommander' | 'generationContext'>;
 
@@ -27,4 +28,45 @@ export function lastBuildNames(deck: TakeSource): string[] {
         .map((c) => c.card.name)
     ),
   ];
+}
+
+type TakeHistory = NonNullable<GeneratedList['takes']>;
+
+// ponytail: the last three takes only. A fourth take can bring back what the
+// first one demoted. Upgrade: keep more if players take more than three in a row.
+/** How many takes back a take still tries their demoted cards last. */
+export const TAKE_HISTORY = 3;
+
+/** The settings a take history belongs to: every replayed setting, key order aside. */
+export function takeSettingsKey(c: Customization): string {
+  const settings = regenerateSettings(c) as Record<string, unknown>;
+  // A stored deck drops undefined fields, so they read as absent.
+  const keys = Object.keys(settings).filter((k) => settings[k] !== undefined);
+  return JSON.stringify(keys.sort().map((k) => [k, settings[k]]));
+}
+
+/** The takes behind a deck's build, for its next take: none once its commander changed. */
+export function earlierTakes(deck: TakeSource): TakeHistory | undefined {
+  const takes = deck.generationContext?.generatedList?.takes;
+  return takes?.takes.length && builtForCommanders(deck) ? takes : undefined;
+}
+
+/** The earlier takes a build reads: none unless it is a take, and none once a setting changed. */
+export function liveEarlierTakes(c: Customization): TakeHistory | undefined {
+  const history = c.tempEarlierTakes;
+  return c.tempDemotedCards?.length && history && history.settings === takeSettingsKey(c)
+    ? history
+    : undefined;
+}
+
+/** What a saved build records for the next take: this take's demotions after
+ *  the live earlier ones, the last TAKE_HISTORY of them. Nothing for a build
+ *  that was not a take, so a plain regenerate starts over. */
+export function nextTakes(c: Customization, generated: GeneratedDeck): TakeHistory | undefined {
+  if (!generated.takeDemoted?.length) return undefined;
+  const before = liveEarlierTakes(c)?.takes ?? [];
+  return {
+    settings: takeSettingsKey(c),
+    takes: [...before, generated.takeDemoted].slice(-TAKE_HISTORY),
+  };
 }

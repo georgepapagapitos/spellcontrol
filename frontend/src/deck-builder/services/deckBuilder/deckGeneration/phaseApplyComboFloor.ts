@@ -10,7 +10,7 @@ import type {
   TargetBracket,
 } from '@/deck-builder/types';
 import type { GenerationState } from './state';
-import { takeLast } from './anotherTake';
+import { isDemoted, takeLast } from './anotherTake';
 import { frontFaceName } from '@/lib/cards/card-text';
 import {
   constrainsToCollection,
@@ -161,13 +161,12 @@ export function applyComboFloor(state: GenerationState, ctx: ComboFloorContext):
   const sorted = [...state.combos]
     .filter((c) => c.cardCount <= 2 && !c.cards.some((p) => state.bannedCards.has(p.name)))
     .sort((a, b) => b.deckCount - a.deckCount)
-    // A combo whose missing piece a take demoted (E1116) comes last.
+    // A combo with any missing piece a take demoted (E1116) comes last.
     .sort(
-      takeLast(state, (c: EDHRECCombo) =>
-        c.cards
-          .map((p) => p.name)
-          .filter((n) => !deckNames.has(n))
-          .join()
+      takeLast(
+        state,
+        (c: EDHRECCombo) =>
+          c.cards.find((p) => !deckNames.has(p.name) && isDemoted(state, p.name))?.name ?? ''
       )
     );
 

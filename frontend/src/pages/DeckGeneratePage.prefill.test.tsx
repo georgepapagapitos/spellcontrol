@@ -45,9 +45,11 @@ vi.mock('../components/deck/DeckCustomizer', () => ({ DeckCustomizer: () => null
 vi.mock('../components/deck/GenerationModePicker', () => ({ GenerationModePicker: () => null }));
 vi.mock('../components/deck/GenerationTakeover', () => ({ GenerationTakeover: () => null }));
 
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 import { DeckGeneratePage } from './DeckGeneratePage';
 import { useDeckBuilderStore } from '@/deck-builder/store';
+import { liveEarlierTakes, takeSettingsKey } from '@/lib/deck/another-take';
+import { regenerateSettings } from '@/lib/deck/regenerate-edits';
 
 function renderWithPrefill(prefill: unknown) {
   return render(
@@ -234,6 +236,45 @@ describe('DeckGeneratePage prefill', () => {
       // Back to the commander the build was for, it is offered again.
       act(() => useDeckBuilderStore.getState().setCommander(commander as never));
       expect((takeSwitch() as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it('carries the earlier takes into the build until a setting changes', () => {
+      // The source deck's build, a take itself, as the generator page ran it.
+      renderWithPrefill({ commander });
+      act(() => {
+        useDeckBuilderStore.getState().updateCustomization({
+          deckBudget: 75,
+          brewLevel: 1,
+          tempDemotedCards: ['Goblin Lackey'],
+        });
+      });
+      const built = useDeckBuilderStore.getState().customization;
+      const earlierTakes = { settings: takeSettingsKey(built), takes: [['Goblin Lackey']] };
+      // Saved and synced (a JSON round trip), then regenerated with another take.
+      const saved = JSON.parse(JSON.stringify(regenerateSettings(built)));
+      cleanup();
+      useDeckBuilderStore.getState().reset();
+      renderWithPrefill({
+        commander,
+        sourceDeckId: 'd1',
+        lastBuild,
+        anotherTake: true,
+        earlierTakes,
+        customization: saved,
+        targetBracket: built.targetBracket,
+        landCount: built.landCount,
+        collectionMode: built.collectionMode,
+      });
+      const live = () => liveEarlierTakes(useDeckBuilderStore.getState().customization);
+      expect(live()).toEqual(earlierTakes);
+      // Off and on again keeps them.
+      fireEvent.click(takeSwitch());
+      expect(live()).toBeUndefined();
+      fireEvent.click(takeSwitch());
+      expect(live()).toEqual(earlierTakes);
+      // A changed setting is a different deck: the history no longer applies.
+      act(() => useDeckBuilderStore.getState().updateCustomization({ brewLevel: 0 }));
+      expect(live()).toBeUndefined();
     });
 
     it('is disabled with no last build', () => {

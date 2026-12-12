@@ -74,7 +74,7 @@ import { measureThemeFidelity, type ThemePage } from './themeFidelity';
 import { loadThemePages } from './deckGeneration/themeFidelityData';
 import { choosesColorBeforeGame, withChosenColor } from '@/deck-builder/lib/partnerUtils';
 import { liveSearchBudgetMs } from './liveGenSearch';
-import { parsePerturbation, perturbEdhrecBody } from './liveGenPerturb';
+import { parsePerturbation, perturbEdhrecBody, takeListOf } from './liveGenPerturb';
 import { freezeCards, nameOnlyIdentifiers, thawCards } from './liveGenFrozenCards';
 import { readPhaseTrace, resetPhaseTrace } from './liveGenPhaseTrace';
 
@@ -1162,7 +1162,15 @@ describe.skipIf(!process.env.LIVE_GEN)('deckGenerator LIVE eval', () => {
         (globalThis as SearchTraceHolder).__searchTrace = null;
         (globalThis as SeedWorkHolder).__seedWork = null;
         resetPhaseTrace();
-        const deck = await generateDeck(ctx);
+        let deck = await generateDeck(ctx);
+        if (PERTURB.kind === 'demote') {
+          // E1116: the dump is a take on the build above, traced on its own.
+          const take = { ...custom, tempDemotedCards: takeListOf(deck) };
+          (globalThis as SearchTraceHolder).__searchTrace = null;
+          (globalThis as SeedWorkHolder).__seedWork = null;
+          resetPhaseTrace();
+          deck = await generateDeck({ ...ctx, customization: take });
+        }
         const buildReport = assembleBuildReport({
           generated: deck,
           customization: custom,

@@ -727,6 +727,9 @@ export interface GeneratedDeck extends TargetMissFields {
   categories: Record<DeckCategory, ScryfallCard[]>;
   stats: DeckStats;
   usedThemes?: string[];
+  /** Another take (E1116): the last build's cards this take demoted, which the
+   *  saved deck carries so the next take tries them last too. */
+  takeDemoted?: string[];
   gapAnalysis?: GapAnalysisCard[];
   /** "Hidden synergy" suggestions from EDHREC lift data — never added to the
    *  deck, surfaced only in the build report. See LiftPackagePick. */

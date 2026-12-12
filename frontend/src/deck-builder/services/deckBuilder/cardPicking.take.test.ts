@@ -17,7 +17,7 @@ const page = comboFixture.commanders['Talrand, Sky Summoner'].page as Record<
 function ec(name: string, synergy: number, inclusion = page[name].inclusion): EDHRECCard {
   return { name, sanitized: name, primary_type: 'Instant', inclusion, synergy, num_decks: 100 };
 }
-function sc(name: string, cmc: number): ScryfallCard {
+function sc(name: string, cmc: number, colors = ['U']): ScryfallCard {
   return {
     id: name,
     oracle_id: name,
@@ -25,7 +25,7 @@ function sc(name: string, cmc: number): ScryfallCard {
     cmc,
     type_line: 'Instant',
     oracle_text: '',
-    color_identity: ['U'],
+    color_identity: colors,
     keywords: [],
     rarity: 'rare',
     set: 'tst',
@@ -40,13 +40,14 @@ function pass(
   count: number,
   roles: Record<string, RoleKey>,
   brewLevel: number,
-  demoted?: ReadonlySet<string>
+  demoted?: ReadonlySet<string>,
+  { drawn = 0, colors = {} as Record<string, string[]> } = {}
 ): string[] {
-  const cardMap = new Map(pool.map((c) => [c.name, sc(c.name, 2)]));
+  const cardMap = new Map(pool.map((c) => [c.name, sc(c.name, 2, colors[c.name])]));
   const roleCap: RoleCapConfig = {
     cardRoleMap: new Map(Object.entries(roles)),
-    roleTargets: { ramp: 10, removal: 10, boardwipe: 3, cardDraw: 10 },
-    currentRoleCounts: { ramp: 0, removal: 0, boardwipe: 0, cardDraw: 0 },
+    roleTargets: { ramp: 10, removal: 10, boardwipe: 3, cardDraw: drawn ? 1 : 10 },
+    currentRoleCounts: { ramp: 0, removal: 0, boardwipe: 0, cardDraw: drawn },
     overflowCounts: {},
   };
   // The live type pass's argument order (typePassPick.ts's pickEdhrecTypePass).
@@ -128,6 +129,46 @@ describe('a demoted card at pick time', () => {
     expect(pass([TUTOR, IMPULSE], 1, roles, 0.5, demoted)).toEqual(
       pass([TUTOR, IMPULSE], 1, roles, 0.5)
     );
+  });
+
+  it('gets the role-cap hatch too, so a take never seats fewer cards than none', () => {
+    // Card draw is over its cap (9 of a target of 1): both cards wait for the
+    // hatch, and without a take it seats both.
+    const over = { drawn: 9 };
+    expect(pass([TUTOR, IMPULSE], 2, ROLES, 0.5, undefined, over)).toHaveLength(2);
+    expect(pass([TUTOR, IMPULSE], 2, ROLES, 0.5, new Set(['Mystical Tutor']), over)).toEqual([
+      'Impulse',
+      'Mystical Tutor',
+    ]);
+  });
+
+  it('counts only an alternative this pass can seat', () => {
+    // The only other removal card is off-color: it can't fill the role, so the
+    // demoted removal card keeps its place ahead of a card-draw card.
+    const roles = {
+      'Mystical Tutor': 'removal',
+      Snap: 'removal',
+      Impulse: 'cardDraw',
+    } as Record<string, RoleKey>;
+    const snap = ec('Snap', 0.3);
+    const offColor = { colors: { Snap: ['R'] } };
+    const demoted = new Set(['Mystical Tutor']);
+    expect(pass([TUTOR, snap, IMPULSE], 1, roles, 0.5, demoted, offColor)).toEqual([
+      'Mystical Tutor',
+    ]);
+    // On color, Snap fills removal and the demoted card waits.
+    expect(pass([TUTOR, snap, IMPULSE], 1, roles, 0.5, demoted)).toEqual(['Snap']);
+  });
+
+  it('an untagged card shares no role: an untagged demoted card always waits', () => {
+    // The demoted card has no role, so there is no role floor to keep: it waits
+    // even with no other untagged candidate. And an untagged candidate is no
+    // alternative for a tagged role.
+    const demoted = new Set(['Mystical Tutor']);
+    const drawOnly = { Impulse: 'cardDraw' } as Record<string, RoleKey>;
+    expect(pass([TUTOR, IMPULSE], 1, drawOnly, 0.5, demoted)).toEqual(['Impulse']);
+    const tagged = { 'Mystical Tutor': 'removal' } as Record<string, RoleKey>;
+    expect(pass([TUTOR, IMPULSE], 1, tagged, 0.5, demoted)).toEqual(['Mystical Tutor']);
   });
 
   it('changes nothing with no take: an empty set picks as no set', () => {

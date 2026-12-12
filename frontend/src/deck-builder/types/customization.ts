@@ -123,6 +123,11 @@ export interface Customization {
    *  generator demotes the flexible ones (deckGeneration/anotherTake). Cleared
    *  after the build and never saved with it, like the other temp lists. */
   tempDemotedCards?: string[];
+  /** Another take (E1116): the cards the takes behind the last build demoted,
+   *  oldest first, and the settings they were built at (lib/deck/another-take).
+   *  Tried last again, so a take never swings back to the build before it.
+   *  Temp like the list above: cleared after the build, never saved as a setting. */
+  tempEarlierTakes?: { settings: string; takes: string[][] };
   tempMustIncludeCards: string[]; // Temporary must-includes from combo section (cleared on generation)
   maxCardPrice: number | null; // Max USD price per card, null = no limit
   deckBudget: number | null; // Total deck budget in USD, null = no limit

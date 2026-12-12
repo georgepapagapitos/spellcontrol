@@ -1,3 +1,4 @@
+import { liveEarlierTakes } from './another-take';
 import { logger } from '@/lib/util/logger';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -413,7 +414,8 @@ export function useDeckGeneration({
         commander,
         partnerCommander,
         colorIdentity,
-        customization,
+        // Earlier takes count only at the settings they were built at (E1116).
+        customization: { ...customization, tempEarlierTakes: liveEarlierTakes(customization) },
         selectedThemes: themesForGenerator,
         collectionNames,
         collectionAvailableCounts,
@@ -429,7 +431,12 @@ export function useDeckGeneration({
         throw new Error(gate.message);
       }
 
-      updateCustomization({ tempBannedCards: [], tempMustIncludeCards: [], tempDemotedCards: [] });
+      updateCustomization({
+        tempBannedCards: [],
+        tempMustIncludeCards: [],
+        tempDemotedCards: [],
+        tempEarlierTakes: undefined,
+      });
 
       // Every deck, the Regenerate source included: it still exists beside the
       // new build until the player picks one, so its copies stay bound to it

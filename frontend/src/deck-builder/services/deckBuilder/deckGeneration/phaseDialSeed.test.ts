@@ -104,6 +104,24 @@ describe('dialSeedPhase', () => {
     expect(note).toMatch(/The rest hit your settings/);
   });
 
+  it("never blames the player's settings for a card another take swapped out", async () => {
+    fetchAverageDeckSpells.mockResolvedValue({
+      names: ['Skullclamp', 'Goblin Chieftain', 'Fringe Goblin'],
+      page: 'base',
+      numDecks: 4418,
+    });
+    const state = stateAt(0);
+    state.takeDemoted = new Set(['Fringe Goblin']);
+    const result = await dialSeedPhase(state, ctx);
+    expect(seeded(state).sort()).toEqual(['Goblin Chieftain', 'Skullclamp']);
+    const all = result.describe!((n) => n !== 'Fringe Goblin');
+    expect(all).toBe(
+      "Started from EDHREC's average deck for Krenko, Mob Boss. 2 of its 3 spells are in this one. Another take swapped out 1."
+    );
+    const lost = result.describe!((n) => n === 'Skullclamp');
+    expect(lost).toMatch(/Another take swapped out 1\. The others hit your settings/);
+  });
+
   it('Leaning staples seats only cards in over half of decks', async () => {
     fetchAverageDeckSpells.mockResolvedValue({
       names: ['Skullclamp', 'Goblin Chieftain', 'Fringe Goblin'],

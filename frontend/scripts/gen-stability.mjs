@@ -46,6 +46,8 @@ export const RUNS = {
   targeted: 'add:Anticipate@36@instants',
   shuffle: 'shuffle:11',
   seed: 'seed:7',
+  // Another take (E1116): every deck is a take on its own unperturbed build
+  demote: 'demote',
 };
 
 const TEST = 'src/deck-builder/services/deckBuilder/deckGenerator.live.test.ts';

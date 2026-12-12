@@ -2218,7 +2218,10 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       // A take's demoted cards (E1116) widen the window, so they take no
       // other candidate's place in the fetch.
       const plus = (l: EDHRECCard[]) =>
-        l.filter((c) => anotherTake.isDemoted(state, c.name)).length;
+        anotherTake.demotedCount(
+          state,
+          l.map((c) => c.name)
+        );
       // First, add ALL typed cards (these are confirmed to be the right type by EDHREC)
       const typedCards = candidates.filter((c) => c.primary_type !== 'Unknown');
       for (const card of typedCards.slice(0, Math.max(target * 3 + 15, 35) + plus(typedCards))) {
@@ -3275,10 +3278,11 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
 
       const capped =
         [maxCardPrice, maxRarity, maxCmc].some((c) => c !== null) || arenaOnly || ownedOnlyBuild;
+      const fillNames = remainingEdhrecCards.map((c) => c.name);
       const fillCardMap = await fetchPassingWindows(
-        remainingEdhrecCards.map((c) => c.name),
+        fillNames,
         capped ? shortage : 0,
-        shortage * 3,
+        shortage * 3 + anotherTake.demotedCount(state, fillNames),
         windowFetcher(preferredSet, arenaOnly, scryfallQuery),
         (card) =>
           fitsSpellSlot(card) &&
@@ -3323,8 +3327,9 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       }[] = [];
 
       let filled = 0;
-      // Fetched in rate order; a take's demoted cards are tried last (E1116).
-      for (const edhrecCard of [...remainingEdhrecCards].sort(anotherTake.takeLast(state))) {
+      // Fetched in rate order; a take's demoted cards are tried last in every pass (E1116).
+      const fillOrder = [...remainingEdhrecCards].sort(anotherTake.takeLast(state));
+      for (const edhrecCard of fillOrder) {
         if (filled >= shortage) break;
 
         const scryfallCard = fillCardMap.get(edhrecCard.name);
@@ -3389,7 +3394,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
 
       // If we still have shortage after type-respecting fill, do a second pass without type filter
       if (filled < shortage) {
-        for (const edhrecCard of remainingEdhrecCards) {
+        for (const edhrecCard of fillOrder) {
           if (filled >= shortage) break;
           if (usedNames.has(edhrecCard.name)) continue;
 
@@ -3437,11 +3442,13 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       // least-over-target cap-skipped candidates (every other gate above
       // already applied when they were first considered).
       if (filled < shortage && capSkipped.length > 0) {
-        capSkipped.sort(
-          (a, b) =>
-            roleCapOverage(a.scryfallCard, roleTargets, currentRoleCounts) -
-            roleCapOverage(b.scryfallCard, roleTargets, currentRoleCounts)
-        );
+        capSkipped
+          .sort(
+            (a, b) =>
+              roleCapOverage(a.scryfallCard, roleTargets, currentRoleCounts) -
+              roleCapOverage(b.scryfallCard, roleTargets, currentRoleCounts)
+          )
+          .sort(anotherTake.takeLast(state, (c) => c.edhrecCard.name));
         let admitted = 0;
         for (const { edhrecCard, scryfallCard } of capSkipped) {
           if (filled >= shortage) break;
@@ -4943,6 +4950,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     categories,
     stats,
     usedThemes,
+    ...(state.takeOwn.length > 0 && { takeDemoted: state.takeOwn }),
     ...themeFidelity,
     gapAnalysis: finalGaps,
     packagePicks: liftPicks?.packagePicks,

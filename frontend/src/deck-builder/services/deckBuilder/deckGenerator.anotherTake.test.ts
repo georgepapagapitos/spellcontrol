@@ -8,7 +8,10 @@
 // The identity pins at the top were recorded on main before Another take
 // existed: with no take asked for, the generator must build the same deck.
 import { createHash } from 'node:crypto';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, it, expect, vi, beforeEach, beforeAll, afterEach } from 'vitest';
 import type {
   EDHRECCard,
   EDHRECCombo,
@@ -26,13 +29,17 @@ import {
   mkSC,
 } from './__fixtures__/settings-universe';
 import comboFixture from './__fixtures__/combo-seeding.fixture.json';
-import { demotedCards } from './deckGeneration/anotherTake';
+import { TAKE_SIZE, demotedCards } from './deckGeneration/anotherTake';
 import { STAPLE_ROCK_NAMES } from './deckGeneration/phaseStapleManaRocks';
 
 /** Which fixture universe the mocks serve; set per describe. */
 const universe = vi.hoisted(() => ({
   combos: [] as EDHRECCombo[],
   extra: [] as { list: string; row: EDHRECCard }[],
+  /** How many "Alt" twins each sub-staple card has (see withAlts). */
+  alts: 1,
+  /** Real tagger roles (the shipped snapshot cut to Talrand's cards) instead of none. */
+  realRoles: false,
 }));
 
 vi.mock('@/deck-builder/services/edhrec/client', async (orig) => ({
@@ -76,8 +83,8 @@ vi.mock('@/deck-builder/services/tagger/client', async (orig) => {
   return {
     ...actual,
     loadTaggerData: vi.fn(async () => {}),
-    hasTaggerData: vi.fn(() => false),
-    getCardRole: vi.fn(() => null),
+    hasTaggerData: vi.fn(() => universe.realRoles),
+    getCardRole: vi.fn((name: string) => (universe.realRoles ? actual.getCardRole(name) : null)),
     getCardSubtype: vi.fn(() => null),
     isTapland: vi.fn(() => false),
     isProtectionPiece: vi.fn(() => false),
@@ -114,14 +121,24 @@ const withAlts = (list: EDHRECCard[]): EDHRECCard[] =>
   list.flatMap((c) => {
     const row = rescale(c);
     if (row.inclusion >= 40) return [row];
-    const name = `${c.name} Alt`;
-    ALT.set(name, {
-      ...POOL.scMap.get(c.name)!,
-      id: `id-${name}`,
-      oracle_id: `oracle-${name}`,
-      name,
-    });
-    return [row, { ...row, name, sanitized: name, inclusion: Math.max(1, row.inclusion - 2) }];
+    return [
+      row,
+      ...Array.from({ length: universe.alts }, (_, i) => {
+        const name = `${c.name} Alt${i > 0 ? ` ${i + 1}` : ''}`;
+        ALT.set(name, {
+          ...POOL.scMap.get(c.name)!,
+          id: `id-${name}`,
+          oracle_id: `oracle-${name}`,
+          name,
+        });
+        return {
+          ...row,
+          name,
+          sanitized: name,
+          inclusion: Math.max(1, row.inclusion - 2 * (i + 1)),
+        };
+      }),
+    ];
   });
 
 /** Talrand's real rows (name, rate, list) as cards of this universe's color. */
@@ -167,7 +184,8 @@ function page(): EDHRECCommanderData {
     },
   };
 }
-function useUniverse(name: 'settings' | 'talrand') {
+function useUniverse(name: 'settings' | 'talrand', alts = 1) {
+  universe.alts = alts;
   universe.extra = name === 'talrand' ? TALRAND_ROWS : [];
   universe.combos = name === 'talrand' ? TALRAND_COMBOS : [];
 }
@@ -231,10 +249,17 @@ const lastBuildOf = (deck: Deck) =>
 const inclusionOf = (name: string) =>
   page().cardlists.allNonLand.find((c) => c.name === name)?.inclusion;
 /** The take's demotion, worked out from the rule (anotherTake.ts's demotedCards). */
-const expectedDemoted = (lastBuild: string[], kept: string[] = []) =>
+const expectedDemoted = (
+  lastBuild: string[],
+  kept: string[] = [],
+  earlier: string[] = [],
+  size?: number
+) =>
   new Set(
     demotedCards({
       lastBuild,
+      earlier,
+      size,
       kept: [...kept, ...STAPLE_ROCK_NAMES],
       commanders: ['Test Commander'],
       inclusionOf,
@@ -261,13 +286,22 @@ async function takeOf(first: Deck, settings: Settings, extra: Partial<Generation
 function expectTakeRules(first: Deck, take: Deck, kept: string[] = []) {
   const last = lastBuildOf(first);
   const demoted = expectedDemoted(last, kept);
+  // What a take may move at all: the flexible picks, demoted or not (a
+  // replacement can cost a curve slot another flexible pick held).
+  const flexible = expectedDemoted(last, kept, [], Infinity);
   const inTake = new Set(names(take));
-  // Every card that left was demoted: staples, locks, build-around cards,
-  // lands and whole combos stay.
+  // Staples, locks, build-around cards, lands and whole combos stay. Under a
+  // deck budget one staple may give way: the take demotes the cheap cards the
+  // budget pass picked, so its own picks cost more (seen: owned-only at $150).
+  const staples = last.filter((n) => (inclusionOf(n) ?? 0) >= 40);
+  const lostStaples = staples.filter((n) => !inTake.has(n));
+  expect(lostStaples.length).toBeLessThanOrEqual(take.budgetNote ? 1 : 0);
   const left = last.filter((n) => !inTake.has(n));
   expect(left.length).toBeGreaterThan(0); // a take is never silently the same deck
-  for (const n of left) expect(demoted, `${n} left but was not demoted`).toContain(n);
-  for (const n of last.filter((n) => (inclusionOf(n) ?? 0) >= 40)) expect(inTake).toContain(n);
+  for (const n of left.filter((n) => !lostStaples.includes(n)))
+    expect(flexible, `${n} left but is not a flexible pick`).toContain(n);
+  // The take is what moves: at most a few cards past it.
+  expect(left.length).toBeLessThanOrEqual(demoted.size + 5);
   for (const n of kept) expect(inTake).toContain(n);
   // Same shape: size and land count.
   expect(names(take)).toHaveLength(names(first).length);
@@ -316,6 +350,92 @@ describe('Another take: a different deck at the same settings', () => {
   });
 });
 
+/** Takes in a row, each carrying the ones behind it as the saved deck does. */
+async function takesInARow(n: number, settings: Settings, extra: Partial<GenerationContext>) {
+  const decks = [await generateDeck(ctx(settings, extra))];
+  let takes: string[][] = [];
+  for (let i = 0; i < n; i++) {
+    const prev = decks[decks.length - 1];
+    const tempEarlierTakes = takes.length > 0 ? { settings: 'same', takes } : undefined;
+    const next = await generateDeck(
+      ctx({ ...settings, tempDemotedCards: lastBuildOf(prev), tempEarlierTakes }, extra)
+    );
+    expect(next.takeDemoted?.length ?? 0).toBeLessThanOrEqual(TAKE_SIZE);
+    takes = [...takes, next.takeDemoted ?? []].slice(-3);
+    decks.push(next);
+  }
+  return decks;
+}
+/** Nonland cards of `a` that `b` does not hold. */
+const moved = (a: Deck, b: Deck) => {
+  const inB = new Set(lastBuildOf(b));
+  return lastBuildOf(a).filter((n) => !inB.has(n)).length;
+};
+
+describe('Another take: takes in a row', () => {
+  // Three twins per flexible card: a page deep enough for three takes, as a
+  // real one is. With one twin a third take has nothing new left to seat.
+  beforeEach(() => useUniverse('settings', 3));
+  // A take changes 15 to 25 cards; each one differs from every build before it
+  // by at least MIN, so takes never swing back and forth.
+  const MIN = 15;
+  it.each([
+    ['default settings', {}, {}],
+    ['bracket 3 on the Staples end of the dial', { targetBracket: 3, brewLevel: 0 }, {}],
+  ] as Array<[string, Settings, Partial<GenerationContext>]>)('%s', async (_l, settings, extra) => {
+    const [a, b, c, d] = await takesInARow(3, settings, extra);
+    for (const [from, to] of [
+      [a, b],
+      [b, c],
+      [c, d],
+    ]) {
+      expect(moved(from, to)).toBeGreaterThanOrEqual(MIN);
+      expect(moved(from, to)).toBeLessThanOrEqual(25);
+      expect(names(to)).toHaveLength(names(a).length);
+    }
+    // Take 2 differs from both builds before it, take 3 from all three.
+    expect(moved(a, c)).toBeGreaterThanOrEqual(MIN);
+    for (const before of [a, b, c]) expect(moved(before, d)).toBeGreaterThanOrEqual(MIN);
+  });
+
+  it('a $5 card cap runs the creature pool dry by the third take: it returns earlier picks, never the last build', async () => {
+    // Under the cap there are too few creatures left for three takes in a row.
+    // The third take still differs from the two builds before it, and what
+    // comes back is the first build's: an earlier take's cards are tried last,
+    // not banned.
+    const [a, b, c, d] = await takesInARow(3, { brewLevel: 1, maxCardPrice: 5 }, {});
+    for (const [from, to] of [
+      [a, b],
+      [b, c],
+      [c, d],
+    ])
+      expect(moved(from, to)).toBeGreaterThanOrEqual(MIN);
+    expect(moved(a, c)).toBeGreaterThanOrEqual(MIN);
+    expect(moved(b, d)).toBeGreaterThanOrEqual(MIN);
+    expect(names(d)).toHaveLength(names(a).length);
+    const first = new Set(b.takeDemoted);
+    expect(lastBuildOf(d).filter((n) => first.has(n)).length).toBeGreaterThan(0);
+  });
+
+  it('an earlier take only orders: when the pool runs dry its cards come back, and the deck stays whole', async () => {
+    // The collection is the first build's cards and nothing else, so the
+    // second take has only earlier picks to fill with.
+    const first = await generateDeck(ctx({ collectionMode: true }, { collectionNames: OWNED }));
+    const extra = { collectionNames: new Set(lastBuildOf(first)) };
+    const settings = { collectionMode: true };
+    clearGenerationCache();
+    const [a, b, c] = await takesInARow(2, settings, extra);
+    for (const take of [b, c]) {
+      expect(names(take)).toHaveLength(names(a).length);
+      expect(landCount(take)).toBe(landCount(a));
+    }
+    const earlier = new Set(b.takeDemoted);
+    expect(earlier.size).toBeGreaterThan(0);
+    expect(lastBuildOf(c).filter((n) => earlier.has(n)).length).toBeGreaterThan(0);
+    expect(JSON.stringify(c)).not.toMatch(/was cut earlier|you banned|your ban list/i);
+  });
+});
+
 describe('Another take: demoted is a last resort, not a ban', () => {
   it('an owned-only build whose collection is its last build seats the demoted cards again', async () => {
     // The collection holds exactly the last build's cards: every flexible slot
@@ -347,6 +467,51 @@ describe('Another take: demoted is a last resort, not a ban', () => {
     const left = lastBuildOf(first).filter((n) => !names(take).includes(n));
     for (const n of left) expect(demoted).toContain(n);
   });
+});
+
+describe('Another take with real tagger roles (Talrand rows)', () => {
+  beforeAll(async () => {
+    const tags = JSON.parse(
+      readFileSync(
+        join(
+          dirname(fileURLToPath(import.meta.url)),
+          'deckObjective/__fixtures__/talrand-tagger-tags.fixture.json'
+        ),
+        'utf8'
+      )
+    );
+    vi.stubGlobal('fetch', async () => ({ ok: true, status: 200, json: async () => tags }));
+    const real = await vi.importActual<typeof import('@/deck-builder/services/tagger/client')>(
+      '@/deck-builder/services/tagger/client'
+    );
+    if (!(await real.loadTaggerData())) throw new Error('tagger data failed to load');
+    vi.unstubAllGlobals();
+  });
+  beforeEach(() => {
+    useUniverse('talrand');
+    universe.realRoles = true;
+  });
+  afterEach(() => {
+    universe.realRoles = false;
+  });
+
+  it.each([0, 0.5, 1])(
+    'a take keeps every role floor the first build met, dial %s',
+    async (brewLevel) => {
+      const settings = { brewLevel };
+      const first = await generateDeck(ctx(settings));
+      const take = await takeOf(first, settings, {});
+      expectTakeRules(first, take);
+      const targets = first.roleTargets ?? {};
+      expect(Object.keys(targets).length).toBeGreaterThan(0);
+      // The roles are real: Talrand's removal and card draw are tagged.
+      expect(first.roleCounts?.removal ?? 0).toBeGreaterThan(0);
+      for (const [role, target] of Object.entries(targets)) {
+        const met = Math.min(first.roleCounts?.[role] ?? 0, target);
+        expect(take.roleCounts?.[role] ?? 0, role).toBeGreaterThanOrEqual(met);
+      }
+    }
+  );
 });
 
 describe('Another take with real combos (Talrand rows)', () => {

@@ -17,6 +17,31 @@ export interface GeneratedList {
    *  can't show up as missing from `cards`; recording them is what lets a cut
    *  survive any number of regenerates. */
   cut?: string[];
+  /** Another take (E1116): what the recent takes behind this build demoted,
+   *  oldest first, and the settings they were built at (lib/deck/another-take). */
+  takes?: { settings: string; takes: string[][] };
+}
+
+/**
+ * The settings a Regenerate replays to rebuild like-for-like. Leaves out the
+ * one-shot temp lists and the app-wide preferences (display currency, saved
+ * ban lists, applied user lists): those live in their own stores, and a
+ * Regenerate must not roll them back to whatever they were at build time.
+ */
+export function regenerateSettings(c: Customization): Partial<Customization> {
+  const {
+    tempBannedCards: _tempBans,
+    tempMustIncludeCards: _tempIncludes,
+    tempDemotedCards: _tempDemoted,
+    tempEarlierTakes: _earlierTakes,
+    currency: _currency,
+    bannedCards: _bans,
+    banLists: _banLists,
+    appliedExcludeLists: _excludeLists,
+    appliedIncludeLists: _includeLists,
+    ...settings
+  } = c;
+  return settings;
 }
 
 /** What the player did to the list since it was generated. */

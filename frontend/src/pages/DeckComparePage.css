@@ -86,7 +86,7 @@
    a long deck name is wider than a phone. */
 .deck-compare-take .btn {
   white-space: normal;
-  height: auto;
+  overflow-wrap: anywhere;
   max-width: 100%;
 }
 

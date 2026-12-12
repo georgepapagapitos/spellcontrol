@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { Deck } from '@/store/decks';
-import { lastBuildNames } from './another-take';
+import {
+  TAKE_HISTORY,
+  earlierTakes,
+  lastBuildNames,
+  liveEarlierTakes,
+  nextTakes,
+  takeSettingsKey,
+} from './another-take';
 import { regenerateState } from './regenerate-prefill';
 import { regenerateSettings } from './save-generated-deck';
-import type { Customization } from '@/deck-builder/types';
+import type { Customization, GeneratedDeck } from '@/deck-builder/types';
 
 const card = (name: string, type_line: string) => ({ card: { name, type_line } });
 
@@ -75,5 +82,64 @@ describe('lastBuildNames', () => {
       tempMustIncludeCards: [],
     } as unknown as Customization);
     expect(saved).not.toHaveProperty('tempDemotedCards');
+    expect(regenerateSettings({ tempEarlierTakes: { settings: '', takes: [] } } as never)).toEqual(
+      {}
+    );
+  });
+});
+
+describe('the takes behind a build (E1116)', () => {
+  const settings = {
+    brewLevel: 1,
+    deckBudget: 75,
+    maxCardPrice: undefined,
+  } as unknown as Customization;
+  const key = takeSettingsKey(settings);
+  const taking = (over: Partial<Customization> = {}) =>
+    ({ ...settings, tempDemotedCards: ['Skullclamp'], ...over }) as Customization;
+  const generated = (takeDemoted?: string[]) => ({ takeDemoted }) as GeneratedDeck;
+
+  it('reads the settings, not their order, an undefined field or a temp list', () => {
+    const reordered = { maxCardPrice: undefined, deckBudget: 75, brewLevel: 1 } as never;
+    expect(takeSettingsKey(reordered)).toBe(key);
+    expect(takeSettingsKey(taking())).toBe(key);
+    expect(takeSettingsKey({ ...settings, brewLevel: 0 })).not.toBe(key);
+  });
+
+  it('carries the last TAKE_HISTORY takes, this one last', () => {
+    const history = { settings: key, takes: [['A'], ['B'], ['C']] };
+    expect(nextTakes(taking({ tempEarlierTakes: history }), generated(['D']))).toEqual({
+      settings: key,
+      takes: [['A'], ['B'], ['C'], ['D']].slice(-TAKE_HISTORY),
+    });
+  });
+
+  it('starts over after a plain build, and drops a history from other settings', () => {
+    const history = { settings: key, takes: [['A']] };
+    expect(nextTakes(taking({ tempDemotedCards: [] }), generated())).toBeUndefined();
+    const moved = taking({ brewLevel: 0, tempEarlierTakes: history });
+    expect(liveEarlierTakes(moved)).toBeUndefined();
+    expect(nextTakes(moved, generated(['D']))?.takes).toEqual([['D']]);
+    // Not a take at all: the history is not read.
+    expect(liveEarlierTakes(taking({ tempDemotedCards: [], tempEarlierTakes: history }))).toBe(
+      undefined
+    );
+  });
+
+  it('rides the regenerate state for the commander it was built for only', () => {
+    const takes = { settings: key, takes: [['Goblin Lackey']] };
+    const built = deck([card('Skullclamp', 'Artifact')], ['Skullclamp']);
+    const withTakes = {
+      ...built,
+      generationContext: {
+        ...built.generationContext,
+        generatedList: { ...built.generationContext!.generatedList!, takes },
+      },
+    } as Deck;
+    expect(earlierTakes(withTakes)).toEqual(takes);
+    expect(regenerateState(withTakes, { anotherTake: true }).prefill.earlierTakes).toEqual(takes);
+    expect(earlierTakes(built)).toBeUndefined();
+    const swapped = { ...withTakes, commander: { name: 'Purphoros, God of the Forge' } } as Deck;
+    expect(earlierTakes(swapped)).toBeUndefined();
   });
 });
