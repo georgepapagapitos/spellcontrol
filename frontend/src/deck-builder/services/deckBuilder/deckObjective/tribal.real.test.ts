@@ -2,11 +2,13 @@
 //
 // E1139: the synergy term's creature-type resource is read by tribe, on real
 // decks (the gate2 panel finals for Krenko, Mob Boss and Lathril, Blade of the
-// Elves) and real Scryfall records (tribal.fixture.json). Before, any card
+// Elves) and real Scryfall records (tribal.fixture.json). On main any card
 // that says "choose a creature type" fed the commander's typal payoff (Banner
-// of Kinship and Patchwork Banner each earned ~0.195 as "feeds Krenko"), the
-// deck's ~30 Goblins fed nothing, and the search took Banner of Kinship over
-// Coat of Arms on synergy.
+// of Kinship earned ~0.195 as "feeds Krenko"), the deck's Goblins fed nothing,
+// and the search took Banner of Kinship over Coat of Arms on synergy. These
+// pin the weights, not only the notes: a tribe's supply is its members, its
+// payoffs are fed on a saturating curve, and a chooser in a deck without a
+// tribe is worth nothing.
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,54 +50,136 @@ const swapped = (deck: ObjectiveDeck, out: string, inn: string): ObjectiveDeck =
   cards[i] = rec(inn);
   return { commanders: deck.commanders, cards };
 };
+const plus = (deck: ObjectiveDeck, ...names: string[]): ObjectiveDeck => ({
+  commanders: deck.commanders,
+  cards: [...deck.cards, ...names.map(rec)],
+});
+const minus = (deck: ObjectiveDeck, name: string): ObjectiveDeck => {
+  const i = deck.cards.findIndex((c) => c.name === name);
+  if (i < 0) throw new Error(`${name} is not in the deck`);
+  return { commanders: deck.commanders, cards: deck.cards.filter((_, j) => j !== i) };
+};
 
+// Meren's baseline (no typal cards) on main at 25407a0a3.
 const MEREN_MAIN = 4.3306196609283;
 const KRENKO = 'Krenko, Mob Boss';
 const LATHRIL = 'Lathril, Blade of the Elves';
 const MOROPHON = 'Morophon, the Boundless';
+const CHOOSERS = ['Banner of Kinship', 'Patchwork Banner', 'Three Tree City', 'Path of Ancestry'];
 const ctx = merenCtx();
+const syn = (deck: ObjectiveDeck) => synergyTerm(deck, ctx).value;
+const commanderValue = (deck: ObjectiveDeck, payer: string) =>
+  synergyTerm(deck, ctx)
+    .cards.filter((c) => c.note === `feeds ${payer}'s creature-type payoff`)
+    .reduce((s, c) => s + c.value, 0);
 const feedersOf = (deck: ObjectiveDeck, payer: string) =>
   synergyTerm(deck, ctx)
     .cards.filter((c) => c.note === `feeds ${payer}'s creature-type payoff`)
     .map((c) => c.name);
+const subtypes = (c: ScryfallCard) => {
+  const [types, subs = ''] = (c.card_faces?.[0]?.type_line ?? c.type_line ?? '').split(/\s[—–]\s/);
+  return /\b(?:Creature|Kindred)\b/.test(types) ? subs.split(' ') : [];
+};
+const changeling = (c: ScryfallCard) => (c.keywords ?? []).includes('Changeling');
+const tribal = (c: ScryfallCard) => {
+  const cs = classifyCard(c);
+  return {
+    payoff: cs.payoffs.find((r) => r.axis === 'tribal')?.reason,
+    producer: cs.producers.find((r) => r.axis === 'tribal')?.reason,
+  };
+};
 const isOrFinds = (name: string, type: string) => {
   const c = rec(name);
-  const [types, subtypes = ''] = (c.card_faces?.[0]?.type_line ?? c.type_line ?? '').split(
-    /\s[—–]\s/
+  const { producer } = tribal(c);
+  return (
+    subtypes(c).includes(type) ||
+    changeling(c) ||
+    (!!producer && producer.startsWith('finds ') && typalReasonType(producer) === type)
   );
-  const member =
-    /\b(?:Creature|Kindred)\b/.test(types) &&
-    (subtypes.split(' ').includes(type) || (c.keywords ?? []).includes('Changeling'));
-  // Or a card that finds the tribe (Gilt-Leaf Palace reveals an Elf card).
-  const finds = classifyCard(c).producers.some(
-    (p) =>
-      p.axis === 'tribal' && p.reason.startsWith('finds ') && typalReasonType(p.reason) === type
-  );
-  return member || finds;
 };
-const CHOOSERS = ['Banner of Kinship', 'Patchwork Banner', 'Three Tree City', 'Path of Ancestry'];
-
-describe('a commander that names its tribe is fed by the tribe, not by type choosers', () => {
-  // Main's final Krenko deck holds Coat of Arms and Patchwork Banner; the
-  // contested build had Banner of Kinship in Coat of Arms's seat.
-  const withCoat = deckOf(KRENKO, FIX.krenko.cards);
-  const withBanner = swapped(withCoat, 'Coat of Arms', 'Banner of Kinship');
-
-  it("Krenko's Goblins feed it; Banner of Kinship and Patchwork Banner do not", () => {
-    const fed = feedersOf(withBanner, KRENKO);
-    expect(fed).not.toContain('Banner of Kinship');
-    expect(fed).not.toContain('Patchwork Banner');
-    expect(fed.length).toBeGreaterThanOrEqual(20);
-    expect(fed.filter((n) => !isOrFinds(n, 'Goblin'))).toEqual([]);
-    expect(synergyTerm(withBanner, ctx).summary).toMatch(
-      /Krenko, Mob Boss pays off creature-type \(Goblin, /
-    );
+/** Distinct deck cards of `type` that carry no tribal reading at all. */
+const plainMembers = (names: readonly string[], type: string) =>
+  [...new Set(names)].filter((n) => {
+    const c = rec(n);
+    const t = tribal(c);
+    return subtypes(c).includes(type) && !changeling(c) && !t.payoff && !t.producer;
   });
 
-  it('Coat of Arms scores at least what Banner of Kinship does in the same seat', () => {
-    expect(synergyTerm(withCoat, ctx).value).toBeGreaterThanOrEqual(
-      synergyTerm(withBanner, ctx).value
+describe('Krenko: the Goblins feed it, on a saturating curve', () => {
+  // Main's final Krenko deck holds Coat of Arms, Patchwork Banner and Three
+  // Tree City; the contested build had Banner of Kinship in Coat of Arms's seat.
+  const withCoat = deckOf(KRENKO, FIX.krenko.cards);
+  const withBanner = swapped(withCoat, 'Coat of Arms', 'Banner of Kinship');
+  const plain = plainMembers(FIX.krenko.cards, 'Goblin');
+
+  it('lists Goblins (and Goblin finders) as its feeders and no type chooser', () => {
+    const fed = feedersOf(withBanner, KRENKO);
+    for (const c of CHOOSERS) expect(fed).not.toContain(c);
+    expect(fed.length).toBeGreaterThanOrEqual(25);
+    expect(fed.filter((n) => !isOrFinds(n, 'Goblin'))).toEqual([]);
+  });
+
+  it('counts members, not payoffs: three more choosers leave Krenko fed exactly as before', () => {
+    const more = plus(withCoat, 'Banner of Kinship', "Herald's Horn", 'Kindred Discovery');
+    expect(commanderValue(more, KRENKO)).toBeCloseTo(commanderValue(withCoat, KRENKO), 12);
+  });
+
+  it('saturates: thirty Goblins feed Krenko under 2, a handful feeds it far less, two almost nothing', () => {
+    const full = commanderValue(withCoat, KRENKO);
+    const nonPlain = withCoat.cards.filter((c) => !plain.includes(c.name)).map((c) => c.name);
+    // Strip every Goblin but `keep` of them (Mountains in their seats).
+    const goblins = withCoat.cards.filter((c) => isOrFinds(c.name, 'Goblin')).map((c) => c.name);
+    const keepOnly = (keep: number) => {
+      let left = keep;
+      return deckOf(
+        KRENKO,
+        withCoat.cards.map((c) => (goblins.includes(c.name) && left-- <= 0 ? 'Mountain' : c.name))
+      );
+    };
+    const eight = commanderValue(keepOnly(8), KRENKO);
+    const two = commanderValue(keepOnly(2), KRENKO);
+    expect(nonPlain.length).toBeGreaterThan(0);
+    expect(full).toBeGreaterThan(1.5);
+    expect(full).toBeLessThan(1.9);
+    // Linear in members would make this ratio ~4; saturation keeps it under 3.
+    expect(full / eight).toBeLessThan(3);
+    expect(two).toBeLessThan(0.1);
+  });
+
+  it('a plain Goblin feeds a real amount, under two thirds of what one of its lords adds', () => {
+    // Main: 0 for every plain Goblin. The first version: 0.026 for Goblin
+    // King (the shared 0.85 ladder ate it). Now a Goblin sits near a sacrifice
+    // outlet's worth and a lord near Impact Tremors's.
+    // Goblins with no other synergy reading (Goblin Sharpshooter also untaps
+    // on deaths, so its delta is not the tribe's alone).
+    const notes = synergyTerm(withCoat, ctx).cards;
+    const onlyTribal = plain.filter((g) =>
+      notes.filter((n) => n.name === g).every((n) => n.note.includes('creature-type'))
     );
+    expect(onlyTribal.length).toBeGreaterThan(3);
+    const lord = syn(withCoat) - syn(minus(withCoat, 'Goblin King'));
+    expect(lord).toBeGreaterThan(0.18);
+    expect(lord).toBeLessThan(0.3);
+    for (const g of onlyTribal) {
+      const d = syn(withCoat) - syn(minus(withCoat, g));
+      expect(d, g).toBeGreaterThan(0.05);
+      expect(d, g).toBeLessThan(0.15);
+      expect(d, g).toBeLessThan((lord * 2) / 3);
+    }
+  });
+
+  it("a chooser (Herald's Horn, Kindred Discovery) adds a real amount, never more than a Goblin lord", () => {
+    const lord = syn(withCoat) - syn(minus(withCoat, 'Goblin King'));
+    for (const c of ["Herald's Horn", 'Kindred Discovery']) {
+      const d = syn(plus(withCoat, c)) - syn(withCoat);
+      expect(d, c).toBeGreaterThan(0.05);
+      expect(d, c).toBeLessThan(0.2);
+      expect(d, c).toBeLessThanOrEqual(lord);
+    }
+  });
+
+  it('Coat of Arms ties Banner of Kinship on synergy in the same seat (quality decides between them)', () => {
+    expect(syn(withCoat)).toBeCloseTo(syn(withBanner), 9);
   });
 
   it('every creature-type note it writes passes reason truth', () => {
@@ -107,38 +191,144 @@ describe('a commander that names its tribe is fed by the tribe, not by type choo
       expect(reasonProblem({ ...n, term: 'synergy' }, withBanner, ctx), n.note).toBeNull();
     }
   });
+
+  it('reason truth rejects a chooser or a non-Goblin named as a feeder', () => {
+    const claim = (name: string, note: string) =>
+      reasonProblem({ name, value: 0.1, note, term: 'synergy' }, withBanner, ctx);
+    expect(claim('Banner of Kinship', `feeds ${KRENKO}'s creature-type payoff`)).toMatch(
+      /is no Goblin/
+    );
+    expect(
+      claim('Goblin King', 'pays off creature-type (payoff 1 of 2), fed by Sol Ring, Goblin Lackey')
+    ).toMatch(/Sol Ring is no Goblin/);
+  });
 });
 
 describe('the same rule for an Elf commander', () => {
   const deck = deckOf(LATHRIL, FIX.lathril.cards);
 
-  it("Lathril's Elves feed it; Banner of Kinship, Three Tree City and Path of Ancestry do not", () => {
+  it("Lathril's Elves feed it; the type choosers and Gilt-Leaf Palace do not", () => {
     const fed = feedersOf(deck, LATHRIL);
-    for (const c of CHOOSERS) expect(fed).not.toContain(c);
-    expect(fed.length).toBeGreaterThanOrEqual(20);
+    for (const c of [...CHOOSERS, 'Gilt-Leaf Palace']) expect(fed).not.toContain(c);
+    expect(fed.length).toBeGreaterThanOrEqual(25);
     expect(fed.filter((n) => !isOrFinds(n, 'Elf'))).toEqual([]);
+  });
+
+  it('Gilt-Leaf Palace reveals an Elf from hand: it finds nothing', () => {
+    expect(tribal(rec('Gilt-Leaf Palace')).producer).toBeUndefined();
   });
 });
 
-describe('a commander that chooses its type is fed by the deck’s dominant tribe', () => {
-  // Morophon at the head of Lathril's 99: the chosen type is the deck's Elves.
-  const deck = deckOf(MOROPHON, FIX.lathril.cards);
-
-  it('reads Elf, and Elves feed Morophon while the type choosers do not', () => {
+describe('a payoff that names no tribe reads the tribe with the most members', () => {
+  it('Morophon at the head of Lathril’s 99 reads Elf, and Elves feed it', () => {
+    const deck = deckOf(MOROPHON, FIX.lathril.cards);
     expect(synergyTerm(deck, ctx).summary).toMatch(
       /Morophon, the Boundless pays off creature-type \(Elf, /
     );
     const fed = feedersOf(deck, MOROPHON);
     for (const c of CHOOSERS) expect(fed).not.toContain(c);
-    expect(fed.length).toBeGreaterThanOrEqual(20);
     expect(fed.filter((n) => !isOrFinds(n, 'Elf'))).toEqual([]);
+  });
+
+  // Fourteen Goblins against fourteen Elves under Morophon (a changeling, so
+  // it counts for both). A tie goes to the tribe a payoff names, then to the
+  // alphabet.
+  const goblins = [
+    'Goblin King',
+    ...plainMembers(FIX.krenko.cards, 'Goblin').filter((n) => n !== 'Goblin King'),
+  ].slice(0, 14);
+  const elves = [...new Set(FIX.lathril.cards)]
+    .filter((n) => {
+      const c = rec(n);
+      const t = tribal(c);
+      return (
+        subtypes(c).includes('Elf') &&
+        !changeling(c) &&
+        !(t.payoff && typalReasonType(t.payoff) === 'Elf') &&
+        !t.producer
+      );
+    })
+    .slice(0, 14);
+  const tied = (elfNames: string[]) =>
+    deckOf(MOROPHON, [...goblins, ...elfNames, ...Array(40).fill('Forest')]);
+
+  it('a tie goes to the named tribe', () => {
+    expect(goblins).toHaveLength(14);
+    expect(elves).toHaveLength(14);
+    expect(synergyTerm(tied(elves), ctx).summary).toMatch(/Morophon.*\(Goblin, /);
+  });
+
+  it('with both tribes named, the alphabet breaks the tie', () => {
+    const named = [...elves.slice(0, 13), 'Elvish Archdruid'];
+    expect(synergyTerm(tied(named), ctx).summary).toMatch(/Morophon.*\(Elf, /);
+  });
+
+  it('members outrank a name: fourteen plain Goblins beat two Elves under an Elf lord', () => {
+    const plainGoblins = plainMembers(FIX.krenko.cards, 'Goblin').slice(0, 14);
+    expect(plainGoblins).toHaveLength(14);
+    const deck = deckOf(MOROPHON, [
+      ...plainGoblins,
+      'Elvish Archdruid',
+      elves[0],
+      ...Array(40).fill('Forest'),
+    ]);
+    expect(synergyTerm(deck, ctx).summary).toMatch(/Morophon.*\(Goblin, /);
   });
 });
 
-describe('a deck with no typal cards scores as before', () => {
+describe('two tribes in one deck', () => {
+  it('each payoff is fed by its own tribe', () => {
+    const goblins = plainMembers(FIX.krenko.cards, 'Goblin').slice(0, 10);
+    const elves = plainMembers(FIX.lathril.cards, 'Elf').slice(0, 10);
+    const deck = deckOf(MOROPHON, ['Goblin King', 'Elvish Archdruid', ...goblins, ...elves]);
+    const notes = synergyTerm(deck, ctx).cards;
+    const fedBy = (payer: string) => notes.find((c) => c.name === payer)?.names ?? [];
+    expect(fedBy('Goblin King').length).toBeGreaterThanOrEqual(10);
+    expect(fedBy('Goblin King').filter((n) => !isOrFinds(n, 'Goblin'))).toEqual([]);
+    expect(fedBy('Elvish Archdruid').length).toBeGreaterThanOrEqual(10);
+    expect(fedBy('Elvish Archdruid').filter((n) => !isOrFinds(n, 'Elf'))).toEqual([]);
+  });
+});
+
+describe('no tribe, no typal value', () => {
   it("Meren's baseline keeps main's synergy value", () => {
-    // Main's number at 25407a0a3. Re-pin only with a change that means to
-    // move a deck with no creature-type cards.
-    expect(synergyTerm(BASELINE, merenCtx()).value).toBeCloseTo(MEREN_MAIN, 9);
+    expect(syn(BASELINE)).toBeCloseTo(MEREN_MAIN, 9);
+  });
+
+  it('a chooser in Meren adds nothing, and two do not compound', () => {
+    for (const c of [
+      'Path of Ancestry',
+      'Unclaimed Territory',
+      'Secluded Courtyard',
+      'Cavern of Souls',
+      "Herald's Horn",
+      'Kindred Discovery',
+      'Coat of Arms',
+      'Banner of Kinship',
+    ])
+      expect(syn(plus(BASELINE, c)), c).toBeCloseTo(MEREN_MAIN, 9);
+    expect(syn(plus(BASELINE, 'Path of Ancestry', "Herald's Horn"))).toBeCloseTo(MEREN_MAIN, 9);
+    expect(syn(plus(BASELINE, 'Coat of Arms', 'Kindred Discovery', 'Cavern of Souls'))).toBeCloseTo(
+      MEREN_MAIN,
+      9
+    );
+  });
+
+  it('a lone Goblin under one Goblin lord lifts nothing worth naming', () => {
+    const goblin = plainMembers(FIX.krenko.cards, 'Goblin')[0];
+    const deck = plus(BASELINE, 'Goblin King', goblin);
+    expect(syn(deck) - syn(minus(deck, goblin))).toBeLessThan(0.01);
+    expect(syn(deck) - syn(BASELINE)).toBeLessThan(0.02);
+  });
+
+  it('a type setter (Arcane Adaptation, Conspiracy, Xenograft) makes the type, so it is no payoff', () => {
+    for (const c of ['Arcane Adaptation', 'Conspiracy', 'Xenograft'])
+      expect(syn(plus(BASELINE, c)), c).toBeCloseTo(MEREN_MAIN, 9);
+  });
+
+  it('a type setter feeds a Goblin lord as a grant', () => {
+    const deck = plus(BASELINE, 'Goblin King', 'Xenograft');
+    const lord = synergyTerm(deck, ctx).cards.find((c) => c.name === 'Goblin King');
+    expect(lord?.names).toContain('Xenograft');
   });
 });

@@ -17,8 +17,9 @@
  *                  things that die, and every feeder is named.
  *
  *   Creature types are the one resource read by tribe (tribal.ts): a Goblin
- *   payoff is fed by the deck's Goblins, and a card that chooses a type is a
- *   payoff, not a producer (E1139).
+ *   payoff is fed by the deck's Goblins on a member-density curve, with its own
+ *   ladder per tribe, and a card that chooses a type is a payoff, not a
+ *   producer (E1139).
  *
  *   A payoff with nothing feeding it scores 0: that is the loss. Resources
  *   every deck makes ('mana', 'cards') are left out: they'd pay every
@@ -95,7 +96,7 @@ export const synergyTerm: TermFn = (deck, ctx) => {
     }
     for (const [r, conf] of paid) payoffs.push({ name: card.name, r, conf });
   }
-  const tribes = readTribes(all, ctx.factsOf, commanderNames, COMMANDER_FEED);
+  const tribes = readTribes(all, ctx.factsOf);
   for (const p of tribes.payoffs) payoffs.push({ ...p, r: 'creature-type' });
 
   // A payoff that triggers on CASTING a kind of spell ("whenever you cast an
@@ -111,8 +112,7 @@ export const synergyTerm: TermFn = (deck, ctx) => {
     }
     return castKind.get(name)!;
   };
-  const supplyFor = (r: Resource, except: string, tribe: string | undefined) => {
-    if (r === 'creature-type') return tribe ? tribes.feed(tribe, except) : [];
+  const supplyFor = (r: Resource, except: string) => {
     const kind = castKindOf(except);
     return (producers.get(r) ?? []).filter(
       (p) =>
@@ -124,13 +124,19 @@ export const synergyTerm: TermFn = (deck, ctx) => {
   const notes: CardNote[] = [];
   let value = 0;
   // Non-commander payoffs: each card's best-fed resource.
-  const best = new Map<string, { v: number; r: Resource; feeders: string[] }>();
+  const best = new Map<
+    string,
+    { v: number; r: Resource; ladder: string; spread: number; feeders: string[] }
+  >();
   const commanderLines: string[] = [];
   for (const p of payoffs) {
-    const feed = supplyFor(p.r, p.name, p.tribe);
+    // Creature types: fed by the tribe, on the tribe's own curve and ladder.
+    const tribal = p.r === 'creature-type' ? tribes.feed(p.tribe, p.name) : null;
+    const feed = tribal ? tribal.feeders : supplyFor(p.r, p.name);
     const supply = feed.reduce((s, f) => s + f.w, 0);
+    const sat = (k: number) => (tribal ? tribal.fed : expSat(supply, k));
     if (commanderNames.has(p.name)) {
-      const v = COMMANDER_PAYOFF_SCALE * expSat(supply, COMMANDER_K);
+      const v = COMMANDER_PAYOFF_SCALE * sat(COMMANDER_K);
       if (v <= 0) continue;
       value += v;
       const tribe = p.tribe ? `${p.tribe}, ` : '';
@@ -145,31 +151,35 @@ export const synergyTerm: TermFn = (deck, ctx) => {
       }
       continue;
     }
-    const v = PAYOFF_SCALE * p.conf * expSat(supply, PAYOFF_K);
+    const v = PAYOFF_SCALE * p.conf * sat(PAYOFF_K);
     const prev = best.get(p.name);
     if (!prev || v > prev.v) {
       best.set(p.name, {
         v,
         r: p.r,
+        ladder: tribal ? `${p.r}:${p.tribe}` : p.r,
+        spread: tribal ? tribal.spread : 1,
         feeders: [...new Set(feed.map((f) => f.name))],
       });
     }
   }
   let dead = 0;
-  const byResource = new Map<Resource, Array<[string, { v: number; feeders: string[] }]>>();
+  type Fed = { v: number; r: Resource; spread: number; feeders: string[] };
+  const byLadder = new Map<string, Array<[string, Fed]>>();
   for (const [name, b] of best) {
     if (b.v <= 0) {
       dead++;
       continue;
     }
-    let list = byResource.get(b.r);
-    if (!list) byResource.set(b.r, (list = []));
+    let list = byLadder.get(b.ladder);
+    if (!list) byLadder.set(b.ladder, (list = []));
     list.push([name, b]);
   }
-  for (const [r, list] of byResource) {
+  for (const list of byLadder.values()) {
     list.sort(([an, a], [bn, b]) => b.v - a.v || an.localeCompare(bn));
     list.forEach(([name, b], k) => {
-      const v = b.v * PAYOFF_REDUNDANCY ** k;
+      const r = b.r;
+      const v = b.v * PAYOFF_REDUNDANCY ** (k * b.spread);
       value += v;
       notes.push({
         name,

@@ -1,5 +1,5 @@
 {
-  "_source": "E1139: Scryfall records from the LIVE_GEN HTTP cache (2026-12-07); decks are the gate2 default-di panel finals for Krenko, Mob Boss and Lathril, Blade of the Elves (current main, scratchpad e1139/gate2), plus Banner of Kinship, Patchwork Banner, Coat of Arms and Morophon, the Boundless.",
+  "_source": "E1139: Scryfall records from the LIVE_GEN HTTP cache (2026-12-07); decks are the gate2 default-di panel finals for Krenko, Mob Boss and Lathril, Blade of the Elves (current main, scratchpad e1139/gate2), plus Banner of Kinship, Patchwork Banner, Coat of Arms, Morophon, the Boundless, Herald's Horn, Kindred Discovery, Cavern of Souls, Arcane Adaptation, Path of Ancestry, Goblin King and Elvish Archdruid.",
   "krenko": {
     "commander": "Krenko, Mob Boss",
     "cards": [
@@ -250,6 +250,18 @@
       "color_identity": ["G"]
     },
     {
+      "name": "Arcane Adaptation",
+      "oracle_id": "2188c03f-11b6-4651-914a-b4fdd59127e3",
+      "layout": "normal",
+      "type_line": "Enchantment",
+      "mana_cost": "{2}{U}",
+      "oracle_text": "As this enchantment enters, choose a creature type.\nCreatures you control are the chosen type in addition to their other types. The same is true for creature spells you control and creature cards you own that aren't on the battlefield.",
+      "keywords": [],
+      "cmc": 3,
+      "colors": ["U"],
+      "color_identity": ["U"]
+    },
+    {
       "name": "Arcane Signet",
       "oracle_id": "0bc7f093-bef0-4f1a-852c-4b75ebf54838",
       "layout": "normal",
@@ -374,6 +386,20 @@
       "color_identity": ["G"]
     },
     {
+      "cmc": 5.0,
+      "color_identity": ["R"],
+      "colors": ["R"],
+      "keywords": ["Indestructible", "Fight"],
+      "layout": "normal",
+      "mana_cost": "{4}{R}",
+      "name": "Brash Taunter",
+      "oracle_id": "3e41648f-c5a9-4b26-b97e-8176fe5e9c85",
+      "oracle_text": "Indestructible\nWhenever this creature is dealt damage, it deals that much damage to target opponent.\n{2}{R}, {T}: This creature fights another target creature.",
+      "power": "1",
+      "toughness": "1",
+      "type_line": "Creature — Goblin"
+    },
+    {
       "name": "Brightstone Ritual",
       "oracle_id": "08e90e85-4103-4acb-a8a7-e1329b460aa7",
       "layout": "normal",
@@ -410,6 +436,18 @@
       "cmc": 0,
       "colors": [],
       "color_identity": ["R"]
+    },
+    {
+      "name": "Cavern of Souls",
+      "oracle_id": "89ca686a-7c72-4d8f-9290-e89635624a83",
+      "layout": "normal",
+      "type_line": "Land",
+      "mana_cost": "",
+      "oracle_text": "As this land enters, choose a creature type.\n{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type, and that spell can't be countered.",
+      "keywords": [],
+      "cmc": 0,
+      "colors": [],
+      "color_identity": []
     },
     {
       "name": "Champions of the Perfect",
@@ -514,6 +552,18 @@
       "color_identity": ["R"]
     },
     {
+      "cmc": 5.0,
+      "color_identity": ["B"],
+      "colors": ["B"],
+      "keywords": [],
+      "layout": "normal",
+      "mana_cost": "{3}{B}{B}",
+      "name": "Conspiracy",
+      "oracle_id": "775d284d-0884-4ae3-a1b5-2b2a50a895b4",
+      "oracle_text": "As this enchantment enters, choose a creature type.\nCreatures you control are the chosen type. The same is true for creature spells you control and creature cards you own that aren't on the battlefield.",
+      "type_line": "Enchantment"
+    },
+    {
       "name": "Craterhoof Behemoth",
       "oracle_id": "8c52bd39-0586-48ca-b263-17210cf9feb6",
       "layout": "normal",
@@ -526,6 +576,20 @@
       "cmc": 8,
       "colors": ["G"],
       "color_identity": ["G"]
+    },
+    {
+      "cmc": 2.0,
+      "color_identity": ["R"],
+      "colors": ["R"],
+      "keywords": [],
+      "layout": "normal",
+      "mana_cost": "{1}{R}",
+      "name": "Dark-Dweller Oracle",
+      "oracle_id": "17917b7a-2b2b-4a96-a21e-10cd91375660",
+      "oracle_text": "{1}, Sacrifice a creature: Exile the top card of your library. You may play that card this turn. (You still pay its costs. You can play a land this way only if you have an available land play remaining.)",
+      "power": "2",
+      "toughness": "2",
+      "type_line": "Creature — Goblin Shaman"
     },
     {
       "name": "Deathcap Glade",
@@ -1130,6 +1194,18 @@
       "color_identity": []
     },
     {
+      "name": "Herald's Horn",
+      "oracle_id": "c02c5547-b9c9-4b2d-9d12-e87bfba8f2d2",
+      "layout": "normal",
+      "type_line": "Artifact",
+      "mana_cost": "{3}",
+      "oracle_text": "As this artifact enters, choose a creature type.\nCreature spells you cast of the chosen type cost {1} less to cast.\nAt the beginning of your upkeep, look at the top card of your library. If it's a creature card of the chosen type, you may reveal it and put it into your hand.",
+      "keywords": [],
+      "cmc": 3,
+      "colors": [],
+      "color_identity": []
+    },
+    {
       "name": "Heroic Intervention",
       "oracle_id": "24882fa2-3fe9-4c1b-aa3d-0e6488b9db27",
       "layout": "normal",
@@ -1250,6 +1326,30 @@
       "color_identity": ["R"]
     },
     {
+      "name": "Kindred Discovery",
+      "oracle_id": "005ee549-1bf5-478f-bc3f-3e791bd7eecf",
+      "layout": "normal",
+      "type_line": "Enchantment",
+      "mana_cost": "{3}{U}{U}",
+      "oracle_text": "As this enchantment enters, choose a creature type.\nWhenever a creature you control of the chosen type enters or attacks, draw a card.",
+      "keywords": [],
+      "cmc": 5,
+      "colors": ["U"],
+      "color_identity": ["U"]
+    },
+    {
+      "name": "Krenko's Command",
+      "oracle_id": "9cfe86ae-eebe-44aa-a956-4b3e9e621105",
+      "layout": "normal",
+      "type_line": "Sorcery",
+      "mana_cost": "{1}{R}",
+      "oracle_text": "Create two 1/1 red Goblin creature tokens.",
+      "keywords": [],
+      "cmc": 2,
+      "colors": ["R"],
+      "color_identity": ["R"]
+    },
+    {
       "name": "Krenko, Mob Boss",
       "oracle_id": "68418069-f615-40ef-ae0d-764192acae00",
       "layout": "normal",
@@ -1274,18 +1374,6 @@
       "power": "1",
       "toughness": "2",
       "cmc": 3,
-      "colors": ["R"],
-      "color_identity": ["R"]
-    },
-    {
-      "name": "Krenko's Command",
-      "oracle_id": "9cfe86ae-eebe-44aa-a956-4b3e9e621105",
-      "layout": "normal",
-      "type_line": "Sorcery",
-      "mana_cost": "{1}{R}",
-      "oracle_text": "Create two 1/1 red Goblin creature tokens.",
-      "keywords": [],
-      "cmc": 2,
       "colors": ["R"],
       "color_identity": ["R"]
     },
@@ -1762,6 +1850,18 @@
       "color_identity": ["B"]
     },
     {
+      "cmc": 0.0,
+      "color_identity": [],
+      "colors": [],
+      "keywords": [],
+      "layout": "normal",
+      "mana_cost": "",
+      "name": "Secluded Courtyard",
+      "oracle_id": "79ba18fd-f184-43c1-86df-56ee18ce806c",
+      "oracle_text": "As this land enters, choose a creature type.\n{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type or activate an ability of a creature source of the chosen type.",
+      "type_line": "Land"
+    },
+    {
       "name": "Selfless Safewright",
       "oracle_id": "ce19b337-9266-471d-bec3-49eb7f0e62ac",
       "layout": "normal",
@@ -2027,6 +2127,18 @@
       "color_identity": []
     },
     {
+      "cmc": 0.0,
+      "color_identity": [],
+      "colors": [],
+      "keywords": [],
+      "layout": "normal",
+      "mana_cost": "",
+      "name": "Unclaimed Territory",
+      "oracle_id": "584b15f2-6ae9-413a-8b8d-9244dbea4878",
+      "oracle_text": "As this land enters, choose a creature type.\n{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type.",
+      "type_line": "Land"
+    },
+    {
       "name": "Undergrowth Stadium",
       "oracle_id": "7c69f718-acc8-4851-8e5d-0cbaaa86192c",
       "layout": "normal",
@@ -2141,6 +2253,18 @@
       "cmc": 0,
       "colors": [],
       "color_identity": ["B", "G"]
+    },
+    {
+      "cmc": 5.0,
+      "color_identity": ["U"],
+      "colors": ["U"],
+      "keywords": [],
+      "layout": "normal",
+      "mana_cost": "{4}{U}",
+      "name": "Xenograft",
+      "oracle_id": "76642e7a-3c8f-45b8-9cd7-dac8086bea87",
+      "oracle_text": "As this enchantment enters, choose a creature type.\nEach creature you control is the chosen type in addition to its other types.",
+      "type_line": "Enchantment"
     }
   ]
 }
