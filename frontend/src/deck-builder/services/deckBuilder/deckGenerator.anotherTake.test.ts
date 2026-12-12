@@ -290,22 +290,39 @@ function expectTakeRules(first: Deck, take: Deck, kept: string[] = []) {
   // replacement can cost a curve slot another flexible pick held).
   const flexible = expectedDemoted(last, kept, [], Infinity);
   const inTake = new Set(names(take));
-  // Staples, locks, build-around cards, lands and whole combos stay. Under a
-  // deck budget one staple may give way: the take demotes the cheap cards the
-  // budget pass picked, so its own picks cost more (seen: owned-only at $150).
-  const staples = last.filter((n) => (inclusionOf(n) ?? 0) >= 40);
-  const lostStaples = staples.filter((n) => !inTake.has(n));
-  expect(lostStaples.length).toBeLessThanOrEqual(take.budgetNote ? 1 : 0);
+  // Staples, locks, build-around cards, lands and whole combos stay, under a
+  // budget too: every card at or above the bar in the last build is in the take.
+  for (const n of last.filter((n) => (inclusionOf(n) ?? 0) >= 40))
+    expect(inTake, `staple ${n} left`).toContain(n);
   const left = last.filter((n) => !inTake.has(n));
   expect(left.length).toBeGreaterThan(0); // a take is never silently the same deck
-  for (const n of left.filter((n) => !lostStaples.includes(n)))
-    expect(flexible, `${n} left but is not a flexible pick`).toContain(n);
-  // The take is what moves: at most a few cards past it.
-  expect(left.length).toBeLessThanOrEqual(demoted.size + 5);
-  for (const n of kept) expect(inTake).toContain(n);
-  // Same shape: size and land count.
+  for (const n of left) expect(flexible, `${n} left but is not a flexible pick`).toContain(n);
+  // A flexible pick the take did not demote leaves only when a replacement
+  // displaced it: either a card of its type at another mana value entered (the
+  // curve slot it held went to the replacement), or its type holds fewer cards
+  // than before (the type slot went to a replacement of another type, which a
+  // collection or a budget can force). Nothing else moves it.
+  const typeOf = (d: Deck, n: string) =>
+    all(d)
+      .find((c) => c.name === n)!
+      .type_line.split(' ')[0];
+  const cmcOf = (d: Deck, n: string) => all(d).find((c) => c.name === n)!.cmc;
+  const typeCount = (d: Deck, t: string) => lastBuildOf(d).filter((n) => typeOf(d, n) === t).length;
+  const entered = lastBuildOf(take).filter((n) => !last.includes(n));
+  for (const n of left.filter((n) => !demoted.has(n))) {
+    const t = typeOf(first, n);
+    const curve = entered.some((e) => typeOf(take, e) === t && cmcOf(take, e) !== cmcOf(first, n));
+    const typeSlot = typeCount(take, t) < typeCount(first, t);
+    expect(curve || typeSlot, `${n} left, and no replacement took its curve or type slot`).toBe(
+      true
+    );
+  }
+  // Same shape: size, and the land count (a budget that padded basics may pad
+  // fewer for a take, never more).
   expect(names(take)).toHaveLength(names(first).length);
-  expect(landCount(take)).toBe(landCount(first));
+  if (first.budgetNote) expect(landCount(take)).toBeLessThanOrEqual(landCount(first));
+  else expect(landCount(take)).toBe(landCount(first));
+  for (const n of kept) expect(inTake).toContain(n);
   // A take is never reported as the player's ban.
   expect(JSON.stringify(take)).not.toMatch(/was cut earlier|you banned|your ban list/i);
   return { left, demoted, returned: last.filter((n) => demoted.has(n) && inTake.has(n)) };
@@ -321,6 +338,15 @@ describe('Another take: a different deck at the same settings', () => {
     ],
     ['bracket 3 on the Staples end of the dial', { targetBracket: 3, brewLevel: 0 }, {}],
     ['Synergy end of the dial, $5 card cap', { brewLevel: 1, maxCardPrice: 5 }, {}],
+    // Tight totals: the take's own picks cost more than the cards they replace,
+    // and the budget pace once priced an 88% staple out at pick time.
+    ['$120 budget', { deckBudget: 120 }, {}],
+    ['$80 budget', { deckBudget: 80 }, {}],
+    [
+      'owned-only, $100 budget',
+      { collectionMode: true, deckBudget: 100 },
+      { collectionNames: OWNED },
+    ],
   ];
 
   it.each(variants)('%s', async (_label, settings, extra) => {
@@ -329,7 +355,13 @@ describe('Another take: a different deck at the same settings', () => {
     expectTakeRules(first, second);
     // A take of the take moves again.
     clearGenerationCache();
-    expectTakeRules(second, await takeOf(second, settings, extra));
+    const third = await takeOf(second, settings, extra);
+    expectTakeRules(second, third);
+    // Every staple of the first build is in every take.
+    for (const n of lastBuildOf(first).filter((n) => (inclusionOf(n) ?? 0) >= 40)) {
+      expect(names(second), `staple ${n}`).toContain(n);
+      expect(names(third), `staple ${n}`).toContain(n);
+    }
   });
 
   it('with room to move, no demoted card comes back', async () => {
@@ -466,6 +498,8 @@ describe('Another take: demoted is a last resort, not a ban', () => {
     const demoted = expectedDemoted(lastBuildOf(first));
     const left = lastBuildOf(first).filter((n) => !names(take).includes(n));
     for (const n of left) expect(demoted).toContain(n);
+    for (const n of lastBuildOf(first).filter((n) => (inclusionOf(n) ?? 0) >= 40))
+      expect(names(take), `staple ${n}`).toContain(n);
   });
 });
 

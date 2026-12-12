@@ -187,6 +187,7 @@ import { chooseSeeds, seedCompletionPhase } from './deckGeneration/phaseSeedComp
 import { saltedPool } from './deckGeneration/saltPool';
 import { stapleManaRocksPhase, STAPLE_ROCK_NAMES } from './deckGeneration/phaseStapleManaRocks';
 import { guaranteeStaples } from './deckGeneration/phaseStapleGuarantee';
+import { takeKeepsStaples } from './deckGeneration/takeKeepsStaples';
 import { finalStatsPhase } from './deckGeneration/phaseFinalStats';
 import { applyComboFloor } from './deckGeneration/phaseApplyComboFloor';
 import {
@@ -4508,6 +4509,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     if (budgetTracker && seedResult.budgetSkipped > 0)
       budgetNote ??= `Some combo upgrades were skipped to honor your ${currency === 'EUR' ? '€' : '$'}${deckBudget} budget`;
   }
+  coherenceRepairs.push(...(await takeKeepsStaples(state, bracketGuard))); // E1116
   // E1135: every page combo the final deck holds whole, seeding or not.
   detectedCombos = finalComboList(detectedCombos, state);
   // Composed after the last pass that changes combo membership, so it
