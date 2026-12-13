@@ -430,7 +430,18 @@ beforeEach(() => {
 // E508: what the invariant checker finds on main today, pinned by test name
 // and check with the evidence. A pinned check must still fire (a fix fails
 // the test until its entry is deleted); anything unpinned fails outright.
-const KNOWN_INVARIANT_FAILURES: Record<string, { checks: InvariantCheck[]; why: string }> = {};
+const KNOWN_INVARIANT_FAILURES: Record<string, { checks: InvariantCheck[]; why: string }> = {
+  // The land-range check (deckInvariantsSettings.ts): both fixtures give an
+  // owned-only build almost nothing it owns, and the basic fill pads the deck.
+  'seats a locked card in an owned-only build that has no free copy of it': {
+    checks: ['land-range'],
+    why: '98 lands: the collection holds only the commander, so the lock is seated and basic fill pads the rest',
+  },
+  'pulls cards from OUTSIDE an exhausted owned-only collection before padding basics': {
+    checks: ['land-range'],
+    why: '79 lands: the relaxation pulls a few outside cards, then the basic fill pads the rest',
+  },
+};
 
 afterEach(({ task }) => {
   const pinned = new Set(KNOWN_INVARIANT_FAILURES[task.name]?.checks ?? []);

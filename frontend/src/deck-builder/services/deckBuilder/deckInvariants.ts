@@ -20,14 +20,20 @@
 // documented, disclosed, or by-design outcome. The checker never throws and
 // never mutates the deck; it runs in the mocked CI suites
 // (deckGenerator.golden/settings tests) and per deck in the live harness.
-import type {
-  Customization,
-  DeckCategory,
-  GeneratedDeck,
-  ScryfallCard,
-} from '@/deck-builder/types';
-import { getCardPrice } from '@/deck-builder/services/scryfall/client';
+import type { Customization, GeneratedDeck, ScryfallCard } from '@/deck-builder/types';
 import { frontFaceName } from '@/lib/cards/card-text';
+import {
+  anyFaceIsLand,
+  faceNames,
+  frontIsLand,
+  frontTypeLine,
+  isBasic,
+  isUserForced,
+  noteNames,
+  priceOf,
+  seatedCards,
+} from './deckInvariantHelpers';
+import { checkSettingsInvariants } from './deckInvariantsSettings';
 import { computeRoleCounts, countedRoleOf } from './commanderDeckAnalysis';
 import { overflowIsAdmitted, passesRoleCap, roleCapLimit } from './roleCapAllowance';
 import { commanderIneligibility, commanderPreviewNote } from './commanderEligibility';
@@ -82,7 +88,19 @@ export type InvariantCheck =
   | 'bracket-game-changers'
   | 'empty-buckets'
   | 'theme-fidelity'
-  | 'errors';
+  | 'errors'
+  // deckInvariantsSettings.ts (the stress-matrix slice):
+  | 'locked'
+  | 'build-around-seeds'
+  | 'budget-band'
+  | 'budget-note'
+  | 'land-range'
+  | 'bracket-signals'
+  | 'bracket-estimate'
+  | 'color-sources'
+  | 'report-consistency'
+  // The app's own save gate (checkGenerationGate), applied by the harnesses.
+  | 'app-gate';
 
 export interface InvariantViolation {
   level: InvariantLevel;
@@ -140,53 +158,7 @@ export interface InvariantContext {
   now?: Date;
 }
 
-// ── Name helpers ────────────────────────────────────────────────────────────
-
-function faceNames(card: ScryfallCard): string[] {
-  if (card.card_faces && card.card_faces.length >= 2) return card.card_faces.map((f) => f.name);
-  return card.name.split(' // ');
-}
-
-function frontTypeLine(card: ScryfallCard): string {
-  if (card.card_faces && card.card_faces.length >= 2 && card.card_faces[0]?.type_line) {
-    return card.card_faces[0].type_line;
-  }
-  return card.type_line || '';
-}
-
-function isBasic(card: ScryfallCard): boolean {
-  return /\bBasic\b/.test(frontTypeLine(card));
-}
-
-function frontIsLand(card: ScryfallCard): boolean {
-  return /\bLand\b/.test(frontTypeLine(card));
-}
-
-/** Any face is a land (an MDFC spell // land counts). */
-function anyFaceIsLand(card: ScryfallCard): boolean {
-  if (card.card_faces && card.card_faces.length >= 2) {
-    return card.card_faces.some((f) => /\bLand\b/.test(f.type_line ?? ''));
-  }
-  return /\bLand\b/.test(card.type_line || '');
-}
-
 // ── Deck helpers ────────────────────────────────────────────────────────────
-
-interface Seated {
-  card: ScryfallCard;
-  category: DeckCategory;
-}
-
-function seatedCards(deck: GeneratedDeck): Seated[] {
-  const out: Seated[] = [];
-  for (const [category, cards] of Object.entries(deck.categories) as [
-    DeckCategory,
-    ScryfallCard[],
-  ][]) {
-    for (const card of cards) out.push({ card, category });
-  }
-  return out;
-}
 
 /**
  * Every disclosure the deck carries, as one searchable string: each string
@@ -202,28 +174,6 @@ export function disclosureText(deck: GeneratedDeck): string {
     }
   }
   return parts.join('\n');
-}
-
-function priceOf(card: ScryfallCard, currency: 'USD' | 'EUR'): number | null {
-  const raw = getCardPrice(card, currency);
-  if (!raw) return null;
-  const n = parseFloat(raw);
-  return Number.isFinite(n) ? n : null;
-}
-
-function isUserForced(card: ScryfallCard): boolean {
-  return (
-    !!card.isMustInclude &&
-    (card.mustIncludeSource === 'user' ||
-      card.mustIncludeSource === 'deck' ||
-      card.mustIncludeSource === undefined)
-  );
-}
-
-/** A note names the card (full name or front face). */
-function noteNames(note: string | undefined, card: ScryfallCard): boolean {
-  if (!note) return false;
-  return note.includes(card.name) || note.includes(frontFaceName(card.name));
 }
 
 function owns(names: ReadonlySet<string> | undefined, card: ScryfallCard): boolean {
@@ -589,25 +539,10 @@ export function checkDeckInvariants(
     add('SOFT', 'max-price', `${unpriced} nonbasic cards have no ${currency} price`);
   }
 
-  // 9. budget: more than 5% over is HARD unless a note owns up to it.
-  if (cz.deckBudget) {
-    let spend = 0;
-    for (const card of cards) {
-      if (isOwnedBudgetExempt(card.name, ownedNames as Set<string> | undefined, ignoreOwnedBudget))
-        continue;
-      spend += priceOf(card, currency) ?? 0;
-    }
-    const overPct = ((spend - cz.deckBudget) / cz.deckBudget) * 100;
-    if (overPct > 5) {
-      const disclosed = !!deck.budgetNote || /budget/i.test(notes);
-      add(
-        disclosed ? 'SOFT' : 'HARD',
-        'budget',
-        `spend ${spend.toFixed(2)} ${currency} > budget ${cz.deckBudget} (${overPct.toFixed(1)}% over)` +
-          (disclosed ? ' (disclosed)' : ' (undisclosed)')
-      );
-    }
-  }
+  // 9. budget, and the checks the stress matrix added (locks, build-around,
+  // land range, bracket signals, color sources, report consistency):
+  // deckInvariantsSettings.ts.
+  checkSettingsInvariants(deck, ctx, add);
 
   // 10. rarity.
   if (cz.maxRarity) {

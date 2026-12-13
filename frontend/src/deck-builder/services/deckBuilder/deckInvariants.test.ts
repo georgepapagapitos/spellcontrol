@@ -46,7 +46,10 @@ describe('checkDeckInvariants — a clean deck', () => {
   it('reports no violation at all for a legal, honest 99', () => {
     const deck = assemble(cleanCategories());
     const v = checkDeckInvariants(deck, context());
-    expect(formatViolations(v)).toBe('');
+    // The one exception is the fixture's own shortcut: 64 lands, so that 35
+    // real spells fill the 99. The land-range check says so, and only that.
+    expect(formatViolations(v.filter((x) => x.check !== 'land-range'))).toBe('');
+    expect(checks(v)).toEqual(['land-range']);
   });
 
   it('really did count roles from the tagger snapshot (the report check has teeth)', () => {
@@ -435,7 +438,7 @@ describe('price, budget, rarity and the other per-card caps', () => {
     const silent = checkDeckInvariants(assemble(cleanCategories()), context({ customization: cz }));
     expect(silent.find((x) => x.check === 'budget')?.level).toBe('HARD');
     const told = checkDeckInvariants(
-      assemble(cleanCategories(), { budgetNote: 'Finished at $80 against your $20 budget.' }),
+      assemble(cleanCategories(), { budgetNote: 'The deck is $60.00 over your $20 budget.' }),
       context({ customization: cz })
     );
     expect(told.find((x) => x.check === 'budget')?.level).toBe('SOFT');
