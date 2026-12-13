@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { ScryfallCard, DeckFormatConfig } from '@/deck-builder/types';
-import { effectiveDeckColors } from '@/lib/deck/deck-validation';
+import { deckMainboardSize, effectiveDeckColors } from '@/lib/deck/deck-validation';
 import { haptics } from '@/lib/util/haptics';
 import { toast } from '../../store/toasts';
 import { useSealMoment } from '../shared/SealMoment';
@@ -43,7 +43,7 @@ export function useDeckCompleteMoment(args: {
   useEffect(() => {
     const complete =
       cards.length > 0 &&
-      cards.length === formatConfig.mainboardSize &&
+      cards.length === deckMainboardSize(formatConfig, { commander, partnerCommander }) &&
       flaggedCardCount === 0 &&
       !sideboardSizeWarning;
     if (

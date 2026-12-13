@@ -1,0 +1,171 @@
+[
+  {
+    "name": "Ich-Tekik, Salvage Splicer",
+    "type_line": "Legendary Creature — Phyrexian Human Artificer",
+    "oracle_text": "When Ich-Tekik enters, create a 3/3 colorless Phyrexian Golem artifact creature token.\nWhenever an artifact is put into a graveyard from the battlefield, put a +1/+1 counter on Ich-Tekik and a +1/+1 counter on each Golem you control.\nPartner (You can have two commanders if both have partner.)",
+    "keywords": ["Partner"],
+    "color_identity": ["G"],
+    "rarity": "uncommon",
+    "legalities": {
+      "commander": "legal",
+      "brawl": "not_legal",
+      "paupercommander": "not_legal"
+    }
+  },
+  {
+    "name": "Rose Tyler",
+    "type_line": "Legendary Creature — Human",
+    "oracle_text": "Rose Tyler gets +1/+1 for each time counter on it.\nBad Wolf — Whenever Rose Tyler attacks, put a time counter on it for each suspended card you own and each other permanent you control with a time counter on it.\nDoctor's companion (You can have two commanders if the other is the Doctor.)",
+    "keywords": ["Bad Wolf", "Doctor's companion"],
+    "color_identity": ["W"],
+    "rarity": "rare",
+    "legalities": {
+      "commander": "legal",
+      "brawl": "not_legal",
+      "paupercommander": "not_legal"
+    }
+  },
+  {
+    "name": "Elmar, Ulvenwald Informant",
+    "type_line": "Legendary Creature — Human",
+    "oracle_text": "Haste\nWhenever you cast your second spell each turn, untap target creature, then investigate. (Create a colorless Clue artifact token with \"{2}, Sacrifice this artifact: Draw a card.\")\nPartner—Friends forever (You can have two commanders if both have this ability.)",
+    "keywords": ["Investigate", "Haste", "Partner"],
+    "color_identity": ["G", "R"],
+    "rarity": "rare",
+    "legalities": {
+      "commander": "legal",
+      "brawl": "not_legal",
+      "paupercommander": "not_legal"
+    }
+  },
+  {
+    "name": "Talrand, Sky Summoner",
+    "type_line": "Legendary Creature — Merfolk Wizard",
+    "oracle_text": "Whenever you cast an instant or sorcery spell, create a 2/2 blue Drake creature token with flying.",
+    "keywords": [],
+    "color_identity": ["U"],
+    "rarity": "rare",
+    "legalities": {
+      "commander": "legal",
+      "brawl": "legal",
+      "paupercommander": "not_legal"
+    }
+  },
+  {
+    "name": "The Tenth Doctor",
+    "type_line": "Legendary Creature — Time Lord Doctor",
+    "oracle_text": "Allons-y! — Whenever you attack, exile cards from the top of your library until you exile a nonland card. Put three time counters on it. If it doesn't have suspend, it gains suspend.\nTimey-Wimey — {7}: Time travel three times. Activate only as a sorcery. (For each suspended card you own and each permanent you control with a time counter on it, you may add or remove a time counter. Then do it two more times.)",
+    "keywords": ["Allons-y!", "Time Travel", "Timey-Wimey"],
+    "color_identity": ["R", "U"],
+    "rarity": "mythic",
+    "legalities": {
+      "commander": "legal",
+      "brawl": "not_legal",
+      "paupercommander": "not_legal"
+    }
+  },
+  {
+    "name": "Raised by Giants",
+    "type_line": "Legendary Enchantment — Background",
+    "oracle_text": "Commander creatures you own have base power and toughness 10/10 and are Giants in addition to their other types.",
+    "keywords": [],
+    "color_identity": ["G"],
+    "rarity": "rare",
+    "legalities": {
+      "commander": "legal",
+      "brawl": "not_legal",
+      "paupercommander": "not_legal"
+    }
+  },
+  {
+    "name": "Othelm, Sigardian Outcast",
+    "type_line": "Legendary Creature — Human",
+    "oracle_text": "{2}, {T}: Choose target creature card in your graveyard that was put there from the battlefield this turn. Return it to the battlefield tapped.\nPartner—Friends forever (You can have two commanders if both have this ability.)",
+    "keywords": ["Partner"],
+    "color_identity": ["G", "W"],
+    "rarity": "rare",
+    "legalities": {
+      "commander": "legal",
+      "brawl": "not_legal",
+      "paupercommander": "not_legal"
+    }
+  },
+  {
+    "name": "Toggo, Goblin Weaponsmith",
+    "type_line": "Legendary Creature — Goblin Artificer",
+    "oracle_text": "Landfall — Whenever a land you control enters, create a colorless Equipment artifact token named Rock with \"Equipped creature has '{1}, {T}, Sacrifice Rock: This creature deals 2 damage to any target'\" and equip {1}.\nPartner (You can have two commanders if both have partner.)",
+    "keywords": ["Partner", "Landfall"],
+    "color_identity": ["R"],
+    "rarity": "uncommon",
+    "legalities": {
+      "commander": "legal",
+      "brawl": "not_legal",
+      "paupercommander": "not_legal"
+    }
+  },
+  {
+    "name": "Toothy, Imaginary Friend",
+    "type_line": "Legendary Creature — Illusion",
+    "oracle_text": "Partner with Pir, Imaginative Rascal (When this creature enters, target player may put Pir into their hand from their library, then shuffle.)\nWhenever you draw a card, put a +1/+1 counter on Toothy.\nWhen Toothy leaves the battlefield, draw a card for each +1/+1 counter on it.",
+    "keywords": ["Partner with", "Partner"],
+    "color_identity": ["U"],
+    "rarity": "rare",
+    "legalities": {
+      "commander": "legal",
+      "brawl": "not_legal",
+      "paupercommander": "not_legal"
+    }
+  },
+  {
+    "name": "Pir, Imaginative Rascal",
+    "type_line": "Legendary Creature — Human",
+    "oracle_text": "Partner with Toothy, Imaginary Friend (When this creature enters, target player may put Toothy into their hand from their library, then shuffle.)\nIf one or more counters would be put on a permanent your team controls, that many plus one of each of those kinds of counters are put on that permanent instead.",
+    "keywords": ["Partner with", "Partner"],
+    "color_identity": ["G"],
+    "rarity": "rare",
+    "legalities": {
+      "commander": "legal",
+      "brawl": "not_legal",
+      "paupercommander": "not_legal"
+    }
+  },
+  {
+    "name": "Thrasios, Triton Hero",
+    "type_line": "Legendary Creature — Merfolk Wizard",
+    "oracle_text": "{4}: Scry 1, then reveal the top card of your library. If it's a land card, put it onto the battlefield tapped. Otherwise, draw a card.\nPartner (You can have two commanders if both have partner.)",
+    "keywords": ["Partner", "Scry"],
+    "color_identity": ["G", "U"],
+    "rarity": "mythic",
+    "legalities": {
+      "commander": "legal",
+      "brawl": "legal",
+      "paupercommander": "not_legal"
+    }
+  },
+  {
+    "name": "Wilson, Refined Grizzly",
+    "type_line": "Legendary Creature — Bear Warrior",
+    "oracle_text": "This spell can't be countered.\nReach, vigilance, trample\nWard {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nChoose a Background (You can have a Background as a second commander.)",
+    "keywords": ["Reach", "Vigilance", "Choose a background", "Trample", "Ward"],
+    "color_identity": ["G"],
+    "rarity": "uncommon",
+    "legalities": {
+      "commander": "legal",
+      "brawl": "not_legal",
+      "paupercommander": "not_legal"
+    }
+  },
+  {
+    "name": "Tymna the Weaver",
+    "type_line": "Legendary Creature — Human Cleric",
+    "oracle_text": "Lifelink\nAt the beginning of each of your postcombat main phases, you may pay X life, where X is the number of opponents that were dealt combat damage this turn. If you do, draw X cards.\nPartner (You can have two commanders if both have partner.)",
+    "keywords": ["Lifelink", "Partner"],
+    "color_identity": ["B", "W"],
+    "rarity": "mythic",
+    "legalities": {
+      "commander": "legal",
+      "brawl": "legal",
+      "paupercommander": "not_legal"
+    }
+  }
+]

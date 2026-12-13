@@ -15,6 +15,7 @@ import { useDeckCombos } from '@/lib/deck-analysis/use-deck-combos';
 import { useCommanderBracketAnalysis } from '@/lib/deck-analysis/use-commander-bracket-analysis';
 import { buildUpgradePlanTools } from '@/lib/coach/upgrade-plan-tools';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
+import { deckMainboardSize } from '@/lib/deck/deck-validation';
 import { NO_DECKS } from './deck-editor-helpers';
 import { useSuggestGroups } from './use-suggest-groups';
 import type { ComboMatchResponse } from '@/types/combos';
@@ -66,11 +67,13 @@ export function useDeckAnalysisData({
       ? (gap: GapAnalysisCard) => fit(fromGapCard(gap, ownershipFor(gap.name)))
       : undefined;
   }, [coachSettings.fit, ownershipFor]);
+  // The mainboard this deck fills: one less with a partner in the command zone.
+  const deckSize = deck ? deckMainboardSize(DECK_FORMAT_CONFIGS[deck.format], deck) : undefined;
   const bracketAnalysis = useCommanderBracketAnalysis({
     deck,
     comboData: mainboardComboData,
     combosLoading: comboData.loading,
-    mainboardSize: deck ? DECK_FORMAT_CONFIGS[deck.format].mainboardSize : undefined,
+    mainboardSize: deckSize,
     hasCommander: deck ? DECK_FORMAT_CONFIGS[deck.format].hasCommander : false,
     colorIdentity: commanderColorIdentity,
     updateDeck,
@@ -87,7 +90,7 @@ export function useDeckAnalysisData({
     deckId: deck?.id,
     deck,
     comboData: mainboardComboData,
-    mainboardTarget: deck ? DECK_FORMAT_CONFIGS[deck.format].mainboardSize : undefined,
+    mainboardTarget: deckSize,
   });
 
   const taggerReady = useTaggerReady();

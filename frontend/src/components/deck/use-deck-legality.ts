@@ -72,8 +72,8 @@ export function useDeckLegality({
   }, [legalityIssues, sideboardIssues]);
   const flaggedCardCount = useMemo(() => countFlaggedCards(legalityIssues), [legalityIssues]);
   const deckSizeWarning = useMemo(
-    () => validateDeckSize(cards.length, formatConfig),
-    [cards.length, formatConfig]
+    () => validateDeckSize(cards.length, formatConfig, { commander, partnerCommander }),
+    [cards.length, formatConfig, commander, partnerCommander]
   );
   // A 60-card format registers 15 sideboard cards (E468). Commander's
   // sideboard is uncapped and Considering is never counted.

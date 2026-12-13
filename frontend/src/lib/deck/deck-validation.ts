@@ -4,6 +4,7 @@ import { BASIC_LAND_NAMES } from '@/lib/collection/allocations-core';
 import { isPdhCommanderEligible } from './commanders';
 import { isLand } from '@/lib/mana-sim/hand-classify';
 import { isPreviewOnlyIllegal } from './card-release';
+import { areValidPartners } from '@/deck-builder/lib/partnerUtils';
 
 /** Synthetic slot ids for commander-zone issues — the commanders live outside
  *  the mainboard/sideboard slot lists, so they get stable keys of their own. */
@@ -133,16 +134,46 @@ export function countFlaggedCards(issues: LegalityIssue[]): number {
   return new Set(issues.map((i) => i.cardName)).size;
 }
 
+/** The command zone a deck's size is read against. */
+export interface CommandZone {
+  commander?: ScryfallCard | null;
+  partnerCommander?: ScryfallCard | null;
+}
+
+/**
+ * How many mainboard cards this deck must hold. A commander format counts the
+ * whole command zone toward its total (Commander is 100 cards including the
+ * commanders), and `mainboardSize` assumes one commander, so a legal second
+ * commander (Partner, Partner with, Friends forever, a Background, a Doctor
+ * and their companion) takes one mainboard slot: 98 in Commander, 58 in
+ * Brawl. A pairing the rules don't allow gets no allowance; it is flagged as
+ * a pairing, not hidden behind a size. Every check that compares a deck to its
+ * format's size reads this, never `mainboardSize` directly.
+ */
+export function deckMainboardSize(config: DeckFormatConfig, zone: CommandZone): number {
+  const { commander, partnerCommander } = zone;
+  const pair =
+    config.hasCommander && !!commander && !!partnerCommander
+      ? areValidPartners(commander, partnerCommander)
+      : false;
+  return config.mainboardSize - (pair ? 1 : 0);
+}
+
 /**
  * Returns a human-readable warning when the mainboard card count exceeds the
- * format's allowed size. Sideboard cards are intentionally excluded — they
- * live in a separate zone and don't count toward the main deck limit.
+ * deck's size (deckMainboardSize). Sideboard cards are intentionally excluded:
+ * they live in a separate zone and don't count toward the main deck limit.
  * Under-count is not flagged here since partially-built decks are normal.
  */
-export function validateDeckSize(mainboardCount: number, config: DeckFormatConfig): string | null {
-  if (mainboardCount > config.mainboardSize) {
-    const over = mainboardCount - config.mainboardSize;
-    return `${over} card${over === 1 ? '' : 's'} over the ${config.label} limit (${config.mainboardSize})`;
+export function validateDeckSize(
+  mainboardCount: number,
+  config: DeckFormatConfig,
+  zone: CommandZone
+): string | null {
+  const size = deckMainboardSize(config, zone);
+  if (mainboardCount > size) {
+    const over = mainboardCount - size;
+    return `${over} card${over === 1 ? '' : 's'} over the ${config.label} limit (${size})`;
   }
   return null;
 }
@@ -343,11 +374,13 @@ export function validateDeck(
  */
 export function validateGeneratedDeckUnderSize(
   mainboardCount: number,
-  config: DeckFormatConfig
+  config: DeckFormatConfig,
+  zone: CommandZone
 ): string | null {
-  if (mainboardCount < config.mainboardSize) {
-    const under = config.mainboardSize - mainboardCount;
-    return `${under} card${under === 1 ? '' : 's'} short of the ${config.label} size (${config.mainboardSize})`;
+  const size = deckMainboardSize(config, zone);
+  if (mainboardCount < size) {
+    const under = size - mainboardCount;
+    return `${under} card${under === 1 ? '' : 's'} short of the ${config.label} size (${size})`;
   }
   return null;
 }
@@ -405,7 +438,7 @@ export function validateGeneratedDeck(
 
   const issues = validateDeck(asDeckCards, [], config, options);
 
-  const overSize = validateDeckSize(mainboardCards.length, config);
+  const overSize = validateDeckSize(mainboardCards.length, config, options);
   if (overSize) {
     issues.push({
       slotId: SIZE_SLOT_ID,
@@ -415,7 +448,7 @@ export function validateGeneratedDeck(
     });
   }
 
-  const underSize = validateGeneratedDeckUnderSize(mainboardCards.length, config);
+  const underSize = validateGeneratedDeckUnderSize(mainboardCards.length, config, options);
   if (underSize) {
     issues.push({
       slotId: SIZE_SLOT_ID,

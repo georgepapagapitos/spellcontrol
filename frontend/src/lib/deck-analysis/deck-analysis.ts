@@ -14,6 +14,7 @@ import {
   LOW_CURVE_AVG_MV,
 } from '@/lib/deck-analysis/average-mana-value';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
+import { deckMainboardSize } from '@/lib/deck/deck-validation';
 import { computeAutoLandCount } from '@/deck-builder/services/deckBuilder/targetCounts';
 import { getCardRole, getAllCardRoles, type RoleKey } from '@/deck-builder/services/tagger/client';
 
@@ -364,7 +365,7 @@ function buildRoles(
 export function analyzeDeck(input: DeckAnalysisInput, taggerReady: boolean): DeckAnalysisResult {
   const cards = input.mainboard.map((m) => m.card);
   const cfg = DECK_FORMAT_CONFIGS[input.format];
-  const expectedSize = cfg.mainboardSize;
+  const expectedSize = deckMainboardSize(cfg, input);
   const curve = buildCurve(cards);
   return {
     totalNonCommander: cards.length,

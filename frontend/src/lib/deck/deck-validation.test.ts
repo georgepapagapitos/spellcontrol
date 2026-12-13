@@ -17,8 +17,10 @@ import {
   deckColorFrequency,
   deckDisplayColors,
   countFlaggedCards,
+  deckMainboardSize,
 } from './deck-validation';
 import { DECK_FORMAT_CONFIGS, getDeckFormatConfig } from '@/deck-builder/lib/constants/archetypes';
+import partnerPairs from './__fixtures__/partner-pairs.json';
 import type { ScryfallCard } from '@/deck-builder/types/index';
 import type { DeckCard } from '@/store/decks';
 
@@ -437,19 +439,62 @@ describe('validateDeckSize', () => {
   const commander = DECK_FORMAT_CONFIGS.commander;
 
   it('returns null when mainboard is at the limit', () => {
-    expect(validateDeckSize(99, commander)).toBeNull();
+    expect(validateDeckSize(99, commander, {})).toBeNull();
   });
 
   it('returns null when mainboard is under the limit', () => {
-    expect(validateDeckSize(50, commander)).toBeNull();
+    expect(validateDeckSize(50, commander, {})).toBeNull();
   });
 
   it('returns singular message when exactly 1 card over', () => {
-    expect(validateDeckSize(100, commander)).toBe('1 card over the Commander limit (99)');
+    expect(validateDeckSize(100, commander, {})).toBe('1 card over the Commander limit (99)');
   });
 
   it('returns plural message when multiple cards over', () => {
-    expect(validateDeckSize(102, commander)).toBe('3 cards over the Commander limit (99)');
+    expect(validateDeckSize(102, commander, {})).toBe('3 cards over the Commander limit (99)');
+  });
+});
+
+// Real Scryfall rows: the pairing rules read oracle text and keywords.
+const real = (name: string): ScryfallCard => {
+  const found = (partnerPairs as Partial<ScryfallCard>[]).find((c) => c.name === name);
+  if (!found) throw new Error(`${name} is missing from partner-pairs.json`);
+  return card({ id: `sf-${name}`, ...found });
+};
+
+describe('deckMainboardSize', () => {
+  const thrasios = real('Thrasios, Triton Hero');
+  const tymna = real('Tymna the Weaver');
+
+  it('is the format size with one commander, or none', () => {
+    expect(deckMainboardSize(DECK_FORMAT_CONFIGS.commander, { commander: thrasios })).toBe(99);
+    expect(deckMainboardSize(DECK_FORMAT_CONFIGS.brawl, {})).toBe(59);
+  });
+
+  it('gives a legal second commander one mainboard slot in every commander format', () => {
+    const zone = { commander: thrasios, partnerCommander: tymna };
+    expect(deckMainboardSize(DECK_FORMAT_CONFIGS.commander, zone)).toBe(98);
+    expect(deckMainboardSize(DECK_FORMAT_CONFIGS.paupercommander, zone)).toBe(98);
+    expect(deckMainboardSize(DECK_FORMAT_CONFIGS.brawl, zone)).toBe(58);
+    expect(deckMainboardSize(getDeckFormatConfig(40), zone)).toBe(38);
+  });
+
+  it('gives a pairing the rules do not allow no allowance', () => {
+    const zone = { commander: real('Talrand, Sky Summoner'), partnerCommander: tymna };
+    expect(deckMainboardSize(DECK_FORMAT_CONFIGS.commander, zone)).toBe(99);
+  });
+
+  it('ignores a command zone in a format without one', () => {
+    const zone = { commander: thrasios, partnerCommander: tymna };
+    expect(deckMainboardSize(DECK_FORMAT_CONFIGS.modern, zone)).toBe(60);
+  });
+
+  it('flags a partner deck one over at 99, in the editor banner too', () => {
+    const zone = { commander: thrasios, partnerCommander: tymna };
+    expect(validateDeckSize(98, DECK_FORMAT_CONFIGS.commander, zone)).toBeNull();
+    expect(validateDeckSize(99, DECK_FORMAT_CONFIGS.commander, zone)).toBe(
+      '1 card over the Commander limit (98)'
+    );
   });
 });
 
@@ -490,21 +535,21 @@ describe('validateGeneratedDeckUnderSize', () => {
   const commander = DECK_FORMAT_CONFIGS.commander;
 
   it('returns null when mainboard meets the size', () => {
-    expect(validateGeneratedDeckUnderSize(99, commander)).toBeNull();
+    expect(validateGeneratedDeckUnderSize(99, commander, {})).toBeNull();
   });
 
   it("returns null when mainboard is over the size (that is validateDeckSize's job)", () => {
-    expect(validateGeneratedDeckUnderSize(102, commander)).toBeNull();
+    expect(validateGeneratedDeckUnderSize(102, commander, {})).toBeNull();
   });
 
   it('flags a generated deck that landed short, singular', () => {
-    expect(validateGeneratedDeckUnderSize(98, commander)).toBe(
+    expect(validateGeneratedDeckUnderSize(98, commander, {})).toBe(
       '1 card short of the Commander size (99)'
     );
   });
 
   it('flags a generated deck that landed short, plural', () => {
-    expect(validateGeneratedDeckUnderSize(90, commander)).toBe(
+    expect(validateGeneratedDeckUnderSize(90, commander, {})).toBe(
       '9 cards short of the Commander size (99)'
     );
   });
