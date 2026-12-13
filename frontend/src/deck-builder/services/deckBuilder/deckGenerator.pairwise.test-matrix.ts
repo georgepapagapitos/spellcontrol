@@ -2,38 +2,63 @@
 // and mocks, but rows from a covering array (__fixtures__/pairwise-settings.ts)
 // so every pair of setting values meets in some build, plus a seeded fuzz tail.
 // Each build runs the committed invariant checker and the app's save gate; what
-// fails on main today is pinned in __fixtures__/pairwise-known-failures.ts.
+// fails on main today is pinned in __fixtures__/pairwise-known-failures.ts, by
+// check and normalized detail (matrixSupport findingKey).
 //
-// Determinism, as metamorphic relations on the same builds:
-//   MR1  the same input twice gives the same deck;
-//   MR2  a build right after another one, the generation cache left warm,
-//        gives the deck a cold build does;
-//   MR3  with no collection passed, the collection strategy, owned percent
-//        and the ignore-owned flags change nothing.
+// Determinism, as metamorphic relations:
+//   MR1  every row: the same input twice gives the same deck;
+//   MR2  dedicated rows: build B right after build A, the generation cache
+//        warm (same cache key, dataAcquisition.ts buildCacheKey; a setting
+//        outside the key changed), gives the deck a cold build of B does;
+//   MR3  per commander and strategy: with no collection passed, the
+//        collection strategy, owned percent and the ignore-owned flags change
+//        nothing.
+// A deck compares by its buckets, every disclosure, and the report fields
+// (buildAround, cardProvenance, bracketEstimation, targetMisses).
+//
+// Not covered by this matrix: bracket-signals, bracket-estimate and the role
+// checks are vacuous here (the fixture cards carry no tagger tags and no stax
+// or extra-turn names); they run on real cards in deckInvariantsSettings.test.ts
+// and in the live harness. Not axes: generationMode and scryfallQuery (the
+// alternative modes build from a live search the mocks answer empty), and
+// currency (the fixture cards carry no EUR prices).
 //
 // Not a test file: deckGenerator.pairwise.part-{1..6}.test.ts each run a sixth
-// of the rows (PinnedPartSequencer pins part N to CI shard N). The whole array
-// runs in CI: all six parts took 10s on two workers on a dev Mac.
+// of the rows and relations (PinnedPartSequencer pins part N to CI shard N).
 //
 // Env:
 //   DECKGEN_FUZZ_SEED=<n>     a different fuzz tail (default below; the seed
-//                             is in every fuzz row's name and failure message)
+//                             is in every fuzz row's name and failure message).
+//                             Under another seed the fuzz rows are report-only
+//                             for pinned finding classes and fail on a new one.
 //   DECKGEN_FUZZ_ROWS=<n>     its length (default 6)
-//   DECKGEN_MATRIX_RECORD=<file>  record each row's HARD checks as JSON lines
-//                             instead of asserting (to refresh the pins)
+//   DECKGEN_MATRIX_RECORD=<file>  record each row's HARD findings and each
+//                             relation as JSON lines instead of asserting (to
+//                             refresh the pins)
 import './__fixtures__/settings-mocks';
 import { appendFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import type { Customization, ScryfallCard, ScryfallSearchResponse } from '@/deck-builder/types';
+import type {
+  Customization,
+  GeneratedDeck,
+  ScryfallCard,
+  ScryfallSearchResponse,
+  ThemeResult,
+} from '@/deck-builder/types';
 import type { GenerationContext } from './deckGeneration/state';
 import {
   COLORLESS_COMMANDER,
   COMMANDER,
   GC_NAMES,
+  KIN_CARDS,
+  PARTNER,
   POOL,
   SIMIC_COMMANDER,
+  THIN_CARDS,
+  THIN_COMMANDER,
   commanderPage,
   customization,
+  withPartner,
 } from './__fixtures__/settings-universe';
 import {
   DEFAULT_ROW,
@@ -44,8 +69,12 @@ import {
 } from './__fixtures__/pairwise-settings';
 import { KNOWN_MR, KNOWN_PAIRWISE } from './__fixtures__/pairwise-known-failures';
 import { generateDeck, clearGenerationCache } from './deckGenerator';
-import { checkDeckInvariants, disclosureText, hardViolations } from './deckInvariants';
-import { appGateViolations, expectDeckInvariants } from './deckGenerator.matrixSupport.test-matrix';
+import { disclosureText } from './deckInvariants';
+import {
+  expectDeckInvariants,
+  knownClasses,
+  orphanPins,
+} from './deckGenerator.matrixSupport.test-matrix';
 import {
   getCardByName,
   getGameChangerNames,
@@ -54,19 +83,24 @@ import {
 import { getDeckFormatConfig } from '@/deck-builder/lib/constants/archetypes';
 import { defaultCustomization } from '@/deck-builder/store';
 
-const FUZZ_SEED = Number(process.env.DECKGEN_FUZZ_SEED ?? 20261213);
+const DEFAULT_FUZZ_SEED = 20261213;
+const FUZZ_SEED = Number(process.env.DECKGEN_FUZZ_SEED ?? DEFAULT_FUZZ_SEED);
 const FUZZ_COUNT = Number(process.env.DECKGEN_FUZZ_ROWS ?? 6);
 const RECORD = process.env.DECKGEN_MATRIX_RECORD;
+/** Another seed's rows have no pins of their own: report-only for known classes. */
+const FUZZ_REPORT_ONLY = FUZZ_SEED !== DEFAULT_FUZZ_SEED ? knownClasses(KNOWN_PAIRWISE) : null;
 
-const PAIRWISE = coveringArray();
-const ROWS: Array<{ name: string; row: Row }> = [
-  ...PAIRWISE.map((row) => ({
-    name: rowName(row),
-    row,
-  })),
+interface NamedRow {
+  name: string;
+  row: Row;
+  fuzz: boolean;
+}
+const ROWS: NamedRow[] = [
+  ...coveringArray().map((row) => ({ name: rowName(row), row, fuzz: false })),
   ...fuzzRows(FUZZ_SEED, FUZZ_COUNT).map((row) => ({
     name: `fuzz(seed ${FUZZ_SEED}): ${rowName(row)}`,
     row,
+    fuzz: true,
   })),
 ];
 
@@ -86,6 +120,13 @@ const TWELVE_SEEDS = [
   ...[25, 26, 27, 28, 29, 30].map((i) => `Creature_${i}`),
   ...[25, 26, 27, 28, 29, 30].map((i) => `Relic_${i}`),
 ];
+const TEMP_BANS = ['Creature_14', 'Relic_14'];
+const TEMP_MUST = ['Creature_11', 'Relic_11'];
+const PRESET_BANS = ['Creature_15', 'Relic_15', 'Blue_15'];
+const THEMES: ThemeResult[] = [
+  { name: 'Elves', slug: 'elves', source: 'edhrec', isSelected: true },
+  { name: 'Tokens', slug: 'tokens', source: 'edhrec', isSelected: true },
+];
 
 function searchResult(data: ScryfallCard[]): ScryfallSearchResponse {
   return { object: 'list', total_cards: data.length, has_more: false, data };
@@ -102,17 +143,31 @@ function landCounts(row: Row, deckFormat: Customization['deckFormat']): Partial<
   const [min, max] = config.landRange;
   if (row.lands === 'min') return { landCount: min, nonBasicLandCount: 0, landsExplicit: true };
   if (row.lands === 'max') return { landCount: max, nonBasicLandCount: max, landsExplicit: true };
-  return deckFormat === 99 ? {} : { landCount: config.defaultLands, nonBasicLandCount: 10 };
+  // The store's own defaults, untyped, so the auto-tune decides.
+  return deckFormat === 99
+    ? {
+        landCount: defaultCustomization.landCount,
+        nonBasicLandCount: defaultCustomization.nonBasicLandCount,
+        landsExplicit: false,
+      }
+    : { landCount: config.defaultLands, nonBasicLandCount: 10 };
+}
+
+/** A card as the row's format wants it: Brawl-legal, or an uncommon for PDH (E530). */
+function forFormat(card: ScryfallCard, format: Row['format']): ScryfallCard {
+  if (format === 'brawl') return { ...card, legalities: { ...card.legalities, brawl: 'legal' } };
+  if (format === 'paupercommander') return { ...card, rarity: 'uncommon' };
+  return card;
 }
 
 export function rowContext(row: Row): GenerationContext {
-  let commander = COMMANDERS[row.commander];
   const format = row.format;
-  if (format === 'brawl') {
-    commander = { ...commander, legalities: { ...commander.legalities, brawl: 'legal' } };
-  }
-  // Pauper Commander builds around an uncommon creature (E530).
-  if (format === 'paupercommander') commander = { ...commander, rarity: 'uncommon' };
+  const pair = row.partner === 'pair';
+  const commander = forFormat(
+    pair ? withPartner(COMMANDERS[row.commander]) : COMMANDERS[row.commander],
+    format
+  );
+  const partner = pair ? forFormat(withPartner(PARTNER), format) : null;
   const deckFormat = format === 'brawl' ? 60 : 99;
   const owned = ownedNames(commander);
   const collected = row.collection !== 'none' && row.collection !== 'exclude';
@@ -147,22 +202,34 @@ export function rowContext(row: Row): GenerationContext {
       row.buildAround === '1' ? ONE_SEED : row.buildAround === '12' ? TWELVE_SEEDS : [],
     manaPhilosophy:
       row.mana === 'on' ? { reliable: 0.4, greedy: 0.2, spelllands: 0.2, budget: 0.2 } : undefined,
+    budgetOption: row.budgetOption,
+    permanentsOnly: row.permanents === 'on',
+    tempBannedCards: row.temp === 'some' ? TEMP_BANS : [],
+    tempMustIncludeCards: row.temp === 'some' ? TEMP_MUST : [],
+    banLists:
+      row.banList === 'preset'
+        ? [{ id: format, name: 'Format bans', cards: PRESET_BANS, isPreset: true, enabled: true }]
+        : [],
+    wholeDeckSearch: row.search === 'on',
   };
   return {
     commander,
-    partnerCommander: null,
-    colorIdentity: [...commander.color_identity],
+    partnerCommander: partner,
+    colorIdentity: [...new Set([...commander.color_identity, ...(partner?.color_identity ?? [])])],
     customization: customization(cz),
-    selectedThemes: [],
+    selectedThemes: THEMES.slice(0, Number(row.themes)),
     collectionNames: collected ? new Set(owned) : undefined,
     collectionAvailableCounts:
       row.collection === 'available' ? new Map(owned.map((n) => [n, 2])) : undefined,
     excludedOwnedNames: row.collection === 'exclude' ? new Set([...owned, 'Forest']) : undefined,
+    // The search runs to its own stopping point, not a wall clock, so a row
+    // is the same deck on a loaded machine.
+    searchTimeBudgetMs: 600_000,
   };
 }
 
-/** The mocks a row's build reads: Game Changers always, the PDH pool for PDH. */
-function setupRow(row: Row, ctx: GenerationContext): void {
+/** The mocks a build reads: Game Changers always, the PDH pool for PDH. */
+function setupMocks(format: Row['format'], ctx: GenerationContext): void {
   // A name outside the universe is a miss, as Scryfall answers it. The
   // settings matrix's Forest fallback would seat a Forest in the colorless
   // and Simic decks under another card's name.
@@ -174,7 +241,7 @@ function setupRow(row: Row, ctx: GenerationContext): void {
   vi.mocked(getGameChangerNames).mockResolvedValue(new Set([...GC_NAMES, 'Relic_1', 'Relic_2']));
   const identity = new Set(ctx.colorIdentity);
   const pool =
-    row.format === 'paupercommander'
+    format === 'paupercommander'
       ? [...POOL.scMap.values()].filter(
           (c) =>
             c.legalities.paupercommander === 'legal' &&
@@ -184,8 +251,8 @@ function setupRow(row: Row, ctx: GenerationContext): void {
   vi.mocked(searchCards).mockImplementation(async () => searchResult(pool));
 }
 
-/** What MR1-MR3 compare: each bucket's names, sorted, and every disclosure. */
-function fingerprint(deck: Awaited<ReturnType<typeof generateDeck>>): string {
+/** What MR1-MR3 compare: each bucket's names, every disclosure, the report fields. */
+function fingerprint(deck: GeneratedDeck): string {
   const buckets = Object.entries(deck.categories)
     .map(
       ([k, cards]) =>
@@ -195,114 +262,216 @@ function fingerprint(deck: Awaited<ReturnType<typeof generateDeck>>): string {
           .join(', ')}`
     )
     .sort();
-  return [...buckets, disclosureText(deck)].join('\n');
+  const sorted = (o: Record<string, string> | undefined) =>
+    o && Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)));
+  return [
+    ...buckets,
+    disclosureText(deck),
+    `buildAround: ${JSON.stringify(deck.buildAround ?? null)}`,
+    `cardProvenance: ${JSON.stringify(sorted(deck.cardProvenance) ?? null)}`,
+    `bracketEstimation: ${JSON.stringify(deck.bracketEstimation ?? null)}`,
+    `targetMisses: ${JSON.stringify(deck.targetMisses ?? null)}`,
+  ].join('\n');
 }
 
 function firstDifference(a: string, b: string): string {
   const x = a.split('\n');
   const y = b.split('\n');
   const i = x.findIndex((line, k) => line !== y[k]);
-  return i < 0 ? '(same)' : `first difference:\n  ${x[i]}\n  ${y[i] ?? '(missing)'}`;
+  return i < 0 ? '(same)' : `${x[i]}\n${y[i] ?? '(missing)'}`;
 }
 
-function expectRelation(name: string, a: string, b: string): void {
-  const holds = a === b;
+/** `got` must equal `want`, or differ exactly as its KNOWN_MR pin says. */
+function expectRelation(name: string, got: string, want: string): void {
+  const diff = firstDifference(got, want);
   if (RECORD) {
-    appendFileSync(RECORD, JSON.stringify({ relation: name, holds }) + '\n');
+    appendFileSync(RECORD, JSON.stringify({ relation: name, holds: got === want, diff }) + '\n');
     return;
   }
-  if (KNOWN_MR[name]) {
-    expect(holds, `${name}: pinned relation now holds; delete its KNOWN_MR entry`).toBe(false);
+  const pin = KNOWN_MR[name];
+  if (pin) {
+    expect(diff, `${name}: pinned (${pin.why}); a different failure, or it now holds`).toBe(
+      pin.diff
+    );
     return;
   }
-  expect(a, `${name} ${firstDifference(a, b)}`).toBe(b);
+  expect(got, `${name} first difference:\n${diff}`).toBe(want);
+}
+
+async function build(ctx: GenerationContext): Promise<GeneratedDeck> {
+  return generateDeck(ctx);
+}
+
+// ---- MR2: the warm-cache rows -------------------------------------------------
+// Same cache key for A and B (commander, partner, themes, targetBracket,
+// budgetOption, modeKey), a setting outside it changed. THIN_COMMANDER's page
+// is thin and has a similar commander, so an owned-only build widens its pool.
+
+const THIN_OWNED = [
+  ...THIN_CARDS.filter((_, i) => i % 2 === 0).map((c) => c.card.name),
+  ...KIN_CARDS.map((c) => c.card.name),
+];
+
+function thinContext(patch: Partial<Customization> = {}): GenerationContext {
+  return {
+    commander: THIN_COMMANDER,
+    partnerCommander: null,
+    colorIdentity: ['G'],
+    customization: customization({
+      landCount: defaultCustomization.landCount,
+      nonBasicLandCount: defaultCustomization.nonBasicLandCount,
+      ...patch,
+    }),
+    selectedThemes: [],
+  };
+}
+
+interface CacheRow {
+  name: string;
+  a: () => GenerationContext;
+  b: () => GenerationContext;
+}
+
+const CACHE_ROWS: CacheRow[] = [
+  {
+    name: 'owned-only (widened from a similar commander), then any card',
+    a: () => ({
+      ...thinContext({ collectionMode: true, collectionStrategy: 'full' }),
+      collectionNames: new Set(THIN_OWNED),
+    }),
+    b: () => thinContext(),
+  },
+  {
+    name: 'available only, then any card',
+    a: () => ({
+      ...thinContext({ collectionMode: true, collectionStrategy: 'available' }),
+      collectionNames: new Set(THIN_OWNED),
+      collectionAvailableCounts: new Map(THIN_OWNED.map((n) => [n, 1])),
+    }),
+    b: () => thinContext(),
+  },
+  {
+    name: 'no budget, then a $25 budget',
+    a: () => thinContext(),
+    b: () => thinContext({ deckBudget: 25 }),
+  },
+  {
+    name: 'no query, then a Scryfall query',
+    a: () => thinContext(),
+    b: () => thinContext({ scryfallQuery: 'cmc<=3' }),
+  },
+  {
+    name: 'themes [elves, tokens], then [tokens, elves]',
+    a: () => ({ ...thinContext(), selectedThemes: [...THEMES] }),
+    b: () => ({ ...thinContext(), selectedThemes: [THEMES[1], THEMES[0]] }),
+  },
+];
+
+// ---- The relations, spread across the parts -----------------------------------
+
+interface Relation {
+  name: string;
+  run: () => Promise<void>;
+}
+
+const RELATIONS: Relation[] = [
+  ...CACHE_ROWS.map((r): Relation => ({
+    name: `MR2 ${r.name}`,
+    run: async () => {
+      setupMocks('commander', r.b());
+      clearGenerationCache();
+      const cold = fingerprint(await build(r.b()));
+      clearGenerationCache();
+      await build(r.a());
+      const warm = fingerprint(await build(r.b()));
+      clearGenerationCache();
+      expectRelation(`MR2 ${r.name}`, warm, cold);
+    },
+  })),
+  ...(['mono', 'simic', 'colorless'] as const).flatMap((commander) =>
+    (['full', 'partial', 'available', 'prefer', 'exclude'] as const).map((strategy): Relation => ({
+      name: `MR3 ${commander} strategy=${strategy}`,
+      run: async () => {
+        const base = { ...DEFAULT_ROW, commander };
+        const baseCtx = rowContext(base);
+        setupMocks(base.format, baseCtx);
+        clearGenerationCache();
+        const baseline = fingerprint(await build(baseCtx));
+        clearGenerationCache();
+        const ctx = rowContext(base);
+        ctx.customization = {
+          ...ctx.customization,
+          collectionMode: true,
+          collectionStrategy: strategy,
+          collectionOwnedPercent: 30,
+          ignoreOwnedBudget: true,
+          ignoreOwnedRarity: true,
+        };
+        const deck = await build(ctx);
+        clearGenerationCache();
+        expectRelation(`MR3 ${commander} strategy=${strategy}`, fingerprint(deck), baseline);
+      },
+    }))
+  ),
+];
+
+/** Every name a pin may use: the rows and every relation, MR1 included. */
+export function matrixNames(): { rows: string[]; relations: string[] } {
+  const rows = ROWS.filter((r) => !r.fuzz || !FUZZ_REPORT_ONLY).map((r) => r.name);
+  return {
+    rows,
+    relations: [...rows.map((n) => `MR1 ${n}`), ...RELATIONS.map((r) => r.name)],
+  };
 }
 
 // ---- The suite ---------------------------------------------------------------
 
 export function runPairwiseMatrix(part: number, parts: number): void {
   const rows = ROWS.filter((_, i) => i % parts === part);
+  const relations = RELATIONS.filter((_, i) => i % parts === part);
   describe(`generateDeck: pairwise settings matrix (${part + 1}/${parts})`, () => {
-    let previous: string | undefined;
-    it.each(rows.map((r): [string, Row] => [r.name, r.row]))('%s', async (name, row) => {
-      const ctx = rowContext(row);
-      setupRow(row, ctx);
-      // MR2: built right after the previous row, the generation cache warm.
-      const warm = previous ? await generateDeck(rowContext(row)).catch(String) : undefined;
+    it.each(rows.map((r): [string, NamedRow] => [r.name, r]))('%s', async (name, nr) => {
+      const ctx = rowContext(nr.row);
+      setupMocks(nr.row.format, ctx);
       clearGenerationCache();
-      let deck: Awaited<ReturnType<typeof generateDeck>> | undefined;
+      let deck: GeneratedDeck | undefined;
       let error: string | undefined;
       try {
-        deck = await generateDeck(ctx);
+        deck = await build(ctx);
       } catch (e) {
         error = String(e);
       }
-      previous = name;
-      if (RECORD) {
-        const hard = deck
-          ? hardViolations([
-              ...checkDeckInvariants(deck, ctx),
-              ...appGateViolations(deck, ctx.customization),
-            ])
-          : [{ level: 'HARD', check: 'errors', detail: error }];
-        appendFileSync(
-          RECORD,
-          JSON.stringify({
-            row: name,
-            hard,
-            notes: deck ? disclosureText(deck) : undefined,
-          }) + '\n'
-        );
-      } else if (!deck) {
-        expect(KNOWN_PAIRWISE[name]?.checks ?? [], `${name}: generation threw ${error}`).toContain(
-          'errors'
-        );
-        return;
-      } else {
-        expectDeckInvariants(name, deck, ctx, KNOWN_PAIRWISE);
-      }
-      if (!deck) return;
-      const cold = fingerprint(deck);
-      // MR1: the same input again, cold. Its cache stays warm for the next
-      // row's MR2 build.
       clearGenerationCache();
-      const again = await generateDeck(rowContext(row));
-      expectRelation(`MR1 ${name}`, fingerprint(again), cold);
-      if (warm !== undefined) {
-        expectRelation(
-          `MR2 ${name} after ${rows[rows.findIndex((r) => r.name === name) - 1]?.name}`,
-          typeof warm === 'string' ? warm : fingerprint(warm),
-          cold
-        );
+      if (!deck) {
+        if (RECORD) {
+          appendFileSync(RECORD, JSON.stringify({ row: name, keys: [`errors: ${error}`] }) + '\n');
+          return;
+        }
+        expect.fail(`${name}: generation threw ${error}`);
       }
+      expectDeckInvariants(
+        name,
+        deck,
+        ctx,
+        KNOWN_PAIRWISE,
+        nr.fuzz ? (FUZZ_REPORT_ONLY ?? undefined) : undefined
+      );
+      // MR1: the same input again, cold.
+      const again = await build(rowContext(nr.row));
+      clearGenerationCache();
+      expectRelation(`MR1 ${name}`, fingerprint(again), fingerprint(deck));
     });
 
-    // MR3, once per commander: no collection passed, so the collection knobs
-    // must not move the deck.
-    if (part < 3) {
-      const commander = (['mono', 'simic', 'colorless'] as const)[part];
-      it(`MR3 ${commander}: collection knobs without a collection change nothing`, async () => {
-        const base = { ...DEFAULT_ROW, commander };
-        const baseCtx = rowContext(base);
-        setupRow(base, baseCtx);
-        clearGenerationCache();
-        const baseline = fingerprint(await generateDeck(baseCtx));
-        for (const strategy of ['full', 'partial', 'available', 'prefer', 'exclude'] as const) {
-          clearGenerationCache();
-          const ctx = rowContext(base);
-          ctx.customization = {
-            ...ctx.customization,
-            collectionMode: true,
-            collectionStrategy: strategy,
-            collectionOwnedPercent: 30,
-            ignoreOwnedBudget: true,
-            ignoreOwnedRarity: true,
-          };
-          const deck = await generateDeck(ctx);
-          expectRelation(`MR3 ${commander} strategy=${strategy}`, fingerprint(deck), baseline);
-        }
-        clearGenerationCache();
-      });
-    }
+    for (const r of relations) it(r.name, r.run);
+
+    if (part !== 0 || RECORD) return;
+    it('every pin names a row or a relation this matrix runs, and says why', () => {
+      const { rows: rowNames, relations: relationNames } = matrixNames();
+      const fuzzPin = (n: string) => !!FUZZ_REPORT_ONLY && n.startsWith('fuzz(');
+      expect(orphanPins(KNOWN_PAIRWISE, rowNames).filter((n) => !fuzzPin(n))).toEqual([]);
+      expect(orphanPins(KNOWN_MR, relationNames).filter((n) => !fuzzPin(n.slice(4)))).toEqual([]);
+      const reasons = [...Object.values(KNOWN_PAIRWISE), ...Object.values(KNOWN_MR)];
+      expect(reasons.filter((p) => p.why.includes('unclassified'))).toEqual([]);
+    });
   });
 }

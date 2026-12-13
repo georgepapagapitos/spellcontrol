@@ -67,6 +67,7 @@ import {
   formatViolations,
   hardViolations,
   normalizeCardName,
+  type InvariantCheck,
   type InvariantViolation,
 } from './deckInvariants';
 import { frontFaceName } from '@/lib/cards/card-text';
@@ -238,6 +239,26 @@ if (HTTP_CACHE_MODE === 'replay' && !HTTP_CACHE_DIR) {
   throw new Error('LIVE_GEN_HTTP_CACHE_MODE=replay needs LIVE_GEN_HTTP_CACHE=<dir>');
 }
 const REPLAY_MISSES = new ReplayMisses();
+
+// Checks still BASELINING in the live panel: recorded in summary.json and
+// printed with the rest, but left out of the LIVE_GEN_STRICT verdict, so the
+// nightly fails on exactly what it failed on before they existed. The stress
+// matrix (E1141) added them; each graduates to strict, by deletion from this
+// list, after a clean live run of the 100-row stress panel shows what it finds
+// there and those findings are fixed or pinned.
+const BASELINING_CHECKS: ReadonlySet<InvariantCheck> = new Set<InvariantCheck>([
+  'locked',
+  'build-around-seeds',
+  'budget-band',
+  'budget-note',
+  'budget-strict',
+  'land-range',
+  'bracket-signals',
+  'bracket-estimate',
+  'color-sources',
+  'report-consistency',
+  'app-gate',
+]);
 
 // E1057: LIVE_GEN_EDHREC=network|503 makes every EDHREC request fail (a dead
 // network, or a 503 with no route header) so a panel measures what generation
@@ -1422,8 +1443,21 @@ describe.skipIf(!process.env.LIVE_GEN)('deckGenerator LIVE eval', () => {
       }
     }
     const hardLines = summaries.flatMap((s) =>
-      hardViolations(s.violations ?? []).map((x) => `${s.slug}: ${x.check}: ${x.detail}`)
+      hardViolations(s.violations ?? [])
+        .filter((x) => !BASELINING_CHECKS.has(x.check))
+        .map((x) => `${s.slug}: ${x.check}: ${x.detail}`)
     );
+    const baselining = summaries.flatMap((s) =>
+      hardViolations(s.violations ?? [])
+        .filter((x) => BASELINING_CHECKS.has(x.check))
+        .map((x) => `${s.slug}: ${x.check}: ${x.detail}`)
+    );
+    if (baselining.length > 0) {
+      console.log(
+        `[deckGen-live] BASELINING (not in the strict verdict): ${baselining.length} HARD\n` +
+          baselining.join('\n')
+      );
+    }
     console.log(
       `[deckGen-live] INVARIANTS over ${summaries.length} decks: ` +
         `${hardLines.length} HARD, ` +

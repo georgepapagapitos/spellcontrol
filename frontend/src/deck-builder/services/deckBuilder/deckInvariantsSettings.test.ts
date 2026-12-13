@@ -18,6 +18,7 @@ import {
   swap,
 } from './__fixtures__/invariant-deck';
 import { appGateViolations } from './deckGenerator.matrixSupport.test-matrix';
+import { buildOverBudgetNote } from './deckGenerator';
 
 beforeAll(loadTaggerSnapshot);
 afterAll(() => vi.unstubAllGlobals());
@@ -74,6 +75,30 @@ describe('locks and build-around cards', () => {
       checks(checkDeckInvariants(assemble(cleanCategories()), context({ customization: present })))
     ).not.toContain('build-around-seeds');
   });
+
+  it("takes the generator's own not-seated build-around row as disclosure", () => {
+    const cz = customization({ buildAroundCards: ['Fact or Fiction'] });
+    const told = assemble(cleanCategories(), {
+      buildAround: [{ seed: 'Fact or Fiction', broughtIn: [], notSeated: true }],
+    });
+    expect(
+      levelOf(checkDeckInvariants(told, context({ customization: cz })), 'build-around-seeds')
+    ).toEqual(['SOFT']);
+  });
+
+  it("matches the skip note's entries, not a substring of another card's name", () => {
+    // "Explore" inside "Explorer's Scope: …" is not a disclosure of Explore.
+    const cats = cleanCategories();
+    swap(cats, 'Explore', card('Fact or Fiction'));
+    const cz = customization({ lockedCards: ['Explore'] });
+    const near = assemble(cats, {
+      mustIncludeSkippedNote:
+        "Couldn't include 1 of your must-include cards. Explorer's Scope: not on Arena.",
+    });
+    expect(levelOf(checkDeckInvariants(near, context({ customization: cz })), 'locked')).toEqual([
+      'HARD',
+    ]);
+  });
 });
 
 describe('budget', () => {
@@ -89,50 +114,86 @@ describe('budget', () => {
     expect(checks(ok).filter((c) => c.startsWith('budget'))).toEqual([]);
   });
 
-  it('counts only the budget note as disclosure, not any note that says "budget"', () => {
+  // The generator's own note builder, so a copy change there reaches the check.
+  const note = (finalTotal: number, deckBudget: number, convergedSwapCount = 0) =>
+    buildOverBudgetNote({
+      finalTotal,
+      deckBudget,
+      currency: 'USD',
+      comboBudgetSkipCount: 0,
+      convergedSwapCount,
+    });
+
+  it("keeps main's budget check, and fails the loose disclosure under budget-strict", () => {
     const cz = customization({ deckBudget: 20 });
     const landNote = assemble(cleanCategories(), {
       landCountNote: 'Nonbasic land budget raised to fit the manabase.',
     });
-    expect(
-      levelOf(checkDeckInvariants(landNote, context({ customization: cz })), 'budget')
-    ).toEqual(['HARD']);
-    const owned = assemble(cleanCategories(), {
-      budgetNote: `Deck totals $${total.toFixed(2)}, $${(total - 20).toFixed(2)} over your $20 budget.`,
-    });
+    const loose = checkDeckInvariants(landNote, context({ customization: cz }));
+    expect(levelOf(loose, 'budget')).toEqual(['SOFT']);
+    expect(levelOf(loose, 'budget-strict')).toEqual(['HARD']);
+    const owned = assemble(cleanCategories(), { budgetNote: note(total, 20) });
     const v = checkDeckInvariants(owned, context({ customization: cz }));
     expect(levelOf(v, 'budget')).toEqual(['SOFT']);
+    expect(checks(v)).not.toContain('budget-strict');
     expect(checks(v)).not.toContain('budget-note');
   });
 
-  it("flags a budget note whose total is not the deck's", () => {
+  it("flags a budget note whose total is not the deck's, and reads the under-budget form", () => {
     const cz = customization({ deckBudget: 20 });
-    const wrong = assemble(cleanCategories(), {
-      budgetNote: 'Deck totals $21.00, $1.00 over your $20 budget.',
-    });
+    const wrong = assemble(cleanCategories(), { budgetNote: note(21, 20) });
     expect(
       levelOf(checkDeckInvariants(wrong, context({ customization: cz })), 'budget-note')
     ).toEqual(['HARD']);
+    // "Deck totals $X. 2 substitutions kept it under …": the period after X is
+    // not part of the number.
+    const roomy = customization({ deckBudget: Math.ceil(total) + 10 });
+    const under = assemble(cleanCategories(), { budgetNote: note(total, roomy.deckBudget!, 2) });
+    expect(under.budgetNote).toMatch(/kept it under/);
+    expect(checks(checkDeckInvariants(under, context({ customization: roomy })))).not.toContain(
+      'budget-note'
+    );
   });
 
-  it('treats a $0 budget as a budget, as the customizer and the generator do', () => {
+  it('treats a $0 budget as a budget under budget-strict; main skips it', () => {
     const v = checkDeckInvariants(
       assemble(cleanCategories()),
       context({ customization: customization({ deckBudget: 0 }) })
     );
-    expect(levelOf(v, 'budget')).toEqual(['HARD']);
+    expect(levelOf(v, 'budget-strict')).toEqual(['HARD']);
+    expect(checks(v)).not.toContain('budget');
   });
 });
 
 describe('land range', () => {
-  it("flags a land count outside the format's range, and passes one inside it", () => {
-    // The clean fixture runs 64 lands so 35 real spells fill the 99.
-    expect(
-      levelOf(checkDeckInvariants(assemble(cleanCategories()), context()), 'land-range')
-    ).toEqual(['HARD']);
+  const withLands = (n: number) => {
     const cats = cleanCategories();
-    cats.lands = cats.lands.slice(0, 37);
-    expect(checks(checkDeckInvariants(assemble(cats), context()))).not.toContain('land-range');
+    const fillers = cats.creatures.filter((c) => c.name.startsWith('Grove Tender'));
+    cats.creatures = cats.creatures.filter((c) => !c.name.startsWith('Grove Tender'));
+    for (let i = 37; i < n; i++) cats.lands.push(card('Forest'));
+    cats.creatures.push(...fillers.slice(0, fillers.length - (n - 37)));
+    return cats;
+  };
+
+  it("passes the clean deck, and fails a plan outside the format's range", () => {
+    expect(checks(checkDeckInvariants(assemble(cleanCategories()), context()))).not.toContain(
+      'land-range'
+    );
+    // assemble() plans the count it holds: 50 planned, 50 delivered.
+    expect(levelOf(checkDeckInvariants(assemble(withLands(50)), context()), 'land-range')).toEqual([
+      'HARD',
+    ]);
+  });
+
+  it('is SOFT only for an in-range plan whose padding the deck discloses', () => {
+    const padded = (extra: Partial<GeneratedDeck>) => {
+      const deck = assemble(withLands(50), extra);
+      deck.composition = { ...deck.composition!, lands: 37 };
+      return levelOf(checkDeckInvariants(deck, context()), 'land-range');
+    };
+    expect(padded({})).toEqual(['HARD']);
+    expect(padded({ poolExhaustionNote: 'Ran out of cards after 49 spells.' })).toEqual(['SOFT']);
+    expect(padded({ filterShortfall: 13 })).toEqual(['SOFT']);
   });
 });
 
@@ -188,7 +249,7 @@ describe('color sources', () => {
     const v = checkDeckInvariants(assemble(noBlueSources()), context());
     expect(levelOf(v, 'color-sources')).toEqual(['HARD']);
     const told = assemble(noBlueSources(), {
-      manabase: { lines: [], totalLands: 64, nonlandSources: 0, note: '12 blue sources short' },
+      manabase: { lines: [], totalLands: 37, nonlandSources: 0, note: '12 blue sources short' },
     });
     expect(levelOf(checkDeckInvariants(told, context()), 'color-sources')).toEqual(['SOFT']);
   });
@@ -237,6 +298,18 @@ describe('report consistency', () => {
         customization({ mustIncludeCards: ['Brainstorm'] })
       )
     ).toHaveLength(1);
+  });
+
+  it("does not read a basic's name inside another card's skip entry", () => {
+    expect(
+      flagged(
+        {
+          mustIncludeSkippedNote:
+            "Couldn't include 1 of your must-include cards. Snow-Covered Island: not on Arena.",
+        },
+        customization({ mustIncludeCards: ['Island'] })
+      )
+    ).toEqual([]);
   });
 
   it('passes a report that matches the deck, a swap a later swap undid included', () => {

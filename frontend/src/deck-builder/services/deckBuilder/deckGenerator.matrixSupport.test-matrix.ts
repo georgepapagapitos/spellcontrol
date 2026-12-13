@@ -6,16 +6,12 @@
 // Not a test file itself (see the *.test-matrix.ts note in vitest.config.ts).
 // Import it AFTER __fixtures__/settings-mocks in a matrix, so the Scryfall
 // client it reads prices through is the mocked one.
+import { appendFileSync } from 'node:fs';
 import { expect } from 'vitest';
 import type { Customization, GeneratedDeck, ScryfallCard } from '@/deck-builder/types';
 import type { GenerationContext } from './deckGeneration/state';
-import {
-  checkDeckInvariants,
-  formatViolations,
-  hardViolations,
-  type InvariantCheck,
-  type InvariantViolation,
-} from './deckInvariants';
+import { checkDeckInvariants, hardViolations, type InvariantViolation } from './deckInvariants';
+import { findingKey } from './__fixtures__/finding-key';
 import { getCardPrice } from '@/deck-builder/services/scryfall/client';
 import { checkGenerationGate } from '@/lib/deck/use-deck-generation';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
@@ -31,30 +27,70 @@ export function appGateViolations(deck: GeneratedDeck, cz: Customization): Invar
 }
 
 /**
- * Checks pinned per case: each must STILL fire (a fix that clears one fails
- * until its entry is deleted), and nothing unpinned may fire.
+ * Findings pinned per case, by key (findingKey). Each pinned key must STILL
+ * fire (a fix that clears one fails until it is deleted), and no other HARD
+ * finding may fire, a new one under a pinned check included.
  */
-export type KnownFailures = Record<string, { checks: InvariantCheck[]; why: string }>;
+export type KnownFailures = Record<string, { keys: string[]; why: string }>;
+
+/** The HARD findings of a deck, the app's save gate included, as pin keys. */
+export function hardKeys(deck: GeneratedDeck, ctx: GenerationContext): string[] {
+  const hard = hardViolations([
+    ...checkDeckInvariants(deck, ctx),
+    ...appGateViolations(deck, ctx.customization),
+  ]);
+  return [...new Set(hard.map(findingKey))].sort();
+}
 
 export function expectDeckInvariants(
   caseName: string,
   deck: GeneratedDeck,
   ctx: GenerationContext,
-  known: KnownFailures
+  known: KnownFailures,
+  /** Report-only: any of these classes may fire (and is logged), nothing must. */
+  reportOnly?: ReadonlySet<string>
 ): void {
-  const hard = hardViolations([
-    ...checkDeckInvariants(deck, ctx),
-    ...appGateViolations(deck, ctx.customization),
-  ]);
-  const pinned = new Set(known[caseName]?.checks ?? []);
-  const unexpected = hard.filter((x) => !pinned.has(x.check));
-  expect(formatViolations(unexpected), caseName).toBe('');
-  for (const check of pinned) {
-    expect(
-      hard.some((x) => x.check === check),
-      `${caseName}: pinned "${check}" no longer fires; delete its known-failure entry`
-    ).toBe(true);
+  const keys = hardKeys(deck, ctx);
+  // DECKGEN_MATRIX_RECORD=<file>: write each case's keys as a JSON line
+  // instead of asserting, to refresh the pins.
+  const record = process.env.DECKGEN_MATRIX_RECORD;
+  if (record) {
+    appendFileSync(record, JSON.stringify({ row: caseName, keys }) + '\n');
+    return;
   }
+  if (reportOnly) {
+    const seen = keys.filter((k) => reportOnly.has(k));
+    if (seen.length > 0)
+      process.stdout.write(`[matrix] ${caseName}: known classes\n  ${seen.join('\n  ')}\n`);
+    expect(
+      keys.filter((k) => !reportOnly.has(k)),
+      `${caseName}: a finding no pin knows`
+    ).toEqual([]);
+    return;
+  }
+  const pinned = new Set(known[caseName]?.keys ?? []);
+  expect(
+    keys.filter((k) => !pinned.has(k)),
+    `${caseName}: HARD findings no pin names`
+  ).toEqual([]);
+  expect(
+    [...pinned].filter((k) => !keys.includes(k)),
+    `${caseName}: pinned findings that no longer fire; delete them`
+  ).toEqual([]);
+}
+
+/** Pins naming no case the matrix runs. */
+export function orphanPins(
+  known: KnownFailures | Record<string, unknown>,
+  names: Iterable<string>
+) {
+  const run = new Set(names);
+  return Object.keys(known).filter((n) => !run.has(n));
+}
+
+/** Every pinned finding class, for the report-only fuzz rows. */
+export function knownClasses(known: KnownFailures): Set<string> {
+  return new Set(Object.values(known).flatMap((p) => p.keys));
 }
 
 export function allCards(deck: GeneratedDeck): ScryfallCard[] {

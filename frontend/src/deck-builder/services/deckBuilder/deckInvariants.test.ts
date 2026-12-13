@@ -46,10 +46,7 @@ describe('checkDeckInvariants — a clean deck', () => {
   it('reports no violation at all for a legal, honest 99', () => {
     const deck = assemble(cleanCategories());
     const v = checkDeckInvariants(deck, context());
-    // The one exception is the fixture's own shortcut: 64 lands, so that 35
-    // real spells fill the 99. The land-range check says so, and only that.
-    expect(formatViolations(v.filter((x) => x.check !== 'land-range'))).toBe('');
-    expect(checks(v)).toEqual(['land-range']);
+    expect(formatViolations(v)).toBe('');
   });
 
   it('really did count roles from the tagger snapshot (the report check has teeth)', () => {
@@ -438,7 +435,7 @@ describe('price, budget, rarity and the other per-card caps', () => {
     const silent = checkDeckInvariants(assemble(cleanCategories()), context({ customization: cz }));
     expect(silent.find((x) => x.check === 'budget')?.level).toBe('HARD');
     const told = checkDeckInvariants(
-      assemble(cleanCategories(), { budgetNote: 'The deck is $60.00 over your $20 budget.' }),
+      assemble(cleanCategories(), { budgetNote: 'Finished at $80 against your $20 budget.' }),
       context({ customization: cz })
     );
     expect(told.find((x) => x.check === 'budget')?.level).toBe('SOFT');
@@ -538,7 +535,7 @@ describe('lands (E485)', () => {
   it('counts a land in a spell slot toward the delivered land count', () => {
     const cats = cleanCategories();
     const deck = assemble(cats);
-    // The plan was 64; four spell slots now hold lands.
+    // The plan was 37; four spell slots now hold lands.
     for (const name of ['Ponder', 'Preordain', 'Negate', 'Explore']) {
       swap(cats, name, card('Wastes'), 'synergy');
     }
@@ -550,7 +547,7 @@ describe('lands (E485)', () => {
     expect(hit).toEqual({
       level: 'HARD',
       check: 'land-count',
-      detail: '68 lands delivered vs a planned 64 (undisclosed)',
+      detail: '41 lands delivered vs a planned 37 (undisclosed)',
     });
   });
 
@@ -562,30 +559,30 @@ describe('lands (E485)', () => {
         context()
       ).find((x) => x.check === 'land-count');
     // E529: the old 3-land "rounding" band hid padding for a spell shortfall.
-    expect(planned(63)).toEqual({
+    expect(planned(36)).toEqual({
       level: 'HARD',
       check: 'land-count',
-      detail: '64 lands delivered vs a planned 63 (undisclosed)',
+      detail: '37 lands delivered vs a planned 36 (undisclosed)',
     });
-    expect(planned(62, { poolExhaustionNote: 'Ran out of cards after 35 spells.' })?.level).toBe(
+    expect(planned(35, { poolExhaustionNote: 'Ran out of cards after 62 spells.' })?.level).toBe(
       'SOFT'
     );
-    expect(planned(58)?.level).toBe('HARD');
-    expect(planned(58, { poolExhaustionNote: 'Ran out of cards after 35 spells.' })?.level).toBe(
+    expect(planned(33)?.level).toBe('HARD');
+    expect(planned(33, { poolExhaustionNote: 'Ran out of cards after 62 spells.' })?.level).toBe(
       'SOFT'
     );
     expect(
-      planned(58, {
-        landCountNote: 'Auto-tuned to 58 lands. Delivered 64 after later adjustments.',
+      planned(33, {
+        landCountNote: 'Auto-tuned to 33 lands. Delivered 37 after later adjustments.',
       })?.level
     ).toBe('SOFT');
-    expect(planned(64)).toBeUndefined();
+    expect(planned(37)).toBeUndefined();
   });
 
   it('compares lands and nonbasics to the typed request as SOFT only', () => {
     const v = checkDeckInvariants(
       assemble(cleanCategories()),
-      context({ customization: customization({ landCount: 37, nonBasicLandCount: 15 }) })
+      context({ customization: customization({ landCount: 38, nonBasicLandCount: 15 }) })
     );
     expect(
       v.filter((x) => x.check === 'lands' || x.check === 'nonbasic').map((x) => x.level)

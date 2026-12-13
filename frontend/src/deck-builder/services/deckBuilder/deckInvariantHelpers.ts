@@ -70,3 +70,27 @@ export function noteNames(note: string | undefined, card: ScryfallCard): boolean
   if (!note) return false;
   return note.includes(card.name) || note.includes(frontFaceName(card.name));
 }
+
+/**
+ * The skip note names this card. The generator writes it as a headline, then
+ * one `${name}: ${reason}.` entry per card, each after ". " (deckGenerator.ts,
+ * the must-include disclosure), so an entry is matched at that boundary: a
+ * plain substring test would read "Island" inside "Snow-Covered Island: …".
+ */
+export function skipNoteNames(note: string | undefined, name: string): boolean {
+  return !!note && note.includes(`. ${name}: `);
+}
+
+/**
+ * The deck's own disclosure of a land count off its plan: the land note's
+ * "Delivered N", the pool-exhaustion note, or a collection or filter
+ * shortfall (E529). Shared by the land-count and land-range checks.
+ */
+export function landDeliveryDisclosed(deck: GeneratedDeck, delivered: number): boolean {
+  return (
+    !!deck.landCountNote?.includes(`Delivered ${delivered}`) ||
+    !!deck.poolExhaustionNote ||
+    (deck.collectionShortfall ?? 0) > 0 ||
+    (deck.filterShortfall ?? 0) > 0
+  );
+}

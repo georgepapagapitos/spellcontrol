@@ -93,10 +93,10 @@ describe('computeTargetMisses', () => {
       assemble(cleanCategories()),
       context({ customization: customization({ landCount: 40 }) })
     );
-    expect(miss(typed, 'lands')).toMatchObject({ asked: 40, got: 64 });
+    expect(miss(typed, 'lands')).toMatchObject({ asked: 40, got: 37 });
   });
 
-  // The generator planned 70 lands and the fixture deck holds 64.
+  // The generator planned 70 lands and the fixture deck holds 37.
   const planned70 = (extra: object = {}) => {
     const base = assemble(cleanCategories());
     return { ...base, composition: { ...base.composition!, lands: 70 }, ...extra };
@@ -118,7 +118,7 @@ describe('computeTargetMisses', () => {
     for (const strategy of ['full', 'available'] as const) {
       expect(short(strategy, owned)).toMatchObject({
         asked: 70,
-        got: 64,
+        got: 37,
         cause: 'your collection has too few lands that fit this deck',
       });
     }
@@ -140,13 +140,16 @@ describe('computeTargetMisses', () => {
   });
 
   it('holds an untouched land count to the generator plan, not the store default', () => {
-    const base = assemble(cleanCategories());
+    // One land short of the store default, so the lands check fires at all.
+    const categories = cleanCategories();
+    categories.lands = categories.lands.slice(1);
+    const base = assemble(categories);
     const deck = { ...base, composition: { ...base.composition!, lands: 62 } };
     const m = computeTargetMisses(
       deck,
       context({ customization: customization({ landCount: 37, nonBasicLandCount: 15 }) })
     );
-    expect(miss(m, 'lands')).toMatchObject({ asked: 62, got: 64 });
+    expect(miss(m, 'lands')).toMatchObject({ asked: 62, got: 36 });
   });
 
   it('reports a blown budget with its currency', () => {

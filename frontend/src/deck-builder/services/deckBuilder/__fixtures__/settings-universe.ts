@@ -171,8 +171,15 @@ export const STATS: EDHRECCommanderStats = {
   landDistribution: { basic: 12, nonbasic: 25, total: 37 },
 };
 
+/** A fresh copy per call: a build that mutates its page must not reach the
+ *  next build through a shared POOL.cardlists. */
 export function edhrecData(): EDHRECCommanderData {
-  return { themes: [], stats: STATS, cardlists: POOL.cardlists, similarCommanders: [] };
+  return {
+    themes: [],
+    stats: STATS,
+    cardlists: structuredClone(POOL.cardlists),
+    similarCommanders: [],
+  };
 }
 
 // ---- More commanders: a two-color one and a colorless one --------------------
@@ -297,6 +304,36 @@ const COLORLESS_LANDS = Array.from({ length: 12 }, (_, i) => {
   return card;
 });
 
+// ---- A thin page with a similar commander (the MR2 cache rows) ---------------
+// Ten cards of its own, so an owned-only build reads it as thin and widens from
+// its similar commander's page (dataAcquisition.ts applyOwnedSimilarPool).
+
+export const THIN_COMMANDER: ScryfallCard = recolored(
+  'Test Thin',
+  'Legendary Creature — Elf',
+  3,
+  2,
+  '{G}',
+  ['G']
+);
+export const KIN_COMMANDER = {
+  name: 'Test Kin',
+  sanitized: 'test-kin',
+  colorIdentity: ['G'],
+  cmc: 3,
+  url: '',
+};
+const greenCards = (prefix: string, n: number) =>
+  Array.from({ length: n }, (_, i) => {
+    const type = TYPES[i % TYPES.length];
+    const card = recolored(`${prefix}_${i + 1}`, type, (i % 5) + 1, i, '{G}', ['G']);
+    POOL.scMap.set(card.name, card);
+    return { card, type };
+  });
+export const THIN_CARDS = greenCards('Thin', 10);
+export const KIN_CARDS = greenCards('Kin', 30);
+const universeLands = () => POOL.cardlists.lands.slice(0, 12).map((c) => POOL.scMap.get(c.name)!);
+
 /** The EDHREC page the edhrec mock serves for a commander (mono-green by default). */
 export function commanderPage(name: string): EDHRECCommanderData {
   if (name === SIMIC_COMMANDER.name) {
@@ -321,6 +358,10 @@ export function commanderPage(name: string): EDHRECCommanderData {
     };
   }
   if (name === COLORLESS_COMMANDER.name) return page(RELICS, COLORLESS_LANDS);
+  if (name === THIN_COMMANDER.name) {
+    return { ...page(THIN_CARDS, universeLands()), similarCommanders: [KIN_COMMANDER] };
+  }
+  if (name === KIN_COMMANDER.name) return page(KIN_CARDS, universeLands());
   return edhrecData();
 }
 

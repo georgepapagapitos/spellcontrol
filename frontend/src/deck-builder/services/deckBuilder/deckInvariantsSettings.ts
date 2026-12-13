@@ -4,13 +4,16 @@
 // the app's late target-miss pass all see them. Every id below maps to no user
 // target in targetMisses.ts, so none of them changes what a build report shows.
 //
-//   budget / budget-band / budget-note: only the real budget note discloses an
-//     overage. Before, any note with the word "budget" in it did, including
-//     the land note "Nonbasic land budget raised".
-//   locked / build-around: a lock or a build-around card is a must-include the
-//     generator seats from customization.lockedCards and
+//   budget: main's rule, unchanged (over 5% is HARD unless any note mentions
+//     the budget). budget-strict: the same overage where only that loose
+//     disclosure saved it, or a $0 budget main skipped; only the real budget
+//     note discloses. budget-band: an overage up to 5% (SOFT). budget-note:
+//     the note's own arithmetic.
+//   locked / build-around-seeds: a lock or a build-around card is a
+//     must-include the generator seats from customization.lockedCards and
 //     customization.buildAroundCards, which the must-include check never read.
-//   land-range: the land count stays inside the format's range.
+//   land-range: the land count stays inside the format's range, or the deck
+//     planned an in-range count and says why it delivered another.
 //   bracket-signals / bracket-estimate: the target bracket's ceilings and the
 //     estimate of the finished list.
 //   color-sources: every color the spells need has a source.
@@ -26,7 +29,15 @@ import { bracketCeilings } from './bracketGuard';
 import { estimateBracket, isMassLandDenialFloor, isStaxPiece } from './bracketEstimator';
 import { buildAroundNames } from './deckGeneration/buildAround';
 import { colorSourceCounts, WUBRG } from './manabaseMath';
-import { frontIsLand, isBasic, isUserForced, noteNames, priceOf } from './deckInvariantHelpers';
+import {
+  frontIsLand,
+  isBasic,
+  isUserForced,
+  landDeliveryDisclosed,
+  noteNames,
+  priceOf,
+  skipNoteNames,
+} from './deckInvariantHelpers';
 
 type Add = (level: InvariantLevel, check: InvariantCheck, detail: string) => void;
 
@@ -39,7 +50,7 @@ const COLOR_NAMES: Record<string, string> = {
 };
 
 /** The budget note's own total, as the generator words it (buildOverBudgetNote). */
-const NOTE_TOTAL = /^(?:Deck totals|Cards you'd buy total) [$€]([\d.]+)/;
+const NOTE_TOTAL = /^(?:Deck totals|Cards you'd buy total) [$€](\d+(?:\.\d+)?)/;
 /** The budget note owning up to an overage. */
 const NOTE_OVER = /\bover your [$€][\d.]+ budget\b/;
 
@@ -69,13 +80,15 @@ function bannedNames(ctx: InvariantContext): Set<string> {
   return out;
 }
 
+/** `notes` is disclosureText(deck), which the checker has already built. */
 export function checkSettingsInvariants(
   deck: GeneratedDeck,
   ctx: InvariantContext,
-  add: Add
+  add: Add,
+  notes: string
 ): void {
   const cards = cardsOf(deck);
-  checkBudget(deck, ctx, cards, add);
+  checkBudget(deck, ctx, cards, add, notes);
   checkForcedPicks(deck, ctx, cards, add);
   checkLandRange(deck, ctx, add);
   checkBracket(deck, ctx, cards, add);
@@ -84,19 +97,24 @@ export function checkSettingsInvariants(
 }
 
 // ── Budget ──────────────────────────────────────────────────────────────────
-// A `deckBudget` of 0 is a $0 budget, as the app means it: the customizer's
-// Custom field accepts 0, and the generator gates on `deckBudget !== null`.
-// (deckObjective/constraints.ts reads `if (cz.deckBudget)` and so skips a $0
-// budget; that disagreement is a recorded finding, not fixed here.)
-//
-// Any overage above a cent is reported. Up to 5% it is SOFT (`budget-band`):
-// the converge pass stops once a swap saves less than budgetStep. Above 5% it
-// is HARD (`budget`) unless the budget note says the deck is over.
+// `budget` is main's check as it was: a truthy budget, more than 5% over, HARD
+// unless the budget note exists or any note says "budget". The live nightly
+// is strict on it, so it does not move. What the stricter reading adds goes
+// to `budget-strict`:
+//   - a `deckBudget` of 0 is a $0 budget, as the app means it (the
+//     customizer's Custom field accepts 0, and the generator gates on
+//     `deckBudget !== null`). deckObjective/constraints.ts reads
+//     `if (cz.deckBudget)` and skips it: a recorded finding, not fixed here;
+//   - only the real budget note owning up to the overage discloses it, not
+//     the land note "Nonbasic land budget raised".
+// An overage above a cent and up to 5% is SOFT `budget-band`: the converge pass
+// stops once a swap saves less than budgetStep.
 function checkBudget(
   deck: GeneratedDeck,
   ctx: InvariantContext,
   cards: readonly ScryfallCard[],
-  add: Add
+  add: Add,
+  notes: string
 ): void {
   const cz = ctx.customization;
   const budget = cz.deckBudget;
@@ -118,18 +136,35 @@ function checkBudget(
       `the budget note states ${stated[1]} ${currency}, the deck recounts to ${spend.toFixed(2)}`
     );
   }
+  const ownedUp = NOTE_OVER.test(note);
   const over = Math.round(spend * 100) - Math.round(budget * 100);
-  if (NOTE_OVER.test(note) && over <= 0) {
+  if (ownedUp && over <= 0) {
     add('HARD', 'budget-note', `the budget note says over budget, spend ${spend.toFixed(2)}`);
   }
-  if (over <= 1) return;
   const overPct = budget > 0 ? ((spend - budget) / budget) * 100 : Infinity;
-  const disclosed = NOTE_OVER.test(note);
-  const detail =
+  const detail = (disclosed: boolean) =>
     `spend ${spend.toFixed(2)} ${currency} > budget ${budget} (${overPct.toFixed(1)}% over)` +
     (disclosed ? ' (disclosed)' : ' (undisclosed)');
-  if (overPct <= 5) add('SOFT', 'budget-band', detail);
-  else add(disclosed ? 'SOFT' : 'HARD', 'budget', detail);
+  // Main's check, word for word in effect.
+  const looselyDisclosed = !!deck.budgetNote || /budget/i.test(notes);
+  if (budget && overPct > 5) {
+    add(looselyDisclosed ? 'SOFT' : 'HARD', 'budget', detail(looselyDisclosed));
+  }
+  if (over <= 1) return;
+  if (overPct <= 5) {
+    add('SOFT', 'budget-band', detail(ownedUp));
+    return;
+  }
+  // Main's check already failed an undisclosed overage; this adds the cases
+  // only the stricter reading fails.
+  if (!ownedUp && (looselyDisclosed || !budget)) {
+    add(
+      'HARD',
+      'budget-strict',
+      detail(false) +
+        (budget ? ': no note owns up to the overage' : ': a $0 budget the main check skips')
+    );
+  }
 }
 
 // ── Locks and build-around cards ───────────────────────────────────────────
@@ -148,6 +183,9 @@ function checkForcedPicks(
   const banned = bannedNames(ctx);
   const typed = new Set((cz.mustIncludeCards ?? []).map(normalizeCardName));
   const skipNote = deck.mustIncludeSkippedNote ?? '';
+  const notSeated = new Set(
+    (deck.buildAround ?? []).filter((r) => r.notSeated).map((r) => normalizeCardName(r.seed))
+  );
   const lists: Array<[InvariantCheck, string[]]> = [
     ['locked', cz.lockedCards ?? []],
     ['build-around-seeds', buildAroundNames(cz.buildAroundCards)],
@@ -159,33 +197,42 @@ function checkForcedPicks(
       if (seen.has(key) || typed.has(key) || banned.has(key)) continue;
       seen.add(key);
       if (seated.has(key)) continue;
-      const disclosed = skipNote.includes(name);
-      add(
-        disclosed ? 'SOFT' : 'HARD',
-        check,
-        `${name} missing` + (disclosed ? ' (named in the skip note)' : ' (undisclosed)')
-      );
+      const how = skipNoteNames(skipNote, name)
+        ? 'named in the skip note'
+        : check === 'build-around-seeds' && notSeated.has(key)
+          ? 'its build report row marks it not seated'
+          : null;
+      add(how ? 'SOFT' : 'HARD', check, `${name} missing (${how ?? 'undisclosed'})`);
     }
   }
 }
 
 // ── Land range ─────────────────────────────────────────────────────────────
 // The format's land range (archetypes.ts), counting a land parked in a spell
-// slot as the land it is. HARD: the customizer's slider never leaves it, and
-// the generator's own clamp (targetCounts.ts) only floors the count.
+// slot as the land it is. SOFT when the deck planned an in-range count
+// (composition.lands) and discloses why it delivered another, by the same test
+// the land-count check uses: a pool that ran dry pads with basics and says so
+// (E529). HARD otherwise: an out-of-range plan, or an undisclosed delivery.
 function checkLandRange(deck: GeneratedDeck, ctx: InvariantContext, add: Add): void {
   const [min, max] = getDeckFormatConfig(ctx.customization.deckFormat).landRange;
   let lands = deck.categories.lands?.length ?? 0;
   for (const [category, list] of Object.entries(deck.categories)) {
     if (category !== 'lands') lands += list.filter(frontIsLand).length;
   }
-  if (lands < min || lands > max) {
-    add(
-      'HARD',
-      'land-range',
-      `${lands} lands, outside the ${min}-${max} range for a deckFormat ${ctx.customization.deckFormat} deck`
-    );
-  }
+  if (lands >= min && lands <= max) return;
+  const planned = deck.composition?.lands;
+  const plannedInRange = planned !== undefined && planned >= min && planned <= max;
+  const soft = plannedInRange && landDeliveryDisclosed(deck, lands);
+  add(
+    soft ? 'SOFT' : 'HARD',
+    'land-range',
+    `${lands} lands, ${lands > max ? 'above' : 'below'} the ${min}-${max} range for a ` +
+      `deckFormat ${ctx.customization.deckFormat} deck` +
+      (planned === undefined
+        ? ' (no plan)'
+        : ` (plan ${planned}, ${plannedInRange ? 'in range' : 'out of range'}` +
+          `${plannedInRange ? (soft ? ', disclosed' : ', undisclosed') : ''})`)
+  );
 }
 
 // ── Bracket ────────────────────────────────────────────────────────────────
@@ -354,7 +401,7 @@ function checkReportConsistency(
     ...(ctx.askedForNames ?? []),
   ];
   for (const name of new Set(forced)) {
-    if (has(seated, name) && skipNote.includes(`${name}:`)) {
+    if (has(seated, name) && skipNoteNames(skipNote, name)) {
       missing.push(`the skip note lists ${name}, but it is seated`);
     }
   }

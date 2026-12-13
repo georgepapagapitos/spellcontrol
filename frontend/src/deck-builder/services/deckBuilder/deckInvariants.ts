@@ -29,6 +29,7 @@ import {
   frontTypeLine,
   isBasic,
   isUserForced,
+  landDeliveryDisclosed,
   noteNames,
   priceOf,
   seatedCards,
@@ -94,6 +95,7 @@ export type InvariantCheck =
   | 'build-around-seeds'
   | 'budget-band'
   | 'budget-note'
+  | 'budget-strict'
   | 'land-range'
   | 'bracket-signals'
   | 'bracket-estimate'
@@ -542,7 +544,7 @@ export function checkDeckInvariants(
   // 9. budget, and the checks the stress matrix added (locks, build-around,
   // land range, bracket signals, color sources, report consistency):
   // deckInvariantsSettings.ts.
-  checkSettingsInvariants(deck, ctx, add);
+  checkSettingsInvariants(deck, ctx, add, notes);
 
   // 10. rarity.
   if (cz.maxRarity) {
@@ -631,11 +633,7 @@ export function checkDeckInvariants(
   if (planned !== undefined) {
     const delivered = lands.length + landsInSpellSlots.length;
     if (delivered !== planned) {
-      const disclosed =
-        !!deck.landCountNote?.includes(`Delivered ${delivered}`) ||
-        !!deck.poolExhaustionNote ||
-        (deck.collectionShortfall ?? 0) > 0 ||
-        (deck.filterShortfall ?? 0) > 0;
+      const disclosed = landDeliveryDisclosed(deck, delivered);
       add(
         disclosed ? 'SOFT' : 'HARD',
         'land-count',

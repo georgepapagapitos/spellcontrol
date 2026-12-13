@@ -52,6 +52,7 @@ import {
   allCards,
   assertInvariants,
   expectDeckInvariants as expectPinned,
+  orphanPins,
   type KnownFailures,
 } from './deckGenerator.matrixSupport.test-matrix';
 import { searchCards, getGameChangerNames } from '@/deck-builder/services/scryfall/client';
@@ -72,59 +73,40 @@ function searchResult(data: ScryfallCard[]): ScryfallSearchResponse {
 // E508: the committed deck-invariant checker (deckInvariants.ts) and the app's
 // save gate run over every deck this matrix builds, so a setting leak fails CI
 // instead of waiting for a hand-run sweep. What fires on main today is pinned
-// here by case and check, with the evidence (matrixSupport.test-matrix.ts).
-// Seated N lands, outside the 32-42 range: every fill tier ran dry on the
-// fixture pool under this setting, and the last-resort basic fill
-// (landTopUp.ts runLastResortLandFill) pads the deck to size, disclosed only
-// through basicLandFillCount.
-const FILL = (n: number) => `${n} lands: the last-resort basic fill pads past the range`;
+// here by case and finding key (__fixtures__/finding-key.ts), with the
+// evidence (matrixSupport.test-matrix.ts). Refresh with DECKGEN_MATRIX_RECORD.
+const OVER_RANGE =
+  'land-range: N lands, above the N-N range for a deckFormat N deck (plan N, out of range)';
 
 const KNOWN_INVARIANT_FAILURES: KnownFailures = {
-  'currency EUR + deckBudget 20': { checks: ['land-range'], why: FILL(81) },
-  'combo-sourced must-include is SKIPPED over max card price (not kept+disclosed)': {
-    checks: ['land-range'],
-    why: FILL(85),
-  },
-  'impossible combo (budget+price+rarity+arena+bracket) discloses the pool exhaustion': {
-    checks: ['land-range'],
-    why: FILL(92),
-  },
-  'maxRarity common': { checks: ['land-range'], why: FILL(72) },
-  'collectionMode full: thin owned pool never seats an off-color medallion and discloses the fills':
-    { checks: ['land-range'], why: FILL(82) },
-  'deckBudget 20': { checks: ['land-range'], why: FILL(81) },
-  'maxRarity uncommon': { checks: ['land-range'], why: FILL(46) },
-  'collectionMode full: owned cards from similar commanders widen the pool': {
-    checks: ['land-range'],
-    why: FILL(78),
-  },
-  'mtgFormat paupercommander': { checks: ['land-range'], why: FILL(47) },
-  'maxCardPrice 1': { checks: ['land-range'], why: FILL(85) },
-  'must-include kept over max card price, disclosed': { checks: ['land-range'], why: FILL(84) },
-  'maxCardPrice 0.25 + deckBudget 15': { checks: ['land-range'], why: FILL(92) },
-  'collectionMode exclude: no owned card but basics and must-includes': {
-    checks: ['land-range'],
-    why: FILL(47),
-  },
+  // Product question: an explicit land count outside the format range is
+  // seated as asked (plus 2). Nothing clamps it, and the customizer allows it.
   'landCount/nonBasic 45/0 (all basics)': {
-    checks: ['land-range'],
+    keys: [OVER_RANGE],
     why: '45 asked, above the 32-42 range, and 47 seated: the clamp only floors the count',
   },
   'landCount 90 (huge)': {
-    checks: ['land-range'],
+    keys: [OVER_RANGE],
     why: '90 asked and 92 seated: no ceiling clamps an explicit land count to the range',
   },
+  // Fixture artifact: the app never sends a 60-card deck with 37 lands.
   'deckFormat 60 + mtgFormat brawl': {
-    checks: ['land-range'],
-    why: 'the case keeps the fixture landCount 37 in a 60-card deck (range 19-27) and the generator takes it as given; the Brawl page stamps its own land counts',
+    keys: [OVER_RANGE],
+    why: 'the case keeps the fixture landCount 37 in a 60-card deck (range 19-27); the Brawl page stamps its own land counts',
   },
+  // Product defect, being fixed in a separate PR: drop this pin when it lands.
   'partnerCommander (union identity, 98 cards)': {
-    checks: ['app-gate'],
+    keys: [
+      "app-gate: Couldn't build a legal deck. Commander: N card short of the Commander size (N).",
+    ],
     why: 'the save gate sizes every Commander deck at 99 and ignores the partner, so the app refuses the 98-card pair deck (deck-validation.ts validateGeneratedDeckUnderSize)',
   },
+  // Fixture artifact: no surface sets this pair.
   'deckFormat 40': {
-    checks: ['app-gate'],
-    why: 'a 40-card deck under mtgFormat commander: the gate reads the 99-card Commander config. No surface sets this pair today',
+    keys: [
+      "app-gate: Couldn't build a legal deck. Commander: N cards short of the Commander size (N). (+N more)",
+    ],
+    why: 'a 40-card deck under mtgFormat commander: the gate reads the 99-card Commander config',
   },
 };
 
@@ -733,6 +715,16 @@ export function runSettingsMatrix(part: number, parts: number): void {
     });
 
     if (part !== 0) return;
+
+    it('every pin names a case this matrix runs', () => {
+      const extra = [
+        'a Scryfall-banned card from the EDHREC pool is filtered out',
+        'stored subtype breakdown',
+        'builds a previewed commander and discloses it',
+      ];
+      const names = [...CASES.map((c) => c.name), ...extra];
+      expect(orphanPins(KNOWN_INVARIANT_FAILURES, names)).toEqual([]);
+    });
 
     // Regression: the main pickers and the Scryfall shortfall fill once skipped
     // commander legality for EDHREC-sourced candidates (only lift/PDH paths

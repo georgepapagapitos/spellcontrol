@@ -69,6 +69,7 @@ export const TARGET_OF_CHECK: Record<InvariantCheck, TargetMiss['key'] | null> =
   'build-around-seeds': null,
   'budget-band': null,
   'budget-note': null,
+  'budget-strict': null,
   'land-range': null,
   'bracket-signals': null,
   'bracket-estimate': null,

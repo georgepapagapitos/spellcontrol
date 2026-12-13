@@ -24,8 +24,9 @@ export const PARAMS = {
   combos: ['1', '0', '2', '3'],
   brew: ['0.5', '0', '0.75', '1'],
   tempo: ['auto', 'aggressive-early', 'fast-tempo', 'balanced', 'midrange', 'late-game'],
-  /** The format's land range: its default, its floor with no nonbasics, its
-   *  ceiling with every land a nonbasic. */
+  /** The store's defaults (37 lands, 15 nonbasic, not typed, so the land
+   *  auto-tune runs), the format's floor with no nonbasics, its ceiling with
+   *  every land a nonbasic. */
   lands: ['default', 'min', 'max'],
   arena: ['off', 'on'],
   tiny: ['off', 'on'],
@@ -35,6 +36,18 @@ export const PARAMS = {
   locks: ['none', '3'],
   buildAround: ['0', '1', '12'],
   mana: ['off', 'on'],
+  /** A Partner pair: the row's commander with the blue Test Partner. */
+  partner: ['none', 'pair'],
+  /** Selected EDHREC themes. */
+  themes: ['0', '1', '2'],
+  budgetOption: ['any', 'budget', 'expensive'],
+  permanents: ['off', 'on'],
+  /** Temporary bans and must-includes (the regenerate-from-deck knobs). */
+  temp: ['none', 'some'],
+  /** An enabled preset ban list, as the customizer's format presets add one. */
+  banList: ['none', 'preset'],
+  /** The whole-deck search (E513), on in production; off is the fixture default. */
+  search: ['off', 'on'],
 } as const;
 
 export type Param = keyof typeof PARAMS;
