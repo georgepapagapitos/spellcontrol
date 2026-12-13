@@ -11,7 +11,8 @@ import {
 } from './phaseBudgetConverge';
 import { refreshComboCompleteness } from './phaseDetectCombos';
 import * as wholeDeckSearch from './wholeDeckSearchStep';
-import { takeBackToBudget } from './takeBudget';
+import { isTake } from './takeBudgetOrder';
+import { exceedsBudget } from '../deckFilters';
 
 export interface BudgetTally {
   detectedCombos: DetectedCombo[] | undefined;
@@ -22,30 +23,54 @@ export interface BudgetTally {
   lastResortSwaps: number;
 }
 
-/**
- * The first budget call. During a take (E1116) the stages first cut its new
- * picks and the last build's other picks, never a card it keeps; then its new
- * picks go back for its last build's (takeBudget.ts); only then may a stage cut
- * a card the take keeps. A plain build makes the one call, as before.
- */
+type TakePass = { held: boolean; fresh: boolean };
+/** E1116: a take's budget passes, each a full convergence call, until the deck
+ *  fits. Its new picks give way before a card it keeps (`held`), and a swap
+ *  brings in a card new to the chain before one of the last build's (`fresh`):
+ *  a pick of the last build comes back only once no new card fits the slot. */
+const TAKE_PASSES: TakePass[] = [
+  { held: true, fresh: true },
+  { held: true, fresh: false },
+  { held: false, fresh: true },
+  { held: false, fresh: false },
+];
+const TAKE_LAST_RESORT: TakePass[] = TAKE_PASSES.filter((p) => !p.held);
+
+async function takePasses(
+  state: GenerationState,
+  ctx: BudgetConvergeContext,
+  passes: TakePass[]
+): Promise<BudgetConvergeResult> {
+  let out: BudgetConvergeResult | undefined;
+  for (const { held, fresh } of passes) {
+    if (out && !exceedsBudget(out.finalTotal, ctx.deckBudget)) break;
+    state.takeKeptHeld = held;
+    state.takeFreshOnly = fresh;
+    // The search keeps the staples only when the call that ran last kept them.
+    state.budgetKeepsStaples = undefined;
+    const r = await applyBudgetConvergence(state, ctx).finally(() => {
+      state.takeKeptHeld = state.takeFreshOnly = undefined;
+    });
+    out = out
+      ? { ...r, applied: out.applied + r.applied, repairs: [...out.repairs, ...r.repairs] }
+      : r;
+  }
+  return out!;
+}
+
+/** The first budget call: one convergence for a plain build, a take's passes
+ *  for a take (TAKE_PASSES). */
 export async function convergeBudget(
   state: GenerationState,
   ctx: BudgetConvergeContext
 ): Promise<BudgetConvergeResult> {
-  if (!state.context.customization.tempDemotedCards?.length) {
-    return applyBudgetConvergence(state, ctx);
-  }
-  state.takeKeptHeld = true;
-  const first = await applyBudgetConvergence(state, ctx).finally(() => {
-    state.takeKeptHeld = false;
-  });
-  const back = takeBackToBudget(state, ctx).repairs;
-  const rest = await applyBudgetConvergence(state, ctx);
-  return {
-    ...rest,
-    applied: first.applied + back.length + rest.applied,
-    repairs: [...first.repairs, ...back, ...rest.repairs],
-  };
+  if (!isTake(state)) return applyBudgetConvergence(state, ctx);
+  state.budgetCutHere = new Set(); // across every pass and the last resort
+  // Each pass may merge the budget page; fetch it once, when a pass first asks.
+  const fetch = ctx.fetchBudgetPool;
+  let pool: ReturnType<NonNullable<typeof fetch>> | undefined;
+  const once = fetch && (() => (pool ??= fetch()));
+  return takePasses(state, { ...ctx, fetchBudgetPool: once }, TAKE_PASSES);
 }
 
 export async function runBudgetLastResort(
@@ -54,17 +79,13 @@ export async function runBudgetLastResort(
   tally: BudgetTally
 ): Promise<BudgetTally> {
   if (!ctx) return tally; // no budget asked
-  // E1116: a take still over first trades its new picks back for its last
-  // build's (takeBudget.ts), before any stage reaches a card the take keeps.
-  const back = takeBackToBudget(state, ctx).repairs;
-  const last = await applyBudgetConvergence(state, {
-    ...ctx,
-    detectedCombos: tally.detectedCombos,
-    lastResort: true,
-  });
-  last.repairs.unshift(...back);
-  last.applied += back.length;
-  if (last.applied === 0 && !last.residualReason) return tally;
+  const lastCtx = { ...ctx, detectedCombos: tally.detectedCombos, lastResort: true };
+  const last = isTake(state)
+    ? await takePasses(state, lastCtx, TAKE_LAST_RESORT)
+    : await applyBudgetConvergence(state, lastCtx);
+  // Within budget now (the search can bring it there): no reason from the first call stands.
+  if (last.applied === 0 && !last.residualReason)
+    return { ...tally, budgetResidualReason: undefined };
   // A deck still over says why as of now, not as of the first call.
   if (last.applied === 0) return { ...tally, budgetResidualReason: last.residualReason };
   return {

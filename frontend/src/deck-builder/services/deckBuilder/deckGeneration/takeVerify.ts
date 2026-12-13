@@ -165,28 +165,33 @@ export function verifyTake(
     ...forBudget.map((n) => [n, 'stayedOut:budget'] as const),
     ...[...stayedOut].flatMap(([why, names]) => names.map((n) => [n, `stayedOut:${why}`] as const)),
   ]);
-  // A combo the last build held whole that the chain does not keep, and this take broke.
-  for (const combo of state.takeUnkeptCombos)
-    if (combo.some(gone))
-      parts.push(
-        `${listed(combo)} no longer make a combo: a take keeps only the combos its first build held.`
-      );
+  // The combos the last build held whole that the chain does not keep, and this
+  // take broke: one sentence, each combo's cards joined by "+" (a name can hold a comma).
+  const broken = state.takeUnkeptCombos.filter((combo) => combo.some(gone));
+  if (broken.length > 0)
+    parts.push(
+      `A take keeps only the combos its first build held, so ${broken.length === 1 ? 'this combo is' : 'these combos are'} broken: ${broken.map((c) => c.join(' + ')).join('; ')}.`
+    );
 
   if (left.length < TAKE_FEW_PICKS) {
-    // The take's own demoted picks the build seated anyway: nothing else fit
-    // their slots, and under a budget that priced picks out, the budget is why.
-    const back = state.takeOwn.filter((n) => !gone(n)).length;
-    // Only when the budget took new picks out: the pace priced one out, or a
-    // budget swap cut one.
+    // The take's own demoted picks the build seated anyway: nothing else fit their slots.
+    const own = state.takeOwn.filter((n) => !gone(n));
+    const back = own.length;
+    // Held back by the budget: those, when the pace priced new picks out, and any
+    // of them a budget swap brought back for a new pick (a swap brings one back
+    // only once no new card fits the slot, takeBudgetOrder.ts).
     const last = new Set(picks.map(face));
-    const budgetHeld =
-      budget != null &&
-      !overBudget &&
-      (state.takeBudgetSkips > 0 || budgetRepairs.some((r) => !last.has(face(r.cut))));
-    const heldBack = budgetHeld ? back : 0;
+    const mine = new Set(own.map(face));
+    const viaSwap = budgetRepairs
+      .filter((r) => mine.has(face(r.added)) && !last.has(face(r.cut)))
+      .map((r) => face(r.added));
+    const heldBack =
+      budget == null || overBudget
+        ? 0
+        : new Set([...(state.takeBudgetSkips > 0 ? own.map(face) : []), ...viaSwap]).size;
     if (heldBack > 0)
       parts.push(
-        `Your ${money} budget held back ${heldBack} new ${heldBack === 1 ? 'pick' : 'picks'}.`
+        `Your ${money} budget held back ${heldBack} new ${heldBack === 1 ? 'pick' : 'picks'}: no cheaper new card fit ${heldBack === 1 ? 'its slot' : 'their slots'}.`
       );
     if (state.takeOwn.length < TAKE_FEW_PICKS)
       parts.push('Few fresh picks are left for this commander at these settings.');

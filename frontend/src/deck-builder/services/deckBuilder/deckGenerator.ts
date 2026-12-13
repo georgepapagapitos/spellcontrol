@@ -1884,7 +1884,10 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     const cardsToDeduct = ignoreOwnedBudget
       ? mustIncludeCards.filter((c) => !isOwnedBudgetExempt(c.name, context.collectionNames, true))
       : mustIncludeCards;
-    if (cardsToDeduct.length > 0) budgetTracker.deductMustIncludes(cardsToDeduct);
+    if (cardsToDeduct.length > 0)
+      budgetTracker.deductMustIncludes(
+        takeProtect.chargeSeated(state, budgetTracker, cardsToDeduct)
+      );
   }
   if (budgetTracker)
     await reserveLandBudget(state, budgetTracker, effectiveNonBasicLandCount - keptLands);

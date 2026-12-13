@@ -184,9 +184,13 @@ export interface GenerationState {
   /** E1116: what the take's line says of each card it names (takeVerify.ts):
    *  `gaveUp:<cause>` or `stayedOut:<why>`, `stayedOut:budget` for the budget. */
   takeReasons?: Map<string, string>;
-  /** E1116: set while the first budget call may not cut a card the take keeps
-   *  (budgetLastResort.ts convergeBudget). */
+  /** E1116: set while a budget pass may not cut a card the take keeps, and while
+   *  it may bring in only a card new to the chain (takeBudgetOrder.ts). */
   takeKeptHeld?: boolean;
+  takeFreshOnly?: boolean;
+  /** E1116: the cards budget convergence cut in this build, kept across a take's
+   *  passes and the last resort, so a card cut once never comes back (E1046). */
+  budgetCutHere?: Set<string>;
   /** E1116: the last build's cards this take seats first and every pass leaves
    *  in place, as it does a locked card (takeProtect.ts), and why each is kept. */
   takeProtected: Map<string, TakeKept>;

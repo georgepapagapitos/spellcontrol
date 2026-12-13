@@ -422,15 +422,22 @@ describe('verifyTake: the take line names every pick that left, with its reason'
     held.takeBudgetSkips = 2;
     verify(held);
     expect(held.takeNote).toBe(
-      "Another take swapped 12 of the last build's 15 picks. Your $50 budget held back 3 new picks."
+      "Another take swapped 12 of the last build's 15 picks. Your $50 budget held back 3 new picks: no cheaper new card fit their slots."
     );
     // A budget swap that cut only last-build picks held no new pick back.
     const lastOnly = state({ deck: back, lastBuild: own, own, staples: [], budget: 50 });
     verify(lastOnly, [{ cut: 'Own 4', added: 'Cheap', reason: 'Saves $1.' }]);
     expect(lastOnly.takeNote).not.toContain('budget held back');
+    // A new pick traded for a cheaper new card held nothing back (E1116 round 8).
     const freshCut = state({ deck: back, lastBuild: own, own, staples: [], budget: 50 });
     verify(freshCut, [{ cut: 'Fresh', added: 'Cheap', reason: 'Saves $1.' }]);
-    expect(freshCut.takeNote).toContain('Your $50 budget held back 3 new picks.');
+    expect(freshCut.takeNote).not.toContain('budget held back');
+    // A pick of the last build a budget swap brought back for a new one is held back.
+    const cameBack = state({ deck: back, lastBuild: own, own, staples: [], budget: 50 });
+    verify(cameBack, [{ cut: 'Fresh', added: 'Own 0', reason: 'Saves $1.' }]);
+    expect(cameBack.takeNote).toContain(
+      'Your $50 budget held back 1 new pick: no cheaper new card fit its slot.'
+    );
     const unpriced = state({ deck: back, lastBuild: own, own, staples: [] });
     verify(unpriced);
     expect(unpriced.takeNote).toBe(
@@ -458,18 +465,27 @@ describe('verifyTake: the take line names every pick that left, with its reason'
     expect(arena.takeNote).toContain('Old A stayed out under these settings.');
   });
 
-  it('names a combo the last build held whole that the take broke, and why it was not kept', () => {
-    const s = state({ lastBuild: ['New A', 'New B', 'Old A'], staples: [] });
+  it('names the combos the last build held whole that the take broke, in one sentence', () => {
+    const baral = 'Baral, Chief of Compliance';
+    const s = state({ lastBuild: ['New A', 'New B', 'Old A', baral, 'New C'], staples: [] });
     s.takeUnkeptCombos = [
       ['New A', 'New B'],
+      [baral, 'New C'],
       ['Old A', 'Still'],
     ];
-    s.categories.synergy.push(card('New A'), card('Old A'), card('Still'));
+    s.categories.synergy.push(card('New A'), card('Old A'), card('Still'), card(baral));
     verify(s);
     expect(s.takeNote).toContain(
-      'New A and New B no longer make a combo: a take keeps only the combos its first build held.'
+      `A take keeps only the combos its first build held, so these combos are broken: New A + New B; ${baral} + New C.`
     );
-    expect(s.takeNote).not.toContain('Old A and Still');
+    expect(s.takeNote?.match(/keeps only the combos/g)).toHaveLength(1);
+    expect(s.takeNote).not.toContain('Old A + Still');
+    const one = state({ lastBuild: ['New A', 'New B'], staples: [] });
+    one.takeUnkeptCombos = [['New A', 'New B']];
+    verify(one);
+    expect(one.takeNote).toContain(
+      'A take keeps only the combos its first build held, so this combo is broken: New A + New B.'
+    );
   });
 
   it('records what the line says of each card it names, a name with a comma included', () => {

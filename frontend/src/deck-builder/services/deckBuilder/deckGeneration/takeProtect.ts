@@ -20,7 +20,14 @@
 //
 // With a synthetic pool (no EDHREC page) no card is a staple: the take keeps
 // the combos and lands only.
-import { getCardsByNames, getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
+import {
+  getCardPrice,
+  getCardsByNames,
+  getFrontFaceTypeLine,
+} from '@/deck-builder/services/scryfall/client';
+import type { BudgetTracker } from '../budgetTracker';
+import { parsePrice } from '../costAnalyzer';
+import { isTake } from './takeBudgetOrder';
 import type { ScryfallCard } from '@/deck-builder/types';
 import { frontFaceName } from '@/lib/cards/card-text';
 import {
@@ -150,6 +157,24 @@ export function takeNonbasicCap(state: GenerationState, count: number): number {
 export function takeSeatedNonbasics(state: GenerationState): number {
   if (!state.context.customization.tempDemotedCards?.length) return 0;
   return state.categories.lands.filter((c) => !c.type_line.includes('Basic')).length;
+}
+
+/** During a take, charges the seated must-includes (locks and the cards it
+ *  keeps) to the budget by price only: their slots are already out of the
+ *  tracker's count (the spell target less the seated spells, the nonbasic count
+ *  less takeSeatedNonbasics). Taken off the count again, Yuriko $100's 49 took it
+ *  to 0, which lifts the per-card cap, and the take seated $592 of picks for the
+ *  budget pass to cut. Returns the cards to deduct the usual way: all of them with
+ *  no take, so a build without one is unchanged. */
+export function chargeSeated(
+  state: GenerationState,
+  tracker: BudgetTracker,
+  cards: ScryfallCard[]
+): ScryfallCard[] {
+  if (!isTake(state)) return cards;
+  for (const c of cards)
+    tracker.remainingBudget -= parsePrice(getCardPrice(c, tracker.currency)) ?? 0;
+  return [];
 }
 
 /** The kept cards count against the bracket's ceilings, as the picks they were. */

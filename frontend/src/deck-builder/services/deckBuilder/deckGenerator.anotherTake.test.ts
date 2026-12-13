@@ -35,6 +35,13 @@ import { STAPLE_ROCK_NAMES } from './deckGeneration/phaseStapleManaRocks';
 import { TAKE_UNEXPLAINED } from './deckGeneration/takeVerify';
 import { logger } from '@/lib/util/logger';
 import { getCardPrice } from '@/deck-builder/services/scryfall/client';
+import {
+  constrainsToCollection,
+  exceedsCmcCap,
+  exceedsMaxPrice,
+  exceedsMaxRarity,
+  notOnArena,
+} from './deckFilters';
 
 /** Which fixture universe the mocks serve; set per describe. */
 const universe = vi.hoisted(() => ({
@@ -403,6 +410,31 @@ async function takeOf(first: Deck, settings: Settings, extra: Partial<Generation
   return warm;
 }
 
+/** The words the line uses for each cause, so the prose can be held to the record. */
+const PROSE_OF: Record<string, Record<string, RegExp>> = {
+  gaveUp: {
+    curve: /gave up (its|their) slots?: the new picks filled (its mana value|their mana values)/,
+    role: /gave up (its|their) slots?: the new picks filled (its role|their roles)/,
+    full: /gave up (its|their) slots?: the deck already had enough cards of/,
+    budget: /gave up (its|their) slots?: the new picks spent the budget/,
+    bracket: /gave up (its|their) slots?: the new picks reached your bracket's limits/,
+    support: /gave up (its|their) slots?: the new picks dropped the cards/,
+    quota: /gave up (its|their) slots?: the new picks filled the owned and unowned shares/,
+    trim: /gave up (its|their) slots?: the deck ran over its size/,
+    bracketCut: /gave up (its|their) slots?: cut to bring the deck down to your bracket/,
+    owned: /gave up (its|their) slots?: (an owned card took it|owned cards took them)/,
+  },
+  stayedOut: {
+    ban: /stayed out: (it is|they are) on your ban list/,
+    identity: /stayed out: (it is|they are) outside the commander's color identity/,
+    collection: /stayed out: (it is|they are) not in your collection/,
+    bracket: /stayed out: your bracket's limits keep/,
+    settings: /stayed out under these settings/,
+    missing: /stayed out: (it|they) could not be loaded/,
+    budget: /stayed out: no room in your \S+ budget/,
+  },
+};
+
 /**
  * What the take's line says of each card it names, read off the structured
  * record the line is built from (`takeReasons`), not parsed back out of the
@@ -413,17 +445,51 @@ async function takeOf(first: Deck, settings: Settings, extra: Partial<Generation
 function reasonsOf(take: Deck): { gaveUp: Map<string, string>; stayedOut: Map<string, string> } {
   const gaveUp = new Map<string, string>();
   const stayedOut = new Map<string, string>();
+  const note = take.takeNote ?? '';
   for (const [n, why] of Object.entries(take.takeReasons ?? {})) {
-    expect(take.takeNote ?? '', `${n} is not in the line`).toContain(n);
+    expect(note, `${n} is not in the line`).toContain(n);
     const [kind, key] = why.split(':');
+    // A sentence that names the card gives the same cause the record does.
+    const prose = PROSE_OF[kind]?.[key];
+    expect(prose, `${why} has no prose`).toBeDefined();
+    const said = note.split(/(?<=\.) /).filter((x) => x.includes(n));
+    expect(
+      said.some((x) => prose!.test(x)),
+      `${n}: the line's cause is not ${why}`
+    ).toBe(true);
     (kind === 'gaveUp' ? gaveUp : stayedOut).set(n, key);
   }
   return { gaveUp, stayedOut };
 }
-/** Whether the test's own settings keep this card out: the ground truth for a `settings` reason. */
-function settingKeepsOut(card: ScryfallCard, settings: NonNullable<Settings>): boolean {
-  const price = parseFloat(getCardPrice(card, 'USD') ?? '');
-  return settings.maxCardPrice != null && price > settings.maxCardPrice;
+/**
+ * Whether the test's own settings keep this card out: the ground truth for a
+ * `settings` reason. It judges the card cap, rarity, Arena, mana value, owned-only
+ * and a Game Changer limit of none. It cannot judge salt (the universe carries no
+ * salt scores, and every variant runs at the default tolerance, which filters
+ * nothing) or a numeric Game Changer limit (that depends on the deck, not the
+ * card), so it fails on a variant that sets either: add the oracle with it.
+ */
+function settingKeepsOut(
+  card: ScryfallCard,
+  settings: NonNullable<Settings>,
+  owned?: ReadonlySet<string>
+): boolean {
+  expect(settings.saltTolerance ?? 2, 'the oracle cannot judge salt').toBeGreaterThanOrEqual(2);
+  expect(typeof settings.gameChangerLimit, 'the oracle cannot judge a numeric limit').not.toBe(
+    'number'
+  );
+  const ownedOnly =
+    !!settings.collectionMode &&
+    constrainsToCollection(settings.collectionStrategy ?? 'full') &&
+    !owned?.has(card.name);
+  return (
+    exceedsMaxPrice(card, settings.maxCardPrice ?? null, 'USD') ||
+    exceedsMaxRarity(card, settings.maxRarity ?? null) ||
+    notOnArena(card, !!settings.arenaOnly) ||
+    exceedsCmcCap(card, settings.tinyLeaders ? 3 : null) ||
+    ownedOnly ||
+    (settings.gameChangerLimit === 'none' && !!card.isGameChanger)
+  );
 }
 /** At most this many of the last build's picks leave a take without being demoted. */
 const NAMED_MAX = 10;
@@ -526,8 +592,10 @@ function expectTakeRules(
       const cap = target + Math.max(1, Math.ceil(target * 0.1));
       const at = all(take).filter((c) => !isLand(c) && bucket(c) === b).length;
       const cutHere = [...cutOut].filter((m) => m !== n && bucketOf(m) === b).length;
+      // A new pick there, in the take or cut by a reported swap after it filled the slot.
       expect(
-        fresh.some((c) => bucket(c) === b),
+        fresh.some((c) => bucket(c) === b) ||
+          [...cuts].some((m) => !last.includes(m) && bucketOf(m) === b),
         `${n}: no new pick at its mana value`
       ).toBe(true);
       expect(at + cutHere, `${n}: its mana value has room`).toBeGreaterThanOrEqual(cap);
@@ -577,9 +645,10 @@ function expectTakeRules(
     const card = byName.get(n) ?? lookup(n);
     if (why === 'missing') expect(card, `${n} resolves, so it was not missing`).toBeUndefined();
     if (why === 'settings')
-      expect(card && settingKeepsOut(card, settings ?? {}), `${n}: no setting keeps it out`).toBe(
-        true
-      );
+      expect(
+        card && settingKeepsOut(card, settings ?? {}, owned),
+        `${n}: no setting keeps it out`
+      ).toBe(true);
     if (why === 'collection') expect(owned?.has(n), `${n} is owned`).toBe(false);
     if (why === 'budget') expect(settings.deckBudget, `${n}: no budget`).toBeTruthy();
     if (why === 'ban') expect(settings.tempBannedCards ?? [], `${n}: not banned`).toContain(n);
@@ -594,14 +663,17 @@ function expectTakeRules(
   // the budget held the new picks back, or the picks set aside came back.
   const own = take.takeDemoted ?? [];
   const back = own.filter((n) => inTake.has(n)).length;
-  const held = /Your \S+ budget held back (\d+) new picks?\./.exec(note);
+  const held = /Your \S+ budget held back (\d+) new picks?: no cheaper new card fit/.exec(note);
   expect(note.includes('Few fresh picks are left for this commander at these settings.')).toBe(
     left.length < 15 && own.length < 15
   );
   if (held) {
     expect(left.length).toBeLessThan(15);
     expect(settings.deckBudget, 'a budget line with no budget').toBeTruthy();
-    expect(Number(held[1])).toBe(back);
+    // The picks set aside that came back, all of them when the pace priced the
+    // new picks out, else the ones a budget swap brought back.
+    expect(Number(held[1])).toBeGreaterThan(0);
+    expect(Number(held[1])).toBeLessThanOrEqual(back);
   }
   expect(/came back: no other card fit/.test(note)).toBe(
     left.length < 15 && own.length >= 15 && !held && back > 0
