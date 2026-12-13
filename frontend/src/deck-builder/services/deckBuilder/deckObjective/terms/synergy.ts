@@ -21,6 +21,10 @@
  *   ladder per tribe, and a card that chooses a type is a payoff, not a
  *   producer (E1139).
  *
+ *   A trigger doubler ("triggers an additional time": Isshin, Panharmonicon)
+ *   is read by doublers.ts: fed by the deck's matching triggered abilities,
+ *   on its own curve and ladder.
+ *
  *   A payoff with nothing feeding it scores 0: that is the loss. Resources
  *   every deck makes ('mana', 'cards') are left out: they'd pay every
  *   payoff for nothing specific. Payoffs of ONE resource are redundant with
@@ -45,6 +49,7 @@ import type { CardNote } from '../types';
 import { frontTypeLine, isBasicLand } from '../context';
 import { rulesText } from '../factsReading';
 import { expSat, nameKeys, round2, type TermFn } from './shared';
+import { readDoublers } from './doublers';
 import { readTribes } from './tribal';
 
 export const PAYOFF_SCALE = 0.5;
@@ -74,8 +79,12 @@ export const synergyTerm: TermFn = (deck, ctx) => {
   // producers[r] = [name, weight]; one entry per copy of a card.
   const producers = new Map<Resource, Array<{ name: string; w: number }>>();
   const payoffs: Array<{ name: string; r: Resource; conf: number; tribe?: string }> = [];
+  // A doubler's sentence is read once, as a doubler: its facts lose the
+  // 'etb' or creature-type payoff the same words carried.
+  const doublers = readDoublers(all, commanderNames, ctx.factsOf);
+  const factsOf = doublers.factsOf;
   for (const card of all) {
-    const facts = ctx.factsOf(card);
+    const facts = factsOf(card);
     const isCmd = commanderNames.has(card.name);
     const made = new Map<Resource, number>();
     for (const f of facts.produces) {
@@ -96,7 +105,7 @@ export const synergyTerm: TermFn = (deck, ctx) => {
     }
     for (const [r, conf] of paid) payoffs.push({ name: card.name, r, conf });
   }
-  const tribes = readTribes(all, ctx.factsOf);
+  const tribes = readTribes(all, factsOf);
   for (const p of tribes.payoffs) payoffs.push({ ...p, r: 'creature-type' });
 
   // A payoff that triggers on CASTING a kind of spell ("whenever you cast an
@@ -188,6 +197,12 @@ export const synergyTerm: TermFn = (deck, ctx) => {
         note: `pays off ${r} (payoff ${k + 1} of ${list.length}), fed by ${b.feeders.slice(0, 4).join(', ')}${b.feeders.length > 4 ? ` and ${b.feeders.length - 4} more` : ''}`,
       });
     });
+  }
+  if (doublers.any) {
+    const d = doublers.score(tribes);
+    value += d.value;
+    notes.push(...d.notes);
+    commanderLines.push(...d.lines);
   }
   return {
     value,
