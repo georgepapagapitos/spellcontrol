@@ -496,6 +496,18 @@
       "toughness": "3"
     },
     {
+      "name": "Bartered Cow",
+      "mana_cost": "{3}{W}",
+      "cmc": 4,
+      "type_line": "Creature — Ox",
+      "oracle_text": "When this creature dies and when you discard this card, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")",
+      "colors": ["W"],
+      "color_identity": ["W"],
+      "keywords": ["Food"],
+      "layout": "normal",
+      "oracle_id": "33d42811-686d-4aca-bb3b-086de453ddaf"
+    },
+    {
       "name": "Battle Angels of Tyr",
       "mana_cost": "{2}{W}{W}",
       "cmc": 4,
@@ -519,6 +531,20 @@
       "keywords": [],
       "layout": "normal",
       "oracle_id": "6b75b94e-83b7-457e-ac41-7ca90b5a59aa"
+    },
+    {
+      "name": "Beast Whisperer",
+      "mana_cost": "{2}{G}{G}",
+      "cmc": 4,
+      "type_line": "Creature — Elf Druid",
+      "oracle_text": "Whenever you cast a creature spell, draw a card.",
+      "colors": ["G"],
+      "color_identity": ["G"],
+      "keywords": [],
+      "layout": "normal",
+      "oracle_id": "5da7eea8-bb9e-47ce-a554-8a1ee058bd7a",
+      "power": "2",
+      "toughness": "3"
     },
     {
       "name": "Blood Crypt",
@@ -826,6 +852,32 @@
       "toughness": "2"
     },
     {
+      "name": "Cosima, God of the Voyage // The Omenkeel",
+      "cmc": 3,
+      "type_line": "Legendary Creature — God // Legendary Artifact — Vehicle",
+      "colors": [],
+      "color_identity": ["U"],
+      "keywords": ["Crew"],
+      "layout": "modal_dfc",
+      "oracle_id": "648100cd-d44a-48f8-87e4-a1d5467f348c",
+      "card_faces": [
+        {
+          "name": "Cosima, God of the Voyage",
+          "mana_cost": "{2}{U}",
+          "type_line": "Legendary Creature — God",
+          "oracle_text": "At the beginning of your upkeep, you may exile Cosima. If you do, it gains \"Whenever a land you control enters, if Cosima is exiled, you may put a voyage counter on it. If you don't, return Cosima to the battlefield with X +1/+1 counters on it and draw X cards, where X is the number of voyage counters on it.\"",
+          "colors": ["U"]
+        },
+        {
+          "name": "The Omenkeel",
+          "mana_cost": "{1}{U}",
+          "type_line": "Legendary Artifact — Vehicle",
+          "oracle_text": "Whenever a Vehicle you control deals combat damage to a player, that player exiles that many cards from the top of their library. You may play lands from among those cards for as long as they remain exiled.\nCrew 1",
+          "colors": ["U"]
+        }
+      ]
+    },
+    {
       "name": "Counterspell",
       "mana_cost": "{U}{U}",
       "cmc": 2,
@@ -907,6 +959,18 @@
       "keywords": [],
       "layout": "normal",
       "oracle_id": "0456ec64-2c81-4763-a352-8ff64a4c3d6b"
+    },
+    {
+      "name": "Deathpact Angel",
+      "mana_cost": "{3}{W}{B}{B}",
+      "cmc": 6,
+      "type_line": "Creature — Angel",
+      "oracle_text": "Flying\nWhen this creature dies, create a 1/1 white and black Cleric creature token. It has \"{3}{W}{B}{B}, {T}, Sacrifice this token: Return a card named Deathpact Angel from your graveyard to the battlefield.\"",
+      "colors": ["B", "W"],
+      "color_identity": ["B", "W"],
+      "keywords": ["Flying"],
+      "layout": "normal",
+      "oracle_id": "ad0f50d5-7b40-4fd8-8d13-4a0493398f53"
     },
     {
       "name": "Delney, Streetwise Lookout",
@@ -1156,6 +1220,18 @@
       "oracle_id": "27b047e3-0d41-45e2-98e9-9391d7923a1e"
     },
     {
+      "name": "Eye of the Storm",
+      "mana_cost": "{5}{U}{U}",
+      "cmc": 7,
+      "type_line": "Enchantment",
+      "oracle_text": "Whenever a player casts an instant or sorcery card, exile it. Then that player copies each instant or sorcery card exiled with this enchantment. For each copy, the player may cast the copy without paying its mana cost.",
+      "colors": ["U"],
+      "color_identity": ["U"],
+      "keywords": [],
+      "layout": "normal",
+      "oracle_id": "01f8db27-1191-488e-b0d5-172821613c15"
+    },
+    {
       "name": "Faerie Seer",
       "mana_cost": "{U}",
       "cmc": 1,
@@ -1257,6 +1333,20 @@
       "oracle_id": "d09c9cba-fdd2-479b-ad5d-d05181c3e3f9"
     },
     {
+      "name": "Firemane Angel",
+      "mana_cost": "{3}{R}{W}{W}",
+      "cmc": 6,
+      "type_line": "Creature — Angel",
+      "oracle_text": "Flying, first strike\nAt the beginning of your upkeep, if Firemane Angel is in your graveyard or on the battlefield, you may gain 1 life.\n{6}{R}{R}{W}{W}: Return this card from your graveyard to the battlefield. Activate only during your upkeep.",
+      "colors": ["R", "W"],
+      "color_identity": ["R", "W"],
+      "keywords": ["Flying", "First strike"],
+      "layout": "normal",
+      "oracle_id": "837e4452-3002-41e3-890b-3d54b469e7b9",
+      "power": "4",
+      "toughness": "3"
+    },
+    {
       "name": "Flare of Denial",
       "mana_cost": "{1}{U}{U}",
       "cmc": 3,
@@ -1304,6 +1394,18 @@
       "oracle_id": "b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6"
     },
     {
+      "name": "Gahiji, Honored One",
+      "mana_cost": "{2}{R}{G}{W}",
+      "cmc": 5,
+      "type_line": "Legendary Creature — Beast",
+      "oracle_text": "Whenever a creature attacks one of your opponents or a planeswalker an opponent controls, that creature gets +2/+0 until end of turn.",
+      "colors": ["G", "R", "W"],
+      "color_identity": ["G", "R", "W"],
+      "keywords": [],
+      "layout": "normal",
+      "oracle_id": "110d5d45-7174-4d1b-9e9c-e1ccd950ee3b"
+    },
+    {
       "name": "Gandalf the White",
       "mana_cost": "{3}{W}{W}",
       "cmc": 5,
@@ -1326,6 +1428,18 @@
       "keywords": [],
       "layout": "normal",
       "oracle_id": "fae37e28-e137-4177-b973-fa8b4dd8f409"
+    },
+    {
+      "name": "Gilt-Leaf Archdruid",
+      "mana_cost": "{3}{G}{G}",
+      "cmc": 5,
+      "type_line": "Creature — Elf Druid",
+      "oracle_text": "Whenever you cast a Druid spell, you may draw a card.\nTap seven untapped Druids you control: Gain control of all lands target player controls.",
+      "colors": ["G"],
+      "color_identity": ["G"],
+      "keywords": [],
+      "layout": "normal",
+      "oracle_id": "0bd5cce9-364f-4d0d-85cb-1a0e09b4f015"
     },
     {
       "name": "Gingerbrute",
@@ -1617,6 +1731,20 @@
       "toughness": "2"
     },
     {
+      "name": "Kozilek, Butcher of Truth",
+      "mana_cost": "{10}",
+      "cmc": 10,
+      "type_line": "Legendary Creature — Eldrazi",
+      "oracle_text": "When you cast this spell, draw four cards.\nAnnihilator 4 (Whenever this creature attacks, defending player sacrifices four permanents of their choice.)\nWhen Kozilek is put into a graveyard from anywhere, its owner shuffles their graveyard into their library.",
+      "colors": [],
+      "color_identity": [],
+      "keywords": ["Annihilator"],
+      "layout": "normal",
+      "oracle_id": "7b8528b0-71eb-4c9e-bed9-aa2d2e84038f",
+      "power": "12",
+      "toughness": "12"
+    },
+    {
       "name": "Kozilek, the Great Distortion",
       "mana_cost": "{8}{C}{C}",
       "cmc": 10,
@@ -1693,6 +1821,32 @@
       "oracle_id": "8ad91f64-ccab-4edc-bd54-b2ee9267d614",
       "power": "2",
       "toughness": "1"
+    },
+    {
+      "name": "Lucius the Eternal",
+      "mana_cost": "{3}{B}{R}",
+      "cmc": 5,
+      "type_line": "Legendary Creature — Astartes Warrior",
+      "oracle_text": "Haste\nArmour of Shrieking Souls — When Lucius the Eternal dies, exile it and choose target creature an opponent controls. When that creature leaves the battlefield, return this card from exile to the battlefield under its owner's control.",
+      "colors": ["B", "R"],
+      "color_identity": ["B", "R"],
+      "keywords": ["Armour of Shrieking Souls", "Haste"],
+      "layout": "normal",
+      "oracle_id": "fa726aac-f4ae-4e34-ac08-36c1f50215f3"
+    },
+    {
+      "name": "Lys Alana Huntmaster",
+      "mana_cost": "{2}{G}{G}",
+      "cmc": 4,
+      "type_line": "Creature — Elf Warrior",
+      "oracle_text": "Whenever you cast an Elf spell, you may create a 1/1 green Elf Warrior creature token.",
+      "colors": ["G"],
+      "color_identity": ["G"],
+      "keywords": [],
+      "layout": "normal",
+      "oracle_id": "3f3439e1-75ce-482d-881f-836492dca6e9",
+      "power": "3",
+      "toughness": "3"
     },
     {
       "name": "Malakir Cullblade",
@@ -1810,6 +1964,20 @@
       "oracle_id": "16856e22-6f9e-4f8e-b4ee-622a7c2ee453",
       "power": "1",
       "toughness": "1"
+    },
+    {
+      "name": "Monastery Mentor",
+      "mana_cost": "{2}{W}",
+      "cmc": 3,
+      "type_line": "Creature — Human Monk",
+      "oracle_text": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nWhenever you cast a noncreature spell, create a 1/1 white Monk creature token with prowess.",
+      "colors": ["W"],
+      "color_identity": ["W"],
+      "keywords": ["Prowess"],
+      "layout": "normal",
+      "oracle_id": "3979067a-9c68-443d-a85f-d9f07be880b9",
+      "power": "2",
+      "toughness": "2"
     },
     {
       "name": "Moon-Circuit Hacker",
@@ -2046,6 +2214,18 @@
       "toughness": "3"
     },
     {
+      "name": "Ozox, the Clattering King",
+      "mana_cost": "{2}{B}",
+      "cmc": 3,
+      "type_line": "Legendary Creature — Skeleton Noble",
+      "oracle_text": "Ozox can't block.\nWhen Ozox dies, create Jumblebones, a legendary 2/1 black Skeleton creature token with \"Jumblebones can't block\" and \"When Jumblebones leaves the battlefield, return target card named Ozox, the Clattering King from your graveyard to your hand.\"",
+      "colors": ["B"],
+      "color_identity": ["B"],
+      "keywords": [],
+      "layout": "normal",
+      "oracle_id": "04e575d1-f843-4330-972f-e77b264073e0"
+    },
+    {
       "name": "Panharmonicon",
       "mana_cost": "{4}",
       "cmc": 4,
@@ -2207,6 +2387,30 @@
       "oracle_id": "32599d7c-243b-447b-9d5d-e8e29830ac61"
     },
     {
+      "name": "Reins of the Vinesteed",
+      "mana_cost": "{3}{G}",
+      "cmc": 4,
+      "type_line": "Enchantment — Aura",
+      "oracle_text": "Enchant creature\nEnchanted creature gets +2/+2.\nWhen enchanted creature dies, you may return this card from your graveyard to the battlefield attached to a creature that shares a creature type with that creature.",
+      "colors": ["G"],
+      "color_identity": ["G"],
+      "keywords": ["Enchant"],
+      "layout": "normal",
+      "oracle_id": "db616096-ce15-4c32-b8ff-0fda4dd3b0de"
+    },
+    {
+      "name": "Rekindling Phoenix",
+      "mana_cost": "{2}{R}{R}",
+      "cmc": 4,
+      "type_line": "Creature — Phoenix",
+      "oracle_text": "Flying\nWhen this creature dies, create a 0/1 red Elemental creature token with \"At the beginning of your upkeep, sacrifice this token and return target card named Rekindling Phoenix from your graveyard to the battlefield. It gains haste until end of turn.\"",
+      "colors": ["R"],
+      "color_identity": ["R"],
+      "keywords": ["Flying"],
+      "layout": "normal",
+      "oracle_id": "f34be4b8-126d-4b5c-8ebb-23b5e5370012"
+    },
+    {
       "name": "Rhystic Study",
       "mana_cost": "{2}{U}",
       "cmc": 3,
@@ -2345,6 +2549,18 @@
       "oracle_id": "00625242-9348-4ef4-b975-f2ac82fee21d"
     },
     {
+      "name": "Screams from Within",
+      "mana_cost": "{1}{B}{B}",
+      "cmc": 3,
+      "type_line": "Enchantment — Aura",
+      "oracle_text": "Enchant creature\nEnchanted creature gets -1/-1.\nWhen enchanted creature dies, return this card from your graveyard to the battlefield.",
+      "colors": ["B"],
+      "color_identity": ["B"],
+      "keywords": ["Enchant"],
+      "layout": "normal",
+      "oracle_id": "a3b3b9ae-1e48-481d-80a5-7e2a26cf2f50"
+    },
+    {
       "name": "Scroll Rack",
       "mana_cost": "{2}",
       "cmc": 2,
@@ -2456,6 +2672,20 @@
           "colors": []
         }
       ]
+    },
+    {
+      "name": "Skyfisher Spider",
+      "mana_cost": "{2}{B}{G}",
+      "cmc": 4,
+      "type_line": "Creature — Spider",
+      "oracle_text": "Reach\nWhen this creature enters, you may sacrifice another creature. When you do, destroy target nonland permanent.\nWhen this creature dies, you may gain 1 life for each creature card in your graveyard. If you do, exile this card from your graveyard.",
+      "colors": ["B", "G"],
+      "color_identity": ["B", "G"],
+      "keywords": ["Reach"],
+      "layout": "normal",
+      "oracle_id": "67158085-4807-4f0e-8599-c55ec7ec252e",
+      "power": "3",
+      "toughness": "3"
     },
     {
       "name": "Skyknight Vanguard",
@@ -3113,6 +3343,18 @@
       "keywords": [],
       "layout": "normal",
       "oracle_id": "a751c07b-fc21-4854-96e7-f71abf4e86c9"
+    },
+    {
+      "name": "Warped Tusker",
+      "mana_cost": "{7}",
+      "cmc": 7,
+      "type_line": "Creature — Eldrazi Boar Beast",
+      "oracle_text": "Reach\nWhen you cast or cycle Warped Tusker, create a 0/1 colorless Eldrazi Spawn creature token with \"Sacrifice this token: Add {C}.\"\nCycling {2}{G} ({2}{G}, Discard this card: Draw a card.)",
+      "colors": [],
+      "color_identity": ["G"],
+      "keywords": ["Reach", "Cycling"],
+      "layout": "normal",
+      "oracle_id": "0a994401-d37c-4e30-9410-422e7ae5a715"
     },
     {
       "name": "Watery Grave",

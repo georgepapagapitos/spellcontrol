@@ -16,7 +16,13 @@ import type { ScryfallCard } from '@/deck-builder/types';
 import { BASELINE, merenCtx } from './__fixtures__/objectiveFixture';
 import { reasonProblem } from './reasonCheck';
 import { synergyTerm } from './terms/synergy';
-import { DOUBLER_FLOOR, doublerFeedProblem, parseDoubler, readDoublers } from './terms/doublers';
+import {
+  DOUBLER_FLOOR,
+  doublerFeedProblem,
+  parseDoubler,
+  readDoublers,
+  triggerConditions,
+} from './terms/doublers';
 import { readTribes, TRIBE_FLOOR } from './terms/tribal';
 import type { ObjectiveDeck } from './types';
 
@@ -427,6 +433,43 @@ describe('death doublers in Meren', () => {
     expect(fed('Ancient Greenwarden')).toContain('Lotus Cobra');
   });
 
+  it('a battlefield trigger whose effect or token text names the graveyard still feeds a dies doubler', () => {
+    // The zone is read off the condition: "exile this from your graveyard"
+    // (Skyfisher Spider) and a token's quoted ability (Rekindling Phoenix,
+    // Ozox) are effects; an Aura's "when enchanted creature dies, return this
+    // from your graveyard" triggers while it is on the battlefield.
+    const BF = [
+      'Rekindling Phoenix',
+      'Deathpact Angel',
+      'Ozox, the Clattering King',
+      'Skyfisher Spider',
+      'Lucius the Eternal',
+      'Screams from Within',
+      'Reins of the Vinesteed',
+      'Bartered Cow',
+    ];
+    const deck = deckOf('Sol Ring', [...BF, 'Teysa Karlov', ...lands(30, 'Swamp')]);
+    expect(
+      feedersOf(deck, 'Teysa Karlov')
+        .feeders.map((f) => f.name)
+        .sort()
+    ).toEqual([...BF].sort());
+  });
+
+  it('reads the zone off the condition: graveyard-or-battlefield stays, from-anywhere goes, cast-or-cycle is a cast of this', () => {
+    const off = (n: string) => triggerConditions(rec(n)).map((c) => c.off);
+    expect(off('Firemane Angel')).toEqual([false]);
+    expect(off('Kozilek, Butcher of Truth')).toEqual([false, true]);
+    expect(off('Bartered Cow')).toEqual([false]);
+    // A granted ability in quotes is not the trigger's condition: Cosima's
+    // upkeep trigger works on the battlefield.
+    expect(off('Cosima, God of the Voyage // The Omenkeel')).toEqual([false]);
+    expect(off('Bridge from Below')).toEqual([true, true]);
+    expect(triggerConditions(rec('Warped Tusker')).map((c) => [c.off, c.castSelf])).toEqual([
+      [false, true],
+    ]);
+  });
+
   it("reads front faces only: a back face's trigger feeds nothing", () => {
     // Enduring Angel's attack trigger is on its back face (Angelic Enforcer).
     const angel = 'Enduring Angel // Angelic Enforcer';
@@ -458,15 +501,25 @@ describe('who and what a trigger is about', () => {
       'Kazuul, Tyrant of the Cliffs',
       'Hissing Miasma',
       'Aurelia, the Warleader',
+      'Gahiji, Honored One',
       'Wulfgar of Icewind Dale',
       'Isshin, Two Heavens as One',
       ...lands(30),
     ]);
     const fed = (d: string) => feedersOf(deck, d).feeders.map((f) => f.name);
-    // An attack on you (Kazuul: an opponent's creature; Miasma: "attacks you").
-    expect(fed('Wulfgar of Icewind Dale')).toEqual(['Aurelia, the Warleader']);
+    // An attack on you (Kazuul: an opponent's creature; Miasma: "attacks
+    // you") is no attack of yours; "another creature attacks" (Gahiji) is
+    // any creature's, yours included.
+    expect(fed('Wulfgar of Icewind Dale').sort()).toEqual(
+      ['Aurelia, the Warleader', 'Gahiji, Honored One'].sort()
+    );
     expect(fed(ISSHIN).sort()).toEqual(
-      ['Aurelia, the Warleader', 'Hissing Miasma', 'Kazuul, Tyrant of the Cliffs'].sort()
+      [
+        'Aurelia, the Warleader',
+        'Gahiji, Honored One',
+        'Hissing Miasma',
+        'Kazuul, Tyrant of the Cliffs',
+      ].sort()
     );
   });
 
@@ -512,8 +565,24 @@ describe('who and what a trigger is about', () => {
       'Murmuring Mystic',
       'Young Pyromancer',
     ];
+    // Any spell, a noncreature spell, or any player's instant or sorcery.
+    const ANY = ['Monastery Mentor', 'Eye of the Storm'];
+    // A creature-type spell (an Elf, a Druid), a creature spell, cast-or-cycle this.
+    const NARROW = [
+      'Lys Alana Huntmaster',
+      'Gilt-Leaf Archdruid',
+      'Beast Whisperer',
+      'Warped Tusker',
+    ];
+    expect(
+      ctx
+        .factsOf(rec('Beast Whisperer'))
+        .abilities.some((a) => a.trigger?.event === 'cast' && a.trigger.object === 'spell:creature')
+    ).toBe(true);
     const deck = deckOf('Sol Ring', [
       ...CAST,
+      ...ANY,
+      ...NARROW,
       'Mulldrifter',
       'Rhystic Study',
       'Veyran, Voice of Duality',
@@ -524,7 +593,7 @@ describe('who and what a trigger is about', () => {
       feedersOf(deck, 'Veyran, Voice of Duality')
         .feeders.map((f) => f.name)
         .sort()
-    ).toEqual([...CAST].sort());
+    ).toEqual([...CAST, ...ANY].sort());
     const head = deckOf('Veyran, Voice of Duality', [...CAST, ...CAST, ...lands(30, 'Island')]);
     expect(commanderShare(head, 'Veyran, Voice of Duality')).toBeGreaterThan(0);
   });

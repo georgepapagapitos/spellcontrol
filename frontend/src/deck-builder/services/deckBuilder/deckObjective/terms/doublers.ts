@@ -366,27 +366,104 @@ function nounFits(alt: Alt, noun: string): boolean {
   return alt.words.every((w) => NOUNS[w].has(noun));
 }
 
-// A triggered ability that works from another zone: "if this card is in
-// your graveyard", "return this card from your graveyard" (Bloodghast,
-// Prized Amalgam, Bridge from Below). It is no ability of a permanent.
-const OFF_BATTLEFIELD =
-  /\bcardname (?:is in|from) (?:your graveyard|exile|your hand)\b|\breturn cardname from (?:your graveyard|exile)\b/;
-const TRIGGER_START = /^(?:when|whenever|at)\b/;
+// What a trigger's own wording says beyond its event and object, read off
+// its condition: the "when/whenever/at" clause and an intervening "if",
+// never the effect (quoted text, a token's abilities, stripped first).
+//
+//   - off: it works from another zone, so it is no permanent's ability:
+//     "if this card is in your graveyard" (Bridge from Below), "when you cycle
+//     this", "when this is put into a graveyard from anywhere", suspend's
+//     last time counter. "In your graveyard or on the battlefield" (Firemane
+//     Angel) is a battlefield trigger. One reading of the effect stays: a
+//     trigger that returns this card from the graveyard or exile works there
+//     (Bloodghast, Prized Amalgam), unless its event is this card dying or
+//     leaving, or an enchanted or equipped permanent's (Reins of the
+//     Vinesteed): those trigger while it is on the battlefield.
+//   - againstYou: "attacks you": an opponent's creature attacking.
+//   - castNarrow: "whenever you cast an Elf spell": no instant or sorcery.
+//   - castSelf: "when you cast (or cycle) this".
+export interface TriggerCondition {
+  event: TriggerEvent;
+  object: string;
+  /** The condition clause, the card's own name read as "cardname". */
+  condition: string;
+  off: boolean;
+  againstYou: boolean;
+  castNarrow: boolean;
+  castSelf: boolean;
+}
 
-/** Event and object of each front-face trigger that works off the battlefield. */
-function offBattlefield(card: ScryfallCard): Array<{ event: TriggerEvent; object: string }> {
+const TRIGGER_START = /^(?:when|whenever|at)\b/;
+const ZONE_CONDITION = new RegExp(
+  [
+    String.raw`\b(?:cardname is|it is|it's) in (?:your graveyard|exile|your hand)\b`,
+    String.raw`\bwhile (?:cardname|it) is in\b`,
+    String.raw`\bif cardname is exiled\b`,
+    String.raw`\byou (?:cycle|discard)(?: or (?:cycle|discard))? cardname\b`,
+    String.raw`\bcardname is put into (?:a|your) graveyard from anywhere\b`,
+    String.raw`\blast time counter is removed from cardname\b`,
+  ].join('|')
+);
+const RETURNS_SELF = /\breturn cardname from (?:your graveyard|exile)\b/;
+const ON_BATTLEFIELD_SUBJECT =
+  /\b(?:cardname (?:dies|leaves)|enchanted|equipped|cardname is put into a graveyard from the battlefield)\b/;
+const AGAINST_YOU = /\battacks you\b/;
+const CAST_SELF = /\bcasts? (?:or cycle )?cardname\b/;
+// The spell kinds a cast trigger names, and the ones that leave out instants
+// and sorceries.
+const CAST_KIND = /\bcasts? (?:an? |another |your (?:first|second|third|next) )?(.*?)\bspells?\b/;
+const CAST_INCLUDES =
+  /\b(?:instant|sorcery|noncreature|nonpermanent|arcane|lesson|trap|adventure)\b/;
+const CAST_EXCLUDES =
+  /\b(?:creature|artifact|enchantment|permanent|historic|planeswalker|aura|equipment|vehicle|battle|land|legendary|kindred|outlaw)\b/;
+
+const conditionsOf = new WeakMap<ScryfallCard, TriggerCondition[]>();
+/** The front face's trigger conditions, one per trigger paragraph. */
+export function triggerConditions(card: ScryfallCard): TriggerCondition[] {
+  let out = conditionsOf.get(card);
+  if (out) return out;
+  out = [];
   const front = (card.card_faces?.[0]?.name ?? card.name).toLowerCase();
-  const names = [...new Set([front, front.split(',')[0]])].sort((a, b) => b.length - a.length);
-  let text = frontText(card).toLowerCase();
+  // A legendary card's text may use its first name alone ("Lucius dies").
+  const short = /legendary/i.test(frontTypeLine(card)) ? front.split(/[ ,]/)[0] : '';
+  const names = [...new Set([front, front.split(',')[0], short])]
+    .filter((n) => n.length > 3)
+    .sort((a, b) => b.length - a.length);
+  let text = frontText(card)
+    .toLowerCase()
+    .replace(/"[^"]*"/g, '""');
   for (const n of names) text = text.split(n).join('cardname');
-  text = text.replace(/\bthis (?:card|creature|permanent)\b/g, 'cardname');
-  const out: Array<{ event: TriggerEvent; object: string }> = [];
+  text = text.replace(
+    /\bthis (?:card|creature|permanent|enchantment|artifact|land|spell)\b/g,
+    'cardname'
+  );
   for (const line of text.split('\n')) {
     const p = line.replace(/^[^—]{1,40}—\s*/, '').trim();
-    if (!TRIGGER_START.test(p) || !OFF_BATTLEFIELD.test(p)) continue;
-    const t = parseTrigger(p.split(',')[0]);
-    out.push({ event: t.event, object: t.object });
+    if (!TRIGGER_START.test(p)) continue;
+    const [head, ...rest] = p.split(',');
+    const iff = rest.find((r) => /^\s*if\b/.test(r)) ?? '';
+    const condition = `${head},${iff}`;
+    const t = parseTrigger(head);
+    const kind = t.event === 'cast' ? (CAST_KIND.exec(head)?.[1] ?? '') : '';
+    const typed = kind
+      .split(/[\s,]+/)
+      .some((w) => w && !w.startsWith('non') && resolveCreatureType(w));
+    out.push({
+      event: t.event,
+      object: t.object,
+      condition,
+      // "When this dies and when you discard it" (Bartered Cow) and "while
+      // this is on the battlefield" (Astral Drift) trigger on the battlefield too.
+      off:
+        !ON_BATTLEFIELD_SUBJECT.test(head) &&
+        !/\bon the battlefield\b/.test(condition) &&
+        (ZONE_CONDITION.test(condition) || RETURNS_SELF.test(p)),
+      againstYou: AGAINST_YOU.test(head),
+      castNarrow: !CAST_INCLUDES.test(kind) && (CAST_EXCLUDES.test(kind) || typed),
+      castSelf: t.event === 'cast' && CAST_SELF.test(head),
+    });
   }
+  conditionsOf.set(card, out);
   return out;
 }
 
@@ -395,6 +472,10 @@ interface Trig {
   event: TriggerEvent;
   object: string;
   who: string;
+  /** "Attacks you": an opponent's creature is the one attacking. */
+  againstYou: boolean;
+  /** A cast trigger whose spell can't be an instant or sorcery. */
+  castNarrow: boolean;
   /** "When you cast this spell": a spell's trigger, not a permanent's. */
   castSelf: boolean;
   w: number;
@@ -404,20 +485,26 @@ function triggers(facts: CardFacts, card: ScryfallCard): Trig[] {
   let t = trigsOf.get(facts);
   if (t) return t;
   t = [];
+  const conds = facts.abilities.some((a) => a.face === 0 && a.trigger)
+    ? [...triggerConditions(card)]
+    : [];
   for (const a of facts.abilities) {
     if (a.face !== 0 || !a.trigger) continue;
+    // The condition this tuple was read from: the first unused one of its event and object.
+    const i = conds.findIndex(
+      (c) => c.event === a.trigger!.event && c.object === a.trigger!.object
+    );
+    const c = i >= 0 ? conds.splice(i, 1)[0] : undefined;
+    if (c?.off) continue;
     t.push({
       event: a.trigger.event,
       object: a.trigger.object,
       who: a.trigger.who,
-      castSelf: a.trigger.event === 'cast' && a.trigger.object === 'self',
+      againstYou: !!c?.againstYou,
+      castNarrow: !!c?.castNarrow,
+      castSelf: a.trigger.event === 'cast' && (a.trigger.object === 'self' || !!c?.castSelf),
       w: a.repeat === 'once' ? ONE_SHOT : 1,
     });
-  }
-  // Take out one tuple per trigger that works from the graveyard or exile.
-  for (const off of t.length ? offBattlefield(card) : []) {
-    const i = t.findIndex((x) => x.event === off.event && x.object === off.object);
-    if (i >= 0) t.splice(i, 1);
   }
   trigsOf.set(facts, t);
   return t;
@@ -466,10 +553,11 @@ function weightFor(
   if (!s.permanent) return 0;
   for (const t of trigs) {
     if (t.castSelf || !d.events.includes(t.event)) continue;
-    // "A creature you control attacking": the event's object must be yours.
-    if (d.own && t.who !== 'you' && t.who !== 'self') continue;
+    // "A creature you control attacking": an event about an opponent's
+    // object can't be one; "a creature attacks" or "a player casts" can.
+    if (d.own && (t.who === 'opp' || t.againstYou)) continue;
     const fits = d.nouns
-      ? d.nouns.has(t.object)
+      ? d.nouns.has(t.object) && !(t.object === 'spell' && t.castNarrow)
       : t.object === 'self'
         ? d.alts.some((a) => cardFits(a, s, undefined, card))
         : d.alts.some((a) => nounFits(a, t.object));
