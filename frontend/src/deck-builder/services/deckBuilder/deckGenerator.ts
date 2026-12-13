@@ -196,11 +196,8 @@ import {
   reconvergeUntilStable,
 } from './deckGeneration/phaseBracketConverge';
 import { applyCoherenceRepair } from './deckGeneration/phaseCoherenceRepair';
-import {
-  applyBudgetConvergence,
-  type BudgetConvergeContext,
-} from './deckGeneration/phaseBudgetConverge';
-import { runBudgetLastResort, standingBudgetSwaps } from './deckGeneration/budgetLastResort';
+import type { BudgetConvergeContext } from './deckGeneration/phaseBudgetConverge';
+import * as budgetPass from './deckGeneration/budgetLastResort';
 import { applyRoleSurplusRebalance } from './deckGeneration/phaseRoleSurplusRebalance';
 import { buildRoleDeficitNotes } from './deckGeneration/roleDeficitNotes';
 import { applyLandSqueezeReconcile } from './deckGeneration/phaseLandSqueezeReconcile';
@@ -4344,7 +4341,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
         }
       },
     };
-    const budgetResult = await applyBudgetConvergence(state, budgetConvergeCtx);
+    const budgetResult = await budgetPass.convergeBudget(state, budgetConvergeCtx); // a take's, in order
     budgetRepairs = budgetResult.repairs;
     budgetConvergedSwaps = budgetResult.applied;
     budgetResidualReason = budgetResult.residualReason;
@@ -4473,7 +4470,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   state.roleTargets = roleTargets; // read by the build-around role restore (E1116)
   detectedCombos = await guaranteeStaples(state, budgetTracker, detectedCombos, coherenceRepairs);
   // E1044: the budget last resort, once every pass that can move the total has run.
-  const budgetTally = await runBudgetLastResort(state, budgetConvergeCtx, {
+  const budgetTally = await budgetPass.runBudgetLastResort(state, budgetConvergeCtx, {
     ...{ detectedCombos, budgetRepairs, budgetConvergedSwaps, budgetResidualReason },
     lastResortSwaps: 0,
   });
@@ -4516,7 +4513,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       budgetNote ??= `Some combo upgrades were skipped to honor your ${currency === 'EUR' ? '€' : '$'}${deckBudget} budget`;
   }
   const recorded = [coherenceRepairs, fixupRepairs, surplusConversions, flagshipSeatings];
-  verifyTake(state, budgetRepairs, landSqueezeResult.cut, recorded); // E1116: the take's line
+  verifyTake(state, budgetRepairs, landSqueezeResult.cut, recorded, !!budgetResidualReason); // E1116
   // E1135: every page combo the final deck holds whole, seeding or not.
   detectedCombos = finalComboList(detectedCombos, state);
   // Composed after the last pass that changes combo membership, so it
@@ -4697,7 +4694,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
         deckBudget,
         currency,
         comboBudgetSkipCount,
-        convergedSwapCount: standingBudgetSwaps(state, budgetTally),
+        convergedSwapCount: budgetPass.standingBudgetSwaps(state, budgetTally),
         residualReason: budgetResidualReason,
       }) ?? budgetNote;
   }

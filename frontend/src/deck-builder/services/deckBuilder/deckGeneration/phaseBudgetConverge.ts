@@ -1,5 +1,5 @@
 import { logger } from '@/lib/util/logger';
-import { evictionKeeper } from './evictionKeeper';
+import { evictionKeeper, takeCutOrder } from './evictionKeeper';
 import { budgetTrades, budgetTradeLoss, pickTrade, stapleTarget } from './budgetTradeLoss';
 import type {
   CoherenceRepair,
@@ -419,6 +419,7 @@ export async function applyBudgetConvergence(
   // ONLY for cards that already cleared isHardProtected, so an alt-win card
   // reaching here is guaranteed not to be the last one.
   const keeps = evictionKeeper(state);
+  const { rank, tiers } = takeCutOrder(state); // E1116: a take's new picks go first, kept cards last
   const softProtectionLabel = (card: ScryfallCard): string | null => {
     if (isLoadBearing(card, deckSynergy)) return 'a synergy engine piece';
     if ((ctx.liftedByOf(card.name.toLowerCase())?.length ?? 0) >= 2)
@@ -752,64 +753,67 @@ export async function applyBudgetConvergence(
     maxSwaps = MAX_BUDGET_SWAPS
   ): void => {
     const valueCut = mode === 'value';
-    for (
-      let round = 0;
-      round < MAX_BUDGET_ROUNDS && exceedsBudget(total, ctx.deckBudget);
-      round++
-    ) {
-      // Priciest-first each round: the biggest single swap makes the fastest
-      // progress toward budget, and a fresh sort picks up any composition
-      // change (a previous round's swap, role/GC counters shifting what's
-      // now legal, or a soft protection's live re-evaluation).
-      const cuttable = nonLands()
-        .filter(isCuttable)
-        .map((c) => ({ card: c, price: parsePrice(getCardPrice(c, ctx.currency)) }))
-        .filter((c): c is { card: ScryfallCard; price: number } => c.price != null && c.price > 0)
-        .sort((a, b) =>
-          valueCut
-            ? inclusionOf(a.card.name) / a.price - inclusionOf(b.card.name) / b.price ||
-              b.price - a.price
-            : b.price - a.price
-        );
+    for (const inTier of tiers)
+      for (
+        let round = 0;
+        round < MAX_BUDGET_ROUNDS && exceedsBudget(total, ctx.deckBudget);
+        round++
+      ) {
+        // Priciest-first each round: the biggest single swap makes the fastest
+        // progress toward budget, and a fresh sort picks up any composition
+        // change (a previous round's swap, role/GC counters shifting what's
+        // now legal, or a soft protection's live re-evaluation).
+        const cuttable = nonLands()
+          .filter((c) => inTier(c) && isCuttable(c))
+          .map((c) => ({ card: c, price: parsePrice(getCardPrice(c, ctx.currency)) }))
+          .filter((c): c is { card: ScryfallCard; price: number } => c.price != null && c.price > 0)
+          .sort((a, b) =>
+            valueCut
+              ? inclusionOf(a.card.name) / a.price - inclusionOf(b.card.name) / b.price ||
+                b.price - a.price
+              : b.price - a.price
+          );
 
-      let progressed = false;
-      for (const { card, price } of cuttable) {
-        if (!exceedsBudget(total, ctx.deckBudget) || applied >= maxSwaps) break;
-        // The card may already have been swapped out earlier this round via a
-        // different candidate's replacement path — re-verify it's still seated.
-        if (!findInDeck(card.name)) continue;
-        // A value cut earlier this round can take a role down to its target,
-        // so the value cut reads its predicate again for each card. The
-        // same-role stages keep their round-start snapshot.
-        if (valueCut && !isCuttable(card)) continue;
+        let progressed = false;
+        for (const { card, price } of cuttable) {
+          if (!exceedsBudget(total, ctx.deckBudget) || applied >= maxSwaps) break;
+          // The card may already have been swapped out earlier this round via a
+          // different candidate's replacement path — re-verify it's still seated.
+          if (!findInDeck(card.name)) continue;
+          // A value cut earlier this round can take a role down to its target,
+          // so the value cut reads its predicate again for each card. The
+          // same-role stages keep their round-start snapshot.
+          if (valueCut && !isCuttable(card)) continue;
 
-        const replacement = findReplacement(card, price, mode);
-        if (!replacement) continue;
-        swap(card, price, replacement);
-        progressed = true;
+          const replacement = findReplacement(card, price, mode);
+          if (!replacement) continue;
+          swap(card, price, replacement);
+          progressed = true;
+        }
+
+        if (!progressed) break; // every remaining offender is protected/unreplaceable
       }
-
-      if (!progressed) break; // every remaining offender is protected/unreplaceable
-    }
   };
 
   // E1046: stage 3 picks the trades that close the gap for the least play
   // (pickTrade), not the priciest card at a time; which cards may go is unchanged.
   const runLeastLoss = (isCuttable: (card: ScryfallCard) => boolean): void => {
     const priceOf = (c: ScryfallCard) => parsePrice(getCardPrice(c, ctx.currency));
-    const tradesNow = () =>
-      budgetTrades(nonLands().filter(isCuttable), priceOf, playLost, (card, price) =>
+    const tradesNow = (inTier = tiers[tiers.length - 1]) =>
+      budgetTrades(nonLands().filter(isCuttable).filter(inTier), priceOf, playLost, (card, price) =>
         findReplacement(card, price, 'leastLoss')
       );
-    let trades = tradesNow();
-    const target = stapleTarget(trades, total, ctx.deckBudget);
+    const target = stapleTarget(tradesNow(), total, ctx.deckBudget);
     if (target > ctx.deckBudget) state.budgetKeepsStaples = true;
-    while (exceedsBudget(total, target) && applied < MAX_BUDGET_SWAPS) {
-      const pick = pickTrade(trades, total - target);
-      // Under budget, the step of headroom is taken only for free (Talrand $25 lost Archmage Emeritus).
-      if (!pick || (!exceedsBudget(total, ctx.deckBudget) && pick.lost > 0)) return;
-      swap(pick.card, pick.price, pick.replacement);
-      trades = tradesNow();
+    for (const inTier of tiers) {
+      let trades = tradesNow(inTier);
+      while (exceedsBudget(total, target) && applied < MAX_BUDGET_SWAPS) {
+        const pick = pickTrade(trades, total - target);
+        // Under budget, the step of headroom is taken only for free (Talrand $25 lost Archmage Emeritus).
+        if (!pick || (!exceedsBudget(total, ctx.deckBudget) && pick.lost > 0)) break;
+        swap(pick.card, pick.price, pick.replacement);
+        trades = tradesNow(inTier);
+      }
     }
   };
 
@@ -827,26 +831,21 @@ export async function applyBudgetConvergence(
   if (!ctx.lastResort && exceedsBudget(total, ctx.deckBudget)) {
     runLeastLoss((c) => !isHardProtected(c));
   }
-  // Stage 4 (E1044): no cheaper same-role card is left. At $25 (about 27 cents
-  // a card) eight of ten commanders ended over with 0%-play picks still seated
-  // (Dragonlord Ojutai $0.69, Fires of Yavimaya $0.65 in The Ur-Dragon). Cut
-  // the card with the least play per dollar for a cheaper one played at least
-  // as often, in a role the deck is short of or none. A kept card (staple,
-  // tutor, combo line, last answer), a protection piece and a combo-flavored
-  // pick never go, and a role card leaves only from a role over its target.
-  // Its savings floor is a fifth of the other stages' (VALUE_CUT_MIN_SAVINGS):
-  // E1044's first try lowered the floor for every stage and lost Farseek in
-  // four decks to same-role trades with no play-rate guard; this stage has one.
-  // Stages 4 and 5 run only in the last-resort call, after the whole-deck
-  // search: run before it, they churned decks the search brings under budget
-  // anyway, and the search then traded Ponder, Lightning Greaves and Kenrith's
-  // Transformation out along the new path (E1044's first gate).
+  // Stage 4 (E1044), last resort: no cheaper same-role card is left (at $25, eight
+  // of ten commanders ended over with 0%-play picks seated). Cut the card with the
+  // least play per dollar for a cheaper one played at least as often, in a role the
+  // deck is short of or none. A kept card (staple, tutor, combo line, last answer),
+  // a protection piece and a combo-flavored pick stay unless a take keeps it (the
+  // budget wins, E1116); a role card leaves only from a role over its target. Its
+  // savings floor is a fifth of the others' (a lower floor everywhere lost Farseek).
+  // Stages 4 and 5 run after the whole-deck search: before it, they churned decks
+  // the search brings under budget anyway (E1044's first gate).
   if (ctx.lastResort && exceedsBudget(total, ctx.deckBudget)) {
     runRounds(
       (c) => {
-        if (isHardProtected(c) || keeps(c)) return false;
-        if (readsAsProtection(c) || isFreeInteraction(c) || state.comboCardNames.has(c.name))
-          return false;
+        if (isHardProtected(c)) return false;
+        const soft = keeps(c) || readsAsProtection(c) || isFreeInteraction(c);
+        if (rank(c) < 2 && (soft || state.comboCardNames.has(c.name))) return false;
         const role = countedRoleOf(c);
         return !role || isRoleSurplus(role);
       },
@@ -917,11 +916,11 @@ export async function applyBudgetConvergence(
           !isBasicLandName(l.name) &&
           !planJobServed(l, plan) &&
           !isBudgetExempt(l) &&
-          !l.isMustInclude &&
+          (!l.isMustInclude || rank(l) === 2) &&
           !ctx.mustIncludeNames.has(l.name.toLowerCase())
       )
       .map((l) => ({ land: l, price: parsePrice(getCardPrice(l, ctx.currency)) ?? 0 }))
-      .sort((a, b) => b.price - a.price);
+      .sort((a, b) => rank(a.land) - rank(b.land) || b.price - a.price);
     let landCuts = 0;
     for (const { land, price } of cuttableLands) {
       if (!exceedsBudget(total, ctx.deckBudget) || landCuts >= MAX_LAND_CUTS) break;
@@ -929,7 +928,8 @@ export async function applyBudgetConvergence(
       const basic = await ctx.getBasicLand(basicName);
       if (!basic) continue;
       const savings = price - (parsePrice(getCardPrice(basic, ctx.currency)) ?? 0);
-      if (savings < VALUE_CUT_MIN_SAVINGS) break; // sorted: no later land saves more
+      if (savings < VALUE_CUT_MIN_SAVINGS && tiers.length === 1) break; // sorted: none later saves more
+      if (savings < VALUE_CUT_MIN_SAVINGS) continue; // a take's: a later tier's land may
       const idx = state.categories.lands.indexOf(land);
       state.categories.lands[idx] = { ...basic };
       state.usedNames.delete(land.name);

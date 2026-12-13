@@ -107,6 +107,7 @@ export function nextTakes(
     takes: [...(live?.takes ?? []), generated.takeDemoted ?? []].slice(-TAKE_HISTORY),
     ...((live?.combos ?? generated.takeCombos) && { combos: live?.combos ?? generated.takeCombos }),
     ...(generated.takeSwapped !== undefined && { swapped: generated.takeSwapped }),
+    ...(c.lockedCards?.length && { locks: [...c.lockedCards].sort() }),
   };
 }
 
@@ -116,16 +117,23 @@ export const TAKE_MIN_SWAPPED = 5;
 
 /** Why another take is not offered now, to show beside the disabled control. */
 export const TAKE_EXHAUSTED_HINT =
-  'No new picks are left for this commander at these settings. Change a setting or remove a lock to free some.';
+  'No new picks are left for this commander at these settings. Change a setting or remove a lock to get new picks.';
 
 /** The last take at these settings swapped fewer than TAKE_MIN_SWAPPED picks.
- *  `c` and `themes` are the settings to build at; a deck's own settings when omitted. */
+ *  `c` and `themes` are the settings to build at; a deck's own settings when omitted.
+ *  A lock removed since that take frees a pick, so it is not spent then either
+ *  (locks stay out of the settings key, so the history itself is kept). */
 export function takeExhausted(
   history: TakeHistory | undefined,
   at?: { c: Customization; themes: Themes }
 ): boolean {
   if (history?.swapped === undefined || history.swapped >= TAKE_MIN_SWAPPED) return false;
-  return !at || history.settings === takeSettingsKey(at.c, at.themes);
+  if (!at) return true;
+  const locks = [...(at.c.lockedCards ?? [])].sort();
+  return (
+    history.settings === takeSettingsKey(at.c, at.themes) &&
+    (history.locks ?? []).every((n) => locks.includes(n))
+  );
 }
 
 /** A generated deck as it is saved: a take's protection is for one build, so

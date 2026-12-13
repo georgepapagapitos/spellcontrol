@@ -588,9 +588,11 @@ named button, and each holds exactly one kind of thing:
   one. When the last take at the same settings swapped fewer than five picks,
   all three stay in place but disabled, each with the same one-line reason
   under or above it ("No new picks are left for this commander at these
-  settings. Change a setting or remove a lock to free some."), tied to the
-  control by `aria-describedby`; changing a setting on the regenerate page
-  makes the switch available again. A take never hides that it changed nothing: the
+  settings. Change a setting or remove a lock to get new picks."), tied to the
+  control by `aria-describedby`. The reason names what turns the control back
+  on, and both must really do it: on the regenerate page, changing a setting or
+  removing a lock the last take ran with makes the switch available again (the
+  take history records that lock set). A take never hides that it changed nothing: the
   compare headline already says when the two decks match.
 - **A shared deck** has no Deck ▾ and no edits: its Test hand and Export keep
   a kebab in the toolbar, after View. With no header menu on that page there

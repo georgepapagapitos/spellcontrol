@@ -128,3 +128,34 @@ export function evictionKeeper(
     return true;
   };
 }
+
+/**
+ * E1116: the order a take's cards give way to the budget in. `rank` is 0 for a
+ * card new to this take, 1 for another pick of the last build, 2 for a card the
+ * take keeps; `tiers` are nested predicates, so a budget stage cuts among the
+ * new picks first and reaches a kept card only once no new pick it could cut is
+ * left. With no take every card ranks 0 and there is one tier: a plain build runs
+ * each stage as before. Stages 4 and 5 read `rank` for the kept cards they may cut;
+ * they run only in the last resort, after the first call has released them.
+ */
+export function takeCutOrder(state: Pick<GenerationState, 'context' | 'takeKeptHeld'>): {
+  rank: (card: ScryfallCard) => number;
+  tiers: Array<(card: ScryfallCard) => boolean>;
+} {
+  const cz = state.context?.customization;
+  const last = [...(cz?.tempDemotedCards ?? []), ...(cz?.tempTakeLands ?? [])];
+  const built = new Set(last.map(frontFaceName));
+  const rank = (c: ScryfallCard) =>
+    last.length === 0
+      ? 0
+      : c.mustIncludeSource === 'take'
+        ? 2
+        : built.has(c.name) || built.has(frontFaceName(c.name))
+          ? 1
+          : 0;
+  // While the first budget call holds them, the kept cards are in no tier.
+  const tiers = (last.length === 0 ? [0] : state.takeKeptHeld ? [0, 1] : [0, 1, 2]).map(
+    (t) => (c: ScryfallCard) => rank(c) <= t
+  );
+  return { rank, tiers };
+}

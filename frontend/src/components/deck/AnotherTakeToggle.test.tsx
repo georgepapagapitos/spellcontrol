@@ -54,7 +54,7 @@ describe('AnotherTakeToggle', () => {
     const hint = document.getElementById(sw.getAttribute('aria-describedby') ?? '');
     expect(hint?.textContent).toBe(TAKE_EXHAUSTED_HINT);
     expect(TAKE_EXHAUSTED_HINT).toBe(
-      'No new picks are left for this commander at these settings. Change a setting or remove a lock to free some.'
+      'No new picks are left for this commander at these settings. Change a setting or remove a lock to get new picks.'
     );
     fireEvent.click(sw);
     expect(onChange).not.toHaveBeenCalled();

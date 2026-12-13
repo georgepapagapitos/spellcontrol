@@ -307,6 +307,39 @@ describe('DeckGeneratePage prefill', () => {
       expect((takeSwitch() as HTMLButtonElement).disabled).toBe(false);
     });
 
+    it('is available again once a lock the spent take ran with is removed', () => {
+      renderWithPrefill({ commander });
+      act(() => {
+        useDeckBuilderStore
+          .getState()
+          .updateCustomization({ deckBudget: 75, lockedCards: ['Skullclamp'] });
+      });
+      const built = useDeckBuilderStore.getState().customization;
+      const earlierTakes = {
+        settings: takeSettingsKey(built, []),
+        takes: [['A']],
+        swapped: 2,
+        locks: ['Skullclamp'],
+      };
+      const saved = JSON.parse(JSON.stringify(regenerateSettings(built)));
+      cleanup();
+      useDeckBuilderStore.getState().reset();
+      renderWithPrefill({
+        commander,
+        sourceDeckId: 'd1',
+        lastBuild,
+        earlierTakes,
+        customization: saved,
+        targetBracket: built.targetBracket,
+        landCount: built.landCount,
+        collectionMode: built.collectionMode,
+      });
+      expect((takeSwitch() as HTMLButtonElement).disabled).toBe(true);
+      act(() => useDeckBuilderStore.getState().updateCustomization({ lockedCards: [] }));
+      expect((takeSwitch() as HTMLButtonElement).disabled).toBe(false);
+      expect(screen.queryByText(TAKE_EXHAUSTED_HINT)).toBeNull();
+    });
+
     it('is disabled with no last build', () => {
       renderWithPrefill({ commander, sourceDeckId: 'd1', lastBuild: [] });
       expect((takeSwitch() as HTMLButtonElement).disabled).toBe(true);

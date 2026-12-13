@@ -172,12 +172,21 @@ export interface GenerationState {
   takeStaples: string[];
   /** E1116: the last build's combo pieces the take chain keeps (anotherTake.ts). */
   takeCombos: string[];
+  /** E1116: the combos the last build held whole that the take chain does not
+   *  keep, by front face (anotherTake.ts); the take's line names one it breaks. */
+  takeUnkeptCombos: string[][];
   /** E1116: the last build's lands a take keeps, by name (anotherTake.ts). */
   takeLands: string[];
   /** E1116: the take's line in the build report (takeVerify.ts). */
   takeNote?: string;
   /** E1116: how many of the last build's picks the take swapped (takeVerify.ts). */
   takeSwapped?: number;
+  /** E1116: what the take's line says of each card it names (takeVerify.ts):
+   *  `gaveUp:<cause>` or `stayedOut:<why>`, `stayedOut:budget` for the budget. */
+  takeReasons?: Map<string, string>;
+  /** E1116: set while the first budget call may not cut a card the take keeps
+   *  (budgetLastResort.ts convergeBudget). */
+  takeKeptHeld?: boolean;
   /** E1116: the last build's cards this take seats first and every pass leaves
    *  in place, as it does a locked card (takeProtect.ts), and why each is kept. */
   takeProtected: Map<string, TakeKept>;
@@ -345,6 +354,7 @@ export function createState(context: GenerationContext): GenerationState {
     takeOwn: [],
     takeStaples: [],
     takeCombos: [],
+    takeUnkeptCombos: [],
     takeLands: [],
     takeProtected: new Map<string, TakeKept>(),
     takeYield: new Map<string, TakeYield>(),

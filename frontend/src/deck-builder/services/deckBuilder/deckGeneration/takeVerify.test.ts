@@ -122,6 +122,7 @@ function state({
     takeOwn: own,
     takeStaples: staples,
     takeCombos: keptCombos,
+    takeUnkeptCombos: [],
     takeLands: lands,
     takeProtected: new Map(),
     takeYield: new Map(),
@@ -191,6 +192,34 @@ describe('protectTake: what a take keeps is seated first, like a lock', () => {
       'Piece A',
       'Piece B',
     ]);
+  });
+
+  it('keeps a chain combo only while the last build still holds it whole', () => {
+    const input = {
+      lastBuild: ['Piece A', 'Other'],
+      kept: [],
+      commanders: ['Krenko, Mob Boss'],
+      inclusionOf: () => 10,
+      landNames: new Set<string>(),
+      combos: [{ cards: [{ name: 'Piece A' }, { name: 'Piece B' }] }] as unknown as EDHRECCombo[],
+      chainCombos: ['Piece A', 'Piece B'],
+    };
+    // The player edited Piece B out: Piece A is an ordinary pick again.
+    const edited = takeCards(input);
+    expect(edited.combos).toEqual([]);
+    expect(edited.own).toContain('Piece A');
+    // Held whole, it stays kept; a commander piece counts as held.
+    const whole = takeCards({
+      ...input,
+      lastBuild: ['Piece A', 'Piece B', 'Other'],
+      combos: [
+        { cards: [{ name: 'Piece A' }, { name: 'Piece B' }] },
+        { cards: [{ name: 'Other' }, { name: 'Krenko, Mob Boss' }] },
+      ] as unknown as EDHRECCombo[],
+    });
+    expect(whole.combos).toEqual(['Piece A', 'Piece B']);
+    // A combo the last build held whole that the chain does not keep is on record.
+    expect(whole.unkept).toEqual([['Other', 'Krenko, Mob Boss']]);
   });
 
   it('keeps a spell with a land face the land base seated as a land, and seats it there', async () => {
@@ -427,6 +456,32 @@ describe('verifyTake: the take line names every pick that left, with its reason'
     arena.takeCauses = new Map<string, TakeCause>([['Old A', 'missing']]);
     verify(arena);
     expect(arena.takeNote).toContain('Old A stayed out under these settings.');
+  });
+
+  it('names a combo the last build held whole that the take broke, and why it was not kept', () => {
+    const s = state({ lastBuild: ['New A', 'New B', 'Old A'], staples: [] });
+    s.takeUnkeptCombos = [
+      ['New A', 'New B'],
+      ['Old A', 'Still'],
+    ];
+    s.categories.synergy.push(card('New A'), card('Old A'), card('Still'));
+    verify(s);
+    expect(s.takeNote).toContain(
+      'New A and New B no longer make a combo: a take keeps only the combos its first build held.'
+    );
+    expect(s.takeNote).not.toContain('Old A and Still');
+  });
+
+  it('records what the line says of each card it names, a name with a comma included', () => {
+    const baral = 'Baral, Chief of Compliance';
+    const s = state({ lastBuild: [baral, 'Old B', 'Kept'], staples: [], budget: 50 });
+    s.takeProtected = new Map([['Kept', 'staple']]);
+    s.takeCauses = new Map<string, TakeCause>([[baral, 'curve']]);
+    verify(s, [{ cut: 'Kept', added: 'Cheap', reason: 'Saves $4.' }]);
+    expect(takeResult(s).takeReasons).toEqual({
+      [baral]: 'gaveUp:curve',
+      Kept: 'stayedOut:budget',
+    });
   });
 
   it('says the take could not vary the picks with no pool, by why', () => {

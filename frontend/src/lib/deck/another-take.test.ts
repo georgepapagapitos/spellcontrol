@@ -188,6 +188,27 @@ describe('the takes behind a build (E1116)', () => {
     expect(takeExhausted(spent, { c: { ...settings, brewLevel: 0 }, themes: [] })).toBe(false);
   });
 
+  it('is not spent once a lock the last take ran with is removed, and keeps its history', () => {
+    const locked = { ...settings, lockedCards: ['Sol Ring', 'Skullclamp'] } as Customization;
+    const history = nextTakes(
+      taking({ lockedCards: ['Skullclamp', 'Sol Ring'] }),
+      { takeDemoted: ['A'], takeSwapped: 2 } as GeneratedDeck,
+      []
+    );
+    expect(history?.locks).toEqual(['Skullclamp', 'Sol Ring']);
+    expect(takeExhausted(history, { c: locked, themes: [] })).toBe(true);
+    // The hint's second way: removing a lock frees its card to be swapped.
+    const unlocked = { ...settings, lockedCards: ['Sol Ring'] } as Customization;
+    expect(takeExhausted(history, { c: unlocked, themes: [] })).toBe(false);
+    // Locks are not in the settings key: the history still applies.
+    expect(
+      liveEarlierTakes(taking({ lockedCards: ['Sol Ring'], tempEarlierTakes: history }), [])
+    ).toEqual(history);
+    // A new lock frees nothing, so the take stays spent.
+    const more = { ...locked, lockedCards: ['Sol Ring', 'Skullclamp', 'Ponder'] } as Customization;
+    expect(takeExhausted(history, { c: more, themes: [] })).toBe(true);
+  });
+
   it("saves a take's kept cards as ordinary picks: the protection is for one build", () => {
     const kept = { name: 'Skullclamp', isMustInclude: true, mustIncludeSource: 'take' };
     const locked = { name: 'Goblin King', isMustInclude: true, mustIncludeSource: 'user' };

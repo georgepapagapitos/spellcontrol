@@ -44,16 +44,24 @@ vi.mock('@/deck-builder/services/winConditions/detect', () => ({
 }));
 
 import { applyBudgetConvergence } from './phaseBudgetConverge';
+import { convergeBudget, runBudgetLastResort } from './budgetLastResort';
 import {
   getCardRole,
   readsAsProtection,
   isFreeInteraction,
+  type RoleKey,
 } from '@/deck-builder/services/tagger/client';
 import { isLoadBearing } from '@/deck-builder/services/synergy/deckSynergy';
 import { isAltWinCard } from '@/deck-builder/services/winConditions/detect';
 import { BudgetTracker, EXHAUSTED_CAP } from '../budgetTracker';
 import { getCardPrice } from '@/deck-builder/services/scryfall/client';
 import type { GenerationState } from './state';
+import {
+  KRENKO_100_TAKE2,
+  MEREN_100_TAKE1,
+  type LiveRow,
+  type LiveShape,
+} from '../__fixtures__/takeBudgetLive.fixtures';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -1556,5 +1564,143 @@ describe('applyBudgetConvergence land stage (E1044)', () => {
     });
     expect(state.categories.lands.map((l) => l.name)).toEqual(['Woodland Cemetery']);
     expect(result.residualReason).toBeDefined();
+  });
+});
+
+// E1116 round 7: two takes from the 2026-12-13b live run, rebuilt as plain data
+// (phaseBudgetConverge.live.fixtures.ts). The budget always wins over a card a
+// take keeps, and a take's new picks give way before it.
+describe('a take under a budget, from the live run (E1116)', () => {
+  const ROLE_OF: Record<string, RoleKey> = {
+    ramp: 'ramp',
+    singleRemoval: 'removal',
+    boardWipes: 'boardwipe',
+    cardDraw: 'cardDraw',
+  };
+  const liveCard = ([name, , type_line, cmc, price, , mi, ci]: LiveRow): ScryfallCard =>
+    scryfallCard(name, price, {
+      type_line,
+      cmc,
+      color_identity: ci.split(''),
+      ...(mi === 'take' && { isMustInclude: true, mustIncludeSource: 'take' as const }),
+      ...(mi && mi !== 'take' && { isMustInclude: true, mustIncludeSource: 'user' as const }),
+    });
+
+  async function converge(shape: LiveShape, from: 'deck' | 'final', pool = shape.pool) {
+    const deck = shape[from];
+    const roles = new Map([...deck, ...pool].map((r) => [r[0], ROLE_OF[r[1]] ?? null] as const));
+    vi.mocked(getCardRole).mockImplementation((n: string) => roles.get(n) ?? null);
+    const state = makeState();
+    state.context.commander = scryfallCard(shape.commander, null);
+    state.context.colorIdentity = shape.colorIdentity;
+    state.context.customization = {
+      tempDemotedCards: shape.lastBuild,
+      tempTakeLands: shape.lastLands,
+    } as GenerationState['context']['customization'];
+    const categories = makeState().categories;
+    for (const key of Object.keys(categories) as (keyof typeof categories)[]) categories[key] = [];
+    for (const r of deck) {
+      const cat = r[1] as keyof typeof categories;
+      (categories[cat] ?? categories.synergy).push(liveCard(r));
+    }
+    state.categories = categories;
+    state.usedNames = new Set(deck.map((r) => r[0]));
+    state.takeProtected = new Map(
+      deck.filter((r) => r[6] === 'take').map((r) => [r[0], 'staple' as const])
+    );
+    const row = (r: LiveRow) => ({ ...edhrecCard(r[0], r[5]), primary_type: r[2] });
+    state.edhrecData = {
+      cardlists: {
+        allNonLand: [...deck, ...pool].filter((r) => r[1] !== 'lands').map(row),
+        lands: deck.filter((r) => r[1] === 'lands').map(row),
+      },
+    } as unknown as GenerationState['edhrecData'];
+    // Every card the run fetched, the last build's included; the page rows are `pool`.
+    const map = new Map(shape.pool.map((r) => [r[0], liveCard(r)]));
+    const basics = new Map(
+      deck.filter((r) => r[2].startsWith('Basic')).map((r) => [r[0], liveCard(r)])
+    );
+    const ctx = baseCtx({
+      deckBudget: shape.budget,
+      scryfallCardMap: map,
+      getBasicLand: async (n: string) => basics.get(n) ?? null,
+    });
+    // The generator's two calls: the same-role stages, then the last resort.
+    const first = await convergeBudget(state, ctx);
+    const tally = await runBudgetLastResort(state, ctx, {
+      detectedCombos: undefined,
+      budgetRepairs: first.repairs,
+      budgetConvergedSwaps: first.applied,
+      budgetResidualReason: first.residualReason,
+      lastResortSwaps: 0,
+    });
+    const cuts = tally.budgetRepairs.map((r) => r.cut);
+    vi.mocked(getCardRole).mockReset();
+    const rank = new Map(
+      deck.map((r) => [
+        r[0],
+        r[6] === 'take' ? 'kept' : shape.lastBuild.includes(r[0]) ? 'last' : 'new',
+      ])
+    );
+    return { total: totalOf(state), cuts, rank, residual: tally.budgetResidualReason };
+  }
+
+  it('Meren $100, take 1: where the live run stopped over with no cheaper card left, it ends within the budget', async () => {
+    // The live run's own word: "No cheaper alternative for the remaining cards." So the
+    // page offers no cheaper replacement here; the last build's own picks still fit.
+    const { total, cuts, rank } = await converge(MEREN_100_TAKE1, 'final', []);
+    expect(total).toBeLessThanOrEqual(MEREN_100_TAKE1.budget);
+    // The take's new picks go back for its last build's before a kept card is touched.
+    expect(cuts.filter((n) => rank.get(n) === 'kept')).toEqual([]);
+    expect(cuts.length).toBeGreaterThan(0);
+    for (const n of cuts) expect(rank.get(n), n).toBe('new');
+  });
+
+  it("cuts a take's new staple before a staple it keeps, though the kept one would lose less play", async () => {
+    // Meren $100 take 1's prices and rates: Ashnod's Altar (49.6%, $16.66) was new
+    // to the take, Skullclamp (59.6%, $4.91) kept. Each is a 40%+ staple, so only
+    // stage 3 (least play lost per dollar) reaches them, and on its own it would
+    // trade the kept one, whose replacement is played as often.
+    const state = makeState();
+    const fresh = scryfallCard('New Staple', '16.66', { type_line: 'Creature' });
+    const kept = scryfallCard('Kept Staple', '4.91', {
+      isMustInclude: true,
+      mustIncludeSource: 'take',
+    });
+    state.categories.synergy = [fresh, kept];
+    state.usedNames = new Set([fresh.name, kept.name]);
+    state.takeProtected = new Map([['Kept Staple', 'staple']]);
+    state.context.customization = {
+      tempDemotedCards: ['Kept Staple', 'Set Aside'],
+    } as GenerationState['context']['customization'];
+    state.edhrecData = {
+      cardlists: {
+        allNonLand: [
+          edhrecCard('New Staple', 49.6),
+          edhrecCard('Kept Staple', 59.6),
+          edhrecCard('Kept Alt', 60),
+          { ...edhrecCard('New Alt', 45), primary_type: 'Creature' },
+        ],
+      },
+    } as unknown as GenerationState['edhrecData'];
+    const map = new Map([
+      ['Kept Alt', scryfallCard('Kept Alt', '0.50')],
+      ['New Alt', scryfallCard('New Alt', '1.00', { type_line: 'Creature' })],
+    ]);
+    const result = await applyBudgetConvergence(
+      state,
+      baseCtx({ deckBudget: 20, scryfallCardMap: map })
+    );
+    expect(result.finalTotal).toBeLessThanOrEqual(20);
+    expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([['New Staple', 'New Alt']]);
+    expect(state.usedNames.has('Kept Staple')).toBe(true);
+  });
+
+  it('Krenko $100, take 2: the new picks give way before a staple the take keeps', async () => {
+    const { total, cuts, rank } = await converge(KRENKO_100_TAKE2, 'deck');
+    expect(total).toBeLessThanOrEqual(KRENKO_100_TAKE2.budget);
+    const firstKept = cuts.findIndex((n) => rank.get(n) === 'kept');
+    const lastNew = cuts.map((n) => rank.get(n)).lastIndexOf('new');
+    if (firstKept >= 0) expect(lastNew).toBeLessThan(firstKept);
   });
 });

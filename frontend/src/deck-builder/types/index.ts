@@ -739,6 +739,9 @@ export interface GeneratedDeck extends TargetMissFields {
    *  of the last build's picks this take swapped (the saved history carries both). */
   takeCombos?: string[];
   takeSwapped?: number;
+  /** Another take (E1116): what the take's line says of each card it names, by
+   *  card: `gaveUp:<cause>` or `stayedOut:<why>` (takeVerify.ts). */
+  takeReasons?: Record<string, string>;
   gapAnalysis?: GapAnalysisCard[];
   /** "Hidden synergy" suggestions from EDHREC lift data — never added to the
    *  deck, surfaced only in the build report. See LiftPackagePick. */

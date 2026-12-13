@@ -129,7 +129,14 @@ export interface Customization {
    *  Temp like the list above: cleared after the build, never saved as a setting.
    *  `combos` are the combo pieces the chain's first take kept, kept by every
    *  take after it; `swapped` is how many picks the last take swapped. */
-  tempEarlierTakes?: { settings: string; takes: string[][]; combos?: string[]; swapped?: number };
+  tempEarlierTakes?: {
+    settings: string;
+    takes: string[][];
+    combos?: string[];
+    swapped?: number;
+    /** The locked cards the last take ran with: another lock removed frees a pick. */
+    locks?: string[];
+  };
   /** Another take (E1116): the last build's nonbasic lands, which a take keeps
    *  (deckGeneration/takeProtect.ts). Temp like the lists above. */
   tempTakeLands?: string[];

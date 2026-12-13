@@ -107,6 +107,7 @@ const phase = vi.hoisted(() => {
     trim: new Set<string>(),
     bracketCut: new Set<string>(),
     unsupported: new Set<string>(),
+    evictable: new Set<string>(),
   };
   const cutBy =
     <A extends unknown[], R>(into: Set<string>, run: (...a: A) => R) =>
@@ -140,6 +141,22 @@ vi.mock('./synergyDependency', async (orig) => {
     isUnsupportedSynergyPayoff: (...a: Parameters<typeof actual.isUnsupportedSynergyPayoff>) => {
       const out = actual.isUnsupportedSynergyPayoff(...a);
       if (out) phase.unsupported.add(a[0].name);
+      return out;
+    },
+  };
+});
+vi.mock('./ownedShareEviction', async (orig) => {
+  const actual = await orig<typeof import('./ownedShareEviction')>();
+  return {
+    ...actual,
+    // The owned share's eviction order, weakest unowned card first.
+    weakestFirst: <T extends { name: string }>(
+      cards: readonly T[],
+      inclusionOf: (name: string) => number
+    ) => {
+      const out = actual.weakestFirst(cards, inclusionOf);
+      // The eviction takes the first of these its role check allows, nearly always the first.
+      if (out[0]) phase.evictable.add(out[0].name);
       return out;
     },
   };
@@ -286,6 +303,11 @@ const takeFrom = (deck: Deck) => ({
 });
 
 const OWNED = new Set(page().cardlists.allNonLand.map((c) => c.name));
+const HALF_OWNED = new Set(
+  page()
+    .cardlists.allNonLand.filter((_, i) => i % 2 === 0)
+    .map((c) => c.name)
+);
 
 beforeEach(() => {
   useUniverse('settings');
@@ -381,56 +403,52 @@ async function takeOf(first: Deck, settings: Settings, extra: Partial<Generation
   return warm;
 }
 
-const CAUSES: Array<[RegExp, string]> = [
-  [/^the new picks filled (?:its mana value|their mana values)$/, 'curve'],
-  [/^the new picks filled (?:its role|their roles)$/, 'role'],
-  [/^the deck already had enough cards of (?:its type|their types)$/, 'full'],
-  [/^the new picks spent the budget (?:it|they) needed$/, 'budget'],
-  [/^the new picks reached your bracket's limits$/, 'bracket'],
-  [/^the new picks dropped the cards (?:it depends|they depend) on$/, 'support'],
-  [/^the new picks filled the owned and unowned shares$/, 'quota'],
-  [/^the deck ran over its size and (?:it|they) ranked lowest$/, 'trim'],
-  [/^cut to bring the deck down to your bracket$/, 'bracketCut'],
-  [/^(?:an owned card took it|owned cards took them)$/, 'owned'],
-];
-const listedNames = (list: string) => list.split(/, | and /);
-/** The take line's "X gave up its slot: …" sentences, by card. */
-function gaveUp(note: string): Map<string, string> {
-  const named = new Map<string, string>();
-  for (const [, list, why] of note.matchAll(
-    /(?:^|\. )([^.]*?) gave up (?:its slot|their slots): ([^.]*)(?=\.)/g
-  )) {
-    const cause = CAUSES.find(([re]) => re.test(why))?.[1];
-    expect(cause, `unknown cause: ${why}`).toBeDefined();
-    for (const n of listedNames(list)) named.set(n, cause!);
+/**
+ * What the take's line says of each card it names, read off the structured
+ * record the line is built from (`takeReasons`), not parsed back out of the
+ * prose: a name with a comma ("Baral, Chief of Compliance") cannot split.
+ * `gaveUp` maps a pick to its cause, `stayedOut` a card to why it stayed out
+ * (`budget` for the budget). Every name it holds is in the line.
+ */
+function reasonsOf(take: Deck): { gaveUp: Map<string, string>; stayedOut: Map<string, string> } {
+  const gaveUp = new Map<string, string>();
+  const stayedOut = new Map<string, string>();
+  for (const [n, why] of Object.entries(take.takeReasons ?? {})) {
+    expect(take.takeNote ?? '', `${n} is not in the line`).toContain(n);
+    const [kind, key] = why.split(':');
+    (kind === 'gaveUp' ? gaveUp : stayedOut).set(n, key);
   }
-  return named;
+  return { gaveUp, stayedOut };
 }
-/** The take line's "X stayed out…" sentences: kept cards that could not stay, by card. */
-function stayedOut(note: string): Map<string, string> {
-  const out = new Map<string, string>();
-  for (const [, list, why] of note.matchAll(/(?:^|\. )([^.]*?) stayed out([^.]*)(?=\.)/g))
-    for (const n of listedNames(list)) out.set(n, why);
-  return out;
+/** Whether the test's own settings keep this card out: the ground truth for a `settings` reason. */
+function settingKeepsOut(card: ScryfallCard, settings: NonNullable<Settings>): boolean {
+  const price = parseFloat(getCardPrice(card, 'USD') ?? '');
+  return settings.maxCardPrice != null && price > settings.maxCardPrice;
 }
 /** At most this many of the last build's picks leave a take without being demoted. */
 const NAMED_MAX = 10;
 
 /** The rules a take keeps, checked card by card. */
-function expectTakeRules(first: Deck, take: Deck, kept: string[] = [], settings: Settings = {}) {
+function expectTakeRules(
+  first: Deck,
+  take: Deck,
+  kept: string[] = [],
+  settings: Settings = {},
+  owned?: ReadonlySet<string>
+) {
   const last = lastBuildOf(first);
   const demoted = expectedDemoted(last, kept);
   // What a take may move at all: the flexible picks, demoted or not.
   const flexible = expectedDemoted(last, kept, [], Infinity);
   const inTake = new Set(names(take));
   const note = take.takeNote ?? '';
-  const out = stayedOut(note);
+  const { gaveUp: named, stayedOut: out } = reasonsOf(take);
   // Staples, locks, build-around cards, lands and whole combos stay: every card
   // at or above the bar in the last build is in the take, unless the line says
   // the budget had no room for it (a kept card gives way last, never silently).
   for (const n of last.filter((n) => (inclusionOf(n) ?? 0) >= 40)) {
     if (inTake.has(n)) continue;
-    expect(out.get(n), `staple ${n} left`).toMatch(/^: no room in your \S+ budget$/);
+    expect(out.get(n), `staple ${n} left`).toBe('budget');
     expect(settings.deckBudget, `${n}: no budget`).toBeTruthy();
   }
   // Every piece of a combo the last build held whole stays, on the same terms.
@@ -440,11 +458,11 @@ function expectTakeRules(first: Deck, take: Deck, kept: string[] = [], settings:
     if (!pieces.every((p) => built.has(p))) continue;
     for (const p of pieces)
       if (!inTake.has(p) && p !== 'Test Commander')
-        expect(out.get(p), `combo piece ${p} left`).toMatch(/^: no room in your \S+ budget$/);
+        expect(out.get(p), `combo piece ${p} left`).toBe('budget');
   }
   const left = last.filter((n) => !inTake.has(n));
   expect(left.length).toBeGreaterThan(0); // a take is never silently the same deck
-  const budgetOut = (n: string) => /^: no room in your \S+ budget$/.test(out.get(n) ?? '');
+  const budgetOut = (n: string) => out.get(n) === 'budget';
   for (const n of left)
     if (!budgetOut(n)) expect(flexible, `${n} left but is not a flexible pick`).toContain(n);
   // Every card that left is demoted, or a recorded swap cut it, or the take's
@@ -460,7 +478,6 @@ function expectTakeRules(first: Deck, take: Deck, kept: string[] = [], settings:
       take.wholeDeckSearchSwaps,
     ].flatMap((list) => (list ?? []).map((r) => r.cut))
   );
-  const named = gaveUp(note);
   for (const n of left)
     expect(
       demoted.has(n) || cuts.has(n) || named.has(n) || out.has(n),
@@ -548,10 +565,24 @@ function expectTakeRules(first: Deck, take: Deck, kept: string[] = [], settings:
       expect(phase.bracketCut, `${n}: the bracket pass never cut it`).toContain(n);
     if (cause === 'support')
       expect(phase.unsupported, `${n}: the dependency gate never turned it away`).toContain(n);
+    // An owned card's eviction: the card is not owned, and the eviction weighed it.
     if (cause === 'owned') {
       expect(settings.collectionStrategy, `${n}: no owned share`).toBe('partial');
-      expect(fresh.length, `${n}: no new card took a slot`).toBeGreaterThan(0);
+      expect(owned?.has(n), `${n} is owned`).toBe(false);
+      expect(phase.evictable, `${n}: the owned share never put it first`).toContain(n);
     }
+  }
+  // Why a card stayed out, against what the test itself controls.
+  for (const [n, why] of out) {
+    const card = byName.get(n) ?? lookup(n);
+    if (why === 'missing') expect(card, `${n} resolves, so it was not missing`).toBeUndefined();
+    if (why === 'settings')
+      expect(card && settingKeepsOut(card, settings ?? {}), `${n}: no setting keeps it out`).toBe(
+        true
+      );
+    if (why === 'collection') expect(owned?.has(n), `${n} is owned`).toBe(false);
+    if (why === 'budget') expect(settings.deckBudget, `${n}: no budget`).toBeTruthy();
+    if (why === 'ban') expect(settings.tempBannedCards ?? [], `${n}: not banned`).toContain(n);
   }
   // Bounded: the demoted picks are most of what moves.
   expect(named.size, 'named picks').toBeLessThanOrEqual(NAMED_MAX);
@@ -608,21 +639,27 @@ describe('Another take: a different deck at the same settings', () => {
       { collectionMode: true, deckBudget: 100 },
       { collectionNames: OWNED },
     ],
+    // Half the page owned, three quarters wanted: the owned share evicts unowned picks.
+    [
+      'partial collection, half the page owned',
+      { collectionMode: true, collectionStrategy: 'partial', collectionOwnedPercent: 75 },
+      { collectionNames: HALF_OWNED },
+    ],
   ];
 
   it.each(variants)('%s', async (_label, settings, extra) => {
     const first = await generateDeck(ctx(settings, extra));
     const second = await takeOf(first, settings, extra);
-    expectTakeRules(first, second, [], settings);
+    expectTakeRules(first, second, [], settings, extra.collectionNames);
     // A take of the take moves again.
     clearGenerationCache();
     const third = await takeOf(second, settings, extra);
-    expectTakeRules(second, third, [], settings);
+    expectTakeRules(second, third, [], settings, extra.collectionNames);
     // Every staple of the first build is in every take, unless the budget had no room.
     for (const n of lastBuildOf(first).filter((n) => (inclusionOf(n) ?? 0) >= 40))
       for (const take of [second, third])
         if (!names(take).includes(n))
-          expect(stayedOut(take.takeNote ?? '').get(n), `staple ${n}`).toMatch(/budget$/);
+          expect(reasonsOf(take).stayedOut.get(n), `staple ${n}`).toBe('budget');
   });
 
   it('with room to move, no demoted card comes back', async () => {
@@ -729,7 +766,7 @@ describe('Another take: takes in a row', () => {
       const before = decks[i];
       for (const n of lastBuildOf(before).filter((m) => (inclusionOf(m) ?? 0) >= 40))
         if (!names(take).includes(n))
-          expect(stayedOut(take.takeNote ?? '').get(n), `staple ${n}`).toMatch(/budget$/);
+          expect(reasonsOf(take).stayedOut.get(n), `staple ${n}`).toBe('budget');
     }
   });
 
@@ -779,17 +816,23 @@ describe('Another take: demoted is a last resort, not a ban', () => {
     expect(names(take)).toHaveLength(names(first).length);
     // The budget pads with basics where no spell fits: a take never pads more.
     expect(landCount(first)).toBeGreaterThan(37);
-    // More basics only where the budget priced the new picks out, and the line says so.
+    // More basics only where the budget priced the new picks out, and a line says so:
+    // the take's, or the budget note when even the first build could not fit $40.
+    // The two never disagree: a deck still over is not "held back" by its budget.
+    const over = /over your \$40 budget/.test(take.budgetNote ?? '');
     if (landCount(take) > landCount(first))
-      expect(take.takeNote).toMatch(/Your \$40 budget held back \d+ new picks?\./);
+      expect(over || /Your \$40 budget held back \d+ new picks?\./.test(take.takeNote ?? '')).toBe(
+        true
+      );
+    if (over) expect(take.takeNote).not.toMatch(/held back/);
     const demoted = expectedDemoted(lastBuildOf(first));
     const left = lastBuildOf(first).filter((n) => !names(take).includes(n));
     // Each card that left is demoted, cut by a recorded swap, or named in the line.
-    const note = take.takeNote ?? '';
     const cut = new Set((take.budgetRepairs ?? []).map((r) => r.cut));
+    const { gaveUp, stayedOut } = reasonsOf(take);
     for (const n of left)
       expect(
-        demoted.has(n) || cut.has(n) || gaveUp(note).has(n) || stayedOut(note).has(n),
+        demoted.has(n) || cut.has(n) || gaveUp.has(n) || stayedOut.has(n),
         `${n} left with no reason`
       ).toBe(true);
     for (const n of lastBuildOf(first).filter((n) => (inclusionOf(n) ?? 0) >= 40))

@@ -75,13 +75,16 @@ const YIELD_TEXT: Record<TakeYield, (one: boolean) => string> = {
  * `budgetRepairs`: the budget pass's swaps (a kept card one cut stayed out for the
  * budget). `reportedCuts`: cards a pass cut that its own line names (the land
  * squeeze). `recorded`: every other swap list (the whole-deck search's is read
- * off the state): its own line says why it cut a card.
+ * off the state): its own line says why it cut a card. `overBudget`: the deck
+ * still ends over its budget, which the budget note says; the take's line then
+ * never says the budget held new picks back, so the two agree.
  */
 export function verifyTake(
   state: GenerationState,
   budgetRepairs: readonly CoherenceRepair[],
   reportedCuts: readonly string[] = [],
-  recorded: ReadonlyArray<readonly { cut: string }[] | undefined> = []
+  recorded: ReadonlyArray<readonly { cut: string }[] | undefined> = [],
+  overBudget = false
 ): void {
   const cz = state.context.customization;
   const picks = [...new Set(cz.tempDemotedCards ?? [])];
@@ -156,6 +159,18 @@ export function verifyTake(
     parts.push(`${listed(forBudget)} stayed out: no room in your ${money} budget.`);
   for (const [why, names] of stayedOut)
     parts.push(`${listed(names)} stayed out${YIELD_TEXT[why](names.length === 1)}.`);
+  // What the line says of each card, as data (`takeReasons` on the deck).
+  state.takeReasons = new Map([
+    ...[...byCause].flatMap(([c, names]) => names.map((n) => [n, `gaveUp:${c}`] as const)),
+    ...forBudget.map((n) => [n, 'stayedOut:budget'] as const),
+    ...[...stayedOut].flatMap(([why, names]) => names.map((n) => [n, `stayedOut:${why}`] as const)),
+  ]);
+  // A combo the last build held whole that the chain does not keep, and this take broke.
+  for (const combo of state.takeUnkeptCombos)
+    if (combo.some(gone))
+      parts.push(
+        `${listed(combo)} no longer make a combo: a take keeps only the combos its first build held.`
+      );
 
   if (left.length < TAKE_FEW_PICKS) {
     // The take's own demoted picks the build seated anyway: nothing else fit
@@ -166,6 +181,7 @@ export function verifyTake(
     const last = new Set(picks.map(face));
     const budgetHeld =
       budget != null &&
+      !overBudget &&
       (state.takeBudgetSkips > 0 || budgetRepairs.some((r) => !last.has(face(r.cut))));
     const heldBack = budgetHeld ? back : 0;
     if (heldBack > 0)
@@ -185,12 +201,13 @@ export function verifyTake(
 /** The take's fields of the generated deck, each only when set. */
 export function takeResult(
   state: GenerationState
-): Pick<GeneratedDeck, 'takeDemoted' | 'takeNote' | 'takeCombos' | 'takeSwapped'> {
+): Pick<GeneratedDeck, 'takeDemoted' | 'takeNote' | 'takeCombos' | 'takeSwapped' | 'takeReasons'> {
   if (!state.context.customization.tempDemotedCards?.length) return {};
   return {
     ...(state.takeOwn.length > 0 && { takeDemoted: state.takeOwn }),
     ...(state.takeNote && { takeNote: state.takeNote }),
     takeCombos: state.takeCombos,
     ...(state.takeSwapped !== undefined && { takeSwapped: state.takeSwapped }),
+    ...(state.takeReasons && { takeReasons: Object.fromEntries(state.takeReasons) }),
   };
 }
