@@ -19,7 +19,7 @@ import { typalReasonType } from '@/deck-builder/services/synergy/axes';
 import { BASELINE, merenCtx } from './__fixtures__/objectiveFixture';
 import { reasonProblem } from './reasonCheck';
 import { synergyTerm } from './terms/synergy';
-import { creatureTypes } from './terms/tribal';
+import { creatureTypes, tribalFeedProblem } from './terms/tribal';
 import type { ObjectiveDeck } from './types';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -363,9 +363,70 @@ describe('a payoff that names no tribe reads the tribe with the most members', (
       expect(v[i] - v[i - 1]).toBeLessThan(0.06);
     }
   });
+
+  // A deck of only Goblins, a chooser and lands, under Meren.
+  const fedNames = (deck: ObjectiveDeck, payer: string) =>
+    synergyTerm(deck, ctx).cards.find(
+      (c) => c.name === payer && c.note.startsWith('pays off creature-type')
+    )?.names ?? [];
+  const payoffValue = (deck: ObjectiveDeck, payer: string) =>
+    synergyTerm(deck, ctx)
+      .cards.filter((c) => c.name === payer && c.note.startsWith('pays off creature-type'))
+      .reduce((sum, c) => sum + c.value, 0);
+  const goblinDeck = (names: readonly string[]): ObjectiveDeck => ({
+    commanders: BASELINE.commanders,
+    cards: [...names, ...Array(40).fill('Forest')].map(rec),
+  });
+
+  it('a chooser reads the tribe only past the floor: 12 Goblins name no tribe, 13 do', () => {
+    const goblins = plainMembers(FIX.krenko.cards, 'Goblin').slice(0, 13);
+    expect(goblins).toHaveLength(13);
+    const at = (n: number) =>
+      tribalFeedProblem(
+        goblinDeck([...goblins.slice(0, n), "Herald's Horn"]),
+        ctx.factsOf,
+        "Herald's Horn",
+        []
+      );
+    expect(at(12)).toBe("Herald's Horn rewards no tribe of this deck");
+    expect(at(13)).toBeNull();
+  });
+
+  it('below the floor, Metallic Mimic is a Goblin for the named lords, and its own payoff stays unfed', () => {
+    const goblins = plainMembers(FIX.krenko.cards, 'Goblin').filter((n) => n !== 'Goblin King');
+    const deck = goblinDeck(['Goblin King', ...goblins.slice(0, 7), 'Metallic Mimic']);
+    expect(fedNames(deck, 'Goblin King')).toContain('Metallic Mimic');
+    expect(payoffValue(deck, 'Goblin King')).toBeGreaterThan(
+      payoffValue(minus(deck, 'Metallic Mimic'), 'Goblin King')
+    );
+    expect(payoffValue(deck, 'Metallic Mimic')).toBe(0);
+  });
 });
 
 describe('two tribes in one deck', () => {
+  it('a card that becomes the chosen type joins the chosen tribe only', () => {
+    const goblins = plainMembers(FIX.krenko.cards, 'Goblin').slice(0, 14);
+    const elves = plainMembers(FIX.lathril.cards, 'Elf').slice(0, 10);
+    const deck = deckOf(MOROPHON, [
+      'Goblin King',
+      'Elvish Archdruid',
+      'Metallic Mimic',
+      ...goblins,
+      ...elves,
+    ]);
+    expect(synergyTerm(deck, ctx).summary).toMatch(/Morophon.*\(Goblin, /);
+    const fedBy = (d: ObjectiveDeck, payer: string) =>
+      synergyTerm(d, ctx).cards.find(
+        (c) => c.name === payer && c.note.startsWith('pays off creature-type')
+      );
+    expect(fedBy(deck, 'Goblin King')?.names).toContain('Metallic Mimic');
+    expect(fedBy(deck, 'Elvish Archdruid')?.names).not.toContain('Metallic Mimic');
+    expect(fedBy(deck, 'Elvish Archdruid')?.value).toBeCloseTo(
+      fedBy(minus(deck, 'Metallic Mimic'), 'Elvish Archdruid')?.value ?? NaN,
+      12
+    );
+  });
+
   it('each payoff is fed by its own tribe', () => {
     const goblins = plainMembers(FIX.krenko.cards, 'Goblin').slice(0, 10);
     const elves = plainMembers(FIX.lathril.cards, 'Elf').slice(0, 10);
@@ -408,6 +469,11 @@ describe('no tribe, no typal value', () => {
     const deck = plus(BASELINE, 'Goblin King', goblin);
     expect(syn(deck) - syn(minus(deck, goblin))).toBeLessThan(0.01);
     expect(syn(deck) - syn(BASELINE)).toBeLessThan(0.02);
+  });
+
+  it('a type setter (Arcane Adaptation, Conspiracy, Xenograft) adds nothing with no tribe', () => {
+    for (const c of ['Arcane Adaptation', 'Conspiracy', 'Xenograft'])
+      expect(syn(plus(BASELINE, c)), c).toBeCloseTo(MEREN_MAIN, 9);
   });
 
   it('a type setter feeds a Goblin lord as a grant', () => {

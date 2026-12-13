@@ -239,6 +239,9 @@ export function readTribes(
     if (!list) {
       list = [];
       for (const r of relevant) {
+        // A card that becomes the chosen type joins the leading tribe even
+        // below the floor: a deck with that tribe's named lords names it,
+        // though a payoff that names no tribe stays unfed there.
         const w = weight(r.card, r.info, tribe, tribe === chosen);
         if (w > 0) list.push({ name: r.card.name, w });
       }
