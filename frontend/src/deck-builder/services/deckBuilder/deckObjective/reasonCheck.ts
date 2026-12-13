@@ -17,6 +17,7 @@ import type { ScryfallCard } from '@/deck-builder/types';
 import { countsAsRole } from '@/deck-builder/services/cardFacts';
 import { getByCardName } from '@/lib/cards/card-text';
 import { canProtect, protectsOnlyItself, protectsOthers, rulesText } from './factsReading';
+import { doublerFeedProblem } from './terms/doublers';
 import { tribalFeedProblem } from './terms/tribal';
 import { tutorFilter, tutorFinds } from './terms/tutors';
 import type { ObjectiveContext, ObjectiveDeck, TermKey } from './types';
@@ -185,6 +186,16 @@ export function reasonProblem(
       return null;
     }
     case 'synergy': {
+      if ((m = /^doubles .+ \(doubler \d+ of \d+\), fed by (.+)$/.exec(note))) {
+        const { found, missing } = namesInDeck(deck, m[1]);
+        if (missing.length) return `${missing.join(', ')} not in the deck`;
+        return doublerFeedProblem(deck, ctx.factsOf, card.name, found);
+      }
+      if ((m = /^feeds (.+)'s doubled triggers$/.exec(note))) {
+        const doubler = cardIn(deck, m[1]);
+        if (!doubler) return `${m[1]} is not in the deck`;
+        return doublerFeedProblem(deck, ctx.factsOf, doubler.name, [card.name]);
+      }
       if ((m = /^pays off ([\w-]+) \(payoff \d+ of \d+\), fed by (.+)$/.exec(note))) {
         const res = m[1];
         const { found, missing } = namesInDeck(deck, m[2]);

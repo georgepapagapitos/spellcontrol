@@ -87,6 +87,8 @@ export interface TribalRead {
   feed(tribe: string | undefined, except: string): TribalFeed;
   /** The tribe a card's creature-type payoff reads, if it has one. */
   tribeOf(name: string): string | undefined;
+  /** The deck's chosen tribe, once its supply passes TRIBE_FLOOR. */
+  dominant: string | undefined;
 }
 
 const UNFED: TribalFeed = { feeders: [], supply: 0, fed: 0, spread: 1 };
@@ -267,7 +269,14 @@ export function readTribes(
       };
     },
     tribeOf: (name) => tribeByName.get(name),
+    dominant,
   };
+}
+
+/** A creature of `tribe`: of the type, a changeling, or a card that becomes the chosen type. */
+export function isTribeMember(card: ScryfallCard, tribe: string): boolean {
+  const info = infoOf(card);
+  return info.every || info.becomes || info.types.includes(tribe);
 }
 
 /**
