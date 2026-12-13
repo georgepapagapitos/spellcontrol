@@ -380,7 +380,7 @@ export async function applyBudgetConvergence(
   const completeComboNames = new Set<string>();
   for (const combo of ctx.detectedCombos ?? []) {
     if (!combo.isComplete) continue;
-    for (const n of combo.cards) completeComboNames.add(n);
+    for (const n of combo.cards) if (!state.takeProtected?.has(n)) completeComboNames.add(n);
   }
 
   // Computed once, up front — mirrors phaseCoherenceRepair's isLoadBearing
@@ -403,7 +403,7 @@ export async function applyBudgetConvergence(
   // an eviction candidate for that same total).
   const isHardProtected = (card: ScryfallCard): boolean =>
     commanderNames.includes(card.name) ||
-    (!!card.isMustInclude && card.mustIncludeSource !== 'take') || // a take's: soft, below
+    (!!card.isMustInclude && card.mustIncludeSource !== 'take') || // a take's: the budget wins
     ctx.mustIncludeNames.has(card.name.toLowerCase()) ||
     completeComboNames.has(card.name) ||
     completeComboNames.has(frontFaceName(card.name)) ||

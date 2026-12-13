@@ -13,6 +13,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect, vi, beforeEach, beforeAll, afterEach } from 'vitest';
 import type {
+  Customization,
   EDHRECCard,
   EDHRECCombo,
   EDHRECCommanderData,
@@ -31,6 +32,9 @@ import {
 import comboFixture from './__fixtures__/combo-seeding.fixture.json';
 import { TAKE_SIZE, demotedCards } from './deckGeneration/anotherTake';
 import { STAPLE_ROCK_NAMES } from './deckGeneration/phaseStapleManaRocks';
+import { TAKE_UNEXPLAINED } from './deckGeneration/takeVerify';
+import { logger } from '@/lib/util/logger';
+import { getCardPrice } from '@/deck-builder/services/scryfall/client';
 
 /** Which fixture universe the mocks serve; set per describe. */
 const universe = vi.hoisted(() => ({
@@ -94,6 +98,53 @@ vi.mock('./curveUtils', async (orig) => {
     },
   };
 });
+
+/** What the passes that cut with no swap of their own really cut, read off the
+ *  deck before and after them, and the cards the dependency gate turned away:
+ *  the record a `trim`, `bracketCut` or `support` cause is checked against. */
+const phase = vi.hoisted(() => {
+  const record = {
+    trim: new Set<string>(),
+    bracketCut: new Set<string>(),
+    unsupported: new Set<string>(),
+  };
+  const cutBy =
+    <A extends unknown[], R>(into: Set<string>, run: (...a: A) => R) =>
+    (...a: A): R => {
+      const state = a[0] as { categories: Record<string, { name: string }[]> };
+      const held = () =>
+        new Set(Object.values(state.categories).flatMap((l) => l.map((c) => c.name)));
+      const before = held();
+      const out = run(...a);
+      const after = held();
+      for (const n of before) if (!after.has(n)) into.add(n);
+      return out;
+    };
+  return { ...record, record, cutBy };
+});
+vi.mock('./deckGeneration/phaseSmartTrim', async (orig) => {
+  const actual = await orig<typeof import('./deckGeneration/phaseSmartTrim')>();
+  return { ...actual, smartTrimPhase: phase.cutBy(phase.trim, actual.smartTrimPhase) };
+});
+vi.mock('./deckGeneration/phaseBracketConverge', async (orig) => {
+  const actual = await orig<typeof import('./deckGeneration/phaseBracketConverge')>();
+  return {
+    ...actual,
+    applyBracketConvergence: phase.cutBy(phase.bracketCut, actual.applyBracketConvergence),
+  };
+});
+vi.mock('./synergyDependency', async (orig) => {
+  const actual = await orig<typeof import('./synergyDependency')>();
+  return {
+    ...actual,
+    isUnsupportedSynergyPayoff: (...a: Parameters<typeof actual.isUnsupportedSynergyPayoff>) => {
+      const out = actual.isUnsupportedSynergyPayoff(...a);
+      if (out) phase.unsupported.add(a[0].name);
+      return out;
+    },
+  };
+});
+const clearPhases = () => Object.values(phase.record).forEach((set) => set.clear());
 
 vi.mock('@/deck-builder/services/tagger/client', async (orig) => {
   const actual = await orig<typeof import('@/deck-builder/services/tagger/client')>();
@@ -239,6 +290,16 @@ const OWNED = new Set(page().cardlists.allNonLand.map((c) => c.name));
 beforeEach(() => {
   useUniverse('settings');
   clearGenerationCache();
+  vi.spyOn(logger, 'warn');
+});
+// A card that leaves a take with no reason on record fails the test that built it.
+afterEach(() => {
+  const unexplained = vi
+    .mocked(logger.warn)
+    .mock.calls.filter(([msg]) => msg === TAKE_UNEXPLAINED)
+    .map(([, names]) => names);
+  vi.mocked(logger.warn).mockRestore();
+  expect(unexplained, 'left a take with no reason on record').toEqual([]);
 });
 
 describe('Another take: no take asked for builds the deck main built', () => {
@@ -259,6 +320,16 @@ describe('Another take: no take asked for builds the deck main built', () => {
       ctx({ collectionMode: true, deckBudget: 150 }, { collectionNames: OWNED })
     );
     expect(digest(deck)).toMatchInlineSnapshot(`"6a88e54d3b55520a00ab9733592cb08779476e5d"`);
+  });
+
+  it('a budget build with locked nonbasic lands', async () => {
+    // The land budget holds no money for a seated nonbasic only during a take.
+    const deck = await generateDeck(
+      ctx({ deckBudget: 150, mustIncludeCards: ['Utility Land 5', 'Utility Land 9'] })
+    );
+    expect(digest(deck) + ' ' + (deck.budgetNote ?? '')).toMatchInlineSnapshot(
+      `"612216212e47d569b800c8d64165b6dbf492ec16 Deck totals $147.85. 13 substitutions kept it under your $150 budget."`
+    );
   });
 
   it('a second universe: real combo rows, seeding one combo, on the Staples end', async () => {
@@ -302,6 +373,7 @@ type Settings = Parameters<typeof customization>[0];
  */
 async function takeOf(first: Deck, settings: Settings, extra: Partial<GenerationContext>) {
   const run = () => generateDeck(ctx({ ...settings, ...takeFrom(first) }, extra));
+  clearPhases();
   const warm = await run();
   expect(names(await run())).toEqual(names(warm)); // deterministic
   clearGenerationCache();
@@ -312,7 +384,7 @@ async function takeOf(first: Deck, settings: Settings, extra: Partial<Generation
 const CAUSES: Array<[RegExp, string]> = [
   [/^the new picks filled (?:its mana value|their mana values)$/, 'curve'],
   [/^the new picks filled (?:its role|their roles)$/, 'role'],
-  [/^(?:its card type|their card types) filled before the pass reached (?:it|them)$/, 'full'],
+  [/^the deck already had enough cards of (?:its type|their types)$/, 'full'],
   [/^the new picks spent the budget (?:it|they) needed$/, 'budget'],
   [/^the new picks reached your bracket's limits$/, 'bracket'],
   [/^the new picks dropped the cards (?:it depends|they depend) on$/, 'support'],
@@ -469,6 +541,17 @@ function expectTakeRules(first: Deck, take: Deck, kept: string[] = [], settings:
       ).toBe(true);
     if (cause === 'budget') expect(settings.deckBudget, `${n}: no budget`).toBeTruthy();
     if (cause === 'bracket') expect(settings.targetBracket, `${n}: no bracket`).toBeTruthy();
+    // The passes that cut with no swap of their own: the deck before and after
+    // the pass shows it took the card out.
+    if (cause === 'trim') expect(phase.trim, `${n}: the size trim never cut it`).toContain(n);
+    if (cause === 'bracketCut')
+      expect(phase.bracketCut, `${n}: the bracket pass never cut it`).toContain(n);
+    if (cause === 'support')
+      expect(phase.unsupported, `${n}: the dependency gate never turned it away`).toContain(n);
+    if (cause === 'owned') {
+      expect(settings.collectionStrategy, `${n}: no owned share`).toBe('partial');
+      expect(fresh.length, `${n}: no new card took a slot`).toBeGreaterThan(0);
+    }
   }
   // Bounded: the demoted picks are most of what moves.
   expect(named.size, 'named picks').toBeLessThanOrEqual(NAMED_MAX);
@@ -563,15 +646,20 @@ describe('Another take: a different deck at the same settings', () => {
 /** Takes in a row, each carrying the ones behind it as the saved deck does. */
 async function takesInARow(n: number, settings: Settings, extra: Partial<GenerationContext>) {
   const decks = [await generateDeck(ctx(settings, extra))];
-  let takes: string[][] = [];
+  let history: Customization['tempEarlierTakes'];
   for (let i = 0; i < n; i++) {
     const prev = decks[decks.length - 1];
-    const tempEarlierTakes = takes.length > 0 ? { settings: 'same', takes } : undefined;
     const next = await generateDeck(
-      ctx({ ...settings, ...takeFrom(prev), tempEarlierTakes }, extra)
+      ctx({ ...settings, ...takeFrom(prev), tempEarlierTakes: history }, extra)
     );
     expect(next.takeDemoted?.length ?? 0).toBeLessThanOrEqual(TAKE_SIZE);
-    takes = [...takes, next.takeDemoted ?? []].slice(-3);
+    // What the saved deck carries (lib/deck/another-take's nextTakes).
+    history = {
+      settings: 'same',
+      takes: [...(history?.takes ?? []), next.takeDemoted ?? []].slice(-3),
+      combos: history?.combos ?? next.takeCombos,
+      swapped: next.takeSwapped,
+    };
     decks.push(next);
   }
   return decks;
@@ -625,6 +713,24 @@ describe('Another take: takes in a row', () => {
     expect(names(d)).toHaveLength(names(a).length);
     const first = new Set(b.takeDemoted);
     expect(lastBuildOf(d).filter((n) => first.has(n)).length).toBeGreaterThan(0);
+  });
+
+  // The budget always wins: a take never leaves a deck over a budget its last
+  // build met, however many takes in a row; what it keeps gives way last, and
+  // the line names it.
+  it.each([80, 120])('a $%s budget holds over three takes in a row', async (budget) => {
+    const decks = await takesInARow(3, { deckBudget: budget }, {});
+    const total = (d: Deck) =>
+      all(d).reduce((sum, c) => sum + (parseFloat(getCardPrice(c, 'USD') ?? '') || 0), 0);
+    expect(total(decks[0])).toBeLessThanOrEqual(budget);
+    for (const [i, take] of decks.slice(1).entries()) {
+      expect(total(take), `take ${i + 1}`).toBeLessThanOrEqual(budget);
+      // A staple of the build before it stays unless the line names the budget.
+      const before = decks[i];
+      for (const n of lastBuildOf(before).filter((m) => (inclusionOf(m) ?? 0) >= 40))
+        if (!names(take).includes(n))
+          expect(stayedOut(take.takeNote ?? '').get(n), `staple ${n}`).toMatch(/budget$/);
+    }
   });
 
   it('an earlier take only orders: when the pool runs dry its cards come back, and the deck stays whole', async () => {
@@ -750,6 +856,17 @@ describe('Another take with real combos (Talrand rows)', () => {
       if (combo.isComplete) for (const p of combo.cards) expect(names(take)).toContain(p);
     for (const r of seeded) expect(names(take)).toContain(r.added);
     expect(left.length).toBeGreaterThan(0);
+  });
+
+  it("three takes in a row keep the chain's first combos, and the kept set never grows", async () => {
+    // A combo a later take happens to complete is not kept, so takes keep moving.
+    const [, ...takes] = await takesInARow(3, {}, {});
+    const keptOf = (d: Deck) => all(d).filter((c) => c.mustIncludeSource === 'take').length;
+    const chain = new Set(takes[0].takeCombos);
+    for (const take of takes.slice(1)) {
+      for (const n of take.takeCombos ?? []) expect(chain, `combo piece ${n}`).toContain(n);
+      expect(keptOf(take)).toBeLessThanOrEqual(keptOf(takes[0]));
+    }
   });
 
   it('a take whose list names a piece of the seeded combo still completes it', async () => {

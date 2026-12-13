@@ -19,7 +19,7 @@ export interface GeneratedList {
   cut?: string[];
   /** Another take (E1116): what the recent takes behind this build demoted,
    *  oldest first, and the settings they were built at (lib/deck/another-take). */
-  takes?: { settings: string; takes: string[][] };
+  takes?: NonNullable<Customization['tempEarlierTakes']>;
 }
 
 /**

@@ -126,8 +126,10 @@ export interface Customization {
   /** Another take (E1116): the cards the takes behind the last build demoted,
    *  oldest first, and the settings they were built at (lib/deck/another-take).
    *  Tried last again, so a take never swings back to the build before it.
-   *  Temp like the list above: cleared after the build, never saved as a setting. */
-  tempEarlierTakes?: { settings: string; takes: string[][] };
+   *  Temp like the list above: cleared after the build, never saved as a setting.
+   *  `combos` are the combo pieces the chain's first take kept, kept by every
+   *  take after it; `swapped` is how many picks the last take swapped. */
+  tempEarlierTakes?: { settings: string; takes: string[][]; combos?: string[]; swapped?: number };
   /** Another take (E1116): the last build's nonbasic lands, which a take keeps
    *  (deckGeneration/takeProtect.ts). Temp like the lists above. */
   tempTakeLands?: string[];

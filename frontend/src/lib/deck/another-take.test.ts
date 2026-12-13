@@ -7,7 +7,10 @@ import {
   lastBuildNames,
   liveEarlierTakes,
   nextTakes,
+  TAKE_MIN_SWAPPED,
+  takeExhausted,
   takeSettingsKey,
+  withoutTakeMarks,
 } from './another-take';
 import { regenerateState } from './regenerate-prefill';
 import { regenerateSettings } from './save-generated-deck';
@@ -151,6 +154,49 @@ describe('the takes behind a build (E1116)', () => {
     expect(
       liveEarlierTakes(taking({ tempDemotedCards: [], tempEarlierTakes: history }), [])
     ).toBeUndefined();
+  });
+
+  it("keeps the chain's first combos and how many picks the last take swapped", () => {
+    const first = { takeDemoted: ['A'], takeCombos: ['Piece'], takeSwapped: 18 } as GeneratedDeck;
+    const history = nextTakes(taking(), first, []);
+    expect(history).toEqual({ settings: key, takes: [['A']], combos: ['Piece'], swapped: 18 });
+    // A later take keeps the chain's combos, not the ones it happened to complete.
+    const later = {
+      takeDemoted: ['B'],
+      takeCombos: ['Piece', 'New'],
+      takeSwapped: 3,
+    } as GeneratedDeck;
+    expect(nextTakes(taking({ tempEarlierTakes: history }), later, [])).toEqual({
+      settings: key,
+      takes: [['A'], ['B']],
+      combos: ['Piece'],
+      swapped: 3,
+    });
+    // A take that set nothing aside is still on record, so the next one knows.
+    expect(nextTakes(taking(), { takeSwapped: 0 } as GeneratedDeck, [])?.swapped).toBe(0);
+  });
+
+  it('is spent when the last take at these settings swapped fewer than five picks', () => {
+    expect(TAKE_MIN_SWAPPED).toBe(5);
+    const spent = { settings: key, takes: [['A']], swapped: 4 };
+    expect(takeExhausted(spent)).toBe(true);
+    expect(takeExhausted({ ...spent, swapped: 5 })).toBe(false);
+    expect(takeExhausted({ settings: key, takes: [['A']] })).toBe(false);
+    expect(takeExhausted(undefined)).toBe(false);
+    // On the regenerate page: only at the settings that take was built at.
+    expect(takeExhausted(spent, { c: settings, themes: [] })).toBe(true);
+    expect(takeExhausted(spent, { c: { ...settings, brewLevel: 0 }, themes: [] })).toBe(false);
+  });
+
+  it("saves a take's kept cards as ordinary picks: the protection is for one build", () => {
+    const kept = { name: 'Skullclamp', isMustInclude: true, mustIncludeSource: 'take' };
+    const locked = { name: 'Goblin King', isMustInclude: true, mustIncludeSource: 'user' };
+    const plain = withoutTakeMarks({
+      categories: { synergy: [kept, locked], lands: [] },
+    } as unknown as GeneratedDeck);
+    expect(plain.categories.synergy[0]).toEqual({ name: 'Skullclamp' });
+    expect(plain.categories.synergy[1]).toBe(locked);
+    expect(kept.isMustInclude).toBe(true); // the build's own copy is untouched
   });
 
   it('rides the regenerate state for the commander it was built for only', () => {

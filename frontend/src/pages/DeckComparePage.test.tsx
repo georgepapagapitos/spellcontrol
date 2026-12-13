@@ -26,6 +26,7 @@ vi.mock('@/lib/deck-analysis/build-mana-data', () => ({
 import { DeckComparePage } from './DeckComparePage';
 import { useDecksStore } from '../store/decks';
 import { diffDecks } from '@/lib/deck/deck-diff';
+import { TAKE_EXHAUSTED_HINT } from '@/lib/deck/another-take';
 
 const mockUseDecksStore = useDecksStore as unknown as ReturnType<typeof vi.fn>;
 const mockDiffDecks = diffDecks as unknown as ReturnType<typeof vi.fn>;
@@ -206,6 +207,36 @@ describe('DeckComparePage', () => {
     const link = screen.getByRole('link', { name: 'Another take on Krenko take two' });
     expect(link.textContent).toBe('Another take on Krenko take two');
     expect(link.hasAttribute('aria-label')).toBe(false);
+  });
+
+  it('shows Another take disabled, with why, when the last take had next to nothing to change', () => {
+    const spent = {
+      ...deckB,
+      name: 'Krenko take three',
+      source: 'generated',
+      commander: { name: 'Krenko, Mob Boss' },
+      cards: [{ slotId: 's', card: { name: 'Skullclamp', type_line: 'Artifact' } }],
+      generationContext: {
+        customization: {},
+        generatedList: {
+          cards: ['Skullclamp'],
+          commanders: ['Krenko, Mob Boss'],
+          takes: { settings: 'k', takes: [['Goblin Lackey']], swapped: 3 },
+        },
+      },
+    };
+    mockUseDecksStore.mockImplementation(
+      (sel: (s: { decks: unknown[]; hydrated: boolean }) => unknown) =>
+        sel({ decks: [deckA, spent], hydrated: true })
+    );
+    renderPage('?a=a&b=b');
+    expect(screen.queryByRole('link', { name: /Another take/ })).toBeNull();
+    const button = screen.getByRole('button', {
+      name: 'Another take on Krenko take three',
+    }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    const hint = document.getElementById(button.getAttribute('aria-describedby') ?? '');
+    expect(hint?.textContent).toBe(TAKE_EXHAUSTED_HINT);
   });
 
   it('has no Another take for a deck with no last build', () => {

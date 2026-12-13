@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BuildReport } from '@/deck-builder/types';
 import { BuildReportSheet } from './BuildReportSheet';
 import { isBuildReportSeen } from '@/lib/deck/build-report-seen';
+import { TAKE_EXHAUSTED_HINT } from '@/lib/deck/another-take';
 
 // Stub CDN hook so tests don't fire real network requests.
 vi.mock('@/lib/cards/card-thumbs', () => ({
@@ -135,6 +136,25 @@ describe('BuildReportSheet', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Another take' }));
     expect(onAnotherTake).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows Another take disabled, with why, when the last take had next to nothing to change', () => {
+    const onAnotherTake = vi.fn();
+    render(
+      <BuildReportSheet
+        deckId="take-spent"
+        report={makeReport()}
+        onClose={vi.fn()}
+        onAnotherTake={onAnotherTake}
+        anotherTakeSpent
+      />
+    );
+    const button = screen.getByRole('button', { name: 'Another take' }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    const hint = document.getElementById(button.getAttribute('aria-describedby') ?? '');
+    expect(hint?.textContent).toBe(TAKE_EXHAUSTED_HINT);
+    fireEvent.click(button);
+    expect(onAnotherTake).not.toHaveBeenCalled();
   });
 
   it('has no Another take when the caller offers none', () => {

@@ -198,6 +198,16 @@
   min-width: 9rem;
 }
 
+/* Why Another take is off (E1116): a full row above the buttons, in the
+   form hint's size and color. */
+.build-report-sheet-take-hint {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  text-align: end;
+}
+
 /* ── Desktop: centered modal ≥1024px ───────────────────────────────────── */
 @media (min-width: 1024px) {
   .build-report-sheet-backdrop {

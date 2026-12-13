@@ -735,6 +735,10 @@ export interface GeneratedDeck extends TargetMissFields {
   takeDemoted?: string[];
   /** Another take (E1116): its line in the build report (takeVerify.ts). */
   takeNote?: string;
+  /** Another take (E1116): the combo pieces this take chain keeps, and how many
+   *  of the last build's picks this take swapped (the saved history carries both). */
+  takeCombos?: string[];
+  takeSwapped?: number;
   gapAnalysis?: GapAnalysisCard[];
   /** "Hidden synergy" suggestions from EDHREC lift data — never added to the
    *  deck, surfaced only in the build report. See LiftPackagePick. */

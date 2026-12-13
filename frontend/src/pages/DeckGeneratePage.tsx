@@ -21,6 +21,7 @@ import { GenerationTakeover } from '../components/deck/GenerationTakeover';
 import { ChosenColorPicker, colorChooserOf } from '../components/deck/ChosenColorPicker';
 import { choosesColorBeforeGame, chosenColorOf } from '@/deck-builder/lib/partnerUtils';
 import { useDeckGeneration } from '@/lib/deck/use-deck-generation';
+import { takeExhausted } from '@/lib/deck/another-take';
 import { describeBuildShortfall } from '@/lib/deck/build-feasibility';
 import { ConfirmDialog } from '@/components/overlays/ConfirmDialog';
 import { useGenerationTakeoverExit } from '@/lib/deck/use-generation-takeover-exit';
@@ -330,6 +331,10 @@ export function DeckGeneratePage() {
     commander?.name === prefill?.commander?.name &&
     partnerCommander?.name === prefill?.partnerCommander?.name;
   const lastBuild = (sameCommanders && prefill?.lastBuild) || [];
+  // The last take at these settings had next to nothing to change: off until a setting changes.
+  const takeSpent =
+    sameCommanders &&
+    takeExhausted(prefill?.earlierTakes, { c: customization, themes: selectedThemes });
   // Read from the store, so a commander change (which clears the list) turns it off.
   const anotherTake = useDeckBuilderStore(
     (s) => (s.customization.tempDemotedCards?.length ?? 0) > 0
@@ -341,6 +346,14 @@ export function DeckGeneratePage() {
       tempTakeLands: on && sameCommanders ? (prefill?.lastBuildLands ?? []) : [],
     });
   };
+  useEffect(() => {
+    if (takeSpent && anotherTake)
+      updateCustomizationStore({
+        tempDemotedCards: [],
+        tempEarlierTakes: undefined,
+        tempTakeLands: [],
+      });
+  }, [takeSpent, anotherTake, updateCustomizationStore]);
 
   // `?commander=<name>` (the Trending rail's "Build with …" tiles) lands with
   // that commander picked. The param is dropped once applied, so a later
@@ -658,6 +671,7 @@ export function DeckGeneratePage() {
       {prefill?.sourceDeckId && (
         <AnotherTakeToggle
           lastBuild={lastBuild}
+          exhausted={takeSpent}
           checked={anotherTake}
           onChange={toggleAnotherTake}
         />

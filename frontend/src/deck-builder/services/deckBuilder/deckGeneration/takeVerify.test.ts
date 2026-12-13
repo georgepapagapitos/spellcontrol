@@ -2,7 +2,7 @@
 // (takeProtect.ts), and its report line names every pick that left with the
 // reason on record (takeVerify.ts).
 import { describe, it, expect, vi } from 'vitest';
-import type { CoherenceRepair, ScryfallCard } from '@/deck-builder/types';
+import type { CoherenceRepair, EDHRECCombo, ScryfallCard } from '@/deck-builder/types';
 
 const CARDS = new Map<string, ScryfallCard>();
 vi.mock('@/deck-builder/services/scryfall/client', async (importOriginal) => ({
@@ -15,8 +15,18 @@ vi.mock('@/deck-builder/services/scryfall/client', async (importOriginal) => ({
 }));
 
 import { TAKE_NO_EDHREC, takeNoPage, takeResult, verifyTake } from './takeVerify';
-import { protectTake, takeKeeps, takeKeptReasons } from './takeProtect';
-import { resolveTake, type TakeCause } from './anotherTake';
+import {
+  protectTake,
+  recordKeptInGuard,
+  takeKeeps,
+  takeKeptReasons,
+  takeNonbasicCap,
+  takeSeatedNonbasics,
+} from './takeProtect';
+import { resolveTake, takeCards, type TakeCause } from './anotherTake';
+import { BracketGuard, bracketCeilings } from '../bracketGuard';
+import { logger } from '@/lib/util/logger';
+import { TAKE_UNEXPLAINED } from './takeVerify';
 import { createState, type GenerationState } from './state';
 import { baseContext, customization } from '../__fixtures__/settings-universe';
 
@@ -50,6 +60,8 @@ interface Setup {
   own?: string[];
   budget?: number | null;
   combos?: { cards: { name: string }[] }[];
+  /** The combo pieces the take keeps (resolveTake's `takeCombos`). */
+  keptCombos?: string[];
   cfg?: Record<string, unknown>;
   banned?: string[];
   owned?: string[];
@@ -63,6 +75,7 @@ function state({
   own = ['Old B'],
   budget = null,
   combos = [],
+  keptCombos = [],
   cfg = {},
   banned = [],
   owned,
@@ -108,6 +121,8 @@ function state({
     takeDemoted: new Set(own),
     takeOwn: own,
     takeStaples: staples,
+    takeCombos: keptCombos,
+    takeLands: lands,
     takeProtected: new Map(),
     takeYield: new Map(),
     takeCauses: new Map<string, TakeCause>(),
@@ -119,7 +134,7 @@ const names = (s: GenerationState) =>
     .flat()
     .map((c) => c.name);
 const verify = (s: GenerationState, budgetRepairs: CoherenceRepair[] = []) =>
-  verifyTake(s, { budgetRepairs, recorded: [] });
+  verifyTake(s, budgetRepairs);
 
 describe('protectTake: what a take keeps is seated first, like a lock', () => {
   it('seats the staples, whole-combo pieces and nonbasic lands, as take must-includes', async () => {
@@ -129,14 +144,14 @@ describe('protectTake: what a take keeps is seated first, like a lock', () => {
     const s = state({
       lastBuild: ['Staple', 'Old A', 'Old B', 'Piece'],
       lands: ['Valakut', 'Forest'],
-      combos: [{ cards: [{ name: 'Piece' }, { name: 'Krenko, Mob Boss' }] }],
+      keptCombos: ['Piece'],
     });
     await protectTake(s);
     expect([...s.takeProtected]).toEqual([
-      ['Staple', 'staple'],
-      ['Piece', 'combo'],
       ['Valakut', 'land'],
       ['Forest', 'land'],
+      ['Staple', 'staple'],
+      ['Piece', 'combo'],
     ]);
     const seated = Object.values(s.categories)
       .flat()
@@ -152,9 +167,85 @@ describe('protectTake: what a take keeps is seated first, like a lock', () => {
     );
   });
 
-  it('keeps no combo the last build did not hold whole', () => {
-    const s = state({ combos: [{ cards: [{ name: 'Old A' }, { name: 'Elsewhere' }] }] });
-    expect([...takeKeeps(s).keys()]).toEqual(['Staple']);
+  it('keeps the combos the chain began with, never one a later take completed', () => {
+    const input = {
+      lastBuild: ['Piece A', 'Piece B', 'New A', 'New B', 'Half'],
+      kept: [],
+      commanders: ['Krenko, Mob Boss'],
+      inclusionOf: () => 10,
+      landNames: new Set<string>(),
+      combos: [
+        { cards: [{ name: 'Piece A' }, { name: 'Piece B' }] },
+        { cards: [{ name: 'New A' }, { name: 'New B' }] },
+        { cards: [{ name: 'Half' }, { name: 'Elsewhere' }] },
+      ] as unknown as EDHRECCombo[],
+    };
+    // The chain's first take: every combo the last build held whole.
+    expect(takeCards(input).combos).toEqual(['Piece A', 'Piece B', 'New A', 'New B']);
+    // A later take: the chain's combos only. New A and New B can be set aside.
+    const later = takeCards({ ...input, chainCombos: ['Piece A', 'Piece B'] });
+    expect(later.combos).toEqual(['Piece A', 'Piece B']);
+    expect(later.own).toEqual(['Half', 'New A', 'New B']);
+    expect([...takeKeeps(state({ keptCombos: later.combos })).keys()]).toEqual([
+      'Staple',
+      'Piece A',
+      'Piece B',
+    ]);
+  });
+
+  it('keeps a spell with a land face the land base seated as a land, and seats it there', async () => {
+    // Sink into Stupor // Soporific Springs: a pick by its front face, on the
+    // page's land list, seated by the land pass. A take keeps it in the land base.
+    const mdfc = 'Sink into Stupor // Soporific Springs';
+    card(mdfc, 'Instant // Land');
+    const s = state({ lastBuild: [mdfc], staples: [] });
+    s.edhrecData = {
+      cardlists: { allNonLand: [], lands: [{ name: mdfc, inclusion: 11 }] },
+      stats: {},
+    } as unknown as GenerationState['edhrecData'];
+    s.mustIncludeNames = [];
+    s.combos = [];
+    resolveTake(s);
+    expect(s.takeLands).toEqual([mdfc]);
+    expect(s.takeOwn).toEqual([]);
+    await protectTake(s);
+    expect(s.categories.lands.map((c) => c.name)).toContain(mdfc);
+    expect(takeNonbasicCap(s, 15)).toBe(1);
+  });
+
+  it('yields to a bracket ceiling the player lowered since the last build', async () => {
+    for (const n of ['Changer A', 'Plain']) card(n);
+    const s = state({ lastBuild: ['Changer A', 'Plain'], staples: ['Changer A', 'Plain'] });
+    s.gameChangerNames = new Set(['Changer A']);
+    s.cfg.targetBracket = 2;
+    await protectTake(s);
+    expect(s.takeYield.get('Changer A')).toBe('bracket');
+    expect(names(s)).toEqual(['Mountain', 'Plain']);
+    verify(s);
+    expect(s.takeNote).toContain("Changer A stayed out: your bracket's limits keep it out.");
+  });
+
+  it("counts the cards it keeps against the build's bracket guard, as the picks they were", async () => {
+    const kept = ['GC 1', 'GC 2', 'GC 3'];
+    for (const n of [...kept, 'GC 4']) card(n);
+    const s = state({ lastBuild: kept, staples: kept, cfg: { targetBracket: 3 } });
+    s.gameChangerNames = new Set([...kept, 'GC 4']);
+    await protectTake(s);
+    expect(s.takeYield.size).toBe(0);
+    const fresh = () => new BracketGuard(bracketCeilings(3), s.gameChangerNames);
+    expect(fresh().exceedsCeiling('GC 4')).toBe(false);
+    const guard = fresh();
+    recordKeptInGuard(s, guard);
+    expect(guard.exceedsCeiling('GC 4')).toBe(true);
+  });
+
+  it('holds no land money back for a seated nonbasic only during a take', () => {
+    const s = state({ lands: ['Valakut'] });
+    s.categories.lands.push(card('Valakut', 'Land'));
+    expect(takeSeatedNonbasics(s)).toBe(1);
+    const plain = state({ lastBuild: [] });
+    plain.categories.lands.push(card('Valakut', 'Land'));
+    expect(takeSeatedNonbasics(plain)).toBe(0);
   });
 
   it('yields where a lock yields, and records why', async () => {
@@ -278,7 +369,7 @@ describe('verifyTake: the take line names every pick that left, with its reason'
       ['Old E', 'owned'],
       ['Old F', 'curve'],
     ]);
-    verifyTake(s, { budgetRepairs: [], recorded: [[{ cut: 'Old F' }]] });
+    verifyTake(s, [], [], [[{ cut: 'Old F' }]]);
     const note = s.takeNote ?? '';
     expect(note).toContain('Old A gave up its slot: the new picks filled its mana value.');
     expect(note).toContain(
@@ -304,11 +395,38 @@ describe('verifyTake: the take line names every pick that left, with its reason'
     expect(held.takeNote).toBe(
       "Another take swapped 12 of the last build's 15 picks. Your $50 budget held back 3 new picks."
     );
+    // A budget swap that cut only last-build picks held no new pick back.
+    const lastOnly = state({ deck: back, lastBuild: own, own, staples: [], budget: 50 });
+    verify(lastOnly, [{ cut: 'Own 4', added: 'Cheap', reason: 'Saves $1.' }]);
+    expect(lastOnly.takeNote).not.toContain('budget held back');
+    const freshCut = state({ deck: back, lastBuild: own, own, staples: [], budget: 50 });
+    verify(freshCut, [{ cut: 'Fresh', added: 'Cheap', reason: 'Saves $1.' }]);
+    expect(freshCut.takeNote).toContain('Your $50 budget held back 3 new picks.');
     const unpriced = state({ deck: back, lastBuild: own, own, staples: [] });
     verify(unpriced);
     expect(unpriced.takeNote).toBe(
       "Another take swapped 12 of the last build's 15 picks. 3 of the picks this take set aside came back: no other card fit their slots."
     );
+  });
+
+  it('warns, never throws, when a pick or a kept card left with no reason on record', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    const s = state({ lastBuild: ['Staple', 'Old A', 'Old B'] });
+    s.takeProtected = new Map([['Staple', 'staple']]);
+    verify(s);
+    expect(warn).toHaveBeenCalledWith(TAKE_UNEXPLAINED, 'Staple, Old A');
+    warn.mockRestore();
+  });
+
+  it('says a pick whose card data never came stayed out, by why', () => {
+    const s = state({ lastBuild: ['Old A', 'Old B'], staples: [] });
+    s.takeCauses = new Map<string, TakeCause>([['Old A', 'missing']]);
+    verify(s);
+    expect(s.takeNote).toContain('Old A stayed out: it could not be loaded.');
+    const arena = state({ lastBuild: ['Old A', 'Old B'], staples: [], cfg: { arenaOnly: true } });
+    arena.takeCauses = new Map<string, TakeCause>([['Old A', 'missing']]);
+    verify(arena);
+    expect(arena.takeNote).toContain('Old A stayed out under these settings.');
   });
 
   it('says the take could not vary the picks with no pool, by why', () => {

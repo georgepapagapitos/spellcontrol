@@ -768,6 +768,34 @@ Overload {6}{U}`
     expect(result.residualReason).toBeDefined();
   });
 
+  it("gives way to the budget on a combo a take keeps: a take's cards are never hard (E1116)", async () => {
+    // The same whole combo as above, held only by a take: the budget wins, and
+    // the deck converges by trading the priciest piece.
+    const state = makeState();
+    state.takeProtected = new Map([
+      ['Pricey Card', 'combo'],
+      ['Mid Card', 'combo'],
+    ]);
+    const combo: DetectedCombo = {
+      comboId: 'k',
+      cards: ['Pricey Card', 'Mid Card'],
+      results: ['Win the game'],
+      isComplete: true,
+      missingCards: [],
+      deckCount: 200,
+      bracket: 3,
+      bracketTag: null,
+      cardCount: 2,
+    };
+    const result = await applyBudgetConvergence(
+      state,
+      baseCtx({ deckBudget: 40, detectedCombos: [combo] })
+    );
+    expect(result.finalTotal).toBeLessThanOrEqual(40);
+    expect(result.residualReason).toBeUndefined();
+    expect(state.usedNames.has('Pricey Card')).toBe(false);
+  });
+
   it('stops after a bounded number of swaps / rounds rather than looping forever', async () => {
     // Build a deck of many distinct priced cards with no cheaper alternative
     // available anywhere (pool is empty) — convergence must give up cleanly.

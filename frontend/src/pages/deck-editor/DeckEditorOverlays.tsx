@@ -1,7 +1,7 @@
 import { haptics } from '@/lib/util/haptics';
 import { useNavigate } from 'react-router-dom';
 import { canRegenerate, regenerateHref, regenerateState } from '@/lib/deck/regenerate-prefill';
-import { lastBuildNames } from '@/lib/deck/another-take';
+import { earlierTakes, lastBuildNames, takeExhausted } from '@/lib/deck/another-take';
 import { useDecksStore, type Deck } from '@/store/decks';
 import { useCubeStore } from '@/store/cube';
 import { useDeckHistoryStore } from '@/store/deck-history';
@@ -545,6 +545,7 @@ export function DeckEditorOverlays({
               ? () => navigate(regenerateHref(deck), { state: regenerateState(deck) })
               : undefined
           }
+          anotherTakeSpent={takeExhausted(earlierTakes(deck))}
           onAnotherTake={
             canRegenerate(deck) && lastBuildNames(deck).length > 0
               ? () =>

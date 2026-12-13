@@ -7,6 +7,7 @@ import { BuildReportPanel } from './BuildReportPanel';
 import type { BuildReport } from '@/deck-builder/types';
 import type { ComboMatch, ComboSeedContext } from '@/types/combos';
 import { markBuildReportSeen } from '@/lib/deck/build-report-seen';
+import { TAKE_EXHAUSTED_HINT } from '@/lib/deck/another-take';
 import './BuildReportSheet.css';
 import { Button, IconButton } from '@/components/shared/Button';
 
@@ -25,6 +26,9 @@ interface Props {
   /** Back to the generator with Another take on (E1116): the same settings,
    *  different flexible picks. Offered when the build has a list to take from. */
   onAnotherTake?: () => void;
+  /** The last take at these settings had next to nothing left to change
+   *  (lib/deck/another-take `takeExhausted`): the button shows disabled, with why. */
+  anotherTakeSpent?: boolean;
   /** Optional post-generation AI refine surface, rendered under the report.
    *  A slot rather than a direct import so this sheet stays unaware of AI and
    *  renders nothing extra when the feature is off. */
@@ -67,6 +71,7 @@ export function BuildReportSheet({
   onReviewConflicts,
   onAdjustSettings,
   onAnotherTake,
+  anotherTakeSpent = false,
   refineSlot,
   oneAwayCombos,
   ownedOracleIds,
@@ -156,7 +161,17 @@ export function BuildReportSheet({
               Adjust settings
             </Button>
           )}
-          {onAnotherTake && (
+          {onAnotherTake && anotherTakeSpent && (
+            <>
+              <p id="build-report-take-hint" className="build-report-sheet-take-hint">
+                {TAKE_EXHAUSTED_HINT}
+              </p>
+              <Button disabled aria-describedby="build-report-take-hint">
+                Another take
+              </Button>
+            </>
+          )}
+          {onAnotherTake && !anotherTakeSpent && (
             <Button
               onClick={() => {
                 beginClose();

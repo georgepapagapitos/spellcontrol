@@ -48,7 +48,7 @@ vi.mock('../components/deck/GenerationTakeover', () => ({ GenerationTakeover: ()
 import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 import { DeckGeneratePage } from './DeckGeneratePage';
 import { useDeckBuilderStore } from '@/deck-builder/store';
-import { liveEarlierTakes, takeSettingsKey } from '@/lib/deck/another-take';
+import { liveEarlierTakes, TAKE_EXHAUSTED_HINT, takeSettingsKey } from '@/lib/deck/another-take';
 import { regenerateSettings } from '@/lib/deck/regenerate-edits';
 
 function renderWithPrefill(prefill: unknown) {
@@ -275,6 +275,36 @@ describe('DeckGeneratePage prefill', () => {
       // A changed setting is a different deck: the history no longer applies.
       act(() => useDeckBuilderStore.getState().updateCustomization({ brewLevel: 0 }));
       expect(live()).toBeUndefined();
+    });
+
+    it('is disabled, with why, when the last take at these settings had next to nothing to change, until a setting changes', () => {
+      renderWithPrefill({ commander });
+      act(() => {
+        useDeckBuilderStore.getState().updateCustomization({ deckBudget: 75, brewLevel: 1 });
+      });
+      const built = useDeckBuilderStore.getState().customization;
+      const earlierTakes = { settings: takeSettingsKey(built, []), takes: [['A']], swapped: 2 };
+      const saved = JSON.parse(JSON.stringify(regenerateSettings(built)));
+      cleanup();
+      useDeckBuilderStore.getState().reset();
+      renderWithPrefill({
+        commander,
+        sourceDeckId: 'd1',
+        lastBuild,
+        anotherTake: true,
+        earlierTakes,
+        customization: saved,
+        targetBracket: built.targetBracket,
+        landCount: built.landCount,
+        collectionMode: built.collectionMode,
+      });
+      expect((takeSwitch() as HTMLButtonElement).disabled).toBe(true);
+      expect(takeSwitch().getAttribute('aria-checked')).toBe('false');
+      expect(useDeckBuilderStore.getState().customization.tempDemotedCards).toEqual([]);
+      expect(screen.getByText(TAKE_EXHAUSTED_HINT)).toBeTruthy();
+      // A changed setting reads a different page: fresh picks again.
+      act(() => useDeckBuilderStore.getState().updateCustomization({ brewLevel: 0 }));
+      expect((takeSwitch() as HTMLButtonElement).disabled).toBe(false);
     });
 
     it('is disabled with no last build', () => {

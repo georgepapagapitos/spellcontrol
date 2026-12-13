@@ -610,12 +610,15 @@ export function pickFromPrefetchedWithCurve(
   ): ScryfallCard | undefined => {
     const fail = (cause: TakeCause) => void skip?.(edhrecCard.name, cause);
     const scryfallCard = cardMap.get(edhrecCard.name);
-    if (!scryfallCard) return fail('settings');
+    // Not fetched: the set or Arena filter took it out, or Scryfall had no data
+    // (takeVerify.ts reads which, from the settings).
+    if (!scryfallCard) return fail('missing');
     // E525: every caller seats the result in a spell slot, and a pool's
     // type label can't keep a land out (Dryad Arbor is a Creature to it).
     if (!fitsSpellSlot(scryfallCard)) return undefined;
-    if (cardAllowed && !cardAllowed(scryfallCard)) return fail('support');
+    // Legality first: the dependency gate refuses an illegal card too, and that is a setting.
     if (notLegalForFormat(scryfallCard, mtgFormat, allowPreview)) return fail('settings');
+    if (cardAllowed && !cardAllowed(scryfallCard)) return fail('support');
     // Type check for Unknown cards (need to verify they match expected type via Scryfall)
     // Cards already categorized by EDHREC (primary_type !== 'Unknown') skip this check
     if (

@@ -1,4 +1,4 @@
-import type { Customization, GeneratedDeck, ThemeResult } from '@/deck-builder/types';
+import type { Customization, GeneratedDeck, ScryfallCard, ThemeResult } from '@/deck-builder/types';
 import type { Deck } from '@/store/decks';
 import { builtForCommanders, regenerateSettings, type GeneratedList } from './regenerate-edits';
 
@@ -91,17 +91,53 @@ export function liveEarlierTakes(c: Customization, themes: Themes): TakeHistory 
 }
 
 /** What a saved build records for the next take: this take's demotions after
- *  the live earlier ones, the last TAKE_HISTORY of them. Nothing for a build
- *  that was not a take, so a plain regenerate starts over. */
+ *  the live earlier ones, the last TAKE_HISTORY of them; the combo pieces the
+ *  chain's first take kept, which every later take keeps (a combo a later take
+ *  completes is not kept); and how many picks this take swapped. Nothing for a
+ *  build that was not a take, so a plain regenerate starts over. */
 export function nextTakes(
   c: Customization,
   generated: GeneratedDeck,
   themes: Themes
 ): TakeHistory | undefined {
-  if (!generated.takeDemoted?.length) return undefined;
-  const before = liveEarlierTakes(c, themes)?.takes ?? [];
+  if (generated.takeSwapped === undefined && !generated.takeDemoted?.length) return undefined;
+  const live = liveEarlierTakes(c, themes);
   return {
     settings: takeSettingsKey(c, themes),
-    takes: [...before, generated.takeDemoted].slice(-TAKE_HISTORY),
+    takes: [...(live?.takes ?? []), generated.takeDemoted ?? []].slice(-TAKE_HISTORY),
+    ...((live?.combos ?? generated.takeCombos) && { combos: live?.combos ?? generated.takeCombos }),
+    ...(generated.takeSwapped !== undefined && { swapped: generated.takeSwapped }),
   };
+}
+
+/** Under this many swapped picks, the last take had next to nothing to change:
+ *  another take at the same settings is not offered until a setting changes. */
+export const TAKE_MIN_SWAPPED = 5;
+
+/** Why another take is not offered now, to show beside the disabled control. */
+export const TAKE_EXHAUSTED_HINT =
+  'No new picks are left for this commander at these settings. Change a setting or remove a lock to free some.';
+
+/** The last take at these settings swapped fewer than TAKE_MIN_SWAPPED picks.
+ *  `c` and `themes` are the settings to build at; a deck's own settings when omitted. */
+export function takeExhausted(
+  history: TakeHistory | undefined,
+  at?: { c: Customization; themes: Themes }
+): boolean {
+  if (history?.swapped === undefined || history.swapped >= TAKE_MIN_SWAPPED) return false;
+  return !at || history.settings === takeSettingsKey(at.c, at.themes);
+}
+
+/** A generated deck as it is saved: a take's protection is for one build, so
+ *  its cards are saved as ordinary picks, not as cards the player required. */
+export function withoutTakeMarks(generated: GeneratedDeck): GeneratedDeck {
+  const plain = (card: ScryfallCard): ScryfallCard => {
+    if (card.mustIncludeSource !== 'take') return card;
+    const { isMustInclude: _forced, mustIncludeSource: _source, ...rest } = card;
+    return rest;
+  };
+  const categories = Object.fromEntries(
+    Object.entries(generated.categories).map(([cat, cards]) => [cat, cards.map(plain)])
+  ) as GeneratedDeck['categories'];
+  return { ...generated, categories };
 }

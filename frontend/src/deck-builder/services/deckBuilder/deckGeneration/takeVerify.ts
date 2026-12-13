@@ -12,15 +12,22 @@
 // Under TAKE_FEW_PICKS swapped picks, a line says why, by its cause: the budget
 // held new picks back, or few flexible picks are left, or the picks set aside
 // came back because nothing else fit.
+//
+// A card that left with no reason on record is a defect in a pass, not a line
+// for the player: it is logged as a warning (the tests fail on it), never thrown.
 import { frontFaceName } from '@/lib/cards/card-text';
 import { formatMoney } from '@/lib/collection/format-money';
-import type { CoherenceRepair } from '@/deck-builder/types';
+import { logger } from '@/lib/util/logger';
+import type { CoherenceRepair, GeneratedDeck } from '@/deck-builder/types';
 import type { TakeCause, TakeYield } from './anotherTake';
 import { hasNoEdhrecPool } from './noEdhrecPool';
 import type { GenerationState } from './state';
 
 /** Under this many swapped picks, the report says why. */
 export const TAKE_FEW_PICKS = 15;
+
+/** The warning a departure with no reason on record logs (tests watch for it). */
+export const TAKE_UNEXPLAINED = '[DeckGen] Another take: left with no reason on record:';
 
 /** With no pool at all a take has nothing to rank the picks against. */
 export function takeNoPage(state: Pick<GenerationState, 'edhrecData'>): string {
@@ -33,27 +40,16 @@ export function takeNoPage(state: Pick<GenerationState, 'edhrecData'>): string {
 export const TAKE_NO_EDHREC =
   'With no EDHREC data, the take ranked the picks by card function and overall Commander play.';
 
-export interface TakeVerifyOptions {
-  /** The budget pass's swaps: a kept card one of them cut stayed out for the budget. */
-  budgetRepairs: readonly CoherenceRepair[];
-  /** Every other swap list the build recorded (the whole-deck search's is read
-   *  off the state): its own line says why it cut a card. */
-  recorded: ReadonlyArray<readonly { cut: string }[] | undefined>;
-  /** Cards a pass cut that its own report line names (the land squeeze). */
-  reportedCuts?: readonly string[];
-}
-
 const listed = (names: string[]) =>
   names.length <= 2
     ? names.join(' and ')
     : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
 /** How each cause reads after "gave up its slot:" / "gave up their slots:". */
-const CAUSE_TEXT: Record<Exclude<TakeCause, 'settings'>, (one: boolean) => string> = {
+const CAUSE_TEXT: Record<Exclude<TakeCause, 'settings' | 'missing'>, (one: boolean) => string> = {
   curve: (one) => `the new picks filled ${one ? 'its mana value' : 'their mana values'}`,
   role: (one) => `the new picks filled ${one ? 'its role' : 'their roles'}`,
-  full: (one) =>
-    `${one ? 'its card type' : 'their card types'} filled before the pass reached ${one ? 'it' : 'them'}`,
+  full: (one) => `the deck already had enough cards of ${one ? 'its type' : 'their types'}`,
   budget: (one) => `the new picks spent the budget ${one ? 'it' : 'they'} needed`,
   bracket: () => "the new picks reached your bracket's limits",
   support: (one) => `the new picks dropped the cards ${one ? 'it depends' : 'they depend'} on`,
@@ -69,12 +65,24 @@ const YIELD_TEXT: Record<TakeYield, (one: boolean) => string> = {
   ban: (one) => `: ${one ? 'it is' : 'they are'} on your ban list`,
   identity: (one) => `: ${one ? 'it is' : 'they are'} outside the commander's color identity`,
   collection: (one) => `: ${one ? 'it is' : 'they are'} not in your collection`,
+  bracket: (one) => `: your bracket's limits keep ${one ? 'it' : 'them'} out`,
   settings: () => ' under these settings',
   missing: (one) => `: ${one ? 'it' : 'they'} could not be loaded`,
 };
 
-/** Writes the take's line in the build report to `state.takeNote`. Inert with no take. */
-export function verifyTake(state: GenerationState, opts: TakeVerifyOptions): void {
+/**
+ * Writes the take's line in the build report to `state.takeNote`. Inert with no take.
+ * `budgetRepairs`: the budget pass's swaps (a kept card one cut stayed out for the
+ * budget). `reportedCuts`: cards a pass cut that its own line names (the land
+ * squeeze). `recorded`: every other swap list (the whole-deck search's is read
+ * off the state): its own line says why it cut a card.
+ */
+export function verifyTake(
+  state: GenerationState,
+  budgetRepairs: readonly CoherenceRepair[],
+  reportedCuts: readonly string[] = [],
+  recorded: ReadonlyArray<readonly { cut: string }[] | undefined> = []
+): void {
   const cz = state.context.customization;
   const picks = [...new Set(cz.tempDemotedCards ?? [])];
   if (picks.length === 0) return;
@@ -89,35 +97,42 @@ export function verifyTake(state: GenerationState, opts: TakeVerifyOptions): voi
   const deck = new Set(held.flatMap((c) => [c.name, face(c.name)]));
   const gone = (n: string) => !deck.has(n) && !deck.has(face(n));
   const demoted = (n: string) => state.takeDemoted.has(n) || state.takeDemoted.has(face(n));
-  const budgetCuts = new Set(opts.budgetRepairs.map((r) => face(r.cut)));
+  const budgetCuts = new Set(budgetRepairs.map((r) => face(r.cut)));
   const otherCuts = new Set(
     [
-      ...[...opts.recorded, state.wholeDeckSearch?.swaps].flatMap((l) =>
-        (l ?? []).map((r) => r.cut)
-      ),
-      ...(opts.reportedCuts ?? []),
+      ...[...recorded, state.wholeDeckSearch?.swaps].flatMap((l) => (l ?? []).map((r) => r.cut)),
+      ...reportedCuts,
     ].map(face)
   );
-  const cause = (n: string) => state.takeCauses.get(n) ?? state.takeCauses.get(face(n));
+  const filtered = state.cfg.arenaOnly || !!state.cfg.preferredSet;
+  const cause = (n: string) => {
+    const c = state.takeCauses.get(n) ?? state.takeCauses.get(face(n));
+    return c === 'missing' && filtered ? 'settings' : c;
+  };
   const add = <K>(map: Map<K, string[]>, key: K, n: string) =>
     map.set(key, [...(map.get(key) ?? []), n]);
 
   const left = picks.filter(gone);
+  state.takeSwapped = left.length;
   const forBudget: string[] = [];
   const stayedOut = new Map<TakeYield, string[]>();
   const byCause = new Map<TakeCause, string[]>();
+  const unexplained: string[] = [];
   for (const n of [...state.takeProtected.keys()].filter(gone)) {
     const why = state.takeYield.get(n);
     if (why) add(stayedOut, why, n);
     else if (budgetCuts.has(face(n))) forBudget.push(n);
+    else if (!otherCuts.has(face(n))) unexplained.push(n);
   }
   for (const n of left) {
     if (state.takeProtected.has(n) || demoted(n)) continue;
     if (budgetCuts.has(face(n)) || otherCuts.has(face(n))) continue;
     const c = cause(n);
-    if (c === 'settings') add(stayedOut, 'settings', n);
+    if (c === 'settings' || c === 'missing') add(stayedOut, c, n);
     else if (c) add(byCause, c, n);
+    else unexplained.push(n);
   }
+  if (unexplained.length > 0) logger.warn(TAKE_UNEXPLAINED, unexplained.join(', '));
 
   const budget = cz.deckBudget;
   const money =
@@ -146,8 +161,12 @@ export function verifyTake(state: GenerationState, opts: TakeVerifyOptions): voi
     // The take's own demoted picks the build seated anyway: nothing else fit
     // their slots, and under a budget that priced picks out, the budget is why.
     const back = state.takeOwn.filter((n) => !gone(n)).length;
+    // Only when the budget took new picks out: the pace priced one out, or a
+    // budget swap cut one.
+    const last = new Set(picks.map(face));
     const budgetHeld =
-      budget != null && (state.takeBudgetSkips > 0 || opts.budgetRepairs.length > 0);
+      budget != null &&
+      (state.takeBudgetSkips > 0 || budgetRepairs.some((r) => !last.has(face(r.cut))));
     const heldBack = budgetHeld ? back : 0;
     if (heldBack > 0)
       parts.push(
@@ -164,9 +183,14 @@ export function verifyTake(state: GenerationState, opts: TakeVerifyOptions): voi
 }
 
 /** The take's fields of the generated deck, each only when set. */
-export function takeResult(state: GenerationState): { takeDemoted?: string[]; takeNote?: string } {
+export function takeResult(
+  state: GenerationState
+): Pick<GeneratedDeck, 'takeDemoted' | 'takeNote' | 'takeCombos' | 'takeSwapped'> {
+  if (!state.context.customization.tempDemotedCards?.length) return {};
   return {
     ...(state.takeOwn.length > 0 && { takeDemoted: state.takeOwn }),
     ...(state.takeNote && { takeNote: state.takeNote }),
+    takeCombos: state.takeCombos,
+    ...(state.takeSwapped !== undefined && { takeSwapped: state.takeSwapped }),
   };
 }

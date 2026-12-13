@@ -170,8 +170,14 @@ export interface GenerationState {
   /** E1116: the last build's cards at or above the staple bar on the page the
    *  take was resolved against (before the salt view), which a take keeps. */
   takeStaples: string[];
+  /** E1116: the last build's combo pieces the take chain keeps (anotherTake.ts). */
+  takeCombos: string[];
+  /** E1116: the last build's lands a take keeps, by name (anotherTake.ts). */
+  takeLands: string[];
   /** E1116: the take's line in the build report (takeVerify.ts). */
   takeNote?: string;
+  /** E1116: how many of the last build's picks the take swapped (takeVerify.ts). */
+  takeSwapped?: number;
   /** E1116: the last build's cards this take seats first and every pass leaves
    *  in place, as it does a locked card (takeProtect.ts), and why each is kept. */
   takeProtected: Map<string, TakeKept>;
@@ -338,6 +344,8 @@ export function createState(context: GenerationContext): GenerationState {
     takeDemoted: new Set<string>(),
     takeOwn: [],
     takeStaples: [],
+    takeCombos: [],
+    takeLands: [],
     takeProtected: new Map<string, TakeKept>(),
     takeYield: new Map<string, TakeYield>(),
     takeCauses,
@@ -491,7 +499,7 @@ export function protectedMustIncludeNames(
       ...Object.values(state.categories)
         .flat()
         .filter((c) => c.isMustInclude && c.mustIncludeSource !== 'dial')
-        // E1116: `take: false` leaves out the cards a take keeps (takeKeptFits).
+        // E1116: `take: false` leaves out the cards a take keeps (the budget pass).
         .filter((c) => take || c.mustIncludeSource !== 'take')
         .map((c) => c.name),
     ].map((n) => n.toLowerCase())

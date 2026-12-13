@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { AnotherTakeToggle } from './AnotherTakeToggle';
+import { TAKE_EXHAUSTED_HINT } from '@/lib/deck/another-take';
 
 const lastBuild = ['Skullclamp', 'Impact Tremors', 'Goblin Bombardment'];
 
@@ -42,6 +43,21 @@ describe('AnotherTakeToggle', () => {
     fireEvent.click(sw);
     expect(onChange).toHaveBeenLastCalledWith(false);
     expect(sw.getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('is disabled and says why when the last take had next to nothing left to change', () => {
+    const onChange = vi.fn();
+    render(<AnotherTakeToggle lastBuild={lastBuild} exhausted checked onChange={onChange} />);
+    const sw = screen.getByRole('switch', { name: 'Another take' }) as HTMLButtonElement;
+    expect(sw.disabled).toBe(true);
+    expect(sw.getAttribute('aria-checked')).toBe('false');
+    const hint = document.getElementById(sw.getAttribute('aria-describedby') ?? '');
+    expect(hint?.textContent).toBe(TAKE_EXHAUSTED_HINT);
+    expect(TAKE_EXHAUSTED_HINT).toBe(
+      'No new picks are left for this commander at these settings. Change a setting or remove a lock to free some.'
+    );
+    fireEvent.click(sw);
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it('is disabled and says why when there is no last build to take from', () => {

@@ -4,10 +4,12 @@
 // `customization.tempDemotedCards` (and its nonbasic lands in `tempTakeLands`).
 //
 // Kept: the last build's staples (STAPLE_INCLUSION_BAR on this build's page),
-// every piece of a combo it held whole, and its nonbasic lands. They are seated
-// first and every pass leaves them alone, as it does a locked card
-// (takeProtect.ts). A lock, a build-around card and a must-include are kept as
-// what they are.
+// every piece of a combo the first build of the take chain held whole (carried
+// in the take history, so a combo a later take completes is not kept), and its
+// nonbasic lands, a spell with a land face the land base seated included. They
+// are seated first and every pass but the budget's leaves them alone, as it
+// does a locked card (takeProtect.ts). A lock, a build-around card and a
+// must-include are kept as what they are.
 //
 // Demoted: of the rest, the TAKE_SIZE most flexible (the lowest page rate,
 // off-page first), which sets how much a take changes, plus every eligible card
@@ -70,6 +72,9 @@ export interface TakeInput {
   landNames: ReadonlySet<string>;
   /** The commander page's combos. */
   combos: readonly EDHRECCombo[];
+  /** The combo pieces the take chain keeps (lib/deck/another-take): read in
+   *  place of the combos the last build held whole. */
+  chainCombos?: readonly string[];
   /** At or above this rate a card is a staple and never demoted. */
   stapleBar?: number;
 }
@@ -79,17 +84,20 @@ export function demotedCards(input: TakeInput): string[] {
   return takeCards(input).all;
 }
 
-/** A take's own demotions (`own`, at most TAKE_SIZE) and those plus the earlier
- *  takes' (`all`). */
-export function takeCards(input: TakeInput): { own: string[]; all: string[] } {
-  if (input.lastBuild.length === 0) return { own: [], all: [] };
+/** A take's own demotions (`own`, at most TAKE_SIZE), those plus the earlier
+ *  takes' (`all`), and the last build's combo pieces it keeps (`combos`). */
+export function takeCards(input: TakeInput): { own: string[]; all: string[]; combos: string[] } {
+  if (input.lastBuild.length === 0) return { own: [], all: [], combos: [] };
   const built = new Set([...input.lastBuild, ...input.commanders].map(frontFaceName));
   const keep = new Set([...input.kept].map(frontFaceName));
   for (const n of input.landNames) keep.add(frontFaceName(n));
-  for (const combo of input.combos) {
-    const pieces = combo.cards.map((c) => frontFaceName(c.name));
-    if (pieces.length > 0 && pieces.every((p) => built.has(p))) for (const p of pieces) keep.add(p);
+  const pieces = new Set(input.chainCombos?.map(frontFaceName));
+  for (const combo of input.chainCombos ? [] : input.combos) {
+    const names = combo.cards.map((c) => frontFaceName(c.name));
+    if (names.length > 0 && names.every((p) => built.has(p))) for (const p of names) pieces.add(p);
   }
+  for (const p of pieces) keep.add(p);
+  const combos = input.lastBuild.filter((n) => pieces.has(frontFaceName(n)));
   const eligible = (n: string) =>
     !keep.has(frontFaceName(n)) &&
     (input.inclusionOf(n) ?? 0) < (input.stapleBar ?? STAPLE_INCLUSION_BAR);
@@ -97,7 +105,7 @@ export function takeCards(input: TakeInput): { own: string[]; all: string[] } {
   const own = [...new Set(input.lastBuild.filter(eligible))]
     .sort((a, b) => rate(a) - rate(b) || (a < b ? -1 : a > b ? 1 : 0))
     .slice(0, input.size ?? TAKE_SIZE);
-  return { own, all: [...new Set([...own, ...(input.earlier ?? []).filter(eligible)])] };
+  return { own, all: [...new Set([...own, ...(input.earlier ?? []).filter(eligible)])], combos };
 }
 
 /** Resolves the take for this build into `state.takeDemoted`. Call once the
@@ -114,9 +122,15 @@ export function resolveTake(state: GenerationState): void {
     const face = frontFaceName(row.name);
     inclusion.set(face, Math.max(inclusion.get(face) ?? 0, row.inclusion));
   }
-  const { own, all: demoted } = takeCards({
+  const pageLands = new Set(lists.lands.map((c) => frontFaceName(c.name)));
+  const {
+    own,
+    all: demoted,
+    combos,
+  } = takeCards({
     lastBuild,
     earlier: cz.tempEarlierTakes?.takes.flat(),
+    chainCombos: cz.tempEarlierTakes?.combos,
     // The staple rocks go in every deck (phaseStapleManaRocks.ts): never demoted.
     kept: [
       ...state.mustIncludeNames,
@@ -126,11 +140,20 @@ export function resolveTake(state: GenerationState): void {
     ],
     commanders: [commander.name, ...(partnerCommander ? [partnerCommander.name] : [])],
     inclusionOf: (n) => inclusion.get(frontFaceName(n)),
-    landNames: new Set(lists.lands.map((c) => c.name)),
+    landNames: new Set([...pageLands, ...(cz.tempTakeLands ?? [])]),
     combos: state.combos,
     stapleBar,
   });
   state.takeOwn = own;
+  state.takeCombos = combos;
+  // The land base's, a spell with a land face it seated included (Sink into
+  // Stupor // Soporific Springs: a pick by its front face, a land to the land pass).
+  state.takeLands = [
+    ...new Set([
+      ...(cz.tempTakeLands ?? []),
+      ...lastBuild.filter((n) => pageLands.has(frontFaceName(n))),
+    ]),
+  ];
   // The staples a take keeps, read off the same page and bar as the demotions.
   state.takeStaples = lastBuild.filter((n) => (inclusion.get(frontFaceName(n)) ?? 0) >= stapleBar);
   const faces = new Set(demoted.map(frontFaceName));
@@ -152,6 +175,7 @@ export function resolveTake(state: GenerationState): void {
  * (`bracketCut`), an owned card's eviction (`owned`).
  */
 export type TakeCause =
+  | 'missing'
   | 'curve'
   | 'role'
   | 'budget'
@@ -169,7 +193,7 @@ export type TakeKept = 'staple' | 'combo' | 'land';
 
 /** Why a card the take keeps could not be seated: a ban, the color identity,
  *  the collection in an owned-only build, a user cap, or no card data. */
-export type TakeYield = 'ban' | 'identity' | 'collection' | 'settings' | 'missing';
+export type TakeYield = 'ban' | 'identity' | 'collection' | 'bracket' | 'settings' | 'missing';
 
 /** What a type pass reads of a take: the demoted cards, and where it records
  *  why it passed over a pick of the last build. */
@@ -183,11 +207,14 @@ export interface TakeLedger {
 /** The type passes' view of this build's take; undefined with no take, so a
  *  build with none runs the passes as they were. */
 export function takeLedger(state: GenerationState): TakeLedger | undefined {
-  if (!state.context.customization.tempDemotedCards?.length) return undefined;
+  const last = state.context.customization.tempDemotedCards;
+  if (!last?.length) return undefined;
+  const lastBuild = new Set(last.map(frontFaceName));
   return {
     demoted: state.takeDemoted,
     onSkip: (name, cause) => {
-      if (cause === 'budget') state.takeBudgetSkips++;
+      // A new pick the budget pace priced out: the budget held the take back.
+      if (cause === 'budget' && !lastBuild.has(frontFaceName(name))) state.takeBudgetSkips++;
       if (cause !== 'full' || !state.takeCauses.has(name)) recordTakeCut(state, name, cause);
     },
   };

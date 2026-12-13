@@ -585,8 +585,13 @@ named button, and each holds exactly one kind of thing:
   page a regenerate lands on (deck B only, under the overlap legend; the
   visible text names the deck and may wrap), and "Another take" in the build
   report's footer after a fresh build. Each shows only when the deck can take
-  one. A take never hides that it changed nothing: the compare headline
-  already says when the two decks match.
+  one. When the last take at the same settings swapped fewer than five picks,
+  all three stay in place but disabled, each with the same one-line reason
+  under or above it ("No new picks are left for this commander at these
+  settings. Change a setting or remove a lock to free some."), tied to the
+  control by `aria-describedby`; changing a setting on the regenerate page
+  makes the switch available again. A take never hides that it changed nothing: the
+  compare headline already says when the two decks match.
 - **A shared deck** has no Deck ▾ and no edits: its Test hand and Export keep
   a kebab in the toolbar, after View. With no header menu on that page there
   is no second kebab to mistake it for.

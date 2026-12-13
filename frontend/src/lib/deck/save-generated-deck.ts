@@ -11,7 +11,7 @@ import {
 } from '@/lib/collection/allocations';
 import { assembleBuildReport } from '@/deck-builder/services/deckBuilder/buildReport';
 import { regenerateSettings, snapshotGeneratedList } from './regenerate-edits';
-import { nextTakes } from './another-take';
+import { nextTakes, withoutTakeMarks } from './another-take';
 import { defaultNewDeckVisibility, type NewDeckVisibility } from './new-deck-visibility';
 
 export { regenerateSettings };
@@ -22,7 +22,7 @@ export { regenerateSettings };
  * metadata stay identical across both entry points.
  */
 export function saveGeneratedDeck(
-  generated: GeneratedDeck,
+  built: GeneratedDeck,
   customization: ReturnType<typeof useDeckBuilderStore.getState>['customization'],
   selectedThemes: ThemeResult[],
   existingDecks: ReturnType<typeof useDecksStore.getState>['decks'],
@@ -32,6 +32,7 @@ export function saveGeneratedDeck(
   /** The page's own Public/Private choice; otherwise the signed-in default. */
   initialVisibility: NewDeckVisibility | undefined = defaultNewDeckVisibility()
 ): string {
+  const generated = withoutTakeMarks(built);
   // Build a running allocation map so we never claim the same physical
   // copy twice within a single deck (e.g. when the deck contains
   // duplicates of a non-basic — rare in EDH but possible).
