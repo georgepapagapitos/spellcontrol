@@ -1301,7 +1301,14 @@ export function computeOptimizeSwaps(
     seedCount: number;
   },
   /** A plan card whose role tag is incidental is never an excess cut (incidentalRole.ts). */
-  isIncidentalRole?: (card: ScryfallCard, role: string) => boolean
+  isIncidentalRole?: (card: ScryfallCard, role: string) => boolean,
+  /**
+   * How many mainboard cards this deck holds when full: the format size less a
+   * second commander. Only the over-target cut reads it; everything keyed to
+   * the format (role tables, curve, land math) reads `manaBase.deckSize`.
+   * Defaults to the format size.
+   */
+  mainboardTarget?: number
 ): OptimizeSwaps {
   const inclusionMap = cardInclusionMap ?? {};
   const synergyMap = cardSynergyMap ?? {};
@@ -1695,7 +1702,7 @@ export function computeOptimizeSwaps(
   removalCandidates.push(...generalCandidates);
 
   // ── Deck over target: fill remaining slots with lowest-inclusion cards ──
-  const targetDeckSize = analysis.manaBase.deckSize;
+  const targetDeckSize = mainboardTarget ?? analysis.manaBase.deckSize;
   const deckExcess = currentCards.length - targetDeckSize;
   if (deckExcess > 0 && removalCandidates.length < deckExcess) {
     const alreadyPicked = new Set(removalCandidates.map((c) => c.name));

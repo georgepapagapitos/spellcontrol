@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   getPartnerType,
   getPartnerWithName,
+  getPartnerVariant,
   canHavePartner,
   areValidPartners,
   namedPartner,
@@ -12,6 +13,7 @@ import {
   type PartnerType,
 } from './partnerUtils';
 import type { ScryfallCard } from '@/deck-builder/types';
+import partnerPairs from '@/lib/deck/__fixtures__/partner-pairs.json';
 
 function card(overrides: Partial<ScryfallCard>): ScryfallCard {
   return { name: 'Test', id: 'id', ...overrides } as ScryfallCard;
@@ -149,6 +151,7 @@ describe('getPartnerTypeLabel', () => {
     ['partner', 'Partner'],
     ['partner-with', 'Partner with'],
     ['friends-forever', 'Friends forever'],
+    ['partner-variant', 'Partner'],
     ['choose-background', 'Choose a Background'],
     ['background', 'Background'],
     ['doctors-companion', "Doctor's companion"],
@@ -238,5 +241,58 @@ describe('namedPartner', () => {
     expect(namedPartner(PAKO, solRing)).toBeNull();
     expect(namedPartner(null, HALDAN)).toBeNull();
     expect(namedPartner(PAKO, undefined)).toBeNull();
+  });
+});
+
+// Real Scryfall rows (lib/deck/__fixtures__/partner-pairs.json). Scryfall writes
+// a named variant as "Partner" + em dash + the variant, and gives every one of
+// them the plain Partner keyword, so a keyword read paired them all.
+describe('Partner variants pair only within their variant', () => {
+  const real = (name: string): ScryfallCard => {
+    const found = (partnerPairs as Partial<ScryfallCard>[]).find((c) => c.name === name);
+    if (!found) throw new Error(`${name} is missing from partner-pairs.json`);
+    return { id: `sf-${name}`, ...found } as ScryfallCard;
+  };
+
+  it.each([
+    ['Joel, Resolute Survivor', 'Survivors'],
+    ['Kratos, Stoic Father', 'Father & son'],
+    ["April O'Neil, Live on the Scene", 'Character select'], // printed with no reminder text
+    ['The King of Grixis', 'King and Queen'], // reminder text with no closing period
+    ['Elmar, Ulvenwald Informant', 'Friends forever'],
+    ['Thrasios, Triton Hero', null],
+    ['Pir, Imaginative Rascal', null],
+  ])('reads the variant of %s', (name, variant) => {
+    expect(getPartnerVariant(real(name))).toBe(variant);
+  });
+
+  it.each([
+    ['Joel, Resolute Survivor', 'Ellie, Vengeful Hunter'],
+    ['Leonardo, the Balance', "April O'Neil, Live on the Scene"],
+    ['The King of Grixis', 'The Queen of Wolves'],
+  ])('pairs %s with %s (same variant)', (a, b) => {
+    expect(getPartnerType(real(a))).toBe('partner-variant');
+    expect(areValidPartners(real(a), real(b))).toBe(true);
+    expect(areValidPartners(real(b), real(a))).toBe(true);
+  });
+
+  it.each([
+    ['Thrasios, Triton Hero', 'Kratos, Stoic Father'], // bare Partner + a variant
+    ['Joel, Resolute Survivor', 'Leonardo, the Balance'], // two different variants
+    ['Kratos, Stoic Father', 'Joel, Resolute Survivor'],
+    ['Joel, Resolute Survivor', 'Elmar, Ulvenwald Informant'], // a variant + Friends forever
+  ])('refuses %s with %s', (a, b) => {
+    expect(areValidPartners(real(a), real(b))).toBe(false);
+    expect(areValidPartners(real(b), real(a))).toBe(false);
+  });
+
+  it.each([
+    ['Thrasios, Triton Hero', 'Tymna the Weaver'],
+    ['Pir, Imaginative Rascal', 'Toothy, Imaginary Friend'],
+    ['Elmar, Ulvenwald Informant', 'Othelm, Sigardian Outcast'],
+    ['Wilson, Refined Grizzly', 'Raised by Giants'],
+    ['The Tenth Doctor', 'Rose Tyler'],
+  ])('still pairs %s with %s', (a, b) => {
+    expect(areValidPartners(real(a), real(b))).toBe(true);
   });
 });

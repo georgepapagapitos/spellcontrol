@@ -5,6 +5,7 @@ export type PartnerType =
   | 'partner' // Generic "Partner" keyword
   | 'partner-with' // "Partner with [Name]"
   | 'friends-forever' // "Friends forever" keyword
+  | 'partner-variant' // "Partner—<variant>" (Survivors, Father & son, …): pairs only within its variant
   | 'choose-background' // Commander that can choose a Background
   | 'background' // Background enchantment (partner for choose-background commanders)
   | 'doctors-companion' // "Doctor's companion" keyword (pairs with a Doctor)
@@ -69,12 +70,31 @@ export function getPartnerType(card: ScryfallCard): PartnerType {
     return 'partner-with';
   }
 
+  // A named Partner variant ("Partner—Survivors"). Scryfall gives these the
+  // plain Partner keyword too, so this must come before the generic check.
+  if (getPartnerVariant(card)) {
+    return 'partner-variant';
+  }
+
   // Check for generic "Partner" keyword (after excluding Friends forever and Partner with)
   if (keywords.includes('Partner')) {
     return 'partner';
   }
 
   return 'none';
+}
+
+/**
+ * The variant of a "Partner—<variant>" ability, or null. Scryfall writes it as
+ * its own line, "Partner" then an em dash then the variant, with reminder
+ * text in parentheses that some printings omit: "Partner—Survivors (You can
+ * have two commanders if both have this ability.)", "Partner—Character
+ * select". Read generically, so a variant printed later needs no list.
+ * Friends forever is one too; getPartnerType still names it on its own.
+ */
+export function getPartnerVariant(card: ScryfallCard): string | null {
+  const match = getOracleText(card).match(/(?:^|\n)Partner—([^(\n]+)/);
+  return match ? match[1].trim() : null;
 }
 
 /**
@@ -131,6 +151,12 @@ export function areValidPartners(card1: ScryfallCard, card2: ScryfallCard): bool
   // Generic Partner pairs with generic Partner
   if (type1 === 'partner' && type2 === 'partner') {
     return true;
+  }
+
+  // A named variant pairs only with the same variant (Survivors with
+  // Survivors), never with plain Partner or another variant.
+  if (type1 === 'partner-variant' && type2 === 'partner-variant') {
+    return getPartnerVariant(card1) === getPartnerVariant(card2);
   }
 
   // Partner with X pairs only with that specific card
@@ -207,6 +233,8 @@ export function getPartnerTypeLabel(partnerType: PartnerType): string {
       return 'Partner with';
     case 'friends-forever':
       return 'Friends forever';
+    case 'partner-variant':
+      return 'Partner';
     case 'choose-background':
       return 'Choose a Background';
     case 'background':

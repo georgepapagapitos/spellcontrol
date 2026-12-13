@@ -72,7 +72,8 @@ function args(over: Partial<Parameters<typeof useCommanderBracketAnalysis>[0]> =
     deck: makeDeck(),
     comboData: null,
     combosLoading: false,
-    mainboardSize: 99,
+    formatMainboardSize: 99,
+    mainboardTarget: 99,
     hasCommander: true,
     colorIdentity: ['R'],
     updateDeck: vi.fn(),
@@ -95,7 +96,7 @@ describe('useCommanderBracketAnalysis — disabled cases', () => {
   it.each([
     ['no commander', { deck: makeDeck({ commander: null }) }],
     ['format has no commander', { hasCommander: false }],
-    ['no mainboard size', { mainboardSize: undefined }],
+    ['no mainboard size', { formatMainboardSize: undefined }],
     ['null deck', { deck: null }],
   ])('does nothing for %s', async (_label, over) => {
     const a = args(over as never);
@@ -121,6 +122,18 @@ describe('useCommanderBracketAnalysis — active', () => {
       'd1',
       expect.objectContaining({ gradeBracketSignature: sig(a.deck as Deck) }),
       true // silent: derived analysis must not bump updatedAt
+    );
+  });
+
+  it('grades against the format size and reads "full" against the mainboard target', async () => {
+    vi.mocked(analyzeCommanderDeck).mockResolvedValue(RESULT as never);
+    const a = args({ formatMainboardSize: 99, mainboardTarget: 98 });
+    renderHook(() => useCommanderBracketAnalysis(a));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    expect(analyzeCommanderDeck).toHaveBeenCalledWith(
+      expect.objectContaining({ deckSize: 99, mainboardTarget: 98 })
     );
   });
 
@@ -665,7 +678,7 @@ describe('useCommanderBracketAnalysis — after a format switch', () => {
     // What the device cache restores after a switch made on another device:
     // the Commander-era result, stamped with the Commander-era signature.
     const deck = makeDeck({ format: 'brawl', gradeBracketSignature: sig(commanderDeck) });
-    const a = args({ deck, mainboardSize: 59 });
+    const a = args({ deck, formatMainboardSize: 59, mainboardTarget: 59 });
     renderHook(() => useCommanderBracketAnalysis(a));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(500);

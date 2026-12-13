@@ -4,6 +4,7 @@ import { formatDeckCount } from './CommanderResultCard';
 import {
   getPartnerType,
   getPartnerTypeLabel,
+  getPartnerVariant,
   getPartnerWithName,
 } from '@/deck-builder/lib/partnerUtils';
 import { searchValidPartners } from '@/deck-builder/services/scryfall/client';
@@ -31,10 +32,16 @@ interface Props {
 }
 
 // Human-readable hint describing how this commander's partner mechanic works.
+// `withName` is the card a "Partner with" names, or the variant a
+// "Partner—<variant>" names (Survivors).
 function partnerHint(partnerType: ReturnType<typeof getPartnerType>, withName: string | null) {
   switch (partnerType) {
     case 'partner':
       return 'pair it with any other commander that also has Partner.';
+    case 'partner-variant':
+      return withName
+        ? `pair it with another ${withName} commander.`
+        : 'pair it with a commander that has the same Partner ability.';
     case 'partner-with':
       return withName
         ? `it partners specifically with ${withName}.`
@@ -55,6 +62,7 @@ function partnerHint(partnerType: ReturnType<typeof getPartnerType>, withName: s
 export function PartnerCommanderSelector({ commander, partner, onSelect, collectionMode }: Props) {
   const partnerType = useMemo(() => getPartnerType(commander), [commander]);
   const partnerWithName = useMemo(() => getPartnerWithName(commander), [commander]);
+  const partnerVariant = useMemo(() => getPartnerVariant(commander), [commander]);
 
   // "Partner with X" has exactly one legal partner, so there's nothing to
   // search — the picker shows that single card as a one-click suggestion.
@@ -212,7 +220,7 @@ export function PartnerCommanderSelector({ commander, partner, onSelect, collect
       <h2 className="deck-builder-section-title">Partner commander</h2>
       <p className="partner-selector-intro">
         {commander.name} has <strong>{typeLabel}</strong> —{' '}
-        {partnerHint(partnerType, partnerWithName)}
+        {partnerHint(partnerType, partnerVariant ?? partnerWithName)}
       </p>
 
       <label className={`partner-toggle${enabled ? ' active' : ''}`}>

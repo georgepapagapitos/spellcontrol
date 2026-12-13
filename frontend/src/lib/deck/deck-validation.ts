@@ -5,6 +5,7 @@ import { isPdhCommanderEligible } from './commanders';
 import { isLand } from '@/lib/mana-sim/hand-classify';
 import { isPreviewOnlyIllegal } from './card-release';
 import { areValidPartners } from '@/deck-builder/lib/partnerUtils';
+import { frontFaceName } from '@/lib/cards/card-text';
 
 /** Synthetic slot ids for commander-zone issues — the commanders live outside
  *  the mainboard/sideboard slot lists, so they get stable keys of their own. */
@@ -16,7 +17,13 @@ export const SIZE_SLOT_ID = 'size';
 export const LAND_FLOOR_SLOT_ID = 'land-floor';
 
 type LegalityIssueKind =
-  'not-legal' | 'over-copy-limit' | 'color-identity' | 'over-size' | 'under-size' | 'land-floor';
+  | 'not-legal'
+  | 'invalid-pair'
+  | 'over-copy-limit'
+  | 'color-identity'
+  | 'over-size'
+  | 'under-size'
+  | 'land-floor';
 
 export interface LegalityIssue {
   slotId: string;
@@ -141,14 +148,18 @@ export interface CommandZone {
 }
 
 /**
- * How many mainboard cards this deck must hold. A commander format counts the
- * whole command zone toward its total (Commander is 100 cards including the
- * commanders), and `mainboardSize` assumes one commander, so a legal second
- * commander (Partner, Partner with, Friends forever, a Background, a Doctor
- * and their companion) takes one mainboard slot: 98 in Commander, 58 in
- * Brawl. A pairing the rules don't allow gets no allowance; it is flagged as
- * a pairing, not hidden behind a size. Every check that compares a deck to its
- * format's size reads this, never `mainboardSize` directly.
+ * The deck's mainboard target: how many mainboard cards it holds when full. A
+ * commander format counts the whole command zone toward its total (Commander
+ * is 100 cards including the commanders), and `mainboardSize` assumes one
+ * commander, so a legal second commander (Partner, Partner with, Friends
+ * forever, a Background, a Doctor and their companion) takes one mainboard
+ * slot: 98 in Commander, 58 in Brawl. A pairing the rules don't allow gets no
+ * allowance; validateDeck flags it as an 'invalid-pair' issue instead.
+ *
+ * Two different numbers, never swapped: this target answers "is the deck
+ * full, how many over or short". Anything keyed to the FORMAT (role target
+ * tables, build-plan matching, size scaling) reads `config.mainboardSize`,
+ * the number the generator grades with.
  */
 export function deckMainboardSize(config: DeckFormatConfig, zone: CommandZone): number {
   const { commander, partnerCommander } = zone;
@@ -293,6 +304,24 @@ export function validateDeck(
         detail: `Banned in ${config.label}`,
       });
     }
+  }
+
+  // The pairing itself. Two commanders the partner rules don't allow (a
+  // commander swapped under a kept partner, say) make an illegal deck at any
+  // size, so the second commander carries the issue. Same rule and wording as
+  // commanderIneligibility's 'invalid-pair'.
+  if (
+    config.hasCommander &&
+    options.commander &&
+    options.partnerCommander &&
+    !areValidPartners(options.commander, options.partnerCommander)
+  ) {
+    issues.push({
+      slotId: PARTNER_COMMANDER_SLOT_ID,
+      cardName: options.partnerCommander.name,
+      issue: 'invalid-pair',
+      detail: `Can't be a second commander with ${frontFaceName(options.commander.name)}`,
+    });
   }
 
   // Commander-zone legality (PDH). The commander is validated with the

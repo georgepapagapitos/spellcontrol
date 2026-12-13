@@ -6,7 +6,12 @@ import type {
   CardFetchProgress,
   GetCardsByNamesOptions,
 } from './card-repository';
-import { getPartnerType, getPartnerWithName } from '@/deck-builder/lib/partnerUtils';
+import {
+  areValidPartners,
+  getPartnerType,
+  getPartnerVariant,
+  getPartnerWithName,
+} from '@/deck-builder/lib/partnerUtils';
 import { isPlayableCard, resolveReversiblePrinting } from '@/deck-builder/lib/printingLayouts';
 export { isPlayableCard };
 import { freshenScryfallCard } from '@/lib/cards/card-image-versions';
@@ -1849,6 +1854,12 @@ export async function searchValidPartners(
       query = `is:commander f:commander o:"Friends forever"`;
       break;
 
+    case 'partner-variant':
+      // A named variant (Survivors, Father & son, ...): the other cards that
+      // print the same variant. The pairing filter below keeps only those.
+      query = `is:commander f:commander keyword:partner o:"${getPartnerVariant(commander)}"`;
+      break;
+
     case 'choose-background':
       // Choose a Background - find Background enchantments
       query = `t:background`;
@@ -1885,8 +1896,11 @@ export async function searchValidPartners(
       `/cards/search?q=${encodedQuery}&order=edhrec`
     );
 
-    // Filter out the commander itself from results
-    return response.data.filter((card) => card.name !== commander.name);
+    // Only the cards the partner rules pair with this commander: a broad
+    // query (keyword:partner also matches every Partner variant) never offers
+    // a pairing the deck's own legality check would then flag. This also
+    // drops the commander itself.
+    return response.data.filter((card) => areValidPartners(commander, card));
   } catch {
     return [];
   }

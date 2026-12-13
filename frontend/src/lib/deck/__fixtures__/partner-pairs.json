@@ -167,5 +167,96 @@
       "brawl": "legal",
       "paupercommander": "not_legal"
     }
+  },
+  {
+    "name": "The Queen of Wolves",
+    "type_line": "Legendary Creature — Wolf Noble",
+    "oracle_text": "Other Wolves and Werewolves you control get +1/+1.\nWhenever The Queen of Wolves attacks, create a tapped and attacking token that's a copy of a random Wolf creature card (Many Magic search engines have random card features. Some even have \"random card from search\" buttons.)\nPartner—King and Queen (You can have two commanders if they both have this ability.)",
+    "keywords": ["Partner"],
+    "color_identity": ["G", "R"],
+    "rarity": "rare",
+    "legalities": {
+      "commander": "not_legal",
+      "brawl": "not_legal",
+      "paupercommander": "not_legal"
+    }
+  },
+  {
+    "name": "Leonardo, the Balance",
+    "type_line": "Legendary Creature — Mutant Ninja Turtle",
+    "oracle_text": "Whenever a token you control enters, you may put a +1/+1 counter on each creature you control. Do this only once each turn.\n{W}{U}{B}{R}{G}: Creatures you control gain menace, trample, and lifelink until end of turn.\nPartner—Character select (You can have two commanders if both have this ability.)",
+    "keywords": ["Partner"],
+    "color_identity": ["B", "G", "R", "U", "W"],
+    "rarity": "mythic",
+    "legalities": {
+      "commander": "legal",
+      "brawl": "legal",
+      "paupercommander": "not_legal"
+    }
+  },
+  {
+    "name": "Joel, Resolute Survivor",
+    "type_line": "Legendary Creature — Human Survivor",
+    "oracle_text": "Menace\nWhenever a creature token dies, put a +1/+1 counter on Joel and draw a card. This ability triggers only once each turn.\nPartner—Survivors (You can have two commanders if both have this ability.)",
+    "keywords": ["Partner", "Menace"],
+    "color_identity": ["B", "G"],
+    "rarity": "mythic",
+    "legalities": {
+      "commander": "legal",
+      "brawl": "not_legal",
+      "paupercommander": "not_legal"
+    }
+  },
+  {
+    "name": "April O'Neil, Live on the Scene",
+    "type_line": "Legendary Creature — Human Detective",
+    "oracle_text": "Whenever a Mutant, Ninja, or Turtle you control enters, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\nPartner—Character select",
+    "keywords": ["Investigate", "Partner"],
+    "color_identity": ["U"],
+    "rarity": "mythic",
+    "legalities": {
+      "commander": "legal",
+      "brawl": "legal",
+      "paupercommander": "not_legal"
+    }
+  },
+  {
+    "name": "Kratos, Stoic Father",
+    "type_line": "Legendary Creature — God Warrior",
+    "oracle_text": "Whenever you attack with one or more Gods and whenever a God dies, you get an experience counter.\nAt the beginning of your end step, put a number of +1/+1 counters on target creature equal to the number of experience counters you have.\nPartner—Father & son (You can have two commanders if both have this ability.)",
+    "keywords": ["Partner"],
+    "color_identity": ["R", "W"],
+    "rarity": "mythic",
+    "legalities": {
+      "commander": "legal",
+      "brawl": "not_legal",
+      "paupercommander": "not_legal"
+    }
+  },
+  {
+    "name": "Ellie, Vengeful Hunter",
+    "type_line": "Legendary Creature — Human Survivor",
+    "oracle_text": "Pay 2 life, Sacrifice another creature: Ellie deals 2 damage to target player and gains indestructible until end of turn.\nPartner—Survivors (You can have two commanders if both have this ability.)",
+    "keywords": ["Partner"],
+    "color_identity": ["B", "R"],
+    "rarity": "mythic",
+    "legalities": {
+      "commander": "legal",
+      "brawl": "not_legal",
+      "paupercommander": "not_legal"
+    }
+  },
+  {
+    "name": "The King of Grixis",
+    "type_line": "Legendary Creature — Human Noble",
+    "oracle_text": "Attacking creatures you control have deathtouch.\nWhenever one or more other creatures you control deal combat damage to a player, sacrifice one of them. You may cast a Grixis spell from your hand without paying its mana cost. If you don't, choose a random Grixis card and create a copy of it. You may cast the copy without paying its mana cost. (A Grixis spell is exactly blue, black, and red.)\nPartner—King and Queen (You can have two commanders if they both have this ability)",
+    "keywords": ["Partner"],
+    "color_identity": ["B", "R", "U"],
+    "rarity": "rare",
+    "legalities": {
+      "commander": "not_legal",
+      "brawl": "not_legal",
+      "paupercommander": "not_legal"
+    }
   }
 ]

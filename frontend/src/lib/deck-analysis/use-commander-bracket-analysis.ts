@@ -27,8 +27,12 @@ interface Args {
    * estimate yet waits up to COMBO_WAIT_MS).
    */
   combosLoading: boolean;
-  /** Numeric mainboard size from the format config (99 for Commander). */
-  mainboardSize: number | undefined;
+  /** The FORMAT's mainboard size (99 for Commander), never less a partner:
+   *  role targets and build-plan matching key off it, as in generation. */
+  formatMainboardSize: number | undefined;
+  /** How many mainboard cards this deck holds when full (deckMainboardSize:
+   *  98 with a partner). Only "is the deck full" reads it. */
+  mainboardTarget: number | undefined;
   /** Whether the deck's format has a commander (gates the whole feature). */
   hasCommander: boolean;
   colorIdentity: string[];
@@ -297,7 +301,8 @@ export function useCommanderBracketAnalysis(args: Args): {
     deck,
     comboData,
     combosLoading,
-    mainboardSize,
+    formatMainboardSize,
+    mainboardTarget,
     hasCommander,
     colorIdentity,
     updateDeck,
@@ -309,7 +314,7 @@ export function useCommanderBracketAnalysis(args: Args): {
     gapFitRef.current = gapFit;
   });
 
-  const enabled = Boolean(deck && hasCommander && deck.commander && mainboardSize != null);
+  const enabled = Boolean(deck && hasCommander && deck.commander && formatMainboardSize != null);
 
   // The bracket the plan aims at: the user's override, else the one the deck
   // was built for (the same rule Coach uses), so a deck built for bracket 2
@@ -392,7 +397,7 @@ export function useCommanderBracketAnalysis(args: Args): {
   }, []);
 
   useEffect(() => {
-    if (!enabled || !deck || mainboardSize == null || !deck.commander) {
+    if (!enabled || !deck || formatMainboardSize == null || !deck.commander) {
       // Drop a result still in flight: the deck lost its commander or moved
       // to a format without one, and a late write would put a bracket back
       // on a deck the format switch just cleared.
@@ -438,7 +443,8 @@ export function useCommanderBracketAnalysis(args: Args): {
             commander,
             partnerCommander,
             cards,
-            deckSize: mainboardSize,
+            deckSize: formatMainboardSize,
+            mainboardTarget: mainboardTarget ?? formatMainboardSize,
             colorIdentity,
             mtgFormat: deck.format,
             detectedCombos,

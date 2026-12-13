@@ -67,13 +67,19 @@ export function useDeckAnalysisData({
       ? (gap: GapAnalysisCard) => fit(fromGapCard(gap, ownershipFor(gap.name)))
       : undefined;
   }, [coachSettings.fit, ownershipFor]);
-  // The mainboard this deck fills: one less with a partner in the command zone.
-  const deckSize = deck ? deckMainboardSize(DECK_FORMAT_CONFIGS[deck.format], deck) : undefined;
+  // Two sizes, never swapped. The format's size (99) keys the role tables and
+  // the build plan, as in generation; the mainboard target (98 with a partner)
+  // only answers "is the deck full".
+  const formatMainboardSize = deck ? DECK_FORMAT_CONFIGS[deck.format].mainboardSize : undefined;
+  const mainboardTarget = deck
+    ? deckMainboardSize(DECK_FORMAT_CONFIGS[deck.format], deck)
+    : undefined;
   const bracketAnalysis = useCommanderBracketAnalysis({
     deck,
     comboData: mainboardComboData,
     combosLoading: comboData.loading,
-    mainboardSize: deckSize,
+    formatMainboardSize,
+    mainboardTarget,
     hasCommander: deck ? DECK_FORMAT_CONFIGS[deck.format].hasCommander : false,
     colorIdentity: commanderColorIdentity,
     updateDeck,
@@ -90,7 +96,7 @@ export function useDeckAnalysisData({
     deckId: deck?.id,
     deck,
     comboData: mainboardComboData,
-    mainboardTarget: deckSize,
+    mainboardTarget,
   });
 
   const taggerReady = useTaggerReady();

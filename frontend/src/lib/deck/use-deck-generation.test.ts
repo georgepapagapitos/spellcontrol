@@ -145,6 +145,7 @@ describe('checkGenerationGate: the command zone counts toward the deck size', ()
     ['Choose a Background', 'Wilson, Refined Grizzly', 'Raised by Giants'],
     ['Friends forever', 'Elmar, Ulvenwald Informant', 'Othelm, Sigardian Outcast'],
     ["Doctor's companion", 'The Tenth Doctor', 'Rose Tyler'],
+    ['Partner variant (Survivors)', 'Joel, Resolute Survivor', 'Ellie, Vengeful Hunter'],
   ];
   const formats = [
     { key: 'commander', lands: 37, pair: pairs },
@@ -195,6 +196,22 @@ describe('checkGenerationGate: the command zone counts toward the deck size', ()
       });
     }
   }
+});
+
+describe('checkGenerationGate: a pairing the partner rules do not allow', () => {
+  it('refuses bare Partner with a Partner variant, naming the pair first', () => {
+    const deck = sizedDeck(
+      realCard('Thrasios, Triton Hero'),
+      realCard('Kratos, Stoic Father'),
+      98,
+      37
+    );
+    expect(checkGenerationGate(deck, DECK_FORMAT_CONFIGS.commander)).toEqual({
+      ok: false,
+      message:
+        "Couldn't build a legal deck. Kratos, Stoic Father: Can't be a second commander with Thrasios, Triton Hero. (+1 more)",
+    });
+  });
 });
 
 describe('resolveGenerationDestination', () => {

@@ -462,6 +462,41 @@ const real = (name: string): ScryfallCard => {
   return card({ id: `sf-${name}`, ...found });
 };
 
+// A commander swapped under a kept partner (Thrasios + Tymna, then Talrand as
+// commander) leaves a pair the rules don't allow. Nothing flagged it.
+describe('validateDeck: the command zone pairing', () => {
+  const config = DECK_FORMAT_CONFIGS.commander;
+  const pairIssues = (commander: string, partner: string, cfg = config) =>
+    validateDeck([], [], cfg, {
+      commander: real(commander),
+      partnerCommander: real(partner),
+    }).filter((i) => i.issue === 'invalid-pair');
+
+  it('flags a pair the rules do not allow, on the second commander', () => {
+    expect(pairIssues('Talrand, Sky Summoner', 'Tymna the Weaver')).toEqual([
+      {
+        slotId: 'partner-commander',
+        cardName: 'Tymna the Weaver',
+        issue: 'invalid-pair',
+        detail: "Can't be a second commander with Talrand, Sky Summoner",
+      },
+    ]);
+    expect(pairIssues('Thrasios, Triton Hero', 'Kratos, Stoic Father')).toHaveLength(1);
+  });
+
+  it('leaves every legal pair alone', () => {
+    expect(pairIssues('Thrasios, Triton Hero', 'Tymna the Weaver')).toEqual([]);
+    expect(pairIssues('Joel, Resolute Survivor', 'Ellie, Vengeful Hunter')).toEqual([]);
+    expect(pairIssues('Wilson, Refined Grizzly', 'Raised by Giants')).toEqual([]);
+  });
+
+  it('checks no pairing in a format without a command zone', () => {
+    expect(
+      pairIssues('Talrand, Sky Summoner', 'Tymna the Weaver', DECK_FORMAT_CONFIGS.modern)
+    ).toEqual([]);
+  });
+});
+
 describe('deckMainboardSize', () => {
   const thrasios = real('Thrasios, Triton Hero');
   const tymna = real('Tymna the Weaver');
@@ -718,14 +753,18 @@ describe('validateDeck — Pauper Commander', () => {
   });
 
   it('validates a partner commander on its own synthetic slot', () => {
+    // Both have Partner, so the pairing itself is legal and only the rarity
+    // check speaks.
+    const partner = { keywords: ['Partner'], oracle_text: 'Partner' };
     const rarePartner = card({
       name: 'Rare Partner',
       type_line: 'Legendary Creature — Human',
       rarity: 'rare',
       legalities: { commander: 'legal', paupercommander: 'not_legal' },
+      ...partner,
     });
     const issues = validateDeck([], [], pdhConfig, {
-      commander: pdhCommander,
+      commander: { ...pdhCommander, ...partner },
       partnerCommander: rarePartner,
     });
     expect(issues).toHaveLength(1);

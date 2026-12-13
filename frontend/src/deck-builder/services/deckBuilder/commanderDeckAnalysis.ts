@@ -526,8 +526,9 @@ export interface AnalyzeCommanderDeckParams {
   partnerCommander?: ScryfallCard | null;
   /** Mainboard cards excluding the commander(s). */
   cards: ScryfallCard[];
-  /** Numeric mainboard size (99 for Commander). */
+  /** deckSize: the FORMAT's 99 (role tables, build plan). mainboardTarget: 98 with a partner, for "full". */
   deckSize: number;
+  mainboardTarget?: number;
   colorIdentity?: string[];
   mtgFormat?: string;
   /** Combos already matched by the editor's combos panel. */
@@ -689,7 +690,7 @@ async function buildEdhrecMissingResult(
       oneAwayCombos: params.oneAwayCombos ?? [],
       gapAnalysis: [],
       commanderNames,
-      deckFull: params.cards.length >= params.deckSize,
+      deckFull: params.cards.length >= (params.mainboardTarget ?? params.deckSize),
     }
   );
 
@@ -1022,7 +1023,8 @@ export async function analyzeCommanderDeck(
         // E71 Phase 4: lift co-play connectivity — protects package-connected
         // cards from the cutter and flags trusted no-link cards "off-package".
         liftIndex ? { index: liftIndex, seedCount: liftSeedCount } : undefined,
-        (card, role) => roleIsIncidental(card, role, commanderProfile)
+        (card, role) => roleIsIncidental(card, role, commanderProfile),
+        params.mainboardTarget
       );
       // Budget downgrades: cheaper role-equivalents drawn from the same EDHREC
       // recommendation pool. USD-canonical (matches the baked recommendation
@@ -1166,7 +1168,7 @@ export async function analyzeCommanderDeck(
         // A full mainboard (a tuned Commander deck) → pair upshift adds with a
         // suggested cut so they apply 1-for-1 instead of tripping the
         // replace-when-full prompt. `cards` is the mainboard (commanders excluded).
-        deckFull: params.cards.length >= params.deckSize,
+        deckFull: params.cards.length >= (params.mainboardTarget ?? params.deckSize),
       }
     );
 
