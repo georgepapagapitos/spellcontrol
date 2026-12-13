@@ -194,6 +194,8 @@ export function reasonProblem(
       if ((m = /^feeds (.+)'s doubled triggers$/.exec(note))) {
         const doubler = cardIn(deck, m[1]);
         if (!doubler) return `${m[1]} is not in the deck`;
+        if (!deck.commanders.some((c) => c.name === doubler.name))
+          return `${m[1]} is not the commander`;
         return doublerFeedProblem(deck, ctx.factsOf, doubler.name, [card.name]);
       }
       if ((m = /^pays off ([\w-]+) \(payoff \d+ of \d+\), fed by (.+)$/.exec(note))) {

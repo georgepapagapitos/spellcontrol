@@ -7,21 +7,27 @@
  *     permanent you control to trigger, …" (Isshin, Panharmonicon, Teysa
  *     Karlov). Fed by triggers of that event (attacks, combat damage, enters,
  *     dies, leaves) whose object is in scope: a land-entering doubler is not
- *     fed by a creature's enters trigger.
+ *     fed by a creature's enters trigger. The event's object may be anyone's
+ *     (an opponent's creature dying feeds Teysa Karlov) unless the wording
+ *     says "you control" (Wulfgar). "You casting or copying an instant or
+ *     sorcery spell" (Veyran) is this form too, fed by cast triggers.
  *   - source: "If a triggered ability of a Ninja creature you control
  *     triggers, …" (Splinter, Delney, Roaming Throne). Fed by every trigger of
  *     the cards in scope: a creature type (multiword types included), the
- *     deck's chosen tribe (tribal.ts, only past TRIBE_FLOOR), legendary,
- *     colorless, a power bound, a permanent type.
+ *     deck's chosen tribe (tribal.ts, only past TRIBE_FLOOR, read without the
+ *     doubler itself so it can't open its own gate), legendary, colorless, a
+ *     power bound, a permanent type. "When you cast this spell" belongs to a
+ *     spell: it feeds only a scope that says spell.
  *
- * A wording neither reads (drawing, casting, damage dealt to a creature, a
- * condition such as "while you control six or more", a granted ability) is
- * not a doubler here and scores 0: never a guess.
+ * A wording neither reads (drawing, damage dealt to a creature, turning face
+ * up, dungeon rooms, a condition such as "while you control six or more", a
+ * granted ability) is not a doubler here and scores 0: never a guess.
  *
- *   supply(d) = Σ other cards with a matching front-face trigger (whose
- *               controller is not an opponent): 1 if it repeats, 0.5 for a
- *               one-shot (a self enters or dies trigger); the commander's
- *               counts COMMANDER_TRIGGER times
+ *   supply(d) = Σ other cards with a matching front-face trigger that works
+ *               on the battlefield (not one that returns the card from the
+ *               graveyard): 1 if it repeats, 0.5 for a one-shot (a self
+ *               enters or dies trigger); the commander's counts
+ *               COMMANDER_TRIGGER times
  *   in the 99 = DOUBLER_SCALE × softSat(supply − DOUBLER_FLOOR, DOUBLER_HALF)
  *   commander = COMMANDER_DOUBLER_SCALE × softSat(supply − DOUBLER_FLOOR,
  *               COMMANDER_DOUBLER_HALF), shared among the cards it doubles
@@ -36,11 +42,12 @@
 import type { ScryfallCard } from '@/deck-builder/types';
 import type { CardFacts, Resource, TriggerEvent } from '@/deck-builder/services/cardFacts';
 import { extractCardFacts } from '@/deck-builder/services/cardFacts/extract';
+import { parseTrigger } from '@/deck-builder/services/cardFacts/parse';
 import { resolveCreatureType } from '@/deck-builder/services/synergy/text';
 import type { CardNote, ObjectiveDeck } from '../types';
 import { frontTypeLine, isBasicLand, toFactsInput } from '../context';
 import { softSat } from './shared';
-import { creatureTypes, isTribeMember, readTribes } from './tribal';
+import { TRIBE_FLOOR, creatureTypes, isTribeMember, readTribes, type TribalRead } from './tribal';
 
 /** Matching triggers a deck holds of a doubler's kind without trying: below this a doubler is unfed. */
 export const DOUBLER_FLOOR = 4;
@@ -75,6 +82,10 @@ export interface Doubler {
   alts: readonly Alt[];
   /** "Of the chosen type": the deck's chosen tribe (tribal.ts). */
   chosen: boolean;
+  /** The event's object must be yours ("a creature you control attacking"). */
+  own: boolean;
+  /** Event form with no object kinds: the trigger object nouns it reads (cast or copy). */
+  nouns?: ReadonlySet<string>;
 }
 
 interface CardDoubler {
@@ -87,8 +98,17 @@ const EVENT_FORM =
   /\bif (an? [^.]+?) causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time\./i;
 const SOURCE_FORM =
   /\bif a triggered ability of ([^.,]+?) triggers, (?:that ability|it) triggers an additional time\./i;
+// "You casting or copying an instant or sorcery spell" (Veyran): cast
+// triggers whose spell may be an instant or sorcery.
+const CAST_FORM =
+  /\bif you casting or copying an instant or sorcery spell causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time\./i;
+const CAST_NOUNS: ReadonlySet<string> = new Set([
+  'spell',
+  'spell:instant-sorcery',
+  'spell:noncreature',
+]);
 const EVENT_VERB =
-  /^(.+?)(?: you control)? (attacking|dying|entering(?: the battlefield)?|entering or leaving the battlefield|dealing combat damage to a player)$/;
+  /^(.+?)( you control)? (attacking|dying|entering(?: the battlefield)?|entering or leaving the battlefield|dealing combat damage to a player)$/;
 const EVENTS: Record<string, readonly TriggerEvent[]> = {
   attacking: ['attacks'],
   dying: ['dies'],
@@ -179,24 +199,45 @@ const altLabel = (a: Alt) => {
 /** The doubler sentence on a front face, read; null when the card has none this reads. */
 export function parseDoubler(text: string): { doubler: Doubler; sentence: string } | null {
   const lower = text.toLowerCase();
+  const cast = CAST_FORM.exec(lower);
+  if (cast) {
+    return {
+      doubler: {
+        label: 'instant or sorcery cast or copy triggers',
+        key: 'event:cast:instant-sorcery',
+        form: 'event',
+        events: ['cast'],
+        alts: [],
+        chosen: false,
+        own: true,
+        nouns: CAST_NOUNS,
+      },
+      sentence: text.slice(cast.index, cast.index + cast[0].length),
+    };
+  }
+  // ponytail: a modal card whose doubler is one of its modes (Windcrag
+  // Siege: "choose Mardu or Jeskai") is credited as though both modes were
+  // on at once. Upgrade: score each mode and keep only the better one.
   const ev = EVENT_FORM.exec(lower);
   if (ev) {
     const m = EVENT_VERB.exec(ev[1]);
     if (!m) return null;
     const alts = altsOf(m[1]);
     if (!alts) return null;
-    const events = EVENTS[m[2]];
+    const own = !!m[2];
+    const events = EVENTS[m[3]];
     const scope = alts.map(altLabel).join(' or ');
     const what =
       events.length > 1 ? 'enters or leaves' : (EVENT_LABEL[events[0]] ?? String(events[0]));
     return {
       doubler: {
-        label: `${scope} ${what} triggers`,
-        key: `event:${events.join('+')}:${scope}`,
+        label: `${own ? `${scope} you control` : scope} ${what} triggers`,
+        key: `event:${events.join('+')}:${own ? 'own:' : ''}${scope}`,
         form: 'event',
         events,
         alts,
         chosen: false,
+        own,
       },
       sentence: text.slice(ev.index, ev.index + ev[0].length),
     };
@@ -215,6 +256,7 @@ export function parseDoubler(text: string): { doubler: Doubler; sentence: string
         events: [],
         alts,
         chosen,
+        own: false,
       },
       sentence: text.slice(src.index, src.index + src[0].length),
     };
@@ -236,6 +278,10 @@ export function doublerOf(card: ScryfallCard): CardDoubler | null {
   let info: CardDoubler | null = null;
   if (read) {
     // What the rest of the card pays off, the doubler sentence taken out.
+    // ponytail: the rest is read by the deterministic extractor, so a payoff
+    // the facts snapshot reads off another sentence and the extractor doesn't
+    // ("Target Ninja can't be blocked") is dropped with the doubler's.
+    // Upgrade: keep per-ability provenance on snapshot payoffs.
     const cut = (t: string | undefined) => t?.replace(read.sentence, '');
     const rest = extractCardFacts(
       toFactsInput({
@@ -320,24 +366,58 @@ function nounFits(alt: Alt, noun: string): boolean {
   return alt.words.every((w) => NOUNS[w].has(noun));
 }
 
+// A triggered ability that works from another zone: "if this card is in
+// your graveyard", "return this card from your graveyard" (Bloodghast,
+// Prized Amalgam, Bridge from Below). It is no ability of a permanent.
+const OFF_BATTLEFIELD =
+  /\bcardname (?:is in|from) (?:your graveyard|exile|your hand)\b|\breturn cardname from (?:your graveyard|exile)\b/;
+const TRIGGER_START = /^(?:when|whenever|at)\b/;
+
+/** Event and object of each front-face trigger that works off the battlefield. */
+function offBattlefield(card: ScryfallCard): Array<{ event: TriggerEvent; object: string }> {
+  const front = (card.card_faces?.[0]?.name ?? card.name).toLowerCase();
+  const names = [...new Set([front, front.split(',')[0]])].sort((a, b) => b.length - a.length);
+  let text = frontText(card).toLowerCase();
+  for (const n of names) text = text.split(n).join('cardname');
+  text = text.replace(/\bthis (?:card|creature|permanent)\b/g, 'cardname');
+  const out: Array<{ event: TriggerEvent; object: string }> = [];
+  for (const line of text.split('\n')) {
+    const p = line.replace(/^[^—]{1,40}—\s*/, '').trim();
+    if (!TRIGGER_START.test(p) || !OFF_BATTLEFIELD.test(p)) continue;
+    const t = parseTrigger(p.split(',')[0]);
+    out.push({ event: t.event, object: t.object });
+  }
+  return out;
+}
+
 // The trigger tuples of a card's front face, read once per facts object.
 interface Trig {
   event: TriggerEvent;
   object: string;
+  who: string;
+  /** "When you cast this spell": a spell's trigger, not a permanent's. */
+  castSelf: boolean;
   w: number;
 }
 const trigsOf = new WeakMap<CardFacts, Trig[]>();
-function triggers(facts: CardFacts): Trig[] {
+function triggers(facts: CardFacts, card: ScryfallCard): Trig[] {
   let t = trigsOf.get(facts);
   if (t) return t;
   t = [];
   for (const a of facts.abilities) {
-    if (a.face !== 0 || !a.trigger || a.trigger.who === 'opp') continue;
+    if (a.face !== 0 || !a.trigger) continue;
     t.push({
       event: a.trigger.event,
       object: a.trigger.object,
+      who: a.trigger.who,
+      castSelf: a.trigger.event === 'cast' && a.trigger.object === 'self',
       w: a.repeat === 'once' ? ONE_SHOT : 1,
     });
+  }
+  // Take out one tuple per trigger that works from the graveyard or exile.
+  for (const off of t.length ? offBattlefield(card) : []) {
+    const i = t.findIndex((x) => x.event === off.event && x.object === off.object);
+    if (i >= 0) t.splice(i, 1);
   }
   trigsOf.set(facts, t);
   return t;
@@ -347,6 +427,24 @@ function triggers(facts: CardFacts): Trig[] {
  * The weight a card's triggers feed `d` with: its best matching trigger, 1 if
  * it repeats, ONE_SHOT if not; 0 when none matches.
  */
+// A card's weight for a doubler depends only on its facts and the doubler
+// (and the tribe, for a chosen-type one, which is left uncached): read once
+// per facts object, not once per scoring call.
+const weights = new WeakMap<CardFacts, Map<Doubler, number>>();
+function cachedWeight(
+  d: Doubler,
+  card: ScryfallCard,
+  facts: CardFacts,
+  chosenTribe: string | undefined
+): number {
+  if (d.chosen) return weightFor(d, card, facts, chosenTribe);
+  let m = weights.get(facts);
+  if (!m) weights.set(facts, (m = new Map()));
+  let w = m.get(d);
+  if (w === undefined) m.set(d, (w = weightFor(d, card, facts, undefined)));
+  return w;
+}
+
 function weightFor(
   d: Doubler,
   card: ScryfallCard,
@@ -354,18 +452,25 @@ function weightFor(
   chosenTribe: string | undefined
 ): number {
   const s = shapeOf(card);
-  if (!s.permanent) return 0;
-  const trigs = triggers(facts);
+  const trigs = triggers(facts, card);
   if (!trigs.length) return 0;
-  if (d.form === 'source') {
-    if (!d.alts.some((a) => cardFits(a, s, d.chosen ? chosenTribe : undefined, card))) return 0;
-    return Math.max(...trigs.map((t) => t.w));
-  }
   let w = 0;
+  if (d.form === 'source') {
+    // Who the event is about doesn't matter: the ability is the card's.
+    const fit = d.alts.filter((a) => cardFits(a, s, d.chosen ? chosenTribe : undefined, card));
+    const spell = fit.some((a) => a.words.includes('spell'));
+    const permanent = s.permanent && fit.some((a) => !a.words.includes('spell'));
+    for (const t of trigs) if (t.castSelf ? spell : permanent) w = Math.max(w, t.w);
+    return w;
+  }
+  if (!s.permanent) return 0;
   for (const t of trigs) {
-    if (!d.events.includes(t.event)) continue;
-    const fits =
-      t.object === 'self'
+    if (t.castSelf || !d.events.includes(t.event)) continue;
+    // "A creature you control attacking": the event's object must be yours.
+    if (d.own && t.who !== 'you' && t.who !== 'self') continue;
+    const fits = d.nouns
+      ? d.nouns.has(t.object)
+      : t.object === 'self'
         ? d.alts.some((a) => cardFits(a, s, undefined, card))
         : d.alts.some((a) => nounFits(a, t.object));
     if (fits) w = Math.max(w, t.w);
@@ -383,17 +488,21 @@ export interface DoublerRead {
   factsOf: (card: ScryfallCard) => CardFacts;
   /** True when the deck holds a doubler this reads. */
   any: boolean;
-  /** Value, notes and summary lines, once the deck's tribes are read. */
-  score(chosenTribe: string | undefined): {
-    value: number;
-    notes: CardNote[];
-    lines: string[];
-  };
-  /** A doubler's feeders and supply in this deck. */
-  feed(name: string, chosenTribe: string | undefined): { feeders: DoublerFeeder[]; supply: number };
+  /** Value, notes and summary lines; `tribes` is the deck's tribal read over these facts, when the caller has it. */
+  score(tribes?: TribalRead): { value: number; notes: CardNote[]; lines: string[] };
+  /** A doubler's feeders and supply in this deck, and the tribe a chosen-type one reads. */
+  feed(name: string): DoublerFeed;
+}
+
+export interface DoublerFeed {
+  feeders: DoublerFeeder[];
+  supply: number;
+  /** The chosen tribe, read without the doubler (unset: unfed). */
+  tribe?: string;
 }
 
 const NONE = () => ({ value: 0, notes: [], lines: [] });
+const UNFED: DoublerFeed = { feeders: [], supply: 0 };
 
 /**
  * Read the deck's trigger doublers. `cards` holds one entry per copy,
@@ -410,7 +519,7 @@ export function readDoublers(
     if (info) doublers.push({ card, info });
   }
   if (doublers.length === 0) {
-    return { factsOf, any: false, score: NONE, feed: () => ({ feeders: [], supply: 0 }) };
+    return { factsOf, any: false, score: NONE, feed: () => UNFED };
   }
   const byCard = new Map(doublers.map((d) => [d.card, d.info]));
   const trimmed = new WeakMap<CardFacts, CardFacts>();
@@ -433,20 +542,39 @@ export function readDoublers(
     return t;
   };
 
-  const feed = (name: string, chosenTribe: string | undefined) => {
+  let tribes: TribalRead | undefined;
+  const feeds = new Map<string, DoublerFeed>();
+  const feed = (name: string): DoublerFeed => {
+    const known = feeds.get(name);
+    if (known) return known;
     const d = doublers.find((x) => x.card.name === name);
-    if (!d || (d.info.doubler.chosen && !chosenTribe)) return { feeders: [], supply: 0 };
+    // The chosen tribe, its supply counted without the doubler: a card that
+    // becomes the chosen type must not open its own gate. (A member adds 1
+    // to every tribe's supply, so leaving it out moves no tribe past another.)
+    let chosenTribe: string | undefined;
+    if (d?.info.doubler.chosen) {
+      tribes ??= readTribes(cards, filteredFacts);
+      const t = tribes.dominant;
+      if (t && tribes.feed(t, name).supply > TRIBE_FLOOR) chosenTribe = t;
+    }
+    if (!d || (d.info.doubler.chosen && !chosenTribe)) {
+      feeds.set(name, UNFED);
+      return UNFED;
+    }
     const feeders: DoublerFeeder[] = [];
     for (const card of cards) {
       if (card.name === name) continue;
-      const w = weightFor(d.info.doubler, card, factsOf(card), chosenTribe);
+      const w = cachedWeight(d.info.doubler, card, factsOf(card), chosenTribe);
       if (w > 0)
         feeders.push({ name: card.name, w: commanders.has(card.name) ? w * COMMANDER_TRIGGER : w });
     }
-    return { feeders, supply: feeders.reduce((s, f) => s + f.w, 0) };
+    const out = { feeders, supply: feeders.reduce((s, f) => s + f.w, 0), tribe: chosenTribe };
+    feeds.set(name, out);
+    return out;
   };
 
-  const score = (chosenTribe: string | undefined) => {
+  const score = (read?: TribalRead) => {
+    tribes ??= read;
     const notes: CardNote[] = [];
     const lines: string[] = [];
     let value = 0;
@@ -461,7 +589,7 @@ export function readDoublers(
       seen.add(card.name);
       const d = info.doubler;
       const cmd = commanders.has(card.name);
-      const { feeders, supply } = feed(card.name, chosenTribe);
+      const { feeders, supply } = feed(card.name);
       const over = Math.max(0, supply - DOUBLER_FLOOR);
       const v = cmd
         ? COMMANDER_DOUBLER_SCALE * softSat(over, COMMANDER_DOUBLER_HALF)
@@ -523,9 +651,8 @@ export function doublerFeedProblem(
   const commanders = new Set(deck.commanders.map((c) => c.name));
   const read = readDoublers(cards, commanders, factsOf);
   const d = doublerOf(card)!.doubler;
-  const tribe = d.chosen ? readTribes(cards, read.factsOf).dominant : undefined;
+  const { feeders: fed, supply, tribe } = read.feed(card.name);
   if (d.chosen && !tribe) return `${card.name} has no chosen tribe in this deck`;
-  const { feeders: fed, supply } = read.feed(card.name, tribe);
   if (supply <= DOUBLER_FLOOR)
     return `${card.name} doubles ${Math.round(supply * 100) / 100} triggers here, too few`;
   const fedNames = new Set(fed.flatMap((f) => [f.name, f.name.split(' // ')[0]]));

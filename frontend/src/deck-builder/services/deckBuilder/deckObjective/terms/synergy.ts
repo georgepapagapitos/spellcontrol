@@ -199,7 +199,7 @@ export const synergyTerm: TermFn = (deck, ctx) => {
     });
   }
   if (doublers.any) {
-    const d = doublers.score(tribes.dominant);
+    const d = doublers.score(tribes);
     value += d.value;
     notes.push(...d.notes);
     commanderLines.push(...d.lines);

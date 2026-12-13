@@ -75,10 +75,7 @@ const commanderShare = (deck: ObjectiveDeck, cmd: string) =>
     .reduce((s, c) => s + c.value, 0);
 const feedersOf = (deck: ObjectiveDeck, name: string) => {
   const all = [...deck.commanders, ...deck.cards];
-  return readDoublers(all, new Set(deck.commanders.map((c) => c.name)), ctx.factsOf).feed(
-    name,
-    undefined
-  );
+  return readDoublers(all, new Set(deck.commanders.map((c) => c.name)), ctx.factsOf).feed(name);
 };
 const frontText = (c: ScryfallCard) => c.card_faces?.[0]?.oracle_text ?? c.oracle_text ?? '';
 const lands = (n: number, land = 'Mountain') => Array<string>(n).fill(land);
@@ -87,12 +84,12 @@ const isshinDeck = deckOf(ISSHIN, FIX.isshin.cards);
 const yurikoDeck = deckOf(YURIKO, FIX.yuriko.cards);
 
 describe('the wordings the reader maps, and the ones it leaves at 0', () => {
-  it('maps 24 of the 34 real "triggers an additional time" cards; the other 10 are listed with why', () => {
+  it('maps 25 of the 34 real "triggers an additional time" cards; the other 9 are listed with why', () => {
     expect(FIX.doublers).toHaveLength(34);
     const mapped = FIX.doublers.filter((n) => parseDoubler(frontText(rec(n))));
     const not = FIX.doublers.filter((n) => !mapped.includes(n));
     expect(not.sort()).toEqual(Object.keys(FIX.unmapped).sort());
-    expect(mapped).toHaveLength(24);
+    expect(mapped).toHaveLength(25);
   });
 
   it('reads event, scope and the source form', () => {
@@ -100,9 +97,11 @@ describe('the wordings the reader maps, and the ones it leaves at 0', () => {
     expect(label(ISSHIN)).toBe('creature attack triggers');
     expect(label('Panharmonicon')).toBe('artifact or creature enters triggers');
     expect(label('Ancient Greenwarden')).toBe('land enters triggers');
-    expect(label('Naban, Dean of Iteration')).toBe('Wizard enters triggers');
+    expect(label('Naban, Dean of Iteration')).toBe('Wizard you control enters triggers');
+    expect(label('Wulfgar of Icewind Dale')).toBe('creature you control attack triggers');
+    expect(label('Veyran, Voice of Duality')).toBe('instant or sorcery cast or copy triggers');
     expect(label('Teysa Karlov')).toBe('creature dies triggers');
-    expect(label('Felix Five-Boots')).toBe('creature combat damage triggers');
+    expect(label('Felix Five-Boots')).toBe('creature you control combat damage triggers');
     expect(label('Splinter, Radical Rat')).toBe('triggers of each Ninja creature');
     expect(label(THRONE)).toBe('triggers of each creature of the chosen type');
     expect(label('Harmonic Prodigy')).toBe('triggers of each Shaman or Wizard');
@@ -196,6 +195,22 @@ describe('Isshin: an attack doubler at the head of the deck', () => {
       )
     ).toMatch(/Sol Ring has no trigger/);
   });
+
+  it('reason truth refuses "feeds X\'s doubled triggers" when X is a doubler in the 99, not the commander', () => {
+    const attacker = feedersOf(isshinDeck, 'Windcrag Siege').feeders[0].name;
+    expect(
+      reasonProblem(
+        {
+          name: attacker,
+          value: 0.1,
+          note: "feeds Windcrag Siege's doubled triggers",
+          term: 'synergy',
+        },
+        isshinDeck,
+        ctx
+      )
+    ).toMatch(/Windcrag Siege is not the commander/);
+  });
 });
 
 describe('the chosen type: Roaming Throne in a Ninja deck', () => {
@@ -213,20 +228,21 @@ describe('the chosen type: Roaming Throne in a Ninja deck', () => {
     expect(reasonProblem({ ...n!, term: 'synergy' }, withThrone, ctx)).toBeNull();
   });
 
-  it('at the floor or under it the doubler is worth exactly 0, and reason truth refuses its note', () => {
-    // Keep k Ninjas in the 99 (Yuriko and Throne count too): the most that
-    // leave the tribe at the floor, then one more.
-    const keep = (k: number) => replaced(withThrone, new Set(ninjas.slice(k)), 'Island');
-    const tribe = (d: ObjectiveDeck) =>
-      readTribes([...d.commanders, ...d.cards], ctx.factsOf).dominant;
-    let k = ninjas.length;
-    while (k > 0 && tribe(keep(k))) k--;
-    expect(k).toBeGreaterThan(4);
-    const few = keep(k);
-    expect(doublerValue(few, THRONE)).toBe(0);
-    expect(doublerFeedProblem(few, ctx.factsOf, THRONE, [])).toMatch(/no chosen tribe/);
-    expect(tribe(keep(k + 1))).toBe('Ninja');
-    expect(doublerValue(keep(k + 1), THRONE)).toBeGreaterThan(0);
+  it('it never opens its own gate: 12 Ninjas and Throne stay unfed, 13 Ninjas feed it', () => {
+    // Yuriko and k Ninjas from its 99, with Throne and Islands.
+    const deck = (k: number) =>
+      deckOf(YURIKO, [...ninjas.slice(0, k), THRONE, ...lands(40, 'Island')]);
+    const members = (d: ObjectiveDeck) =>
+      [...d.commanders, ...d.cards].filter((c) => /\bNinja\b/.test(c.type_line ?? '')).length;
+    expect(members(deck(11))).toBe(TRIBE_FLOOR);
+    // Counting Throne as a Ninja, the tribe would be past the floor.
+    expect(readTribes([...deck(11).commanders, ...deck(11).cards], ctx.factsOf).dominant).toBe(
+      'Ninja'
+    );
+    expect(doublerValue(deck(11), THRONE)).toBe(0);
+    expect(doublerFeedProblem(deck(11), ctx.factsOf, THRONE, [])).toMatch(/no chosen tribe/);
+    expect(members(deck(12))).toBe(TRIBE_FLOOR + 1);
+    expect(doublerValue(deck(12), THRONE)).toBeGreaterThan(0);
   });
 
   it('keeps its membership: Throne still feeds Yuriko as a Ninja, and is no type chooser', () => {
@@ -361,7 +377,7 @@ describe('death doublers in Meren', () => {
       [...teysa.commanders, ...teysa.cards],
       new Set([MEREN]),
       ctx.factsOf
-    ).feed('Teysa Karlov', undefined);
+    ).feed('Teysa Karlov');
     expect(feeders.length).toBeGreaterThan(DOUBLER_FLOOR);
     expect(feeders.find((f) => f.name === MEREN)?.w).toBe(2);
     for (const f of feeders) {
@@ -374,17 +390,44 @@ describe('death doublers in Meren', () => {
     expect(doublerValue(teysa, 'Teysa Karlov')).toBeGreaterThan(0);
   });
 
-  it("reads front faces and your side only: a back face's or an opponent's creature's trigger feeds nothing", () => {
+  it("an opponent's creature dying feeds a doubler that names no controller", () => {
     const deck = plus(teysa, 'Malakir Cullblade');
     const fed = readDoublers([...deck.commanders, ...deck.cards], new Set([MEREN]), ctx.factsOf)
-      .feed('Teysa Karlov', undefined)
+      .feed('Teysa Karlov')
       .feeders.map((f) => f.name);
-    expect(fed).not.toContain('Malakir Cullblade');
     expect(
       ctx
         .factsOf(rec('Malakir Cullblade'))
         .abilities.some((a) => a.trigger?.event === 'dies' && a.trigger.who === 'opp')
     ).toBe(true);
+    expect(fed).toContain('Malakir Cullblade');
+  });
+
+  it("a trigger that works from the graveyard is no permanent's: it feeds no dies, enters or landfall doubler", () => {
+    const gy = ['Bridge from Below', 'Prized Amalgam', 'Bloodghast'];
+    for (const n of gy)
+      expect(
+        ctx.factsOf(rec(n)).abilities.some((a) => a.face === 0 && a.trigger),
+        n
+      ).toBe(true);
+    const deck = deckOf('Sol Ring', [
+      ...gy,
+      'Teysa Karlov',
+      'Panharmonicon',
+      'Ancient Greenwarden',
+      'Soul Warden',
+      'Lotus Cobra',
+      ...lands(30, 'Swamp'),
+    ]);
+    const fed = (d: string) => feedersOf(deck, d).feeders.map((f) => f.name);
+    for (const d of ['Teysa Karlov', 'Panharmonicon', 'Ancient Greenwarden'])
+      for (const n of gy) expect(fed(d), `${n} feeds ${d}`).not.toContain(n);
+    // The battlefield triggers beside them still feed.
+    expect(fed('Panharmonicon')).toContain('Soul Warden');
+    expect(fed('Ancient Greenwarden')).toContain('Lotus Cobra');
+  });
+
+  it("reads front faces only: a back face's trigger feeds nothing", () => {
     // Enduring Angel's attack trigger is on its back face (Angelic Enforcer).
     const angel = 'Enduring Angel // Angelic Enforcer';
     expect(
@@ -406,6 +449,84 @@ describe('death doublers in Meren', () => {
     const pair = [doublerValue(two, 'Drivnod, Carnage Dominus'), doublerValue(two, 'Teysa Karlov')];
     expect(Math.max(...pair)).toBeCloseTo(alone, 12);
     expect(Math.min(...pair)).toBeCloseTo(alone * 0.5, 12);
+  });
+});
+
+describe('who and what a trigger is about', () => {
+  it('a "you control" attack doubler reads only your attackers; one that names no controller reads any', () => {
+    const deck = deckOf('Sol Ring', [
+      'Kazuul, Tyrant of the Cliffs',
+      'Hissing Miasma',
+      'Aurelia, the Warleader',
+      'Wulfgar of Icewind Dale',
+      'Isshin, Two Heavens as One',
+      ...lands(30),
+    ]);
+    const fed = (d: string) => feedersOf(deck, d).feeders.map((f) => f.name);
+    // An attack on you (Kazuul: an opponent's creature; Miasma: "attacks you").
+    expect(fed('Wulfgar of Icewind Dale')).toEqual(['Aurelia, the Warleader']);
+    expect(fed(ISSHIN).sort()).toEqual(
+      ['Aurelia, the Warleader', 'Hissing Miasma', 'Kazuul, Tyrant of the Cliffs'].sort()
+    );
+  });
+
+  it('"when you cast this spell" feeds a scope that says spell, never a legendary-creature one', () => {
+    const deck = deckOf('Sol Ring', [
+      'Kozilek, the Great Distortion',
+      'Annie Joins Up',
+      'Echoes of Eternity',
+      ...lands(30, 'Island'),
+    ]);
+    expect(
+      ctx
+        .factsOf(rec('Kozilek, the Great Distortion'))
+        .abilities.some((a) => a.trigger?.event === 'cast' && a.trigger.object === 'self')
+    ).toBe(true);
+    expect(feedersOf(deck, 'Annie Joins Up').feeders).toEqual([]);
+    expect(feedersOf(deck, 'Echoes of Eternity').feeders.map((f) => f.name)).toEqual([
+      'Kozilek, the Great Distortion',
+    ]);
+  });
+
+  it('a power bound reads the power: 2 or less feeds, 3 or more does not', () => {
+    const low = ['Mulldrifter', 'Snapcaster Mage', 'Ravenous Chupacabra', 'Lotus Cobra'];
+    const high = ['Avenger of Zendikar', 'Rampaging Baloths', 'Omnath, Locus of Rage'];
+    for (const n of [...low, ...high]) expect(rec(n).power, n).toBeDefined();
+    const deck = deckOf('Sol Ring', [
+      ...low,
+      ...high,
+      'Delney, Streetwise Lookout',
+      ...lands(30, 'Forest'),
+    ]);
+    expect(
+      feedersOf(deck, 'Delney, Streetwise Lookout')
+        .feeders.map((f) => f.name)
+        .sort()
+    ).toEqual([...low].sort());
+  });
+
+  it('casting or copying an instant or sorcery: your cast triggers feed it, at the head of the deck too', () => {
+    const CAST = [
+      'Archmage Emeritus',
+      'Talrand, Sky Summoner',
+      'Murmuring Mystic',
+      'Young Pyromancer',
+    ];
+    const deck = deckOf('Sol Ring', [
+      ...CAST,
+      'Mulldrifter',
+      'Rhystic Study',
+      'Veyran, Voice of Duality',
+      ...lands(30, 'Island'),
+    ]);
+    // Rhystic Study triggers on an opponent's spell.
+    expect(
+      feedersOf(deck, 'Veyran, Voice of Duality')
+        .feeders.map((f) => f.name)
+        .sort()
+    ).toEqual([...CAST].sort());
+    const head = deckOf('Veyran, Voice of Duality', [...CAST, ...CAST, ...lands(30, 'Island')]);
+    expect(commanderShare(head, 'Veyran, Voice of Duality')).toBeGreaterThan(0);
   });
 });
 
