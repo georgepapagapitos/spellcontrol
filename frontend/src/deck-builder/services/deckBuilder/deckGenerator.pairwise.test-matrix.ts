@@ -87,6 +87,9 @@ const DEFAULT_FUZZ_SEED = 20261213;
 const FUZZ_SEED = Number(process.env.DECKGEN_FUZZ_SEED ?? DEFAULT_FUZZ_SEED);
 const FUZZ_COUNT = Number(process.env.DECKGEN_FUZZ_ROWS ?? 6);
 const RECORD = process.env.DECKGEN_MATRIX_RECORD;
+/** A row builds twice (MR1), an MR2 relation three times. The slowest row took
+ *  18 s locally and over the 60 s default under CI coverage. */
+const ROW_TIMEOUT_MS = 240_000;
 /** Another seed's rows have no pins of their own: report-only for known classes. */
 const FUZZ_REPORT_ONLY = FUZZ_SEED !== DEFAULT_FUZZ_SEED ? knownClasses(KNOWN_PAIRWISE) : null;
 
@@ -222,9 +225,11 @@ export function rowContext(row: Row): GenerationContext {
     collectionAvailableCounts:
       row.collection === 'available' ? new Map(owned.map((n) => [n, 2])) : undefined,
     excludedOwnedNames: row.collection === 'exclude' ? new Set([...owned, 'Forest']) : undefined,
-    // The search runs to its own stopping point, not a wall clock, so a row
-    // is the same deck on a loaded machine.
+    // The search stops at a swap count, not a wall clock, so a row is the
+    // same deck on a loaded machine; two swaps keep a row inside the test
+    // timeout under CI coverage (one row ran 60 s to the search's own stop).
     searchTimeBudgetMs: 600_000,
+    searchMaxSwaps: 2,
   };
 }
 
@@ -430,39 +435,46 @@ export function runPairwiseMatrix(part: number, parts: number): void {
   const rows = ROWS.filter((_, i) => i % parts === part);
   const relations = RELATIONS.filter((_, i) => i % parts === part);
   describe(`generateDeck: pairwise settings matrix (${part + 1}/${parts})`, () => {
-    it.each(rows.map((r): [string, NamedRow] => [r.name, r]))('%s', async (name, nr) => {
-      const ctx = rowContext(nr.row);
-      setupMocks(nr.row.format, ctx);
-      clearGenerationCache();
-      let deck: GeneratedDeck | undefined;
-      let error: string | undefined;
-      try {
-        deck = await build(ctx);
-      } catch (e) {
-        error = String(e);
-      }
-      clearGenerationCache();
-      if (!deck) {
-        if (RECORD) {
-          appendFileSync(RECORD, JSON.stringify({ row: name, keys: [`errors: ${error}`] }) + '\n');
-          return;
+    it.each(rows.map((r): [string, NamedRow] => [r.name, r]))(
+      '%s',
+      async (name, nr) => {
+        const ctx = rowContext(nr.row);
+        setupMocks(nr.row.format, ctx);
+        clearGenerationCache();
+        let deck: GeneratedDeck | undefined;
+        let error: string | undefined;
+        try {
+          deck = await build(ctx);
+        } catch (e) {
+          error = String(e);
         }
-        expect.fail(`${name}: generation threw ${error}`);
-      }
-      expectDeckInvariants(
-        name,
-        deck,
-        ctx,
-        KNOWN_PAIRWISE,
-        nr.fuzz ? (FUZZ_REPORT_ONLY ?? undefined) : undefined
-      );
-      // MR1: the same input again, cold.
-      const again = await build(rowContext(nr.row));
-      clearGenerationCache();
-      expectRelation(`MR1 ${name}`, fingerprint(again), fingerprint(deck));
-    });
+        clearGenerationCache();
+        if (!deck) {
+          if (RECORD) {
+            appendFileSync(
+              RECORD,
+              JSON.stringify({ row: name, keys: [`errors: ${error}`] }) + '\n'
+            );
+            return;
+          }
+          expect.fail(`${name}: generation threw ${error}`);
+        }
+        expectDeckInvariants(
+          name,
+          deck,
+          ctx,
+          KNOWN_PAIRWISE,
+          nr.fuzz ? (FUZZ_REPORT_ONLY ?? undefined) : undefined
+        );
+        // MR1: the same input again, cold.
+        const again = await build(rowContext(nr.row));
+        clearGenerationCache();
+        expectRelation(`MR1 ${name}`, fingerprint(again), fingerprint(deck));
+      },
+      ROW_TIMEOUT_MS
+    );
 
-    for (const r of relations) it(r.name, r.run);
+    for (const r of relations) it(r.name, r.run, ROW_TIMEOUT_MS);
 
     if (part !== 0 || RECORD) return;
     it('every pin names a row or a relation this matrix runs, and says why', () => {
