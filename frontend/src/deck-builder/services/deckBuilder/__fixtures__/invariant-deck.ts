@@ -105,7 +105,7 @@ export const NONBASIC_LANDS = ['Command Tower', "Karn's Bastion", 'Eldrazi Templ
 export function customization(overrides: Partial<Customization> = {}): Customization {
   return {
     deckFormat: 99,
-    landCount: 64,
+    landCount: 37,
     nonBasicLandCount: 3,
     bannedCards: [],
     banLists: [],
@@ -189,16 +189,30 @@ export function assemble(
   };
 }
 
+const FILLERS = 27;
+
+function filler(i: number): ScryfallCard {
+  return card('Llanowar Elves', {
+    name: `Grove Tender ${i}`,
+    oracle_id: `filler-${i}`,
+    id: `filler-${i}`,
+  });
+}
+
 export function cleanCategories(): Record<DeckCategory, ScryfallCard[]> {
   const cats = emptyCategories();
   for (const name of SPELLS) {
     const c = card(name);
     (/\bCreature\b/.test(c.type_line) ? cats.creatures : cats.synergy).push(c);
   }
+  // The pinned fixture holds 35 real spells for this identity, and a 99 needs
+  // 62 beside 37 lands, so 27 copies of a plain mana elf fill the rest under
+  // their own names (singleton, no tags, so no role or theme moves).
+  for (let i = 1; i <= FILLERS; i++) cats.creatures.push(filler(i));
   for (const name of NONBASIC_LANDS) cats.lands.push(card(name));
-  // 99 - 35 spells - 3 nonbasics = 61 basics.
-  for (let i = 0; i < 31; i++) cats.lands.push(card('Forest'));
-  for (let i = 0; i < 30; i++) cats.lands.push(card('Island'));
+  // 99 - 35 spells - 27 fillers - 3 nonbasics = 34 basics.
+  for (let i = 0; i < 17; i++) cats.lands.push(card('Forest'));
+  for (let i = 0; i < 17; i++) cats.lands.push(card('Island'));
   return cats;
 }
 

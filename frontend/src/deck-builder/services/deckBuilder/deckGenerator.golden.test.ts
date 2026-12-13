@@ -13,7 +13,7 @@
 // already-extracted helper modules automatically. Pure helpers (getCardPrice,
 // getFrontFaceTypeLine, isMdfcLand, isChannelLand, parseSetFromQuery,
 // CHANNEL_LANDS) are kept real via importActual.
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest';
 import type {
   ScryfallCard,
   EDHRECCard,
@@ -328,12 +328,8 @@ import { generateDeck, clearGenerationCache } from './deckGenerator';
 import comboFixture from './__fixtures__/combo-seeding.fixture.json';
 import type { GenerationContext } from './deckGeneration/state';
 import type { GeneratedDeck } from '@/deck-builder/types';
-import {
-  checkDeckInvariants,
-  formatViolations,
-  hardViolations,
-  type InvariantCheck,
-} from './deckInvariants';
+import { checkDeckInvariants, formatViolations, hardViolations } from './deckInvariants';
+import { findingKey } from './__fixtures__/finding-key';
 import {
   searchCards,
   getCardsByNames,
@@ -428,13 +424,21 @@ beforeEach(() => {
 });
 
 // E508: what the invariant checker finds on main today, pinned by test name
-// and check with the evidence. A pinned check must still fire (a fix fails
-// the test until its entry is deleted); anything unpinned fails outright.
-const KNOWN_INVARIANT_FAILURES: Record<string, { checks: InvariantCheck[]; why: string }> = {};
+// and finding key (check plus detail, numbers blanked: __fixtures__/finding-key.ts)
+// with the evidence. A pinned key must still fire (a fix fails the test until
+// its entry is deleted); anything unpinned fails outright, and so does a pin
+// that names no test in this file.
+// None today: the two owned-only cases that padded with basics plan an
+// in-range count and disclose the shortfall, so their land-range finding is SOFT.
+const KNOWN_INVARIANT_FAILURES: Record<string, { keys: string[]; why: string }> = {};
+
+// The file's task tree, for the orphan-pin check below.
+let fileTask: { name: string; tasks?: unknown[] } | undefined;
 
 afterEach(({ task }) => {
-  const pinned = new Set(KNOWN_INVARIANT_FAILURES[task.name]?.checks ?? []);
-  const fired = new Set<InvariantCheck>();
+  fileTask = task.file;
+  const pinned = new Set(KNOWN_INVARIANT_FAILURES[task.name]?.keys ?? []);
+  const fired = new Set<string>();
   for (const { ctx, deck, seedSwaps: swaps } of invariantRuns) {
     // E1128: every disclosed seed completion ends with its whole combo in the deck.
     const held = new Set(
@@ -449,16 +453,25 @@ afterEach(({ task }) => {
       expect(absent, `${task.name}: seed completion "${r.added}" left pieces out`).toEqual([]);
     }
     const hard = hardViolations(checkDeckInvariants(deck, ctx));
-    for (const x of hard) fired.add(x.check);
-    const unexpected = hard.filter((x) => !pinned.has(x.check));
+    for (const x of hard) fired.add(findingKey(x));
+    const unexpected = hard.filter((x) => !pinned.has(findingKey(x)));
     expect(formatViolations(unexpected), `${task.name}: deck invariants`).toBe('');
   }
-  for (const check of pinned) {
+  for (const key of pinned) {
     expect(
-      fired.has(check),
-      `${task.name}: pinned "${check}" no longer fires; delete its KNOWN_INVARIANT_FAILURES entry`
+      fired.has(key),
+      `${task.name}: pinned "${key}" no longer fires; delete its KNOWN_INVARIANT_FAILURES entry`
     ).toBe(true);
   }
+});
+
+// Every test this file defines, filtered by -t or not: a pin must name one.
+afterAll(() => {
+  if (!fileTask) return; // no test ran
+  type Node = { name: string; tasks?: Node[] };
+  const names = (n: Node): string[] => [n.name, ...(n.tasks ?? []).flatMap(names)];
+  const defined = new Set(names(fileTask as Node));
+  expect(Object.keys(KNOWN_INVARIANT_FAILURES).filter((n) => !defined.has(n))).toEqual([]);
 });
 
 /** Caps every rate on the EDHREC page, so the deck holds no staple (E532, E563):
