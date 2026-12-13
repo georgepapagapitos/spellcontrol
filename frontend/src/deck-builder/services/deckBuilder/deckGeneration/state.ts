@@ -12,7 +12,7 @@
 // across phases, each initialized to exactly the value generateDeck used.
 import { buildAroundNames } from './buildAround';
 import type { WholeDeckSearchResult } from './phaseWholeDeckSearch';
-import type { TakeCause } from './anotherTake';
+import type { TakeCause, TakeKept, TakeYield } from './anotherTake';
 import type {
   ScryfallCard,
   DeckCategory,
@@ -170,12 +170,22 @@ export interface GenerationState {
   /** E1116: the last build's cards at or above the staple bar on the page the
    *  take was resolved against (before the salt view), which a take keeps. */
   takeStaples: string[];
-  /** E1116: the take's line in the build report (takeKeepsStaples.ts). */
+  /** E1116: the take's line in the build report (takeVerify.ts). */
   takeNote?: string;
+  /** E1116: the last build's cards this take seats first and every pass leaves
+   *  in place, as it does a locked card (takeProtect.ts), and why each is kept. */
+  takeProtected: Map<string, TakeKept>;
+  /** E1116: a protected card that could not be seated, and why (a ban, the
+   *  color identity, the collection, a cap). */
+  takeYield: Map<string, TakeYield>;
   /** E1116: why each of the last build's flexible picks that a take did not
-   *  demote lost its slot, recorded where the type pass passed it over
-   *  (anotherTake.ts's takeLedger). A pick the pass then seats is cleared. */
+   *  demote lost its slot: the type pass that passed it over (anotherTake.ts's
+   *  takeLedger), or the pass that cut it with no swap of its own on record
+   *  (`recordTakeCut`). Seating the card again clears it. */
   takeCauses: Map<string, TakeCause>;
+  /** E1116: candidates a type pass skipped during a take because the budget
+   *  pace priced them out (the take's report reads whether there were any). */
+  takeBudgetSkips: number;
   /** Memoization cache for liftPools.ts:getLiftIndex — invalidated whenever
    *  liftSeedPools.size changes. */
   liftIndexCache?: {
@@ -239,8 +249,21 @@ export interface GenerationState {
   usedThemes: string[] | undefined;
 }
 
+/** E1116: the deck's names during a take. Whichever pass seats a card, a cause
+ *  recorded for it leaving no longer holds, so seating it clears that cause. */
+class TakeSeatedNames extends Set<string> {
+  constructor(private readonly causes: Map<string, TakeCause>) {
+    super();
+  }
+  add(name: string): this {
+    this.causes.delete(name);
+    return super.add(name);
+  }
+}
+
 export function createState(context: GenerationContext): GenerationState {
   const { customization } = context;
+  const takeCauses = new Map<string, TakeCause>();
 
   const cfg: GenerationConfig = {
     buildAround: buildAroundNames(customization.buildAroundCards),
@@ -283,7 +306,9 @@ export function createState(context: GenerationContext): GenerationState {
   const state: GenerationState = {
     context,
     cfg,
-    usedNames: new Set<string>(),
+    usedNames: customization.tempDemotedCards?.length
+      ? new TakeSeatedNames(takeCauses)
+      : new Set<string>(),
     bannedCards: new Set<string>(),
     categories: {
       lands: [],
@@ -313,7 +338,10 @@ export function createState(context: GenerationContext): GenerationState {
     takeDemoted: new Set<string>(),
     takeOwn: [],
     takeStaples: [],
-    takeCauses: new Map<string, TakeCause>(),
+    takeProtected: new Map<string, TakeKept>(),
+    takeYield: new Map<string, TakeYield>(),
+    takeCauses,
+    takeBudgetSkips: 0,
 
     gameChangerNames: new Set<string>(),
     combos: [],
@@ -450,7 +478,10 @@ export function addMustInclude(
  * include lists and build-from-deck picks, which are must-includes too.
  * Staples/Synergy dial seeds are generator picks and stay evictable here.
  */
-export function protectedMustIncludeNames(state: GenerationState): Set<string> {
+export function protectedMustIncludeNames(
+  state: GenerationState,
+  { take = true }: { take?: boolean } = {}
+): Set<string> {
   const cz = state.context.customization;
   const names = new Set<string>(
     [
@@ -460,6 +491,8 @@ export function protectedMustIncludeNames(state: GenerationState): Set<string> {
       ...Object.values(state.categories)
         .flat()
         .filter((c) => c.isMustInclude && c.mustIncludeSource !== 'dial')
+        // E1116: `take: false` leaves out the cards a take keeps (takeKeptFits).
+        .filter((c) => take || c.mustIncludeSource !== 'take')
         .map((c) => c.name),
     ].map((n) => n.toLowerCase())
   );

@@ -403,7 +403,7 @@ export async function applyBudgetConvergence(
   // an eviction candidate for that same total).
   const isHardProtected = (card: ScryfallCard): boolean =>
     commanderNames.includes(card.name) ||
-    !!card.isMustInclude ||
+    (!!card.isMustInclude && card.mustIncludeSource !== 'take') || // a take's: soft, below
     ctx.mustIncludeNames.has(card.name.toLowerCase()) ||
     completeComboNames.has(card.name) ||
     completeComboNames.has(frontFaceName(card.name)) ||

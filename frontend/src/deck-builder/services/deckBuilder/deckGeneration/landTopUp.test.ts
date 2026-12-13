@@ -199,6 +199,7 @@ describe('land top-up before Smart Trim (over-size regression)', () => {
       categories,
       comboCardNames: new Set<string>(),
       currentRoleCounts: { ramp: 0, removal: 0, boardwipe: 0, cardDraw: 0 },
+      context: { customization: {} },
     } as unknown as GenerationState;
     const ctx: LandTopUpContext = { colorIdentity: ['G', 'W', 'U'], categories };
 

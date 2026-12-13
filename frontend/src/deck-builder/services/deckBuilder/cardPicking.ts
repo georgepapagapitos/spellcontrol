@@ -498,9 +498,9 @@ export function pickFromPrefetchedWithCurve(
   /** E1116 Another take: names tried only after every other candidate of
    *  this pass, the role-cap hatch included (deckGeneration/anotherTake.ts). */
   demoted?: ReadonlySet<string>,
-  /** E1116: told why the pass passed over a candidate, and `null` when it
-   *  seats one (deckGeneration/anotherTake.ts's takeLedger). */
-  onTakeSkip?: (name: string, cause: TakeCause | null) => void
+  /** E1116: told why the pass passed over a candidate, where it does
+   *  (deckGeneration/anotherTake.ts's takeLedger). */
+  onTakeSkip?: (name: string, cause: TakeCause) => void
 ): ScryfallCard[] {
   const result: ScryfallCard[] = [];
   const preferOwned = collectionStrategy === 'prefer';
@@ -601,17 +601,21 @@ export function pickFromPrefetchedWithCurve(
     // Collection filtering
     (constrainsToCollection(collectionStrategy) &&
       notInCollection(edhrecCard.name, collectionNames));
+  // `skip` hears why a candidate failed: only the pick loop passes it, so a
+  // scan that never seats anything records no cause (E1116).
   const cardGates = (
     edhrecCard: EDHRECCard,
-    requireTypeCheckForUnknown: boolean
+    requireTypeCheckForUnknown: boolean,
+    skip?: typeof onTakeSkip
   ): ScryfallCard | undefined => {
+    const fail = (cause: TakeCause) => void skip?.(edhrecCard.name, cause);
     const scryfallCard = cardMap.get(edhrecCard.name);
-    if (!scryfallCard) return undefined;
+    if (!scryfallCard) return fail('settings');
     // E525: every caller seats the result in a spell slot, and a pool's
     // type label can't keep a land out (Dryad Arbor is a Creature to it).
     if (!fitsSpellSlot(scryfallCard)) return undefined;
-    if (cardAllowed && !cardAllowed(scryfallCard)) return undefined;
-    if (notLegalForFormat(scryfallCard, mtgFormat, allowPreview)) return undefined;
+    if (cardAllowed && !cardAllowed(scryfallCard)) return fail('support');
+    if (notLegalForFormat(scryfallCard, mtgFormat, allowPreview)) return fail('settings');
     // Type check for Unknown cards (need to verify they match expected type via Scryfall)
     // Cards already categorized by EDHREC (primary_type !== 'Unknown') skip this check
     if (
@@ -621,25 +625,22 @@ export function pickFromPrefetchedWithCurve(
       !matchesExpectedType(getFrontFaceTypeLine(scryfallCard), expectedType)
     )
       return undefined;
-    if (!fitsColorIdentity(scryfallCard, colorIdentity)) return undefined;
+    if (!fitsColorIdentity(scryfallCard, colorIdentity)) return fail('settings');
     // Price limit check (uses dynamic cap if budget tracker is active)
     if (!isOwnedBudgetExempt(edhrecCard.name, collectionNames, ignoreOwnedBudget)) {
       const staple = edhrecCard.inclusion >= STAPLE_INCLUSION_BAR;
       const effectiveCap = budgetTracker?.getEffectiveCap(maxCardPrice, staple) ?? maxCardPrice;
-      if (exceedsMaxPrice(scryfallCard, effectiveCap, currency)) {
-        if (!exceedsMaxPrice(scryfallCard, maxCardPrice, currency))
-          onTakeSkip?.(edhrecCard.name, 'budget');
-        return undefined;
-      }
+      if (exceedsMaxPrice(scryfallCard, effectiveCap, currency))
+        return fail(exceedsMaxPrice(scryfallCard, maxCardPrice, currency) ? 'settings' : 'budget');
     }
     if (
       !isOwnedRarityExempt(edhrecCard.name, collectionNames, ignoreOwnedRarity) &&
       exceedsMaxRarity(scryfallCard, maxRarity)
     )
-      return undefined;
+      return fail('settings');
     // CMC cap (Tiny Leaders), then Arena-only
     if (exceedsCmcCap(scryfallCard, maxCmc) || notOnArena(scryfallCard, arenaOnly))
-      return undefined;
+      return fail('settings');
     return scryfallCard;
   };
 
@@ -704,11 +705,10 @@ export function pickFromPrefetchedWithCurve(
 
       const isGC = gameChangerNames.has(edhrecCard.name);
       if (deckGated(edhrecCard)) {
-        if (
+        const bracket =
           (isGC && gameChangerCount.value >= maxGameChangers) ||
-          bracketGuard?.exceedsCeiling(edhrecCard.name)
-        )
-          onTakeSkip?.(edhrecCard.name, 'bracket');
+          bracketGuard?.exceedsCeiling(edhrecCard.name);
+        onTakeSkip?.(edhrecCard.name, bracket ? 'bracket' : 'settings');
         continue;
       }
       if (isPartialMode && enforceQuotas) {
@@ -729,7 +729,7 @@ export function pickFromPrefetchedWithCurve(
         continue;
       }
 
-      const scryfallCard = cardGates(edhrecCard, requireTypeCheckForUnknown);
+      const scryfallCard = cardGates(edhrecCard, requireTypeCheckForUnknown, onTakeSkip);
       if (!scryfallCard) continue;
       const ownedExempt = isOwnedBudgetExempt(edhrecCard.name, collectionNames, ignoreOwnedBudget);
 
@@ -766,7 +766,6 @@ export function pickFromPrefetchedWithCurve(
           continue;
         }
       }
-      onTakeSkip?.(edhrecCard.name, null);
 
       if (isGC) {
         scryfallCard.isGameChanger = true;

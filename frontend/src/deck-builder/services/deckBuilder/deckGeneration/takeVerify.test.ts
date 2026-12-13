@@ -1,0 +1,352 @@
+// E1116: what a take keeps of the last build is seated like a lock
+// (takeProtect.ts), and its report line names every pick that left with the
+// reason on record (takeVerify.ts).
+import { describe, it, expect, vi } from 'vitest';
+import type { CoherenceRepair, ScryfallCard } from '@/deck-builder/types';
+
+const CARDS = new Map<string, ScryfallCard>();
+vi.mock('@/deck-builder/services/scryfall/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/deck-builder/services/scryfall/client')>()),
+  getCardsByNames: vi.fn(async (names: string[]) => {
+    const found = new Map<string, ScryfallCard>();
+    for (const n of names) if (CARDS.has(n)) found.set(n, CARDS.get(n)!);
+    return found;
+  }),
+}));
+
+import { TAKE_NO_EDHREC, takeNoPage, takeResult, verifyTake } from './takeVerify';
+import { protectTake, takeKeeps, takeKeptReasons } from './takeProtect';
+import { resolveTake, type TakeCause } from './anotherTake';
+import { createState, type GenerationState } from './state';
+import { baseContext, customization } from '../__fixtures__/settings-universe';
+
+function card(name: string, type = 'Sorcery', usd = '1.00', over: Partial<ScryfallCard> = {}) {
+  const c = {
+    id: name,
+    oracle_id: name,
+    name,
+    cmc: 2,
+    type_line: type,
+    oracle_text: '',
+    color_identity: [],
+    keywords: [],
+    rarity: 'common',
+    set: 'tst',
+    set_name: 'Test',
+    prices: { usd },
+    legalities: { commander: 'legal' },
+    ...over,
+  } as ScryfallCard;
+  CARDS.set(name, c);
+  return c;
+}
+
+interface Setup {
+  /** The take's deck, nonland. */
+  deck?: ScryfallCard[];
+  lastBuild?: string[];
+  lands?: string[];
+  staples?: string[];
+  own?: string[];
+  budget?: number | null;
+  combos?: { cards: { name: string }[] }[];
+  cfg?: Record<string, unknown>;
+  banned?: string[];
+  owned?: string[];
+}
+
+function state({
+  deck = [],
+  lastBuild = ['Staple', 'Old A', 'Old B'],
+  lands = [],
+  staples = ['Staple'],
+  own = ['Old B'],
+  budget = null,
+  combos = [],
+  cfg = {},
+  banned = [],
+  owned,
+}: Setup = {}): GenerationState {
+  return {
+    context: {
+      commander: card('Krenko, Mob Boss', 'Legendary Creature — Goblin'),
+      partnerCommander: null,
+      colorIdentity: ['R'],
+      collectionNames: owned && new Set(owned),
+      customization: { tempDemotedCards: lastBuild, tempTakeLands: lands, deckBudget: budget },
+    },
+    cfg: {
+      format: 99,
+      mtgFormat: 'commander',
+      maxCardPrice: null,
+      maxRarity: null,
+      maxCmc: null,
+      arenaOnly: false,
+      deckBudget: budget,
+      currency: 'USD',
+      collectionStrategy: owned ? 'full' : 'ignore',
+      maxGameChangers: 3,
+      ...cfg,
+    },
+    edhrecData: { cardlists: { allNonLand: [card('Page Card')], lands: [] }, stats: {} },
+    usedNames: new Set(deck.map((c) => c.name)),
+    bannedCards: new Set(banned),
+    categories: {
+      lands: [card('Mountain', 'Basic Land — Mountain', '0.10')],
+      ramp: [],
+      cardDraw: [],
+      singleRemoval: [],
+      boardWipes: [],
+      creatures: [],
+      synergy: [...deck],
+      utility: [],
+    },
+    currentCurveCounts: {},
+    combos,
+    gameChangerNames: new Set<string>(),
+    gameChangerCount: { value: 0 },
+    takeDemoted: new Set(own),
+    takeOwn: own,
+    takeStaples: staples,
+    takeProtected: new Map(),
+    takeYield: new Map(),
+    takeCauses: new Map<string, TakeCause>(),
+    takeBudgetSkips: 0,
+  } as unknown as GenerationState;
+}
+const names = (s: GenerationState) =>
+  Object.values(s.categories)
+    .flat()
+    .map((c) => c.name);
+const verify = (s: GenerationState, budgetRepairs: CoherenceRepair[] = []) =>
+  verifyTake(s, { budgetRepairs, recorded: [] });
+
+describe('protectTake: what a take keeps is seated first, like a lock', () => {
+  it('seats the staples, whole-combo pieces and nonbasic lands, as take must-includes', async () => {
+    for (const n of ['Staple', 'Old A', 'Old B', 'Piece']) card(n);
+    card('Valakut', 'Land');
+    card('Forest', 'Basic Land — Forest');
+    const s = state({
+      lastBuild: ['Staple', 'Old A', 'Old B', 'Piece'],
+      lands: ['Valakut', 'Forest'],
+      combos: [{ cards: [{ name: 'Piece' }, { name: 'Krenko, Mob Boss' }] }],
+    });
+    await protectTake(s);
+    expect([...s.takeProtected]).toEqual([
+      ['Staple', 'staple'],
+      ['Piece', 'combo'],
+      ['Valakut', 'land'],
+      ['Forest', 'land'],
+    ]);
+    const seated = Object.values(s.categories)
+      .flat()
+      .filter((c) => c.mustIncludeSource === 'take');
+    expect(seated.map((c) => c.name)).toEqual(['Valakut', 'Staple', 'Piece']);
+    expect(seated.every((c) => c.isMustInclude)).toBe(true);
+    // A basic is the land base's to place; the flexible picks are the take's to change.
+    expect(names(s)).not.toContain('Forest');
+    expect(names(s)).not.toContain('Old A');
+    expect(s.currentCurveCounts[2]).toBe(2);
+    expect(takeKeptReasons(s).get('Piece')).toBe(
+      'Kept from the last build: a piece of a combo it held whole'
+    );
+  });
+
+  it('keeps no combo the last build did not hold whole', () => {
+    const s = state({ combos: [{ cards: [{ name: 'Old A' }, { name: 'Elsewhere' }] }] });
+    expect([...takeKeeps(s).keys()]).toEqual(['Staple']);
+  });
+
+  it('yields where a lock yields, and records why', async () => {
+    card('Banned');
+    card('Blue', 'Sorcery', '1.00', { color_identity: ['U'] });
+    card('Pricey', 'Sorcery', '9.00');
+    card('Unowned');
+    const lastBuild = ['Banned', 'Blue', 'Pricey', 'Unowned', 'Gone'];
+    const s = state({
+      lastBuild,
+      staples: lastBuild,
+      banned: ['Banned'],
+      cfg: { maxCardPrice: 5 },
+      owned: ['Banned', 'Blue', 'Pricey', 'Gone'],
+    });
+    await protectTake(s);
+    expect(Object.fromEntries(s.takeYield)).toEqual({
+      Banned: 'ban',
+      Blue: 'identity',
+      Pricey: 'settings',
+      Unowned: 'collection',
+      Gone: 'missing',
+    });
+    expect(names(s)).toEqual(['Mountain']);
+  });
+
+  it('yields to the salt cap and the Game Changer limit', async () => {
+    for (const n of ['Salty', 'Changer A', 'Changer B']) card(n);
+    const kept = ['Salty', 'Changer A', 'Changer B'];
+    const s = state({ lastBuild: kept, staples: kept });
+    s.gameChangerNames = new Set(['Changer A', 'Changer B']);
+    s.cfg.isGameChanger = (n) => s.gameChangerNames.has(n);
+    s.cfg.gameChangerLimitReached = () => s.gameChangerCount.value >= 1;
+    await protectTake(s, (n) => n === 'Salty');
+    expect(s.takeYield.get('Salty')).toBe('settings');
+    expect(s.takeYield.get('Changer B')).toBe('settings');
+    expect(names(s)).toContain('Changer A');
+    expect(s.gameChangerCount.value).toBe(1);
+  });
+
+  it('leaves a card a lock already seated alone', async () => {
+    const staple = card('Staple');
+    const s = state({ deck: [staple] });
+    await protectTake(s);
+    expect(names(s).filter((n) => n === 'Staple')).toHaveLength(1);
+    expect(staple.mustIncludeSource).toBeUndefined();
+  });
+
+  it('does nothing with no take', async () => {
+    const s = state({ lastBuild: [] });
+    await protectTake(s);
+    expect(s.takeProtected.size).toBe(0);
+    expect(names(s)).toEqual(['Mountain']);
+  });
+});
+
+describe('a take on a synthetic pool (no EDHREC page)', () => {
+  const synthetic = (reason?: 'no-decks' | 'unreachable') => {
+    const page = ['P100', 'P90', 'P80', 'P70', 'P60'].map((n, i) => ({
+      name: n,
+      inclusion: 100 - 10 * i,
+    }));
+    const s = state({ lastBuild: page.map((r) => r.name), staples: [], own: [] });
+    s.edhrecData = {
+      cardlists: { allNonLand: page, lands: [] },
+      stats: { numDecks: 0 },
+    } as unknown as GenerationState['edhrecData'];
+    s.noEdhrecReason = reason;
+    s.mustIncludeNames = [];
+    return s;
+  };
+
+  it('applies no staple bar: no card is kept as a staple, and the ranking still demotes', () => {
+    const s = synthetic('no-decks');
+    resolveTake(s);
+    expect(s.takeStaples).toEqual([]);
+    expect(s.takeOwn).toEqual(['P60', 'P70', 'P80', 'P90', 'P100']);
+    // The same page read as a real one keeps the 40%-and-up cards.
+    const real = synthetic();
+    resolveTake(real);
+    expect(real.takeStaples).toEqual(['P100', 'P90', 'P80', 'P70', 'P60']);
+    expect(real.takeOwn).toEqual([]);
+  });
+
+  it('says the picks were ranked without EDHREC data', () => {
+    const s = synthetic('unreachable');
+    resolveTake(s);
+    verify(s);
+    expect(s.takeNote).toContain(TAKE_NO_EDHREC);
+    expect(TAKE_NO_EDHREC).toBe(
+      'With no EDHREC data, the take ranked the picks by card function and overall Commander play.'
+    );
+  });
+});
+
+describe('verifyTake: the take line names every pick that left, with its reason', () => {
+  it('says why a kept card stayed out: the budget pass, a ban, a setting', () => {
+    const s = state({ lastBuild: ['Staple', 'Banned', 'Capped'], budget: 15 });
+    s.takeProtected = new Map([
+      ['Staple', 'staple'],
+      ['Banned', 'staple'],
+      ['Capped', 'combo'],
+    ]);
+    s.takeYield = new Map([
+      ['Banned', 'ban'],
+      ['Capped', 'settings'],
+    ]);
+    verify(s, [{ cut: 'Staple', added: 'Cheap', reason: 'Saves $4.' }]);
+    expect(s.takeNote).toContain('Staple stayed out: no room in your $15 budget.');
+    expect(s.takeNote).toContain('Banned stayed out: it is on your ban list.');
+    expect(s.takeNote).toContain('Capped stayed out under these settings.');
+  });
+
+  it('names a pick with the cause its pass recorded, and not one a recorded swap cut', () => {
+    const lastBuild = ['Old A', 'Old B', 'Old C', 'Old D', 'Old E', 'Old F'];
+    const s = state({ lastBuild, staples: [] });
+    s.takeCauses = new Map<string, TakeCause>([
+      ['Old A', 'curve'],
+      ['Old C', 'trim'],
+      ['Old D', 'bracketCut'],
+      ['Old E', 'owned'],
+      ['Old F', 'curve'],
+    ]);
+    verifyTake(s, { budgetRepairs: [], recorded: [[{ cut: 'Old F' }]] });
+    const note = s.takeNote ?? '';
+    expect(note).toContain('Old A gave up its slot: the new picks filled its mana value.');
+    expect(note).toContain(
+      'Old C gave up its slot: the deck ran over its size and it ranked lowest.'
+    );
+    expect(note).toContain('Old D gave up its slot: cut to bring the deck down to your bracket.');
+    expect(note).toContain('Old E gave up its slot: an owned card took it.');
+    expect(note).not.toContain('Old B'); // demoted
+    expect(note).not.toContain('Old F'); // its swap says why
+  });
+
+  it('reads the picks set aside: few left, the budget held them back, or nothing else fit', () => {
+    const few = state();
+    verify(few);
+    expect(few.takeNote).toBe(
+      "Another take swapped 3 of the last build's 3 picks. Few fresh picks are left for this commander at these settings."
+    );
+    const own = Array.from({ length: 15 }, (_, i) => `Own ${i}`);
+    const back = own.slice(0, 3).map((n) => card(n));
+    const held = state({ deck: back, lastBuild: own, own, staples: [], budget: 50 });
+    held.takeBudgetSkips = 2;
+    verify(held);
+    expect(held.takeNote).toBe(
+      "Another take swapped 12 of the last build's 15 picks. Your $50 budget held back 3 new picks."
+    );
+    const unpriced = state({ deck: back, lastBuild: own, own, staples: [] });
+    verify(unpriced);
+    expect(unpriced.takeNote).toBe(
+      "Another take swapped 12 of the last build's 15 picks. 3 of the picks this take set aside came back: no other card fit their slots."
+    );
+  });
+
+  it('says the take could not vary the picks with no pool, by why', () => {
+    const none = state();
+    none.edhrecData = null;
+    verify(none);
+    expect(none.takeNote).toBe(takeNoPage(none));
+    expect(none.takeNote).toBe(
+      "Another take could not vary the picks: EDHREC couldn't be reached to rank them against."
+    );
+    const empty = state();
+    empty.edhrecData = {
+      cardlists: { allNonLand: [], lands: [] },
+      stats: { numDecks: 0 },
+    } as unknown as GenerationState['edhrecData'];
+    verify(empty);
+    expect(empty.takeNote).toBe(
+      'Another take could not vary the picks: EDHREC has no decks for this commander to rank them against.'
+    );
+  });
+
+  it('does nothing with no take, and the deck carries the fields only when set', () => {
+    const s = state({ lastBuild: [], own: [] });
+    verify(s);
+    expect(s.takeNote).toBeUndefined();
+    expect(takeResult(s)).toEqual({});
+  });
+});
+
+describe('seating a card clears a cause recorded for it leaving', () => {
+  it('whatever pass seats it, during a take; a plain set with none', () => {
+    const s = createState({
+      ...baseContext(),
+      customization: customization({ tempDemotedCards: ['Old A'] }),
+    });
+    s.takeCauses.set('Old A', 'curve');
+    s.usedNames.add('Old A');
+    expect(s.takeCauses.has('Old A')).toBe(false);
+    expect(createState(baseContext()).usedNames.constructor).toBe(Set);
+  });
+});

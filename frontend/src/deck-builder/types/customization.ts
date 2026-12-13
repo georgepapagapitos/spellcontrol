@@ -129,7 +129,7 @@ export interface Customization {
    *  Temp like the list above: cleared after the build, never saved as a setting. */
   tempEarlierTakes?: { settings: string; takes: string[][] };
   /** Another take (E1116): the last build's nonbasic lands, which a take keeps
-   *  (deckGeneration/takeKeepsStaples). Temp like the lists above. */
+   *  (deckGeneration/takeProtect.ts). Temp like the lists above. */
   tempTakeLands?: string[];
   tempMustIncludeCards: string[]; // Temporary must-includes from combo section (cleared on generation)
   maxCardPrice: number | null; // Max USD price per card, null = no limit

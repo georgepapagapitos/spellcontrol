@@ -31,7 +31,7 @@ export function lastBuildNames(deck: TakeSource): string[] {
 }
 
 /** The last build's nonbasic lands still in the main deck: a take keeps them
- *  (deckGeneration/takeKeepsStaples.ts). Empty when `lastBuildNames` is. */
+ *  (deckGeneration/takeProtect.ts). Empty when `lastBuildNames` is. */
 export function lastBuildLands(deck: TakeSource): string[] {
   const list = deck.generationContext?.generatedList?.cards;
   if (!list?.length || !builtForCommanders(deck)) return [];

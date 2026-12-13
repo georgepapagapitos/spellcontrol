@@ -187,7 +187,8 @@ import { chooseSeeds, seedCompletionPhase } from './deckGeneration/phaseSeedComp
 import { saltedPool } from './deckGeneration/saltPool';
 import { stapleManaRocksPhase, STAPLE_ROCK_NAMES } from './deckGeneration/phaseStapleManaRocks';
 import { guaranteeStaples } from './deckGeneration/phaseStapleGuarantee';
-import { takeKeepsStaples, takeResult } from './deckGeneration/takeKeepsStaples';
+import { takeResult, verifyTake } from './deckGeneration/takeVerify';
+import * as takeProtect from './deckGeneration/takeProtect';
 import { finalStatsPhase } from './deckGeneration/phaseFinalStats';
 import { applyComboFloor } from './deckGeneration/phaseApplyComboFloor';
 import {
@@ -1032,7 +1033,7 @@ export function assembleCardProvenance(params: {
    *  when no theme was selected (isThemeSynergyCard can still be true — it
    *  also flags EDHREC's own topcards/gamechangers lists). */
   themeNames: readonly string[];
-  /** Why each Staples/Synergy dial seed is here (phaseDialSeed.ts). */
+  /** Why each Staples/Synergy dial seed (phaseDialSeed.ts) or card a take kept is here. */
   seedReasons?: ReadonlyMap<string, string>;
 }): Record<string, string> {
   const themeProvenanceLabel =
@@ -1042,7 +1043,9 @@ export function assembleCardProvenance(params: {
   const wildcardNames = new Set(params.wildcardsKept);
   const cardProvenance: Record<string, string> = {};
   for (const card of params.nonLandCards) {
-    if (card.isMustInclude && card.mustIncludeSource === 'dial') {
+    if (card.isMustInclude && card.mustIncludeSource === 'take') {
+      cardProvenance[card.name] = params.seedReasons?.get(card.name) ?? 'Kept from the last build';
+    } else if (card.isMustInclude && card.mustIncludeSource === 'dial') {
       cardProvenance[card.name] =
         params.seedReasons?.get(card.name) ?? 'Placed by your Staples/Synergy setting';
     } else if (card.isMustInclude) {
@@ -1667,6 +1670,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   // E1116 Another take: which of the last build's picks this build demotes,
   // read off the page this build uses (loaded here on a warm or a cold cache).
   anotherTake.resolveTake(state);
+  await takeProtect.protectTake(state, isSaltBlocked); // E1116: then seats what it keeps, like a lock
 
   // Combo seeding at Normal / A few extra (E1128) reads the loaded page as it is
   // here, before the salt view, so a first build and a Regenerate seed the same
@@ -1802,12 +1806,15 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   // never lands entirely as basics — see computeEffectiveNonBasicLandCount's
   // doc for the full mechanism (targetCounts.ts). No-op (verbatim
   // customization.nonBasicLandCount) whenever landCountAutoTuned is false.
-  const effectiveNonBasicLandCount = computeEffectiveNonBasicLandCount(
-    customization.nonBasicLandCount,
-    landCountAutoTuned,
-    resolvedLandCount,
-    typeTargetLandCount,
-    colorIdentity.length
+  const effectiveNonBasicLandCount = takeProtect.takeNonbasicCap(
+    state,
+    computeEffectiveNonBasicLandCount(
+      customization.nonBasicLandCount,
+      landCountAutoTuned,
+      resolvedLandCount,
+      typeTargetLandCount,
+      colorIdentity.length
+    )
   );
 
   const { composition: targets, typeTargets, curveTargets } = plan;
@@ -1870,11 +1877,14 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   const nonLandSlotsTotal =
     totalTypeTargets -
     mustIncludeCards.filter((c) => !getFrontFaceTypeLine(c).toLowerCase().includes('land')).length;
+  // A nonbasic already seated (a lock, a land a take keeps) is paid for above: no slot, no hold.
+  const seatedNonbasics = categories.lands.filter((c) => !c.type_line.includes('Basic')).length;
   const budgetTracker =
     deckBudget !== null
       ? new BudgetTracker(
           deckBudget,
-          nonLandSlotsTotal + (customization.nonBasicLandCount ?? 15),
+          nonLandSlotsTotal +
+            Math.max(0, (customization.nonBasicLandCount ?? 15) - seatedNonbasics),
           currency
         )
       : null;
@@ -1886,7 +1896,8 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       : mustIncludeCards;
     if (cardsToDeduct.length > 0) budgetTracker.deductMustIncludes(cardsToDeduct);
   }
-  if (budgetTracker) await reserveLandBudget(state, budgetTracker, effectiveNonBasicLandCount);
+  if (budgetTracker)
+    await reserveLandBudget(state, budgetTracker, effectiveNonBasicLandCount - seatedNonbasics);
 
   // Hoisted so fixup pass can access the Scryfall card map after generation
   let scryfallCardMap: Map<string, ScryfallCard> = new Map();
@@ -3942,6 +3953,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       }
       usedNames.delete(evicted.name);
       if (evicted.name.includes(' // ')) usedNames.delete(frontFaceName(evicted.name));
+      anotherTake.recordTakeCut(state, evicted.name, 'owned');
       const evictedRole = validateCardRole(evicted);
       if (evictedRole && currentRoleCounts[evictedRole] > 0) currentRoleCounts[evictedRole]--;
       const evictedCmc = Math.min(Math.floor(evicted.cmc), 7);
@@ -4293,7 +4305,10 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   let budgetResidualReason: string | undefined;
   let budgetConvergeCtx: BudgetConvergeContext | null = null;
   if (deckBudget !== null) {
-    const budgetMustInclude = protectedMustIncludeNames(state);
+    // The cards a take keeps give way last here once they alone overrun the budget.
+    const budgetMustInclude = protectedMustIncludeNames(state, {
+      take: takeProtect.takeKeptFits(state),
+    });
     const budgetLiftIndex = getLiftIndex(state);
     budgetConvergeCtx = {
       scryfallCardMap,
@@ -4509,15 +4524,11 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     if (budgetTracker && seedResult.budgetSkipped > 0)
       budgetNote ??= `Some combo upgrades were skipped to honor your ${currency === 'EUR' ? '€' : '$'}${deckBudget} budget`;
   }
-  const recorded = [coherenceRepairs, budgetRepairs, fixupRepairs, surplusConversions];
-  coherenceRepairs.push(
-    ...(await takeKeepsStaples(state, {
-      ...{ cards: scryfallCardMap, bracketGuard, cardAllowed: isCardAllowedBySynergyDependencies },
-      ...{ isSaltBlocked, recorded: [...recorded, flagshipSeatings, state.wholeDeckSearch?.swaps] },
-      ...{ typeTargets, reportedCuts: landSqueezeResult.cut },
-      getLand: (name) => getCardByName(name, arenaOnly).catch(() => null),
-    }))
-  ); // E1116: the take keeps its staples and lands, and reports what it moved
+  // E1116: the take's report, read off every list that records a cut.
+  verifyTake(state, {
+    ...{ budgetRepairs, reportedCuts: landSqueezeResult.cut },
+    recorded: [coherenceRepairs, fixupRepairs, surplusConversions, flagshipSeatings],
+  });
   // E1135: every page combo the final deck holds whole, seeding or not.
   detectedCombos = finalComboList(detectedCombos, state);
   // Composed after the last pass that changes combo membership, so it
@@ -4879,7 +4890,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     wildcardsKept: finalWildcardsKept,
     comboFloorAdd,
     themeNames: selectedThemesWithSlugs.map((t) => t.name),
-    seedReasons: dialSeed.reasons,
+    seedReasons: new Map([...dialSeed.reasons, ...takeProtect.takeKeptReasons(state)]),
   });
   wholeDeckSearch.stampProvenance(state, nonLandCards, cardProvenance);
   const thinPoolFillNote = ownedOnlyBuild
