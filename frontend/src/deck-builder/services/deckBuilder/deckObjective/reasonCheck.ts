@@ -17,6 +17,7 @@ import type { ScryfallCard } from '@/deck-builder/types';
 import { countsAsRole } from '@/deck-builder/services/cardFacts';
 import { getByCardName } from '@/lib/cards/card-text';
 import { canProtect, protectsOnlyItself, protectsOthers, rulesText } from './factsReading';
+import { tribalFeedProblem } from './terms/tribal';
 import { tutorFilter, tutorFinds } from './terms/tutors';
 import type { ObjectiveContext, ObjectiveDeck, TermKey } from './types';
 
@@ -186,8 +187,12 @@ export function reasonProblem(
     case 'synergy': {
       if ((m = /^pays off ([\w-]+) \(payoff \d+ of \d+\), fed by (.+)$/.exec(note))) {
         const res = m[1];
-        if (!facts.payoffs.some((p) => p.r === res)) return `no ${res} payoff`;
         const { found, missing } = namesInDeck(deck, m[2]);
+        if (res === 'creature-type') {
+          if (missing.length) return `${missing.join(', ')} not in the deck`;
+          return tribalFeedProblem(deck, ctx.factsOf, card.name, found);
+        }
+        if (!facts.payoffs.some((p) => p.r === res)) return `no ${res} payoff`;
         if (missing.length) return `${missing.join(', ')} not in the deck`;
         const notFeeding = found.filter(
           (n) => !ctx.factsOf(cardIn(deck, n) ?? card).produces.some((p) => p.r === res)
@@ -196,8 +201,12 @@ export function reasonProblem(
       }
       if ((m = /^feeds (.+)'s ([\w-]+) payoff$/.exec(note))) {
         const res = m[2];
-        if (!facts.produces.some((p) => p.r === res)) return `makes no ${res}`;
         const payer = cardIn(deck, m[1]);
+        if (res === 'creature-type') {
+          if (!payer) return `${m[1]} is not in the deck`;
+          return tribalFeedProblem(deck, ctx.factsOf, payer.name, [card.name]);
+        }
+        if (!facts.produces.some((p) => p.r === res)) return `makes no ${res}`;
         if (!payer) return `${m[1]} is not in the deck`;
         return ctx.factsOf(payer).payoffs.some((p) => p.r === res)
           ? null
