@@ -21,6 +21,7 @@ import { computeRoleBoosts, stampRoleSubtypes } from '../categorize';
 import { fillWithScryfall, type FillHardGates } from '../scryfallFill';
 import type { BudgetTracker } from '../budgetTracker';
 import type { BracketGuard } from '../bracketGuard';
+import type { TakeLedger } from './anotherTake';
 
 /**
  * Everything the six EDHREC-pool type passes read (and, for the counters,
@@ -53,8 +54,9 @@ export interface TypePassContext {
   mtgFormat?: string;
   /** The commander is a preview (GenerationConfig.allowPreviewCards). */
   allowPreviewCards?: boolean;
-  /** E1116: a take's demoted cards, tried last (deckGeneration/anotherTake.ts). */
-  takeDemoted?: ReadonlySet<string>;
+  /** E1116: a take's demoted cards, tried last, and where a pass records why it
+   *  passed over a pick of the last build (deckGeneration/anotherTake.ts). */
+  take?: TakeLedger;
   strictCurve: boolean;
   collectionStrategy: CollectionStrategy;
   collectionOwnedPercent: number;
@@ -175,7 +177,8 @@ export function pickEdhrecTypePass(
     ctx.comboLinePieces,
     ctx.e532Off,
     ctx.allowPreviewCards,
-    ctx.takeDemoted
+    ctx.take?.demoted,
+    ctx.take?.onSkip
   );
 }
 
@@ -223,6 +226,8 @@ export function baselineComboSeats(
     protectionAdmits: undefined,
     comboLinePieces: undefined,
     e532Off: true,
+    // The dry run records no take causes: nothing it picks is kept.
+    take: ctx.take && { demoted: ctx.take.demoted },
     isCardAllowedBySynergyDependencies: baseline.cardAllowed,
     onProgress: undefined,
   };

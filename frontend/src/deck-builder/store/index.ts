@@ -163,6 +163,13 @@ export const useDeckBuilderStore = create<AppState>((set, get) => ({
       const combined = [...new Set([...commanderIdentity, ...partnerIdentity])];
       return {
         partnerCommander: card,
+        // A take reads the last build of this pairing: a new partner is a new page.
+        customization: {
+          ...state.customization,
+          tempDemotedCards: [],
+          tempEarlierTakes: undefined,
+          tempTakeLands: [],
+        },
         colorIdentity: combined,
         generatedDeck: null,
         edhrecThemes: [],

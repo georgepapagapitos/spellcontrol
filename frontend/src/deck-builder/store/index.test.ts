@@ -43,6 +43,22 @@ describe('useDeckBuilderStore — commander selection', () => {
     expect(store().colorIdentity.sort()).toEqual(['B', 'W']);
   });
 
+  it("setPartnerCommander clears the last build's take, as setCommander does", () => {
+    store().setCommander(card({ color_identity: ['W'] }));
+    store().updateCustomization({
+      tempDemotedCards: ['Swords to Plowshares'],
+      tempEarlierTakes: { settings: 'x', takes: [['Path to Exile']] },
+      tempTakeLands: ['Command Tower'],
+      bannedCards: ['Armageddon'],
+    });
+    store().setPartnerCommander(card({ color_identity: ['B'] }));
+    const c = store().customization;
+    expect(c.tempDemotedCards).toEqual([]);
+    expect(c.tempEarlierTakes).toBeUndefined();
+    expect(c.tempTakeLands).toEqual([]);
+    expect(c.bannedCards).toEqual(['Armageddon']);
+  });
+
   it('setChosenColor stamps only the commander that chooses, and keeps the partner', () => {
     const chooses =
       'If Clara Oswald is your commander, choose a color before the game begins. Clara Oswald is the chosen color.';

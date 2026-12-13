@@ -292,8 +292,31 @@ async function takeOf(first: Deck, settings: Settings, extra: Partial<Generation
   return warm;
 }
 
+const CAUSES: Array<[RegExp, string]> = [
+  [/^filled (?:its mana value|their mana values)$/, 'curve'],
+  [/^filled (?:its role|their roles)$/, 'role'],
+  [/^filled (?:its card type|their card types)$/, 'full'],
+  [/^spent the budget (?:it|they) needed$/, 'budget'],
+  [/^reached your bracket's limits$/, 'bracket'],
+  [/^filled the owned and unowned shares$/, 'quota'],
+];
+/** The take line's "X gave up its slot: the new picks …" sentences, by card. */
+function gaveUp(note: string): Map<string, string> {
+  const named = new Map<string, string>();
+  for (const [, list, why] of note.matchAll(
+    /(?:^|\. )([^.]*?) gave up (?:its slot|their slots): the new picks ([^.]*)(?=\.)/g
+  )) {
+    const cause = CAUSES.find(([re]) => re.test(why))?.[1];
+    expect(cause, `unknown cause: ${why}`).toBeDefined();
+    for (const n of list.split(/, | and /)) named.set(n, cause!);
+  }
+  return named;
+}
+/** At most this many of the last build's picks leave a take without being demoted. */
+const NAMED_MAX = 10;
+
 /** The rules a take keeps, checked card by card. */
-function expectTakeRules(first: Deck, take: Deck, kept: string[] = []) {
+function expectTakeRules(first: Deck, take: Deck, kept: string[] = [], settings: Settings = {}) {
   const last = lastBuildOf(first);
   const demoted = expectedDemoted(last, kept);
   // What a take may move at all: the flexible picks, demoted or not.
@@ -307,8 +330,8 @@ function expectTakeRules(first: Deck, take: Deck, kept: string[] = []) {
   expect(left.length).toBeGreaterThan(0); // a take is never silently the same deck
   for (const n of left) expect(flexible, `${n} left but is not a flexible pick`).toContain(n);
   // Every card that left is demoted, or a recorded swap cut it, or the take's
-  // own line names it as a pick that gave up its slot. A card that leaves with
-  // none of the three is a reporting gap.
+  // own line names it with the cause a type pass recorded. A card that leaves
+  // with none of the three is a reporting gap.
   const cuts = new Set(
     [
       take.coherenceRepairs,
@@ -320,25 +343,57 @@ function expectTakeRules(first: Deck, take: Deck, kept: string[] = []) {
     ].flatMap((list) => (list ?? []).map((r) => r.cut))
   );
   const note = take.takeNote ?? '';
-  const gaveUp =
-    / ([^.]*) gave up (?:its slot|their slots) to the new picks\./.exec(note)?.[1] ?? '';
+  const named = gaveUp(note);
   for (const n of left)
     expect(
-      demoted.has(n) || cuts.has(n) || gaveUp.split(/, | and /).includes(n),
+      demoted.has(n) || cuts.has(n) || named.has(n),
       `${n} left with no demotion and no reported reason`
     ).toBe(true);
-  // The line names no demoted card and no staple as a pick that gave up its slot.
-  for (const n of gaveUp ? gaveUp.split(/, | and /) : []) {
-    expect(flexible).toContain(n);
+  // Each named card is checked against the decks, not the generator's own
+  // record: the cause the line gives is one the two builds show.
+  const byName = new Map(all(first).map((c) => [c.name, c]));
+  const fresh = all(take).filter((c) => !isLand(c) && !last.includes(c.name));
+  const bucket = (c: ScryfallCard) => Math.min(Math.floor(c.cmc), 7);
+  const typeOf = (c: ScryfallCard) =>
+    /Creature|Instant|Sorcery|Artifact|Enchantment|Planeswalker|Battle/.exec(c.type_line)?.[0];
+  for (const [n, cause] of named) {
+    expect(flexible, `${n} is not a flexible pick`).toContain(n);
     expect(demoted.has(n), `${n} is demoted`).toBe(false);
+    expect(inTake.has(n), `${n} is still in the take`).toBe(false);
+    const card = byName.get(n)!;
+    if (cause === 'curve')
+      expect(
+        fresh.some((c) => bucket(c) === bucket(card)),
+        `${n}: no new pick at its mana value`
+      ).toBe(true);
+    if (cause === 'full')
+      expect(
+        fresh.some((c) => typeOf(c) === typeOf(card)),
+        `${n}: no new pick of its type`
+      ).toBe(true);
+    if (cause === 'role')
+      expect(
+        fresh.some((c) => !!c.deckRole && c.deckRole === card.deckRole),
+        `${n}: no new pick in its role`
+      ).toBe(true);
+    if (cause === 'budget') expect(settings.deckBudget, `${n}: no budget`).toBeTruthy();
+    if (cause === 'bracket') expect(settings.targetBracket, `${n}: no bracket`).toBeTruthy();
   }
+  // Bounded: the demoted picks are most of what moves.
+  expect(named.size, 'named picks').toBeLessThanOrEqual(NAMED_MAX);
   // The take's line states how many picks it swapped, and says so when few are left.
   expect(note).toContain(
     `Another take swapped ${left.length} of the last build's ${last.length} picks.`
   );
+  // Few fresh picks, unless the budget's give-back is what held the take under 15.
+  const givenBack = (take.coherenceRepairs ?? []).filter((r) =>
+    r.reason.startsWith(`Brought ${r.added} back from the last build`)
+  ).length;
+  const heldBack = left.length < 15 && left.length + givenBack >= 15;
   expect(note.includes('Few fresh picks are left for this commander at these settings.')).toBe(
-    left.length < 15
+    left.length < 15 && !heldBack
   );
+  expect(/Your \S+ budget held back \d+ new picks?\./.test(note)).toBe(heldBack);
   // Same shape: size, every nonbasic land, and basics that differ only by the
   // budget's padding, which the report states.
   expect(names(take)).toHaveLength(names(first).length);
@@ -377,11 +432,11 @@ describe('Another take: a different deck at the same settings', () => {
   it.each(variants)('%s', async (_label, settings, extra) => {
     const first = await generateDeck(ctx(settings, extra));
     const second = await takeOf(first, settings, extra);
-    expectTakeRules(first, second);
+    expectTakeRules(first, second, [], settings);
     // A take of the take moves again.
     clearGenerationCache();
     const third = await takeOf(second, settings, extra);
-    expectTakeRules(second, third);
+    expectTakeRules(second, third, [], settings);
     // Every staple of the first build is in every take.
     for (const n of lastBuildOf(first).filter((n) => (inclusionOf(n) ?? 0) >= 40)) {
       expect(names(second), `staple ${n}`).toContain(n);
@@ -403,7 +458,7 @@ describe('Another take: a different deck at the same settings', () => {
     const [lockA, lockB, around] = lastBuildOf(first).filter((n) => !names(plain).includes(n));
     expect(around).toBeDefined();
     const settings = { lockedCards: [lockA, lockB], buildAroundCards: [around] };
-    expectTakeRules(first, await takeOf(first, settings, {}), [lockA, lockB, around]);
+    expectTakeRules(first, await takeOf(first, settings, {}), [lockA, lockB, around], settings);
   });
 });
 
@@ -560,7 +615,7 @@ describe('Another take with real tagger roles (Talrand rows)', () => {
       const settings = { brewLevel };
       const first = await generateDeck(ctx(settings));
       const take = await takeOf(first, settings, {});
-      expectTakeRules(first, take);
+      expectTakeRules(first, take, [], settings);
       const targets = first.roleTargets ?? {};
       expect(Object.keys(targets).length).toBeGreaterThan(0);
       // The roles are real: Talrand's removal and card draw are tagged.
@@ -581,7 +636,7 @@ describe('Another take with real combos (Talrand rows)', () => {
     const first = await generateDeck(ctx(settings));
     const seeded = (first.coherenceRepairs ?? []).filter((r) => r.reason.includes('Completes the'));
     const take = await takeOf(first, settings, {});
-    const { left } = expectTakeRules(first, take);
+    const { left } = expectTakeRules(first, take, [], settings);
     // Every combo the take holds whole stays whole; every seeded piece is in.
     for (const combo of take.detectedCombos ?? [])
       if (combo.isComplete) for (const p of combo.cards) expect(names(take)).toContain(p);

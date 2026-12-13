@@ -7,6 +7,7 @@ import { hasCurveRoom } from './curveUtils';
 import { wipeAsymmetryTieBreak, wipeScopeCollateralTieBreak } from './wipeTieBreaks';
 import { BudgetTracker } from './budgetTracker';
 import type { BracketGuard } from './bracketGuard';
+import type { TakeCause } from './deckGeneration/anotherTake';
 import { matchesExpectedType, ROLE_CAP_HATCH_MAX_PER_PASS } from './categorize';
 import {
   passesRoleCap,
@@ -496,7 +497,10 @@ export function pickFromPrefetchedWithCurve(
   allowPreview = false,
   /** E1116 Another take: names tried only after every other candidate of
    *  this pass, the role-cap hatch included (deckGeneration/anotherTake.ts). */
-  demoted?: ReadonlySet<string>
+  demoted?: ReadonlySet<string>,
+  /** E1116: told why the pass passed over a candidate, and `null` when it
+   *  seats one (deckGeneration/anotherTake.ts's takeLedger). */
+  onTakeSkip?: (name: string, cause: TakeCause | null) => void
 ): ScryfallCard[] {
   const result: ScryfallCard[] = [];
   const preferOwned = collectionStrategy === 'prefer';
@@ -622,7 +626,11 @@ export function pickFromPrefetchedWithCurve(
     if (!isOwnedBudgetExempt(edhrecCard.name, collectionNames, ignoreOwnedBudget)) {
       const staple = edhrecCard.inclusion >= STAPLE_INCLUSION_BAR;
       const effectiveCap = budgetTracker?.getEffectiveCap(maxCardPrice, staple) ?? maxCardPrice;
-      if (exceedsMaxPrice(scryfallCard, effectiveCap, currency)) return undefined;
+      if (exceedsMaxPrice(scryfallCard, effectiveCap, currency)) {
+        if (!exceedsMaxPrice(scryfallCard, maxCardPrice, currency))
+          onTakeSkip?.(edhrecCard.name, 'budget');
+        return undefined;
+      }
     }
     if (
       !isOwnedRarityExempt(edhrecCard.name, collectionNames, ignoreOwnedRarity) &&
@@ -679,6 +687,9 @@ export function pickFromPrefetchedWithCurve(
   let unownedPicked = 0;
   let enforceQuotas = true; // Relaxed in fill pass
 
+  // The candidates a phase looked at: one the pass never reached gave up its
+  // slot to the pass filling first (the take's `full` cause, below).
+  const reached = new Set<string>();
   const processCards = (
     candidates: EDHRECCard[],
     requireTypeCheckForUnknown: boolean,
@@ -689,13 +700,24 @@ export function pickFromPrefetchedWithCurve(
       if (result.length >= count) break;
       if (admitted >= maxAdmits) break;
       if (usedNames.has(edhrecCard.name)) continue;
+      reached.add(edhrecCard.name);
 
       const isGC = gameChangerNames.has(edhrecCard.name);
-      if (deckGated(edhrecCard)) continue;
+      if (deckGated(edhrecCard)) {
+        if (
+          (isGC && gameChangerCount.value >= maxGameChangers) ||
+          bracketGuard?.exceedsCeiling(edhrecCard.name)
+        )
+          onTakeSkip?.(edhrecCard.name, 'bracket');
+        continue;
+      }
       if (isPartialMode && enforceQuotas) {
         const isOwned = collectionNames!.has(edhrecCard.name);
-        if (isOwned && ownedPicked >= ownedTarget) continue;
-        if (!isOwned && unownedPicked >= unownedTarget) continue;
+        const quotaMet = isOwned ? ownedPicked >= ownedTarget : unownedPicked >= unownedTarget;
+        if (quotaMet) {
+          onTakeSkip?.(edhrecCard.name, 'quota');
+          continue;
+        }
       }
 
       // Hard role cap: skip (never a must-include/combo/land — those never
@@ -703,6 +725,7 @@ export function pickFromPrefetchedWithCurve(
       // Stashed for the escape-hatch replay below rather than lost outright.
       if (roleCapBlocks(edhrecCard)) {
         if (!capSkipped.includes(edhrecCard)) capSkipped.push(edhrecCard);
+        onTakeSkip?.(edhrecCard.name, 'role');
         continue;
       }
 
@@ -715,6 +738,7 @@ export function pickFromPrefetchedWithCurve(
       if (!hasCurveRoom(cmc, curveTargets, currentCurveCounts)) {
         if (strictCurve) {
           // User explicitly set curve targets — respect them strictly
+          onTakeSkip?.(edhrecCard.name, 'curve');
           continue;
         }
         // High synergy, high inclusion (> 40%), or high combo boost can break curve
@@ -738,9 +762,11 @@ export function pickFromPrefetchedWithCurve(
           !admitFirst?.has(edhrecCard.name) &&
           !protectedCombos.has(edhrecCard.name)
         ) {
+          onTakeSkip?.(edhrecCard.name, 'curve');
           continue;
         }
       }
+      onTakeSkip?.(edhrecCard.name, null);
 
       if (isGC) {
         scryfallCard.isGameChanger = true;
@@ -886,6 +912,8 @@ export function pickFromPrefetchedWithCurve(
     processCards(allCandidates.filter(isDemoted), true);
     hatch(capSkipped.slice(skippedBefore));
   }
+  if (onTakeSkip)
+    for (const c of allCandidates) if (!reached.has(c.name)) onTakeSkip(c.name, 'full');
 
   return result;
 }

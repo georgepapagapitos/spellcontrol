@@ -127,6 +127,42 @@ export function resolveTake(state: GenerationState): void {
     if (faces.has(frontFaceName(row.name))) state.takeDemoted.add(row.name);
 }
 
+/**
+ * Why a type pass passed over one of the last build's flexible picks that the
+ * take did not demote: the take's own picks (the cards that came in for the
+ * demoted ones) filled the pick's mana value (`curve`), its role (`role`), or
+ * cost enough that the budget pace priced it out (`budget`); they used up the
+ * Game Changer limit or a bracket ceiling (`bracket`); the pass filled its type
+ * before reaching it (`full`); or the owned quota was met (`quota`).
+ */
+export type TakeCause = 'curve' | 'role' | 'budget' | 'bracket' | 'full' | 'quota';
+
+/** What a type pass reads of a take: the demoted cards, and where it records
+ *  why it passed over a pick of the last build. */
+export interface TakeLedger {
+  demoted: ReadonlySet<string>;
+  /** `null` when the pass seats the card: a cause is only kept for a card that
+   *  ends out of the deck. `full` never replaces another cause: a pass of
+   *  another type that never reached the card says nothing about why it left. */
+  onSkip?: (name: string, cause: TakeCause | null) => void;
+}
+
+/** The type passes' view of this build's take. Records only for the last
+ *  build's picks that the take did not demote. Inert with no take. */
+export function takeLedger(state: GenerationState): TakeLedger {
+  const last = new Set(
+    (state.context.customization.tempDemotedCards ?? []).flatMap((n) => [n, frontFaceName(n)])
+  );
+  return {
+    demoted: state.takeDemoted,
+    onSkip: (name, cause) => {
+      if (!last.has(name) || isDemoted(state, name)) return;
+      if (cause === null) state.takeCauses.delete(name);
+      else if (cause !== 'full' || !state.takeCauses.has(name)) state.takeCauses.set(name, cause);
+    },
+  };
+}
+
 /** Anything that carries a take: the generation state, or a pass's own gates. */
 export type TakeHolder = { readonly takeDemoted?: ReadonlySet<string> };
 

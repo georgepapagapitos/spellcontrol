@@ -12,6 +12,7 @@
 // across phases, each initialized to exactly the value generateDeck used.
 import { buildAroundNames } from './buildAround';
 import type { WholeDeckSearchResult } from './phaseWholeDeckSearch';
+import type { TakeCause } from './anotherTake';
 import type {
   ScryfallCard,
   DeckCategory,
@@ -171,6 +172,10 @@ export interface GenerationState {
   takeStaples: string[];
   /** E1116: the take's line in the build report (takeKeepsStaples.ts). */
   takeNote?: string;
+  /** E1116: why each of the last build's flexible picks that a take did not
+   *  demote lost its slot, recorded where the type pass passed it over
+   *  (anotherTake.ts's takeLedger). A pick the pass then seats is cleared. */
+  takeCauses: Map<string, TakeCause>;
   /** Memoization cache for liftPools.ts:getLiftIndex — invalidated whenever
    *  liftSeedPools.size changes. */
   liftIndexCache?: {
@@ -308,6 +313,7 @@ export function createState(context: GenerationContext): GenerationState {
     takeDemoted: new Set<string>(),
     takeOwn: [],
     takeStaples: [],
+    takeCauses: new Map<string, TakeCause>(),
 
     gameChangerNames: new Set<string>(),
     combos: [],

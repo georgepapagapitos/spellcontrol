@@ -235,19 +235,20 @@ describe('the take in a generation', () => {
 // 39 of the 64 picks are staples on this page, and 8 of the other 25 are pieces
 // of the 24 page combos the build held whole.
 describe('Another take on the real Krenko page', () => {
+  // Trimmed to the last build's rates and the 24 combos it held whole: no page
+  // land is in the nonland build, and a combo it did not hold whole keeps nothing.
   const krenko = krenkoFixture as {
     inclusion: Record<string, number>;
-    lands: string[];
     combos: string[][];
     lastBuild: string[];
-    savedTakes: { takes: string[][] }[];
+    firstTake: string[];
   };
   const input = {
     lastBuild: krenko.lastBuild,
     kept: [],
     commanders: ['Krenko, Mob Boss'],
     inclusionOf: (n: string) => krenko.inclusion[n],
-    landNames: new Set(krenko.lands),
+    landNames: new Set<string>(),
     combos: krenko.combos.map((cards) => ({ cards: cards.map((name) => ({ name })) })) as never,
   };
 
@@ -257,7 +258,8 @@ describe('Another take on the real Krenko page', () => {
     expect(under).toHaveLength(25);
     const own = takeCards(input).own;
     expect(own).toHaveLength(17);
-    expect(new Set(own)).toEqual(new Set(krenko.savedTakes[0].takes[0]));
+    expect(new Set(own)).toEqual(new Set(krenko.firstTake));
+    expect(krenko.combos).toHaveLength(24);
     expect(under.filter((n) => !own.includes(n)).sort()).toEqual([
       'Aggravated Assault',
       "Ashnod's Altar",

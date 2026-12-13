@@ -187,7 +187,7 @@ import { chooseSeeds, seedCompletionPhase } from './deckGeneration/phaseSeedComp
 import { saltedPool } from './deckGeneration/saltPool';
 import { stapleManaRocksPhase, STAPLE_ROCK_NAMES } from './deckGeneration/phaseStapleManaRocks';
 import { guaranteeStaples } from './deckGeneration/phaseStapleGuarantee';
-import { takeKeepsStaples } from './deckGeneration/takeKeepsStaples';
+import { takeKeepsStaples, takeResult } from './deckGeneration/takeKeepsStaples';
 import { finalStatsPhase } from './deckGeneration/phaseFinalStats';
 import { applyComboFloor } from './deckGeneration/phaseApplyComboFloor';
 import {
@@ -2574,7 +2574,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       arenaOnly,
       mtgFormat: state.cfg.mtgFormat,
       allowPreviewCards: state.cfg.allowPreviewCards,
-      takeDemoted: state.takeDemoted,
+      take: anotherTake.takeLedger(state),
       strictCurve,
       collectionStrategy,
       collectionOwnedPercent,
@@ -4514,6 +4514,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     ...(await takeKeepsStaples(state, {
       ...{ cards: scryfallCardMap, bracketGuard, cardAllowed: isCardAllowedBySynergyDependencies },
       ...{ isSaltBlocked, recorded: [...recorded, flagshipSeatings, state.wholeDeckSearch?.swaps] },
+      ...{ typeTargets, reportedCuts: landSqueezeResult.cut },
       getLand: (name) => getCardByName(name, arenaOnly).catch(() => null),
     }))
   ); // E1116: the take keeps its staples and lands, and reports what it moved
@@ -4959,8 +4960,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     categories,
     stats,
     usedThemes,
-    ...(state.takeOwn.length > 0 && { takeDemoted: state.takeOwn }),
-    takeNote: state.takeNote,
+    ...takeResult(state),
     ...themeFidelity,
     gapAnalysis: finalGaps,
     packagePicks: liftPicks?.packagePicks,

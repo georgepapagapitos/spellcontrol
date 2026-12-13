@@ -8,10 +8,25 @@ vi.mock('@/deck-builder/services/tagger/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/deck-builder/services/tagger/client')>()),
   getCardRole: (name: string) => ROLES[name] ?? null,
   validateCardRole: (card: ScryfallCard) => ROLES[card.name] ?? null,
+  isExtraTurn: (name: string) => name.startsWith('Extra Turn'),
 }));
 
-import { TAKE_FEW_PICKS, takeKeepsStaples, type TakeKeepOptions } from './takeKeepsStaples';
+import {
+  TAKE_FEW_PICKS,
+  TAKE_NO_PAGE,
+  takeKeepsStaples,
+  takeResult,
+  type TakeKeepOptions,
+} from './takeKeepsStaples';
 import type { GenerationState } from './state';
+import { BracketGuard, type BracketCeilings } from '../bracketGuard';
+
+const OPEN: BracketCeilings = {
+  gameChangers: Infinity,
+  massLandDenial: Infinity,
+  extraTurns: Infinity,
+  stax: Infinity,
+};
 
 function card(name: string, type: string, usd: string, over: Partial<ScryfallCard> = {}) {
   return {
@@ -120,6 +135,7 @@ function state({
     takeDemoted: new Set(demoted),
     takeOwn: demoted,
     takeStaples: staples,
+    takeCauses: new Map(),
   } as unknown as GenerationState;
 }
 
@@ -161,7 +177,7 @@ describe('takeKeepsStaples (E1116)', () => {
         card('New Pricey Sorcery', 'Sorcery', '6.00'),
         card('Old Creature', 'Creature', '5.00'),
       ],
-      budget: 14,
+      budget: 15,
     });
     const repairs = await takeKeepsStaples(s, opts());
     expect(repairs.map((r) => [r.cut, r.added])).toEqual([
@@ -169,7 +185,7 @@ describe('takeKeepsStaples (E1116)', () => {
       ['New Sorcery', 'Old Cheap Sorcery'],
     ]);
     expect(repairs[1].reason).toBe(
-      'Brought Old Cheap Sorcery back from the last build to stay within your $14 budget.'
+      'Brought Old Cheap Sorcery back from the last build to stay within your $15 budget.'
     );
     expect(names(s)).toEqual(['Mountain', 'Old Cheap Sorcery', 'Old Creature', 'Sorcery_3']);
   });
@@ -282,7 +298,11 @@ describe('takeKeepsStaples (E1116)', () => {
         ]),
       },
     ],
-    ['over the bracket ceiling', {}, { bracketGuard: { exceedsCeiling: () => true } }],
+    [
+      'over the bracket ceiling',
+      {},
+      { bracketGuard: new BracketGuard({ ...OPEN, gameChangers: 0 }, new Set(['Sorcery_3'])) },
+    ],
     ['held back by the synergy dependency gate', {}, { cardAllowed: () => false }],
     ['salt-blocked', {}, { isSaltBlocked: () => true }],
     ['over the card price cap', { cfg: { maxCardPrice: 5 } }, {}],
@@ -305,16 +325,146 @@ describe('takeKeepsStaples (E1116)', () => {
     expect(await takeKeepsStaples(s, opts())).toEqual([]);
   });
 
-  it('reports the swap count, the picks that gave up their slots, and few fresh picks', async () => {
+  it('reports the swap count, the picks that gave up their slots and why, and few fresh picks', async () => {
     const s = state({
       deck: [card('Sorcery_3', 'Sorcery', '7.00'), card('New Sorcery', 'Sorcery', '3.00')],
       lastBuild: ['Sorcery_3', 'Old Creature', 'Old Cheap Sorcery'],
     });
+    s.takeCauses.set('Old Creature', 'curve');
     await takeKeepsStaples(s, opts());
     expect(s.takeNote).toBe(
-      "Another take swapped 2 of the last build's 3 picks. Old Creature gave up its slot to the new picks. Few fresh picks are left for this commander at these settings."
+      "Another take swapped 2 of the last build's 3 picks. Old Creature gave up its slot: the new picks filled its mana value. Few fresh picks are left for this commander at these settings."
     );
     expect(TAKE_FEW_PICKS).toBe(15);
+  });
+
+  it('names each recorded cause, and never a pick that left with none', async () => {
+    const old = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+    const s = state({ deck: [], lastBuild: old, staples: [], demoted: [] });
+    s.takeCauses.set('A', 'curve');
+    s.takeCauses.set('B', 'curve');
+    s.takeCauses.set('C', 'role');
+    s.takeCauses.set('D', 'full');
+    s.takeCauses.set('E', 'budget');
+    s.takeCauses.set('F', 'bracket');
+    await takeKeepsStaples(s, opts());
+    expect(s.takeNote).toBe(
+      "Another take swapped 7 of the last build's 7 picks. " +
+        'A and B gave up their slots: the new picks filled their mana values. ' +
+        'C gave up its slot: the new picks filled its role. ' +
+        'D gave up its slot: the new picks filled its card type. ' +
+        'E gave up its slot: the new picks spent the budget it needed. ' +
+        "F gave up its slot: the new picks reached your bracket's limits. " +
+        'Few fresh picks are left for this commander at these settings.'
+    );
+  });
+
+  it('says the budget held the take back when the give-back is what leaves few fresh picks', async () => {
+    // 14 picks left and one card given back: without the budget, 15 would have moved.
+    const old = Array.from({ length: 14 }, (_, i) => `Old ${i}`);
+    const s = state({
+      deck: [
+        card('New Sorcery', 'Sorcery', '3.00'),
+        card('New Pricey Sorcery', 'Sorcery', '6.00'),
+        card('Old Creature', 'Creature', '5.00'),
+      ],
+      lastBuild: ['Sorcery_3', 'Old Creature', 'Old Cheap Sorcery', ...old],
+      demoted: ['Old Cheap Sorcery', ...old],
+      budget: 15,
+    });
+    await takeKeepsStaples(s, opts());
+    expect(s.takeNote).toBe(
+      "Another take swapped 14 of the last build's 17 picks. Your $15 budget held back 1 new pick."
+    );
+  });
+
+  it('never says "stay within" a budget the deck was already over', async () => {
+    // $1.10 over a $13 budget before the restore (the Mountain counts); the give-back keeps it from going further over.
+    const s = state({
+      deck: [
+        card('New Sorcery', 'Sorcery', '3.00'),
+        card('New Pricey Sorcery', 'Sorcery', '6.00'),
+        card('Old Creature', 'Creature', '5.00'),
+      ],
+      budget: 13,
+    });
+    const repairs = await takeKeepsStaples(s, opts());
+    expect(repairs[1].reason).toBe(
+      'Brought Old Cheap Sorcery back from the last build to keep the deck from going further over your $13 budget.'
+    );
+    const stuck = state({
+      deck: [card('New Sorcery', 'Sorcery', '3.00'), card('Old Creature', 'Creature', '5.00')],
+      budget: 5,
+      demoted: [],
+    });
+    await takeKeepsStaples(stuck, opts());
+    expect(stuck.takeNote).toContain(
+      'Sorcery_3 stayed out: the deck is already over your $5 budget.'
+    );
+  });
+
+  it('says the take could not vary the picks when there is no commander page', async () => {
+    const s = state({ deck: [card('New Sorcery', 'Sorcery', '3.00')] });
+    (s as { edhrecData: null }).edhrecData = null;
+    expect(await takeKeepsStaples(s, opts())).toEqual([]);
+    expect(s.takeNote).toBe(TAKE_NO_PAGE);
+    expect(TAKE_NO_PAGE).toBe(
+      'Another take could not vary the picks: this commander has no EDHREC page to rank them against.'
+    );
+  });
+
+  it('records each restore with the bracket guard: two extra-turn staples, room for one', async () => {
+    const guard = new BracketGuard({ ...OPEN, extraTurns: 1 }, new Set());
+    const pool = new Map(
+      ['Extra Turn A', 'Extra Turn B'].map((n) => [n, card(n, 'Sorcery', '1.00')] as const)
+    );
+    const s = state({
+      deck: [card('New Sorcery', 'Sorcery', '1.00'), card('New Sorcery 2', 'Sorcery', '1.00')],
+      lastBuild: ['Extra Turn A', 'Extra Turn B'],
+      staples: ['Extra Turn A', 'Extra Turn B'],
+      demoted: [],
+    });
+    const repairs = await takeKeepsStaples(s, opts({ cards: pool, bracketGuard: guard }));
+    expect(repairs.map((r) => r.added)).toEqual(['Extra Turn A']);
+    expect(s.takeNote).toContain('Extra Turn B stayed out under these settings.');
+    // Recorded as a pick is: the running count holds the restore.
+    expect(guard.exceedsCeiling('Extra Turn C')).toBe(true);
+  });
+
+  it('refuses a staple whose lookup answers with another card', async () => {
+    const s = state({ deck: [card('New Sorcery', 'Sorcery', '3.00')] });
+    const forest = card('Forest', 'Basic Land — Forest', '0.10');
+    expect(await takeKeepsStaples(s, opts({ cards: new Map([['Sorcery_3', forest]]) }))).toEqual(
+      []
+    );
+    expect(s.takeNote).toContain('Sorcery_3 stayed out under these settings.');
+  });
+
+  it("leaves a staple the land squeeze cut: that pass's line names it", async () => {
+    const s = state({ deck: [card('New Sorcery', 'Sorcery', '3.00')] });
+    expect(await takeKeepsStaples(s, opts({ reportedCuts: ['Sorcery_3'] }))).toEqual([]);
+    expect(s.takeNote).not.toMatch(/Sorcery_3/);
+  });
+
+  it("never takes a card type below its plan to cross types: a tribal deck's creatures", async () => {
+    const deck = () => [
+      card('New Creature', 'Creature — Goblin', '1.00'),
+      card('Old Creature', 'Creature — Goblin', '5.00'),
+    ];
+    const at = state({ deck: deck(), demoted: [] });
+    expect(await takeKeepsStaples(at, opts({ typeTargets: { creature: 2 } }))).toEqual([]);
+    expect(at.takeNote).toContain('Sorcery_3 stayed out: no new pick could give up a slot for it.');
+    const above = state({ deck: deck(), demoted: [] });
+    const repairs = await takeKeepsStaples(above, opts({ typeTargets: { creature: 1 } }));
+    expect(repairs.map((r) => r.cut)).toEqual(['New Creature']);
+  });
+
+  it('adds no take fields to a deck built without one', () => {
+    const s = state({ deck: [], lastBuild: [] });
+    (s as { takeOwn: string[] }).takeOwn = [];
+    expect(Object.keys(takeResult(s))).toEqual([]);
+    s.takeNote = 'x';
+    expect(takeResult(s)).toEqual({ takeNote: 'x' });
   });
 
   it('drops the few-picks line from 15 swapped picks up', async () => {
@@ -327,7 +477,7 @@ describe('takeKeepsStaples (E1116)', () => {
   describe('the land base', () => {
     const UTILITY = card('Utility Land 26', 'Land', '2.00', { color_identity: ['R'] });
     const getLand = async (name: string) => (name === UTILITY.name ? UTILITY : null);
-    const withLands = (budget: number | null, basics = 2) => {
+    const withLands = (budget: number | null, basics = 2, lastLands = [UTILITY.name]) => {
       const s = state({
         deck: [card('Sorcery_3', 'Sorcery', '7.00'), card('New Sorcery', 'Sorcery', '3.00')],
         budget,
@@ -335,9 +485,10 @@ describe('takeKeepsStaples (E1116)', () => {
       s.categories.lands = Array.from({ length: basics }, () =>
         card('Mountain', 'Basic Land — Mountain', '0.10')
       );
-      (s.context.customization as { tempTakeLands?: string[] }).tempTakeLands = [UTILITY.name];
+      (s.context.customization as { tempTakeLands?: string[] }).tempTakeLands = lastLands;
       return s;
     };
+    const landNames = (s: GenerationState) => s.categories.lands.map((l) => l.name);
 
     it('puts back a nonbasic land the budget pace turned into a basic, for a basic', async () => {
       const s = withLands(20);
@@ -363,7 +514,7 @@ describe('takeKeepsStaples (E1116)', () => {
       expect(await takeKeepsStaples(tight, opts({ getLand }))).toEqual([]);
       expect(tight.categories.lands.map((l) => l.name)).toEqual(['Mountain', 'Mountain']);
       expect(tight.takeNote).toContain(
-        'Utility Land 26 stayed out: no room for it in your $10.3 budget.'
+        'Utility Land 26 stayed out: no room for it in your $10.30 budget.'
       );
     });
 
@@ -371,12 +522,111 @@ describe('takeKeepsStaples (E1116)', () => {
       const recorded: CoherenceRepair[] = [
         { cut: 'Utility Land 26', added: 'Mountain', reason: 'Saves $1.90: a basic' },
       ];
-      const s = withLands(null);
+      const s = withLands(100);
       expect(await takeKeepsStaples(s, opts({ getLand, recorded: [recorded] }))).toEqual([]);
-      const off = withLands(null);
+      const off = withLands(100);
       off.context.colorIdentity = ['U'];
       expect(await takeKeepsStaples(off, opts({ getLand }))).toEqual([]);
       expect(off.takeNote).toContain('Utility Land 26 stayed out under these settings.');
+    });
+
+    it('leaves a land swap the land base made: no budget, or no nonbasic short', async () => {
+      // The take seated Other Land where the last build had Utility Land 26.
+      const other = card('Other Land', 'Land', '1.00', { color_identity: ['R'] });
+      for (const budget of [null, 100]) {
+        const s = withLands(budget);
+        s.categories.lands = [other, card('Mountain', 'Basic Land — Mountain', '0.10')];
+        expect(await takeKeepsStaples(s, opts({ getLand }))).toEqual([]);
+        expect(landNames(s)).toEqual(['Other Land', 'Mountain']);
+        expect(s.takeNote).not.toMatch(/Utility Land 26/);
+      }
+      // With no budget the land base is never touched, short or not.
+      const free = withLands(null);
+      expect(await takeKeepsStaples(free, opts({ getLand }))).toEqual([]);
+      expect(landNames(free)).toEqual(['Mountain', 'Mountain']);
+    });
+
+    it('restores only up to the nonbasics the take is short', async () => {
+      const lands = ['A Land', 'B Land', 'C Land'].map((n) =>
+        card(n, 'Land', '0.50', { color_identity: ['R'] })
+      );
+      const get = async (name: string) => lands.find((l) => l.name === name) ?? null;
+      const s = withLands(100, 3, ['A Land', 'B Land', 'C Land']);
+      s.categories.lands[0] = card('Other Land', 'Land', '1.00', { color_identity: ['R'] });
+      await takeKeepsStaples(s, opts({ getLand: get }));
+      // One nonbasic held, three in the last build: two come back.
+      expect(landNames(s).sort()).toEqual(['A Land', 'B Land', 'Other Land']);
+    });
+
+    it('never restores a land that taps only for colorless next to another in two colors', async () => {
+      const colorless = (n: string) =>
+        card(n, 'Land', '0.50', { oracle_text: '{T}: Add {C}.', produced_mana: ['C'] });
+      const s = withLands(100, 2, ['Colorless A', 'Colorless B']);
+      s.context.colorIdentity = ['R', 'G'];
+      s.categories.lands[0] = colorless('Colorless A');
+      const get = async (n: string) => (n === 'Colorless B' ? colorless(n) : null);
+      (s.context.customization as { tempTakeLands?: string[] }).tempTakeLands = [
+        'Colorless A',
+        'Colorless B',
+        'Third Land',
+      ];
+      await takeKeepsStaples(s, opts({ getLand: get }));
+      expect(landNames(s)).toEqual(['Colorless A', 'Mountain']);
+      expect(s.takeNote).toContain(
+        'Colorless B stayed out: the deck already holds a land that taps only for colorless mana.'
+      );
+    });
+
+    it('counts a Game Changer land against the limit and the bracket guard', async () => {
+      const gc = ['GC Land A', 'GC Land B'].map((n) =>
+        card(n, 'Land', '0.50', { color_identity: ['R'] })
+      );
+      const get = async (name: string) => gc.find((l) => l.name === name) ?? null;
+      // Limit 3 with 2 in the deck: one land fits, not both.
+      const s = withLands(100, 3, ['GC Land A', 'GC Land B']);
+      for (const l of gc) s.gameChangerNames.add(l.name);
+      s.gameChangerCount.value = 2;
+      await takeKeepsStaples(s, opts({ getLand: get }));
+      expect(landNames(s).filter((n) => n.startsWith('GC'))).toEqual(['GC Land A']);
+      expect(s.gameChangerCount.value).toBe(3);
+      expect(s.takeNote).toContain('GC Land B stayed out under these settings.');
+      // A bracket ceiling of one Game Changer: the guard counts the first restore.
+      const guard = new BracketGuard({ ...OPEN, gameChangers: 1 }, new Set(gc.map((l) => l.name)));
+      const b = withLands(100, 3, ['GC Land A', 'GC Land B']);
+      for (const l of gc) b.gameChangerNames.add(l.name);
+      await takeKeepsStaples(b, opts({ getLand: get, bracketGuard: guard }));
+      expect(landNames(b).filter((n) => n.startsWith('GC'))).toEqual(['GC Land A']);
+    });
+
+    it('never takes the slot of a locked or must-include basic', async () => {
+      const snow = (must = false) =>
+        card('Snow-Covered Mountain', 'Basic Snow Land — Mountain', '0.20', {
+          isMustInclude: must,
+        });
+      const s = withLands(100);
+      s.categories.lands = [snow(), snow(), card('Mountain', 'Basic Land — Mountain', '0.10')];
+      (s.context.customization as { lockedCards?: string[] }).lockedCards = [
+        'Snow-Covered Mountain',
+      ];
+      await takeKeepsStaples(s, opts({ getLand }));
+      expect(landNames(s)).toEqual([
+        'Snow-Covered Mountain',
+        'Snow-Covered Mountain',
+        'Utility Land 26',
+      ]);
+      const only = withLands(100);
+      only.categories.lands = [snow(true), snow(true)];
+      expect(await takeKeepsStaples(only, opts({ getLand }))).toEqual([]);
+      expect(only.takeNote).toContain(
+        'Utility Land 26 stayed out: no new pick could give up a slot for it.'
+      );
+    });
+
+    it('refuses a land whose lookup answers with another card', async () => {
+      const s = withLands(100);
+      const forest = card('Forest', 'Basic Land — Forest', '0.10');
+      expect(await takeKeepsStaples(s, opts({ getLand: async () => forest }))).toEqual([]);
+      expect(s.takeNote).toContain('Utility Land 26 stayed out under these settings.');
     });
   });
 
