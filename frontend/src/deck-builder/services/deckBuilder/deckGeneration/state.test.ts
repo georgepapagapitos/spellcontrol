@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createState, addMustInclude, protectedMustIncludeNames } from './state';
+import { createState, addMustInclude, applyBans, protectedMustIncludeNames } from './state';
 import type { GenerationContext } from './state';
 import type { Customization, ScryfallCard } from '@/deck-builder/types';
 
@@ -128,5 +128,50 @@ describe('protectedMustIncludeNames', () => {
     const names = protectedMustIncludeNames(state);
     expect(names.has('mystic remora')).toBe(true);
     expect(names.has('arcane signet')).toBe(false);
+  });
+});
+
+// E1142: "Skip my cards" bans the collection, but never a card the player asked
+// for by name: a lock, a typed or build-around pick, an include list, a
+// build-from-deck card or a combo pick. Each source the generator seeds as a
+// must-include is checked, so none reaches addMustInclude banned and reported
+// as "also on your ban list" when only the collection put it there.
+describe('banOwnedCards: every must-include source beats "Skip my cards"', () => {
+  const owned = ['Locked', 'Typed', 'Listed', 'From Deck', 'Combo Piece', 'Just Owned', 'Forest'];
+  const lists = [{ id: 'inc', cards: ['Listed'] }];
+
+  function skipMyCards(cz: Partial<Customization>, optimizeDeckCards?: string[]) {
+    const ctx = makeContext({
+      collectionMode: true,
+      collectionStrategy: 'exclude',
+      lockedCards: ['Locked'],
+      mustIncludeCards: ['Typed'],
+      tempMustIncludeCards: ['Combo Piece'],
+      appliedIncludeLists: [{ listId: 'inc', enabled: true }],
+      ...cz,
+    });
+    ctx.excludedOwnedNames = new Set(owned);
+    if (optimizeDeckCards) ctx.optimizeDeckCards = optimizeDeckCards;
+    const state = createState(ctx);
+    applyBans(state, lists);
+    return state;
+  }
+
+  it('bans only what nobody asked for, and basics never', () => {
+    const state = skipMyCards({}, ['From Deck']);
+    expect([...state.bannedCards]).toEqual(['Just Owned']);
+  });
+
+  it('seats a locked card with no ban conflict', () => {
+    const state = skipMyCards({});
+    addMustInclude(state, 'Locked', 'deck');
+    expect(state.mustIncludeBanConflicts).toEqual([]);
+    expect(state.mustIncludeNames).toContain('Locked');
+  });
+
+  it('still reports a lock the player banned themselves', () => {
+    const state = skipMyCards({ bannedCards: ['Locked'] });
+    addMustInclude(state, 'Locked', 'deck');
+    expect(state.mustIncludeBanConflicts).toEqual(['Locked']);
   });
 });

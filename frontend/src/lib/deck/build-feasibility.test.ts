@@ -40,6 +40,11 @@ describe('nonlandSlots', () => {
     expect(nonlandSlots({ deckFormat: 99, landCount: 35 }, true)).toBe(63);
     expect(nonlandSlots({ deckFormat: 60, landCount: 24 }, false)).toBe(35);
   });
+
+  // E1142: the build plans lands inside the format's range, so the check does too.
+  it('counts the lands the build will plan, not a count outside the format range', () => {
+    expect(nonlandSlots({ deckFormat: 60, landCount: 32 }, false)).toBe(59 - 27);
+  });
 });
 
 describe('usableOwnedCount', () => {

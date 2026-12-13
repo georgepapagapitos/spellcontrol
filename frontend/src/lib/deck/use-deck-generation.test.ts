@@ -104,6 +104,15 @@ describe('checkGenerationGate', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.message).toMatch(/\(\+1 more\)$/);
   });
+
+  // E1142: a deck short because of an excluded basic says that, not the size.
+  it("shows the generator's refusal in place of the under-size message", () => {
+    const bad = {
+      ...generatedDeck({ lands: [] }),
+      buildRefusal: "Couldn't build this deck: you excluded Forest, and too few other lands fit.",
+    };
+    expect(checkGenerationGate(bad, commander)).toEqual({ ok: false, message: bad.buildRefusal });
+  });
 });
 
 // Real Scryfall rows (name, type line, oracle text, keywords, identity, rarity,

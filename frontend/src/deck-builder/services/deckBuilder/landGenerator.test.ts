@@ -1340,3 +1340,116 @@ describe('a land that does the deck job outranks one that only adds color (E1030
     expect(names).toEqual(['Cori Mountain Monastery', 'Great Furnace']);
   });
 });
+
+// E1142: an exclusion holds for a basic like any card, and a basic that cannot
+// be seated (excluded, not found, no free copy) hands its slots on: to the other
+// colors' basics in proportion, else to nonbasic lands that fit, and in a
+// colorless deck only to lands that make {C}, as the Wastes would have.
+describe('generateLands: excluded and missing basics', () => {
+  const land = (name: string, mana: string[], identity: string[] = []) =>
+    sc({
+      name,
+      type_line: 'Land',
+      cmc: 0,
+      rarity: 'common',
+      oracle_text: mana.length > 0 ? `{T}: Add {${mana[0]}}.` : 'Cycling {2}',
+      produced_mana: mana,
+      color_identity: identity,
+    });
+  const SEARCHED = [
+    land('Colorless Rock', ['C']),
+    land('No Mana Land', []),
+    land('Blue Land', ['U'], ['U']),
+  ];
+  const names = (lands: ScryfallCard[]) => lands.map((c) => c.name);
+  // generateLands(edhrec, identity, count, used, basicCount, format, spells, progress, banned, …)
+  const build = (
+    identity: string[],
+    count: number,
+    banned: string[] = [],
+    owned?: { names: string[]; counts: [string, number][] }
+  ) =>
+    generateLands(
+      [],
+      identity,
+      count,
+      new Set(),
+      count,
+      60,
+      [],
+      undefined,
+      new Set(banned),
+      null,
+      null,
+      null,
+      null,
+      owned ? new Set(owned.names) : undefined,
+      owned ? new Map(owned.counts) : undefined,
+      'USD',
+      false,
+      '',
+      undefined,
+      owned ? 'available' : 'full'
+    );
+  const withSearch = async <T>(run: () => Promise<T>): Promise<T> => {
+    vi.mocked(searchCards).mockImplementation(async () => ({ data: SEARCHED }) as never);
+    try {
+      return await run();
+    } finally {
+      vi.mocked(searchCards).mockImplementation(async () => ({ data: [] }) as never);
+    }
+  };
+
+  it("gives an excluded basic's slots to the other colors' basics", async () => {
+    expect(names(await build(['W', 'U'], 6, ['Island']))).toEqual(Array(6).fill('Plains'));
+  });
+
+  it('seats no excluded basic in a mono-color deck; nonbasics that fit take the slots', async () => {
+    const out = names(await withSearch(() => build(['U'], 4, ['Island'])));
+    expect(out).not.toContain('Island');
+    expect(out).toContain('Blue Land');
+  });
+
+  it('fills a colorless deck with excluded Wastes from lands that make {C}', async () => {
+    expect(names(await withSearch(() => build([], 4, ['Wastes'])))).toEqual(['Colorless Rock']);
+  });
+
+  it('fills a colorless deck whose Wastes lookup fails the same way', async () => {
+    vi.mocked(getCachedCard).mockImplementation((name: string) =>
+      name === 'Wastes' ? undefined : card(name)
+    );
+    vi.mocked(getCardByName).mockImplementation(async (name: string) => {
+      if (name === 'Wastes') throw new Error('scryfall down');
+      return card(name);
+    });
+    try {
+      expect(names(await withSearch(() => build([], 4)))).toEqual(['Colorless Rock']);
+    } finally {
+      vi.mocked(getCachedCard).mockImplementation((name: string) => card(name));
+      vi.mocked(getCardByName).mockImplementation(async (name: string) => card(name));
+    }
+  });
+
+  // One meaning with the land top-up (freeBasicCopies): a collection that lists
+  // no basic does not track basics; one that lists any is taken at its word.
+  it('reads a collection that lists no basic as basics not tracked', async () => {
+    const owned = {
+      names: ['Colorless Rock'],
+      counts: [['Colorless Rock', 1]] as [string, number][],
+    };
+    expect(names(await build([], 4, [], owned))).toEqual(Array(4).fill('Wastes'));
+  });
+
+  it('holds a collection that lists basics to its counts: no Wastes listed, none seated', async () => {
+    const owned = {
+      names: ['Forest', 'Colorless Rock'],
+      counts: [
+        ['Forest', 20],
+        ['Colorless Rock', 1],
+      ] as [string, number][],
+    };
+    const out = names(await withSearch(() => build([], 4, [], owned)));
+    expect(out).not.toContain('Wastes');
+    expect(out).toContain('Colorless Rock');
+  });
+});

@@ -5,7 +5,7 @@ import {
   getCachedCard,
   getFrontFaceTypeLine,
 } from '@/deck-builder/services/scryfall/client';
-import { BASIC_LAND_NAMES, countColorPips } from '../landGenerator';
+import { countColorPips, freeBasicCopies } from '../landGenerator';
 
 // Basics (and Wastes, which this generator treats as a duplicable basic
 // stand-in for colorless identities — see the colorless branch below) are
@@ -42,9 +42,13 @@ export interface LandTopUpContext {
   // Prefer an Arena-legal basic printing over the cheapest paper one (E271).
   arenaOnly?: boolean;
   /** Basics the user has free ('available' strategy only; undefined = no limit).
-   *  The land-deficit top-up honors it; the last-resort pad does not. Mirrors generateLands' availableCount, so the top-up cannot pad past the
-   *  copies the player can actually pull (E1005). */
+   *  The land-deficit top-up honors it; the last-resort pad does not. The same
+   *  answer generateLands reads (freeBasicCopies), so the top-up cannot pad past
+   *  the copies the player can actually pull (E1005). */
   availableBasicCount?: (name: string) => number;
+  /** Every card the player excluded. A basic in it is never padded in, the
+   *  last-resort pad included: an exclusion holds for a basic like any card. */
+  bannedCards?: ReadonlySet<string>;
 }
 
 /** The top-up's view over the generator's own `categories`, mutated by reference. */
@@ -53,22 +57,15 @@ export function landTopUpContextFor(
   categories: Record<DeckCategory, ScryfallCard[]>,
   arenaOnly: boolean,
   collectionStrategy: CollectionStrategy,
-  availableCounts: ReadonlyMap<string, number> | undefined
+  availableCounts: ReadonlyMap<string, number> | undefined,
+  bannedCards?: ReadonlySet<string>
 ): LandTopUpContext {
   return {
     colorIdentity,
     categories,
     arenaOnly,
-    // E1005: 'available' pads only with the basics the player has free, when
-    // the collection lists any basic at all. ponytail: a collection with no
-    // basics reads as "basics not tracked", not "owns none", because capping it
-    // at zero ships a 43-card deck; tell the two apart when the import keeps a
-    // basics flag.
-    availableBasicCount:
-      collectionStrategy === 'available' &&
-      [...BASIC_LAND_NAMES].some((n) => (availableCounts?.get(n) ?? 0) > 0)
-        ? (name) => availableCounts?.get(name) ?? 0
-        : undefined,
+    availableBasicCount: freeBasicCopies(collectionStrategy, availableCounts),
+    bannedCards,
   };
 }
 
@@ -84,12 +81,14 @@ export async function addBasicLands(ctx: LandTopUpContext, amount: number): Prom
   const { colorIdentity, categories, arenaOnly = false } = ctx;
   // Copies of `name` still free after the ones already seated.
   const room = (name: string): number =>
-    ctx.availableBasicCount
-      ? Math.max(
-          0,
-          ctx.availableBasicCount(name) - categories.lands.filter((c) => c.name === name).length
-        )
-      : Infinity;
+    ctx.bannedCards?.has(name)
+      ? 0
+      : ctx.availableBasicCount
+        ? Math.max(
+            0,
+            ctx.availableBasicCount(name) - categories.lands.filter((c) => c.name === name).length
+          )
+        : Infinity;
   const basicTypes: Record<string, string> = {
     W: 'Plains',
     U: 'Island',
@@ -97,7 +96,10 @@ export async function addBasicLands(ctx: LandTopUpContext, amount: number): Prom
     R: 'Mountain',
     G: 'Forest',
   };
-  const colorsWithBasics = colorIdentity.filter((c) => basicTypes[c]);
+  // An excluded basic's color leaves the split; its share goes to the others.
+  const colorsWithBasics = colorIdentity.filter(
+    (c) => basicTypes[c] && !ctx.bannedCards?.has(basicTypes[c])
+  );
 
   if (colorsWithBasics.length > 0) {
     const allNonLands = [
@@ -151,7 +153,7 @@ export async function addBasicLands(ctx: LandTopUpContext, amount: number): Prom
         categories.lands.push({ ...basicCard });
       }
     }
-  } else {
+  } else if (!colorIdentity.some((c) => basicTypes[c]) && room('Wastes') > 0) {
     // Colorless deck — use Wastes as the basic land
     let wastesCard = getCachedCard('Wastes', arenaOnly);
     if (!wastesCard) {
@@ -215,6 +217,8 @@ export async function runLastResortLandFill(
   // Size beats availability here (E1005): every fill tier has run, and a deck
   // short of its size is not a deck. The copies the player lacks are the
   // honest cost, and the caller discloses them through the returned count.
+  // An excluded basic still is not one (E1142), so the count is what was added.
+  const before = ctx.categories.lands.length;
   await addBasicLands({ ...ctx, availableBasicCount: undefined }, remainingShortage);
-  return remainingShortage;
+  return ctx.categories.lands.length - before;
 }

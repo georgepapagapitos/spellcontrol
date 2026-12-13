@@ -139,7 +139,7 @@ import { resolveOwnedCards } from './ownedCardResolution';
 import { pageInclusionOf, weakestFirst, shareKeeper, seatsAsNonbo } from './ownedShareEviction';
 import { ownedShareHeld } from './deckGeneration/ownedShareHeld';
 import { deckLandPriceFacts, withNonbasicShortfall } from './deckGeneration/nonbasicShortfallNote';
-import { computeTargetMisses, poolExhaustionCause } from './targetMisses';
+import { basicShortfallReport, computeTargetMisses, poolExhaustionCause } from './targetMisses';
 import {
   buildUnownedLeftOutNote,
   finalDeckMembership,
@@ -3199,9 +3199,16 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     categories,
     arenaOnly,
     storedStrategyFor(collectionStrategy),
-    context.collectionAvailableCounts
+    context.collectionAvailableCounts,
+    bannedCards
   );
   await runLandDeficitTopUp(landTopUpCtx, targets.lands);
+  // The basic a repair or budget swap reaches for: never one the player excluded.
+  const getBasicLand = async (name: string) =>
+    bannedCards.has(name)
+      ? null
+      : (getCachedCard(name, arenaOnly) ??
+        (await getCardByName(name, arenaOnly).catch(() => null)));
 
   // ── Smart Trim: priority-aware, role-aware, combo-aware ──
   // Resistance formula lives in computeTrimResistance (deckGeneration/phaseSmartTrim.ts,
@@ -4193,8 +4200,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       currency,
       ignoreOwnedBudget,
       ignoreOwnedRarity,
-      getBasicLand: async (name) =>
-        getCachedCard(name, arenaOnly) ?? (await getCardByName(name, arenaOnly).catch(() => null)),
+      getBasicLand,
       landSpares,
       nonBasicTarget: effectiveNonBasicLandCount,
     });
@@ -4320,8 +4326,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       ignoreOwnedRarity,
       roleTargets,
       deckBudget,
-      getBasicLand: async (name) =>
-        getCachedCard(name, arenaOnly) ?? (await getCardByName(name, arenaOnly).catch(() => null)),
+      getBasicLand,
       landSpares, // E1147: the land stage's cheaper nonbasic
       // E79 round 4: the standard pool's leftover tail skews expensive (it's
       // what generation already picked FROM), so merge in the commander's
@@ -4678,6 +4683,23 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     { repairs: coherenceRepairs, spend: budgetSpend, facts: landFacts, currency }
   );
 
+  // E1142: land slots no basic could take (an excluded basic, a colorless
+  // deck's missing Wastes): disclosed where the checker and the report read
+  // land delivery, and a refusal when there is no deck to save.
+  const basicShortfall = basicShortfallReport({
+    identity: colorIdentity,
+    lands: categories.lands,
+    banned: bannedCards,
+    freeCopiesOnly: collectionStrategy === 'available' && !!context.collectionNames,
+    plannedLands: targets.lands,
+    nonbasicTarget: effectiveNonBasicLandCount,
+    cards: countAllCards(),
+    size: targetDeckSize,
+    mtgFormat: customization.mtgFormat,
+    landCountNote,
+  });
+  if (basicShortfall) landCountNote = basicShortfall.note;
+
   // Budget honesty: recompute the real final total over the FINAL deck (post
   // combo-floor/fixup/coherence-repair/bracket-convergence swaps) — the early
   // budgetTracker log above runs before those mutating passes and only ever
@@ -5018,6 +5040,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     generationModeDetail: altPool?.detail,
     generationRelaxedNote: altPool?.relaxedNote,
     landCountNote,
+    buildRefusal: basicShortfall?.refusal,
     poolExhaustionNote,
     thinPoolFillNote,
     unownedLeftOutNote,
@@ -5081,7 +5104,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   const targetMisses = computeTargetMisses(
     generated,
     { ...context, askedForNames },
-    { effectiveNonBasicLandCount, budgetResidualReason, landFacts }
+    { effectiveNonBasicLandCount, budgetResidualReason, landFacts, bannedCards }
   );
   if (targetMisses.length > 0) generated.targetMisses = targetMisses;
   return generated;

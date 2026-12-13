@@ -6,6 +6,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { checkDeckInvariants } from './deckInvariants';
 import { getCardPrice } from '@/deck-builder/services/scryfall/client';
 import {
+  basicShortfallCause,
+  basicShortfallReport,
   computeTargetMisses,
   describeTargetMiss,
   poolExhaustionCause,
@@ -188,6 +190,43 @@ describe('computeTargetMisses', () => {
     expect(b!.got).toBeGreaterThan(21);
   });
 
+  // E1142: a $0 budget read as "no budget", so a deck that cost money against it
+  // reported nothing.
+  it('reports a $0 budget the deck spent past', () => {
+    const b = miss(
+      computeTargetMisses(
+        assemble(cleanCategories()),
+        context({ customization: customization({ deckBudget: 0 }) })
+      ),
+      'budget'
+    );
+    expect(b).toMatchObject({ asked: 0, currency: 'USD' });
+    expect(b!.got).toBeGreaterThan(0);
+  });
+
+  // E1142: a short deck whose basics could not fill the gap says why.
+  it('names the excluded basic when the lands come up short', () => {
+    const lands = (banned: string[]) =>
+      miss(
+        computeTargetMisses(
+          planned70(),
+          context({ customization: customization({ landCount: 70 }) }),
+          { bannedCards: new Set(banned) }
+        ),
+        'lands'
+      );
+    expect(lands(['Island'])).toMatchObject({
+      asked: 70,
+      got: 37,
+      cause: 'you excluded Island, and too few other lands fit this deck',
+    });
+    expect(lands(['Forest', 'Island'])?.cause).toBe(
+      'you excluded Forest and Island, and too few other lands fit this deck'
+    );
+    // A basic outside the identity is no reason.
+    expect(lands(['Swamp'])?.cause).toBeNull();
+  });
+
   it('gives a blown budget the reason the converge recorded', () => {
     const m = computeTargetMisses(
       assemble(cleanCategories()),
@@ -246,6 +285,86 @@ describe('every user-target invariant has a targetMisses entry', () => {
     expect([...tripped].sort()).toEqual(['budget', 'lands', 'nonbasic', 'owned']);
     const keys = computeTargetMisses(deck, ctx).map((m) => m.key);
     expect(keys.sort()).toEqual(['budget', 'lands', 'nonbasic', 'owned']);
+  });
+});
+
+describe('basicShortfallCause', () => {
+  const rest = 'and too few other lands that make colorless mana fit this deck';
+  it('names why a colorless deck seated no Wastes', () => {
+    expect(basicShortfallCause([], [], new Set(['Wastes']), false)).toBe(
+      `you excluded Wastes, ${rest}`
+    );
+    expect(basicShortfallCause([], [], undefined, true)).toBe(`you have no free Wastes, ${rest}`);
+    expect(basicShortfallCause([], [], undefined, false)).toBe(
+      `Wastes could not be looked up, ${rest}`
+    );
+  });
+
+  it('says nothing when a basic was there to seat', () => {
+    expect(basicShortfallCause([], [{ name: 'Wastes' }], undefined, true)).toBeNull();
+    expect(basicShortfallCause(['G'], [], undefined, false)).toBeNull();
+  });
+});
+
+describe('basicShortfallReport', () => {
+  const lands = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `Land ${i}` }));
+  const report = (
+    landCount: number,
+    cards: number,
+    banned = ['Forest'],
+    extra: { nonbasicTarget?: number; landCountNote?: string } = {}
+  ) =>
+    basicShortfallReport({
+      identity: ['G'],
+      lands: lands(landCount),
+      banned: new Set(banned),
+      freeCopiesOnly: false,
+      plannedLands: 36,
+      nonbasicTarget: 10,
+      cards,
+      size: 99,
+      ...extra,
+    });
+  const cause = 'you excluded Forest, and too few other lands fit this deck';
+  const note = 'You excluded Forest, and too few other lands fit this deck.';
+
+  it('discloses a full, land-light deck and lets it through', () => {
+    expect(report(30, 99)).toEqual({
+      note: `${note} Delivered 30 lands, and spells fill the rest.`,
+    });
+  });
+
+  it('refuses a deck the pool could not fill to size, naming the counts', () => {
+    expect(report(7, 40)).toEqual({
+      note: `${note} Delivered 7 lands.`,
+      refusal: `Couldn't build this deck: ${cause}. Only 40 of its 99 cards fit, 7 of them lands.`,
+    });
+  });
+
+  it('refuses a full deck under the land floor (25 of 99)', () => {
+    expect(report(24, 99)?.refusal).toBe(
+      `Couldn't build this deck: ${cause}. Only 24 lands fit, under the 25 a deck this size needs.`
+    );
+    expect(report(25, 99)?.refusal).toBeUndefined();
+  });
+
+  it('says nothing when the lands are not short for want of a basic', () => {
+    expect(report(36, 99)).toBeNull();
+    expect(report(30, 99, [])).toBeNull();
+    // An all-nonbasic plan that came up land-light wanted no basic.
+    expect(report(30, 99, ['Forest'], { nonbasicTarget: 36 })).toBeNull();
+  });
+
+  it('refuses a short deck with an all-nonbasic plan: no basic could pad it', () => {
+    expect(report(4, 37, ['Forest'], { nonbasicTarget: 36 })?.refusal).toBe(
+      `Couldn't build this deck: ${cause}. Only 37 of its 99 cards fit, 4 of them lands.`
+    );
+  });
+
+  it('folds into the land-count note, saying Delivered once', () => {
+    expect(report(30, 99, ['Forest'], { landCountNote: 'Auto-tuned. Delivered 30.' })?.note).toBe(
+      `Auto-tuned. Delivered 30. ${note}`
+    );
   });
 });
 

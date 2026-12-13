@@ -4,7 +4,9 @@
 // first, instead of each miss growing its own bespoke note.
 //
 // Pure and late: it reads the finished deck and changes nothing about it.
-import type { GeneratedDeck } from '@/deck-builder/types';
+import type { DeckFormat, GeneratedDeck } from '@/deck-builder/types';
+import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
+import { GENERATED_LAND_FLOOR_RATIO } from '@/lib/deck/deck-validation';
 import type { TargetMiss } from '@/deck-builder/types/targetMiss';
 import { getCardPrice } from '@/deck-builder/services/scryfall/client';
 import { frontFaceName } from '@/lib/cards/card-text';
@@ -107,6 +109,92 @@ function budgetCause(
 
 const isBasic = (c: { type_line: string }) => c.type_line.includes('Basic');
 
+const BASIC_OF_COLOR: Record<string, string> = {
+  W: 'Plains',
+  U: 'Island',
+  B: 'Swamp',
+  R: 'Mountain',
+  G: 'Forest',
+};
+
+/** Why a deck short of lands could not fill the gap with basics, when that is
+ *  why: the identity's basics the player excluded or, for a colorless deck, the
+ *  Wastes it could not seat. Null when a basic was there to seat. */
+export function basicShortfallCause(
+  identity: readonly string[],
+  lands: readonly { name: string }[],
+  banned: ReadonlySet<string> | undefined,
+  freeCopiesOnly: boolean
+): string | null {
+  const basics = identity.flatMap((c) => BASIC_OF_COLOR[c] ?? []);
+  if (basics.length === 0) {
+    if (lands.some((l) => l.name === 'Wastes')) return null;
+    const rest = 'and too few other lands that make colorless mana fit this deck';
+    if (banned?.has('Wastes')) return `you excluded Wastes, ${rest}`;
+    return freeCopiesOnly
+      ? `you have no free Wastes, ${rest}`
+      : `Wastes could not be looked up, ${rest}`;
+  }
+  const excluded = basics.filter((n) => banned?.has(n));
+  if (excluded.length === 0) return null;
+  const names = new Intl.ListFormat('en-US', { type: 'conjunction' }).format(excluded);
+  return `you excluded ${names}, and too few other lands fit this deck`;
+}
+
+/**
+ * E1142: what a deck short of lands for want of a basic tells the player. The
+ * land slots no basic could take go to other basics, then nonbasics, then
+ * spells (the shortage fill), so a full deck runs land-light and `note` says
+ * so: the lands miss's own words plus `Delivered N`, the phrase the invariant
+ * checker reads as a disclosed land count. When even spells ran out, or the
+ * lands fall under the app's land floor, there is no deck to save, and
+ * `refusal` says why in place of the gate's generic message. Null when the
+ * shortfall is not a basic's (basicShortfallCause).
+ */
+export function basicShortfallReport(p: {
+  identity: readonly string[];
+  lands: readonly { name: string }[];
+  banned: ReadonlySet<string>;
+  freeCopiesOnly: boolean;
+  plannedLands: number;
+  nonbasicTarget: number;
+  cards: number;
+  size: number;
+  mtgFormat?: DeckFormat;
+  /** The land-count note so far; the result folds into it, `Delivered N` once. */
+  landCountNote?: string;
+}): { note: string; refusal?: string } | null {
+  const lands = p.lands.length;
+  const full = p.cards >= p.size;
+  // A full deck is land-light for want of a basic only when its plan wanted
+  // basics. A short one is short because no basic could pad it, whatever the
+  // plan (the last-resort pad seats basics, never an excluded one).
+  if (lands >= p.plannedLands || (full && p.nonbasicTarget >= p.plannedLands)) return null;
+  const cause = basicShortfallCause(p.identity, p.lands, p.banned, p.freeCopiesOnly);
+  if (!cause) return null;
+  const config = DECK_FORMAT_CONFIGS[p.mtgFormat ?? 'commander'];
+  const floor = Math.round(config.mainboardSize * GENERATED_LAND_FLOOR_RATIO);
+  const delivered = p.landCountNote?.includes(`Delivered ${lands}`)
+    ? ''
+    : ` Delivered ${lands} land${lands === 1 ? '' : 's'}${full ? ', and spells fill the rest' : ''}.`;
+  const note = [p.landCountNote, `${cause.charAt(0).toUpperCase()}${cause.slice(1)}.${delivered}`]
+    .filter(Boolean)
+    .join(' ');
+  if (!full) {
+    return {
+      note,
+      refusal: `Couldn't build this deck: ${cause}. Only ${p.cards} of its ${p.size} cards fit, ${lands} of them lands.`,
+    };
+  }
+  if (config.isSingleton && lands < floor) {
+    return {
+      note,
+      refusal: `Couldn't build this deck: ${cause}. Only ${lands} lands fit, under the ${floor} a deck this size needs.`,
+    };
+  }
+  return { note };
+}
+
 export function computeTargetMisses(
   deck: GeneratedDeck,
   ctx: InvariantContext,
@@ -115,6 +203,8 @@ export function computeTargetMisses(
     budgetResidualReason?: string;
     /** E1147: the land prices the build's note read its budget clause from. */
     landFacts?: LandPriceFacts;
+    /** Every card the player excluded (the generator's one banned set). */
+    bannedCards?: ReadonlySet<string>;
   } = {}
 ): TargetMiss[] {
   const flagged = new Set<TargetMiss['key']>();
@@ -172,6 +262,17 @@ export function computeTargetMisses(
     const asked = isDefaultLandCount(cz) ? planned : cz.landCount;
     const got = lands.length;
     if (got !== asked) {
+      // Only a plan that wanted basics can be short for want of one.
+      const wantedBasics = (built.effectiveNonBasicLandCount ?? cz.nonBasicLandCount) < asked;
+      const basicCause =
+        got < asked && wantedBasics
+          ? basicShortfallCause(
+              ctx.colorIdentity,
+              lands,
+              built.bannedCards,
+              cz.collectionStrategy === 'available' && !!owned
+            )
+          : null;
       let cause: string | null = null;
       if (got === planned) cause = 'the count is outside the range this deck size allows';
       else if (got > planned) {
@@ -179,6 +280,9 @@ export function computeTargetMisses(
           collectionConstrains: ownedOnly,
           hasScryfallQuery: !!cz.scryfallQuery,
         })} left too few spells to fill the deck`;
+      } else if (basicCause) {
+        // E1142: an excluded basic, or a colorless deck with no Wastes to seat.
+        cause = basicCause;
       } else if (got < asked && ownedOnly && !deck.landCountNote) {
         // E1009: Sythis, owned-only, 8 free Forest and 8 free Plains, shipped 32
         // of 34 lands with no cause. The free basics and the owned nonbasics
@@ -190,7 +294,10 @@ export function computeTargetMisses(
     }
   }
 
-  if (flagged.has('budget') && cz.deckBudget) {
+  // $0 is a budget, not "no budget". The checker grades a budget by the share
+  // it is over, which a $0 ask has no answer for, so any spend misses it here.
+  const overBudget = flagged.has('budget') || (cz.deckBudget === 0 && spend > 0);
+  if (cz.deckBudget != null && overBudget) {
     misses.push({
       key: 'budget',
       asked: cz.deckBudget,

@@ -103,6 +103,27 @@ function stampBasic(basicCard: ScryfallCard, p: BasicPrintingAvail | null): Scry
   };
 }
 
+/**
+ * The free copies of a basic an "Only my free cards" build may seat, or
+ * undefined when basics are unbounded. Every path that seats a basic (the land
+ * generator, the land top-up, the owned-land sweep) reads this one answer.
+ *
+ * A collection that lists no basic at all reads as "basics not tracked", not
+ * "owns none": capping every basic at zero ships a deck short of lands (E1005,
+ * a 43-card deck), and most imports leave basics out. One that lists any basic
+ * is taken at its word, so a basic it does not list has no free copy.
+ * ponytail: a collection that tracks its basics and has every copy committed
+ * reads as untracked; tell the two apart when the import keeps a basics flag.
+ */
+export function freeBasicCopies(
+  collectionStrategy: CollectionStrategy,
+  availableCounts: ReadonlyMap<string, number> | undefined
+): ((name: string) => number) | undefined {
+  if (collectionStrategy !== 'available' || !availableCounts) return undefined;
+  const tracked = [...BASIC_LAND_NAMES].some((n) => (availableCounts.get(n) ?? 0) > 0);
+  return tracked ? (name) => availableCounts.get(name) ?? 0 : undefined;
+}
+
 // Count color pips across all cards' mana costs (including hybrid mana)
 export function countColorPips(cards: ScryfallCard[]): Record<string, number> {
   const pips: Record<string, number> = {};
@@ -194,6 +215,11 @@ export async function generateLands(
   const enforceAvailableCounts = collectionStrategy === 'available' && !!collectionAvailableCounts;
   const availableCount = (name: string): number =>
     enforceAvailableCounts ? (collectionAvailableCounts?.get(name) ?? 0) : Infinity;
+  // A basic seats up to its free copies, and an excluded one not at all: an
+  // exclusion holds for a basic like any card (E1142).
+  const basicLimit = freeBasicCopies(collectionStrategy, collectionAvailableCounts);
+  const basicRoom = (name: string): number =>
+    bannedCards.has(name) ? 0 : (basicLimit?.(name) ?? Infinity);
 
   // Filter out basic lands from EDHREC suggestions - we add those separately
   const nonBasicEdhrecLands = edhrecLands.filter((land) => !BASIC_LAND_NAMES.has(land.name));
@@ -209,7 +235,8 @@ export async function generateLands(
   const nonBasicTarget = count - basicCount;
   // More of the page's lands, by the same picker and gates, for basic slots the
   // free copies can't fill (see the end of this function).
-  let morePageLands: ((n: number) => ScryfallCard[]) | undefined;
+  let morePageLands:
+    ((n: number, accept?: (card: ScryfallCard) => boolean) => ScryfallCard[]) | undefined;
 
   // No EDHREC land list (oracle-role, art-theme and historical pools, or a
   // Scryfall-only fallback build): the merit widen below seeds the candidates
@@ -547,7 +574,7 @@ export async function generateLands(
       const seats = Math.min(nonBasicTarget, prices.length);
       if (seats > 0) budgetTracker.planLandPhase(seats, prices[seats - 1]);
     }
-    morePageLands = (n) =>
+    morePageLands = (n, accept) =>
       pickFromPrefetched(
         capsFilteredLands,
         landCardMap,
@@ -570,7 +597,9 @@ export async function generateLands(
         collectionOwnedPercent,
         ignoreOwnedBudget,
         ignoreOwnedRarity,
-        gates?.isSaltBlocked ? (card) => !gates.isSaltBlocked!(card.name) : undefined,
+        gates?.isSaltBlocked || accept
+          ? (card) => !gates?.isSaltBlocked?.(card.name) && (!accept || accept(card))
+          : undefined,
         undefined,
         0.5,
         mtgFormat
@@ -707,7 +736,12 @@ export async function generateLands(
     G: 'Forest',
   };
 
-  const colorsWithBasics = colorIdentity.filter((c) => basicTypes[c]);
+  const colorless = !colorIdentity.some((c) => basicTypes[c]);
+  // An excluded basic's color leaves the split, so its slots go to the other
+  // colors' basics in proportion to their need.
+  const colorsWithBasics = colorIdentity.filter(
+    (c) => basicTypes[c] && !bannedCards.has(basicTypes[c])
+  );
   const fetchedBasics = new Map<string, ScryfallCard>();
 
   if (colorsWithBasics.length > 0 && basicsNeeded > 0) {
@@ -736,7 +770,7 @@ export async function generateLands(
 
     for (const color of colorsWithBasics) {
       const basicName = basicTypes[color];
-      const countForColor = Math.min(landsPerColor[color], availableCount(basicName));
+      const countForColor = Math.min(landsPerColor[color], basicRoom(basicName));
 
       // Try to get cached basic land first (prefetched at start of deck generation)
       let basicCard = getCachedCard(basicName, arenaOnly);
@@ -774,7 +808,7 @@ export async function generateLands(
         for (const p of plan) lands.push(stampBasic(fallbackBasic.basicCard, p));
       }
     }
-  } else if (colorsWithBasics.length === 0 && basicsNeeded > 0) {
+  } else if (colorless && basicsNeeded > 0 && basicRoom('Wastes') > 0) {
     // Colorless deck — use Wastes as the basic land
     onProgress?.('Adding basic lands', 92);
     let wastesCard = getCachedCard('Wastes', arenaOnly);
@@ -787,7 +821,7 @@ export async function generateLands(
     }
     if (wastesCard) {
       fetchedBasics.set('Wastes', wastesCard);
-      const countForColor = Math.min(basicsNeeded, availableCount('Wastes'));
+      const countForColor = Math.min(basicsNeeded, basicRoom('Wastes'));
       const plan = planBasicPrintings(countForColor, basicPrintings?.get('Wastes') ?? []);
       for (const p of plan) lands.push(stampBasic(wastesCard, p));
     }
@@ -798,13 +832,20 @@ export async function generateLands(
   // 28 lands of 36 with 85 free colorless lands unplayed. The slots go to the
   // identity's other basics with free copies, then to more owned nonbasic
   // lands, the page's first. 'No nonbasics' (nonBasicTarget 0) is the user's
-  // call and stays one.
+  // call and stays one, unless no basic can be seated at all: excluded, not
+  // found, or no free copy (E1142). A colorless deck's stand-ins make {C}, as
+  // the Wastes they replace would.
   for (const [name, card] of fetchedBasics) {
-    const room = availableCount(name) - lands.filter((l) => l.name === name).length;
+    const room = basicRoom(name) - lands.filter((l) => l.name === name).length;
     for (let i = 0; i < Math.min(room, count - lands.length); i++) lands.push({ ...card });
   }
-  if (lands.length < count && nonBasicTarget > 0) {
-    lands.push(...(morePageLands?.(count - lands.length) ?? []));
+  const noBasicSeats = ![...fetchedBasics.keys()].some((name) => basicRoom(name) > 0);
+  const accept = colorless
+    ? (card: ScryfallCard) =>
+        producedManaColors(card, new Set()).includes('C') && (!landAllowed || landAllowed(card))
+    : undefined;
+  if (lands.length < count && (nonBasicTarget > 0 || noBasicSeats)) {
+    lands.push(...(morePageLands?.(count - lands.length, accept) ?? []));
     for (const query of fallbackQueries) {
       if (lands.length >= count) break;
       lands.push(
@@ -825,7 +866,7 @@ export async function generateLands(
           collectionStrategy,
           ignoreOwnedBudget,
           ignoreOwnedRarity,
-          landAllowed,
+          accept ?? landAllowed,
           undefined,
           gates,
           mtgFormat,

@@ -1,5 +1,6 @@
 import type { Customization } from '@/deck-builder/types';
 import { isBasicLandName } from '@/lib/collection/allocations';
+import { plannedLandCount } from '@/deck-builder/services/deckBuilder/targetCounts';
 
 /**
  * Whether the collection can supply the deck the settings ask for, checked
@@ -37,7 +38,7 @@ export function nonlandSlots(
   hasPartner: boolean
 ): number {
   const size = (cz.deckFormat === 99 ? 100 : cz.deckFormat) - (hasPartner ? 2 : 1);
-  return Math.max(0, size - cz.landCount);
+  return Math.max(0, size - plannedLandCount(cz.deckFormat, cz.landCount));
 }
 
 /**

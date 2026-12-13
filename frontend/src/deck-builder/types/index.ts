@@ -828,6 +828,11 @@ export interface GeneratedDeck extends TargetMissFields {
   generationRelaxedNote?: string; // e.g. historical mode eased its year ceiling to find a pool
   commanderPreviewNote?: string; // a previewed commander isn't legal until it releases (E530): "Seven of Nine isn't legal until Nov 13, 2026."
   landCountNote?: string; // e.g. archetype-aware auto land count nudged the 37-land default
+  /** E1142: why there is no deck to save, in plain words. Set when an excluded
+   *  basic (or a colorless deck's missing Wastes) left the land slots short and
+   *  the pool had too few spells to fill the deck to size. The generation gate
+   *  shows it in place of its generic under-size message. */
+  buildRefusal?: string;
   poolExhaustionNote?: string; // e.g. an invalid filter / thin collection / other caps ran the pool dry and basics padded the gap
   thinPoolFillNote?: string; // E282: owned-only build — N slots filled from the collection outside the commander's EDHREC data, weakest first
   unownedLeftOutNote?: string; // E576: owned-only build — staples left out because the user doesn't own them

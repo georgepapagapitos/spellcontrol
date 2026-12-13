@@ -7,7 +7,9 @@ import {
   isDefaultLandCount,
   DEFAULT_LAND_COUNT,
   karstenAppliesToFormat,
+  plannedLandCount,
 } from './targetCounts';
+import { getDeckFormatConfig } from '@/deck-builder/lib/constants/archetypes';
 import { Archetype } from '@/deck-builder/types';
 import type { Customization, EDHRECCommanderStats } from '@/deck-builder/types';
 
@@ -80,15 +82,16 @@ describe('calculateTargetCounts — fallback path (no EDHREC stats)', () => {
     expect(sum(withPartner.typeTargets)).toBe(sum(solo.typeTargets) - 1);
   });
 
-  it('clamps an absurd land count to deckCards - 1', () => {
+  // E1142: the cap was deckCards - 1 (98); the format's land range tops out first.
+  it('clamps an absurd land count to the top of the format range', () => {
     const { composition } = calculateTargetCounts(makeCustomization({ landCount: 999 }));
-    expect(composition.lands).toBe(98);
+    expect(composition.lands).toBe(42);
   });
 
-  // E128: the DeckCustomizer slider already floors interactive input at 32
-  // (see components/deck/DeckCustomizer.tsx's RangeSlider min={32}) — this
-  // guards any auto/programmatic caller that bypasses the slider, matching
-  // the same number rather than inventing a second one.
+  // E128: the DeckCustomizer slider floors interactive input at the format's
+  // land range (32 for Commander) — this guards any auto/programmatic caller
+  // that bypasses the slider, matching the same number rather than inventing
+  // a second one.
   it('floors an absurdly low land count to the slider minimum (32)', () => {
     const { composition } = calculateTargetCounts(makeCustomization({ landCount: 5 }));
     expect(composition.lands).toBe(32);
@@ -124,8 +127,52 @@ describe('calculateTargetCounts — land-count floor scales with deck size', () 
     const { composition } = calculateTargetCounts(
       makeCustomization({ deckFormat: 60, landCount: 1 })
     );
-    // round(59 * 32 / 99) = 19
+    // Brawl's land range starts at 19.
     expect(composition.lands).toBe(19);
+  });
+});
+
+// E1142: the plan held only a floor, so a caller that bypassed the slider (a
+// replayed customization, a coach fill) planned 32 lands in a 59-card Brawl
+// deck. Every size plans inside its format's land range, the range the "Total
+// lands" slider offers, and the spells are sized for the lands it seats.
+describe('calculateTargetCounts: the land count stays inside the format range', () => {
+  const plan = (deckFormat: number, landCount: number) => {
+    const { composition, typeTargets } = calculateTargetCounts(
+      makeCustomization({ deckFormat, landCount })
+    );
+    return { lands: composition.lands, spells: sum(typeTargets) };
+  };
+
+  it.each([
+    // [deckFormat, asked, planned, deck cards]
+    [60, 32, 27, 59], // Brawl 19-27
+    [60, 10, 19, 59],
+    [99, 50, 42, 99], // Commander and Pauper Commander 32-42
+    [40, 25, 18, 39], // 40-card 14-18
+    [40, 10, 14, 39],
+  ])(
+    'deckFormat %i asking %i lands plans %i, and fills the rest with spells',
+    (f, ask, lands, size) => {
+      expect(plan(f, ask)).toEqual({ lands, spells: size - lands });
+    }
+  );
+
+  it('holds a custom size to its own interpolated range', () => {
+    const [min, max] = getDeckFormatConfig(80).landRange;
+    expect(plan(80, 79).lands).toBe(max);
+    expect(plan(80, 1).lands).toBe(min);
+    expect(plannedLandCount(80, min + 1)).toBe(min + 1);
+  });
+
+  it('leaves a count inside the range untouched', () => {
+    for (const [f, n] of [
+      [99, 37],
+      [60, 23],
+      [40, 16],
+    ]) {
+      expect(plannedLandCount(f, n)).toBe(n);
+    }
   });
 });
 

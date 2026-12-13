@@ -398,6 +398,8 @@ describe('hard constraints', () => {
     expect(checks({ bannedCards: ['Skullclamp'] })).toEqual(['banned']);
     expect(checks({ mustIncludeCards: ['Grave Pact'] })).toEqual(['must-include']);
     expect(checks({ deckBudget: 50 })).toEqual(['budget']);
+    // E1142: $0 is a budget, not "no budget".
+    expect(checks({ deckBudget: 0 })).toEqual(['budget']);
     // Bracket 2 allows no Game Changer; the baseline runs Vampiric Tutor and friends.
     expect(checks({ targetBracket: 2 })).toContain('bracket-ceiling');
     const owned = new Set(BASELINE.cards.map((c) => c.name).filter((n) => n !== 'Skullclamp'));

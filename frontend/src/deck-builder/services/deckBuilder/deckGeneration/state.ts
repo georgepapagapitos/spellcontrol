@@ -466,7 +466,11 @@ export function applyBans(
 
 // "Skip my cards": ban every owned name. Basics stay (a deck needs them and
 // nobody shops for a Forest), and so does anything the player asked for by
-// name, the commanders included: a ban would drop their combos too.
+// name, the commanders included: a ban would drop their combos too. "Asked
+// for" is every source the generator seeds as a must-include (locks, typed
+// and build-around picks, include lists, build-from-deck, combo picks), so an
+// owned pick never reaches addMustInclude banned and reported as "also on
+// your ban list" when only the collection put it there.
 export function banOwnedCards(
   state: GenerationState,
   userLists: readonly { id: string; cards: readonly string[] }[]
@@ -476,6 +480,7 @@ export function banOwnedCards(
   const asked = new Set<string>([
     commander.name,
     ...(partnerCommander ? [partnerCommander.name] : []),
+    ...(cz.lockedCards ?? []),
     ...(cz.mustIncludeCards ?? []),
     ...(cz.tempMustIncludeCards ?? []),
     ...(state.context.optimizeDeckCards ?? []),

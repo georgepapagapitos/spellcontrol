@@ -136,6 +136,66 @@ describe('DeckCustomizer — owned-card budget toggle', () => {
   });
 });
 
+// E1142: the "Total lands" slider was 32-42 for every format, so a Brawl deck
+// (19-27) showed its thumb pinned at 32 while the plan was 23, and any move
+// committed a Commander count. The slider reads the format's land range.
+describe('DeckCustomizer: the land sliders follow the format', () => {
+  const total = () => screen.getByRole('slider', { name: 'Total lands' }) as HTMLInputElement;
+  const nonBasic = () =>
+    screen.getByRole('slider', { name: 'Non-basic lands' }) as HTMLInputElement;
+  const shown = (slider: HTMLInputElement) =>
+    slider.closest('.deck-customizer-slider')?.querySelector('.deck-customizer-slider-value')
+      ?.firstChild?.textContent;
+  const anchors = (slider: HTMLInputElement) =>
+    [
+      ...(slider
+        .closest('.deck-customizer-slider')
+        ?.querySelectorAll('.deck-customizer-slider-anchor-value') ?? []),
+    ].map((a) => a.textContent);
+
+  it.each([
+    // [deckFormat, landCount, min, standard, max]
+    [60, 23, 19, 23, 27], // Brawl
+    [99, 37, 32, 37, 42], // Commander, Pauper Commander
+    [40, 16, 14, 16, 18],
+  ])('deckFormat %i offers its own range', (deckFormat, landCount, min, mid, max) => {
+    render(
+      <DeckCustomizer
+        customization={baseCustomization({ deckFormat, landCount })}
+        update={vi.fn()}
+      />
+    );
+    expect([total().min, total().max, total().value]).toEqual([`${min}`, `${max}`, `${landCount}`]);
+    expect(anchors(total())).toEqual([`${min}`, `${mid}`, `${max}`]);
+  });
+
+  it('commits a Brawl count from the Brawl range', () => {
+    const update = vi.fn();
+    render(
+      <DeckCustomizer
+        customization={baseCustomization({ deckFormat: 60, landCount: 23 })}
+        update={update}
+      />
+    );
+    // React reports a range input's change only when its value moves.
+    fireEvent.change(total(), { target: { value: '19' } });
+    expect(update).toHaveBeenLastCalledWith({ landCount: 19, landsExplicit: true });
+  });
+
+  it('shows a count stored outside the range at the count the build plans', () => {
+    localStorage.removeItem(MORE_KEY);
+    const cz = baseCustomization({ deckFormat: 60, landCount: 37, nonBasicLandCount: 30 });
+    const { unmount } = render(<DeckCustomizer customization={cz} update={vi.fn()} />);
+    // Folded, the summary names the planned count.
+    expect(screen.getByRole('button', { name: /More settings/ }).textContent).toContain('27 lands');
+    unmount();
+    localStorage.setItem(MORE_KEY, '0');
+    render(<DeckCustomizer customization={cz} update={vi.fn()} />);
+    expect([total().value, shown(total())]).toEqual(['27', '27']);
+    expect([nonBasic().max, nonBasic().value]).toEqual(['27', '27']);
+  });
+});
+
 describe('DeckCustomizer — collection controls', () => {
   it('hides the strategy selector until collection mode is on', () => {
     render(
