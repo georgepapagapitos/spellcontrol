@@ -49,9 +49,12 @@ describe('useDeckDerived', () => {
     expect(derive(partner).mainboardLimit).toBe(98);
   });
 
-  it('gives a pairing the rules do not allow no partner slot', () => {
+  // The deck is 100 cards either way; the legality banner flags the pair, so
+  // turning a pair invalid doesn't move the full threshold (Fill and Coach
+  // would otherwise offer a 101st card).
+  it('keeps the slot when the pairing is one the rules do not allow', () => {
     const deck = makeDeck({ commander: card('Talrand'), partnerCommander: card('Krenko') });
-    expect(derive(deck).mainboardLimit).toBe(99);
+    expect(derive(deck).mainboardLimit).toBe(98);
   });
 
   it('has no hard mainboard limit outside commander formats', () => {

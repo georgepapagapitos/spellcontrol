@@ -198,6 +198,46 @@ describe('useCommanderBracketAnalysis — active', () => {
     expect(analyzeCommanderDeck).not.toHaveBeenCalled();
   });
 
+  // A partner deck saved before its mainboard target was 98 kept deckFull=false
+  // and the optimizer's extra add. It re-analyzes once; a single-commander deck
+  // (target == format size) keeps its exact signature, so nothing else does.
+  it('re-analyzes a saved partner deck once under its 98 target, single decks never', async () => {
+    vi.mocked(analyzeCommanderDeck).mockResolvedValue(RESULT as never);
+    const single = makeDeck();
+    single.gradeBracketSignature = sig(single);
+    const { unmount } = renderHook(() =>
+      useCommanderBracketAnalysis(
+        args({ deck: single, formatMainboardSize: 99, mainboardTarget: 99 })
+      )
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    expect(analyzeCommanderDeck).not.toHaveBeenCalled();
+    unmount();
+
+    const saved = makeDeck({ partnerCommander: { name: 'Tymna the Weaver' } as never });
+    saved.gradeBracketSignature = sig(saved);
+    const a = args({ deck: saved, formatMainboardSize: 99, mainboardTarget: 98 });
+    const { rerender } = renderHook((p) => useCommanderBracketAnalysis(p), { initialProps: a });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    expect(analyzeCommanderDeck).toHaveBeenCalledTimes(1);
+    const next = sig(saved).replace(/^v25-gap-fit\|/, 'v25-gap-fit~98|');
+    expect(a.updateDeck).toHaveBeenCalledWith(
+      'd1',
+      expect.objectContaining({ gradeBracketSignature: next }),
+      true
+    );
+
+    rerender({ ...a, deck: { ...saved, gradeBracketSignature: next } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    expect(analyzeCommanderDeck).toHaveBeenCalledTimes(1);
+  });
+
   it('includes partner + combo ids in the signature and still runs', async () => {
     vi.mocked(analyzeCommanderDeck).mockResolvedValue(RESULT as never);
     const combo = {

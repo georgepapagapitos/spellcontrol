@@ -526,8 +526,9 @@ export interface AnalyzeCommanderDeckParams {
   partnerCommander?: ScryfallCard | null;
   /** Mainboard cards excluding the commander(s). */
   cards: ScryfallCard[];
-  /** deckSize: the FORMAT's 99 (role tables, build plan). mainboardTarget: 98 with a partner, for "full". */
+  /** The FORMAT's mainboard size (99): role tables and the build plan key off it. */
   deckSize: number;
+  /** Mainboard cards when full (deckMainboardSize, 98 with a partner): read only for full/over. */
   mainboardTarget?: number;
   colorIdentity?: string[];
   mtgFormat?: string;
@@ -1165,9 +1166,8 @@ export async function analyzeCommanderDeck(
         commanderNames: params.partnerCommander
           ? [params.commander.name, params.partnerCommander.name]
           : [params.commander.name],
-        // A full mainboard (a tuned Commander deck) → pair upshift adds with a
-        // suggested cut so they apply 1-for-1 instead of tripping the
-        // replace-when-full prompt. `cards` is the mainboard (commanders excluded).
+        // A full mainboard → pair upshift adds with a suggested cut, so they apply 1-for-1
+        // instead of tripping the replace-when-full prompt. `cards` excludes commanders.
         deckFull: params.cards.length >= (params.mainboardTarget ?? params.deckSize),
       }
     );

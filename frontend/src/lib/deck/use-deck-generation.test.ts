@@ -199,7 +199,9 @@ describe('checkGenerationGate: the command zone counts toward the deck size', ()
 });
 
 describe('checkGenerationGate: a pairing the partner rules do not allow', () => {
-  it('refuses bare Partner with a Partner variant, naming the pair first', () => {
+  // A 100-card deck with an illegal pair has one problem, the pair: the size
+  // check keeps the second commander's slot, so it doesn't also read short.
+  it('refuses bare Partner with a Partner variant, naming only the pair', () => {
     const deck = sizedDeck(
       realCard('Thrasios, Triton Hero'),
       realCard('Kratos, Stoic Father'),
@@ -209,7 +211,7 @@ describe('checkGenerationGate: a pairing the partner rules do not allow', () => 
     expect(checkGenerationGate(deck, DECK_FORMAT_CONFIGS.commander)).toEqual({
       ok: false,
       message:
-        "Couldn't build a legal deck. Kratos, Stoic Father: Can't be a second commander with Thrasios, Triton Hero. (+1 more)",
+        "Couldn't build a legal deck. Kratos, Stoic Father: Can't be a second commander with Thrasios, Triton Hero.",
     });
   });
 });

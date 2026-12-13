@@ -4,6 +4,7 @@ import {
   validateDeckSize,
   validateSideboardSize,
   countFlaggedCards,
+  illegalPairOf,
   type LegalityIssue,
 } from '@/lib/deck/deck-validation';
 import { useBanList } from '@/lib/deck/use-ban-list';
@@ -61,6 +62,12 @@ export function useDeckLegality({
     ],
     [legalityIssues]
   );
+  // A pairing the rules refuse isn't a card that's illegal on its own, so the
+  // Power tab and the checklist name it in its own sentence.
+  const illegalPair = useMemo(
+    () => illegalPairOf(legalityIssues, commander),
+    [legalityIssues, commander]
+  );
   const legalityBySlot = useMemo(() => {
     const map = new Map<string, LegalityIssue>();
     for (const issue of [...legalityIssues, ...sideboardIssues]) {
@@ -92,6 +99,7 @@ export function useDeckLegality({
   ].filter((part): part is string => !!part);
   return {
     illegalCardNames,
+    illegalPair,
     legalityBySlot,
     flaggedCardCount,
     sideboardSizeWarning,

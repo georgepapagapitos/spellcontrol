@@ -77,6 +77,11 @@ describe('useDeckLegality: the command zone pairing', () => {
       expect(result.current.legalityBySlot.get('partner-commander')?.detail).toBe(
         "Can't be a second commander with Talrand, Sky Summoner"
       );
+      // The Power tab's caveat and the checklist read the pair from here.
+      expect(result.current.illegalPair).toEqual({
+        partner: 'Tymna the Weaver',
+        commander: 'Talrand, Sky Summoner',
+      });
     }
     expect(show).not.toHaveBeenCalled();
   });
@@ -92,6 +97,7 @@ describe('useDeckLegality: the command zone pairing', () => {
     );
     await act(async () => rerender({ n: 98 }));
     expect(result.current.flaggedCardCount).toBe(0);
+    expect(result.current.illegalPair).toBeNull();
     expect(show).toHaveBeenCalledWith(
       expect.objectContaining({ message: 'Deck complete, legal for Commander' })
     );

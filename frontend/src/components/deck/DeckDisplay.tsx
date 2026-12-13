@@ -277,6 +277,7 @@ export function DeckDisplay(props: DeckDisplayProps) {
 
   const {
     illegalCardNames,
+    illegalPair,
     legalityBySlot,
     flaggedCardCount,
     sideboardSizeWarning,
@@ -317,6 +318,7 @@ export function DeckDisplay(props: DeckDisplayProps) {
     partnerCommander,
     formatConfig,
     illegalCardNames,
+    illegalPair,
     taggerReady,
     selectedThemes,
     archetypeOverride,
@@ -622,6 +624,7 @@ export function DeckDisplay(props: DeckDisplayProps) {
       format={format}
       formatLabel={formatConfig.label}
       illegalCardNames={illegalCardNames}
+      illegalPair={illegalPair}
       allCards={allCards}
       manaCards={manaCards}
       manaData={manaData}

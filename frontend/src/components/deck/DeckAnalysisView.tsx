@@ -21,6 +21,7 @@ import { resolveAutoArchetype } from '@/deck-builder/services/deckBuilder/deckId
 import { analyzeDeckSynergy } from '@/deck-builder/services/synergy/deckSynergy';
 import type { ValidationResult } from '@/deck-builder/services/deckBuilder/validationChecklist';
 import type { BuildReport } from '@/deck-builder/types';
+import { legalityCaveat, type IllegalPair } from '@/lib/deck/deck-validation';
 import { MeterBar } from '../shared/MeterBar';
 import { Button } from '@/components/shared/Button';
 import { RoleBasis } from './RoleBasis';
@@ -49,6 +50,7 @@ export function DeckAnalysisView({
   bracketEstimation,
   deckCardsByName,
   illegalCardNames = [],
+  illegalPair = null,
   formatLabel = 'Commander',
   bracketOverride,
   bracketMissesCombos,
@@ -106,6 +108,8 @@ export function DeckAnalysisView({
   /** Cards not legal in the format (banned included). A bracket describes a
    *  legal deck, so the Bracket panel says these come first. */
   illegalCardNames?: string[];
+  /** A command zone pairing the rules refuse; named in the same note. */
+  illegalPair?: IllegalPair | null;
   /** The format's display name, for that note ("Commander"). */
   formatLabel?: string;
   bracketOverride?: 1 | 2 | 3 | 4 | 5 | null;
@@ -180,6 +184,7 @@ export function DeckAnalysisView({
   /** Deck-health checklist — computed once in DeckDisplay so the tab badge can't drift. */
   validation: ValidationResult;
 }) {
+  const legalityNote = legalityCaveat(illegalCardNames, illegalPair, formatLabel);
   // Lower-cased in-deck names for the Build Report's "+ Add" gate (never
   // re-propose a card already in the deck — mirrors DeckEditorPage's
   // deckCardNames memo used by the Coach feed).
@@ -372,13 +377,9 @@ export function DeckAnalysisView({
                     above already says it, and the verdict strip carries the
                     bracket/estimate pair (including a stated bracket). */}
                 <div className="deck-stats-bracket">
-                  {illegalCardNames.length > 0 && (
+                  {legalityNote && (
                     <p className="deck-stats-bracket-illegal" role="note">
-                      {illegalCardNames.length === 1
-                        ? `${illegalCardNames[0]} isn't legal in ${formatLabel}. `
-                        : `${illegalCardNames.length} cards aren't legal in ${formatLabel} (${illegalCardNames.join(', ')}). `}
-                      The deck can't be played at any bracket until{' '}
-                      {illegalCardNames.length === 1 ? 'it is' : 'they are'} cut.
+                      {legalityNote}
                     </p>
                   )}
                   {/* No stated-vs-estimate strip here: the Power hero's headline is

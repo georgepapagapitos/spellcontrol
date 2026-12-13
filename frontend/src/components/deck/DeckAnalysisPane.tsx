@@ -1,4 +1,5 @@
 import type { ScryfallCard } from '@/deck-builder/types';
+import type { IllegalPair } from '@/lib/deck/deck-validation';
 import type { DeckManaData } from '@/lib/deck-analysis/deck-mana-types';
 import type { AnalysisTabId } from '@/lib/deck-analysis/deck-view';
 import { DeckAnalysisView } from './DeckAnalysisView';
@@ -14,6 +15,7 @@ interface Props {
   format: NonNullable<DeckDisplayProps['format']>;
   formatLabel: string;
   illegalCardNames: string[];
+  illegalPair: IllegalPair | null;
   allCards: ScryfallCard[];
   manaCards: readonly ScryfallCard[];
   manaData: DeckManaData;
@@ -34,6 +36,7 @@ export function DeckAnalysisPane({
   format,
   formatLabel,
   illegalCardNames,
+  illegalPair,
   allCards,
   manaCards,
   manaData,
@@ -46,6 +49,7 @@ export function DeckAnalysisPane({
     <DeckAnalysisView
       view={view}
       illegalCardNames={illegalCardNames}
+      illegalPair={illegalPair}
       formatLabel={formatLabel}
       allCards={allCards}
       manaCards={manaCards}

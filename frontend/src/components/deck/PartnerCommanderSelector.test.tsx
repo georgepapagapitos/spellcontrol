@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ScryfallCard } from '@/deck-builder/types';
 import { PartnerCommanderSelector } from './PartnerCommanderSelector';
+import partnerPairs from '@/lib/deck/__fixtures__/partner-pairs.json';
 
 const searchValidPartners = vi.fn();
 const fetchPartnerPopularity = vi.fn();
@@ -179,5 +180,54 @@ describe('PartnerCommanderSelector', () => {
     expect(items).toHaveLength(1);
     expect(items[0].textContent).toContain('Owned Partner');
     expect(items[0].textContent).toContain('Owned');
+  });
+});
+
+// The intro names the commander's own ability, then how it pairs, as two
+// sentences with no em dash. Real rows, one per pairing type and every
+// Partner variant the card data has.
+describe('PartnerCommanderSelector intro', () => {
+  const real = (name: string): ScryfallCard => {
+    const found = (partnerPairs as Partial<ScryfallCard>[]).find((c) => c.name === name);
+    if (!found) throw new Error(`${name} is missing from partner-pairs.json`);
+    return { id: `sf-${name}`, ...found } as ScryfallCard;
+  };
+
+  it.each([
+    [
+      'Thrasios, Triton Hero',
+      'has Partner. Pair it with any other commander that also has Partner.',
+    ],
+    [
+      'Pir, Imaginative Rascal',
+      'has Partner with Toothy, Imaginary Friend. It pairs only with that commander.',
+    ],
+    [
+      'Elmar, Ulvenwald Informant',
+      'has Friends forever. Pair it with another commander that has Friends forever.',
+    ],
+    ['Wilson, Refined Grizzly', 'has Choose a Background. Pair it with a Background enchantment.'],
+    ['The Tenth Doctor', "has Doctor. Pair it with a companion that has Doctor's companion."],
+    ['Rose Tyler', "has Doctor's companion. Pair it with a Time Lord Doctor."],
+    ['Joel, Resolute Survivor', 'Survivors'],
+    ['Kratos, Stoic Father', 'Father & son'],
+    ['Leonardo, the Balance', 'Character select'],
+    ['The King of Grixis', 'King and Queen'],
+  ])('reads naturally for %s', (name, expected) => {
+    const { container } = render(
+      <PartnerCommanderSelector
+        commander={real(name)}
+        partner={null}
+        onSelect={vi.fn()}
+        collectionMode={false}
+      />
+    );
+    const intro = container.querySelector('.partner-selector-intro')?.textContent ?? '';
+    // A variant row gives only the variant; the rest give the whole sentence.
+    const want = !expected.startsWith('has ')
+      ? `${name} has Partner (${expected}). It pairs only with another commander that has the same ability.`
+      : `${name} ${expected}`;
+    expect(intro).toBe(want);
+    expect(intro).not.toContain('\u2014');
   });
 });

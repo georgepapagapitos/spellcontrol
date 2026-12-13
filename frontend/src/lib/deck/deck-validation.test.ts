@@ -8,6 +8,7 @@ import {
   validateDeckZones,
   sideboardCountsForLegality,
   validateDeckSize,
+  legalityCaveat,
   validateSideboardSize,
   sideboardLimit,
   validateGeneratedDeckUnderSize,
@@ -514,9 +515,12 @@ describe('deckMainboardSize', () => {
     expect(deckMainboardSize(getDeckFormatConfig(40), zone)).toBe(38);
   });
 
-  it('gives a pairing the rules do not allow no allowance', () => {
+  // The deck is still 100 cards; the pair alone carries the illegality, so an
+  // illegal pair shows one problem and the full threshold doesn't move.
+  it('keeps the slot for a pairing the rules do not allow', () => {
     const zone = { commander: real('Talrand, Sky Summoner'), partnerCommander: tymna };
-    expect(deckMainboardSize(DECK_FORMAT_CONFIGS.commander, zone)).toBe(99);
+    expect(deckMainboardSize(DECK_FORMAT_CONFIGS.commander, zone)).toBe(98);
+    expect(validateDeckSize(98, DECK_FORMAT_CONFIGS.commander, zone)).toBeNull();
   });
 
   it('ignores a command zone in a format without one', () => {
@@ -876,5 +880,28 @@ describe('validateDeck: previewed cards', () => {
         currentlyLegalNames: new Set(['Sol Ring']),
       }).map((i) => i.detail)
     ).toEqual(['Banned in Commander']);
+  });
+});
+
+// The Power tab's note that a bracket describes a legal deck. A pair the rules
+// refuse isn't a card that's illegal on its own, so it gets its own sentence
+// and its own fix ("the pair changes", not "it is cut").
+describe('legalityCaveat', () => {
+  const pair = { partner: 'Tymna the Weaver', commander: 'Talrand, Sky Summoner' };
+  it('is null for a legal deck', () => {
+    expect(legalityCaveat([], null, 'Commander')).toBeNull();
+  });
+  it('names an illegal pair and asks for the pair to change', () => {
+    expect(legalityCaveat([], pair, 'Commander')).toBe(
+      "Tymna the Weaver can't be a second commander with Talrand, Sky Summoner. The deck can't be played at any bracket until the pair changes."
+    );
+  });
+  it('keeps the cards that are not legal, alone or beside the pair', () => {
+    expect(legalityCaveat(['Mana Crypt'], null, 'Commander')).toBe(
+      "Mana Crypt isn't legal in Commander. The deck can't be played at any bracket until it is cut."
+    );
+    expect(legalityCaveat(['Mana Crypt', 'Jeweled Lotus'], pair, 'Commander')).toBe(
+      "Tymna the Weaver can't be a second commander with Talrand, Sky Summoner. 2 cards aren't legal in Commander (Mana Crypt, Jeweled Lotus). The deck can't be played at any bracket until the pair changes and they are cut."
+    );
   });
 });

@@ -1,6 +1,7 @@
 import { isBasicLandName } from '@/lib/collection/allocations';
 import { isTopHeavyAvgMv } from '@/lib/deck-analysis/average-mana-value';
 import type { DeckFormatConfig } from '@/deck-builder/types';
+import { illegalPairSentence, type IllegalPair } from '@/lib/deck/deck-validation';
 
 /** A single deck-health gate. `fail` = hard rule (legality); `warn` = soft target. */
 export type CheckStatus = 'pass' | 'warn' | 'fail';
@@ -67,6 +68,8 @@ export interface ValidationInput {
   /** Names of cards not legal in the format (banned included), from the deck's
    *  legality check. Omit to skip the legality gate. */
   illegalCardNames?: string[];
+  /** A command zone pairing the rules refuse (deck-validation's 'invalid-pair'). */
+  illegalPair?: IllegalPair | null;
   /** The registered sideboard's card count and the cap the format enforces
    *  (`sideboardLimit`). Omit for a format with no cap: Commander's sideboard
    *  is a holding pile, and Considering never counts. */
@@ -148,16 +151,19 @@ export function buildValidationChecklist(input: ValidationInput): ValidationResu
 
   if (input.illegalCardNames) {
     const illegal = input.illegalCardNames.length;
+    const pair = input.illegalPair;
+    const cards =
+      illegal === 0
+        ? null
+        : illegal === 1
+          ? `${input.illegalCardNames[0]} isn't legal in ${formatLabel}`
+          : `${illegal} cards not legal in ${formatLabel}`;
     checks.push({
       id: 'legal',
       label: 'Card legality',
-      status: illegal === 0 ? 'pass' : 'fail',
+      status: illegal === 0 && !pair ? 'pass' : 'fail',
       detail:
-        illegal === 0
-          ? 'all legal'
-          : illegal === 1
-            ? `${input.illegalCardNames[0]} isn't legal in ${formatLabel}`
-            : `${illegal} cards not legal in ${formatLabel}`,
+        [pair ? illegalPairSentence(pair) : null, cards].filter(Boolean).join('; ') || 'all legal',
     });
   }
 

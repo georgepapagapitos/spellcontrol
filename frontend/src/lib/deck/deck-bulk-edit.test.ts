@@ -10,6 +10,7 @@ import {
   buildResyncCardDiff,
   summarizeAllocationImpact,
 } from './deck-bulk-edit';
+import partnerPairs from './__fixtures__/partner-pairs.json';
 
 function card(overrides: Partial<ScryfallCard> = {}): ScryfallCard {
   return {
@@ -608,5 +609,42 @@ describe('buildResyncCardDiff (E173)', () => {
     const plan = buildBulkEditPlan(deck, parsed, new Map(), DECK_FORMAT_CONFIGS.standard, emptyCtx);
     const diff = buildResyncCardDiff(deck, plan);
     expect(diff.removed).toEqual([{ card: negate, isCommander: false, fromQty: 1, toQty: 0 }]);
+  });
+});
+
+// Bulk edit seats a second Commander line after an eligibility check only, not
+// a pairing check, on purpose: the deck page then flags a pair the rules
+// refuse, the same way it flags any other illegal card. Real rows, with the
+// keywords a pre-#2011 saved card lacks deleted, so the oracle text decides.
+describe('buildBulkEditPlan: the pairing a second Commander line seats', () => {
+  const real = (name: string): ScryfallCard => {
+    const found = (partnerPairs as Partial<ScryfallCard>[]).find((c) => c.name === name);
+    if (!found) throw new Error(`${name} is missing from partner-pairs.json`);
+    const built: Partial<ScryfallCard> = card(found);
+    delete built.keywords;
+    return built as ScryfallCard;
+  };
+  const plan = (a: string, b: string) => {
+    const cards = [real(a), real(b)];
+    const byName = new Map(cards.map((c) => [c.name.toLowerCase(), c]));
+    const parsed = parseBulkEditText(`Commander\n1 ${a}\n1 ${b}`);
+    return buildBulkEditPlan(baseDeck(), parsed, byName, commanderConfig, emptyCtx);
+  };
+
+  it('seats a pair the rules refuse and flags it', () => {
+    const p = plan('Talrand, Sky Summoner', 'Tymna the Weaver');
+    expect(p.partnerCommander?.name).toBe('Tymna the Weaver');
+    expect(p.legalityIssues.filter((i) => i.issue === 'invalid-pair')).toEqual([
+      expect.objectContaining({ cardName: 'Tymna the Weaver' }),
+    ]);
+  });
+
+  it('flags no legal pair, keywords or not', () => {
+    for (const [a, b] of [
+      ['Thrasios, Triton Hero', 'Tymna the Weaver'],
+      ['Joel, Resolute Survivor', 'Ellie, Vengeful Hunter'],
+    ]) {
+      expect(plan(a, b).legalityIssues).toEqual([]);
+    }
   });
 });

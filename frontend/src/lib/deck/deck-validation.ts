@@ -141,6 +141,53 @@ export function countFlaggedCards(issues: LegalityIssue[]): number {
   return new Set(issues.map((i) => i.cardName)).size;
 }
 
+/** A command zone pairing the partner rules refuse, by display name. */
+export interface IllegalPair {
+  partner: string;
+  commander: string;
+}
+
+/** "Tymna the Weaver can't be a second commander with Talrand, Sky Summoner" */
+export function illegalPairSentence(pair: IllegalPair): string {
+  return `${pair.partner} can't be a second commander with ${pair.commander}`;
+}
+
+/**
+ * The Power tab's note that a bracket describes a legal deck: the cards not
+ * legal in the format, and a pairing the rules refuse, each named, then what
+ * has to happen first. Null for a legal deck.
+ */
+export function legalityCaveat(
+  illegalCardNames: string[],
+  pair: IllegalPair | null,
+  formatLabel: string
+): string | null {
+  const n = illegalCardNames.length;
+  if (n === 0 && !pair) return null;
+  const facts = [
+    pair ? `${illegalPairSentence(pair)}.` : null,
+    n === 1 ? `${illegalCardNames[0]} isn't legal in ${formatLabel}.` : null,
+    n > 1 ? `${n} cards aren't legal in ${formatLabel} (${illegalCardNames.join(', ')}).` : null,
+  ];
+  const fixes = [
+    pair ? 'the pair changes' : null,
+    n === 0 ? null : n === 1 ? 'it is cut' : 'they are cut',
+  ];
+  const until = fixes.filter(Boolean).join(' and ');
+  return `${facts.filter(Boolean).join(' ')} The deck can't be played at any bracket until ${until}.`;
+}
+
+/** The pairing an 'invalid-pair' issue names, if the deck has one. */
+export function illegalPairOf(
+  issues: LegalityIssue[],
+  commander: ScryfallCard | null | undefined
+): IllegalPair | null {
+  const issue = issues.find((i) => i.issue === 'invalid-pair');
+  return issue && commander
+    ? { partner: issue.cardName, commander: frontFaceName(commander.name) }
+    : null;
+}
+
 /** The command zone a deck's size is read against. */
 export interface CommandZone {
   commander?: ScryfallCard | null;
@@ -151,10 +198,12 @@ export interface CommandZone {
  * The deck's mainboard target: how many mainboard cards it holds when full. A
  * commander format counts the whole command zone toward its total (Commander
  * is 100 cards including the commanders), and `mainboardSize` assumes one
- * commander, so a legal second commander (Partner, Partner with, Friends
- * forever, a Background, a Doctor and their companion) takes one mainboard
- * slot: 98 in Commander, 58 in Brawl. A pairing the rules don't allow gets no
- * allowance; validateDeck flags it as an 'invalid-pair' issue instead.
+ * commander, so a seated second commander takes one mainboard slot: 98 in
+ * Commander, 58 in Brawl. That holds whether or not the pair is legal: the
+ * physical deck is still 100 cards, and an illegal pair (one areValidPartners
+ * refuses) is flagged once, by validateDeck's 'invalid-pair' issue, rather
+ * than also as a card short. So the full threshold never moves when a pair
+ * turns invalid.
  *
  * Two different numbers, never swapped: this target answers "is the deck
  * full, how many over or short". Anything keyed to the FORMAT (role target
@@ -162,12 +211,8 @@ export interface CommandZone {
  * the number the generator grades with.
  */
 export function deckMainboardSize(config: DeckFormatConfig, zone: CommandZone): number {
-  const { commander, partnerCommander } = zone;
-  const pair =
-    config.hasCommander && !!commander && !!partnerCommander
-      ? areValidPartners(commander, partnerCommander)
-      : false;
-  return config.mainboardSize - (pair ? 1 : 0);
+  const seated = config.hasCommander && !!zone.commander && !!zone.partnerCommander;
+  return config.mainboardSize - (seated ? 1 : 0);
 }
 
 /**

@@ -230,7 +230,9 @@ const EDHREC_MISSING_SUFFIX = '#edhrec-missing';
 function buildSignature(
   deck: Deck,
   comboData: ComboMatchResponse | null,
-  bracketOverride?: 1 | 2 | 3 | 4 | 5 | null
+  bracketOverride: 1 | 2 | 3 | 4 | 5 | null | undefined,
+  formatMainboardSize?: number,
+  mainboardTarget?: number
 ): string {
   const cardNames = deck.cards.map((c) => c.card.name).sort();
   const comboIds = comboData
@@ -245,10 +247,18 @@ function buildSignature(
   // device never clears). Folded into the version segment so the segment
   // count `missesCombos` relies on stays put, and only for formats other
   // than Commander, so no existing Commander deck is forced to recompute.
-  const version =
+  const formatVersion =
     deck.format && deck.format !== 'commander'
       ? `${ANALYSIS_ENGINE_VERSION}@${deck.format}`
       : ANALYSIS_ENGINE_VERSION;
+  // A partner deck is full at 98, not 99 (Bracket Fit's deckFull, the
+  // optimizer's cut), so its saved analysis must recompute once under that
+  // target. Added only when the target differs from the format size, so every
+  // single-commander deck's signature stays exactly what it was.
+  const version =
+    mainboardTarget != null && mainboardTarget !== formatMainboardSize
+      ? `${formatVersion}~${mainboardTarget}`
+      : formatVersion;
   return [
     version,
     deck.commander?.name ?? '',
@@ -326,8 +336,11 @@ export function useCommanderBracketAnalysis(args: Args): {
   }, [generationContext, bracketOverride]);
 
   const signature = useMemo(
-    () => (deck && enabled ? buildSignature(deck, comboData, targetBracketKey) : ''),
-    [deck, comboData, enabled, targetBracketKey]
+    () =>
+      deck && enabled
+        ? buildSignature(deck, comboData, targetBracketKey, formatMainboardSize, mainboardTarget)
+        : '',
+    [deck, comboData, enabled, targetBracketKey, formatMainboardSize, mainboardTarget]
   );
 
   const persistedSignature = deck?.gradeBracketSignature;
