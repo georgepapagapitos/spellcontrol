@@ -10,6 +10,8 @@ import {
 import { fitsColorIdentity as fitsColorIdentitySet } from '@/lib/deck/deck-validation';
 import { cardManaValue } from './deckStats';
 import { isPreviewOnlyIllegal } from '@/lib/deck/card-release';
+import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
+import type { DeckFormat } from '@/deck-builder/types';
 
 // The generator's identity gate: the card's color identity fits within the
 // deck's, AND the card does something in that identity (isDeadInIdentity).
@@ -284,6 +286,17 @@ export function notLegalForFormat(
   const key = (mtgFormat && FORMAT_LEGALITY_KEY[mtgFormat]) || 'commander';
   if (card.legalities[key] === 'legal') return false;
   return !(allowPreview && isPreviewOnlyIllegal(card, key));
+}
+
+/**
+ * Why a forced pick that fails {@link notLegalForFormat} was left out, for the
+ * build report's skip note ("Sol Ring: not legal in Pauper Commander.").
+ * Scryfall's `banned` reads as banned; anything else as not legal.
+ */
+export function formatIllegalReason(card: ScryfallCard, mtgFormat: string | undefined): string {
+  const key = (mtgFormat && FORMAT_LEGALITY_KEY[mtgFormat]) || 'commander';
+  const label = DECK_FORMAT_CONFIGS[key as DeckFormat]?.label ?? 'Commander';
+  return card.legalities[key] === 'banned' ? `banned in ${label}` : `not legal in ${label}`;
 }
 
 // Config shape every user hard-cap check needs. Structurally matches

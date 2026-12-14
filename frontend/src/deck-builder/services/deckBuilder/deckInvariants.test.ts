@@ -226,7 +226,7 @@ describe('identity, legality, bans', () => {
     expect(illegal.every((x) => !x.detail.startsWith('Forest'))).toBe(true);
   });
 
-  it('keeps a forced pick SOFT only when the deck discloses it', () => {
+  it('flags a seated illegal forced pick HARD, named in a note or not (E1148)', () => {
     const cats = cleanCategories();
     const forced = card('Mystic Snake', { isMustInclude: true, mustIncludeSource: 'user' });
     swap(cats, 'Mystic Snake', forced);
@@ -240,7 +240,9 @@ describe('identity, legality, bans', () => {
       }),
       context({ customization: cz })
     );
-    expect(told.find((x) => x.detail.startsWith('Mystic Snake'))?.level).toBe('SOFT');
+    // The generator leaves such a pick out and names it; seating it anyway,
+    // whatever the note says, is a deck the app's gate refuses.
+    expect(told.find((x) => x.detail.startsWith('Mystic Snake'))?.level).toBe('HARD');
   });
 
   it('reads a missing legality key as unknown, not illegal', () => {

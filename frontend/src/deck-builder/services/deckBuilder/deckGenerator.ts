@@ -72,8 +72,8 @@ import {
   isOwnedRarityExempt,
   notOnArena,
   exceedsCmcCap,
-  notPauperCommanderLegal,
   notLegalForFormat,
+  formatIllegalReason,
   violatesUserCaps,
   userCapsWithoutPrice,
   fitsSpellSlot,
@@ -1445,15 +1445,14 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
         continue;
       }
 
-      // PDH: combo-sourced must-includes are gated on the 99s legality
-      // (the combo dataset is Commander-scoped). USER must-includes stay
-      // ungated — an explicit pick is honored and flagged by validation.
-      if (
-        state.cfg.mtgFormat === 'paupercommander' &&
-        mustIncludeSources.get(name) === 'combo' &&
-        notPauperCommanderLegal(card)
-      ) {
-        logger.debug(`[DeckGen] Must-include combo card "${name}" skipped (not PDH-legal)`);
+      // Format legality (E1148), the same Scryfall legality the app's deck gate
+      // reads: a forced card the format doesn't allow is never seated, since the
+      // gate would refuse the deck. A lock, a build-around seed or a typed
+      // must-include is named in the skip note; a combo-sourced pick (the combo
+      // dataset is Commander-scoped) skips silently, as before.
+      if (notLegalForFormat(card, state.cfg.mtgFormat, state.cfg.allowPreviewCards)) {
+        logger.debug(`[DeckGen] Must-include card "${name}" skipped (not legal in the format)`);
+        noteSkip(name, formatIllegalReason(card, state.cfg.mtgFormat));
         continue;
       }
 
