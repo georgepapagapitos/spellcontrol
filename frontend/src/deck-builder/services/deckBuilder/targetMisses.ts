@@ -17,7 +17,8 @@ import {
   nonbasicOverage,
   nonbasicShortfall,
   nonbasicShortfallReason,
-  REASON_CLAUSE,
+  shortfallClause,
+  type LandPriceFacts,
 } from './deckGeneration/nonbasicShortfallNote';
 
 /**
@@ -109,7 +110,12 @@ const isBasic = (c: { type_line: string }) => c.type_line.includes('Basic');
 export function computeTargetMisses(
   deck: GeneratedDeck,
   ctx: InvariantContext,
-  built: { effectiveNonBasicLandCount?: number; budgetResidualReason?: string } = {}
+  built: {
+    effectiveNonBasicLandCount?: number;
+    budgetResidualReason?: string;
+    /** E1147: the land prices the build's note read its budget clause from. */
+    landFacts?: LandPriceFacts;
+  } = {}
 ): TargetMiss[] {
   const flagged = new Set<TargetMiss['key']>();
   for (const v of checkDeckInvariants(deck, ctx)) {
@@ -142,12 +148,13 @@ export function computeTargetMisses(
         cz,
         ownedOnly,
         spend,
+        facts: built.landFacts,
       });
       misses.push({
         key: 'nonbasic',
         asked: Math.min(asked, lands.length),
         got: lands.filter((c) => !isBasic(c)).length,
-        cause: REASON_CLAUSE[reason].replace(/\.$/, ''),
+        cause: shortfallClause(reason, built.landFacts, currency).replace(/\.$/, ''),
       });
     } else if (ownedOnly && nonbasicOverage(lands, asked) > 0) {
       misses.push({

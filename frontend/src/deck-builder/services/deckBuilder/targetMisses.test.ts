@@ -4,6 +4,7 @@
 // as the invariant checker it reads.
 import { beforeAll, describe, expect, it } from 'vitest';
 import { checkDeckInvariants } from './deckInvariants';
+import { getCardPrice } from '@/deck-builder/services/scryfall/client';
 import {
   computeTargetMisses,
   describeTargetMiss,
@@ -49,6 +50,31 @@ describe('computeTargetMisses', () => {
       context({ customization: customization({ nonBasicLandCount: 8, deckBudget: 5000 }) })
     );
     expect(miss(m, 'nonbasic')?.cause).toBe('no other fitting land for this deck');
+  });
+
+  // E1147: with a fitting land left out that fits the budget, the slot went to a
+  // basic for another reason; the build's land prices name it.
+  it('names the pricier land when a cheaper fitting one was left out', () => {
+    const deck = assemble(cleanCategories());
+    // The spend reached the budget, with $0.50 left: room for the $0.30 land.
+    const spend = Object.values(deck.categories)
+      .flat()
+      .reduce((n, c) => n + (parseFloat(getCardPrice(c, 'USD') ?? '') || 0), 0);
+    const m = computeTargetMisses(
+      deck,
+      context({
+        customization: customization({ nonBasicLandCount: 8, deckBudget: spend + 0.5 }),
+      }),
+      {
+        landFacts: {
+          cheapestLeftOut: 0.3,
+          pricierLand: { name: "Karn's Bastion", price: 0.9 },
+        },
+      }
+    );
+    expect(miss(m, 'nonbasic')?.cause).toBe(
+      "the land budget went to pricier lands such as Karn's Bastion ($0.90)"
+    );
   });
 
   it('blames a price limit only when one was set', () => {

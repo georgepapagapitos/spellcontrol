@@ -1450,11 +1450,15 @@ describe('applyBudgetConvergence land stage (E1044)', () => {
       spellText = '',
       colors = ['B', 'G'],
       landInclusion,
+      spares,
+      pinned = [],
     }: {
       withBasics?: boolean;
       spellText?: string;
       colors?: string[];
       landInclusion?: number;
+      spares?: ScryfallCard[];
+      pinned?: string[];
     } = {}
   ) => {
     const state = makeState({
@@ -1489,8 +1493,15 @@ describe('applyBudgetConvergence land stage (E1044)', () => {
       baseCtx({
         lastResort: true,
         deckBudget,
-        mustIncludeNames: new Set(['pricey card', 'mid card', 'cheap card', 'free card']),
+        mustIncludeNames: new Set([
+          'pricey card',
+          'mid card',
+          'cheap card',
+          'free card',
+          ...pinned,
+        ]),
         getBasicLand: withBasics ? async (n: string) => basics.get(n) ?? null : undefined,
+        landSpares: spares,
       })
     );
     return { state, result };
@@ -1513,12 +1524,14 @@ describe('applyBudgetConvergence land stage (E1044)', () => {
     expect(result.residualReason).toBeUndefined();
   });
 
-  it('keeps a utility land and a land doing the deck plan', async () => {
+  // E1147: they go only for the same-role stages' full saving ($0.50 here), never
+  // for the value cut's pennies.
+  it('keeps a utility land and a land doing the deck plan for a saving under the step', async () => {
     const lands = [
-      land('Reliquary Tower', '0.80', ['C'], 'You have no maximum hand size.\n{T}: Add {C}.'),
+      land('Reliquary Tower', '0.50', ['C'], 'You have no maximum hand size.\n{T}: Add {C}.'),
       land(
         'Strip Mine',
-        '0.90',
+        '0.54',
         ['C'],
         '{T}: Add {C}.\n{T}, Sacrifice this land: Destroy target land.'
       ),
@@ -1530,17 +1543,17 @@ describe('applyBudgetConvergence land stage (E1044)', () => {
     expect(result.residualReason).toBeDefined();
   });
 
-  it('keeps the lands that reach three colors in a three-color deck', async () => {
+  it('keeps the lands that reach three colors in a three-color deck for a saving under the step', async () => {
     const lands = [
       land(
         'Command Tower',
-        '0.60',
+        '0.54',
         ['B', 'G', 'U'],
         "{T}: Add one mana of any color in your commander's color identity."
       ),
       land(
         'Evolving Wilds',
-        '0.55',
+        '0.50',
         [],
         '{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.'
       ),
@@ -1552,24 +1565,165 @@ describe('applyBudgetConvergence land stage (E1044)', () => {
     expect(state.categories.lands.map((l) => l.name)).toContain('Evolving Wilds');
   });
 
-  it('never takes a cycling land, a staple land, or a nonbasic in a one-color deck', async () => {
+  it('never takes a cycling land, a staple land, or a nonbasic in a one-color deck for a saving under the step', async () => {
     const cycler = land(
       'Forgotten Grove',
-      '0.70',
+      '0.54',
       ['B', 'G'],
       '{T}: Add {B} or {G}.\nCycling {G} ({G}, Discard this card: Draw a card.)'
     );
-    const staple = dual('Woodland Cemetery', '0.61');
+    const staple = dual('Woodland Cemetery', '0.54');
     const lands = [cycler, staple, dual('Twilight Mire', '0.40')];
     const { state } = await run(lands, 47.5);
     // The staple's inclusion comes from the commander's EDHREC land list.
     expect(state.categories.lands.map((l) => l.name)).toContain('Forgotten Grove');
     const withStaple = await run([staple], 47.5, { landInclusion: 54 });
     expect(withStaple.state.categories.lands.map((l) => l.name)).toEqual(['Woodland Cemetery']);
-    const mono = await run([land('Castle Embereth', '0.60', ['G'], '{T}: Add {G}.')], 47.5, {
+    const mono = await run([land('Castle Embereth', '0.54', ['G'], '{T}: Add {G}.')], 47.5, {
       colors: ['G'],
     });
     expect(mono.result.repairs).toEqual([]);
+  });
+
+  // E1147: Atraxa $100 stayed over budget with a $51.93 Urborg and a $43 Nykthos
+  // seated, and the note said no cheaper alternative was left.
+  const urborg = () =>
+    land(
+      'Urborg, Tomb of Yawgmoth',
+      '51.93',
+      ['B'],
+      'Each land is a Swamp in addition to its other land types.'
+    );
+  const nykthos = () =>
+    land(
+      'Nykthos, Shrine to Nyx',
+      '43.00',
+      ['C'],
+      '{T}: Add {C}.\n{2}, {T}: Choose a color. Add an amount of mana of that color equal to your devotion to that color.'
+    );
+
+  it('swaps a pricey land the deck plays for more than its colors for a cheaper fixing land left out', async () => {
+    const { state, result } = await run([urborg()], 60, {
+      spares: [dual('Woodland Cemetery', '0.61')],
+    });
+    expect(result.repairs).toEqual([
+      {
+        cut: 'Urborg, Tomb of Yawgmoth',
+        added: 'Woodland Cemetery',
+        reason: 'Saves $51.32: a cheaper fixing land, to fit your budget.',
+      },
+    ]);
+    expect(state.categories.lands.map((l) => l.name)).toEqual(['Woodland Cemetery']);
+    expect(result.finalTotal).toBeLessThanOrEqual(60);
+    expect(result.residualReason).toBeUndefined();
+  });
+
+  it('takes a basic of its color when no fitting land left out is cheaper', async () => {
+    const { state, result } = await run([urborg()], 60);
+    expect(result.repairs).toEqual([
+      {
+        cut: 'Urborg, Tomb of Yawgmoth',
+        added: 'Swamp',
+        reason: 'Saves $51.88: a basic in place of a pricier land, to fit your budget.',
+      },
+    ]);
+    expect(state.categories.lands.map((l) => l.name)).toEqual(['Swamp']);
+  });
+
+  it('cuts the least play per dollar first and stops once under', async () => {
+    // $141.93 against $100: either land alone brings it under; Urborg has the
+    // least play per dollar of the two.
+    const { state, result } = await run([nykthos(), urborg()], 100);
+    expect(result.repairs.map((r) => r.cut)).toEqual(['Urborg, Tomb of Yawgmoth']);
+    expect(state.categories.lands.map((l) => l.name)).toContain('Nykthos, Shrine to Nyx');
+  });
+
+  it('never cuts a must-include land, and then says every card left is protected', async () => {
+    const { state, result } = await run([urborg()], 60, { pinned: ['urborg, tomb of yawgmoth'] });
+    expect(state.categories.lands.map((l) => l.name)).toEqual(['Urborg, Tomb of Yawgmoth']);
+    expect(result.residualReason).toBe(
+      'every remaining card is protected or has no cheaper equivalent'
+    );
+  });
+
+  it('names a land a cheaper one could still replace past the land swap limit', async () => {
+    const lands = Array.from({ length: 10 }, (_, i) => dual(`Dual ${i + 1}`, '5.00'));
+    // $97 against $48: every land swap saves $4.95, the eight allowed leave it over.
+    const { state, result } = await run(lands, 48);
+    expect(result.repairs).toHaveLength(8);
+    expect(result.residualReason).toBe(
+      'Dual 9 ($5.00) and 1 more land could still go for a cheaper land, past the limit of 8 land swaps'
+    );
+    expect(state.categories.lands.map((l) => l.name)).toContain('Dual 9');
+  });
+
+  // E1147, the generator's two budget calls on a plain Atraxa $100 build: the
+  // same-role stages, then the last resort after the search. Two spells with no
+  // cheaper card on the page, a $51.93 Urborg and a $43 Nykthos seated, seven
+  // fitting duals at $0.26-0.61 left out. On main the deck stayed over budget
+  // and the note said no cheaper alternative was left for the remaining cards.
+  it('Atraxa $100: a pricey land goes for a cheaper dual and the build comes in under budget', async () => {
+    const colors = ['W', 'U', 'B', 'G'];
+    const twoColor = (name: string, price: string, pair: string[]) =>
+      land(name, price, pair, `{T}: Add {${pair[0]}} or {${pair[1]}}.`);
+    const spares = [
+      twoColor('Morphic Pool', '0.61', ['U', 'B']),
+      twoColor('Sunken Hollow', '0.45', ['U', 'B']),
+      twoColor('Choked Estuary', '0.40', ['U', 'B']),
+      twoColor('Llanowar Wastes', '0.33', ['B', 'G']),
+      twoColor('Caves of Koilos', '0.30', ['W', 'B']),
+      twoColor('Yavimaya Coast', '0.28', ['G', 'U']),
+      twoColor('Adarkar Wastes', '0.26', ['W', 'U']),
+    ];
+    const lands = [
+      urborg(),
+      nykthos(),
+      ...['Swamp', 'Forest', 'Island', 'Plains'].map((n, i) => basic(n, ['B', 'G', 'U', 'W'][i])),
+    ];
+    const state = makeState({
+      context: { ...makeState().context, colorIdentity: colors },
+      usedNames: new Set(['Spell A', 'Spell B', ...lands.map((l) => l.name)]),
+      categories: {
+        ...makeState().categories,
+        lands,
+        synergy: [
+          scryfallCard('Spell A', '20', { mana_cost: '{B}{G}' }),
+          scryfallCard('Spell B', '15', { mana_cost: '{W}{U}' }),
+        ],
+      },
+      edhrecData: {
+        cardlists: {
+          // A page whose other cards cost more than these spells save.
+          allNonLand: [edhrecCard('Spell A', 30), edhrecCard('Spell B', 30)],
+          lands: [
+            edhrecCard('Urborg, Tomb of Yawgmoth', 31),
+            edhrecCard('Nykthos, Shrine to Nyx', 9),
+          ],
+        },
+      } as unknown as GenerationState['edhrecData'],
+    });
+    const basics = new Map(
+      lands.filter((l) => l.type_line.startsWith('Basic')).map((l) => [l.name, l])
+    );
+    const ctx = baseCtx({
+      deckBudget: 100,
+      getBasicLand: async (n: string) => basics.get(n) ?? null,
+      landSpares: spares,
+    });
+    const first = await convergeBudget(state, ctx);
+    const tally = await runBudgetLastResort(state, ctx, {
+      detectedCombos: undefined,
+      budgetRepairs: first.repairs,
+      budgetConvergedSwaps: first.applied,
+      budgetResidualReason: first.residualReason,
+      lastResortSwaps: 0,
+    });
+    expect(totalOf(state)).toBeLessThanOrEqual(100);
+    expect(tally.budgetResidualReason).toBeUndefined();
+    // Nykthos (9% of decks, $43) is the least play per dollar; one swap fits.
+    expect(tally.budgetRepairs.map((r) => [r.cut, r.added])).toEqual([
+      ['Nykthos, Shrine to Nyx', 'Morphic Pool'],
+    ]);
   });
 
   it('does not run without a basic-land resolver', async () => {

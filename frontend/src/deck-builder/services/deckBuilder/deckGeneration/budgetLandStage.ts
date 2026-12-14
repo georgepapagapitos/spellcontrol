@@ -1,19 +1,24 @@
 // Stage 5 of budget convergence (E1044), moved out of phaseBudgetConverge.ts
 // as it stood. Still over once every spell swap is spent. E561 holds up to a
 // fifth of the budget for nonbasic lands, so a $25 deck can end $1-2 over while
-// carrying $2-5 of them. As a last resort a land that only fixes mana leaves for
-// a basic of the color the deck's spells need most per source, priciest first.
-// A land doing the deck's plan (Strip Mine in Zo-Zu), a utility land, a staple
+// carrying $2-5 of them. As a last resort a nonbasic land leaves for a cheaper
+// one: an unpicked fixing land that makes its colors (the land pass's spares),
+// else a basic of the color the deck's spells need most per source. The lands
+// go in value order, least play per dollar first, like the spell value cut.
+// A land that only fixes mana goes first, for the value cut's small saving. A
+// land doing the deck's plan (Strip Mine in Zo-Zu), a utility land, a staple
 // land (40%+, Command Tower, the typed duals), a wide fixer in a 3+ color deck
-// and an owned land the budget ignores stay. In one color no nonbasic fixes
-// anything, so only a fetch for a basic goes there. During a take (E1116) a land
-// it keeps may go too, after the lands new to it and the last build's others.
+// and any nonbasic in one color go after, and only for the same-role stages'
+// full saving: E1147's Atraxa $100 kept a $52 Urborg and a $43 Nykthos over
+// budget because this stage could never reach them. A must-include and an
+// owned land the budget ignores never go. During a take (E1116) a land it
+// keeps may go too, after the lands new to it and the last build's others.
 import type { CoherenceRepair, ScryfallCard } from '@/deck-builder/types';
 import type { GenerationState } from './state';
 import type { BudgetConvergeContext } from './phaseBudgetConverge';
 import { takeCutOrder } from './takeBudgetOrder';
 import { isUtilityLand as isTaggedUtilityLand } from '@/deck-builder/services/tagger/client';
-import { exceedsBudget } from '../deckFilters';
+import { exceedsBudget, isOwnedBudgetExempt } from '../deckFilters';
 import { parsePrice } from '../costAnalyzer';
 import { getCardPrice } from '@/deck-builder/services/scryfall/client';
 import { STAPLE_INCLUSION_BAR } from '../roleCapAllowance';
@@ -21,9 +26,10 @@ import { isBasicLandName } from '@/lib/collection/allocations';
 import { producedManaColors } from '@/lib/deck-analysis/mana-sources';
 import { isUtilityLand } from '../landUpgrades';
 import { planJobServed, readDeckLandPlan } from '../landPlan';
+import { tappedKind } from '../landPower';
 
-/** At most this many nonbasics leave for basics (E1044): the last resort is
- *  a few lands, never the whole manabase. */
+/** At most this many nonbasics leave for cheaper lands (E1044): the last
+ *  resort is a few lands, never the whole manabase. */
 export const MAX_LAND_CUTS = 8;
 
 const BASIC_BY_COLOR: Record<string, string> = {
@@ -34,21 +40,35 @@ const BASIC_BY_COLOR: Record<string, string> = {
   G: 'Forest',
 };
 
+const TEMPO_RANK = { untapped: 0, conditional: 0, tapped: 1 } as const;
+
+export interface LandStageResult {
+  saved: number;
+  repairs: CoherenceRepair[];
+  /** Lands still seated that a cheaper land could have replaced for the
+   *  stage's saving (the cut cap stopped it, or it was asked not to cut),
+   *  value order: what a residual note may name instead of "no cheaper
+   *  alternative". */
+  left: Array<{ name: string; price: number }>;
+}
+
 export async function runLandStage(
   state: GenerationState,
   ctx: BudgetConvergeContext,
   stage: {
     total: number;
+    /** The saving a land that only fixes mana leaves for (the value cut's floor). */
     minSavings: number;
+    /** The saving any other land leaves for (the same-role stages' floor). */
+    guardedMinSavings: number;
     /** How many lands this call may still cut (a take's passes share MAX_LAND_CUTS). */
     maxCuts?: number;
     commanders: ScryfallCard[];
     isBudgetExempt: (card: ScryfallCard) => boolean;
   }
-): Promise<{ saved: number; repairs: CoherenceRepair[] }> {
+): Promise<LandStageResult> {
   const repairs: CoherenceRepair[] = [];
   let total = stage.total;
-  if (!ctx.getBasicLand) return { saved: 0, repairs };
   const { rank, tiers } = takeCutOrder(state);
   const nonLands = (): ScryfallCard[] =>
     Object.entries(state.categories)
@@ -63,9 +83,11 @@ export async function runLandStage(
     );
   const sourcesOf = (color: string) =>
     state.categories.lands.filter((l) => producedManaColors(l, identity).includes(color)).length;
+  const madeColors = (l: ScryfallCard) =>
+    producedManaColors(l, identity).filter((c) => identity.has(c));
   const basicFor = (land: ScryfallCard): string => {
     if (identity.size === 0) return 'Wastes';
-    const made = producedManaColors(land, identity).filter((c) => identity.has(c));
+    const made = madeColors(land);
     const colors = made.length > 0 ? made : [...identity];
     // The color whose spells have the fewest sources per pip.
     return BASIC_BY_COLOR[
@@ -81,11 +103,11 @@ export async function runLandStage(
   // Ancestry and Evolving Wilds for basics in this stage's first run.
   const isWideFixer = (l: ScryfallCard): boolean =>
     identity.size >= 3 &&
-    (producedManaColors(l, identity).filter((c) => identity.has(c)).length >= 3 ||
-      /\bsearch your library for\b/i.test(l.oracle_text ?? ''));
+    (madeColors(l).length >= 3 || /\bsearch your library for\b/i.test(l.oracle_text ?? ''));
   const landInclusion = new Map(
     (state.edhrecData?.cardlists.lands ?? []).map((c) => [c.name, c.inclusion])
   );
+  const inclusionOf = (l: ScryfallCard) => landInclusion.get(l.name) ?? 0;
   // A land that only makes the deck's colors (two or more of them), or a
   // fetch for a basic. Anything else it does (cycling, a Scion, a card, the
   // monarch) makes it a utility land: the first gate found Spawning Bed,
@@ -95,46 +117,109 @@ export async function runLandStage(
     const text = (l.oracle_text ?? '').toLowerCase();
     if (/\bsearch your library for a basic land\b/.test(text)) return true;
     if (/cycling|\bsacrifice\b|\bdraw\b|\bcreate\b/.test(text)) return false;
-    return producedManaColors(l, identity).filter((c) => identity.has(c)).length >= 2;
+    return madeColors(l).length >= 2;
   };
+  // The lands the deck plays for more than their colors: they leave only for a
+  // real saving, never for pennies.
+  const isGuarded = (l: ScryfallCard): boolean =>
+    !onlyFixes(l) ||
+    inclusionOf(l) >= STAPLE_INCLUSION_BAR ||
+    isWideFixer(l) ||
+    !!planJobServed(l, plan);
+  const priceOf = (c: ScryfallCard): number | null =>
+    isOwnedBudgetExempt(c.name, state.context.collectionNames, ctx.ignoreOwnedBudget)
+      ? 0
+      : parsePrice(getCardPrice(c, ctx.currency));
+  const floorOf = (l: ScryfallCard) => (isGuarded(l) ? stage.guardedMinSavings : stage.minSavings);
+  const seated = () =>
+    new Set(
+      Object.values(state.categories)
+        .flat()
+        .map((c) => c.name)
+    );
+
+  // A cheaper land in its place: an unpicked fixing land that makes a color the
+  // cut one made (any of the deck's colors for one that made none), not slower
+  // when one like that exists; else the basic the spells need most.
+  const replacementFor = async (
+    land: ScryfallCard,
+    price: number
+  ): Promise<{ card: ScryfallCard; savings: number; basic: boolean } | null> => {
+    const floor = floorOf(land);
+    const made = madeColors(land);
+    const inDeck = seated();
+    const fits = (s: ScryfallCard) => {
+      const p = priceOf(s);
+      return (
+        p != null &&
+        price - p >= floor &&
+        !inDeck.has(s.name) &&
+        !state.usedNames.has(s.name) &&
+        !state.gameChangerNames.has(s.name) &&
+        !ctx.isSaltBlocked?.(s.name) &&
+        (made.length === 0 || madeColors(s).some((c) => made.includes(c)))
+      );
+    };
+    const spares = ctx.landSpares ?? [];
+    const spare =
+      spares.find((s) => fits(s) && TEMPO_RANK[tappedKind(s)] <= TEMPO_RANK[tappedKind(land)]) ??
+      spares.find(fits);
+    if (spare) return { card: spare, savings: price - (priceOf(spare) ?? 0), basic: false };
+    const basic = await ctx.getBasicLand?.(basicFor(land));
+    if (!basic) return null;
+    const savings = price - (parsePrice(getCardPrice(basic, ctx.currency)) ?? 0);
+    return savings >= floor ? { card: basic, savings, basic: true } : null;
+  };
+
   const cuttableLands = state.categories.lands
     .filter(
       (l) =>
-        onlyFixes(l) &&
-        (landInclusion.get(l.name) ?? 0) < STAPLE_INCLUSION_BAR &&
-        !isWideFixer(l) &&
         !isBasicLandName(l.name) &&
-        !planJobServed(l, plan) &&
         !stage.isBudgetExempt(l) &&
         (!l.isMustInclude || rank(l) === 2) &&
         rank(l) < tiers.length && // a take's kept land only once its kept cards may go
         !ctx.mustIncludeNames.has(l.name.toLowerCase())
     )
     .map((l) => ({ land: l, price: parsePrice(getCardPrice(l, ctx.currency)) ?? 0 }))
-    .sort((a, b) => rank(a.land) - rank(b.land) || b.price - a.price);
+    .filter((c) => c.price > 0)
+    // Least play per dollar first, like the spell value cut; the lands that
+    // only fix mana before the ones the deck plays for more.
+    .sort(
+      (a, b) =>
+        rank(a.land) - rank(b.land) ||
+        Number(isGuarded(a.land)) - Number(isGuarded(b.land)) ||
+        inclusionOf(a.land) / a.price - inclusionOf(b.land) / b.price ||
+        b.price - a.price
+    );
+  const maxCuts = stage.maxCuts ?? MAX_LAND_CUTS;
+  const sym = ctx.currency === 'EUR' ? '€' : '$';
   let landCuts = 0;
+  const left: LandStageResult['left'] = [];
   for (const { land, price } of cuttableLands) {
-    if (!exceedsBudget(total, ctx.deckBudget) || landCuts >= (stage.maxCuts ?? MAX_LAND_CUTS))
-      break;
-    const basicName = basicFor(land);
-    const basic = await ctx.getBasicLand(basicName);
-    if (!basic) continue;
-    const savings = price - (parsePrice(getCardPrice(basic, ctx.currency)) ?? 0);
-    if (savings < stage.minSavings && tiers.length === 1) break; // sorted: none later saves more
-    if (savings < stage.minSavings) continue; // a take's: a later tier's land may
+    if (!exceedsBudget(total, ctx.deckBudget)) break;
+    const swap = await replacementFor(land, price);
+    if (!swap) continue;
+    if (landCuts >= maxCuts) {
+      left.push({ name: land.name, price });
+      continue;
+    }
     const idx = state.categories.lands.indexOf(land);
-    state.categories.lands[idx] = { ...basic };
+    state.categories.lands[idx] = swap.basic ? { ...swap.card } : swap.card;
     state.usedNames.delete(land.name);
-    state.usedNames.add(basic.name);
-    total -= savings;
-    if (ctx.budgetTracker) ctx.budgetTracker.remainingBudget += savings;
+    state.usedNames.add(swap.card.name);
+    total -= swap.savings;
+    if (ctx.budgetTracker) ctx.budgetTracker.remainingBudget += swap.savings;
     landCuts++;
-    const sym = ctx.currency === 'EUR' ? '€' : '$';
+    const saves = `Saves ${sym}${swap.savings.toFixed(2)}`;
     repairs.push({
       cut: land.name,
-      added: basicName,
-      reason: `Saves ${sym}${savings.toFixed(2)}: a basic for a land that only fixes mana, to fit your budget.`,
+      added: swap.card.name,
+      reason: !swap.basic
+        ? `${saves}: a cheaper fixing land, to fit your budget.`
+        : onlyFixes(land)
+          ? `${saves}: a basic for a land that only fixes mana, to fit your budget.`
+          : `${saves}: a basic in place of a pricier land, to fit your budget.`,
     });
   }
-  return { saved: stage.total - total, repairs };
+  return { saved: stage.total - total, repairs, left };
 }

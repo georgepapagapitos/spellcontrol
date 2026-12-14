@@ -229,8 +229,11 @@ export interface BudgetConvergeContext {
    *  attempted (e.g. tests that don't care, or a null-deckBudget path where
    *  this phase never runs at all). */
   /** Resolves a basic land by name for the land stage (E1044); mirrors
-   *  phaseCoherenceRepair's DI. Omitted, the land stage never runs. */
+   *  phaseCoherenceRepair's DI. Omitted, the land stage cuts only to a spare. */
   getBasicLand?: (name: string) => Promise<ScryfallCard | null>;
+  /** E1147: the fixing nonbasics the land pass cleared but did not seat, best
+   *  first (generateLands' spares): the land stage's cheaper nonbasic. */
+  landSpares?: readonly ScryfallCard[];
   fetchBudgetPool?: () => Promise<{
     pool: EDHRECCard[];
     scryfallMap: Map<string, ScryfallCard>;
@@ -900,13 +903,17 @@ export async function applyBudgetConvergence(
     runRounds(valueCuttable(true), 'value');
   }
 
-  // Stage 5 (E1044): still over once every spell swap is spent, a land that
-  // only fixes mana leaves for a basic (budgetLandStage.ts).
-  if (ctx.lastResort && exceedsBudget(total, ctx.deckBudget) && ctx.getBasicLand) {
+  // Stage 5 (E1044): still over once every spell swap is spent, a nonbasic land
+  // leaves for a cheaper one (budgetLandStage.ts). Outside the last resort the
+  // stage cuts nothing and only lists the lands a cheaper one could replace, so
+  // the residual note below never says no cheaper card was left while one was.
+  let landsLeft: Array<{ name: string; price: number }> = [];
+  if (exceedsBudget(total, ctx.deckBudget)) {
     const lands = await runLandStage(state, ctx, {
       total,
       minSavings: VALUE_CUT_MIN_SAVINGS,
-      maxCuts: MAX_LAND_CUTS - spent.lands,
+      guardedMinSavings: MIN_SAVINGS,
+      maxCuts: ctx.lastResort ? MAX_LAND_CUTS - spent.lands : 0,
       commanders,
       isBudgetExempt,
     });
@@ -914,6 +921,7 @@ export async function applyBudgetConvergence(
     applied += lands.repairs.length;
     spent.lands += lands.repairs.length;
     repairs.push(...lands.repairs);
+    landsLeft = lands.left;
   }
 
   // Recompute fresh rather than trusting the incrementally-decremented `total`
@@ -946,8 +954,14 @@ export async function applyBudgetConvergence(
     const p = parsePrice(getCardPrice(c, ctx.currency));
     return p != null && p > 0;
   });
-  const baseResidualReason =
-    remainingUnprotectedPriced.length === 0
+  // E1147: the lands count too. A cheaper land could still replace one only
+  // when the land cut cap stopped the stage (or it was not the last resort), and
+  // then the note names that land instead of claiming nothing cheaper was left.
+  const sym = ctx.currency === 'EUR' ? '€' : '$';
+  const landLeft = landsLeft[0];
+  const baseResidualReason = landLeft
+    ? `${landLeft.name} (${sym}${landLeft.price.toFixed(2)})${landsLeft.length > 1 ? ` and ${landsLeft.length - 1} more ${landsLeft.length === 2 ? 'land' : 'lands'}` : ''} could still go for a cheaper land${ctx.lastResort ? `, past the limit of ${MAX_LAND_CUTS} land swaps` : ''}`
+    : remainingUnprotectedPriced.length === 0
       ? 'every remaining card is protected or has no cheaper equivalent'
       : 'no cheaper alternative for the remaining cards';
   // Flag rather than silently understate: a must-include with no price data
