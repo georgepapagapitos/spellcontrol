@@ -158,6 +158,16 @@ jobs:
       - name: Check no workflow uses pull_request_target
         run: node scripts/check-no-pull-request-target.mjs
 
+      # actionlint checks every workflow the way GitHub parses it: expression
+      # syntax, which contexts each key may use, action inputs, and shellcheck
+      # over every run: script. GitHub only reports a parse error when the file
+      # is triggered, so a broken scheduled or dispatch-only workflow merged
+      # green (#3325 put `runner.temp` in a job-level env and could not be
+      # dispatched). The image is pinned by digest in the root package.json;
+      # `npm run lint:workflows` runs the same check locally (needs Docker).
+      - name: Lint workflows (actionlint)
+        run: npm run lint:workflows
+
       # A PR that deletes a test file must account for it in a `## Deleted tests`
       # section of its body (E1115, after #3210). This job is already a required
       # check ("shared packages — registration"), so the gate blocks merges from
