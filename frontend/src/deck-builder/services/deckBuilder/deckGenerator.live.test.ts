@@ -67,6 +67,7 @@ import {
   formatViolations,
   hardViolations,
   normalizeCardName,
+  type InvariantCheck,
   type InvariantViolation,
 } from './deckInvariants';
 import { frontFaceName } from '@/lib/cards/card-text';
@@ -75,6 +76,8 @@ import { loadThemePages } from './deckGeneration/themeFidelityData';
 import { choosesColorBeforeGame, withChosenColor } from '@/deck-builder/lib/partnerUtils';
 import { liveSearchBudgetMs } from './liveGenSearch';
 import { parsePerturbation, perturbEdhrecBody, takeListOf } from './liveGenPerturb';
+import { ReplayMisses, httpCacheMode } from './liveGenHttpCache';
+import { appGateViolations } from './deckGenerator.matrixSupport.test-matrix';
 import { freezeCards, nameOnlyIdentifiers, thawCards } from './liveGenFrozenCards';
 import { readPhaseTrace, resetPhaseTrace } from './liveGenPhaseTrace';
 
@@ -228,6 +231,34 @@ const OUT_DIR = process.env.LIVE_GEN_OUTDIR ?? join(tmpdir(), 'spellcontrol-live
 // which the same-hour detached-main baseline only approximates. Unset (the
 // default) keeps every fetch live, exactly as before.
 const HTTP_CACHE_DIR = process.env.LIVE_GEN_HTTP_CACHE;
+// LIVE_GEN_HTTP_CACHE_MODE=replay: a cache miss fails the row with its URL
+// instead of going to the network, so a replayed panel is provably the
+// recorded one. record (the default) is the behavior above.
+const HTTP_CACHE_MODE = httpCacheMode(process.env.LIVE_GEN_HTTP_CACHE_MODE);
+if (HTTP_CACHE_MODE === 'replay' && !HTTP_CACHE_DIR) {
+  throw new Error('LIVE_GEN_HTTP_CACHE_MODE=replay needs LIVE_GEN_HTTP_CACHE=<dir>');
+}
+const REPLAY_MISSES = new ReplayMisses();
+
+// Checks still BASELINING in the live panel: recorded in summary.json and
+// printed with the rest, but left out of the LIVE_GEN_STRICT verdict, so the
+// nightly fails on exactly what it failed on before they existed. The stress
+// matrix (E1141) added them; each graduates to strict, by deletion from this
+// list, after a clean live run of the 100-row stress panel shows what it finds
+// there and those findings are fixed or pinned.
+const BASELINING_CHECKS: ReadonlySet<InvariantCheck> = new Set<InvariantCheck>([
+  'locked',
+  'build-around-seeds',
+  'budget-band',
+  'budget-note',
+  'budget-strict',
+  'land-range',
+  'bracket-signals',
+  'bracket-estimate',
+  'color-sources',
+  'report-consistency',
+  'app-gate',
+]);
 
 // E1057: LIVE_GEN_EDHREC=network|503 makes every EDHREC request fail (a dead
 // network, or a 503 with no route header) so a panel measures what generation
@@ -521,6 +552,7 @@ beforeAll(async () => {
         })
       );
     }
+    if (HTTP_CACHE_MODE === 'replay') REPLAY_MISSES.miss(url);
     const res = await realFetch(input, { ...init, headers });
     // Only definitive answers are cached: a 404 ("no such card/page") is as
     // stable as a 200, but a 429/5xx is weather and must be retried live.
@@ -1071,6 +1103,7 @@ describe.skipIf(!process.env.LIVE_GEN)('deckGenerator LIVE eval', () => {
       const entry: SummaryEntry = { slug, commander: spec.commanderName, variant: spec.variant };
       const t0 = Date.now();
       let deckViolations: InvariantViolation[] = [];
+      REPLAY_MISSES.take();
       try {
         clearGenerationCache();
         resetScryfallStats();
@@ -1227,13 +1260,17 @@ describe.skipIf(!process.env.LIVE_GEN)('deckGenerator LIVE eval', () => {
               : undefined,
           withAverageDeck: true,
         });
-        deckViolations = checkDeckInvariants(deck, {
-          ...ctx,
-          themePages,
-          askedForNames: ctx.optimizeDeckCards,
-          nameResolutions: [...NAME_RESOLUTIONS.values()],
-          requestedNames: await requestedPoolNames(spec, commander, partnerCommander, custom),
-        });
+        deckViolations = [
+          ...checkDeckInvariants(deck, {
+            ...ctx,
+            themePages,
+            askedForNames: ctx.optimizeDeckCards,
+            nameResolutions: [...NAME_RESOLUTIONS.values()],
+            requestedNames: await requestedPoolNames(spec, commander, partnerCommander, custom),
+          }),
+          // The save gate the app runs on a generated deck: one it would refuse is HARD.
+          ...appGateViolations(deck, custom),
+        ];
 
         // Every string field on the deck whose key ends in "Note" — dynamic
         // so a newly added disclosure automatically shows up in future scans
@@ -1362,6 +1399,7 @@ describe.skipIf(!process.env.LIVE_GEN)('deckGenerator LIVE eval', () => {
         );
         const violations = [
           ...deckViolations,
+          ...REPLAY_MISSES.take(),
           ...checkGenerationOutcome({
             error: entry.error,
             generationSeconds: entry.generationSeconds,
@@ -1420,8 +1458,21 @@ describe.skipIf(!process.env.LIVE_GEN)('deckGenerator LIVE eval', () => {
       }
     }
     const hardLines = summaries.flatMap((s) =>
-      hardViolations(s.violations ?? []).map((x) => `${s.slug}: ${x.check}: ${x.detail}`)
+      hardViolations(s.violations ?? [])
+        .filter((x) => !BASELINING_CHECKS.has(x.check))
+        .map((x) => `${s.slug}: ${x.check}: ${x.detail}`)
     );
+    const baselining = summaries.flatMap((s) =>
+      hardViolations(s.violations ?? [])
+        .filter((x) => BASELINING_CHECKS.has(x.check))
+        .map((x) => `${s.slug}: ${x.check}: ${x.detail}`)
+    );
+    if (baselining.length > 0) {
+      console.log(
+        `[deckGen-live] BASELINING (not in the strict verdict): ${baselining.length} HARD\n` +
+          baselining.join('\n')
+      );
+    }
     console.log(
       `[deckGen-live] INVARIANTS over ${summaries.length} decks: ` +
         `${hardLines.length} HARD, ` +

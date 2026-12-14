@@ -15,10 +15,12 @@
 // the two shards without one finished 100s before the rest. As one file it
 // took about two minutes locally and five and a half in CI, and since CI
 // shards by file it set the length of the whole run.
-// The mocks below still apply: vi.mock is hoisted within this module, above
-// its own imports of the mocked clients. Run one part with
+// The client mocks live in __fixtures__/settings-mocks.ts, imported first so
+// they register before any client loads. Run one part with
 // `npm test -- settings.part-1`, or all of them with
-// `npm test -- deckGenerator.settings`.
+// `npm test -- deckGenerator.settings`. The pairwise array over the same
+// universe is deckGenerator.pairwise.test-matrix.ts.
+import './__fixtures__/settings-mocks';
 import { describe, it, expect, vi } from 'vitest';
 import type {
   ScryfallCard,
@@ -29,7 +31,6 @@ import type {
 import type { GenerationContext } from './deckGeneration/state';
 import {
   COMMANDER,
-  FOREST,
   GC_NAMES,
   PARTNER,
   PDH_POOL,
@@ -45,88 +46,16 @@ import {
   realCard,
   withPartner,
 } from './__fixtures__/settings-universe';
-
-// ---- Module mocks -----------------------------------------------------------
-
-vi.mock('@/deck-builder/services/edhrec/client', async (orig) => ({
-  ...(await orig<typeof import('@/deck-builder/services/edhrec/client')>()),
-  fetchCommanderData: vi.fn(async () => edhrecData()),
-  fetchCommanderThemeData: vi.fn(async () => edhrecData()),
-  fetchPartnerCommanderData: vi.fn(async () => edhrecData()),
-  fetchPartnerThemeData: vi.fn(async () => edhrecData()),
-  fetchCommanderCombos: vi.fn(async () => []),
-  fetchCommanderCombosRaw: vi.fn(async () => []),
-  fetchSaltIndex: vi.fn(async () => new Map()),
-  fetchAverageDeckMultiCopies: vi.fn(async () => null),
-  fetchCardLiftPool: vi.fn(async () => []),
-  fetchTagPageData: vi.fn(async () => null),
-}));
-
-vi.mock('@/deck-builder/services/scryfall/client', async (orig) => {
-  const actual = await orig<typeof import('@/deck-builder/services/scryfall/client')>();
-  return {
-    ...actual,
-    searchCards: vi.fn(async () => ({ data: [] })),
-    getCardByName: vi.fn(async (name: string) => POOL.scMap.get(name) ?? FOREST),
-    getCardsByNames: vi.fn(async (names: string[]) => {
-      const m = new Map<string, ScryfallCard>();
-      for (const n of names) {
-        const c = POOL.scMap.get(n);
-        if (c) m.set(n, c);
-      }
-      return m;
-    }),
-    prefetchBasicLands: vi.fn(async () => {}),
-    getCachedCard: vi.fn((name: string) => (name === 'Forest' ? FOREST : undefined)),
-    getGameChangerNames: vi.fn(async () => new Set<string>()),
-    upgradeCardPrintings: vi.fn(async () => {}),
-    fetchMultiCopyCardNames: vi.fn(async () => new Map()),
-  };
-});
-
-vi.mock('@/deck-builder/services/tagger/client', async (orig) => {
-  const actual = await orig<typeof import('@/deck-builder/services/tagger/client')>();
-  return {
-    ...actual,
-    loadTaggerData: vi.fn(async () => {}),
-    hasTaggerData: vi.fn(() => false),
-    getCardRole: vi.fn(() => null),
-    getCardSubtype: vi.fn(() => null),
-    // The real functions (no tagger data loaded here), as spies one case
-    // re-points to model a loaded tagger (E528).
-    validateCardRole: vi.fn(actual.validateCardRole),
-    getCardDrawSubtype: vi.fn(actual.getCardDrawSubtype),
-    isTapland: vi.fn(() => false),
-    isProtectionPiece: vi.fn(() => false),
-    isFreeInteraction: vi.fn(() => false),
-    isUntapProducer: vi.fn(() => false),
-    isBlinkProducer: vi.fn(() => false),
-    isExileProducer: vi.fn(() => false),
-    isExtraCombatPiece: vi.fn(() => false),
-    isOneSidedWipe: vi.fn(() => false),
-    isExtraTurn: vi.fn(() => false),
-    getWipeScope: vi.fn(() => ({
-      creatures: false,
-      artifacts: false,
-      enchantments: false,
-      planeswalkers: false,
-      all: false,
-    })),
-  };
-});
-
 import { generateDeck, clearGenerationCache } from './deckGenerator';
+import { checkDeckInvariants } from './deckInvariants';
 import {
-  checkDeckInvariants,
-  formatViolations,
-  hardViolations,
-  type InvariantCheck,
-} from './deckInvariants';
-import {
-  getCardPrice,
-  searchCards,
-  getGameChangerNames,
-} from '@/deck-builder/services/scryfall/client';
+  allCards,
+  assertInvariants,
+  expectDeckInvariants as expectPinned,
+  orphanPins,
+  type KnownFailures,
+} from './deckGenerator.matrixSupport.test-matrix';
+import { searchCards, getGameChangerNames } from '@/deck-builder/services/scryfall/client';
 import type { ScryfallSearchResponse } from '@/deck-builder/types';
 import { fetchCommanderData } from '@/deck-builder/services/edhrec/client';
 import {
@@ -141,124 +70,51 @@ function searchResult(data: ScryfallCard[]): ScryfallSearchResponse {
   return { object: 'list', total_cards: data.length, has_more: false, data };
 }
 
-// ---- Invariant checker ------------------------------------------------------
+// E508: the committed deck-invariant checker (deckInvariants.ts) and the app's
+// save gate run over every deck this matrix builds, so a setting leak fails CI
+// instead of waiting for a hand-run sweep. What fires on main today is pinned
+// here by case and finding key (__fixtures__/finding-key.ts), with the
+// evidence (matrixSupport.test-matrix.ts). Refresh with DECKGEN_MATRIX_RECORD.
+const OVER_RANGE =
+  'land-range: N lands, above the N-N range for a deckFormat N deck (plan N, out of range)';
 
-function allCards(deck: Awaited<ReturnType<typeof generateDeck>>): ScryfallCard[] {
-  return Object.values(deck.categories).flat();
-}
+const KNOWN_INVARIANT_FAILURES: KnownFailures = {
+  // Product question: an explicit land count outside the format range is
+  // seated as asked (plus 2). Nothing clamps it, and the customizer allows it.
+  'landCount/nonBasic 45/0 (all basics)': {
+    keys: [OVER_RANGE],
+    why: '45 asked, above the 32-42 range, and 47 seated: the clamp only floors the count',
+  },
+  'landCount 90 (huge)': {
+    keys: [OVER_RANGE],
+    why: '90 asked and 92 seated: no ceiling clamps an explicit land count to the range',
+  },
+  // Fixture artifact: the app never sends a 60-card deck with 37 lands.
+  'deckFormat 60 + mtgFormat brawl': {
+    keys: [OVER_RANGE],
+    why: 'the case keeps the fixture landCount 37 in a 60-card deck (range 19-27); the Brawl page stamps its own land counts',
+  },
+  // Product defect, being fixed in a separate PR: drop this pin when it lands.
+  'partnerCommander (union identity, 98 cards)': {
+    keys: [
+      "app-gate: Couldn't build a legal deck. Commander: N card short of the Commander size (N).",
+    ],
+    why: 'the save gate sizes every Commander deck at 99 and ignores the partner, so the app refuses the 98-card pair deck (deck-validation.ts validateGeneratedDeckUnderSize)',
+  },
+  // Fixture artifact: no surface sets this pair.
+  'deckFormat 40': {
+    keys: [
+      "app-gate: Couldn't build a legal deck. Commander: N cards short of the Commander size (N). (+N more)",
+    ],
+    why: 'a 40-card deck under mtgFormat commander: the gate reads the 99-card Commander config',
+  },
+};
 
-// Universal invariants, gated by whichever settings a case turns on.
-// mustIncludeCards bypass exceedsMaxPrice (confirmed by reading
-// deckGenerator.ts's must-include loop) but still respect
-// exceedsMaxRarity/exceedsCmcCap/notOnArena.
-function assertInvariants(
-  deck: Awaited<ReturnType<typeof generateDeck>>,
-  cz: Customization,
-  ctx: GenerationContext
-) {
-  const cards = allCards(deck);
-  const names = cards.map((c) => c.name);
-  const commanderCount = ctx.partnerCommander ? 2 : 1;
-  // deckGenerator.ts: format 99 is the "standard" 100-card-total sentinel
-  // (100 - commanders); any other format number is its literal total minus
-  // commanders (a 60-card Brawl deck really is 60 total, not 61).
-  const expectedTotal =
-    cz.deckFormat === 99 ? 100 - commanderCount : cz.deckFormat - commanderCount;
-
-  expect(cards.length).toBe(expectedTotal);
-  expect(deck.stats.totalCards).toBe(cards.length);
-  expect(Number.isFinite(deck.stats.averageCmc)).toBe(true);
-
-  const counts = new Map<string, number>();
-  for (const n of names) counts.set(n, (counts.get(n) ?? 0) + 1);
-  for (const [n, c] of counts) if (n !== 'Forest') expect(c).toBe(1);
-
-  expect(names).not.toContain(ctx.commander.name);
-  if (ctx.partnerCommander) expect(names).not.toContain(ctx.partnerCommander.name);
-
-  const deckIdentity = new Set(ctx.colorIdentity);
-  for (const c of cards) {
-    if (c.name === 'Forest') continue;
-    for (const ci of c.color_identity ?? []) expect(deckIdentity.has(ci)).toBe(true);
-  }
-
-  const banned = new Set([...(cz.bannedCards ?? []), ...(cz.tempBannedCards ?? [])]);
-  for (const bl of cz.banLists ?? []) if (bl.enabled) bl.cards.forEach((c) => banned.add(c));
-  for (const b of banned) expect(names).not.toContain(b);
-
-  // deckGenerator.ts's shortage-fill pass (~line 3037, "shortagePriceCap")
-  // relaxes the per-card cap to 5x budget-per-slot when both deckBudget and
-  // maxCardPrice are set and the pool ran dry — but maxCardPrice is always
-  // the ceiling: the relaxed cap is min(5x budget-per-slot, maxCardPrice),
-  // never above it (a must-include is the only exempt case — a forced pick
-  // is seated over price regardless, and disclosed).
-  if (cz.maxCardPrice != null) {
-    for (const c of cards) {
-      if (c.name === 'Forest' || c.isMustInclude) continue;
-      const priceStr = getCardPrice(c, cz.currency);
-      const price = priceStr ? parseFloat(priceStr) : NaN;
-      expect(!priceStr || isNaN(price) || price > cz.maxCardPrice).toBe(false);
-    }
-  }
-
-  if (cz.maxRarity) {
-    const order: Record<string, number> = { common: 0, uncommon: 1, rare: 2, mythic: 3 };
-    for (const c of cards) {
-      if (c.name === 'Forest') continue;
-      expect(order[c.rarity] ?? 3).toBeLessThanOrEqual(order[cz.maxRarity]);
-    }
-  }
-
-  if (cz.tinyLeaders) {
-    for (const c of cards)
-      if (!deck.categories.lands.includes(c)) expect(c.cmc).toBeLessThanOrEqual(3);
-  }
-
-  if (cz.arenaOnly) {
-    for (const c of cards) {
-      if (c.name === 'Forest') continue;
-      expect(c.games?.includes('arena')).toBe(true);
-    }
-  }
-
-  if (deck.roleCounts)
-    for (const v of Object.values(deck.roleCounts)) expect(Number.isNaN(v)).toBe(false);
-  if (deck.roleTargets)
-    for (const v of Object.values(deck.roleTargets)) expect(Number.isNaN(v)).toBe(false);
-  if (deck.deckScore != null) expect(Number.isNaN(deck.deckScore)).toBe(false);
-
-  if (cz.landCount === 0) {
-    expect(deck.categories.lands.length).toBe(0);
-  } else {
-    expect(deck.categories.lands.length).toBeGreaterThanOrEqual(1);
-  }
-}
-
-// E508: the committed deck-invariant checker (deckInvariants.ts, the port of
-// the live stress scanner) runs over every deck this matrix builds, so a
-// setting leak fails CI instead of waiting for a hand-run sweep.
-//
-// KNOWN_INVARIANT_FAILURES pins what fires on main today, by case and check,
-// with the evidence. A pinned check must STILL fire (so a fix that clears it
-// fails here until the entry is deleted), and nothing unpinned may fire.
-const KNOWN_INVARIANT_FAILURES: Record<string, { checks: InvariantCheck[]; why: string }> = {};
-
-function expectDeckInvariants(
+const expectDeckInvariants = (
   caseName: string,
   deck: Awaited<ReturnType<typeof generateDeck>>,
   ctx: GenerationContext
-) {
-  const hard = hardViolations(checkDeckInvariants(deck, ctx));
-  const pinned = new Set(KNOWN_INVARIANT_FAILURES[caseName]?.checks ?? []);
-  const unexpected = hard.filter((x) => !pinned.has(x.check));
-  expect(formatViolations(unexpected), caseName).toBe('');
-  for (const check of pinned) {
-    expect(
-      hard.some((x) => x.check === check),
-      `${caseName}: pinned "${check}" no longer fires; delete its KNOWN_INVARIANT_FAILURES entry`
-    ).toBe(true);
-  }
-}
+) => expectPinned(caseName, deck, ctx, KNOWN_INVARIANT_FAILURES);
 
 // ---- The matrix --------------------------------------------------------------
 
@@ -859,6 +715,16 @@ export function runSettingsMatrix(part: number, parts: number): void {
     });
 
     if (part !== 0) return;
+
+    it('every pin names a case this matrix runs', () => {
+      const extra = [
+        'a Scryfall-banned card from the EDHREC pool is filtered out',
+        'stored subtype breakdown',
+        'builds a previewed commander and discloses it',
+      ];
+      const names = [...CASES.map((c) => c.name), ...extra];
+      expect(orphanPins(KNOWN_INVARIANT_FAILURES, names)).toEqual([]);
+    });
 
     // Regression: the main pickers and the Scryfall shortfall fill once skipped
     // commander legality for EDHREC-sourced candidates (only lift/PDH paths

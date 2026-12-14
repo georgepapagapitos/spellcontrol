@@ -17,6 +17,8 @@ import type { ScryfallCard } from '@/deck-builder/types';
 import { countsAsRole } from '@/deck-builder/services/cardFacts';
 import { getByCardName } from '@/lib/cards/card-text';
 import { canProtect, protectsOnlyItself, protectsOthers, rulesText } from './factsReading';
+import { doublerFeedProblem } from './terms/doublers';
+import { tribalFeedProblem } from './terms/tribal';
 import { tutorFilter, tutorFinds } from './terms/tutors';
 import type { ObjectiveContext, ObjectiveDeck, TermKey } from './types';
 
@@ -184,10 +186,26 @@ export function reasonProblem(
       return null;
     }
     case 'synergy': {
+      if ((m = /^doubles .+ \(doubler \d+ of \d+\), fed by (.+)$/.exec(note))) {
+        const { found, missing } = namesInDeck(deck, m[1]);
+        if (missing.length) return `${missing.join(', ')} not in the deck`;
+        return doublerFeedProblem(deck, ctx.factsOf, card.name, found);
+      }
+      if ((m = /^feeds (.+)'s doubled triggers$/.exec(note))) {
+        const doubler = cardIn(deck, m[1]);
+        if (!doubler) return `${m[1]} is not in the deck`;
+        if (!deck.commanders.some((c) => c.name === doubler.name))
+          return `${m[1]} is not the commander`;
+        return doublerFeedProblem(deck, ctx.factsOf, doubler.name, [card.name]);
+      }
       if ((m = /^pays off ([\w-]+) \(payoff \d+ of \d+\), fed by (.+)$/.exec(note))) {
         const res = m[1];
-        if (!facts.payoffs.some((p) => p.r === res)) return `no ${res} payoff`;
         const { found, missing } = namesInDeck(deck, m[2]);
+        if (res === 'creature-type') {
+          if (missing.length) return `${missing.join(', ')} not in the deck`;
+          return tribalFeedProblem(deck, ctx.factsOf, card.name, found);
+        }
+        if (!facts.payoffs.some((p) => p.r === res)) return `no ${res} payoff`;
         if (missing.length) return `${missing.join(', ')} not in the deck`;
         const notFeeding = found.filter(
           (n) => !ctx.factsOf(cardIn(deck, n) ?? card).produces.some((p) => p.r === res)
@@ -196,8 +214,12 @@ export function reasonProblem(
       }
       if ((m = /^feeds (.+)'s ([\w-]+) payoff$/.exec(note))) {
         const res = m[2];
-        if (!facts.produces.some((p) => p.r === res)) return `makes no ${res}`;
         const payer = cardIn(deck, m[1]);
+        if (res === 'creature-type') {
+          if (!payer) return `${m[1]} is not in the deck`;
+          return tribalFeedProblem(deck, ctx.factsOf, payer.name, [card.name]);
+        }
+        if (!facts.produces.some((p) => p.r === res)) return `makes no ${res}`;
         if (!payer) return `${m[1]} is not in the deck`;
         return ctx.factsOf(payer).payoffs.some((p) => p.r === res)
           ? null

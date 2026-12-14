@@ -94,9 +94,12 @@ export function buildPool() {
   const artifacts = gen('Artifact', 'Artifact', 15, (i) => (i % 3) + 1);
   const enchantments = gen('Enchantment', 'Enchantment', 15, (i) => (i % 4) + 2);
   const planeswalkers = gen('Planeswalker', 'Planeswalker', 4, (i) => i + 3);
+  // The utility lands tap for green, as a real mono-green deck's nonbasics do;
+  // the color-sources invariant reads produced mana.
   const lands = Array.from({ length: 30 }, (_, i) => {
     const n = `Utility Land ${i + 1}`;
     add(n, 'Land', 0, i);
+    Object.assign(scMap.get(n)!, { oracle_text: '{T}: Add {G}.', produced_mana: ['G'] });
     return mkEC(n, 'Land', 70 - i);
   });
 
@@ -168,8 +171,198 @@ export const STATS: EDHRECCommanderStats = {
   landDistribution: { basic: 12, nonbasic: 25, total: 37 },
 };
 
+/** A fresh copy per call: a build that mutates its page must not reach the
+ *  next build through a shared POOL.cardlists. */
 export function edhrecData(): EDHRECCommanderData {
-  return { themes: [], stats: STATS, cardlists: POOL.cardlists, similarCommanders: [] };
+  return {
+    themes: [],
+    stats: STATS,
+    cardlists: structuredClone(POOL.cardlists),
+    similarCommanders: [],
+  };
+}
+
+// ---- More commanders: a two-color one and a colorless one --------------------
+// The pairwise matrix varies the commander, since a setting can behave
+// differently once the deck has two colors to source or none at all. Each has
+// its own EDHREC page; commanderPage() answers the edhrec mock by name.
+
+/** A generated card recolored: its cost, colors and identity. */
+function recolored(
+  name: string,
+  typeLine: string,
+  cmc: number,
+  i: number,
+  pips: string,
+  identity: string[]
+): ScryfallCard {
+  const base = mkSC(name, typeLine, cmc, i);
+  const generic = Math.max(0, cmc - pips.replace(/[{}]/g, '').length);
+  return {
+    ...base,
+    mana_cost: typeLine.includes('Land') ? '' : `${generic ? `{${generic}}` : ''}${pips}`,
+    colors: typeLine.includes('Land') ? [] : identity,
+    color_identity: identity,
+  };
+}
+
+function page(
+  cards: Array<{ card: ScryfallCard; type: string }>,
+  lands: ScryfallCard[]
+): EDHRECCommanderData {
+  const list = (type: string) =>
+    cards.filter((c) => c.type === type).map((c, i) => mkEC(c.card.name, type, 85 - i));
+  const cardlists = {
+    creatures: list('Creature'),
+    instants: list('Instant'),
+    sorceries: list('Sorcery'),
+    artifacts: list('Artifact'),
+    enchantments: list('Enchantment'),
+    planeswalkers: [],
+    lands: lands.map((c, i) => mkEC(c.name, 'Land', 70 - i)),
+  };
+  return {
+    themes: [],
+    stats: STATS,
+    similarCommanders: [],
+    cardlists: {
+      ...cardlists,
+      allNonLand: [
+        ...cardlists.creatures,
+        ...cardlists.instants,
+        ...cardlists.sorceries,
+        ...cardlists.artifacts,
+        ...cardlists.enchantments,
+      ],
+    },
+  };
+}
+
+const TYPES = ['Creature', 'Creature', 'Instant', 'Sorcery', 'Artifact', 'Enchantment'];
+
+export const ISLAND: ScryfallCard = {
+  ...mkSC('Island', 'Basic Land — Island', 0, 0),
+  color_identity: [],
+};
+export const WASTES: ScryfallCard = {
+  ...mkSC('Wastes', 'Basic Land', 0, 0),
+  color_identity: [],
+  oracle_text: '{T}: Add {C}.',
+  produced_mana: ['C'],
+};
+POOL.scMap.set('Island', ISLAND);
+POOL.scMap.set('Wastes', WASTES);
+
+export const SIMIC_COMMANDER: ScryfallCard = recolored(
+  'Test Simic',
+  'Legendary Creature — Merfolk',
+  4,
+  2,
+  '{G}{U}',
+  ['G', 'U']
+);
+const SIMIC_CARDS = [
+  ...Array.from({ length: 24 }, (_, i) => ({ n: `Blue_${i + 1}`, pips: '{U}', id: ['U'] })),
+  ...Array.from({ length: 10 }, (_, i) => ({ n: `Gold_${i + 1}`, pips: '{G}{U}', id: ['G', 'U'] })),
+].map(({ n, pips, id }, i) => {
+  const type = TYPES[i % TYPES.length];
+  const card = recolored(n, type, (i % 5) + 1 + (pips.length > 3 ? 1 : 0), i, pips, id);
+  POOL.scMap.set(n, card);
+  return { card, type };
+});
+const SIMIC_LANDS = Array.from({ length: 8 }, (_, i) => {
+  const card = {
+    ...recolored(`Simic Land ${i + 1}`, 'Land', 0, i, '', ['G', 'U']),
+    oracle_text: '{T}: Add {G} or {U}.',
+    produced_mana: ['G', 'U'],
+  };
+  POOL.scMap.set(card.name, card);
+  return card;
+});
+
+export const COLORLESS_COMMANDER: ScryfallCard = recolored(
+  'Test Golem',
+  'Legendary Artifact Creature — Golem',
+  6,
+  2,
+  '',
+  []
+);
+const RELICS = Array.from({ length: 80 }, (_, i) => {
+  const type = i % 3 === 0 ? 'Artifact Creature' : 'Artifact';
+  const card = recolored(`Relic_${i + 1}`, type, (i % 6) + 1, i, '', []);
+  POOL.scMap.set(card.name, card);
+  return { card, type: type === 'Artifact' ? 'Artifact' : 'Creature' };
+});
+const COLORLESS_LANDS = Array.from({ length: 12 }, (_, i) => {
+  const card = {
+    ...recolored(`Colorless Land ${i + 1}`, 'Land', 0, i, '', []),
+    oracle_text: '{T}: Add {C}.',
+    produced_mana: ['C'],
+  };
+  POOL.scMap.set(card.name, card);
+  return card;
+});
+
+// ---- A thin page with a similar commander (the MR2 cache rows) ---------------
+// Ten cards of its own, so an owned-only build reads it as thin and widens from
+// its similar commander's page (dataAcquisition.ts applyOwnedSimilarPool).
+
+export const THIN_COMMANDER: ScryfallCard = recolored(
+  'Test Thin',
+  'Legendary Creature — Elf',
+  3,
+  2,
+  '{G}',
+  ['G']
+);
+export const KIN_COMMANDER = {
+  name: 'Test Kin',
+  sanitized: 'test-kin',
+  colorIdentity: ['G'],
+  cmc: 3,
+  url: '',
+};
+const greenCards = (prefix: string, n: number) =>
+  Array.from({ length: n }, (_, i) => {
+    const type = TYPES[i % TYPES.length];
+    const card = recolored(`${prefix}_${i + 1}`, type, (i % 5) + 1, i, '{G}', ['G']);
+    POOL.scMap.set(card.name, card);
+    return { card, type };
+  });
+export const THIN_CARDS = greenCards('Thin', 10);
+export const KIN_CARDS = greenCards('Kin', 30);
+const universeLands = () => POOL.cardlists.lands.slice(0, 12).map((c) => POOL.scMap.get(c.name)!);
+
+/** The EDHREC page the edhrec mock serves for a commander (mono-green by default). */
+export function commanderPage(name: string): EDHRECCommanderData {
+  if (name === SIMIC_COMMANDER.name) {
+    const base = edhrecData();
+    const gold = page(SIMIC_CARDS, SIMIC_LANDS);
+    const merge = (k: keyof EDHRECCommanderData['cardlists']) => [
+      ...gold.cardlists[k],
+      ...base.cardlists[k],
+    ];
+    return {
+      ...base,
+      cardlists: {
+        creatures: merge('creatures'),
+        instants: merge('instants'),
+        sorceries: merge('sorceries'),
+        artifacts: merge('artifacts'),
+        enchantments: merge('enchantments'),
+        planeswalkers: merge('planeswalkers'),
+        lands: merge('lands'),
+        allNonLand: merge('allNonLand'),
+      },
+    };
+  }
+  if (name === COLORLESS_COMMANDER.name) return page(RELICS, COLORLESS_LANDS);
+  if (name === THIN_COMMANDER.name) {
+    return { ...page(THIN_CARDS, universeLands()), similarCommanders: [KIN_COMMANDER] };
+  }
+  if (name === KIN_COMMANDER.name) return page(KIN_CARDS, universeLands());
+  return edhrecData();
 }
 
 export const COMMANDER = mkSC('Test Commander', 'Legendary Creature — Elf', 4, 2); // rare, priced, legal

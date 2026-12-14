@@ -914,6 +914,9 @@ export function typalPayoffType(oracle: string): string | undefined {
 export function typalFinderType(oracle: string): string | undefined {
   for (const clause of splitClauses(oracle)) {
     const m = TYPAL_FINDER.exec(clause);
+    // Revealing a card already in hand finds nothing (Gilt-Leaf Palace).
+    if (m && /^reveal/.test(m[0]) && /^ from your hand/.test(clause.slice(m.index + m[0].length)))
+      continue;
     if (m) return matchedType(m);
   }
   return undefined;
