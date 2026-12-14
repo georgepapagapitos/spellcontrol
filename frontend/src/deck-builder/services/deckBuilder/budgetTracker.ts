@@ -8,6 +8,13 @@ import { getCardPrice } from '@/deck-builder/services/scryfall/client';
 /** E566: the floor of the per-card cap once the budget is spent: bulk-tier prices. */
 export const EXHAUSTED_CAP = 0.25;
 
+/** The cap an unspent budget sets for one card: 15% of the budget, at most 8x
+ *  the per-slot average. A pick prices against it at the start of a build, and
+ *  the budget's land stage (E1147) cuts a staple land only above it. */
+export function cardShareCap(totalBudget: number, totalSlots: number): number {
+  return Math.min(totalBudget * 0.15, (totalBudget / Math.max(1, totalSlots)) * 8);
+}
+
 /**
  * Tracks total deck spending and dynamically adjusts per-card price cap.
  * Hard cap — deck total will not exceed the set budget.
@@ -87,7 +94,7 @@ export class BudgetTracker {
    *  far past zero the build already is; never below EXHAUSTED_CAP. */
   private exhaustedStapleCap(overspend: number): number {
     const total = this.totalBudget;
-    const unspent = Math.min(total * 0.15, (total / this.totalSlots) * 8);
+    const unspent = cardShareCap(total, this.totalSlots);
     return Math.max(EXHAUSTED_CAP, (unspent * total) / (total + Math.max(0, overspend)));
   }
 

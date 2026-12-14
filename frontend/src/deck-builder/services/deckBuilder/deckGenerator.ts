@@ -136,8 +136,7 @@ import { sameType } from '@/lib/coach/card-matching';
 import { resolveOwnedCards } from './ownedCardResolution';
 import { pageInclusionOf, weakestFirst, shareKeeper, seatsAsNonbo } from './ownedShareEviction';
 import { ownedShareHeld } from './deckGeneration/ownedShareHeld';
-import { landPriceFacts, withNonbasicShortfall } from './deckGeneration/nonbasicShortfallNote';
-import { parsePrice } from './costAnalyzer';
+import { deckLandPriceFacts, withNonbasicShortfall } from './deckGeneration/nonbasicShortfallNote';
 import { computeTargetMisses, poolExhaustionCause } from './targetMisses';
 import {
   buildUnownedLeftOutNote,
@@ -4662,11 +4661,14 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     budgetSpend += p ? parseFloat(p) || 0 : 0;
   }
   // E1147: a budget clause holds only when no fitting land left out still fits.
-  const landFacts = landPriceFacts(categories.lands, landSpares, (c) =>
-    isOwnedBudgetExempt(c.name, context.collectionNames, ignoreOwnedBudget)
-      ? 0
-      : parsePrice(getCardPrice(c, currency))
-  );
+  const landFacts = deckLandPriceFacts(state, {
+    lands: categories.lands,
+    spares: landSpares,
+    currency,
+    ignoreOwnedBudget,
+    isSaltBlocked,
+    budgetTracker,
+  });
   landCountNote = withNonbasicShortfall(
     landCountNote,
     categories.lands,

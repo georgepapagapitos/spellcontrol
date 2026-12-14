@@ -1,4 +1,10 @@
 import type { CoherenceRepair, ScryfallCard } from '@/deck-builder/types';
+import type { GenerationState } from './state';
+import { getCardPrice } from '@/deck-builder/services/scryfall/client';
+import { parsePrice } from '../costAnalyzer';
+import { isOwnedBudgetExempt } from '../deckFilters';
+import { STAPLE_INCLUSION_BAR } from '../roleCapAllowance';
+import { cardShareCap, type BudgetTracker } from '../budgetTracker';
 
 /** Why the land base ran out of nonbasics: the clause the note ends on. */
 export type NonbasicShortfallReason =
@@ -32,23 +38,64 @@ export interface LandPriceFacts {
 export function landPriceFacts(
   lands: readonly ScryfallCard[],
   spares: readonly ScryfallCard[],
-  priceOf: (card: ScryfallCard) => number | null
+  priceOf: (card: ScryfallCard) => number | null,
+  rules: {
+    /** A spare the deck could take (not a Game Changer, salt-blocked or free). */
+    spareCounts?: (card: ScryfallCard) => boolean;
+    /** A seated land the note may name (not a lock, a take's kept land or a
+     *  cheap staple). */
+    nameable?: (card: ScryfallCard) => boolean;
+  } = {}
 ): LandPriceFacts {
   const seated = new Set(lands.map((l) => l.name));
   const prices = spares
-    .filter((s) => !seated.has(s.name))
+    .filter((s) => !seated.has(s.name) && (rules.spareCounts?.(s) ?? true))
     .map(priceOf)
     .filter((p): p is number => p != null);
   if (prices.length === 0) return { cheapestLeftOut: null };
   const cheapestLeftOut = Math.min(...prices);
   let pricierLand: LandPriceFacts['pricierLand'];
   for (const l of lands) {
-    if (l.type_line.includes('Basic')) continue;
+    if (l.type_line.includes('Basic') || !(rules.nameable?.(l) ?? true)) continue;
     const price = priceOf(l);
     if (price != null && price > cheapestLeftOut && price > (pricierLand?.price ?? -1))
       pricierLand = { name: l.name, price };
   }
   return { cheapestLeftOut, pricierLand };
+}
+
+/** landPriceFacts for a built deck (E1147): an owned land the budget ignores
+ *  costs nothing and is no spare to count; a Game Changer or salt-blocked spare
+ *  is no option; a lock, a take's kept land or a staple at or under the
+ *  budget's per-card share (cardShareCap) is not where the land budget went. */
+export function deckLandPriceFacts(
+  state: Pick<GenerationState, 'context' | 'edhrecData' | 'gameChangerNames'>,
+  o: {
+    lands: readonly ScryfallCard[];
+    spares: readonly ScryfallCard[];
+    currency: 'USD' | 'EUR';
+    ignoreOwnedBudget?: boolean;
+    isSaltBlocked?: (name: string) => boolean;
+    budgetTracker?: Pick<BudgetTracker, 'totalBudget' | 'totalSlots'> | null;
+  }
+): LandPriceFacts {
+  const exempt = (c: ScryfallCard) =>
+    isOwnedBudgetExempt(c.name, state.context.collectionNames, !!o.ignoreOwnedBudget);
+  const priceOf = (c: ScryfallCard) => (exempt(c) ? 0 : parsePrice(getCardPrice(c, o.currency)));
+  const inclusion = new Map(
+    (state.edhrecData?.cardlists.lands ?? []).map((c) => [c.name, c.inclusion])
+  );
+  const share = o.budgetTracker
+    ? cardShareCap(o.budgetTracker.totalBudget, o.budgetTracker.totalSlots)
+    : Infinity;
+  return landPriceFacts(o.lands, o.spares, priceOf, {
+    spareCounts: (c) =>
+      !exempt(c) && !state.gameChangerNames.has(c.name) && !o.isSaltBlocked?.(c.name),
+    nameable: (c) =>
+      !c.isMustInclude &&
+      !c.mustIncludeSource &&
+      !((inclusion.get(c.name) ?? 0) >= STAPLE_INCLUSION_BAR && (priceOf(c) ?? 0) <= share),
+  });
 }
 
 /** The clause a reason ends the note on; the pricier one names the land. */
@@ -120,7 +167,11 @@ export function nonbasicShortfallReason(params: {
     // No spare left out says nothing on its own: spares leave out colorless-only
     // lands, and a land the budget pass cut is out of the deck but not a spare.
     if (facts?.cheapestLeftOut == null) return 'budget';
-    if (facts.cheapestLeftOut > cz.deckBudget - params.spend) return 'budget';
+    // Over budget, a fitting land left out was no fit for "what is left": the
+    // land share ran out, or went to a pricier land (Meren $25 said "no fitting
+    // land under the budget" with $0.20 duals left out).
+    if (params.spend <= cz.deckBudget && facts.cheapestLeftOut > cz.deckBudget - params.spend)
+      return 'budget';
     return facts.pricierLand ? 'pricier' : 'landBudget';
   }
   if (params.ownedOnly) return 'collection';

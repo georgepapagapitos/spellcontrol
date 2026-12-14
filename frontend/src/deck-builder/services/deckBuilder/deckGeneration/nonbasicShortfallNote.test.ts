@@ -2,9 +2,11 @@ import { describe, it, expect } from 'vitest';
 import type { ScryfallCard } from '@/deck-builder/types';
 import {
   buildNonbasicShortfallNote,
+  deckLandPriceFacts,
   landPriceFacts,
   withNonbasicShortfall,
 } from './nonbasicShortfallNote';
+import type { GenerationState } from './state';
 
 // Lands from the Atraxa budget75 build (E552): 20 nonbasics against a target
 // of 23, the rest basics, with $0.14 of the $75 left when the land base ran.
@@ -137,5 +139,78 @@ describe('the budget clause against the lands left out (E1147)', () => {
     expect(note(99.9, [urborg])).toBe(
       '1 nonbasic slot went to a basic: no fitting land under the budget.'
     );
+  });
+
+  // E1147 C5: Meren $25 ended over budget and said "no fitting land under the
+  // budget" with $0.20 duals left out. Over budget, nothing "fits what is left".
+  it('over budget with a cheaper land left out, names where the land budget went', () => {
+    expect(note(104, [spare])).toBe(
+      '1 nonbasic slot went to a basic: the land budget went to pricier lands such as Urborg, Tomb of Yawgmoth ($51.93).'
+    );
+    const cheap = [...NONBASICS.slice(0, 5), ...BASICS];
+    expect(note(104, [land('Breeding Pool')], cheap)).toBe(
+      '2 nonbasic slots went to basics: the budget left for lands ran out.'
+    );
+  });
+});
+
+describe('deckLandPriceFacts: what the note may count and name (E1147)', () => {
+  const priced = (name: string, usd: string, extra: Partial<ScryfallCard> = {}) =>
+    ({ name, type_line: 'Land', prices: { usd }, ...extra }) as ScryfallCard;
+  const state = (over: { owned?: string[]; gameChangers?: string[]; staples?: string[] } = {}) =>
+    ({
+      context: { collectionNames: new Set(over.owned ?? []) },
+      gameChangerNames: new Set(over.gameChangers ?? []),
+      edhrecData: {
+        cardlists: { lands: (over.staples ?? []).map((name) => ({ name, inclusion: 60 })) },
+      },
+    }) as unknown as Pick<GenerationState, 'context' | 'edhrecData' | 'gameChangerNames'>;
+  const tracker = { totalBudget: 25, totalSlots: 75 }; // per-card share $2.67
+  const facts = (
+    lands: ScryfallCard[],
+    spares: ScryfallCard[],
+    st = state(),
+    o: { isSaltBlocked?: (n: string) => boolean } = {}
+  ) =>
+    deckLandPriceFacts(st, {
+      lands,
+      spares,
+      currency: 'USD',
+      ignoreOwnedBudget: true,
+      budgetTracker: tracker,
+      ...o,
+    });
+  const dual = priced('Twilight Mire', '0.20');
+
+  it('never names a locked land or a land a take keeps', () => {
+    const locked = priced('Gaea’s Cradle', '9.00', { isMustInclude: true });
+    const kept = priced('Cavern of Souls', '8.00', { mustIncludeSource: 'take' });
+    expect(facts([locked, kept, priced('Exotic Orchard', '0.40')], [dual])).toEqual({
+      cheapestLeftOut: 0.2,
+      pricierLand: { name: 'Exotic Orchard', price: 0.4 },
+    });
+  });
+
+  it('never names a staple at or under the per-card share, but names one above it', () => {
+    const tower = priced('Command Tower', '0.30');
+    const pricey = priced('Arid Mesa', '12.00');
+    const st = state({ staples: ['Command Tower', 'Arid Mesa'] });
+    expect(facts([tower], [dual], st).pricierLand).toBeUndefined();
+    expect(facts([tower, pricey], [dual], st).pricierLand).toEqual({
+      name: 'Arid Mesa',
+      price: 12,
+    });
+  });
+
+  it('counts no Game Changer, salt-blocked or owned spare as a cheaper land left out', () => {
+    const gc = priced('Gaea’s Cradle', '0.10');
+    const salty = priced('Tainted Field', '0.05');
+    const owned = priced('Watery Grave', '0.15');
+    const st = state({ owned: ['Watery Grave'], gameChangers: ['Gaea’s Cradle'] });
+    expect(
+      facts([priced('Exotic Orchard', '0.40')], [gc, salty, owned], st, {
+        isSaltBlocked: (n) => n === 'Tainted Field',
+      })
+    ).toEqual({ cheapestLeftOut: null });
   });
 });
