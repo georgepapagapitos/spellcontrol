@@ -8,12 +8,6 @@ import type { KnownFailures } from '../deckGenerator.matrixSupport.test-matrix';
 
 /** Why each finding class fires on this universe: the first pattern a key matches. */
 const WHY: Array<[RegExp, string]> = [
-  // Product defect: locks and build-around seeds are seated as must-includes
-  // with no format legality check.
-  [
-    /^(app-gate: .*Not legal in|legality: )/,
-    'a locked or build-around card illegal in the format is seated, so the app refuses the deck',
-  ],
   // E1142: an excluded basic is never seated, so a mono-green deck with Forest
   // excluded fills its land slots with spells, and where the pool has too few
   // of those too there is no deck: the generator refuses it in plain words.
@@ -32,10 +26,6 @@ const WHY: Array<[RegExp, string]> = [
 ];
 
 const PINNED: Array<[string, string[]]> = [
-  [
-    'simic brawl collection=partial ignoreOwned=budget bracket=1 budget=25 price=1 combos=3 brew=1 tempo=fast-tempo lands=min bans=withBasic locks=3 buildAround=1 mana=on partner=pair budgetOption=expensive permanents=on banList=preset search=on',
-    ["app-gate: Couldn't build a legal deck. Creature_20: Not legal in Brawl. (+N more)"],
-  ],
   [
     'brawl collection=full ignoreOwned=rarity bracket=4 budget=25 price=5 gc=1 rarity=common salt=1 combos=3 brew=1 tempo=aggressive-early tiny=on must=some bans=withBasic themes=2 permanents=on temp=some',
     [
@@ -62,10 +52,6 @@ const PINNED: Array<[string, string[]]> = [
     ],
   ],
   [
-    'fuzz(seed 20261213): brawl collection=exclude price=5 gc=none salt=3 combos=0 brew=1 tempo=balanced arena=on must=some bans=withBasic locks=3 partner=pair budgetOption=budget permanents=on banList=preset',
-    ["app-gate: Couldn't build a legal deck. Creature_20: Not legal in Brawl. (+N more)"],
-  ],
-  [
     'paupercommander collection=exclude bracket=4 budget=100 price=1 gc=none rarity=common salt=0 combos=0 brew=0.75 tempo=balanced lands=min must=some bans=withBasic locks=3 buildAround=12 mana=on budgetOption=budget permanents=on',
     [
       "app-gate: Couldn't build this deck: you excluded Forest, and too few other lands fit this deck. Only N of its N cards fit, N of them lands. Take Forest off your excluded cards to build it.",
@@ -77,17 +63,6 @@ const PINNED: Array<[string, string[]]> = [
     [
       "app-gate: Couldn't build this deck: you excluded Forest, and too few other lands fit this deck. Only N of its N cards fit, N of them lands. Take Forest off your excluded cards to build it.",
       'count: expected N cards (deckFormat N, N commander), got N',
-    ],
-  ],
-  [
-    'brawl collection=prefer ignoreOwned=budget bracket=4 budget=100 price=5 gc=1 brew=1 tempo=late-game bans=withBasic buildAround=12 partner=pair themes=2 permanents=on temp=some search=on',
-    ["app-gate: Couldn't build a legal deck. Creature_28: Not legal in Brawl. (+N more)"],
-  ],
-  [
-    'fuzz(seed 20261213): simic brawl bracket=4 budget=25 combos=0 brew=1 tempo=aggressive-early lands=min arena=on tiny=on locks=3 buildAround=12 mana=on partner=pair budgetOption=expensive temp=some banList=preset search=on',
-    [
-      "app-gate: Couldn't build a legal deck. Relic_20: Not legal in Brawl.",
-      'legality: Relic_20 is brawl=not_legal (forced pick, undisclosed)',
     ],
   ],
   [
