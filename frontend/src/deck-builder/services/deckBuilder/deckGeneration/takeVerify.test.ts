@@ -23,7 +23,7 @@ import {
   takeNonbasicCap,
   takeSeatedNonbasics,
 } from './takeProtect';
-import { resolveTake, takeCards, type TakeCause } from './anotherTake';
+import { resolveTake, takeCards, takeLedger, type TakeCause } from './anotherTake';
 import { BracketGuard, bracketCeilings } from '../bracketGuard';
 import { logger } from '@/lib/util/logger';
 import { TAKE_UNEXPLAINED } from './takeVerify';
@@ -422,21 +422,21 @@ describe('verifyTake: the take line names every pick that left, with its reason'
     held.takeBudgetSkips = 2;
     verify(held);
     expect(held.takeNote).toBe(
-      "Another take swapped 12 of the last build's 15 picks. Your $50 budget held back 3 new picks: the new cards for their slots cost more than it left per card."
+      "Another take swapped 12 of the last build's 15 picks. 3 of the picks this take set aside came back: there were too few new cards for their slots."
     );
     // A budget swap that cut only last-build picks held no new pick back.
     const lastOnly = state({ deck: back, lastBuild: own, own, staples: [], budget: 50 });
     verify(lastOnly, [{ cut: 'Own 4', added: 'Cheap', reason: 'Saves $1.' }]);
-    expect(lastOnly.takeNote).not.toContain('budget held back');
+    expect(lastOnly.takeNote).not.toContain('swapped out pricier');
     // A new pick traded for a cheaper new card held nothing back (E1116 round 8).
     const freshCut = state({ deck: back, lastBuild: own, own, staples: [], budget: 50 });
     verify(freshCut, [{ cut: 'Fresh', added: 'Cheap', reason: 'Saves $1.' }]);
-    expect(freshCut.takeNote).not.toContain('budget held back');
+    expect(freshCut.takeNote).not.toContain('swapped out pricier');
     // A pick of the last build a budget swap brought back for a new one is held back.
     const cameBack = state({ deck: back, lastBuild: own, own, staples: [], budget: 50 });
     verify(cameBack, [{ cut: 'Fresh', added: 'Own 0', reason: 'Saves $1.' }]);
     expect(cameBack.takeNote).toContain(
-      'Your $50 budget held back 1 new pick: the new cards for its slot cost more than it left per card.'
+      '3 of the picks this take set aside came back. 1 came back when your $50 budget swapped out pricier new picks. For the other 2, there were too few new cards for their slots.'
     );
     const unpriced = state({ deck: back, lastBuild: own, own, staples: [] });
     verify(unpriced);
@@ -496,7 +496,9 @@ describe('verifyTake: the take line names every pick that left, with its reason'
     const s = state({ deck: back, lastBuild, own, staples: [], budget: 50 });
     s.takeProtected = new Map([['Kept', 'staple']]);
     verify(s, swap);
-    expect(s.takeNote).toContain('Your $50 budget held back 1 new pick');
+    expect(s.takeNote).toContain(
+      '3 of the picks this take set aside came back. 1 came back when your $50 budget swapped out pricier new picks.'
+    );
     expect(s.takeNote).not.toContain('no other card fit');
     // Still over budget, the line leaves the budget to its own note, and counts only
     // the picks that came back without a budget swap.
@@ -583,53 +585,129 @@ describe('verifyTake: the take line names every pick that left, with its reason'
     expect(plain.takeNote).toContain('Old A, Old B and Old C gave up their slots');
   });
 
-  // The new candidates each held-back take turned away, by the cause the passes
-  // recorded (docs/research/e1116-take-measure-2026-12-14b/cap7.md).
-  const skipsOf = (priced: number, gated: Record<string, number>) =>
-    new Map<string, Set<TakeCause>>([
-      ...Array.from(
-        { length: priced },
-        (_, i) => [`Priced ${i}`, new Set<TakeCause>(['budget'])] as const
-      ),
-      ...Object.entries(gated).flatMap(([cause, n]) =>
-        Array.from(
-          { length: n },
-          (_, i) =>
-            [`Gated ${cause} ${i}`, new Set<TakeCause>([cause as TakeCause, 'budget'])] as const
-        )
-      ),
-      ['Never Reached', new Set<TakeCause>(['full'])],
-    ]);
-  it.each([
-    [
-      'the price, where the per-card cap turned most away (Krenko $100 take 3: 77 to 8)',
-      skipsOf(77, { role: 5, curve: 3 }),
-      'Your $100 budget held back 3 new picks: most new cards for their slots cost more than it left per card.',
-    ],
-    [
-      'a gate, where the roles and curve turned most away (Meren $100 take 2: 61 to 24)',
-      skipsOf(24, { role: 40, curve: 21 }),
-      "3 of the picks this take set aside came back: the new cards for their slots didn't fit the deck's roles or mana curve.",
-    ],
-    [
-      'both, where neither did (Kozilek $100 take 2: 35 priced, 45 turned away)',
-      skipsOf(35, { role: 30, support: 15 }),
-      "3 of the picks this take set aside came back: some new cards for their slots cost more than your $100 budget left per card, and others didn't fit the deck's roles or synergies.",
-    ],
-  ])('says what held the new picks back: %s', (_, skips, line) => {
+  // The take's set-aside picks a type pass seated, and the causes that pass
+  // recorded for the new candidates of those slots (takeLedger's onPass).
+  type Pass = { back?: string[]; skips: Record<string, TakeCause[]> };
+  const many = (prefix: string, n: number, causes: TakeCause[]) =>
+    Object.fromEntries(Array.from({ length: n }, (_, i) => [`${prefix} ${i}`, causes]));
+  function heldTake(passes: Pass[], swapBack: string[] = [], paceSkips = 1) {
     const own = Array.from({ length: 15 }, (_, i) => `Own ${i}`);
     const s = state({
-      deck: own.slice(0, 3).map((n) => card(n)),
+      deck: own.slice(0, 4).map((n) => card(n)),
       lastBuild: own,
       own,
       staples: [],
       budget: 100,
     });
-    s.takeBudgetSkips = 1;
-    s.takeFreshSkips = skips;
-    verify(s);
-    expect(s.takeNote).toBe(`Another take swapped 12 of the last build's 15 picks. ${line}`);
-    expect(s.takeNote).not.toContain('no cheaper');
+    s.takeBudgetSkips = paceSkips;
+    const ledger = takeLedger(s)!;
+    for (const p of passes)
+      ledger.onPass!(
+        (p.back ?? []).map((name) => ({ name })),
+        new Map(Object.entries(p.skips).map(([n, c]) => [n, new Set(c)]))
+      );
+    const swaps = swapBack.map((added) => ({ cut: `Pricey ${added}`, added, reason: 'Saves $5.' }));
+    verify(s, swaps);
+    return s.takeNote!.replace("Another take swapped 11 of the last build's 15 picks. ", '');
+  }
+
+  it("counts every set-aside pick that came back, a budget swap's among them (one swap, three by a pass)", () => {
+    // On 0e084de2f this read "1 of the picks this take set aside came back" and
+    // blamed the roles: four came back, and the one named came back for the budget.
+    expect(
+      heldTake(
+        [{ back: ['Own 1', 'Own 2', 'Own 3'], skips: many('New', 3, ['role']) }],
+        ['Own 0'],
+        0
+      )
+    ).toBe(
+      "4 of the picks this take set aside came back. 1 came back when your $100 budget swapped out pricier new picks. For the other 3, the new cards for their slots didn't fit the deck's roles."
+    );
+    // Every one by a swap.
+    expect(heldTake([], ['Own 0', 'Own 1', 'Own 2', 'Own 3'], 0)).toBe(
+      '4 of the picks this take set aside came back when your $100 budget swapped out pricier new picks.'
+    );
+    // A swap and passes whose slots held both kinds of new card.
+    expect(
+      heldTake(
+        [
+          {
+            back: ['Own 1', 'Own 2', 'Own 3'],
+            skips: { ...many('New', 2, ['budget']), ...many('Off', 1, ['curve']) },
+          },
+        ],
+        ['Own 0']
+      )
+    ).toBe(
+      "4 of the picks this take set aside came back. 1 came back when your $100 budget swapped out pricier new picks. For the other 3, some new cards for their slots cost more than your $100 budget allowed per card, and the rest didn't fit the deck's mana curve."
+    );
+  });
+
+  it('claims no cause for a pick a later step brought back', () => {
+    expect(
+      heldTake([{ back: ['Own 0', 'Own 1', 'Own 2'], skips: many('New', 1, ['curve']) }])
+    ).toBe(
+      "4 of the picks this take set aside came back. For 3 of them, the new cards for their slots didn't fit the deck's mana curve. For the other one, there were too few new cards for its slot."
+    );
+    // Two came back in a type pass whose slots priced the new cards out; two
+    // came back in later steps (Meren $100 take 2: a role surplus's conversions).
+    expect(heldTake([{ back: ['Own 0', 'Own 1'], skips: many('New', 3, ['budget']) }])).toBe(
+      '4 of the picks this take set aside came back. For 2 of them, the new cards for their slots cost more than your $100 budget allowed per card. For the other 2, there were too few new cards for their slots.'
+    );
+  });
+
+  it('reads only the slots the set-aside picks came back to', () => {
+    // Gates turned most new cards away in other passes, but price held the slots
+    // the picks came back to (Meren $100 take 2 had 61 gated against 24 priced
+    // over the whole build). A card priced out of a returning slot and turned
+    // away by the curve in a later pass counts once there, by price.
+    const line = heldTake([
+      {
+        back: ['Own 0', 'Own 1', 'Own 2', 'Own 3'],
+        skips: { ...many('New', 3, ['budget']), Late: ['budget'] },
+      },
+      {
+        skips: { ...many('Gated', 40, ['role']), ...many('Curve', 20, ['curve']), Late: ['curve'] },
+      },
+    ]);
+    expect(line).toBe(
+      '4 of the picks this take set aside came back: the new cards for their slots cost more than your $100 budget allowed per card.'
+    );
+  });
+
+  it.each([
+    ['one gate', { role: 4 }, "the deck's roles"],
+    [
+      'three gates: the two that turned most away',
+      { role: 5, curve: 3, support: 1 },
+      "the deck's roles or mana curve",
+    ],
+    [
+      'four gates, the top two yours',
+      { role: 2, bracket: 5, settings: 3, curve: 1 },
+      'your bracket or settings',
+    ],
+    ['two owners', { bracket: 4, quota: 1, role: 3 }, "your bracket or the deck's roles"],
+  ])('names at most two gates, in plain words: %s', (_, gated, words) => {
+    const skips = Object.fromEntries(
+      Object.entries(gated).flatMap(([cause, n]) =>
+        Array.from({ length: n }, (_, i) => [`${cause} ${i}`, [cause as TakeCause]])
+      )
+    );
+    expect(heldTake([{ back: ['Own 0', 'Own 1', 'Own 2', 'Own 3'], skips }])).toBe(
+      `4 of the picks this take set aside came back: the new cards for their slots didn't fit ${words}.`
+    );
+  });
+
+  it('claims no cause when no new card for those slots was turned away', () => {
+    // Never reached (the pass filled first) and never loaded are no evidence.
+    expect(
+      heldTake([
+        { back: ['Own 0', 'Own 1', 'Own 2', 'Own 3'], skips: { Far: ['full'], Gone: ['missing'] } },
+      ])
+    ).toBe(
+      '4 of the picks this take set aside came back: there were too few new cards for their slots.'
+    );
   });
 
   it('names the combos the take kept that its budget cuts broke, in a sentence of their own', () => {

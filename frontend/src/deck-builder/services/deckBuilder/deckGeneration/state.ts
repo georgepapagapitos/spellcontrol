@@ -12,7 +12,7 @@
 // across phases, each initialized to exactly the value generateDeck used.
 import { buildAroundNames } from './buildAround';
 import type { WholeDeckSearchResult } from './phaseWholeDeckSearch';
-import type { TakeCause, TakeKept, TakeYield } from './anotherTake';
+import type { TakeCause, TakeKept, TakeReturns, TakeYield } from './anotherTake';
 import { isTake } from './takeBudgetOrder';
 import type {
   ScryfallCard,
@@ -213,10 +213,9 @@ export interface GenerationState {
   /** E1116: candidates a type pass skipped during a take because the budget
    *  pace priced them out (the take's report reads whether there were any). */
   takeBudgetSkips: number;
-  /** E1116: every cause a type pass recorded for skipping each new candidate
-   *  (one the last build did not hold and the take did not demote), so the
-   *  report can say what held new picks back: the budget, a gate, or both. */
-  takeFreshSkips?: Map<string, Set<TakeCause>>;
+  /** E1116: the take's set-aside picks a type pass seated, and what held the new
+   *  cards for those passes' slots back (anotherTake.ts's takeLedger). */
+  takeReturns?: TakeReturns;
   /** Memoization cache for liftPools.ts:getLiftIndex — invalidated whenever
    *  liftSeedPools.size changes. */
   liftIndexCache?: {
@@ -375,7 +374,6 @@ export function createState(context: GenerationContext): GenerationState {
     takeYield: new Map<string, TakeYield>(),
     takeCauses,
     takeBudgetSkips: 0,
-    takeFreshSkips: new Map(),
 
     gameChangerNames: new Set<string>(),
     combos: [],

@@ -21,7 +21,7 @@ import { computeRoleBoosts, stampRoleSubtypes } from '../categorize';
 import { fillWithScryfall, type FillHardGates } from '../scryfallFill';
 import type { BudgetTracker } from '../budgetTracker';
 import type { BracketGuard } from '../bracketGuard';
-import type { TakeLedger } from './anotherTake';
+import type { TakeCause, TakeLedger } from './anotherTake';
 
 /**
  * Everything the six EDHREC-pool type passes read (and, for the counters,
@@ -125,7 +125,17 @@ export function pickEdhrecTypePass(
         ctx.strictRoles
       )
     : ctx.getComboBoosts();
-  return pickFromPrefetchedWithCurve(
+  // A take hears what this pass skipped and why, and which of its set-aside picks
+  // the pass seated: what held the new picks back in those slots.
+  const take = ctx.take;
+  const passSkips = new Map<string, Set<TakeCause>>();
+  const onSkip =
+    take?.onSkip &&
+    ((name: string, cause: TakeCause) => {
+      passSkips.set(name, (passSkips.get(name) ?? new Set()).add(cause));
+      take.onSkip!(name, cause);
+    });
+  const picked = pickFromPrefetchedWithCurve(
     pool,
     ctx.cardMap,
     target,
@@ -177,9 +187,11 @@ export function pickEdhrecTypePass(
     ctx.comboLinePieces,
     ctx.e532Off,
     ctx.allowPreviewCards,
-    ctx.take?.demoted,
-    ctx.take?.onSkip
+    take?.demoted,
+    onSkip
   );
+  take?.onPass?.(picked, passSkips);
+  return picked;
 }
 
 /**

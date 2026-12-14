@@ -411,8 +411,7 @@ async function takeOf(first: Deck, settings: Settings, extra: Partial<Generation
 }
 
 /** The take line's held-back sentence, by price or by a gate; the count is group 1 or 2. */
-const HELD_BACK =
-  /Your \S+ budget held back (\d+) new picks?:|(\d+) of the picks this take set aside came back: (?:the|some) new cards/;
+const HELD_BACK = /(\d+) of the picks this take set aside came back(?!: no other card fit)/;
 
 /** The words the line uses for each cause, so the prose can be held to the record. */
 const PROSE_OF: Record<string, Record<string, RegExp>> = {
@@ -668,7 +667,7 @@ function expectTakeRules(
   const own = take.takeDemoted ?? [];
   const back = own.filter((n) => inTake.has(n)).length;
   const heldLine = HELD_BACK.exec(note);
-  const held = heldLine && Number(heldLine[1] ?? heldLine[2]);
+  const held = heldLine && Number(heldLine[1]);
   expect(note.includes('Few fresh picks are left for this commander at these settings.')).toBe(
     left.length < 15 && own.length < 15
   );

@@ -19,7 +19,7 @@ import { frontFaceName } from '@/lib/cards/card-text';
 import { formatMoney } from '@/lib/collection/format-money';
 import { logger } from '@/lib/util/logger';
 import type { CoherenceRepair, GeneratedDeck } from '@/deck-builder/types';
-import type { TakeCause, TakeYield } from './anotherTake';
+import { TAKE_GATES, type TakeCause, type TakeYield } from './anotherTake';
 import { hasNoEdhrecPool } from './noEdhrecPool';
 import type { GenerationState } from './state';
 import { isTake } from './takeBudgetOrder';
@@ -43,53 +43,32 @@ export const TAKE_NO_EDHREC =
 
 /** Names in a sentence. Three or more where a name holds a comma ("Atraxa,
  *  Praetors' Voice") are split by semicolons, so no name reads as two. */
-export const listed = (names: readonly string[], joiner = 'and') => {
-  if (names.length <= 2) return names.join(` ${joiner} `);
+export const listed = (names: readonly string[]) => {
+  if (names.length <= 2) return names.join(' and ');
   const sep = names.some((n) => n.includes(',')) ? '; ' : ', ';
-  return `${names.slice(0, -1).join(sep)}${sep === '; ' ? ';' : ''} ${joiner} ${names[names.length - 1]}`;
+  return `${names.slice(0, -1).join(sep)}${sep === '; ' ? ';' : ''} and ${names[names.length - 1]}`;
 };
 
-/** How each gate that turned a new candidate away reads after "did not fit":
- *  the deck's own first, under one "the deck's". */
-const DECK_GATES: Partial<Record<TakeCause, string>> = {
-  role: 'roles',
-  curve: 'mana curve',
-  support: 'synergies',
-};
-const OTHER_GATES: Partial<Record<TakeCause, string>> = {
-  bracket: 'your bracket',
-  quota: 'the owned and unowned shares',
-  settings: 'your settings',
-};
-const GATES = [...Object.keys(DECK_GATES), ...Object.keys(OTHER_GATES)] as TakeCause[];
-const gateText = (gates: readonly TakeCause[]) => {
-  const deck = gates.filter((g) => DECK_GATES[g]).map((g) => DECK_GATES[g]!);
-  const other = gates.filter((g) => OTHER_GATES[g]).map((g) => OTHER_GATES[g]!);
-  return listed([...(deck.length ? [`the deck's ${listed(deck, 'or')}`] : []), ...other], 'or');
+/** Each gate a new candidate was turned away by, as "<owner> <what>", so two
+ *  with one owner share it ("the deck's roles or mana curve"). */
+const GATE_WORDS: Partial<Record<TakeCause, [string, string]>> = {
+  role: ["the deck's", 'roles'],
+  curve: ["the deck's", 'mana curve'],
+  support: ["the deck's", 'synergies'],
+  bracket: ['your', 'bracket'],
+  settings: ['your', 'settings'],
+  quota: ['your', 'collection settings'],
 };
 
-/**
- * What turned the new candidates away, for a take's held-back line: each new
- * card that stayed out counts once, under a gate if any gate turned it away,
- * else under the budget if its price did. A card never reached (its pass had
- * filled its slots with higher-ranked cards) or never loaded is neither.
- */
-export function freshSkipCauses(
-  skips: ReadonlyMap<string, ReadonlySet<TakeCause>> | undefined,
-  seated: (name: string) => boolean
-): { priced: number; gated: number; gates: TakeCause[] } {
-  let priced = 0;
-  let gated = 0;
-  const gates = new Set<TakeCause>();
-  for (const [name, causes] of skips ?? []) {
-    if (seated(name)) continue;
-    const hit = GATES.filter((g) => causes.has(g));
-    if (hit.length > 0) {
-      gated++;
-      hit.forEach((g) => gates.add(g));
-    } else if (causes.has('budget')) priced++;
-  }
-  return { priced, gated, gates: GATES.filter((g) => gates.has(g)) };
+/** The (at most) two gates that turned away the most new candidates, in words. */
+export function gateWords(gates: ReadonlyMap<TakeCause, number>): string {
+  const top = TAKE_GATES.filter((g) => (gates.get(g) ?? 0) > 0)
+    .sort((a, b) => gates.get(b)! - gates.get(a)!)
+    .slice(0, 2)
+    .map((g) => GATE_WORDS[g]!);
+  if (top.length === 1) return top[0].join(' ');
+  const [[o1, w1], [o2, w2]] = top;
+  return o1 === o2 ? `${o1} ${w1} or ${w2}` : `${o1} ${w1} or ${o2} ${w2}`;
 }
 
 /** How each cause reads after "gave up its slot:" / "gave up their slots:". */
@@ -264,44 +243,58 @@ export function verifyTake(
   if (left.length < TAKE_FEW_PICKS) {
     // The take's own demoted picks the build seated anyway: nothing else fit their slots.
     const own = state.takeOwn.filter((n) => !gone(n));
-    // Held back by the budget: those, when the pace priced new picks out, and any
-    // of them a budget swap brought back in place of any card, new, the last
-    // build's or kept (a swap brings one back only once no new card fits the
-    // slot, takeBudgetOrder.ts).
+    // Held back by the budget: the pace priced new picks out, or a budget swap
+    // brought one of them back in place of a pricier new pick. The line then
+    // counts every one that came back, the swaps' apart, and says what held the
+    // new cards back in the slots of the type passes that seated the rest
+    // (state.takeReturns): price, the gates, both, or too few new cards.
     const mine = new Set(own.map(face));
     const viaSwap = new Set(
       budgetRepairs.filter((r) => mine.has(face(r.added))).map((r) => face(r.added))
     );
-    const heldBack =
-      budget == null || overBudget
-        ? 0
-        : new Set([...(state.takeBudgetSkips > 0 ? own.map(face) : []), ...viaSwap]).size;
-    // A pick a budget swap brought back did not come back for want of another card.
+    const held = budget != null && !overBudget && (state.takeBudgetSkips > 0 || viaSwap.size > 0);
     const fitBack = own.filter((n) => !viaSwap.has(face(n))).length;
-    // Why, from what turned the new candidates away: the price over the
-    // per-card cap, a gate, or both. Meren $100's second take had 61 new
-    // candidates turned away by a gate and 24 by price.
-    if (heldBack > 0) {
-      const { priced, gated, gates } = freshSkipCauses(state.takeFreshSkips, (n) => !gone(n));
-      const one = heldBack === 1;
-      const slots = one ? 'its slot' : 'their slots';
-      const fit = `didn't fit ${gateText(gates)}`;
-      if (gated === 0 || priced >= 2 * gated)
-        parts.push(
-          `Your ${money} budget held back ${heldBack} new ${one ? 'pick' : 'picks'}: ${gated === 0 ? 'the' : 'most'} new cards for ${slots} cost more than it left per card.`
-        );
-      else
-        parts.push(
-          `${heldBack} of the picks this take set aside came back: ${
-            gated >= 2 * priced
-              ? `the new cards for ${slots} ${fit}`
-              : `some new cards for ${slots} cost more than your ${money} budget left per card, and others ${fit}`
-          }.`
-        );
+    if (held && own.length > 0) {
+      // Three groups: back by a budget swap; back by a type pass, explained by
+      // what that pass turned away; back by a later step (a role surplus's
+      // conversion, a fill), with no cause on record for its slot.
+      const byPass = state.takeReturns?.picks ?? new Set<string>();
+      const swapped = own.filter((n) => viaSwap.has(face(n))).length;
+      const passed = own.filter((n) => !viaSwap.has(face(n)) && byPass.has(face(n))).length;
+      const later = own.length - swapped - passed;
+      const priced = state.takeReturns?.priced ?? 0;
+      const gates = state.takeReturns?.gates ?? new Map<TakeCause, number>();
+      const gated = [...gates.values()].some((n) => n > 0);
+      const slots = (n: number) => (n === 1 ? 'its slot' : 'their slots');
+      const perCard = `cost more than your ${money} budget allowed per card`;
+      const why = (n: number) =>
+        priced > 0 && gated
+          ? `some new cards for ${slots(n)} ${perCard}, and the rest didn't fit ${gateWords(gates)}`
+          : priced > 0
+            ? `the new cards for ${slots(n)} ${perCard}`
+            : gated
+              ? `the new cards for ${slots(n)} didn't fit ${gateWords(gates)}`
+              : `there were too few new cards for ${slots(n)}`;
+      const tooFew = (n: number) => `there were too few new cards for ${slots(n)}`;
+      const lead = `${own.length} of the picks this take set aside came back`;
+      const bySwap = `when your ${money} budget swapped out pricier new picks`;
+      if (swapped === own.length) parts.push(`${lead} ${bySwap}.`);
+      else if (passed === own.length) parts.push(`${lead}: ${why(passed)}.`);
+      else if (later === own.length) parts.push(`${lead}: ${tooFew(later)}.`);
+      else {
+        parts.push(`${lead}.`);
+        if (swapped > 0) parts.push(`${swapped} came back ${bySwap}.`);
+        if (passed > 0)
+          parts.push(
+            `For ${later > 0 ? `${passed} of them` : `the other ${passed === 1 ? 'one' : passed}`}, ${why(passed)}.`
+          );
+        if (later > 0)
+          parts.push(`For the other ${later === 1 ? 'one' : later}, ${tooFew(later)}.`);
+      }
     }
     if (state.takeOwn.length < TAKE_FEW_PICKS)
       parts.push('Few fresh picks are left for this commander at these settings.');
-    else if (heldBack === 0 && fitBack > 0)
+    else if (!held && fitBack > 0)
       parts.push(
         `${fitBack} of the picks this take set aside came back: no other card fit ${fitBack === 1 ? 'its slot' : 'their slots'}.`
       );

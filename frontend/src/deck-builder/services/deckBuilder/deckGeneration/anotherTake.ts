@@ -224,6 +224,32 @@ export interface TakeLedger {
   /** `full` never replaces another cause: a pass of another type that never
    *  reached the card says nothing about why it left. */
   onSkip?: (name: string, cause: TakeCause) => void;
+  /** After each type pass: the cards it seated, and every cause it recorded per
+   *  candidate. A pass that seated a set-aside pick tells what held the new
+   *  cards for those slots back (`state.takeReturns`). */
+  onPass?: (
+    picked: readonly { name: string }[],
+    skips: ReadonlyMap<string, ReadonlySet<TakeCause>>
+  ) => void;
+}
+
+/** The gates a pass can turn a new candidate away by, as against its price. */
+export const TAKE_GATES: readonly TakeCause[] = [
+  'role',
+  'curve',
+  'support',
+  'bracket',
+  'settings',
+  'quota',
+];
+
+/** What held the new cards back in the slots of the type passes that seated a
+ *  set-aside pick: each new candidate one of those passes skipped counts once
+ *  per pass, under the gates it hit there, else under price. */
+export interface TakeReturns {
+  picks: Set<string>;
+  priced: number;
+  gates: Map<TakeCause, number>;
 }
 
 /** The type passes' view of this build's take; undefined with no take, so a
@@ -236,13 +262,23 @@ export function takeLedger(state: GenerationState): TakeLedger | undefined {
     demoted: state.takeDemoted,
     onSkip: (name, cause) => {
       // A new pick the budget pace priced out: the budget held the take back.
-      const fresh = !lastBuild.has(frontFaceName(name)) && !state.takeDemoted.has(name);
       if (cause === 'budget' && !lastBuild.has(frontFaceName(name))) state.takeBudgetSkips++;
-      if (fresh) {
-        const skips = (state.takeFreshSkips ??= new Map());
-        skips.set(name, (skips.get(name) ?? new Set()).add(cause));
-      }
       if (cause !== 'full' || !state.takeCauses.has(name)) recordTakeCut(state, name, cause);
+    },
+    onPass: (picked, skips) => {
+      const own = new Set(state.takeOwn.map(frontFaceName));
+      const back = picked.filter((c) => own.has(frontFaceName(c.name)));
+      if (back.length === 0) return;
+      const r = (state.takeReturns ??= { picks: new Set(), priced: 0, gates: new Map() });
+      back.forEach((c) => r.picks.add(frontFaceName(c.name)));
+      const seated = new Set(picked.map((c) => c.name));
+      for (const [name, causes] of skips) {
+        if (seated.has(name) || lastBuild.has(frontFaceName(name)) || state.takeDemoted.has(name))
+          continue;
+        const hit = TAKE_GATES.filter((g) => causes.has(g));
+        hit.forEach((g) => r.gates.set(g, (r.gates.get(g) ?? 0) + 1));
+        if (hit.length === 0 && causes.has('budget')) r.priced++;
+      }
     },
   };
 }
