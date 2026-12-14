@@ -79,17 +79,9 @@ export interface ComboFloorResult {
   repair: CoherenceRepair | null;
 }
 
-/**
- * Returns true when the target bracket allows 2-card combos.
- *
- * Brackets 1 & 2 are intentionally combo-free in the RC framework.
- * Bracket 3+ explicitly permits infinite combos; undefined / 'all' means
- * no restriction was set by the user.
- */
-export function bracketAllowsCombos(target: TargetBracket | undefined): boolean {
-  if (target === undefined || target === 'all') return true;
-  return (target as number) >= 3;
-}
+import { bracketAllowsCombos, comboFitsBracket } from './comboBracketRule';
+
+export { bracketAllowsCombos };
 
 export function applyComboFloor(state: GenerationState, ctx: ComboFloorContext): ComboFloorResult {
   const {
@@ -148,6 +140,7 @@ export function applyComboFloor(state: GenerationState, ctx: ComboFloorContext):
   }
 
   const ownedOnly = constrainsToCollection(state.cfg.collectionStrategy);
+  const commanderNames = [commander?.name, partnerCommander?.name].filter((n): n is string => !!n);
 
   // Find the best 2-card combo where exactly 1 piece is missing and can be added.
   interface Candidate {
@@ -195,6 +188,8 @@ export function applyComboFloor(state: GenerationState, ctx: ComboFloorContext):
   // Sort combos descending by deckCount so we pick the most popular first.
   const sorted = [...state.combos]
     .filter((c) => c.cardCount <= 2 && !c.cards.some((p) => state.bannedCards.has(p.name)))
+    // E1142: the per-combo bracket rule every combo-adding path shares.
+    .filter((c) => comboFitsBracket(c, targetBracket, commanderNames))
     .sort((a, b) => b.deckCount - a.deckCount)
     // A combo with any missing piece a take demoted (E1116) comes last.
     .sort(

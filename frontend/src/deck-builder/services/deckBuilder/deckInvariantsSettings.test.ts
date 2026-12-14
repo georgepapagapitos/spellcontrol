@@ -104,11 +104,17 @@ describe('locks and build-around cards', () => {
 describe('budget', () => {
   const total = spend(assemble(cleanCategories()));
 
-  it('reports an overage under 5% as SOFT budget-band, and nothing at or under budget', () => {
+  it('reports any undisclosed overage as HARD budget, however small, and nothing at or under budget', () => {
     const near = customization({ deckBudget: Math.floor((total / 1.03) * 100) / 100 });
     const v = checkDeckInvariants(assemble(cleanCategories()), context({ customization: near }));
-    expect(levelOf(v, 'budget-band')).toEqual(['SOFT']);
-    expect(checks(v)).not.toContain('budget');
+    expect(levelOf(v, 'budget')).toEqual(['HARD']);
+    const cent = customization({ deckBudget: Math.round(total * 100) / 100 - 0.01 });
+    expect(
+      levelOf(
+        checkDeckInvariants(assemble(cleanCategories()), context({ customization: cent })),
+        'budget'
+      )
+    ).toEqual(['HARD']);
     const exact = customization({ deckBudget: Math.ceil(total * 100) / 100 });
     const ok = checkDeckInvariants(assemble(cleanCategories()), context({ customization: exact }));
     expect(checks(ok).filter((c) => c.startsWith('budget'))).toEqual([]);
@@ -124,18 +130,16 @@ describe('budget', () => {
       convergedSwapCount,
     });
 
-  it("keeps main's budget check, and fails the loose disclosure under budget-strict", () => {
+  it('accepts only the over-budget note as disclosure, not another note that says "budget"', () => {
     const cz = customization({ deckBudget: 20 });
     const landNote = assemble(cleanCategories(), {
-      landCountNote: 'Nonbasic land budget raised to fit the manabase.',
+      landCountNote: '37 lands for a midrange deck. Nonbasic land budget raised to 30 to match.',
     });
     const loose = checkDeckInvariants(landNote, context({ customization: cz }));
-    expect(levelOf(loose, 'budget')).toEqual(['SOFT']);
-    expect(levelOf(loose, 'budget-strict')).toEqual(['HARD']);
+    expect(levelOf(loose, 'budget')).toEqual(['HARD']);
     const owned = assemble(cleanCategories(), { budgetNote: note(total, 20) });
     const v = checkDeckInvariants(owned, context({ customization: cz }));
     expect(levelOf(v, 'budget')).toEqual(['SOFT']);
-    expect(checks(v)).not.toContain('budget-strict');
     expect(checks(v)).not.toContain('budget-note');
   });
 
@@ -155,13 +159,12 @@ describe('budget', () => {
     );
   });
 
-  it('treats a $0 budget as a budget under budget-strict; main skips it', () => {
+  it('treats a $0 budget as a budget', () => {
     const v = checkDeckInvariants(
       assemble(cleanCategories()),
       context({ customization: customization({ deckBudget: 0 }) })
     );
-    expect(levelOf(v, 'budget-strict')).toEqual(['HARD']);
-    expect(checks(v)).not.toContain('budget');
+    expect(levelOf(v, 'budget')).toEqual(['HARD']);
   });
 });
 
@@ -248,11 +251,16 @@ describe('color sources', () => {
     return cats;
   }
 
-  it('flags a color the spells need with no source, SOFT once the manabase note says so', () => {
+  it('flags a color the spells need with no source, SOFT only once a note says which and why', () => {
     const v = checkDeckInvariants(assemble(noBlueSources()), context());
     expect(levelOf(v, 'color-sources')).toEqual(['HARD']);
-    const told = assemble(noBlueSources(), {
+    // The manabase line names every short color, so it discloses nothing (E1142).
+    const short = assemble(noBlueSources(), {
       manabase: { lines: [], totalLands: 37, nonlandSources: 0, note: '12 blue sources short' },
+    });
+    expect(levelOf(checkDeckInvariants(short, context()), 'color-sources')).toEqual(['HARD']);
+    const told = assemble(noBlueSources(), {
+      landCountNote: 'No blue source: Island is excluded, and no other land that fits makes blue.',
     });
     expect(levelOf(checkDeckInvariants(told, context()), 'color-sources')).toEqual(['SOFT']);
   });

@@ -184,7 +184,7 @@ import * as forcedPicks from './deckGeneration/forcedPicks';
 import * as anotherTake from './deckGeneration/anotherTake';
 import { deckScorePhase } from './deckGeneration/phaseDeckScore';
 import { cardRelevancyPhase } from './deckGeneration/phaseCardRelevancy';
-import { type ComboSeedInput } from './deckGeneration/comboSeeding';
+import { seedsHeldForBracket, type ComboSeedInput } from './deckGeneration/comboSeeding';
 import { boostManyCombos, MANY_COMBOS } from './deckGeneration/comboManyBoost';
 import { chooseSeeds, seedCompletionPhase } from './deckGeneration/phaseSeedCompletion';
 import { saltedPool } from './deckGeneration/saltPool';
@@ -207,6 +207,9 @@ import { buildRoleDeficitNotes } from './deckGeneration/roleDeficitNotes';
 import { applyLandSqueezeReconcile } from './deckGeneration/phaseLandSqueezeReconcile';
 import { applyFlagshipSeating } from './deckGeneration/phaseFlagshipSeating';
 import { sweepUnownedLands } from './deckGeneration/ownedLandSweep';
+import { buildComboAuditBracketBlockNote } from './deckGeneration/comboBracketRule';
+export { buildComboAuditBracketBlockNote };
+import { floorColorSourcesPhase } from './deckGeneration/colorSourceFloor';
 import {
   runLandDeficitTopUp,
   runLastResortLandFill,
@@ -760,20 +763,6 @@ export function buildQualifiedPayoffGateNote(overflowCount: number): string | un
 }
 
 /**
- * Disclosure for the E101 bracket-ceiling backstop inside the Combo Integrity
- * Audit's auditAdd() (see the three pre-filtered call sites) — mirrors the
- * buildPriceSanityNote idiom. Undefined in the common case: the pre-filters
- * already keep a bracket-rejected candidate from ever reaching auditAdd, so
- * this only surfaces the rarer case where an earlier swap in the same audit
- * pass pushed a signal to the ceiling between a later candidate's scoring and
- * its actual swap, leaving one weak card evicted with nothing added back.
- */
-export function buildComboAuditBracketBlockNote(blockCount: number): string | undefined {
-  if (blockCount <= 0) return undefined;
-  return `${blockCount} combo swap${blockCount === 1 ? '' : 's'} skipped to stay in your target bracket`;
-}
-
-/**
  * E82 fix-round: phaseLandSqueezeReconcile.ts's `cut`/`wildcardsKept` are
  * correct as of the moment that phase runs, but combo audit / coherence
  * repair / budget convergence / bracket convergence all run AFTER it and can
@@ -1304,13 +1293,8 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   // Combo-completion budget disclosure: how many combo-audit/combo-floor
   // candidates were skipped for exceeding the budget cap (see budgetNote below).
   let comboBudgetSkipCount = 0;
-  // E104: combo-audit adds that auditAdd() blocked for exceeding the target-
-  // bracket ceiling AFTER a weak card was already evicted to make room. The
-  // three candidate-list call sites all pre-filter on the same ceiling (E101),
-  // so this only fires on the rarer running-count race (an earlier swap in
-  // the same audit pass pushes a signal to the ceiling between when a later
-  // candidate was scored and when its swap actually executes) — see
-  // buildComboAuditBracketBlockNote below.
+  // E104: combo-audit adds auditAdd() blocked at the target-bracket ceiling after a
+  // weak card was already evicted (the rare running-count race; comboBracketRule.ts).
   let comboAuditBracketBlockCount = 0;
   // Explicit user/deck must-includes that intake couldn't seat (off-color, not
   // legal in the format, capped, not on Arena, or unresolvable) — surfaced in
@@ -1615,7 +1599,8 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   scryfallQuery = acquirePoolResult.scryfallQuery;
   const landScryfallQuery = acquirePoolResult.landScryfallQuery;
   // "Many" only (comboManyBoost.ts); after the pool, which it ranks combos by (E1142).
-  boostManyCombos(state, format, bannedCards);
+  // Returns the top combos the target bracket kept out, for the combo line.
+  const manyHeldForBracket = boostManyCombos(state, format, bannedCards);
   // permanents-only is the mode's own rule: a spell // land MDFC fronted by an
   // instant or sorcery is not a permanent, so it cannot take a land slot there.
   const landAllowed =
@@ -1681,6 +1666,8 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
           ...{ comboCount: comboCountSetting, targetBracket, deckSize: format },
         }
       : null;
+  // What the combo setting would have added that the bracket kept out (+ the audit's, below).
+  let combosHeldForBracket = manyHeldForBracket + (seedInput ? seedsHeldForBracket(seedInput) : 0);
   if (state.edhrecData) {
     const salted = saltedPool(state.edhrecData, saltTolerance, saltFor, isSaltBlocked);
     state.edhrecData = salted.page;
@@ -4105,6 +4092,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   comboPieces.push(...(comboAuditResult.completed ?? []));
   comboBudgetSkipCount += comboAuditResult.budgetSkipped;
   comboAuditBracketBlockCount += comboAuditResult.bracketBlocked;
+  combosHeldForBracket += comboAuditResult.heldForBracket ?? 0;
 
   // ── Combo Floor ──
   // If the deck has zero complete 2-card combos and bracket allows it,
@@ -4520,6 +4508,14 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   // reconciles to the final deck by construction.
   const comboCompletionNotes = newlyCompletedComboNotes(state, detectedCombos);
 
+  // An owned-only build ships no unowned land the report doesn't name (ownedLandSweep.ts).
+  // Before the stats and notes, so they read the deck that ships (E1142: the budget note).
+  if (ownedOnlyBuild)
+    await sweepUnownedLands(state, context.collectionNames, relaxedNames, landSpares, landTopUpCtx);
+  // E1142: every color the spells need gets a source while a land that fits can make it.
+  const colorFloor = await floorColorSourcesPhase(state, landSpares, ownedOnlyBuild);
+  coherenceRepairs.push(...colorFloor.repairs);
+
   // Hidden-synergy "package picks": EDHREC lift candidates not in the pool
   // for this commander but strongly co-played with cards already in the
   // deck. Suggestions only — never added to the deck. Runs here, AFTER every
@@ -4735,10 +4731,6 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     maxGameChangers
   );
 
-  // An owned-only build ships no unowned land the report doesn't name (ownedLandSweep.ts).
-  if (ownedOnlyBuild)
-    await sweepUnownedLands(state, context.collectionNames, relaxedNames, landSpares, landTopUpCtx);
-
   // E1142: after the sweep, the last phase that changes the land count.
   const { freeCopies, report: basicShortfall } = readBasicShortfall(state, {
     plannedLands: targets.lands,
@@ -4747,6 +4739,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     landCountNote,
   });
   if (basicShortfall) landCountNote = basicShortfall.note;
+  if (colorFloor.note) landCountNote = [landCountNote, colorFloor.note].filter(Boolean).join(' ');
 
   // Surfaced relaxation count = relaxed cards that SURVIVED the combo audit /
   // fixup passes above (they can evict cards added to categories.synergy), so
@@ -4864,7 +4857,11 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
 
   // Combo-audit bracket-block disclosure (E104) — undefined in the common
   // case (see buildComboAuditBracketBlockNote).
-  const comboAuditBracketBlockNote = buildComboAuditBracketBlockNote(comboAuditBracketBlockCount);
+  const comboAuditBracketBlockNote = buildComboAuditBracketBlockNote(
+    comboAuditBracketBlockCount,
+    combosHeldForBracket,
+    targetBracket
+  );
 
   // Land-squeeze reconciliation disclosure (E88 + E82 attempt 6) — undefined
   // when the auto-tune never raised land count past baseline AND the

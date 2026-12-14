@@ -27,6 +27,7 @@ import type { BudgetTracker } from '../budgetTracker';
 import type { BracketGuard } from '../bracketGuard';
 import { getCardRole } from '@/deck-builder/services/tagger/client';
 import { evictionKeeper } from './evictionKeeper';
+import { comboFitsBracket } from './comboBracketRule';
 
 /** At or below this inclusion (%) a combo piece is combo-dependent: the audit
  *  evicts it when its combo can't complete. Combo seeding at "Normal" seeds only
@@ -60,6 +61,8 @@ export interface ComboAuditResult {
   /** E104: adds auditCanAdd() blocked for exceeding the target-bracket ceiling
    *  after a weak card was already evicted to make room. */
   bracketBlocked: number;
+  /** E1142: combos the audit could have completed that the target bracket refused. */
+  heldForBracket?: number;
 }
 
 /**
@@ -87,6 +90,15 @@ export function comboIntegrityAuditPhase(
   const { categories, usedNames, bannedCards } = state;
   const { commander, partnerCommander, colorIdentity, collectionNames } = state.context;
   const { ignoreOwnedBudget, maxCardPrice, currency, collectionStrategy } = state.cfg;
+
+  // E1142: the audit completes only a combo the target bracket allows (the rule
+  // seeding and the "Many" boost share); one it refuses is left to the orphan
+  // eviction, never assembled for bracket convergence to cut again.
+  const commanderNames = [commander?.name, partnerCommander?.name].filter((n): n is string => !!n);
+  const fitsBracket = (dc: DetectedCombo) =>
+    comboFitsBracket(dc, state.cfg.targetBracket, commanderNames);
+  // Combos the audit could have completed that the bracket refused, for the report.
+  const heldForBracket = new Set<string>();
 
   const MAX_AUDIT_SWAPS = 4;
   let auditSwaps = 0;
@@ -272,6 +284,10 @@ export function comboIntegrityAuditPhase(
       // stranding concern as the caps gate above.
       if (bracketGuard?.exceedsCeiling(name)) continue;
       if (isSaltBlocked?.(name)) continue; // E1005
+      if (!fitsBracket(dc)) {
+        heldForBracket.add(dc.comboId);
+        continue;
+      }
       enablerScore.set(name, (enablerScore.get(name) ?? 0) + 1);
       const ids = enablerCombos.get(name) ?? [];
       ids.push(dc.comboId);
@@ -394,7 +410,9 @@ export function comboIntegrityAuditPhase(
     const overBudget =
       piecesFit && isTake(state) && !takeComboFits(state, plannedSwaps(dc, missingResolved));
     if (overBudget) budgetSkipped++;
-    const canComplete = piecesFit && !overBudget;
+    const allowed = fitsBracket(dc);
+    if (piecesFit && !overBudget && !allowed) heldForBracket.add(dc.comboId);
+    const canComplete = piecesFit && !overBudget && allowed;
 
     if (canComplete) {
       // Swap in the missing pieces by evicting the weakest non-essential cards.
@@ -533,5 +551,8 @@ export function comboIntegrityAuditPhase(
     logger.debug(`[DeckGen] Combo audit complete: ${auditSwaps} swap(s) applied`);
   }
 
-  return { detectedCombos, repairs, completed, budgetSkipped, bracketBlocked };
+  return {
+    ...{ detectedCombos, repairs, completed, budgetSkipped, bracketBlocked },
+    heldForBracket: heldForBracket.size,
+  };
 }

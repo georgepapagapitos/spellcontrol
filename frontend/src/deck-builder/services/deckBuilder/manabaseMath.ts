@@ -52,6 +52,19 @@ const COLOR_NAMES: Record<ManaColor, string> = {
 /** Any demanded color is floored to this many sources (splash protection). */
 const SPLASH_FLOOR = 2;
 
+/** The colors a card's cost demands outright: a single-color pip, not a
+ *  hybrid or Phyrexian one another color or life can pay. */
+export function strictPipColors(card: ScryfallCard): Set<string> {
+  const out = new Set<string>();
+  const costs = [card.mana_cost ?? '', ...(card.card_faces ?? []).map((f) => f.mana_cost ?? '')];
+  for (const cost of costs) {
+    for (const [, sym] of cost.matchAll(/\{([^}]+)\}/g)) {
+      if ((WUBRG as readonly string[]).includes(sym)) out.add(sym);
+    }
+  }
+  return out;
+}
+
 /** Colored pips of one card, per color (hybrid counts for every payable color). */
 export function cardColorPips(card: ScryfallCard): Partial<Record<ManaColor, number>> {
   const out: Partial<Record<ManaColor, number>> = {};

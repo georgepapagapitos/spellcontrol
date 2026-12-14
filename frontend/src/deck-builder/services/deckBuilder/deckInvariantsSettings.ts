@@ -4,11 +4,8 @@
 // the app's late target-miss pass all see them. Every id below maps to no user
 // target in targetMisses.ts, so none of them changes what a build report shows.
 //
-//   budget: main's rule, unchanged (over 5% is HARD unless any note mentions
-//     the budget). budget-strict: the same overage where only that loose
-//     disclosure saved it, or a $0 budget main skipped; only the real budget
-//     note discloses. budget-band: an overage up to 5% (SOFT). budget-note:
-//     the note's own arithmetic.
+//   budget: any overage, HARD unless the generator's over-budget note owns up
+//     to it. budget-note: the note's own arithmetic.
 //   locked / build-around-seeds: a lock or a build-around card is a
 //     must-include the generator seats from customization.lockedCards and
 //     customization.buildAroundCards, which the must-include check never read.
@@ -24,11 +21,11 @@ import { frontFaceName } from '@/lib/cards/card-text';
 import { getDeckFormatConfig } from '@/deck-builder/lib/constants/archetypes';
 import { hasTaggerData, isExtraTurn } from '@/deck-builder/services/tagger/client';
 import { normalizeCardName } from './cardIdentity';
-import { isOwnedBudgetExempt } from './deckFilters';
+import { exceedsBudget, isOwnedBudgetExempt } from './deckFilters';
 import { bracketCeilings } from './bracketGuard';
 import { estimateBracket, isMassLandDenialFloor, isStaxPiece } from './bracketEstimator';
 import { buildAroundNames } from './deckGeneration/buildAround';
-import { colorSourceCounts, WUBRG } from './manabaseMath';
+import { colorSourceCounts, strictPipColors } from './manabaseMath';
 import {
   frontIsLand,
   isBasic,
@@ -88,32 +85,27 @@ export function checkSettingsInvariants(
   notes: string
 ): void {
   const cards = cardsOf(deck);
-  checkBudget(deck, ctx, cards, add, notes);
+  checkBudget(deck, ctx, cards, add);
   checkForcedPicks(deck, ctx, cards, add);
   checkLandRange(deck, ctx, add);
   checkBracket(deck, ctx, cards, add);
-  checkColorSources(deck, ctx, cards, add);
+  checkColorSources(ctx, cards, add, notes);
   checkReportConsistency(deck, ctx, cards, add);
 }
 
 // ── Budget ──────────────────────────────────────────────────────────────────
-// `budget` is main's check as it was: a truthy budget, more than 5% over, HARD
-// unless the budget note exists or any note says "budget". The live nightly
-// is strict on it, so it does not move. What the stricter reading adds goes
-// to `budget-strict`:
-//   - a `deckBudget` of 0 is a $0 budget, as the app means it (the
-//     customizer's Custom field accepts 0, and the generator gates on
-//     `deckBudget !== null`, as deckObjective/constraints.ts does since E1142);
-//   - only the real budget note owning up to the overage discloses it, not
-//     the land note "Nonbasic land budget raised".
-// An overage above a cent and up to 5% is SOFT `budget-band`: the converge pass
-// stops once a swap saves less than budgetStep.
+// Any overage, by a cent or by half the budget, is a finding, and only the
+// generator's own over-budget note discloses it (buildOverBudgetNote: "… over
+// your $25 budget"). Another note that says "budget" (the land note's
+// "Nonbasic land budget raised to N") owns up to nothing (E1142). A
+// `deckBudget` of 0 is a $0 budget, as the app means it (the customizer's
+// Custom field accepts 0, and the generator gates on `deckBudget !== null`).
+// `budget-note` checks the note's own arithmetic.
 function checkBudget(
   deck: GeneratedDeck,
   ctx: InvariantContext,
   cards: readonly ScryfallCard[],
-  add: Add,
-  notes: string
+  add: Add
 ): void {
   const cz = ctx.customization;
   const budget = cz.deckBudget;
@@ -136,34 +128,19 @@ function checkBudget(
     );
   }
   const ownedUp = NOTE_OVER.test(note);
-  const over = Math.round(spend * 100) - Math.round(budget * 100);
-  if (ownedUp && over <= 0) {
+  // In cents, as the generator reads money (exceedsBudget).
+  const over = exceedsBudget(spend, budget);
+  if (ownedUp && !over) {
     add('HARD', 'budget-note', `the budget note says over budget, spend ${spend.toFixed(2)}`);
   }
-  const overPct = budget > 0 ? ((spend - budget) / budget) * 100 : Infinity;
-  const detail = (disclosed: boolean) =>
-    `spend ${spend.toFixed(2)} ${currency} > budget ${budget} (${overPct.toFixed(1)}% over)` +
-    (disclosed ? ' (disclosed)' : ' (undisclosed)');
-  // Main's check, word for word in effect.
-  const looselyDisclosed = !!deck.budgetNote || /budget/i.test(notes);
-  if (budget && overPct > 5) {
-    add(looselyDisclosed ? 'SOFT' : 'HARD', 'budget', detail(looselyDisclosed));
-  }
-  if (over <= 1) return;
-  if (overPct <= 5) {
-    add('SOFT', 'budget-band', detail(ownedUp));
-    return;
-  }
-  // Main's check already failed an undisclosed overage; this adds the cases
-  // only the stricter reading fails.
-  if (!ownedUp && (looselyDisclosed || !budget)) {
-    add(
-      'HARD',
-      'budget-strict',
-      detail(false) +
-        (budget ? ': no note owns up to the overage' : ': a $0 budget the main check skips')
-    );
-  }
+  if (!over) return;
+  const overPct = budget > 0 ? `${(((spend - budget) / budget) * 100).toFixed(1)}%` : 'a $0 budget';
+  add(
+    ownedUp ? 'SOFT' : 'HARD',
+    'budget',
+    `spend ${spend.toFixed(2)} ${currency} > budget ${budget} (${overPct} over)` +
+      (ownedUp ? ' (disclosed)' : ' (no over-budget note)')
+  );
 }
 
 // ── Locks and build-around cards ───────────────────────────────────────────
@@ -294,42 +271,33 @@ function checkBracket(
 
 // ── Color sources ──────────────────────────────────────────────────────────
 // A color a spell can only pay with that color ({G}, not {G/U}, {2/G} or
-// {G/P}) needs at least one source in the deck, or the manabase note says so.
-function strictColors(card: ScryfallCard): Set<string> {
-  const out = new Set<string>();
-  const costs = [card.mana_cost ?? '', ...(card.card_faces ?? []).map((f) => f.mana_cost ?? '')];
-  for (const cost of costs) {
-    for (const [, sym] of cost.matchAll(/\{([^}]+)\}/g)) {
-      if ((WUBRG as readonly string[]).includes(sym)) out.add(sym);
-    }
-  }
-  return out;
-}
-
+// {G/P}) needs at least one source in the deck, or a note says which color has
+// none and why (colorSourceFloor.ts).
 function checkColorSources(
-  deck: GeneratedDeck,
   ctx: InvariantContext,
   cards: readonly ScryfallCard[],
-  add: Add
+  add: Add,
+  notes: string
 ): void {
   const identity = new Set(ctx.colorIdentity);
   const demand = new Map<string, string>(); // color -> first card that needs it
   for (const card of cards) {
     if (frontIsLand(card)) continue;
-    for (const c of strictColors(card))
+    for (const c of strictPipColors(card))
       if (identity.has(c) && !demand.has(c)) demand.set(c, card.name);
   }
   if (demand.size === 0) return;
   const sources = colorSourceCounts([...cards], identity);
-  const note = deck.manabase?.note ?? '';
   for (const [color, needer] of demand) {
     if (sources[color as keyof typeof sources] > 0) continue;
-    const disclosed = note.includes(COLOR_NAMES[color]);
+    // Only the generator's own line discloses it (colorSourceFloor.ts). The
+    // manabase line names every short color, so naming the color is not enough.
+    const disclosed = notes.includes(`No ${COLOR_NAMES[color]} source:`);
     add(
       disclosed ? 'SOFT' : 'HARD',
       'color-sources',
       `no ${COLOR_NAMES[color]} source, but ${needer} needs {${color}}` +
-        (disclosed ? ' (the manabase note says so)' : '')
+        (disclosed ? ' (a note says why)' : '')
     );
   }
 }

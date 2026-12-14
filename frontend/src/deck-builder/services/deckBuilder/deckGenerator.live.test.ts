@@ -256,9 +256,7 @@ const NETWORK = new NetworkLedger();
 const BASELINING_CHECKS: ReadonlySet<InvariantCheck> = new Set<InvariantCheck>([
   'locked',
   'build-around-seeds',
-  'budget-band',
   'budget-note',
-  'budget-strict',
   'land-range',
   'bracket-signals',
   'bracket-estimate',

@@ -1018,6 +1018,27 @@ describe('buildComboAuditBracketBlockNote (E104)', () => {
       '1 combo swap skipped to stay in your target bracket'
     );
   });
+
+  // E1142: the combo setting held back for the target bracket is said, not silent.
+  it('says the combo setting added none at Bracket 1-2', () => {
+    expect(buildComboAuditBracketBlockNote(0, 7, 2)).toBe(
+      "Your combo setting added no combos, since Bracket 2 decks don't run them."
+    );
+  });
+
+  it('counts the combos left out at Bracket 3, before any blocked swap', () => {
+    expect(buildComboAuditBracketBlockNote(1, 2, 3)).toBe(
+      'Your combo setting left out 2 combos that would lift the deck past Bracket 3. 1 combo swap skipped to stay in your target bracket'
+    );
+    expect(buildComboAuditBracketBlockNote(0, 1, 3)).toBe(
+      'Your combo setting left out 1 combo that would lift the deck past Bracket 3.'
+    );
+  });
+
+  it('says nothing of a hold with no numeric target', () => {
+    expect(buildComboAuditBracketBlockNote(0, 3, 'all')).toBeUndefined();
+    expect(buildComboAuditBracketBlockNote(0, 3, undefined)).toBeUndefined();
+  });
 });
 
 describe('buildLandSqueezeTrimNote (E88 + E82 attempt 6, E94 cause-honest rewrite)', () => {

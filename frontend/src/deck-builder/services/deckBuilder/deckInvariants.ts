@@ -94,9 +94,7 @@ export type InvariantCheck =
   // deckInvariantsSettings.ts (the stress-matrix slice):
   | 'locked'
   | 'build-around-seeds'
-  | 'budget-band'
   | 'budget-note'
-  | 'budget-strict'
   | 'land-range'
   | 'bracket-signals'
   | 'bracket-estimate'

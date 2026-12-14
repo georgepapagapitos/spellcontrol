@@ -5,6 +5,10 @@
 // Kiki-Jiki with nothing to finish. Here the enabler completes two two-card
 // combos at bracket 2, convergence cuts both partners, and the enabler must go
 // back to the card it replaced, with the report saying so.
+//
+// E1142: the target bracket now keeps the audit from completing a combo it
+// refuses, so at bracket 2 the enabler never comes in and convergence has no
+// combo to cut. The revert itself is covered by deckGeneration/comboAddRevert.test.ts.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type {
   Customization,
@@ -250,30 +254,18 @@ const names = (deck: Awaited<ReturnType<typeof generateDeck>>) =>
 beforeEach(() => clearGenerationCache());
 
 describe('generateDeck: a combo add whose combos a later pass broke (E1145)', () => {
-  it('goes back to the card it replaced at bracket 2, and the report says so', async () => {
+  it('at bracket 2 never seats the enabler, so nothing is cut or reverted, and the report says why', async () => {
     const ctx = context(2);
     const deck = await generateDeck(ctx);
     const all = names(deck);
     const repairs = deck.coherenceRepairs ?? [];
-    // The shape: the audit seated the enabler, then both partners were cut.
-    for (const p of PARTNERS) expect(all).not.toContain(p);
     expect(all).not.toContain(ENABLER);
-    // The replaced card fits its old slot, so it is the one that comes back.
-    const revert = repairs.find((r) => r.cut === ENABLER);
-    expect(revert?.kind).toBe('comboKept');
-    expect(revert?.reason).toMatch(/^Kept .+: Combo Enabler came in for .+ as a combo piece/);
-    expect(all).toContain(revert!.added);
-    expect(repairs.filter((r) => r.kind === 'comboDropped' || r.kind === 'comboResidual')).toEqual(
-      []
+    expect(repairs.some((r) => r.added === ENABLER || r.cut === ENABLER)).toBe(false);
+    for (const p of PARTNERS)
+      expect(repairs.some((r) => r.kind === 'bracket' && r.cut === p)).toBe(false);
+    expect(deck.comboAuditBracketBlockNote).toBe(
+      "Your combo setting added no combos, since Bracket 2 decks don't run them."
     );
-    // No line still says the enabler came in.
-    expect(repairs.some((r) => r.added === ENABLER)).toBe(false);
-    // Bracket convergence's cuts of the partners are on record too.
-    for (const p of PARTNERS) {
-      const cut = repairs.find((r) => r.cut === p);
-      expect(cut?.kind).toBe('bracket');
-      expect(cut?.reason).toMatch(/Bracket 2/);
-    }
     expect(all).toHaveLength(99);
     expect(checkDeckInvariants(deck, ctx).filter((v) => v.check === 'combo-add')).toEqual([]);
   });

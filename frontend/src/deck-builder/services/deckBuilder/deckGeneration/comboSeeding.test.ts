@@ -15,6 +15,7 @@ import { estimateBracket } from '../bracketEstimator';
 import {
   comboSeedSliceCount,
   scoreSeedCombos,
+  seedsHeldForBracket,
   selectSeedCombos,
   type ComboSeedInput,
   type ScoredSeedCombo,
@@ -416,5 +417,31 @@ describe('selectSeedCombos: the target bracket', () => {
       expect(verdict(chosen, commander, gc)).toBeLessThanOrEqual(3);
     }
     expect(wouldExceed).toBeGreaterThan(0);
+  });
+});
+
+// E1142 suspect 9: the report says when the target bracket held the combo
+// setting back, so a Bracket 2 ask with combos on is not left guessing.
+describe('seedsHeldForBracket', () => {
+  it('counts the seeds Bracket 1-2 kept out, and none with no target', () => {
+    for (const commander of ALL) {
+      const combos = combosOf(commander, true);
+      const open = selectSeedCombos(input(commander, { combos })).length;
+      expect(seedsHeldForBracket(input(commander, { combos }))).toBe(0);
+      for (const targetBracket of [1, 2] as const)
+        expect(seedsHeldForBracket(input(commander, { combos, targetBracket }))).toBe(open);
+    }
+  });
+
+  it('at Bracket 3 counts only the combos the bracket refused', () => {
+    const combos = combosOf(YURIKO, true);
+    const args = input(YURIKO, { combos, targetBracket: 3, comboCount: 2 });
+    const open = selectSeedCombos({ ...args, targetBracket: 'all' });
+    expect(hasPair(open, "Thassa's Oracle", 'Demonic Consultation')).toBe(true);
+    const kept = new Set(selectSeedCombos(args).map((s) => s.combo.comboId));
+    const refused = open.filter((s) => !kept.has(s.combo.comboId)).length;
+    expect(refused).toBeGreaterThan(0);
+    expect(seedsHeldForBracket(args)).toBe(refused);
+    expect(seedsHeldForBracket({ ...args, targetBracket: 4 })).toBe(0);
   });
 });
