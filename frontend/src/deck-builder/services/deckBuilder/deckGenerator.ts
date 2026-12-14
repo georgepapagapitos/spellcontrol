@@ -15,9 +15,7 @@ import type {
   ComboUpsideNote,
 } from '@/deck-builder/types';
 import {
-  getCardByName,
   getCardsByNames,
-  getCachedCard,
   getCardPrice,
   getFrontFaceTypeLine,
   upgradeCardPrintings,
@@ -139,7 +137,7 @@ import { resolveOwnedCards } from './ownedCardResolution';
 import { pageInclusionOf, weakestFirst, shareKeeper, seatsAsNonbo } from './ownedShareEviction';
 import { ownedShareHeld } from './deckGeneration/ownedShareHeld';
 import { deckLandPriceFacts, withNonbasicShortfall } from './deckGeneration/nonbasicShortfallNote';
-import { basicShortfallReport, computeTargetMisses, poolExhaustionCause } from './targetMisses';
+import { computeTargetMisses, poolExhaustionCause } from './targetMisses';
 import {
   buildUnownedLeftOutNote,
   finalDeckMembership,
@@ -149,7 +147,7 @@ import {
 import { buildPriceCapLeftOutNote, findPriceCapLeftOut } from './priceCapLeftOut';
 import { resolveMultiCopyCards } from './multiCopy';
 import { generateLands, CHANNEL_LAND_BOOST, MDFC_LAND_BOOST } from './landGenerator';
-import { freeBasicCopies } from './freeBasicCopies';
+import { basicLandGetter, readBasicShortfall } from './deckGeneration/basicShortfallPhase';
 import { resolveManaPhilosophy } from './manaPhilosophy';
 import { assertCommandersEligible, commanderPreviewNote } from './commanderEligibility';
 import {
@@ -3204,12 +3202,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     bannedCards
   );
   await runLandDeficitTopUp(landTopUpCtx, targets.lands);
-  // The basic a repair or budget swap reaches for: never one the player excluded.
-  const getBasicLand = async (name: string) =>
-    bannedCards.has(name)
-      ? null
-      : (getCachedCard(name, arenaOnly) ??
-        (await getCardByName(name, arenaOnly).catch(() => null)));
+  const getBasicLand = basicLandGetter(bannedCards, arenaOnly); // never an excluded basic
 
   // ── Smart Trim: priority-aware, role-aware, combo-aware ──
   // Resistance formula lives in computeTrimResistance (deckGeneration/phaseSmartTrim.ts,
@@ -4746,22 +4739,11 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   if (ownedOnlyBuild)
     await sweepUnownedLands(state, context.collectionNames, relaxedNames, landSpares, landTopUpCtx);
 
-  // E1142: land slots no basic could take (an excluded basic, a colorless
-  // deck's missing Wastes): disclosed where the checker and the report read
-  // land delivery, and a refusal when there is no deck to save. Read after the
-  // sweep, the last phase that changes the land count, so the note, the
-  // refusal and the land miss all describe the deck that ships.
-  const freeCopies = freeBasicCopies(collectionStrategy, context.collectionAvailableCounts);
-  const basicShortfall = basicShortfallReport({
-    identity: colorIdentity,
-    lands: categories.lands,
-    banned: bannedCards,
-    freeCopies,
+  // E1142: after the sweep, the last phase that changes the land count.
+  const { freeCopies, report: basicShortfall } = readBasicShortfall(state, {
     plannedLands: targets.lands,
     nonbasicTarget: effectiveNonBasicLandCount,
-    cards: countAllCards(),
     size: targetDeckSize,
-    mtgFormat: customization.mtgFormat,
     landCountNote,
   });
   if (basicShortfall) landCountNote = basicShortfall.note;
