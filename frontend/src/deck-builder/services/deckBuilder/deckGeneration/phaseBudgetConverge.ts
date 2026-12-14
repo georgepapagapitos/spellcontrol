@@ -1,7 +1,7 @@
 import { logger } from '@/lib/util/logger';
 import { evictionKeeper } from './evictionKeeper';
 import { isTake, takeCandidate, takeCandidatePool, takeCutOrder } from './takeBudgetOrder';
-import { runLandStage } from './budgetLandStage';
+import { MAX_LAND_CUTS, runLandStage } from './budgetLandStage';
 import { budgetTrades, budgetTradeLoss, pickTrade, stapleTarget } from './budgetTradeLoss';
 import type {
   CoherenceRepair,
@@ -14,6 +14,7 @@ import type {
 import type { GenerationState } from './state';
 import { takeLast } from './anotherTake';
 import { frontFaceName } from '@/lib/cards/card-text';
+import { refreshComboCompleteness } from './phaseDetectCombos';
 import {
   getCardRole,
   readsAsProtection,
@@ -368,6 +369,21 @@ export async function applyBudgetConvergence(
     if (!combo.isComplete) continue;
     for (const n of combo.cards) if (!state.takeProtected?.has(n)) completeComboNames.add(n);
   }
+  // E1116: during a take a combo holds its pieces only while it is whole in the
+  // deck as it stands, read again at every cut, and then as a soft protection in
+  // the take's order: the take's new picks, combo pieces among them, go before
+  // anything it keeps. Krenko $100's third take kept a $56 Phyrexian Altar whose
+  // partners were gone and cut 22 kept cards instead. A plain build keeps the
+  // hard protection, read once from the combos it came in with.
+  const take = isTake(state);
+  const inWholeCombo = (card: ScryfallCard): boolean => {
+    const names = [card.name, frontFaceName(card.name)];
+    return (refreshComboCompleteness(ctx.detectedCombos, state) ?? []).some(
+      (dc) => dc.isComplete && dc.cards.some((n) => names.includes(n))
+    );
+  };
+  const comboGuarded = (card: ScryfallCard): boolean =>
+    take ? inWholeCombo(card) : state.comboCardNames.has(card.name);
 
   // Computed once, up front — mirrors phaseCoherenceRepair's isLoadBearing
   // snapshot (a handful of mid-loop swaps don't meaningfully shift what counts
@@ -391,8 +407,8 @@ export async function applyBudgetConvergence(
     commanderNames.includes(card.name) ||
     (!!card.isMustInclude && card.mustIncludeSource !== 'take') || // a take's: the budget wins
     ctx.mustIncludeNames.has(card.name.toLowerCase()) ||
-    completeComboNames.has(card.name) ||
-    completeComboNames.has(frontFaceName(card.name)) ||
+    (!take && completeComboNames.has(card.name)) ||
+    (!take && completeComboNames.has(frontFaceName(card.name))) ||
     isLastAltWinCard(card) ||
     // A staple rock costs a few dollars and is in nearly every deck; the cut
     // that fits the budget comes from the spells (E561, like E537's paths).
@@ -413,7 +429,7 @@ export async function applyBudgetConvergence(
     if (isAltWinCard(card)) return 'an extra win condition';
     if (state.cfg.targetBracket === undefined && state.gameChangerNames.has(card.name))
       return 'a game changer';
-    if (state.comboCardNames.has(card.name)) return 'a combo-flavored pick';
+    if (comboGuarded(card)) return take ? 'a combo piece' : 'a combo-flavored pick';
     if (readsAsProtection(card)) return 'a protection/free-interaction piece';
     if (keeps(card)) return 'a staple, tutor, combo piece or last answer of its kind'; // E563
     // iter-10 Slice A: the protection label above already says
@@ -709,8 +725,18 @@ export async function applyBudgetConvergence(
   };
 
   let applied = 0;
+  // E1116: a take's passes and its last resort share one count of each kind of
+  // cut, so a take is bounded as a plain build is: MAX_BUDGET_SWAPS swaps,
+  // MAX_VALUE_CUTS value cuts and MAX_LAND_CUTS land cuts in all. A plain build
+  // counts afresh in each of its two calls, as before.
+  const spent = state.budgetSpent ?? { swaps: 0, value: 0, lands: 0 };
 
-  const swap = (card: ScryfallCard, price: number, replacement: ScryfallCard): void => {
+  const swap = (
+    card: ScryfallCard,
+    price: number,
+    replacement: ScryfallCard,
+    kind: 'swaps' | 'value' = 'swaps'
+  ): void => {
     const replPrice = parsePrice(getCardPrice(replacement, ctx.currency)) ?? 0;
     const savings = price - replPrice;
     const loc = findInDeck(card.name)!;
@@ -721,6 +747,7 @@ export async function applyBudgetConvergence(
     commitAdd(replacement);
     total -= savings;
     applied++;
+    spent[kind]++;
     repairs.push({
       cut: card.name,
       added: replacement.name,
@@ -739,10 +766,11 @@ export async function applyBudgetConvergence(
   // safer pool first."
   const runRounds = (
     isCuttable: (card: ScryfallCard) => boolean,
-    mode: ReplaceMode = 'cheapest',
-    maxSwaps = MAX_BUDGET_SWAPS
+    mode: ReplaceMode = 'cheapest'
   ): void => {
     const valueCut = mode === 'value';
+    const kind = valueCut ? 'value' : 'swaps';
+    const capped = () => spent[kind] >= (valueCut ? MAX_VALUE_CUTS : MAX_BUDGET_SWAPS);
     for (const inTier of tiers)
       for (
         let round = 0;
@@ -766,7 +794,7 @@ export async function applyBudgetConvergence(
 
         let progressed = false;
         for (const { card, price } of cuttable) {
-          if (!exceedsBudget(total, ctx.deckBudget) || applied >= maxSwaps) break;
+          if (!exceedsBudget(total, ctx.deckBudget) || capped()) break;
           // The card may already have been swapped out earlier this round via a
           // different candidate's replacement path — re-verify it's still seated.
           if (!findInDeck(card.name)) continue;
@@ -777,7 +805,7 @@ export async function applyBudgetConvergence(
 
           const replacement = findReplacement(card, price, mode);
           if (!replacement) continue;
-          swap(card, price, replacement);
+          swap(card, price, replacement, kind);
           progressed = true;
         }
 
@@ -801,7 +829,7 @@ export async function applyBudgetConvergence(
       // never for the step of headroom below it.
       const stop = i === 2 ? Math.max(target, ctx.deckBudget) : target;
       let trades = tiers.length === 1 ? all : tradesNow(inTier); // a plain build's: computed once
-      while (exceedsBudget(total, stop) && applied < MAX_BUDGET_SWAPS) {
+      while (exceedsBudget(total, stop) && spent.swaps < MAX_BUDGET_SWAPS) {
         const pick = pickTrade(trades, total - stop);
         // Under budget, the step of headroom is taken only for free (Talrand $25 lost Archmage Emeritus).
         if (!pick || (!exceedsBudget(total, ctx.deckBudget) && pick.lost > 0)) break;
@@ -811,18 +839,22 @@ export async function applyBudgetConvergence(
     });
   };
 
+  // E1116: a take's last resort runs these stages too, so its passes cut in take
+  // order across every stage: a new pick goes before a kept card in all of them
+  // (budgetLastResort.ts holds the kept cards back until then).
+  const sameRole = !ctx.lastResort || take;
   // Stage 1: fully-unprotected candidates only (neither hard nor soft).
-  if (!ctx.lastResort) runRounds((c) => !isHardProtected(c) && softProtectionLabel(c) === null);
+  if (sameRole) runRounds((c) => !isHardProtected(c) && softProtectionLabel(c) === null);
   // Stage 2: only reached if stage 1 didn't converge — soft protections now
   // yield too (still never hard-protected ones).
   // E561: the cards the eviction keeper holds (a 40%+ staple, a tutor, the last
   // answer of its kind) yield last of all, so a soft label that only says
   // "synergy engine piece" can't take Flux Channeler (40.6%) over a card the
   // deck plays less.
-  if (!ctx.lastResort && exceedsBudget(total, ctx.deckBudget)) {
+  if (sameRole && exceedsBudget(total, ctx.deckBudget)) {
     runRounds((c) => !isHardProtected(c) && !keeps(c));
   }
-  if (!ctx.lastResort && exceedsBudget(total, ctx.deckBudget)) {
+  if (sameRole && exceedsBudget(total, ctx.deckBudget)) {
     runLeastLoss((c) => !isHardProtected(c));
   }
   // Stage 4 (E1044): no cheaper same-role card is left. At $25 (about 27 cents
@@ -845,16 +877,15 @@ export async function applyBudgetConvergence(
   const valueCuttable = (guarded: boolean) => (c: ScryfallCard) => {
     if (isHardProtected(c)) return false;
     const soft = keeps(c) || readsAsProtection(c) || isFreeInteraction(c);
-    if ((soft || state.comboCardNames.has(c.name)) !== guarded) return false;
+    if ((soft || comboGuarded(c)) !== guarded) return false;
     const role = countedRoleOf(c);
     return !role || isRoleSurplus(role);
   };
-  const valueCuts = applied + MAX_VALUE_CUTS;
   if (ctx.lastResort && exceedsBudget(total, ctx.deckBudget)) {
-    runRounds(valueCuttable(false), 'value', valueCuts);
+    runRounds(valueCuttable(false), 'value');
   }
-  if (ctx.lastResort && isTake(state) && exceedsBudget(total, ctx.deckBudget)) {
-    runRounds(valueCuttable(true), 'value', valueCuts);
+  if (ctx.lastResort && take && exceedsBudget(total, ctx.deckBudget)) {
+    runRounds(valueCuttable(true), 'value');
   }
 
   // Stage 5 (E1044): still over once every spell swap is spent, a land that
@@ -863,11 +894,13 @@ export async function applyBudgetConvergence(
     const lands = await runLandStage(state, ctx, {
       total,
       minSavings: VALUE_CUT_MIN_SAVINGS,
+      maxCuts: MAX_LAND_CUTS - spent.lands,
       commanders,
       isBudgetExempt,
     });
     total -= lands.saved;
     applied += lands.repairs.length;
+    spent.lands += lands.repairs.length;
     repairs.push(...lands.repairs);
   }
 

@@ -86,28 +86,32 @@ export function demotedCards(input: TakeInput): string[] {
 }
 
 /** A take's own demotions (`own`, at most TAKE_SIZE), those plus the earlier
- *  takes' (`all`), the last build's combo pieces it keeps (`combos`), and the
- *  combos the last build held whole that the chain does not keep (`unkept`). */
+ *  takes' (`all`), the last build's combo pieces it keeps (`combos`), the combos
+ *  it keeps (`kept`), and the combos the last build held whole that the chain
+ *  does not keep (`unkept`). */
 export function takeCards(input: TakeInput): {
   own: string[];
   all: string[];
   combos: string[];
+  kept: string[][];
   unkept: string[][];
 } {
-  if (input.lastBuild.length === 0) return { own: [], all: [], combos: [], unkept: [] };
+  if (input.lastBuild.length === 0) return { own: [], all: [], combos: [], kept: [], unkept: [] };
   const built = new Set([...input.lastBuild, ...input.commanders].map(frontFaceName));
   const keep = new Set([...input.kept].map(frontFaceName));
   for (const n of input.landNames) keep.add(frontFaceName(n));
   const chain = input.chainCombos && new Set(input.chainCombos.map(frontFaceName));
   const heads = new Set(input.commanders.map(frontFaceName));
   const pieces = new Set<string>();
+  const kept: string[][] = [];
   const unkept: string[][] = [];
   for (const combo of input.combos) {
     const names = combo.cards.map((c) => frontFaceName(c.name));
     if (names.length === 0 || !names.every((p) => built.has(p))) continue;
-    if (!chain || names.every((p) => chain.has(p) || heads.has(p)))
+    if (!chain || names.every((p) => chain.has(p) || heads.has(p))) {
       for (const p of names) pieces.add(p);
-    else unkept.push(names);
+      kept.push(names);
+    } else unkept.push(names);
   }
   for (const p of pieces) keep.add(p);
   const combos = input.lastBuild.filter((n) => pieces.has(frontFaceName(n)));
@@ -119,7 +123,7 @@ export function takeCards(input: TakeInput): {
     .sort((a, b) => rate(a) - rate(b) || (a < b ? -1 : a > b ? 1 : 0))
     .slice(0, input.size ?? TAKE_SIZE);
   const all = [...new Set([...own, ...(input.earlier ?? []).filter(eligible)])];
-  return { own, all, combos, unkept };
+  return { own, all, combos, kept, unkept };
 }
 
 /** Resolves the take for this build into `state.takeDemoted`. Call once the
@@ -141,6 +145,7 @@ export function resolveTake(state: GenerationState): void {
     own,
     all: demoted,
     combos,
+    kept: keptCombos,
     unkept,
   } = takeCards({
     lastBuild,
@@ -161,6 +166,7 @@ export function resolveTake(state: GenerationState): void {
   });
   state.takeOwn = own;
   state.takeCombos = combos;
+  state.takeKeptCombos = keptCombos;
   state.takeUnkeptCombos = unkept;
   // The land base's, a spell with a land face it seated included (Sink into
   // Stupor // Soporific Springs: a pick by its front face, a land to the land pass).

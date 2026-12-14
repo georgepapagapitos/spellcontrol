@@ -13,6 +13,7 @@
 import { buildAroundNames } from './buildAround';
 import type { WholeDeckSearchResult } from './phaseWholeDeckSearch';
 import type { TakeCause, TakeKept, TakeYield } from './anotherTake';
+import { isTake } from './takeBudgetOrder';
 import type {
   ScryfallCard,
   DeckCategory,
@@ -175,6 +176,9 @@ export interface GenerationState {
   /** E1116: the combos the last build held whole that the take chain does not
    *  keep, by front face (anotherTake.ts); the take's line names one it breaks. */
   takeUnkeptCombos: string[][];
+  /** E1116: the combos the take chain keeps, by front face (anotherTake.ts); the
+   *  take's line names one the budget breaks. */
+  takeKeptCombos: string[][];
   /** E1116: the last build's lands a take keeps, by name (anotherTake.ts). */
   takeLands: string[];
   /** E1116: the take's line in the build report (takeVerify.ts). */
@@ -191,6 +195,10 @@ export interface GenerationState {
   /** E1116: the cards budget convergence cut in this build, kept across a take's
    *  passes and the last resort, so a card cut once never comes back (E1046). */
   budgetCutHere?: Set<string>;
+  /** E1116: the budget cuts made so far in a take, by kind, shared by its passes
+   *  and the last resort so the build stays under each cap in all
+   *  (phaseBudgetConverge.ts). Unset for a plain build: each call counts afresh. */
+  budgetSpent?: { swaps: number; value: number; lands: number };
   /** E1116: the last build's cards this take seats first and every pass leaves
    *  in place, as it does a locked card (takeProtect.ts), and why each is kept. */
   takeProtected: Map<string, TakeKept>;
@@ -325,9 +333,7 @@ export function createState(context: GenerationContext): GenerationState {
   const state: GenerationState = {
     context,
     cfg,
-    usedNames: customization.tempDemotedCards?.length
-      ? new TakeSeatedNames(takeCauses)
-      : new Set<string>(),
+    usedNames: isTake({ context }) ? new TakeSeatedNames(takeCauses) : new Set<string>(),
     bannedCards: new Set<string>(),
     categories: {
       lands: [],
@@ -359,6 +365,7 @@ export function createState(context: GenerationContext): GenerationState {
     takeStaples: [],
     takeCombos: [],
     takeUnkeptCombos: [],
+    takeKeptCombos: [],
     takeLands: [],
     takeProtected: new Map<string, TakeKept>(),
     takeYield: new Map<string, TakeYield>(),

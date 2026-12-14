@@ -198,6 +198,7 @@ import {
 import { applyCoherenceRepair } from './deckGeneration/phaseCoherenceRepair';
 import type { BudgetConvergeContext } from './deckGeneration/phaseBudgetConverge';
 import * as budgetPass from './deckGeneration/budgetLastResort';
+import { isTake } from './deckGeneration/takeBudgetOrder';
 import { applyRoleSurplusRebalance } from './deckGeneration/phaseRoleSurplusRebalance';
 import { buildRoleDeficitNotes } from './deckGeneration/roleDeficitNotes';
 import { applyLandSqueezeReconcile } from './deckGeneration/phaseLandSqueezeReconcile';
@@ -468,6 +469,9 @@ export function buildOverBudgetNote(params: {
   residualReason?: string;
   /** E281: finalTotal excludes owned cards (ignoreOwnedBudget) — say so. */
   ownedExcluded?: boolean;
+  /** E1116: under budget with combo upgrades skipped, say so with the total (a
+   *  take's note; a plain build's still says it without the total). */
+  skippedWithTotal?: boolean;
 }): string | undefined {
   const sym = params.currency === 'EUR' ? '€' : '$';
   const subject = params.ownedExcluded ? "Cards you'd buy total" : 'Deck totals';
@@ -478,6 +482,8 @@ export function buildOverBudgetNote(params: {
     if (swaps > 0) {
       return `${subject} ${sym}${params.finalTotal.toFixed(2)}. ${swaps} ${swapWord} kept it under your ${sym}${params.deckBudget} budget.`;
     }
+    if (params.skippedWithTotal && params.comboBudgetSkipCount > 0)
+      return `${subject} ${sym}${params.finalTotal.toFixed(2)}. Some combo upgrades were skipped to honor your ${sym}${params.deckBudget} budget.`;
     return undefined;
   }
 
@@ -1874,7 +1880,12 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     deckBudget !== null
       ? new BudgetTracker(
           deckBudget,
-          nonLandSlotsTotal + Math.max(0, (customization.nonBasicLandCount ?? 15) - keptLands),
+          nonLandSlotsTotal +
+            Math.max(
+              0,
+              // A take's land base holds the last build's nonbasic count, no more.
+              takeProtect.takeNonbasicCap(state, customization.nonBasicLandCount ?? 15) - keptLands
+            ),
           currency
         )
       : null;
@@ -4301,7 +4312,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   if (deckBudget !== null) {
     const budgetMustInclude = protectedMustIncludeNames(state, { take: false }); // E1116: the budget wins
     const budgetLiftIndex = getLiftIndex(state);
-    budgetConvergeCtx = {
+    budgetConvergeCtx = budgetPass.fetchBudgetPageOnce(state, {
       scryfallCardMap,
       detectedCombos,
       mustIncludeNames: budgetMustInclude,
@@ -4343,7 +4354,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
           return null;
         }
       },
-    };
+    });
     const budgetResult = await budgetPass.convergeBudget(state, budgetConvergeCtx); // a take's, in order
     budgetRepairs = budgetResult.repairs;
     budgetConvergedSwaps = budgetResult.applied;
@@ -4516,7 +4527,8 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       budgetNote ??= `Some combo upgrades were skipped to honor your ${currency === 'EUR' ? '€' : '$'}${deckBudget} budget`;
   }
   const recorded = [coherenceRepairs, fixupRepairs, surplusConversions, flagshipSeatings];
-  verifyTake(state, budgetRepairs, landSqueezeResult.cut, recorded, !!budgetResidualReason); // E1116
+  const overBudget = !!budgetResidualReason;
+  verifyTake(state, budgetRepairs, landSqueezeResult.cut, recorded, overBudget, comboAuditRepairs);
   // E1135: every page combo the final deck holds whole, seeding or not.
   detectedCombos = finalComboList(detectedCombos, state);
   // Composed after the last pass that changes combo membership, so it
@@ -4699,6 +4711,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
         comboBudgetSkipCount,
         convergedSwapCount: budgetPass.standingBudgetSwaps(state, budgetTally),
         residualReason: budgetResidualReason,
+        skippedWithTotal: isTake(state),
       }) ?? budgetNote;
   }
 

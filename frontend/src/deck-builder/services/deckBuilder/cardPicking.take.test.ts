@@ -41,13 +41,13 @@ function pass(
   roles: Record<string, RoleKey>,
   brewLevel: number,
   demoted?: ReadonlySet<string>,
-  { drawn = 0, colors = {} as Record<string, string[]> } = {}
+  { drawn = 0, removed = 0, colors = {} as Record<string, string[]> } = {}
 ): string[] {
   const cardMap = new Map(pool.map((c) => [c.name, sc(c.name, 2, colors[c.name])]));
   const roleCap: RoleCapConfig = {
     cardRoleMap: new Map(Object.entries(roles)),
     roleTargets: { ramp: 10, removal: 10, boardwipe: 3, cardDraw: drawn ? 1 : 10 },
-    currentRoleCounts: { ramp: 0, removal: 0, boardwipe: 0, cardDraw: drawn },
+    currentRoleCounts: { ramp: 0, removal: removed, boardwipe: 0, cardDraw: drawn },
     overflowCounts: {},
   };
   // The live type pass's argument order (typePassPick.ts's pickEdhrecTypePass).
@@ -169,6 +169,29 @@ describe('a demoted card at pick time', () => {
     expect(pass([TUTOR, IMPULSE], 1, drawOnly, 0.5, demoted)).toEqual(['Impulse']);
     const tagged = { 'Mystical Tutor': 'removal' } as Record<string, RoleKey>;
     expect(pass([TUTOR, IMPULSE], 1, tagged, 0.5, demoted)).toEqual(['Mystical Tutor']);
+  });
+
+  it('keeps only as many in place as its role is short of its target, best first', () => {
+    // Yuriko $100's third take: removal one card short, two demoted removal cards,
+    // and both kept their place, so a cheaper new card of another role never came in.
+    const roles = {
+      'Mystical Tutor': 'removal',
+      Snap: 'removal',
+      Impulse: 'cardDraw',
+    } as Record<string, RoleKey>;
+    const pool = [TUTOR, ec('Snap', 0.3), IMPULSE];
+    const demoted = new Set(['Mystical Tutor', 'Snap']);
+    expect(pass(pool, 2, roles, 0.5, demoted, { removed: 9 })).toEqual([
+      'Mystical Tutor',
+      'Impulse',
+    ]);
+    // At its target, the role needs neither: both wait.
+    expect(pass(pool, 1, roles, 0.5, demoted, { removed: 10 })).toEqual(['Impulse']);
+    // Further short, both keep their place.
+    expect(pass(pool, 2, roles, 0.5, demoted, { removed: 8 }).sort()).toEqual([
+      'Mystical Tutor',
+      'Snap',
+    ]);
   });
 
   it('changes nothing with no take: an empty set picks as no set', () => {

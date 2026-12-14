@@ -6,6 +6,9 @@
 // (takeCandidate). budgetLastResort.ts walks both, a pass at a time.
 import type { EDHRECCard, ScryfallCard } from '@/deck-builder/types';
 import { frontFaceName } from '@/lib/cards/card-text';
+import { getCardPrice } from '@/deck-builder/services/scryfall/client';
+import { parsePrice } from '../costAnalyzer';
+import { exceedsBudget, isOwnedBudgetExempt } from '../deckFilters';
 import type { GenerationState } from './state';
 
 type TakeState = Pick<GenerationState, 'context'> &
@@ -46,6 +49,31 @@ export function takeCutOrder(state: TakeState): {
     (t) => (c: ScryfallCard) => rank(c) <= t
   );
   return { rank, tiers };
+}
+
+/**
+ * Whether a take may make these combo swaps: with a deck budget, only when the
+ * deck still fits it after all of them, so a combo comes in whole or not at all.
+ * Swaps that lower the total always may. Always true for a plain build. Krenko $100's third take swapped in a $56
+ * Phyrexian Altar for three combos, the budget then cut its partners and 22 of
+ * the kept cards, and the Altar stayed with no combo left to finish (E1116).
+ */
+export function takeComboFits(
+  state: Pick<GenerationState, 'context' | 'cfg' | 'categories'>,
+  swaps: Array<{ cut: ScryfallCard; add: ScryfallCard }>
+): boolean {
+  const { deckBudget, currency, ignoreOwnedBudget } = state.cfg;
+  if (!isTake(state) || deckBudget == null) return true;
+  const owned = state.context.collectionNames;
+  const price = (c: ScryfallCard) =>
+    isOwnedBudgetExempt(c.name, owned, ignoreOwnedBudget)
+      ? 0
+      : (parsePrice(getCardPrice(c, currency)) ?? 0);
+  let total = 0;
+  for (const c of Object.values(state.categories).flat()) total += price(c);
+  let delta = 0;
+  for (const { cut, add } of swaps) delta += price(add) - price(cut);
+  return delta <= 0 || !exceedsBudget(total + delta, deckBudget);
 }
 
 /**

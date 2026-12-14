@@ -601,6 +601,33 @@ describe('applyComboFloor', () => {
     expect(state.usedNames.has('Phyrexian Altar')).toBe(false);
   });
 
+  it.each([
+    [100, false],
+    [20000, true],
+  ])(
+    'in a take under a $%i budget, seeds the piece only if the deck still fits (E1116)',
+    (budget, seeds) => {
+      const state = makeState({
+        combos: [edhrec2CardCombo('c1', ['Gravecrawler', 'Phyrexian Altar'], 900)],
+      });
+      state.context.customization = { tempDemotedCards: ['Old Pick'] } as never;
+      state.cfg.deckBudget = budget;
+      state.usedNames.add('Phyrexian Altar');
+      state.categories.creatures.push(scryfallCard('Phyrexian Altar'));
+      const result = applyComboFloor(state, {
+        detectedCombos: undefined,
+        scryfallCardMap: new Map([
+          ['Gravecrawler', scryfallCard('Gravecrawler', { prices: { usd: '9999.00' } })],
+        ]),
+        mustIncludeNames: new Set(),
+        targetBracket: undefined,
+      });
+      expect(result.seeded).toBe(seeds);
+      expect(result.budgetSkipped).toBe(seeds ? 0 : 1);
+      expect(state.usedNames.has('Gravecrawler')).toBe(seeds);
+    }
+  );
+
   it('owned cards are exempt from the budget cap even when over price', () => {
     const ownedExpensive = scryfallCard('Phyrexian Altar', { prices: { usd: '50.00' } });
     const state = makeState({

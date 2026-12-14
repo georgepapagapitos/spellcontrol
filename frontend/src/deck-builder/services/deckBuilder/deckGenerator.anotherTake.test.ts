@@ -115,6 +115,8 @@ const phase = vi.hoisted(() => {
     bracketCut: new Set<string>(),
     unsupported: new Set<string>(),
     evictable: new Set<string>(),
+    /** The picks the budget's pace priced out (state.takeBudgetSkips), as a set's size. */
+    paceSkips: new Set<string>(),
   };
   const cutBy =
     <A extends unknown[], R>(into: Set<string>, run: (...a: A) => R) =>
@@ -165,6 +167,16 @@ vi.mock('./ownedShareEviction', async (orig) => {
       // The eviction takes the first of these its role check allows, nearly always the first.
       if (out[0]) phase.evictable.add(out[0].name);
       return out;
+    },
+  };
+});
+vi.mock('./deckGeneration/takeVerify', async (orig) => {
+  const actual = await orig<typeof import('./deckGeneration/takeVerify')>();
+  return {
+    ...actual,
+    verifyTake: (...a: Parameters<typeof actual.verifyTake>) => {
+      for (let i = 0; i < a[0].takeBudgetSkips; i++) phase.paceSkips.add(String(i));
+      return actual.verifyTake(...a);
     },
   };
 });
@@ -671,9 +683,13 @@ function expectTakeRules(
     expect(left.length).toBeLessThan(15);
     expect(settings.deckBudget, 'a budget line with no budget').toBeTruthy();
     // The picks set aside that came back, all of them when the pace priced the
-    // new picks out, else the ones a budget swap brought back.
-    expect(Number(held[1])).toBeGreaterThan(0);
-    expect(Number(held[1])).toBeLessThanOrEqual(back);
+    // new picks out, and any a budget swap brought back in place of any card.
+    const backNames = own.filter((n) => inTake.has(n));
+    const viaSwap = (take.budgetRepairs ?? [])
+      .map((r) => r.added)
+      .filter((n) => backNames.includes(n));
+    const expected = new Set([...(phase.paceSkips.size > 0 ? backNames : []), ...viaSwap]).size;
+    expect(Number(held[1])).toBe(expected);
   }
   expect(/came back: no other card fit/.test(note)).toBe(
     left.length < 15 && own.length >= 15 && !held && back > 0

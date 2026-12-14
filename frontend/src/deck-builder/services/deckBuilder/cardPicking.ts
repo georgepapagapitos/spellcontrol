@@ -651,7 +651,10 @@ export function pickFromPrefetchedWithCurve(
   // demoted card (E1116) sits out every tier and waits for the last phases
   // below, unless no other candidate this pass can seat shares its role: then
   // it keeps its place, so a role floor still holds. Only a candidate that
-  // meets the gates counts, and an untagged card shares no role.
+  // meets the gates counts, and an untagged card shares no role. Only as many
+  // as the role is short of its target keep their place, best first: Yuriko
+  // $100's third take kept two removal sorceries and two wipes in place for roles
+  // one card short each, and the unused cheaper sorceries were never reached.
   const roleOf = (c: EDHRECCard) => roleCapConfig?.cardRoleMap.get(c.name);
   const otherRoles = new Set(
     demoted?.size
@@ -660,10 +663,20 @@ export function pickFromPrefetchedWithCurve(
           .map(roleOf)
       : []
   );
-  const isDemoted = (c: EDHRECCard) => {
+  const keepPlace = new Set<string>();
+  const short = new Map<string, number>();
+  for (const c of demoted?.size ? allCandidates : []) {
     const role = roleOf(c);
-    return !!demoted?.has(c.name) && (!role || otherRoles.has(role));
-  };
+    if (!role || !demoted!.has(c.name) || otherRoles.has(role)) continue;
+    const target = roleCapConfig!.roleTargets[role];
+    const need =
+      short.get(role) ??
+      (target == null ? Infinity : target - (roleCapConfig!.currentRoleCounts[role] ?? 0));
+    if (need <= 0 || deckGated(c) || !cardGates(c, true)) continue;
+    keepPlace.add(c.name);
+    short.set(role, need - 1);
+  }
+  const isDemoted = (c: EDHRECCard) => !!demoted?.has(c.name) && !keepPlace.has(c.name);
   const tiered = demoted?.size ? allCandidates.filter((c) => !isDemoted(c)) : allCandidates;
   const highSynergyCards = tiered.filter((c) => isHighSynergyCard(c));
   const regularTypedCards = tiered.filter(

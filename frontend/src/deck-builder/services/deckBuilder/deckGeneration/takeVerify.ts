@@ -22,6 +22,7 @@ import type { CoherenceRepair, GeneratedDeck } from '@/deck-builder/types';
 import type { TakeCause, TakeYield } from './anotherTake';
 import { hasNoEdhrecPool } from './noEdhrecPool';
 import type { GenerationState } from './state';
+import { isTake } from './takeBudgetOrder';
 
 /** Under this many swapped picks, the report says why. */
 export const TAKE_FEW_PICKS = 15;
@@ -77,14 +78,17 @@ const YIELD_TEXT: Record<TakeYield, (one: boolean) => string> = {
  * squeeze). `recorded`: every other swap list (the whole-deck search's is read
  * off the state): its own line says why it cut a card. `overBudget`: the deck
  * still ends over its budget, which the budget note says; the take's line then
- * never says the budget held new picks back, so the two agree.
+ * never says the budget held new picks back, so the two agree. `comboAdds`: the
+ * combo audit's and the combo floor's swaps, so a kept card the budget cut after
+ * a combo piece came in says which piece.
  */
 export function verifyTake(
   state: GenerationState,
   budgetRepairs: readonly CoherenceRepair[],
   reportedCuts: readonly string[] = [],
   recorded: ReadonlyArray<readonly { cut: string }[] | undefined> = [],
-  overBudget = false
+  overBudget = false,
+  comboAdds: readonly CoherenceRepair[] = []
 ): void {
   const cz = state.context.customization;
   const picks = [...new Set(cz.tempDemotedCards ?? [])];
@@ -155,8 +159,23 @@ export function verifyTake(
       `${listed(names)} gave up ${one ? 'its slot' : 'their slots'}: ${CAUSE_TEXT[c](one)}.`
     );
   }
+  // A combo piece this take brought in that is still seated took budget the kept
+  // cards needed (Krenko $100's third take: Phyrexian Altar, $56).
+  const comboIn = [
+    ...new Set(
+      comboAdds
+        .map((r) => r.added)
+        .filter((n) => !gone(n) && !state.takeProtected.has(n) && !state.takeProtected.has(face(n)))
+    ),
+  ];
   if (forBudget.length > 0)
-    parts.push(`${listed(forBudget)} stayed out: no room in your ${money} budget.`);
+    parts.push(
+      `${listed(forBudget)} stayed out: no room in your ${money} budget${
+        comboIn.length > 0
+          ? ` after ${listed(comboIn)} came in for ${comboIn.length === 1 ? 'its' : 'their'} combos`
+          : ''
+      }.`
+    );
   for (const [why, names] of stayedOut)
     parts.push(`${listed(names)} stayed out${YIELD_TEXT[why](names.length === 1)}.`);
   // What the line says of each card, as data (`takeReasons` on the deck).
@@ -166,38 +185,49 @@ export function verifyTake(
     ...[...stayedOut].flatMap(([why, names]) => names.map((n) => [n, `stayedOut:${why}`] as const)),
   ]);
   // The combos the last build held whole that the chain does not keep, and this
-  // take broke: one sentence, each combo's cards joined by "+" (a name can hold a comma).
+  // take broke, then those it keeps that its budget cuts broke: one sentence,
+  // each combo's cards joined by "+" (a name can hold a comma).
+  const combosOf = (list: string[][]) => list.map((c) => c.join(' + ')).join('; ');
   const broken = state.takeUnkeptCombos.filter((combo) => combo.some(gone));
+  const cutBroken = (state.takeKeptCombos ?? []).filter((combo) =>
+    combo.some((n) => gone(n) && budgetCuts.has(face(n)))
+  );
+  const keptPart = (lead: string) =>
+    `${lead} ${cutBroken.length === 1 ? 'a combo' : 'combos'} the take kept: ${combosOf(cutBroken)}`;
   if (broken.length > 0)
     parts.push(
-      `A take keeps only the combos its first build held, so ${broken.length === 1 ? 'this combo is' : 'these combos are'} broken: ${broken.map((c) => c.join(' + ')).join('; ')}.`
+      `A take keeps only the combos its first build held, so ${broken.length === 1 ? 'this combo is' : 'these combos are'} broken: ${combosOf(broken)}${
+        cutBroken.length > 0 ? `; ${keptPart(`your ${money} budget also broke`)}` : ''
+      }.`
     );
+  else if (cutBroken.length > 0) parts.push(`${keptPart(`Your ${money} budget broke`)}.`);
 
   if (left.length < TAKE_FEW_PICKS) {
     // The take's own demoted picks the build seated anyway: nothing else fit their slots.
     const own = state.takeOwn.filter((n) => !gone(n));
-    const back = own.length;
     // Held back by the budget: those, when the pace priced new picks out, and any
-    // of them a budget swap brought back for a new pick (a swap brings one back
-    // only once no new card fits the slot, takeBudgetOrder.ts).
-    const last = new Set(picks.map(face));
+    // of them a budget swap brought back in place of any card, new, the last
+    // build's or kept (a swap brings one back only once no new card fits the
+    // slot, takeBudgetOrder.ts).
     const mine = new Set(own.map(face));
-    const viaSwap = budgetRepairs
-      .filter((r) => mine.has(face(r.added)) && !last.has(face(r.cut)))
-      .map((r) => face(r.added));
+    const viaSwap = new Set(
+      budgetRepairs.filter((r) => mine.has(face(r.added))).map((r) => face(r.added))
+    );
     const heldBack =
       budget == null || overBudget
         ? 0
         : new Set([...(state.takeBudgetSkips > 0 ? own.map(face) : []), ...viaSwap]).size;
+    // A pick a budget swap brought back did not come back for want of another card.
+    const fitBack = own.filter((n) => !viaSwap.has(face(n))).length;
     if (heldBack > 0)
       parts.push(
         `Your ${money} budget held back ${heldBack} new ${heldBack === 1 ? 'pick' : 'picks'}: no cheaper new card fit ${heldBack === 1 ? 'its slot' : 'their slots'}.`
       );
     if (state.takeOwn.length < TAKE_FEW_PICKS)
       parts.push('Few fresh picks are left for this commander at these settings.');
-    else if (heldBack === 0 && back > 0)
+    else if (heldBack === 0 && fitBack > 0)
       parts.push(
-        `${back} of the picks this take set aside came back: no other card fit ${back === 1 ? 'its slot' : 'their slots'}.`
+        `${fitBack} of the picks this take set aside came back: no other card fit ${fitBack === 1 ? 'its slot' : 'their slots'}.`
       );
   }
   state.takeNote = parts.join(' ');
@@ -207,7 +237,7 @@ export function verifyTake(
 export function takeResult(
   state: GenerationState
 ): Pick<GeneratedDeck, 'takeDemoted' | 'takeNote' | 'takeCombos' | 'takeSwapped' | 'takeReasons'> {
-  if (!state.context.customization.tempDemotedCards?.length) return {};
+  if (!isTake(state)) return {};
   return {
     ...(state.takeOwn.length > 0 && { takeDemoted: state.takeOwn }),
     ...(state.takeNote && { takeNote: state.takeNote }),

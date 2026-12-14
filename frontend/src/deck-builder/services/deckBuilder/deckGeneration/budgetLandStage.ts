@@ -40,6 +40,8 @@ export async function runLandStage(
   stage: {
     total: number;
     minSavings: number;
+    /** How many lands this call may still cut (a take's passes share MAX_LAND_CUTS). */
+    maxCuts?: number;
     commanders: ScryfallCard[];
     isBudgetExempt: (card: ScryfallCard) => boolean;
   }
@@ -105,13 +107,15 @@ export async function runLandStage(
         !planJobServed(l, plan) &&
         !stage.isBudgetExempt(l) &&
         (!l.isMustInclude || rank(l) === 2) &&
+        rank(l) < tiers.length && // a take's kept land only once its kept cards may go
         !ctx.mustIncludeNames.has(l.name.toLowerCase())
     )
     .map((l) => ({ land: l, price: parsePrice(getCardPrice(l, ctx.currency)) ?? 0 }))
     .sort((a, b) => rank(a.land) - rank(b.land) || b.price - a.price);
   let landCuts = 0;
   for (const { land, price } of cuttableLands) {
-    if (!exceedsBudget(total, ctx.deckBudget) || landCuts >= MAX_LAND_CUTS) break;
+    if (!exceedsBudget(total, ctx.deckBudget) || landCuts >= (stage.maxCuts ?? MAX_LAND_CUTS))
+      break;
     const basicName = basicFor(land);
     const basic = await ctx.getBasicLand(basicName);
     if (!basic) continue;

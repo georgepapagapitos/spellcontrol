@@ -9,6 +9,7 @@ import type {
 import type { GenerationState } from './state';
 import { markBanned, protectedMustIncludeNames } from './state';
 import { takeLast } from './anotherTake';
+import { isTake, takeComboFits } from './takeBudgetOrder';
 import { frontFaceName, getByCardName } from '@/lib/cards/card-text';
 import { getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
 import { readsAsProtection, isFreeInteraction } from '@/deck-builder/services/tagger/client';
@@ -215,6 +216,20 @@ export function comboIntegrityAuditPhase(
     bracketGuard?.record(card.name);
   }
 
+  // The swaps the completion below would make for a combo, without making them.
+  function plannedSwaps(dc: DetectedCombo, adds: ScryfallCard[]) {
+    const skip = new Set<string>(dc.cards);
+    const swaps: Array<{ cut: ScryfallCard; add: ScryfallCard }> = [];
+    for (const add of adds) {
+      if (usedNames.has(add.name)) continue;
+      const weak = auditWeakest(skip, add);
+      if (!weak) break;
+      skip.add(weak.card.name);
+      swaps.push({ cut: weak.card, add });
+    }
+    return swaps;
+  }
+
   // ── Phase 1: Multi-combo enablers ──
   // Before processing individual combos, find single cards NOT in the deck that
   // would complete the most near-miss combos. One Gravecrawler completing 5 combos
@@ -285,6 +300,10 @@ export function comboIntegrityAuditPhase(
       if (!auditCanAdd(card)) continue;
       const weak = auditWeakest(enablerPartners, card);
       if (!weak) break;
+      if (!takeComboFits(state, [{ cut: weak.card, add: card }])) {
+        budgetSkipped++;
+        continue;
+      }
       auditRemove(weak.card, weak.category);
       auditCommitAdd(card);
       auditSwaps++;
@@ -361,9 +380,14 @@ export function comboIntegrityAuditPhase(
       continue;
     }
 
-    const canComplete =
+    const piecesFit =
       missingResolved.length === trulyMissing.length &&
       auditSwaps + trulyMissing.length <= MAX_AUDIT_SWAPS;
+    // E1116: a take brings the whole combo in within its budget, or none of it.
+    const overBudget =
+      piecesFit && isTake(state) && !takeComboFits(state, plannedSwaps(dc, missingResolved));
+    if (overBudget) budgetSkipped++;
+    const canComplete = piecesFit && !overBudget;
 
     if (canComplete) {
       // Swap in the missing pieces by evicting the weakest non-essential cards.

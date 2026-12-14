@@ -11,6 +11,7 @@ import type {
 } from '@/deck-builder/types';
 import type { GenerationState } from './state';
 import { isDemoted, takeLast } from './anotherTake';
+import { takeComboFits } from './takeBudgetOrder';
 import { frontFaceName } from '@/lib/cards/card-text';
 import {
   constrainsToCollection,
@@ -264,6 +265,10 @@ export function applyComboFloor(state: GenerationState, ctx: ComboFloorContext):
   if (!evict) {
     logger.debug('[DeckGen] Combo floor: no evictable card found');
     return { detectedCombos, seeded: false, budgetSkipped, repair: null };
+  }
+  // E1116: a take seats the combo only within its budget (takeComboFits).
+  if (!takeComboFits(state, [{ cut: evict.card, add: best.missingCard }])) {
+    return { detectedCombos, seeded: false, budgetSkipped: budgetSkipped + 1, repair: null };
   }
 
   // Perform the swap.

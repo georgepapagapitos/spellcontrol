@@ -488,6 +488,65 @@ describe('verifyTake: the take line names every pick that left, with its reason'
     );
   });
 
+  it('counts a pick a budget swap brought back for a kept card as held back, never as nothing else fit', () => {
+    const own = Array.from({ length: 15 }, (_, i) => `Own ${i}`);
+    const back = own.slice(0, 3).map((n) => card(n));
+    const lastBuild = [...own, 'Kept'];
+    const swap = [{ cut: 'Kept', added: 'Own 0', reason: 'Saves $3.' }];
+    const s = state({ deck: back, lastBuild, own, staples: [], budget: 50 });
+    s.takeProtected = new Map([['Kept', 'staple']]);
+    verify(s, swap);
+    expect(s.takeNote).toContain('Your $50 budget held back 1 new pick');
+    expect(s.takeNote).not.toContain('no other card fit');
+    // Still over budget, the line leaves the budget to its own note, and counts only
+    // the picks that came back without a budget swap.
+    const over = state({ deck: back, lastBuild, own, staples: [], budget: 50 });
+    over.takeProtected = new Map([['Kept', 'staple']]);
+    verifyTake(over, swap, [], [], true);
+    expect(over.takeNote).toContain(
+      '2 of the picks this take set aside came back: no other card fit their slots.'
+    );
+  });
+
+  it('names the combo piece that came in when the budget cut a kept card', () => {
+    const s = state({ lastBuild: ['Kept', 'Old B', 'Old C'], staples: [], budget: 100 });
+    s.takeProtected = new Map([['Kept', 'staple']]);
+    s.categories.synergy.push(card('Phyrexian Altar'));
+    const comboAdds = [
+      { cut: 'Puppet Strings', added: 'Phyrexian Altar', reason: 'Completes 3 more combos.' },
+      { cut: 'Mirrormind Crown', added: 'Thornbite Staff', reason: 'Completes 3 more combos.' },
+    ];
+    verifyTake(s, [{ cut: 'Kept', added: 'Cheap', reason: 'Saves $4.' }], [], [], false, comboAdds);
+    expect(s.takeNote).toContain(
+      'Kept stayed out: no room in your $100 budget after Phyrexian Altar came in for its combos.'
+    );
+  });
+
+  it('names the combos the take kept that its budget cuts broke, in the one combo sentence', () => {
+    const lastBuild = ['Goblin Warchief', 'Skirk Prospector', 'New A', 'New B'];
+    const keptCombos = [
+      ['Skirk Prospector', 'Goblin Warchief', 'Krenko, Mob Boss'],
+      ['Skirk Prospector', 'Rising of the Day', 'Krenko, Mob Boss'],
+    ];
+    const cut = [{ cut: 'Goblin Warchief', added: 'Cheap', reason: 'Saves $1.' }];
+    const s = state({ lastBuild, staples: [], budget: 100 });
+    s.takeKeptCombos = keptCombos;
+    s.categories.synergy.push(card('Skirk Prospector'), card('Rising of the Day'));
+    verify(s, cut);
+    expect(s.takeNote).toContain(
+      'Your $100 budget broke a combo the take kept: Skirk Prospector + Goblin Warchief + Krenko, Mob Boss.'
+    );
+    const both = state({ lastBuild, staples: [], budget: 100 });
+    both.takeKeptCombos = keptCombos;
+    both.takeUnkeptCombos = [['New A', 'New B']];
+    both.categories.synergy.push(card('Skirk Prospector'), card('Rising of the Day'));
+    verify(both, cut);
+    expect(both.takeNote).toContain(
+      'A take keeps only the combos its first build held, so this combo is broken: New A + New B; your $100 budget also broke a combo the take kept: Skirk Prospector + Goblin Warchief + Krenko, Mob Boss.'
+    );
+    expect(both.takeNote?.match(/broke|broken/g)).toHaveLength(2);
+  });
+
   it('records what the line says of each card it names, a name with a comma included', () => {
     const baral = 'Baral, Chief of Compliance';
     const s = state({ lastBuild: [baral, 'Old B', 'Kept'], staples: [], budget: 50 });

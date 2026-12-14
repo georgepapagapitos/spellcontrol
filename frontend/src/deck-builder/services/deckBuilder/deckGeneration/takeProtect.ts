@@ -44,7 +44,7 @@ import { markUsed, type GenerationState } from './state';
 /** The last build's cards a take keeps, and why each is kept. */
 export function takeKeeps(state: GenerationState): Map<string, TakeKept> {
   const keeps = new Map<string, TakeKept>();
-  if (!state.context.customization.tempDemotedCards?.length) return keeps;
+  if (!isTake(state)) return keeps;
   // A land first: the land base seated it, so a take seats it there again.
   for (const n of state.takeLands) keeps.set(n, 'land');
   for (const n of state.takeStaples) if (!keeps.has(n)) keeps.set(n, 'staple');
@@ -147,7 +147,7 @@ export async function startTake(
 /** During a take the land base holds the last build's nonbasic count: the lands
  *  the take keeps, or others in place of any that could not stay, and no more. */
 export function takeNonbasicCap(state: GenerationState, count: number): number {
-  if (!state.context.customization.tempDemotedCards?.length) return count;
+  if (!isTake(state)) return count;
   return Math.min(count, state.takeLands.length);
 }
 
@@ -155,7 +155,7 @@ export function takeNonbasicCap(state: GenerationState, count: number): number {
  *  keeps): paid for with the must-includes, so the land budget holds no money
  *  for their slots. 0 with no take, so a build without one is unchanged. */
 export function takeSeatedNonbasics(state: GenerationState): number {
-  if (!state.context.customization.tempDemotedCards?.length) return 0;
+  if (!isTake(state)) return 0;
   return state.categories.lands.filter((c) => !c.type_line.includes('Basic')).length;
 }
 

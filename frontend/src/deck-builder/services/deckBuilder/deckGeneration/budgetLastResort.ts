@@ -27,14 +27,18 @@ type TakePass = { held: boolean; fresh: boolean };
 /** E1116: a take's budget passes, each a full convergence call, until the deck
  *  fits. Its new picks give way before a card it keeps (`held`), and a swap
  *  brings in a card new to the chain before one of the last build's (`fresh`):
- *  a pick of the last build comes back only once no new card fits the slot. */
+ *  a pick of the last build comes back only once no new card fits the slot.
+ *  The first call holds the kept cards (TAKE_HELD); the last resort runs every
+ *  pass with every stage, so a kept card goes only once no new pick can, by a
+ *  swap, a value cut or a land (Krenko $100's third take cut 22 kept cards in
+ *  the first call while its new picks still had cuts to give). */
 const TAKE_PASSES: TakePass[] = [
   { held: true, fresh: true },
   { held: true, fresh: false },
   { held: false, fresh: true },
   { held: false, fresh: false },
 ];
-const TAKE_LAST_RESORT: TakePass[] = TAKE_PASSES.filter((p) => !p.held);
+const TAKE_HELD: TakePass[] = TAKE_PASSES.filter((p) => p.held);
 
 async function takePasses(
   state: GenerationState,
@@ -66,11 +70,21 @@ export async function convergeBudget(
 ): Promise<BudgetConvergeResult> {
   if (!isTake(state)) return applyBudgetConvergence(state, ctx);
   state.budgetCutHere = new Set(); // across every pass and the last resort
-  // Each pass may merge the budget page; fetch it once, when a pass first asks.
+  state.budgetSpent = { swaps: 0, value: 0, lands: 0 }; // likewise
+  return takePasses(state, ctx, TAKE_HELD);
+}
+
+/** A take's passes may each merge the budget page: fetch it once per build,
+ *  when a pass first asks, the last resort's passes included. A plain build's
+ *  context is returned as it is. */
+export function fetchBudgetPageOnce(
+  state: GenerationState,
+  ctx: BudgetConvergeContext
+): BudgetConvergeContext {
   const fetch = ctx.fetchBudgetPool;
-  let pool: ReturnType<NonNullable<typeof fetch>> | undefined;
-  const once = fetch && (() => (pool ??= fetch()));
-  return takePasses(state, { ...ctx, fetchBudgetPool: once }, TAKE_PASSES);
+  if (!fetch || !isTake(state)) return ctx;
+  let pool: ReturnType<typeof fetch> | undefined;
+  return { ...ctx, fetchBudgetPool: () => (pool ??= fetch()) };
 }
 
 export async function runBudgetLastResort(
@@ -81,7 +95,7 @@ export async function runBudgetLastResort(
   if (!ctx) return tally; // no budget asked
   const lastCtx = { ...ctx, detectedCombos: tally.detectedCombos, lastResort: true };
   const last = isTake(state)
-    ? await takePasses(state, lastCtx, TAKE_LAST_RESORT)
+    ? await takePasses(state, lastCtx, TAKE_PASSES)
     : await applyBudgetConvergence(state, lastCtx);
   // Within budget now (the search can bring it there): no reason from the first call stands.
   if (last.applied === 0 && !last.residualReason)
