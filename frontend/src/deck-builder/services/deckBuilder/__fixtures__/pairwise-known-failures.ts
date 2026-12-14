@@ -14,9 +14,13 @@ const WHY: Array<[RegExp, string]> = [
     /^(app-gate: .*Not legal in|legality: )/,
     'a locked or build-around card illegal in the format is seated, so the app refuses the deck',
   ],
-  // Product defect: the basics the land generator seats are never checked
-  // against the ban list (landGenerator.ts basics loop, landTopUp.ts addBasicLands).
-  [/^banned: Forest/, 'a banned basic (Forest) is seated anyway, undisclosed'],
+  // E1142: an excluded basic is never seated, so a mono-green deck with Forest
+  // excluded fills its land slots with spells, and where the pool has too few
+  // of those too there is no deck: the generator refuses it in plain words.
+  [
+    /^(app-gate: Couldn't build this deck: you excluded |count: )/,
+    'Forest excluded and the pool too thin to fill the deck with spells, so the build is refused in plain words',
+  ],
   // Product defect: deckGenerator.ts must-include loop lists them as "no free
   // copy in your collection", and a later phase seats them.
   [
@@ -29,99 +33,55 @@ const WHY: Array<[RegExp, string]> = [
 
 const PINNED: Array<[string, string[]]> = [
   [
-    'brawl collection=prefer ignoreOwned=rarity bracket=5 budget=0 gc=0 rarity=common salt=0 combos=0 tempo=balanced lands=max bans=withBasic locks=3 partner=pair themes=1 budgetOption=expensive permanents=on banList=preset search=on',
-    ['banned: Forest is banned (Nx in deck)'],
-  ],
-  [
-    'simic collection=partial ignoreOwned=budget bracket=3 budget=100 gc=1 salt=3 brew=0 tempo=late-game lands=max bans=withBasic buildAround=12 mana=on themes=1 permanents=on banList=preset',
-    ['banned: Forest is banned (Nx in deck)'],
-  ],
-  [
     'simic brawl collection=partial ignoreOwned=budget bracket=1 budget=25 price=1 combos=3 brew=1 tempo=fast-tempo lands=min bans=withBasic locks=3 buildAround=1 mana=on partner=pair budgetOption=expensive permanents=on banList=preset search=on',
-    [
-      "app-gate: Couldn't build a legal deck. Creature_20: Not legal in Brawl. (+N more)",
-      'banned: Forest is banned (Nx in deck)',
-    ],
+    ["app-gate: Couldn't build a legal deck. Creature_20: Not legal in Brawl. (+N more)"],
   ],
   [
     'brawl collection=full ignoreOwned=rarity bracket=4 budget=25 price=5 gc=1 rarity=common salt=1 combos=3 brew=1 tempo=aggressive-early tiny=on must=some bans=withBasic themes=2 permanents=on temp=some',
-    ['banned: Forest is banned (Nx in deck)'],
-  ],
-  [
-    'collection=available ignoreOwned=budget bracket=5 budget=0 price=1 gc=1 rarity=uncommon salt=3 brew=0.75 tempo=midrange lands=min bans=withBasic mana=on permanents=on temp=some banList=preset search=on',
-    ['banned: Forest is banned (Nx in deck)'],
-  ],
-  [
-    'simic collection=partial ignoreOwned=rarity bracket=5 budget=0 price=5 gc=none rarity=uncommon salt=3 combos=2 tempo=fast-tempo lands=min arena=on tiny=on must=some bans=withBasic locks=3 buildAround=12 partner=pair themes=2 permanents=on search=on',
-    ['banned: Forest is banned (Nx in deck)'],
-  ],
-  [
-    'simic paupercommander collection=partial bracket=4 budget=100 price=5 gc=0 rarity=common combos=0 brew=1 tempo=midrange tiny=on must=some bans=withBasic locks=3 mana=on partner=pair search=on',
-    ['banned: Forest is banned (Nx in deck)'],
-  ],
-  [
-    'simic paupercommander collection=available ignoreOwned=budget bracket=2 budget=100 gc=0 rarity=common salt=1 combos=0 brew=1 tempo=fast-tempo lands=min arena=on must=some bans=withBasic locks=3 mana=on budgetOption=expensive',
     [
-      'banned: Forest is banned (Nx in deck)',
-      'report-consistency: the skip note lists Relic_5, but it is seated',
+      "app-gate: Couldn't build this deck: you excluded Forest, and too few other lands fit this deck. Only N of its N cards fit, N of them lands. Take Forest off your excluded cards to build it.",
+      'count: expected N cards (deckFormat N, N commander), got N',
     ],
   ],
   [
-    'collection=partial ignoreOwned=rarity bracket=3 combos=2 brew=0.75 lands=min arena=on tiny=on bans=withBasic locks=3 partner=pair budgetOption=budget temp=some banList=preset',
-    ['banned: Forest is banned (Nx in deck)'],
+    'collection=available ignoreOwned=budget bracket=5 budget=0 price=1 gc=1 rarity=uncommon salt=3 brew=0.75 tempo=midrange lands=min bans=withBasic mana=on permanents=on temp=some banList=preset search=on',
+    [
+      "app-gate: Couldn't build this deck: you excluded Forest, and too few other lands fit this deck. Only N of its N cards fit, N of them lands. Take Forest off your excluded cards to build it.",
+      'count: expected N cards (deckFormat N, N commander), got N',
+    ],
+  ],
+  [
+    'simic paupercommander collection=available ignoreOwned=budget bracket=2 budget=100 gc=0 rarity=common salt=1 combos=0 brew=1 tempo=fast-tempo lands=min arena=on must=some bans=withBasic locks=3 mana=on budgetOption=expensive',
+    ['report-consistency: the skip note lists Relic_5, but it is seated'],
   ],
   [
     'paupercommander collection=partial ignoreOwned=rarity bracket=2 budget=25 price=5 gc=0 salt=0 combos=0 brew=0 lands=max tiny=on bans=withBasic buildAround=12 mana=on budgetOption=budget permanents=on temp=some banList=preset search=on',
     [
-      "app-gate: Couldn't build a legal deck. Relic_27: Not legal in Pauper Commander.",
-      'banned: Forest is banned (Nx in deck)',
+      "app-gate: Couldn't build this deck: you excluded Forest, and too few other lands fit this deck. Only N of its N cards fit, N of them lands. Take Forest off your excluded cards to build it.",
+      'count: expected N cards (deckFormat N, N commander), got N',
     ],
-  ],
-  [
-    'brawl collection=exclude bracket=3 price=5 gc=0 rarity=rare salt=1 brew=0.75 tempo=fast-tempo arena=on bans=withBasic buildAround=12 partner=pair themes=1 budgetOption=expensive permanents=on temp=some banList=preset search=on',
-    ['banned: Forest is banned (Nx in deck)'],
-  ],
-  [
-    'simic paupercommander collection=exclude budget=25 price=5 gc=1 rarity=rare salt=3 combos=0 brew=1 tempo=late-game lands=min arena=on bans=withBasic partner=pair themes=1 budgetOption=expensive banList=preset search=on',
-    ['banned: Forest is banned (Nx in deck)'],
-  ],
-  [
-    'collection=full ignoreOwned=rarity price=5 rarity=common salt=3 combos=0 brew=0 tempo=fast-tempo lands=max arena=on bans=withBasic buildAround=1 mana=on partner=pair permanents=on banList=preset search=on',
-    ['banned: Forest is banned (Nx in deck)'],
-  ],
-  [
-    'simic brawl collection=full ignoreOwned=budget budget=100 gc=1 rarity=uncommon salt=1 combos=0 brew=1 tempo=midrange arena=on tiny=on must=some bans=withBasic buildAround=12 partner=pair budgetOption=expensive',
-    ['banned: Forest is banned (Nx in deck)'],
   ],
   [
     'fuzz(seed 20261213): brawl collection=exclude price=5 gc=none salt=3 combos=0 brew=1 tempo=balanced arena=on must=some bans=withBasic locks=3 partner=pair budgetOption=budget permanents=on banList=preset',
-    [
-      "app-gate: Couldn't build a legal deck. Creature_20: Not legal in Brawl. (+N more)",
-      'banned: Forest is banned (Nx in deck)',
-    ],
+    ["app-gate: Couldn't build a legal deck. Creature_20: Not legal in Brawl. (+N more)"],
   ],
   [
     'paupercommander collection=exclude bracket=4 budget=100 price=1 gc=none rarity=common salt=0 combos=0 brew=0.75 tempo=balanced lands=min must=some bans=withBasic locks=3 buildAround=12 mana=on budgetOption=budget permanents=on',
-    ['banned: Forest is banned (Nx in deck)'],
-  ],
-  [
-    'paupercommander collection=exclude bracket=1 budget=0 price=1 gc=none rarity=uncommon salt=0 combos=3 tiny=on bans=withBasic locks=3 themes=1 budgetOption=budget temp=some banList=preset search=on',
-    ['banned: Forest is banned (Nx in deck)'],
-  ],
-  [
-    'simic price=1 gc=0 rarity=common salt=0 combos=3 tempo=midrange lands=min arena=on tiny=on must=some bans=withBasic locks=3 buildAround=12 mana=on themes=2 budgetOption=budget temp=some banList=preset search=on',
-    ['banned: Forest is banned (Nx in deck)'],
-  ],
-  [
-    'brawl collection=prefer ignoreOwned=budget bracket=4 budget=100 price=5 gc=1 brew=1 tempo=late-game bans=withBasic buildAround=12 partner=pair themes=2 permanents=on temp=some search=on',
     [
-      "app-gate: Couldn't build a legal deck. Creature_28: Not legal in Brawl. (+N more)",
-      'banned: Forest is banned (Nx in deck)',
+      "app-gate: Couldn't build this deck: you excluded Forest, and too few other lands fit this deck. Only N of its N cards fit, N of them lands. Take Forest off your excluded cards to build it.",
+      'count: expected N cards (deckFormat N, N commander), got N',
     ],
   ],
   [
-    'simic collection=full bracket=3 budget=0 price=5 gc=none salt=3 combos=0 brew=0.75 tempo=aggressive-early lands=max arena=on must=some bans=withBasic locks=3 themes=2 budgetOption=expensive temp=some search=on',
-    ['banned: Forest is banned (Nx in deck)'],
+    'paupercommander collection=exclude bracket=1 budget=0 price=1 gc=none rarity=uncommon salt=0 combos=3 tiny=on bans=withBasic locks=3 themes=1 budgetOption=budget temp=some banList=preset search=on',
+    [
+      "app-gate: Couldn't build this deck: you excluded Forest, and too few other lands fit this deck. Only N of its N cards fit, N of them lands. Take Forest off your excluded cards to build it.",
+      'count: expected N cards (deckFormat N, N commander), got N',
+    ],
+  ],
+  [
+    'brawl collection=prefer ignoreOwned=budget bracket=4 budget=100 price=5 gc=1 brew=1 tempo=late-game bans=withBasic buildAround=12 partner=pair themes=2 permanents=on temp=some search=on',
+    ["app-gate: Couldn't build a legal deck. Creature_28: Not legal in Brawl. (+N more)"],
   ],
   [
     'fuzz(seed 20261213): simic brawl bracket=4 budget=25 combos=0 brew=1 tempo=aggressive-early lands=min arena=on tiny=on locks=3 buildAround=12 mana=on partner=pair budgetOption=expensive temp=some banList=preset search=on',
@@ -131,23 +91,8 @@ const PINNED: Array<[string, string[]]> = [
     ],
   ],
   [
-    'simic collection=prefer bracket=2 rarity=common salt=1 combos=3 brew=1 tempo=fast-tempo tiny=on must=some bans=withBasic buildAround=1 mana=on budgetOption=expensive permanents=on temp=some',
-    ['banned: Forest is banned (Nx in deck)'],
-  ],
-  [
-    'simic paupercommander budget=100 price=5 gc=none rarity=rare salt=1 combos=2 brew=0.75 bans=withBasic buildAround=1 partner=pair themes=2 permanents=on banList=preset search=on',
-    ['banned: Forest is banned (Nx in deck)'],
-  ],
-  [
-    'simic collection=prefer bracket=1 budget=100 price=1 gc=1 salt=1 combos=0 brew=1 tempo=balanced lands=max tiny=on bans=withBasic themes=1 search=on',
-    ['banned: Forest is banned (Nx in deck)'],
-  ],
-  [
     'simic paupercommander collection=available ignoreOwned=budget bracket=3 price=1 gc=0 rarity=uncommon salt=1 combos=2 brew=0 tempo=balanced tiny=on bans=withBasic locks=3 partner=pair budgetOption=expensive banList=preset search=on',
-    [
-      'banned: Forest is banned (Nx in deck)',
-      'game-changers: N Game Changers > limit N: Creature_1',
-    ],
+    ['game-changers: N Game Changers > limit N: Creature_1'],
   ],
 ];
 

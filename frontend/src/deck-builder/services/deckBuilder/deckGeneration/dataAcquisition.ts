@@ -23,6 +23,7 @@ import { loadCardSimilar, hasCardSimilar } from '../cardSimilar';
 import { buildAlternatePool, type AlternatePoolResult } from '../phaseAlternatePool';
 import { blendTagPageIntoPool, resolveArchetypeBlend } from '../archetypeBlend';
 import { constrainsToCollection } from '../deckFilters';
+import { plannedLandCount } from '@/deck-builder/lib/constants/archetypes';
 import type { GenerationState } from './state';
 import { applyNoEdhrecPool } from './noEdhrecPool';
 import { fetchMergedThemeData, mergeThemeCardlists } from './themePages';
@@ -826,7 +827,7 @@ export const OWNED_POOL_THIN_RATIO = 1.2;
  * Ezuri 93 are left alone — their few remaining fills are disclosed instead.
  * Returns the owned-on-page count when the pool is thin, undefined otherwise.
  */
-function thinOwnedPoolCount(state: GenerationState): number | undefined {
+export function thinOwnedPoolCount(state: GenerationState): number | undefined {
   const { collectionNames, colorIdentity, collectionPool } = state.context;
   if (!collectionNames || !state.edhrecData) return undefined;
   const identity = new Set(colorIdentity);
@@ -838,7 +839,9 @@ function thinOwnedPoolCount(state: GenerationState): number | undefined {
   }).length;
   const { deckFormat, landCount } = state.context.customization;
   const deckSize = deckFormat === 99 ? 99 : deckFormat - 1;
-  const nonlandSlots = deckSize - landCount;
+  // The lands the build will plan (the format's range), not a stored count
+  // outside it (E1142).
+  const nonlandSlots = deckSize - plannedLandCount(deckFormat, landCount);
   return ownedOnPage < nonlandSlots * OWNED_POOL_THIN_RATIO ? ownedOnPage : undefined;
 }
 

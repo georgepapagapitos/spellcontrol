@@ -17,6 +17,7 @@ import type {
 import { getCurrency, useCurrencyStore } from '@/lib/collection/currency';
 import { swapCard } from '@/deck-builder/services/deckBuilder/cardSwap';
 import { choosesColorBeforeGame, withChosenColor } from '@/deck-builder/lib/partnerUtils';
+import { plannedLandCount } from '@/deck-builder/lib/constants/archetypes';
 
 const LS = {
   bannedCards: 'mtg-deck-builder-banned-cards',
@@ -232,6 +233,13 @@ export const useDeckBuilderStore = create<AppState>((set, get) => ({
   updateCustomization: (updates: Partial<Customization>) =>
     set((state) => {
       const next = { ...state.customization, ...updates };
+      // A land count outside the format's range (an old saved build, a
+      // prefill, a format switch) is held to it here, so the store, the
+      // slider, the build and its report all read the one number (E1142).
+      if (updates.landCount !== undefined || updates.deckFormat !== undefined) {
+        next.landCount = plannedLandCount(next.deckFormat, next.landCount);
+        next.nonBasicLandCount = Math.min(next.nonBasicLandCount, next.landCount);
+      }
       if (updates.bannedCards !== undefined) saveJSON(LS.bannedCards, next.bannedCards);
       if (updates.banLists !== undefined) saveJSON(LS.banLists, next.banLists);
       // Currency is the app-wide setting — write through so Settings and the

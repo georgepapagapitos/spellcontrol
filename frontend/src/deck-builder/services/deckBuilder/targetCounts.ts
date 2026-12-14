@@ -10,6 +10,7 @@ import type {
   Pacing,
 } from '@/deck-builder/types';
 import { calculateTypeTargets, calculateCurveTargets } from './curveUtils';
+import { plannedLandCount } from '@/deck-builder/lib/constants/archetypes';
 
 // Return type for calculateTargetCounts
 export interface TargetCountsResult {
@@ -29,26 +30,6 @@ export interface TargetCountsResult {
 // duplicated as a bare 37 literal in isDefaultLandCount and, before E88, in
 // deckGenerator.ts's landCountNote copy).
 export const DEFAULT_LAND_COUNT = 37;
-
-// E128: floor for the land count this engine will actually generate, sized
-// for a 99-card Commander deck. DeckCustomizer's "Total lands" slider already
-// enforces min={32} for every interactive build, so this only guards
-// auto/programmatic callers that bypass the slider (a clamp regression here
-// is exactly what produced the "5-land Commander deck" hazard the validator
-// gate now also catches end-to-end). Matches the slider's own floor for the
-// 99 format — not a second, different number to keep in sync.
-const MIN_LAND_COUNT = 32;
-
-// LIVE-CONFIRMED: the flat MIN_LAND_COUNT floor above ignores deck size — a
-// 60-card Brawl build asking for 24 lands got clamped up to 32 (54% of a
-// 59-card deck), and a 40-card build asking for 16 got clamped to 32 of 39.
-// The floor scales with deck size instead, proportional to Commander's own
-// 32-of-99 ratio; the 99 format keeps the exact literal 32 (not a rounded
-// 99*32/99) so every existing pinned test stays byte-identical.
-function landCountFloor(format: number, deckCards: number): number {
-  if (format === 99) return MIN_LAND_COUNT;
-  return Math.round((deckCards * MIN_LAND_COUNT) / 99);
-}
 
 /** True when the player hasn't customized lands: both inputs sit at the store
  *  defaults AND neither was typed. A typed 37 / 15 is an ask, not a default. */
@@ -235,13 +216,16 @@ export function calculateTargetCounts(
   const commanderCount = hasPartner ? 2 : 1;
   const deckCards = format === 99 ? 100 - commanderCount : format - commanderCount;
 
-  // Respect the user's land count — clamp only to sane absolute bounds
+  // Respect the user's land count, held to the format's land range.
   const landCount = Math.min(
-    Math.max(landCountFloor(format, deckCards), landCountOverride ?? customization.landCount),
+    plannedLandCount(format, landCountOverride ?? customization.landCount),
     deckCards - 1
   );
+  // Never sized for more lands than the plan seats: an ask over the range would
+  // otherwise leave its excess as empty spell slots.
   const nonLandBudgetLandCount = Math.min(
     Math.max(1, typeTargetLandCount ?? landCount),
+    landCount,
     deckCards - 1
   );
   const nonLandCards = deckCards - nonLandBudgetLandCount;

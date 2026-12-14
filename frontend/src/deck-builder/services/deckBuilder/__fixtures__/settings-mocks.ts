@@ -4,9 +4,60 @@
 // tagger with no data. Import this FIRST in a matrix module, before anything
 // that loads a client: vi.mock registers when this module runs, so a client
 // imported earlier would already be the real one.
+//
+// `H` lets a test recolor the pool or fail a basic's lookup
+// (deckGenerator.settingsEdges). Its defaults leave the matrices' lookups as
+// they are: reset it in a `beforeEach` when a test changes it.
 import { vi } from 'vitest';
 import type { ScryfallCard } from '@/deck-builder/types';
-import { FOREST, POOL, commanderPage } from './settings-universe';
+import { FOREST, POOL, commanderPage, mkSC } from './settings-universe';
+
+const BASIC_IDENTITY: Record<string, string[]> = {
+  Plains: ['W'],
+  Island: ['U'],
+  Swamp: ['B'],
+  Mountain: ['R'],
+  Forest: ['G'],
+  Wastes: [],
+};
+const BASICS = new Map<string, ScryfallCard>(
+  Object.entries(BASIC_IDENTITY).map(([n, ci]) => [
+    n,
+    {
+      ...mkSC(n, n === 'Wastes' ? 'Basic Land' : `Basic Land — ${n}`, 0, 0),
+      colors: [],
+      color_identity: ci,
+      prices: { usd: null },
+    },
+  ])
+);
+
+export const H = {
+  /** Applied to every nonbasic card the Scryfall mock hands out. */
+  transform: null as null | ((c: ScryfallCard) => ScryfallCard),
+  /** Basic names whose lookups fail (cache miss, and getCardByName throws). */
+  failBasics: new Set<string>(),
+  /** Every basic looks up as itself, colored by its own identity. Off, a name
+   *  the pool lacks answers as Forest and only Forest is cached. */
+  allBasics: false,
+  reset() {
+    this.transform = null;
+    this.failBasics.clear();
+    this.allBasics = false;
+  },
+};
+
+function lookup(name: string): ScryfallCard | undefined {
+  const base = (H.allBasics ? BASICS.get(name) : undefined) ?? POOL.scMap.get(name);
+  if (!base) return undefined;
+  return H.transform && !(name in BASIC_IDENTITY) ? H.transform(base) : base;
+}
+
+function cached(name: string): ScryfallCard | undefined {
+  if (H.failBasics.has(name)) return undefined;
+  if (H.allBasics) return BASICS.get(name);
+  return name === 'Forest' ? FOREST : undefined;
+}
 
 vi.mock('@/deck-builder/services/edhrec/client', async (orig) => ({
   ...(await orig<typeof import('@/deck-builder/services/edhrec/client')>()),
@@ -27,17 +78,22 @@ vi.mock('@/deck-builder/services/scryfall/client', async (orig) => {
   return {
     ...actual,
     searchCards: vi.fn(async () => ({ data: [] })),
-    getCardByName: vi.fn(async (name: string) => POOL.scMap.get(name) ?? FOREST),
+    getCardByName: vi.fn(async (name: string) => {
+      const c = H.failBasics.has(name) ? undefined : lookup(name);
+      if (c) return c;
+      if (H.allBasics || H.failBasics.has(name)) throw new Error(`not found: ${name}`);
+      return FOREST;
+    }),
     getCardsByNames: vi.fn(async (names: string[]) => {
       const m = new Map<string, ScryfallCard>();
       for (const n of names) {
-        const c = POOL.scMap.get(n);
+        const c = lookup(n);
         if (c) m.set(n, c);
       }
       return m;
     }),
     prefetchBasicLands: vi.fn(async () => {}),
-    getCachedCard: vi.fn((name: string) => (name === 'Forest' ? FOREST : undefined)),
+    getCachedCard: vi.fn(cached),
     getGameChangerNames: vi.fn(async () => new Set<string>()),
     upgradeCardPrintings: vi.fn(async () => {}),
     fetchMultiCopyCardNames: vi.fn(async () => new Map()),

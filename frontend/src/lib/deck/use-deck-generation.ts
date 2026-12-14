@@ -51,6 +51,9 @@ export function checkGenerationGate(
   generated: GeneratedDeck,
   config: DeckFormatConfig
 ): { ok: true } | { ok: false; message: string } {
+  // The generator already knows why this deck can't be built (E1142): say that,
+  // not the under-size count or land floor it leads to.
+  if (generated.buildRefusal) return { ok: false, message: generated.buildRefusal };
   const mainboard = Object.values(generated.categories).flat();
   const issues = validateGeneratedDeck(mainboard, config, {
     commander: generated.commander,

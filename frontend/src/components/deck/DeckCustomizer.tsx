@@ -12,6 +12,7 @@ import type {
 import { autocompleteCardName, getBanList } from '@/deck-builder/services/scryfall/client';
 import { constrainsToCollection } from '@/deck-builder/services/deckBuilder/deckFilters';
 import { normalizeManaPhilosophy } from '@/deck-builder/services/deckBuilder/manaPhilosophy';
+import { getDeckFormatConfig, plannedLandCount } from '@/deck-builder/lib/constants/archetypes';
 import { currencySymbol } from '@/lib/collection/currency';
 import { buildAvailableCollection } from '@/lib/collection/collection-availability';
 import { SearchPill } from '@/components/search/SearchPill';
@@ -404,7 +405,7 @@ export function moreSettingsSummary(c: Customization, step = false): string {
   const salt = c.saltTolerance ?? 2;
   const brew = (c.brewLevel ?? 0.5) as BrewStop;
   return [
-    step ? null : `${c.landCount} lands`,
+    step ? null : `${plannedLandCount(c.deckFormat, c.landCount)} lands`,
     step && brew !== 0.5 ? (BREW_LABELS[brew] ?? null) : null,
     step || budget === 'No limits' ? null : budget,
     pool === 'Any card' ? null : pool,
@@ -538,7 +539,11 @@ function BrewGroup({ customization, update }: DeckCustomizerProps) {
 
 // ── Size + lands ──────────────────────────────────────────────────────────
 function SizeAndLandsGroup({ customization, update }: DeckCustomizerProps) {
-  const total = customization.landCount;
+  // The format's land range (Brawl 19-27, Commander 32-42). A count stored
+  // outside it, from another format, shows as the count the build will plan.
+  const { landRange, defaultLands } = getDeckFormatConfig(customization.deckFormat);
+  const [minLands, maxLands] = landRange;
+  const total = plannedLandCount(customization.deckFormat, customization.landCount);
   const nonBasic = Math.min(customization.nonBasicLandCount, total);
   const basics = total - nonBasic;
   const balancedNonBasic = Math.round(total / 2);
@@ -560,13 +565,13 @@ function SizeAndLandsGroup({ customization, update }: DeckCustomizerProps) {
         label="Total lands"
         ariaLabel="Total lands"
         value={total}
-        min={32}
-        max={42}
+        min={minLands}
+        max={maxLands}
         onChange={handleTotal}
         anchors={[
-          { value: 32, label: 'Aggro' },
-          { value: 37, label: 'Standard' },
-          { value: 42, label: 'Control' },
+          { value: minLands, label: 'Aggro' },
+          { value: defaultLands, label: 'Standard' },
+          { value: maxLands, label: 'Control' },
         ]}
         suggested={suggestion ? total === suggestion.landCount : false}
       />

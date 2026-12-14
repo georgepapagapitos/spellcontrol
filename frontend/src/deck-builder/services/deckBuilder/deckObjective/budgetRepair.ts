@@ -43,7 +43,7 @@ export function budgetRepairRule(
     leaveBudget ? 0 : (vs.find((v) => v.check === 'budget')?.magnitude ?? 0);
   const curOver = overBy(currentViolations);
   const budget = ctx.customization.deckBudget;
-  const minSaving = budget ? budgetStep(budget) : 0;
+  const minSaving = budget != null ? budgetStep(budget) : 0;
   const keepsSlot = (move: { in: ScryfallCard[]; out: number[] }) =>
     move.in.every((c, j) => {
       const out = current.cards[move.out[j]];

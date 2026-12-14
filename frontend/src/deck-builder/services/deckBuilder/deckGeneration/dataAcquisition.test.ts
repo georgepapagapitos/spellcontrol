@@ -58,6 +58,7 @@ import {
   acquireCardPoolPhase,
   populateGenerationCachePhase,
   clearGenerationCache,
+  thinOwnedPoolCount,
 } from './dataAcquisition';
 import { detectCombosPhase } from './phaseDetectCombos';
 import { estimateBracket } from '../bracketEstimator';
@@ -851,5 +852,28 @@ describe('acquireCardPoolPhase with no EDHREC data (E1057)', () => {
     state.noEdhrecReason = 'unreachable';
     populateGenerationCachePhase(state, { usingCache: false, prefetch: PREFETCH, altPool: null });
     expect((await acquireCommanderDataPhase(makeState())).usingCache).toBe(false);
+  });
+});
+
+// E1142: the thin-pool test sizes the spell slots by the lands the build will
+// plan, not a stored count outside the format's range. A 60-card deck with a
+// stored 37 plans 27 lands, so 32 spell slots: 30 owned on-page cards is thin.
+describe('thinOwnedPoolCount reads the planned land count', () => {
+  const state = (deckFormat: number, landCount: number) => {
+    const names = Array.from({ length: 30 }, (_, i) => `Owned ${i}`);
+    return {
+      context: {
+        collectionNames: new Set(names),
+        colorIdentity: ['G'],
+        collectionPool: [],
+        customization: { deckFormat, landCount },
+      },
+      edhrecData: { cardlists: { allNonLand: names.map((name) => ({ name })) } },
+    } as unknown as GenerationState;
+  };
+
+  it('counts a Brawl deck with a stored 37 lands as 27 lands planned', () => {
+    // 59 - 37 = 22 spell slots read 30 owned as plenty; 59 - 27 = 32 do not.
+    expect(thinOwnedPoolCount(state(60, 37))).toBe(30);
   });
 });

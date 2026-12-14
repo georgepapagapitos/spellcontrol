@@ -75,25 +75,7 @@ function searchResult(data: ScryfallCard[]): ScryfallSearchResponse {
 // instead of waiting for a hand-run sweep. What fires on main today is pinned
 // here by case and finding key (__fixtures__/finding-key.ts), with the
 // evidence (matrixSupport.test-matrix.ts). Refresh with DECKGEN_MATRIX_RECORD.
-const OVER_RANGE =
-  'land-range: N lands, above the N-N range for a deckFormat N deck (plan N, out of range)';
-
 const KNOWN_INVARIANT_FAILURES: KnownFailures = {
-  // Product question: an explicit land count outside the format range is
-  // seated as asked (plus 2). Nothing clamps it, and the customizer allows it.
-  'landCount/nonBasic 45/0 (all basics)': {
-    keys: [OVER_RANGE],
-    why: '45 asked, above the 32-42 range, and 47 seated: the clamp only floors the count',
-  },
-  'landCount 90 (huge)': {
-    keys: [OVER_RANGE],
-    why: '90 asked and 92 seated: no ceiling clamps an explicit land count to the range',
-  },
-  // Fixture artifact: the app never sends a 60-card deck with 37 lands.
-  'deckFormat 60 + mtgFormat brawl': {
-    keys: [OVER_RANGE],
-    why: 'the case keeps the fixture landCount 37 in a 60-card deck (range 19-27); the Brawl page stamps its own land counts',
-  },
   // Fixture artifact: no surface sets this pair.
   'deckFormat 40': {
     keys: [

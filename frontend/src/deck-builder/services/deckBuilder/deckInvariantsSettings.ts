@@ -103,8 +103,7 @@ export function checkSettingsInvariants(
 // to `budget-strict`:
 //   - a `deckBudget` of 0 is a $0 budget, as the app means it (the
 //     customizer's Custom field accepts 0, and the generator gates on
-//     `deckBudget !== null`). deckObjective/constraints.ts reads
-//     `if (cz.deckBudget)` and skips it: a recorded finding, not fixed here;
+//     `deckBudget !== null`, as deckObjective/constraints.ts does since E1142);
 //   - only the real budget note owning up to the overage discloses it, not
 //     the land note "Nonbasic land budget raised".
 // An overage above a cent and up to 5% is SOFT `budget-band`: the converge pass

@@ -15,9 +15,7 @@ import type {
   ComboUpsideNote,
 } from '@/deck-builder/types';
 import {
-  getCardByName,
   getCardsByNames,
-  getCachedCard,
   getCardPrice,
   getFrontFaceTypeLine,
   upgradeCardPrintings,
@@ -149,6 +147,7 @@ import {
 import { buildPriceCapLeftOutNote, findPriceCapLeftOut } from './priceCapLeftOut';
 import { resolveMultiCopyCards } from './multiCopy';
 import { generateLands, CHANNEL_LAND_BOOST, MDFC_LAND_BOOST } from './landGenerator';
+import { basicLandGetter, readBasicShortfall } from './deckGeneration/basicShortfallPhase';
 import { resolveManaPhilosophy } from './manaPhilosophy';
 import { assertCommandersEligible, commanderPreviewNote } from './commanderEligibility';
 import {
@@ -3199,9 +3198,11 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     categories,
     arenaOnly,
     storedStrategyFor(collectionStrategy),
-    context.collectionAvailableCounts
+    context.collectionAvailableCounts,
+    bannedCards
   );
   await runLandDeficitTopUp(landTopUpCtx, targets.lands);
+  const getBasicLand = basicLandGetter(bannedCards, arenaOnly); // never an excluded basic
 
   // ── Smart Trim: priority-aware, role-aware, combo-aware ──
   // Resistance formula lives in computeTrimResistance (deckGeneration/phaseSmartTrim.ts,
@@ -4193,8 +4194,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       currency,
       ignoreOwnedBudget,
       ignoreOwnedRarity,
-      getBasicLand: async (name) =>
-        getCachedCard(name, arenaOnly) ?? (await getCardByName(name, arenaOnly).catch(() => null)),
+      getBasicLand,
       landSpares,
       nonBasicTarget: effectiveNonBasicLandCount,
     });
@@ -4320,8 +4320,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       ignoreOwnedRarity,
       roleTargets,
       deckBudget,
-      getBasicLand: async (name) =>
-        getCachedCard(name, arenaOnly) ?? (await getCardByName(name, arenaOnly).catch(() => null)),
+      getBasicLand,
       landSpares, // E1147: the land stage's cheaper nonbasic
       // E79 round 4: the standard pool's leftover tail skews expensive (it's
       // what generation already picked FROM), so merge in the commander's
@@ -4740,6 +4739,15 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   if (ownedOnlyBuild)
     await sweepUnownedLands(state, context.collectionNames, relaxedNames, landSpares, landTopUpCtx);
 
+  // E1142: after the sweep, the last phase that changes the land count.
+  const { freeCopies, report: basicShortfall } = readBasicShortfall(state, {
+    plannedLands: targets.lands,
+    nonbasicTarget: effectiveNonBasicLandCount,
+    size: targetDeckSize,
+    landCountNote,
+  });
+  if (basicShortfall) landCountNote = basicShortfall.note;
+
   // Surfaced relaxation count = relaxed cards that SURVIVED the combo audit /
   // fixup passes above (they can evict cards added to categories.synergy), so
   // the report never overstates what actually came from outside the collection.
@@ -5018,6 +5026,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     generationModeDetail: altPool?.detail,
     generationRelaxedNote: altPool?.relaxedNote,
     landCountNote,
+    buildRefusal: basicShortfall?.refusal,
     poolExhaustionNote,
     thinPoolFillNote,
     unownedLeftOutNote,
@@ -5081,7 +5090,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   const targetMisses = computeTargetMisses(
     generated,
     { ...context, askedForNames },
-    { effectiveNonBasicLandCount, budgetResidualReason, landFacts }
+    { effectiveNonBasicLandCount, budgetResidualReason, landFacts, bannedCards, freeCopies }
   );
   if (targetMisses.length > 0) generated.targetMisses = targetMisses;
   return generated;

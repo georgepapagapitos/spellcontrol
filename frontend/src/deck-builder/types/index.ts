@@ -5,6 +5,8 @@ import type { RepairKind } from './repairKind';
 export type { LiftEntry, LiftPackagePick } from './lift';
 import type { ComboUpsideNote, DetectedCombo } from './combos';
 export type { ComboUpsideNote, DetectedCombo, EDHRECCombo } from './combos';
+import type { ManabaseSummary } from './manabase';
+export type { ManabaseColorLine, ManabaseSummary } from './manabase';
 import type {
   CollectionStrategy,
   Customization,
@@ -380,38 +382,6 @@ export interface HiddenGemRow {
   inclusion?: number;
   /** Evidence, strongest first (1–3 entries, one per signal kind). */
   signals: HiddenGemSignal[];
-}
-
-/** One color's line in the manabase self-explanation (see manabaseMath). */
-export interface ManabaseColorLine {
-  /** WUBRG letter. */
-  color: string;
-  /** Raw colored pips this color must pay in nonland costs. */
-  pips: number;
-  /** Sources in the final deck (lands + rocks/dorks) producing this color. */
-  sources: number;
-  /** Sources needed to clear the shortfall bar (ratio × pips, feasibility-capped
-   *  across colors so per-color targets can't outrun the deck's actual mana
-   *  sources). `short` is exactly `sources < target` — one baseline. */
-  target: number;
-  /** `sources < target` (same pacing-aware coverage bar as the editor panel's
-   *  `isColorShort`) — the boolean and the note always agree by construction. */
-  short: boolean;
-}
-
-/**
- * The generated deck's manabase self-explanation: per demanded color, the
- * sources actually built vs the castability-weighted target, computed over the
- * FINAL deck. Assembled by services/deckBuilder/manabaseMath.ts.
- */
-export interface ManabaseSummary {
-  /** Demanded colors only, WUBRG order. */
-  lines: ManabaseColorLine[];
-  totalLands: number;
-  /** Nonland permanents counted as mana sources (rocks, dorks). */
-  nonlandSources: number;
-  /** Headline, e.g. "2 white sources short for costs at mana value ≤ 2". */
-  note?: string;
 }
 
 /**
@@ -828,6 +798,11 @@ export interface GeneratedDeck extends TargetMissFields {
   generationRelaxedNote?: string; // e.g. historical mode eased its year ceiling to find a pool
   commanderPreviewNote?: string; // a previewed commander isn't legal until it releases (E530): "Seven of Nine isn't legal until Nov 13, 2026."
   landCountNote?: string; // e.g. archetype-aware auto land count nudged the 37-land default
+  /** E1142: why there is no deck to save, in plain words. Set when an excluded
+   *  basic (or a colorless deck's missing Wastes) left the land slots short and
+   *  the pool had too few spells to fill the deck to size. The generation gate
+   *  shows it in place of its generic under-size message. */
+  buildRefusal?: string;
   poolExhaustionNote?: string; // e.g. an invalid filter / thin collection / other caps ran the pool dry and basics padded the gap
   thinPoolFillNote?: string; // E282: owned-only build — N slots filled from the collection outside the commander's EDHREC data, weakest first
   unownedLeftOutNote?: string; // E576: owned-only build — staples left out because the user doesn't own them

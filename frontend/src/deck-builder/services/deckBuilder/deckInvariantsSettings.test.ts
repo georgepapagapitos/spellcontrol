@@ -194,6 +194,9 @@ describe('land range', () => {
     expect(padded({})).toEqual(['HARD']);
     expect(padded({ poolExhaustionNote: 'Ran out of cards after 49 spells.' })).toEqual(['SOFT']);
     expect(padded({ filterShortfall: 13 })).toEqual(['SOFT']);
+    // The land note discloses the count it names, read as a whole number (E1142).
+    expect(padded({ landCountNote: 'Delivered 50 lands.' })).toEqual(['SOFT']);
+    expect(padded({ landCountNote: 'Delivered 500 lands.' })).toEqual(['HARD']);
   });
 });
 

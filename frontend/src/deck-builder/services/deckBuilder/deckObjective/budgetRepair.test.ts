@@ -37,6 +37,14 @@ describe('budgetRepairRule', () => {
     expect(rule(true).counts(2, { in: [card('Weak')], out: [1] })).toBe(true);
   });
 
+  // E1142: a $0 budget is a budget, so a repair still has to save a full step.
+  it('holds a $0 budget to the same smallest saving', () => {
+    const zero = { ...ctx, customization: { deckBudget: 0 } } as unknown as ObjectiveContext;
+    const r = budgetRepairRule(zero, current, () => null, over, false, false);
+    expect(r.counts(0.01, { in: [card('Weak')], out: [1] })).toBe(false);
+    expect(r.counts(0.5, { in: [card('Weak')], out: [1] })).toBe(true);
+  });
+
   it('trades a staple again once the deck is more than 25% over its budget', () => {
     const farOver = [
       { check: 'budget', magnitude: 7, cards: [] } as unknown as ConstraintViolation,

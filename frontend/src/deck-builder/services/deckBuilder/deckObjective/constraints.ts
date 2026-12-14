@@ -124,7 +124,7 @@ export function cardIneligibility(card: ScryfallCard, ctx: ObjectiveContext): st
   )
     return `above ${cz.maxRarity}`;
   const budgetExempt = isOwnedBudgetExempt(card.name, ownedSet, !!(cz.ignoreOwnedBudget && owned));
-  if ((cz.maxCardPrice != null || cz.deckBudget) && !budgetExempt) {
+  if ((cz.maxCardPrice != null || cz.deckBudget != null) && !budgetExempt) {
     const p = priceOf(card, cz.currency ?? 'USD');
     // With money on the line a card with no price can't be counted, so it
     // can't be added (deckFilters.exceedsMaxPrice rules the same): read as
@@ -427,7 +427,9 @@ export function checkConstraints(
     }
   }
 
-  if (cz.deckBudget) {
+  // $0 is a budget (every card free, or owned under "Owned cards skip the
+  // budget"), not "no budget": only null means none.
+  if (cz.deckBudget != null) {
     let spend = 0;
     // Basics count too, as the invariant checker and the deck's total do.
     for (const c of cards) {

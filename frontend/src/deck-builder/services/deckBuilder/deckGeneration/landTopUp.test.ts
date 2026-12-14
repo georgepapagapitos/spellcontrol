@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
-import type { ScryfallCard, DeckCategory } from '@/deck-builder/types';
+import type { ScryfallCard, DeckCategory, CollectionStrategy } from '@/deck-builder/types';
 
 vi.mock('@/deck-builder/services/tagger/client', () => ({
   getCardDrawSubtype: () => null,
@@ -18,7 +18,12 @@ vi.mock('@/deck-builder/services/scryfall/client', () => ({
   getFrontFaceTypeLine: (c: ScryfallCard) => c.type_line || '',
 }));
 
-import { runLandDeficitTopUp, runLastResortLandFill, type LandTopUpContext } from './landTopUp';
+import {
+  landTopUpContextFor,
+  runLandDeficitTopUp,
+  runLastResortLandFill,
+  type LandTopUpContext,
+} from './landTopUp';
 import { smartTrimPhase } from './phaseSmartTrim';
 import { countAllCards } from './state';
 import type { GenerationState } from './state';
@@ -122,6 +127,68 @@ describe("the top-up respects the 'available' basic counts", () => {
     const ctx: LandTopUpContext = { colorIdentity: ['U', 'B'], categories };
     await runLandDeficitTopUp(ctx, 12);
     expect(categories.lands).toHaveLength(12);
+  });
+});
+
+// E1142: the generator and the top-up read one answer for "how many free copies
+// of this basic". A collection that lists no basic means basics are not
+// tracked; one that lists any is taken at its word, an unlisted basic at zero.
+describe('landTopUpContextFor reads freeBasicCopies', () => {
+  const limit = (counts: Map<string, number>, strategy: CollectionStrategy = 'available') =>
+    landTopUpContextFor(['U'], emptyCategories(), false, strategy, counts).availableBasicCount;
+
+  it('reads a collection with no basics as untracked', () => {
+    expect(limit(new Map([['Brainstorm', 1]]))).toBeUndefined();
+  });
+
+  it('holds a collection that tracks basics to its counts, an unlisted one at zero', () => {
+    const f = limit(new Map([['Forest', 20]]));
+    expect(f?.('Forest')).toBe(20);
+    expect(f?.('Wastes')).toBe(0);
+  });
+
+  it('binds only under "Only mine"', () => {
+    expect(limit(new Map([['Forest', 20]]), 'full')).toBeUndefined();
+  });
+});
+
+// E1142: an exclusion holds for a basic like any card, in every pad.
+describe('the top-up never pads an excluded basic', () => {
+  const n = (lands: ScryfallCard[], name: string) => lands.filter((c) => c.name === name).length;
+
+  it('gives an excluded basic share to the other colors', async () => {
+    const categories = emptyCategories();
+    const ctx: LandTopUpContext = {
+      colorIdentity: ['U', 'B'],
+      categories,
+      bannedCards: new Set(['Island']),
+    };
+    await runLandDeficitTopUp(ctx, 12);
+    expect(n(categories.lands, 'Island')).toBe(0);
+    expect(n(categories.lands, 'Swamp')).toBe(12);
+  });
+
+  it('pads no Wastes in place of a mono-color deck excluded basic, last resort included', async () => {
+    const categories = emptyCategories();
+    const ctx: LandTopUpContext = {
+      colorIdentity: ['U'],
+      categories,
+      bannedCards: new Set(['Island']),
+    };
+    await runLandDeficitTopUp(ctx, 12);
+    expect(await runLastResortLandFill(ctx, 99, 90)).toBe(0);
+    expect(categories.lands).toEqual([]);
+  });
+
+  it('pads no excluded Wastes in a colorless deck', async () => {
+    const categories = emptyCategories();
+    const ctx: LandTopUpContext = {
+      colorIdentity: [],
+      categories,
+      bannedCards: new Set(['Wastes']),
+    };
+    await runLandDeficitTopUp(ctx, 12);
+    expect(categories.lands).toEqual([]);
   });
 });
 
