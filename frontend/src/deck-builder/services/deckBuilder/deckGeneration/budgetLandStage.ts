@@ -64,6 +64,8 @@ export type LandHeldWhy = 'plan' | 'staple' | 'fixer' | 'utility' | 'noBasic';
 export interface LandHeld {
   name: string;
   price: number;
+  /** What a basic in its place would save. */
+  saving: number;
   why: LandHeldWhy;
   /** The per-card share a staple, fixer or utility land must cost more than. */
   cap: number;
@@ -253,13 +255,14 @@ export async function runLandStage(
   let held: LandHeld | undefined;
   // Named only when a basic in its place would have saved the floor: the note
   // never points at a $0.10 land as what kept the deck over.
+  // The one that would save the most (E1147): a $0.30 Command Tower named on a
+  // deck $5.30 over read as the reason it was over.
   const hold = async (land: ScryfallCard, price: number, why: LandHeldWhy) => {
     if (price <= (held?.price ?? -1)) return;
     const basicName = why === 'noBasic' ? undefined : basicsFor(land)[0];
     const basic = basicName ? await ctx.getBasicLand?.(basicName) : null;
-    const basicPrice = basic ? (parsePrice(getCardPrice(basic, ctx.currency)) ?? 0) : 0;
-    if (price - basicPrice >= stage.minSavings)
-      held = { name: land.name, price, why, cap: shareCap };
+    const saving = price - (basic ? (parsePrice(getCardPrice(basic, ctx.currency)) ?? 0) : 0);
+    if (saving >= stage.minSavings) held = { name: land.name, price, saving, why, cap: shareCap };
   };
   for (const { land, kind, price } of cuttableLands) {
     if (!exceedsBudget(total, ctx.deckBudget)) break;

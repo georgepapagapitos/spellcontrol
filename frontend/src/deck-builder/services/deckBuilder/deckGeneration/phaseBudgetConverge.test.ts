@@ -1853,6 +1853,19 @@ describe('applyBudgetConvergence land stage (E1044)', () => {
     );
   });
 
+  it('names the kept land whose cut would save the most, and none that would save too little', async () => {
+    const lands = [dual('Sunpetal Grove', '0.61'), dual('Woodland Cemetery', '2.00')];
+    const { result } = await run(lands, 48.5, { landInclusion: 54 });
+    expect(result.residualReason).toBe(
+      "every remaining card is protected or has no cheaper equivalent. Woodland Cemetery stays: a land in at least 40% of this commander's decks is cut only when it costs over $3.92"
+    );
+    // $47.61 against $40: a $0.56 saving is under a tenth of the $7.61 overage.
+    const far = await run([dual('Woodland Cemetery', '0.61')], 40, { landInclusion: 54 });
+    expect(far.result.residualReason).toBe(
+      'every remaining card is protected or has no cheaper equivalent'
+    );
+  });
+
   it('keeps a utility land under the per-card share, and says why', async () => {
     const lands = [
       land('Reliquary Tower', '0.50', ['C'], 'You have no maximum hand size.\n{T}: Add {C}.'),

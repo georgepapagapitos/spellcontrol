@@ -973,6 +973,7 @@ export async function applyBudgetConvergence(
       !!lands?.sawCheaper ||
       remainingUnprotectedPriced.some((c) => (priceIn(c) ?? 0) > cheapestOnPage),
     held: lands?.held,
+    overage: finalTotal - ctx.deckBudget,
   });
   // Flag rather than silently understate: a must-include with no price data
   // is summed as $0 above (totalNow has no real number to use), so the

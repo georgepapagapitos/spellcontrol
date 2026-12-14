@@ -21,6 +21,8 @@ export interface ResidualFacts {
   sawCheaper: boolean;
   /** The priciest land the land stage's rules kept. */
   held?: LandHeld;
+  /** How far over the budget the deck ends. */
+  overage: number;
 }
 
 // Each says only what the class is: a utility land here is any land other than
@@ -54,5 +56,8 @@ export function budgetResidualReason(f: ResidualFacts): string {
         : !f.sawCheaper
           ? 'no cheaper card was found for the cards left'
           : `every cheaper card left saves under ${money(f.floor)} or breaks one of the deck's build rules`;
-  return f.held ? `${reason}. ${heldSentence(f.held, money)}` : reason;
+  // The kept land is named only when cutting it would close a real share of the
+  // gap: a tenth of the overage, or the floor if that is more.
+  const named = f.held && f.held.saving >= Math.max(f.floor, f.overage / 10);
+  return named ? `${reason}. ${heldSentence(f.held!, money)}` : reason;
 }

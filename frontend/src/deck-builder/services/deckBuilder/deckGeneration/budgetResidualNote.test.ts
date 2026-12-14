@@ -8,6 +8,7 @@ const facts = (over: Partial<ResidualFacts> = {}): ResidualFacts => ({
   limitsReached: [],
   allProtected: false,
   sawCheaper: true,
+  overage: 0,
   ...over,
 });
 
@@ -64,7 +65,9 @@ describe('budgetResidualReason (E1147)', () => {
 
   it('adds one sentence for the land the rules kept, by why', () => {
     const held = (why: 'plan' | 'staple' | 'fixer' | 'utility' | 'noBasic') =>
-      budgetResidualReason(facts({ held: { name: 'Command Tower', price: 0.3, why, cap: 2.3 } }));
+      budgetResidualReason(
+        facts({ held: { name: 'Command Tower', price: 0.3, saving: 0.25, why, cap: 2.3 } })
+      );
     const lead =
       "every cheaper card left saves under $0.10 or breaks one of the deck's build rules";
     expect(held('plan')).toBe(`${lead}. Command Tower stays: the deck's plan uses it`);
@@ -80,6 +83,25 @@ describe('budgetResidualReason (E1147)', () => {
     expect(held('noBasic')).toBe(
       `${lead}. Command Tower stays: every basic it could go for is excluded`
     );
+  });
+
+  // Atraxa $25 ended $5.30 over and the note named a $0.30 Command Tower, which
+  // read as the reason the deck was over.
+  it('names the kept land only when cutting it closes a tenth of the overage, or the floor', () => {
+    const held = (saving: number, overage: number) =>
+      budgetResidualReason(
+        facts({
+          overage,
+          held: { name: 'Command Tower', price: saving + 0.05, saving, why: 'staple', cap: 2.33 },
+        })
+      );
+    const lead =
+      "every cheaper card left saves under $0.10 or breaks one of the deck's build rules";
+    expect(held(0.25, 5.3)).toBe(lead);
+    expect(held(0.53, 5.3)).toBe(
+      `${lead}. Command Tower stays: a land in at least 40% of this commander's decks is cut only when it costs over $2.33`
+    );
+    expect(held(0.09, 0.2)).toBe(lead);
   });
 
   it('prices in euros', () => {
