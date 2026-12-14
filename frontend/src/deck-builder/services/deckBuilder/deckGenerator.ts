@@ -1876,18 +1876,14 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     totalTypeTargets -
     mustIncludeCards.filter((c) => !getFrontFaceTypeLine(c).toLowerCase().includes('land')).length;
   const keptLands = takeProtect.takeSeatedNonbasics(state); // E1116: paid for above, no hold
+  const nonbasicSlots = Math.max(
+    0,
+    // A take's land base holds the last build's nonbasic count, no more.
+    takeProtect.takeNonbasicCap(state, customization.nonBasicLandCount ?? 15) - keptLands
+  );
   const budgetTracker =
     deckBudget !== null
-      ? new BudgetTracker(
-          deckBudget,
-          nonLandSlotsTotal +
-            Math.max(
-              0,
-              // A take's land base holds the last build's nonbasic count, no more.
-              takeProtect.takeNonbasicCap(state, customization.nonBasicLandCount ?? 15) - keptLands
-            ),
-          currency
-        )
+      ? new BudgetTracker(deckBudget, nonLandSlotsTotal + nonbasicSlots, currency)
       : null;
 
   // Deduct must-include costs from budget (commander cost is excluded from budget)
@@ -1897,7 +1893,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       : mustIncludeCards;
     if (cardsToDeduct.length > 0)
       budgetTracker.deductMustIncludes(
-        takeProtect.chargeSeated(state, budgetTracker, cardsToDeduct)
+        takeProtect.chargeSeated(state, budgetTracker, cardsToDeduct, nonbasicSlots)
       );
   }
   if (budgetTracker)

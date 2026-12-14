@@ -159,22 +159,32 @@ export function takeSeatedNonbasics(state: GenerationState): number {
   return state.categories.lands.filter((c) => !c.type_line.includes('Basic')).length;
 }
 
-/** During a take, charges the seated must-includes (locks and the cards it
- *  keeps) to the budget by price only: their slots are already out of the
- *  tracker's count (the spell target less the seated spells, the nonbasic count
- *  less takeSeatedNonbasics). Taken off the count again, Yuriko $100's 49 took it
- *  to 0, which lifts the per-card cap, and the take seated $592 of picks for the
- *  budget pass to cut. Returns the cards to deduct the usual way: all of them with
- *  no take, so a build without one is unchanged. */
+/** Charges the seated must-includes (locks, typed must-includes, the
+ *  build-around, and during a take the cards it keeps) to the budget by price
+ *  only when their slots are already out of the tracker's count: the spell
+ *  target less the seated spells, and during a take the nonbasic count less
+ *  takeSeatedNonbasics. Taken off the count again, Yuriko $100's 49 took it to 0,
+ *  which lifts the per-card cap, and the take seated $592 of picks for the budget
+ *  pass to cut (E1116); a plain build with 10 locked spells ran its last 10 picks
+ *  uncapped the same way (E1144). Outside a take a seated nonbasic land still
+ *  holds one of the `nonbasicSlots` the count was sized with, so up to that many
+ *  are returned, to deduct the usual way (price and slot). A basic land holds
+ *  no counted slot. */
 export function chargeSeated(
   state: GenerationState,
   tracker: BudgetTracker,
-  cards: ScryfallCard[]
+  cards: ScryfallCard[],
+  nonbasicSlots: number
 ): ScryfallCard[] {
-  if (!isTake(state)) return cards;
-  for (const c of cards)
-    tracker.remainingBudget -= parsePrice(getCardPrice(c, tracker.currency)) ?? 0;
-  return [];
+  const take = isTake(state);
+  const slotted: ScryfallCard[] = [];
+  for (const c of cards) {
+    const typeLine = getFrontFaceTypeLine(c).toLowerCase();
+    const nonbasic = typeLine.includes('land') && !typeLine.includes('basic');
+    if (!take && nonbasic && slotted.length < nonbasicSlots) slotted.push(c);
+    else tracker.remainingBudget -= parsePrice(getCardPrice(c, tracker.currency)) ?? 0;
+  }
+  return slotted;
 }
 
 /** The kept cards count against the bracket's ceilings, as the picks they were. */
