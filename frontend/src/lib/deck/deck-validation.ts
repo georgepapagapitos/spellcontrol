@@ -2,6 +2,7 @@ import type { ScryfallCard, DeckFormatConfig } from '@/deck-builder/types';
 import type { DeckCard } from '@/store/decks';
 import { BASIC_LAND_NAMES } from '@/lib/collection/allocations-core';
 import { isPdhCommanderEligible } from './commanders';
+import { isPdhUncommonOnlyOnArena } from './pdh-rarity';
 import { isLand } from '@/lib/mana-sim/hand-classify';
 import { isPreviewOnlyIllegal } from './card-release';
 import { areValidPartners } from '@/deck-builder/lib/partnerUtils';
@@ -384,7 +385,9 @@ export function validateDeck(
           slotId,
           cardName: card.name,
           issue: 'not-legal',
-          detail: 'Not a legal Pauper Commander. It must be a creature printed at uncommon',
+          detail: isPdhUncommonOnlyOnArena(card)
+            ? 'Not a legal Pauper Commander. It was printed at uncommon only on Arena, and only paper and MTGO printings count'
+            : 'Not a legal Pauper Commander. It must be a creature printed at uncommon',
         });
       }
     }

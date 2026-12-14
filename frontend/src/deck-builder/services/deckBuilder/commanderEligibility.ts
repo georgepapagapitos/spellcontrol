@@ -35,7 +35,7 @@
 // whole answer.
 import type { Customization, ScryfallCard } from '@/deck-builder/types';
 import { canBeCommanderByType, isPdhCommanderEligible } from '@/lib/deck/commanders';
-import { hasPdhUncommonPrinting } from '@/lib/deck/pdh-rarity';
+import { hasPdhUncommonPrinting, isPdhUncommonOnlyOnArena } from '@/lib/deck/pdh-rarity';
 import { frontFaceName } from '@/lib/cards/card-text';
 import { areValidPartners } from '@/deck-builder/lib/partnerUtils';
 import { formatReleaseDate, upcomingReleaseDate } from '@/lib/deck/card-release';
@@ -119,12 +119,14 @@ function cardIneligibility(
       return fail('banned', `${name} is banned in ${label}.`);
     }
     const eligible = background ? hasPdhUncommonPrinting(card) : isPdhCommanderEligible(card);
-    return eligible
-      ? null
-      : fail(
-          'pdh-not-uncommon-creature',
-          `${name} isn't an uncommon creature, so it can't lead a ${label} deck.`
-        );
+    if (eligible) return null;
+    // Its printing may read uncommon: say why that one doesn't count (E1150).
+    return fail(
+      'pdh-not-uncommon-creature',
+      isPdhUncommonOnlyOnArena(card)
+        ? `${name} was printed at uncommon only on Arena, and ${label} counts only paper and MTGO printings.`
+        : `${name} isn't an uncommon creature, so it can't lead a ${label} deck.`
+    );
   }
 
   const typeLine = card.type_line ?? card.card_faces?.[0]?.type_line ?? '';

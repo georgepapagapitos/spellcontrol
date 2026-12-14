@@ -46,7 +46,6 @@ import {
   searchPdhCommanders,
   getRandomPdhCommander,
 } from './client';
-import { offlineSearchCards } from '@/lib/offline';
 import { resetScryfallRateLimit } from '@/lib/cards/scryfall-fetch';
 
 // The Scryfall limiter is a module singleton with a shared cooldown. A test that
@@ -1910,7 +1909,8 @@ describe('parseSetFromQuery', () => {
 });
 
 // E1150: PDH rarity counts paper and MTGO printings, Arena excluded, and any
-// printing counts, not just the one a card search happens to return.
+// printing counts, not just the one a card search happens to return. The
+// offline finder is covered over a real catalog in commanderFinder.offline.test.ts.
 describe('Pauper Commander commander search', () => {
   const here = dirname(fileURLToPath(import.meta.url));
   const { cards: fixture } = JSON.parse(
@@ -1920,9 +1920,7 @@ describe('Pauper Commander commander search', () => {
     fixture.find((c) => c.name === name && c.set === set) as ScryfallCard;
 
   afterEach(() => {
-    gate.offline = false;
     vi.unstubAllGlobals();
-    vi.mocked(offlineSearchCards).mockReset();
   });
 
   it('asks Scryfall for an uncommon printing in paper or on MTGO, on every live path', async () => {
@@ -1939,28 +1937,5 @@ describe('Pauper Commander commander search', () => {
     const urls = fetchMock.mock.calls.map((c) => decodeURIComponent(String(c[0])));
     expect(urls).toHaveLength(3);
     for (const url of urls) expect(url).toContain('r:uncommon (game:paper or game:mtgo)');
-  });
-
-  it('offline, keeps a creature printed at uncommon anywhere and drops the rest', async () => {
-    gate.offline = true;
-    // The offline catalog holds one printing per card: Rishkar's is rare.
-    vi.mocked(offlineSearchCards).mockResolvedValue({
-      data: [
-        at('Rishkar, Peema Renegade', 'j25'),
-        at('Meren of Clan Nel Toth', 'tdc'),
-        at('Boon Satyr', 'pio'),
-        at('Fynn, the Fangbearer', 'fdn'),
-      ],
-      has_more: false,
-      total_cards: 4,
-    } as never);
-
-    const page = await searchCommanderFinder('', { pdh: true });
-
-    expect(String(vi.mocked(offlineSearchCards).mock.calls[0][0])).not.toContain('r:uncommon');
-    expect(page.cards.map((c) => c.name)).toEqual([
-      'Rishkar, Peema Renegade',
-      'Fynn, the Fangbearer',
-    ]);
   });
 });

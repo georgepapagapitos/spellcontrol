@@ -25,7 +25,8 @@ import { logger } from '@/lib/util/logger';
  * so it is its own chunk, kept off the boot path. Every route that judges a
  * PDH commander waits for it (`withPdhRarity` in App.tsx), the generator and
  * the offline finder await `loadPdhRarity()`, and the first check anywhere
- * else starts the load.
+ * else starts the load (and, in development, warns: that caller can read a
+ * stale verdict).
  */
 interface Snapshot {
   mixed: ReadonlySet<string>;
@@ -34,14 +35,20 @@ interface Snapshot {
 
 let snapshot: Snapshot | null = null;
 let loading: Promise<void> | null = null;
+/** A failed load isn't retried by every check, only by the next route entry
+ *  or an explicit `loadPdhRarity()`. */
+let failed = false;
+let warnedEarly = false;
 
 export function loadPdhRarity(): Promise<void> {
   loading ??= import('./pdh-rarity.json')
     .then(({ default: data }) => {
       snapshot = { mixed: new Set(data.mixed), digitalOnly: new Set(data.digitalOnly) };
+      failed = false;
     })
     .catch((e: unknown) => {
       logger.warn('PDH rarity snapshot unavailable; the stored printing decides', e);
+      failed = true;
       loading = null;
     });
   return loading;
@@ -56,12 +63,29 @@ function snapshotKey(name: string): string {
   return frontFaceName(name).trim().toLowerCase();
 }
 
+function snapshotOrLoad(): Snapshot | null {
+  if (snapshot) return snapshot;
+  if (import.meta.env.DEV && !warnedEarly) {
+    // A caller outside withPdhRarity and loadPdhRarity: its verdict can be stale.
+    warnedEarly = true;
+    logger.warn('PDH commander judged before the rarity snapshot loaded; await loadPdhRarity()');
+  }
+  if (!failed) void loadPdhRarity();
+  return null;
+}
+
 export function hasPdhUncommonPrinting(card: { name: string; rarity?: string | null }): boolean {
-  if (!snapshot) void loadPdhRarity();
+  const known = snapshotOrLoad();
   const key = snapshotKey(card.name);
-  if (snapshot?.mixed.has(key)) return true;
-  if (snapshot?.digitalOnly.has(key)) return false;
+  if (known?.mixed.has(key)) return true;
+  if (known?.digitalOnly.has(key)) return false;
   return card.rarity === 'uncommon';
+}
+
+/** Printed at uncommon only on Arena, which PDH doesn't count (Boon Satyr).
+ *  Lets a refusal say why, instead of denying the uncommon the card shows. */
+export function isPdhUncommonOnlyOnArena(card: { name: string }): boolean {
+  return !!snapshotOrLoad()?.digitalOnly.has(snapshotKey(card.name));
 }
 
 /**

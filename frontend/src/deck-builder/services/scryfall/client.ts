@@ -21,7 +21,7 @@ import { offlineDataAvailable, useOfflineStore } from '@/store/offline';
 import { frontFaceName } from '@/lib/cards/card-text';
 import { isPdhCommanderEligible } from '@/lib/deck/commanders';
 import { PDH_COMMANDER_QUERY, loadPdhRarity } from '@/lib/deck/pdh-rarity';
-import { scryfallArtCrop } from '@/lib/offline/slim-to-scryfall';
+import { scryfallArtCrop, slimToScryfall } from '@/lib/offline/slim-to-scryfall';
 import { normalizeScryfallQuery } from '@/lib/search/normalize-search';
 import { scryfallFetch, scryfallRequest, scryfallErrorMessage } from '@/lib/cards/scryfall-fetch';
 import { apiUrl } from '@/lib/api/api-base';
@@ -344,19 +344,16 @@ export async function searchCommanderFinder(
 ): Promise<CommanderFinderPage> {
   const base = opts.pdh ? PDH_COMMANDER_QUERY : 'is:commander f:commander';
   if (!commanderFinderSupportsRegex()) {
-    // The offline catalog holds one printing per card and knows no `game:`,
-    // so PDH searches every creature and keeps the ones printed at uncommon
-    // anywhere (a rare-printed Rishkar included).
-    const offlineBase = opts.pdh ? 't:creature' : base;
+    // The offline catalog holds one printing per card and knows no `game:`, so
+    // PDH keeps creatures printed at uncommon anywhere, before paging (E1150).
     if (opts.pdh) await loadPdhRarity();
-    const resp = await offlineSearchCards(`${offlineBase} ${query}`.trim(), {
+    const resp = await offlineSearchCards(`${opts.pdh ? 't:creature' : base} ${query}`.trim(), {
       order: 'edhrec',
       skipFormatFilter: true,
+      keep: opts.pdh ? (c) => isPdhCommanderEligible(slimToScryfall(c)) : undefined,
     });
-    const cards = resp.data.filter(
-      (c) => isPlayableCard(c) && (!opts.pdh || isPdhCommanderEligible(c))
-    );
-    return { cards, total: cards.length };
+    const cards = resp.data.filter(isPlayableCard);
+    return { cards, total: opts.pdh ? resp.total_cards : cards.length };
   }
   const full = `${base} ${query}`.trim();
   const resp = await scryfallFetch<ScryfallSearchResponse>(

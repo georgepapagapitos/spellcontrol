@@ -70,6 +70,20 @@ const CASES: Array<[ScryfallCard, string, boolean, string]> = [
   [printing('Boon Satyr', 'c18'), 'rare', false, 'its paper printing, rare'],
 ];
 
+// A card whose printing reads uncommon is told why that printing doesn't count.
+const REFUSAL: Record<string, string> = {
+  'Meren of Clan Nel Toth':
+    "Meren of Clan Nel Toth isn't an uncommon creature, so it can't lead a Pauper Commander deck.",
+  'Boon Satyr':
+    'Boon Satyr was printed at uncommon only on Arena, and Pauper Commander counts only paper and MTGO printings.',
+};
+const FLAG: Record<string, string> = {
+  'Meren of Clan Nel Toth':
+    'Not a legal Pauper Commander. It must be a creature printed at uncommon',
+  'Boon Satyr':
+    'Not a legal Pauper Commander. It was printed at uncommon only on Arena, and only paper and MTGO printings count',
+};
+
 describe.each(CASES.map((c) => [`${c[0].name} (${c[0].set})`, ...c] as const))(
   '%s',
   (_label, card, rarity, eligible, why) => {
@@ -93,14 +107,14 @@ describe.each(CASES.map((c) => [`${c[0].name} (${c[0].set})`, ...c] as const))(
           customization: { mtgFormat: 'paupercommander' },
         });
       if (eligible) expect(run).not.toThrow();
-      else expect(run).toThrow(/isn't an uncommon creature/);
+      else expect(run).toThrow(REFUSAL[card.name]);
     });
 
     it('deck validation flags the commander only when ineligible', () => {
       const issues = validateDeck([], [], DECK_FORMAT_CONFIGS.paupercommander, {
         commander: card,
       }).filter((i) => i.cardName === card.name && i.issue === 'not-legal');
-      expect(issues.length > 0).toBe(!eligible);
+      expect(issues.map((i) => i.detail)).toEqual(eligible ? [] : [FLAG[card.name]]);
     });
 
     it('import offers it as a commander candidate only when eligible', () => {

@@ -55,13 +55,19 @@ describe('generateDeck in Pauper Commander', () => {
   });
 
   it.each([
-    ['Meren of Clan Nel Toth', 'tdc'],
-    ['Boon Satyr', 'pio'],
-  ])('refuses %s (%s), never printed at uncommon in paper or on MTGO', async (name, set) => {
+    [
+      'Meren of Clan Nel Toth',
+      'tdc',
+      "Meren of Clan Nel Toth isn't an uncommon creature, so it can't lead a Pauper Commander deck.",
+    ],
+    [
+      'Boon Satyr',
+      'pio',
+      'Boon Satyr was printed at uncommon only on Arena, and Pauper Commander counts only paper and MTGO printings.',
+    ],
+  ])('refuses %s (%s), never printed at uncommon in paper or on MTGO', async (name, set, why) => {
     const run = build(at(name, set));
     await expect(run).rejects.toBeInstanceOf(CommanderIneligibleError);
-    await expect(run).rejects.toThrow(
-      `${name} isn't an uncommon creature, so it can't lead a Pauper Commander deck.`
-    );
+    await expect(run).rejects.toThrow(why);
   });
 });
