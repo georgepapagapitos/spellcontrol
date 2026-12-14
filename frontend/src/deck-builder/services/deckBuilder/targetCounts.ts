@@ -10,7 +10,7 @@ import type {
   Pacing,
 } from '@/deck-builder/types';
 import { calculateTypeTargets, calculateCurveTargets } from './curveUtils';
-import { getDeckFormatConfig } from '@/deck-builder/lib/constants/archetypes';
+import { plannedLandCount } from '@/deck-builder/lib/constants/archetypes';
 
 // Return type for calculateTargetCounts
 export interface TargetCountsResult {
@@ -30,19 +30,6 @@ export interface TargetCountsResult {
 // duplicated as a bare 37 literal in isDefaultLandCount and, before E88, in
 // deckGenerator.ts's landCountNote copy).
 export const DEFAULT_LAND_COUNT = 37;
-
-/**
- * The land count a deck of this size plans: the ask, held to the format's land
- * range (Commander 32-42, Brawl 19-27, a 40-card deck 14-18, a custom size its
- * interpolated range). The "Total lands" slider offers the same range, so what
- * it shows is what gets built, and a caller that bypasses the slider cannot
- * plan 32 lands in a 59-card deck. E128 held only the floor (the "5-land
- * Commander deck"), and scaled it by deck size where the slider did not.
- */
-export function plannedLandCount(deckFormat: number, landCount: number): number {
-  const [min, max] = getDeckFormatConfig(deckFormat).landRange;
-  return Math.min(max, Math.max(min, landCount));
-}
 
 /** True when the player hasn't customized lands: both inputs sit at the store
  *  defaults AND neither was typed. A typed 37 / 15 is an ask, not a default. */

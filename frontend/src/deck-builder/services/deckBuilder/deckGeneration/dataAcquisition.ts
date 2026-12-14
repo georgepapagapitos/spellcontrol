@@ -23,7 +23,7 @@ import { loadCardSimilar, hasCardSimilar } from '../cardSimilar';
 import { buildAlternatePool, type AlternatePoolResult } from '../phaseAlternatePool';
 import { blendTagPageIntoPool, resolveArchetypeBlend } from '../archetypeBlend';
 import { constrainsToCollection } from '../deckFilters';
-import { plannedLandCount } from '../targetCounts';
+import { plannedLandCount } from '@/deck-builder/lib/constants/archetypes';
 import type { GenerationState } from './state';
 import { applyNoEdhrecPool } from './noEdhrecPool';
 import { fetchMergedThemeData, mergeThemeCardlists } from './themePages';

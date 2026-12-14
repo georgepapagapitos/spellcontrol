@@ -7,9 +7,8 @@ import {
   isDefaultLandCount,
   DEFAULT_LAND_COUNT,
   karstenAppliesToFormat,
-  plannedLandCount,
 } from './targetCounts';
-import { getDeckFormatConfig } from '@/deck-builder/lib/constants/archetypes';
+import { getDeckFormatConfig, plannedLandCount } from '@/deck-builder/lib/constants/archetypes';
 import { Archetype } from '@/deck-builder/types';
 import type { Customization, EDHRECCommanderStats } from '@/deck-builder/types';
 

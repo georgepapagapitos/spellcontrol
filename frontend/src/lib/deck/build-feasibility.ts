@@ -1,6 +1,6 @@
 import type { Customization } from '@/deck-builder/types';
 import { isBasicLandName } from '@/lib/collection/allocations';
-import { plannedLandCount } from '@/deck-builder/services/deckBuilder/targetCounts';
+import { plannedLandCount } from '@/deck-builder/lib/constants/archetypes';
 
 /**
  * Whether the collection can supply the deck the settings ask for, checked

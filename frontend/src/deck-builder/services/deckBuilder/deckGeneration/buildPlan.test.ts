@@ -125,6 +125,35 @@ describe('resolveBuildPlan', () => {
     );
   });
 
+  // E1142: a stored count outside the format's range is held to it, the same
+  // count the deck is built to, so the grade reads no land shortfall.
+  it.each([
+    [99, 45, 42],
+    [60, 32, 27],
+  ] as const)(
+    'holds a stored count to the range: deckFormat %i, %i lands',
+    (format, stored, held) => {
+      const deck = fixture.decks['Lathril, Blade of the Elves'];
+      const commander = real('Lathril, Blade of the Elves');
+      const plan = resolveBuildPlan({
+        format,
+        customization: {
+          ...deck.generated.settings,
+          deckFormat: format,
+          landCount: stored,
+          nonBasicLandCount: 10,
+        } as never,
+        selectedThemes: [],
+        edhrecData: page(deck),
+        archetypeFallback: deck.generated.archetype as Archetype,
+        hasPartner: false,
+        commanderWantsExtraCombat: wantsExtraCombat([commander], buildCommanderProfile(commander)),
+      });
+      expect(plan.resolvedLandCount).toBe(held);
+      expect(plan.composition.lands).toBe(held);
+    }
+  );
+
   it('grades against the pacing the player picked when auto-detect is off', () => {
     const plan = planFor('Lathril, Blade of the Elves', {
       tempoAutoDetect: false,

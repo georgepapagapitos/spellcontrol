@@ -33,6 +33,7 @@ import {
   karstenAppliesToFormat,
   type TargetCountsResult,
 } from '../targetCounts';
+import { plannedLandCount } from '@/deck-builder/lib/constants/archetypes';
 
 /** The build settings the plan reads; a saved deck keeps them in `generationContext`. */
 export type BuildPlanSettings = Pick<
@@ -111,7 +112,10 @@ export function resolveBuildPlan(input: BuildPlanInput): BuildPlan {
   // inputs (still at the store defaults) — an explicit user choice is never
   // second-guessed. Uses the deck's planned ramp-slot target (blended EDHREC
   // + archetype model) + the EDHREC average CMC.
-  let resolvedLandCount = customization.landCount;
+  // A stored count outside the format's land range (an old save, a format
+  // switch) is held to it, as calculateTargetCounts holds the plan: the grade,
+  // the analysis and the land-squeeze note read this number (E1142).
+  let resolvedLandCount = plannedLandCount(format, customization.landCount);
   let landCountSizingAnchor = DEFAULT_LAND_COUNT;
   let landCountAutoTuned = false;
   const plannedRampCount = dynamic.targets.ramp;

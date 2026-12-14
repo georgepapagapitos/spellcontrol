@@ -149,6 +149,7 @@ import {
 import { buildPriceCapLeftOutNote, findPriceCapLeftOut } from './priceCapLeftOut';
 import { resolveMultiCopyCards } from './multiCopy';
 import { generateLands, CHANNEL_LAND_BOOST, MDFC_LAND_BOOST } from './landGenerator';
+import { freeBasicCopies } from './freeBasicCopies';
 import { resolveManaPhilosophy } from './manaPhilosophy';
 import { assertCommandersEligible, commanderPreviewNote } from './commanderEligibility';
 import {
@@ -4683,23 +4684,6 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     { repairs: coherenceRepairs, spend: budgetSpend, facts: landFacts, currency }
   );
 
-  // E1142: land slots no basic could take (an excluded basic, a colorless
-  // deck's missing Wastes): disclosed where the checker and the report read
-  // land delivery, and a refusal when there is no deck to save.
-  const basicShortfall = basicShortfallReport({
-    identity: colorIdentity,
-    lands: categories.lands,
-    banned: bannedCards,
-    freeCopiesOnly: collectionStrategy === 'available' && !!context.collectionNames,
-    plannedLands: targets.lands,
-    nonbasicTarget: effectiveNonBasicLandCount,
-    cards: countAllCards(),
-    size: targetDeckSize,
-    mtgFormat: customization.mtgFormat,
-    landCountNote,
-  });
-  if (basicShortfall) landCountNote = basicShortfall.note;
-
   // Budget honesty: recompute the real final total over the FINAL deck (post
   // combo-floor/fixup/coherence-repair/bracket-convergence swaps) — the early
   // budgetTracker log above runs before those mutating passes and only ever
@@ -4761,6 +4745,26 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   // An owned-only build ships no unowned land the report doesn't name (ownedLandSweep.ts).
   if (ownedOnlyBuild)
     await sweepUnownedLands(state, context.collectionNames, relaxedNames, landSpares, landTopUpCtx);
+
+  // E1142: land slots no basic could take (an excluded basic, a colorless
+  // deck's missing Wastes): disclosed where the checker and the report read
+  // land delivery, and a refusal when there is no deck to save. Read after the
+  // sweep, the last phase that changes the land count, so the note, the
+  // refusal and the land miss all describe the deck that ships.
+  const freeCopies = freeBasicCopies(collectionStrategy, context.collectionAvailableCounts);
+  const basicShortfall = basicShortfallReport({
+    identity: colorIdentity,
+    lands: categories.lands,
+    banned: bannedCards,
+    freeCopies,
+    plannedLands: targets.lands,
+    nonbasicTarget: effectiveNonBasicLandCount,
+    cards: countAllCards(),
+    size: targetDeckSize,
+    mtgFormat: customization.mtgFormat,
+    landCountNote,
+  });
+  if (basicShortfall) landCountNote = basicShortfall.note;
 
   // Surfaced relaxation count = relaxed cards that SURVIVED the combo audit /
   // fixup passes above (they can evict cards added to categories.synergy), so
@@ -5104,7 +5108,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   const targetMisses = computeTargetMisses(
     generated,
     { ...context, askedForNames },
-    { effectiveNonBasicLandCount, budgetResidualReason, landFacts, bannedCards }
+    { effectiveNonBasicLandCount, budgetResidualReason, landFacts, bannedCards, freeCopies }
   );
   if (targetMisses.length > 0) generated.targetMisses = targetMisses;
   return generated;

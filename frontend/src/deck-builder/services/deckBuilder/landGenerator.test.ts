@@ -1432,12 +1432,14 @@ describe('generateLands: excluded and missing basics', () => {
 
   // One meaning with the land top-up (freeBasicCopies): a collection that lists
   // no basic does not track basics; one that lists any is taken at its word.
+  // Untracked, generateLands seats what main seated (owned nonbasics, no
+  // basics) and leaves the basics to the land top-up (D2, recorded from main).
   it('reads a collection that lists no basic as basics not tracked', async () => {
     const owned = {
       names: ['Colorless Rock'],
       counts: [['Colorless Rock', 1]] as [string, number][],
     };
-    expect(names(await build([], 4, [], owned))).toEqual(Array(4).fill('Wastes'));
+    expect(names(await withSearch(() => build([], 4, [], owned)))).toEqual([]);
   });
 
   it('holds a collection that lists basics to its counts: no Wastes listed, none seated', async () => {

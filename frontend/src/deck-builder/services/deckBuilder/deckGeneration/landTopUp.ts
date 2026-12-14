@@ -5,7 +5,8 @@ import {
   getCachedCard,
   getFrontFaceTypeLine,
 } from '@/deck-builder/services/scryfall/client';
-import { countColorPips, freeBasicCopies } from '../landGenerator';
+import { countColorPips } from '../landGenerator';
+import { freeBasicCopies, trackedBasicCopies } from '../freeBasicCopies';
 
 // Basics (and Wastes, which this generator treats as a duplicable basic
 // stand-in for colorless identities — see the colorless branch below) are
@@ -64,7 +65,7 @@ export function landTopUpContextFor(
     colorIdentity,
     categories,
     arenaOnly,
-    availableBasicCount: freeBasicCopies(collectionStrategy, availableCounts),
+    availableBasicCount: trackedBasicCopies(freeBasicCopies(collectionStrategy, availableCounts)),
     bannedCards,
   };
 }

@@ -84,11 +84,12 @@ export function skipNoteNames(note: string | undefined, name: string): boolean {
 /**
  * The deck's own disclosure of a land count off its plan: the land note's
  * "Delivered N", the pool-exhaustion note, or a collection or filter
- * shortfall (E529). Shared by the land-count and land-range checks.
+ * shortfall (E529). Shared by the land-count and land-range checks. The number
+ * is matched whole: "Delivered 30" does not disclose 3 lands.
  */
 export function landDeliveryDisclosed(deck: GeneratedDeck, delivered: number): boolean {
   return (
-    !!deck.landCountNote?.includes(`Delivered ${delivered}`) ||
+    new RegExp(`\\bDelivered ${delivered}\\b`).test(deck.landCountNote ?? '') ||
     !!deck.poolExhaustionNote ||
     (deck.collectionShortfall ?? 0) > 0 ||
     (deck.filterShortfall ?? 0) > 0

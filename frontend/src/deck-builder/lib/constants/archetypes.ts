@@ -213,6 +213,19 @@ export function getDeckFormatConfig(size: number): DeckFormatConfig {
   };
 }
 
+/**
+ * The land count a deck of this size plans: the ask, held to the format's land
+ * range (Commander 32-42, Brawl 19-27, a 40-card deck 14-18, a custom size its
+ * interpolated range). The "Total lands" slider offers the same range, so what
+ * it shows is what gets built, and a caller that bypasses the slider cannot
+ * plan 32 lands in a 59-card deck. E128 held only the floor (the "5-land
+ * Commander deck"), and scaled it by deck size where the slider did not.
+ */
+export function plannedLandCount(deckFormat: number, landCount: number): number {
+  const [min, max] = getDeckFormatConfig(deckFormat).landRange;
+  return Math.min(max, Math.max(min, landCount));
+}
+
 // Base deck composition for different deck sizes (generation engine only)
 export const FORMAT_BASE_COMPOSITION: Record<DeckSize, DeckComposition> = {
   40: {

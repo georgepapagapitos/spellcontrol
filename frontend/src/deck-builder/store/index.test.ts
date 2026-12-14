@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { useDeckBuilderStore } from './index';
 import { useCurrencyStore } from '@/lib/collection/currency';
 import type { ScryfallCard, ThemeResult } from '@/deck-builder/types';
+import { plannedLandCount } from '@/deck-builder/lib/constants/archetypes';
+import { calculateTargetCounts } from '@/deck-builder/services/deckBuilder/targetCounts';
 
 // Whole-state snapshot taken before any test mutates it — action closures
 // are captured at store-create time, so replacing state with this is a clean
@@ -267,5 +269,39 @@ describe('useDeckBuilderStore — swapDeckCard', () => {
     const names = store().generatedDeck!.categories.creatures.map((c) => c.name);
     expect(names).toContain('New Creature');
     expect(names).not.toContain('Old Creature');
+  });
+});
+
+// E1142: a stored land count outside the format's range (an old save, a
+// prefill, a format switch) is held to it when it reaches the store, so the
+// slider, the plan and the clamp note read one number.
+describe('useDeckBuilderStore — land count normalization', () => {
+  it.each([
+    // [deckFormat, stored landCount, held]
+    [60, 37, 27],
+    [99, 45, 42],
+    [99, 20, 32],
+    [40, 37, 18],
+  ])('holds deckFormat %i with %i lands to %i', (deckFormat, landCount, held) => {
+    store().updateCustomization({ deckFormat, landCount, nonBasicLandCount: 30 });
+    const cz = store().customization;
+    expect(cz.landCount).toBe(held);
+    expect(cz.nonBasicLandCount).toBe(Math.min(30, held));
+    // The slider's number, the plan's and the stored one agree. The clamp note
+    // is written only when the asked count differs from the planned one, and a
+    // typed count's land miss asks for cz.landCount: both read the slider's.
+    expect(plannedLandCount(cz.deckFormat, cz.landCount)).toBe(cz.landCount);
+    expect(calculateTargetCounts(cz).composition.lands).toBe(cz.landCount);
+  });
+
+  it('holds the stored count when only the format changes', () => {
+    store().updateCustomization({ landCount: 40 });
+    store().updateCustomization({ deckFormat: 60 });
+    expect(store().customization.landCount).toBe(27);
+  });
+
+  it('leaves a count inside the range alone', () => {
+    store().updateCustomization({ deckFormat: 60, landCount: 23, nonBasicLandCount: 8 });
+    expect(store().customization).toMatchObject({ landCount: 23, nonBasicLandCount: 8 });
   });
 });

@@ -12,8 +12,7 @@ import type {
 import { autocompleteCardName, getBanList } from '@/deck-builder/services/scryfall/client';
 import { constrainsToCollection } from '@/deck-builder/services/deckBuilder/deckFilters';
 import { normalizeManaPhilosophy } from '@/deck-builder/services/deckBuilder/manaPhilosophy';
-import { plannedLandCount } from '@/deck-builder/services/deckBuilder/targetCounts';
-import { getDeckFormatConfig } from '@/deck-builder/lib/constants/archetypes';
+import { getDeckFormatConfig, plannedLandCount } from '@/deck-builder/lib/constants/archetypes';
 import { currencySymbol } from '@/lib/collection/currency';
 import { buildAvailableCollection } from '@/lib/collection/collection-availability';
 import { SearchPill } from '@/components/search/SearchPill';
