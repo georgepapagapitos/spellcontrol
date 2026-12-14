@@ -116,6 +116,19 @@ export function constrainsToCollection(strategy: CollectionStrategy): boolean {
   return strategy === 'full' || strategy === 'available';
 }
 
+// The strategy a build runs under (E1142). With a collection in play it is the
+// player's own. With none, the stored setting is one the player can't see
+// ("Cards from: Any card" leaves it as it was), so the build is unconstrained:
+// 'exclude', the one strategy no generator branch reads ("Skip my cards" never
+// passes collectionNames; it neither constrains to, prefers, nor shares owned
+// cards). The stored setting is untouched and returns with the collection.
+export function effectiveCollectionStrategy(
+  stored: CollectionStrategy | undefined,
+  collectionNames: ReadonlySet<string> | undefined
+): CollectionStrategy {
+  return collectionNames ? (stored ?? 'full') : 'exclude';
+}
+
 // Strategies that count only free copies (no other deck or physical cube holds
 // them) as owned: "available" builds from them, "prefer" leans on them. A copy
 // in another deck is no closer to hand than one the user doesn't own.

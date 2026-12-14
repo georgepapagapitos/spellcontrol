@@ -3,12 +3,9 @@ import type {
   EDHRECCard,
   EDHRECCombo,
   EDHRECCommanderData,
-  EDHRECCommanderStats,
   DeckDataSource,
   TargetBracket,
-  BudgetOption,
   ThemeResult,
-  ScryfallCard,
 } from '@/deck-builder/types';
 import {
   fetchCommanderData,
@@ -26,9 +23,21 @@ import { loadCardSimilar, hasCardSimilar } from '../cardSimilar';
 import { buildAlternatePool, type AlternatePoolResult } from '../phaseAlternatePool';
 import { blendTagPageIntoPool, resolveArchetypeBlend } from '../archetypeBlend';
 import { constrainsToCollection } from '../deckFilters';
-import type { GenerationState, GenerationContext } from './state';
+import type { GenerationState } from './state';
 import { applyNoEdhrecPool } from './noEdhrecPool';
 import { fetchMergedThemeData, mergeThemeCardlists } from './themePages';
+import {
+  populateGenerationCachePhase,
+  readGenerationCache,
+  type CachedPool,
+  type CachedPrefetch,
+} from './generationCache';
+
+export {
+  clearGenerationCache,
+  getGenerationCacheEdhrecData,
+  populateGenerationCachePhase,
+} from './generationCache';
 
 /** The EDHREC pool candidates the E93 thinness ladder can land on, from most
  *  to least specific. Mirrors the existing DeckDataSource labels so the
@@ -213,92 +222,6 @@ export function buildSubstituteIntegrityNote(
   return 'Replacement picks used a simpler ranking.';
 }
 
-// ---- Fast regeneration cache ----
-// Caches EDHREC + Scryfall data from the first generation so regenerations
-// (ban a card, add a must-include, tweak settings) can skip the fetch phase entirely.
-interface GenerationCache {
-  edhrecData: EDHRECCommanderData;
-  cardMap: Map<string, ScryfallCard>;
-  themeOverlapCounts: Map<string, number>;
-  combos: EDHRECCombo[];
-  gameChangerNames: Set<string>;
-  dataSource: DeckDataSource;
-  bracketPoolFallbackNote: string | undefined;
-  /** S1: combo/substitute integrity notes only (never the tagger note — that's
-   *  always recomputed fresh on regeneration, see acquireCommanderDataPhase). */
-  integrityNotes: string[];
-  representativeStats: EDHRECCommanderStats;
-  // Cache keys — ALL must match for a cache hit
-  commanderName: string;
-  partnerName: string | null;
-  themeSlugs: string[];
-  targetBracket: TargetBracket | undefined;
-  budgetOption: BudgetOption | undefined;
-  // Isolates alternative generators so an art/oracle/historical pool can never be
-  // served from (or pollute) a plain-EDHREC cache for the same commander.
-  modeKey: string;
-}
-
-let generationCache: GenerationCache | null = null;
-
-function buildCacheKey(context: GenerationContext) {
-  const { commander, partnerCommander, customization } = context;
-  const selectedThemesWithSlugs =
-    context.selectedThemes?.filter((t) => t.isSelected && t.source === 'edhrec' && t.slug) || [];
-  return {
-    commanderName: commander.name,
-    partnerName: partnerCommander?.name ?? null,
-    themeSlugs: selectedThemesWithSlugs.map((t) => t.slug!).sort(),
-    targetBracket: (customization.targetBracket !== 'all'
-      ? customization.targetBracket
-      : undefined) as TargetBracket | undefined,
-    budgetOption: (customization.budgetOption !== 'any'
-      ? customization.budgetOption
-      : undefined) as BudgetOption | undefined,
-    modeKey: [
-      customization.generationMode ?? 'edhrec',
-      customization.artThemeTag ?? '',
-      customization.historicalYear ?? '',
-      customization.permanentsOnly ? 'perm' : '',
-      // Isolates PDH builds — same commander, same mode, different legal pool.
-      customization.mtgFormat ?? 'commander',
-    ].join('|'),
-  };
-}
-
-function isCacheValid(context: GenerationContext): boolean {
-  if (!generationCache) return false;
-  const key = buildCacheKey(context);
-  return (
-    generationCache.commanderName === key.commanderName &&
-    generationCache.partnerName === key.partnerName &&
-    generationCache.targetBracket === key.targetBracket &&
-    generationCache.budgetOption === key.budgetOption &&
-    generationCache.modeKey === key.modeKey &&
-    generationCache.themeSlugs.length === key.themeSlugs.length &&
-    generationCache.themeSlugs.every((s, i) => s === key.themeSlugs[i])
-  );
-}
-
-export function clearGenerationCache(): void {
-  generationCache = null;
-  logger.debug('[DeckGen] Generation cache cleared');
-}
-
-/** Expose the cached EDHREC data from the most recent generation (avoids re-fetching). */
-export function getGenerationCacheEdhrecData(): EDHRECCommanderData | null {
-  return generationCache?.edhrecData ?? null;
-}
-
-/** Update the cached Scryfall cardMap once the batch fetch resolves (not used
- *  on the fast/cache-hit path currently, but kept for potential future use).
- *  No-op if this generation never populated the cache (e.g. a cache hit). */
-export function setGenerationCacheCardMap(cardMap: Map<string, ScryfallCard>): void {
-  if (generationCache) {
-    generationCache.cardMap = cardMap;
-  }
-}
-
 /**
  * Best-effort enrichment: EDHREC's own combo feed hard-codes `bracketTag:
  * null` on every entry (client.ts's fetchCommanderCombosRaw) — EDHREC never
@@ -348,39 +271,34 @@ async function enrichCombosWithBracketTags(combos: EDHRECCombo[]): Promise<EDHRE
 export interface AcquireCommanderDataResult {
   usingCache: boolean;
   integrityNotes: string[];
-  cacheableIntegrityNotes: string[];
+  /** What the fetch battery brought back (or the cache held), as fetched. */
+  prefetch: CachedPrefetch;
+  /** The cached pool on a hit; acquireCardPoolPhase restores the mode from it. */
+  cachedPool?: CachedPool;
 }
 
 /**
  * ── Phase A (part 1): cache check + prefetch battery ──
- * Verbatim extraction from generateDeckInner. On a cache hit, populates
- * state from the cached generation instead of refetching; otherwise
- * pre-fetches basic lands, the game-changer list, combo data, tagger data,
- * and the substitute index in parallel.
+ * On a cache hit, populates state from a copy of the cached fetch instead of
+ * refetching; otherwise pre-fetches basic lands, the game-changer list, combo
+ * data, tagger data, and the substitute index in parallel. The integrity notes
+ * are built from the fetch's outcome and THIS build's settings on both paths.
  */
 export async function acquireCommanderDataPhase(
   state: GenerationState
 ): Promise<AcquireCommanderDataResult> {
   const { commander, onProgress, collectionNames } = state.context;
-  const usingCache = isCacheValid(state.context);
-  // S1 generation-integrity disclosures. `cacheableIntegrityNotes` holds only
-  // the combo/substitute notes — the data the fast (cache) path never
-  // refetches — so a regeneration from cache carries them forward unchanged.
-  // The tagger note is recomputed fresh on every path below (tagger reloads
-  // regardless of cache hit) and is deliberately never itself cached.
-  const cacheableIntegrityNotes: string[] = [];
-  let integrityNotes: string[];
+  const cached = readGenerationCache(state.context);
+  let prefetch: CachedPrefetch;
 
-  if (usingCache) {
+  if (cached) {
     logger.debug('[DeckGen] FAST PATH: Reusing cached EDHREC + Scryfall data');
     onProgress?.('Reshuffling…', 5);
-    state.gameChangerNames = generationCache!.gameChangerNames;
-    state.combos = generationCache!.combos;
-    state.edhrecData = generationCache!.edhrecData;
-    state.dataSource = generationCache!.dataSource;
-    state.bracketPoolFallbackNote = generationCache!.bracketPoolFallbackNote;
-    state.themeOverlapCounts = generationCache!.themeOverlapCounts;
-    integrityNotes = [...(generationCache!.integrityNotes ?? [])];
+    prefetch = cached.prefetch;
+    state.edhrecData = cached.pool.edhrecData;
+    state.dataSource = cached.pool.dataSource;
+    state.bracketPoolFallbackNote = cached.pool.bracketPoolFallbackNote;
+    state.themeOverlapCounts = cached.pool.themeOverlapCounts;
     await retryOnce(loadTaggerData, (d) => d !== null);
     onProgress?.('Your library takes shape…', 12);
   } else {
@@ -397,36 +315,47 @@ export async function acquireCommanderDataPhase(
       retryOnce(loadTaggerData, (d) => d !== null),
       retryOnce(loadCardSimilar, (d) => d !== null), // EDHREC substitute index for shortage-fill ranking
     ]);
-    state.gameChangerNames = fetchedGCNames;
-    state.combos = await enrichCombosWithBracketTags(fetchedCombos);
+    const combos = await enrichCombosWithBracketTags(fetchedCombos);
+    // Copied now: later phases work on the state's own sets and lists.
+    prefetch = structuredClone({
+      combos,
+      gameChangerNames: fetchedGCNames,
+      combosFetchFailed,
+      cardSimilarAvailable: hasCardSimilar(),
+    });
     onProgress?.('Studying the cards…', 7);
-    logger.debug(`[DeckGen] Fetched ${state.combos.length} combos from EDHREC`);
+    logger.debug(`[DeckGen] Fetched ${combos.length} combos from EDHREC`);
     logger.debug(
       `[DeckGen] Tagger data: ${hasTaggerData() ? 'loaded' : 'unavailable (role detection disabled)'}`
     );
-    const comboNote = buildComboIntegrityNote(combosFetchFailed, state.cfg.comboCountSetting);
-    if (comboNote) cacheableIntegrityNotes.push(comboNote);
-    const substituteNote = buildSubstituteIntegrityNote(hasCardSimilar(), !!collectionNames);
-    if (substituteNote) cacheableIntegrityNotes.push(substituteNote);
-    integrityNotes = [...cacheableIntegrityNotes];
   }
+  state.gameChangerNames = cached ? prefetch.gameChangerNames : new Set(prefetch.gameChangerNames);
+  state.combos = cached ? prefetch.combos : structuredClone(prefetch.combos);
 
-  const taggerNote = buildTaggerIntegrityNote(hasTaggerData());
-  if (taggerNote) integrityNotes.push(taggerNote);
+  // S1 generation-integrity disclosures. The tagger reloads on every path.
+  const integrityNotes = [
+    buildComboIntegrityNote(prefetch.combosFetchFailed, state.cfg.comboCountSetting),
+    buildSubstituteIntegrityNote(prefetch.cardSimilarAvailable, !!collectionNames),
+    buildTaggerIntegrityNote(hasTaggerData()),
+  ].filter((n): n is string => !!n);
 
-  return { usingCache, integrityNotes, cacheableIntegrityNotes };
+  return { usingCache: !!cached, integrityNotes, prefetch, cachedPool: cached?.pool };
 }
 
 export interface AcquireCardPoolContext {
   usingCache: boolean;
+  /** The fetch battery's results, cached with the pool; absent, nothing is cached. */
+  prefetch?: CachedPrefetch;
+  /** On a cache hit: the cached pool's alternative-mode result. */
+  cachedPool?: CachedPool;
   /** Effective Scryfall query so far — an alt-pool's relaxed constraint (e.g.
    *  a historical year) gets appended to it. */
   scryfallQuery: string;
 }
 
 export interface AcquireCardPoolResult {
-  /** Captured from the alternative-pool build so the finished deck can report
-   *  how it was made. Null on EDHREC mode / cache hit. */
+  /** Captured from the alternative-pool build (or the cache) so the finished
+   *  deck can report how it was made. Null on EDHREC mode. */
   altPool: AlternatePoolResult | null;
   scryfallQuery: string;
   /** `scryfallQuery` minus mode constraints that only make sense for nonland spells. */
@@ -438,8 +367,9 @@ export interface AcquireCardPoolResult {
  * Verbatim extraction from generateDeckInner. Alternative generators
  * synthesize the pool from Scryfall; otherwise EDHREC theme/base pages are
  * fetched (with the E93 thinness ladder falling back to a broader page when
- * a bracket-narrowed page is too thin). No-op (besides re-deriving `mode`)
- * on a cache hit.
+ * a bracket-narrowed page is too thin). On a cache hit nothing is fetched:
+ * the alternative mode's pool comes back from the cache. Either way the mode
+ * constraint and the wideners then run on this build's settings.
  */
 export async function acquireCardPoolPhase(
   state: GenerationState,
@@ -451,7 +381,10 @@ export async function acquireCardPoolPhase(
   // `t:creature` there matched no land and every nonbasic slot went to a basic.
   // Only the pool's own constraint (legality, era) reaches the lands below.
   let landScryfallQuery = '';
-  let altPool: AlternatePoolResult | null = null;
+  let altPool: AlternatePoolResult | null =
+    usingCache && ctx.cachedPool?.altPool && state.edhrecData
+      ? { ...ctx.cachedPool.altPool, data: state.edhrecData }
+      : null;
 
   const { commander, partnerCommander, colorIdentity, customization, onProgress } = state.context;
   const mode = customization.generationMode ?? 'edhrec';
@@ -493,17 +426,6 @@ export async function acquireCardPoolPhase(
     }
     state.edhrecData = altPool.data;
     state.dataSource = altPool.dataSource;
-    // Append the pool's EFFECTIVE constraint (e.g. the relaxed historical year)
-    // so the strict printing upgrade + fallback fills match what was fetched.
-    if (altPool.effectiveConstraint) {
-      scryfallQuery = [scryfallQuery.trim(), altPool.effectiveConstraint].filter(Boolean).join(' ');
-      landScryfallQuery = [
-        landScryfallQuery.trim(),
-        altPool.landConstraint ?? altPool.effectiveConstraint,
-      ]
-        .filter(Boolean)
-        .join(' ');
-    }
   }
   // Try to fetch EDHREC data (works for all formats) — skip on cache hit
   else if (!usingCache && selectedThemesWithSlugs.length > 0) {
@@ -842,6 +764,19 @@ export async function acquireCardPoolPhase(
   // for): synthesize the pool from Scryfall function tags instead of building
   // from bare fills. Only the default mode; the alternative modes have a pool.
   if (!usingCache && !altPool) await applyNoEdhrecPool(state, onProgress);
+  populateGenerationCachePhase(state, { usingCache, prefetch: ctx.prefetch, altPool });
+
+  // Append the pool's EFFECTIVE constraint (e.g. the relaxed historical year)
+  // so the strict printing upgrade + fallback fills match what was fetched.
+  if (altPool?.effectiveConstraint) {
+    scryfallQuery = [scryfallQuery.trim(), altPool.effectiveConstraint].filter(Boolean).join(' ');
+    landScryfallQuery = [
+      landScryfallQuery.trim(),
+      altPool.landConstraint ?? altPool.effectiveConstraint,
+    ]
+      .filter(Boolean)
+      .join(' ');
+  }
 
   // E282: one thinness reading BEFORE either widener runs, so the second
   // widener (and the disclosure) sees the commander page's own coverage, not
@@ -1084,41 +1019,5 @@ async function applyArchetypeBlend(
   } catch (error) {
     // Never fail a generation over an optional backfill.
     logger.warn('[DeckGen] E221: archetype blend skipped —', error);
-  }
-}
-
-export interface PopulateGenerationCacheContext {
-  usingCache: boolean;
-  cacheableIntegrityNotes: string[];
-}
-
-/**
- * ── Phase A (part 3): cache write-back ──
- * Verbatim extraction from generateDeckInner. Populates the module-private
- * generation cache after a successful (non-cached) EDHREC fetch, so a
- * regeneration (ban a card, add a must-include, tweak settings) can skip
- * straight to the fast path.
- */
-export function populateGenerationCachePhase(
-  state: GenerationState,
-  ctx: PopulateGenerationCacheContext
-): void {
-  const { usingCache, cacheableIntegrityNotes } = ctx;
-  // A Scryfall stand-in pool (E1057) is never cached: a retry should ask EDHREC again.
-  if (!usingCache && state.edhrecData && !state.noEdhrecReason) {
-    const key = buildCacheKey(state.context);
-    generationCache = {
-      edhrecData: state.edhrecData,
-      cardMap: new Map(), // Will be populated after Scryfall batch fetch
-      themeOverlapCounts: state.themeOverlapCounts,
-      combos: state.combos,
-      gameChangerNames: state.gameChangerNames,
-      dataSource: state.dataSource,
-      bracketPoolFallbackNote: state.bracketPoolFallbackNote,
-      integrityNotes: cacheableIntegrityNotes,
-      representativeStats: state.edhrecData.stats,
-      ...key,
-    };
-    logger.debug('[DeckGen] Generation cache populated for fast regeneration');
   }
 }

@@ -212,7 +212,6 @@ import {
 import {
   acquireCommanderDataPhase,
   acquireCardPoolPhase,
-  populateGenerationCachePhase,
   retryOnce,
   buildTaggerIntegrityNote,
   buildComboIntegrityNote,
@@ -221,7 +220,6 @@ import {
   buildBracketPoolFallbackNote,
   clearGenerationCache,
   getGenerationCacheEdhrecData,
-  setGenerationCacheCardMap,
   type PoolRung,
   type PoolFallbackCause,
 } from './deckGeneration/dataAcquisition';
@@ -1162,7 +1160,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   const { commander, partnerCommander, colorIdentity, customization, onProgress } = context;
   const mode = customization.generationMode ?? 'edhrec';
   // Captured from the alternative-pool build so the finished deck can report how
-  // it was made (e.g. a relaxed historical year). Null on EDHREC mode / cache hit.
+  // it was made (e.g. a relaxed historical year). Null on EDHREC mode.
   let altPool: AlternatePoolResult | null = null;
 
   const state = createState(context);
@@ -1241,7 +1239,6 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   // See deckGeneration/dataAcquisition.ts for the cache-check/prefetch-battery
   // implementation (moved verbatim, E68 mechanical split).
   const acquireDataResult = await acquireCommanderDataPhase(state);
-  const { usingCache, cacheableIntegrityNotes } = acquireDataResult;
   const integrityNotes = acquireDataResult.integrityNotes;
   boostManyCombos(state, format, bannedCards); // "Many" only (comboManyBoost.ts)
 
@@ -1612,7 +1609,10 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   // Candidate-pool fetch ladder (alt-pool synthesis, or EDHREC theme/base
   // pages with the E93 thinness fallback). See deckGeneration/dataAcquisition.ts
   // for the implementation (moved verbatim, E68 mechanical split).
-  const acquirePoolResult = await acquireCardPoolPhase(state, { usingCache, scryfallQuery });
+  const acquirePoolResult = await acquireCardPoolPhase(state, {
+    ...acquireDataResult,
+    scryfallQuery,
+  });
   altPool = acquirePoolResult.altPool;
   scryfallQuery = acquirePoolResult.scryfallQuery;
   const landScryfallQuery = acquirePoolResult.landScryfallQuery;
@@ -1666,9 +1666,6 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
           const salt = saltFor(name);
           return salt !== undefined && salt > saltCap;
         };
-  // The generation cache keeps the page as fetched (E1128): the salt view below is
-  // per build, so a Regenerate at another salt setting reads the same page.
-  populateGenerationCachePhase(state, { usingCache, cacheableIntegrityNotes });
   await takeProtect.startTake(state, isSaltBlocked); // E1116 Another take, off the page this build reads
 
   // Combo seeding at Normal / A few extra (E1128) reads the loaded page as it is
@@ -2294,10 +2291,6 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     await upgradeCardPrintings(cardMap, scryfallQuery, true);
     logger.debug(`[DeckGen] Batch fetch returned ${cardMap.size} cards (after filtering)`);
     scryfallCardMap = cardMap;
-
-    // Update generation cache with the cardMap (not used on fast path currently,
-    // but kept for potential future use)
-    setGenerationCacheCardMap(cardMap);
 
     // MDFC land boost: prioritize spell/land MDFCs in spell pools.
     // These are strictly better than their spell-only equivalents since they can
