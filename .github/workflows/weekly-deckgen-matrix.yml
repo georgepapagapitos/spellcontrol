@@ -62,13 +62,17 @@ jobs:
       actions: read
     outputs:
       verdict: ${{ steps.report.outputs.verdict }}
+    # OUT is set by the first step: the runner context is not available in
+    # job-level env, and using it there fails the whole file at parse time.
     env:
-      OUT: ${{ runner.temp }}/matrix
       CACHE: ${{ github.workspace }}/.deckgen-http-cache
     # NODE_ENV=production is set by live-matrix.mjs for the harness only: at
     # job level it would reach build-shared's and the frontend's `npm ci`, which
     # then skip devDependencies (see nightly-deckgen.yml).
     steps:
+      - name: Output directory
+        run: echo "OUT=$RUNNER_TEMP/matrix" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -157,7 +161,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: deckgen-matrix-${{ github.run_id }}
-          path: ${{ runner.temp }}/matrix
+          path: ${{ env.OUT }}
           if-no-files-found: warn
           retention-days: 30
 
@@ -202,6 +206,7 @@ jobs:
             echo "::warning::could not download the matrix artifact: $(head -c 300 download.err)"
           fi
           verdict=${VERDICT:-no verdict (the job failed before the report)}
+          # shellcheck disable=SC2016 # the single-quoted backticks are literal Markdown
           printf 'Weekly deck generation matrix: %s.\n\nRun: %s\n\n```\n%s\n```\n\nfindings.jsonl, matrix-summary.json and every deck dump are in the run'"'"'s `deckgen-matrix-*` artifact.\n' \
             "$verdict" "$RUN_URL" "${summary:-no summary in the artifact; open the run}" > body.md
           if [ -n "$open" ]; then

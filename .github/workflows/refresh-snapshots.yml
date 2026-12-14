@@ -244,6 +244,7 @@ jobs:
         continue-on-error: true
         working-directory: frontend
         run: |
+          # shellcheck disable=SC2016 # a single-quoted node -e program; its ${} is JavaScript
           node -e '
             const fs = require("node:fs");
             // Read each gate out of the script that enforces it, so this check
