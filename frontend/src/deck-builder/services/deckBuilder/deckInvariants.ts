@@ -89,6 +89,7 @@ export type InvariantCheck =
   | 'bracket-game-changers'
   | 'empty-buckets'
   | 'theme-fidelity'
+  | 'combo-add'
   | 'errors'
   // deckInvariantsSettings.ts (the stress-matrix slice):
   | 'locked'
@@ -842,6 +843,16 @@ export function checkDeckInvariants(
     const fidelity = measureThemeFidelity(nonLandBucket, ctx.themePages);
     const diluted = fidelity && themeDilution(fidelity);
     if (diluted) add('SOFT', 'theme-fidelity', diluted);
+  }
+
+  // 25. E1145: a card a combo pass seated for its combos (a repair marked
+  // comboAdd) is in the deck only as a piece of a whole combo.
+  const wholeCombos = (deck.detectedCombos ?? []).filter((c) => c.isComplete);
+  const key = (n: string) => normalizeCardName(frontFaceName(n));
+  for (const r of deck.coherenceRepairs ?? []) {
+    if (!r.comboAdd || !byFront.has(key(r.added))) continue;
+    if (wholeCombos.some((c) => c.cards.some((n) => key(n) === key(r.added)))) continue;
+    add('HARD', 'combo-add', `${r.added} was seated for its combos, and none is whole`);
   }
 
   return v;

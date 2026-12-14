@@ -226,6 +226,7 @@ import {
   type PoolFallbackCause,
 } from './deckGeneration/dataAcquisition';
 import { comboIntegrityAuditPhase } from './deckGeneration/phaseComboAudit';
+import { revertBrokenComboAdds } from './deckGeneration/comboAddRevert';
 import { postGenFixupPhase } from './deckGeneration/phasePostGenFixup';
 import { smartTrimPhase, computeTrimResistance } from './deckGeneration/phaseSmartTrim';
 import { wildcardScanPhase } from './deckGeneration/phaseWildcardScan';
@@ -4262,6 +4263,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   // still bump the deck one bracket above target. Re-run the real estimator and
   // swap soft-signal cards for neutral filler until the deck lands in-band.
   // Runs before scoring/relevancy/grade so they all see the converged deck.
+  const bracketRepairs: CoherenceRepair[] = []; // E1145: its swaps, for the report
   {
     const convergeMustInclude = protectedMustIncludeNames(state);
     const converge = applyBracketConvergence(state, {
@@ -4274,27 +4276,13 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       maxCardPrice,
       currency,
       ignoreOwnedBudget,
+      record: bracketRepairs,
     });
     // Convergence can cut a combo piece (target <= 2 breaks incidental combos).
     // Refresh combo completeness against the live deck so the final bracket
     // estimate + report don't keep a now-broken combo's floor (mirrors the
     // combo-audit refresh above).
-    if (converge.applied > 0 && detectedCombos) {
-      const liveNames = new Set<string>();
-      for (const c of Object.values(categories).flat()) {
-        liveNames.add(c.name);
-        if (c.name.includes(' // ')) liveNames.add(frontFaceName(c.name));
-      }
-      if (commander) liveNames.add(commander.name);
-      if (partnerCommander) liveNames.add(partnerCommander.name);
-      detectedCombos = detectedCombos
-        .map((dc) => {
-          const missing = dc.cards.filter((n) => !liveNames.has(n));
-          return { ...dc, isComplete: missing.length === 0, missingCards: missing };
-        })
-        .filter((dc) => dc.isComplete || dc.missingCards.length <= 2);
-      if (detectedCombos.length === 0) detectedCombos = undefined;
-    }
+    if (converge.applied > 0) detectedCombos = refreshComboCompleteness(detectedCombos, state);
   }
 
   // ── Budget Convergence (E79) ──
@@ -4315,6 +4303,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     budgetConvergeCtx = budgetPass.fetchBudgetPageOnce(state, {
       scryfallCardMap,
       detectedCombos,
+      comboAdds: new Set(comboPieces),
       mustIncludeNames: budgetMustInclude,
       cardAllowed: isCardAllowedBySynergyDependencies,
       liftedByOf: (n) => budgetLiftIndex.get(n)?.liftedBy,
@@ -4360,22 +4349,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     budgetConvergedSwaps = budgetResult.applied;
     budgetResidualReason = budgetResult.residualReason;
     // Mirrors the combo-refresh idiom above: a swap can break a tracked combo.
-    if (budgetRepairs.length > 0 && detectedCombos) {
-      const liveNames = new Set<string>();
-      for (const c of Object.values(categories).flat()) {
-        liveNames.add(c.name);
-        if (c.name.includes(' // ')) liveNames.add(frontFaceName(c.name));
-      }
-      if (commander) liveNames.add(commander.name);
-      if (partnerCommander) liveNames.add(partnerCommander.name);
-      detectedCombos = detectedCombos
-        .map((dc) => {
-          const missing = dc.cards.filter((n) => !liveNames.has(n));
-          return { ...dc, isComplete: missing.length === 0, missingCards: missing };
-        })
-        .filter((dc) => dc.isComplete || dc.missingCards.length <= 2);
-      if (detectedCombos.length === 0) detectedCombos = undefined;
-    }
+    if (budgetRepairs.length > 0) detectedCombos = refreshComboCompleteness(detectedCombos, state);
   }
 
   // ── Role-Surplus → Payoff Conversion (E87) ──
@@ -4465,6 +4439,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
         maxCardPrice,
         currency,
         ignoreOwnedBudget,
+        record: bracketRepairs,
       }),
     () => {
       detectedCombos = refreshComboCompleteness(detectedCombos, state);
@@ -4526,9 +4501,18 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     if (budgetTracker && seedResult.budgetSkipped > 0)
       budgetNote ??= `Some combo upgrades were skipped to honor your ${currency === 'EUR' ? '€' : '$'}${deckBudget} budget`;
   }
+  // E1145: a combo add no whole combo holds goes back to the card it replaced.
+  const reverted = revertBrokenComboAdds(state, {
+    repairs: coherenceRepairs,
+    detectedCombos,
+    ...{ scryfallCardMap, budgetTracker, bracketGuard, isSaltBlocked },
+  });
+  const heldPieces = comboPieces.filter((n) => !reverted.includes(n));
   const recorded = [coherenceRepairs, fixupRepairs, surplusConversions, flagshipSeatings];
   const overBudget = !!budgetResidualReason;
-  verifyTake(state, budgetRepairs, landSqueezeResult.cut, recorded, overBudget, comboPieces);
+  verifyTake(state, budgetRepairs, landSqueezeResult.cut, recorded, overBudget, heldPieces);
+  // After the take's line, which names a bracket cut by its own cause.
+  coherenceRepairs.push(...bracketRepairs);
   // E1135: every page combo the final deck holds whole, seeding or not.
   detectedCombos = finalComboList(detectedCombos, state);
   // Composed after the last pass that changes combo membership, so it

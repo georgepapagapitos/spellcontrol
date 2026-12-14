@@ -187,6 +187,9 @@ export interface BudgetConvergeContext {
   scryfallCardMap: Map<string, ScryfallCard>;
   /** Complete/partial combos detected so far (combo pieces are protected). */
   detectedCombos: DetectedCombo[] | undefined;
+  /** E1145: the cards the combo passes seated for their combos (the audit's
+   *  completions, the combo floor's seed), guarded only while a combo is whole. */
+  comboAdds?: ReadonlySet<string>;
   /** Cards the user pinned — never cut (lower-cased). */
   mustIncludeNames: Set<string>;
   /** Generation-wide synergy-dependency guard for replacements. */
@@ -378,7 +381,10 @@ export async function applyBudgetConvergence(
   // protected in the take's order, which already puts a kept piece after every
   // new pick. Krenko $100's third take kept a $56 Phyrexian Altar whose
   // partners were gone and cut 22 kept cards instead. A plain build keeps the
-  // hard protection, read once from the combos it came in with.
+  // hard protection, read once from the combos it came in with. E1145: a card a
+  // combo pass seated for its combos (ctx.comboAdds) is guarded the take's way in
+  // every build: a plain Krenko bracket 2 shipped a $17 Kiki-Jiki whose partners
+  // bracket convergence had cut. Any other combo-flavored pick keeps its label.
   const take = isTake(state);
   const inWholeCombo = (card: ScryfallCard): boolean => {
     const names = [card.name, frontFaceName(card.name)];
@@ -387,7 +393,9 @@ export async function applyBudgetConvergence(
     );
   };
   const comboGuarded = (card: ScryfallCard): boolean =>
-    take ? inWholeCombo(card) : state.comboCardNames.has(card.name);
+    take || ctx.comboAdds?.has(card.name)
+      ? inWholeCombo(card)
+      : state.comboCardNames.has(card.name);
 
   // Computed once, up front — mirrors phaseCoherenceRepair's isLoadBearing
   // snapshot (a handful of mid-loop swaps don't meaningfully shift what counts

@@ -456,6 +456,8 @@ export interface CoherenceRepair {
   overOwned?: 'better' | 'surplus';
   /** E515: a discovery pick's link, e.g. "makes Treasure for Marionette Master". */
   discovery?: string;
+  /** E1145: a combo pass (audit, floor) seated `added` for its combos. */
+  comboAdd?: true;
 }
 
 /** Describes which data source was ultimately used for deck generation */

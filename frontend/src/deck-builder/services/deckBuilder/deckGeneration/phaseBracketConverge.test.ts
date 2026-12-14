@@ -923,7 +923,7 @@ describe('applyBracketConvergence — comboCardNames must not deadlock DOWN conv
 // re-entry loop deckGenerator.ts wires in right after that final refresh.
 describe('reconvergeUntilStable', () => {
   it('does not refresh or loop again when the first round already applies nothing', () => {
-    const run = vi.fn(() => ({ applied: 0, finalBracket: 2 }));
+    const run = vi.fn(() => ({ applied: 0, finalBracket: 2, repairs: [] }));
     const refresh = vi.fn();
 
     const total = reconvergeUntilStable(run, refresh);
@@ -935,8 +935,8 @@ describe('reconvergeUntilStable', () => {
 
   it('refreshes between rounds and stops the moment a round applies zero swaps', () => {
     const rounds = [
-      { applied: 2, finalBracket: 3 },
-      { applied: 0, finalBracket: 2 },
+      { applied: 2, finalBracket: 3, repairs: [] },
+      { applied: 0, finalBracket: 2, repairs: [] },
     ];
     let i = 0;
     const run = vi.fn(() => rounds[i++]);
@@ -950,7 +950,7 @@ describe('reconvergeUntilStable', () => {
   });
 
   it('bounds iterations on a pathological always-over state instead of looping forever', () => {
-    const run = vi.fn(() => ({ applied: 1, finalBracket: 5 }));
+    const run = vi.fn(() => ({ applied: 1, finalBracket: 5, repairs: [] }));
     const refresh = vi.fn();
 
     const total = reconvergeUntilStable(run, refresh, 3);
