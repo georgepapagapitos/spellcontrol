@@ -41,10 +41,56 @@ export function takeNoPage(state: Pick<GenerationState, 'edhrecData'>): string {
 export const TAKE_NO_EDHREC =
   'With no EDHREC data, the take ranked the picks by card function and overall Commander play.';
 
-const listed = (names: string[]) =>
-  names.length <= 2
-    ? names.join(' and ')
-    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+/** Names in a sentence. Three or more where a name holds a comma ("Atraxa,
+ *  Praetors' Voice") are split by semicolons, so no name reads as two. */
+export const listed = (names: readonly string[], joiner = 'and') => {
+  if (names.length <= 2) return names.join(` ${joiner} `);
+  const sep = names.some((n) => n.includes(',')) ? '; ' : ', ';
+  return `${names.slice(0, -1).join(sep)}${sep === '; ' ? ';' : ''} ${joiner} ${names[names.length - 1]}`;
+};
+
+/** How each gate that turned a new candidate away reads after "did not fit":
+ *  the deck's own first, under one "the deck's". */
+const DECK_GATES: Partial<Record<TakeCause, string>> = {
+  role: 'roles',
+  curve: 'mana curve',
+  support: 'synergies',
+};
+const OTHER_GATES: Partial<Record<TakeCause, string>> = {
+  bracket: 'your bracket',
+  quota: 'the owned and unowned shares',
+  settings: 'your settings',
+};
+const GATES = [...Object.keys(DECK_GATES), ...Object.keys(OTHER_GATES)] as TakeCause[];
+const gateText = (gates: readonly TakeCause[]) => {
+  const deck = gates.filter((g) => DECK_GATES[g]).map((g) => DECK_GATES[g]!);
+  const other = gates.filter((g) => OTHER_GATES[g]).map((g) => OTHER_GATES[g]!);
+  return listed([...(deck.length ? [`the deck's ${listed(deck, 'or')}`] : []), ...other], 'or');
+};
+
+/**
+ * What turned the new candidates away, for a take's held-back line: each new
+ * card that stayed out counts once, under a gate if any gate turned it away,
+ * else under the budget if its price did. A card never reached (its pass had
+ * filled its slots with higher-ranked cards) or never loaded is neither.
+ */
+export function freshSkipCauses(
+  skips: ReadonlyMap<string, ReadonlySet<TakeCause>> | undefined,
+  seated: (name: string) => boolean
+): { priced: number; gated: number; gates: TakeCause[] } {
+  let priced = 0;
+  let gated = 0;
+  const gates = new Set<TakeCause>();
+  for (const [name, causes] of skips ?? []) {
+    if (seated(name)) continue;
+    const hit = GATES.filter((g) => causes.has(g));
+    if (hit.length > 0) {
+      gated++;
+      hit.forEach((g) => gates.add(g));
+    } else if (causes.has('budget')) priced++;
+  }
+  return { priced, gated, gates: GATES.filter((g) => gates.has(g)) };
+}
 
 /** How each cause reads after "gave up its slot:" / "gave up their slots:". */
 const CAUSE_TEXT: Record<Exclude<TakeCause, 'settings' | 'missing'>, (one: boolean) => string> = {
@@ -78,9 +124,9 @@ const YIELD_TEXT: Record<TakeYield, (one: boolean) => string> = {
  * squeeze). `recorded`: every other swap list (the whole-deck search's is read
  * off the state): its own line says why it cut a card. `overBudget`: the deck
  * still ends over its budget, which the budget note says; the take's line then
- * never says the budget held new picks back, so the two agree. `comboAdds`: the
- * combo audit's and the combo floor's swaps, so a kept card the budget cut after
- * a combo piece came in says which piece.
+ * never says the budget held new picks back, so the two agree. `comboPieces`:
+ * the cards the combo audit's completions and the combo floor seated as combo
+ * pieces, so a kept card the budget cut after one came in says which.
  */
 export function verifyTake(
   state: GenerationState,
@@ -88,7 +134,7 @@ export function verifyTake(
   reportedCuts: readonly string[] = [],
   recorded: ReadonlyArray<readonly { cut: string }[] | undefined> = [],
   overBudget = false,
-  comboAdds: readonly CoherenceRepair[] = []
+  comboPieces: readonly string[] = []
 ): void {
   const cz = state.context.customization;
   const picks = [...new Set(cz.tempDemotedCards ?? [])];
@@ -159,20 +205,31 @@ export function verifyTake(
       `${listed(names)} gave up ${one ? 'its slot' : 'their slots'}: ${CAUSE_TEXT[c](one)}.`
     );
   }
-  // A combo piece this take brought in that is still seated took budget the kept
-  // cards needed (Krenko $100's third take: Phyrexian Altar, $56).
+  // A combo piece this take brought in took budget the kept cards needed
+  // (Krenko $100's third take: Phyrexian Altar, $56). Named only while one of
+  // its combos is whole in the final deck.
+  const whole = state.combos
+    .map((c) => c.cards.map((p) => p.name))
+    .filter((cards) => cards.length > 0 && !cards.some(gone));
   const comboIn = [
     ...new Set(
-      comboAdds
-        .map((r) => r.added)
-        .filter((n) => !gone(n) && !state.takeProtected.has(n) && !state.takeProtected.has(face(n)))
+      comboPieces.filter(
+        (n) =>
+          !gone(n) &&
+          !state.takeProtected.has(n) &&
+          !state.takeProtected.has(face(n)) &&
+          whole.some((cards) => cards.some((p) => p === n || face(p) === face(n)))
+      )
     ),
   ];
+  const comboCount = whole.filter((cards) =>
+    cards.some((p) => comboIn.some((n) => p === n || face(p) === face(n)))
+  ).length;
   if (forBudget.length > 0)
     parts.push(
       `${listed(forBudget)} stayed out: no room in your ${money} budget${
         comboIn.length > 0
-          ? ` after ${listed(comboIn)} came in for ${comboIn.length === 1 ? 'its' : 'their'} combos`
+          ? ` after ${listed(comboIn)} came in for ${comboIn.length === 1 ? 'its' : 'their'} ${comboCount === 1 ? 'combo' : 'combos'}`
           : ''
       }.`
     );
@@ -185,8 +242,9 @@ export function verifyTake(
     ...[...stayedOut].flatMap(([why, names]) => names.map((n) => [n, `stayedOut:${why}`] as const)),
   ]);
   // The combos the last build held whole that the chain does not keep, and this
-  // take broke, then those it keeps that its budget cuts broke: one sentence,
-  // each combo's cards joined by "+" (a name can hold a comma).
+  // take broke, then those it keeps that its budget cuts broke: each combo's
+  // cards joined by "+" (a name can hold a comma), combos by "; ", and the
+  // budget's in a sentence of its own.
   const combosOf = (list: string[][]) => list.map((c) => c.join(' + ')).join('; ');
   const broken = state.takeUnkeptCombos.filter((combo) => combo.some(gone));
   const cutBroken = (state.takeKeptCombos ?? []).filter((combo) =>
@@ -196,11 +254,12 @@ export function verifyTake(
     `${lead} ${cutBroken.length === 1 ? 'a combo' : 'combos'} the take kept: ${combosOf(cutBroken)}`;
   if (broken.length > 0)
     parts.push(
-      `A take keeps only the combos its first build held, so ${broken.length === 1 ? 'this combo is' : 'these combos are'} broken: ${combosOf(broken)}${
-        cutBroken.length > 0 ? `; ${keptPart(`your ${money} budget also broke`)}` : ''
-      }.`
+      `A take keeps only the combos its first build held, so ${broken.length === 1 ? 'this combo is' : 'these combos are'} broken: ${combosOf(broken)}.`
     );
-  else if (cutBroken.length > 0) parts.push(`${keptPart(`Your ${money} budget broke`)}.`);
+  if (cutBroken.length > 0)
+    parts.push(
+      `${keptPart(broken.length > 0 ? `Your ${money} budget also broke` : `Your ${money} budget broke`)}.`
+    );
 
   if (left.length < TAKE_FEW_PICKS) {
     // The take's own demoted picks the build seated anyway: nothing else fit their slots.
@@ -219,10 +278,27 @@ export function verifyTake(
         : new Set([...(state.takeBudgetSkips > 0 ? own.map(face) : []), ...viaSwap]).size;
     // A pick a budget swap brought back did not come back for want of another card.
     const fitBack = own.filter((n) => !viaSwap.has(face(n))).length;
-    if (heldBack > 0)
-      parts.push(
-        `Your ${money} budget held back ${heldBack} new ${heldBack === 1 ? 'pick' : 'picks'}: no cheaper new card fit ${heldBack === 1 ? 'its slot' : 'their slots'}.`
-      );
+    // Why, from what turned the new candidates away: the price over the
+    // per-card cap, a gate, or both. Meren $100's second take had 61 new
+    // candidates turned away by a gate and 24 by price.
+    if (heldBack > 0) {
+      const { priced, gated, gates } = freshSkipCauses(state.takeFreshSkips, (n) => !gone(n));
+      const one = heldBack === 1;
+      const slots = one ? 'its slot' : 'their slots';
+      const fit = `didn't fit ${gateText(gates)}`;
+      if (gated === 0 || priced >= 2 * gated)
+        parts.push(
+          `Your ${money} budget held back ${heldBack} new ${one ? 'pick' : 'picks'}: ${gated === 0 ? 'the' : 'most'} new cards for ${slots} cost more than it left per card.`
+        );
+      else
+        parts.push(
+          `${heldBack} of the picks this take set aside came back: ${
+            gated >= 2 * priced
+              ? `the new cards for ${slots} ${fit}`
+              : `some new cards for ${slots} cost more than your ${money} budget left per card, and others ${fit}`
+          }.`
+        );
+    }
     if (state.takeOwn.length < TAKE_FEW_PICKS)
       parts.push('Few fresh picks are left for this commander at these settings.');
     else if (heldBack === 0 && fitBack > 0)

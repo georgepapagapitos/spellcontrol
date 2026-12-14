@@ -236,7 +236,12 @@ export function takeLedger(state: GenerationState): TakeLedger | undefined {
     demoted: state.takeDemoted,
     onSkip: (name, cause) => {
       // A new pick the budget pace priced out: the budget held the take back.
+      const fresh = !lastBuild.has(frontFaceName(name)) && !state.takeDemoted.has(name);
       if (cause === 'budget' && !lastBuild.has(frontFaceName(name))) state.takeBudgetSkips++;
+      if (fresh) {
+        const skips = (state.takeFreshSkips ??= new Map());
+        skips.set(name, (skips.get(name) ?? new Set()).add(cause));
+      }
       if (cause !== 'full' || !state.takeCauses.has(name)) recordTakeCut(state, name, cause);
     },
   };

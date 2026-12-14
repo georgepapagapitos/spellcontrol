@@ -41,9 +41,15 @@ function pass(
   roles: Record<string, RoleKey>,
   brewLevel: number,
   demoted?: ReadonlySet<string>,
-  { drawn = 0, removed = 0, colors = {} as Record<string, string[]> } = {}
+  {
+    drawn = 0,
+    removed = 0,
+    colors = {} as Record<string, string[]>,
+    cmc = {} as Record<string, number>,
+    strict = false,
+  } = {}
 ): string[] {
-  const cardMap = new Map(pool.map((c) => [c.name, sc(c.name, 2, colors[c.name])]));
+  const cardMap = new Map(pool.map((c) => [c.name, sc(c.name, cmc[c.name] ?? 2, colors[c.name])]));
   const roleCap: RoleCapConfig = {
     cardRoleMap: new Map(Object.entries(roles)),
     roleTargets: { ramp: 10, removal: 10, boardwipe: 3, cardDraw: drawn ? 1 : 10 },
@@ -57,8 +63,9 @@ function pass(
     count,
     new Set(),
     ['U'],
-    { 2: 20 },
-    {},
+    // Mana value 3 is full (5 of a target of 1); every card is 2 unless set.
+    { 2: 20, 3: 1 },
+    { 3: 5 },
     new Set(),
     'Instant',
     null,
@@ -72,7 +79,7 @@ function pass(
     'USD',
     new Set(),
     false,
-    false,
+    strict,
     'full',
     100,
     false,
@@ -181,10 +188,9 @@ describe('a demoted card at pick time', () => {
     } as Record<string, RoleKey>;
     const pool = [TUTOR, ec('Snap', 0.3), IMPULSE];
     const demoted = new Set(['Mystical Tutor', 'Snap']);
-    expect(pass(pool, 2, roles, 0.5, demoted, { removed: 9 })).toEqual([
-      'Mystical Tutor',
-      'Impulse',
-    ]);
+    // Best first: the one the pass ranks first with no take.
+    const best = pass([TUTOR, ec('Snap', 0.3)], 1, roles, 0.5)[0];
+    expect(pass(pool, 2, roles, 0.5, demoted, { removed: 9 })).toEqual([best, 'Impulse']);
     // At its target, the role needs neither: both wait.
     expect(pass(pool, 1, roles, 0.5, demoted, { removed: 10 })).toEqual(['Impulse']);
     // Further short, both keep their place.
@@ -192,6 +198,21 @@ describe('a demoted card at pick time', () => {
       'Mystical Tutor',
       'Snap',
     ]);
+  });
+
+  it('gives a place a later gate turned away to the next demoted card of its role', () => {
+    // Removal one card short, two demoted removal cards and no other removal
+    // candidate. The first is turned away by the strict curve; the second takes
+    // its place ahead of the card-draw card, so removal is not left short.
+    const roles = {
+      'Mystical Tutor': 'removal',
+      Snap: 'removal',
+      Impulse: 'cardDraw',
+    } as Record<string, RoleKey>;
+    const pool = [TUTOR, ec('Snap', 0.3), IMPULSE];
+    const demoted = new Set(['Mystical Tutor', 'Snap']);
+    const curve = { removed: 9, cmc: { 'Mystical Tutor': 3 }, strict: true };
+    expect(pass(pool, 1, roles, 0.5, demoted, curve)).toEqual(['Snap']);
   });
 
   it('changes nothing with no take: an empty set picks as no set', () => {

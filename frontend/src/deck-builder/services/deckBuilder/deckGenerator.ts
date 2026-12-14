@@ -4089,6 +4089,8 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   // coherenceRepairs further down (T37 ethos: nothing moves silently, every
   // auto-fix is disclosed). Was previously logger.debug-only.
   const comboAuditRepairs: CoherenceRepair[] = [];
+  // The cards those swaps seated as combo pieces (completions and the floor's seed).
+  const comboPieces: string[] = [];
 
   // ── Combo Integrity Audit ──
   // See deckGeneration/phaseComboAudit.ts for the implementation (moved
@@ -4102,6 +4104,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   });
   detectedCombos = comboAuditResult.detectedCombos;
   comboAuditRepairs.push(...comboAuditResult.repairs);
+  comboPieces.push(...(comboAuditResult.completed ?? []));
   comboBudgetSkipCount += comboAuditResult.budgetSkipped;
   comboAuditBracketBlockCount += comboAuditResult.bracketBlocked;
 
@@ -4129,6 +4132,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     // repair-derived reason buildReport.ts assigns for the rest of this list.
     if (floorResult.repair) {
       comboAuditRepairs.push(floorResult.repair);
+      comboPieces.push(floorResult.repair.added);
       comboFloorAdd = { name: floorResult.repair.added, reason: floorResult.repair.reason };
     }
   }
@@ -4528,7 +4532,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   }
   const recorded = [coherenceRepairs, fixupRepairs, surplusConversions, flagshipSeatings];
   const overBudget = !!budgetResidualReason;
-  verifyTake(state, budgetRepairs, landSqueezeResult.cut, recorded, overBudget, comboAuditRepairs);
+  verifyTake(state, budgetRepairs, landSqueezeResult.cut, recorded, overBudget, comboPieces);
   // E1135: every page combo the final deck holds whole, seeding or not.
   detectedCombos = finalComboList(detectedCombos, state);
   // Composed after the last pass that changes combo membership, so it

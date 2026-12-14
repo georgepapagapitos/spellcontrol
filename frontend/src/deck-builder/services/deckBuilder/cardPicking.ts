@@ -655,6 +655,9 @@ export function pickFromPrefetchedWithCurve(
   // as the role is short of its target keep their place, best first: Yuriko
   // $100's third take kept two removal sorceries and two wipes in place for roles
   // one card short each, and the unused cheaper sorceries were never reached.
+  // Every demoted card of a short role waits in its tier, and one is seated
+  // there only while the role's places last: one a later gate turns away (the
+  // strict curve, a quota) leaves its place to the next.
   const roleOf = (c: EDHRECCard) => roleCapConfig?.cardRoleMap.get(c.name);
   const otherRoles = new Set(
     demoted?.size
@@ -664,18 +667,20 @@ export function pickFromPrefetchedWithCurve(
       : []
   );
   const keepPlace = new Set<string>();
-  const short = new Map<string, number>();
+  const placeLeft = new Map<string, number>();
   for (const c of demoted?.size ? allCandidates : []) {
     const role = roleOf(c);
     if (!role || !demoted!.has(c.name) || otherRoles.has(role)) continue;
     const target = roleCapConfig!.roleTargets[role];
-    const need =
-      short.get(role) ??
-      (target == null ? Infinity : target - (roleCapConfig!.currentRoleCounts[role] ?? 0));
-    if (need <= 0 || deckGated(c) || !cardGates(c, true)) continue;
+    if (!placeLeft.has(role))
+      placeLeft.set(
+        role,
+        target == null ? Infinity : target - (roleCapConfig!.currentRoleCounts[role] ?? 0)
+      );
+    if (placeLeft.get(role)! <= 0 || deckGated(c) || !cardGates(c, true)) continue;
     keepPlace.add(c.name);
-    short.set(role, need - 1);
   }
+  let inTiers = true;
   const isDemoted = (c: EDHRECCard) => !!demoted?.has(c.name) && !keepPlace.has(c.name);
   const tiered = demoted?.size ? allCandidates.filter((c) => !isDemoted(c)) : allCandidates;
   const highSynergyCards = tiered.filter((c) => isHighSynergyCard(c));
@@ -717,6 +722,8 @@ export function pickFromPrefetchedWithCurve(
       if (result.length >= count) break;
       if (admitted >= maxAdmits) break;
       if (usedNames.has(edhrecCard.name)) continue;
+      const placeRole = keepPlace.has(edhrecCard.name) ? roleOf(edhrecCard) : undefined;
+      if (inTiers && placeRole && !(placeLeft.get(placeRole)! > 0)) continue;
       reached.add(edhrecCard.name);
 
       const isGC = gameChangerNames.has(edhrecCard.name);
@@ -791,6 +798,7 @@ export function pickFromPrefetchedWithCurve(
       if (edhrecCard.isThemeSynergyCard) scryfallCard.isThemeSynergyCard = true;
       result.push(scryfallCard);
       admitted++;
+      if (placeRole) placeLeft.set(placeRole, placeLeft.get(placeRole)! - 1);
       usedNames.add(edhrecCard.name);
       if (scryfallCard.name !== edhrecCard.name) usedNames.add(scryfallCard.name);
       currentCurveCounts[cmc] = (currentCurveCounts[cmc] ?? 0) + 1;
@@ -924,7 +932,11 @@ export function pickFromPrefetchedWithCurve(
   // pass with a take never seats fewer cards than one without.
   if (demoted?.size && result.length < count) {
     const skippedBefore = capSkipped.length;
-    processCards(allCandidates.filter(isDemoted), true);
+    inTiers = false;
+    processCards(
+      allCandidates.filter((c) => demoted.has(c.name)),
+      true
+    );
     hatch(capSkipped.slice(skippedBefore));
   }
   if (onTakeSkip)

@@ -51,6 +51,10 @@ export interface ComboAuditResult {
   /** Swaps this pass applied, in the same {cut, added, reason} shape every
    *  sibling swap phase discloses (S2 — nothing moves silently). */
   repairs: CoherenceRepair[];
+  /** The cards those swaps added as combo pieces (completions, not an orphan's
+   *  plain replacement): what a take's line may say came in for its combos.
+   *  The seed completion phase, which shares this shape, leaves it unset. */
+  completed?: string[];
   /** Count of otherwise-eligible candidates skipped for exceeding budget. */
   budgetSkipped: number;
   /** E104: adds auditCanAdd() blocked for exceeding the target-bracket ceiling
@@ -72,11 +76,12 @@ export function comboIntegrityAuditPhase(
   const { scryfallCardMap, budgetTracker, bracketGuard, isSaltBlocked } = ctx;
   let detectedCombos = ctx.detectedCombos;
   const repairs: CoherenceRepair[] = [];
+  const completed: string[] = [];
   let budgetSkipped = 0;
   let bracketBlocked = 0;
 
   if (!(detectedCombos && state.edhrecData && state.cfg.comboCountSetting > 0)) {
-    return { detectedCombos, repairs, budgetSkipped, bracketBlocked };
+    return { detectedCombos, repairs, completed, budgetSkipped, bracketBlocked };
   }
 
   const { categories, usedNames, bannedCards } = state;
@@ -307,6 +312,7 @@ export function comboIntegrityAuditPhase(
       auditRemove(weak.card, weak.category);
       auditCommitAdd(card);
       auditSwaps++;
+      completed.push(card.name);
       repairs.push({
         cut: weak.card.name,
         added: card.name,
@@ -414,6 +420,7 @@ export function comboIntegrityAuditPhase(
         auditRemove(weak.card, weak.category);
         auditCommitAdd(missing);
         auditSwaps++;
+        completed.push(missing.name);
         repairs.push({
           cut: weak.card.name,
           added: missing.name,
@@ -524,5 +531,5 @@ export function comboIntegrityAuditPhase(
     logger.debug(`[DeckGen] Combo audit complete: ${auditSwaps} swap(s) applied`);
   }
 
-  return { detectedCombos, repairs, budgetSkipped, bracketBlocked };
+  return { detectedCombos, repairs, completed, budgetSkipped, bracketBlocked };
 }

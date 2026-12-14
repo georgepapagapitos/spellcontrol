@@ -422,7 +422,7 @@ describe('verifyTake: the take line names every pick that left, with its reason'
     held.takeBudgetSkips = 2;
     verify(held);
     expect(held.takeNote).toBe(
-      "Another take swapped 12 of the last build's 15 picks. Your $50 budget held back 3 new picks: no cheaper new card fit their slots."
+      "Another take swapped 12 of the last build's 15 picks. Your $50 budget held back 3 new picks: the new cards for their slots cost more than it left per card."
     );
     // A budget swap that cut only last-build picks held no new pick back.
     const lastOnly = state({ deck: back, lastBuild: own, own, staples: [], budget: 50 });
@@ -436,7 +436,7 @@ describe('verifyTake: the take line names every pick that left, with its reason'
     const cameBack = state({ deck: back, lastBuild: own, own, staples: [], budget: 50 });
     verify(cameBack, [{ cut: 'Fresh', added: 'Own 0', reason: 'Saves $1.' }]);
     expect(cameBack.takeNote).toContain(
-      'Your $50 budget held back 1 new pick: no cheaper new card fit its slot.'
+      'Your $50 budget held back 1 new pick: the new cards for its slot cost more than it left per card.'
     );
     const unpriced = state({ deck: back, lastBuild: own, own, staples: [] });
     verify(unpriced);
@@ -511,18 +511,128 @@ describe('verifyTake: the take line names every pick that left, with its reason'
   it('names the combo piece that came in when the budget cut a kept card', () => {
     const s = state({ lastBuild: ['Kept', 'Old B', 'Old C'], staples: [], budget: 100 });
     s.takeProtected = new Map([['Kept', 'staple']]);
-    s.categories.synergy.push(card('Phyrexian Altar'));
-    const comboAdds = [
-      { cut: 'Puppet Strings', added: 'Phyrexian Altar', reason: 'Completes 3 more combos.' },
-      { cut: 'Mirrormind Crown', added: 'Thornbite Staff', reason: 'Completes 3 more combos.' },
-    ];
-    verifyTake(s, [{ cut: 'Kept', added: 'Cheap', reason: 'Saves $4.' }], [], [], false, comboAdds);
+    s.categories.synergy.push(card('Phyrexian Altar'), card('Goblin Bombardment'));
+    s.combos = [
+      { cards: [{ name: 'Phyrexian Altar' }, { name: 'Krenko, Mob Boss' }] },
+      { cards: [{ name: 'Thornbite Staff' }, { name: 'Krenko, Mob Boss' }] },
+    ] as unknown as GenerationState['combos'];
+    const cut = [{ cut: 'Kept', added: 'Cheap', reason: 'Saves $4.' }];
+    verifyTake(s, cut, [], [], false, ['Phyrexian Altar', 'Thornbite Staff']);
     expect(s.takeNote).toContain(
-      'Kept stayed out: no room in your $100 budget after Phyrexian Altar came in for its combos.'
+      'Kept stayed out: no room in your $100 budget after Phyrexian Altar came in for its combo.'
     );
+    // Two whole combos: plural.
+    s.combos.push({
+      cards: [{ name: 'Phyrexian Altar' }, { name: 'Goblin Bombardment' }],
+    } as unknown as GenerationState['combos'][number]);
+    verifyTake(s, cut, [], [], false, ['Phyrexian Altar']);
+    expect(s.takeNote).toContain('after Phyrexian Altar came in for its combos.');
   });
 
-  it('names the combos the take kept that its budget cuts broke, in the one combo sentence', () => {
+  it('names a combo add only while one of its combos is whole in the final deck', () => {
+    // An orphan's plain replacement is never handed over as a combo piece (the
+    // audit's `completed`), and a piece whose combo a later cut broke is not named.
+    const s = state({ lastBuild: ['Kept', 'Old B', 'Old C'], staples: [], budget: 100 });
+    s.takeProtected = new Map([['Kept', 'staple']]);
+    s.categories.synergy.push(card('Phyrexian Altar'), card('Spell Fill'));
+    s.combos = [
+      { cards: [{ name: 'Phyrexian Altar' }, { name: 'Goblin Bombardment' }] },
+    ] as unknown as GenerationState['combos'];
+    verifyTake(s, [{ cut: 'Kept', added: 'Cheap', reason: 'Saves $4.' }], [], [], false, [
+      'Phyrexian Altar',
+    ]);
+    expect(s.takeNote).toContain('Kept stayed out: no room in your $100 budget.');
+    expect(s.takeNote).not.toContain('came in for');
+    expect(s.takeNote).not.toContain('Spell Fill');
+  });
+
+  it('lists names that hold commas so none reads as two, in every sentence that lists them', () => {
+    const atraxa = "Atraxa, Praetors' Voice";
+    const kiki = 'Kiki-Jiki, Mirror Breaker';
+    const s = state({ lastBuild: [atraxa, kiki, 'Sol Ring', 'Old D'], staples: [] });
+    s.takeCauses = new Map<string, TakeCause>([
+      [atraxa, 'curve'],
+      [kiki, 'curve'],
+      ['Sol Ring', 'curve'],
+    ]);
+    verify(s);
+    expect(s.takeNote).toContain(
+      `${atraxa}; ${kiki}; and Sol Ring gave up their slots: the new picks filled their mana values.`
+    );
+    // Two names, or names with no comma, read as before.
+    const two = state({ lastBuild: [atraxa, kiki, 'Old D'], staples: [] });
+    two.takeCauses = new Map<string, TakeCause>([
+      [atraxa, 'role'],
+      [kiki, 'role'],
+    ]);
+    verify(two);
+    expect(two.takeNote).toContain(
+      `${atraxa} and ${kiki} gave up their slots: the new picks filled their roles.`
+    );
+    const plain = state({
+      lastBuild: ['Old A', 'Old B', 'Old C', 'Old D'],
+      staples: [],
+      own: ['Old D'],
+    });
+    plain.takeCauses = new Map<string, TakeCause>([
+      ['Old A', 'role'],
+      ['Old B', 'role'],
+      ['Old C', 'role'],
+    ]);
+    verify(plain);
+    expect(plain.takeNote).toContain('Old A, Old B and Old C gave up their slots');
+  });
+
+  // The new candidates each held-back take turned away, by the cause the passes
+  // recorded (docs/research/e1116-take-measure-2026-12-14b/cap7.md).
+  const skipsOf = (priced: number, gated: Record<string, number>) =>
+    new Map<string, Set<TakeCause>>([
+      ...Array.from(
+        { length: priced },
+        (_, i) => [`Priced ${i}`, new Set<TakeCause>(['budget'])] as const
+      ),
+      ...Object.entries(gated).flatMap(([cause, n]) =>
+        Array.from(
+          { length: n },
+          (_, i) =>
+            [`Gated ${cause} ${i}`, new Set<TakeCause>([cause as TakeCause, 'budget'])] as const
+        )
+      ),
+      ['Never Reached', new Set<TakeCause>(['full'])],
+    ]);
+  it.each([
+    [
+      'the price, where the per-card cap turned most away (Krenko $100 take 3: 77 to 8)',
+      skipsOf(77, { role: 5, curve: 3 }),
+      'Your $100 budget held back 3 new picks: most new cards for their slots cost more than it left per card.',
+    ],
+    [
+      'a gate, where the roles and curve turned most away (Meren $100 take 2: 61 to 24)',
+      skipsOf(24, { role: 40, curve: 21 }),
+      "3 of the picks this take set aside came back: the new cards for their slots didn't fit the deck's roles or mana curve.",
+    ],
+    [
+      'both, where neither did (Kozilek $100 take 2: 35 priced, 45 turned away)',
+      skipsOf(35, { role: 30, support: 15 }),
+      "3 of the picks this take set aside came back: some new cards for their slots cost more than your $100 budget left per card, and others didn't fit the deck's roles or synergies.",
+    ],
+  ])('says what held the new picks back: %s', (_, skips, line) => {
+    const own = Array.from({ length: 15 }, (_, i) => `Own ${i}`);
+    const s = state({
+      deck: own.slice(0, 3).map((n) => card(n)),
+      lastBuild: own,
+      own,
+      staples: [],
+      budget: 100,
+    });
+    s.takeBudgetSkips = 1;
+    s.takeFreshSkips = skips;
+    verify(s);
+    expect(s.takeNote).toBe(`Another take swapped 12 of the last build's 15 picks. ${line}`);
+    expect(s.takeNote).not.toContain('no cheaper');
+  });
+
+  it('names the combos the take kept that its budget cuts broke, in a sentence of their own', () => {
     const lastBuild = ['Goblin Warchief', 'Skirk Prospector', 'New A', 'New B'];
     const keptCombos = [
       ['Skirk Prospector', 'Goblin Warchief', 'Krenko, Mob Boss'],
@@ -542,7 +652,7 @@ describe('verifyTake: the take line names every pick that left, with its reason'
     both.categories.synergy.push(card('Skirk Prospector'), card('Rising of the Day'));
     verify(both, cut);
     expect(both.takeNote).toContain(
-      'A take keeps only the combos its first build held, so this combo is broken: New A + New B; your $100 budget also broke a combo the take kept: Skirk Prospector + Goblin Warchief + Krenko, Mob Boss.'
+      'A take keeps only the combos its first build held, so this combo is broken: New A + New B. Your $100 budget also broke a combo the take kept: Skirk Prospector + Goblin Warchief + Krenko, Mob Boss.'
     );
     expect(both.takeNote?.match(/broke|broken/g)).toHaveLength(2);
   });

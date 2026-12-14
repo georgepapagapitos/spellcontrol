@@ -166,7 +166,7 @@ describe('comboIntegrityAuditPhase', () => {
       ['Utility Land', scryfallCard('Utility Land', { type_line: 'Land', color_identity: [] })],
       ['Spell Fill', scryfallCard('Spell Fill')],
     ]);
-    const { repairs } = comboIntegrityAuditPhase(state, {
+    const { repairs, completed } = comboIntegrityAuditPhase(state, {
       // Missing X isn't resolvable, so the combo can't complete and the
       // orphaned low-inclusion piece is evicted.
       detectedCombos: [combo('c1', ['Orphan A', 'Missing X'], ['Missing X'])],
@@ -176,6 +176,9 @@ describe('comboIntegrityAuditPhase', () => {
     });
 
     expect(repairs).toEqual([expect.objectContaining({ cut: 'Orphan A', added: 'Spell Fill' })]);
+    // A plain replacement for an orphan is no combo piece (E1116: a take's line
+    // names only what came in for a combo).
+    expect(completed).toEqual([]);
   });
 
   it('no-ops when combos were never requested (comboCountSetting <= 0)', () => {
@@ -194,6 +197,7 @@ describe('comboIntegrityAuditPhase', () => {
     expect(result).toEqual({
       detectedCombos,
       repairs: [],
+      completed: [],
       budgetSkipped: 0,
       bracketBlocked: 0,
     });
@@ -238,6 +242,7 @@ describe('comboIntegrityAuditPhase', () => {
     expect(state.usedNames.has('Enabler')).toBe(true);
     expect(state.bannedCards.has('Filler')).toBe(true);
     expect(result.repairs).toEqual([expect.objectContaining({ cut: 'Filler', added: 'Enabler' })]);
+    expect(result.completed).toEqual(['Enabler']);
     expect(result.detectedCombos?.every((dc) => dc.isComplete)).toBe(true);
     expect(result.budgetSkipped).toBe(0);
     expect(result.bracketBlocked).toBe(0);

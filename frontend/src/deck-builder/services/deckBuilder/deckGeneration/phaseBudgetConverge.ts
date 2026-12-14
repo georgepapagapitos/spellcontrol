@@ -370,9 +370,13 @@ export async function applyBudgetConvergence(
     for (const n of combo.cards) if (!state.takeProtected?.has(n)) completeComboNames.add(n);
   }
   // E1116: during a take a combo holds its pieces only while it is whole in the
-  // deck as it stands, read again at every cut, and then as a soft protection in
-  // the take's order: the take's new picks, combo pieces among them, go before
-  // anything it keeps. Krenko $100's third take kept a $56 Phyrexian Altar whose
+  // deck as it stands, and then as a soft protection in the take's order: the
+  // take's new picks, combo pieces among them, go before anything it keeps. The
+  // guard is read again in stage 1's filter each round (through the soft
+  // label), in each swap's reason, and for each card of the value stage.
+  // Stages 2 and 3 do not filter on it, by design: they cut anything not hard-
+  // protected in the take's order, which already puts a kept piece after every
+  // new pick. Krenko $100's third take kept a $56 Phyrexian Altar whose
   // partners were gone and cut 22 kept cards instead. A plain build keeps the
   // hard protection, read once from the combos it came in with.
   const take = isTake(state);

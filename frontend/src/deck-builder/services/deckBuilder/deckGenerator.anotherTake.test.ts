@@ -115,8 +115,6 @@ const phase = vi.hoisted(() => {
     bracketCut: new Set<string>(),
     unsupported: new Set<string>(),
     evictable: new Set<string>(),
-    /** The picks the budget's pace priced out (state.takeBudgetSkips), as a set's size. */
-    paceSkips: new Set<string>(),
   };
   const cutBy =
     <A extends unknown[], R>(into: Set<string>, run: (...a: A) => R) =>
@@ -167,16 +165,6 @@ vi.mock('./ownedShareEviction', async (orig) => {
       // The eviction takes the first of these its role check allows, nearly always the first.
       if (out[0]) phase.evictable.add(out[0].name);
       return out;
-    },
-  };
-});
-vi.mock('./deckGeneration/takeVerify', async (orig) => {
-  const actual = await orig<typeof import('./deckGeneration/takeVerify')>();
-  return {
-    ...actual,
-    verifyTake: (...a: Parameters<typeof actual.verifyTake>) => {
-      for (let i = 0; i < a[0].takeBudgetSkips; i++) phase.paceSkips.add(String(i));
-      return actual.verifyTake(...a);
     },
   };
 });
@@ -421,6 +409,10 @@ async function takeOf(first: Deck, settings: Settings, extra: Partial<Generation
   expect(names(await run())).toEqual(names(warm)); // the same on a cold cache
   return warm;
 }
+
+/** The take line's held-back sentence, by price or by a gate; the count is group 1 or 2. */
+const HELD_BACK =
+  /Your \S+ budget held back (\d+) new picks?:|(\d+) of the picks this take set aside came back: (?:the|some) new cards/;
 
 /** The words the line uses for each cause, so the prose can be held to the record. */
 const PROSE_OF: Record<string, Record<string, RegExp>> = {
@@ -675,21 +667,16 @@ function expectTakeRules(
   // the budget held the new picks back, or the picks set aside came back.
   const own = take.takeDemoted ?? [];
   const back = own.filter((n) => inTake.has(n)).length;
-  const held = /Your \S+ budget held back (\d+) new picks?: no cheaper new card fit/.exec(note);
+  const heldLine = HELD_BACK.exec(note);
+  const held = heldLine && Number(heldLine[1] ?? heldLine[2]);
   expect(note.includes('Few fresh picks are left for this commander at these settings.')).toBe(
     left.length < 15 && own.length < 15
   );
   if (held) {
     expect(left.length).toBeLessThan(15);
     expect(settings.deckBudget, 'a budget line with no budget').toBeTruthy();
-    // The picks set aside that came back, all of them when the pace priced the
-    // new picks out, and any a budget swap brought back in place of any card.
-    const backNames = own.filter((n) => inTake.has(n));
-    const viaSwap = (take.budgetRepairs ?? [])
-      .map((r) => r.added)
-      .filter((n) => backNames.includes(n));
-    const expected = new Set([...(phase.paceSkips.size > 0 ? backNames : []), ...viaSwap]).size;
-    expect(Number(held[1])).toBe(expected);
+    // Read off the two decks: every pick this take set aside that is in it.
+    expect(held).toBe(back);
   }
   expect(/came back: no other card fit/.test(note)).toBe(
     left.length < 15 && own.length >= 15 && !held && back > 0
@@ -909,10 +896,8 @@ describe('Another take: demoted is a last resort, not a ban', () => {
     // The two never disagree: a deck still over is not "held back" by its budget.
     const over = /over your \$40 budget/.test(take.budgetNote ?? '');
     if (landCount(take) > landCount(first))
-      expect(over || /Your \$40 budget held back \d+ new picks?\./.test(take.takeNote ?? '')).toBe(
-        true
-      );
-    if (over) expect(take.takeNote).not.toMatch(/held back/);
+      expect(over || HELD_BACK.test(take.takeNote ?? '')).toBe(true);
+    if (over) expect(take.takeNote ?? '').not.toMatch(HELD_BACK);
     const demoted = expectedDemoted(lastBuildOf(first));
     const left = lastBuildOf(first).filter((n) => !names(take).includes(n));
     // Each card that left is demoted, cut by a recorded swap, or named in the line.

@@ -628,6 +628,34 @@ describe('applyComboFloor', () => {
     }
   );
 
+  it('in a take, a combo that does not fit the budget gives way to the next one that does (E1116)', () => {
+    // The best combo's missing piece is $56 (Phyrexian Altar), past a $50 budget;
+    // the next one's is $2.
+    const state = makeState({
+      combos: [
+        edhrec2CardCombo('c1', ['Gravecrawler', 'Phyrexian Altar'], 900),
+        edhrec2CardCombo('c2', ['Gravecrawler', 'Carrion Feeder'], 400),
+      ],
+    });
+    state.context.customization = { tempDemotedCards: ['Old Pick'] } as never;
+    state.cfg.deckBudget = 50;
+    state.usedNames.add('Gravecrawler');
+    state.categories.creatures.push(scryfallCard('Gravecrawler', { prices: { usd: '0.50' } }));
+    const result = applyComboFloor(state, {
+      detectedCombos: undefined,
+      scryfallCardMap: new Map([
+        ['Phyrexian Altar', scryfallCard('Phyrexian Altar', { prices: { usd: '56.11' } })],
+        ['Carrion Feeder', scryfallCard('Carrion Feeder', { prices: { usd: '2.00' } })],
+      ]),
+      mustIncludeNames: new Set(),
+      targetBracket: undefined,
+    });
+    expect(result.seeded).toBe(true);
+    expect(result.budgetSkipped).toBe(1);
+    expect(result.repair?.added).toBe('Carrion Feeder');
+    expect(state.usedNames.has('Phyrexian Altar')).toBe(false);
+  });
+
   it('owned cards are exempt from the budget cap even when over price', () => {
     const ownedExpensive = scryfallCard('Phyrexian Altar', { prices: { usd: '50.00' } });
     const state = makeState({
