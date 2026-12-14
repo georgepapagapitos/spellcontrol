@@ -149,7 +149,11 @@ describe('judgeMove', { timeout: 120_000 }, () => {
   });
 });
 
-// About 1,300 judged moves: under 20 s locally, over it with CI's coverage instrumentation.
+// About 1,800 judged moves, split one test per deck size (588 each) so no single test
+// carries all of them. As one test it ran 7.5 s on a quiet machine and 124 to
+// 141 s (over its 120 s ceiling) at a load of 40 (E1146). Each size now runs
+// under 3 s quiet, so the ceiling sits at over 40 times the quiet time, twice
+// the slowdown that load produced.
 describe(
   'judgeMove never accepts a move that leaves a check worse (property)',
   { timeout: 120_000 },
@@ -161,13 +165,13 @@ describe(
         (c) => !BASELINE.cards.some((b) => b.name === c.name) && c.name !== 'Meren of Clan Nel Toth'
       )
       .slice(0, 40);
-    const sizes = [99, 98, 70];
     const loose = [{ trust: false as const, minGain: -100 }, { minGain: -100 }, {}];
 
-    it('holds over adds, cuts and swaps, in full and partial decks, with and without the trust region', () => {
-      let accepted = 0;
-      let judged = 0;
-      for (const n of sizes) {
+    it.each([99, 98, 70])(
+      'holds over adds, cuts and swaps on a %i-card deck, full and partial, with and without the trust region',
+      (n) => {
+        let accepted = 0;
+        let judged = 0;
         const deck = withCards(BASELINE, n);
         const names = deck.cards.map((c) => c.name);
         const moves: Array<{ out: string[]; in: typeof pool }> = [];
@@ -209,11 +213,11 @@ describe(
             }
           }
         }
+        // The property is not vacuous: plenty of moves were judged and many accepted.
+        expect(judged).toBeGreaterThan(500);
+        expect(accepted).toBeGreaterThan(20);
       }
-      // The property is not vacuous: plenty of moves were judged and many accepted.
-      expect(judged).toBeGreaterThan(500);
-      expect(accepted).toBeGreaterThan(20);
-    });
+    );
   }
 );
 
