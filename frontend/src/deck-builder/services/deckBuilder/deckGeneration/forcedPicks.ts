@@ -9,7 +9,14 @@ import {
   isPreviewOnlyIllegal,
   upcomingReleaseDate,
 } from '@/lib/deck/card-release';
-import { formatIllegalReason, formatLegalityKey, notLegalForFormat } from '../deckFilters';
+import { isBasicLandName } from '@/lib/collection/allocations';
+import {
+  constrainsToCollection,
+  formatIllegalReason,
+  formatLegalityKey,
+  notInCollection,
+  notLegalForFormat,
+} from '../deckFilters';
 import { buildAroundNames } from './buildAround';
 
 /**
@@ -59,6 +66,30 @@ export function legality(
   if (playerPick && card.legalities?.[key] === undefined) return 'legal';
   if (playerPick && isPreviewOnlyIllegal(card, key)) return 'preview';
   return { reason: formatIllegalReason(card, cfg.mtgFormat) };
+}
+
+/**
+ * The intake's collection rule for one forced card: under an owned-only
+ * strategy, a card the collection doesn't hold is left out, with the reason
+ * the skip note gives. A card from the deck being rebuilt keeps its bypass
+ * (its committed copies aren't in the "available" pool). `veto` says the
+ * card stays out of every later phase too, so the note and the deck agree
+ * (E1143: a short owned-only build reached outside the collection and seated
+ * a must-include the note had just named). It is the player's picks the note
+ * names; a basic is counted by its free copies instead (freeBasicCopies.ts).
+ */
+export function unowned(
+  name: string,
+  strategy: Parameters<typeof constrainsToCollection>[0],
+  source: string | undefined,
+  collectionNames: Set<string> | undefined
+): { reason: string; veto: boolean } | null {
+  if (!constrainsToCollection(strategy) || source === 'deck') return null;
+  if (!notInCollection(name, collectionNames)) return null;
+  return {
+    reason: strategy === 'available' ? 'no free copy in your collection' : 'not in your collection',
+    veto: source === 'user' && !isBasicLandName(name),
+  };
 }
 
 const cards = (n: number) => (n === 1 ? 'card' : 'cards');

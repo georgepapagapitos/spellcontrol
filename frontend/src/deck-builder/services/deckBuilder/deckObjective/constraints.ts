@@ -258,6 +258,23 @@ function comboFloor(deck: ObjectiveDeck, ctx: ObjectiveContext): ConstraintViola
   };
 }
 
+/**
+ * Whether a change leaves any one hard check worse. The summed magnitude is not
+ * enough: a swap that cures one unowned card while seating a Game Changer over
+ * a limit of 0 nets zero, and the limit is the user's (E1143); so does a pick
+ * that cures a color-identity slip while breaking the owned share (E509).
+ */
+export function deepensAnyCheck(
+  before: readonly ConstraintViolation[],
+  after: readonly ConstraintViolation[]
+): boolean {
+  const was = new Map<string, number>();
+  for (const v of before) was.set(v.check, (was.get(v.check) ?? 0) + v.magnitude);
+  const now = new Map<string, number>();
+  for (const v of after) now.set(v.check, (now.get(v.check) ?? 0) + v.magnitude);
+  return [...now].some(([check, magnitude]) => magnitude > (was.get(check) ?? 0));
+}
+
 export function checkConstraints(
   deck: ObjectiveDeck,
   ctx: ObjectiveContext

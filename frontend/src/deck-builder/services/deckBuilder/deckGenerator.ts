@@ -164,6 +164,7 @@ import {
   createState,
   markUsed as stMarkUsed,
   applyBans,
+  markBanned,
   addMustInclude as stAddMustInclude,
   getComboBoosts as stGetComboBoosts,
   countAllCards as stCountAllCards,
@@ -1424,18 +1425,16 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       // 'deck'-sourced picks (build-from-deck) keep their bypass — the source
       // deck's own committed copies aren't in the 'available' pool but are
       // legitimately part of the rebuild.
-      if (
-        constrainsToCollection(collectionStrategy) &&
-        mustIncludeSources.get(name) !== 'deck' &&
-        notInCollection(name, context.collectionNames)
-      ) {
-        logger.debug(`[DeckGen] Must-include card "${name}" skipped (not in collection)`);
-        noteSkip(
-          name,
-          collectionStrategy === 'available'
-            ? 'no free copy in your collection'
-            : 'not in your collection'
-        );
+      // E1143: a player's pick named here stays out of every later phase.
+      const unowned = forcedPicks.unowned(
+        name,
+        collectionStrategy,
+        mustIncludeSources.get(name),
+        context.collectionNames
+      );
+      if (unowned) {
+        noteSkip(name, unowned.reason);
+        if (unowned.veto) markBanned(state, card.name);
         continue;
       }
 

@@ -234,7 +234,7 @@ export function rowContext(row: Row): GenerationContext {
 }
 
 /** The mocks a build reads: Game Changers always, the PDH pool for PDH. */
-function setupMocks(format: Row['format'], ctx: GenerationContext): void {
+export function setupMocks(format: Row['format'], ctx: GenerationContext): void {
   // A name outside the universe is a miss, as Scryfall answers it. The
   // settings matrix's Forest fallback would seat a Forest in the colorless
   // and Simic decks under another card's name.
