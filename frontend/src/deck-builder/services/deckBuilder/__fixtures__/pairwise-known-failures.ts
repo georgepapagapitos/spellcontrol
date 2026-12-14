@@ -25,11 +25,6 @@ const WHY: Array<[RegExp, string]> = [
   ],
   // Product defect, cause not traced.
   [/^game-changers: /, 'a Game Changer seated over a 0 limit (PDH partner pair, available only)'],
-  // Product defect (R4): the owned-only build widens its pool from a similar
-  // commander (dataAcquisition.ts applyOwnedSimilarPool) and the widened page is
-  // cached (populateGenerationCachePhase); the cache key holds no collection
-  // strategy, so the next any-card build reuses the owned-only pool.
-  [/^MR2 /, "a warm cache seats the previous owned-only build's widened pool"],
 ];
 
 const PINNED: Array<[string, string[]]> = [
@@ -156,16 +151,7 @@ const PINNED: Array<[string, string[]]> = [
   ],
 ];
 
-const MR: Array<[string, string]> = [
-  [
-    'MR2 available only, then any card',
-    'creatures: Kin_13, Kin_14, Kin_19, Kin_20, Kin_25, Kin_26, Kin_8, Thin_1, Thin_2, Thin_7, Thin_8\ncreatures: Thin_1',
-  ],
-  [
-    'MR2 owned-only (widened from a similar commander), then any card',
-    'creatures: Kin_13, Kin_14, Kin_19, Kin_20, Kin_25, Kin_26, Kin_8, Thin_1, Thin_2, Thin_7, Thin_8\ncreatures: Thin_1',
-  ],
-];
+const MR: Array<[string, string]> = [];
 
 const whyOf = (key: string) => WHY.find(([re]) => re.test(key))?.[1] ?? 'unclassified';
 const why = (keys: string[]) => [...new Set(keys.map(whyOf))].join('; ');

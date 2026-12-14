@@ -1,7 +1,8 @@
 // Multi-copy card pipeline ("A deck can have any number of cards named ...").
 // Self-contained; extracted verbatim from deckGenerator.ts.
 import { logger } from '@/lib/util/logger';
-import type { ScryfallCard, MaxRarity, CollectionStrategy } from '@/deck-builder/types';
+import type { BuildStrategy } from './deckFilters';
+import type { ScryfallCard, MaxRarity } from '@/deck-builder/types';
 import {
   fetchMultiCopyCardNames,
   getCardByName,
@@ -51,7 +52,7 @@ export async function resolveMultiCopyCards(
   currency: 'USD' | 'EUR' = 'USD',
   collectionNames?: Set<string>,
   collectionAvailableCounts?: Map<string, number>,
-  collectionStrategy: CollectionStrategy = 'full',
+  collectionStrategy: BuildStrategy = 'full',
   ignoreOwnedRarity: boolean = false,
   budgetTracker: BudgetTracker | null = null,
   ignoreOwnedBudget: boolean = false,

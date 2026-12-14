@@ -151,6 +151,12 @@ function edhrecData(): EDHRECCommanderData {
   };
 }
 
+const PREFETCH = {
+  combos: [],
+  gameChangerNames: new Set<string>(),
+  combosFetchFailed: false,
+};
+
 function makeState(overrides: Partial<GenerationState> = {}): GenerationState {
   const commander = scryfallCard('Test Commander');
   return {
@@ -256,7 +262,7 @@ describe('acquireCommanderDataPhase', () => {
     expect(state.gameChangerNames).toEqual(new Set(['Sol Ring']));
     expect(state.combos).toEqual([]);
     expect(result.integrityNotes).toEqual([]);
-    expect(result.cacheableIntegrityNotes).toEqual([]);
+    expect(result.prefetch.combosFetchFailed).toBe(false);
   });
 
   it('surfaces combo/substitute/tagger integrity notes when their fetches fail', async () => {
@@ -267,25 +273,78 @@ describe('acquireCommanderDataPhase', () => {
     state.cfg.comboCountSetting = 1;
     state.context.collectionNames = new Set(['Sol Ring']);
     const result = await acquireCommanderDataPhase(state);
-    expect(result.cacheableIntegrityNotes).toHaveLength(2); // combo + substitute
-    expect(result.integrityNotes).toHaveLength(3); // + tagger
+    expect(result.prefetch.combosFetchFailed).toBe(true);
+    expect(result.integrityNotes).toHaveLength(3); // combo + substitute + tagger
   });
 
   it('reuses the module-level cache populated by populateGenerationCachePhase on a matching regeneration', async () => {
     const state1 = makeState();
     state1.edhrecData = edhrecData();
-    state1.gameChangerNames = new Set(['Sol Ring']);
-    populateGenerationCachePhase(state1, { usingCache: false, cacheableIntegrityNotes: ['note1'] });
+    populateGenerationCachePhase(state1, {
+      usingCache: false,
+      prefetch: { ...PREFETCH, gameChangerNames: new Set(['Sol Ring']) },
+      altPool: null,
+    });
 
     const state2 = makeState(); // same commander/context shape → cache key matches
     const result = await acquireCommanderDataPhase(state2);
     expect(result.usingCache).toBe(true);
-    expect(state2.edhrecData).toBe(state1.edhrecData);
+    // A copy: nothing this build does can reach the cached page.
+    expect(state2.edhrecData).toEqual(state1.edhrecData);
+    expect(state2.edhrecData).not.toBe(state1.edhrecData);
     expect(state2.gameChangerNames).toEqual(new Set(['Sol Ring']));
-    expect(result.integrityNotes).toContain('note1');
-    // Cache hit skips the fresh-fetch battery entirely.
-    expect(prefetchBasicLandsMock).not.toHaveBeenCalled();
+    // A hit fetches no combos or Game Changers, but loads the basics for this
+    // build's Arena setting and the substitute index, as a cold build does.
     expect(fetchCommanderCombosRawMock).not.toHaveBeenCalled();
+    expect(getGameChangerNamesMock).not.toHaveBeenCalled();
+    expect(prefetchBasicLandsMock).toHaveBeenCalled();
+    expect(loadCardSimilarMock).toHaveBeenCalled();
+  });
+
+  it('no build can change what the cache holds', async () => {
+    const state1 = makeState();
+    state1.edhrecData = edhrecData();
+    state1.edhrecData.cardlists.allNonLand.push({
+      name: 'Sol Ring',
+      sanitized: 'sol-ring',
+      primary_type: 'Artifact',
+      inclusion: 90,
+      num_decks: 90,
+    });
+    populateGenerationCachePhase(state1, {
+      usingCache: false,
+      prefetch: { ...PREFETCH, gameChangerNames: new Set(['Sol Ring']) },
+      altPool: null,
+    });
+    state1.edhrecData.cardlists.allNonLand.length = 0;
+    const state2 = makeState();
+    await acquireCommanderDataPhase(state2);
+    state2.edhrecData!.cardlists.allNonLand.length = 0;
+    state2.gameChangerNames.clear();
+    const state3 = makeState();
+    await acquireCommanderDataPhase(state3);
+    expect(state3.edhrecData!.cardlists.allNonLand.map((c) => c.name)).toEqual(['Sol Ring']);
+    expect(state3.gameChangerNames).toEqual(new Set(['Sol Ring']));
+  });
+
+  it("the commander's color identity is part of the key", async () => {
+    const state1 = makeState();
+    state1.edhrecData = edhrecData();
+    populateGenerationCachePhase(state1, { usingCache: false, prefetch: PREFETCH, altPool: null });
+    const red = makeState();
+    red.context.colorIdentity = ['R'];
+    expect((await acquireCommanderDataPhase(red)).usingCache).toBe(false);
+  });
+
+  it('never caches a failed combo fetch, so the next build asks again', async () => {
+    const state1 = makeState();
+    state1.edhrecData = edhrecData();
+    populateGenerationCachePhase(state1, {
+      usingCache: false,
+      prefetch: { ...PREFETCH, combosFetchFailed: true },
+      altPool: null,
+    });
+    expect((await acquireCommanderDataPhase(makeState())).usingCache).toBe(false);
   });
 });
 
@@ -331,7 +390,7 @@ describe('acquireCommanderDataPhase — combo bracketTag enrichment', () => {
 
     expect(offlineGetCombosByIdsMock).not.toHaveBeenCalled();
     expect(state.combos[0].bracketTag).toBeNull();
-    expect(result.cacheableIntegrityNotes).toEqual([]); // still a success, not a fetch failure
+    expect(result.prefetch.combosFetchFailed).toBe(false); // still a success, not a fetch failure
   });
 
   it('leaves bracketTag null and never fails generation when the id lookup throws', async () => {
@@ -438,6 +497,35 @@ describe('acquireCardPoolPhase', () => {
     });
     expect(fetchCommanderDataMock).not.toHaveBeenCalled();
     expect(buildAlternatePoolMock).not.toHaveBeenCalled();
+  });
+
+  // E1142: a hit used to drop the alternative pool, so the fills lost its
+  // constraint and the deck its mode descriptor and relaxed note.
+  it('restores a cached alternative pool on a hit and applies its constraint again', async () => {
+    const state = makeState();
+    state.edhrecData = edhrecData();
+    const altPool = {
+      dataSource: 'base' as const,
+      poolSize: 10,
+      effectiveConstraint: 'year<=2010',
+      detail: 'year<=2010',
+      relaxedNote: 'No cards that old in your colors.',
+    };
+    const result = await acquireCardPoolPhase(state, {
+      usingCache: true,
+      scryfallQuery: 'r:common',
+      cachedPool: {
+        edhrecData: edhrecData(),
+        themeOverlapCounts: new Map(),
+        dataSource: 'base',
+        bracketPoolFallbackNote: undefined,
+        altPool,
+      },
+    });
+    expect(buildAlternatePoolMock).not.toHaveBeenCalled();
+    expect(result.scryfallQuery).toBe('r:common year<=2010');
+    expect(result.landScryfallQuery).toBe('year<=2010');
+    expect(result.altPool).toEqual({ ...altPool, data: state.edhrecData });
   });
 
   it('routes to buildAlternatePool for a non-edhrec generation mode and appends its effective constraint', async () => {
@@ -627,6 +715,40 @@ describe('acquireCardPoolPhase: a theme page that cannot be fetched', () => {
     await acquireCardPoolPhase(state, { usingCache: false, scryfallQuery: '' });
     expect(state.bracketPoolFallbackNote).toBeUndefined();
   });
+
+  // E1142: a page that failed to load is not cached, so a regenerate asks EDHREC again.
+  it.each([
+    ['every page loads', () => fetchCommanderThemeDataMock.mockResolvedValue(healthy()), true],
+    [
+      'a theme page fails',
+      () =>
+        fetchCommanderThemeDataMock.mockImplementation(async (_c: string, slug: string) => {
+          if (slug === 'zombies') throw new Error('EDHREC API error: 503');
+          return healthy();
+        }),
+      false,
+    ],
+    [
+      'every theme page fails and the base page stands in',
+      () => {
+        fetchCommanderThemeDataMock.mockRejectedValue(new Error('EDHREC API error: 503'));
+        fetchCommanderDataMock.mockResolvedValue(healthy());
+      },
+      false,
+    ],
+  ])('caches the pool only when nothing failed: %s', async (_name, arrange, cached) => {
+    arrange();
+    fetchCommanderCombosRawMock.mockResolvedValue([]);
+    offlineCombosCachedMock.mockResolvedValue(false);
+    await acquireCardPoolPhase(themedState([zombies, aristocrats]), {
+      usingCache: false,
+      scryfallQuery: '',
+      prefetch: PREFETCH,
+    });
+    expect((await acquireCommanderDataPhase(themedState([zombies, aristocrats]))).usingCache).toBe(
+      cached
+    );
+  });
 });
 
 describe('populateGenerationCachePhase', () => {
@@ -635,7 +757,7 @@ describe('populateGenerationCachePhase', () => {
   it('does not populate the cache on a cache hit (usingCache=true)', async () => {
     const state = makeState();
     state.edhrecData = edhrecData();
-    populateGenerationCachePhase(state, { usingCache: true, cacheableIntegrityNotes: [] });
+    populateGenerationCachePhase(state, { usingCache: true, prefetch: PREFETCH, altPool: null });
     // A subsequent acquire on a fresh state should still miss (nothing cached).
     const result = await acquireCommanderDataPhase(makeState());
     expect(result.usingCache).toBe(false);
@@ -644,7 +766,7 @@ describe('populateGenerationCachePhase', () => {
   it('does not populate the cache when there is no EDHREC data', async () => {
     const state = makeState();
     state.edhrecData = null;
-    populateGenerationCachePhase(state, { usingCache: false, cacheableIntegrityNotes: [] });
+    populateGenerationCachePhase(state, { usingCache: false, prefetch: PREFETCH, altPool: null });
     const result = await acquireCommanderDataPhase(makeState());
     expect(result.usingCache).toBe(false);
   });
@@ -727,7 +849,7 @@ describe('acquireCardPoolPhase with no EDHREC data (E1057)', () => {
     const state = makeState();
     state.edhrecData = standIn();
     state.noEdhrecReason = 'unreachable';
-    populateGenerationCachePhase(state, { usingCache: false, cacheableIntegrityNotes: [] });
+    populateGenerationCachePhase(state, { usingCache: false, prefetch: PREFETCH, altPool: null });
     expect((await acquireCommanderDataPhase(makeState())).usingCache).toBe(false);
   });
 });

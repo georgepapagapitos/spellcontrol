@@ -1,13 +1,8 @@
 // Card classification & role bucketing: type matching, tagger-role
 // categorization, swap-candidate collection, and balanced-roles boosts.
 // Extracted verbatim from deckGenerator.ts.
-import type {
-  ScryfallCard,
-  EDHRECCard,
-  DeckCategory,
-  MaxRarity,
-  CollectionStrategy,
-} from '@/deck-builder/types';
+import type { BuildStrategy } from './deckFilters';
+import type { ScryfallCard, EDHRECCard, DeckCategory, MaxRarity } from '@/deck-builder/types';
 import { getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
 import {
   validateCardRole,
@@ -175,7 +170,7 @@ export function collectSwapCandidates(
   collectionNames: Set<string> | undefined,
   currency: 'USD' | 'EUR',
   arenaOnly: boolean,
-  collectionStrategy: CollectionStrategy = 'full',
+  collectionStrategy: BuildStrategy = 'full',
   limitPerBucket: number = 15,
   ignoreOwnedRarity: boolean = false
 ): Record<string, ScryfallCard[]> {

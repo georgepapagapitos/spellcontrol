@@ -56,6 +56,7 @@ vi.mock('@/deck-builder/services/tagger/client', async (orig) => {
     // re-points to model a loaded tagger (E528).
     validateCardRole: vi.fn(actual.validateCardRole),
     getCardDrawSubtype: vi.fn(actual.getCardDrawSubtype),
+    getCardTags: vi.fn(actual.getCardTags),
     isTapland: vi.fn(() => false),
     isProtectionPiece: vi.fn(() => false),
     isFreeInteraction: vi.fn(() => false),

@@ -1,7 +1,8 @@
 // EDHREC card-pool selection: priority scoring and the two prefetched-map
 // pickers (flat + curve-aware). Extracted verbatim from deckGenerator.ts.
 import { logger } from '@/lib/util/logger';
-import type { ScryfallCard, EDHRECCard, MaxRarity, CollectionStrategy } from '@/deck-builder/types';
+import type { BuildStrategy } from './deckFilters';
+import type { ScryfallCard, EDHRECCard, MaxRarity } from '@/deck-builder/types';
 import { getCardPrice, getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
 import { hasCurveRoom } from './curveUtils';
 import { wipeAsymmetryTieBreak, wipeScopeCollateralTieBreak } from './wipeTieBreaks';
@@ -115,7 +116,7 @@ export function pickFromPrefetched(
   currency: 'USD' | 'EUR' = 'USD',
   gameChangerNames: Set<string> = new Set(),
   arenaOnly: boolean = false,
-  collectionStrategy: CollectionStrategy = 'full',
+  collectionStrategy: BuildStrategy = 'full',
   collectionOwnedPercent: number = 100,
   ignoreOwnedBudget: boolean = false,
   ignoreOwnedRarity: boolean = false,
@@ -451,7 +452,7 @@ export function pickFromPrefetchedWithCurve(
   gameChangerNames: Set<string> = new Set(),
   arenaOnly: boolean = false,
   strictCurve: boolean = false,
-  collectionStrategy: CollectionStrategy = 'full',
+  collectionStrategy: BuildStrategy = 'full',
   collectionOwnedPercent: number = 100,
   ignoreOwnedBudget: boolean = false,
   ignoreOwnedRarity: boolean = false,

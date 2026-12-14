@@ -14,7 +14,8 @@
 //     categorizeCards; planeswalker pushes into categories.utility directly)
 //   - the creature-only immediate Scryfall top-up when the EDHREC pool falls
 //     short of the ORIGINAL (pre-must-include-subtraction) target
-import type { ScryfallCard, EDHRECCard, MaxRarity, CollectionStrategy } from '@/deck-builder/types';
+import type { ScryfallCard, EDHRECCard, MaxRarity } from '@/deck-builder/types';
+import type { BuildStrategy } from '../deckFilters';
 import type { RoleKey, WipeScope } from '@/deck-builder/services/tagger/client';
 import { pickFromPrefetchedWithCurve } from '../cardPicking';
 import { computeRoleBoosts, stampRoleSubtypes } from '../categorize';
@@ -58,7 +59,7 @@ export interface TypePassContext {
    *  passed over a pick of the last build (deckGeneration/anotherTake.ts). */
   take?: TakeLedger;
   strictCurve: boolean;
-  collectionStrategy: CollectionStrategy;
+  collectionStrategy: BuildStrategy;
   collectionOwnedPercent: number;
   ignoreOwnedBudget: boolean;
   ignoreOwnedRarity: boolean;

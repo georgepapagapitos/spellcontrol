@@ -37,6 +37,7 @@ import type {
 import type { RoleKey } from '@/deck-builder/services/tagger/client';
 import type { SubstituteCandidate } from '@/deck-builder/services/deckBuilder/substituteFinder';
 import { parseSetFromQuery } from '@/deck-builder/services/scryfall/client';
+import { effectiveCollectionStrategy, type BuildStrategy } from '../deckFilters';
 import { frontFaceName } from '@/lib/cards/card-text';
 import { isBasicLandName } from '@/lib/collection/allocations';
 import type { BasicPrintingAvail } from '@/lib/collection/collection-availability';
@@ -103,7 +104,7 @@ export interface GenerationConfig {
   currency: 'USD' | 'EUR';
   ignoreOwnedBudget: boolean;
   ignoreOwnedRarity: boolean;
-  collectionStrategy: Customization['collectionStrategy'];
+  collectionStrategy: BuildStrategy;
   collectionOwnedPercent: number;
   comboCountSetting: number;
   selectedThemesWithSlugs: ThemeResult[];
@@ -322,7 +323,11 @@ export function createState(context: GenerationContext): GenerationState {
     currency: customization.currency ?? 'USD',
     ignoreOwnedBudget: !!(customization.ignoreOwnedBudget && context.collectionNames),
     ignoreOwnedRarity: !!(customization.ignoreOwnedRarity && context.collectionNames),
-    collectionStrategy: customization.collectionStrategy ?? 'full',
+    // Read by every strategy-keyed branch; unconstrained with no collection.
+    collectionStrategy: effectiveCollectionStrategy(
+      customization.collectionStrategy,
+      context.collectionNames
+    ),
     collectionOwnedPercent: customization.collectionOwnedPercent ?? 75,
     comboCountSetting: customization.comboCount ?? 0,
     selectedThemesWithSlugs:
