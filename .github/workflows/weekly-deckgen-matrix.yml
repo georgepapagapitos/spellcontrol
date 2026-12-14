@@ -18,10 +18,13 @@
 #
 # Verdict (live-matrix.mjs report): it fails on a HARD finding whose check has
 # left BASELINING_CHECKS (deckGenerator.live.test.ts), from a build whose data
-# was complete. A build that ended with a URL still failing, or Scryfall
-# requests given up on, is a network fallback: its findings are listed and
-# never fail the run. More than 10% of builds falling back means the run did
-# not measure the generator, and it fails as invalid instead (exit 2).
+# was complete. A build that ended with a request still failing (a 5xx, a 429,
+# a Cloudflare 403, a thrown fetch), Scryfall requests given up on, or no
+# EDHREC data at all is a network fallback: its findings are listed and never
+# fail the run. More than 10% of builds falling back means the run did not
+# measure the generator, and it fails as invalid instead (exit 2). A shard
+# missing or partial, or a run that built nothing, is incomplete (exit 3),
+# never a pass.
 #
 # Not a required check. A red run is a board row: the summary lists every
 # fingerprint with an example dump, and the HARD fingerprints that are new
@@ -44,9 +47,10 @@ on:
 permissions:
   contents: read
 
+# A second dispatch waits for the running matrix instead of cancelling an hour of builds.
 concurrency:
   group: weekly-deckgen-matrix
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   matrix:
@@ -56,6 +60,8 @@ jobs:
     permissions:
       contents: read
       actions: read
+    outputs:
+      verdict: ${{ steps.report.outputs.verdict }}
     env:
       OUT: ${{ runner.temp }}/matrix
       CACHE: ${{ github.workspace }}/.deckgen-http-cache
@@ -89,23 +95,38 @@ jobs:
           restore-keys: |
             deckgen-matrix-http-${{ steps.week.outputs.week }}-
 
-      # The previous run's findings, for the "new since last run" list. Absent
-      # on the first run, or when that artifact has expired: the summary says so.
+      # The previous run's findings, for the "new since last run" list: the
+      # latest finished run on main (passed or failed, so a red week still
+      # compares) whose artifact downloads, trying a few. Absent on the first
+      # run or once artifacts expire, and the summary says so. Never fails the
+      # job: a GitHub API hiccup only costs the diff.
       - name: Download the previous run's findings
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
           mkdir -p "$RUNNER_TEMP/previous"
-          prev=$(gh run list --workflow weekly-deckgen-matrix.yml --status completed --limit 10 \
-            --json databaseId --jq "[.[] | select(.databaseId != ${{ github.run_id }})][0].databaseId // empty")
-          if [ -n "$prev" ] && gh run download "$prev" --name "deckgen-matrix-$prev" --dir "$RUNNER_TEMP/previous" 2>download.err; then
-            echo "previous run: $prev"
+          ids=$(gh run list --workflow weekly-deckgen-matrix.yml --branch main --status completed --limit 20 \
+            --json databaseId,conclusion \
+            --jq '.[] | select(.conclusion == "success" or .conclusion == "failure") | .databaseId' 2>list.err) || ids=""
+          found=""
+          for id in $(echo "$ids" | grep -vx "${{ github.run_id }}" | head -5); do
+            if gh run download "$id" --name "deckgen-matrix-$id" --dir "$RUNNER_TEMP/previous" 2>download.err; then
+              found=$id
+              break
+            fi
+          done
+          if [ -n "$found" ]; then
+            echo "previous run: $found"
           else
-            echo "::notice::no previous findings to compare with: $(head -c 300 download.err 2>/dev/null)"
+            echo "::notice::no previous findings to compare with: $(cat list.err download.err 2>/dev/null | head -c 300)"
           fi
 
+      # An optimization: the builds fetch whatever the warm-up missed, so a
+      # slow or failed warm-up never skips them.
       - name: Warm the HTTP cache
+        continue-on-error: true
         working-directory: frontend
         run: node scripts/live-matrix.mjs warm --out "$OUT" --cache "$CACHE"
 
@@ -123,9 +144,11 @@ jobs:
       # Runs after a failed build step too, so a crashed shard reads as
       # "incomplete" in the summary instead of leaving none.
       - name: Report
+        id: report
         if: always() && steps.week.outcome == 'success'
         working-directory: frontend
         run: |
+          mkdir -p "$RUNNER_TEMP/previous"
           prev=$(find "$RUNNER_TEMP/previous" -name findings.jsonl | head -1)
           node scripts/live-matrix.mjs report --out "$OUT" --max-degraded 0.1 ${prev:+--previous "$prev"}
 
@@ -156,6 +179,8 @@ jobs:
       LABEL: weekly-deckgen-matrix
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       RESULT: ${{ needs.matrix.result }}
+      # pass, fail, invalid or incomplete; empty when the job died before the report.
+      VERDICT: ${{ needs.matrix.outputs.verdict }}
     steps:
       - name: Open, update or close the tracking issue
         run: |
@@ -176,10 +201,11 @@ jobs:
           else
             echo "::warning::could not download the matrix artifact: $(head -c 300 download.err)"
           fi
-          printf 'Weekly deck generation matrix %s.\n\nRun: %s\n\n```\n%s\n```\n\nfindings.jsonl, matrix-summary.json and every deck dump are in the run'"'"'s `deckgen-matrix-*` artifact.\n' \
-            "$RESULT" "$RUN_URL" "${summary:-no summary in the artifact; open the run}" > body.md
+          verdict=${VERDICT:-no verdict (the job failed before the report)}
+          printf 'Weekly deck generation matrix: %s.\n\nRun: %s\n\n```\n%s\n```\n\nfindings.jsonl, matrix-summary.json and every deck dump are in the run'"'"'s `deckgen-matrix-*` artifact.\n' \
+            "$verdict" "$RUN_URL" "${summary:-no summary in the artifact; open the run}" > body.md
           if [ -n "$open" ]; then
             gh issue comment "$open" --body-file body.md
           else
-            gh issue create --label "$LABEL" --title 'Weekly deck generation matrix is red' --body-file body.md
+            gh issue create --label "$LABEL" --title "Weekly deck generation matrix: ${VERDICT:-job failed}" --body-file body.md
           fi

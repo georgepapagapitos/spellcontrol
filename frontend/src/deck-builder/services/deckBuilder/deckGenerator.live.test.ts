@@ -76,14 +76,14 @@ import { loadThemePages } from './deckGeneration/themeFidelityData';
 import { choosesColorBeforeGame, withChosenColor } from '@/deck-builder/lib/partnerUtils';
 import { liveSearchBudgetMs } from './liveGenSearch';
 import { parsePerturbation, perturbEdhrecBody, takeListOf } from './liveGenPerturb';
-import { ReplayMisses, httpCacheMode } from './liveGenHttpCache';
+import { ReplayMisses, cacheable, httpCacheMode } from './liveGenHttpCache';
 import { appGateViolations } from './deckGenerator.matrixSupport.test-matrix';
 import { freezeCards, nameOnlyIdentifiers, thawCards } from './liveGenFrozenCards';
 import { readPhaseTrace, resetPhaseTrace } from './liveGenPhaseTrace';
 import { DEFAULT_FUZZ_ROWS, DEFAULT_FUZZ_SEED, liveMatrixSpecs } from './liveStressMatrix';
-import { findingKey } from './__fixtures__/finding-key';
+import { coarseFindingKey, findingKey } from './__fixtures__/finding-key';
 import { warmRow } from './liveGenWarm';
-import { NetworkLedger, type RowNetwork } from './liveGenNetwork';
+import { NetworkLedger, classifyAnswer, type RowNetwork } from './liveGenNetwork';
 
 // E1061: LIVE_GEN_PERTURB changes one input of the run (an extra pool card, the
 // order of the lists, the goldfish seed) so frontend/scripts/gen-stability.mjs can
@@ -519,14 +519,21 @@ beforeAll(async () => {
       'User-Agent': 'SpellControl-DeckGen-EvalHarness/1.0',
     };
     const isScryfall = URL.canParse(url) && new URL(url).hostname === 'api.scryfall.com';
+    // One request = method, URL and body: Scryfall's collection batches
+    // share a URL, and a retry resends the same request (liveGenNetwork.ts).
+    const request = `${init?.method ?? 'GET'} ${url} ${typeof init?.body === 'string' ? init.body : ''}`;
+    let answered: ReturnType<typeof classifyAnswer> = 'ok';
     const live = async (): Promise<Response> => {
       NETWORK.miss(url);
       try {
         const res = await realFetch(input, { ...init, headers });
-        NETWORK.answer(url, res.status);
+        // A 400 or 403 means different things by sender: read the body to tell.
+        const body = res.status === 400 || res.status === 403 ? await res.clone().text() : '';
+        answered = classifyAnswer(url, res.status, body);
+        NETWORK.answer(url, res.status, answered, request);
         return res;
       } catch (e) {
-        NETWORK.answer(url, 'network');
+        NETWORK.answer(url, 'network', 'failure', request);
         throw e;
       }
     };
@@ -561,9 +568,7 @@ beforeAll(async () => {
         status: 200,
       });
     };
-    const key = createHash('sha1')
-      .update(`${init?.method ?? 'GET'} ${url} ${typeof init?.body === 'string' ? init.body : ''}`)
-      .digest('hex');
+    const key = createHash('sha1').update(request).digest('hex');
     const file = join(HTTP_CACHE_DIR, `${key}.json`);
     if (existsSync(file)) {
       const hit = JSON.parse(readFileSync(file, 'utf8')) as { status: number; body: string };
@@ -575,11 +580,22 @@ beforeAll(async () => {
         })
       );
     }
-    if (HTTP_CACHE_MODE === 'replay') REPLAY_MISSES.miss(url);
+    if (HTTP_CACHE_MODE === 'replay') {
+      // The app's own /api proxy is never cached: the harness runs no backend,
+      // so it fails here exactly as it does live, and the client falls back.
+      if (!/^https?:\/\//.test(url)) throw new TypeError(`no backend in the harness: ${url}`);
+      // A public request the cache lacks: the build runs on less data than it
+      // asked for, so the row is degraded as well as reported (liveGenHttpCache.ts).
+      NETWORK.miss(url);
+      NETWORK.answer(url, 'network', 'failure', request);
+      REPLAY_MISSES.miss(url);
+    }
     const res = await live();
-    // Only definitive answers are cached: a 404 ("no such card/page") is as
-    // stable as a 200, but a 429/5xx is weather and must be retried live.
-    if (res.ok || res.status === 404) {
+    // Only definitive answers are cached (liveGenHttpCache.ts cacheable): JSON
+    // data, a 404, EDHREC's S3 403 for a missing page. A 429/5xx/Cloudflare
+    // 403 is weather and is retried live, and a 200 that isn't JSON is a
+    // challenge page that must not replay all week.
+    if (cacheable(answered, res.headers.get('content-type'))) {
       const body = await res.text();
       writeFileSync(file, JSON.stringify({ status: res.status, body }));
       if (isScryfall && res.ok) recordNameResolutions(url, body);
@@ -638,6 +654,9 @@ interface RunSpec {
   excludeOwned?: boolean;
   /** 'available': this many free copies of every card in the collection fixture. */
   availableCopies?: number;
+  /** E1141 stress matrix: the pair's color identity the row's card lists assume
+   *  (WUBRG letters); a mismatch with Scryfall fails the row. */
+  expectedIdentity?: string;
 }
 
 /** A row's themes in pick order: `themes`, else the single themeName/themeSlug. */
@@ -1126,7 +1145,9 @@ interface SummaryEntry {
   soft?: number;
   /** E1141: each violation's pin key (finding-key.ts), and whether its check is
    *  still BASELINING (out of the strict verdict). */
-  violations?: Array<InvariantViolation & { fingerprint: string; baselining: boolean }>;
+  violations?: Array<
+    InvariantViolation & { fingerprint: string; key: string; baselining: boolean }
+  >;
   /** E1141: the stress-matrix row, the data the deck was built from, and the
    *  network ledger that says whether that data was complete. */
   matrixRow?: string;
@@ -1155,6 +1176,9 @@ const ACTIVE_RUNS =
 
 if (EMIT_PATH) writeFileSync(resolve(EMIT_PATH), JSON.stringify(ACTIVE_RUNS, null, 2));
 
+/** A warm-up row's budget, under the test timeout so a slow row is logged, not failed. */
+const WARM_ROW_MS = 480_000;
+
 describe.skipIf(!process.env.LIVE_GEN || !WARM || !!EMIT_PATH)('deckGenerator LIVE warm-up', () => {
   const warmed: Array<Record<string, unknown>> = [];
   it.each(ACTIVE_RUNS)(
@@ -1163,17 +1187,30 @@ describe.skipIf(!process.env.LIVE_GEN || !WARM || !!EMIT_PATH)('deckGenerator LI
       const slug = slugify(spec.commanderName, spec.variant);
       NETWORK.take();
       let result: Record<string, unknown>;
+      // The warm-up only saves the builds requests; a row that runs long is
+      // logged and left for its build to fetch, never a failed step.
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         result = {
-          ...(await warmRow({
-            commanderName: spec.commanderName,
-            partnerName: spec.partnerName,
-            themes: rowThemes(spec),
-            overrides: spec.overrides ?? {},
-          })),
+          ...(await Promise.race([
+            warmRow({
+              commanderName: spec.commanderName,
+              partnerName: spec.partnerName,
+              themes: rowThemes(spec),
+              overrides: spec.overrides ?? {},
+            }),
+            new Promise<never>((_, reject) => {
+              timer = setTimeout(
+                () => reject(new Error(`warm-up row gave up after ${WARM_ROW_MS / 1000}s`)),
+                WARM_ROW_MS
+              );
+            }),
+          ])),
         };
       } catch (err) {
         result = { error: String(err) };
+      } finally {
+        clearTimeout(timer);
       }
       const entry = { slug, ...result, network: NETWORK.take() };
       console.log(`[deckGen-warm] ${JSON.stringify(entry)}`);
@@ -1200,6 +1237,21 @@ describe.skipIf(!process.env.LIVE_GEN || WARM || !!EMIT_PATH)('deckGenerator LIV
       };
       const t0 = Date.now();
       let deckViolations: InvariantViolation[] = [];
+      // Every card name the row could mention, blanked in the coarse key
+      // (finding-key.ts coarseFindingKey): the commanders, the row's lists, the deck.
+      const rowNames = new Set<string>(
+        [
+          spec.commanderName,
+          spec.partnerName,
+          ...(spec.overrides?.mustIncludeCards ?? []),
+          ...(spec.overrides?.bannedCards ?? []),
+          ...(spec.overrides?.lockedCards ?? []),
+          ...(spec.overrides?.buildAroundCards ?? []),
+          ...(spec.overrides?.tempBannedCards ?? []),
+          ...(spec.overrides?.tempMustIncludeCards ?? []),
+          ...(spec.overrides?.banLists ?? []).flatMap((l) => l.cards),
+        ].filter((n): n is string => !!n)
+      );
       REPLAY_MISSES.take();
       NETWORK.take();
       try {
@@ -1228,6 +1280,19 @@ describe.skipIf(!process.env.LIVE_GEN || WARM || !!EMIT_PATH)('deckGenerator LIV
         const colorIdentity = [
           ...new Set([...commander.color_identity, ...(partnerCommander?.color_identity ?? [])]),
         ];
+        // E1141: the matrix picks its card lists (the off-color must-include)
+        // from a hand-kept identity table; a wrong entry would test nothing.
+        if (spec.expectedIdentity !== undefined) {
+          const order = 'WUBRG';
+          const norm = (ci: string[]) =>
+            [...ci].sort((a, b) => order.indexOf(a) - order.indexOf(b)).join('');
+          if (norm(colorIdentity) !== norm([...spec.expectedIdentity])) {
+            throw new Error(
+              `matrix identity table is wrong: ${spec.commanderName}${spec.partnerName ? ` + ${spec.partnerName}` : ''} ` +
+                `is "${norm(colorIdentity)}" on Scryfall, the table says "${spec.expectedIdentity}" (liveStressMatrix.ts IDENTITY)`
+            );
+          }
+        }
         const custom = customization(spec.overrides);
         // Start from the land count the APP builds with. use-deck-generation
         // pre-fills the land sliders from the commander's EDHREC averages the
@@ -1363,6 +1428,8 @@ describe.skipIf(!process.env.LIVE_GEN || WARM || !!EMIT_PATH)('deckGenerator LIV
               : undefined,
           withAverageDeck: true,
         });
+        for (const cards of Object.values(deck.categories))
+          for (const c of cards) rowNames.add(c.name);
         deckViolations = [
           ...checkDeckInvariants(deck, {
             ...ctx,
@@ -1494,6 +1561,15 @@ describe.skipIf(!process.env.LIVE_GEN || WARM || !!EMIT_PATH)('deckGenerator LIV
         entry.dataSource = deck.dataSource ?? null;
       } catch (err) {
         entry.error = err instanceof Error ? `${err.message}\n${err.stack ?? ''}` : String(err);
+        // The summary links every finding to its dump: a build that threw gets
+        // one too, with the row and the error, so the link is never dead.
+        const dumpFile = join(OUT_DIR, `${slug}.json`);
+        if (!existsSync(dumpFile)) {
+          writeFileSync(
+            dumpFile,
+            JSON.stringify({ commander: spec.commanderName, spec, error: entry.error }, null, 2)
+          );
+        }
         console.error(`[deckGen-live] FAILED ${spec.commanderName} [${spec.variant}]:`, err);
       } finally {
         entry.generationSeconds = Math.round((Date.now() - t0) / 100) / 10;
@@ -1513,9 +1589,13 @@ describe.skipIf(!process.env.LIVE_GEN || WARM || !!EMIT_PATH)('deckGenerator LIV
         ].sort((a, b) => (a.level === b.level ? 0 : a.level === 'HARD' ? -1 : 1));
         entry.hard = hardViolations(violations).length;
         entry.soft = violations.length - entry.hard;
+        // fingerprint: the exact pin key (an `errors` one is coarse, since an
+        // error message carries URLs and names). key: the coarse key the
+        // matrix groups and diffs by, stable when live data moves the names.
         entry.violations = violations.map((v) => ({
           ...v,
-          fingerprint: findingKey(v),
+          fingerprint: v.check === 'errors' ? coarseFindingKey(v, rowNames) : findingKey(v),
+          key: coarseFindingKey(v, rowNames),
           baselining: BASELINING_CHECKS.has(v.check),
         }));
         entry.network = NETWORK.take();

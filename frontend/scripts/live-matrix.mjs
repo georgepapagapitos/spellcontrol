@@ -8,30 +8,36 @@
 // on every deck, and keeps the findings by fingerprint (check + detail with the
 // numbers blanked, __fixtures__/finding-key.ts).
 //
-//   node scripts/live-matrix.mjs plan   --out DIR [--fuzz-seed N] [--fuzz-rows N]
+//   node scripts/live-matrix.mjs plan   --out DIR [--fuzz-seed N] [--fuzz-rows N] [--shard-size 25]
 //   node scripts/live-matrix.mjs warm   --out DIR --cache DIR
-//   node scripts/live-matrix.mjs run    --out DIR [--cache DIR] [--replay] [--shard-size 25] [--max-shards N]
-//   node scripts/live-matrix.mjs report --out DIR [--previous findings.jsonl] [--max-degraded 0.1] [--shard-size 25]
+//   node scripts/live-matrix.mjs run    --out DIR [--cache DIR] [--replay] [--max-shards N]
+//   node scripts/live-matrix.mjs report --out DIR [--previous findings.jsonl] [--max-degraded 0.1]
 //
-// plan    writes DIR/spec.json, the concrete rows (once: a later plan or run
-//         reuses it, so a resumed run builds exactly what it planned).
+// plan    writes DIR/spec.json, the concrete rows the harness reads, and
+//         DIR/matrix.json, the shard size (once: a later plan, run or report
+//         reuses both, so a resumed run builds exactly what it planned and
+//         the report reads the shards the run wrote).
 // warm    fetches every EDHREC page and card each row reads by name into the
 //         HTTP cache (liveGenWarm.ts), one request at a time, so the builds
 //         read mostly from disk. Searches a build composes as it goes are
-//         recorded by the first build that asks.
-// run     builds the rows in shards of about --shard-size, ONE vitest process
-//         per shard and one build at a time. A shard whose summary.json exists
-//         is done and skipped, so rerunning the same command resumes.
+//         recorded by the first build that asks. Only an optimization: a slow
+//         or failed warm-up is logged and the builds fetch what it missed.
+// run     builds the rows in shards of about the shard size, ONE vitest
+//         process per shard and one build at a time. A shard whose summary.json
+//         holds every row it planned is done and skipped, so rerunning the
+//         same command resumes; a partial or corrupt summary is built again.
 //         --max-shards stops after that many new shards. --replay fails a row
 //         on any request the cache does not hold (LIVE_GEN_HTTP_CACHE_MODE).
 // report  writes DIR/findings.jsonl (one line per violation), DIR/matrix-summary.json
-//         and DIR/summary.md (fingerprints grouped by count with an example
-//         dump each, new ones against --previous), and exits by the verdict:
-//         0 pass, 1 a blocking HARD finding, 2 invalid (network fallbacks past
-//         --max-degraded), 3 incomplete. Give it the --shard-size the run
-//         used. A HARD finding blocks only when its check has left
-//         BASELINING_CHECKS and it came from a build whose data was complete;
-//         findings from a degraded build are listed, not counted.
+//         and DIR/summary.md (findings grouped by coarse key with an example
+//         dump each, new keys and checks against --previous), and exits by
+//         the verdict: 0 pass, 1 a blocking HARD finding, 2 invalid (network
+//         fallbacks past --max-degraded), 3 incomplete (a shard missing,
+//         partial or corrupt, or nothing planned or built). A HARD finding
+//         blocks only when its check has left BASELINING_CHECKS and it came
+//         from a build whose data was complete; findings from a degraded
+//         build are listed, not counted. A corrupt --previous file means
+//         nothing to compare with, not a failure.
 //
 // Never in PR CI: the live harness skips without LIVE_GEN, and this script is
 // run by the weekly workflow (.github/workflows/weekly-deckgen-matrix.yml) or
@@ -52,9 +58,12 @@ import {
   EXIT,
   findingsOf,
   formatMarkdown,
-  hardFingerprints,
+  parseJson,
+  previousRun,
+  shardComplete,
   shardCount,
   shardName,
+  shardRows,
   summarize,
 } from './live-matrix-lib.mjs';
 
@@ -99,12 +108,39 @@ function specPath(out) {
   return join(out, 'spec.json');
 }
 
+/** JSON from a file, or null when it is missing or corrupt. */
+function readJson(file) {
+  return existsSync(file) ? parseJson(readFileSync(file, 'utf8')) : null;
+}
+
+/** The planned rows and shard size, or null when there is no valid plan. */
+function readPlan(out) {
+  const rows = readJson(specPath(out));
+  const meta = readJson(join(out, 'matrix.json'));
+  if (!Array.isArray(rows) || !Number.isInteger(meta?.shardSize) || meta.shardSize < 1) return null;
+  return { rows, shardSize: meta.shardSize, shards: shardCount(rows.length, meta.shardSize) };
+}
+
 function plan(opts) {
+  const size = Number(opts['shard-size'] ?? 25);
+  if (!Number.isInteger(size) || size < 1)
+    throw new Error(`--shard-size must be a whole number above 0`);
   const out = resolve(opts.out);
   mkdirSync(out, { recursive: true });
   const file = specPath(out);
-  if (existsSync(file)) {
-    console.log(`plan: ${file} exists (${JSON.parse(readFileSync(file, 'utf8')).length} rows)`);
+  const meta = join(out, 'matrix.json');
+  const existing = readJson(file);
+  if (Array.isArray(existing)) {
+    if (!existsSync(meta)) {
+      writeFileSync(meta, JSON.stringify({ shardSize: size }));
+    }
+    const p = readPlan(out);
+    if (opts['shard-size'] && p && Number(opts['shard-size']) !== p.shardSize) {
+      throw new Error(
+        `plan: ${meta} says shard size ${p.shardSize}; a resumed run keeps it (got --shard-size ${opts['shard-size']})`
+      );
+    }
+    console.log(`plan: ${file} exists (${existing.length} rows, shard size ${p?.shardSize})`);
     return;
   }
   const r = harness(
@@ -116,10 +152,12 @@ function plan(opts) {
     },
     join(out, 'plan.log')
   );
-  if (r.status !== 0 || !existsSync(file)) {
+  const rows = readJson(file);
+  if (r.status !== 0 || !Array.isArray(rows) || rows.length === 0) {
     throw new Error(`plan failed (exit ${r.status}); see ${join(out, 'plan.log')}`);
   }
-  console.log(`plan: ${JSON.parse(readFileSync(file, 'utf8')).length} rows in ${file}`);
+  writeFileSync(meta, JSON.stringify({ shardSize: size }));
+  console.log(`plan: ${rows.length} rows in ${file}`);
 }
 
 function warm(opts) {
@@ -137,28 +175,30 @@ function warm(opts) {
     },
     join(out, 'warm.log')
   );
-  const file = join(dir, 'warm.json');
-  const rows = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : [];
+  const warmed = readJson(join(dir, 'warm.json'));
+  const rows = Array.isArray(warmed) ? warmed : [];
   const total = (k) => rows.reduce((n, x) => n + (x[k] ?? 0), 0);
   console.log(
     `warm: exit ${r.status}, ${r.minutes} min, ${rows.length} rows, ${total('pages')} pages ` +
       `(${total('pageFailures')} failed), ${total('cards')} cards, ` +
-      `${rows.filter((x) => x.error).length} rows threw`
+      `${rows.filter((x) => x.error).length} rows threw or gave up`
   );
-  if (r.status !== 0) throw new Error(`warm failed; see ${join(out, 'warm.log')}`);
+  // An optimization only: the builds fetch whatever the warm-up missed.
+  if (r.status !== 0) {
+    console.log(`warm: did not finish cleanly; the builds go on (see ${join(out, 'warm.log')})`);
+  }
 }
 
 function run(opts) {
   plan(opts);
   const out = resolve(opts.out);
-  const rows = JSON.parse(readFileSync(specPath(out), 'utf8')).length;
-  const n = shardCount(rows, Number(opts['shard-size'] ?? 25));
+  const { rows, shards: n } = readPlan(out);
   const max = opts['max-shards'] ? Number(opts['max-shards']) : Infinity;
   let ran = 0;
   for (let k = 0; k < n; k++) {
     const name = shardName(k, n);
     const dir = join(out, name);
-    if (existsSync(join(dir, 'summary.json'))) {
+    if (shardComplete(readJson(join(dir, 'summary.json')), shardRows(rows, k, n))) {
       console.log(`${name}: done, skipped`);
       continue;
     }
@@ -178,30 +218,33 @@ function run(opts) {
       join(out, `${name}.log`)
     );
     ran++;
-    const done = existsSync(join(dir, 'summary.json'));
+    const done = shardComplete(readJson(join(dir, 'summary.json')), shardRows(rows, k, n));
     console.log(
-      `${name}: exit ${r.status}, ${r.minutes} min, ${done ? 'summary written' : 'NO summary (rerun resumes it)'}`
+      `${name}: exit ${r.status}, ${r.minutes} min, ${done ? 'every row built' : 'NOT complete (rerun resumes it)'}`
     );
   }
 }
 
 function report(opts) {
   const out = resolve(opts.out);
-  const planned = existsSync(specPath(out))
-    ? JSON.parse(readFileSync(specPath(out), 'utf8')).length
-    : undefined;
-  const n = planned !== undefined ? shardCount(planned, Number(opts['shard-size'] ?? 25)) : 0;
+  // No valid plan: nothing planned, so the verdict is incomplete, not pass.
+  const p = readPlan(out);
+  const planned = p ? p.rows.length : 0;
   const shards = [];
-  for (let k = 0; k < n; k++) {
-    const file = join(out, shardName(k, n), 'summary.json');
-    if (existsSync(file)) {
-      shards.push({ shard: shardName(k, n), entries: JSON.parse(readFileSync(file, 'utf8')) });
-    }
+  for (let k = 0; k < (p?.shards ?? 0); k++) {
+    const name = shardName(k, p.shards);
+    const entries = readJson(join(out, name, 'summary.json'));
+    // A corrupt summary counts as missing: its rows read as not built.
+    if (Array.isArray(entries)) shards.push({ shard: name, entries });
+    else if (existsSync(join(out, name, 'summary.json')))
+      console.log(`report: ${name}/summary.json is not valid JSON; its rows count as not built`);
   }
-  const previous =
-    opts.previous && existsSync(resolve(opts.previous))
-      ? hardFingerprints(readFileSync(resolve(opts.previous), 'utf8'))
-      : null;
+  let previous = null;
+  if (opts.previous && existsSync(resolve(opts.previous))) {
+    previous = previousRun(readFileSync(resolve(opts.previous), 'utf8'));
+    if (!previous)
+      console.log(`report: ${opts.previous} is not a findings file; nothing to compare with`);
+  }
   const summary = summarize(shards, {
     planned,
     previous,
@@ -217,6 +260,7 @@ function report(opts) {
   const md = formatMarkdown(summary);
   writeFileSync(join(out, 'summary.md'), md);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `verdict=${summary.verdict}\n`);
   console.log(md);
   process.exitCode = EXIT[summary.verdict];
 }
@@ -227,7 +271,7 @@ const opts = args(process.argv.slice(3));
 if (!opts.out || !COMMANDS[cmd]) {
   console.error(
     'usage: live-matrix.mjs plan|warm|run|report --out DIR [--cache DIR] [--replay] ' +
-      '[--shard-size 25] [--max-shards N] [--fuzz-seed N] [--fuzz-rows N] ' +
+      '[--shard-size 25 (plan)] [--max-shards N] [--fuzz-seed N] [--fuzz-rows N] ' +
       '[--previous findings.jsonl] [--max-degraded 0.1]'
   );
   process.exit(2);

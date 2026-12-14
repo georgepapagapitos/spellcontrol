@@ -4,10 +4,13 @@ import {
   cell,
   findingsOf,
   formatMarkdown,
-  hardFingerprints,
   isDegraded,
+  parseJson,
+  previousRun,
+  shardComplete,
   shardCount,
   shardName,
+  shardRows,
   summarize,
 } from './live-matrix-lib.mjs';
 
@@ -37,6 +40,22 @@ describe('shards', () => {
     expect(shardCount(0, 25)).toBe(1);
     expect(shardName(0, 4)).toBe('shard-01-of-04');
   });
+
+  it('calls a shard done only when its summary holds every row it planned', () => {
+    const spec = ['a', 'b', 'c', 'd', 'e'].map((variant) => ({ commanderName: 'K', variant }));
+    const rows = shardRows(spec, 1, 2);
+    expect(rows.map((r) => r.variant)).toEqual(['b', 'd']);
+    const built = (vs) => vs.map((variant) => ({ commander: 'K', variant }));
+    expect(shardComplete(built(['b', 'd']), rows)).toBe(true);
+    expect(shardComplete(built(['b']), rows)).toBe(false);
+    expect(shardComplete(null, rows)).toBe(false);
+    expect(shardComplete({ not: 'an array' }, rows)).toBe(false);
+  });
+
+  it('reads a corrupt file as nothing, never a throw', () => {
+    expect(parseJson('[{"a":1}')).toBeNull();
+    expect(parseJson('[1]')).toEqual([1]);
+  });
 });
 
 describe('summarize', () => {
@@ -58,7 +77,8 @@ describe('summarize', () => {
     );
     expect(s.verdict).toBe('pass');
     expect(s.fingerprints[0]).toMatchObject({
-      fingerprint: 'budget-band: over by N',
+      key: 'budget-band: over by N',
+      fingerprints: ['budget-band: over by N'],
       count: 2,
       decks: 2,
       blocking: false,
@@ -71,9 +91,10 @@ describe('summarize', () => {
   });
 
   it('fails on a HARD finding outside BASELINING_CHECKS from a complete build', () => {
-    const s = summarize([
-      { shard: 's', entries: [entry('a', [v('banned', 'Sol Ring is banned')])] },
-    ]);
+    const s = summarize(
+      [{ shard: 's', entries: [entry('a', [v('banned', 'Sol Ring is banned')])] }],
+      { planned: 1 }
+    );
     expect(s.verdict).toBe('fail');
     expect(EXIT[s.verdict]).toBe(1);
     expect(s.blocking).toEqual(['banned: Sol Ring is banned']);
@@ -86,7 +107,10 @@ describe('summarize', () => {
     expect(isDegraded(degraded)).toBe(true);
     expect(isDegraded(entry('b', [], { scryfall: { gaveUp: 2 } }))).toBe(true);
     const clean = Array.from({ length: 9 }, (_, i) => entry(`c${i}`, []));
+    expect(isDegraded(entry('e', [], { dataSource: 'scryfall' }))).toBe(true);
+    expect(isDegraded(entry('f', [], { dataSource: 'paupercommander' }))).toBe(false);
     const ok = summarize([{ shard: 's', entries: [degraded, ...clean] }], {
+      planned: 10,
       maxDegradedShare: 0.1,
     });
     expect(ok.verdict).toBe('pass');
@@ -104,23 +128,88 @@ describe('summarize', () => {
     );
   });
 
-  it('lists the HARD fingerprints the previous run did not have, and the ones that went away', () => {
-    const previous = hardFingerprints(
+  it('is incomplete, never a pass, when nothing was planned or built', () => {
+    expect(summarize([], { planned: 0 }).verdict).toBe('incomplete');
+    expect(summarize([], {}).verdict).toBe('incomplete');
+    expect(summarize([], { planned: 4 }).verdict).toBe('incomplete');
+    expect(EXIT.incomplete).toBe(3);
+  });
+
+  it('groups findings by coarse key, keeping the exact fingerprints under it', () => {
+    const s = summarize(
       [
-        JSON.stringify({ level: 'HARD', fingerprint: 'banned: old' }),
-        JSON.stringify({ level: 'SOFT', fingerprint: 'curve: soft' }),
+        {
+          shard: 's',
+          entries: [
+            entry('a', [v('banned', 'Island is banned', { key: 'banned: <card> is banned' })]),
+            entry('b', [v('banned', 'Forest is banned', { key: 'banned: <card> is banned' })]),
+          ],
+        },
+      ],
+      { planned: 2 }
+    );
+    expect(s.fingerprints).toHaveLength(1);
+    expect(s.fingerprints[0]).toMatchObject({
+      key: 'banned: <card> is banned',
+      count: 2,
+      fingerprints: ['banned: Forest is banned', 'banned: Island is banned'],
+    });
+    expect(s.blocking).toEqual(['banned: <card> is banned']);
+  });
+
+  it('counts the rows whose pairwise pair is covered only in name', () => {
+    const s = summarize(
+      [
+        {
+          shard: 's',
+          entries: [
+            entry('a', [], {
+              matrixRow: 'mono brawl partner=pair (nominal: no brawl pair, single commander)',
+            }),
+            entry('b', [], {
+              matrixRow: 'mono paupercommander themes=1 (nominal: PDH reads no EDHREC theme page)',
+            }),
+            entry('c', [], { matrixRow: 'mono commander' }),
+          ],
+        },
+      ],
+      { planned: 3 }
+    );
+    expect(s.nominal).toEqual({ singleCommander: 1, pdhThemes: 1 });
+    expect(formatMarkdown(s)).toContain('Nominal coverage: 1 pair rows');
+  });
+
+  it('lists the HARD keys and the checks the previous run did not have, and the keys that went away', () => {
+    const previous = previousRun(
+      [
+        JSON.stringify({ level: 'HARD', check: 'banned', fingerprint: 'banned: old' }),
+        JSON.stringify({ level: 'HARD', check: 'banned', fingerprint: 'banned: kept' }),
+        JSON.stringify({ level: 'SOFT', check: 'curve', fingerprint: 'curve: soft' }),
         '',
       ].join('\n')
     );
     const s = summarize(
-      [{ shard: 's', entries: [entry('a', [v('banned', 'new'), v('banned', 'kept')])] }],
-      { previous: new Set([...previous, 'banned: kept']) }
+      [
+        {
+          shard: 's',
+          entries: [entry('a', [v('banned', 'new'), v('banned', 'kept'), v('count', 'short')])],
+        },
+      ],
+      { planned: 1, previous }
     );
-    expect(s.newFingerprints).toEqual(['banned: new']);
+    expect(s.newFingerprints).toEqual(['banned: new', 'count: short']);
     expect(s.goneFingerprints).toEqual(['banned: old']);
+    expect(s.newChecks).toEqual(['count']);
     const md = formatMarkdown(s);
-    expect(md).toContain('New HARD fingerprints since the previous run (1)');
-    expect(md).toContain('| HARD | 1 | 1 | yes | banned: new | s/a.json |');
+    expect(md).toContain('New HARD findings since the previous run (2)');
+    expect(md).toContain('New checks since the previous run: count.');
+    expect(md).toContain('| HARD | 1 | 1 | 1 | yes | banned: new | s/a.json |');
+  });
+
+  it('reads a corrupt previous findings file as nothing to compare with', () => {
+    expect(previousRun('{"level":"HARD"')).toBeNull();
+    expect(previousRun('{"no":"check"}')).toBeNull();
+    expect(previousRun('')).toEqual({ keys: new Set(), checks: new Set() });
   });
 });
 

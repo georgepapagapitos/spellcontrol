@@ -8,6 +8,7 @@ import {
   liveMatrixSpecs,
 } from './liveStressMatrix';
 import { DEFAULT_ROW, coveringArray } from './__fixtures__/pairwise-settings';
+import { coarseFindingKey, findingKey } from './__fixtures__/finding-key';
 
 const SPECS = liveMatrixSpecs(7, 10);
 
@@ -22,6 +23,7 @@ describe('liveMatrixSpecs', () => {
   it('gives every row a commander with a known identity, and a pair only in Commander', () => {
     for (const s of SPECS) {
       expect(IDENTITY[s.commanderName], s.commanderName).toBeDefined();
+      expect(s.expectedIdentity).toBe(IDENTITY[s.commanderName]);
       if (s.partnerName) expect(s.overrides.mtgFormat).toBe('commander');
     }
   });
@@ -38,7 +40,7 @@ describe('liveMatrixSpecs', () => {
   it('builds a Brawl or PDH pair row as the single commander, and says so', () => {
     const spec = liveMatrixSpec({ ...DEFAULT_ROW, format: 'brawl', partner: 'pair' }, 0, 'x');
     expect(spec.partnerName).toBeUndefined();
-    expect(spec.matrixRow).toContain('no brawl pair');
+    expect(spec.matrixRow).toContain('nominal: no brawl pair');
     expect(spec.overrides.deckFormat).toBe(60);
   });
 
@@ -76,6 +78,45 @@ describe('liveMatrixSpecs', () => {
     expect(skip.collection).toBeUndefined();
     // Default lands leave the count to the harness (the commander's EDHREC average).
     expect(liveMatrixSpec(DEFAULT_ROW, 0, 'x').overrides.landCount).toBeUndefined();
+  });
+});
+
+describe('nominal coverage', () => {
+  it('marks a PDH row with themes, since PDH reads no EDHREC theme page', () => {
+    const pdh = liveMatrixSpec({ ...DEFAULT_ROW, format: 'paupercommander', themes: '1' }, 0, 'x');
+    expect(pdh.matrixRow).toContain('nominal: PDH reads no EDHREC theme page');
+    const none = liveMatrixSpec({ ...DEFAULT_ROW, format: 'paupercommander', themes: '0' }, 0, 'x');
+    expect(none.matrixRow).not.toContain('nominal');
+  });
+});
+
+describe('coarseFindingKey', () => {
+  it('blanks card names, URLs and quoted text, so moving live data keeps one key', () => {
+    const banned = (card: string) => ({
+      level: 'HARD' as const,
+      check: 'banned' as const,
+      detail: `${card} is banned (34x in deck)`,
+    });
+    expect(coarseFindingKey(banned('Island'), ['Island'])).toBe(
+      coarseFindingKey(banned('Forest'), ['Forest'])
+    );
+    expect(coarseFindingKey(banned('Island'), ['Island'])).toBe(
+      'banned: <card> is banned (Nx in deck)'
+    );
+    expect(findingKey(banned('Island'))).toBe('banned: Island is banned (Nx in deck)');
+    const err = {
+      level: 'HARD' as const,
+      check: 'errors' as const,
+      detail:
+        'replay cache miss: https://api.scryfall.com/cards/named?exact=Sol+Ring\n    at stack',
+    };
+    expect(coarseFindingKey(err)).toBe('errors: replay cache miss: <url>');
+    expect(
+      coarseFindingKey(
+        { ...err, detail: 'getCardByName returned nothing for "Rishkar, Peema Renegade"' },
+        []
+      )
+    ).toBe('errors: getCardByName returned nothing for "<name>"');
   });
 });
 

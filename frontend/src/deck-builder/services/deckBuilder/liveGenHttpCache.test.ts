@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ReplayMisses, httpCacheMode } from './liveGenHttpCache';
+import { ReplayMisses, cacheable, httpCacheMode } from './liveGenHttpCache';
 
 describe('LIVE_GEN_HTTP_CACHE_MODE', () => {
   it('records by default and replays only when asked', () => {
@@ -31,5 +31,15 @@ describe('ReplayMisses', () => {
       },
     ]);
     expect(misses.take()).toEqual([]);
+  });
+});
+
+describe('cacheable', () => {
+  it('keeps JSON data and definitive misses, never HTML or weather', () => {
+    expect(cacheable('ok', 'application/json; charset=utf-8')).toBe(true);
+    expect(cacheable('ok', 'text/html')).toBe(false);
+    expect(cacheable('ok', null)).toBe(false);
+    expect(cacheable('definitive', 'application/xml')).toBe(true);
+    expect(cacheable('failure', 'application/json')).toBe(false);
   });
 });

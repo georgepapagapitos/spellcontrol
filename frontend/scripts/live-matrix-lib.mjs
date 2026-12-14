@@ -15,13 +15,51 @@ export function shardName(k, n) {
 }
 
 /**
- * A build that ran on incomplete data: a URL still failing at the row's end
- * (liveGenNetwork.ts), or Scryfall requests the client gave up on. Its
- * findings are listed but kept out of the verdict.
+ * A build that ran on incomplete data: a request still failing at the row's
+ * end (liveGenNetwork.ts), Scryfall requests the client gave up on, or a deck
+ * built with no EDHREC data at all (dataSource 'scryfall', which no matrix row
+ * asks for: PDH reports 'paupercommander'). Its findings are listed but kept
+ * out of the verdict. A theme row that fell back to the base page is not
+ * counted: Brawl has no theme pages, so that fallback is the product, every week.
  */
 export function isDegraded(entry) {
-  return (entry.network?.failures?.length ?? 0) > 0 || (entry.scryfall?.gaveUp ?? 0) > 0;
+  return (
+    (entry.network?.failures?.length ?? 0) > 0 ||
+    (entry.scryfall?.gaveUp ?? 0) > 0 ||
+    entry.dataSource === 'scryfall'
+  );
 }
+
+/** The spec rows shard k of n builds (the harness keeps index ≡ k mod n). */
+export function shardRows(spec, k, n) {
+  return spec.filter((_, i) => i % n === k);
+}
+
+/** A row's identity in a spec and in a summary: commander and variant. */
+const rowId = (commander, variant) => `${commander}\u0000${variant}`;
+
+/**
+ * Whether a shard's summary covers every row the shard planned. A summary
+ * missing a row (a crashed process, an edited spec) is not done, so a resumed
+ * run builds the shard again.
+ */
+export function shardComplete(entries, rows) {
+  if (!Array.isArray(entries)) return false;
+  const built = new Set(entries.map((e) => rowId(e.commander, e.variant)));
+  return rows.every((r) => built.has(rowId(r.commanderName, r.variant)));
+}
+
+/** JSON from text, or null when it is not JSON (a truncated or corrupt file). */
+export function parseJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+/** A finding's grouping key: the coarse key, or the fingerprint on older runs. */
+const keyOf = (f) => f.key ?? f.fingerprint;
 
 /** One finding per violation of every build, in shard and row order. */
 export function findingsOf(shards) {
@@ -31,6 +69,7 @@ export function findingsOf(shards) {
       for (const v of e.violations ?? []) {
         out.push({
           fingerprint: v.fingerprint,
+          key: v.key ?? v.fingerprint,
           level: v.level,
           check: v.check,
           detail: v.detail,
@@ -49,15 +88,22 @@ export function findingsOf(shards) {
   return out;
 }
 
-/** The HARD fingerprints of an earlier run's findings.jsonl text. */
-export function hardFingerprints(jsonl) {
-  const out = new Set();
+/**
+ * An earlier run's findings.jsonl as what this run diffs against: its HARD
+ * keys and every check it reported. Null when the text is not findings (a
+ * corrupt or truncated artifact): the run then has nothing to compare with.
+ */
+export function previousRun(jsonl) {
+  const keys = new Set();
+  const checks = new Set();
   for (const line of jsonl.split('\n')) {
     if (!line.trim()) continue;
-    const f = JSON.parse(line);
-    if (f.level === 'HARD') out.add(f.fingerprint);
+    const f = parseJson(line);
+    if (!f || typeof f !== 'object' || !f.check) return null;
+    checks.add(f.check);
+    if (f.level === 'HARD') keys.add(keyOf(f));
   }
-  return out;
+  return { keys, checks };
 }
 
 /**
@@ -78,8 +124,11 @@ export function summarize(shards, opts = {}) {
   const sum = (f) => entries.reduce((n, e) => n + (f(e) ?? 0), 0);
   const groups = new Map();
   for (const f of findings) {
-    const g = groups.get(f.fingerprint) ?? {
+    const id = `${f.level} ${keyOf(f)}`;
+    const g = groups.get(id) ?? {
+      key: keyOf(f),
       fingerprint: f.fingerprint,
+      fingerprints: new Set(),
       level: f.level,
       check: f.check,
       baselining: f.baselining,
@@ -90,12 +139,13 @@ export function summarize(shards, opts = {}) {
     };
     g.count++;
     g.decks.add(f.slug);
+    g.fingerprints.add(f.fingerprint);
     if (!f.degraded) g.completeCount++;
-    groups.set(f.fingerprint, g);
+    groups.set(id, g);
   }
   const byLevel = (a, b) =>
     a.level === b.level
-      ? b.count - a.count || (a.fingerprint < b.fingerprint ? -1 : 1)
+      ? b.count - a.count || (a.key < b.key ? -1 : 1)
       : a.level === 'HARD'
         ? -1
         : 1;
@@ -103,8 +153,9 @@ export function summarize(shards, opts = {}) {
     .map((g) => ({
       ...g,
       decks: g.decks.size,
+      fingerprints: [...g.fingerprints].sort(),
       blocking: g.level === 'HARD' && !g.baselining && g.completeCount > 0,
-      new: previous ? g.level === 'HARD' && !previous.has(g.fingerprint) : null,
+      new: previous ? g.level === 'HARD' && !previous.keys.has(g.key) : null,
     }))
     .sort(byLevel);
   const checks = {};
@@ -120,14 +171,16 @@ export function summarize(shards, opts = {}) {
   }
   const blocking = fingerprints.filter((g) => g.blocking);
   const degradedShare = builds > 0 ? degraded.length / builds : 0;
+  // A run that planned nothing or built nothing measured nothing: never a pass.
   const verdict =
     builds > 0 && degradedShare > maxDegradedShare
       ? 'invalid'
-      : planned !== undefined && builds < planned
+      : !planned || builds === 0 || builds < planned
         ? 'incomplete'
         : blocking.length > 0
           ? 'fail'
           : 'pass';
+  const hardKeys = new Set(fingerprints.filter((g) => g.level === 'HARD').map((g) => g.key));
   return {
     verdict,
     planned: planned ?? null,
@@ -149,9 +202,20 @@ export function summarize(shards, opts = {}) {
     checks,
     hardFindings: findings.filter((f) => f.level === 'HARD').length,
     softFindings: findings.filter((f) => f.level !== 'HARD').length,
-    blocking: blocking.map((g) => g.fingerprint),
-    newFingerprints: previous ? fingerprints.filter((g) => g.new).map((g) => g.fingerprint) : null,
-    goneFingerprints: previous ? [...previous].filter((fp) => !groups.has(fp)).sort() : null,
+    blocking: blocking.map((g) => g.key),
+    newFingerprints: previous ? fingerprints.filter((g) => g.new).map((g) => g.key) : null,
+    goneFingerprints: previous ? [...previous.keys].filter((k) => !hardKeys.has(k)).sort() : null,
+    newChecks: previous
+      ? Object.keys(checks)
+          .filter((c) => !previous.checks.has(c))
+          .sort()
+      : null,
+    // Rows whose pairwise pair is covered only in name (liveStressMatrix.ts):
+    // a Brawl or PDH pair row builds one commander, a PDH row's themes reach no page.
+    nominal: {
+      singleCommander: entries.filter((e) => /nominal: no \w+ pair/.test(e.matrixRow ?? '')).length,
+      pdhThemes: entries.filter((e) => /nominal: PDH/.test(e.matrixRow ?? '')).length,
+    },
     fingerprints,
   };
 }
@@ -173,15 +237,18 @@ export function formatMarkdown(s) {
     `Data sources: ${Object.entries(s.dataSources)
       .map(([k, v]) => `${k} ${v}`)
       .join(', ')}.`,
-    `Findings: ${s.hardFindings} HARD, ${s.softFindings} SOFT; ${s.blocking.length} blocking fingerprints.`,
+    `Findings: ${s.hardFindings} HARD, ${s.softFindings} SOFT; ${s.blocking.length} blocking keys.`,
+    `Nominal coverage: ${s.nominal.singleCommander} pair rows built one commander (Brawl and PDH have no pairs), ` +
+      `${s.nominal.pdhThemes} PDH rows asked for themes no EDHREC page serves. Those pairwise pairs are not really exercised.`,
     '',
   ];
   if (s.newFingerprints) {
     lines.push(
-      `## New HARD fingerprints since the previous run (${s.newFingerprints.length})`,
+      `## New HARD findings since the previous run (${s.newFingerprints.length})`,
       '',
       ...(s.newFingerprints.length ? s.newFingerprints.map((f) => `- ${cell(f)}`) : ['None.']),
       '',
+      `New checks since the previous run: ${s.newChecks.length ? s.newChecks.map(cell).join(', ') : 'none'}.`,
       `Gone since the previous run: ${s.goneFingerprints.length}.`,
       ''
     );
@@ -189,13 +256,15 @@ export function formatMarkdown(s) {
     lines.push('No previous run to compare with.', '');
   }
   lines.push(
-    '## Fingerprints',
+    '## Findings by key',
     '',
-    '| Level | Count | Decks | Blocking | Fingerprint | Example |',
-    '| --- | --- | --- | --- | --- | --- |',
+    'A key is the finding with numbers, card names, URLs and quoted text blanked; Variants counts the exact pin keys (fingerprints) under it, listed in matrix-summary.json.',
+    '',
+    '| Level | Count | Decks | Variants | Blocking | Key | Example |',
+    '| --- | --- | --- | --- | --- | --- | --- |',
     ...s.fingerprints.map(
       (g) =>
-        `| ${g.level}${g.baselining ? ' (baselining)' : ''} | ${g.count} | ${g.decks} | ${g.blocking ? 'yes' : ''} | ${cell(g.fingerprint)} | ${cell(g.example.dump)} |`
+        `| ${g.level}${g.baselining ? ' (baselining)' : ''} | ${g.count} | ${g.decks} | ${g.fingerprints.length} | ${g.blocking ? 'yes' : ''} | ${cell(g.key)} | ${cell(g.example.dump)} |`
     ),
     ''
   );

@@ -13,7 +13,9 @@
 //   partner    a real pair (Partner, Partner with, a Background, a Doctor and
 //              companion). No colorless pair exists, so a colorless pair row
 //              builds the Doctor pair. Brawl and PDH rows have no pair to give,
-//              so they build the single commander and say so in `matrixRow`.
+//              so they build the single commander and say so in `matrixRow`
+//              ("nominal: ..."), as a PDH row with themes does: those pairwise
+//              pairs are covered in name only, and the run's summary counts them.
 //   themes     the commander's top EDHREC themes (measured 2026-12-14).
 //   cards      must-includes, bans, locks, seeds and the temporary lists are
 //              real staples: colorless ones every identity can play, one per
@@ -43,6 +45,8 @@ export interface LiveMatrixSpec {
   excludeOwned?: boolean;
   /** 'available': this many free copies of every owned card. */
   availableCopies?: number;
+  /** IDENTITY's entry, which the live harness checks against Scryfall. */
+  expectedIdentity: string;
 }
 
 interface Commander {
@@ -183,7 +187,13 @@ const PDH_POOL: Record<Row['commander'], Commander[]> = {
   colorless: [{ name: 'Palladium Myr', themes: [t.artifacts, t.ramp] }],
 };
 
-/** Each pool's color identity, for the card lists below. */
+/**
+ * Each commander's color identity (a pair's: both cards together), for the
+ * card lists below. Checked against Scryfall on 2026-12-14, and on every live
+ * run: each row carries it as `expectedIdentity`, and the harness fails a row
+ * whose real identity differs, since a wrong entry would pick an "off-color"
+ * card the deck may legally play.
+ */
 export const IDENTITY: Record<string, string> = {
   'Krenko, Mob Boss': 'R',
   'Talrand, Sky Summoner': 'U',
@@ -202,7 +212,7 @@ export const IDENTITY: Record<string, string> = {
   'Wilson, Refined Grizzly': 'G',
   'Thrasios, Triton Hero': 'WUBG',
   'Pir, Imaginative Rascal': 'GU',
-  'The Tenth Doctor': 'RW',
+  'The Tenth Doctor': 'WUR', // with Rose Tyler (W): the Doctor is UR
   'Murmuring Mystic': 'U',
   'Palladium Myr': '',
   'Syr Konrad, the Grim': 'B',
@@ -296,7 +306,7 @@ function pickCommander(row: Row, slot: number): { commander: Commander; note: st
   if (row.format === 'commander') return { commander: list[slot % list.length], note: '' };
   return {
     commander: list[slot % list.length],
-    note: row.partner === 'pair' ? ` (no ${row.format} pair: single commander)` : '',
+    note: row.partner === 'pair' ? ` (nominal: no ${row.format} pair, single commander)` : '',
   };
 }
 
@@ -373,7 +383,15 @@ export function liveMatrixSpec(
     commanderName: commander.name,
     ...(commander.partner ? { partnerName: commander.partner } : {}),
     variant: `${prefix}${String(index).padStart(2, '0')}`,
-    matrixRow: `${rowName(row)}${note}`,
+    // PDH builds from a Scryfall pool (dataSource paupercommander): EDHREC has
+    // no PDH data, so a PDH row's themes reach no theme page. The pair is
+    // covered only nominally, and the summary says how many rows that is.
+    matrixRow: `${rowName(row)}${note}${
+      row.format === 'paupercommander' && row.themes !== '0'
+        ? ' (nominal: PDH reads no EDHREC theme page)'
+        : ''
+    }`,
+    expectedIdentity: IDENTITY[commander.name],
     overrides,
     themes: commander.themes.slice(0, Number(row.themes)),
     ...(owned ? { collection: true } : {}),
