@@ -1,0 +1,185 @@
+# Weekly deck generation stress matrix (E1141, slice 2).
+#
+# The nightly (nightly-deckgen.yml) builds a hand-picked 100-row panel. This
+# builds the pairwise covering array over the generator's 28 setting domains
+# plus a seeded fuzz tail, about 100 rows, against real commanders (mono to five
+# colors, partner pairs, colorless, Brawl and PDH) and live EDHREC/Scryfall
+# data, and runs every check deckInvariants.ts has on every deck. The rows and
+# their mapping to real cards are in
+# frontend/src/deck-builder/services/deckBuilder/liveStressMatrix.ts; the
+# runner is frontend/scripts/live-matrix.mjs.
+#
+# Unlike the nightly, this run caches HTTP on purpose: the matrix measures how
+# the generator handles its settings, not upstream drift, which the nightly's
+# schema canary owns. The warm-up fetches every page and card the rows read by
+# name, one request at a time, so the builds read mostly from disk and a
+# rate-limit burst cannot starve a build into a fallback pile. The cache is
+# kept per ISO week, so each run starts from that week's data.
+#
+# Verdict (live-matrix.mjs report): it fails on a HARD finding whose check has
+# left BASELINING_CHECKS (deckGenerator.live.test.ts), from a build whose data
+# was complete. A build that ended with a URL still failing, or Scryfall
+# requests given up on, is a network fallback: its findings are listed and
+# never fail the run. More than 10% of builds falling back means the run did
+# not measure the generator, and it fails as invalid instead (exit 2).
+#
+# Not a required check. A red run is a board row: the summary lists every
+# fingerprint with an example dump, and the HARD fingerprints that are new
+# since the previous run's artifact; the `notify` job keeps one
+# `weekly-deckgen-matrix` issue open while the run is red.
+#
+# Sizing, measured on a dev Mac on 2026-12-14 (94 rows, 4 shards, one build at
+# a time): the warm-up read 410 pages and 29,186 card names in 5 minutes; a
+# cold shard of 24 builds took 12 to 24 minutes, most of the difference being
+# Scryfall's 60-second 429 cooldowns on searches the warm-up cannot reach; the
+# same shard replayed from the cache took 10 minutes. About an hour in all on a
+# cold cache, so timeout-minutes leaves room for a slow runner.
+name: Weekly deck generation matrix
+
+on:
+  schedule:
+    - cron: '23 4 * * 0' # Sundays, 04:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly-deckgen-matrix
+  cancel-in-progress: true
+
+jobs:
+  matrix:
+    name: Live stress matrix
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    permissions:
+      contents: read
+      actions: read
+    env:
+      OUT: ${{ runner.temp }}/matrix
+      CACHE: ${{ github.workspace }}/.deckgen-http-cache
+    # NODE_ENV=production is set by live-matrix.mjs for the harness only: at
+    # job level it would reach build-shared's and the frontend's `npm ci`, which
+    # then skip devDependencies (see nightly-deckgen.yml).
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build shared packages
+        uses: ./.github/actions/build-shared
+
+      - name: Install
+        run: npm ci --prefix frontend --no-audit --no-fund
+
+      - name: ISO week
+        id: week
+        run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore this week's HTTP cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .deckgen-http-cache
+          key: deckgen-matrix-http-${{ steps.week.outputs.week }}
+          restore-keys: |
+            deckgen-matrix-http-${{ steps.week.outputs.week }}-
+
+      # The previous run's findings, for the "new since last run" list. Absent
+      # on the first run, or when that artifact has expired: the summary says so.
+      - name: Download the previous run's findings
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/previous"
+          prev=$(gh run list --workflow weekly-deckgen-matrix.yml --status completed --limit 10 \
+            --json databaseId --jq "[.[] | select(.databaseId != ${{ github.run_id }})][0].databaseId // empty")
+          if [ -n "$prev" ] && gh run download "$prev" --name "deckgen-matrix-$prev" --dir "$RUNNER_TEMP/previous" 2>download.err; then
+            echo "previous run: $prev"
+          else
+            echo "::notice::no previous findings to compare with: $(head -c 300 download.err 2>/dev/null)"
+          fi
+
+      - name: Warm the HTTP cache
+        working-directory: frontend
+        run: node scripts/live-matrix.mjs warm --out "$OUT" --cache "$CACHE"
+
+      - name: Build the matrix
+        working-directory: frontend
+        run: node scripts/live-matrix.mjs run --out "$OUT" --cache "$CACHE"
+
+      - name: Save this week's HTTP cache
+        if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .deckgen-http-cache
+          key: deckgen-matrix-http-${{ steps.week.outputs.week }}-${{ github.run_id }}
+
+      # Runs after a failed build step too, so a crashed shard reads as
+      # "incomplete" in the summary instead of leaving none.
+      - name: Report
+        if: always() && steps.week.outcome == 'success'
+        working-directory: frontend
+        run: |
+          prev=$(find "$RUNNER_TEMP/previous" -name findings.jsonl | head -1)
+          node scripts/live-matrix.mjs report --out "$OUT" --max-degraded 0.1 ${prev:+--previous "$prev"}
+
+      - name: Upload findings and dumps
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deckgen-matrix-${{ github.run_id }}
+          path: ${{ runner.temp }}/matrix
+          if-no-files-found: warn
+          retention-days: 30
+
+  # One open issue while the matrix is red, a comment per red run, closed by the
+  # next green one (the nightly journey's pattern).
+  notify:
+    name: Track the result in an issue
+    needs: matrix
+    if: ${{ always() && needs.matrix.result != 'cancelled' && needs.matrix.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      LABEL: weekly-deckgen-matrix
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      RESULT: ${{ needs.matrix.result }}
+    steps:
+      - name: Open, update or close the tracking issue
+        run: |
+          gh label create "$LABEL" --color D93F0B --description 'Weekly deck generation matrix is red' 2>/dev/null || true
+          open=$(gh issue list --label "$LABEL" --state open --json number --jq '.[0].number // empty')
+          if [ "$RESULT" = "success" ]; then
+            if [ -n "$open" ]; then
+              gh issue close "$open" --comment "Green again: $RUN_URL"
+            fi
+            exit 0
+          fi
+          # summary.md from this run's artifact: the verdict, the new HARD
+          # fingerprints and the grouped table. Printable characters only, no
+          # backticks or @, so finding text cannot break the fence or mention anyone.
+          summary=""
+          if gh run download "${{ github.run_id }}" --name "deckgen-matrix-${{ github.run_id }}" --dir out 2>download.err; then
+            summary=$(find out -name summary.md | head -1 | xargs cat | tr -cd '[:print:]\n' | tr -d '`@' | head -60 | cut -c1-300)
+          else
+            echo "::warning::could not download the matrix artifact: $(head -c 300 download.err)"
+          fi
+          printf 'Weekly deck generation matrix %s.\n\nRun: %s\n\n```\n%s\n```\n\nfindings.jsonl, matrix-summary.json and every deck dump are in the run'"'"'s `deckgen-matrix-*` artifact.\n' \
+            "$RESULT" "$RUN_URL" "${summary:-no summary in the artifact; open the run}" > body.md
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body-file body.md
+          else
+            gh issue create --label "$LABEL" --title 'Weekly deck generation matrix is red' --body-file body.md
+          fi

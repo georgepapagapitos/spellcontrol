@@ -80,6 +80,10 @@ import { ReplayMisses, httpCacheMode } from './liveGenHttpCache';
 import { appGateViolations } from './deckGenerator.matrixSupport.test-matrix';
 import { freezeCards, nameOnlyIdentifiers, thawCards } from './liveGenFrozenCards';
 import { readPhaseTrace, resetPhaseTrace } from './liveGenPhaseTrace';
+import { DEFAULT_FUZZ_ROWS, DEFAULT_FUZZ_SEED, liveMatrixSpecs } from './liveStressMatrix';
+import { findingKey } from './__fixtures__/finding-key';
+import { warmRow } from './liveGenWarm';
+import { NetworkLedger, type RowNetwork } from './liveGenNetwork';
 
 // E1061: LIVE_GEN_PERTURB changes one input of the run (an extra pool card, the
 // order of the lists, the goldfish seed) so frontend/scripts/gen-stability.mjs can
@@ -239,6 +243,9 @@ if (HTTP_CACHE_MODE === 'replay' && !HTTP_CACHE_DIR) {
   throw new Error('LIVE_GEN_HTTP_CACHE_MODE=replay needs LIVE_GEN_HTTP_CACHE=<dir>');
 }
 const REPLAY_MISSES = new ReplayMisses();
+// E1141: what each row asked the network for, so the stress matrix can tell a
+// finding from a build that ran on degraded data (liveGenNetwork.ts).
+const NETWORK = new NetworkLedger();
 
 // Checks still BASELINING in the live panel: recorded in summary.json and
 // printed with the rest, but left out of the LIVE_GEN_STRICT verdict, so the
@@ -512,8 +519,19 @@ beforeAll(async () => {
       'User-Agent': 'SpellControl-DeckGen-EvalHarness/1.0',
     };
     const isScryfall = URL.canParse(url) && new URL(url).hostname === 'api.scryfall.com';
+    const live = async (): Promise<Response> => {
+      NETWORK.miss(url);
+      try {
+        const res = await realFetch(input, { ...init, headers });
+        NETWORK.answer(url, res.status);
+        return res;
+      } catch (e) {
+        NETWORK.answer(url, 'network');
+        throw e;
+      }
+    };
     if (!HTTP_CACHE_DIR) {
-      const res = await realFetch(input, { ...init, headers });
+      const res = await live();
       if (isScryfall && res.ok) recordNameResolutions(url, await res.clone().text());
       if (PERTURB.kind !== 'none' && !isScryfall && res.ok)
         return new Response(perturbEdhrecBody(await res.text(), PERTURB, url), {
@@ -530,7 +548,10 @@ beforeAll(async () => {
         : null;
     if (collectionNames) {
       const thawed = thawCards(HTTP_CACHE_DIR, collectionNames);
-      if (thawed.complete) return new Response(JSON.stringify(thawed.body), { status: 200 });
+      if (thawed.complete) {
+        NETWORK.hit();
+        return new Response(JSON.stringify(thawed.body), { status: 200 });
+      }
     }
     const respond = async (res: Response): Promise<Response> => {
       if (!collectionNames || !res.ok) return res;
@@ -546,6 +567,7 @@ beforeAll(async () => {
     const file = join(HTTP_CACHE_DIR, `${key}.json`);
     if (existsSync(file)) {
       const hit = JSON.parse(readFileSync(file, 'utf8')) as { status: number; body: string };
+      NETWORK.hit();
       if (isScryfall && hit.status === 200) recordNameResolutions(url, hit.body);
       return respond(
         new Response(isScryfall ? hit.body : perturbEdhrecBody(hit.body, PERTURB, url), {
@@ -554,7 +576,7 @@ beforeAll(async () => {
       );
     }
     if (HTTP_CACHE_MODE === 'replay') REPLAY_MISSES.miss(url);
-    const res = await realFetch(input, { ...init, headers });
+    const res = await live();
     // Only definitive answers are cached: a 404 ("no such card/page") is as
     // stable as a 200, but a 429/5xx is weather and must be retried live.
     if (res.ok || res.status === 404) {
@@ -610,6 +632,12 @@ interface RunSpec {
   /** E1005: free copies per card name ('available' strategy), e.g. the basics a
    *  player has on hand. Absent = the harness passes none, as before. */
   availableCounts?: Record<string, number>;
+  /** E1141 stress matrix: the abstract pairwise row this row builds. */
+  matrixRow?: string;
+  /** 'Skip my cards': the collection fixture's cards are the ones to skip. */
+  excludeOwned?: boolean;
+  /** 'available': this many free copies of every card in the collection fixture. */
+  availableCopies?: number;
 }
 
 /** A row's themes in pick order: `themes`, else the single themeName/themeSlug. */
@@ -870,6 +898,16 @@ function themePanel(): RunSpec[] {
     readFileSync(resolve(here, '__fixtures__', 'theme-panel.json'), 'utf8')
   ) as RunSpec[];
 }
+// E1141: LIVE_GEN_PANEL=matrix is the live stress matrix: the pairwise covering
+// array plus LIVE_GEN_MATRIX_FUZZ_ROWS (default 44) fuzz rows from
+// LIVE_GEN_MATRIX_FUZZ_SEED, on real commanders (liveStressMatrix.ts). Run it
+// through scripts/live-matrix.mjs, which shards it and keeps the findings.
+function matrixPanel(): RunSpec[] {
+  return liveMatrixSpecs(
+    Number(process.env.LIVE_GEN_MATRIX_FUZZ_SEED ?? DEFAULT_FUZZ_SEED),
+    Number(process.env.LIVE_GEN_MATRIX_FUZZ_ROWS ?? DEFAULT_FUZZ_ROWS)
+  );
+}
 const FULL_PANEL: RunSpec[] = process.env.LIVE_GEN_SPEC
   ? (JSON.parse(readFileSync(resolve(process.env.LIVE_GEN_SPEC), 'utf8')) as RunSpec[])
   : process.env.LIVE_GEN_PANEL === 'niche'
@@ -880,7 +918,19 @@ const FULL_PANEL: RunSpec[] = process.env.LIVE_GEN_SPEC
         ? stressPanel()
         : process.env.LIVE_GEN_PANEL === 'theme'
           ? themePanel()
-          : RUNS;
+          : process.env.LIVE_GEN_PANEL === 'matrix'
+            ? matrixPanel()
+            : RUNS;
+
+// E1141: LIVE_GEN_EMIT=<file> writes the selected panel's rows (after
+// LIVE_GEN_SHARD and LIVE_GEN_ONLY) as LIVE_GEN_SPEC JSON and builds nothing.
+// scripts/live-matrix.mjs plans a matrix run this way, then runs every shard
+// from that one file, so a resumed run builds exactly the rows it planned.
+const EMIT_PATH = process.env.LIVE_GEN_EMIT;
+// E1141: LIVE_GEN_WARM=1 fetches the pages and cards each row reads
+// (liveGenWarm.ts) into LIVE_GEN_HTTP_CACHE and builds nothing.
+const WARM = process.env.LIVE_GEN_WARM === '1';
+if (WARM && !HTTP_CACHE_DIR) throw new Error('LIVE_GEN_WARM=1 needs LIVE_GEN_HTTP_CACHE=<dir>');
 
 // LIVE_GEN_SHARD=k/n: keep the rows whose panel index is k mod n. The nightly
 // workflow rotates k by day so every stress row runs at least once per n
@@ -1074,7 +1124,14 @@ interface SummaryEntry {
   /** E508: deckInvariants.ts over this deck (or its error), HARD first. */
   hard?: number;
   soft?: number;
-  violations?: InvariantViolation[];
+  /** E1141: each violation's pin key (finding-key.ts), and whether its check is
+   *  still BASELINING (out of the strict verdict). */
+  violations?: Array<InvariantViolation & { fingerprint: string; baselining: boolean }>;
+  /** E1141: the stress-matrix row, the data the deck was built from, and the
+   *  network ledger that says whether that data was complete. */
+  matrixRow?: string;
+  dataSource?: string | null;
+  network?: RowNetwork;
 }
 
 const summaries: SummaryEntry[] = [];
@@ -1096,15 +1153,55 @@ const ACTIVE_RUNS =
       )
     : PANEL;
 
-describe.skipIf(!process.env.LIVE_GEN)('deckGenerator LIVE eval', () => {
+if (EMIT_PATH) writeFileSync(resolve(EMIT_PATH), JSON.stringify(ACTIVE_RUNS, null, 2));
+
+describe.skipIf(!process.env.LIVE_GEN || !WARM || !!EMIT_PATH)('deckGenerator LIVE warm-up', () => {
+  const warmed: Array<Record<string, unknown>> = [];
   it.each(ACTIVE_RUNS)(
     '$commanderName [$variant]',
     async (spec) => {
       const slug = slugify(spec.commanderName, spec.variant);
-      const entry: SummaryEntry = { slug, commander: spec.commanderName, variant: spec.variant };
+      NETWORK.take();
+      let result: Record<string, unknown>;
+      try {
+        result = {
+          ...(await warmRow({
+            commanderName: spec.commanderName,
+            partnerName: spec.partnerName,
+            themes: rowThemes(spec),
+            overrides: spec.overrides ?? {},
+          })),
+        };
+      } catch (err) {
+        result = { error: String(err) };
+      }
+      const entry = { slug, ...result, network: NETWORK.take() };
+      console.log(`[deckGen-warm] ${JSON.stringify(entry)}`);
+      warmed.push(entry);
+    },
+    600_000
+  );
+  it('writes warm.json', () => {
+    writeFileSync(join(OUT_DIR, 'warm.json'), JSON.stringify(warmed, null, 2));
+    expect(warmed.length).toBe(ACTIVE_RUNS.length);
+  });
+});
+
+describe.skipIf(!process.env.LIVE_GEN || WARM || !!EMIT_PATH)('deckGenerator LIVE eval', () => {
+  it.each(ACTIVE_RUNS)(
+    '$commanderName [$variant]',
+    async (spec) => {
+      const slug = slugify(spec.commanderName, spec.variant);
+      const entry: SummaryEntry = {
+        slug,
+        commander: spec.commanderName,
+        variant: spec.variant,
+        ...(spec.matrixRow ? { matrixRow: spec.matrixRow } : {}),
+      };
       const t0 = Date.now();
       let deckViolations: InvariantViolation[] = [];
       REPLAY_MISSES.take();
+      NETWORK.take();
       try {
         clearGenerationCache();
         resetScryfallStats();
@@ -1157,6 +1254,8 @@ describe.skipIf(!process.env.LIVE_GEN)('deckGenerator LIVE eval', () => {
           }
         }
         const fixture = !COLLECTION_NAMES && spec.collection ? fixtureCollection() : undefined;
+        // E1141: 'Skip my cards' and 'available' rows read the fixture too.
+        const excludedOwnedNames = spec.excludeOwned ? fixtureCollection().names : undefined;
         const collectionNames = COLLECTION_NAMES ?? fixture?.names;
         // E1118: a row with no collection builds as the app does when "Cards
         // from" is untouched: the store's default strategy, no collection.
@@ -1187,7 +1286,10 @@ describe.skipIf(!process.env.LIVE_GEN)('deckGenerator LIVE eval', () => {
           optimizeDeckCards: spec.optimizeDeckCards,
           collectionAvailableCounts: spec.availableCounts
             ? new Map(Object.entries(spec.availableCounts))
-            : undefined,
+            : spec.availableCopies && collectionNames
+              ? new Map([...collectionNames].map((n) => [n, spec.availableCopies!]))
+              : undefined,
+          excludedOwnedNames,
           // E638: the search ends on its evaluation cap, not the machine's clock,
           // so two runs of one commit build the same deck (liveGenSearch.ts).
           searchTimeBudgetMs: liveSearchBudgetMs(process.env),
@@ -1313,6 +1415,7 @@ describe.skipIf(!process.env.LIVE_GEN)('deckGenerator LIVE eval', () => {
           baseProbe,
           commander: spec.commanderName,
           variant: spec.variant,
+          matrixRow: spec.matrixRow ?? null,
           partner: partnerCommander?.name ?? null,
           colorIdentity,
           // The effective settings this deck was built under — the scanner's
@@ -1388,6 +1491,7 @@ describe.skipIf(!process.env.LIVE_GEN)('deckGenerator LIVE eval', () => {
           : null;
         entry.deckGrade = deck.deckGrade ?? null;
         entry.deckScore = deck.deckScore ?? null;
+        entry.dataSource = deck.dataSource ?? null;
       } catch (err) {
         entry.error = err instanceof Error ? `${err.message}\n${err.stack ?? ''}` : String(err);
         console.error(`[deckGen-live] FAILED ${spec.commanderName} [${spec.variant}]:`, err);
@@ -1409,7 +1513,12 @@ describe.skipIf(!process.env.LIVE_GEN)('deckGenerator LIVE eval', () => {
         ].sort((a, b) => (a.level === b.level ? 0 : a.level === 'HARD' ? -1 : 1));
         entry.hard = hardViolations(violations).length;
         entry.soft = violations.length - entry.hard;
-        entry.violations = violations;
+        entry.violations = violations.map((v) => ({
+          ...v,
+          fingerprint: findingKey(v),
+          baselining: BASELINING_CHECKS.has(v.check),
+        }));
+        entry.network = NETWORK.take();
         if (entry.hard > 0) {
           console.log(
             `[deckGen-live] ${slug} HARD:\n${formatViolations(hardViolations(violations))}`
