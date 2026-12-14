@@ -61,6 +61,7 @@ export const TARGET_OF_CHECK: Record<InvariantCheck, TargetMiss['key'] | null> =
   'bracket-game-changers': null,
   'empty-buckets': null,
   'theme-fidelity': null,
+  'combo-add': null,
   errors: null,
   // The stress-matrix checks (deckInvariantsSettings.ts). The over-budget
   // miss above stays on `budget`; the band under 5% and the note's own

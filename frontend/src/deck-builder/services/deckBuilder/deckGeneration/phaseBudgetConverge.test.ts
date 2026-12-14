@@ -2205,13 +2205,56 @@ describe("a take's budget passes (E1116)", () => {
   it('charges a take’s seated cards by price, without taking their slots off the count again', () => {
     const state = takeState([kept('Kept A', '30'), kept('Kept B', '20')], ['Kept A', 'Kept B']);
     const tracker = new BudgetTracker(100, 10);
-    const rest = takeProtect.chargeSeated(state, tracker, Object.values(state.categories).flat());
+    const rest = takeProtect.chargeSeated(
+      state,
+      tracker,
+      Object.values(state.categories).flat(),
+      15
+    );
     expect(rest).toEqual([]);
     expect(tracker.remainingBudget).toBe(50);
     expect(tracker.cardsRemaining).toBe(10);
     expect(tracker.getEffectiveCap(null)).not.toBeNull();
-    const plain = makeState();
-    const all = Object.values(plain.categories).flat();
-    expect(takeProtect.chargeSeated(plain, tracker, all)).toBe(all);
+  });
+
+  it('charges a plain build’s locked spells by price only, so the cap holds through the last pick (E1144)', () => {
+    // $100, 10 locked spells at $2 each. The tracker's count is the 57 open spell
+    // slots (the spell target already less the 10 seated) and 10 nonbasic slots.
+    // Taking the locks off the count again made the first cap $11.23 (8 x 80/57)
+    // and lifted it entirely for the last 10 picks.
+    const state = makeState();
+    const locks = Array.from({ length: 10 }, (_, i) =>
+      scryfallCard(`Locked ${i}`, '2', { isMustInclude: true, mustIncludeSource: 'user' })
+    );
+    const tracker = new BudgetTracker(100, 57 + 10);
+    tracker.deductMustIncludes(takeProtect.chargeSeated(state, tracker, locks, 10));
+    expect(tracker.remainingBudget).toBe(80);
+    expect(tracker.cardsRemaining).toBe(67);
+    expect(tracker.getEffectiveCap(null)).toBeCloseTo((80 / 67) * 8, 6); // $9.55
+    for (let pick = 0; pick < 67; pick++) {
+      expect(tracker.getEffectiveCap(null), `pick ${pick + 1}`).not.toBeNull();
+      tracker.deductCard(scryfallCard(`Pick ${pick}`, '1'));
+    }
+  });
+
+  it('keeps a plain build’s locked nonbasic land on its counted slot, and a basic off it (E1144)', () => {
+    const state = makeState();
+    const land = (name: string, type: string) =>
+      scryfallCard(name, '1', { type_line: type, isMustInclude: true });
+    const nonbasics = [land('Dual A', 'Land'), land('Dual B', 'Land')];
+    const tracker = new BudgetTracker(100, 20);
+    const rest = takeProtect.chargeSeated(
+      state,
+      tracker,
+      [...nonbasics, land('Forest', 'Basic Land — Forest')],
+      1
+    );
+    // One nonbasic slot in the count: the first land takes it, the second and the
+    // basic are charged by price only (a basic prices at $0.05).
+    expect(rest).toEqual([nonbasics[0]]);
+    expect(tracker.remainingBudget).toBeCloseTo(98.95, 6);
+    tracker.deductMustIncludes(rest);
+    expect(tracker.remainingBudget).toBeCloseTo(97.95, 6);
+    expect(tracker.cardsRemaining).toBe(19);
   });
 });

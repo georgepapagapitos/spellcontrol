@@ -725,6 +725,31 @@ describe('BuildReportPanel', () => {
       expect(both.container.textContent).toContain('1 card this build may not support');
       expect(both.container.textContent).toContain('1 swapped for a better fit');
     });
+
+    it('summarizes bracket swaps and broken combo pieces in their own words (E1145)', () => {
+      const { container } = render(
+        <BuildReportPanel
+          report={makeReport({
+            targetBracket: 2,
+            estimatedBracket: 2,
+            coherenceRepairs: [
+              { cut: 'Opt', added: 'Brainstorm', reason: 'A better fit.' },
+              { cut: "Ashnod's Altar", added: 'Mind Stone', kind: 'bracket', reason: 'Bracket.' },
+              { cut: 'Aggravated Assault', added: 'Shock', kind: 'bracket', reason: 'Bracket.' },
+              { cut: 'Kiki-Jiki', added: 'Reckless Lackey', kind: 'comboKept', reason: 'Kept.' },
+              { cut: 'Ponder', added: 'Combo Piece', kind: 'comboResidual', reason: 'Kept it.' },
+            ],
+          })}
+        />
+      );
+      const summary = container.querySelector('.build-report-subs summary')?.textContent;
+      expect(summary).toBe(
+        '1 swapped for a better fit · 2 swapped to fit Bracket 2 · 2 combo pieces whose combo broke'
+      );
+      // A piece the build could not replace is kept, not auto-fixed.
+      expect(screen.getAllByText('Auto-fixed')).toHaveLength(4);
+      expect(screen.getByText('Kept')).toBeTruthy();
+    });
   });
 
   describe('one-away Spellbook combos (E78-P4)', () => {

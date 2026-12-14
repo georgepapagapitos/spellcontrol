@@ -1,11 +1,17 @@
 import { logger } from '@/lib/util/logger';
 import { STAPLE_ROCK_NAMES } from './phaseStapleManaRocks';
 import { evictionKeeper } from './evictionKeeper';
-import type { DeckCategory, DetectedCombo, EDHRECCard, ScryfallCard } from '@/deck-builder/types';
+import type {
+  CoherenceRepair,
+  DeckCategory,
+  DetectedCombo,
+  EDHRECCard,
+  ScryfallCard,
+} from '@/deck-builder/types';
 import { markBanned, type GenerationState } from './state';
-import { recordTakeCut, takeLast } from './anotherTake';
+import { recordTakeCut } from './anotherTake';
+import { pickNeutralFiller } from './neutralFiller';
 import { frontFaceName, getByCardName } from '@/lib/cards/card-text';
-import { getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
 import {
   getCardRole,
   readsAsProtection,
@@ -88,6 +94,8 @@ export interface BracketConvergeContext {
   maxCardPrice?: number | null;
   currency?: 'USD' | 'EUR';
   ignoreOwnedBudget?: boolean;
+  /** E1145: where each swap is recorded for the report, when given. */
+  record?: CoherenceRepair[];
 }
 
 export interface BracketConvergeResult {
@@ -95,6 +103,8 @@ export interface BracketConvergeResult {
   applied: number;
   /** Estimated bracket after convergence (descriptive). */
   finalBracket: number | null;
+  /** E1145: each swap, for the report (it once cut a combo's pieces unrecorded). */
+  repairs: CoherenceRepair[];
 }
 
 export function applyBracketConvergence(
@@ -103,7 +113,8 @@ export function applyBracketConvergence(
 ): BracketConvergeResult {
   const target = state.cfg.targetBracket;
   // No target, or 'all' (already normalized to undefined) → nothing to converge.
-  if (target === undefined || target === 'all') return { applied: 0, finalBracket: null };
+  if (target === undefined || target === 'all')
+    return { applied: 0, finalBracket: null, repairs: [] };
 
   // Need the EDHREC pool to source soft-neutral replacements; without it we
   // can't keep the deck at 100 cards while cutting, so leave it untouched (the
@@ -111,7 +122,7 @@ export function applyBracketConvergence(
   const pool = state.edhrecData?.cardlists.allNonLand;
   if (!pool || pool.length === 0) {
     logger.debug('[DeckGen] Bracket converge: no EDHREC pool — skipped (offline)');
-    return { applied: 0, finalBracket: null };
+    return { applied: 0, finalBracket: null, repairs: [] };
   }
 
   const {
@@ -302,49 +313,17 @@ export function applyBracketConvergence(
   // Best soft-neutral filler from the pool (prefer same role as the cut card to
   // preserve role balance). Never returns a power-signal card, so adding it can
   // only keep the bracket flat or lower it.
-  const pickFiller = (cutRole: string | null): ScryfallCard | null => {
-    const eligible = (c: EDHRECCard): boolean =>
-      !state.usedNames.has(c.name) &&
-      !state.bannedCards.has(c.name) &&
-      // Never swap in a tracked combo piece — it could complete a combo and
-      // re-raise the very floor we're lowering.
-      !state.comboCardNames.has(c.name) &&
-      scryfallCardMap.has(c.name) &&
-      // E485: allNonLand still carries utility lands, and this fills the cut
-      // card's spell slot (atraxa-bracket2 shipped Karn's Bastion over its
-      // tuned land count, undisclosed).
-      !getFrontFaceTypeLine(scryfallCardMap.get(c.name)!).includes('Land') &&
-      !isPowerSignal(c.name, state.gameChangerNames) &&
-      (!ctx.cardAllowed || ctx.cardAllowed(scryfallCardMap.get(c.name)!)) &&
-      // Filler is sourced straight from the EDHREC pool, not cardPicking.ts's
-      // pre-filtered candidates — needs its own rarity/CMC/Arena/legality
-      // gate or a capped build can swap in an over-cap card (E-arena-leak).
-      // Price is excluded — withinBudget below already checks the live
-      // budget-tracker effective cap.
-      !violatesUserCaps(
-        scryfallCardMap.get(c.name)!,
-        userCapsWithoutPrice(state.cfg),
-        collectionNames
-      ) &&
-      (!ownedOnly || !notInCollection(c.name, collectionNames)) &&
-      withinBudget(c.name, scryfallCardMap.get(c.name)!);
-
-    const ranked = pool
-      .filter(eligible)
-      .sort(
-        (a, b) =>
-          calculateCardPriority(b, state.cfg.brewLevel) -
-          calculateCardPriority(a, state.cfg.brewLevel)
-      )
-      .sort(takeLast(state));
-    if (ranked.length === 0) return null;
-
-    if (cutRole) {
-      const sameRole = ranked.find((c) => getCardRole(c.name) === cutRole);
-      if (sameRole) return scryfallCardMap.get(sameRole.name) ?? null;
-    }
-    return scryfallCardMap.get(ranked[0].name) ?? null;
-  };
+  const pickFiller = (cutRole: string | null): ScryfallCard | null =>
+    pickNeutralFiller(
+      state,
+      scryfallCardMap,
+      {
+        cardAllowed: ctx.cardAllowed,
+        powerNeutral: true,
+        priceOk: (card) => withinBudget(card.name, card),
+      },
+      cutRole
+    );
 
   // Priority lookup mirroring bracketFit.ts's buildPriorityLookup: prefer the
   // pool's real calculateCardPriority formula, fall back to raw inclusion.
@@ -401,6 +380,7 @@ export function applyBracketConvergence(
   };
 
   let applied = 0;
+  const repairs: CoherenceRepair[] = [];
   let est = estimate();
 
   for (let round = 0; round < MAX_CONVERGE_ROUNDS && est.bracket > target; round++) {
@@ -449,6 +429,12 @@ export function applyBracketConvergence(
       removeCard(loc.card, loc.category);
       addCard(filler);
       applied++;
+      repairs.push({
+        cut: loc.card.name,
+        added: filler.name,
+        kind: 'bracket',
+        reason: `Swapped ${loc.card.name} for ${filler.name} to bring the deck down to Bracket ${target}.`,
+      });
       progressed = true;
       logger.debug(
         `[DeckGen] Bracket converge: cut ${move.name} (${move.signal}) → added ${filler.name}`
@@ -517,6 +503,12 @@ export function applyBracketConvergence(
       removeCard(cut.card, cut.category);
       addCard(incoming);
       applied++;
+      repairs.push({
+        cut: cut.card.name,
+        added: inName,
+        kind: 'bracket',
+        reason: `Swapped ${cut.card.name} for ${inName} to bring the deck up to Bracket ${target}.`,
+      });
       progressed = true;
       logger.debug(`[DeckGen] Bracket converge UP: cut ${cut.card.name} → added ${inName}`);
       est = estimate();
@@ -531,7 +523,8 @@ export function applyBracketConvergence(
     );
   }
 
-  return { applied, finalBracket: est.bracket };
+  ctx.record?.push(...repairs);
+  return { applied, finalBracket: est.bracket, repairs };
 }
 
 /**

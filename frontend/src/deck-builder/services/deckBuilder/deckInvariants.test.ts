@@ -912,6 +912,34 @@ describe('checkGenerationOutcome', () => {
   });
 });
 
+describe('combo-add: a combo pass seat holds only while its combo is whole (E1145)', () => {
+  const seat = (kind: 'comboAdd' | 'comboResidual', mustInclude = false) => {
+    const cats = cleanCategories();
+    const piece = cats.synergy[0];
+    if (mustInclude) piece.isMustInclude = true;
+    const deck = assemble(cats, {
+      coherenceRepairs: [
+        { cut: 'Reckless Lackey', added: piece.name, kind, reason: 'A combo piece.' },
+      ],
+    });
+    return checkDeckInvariants(deck, context()).filter((x) => x.check === 'combo-add');
+  };
+
+  it('is HARD for an undisclosed orphan', () => {
+    expect(seat('comboAdd').map((x) => x.level)).toEqual(['HARD']);
+  });
+
+  it('is SOFT for one the revert disclosed it could not replace', () => {
+    const v = seat('comboResidual');
+    expect(v.map((x) => x.level)).toEqual(['SOFT']);
+    expect(v[0].detail).toMatch(/\(disclosed\)$/);
+  });
+
+  it("exempts a must-include, the player's own card", () => {
+    expect(seat('comboAdd', true)).toEqual([]);
+  });
+});
+
 describe('helpers', () => {
   it('normalizes case, punctuation and diacritics', () => {
     expect(normalizeCardName('Lim-Dûl the Necromancer')).toBe(

@@ -341,6 +341,7 @@ export function applyComboFloor(state: GenerationState, ctx: ComboFloorContext):
       cut: out.card.name,
       added: best.missingCard.name,
       reason: `Completes the ${best.combo.cards.map((p) => p.name).join(' + ')} combo${producesText}`,
+      kind: 'comboAdd',
     },
   };
 }

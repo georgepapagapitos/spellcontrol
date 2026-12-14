@@ -4,6 +4,7 @@ import './BuildReportPanel.css';
 import { AlertOctagon, Check, InfinityIcon, Loader2, Plus } from 'lucide-react';
 import { buildAroundLines } from './build-around-lines';
 import type { BuildReport, DeckDataSource, GenerationMode } from '@/deck-builder/types';
+import { COMBO_REVERT_KINDS } from '@/deck-builder/types/repairKind';
 import type { ComboMatch, ComboSeedContext } from '@/types/combos';
 import { ROLE_TITLES, type RoleKey } from '@/lib/deck-analysis/role-badges';
 import { comboPayoffScore } from '@/lib/deck-analysis/combo-payoff';
@@ -263,6 +264,12 @@ export function BuildReportPanel({
   // A combo the build left out is not a card the build may not support (E1131).
   const combosLeftOut = (coherenceFindings ?? []).filter((f) => f.kind === 'combo-left-out').length;
   const cardFindings = (coherenceFindings?.length ?? 0) - combosLeftOut;
+  // E1145: a bracket swap and a combo piece whose combo broke are their own kinds
+  // of change; a combo piece put back or kept is no swap for a better fit.
+  const repairs = coherenceRepairs ?? [];
+  const bracketSwaps = repairs.filter((r) => r.kind === 'bracket').length;
+  const brokenComboPieces = repairs.filter((r) => r.kind && COMBO_REVERT_KINDS.has(r.kind)).length;
+  const fitSwaps = repairs.length - bracketSwaps - brokenComboPieces;
   const subsSummary = [
     cardFindings > 0 && (
       <>
@@ -275,9 +282,21 @@ export function BuildReportPanel({
         <strong>{combosLeftOut}</strong> combo{combosLeftOut === 1 ? '' : 's'} left out
       </>
     ),
-    coherenceRepairs && coherenceRepairs.length > 0 && (
+    fitSwaps > 0 && (
       <>
-        <strong>{coherenceRepairs.length}</strong> swapped for a better fit
+        <strong>{fitSwaps}</strong> swapped for a better fit
+      </>
+    ),
+    bracketSwaps > 0 && (
+      <>
+        <strong>{bracketSwaps}</strong> swapped to fit{' '}
+        {typeof targetBracket === 'number' ? `Bracket ${targetBracket}` : 'the bracket'}
+      </>
+    ),
+    brokenComboPieces > 0 && (
+      <>
+        <strong>{brokenComboPieces}</strong> combo piece{brokenComboPieces === 1 ? '' : 's'} whose
+        combo broke
       </>
     ),
   ].filter(Boolean);
@@ -750,7 +769,11 @@ export function BuildReportPanel({
                 </div>
                 <span className="build-report-sub-reason">{r.reason}</span>
                 <span className="build-report-lift-chips">
-                  <VerdictBadge tone="success" label="Auto-fixed" />
+                  {r.kind === 'comboResidual' ? (
+                    <VerdictBadge tone="warn" label="Kept" />
+                  ) : (
+                    <VerdictBadge tone="success" label="Auto-fixed" />
+                  )}
                 </span>
               </li>
             ))}
