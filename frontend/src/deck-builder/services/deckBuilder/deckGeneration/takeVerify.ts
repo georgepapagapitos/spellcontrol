@@ -174,7 +174,20 @@ export function verifyTake(
           currency: state.cfg.currency,
           wholeDollars: Number.isInteger(budget),
         });
-  const parts = [`Another take swapped ${left.length} of the last build's ${picks.length} picks.`];
+  // The line states how the counts relate: the take set aside N picks, M came
+  // back, so it swapped N - M, plus any other pick that left for a reason below.
+  const setAside = state.takeOwn.length;
+  const cameBack = state.takeOwn.filter((n) => !gone(n)).length;
+  const others = left.length - (setAside - cameBack);
+  const parts = [
+    cameBack > 0 && others >= 0
+      ? `Another take set aside ${setAside} of the last build's ${picks.length} picks and ${cameBack} came back, so it swapped ${left.length}${
+          others > 0
+            ? `: ${setAside - cameBack} it set aside and ${others} ${others === 1 ? 'other' : 'others'}`
+            : ''
+        }.`
+      : `Another take swapped ${left.length} of the last build's ${picks.length} picks.`,
+  ];
   if (state.noEdhrecReason) parts.push(TAKE_NO_EDHREC);
   for (const c of CAUSE_ORDER) {
     const names = byCause.get(c);
@@ -276,27 +289,34 @@ export function verifyTake(
               ? `the new cards for ${slots(n)} didn't fit ${gateWords(gates)}`
               : `there were too few new cards for ${slots(n)}`;
       const tooFew = (n: number) => `there were too few new cards for ${slots(n)}`;
-      const lead = `${own.length} of the picks this take set aside came back`;
+      // The lead says how many came back; these say why, by group.
+      const n = own.length;
+      const all = n === 1 ? 'the one that came back' : `the ${n} that came back`;
       const bySwap = `when your ${money} budget swapped out pricier new picks`;
-      if (swapped === own.length) parts.push(`${lead} ${bySwap}.`);
-      else if (passed === own.length) parts.push(`${lead}: ${why(passed)}.`);
-      else if (later === own.length) parts.push(`${lead}: ${tooFew(later)}.`);
+      const other = (k: number) => `the other ${k === 1 ? 'one' : k}`;
+      if (swapped === n) parts.push(`${n === 1 ? 'It' : `All ${n}`} came back ${bySwap}.`);
+      else if (passed === n) parts.push(`For ${all}, ${why(passed)}.`);
+      else if (later === n) parts.push(`For ${all}, ${tooFew(later)}.`);
       else {
-        parts.push(`${lead}.`);
-        if (swapped > 0) parts.push(`${swapped} came back ${bySwap}.`);
+        if (swapped > 0) parts.push(`${swapped} of the ${n} came back ${bySwap}.`);
         if (passed > 0)
           parts.push(
-            `For ${later > 0 ? `${passed} of them` : `the other ${passed === 1 ? 'one' : passed}`}, ${why(passed)}.`
+            `For ${later > 0 || swapped === 0 ? `${passed} of the ${n}` : other(passed)}, ${why(passed)}.`
           );
-        if (later > 0)
-          parts.push(`For the other ${later === 1 ? 'one' : later}, ${tooFew(later)}.`);
+        if (later > 0) parts.push(`For ${other(later)}, ${tooFew(later)}.`);
       }
     }
     if (state.takeOwn.length < TAKE_FEW_PICKS)
       parts.push('Few fresh picks are left for this commander at these settings.');
     else if (!held && fitBack > 0)
       parts.push(
-        `${fitBack} of the picks this take set aside came back: no other card fit ${fitBack === 1 ? 'its slot' : 'their slots'}.`
+        `For ${
+          fitBack === own.length
+            ? own.length === 1
+              ? 'the one that came back'
+              : `the ${fitBack} that came back`
+            : `${fitBack} of the ${own.length} that came back`
+        }, no other card fit ${fitBack === 1 ? 'its slot' : 'their slots'}.`
       );
   }
   state.takeNote = parts.join(' ');

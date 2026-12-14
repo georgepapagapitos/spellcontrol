@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BuildReport } from '@/deck-builder/types';
@@ -25,6 +27,19 @@ function makeReport(overrides: Partial<BuildReport> = {}): BuildReport {
     builtFromCollection: false,
     ...overrides,
   };
+}
+
+/** The hint is shown, not hidden: the element itself, and every rule for its
+ *  class in the stylesheet the page imports (happy-dom loads no CSS). */
+function expectShown(hint: HTMLElement, css: string) {
+  expect(hint.hidden).toBe(false);
+  expect(hint.getAttribute('aria-hidden')).toBeNull();
+  expect(getComputedStyle(hint).display).not.toBe('none');
+  const sheet = readFileSync(resolve(import.meta.dirname, css), 'utf8');
+  const rules = [...sheet.matchAll(new RegExp(`\\.${hint.className}[^{]*\\{([^}]*)\\}`, 'g'))];
+  expect(rules.length, `${hint.className} in ${css}`).toBeGreaterThan(0);
+  for (const [, body] of rules)
+    expect(body).not.toMatch(/display:\s*none|visibility:\s*hidden|clip|opacity:\s*0[;\s]/);
 }
 
 describe('BuildReportSheet', () => {
@@ -153,6 +168,10 @@ describe('BuildReportSheet', () => {
     expect(button.disabled).toBe(true);
     const hint = document.getElementById(button.getAttribute('aria-describedby') ?? '');
     expect(hint?.textContent).toBe(TAKE_EXHAUSTED_HINT);
+    expect(hint?.textContent).toBe(
+      'No new picks are left for this commander at these settings. Change a setting or remove a lock to get new picks.'
+    );
+    expectShown(hint!, './BuildReportSheet.css');
     fireEvent.click(button);
     expect(onAnotherTake).not.toHaveBeenCalled();
   });

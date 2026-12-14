@@ -411,7 +411,8 @@ async function takeOf(first: Deck, settings: Settings, extra: Partial<Generation
 }
 
 /** The take line's held-back sentence, by price or by a gate; the count is group 1 or 2. */
-const HELD_BACK = /(\d+) of the picks this take set aside came back(?!: no other card fit)/;
+const HELD_BACK =
+  /swapped out pricier new picks|cost more than your \S+ budget allowed per card|didn't fit (?:the deck's|your)|there were too few new cards/;
 
 /** The words the line uses for each cause, so the prose can be held to the record. */
 const PROSE_OF: Record<string, Record<string, RegExp>> = {
@@ -658,26 +659,34 @@ function expectTakeRules(
   }
   // Bounded: the demoted picks are most of what moves.
   expect(named.size, 'named picks').toBeLessThanOrEqual(NAMED_MAX);
-  // The take's line states how many picks it swapped, and says so when few are left.
+  // The take's line states how many picks it swapped and, when some it set aside
+  // came back, how the three counts relate, all read off the two decks: set
+  // aside minus came back, plus the others that left, is what it swapped.
+  const own = take.takeDemoted ?? [];
+  const back = own.filter((n) => inTake.has(n)).length;
+  const others = left.length - (own.length - back);
+  expect(others, 'the set-aside picks that left are among the swapped').toBeGreaterThanOrEqual(0);
   expect(note).toContain(
-    `Another take swapped ${left.length} of the last build's ${last.length} picks.`
+    back > 0
+      ? `Another take set aside ${own.length} of the last build's ${last.length} picks and ${back} came back, so it swapped ${left.length}${
+          others > 0
+            ? `: ${own.length - back} it set aside and ${others} ${others === 1 ? 'other' : 'others'}`
+            : ''
+        }.`
+      : `Another take swapped ${left.length} of the last build's ${last.length} picks.`
   );
   // Under 15, the line says why, by the cause: few flexible picks to set aside,
   // the budget held the new picks back, or the picks set aside came back.
-  const own = take.takeDemoted ?? [];
-  const back = own.filter((n) => inTake.has(n)).length;
-  const heldLine = HELD_BACK.exec(note);
-  const held = heldLine && Number(heldLine[1]);
+  const held = HELD_BACK.test(note);
   expect(note.includes('Few fresh picks are left for this commander at these settings.')).toBe(
     left.length < 15 && own.length < 15
   );
   if (held) {
     expect(left.length).toBeLessThan(15);
     expect(settings.deckBudget, 'a budget line with no budget').toBeTruthy();
-    // Read off the two decks: every pick this take set aside that is in it.
-    expect(held).toBe(back);
+    expect(back).toBeGreaterThan(0);
   }
-  expect(/came back: no other card fit/.test(note)).toBe(
+  expect(/no other card fit/.test(note)).toBe(
     left.length < 15 && own.length >= 15 && !held && back > 0
   );
   // Same shape: size, every nonbasic land, and basics that differ only by the
