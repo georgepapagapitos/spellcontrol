@@ -1,13 +1,15 @@
 // Scryfall-search fallback fill: used when EDHREC pools can't satisfy a slot
 // target. Extracted verbatim from deckGenerator.ts.
 import { logger } from '@/lib/util/logger';
-import type { ScryfallCard, MaxRarity, CollectionStrategy } from '@/deck-builder/types';
+import type { ScryfallCard, MaxRarity } from '@/deck-builder/types';
 import { searchCards, commanderSearchIdentity } from '@/deck-builder/services/scryfall/client';
 import { BudgetTracker } from './budgetTracker';
 import {
   exceedsMaxPrice,
   exceedsMaxRarity,
   constrainsToCollection,
+  runsDeckFitFills,
+  type BuildStrategy,
   notInCollection,
   isOwnedBudgetExempt,
   isOwnedRarityExempt,
@@ -223,7 +225,7 @@ export async function fillWithScryfall(
   currency: 'USD' | 'EUR' = 'USD',
   arenaOnly: boolean = false,
   scryfallQuery: string = '',
-  collectionStrategy: CollectionStrategy = 'full',
+  collectionStrategy: BuildStrategy = 'full',
   ignoreOwnedBudget: boolean = false,
   ignoreOwnedRarity: boolean = false,
   cardAllowed?: (card: ScryfallCard) => boolean,
@@ -324,8 +326,9 @@ export async function fillWithScryfall(
     // this commander. Re-rank by how well each card's tagger tags match the deck
     // built so far (usedNames), so slots fill with the most on-theme owned card
     // rather than just the globally-best legal one. Stable sort → cards with no
-    // shared tags keep their edhrec order. Other modes are left untouched.
-    if (constrainsToCollection(collectionStrategy)) {
+    // shared tags keep their edhrec order. A build with no collection re-ranks
+    // too (runsDeckFitFills); 'prefer'/'partial' keep Scryfall's order.
+    if (runsDeckFitFills(collectionStrategy)) {
       const fingerprint = buildSynergyFingerprint(usedNames);
       if (fingerprint.size > 0) {
         const scored = passing.map((card, i) => ({

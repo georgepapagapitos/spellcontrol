@@ -16,15 +16,14 @@ import type { GenerationContext, GenerationState } from './state';
 // a build derives: the owned-only wideners, the archetype blend, the mode
 // constraint on the Scryfall query and the integrity notes run on every build
 // from this raw data, so a warm build is the deck a cold build gives (E1142).
-// Every entry is a deep copy in both directions: no phase can change it.
+// Every read is a deep copy: no phase can change the entry. A fetch that failed
+// is never cached, so a regenerate asks again.
 
 /** The fetch battery's results (acquireCommanderDataPhase). */
 export interface CachedPrefetch {
   combos: EDHRECCombo[];
   gameChangerNames: Set<string>;
   combosFetchFailed: boolean;
-  /** The EDHREC substitute index loaded (the substitute integrity note). */
-  cardSimilarAvailable: boolean;
 }
 
 /** The pool ladder's results (acquireCardPoolPhase), before any widener. */
@@ -58,6 +57,9 @@ function buildCacheKey(context: GenerationContext): string {
   return JSON.stringify({
     commanderName: commander.name,
     partnerName: partnerCommander?.name ?? null,
+    // A "choose a color" commander keeps its name when its identity changes,
+    // and the alternative pools search by identity.
+    colorIdentity: [...context.colorIdentity].sort(),
     themeSlugs,
     targetBracket: (customization.targetBracket !== 'all'
       ? customization.targetBracket
@@ -90,16 +92,13 @@ export function clearGenerationCache(): void {
   logger.debug('[DeckGen] Generation cache cleared');
 }
 
-/** A copy of the cached EDHREC page from the most recent fetch. */
-export function getGenerationCacheEdhrecData(): EDHRECCommanderData | null {
-  return generationCache ? structuredClone(generationCache.pool.edhrecData) : null;
-}
-
 export interface PopulateGenerationCacheContext {
   usingCache: boolean;
-  /** The fetch battery's results; absent, nothing is cached. */
+  /** The fetch battery's results, a private copy; absent, nothing is cached. */
   prefetch?: CachedPrefetch;
   altPool: AlternatePoolResult | null;
+  /** A pool page failed to load and the ladder fell back: not cached. */
+  poolFetchFailed?: boolean;
 }
 
 /**
@@ -111,20 +110,23 @@ export function populateGenerationCachePhase(
   state: GenerationState,
   ctx: PopulateGenerationCacheContext
 ): void {
-  const { usingCache, prefetch, altPool } = ctx;
-  // A Scryfall stand-in pool (E1057) is never cached: a retry should ask EDHREC again.
-  if (usingCache || !prefetch || !state.edhrecData || state.noEdhrecReason) return;
+  const { usingCache, prefetch, altPool, poolFetchFailed } = ctx;
+  if (usingCache || !prefetch || !state.edhrecData) return;
+  // A Scryfall stand-in pool (E1057) or any failed fetch is never cached: a
+  // retry should ask EDHREC again.
+  if (state.noEdhrecReason || prefetch.combosFetchFailed || poolFetchFailed) return;
   const altMeta = altPool && { ...altPool, data: undefined };
-  generationCache = structuredClone({
+  generationCache = {
     key: buildCacheKey(state.context),
+    // Already a private copy (acquireCommanderDataPhase); the pool is the state's.
     prefetch,
-    pool: {
+    pool: structuredClone({
       edhrecData: state.edhrecData,
       themeOverlapCounts: state.themeOverlapCounts,
       dataSource: state.dataSource,
       bracketPoolFallbackNote: state.bracketPoolFallbackNote,
       altPool: altMeta,
-    },
-  });
+    }),
+  };
   logger.debug('[DeckGen] Generation cache populated for fast regeneration');
 }

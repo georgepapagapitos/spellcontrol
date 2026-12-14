@@ -112,21 +112,42 @@ export function withFrontFaces(names: Set<string> | undefined): Set<string> | un
 // Strategies that promise the generated deck is constrained to the provided
 // collectionNames set. For "available", callers pass only names with free
 // unclaimed copies, so it must be just as strict as "full".
-export function constrainsToCollection(strategy: CollectionStrategy): boolean {
+export function constrainsToCollection(strategy: CollectionStrategy | 'none'): boolean {
   return strategy === 'full' || strategy === 'available';
 }
 
-// The strategy a build runs under (E1142). With a collection in play it is the
-// player's own. With none, the stored setting is one the player can't see
-// ("Cards from: Any card" leaves it as it was), so the build is unconstrained:
-// 'exclude', the one strategy no generator branch reads ("Skip my cards" never
-// passes collectionNames; it neither constrains to, prefers, nor shares owned
-// cards). The stored setting is untouched and returns with the collection.
+/** The collection strategy a build runs under (GenerationConfig): the stored
+ *  setting, or 'none' when no collection is in play. Config only: never stored
+ *  or shown. */
+export type BuildStrategy = CollectionStrategy | 'none';
+
+// E1142. With a collection in play the build runs the player's own strategy.
+// With none (or an empty one: "Mine first" with every copy committed builds as
+// if from any card), the stored setting is one the player can't see ("Cards
+// from: Any card" leaves it as it was), so the build runs 'none': no ownership
+// rule applies, and the pool-quality steps run (runsDeckFitFills). The stored
+// setting is untouched and returns with the collection.
 export function effectiveCollectionStrategy(
   stored: CollectionStrategy | undefined,
   collectionNames: ReadonlySet<string> | undefined
-): CollectionStrategy {
-  return collectionNames ? (stored ?? 'full') : 'exclude';
+): BuildStrategy {
+  return collectionNames && collectionNames.size > 0 ? (stored ?? 'full') : 'none';
+}
+
+// Pool-quality steps an owned-only build runs, and a build with no collection
+// runs too (the default "Any card" build always has): the Scryfall-fill
+// re-rank by deck fit (scryfallFill.ts) and the shortage tail with its
+// role-cap escape hatch (deckGenerator.ts). A 'prefer' or 'partial' build over
+// a real collection keeps Scryfall's order and its own shortage handling.
+export function runsDeckFitFills(strategy: BuildStrategy): boolean {
+  return strategy === 'none' || constrainsToCollection(strategy);
+}
+
+// The ownership-free stand-in for code that takes a stored strategy (land
+// generation, the land top-up): every strategy branch there also needs the
+// collection or its counts, so with 'none' any stored value is inert.
+export function storedStrategyFor(strategy: BuildStrategy): CollectionStrategy {
+  return strategy === 'none' ? 'full' : strategy;
 }
 
 // Strategies that count only free copies (no other deck or physical cube holds

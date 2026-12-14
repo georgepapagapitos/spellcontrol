@@ -33,11 +33,7 @@ import {
   type CachedPrefetch,
 } from './generationCache';
 
-export {
-  clearGenerationCache,
-  getGenerationCacheEdhrecData,
-  populateGenerationCachePhase,
-} from './generationCache';
+export { clearGenerationCache, populateGenerationCachePhase } from './generationCache';
 
 /** The EDHREC pool candidates the E93 thinness ladder can land on, from most
  *  to least specific. Mirrors the existing DeckDataSource labels so the
@@ -287,10 +283,17 @@ export interface AcquireCommanderDataResult {
 export async function acquireCommanderDataPhase(
   state: GenerationState
 ): Promise<AcquireCommanderDataResult> {
-  const { commander, onProgress, collectionNames } = state.context;
+  const { commander, onProgress } = state.context;
   const cached = readGenerationCache(state.context);
   let prefetch: CachedPrefetch;
 
+  // Every build, warm or cold: these keep their own caches, and the printings
+  // (arenaOnly) and the substitute index must be the same on both paths.
+  const everyBuild = Promise.all([
+    prefetchBasicLands(state.cfg.arenaOnly),
+    retryOnce(loadTaggerData, (d) => d !== null),
+    retryOnce(loadCardSimilar, (d) => d !== null), // EDHREC substitute index for shortage-fill ranking
+  ]);
   if (cached) {
     logger.debug('[DeckGen] FAST PATH: Reusing cached EDHREC + Scryfall data');
     onProgress?.('Reshuffling…', 5);
@@ -299,43 +302,43 @@ export async function acquireCommanderDataPhase(
     state.dataSource = cached.pool.dataSource;
     state.bracketPoolFallbackNote = cached.pool.bracketPoolFallbackNote;
     state.themeOverlapCounts = cached.pool.themeOverlapCounts;
-    await retryOnce(loadTaggerData, (d) => d !== null);
+    // A private copy already (readGenerationCache): the state takes it as is.
+    state.gameChangerNames = prefetch.gameChangerNames;
+    state.combos = prefetch.combos;
+    await everyBuild;
     onProgress?.('Your library takes shape…', 12);
   } else {
-    // FULL PATH: Pre-fetch basic lands, game changer list, combo data, and tagger data in parallel
+    // FULL PATH: the game changer list and combo data, alongside the above
     onProgress?.('Opening the archives…', 5);
     let combosFetchFailed = false;
-    const [, fetchedGCNames, fetchedCombos] = await Promise.all([
-      prefetchBasicLands(state.cfg.arenaOnly),
+    const [fetchedGCNames, fetchedCombos] = await Promise.all([
       getGameChangerNames(),
       retryOnce(() => fetchCommanderCombosRaw(commander.name)).catch(() => {
         combosFetchFailed = true;
         return [] as EDHRECCombo[];
       }),
-      retryOnce(loadTaggerData, (d) => d !== null),
-      retryOnce(loadCardSimilar, (d) => d !== null), // EDHREC substitute index for shortage-fill ranking
+      everyBuild,
     ]);
-    const combos = await enrichCombosWithBracketTags(fetchedCombos);
-    // Copied now: later phases work on the state's own sets and lists.
+    state.gameChangerNames = fetchedGCNames;
+    state.combos = await enrichCombosWithBracketTags(fetchedCombos);
+    // The one copy for the cache: later phases work on the state's own.
     prefetch = structuredClone({
-      combos,
+      combos: state.combos,
       gameChangerNames: fetchedGCNames,
       combosFetchFailed,
-      cardSimilarAvailable: hasCardSimilar(),
     });
     onProgress?.('Studying the cards…', 7);
-    logger.debug(`[DeckGen] Fetched ${combos.length} combos from EDHREC`);
+    logger.debug(`[DeckGen] Fetched ${state.combos.length} combos from EDHREC`);
     logger.debug(
       `[DeckGen] Tagger data: ${hasTaggerData() ? 'loaded' : 'unavailable (role detection disabled)'}`
     );
   }
-  state.gameChangerNames = cached ? prefetch.gameChangerNames : new Set(prefetch.gameChangerNames);
-  state.combos = cached ? prefetch.combos : structuredClone(prefetch.combos);
 
   // S1 generation-integrity disclosures. The tagger reloads on every path.
   const integrityNotes = [
     buildComboIntegrityNote(prefetch.combosFetchFailed, state.cfg.comboCountSetting),
-    buildSubstituteIntegrityNote(prefetch.cardSimilarAvailable, !!collectionNames),
+    // An empty collection reads as none (effectiveCollectionStrategy).
+    buildSubstituteIntegrityNote(hasCardSimilar(), state.cfg.collectionStrategy !== 'none'),
     buildTaggerIntegrityNote(hasTaggerData()),
   ].filter((n): n is string => !!n);
 
@@ -381,6 +384,8 @@ export async function acquireCardPoolPhase(
   // `t:creature` there matched no land and every nonbasic slot went to a basic.
   // Only the pool's own constraint (legality, era) reaches the lands below.
   let landScryfallQuery = '';
+  // A page that failed to load: the pool is not cached, so a retry asks again.
+  let poolFetchFailed = false;
   let altPool: AlternatePoolResult | null =
     usingCache && ctx.cachedPool?.altPool && state.edhrecData
       ? { ...ctx.cachedPool.altPool, data: state.edhrecData }
@@ -459,6 +464,7 @@ export async function acquireCardPoolPhase(
       let mergedCardlists = themeMergeResult.data.cardlists;
       state.themeOverlapCounts = themeMergeResult.themeOverlapCounts;
       const failedThemeNames = themeMergeResult.failedThemeNames;
+      if (failedThemeNames.length > 0) poolFetchFailed = true;
       let representativeStats = themeMergeResult.data.stats;
       let dataSource: DeckDataSource = targetBracket ? 'theme+bracket' : 'theme';
 
@@ -519,6 +525,7 @@ export async function acquireCardPoolPhase(
           },
         ]);
         if (outcome) {
+          if (outcome.fellBackCause === 'fetch-failed') poolFetchFailed = true;
           mergedCardlists = outcome.data.cardlists;
           representativeStats = outcome.data.stats;
           dataSource = outcome.source;
@@ -566,6 +573,7 @@ export async function acquireCardPoolPhase(
           representativeStats = baseStatsData.stats;
           logger.debug('[DeckGen] FALLBACK: Got stats from base commander+bracket');
         } catch {
+          poolFetchFailed = true;
           if (targetBracket) {
             logger.warn(
               '[DeckGen] FALLBACK: Base commander+bracket stats failed, trying without bracket'
@@ -581,6 +589,7 @@ export async function acquireCardPoolPhase(
               representativeStats = fallbackData.stats;
               logger.debug('[DeckGen] FALLBACK: Got stats from base commander (no bracket)');
             } catch {
+              poolFetchFailed = true;
               logger.warn(
                 '[DeckGen] FALLBACK: All stats fetches failed — will use fallback type targets'
               );
@@ -628,6 +637,7 @@ export async function acquireCardPoolPhase(
       const themeNames = selectedThemesWithSlugs.map((t) => t.name).join(', ');
       onProgress?.(`Attuning to ${themeNames}…`, 12);
     } catch (error) {
+      poolFetchFailed = true;
       logger.warn(
         '[DeckGen] FALLBACK: Theme-specific EDHREC fetch failed, trying base commander+bracket:',
         error
@@ -655,6 +665,7 @@ export async function acquireCardPoolPhase(
         logger.debug('[DeckGen] FALLBACK: Using base commander data (with bracket)');
         onProgress?.('Consulting the Oracle…', 12);
       } catch {
+        poolFetchFailed = true;
         // Fall back to base commander without bracket
         if (targetBracket) {
           logger.warn(
@@ -677,6 +688,7 @@ export async function acquireCardPoolPhase(
             logger.debug('[DeckGen] FALLBACK: Using base commander data (no bracket)');
             onProgress?.('Consulting the Oracle…', 12);
           } catch {
+            poolFetchFailed = true;
             logger.warn(
               '[DeckGen] FALLBACK: All EDHREC fetches failed — will use Scryfall-only generation'
             );
@@ -719,6 +731,7 @@ export async function acquireCardPoolPhase(
         },
       ]);
       if (outcome) {
+        if (outcome.fellBackCause === 'fetch-failed') poolFetchFailed = true;
         state.edhrecData = outcome.data;
         state.dataSource = outcome.source;
         if (outcome.fellBackFrom) {
@@ -764,7 +777,12 @@ export async function acquireCardPoolPhase(
   // for): synthesize the pool from Scryfall function tags instead of building
   // from bare fills. Only the default mode; the alternative modes have a pool.
   if (!usingCache && !altPool) await applyNoEdhrecPool(state, onProgress);
-  populateGenerationCachePhase(state, { usingCache, prefetch: ctx.prefetch, altPool });
+  populateGenerationCachePhase(state, {
+    usingCache,
+    prefetch: ctx.prefetch,
+    altPool,
+    poolFetchFailed,
+  });
 
   // Append the pool's EFFECTIVE constraint (e.g. the relaxed historical year)
   // so the strict printing upgrade + fallback fills match what was fetched.

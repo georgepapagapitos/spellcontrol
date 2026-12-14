@@ -66,6 +66,8 @@ import {
   exceedsMaxPrice,
   exceedsMaxRarity,
   constrainsToCollection,
+  runsDeckFitFills,
+  storedStrategyFor,
   notInCollection,
   isDeadInIdentity,
   isOwnedBudgetExempt,
@@ -219,7 +221,6 @@ import {
   fetchPoolWithFallback,
   buildBracketPoolFallbackNote,
   clearGenerationCache,
-  getGenerationCacheEdhrecData,
   type PoolRung,
   type PoolFallbackCause,
 } from './deckGeneration/dataAcquisition';
@@ -265,7 +266,6 @@ export {
   fetchPoolWithFallback,
   buildBracketPoolFallbackNote,
   clearGenerationCache,
-  getGenerationCacheEdhrecData,
   computeTrimResistance,
 };
 export type { PoolRung, PoolFallbackCause };
@@ -1240,7 +1240,6 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   // implementation (moved verbatim, E68 mechanical split).
   const acquireDataResult = await acquireCommanderDataPhase(state);
   const integrityNotes = acquireDataResult.integrityNotes;
-  boostManyCombos(state, format, bannedCards); // "Many" only (comboManyBoost.ts)
 
   // Balanced roles tracking — declared at outer scope so return statement can access them
   let roleTargets: Record<RoleKey, number> | null = null;
@@ -1616,6 +1615,8 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   altPool = acquirePoolResult.altPool;
   scryfallQuery = acquirePoolResult.scryfallQuery;
   const landScryfallQuery = acquirePoolResult.landScryfallQuery;
+  // "Many" only (comboManyBoost.ts); after the pool, which it ranks combos by (E1142).
+  boostManyCombos(state, format, bannedCards);
   // permanents-only is the mode's own rule: a spell // land MDFC fronted by an
   // instant or sorcery is not a permanent, so it cannot take a land slot there.
   const landAllowed =
@@ -1921,14 +1922,15 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       maxRarity,
       maxCmc,
       budgetTracker,
-      context.collectionNames,
+      // 'none' (no collection, or an empty one) gates nothing: no names to gate on.
+      collectionStrategy === 'none' ? undefined : context.collectionNames,
       context.collectionAvailableCounts,
       currency,
       arenaOnly,
       landScryfallQuery,
       // The player's set filter is part of the filter the lands skip.
       undefined,
-      collectionStrategy,
+      storedStrategyFor(collectionStrategy),
       collectionOwnedPercent,
       ignoreOwnedBudget,
       ignoreOwnedRarity,
@@ -3196,7 +3198,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     colorIdentity,
     categories,
     arenaOnly,
-    collectionStrategy,
+    storedStrategyFor(collectionStrategy),
     context.collectionAvailableCounts
   );
   await runLandDeficitTopUp(landTopUpCtx, targets.lands);
@@ -3727,8 +3729,12 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     //   2. Generic owned backfill — the best owned in-color cards (still hard-
     //      gated to owned by passing the real strategy, not 'prefer').
     //   3. Outside the collection — surfaced loudly in the build report.
+    // A build with no collection runs the same tail (runsDeckFitFills): with no
+    // owned gate, tier 2 is a generic fill and nothing is flagged as outside.
     currentCount = countAllCards();
-    if (currentCount < targetDeckSize && constrainsToCollection(collectionStrategy)) {
+    if (currentCount < targetDeckSize && runsDeckFitFills(collectionStrategy)) {
+      // An empty collection reads as none: nothing is outside it.
+      const ownsAny = collectionStrategy !== 'none';
       // ── Tier 2: generic owned backfill (best owned in-color cards) ──
       currentCount = countAllCards();
       if (currentCount < targetDeckSize) {
@@ -3788,7 +3794,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
           state.cfg.mtgFormat
         );
         for (const c of relaxedCards) {
-          if (addOwnedCard(c) && notInCollection(c.name, context.collectionNames)) {
+          if (addOwnedCard(c) && ownsAny && notInCollection(c.name, context.collectionNames)) {
             relaxedNames.add(c.name);
           }
         }
@@ -3817,7 +3823,8 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
           if (admitted >= ROLE_CAP_HATCH_MAX_PER_PASS) break;
           if (usedNames.has(card.name)) continue;
           if (addOwnedCard(card, true)) {
-            if (notInCollection(card.name, context.collectionNames)) relaxedNames.add(card.name);
+            if (ownsAny && notInCollection(card.name, context.collectionNames))
+              relaxedNames.add(card.name);
             admitted++;
           }
         }

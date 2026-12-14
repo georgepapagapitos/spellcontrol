@@ -37,7 +37,7 @@ import type {
 import type { RoleKey } from '@/deck-builder/services/tagger/client';
 import type { SubstituteCandidate } from '@/deck-builder/services/deckBuilder/substituteFinder';
 import { parseSetFromQuery } from '@/deck-builder/services/scryfall/client';
-import { effectiveCollectionStrategy } from '../deckFilters';
+import { effectiveCollectionStrategy, type BuildStrategy } from '../deckFilters';
 import { frontFaceName } from '@/lib/cards/card-text';
 import { isBasicLandName } from '@/lib/collection/allocations';
 import type { BasicPrintingAvail } from '@/lib/collection/collection-availability';
@@ -104,7 +104,7 @@ export interface GenerationConfig {
   currency: 'USD' | 'EUR';
   ignoreOwnedBudget: boolean;
   ignoreOwnedRarity: boolean;
-  collectionStrategy: Customization['collectionStrategy'];
+  collectionStrategy: BuildStrategy;
   collectionOwnedPercent: number;
   comboCountSetting: number;
   selectedThemesWithSlugs: ThemeResult[];

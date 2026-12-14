@@ -5,7 +5,7 @@
 // A, then B warm, and compares B with a cold B.
 import './__fixtures__/settings-mocks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Customization, GeneratedDeck, ThemeResult } from '@/deck-builder/types';
+import type { Customization, EDHRECCombo, GeneratedDeck, ThemeResult } from '@/deck-builder/types';
 import type { GenerationContext } from './deckGeneration/state';
 import {
   COMMANDER,
@@ -17,7 +17,7 @@ import {
   customization,
 } from './__fixtures__/settings-universe';
 import { generateDeck, clearGenerationCache } from './deckGenerator';
-import { getGenerationCacheEdhrecData } from './deckGeneration/dataAcquisition';
+import { comboSeedSliceCount } from './deckGeneration/comboSeeding';
 import { disclosureText } from './deckInvariants';
 import { defaultCustomization } from '@/deck-builder/store';
 import {
@@ -25,7 +25,11 @@ import {
   fetchCommanderData,
   fetchCommanderThemeData,
 } from '@/deck-builder/services/edhrec/client';
-import { getGameChangerNames, searchCards } from '@/deck-builder/services/scryfall/client';
+import {
+  getGameChangerNames,
+  prefetchBasicLands,
+  searchCards,
+} from '@/deck-builder/services/scryfall/client';
 
 const THIN_OWNED = [
   ...THIN_CARDS.filter((_, i) => i % 2 === 0).map((c) => c.card.name),
@@ -96,9 +100,6 @@ describe('generation cache: a warm build is the cold build', () => {
     const { cold, first, warm } = await coldAndWarm(ownedOnly, () => thin());
     // Precondition: the owned-only build really widened its pool.
     expect(names(first).some((n) => n.startsWith('Kin_'))).toBe(true);
-    expect(getGenerationCacheEdhrecData()!.cardlists.allNonLand.map((c) => c.name)).not.toContain(
-      'Kin_1'
-    );
     expect(fingerprint(warm)).toBe(fingerprint(cold));
   }, 120_000);
 
@@ -135,7 +136,7 @@ describe('generation cache: a warm build is the cold build', () => {
     expect(fingerprint(warm)).toBe(fingerprint(cold));
   }, 120_000);
 
-  it('a combo note follows the build that reads it, not the build that fetched', async () => {
+  it('a failed combo fetch is not cached: the next build asks again and says so', async () => {
     vi.mocked(fetchCommanderCombosRaw).mockRejectedValue(new Error('offline'));
     const { cold, first, warm } = await coldAndWarm(
       () => thin({ comboCount: 0 }),
@@ -144,6 +145,87 @@ describe('generation cache: a warm build is the cold build', () => {
     expect(first.integrityNotes ?? []).not.toContain('Combo detection was skipped.');
     expect(cold.integrityNotes).toContain('Combo detection was skipped.');
     expect(fingerprint(warm)).toBe(fingerprint(cold));
+    const calls = vi.mocked(fetchCommanderCombosRaw).mock.calls.length;
+    await generateDeck(thin({ comboCount: 2 }));
+    expect(vi.mocked(fetchCommanderCombosRaw).mock.calls.length).toBeGreaterThan(calls);
+  }, 120_000);
+
+  it('Many combos ranks combos by the commander page on a cold build as on a warm one', async () => {
+    // The best-ranked combos are built from the page's least-played cards, the
+    // rest from its mid-table: read against the page, the choice flips.
+    const byInclusion = [...POOL.cardlists.allNonLand].sort((a, b) => a.inclusion - b.inclusion);
+    const mid = Math.floor(byInclusion.length / 2);
+    const combo = (i: number, a: string, b: string, rank: number): EDHRECCombo => ({
+      comboId: `c${i}`,
+      cards: [a, b].map((name) => ({ name, id: name })),
+      results: ['Infinite mana'],
+      deckCount: 100,
+      rank,
+      bracket: null,
+      bracketTag: null,
+      prereqCount: 0,
+      cardCount: 2,
+      href: null,
+    });
+    const combos = Array.from({ length: 12 }, (_, i) =>
+      i < 6
+        ? combo(i, byInclusion[2 * i].name, byInclusion[2 * i + 1].name, i + 1)
+        : combo(i, byInclusion[mid + 2 * i].name, byInclusion[mid + 2 * i + 1].name, 14 + i)
+    );
+    expect(combos.length).toBeGreaterThan(comboSeedSliceCount(3, 99));
+    vi.mocked(fetchCommanderCombosRaw).mockResolvedValue(combos);
+    const many = (patch: Partial<Customization>) => (): GenerationContext => ({
+      commander: COMMANDER,
+      partnerCommander: null,
+      colorIdentity: ['G'],
+      customization: customization({ comboCount: 3, ...patch }),
+      selectedThemes: [],
+    });
+    const { cold, warm } = await coldAndWarm(many({ deckBudget: 500 }), many({}));
+    expect(fingerprint(warm)).toBe(fingerprint(cold));
+  }, 120_000);
+
+  it('the chosen color is part of the key: an art-theme build in red after one in blue', async () => {
+    // A "choose a color" commander keeps its name; only its identity changes.
+    const recolor = (color: string) =>
+      [...POOL.scMap.values()]
+        .filter((c) => c.color_identity.join() === 'G' && !c.type_line.includes('Land'))
+        .slice(0, 60)
+        .map((c) => {
+          const card = {
+            ...c,
+            name: `${color} ${c.name}`,
+            color_identity: [color],
+            colors: [color],
+          };
+          POOL.scMap.set(card.name, card);
+          return card;
+        });
+    const byColor: Record<string, ReturnType<typeof recolor>> = {
+      U: recolor('U'),
+      R: recolor('R'),
+    };
+    vi.mocked(searchCards).mockImplementation(async (_q: string, identity: string[]) => {
+      const data = identity.flatMap((c) => byColor[c] ?? []);
+      return { object: 'list', total_cards: data.length, has_more: false, data } as never;
+    });
+    const chosen = (color: string) => (): GenerationContext => ({
+      commander: { ...COMMANDER, color_identity: [color] },
+      partnerCommander: null,
+      colorIdentity: [color],
+      customization: customization({ generationMode: 'art-theme', artThemeTag: 'dragon' }),
+      selectedThemes: [],
+    });
+    const { cold, warm } = await coldAndWarm(chosen('U'), chosen('R'));
+    expect(names(cold).some((n) => n.startsWith('R '))).toBe(true);
+    expect(fingerprint(warm)).toBe(fingerprint(cold));
+  }, 120_000);
+
+  it('a warm build loads the basics for its own Arena setting', async () => {
+    await generateDeck(thin({ arenaOnly: false }));
+    vi.mocked(prefetchBasicLands).mockClear();
+    await generateDeck(thin({ arenaOnly: true }));
+    expect(vi.mocked(prefetchBasicLands)).toHaveBeenCalledWith(true);
   }, 120_000);
 
   it('an art-theme build from cache keeps its pool constraint, descriptor and notes', async () => {
@@ -192,15 +274,5 @@ describe('generation cache: a warm build is the cold build', () => {
       // deck's) the cold build already loaded: the client serves it from cache.
       expect(pages(mark).filter((p) => !coldPages.has(p))).toEqual([]);
     }
-  }, 120_000);
-
-  it('no build can change what the cache holds', async () => {
-    await generateDeck(ownedOnly());
-    const held = JSON.stringify(getGenerationCacheEdhrecData());
-    const copy = getGenerationCacheEdhrecData()!;
-    copy.cardlists.allNonLand.length = 0;
-    await generateDeck(ownedOnly());
-    await generateDeck(thin({ scryfallQuery: 'cmc<=3' }));
-    expect(JSON.stringify(getGenerationCacheEdhrecData())).toBe(held);
   }, 120_000);
 });
