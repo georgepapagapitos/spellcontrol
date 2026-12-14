@@ -13,6 +13,7 @@ import type { SavedCube } from '@/store/cube';
 import type { Deck } from '@/store/decks';
 import type { PlanStep } from '@/lib/coach/apply-upgrade-plan';
 import { deckEdits } from './regenerate-edits';
+import { withCurrentFormat } from './format-owned-settings';
 
 /** One land out, one land in. */
 export interface LandSwap {
@@ -39,16 +40,18 @@ export function landSwapKey(s: { out: { name: string }; in: { name: string } }):
 const isLand = (c: ScryfallCard) => getFrontFaceTypeLine(c).includes('Land');
 const isBasic = (c: ScryfallCard) => /\bBasic\b/.test(c.type_line ?? '');
 
-/** The deck's saved build settings over the defaults, or null when the deck
- *  has none to replay. */
+/** The deck's saved build settings over the defaults, in the deck's current
+ *  format (a switched deck keeps its old build), or null when the deck has
+ *  none to replay. */
 function savedSettings(deck: Deck): Customization | null {
   const gc = deck.generationContext;
   if (deck.source !== 'generated' || !deck.commander || !gc) return null;
+  const saved = withCurrentFormat(gc.customization, deck.format);
   return {
     ...defaultCustomization,
-    ...gc.customization,
+    ...saved,
     collectionMode: gc.customization?.collectionMode ?? gc.collectionMode,
-    landCount: gc.customization?.landCount ?? gc.landCount,
+    landCount: saved.landCount ?? gc.landCount,
     targetBracket:
       gc.customization?.targetBracket ?? (gc.targetBracket as Customization['targetBracket']),
   };

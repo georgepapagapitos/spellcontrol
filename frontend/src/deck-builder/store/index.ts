@@ -1,5 +1,10 @@
 import { logger } from '@/lib/util/logger';
 import { create } from 'zustand';
+import {
+  DEFAULT_DECK_FORMAT,
+  DEFAULT_LAND_COUNT,
+  DEFAULT_NONBASIC_LAND_COUNT,
+} from '@/deck-builder/lib/constants/customization-defaults';
 import type {
   AppState,
   Customization,
@@ -47,9 +52,9 @@ function loadArenaOnly(): boolean {
 }
 
 export const defaultCustomization: Customization = {
-  deckFormat: 99,
-  landCount: 37,
-  nonBasicLandCount: 15,
+  deckFormat: DEFAULT_DECK_FORMAT,
+  landCount: DEFAULT_LAND_COUNT,
+  nonBasicLandCount: DEFAULT_NONBASIC_LAND_COUNT,
   bannedCards: loadJSON<string[]>(LS.bannedCards, []),
   banLists: loadJSON(LS.banLists, []),
   // Must-includes are commander-scoped build intent, not a preference — they

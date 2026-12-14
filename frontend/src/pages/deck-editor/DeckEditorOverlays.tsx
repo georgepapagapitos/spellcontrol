@@ -1,6 +1,6 @@
 import { haptics } from '@/lib/util/haptics';
-import { useNavigate } from 'react-router-dom';
-import { canRegenerate, regenerateHref, regenerateState } from '@/lib/deck/regenerate-prefill';
+import { canRegenerate } from '@/lib/deck/regenerate-prefill';
+import { useOpenRegenerate } from '@/lib/deck/use-open-regenerate';
 import { earlierTakes, lastBuildNames, takeExhausted } from '@/lib/deck/another-take';
 import { useDecksStore, type Deck } from '@/store/decks';
 import { useCubeStore } from '@/store/cube';
@@ -98,7 +98,7 @@ export function DeckEditorOverlays({
   refineAlternatives: Map<string, string[]>;
   renderers: ReturnType<typeof useDeckCardRenderers>;
 }) {
-  const navigate = useNavigate();
+  const openRegen = useOpenRegenerate();
   const {
     showAddPanel,
     setShowAddPanel,
@@ -540,18 +540,11 @@ export function DeckEditorOverlays({
             setShowBuildReport(false);
             setShowSharedCopies(true);
           }}
-          onAdjustSettings={
-            canRegenerate(deck)
-              ? () => navigate(regenerateHref(deck), { state: regenerateState(deck) })
-              : undefined
-          }
+          onAdjustSettings={canRegenerate(deck) ? () => openRegen(deck) : undefined}
           anotherTakeSpent={takeExhausted(earlierTakes(deck))}
           onAnotherTake={
             canRegenerate(deck) && lastBuildNames(deck).length > 0
-              ? () =>
-                  navigate(regenerateHref(deck), {
-                    state: regenerateState(deck, { anotherTake: true }),
-                  })
+              ? () => openRegen(deck, { anotherTake: true })
               : undefined
           }
           /* The post-generation moment (T102 slice 4). Same panel as the Coach

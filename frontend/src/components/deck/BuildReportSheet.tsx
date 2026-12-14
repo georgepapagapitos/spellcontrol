@@ -2,12 +2,15 @@ import { useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useSheetExit } from '@/lib/overlays/use-sheet-exit';
+import { usePendingItem } from '@/lib/overlays/use-pending-item';
+import type { PendingAction } from '@/lib/util/pending-action';
 import { useCardThumb } from '@/lib/cards/card-thumbs';
 import { BuildReportPanel } from './BuildReportPanel';
 import type { BuildReport } from '@/deck-builder/types';
 import type { ComboMatch, ComboSeedContext } from '@/types/combos';
 import { markBuildReportSeen } from '@/lib/deck/build-report-seen';
 import { TAKE_EXHAUSTED_HINT } from '@/lib/deck/another-take';
+import { REGENERATE_PENDING_LABEL } from '@/lib/deck/regenerate-prefill';
 import './BuildReportSheet.css';
 import { Button, IconButton } from '@/components/shared/Button';
 
@@ -21,11 +24,15 @@ interface Props {
   /** Open the Shared-copies review (shown only when the deck has owned-but-elsewhere cards). */
   onReviewConflicts?: () => void;
   /** Back to the generator with this deck's settings. Offered only when the
-   *  build could not meet one of them (E1119). */
-  onAdjustSettings?: () => void;
+   *  build could not meet one of them (E1119). May return a wait (a switched
+   *  deck's card lookup, lib/deck/regenerate-prefill `openRegenerate`): the
+   *  sheet stays open with the button busy until it ends, and closing the
+   *  sheet or choosing the other button calls the wait off (use-pending-item). */
+  onAdjustSettings?: () => void | PendingAction;
   /** Back to the generator with Another take on (E1116): the same settings,
-   *  different flexible picks. Offered when the build has a list to take from. */
-  onAnotherTake?: () => void;
+   *  different flexible picks. Offered when the build has a list to take from.
+   *  May return a wait, as `onAdjustSettings`. */
+  onAnotherTake?: () => void | PendingAction;
   /** The last take at these settings had next to nothing left to change
    *  (lib/deck/another-take `takeExhausted`): the button shows disabled, with why. */
   anotherTakeSpent?: boolean;
@@ -94,6 +101,12 @@ export function BuildReportSheet({
   // (idem-potent — markBuildReportSeen is a Set.add)
   markBuildReportSeen(deckId);
 
+  // Which button's wait is running: the generator opens when it ends. Any
+  // way the sheet closes calls it off, and so does the other button.
+  const { pending, run } = usePendingItem(!isClosing);
+  const leaveFor = (which: 'adjust' | 'take', action: () => void | PendingAction) =>
+    run(which, true, action, beginClose);
+
   const handleBackdrop = (e: React.MouseEvent<HTMLDivElement>) => {
     if (e.target === e.currentTarget) beginClose();
   };
@@ -153,12 +166,11 @@ export function BuildReportSheet({
           )}
           {onAdjustSettings && missedSettings(report) && (
             <Button
-              onClick={() => {
-                beginClose();
-                onAdjustSettings();
-              }}
+              onClick={() => leaveFor('adjust', onAdjustSettings)}
+              aria-busy={pending === 'adjust' || undefined}
+              aria-disabled={pending === 'adjust' || undefined}
             >
-              Adjust settings
+              {pending === 'adjust' ? REGENERATE_PENDING_LABEL : 'Adjust settings'}
             </Button>
           )}
           {onAnotherTake && anotherTakeSpent && (
@@ -173,12 +185,11 @@ export function BuildReportSheet({
           )}
           {onAnotherTake && !anotherTakeSpent && (
             <Button
-              onClick={() => {
-                beginClose();
-                onAnotherTake();
-              }}
+              onClick={() => leaveFor('take', onAnotherTake)}
+              aria-busy={pending === 'take' || undefined}
+              aria-disabled={pending === 'take' || undefined}
             >
-              Another take
+              {pending === 'take' ? REGENERATE_PENDING_LABEL : 'Another take'}
             </Button>
           )}
           <Button variant="primary" onClick={() => beginClose()}>

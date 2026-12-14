@@ -1,6 +1,8 @@
 import './DeckComparePage.css';
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, type MouseEvent, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { useOpenRegenerate } from '@/lib/deck/use-open-regenerate';
+import { usePendingItem } from '@/lib/overlays/use-pending-item';
 import { BackLink } from '@/components/app-shell/BackLink';
 import { useDecksStore, type Deck } from '../store/decks';
 import type { ScryfallCard } from '@/deck-builder/types';
@@ -23,7 +25,11 @@ import { formatMoney } from '@/lib/collection/format-money';
 import { useTaggerReady } from '@/lib/cards/use-tagger-ready';
 import { EmptyState } from '../components/shared/EmptyState';
 import { Button } from '@/components/shared/Button';
-import { canRegenerate, regenerateHref, regenerateState } from '@/lib/deck/regenerate-prefill';
+import {
+  canRegenerate,
+  regenerateHref,
+  REGENERATE_PENDING_LABEL,
+} from '@/lib/deck/regenerate-prefill';
 import {
   TAKE_EXHAUSTED_HINT,
   earlierTakes,
@@ -442,6 +448,39 @@ export function DeckComparePage() {
   );
 }
 
+/**
+ * Another take on the new deck. A link, so it opens in a new tab like any
+ * other, but a plain click goes through openRegenerate, as every other
+ * Regenerate does: a deck switched to another format has its cards checked
+ * first, and the link reads busy until the generator opens.
+ */
+function AnotherTakeLink({ deck, name }: { deck: Deck; name: string }) {
+  const openRegen = useOpenRegenerate();
+  // Leaving the page calls the wait off (use-pending-item, use-open-regenerate).
+  const { pending, run } = usePendingItem(true);
+  const busy = pending === 'take';
+  const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    run(
+      'take',
+      true,
+      () => openRegen(deck, { anotherTake: true }),
+      () => {}
+    );
+  };
+  return (
+    <Button
+      to={regenerateHref(deck)}
+      onClick={onClick}
+      aria-busy={busy || undefined}
+      aria-disabled={busy || undefined}
+    >
+      {busy ? REGENERATE_PENDING_LABEL : `Another take on ${name}`}
+    </Button>
+  );
+}
+
 /** The comparison itself — only ever rendered once both decks resolve. */
 function CompareBody({
   deckA,
@@ -538,12 +577,7 @@ function CompareBody({
                 </p>
               </>
             ) : (
-              <Button
-                to={regenerateHref(deckB)}
-                state={regenerateState(deckB, { anotherTake: true })}
-              >
-                Another take on {nameB}
-              </Button>
+              <AnotherTakeLink deck={deckB} name={nameB} />
             )}
           </div>
         )}

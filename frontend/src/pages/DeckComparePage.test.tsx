@@ -1,10 +1,15 @@
 // @vitest-environment happy-dom
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { render, screen, fireEvent } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+const getCurrentCardsByName = vi.fn();
+vi.mock('@/deck-builder/services/scryfall/client', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getCurrentCardsByName: (names: string[]) => getCurrentCardsByName(names),
+}));
 vi.mock('../store/decks', () => ({
   useDecksStore: vi.fn(),
 }));
@@ -256,6 +261,65 @@ describe('DeckComparePage', () => {
       'No new picks are left for this commander at these settings. Change a setting or remove a lock to get new picks.'
     );
     expectShown(hint!, './DeckComparePage.css');
+  });
+
+  // E1143: Another take goes through openRegenerate like every other
+  // regenerate, so a switched deck has its stale cards checked first.
+  it("checks a switched deck's cards before Another take opens the generator, once", async () => {
+    let answer!: (byName: Map<string, unknown>) => void;
+    getCurrentCardsByName.mockReturnValue(new Promise((r) => (answer = r)));
+    const switched = {
+      ...deckB,
+      name: 'Krenko take two',
+      format: 'brawl',
+      source: 'generated',
+      commander: { name: 'Krenko, Mob Boss' },
+      cards: [
+        {
+          slotId: 's',
+          card: {
+            name: 'Skullclamp',
+            type_line: 'Artifact',
+            legalities: { brawl: 'not_legal' },
+          },
+        },
+      ],
+      generationContext: {
+        customization: { mtgFormat: 'commander', lockedCards: ['Skullclamp'] },
+        generatedList: { cards: ['Skullclamp'], commanders: ['Krenko, Mob Boss'] },
+      },
+    };
+    mockUseDecksStore.mockImplementation(
+      (sel: (s: { decks: unknown[]; hydrated: boolean }) => unknown) =>
+        sel({ decks: [deckA, switched], hydrated: true })
+    );
+    function Generator() {
+      const { state } = useLocation();
+      return <p data-testid="generator">{JSON.stringify(state.prefill)}</p>;
+    }
+    render(
+      <MemoryRouter initialEntries={['/decks/compare?a=a&b=b']}>
+        <Routes>
+          <Route path="/decks/compare" element={<DeckComparePage />} />
+          <Route path="/decks/new/generate" element={<Generator />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    const link = screen.getByRole('link', { name: 'Another take on Krenko take two' });
+    expect(link.getAttribute('href')).toBe('/decks/new/generate?format=brawl');
+    fireEvent.click(link);
+    const busy = screen.getByRole('link', { name: 'Checking cards…' });
+    expect(busy.getAttribute('aria-busy')).toBe('true');
+    expect(busy.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(busy);
+    await waitFor(() => expect(getCurrentCardsByName).toHaveBeenCalledWith(['Skullclamp']));
+    expect(screen.queryByTestId('generator')).toBeNull();
+    await act(async () => answer(new Map([['Skullclamp', { legalities: { brawl: 'legal' } }]])));
+    const prefill = JSON.parse(screen.getByTestId('generator').textContent ?? '');
+    expect(prefill.anotherTake).toBe(true);
+    expect(prefill.customization.mtgFormat).toBe('brawl');
+    expect(prefill.customization.lockedCards).toEqual(['Skullclamp']);
+    expect(getCurrentCardsByName).toHaveBeenCalledOnce();
   });
 
   it('has no Another take for a deck with no last build', () => {

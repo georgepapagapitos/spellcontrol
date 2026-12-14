@@ -17,7 +17,8 @@ vi.mock('@/deck-builder/services/scryfall/client', async (orig) => ({
   getGameChangerNames: async () => new Set<string>(),
 }));
 
-const { buildFill, fillFormatSettings, fillCollectionRule } = await import('./fill-deck');
+const { buildFill, fillCollectionRule } = await import('./fill-deck');
+const { fillFormatSettings } = await import('@/lib/deck/format-owned-settings');
 
 function card(name: string, over: Partial<ScryfallCard> = {}): ScryfallCard {
   return {

@@ -1,5 +1,5 @@
 // Shared with DeckNewPage / DeckEditorPage; ships with those chunks, not the boot payload (E265).
-import { canRegenerate, regenerateHref, regenerateState } from '@/lib/deck/regenerate-prefill';
+import { canRegenerate, REGENERATE_PENDING_LABEL } from '@/lib/deck/regenerate-prefill';
 import '@/styles/deck-builder-deck-extras.css';
 import '@/styles/deck-builder-import-dialog.css';
 import {
@@ -25,6 +25,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useStoredSort } from '@/lib/util/use-stored-sort';
 import { useStoredView } from '@/lib/util/use-stored-view';
 import { deckCoverArt } from '@/lib/deck/deck-cover';
+import { useOpenRegenerate } from '@/lib/deck/use-open-regenerate';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { HubPage } from '@/components/app-shell/HubPage';
 import { useDecksStore } from '../store/decks';
@@ -159,6 +160,7 @@ export function DecksIndexPage() {
   const deleteAllDecks = useDecksStore((s) => s.deleteAllDecks);
   const sel = useSelection();
   const navigate = useNavigate();
+  const openRegen = useOpenRegenerate();
 
   const rawCollectionCards = useCollectionStore((s) => s.cards);
   // BinderPage's inputs, so a deck's "pullable" count reads the same binders
@@ -429,7 +431,7 @@ export function DecksIndexPage() {
 
   const handleRegenerate = (deck: Deck) => {
     if (!deck.commander) return;
-    navigate(regenerateHref(deck), { state: regenerateState(deck) });
+    return openRegen(deck);
   };
 
   // Undoable from the toast, so a single delete doesn't confirm first
@@ -915,6 +917,7 @@ export function DecksIndexPage() {
                           ? [
                               {
                                 label: 'Regenerate',
+                                pendingLabel: REGENERATE_PENDING_LABEL,
                                 icon: RefreshCw,
                                 onClick: () => handleRegenerate(deck),
                               },

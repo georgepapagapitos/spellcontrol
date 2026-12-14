@@ -2,6 +2,7 @@ import { ExternalLink, Link2, MoreVertical, type LucideIcon } from 'lucide-react
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useMenuKeyboard } from '@/lib/overlays/use-menu-keyboard';
+import { usePendingItem } from '@/lib/overlays/use-pending-item';
 import {
   computePopoverPlacement,
   getSafeViewport,
@@ -19,11 +20,20 @@ import './OverflowMenu.css';
 
 export interface OverflowMenuItem {
   label: string;
+  /** May return a wait (a PendingAction), read only for an item with a
+   *  `pendingLabel`. */
   onClick: () => void;
   icon?: LucideIcon;
   danger?: boolean;
   /** Render the item disabled (non-interactive, muted). */
   disabled?: boolean;
+  /**
+   * The label while the wait `onClick` returned runs. The menu stays open
+   * that long with the item busy (`aria-busy`, `aria-disabled`, so focus stays
+   * on it) and closes when the wait ends; the rest is use-pending-item's. An
+   * item with no wait closes the menu at once, as every other item does.
+   */
+  pendingLabel?: string;
 }
 
 interface Props {
@@ -128,6 +138,9 @@ export function OverflowMenu({
   const panelRef = useRef<HTMLDivElement>(null);
   // A menu opened from the item hands focus back to the item, not its ⋮.
   const returnFocusRef = useRef<HTMLElement | null>(null);
+
+  // The item whose wait is running, by label (pendingLabel).
+  const { pending, run } = usePendingItem(open);
 
   const { closeAndReturnFocus } = useMenuKeyboard({
     open,
@@ -345,23 +358,25 @@ export function OverflowMenu({
             )}
             {allItems.map((item, i) => {
               const Icon = item.icon;
+              const busy = pending === item.label;
               return (
                 <button
                   key={`${i}-${item.label}`}
                   type="button"
                   role="menuitem"
                   disabled={item.disabled}
+                  aria-busy={busy || undefined}
+                  aria-disabled={busy || undefined}
                   className={`deck-row-menu-item${item.danger ? ' deck-row-menu-item--danger' : ''}`}
                   onClick={(e) => {
                     // Portaled clicks still bubble through the React tree to a
                     // clickable ancestor row — stop that here.
                     e.stopPropagation();
-                    closeAndReturnFocus();
-                    item.onClick();
+                    run(item.label, !!item.pendingLabel, item.onClick, closeAndReturnFocus);
                   }}
                 >
                   {Icon && <Icon width={14} height={14} strokeWidth={1.7} aria-hidden />}
-                  {item.label}
+                  {busy ? item.pendingLabel : item.label}
                 </button>
               );
             })}
