@@ -42,7 +42,8 @@ import { KeepEditsToggle } from '@/components/deck/KeepEditsToggle';
 import { AnotherTakeToggle } from '@/components/deck/AnotherTakeToggle';
 import { keepEditsPatch, type DeckEdits } from '@/lib/deck/regenerate-edits';
 import { parseDeckFormat } from '@/lib/deck/deck-format-param';
-import { fillFormatSettings } from '@/lib/coach/fill-deck';
+import { illegalCardsNote } from '@/lib/deck/regenerate-prefill';
+import { fillFormatSettings } from '@/lib/deck/format-owned-settings';
 import { getCommanderPrinting } from '@/deck-builder/services/scryfall/client';
 import { fetchCommanderThemes } from '@/deck-builder/services/edhrec/client';
 import { commanderIneligibility } from '@/deck-builder/services/deckBuilder/commanderEligibility';
@@ -97,6 +98,9 @@ export interface GeneratePrefill {
   /** The takes behind the source deck's build, tried last again by the next
    *  take (lib/deck/another-take). Regenerate only. */
   earlierTakes?: Customization['tempEarlierTakes'];
+  /** Cards a regenerate after a format switch left out because the deck's
+   *  format doesn't allow them; named on the page. */
+  illegalCards?: string[];
 }
 
 /** Router state /decks/new/generate reads. The format itself rides in `?format=`. */
@@ -309,8 +313,10 @@ export function DeckGeneratePage() {
       }
       // A replayed land count is the build's own, not a suggestion: without
       // this the EDHREC land pre-fill (use-deck-generation) overwrites it as
-      // soon as the commander's page loads.
-      if (prefill.customization || prefill.landCount !== undefined) setUserEditedLands(true);
+      // soon as the commander's page loads. A regenerate switched into a
+      // 99-card format carries no land count, so the pre-fill sizes it.
+      if (prefill.customization?.landCount !== undefined || prefill.landCount !== undefined)
+        setUserEditedLands(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -676,6 +682,17 @@ export function DeckGeneratePage() {
           onChange={toggleAnotherTake}
         />
       )}
+
+      {/* Plain text in reading order, present from the first paint (a live
+          region there is often skipped). It describes the regenerated build,
+          so it goes once the player picks another commander. */}
+      {prefill?.illegalCards &&
+        prefill.illegalCards.length > 0 &&
+        commander?.name === prefill.commander.name && (
+          <p className="deck-generate-step-note">
+            {illegalCardsNote(prefill.illegalCards, formatConfig.label)}
+          </p>
+        )}
 
       <div className={commander ? 'deck-generate-layout' : undefined}>
         <div className="deck-generate-main">

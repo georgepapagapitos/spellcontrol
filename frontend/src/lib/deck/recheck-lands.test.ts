@@ -140,7 +140,50 @@ describe('canRecheckLands', () => {
     expect(canRecheckLands(deck(lands, { collectionMode: false }))).toBe(false);
     expect(canRecheckLands(deck(lands, { collectionStrategy: 'exclude' }))).toBe(false);
     expect(canRecheckLands(deck(lands, { generationMode: 'oracle-role' }))).toBe(false);
-    expect(canRecheckLands(deck(lands, { mtgFormat: 'paupercommander' }))).toBe(false);
+    const pdh = { ...deck(lands, { mtgFormat: 'paupercommander' }), format: 'paupercommander' };
+    expect(canRecheckLands(pdh as Deck)).toBe(false);
+  });
+});
+
+// E1143: a deck switched to another format keeps its saved build; the land
+// step runs in the deck's current format, not the one it was built in.
+describe('re-check lands after a format switch', () => {
+  const cards = [spell('Ponder'), land('Halimar Depths'), land('Island', true)];
+  const switched = (format: Deck['format'], saved: Partial<Customization>) =>
+    ({ ...deck(cards, { deckBudget: 50, ...saved }), format }) as Deck;
+  const landStep = async (d: Deck) => {
+    built([land('Mystic Sanctuary'), land('Island', true)]);
+    await recheckLands(d, { collection: owned('Mystic Sanctuary'), decks: [d], cubes: [] });
+    return generateDeck.mock.calls[0][0].customization as Customization;
+  };
+
+  it('Commander to Pauper Commander: the Pauper Commander gate holds', () => {
+    const d = switched('paupercommander', { mtgFormat: 'commander', nonBasicLandCount: 12 });
+    expect(canRecheckLands(d)).toBe(false);
+  });
+
+  it('Brawl to Commander: the land step builds a Commander deck from the Commander pool', async () => {
+    const c = await landStep(
+      switched('commander', { mtgFormat: 'brawl', deckFormat: 60, nonBasicLandCount: 9 })
+    );
+    expect(c).toMatchObject({
+      mtgFormat: 'commander',
+      deckFormat: 99,
+      nonBasicLandCount: 15,
+      deckBudget: 50,
+    });
+  });
+
+  it('Commander to Brawl: the land step uses the Brawl pool and size', async () => {
+    const c = await landStep(switched('brawl', { mtgFormat: 'commander', nonBasicLandCount: 12 }));
+    expect(c).toMatchObject({ mtgFormat: 'brawl', deckFormat: 60, nonBasicLandCount: 9 });
+  });
+
+  it('a deck still in its build format replays its own settings', async () => {
+    const c = await landStep(
+      switched('brawl', { mtgFormat: 'brawl', deckFormat: 60, nonBasicLandCount: 7 })
+    );
+    expect(c).toMatchObject({ mtgFormat: 'brawl', deckFormat: 60, nonBasicLandCount: 7 });
   });
 });
 

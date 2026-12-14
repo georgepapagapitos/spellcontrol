@@ -1,5 +1,5 @@
 // Shared with DeckNewPage / DeckEditorPage; ships with those chunks, not the boot payload (E265).
-import { canRegenerate, regenerateHref, regenerateState } from '@/lib/deck/regenerate-prefill';
+import { canRegenerate, openRegenerate } from '@/lib/deck/regenerate-prefill';
 import '@/styles/deck-builder-deck-extras.css';
 import '@/styles/deck-builder-import-dialog.css';
 import {
@@ -429,7 +429,7 @@ export function DecksIndexPage() {
 
   const handleRegenerate = (deck: Deck) => {
     if (!deck.commander) return;
-    navigate(regenerateHref(deck), { state: regenerateState(deck) });
+    openRegenerate(deck, navigate);
   };
 
   // Undoable from the toast, so a single delete doesn't confirm first

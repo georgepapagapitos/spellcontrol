@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /**
  * E479: the generator stamps the page's format into the build settings through
- * Fill's fillFormatSettings, so Brawl from /decks/new builds the 60-card deck
+ * fillFormatSettings (Fill's too), so Brawl from /decks/new builds the 60-card deck
  * with brawl legality, and Commander / Pauper Commander keep the 99-card
  * defaults.
  */
@@ -45,7 +45,7 @@ vi.mock('../components/deck/DeckCustomizer', () => ({ DeckCustomizer: () => null
 vi.mock('../components/deck/GenerationModePicker', () => ({ GenerationModePicker: () => null }));
 vi.mock('../components/deck/GenerationTakeover', () => ({ GenerationTakeover: () => null }));
 
-import { fillFormatSettings } from '@/lib/coach/fill-deck';
+import { fillFormatSettings } from '@/lib/deck/format-owned-settings';
 import { DeckGeneratePage } from './DeckGeneratePage';
 import { defaultCustomization, useDeckBuilderStore } from '@/deck-builder/store';
 

@@ -7,6 +7,7 @@ import {
 import { isPdhCommanderEligible } from './commanders';
 import { sideboardLimit, validateDeckZones, type LegalityIssue } from './deck-validation';
 import { genId } from '@/lib/util/id';
+import { nameList } from '@/lib/util/name-list';
 import type { Deck, DeckCard } from '@/store/decks';
 
 /**
@@ -108,13 +109,6 @@ export function convertDeckFormat(deck: Deck, to: DeckFormat): Deck {
     // still the player's word, so it stays.
     bracketOverride: target.hasCommander ? deck.bracketOverride : null,
   };
-}
-
-/** "A", "A and B", "A, B, C and 2 more". */
-function nameList(names: string[], cap = 3): string {
-  if (names.length <= 1) return names[0] ?? '';
-  if (names.length <= cap) return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-  return `${names.slice(0, cap).join(', ')} and ${names.length - cap} more`;
 }
 
 function flaggedNames(issues: LegalityIssue[], kind: LegalityIssue['issue']): Set<string> {

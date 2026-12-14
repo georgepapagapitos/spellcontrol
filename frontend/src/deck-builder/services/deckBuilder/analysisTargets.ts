@@ -23,6 +23,7 @@ import {
   type BuildPlanSettings,
 } from './deckGeneration/buildPlan';
 import { getDynamicRoleTargets } from './roleTargets';
+import { withCurrentFormat } from '@/lib/deck/format-owned-settings';
 
 /** How a generated deck was built, read off its saved generation context. */
 export interface DeckBuild {
@@ -37,14 +38,20 @@ export interface DeckBuild {
  * The build behind a generated deck, from its saved generation context and
  * build report. Undefined for a hand-built or imported deck (no context). A
  * deck saved before the settings were recorded reads the defaults, the same
- * ones a fresh build starts from.
+ * ones a fresh build starts from. Given the deck's format, a deck switched to
+ * another format since its build reads that format's size and lands.
  */
 export function deckBuildOf(
-  deck: Pick<Deck, 'generationContext'> & { buildReport?: { archetype?: Archetype } }
+  deck: Pick<Deck, 'generationContext'> & {
+    format?: Deck['format'];
+    buildReport?: { archetype?: Archetype };
+  }
 ): DeckBuild | undefined {
   const gc = deck.generationContext;
   if (!gc) return undefined;
-  const c = gc.customization ?? {};
+  const c = deck.format
+    ? withCurrentFormat(gc.customization, deck.format)
+    : (gc.customization ?? {});
   return {
     settings: {
       deckFormat: c.deckFormat ?? 99,

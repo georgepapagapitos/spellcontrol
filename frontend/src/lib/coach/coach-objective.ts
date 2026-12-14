@@ -54,6 +54,7 @@ import { analyzeDeckSynergy } from '@/deck-builder/services/synergy/deckSynergy'
 import { comboEndsGame } from '@/deck-builder/services/winConditions/detect';
 import { deckComboPayoffs } from '@/deck-builder/services/winConditions/comboPayoffs';
 import { coachDeckSettings } from './deck-settings-fit';
+import { withCurrentFormat } from '@/lib/deck/format-owned-settings';
 import { createCoachProtections, type CoachProtectionInputs } from './coach-protections';
 import { commanderPreviewNote } from '@/deck-builder/services/deckBuilder/commanderEligibility';
 import { readsFreeCopies } from '@/deck-builder/services/deckBuilder/deckFilters';
@@ -159,7 +160,9 @@ export function protectionSourcesFrom(a: {
 /**
  * The customization the objective holds a saved deck to: what it was built
  * with, the target bracket Coach holds it to, and its format's size and pool
- * (a Brawl list is 59 cards: fill-deck.ts fillFormatSettings sets the same).
+ * (a Brawl list is 59 cards: fillFormatSettings sets the same). A deck
+ * switched to another format since its build is held to the current format's
+ * deck size and lands, not the old build's (withCurrentFormat).
  */
 export function coachCustomization(deck: SavedDeck): Partial<Customization> {
   const gc = deck.generationContext;
@@ -169,7 +172,7 @@ export function coachCustomization(deck: SavedDeck): Partial<Customization> {
   const builtFor = c.targetBracket ?? gc?.targetBracket;
   const collectionMode = c.collectionMode ?? gc?.collectionMode ?? false;
   return {
-    ...c,
+    ...withCurrentFormat(gc?.customization, deck.format),
     mtgFormat: config.hasCommander ? deck.format : 'commander',
     ...(config.mainboardSize === 99 ? {} : { deckFormat: config.deckSize }),
     targetBracket: (deck.bracketOverride ?? builtFor ?? 'all') as Customization['targetBracket'],
