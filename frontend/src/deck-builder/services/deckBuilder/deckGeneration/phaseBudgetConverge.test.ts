@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import type { ScryfallCard, EDHRECCard, DetectedCombo } from '@/deck-builder/types';
+import type { ScryfallCard, EDHRECCard, DetectedCombo, EDHRECCombo } from '@/deck-builder/types';
 
 // Deterministic role/tag signals — real tagger data isn't needed for these
 // pure-logic tests; individual tests override getCardRole per-case.
@@ -28,7 +28,7 @@ vi.mock('../categorize', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../categorize')>();
   return {
     ...actual,
-    stampRoleSubtypes: () => {},
+    stampRoleSubtypes: vi.fn(),
   };
 });
 
@@ -43,17 +43,39 @@ vi.mock('@/deck-builder/services/winConditions/detect', () => ({
   isAltWinCard: vi.fn(() => false),
 }));
 
-import { applyBudgetConvergence } from './phaseBudgetConverge';
+// The whole-deck search, as the budget step hands it its input (E1116 round 8).
+const searchInputs = vi.hoisted(() => [] as Array<{ keepStaples?: boolean }>);
+vi.mock('./phaseWholeDeckSearch', () => ({
+  wholeDeckSearchPhase: vi.fn(async (_state: unknown, input: { keepStaples?: boolean }) => {
+    searchInputs.push(input);
+    return { swaps: [] };
+  }),
+}));
+
+import { applyBudgetConvergence, MAX_BUDGET_SWAPS } from './phaseBudgetConverge';
+import * as wholeDeckSearch from './wholeDeckSearchStep';
+import * as takeProtect from './takeProtect';
+import { routeCardByType, stampRoleSubtypes } from '../categorize';
+import type { BracketGuard } from '../bracketGuard';
+import { convergeBudget, runBudgetLastResort } from './budgetLastResort';
 import {
   getCardRole,
   readsAsProtection,
   isFreeInteraction,
+  type RoleKey,
 } from '@/deck-builder/services/tagger/client';
 import { isLoadBearing } from '@/deck-builder/services/synergy/deckSynergy';
 import { isAltWinCard } from '@/deck-builder/services/winConditions/detect';
 import { BudgetTracker, EXHAUSTED_CAP } from '../budgetTracker';
 import { getCardPrice } from '@/deck-builder/services/scryfall/client';
 import type { GenerationState } from './state';
+import {
+  KRENKO_100_TAKE2,
+  KRENKO_100_TAKE3,
+  MEREN_100_TAKE1,
+  type LiveRow,
+  type LiveShape,
+} from '../__fixtures__/takeBudgetLive.fixtures';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -766,6 +788,34 @@ Overload {6}{U}`
     expect(state.usedNames.has('Pricey Card')).toBe(true);
     expect(state.usedNames.has('Mid Card')).toBe(true);
     expect(result.residualReason).toBeDefined();
+  });
+
+  it("gives way to the budget on a combo a take keeps: a take's cards are never hard (E1116)", async () => {
+    // The same whole combo as above, held only by a take: the budget wins, and
+    // the deck converges by trading the priciest piece.
+    const state = makeState();
+    state.takeProtected = new Map([
+      ['Pricey Card', 'combo'],
+      ['Mid Card', 'combo'],
+    ]);
+    const combo: DetectedCombo = {
+      comboId: 'k',
+      cards: ['Pricey Card', 'Mid Card'],
+      results: ['Win the game'],
+      isComplete: true,
+      missingCards: [],
+      deckCount: 200,
+      bracket: 3,
+      bracketTag: null,
+      cardCount: 2,
+    };
+    const result = await applyBudgetConvergence(
+      state,
+      baseCtx({ deckBudget: 40, detectedCombos: [combo] })
+    );
+    expect(result.finalTotal).toBeLessThanOrEqual(40);
+    expect(result.residualReason).toBeUndefined();
+    expect(state.usedNames.has('Pricey Card')).toBe(false);
   });
 
   it('stops after a bounded number of swaps / rounds rather than looping forever', async () => {
@@ -1528,5 +1578,640 @@ describe('applyBudgetConvergence land stage (E1044)', () => {
     });
     expect(state.categories.lands.map((l) => l.name)).toEqual(['Woodland Cemetery']);
     expect(result.residualReason).toBeDefined();
+  });
+});
+
+// E1116 round 7: two takes from the 2026-12-13b live run, rebuilt as plain data
+// (__fixtures__/takeBudgetLive.fixtures.ts). The budget always wins over a card a
+// take keeps, and a take's new picks give way before it.
+describe('a take under a budget, from the live run (E1116)', () => {
+  const ROLE_OF: Record<string, RoleKey> = {
+    ramp: 'ramp',
+    singleRemoval: 'removal',
+    boardWipes: 'boardwipe',
+    cardDraw: 'cardDraw',
+  };
+  const liveCard = ([name, , type_line, cmc, price, , mi, ci]: LiveRow): ScryfallCard =>
+    scryfallCard(name, price, {
+      type_line,
+      cmc,
+      color_identity: ci.split(''),
+      ...(mi === 'take' && { isMustInclude: true, mustIncludeSource: 'take' as const }),
+      ...(mi && mi !== 'take' && { isMustInclude: true, mustIncludeSource: 'user' as const }),
+    });
+
+  async function converge(shape: LiveShape, from: 'deck' | 'final', pool = shape.pool) {
+    const deck = shape[from];
+    const roles = new Map([...deck, ...pool].map((r) => [r[0], ROLE_OF[r[1]] ?? null] as const));
+    vi.mocked(getCardRole).mockImplementation((n: string) => roles.get(n) ?? null);
+    const state = makeState();
+    state.context.commander = scryfallCard(shape.commander, null);
+    state.context.colorIdentity = shape.colorIdentity;
+    state.context.customization = {
+      tempDemotedCards: shape.lastBuild,
+      tempTakeLands: shape.lastLands,
+    } as GenerationState['context']['customization'];
+    const categories = makeState().categories;
+    for (const key of Object.keys(categories) as (keyof typeof categories)[]) categories[key] = [];
+    for (const r of deck) {
+      const cat = r[1] as keyof typeof categories;
+      (categories[cat] ?? categories.synergy).push(liveCard(r));
+    }
+    state.categories = categories;
+    state.usedNames = new Set(deck.map((r) => r[0]));
+    state.takeProtected = new Map(
+      deck.filter((r) => r[6] === 'take').map((r) => [r[0], 'staple' as const])
+    );
+    const row = (r: LiveRow) => ({ ...edhrecCard(r[0], r[5]), primary_type: r[2] });
+    state.edhrecData = {
+      cardlists: {
+        allNonLand: [...deck, ...pool].filter((r) => r[1] !== 'lands').map(row),
+        lands: deck.filter((r) => r[1] === 'lands').map(row),
+      },
+    } as unknown as GenerationState['edhrecData'];
+    // Every card the run fetched, the last build's included; the page rows are `pool`.
+    const map = new Map(shape.pool.map((r) => [r[0], liveCard(r)]));
+    const basics = new Map(
+      deck.filter((r) => r[2].startsWith('Basic')).map((r) => [r[0], liveCard(r)])
+    );
+    const combos = (shape.combos ?? []).map((cards, i) => ({
+      ...{ comboId: `c${i}`, cards, results: [], isComplete: true, missingCards: [] },
+      ...{ deckCount: 1, bracket: 0, bracketTag: null, cardCount: cards.length },
+    }));
+    state.combos = combos.map((c) => ({
+      ...c,
+      cards: c.cards.map((name) => ({ name }) as EDHRECCombo['cards'][number]),
+    })) as unknown as GenerationState['combos'];
+    const ctx = baseCtx({
+      deckBudget: shape.budget,
+      scryfallCardMap: map,
+      getBasicLand: async (n: string) => basics.get(n) ?? null,
+      detectedCombos: combos,
+    });
+    // The generator's two calls: the same-role stages, then the last resort.
+    const first = await convergeBudget(state, ctx);
+    const tally = await runBudgetLastResort(state, ctx, {
+      detectedCombos: combos,
+      budgetRepairs: first.repairs,
+      budgetConvergedSwaps: first.applied,
+      budgetResidualReason: first.residualReason,
+      lastResortSwaps: 0,
+    });
+    const cuts = tally.budgetRepairs.map((r) => r.cut);
+    vi.mocked(getCardRole).mockReset();
+    // A card a swap added ranks as it would have in the deck: new unless the last build's.
+    const kept = new Set(deck.filter((r) => r[6] === 'take').map((r) => r[0]));
+    const rank = {
+      get: (n: string) => (kept.has(n) ? 'kept' : shape.lastBuild.includes(n) ? 'last' : 'new'),
+    };
+    // No swap reports a cut that is still in the deck (E1046's cutHere, carried
+    // across every pass and the last resort).
+    const seated = Object.values(state.categories)
+      .flat()
+      .map((c) => c.name);
+    for (const r of tally.budgetRepairs)
+      expect(seated, `${r.cut} cut, still seated`).not.toContain(r.cut);
+    const incl = new Map([...deck, ...pool].map((r) => [r[0], r[5]]));
+    const keptStaples = deck.filter((r) => r[6] === 'take' && r[5] >= 40).map((r) => r[0]);
+    return {
+      ...{ total: totalOf(state), cuts, rank, residual: tally.budgetResidualReason },
+      ...{ incl, keptStaples, seated },
+    };
+  }
+
+  it('Krenko $100, take 3: a combo piece the take brought in leaves before any staple it keeps', async () => {
+    // The combo audit had swapped in Phyrexian Altar ($56.11) for three combos with
+    // kept goblins. The live run held the Altar as a complete combo's piece, cut the
+    // kept goblins (and 13 more kept staples) instead, and kept the Altar with no
+    // combo left. Here the Altar is a new pick like any other while its combos stand.
+    const shape = KRENKO_100_TAKE3;
+    const { total, cuts, rank, keptStaples, seated } = await converge(shape, 'deck');
+    expect(total).toBeLessThanOrEqual(shape.budget);
+    expect(cuts).toContain('Phyrexian Altar');
+    // No staple the take keeps is lost, and so none leaves before the Altar.
+    expect(keptStaples.length).toBeGreaterThan(20);
+    expect(keptStaples.filter((n) => !seated.includes(n))).toEqual([]);
+    // Every new pick that gave way did so before any kept card.
+    const ranks = cuts.map((n) => rank.get(n));
+    expect(ranks.slice(ranks.indexOf('kept') + 1 || ranks.length)).not.toContain('new');
+  });
+
+  it('Meren $100, take 1: where the live run stopped over with no cheaper card left, it ends within the budget', async () => {
+    // The live run's own word: "No cheaper alternative for the remaining cards." So the
+    // page offers no cheaper replacement here; the last build's own picks still fit.
+    const { total, cuts, rank } = await converge(MEREN_100_TAKE1, 'final', []);
+    expect(total).toBeLessThanOrEqual(MEREN_100_TAKE1.budget);
+    // With no page rows the only cheaper cards are the last build's, so the picks
+    // that give way are the ones the live run brought back (Twilight Diviner), and
+    // never a kept card.
+    expect(cuts.length).toBeGreaterThan(0);
+    expect(cuts.filter((n) => rank.get(n) === 'kept')).toEqual([]);
+  });
+
+  it('Meren $100, take 1: from the deck before the budget, no new pick is cut after a kept card', async () => {
+    const { total, cuts, rank } = await converge(MEREN_100_TAKE1, 'deck');
+    expect(total).toBeLessThanOrEqual(MEREN_100_TAKE1.budget);
+    const ranks = cuts.map((n) => rank.get(n));
+    expect(cuts.length).toBeGreaterThan(0);
+    expect(ranks.slice(ranks.indexOf('kept') + 1 || ranks.length)).not.toContain('new');
+  });
+
+  it("cuts a take's new staple before a staple it keeps, though the kept one would lose less play", async () => {
+    // Meren $100 take 1's prices and rates: Ashnod's Altar (49.6%, $16.66) was new
+    // to the take, Skullclamp (59.6%, $4.91) kept. Each is a 40%+ staple, so only
+    // stage 3 (least play lost per dollar) reaches them, and on its own it would
+    // trade the kept one, whose replacement is played as often.
+    const state = makeState();
+    const fresh = scryfallCard('New Staple', '16.66', { type_line: 'Creature' });
+    const kept = scryfallCard('Kept Staple', '4.91', {
+      isMustInclude: true,
+      mustIncludeSource: 'take',
+    });
+    state.categories.synergy = [fresh, kept];
+    state.usedNames = new Set([fresh.name, kept.name]);
+    state.takeProtected = new Map([['Kept Staple', 'staple']]);
+    state.context.customization = {
+      tempDemotedCards: ['Kept Staple', 'Set Aside'],
+    } as GenerationState['context']['customization'];
+    state.edhrecData = {
+      cardlists: {
+        allNonLand: [
+          edhrecCard('New Staple', 49.6),
+          edhrecCard('Kept Staple', 59.6),
+          edhrecCard('Kept Alt', 60),
+          { ...edhrecCard('New Alt', 45), primary_type: 'Creature' },
+        ],
+      },
+    } as unknown as GenerationState['edhrecData'];
+    const map = new Map([
+      ['Kept Alt', scryfallCard('Kept Alt', '0.50')],
+      ['New Alt', scryfallCard('New Alt', '1.00', { type_line: 'Creature' })],
+    ]);
+    const result = await applyBudgetConvergence(
+      state,
+      baseCtx({ deckBudget: 20, scryfallCardMap: map })
+    );
+    expect(result.finalTotal).toBeLessThanOrEqual(20);
+    expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([['New Staple', 'New Alt']]);
+    expect(state.usedNames.has('Kept Staple')).toBe(true);
+  });
+
+  it('Krenko $100, take 2: the new picks give way before a staple the take keeps', async () => {
+    const { total, cuts, rank } = await converge(KRENKO_100_TAKE2, 'deck');
+    expect(total).toBeLessThanOrEqual(KRENKO_100_TAKE2.budget);
+    // Every cut is ranked, and no new pick is cut after a card the take keeps.
+    const ranks = cuts.map((n) => rank.get(n));
+    expect(cuts.length).toBeGreaterThan(0);
+    expect(ranks.slice(ranks.indexOf('kept') + 1 || ranks.length)).not.toContain('new');
+  });
+});
+
+// E1116 round 8: a take's budget passes run the convergence path itself: a new
+// pick gives way to a card new to the chain first, and a pick of the last build
+// comes back only through the same gates and bookkeeping as any other swap.
+describe("a take's budget passes (E1116)", () => {
+  const kept = (name: string, price: string, overrides: Partial<ScryfallCard> = {}) =>
+    scryfallCard(name, price, { isMustInclude: true, mustIncludeSource: 'take', ...overrides });
+  const names = (state: GenerationState) =>
+    Object.values(state.categories)
+      .flat()
+      .map((c) => c.name);
+
+  /** A take's deck: `lastBuild` is the last build's picks, `page` the rows a swap may draw from. */
+  function takeState(deck: ScryfallCard[], lastBuild: string[], page: EDHRECCard[] = []) {
+    const state = makeState();
+    const cats = state.categories;
+    for (const key of Object.keys(cats) as (keyof typeof cats)[]) cats[key] = [];
+    for (const c of deck)
+      (c.type_line.includes('Creature') ? cats.creatures : cats.synergy).push(c);
+    state.usedNames = new Set(deck.map((c) => c.name));
+    state.takeProtected = new Map(
+      deck.filter((c) => c.mustIncludeSource === 'take').map((c) => [c.name, 'staple' as const])
+    );
+    state.context.customization = {
+      tempDemotedCards: lastBuild,
+    } as GenerationState['context']['customization'];
+    const listed = new Set(page.map((r) => r.name));
+    state.edhrecData = {
+      cardlists: {
+        allNonLand: [
+          ...deck.filter((c) => !listed.has(c.name)).map((c) => edhrecCard(c.name, 10)),
+          ...page,
+        ],
+      },
+    } as unknown as GenerationState['edhrecData'];
+    return state;
+  }
+  const mapOf = (...cards: ScryfallCard[]) => new Map(cards.map((c) => [c.name, c]));
+
+  it('trades a new pick for a card new to the chain before one of the last build', async () => {
+    const state = takeState(
+      [scryfallCard('New Pricey', '30')],
+      ['Old Pick'],
+      [edhrecCard('Old Pick', 50), edhrecCard('Fresh Pick', 50)]
+    );
+    const map = mapOf(scryfallCard('Old Pick', '1'), scryfallCard('Fresh Pick', '2'));
+    const result = await convergeBudget(state, baseCtx({ deckBudget: 20, scryfallCardMap: map }));
+    expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([['New Pricey', 'Fresh Pick']]);
+  });
+
+  it('brings a pick of the last build back only once no new card fits the slot', async () => {
+    const state = takeState(
+      [scryfallCard('New Pricey', '30')],
+      ['Old Pick'],
+      [edhrecCard('Old Pick', 50)]
+    );
+    const map = mapOf(scryfallCard('Old Pick', '1'));
+    const result = await convergeBudget(state, baseCtx({ deckBudget: 20, scryfallCardMap: map }));
+    expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([['New Pricey', 'Old Pick']]);
+    expect(result.finalTotal).toBeLessThanOrEqual(20);
+  });
+
+  // The review's findings on the trade-back it replaces: each is a gate or a
+  // count that only the convergence path keeps.
+  it.each([
+    ['the salt cap', { isSaltBlocked: (n: string) => n === 'Old Pick' }, {}],
+    [
+      'the synergy-dependency gate',
+      { cardAllowed: (c: ScryfallCard) => c.name !== 'Old Pick' },
+      {},
+    ],
+    ['an owned-only build', {}, { owned: true }],
+  ] as const)(
+    'never brings back a pick of the last build that %s keeps out',
+    async (_, gate, opts) => {
+      const state = takeState(
+        [scryfallCard('New Pricey', '30')],
+        ['Old Pick'],
+        [edhrecCard('Old Pick', 50)]
+      );
+      if ('owned' in opts) {
+        state.cfg.collectionStrategy = 'full';
+        state.context.collectionNames = new Set(['New Pricey']);
+      }
+      const map = mapOf(scryfallCard('Old Pick', '1'));
+      await convergeBudget(state, baseCtx({ deckBudget: 20, scryfallCardMap: map, ...gate }));
+      expect(names(state)).not.toContain('Old Pick');
+    }
+  );
+
+  it.each([
+    ['a staple rock', 'Sol Ring'],
+    ['the last alt-win card', 'Win Card'],
+  ])('never cuts %s for a pick of the last build', async (_, name) => {
+    vi.mocked(isAltWinCard).mockImplementation((c) => (c as ScryfallCard).name === 'Win Card');
+    const state = takeState([scryfallCard(name, '3')], ['Old Rock']);
+    const combo: DetectedCombo = {
+      comboId: 'c',
+      cards: ['Combo Piece', 'Test Commander'],
+      results: ['Win the game'],
+      isComplete: true,
+      missingCards: [],
+      deckCount: 100,
+      bracket: 3,
+      bracketTag: null,
+      cardCount: 2,
+    };
+    const map = mapOf(scryfallCard('Old Rock', '1'));
+    await convergeBudget(
+      state,
+      baseCtx({ deckBudget: 2, scryfallCardMap: map, detectedCombos: [combo] })
+    );
+    vi.mocked(isAltWinCard).mockReturnValue(false);
+    expect(names(state)).toEqual([name]);
+  });
+
+  it('counts a Game Changer it seats, so nothing later admits one past the limit', async () => {
+    // Three Game Changers allowed, two seated. No new card fits Ramp A's slot, so
+    // the last build's Old GC comes back for it (off the page, it joins the pool
+    // once a pass may bring the last build back: takeCandidatePool). New GC, on
+    // the page, is the last resort's candidate for the kept removal spell; the
+    // Game Changer Old GC booked keeps it out.
+    const roles: Record<string, RoleKey> = {
+      'Ramp A': 'ramp',
+      'Old GC': 'ramp',
+      'Wipe K': 'removal',
+      'New GC': 'removal',
+    };
+    vi.mocked(getCardRole).mockImplementation((n: string) => roles[n] ?? null);
+    const state = takeState(
+      [
+        kept('GC One', '0.50', { isGameChanger: true }),
+        kept('GC Two', '0.50', { isGameChanger: true }),
+        scryfallCard('Ramp A', '30'),
+        kept('Wipe K', '8'),
+      ],
+      ['GC One', 'GC Two', 'Wipe K', 'Old GC'],
+      [edhrecCard('New GC', 50)]
+    );
+    state.gameChangerNames = new Set(['GC One', 'GC Two', 'Old GC', 'New GC']);
+    const ctx = baseCtx({
+      deckBudget: 9,
+      scryfallCardMap: mapOf(scryfallCard('Old GC', '1'), scryfallCard('New GC', '6')),
+      gameChangerCount: { value: 2 },
+      maxGameChangers: 3,
+    });
+    const first = await convergeBudget(state, ctx);
+    await runBudgetLastResort(state, ctx, {
+      detectedCombos: undefined,
+      budgetRepairs: first.repairs,
+      budgetConvergedSwaps: first.applied,
+      budgetResidualReason: first.residualReason,
+      lastResortSwaps: 0,
+    });
+    vi.mocked(getCardRole).mockReset();
+    const changers = names(state).filter((n) => state.gameChangerNames.has(n));
+    expect(changers.sort()).toEqual(['GC One', 'GC Two', 'Old GC']);
+    expect(ctx.gameChangerCount.value).toBe(changers.length);
+  });
+
+  it('books every card it seats: category by type, both names of a double-faced card, role count, bracket guard', async () => {
+    // No new card fits, so the last build's Old Charm (off the page: a theme-page
+    // pick) comes back for Fresh Beast.
+    vi.mocked(getCardRole).mockImplementation((n: string) =>
+      n === 'Old Charm // Old Land' || n === 'Fresh Beast' ? 'removal' : null
+    );
+    const state = takeState([scryfallCard('Fresh Beast', '30')], ['Old Charm // Old Land']);
+    const recorded: string[] = [];
+    const guard = { record: (n: string) => recorded.push(n), exceedsCeiling: () => false };
+    const map = mapOf(scryfallCard('Old Charm // Old Land', '1', { type_line: 'Instant' }));
+    await convergeBudget(
+      state,
+      baseCtx({
+        deckBudget: 20,
+        scryfallCardMap: map,
+        bracketGuard: guard as unknown as BracketGuard,
+      })
+    );
+    const routed = makeState().categories;
+    for (const key of Object.keys(routed) as (keyof typeof routed)[]) routed[key] = [];
+    const deck = Object.values(state.categories).flat();
+    expect(deck.map((c) => c.name)).toEqual(['Old Charm // Old Land']);
+    expect(stampRoleSubtypes, 'role subtypes stamped').toHaveBeenCalledWith(deck[0]);
+    for (const c of deck) routeCardByType(c, routed);
+    for (const [cat, cards] of Object.entries(state.categories))
+      expect(
+        cards.map((c) => c.name),
+        cat
+      ).toEqual(routed[cat as keyof typeof routed].map((c) => c.name));
+    for (const c of deck) {
+      expect(state.usedNames.has(c.name), c.name).toBe(true);
+      if (c.name.includes(' // ')) expect(state.usedNames.has(c.name.split(' // ')[0])).toBe(true);
+      if (c.name !== 'Fresh Beast') expect(recorded, c.name).toContain(c.name);
+    }
+    expect(state.currentRoleCounts.removal).toBe(
+      deck.filter((c) => getCardRole(c.name) === 'removal').length
+    );
+    vi.mocked(getCardRole).mockReset();
+  });
+
+  it('checks a card against the seated deck, not only the seated names', async () => {
+    // The whole-deck search does not keep usedNames in step: Dup is seated, but not named there.
+    const state = takeState(
+      [scryfallCard('New Pricey', '30'), scryfallCard('Dup', '1')],
+      ['Dup'],
+      [edhrecCard('Dup', 50)]
+    );
+    state.usedNames.delete('Dup');
+    await convergeBudget(
+      state,
+      baseCtx({ deckBudget: 20, scryfallCardMap: mapOf(scryfallCard('Dup', '1')) })
+    );
+    expect(names(state).filter((n) => n === 'Dup')).toHaveLength(1);
+  });
+
+  it('touches a kept card only while the deck is over budget, never for the step of headroom', async () => {
+    // $20: the new staple's trade takes the deck to $19.81, inside the budget but
+    // over the step below it. The kept staple's trade loses no play, and still stays.
+    const state = takeState(
+      [
+        scryfallCard('Filler', '14.40'),
+        scryfallCard('New Staple', '1.70', { type_line: 'Creature' }),
+        kept('Kept Staple', '4.91'),
+      ],
+      ['Kept Staple', 'Set Aside'],
+      [
+        edhrecCard('New Staple', 49.6),
+        edhrecCard('Kept Staple', 59.6),
+        edhrecCard('Kept Alt', 60),
+        { ...edhrecCard('New Alt', 45), primary_type: 'Creature' },
+      ]
+    );
+    const map = mapOf(
+      scryfallCard('Kept Alt', '0.50'),
+      scryfallCard('New Alt', '0.50', { type_line: 'Creature' })
+    );
+    const result = await applyBudgetConvergence(
+      state,
+      baseCtx({ deckBudget: 20, scryfallCardMap: map, mustIncludeNames: new Set(['filler']) })
+    );
+    expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([['New Staple', 'New Alt']]);
+    expect(names(state)).toContain('Kept Staple');
+  });
+
+  it('in the last resort, cuts a new protection piece before a combo piece the take keeps', async () => {
+    // $0.40 over. Deflecting Swat is new to the take and reads as protection; the
+    // kept combo piece has a value-cut replacement too. The new card goes.
+    vi.mocked(readsAsProtection).mockImplementation((c) => c.name === 'Deflecting Swat');
+    const state = takeState(
+      [
+        scryfallCard('Filler', '9'),
+        scryfallCard('Deflecting Swat', '0.60'),
+        kept('Kept Piece', '0.80'),
+      ],
+      ['Kept Piece'],
+      [
+        edhrecCard('Deflecting Swat', 30),
+        edhrecCard('Kept Piece', 30),
+        edhrecCard('Swat Alt', 40),
+        edhrecCard('Piece Alt', 40),
+      ]
+    );
+    state.comboCardNames = new Set(['Kept Piece']);
+    const map = mapOf(scryfallCard('Swat Alt', '0.10'), scryfallCard('Piece Alt', '0.10'));
+    const result = await applyBudgetConvergence(
+      state,
+      baseCtx({
+        deckBudget: 10,
+        scryfallCardMap: map,
+        mustIncludeNames: new Set(['filler']),
+        lastResort: true,
+      })
+    );
+    vi.mocked(readsAsProtection).mockReturnValue(false);
+    expect(result.repairs.map((r) => r.cut)).toEqual(['Deflecting Swat']);
+    expect(names(state)).toContain('Kept Piece');
+  });
+
+  it('holds a kept staple through the first call and leaves the search that verdict; the last resort trades it', async () => {
+    // Held, the kept staple is out of reach and the deck stays over; the search
+    // reads the verdict of the pass that ran last. Only the last resort, once no
+    // new pick can go by any stage, trades the kept staple.
+    const state = takeState(
+      [scryfallCard('Filler', '10'), kept('Kept Staple', '14')],
+      ['Kept Staple'],
+      [edhrecCard('Kept Staple', 59), edhrecCard('Kept Alt', 60)]
+    );
+    const ctx = baseCtx({
+      deckBudget: 20,
+      scryfallCardMap: mapOf(scryfallCard('Kept Alt', '1')),
+      mustIncludeNames: new Set(['filler']),
+    });
+    const first = await convergeBudget(state, ctx);
+    expect(first.finalTotal).toBe(24);
+    expect(names(state)).toContain('Kept Staple');
+    const verdict = state.budgetKeepsStaples;
+    state.context.customization.wholeDeckSearch = true;
+    await wholeDeckSearch.run(state, { detectedCombos: undefined } as unknown as Parameters<
+      typeof wholeDeckSearch.run
+    >[1]);
+    expect(searchInputs.at(-1)?.keepStaples).toBe(verdict);
+    const tally = await runBudgetLastResort(state, ctx, {
+      detectedCombos: undefined,
+      budgetRepairs: first.repairs,
+      budgetConvergedSwaps: first.applied,
+      budgetResidualReason: first.residualReason,
+      lastResortSwaps: 0,
+    });
+    expect(tally.budgetRepairs.map((r) => [r.cut, r.added])).toEqual([['Kept Staple', 'Kept Alt']]);
+    expect(totalOf(state)).toBeLessThanOrEqual(20);
+  });
+
+  it('cuts a combo piece the take seated before any card it keeps, and holds it only while its combo is whole', async () => {
+    // Phyrexian Altar's shape in Krenko $100 take 3: a pricey new pick completing a
+    // combo with a kept card. Each is protected (a combo piece, a staple); the new
+    // one goes first. Its partner is cut too, then the Altar is no piece of anything.
+    const altar = scryfallCard('New Altar', '56', { type_line: 'Artifact' });
+    const partner = kept('Kept Goblin', '1.60', { type_line: 'Creature' });
+    const staple = kept('Kept Staple', '6', { type_line: 'Creature' });
+    const state = takeState(
+      [altar, partner, staple],
+      ['Kept Goblin', 'Kept Staple'],
+      [
+        { ...edhrecCard('New Altar', 15), primary_type: 'Artifact' },
+        { ...edhrecCard('Kept Staple', 59), primary_type: 'Creature' },
+        { ...edhrecCard('Cheap Rock', 20), primary_type: 'Artifact' },
+        { ...edhrecCard('Staple Alt', 59), primary_type: 'Creature' },
+      ]
+    );
+    const combo: DetectedCombo = {
+      ...{ comboId: 'c', cards: ['New Altar', 'Kept Goblin', 'Test Commander'], results: [] },
+      ...{ isComplete: true, missingCards: [], deckCount: 1, bracket: 3, bracketTag: null },
+      cardCount: 3,
+    };
+    const ctx = baseCtx({
+      deckBudget: 20,
+      detectedCombos: [combo],
+      scryfallCardMap: mapOf(
+        scryfallCard('Cheap Rock', '1', { type_line: 'Artifact' }),
+        scryfallCard('Staple Alt', '1', { type_line: 'Creature' })
+      ),
+    });
+    const first = await convergeBudget(state, ctx);
+    const tally = await runBudgetLastResort(state, ctx, {
+      detectedCombos: [combo],
+      budgetRepairs: first.repairs,
+      budgetConvergedSwaps: first.applied,
+      budgetResidualReason: first.residualReason,
+      lastResortSwaps: 0,
+    });
+    expect(tally.budgetRepairs.map((r) => r.cut)).toEqual(['New Altar']);
+    expect(tally.budgetRepairs[0].reason).toContain('Cut a combo piece to fit your budget');
+    expect(names(state)).toEqual(expect.arrayContaining(['Kept Goblin', 'Kept Staple']));
+    expect(totalOf(state)).toBeLessThanOrEqual(20);
+  });
+
+  it('bounds a take like a plain build: one count of each kind of cut across every pass', async () => {
+    // 30 new picks at $2, each with a $1 alternative, against a budget only 30
+    // cuts reach: a plain build stops at MAX_BUDGET_SWAPS swaps, and so do the
+    // take's passes together, not twenty each.
+    const deck = Array.from({ length: 30 }, (_, i) =>
+      scryfallCard(`New ${i}`, '2', { type_line: 'Creature' })
+    );
+    const page = Array.from({ length: 30 }, (_, i) => ({
+      ...edhrecCard(`Alt ${i}`, 10),
+      primary_type: 'Creature',
+    }));
+    const alts = page.map((c) => scryfallCard(c.name, '1', { type_line: 'Creature' }));
+    const state = takeState(deck, ['Old Pick'], page);
+    const ctx = baseCtx({ deckBudget: 30, scryfallCardMap: mapOf(...alts) });
+    const first = await convergeBudget(state, ctx);
+    const tally = await runBudgetLastResort(state, ctx, {
+      detectedCombos: undefined,
+      budgetRepairs: first.repairs,
+      budgetConvergedSwaps: first.applied,
+      budgetResidualReason: first.residualReason,
+      lastResortSwaps: 0,
+    });
+    // The first call's swaps stop at the cap (four passes made 30 before), and the
+    // last resort's value cuts finish the job under their own cap.
+    expect(first.repairs).toHaveLength(MAX_BUDGET_SWAPS);
+    expect(state.budgetSpent).toEqual({ swaps: MAX_BUDGET_SWAPS, value: 10, lands: 0 });
+    expect(tally.budgetRepairs).toHaveLength(30);
+  });
+
+  it('never brings back a card it cut, across its passes and the last resort', async () => {
+    // The held passes trade the last build's Old Pick for a new card; the deck is
+    // still over, and once released, Old Pick would fit the kept card's slot. It stays out.
+    const state = takeState(
+      [kept('Kept Pricey', '15'), scryfallCard('Old Pick', '8')],
+      ['Kept Pricey', 'Old Pick'],
+      [edhrecCard('Old Pick', 50), edhrecCard('Pick Alt', 50)]
+    );
+    const ctx = baseCtx({
+      deckBudget: 12,
+      scryfallCardMap: mapOf(scryfallCard('Old Pick', '8'), scryfallCard('Pick Alt', '1')),
+    });
+    const first = await convergeBudget(state, ctx);
+    const tally = await runBudgetLastResort(state, ctx, {
+      detectedCombos: undefined,
+      budgetRepairs: first.repairs,
+      budgetConvergedSwaps: first.applied,
+      budgetResidualReason: first.residualReason,
+      lastResortSwaps: 0,
+    });
+    expect(tally.budgetRepairs.map((r) => r.cut)).toContain('Old Pick');
+    expect(names(state)).not.toContain('Old Pick');
+    for (const r of tally.budgetRepairs) expect(names(state), r.cut).not.toContain(r.cut);
+  });
+
+  it('drops the first call’s reason once the deck is within budget', async () => {
+    const state = takeState([scryfallCard('New Cheap', '5')], ['Old Pick']);
+    const tally = await runBudgetLastResort(state, baseCtx({ deckBudget: 20 }), {
+      detectedCombos: undefined,
+      budgetRepairs: [],
+      budgetConvergedSwaps: 0,
+      budgetResidualReason: 'no cheaper alternative for the remaining cards',
+      lastResortSwaps: 0,
+    });
+    expect(tally.budgetResidualReason).toBeUndefined();
+  });
+
+  it('drops the first call’s reason in a plain build too, once the deck is within budget', async () => {
+    // A plain build reaches this only when its first call stopped over budget and a
+    // later pass (the whole-deck search) brought it within: the reason no longer stands.
+    const state = makeState();
+    state.categories.synergy = [scryfallCard('Cheap', '5')];
+    const tally = await runBudgetLastResort(state, baseCtx({ deckBudget: 20 }), {
+      detectedCombos: undefined,
+      budgetRepairs: [],
+      budgetConvergedSwaps: 0,
+      budgetResidualReason: 'no cheaper alternative for the remaining cards',
+      lastResortSwaps: 0,
+    });
+    expect(tally.budgetResidualReason).toBeUndefined();
+  });
+
+  it('charges a take’s seated cards by price, without taking their slots off the count again', () => {
+    const state = takeState([kept('Kept A', '30'), kept('Kept B', '20')], ['Kept A', 'Kept B']);
+    const tracker = new BudgetTracker(100, 10);
+    const rest = takeProtect.chargeSeated(state, tracker, Object.values(state.categories).flat());
+    expect(rest).toEqual([]);
+    expect(tracker.remainingBudget).toBe(50);
+    expect(tracker.cardsRemaining).toBe(10);
+    expect(tracker.getEffectiveCap(null)).not.toBeNull();
+    const plain = makeState();
+    const all = Object.values(plain.categories).flat();
+    expect(takeProtect.chargeSeated(plain, tracker, all)).toBe(all);
   });
 });

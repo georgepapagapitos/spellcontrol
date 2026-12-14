@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -26,6 +28,7 @@ vi.mock('@/lib/deck-analysis/build-mana-data', () => ({
 import { DeckComparePage } from './DeckComparePage';
 import { useDecksStore } from '../store/decks';
 import { diffDecks } from '@/lib/deck/deck-diff';
+import { TAKE_EXHAUSTED_HINT } from '@/lib/deck/another-take';
 
 const mockUseDecksStore = useDecksStore as unknown as ReturnType<typeof vi.fn>;
 const mockDiffDecks = diffDecks as unknown as ReturnType<typeof vi.fn>;
@@ -119,6 +122,19 @@ function renderPage(search = '') {
   );
 }
 
+/** The hint is shown, not hidden: the element itself, and every rule for its
+ *  class in the stylesheet the page imports (happy-dom loads no CSS). */
+function expectShown(hint: HTMLElement, css: string) {
+  expect(hint.hidden).toBe(false);
+  expect(hint.getAttribute('aria-hidden')).toBeNull();
+  expect(getComputedStyle(hint).display).not.toBe('none');
+  const sheet = readFileSync(resolve(import.meta.dirname, css), 'utf8');
+  const rules = [...sheet.matchAll(new RegExp(`\\.${hint.className}[^{]*\\{([^}]*)\\}`, 'g'))];
+  expect(rules.length, `${hint.className} in ${css}`).toBeGreaterThan(0);
+  for (const [, body] of rules)
+    expect(body).not.toMatch(/display:\s*none|visibility:\s*hidden|clip|opacity:\s*0[;\s]/);
+}
+
 describe('DeckComparePage', () => {
   it('shows empty state when no URL params', () => {
     renderPage();
@@ -184,6 +200,67 @@ describe('DeckComparePage', () => {
     expect(showMoreBtn).toBeTruthy();
     fireEvent.click(showMoreBtn);
     expect(screen.getByRole('button', { name: /show fewer/i })).toBeTruthy();
+  });
+
+  it('offers Another take on the new deck, naming it in the visible text (E1116)', () => {
+    const regenerated = {
+      ...deckB,
+      name: 'Krenko take two',
+      source: 'generated',
+      commander: { name: 'Krenko, Mob Boss' },
+      cards: [{ slotId: 's', card: { name: 'Skullclamp', type_line: 'Artifact' } }],
+      generationContext: {
+        customization: {},
+        generatedList: { cards: ['Skullclamp'], commanders: ['Krenko, Mob Boss'] },
+      },
+    };
+    mockUseDecksStore.mockImplementation(
+      (sel: (s: { decks: unknown[]; hydrated: boolean }) => unknown) =>
+        sel({ decks: [deckA, regenerated], hydrated: true })
+    );
+    renderPage('?a=a&b=b');
+    const link = screen.getByRole('link', { name: 'Another take on Krenko take two' });
+    expect(link.textContent).toBe('Another take on Krenko take two');
+    expect(link.hasAttribute('aria-label')).toBe(false);
+  });
+
+  it('shows Another take disabled, with why, when the last take had next to nothing to change', () => {
+    const spent = {
+      ...deckB,
+      name: 'Krenko take three',
+      source: 'generated',
+      commander: { name: 'Krenko, Mob Boss' },
+      cards: [{ slotId: 's', card: { name: 'Skullclamp', type_line: 'Artifact' } }],
+      generationContext: {
+        customization: {},
+        generatedList: {
+          cards: ['Skullclamp'],
+          commanders: ['Krenko, Mob Boss'],
+          takes: { settings: 'k', takes: [['Goblin Lackey']], swapped: 3 },
+        },
+      },
+    };
+    mockUseDecksStore.mockImplementation(
+      (sel: (s: { decks: unknown[]; hydrated: boolean }) => unknown) =>
+        sel({ decks: [deckA, spent], hydrated: true })
+    );
+    renderPage('?a=a&b=b');
+    expect(screen.queryByRole('link', { name: /Another take/ })).toBeNull();
+    const button = screen.getByRole('button', {
+      name: 'Another take on Krenko take three',
+    }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    const hint = document.getElementById(button.getAttribute('aria-describedby') ?? '');
+    expect(hint?.textContent).toBe(TAKE_EXHAUSTED_HINT);
+    expect(hint?.textContent).toBe(
+      'No new picks are left for this commander at these settings. Change a setting or remove a lock to get new picks.'
+    );
+    expectShown(hint!, './DeckComparePage.css');
+  });
+
+  it('has no Another take for a deck with no last build', () => {
+    renderPage('?a=a&b=b');
+    expect(screen.queryByRole('link', { name: /Another take/ })).toBeNull();
   });
 
   // Price is each deck's own value (proxies count 0), the number its hero

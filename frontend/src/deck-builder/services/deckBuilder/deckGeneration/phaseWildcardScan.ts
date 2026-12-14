@@ -144,7 +144,8 @@ export function wildcardScanPhase(
       undefined, // admitFirst
       undefined, // comboLinePieces
       false, // e532Off
-      state.cfg.allowPreviewCards
+      state.cfg.allowPreviewCards,
+      state.takeDemoted
     );
     // Hard role cap: same shape as isOverRoleCap's other two callers above
     // — a direct validateCardRole check against the real, current

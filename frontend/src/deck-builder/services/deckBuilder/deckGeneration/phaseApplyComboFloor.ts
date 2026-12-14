@@ -4,11 +4,14 @@ import { evictionKeeper } from './evictionKeeper';
 import type {
   CoherenceRepair,
   DetectedCombo,
+  EDHRECCombo,
   ScryfallCard,
   DeckCategory,
   TargetBracket,
 } from '@/deck-builder/types';
 import type { GenerationState } from './state';
+import { isDemoted, takeLast } from './anotherTake';
+import { takeComboFits } from './takeBudgetOrder';
 import { frontFaceName } from '@/lib/cards/card-text';
 import {
   constrainsToCollection,
@@ -153,12 +156,54 @@ export function applyComboFloor(state: GenerationState, ctx: ComboFloorContext):
     missingCard: ScryfallCard;
   }
   let best: Candidate | null = null;
+  let evict: { card: ScryfallCard; category: DeckCategory } | null = null;
   let budgetSkipped = 0;
+
+  // Lands are never evicted (they hold the mana base), nor are must-include
+  // cards, known combo pieces, or the seeded combo's own pieces (evicting the
+  // partner would defeat the seed). Categories are searched weakest-filler
+  // first; within a category the LAST-appended card is the weakest (generation
+  // appends best-fit first, filler last).
+  const EVICTION_ORDER: DeckCategory[] = [
+    'synergy',
+    'utility',
+    'creatures',
+    'cardDraw',
+    'singleRemoval',
+    'boardWipes',
+    'ramp',
+  ];
+  const keeps = evictionKeeper(state);
+  function findWeakest(cand: Candidate): { card: ScryfallCard; category: DeckCategory } | null {
+    const protectedNames = new Set<string>(cand.combo.cards.map((p) => p.name));
+    for (const cat of EVICTION_ORDER) {
+      const cards = state.categories[cat];
+      if (!cards) continue;
+      for (let i = cards.length - 1; i >= 0; i--) {
+        const card = cards[i];
+        if (mustIncludeNames.has(card.name.toLowerCase())) continue;
+        if (state.comboCardNames.has(card.name)) continue;
+        if (protectedNames.has(card.name)) continue;
+        if (STAPLE_ROCK_NAMES.has(card.name)) continue; // E537
+        if (keeps(card, cand.missingCard)) continue; // E563
+        return { card, category: cat };
+      }
+    }
+    return null;
+  }
 
   // Sort combos descending by deckCount so we pick the most popular first.
   const sorted = [...state.combos]
     .filter((c) => c.cardCount <= 2 && !c.cards.some((p) => state.bannedCards.has(p.name)))
-    .sort((a, b) => b.deckCount - a.deckCount);
+    .sort((a, b) => b.deckCount - a.deckCount)
+    // A combo with any missing piece a take demoted (E1116) comes last.
+    .sort(
+      takeLast(
+        state,
+        (c: EDHRECCombo) =>
+          c.cards.find((p) => !deckNames.has(p.name) && isDemoted(state, p.name))?.name ?? ''
+      )
+    );
 
   for (const combo of sorted) {
     const missingPieces = combo.cards.map((p) => p.name).filter((name) => !deckNames.has(name));
@@ -203,64 +248,32 @@ export function applyComboFloor(state: GenerationState, ctx: ComboFloorContext):
       }
     }
 
-    best = { combo, missingName, missingCard };
-    break; // highest deckCount wins; first match is best
+    // Highest deckCount wins; first match is best.
+    const cand: Candidate = { combo, missingName, missingCard };
+    evict = findWeakest(cand);
+    if (!evict) {
+      logger.debug('[DeckGen] Combo floor: no evictable card found');
+      return { detectedCombos, seeded: false, budgetSkipped, repair: null };
+    }
+    // E1116: a take seats a combo only within its budget (takeComboFits); one
+    // that does not fit gives way to the next, as an over-cap piece does above.
+    if (!takeComboFits(state, [{ cut: evict.card, add: missingCard }])) {
+      budgetSkipped++;
+      continue;
+    }
+    best = cand;
+    break;
   }
 
-  if (!best) {
+  if (!best || !evict) {
     logger.debug('[DeckGen] Combo floor: no eligible 2-card combo found to seed');
     return { detectedCombos, seeded: false, budgetSkipped, repair: null };
   }
-
-  // Names that must never be evicted to make room for the seed: the pieces of
-  // the very combo we're completing (evicting the partner would defeat the
-  // seed), plus any cards already flagged as combo pieces upstream.
-  const protectedNames = new Set<string>(best.combo.cards.map((p) => p.name));
-
-  // Find the weakest evictable card. Categories are searched weakest-filler
-  // first; within a category the LAST-appended card is the weakest (generation
-  // appends best-fit first, filler last). Lands are never evicted (they hold the
-  // mana base), nor are must-include cards, known combo pieces, or this combo's
-  // own pieces.
-  const EVICTION_ORDER: DeckCategory[] = [
-    'synergy',
-    'utility',
-    'creatures',
-    'cardDraw',
-    'singleRemoval',
-    'boardWipes',
-    'ramp',
-  ];
-  const keeps = evictionKeeper(state);
-  const seedCard = best.missingCard;
-  function findWeakest(): { card: ScryfallCard; category: DeckCategory } | null {
-    for (const cat of EVICTION_ORDER) {
-      const cards = state.categories[cat];
-      if (!cards) continue;
-      for (let i = cards.length - 1; i >= 0; i--) {
-        const card = cards[i];
-        if (mustIncludeNames.has(card.name.toLowerCase())) continue;
-        if (state.comboCardNames.has(card.name)) continue;
-        if (protectedNames.has(card.name)) continue;
-        if (STAPLE_ROCK_NAMES.has(card.name)) continue; // E537
-        if (keeps(card, seedCard)) continue; // E563
-        return { card, category: cat };
-      }
-    }
-    return null;
-  }
-
-  const evict = findWeakest();
-  if (!evict) {
-    logger.debug('[DeckGen] Combo floor: no evictable card found');
-    return { detectedCombos, seeded: false, budgetSkipped, repair: null };
-  }
+  const out = evict;
 
   // Perform the swap.
-  state.categories[evict.category] = state.categories[evict.category].filter(
-    (c) => c !== evict.card
-  );
-  state.usedNames.delete(evict.card.name);
+  state.categories[out.category] = state.categories[out.category].filter((c) => c !== out.card);
+  state.usedNames.delete(out.card.name);
 
   // Add the missing combo piece to the appropriate category.
   stampRoleSubtypes(best.missingCard);
@@ -276,7 +289,7 @@ export function applyComboFloor(state: GenerationState, ctx: ComboFloorContext):
   logger.debug(
     `[DeckGen] Combo floor: seeded combo ${best.combo.comboId} ` +
       `(${best.combo.cards.map((p) => p.name).join(' + ')}) ` +
-      `→ added ${best.missingName}, evicted ${evict.card.name}`
+      `→ added ${best.missingName}, evicted ${out.card.name}`
   );
 
   // Rebuild detectedCombos to reflect the seeded combo.
@@ -325,7 +338,7 @@ export function applyComboFloor(state: GenerationState, ctx: ComboFloorContext):
     seeded: true,
     budgetSkipped,
     repair: {
-      cut: evict.card.name,
+      cut: out.card.name,
       added: best.missingCard.name,
       reason: `Completes the ${best.combo.cards.map((p) => p.name).join(' + ')} combo${producesText}`,
     },

@@ -226,6 +226,7 @@ export function BuildReportPanel({
     landSqueezeTrimNote,
     bracketPoolFallbackNote,
     dialSeedNote,
+    takeNote,
     themeFidelityNote,
     archetypeBlendNote,
     similarPoolNote,
@@ -388,6 +389,7 @@ export function BuildReportPanel({
         <p className="build-report-line build-report-source">{sourceLine}</p>
       )}
 
+      {takeNote && <p className="build-report-line build-report-source">{takeNote}</p>}
       {dialSeedNote && <p className="build-report-line build-report-source">{dialSeedNote}</p>}
       {themeFidelityNote && (
         <p className="build-report-line build-report-source">{themeFidelityNote}</p>

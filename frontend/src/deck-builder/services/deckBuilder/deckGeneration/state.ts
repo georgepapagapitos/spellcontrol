@@ -12,6 +12,8 @@
 // across phases, each initialized to exactly the value generateDeck used.
 import { buildAroundNames } from './buildAround';
 import type { WholeDeckSearchResult } from './phaseWholeDeckSearch';
+import type { TakeCause, TakeKept, TakeReturns, TakeYield } from './anotherTake';
+import { isTake } from './takeBudgetOrder';
 import type {
   ScryfallCard,
   DeckCategory,
@@ -160,6 +162,60 @@ export interface GenerationState {
    *  stand-in inclusion they were ranked at (buildAround.ts). The eviction
    *  keeper reads it, since the page has no inclusion for them. */
   seedAdmitInclusion: Map<string, number>;
+  /** E1116: the last build's cards this build demotes (anotherTake.ts). Empty
+   *  unless the player asked for another take. */
+  takeDemoted: Set<string>;
+  /** E1116: the cards this build's own take demoted (no earlier take's), which
+   *  the saved deck carries so the next take tries them last too. */
+  takeOwn: string[];
+  /** E1116: the last build's cards at or above the staple bar on the page the
+   *  take was resolved against (before the salt view), which a take keeps. */
+  takeStaples: string[];
+  /** E1116: the last build's combo pieces the take chain keeps (anotherTake.ts). */
+  takeCombos: string[];
+  /** E1116: the combos the last build held whole that the take chain does not
+   *  keep, by front face (anotherTake.ts); the take's line names one it breaks. */
+  takeUnkeptCombos: string[][];
+  /** E1116: the combos the take chain keeps, by front face (anotherTake.ts); the
+   *  take's line names one the budget breaks. */
+  takeKeptCombos: string[][];
+  /** E1116: the last build's lands a take keeps, by name (anotherTake.ts). */
+  takeLands: string[];
+  /** E1116: the take's line in the build report (takeVerify.ts). */
+  takeNote?: string;
+  /** E1116: how many of the last build's picks the take swapped (takeVerify.ts). */
+  takeSwapped?: number;
+  /** E1116: what the take's line says of each card it names (takeVerify.ts):
+   *  `gaveUp:<cause>` or `stayedOut:<why>`, `stayedOut:budget` for the budget. */
+  takeReasons?: Map<string, string>;
+  /** E1116: set while a budget pass may not cut a card the take keeps, and while
+   *  it may bring in only a card new to the chain (takeBudgetOrder.ts). */
+  takeKeptHeld?: boolean;
+  takeFreshOnly?: boolean;
+  /** E1116: the cards budget convergence cut in this build, kept across a take's
+   *  passes and the last resort, so a card cut once never comes back (E1046). */
+  budgetCutHere?: Set<string>;
+  /** E1116: the budget cuts made so far in a take, by kind, shared by its passes
+   *  and the last resort so the build stays under each cap in all
+   *  (phaseBudgetConverge.ts). Unset for a plain build: each call counts afresh. */
+  budgetSpent?: { swaps: number; value: number; lands: number };
+  /** E1116: the last build's cards this take seats first and every pass leaves
+   *  in place, as it does a locked card (takeProtect.ts), and why each is kept. */
+  takeProtected: Map<string, TakeKept>;
+  /** E1116: a protected card that could not be seated, and why (a ban, the
+   *  color identity, the collection, a cap). */
+  takeYield: Map<string, TakeYield>;
+  /** E1116: why each of the last build's flexible picks that a take did not
+   *  demote lost its slot: the type pass that passed it over (anotherTake.ts's
+   *  takeLedger), or the pass that cut it with no swap of its own on record
+   *  (`recordTakeCut`). Seating the card again clears it. */
+  takeCauses: Map<string, TakeCause>;
+  /** E1116: candidates a type pass skipped during a take because the budget
+   *  pace priced them out (the take's report reads whether there were any). */
+  takeBudgetSkips: number;
+  /** E1116: the take's set-aside picks a type pass seated, and what held the new
+   *  cards for those passes' slots back (anotherTake.ts's takeLedger). */
+  takeReturns?: TakeReturns;
   /** Memoization cache for liftPools.ts:getLiftIndex — invalidated whenever
    *  liftSeedPools.size changes. */
   liftIndexCache?: {
@@ -223,8 +279,21 @@ export interface GenerationState {
   usedThemes: string[] | undefined;
 }
 
+/** E1116: the deck's names during a take. Whichever pass seats a card, a cause
+ *  recorded for it leaving no longer holds, so seating it clears that cause. */
+class TakeSeatedNames extends Set<string> {
+  constructor(private readonly causes: Map<string, TakeCause>) {
+    super();
+  }
+  add(name: string): this {
+    this.causes.delete(name);
+    return super.add(name);
+  }
+}
+
 export function createState(context: GenerationContext): GenerationState {
   const { customization } = context;
+  const takeCauses = new Map<string, TakeCause>();
 
   const cfg: GenerationConfig = {
     buildAround: buildAroundNames(customization.buildAroundCards),
@@ -267,7 +336,7 @@ export function createState(context: GenerationContext): GenerationState {
   const state: GenerationState = {
     context,
     cfg,
-    usedNames: new Set<string>(),
+    usedNames: isTake({ context }) ? new TakeSeatedNames(takeCauses) : new Set<string>(),
     bannedCards: new Set<string>(),
     categories: {
       lands: [],
@@ -294,6 +363,17 @@ export function createState(context: GenerationContext): GenerationState {
     liftSeedsTried: new Set<string>(),
     keeperBlocked: new Set<string>(),
     seedAdmitInclusion: new Map<string, number>(),
+    takeDemoted: new Set<string>(),
+    takeOwn: [],
+    takeStaples: [],
+    takeCombos: [],
+    takeUnkeptCombos: [],
+    takeKeptCombos: [],
+    takeLands: [],
+    takeProtected: new Map<string, TakeKept>(),
+    takeYield: new Map<string, TakeYield>(),
+    takeCauses,
+    takeBudgetSkips: 0,
 
     gameChangerNames: new Set<string>(),
     combos: [],
@@ -430,7 +510,10 @@ export function addMustInclude(
  * include lists and build-from-deck picks, which are must-includes too.
  * Staples/Synergy dial seeds are generator picks and stay evictable here.
  */
-export function protectedMustIncludeNames(state: GenerationState): Set<string> {
+export function protectedMustIncludeNames(
+  state: GenerationState,
+  { take = true }: { take?: boolean } = {}
+): Set<string> {
   const cz = state.context.customization;
   const names = new Set<string>(
     [
@@ -440,6 +523,8 @@ export function protectedMustIncludeNames(state: GenerationState): Set<string> {
       ...Object.values(state.categories)
         .flat()
         .filter((c) => c.isMustInclude && c.mustIncludeSource !== 'dial')
+        // E1116: `take: false` leaves out the cards a take keeps (the budget pass).
+        .filter((c) => take || c.mustIncludeSource !== 'take')
         .map((c) => c.name),
     ].map((n) => n.toLowerCase())
   );

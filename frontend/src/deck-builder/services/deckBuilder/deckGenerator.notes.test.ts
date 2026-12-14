@@ -436,6 +436,15 @@ describe('buildOverBudgetNote', () => {
     ).toBeUndefined();
   });
 
+  it("states the total with a take's skipped combo upgrades, under budget with no swap (E1116)", () => {
+    const skipped = { finalTotal: 99.79, deckBudget: 100, currency: 'USD' as const };
+    expect(
+      buildOverBudgetNote({ ...skipped, comboBudgetSkipCount: 2, skippedWithTotal: true })
+    ).toBe('Deck totals $99.79. Some combo upgrades were skipped to honor your $100 budget.');
+    // A plain build's note is unchanged: the generator keeps its own wording.
+    expect(buildOverBudgetNote({ ...skipped, comboBudgetSkipCount: 2 })).toBeUndefined();
+  });
+
   it('states the actual total and the over-budget delta', () => {
     const note = buildOverBudgetNote({
       finalTotal: 70.24,

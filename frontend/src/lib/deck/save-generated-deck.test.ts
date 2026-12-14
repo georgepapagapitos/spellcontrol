@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { regenerateSettings, saveGeneratedDeck } from './save-generated-deck';
+import { takeSettingsKey } from './another-take';
 import type { EnrichedCard } from '@/types/index';
 import type { Deck, DeckCard } from '@/store/decks';
 import type {
@@ -327,5 +328,62 @@ describe('saveGeneratedDeck', () => {
       cards: ['Sol Ring'],
       commanders: ['Krenko, Mob Boss'],
     });
+  });
+
+  it("saves a take's kept cards as ordinary picks, so no reader takes them for required ones (E1116)", () => {
+    const { createDeck, calls } = fakeCreateDeck();
+    const kept = {
+      ...scryfallCard('Skullclamp'),
+      isMustInclude: true,
+      mustIncludeSource: 'take' as const,
+    };
+    const locked = {
+      ...scryfallCard('Goblin King'),
+      isMustInclude: true,
+      mustIncludeSource: 'user' as const,
+    };
+    saveGeneratedDeck(
+      generatedDeck({
+        categories: categories({ synergy: [kept, locked] }),
+        cardInclusionMap: {},
+      }),
+      customization(),
+      [],
+      [],
+      [],
+      createDeck
+    );
+    const saved = calls[0].cards!.map((c) => c.card);
+    expect(saved[0]).not.toHaveProperty('isMustInclude');
+    expect(saved[0]).not.toHaveProperty('mustIncludeSource');
+    expect(saved[1].isMustInclude).toBe(true);
+    // The build report reads it as a pick the generator made: a fill, where the
+    // locked card is a pick the player required.
+    const fills = calls[0].buildReport?.synergyFills?.map((f) => f.name);
+    expect(fills).toEqual(['Skullclamp']);
+  });
+
+  it('records what a take demoted, so the next take tries those last too (E1116)', () => {
+    const { createDeck, calls } = fakeCreateDeck();
+    const settings = customization({ tempDemotedCards: ['Goblin Lackey', 'Sol Ring'] });
+    saveGeneratedDeck(
+      generatedDeck({
+        commander: scryfallCard('Krenko, Mob Boss'),
+        categories: categories({ ramp: [scryfallCard('Sol Ring')] }),
+        takeDemoted: ['Goblin Lackey'],
+      }),
+      settings,
+      [],
+      [],
+      [],
+      createDeck
+    );
+    expect(calls[0].generationContext?.generatedList?.takes).toEqual({
+      settings: takeSettingsKey(settings, []),
+      takes: [['Goblin Lackey']],
+    });
+    // A plain build records none, so the next take starts over.
+    saveGeneratedDeck(generatedDeck(), customization(), [], [], [], createDeck);
+    expect(calls[1].generationContext?.generatedList).not.toHaveProperty('takes');
   });
 });

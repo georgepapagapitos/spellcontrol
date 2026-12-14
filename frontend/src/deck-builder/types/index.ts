@@ -119,7 +119,9 @@ export interface ScryfallCard {
   isGameChanger?: boolean;
   isThemeSynergyCard?: boolean; // true if from EDHREC highsynergycards/topcards/gamechangers
   isMustInclude?: boolean;
-  mustIncludeSource?: 'user' | 'deck' | 'combo' | 'dial'; // Where the must-include came from ('dial' = Staples/Synergy seed)
+  // Where the must-include came from ('dial' = Staples/Synergy seed, 'take' =
+  // kept from the last build by another take, never a lock: takeProtect.ts)
+  mustIncludeSource?: 'user' | 'deck' | 'combo' | 'dial' | 'take';
   /** Force-included staple mana rock (Sol Ring / Arcane Signet, see
    *  phaseStapleManaRocks.ts) — provenance ONLY, protects it from Smart Trim's
    *  role-surplus penalty. Distinct from isMustInclude (a USER lock), which
@@ -583,6 +585,7 @@ export interface BuildReport extends TargetMissFields {
   landSqueezeTrimNote?: string;
   /** What the Staples/Synergy dial seated up front (phaseDialSeed.ts). */
   dialSeedNote?: string;
+  takeNote?: string;
   /** E574: cards per selected theme, e.g. "Cats theme: 24 cards. Dogs theme: 6 cards." */
   themeFidelityNote?: string;
   /** E93: the bracket-narrowed EDHREC page was too thin, so generation laddered down to a
@@ -727,6 +730,18 @@ export interface GeneratedDeck extends TargetMissFields {
   categories: Record<DeckCategory, ScryfallCard[]>;
   stats: DeckStats;
   usedThemes?: string[];
+  /** Another take (E1116): the last build's cards this take demoted, which the
+   *  saved deck carries so the next take tries them last too. */
+  takeDemoted?: string[];
+  /** Another take (E1116): its line in the build report (takeVerify.ts). */
+  takeNote?: string;
+  /** Another take (E1116): the combo pieces this take chain keeps, and how many
+   *  of the last build's picks this take swapped (the saved history carries both). */
+  takeCombos?: string[];
+  takeSwapped?: number;
+  /** Another take (E1116): what the take's line says of each card it names, by
+   *  card: `gaveUp:<cause>` or `stayedOut:<why>` (takeVerify.ts). */
+  takeReasons?: Record<string, string>;
   gapAnalysis?: GapAnalysisCard[];
   /** "Hidden synergy" suggestions from EDHREC lift data — never added to the
    *  deck, surfaced only in the build report. See LiftPackagePick. */

@@ -1,10 +1,4 @@
-import type {
-  ScryfallCard,
-  GeneratedDeck,
-  DeckCategory,
-  ThemeResult,
-  Customization,
-} from '@/deck-builder/types';
+import type { ScryfallCard, GeneratedDeck, DeckCategory, ThemeResult } from '@/deck-builder/types';
 import { useDeckBuilderStore } from '@/deck-builder/store';
 import { useCollectionStore } from '@/store/collection';
 import { useCubeStore } from '@/store/cube';
@@ -16,28 +10,11 @@ import {
   type AllocationInfo,
 } from '@/lib/collection/allocations';
 import { assembleBuildReport } from '@/deck-builder/services/deckBuilder/buildReport';
-import { snapshotGeneratedList } from './regenerate-edits';
+import { regenerateSettings, snapshotGeneratedList } from './regenerate-edits';
+import { nextTakes, withoutTakeMarks } from './another-take';
 import { defaultNewDeckVisibility, type NewDeckVisibility } from './new-deck-visibility';
 
-/**
- * The settings a Regenerate replays to rebuild like-for-like. Leaves out the
- * one-shot temp lists and the app-wide preferences (display currency, saved
- * ban lists, applied user lists): those live in their own stores, and a
- * Regenerate must not roll them back to whatever they were at build time.
- */
-export function regenerateSettings(c: Customization): Partial<Customization> {
-  const {
-    tempBannedCards: _tempBans,
-    tempMustIncludeCards: _tempIncludes,
-    currency: _currency,
-    bannedCards: _bans,
-    banLists: _banLists,
-    appliedExcludeLists: _excludeLists,
-    appliedIncludeLists: _includeLists,
-    ...settings
-  } = c;
-  return settings;
-}
+export { regenerateSettings };
 
 /**
  * Persist a generated deck and return its new id. Shared by the one-shot
@@ -45,7 +22,7 @@ export function regenerateSettings(c: Customization): Partial<Customization> {
  * metadata stay identical across both entry points.
  */
 export function saveGeneratedDeck(
-  generated: GeneratedDeck,
+  built: GeneratedDeck,
   customization: ReturnType<typeof useDeckBuilderStore.getState>['customization'],
   selectedThemes: ThemeResult[],
   existingDecks: ReturnType<typeof useDecksStore.getState>['decks'],
@@ -55,6 +32,7 @@ export function saveGeneratedDeck(
   /** The page's own Public/Private choice; otherwise the signed-in default. */
   initialVisibility: NewDeckVisibility | undefined = defaultNewDeckVisibility()
 ): string {
+  const generated = withoutTakeMarks(built);
   // Build a running allocation map so we never claim the same physical
   // copy twice within a single deck (e.g. when the deck contains
   // duplicates of a non-basic — rare in EDH but possible).
@@ -107,6 +85,7 @@ export function saveGeneratedDeck(
     selectedThemes,
   });
 
+  const takes = nextTakes(customization, generated, selectedThemes);
   return createDeck({
     source: 'generated',
     // Only PDH generates as its own format today; everything else stays the
@@ -125,12 +104,10 @@ export function saveGeneratedDeck(
       generationMode: generated.generationMode ?? customization.generationMode,
       generationModeDetail: generated.generationModeDetail,
       customization: regenerateSettings(customization),
-      generatedList: snapshotGeneratedList(
-        cards,
-        commander,
-        partner,
-        customization.tempBannedCards ?? []
-      ),
+      generatedList: {
+        ...snapshotGeneratedList(cards, commander, partner, customization.tempBannedCards ?? []),
+        ...(takes && { takes }),
+      },
     },
     roleCounts: generated.roleCounts,
     categoryTargets: generated.composition,

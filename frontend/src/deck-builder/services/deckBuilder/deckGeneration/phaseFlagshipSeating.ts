@@ -2,6 +2,7 @@ import type { CoherenceRepair, DeckCategory, MaxRarity, ScryfallCard } from '@/d
 import { evictionKeeper } from './evictionKeeper';
 import type { GenerationState } from './state';
 import { markUsed } from './state';
+import { takeLast } from './anotherTake';
 import { frontFaceName, getByCardName } from '@/lib/cards/card-text';
 import {
   validateCardRole,
@@ -141,7 +142,8 @@ export function applyFlagshipSeating(
       (a, b) =>
         calculateCardPriority(poolByName.get(b.name)!, brewLevel) -
         calculateCardPriority(poolByName.get(a.name)!, brewLevel)
-    );
+    )
+    .sort(takeLast(state));
   if (candidates.length === 0) return { seated: [] };
 
   const isRoleCapBlocked = (card: ScryfallCard): boolean => {

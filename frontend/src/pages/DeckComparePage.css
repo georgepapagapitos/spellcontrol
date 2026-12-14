@@ -82,6 +82,20 @@
   gap: var(--space-3);
   margin-bottom: var(--space-2);
 }
+/* "Another take on <deck>" names the deck, so it may wrap: .btn is nowrap and
+   a long deck name is wider than a phone. */
+.deck-compare-take .btn {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+/* Why Another take is off (E1116), in the form hint's size and color. */
+.deck-compare-take-hint {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
 .deck-compare-overlap-headline {
   font-size: var(--text-base);
   color: var(--text-primary);

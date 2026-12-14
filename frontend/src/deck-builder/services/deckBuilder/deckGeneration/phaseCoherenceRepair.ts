@@ -8,6 +8,7 @@ import type {
   ScryfallCard,
 } from '@/deck-builder/types';
 import { type GenerationState, markBanned } from './state';
+import { takeLast } from './anotherTake';
 import { frontFaceName, getByCardName } from '@/lib/cards/card-text';
 import { CHANNEL_LANDS, getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
 import {
@@ -300,7 +301,8 @@ export async function applyCoherenceRepair(
         (a, b) =>
           calculateCardPriority(b, state.cfg.brewLevel) -
           calculateCardPriority(a, state.cfg.brewLevel)
-      );
+      )
+      .sort(takeLast(state));
     let leastOver: { card: ScryfallCard; over: number } | null = null;
     for (const c of ranked) {
       const card = ctx.scryfallCardMap.get(c.name)!;

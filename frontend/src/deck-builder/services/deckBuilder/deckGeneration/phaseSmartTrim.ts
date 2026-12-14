@@ -1,5 +1,6 @@
 import type { ScryfallCard, DeckCategory } from '@/deck-builder/types';
 import { evictionKeeper } from './evictionKeeper';
+import { recordTakeCut } from './anotherTake';
 import type { RoleKey } from '@/deck-builder/services/tagger/client';
 import {
   readsAsProtection,
@@ -171,6 +172,7 @@ export function smartTrimPhase(state: GenerationState, ctx: SmartTrimContext): v
     for (const [cat, removeSet] of removeByCategory) {
       categories[cat] = categories[cat].filter((c) => !removeSet.has(c));
     }
+    for (const { card } of toRemove) recordTakeCut(state, card.name, 'trim');
 
     // Update role counts for trimmed role cards
     if (roleTargets) {

@@ -345,6 +345,40 @@ describe('applyComboFloor', () => {
     expect(state.usedNames.has('Niche Card')).toBe(false);
   });
 
+  it('seeds a combo whose missing piece another take demoted only after every other (E1116)', () => {
+    const popularCombo = edhrec2CardCombo('popular', ['Altar', 'Gravecrawler'], 1000);
+    const rareCombo = edhrec2CardCombo('rare', ['Niche Card', 'Gravecrawler'], 50);
+    const state = makeState({ combos: [popularCombo, rareCombo] });
+    state.usedNames.add('Gravecrawler');
+    state.categories.creatures.push(scryfallCard('Gravecrawler'));
+    state.takeDemoted = new Set(['Altar']);
+    const cardMap = new Map([
+      ['Altar', scryfallCard('Altar')],
+      ['Niche Card', scryfallCard('Niche Card')],
+    ]);
+    const ctx = {
+      detectedCombos: undefined,
+      scryfallCardMap: cardMap,
+      mustIncludeNames: new Set<string>(),
+      targetBracket: undefined,
+    };
+
+    const result = applyComboFloor(state, ctx);
+    expect(state.usedNames.has('Niche Card')).toBe(true);
+    expect(state.usedNames.has('Altar')).toBe(false);
+    // The line names the combo it completes, never a setting or a ban.
+    expect(result.repair?.reason).toBe(
+      'Completes the Niche Card + Gravecrawler combo: Win the game'
+    );
+
+    // With only the demoted piece's combo left, it is still a last resort, not a ban.
+    const alone = makeState({ combos: [popularCombo] });
+    alone.usedNames.add('Gravecrawler');
+    alone.categories.creatures.push(scryfallCard('Gravecrawler'));
+    alone.takeDemoted = new Set(['Altar']);
+    expect(applyComboFloor(alone, ctx).repair?.added).toBe('Altar');
+  });
+
   it('does nothing when the missing card is not in scryfallCardMap', () => {
     const state = makeState({
       combos: [edhrec2CardCombo('c1', ['Gravecrawler', 'Phyrexian Altar'])],
@@ -564,6 +598,61 @@ describe('applyComboFloor', () => {
     expect(result.seeded).toBe(true);
     expect(result.budgetSkipped).toBe(1);
     expect(state.usedNames.has('Niche Card')).toBe(true);
+    expect(state.usedNames.has('Phyrexian Altar')).toBe(false);
+  });
+
+  it.each([
+    [100, false],
+    [20000, true],
+  ])(
+    'in a take under a $%i budget, seeds the piece only if the deck still fits (E1116)',
+    (budget, seeds) => {
+      const state = makeState({
+        combos: [edhrec2CardCombo('c1', ['Gravecrawler', 'Phyrexian Altar'], 900)],
+      });
+      state.context.customization = { tempDemotedCards: ['Old Pick'] } as never;
+      state.cfg.deckBudget = budget;
+      state.usedNames.add('Phyrexian Altar');
+      state.categories.creatures.push(scryfallCard('Phyrexian Altar'));
+      const result = applyComboFloor(state, {
+        detectedCombos: undefined,
+        scryfallCardMap: new Map([
+          ['Gravecrawler', scryfallCard('Gravecrawler', { prices: { usd: '9999.00' } })],
+        ]),
+        mustIncludeNames: new Set(),
+        targetBracket: undefined,
+      });
+      expect(result.seeded).toBe(seeds);
+      expect(result.budgetSkipped).toBe(seeds ? 0 : 1);
+      expect(state.usedNames.has('Gravecrawler')).toBe(seeds);
+    }
+  );
+
+  it('in a take, a combo that does not fit the budget gives way to the next one that does (E1116)', () => {
+    // The best combo's missing piece is $56 (Phyrexian Altar), past a $50 budget;
+    // the next one's is $2.
+    const state = makeState({
+      combos: [
+        edhrec2CardCombo('c1', ['Gravecrawler', 'Phyrexian Altar'], 900),
+        edhrec2CardCombo('c2', ['Gravecrawler', 'Carrion Feeder'], 400),
+      ],
+    });
+    state.context.customization = { tempDemotedCards: ['Old Pick'] } as never;
+    state.cfg.deckBudget = 50;
+    state.usedNames.add('Gravecrawler');
+    state.categories.creatures.push(scryfallCard('Gravecrawler', { prices: { usd: '0.50' } }));
+    const result = applyComboFloor(state, {
+      detectedCombos: undefined,
+      scryfallCardMap: new Map([
+        ['Phyrexian Altar', scryfallCard('Phyrexian Altar', { prices: { usd: '56.11' } })],
+        ['Carrion Feeder', scryfallCard('Carrion Feeder', { prices: { usd: '2.00' } })],
+      ]),
+      mustIncludeNames: new Set(),
+      targetBracket: undefined,
+    });
+    expect(result.seeded).toBe(true);
+    expect(result.budgetSkipped).toBe(1);
+    expect(result.repair?.added).toBe('Carrion Feeder');
     expect(state.usedNames.has('Phyrexian Altar')).toBe(false);
   });
 

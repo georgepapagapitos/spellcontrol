@@ -3,6 +3,7 @@ import { STAPLE_ROCK_NAMES } from './phaseStapleManaRocks';
 import { evictionKeeper } from './evictionKeeper';
 import type { DeckCategory, DetectedCombo, EDHRECCard, ScryfallCard } from '@/deck-builder/types';
 import { markBanned, type GenerationState } from './state';
+import { recordTakeCut, takeLast } from './anotherTake';
 import { frontFaceName, getByCardName } from '@/lib/cards/card-text';
 import { getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
 import {
@@ -250,6 +251,7 @@ export function applyBracketConvergence(
     state.categories[category] = state.categories[category].filter((c) => c !== card);
     state.usedNames.delete(card.name);
     if (card.name.includes(' // ')) state.usedNames.delete(frontFaceName(card.name));
+    recordTakeCut(state, card.name, 'bracketCut');
     const role = getCardRole(card.name);
     if (role && state.currentRoleCounts[role] > 0) state.currentRoleCounts[role]--;
     // DOWN can cut a Game Changer (that's the whole point of lowering the
@@ -333,7 +335,8 @@ export function applyBracketConvergence(
         (a, b) =>
           calculateCardPriority(b, state.cfg.brewLevel) -
           calculateCardPriority(a, state.cfg.brewLevel)
-      );
+      )
+      .sort(takeLast(state));
     if (ranked.length === 0) return null;
 
     if (cutRole) {

@@ -35,6 +35,7 @@ import {
 import type { BudgetTracker } from '../budgetTracker';
 import type { BracketGuard } from '../bracketGuard';
 import { markUsed, type GenerationState } from './state';
+import { isDemoted } from './anotherTake';
 
 /** Leaning staples: an average-deck card has to be in more than half of decks. */
 export const CORE_STAPLE_INCLUSION = 50;
@@ -90,7 +91,7 @@ export async function dialSeedPhase(
 
   let names: string[];
   let reason: string;
-  let describe: (present: number, total: number) => string;
+  let describe: (present: number, total: number, swapped: number) => string;
   if (brew <= 0.25) {
     const avg = await fetchAverageDeckSpells(
       [commander.name, ...(partnerCommander ? [partnerCommander.name] : [])],
@@ -114,11 +115,14 @@ export async function dialSeedPhase(
     reason = core
       ? `In over half of EDHREC's ${commander.name} decks`
       : `In EDHREC's average ${commander.name} deck`;
-    describe = (present, total) =>
+    describe = (present, total, swapped) =>
       (core
         ? `Started from the ${total} cards in over half of EDHREC's ${label} decks. ${present} are in this one.`
         : `Started from EDHREC's average${page} deck for ${label}. ${present} of its ${total} spells are in this one.`) +
-      (present < total ? ' The rest hit your settings or lost their slot to lands.' : '');
+      (swapped > 0 ? ` ${swapped} gave way to another take.` : '') +
+      (present + swapped < total
+        ? ` The ${swapped > 0 ? 'others' : 'rest'} hit your settings or lost their slot to lands.`
+        : '');
   } else {
     const [minSynergy, max] = brew >= 1 ? SYNERGY_SEED.full : SYNERGY_SEED.lean;
     names = pool
@@ -152,6 +156,8 @@ export async function dialSeedPhase(
       seated++; // already in the deck (a must-include or multi-copy card)
       continue;
     }
+    // A take's demoted card (E1116) is not a seed: the passes reach it last.
+    if (isDemoted(state, card.name)) continue;
     const isGameChanger = state.gameChangerNames.has(card.name);
     const price = parseFloat(getCardPrice(card, state.cfg.currency) ?? '') || 0;
     const blocked =
@@ -195,7 +201,10 @@ export async function dialSeedPhase(
     reasons,
     describe: (inFinalDeck) => {
       const present = targeted.filter(inFinalDeck).length;
-      return present > 0 ? describe(present, targeted.length) : undefined;
+      // A card another take swapped out (E1116) left because the player asked,
+      // not for their settings: counted apart, and the line says so.
+      const swapped = targeted.filter((n) => !inFinalDeck(n) && isDemoted(state, n)).length;
+      return present > 0 ? describe(present, targeted.length, swapped) : undefined;
     },
   };
 }

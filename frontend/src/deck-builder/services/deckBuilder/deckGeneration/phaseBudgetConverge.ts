@@ -1,5 +1,7 @@
 import { logger } from '@/lib/util/logger';
 import { evictionKeeper } from './evictionKeeper';
+import { isTake, takeCandidate, takeCandidatePool, takeCutOrder } from './takeBudgetOrder';
+import { MAX_LAND_CUTS, runLandStage } from './budgetLandStage';
 import { budgetTrades, budgetTradeLoss, pickTrade, stapleTarget } from './budgetTradeLoss';
 import type {
   CoherenceRepair,
@@ -10,10 +12,11 @@ import type {
   ScryfallCard,
 } from '@/deck-builder/types';
 import type { GenerationState } from './state';
+import { takeLast } from './anotherTake';
 import { frontFaceName } from '@/lib/cards/card-text';
+import { refreshComboCompleteness } from './phaseDetectCombos';
 import {
   getCardRole,
-  isUtilityLand as isTaggedUtilityLand,
   readsAsProtection,
   isFreeInteraction,
   isOneSidedWipe,
@@ -40,14 +43,9 @@ import { getCardPrice, getFrontFaceTypeLine } from '@/deck-builder/services/scry
 import { primaryTypeOf } from '@/lib/coach/card-matching';
 import type { BudgetTracker } from '../budgetTracker';
 import { STAPLE_ROCK_NAMES } from './phaseStapleManaRocks';
-import { STAPLE_INCLUSION_BAR } from '../roleCapAllowance';
 import type { BracketGuard } from '../bracketGuard';
 import { analyzeDeckSynergy, isLoadBearing } from '@/deck-builder/services/synergy/deckSynergy';
 import { isAltWinCard } from '@/deck-builder/services/winConditions/detect';
-import { isBasicLandName } from '@/lib/collection/allocations';
-import { producedManaColors } from '@/lib/deck-analysis/mana-sources';
-import { isUtilityLand } from '../landUpgrades';
-import { planJobServed, readDeckLandPlan } from '../landPlan';
 import { countedRoleOf } from '../commanderDeckAnalysis';
 
 // ── Budget Convergence (E79) ──
@@ -178,17 +176,6 @@ export const MAX_BUDGET_SWAPS = 20;
 /** The value cut's own allowance on top (E1044): at $25 a card averages about
  *  33 cents, so closing a few dollars takes many small trades. */
 export const MAX_VALUE_CUTS = 20;
-/** At most this many nonbasics leave for basics (E1044): the last resort is
- *  a few lands, never the whole manabase. */
-export const MAX_LAND_CUTS = 8;
-
-const BASIC_BY_COLOR: Record<string, string> = {
-  W: 'Plains',
-  U: 'Island',
-  B: 'Swamp',
-  R: 'Mountain',
-  G: 'Forest',
-};
 const MAX_BUDGET_ROUNDS = 5;
 /** Round-3 tuning constants — see the header comment above for rationale. */
 const PRIORITY_BAND = 0.8;
@@ -357,6 +344,7 @@ export async function applyBudgetConvergence(
       );
     }
   }
+  pool = takeCandidatePool(state, pool, scryfallCardMap);
 
   // A swap below this saves pennies, not budget — churn that side-grades a
   // card's function for nothing (E79 round 3: Big Score → Mind Stone saved
@@ -379,8 +367,27 @@ export async function applyBudgetConvergence(
   const completeComboNames = new Set<string>();
   for (const combo of ctx.detectedCombos ?? []) {
     if (!combo.isComplete) continue;
-    for (const n of combo.cards) completeComboNames.add(n);
+    for (const n of combo.cards) if (!state.takeProtected?.has(n)) completeComboNames.add(n);
   }
+  // E1116: during a take a combo holds its pieces only while it is whole in the
+  // deck as it stands, and then as a soft protection in the take's order: the
+  // take's new picks, combo pieces among them, go before anything it keeps. The
+  // guard is read again in stage 1's filter each round (through the soft
+  // label), in each swap's reason, and for each card of the value stage.
+  // Stages 2 and 3 do not filter on it, by design: they cut anything not hard-
+  // protected in the take's order, which already puts a kept piece after every
+  // new pick. Krenko $100's third take kept a $56 Phyrexian Altar whose
+  // partners were gone and cut 22 kept cards instead. A plain build keeps the
+  // hard protection, read once from the combos it came in with.
+  const take = isTake(state);
+  const inWholeCombo = (card: ScryfallCard): boolean => {
+    const names = [card.name, frontFaceName(card.name)];
+    return (refreshComboCompleteness(ctx.detectedCombos, state) ?? []).some(
+      (dc) => dc.isComplete && dc.cards.some((n) => names.includes(n))
+    );
+  };
+  const comboGuarded = (card: ScryfallCard): boolean =>
+    take ? inWholeCombo(card) : state.comboCardNames.has(card.name);
 
   // Computed once, up front — mirrors phaseCoherenceRepair's isLoadBearing
   // snapshot (a handful of mid-loop swaps don't meaningfully shift what counts
@@ -402,10 +409,10 @@ export async function applyBudgetConvergence(
   // an eviction candidate for that same total).
   const isHardProtected = (card: ScryfallCard): boolean =>
     commanderNames.includes(card.name) ||
-    !!card.isMustInclude ||
+    (!!card.isMustInclude && card.mustIncludeSource !== 'take') || // a take's: the budget wins
     ctx.mustIncludeNames.has(card.name.toLowerCase()) ||
-    completeComboNames.has(card.name) ||
-    completeComboNames.has(frontFaceName(card.name)) ||
+    (!take && completeComboNames.has(card.name)) ||
+    (!take && completeComboNames.has(frontFaceName(card.name))) ||
     isLastAltWinCard(card) ||
     // A staple rock costs a few dollars and is in nearly every deck; the cut
     // that fits the budget comes from the spells (E561, like E537's paths).
@@ -418,6 +425,7 @@ export async function applyBudgetConvergence(
   // ONLY for cards that already cleared isHardProtected, so an alt-win card
   // reaching here is guaranteed not to be the last one.
   const keeps = evictionKeeper(state);
+  const { tiers } = takeCutOrder(state); // E1116: a take's new picks go first, kept cards last
   const softProtectionLabel = (card: ScryfallCard): string | null => {
     if (isLoadBearing(card, deckSynergy)) return 'a synergy engine piece';
     if ((ctx.liftedByOf(card.name.toLowerCase())?.length ?? 0) >= 2)
@@ -425,7 +433,7 @@ export async function applyBudgetConvergence(
     if (isAltWinCard(card)) return 'an extra win condition';
     if (state.cfg.targetBracket === undefined && state.gameChangerNames.has(card.name))
       return 'a game changer';
-    if (state.comboCardNames.has(card.name)) return 'a combo-flavored pick';
+    if (comboGuarded(card)) return take ? 'a combo piece' : 'a combo-flavored pick';
     if (readsAsProtection(card)) return 'a protection/free-interaction piece';
     if (keeps(card)) return 'a staple, tutor, combo piece or last answer of its kind'; // E563
     // iter-10 Slice A: the protection label above already says
@@ -478,8 +486,11 @@ export async function applyBudgetConvergence(
   const poolInclusion = new Map(standardPool.map((c) => [c.name, c.inclusion]));
   const inclusionOf = (name: string): number => poolInclusion.get(name) ?? 0;
   // E1046: a card cut here never comes back as a replacement (Krenko $100 cut
-  // Conspicuous Snoop, brought it back, then cut it again).
-  const cutHere = new Set<string>();
+  // Conspicuous Snoop, brought it back, then cut it again). A take's passes and
+  // its last resort share one set (budgetLastResort.ts).
+  const cutHere = state.budgetCutHere ?? new Set<string>();
+  // E1116: during a take's fresh passes, only a card new to the chain comes in.
+  const admits = takeCandidate(state);
   const { leastLossPick, playLost } = budgetTradeLoss(poolInclusion, budgetInclusion, (sc) =>
     parsePrice(getCardPrice(sc, ctx.currency))
   );
@@ -578,6 +589,7 @@ export async function applyBudgetConvergence(
         (c) =>
           c.name !== cutCard.name &&
           !cutHere.has(c.name) &&
+          admits(c.name) &&
           !state.usedNames.has(c.name) &&
           !seated.has(c.name) &&
           !seated.has(frontFaceName(c.name)) &&
@@ -592,7 +604,8 @@ export async function applyBudgetConvergence(
         (a, b) =>
           calculateCardPriority(b, state.cfg.brewLevel) -
           calculateCardPriority(a, state.cfg.brewLevel)
-      );
+      )
+      .sort(takeLast(state));
 
     const isLand = (card: ScryfallCard) => getFrontFaceTypeLine(card).includes('Land');
     const gateOk = (card: ScryfallCard): boolean => {
@@ -716,8 +729,18 @@ export async function applyBudgetConvergence(
   };
 
   let applied = 0;
+  // E1116: a take's passes and its last resort share one count of each kind of
+  // cut, so a take is bounded as a plain build is: MAX_BUDGET_SWAPS swaps,
+  // MAX_VALUE_CUTS value cuts and MAX_LAND_CUTS land cuts in all. A plain build
+  // counts afresh in each of its two calls, as before.
+  const spent = state.budgetSpent ?? { swaps: 0, value: 0, lands: 0 };
 
-  const swap = (card: ScryfallCard, price: number, replacement: ScryfallCard): void => {
+  const swap = (
+    card: ScryfallCard,
+    price: number,
+    replacement: ScryfallCard,
+    kind: 'swaps' | 'value' = 'swaps'
+  ): void => {
     const replPrice = parsePrice(getCardPrice(replacement, ctx.currency)) ?? 0;
     const savings = price - replPrice;
     const loc = findInDeck(card.name)!;
@@ -728,6 +751,7 @@ export async function applyBudgetConvergence(
     commitAdd(replacement);
     total -= savings;
     applied++;
+    spent[kind]++;
     repairs.push({
       cut: card.name,
       added: replacement.name,
@@ -746,83 +770,95 @@ export async function applyBudgetConvergence(
   // safer pool first."
   const runRounds = (
     isCuttable: (card: ScryfallCard) => boolean,
-    mode: ReplaceMode = 'cheapest',
-    maxSwaps = MAX_BUDGET_SWAPS
+    mode: ReplaceMode = 'cheapest'
   ): void => {
     const valueCut = mode === 'value';
-    for (
-      let round = 0;
-      round < MAX_BUDGET_ROUNDS && exceedsBudget(total, ctx.deckBudget);
-      round++
-    ) {
-      // Priciest-first each round: the biggest single swap makes the fastest
-      // progress toward budget, and a fresh sort picks up any composition
-      // change (a previous round's swap, role/GC counters shifting what's
-      // now legal, or a soft protection's live re-evaluation).
-      const cuttable = nonLands()
-        .filter(isCuttable)
-        .map((c) => ({ card: c, price: parsePrice(getCardPrice(c, ctx.currency)) }))
-        .filter((c): c is { card: ScryfallCard; price: number } => c.price != null && c.price > 0)
-        .sort((a, b) =>
-          valueCut
-            ? inclusionOf(a.card.name) / a.price - inclusionOf(b.card.name) / b.price ||
-              b.price - a.price
-            : b.price - a.price
-        );
+    const kind = valueCut ? 'value' : 'swaps';
+    const capped = () => spent[kind] >= (valueCut ? MAX_VALUE_CUTS : MAX_BUDGET_SWAPS);
+    for (const inTier of tiers)
+      for (
+        let round = 0;
+        round < MAX_BUDGET_ROUNDS && exceedsBudget(total, ctx.deckBudget);
+        round++
+      ) {
+        // Priciest-first each round: the biggest single swap makes the fastest
+        // progress toward budget, and a fresh sort picks up any composition
+        // change (a previous round's swap, role/GC counters shifting what's
+        // now legal, or a soft protection's live re-evaluation).
+        const cuttable = nonLands()
+          .filter((c) => inTier(c) && isCuttable(c))
+          .map((c) => ({ card: c, price: parsePrice(getCardPrice(c, ctx.currency)) }))
+          .filter((c): c is { card: ScryfallCard; price: number } => c.price != null && c.price > 0)
+          .sort((a, b) =>
+            valueCut
+              ? inclusionOf(a.card.name) / a.price - inclusionOf(b.card.name) / b.price ||
+                b.price - a.price
+              : b.price - a.price
+          );
 
-      let progressed = false;
-      for (const { card, price } of cuttable) {
-        if (!exceedsBudget(total, ctx.deckBudget) || applied >= maxSwaps) break;
-        // The card may already have been swapped out earlier this round via a
-        // different candidate's replacement path — re-verify it's still seated.
-        if (!findInDeck(card.name)) continue;
-        // A value cut earlier this round can take a role down to its target,
-        // so the value cut reads its predicate again for each card. The
-        // same-role stages keep their round-start snapshot.
-        if (valueCut && !isCuttable(card)) continue;
+        let progressed = false;
+        for (const { card, price } of cuttable) {
+          if (!exceedsBudget(total, ctx.deckBudget) || capped()) break;
+          // The card may already have been swapped out earlier this round via a
+          // different candidate's replacement path — re-verify it's still seated.
+          if (!findInDeck(card.name)) continue;
+          // A value cut earlier this round can take a role down to its target,
+          // so the value cut reads its predicate again for each card. The
+          // same-role stages keep their round-start snapshot.
+          if (valueCut && !isCuttable(card)) continue;
 
-        const replacement = findReplacement(card, price, mode);
-        if (!replacement) continue;
-        swap(card, price, replacement);
-        progressed = true;
+          const replacement = findReplacement(card, price, mode);
+          if (!replacement) continue;
+          swap(card, price, replacement, kind);
+          progressed = true;
+        }
+
+        if (!progressed) break; // every remaining offender is protected/unreplaceable
       }
-
-      if (!progressed) break; // every remaining offender is protected/unreplaceable
-    }
   };
 
   // E1046: stage 3 picks the trades that close the gap for the least play
   // (pickTrade), not the priciest card at a time; which cards may go is unchanged.
   const runLeastLoss = (isCuttable: (card: ScryfallCard) => boolean): void => {
     const priceOf = (c: ScryfallCard) => parsePrice(getCardPrice(c, ctx.currency));
-    const tradesNow = () =>
-      budgetTrades(nonLands().filter(isCuttable), priceOf, playLost, (card, price) =>
+    const tradesNow = (inTier: (card: ScryfallCard) => boolean) =>
+      budgetTrades(nonLands().filter(isCuttable).filter(inTier), priceOf, playLost, (card, price) =>
         findReplacement(card, price, 'leastLoss')
       );
-    let trades = tradesNow();
-    const target = stapleTarget(trades, total, ctx.deckBudget);
+    const all = tradesNow(tiers[tiers.length - 1]);
+    const target = stapleTarget(all, total, ctx.deckBudget);
     if (target > ctx.deckBudget) state.budgetKeepsStaples = true;
-    while (exceedsBudget(total, target) && applied < MAX_BUDGET_SWAPS) {
-      const pick = pickTrade(trades, total - target);
-      // Under budget, the step of headroom is taken only for free (Talrand $25 lost Archmage Emeritus).
-      if (!pick || (!exceedsBudget(total, ctx.deckBudget) && pick.lost > 0)) return;
-      swap(pick.card, pick.price, pick.replacement);
-      trades = tradesNow();
-    }
+    tiers.forEach((inTier, i) => {
+      // E1116: a card a take keeps goes only while the deck is still over budget,
+      // never for the step of headroom below it.
+      const stop = i === 2 ? Math.max(target, ctx.deckBudget) : target;
+      let trades = tiers.length === 1 ? all : tradesNow(inTier); // a plain build's: computed once
+      while (exceedsBudget(total, stop) && spent.swaps < MAX_BUDGET_SWAPS) {
+        const pick = pickTrade(trades, total - stop);
+        // Under budget, the step of headroom is taken only for free (Talrand $25 lost Archmage Emeritus).
+        if (!pick || (!exceedsBudget(total, ctx.deckBudget) && pick.lost > 0)) break;
+        swap(pick.card, pick.price, pick.replacement);
+        trades = tradesNow(inTier);
+      }
+    });
   };
 
+  // E1116: a take's last resort runs these stages too, so its passes cut in take
+  // order across every stage: a new pick goes before a kept card in all of them
+  // (budgetLastResort.ts holds the kept cards back until then).
+  const sameRole = !ctx.lastResort || take;
   // Stage 1: fully-unprotected candidates only (neither hard nor soft).
-  if (!ctx.lastResort) runRounds((c) => !isHardProtected(c) && softProtectionLabel(c) === null);
+  if (sameRole) runRounds((c) => !isHardProtected(c) && softProtectionLabel(c) === null);
   // Stage 2: only reached if stage 1 didn't converge — soft protections now
   // yield too (still never hard-protected ones).
   // E561: the cards the eviction keeper holds (a 40%+ staple, a tutor, the last
   // answer of its kind) yield last of all, so a soft label that only says
   // "synergy engine piece" can't take Flux Channeler (40.6%) over a card the
   // deck plays less.
-  if (!ctx.lastResort && exceedsBudget(total, ctx.deckBudget)) {
+  if (sameRole && exceedsBudget(total, ctx.deckBudget)) {
     runRounds((c) => !isHardProtected(c) && !keeps(c));
   }
-  if (!ctx.lastResort && exceedsBudget(total, ctx.deckBudget)) {
+  if (sameRole && exceedsBudget(total, ctx.deckBudget)) {
     runLeastLoss((c) => !isHardProtected(c));
   }
   // Stage 4 (E1044): no cheaper same-role card is left. At $25 (about 27 cents
@@ -839,110 +875,37 @@ export async function applyBudgetConvergence(
   // search: run before it, they churned decks the search brings under budget
   // anyway, and the search then traded Ponder, Lightning Greaves and Kenrith's
   // Transformation out along the new path (E1044's first gate).
+  // E1116: during a take the budget wins, so those protected cards may go too,
+  // once no unprotected card can, and in take order within them: its new picks,
+  // then the last build's others, then the cards it keeps.
+  const valueCuttable = (guarded: boolean) => (c: ScryfallCard) => {
+    if (isHardProtected(c)) return false;
+    const soft = keeps(c) || readsAsProtection(c) || isFreeInteraction(c);
+    if ((soft || comboGuarded(c)) !== guarded) return false;
+    const role = countedRoleOf(c);
+    return !role || isRoleSurplus(role);
+  };
   if (ctx.lastResort && exceedsBudget(total, ctx.deckBudget)) {
-    runRounds(
-      (c) => {
-        if (isHardProtected(c) || keeps(c)) return false;
-        if (readsAsProtection(c) || isFreeInteraction(c) || state.comboCardNames.has(c.name))
-          return false;
-        const role = countedRoleOf(c);
-        return !role || isRoleSurplus(role);
-      },
-      'value',
-      applied + MAX_VALUE_CUTS
-    );
+    runRounds(valueCuttable(false), 'value');
+  }
+  if (ctx.lastResort && take && exceedsBudget(total, ctx.deckBudget)) {
+    runRounds(valueCuttable(true), 'value');
   }
 
-  // Stage 5 (E1044): still over once every spell swap is spent. E561 holds up
-  // to a fifth of the budget for nonbasic lands, so a $25 deck can end $1-2
-  // over while carrying $2-5 of them. As a last resort a land that only fixes
-  // mana leaves for a basic of the color the deck's spells need most per
-  // source, priciest first. A land doing the deck's plan (Strip Mine in
-  // Zo-Zu), a utility land, a staple land (40%+, Command Tower, the typed
-  // duals), a wide fixer in a 3+ color deck and an owned land the budget
-  // ignores stay. In one color no nonbasic fixes anything, so only a fetch
-  // for a basic goes there.
+  // Stage 5 (E1044): still over once every spell swap is spent, a land that
+  // only fixes mana leaves for a basic (budgetLandStage.ts).
   if (ctx.lastResort && exceedsBudget(total, ctx.deckBudget) && ctx.getBasicLand) {
-    const identity = new Set(colorIdentity);
-    const plan = readDeckLandPlan(nonLands(), commanders);
-    const pipsOf = (color: string) =>
-      nonLands().reduce(
-        (n, c) => n + ((c.mana_cost ?? '').match(new RegExp(`\\{${color}\\}`, 'g'))?.length ?? 0),
-        0
-      );
-    const sourcesOf = (color: string) =>
-      state.categories.lands.filter((l) => producedManaColors(l, identity).includes(color)).length;
-    const basicFor = (land: ScryfallCard): string => {
-      if (identity.size === 0) return 'Wastes';
-      const made = producedManaColors(land, identity).filter((c) => identity.has(c));
-      const colors = made.length > 0 ? made : [...identity];
-      // The color whose spells have the fewest sources per pip.
-      return BASIC_BY_COLOR[
-        colors.reduce((best, c) =>
-          pipsOf(c) / Math.max(1, sourcesOf(c)) > pipsOf(best) / Math.max(1, sourcesOf(best))
-            ? c
-            : best
-        )
-      ];
-    };
-    // In three colors or more, the lands that reach most of them are the
-    // manabase: Atraxa 25 traded Command Tower, Exotic Orchard, Path of
-    // Ancestry and Evolving Wilds for basics in this stage's first run.
-    const isWideFixer = (l: ScryfallCard): boolean =>
-      identity.size >= 3 &&
-      (producedManaColors(l, identity).filter((c) => identity.has(c)).length >= 3 ||
-        /\bsearch your library for\b/i.test(l.oracle_text ?? ''));
-    const landInclusion = new Map(
-      (state.edhrecData?.cardlists.lands ?? []).map((c) => [c.name, c.inclusion])
-    );
-    // A land that only makes the deck's colors (two or more of them), or a
-    // fetch for a basic. Anything else it does (cycling, a Scion, a card, the
-    // monarch) makes it a utility land: the first gate found Spawning Bed,
-    // Cryptic Caves and Forgotten Cave swapped under an "only fixes mana" label.
-    const onlyFixes = (l: ScryfallCard): boolean => {
-      if (isTaggedUtilityLand(l.name) || isUtilityLand(l)) return false;
-      const text = (l.oracle_text ?? '').toLowerCase();
-      if (/\bsearch your library for a basic land\b/.test(text)) return true;
-      if (/cycling|\bsacrifice\b|\bdraw\b|\bcreate\b/.test(text)) return false;
-      return producedManaColors(l, identity).filter((c) => identity.has(c)).length >= 2;
-    };
-    const cuttableLands = state.categories.lands
-      .filter(
-        (l) =>
-          onlyFixes(l) &&
-          (landInclusion.get(l.name) ?? 0) < STAPLE_INCLUSION_BAR &&
-          !isWideFixer(l) &&
-          !isBasicLandName(l.name) &&
-          !planJobServed(l, plan) &&
-          !isBudgetExempt(l) &&
-          !l.isMustInclude &&
-          !ctx.mustIncludeNames.has(l.name.toLowerCase())
-      )
-      .map((l) => ({ land: l, price: parsePrice(getCardPrice(l, ctx.currency)) ?? 0 }))
-      .sort((a, b) => b.price - a.price);
-    let landCuts = 0;
-    for (const { land, price } of cuttableLands) {
-      if (!exceedsBudget(total, ctx.deckBudget) || landCuts >= MAX_LAND_CUTS) break;
-      const basicName = basicFor(land);
-      const basic = await ctx.getBasicLand(basicName);
-      if (!basic) continue;
-      const savings = price - (parsePrice(getCardPrice(basic, ctx.currency)) ?? 0);
-      if (savings < VALUE_CUT_MIN_SAVINGS) break; // sorted: no later land saves more
-      const idx = state.categories.lands.indexOf(land);
-      state.categories.lands[idx] = { ...basic };
-      state.usedNames.delete(land.name);
-      state.usedNames.add(basic.name);
-      total -= savings;
-      if (ctx.budgetTracker) ctx.budgetTracker.remainingBudget += savings;
-      landCuts++;
-      applied++;
-      const sym = ctx.currency === 'EUR' ? '€' : '$';
-      repairs.push({
-        cut: land.name,
-        added: basicName,
-        reason: `Saves ${sym}${savings.toFixed(2)}: a basic for a land that only fixes mana, to fit your budget.`,
-      });
-    }
+    const lands = await runLandStage(state, ctx, {
+      total,
+      minSavings: VALUE_CUT_MIN_SAVINGS,
+      maxCuts: MAX_LAND_CUTS - spent.lands,
+      commanders,
+      isBudgetExempt,
+    });
+    total -= lands.saved;
+    applied += lands.repairs.length;
+    spent.lands += lands.repairs.length;
+    repairs.push(...lands.repairs);
   }
 
   // Recompute fresh rather than trusting the incrementally-decremented `total`

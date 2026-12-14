@@ -44,6 +44,7 @@ import { roleCapLimit } from '../roleCapAllowance';
 import { seedLift } from './buildAround';
 import { evictionKeeper } from './evictionKeeper';
 import { markBanned, markUsed, protectedMustIncludeNames, type GenerationState } from './state';
+import { takeLast } from './anotherTake';
 
 /** A page card worth trading a weak card for: in this share of the commander's decks. */
 export const RESTORE_MIN_INCLUSION = 30;
@@ -139,7 +140,8 @@ export async function seedRoleRestorePhase(
             notInCollection(c.name, context.collectionNames)
           )
       )
-      .sort((a, b) => b.inclusion - a.inclusion || a.name.localeCompare(b.name))[0];
+      .sort((a, b) => b.inclusion - a.inclusion || a.name.localeCompare(b.name))
+      .sort(takeLast(state))[0];
     if (!incoming) continue;
 
     // The weakest card nothing protects and no role counts on.

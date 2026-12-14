@@ -58,6 +58,8 @@ export const defaultCustomization: Customization = {
   lockedCards: [],
   buildAroundCards: [],
   tempBannedCards: [],
+  tempDemotedCards: [],
+  tempTakeLands: [],
   tempMustIncludeCards: [],
   maxCardPrice: null,
   deckBudget: null,
@@ -134,6 +136,9 @@ export const useDeckBuilderStore = create<AppState>((set, get) => ({
           lockedCards: [],
           buildAroundCards: [],
           tempMustIncludeCards: [],
+          tempDemotedCards: [],
+          tempEarlierTakes: undefined,
+          tempTakeLands: [],
         },
         partnerCommander: null,
         colorIdentity: combined,
@@ -158,6 +163,13 @@ export const useDeckBuilderStore = create<AppState>((set, get) => ({
       const combined = [...new Set([...commanderIdentity, ...partnerIdentity])];
       return {
         partnerCommander: card,
+        // A take reads the last build of this pairing: a new partner is a new page.
+        customization: {
+          ...state.customization,
+          tempDemotedCards: [],
+          tempEarlierTakes: undefined,
+          tempTakeLands: [],
+        },
         colorIdentity: combined,
         generatedDeck: null,
         edhrecThemes: [],
@@ -298,6 +310,9 @@ export const useDeckBuilderStore = create<AppState>((set, get) => ({
         lockedCards: [],
         buildAroundCards: [],
         tempMustIncludeCards: [],
+        tempDemotedCards: [],
+        tempEarlierTakes: undefined,
+        tempTakeLands: [],
       },
       generatedDeck: null,
       deckHistory: [],

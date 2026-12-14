@@ -23,6 +23,13 @@ import { formatMoney } from '@/lib/collection/format-money';
 import { useTaggerReady } from '@/lib/cards/use-tagger-ready';
 import { EmptyState } from '../components/shared/EmptyState';
 import { Button } from '@/components/shared/Button';
+import { canRegenerate, regenerateHref, regenerateState } from '@/lib/deck/regenerate-prefill';
+import {
+  TAKE_EXHAUSTED_HINT,
+  earlierTakes,
+  lastBuildNames,
+  takeExhausted,
+} from '@/lib/deck/another-take';
 
 // Totals are computed by diffDecks in the active display currency, and
 // formatMoney's default is that same currency — number and symbol agree.
@@ -517,6 +524,29 @@ function CompareBody({
             <strong>{onlyB}</strong> only in {nameB}
           </li>
         </ul>
+        {/* A regenerate lands here with the new build as B (E1116): another
+            take rebuilds it at the same settings with different flexible picks. */}
+        {canRegenerate(deckB) && lastBuildNames(deckB).length > 0 && (
+          <div className="deck-compare-take">
+            {takeExhausted(earlierTakes(deckB)) ? (
+              <>
+                <Button disabled aria-describedby="deck-compare-take-hint">
+                  Another take on {nameB}
+                </Button>
+                <p id="deck-compare-take-hint" className="deck-compare-take-hint">
+                  {TAKE_EXHAUSTED_HINT}
+                </p>
+              </>
+            ) : (
+              <Button
+                to={regenerateHref(deckB)}
+                state={regenerateState(deckB, { anotherTake: true })}
+              >
+                Another take on {nameB}
+              </Button>
+            )}
+          </div>
+        )}
       </section>
 
       {/* ── 1 — Which cards differ ───────────────────────────────────── */}

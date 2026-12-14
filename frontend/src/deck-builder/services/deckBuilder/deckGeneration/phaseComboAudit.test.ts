@@ -166,7 +166,7 @@ describe('comboIntegrityAuditPhase', () => {
       ['Utility Land', scryfallCard('Utility Land', { type_line: 'Land', color_identity: [] })],
       ['Spell Fill', scryfallCard('Spell Fill')],
     ]);
-    const { repairs } = comboIntegrityAuditPhase(state, {
+    const { repairs, completed } = comboIntegrityAuditPhase(state, {
       // Missing X isn't resolvable, so the combo can't complete and the
       // orphaned low-inclusion piece is evicted.
       detectedCombos: [combo('c1', ['Orphan A', 'Missing X'], ['Missing X'])],
@@ -176,6 +176,9 @@ describe('comboIntegrityAuditPhase', () => {
     });
 
     expect(repairs).toEqual([expect.objectContaining({ cut: 'Orphan A', added: 'Spell Fill' })]);
+    // A plain replacement for an orphan is no combo piece (E1116: a take's line
+    // names only what came in for a combo).
+    expect(completed).toEqual([]);
   });
 
   it('no-ops when combos were never requested (comboCountSetting <= 0)', () => {
@@ -194,6 +197,7 @@ describe('comboIntegrityAuditPhase', () => {
     expect(result).toEqual({
       detectedCombos,
       repairs: [],
+      completed: [],
       budgetSkipped: 0,
       bracketBlocked: 0,
     });
@@ -238,6 +242,7 @@ describe('comboIntegrityAuditPhase', () => {
     expect(state.usedNames.has('Enabler')).toBe(true);
     expect(state.bannedCards.has('Filler')).toBe(true);
     expect(result.repairs).toEqual([expect.objectContaining({ cut: 'Filler', added: 'Enabler' })]);
+    expect(result.completed).toEqual(['Enabler']);
     expect(result.detectedCombos?.every((dc) => dc.isComplete)).toBe(true);
     expect(result.budgetSkipped).toBe(0);
     expect(result.bracketBlocked).toBe(0);
@@ -664,5 +669,120 @@ describe('comboIntegrityAuditPhase never evicts a piece of the combo it complete
         .map((dc) => dc.comboId)
         .sort()
     ).toEqual(['disk-lock', 'karn-lattice', 'top-echoes', 'top-forge']);
+  });
+});
+
+// E1116: a take under a budget brings a combo in whole within the budget, or not
+// at all. Krenko $100's third take swapped Puppet Strings ($0.73) for Phyrexian
+// Altar ($56.11) on a $94.66 deck; the budget pass then cut 22 kept cards.
+describe('comboIntegrityAuditPhase in a take under a budget (E1116)', () => {
+  const krenko = 'Krenko, Mob Boss';
+  const usd = (price: string) => ({ prices: { usd: price } });
+  function krenkoTake(budget: number | null, take = true) {
+    const state = makeState();
+    state.context.commander = scryfallCard(krenko);
+    state.context.customization = {
+      ...state.context.customization,
+      ...(take && { tempDemotedCards: ['Puppet Strings', 'Goblin Warchief'] }),
+    };
+    state.cfg.deckBudget = budget;
+    const kept = { isMustInclude: true, mustIncludeSource: 'take' as const };
+    state.categories.creatures = [
+      scryfallCard('Goblin Warchief', { ...usd('1.60'), ...kept }),
+      scryfallCard('Goblin Chieftain', { ...usd('5.57'), ...kept }),
+      scryfallCard('Howlsquad Heavy', { ...usd('3.01'), ...kept }),
+    ];
+    // The rest of the deck's $94.66, as one card the audit never reaches.
+    state.categories.synergy = [scryfallCard('The Rest', { ...usd('83.75'), ...kept })];
+    state.categories.utility = [scryfallCard('Puppet Strings', usd('0.73'))];
+    state.usedNames = new Set(Object.values(state.categories).flatMap((l) => l.map((c) => c.name)));
+    state.edhrecData = {
+      cardlists: {
+        allNonLand: [
+          edhrecCard('Puppet Strings', 2.1),
+          edhrecCard('Phyrexian Altar', 14.6),
+          ...['Goblin Warchief', 'Goblin Chieftain', 'Howlsquad Heavy', 'The Rest'].map((n) =>
+            edhrecCard(n, 60)
+          ),
+        ],
+      },
+    } as unknown as GenerationState['edhrecData'];
+    const detectedCombos = ['Goblin Warchief', 'Goblin Chieftain', 'Howlsquad Heavy'].map((g, i) =>
+      combo(`altar${i}`, ['Phyrexian Altar', g, krenko], ['Phyrexian Altar'])
+    );
+    const result = comboIntegrityAuditPhase(state, {
+      detectedCombos,
+      scryfallCardMap: new Map([
+        ['Phyrexian Altar', scryfallCard('Phyrexian Altar', usd('56.11'))],
+      ]),
+      budgetTracker: null,
+      bracketGuard: undefined,
+    });
+    return { state, result };
+  }
+
+  beforeEach(() => {
+    mockGetCardRole.mockReset();
+    mockGetCardRole.mockReturnValue(null);
+  });
+
+  it('skips a combo add that would take the deck past its budget', () => {
+    const { state, result } = krenkoTake(100);
+    expect(result.repairs).toEqual([]);
+    expect(result.budgetSkipped).toBe(1);
+    expect(state.usedNames.has('Phyrexian Altar')).toBe(false);
+    expect(state.usedNames.has('Puppet Strings')).toBe(true);
+  });
+
+  it('makes it when the deck still fits, and a plain build makes it as before', () => {
+    expect(krenkoTake(160).result.repairs).toEqual([
+      expect.objectContaining({ cut: 'Puppet Strings', added: 'Phyrexian Altar' }),
+    ]);
+    expect(krenkoTake(100, false).result.repairs).toEqual([
+      expect.objectContaining({ cut: 'Puppet Strings', added: 'Phyrexian Altar' }),
+    ]);
+  });
+
+  it('completes a combo missing two pieces only when both fit together', () => {
+    // Each piece alone fits the $100; the two together do not, so neither comes in.
+    const state = makeState();
+    state.context.customization = {
+      ...state.context.customization,
+      tempDemotedCards: ['Old Pick'],
+    };
+    state.cfg.deckBudget = 100;
+    state.categories.creatures = [
+      scryfallCard('In Deck Piece', usd('1')),
+      scryfallCard('Filler A', usd('0.50')),
+      scryfallCard('Filler B', usd('0.50')),
+    ];
+    state.categories.synergy = [
+      scryfallCard('The Rest', { ...usd('38'), isMustInclude: true, mustIncludeSource: 'take' }),
+    ];
+    state.usedNames = new Set(Object.values(state.categories).flatMap((l) => l.map((c) => c.name)));
+    state.edhrecData = {
+      cardlists: {
+        allNonLand: [
+          edhrecCard('In Deck Piece', 5),
+          edhrecCard('Filler A', 1),
+          edhrecCard('Filler B', 1),
+          edhrecCard('The Rest', 60),
+        ],
+      },
+    } as unknown as GenerationState['edhrecData'];
+    const result = comboIntegrityAuditPhase(state, {
+      detectedCombos: [
+        combo('pair', ['In Deck Piece', 'Piece A', 'Piece B'], ['Piece A', 'Piece B']),
+      ],
+      scryfallCardMap: new Map([
+        ['Piece A', scryfallCard('Piece A', usd('45'))],
+        ['Piece B', scryfallCard('Piece B', usd('30'))],
+      ]),
+      budgetTracker: null,
+      bracketGuard: undefined,
+    });
+    expect(state.usedNames.has('Piece A')).toBe(false);
+    expect(state.usedNames.has('Piece B')).toBe(false);
+    expect(result.budgetSkipped).toBe(1);
   });
 });

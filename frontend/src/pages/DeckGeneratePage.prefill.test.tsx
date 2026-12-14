@@ -45,9 +45,11 @@ vi.mock('../components/deck/DeckCustomizer', () => ({ DeckCustomizer: () => null
 vi.mock('../components/deck/GenerationModePicker', () => ({ GenerationModePicker: () => null }));
 vi.mock('../components/deck/GenerationTakeover', () => ({ GenerationTakeover: () => null }));
 
-import { fireEvent, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 import { DeckGeneratePage } from './DeckGeneratePage';
 import { useDeckBuilderStore } from '@/deck-builder/store';
+import { liveEarlierTakes, TAKE_EXHAUSTED_HINT, takeSettingsKey } from '@/lib/deck/another-take';
+import { regenerateSettings } from '@/lib/deck/regenerate-edits';
 
 function renderWithPrefill(prefill: unknown) {
   return render(
@@ -201,6 +203,151 @@ describe('DeckGeneratePage prefill', () => {
       renderWithPrefill({ commander });
       expect(screen.queryByRole('checkbox', { name: /Keep my edits/ })).toBeNull();
       expect(useDeckBuilderStore.getState().customization.tempBannedCards).toEqual([]);
+    });
+  });
+
+  describe('another take', () => {
+    const lastBuild = ['Skullclamp', 'Impact Tremors'];
+    const takeSwitch = () => screen.getByRole('switch', { name: 'Another take' });
+
+    it('is off on a plain regenerate, and turning it on sends the last build', () => {
+      renderWithPrefill({ commander, sourceDeckId: 'd1', lastBuild });
+      expect(takeSwitch().getAttribute('aria-checked')).toBe('false');
+      expect(useDeckBuilderStore.getState().customization.tempDemotedCards).toEqual([]);
+      fireEvent.click(takeSwitch());
+      expect(takeSwitch().getAttribute('aria-checked')).toBe('true');
+      expect(useDeckBuilderStore.getState().customization.tempDemotedCards).toEqual(lastBuild);
+    });
+
+    it("opens on from the compare page's button, and a commander change turns it off", () => {
+      renderWithPrefill({ commander, sourceDeckId: 'd1', lastBuild, anotherTake: true });
+      expect(takeSwitch().getAttribute('aria-checked')).toBe('true');
+      expect(useDeckBuilderStore.getState().customization.tempDemotedCards).toEqual(lastBuild);
+      act(() =>
+        useDeckBuilderStore.getState().setCommander({ ...commander, name: 'Other' } as never)
+      );
+      expect(useDeckBuilderStore.getState().customization.tempDemotedCards).toEqual([]);
+      expect(takeSwitch().getAttribute('aria-checked')).toBe('false');
+      // Another commander has no last build: the switch cannot turn back on.
+      expect((takeSwitch() as HTMLButtonElement).disabled).toBe(true);
+      expect(screen.getByText('No last build to work from for this commander.')).toBeTruthy();
+      fireEvent.click(takeSwitch());
+      expect(useDeckBuilderStore.getState().customization.tempDemotedCards).toEqual([]);
+      // Back to the commander the build was for, it is offered again.
+      act(() => useDeckBuilderStore.getState().setCommander(commander as never));
+      expect((takeSwitch() as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it('carries the earlier takes into the build until a setting changes', () => {
+      // The source deck's build, a take itself, as the generator page ran it.
+      renderWithPrefill({ commander });
+      act(() => {
+        useDeckBuilderStore.getState().updateCustomization({
+          deckBudget: 75,
+          brewLevel: 1,
+          tempDemotedCards: ['Goblin Lackey'],
+        });
+      });
+      const built = useDeckBuilderStore.getState().customization;
+      const earlierTakes = { settings: takeSettingsKey(built, []), takes: [['Goblin Lackey']] };
+      // Saved and synced (a JSON round trip), then regenerated with another take.
+      const saved = JSON.parse(JSON.stringify(regenerateSettings(built)));
+      cleanup();
+      useDeckBuilderStore.getState().reset();
+      renderWithPrefill({
+        commander,
+        sourceDeckId: 'd1',
+        lastBuild,
+        anotherTake: true,
+        earlierTakes,
+        customization: saved,
+        targetBracket: built.targetBracket,
+        landCount: built.landCount,
+        collectionMode: built.collectionMode,
+      });
+      const live = () => liveEarlierTakes(useDeckBuilderStore.getState().customization, []);
+      expect(live()).toEqual(earlierTakes);
+      // Off and on again keeps them.
+      fireEvent.click(takeSwitch());
+      expect(live()).toBeUndefined();
+      fireEvent.click(takeSwitch());
+      expect(live()).toEqual(earlierTakes);
+      // A changed setting is a different deck: the history no longer applies.
+      act(() => useDeckBuilderStore.getState().updateCustomization({ brewLevel: 0 }));
+      expect(live()).toBeUndefined();
+    });
+
+    it('is disabled, with why, when the last take at these settings had next to nothing to change, until a setting changes', () => {
+      renderWithPrefill({ commander });
+      act(() => {
+        useDeckBuilderStore.getState().updateCustomization({ deckBudget: 75, brewLevel: 1 });
+      });
+      const built = useDeckBuilderStore.getState().customization;
+      const earlierTakes = { settings: takeSettingsKey(built, []), takes: [['A']], swapped: 2 };
+      const saved = JSON.parse(JSON.stringify(regenerateSettings(built)));
+      cleanup();
+      useDeckBuilderStore.getState().reset();
+      renderWithPrefill({
+        commander,
+        sourceDeckId: 'd1',
+        lastBuild,
+        anotherTake: true,
+        earlierTakes,
+        customization: saved,
+        targetBracket: built.targetBracket,
+        landCount: built.landCount,
+        collectionMode: built.collectionMode,
+      });
+      expect((takeSwitch() as HTMLButtonElement).disabled).toBe(true);
+      expect(takeSwitch().getAttribute('aria-checked')).toBe('false');
+      expect(useDeckBuilderStore.getState().customization.tempDemotedCards).toEqual([]);
+      expect(screen.getByText(TAKE_EXHAUSTED_HINT)).toBeTruthy();
+      // A changed setting reads a different page: fresh picks again.
+      act(() => useDeckBuilderStore.getState().updateCustomization({ brewLevel: 0 }));
+      expect((takeSwitch() as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it('is available again once a lock the spent take ran with is removed', () => {
+      renderWithPrefill({ commander });
+      act(() => {
+        useDeckBuilderStore
+          .getState()
+          .updateCustomization({ deckBudget: 75, lockedCards: ['Skullclamp'] });
+      });
+      const built = useDeckBuilderStore.getState().customization;
+      const earlierTakes = {
+        settings: takeSettingsKey(built, []),
+        takes: [['A']],
+        swapped: 2,
+        locks: ['Skullclamp'],
+      };
+      const saved = JSON.parse(JSON.stringify(regenerateSettings(built)));
+      cleanup();
+      useDeckBuilderStore.getState().reset();
+      renderWithPrefill({
+        commander,
+        sourceDeckId: 'd1',
+        lastBuild,
+        earlierTakes,
+        customization: saved,
+        targetBracket: built.targetBracket,
+        landCount: built.landCount,
+        collectionMode: built.collectionMode,
+      });
+      expect((takeSwitch() as HTMLButtonElement).disabled).toBe(true);
+      act(() => useDeckBuilderStore.getState().updateCustomization({ lockedCards: [] }));
+      expect((takeSwitch() as HTMLButtonElement).disabled).toBe(false);
+      expect(screen.queryByText(TAKE_EXHAUSTED_HINT)).toBeNull();
+    });
+
+    it('is disabled with no last build', () => {
+      renderWithPrefill({ commander, sourceDeckId: 'd1', lastBuild: [] });
+      expect((takeSwitch() as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('does not show on a build that is not a regenerate', () => {
+      renderWithPrefill({ commander });
+      expect(screen.queryByRole('switch', { name: 'Another take' })).toBeNull();
     });
   });
 });

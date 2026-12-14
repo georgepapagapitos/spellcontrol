@@ -17,6 +17,32 @@ export interface GeneratedList {
    *  can't show up as missing from `cards`; recording them is what lets a cut
    *  survive any number of regenerates. */
   cut?: string[];
+  /** Another take (E1116): what the recent takes behind this build demoted,
+   *  oldest first, and the settings they were built at (lib/deck/another-take). */
+  takes?: NonNullable<Customization['tempEarlierTakes']>;
+}
+
+/**
+ * The settings a Regenerate replays to rebuild like-for-like. Leaves out the
+ * one-shot temp lists and the app-wide preferences (display currency, saved
+ * ban lists, applied user lists): those live in their own stores, and a
+ * Regenerate must not roll them back to whatever they were at build time.
+ */
+export function regenerateSettings(c: Customization): Partial<Customization> {
+  const {
+    tempBannedCards: _tempBans,
+    tempMustIncludeCards: _tempIncludes,
+    tempDemotedCards: _tempDemoted,
+    tempEarlierTakes: _earlierTakes,
+    tempTakeLands: _takeLands,
+    currency: _currency,
+    bannedCards: _bans,
+    banLists: _banLists,
+    appliedExcludeLists: _excludeLists,
+    appliedIncludeLists: _includeLists,
+    ...settings
+  } = c;
+  return settings;
 }
 
 /** What the player did to the list since it was generated. */
@@ -55,14 +81,21 @@ export function snapshotGeneratedList(
  * main deck counts;
  * a card parked in the sideboard or the considering pile is out of the list.
  */
+/** The commanders a generated list was built around are the deck's own now:
+ *  a swapped commander means the list was built around someone else. */
+export function builtForCommanders(
+  deck: Pick<Deck, 'commander' | 'partnerCommander' | 'generationContext'>
+): boolean {
+  const recorded = deck.generationContext?.generatedList?.commanders ?? [];
+  const now = [deck.commander?.name, deck.partnerCommander?.name].filter(Boolean);
+  return now.length === recorded.length && now.every((n, i) => n === recorded[i]);
+}
+
 export function deckEdits(
   deck: Pick<Deck, 'cards' | 'commander' | 'partnerCommander' | 'generationContext'>
 ): DeckEdits | null {
   const baseline = deck.generationContext?.generatedList;
-  if (!baseline) return null;
-  const now = [deck.commander?.name, deck.partnerCommander?.name].filter(Boolean);
-  if (now.length !== baseline.commanders.length || now.some((n, i) => n !== baseline.commanders[i]))
-    return null;
+  if (!baseline || !builtForCommanders(deck)) return null;
   const before = new Set(baseline.cards);
   const after = nonBasicNames(deck.cards);
   // A carried cut still absent from the deck stays a cut; the player putting

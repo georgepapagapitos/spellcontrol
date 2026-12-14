@@ -7,6 +7,7 @@ import { hasCurveRoom } from './curveUtils';
 import { wipeAsymmetryTieBreak, wipeScopeCollateralTieBreak } from './wipeTieBreaks';
 import { BudgetTracker } from './budgetTracker';
 import type { BracketGuard } from './bracketGuard';
+import type { TakeCause } from './deckGeneration/anotherTake';
 import { matchesExpectedType, ROLE_CAP_HATCH_MAX_PER_PASS } from './categorize';
 import {
   passesRoleCap,
@@ -493,7 +494,13 @@ export function pickFromPrefetchedWithCurve(
   /** E532 off: the pre-E532 pass, for baselineComboSeats' dry run. */
   e532Off = false,
   /** The commander is a preview (GenerationConfig.allowPreviewCards). */
-  allowPreview = false
+  allowPreview = false,
+  /** E1116 Another take: names tried only after every other candidate of
+   *  this pass, the role-cap hatch included (deckGeneration/anotherTake.ts). */
+  demoted?: ReadonlySet<string>,
+  /** E1116: told why the pass passed over a candidate, where it does
+   *  (deckGeneration/anotherTake.ts's takeLedger). */
+  onTakeSkip?: (name: string, cause: TakeCause) => void
 ): ScryfallCard[] {
   const result: ScryfallCard[] = [];
   const preferOwned = collectionStrategy === 'prefer';
@@ -583,12 +590,104 @@ export function pickFromPrefetchedWithCurve(
       return priorityDiff || liftTie(b.name, liftTieBreak) - liftTie(a.name, liftTieBreak);
     });
 
-  // Separate into high-synergy cards (any type) and regular cards
-  const highSynergyCards = allCandidates.filter((c) => isHighSynergyCard(c));
-  const regularTypedCards = allCandidates.filter(
+  // The gates a candidate meets or fails whatever else the pass has seated:
+  // the deck's limits, then the card's own. processCards applies them, and a
+  // take's role exception (below) asks them which candidates a pass can seat.
+  const deckGated = (edhrecCard: EDHRECCard): boolean =>
+    // Game changers past the limit
+    (gameChangerNames.has(edhrecCard.name) && gameChangerCount.value >= maxGameChangers) ||
+    // A bracket floor signal past the target band
+    !!bracketGuard?.exceedsCeiling(edhrecCard.name) ||
+    // Collection filtering
+    (constrainsToCollection(collectionStrategy) &&
+      notInCollection(edhrecCard.name, collectionNames));
+  // `skip` hears why a candidate failed: only the pick loop passes it, so a
+  // scan that never seats anything records no cause (E1116).
+  const cardGates = (
+    edhrecCard: EDHRECCard,
+    requireTypeCheckForUnknown: boolean,
+    skip?: typeof onTakeSkip
+  ): ScryfallCard | undefined => {
+    const fail = (cause: TakeCause) => void skip?.(edhrecCard.name, cause);
+    const scryfallCard = cardMap.get(edhrecCard.name);
+    // Not fetched: the set or Arena filter took it out, or Scryfall had no data
+    // (takeVerify.ts reads which, from the settings).
+    if (!scryfallCard) return fail('missing');
+    // E525: every caller seats the result in a spell slot, and a pool's
+    // type label can't keep a land out (Dryad Arbor is a Creature to it).
+    if (!fitsSpellSlot(scryfallCard)) return undefined;
+    // Legality first: the dependency gate refuses an illegal card too, and that is a setting.
+    if (notLegalForFormat(scryfallCard, mtgFormat, allowPreview)) return fail('settings');
+    if (cardAllowed && !cardAllowed(scryfallCard)) return fail('support');
+    // Type check for Unknown cards (need to verify they match expected type via Scryfall)
+    // Cards already categorized by EDHREC (primary_type !== 'Unknown') skip this check
+    if (
+      requireTypeCheckForUnknown &&
+      edhrecCard.primary_type === 'Unknown' &&
+      expectedType &&
+      !matchesExpectedType(getFrontFaceTypeLine(scryfallCard), expectedType)
+    )
+      return undefined;
+    if (!fitsColorIdentity(scryfallCard, colorIdentity)) return fail('settings');
+    // Price limit check (uses dynamic cap if budget tracker is active)
+    if (!isOwnedBudgetExempt(edhrecCard.name, collectionNames, ignoreOwnedBudget)) {
+      const staple = edhrecCard.inclusion >= STAPLE_INCLUSION_BAR;
+      const effectiveCap = budgetTracker?.getEffectiveCap(maxCardPrice, staple) ?? maxCardPrice;
+      if (exceedsMaxPrice(scryfallCard, effectiveCap, currency))
+        return fail(exceedsMaxPrice(scryfallCard, maxCardPrice, currency) ? 'settings' : 'budget');
+    }
+    if (
+      !isOwnedRarityExempt(edhrecCard.name, collectionNames, ignoreOwnedRarity) &&
+      exceedsMaxRarity(scryfallCard, maxRarity)
+    )
+      return fail('settings');
+    // CMC cap (Tiny Leaders), then Arena-only
+    if (exceedsCmcCap(scryfallCard, maxCmc) || notOnArena(scryfallCard, arenaOnly))
+      return fail('settings');
+    return scryfallCard;
+  };
+
+  // Separate into high-synergy cards (any type) and regular cards. A take's
+  // demoted card (E1116) sits out every tier and waits for the last phases
+  // below, unless no other candidate this pass can seat shares its role: then
+  // it keeps its place, so a role floor still holds. Only a candidate that
+  // meets the gates counts, and an untagged card shares no role. Only as many
+  // as the role is short of its target keep their place, best first: Yuriko
+  // $100's third take kept two removal sorceries and two wipes in place for roles
+  // one card short each, and the unused cheaper sorceries were never reached.
+  // Every demoted card of a short role waits in its tier, and one is seated
+  // there only while the role's places last: one a later gate turns away (the
+  // strict curve, a quota) leaves its place to the next.
+  const roleOf = (c: EDHRECCard) => roleCapConfig?.cardRoleMap.get(c.name);
+  const otherRoles = new Set(
+    demoted?.size
+      ? allCandidates
+          .filter((c) => !demoted.has(c.name) && !deckGated(c) && !!cardGates(c, true))
+          .map(roleOf)
+      : []
+  );
+  const keepPlace = new Set<string>();
+  const placeLeft = new Map<string, number>();
+  for (const c of demoted?.size ? allCandidates : []) {
+    const role = roleOf(c);
+    if (!role || !demoted!.has(c.name) || otherRoles.has(role)) continue;
+    const target = roleCapConfig!.roleTargets[role];
+    if (!placeLeft.has(role))
+      placeLeft.set(
+        role,
+        target == null ? Infinity : target - (roleCapConfig!.currentRoleCounts[role] ?? 0)
+      );
+    if (placeLeft.get(role)! <= 0 || deckGated(c) || !cardGates(c, true)) continue;
+    keepPlace.add(c.name);
+  }
+  let inTiers = true;
+  const isDemoted = (c: EDHRECCard) => !!demoted?.has(c.name) && !keepPlace.has(c.name);
+  const tiered = demoted?.size ? allCandidates.filter((c) => !isDemoted(c)) : allCandidates;
+  const highSynergyCards = tiered.filter((c) => isHighSynergyCard(c));
+  const regularTypedCards = tiered.filter(
     (c) => c.primary_type !== 'Unknown' && !isHighSynergyCard(c)
   );
-  const regularUnknownCards = allCandidates.filter(
+  const regularUnknownCards = tiered.filter(
     (c) => c.primary_type === 'Unknown' && !isHighSynergyCard(c)
   );
 
@@ -610,35 +709,38 @@ export function pickFromPrefetchedWithCurve(
   let unownedPicked = 0;
   let enforceQuotas = true; // Relaxed in fill pass
 
+  // The candidates a phase looked at: one the pass never reached gave up its
+  // slot to the pass filling first (the take's `full` cause, below).
+  const reached = new Set<string>();
   const processCards = (
     candidates: EDHRECCard[],
     requireTypeCheckForUnknown: boolean,
     maxAdmits: number = Infinity
-  ): void => {
+  ): number => {
     let admitted = 0;
     for (const edhrecCard of candidates) {
       if (result.length >= count) break;
       if (admitted >= maxAdmits) break;
       if (usedNames.has(edhrecCard.name)) continue;
+      const placeRole = keepPlace.has(edhrecCard.name) ? roleOf(edhrecCard) : undefined;
+      if (inTiers && placeRole && !(placeLeft.get(placeRole)! > 0)) continue;
+      reached.add(edhrecCard.name);
 
       const isGC = gameChangerNames.has(edhrecCard.name);
-
-      // Skip game changers that exceed the limit
-      if (isGC && gameChangerCount.value >= maxGameChangers) continue;
-
-      // Skip cards that would push a bracket floor signal past the target band
-      if (bracketGuard?.exceedsCeiling(edhrecCard.name)) continue;
-
-      // Collection filtering
-      if (
-        constrainsToCollection(collectionStrategy) &&
-        notInCollection(edhrecCard.name, collectionNames)
-      )
+      if (deckGated(edhrecCard)) {
+        const bracket =
+          (isGC && gameChangerCount.value >= maxGameChangers) ||
+          bracketGuard?.exceedsCeiling(edhrecCard.name);
+        onTakeSkip?.(edhrecCard.name, bracket ? 'bracket' : 'settings');
         continue;
+      }
       if (isPartialMode && enforceQuotas) {
         const isOwned = collectionNames!.has(edhrecCard.name);
-        if (isOwned && ownedPicked >= ownedTarget) continue;
-        if (!isOwned && unownedPicked >= unownedTarget) continue;
+        const quotaMet = isOwned ? ownedPicked >= ownedTarget : unownedPicked >= unownedTarget;
+        if (quotaMet) {
+          onTakeSkip?.(edhrecCard.name, 'quota');
+          continue;
+        }
       }
 
       // Hard role cap: skip (never a must-include/combo/land — those never
@@ -646,62 +748,20 @@ export function pickFromPrefetchedWithCurve(
       // Stashed for the escape-hatch replay below rather than lost outright.
       if (roleCapBlocks(edhrecCard)) {
         if (!capSkipped.includes(edhrecCard)) capSkipped.push(edhrecCard);
+        onTakeSkip?.(edhrecCard.name, 'role');
         continue;
       }
 
-      const scryfallCard = cardMap.get(edhrecCard.name);
+      const scryfallCard = cardGates(edhrecCard, requireTypeCheckForUnknown, onTakeSkip);
       if (!scryfallCard) continue;
-      // E525: every caller seats the result in a spell slot, and a pool's
-      // type label can't keep a land out (Dryad Arbor is a Creature to it).
-      if (!fitsSpellSlot(scryfallCard)) continue;
-      if (cardAllowed && !cardAllowed(scryfallCard)) continue;
-      if (notLegalForFormat(scryfallCard, mtgFormat, allowPreview)) continue;
-
-      // Type check for Unknown cards (need to verify they match expected type via Scryfall)
-      // Cards already categorized by EDHREC (primary_type !== 'Unknown') skip this check
-      if (requireTypeCheckForUnknown && edhrecCard.primary_type === 'Unknown' && expectedType) {
-        if (!matchesExpectedType(getFrontFaceTypeLine(scryfallCard), expectedType)) {
-          continue;
-        }
-      }
-
-      // Verify color identity
-      if (!fitsColorIdentity(scryfallCard, colorIdentity)) {
-        continue;
-      }
-
-      // Price limit check (uses dynamic cap if budget tracker is active)
       const ownedExempt = isOwnedBudgetExempt(edhrecCard.name, collectionNames, ignoreOwnedBudget);
-      if (!ownedExempt) {
-        const staple = edhrecCard.inclusion >= STAPLE_INCLUSION_BAR;
-        const effectiveCap = budgetTracker?.getEffectiveCap(maxCardPrice, staple) ?? maxCardPrice;
-        if (exceedsMaxPrice(scryfallCard, effectiveCap, currency)) {
-          continue;
-        }
-      }
-
-      // Rarity limit check
-      if (!isOwnedRarityExempt(edhrecCard.name, collectionNames, ignoreOwnedRarity)) {
-        if (exceedsMaxRarity(scryfallCard, maxRarity)) {
-          continue;
-        }
-      }
-
-      // CMC cap check (Tiny Leaders)
-      if (exceedsCmcCap(scryfallCard, maxCmc)) {
-        continue;
-      }
-
-      // Arena-only check
-      if (notOnArena(scryfallCard, arenaOnly)) {
-        continue;
-      }
 
       // Curve enforcement - but high synergy cards get more leniency
       const cmc = Math.min(Math.floor(scryfallCard.cmc), 7);
       if (!hasCurveRoom(cmc, curveTargets, currentCurveCounts)) {
         if (strictCurve) {
           // User explicitly set curve targets — respect them strictly
+          onTakeSkip?.(edhrecCard.name, 'curve');
           continue;
         }
         // High synergy, high inclusion (> 40%), or high combo boost can break curve
@@ -725,6 +785,7 @@ export function pickFromPrefetchedWithCurve(
           !admitFirst?.has(edhrecCard.name) &&
           !protectedCombos.has(edhrecCard.name)
         ) {
+          onTakeSkip?.(edhrecCard.name, 'curve');
           continue;
         }
       }
@@ -737,6 +798,7 @@ export function pickFromPrefetchedWithCurve(
       if (edhrecCard.isThemeSynergyCard) scryfallCard.isThemeSynergyCard = true;
       result.push(scryfallCard);
       admitted++;
+      if (placeRole) placeLeft.set(placeRole, placeLeft.get(placeRole)! - 1);
       usedNames.add(edhrecCard.name);
       if (scryfallCard.name !== edhrecCard.name) usedNames.add(scryfallCard.name);
       currentCurveCounts[cmc] = (currentCurveCounts[cmc] ?? 0) + 1;
@@ -766,6 +828,7 @@ export function pickFromPrefetchedWithCurve(
         else unownedPicked++;
       }
     }
+    return admitted;
   };
 
   // Phase 0 (E532): the admitFirst names, then staples, go before anything
@@ -798,9 +861,10 @@ export function pickFromPrefetchedWithCurve(
   const wipeMayLead = (c: EDHRECCard, i: number) => isStaple(c) || i < lastStapleWipe;
   // The admitFirst names lead: sorted among the staples, an 18.8% Swiftfoot
   // Boots lost Meren's last artifact slot to them and never reached the deck.
-  const admitted = allCandidates.filter((c) => !e532Off && !!admitFirst?.has(c.name));
+  const admitted = tiered.filter((c) => !e532Off && !!admitFirst?.has(c.name));
   const staples = allCandidates.filter(
     (c, i) =>
+      !isDemoted(c) &&
       stapleTier &&
       preferOwnedStaple(c) &&
       (isWipe(c) ? wipeMayLead(c, i) : isStaple(c)) &&
@@ -811,9 +875,7 @@ export function pickFromPrefetchedWithCurve(
   // lead it, and pass the cap and the curve like a staple. The E532 gate lost
   // Hermit Druid + Thassa's Oracle, Karn + Mycosynth Lattice and Hullbreaker
   // Horror + Mox Amber to staples without it.
-  const combos = allCandidates.filter(
-    (c) => protectedCombos.has(c.name) && !admitFirst?.has(c.name)
-  );
+  const combos = tiered.filter((c) => protectedCombos.has(c.name) && !admitFirst?.has(c.name));
   processCards([...combos, ...admitted, ...staples.filter((c) => !combos.includes(c))], true);
 
   // Phase 1: Process HIGH SYNERGY cards first (these are the theme cards!)
@@ -844,8 +906,10 @@ export function pickFromPrefetchedWithCurve(
   // considered). The resulting surplus is still visible downstream via
   // roleTargets/roleCounts (buildReport.ts's roleExcesses reads the final
   // counts, not how the pick loop got there).
-  if (roleCapConfig && liveRoleCounts && result.length < count && capSkipped.length > 0) {
-    capSkipped.sort((a, b) => {
+  let hatchLeft = ROLE_CAP_HATCH_MAX_PER_PASS;
+  const hatch = (skipped: EDHRECCard[]) => {
+    if (!roleCapConfig || !liveRoleCounts || result.length >= count || skipped.length === 0) return;
+    skipped.sort((a, b) => {
       const roleA = roleCapConfig.cardRoleMap.get(a.name);
       const roleB = roleCapConfig.cardRoleMap.get(b.name);
       const overA = roleA
@@ -857,8 +921,26 @@ export function pickFromPrefetchedWithCurve(
       return overA - overB;
     });
     allowCapOverflow = true;
-    processCards(capSkipped, true, ROLE_CAP_HATCH_MAX_PER_PASS);
+    hatchLeft -= processCards(skipped, true, hatchLeft);
+    allowCapOverflow = false;
+  };
+  hatch(capSkipped);
+
+  // Last: a take's demoted cards, in their own priority order, under every
+  // gate above, for slots nothing else could fill. They get the role-cap
+  // hatch too, after every other card had it and from what it has left, so a
+  // pass with a take never seats fewer cards than one without.
+  if (demoted?.size && result.length < count) {
+    const skippedBefore = capSkipped.length;
+    inTiers = false;
+    processCards(
+      allCandidates.filter((c) => demoted.has(c.name)),
+      true
+    );
+    hatch(capSkipped.slice(skippedBefore));
   }
+  if (onTakeSkip)
+    for (const c of allCandidates) if (!reached.has(c.name)) onTakeSkip(c.name, 'full');
 
   return result;
 }

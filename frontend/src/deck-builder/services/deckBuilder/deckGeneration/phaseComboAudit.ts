@@ -8,6 +8,8 @@ import type {
 } from '@/deck-builder/types';
 import type { GenerationState } from './state';
 import { markBanned, protectedMustIncludeNames } from './state';
+import { takeLast } from './anotherTake';
+import { isTake, takeComboFits } from './takeBudgetOrder';
 import { frontFaceName, getByCardName } from '@/lib/cards/card-text';
 import { getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
 import { readsAsProtection, isFreeInteraction } from '@/deck-builder/services/tagger/client';
@@ -49,6 +51,10 @@ export interface ComboAuditResult {
   /** Swaps this pass applied, in the same {cut, added, reason} shape every
    *  sibling swap phase discloses (S2 — nothing moves silently). */
   repairs: CoherenceRepair[];
+  /** The cards those swaps added as combo pieces (completions, not an orphan's
+   *  plain replacement): what a take's line may say came in for its combos.
+   *  The seed completion phase, which shares this shape, leaves it unset. */
+  completed?: string[];
   /** Count of otherwise-eligible candidates skipped for exceeding budget. */
   budgetSkipped: number;
   /** E104: adds auditCanAdd() blocked for exceeding the target-bracket ceiling
@@ -70,11 +76,12 @@ export function comboIntegrityAuditPhase(
   const { scryfallCardMap, budgetTracker, bracketGuard, isSaltBlocked } = ctx;
   let detectedCombos = ctx.detectedCombos;
   const repairs: CoherenceRepair[] = [];
+  const completed: string[] = [];
   let budgetSkipped = 0;
   let bracketBlocked = 0;
 
   if (!(detectedCombos && state.edhrecData && state.cfg.comboCountSetting > 0)) {
-    return { detectedCombos, repairs, budgetSkipped, bracketBlocked };
+    return { detectedCombos, repairs, completed, budgetSkipped, bracketBlocked };
   }
 
   const { categories, usedNames, bannedCards } = state;
@@ -214,6 +221,20 @@ export function comboIntegrityAuditPhase(
     bracketGuard?.record(card.name);
   }
 
+  // The swaps the completion below would make for a combo, without making them.
+  function plannedSwaps(dc: DetectedCombo, adds: ScryfallCard[]) {
+    const skip = new Set<string>(dc.cards);
+    const swaps: Array<{ cut: ScryfallCard; add: ScryfallCard }> = [];
+    for (const add of adds) {
+      if (usedNames.has(add.name)) continue;
+      const weak = auditWeakest(skip, add);
+      if (!weak) break;
+      skip.add(weak.card.name);
+      swaps.push({ cut: weak.card, add });
+    }
+    return swaps;
+  }
+
   // ── Phase 1: Multi-combo enablers ──
   // Before processing individual combos, find single cards NOT in the deck that
   // would complete the most near-miss combos. One Gravecrawler completing 5 combos
@@ -284,9 +305,14 @@ export function comboIntegrityAuditPhase(
       if (!auditCanAdd(card)) continue;
       const weak = auditWeakest(enablerPartners, card);
       if (!weak) break;
+      if (!takeComboFits(state, [{ cut: weak.card, add: card }])) {
+        budgetSkipped++;
+        continue;
+      }
       auditRemove(weak.card, weak.category);
       auditCommitAdd(card);
       auditSwaps++;
+      completed.push(card.name);
       repairs.push({
         cut: weak.card.name,
         added: card.name,
@@ -360,9 +386,14 @@ export function comboIntegrityAuditPhase(
       continue;
     }
 
-    const canComplete =
+    const piecesFit =
       missingResolved.length === trulyMissing.length &&
       auditSwaps + trulyMissing.length <= MAX_AUDIT_SWAPS;
+    // E1116: a take brings the whole combo in within its budget, or none of it.
+    const overBudget =
+      piecesFit && isTake(state) && !takeComboFits(state, plannedSwaps(dc, missingResolved));
+    if (overBudget) budgetSkipped++;
+    const canComplete = piecesFit && !overBudget;
 
     if (canComplete) {
       // Swap in the missing pieces by evicting the weakest non-essential cards.
@@ -389,6 +420,7 @@ export function comboIntegrityAuditPhase(
         auditRemove(weak.card, weak.category);
         auditCommitAdd(missing);
         auditSwaps++;
+        completed.push(missing.name);
         repairs.push({
           cut: weak.card.name,
           added: missing.name,
@@ -441,7 +473,8 @@ export function comboIntegrityAuditPhase(
                 notInCollection(c.name, collectionNames)
               )
           )
-          .sort((a, b) => b.inclusion - a.inclusion);
+          .sort((a, b) => b.inclusion - a.inclusion)
+          .sort(takeLast(state));
         // Fall through past budget-exceeding or otherwise-ineligible
         // candidates to the next-best one. auditCanAdd re-verified here
         // (E-strand-fix) — evaluated fresh, immediately before the eviction
@@ -498,5 +531,5 @@ export function comboIntegrityAuditPhase(
     logger.debug(`[DeckGen] Combo audit complete: ${auditSwaps} swap(s) applied`);
   }
 
-  return { detectedCombos, repairs, budgetSkipped, bracketBlocked };
+  return { detectedCombos, repairs, completed, budgetSkipped, bracketBlocked };
 }

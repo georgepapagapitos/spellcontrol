@@ -8,6 +8,7 @@ import type {
 import { evictionKeeper } from './evictionKeeper';
 import { premiumIsPaidFor } from './conversionPriceBar';
 import type { GenerationState } from './state';
+import { isDemoted, takeLast } from './anotherTake';
 import {
   getCardRole,
   readsAsProtection,
@@ -573,10 +574,16 @@ export function applyRoleSurplusRebalance(
             ownedBoost,
         };
       })
-      .sort((a, b) => b.score - a.score);
+      .sort((a, b) => b.score - a.score)
+      .sort(takeLast(state, (r: { ec: { name: string } }) => r.ec.name));
 
     for (const { ec, score } of ranked) {
-      if (score < evictedScore + MIN_IMPROVEMENT_MARGIN) break; // sorted desc — nothing further clears the bar
+      // Sorted desc, a take's demoted cards (E1116) last as a group of their own:
+      // below the bar, move on to that group, or stop once in it.
+      if (score < evictedScore + MIN_IMPROVEMENT_MARGIN) {
+        if (!state.takeDemoted?.size || isDemoted(state, ec.name)) break;
+        continue;
+      }
       const card = ctx.scryfallCardMap.get(ec.name)!;
       // E485: the pool is `allNonLand`, which still carries utility lands. A
       // conversion swaps a spell slot, so a land here pushes the deck past its

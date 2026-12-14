@@ -21,6 +21,7 @@ import { GenerationTakeover } from '../components/deck/GenerationTakeover';
 import { ChosenColorPicker, colorChooserOf } from '../components/deck/ChosenColorPicker';
 import { choosesColorBeforeGame, chosenColorOf } from '@/deck-builder/lib/partnerUtils';
 import { useDeckGeneration } from '@/lib/deck/use-deck-generation';
+import { takeExhausted } from '@/lib/deck/another-take';
 import { describeBuildShortfall } from '@/lib/deck/build-feasibility';
 import { ConfirmDialog } from '@/components/overlays/ConfirmDialog';
 import { useGenerationTakeoverExit } from '@/lib/deck/use-generation-takeover-exit';
@@ -38,6 +39,7 @@ import { formatCount } from '@/lib/util/format-count';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
 import { Button } from '@/components/shared/Button';
 import { KeepEditsToggle } from '@/components/deck/KeepEditsToggle';
+import { AnotherTakeToggle } from '@/components/deck/AnotherTakeToggle';
 import { keepEditsPatch, type DeckEdits } from '@/lib/deck/regenerate-edits';
 import { parseDeckFormat } from '@/lib/deck/deck-format-param';
 import { fillFormatSettings } from '@/lib/coach/fill-deck';
@@ -85,6 +87,16 @@ export interface GeneratePrefill {
   /** What the player added and cut since the source deck was generated;
    *  absent when there is nothing to carry. */
   edits?: DeckEdits;
+  /** The source deck's last-build picks still in its main deck, which
+   *  Another take works from (lib/deck/another-take). Regenerate only. */
+  lastBuild?: string[];
+  /** The source deck's last-build nonbasic lands, which a take keeps. */
+  lastBuildLands?: string[];
+  /** Open with Another take on (the compare page's button). */
+  anotherTake?: boolean;
+  /** The takes behind the source deck's build, tried last again by the next
+   *  take (lib/deck/another-take). Regenerate only. */
+  earlierTakes?: Customization['tempEarlierTakes'];
 }
 
 /** Router state /decks/new/generate reads. The format itself rides in `?format=`. */
@@ -283,6 +295,9 @@ export function DeckGeneratePage() {
         ...(prefill.landCount !== undefined && { landCount: prefill.landCount }),
         ...(prefill.collectionMode !== undefined && { collectionMode: prefill.collectionMode }),
         ...(prefill.mustIncludeCards?.length ? { mustIncludeCards: prefill.mustIncludeCards } : {}),
+        tempDemotedCards: prefill.anotherTake ? (prefill.lastBuild ?? []) : [],
+        tempEarlierTakes: prefill.anotherTake ? prefill.earlierTakes : undefined,
+        tempTakeLands: prefill.anotherTake ? (prefill.lastBuildLands ?? []) : [],
       });
       // Keep-my-edits starts on: the regenerate carries what the player added
       // and cut. Written after setCommander for the same reason as above.
@@ -309,6 +324,36 @@ export function DeckGeneratePage() {
       keepEditsPatch(now, edits, keep, prefill?.customization?.mustIncludeCards)
     );
   };
+
+  // Another take (E1116): the last build's picks ride in as one-shot demotions,
+  // for the commander(s) that build was for. Another commander has no last build.
+  const sameCommanders =
+    commander?.name === prefill?.commander?.name &&
+    partnerCommander?.name === prefill?.partnerCommander?.name;
+  const lastBuild = (sameCommanders && prefill?.lastBuild) || [];
+  // The last take at these settings had next to nothing to change: off until a setting changes.
+  const takeSpent =
+    sameCommanders &&
+    takeExhausted(prefill?.earlierTakes, { c: customization, themes: selectedThemes });
+  // Read from the store, so a commander change (which clears the list) turns it off.
+  const anotherTake = useDeckBuilderStore(
+    (s) => (s.customization.tempDemotedCards?.length ?? 0) > 0
+  );
+  const toggleAnotherTake = (on: boolean) => {
+    updateCustomizationStore({
+      tempDemotedCards: on ? lastBuild : [],
+      tempEarlierTakes: on && sameCommanders ? prefill?.earlierTakes : undefined,
+      tempTakeLands: on && sameCommanders ? (prefill?.lastBuildLands ?? []) : [],
+    });
+  };
+  useEffect(() => {
+    if (takeSpent && anotherTake)
+      updateCustomizationStore({
+        tempDemotedCards: [],
+        tempEarlierTakes: undefined,
+        tempTakeLands: [],
+      });
+  }, [takeSpent, anotherTake, updateCustomizationStore]);
 
   // `?commander=<name>` (the Trending rail's "Build with …" tiles) lands with
   // that commander picked. The param is dropped once applied, so a later
@@ -620,6 +665,15 @@ export function DeckGeneratePage() {
           edits={sourceEdits}
           checked={keepEdits}
           onChange={(keep) => toggleKeepEdits(sourceEdits, keep)}
+        />
+      )}
+
+      {prefill?.sourceDeckId && (
+        <AnotherTakeToggle
+          lastBuild={lastBuild}
+          exhausted={takeSpent}
+          checked={anotherTake}
+          onChange={toggleAnotherTake}
         />
       )}
 

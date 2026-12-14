@@ -574,6 +574,26 @@ named button, and each holds exactly one kind of thing:
   "Locked" badge bottom-start. Cutting a locked card or moving it out of the
   mainboard releases the lock for good; it never comes back on its own. The
   generator page's Must-include hint counts the locked cards it will keep.
+- **Another take rebuilds at the same settings with different flexible picks**
+  (E1116). Generation is deterministic, so a plain Regenerate gives the same
+  deck back. The regenerate page carries an "Another take" switch
+  (`SwitchRow`) under Keep my edits, off by default, with a one-line hint of
+  what stays. With no last build to take from (none on record, or the
+  commander has changed since) it is disabled and the hint says so, never
+  hidden. Two buttons open that page with the switch on, so the player still
+  sees every setting before building: "Another take on <deck>" on the compare
+  page a regenerate lands on (deck B only, under the overlap legend; the
+  visible text names the deck and may wrap), and "Another take" in the build
+  report's footer after a fresh build. Each shows only when the deck can take
+  one. When the last take at the same settings swapped fewer than five picks,
+  all three stay in place but disabled, each with the same one-line reason
+  under or above it ("No new picks are left for this commander at these
+  settings. Change a setting or remove a lock to get new picks."), tied to the
+  control by `aria-describedby`. The reason names what turns the control back
+  on, and both must really do it: on the regenerate page, changing a setting or
+  removing a lock the last take ran with makes the switch available again (the
+  take history records that lock set). A take never hides that it changed nothing: the
+  compare headline already says when the two decks match.
 - **A shared deck** has no Deck ▾ and no edits: its Test hand and Export keep
   a kebab in the toolbar, after View. With no header menu on that page there
   is no second kebab to mistake it for.

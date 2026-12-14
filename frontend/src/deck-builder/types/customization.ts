@@ -119,6 +119,27 @@ export interface Customization {
    *  the cards that play best with them join the pool (deckGeneration/buildAround). */
   buildAroundCards?: string[];
   tempBannedCards: string[]; // Temporary bans from deck toolbar (cleared on generation)
+  /** Another take (E1116): the last build's picks, for one regenerate. The
+   *  generator demotes the flexible ones (deckGeneration/anotherTake). Cleared
+   *  after the build and never saved with it, like the other temp lists. */
+  tempDemotedCards?: string[];
+  /** Another take (E1116): the cards the takes behind the last build demoted,
+   *  oldest first, and the settings they were built at (lib/deck/another-take).
+   *  Tried last again, so a take never swings back to the build before it.
+   *  Temp like the list above: cleared after the build, never saved as a setting.
+   *  `combos` are the combo pieces the chain's first take kept, kept by every
+   *  take after it; `swapped` is how many picks the last take swapped. */
+  tempEarlierTakes?: {
+    settings: string;
+    takes: string[][];
+    combos?: string[];
+    swapped?: number;
+    /** The locked cards the last take ran with: another lock removed frees a pick. */
+    locks?: string[];
+  };
+  /** Another take (E1116): the last build's nonbasic lands, which a take keeps
+   *  (deckGeneration/takeProtect.ts). Temp like the lists above. */
+  tempTakeLands?: string[];
   tempMustIncludeCards: string[]; // Temporary must-includes from combo section (cleared on generation)
   maxCardPrice: number | null; // Max USD price per card, null = no limit
   deckBudget: number | null; // Total deck budget in USD, null = no limit

@@ -113,7 +113,8 @@ export function evictionKeeper(
     const inLine = hasCardName(comboPieces, card.name);
     const tutorOrLine = getCardDrawSubtype(card.name) === 'tutor' || inLine;
     const lastClasses = answerClassesOf(card).filter((cls) => (classCounts.get(cls) ?? 0) <= 1);
-    const seedPick = !!seedAdmits?.has(card.name);
+    // A card another take keeps stands like a build-around pick (takeProtect.ts).
+    const seedPick = !!seedAdmits?.has(card.name) || card.mustIncludeSource === 'take';
     if (!staple && !tutorOrLine && !seedPick && lastClasses.length === 0) return false;
     if (!incoming) return true;
     const incomingClasses = answerClassesOf(incoming);

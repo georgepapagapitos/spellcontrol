@@ -21,6 +21,7 @@ import { computeRoleBoosts, stampRoleSubtypes } from '../categorize';
 import { fillWithScryfall, type FillHardGates } from '../scryfallFill';
 import type { BudgetTracker } from '../budgetTracker';
 import type { BracketGuard } from '../bracketGuard';
+import type { TakeCause, TakeLedger } from './anotherTake';
 
 /**
  * Everything the six EDHREC-pool type passes read (and, for the counters,
@@ -53,6 +54,9 @@ export interface TypePassContext {
   mtgFormat?: string;
   /** The commander is a preview (GenerationConfig.allowPreviewCards). */
   allowPreviewCards?: boolean;
+  /** E1116: a take's demoted cards, tried last, and where a pass records why it
+   *  passed over a pick of the last build (deckGeneration/anotherTake.ts). */
+  take?: TakeLedger;
   strictCurve: boolean;
   collectionStrategy: CollectionStrategy;
   collectionOwnedPercent: number;
@@ -121,7 +125,17 @@ export function pickEdhrecTypePass(
         ctx.strictRoles
       )
     : ctx.getComboBoosts();
-  return pickFromPrefetchedWithCurve(
+  // A take hears what this pass skipped and why, and which of its set-aside picks
+  // the pass seated: what held the new picks back in those slots.
+  const take = ctx.take;
+  const passSkips = new Map<string, Set<TakeCause>>();
+  const onSkip =
+    take?.onSkip &&
+    ((name: string, cause: TakeCause) => {
+      passSkips.set(name, (passSkips.get(name) ?? new Set()).add(cause));
+      take.onSkip!(name, cause);
+    });
+  const picked = pickFromPrefetchedWithCurve(
     pool,
     ctx.cardMap,
     target,
@@ -172,8 +186,12 @@ export function pickEdhrecTypePass(
     ctx.protectionAdmits?.(),
     ctx.comboLinePieces,
     ctx.e532Off,
-    ctx.allowPreviewCards
+    ctx.allowPreviewCards,
+    take?.demoted,
+    onSkip
   );
+  take?.onPass?.(picked, passSkips);
+  return picked;
 }
 
 /**
@@ -220,6 +238,8 @@ export function baselineComboSeats(
     protectionAdmits: undefined,
     comboLinePieces: undefined,
     e532Off: true,
+    // The dry run records no take causes: nothing it picks is kept.
+    take: ctx.take && { demoted: ctx.take.demoted },
     isCardAllowedBySynergyDependencies: baseline.cardAllowed,
     onProgress: undefined,
   };
