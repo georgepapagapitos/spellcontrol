@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   EXIT,
+  cell,
   findingsOf,
   formatMarkdown,
   hardFingerprints,
@@ -120,6 +121,14 @@ describe('summarize', () => {
     const md = formatMarkdown(s);
     expect(md).toContain('New HARD fingerprints since the previous run (1)');
     expect(md).toContain('| HARD | 1 | 1 | yes | banned: new | s/a.json |');
+  });
+});
+
+describe('cell', () => {
+  it('escapes a backslash before a pipe, so finding text cannot break the table', () => {
+    expect(cell('a|b')).toBe('a\\|b');
+    expect(cell('a\\|b')).toBe('a\\\\\\|b');
+    expect(cell('one\ntwo')).toBe('one two');
   });
 });
 

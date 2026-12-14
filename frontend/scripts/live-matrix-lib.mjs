@@ -158,7 +158,9 @@ export function summarize(shards, opts = {}) {
 
 export const EXIT = { pass: 0, fail: 1, invalid: 2, incomplete: 3 };
 
-const cell = (s) => String(s).replace(/\|/g, '\\|').replace(/\n/g, ' ').slice(0, 220);
+/** A Markdown table cell: backslashes first, then pipes, on one line. */
+export const cell = (s) =>
+  String(s).replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\n/g, ' ').slice(0, 220);
 
 /** The summary as Markdown, for summary.md and the job summary. */
 export function formatMarkdown(s) {
