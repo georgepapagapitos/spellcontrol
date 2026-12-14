@@ -245,6 +245,30 @@ describe('identity, legality, bans', () => {
     expect(told.find((x) => x.detail.startsWith('Mystic Snake'))?.level).toBe('HARD');
   });
 
+  it('keeps a forced preview SOFT only when the deck says when it comes out (E1148)', () => {
+    const cats = cleanCategories();
+    const now = new Date('2026-12-14T12:00:00');
+    const preview = card('Mystic Snake', {
+      isMustInclude: true,
+      mustIncludeSource: 'deck',
+      released_at: '2027-02-05',
+      legalities: { ...card('Mystic Snake').legalities, commander: 'not_legal' },
+    });
+    swap(cats, 'Mystic Snake', preview);
+    const level = (deck: ReturnType<typeof assemble>) =>
+      checkDeckInvariants(deck, context({ now })).find((x) =>
+        x.detail.startsWith('Mystic Snake is a preview')
+      )?.level;
+    expect(level(assemble(cats))).toBe('HARD');
+    expect(
+      level(
+        assemble(cats, {
+          forcedPreviewNote: "Mystic Snake isn't out until Feb 5, 2027; it's in the deck anyway.",
+        })
+      )
+    ).toBe('SOFT');
+  });
+
   it('reads a missing legality key as unknown, not illegal', () => {
     const cats = cleanCategories();
     const c = card('Negate');

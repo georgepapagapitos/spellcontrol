@@ -223,6 +223,7 @@ export function BuildReportPanel({
     priceCapLeftOutNote,
     mustIncludeSkippedNote,
     mustIncludeOverrideNote,
+    forcedPreviewNote,
     brewDialNote,
     landSqueezeTrimNote,
     bracketPoolFallbackNote,
@@ -444,6 +445,8 @@ export function BuildReportPanel({
       )}
 
       {mustIncludeOverrideNote && <p className="build-report-flag">{mustIncludeOverrideNote}</p>}
+
+      {forcedPreviewNote && <p className="build-report-flag">{forcedPreviewNote}</p>}
 
       {brewDialNote && <p className="build-report-line build-report-source">{brewDialNote}</p>}
 

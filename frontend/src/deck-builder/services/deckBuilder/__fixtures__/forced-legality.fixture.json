@@ -1,5 +1,5 @@
 {
-  "_source": "Scryfall /cards/collection, fetched 2026-12-14 for E1148 (forced picks a format does not allow). Real legalities: Sol Ring and Skullclamp are not legal in Pauper Commander or Brawl; Swiftfoot Boots, Chromatic Lantern and Burnished Hart are Brawl-legal but not PDH-legal; Thought Vessel is PDH-legal but not Brawl-legal; Mana Crypt is banned in Commander; Arcane Signet is legal in all three. Fields trimmed to what the generator reads.",
+  "_source": "Scryfall /cards/collection, fetched 2026-12-14 for E1148 (forced picks a format does not allow). Real legalities: Sol Ring and Skullclamp are not legal in Pauper Commander or Brawl; Swiftfoot Boots, Chromatic Lantern and Burnished Hart are Brawl-legal but not PDH-legal; Thought Vessel is PDH-legal but not Brawl-legal; Mana Crypt is banned in Commander; Arcane Signet is legal in all three. Abyssal Lotus is a preview (nau, released 2027-02-05): not_legal everywhere until then. Each card is the printing Scryfall returns by name. Fields trimmed to what the generator reads.",
   "cards": [
     {
       "id": "fc817e07-c1f3-469f-9cf7-0945dea7400f",
@@ -15,6 +15,7 @@
       "rarity": "uncommon",
       "set": "trc",
       "set_name": "Star Trek Commander",
+      "released_at": "2026-11-13",
       "games": ["paper", "mtgo"],
       "prices": {
         "usd": "1.51",
@@ -60,6 +61,7 @@
       "rarity": "rare",
       "set": "trc",
       "set_name": "Star Trek Commander",
+      "released_at": "2026-11-13",
       "games": ["paper", "mtgo"],
       "prices": {
         "usd": "4.18",
@@ -105,6 +107,7 @@
       "rarity": "uncommon",
       "set": "trc",
       "set_name": "Star Trek Commander",
+      "released_at": "2026-11-13",
       "games": ["paper", "mtgo"],
       "prices": {
         "usd": "1.92",
@@ -150,6 +153,7 @@
       "rarity": "uncommon",
       "set": "trc",
       "set_name": "Star Trek Commander",
+      "released_at": "2026-11-13",
       "games": ["paper", "mtgo"],
       "prices": {
         "usd": "2.27",
@@ -195,6 +199,7 @@
       "rarity": "rare",
       "set": "mbc",
       "set_name": "Mystery Booster Commander Edition",
+      "released_at": "2026-10-19",
       "games": ["paper"],
       "prices": {
         "usd": "2.19",
@@ -240,6 +245,7 @@
       "rarity": "uncommon",
       "set": "fdn",
       "set_name": "Foundations",
+      "released_at": "2024-11-15",
       "games": ["paper", "arena", "mtgo"],
       "prices": {
         "usd": "0.29",
@@ -285,6 +291,7 @@
       "rarity": "uncommon",
       "set": "trc",
       "set_name": "Star Trek Commander",
+      "released_at": "2026-11-13",
       "games": ["paper", "mtgo"],
       "prices": {
         "usd": "0.56",
@@ -330,6 +337,7 @@
       "rarity": "mythic",
       "set": "2xm",
       "set_name": "Double Masters",
+      "released_at": "2020-08-07",
       "games": ["paper", "mtgo"],
       "prices": {
         "usd": "44.21",
@@ -359,6 +367,52 @@
         "premodern": "not_legal",
         "predh": "banned",
         "tlr": "banned"
+      }
+    },
+    {
+      "id": "5079439a-9acc-4460-bf75-f33400a318d3",
+      "oracle_id": "3424cd7f-4fe8-4ab5-8e24-fb2eb2478d1b",
+      "name": "Abyssal Lotus",
+      "mana_cost": "{0}",
+      "cmc": 0.0,
+      "type_line": "Artifact",
+      "oracle_text": "This artifact enters tapped.\nDescend 8 \u2014 {T}, Exile this artifact: Add three mana of any one color. Activate only if there are eight or more permanent cards in your graveyard.",
+      "colors": [],
+      "color_identity": [],
+      "keywords": ["Descend"],
+      "rarity": "mythic",
+      "set": "nau",
+      "set_name": "Nauctis: The Sunken Realm",
+      "released_at": "2027-02-05",
+      "games": ["paper", "mtgo", "arena"],
+      "prices": {
+        "usd": "71.59",
+        "eur": null
+      },
+      "legalities": {
+        "standard": "not_legal",
+        "future": "legal",
+        "historic": "not_legal",
+        "timeless": "not_legal",
+        "gladiator": "not_legal",
+        "pioneer": "not_legal",
+        "modern": "not_legal",
+        "legacy": "not_legal",
+        "pauper": "not_legal",
+        "vintage": "not_legal",
+        "penny": "not_legal",
+        "commander": "not_legal",
+        "oathbreaker": "not_legal",
+        "standardbrawl": "not_legal",
+        "brawl": "not_legal",
+        "competitivebrawl": "not_legal",
+        "alchemy": "not_legal",
+        "paupercommander": "not_legal",
+        "duel": "not_legal",
+        "oldschool": "not_legal",
+        "premodern": "not_legal",
+        "predh": "not_legal",
+        "tlr": "legal"
       }
     }
   ]
