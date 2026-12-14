@@ -2,6 +2,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { act, render, screen, fireEvent } from '@testing-library/react';
 import { OverflowMenu } from './OverflowMenu';
+import type { PendingAction } from '@/lib/util/pending-action';
 
 describe('OverflowMenu', () => {
   it('is collapsed until the trigger is clicked', () => {
@@ -23,23 +24,74 @@ describe('OverflowMenu', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
-  it('holds an item with a pendingLabel open and busy while its wait runs, for one click', async () => {
-    let finish!: () => void;
-    const onClick = vi.fn(() => new Promise<void>((r) => (finish = r)));
-    render(
-      <OverflowMenu items={[{ label: 'Regenerate', pendingLabel: 'Checking cards…', onClick }]} />
-    );
-    const trigger = screen.getByRole('button', { name: 'More actions' });
-    fireEvent.click(trigger);
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Regenerate' }));
-    const busy = screen.getByRole('menuitem', { name: 'Checking cards…' });
-    expect(busy.getAttribute('aria-busy')).toBe('true');
-    expect(busy.getAttribute('aria-disabled')).toBe('true');
-    fireEvent.click(busy);
-    expect(onClick).toHaveBeenCalledOnce();
-    await act(async () => finish());
-    expect(screen.queryByRole('menu')).toBeNull();
-    expect(document.activeElement).toBe(trigger);
+  describe('an item that has to wait', () => {
+    // A PendingAction the test settles: finish() as the action running,
+    // cancel() as the menu calling it off.
+    function waitable() {
+      let settle!: (ran: boolean) => void;
+      const done = new Promise<boolean>((r) => (settle = r));
+      const cancel = vi.fn(() => settle(false));
+      return { action: { done, cancel }, finish: () => settle(true), cancel };
+    }
+    function renderMenu(onWait: () => PendingAction, onOther = vi.fn()) {
+      const view = render(
+        <OverflowMenu
+          items={[
+            { label: 'Regenerate', pendingLabel: 'Checking cards…', onClick: onWait },
+            { label: 'Share', onClick: onOther },
+          ]}
+        />
+      );
+      const trigger = screen.getByRole('button', { name: 'More actions' });
+      fireEvent.click(trigger);
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Regenerate' }));
+      return { trigger, onOther, ...view };
+    }
+
+    it('stays open and busy while the wait runs, for one click, then closes', async () => {
+      const w = waitable();
+      const onWait = vi.fn(() => w.action);
+      const { trigger } = renderMenu(onWait);
+      const busy = screen.getByRole('menuitem', { name: 'Checking cards…' });
+      expect(busy.getAttribute('aria-busy')).toBe('true');
+      expect(busy.getAttribute('aria-disabled')).toBe('true');
+      fireEvent.click(busy);
+      expect(onWait).toHaveBeenCalledOnce();
+      await act(async () => w.finish());
+      expect(screen.queryByRole('menu')).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+      expect(w.cancel).not.toHaveBeenCalled();
+    });
+
+    it('leaves the other items live: choosing one calls the wait off and does it', () => {
+      const w = waitable();
+      const { onOther } = renderMenu(() => w.action);
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Share' }));
+      expect(w.cancel).toHaveBeenCalled();
+      expect(onOther).toHaveBeenCalledOnce();
+      expect(screen.queryByRole('menu')).toBeNull();
+    });
+
+    it('calls the wait off when the menu closes on Escape or an outside click', async () => {
+      const first = waitable();
+      const second = waitable();
+      const waits = [first, second];
+      const { trigger } = renderMenu(() => waits.shift()!.action);
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(first.cancel).toHaveBeenCalled();
+      await act(async () => {});
+      fireEvent.click(trigger);
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Regenerate' }));
+      fireEvent.pointerDown(document.body);
+      expect(second.cancel).toHaveBeenCalled();
+    });
+
+    it('calls the wait off when the menu unmounts', () => {
+      const w = waitable();
+      const { unmount } = renderMenu(() => w.action);
+      unmount();
+      expect(w.cancel).toHaveBeenCalled();
+    });
   });
 
   it('closes at once when a pendingLabel item returns no wait', () => {

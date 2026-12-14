@@ -1,4 +1,5 @@
-import { canRegenerate, openRegenerate } from '@/lib/deck/regenerate-prefill';
+import { canRegenerate } from '@/lib/deck/regenerate-prefill';
+import { useOpenRegenerate } from '@/lib/deck/use-open-regenerate';
 import { canRecheckLands } from '@/lib/deck/recheck-lands';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 // Editor-only stylesheets ship with this chunk, not the boot payload (E265).
@@ -126,6 +127,7 @@ export function DeckEditorPage() {
 function DeckEditor({ deck }: { deck: Deck }) {
   const id = deck.id;
   const navigate = useNavigate();
+  const openRegen = useOpenRegenerate();
   const location = useLocation();
   const updateDeck = useDecksStore((s) => s.updateDeck);
   const renameDeck = useDecksStore((s) => s.renameDeck);
@@ -532,7 +534,7 @@ function DeckEditor({ deck }: { deck: Deck }) {
             onFeedback={() => setFeedbackOpen(true)}
             onPrimer={() => setPrimerOpen(true)}
             onBuildReport={deck.buildReport ? () => setShowBuildReport(true) : undefined}
-            onRegenerate={canRegenerate(deck) ? () => openRegenerate(deck, navigate) : undefined}
+            onRegenerate={canRegenerate(deck) ? () => openRegen(deck) : undefined}
             onRecheckLands={canRecheckLands(deck) ? () => setRecheckLandsOpen(true) : undefined}
             onPlaytest={isPhone ? () => navigate(`/decks/${deck.id}/playtest`) : undefined}
             onTokens={deckTokens.length > 0 ? () => setTokensOpen(true) : undefined}

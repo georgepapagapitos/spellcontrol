@@ -4,6 +4,8 @@ import { createPortal } from 'react-dom';
 import { Button } from '@/components/shared/Button';
 import { REGENERATE_PENDING_LABEL } from '@/lib/deck/regenerate-prefill';
 import { useMenuKeyboard } from '@/lib/overlays/use-menu-keyboard';
+import { usePendingItem } from '@/lib/overlays/use-pending-item';
+import type { PendingAction } from '@/lib/util/pending-action';
 import {
   computePopoverPlacement,
   getSafeViewport,
@@ -52,7 +54,7 @@ export function DeckEditorOverflowMenu({
   /** Rebuild with this deck's own settings, landing on the compare diff.
    *  Present only on a generated deck, the one kind with settings to replay;
    *  it used to live only in the decks index's tile menu. */
-  onRegenerate?: () => void | Promise<unknown>;
+  onRegenerate?: () => void | PendingAction;
   /** Runs the land step again against today's collection, as reviewable
    *  swaps. Present only on a deck generated from the collection. */
   onRecheckLands?: () => void;
@@ -91,7 +93,7 @@ export function DeckEditorOverflowMenu({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   // The key of the row whose wait is running (a row with a pendingLabel).
-  const [pending, setPending] = useState<string | null>(null);
+  const { pending, run } = usePendingItem(open);
 
   const { closeAndReturnFocus } = useMenuKeyboard({
     open,
@@ -134,11 +136,11 @@ export function DeckEditorOverflowMenu({
   // everything else buckets into labeled clusters. Each row is `{ key, label,
   // onClick }` so a whole section can be built + filtered in one line.
   // A row with a `pendingLabel` may return a wait from onClick: the menu
-  // stays open with the row busy until it ends (OverflowMenu's rule).
+  // stays open with the row busy until it ends (use-pending-item).
   type Row = {
     key: string;
     label: string;
-    onClick: () => void | Promise<unknown>;
+    onClick: () => void | PendingAction;
     pendingLabel?: string;
   };
   const play: Row[] = [
@@ -177,21 +179,7 @@ export function DeckEditorOverflowMenu({
         className="deck-editor-overflow-item"
         aria-busy={busy || undefined}
         aria-disabled={busy || undefined}
-        onClick={() => {
-          if (pending !== null) return;
-          if (!row.pendingLabel) {
-            closeAndReturnFocus();
-            row.onClick();
-            return;
-          }
-          const wait = row.onClick();
-          if (!wait) return closeAndReturnFocus();
-          setPending(row.key);
-          void wait.finally(() => {
-            setPending(null);
-            closeAndReturnFocus();
-          });
-        }}
+        onClick={() => run(row.key, !!row.pendingLabel, row.onClick, closeAndReturnFocus)}
       >
         {busy ? row.pendingLabel : row.label}
       </button>

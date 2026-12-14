@@ -1,6 +1,8 @@
 import './DeckComparePage.css';
-import { useMemo, useState, type MouseEvent, type ReactNode } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useMemo, type MouseEvent, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { useOpenRegenerate } from '@/lib/deck/use-open-regenerate';
+import { usePendingItem } from '@/lib/overlays/use-pending-item';
 import { BackLink } from '@/components/app-shell/BackLink';
 import { useDecksStore, type Deck } from '../store/decks';
 import type { ScryfallCard } from '@/deck-builder/types';
@@ -25,7 +27,6 @@ import { EmptyState } from '../components/shared/EmptyState';
 import { Button } from '@/components/shared/Button';
 import {
   canRegenerate,
-  openRegenerate,
   regenerateHref,
   REGENERATE_PENDING_LABEL,
 } from '@/lib/deck/regenerate-prefill';
@@ -454,25 +455,28 @@ export function DeckComparePage() {
  * first, and the link reads busy until the generator opens.
  */
 function AnotherTakeLink({ deck, name }: { deck: Deck; name: string }) {
-  const navigate = useNavigate();
-  const [pending, setPending] = useState(false);
+  const openRegen = useOpenRegenerate();
+  // Leaving the page calls the wait off (use-pending-item, use-open-regenerate).
+  const { pending, run } = usePendingItem(true);
+  const busy = pending === 'take';
   const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
-    if (pending) return;
-    const wait = openRegenerate(deck, navigate, { anotherTake: true });
-    if (!wait) return;
-    setPending(true);
-    void wait.finally(() => setPending(false));
+    run(
+      'take',
+      true,
+      () => openRegen(deck, { anotherTake: true }),
+      () => {}
+    );
   };
   return (
     <Button
       to={regenerateHref(deck)}
       onClick={onClick}
-      aria-busy={pending || undefined}
-      aria-disabled={pending || undefined}
+      aria-busy={busy || undefined}
+      aria-disabled={busy || undefined}
     >
-      {pending ? REGENERATE_PENDING_LABEL : `Another take on ${name}`}
+      {busy ? REGENERATE_PENDING_LABEL : `Another take on ${name}`}
     </Button>
   );
 }

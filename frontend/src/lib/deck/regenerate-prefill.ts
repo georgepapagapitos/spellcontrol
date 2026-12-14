@@ -11,7 +11,8 @@ import {
   withoutFormatOwned,
 } from './format-owned-settings';
 import { deckEdits } from './regenerate-edits';
-import { legalNow, storedNotLegalNames } from './use-currently-legal-names';
+import { legalNow } from './use-currently-legal-names';
+import type { PendingAction } from '@/lib/util/pending-action';
 
 /**
  * Router state that sends a generated deck back to the generator with its own
@@ -145,28 +146,58 @@ export function regenerateState(
   };
 }
 
-/** The regenerate waiting on its card lookup, if one is. */
-let waiting: Promise<void> | undefined;
+/** The card lookup's module, loaded on the first switched regenerate and kept
+ *  (the decks index doesn't load it until then); a failed load is tried again
+ *  next time. */
+let client: Promise<typeof import('@/deck-builder/services/scryfall/client')> | undefined;
+const scryfallClient = () =>
+  (client ??= import('@/deck-builder/services/scryfall/client').catch((error: unknown) => {
+    client = undefined;
+    throw error;
+  }));
+
+/** The regenerate waiting on its card lookup, if one is: the latest call wins. */
+let waiting: PendingAction | undefined;
+
+/** Names whose stored copy reads `not_legal` or `banned` in the format: the
+ *  ones a switched regenerate asks the current card data about, so a card
+ *  released or unbanned since it was stored isn't dropped. */
+function storedOutNames(cards: Deck['cards'], legalityKey: string): string[] {
+  const names = new Set<string>();
+  for (const { card } of cards) {
+    const status = card.legalities?.[legalityKey];
+    if (status === 'not_legal' || status === 'banned') names.add(card.name);
+  }
+  return [...names].sort();
+}
+
+export interface OpenRegenerateOptions extends Pick<RegenerateOptions, 'anotherTake'> {
+  /** False once the player has moved on from where they clicked (another
+   *  route or entry): a lookup that ends then opens nothing. */
+  stillHere?: () => boolean;
+}
 
 /**
  * Open the generator for a Regenerate. A deck switched to another format
- * whose judged cards' stored copies read `not_legal` gets their current
- * legalities first (the server's card lookup, as use-currently-legal-names
- * reads it), so a card legal since its release isn't dropped. Everything else
- * navigates at once; a failed lookup falls back to the stored copies, with
- * no error shown (the stored copies still make a legal build).
+ * whose judged cards' stored copies read `not_legal` or `banned` gets their
+ * current legalities first (the server's card lookup, as
+ * use-currently-legal-names reads it), so a card legal since then isn't
+ * dropped. Everything else, a regenerate in the build format included,
+ * navigates at once and returns nothing. A failed lookup falls back to the
+ * stored copies, with no error shown (they still make a legal build).
  *
- * Returns the wait when there is one, so the control that started it can show
- * itself busy ({@link REGENERATE_PENDING_LABEL}); nothing when it navigated at
- * once. A second call while one waits returns the same wait and navigates
- * nothing, so a double click opens the generator once.
+ * For a lookup it returns a {@link PendingAction}: the control that started it
+ * reads busy ({@link REGENERATE_PENDING_LABEL}) until `done`, and cancels it
+ * when the player dismisses the surface, picks something else or leaves. The
+ * latest call wins: it cancels a wait still running from an earlier one, so
+ * the generator opens for the deck and options of the last click, once. A
+ * wait that ends after `stillHere` turns false opens nothing.
  */
 export function openRegenerate(
   deck: Deck,
   navigate: (to: string, options: { state: unknown }) => void,
-  { anotherTake = false }: Pick<RegenerateOptions, 'anotherTake'> = {}
-): Promise<void> | undefined {
-  if (waiting) return waiting;
+  { anotherTake = false, stillHere = () => true }: OpenRegenerateOptions = {}
+): PendingAction | undefined {
   const go = (currentlyLegal?: ReadonlySet<string>) =>
     navigate(regenerateHref(deck), {
       state: regenerateState(deck, { anotherTake, currentlyLegal }),
@@ -175,16 +206,30 @@ export function openRegenerate(
   const judged = new Set(
     switchedSinceBuild(deck) ? judgedNames(savedBuild(deck, anotherTake)) : []
   );
-  const stale = storedNotLegalNames(
+  const stale = storedOutNames(
     [...deck.cards, ...deck.sideboard].filter((c) => judged.has(c.card.name)),
     key
   );
+  waiting?.cancel();
   if (stale.length === 0) {
     go();
     return undefined;
   }
-  waiting = import('@/deck-builder/services/scryfall/client')
-    .then((m) => m.getCurrentCardsByName(stale))
+  let settle!: (ran: boolean) => void;
+  let settled = false;
+  const done = new Promise<boolean>((resolve) => (settle = resolve));
+  const finish = (ran: boolean) => {
+    if (settled) return false;
+    settled = true;
+    if (waiting === action) waiting = undefined;
+    settle(ran);
+    return true;
+  };
+  const action: PendingAction = { done, cancel: () => void finish(false) };
+  waiting = action;
+  void scryfallClient()
+    // Called off before the lookup started: make no request.
+    .then((m) => (settled ? new Map<string, ScryfallCard>() : m.getCurrentCardsByName(stale)))
     .then(
       (byName) => {
         const current = new Map<string, Record<string, string>>();
@@ -194,10 +239,12 @@ export function openRegenerate(
       () => undefined
     )
     .then((currentlyLegal) => {
-      waiting = undefined;
+      if (settled) return;
+      if (!stillHere()) return void finish(false);
+      finish(true);
       go(currentlyLegal);
     });
-  return waiting;
+  return action;
 }
 
 /** What a Regenerate or Another take control reads while {@link openRegenerate} waits. */

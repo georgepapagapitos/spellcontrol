@@ -2,6 +2,7 @@ import { ExternalLink, Link2, MoreVertical, type LucideIcon } from 'lucide-react
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useMenuKeyboard } from '@/lib/overlays/use-menu-keyboard';
+import { usePendingItem } from '@/lib/overlays/use-pending-item';
 import {
   computePopoverPlacement,
   getSafeViewport,
@@ -19,8 +20,9 @@ import './OverflowMenu.css';
 
 export interface OverflowMenuItem {
   label: string;
-  /** May return a wait, but only for an item with a `pendingLabel`. */
-  onClick: () => void | Promise<unknown>;
+  /** May return a wait (a PendingAction), read only for an item with a
+   *  `pendingLabel`. */
+  onClick: () => void;
   icon?: LucideIcon;
   danger?: boolean;
   /** Render the item disabled (non-interactive, muted). */
@@ -28,8 +30,8 @@ export interface OverflowMenuItem {
   /**
    * The label while the wait `onClick` returned runs. The menu stays open
    * that long with the item busy (`aria-busy`, `aria-disabled`, so focus stays
-   * on it), ignores a second click, and closes when the wait ends. An item
-   * with no wait closes the menu at once, as every other item does.
+   * on it) and closes when the wait ends; the rest is use-pending-item's. An
+   * item with no wait closes the menu at once, as every other item does.
    */
   pendingLabel?: string;
 }
@@ -132,12 +134,13 @@ export function OverflowMenu({
   // Where the panel hangs: the ⋮ (null), or the pointer of a right-click.
   const [point, setPoint] = useState<{ x: number; y: number } | null>(null);
   const [panelPos, setPanelPos] = useState<PanelPos | null>(null);
-  // The label of the item whose wait is running (pendingLabel).
-  const [pending, setPending] = useState<string | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   // A menu opened from the item hands focus back to the item, not its ⋮.
   const returnFocusRef = useRef<HTMLElement | null>(null);
+
+  // The item whose wait is running, by label (pendingLabel).
+  const { pending, run } = usePendingItem(open);
 
   const { closeAndReturnFocus } = useMenuKeyboard({
     open,
@@ -355,7 +358,7 @@ export function OverflowMenu({
             )}
             {allItems.map((item, i) => {
               const Icon = item.icon;
-              const busy = pending !== null && pending === item.label;
+              const busy = pending === item.label;
               return (
                 <button
                   key={`${i}-${item.label}`}
@@ -369,19 +372,7 @@ export function OverflowMenu({
                     // Portaled clicks still bubble through the React tree to a
                     // clickable ancestor row — stop that here.
                     e.stopPropagation();
-                    if (pending !== null) return;
-                    if (!item.pendingLabel) {
-                      closeAndReturnFocus();
-                      item.onClick();
-                      return;
-                    }
-                    const wait = item.onClick();
-                    if (!wait) return closeAndReturnFocus();
-                    setPending(item.label);
-                    void wait.finally(() => {
-                      setPending(null);
-                      closeAndReturnFocus();
-                    });
+                    run(item.label, !!item.pendingLabel, item.onClick, closeAndReturnFocus);
                   }}
                 >
                   {Icon && <Icon width={14} height={14} strokeWidth={1.7} aria-hidden />}

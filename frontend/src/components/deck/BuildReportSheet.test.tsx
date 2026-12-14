@@ -5,6 +5,7 @@ import { act, render, screen, fireEvent } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BuildReport } from '@/deck-builder/types';
 import { BuildReportSheet } from './BuildReportSheet';
+import type { PendingAction } from '@/lib/util/pending-action';
 import { isBuildReportSeen } from '@/lib/deck/build-report-seen';
 import { TAKE_EXHAUSTED_HINT } from '@/lib/deck/another-take';
 
@@ -177,34 +178,79 @@ describe('BuildReportSheet', () => {
   });
 
   // E1143: a switched deck's regenerate waits on a card lookup first.
-  it.each([
-    ['Adjust settings', 'onAdjustSettings', { basicsPadded: 6 }],
-    ['Another take', 'onAnotherTake', {}],
-  ] as [string, 'onAdjustSettings' | 'onAnotherTake', Partial<BuildReport>][])(
-    '%s reads busy while its wait runs and takes one click',
-    async (label, prop, part) => {
-      let finish!: () => void;
-      const action = vi.fn(() => new Promise<void>((r) => (finish = r)));
+  describe('a button that has to wait', () => {
+    function waitable() {
+      let settle!: (ran: boolean) => void;
+      const done = new Promise<boolean>((r) => (settle = r));
+      const cancel = vi.fn(() => settle(false));
+      return { action: { done, cancel }, finish: () => settle(true), cancel };
+    }
+    // Both buttons offered, so each can be the other's sibling.
+    function renderBoth(adjust: () => PendingAction, take: () => PendingAction) {
       render(
         <BuildReportSheet
-          deckId={`wait-${prop}`}
-          report={makeReport(part)}
+          deckId="wait"
+          report={makeReport({ basicsPadded: 6 })}
           onClose={vi.fn()}
-          {...{ [prop]: action }}
+          onAdjustSettings={adjust}
+          onAnotherTake={take}
         />
       );
-      fireEvent.click(screen.getByRole('button', { name: label }));
-      const busy = screen.getByRole('button', { name: 'Checking cards…' }) as HTMLButtonElement;
-      expect(busy.getAttribute('aria-busy')).toBe('true');
-      expect(busy.disabled).toBe(true);
-      expect(document.body.querySelector('.build-report-sheet.is-closing')).toBeNull();
-      fireEvent.click(busy);
-      expect(action).toHaveBeenCalledTimes(1);
-      await act(async () => finish());
-      expect(screen.queryByRole('button', { name: 'Checking cards…' })).toBeNull();
-      expect(document.body.querySelector('.build-report-sheet.is-closing')).toBeTruthy();
     }
-  );
+    const closing = () => document.body.querySelector('.build-report-sheet.is-closing');
+
+    it.each(['Adjust settings', 'Another take'])(
+      '%s reads busy, keeps focus, takes one click, and closes when the wait ends',
+      async (label) => {
+        const w = waitable();
+        const action = vi.fn(() => w.action);
+        const idle = vi.fn(() => waitable().action);
+        if (label === 'Adjust settings') renderBoth(action, idle);
+        else renderBoth(idle, action);
+        const button = screen.getByRole('button', { name: label }) as HTMLButtonElement;
+        button.focus();
+        fireEvent.click(button);
+        const busy = screen.getByRole('button', { name: 'Checking cards…' }) as HTMLButtonElement;
+        expect(busy).toBe(button);
+        expect(busy.getAttribute('aria-busy')).toBe('true');
+        expect(busy.getAttribute('aria-disabled')).toBe('true');
+        expect(busy.disabled).toBe(false);
+        expect(document.activeElement).toBe(busy);
+        expect(closing()).toBeNull();
+        fireEvent.click(busy);
+        expect(action).toHaveBeenCalledTimes(1);
+        await act(async () => w.finish());
+        expect(screen.queryByRole('button', { name: 'Checking cards…' })).toBeNull();
+        expect(closing()).toBeTruthy();
+      }
+    );
+
+    it('leaves the other button live: choosing it calls the wait off and starts its own', () => {
+      const adjust = waitable();
+      const take = waitable();
+      renderBoth(
+        () => adjust.action,
+        () => take.action
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Adjust settings' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Another take' }));
+      expect(adjust.cancel).toHaveBeenCalled();
+      expect(take.cancel).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'Checking cards…' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Adjust settings' })).toBeTruthy();
+    });
+
+    it('calls the wait off when the sheet is closed', () => {
+      const w = waitable();
+      renderBoth(
+        () => w.action,
+        () => waitable().action
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Adjust settings' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Close build report' }));
+      expect(w.cancel).toHaveBeenCalled();
+    });
+  });
 
   it('has no Another take when the caller offers none', () => {
     render(<BuildReportSheet deckId="no-take" report={makeReport()} onClose={vi.fn()} />);

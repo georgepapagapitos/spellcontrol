@@ -241,11 +241,20 @@ screen.
   an item's action waits before it can act (Regenerate on a deck switched to
   another format looks its cards up first), the menu stays open. The item
   swaps to its pending label (`Checking cards…`) and takes `aria-busy` and
-  `aria-disabled`, not `disabled`, so focus stays on it. A second click does
-  nothing, and the menu closes when the wait ends. Give the item a
-  `pendingLabel` and have its `onClick` return the wait. An item that needs no
-  wait closes the menu at once, as before. A button outside a menu does the
-  same with `disabled` and `aria-busy` (`DeckPublishNudge`, the build report).
+  `aria-disabled`, not `disabled`, so focus stays on it. A second click on it
+  does nothing, and the menu closes when the wait ends. The player can still
+  change their mind mid-wait, and every way out calls the wait off, so nothing
+  opens later. Escape, Tab out, an outside click or a scroll closes the menu.
+  Another item calls the wait off and does its own action. Leaving the page
+  calls it off too: the surface unmounts, and a route change makes a wait
+  that ends later open nothing. Give the item a `pendingLabel` and have its
+  `onClick` return a `PendingAction` (`lib/util/pending-action.ts`);
+  `lib/overlays/use-pending-item.ts` holds the rules. An item that needs no
+  wait closes the menu at once, as before. A sheet's button and a link follow
+  the same rules, with `aria-disabled` while busy and Close, the backdrop and
+  Escape calling the wait off: the build report, the compare page's Another
+  take. A one-shot button with nothing else to choose still takes `disabled`
+  (`DeckPublishNudge`).
 - **Right-click opens the ⋮'s menu (T162, 2026-09-27).** On any item with a ⋮
   (a card, a deck, a binder, a rule), a right-click opens that same menu with
   the same items, at the pointer. It is never a second menu with its own

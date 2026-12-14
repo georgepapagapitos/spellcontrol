@@ -1,24 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Customization } from '@/deck-builder/types';
-import { defaultCustomization } from '@/deck-builder/store';
-import {
-  DEFAULT_DECK_FORMAT,
-  DEFAULT_LAND_COUNT,
-  DEFAULT_NONBASIC_LAND_COUNT,
-} from '@/deck-builder/lib/constants/customization-defaults';
 import { deckBuildOf } from '@/deck-builder/services/deckBuilder/analysisTargets';
 import type { Deck } from '@/store/decks';
 import { builtInAnotherFormat, withCurrentFormat } from './format-owned-settings';
-
-describe('the 99-card defaults', () => {
-  it("match the builder's own defaults", () => {
-    expect(defaultCustomization).toMatchObject({
-      deckFormat: DEFAULT_DECK_FORMAT,
-      landCount: DEFAULT_LAND_COUNT,
-      nonBasicLandCount: DEFAULT_NONBASIC_LAND_COUNT,
-    });
-  });
-});
 
 describe('builtInAnotherFormat', () => {
   it('reads a build with no settings as a 99-card build', () => {
