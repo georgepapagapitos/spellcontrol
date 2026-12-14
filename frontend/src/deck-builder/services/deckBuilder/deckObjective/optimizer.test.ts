@@ -220,6 +220,9 @@ describe('optimizeDeck', { timeout: 60_000 }, () => {
       ...BASELINE.cards.map((c) => c.name).filter((n) => !unowned.includes(n)),
       ...extras.map((c) => c.name),
     ]);
+    // Fast terms only: the claim is about the constraint and the swap cap, not
+    // the goldfish. With the two simulated terms on, this one test ran 4 s on a
+    // quiet machine and 90 s (over its 60 s ceiling) at a load of 40 (E1146).
     const c = merenCtx({
       customization: {
         deckFormat: 99,
@@ -228,6 +231,7 @@ describe('optimizeDeck', { timeout: 60_000 }, () => {
         collectionStrategy: 'full',
       },
       ownedNames: owned,
+      weights: { mana: 0, winline: 0 },
     });
     expect(extras.length).toBeGreaterThanOrEqual(3);
     const r = optimizeDeck(BASELINE, extras, c, { ...SMALL, maxSwaps: 1, maxEvaluations: 60 });

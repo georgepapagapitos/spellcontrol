@@ -271,11 +271,41 @@ describe('scrubText', () => {
     expect(scrubText('failed for a.b+c@example.co.uk today', 200)).toBe('failed for [email] today');
   });
 
-  it('finishes fast on a long run of email-class characters with no @', () => {
-    const t0 = performance.now();
-    scrubText('+'.repeat(100_000), 200);
-    scrubText('a@' + 'b'.repeat(100_000), 200);
-    expect(performance.now() - t0).toBeLessThan(500);
+  // A ReDoS guard (CodeQL js/polynomial-redos, #2920). It used to assert a
+  // 500 ms wall-clock budget, which read 944 ms at a load of 40 (E1146). It now
+  // asserts what the budget stood for, linear work: eight scrubs of n
+  // characters against one scrub of 8n. Linear work reads a ratio near 1 and
+  // quadratic work near 8 on any machine, since both halves run interleaved in
+  // the same process. The fastest of five rounds drops any round a busy
+  // scheduler stretched.
+  it.each([
+    ['a long run of email-class characters with no @', (n: number) => '+'.repeat(n)],
+    ['an @ followed by a long run with no dot', (n: number) => 'a@' + 'b'.repeat(n)],
+  ])('does linear work on %s', (_, make) => {
+    const n = 2_000;
+    const small = make(n);
+    const large = make(8 * n);
+    const time = (fn: () => void) => {
+      const t0 = performance.now();
+      fn();
+      return performance.now() - t0;
+    };
+    scrubText(large, 200); // warm the regex up before timing it
+    let eightSmall = Infinity;
+    let oneLarge = Infinity;
+    for (let round = 0; round < 5; round++) {
+      eightSmall = Math.min(
+        eightSmall,
+        time(() => {
+          for (let i = 0; i < 8; i++) scrubText(small, 200);
+        })
+      );
+      oneLarge = Math.min(
+        oneLarge,
+        time(() => scrubText(large, 200))
+      );
+    }
+    expect(oneLarge / eightSmall).toBeLessThan(3);
   });
 });
 
