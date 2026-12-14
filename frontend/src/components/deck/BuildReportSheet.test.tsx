@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BuildReport } from '@/deck-builder/types';
 import { BuildReportSheet } from './BuildReportSheet';
@@ -175,6 +175,36 @@ describe('BuildReportSheet', () => {
     fireEvent.click(button);
     expect(onAnotherTake).not.toHaveBeenCalled();
   });
+
+  // E1143: a switched deck's regenerate waits on a card lookup first.
+  it.each([
+    ['Adjust settings', 'onAdjustSettings', { basicsPadded: 6 }],
+    ['Another take', 'onAnotherTake', {}],
+  ] as [string, 'onAdjustSettings' | 'onAnotherTake', Partial<BuildReport>][])(
+    '%s reads busy while its wait runs and takes one click',
+    async (label, prop, part) => {
+      let finish!: () => void;
+      const action = vi.fn(() => new Promise<void>((r) => (finish = r)));
+      render(
+        <BuildReportSheet
+          deckId={`wait-${prop}`}
+          report={makeReport(part)}
+          onClose={vi.fn()}
+          {...{ [prop]: action }}
+        />
+      );
+      fireEvent.click(screen.getByRole('button', { name: label }));
+      const busy = screen.getByRole('button', { name: 'Checking cards…' }) as HTMLButtonElement;
+      expect(busy.getAttribute('aria-busy')).toBe('true');
+      expect(busy.disabled).toBe(true);
+      expect(document.body.querySelector('.build-report-sheet.is-closing')).toBeNull();
+      fireEvent.click(busy);
+      expect(action).toHaveBeenCalledTimes(1);
+      await act(async () => finish());
+      expect(screen.queryByRole('button', { name: 'Checking cards…' })).toBeNull();
+      expect(document.body.querySelector('.build-report-sheet.is-closing')).toBeTruthy();
+    }
+  );
 
   it('has no Another take when the caller offers none', () => {
     render(<BuildReportSheet deckId="no-take" report={makeReport()} onClose={vi.fn()} />);

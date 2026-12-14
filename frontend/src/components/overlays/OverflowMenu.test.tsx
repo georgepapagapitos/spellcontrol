@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { OverflowMenu } from './OverflowMenu';
 
 describe('OverflowMenu', () => {
@@ -19,6 +19,36 @@ describe('OverflowMenu', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'More deck actions' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Add precon' }));
+    expect(onClick).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('holds an item with a pendingLabel open and busy while its wait runs, for one click', async () => {
+    let finish!: () => void;
+    const onClick = vi.fn(() => new Promise<void>((r) => (finish = r)));
+    render(
+      <OverflowMenu items={[{ label: 'Regenerate', pendingLabel: 'Checking cards…', onClick }]} />
+    );
+    const trigger = screen.getByRole('button', { name: 'More actions' });
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Regenerate' }));
+    const busy = screen.getByRole('menuitem', { name: 'Checking cards…' });
+    expect(busy.getAttribute('aria-busy')).toBe('true');
+    expect(busy.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(busy);
+    expect(onClick).toHaveBeenCalledOnce();
+    await act(async () => finish());
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('closes at once when a pendingLabel item returns no wait', () => {
+    const onClick = vi.fn(() => undefined);
+    render(
+      <OverflowMenu items={[{ label: 'Regenerate', pendingLabel: 'Checking cards…', onClick }]} />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Regenerate' }));
     expect(onClick).toHaveBeenCalledOnce();
     expect(screen.queryByRole('menu')).toBeNull();
   });

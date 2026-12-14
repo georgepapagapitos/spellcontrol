@@ -145,18 +145,28 @@ export function regenerateState(
   };
 }
 
+/** The regenerate waiting on its card lookup, if one is. */
+let waiting: Promise<void> | undefined;
+
 /**
  * Open the generator for a Regenerate. A deck switched to another format
  * whose judged cards' stored copies read `not_legal` gets their current
  * legalities first (the server's card lookup, as use-currently-legal-names
  * reads it), so a card legal since its release isn't dropped. Everything else
- * navigates at once; a failed lookup falls back to the stored copies.
+ * navigates at once; a failed lookup falls back to the stored copies, with
+ * no error shown (the stored copies still make a legal build).
+ *
+ * Returns the wait when there is one, so the control that started it can show
+ * itself busy ({@link REGENERATE_PENDING_LABEL}); nothing when it navigated at
+ * once. A second call while one waits returns the same wait and navigates
+ * nothing, so a double click opens the generator once.
  */
 export function openRegenerate(
   deck: Deck,
   navigate: (to: string, options: { state: unknown }) => void,
   { anotherTake = false }: Pick<RegenerateOptions, 'anotherTake'> = {}
-): void {
+): Promise<void> | undefined {
+  if (waiting) return waiting;
   const go = (currentlyLegal?: ReadonlySet<string>) =>
     navigate(regenerateHref(deck), {
       state: regenerateState(deck, { anotherTake, currentlyLegal }),
@@ -169,18 +179,29 @@ export function openRegenerate(
     [...deck.cards, ...deck.sideboard].filter((c) => judged.has(c.card.name)),
     key
   );
-  if (stale.length === 0) return go();
-  void import('@/deck-builder/services/scryfall/client')
+  if (stale.length === 0) {
+    go();
+    return undefined;
+  }
+  waiting = import('@/deck-builder/services/scryfall/client')
     .then((m) => m.getCurrentCardsByName(stale))
     .then(
       (byName) => {
         const current = new Map<string, Record<string, string>>();
         for (const [name, card] of byName) if (card.legalities) current.set(name, card.legalities);
-        go(legalNow(current, stale, key));
+        return legalNow(current, stale, key);
       },
-      () => go()
-    );
+      () => undefined
+    )
+    .then((currentlyLegal) => {
+      waiting = undefined;
+      go(currentlyLegal);
+    });
+  return waiting;
 }
+
+/** What a Regenerate or Another take control reads while {@link openRegenerate} waits. */
+export const REGENERATE_PENDING_LABEL = 'Checking cards…';
 
 /** The generator page's line for the cards a format switch left out. */
 export function illegalCardsNote(names: string[], formatLabel: string): string {

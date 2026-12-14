@@ -16,6 +16,7 @@ import { earlierTakes, lastBuildLands, lastBuildNames } from './another-take';
 import { lockedNames } from './deck-locks';
 import { deckEdits } from './regenerate-edits';
 import type { Deck } from '@/store/decks';
+import { useToastsStore } from '@/store/toasts';
 
 const commander = { id: 'k', name: 'Krenko, Mob Boss' } as unknown as Deck['commander'];
 
@@ -206,19 +207,24 @@ describe('regenerateState after a format switch judges legality as the deck page
       ])
     );
     const navigate = vi.fn();
-    openRegenerate(switched(), navigate);
-    await vi.waitFor(() => expect(navigate).toHaveBeenCalled());
+    const wait = openRegenerate(switched(), navigate);
+    expect(wait).toBeInstanceOf(Promise);
+    expect(navigate).not.toHaveBeenCalled();
+    await wait;
+    expect(navigate).toHaveBeenCalledOnce();
     expect(getCurrentCardsByName).toHaveBeenCalledWith(['Really Not Legal', 'Released Since']);
     const [href, { state }] = navigate.mock.calls[0];
     expect(href).toBe('/decks/new/generate?format=brawl');
     expect(state.prefill.illegalCards).toEqual(['Really Not Legal', 'Banned']);
   });
 
-  it('openRegenerate falls back to the stored copies when the lookup fails', async () => {
+  it('openRegenerate falls back to the stored copies when the lookup fails, with no toast', async () => {
+    useToastsStore.getState().clear();
     getCurrentCardsByName.mockRejectedValue(new Error('offline'));
     const navigate = vi.fn();
-    openRegenerate(switched(), navigate);
-    await vi.waitFor(() => expect(navigate).toHaveBeenCalled());
+    await openRegenerate(switched(), navigate);
+    expect(navigate).toHaveBeenCalledOnce();
+    expect(useToastsStore.getState().toasts).toEqual([]);
     expect(navigate.mock.calls[0][1].state.prefill.illegalCards).toEqual([
       'Released Since',
       'Really Not Legal',
@@ -226,11 +232,30 @@ describe('regenerateState after a format switch judges legality as the deck page
     ]);
   });
 
+  it('openRegenerate opens the generator once for a second call during the wait', async () => {
+    let answer!: (byName: Map<string, unknown>) => void;
+    getCurrentCardsByName.mockReset();
+    getCurrentCardsByName.mockReturnValue(new Promise((r) => (answer = r)));
+    const navigate = vi.fn();
+    const first = openRegenerate(switched(), navigate);
+    await vi.waitFor(() => expect(getCurrentCardsByName).toHaveBeenCalled());
+    const second = openRegenerate(switched(), navigate, { anotherTake: true });
+    expect(second).toBe(first);
+    answer(new Map());
+    await first;
+    expect(navigate).toHaveBeenCalledOnce();
+    expect(getCurrentCardsByName).toHaveBeenCalledOnce();
+    // The wait is over: the next click starts its own.
+    getCurrentCardsByName.mockResolvedValue(new Map());
+    await openRegenerate(switched(), navigate);
+    expect(navigate).toHaveBeenCalledTimes(2);
+  });
+
   it('openRegenerate navigates at once, with no lookup, for a deck in its build format', () => {
     getCurrentCardsByName.mockClear();
     const deck = { ...switched(), format: 'commander' } as Deck;
     const navigate = vi.fn();
-    openRegenerate(deck, navigate);
+    expect(openRegenerate(deck, navigate)).toBeUndefined();
     expect(navigate).toHaveBeenCalledWith('/decks/new/generate?format=commander', {
       state: regenerateState(deck),
     });

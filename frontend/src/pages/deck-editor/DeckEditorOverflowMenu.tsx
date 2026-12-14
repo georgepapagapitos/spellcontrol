@@ -2,6 +2,7 @@ import { ChevronDown } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/shared/Button';
+import { REGENERATE_PENDING_LABEL } from '@/lib/deck/regenerate-prefill';
 import { useMenuKeyboard } from '@/lib/overlays/use-menu-keyboard';
 import {
   computePopoverPlacement,
@@ -51,7 +52,7 @@ export function DeckEditorOverflowMenu({
   /** Rebuild with this deck's own settings, landing on the compare diff.
    *  Present only on a generated deck, the one kind with settings to replay;
    *  it used to live only in the decks index's tile menu. */
-  onRegenerate?: () => void;
+  onRegenerate?: () => void | Promise<unknown>;
   /** Runs the land step again against today's collection, as reviewable
    *  swaps. Present only on a deck generated from the collection. */
   onRecheckLands?: () => void;
@@ -89,6 +90,8 @@ export function DeckEditorOverflowMenu({
   } | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  // The key of the row whose wait is running (a row with a pendingLabel).
+  const [pending, setPending] = useState<string | null>(null);
 
   const { closeAndReturnFocus } = useMenuKeyboard({
     open,
@@ -130,7 +133,14 @@ export function DeckEditorOverflowMenu({
   // last (STYLE_GUIDE UX-316: destructive actions live in this menu);
   // everything else buckets into labeled clusters. Each row is `{ key, label,
   // onClick }` so a whole section can be built + filtered in one line.
-  type Row = { key: string; label: string; onClick: () => void };
+  // A row with a `pendingLabel` may return a wait from onClick: the menu
+  // stays open with the row busy until it ends (OverflowMenu's rule).
+  type Row = {
+    key: string;
+    label: string;
+    onClick: () => void | Promise<unknown>;
+    pendingLabel?: string;
+  };
   const play: Row[] = [
     onPlaytest && { key: 'playtest', label: 'Playtest', onClick: onPlaytest },
     { key: 'test-hand', label: 'Test hand', onClick: onTestHand },
@@ -148,24 +158,45 @@ export function DeckEditorOverflowMenu({
   const thisDeck: Row[] = [
     { key: 'duplicate', label: 'Duplicate', onClick: onDuplicate },
     onBuildReport && { key: 'build-report', label: 'Build report', onClick: onBuildReport },
-    onRegenerate && { key: 'regenerate', label: 'Regenerate', onClick: onRegenerate },
+    onRegenerate && {
+      key: 'regenerate',
+      label: 'Regenerate',
+      onClick: onRegenerate,
+      pendingLabel: REGENERATE_PENDING_LABEL,
+    },
     onRecheckLands && { key: 'recheck-lands', label: 'Re-check lands', onClick: onRecheckLands },
   ].filter((r): r is Row => !!r);
 
-  const renderRow = (row: Row) => (
-    <button
-      key={row.key}
-      type="button"
-      role="menuitem"
-      className="deck-editor-overflow-item"
-      onClick={() => {
-        closeAndReturnFocus();
-        row.onClick();
-      }}
-    >
-      {row.label}
-    </button>
-  );
+  const renderRow = (row: Row) => {
+    const busy = pending === row.key;
+    return (
+      <button
+        key={row.key}
+        type="button"
+        role="menuitem"
+        className="deck-editor-overflow-item"
+        aria-busy={busy || undefined}
+        aria-disabled={busy || undefined}
+        onClick={() => {
+          if (pending !== null) return;
+          if (!row.pendingLabel) {
+            closeAndReturnFocus();
+            row.onClick();
+            return;
+          }
+          const wait = row.onClick();
+          if (!wait) return closeAndReturnFocus();
+          setPending(row.key);
+          void wait.finally(() => {
+            setPending(null);
+            closeAndReturnFocus();
+          });
+        }}
+      >
+        {busy ? row.pendingLabel : row.label}
+      </button>
+    );
+  };
 
   const renderSection = (label: string, rows: Row[]) =>
     rows.length > 0 && (

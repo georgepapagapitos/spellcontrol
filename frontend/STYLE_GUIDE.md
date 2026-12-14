@@ -237,6 +237,15 @@ screen.
   `useMenuKeyboard` registers each open menu with `registerReturnAnchor`, and
   every dialog and sheet reads its opener with `captureOpener()`. A menu whose
   action closes it by unmounting also hands its focus back to the trigger.
+- **An item that has to wait stays open and busy (E1143, 2026-12-14).** When
+  an item's action waits before it can act (Regenerate on a deck switched to
+  another format looks its cards up first), the menu stays open. The item
+  swaps to its pending label (`Checking cards…`) and takes `aria-busy` and
+  `aria-disabled`, not `disabled`, so focus stays on it. A second click does
+  nothing, and the menu closes when the wait ends. Give the item a
+  `pendingLabel` and have its `onClick` return the wait. An item that needs no
+  wait closes the menu at once, as before. A button outside a menu does the
+  same with `disabled` and `aria-busy` (`DeckPublishNudge`, the build report).
 - **Right-click opens the ⋮'s menu (T162, 2026-09-27).** On any item with a ⋮
   (a card, a deck, a binder, a rule), a right-click opens that same menu with
   the same items, at the pointer. It is never a second menu with its own
