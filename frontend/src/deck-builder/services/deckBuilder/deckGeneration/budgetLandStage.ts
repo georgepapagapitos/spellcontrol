@@ -50,6 +50,9 @@ export interface LandStageResult {
    *  value order: what a residual note may name instead of "no cheaper
    *  alternative". */
   left: Array<{ name: string; price: number }>;
+  /** E1147: the most a land swap the floors refused would have saved, for a
+   *  land that only fixes mana and for any other land (0 when none was). */
+  refused: { plain: number; guarded: number };
 }
 
 export async function runLandStage(
@@ -140,11 +143,19 @@ export async function runLandStage(
 
   // A cheaper land in its place: an unpicked fixing land that makes a color the
   // cut one made (any of the deck's colors for one that made none), not slower
-  // when one like that exists; else the basic the spells need most.
+  // when one like that exists, or the basic the spells need most. E1147: while
+  // the deck is over budget the saving decides. The fixing land wins only when
+  // the deck reaches the budget with it, or it saves what the basic does within
+  // a cent; a $25 deck took duals for duals and ended further over than with
+  // basics. `under` is the best saving the floor refused.
   const replacementFor = async (
     land: ScryfallCard,
-    price: number
-  ): Promise<{ card: ScryfallCard; savings: number; basic: boolean } | null> => {
+    price: number,
+    total: number
+  ): Promise<{
+    swap: { card: ScryfallCard; savings: number; basic: boolean } | null;
+    under: number;
+  }> => {
     const floor = floorOf(land);
     const made = madeColors(land);
     const inDeck = seated();
@@ -152,7 +163,7 @@ export async function runLandStage(
       const p = priceOf(s);
       return (
         p != null &&
-        price - p >= floor &&
+        p < price &&
         !inDeck.has(s.name) &&
         !state.usedNames.has(s.name) &&
         !state.gameChangerNames.has(s.name) &&
@@ -160,15 +171,31 @@ export async function runLandStage(
         (made.length === 0 || madeColors(s).some((c) => made.includes(c)))
       );
     };
-    const spares = ctx.landSpares ?? [];
+    const savingOf = (s: ScryfallCard) => price - (priceOf(s) ?? price);
+    const spares = (ctx.landSpares ?? []).filter(fits);
+    const enough = spares.filter((s) => savingOf(s) >= floor);
     const spare =
-      spares.find((s) => fits(s) && TEMPO_RANK[tappedKind(s)] <= TEMPO_RANK[tappedKind(land)]) ??
-      spares.find(fits);
-    if (spare) return { card: spare, savings: price - (priceOf(spare) ?? 0), basic: false };
-    const basic = await ctx.getBasicLand?.(basicFor(land));
-    if (!basic) return null;
-    const savings = price - (parsePrice(getCardPrice(basic, ctx.currency)) ?? 0);
-    return savings >= floor ? { card: basic, savings, basic: true } : null;
+      enough.find((s) => TEMPO_RANK[tappedKind(s)] <= TEMPO_RANK[tappedKind(land)]) ?? enough[0];
+    const basicCard = await ctx.getBasicLand?.(basicFor(land));
+    const basicSavings = basicCard
+      ? price - (parsePrice(getCardPrice(basicCard, ctx.currency)) ?? 0)
+      : -Infinity;
+    const under = Math.max(
+      0,
+      ...spares.map(savingOf).filter((v) => v < floor),
+      basicSavings < floor ? basicSavings : 0
+    );
+    const fromSpare = spare && { card: spare, savings: savingOf(spare), basic: false };
+    const fromBasic =
+      basicCard && basicSavings >= floor
+        ? { card: basicCard, savings: basicSavings, basic: true }
+        : null;
+    if (fromSpare && fromBasic) {
+      const reaches = !exceedsBudget(total - fromSpare.savings, ctx.deckBudget);
+      const asMuch = fromSpare.savings >= fromBasic.savings - 0.01;
+      return { swap: reaches || asMuch ? fromSpare : fromBasic, under };
+    }
+    return { swap: fromSpare ?? fromBasic, under };
   };
 
   const cuttableLands = state.categories.lands
@@ -195,10 +222,15 @@ export async function runLandStage(
   const sym = ctx.currency === 'EUR' ? '€' : '$';
   let landCuts = 0;
   const left: LandStageResult['left'] = [];
+  const refused = { plain: 0, guarded: 0 };
   for (const { land, price } of cuttableLands) {
     if (!exceedsBudget(total, ctx.deckBudget)) break;
-    const swap = await replacementFor(land, price);
-    if (!swap) continue;
+    const { swap, under } = await replacementFor(land, price, total);
+    if (!swap) {
+      const kind = isGuarded(land) ? 'guarded' : 'plain';
+      refused[kind] = Math.max(refused[kind], under);
+      continue;
+    }
     if (landCuts >= maxCuts) {
       left.push({ name: land.name, price });
       continue;
@@ -221,5 +253,5 @@ export async function runLandStage(
           : `${saves}: a basic in place of a pricier land, to fit your budget.`,
     });
   }
-  return { saved: stage.total - total, repairs, left };
+  return { saved: stage.total - total, repairs, left, refused };
 }

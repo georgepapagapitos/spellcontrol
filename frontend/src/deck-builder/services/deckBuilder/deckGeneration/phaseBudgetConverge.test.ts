@@ -853,7 +853,11 @@ Overload {6}{U}`
       baseCtx({ deckBudget: 1, cardAllowed: () => false })
     );
     expect(result.applied).toBe(0);
-    expect(result.residualReason).toBe('no cheaper alternative for the remaining cards');
+    // E1147: "no cheaper alternative" was false whenever a cheaper card failed a
+    // rule or a floor; the note says what stopped the swaps.
+    expect(result.residualReason).toBe(
+      "every swap left saves less than $0.50, cuts a protected card or a role the deck needs, trades down to a card played less often, or brings in a card this deck can't take"
+    );
   });
 
   it('does not word the residual reason as if partial progress happened, even at 0 swaps', async () => {
@@ -1724,6 +1728,40 @@ describe('applyBudgetConvergence land stage (E1044)', () => {
     expect(tally.budgetRepairs.map((r) => [r.cut, r.added])).toEqual([
       ['Nykthos, Shrine to Nyx', 'Morphic Pool'],
     ]);
+  });
+
+  // E1147 B1: a $25 budget is a hard line. Lathril, Sythis, Yuriko and Atraxa
+  // $25 took duals for duals and ended $0.10-0.61 further over than with basics.
+  it('takes the basic over a cheaper dual that leaves the deck over budget', async () => {
+    // $47.61 against $47.30: the dual saves $0.21 (still over), the Forest $0.56.
+    const { state, result } = await run([dual('Woodland Cemetery', '0.61')], 47.3, {
+      spares: [dual('Twilight Mire', '0.40')],
+    });
+    expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([['Woodland Cemetery', 'Forest']]);
+    expect(state.categories.lands.map((l) => l.name)).toEqual(['Forest']);
+    expect(result.residualReason).toBeUndefined();
+  });
+
+  it('takes the cheaper dual when the deck reaches the budget with it', async () => {
+    const { result } = await run([dual('Woodland Cemetery', '0.61')], 47.5, {
+      spares: [dual('Twilight Mire', '0.40')],
+    });
+    expect(result.repairs.map((r) => [r.cut, r.added])).toEqual([
+      ['Woodland Cemetery', 'Twilight Mire'],
+    ]);
+  });
+
+  // E1147 B3: "no cheaper alternative" was false while cheaper swaps were left
+  // under a floor. The note names the floors.
+  it('names the floors when a staple, utility or plan land saves less than the step', async () => {
+    const lands = [
+      land('Reliquary Tower', '0.50', ['C'], 'You have no maximum hand size.\n{T}: Add {C}.'),
+    ];
+    const { state, result } = await run(lands, 47.2);
+    expect(state.categories.lands.map((l) => l.name)).toEqual(['Reliquary Tower']);
+    expect(result.residualReason).toBe(
+      "every swap left saves less than $0.10, cuts a protected card or a role the deck needs, trades down to a card played less often, or brings in a card this deck can't take. A staple, utility or plan land goes only for $0.50 or more"
+    );
   });
 
   it('does not run without a basic-land resolver', async () => {

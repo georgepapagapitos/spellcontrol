@@ -908,6 +908,7 @@ export async function applyBudgetConvergence(
   // stage cuts nothing and only lists the lands a cheaper one could replace, so
   // the residual note below never says no cheaper card was left while one was.
   let landsLeft: Array<{ name: string; price: number }> = [];
+  let landsRefused = { plain: 0, guarded: 0 };
   if (exceedsBudget(total, ctx.deckBudget)) {
     const lands = await runLandStage(state, ctx, {
       total,
@@ -922,6 +923,7 @@ export async function applyBudgetConvergence(
     spent.lands += lands.repairs.length;
     repairs.push(...lands.repairs);
     landsLeft = lands.left;
+    landsRefused = lands.refused;
   }
 
   // Recompute fresh rather than trusting the incrementally-decremented `total`
@@ -958,12 +960,25 @@ export async function applyBudgetConvergence(
   // when the land cut cap stopped the stage (or it was not the last resort), and
   // then the note names that land instead of claiming nothing cheaper was left.
   const sym = ctx.currency === 'EUR' ? '€' : '$';
+  const money = (n: number) => `${sym}${n.toFixed(2)}`;
   const landLeft = landsLeft[0];
+  // "No cheaper alternative" was false whenever a cheaper card saved less than a
+  // floor: say what stopped the swaps. The last resort's floor is the value cut's;
+  // a staple, utility or plan land goes only for the full step (budgetLandStage).
+  const floor = ctx.lastResort ? VALUE_CUT_MIN_SAVINGS : MIN_SAVINGS;
+  const capped = spent.swaps >= MAX_BUDGET_SWAPS || spent.value >= MAX_VALUE_CUTS;
+  const whatStopped = capped
+    ? `the swaps stopped at their limit of ${MAX_BUDGET_SWAPS} same-role swaps and ${MAX_VALUE_CUTS} value cuts`
+    : `every swap left saves less than ${money(floor)}, cuts a protected card or a role the deck needs, trades down to a card played less often, or brings in a card this deck can't take`;
+  const guardedLandNote =
+    ctx.lastResort && landsRefused.guarded >= floor
+      ? `. A staple, utility or plan land goes only for ${money(MIN_SAVINGS)} or more`
+      : '';
   const baseResidualReason = landLeft
-    ? `${landLeft.name} (${sym}${landLeft.price.toFixed(2)})${landsLeft.length > 1 ? ` and ${landsLeft.length - 1} more ${landsLeft.length === 2 ? 'land' : 'lands'}` : ''} could still go for a cheaper land${ctx.lastResort ? `, past the limit of ${MAX_LAND_CUTS} land swaps` : ''}`
-    : remainingUnprotectedPriced.length === 0
+    ? `${landLeft.name} (${money(landLeft.price)})${landsLeft.length > 1 ? ` and ${landsLeft.length - 1} more ${landsLeft.length === 2 ? 'land' : 'lands'}` : ''} could still go for a cheaper land${ctx.lastResort ? `, past the limit of ${MAX_LAND_CUTS} land swaps` : ''}`
+    : remainingUnprotectedPriced.length === 0 && landsRefused.plain + landsRefused.guarded === 0
       ? 'every remaining card is protected or has no cheaper equivalent'
-      : 'no cheaper alternative for the remaining cards';
+      : `${whatStopped}${guardedLandNote}`;
   // Flag rather than silently understate: a must-include with no price data
   // is summed as $0 above (totalNow has no real number to use), so the
   // reported total is a floor, not the true total, whenever this fires.
