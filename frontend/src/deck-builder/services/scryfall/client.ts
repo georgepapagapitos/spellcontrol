@@ -19,7 +19,9 @@ import { normalizeCardImages } from '@/lib/cards/normalize-card-images';
 import { offlineGetCardByName, offlineGetCardsByNames, offlineSearchCards } from '@/lib/offline';
 import { offlineDataAvailable, useOfflineStore } from '@/store/offline';
 import { frontFaceName } from '@/lib/cards/card-text';
-import { scryfallArtCrop } from '@/lib/offline/slim-to-scryfall';
+import { isPdhCommanderEligible } from '@/lib/deck/commanders';
+import { PDH_COMMANDER_QUERY, loadPdhRarity } from '@/lib/deck/pdh-rarity';
+import { scryfallArtCrop, slimToScryfall } from '@/lib/offline/slim-to-scryfall';
 import { normalizeScryfallQuery } from '@/lib/search/normalize-search';
 import { scryfallFetch, scryfallRequest, scryfallErrorMessage } from '@/lib/cards/scryfall-fetch';
 import { apiUrl } from '@/lib/api/api-base';
@@ -340,13 +342,20 @@ export async function searchCommanderFinder(
   query: string,
   opts: { pdh?: boolean } = {}
 ): Promise<CommanderFinderPage> {
-  const base = opts.pdh ? 't:creature r:uncommon' : 'is:commander f:commander';
-  const full = `${base} ${query}`.trim();
+  const base = opts.pdh ? PDH_COMMANDER_QUERY : 'is:commander f:commander';
   if (!commanderFinderSupportsRegex()) {
-    const resp = await offlineSearchCards(full, { order: 'edhrec', skipFormatFilter: true });
+    // The offline catalog holds one printing per card and knows no `game:`, so
+    // PDH keeps creatures printed at uncommon anywhere, before paging (E1150).
+    if (opts.pdh) await loadPdhRarity();
+    const resp = await offlineSearchCards(`${opts.pdh ? 't:creature' : base} ${query}`.trim(), {
+      order: 'edhrec',
+      skipFormatFilter: true,
+      keep: opts.pdh ? (c) => isPdhCommanderEligible(slimToScryfall(c)) : undefined,
+    });
     const cards = resp.data.filter(isPlayableCard);
-    return { cards, total: cards.length };
+    return { cards, total: opts.pdh ? resp.total_cards : cards.length };
   }
+  const full = `${base} ${query}`.trim();
   const resp = await scryfallFetch<ScryfallSearchResponse>(
     `/cards/search?q=${encodeURIComponent(full)}&order=edhrec`
   );
@@ -490,15 +499,15 @@ export async function searchCardsLive(
 
 /**
  * Pauper Commander (PDH) commander search — ALWAYS live. Eligibility is
- * derived (any creature with an uncommon printing; Scryfall dropped the
- * restricted=commander convention, so there is no `f:` / `is:` query for it),
- * and the offline query parser has no rarity clause. `unique:cards` keeps a
+ * derived (any creature with an uncommon paper or MTGO printing; Scryfall
+ * dropped the restricted=commander convention, so there is no `f:` / `is:`
+ * query for it), and the offline catalog holds one printing per card. `unique:cards` keeps a
  * printing that MATCHES the query, so results come back as uncommon printings
  * — the same thing `isPdhCommanderEligible` validates on the stored card.
  */
 export async function searchPdhCommanders(query: string): Promise<ScryfallCard[]> {
   if (!query.trim()) return [];
-  const response = await searchCardsLive(`t:creature r:uncommon ${query}`, [], {
+  const response = await searchCardsLive(`${PDH_COMMANDER_QUERY} ${query}`, [], {
     skipFormatFilter: true,
     order: 'edhrec',
   });
@@ -513,7 +522,7 @@ export async function searchPdhCommanders(query: string): Promise<ScryfallCard[]
 export async function getRandomPdhCommander(colorIdentity: string[] = []): Promise<ScryfallCard> {
   const idClause = colorIdentity.length > 0 ? ` id=${colorIdentity.join('').toLowerCase()}` : '';
   return scryfallFetch<ScryfallCard>(
-    `/cards/random?q=${encodeURIComponent(`t:creature r:uncommon${idClause}`)}`
+    `/cards/random?q=${encodeURIComponent(`${PDH_COMMANDER_QUERY}${idClause}`)}`
   );
 }
 

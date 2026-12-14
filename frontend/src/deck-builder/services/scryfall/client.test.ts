@@ -42,6 +42,9 @@ import {
   parseSetFromQuery,
   stripRequiredSetTerm,
   getCardPrice,
+  searchCommanderFinder,
+  searchPdhCommanders,
+  getRandomPdhCommander,
 } from './client';
 import { resetScryfallRateLimit } from '@/lib/cards/scryfall-fetch';
 
@@ -1902,5 +1905,37 @@ describe('parseSetFromQuery', () => {
     't:creature or set:cmm',
   ])('%s names no single required set', (q) => {
     expect(parseSetFromQuery(q)).toBeUndefined();
+  });
+});
+
+// E1150: PDH rarity counts paper and MTGO printings, Arena excluded, and any
+// printing counts, not just the one a card search happens to return. The
+// offline finder is covered over a real catalog in commanderFinder.offline.test.ts.
+describe('Pauper Commander commander search', () => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const { cards: fixture } = JSON.parse(
+    readFileSync(resolve(here, '../../../lib/deck/__fixtures__/pdh-rarity.fixture.json'), 'utf8')
+  ) as { cards: ScryfallCard[] };
+  const at = (name: string, set: string) =>
+    fixture.find((c) => c.name === name && c.set === set) as ScryfallCard;
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('asks Scryfall for an uncommon printing in paper or on MTGO, on every live path', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ ...at('Fynn, the Fangbearer', 'fdn'), data: [], has_more: false }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await searchCommanderFinder('', { pdh: true });
+    await searchPdhCommanders('fynn');
+    await getRandomPdhCommander(['G']);
+
+    const urls = fetchMock.mock.calls.map((c) => decodeURIComponent(String(c[0])));
+    expect(urls).toHaveLength(3);
+    for (const url of urls) expect(url).toContain('r:uncommon (game:paper or game:mtgo)');
   });
 });

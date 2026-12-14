@@ -139,6 +139,14 @@ jobs:
         working-directory: frontend
         run: node scripts/refresh-voltron-veto.mjs
 
+      # Three Scryfall searches, about 40 pages. Bundled with the app (not under
+      # public/) because the PDH commander check is synchronous.
+      - name: Refresh PDH commander rarity (Scryfall)
+        id: pdh_rarity
+        continue-on-error: true
+        working-directory: frontend
+        run: node scripts/refresh-pdh-rarity.mjs
+
       - name: Refresh flavor names (Scryfall)
         id: flavor
         continue-on-error: true
@@ -185,6 +193,8 @@ jobs:
             frontend/public/daily-names.json
           discard '${{ steps.voltron.outcome }}' 'Refresh Voltron veto (EDHREC themes)' \
             frontend/public/voltron-veto.json
+          discard '${{ steps.pdh_rarity.outcome }}' 'Refresh PDH commander rarity (Scryfall)' \
+            frontend/src/lib/deck/pdh-rarity.json
           discard '${{ steps.flavor.outcome }}' 'Refresh flavor names (Scryfall)' \
             packages/binder-routing/src/flavor-names.ts
           joined=""
@@ -214,6 +224,7 @@ jobs:
               ["../backend/data/daily/pool.json", (d) => (d.cards || []).length >= 500],
               ["public/daily-names.json", (d) => (d.names || []).length > 25000],
               ["public/voltron-veto.json", (d) => !!d.generatedAt && (d.names || []).length > 300],
+              ["src/lib/deck/pdh-rarity.json", (d) => !!d.generatedAt && d.eligible > 3000 && (d.mixed || []).length > 500],
             ];
             let bad = 0;
             for (const [file, ok] of checks) {
@@ -265,6 +276,7 @@ jobs:
               ["public/cube-signal-peasant.json", "scripts/refresh-cube-signal-budget.mjs"],
               ["../backend/data/daily/cards.json", "scripts/refresh-daily-cards.mjs"],
               ["public/voltron-veto.json", "scripts/refresh-voltron-veto.mjs"],
+              ["src/lib/deck/pdh-rarity.json", "scripts/refresh-pdh-rarity.mjs"],
             ];
             let stale = 0;
             for (const [file, script] of targets) {
@@ -316,6 +328,7 @@ jobs:
             frontend/public/cube-signal-peasant.json
             frontend/public/daily-names.json
             frontend/public/voltron-veto.json
+            frontend/src/lib/deck/pdh-rarity.json
             backend/data/daily/cards.json
             backend/data/daily/pool.json
             packages/binder-routing/src/flavor-names.ts

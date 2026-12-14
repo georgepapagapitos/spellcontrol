@@ -1,5 +1,6 @@
 import type { ScryfallCard } from '@/deck-builder/types';
 import { isCommanderEligibleFrom } from '@spellcontrol/binder-routing';
+import { hasPdhUncommonPrinting } from './pdh-rarity';
 
 /**
  * Commander-eligibility shim. The shape-agnostic core
@@ -39,14 +40,13 @@ export function isValidCommander(card: ScryfallCard): boolean {
  * neither `isValidCommander` nor `isCardLegal` can be reused here. The rule:
  * any creature printed at uncommon — deliberately NOT legendary-gated.
  *
- * `rarity` is per-printing: PDH commander pickers search `r:uncommon`, so the
- * printing they surface (and the deck stores) is the uncommon one. A card
- * whose stored printing is common/rare but that has an uncommon printing
- * elsewhere would false-negative — acceptable ceiling for now.
+ * "Printed at uncommon" means any paper or MTGO printing, not the one the deck
+ * stores: Rishkar, Peema Renegade's default printing is rare and it still
+ * qualifies (E1150). `hasPdhUncommonPrinting` owns that answer.
  */
 export function isPdhCommanderEligible(card: ScryfallCard): boolean {
   const typeLine = card.type_line ?? card.card_faces?.[0]?.type_line ?? '';
   if (!typeLine.includes('Creature')) return false;
   if (card.legalities?.paupercommander === 'banned') return false;
-  return card.rarity === 'uncommon';
+  return hasPdhUncommonPrinting(card);
 }

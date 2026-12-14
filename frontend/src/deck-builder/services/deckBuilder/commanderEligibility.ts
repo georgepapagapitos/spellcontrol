@@ -21,8 +21,9 @@
 //     instead of refusing. commanderPreviewNote() below writes it.
 //   - Brawl: the same, plus any legendary planeswalker, against the `brawl`
 //     legality.
-//   - Pauper Commander: an uncommon creature that isn't banned, the app's
-//     existing rule (lib/deck/commanders isPdhCommanderEligible).
+//   - Pauper Commander: a creature printed at uncommon in any paper or MTGO
+//     printing (not only the stored one) that isn't banned, the app's rule
+//     (lib/deck/commanders isPdhCommanderEligible, lib/deck/pdh-rarity).
 //   - A second commander must pair with the first the way the app pairs them
 //     everywhere else (areValidPartners: Partner, Partner with, Friends
 //     forever, Choose a Background, Doctor's companion). A Background is a
@@ -34,6 +35,7 @@
 // whole answer.
 import type { Customization, ScryfallCard } from '@/deck-builder/types';
 import { canBeCommanderByType, isPdhCommanderEligible } from '@/lib/deck/commanders';
+import { hasPdhUncommonPrinting, isPdhUncommonOnlyOnArena } from '@/lib/deck/pdh-rarity';
 import { frontFaceName } from '@/lib/cards/card-text';
 import { areValidPartners } from '@/deck-builder/lib/partnerUtils';
 import { formatReleaseDate, upcomingReleaseDate } from '@/lib/deck/card-release';
@@ -116,13 +118,15 @@ function cardIneligibility(
     if (card.legalities?.paupercommander === 'banned') {
       return fail('banned', `${name} is banned in ${label}.`);
     }
-    const eligible = background ? card.rarity === 'uncommon' : isPdhCommanderEligible(card);
-    return eligible
-      ? null
-      : fail(
-          'pdh-not-uncommon-creature',
-          `${name} isn't an uncommon creature, so it can't lead a ${label} deck.`
-        );
+    const eligible = background ? hasPdhUncommonPrinting(card) : isPdhCommanderEligible(card);
+    if (eligible) return null;
+    // Its printing may read uncommon: say why that one doesn't count (E1150).
+    return fail(
+      'pdh-not-uncommon-creature',
+      isPdhUncommonOnlyOnArena(card)
+        ? `${name} was printed at uncommon only on Arena, and ${label} counts only paper and MTGO printings.`
+        : `${name} isn't an uncommon creature, so it can't lead a ${label} deck.`
+    );
   }
 
   const typeLine = card.type_line ?? card.card_faces?.[0]?.type_line ?? '';

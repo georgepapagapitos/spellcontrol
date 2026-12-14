@@ -150,8 +150,8 @@ export function isSearching(q: Pick<FinderQuery, 'text' | 'playstyleIds'>): bool
 
 /**
  * The Scryfall query for a finder search, WITHOUT the commander base clause
- * (`is:commander f:commander`, or PDH's `t:creature r:uncommon`), which the
- * client adds. Plain words search the name, type line and rules text; a query
+ * (`is:commander f:commander`, or PDH's `PDH_COMMANDER_QUERY` from
+ * lib/deck/pdh-rarity), which the client adds. Plain words search the name, type line and rules text; a query
  * with Scryfall syntax passes through as typed. Several playstyles are OR'd:
  * AND would usually return nothing, and the overlap ranks first instead
  * ({@link compareEntries}).

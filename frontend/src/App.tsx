@@ -31,8 +31,11 @@ import { hasEverVisited } from '@/lib/home/first-run';
 import { noteVitalsRoute, setUsageSuppressed, track } from '@/lib/util/analytics';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { DeckIdeaRedirect } from '@/pages/DeckIdeaRedirect';
+import { withPdhRarity } from '@/lib/deck/pdh-rarity';
 
-/** Named-export adapter for React.lazy (every page below exports by name). */
+/** Named-export adapter for React.lazy (every page below exports by name).
+ *  The pages that judge a Pauper Commander commander also wait for the PDH
+ *  rarity snapshot (`withPdhRarity`), so none renders a verdict before it. */
 function lazyPage<K extends string, T extends Record<K, ComponentType>>(
   load: () => Promise<T>,
   name: K
@@ -52,17 +55,29 @@ const CollectionCombosPage = lazyPage(
 );
 const SetsPage = lazyPage(() => import('./pages/SetsPage'), 'SetsPage');
 // Decks hub
-const DecksIndexPage = lazyPage(() => import('./pages/DecksIndexPage'), 'DecksIndexPage');
+const DecksIndexPage = lazyPage(
+  () => withPdhRarity(import('./pages/DecksIndexPage')),
+  'DecksIndexPage'
+);
 const DiscoverBrewersPage = lazyPage(
   () => import('./pages/DiscoverBrewersPage'),
   'DiscoverBrewersPage'
 );
 const DiscoverDecksPage = lazyPage(() => import('./pages/DiscoverDecksPage'), 'DiscoverDecksPage');
 const SavedDecksPage = lazyPage(() => import('./pages/SavedDecksPage'), 'SavedDecksPage');
-const DeckNewPage = lazyPage(() => import('./pages/DeckNewPage'), 'DeckNewPage');
-const DeckGeneratePage = lazyPage(() => import('./pages/DeckGeneratePage'), 'DeckGeneratePage');
-const BrewBuildPage = lazyPage(() => import('./pages/BrewBuildPage'), 'BrewBuildPage');
-const DeckEditorPage = lazyPage(() => import('./pages/DeckEditorPage'), 'DeckEditorPage');
+const DeckNewPage = lazyPage(() => withPdhRarity(import('./pages/DeckNewPage')), 'DeckNewPage');
+const DeckGeneratePage = lazyPage(
+  () => withPdhRarity(import('./pages/DeckGeneratePage')),
+  'DeckGeneratePage'
+);
+const BrewBuildPage = lazyPage(
+  () => withPdhRarity(import('./pages/BrewBuildPage')),
+  'BrewBuildPage'
+);
+const DeckEditorPage = lazyPage(
+  () => withPdhRarity(import('./pages/DeckEditorPage')),
+  'DeckEditorPage'
+);
 const DeckComparePage = lazyPage(() => import('./pages/DeckComparePage'), 'DeckComparePage');
 const ProxySheetPage = lazyPage(() => import('./pages/ProxySheetPage'), 'ProxySheetPage');
 const CubeIndexPage = lazyPage(() => import('./pages/CubeIndexPage'), 'CubeIndexPage');
@@ -107,9 +122,12 @@ const BracketCheckerPage = lazyPage(
 );
 const DailyPage = lazyPage(() => import('./pages/DailyPage'), 'DailyPage');
 const AdminPage = lazyPage(() => import('./pages/AdminPage'), 'AdminPage');
-const SharedView = lazyPage(() => import('./pages/SharedView'), 'SharedView');
+const SharedView = lazyPage(() => withPdhRarity(import('./pages/SharedView')), 'SharedView');
 const PublicProfilePage = lazyPage(() => import('./pages/PublicProfilePage'), 'PublicProfilePage');
-const PublicDeckPage = lazyPage(() => import('./pages/PublicDeckPage'), 'PublicDeckPage');
+const PublicDeckPage = lazyPage(
+  () => withPdhRarity(import('./pages/PublicDeckPage')),
+  'PublicDeckPage'
+);
 const PublicBinderPage = lazyPage(() => import('./pages/PublicResourcePage'), 'PublicBinderPage');
 const PublicListPage = lazyPage(() => import('./pages/PublicResourcePage'), 'PublicListPage');
 const PublicDeckPlaytestPage = lazyPage(

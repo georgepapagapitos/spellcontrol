@@ -115,6 +115,9 @@ export async function offlineSearchCards(
     order?: 'edhrec' | 'cmc' | 'name';
     skipFormatFilter?: boolean;
     skipColorFilter?: boolean;
+    /** Drops matches the query can't express, BEFORE paging, so the page is
+     *  full and the total counts only what was kept. */
+    keep?: (card: SlimCard) => boolean;
   } = {}
 ): Promise<ScryfallSearchResponse> {
   const {
@@ -148,7 +151,7 @@ export async function offlineSearchCards(
   }
   const matches: SlimCard[] = [];
   for await (const card of iterateAllCards()) {
-    if (matchesQuery(card, parsed, { tagsFor })) matches.push(card);
+    if (matchesQuery(card, parsed, { tagsFor }) && (opts.keep?.(card) ?? true)) matches.push(card);
   }
 
   matches.sort(cardComparator(order));
