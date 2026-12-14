@@ -9,6 +9,7 @@ import type { Deck } from '@/store/decks';
 import type { EnrichedCard } from '@/types/index';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
 import type { GeneratedDeck, ScryfallCard } from '@/deck-builder/types';
+import partnerPairs from './__fixtures__/partner-pairs.json';
 
 function card(overrides: Partial<ScryfallCard> = {}): ScryfallCard {
   return {
@@ -102,6 +103,116 @@ describe('checkGenerationGate', () => {
     const result = checkGenerationGate(bad, commander);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.message).toMatch(/\(\+1 more\)$/);
+  });
+});
+
+// Real Scryfall rows (name, type line, oracle text, keywords, identity, rarity,
+// legalities), taken from the card cache: the pairing rules read the oracle
+// text and keywords, so an author-written card could pass where a real one
+// fails.
+const realCard = (name: string): ScryfallCard => {
+  const found = (partnerPairs as Partial<ScryfallCard>[]).find((c) => c.name === name);
+  if (!found) throw new Error(`${name} is missing from partner-pairs.json`);
+  return card({ id: `sf-${name}`, oracle_id: `oid-${name}`, ...found });
+};
+
+/** A generated deck with `size` mainboard cards: colorless, legal in every
+ *  commander format, with lands well over the land floor. */
+function sizedDeck(
+  commander: ScryfallCard,
+  partnerCommander: ScryfallCard | null,
+  size: number,
+  lands: number
+): GeneratedDeck {
+  const legal = { commander: 'legal', brawl: 'legal', paupercommander: 'legal' };
+  const base = generatedDeck({
+    lands: Array.from({ length: lands }, (_, i) =>
+      card({ name: `Land ${i}`, type_line: 'Land', color_identity: [], legalities: legal })
+    ),
+    creatures: Array.from({ length: size - lands }, (_, i) =>
+      card({ name: `Spell ${i}`, color_identity: [], legalities: legal })
+    ),
+  });
+  return { ...base, commander, partnerCommander };
+}
+
+describe('checkGenerationGate: the command zone counts toward the deck size', () => {
+  // Each pairing the partner rules allow. The generator builds 100 minus the
+  // command zone, so a pair's mainboard is 98 in Commander and 58 in Brawl.
+  const pairs: [string, string, string][] = [
+    ['Partner', 'Thrasios, Triton Hero', 'Tymna the Weaver'],
+    ['Partner with', 'Pir, Imaginative Rascal', 'Toothy, Imaginary Friend'],
+    ['Choose a Background', 'Wilson, Refined Grizzly', 'Raised by Giants'],
+    ['Friends forever', 'Elmar, Ulvenwald Informant', 'Othelm, Sigardian Outcast'],
+    ["Doctor's companion", 'The Tenth Doctor', 'Rose Tyler'],
+    ['Partner variant (Survivors)', 'Joel, Resolute Survivor', 'Ellie, Vengeful Hunter'],
+  ];
+  const formats = [
+    { key: 'commander', lands: 37, pair: pairs },
+    { key: 'brawl', lands: 23, pair: [pairs[0]] },
+    {
+      key: 'paupercommander',
+      lands: 37,
+      pair: [['Partner', 'Ich-Tekik, Salvage Splicer', 'Toggo, Goblin Weaponsmith']],
+    },
+  ] as const;
+
+  for (const { key, lands, pair } of formats) {
+    const config = DECK_FORMAT_CONFIGS[key];
+    const full = config.mainboardSize;
+
+    it(`${config.label}: a single commander takes ${full}`, () => {
+      const solo = realCard(
+        key === 'paupercommander' ? 'Ich-Tekik, Salvage Splicer' : 'Talrand, Sky Summoner'
+      );
+      expect(checkGenerationGate(sizedDeck(solo, null, full, lands), config)).toEqual({
+        ok: true,
+      });
+    });
+
+    for (const [label, a, b] of pair) {
+      describe(`${config.label}, ${label} (${a} + ${b})`, () => {
+        const deck = (size: number) => sizedDeck(realCard(a), realCard(b), size, lands);
+
+        it(`takes ${full - 1} in the mainboard`, () => {
+          expect(checkGenerationGate(deck(full - 1), config)).toEqual({ ok: true });
+        });
+
+        it(`refuses ${full - 2} as one short`, () => {
+          const result = checkGenerationGate(deck(full - 2), config);
+          expect(result).toEqual({
+            ok: false,
+            message: `Couldn't build a legal deck. ${config.label}: 1 card short of the ${config.label} size (${full - 1}).`,
+          });
+        });
+
+        it(`refuses ${full} as one over`, () => {
+          const result = checkGenerationGate(deck(full), config);
+          expect(result).toEqual({
+            ok: false,
+            message: `Couldn't build a legal deck. ${config.label}: 1 card over the ${config.label} limit (${full - 1}).`,
+          });
+        });
+      });
+    }
+  }
+});
+
+describe('checkGenerationGate: a pairing the partner rules do not allow', () => {
+  // A 100-card deck with an illegal pair has one problem, the pair: the size
+  // check keeps the second commander's slot, so it doesn't also read short.
+  it('refuses bare Partner with a Partner variant, naming only the pair', () => {
+    const deck = sizedDeck(
+      realCard('Thrasios, Triton Hero'),
+      realCard('Kratos, Stoic Father'),
+      98,
+      37
+    );
+    expect(checkGenerationGate(deck, DECK_FORMAT_CONFIGS.commander)).toEqual({
+      ok: false,
+      message:
+        "Couldn't build a legal deck. Kratos, Stoic Father: Can't be a second commander with Thrasios, Triton Hero.",
+    });
   });
 });
 

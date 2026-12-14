@@ -1,11 +1,7 @@
 import '@/styles/deck-builder-commander.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatDeckCount } from './CommanderResultCard';
-import {
-  getPartnerType,
-  getPartnerTypeLabel,
-  getPartnerWithName,
-} from '@/deck-builder/lib/partnerUtils';
+import { getPartnerType, partnerAbilityLabel } from '@/deck-builder/lib/partnerUtils';
 import { searchValidPartners } from '@/deck-builder/services/scryfall/client';
 import { fetchPartnerPopularity } from '@/deck-builder/services/edhrec/client';
 import type { ScryfallCard } from '@/deck-builder/types';
@@ -30,23 +26,24 @@ interface Props {
   collectionMode: boolean;
 }
 
-// Human-readable hint describing how this commander's partner mechanic works.
-function partnerHint(partnerType: ReturnType<typeof getPartnerType>, withName: string | null) {
+// How this commander's partner ability pairs, as the sentence after its name
+// ("Pir, Imaginative Rascal has Partner with Toothy, Imaginary Friend.").
+function partnerHint(partnerType: ReturnType<typeof getPartnerType>): string {
   switch (partnerType) {
     case 'partner':
-      return 'pair it with any other commander that also has Partner.';
+      return 'Pair it with any other commander that also has Partner.';
+    case 'partner-variant':
+      return 'It pairs only with another commander that has the same ability.';
     case 'partner-with':
-      return withName
-        ? `it partners specifically with ${withName}.`
-        : 'it partners with one specific commander.';
+      return 'It pairs only with that commander.';
     case 'friends-forever':
-      return 'pair it with another commander that has Friends forever.';
+      return 'Pair it with another commander that has Friends forever.';
     case 'choose-background':
-      return 'pair it with a Background enchantment.';
+      return 'Pair it with a Background enchantment.';
     case 'doctor':
-      return "pair it with a companion that has Doctor's companion.";
+      return "Pair it with a companion that has Doctor's companion.";
     case 'doctors-companion':
-      return 'pair it with a Time Lord Doctor.';
+      return 'Pair it with a Time Lord Doctor.';
     default:
       return '';
   }
@@ -54,7 +51,6 @@ function partnerHint(partnerType: ReturnType<typeof getPartnerType>, withName: s
 
 export function PartnerCommanderSelector({ commander, partner, onSelect, collectionMode }: Props) {
   const partnerType = useMemo(() => getPartnerType(commander), [commander]);
-  const partnerWithName = useMemo(() => getPartnerWithName(commander), [commander]);
 
   // "Partner with X" has exactly one legal partner, so there's nothing to
   // search — the picker shows that single card as a one-click suggestion.
@@ -142,7 +138,7 @@ export function PartnerCommanderSelector({ commander, partner, onSelect, collect
 
   if (partnerType === 'none') return null;
 
-  const typeLabel = getPartnerTypeLabel(partnerType);
+  const typeLabel = partnerAbilityLabel(commander);
 
   const handleToggle = (next: boolean) => {
     setEnabled(next);
@@ -211,8 +207,7 @@ export function PartnerCommanderSelector({ commander, partner, onSelect, collect
     <section className="deck-builder-section partner-selector">
       <h2 className="deck-builder-section-title">Partner commander</h2>
       <p className="partner-selector-intro">
-        {commander.name} has <strong>{typeLabel}</strong> —{' '}
-        {partnerHint(partnerType, partnerWithName)}
+        {commander.name} has <strong>{typeLabel}</strong>. {partnerHint(partnerType)}
       </p>
 
       <label className={`partner-toggle${enabled ? ' active' : ''}`}>

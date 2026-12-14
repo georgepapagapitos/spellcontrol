@@ -4,6 +4,8 @@ import { BASIC_LAND_NAMES } from '@/lib/collection/allocations-core';
 import { isPdhCommanderEligible } from './commanders';
 import { isLand } from '@/lib/mana-sim/hand-classify';
 import { isPreviewOnlyIllegal } from './card-release';
+import { areValidPartners } from '@/deck-builder/lib/partnerUtils';
+import { frontFaceName } from '@/lib/cards/card-text';
 
 /** Synthetic slot ids for commander-zone issues — the commanders live outside
  *  the mainboard/sideboard slot lists, so they get stable keys of their own. */
@@ -15,7 +17,13 @@ export const SIZE_SLOT_ID = 'size';
 export const LAND_FLOOR_SLOT_ID = 'land-floor';
 
 type LegalityIssueKind =
-  'not-legal' | 'over-copy-limit' | 'color-identity' | 'over-size' | 'under-size' | 'land-floor';
+  | 'not-legal'
+  | 'invalid-pair'
+  | 'over-copy-limit'
+  | 'color-identity'
+  | 'over-size'
+  | 'under-size'
+  | 'land-floor';
 
 export interface LegalityIssue {
   slotId: string;
@@ -133,16 +141,95 @@ export function countFlaggedCards(issues: LegalityIssue[]): number {
   return new Set(issues.map((i) => i.cardName)).size;
 }
 
+/** A command zone pairing the partner rules refuse, by display name. */
+export interface IllegalPair {
+  partner: string;
+  commander: string;
+}
+
+/** "Tymna the Weaver can't be a second commander with Talrand, Sky Summoner" */
+export function illegalPairSentence(pair: IllegalPair): string {
+  return `${pair.partner} can't be a second commander with ${pair.commander}`;
+}
+
+/**
+ * The Power tab's note that a bracket describes a legal deck: the cards not
+ * legal in the format, and a pairing the rules refuse, each named, then what
+ * has to happen first. Null for a legal deck.
+ */
+export function legalityCaveat(
+  illegalCardNames: string[],
+  pair: IllegalPair | null,
+  formatLabel: string
+): string | null {
+  const n = illegalCardNames.length;
+  if (n === 0 && !pair) return null;
+  const facts = [
+    pair ? `${illegalPairSentence(pair)}.` : null,
+    n === 1 ? `${illegalCardNames[0]} isn't legal in ${formatLabel}.` : null,
+    n > 1 ? `${n} cards aren't legal in ${formatLabel} (${illegalCardNames.join(', ')}).` : null,
+  ];
+  const fixes = [
+    pair ? 'the pair changes' : null,
+    n === 0 ? null : n === 1 ? 'it is cut' : 'they are cut',
+  ];
+  const until = fixes.filter(Boolean).join(' and ');
+  return `${facts.filter(Boolean).join(' ')} The deck can't be played at any bracket until ${until}.`;
+}
+
+/** The pairing an 'invalid-pair' issue names, if the deck has one. */
+export function illegalPairOf(
+  issues: LegalityIssue[],
+  commander: ScryfallCard | null | undefined
+): IllegalPair | null {
+  const issue = issues.find((i) => i.issue === 'invalid-pair');
+  return issue && commander
+    ? { partner: issue.cardName, commander: frontFaceName(commander.name) }
+    : null;
+}
+
+/** The command zone a deck's size is read against. */
+export interface CommandZone {
+  commander?: ScryfallCard | null;
+  partnerCommander?: ScryfallCard | null;
+}
+
+/**
+ * The deck's mainboard target: how many mainboard cards it holds when full. A
+ * commander format counts the whole command zone toward its total (Commander
+ * is 100 cards including the commanders), and `mainboardSize` assumes one
+ * commander, so a seated second commander takes one mainboard slot: 98 in
+ * Commander, 58 in Brawl. That holds whether or not the pair is legal: the
+ * physical deck is still 100 cards, and an illegal pair (one areValidPartners
+ * refuses) is flagged once, by validateDeck's 'invalid-pair' issue, rather
+ * than also as a card short. So the full threshold never moves when a pair
+ * turns invalid.
+ *
+ * Two different numbers, never swapped: this target answers "is the deck
+ * full, how many over or short". Anything keyed to the FORMAT (role target
+ * tables, build-plan matching, size scaling) reads `config.mainboardSize`,
+ * the number the generator grades with.
+ */
+export function deckMainboardSize(config: DeckFormatConfig, zone: CommandZone): number {
+  const seated = config.hasCommander && !!zone.commander && !!zone.partnerCommander;
+  return config.mainboardSize - (seated ? 1 : 0);
+}
+
 /**
  * Returns a human-readable warning when the mainboard card count exceeds the
- * format's allowed size. Sideboard cards are intentionally excluded — they
- * live in a separate zone and don't count toward the main deck limit.
+ * deck's size (deckMainboardSize). Sideboard cards are intentionally excluded:
+ * they live in a separate zone and don't count toward the main deck limit.
  * Under-count is not flagged here since partially-built decks are normal.
  */
-export function validateDeckSize(mainboardCount: number, config: DeckFormatConfig): string | null {
-  if (mainboardCount > config.mainboardSize) {
-    const over = mainboardCount - config.mainboardSize;
-    return `${over} card${over === 1 ? '' : 's'} over the ${config.label} limit (${config.mainboardSize})`;
+export function validateDeckSize(
+  mainboardCount: number,
+  config: DeckFormatConfig,
+  zone: CommandZone
+): string | null {
+  const size = deckMainboardSize(config, zone);
+  if (mainboardCount > size) {
+    const over = mainboardCount - size;
+    return `${over} card${over === 1 ? '' : 's'} over the ${config.label} limit (${size})`;
   }
   return null;
 }
@@ -264,6 +351,24 @@ export function validateDeck(
     }
   }
 
+  // The pairing itself. Two commanders the partner rules don't allow (a
+  // commander swapped under a kept partner, say) make an illegal deck at any
+  // size, so the second commander carries the issue. Same rule and wording as
+  // commanderIneligibility's 'invalid-pair'.
+  if (
+    config.hasCommander &&
+    options.commander &&
+    options.partnerCommander &&
+    !areValidPartners(options.commander, options.partnerCommander)
+  ) {
+    issues.push({
+      slotId: PARTNER_COMMANDER_SLOT_ID,
+      cardName: options.partnerCommander.name,
+      issue: 'invalid-pair',
+      detail: `Can't be a second commander with ${frontFaceName(options.commander.name)}`,
+    });
+  }
+
   // Commander-zone legality (PDH). The commander is validated with the
   // DERIVED predicate, never isCardLegal: PDH commanders are uncommons, which
   // read `not_legal` under Scryfall's paupercommander key — the oracle-level
@@ -343,11 +448,13 @@ export function validateDeck(
  */
 export function validateGeneratedDeckUnderSize(
   mainboardCount: number,
-  config: DeckFormatConfig
+  config: DeckFormatConfig,
+  zone: CommandZone
 ): string | null {
-  if (mainboardCount < config.mainboardSize) {
-    const under = config.mainboardSize - mainboardCount;
-    return `${under} card${under === 1 ? '' : 's'} short of the ${config.label} size (${config.mainboardSize})`;
+  const size = deckMainboardSize(config, zone);
+  if (mainboardCount < size) {
+    const under = size - mainboardCount;
+    return `${under} card${under === 1 ? '' : 's'} short of the ${config.label} size (${size})`;
   }
   return null;
 }
@@ -405,7 +512,7 @@ export function validateGeneratedDeck(
 
   const issues = validateDeck(asDeckCards, [], config, options);
 
-  const overSize = validateDeckSize(mainboardCards.length, config);
+  const overSize = validateDeckSize(mainboardCards.length, config, options);
   if (overSize) {
     issues.push({
       slotId: SIZE_SLOT_ID,
@@ -415,7 +522,7 @@ export function validateGeneratedDeck(
     });
   }
 
-  const underSize = validateGeneratedDeckUnderSize(mainboardCards.length, config);
+  const underSize = validateGeneratedDeckUnderSize(mainboardCards.length, config, options);
   if (underSize) {
     issues.push({
       slotId: SIZE_SLOT_ID,

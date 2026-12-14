@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import type { DeckFormatConfig, ScryfallCard } from '@/deck-builder/types';
 import { buildManaData } from '@/lib/deck-analysis/build-mana-data';
-import { sideboardLimit } from '@/lib/deck/deck-validation';
+import { sideboardLimit, type IllegalPair } from '@/lib/deck/deck-validation';
 import { computeRoleCounts } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
 import {
   buildValidationChecklist,
@@ -24,6 +24,7 @@ interface Args {
   partnerCommander: ScryfallCard | null | undefined;
   formatConfig: DeckFormatConfig;
   illegalCardNames: string[];
+  illegalPair: IllegalPair | null;
   taggerReady: boolean;
   selectedThemes: DeckDisplayProps['selectedThemes'];
   archetypeOverride: DeckDisplayProps['archetypeOverride'];
@@ -48,6 +49,7 @@ export function useDeckAnalysis({
   partnerCommander,
   formatConfig,
   illegalCardNames,
+  illegalPair,
   taggerReady,
   selectedThemes,
   archetypeOverride,
@@ -169,6 +171,7 @@ export function useDeckAnalysis({
         averageCmc: manaData.averageCmc,
         format: formatConfig,
         illegalCardNames,
+        illegalPair,
         sideboard:
           sideboardCap === null ? undefined : { count: sideboardCount, limit: sideboardCap },
       }),
@@ -180,6 +183,7 @@ export function useDeckAnalysis({
       manaData.averageCmc,
       formatConfig,
       illegalCardNames,
+      illegalPair,
       sideboardCap,
       sideboardCount,
     ]

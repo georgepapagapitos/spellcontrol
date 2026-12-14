@@ -39,8 +39,22 @@ const derive = (deck: Deck, addZone: 'main' | 'side' | 'considering' = 'main') =
 describe('useDeckDerived', () => {
   it('limits a Commander mainboard to 99, or 98 with a partner', () => {
     expect(derive(makeDeck()).mainboardLimit).toBe(99);
-    const partner = makeDeck({ partnerCommander: card('Partner') });
+    const partnerText = 'Partner (You can have two commanders if both have partner.)';
+    const withPartner = (name: string) =>
+      card(name, { keywords: ['Partner'], oracle_text: partnerText });
+    const partner = makeDeck({
+      commander: withPartner('Thrasios, Triton Hero'),
+      partnerCommander: withPartner('Tymna the Weaver'),
+    });
     expect(derive(partner).mainboardLimit).toBe(98);
+  });
+
+  // The deck is 100 cards either way; the legality banner flags the pair, so
+  // turning a pair invalid doesn't move the full threshold (Fill and Coach
+  // would otherwise offer a 101st card).
+  it('keeps the slot when the pairing is one the rules do not allow', () => {
+    const deck = makeDeck({ commander: card('Talrand'), partnerCommander: card('Krenko') });
+    expect(derive(deck).mainboardLimit).toBe(98);
   });
 
   it('has no hard mainboard limit outside commander formats', () => {

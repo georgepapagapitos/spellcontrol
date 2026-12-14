@@ -94,13 +94,6 @@ const KNOWN_INVARIANT_FAILURES: KnownFailures = {
     keys: [OVER_RANGE],
     why: 'the case keeps the fixture landCount 37 in a 60-card deck (range 19-27); the Brawl page stamps its own land counts',
   },
-  // Product defect, being fixed in a separate PR: drop this pin when it lands.
-  'partnerCommander (union identity, 98 cards)': {
-    keys: [
-      "app-gate: Couldn't build a legal deck. Commander: N card short of the Commander size (N).",
-    ],
-    why: 'the save gate sizes every Commander deck at 99 and ignores the partner, so the app refuses the 98-card pair deck (deck-validation.ts validateGeneratedDeckUnderSize)',
-  },
   // Fixture artifact: no surface sets this pair.
   'deckFormat 40': {
     keys: [

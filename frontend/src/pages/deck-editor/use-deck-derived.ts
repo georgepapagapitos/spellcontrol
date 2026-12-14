@@ -4,7 +4,7 @@ import { buildCommanderKey } from '@/lib/deck/commander-key';
 import { analyzeDeckSynergy } from '@/deck-builder/services/synergy/deckSynergy';
 import { toClockLibrary } from '@/lib/mana-sim/hand-classify';
 import { speedPathOf } from '@/lib/mana-sim/speed-path';
-import { getMaxCopies } from '@/lib/deck/deck-validation';
+import { deckMainboardSize, getMaxCopies } from '@/lib/deck/deck-validation';
 import type { ScryfallCard } from '@/deck-builder/types';
 import { copyMismatches, missingSlots } from '@/lib/deck/deck-printing-actions';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
@@ -25,14 +25,12 @@ export function useDeckDerived({
   // multiple times.
   const formatConfig = deck ? DECK_FORMAT_CONFIGS[deck.format] : null;
 
-  // Commander decks are exactly 100 (mainboard 99, or 98 with a partner — the
+  // Commander decks are exactly 100 (mainboard 99, or 98 with a partner: the
   // partner is the 2nd commander). Other formats have no hard upper bound here,
   // so the replace-when-full prompt only fires for commander-like formats.
   const isCommander = !!formatConfig?.hasCommander;
   const mainboardLimit =
-    isCommander && formatConfig
-      ? formatConfig.mainboardSize - (deck?.partnerCommander ? 1 : 0)
-      : Infinity;
+    isCommander && formatConfig ? deckMainboardSize(formatConfig, deck) : Infinity;
   const deckIsFull = !!deck && deck.cards.length >= mainboardLimit;
 
   const existingCardCounts = useMemo(() => {

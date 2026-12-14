@@ -2,16 +2,19 @@ import { describe, it, expect } from 'vitest';
 import {
   getPartnerType,
   getPartnerWithName,
+  getPartnerVariant,
   canHavePartner,
   areValidPartners,
   namedPartner,
   getPartnerTypeLabel,
+  partnerAbilityLabel,
   choosesColorBeforeGame,
   withChosenColor,
   chosenColorOf,
   type PartnerType,
 } from './partnerUtils';
 import type { ScryfallCard } from '@/deck-builder/types';
+import partnerPairs from '@/lib/deck/__fixtures__/partner-pairs.json';
 
 function card(overrides: Partial<ScryfallCard>): ScryfallCard {
   return { name: 'Test', id: 'id', ...overrides } as ScryfallCard;
@@ -149,6 +152,7 @@ describe('getPartnerTypeLabel', () => {
     ['partner', 'Partner'],
     ['partner-with', 'Partner with'],
     ['friends-forever', 'Friends forever'],
+    ['partner-variant', 'Partner'],
     ['choose-background', 'Choose a Background'],
     ['background', 'Background'],
     ['doctors-companion', "Doctor's companion"],
@@ -238,5 +242,131 @@ describe('namedPartner', () => {
     expect(namedPartner(PAKO, solRing)).toBeNull();
     expect(namedPartner(null, HALDAN)).toBeNull();
     expect(namedPartner(PAKO, undefined)).toBeNull();
+  });
+});
+
+// Real Scryfall rows (lib/deck/__fixtures__/partner-pairs.json). Scryfall writes
+// a named variant as "Partner" + em dash + the variant, and gives every one of
+// them the plain Partner keyword, so a keyword read paired them all.
+describe('Partner variants pair only within their variant', () => {
+  const real = (name: string): ScryfallCard => {
+    const found = (partnerPairs as Partial<ScryfallCard>[]).find((c) => c.name === name);
+    if (!found) throw new Error(`${name} is missing from partner-pairs.json`);
+    return { id: `sf-${name}`, ...found } as ScryfallCard;
+  };
+
+  it.each([
+    ['Joel, Resolute Survivor', 'Survivors'],
+    ['Kratos, Stoic Father', 'Father & son'],
+    ["April O'Neil, Live on the Scene", 'Character select'], // printed with no reminder text
+    ['The King of Grixis', 'King and Queen'], // reminder text with no closing period
+    ['Elmar, Ulvenwald Informant', 'Friends forever'],
+    ['Thrasios, Triton Hero', null],
+    ['Pir, Imaginative Rascal', null],
+  ])('reads the variant of %s', (name, variant) => {
+    expect(getPartnerVariant(real(name))).toBe(variant);
+  });
+
+  it.each([
+    ['Joel, Resolute Survivor', 'Ellie, Vengeful Hunter'],
+    ['Leonardo, the Balance', "April O'Neil, Live on the Scene"],
+    ['The King of Grixis', 'The Queen of Wolves'],
+  ])('pairs %s with %s (same variant)', (a, b) => {
+    expect(getPartnerType(real(a))).toBe('partner-variant');
+    expect(areValidPartners(real(a), real(b))).toBe(true);
+    expect(areValidPartners(real(b), real(a))).toBe(true);
+  });
+
+  it.each([
+    ['Thrasios, Triton Hero', 'Kratos, Stoic Father'], // bare Partner + a variant
+    ['Joel, Resolute Survivor', 'Leonardo, the Balance'], // two different variants
+    ['Kratos, Stoic Father', 'Joel, Resolute Survivor'],
+    ['Joel, Resolute Survivor', 'Elmar, Ulvenwald Informant'], // a variant + Friends forever
+  ])('refuses %s with %s', (a, b) => {
+    expect(areValidPartners(real(a), real(b))).toBe(false);
+    expect(areValidPartners(real(b), real(a))).toBe(false);
+  });
+
+  it.each([
+    ['Thrasios, Triton Hero', 'Tymna the Weaver'],
+    ['Pir, Imaginative Rascal', 'Toothy, Imaginary Friend'],
+    ['Elmar, Ulvenwald Informant', 'Othelm, Sigardian Outcast'],
+    ['Wilson, Refined Grizzly', 'Raised by Giants'],
+    ['The Tenth Doctor', 'Rose Tyler'],
+  ])('still pairs %s with %s', (a, b) => {
+    expect(areValidPartners(real(a), real(b))).toBe(true);
+  });
+});
+
+const fixtureCard = (name: string): ScryfallCard => {
+  const found = (partnerPairs as Partial<ScryfallCard>[]).find((c) => c.name === name);
+  if (!found) throw new Error(`${name} is missing from partner-pairs.json`);
+  return { id: `sf-${name}`, ...found } as ScryfallCard;
+};
+/** The card as a deck saved before #2011 (2026-09-20) stores it: no keywords. */
+const withoutKeywords = (c: ScryfallCard): ScryfallCard => {
+  const bare: Partial<ScryfallCard> = { ...c };
+  delete bare.keywords;
+  return bare as ScryfallCard;
+};
+
+// A saved commander without `keywords` read as no Partner at all, so a legal
+// Thrasios + Tymna turned into an illegal pair: flagged, and the editor
+// offered a 101st card. The oracle text decides when keywords are absent.
+describe('a card saved without keywords pairs the same', () => {
+  const legal: [string, string][] = [
+    ['Thrasios, Triton Hero', 'Tymna the Weaver'],
+    ['Pir, Imaginative Rascal', 'Toothy, Imaginary Friend'],
+    ['Elmar, Ulvenwald Informant', 'Othelm, Sigardian Outcast'],
+    ['Wilson, Refined Grizzly', 'Raised by Giants'],
+    ['The Tenth Doctor', 'Rose Tyler'],
+    ['Joel, Resolute Survivor', 'Ellie, Vengeful Hunter'],
+  ];
+  it.each(legal)('%s and %s stay legal', (a, b) => {
+    const [x, y] = [fixtureCard(a), fixtureCard(b)];
+    expect(getPartnerType(withoutKeywords(x))).toBe(getPartnerType(x));
+    expect(getPartnerType(withoutKeywords(y))).toBe(getPartnerType(y));
+    expect(areValidPartners(withoutKeywords(x), withoutKeywords(y))).toBe(true);
+    expect(areValidPartners(withoutKeywords(y), x)).toBe(true);
+  });
+
+  it('still refuses what the keywords refuse', () => {
+    const [thrasios, kratos, talrand] = [
+      'Thrasios, Triton Hero',
+      'Kratos, Stoic Father',
+      'Talrand, Sky Summoner',
+    ].map((n) => withoutKeywords(fixtureCard(n)));
+    expect(areValidPartners(thrasios, kratos)).toBe(false);
+    expect(areValidPartners(talrand, thrasios)).toBe(false);
+  });
+});
+
+// A reversible printing is named for both faces ("Okaun, Eye of Chaos //
+// Okaun, Eye of Chaos"), so an exact match against Zndrsplt's "Partner with
+// Okaun, Eye of Chaos" failed. Real cache rows.
+describe('Partner with reads a reversible printing by its front face', () => {
+  const okaun = fixtureCard('Okaun, Eye of Chaos // Okaun, Eye of Chaos');
+  const zndrsplt = fixtureCard('Zndrsplt, Eye of Wisdom');
+  it('pairs the reversible Okaun with Zndrsplt both ways', () => {
+    expect(getPartnerType(okaun)).toBe('partner-with');
+    expect(areValidPartners(zndrsplt, okaun)).toBe(true);
+    expect(areValidPartners(okaun, zndrsplt)).toBe(true);
+  });
+  it('never pairs a card with its own reversible printing', () => {
+    expect(areValidPartners(okaun, { ...okaun, name: 'Okaun, Eye of Chaos' })).toBe(false);
+  });
+});
+
+describe('partnerAbilityLabel', () => {
+  it.each([
+    ['Thrasios, Triton Hero', 'Partner'],
+    ['Pir, Imaginative Rascal', 'Partner with Toothy, Imaginary Friend'],
+    ['Elmar, Ulvenwald Informant', 'Friends forever'],
+    ['Joel, Resolute Survivor', 'Partner (Survivors)'],
+    ['Kratos, Stoic Father', 'Partner (Father & son)'],
+    ['Leonardo, the Balance', 'Partner (Character select)'],
+    ['The King of Grixis', 'Partner (King and Queen)'],
+  ])('names %s as %s', (name, label) => {
+    expect(partnerAbilityLabel(fixtureCard(name))).toBe(label);
   });
 });

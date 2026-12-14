@@ -56,6 +56,19 @@ describe('buildValidationChecklist', () => {
     expect(skipped.checks.some((c) => c.id === 'legal')).toBe(false);
   });
 
+  it('fails card legality on a command zone pair the rules refuse', () => {
+    const r = buildValidationChecklist({
+      cards: legalDeck(),
+      illegalCardNames: [],
+      illegalPair: { partner: 'Tymna the Weaver', commander: 'Talrand, Sky Summoner' },
+    });
+    expect(r.checks.find((c) => c.id === 'legal')).toMatchObject({
+      status: 'fail',
+      detail: "Tymna the Weaver can't be a second commander with Talrand, Sky Summoner",
+    });
+    expect(r.hardFails).toBe(1);
+  });
+
   // E468: the deck checks carry the 60-card formats' sideboard cap as a hard
   // rule, so a 16-card sideboard counts toward "N to fix".
   it('fails the sideboard size over the cap and passes it at the cap', () => {

@@ -27,8 +27,12 @@ interface Args {
    * estimate yet waits up to COMBO_WAIT_MS).
    */
   combosLoading: boolean;
-  /** Numeric mainboard size from the format config (99 for Commander). */
-  mainboardSize: number | undefined;
+  /** The FORMAT's mainboard size (99 for Commander), never less a partner:
+   *  role targets and build-plan matching key off it, as in generation. */
+  formatMainboardSize: number | undefined;
+  /** How many mainboard cards this deck holds when full (deckMainboardSize:
+   *  98 with a partner). Only "is the deck full" reads it. */
+  mainboardTarget: number | undefined;
   /** Whether the deck's format has a commander (gates the whole feature). */
   hasCommander: boolean;
   colorIdentity: string[];
@@ -226,7 +230,9 @@ const EDHREC_MISSING_SUFFIX = '#edhrec-missing';
 function buildSignature(
   deck: Deck,
   comboData: ComboMatchResponse | null,
-  bracketOverride?: 1 | 2 | 3 | 4 | 5 | null
+  bracketOverride: 1 | 2 | 3 | 4 | 5 | null | undefined,
+  formatMainboardSize?: number,
+  mainboardTarget?: number
 ): string {
   const cardNames = deck.cards.map((c) => c.card.name).sort();
   const comboIds = comboData
@@ -241,10 +247,18 @@ function buildSignature(
   // device never clears). Folded into the version segment so the segment
   // count `missesCombos` relies on stays put, and only for formats other
   // than Commander, so no existing Commander deck is forced to recompute.
-  const version =
+  const formatVersion =
     deck.format && deck.format !== 'commander'
       ? `${ANALYSIS_ENGINE_VERSION}@${deck.format}`
       : ANALYSIS_ENGINE_VERSION;
+  // A partner deck is full at 98, not 99 (Bracket Fit's deckFull, the
+  // optimizer's cut), so its saved analysis must recompute once under that
+  // target. Added only when the target differs from the format size, so every
+  // single-commander deck's signature stays exactly what it was.
+  const version =
+    mainboardTarget != null && mainboardTarget !== formatMainboardSize
+      ? `${formatVersion}~${mainboardTarget}`
+      : formatVersion;
   return [
     version,
     deck.commander?.name ?? '',
@@ -297,7 +311,8 @@ export function useCommanderBracketAnalysis(args: Args): {
     deck,
     comboData,
     combosLoading,
-    mainboardSize,
+    formatMainboardSize,
+    mainboardTarget,
     hasCommander,
     colorIdentity,
     updateDeck,
@@ -309,7 +324,7 @@ export function useCommanderBracketAnalysis(args: Args): {
     gapFitRef.current = gapFit;
   });
 
-  const enabled = Boolean(deck && hasCommander && deck.commander && mainboardSize != null);
+  const enabled = Boolean(deck && hasCommander && deck.commander && formatMainboardSize != null);
 
   // The bracket the plan aims at: the user's override, else the one the deck
   // was built for (the same rule Coach uses), so a deck built for bracket 2
@@ -321,8 +336,11 @@ export function useCommanderBracketAnalysis(args: Args): {
   }, [generationContext, bracketOverride]);
 
   const signature = useMemo(
-    () => (deck && enabled ? buildSignature(deck, comboData, targetBracketKey) : ''),
-    [deck, comboData, enabled, targetBracketKey]
+    () =>
+      deck && enabled
+        ? buildSignature(deck, comboData, targetBracketKey, formatMainboardSize, mainboardTarget)
+        : '',
+    [deck, comboData, enabled, targetBracketKey, formatMainboardSize, mainboardTarget]
   );
 
   const persistedSignature = deck?.gradeBracketSignature;
@@ -392,7 +410,7 @@ export function useCommanderBracketAnalysis(args: Args): {
   }, []);
 
   useEffect(() => {
-    if (!enabled || !deck || mainboardSize == null || !deck.commander) {
+    if (!enabled || !deck || formatMainboardSize == null || !deck.commander) {
       // Drop a result still in flight: the deck lost its commander or moved
       // to a format without one, and a late write would put a bracket back
       // on a deck the format switch just cleared.
@@ -438,7 +456,8 @@ export function useCommanderBracketAnalysis(args: Args): {
             commander,
             partnerCommander,
             cards,
-            deckSize: mainboardSize,
+            deckSize: formatMainboardSize,
+            mainboardTarget: mainboardTarget ?? formatMainboardSize,
             colorIdentity,
             mtgFormat: deck.format,
             detectedCombos,

@@ -86,6 +86,24 @@ describe('analyzeDeck — composition', () => {
     expect(result.sizeDelta).toBe(-49);
   });
 
+  it('counts a partner deck against 98, the command zone holding two', async () => {
+    const { analyzeDeck } = await loadDeckAnalysis();
+    const partner = (name: string) =>
+      makeCard({ name, keywords: ['Partner'], oracle_text: 'Partner' });
+    const cards = Array.from({ length: 98 }, () => slot(makeCard()));
+    const result = analyzeDeck(
+      {
+        format: 'commander',
+        commander: partner('Thrasios, Triton Hero'),
+        partnerCommander: partner('Tymna the Weaver'),
+        mainboard: cards,
+      },
+      false
+    );
+    expect(result.expectedSize).toBe(98);
+    expect(result.sizeDelta).toBe(0);
+  });
+
   it('buckets type lines including front-face split cards', async () => {
     const { analyzeDeck } = await loadDeckAnalysis();
     const cards = [

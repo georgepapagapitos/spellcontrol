@@ -8,11 +8,6 @@ import type { KnownFailures } from '../deckGenerator.matrixSupport.test-matrix';
 
 /** Why each finding class fires on this universe: the first pattern a key matches. */
 const WHY: Array<[RegExp, string]> = [
-  // Product defect, being fixed in a separate PR (lib/deck/deck-validation.ts).
-  [
-    /^app-gate: .* cards? short of the /,
-    'the save gate sizes a partner pair as one commander (deck-validation.ts validateGeneratedDeckUnderSize), so it refuses the 98-card pair deck',
-  ],
   // Product defect: locks and build-around seeds are seated as must-includes
   // with no format legality check.
   [
@@ -39,27 +34,8 @@ const WHY: Array<[RegExp, string]> = [
 
 const PINNED: Array<[string, string[]]> = [
   [
-    'colorless collection=exclude bracket=2 budget=100 gc=none rarity=uncommon salt=3 combos=3 brew=0 tempo=midrange lands=max arena=on locks=3 buildAround=12 partner=pair themes=1 permanents=on banList=preset',
-    ["app-gate: Couldn't build a legal deck. Commander: N card short of the Commander size (N)."],
-  ],
-  [
     'brawl collection=prefer ignoreOwned=rarity bracket=5 budget=0 gc=0 rarity=common salt=0 combos=0 tempo=balanced lands=max bans=withBasic locks=3 partner=pair themes=1 budgetOption=expensive permanents=on banList=preset search=on',
-    [
-      "app-gate: Couldn't build a legal deck. Brawl: N card short of the Brawl size (N).",
-      'banned: Forest is banned (Nx in deck)',
-    ],
-  ],
-  [
-    'simic collection=prefer ignoreOwned=rarity bracket=1 rarity=common salt=3 brew=0 arena=on tiny=on must=some locks=3 buildAround=12 mana=on partner=pair budgetOption=expensive search=on',
-    ["app-gate: Couldn't build a legal deck. Commander: N card short of the Commander size (N)."],
-  ],
-  [
-    'colorless brawl collection=full ignoreOwned=budget bracket=1 budget=25 price=1 gc=0 rarity=rare combos=2 lands=max tiny=on bans=withBasic locks=3 buildAround=12 partner=pair themes=1 budgetOption=budget permanents=on temp=some banList=preset',
-    ["app-gate: Couldn't build a legal deck. Brawl: N card short of the Brawl size (N)."],
-  ],
-  [
-    'collection=full ignoreOwned=budget bracket=5 gc=0 salt=0 combos=3 brew=0 tempo=late-game arena=on tiny=on locks=3 buildAround=12 partner=pair themes=1 permanents=on temp=some banList=preset search=on',
-    ["app-gate: Couldn't build a legal deck. Commander: N card short of the Commander size (N)."],
+    ['banned: Forest is banned (Nx in deck)'],
   ],
   [
     'simic collection=partial ignoreOwned=budget bracket=3 budget=100 gc=1 salt=3 brew=0 tempo=late-game lands=max bans=withBasic buildAround=12 mana=on themes=1 permanents=on banList=preset',
@@ -73,10 +49,6 @@ const PINNED: Array<[string, string[]]> = [
     ],
   ],
   [
-    'simic collection=full ignoreOwned=rarity bracket=4 price=1 gc=1 rarity=rare salt=1 brew=0 tempo=aggressive-early lands=min arena=on locks=3 buildAround=12 mana=on partner=pair budgetOption=budget search=on',
-    ["app-gate: Couldn't build a legal deck. Commander: N card short of the Commander size (N)."],
-  ],
-  [
     'brawl collection=full ignoreOwned=rarity bracket=4 budget=25 price=5 gc=1 rarity=common salt=1 combos=3 brew=1 tempo=aggressive-early tiny=on must=some bans=withBasic themes=2 permanents=on temp=some',
     ['banned: Forest is banned (Nx in deck)'],
   ],
@@ -86,25 +58,11 @@ const PINNED: Array<[string, string[]]> = [
   ],
   [
     'simic collection=partial ignoreOwned=rarity bracket=5 budget=0 price=5 gc=none rarity=uncommon salt=3 combos=2 tempo=fast-tempo lands=min arena=on tiny=on must=some bans=withBasic locks=3 buildAround=12 partner=pair themes=2 permanents=on search=on',
-    [
-      "app-gate: Couldn't build a legal deck. Commander: N card short of the Commander size (N).",
-      'banned: Forest is banned (Nx in deck)',
-    ],
-  ],
-  [
-    'colorless brawl collection=available ignoreOwned=rarity bracket=5 budget=100 price=5 gc=0 rarity=rare salt=1 combos=0 brew=0 tempo=midrange lands=max arena=on tiny=on bans=withBasic buildAround=1 partner=pair themes=1 budgetOption=expensive permanents=on banList=preset search=on',
-    ["app-gate: Couldn't build a legal deck. Brawl: N card short of the Brawl size (N)."],
+    ['banned: Forest is banned (Nx in deck)'],
   ],
   [
     'simic paupercommander collection=partial bracket=4 budget=100 price=5 gc=0 rarity=common combos=0 brew=1 tempo=midrange tiny=on must=some bans=withBasic locks=3 mana=on partner=pair search=on',
-    [
-      "app-gate: Couldn't build a legal deck. Pauper Commander: N card short of the Pauper Commander size (N).",
-      'banned: Forest is banned (Nx in deck)',
-    ],
-  ],
-  [
-    'simic collection=prefer ignoreOwned=rarity bracket=3 budget=25 price=1 rarity=rare salt=3 combos=3 brew=0.75 tempo=midrange tiny=on buildAround=12 mana=on partner=pair budgetOption=expensive temp=some banList=preset search=on',
-    ["app-gate: Couldn't build a legal deck. Commander: N card short of the Commander size (N)."],
+    ['banned: Forest is banned (Nx in deck)'],
   ],
   [
     'simic paupercommander collection=available ignoreOwned=budget bracket=2 budget=100 gc=0 rarity=common salt=1 combos=0 brew=1 tempo=fast-tempo lands=min arena=on must=some bans=withBasic locks=3 mana=on budgetOption=expensive',
@@ -115,14 +73,7 @@ const PINNED: Array<[string, string[]]> = [
   ],
   [
     'collection=partial ignoreOwned=rarity bracket=3 combos=2 brew=0.75 lands=min arena=on tiny=on bans=withBasic locks=3 partner=pair budgetOption=budget temp=some banList=preset',
-    [
-      "app-gate: Couldn't build a legal deck. Commander: N card short of the Commander size (N).",
-      'banned: Forest is banned (Nx in deck)',
-    ],
-  ],
-  [
-    'fuzz(seed 20261213): colorless collection=full bracket=5 rarity=common salt=1 combos=2 brew=0.75 tempo=late-game lands=max bans=withBasic buildAround=12 mana=on partner=pair budgetOption=budget temp=some',
-    ["app-gate: Couldn't build a legal deck. Commander: N card short of the Commander size (N)."],
+    ['banned: Forest is banned (Nx in deck)'],
   ],
   [
     'paupercommander collection=partial ignoreOwned=rarity bracket=2 budget=25 price=5 gc=0 salt=0 combos=0 brew=0 lands=max tiny=on bans=withBasic buildAround=12 mana=on budgetOption=budget permanents=on temp=some banList=preset search=on',
@@ -133,31 +84,19 @@ const PINNED: Array<[string, string[]]> = [
   ],
   [
     'brawl collection=exclude bracket=3 price=5 gc=0 rarity=rare salt=1 brew=0.75 tempo=fast-tempo arena=on bans=withBasic buildAround=12 partner=pair themes=1 budgetOption=expensive permanents=on temp=some banList=preset search=on',
-    [
-      "app-gate: Couldn't build a legal deck. Brawl: N card short of the Brawl size (N).",
-      'banned: Forest is banned (Nx in deck)',
-    ],
+    ['banned: Forest is banned (Nx in deck)'],
   ],
   [
     'simic paupercommander collection=exclude budget=25 price=5 gc=1 rarity=rare salt=3 combos=0 brew=1 tempo=late-game lands=min arena=on bans=withBasic partner=pair themes=1 budgetOption=expensive banList=preset search=on',
-    [
-      "app-gate: Couldn't build a legal deck. Pauper Commander: N card short of the Pauper Commander size (N).",
-      'banned: Forest is banned (Nx in deck)',
-    ],
+    ['banned: Forest is banned (Nx in deck)'],
   ],
   [
     'collection=full ignoreOwned=rarity price=5 rarity=common salt=3 combos=0 brew=0 tempo=fast-tempo lands=max arena=on bans=withBasic buildAround=1 mana=on partner=pair permanents=on banList=preset search=on',
-    [
-      "app-gate: Couldn't build a legal deck. Commander: N card short of the Commander size (N).",
-      'banned: Forest is banned (Nx in deck)',
-    ],
+    ['banned: Forest is banned (Nx in deck)'],
   ],
   [
     'simic brawl collection=full ignoreOwned=budget budget=100 gc=1 rarity=uncommon salt=1 combos=0 brew=1 tempo=midrange arena=on tiny=on must=some bans=withBasic buildAround=12 partner=pair budgetOption=expensive',
-    [
-      "app-gate: Couldn't build a legal deck. Brawl: N card short of the Brawl size (N).",
-      'banned: Forest is banned (Nx in deck)',
-    ],
+    ['banned: Forest is banned (Nx in deck)'],
   ],
   [
     'fuzz(seed 20261213): brawl collection=exclude price=5 gc=none salt=3 combos=0 brew=1 tempo=balanced arena=on must=some bans=withBasic locks=3 partner=pair budgetOption=budget permanents=on banList=preset',
@@ -173,10 +112,6 @@ const PINNED: Array<[string, string[]]> = [
   [
     'paupercommander collection=exclude bracket=1 budget=0 price=1 gc=none rarity=uncommon salt=0 combos=3 tiny=on bans=withBasic locks=3 themes=1 budgetOption=budget temp=some banList=preset search=on',
     ['banned: Forest is banned (Nx in deck)'],
-  ],
-  [
-    'colorless collection=available ignoreOwned=rarity budget=25 gc=none brew=0.75 tempo=late-game lands=max arena=on must=some bans=withBasic locks=3 buildAround=12 partner=pair themes=2 budgetOption=expensive banList=preset search=on',
-    ["app-gate: Couldn't build a legal deck. Commander: N card short of the Commander size (N)."],
   ],
   [
     'simic price=1 gc=0 rarity=common salt=0 combos=3 tempo=midrange lands=min arena=on tiny=on must=some bans=withBasic locks=3 buildAround=12 mana=on themes=2 budgetOption=budget temp=some banList=preset search=on',
@@ -196,18 +131,8 @@ const PINNED: Array<[string, string[]]> = [
   [
     'fuzz(seed 20261213): simic brawl bracket=4 budget=25 combos=0 brew=1 tempo=aggressive-early lands=min arena=on tiny=on locks=3 buildAround=12 mana=on partner=pair budgetOption=expensive temp=some banList=preset search=on',
     [
-      "app-gate: Couldn't build a legal deck. Relic_20: Not legal in Brawl. (+N more)",
+      "app-gate: Couldn't build a legal deck. Relic_20: Not legal in Brawl.",
       'legality: Relic_20 is brawl=not_legal (forced pick, undisclosed)',
-    ],
-  ],
-  [
-    'colorless brawl collection=prefer ignoreOwned=rarity bracket=2 price=5 gc=none rarity=uncommon combos=2 brew=1 tempo=aggressive-early lands=min must=some bans=withBasic locks=3 buildAround=12 partner=pair budgetOption=expensive',
-    ["app-gate: Couldn't build a legal deck. Brawl: N card short of the Brawl size (N)."],
-  ],
-  [
-    'simic paupercommander bracket=2 price=5 gc=1 rarity=uncommon salt=0 combos=2 tempo=aggressive-early lands=min arena=on tiny=on must=some locks=3 mana=on partner=pair themes=2',
-    [
-      "app-gate: Couldn't build a legal deck. Pauper Commander: N card short of the Pauper Commander size (N).",
     ],
   ],
   [
@@ -215,40 +140,16 @@ const PINNED: Array<[string, string[]]> = [
     ['banned: Forest is banned (Nx in deck)'],
   ],
   [
-    'fuzz(seed 20261213): colorless paupercommander bracket=3 budget=0 price=1 salt=0 combos=3 brew=0 tempo=late-game lands=min must=some bans=withBasic partner=pair budgetOption=expensive temp=some banList=preset',
-    [
-      "app-gate: Couldn't build a legal deck. Pauper Commander: N card short of the Pauper Commander size (N).",
-    ],
-  ],
-  [
     'simic paupercommander budget=100 price=5 gc=none rarity=rare salt=1 combos=2 brew=0.75 bans=withBasic buildAround=1 partner=pair themes=2 permanents=on banList=preset search=on',
-    [
-      "app-gate: Couldn't build a legal deck. Pauper Commander: N card short of the Pauper Commander size (N).",
-      'banned: Forest is banned (Nx in deck)',
-    ],
-  ],
-  [
-    'simic brawl collection=available bracket=3 price=1 gc=0 rarity=common salt=0 combos=2 tempo=late-game tiny=on locks=3 buildAround=1 mana=on partner=pair temp=some search=on',
-    ["app-gate: Couldn't build a legal deck. Brawl: N card short of the Brawl size (N)."],
+    ['banned: Forest is banned (Nx in deck)'],
   ],
   [
     'simic collection=prefer bracket=1 budget=100 price=1 gc=1 salt=1 combos=0 brew=1 tempo=balanced lands=max tiny=on bans=withBasic themes=1 search=on',
     ['banned: Forest is banned (Nx in deck)'],
   ],
   [
-    'colorless bracket=4 budget=100 price=1 salt=3 tempo=fast-tempo tiny=on must=some partner=pair themes=1 budgetOption=budget permanents=on temp=some banList=preset',
-    ["app-gate: Couldn't build a legal deck. Commander: N card short of the Commander size (N)."],
-  ],
-  [
-    'simic paupercommander collection=exclude bracket=5 budget=25 price=5 gc=0 rarity=common salt=0 combos=0 brew=0.75 tempo=aggressive-early lands=max tiny=on locks=3 mana=on partner=pair budgetOption=budget permanents=on temp=some search=on',
-    [
-      "app-gate: Couldn't build a legal deck. Pauper Commander: N card short of the Pauper Commander size (N).",
-    ],
-  ],
-  [
     'simic paupercommander collection=available ignoreOwned=budget bracket=3 price=1 gc=0 rarity=uncommon salt=1 combos=2 brew=0 tempo=balanced tiny=on bans=withBasic locks=3 partner=pair budgetOption=expensive banList=preset search=on',
     [
-      "app-gate: Couldn't build a legal deck. Pauper Commander: N card short of the Pauper Commander size (N).",
       'banned: Forest is banned (Nx in deck)',
       'game-changers: N Game Changers > limit N: Creature_1',
     ],
