@@ -499,6 +499,10 @@ export interface BuildReport extends TargetMissFields {
    *  seating one past a cap the user set is never silent). Undefined when no
    *  seated must-include broke either cap. */
   mustIncludeOverrideNote?: string;
+  /** E1148: a forced pick (lock, must-include, build-around card) seated though
+   *  not legal yet, only because its set hasn't released, with the date it
+   *  comes out. Undefined when no forced pick is a preview. */
+  forcedPreviewNote?: string;
   /** Disclosure when a combo-completion candidate (Combo Integrity Audit / combo floor)
    *  was skipped for the deck budget. Undefined when no budget is set or none was skipped. */
   budgetNote?: string;
@@ -809,6 +813,7 @@ export interface GeneratedDeck extends TargetMissFields {
   priceCapLeftOutNote?: string; // E1032: staples left out because they cost more than the max card price
   mustIncludeSkippedNote?: string; // e.g. a forced pick was off-color / over a cap / not on Arena and couldn't be seated
   mustIncludeOverrideNote?: string; // e.g. a forced pick was seated over the game-changer limit or max card price
+  forcedPreviewNote?: string; // E1148: a forced pick kept though its set isn't out yet, with the date
   budgetNote?: string; // e.g. a combo upgrade was skipped to honor the budget cap
   roleCapOverflowNote?: string; // e.g. N cards kept over their role target to finish the deck (thin type pool)
   printingPriceNote?: string; // E1011: cards priced from another printing because the filtered one has no price

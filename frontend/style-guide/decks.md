@@ -574,6 +574,17 @@ named button, and each holds exactly one kind of thing:
   "Locked" badge bottom-start. Cutting a locked card or moving it out of the
   mainboard releases the lock for good; it never comes back on its own. The
   generator page's Must-include hint counts the locked cards it will keep.
+- **A forced card the build can't keep is named where the player chose it**
+  (E1148). The skip note gives one sentence per place, in this order, each card
+  with its reason: "Couldn't keep 1 locked card.", "Couldn't build around 2
+  cards.", "Couldn't keep 1 card from your deck." (Coach's fill, Re-check
+  lands), "Couldn't include 1 of your must-include cards." (typed, an include
+  list, or an edit kept on regenerate), then "Sol Ring: not legal in Pauper
+  Commander." or "Mana Crypt: banned in Commander.". A card the format doesn't
+  allow is never seated, since the deck page would refuse the deck. A forced
+  preview the deck page reads as legal (Commander, its set not out yet) is
+  kept, and the report says so once: "Abyssal Lotus isn't out until Feb 5,
+  2027; it's in the deck anyway."
 - **Another take rebuilds at the same settings with different flexible picks**
   (E1116). Generation is deterministic, so a plain Regenerate gives the same
   deck back. The regenerate page carries an "Another take" switch

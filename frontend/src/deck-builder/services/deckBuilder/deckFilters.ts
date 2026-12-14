@@ -10,6 +10,8 @@ import {
 import { fitsColorIdentity as fitsColorIdentitySet } from '@/lib/deck/deck-validation';
 import { cardManaValue } from './deckStats';
 import { isPreviewOnlyIllegal } from '@/lib/deck/card-release';
+import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
+import type { DeckFormat } from '@/deck-builder/types';
 
 // The generator's identity gate: the card's color identity fits within the
 // deck's, AND the card does something in that identity (isDeadInIdentity).
@@ -272,18 +274,36 @@ const FORMAT_LEGALITY_KEY: Record<string, string> = {
   brawl: 'brawl',
 };
 
+/** The Scryfall legalities key a generation's `mtgFormat` reads. */
+export function formatLegalityKey(mtgFormat: string | undefined): string {
+  return (mtgFormat && FORMAT_LEGALITY_KEY[mtgFormat]) || 'commander';
+}
+
 // `allowPreview`: the deck's commander is itself a preview (GenerationConfig
 // .allowPreviewCards), so the set's other previewed cards, not legal only
 // because they haven't released, may join it. Off for a released commander,
-// whose deck never takes a card nobody can buy yet.
+// whose deck never takes a card nobody can buy yet. A card with no legality
+// data reads as not legal here: a candidate needs a known yes. A forced pick
+// with none is honored instead (deckGenerator.ts, the must-include intake).
 export function notLegalForFormat(
   card: ScryfallCard,
   mtgFormat: string | undefined,
   allowPreview = false
 ): boolean {
-  const key = (mtgFormat && FORMAT_LEGALITY_KEY[mtgFormat]) || 'commander';
-  if (card.legalities[key] === 'legal') return false;
+  const key = formatLegalityKey(mtgFormat);
+  if (card.legalities?.[key] === 'legal') return false;
   return !(allowPreview && isPreviewOnlyIllegal(card, key));
+}
+
+/**
+ * Why a forced pick that fails {@link notLegalForFormat} was left out, for the
+ * build report's skip note ("Sol Ring: not legal in Pauper Commander.").
+ * Scryfall's `banned` reads as banned; anything else as not legal.
+ */
+export function formatIllegalReason(card: ScryfallCard, mtgFormat: string | undefined): string {
+  const key = formatLegalityKey(mtgFormat);
+  const label = DECK_FORMAT_CONFIGS[key as DeckFormat]?.label ?? 'Commander';
+  return card.legalities?.[key] === 'banned' ? `banned in ${label}` : `not legal in ${label}`;
 }
 
 // Config shape every user hard-cap check needs. Structurally matches

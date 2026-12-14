@@ -211,6 +211,7 @@ export function assembleBuildReport(input: {
     report.mustIncludeSkippedNote = generated.mustIncludeSkippedNote;
   if (generated.mustIncludeOverrideNote)
     report.mustIncludeOverrideNote = generated.mustIncludeOverrideNote;
+  if (generated.forcedPreviewNote) report.forcedPreviewNote = generated.forcedPreviewNote;
   if (generated.budgetNote) report.budgetNote = generated.budgetNote;
   if (generated.roleCapOverflowNote) report.roleCapOverflowNote = generated.roleCapOverflowNote;
   if (generated.priceSanityNote) report.priceSanityNote = generated.priceSanityNote;

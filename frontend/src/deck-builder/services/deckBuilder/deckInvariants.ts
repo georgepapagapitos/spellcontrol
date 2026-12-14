@@ -403,8 +403,8 @@ export function checkDeckInvariants(
     }
   }
 
-  // 5. legality by format. A forced user pick is honored, but only when the
-  // deck says so; otherwise it is a silent illegal card like any other.
+  // 5. legality by format. Every seated card, forced or not: the generator
+  // leaves out a forced pick the format doesn't allow (E1148).
   const legalityKey = LEGALITY_KEY[cz.mtgFormat ?? 'commander'] ?? 'commander';
   // A previewed commander's deck may hold its set's previews (allowPreviewCards):
   // SOFT, since the deck's own preview note says the set isn't out yet.
@@ -421,9 +421,23 @@ export function checkDeckInvariants(
       add('SOFT', 'legality', `${card.name} has no ${legalityKey} legality on record`);
       continue;
     }
+    // A player's forced pick that is a preview is kept (E1148): SOFT when the
+    // deck says when its set comes out, HARD when it doesn't.
+    if (isUserForced(card) && isPreviewOnlyIllegal(card, legalityKey, ctx.now)) {
+      const told = noteNames(deck.forcedPreviewNote, card);
+      add(
+        told ? 'SOFT' : 'HARD',
+        'legality',
+        `${card.name} is a preview (forced pick, ${told ? 'disclosed' : 'undisclosed'})`
+      );
+      continue;
+    }
+    // HARD either way: a forced pick the format doesn't allow is left out and
+    // named in the skip note (E1148), never seated, since the app's gate would
+    // refuse the deck. Seated AND named is a report that contradicts the deck.
     const disclosed = isUserForced(card) && noteNames(notes, card);
     add(
-      disclosed ? 'SOFT' : 'HARD',
+      'HARD',
       'legality',
       `${card.name} is ${legalityKey}=${status}` +
         (isUserForced(card)

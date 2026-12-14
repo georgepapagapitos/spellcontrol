@@ -72,7 +72,6 @@ import {
   isOwnedRarityExempt,
   notOnArena,
   exceedsCmcCap,
-  notPauperCommanderLegal,
   notLegalForFormat,
   violatesUserCaps,
   userCapsWithoutPrice,
@@ -180,6 +179,7 @@ import { gapAnalysisPhase } from './deckGeneration/phaseGapAnalysis';
 import { liftPicksPhase } from './deckGeneration/phaseLiftPicks';
 import { collectEarlyLiftSeeds, ensureLiftPools, getLiftIndex } from './deckGeneration/liftPools';
 import * as buildAround from './deckGeneration/buildAround';
+import * as forcedPicks from './deckGeneration/forcedPicks';
 import * as anotherTake from './deckGeneration/anotherTake';
 import { deckScorePhase } from './deckGeneration/phaseDeckScore';
 import { cardRelevancyPhase } from './deckGeneration/phaseCardRelevancy';
@@ -1311,12 +1311,13 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   // candidate was scored and when its swap actually executes) — see
   // buildComboAuditBracketBlockNote below.
   let comboAuditBracketBlockCount = 0;
-  // Explicit user/deck must-includes that intake couldn't seat (off-color,
-  // over the rarity/CMC cap, not on Arena, or unresolvable) — surfaced in the
-  // build report so a forced pick never vanishes silently. Combo-sourced
-  // picks are excluded: their skips are by design (owned-only / PDH legality).
+  // Explicit user/deck must-includes that intake couldn't seat (off-color, not
+  // legal in the format, capped, not on Arena, or unresolvable) — surfaced in
+  // the build report so a forced pick never vanishes silently. Combo-sourced
+  // picks are excluded: their skips are by design (owned-only, legality).
   const skippedMustIncludes: { name: string; reason: string }[] = [];
-  let mustIncludeSkippedNote: string | undefined;
+  // E1148: forced previews seated (their set isn't out yet), with the date.
+  const seatedForcedPreviews: ScryfallCard[] = [];
   // Explicit must-includes seated OVER the game-changer limit or max card
   // price — must-includes are forced (never dropped for these two reasons),
   // but seating one silently past a limit the user set is its own gap
@@ -1445,15 +1446,15 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
         continue;
       }
 
-      // PDH: combo-sourced must-includes are gated on the 99s legality
-      // (the combo dataset is Commander-scoped). USER must-includes stay
-      // ungated — an explicit pick is honored and flagged by validation.
-      if (
-        state.cfg.mtgFormat === 'paupercommander' &&
-        mustIncludeSources.get(name) === 'combo' &&
-        notPauperCommanderLegal(card)
-      ) {
-        logger.debug(`[DeckGen] Must-include combo card "${name}" skipped (not PDH-legal)`);
+      // Format legality (E1148, rule in forcedPicks.ts): a forced card the
+      // format doesn't allow is never seated, since the app's gate would refuse
+      // the deck. A player's pick is named in the skip note, a combo-sourced
+      // one skips silently; a player's preview is kept and disclosed.
+      const legality = forcedPicks.legality(card, state.cfg, mustIncludeSources.get(name));
+      if (legality === 'preview') seatedForcedPreviews.push(card);
+      else if (legality !== 'legal') {
+        logger.debug(`[DeckGen] Must-include card "${name}" skipped (not legal in the format)`);
+        noteSkip(name, legality.reason);
         continue;
       }
 
@@ -1575,15 +1576,13 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   }
 
   // Disclosure: any explicit must-include intake couldn't seat. Named with the
-  // reason so a forced pick that gets dropped (off-color, capped, not on Arena,
-  // unresolvable) is never silent — see BuildReportPanel.
-  if (skippedMustIncludes.length > 0) {
-    const headline = `Couldn't include ${skippedMustIncludes.length} of your must-include ${
-      skippedMustIncludes.length === 1 ? 'card' : 'cards'
-    }.`;
-    const perCard = skippedMustIncludes.map((s) => `${s.name}: ${s.reason}.`).join(' ');
-    mustIncludeSkippedNote = `${headline} ${perCard}`;
-  }
+  // reason so a forced pick that gets dropped (off-color, not legal in the
+  // format, capped, not on Arena, unresolvable) is never silent, one headline
+  // per place the player chose it (forcedPicks.ts) — see BuildReportPanel.
+  const mustIncludeSkippedNote = forcedPicks.skippedNote(
+    skippedMustIncludes,
+    forcedPicks.sourcesOf(customization, context.optimizeDeckCards)
+  );
 
   // Disclosure: an explicit must-include seated OVER the game-changer limit
   // or max card price (forced picks are never dropped for either). Kept
@@ -5035,6 +5034,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     priceCapLeftOutNote,
     mustIncludeSkippedNote,
     mustIncludeOverrideNote,
+    forcedPreviewNote: forcedPicks.previewNote(seatedForcedPreviews),
     budgetNote,
     roleCapOverflowNote,
     roleDeficitNotes,
