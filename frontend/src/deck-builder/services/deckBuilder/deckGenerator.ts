@@ -136,7 +136,7 @@ import { sameType } from '@/lib/coach/card-matching';
 import { resolveOwnedCards } from './ownedCardResolution';
 import { pageInclusionOf, weakestFirst, shareKeeper, seatsAsNonbo } from './ownedShareEviction';
 import { ownedShareHeld } from './deckGeneration/ownedShareHeld';
-import { withNonbasicShortfall } from './deckGeneration/nonbasicShortfallNote';
+import { deckLandPriceFacts, withNonbasicShortfall } from './deckGeneration/nonbasicShortfallNote';
 import { computeTargetMisses, poolExhaustionCause } from './targetMisses';
 import {
   buildUnownedLeftOutNote,
@@ -4322,6 +4322,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       deckBudget,
       getBasicLand: async (name) =>
         getCachedCard(name, arenaOnly) ?? (await getCardByName(name, arenaOnly).catch(() => null)),
+      landSpares, // E1147: the land stage's cheaper nonbasic
       // E79 round 4: the standard pool's leftover tail skews expensive (it's
       // what generation already picked FROM), so merge in the commander's
       // real EDHREC budget-deck pool for cheaper same-role alternatives.
@@ -4659,13 +4660,22 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     const p = getCardPrice(c, currency);
     budgetSpend += p ? parseFloat(p) || 0 : 0;
   }
+  // E1147: a budget clause holds only when no fitting land left out still fits.
+  const landFacts = deckLandPriceFacts(state, {
+    lands: categories.lands,
+    spares: landSpares,
+    currency,
+    ignoreOwnedBudget,
+    isSaltBlocked,
+    budgetTracker,
+  });
   landCountNote = withNonbasicShortfall(
     landCountNote,
     categories.lands,
     effectiveNonBasicLandCount,
     customization,
     constrainsToCollection(collectionStrategy) && !!context.collectionNames,
-    { repairs: coherenceRepairs, spend: budgetSpend }
+    { repairs: coherenceRepairs, spend: budgetSpend, facts: landFacts, currency }
   );
 
   // Budget honesty: recompute the real final total over the FINAL deck (post
@@ -5071,7 +5081,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   const targetMisses = computeTargetMisses(
     generated,
     { ...context, askedForNames },
-    { effectiveNonBasicLandCount, budgetResidualReason }
+    { effectiveNonBasicLandCount, budgetResidualReason, landFacts }
   );
   if (targetMisses.length > 0) generated.targetMisses = targetMisses;
   return generated;

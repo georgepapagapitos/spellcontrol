@@ -1,7 +1,8 @@
 import { logger } from '@/lib/util/logger';
 import { evictionKeeper } from './evictionKeeper';
 import { isTake, takeCandidate, takeCandidatePool, takeCutOrder } from './takeBudgetOrder';
-import { MAX_LAND_CUTS, runLandStage } from './budgetLandStage';
+import { MAX_LAND_CUTS, runLandStage, type LandStageResult } from './budgetLandStage';
+import { budgetResidualReason } from './budgetResidualNote';
 import { budgetTrades, budgetTradeLoss, pickTrade, stapleTarget } from './budgetTradeLoss';
 import type {
   CoherenceRepair,
@@ -229,8 +230,11 @@ export interface BudgetConvergeContext {
    *  attempted (e.g. tests that don't care, or a null-deckBudget path where
    *  this phase never runs at all). */
   /** Resolves a basic land by name for the land stage (E1044); mirrors
-   *  phaseCoherenceRepair's DI. Omitted, the land stage never runs. */
+   *  phaseCoherenceRepair's DI. Omitted, the land stage cuts only to a spare. */
   getBasicLand?: (name: string) => Promise<ScryfallCard | null>;
+  /** E1147: the fixing nonbasics the land pass cleared but did not seat, best
+   *  first (generateLands' spares): the land stage's cheaper nonbasic. */
+  landSpares?: readonly ScryfallCard[];
   fetchBudgetPool?: () => Promise<{
     pool: EDHRECCard[];
     scryfallMap: Map<string, ScryfallCard>;
@@ -900,10 +904,11 @@ export async function applyBudgetConvergence(
     runRounds(valueCuttable(true), 'value');
   }
 
-  // Stage 5 (E1044): still over once every spell swap is spent, a land that
-  // only fixes mana leaves for a basic (budgetLandStage.ts).
-  if (ctx.lastResort && exceedsBudget(total, ctx.deckBudget) && ctx.getBasicLand) {
-    const lands = await runLandStage(state, ctx, {
+  // Stage 5 (E1044): still over once every spell swap is spent, a nonbasic land
+  // leaves for a cheaper one (budgetLandStage.ts), in the last resort only.
+  let lands: LandStageResult | undefined;
+  if (ctx.lastResort && spent.lands < MAX_LAND_CUTS && exceedsBudget(total, ctx.deckBudget)) {
+    lands = await runLandStage(state, ctx, {
       total,
       minSavings: VALUE_CUT_MIN_SAVINGS,
       maxCuts: MAX_LAND_CUTS - spent.lands,
@@ -932,24 +937,44 @@ export async function applyBudgetConvergence(
     return { applied, finalTotal, repairs };
   }
 
-  // Still over — say why, worded so it's equally honest whether 0 or N swaps
-  // ran (never implies a partial job or an exhaustive search that didn't
-  // happen). By this point BOTH stages have run, so "protected" here means
-  // HARD only (soft protections already got their chance in stage 2) — if
-  // every remaining priced card is hard-protected, that's the reason;
-  // otherwise some cards (soft or never-protected) simply had no legal
-  // cheaper alternative (a thin pool, or every candidate blocked by a hard
-  // gate) — including the 0-swap case, since findReplacement really did
-  // search every cuttable card in both stages.
-  const remainingUnprotectedPriced = nonLands().filter((c) => {
-    if (isHardProtected(c)) return false;
-    const p = parsePrice(getCardPrice(c, ctx.currency));
-    return p != null && p > 0;
+  // Still over: say what stopped the swaps (budgetResidualNote.ts). "Protected"
+  // here means HARD only; soft protections already had their chance.
+  const priceIn = (c: ScryfallCard) => parsePrice(getCardPrice(c, ctx.currency));
+  const remainingUnprotectedPriced = nonLands().filter(
+    (c) => !isHardProtected(c) && (priceIn(c) ?? 0) > 0
+  );
+  // E1147: a thin pool says so. The cheapest spell on the page not in the deck,
+  // against each card left.
+  const seatedNow = new Set(
+    Object.values(state.categories)
+      .flat()
+      .map((c) => c.name)
+  );
+  const pagePrices = pool
+    .map((c) => scryfallCardMap.get(c.name))
+    .filter(
+      (sc): sc is ScryfallCard => !!sc && !seatedNow.has(sc.name) && !state.bannedCards.has(sc.name)
+    )
+    .filter((sc) => !getFrontFaceTypeLine(sc).includes('Land'))
+    .map(priceIn)
+    .filter((p): p is number => p != null);
+  const cheapestOnPage = pagePrices.length > 0 ? Math.min(...pagePrices) : Infinity;
+  const baseResidualReason = budgetResidualReason({
+    currency: ctx.currency,
+    floor: ctx.lastResort ? VALUE_CUT_MIN_SAVINGS : MIN_SAVINGS,
+    landsLeft: lands?.left ?? [],
+    limitsReached: [
+      spent.swaps >= MAX_BUDGET_SWAPS && `${MAX_BUDGET_SWAPS} same-role swaps`,
+      spent.value >= MAX_VALUE_CUTS && `${MAX_VALUE_CUTS} value cuts`,
+      ctx.lastResort && spent.lands >= MAX_LAND_CUTS && `${MAX_LAND_CUTS} land swaps`,
+    ].filter((x): x is string => !!x),
+    allProtected: remainingUnprotectedPriced.length === 0 && !lands?.sawCheaper,
+    sawCheaper:
+      !!lands?.sawCheaper ||
+      remainingUnprotectedPriced.some((c) => (priceIn(c) ?? 0) > cheapestOnPage),
+    held: lands?.held,
+    overage: finalTotal - ctx.deckBudget,
   });
-  const baseResidualReason =
-    remainingUnprotectedPriced.length === 0
-      ? 'every remaining card is protected or has no cheaper equivalent'
-      : 'no cheaper alternative for the remaining cards';
   // Flag rather than silently understate: a must-include with no price data
   // is summed as $0 above (totalNow has no real number to use), so the
   // reported total is a floor, not the true total, whenever this fires.
