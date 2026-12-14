@@ -2,6 +2,7 @@
 // kept out of the orchestrator: the basic a repair or budget swap seats, and the
 // shortfall report read once nothing can change the land count any more.
 import { getCachedCard, getCardByName } from '@/deck-builder/services/scryfall/client';
+import { storedStrategyFor } from '../deckFilters';
 import { freeBasicCopies } from '../freeBasicCopies';
 import { basicShortfallReport } from '../targetMisses';
 import { countAllCards, type GenerationState } from './state';
@@ -27,7 +28,7 @@ export function readBasicShortfall(
 ) {
   const { context, cfg } = state;
   const freeCopies = freeBasicCopies(
-    cfg.collectionStrategy ?? 'full',
+    storedStrategyFor(cfg.collectionStrategy),
     context.collectionAvailableCounts
   );
   const report = basicShortfallReport({
