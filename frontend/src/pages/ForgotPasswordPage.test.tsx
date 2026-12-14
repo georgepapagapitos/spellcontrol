@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
@@ -22,17 +22,20 @@ beforeEach(() => {
 
 describe('ForgotPasswordPage', () => {
   it('sends the trimmed email and shows the same confirmation copy on success', async () => {
-    mockForgotPassword.mockResolvedValue(undefined);
+    // Resolve after a macrotask so the test cannot pass by luck of microtask ordering.
+    mockForgotPassword.mockImplementation(() => new Promise((r) => setTimeout(r, 20)));
     renderPage();
     fireEvent.change(screen.getByLabelText('Email'), {
       target: { value: '  alice@example.com  ' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Send reset link' }));
 
-    await waitFor(() => expect(mockForgotPassword).toHaveBeenCalledWith('alice@example.com'));
+    // The confirmation renders after the request resolves, so wait for the copy itself:
+    // the call being made says nothing about the state update that follows it.
     expect(
-      screen.getByText(/If that email has an account, a reset link is on its way/)
+      await screen.findByText(/If that email has an account, a reset link is on its way/)
     ).toBeTruthy();
+    expect(mockForgotPassword).toHaveBeenCalledWith('alice@example.com');
     // The form is gone — nothing left to distinguish "account exists" from not.
     expect(screen.queryByLabelText('Email')).toBeNull();
   });
