@@ -150,6 +150,7 @@ import { generateLands, CHANNEL_LAND_BOOST, MDFC_LAND_BOOST } from './landGenera
 import { basicLandGetter, readBasicShortfall } from './deckGeneration/basicShortfallPhase';
 import { resolveManaPhilosophy } from './manaPhilosophy';
 import { assertCommandersEligible, commanderPreviewNote } from './commanderEligibility';
+import { loadPdhRarity } from '@/lib/deck/pdh-rarity';
 import {
   pickEdhrecTypePass,
   baselineComboSeats,
@@ -1116,6 +1117,7 @@ export function hasExilePayoffIdentity(card: ScryfallCard): boolean {
 export async function generateDeck(context: GenerationContext): Promise<GeneratedDeck> {
   // E530: an illegal commander refuses to build, naming why, before any fetch.
   // A previewed one builds, and the deck says it isn't legal until it releases.
+  if (context.customization.mtgFormat === 'paupercommander') await loadPdhRarity();
   assertCommandersEligible(context);
   const deck = await generateDeckForMode({
     ...context,

@@ -1,6 +1,7 @@
 import type { EnrichedCard } from '@/types/index';
 import { bracketLabel } from '@spellcontrol/deck-metrics';
 import { isCommanderEligible } from './commanders';
+import { hasPdhUncommonPrinting } from './pdh-rarity';
 
 /**
  * Commander readiness scoring — pure, network-free logic.
@@ -156,13 +157,12 @@ export function extractCommanderCandidates(
 }
 
 /**
- * PDH commander eligibility over an owned copy: an uncommon creature.
- * `rarity` is the copy's own printing — a rare-only-owned copy of a card that
- * has an uncommon printing elsewhere won't surface; acceptable ceiling
- * (mirrors lib/deck/commanders.ts:isPdhCommanderEligible).
+ * PDH commander eligibility over an owned copy: a creature printed at uncommon
+ * in any paper or MTGO printing, so an owned rare copy of a card that was also
+ * printed at uncommon counts (mirrors lib/deck/commanders.ts:isPdhCommanderEligible).
  */
 export function isPdhCommanderCandidate(card: EnrichedCard): boolean {
-  return card.rarity === 'uncommon' && (card.typeLine ?? '').includes('Creature');
+  return (card.typeLine ?? '').includes('Creature') && hasPdhUncommonPrinting(card);
 }
 
 /**

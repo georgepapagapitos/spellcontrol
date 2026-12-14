@@ -21,8 +21,9 @@
 //     instead of refusing. commanderPreviewNote() below writes it.
 //   - Brawl: the same, plus any legendary planeswalker, against the `brawl`
 //     legality.
-//   - Pauper Commander: an uncommon creature that isn't banned, the app's
-//     existing rule (lib/deck/commanders isPdhCommanderEligible).
+//   - Pauper Commander: a creature printed at uncommon in any paper or MTGO
+//     printing (not only the stored one) that isn't banned, the app's rule
+//     (lib/deck/commanders isPdhCommanderEligible, lib/deck/pdh-rarity).
 //   - A second commander must pair with the first the way the app pairs them
 //     everywhere else (areValidPartners: Partner, Partner with, Friends
 //     forever, Choose a Background, Doctor's companion). A Background is a
@@ -34,6 +35,7 @@
 // whole answer.
 import type { Customization, ScryfallCard } from '@/deck-builder/types';
 import { canBeCommanderByType, isPdhCommanderEligible } from '@/lib/deck/commanders';
+import { hasPdhUncommonPrinting } from '@/lib/deck/pdh-rarity';
 import { frontFaceName } from '@/lib/cards/card-text';
 import { areValidPartners } from '@/deck-builder/lib/partnerUtils';
 import { formatReleaseDate, upcomingReleaseDate } from '@/lib/deck/card-release';
@@ -116,7 +118,7 @@ function cardIneligibility(
     if (card.legalities?.paupercommander === 'banned') {
       return fail('banned', `${name} is banned in ${label}.`);
     }
-    const eligible = background ? card.rarity === 'uncommon' : isPdhCommanderEligible(card);
+    const eligible = background ? hasPdhUncommonPrinting(card) : isPdhCommanderEligible(card);
     return eligible
       ? null
       : fail(

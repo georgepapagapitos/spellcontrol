@@ -42,7 +42,11 @@ import {
   parseSetFromQuery,
   stripRequiredSetTerm,
   getCardPrice,
+  searchCommanderFinder,
+  searchPdhCommanders,
+  getRandomPdhCommander,
 } from './client';
+import { offlineSearchCards } from '@/lib/offline';
 import { resetScryfallRateLimit } from '@/lib/cards/scryfall-fetch';
 
 // The Scryfall limiter is a module singleton with a shared cooldown. A test that
@@ -1902,5 +1906,61 @@ describe('parseSetFromQuery', () => {
     't:creature or set:cmm',
   ])('%s names no single required set', (q) => {
     expect(parseSetFromQuery(q)).toBeUndefined();
+  });
+});
+
+// E1150: PDH rarity counts paper and MTGO printings, Arena excluded, and any
+// printing counts, not just the one a card search happens to return.
+describe('Pauper Commander commander search', () => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const { cards: fixture } = JSON.parse(
+    readFileSync(resolve(here, '../../../lib/deck/__fixtures__/pdh-rarity.fixture.json'), 'utf8')
+  ) as { cards: ScryfallCard[] };
+  const at = (name: string, set: string) =>
+    fixture.find((c) => c.name === name && c.set === set) as ScryfallCard;
+
+  afterEach(() => {
+    gate.offline = false;
+    vi.unstubAllGlobals();
+    vi.mocked(offlineSearchCards).mockReset();
+  });
+
+  it('asks Scryfall for an uncommon printing in paper or on MTGO, on every live path', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ ...at('Fynn, the Fangbearer', 'fdn'), data: [], has_more: false }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await searchCommanderFinder('', { pdh: true });
+    await searchPdhCommanders('fynn');
+    await getRandomPdhCommander(['G']);
+
+    const urls = fetchMock.mock.calls.map((c) => decodeURIComponent(String(c[0])));
+    expect(urls).toHaveLength(3);
+    for (const url of urls) expect(url).toContain('r:uncommon (game:paper or game:mtgo)');
+  });
+
+  it('offline, keeps a creature printed at uncommon anywhere and drops the rest', async () => {
+    gate.offline = true;
+    // The offline catalog holds one printing per card: Rishkar's is rare.
+    vi.mocked(offlineSearchCards).mockResolvedValue({
+      data: [
+        at('Rishkar, Peema Renegade', 'j25'),
+        at('Meren of Clan Nel Toth', 'tdc'),
+        at('Boon Satyr', 'pio'),
+        at('Fynn, the Fangbearer', 'fdn'),
+      ],
+      has_more: false,
+      total_cards: 4,
+    } as never);
+
+    const page = await searchCommanderFinder('', { pdh: true });
+
+    expect(String(vi.mocked(offlineSearchCards).mock.calls[0][0])).not.toContain('r:uncommon');
+    expect(page.cards.map((c) => c.name)).toEqual([
+      'Rishkar, Peema Renegade',
+      'Fynn, the Fangbearer',
+    ]);
   });
 });
