@@ -1,5 +1,5 @@
 // E1145: a card a combo pass seated for its combos (the combo audit's
-// completions, the combo floor's seed: a repair marked `comboAdd`) holds its
+// completions, the combo floor's seed: a repair of kind `comboAdd`) holds its
 // slot only while one of those combos is whole. Later passes can break them:
 // Krenko bracket 2's audit swapped Reckless Lackey for Kiki-Jiki ("Completes 2
 // more combos"), then bracket convergence cut Ashnod's Altar and Aggravated
@@ -7,9 +7,11 @@
 //
 // Run once, after the last pass that changes the deck. A combo add that is in
 // no whole combo goes back to the card it replaced, when that card can still
-// take the slot; otherwise it leaves for the pool's most-played eligible card
-// that costs no more. Either way the add's repair line is rewritten to say so,
-// so the report names the swap the deck actually holds.
+// take the slot (`comboKept`); otherwise it leaves for the pool's best neutral
+// filler that costs no more (`comboDropped`); when neither fits, it stays and
+// the report says so (`comboResidual`). The add's repair line is rewritten
+// each time, so the report names what the deck actually holds. A must-include
+// is the player's and is never touched.
 import { frontFaceName } from '@/lib/cards/card-text';
 import { getCardPrice, getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
 import { getCardRole } from '@/deck-builder/services/tagger/client';
@@ -23,15 +25,8 @@ import type { BracketGuard } from '../bracketGuard';
 import type { BudgetTracker } from '../budgetTracker';
 import { routeCardByType, stampRoleSubtypes } from '../categorize';
 import { parsePrice } from '../costAnalyzer';
-import {
-  constrainsToCollection,
-  exceedsMaxPrice,
-  fitsColorIdentity,
-  isOwnedBudgetExempt,
-  notInCollection,
-  userCapsWithoutPrice,
-  violatesUserCaps,
-} from '../deckFilters';
+import { exceedsMaxPrice, fitsColorIdentity, isOwnedBudgetExempt } from '../deckFilters';
+import { neutralFits, pickNeutralFiller, type NeutralGate } from './neutralFiller';
 import { finalComboList } from './phaseDetectCombos';
 import { markBanned, type GenerationState } from './state';
 
@@ -43,6 +38,51 @@ export interface ComboAddRevertContext {
   budgetTracker: BudgetTracker | null;
   bracketGuard?: BracketGuard;
   isSaltBlocked?: (name: string) => boolean;
+  /** Generation-wide eligibility (synergy dependencies), as bracket convergence gets it. */
+  cardAllowed?: (card: ScryfallCard) => boolean;
+}
+
+const isLand = (card: ScryfallCard) => getFrontFaceTypeLine(card).includes('Land');
+
+/** What a card costs against the deck budget: an owned card the budget exempts costs 0. */
+function budgetPrice(state: GenerationState, card: ScryfallCard): number {
+  const { collectionNames } = state.context;
+  return isOwnedBudgetExempt(card.name, collectionNames, state.cfg.ignoreOwnedBudget)
+    ? 0
+    : (parsePrice(getCardPrice(card, state.cfg.currency)) ?? 0);
+}
+
+/**
+ * Whether `card` may stand in for `leaving` on price. The budget passes have run,
+ * so under a deck budget it costs no more than the card leaving; under a price
+ * ceiling it stays under it. An owned card the budget exempts passes both.
+ */
+export function revertPriceAllows(
+  state: GenerationState,
+  card: ScryfallCard,
+  leaving: ScryfallCard
+): boolean {
+  const { collectionNames } = state.context;
+  if (isOwnedBudgetExempt(card.name, collectionNames, state.cfg.ignoreOwnedBudget)) return true;
+  if (exceedsMaxPrice(card, state.cfg.maxCardPrice, state.cfg.currency)) return false;
+  return state.cfg.deckBudget == null || budgetPrice(state, card) <= budgetPrice(state, leaving);
+}
+
+/**
+ * Under a bracket target, whether seating `name` would finish a combo whose
+ * other pieces `held` already has: that could undo the bracket convergence
+ * that broke the combo in the first place. With no target it never blocks.
+ */
+export function finishesCombo(
+  state: GenerationState,
+  name: string,
+  held: ReadonlySet<string>
+): boolean {
+  if (state.cfg.targetBracket === undefined) return false;
+  return state.combos.some((c) => {
+    const cards = c.cards.map((p) => p.name);
+    return cards.includes(name) && cards.every((n) => n === name || held.has(n));
+  });
 }
 
 /** Reverts the combo adds no whole combo holds; returns the names it took out. */
@@ -50,10 +90,9 @@ export function revertBrokenComboAdds(
   state: GenerationState,
   ctx: ComboAddRevertContext
 ): string[] {
-  const adds = ctx.repairs.filter((r) => r.comboAdd);
+  const adds = ctx.repairs.filter((r) => r.kind === 'comboAdd');
   if (adds.length === 0) return [];
-  const { commander, partnerCommander, colorIdentity, collectionNames } = state.context;
-  const { currency, ignoreOwnedBudget, collectionStrategy } = state.cfg;
+  const { commander, partnerCommander, colorIdentity } = state.context;
   const face = (n: string) => frontFaceName(n);
   const deckNames = () => {
     const names = new Set<string>();
@@ -68,56 +107,25 @@ export function revertBrokenComboAdds(
     (finalComboList(ctx.detectedCombos, state) ?? []).some(
       (dc) => dc.isComplete && dc.cards.some((n) => n === name || face(n) === face(name))
     );
-  // Under a bracket target, a card that would finish a combo now: seating one
-  // could undo the bracket convergence that broke the combo in the first place.
-  const completesCombo = (name: string) => {
-    if (state.cfg.targetBracket === undefined) return false;
-    const held = deckNames();
-    return state.combos.some((c) => {
-      const cards = c.cards.map((p) => p.name);
-      return cards.includes(name) && cards.every((n) => n === name || held.has(n));
-    });
-  };
-  const price = (card: ScryfallCard) =>
-    isOwnedBudgetExempt(card.name, collectionNames, ignoreOwnedBudget)
-      ? 0
-      : (parsePrice(getCardPrice(card, currency)) ?? 0);
-  const fits = (card: ScryfallCard, leaving: ScryfallCard) =>
-    !state.usedNames.has(card.name) &&
-    fitsColorIdentity(card, colorIdentity) &&
-    !violatesUserCaps(card, userCapsWithoutPrice(state.cfg), collectionNames) &&
-    !(constrainsToCollection(collectionStrategy) && notInCollection(card.name, collectionNames)) &&
-    !ctx.bracketGuard?.exceedsCeiling(card.name) &&
-    !ctx.isSaltBlocked?.(card.name) &&
-    !completesCombo(card.name) &&
-    !(
-      !isOwnedBudgetExempt(card.name, collectionNames, ignoreOwnedBudget) &&
-      exceedsMaxPrice(card, state.cfg.maxCardPrice, currency)
-    ) &&
-    // Under a deck budget, no dearer than the card leaving: the budget passes have run.
-    (state.cfg.deckBudget == null || price(card) <= price(leaving));
-
-  // The pool's most-played spell that fits and costs no more, never a combo piece.
-  const filler = (leaving: ScryfallCard): ScryfallCard | null => {
-    const pool = [...(state.edhrecData?.cardlists.allNonLand ?? [])].sort(
-      (a, b) => b.inclusion - a.inclusion
-    );
-    for (const c of pool) {
-      const card = ctx.scryfallCardMap.get(c.name);
-      if (!card || state.bannedCards.has(c.name) || state.comboCardNames.has(c.name)) continue;
-      if (getFrontFaceTypeLine(card).includes('Land')) continue;
-      if (price(card) > price(leaving)) continue;
-      if (fits(card, leaving)) return card;
-    }
-    return null;
-  };
+  // The same gate bracket convergence's filler passes, plus what this late
+  // pass owns: color, salt, the bracket ceiling, and a combo it would finish.
+  const gate = (leaving: ScryfallCard): NeutralGate => ({
+    cardAllowed: ctx.cardAllowed,
+    powerNeutral: state.cfg.targetBracket !== undefined,
+    priceOk: (card) => revertPriceAllows(state, card, leaving),
+    extra: (card) =>
+      !state.usedNames.has(card.name) &&
+      fitsColorIdentity(card, colorIdentity) &&
+      !ctx.bracketGuard?.exceedsCeiling(card.name) &&
+      !ctx.isSaltBlocked?.(card.name) &&
+      !finishesCombo(state, card.name, deckNames()),
+  });
 
   const find = (name: string): { card: ScryfallCard; category: DeckCategory } | null => {
     for (const [cat, cards] of Object.entries(state.categories) as [
       DeckCategory,
       ScryfallCard[],
     ][]) {
-      if (cat === 'lands') continue;
       const card = cards.find((c) => c.name === name);
       if (card) return { card, category: cat };
     }
@@ -131,7 +139,7 @@ export function revertBrokenComboAdds(
     if (role && state.currentRoleCounts[role] > 0) state.currentRoleCounts[role]--;
     if (state.gameChangerNames.has(card.name) && state.gameChangerCount.value > 0)
       state.gameChangerCount.value--;
-    if (ctx.budgetTracker) ctx.budgetTracker.remainingBudget += price(card);
+    if (ctx.budgetTracker) ctx.budgetTracker.remainingBudget += budgetPrice(state, card);
     markBanned(state, card.name); // nothing after this seats it again
   };
   const add = (card: ScryfallCard) => {
@@ -145,7 +153,7 @@ export function revertBrokenComboAdds(
       card.isGameChanger = true;
       state.gameChangerCount.value++;
     }
-    if (ctx.budgetTracker) ctx.budgetTracker.remainingBudget -= price(card);
+    if (ctx.budgetTracker) ctx.budgetTracker.remainingBudget -= budgetPrice(state, card);
     ctx.bracketGuard?.record(card.name);
   };
 
@@ -153,15 +161,31 @@ export function revertBrokenComboAdds(
   for (const repair of adds) {
     const loc = find(repair.added);
     if (!loc || loc.card.isMustInclude || inWholeCombo(repair.added)) continue;
+    const i = ctx.repairs.indexOf(repair);
+    const brokeIt = `${repair.added} came in for ${repair.cut} as a combo piece, and later steps left it no combo to finish`;
     // The card it replaced, banned only by the pass that cut it (it was seated,
-    // so no ban of the player's holds it).
+    // so no ban of the player's holds it). It goes back to the same kind of
+    // slot: a combo piece routed into the lands (an MDFC) is a land slot.
+    const slotIsLand = loc.category === 'lands';
     const before = ctx.scryfallCardMap.get(repair.cut);
     const back =
-      before && !getFrontFaceTypeLine(before).includes('Land') && fits(before, loc.card)
+      before && isLand(before) === slotIsLand && neutralFits(state, before, gate(loc.card))
         ? before
         : null;
-    const next = back ?? filler(loc.card);
-    if (!next) continue;
+    // Filler fills a spell slot only: a land slot has no pool to draw from.
+    const next =
+      back ??
+      (slotIsLand
+        ? null
+        : pickNeutralFiller(state, ctx.scryfallCardMap, gate(loc.card), getCardRole(repair.added)));
+    if (!next) {
+      ctx.repairs[i] = {
+        ...repair,
+        kind: 'comboResidual',
+        reason: `Kept ${repair.added}: it came in for ${repair.cut} as a combo piece, later steps left it no combo to finish, and no card that fits could take its slot.`,
+      };
+      continue;
+    }
     if (back) {
       state.bannedCards.delete(back.name);
       state.bannedCards.delete(face(back.name));
@@ -169,12 +193,21 @@ export function revertBrokenComboAdds(
     remove(loc.card, loc.category);
     add(next);
     reverted.push(repair.added);
-    const i = ctx.repairs.indexOf(repair);
-    ctx.repairs[i] = {
-      cut: repair.added,
-      added: next.name,
-      reason: `${back ? `Kept ${back.name}` : `Swapped ${repair.added} for ${next.name}`}: ${repair.added} came in as a combo piece, and later steps left it no combo to finish.`,
-    };
+    ctx.repairs[i] = back
+      ? {
+          cut: repair.added,
+          added: back.name,
+          kind: 'comboKept',
+          reason: `Kept ${back.name}: ${brokeIt}.`,
+        }
+      : {
+          // The net swap the deck holds: the card the combo add replaced, out
+          // for the filler now in its slot. Take checks and Coach read `cut`.
+          cut: repair.cut,
+          added: next.name,
+          kind: 'comboDropped',
+          reason: `Swapped ${repair.cut} for ${next.name}: ${brokeIt}, so ${next.name} took its slot.`,
+        };
   }
   return reverted;
 }

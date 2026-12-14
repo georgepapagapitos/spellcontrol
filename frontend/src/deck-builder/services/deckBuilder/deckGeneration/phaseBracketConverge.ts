@@ -9,9 +9,9 @@ import type {
   ScryfallCard,
 } from '@/deck-builder/types';
 import { markBanned, type GenerationState } from './state';
-import { recordTakeCut, takeLast } from './anotherTake';
+import { recordTakeCut } from './anotherTake';
+import { pickNeutralFiller } from './neutralFiller';
 import { frontFaceName, getByCardName } from '@/lib/cards/card-text';
-import { getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
 import {
   getCardRole,
   readsAsProtection,
@@ -313,49 +313,17 @@ export function applyBracketConvergence(
   // Best soft-neutral filler from the pool (prefer same role as the cut card to
   // preserve role balance). Never returns a power-signal card, so adding it can
   // only keep the bracket flat or lower it.
-  const pickFiller = (cutRole: string | null): ScryfallCard | null => {
-    const eligible = (c: EDHRECCard): boolean =>
-      !state.usedNames.has(c.name) &&
-      !state.bannedCards.has(c.name) &&
-      // Never swap in a tracked combo piece — it could complete a combo and
-      // re-raise the very floor we're lowering.
-      !state.comboCardNames.has(c.name) &&
-      scryfallCardMap.has(c.name) &&
-      // E485: allNonLand still carries utility lands, and this fills the cut
-      // card's spell slot (atraxa-bracket2 shipped Karn's Bastion over its
-      // tuned land count, undisclosed).
-      !getFrontFaceTypeLine(scryfallCardMap.get(c.name)!).includes('Land') &&
-      !isPowerSignal(c.name, state.gameChangerNames) &&
-      (!ctx.cardAllowed || ctx.cardAllowed(scryfallCardMap.get(c.name)!)) &&
-      // Filler is sourced straight from the EDHREC pool, not cardPicking.ts's
-      // pre-filtered candidates — needs its own rarity/CMC/Arena/legality
-      // gate or a capped build can swap in an over-cap card (E-arena-leak).
-      // Price is excluded — withinBudget below already checks the live
-      // budget-tracker effective cap.
-      !violatesUserCaps(
-        scryfallCardMap.get(c.name)!,
-        userCapsWithoutPrice(state.cfg),
-        collectionNames
-      ) &&
-      (!ownedOnly || !notInCollection(c.name, collectionNames)) &&
-      withinBudget(c.name, scryfallCardMap.get(c.name)!);
-
-    const ranked = pool
-      .filter(eligible)
-      .sort(
-        (a, b) =>
-          calculateCardPriority(b, state.cfg.brewLevel) -
-          calculateCardPriority(a, state.cfg.brewLevel)
-      )
-      .sort(takeLast(state));
-    if (ranked.length === 0) return null;
-
-    if (cutRole) {
-      const sameRole = ranked.find((c) => getCardRole(c.name) === cutRole);
-      if (sameRole) return scryfallCardMap.get(sameRole.name) ?? null;
-    }
-    return scryfallCardMap.get(ranked[0].name) ?? null;
-  };
+  const pickFiller = (cutRole: string | null): ScryfallCard | null =>
+    pickNeutralFiller(
+      state,
+      scryfallCardMap,
+      {
+        cardAllowed: ctx.cardAllowed,
+        powerNeutral: true,
+        priceOk: (card) => withinBudget(card.name, card),
+      },
+      cutRole
+    );
 
   // Priority lookup mirroring bracketFit.ts's buildPriorityLookup: prefer the
   // pool's real calculateCardPriority formula, fall back to raw inclusion.
@@ -462,9 +430,10 @@ export function applyBracketConvergence(
       addCard(filler);
       applied++;
       repairs.push({
-        cut: move.name,
+        cut: loc.card.name,
         added: filler.name,
-        reason: `Swapped ${move.name} for ${filler.name} to bring the deck down to Bracket ${target}.`,
+        kind: 'bracket',
+        reason: `Swapped ${loc.card.name} for ${filler.name} to bring the deck down to Bracket ${target}.`,
       });
       progressed = true;
       logger.debug(
@@ -537,6 +506,7 @@ export function applyBracketConvergence(
       repairs.push({
         cut: cut.card.name,
         added: inName,
+        kind: 'bracket',
         reason: `Swapped ${cut.card.name} for ${inName} to bring the deck up to Bracket ${target}.`,
       });
       progressed = true;

@@ -301,7 +301,7 @@ describe('applyComboFloor', () => {
       cut: 'Filler Creature B',
       added: 'Gravecrawler',
       reason: expect.stringContaining('Gravecrawler'),
-      comboAdd: true,
+      kind: 'comboAdd',
     });
   });
 

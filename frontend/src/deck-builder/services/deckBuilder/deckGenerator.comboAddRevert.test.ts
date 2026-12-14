@@ -258,13 +258,22 @@ describe('generateDeck: a combo add whose combos a later pass broke (E1145)', ()
     // The shape: the audit seated the enabler, then both partners were cut.
     for (const p of PARTNERS) expect(all).not.toContain(p);
     expect(all).not.toContain(ENABLER);
+    // The replaced card fits its old slot, so it is the one that comes back.
     const revert = repairs.find((r) => r.cut === ENABLER);
-    expect(revert?.reason).toMatch(/came in as a combo piece/);
+    expect(revert?.kind).toBe('comboKept');
+    expect(revert?.reason).toMatch(/^Kept .+: Combo Enabler came in for .+ as a combo piece/);
     expect(all).toContain(revert!.added);
+    expect(repairs.filter((r) => r.kind === 'comboDropped' || r.kind === 'comboResidual')).toEqual(
+      []
+    );
     // No line still says the enabler came in.
     expect(repairs.some((r) => r.added === ENABLER)).toBe(false);
     // Bracket convergence's cuts of the partners are on record too.
-    for (const p of PARTNERS) expect(repairs.find((r) => r.cut === p)?.reason).toMatch(/Bracket 2/);
+    for (const p of PARTNERS) {
+      const cut = repairs.find((r) => r.cut === p);
+      expect(cut?.kind).toBe('bracket');
+      expect(cut?.reason).toMatch(/Bracket 2/);
+    }
     expect(all).toHaveLength(99);
     expect(checkDeckInvariants(deck, ctx).filter((v) => v.check === 'combo-add')).toEqual([]);
   });

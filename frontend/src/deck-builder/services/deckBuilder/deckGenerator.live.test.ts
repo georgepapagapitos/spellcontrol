@@ -258,6 +258,7 @@ const BASELINING_CHECKS: ReadonlySet<InvariantCheck> = new Set<InvariantCheck>([
   'color-sources',
   'report-consistency',
   'app-gate',
+  'combo-add',
 ]);
 
 // E1057: LIVE_GEN_EDHREC=network|503 makes every EDHREC request fail (a dead

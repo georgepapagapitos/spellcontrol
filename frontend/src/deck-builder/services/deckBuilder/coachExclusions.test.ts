@@ -30,6 +30,24 @@ describe('removedByBuild', () => {
   });
 });
 
+// E1145: bracket convergence's cuts are coherence repairs too, so Coach does
+// not suggest back a card the build cut to meet the bracket.
+describe('removedByBuild holds a bracket cut', () => {
+  it('while its filler is in the deck', () => {
+    const report = {
+      coherenceRepairs: [
+        {
+          cut: 'Rest in Peace',
+          added: 'Path to Exile',
+          kind: 'bracket' as const,
+          reason: 'Swapped Rest in Peace for Path to Exile to bring the deck down to Bracket 2.',
+        },
+      ],
+    };
+    expect(removedByBuild(report, [real('Path to Exile')]).has('rest in peace')).toBe(true);
+  });
+});
+
 // The real Sythis build (T171 S6 gate): Rest in Peace went for Starfield of Nyx,
 // which the build itself cut later for Auramancer. The Cuts lane added it back.
 describe('removedByBuild follows a replacement the build cut later', () => {

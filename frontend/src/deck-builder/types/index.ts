@@ -1,6 +1,7 @@
 import type { SubstituteRow } from '@/deck-builder/services/deckBuilder/substituteFinder';
 import type { TargetMissFields } from './targetMiss';
 import type { LiftPackagePick } from './lift';
+import type { RepairKind } from './repairKind';
 export type { LiftEntry, LiftPackagePick } from './lift';
 import type { ComboUpsideNote, DetectedCombo } from './combos';
 export type { ComboUpsideNote, DetectedCombo, EDHRECCombo } from './combos';
@@ -456,8 +457,7 @@ export interface CoherenceRepair {
   overOwned?: 'better' | 'surplus';
   /** E515: a discovery pick's link, e.g. "makes Treasure for Marionette Master". */
   discovery?: string;
-  /** E1145: a combo pass (audit, floor) seated `added` for its combos. */
-  comboAdd?: true;
+  kind?: RepairKind; // E1145: the pass behind the swap
 }
 
 /** Describes which data source was ultimately used for deck generation */

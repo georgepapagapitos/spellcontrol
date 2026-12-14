@@ -317,7 +317,7 @@ export function comboIntegrityAuditPhase(
         cut: weak.card.name,
         added: card.name,
         reason: `Swapped ${weak.card.name} for ${card.name}. Completes ${combosCompleted} more combo${combosCompleted === 1 ? '' : 's'}.`,
-        comboAdd: true,
+        kind: 'comboAdd',
       });
       // Mark all combos this card completes
       for (const dc of detectedCombos) {
@@ -426,7 +426,7 @@ export function comboIntegrityAuditPhase(
           cut: weak.card.name,
           added: missing.name,
           reason: `Swapped in ${missing.name}. Completes the ${dc.cards.join(' + ')} combo${dc.results[0] ? `: ${dc.results[0]}` : ''}.`,
-          comboAdd: true,
+          kind: 'comboAdd',
         });
       }
       if (ok) {

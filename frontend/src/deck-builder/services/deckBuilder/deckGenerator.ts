@@ -4506,6 +4506,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     repairs: coherenceRepairs,
     detectedCombos,
     ...{ scryfallCardMap, budgetTracker, bracketGuard, isSaltBlocked },
+    cardAllowed: isCardAllowedBySynergyDependencies,
   });
   const heldPieces = comboPieces.filter((n) => !reverted.includes(n));
   const recorded = [coherenceRepairs, fixupRepairs, surplusConversions, flagshipSeatings];
