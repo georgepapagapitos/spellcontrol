@@ -38,7 +38,10 @@ export function isCardLegal(card: ScryfallCard, legalityKey: string): boolean {
   return status === 'legal' || status === 'restricted';
 }
 
-export function getMaxCopies(card: ScryfallCard, isSingleton: boolean): number {
+export function getMaxCopies(
+  card: Pick<ScryfallCard, 'name' | 'oracle_text'>,
+  isSingleton: boolean
+): number {
   if (BASIC_LAND_NAMES.has(card.name)) return 99;
   const text = card.oracle_text ?? '';
   if (/a deck can have any number of cards named/i.test(text)) return 99;

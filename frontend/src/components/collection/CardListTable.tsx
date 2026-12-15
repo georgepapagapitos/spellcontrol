@@ -48,6 +48,7 @@ import {
 import { useCollectionFilters, useFilteredRows } from './card-list-table-filters';
 import { useRowSelection } from './card-list-table-selection';
 import { useCollectionRowActions, useSaveToList } from './card-list-table-actions';
+import { AddToDeckSheet } from './AddToDeckSheet';
 import { useGroupedRows, useTableLayout } from './card-list-table-layout';
 import {
   buildCardToBinder,
@@ -377,6 +378,7 @@ export function CardListTable({
       onEditCard={() => openEdit(r.card, !groupPrintings)}
       onSplitCopy={groupPrintings && r.qty >= 2 ? () => openEdit(r.card, true) : undefined}
       onDelete={() => handleDeleteRow(r)}
+      groupedRow={groupPrintings}
       currentBinder={
         r.binderId && r.binderName
           ? { id: r.binderId, name: r.binderName, color: r.binderColor }
@@ -743,6 +745,18 @@ export function CardListTable({
             actions.closeBulkMove();
             clearSelection();
           }}
+        />
+      )}
+
+      {actions.bulkAddToDeckOpen && (
+        <AddToDeckSheet
+          mode="bulk"
+          copies={(() => {
+            const ids = new Set(selectedCopyIds());
+            return allCards.filter((c) => ids.has(c.copyId));
+          })()}
+          onAdded={clearSelection}
+          onClose={actions.closeBulkAddToDeck}
         />
       )}
 

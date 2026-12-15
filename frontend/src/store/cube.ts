@@ -124,6 +124,14 @@ interface CubeState {
    *  `allocatedCopyId` + `printingFinishKey`; the pick stays listed (the cube
    *  just loses one physical slot). No-op if no pick holds `copyId`. */
   releaseCubePick: (cubeId: string, copyId: string) => void;
+  /** Put `copyId` back on the one pick `slotId`, the reverse of
+   *  releaseCubePick. No-op unless that pick is still listed and empty. */
+  claimCubePick: (
+    cubeId: string,
+    slotId: string,
+    copyId: string,
+    printingFinishKey: string | null
+  ) => void;
   /** Low-level patch of a saved cube (used by remap-on-reimport to rebind picks). */
   updateSaved: (id: string, patch: Partial<SavedCube>) => void;
   /** Toggle a lock on `oracleId` — a locked card stays in the cube across
@@ -304,6 +312,21 @@ export const useCubeStore = create<CubeState>()(
                   picks: c.picks.map((p) =>
                     p.allocatedCopyId === copyId
                       ? { ...p, allocatedCopyId: null, printingFinishKey: null }
+                      : p
+                  ),
+                }
+              : c
+          ),
+        })),
+      claimCubePick: (cubeId, slotId, copyId, printingFinishKey) =>
+        set((s) => ({
+          saved: s.saved.map((c) =>
+            c.id === cubeId
+              ? {
+                  ...c,
+                  picks: c.picks.map((p) =>
+                    p.slotId === slotId && p.allocatedCopyId === null
+                      ? { ...p, allocatedCopyId: copyId, printingFinishKey }
                       : p
                   ),
                 }

@@ -204,10 +204,11 @@ describe('useCollectionRowActions', () => {
     expect(useCollectionStore.getState().cards.map((c) => c.copyId)).toEqual(['c2', 'c3']);
   });
 
-  it('offers the three bulk actions', () => {
+  it('offers the four bulk actions', () => {
     const { result } = setup({ groupPrintings: false, selected: ['c1'] });
     expect(result.current.bulkActions.map((x) => x.label)).toEqual([
       'Move to…',
+      'Add to deck…',
       'Mark as proxy',
       'Delete selected',
     ]);

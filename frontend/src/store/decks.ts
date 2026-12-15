@@ -504,6 +504,11 @@ interface DecksState {
   addCard(deckId: string, card: ScryfallCard, allocatedCopyId?: string | null): string;
   removeCard(deckId: string, slotId: string): void;
   setCardAllocation(deckId: string, slotId: string, allocatedCopyId: string | null): void;
+  /** Several slot bindings in one write (one row change for the sync push). */
+  setCardAllocations(
+    deckId: string,
+    binds: ReadonlyArray<{ slotId: string; copyId: string | null }>
+  ): void;
   /**
    * Free the copy a slot or commander seat holds and keep it free: the card
    * stays in the deck as one you still need, and no matcher (boot, sync,
@@ -911,6 +916,17 @@ export const useDecksStore = create<DecksState>()(
             d.id === deckId ? touch(bindSlotCopy(d, slotId, allocatedCopyId)) : d
           ),
         })),
+
+      setCardAllocations: (deckId, binds) => {
+        if (binds.length === 0) return;
+        set((s) => ({
+          decks: s.decks.map((d) =>
+            d.id === deckId
+              ? touch(binds.reduce((acc, b) => bindSlotCopy(acc, b.slotId, b.copyId), d))
+              : d
+          ),
+        }));
+      },
 
       releaseCopy: (deckId, target) =>
         set((s) => ({

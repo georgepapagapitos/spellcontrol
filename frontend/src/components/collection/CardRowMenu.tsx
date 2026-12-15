@@ -1,10 +1,13 @@
 import '@/styles/deck-builder-card-list.css';
-import { Layers, Notebook, Pencil, Tags, Trash2 } from 'lucide-react';
+import { Layers, LibraryBig, Notebook, Pencil, Tags, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { AddToBinderSheet } from '@/components/binder/AddToBinderSheet';
 import { CardOtagsSheet } from '@/components/card/CardOtagsSheet';
 import { OverflowMenu, type OverflowMenuItem } from '@/components/overlays/OverflowMenu';
+import { printingFinishKey } from '@/lib/collection/collection-mutations';
+import { useCollectionStore } from '@/store/collection';
 import type { EnrichedCard } from '@/types/index';
+import { AddToDeckSheet } from './AddToDeckSheet';
 
 interface Props {
   card: EnrichedCard;
@@ -26,6 +29,9 @@ interface Props {
   /** Set while this card is one of two or more selected: a right-click opens
    *  the selection's actions (OverflowMenu `selection`). */
   selection?: { title: string; items: OverflowMenuItem[] } | null;
+  /** The row stands for every copy of its printing and finish (the grouped
+   *  collection view): "Add to deck" then offers a copies count. */
+  groupedRow?: boolean;
 }
 
 /** Wrapper class, trigger class and right-click host per placement. */
@@ -58,8 +64,12 @@ export function CardRowMenu({
   currentBinder,
   variant = 'row',
   selection,
+  groupedRow = false,
 }: Props) {
   const [binderSheetOpen, setBinderSheetOpen] = useState(false);
+  // Every copy of this printing and finish, read when the sheet opens: a
+  // free twin covers for this copy when another deck holds it.
+  const [deckCopies, setDeckCopies] = useState<EnrichedCard[] | null>(null);
   const [otagsSheetOpen, setOtagsSheetOpen] = useState(false);
 
   const items: OverflowMenuItem[] = [
@@ -71,6 +81,17 @@ export function CardRowMenu({
       label: currentBinder ? 'Move to binder' : 'Add to binder',
       icon: Notebook,
       onClick: () => setBinderSheetOpen(true),
+    },
+    {
+      label: 'Add to deck…',
+      icon: LibraryBig,
+      onClick: () => {
+        const key = printingFinishKey(card);
+        const stack = useCollectionStore
+          .getState()
+          .cards.filter((c) => printingFinishKey(c) === key);
+        setDeckCopies(stack.length > 0 ? stack : [card]);
+      },
     },
     { label: 'View card tags', icon: Tags, onClick: () => setOtagsSheetOpen(true) },
     ...(onDelete
@@ -108,6 +129,18 @@ export function CardRowMenu({
           card={card}
           currentBinderId={currentBinder?.id ?? null}
           onClose={() => setBinderSheetOpen(false)}
+        />
+      )}
+
+      {deckCopies && (
+        <AddToDeckSheet
+          mode="single"
+          copies={deckCopies}
+          // A grouped row's card is just one of the stack, maybe a proxy:
+          // pointing at it says nothing, so the usual real-first order picks.
+          preferredCopyId={groupedRow ? undefined : card.copyId}
+          showQuantity={groupedRow}
+          onClose={() => setDeckCopies(null)}
         />
       )}
 

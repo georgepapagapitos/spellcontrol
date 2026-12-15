@@ -1216,3 +1216,65 @@ in `lib/discover/browse-lists.ts`; a new list is a row there, not a new page.
   identity ([§ Color pip rows](#color-pip-rows--andor-match-mode-chip)).
 - **An unknown list is a broken link**: `/search/top/<anything else>` renders
   the app's "Page not found." state (`pages/NotFoundPage`).
+
+## Add to deck from the collection (2026-12-14)
+
+A card's menu (the row kebab, the grid tile's corner menu, a binder pocket's,
+and the right-click that shares their item list) offers **Add to deck…**, and
+so does the selection's bulk actions. Both open `AddToDeckSheet`
+(`components/collection/`), built on `Sheet` with MoveToDeckSheet's deck rows,
+so the app's two deck pickers read as one.
+
+- **One tap adds.** The zone (`SegmentedControl`: Mainboard, Sideboard,
+  Considering; native radios) and, for a grouped row standing for several
+  copies, a copies count (`2 of 3`, a `role="group"` named Copies whose
+  minus and plus disable at the ends) sit above the list and apply to the tap.
+  The deck row is the action, so the common case is menu, item, deck. "In the
+  box" stays an editor-only zone: it's for what came with a product.
+- **Most recently edited deck first**, and a search field once the list is
+  long (six decks or more), matching on deck or commander name.
+- **A row says what to know before the tap, and never hides the deck.** Warn
+  tone: `Not legal in Pauper Commander`, `Outside the commander's colors` (the
+  mainboard only, as the editor warns; Considering feeds no legality). Muted:
+  `Room for 1` when fewer copies fit than asked for, and a selection's counts
+  (`2 already here`, `1 over the copy limit`, `1 duplicate left out`). The
+  `Has 2` chip is part of the row's description too. The copy limit counts
+  the mainboard and sideboard together, as the deck validator does. A deck that can't take the card
+  at all keeps its row with the reason (`Already in this deck`, `At the copy
+limit`), is `aria-disabled` rather than `disabled` so the reason stays
+  reachable by keyboard, and doesn't answer a tap. A singleton deck that runs
+  the card says so instead of taking a duplicate; basics and "any number"
+  cards are exempt, by `getMaxCopies`.
+- **The add claims the player's own copy.** Single: the copy the row holds,
+  else a free twin of the same printing and finish, never a free proxy in
+  place of a real copy the player pointed at; when the pointed-at copy is held
+  elsewhere, it is the one the prompt offers to move. A grouped row points at
+  no copy in particular (its card is just one of the stack), so it takes the
+  usual order: real before proxy, then finish, then price. Bulk: the selected
+  copies themselves. A copy another deck or a physical cube holds never moves
+  silently: `PullCopiesPrompt` names where it is, in MovePrintingPrompt's words
+  for one copy (`Your Core Set 2021 copy is in Mono Red, which will be left
+short a copy.`), and offers **Move it** / **Move them**, **Add without
+  moving** when free copies can still go in alone, and Cancel. A moved copy
+  leaves its donor slot listed without it, the editor's "leave a gap". The
+  plan is made again against the live stores at the prompt's confirm and on
+  Retry; a copy that became held elsewhere in the meantime brings the prompt
+  back rather than moving.
+- **Feedback is a toast with Undo** (`Added Lightning Bolt to Grixis`,
+  `Added 2 copies of Lightning Bolt to Grixis's sideboard`, `Moved Lightning
+Bolt to Grixis`). Undo is targeted, never a snapshot of whole decks: it
+  takes out only the slots the add made and puts each moved copy back in
+  only the slot, seat or cube pick it left, and only if that place is still
+  empty, still wants the card, and the copy is free. Under last-write-wins
+  sync a whole-row snapshot would wipe whatever another tab or device changed
+  in those decks meanwhile. A bulk
+  add that left cards out swaps the sheet for its result before closing:
+  `Added 5 cards to Grixis`, then `Skipped 2 cards` with one line each
+  (`Already in this deck`, `Another printing was added` for a singleton
+  card selected in two printings, `Over the copy limit`, `Kept in Mono
+Blue`), and
+  **Open deck** beside **Done**.
+- **States.** Loading: skeleton rows. No decks: the `EmptyState` `No decks
+yet.` with **Start a deck** (`/decks/new`). A failed card lookup: an inline
+  alert with **Retry**. A guest adds the same way; their deck writes ride the
+  signed-out queue like any other deck edit.
