@@ -200,6 +200,8 @@ export interface PublicDeck {
    *  mid-sentence" without guessing from the raw length. */
   primerTruncated?: boolean;
   /** Copy lineage, stamped once at copy time — see store/decks.ts. */
+  /** `official`: the origin is published by the house account, verified
+   *  server-side (shares/lineage.ts), never read from the stored blob. */
   forkedFrom?: { slug: string; ownerUsername: string; deckName: string; official?: true };
   updatedAt?: number;
 }
@@ -548,17 +550,18 @@ const PRIMER_MAX = 5000;
 /** Defensively parse a stored `forkedFrom` blob — a well-formed object needs
  *  all three string fields; anything else (missing field, wrong type,
  *  malformed shape) coerces to `undefined` rather than a partial object.
- *  `official` (a copy of a precon) passes through only as `true`. */
+ *  The stored `official` flag is dropped: the blob is the owner's own data, so
+ *  a public view gets `official` only from `verifyLineage` (shares/lineage.ts),
+ *  which checks who published the origin. */
 function pickForkedFrom(
   raw: unknown
-): { slug: string; ownerUsername: string; deckName: string; official?: true } | undefined {
+): { slug: string; ownerUsername: string; deckName: string } | undefined {
   const r = asRecord(raw);
   if (!r) return undefined;
   const slug = asString(r.slug);
   const ownerUsername = asString(r.ownerUsername);
   const deckName = asString(r.deckName);
-  if (!slug || !ownerUsername || !deckName) return undefined;
-  return { slug, ownerUsername, deckName, ...(r.official === true ? { official: true } : {}) };
+  return slug && ownerUsername && deckName ? { slug, ownerUsername, deckName } : undefined;
 }
 
 export function projectDeck(owner: ShareOwner, deckRaw: unknown): PublicDeck | null {

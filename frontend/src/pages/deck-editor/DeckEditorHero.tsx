@@ -5,6 +5,7 @@ import { DeckFormatLink } from '../../components/deck/DeckFormatLink';
 import { DeckHero } from '../../components/deck/DeckHero';
 import { DeckVisibilityChip } from '../../components/deck/DeckVisibilityChip';
 import { ForkedFromBadge } from '../../components/deck/ForkedFromBadge';
+import { isOfficialFork } from '@/lib/social/official-source';
 import { Button, IconButton } from '@/components/shared/Button';
 import { InlineRename } from '@/components/shared/InlineRename';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
@@ -273,7 +274,9 @@ export function DeckEditorHero({
         </>
       }
     >
-      {deck.forkedFrom && <ForkedFromBadge forkedFrom={deck.forkedFrom} />}
+      {deck.forkedFrom && (
+        <ForkedFromBadge forkedFrom={deck.forkedFrom} official={isOfficialFork(deck.forkedFrom)} />
+      )}
     </DeckHero>
   );
 }

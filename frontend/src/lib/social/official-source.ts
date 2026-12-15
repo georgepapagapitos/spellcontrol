@@ -51,17 +51,21 @@ export function officialSourceLine({ setName, year }: OfficialSource): string {
 }
 
 /**
- * The same credit for an accessible name, which reads `·` poorly. It starts
- * with the visible text's first words so a voice command still finds it:
- * "Official precon from Commander 2021: view all precons".
+ * The credit's accessible name when it links to the shelf: the visible text
+ * whole, then where the link goes, so the name contains the label a sighted
+ * voice user reads (WCAG 2.5.3): "Official precon · Commander 2021: view all
+ * precons".
  */
-export function officialSourceLabel({ setName, year }: OfficialSource): string {
-  const showYear = year != null && !(setName ?? '').includes(String(year));
-  const from = setName ? ` from ${setName}` : '';
-  return `Official precon${from}${showYear ? `, ${year}` : ''}: view all precons`;
+export function officialSourceLabel(source: OfficialSource): string {
+  return `${officialSourceLine(source)}: view all precons`;
 }
 
-/** A copy whose origin is an official precon. */
+/**
+ * A copy in the viewer's OWN decks whose origin is an official precon. Only for
+ * the owner's editor: the stamp and handle are the owner's own data, so a
+ * public page trusts nothing but the server-verified `forkedFrom.official`
+ * (backend shares/lineage.ts).
+ */
 export function isOfficialFork(forkedFrom: { ownerUsername: string; official?: true }): boolean {
   return forkedFrom.official === true || forkedFrom.ownerUsername === OFFICIAL_USERNAME;
 }

@@ -438,7 +438,14 @@ export function SharedDeckSurface({
             </>
           )}
         </p>
-        {data.forkedFrom && <ForkedFromBadge forkedFrom={data.forkedFrom} />}
+        {data.forkedFrom && (
+          // Server-verified (backend shares/lineage.ts): the copier's own stamp
+          // is never trusted on a public page.
+          <ForkedFromBadge
+            forkedFrom={data.forkedFrom}
+            official={data.forkedFrom.official === true}
+          />
+        )}
       </DeckHero>
       {/* The shareable pregame card: bracket, Game Changers and speed against
           the Wizards turn bands. Commander decks with a bracket only; the

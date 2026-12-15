@@ -15,6 +15,7 @@ import { invalidateResourcePageCache } from '../publications/resource-pages';
 import { supersedeDeleteReason, unpublishResources } from '../publications/unpublish';
 import { resolveShareLabels } from '../shares/labels';
 import { getSetMap } from '../sets';
+import { verifyLineage } from '../shares/lineage';
 import { collectAllocatedCopyIds } from '@spellcontrol/binder-routing';
 import {
   findCubeById,
@@ -419,7 +420,7 @@ async function projectAndRespond(
     }
     // A feedback share projects the same deck view; the kind tells the client
     // to render the suggestion-mode UI instead of the read-only one.
-    return res.json({ kind: share.kind, data: projected });
+    return res.json({ kind: share.kind, data: await verifyLineage(projected) });
   }
   if (share.kind === 'list') {
     const list = findListById(data.collection, share.resourceId);

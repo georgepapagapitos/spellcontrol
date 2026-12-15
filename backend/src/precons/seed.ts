@@ -12,7 +12,7 @@ import { getSetMap } from '../sets';
 import { ensureOfficialAccount } from './official-account';
 import {
   buildPreconDeck,
-  hasSourceSetName,
+  storedSourceSetName,
   preconDeckId,
   preconSourceProduct,
   preconNames,
@@ -102,18 +102,24 @@ export async function syncPrecons(
   );
   const refreshedAt = new Map<string, number>();
   const unnamed = new Set<string>();
+  const storedSetName = new Map<string, string>();
   for (const row of rows) {
     const stamp = readPreconStamp(row.data);
     if (!stamp) continue;
     refreshedAt.set(stamp.fileName, stamp.refreshedAt);
-    if (!hasSourceSetName(row.data)) unnamed.add(stamp.fileName);
+    const stored = storedSourceSetName(row.data);
+    if (stored) storedSetName.set(stamp.fileName, stored);
+    else unnamed.add(stamp.fileName);
   }
-  // Best effort: without the set list a deck is stored unnamed and named next run.
+  // Best effort: without the set list a new deck is stored unnamed and named
+  // next run, and a stale refresh keeps the name it already has, since the
+  // refresh rewrites the whole stored deck.
   const setNames = await source.setNames().catch((err: unknown) => {
     logger.warn('[precons] set names unavailable', err);
     return new Map<string, string>();
   });
-  const setNameOf = (p: ProductSummary) => setNames.get(p.code.toUpperCase()) ?? null;
+  const setNameOf = (p: ProductSummary) =>
+    setNames.get(p.code.toUpperCase()) ?? storedSetName.get(p.fileName) ?? null;
 
   const missing = products.filter((p) => !refreshedAt.has(p.fileName));
   const stale = products

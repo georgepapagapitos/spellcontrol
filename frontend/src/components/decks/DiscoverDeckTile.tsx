@@ -99,6 +99,9 @@ interface Props {
    *  passes this to splice the tile out of its list immediately; Discover
    *  leaves it undefined — a like/bookmark there never removes the tile. */
   onUnsaved?: (slug: string) => void;
+  /** Rendered on the precons shelf (`?source=precons`): an official precon's
+   *  credit is plain text there, not a link back to the same page. */
+  onPreconsShelf?: boolean;
 }
 
 /**
@@ -121,7 +124,13 @@ interface Props {
  * avatar-attributed owner line, and a buildable-or-value footer. Hover quick-
  * actions (Open + relocated Like/Bookmark) are grid + hover-capable only.
  */
-export function DiscoverDeckTile({ deck, view, buildablePercent = null, onUnsaved }: Props) {
+export function DiscoverDeckTile({
+  deck,
+  view,
+  buildablePercent = null,
+  onUnsaved,
+  onPreconsShelf = false,
+}: Props) {
   // The deck's own printing first; the by-name lookup lands on Scryfall's
   // default printing, which is the wrong art for a Secret Lair commander.
   // A deck with no commander at all (any non-Commander format) has neither,
@@ -227,14 +236,22 @@ export function DiscoverDeckTile({ deck, view, buildablePercent = null, onUnsave
       </Link>
       {deck.officialSource ? (
         // An official precon credits its product, not the account that lists
-        // it: no avatar, no profile link (style-guide/social.md § Official precons).
-        <Link
-          to={PRECONS_SHELF_PATH}
-          className="discover-tile-owner"
-          aria-label={officialSourceLabel(deck.officialSource)}
-        >
-          <span>{officialSourceLine(deck.officialSource)}</span>
-        </Link>
+        // it: no avatar, no profile link (style-guide/social.md § Official
+        // precons). On the precons shelf itself it is plain text, since a link
+        // there would lead back to the page the visitor is on.
+        onPreconsShelf ? (
+          <p className="discover-tile-owner discover-tile-owner--official">
+            <span>{officialSourceLine(deck.officialSource)}</span>
+          </p>
+        ) : (
+          <Link
+            to={PRECONS_SHELF_PATH}
+            className="discover-tile-owner discover-tile-owner--official"
+            aria-label={officialSourceLabel(deck.officialSource)}
+          >
+            <span>{officialSourceLine(deck.officialSource)}</span>
+          </Link>
+        )
       ) : isGrid ? (
         <Link
           to={`/u/${deck.ownerUsername}`}

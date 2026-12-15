@@ -318,12 +318,39 @@ describe('SharedDeckSurface', () => {
       </MemoryRouter>
     );
     const byline = screen.getByRole('link', {
-      name: 'Official precon from Commander 2021: view all precons',
+      name: 'Official precon · Commander 2021: view all precons',
     });
     expect(byline.textContent).toBe('Official precon · Commander 2021');
     expect(byline.getAttribute('href')).toBe('/decks/discover?source=precons');
     expect(document.querySelector('a[href="/u/spellcontrol"]')).toBeNull();
     expect(screen.queryByText(/Shared by|Listed by/)).toBeNull();
+  });
+
+  // The lineage blob is the copier's own data. Only the server-verified flag
+  // (backend shares/lineage.ts) makes a public page say "Copied from the X
+  // precon"; a typed-in handle reads as a plain fork.
+  it('names the precon only for a server-verified official lineage', () => {
+    const forkedFrom = {
+      slug: 'p-1',
+      ownerUsername: 'spellcontrol',
+      deckName: 'Lorehold Legacies',
+    };
+    const { unmount } = render(
+      <MemoryRouter>
+        <SharedDeckSurface data={makeDeck({ forkedFrom })} sourceKey="s" />
+      </MemoryRouter>
+    );
+    expect(screen.getByText('Forked from Lorehold Legacies by @spellcontrol')).toBeTruthy();
+    unmount();
+    render(
+      <MemoryRouter>
+        <SharedDeckSurface
+          data={makeDeck({ forkedFrom: { ...forkedFrom, official: true } })}
+          sourceKey="s"
+        />
+      </MemoryRouter>
+    );
+    expect(screen.getByText('Copied from the Lorehold Legacies precon')).toBeTruthy();
   });
 
   it('credits an unstamped precon by its publication year', () => {
@@ -344,7 +371,7 @@ describe('SharedDeckSurface', () => {
       </MemoryRouter>
     );
     expect(
-      screen.getByRole('link', { name: 'Official precon, 2011: view all precons' }).textContent
+      screen.getByRole('link', { name: 'Official precon · 2011: view all precons' }).textContent
     ).toBe('Official precon · 2011');
   });
 

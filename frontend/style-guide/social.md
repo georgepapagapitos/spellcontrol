@@ -300,15 +300,24 @@ with the app's `·` separator, no avatar.
   One helper words it on both sides (`lib/social/official-source.ts`,
   `backend/src/precons/official-source.ts`).
 - **Link**: the precons shelf (`/decks/discover?source=precons`), never
-  `/u/spellcontrol`. The account and its profile stay as they are; only the
-  credit on its decks changes.
-- **Accessible name**: the `·` reads poorly aloud, so the link's label is a
-  sentence that opens with the visible words: "Official precon from
-  Duskmourn: House of Horror Commander, 2024: view all precons".
+  `/u/spellcontrol`. On the shelf itself the credit is plain text, not a link
+  back to the same page. The account and its profile stay as they are; only
+  the credit on its decks changes.
+- **Wrap, don't cut**: on a grid tile the credit wraps to two lines (line
+  clamp 2) instead of truncating like a handle, so the set and year stay
+  readable.
+- **Accessible name**: the visible text whole, then where the link goes, so
+  the name contains the visible label (WCAG 2.5.3): "Official precon ·
+  Duskmourn: House of Horror Commander · 2024: view all precons".
 - **Where**: the Discover tile in both views (replacing the avatar + name in
   grid and "by username" in list), the public deck page's byline, the crawler
   body and link preview of `/d/:slug`, and a copy's lineage line, which reads
   "Copied from the {deck} precon" instead of "Forked from {deck} by @spellcontrol".
+- **Lineage is verified, not stamped**: a copy's `forkedFrom` is the copier's
+  own data, so a public page shows "Copied from the {deck} precon" only when
+  the server finds the origin slug published by the house account
+  (`backend/src/shares/lineage.ts`). The stamp and the reserved handle are
+  trusted only in the owner's own editor.
 
 ## Profiles (`/u/:username`, T175)
 

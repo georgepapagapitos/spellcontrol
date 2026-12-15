@@ -1,9 +1,12 @@
 import { Link } from 'react-router-dom';
-import { isOfficialFork } from '@/lib/social/official-source';
 import './ForkedFromBadge.css';
 
 interface Props {
-  forkedFrom: { slug: string; ownerUsername: string; deckName: string; official?: true };
+  forkedFrom: { slug: string; ownerUsername: string; deckName: string };
+  /** The origin is an official precon. The caller decides what to trust: the
+   *  owner's editor reads its own stamp (`isOfficialFork`), a public page only
+   *  the server-verified flag. */
+  official?: boolean;
 }
 
 /**
@@ -16,11 +19,11 @@ interface Props {
  * the same point-in-time-snapshot tradeoff already accepted for game-night
  * RSVP display names.
  */
-export function ForkedFromBadge({ forkedFrom }: Props) {
+export function ForkedFromBadge({ forkedFrom, official = false }: Props) {
   return (
     <p className="forked-from-badge">
       <Link to={`/d/${forkedFrom.slug}`} className="forked-from-badge-link">
-        {isOfficialFork(forkedFrom)
+        {official
           ? `Copied from the ${forkedFrom.deckName} precon`
           : `Forked from ${forkedFrom.deckName} by @${forkedFrom.ownerUsername}`}
       </Link>

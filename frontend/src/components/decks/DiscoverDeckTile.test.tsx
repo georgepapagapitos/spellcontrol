@@ -342,7 +342,7 @@ describe('DiscoverDeckTile — official precon', () => {
       const { container } = renderTile(precon, view);
 
       const source = screen.getByRole('link', {
-        name: 'Official precon from Strixhaven Commander, 2021: view all precons',
+        name: 'Official precon · Strixhaven Commander · 2021: view all precons',
       });
       expect(source.textContent).toBe('Official precon · Strixhaven Commander · 2021');
       expect(source.getAttribute('href')).toBe('/decks/discover?source=precons');
@@ -355,15 +355,33 @@ describe('DiscoverDeckTile — official precon', () => {
   it('leaves the year off a set name that already carries it', () => {
     renderTile({ ...precon, officialSource: { setName: 'Commander 2021', year: 2021 } });
     expect(
-      screen.getByRole('link', { name: /^Official precon from Commander 2021:/ }).textContent
+      screen.getByRole('link', { name: 'Official precon · Commander 2021: view all precons' })
+        .textContent
     ).toBe('Official precon · Commander 2021');
   });
 
   it('falls back to the year alone before the set name is stamped', () => {
     renderTile({ ...precon, officialSource: { setName: null, year: 2021 } });
     expect(
-      screen.getByRole('link', { name: 'Official precon, 2021: view all precons' }).textContent
+      screen.getByRole('link', { name: 'Official precon · 2021: view all precons' }).textContent
     ).toBe('Official precon · 2021');
+  });
+
+  it('wraps a long credit instead of cutting off the set and year', () => {
+    renderTile({
+      ...precon,
+      officialSource: { setName: 'Duskmourn: House of Horror Commander', year: 2024 },
+    });
+    const source = screen.getByRole('link', { name: /^Official precon · Duskmourn/ });
+    expect(source.className).toContain('discover-tile-owner--official');
+  });
+
+  // On the shelf the credit would link to the page the visitor is already on.
+  it('is plain text on the precons shelf itself', () => {
+    const { container } = renderTile(precon, 'grid', { onPreconsShelf: true });
+    expect(container.querySelector('a[href="/decks/discover?source=precons"]')).toBeNull();
+    expect(screen.getByText('Official precon · Strixhaven Commander · 2021')).toBeTruthy();
+    expect(container.querySelector('a[href^="/u/"]')).toBeNull();
   });
 
   it("keeps a player's deck credited to its owner", () => {

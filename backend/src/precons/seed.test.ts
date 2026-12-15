@@ -8,6 +8,8 @@ import type { ProductSummary } from '../products';
 import type { ScryfallCard } from '../types';
 import { loadTrendingDecks } from '../aggregates/trending-decks';
 import { lookupPublicDeckLandingMeta } from '../routes/public';
+import { projectDeck } from '../shares/projections';
+import { verifyLineage } from '../shares/lineage';
 import { OFFICIAL_USER_ID, OFFICIAL_USERNAME } from './official-account';
 import { syncPrecons, type PreconSource } from './seed';
 import { preconDeckId, releaseDateMs } from './precon-deck';
@@ -260,6 +262,39 @@ describe('the product a precon is credited to', () => {
     );
     expect(meta?.body).toContain('>Official precon · Commander 2011</a>');
     expect(meta?.body).not.toContain('/u/spellcontrol');
+
+    // A partner precon counts both commanders: 98 cards plus two in the
+    // command zone is the printed 100.
+    const partners = await lookupPublicDeckLandingMeta((await publicationFor('Partners_C16')).slug);
+    expect(partners?.description).toMatch(/^Official precon · Commander 2016\. 100 cards, led by/);
+  });
+});
+
+describe("a copy's lineage", () => {
+  const owner = { username: 'copier', displayName: null };
+  const copy = (forkedFrom: Record<string, unknown>) =>
+    projectDeck(owner, { id: 'c1', name: 'My copy', forkedFrom })!;
+
+  it('is official when the origin is published by the house account', async () => {
+    const { slug } = await publicationFor('Heavenly_CMD');
+    // Even a copy made before the flag existed: the server checks the origin.
+    const verified = await verifyLineage(
+      copy({ slug, ownerUsername: OFFICIAL_USERNAME, deckName: 'Heavenly Inferno' })
+    );
+    expect(verified.forkedFrom?.official).toBe(true);
+  });
+
+  // The blob is the copier's own synced data: a stored flag or a typed-in
+  // handle must not make a deck read "Copied from the X precon".
+  it('ignores a forged official flag and handle', async () => {
+    const forged = copy({
+      slug: 'not-a-precon-slug',
+      ownerUsername: OFFICIAL_USERNAME,
+      deckName: 'Heavenly Inferno',
+      official: true,
+    });
+    expect(forged.forkedFrom).not.toHaveProperty('official');
+    expect((await verifyLineage(forged)).forkedFrom).not.toHaveProperty('official');
   });
 });
 
@@ -376,5 +411,25 @@ describe('a precon stored while the set list is down', () => {
     const precons = await request(app).get('/api/discover/decks?source=precons');
     const unnamed = precons.body.decks.find((d: { name: string }) => d.name === 'No Sets');
     expect(unnamed.officialSource).toEqual({ setName: null, year: 2024 });
+  });
+
+  // A stale refresh rewrites the whole stored deck. Without the set list it
+  // must keep the name the deck already has, or a day-long Scryfall outage
+  // would blank the credit on every precon it refreshed.
+  it('keeps the set name of a precon it refreshes', async () => {
+    const source = {
+      ...fakeSource(PRODUCTS, RESOLVED),
+      setNames: async () => {
+        throw new Error('scryfall down');
+      },
+    };
+    const result = await syncPrecons(source, { now: NOW + 60 * DAY, refreshLimit: 10 });
+    expect(source.resolves).toContain('Heavenly_CMD');
+    expect(result.refreshed).toBeGreaterThan(0);
+    const { rows } = await pool.query<{ data: { sourceProduct: { setName?: string } } }>(
+      `SELECT data FROM user_decks WHERE user_id = $1 AND id = $2`,
+      [OFFICIAL_USER_ID, preconDeckId('Heavenly_CMD')]
+    );
+    expect(rows[0].data.sourceProduct.setName).toBe('Commander 2011');
   });
 });

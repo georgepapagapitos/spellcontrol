@@ -15,6 +15,7 @@ import {
 import { projectWithSignals } from '../shares/project-with-signals';
 import { buildDeckLandingBody, buildProfileLandingBody } from '../shares/landing-body';
 import { officialSource, officialSourceLine } from '../precons/official-source';
+import { verifyLineage } from '../shares/lineage';
 import { areFriends } from '../friends/relations';
 import { sendGzippedJson } from '../gzip-json';
 import { loadProfileExtras } from '../brewers/profile-stats';
@@ -133,11 +134,12 @@ async function loadPublicDeckPage(slug: string): Promise<PublicDeckPage | null> 
   ).rows[0]?.data;
   if (deckData == null) return null;
 
-  const deck: PublicDeck | null = projectDeck(
+  const projected = projectDeck(
     { username: pub.username, displayName: pub.display_name },
     deckData
   );
-  if (!deck) return null;
+  if (!projected) return null;
+  const deck: PublicDeck = await verifyLineage(projected);
 
   const page: PublicDeckPage = {
     slug: pub.slug,

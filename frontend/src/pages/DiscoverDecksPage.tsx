@@ -418,6 +418,7 @@ export function DiscoverDecksPage() {
                     key={deck.slug}
                     deck={deck}
                     view={view}
+                    onPreconsShelf={precons}
                     buildablePercent={
                       ownedOracleIds
                         ? computeBuildablePercent(deck.cardOracleIds, ownedOracleIds)

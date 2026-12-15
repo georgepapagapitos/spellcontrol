@@ -43,11 +43,12 @@ export interface PreconStamp {
 
 /**
  * Which product a precon is, stamped as the deck's `sourceProduct` (the same
- * field a deck imported from a product carries, so a copy keeps "Add the rest
- * of the box"). `setName` is the printed product line ("Commander 2021"),
- * read from Scryfall's set list; it is what the deck is credited to on
- * Discover, the public page and a copy's lineage line, in place of the house
- * account (style-guide/social.md § Official precons). Absent when the set
+ * field a deck imported from a product carries; a copy made from the public
+ * page does not keep it, see frontend copy-shared-deck.ts). `setName` is the
+ * printed product line ("Commander 2021"), read from Scryfall's set list; it
+ * is what the deck is credited to on Discover, the public page, its crawler
+ * body and link preview, in place of the house account
+ * (style-guide/social.md § Official precons). Absent when the set
  * list was unreachable, and the next run fills it in.
  */
 export interface PreconSourceProduct {
@@ -58,10 +59,10 @@ export interface PreconSourceProduct {
   setName?: string;
 }
 
-/** True when a stored precon already carries its product's set name. */
-export function hasSourceSetName(data: unknown): boolean {
+/** The set name a stored precon already carries, or null. */
+export function storedSourceSetName(data: unknown): string | null {
   const sp = (data as { sourceProduct?: { setName?: unknown } } | null)?.sourceProduct;
-  return typeof sp?.setName === 'string' && sp.setName.length > 0;
+  return typeof sp?.setName === 'string' && sp.setName.length > 0 ? sp.setName : null;
 }
 
 export function preconSourceProduct(

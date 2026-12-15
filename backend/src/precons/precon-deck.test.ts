@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   buildPreconDeck,
-  hasSourceSetName,
+  storedSourceSetName,
   preconNames,
   readPreconStamp,
   releaseDateMs,
@@ -94,13 +94,13 @@ describe('buildPreconDeck', () => {
       releaseDate: '2021-04-23',
       setName: 'Commander 2021',
     });
-    expect(hasSourceSetName(data)).toBe(true);
+    expect(storedSourceSetName(data)).toBe('Commander 2021');
   });
 
   it('leaves the set name off when the set list was unreachable', () => {
     const data = buildPreconDeck(product, { commander, partner: null, cards: [] }, 5);
     expect(data?.sourceProduct).not.toHaveProperty('setName');
-    expect(hasSourceSetName(data)).toBe(false);
+    expect(storedSourceSetName(data)).toBeNull();
   });
 });
 
