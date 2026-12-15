@@ -5,6 +5,10 @@
 // Kiki-Jiki with nothing to finish. Here the enabler completes two two-card
 // combos at bracket 2, convergence cuts both partners, and the enabler must go
 // back to the card it replaced, with the report saying so.
+//
+// E1142: the target bracket now keeps the audit from completing a combo it
+// refuses, so at bracket 2 the enabler never comes in and convergence has no
+// combo to cut. The revert itself is covered by deckGeneration/comboAddRevert.test.ts.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type {
   Customization,
@@ -192,7 +196,7 @@ vi.mock('@/deck-builder/services/tagger/client', async (orig) => ({
 import { generateDeck, clearGenerationCache } from './deckGenerator';
 import { checkDeckInvariants } from './deckInvariants';
 
-function context(targetBracket: Customization['targetBracket']) {
+function context(targetBracket: Customization['targetBracket'], over: Partial<Customization> = {}) {
   const customization = {
     deckFormat: 99,
     landCount: 37,
@@ -232,6 +236,7 @@ function context(targetBracket: Customization['targetBracket']) {
     // Off: the search trades the 1% enabler away on play rate alone, which hides
     // the shape (Krenko's Kiki-Jiki, at 22%, kept its slot through it).
     wholeDeckSearch: false,
+    ...over,
   } as unknown as Customization;
   return {
     commander: COMMANDER,
@@ -250,33 +255,27 @@ const names = (deck: Awaited<ReturnType<typeof generateDeck>>) =>
 beforeEach(() => clearGenerationCache());
 
 describe('generateDeck: a combo add whose combos a later pass broke (E1145)', () => {
-  it('goes back to the card it replaced at bracket 2, and the report says so', async () => {
-    const ctx = context(2);
-    const deck = await generateDeck(ctx);
-    const all = names(deck);
-    const repairs = deck.coherenceRepairs ?? [];
-    // The shape: the audit seated the enabler, then both partners were cut.
-    for (const p of PARTNERS) expect(all).not.toContain(p);
-    expect(all).not.toContain(ENABLER);
-    // The replaced card fits its old slot, so it is the one that comes back.
-    const revert = repairs.find((r) => r.cut === ENABLER);
-    expect(revert?.kind).toBe('comboKept');
-    expect(revert?.reason).toMatch(/^Kept .+: Combo Enabler came in for .+ as a combo piece/);
-    expect(all).toContain(revert!.added);
-    expect(repairs.filter((r) => r.kind === 'comboDropped' || r.kind === 'comboResidual')).toEqual(
-      []
-    );
-    // No line still says the enabler came in.
-    expect(repairs.some((r) => r.added === ENABLER)).toBe(false);
-    // Bracket convergence's cuts of the partners are on record too.
-    for (const p of PARTNERS) {
-      const cut = repairs.find((r) => r.cut === p);
-      expect(cut?.kind).toBe('bracket');
-      expect(cut?.reason).toMatch(/Bracket 2/);
+  // E1142: at Bracket 1-2 with combos at Normal the build seeks no combo, so it
+  // holds none back either; turned up to A few extra, the bracket holds the pair.
+  it.each([
+    [1, undefined],
+    [2, 'Left out 2 combos that would lift the deck past Bracket 2.'],
+  ])(
+    'at bracket 2 with combos at %s never seats the enabler, so nothing is cut or reverted',
+    async (comboCount, note) => {
+      const ctx = context(2, { comboCount });
+      const deck = await generateDeck(ctx);
+      const all = names(deck);
+      const repairs = deck.coherenceRepairs ?? [];
+      expect(all).not.toContain(ENABLER);
+      expect(repairs.some((r) => r.added === ENABLER || r.cut === ENABLER)).toBe(false);
+      for (const p of PARTNERS)
+        expect(repairs.some((r) => r.kind === 'bracket' && r.cut === p)).toBe(false);
+      expect(deck.comboAuditBracketBlockNote).toBe(note);
+      expect(all).toHaveLength(99);
+      expect(checkDeckInvariants(deck, ctx).filter((v) => v.check === 'combo-add')).toEqual([]);
     }
-    expect(all).toHaveLength(99);
-    expect(checkDeckInvariants(deck, ctx).filter((v) => v.check === 'combo-add')).toEqual([]);
-  });
+  );
 
   it('keeps the enabler with no bracket target, where both combos stay whole', async () => {
     const deck = await generateDeck(context('all'));

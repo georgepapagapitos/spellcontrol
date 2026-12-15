@@ -256,9 +256,11 @@ const NETWORK = new NetworkLedger();
 const BASELINING_CHECKS: ReadonlySet<InvariantCheck> = new Set<InvariantCheck>([
   'locked',
   'build-around-seeds',
-  'budget-band',
+  // E1142 made `budget` stricter (any overage is HARD without the over-budget
+  // note) and folded the old baselining budget-band and budget-strict into it, so
+  // it baselines again; it graduates after a clean weekly run.
+  'budget',
   'budget-note',
-  'budget-strict',
   'land-range',
   'bracket-signals',
   'bracket-estimate',

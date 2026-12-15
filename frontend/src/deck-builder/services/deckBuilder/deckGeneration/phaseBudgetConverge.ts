@@ -1,5 +1,6 @@
 import { logger } from '@/lib/util/logger';
 import { evictionKeeper } from './evictionKeeper';
+import { shieldsCombos } from './comboBracketRule';
 import { isTake, takeCandidate, takeCandidatePool, takeCutOrder } from './takeBudgetOrder';
 import { MAX_LAND_CUTS, runLandStage, type LandStageResult } from './budgetLandStage';
 import { budgetResidualReason } from './budgetResidualNote';
@@ -371,8 +372,10 @@ export async function applyBudgetConvergence(
   const collectionNames = state.context.collectionNames;
   const colorIdentity = state.context.colorIdentity;
 
+  // E1142: a build that doesn't seek combos (shieldsCombos) keeps no piece for its combo.
+  const shields = shieldsCombos(state);
   const completeComboNames = new Set<string>();
-  for (const combo of ctx.detectedCombos ?? []) {
+  for (const combo of shields ? (ctx.detectedCombos ?? []) : []) {
     if (!combo.isComplete) continue;
     for (const n of combo.cards) if (!state.takeProtected?.has(n)) completeComboNames.add(n);
   }
@@ -392,7 +395,7 @@ export async function applyBudgetConvergence(
   const take = isTake(state);
   const inWholeCombo = (card: ScryfallCard): boolean => {
     const names = [card.name, frontFaceName(card.name)];
-    return (refreshComboCompleteness(ctx.detectedCombos, state) ?? []).some(
+    return (shields ? (refreshComboCompleteness(ctx.detectedCombos, state) ?? []) : []).some(
       (dc) => dc.isComplete && dc.cards.some((n) => names.includes(n))
     );
   };

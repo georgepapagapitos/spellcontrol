@@ -15,10 +15,13 @@ import { estimateBracket } from '../bracketEstimator';
 import {
   comboSeedSliceCount,
   scoreSeedCombos,
+  fitWithinBracket,
   selectSeedCombos,
   type ComboSeedInput,
   type ScoredSeedCombo,
 } from './comboSeeding';
+import { comboFloorOf } from './comboBracketRule';
+import { countsTowardComboFloor } from '../bracketEstimator';
 
 type FixtureCommander = {
   numDecks: number;
@@ -336,17 +339,63 @@ describe('scoreSeedCombos: the combo setting', () => {
 });
 
 describe('selectSeedCombos: the target bracket', () => {
-  it('seeds nothing at Bracket 1 or 2, Exhibition loops included', () => {
+  it('at Bracket 1 or 2 seeds no two-card or commander combo that counts, and adds no floor', () => {
+    let seeded = 0;
     for (const targetBracket of [1, 2] as const)
       for (const commander of ALL)
-        for (const comboCount of [1, 2])
+        for (const comboCount of [1, 2]) {
+          const args = input(commander, {
+            combos: combosOf(commander, true),
+            targetBracket,
+            comboCount,
+          });
+          const chosen = selectSeedCombos(args);
+          seeded += chosen.length;
+          for (const { combo } of chosen) {
+            const counts = countsTowardComboFloor({
+              ...{ comboId: combo.comboId, cards: namesOf(combo), results: combo.results },
+              ...{ isComplete: true, missingCards: [], deckCount: combo.deckCount },
+              ...{ bracket: combo.bracket, bracketTag: combo.bracketTag ?? null },
+              ...{ cardCount: combo.cardCount, templatesSatisfied: true },
+            });
+            if (counts) {
+              expect(combo.cardCount).toBeGreaterThan(2);
+              expect(namesOf(combo)).not.toContain(commander);
+            }
+          }
+          const deck = {
+            deckNames: [commander],
+            gameChangerNames: new Set<string>(),
+            commanderNames: [commander],
+          };
           expect(
-            selectSeedCombos(
-              input(commander, { combos: combosOf(commander, true), targetBracket, comboCount })
+            comboFloorOf(
+              deck,
+              chosen.map((c) => c.combo)
             )
-          ).toEqual([]);
-    // Talrand's Hullbreaker + Sol Ring is Exhibition (E): fine at "all", not at 2.
+          ).toBe(0);
+        }
+    // Talrand's Hullbreaker + Sol Ring is Exhibition (E): it adds no floor, so it
+    // seeds at 2 with combos turned up to A few extra.
     expect(TAGS['513-5034--46']).toBe('E');
+    const talrand2 = selectSeedCombos(
+      input(TALRAND, { combos: combosOf(TALRAND, true), targetBracket: 2, comboCount: 2 })
+    );
+    expect(hasPair(talrand2, 'Hullbreaker Horror', 'Sol Ring')).toBe(true);
+    expect(seeded).toBeGreaterThan(0);
+  });
+
+  // E1142: a Bracket 1-2 build at Normal goes after no combo at all; the bracket
+  // tolerates a lone three-card line the picks complete, it doesn't seek one.
+  it('at Bracket 1 or 2 with combos at Normal seeds nothing and holds nothing back', () => {
+    for (const targetBracket of [1, 2] as const)
+      for (const commander of ALL) {
+        const args = input(commander, { combos: combosOf(commander, true), targetBracket });
+        expect(scoreSeedCombos(args)).toEqual([]);
+        expect(selectSeedCombos(args)).toEqual([]);
+        const unbound = scoreSeedCombos({ ...args, targetBracket: undefined });
+        expect(fitWithinBracket(unbound, 3, args).heldIds).toEqual([]);
+      }
   });
 
   it('at Bracket 3 skips a Ruthless two-card combo, an untagged one and a commander combo', () => {
@@ -416,5 +465,40 @@ describe('selectSeedCombos: the target bracket', () => {
       expect(verdict(chosen, commander, gc)).toBeLessThanOrEqual(3);
     }
     expect(wouldExceed).toBeGreaterThan(0);
+  });
+});
+
+// E1142 suspect 9: the report says when the target bracket held the combo
+// setting back, so a Bracket 2 ask with combos on is not left guessing.
+describe('fitWithinBracket: the combos the bracket held back', () => {
+  const held = (commander: string, over: Partial<ComboSeedInput>) => {
+    const args = input(commander, { combos: combosOf(commander, true), ...over });
+    const open = scoreSeedCombos({ ...args, targetBracket: 'all' });
+    const slice = comboSeedSliceCount(args.comboCount, 99);
+    return { open: open.slice(0, slice), ...fitWithinBracket(open, slice, args) };
+  };
+
+  it('names none with no target, and at Bracket 1-2 (A few extra) every refused combo of the open choice', () => {
+    let any = 0;
+    for (const commander of ALL) {
+      expect(held(commander, { targetBracket: 'all', comboCount: 2 }).heldIds).toEqual([]);
+      for (const targetBracket of [1, 2] as const) {
+        const { open, kept, heldIds } = held(commander, { targetBracket, comboCount: 2 });
+        const keptIds = new Set(kept.map((k) => k.combo.comboId));
+        expect(heldIds).toEqual(
+          open.filter((o) => !keptIds.has(o.combo.comboId)).map((o) => o.combo.comboId)
+        );
+        any += heldIds.length;
+      }
+    }
+    expect(any).toBeGreaterThan(0);
+  });
+
+  it("at Bracket 3 names Yuriko's Ruthless pair, and nothing at Bracket 4", () => {
+    const { open, heldIds } = held(YURIKO, { targetBracket: 3, comboCount: 2 });
+    const pair = open.find((o) => hasPair([o], "Thassa's Oracle", 'Demonic Consultation'));
+    expect(pair).toBeDefined();
+    expect(heldIds).toContain(pair!.combo.comboId);
+    expect(held(YURIKO, { targetBracket: 4, comboCount: 2 }).heldIds).toEqual([]);
   });
 });

@@ -52,6 +52,19 @@ const COLOR_NAMES: Record<ManaColor, string> = {
 /** Any demanded color is floored to this many sources (splash protection). */
 const SPLASH_FLOOR = 2;
 
+/** The colors a card's cost demands outright: a single-color pip, not a
+ *  hybrid or Phyrexian one another color or life can pay. */
+export function strictPipColors(card: ScryfallCard): Set<string> {
+  const out = new Set<string>();
+  const costs = [card.mana_cost ?? '', ...(card.card_faces ?? []).map((f) => f.mana_cost ?? '')];
+  for (const cost of costs) {
+    for (const [, sym] of cost.matchAll(/\{([^}]+)\}/g)) {
+      if ((WUBRG as readonly string[]).includes(sym)) out.add(sym);
+    }
+  }
+  return out;
+}
+
 /** Colored pips of one card, per color (hybrid counts for every payable color). */
 export function cardColorPips(card: ScryfallCard): Partial<Record<ManaColor, number>> {
   const out: Partial<Record<ManaColor, number>> = {};
@@ -214,6 +227,40 @@ export function colorSourceCounts(
       if ((WUBRG as readonly string[]).includes(c) && identity.has(c)) {
         sources[c as ManaColor] += 1;
       }
+    }
+  }
+  return sources;
+}
+
+/**
+ * Per-color sources the deck itself holds (E1142). As colorSourceCounts, except a
+ * fetch counts for a color only while the deck holds a land it can find that
+ * makes that color: Evolving Wilds in a deck with no Swamp is no black source,
+ * and Flooded Strand finds a Plains, an Island, or a land of either type.
+ */
+export function deckColorSourceCounts(
+  cards: readonly ScryfallCard[],
+  identity: ReadonlySet<string>
+): Record<ManaColor, number> {
+  const sources: Record<ManaColor, number> = { W: 0, U: 0, B: 0, R: 0, G: 0 };
+  const typeOf = (c: ScryfallCard) =>
+    (c.type_line || c.card_faces?.[0]?.type_line || '').toLowerCase();
+  const lands = cards.filter((c) => typeOf(c).includes('land'));
+  for (const card of cards) {
+    if (!isManaSourceType(card)) continue;
+    let colors: string[] = producedManaColors(card, identity);
+    const req =
+      colors.length === 0 && typeOf(card).includes('land') ? fetchedBasicRequirement(card) : null;
+    if (req) {
+      const finds = (l: ScryfallCard) =>
+        l !== card &&
+        (req.anyBasic
+          ? typeOf(l).includes('basic')
+          : BASIC_TYPE_COLORS.some(([re, c]) => req.colors.includes(c) && re.test(typeOf(l))));
+      colors = [...new Set(lands.filter(finds).flatMap((l) => producedManaColors(l, identity)))];
+    }
+    for (const c of colors) {
+      if ((WUBRG as readonly string[]).includes(c) && identity.has(c)) sources[c as ManaColor] += 1;
     }
   }
   return sources;

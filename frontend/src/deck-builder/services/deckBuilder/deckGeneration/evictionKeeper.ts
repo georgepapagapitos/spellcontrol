@@ -30,6 +30,7 @@ import type { EDHRECCommanderData, ScryfallCard } from '@/deck-builder/types';
 import { STAPLE_INCLUSION_BAR } from '../roleCapAllowance';
 import { answerClassesOf } from '../deckObjective/classFloors';
 import type { GenerationState } from './state';
+import { shieldsCombos } from './comboBracketRule';
 
 /**
  * How often the commander's decks play a card, the measure the keeper and the
@@ -61,7 +62,7 @@ export const isKeptKind = (card: ScryfallCard): boolean =>
  */
 export function evictionKeeper(
   state: Pick<GenerationState, 'edhrecData' | 'combos' | 'categories'> &
-    Partial<Pick<GenerationState, 'keeperBlocked' | 'context' | 'seedAdmitInclusion'>>
+    Partial<Pick<GenerationState, 'keeperBlocked' | 'context' | 'seedAdmitInclusion' | 'cfg'>>
 ): (card: ScryfallCard, incoming?: ScryfallCard) => boolean {
   // E1116: a build-around pick from off the page stands at the inclusion it was
   // ranked at, and is kept like a tutor: it leaves only for a card as strong.
@@ -92,7 +93,8 @@ export function evictionKeeper(
     // reaches nearly every card in a deck with dozens of listed combos (Isshin's
     // Professional Face-Breaker, 11.8%, sat in two of them).
     comboPieces = new Set<string>();
-    for (const combo of state.combos ?? []) {
+    // E1142: a build that doesn't seek combos keeps no piece for its line.
+    for (const combo of shieldsCombos(state) ? (state.combos ?? []) : []) {
       const line = combo.cards.map((c) => c.name);
       if (line.every((n) => inDeck.has(n))) for (const n of line) comboPieces.add(n);
     }

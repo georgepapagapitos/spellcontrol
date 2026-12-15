@@ -37,22 +37,22 @@
 //   one: a piece the caller rules out on fixed facts (`pieceFeasible`: unowned in
 //   an owned-only build, over the per-card price cap, outside the user's caps,
 //   not fetched), or more Game Changers than the limit allows.
-// - The target bracket holds: Bracket 1-2 seeds nothing (the combo floor's own
-//   rule, bracketAllowsCombos). At Bracket 3 no combo that floors at 4 by itself,
-//   and no two-card combo without a Spellbook tag (Ruthless can't be ruled out).
-//   At any numeric target the seeded set TOGETHER must not raise the
-//   estimator's verdict past it (redundancy, acceleration, counted combos). A
-//   fallback for a refused seed is judged on the real deck by the completion.
+// - The target bracket holds (comboBracketRule.ts): at Bracket 1-2 nothing unless
+//   the user turned combos up (seeksCombos), and then no combo that counts toward
+//   the combo floor and is two cards or uses the commander. At
+//   Bracket 3 no combo that floors at 4 by itself, and no two-card combo without a
+//   Spellbook tag (Ruthless can't be ruled out). At any numeric target the seeded
+//   set TOGETHER must keep the estimator's combo floor at or under it
+//   (redundancy, acceleration, counted combos). A fallback for a refused seed is
+//   judged on the real deck by the completion.
 import type {
   DeckDataSource,
-  DetectedCombo,
   EDHRECCombo,
   EDHRECCommanderData,
   TargetBracket,
 } from '@/deck-builder/types';
 import { getByCardName, frontFaceName } from '@/lib/cards/card-text';
-import { estimateBracket, floorsAtFourAlone } from '../bracketEstimator';
-import { bracketAllowsCombos } from './phaseApplyComboFloor';
+import { comboFitsBracket, comboKeepsBracket, seeksCombos } from './comboBracketRule';
 import { ORPHAN_INCLUSION_THRESHOLD } from './phaseComboAudit';
 import { STAPLE_INCLUSION_BAR } from '../roleCapAllowance';
 
@@ -118,26 +118,57 @@ function pageIndex(edhrecData: EDHRECCommanderData) {
   return { inclusion, lands };
 }
 
-function asComplete(combo: EDHRECCombo): DetectedCombo {
-  return {
-    comboId: combo.comboId,
-    cards: combo.cards.map((c) => c.name),
-    results: combo.results,
-    isComplete: true,
-    missingCards: [],
-    deckCount: combo.deckCount,
-    bracket: combo.bracket,
-    bracketTag: combo.bracketTag ?? null,
-    cardCount: combo.cardCount,
-    // A template combo ("plus any instant") is judged as if the deck met it.
-    templatesSatisfied: true,
-  };
+/** What the cumulative bracket check reads: the deck so far and the Game Changers. */
+export interface BracketFitInput {
+  targetBracket: TargetBracket | undefined;
+  seatedNames: ReadonlySet<string>;
+  gameChangerNames: Set<string>;
+  commanderNames: readonly string[];
+  /** The combo setting: at Bracket 1-2 below 2 nothing is kept or held (seeksCombos). */
+  comboCount?: number;
 }
 
-/** Bracket 3's per-combo rule (Bracket 1-2 seed nothing; see the header). */
-function bracketThreeAllows(combo: EDHRECCombo, commanderNames: readonly string[]): boolean {
-  if (combo.cardCount <= 2 && !combo.bracketTag) return false;
-  return !floorsAtFourAlone(asComplete(combo), commanderNames);
+/**
+ * The best `slice` of `ranked`, skipping any combo the per-combo rule refuses
+ * and any that would lift the estimator's combo floor, over the seated cards and
+ * every combo kept so far, past a numeric target. `heldIds` names the combos of
+ * the unrestricted best `slice` the bracket kept out.
+ */
+export function fitWithinBracket<T extends { combo: EDHRECCombo }>(
+  ranked: readonly T[],
+  slice: number,
+  input: BracketFitInput
+): { kept: T[]; heldIds: string[] } {
+  const target = input.targetBracket;
+  if (input.comboCount !== undefined && !seeksCombos(target, input.comboCount))
+    return { kept: [], heldIds: [] };
+  if (target === undefined || target === 'all')
+    return { kept: ranked.slice(0, slice), heldIds: [] };
+  const deck = {
+    deckNames: input.seatedNames,
+    gameChangerNames: input.gameChangerNames,
+    commanderNames: input.commanderNames,
+  };
+  const kept: T[] = [];
+  for (const s of ranked) {
+    if (kept.length >= slice) break;
+    if (
+      !comboKeepsBracket(
+        target,
+        deck,
+        kept.map((k) => k.combo),
+        [s.combo]
+      )
+    )
+      continue;
+    kept.push(s);
+  }
+  const keptIds = new Set(kept.map((s) => s.combo.comboId));
+  const heldIds = ranked
+    .slice(0, slice)
+    .filter((s) => !keptIds.has(s.combo.comboId))
+    .map((s) => s.combo.comboId);
+  return { kept, heldIds };
 }
 
 /** Every combo that may be seeded, best first (before the cumulative bracket check). */
@@ -146,8 +177,8 @@ export function scoreSeedCombos(input: ComboSeedInput): ScoredSeedCombo[] {
   const { targetBracket, bannedCards, gameChangerNames, pieceFeasible } = input;
   const floor = COMBO_SEED_FLOOR[comboCount];
   if (floor === undefined || !edhrecData || combos.length === 0) return [];
+  if (!seeksCombos(targetBracket, comboCount)) return []; // E1142: Bracket 1-2 at Normal
   if (!dataSource || !EDHREC_PAGE_SOURCES.has(dataSource)) return [];
-  if (!bracketAllowsCombos(targetBracket)) return [];
   const { inclusion, lands } = pageIndex(edhrecData);
   const gcLimit = input.maxGameChangers ?? Infinity;
   const seatedGc = [...seatedNames].filter((n) => gameChangerNames.has(n)).length;
@@ -167,7 +198,7 @@ export function scoreSeedCombos(input: ComboSeedInput): ScoredSeedCombo[] {
     if (nonStaple.length === 0) continue;
     const evidence = Math.min(...nonStaple);
     if (comboCount === 1 ? evidence <= floor : evidence < floor) continue;
-    if (targetBracket === 3 && !bracketThreeAllows(combo, commanderNames)) continue;
+    if (!comboFitsBracket(combo, targetBracket, commanderNames)) continue;
     // Rank score: lower EDHREC rank = better. Evidence: how many of this
     // commander's decks could run it. Fewer pieces are easier to assemble.
     const rankScore = Math.max(0, 100 - combo.rank);
@@ -189,27 +220,5 @@ export function selectSeedCombos(
   input: ComboSeedInput,
   slice = comboSeedSliceCount(input.comboCount, input.deckSize)
 ): ScoredSeedCombo[] {
-  const scored = scoreSeedCombos(input);
-  const target = input.targetBracket;
-  if (target === undefined || target === 'all') return scored.slice(0, slice);
-  const verdict = (set: ScoredSeedCombo[]) =>
-    estimateBracket(
-      [...input.seatedNames, ...set.flatMap((s) => s.combo.cards.map((c) => c.name))],
-      set.map((s) => asComplete(s.combo)),
-      NaN,
-      undefined,
-      undefined,
-      input.gameChangerNames,
-      input.commanderNames
-    ).bracket;
-  const chosen: ScoredSeedCombo[] = [];
-  let current = verdict(chosen);
-  for (const s of scored) {
-    if (chosen.length >= slice) break;
-    const next = verdict([...chosen, s]);
-    if (next > target && next > current) continue;
-    chosen.push(s);
-    current = next;
-  }
-  return chosen;
+  return fitWithinBracket(scoreSeedCombos(input), slice, input).kept;
 }

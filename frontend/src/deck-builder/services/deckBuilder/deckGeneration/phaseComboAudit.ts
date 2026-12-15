@@ -27,6 +27,8 @@ import type { BudgetTracker } from '../budgetTracker';
 import type { BracketGuard } from '../bracketGuard';
 import { getCardRole } from '@/deck-builder/services/tagger/client';
 import { evictionKeeper } from './evictionKeeper';
+import { comboKeepsBracket } from './comboBracketRule';
+import { seeksCombos } from '../deckObjective/terms/combos';
 
 /** At or below this inclusion (%) a combo piece is combo-dependent: the audit
  *  evicts it when its combo can't complete. Combo seeding at "Normal" seeds only
@@ -60,6 +62,8 @@ export interface ComboAuditResult {
   /** E104: adds auditCanAdd() blocked for exceeding the target-bracket ceiling
    *  after a weak card was already evicted to make room. */
   bracketBlocked: number;
+  /** E1142: combos the audit could have completed that the target bracket refused. */
+  heldForBracket?: string[];
 }
 
 /**
@@ -87,6 +91,32 @@ export function comboIntegrityAuditPhase(
   const { categories, usedNames, bannedCards } = state;
   const { commander, partnerCommander, colorIdentity, collectionNames } = state.context;
   const { ignoreOwnedBudget, maxCardPrice, currency, collectionStrategy } = state.cfg;
+
+  // E1142: the audit completes only a combo the target bracket allows (the rule
+  // seeding and the "Many" boost share); one it refuses is left to the orphan
+  // eviction, never assembled for bracket convergence to cut again.
+  const commanderNames = [commander?.name, partnerCommander?.name].filter((n): n is string => !!n);
+  // The estimator is the oracle: the combos join only while the combo floor over
+  // the deck's complete combos plus these stays at or under the target.
+  const keepsBracket = (adding: DetectedCombo[]) =>
+    comboKeepsBracket(
+      state.cfg.targetBracket,
+      {
+        deckNames: [
+          ...commanderNames,
+          ...Object.values(categories).flatMap((cs) => cs.map((c) => c.name)),
+        ],
+        gameChangerNames: state.gameChangerNames,
+        commanderNames,
+      },
+      (detectedCombos ?? []).filter((dc) => dc.isComplete),
+      adding
+    );
+  // Combos the audit would have completed that the bracket refused, for the report.
+  const heldForBracket = new Set<string>();
+  // At Bracket 1-2 with combos left at Normal or None the audit completes nothing:
+  // it only evicts orphans (seeksCombos).
+  const seeks = seeksCombos(state.cfg.targetBracket, state.cfg.comboCountSetting);
 
   const MAX_AUDIT_SWAPS = 4;
   let auditSwaps = 0;
@@ -239,7 +269,7 @@ export function comboIntegrityAuditPhase(
   // Before processing individual combos, find single cards NOT in the deck that
   // would complete the most near-miss combos. One Gravecrawler completing 5 combos
   // is far more valuable than 2 cards completing 1 isolated combo.
-  {
+  if (seeks) {
     // For each missing card across all near-miss combos, count how many combos
     // it would complete if added (i.e., it's the ONLY missing piece for that combo).
     const enablerScore = new Map<string, number>(); // cardName → combos it would complete
@@ -293,6 +323,14 @@ export function comboIntegrityAuditPhase(
     );
     for (const [name, combosCompleted] of topEnablers) {
       if (auditSwaps >= MAX_AUDIT_SWAPS) break;
+      // The enabler completes every combo it is the last piece of, so all of
+      // them join together (E1142).
+      const ids = enablerCombos.get(name) ?? [];
+      const its = detectedCombos.filter((dc) => ids.includes(dc.comboId));
+      if (!keepsBracket(its)) {
+        for (const id of ids) heldForBracket.add(id);
+        continue;
+      }
       const card = scryfallCardMap.get(name)!;
       if (!auditPassesBudget(card)) {
         budgetSkipped++;
@@ -394,7 +432,14 @@ export function comboIntegrityAuditPhase(
     const overBudget =
       piecesFit && isTake(state) && !takeComboFits(state, plannedSwaps(dc, missingResolved));
     if (overBudget) budgetSkipped++;
-    const canComplete = piecesFit && !overBudget;
+    // Its pieces can finish other combos too: all of them join together (E1142).
+    const adding = new Set(trulyMissing);
+    const finished = detectedCombos.filter(
+      (d) => !d.isComplete && d.missingCards.every((n) => usedNames.has(n) || adding.has(n))
+    );
+    const allowed = !piecesFit || overBudget || keepsBracket(finished);
+    if (seeks && piecesFit && !overBudget && !allowed) heldForBracket.add(dc.comboId);
+    const canComplete = seeks && piecesFit && !overBudget && allowed;
 
     if (canComplete) {
       // Swap in the missing pieces by evicting the weakest non-essential cards.
@@ -533,5 +578,8 @@ export function comboIntegrityAuditPhase(
     logger.debug(`[DeckGen] Combo audit complete: ${auditSwaps} swap(s) applied`);
   }
 
-  return { detectedCombos, repairs, completed, budgetSkipped, bracketBlocked };
+  return {
+    ...{ detectedCombos, repairs, completed, budgetSkipped, bracketBlocked },
+    heldForBracket: [...heldForBracket],
+  };
 }

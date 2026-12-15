@@ -456,12 +456,20 @@ describe('price, budget, rarity and the other per-card caps', () => {
     expect(told.filter((x) => x.detail.includes('another printing'))).toEqual([]);
   });
 
-  it('flags a budget blown by more than 5%, SOFT once the budget note owns up to it', () => {
+  it('flags a blown budget, SOFT once the over-budget note owns up to it', () => {
     const cz = customization({ deckBudget: 20 });
     const silent = checkDeckInvariants(assemble(cleanCategories()), context({ customization: cz }));
     expect(silent.find((x) => x.check === 'budget')?.level).toBe('HARD');
-    const told = checkDeckInvariants(
+    // Any note that says "budget" used to pass; only the over-budget one does (E1142).
+    const vague = checkDeckInvariants(
       assemble(cleanCategories(), { budgetNote: 'Finished at $80 against your $20 budget.' }),
+      context({ customization: cz })
+    );
+    expect(vague.find((x) => x.check === 'budget')?.level).toBe('HARD');
+    const told = checkDeckInvariants(
+      assemble(cleanCategories(), {
+        budgetNote: 'Deck totals $80.00, $60.00 over your $20 budget.',
+      }),
       context({ customization: cz })
     );
     expect(told.find((x) => x.check === 'budget')?.level).toBe('SOFT');

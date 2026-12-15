@@ -138,6 +138,7 @@ import { STAPLE_ROCK_NAMES } from './phaseStapleManaRocks';
 import { markBanned, markUsed, protectedMustIncludeNames, type GenerationState } from './state';
 import {
   comboSeedSliceCount,
+  fitWithinBracket,
   scoreSeedCombos,
   selectSeedCombos,
   type ComboSeedInput,
@@ -374,6 +375,8 @@ export async function chooseSeeds(
   seeds: ScoredSeedCombo[];
   fallbacks: ScoredSeedCombo[];
   seedCards: Map<string, ScryfallCard>;
+  /** E1142: the combos the seeding would have chosen at no target that the bracket kept out. */
+  heldForBracket: string[];
 }> {
   const live = deckNames(state);
   const withinReach = ({ combo }: ScoredSeedCombo) =>
@@ -408,7 +411,21 @@ export async function chooseSeeds(
     fallbacks = scoreSeedCombos(reachable).filter((s) => !seeded.has(s.combo));
     if (seeds.length >= slots) break;
   }
-  return { seeds, fallbacks, seedCards };
+  // What the bracket held back: the seeding's choice at no target, judged on the
+  // same facts. A piece the bracket kept from ever being fetched is judged on
+  // what is known without its card (bans, ownership).
+  const heldFeasible = (n: string) => {
+    if (live.has(n)) return true;
+    if (state.usedNames.has(n)) return false;
+    const card = seedCards.get(n) ?? known.get(n);
+    const misfit = seedPieceMisfit(state, n, card, isSaltBlocked);
+    return misfit === null || (misfit === 'not-found' && !card);
+  };
+  const unbound = scoreSeedCombos({
+    ...{ ...input, pieceFeasible: heldFeasible, targetBracket: undefined },
+  }).filter(withinReach);
+  const { heldIds } = fitWithinBracket(unbound, slots, input);
+  return { seeds, fallbacks, seedCards, heldForBracket: heldIds };
 }
 
 export function seedCompletionPhase(

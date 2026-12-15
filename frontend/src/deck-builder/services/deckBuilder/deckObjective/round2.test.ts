@@ -84,6 +84,45 @@ describe('a piece of a line the deck assembles (Umbral Mantle in Lathril)', () =
     const ctx = merenCtx({ combos: [combo] });
     expect(protectedCards(deck, ctx).get('Umbral Mantle')?.cls).toBe('combo piece');
   });
+
+  // E1142: the panel's Atraxa Bracket 2 (combos at Normal) kept Doubling Season +
+  // Resourceful Defense + Crystalline Crawler from its picks, and the search
+  // refused every swap of the three as a combo piece.
+  it('is no reason to keep a card at Bracket 1-2 unless the user turned combos up', () => {
+    const priest = card('Priest of Titania');
+    const deck = swap(
+      swap(BASELINE, 'Dread Return', 'Umbral Mantle'),
+      'Cauldron of Essence',
+      priest.name
+    );
+    const combo = {
+      comboId: '1376-2816--41',
+      cards: ['Umbral Mantle', 'Priest of Titania'],
+      results: ['Infinite green mana'],
+      isComplete: true,
+      missingCards: [],
+      deckCount: 21826,
+      bracket: null,
+      bracketTag: null,
+      cardCount: 2,
+    };
+    const at = (targetBracket: 1 | 2 | 3 | 'all', comboCount: number) =>
+      protectedCards(
+        deck,
+        merenCtx({
+          combos: [combo],
+          customization: { deckFormat: 99, currency: 'USD', targetBracket, comboCount },
+        })
+      ).get('Umbral Mantle')?.cls;
+    for (const target of [1, 2] as const) {
+      for (const count of [0, 1]) expect(at(target, count)).not.toBe('combo piece');
+      for (const count of [2, 3]) expect(at(target, count)).toBe('combo piece');
+    }
+    for (const count of [0, 1, 2, 3]) {
+      expect(at(3, count)).toBe('combo piece');
+      expect(at('all', count)).toBe('combo piece');
+    }
+  });
 });
 
 describe('an opponent discarding (Waste Not read as a self-discard payoff)', () => {

@@ -49,6 +49,7 @@ import { isColorlessOnlyLand, tappedKind } from '../landPower';
 import { buildCommanderProfile, isTribalProfile } from '../commanderProfile';
 import { STAPLE_ROCK_NAMES } from './phaseStapleManaRocks';
 import { evictionKeeper } from './evictionKeeper';
+import { shieldsCombos } from './comboBracketRule';
 
 // ── Coherence Repair (E78 phase 3) ──
 // The read-only audit at the very end of generation can only *report* dead
@@ -227,7 +228,7 @@ export async function applyCoherenceRepair(
 
   const deckSynergy = analyzeDeckSynergy([...commanders, ...current]);
   const completeComboNames = new Set<string>();
-  for (const combo of ctx.detectedCombos ?? []) {
+  for (const combo of shieldsCombos(state) ? (ctx.detectedCombos ?? []) : []) {
     if (!combo.isComplete) continue;
     for (const n of combo.cards) completeComboNames.add(n);
   }

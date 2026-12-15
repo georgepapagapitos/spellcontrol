@@ -4,19 +4,23 @@
 // protection (`comboCardNames`), and `comboCards` feeds the dynamic boost
 // (state.ts getComboBoosts). "Normal" and "A few extra" seed instead
 // (comboSeeding.ts); this path is Many's own and E1128 left its output unchanged.
+// The target bracket holds here as it does for seeding (E1142): a combo the
+// bracket refuses gets no boost, so the picks never assemble it only for
+// bracket convergence to cut it again.
 import { logger } from '@/lib/util/logger';
 import type { GenerationState } from './state';
-import { comboSeedSliceCount } from './comboSeeding';
+import { comboSeedSliceCount, fitWithinBracket } from './comboSeeding';
 
 /** The comboCount setting this path serves. */
 export const MANY_COMBOS = 3;
 
+/** Returns the ids of the top combos the target bracket kept out. */
 export function boostManyCombos(
   state: GenerationState,
   deckSize: number,
   bannedCards: ReadonlySet<string>
-): void {
-  if (state.cfg.comboCountSetting < MANY_COMBOS || state.combos.length === 0) return;
+): string[] {
+  if (state.cfg.comboCountSetting < MANY_COMBOS || state.combos.length === 0) return [];
   const { comboCards, comboCardNames, staticComboBoosts } = state;
   const sliceCount = comboSeedSliceCount(MANY_COMBOS, deckSize);
   // Prefer combos whose pieces this commander's decks run over globally popular ones.
@@ -33,8 +37,16 @@ export function boostManyCombos(
       return { combo, score: rankScore + avgInclusion * 2 + pieceBonus };
     })
     .sort((a, b) => b.score - a.score);
+  const { commander, partnerCommander } = state.context;
+  const commanderNames = [commander?.name, partnerCommander?.name].filter((n): n is string => !!n);
+  const { kept, heldIds } = fitWithinBracket(scored, sliceCount, {
+    targetBracket: state.cfg.targetBracket,
+    seatedNames: new Set(state.usedNames),
+    gameChangerNames: state.gameChangerNames,
+    commanderNames,
+  });
   const staticBoost = 75 * MANY_COMBOS;
-  for (const { combo } of scored.slice(0, sliceCount)) {
+  for (const { combo } of kept) {
     comboCards.set(combo.comboId, new Set(combo.cards.map((c) => c.name)));
     for (const card of combo.cards) {
       comboCardNames.add(card.name);
@@ -42,6 +54,7 @@ export function boostManyCombos(
     }
   }
   logger.debug(
-    `[DeckGen] Many combos: boost ${staticBoost} on ${staticComboBoosts.size} cards from the top ${Math.min(sliceCount, scored.length)} of ${scored.length}`
+    `[DeckGen] Many combos: boost ${staticBoost} on ${staticComboBoosts.size} cards from ${kept.length} of ${scored.length}, ${heldIds.length} held for the bracket`
   );
+  return heldIds;
 }

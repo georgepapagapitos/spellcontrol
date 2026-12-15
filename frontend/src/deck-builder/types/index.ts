@@ -548,11 +548,10 @@ export interface BuildReport extends TargetMissFields {
    *  anyway (nothing else cleared every other gate to fill the slot).
    *  Undefined when the hatch never actually fired. */
   qualifiedPayoffGateNote?: string;
-  /** Disclosure when the Combo Integrity Audit's auditAdd() bracket-ceiling
-   *  backstop (E101) actually blocked a swap after its weak card was already
-   *  evicted (E104). Undefined in the common case — the audit's own
-   *  candidate-list pre-filters keep this from firing except on the rarer
-   *  running-count race between candidates in the same audit pass. */
+  /** The combo line's bracket disclosure: combos the combo setting would have
+   *  added that the target bracket kept out (E1142), and swaps the Combo
+   *  Integrity Audit's auditAdd() bracket-ceiling backstop (E101) blocked after
+   *  its weak card was already evicted (E104). Undefined when neither happened. */
   comboAuditBracketBlockNote?: string;
   /** Disclosure when phaseLandSqueezeReconcile.ts (E88) cut cards to bring the
    *  deck back to size after the auto-tune raised land count past the

@@ -68,13 +68,11 @@ export const TARGET_OF_CHECK: Record<InvariantCheck, TargetMiss['key'] | null> =
   'combo-add': null,
   errors: null,
   // The stress-matrix checks (deckInvariantsSettings.ts). The over-budget
-  // miss above stays on `budget`; the band under 5% and the note's own
-  // arithmetic are checker findings, not a target the report shows.
+  // miss above stays on `budget`, any overage; the note's own arithmetic is a
+  // checker finding, not a target the report shows.
   locked: null,
   'build-around-seeds': null,
-  'budget-band': null,
   'budget-note': null,
-  'budget-strict': null,
   'land-range': null,
   'bracket-signals': null,
   'bracket-estimate': null,

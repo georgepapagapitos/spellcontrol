@@ -79,17 +79,9 @@ export interface ComboFloorResult {
   repair: CoherenceRepair | null;
 }
 
-/**
- * Returns true when the target bracket allows 2-card combos.
- *
- * Brackets 1 & 2 are intentionally combo-free in the RC framework.
- * Bracket 3+ explicitly permits infinite combos; undefined / 'all' means
- * no restriction was set by the user.
- */
-export function bracketAllowsCombos(target: TargetBracket | undefined): boolean {
-  if (target === undefined || target === 'all') return true;
-  return (target as number) >= 3;
-}
+import { bracketAllowsCombos, comboKeepsBracket } from './comboBracketRule';
+
+export { bracketAllowsCombos };
 
 export function applyComboFloor(state: GenerationState, ctx: ComboFloorContext): ComboFloorResult {
   const {
@@ -115,7 +107,7 @@ export function applyComboFloor(state: GenerationState, ctx: ComboFloorContext):
     return { detectedCombos, seeded: false, budgetSkipped: 0, repair: null };
   }
 
-  // Respect bracket guardrail — brackets 1 & 2 are combo-free.
+  // The floor gives a Bracket 3+ deck its combo; a Bracket 1-2 deck is owed none.
   if (!bracketAllowsCombos(targetBracket)) {
     return { detectedCombos, seeded: false, budgetSkipped: 0, repair: null };
   }
@@ -148,6 +140,7 @@ export function applyComboFloor(state: GenerationState, ctx: ComboFloorContext):
   }
 
   const ownedOnly = constrainsToCollection(state.cfg.collectionStrategy);
+  const commanderNames = [commander?.name, partnerCommander?.name].filter((n): n is string => !!n);
 
   // Find the best 2-card combo where exactly 1 piece is missing and can be added.
   interface Candidate {
@@ -209,6 +202,11 @@ export function applyComboFloor(state: GenerationState, ctx: ComboFloorContext):
     const missingPieces = combo.cards.map((p) => p.name).filter((name) => !deckNames.has(name));
 
     if (missingPieces.length !== 1) continue;
+    // E1142: the bracket rule every combo-adding path shares: the estimator's
+    // combo floor over the deck's complete combos plus this one stays in bounds.
+    const floorDeck = { deckNames, gameChangerNames: state.gameChangerNames, commanderNames };
+    const whole = (detectedCombos ?? []).filter((dc) => dc.isComplete);
+    if (!comboKeepsBracket(targetBracket, floorDeck, whole, [combo])) continue;
 
     const missingName = missingPieces[0];
     if (state.bannedCards.has(missingName)) continue;

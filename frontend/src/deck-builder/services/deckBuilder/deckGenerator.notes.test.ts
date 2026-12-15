@@ -1018,6 +1018,40 @@ describe('buildComboAuditBracketBlockNote (E104)', () => {
       '1 combo swap skipped to stay in your target bracket'
     );
   });
+
+  // E1142: the combo setting held back for the target bracket is said, not silent.
+  it('counts the combos left out at Bracket 1-2, and blames no setting', () => {
+    expect(buildComboAuditBracketBlockNote(0, 7, 2)).toBe(
+      'Left out 7 combos that would lift the deck past Bracket 2.'
+    );
+  });
+
+  it('counts the combos left out at Bracket 3, before any blocked swap', () => {
+    expect(buildComboAuditBracketBlockNote(1, 2, 3)).toBe(
+      'Left out 2 combos that would lift the deck past Bracket 3. 1 combo swap skipped to stay in your target bracket'
+    );
+    expect(buildComboAuditBracketBlockNote(0, 1, 3)).toBe(
+      'Left out 1 combo that would lift the deck past Bracket 3.'
+    );
+  });
+
+  // E1142: a line the picks completed stays at Bracket 1-2, and the report names it.
+  it('names the complete combos a Bracket 1-2 deck holds, before what it left out', () => {
+    const kept = [{ cards: ['Resourceful Defense', 'Crystalline Crawler', 'Doubling Season'] }];
+    expect(buildComboAuditBracketBlockNote(0, 0, 2, kept)).toBe(
+      'Holds a combo that Bracket 2 allows: Resourceful Defense + Crystalline Crawler + Doubling Season.'
+    );
+    expect(buildComboAuditBracketBlockNote(0, 1, 1, [...kept, { cards: ['A', 'B', 'C'] }])).toBe(
+      'Holds 2 combos that Bracket 1 allows: Resourceful Defense + Crystalline Crawler + Doubling Season; A + B + C. Left out 1 combo that would lift the deck past Bracket 1.'
+    );
+    expect(buildComboAuditBracketBlockNote(0, 0, 3, kept)).toBeUndefined();
+    expect(buildComboAuditBracketBlockNote(0, 0, 'all', kept)).toBeUndefined();
+  });
+
+  it('says nothing of a hold with no numeric target', () => {
+    expect(buildComboAuditBracketBlockNote(0, 3, 'all')).toBeUndefined();
+    expect(buildComboAuditBracketBlockNote(0, 3, undefined)).toBeUndefined();
+  });
 });
 
 describe('buildLandSqueezeTrimNote (E88 + E82 attempt 6, E94 cause-honest rewrite)', () => {

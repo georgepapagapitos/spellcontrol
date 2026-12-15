@@ -22,6 +22,7 @@ import { completeCombos } from './constraints';
 import { isBasicLand, isLandCard } from './context';
 import { protectionValue } from './terms/interaction';
 import { readTutors } from './terms/tutors';
+import { seeksCombos } from './terms/combos';
 import {
   COACH_PROTECTED_CLASSES,
   type ObjectiveContext,
@@ -84,8 +85,10 @@ export function protectedCards(
   // Every combo the deck completes, template lines included: the value terms
   // credit only the ones known to work (viableCombos), but a piece of a line
   // the deck may complete is no slot to spend (the gate's Umbral Mantle, a
-  // piece of four lines).
-  const combos = completeCombos(deck, ctx);
+  // piece of four lines). None of it when the build doesn't seek combos
+  // (seeksCombos): a combo the picks happened to complete is no reason to keep a card.
+  const shields = seeksCombos(ctx.customization.targetBracket, ctx.customization.comboCount);
+  const combos = shields ? completeCombos(deck, ctx) : [];
   for (const c of combos) {
     for (const n of c.cards) {
       const card = deck.cards.find((d) => d.name === n || d.name.split(' // ')[0] === n);
@@ -103,7 +106,7 @@ export function protectedCards(
       normalizeCardName(frontFaceName(c.name)),
     ])
   );
-  for (const c of ctx.combos ?? []) {
+  for (const c of shields ? (ctx.combos ?? []) : []) {
     if (c.cards.length < NEAR_LINE_CARDS) continue;
     const have = (n: string) =>
       held.has(normalizeCardName(n)) || held.has(normalizeCardName(frontFaceName(n)));
@@ -119,7 +122,7 @@ export function protectedCards(
     }
   }
   for (const t of readTutors(deck, ctx)) {
-    if (t.why.startsWith('a piece of') && !out.has(t.name)) {
+    if (shields && t.why.startsWith('a piece of') && !out.has(t.name)) {
       out.set(t.name, { cls: 'combo tutor', why: `the tutor that finds ${t.target}` });
     }
   }
