@@ -111,6 +111,74 @@ describe('count and singleton', () => {
   });
 });
 
+// E1141 weekly: 13 of the first weekly run's 16 count findings were builds the
+// generator refuses in plain words (E1142), counted as short decks anyway.
+describe('a refused build', () => {
+  // Islands excluded: 17 Islands out, and the pool had nothing to fill them.
+  const refusedDeck = (refusal: (cards: number, lands: number) => string) => {
+    const cats = cleanCategories();
+    cats.lands = cats.lands.filter((c) => c.name !== 'Island');
+    const n = Object.values(cats).flat().length;
+    return assemble(cats, {
+      buildRefusal: refusal(n, cats.lands.length),
+      composition: { ...assemble(cleanCategories()).composition!, lands: 37 },
+    });
+  };
+  const ctx = context({ customization: customization({ bannedCards: ['Island'] }) });
+  const honest = (cards: number, lands: number) =>
+    `Couldn't build this deck: you excluded Island, and too few other lands fit this deck. Only ${cards} of its 99 cards fit, ${lands} of them lands. Take Island off your excluded cards to build it.`;
+
+  it('is not a count or land finding: the refusal is the outcome', () => {
+    const v = checkDeckInvariants(refusedDeck(honest), ctx);
+    for (const c of ['count', 'land-count', 'land-range', 'lands', 'nonbasic'] as const)
+      expect(checks(v), c).not.toContain(c);
+    expect(checks(v, 'HARD')).not.toContain('build-refusal');
+  });
+
+  it('still counts a short deck with no refusal', () => {
+    const deck = refusedDeck(honest);
+    delete deck.buildRefusal;
+    expect(checks(checkDeckInvariants(deck, ctx), 'HARD')).toEqual(
+      expect.arrayContaining(['count', 'land-count'])
+    );
+  });
+
+  it('is HARD when the refusal is not the deck it refused', () => {
+    const detail = (refusal: (c: number, l: number) => string, c = ctx) =>
+      checkDeckInvariants(refusedDeck(refusal), c)
+        .filter((x) => x.check === 'build-refusal')
+        .map((x) => x.level + ' ' + x.detail.split(':')[0]);
+    // Counts that are not the deck's.
+    expect(detail((c, l) => honest(c + 2, l))).toEqual([
+      'HARD the deck has 82 of 99 cards, 20 lands',
+    ]);
+    // A basic it calls excluded that the player never excluded.
+    expect(detail(honest, context())).toEqual(['HARD it says Island is excluded, and it is not']);
+    // A basic it calls excluded that the deck seats.
+    expect(
+      detail(
+        (c, l) => honest(c, l).replace(/Island/g, 'Forest'),
+        context({ customization: customization({ bannedCards: ['Island', 'Forest'] }) })
+      )
+    ).toEqual(['HARD it says Forest is excluded, and Forest is seated']);
+    // No counts at all.
+    expect(detail(() => "Couldn't build this deck: you excluded Island.")).toEqual([
+      'HARD it states no counts',
+    ]);
+  });
+
+  it('is HARD when it refuses a full deck over the land floor', () => {
+    const cats = cleanCategories();
+    cats.lands = cats.lands.map((c) => (c.name === 'Island' ? card('Forest') : c));
+    const deck = assemble(cats, {
+      buildRefusal:
+        "Couldn't build this deck: you excluded Island, and too few other lands fit this deck. Only 37 lands fit, under the 25 a deck this size needs. Take Island off your excluded cards to build it.",
+    });
+    const v = checkDeckInvariants(deck, ctx).filter((x) => x.check === 'build-refusal');
+    expect(v.map((x) => x.detail.split(':')[0])).toEqual(['the deck is over the land floor']);
+  });
+});
+
 describe('face names (#2157)', () => {
   it('notes Brainstorm next to Harmonized Trio // Brainstorm (SOFT: a legal pair on its own)', () => {
     const cats = cleanCategories();

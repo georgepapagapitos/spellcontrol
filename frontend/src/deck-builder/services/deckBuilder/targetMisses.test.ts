@@ -387,7 +387,6 @@ describe('basicShortfallReport', () => {
       banned: new Set(banned),
       freeCopies: undefined,
       plannedLands: 36,
-      nonbasicTarget: 10,
       cards,
       size: 99,
       ...extra,
@@ -437,16 +436,41 @@ describe('basicShortfallReport', () => {
 
   it('says nothing when the lands are not short for want of a basic', () => {
     expect(report(36, 99)).toBeNull();
-    // An all-nonbasic plan that came up land-light wanted no basic.
-    expect(report(30, 99, ['Forest'], { nonbasicTarget: 36 })).toBeNull();
     // Forest was there to seat (unlimited, seated): something else ran out.
     expect(report(30, 99, [], { lands: lands(30, 'Forest') })).toBeNull();
   });
 
+  // E1141 weekly (Murmuring Mystic, PDH, Island excluded): a plan of 42
+  // nonbasic lands found 13, and the slots a basic would have padded went to
+  // spells. What the plan wanted does not matter: the pad is basics either way.
+  it('refuses a full deck of 13 lands, whatever its plan wanted', () => {
+    expect(report(13, 99, ['Forest'], { plannedLands: 42 })?.refusal).toBe(
+      `Couldn't build this deck: ${cause}. Only 13 lands fit, under the 25 a deck this size needs. Take Forest off your excluded cards to build it.`
+    );
+  });
+
   it('refuses a short deck with an all-nonbasic plan: no basic could pad it', () => {
-    expect(report(4, 37, ['Forest'], { nonbasicTarget: 36 })?.refusal).toBe(
+    expect(report(4, 37)?.refusal).toBe(
       `Couldn't build this deck: ${cause}. Only 37 of its 99 cards fit, 4 of them lands. Take Forest off your excluded cards to build it.`
     );
+  });
+
+  // E1141 weekly (Giada, Brawl, Plains excluded): all 27 planned lands seated,
+  // the spells ran out at 43 of 59, and no basic could pad the rest.
+  it('refuses a short deck whose lands are on plan: no basic could pad it', () => {
+    expect(report(36, 60, ['Forest'], { landCountNote: 'Auto-tuned.' })).toEqual({
+      note: 'Auto-tuned.',
+      refusal:
+        "Couldn't build this deck: you excluded Forest, and too few other cards fit this deck. Only 60 of its 99 cards fit, 36 of them lands. Take Forest off your excluded cards to build it.",
+    });
+    expect(
+      report(36, 60, ['Forest'], { identity: [], lands: lands(36), banned: new Set(['Wastes']) })
+        ?.refusal
+    ).toBe(
+      "Couldn't build this deck: you excluded Wastes, and too few other cards fit this deck. Only 60 of its 99 cards fit, 36 of them lands. Take Wastes off your excluded cards to build it."
+    );
+    // A basic that still had room would have padded it: not a basic's shortfall.
+    expect(report(36, 60, [], { lands: lands(36, 'Forest') })).toBeNull();
   });
 
   it('folds into the land-count note, saying Delivered once', () => {

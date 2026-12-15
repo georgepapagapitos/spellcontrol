@@ -280,14 +280,37 @@ export interface GenerationState {
   usedThemes: string[] | undefined;
 }
 
+/**
+ * The deck's names. EDHREC names a double-faced card by its front face and
+ * Scryfall as "Front // Back", and passes ask with either, so seating or
+ * cutting a "Front // Back" name seats or cuts its front face too. A pass that
+ * added only the full name left the front face free, and the next candidate
+ * scan read the EDHREC name as unseated: the weekly stress run's Meren deck
+ * seated three Fell the Profane in the fixup pass, and the budget pass then
+ * cut all three for one card, two short of the deck size.
+ */
+export class SeatedNames extends Set<string> {
+  add(name: string): this {
+    super.add(name);
+    if (name.includes(' // ')) super.add(frontFaceName(name));
+    return this;
+  }
+  delete(name: string): boolean {
+    const had = super.delete(name);
+    if (name.includes(' // ')) super.delete(frontFaceName(name));
+    return had;
+  }
+}
+
 /** E1116: the deck's names during a take. Whichever pass seats a card, a cause
  *  recorded for it leaving no longer holds, so seating it clears that cause. */
-class TakeSeatedNames extends Set<string> {
+class TakeSeatedNames extends SeatedNames {
   constructor(private readonly causes: Map<string, TakeCause>) {
     super();
   }
   add(name: string): this {
     this.causes.delete(name);
+    if (name.includes(' // ')) this.causes.delete(frontFaceName(name));
     return super.add(name);
   }
 }
@@ -341,7 +364,7 @@ export function createState(context: GenerationContext): GenerationState {
   const state: GenerationState = {
     context,
     cfg,
-    usedNames: isTake({ context }) ? new TakeSeatedNames(takeCauses) : new Set<string>(),
+    usedNames: isTake({ context }) ? new TakeSeatedNames(takeCauses) : new SeatedNames(),
     bannedCards: new Set<string>(),
     categories: {
       lands: [],

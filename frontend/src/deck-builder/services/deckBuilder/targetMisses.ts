@@ -67,6 +67,7 @@ export const TARGET_OF_CHECK: Record<InvariantCheck, TargetMiss['key'] | null> =
   'theme-fidelity': null,
   'combo-add': null,
   errors: null,
+  'build-refusal': null,
   // The stress-matrix checks (deckInvariantsSettings.ts). The over-budget
   // miss above stays on `budget`, any overage; the note's own arithmetic is a
   // checker finding, not a target the report shows.
@@ -159,8 +160,13 @@ export function basicShortfall(
 }
 
 /** The shortfall as a clause: "you excluded Plains and have only 5 free Islands,
- *  and too few other lands fit this deck". */
-export function basicShortfallCause(why: BasicShortfall, colorless: boolean): string {
+ *  and too few other lands fit this deck". `short` is what ran out besides the
+ *  basic: lands, or (a deck on its land plan that still came up short) cards. */
+export function basicShortfallCause(
+  why: BasicShortfall,
+  colorless: boolean,
+  short: 'lands' | 'cards' = 'lands'
+): string {
   const you = [
     ...(why.excluded.length > 0 ? [`excluded ${list(why.excluded)}`] : []),
     ...(why.noneFree.length > 0
@@ -177,9 +183,12 @@ export function basicShortfallCause(why: BasicShortfall, colorless: boolean): st
     ...(you.length > 0 ? [`you ${list(you)}`] : []),
     ...(why.failed.length > 0 ? [`${list(why.failed)} didn't load`] : []),
   ];
-  const rest = colorless
-    ? 'too few other lands that make colorless mana fit this deck'
-    : 'too few other lands fit this deck';
+  const rest =
+    short === 'cards'
+      ? 'too few other cards fit this deck'
+      : colorless
+        ? 'too few other lands that make colorless mana fit this deck'
+        : 'too few other lands fit this deck';
   return `${list(parts)}, and ${rest}`;
 }
 
@@ -223,22 +232,38 @@ export function basicShortfallReport(p: {
   banned: ReadonlySet<string>;
   freeCopies: FreeBasicCopies;
   plannedLands: number;
-  nonbasicTarget: number;
   cards: number;
   size: number;
   mtgFormat?: DeckFormat;
   /** The land-count note so far; the result folds into it, `Delivered N` once. */
   landCountNote?: string;
-}): { note: string; refusal?: string } | null {
+}): { note: string | undefined; refusal?: string } | null {
   const lands = p.lands.length;
   const full = p.cards >= p.size;
-  // A full deck is land-light for want of a basic only when its plan wanted
-  // basics. A short one is short because no basic could pad it, whatever the
-  // plan (the last-resort pad seats basics, never an excluded one).
-  if (lands >= p.plannedLands || (full && p.nonbasicTarget >= p.plannedLands)) return null;
+  // Land slots no nonbasic fills go to basics whatever the plan (an
+  // all-nonbasic plan's included: "N nonbasic slots went to basics"), so a
+  // land-light deck whose basics could not pad it is short for want of one.
+  // The weekly stress run's Murmuring Mystic deck planned 42 nonbasic lands,
+  // found 13, could not pad with its excluded Island, and shipped 13 lands
+  // with no word and no refusal. A short deck is short because no basic could
+  // pad it however many lands it seated (the last-resort pad seats basics,
+  // never an excluded one): the run's Giada Brawl deck seated its 27 planned
+  // lands, ran out of spells at 43 of 59 with Plains excluded, and reached the
+  // app's gate with no refusal to say why.
+  const landsOnPlan = lands >= p.plannedLands;
+  if (full && landsOnPlan) return null;
   const why = basicShortfall(p.identity, p.lands, p.banned, p.freeCopies);
   if (!why) return null;
-  const cause = basicShortfallCause(why, p.identity.length === 0);
+  const colorless = p.identity.length === 0;
+  if (landsOnPlan) {
+    // The lands are on plan, so the land-count note has nothing to add.
+    const cause = basicShortfallCause(why, colorless, 'cards');
+    return {
+      note: p.landCountNote,
+      refusal: `Couldn't build this deck: ${cause}. Only ${p.cards} of its ${p.size} cards fit, ${lands} of them lands. ${basicShortfallFix(why, true)}`,
+    };
+  }
+  const cause = basicShortfallCause(why, colorless);
   const config = DECK_FORMAT_CONFIGS[p.mtgFormat ?? 'commander'];
   const floor = Math.round(config.mainboardSize * GENERATED_LAND_FLOOR_RATIO);
   const delivered = saysDelivered(p.landCountNote, lands)
@@ -283,7 +308,10 @@ export function computeTargetMisses(
   } = {}
 ): TargetMiss[] {
   const flagged = new Set<TargetMiss['key']>();
-  for (const v of checkDeckInvariants(deck, ctx)) {
+  // The misses describe the deck as built, a refused one included: the checker
+  // stands its land and count checks down on a refusal (the refusal is the
+  // outcome there), and the report still names what came up short.
+  for (const v of checkDeckInvariants({ ...deck, buildRefusal: undefined }, ctx)) {
     const key = TARGET_OF_CHECK[v.check];
     if (key) flagged.add(key);
   }

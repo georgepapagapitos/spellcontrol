@@ -175,3 +175,18 @@ describe('banOwnedCards: every must-include source beats "Skip my cards"', () =>
     expect(state.mustIncludeBanConflicts).toEqual(['Locked']);
   });
 });
+
+describe('createState: the seated names', () => {
+  // E1141 weekly: EDHREC asks by front face, Scryfall seats "Front // Back".
+  it.each([
+    ['a build', {}],
+    ['a take', { tempDemotedCards: ['Some Card'] }],
+  ])('seats and cuts a double-faced card under both names in %s', (_, cz) => {
+    const { usedNames } = createState(makeContext(cz as Partial<Customization>));
+    usedNames.add('Fell the Profane // Fell Mire');
+    expect(usedNames.has('Fell the Profane')).toBe(true);
+    usedNames.delete('Fell the Profane // Fell Mire');
+    expect(usedNames.has('Fell the Profane')).toBe(false);
+    expect(usedNames.has('Fell the Profane // Fell Mire')).toBe(false);
+  });
+});

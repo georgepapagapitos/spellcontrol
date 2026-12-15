@@ -50,6 +50,8 @@ import { bracketCeilings } from './bracketGuard';
 import { copyLimit, normalizeCardName } from './cardIdentity';
 import { measureThemeFidelity, themeDilution, type ThemePage } from './themeFidelity';
 import { isPreviewOnlyIllegal } from '@/lib/deck/card-release';
+import { GENERATED_LAND_FLOOR_RATIO } from '@/lib/deck/deck-validation';
+import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
 
 // The name helpers live in a leaf (cardIdentity.ts) the objective can import
 // without this file's other dependencies.
@@ -91,6 +93,7 @@ export type InvariantCheck =
   | 'theme-fidelity'
   | 'combo-add'
   | 'errors'
+  | 'build-refusal'
   // deckInvariantsSettings.ts (the stress-matrix slice):
   | 'locked'
   | 'build-around-seeds'
@@ -239,7 +242,13 @@ export function checkDeckInvariants(
   const commanders = partner ? 2 : 1;
   const total = cz.deckFormat === 99 ? 100 : cz.deckFormat;
   const expected = total - commanders;
-  if (cards.length !== expected) {
+  // A refused build (E1142: an excluded basic left no way to fill the deck)
+  // never reaches the player: the refusal is the outcome. Its size and lands
+  // are what the refusal states, so the count and land checks below stand
+  // down, and checkBuildRefusal holds the refusal to the deck instead.
+  const refused = !!deck.buildRefusal;
+  if (deck.buildRefusal) checkBuildRefusal(deck.buildRefusal, cards, lands, expected, cz, add);
+  if (!refused && cards.length !== expected) {
     add(
       'HARD',
       'count',
@@ -607,11 +616,11 @@ export function checkDeckInvariants(
 
   // 14-15. land counts against what was TYPED: SOFT, since the auto-tune and
   // the sane-bounds clamp move them by design.
-  if (lands.length !== cz.landCount) {
+  if (!refused && lands.length !== cz.landCount) {
     add('SOFT', 'lands', `${lands.length} lands vs customization.landCount ${cz.landCount}`);
   }
   const nonbasicLands = lands.filter((c) => !isBasic(c)).length;
-  if (nonbasicLands !== cz.nonBasicLandCount) {
+  if (!refused && nonbasicLands !== cz.nonBasicLandCount) {
     add(
       'SOFT',
       'nonbasic',
@@ -643,7 +652,7 @@ export function checkDeckInvariants(
   // plan needs a note (E529: a 1-3 land "rounding" band once hid padding;
   // land generation delivers its planned count exactly).
   const planned = deck.composition?.lands;
-  if (planned !== undefined) {
+  if (planned !== undefined && !refused) {
     const delivered = lands.length + landsInSpellSlots.length;
     if (delivered !== planned) {
       const disclosed = landDeliveryDisclosed(deck, delivered);
@@ -877,6 +886,58 @@ export function checkDeckInvariants(
   }
 
   return v;
+}
+
+const BASICS = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Wastes'];
+
+/**
+ * A refusal (deck.buildRefusal, basicShortfallReport) states the deck it gave
+ * up on: "you excluded Plains ... Only 60 of its 99 cards fit, 23 of them
+ * lands", or "Only 24 lands fit, under the 25 a deck this size needs". HARD
+ * when it names a basic as excluded that the deck seats or the player never
+ * excluded, when its counts are not the deck's, or when the deck it refused
+ * was full and over the land floor: a refusal the deck does not bear out.
+ */
+function checkBuildRefusal(
+  refusal: string,
+  cards: readonly ScryfallCard[],
+  lands: readonly ScryfallCard[],
+  expected: number,
+  cz: Customization,
+  add: (level: InvariantLevel, check: InvariantCheck, detail: string) => void
+): void {
+  const wrong = (why: string) => add('HARD', 'build-refusal', `${why}: ${refusal}`);
+  const clause = /you excluded (.+?)(?: and have |, and )/.exec(refusal)?.[1] ?? '';
+  const excluded = BASICS.filter((b) => new RegExp(`\\b${b}\\b`).test(clause));
+  const bans = new Set([
+    ...(cz.bannedCards ?? []),
+    ...(cz.tempBannedCards ?? []),
+    ...(cz.banLists ?? []).filter((l) => l.enabled).flatMap((l) => l.cards),
+  ]);
+  // An include/exclude list's cards are not on the customization; with one on,
+  // only "not seated" can be checked.
+  const listsOn = (cz.appliedExcludeLists ?? []).some((l) => l.enabled);
+  for (const b of excluded) {
+    if (cards.some((c) => c.name === b)) wrong(`it says ${b} is excluded, and ${b} is seated`);
+    else if (!listsOn && !bans.has(b)) wrong(`it says ${b} is excluded, and it is not`);
+  }
+  const short = /Only (\d+) of its (\d+) cards fit, (\d+) of them lands\./.exec(refusal);
+  const floor = /Only (\d+) lands fit, under the (\d+) a deck this size needs\./.exec(refusal);
+  if (short) {
+    const [n, size, l] = short.slice(1).map(Number);
+    if (n !== cards.length || size !== expected || l !== lands.length)
+      wrong(`the deck has ${cards.length} of ${expected} cards, ${lands.length} lands`);
+    if (cards.length >= expected) wrong('the deck is full');
+  } else if (floor) {
+    const [l, min] = floor.slice(1).map(Number);
+    const config = DECK_FORMAT_CONFIGS[cz.mtgFormat ?? 'commander'];
+    const realMin = Math.round(config.mainboardSize * GENERATED_LAND_FLOOR_RATIO);
+    if (l !== lands.length || min !== realMin)
+      wrong(`the deck has ${lands.length} lands, and the floor is ${realMin}`);
+    if (lands.length >= realMin) wrong('the deck is over the land floor');
+  } else {
+    wrong('it states no counts');
+  }
 }
 
 /**

@@ -24,7 +24,7 @@ export const basicLandGetter =
  */
 export function readBasicShortfall(
   state: GenerationState,
-  plan: { plannedLands: number; nonbasicTarget: number; size: number; landCountNote?: string }
+  plan: { plannedLands: number; size: number; landCountNote?: string }
 ) {
   const { context, cfg } = state;
   const freeCopies = freeBasicCopies(

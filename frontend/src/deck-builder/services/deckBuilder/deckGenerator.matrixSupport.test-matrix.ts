@@ -19,11 +19,18 @@ import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
 /**
  * The gate use-deck-generation runs on every build before it saves the deck,
  * with the same format config. A deck the generator returns but the app would
- * refuse is a HARD finding: the user sees an error instead of a deck.
+ * refuse is a HARD finding: the user sees an error instead of a deck. The
+ * generator's own refusal (deck.buildRefusal, E1142: the player's settings
+ * leave no way to fill the deck, and it says which to change) is the build's
+ * answer, not a defect: SOFT, so the matrices keep exercising it without
+ * blocking on it. The invariant checker's build-refusal check holds that
+ * refusal to the deck.
  */
 export function appGateViolations(deck: GeneratedDeck, cz: Customization): InvariantViolation[] {
   const gate = checkGenerationGate(deck, DECK_FORMAT_CONFIGS[cz.mtgFormat ?? 'commander']);
-  return gate.ok ? [] : [{ level: 'HARD', check: 'app-gate', detail: gate.message }];
+  if (gate.ok) return [];
+  const level = deck.buildRefusal && gate.message === deck.buildRefusal ? 'SOFT' : 'HARD';
+  return [{ level, check: 'app-gate', detail: gate.message }];
 }
 
 /**

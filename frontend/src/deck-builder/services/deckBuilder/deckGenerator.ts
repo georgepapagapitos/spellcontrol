@@ -1480,13 +1480,12 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       const isGameChanger = state.gameChangerNames.has(card.name);
       const overGameChangerLimit = isGameChanger && seatedGameChangerCount >= maxGameChangers;
       const overMaxPrice = exceedsMaxPrice(card, maxCardPrice, currency);
+      // A combo pick answers to the bracket's Game Changer ceiling too (E1141 weekly: Karumonix, B1).
+      const overCeiling =
+        isGameChanger && seatedGameChangerCount >= bracketCeilings(targetBracket).gameChangers;
 
-      if (!isUserSource && (overGameChangerLimit || overMaxPrice)) {
-        logger.debug(
-          `[DeckGen] Must-include combo card "${name}" skipped (${
-            overGameChangerLimit ? 'over the Game Changer limit' : 'over max card price'
-          })`
-        );
+      if (!isUserSource && (overGameChangerLimit || overCeiling || overMaxPrice)) {
+        logger.debug(`[DeckGen] Must-include combo card "${name}" skipped (over a cap)`);
         continue;
       }
 
@@ -4738,7 +4737,6 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   // E1142: after the sweep, the last phase that changes the land count.
   const { freeCopies, report: basicShortfall } = readBasicShortfall(state, {
     plannedLands: targets.lands,
-    nonbasicTarget: effectiveNonBasicLandCount,
     size: targetDeckSize,
     landCountNote,
   });
