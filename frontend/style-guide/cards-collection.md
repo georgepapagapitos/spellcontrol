@@ -786,6 +786,23 @@ same controls, from `components/card/CopyControls` plus the kit:
   the collection-wide search fills with "You own N" / "Added ×N". No grid or
   compact view here: the panel has always been list-only (dense, badge-heavy
   rows don't fit a caption tile), so only the list row's look applies.
+- **The add panel picks a printing without slowing the "+"** (2026-12-14).
+  The "+" stays the one-tap add of a default printing: on the Collection tab a
+  free copy of a printing the deck already runs (the 23rd Mountain joins the
+  22 you sleeved), else the row's own printing; on Scryfall the result's
+  printing, binding any free copy as before. Beside "Fit & cut", a "Printing"
+  text link ("Printing & finish" when Scryfall lists more than one finish)
+  opens the choice under the row, the same disclosure /search uses. Scryfall
+  opens the shared `PrintingPicker` (every printing, its own Add bar). The
+  Collection tab opens the printings you OWN as art tiles, each a direct add
+  of that printing and finish, with a status line under it: "2 free", "1 free
+  · 1 in this deck", "1 in Big Red". A printing with no free copy stays listed
+  with its art dimmed and the status at full contrast (it is the reason), and
+  doesn't add: pulling a copy out of another deck is its own step, never a
+  side effect of an add. A picked printing binds only a copy of exactly that
+  printing and finish, else the slot goes in unbound. The link is absent
+  when there is nothing to choose: one owned printing, or the card at its
+  copy limit.
 - Labels are sentence-case `Field` labels above the control, never uppercase
   side labels ([§ Config surfaces](components.md#config-surfaces-t139)). Two fields to a row once the container, not
   the viewport, is 30rem wide.

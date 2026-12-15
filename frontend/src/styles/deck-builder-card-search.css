@@ -385,3 +385,62 @@
 .card-search-handoff {
   padding: var(--space-3) 0 var(--space-1);
 }
+
+/* The row's "Printing" disclosure: "Fit & cut"'s text link, with a chevron
+   that turns when the printing choice is open under the row. */
+.card-search-printing-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-0-5);
+}
+
+.card-search-printing-chevron {
+  flex-shrink: 0;
+  transition: transform var(--motion-fast) ease;
+}
+
+.card-search-printing-toggle[aria-expanded='true'] .card-search-printing-chevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-search-printing-chevron {
+    transition: none;
+  }
+}
+
+/* Collection tab: the printings you own, each tile an add of that copy. */
+.owned-printing-choices-label {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+/* A printing whose copies are all in other decks reads but doesn't add: the
+   art dims, and the status line under it keeps full contrast because it is
+   the reason. */
+.owned-printing:disabled {
+  cursor: default;
+}
+
+.owned-printing:disabled .inline-card-search-printing-frame {
+  opacity: 0.45;
+}
+
+/* The status is the tile's reason, so it wraps to a second line rather than
+   ellipsizing ("8 free · 13 in t…" hid the part that mattered). */
+.owned-printing .owned-printing-status {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* A row with the "Printing" link has one more item in its meta line; on a
+   phone the line wraps rather than pushing "Printing & finish" off the row. */
+.inline-card-search-meta:has(.card-search-printing-toggle) {
+  flex-wrap: wrap;
+  row-gap: var(--space-0-5);
+}

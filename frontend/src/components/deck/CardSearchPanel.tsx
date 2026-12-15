@@ -15,9 +15,8 @@ import {
   getCardsByRefs,
 } from '@/deck-builder/services/scryfall/client';
 import { isScryfallLink, parseScryfallCardRefs } from '@/lib/cards/scryfall-card-link';
-import { AddButtonIcon, ScryfallCooldownNote } from './ScryfallCooldownNote';
+import { ScryfallCooldownNote } from './ScryfallCooldownNote';
 import { usePendingAdds } from './use-pending-adds';
-import { ManaCost } from '@/components/shared/ManaCost';
 import { useCollectionStore } from '../../store/collection';
 import { useDecksStore } from '../../store/decks';
 import { useCubeStore } from '../../store/cube';
@@ -31,10 +30,10 @@ import {
   useCardTagsError,
   useCardTagsReady,
 } from '@/lib/cards/card-tags';
-import { imageFromCard, useCardThumb } from '@/lib/cards/card-thumbs';
+import { imageFromCard } from '@/lib/cards/card-thumbs';
 import { InfoTip } from '@/components/overlays/InfoTip';
 import { useToastsStore } from '../../store/toasts';
-import { useSetMap } from '@/lib/api';
+import { getCardById, useSetMap } from '@/lib/api';
 import { fetchTypeSuggestions } from '@/lib/cards/scryfall-catalog';
 import { parseTypeLine, SUPERTYPES, TYPES } from '@spellcontrol/binder-routing';
 import { colorSelectionMatches, type ColorMatchMode } from '@spellcontrol/binder-routing';
@@ -62,7 +61,7 @@ import { Tabs, type TabItem } from '@/components/overlays/Tabs';
 import { WedgeHintStrip } from './WedgeHintStrip';
 import { DeckAnalysisSkeleton } from './DeckAnalysisSkeleton';
 import { dismissBinderHint, shouldShowBinderHint } from '@/lib/home/wedge-hints';
-import type { ChipExpression, EnrichedCard } from '../../types';
+import type { ChipExpression, EnrichedCard, Finish } from '../../types';
 import type { GapAnalysisCard, HiddenGemRow } from '@/deck-builder/types';
 import { hiddenGemReason } from '@/deck-builder/services/deckBuilder/hiddenGems';
 import { useDismissedSuggestions } from '@/lib/coach/dismissed-suggestions';
@@ -71,7 +70,10 @@ import { useAddCastability } from './use-add-castability';
 import { problemSegmentsFor, ProblemSegments, ResultList } from './add-problem-segments';
 import { SYNTAX_TIP } from './card-search-syntax-tip';
 import { HiddenSuggestions } from './HiddenSuggestions';
-import { SuggestionDismissMenu } from './SuggestionDismissMenu';
+import { PrintingToggle, SearchResultRow } from './SearchResultRow';
+import { OwnedPrintingChoices } from './OwnedPrintingChoices';
+import { ownedPrintingsOf, quickAddPrinting, type OwnedPrinting } from './owned-printings';
+import { PrintingPicker } from '@/components/card/PrintingPicker';
 import type { ComboMatch } from '@/types/combos';
 import { OWNERSHIP_BADGE, type ChangeOwnership } from '@/lib/coach/deck-change';
 import {
@@ -90,7 +92,7 @@ import { useAddResultsAnnouncer, type PublishVisible } from './use-add-results-a
 import { userMessage } from '@/lib/util/user-error';
 import { printedName } from '@spellcontrol/binder-routing';
 import { CardName } from '@/components/shared/CardName';
-import { Button, IconButton } from '@/components/shared/Button';
+import { Button } from '@/components/shared/Button';
 import { Chip } from '@/components/shared/Chip';
 import { Surface } from '@/components/shared/Surface';
 import '../../styles/deck-builder-card-search.css';
@@ -259,128 +261,6 @@ const SORT_OPTIONS: SelectOption<AddSort>[] = [
   { value: 'cmc', label: 'Mana value' },
   { value: 'price', label: 'Price' },
 ];
-
-/** Portrait mini-card thumbnail + name, the row's preview trigger — matching
- *  `CardSearchResults`' list row (E457) so the deck panel's own engine paints
- *  the same thumbnail/name treatment as the collection-wide add-cards search.
- *  The full card image, not an art crop, so the card is recognizable at a
- *  glance. Uses the row's own image URL when in hand, else resolves via the
- *  batched CDN thumb hook. Tapping it opens the card carousel over the
- *  results, so a card can be read in full before deciding to add it. */
-function RowThumb({
-  name,
-  nameNode,
-  image,
-  onPreview,
-}: {
-  name: string;
-  /** Display node for the name (e.g. a flavor-named `<CardName>`); falls
-   *  back to the plain `name` string for rows with no full printing. */
-  nameNode?: React.ReactNode;
-  image?: string;
-  onPreview: () => void;
-}) {
-  const fetched = useCardThumb(image ? undefined : name, 'normal');
-  const url = image ?? fetched;
-  return (
-    <button
-      type="button"
-      className="inline-card-search-preview-trigger"
-      aria-label={`Preview ${name}`}
-      onClick={onPreview}
-    >
-      {url ? (
-        <img src={url} alt="" loading="lazy" className="inline-card-search-thumb" />
-      ) : (
-        <span className="inline-card-search-thumb inline-card-search-thumb--ph" aria-hidden />
-      )}
-      <span className="inline-card-search-name">{nameNode ?? name}</span>
-    </button>
-  );
-}
-
-/** The li/row shell shared by all three result tabs — the "+", the thumb+name
- *  preview trigger and the mana cost — rendered with the same
- *  `inline-card-search-*` classes as `CardSearchResults`' list row (E457), so
- *  the deck panel's own engine paints identically to the collection-wide
- *  add-cards search. Each tab fills the trailing meta slot with its own
- *  deck-fit signals (owned/in-deck counts, legality badges, EDHREC/combo
- *  fit) — nothing here is deck-specific. */
-function SearchResultRow({
-  resultIndex,
-  active,
-  warn,
-  onHover,
-  addLabel,
-  addDisabled,
-  addPending,
-  onAdd,
-  name,
-  nameNode,
-  image,
-  onPreview,
-  manaCost,
-  onDismiss,
-  flowMeta,
-  children,
-}: {
-  resultIndex: number;
-  active: boolean;
-  /** Off-color / not-legal / any other row-level caution — dims the name,
-   *  same as the row's former `is-off-color` modifier. */
-  warn?: boolean;
-  onHover: () => void;
-  addLabel: string;
-  addDisabled: boolean;
-  addPending?: boolean;
-  onAdd: () => void;
-  name: string;
-  nameNode?: React.ReactNode;
-  image?: string;
-  onPreview: () => void;
-  manaCost?: string;
-  /** "Not for this deck" (E580): adds the row's quiet ⋮ menu. */
-  onDismiss?: () => void;
-  /** Let the meta line wrap on a phone instead of pushing its tail off the row. */
-  flowMeta?: boolean;
-  /** The row's meta line — owned/in-deck counts, badges, fit signal. */
-  children: React.ReactNode;
-}) {
-  return (
-    <li
-      id={`card-search-result-${resultIndex}`}
-      data-result-name={name}
-      data-at-limit={addDisabled || undefined}
-      aria-current={active ? 'true' : undefined}
-      className={`inline-card-search-item${warn ? ' is-off-color' : ''}`}
-      onMouseEnter={onHover}
-    >
-      <div className={`inline-card-search-row${active ? ' active' : ''}`}>
-        <IconButton
-          className="inline-card-search-add"
-          onClick={onAdd}
-          disabled={addDisabled}
-          aria-busy={addPending || undefined}
-          label={addLabel}
-          icon={<AddButtonIcon pending={addPending} />}
-        />
-        <RowThumb name={name} nameNode={nameNode} image={image} onPreview={onPreview} />
-        {manaCost && <ManaCost cost={manaCost} className="inline-card-search-mana" />}
-        {onDismiss && (
-          <SuggestionDismissMenu
-            name={name}
-            host=".inline-card-search-item"
-            focusTarget="button:not(:disabled)"
-            onDismiss={onDismiss}
-          />
-        )}
-        <span className="inline-card-search-trailing">
-          <span className={`inline-card-search-meta${flowMeta ? ' is-flow' : ''}`}>{children}</span>
-        </span>
-      </div>
-    </li>
-  );
-}
 
 /** Shared preview carousel for the three result tabs. The preview's icon bar
  *  carries one Add action mirroring the row's + button, its label tracking the
@@ -1043,7 +923,7 @@ interface CollectionResultsProps extends ResultsProps, FitProps {
 // ── Collection results ───────────────────────────────────────────────────
 function CollectionResults({
   atCopyLimit,
-  deckId: _deckId,
+  deckId,
   colorIdentity,
   existingCardCounts,
   query,
@@ -1202,6 +1082,7 @@ function CollectionResults({
   const filtered = revealBlocked ? [...allowed, ...blocked] : allowed;
 
   const pendingAdds = usePendingAdds(atCopyLimit);
+  const deck = decks.find((d) => d.id === deckId);
   const addByName = async (name: string, preferPrintingId?: string) => {
     return pendingAdds.track(name, async () => {
       const full = await getCardByNameResilient(name);
@@ -1209,11 +1090,46 @@ function CollectionResults({
         pushToast({ message: `Couldn't load ${name}. Try again.`, tone: 'error' });
         return;
       }
-      const claim = pickCollectionCopy(name, collection, allocations, preferPrintingId ?? full.id);
+      // The "+" takes a free copy of a printing the deck already runs, else
+      // the row's own printing, else pickCollectionCopy's usual ranking.
+      const prefer = quickAddPrinting(
+        name,
+        deck,
+        collection,
+        allocations,
+        preferPrintingId ?? full.id
+      );
+      const claim = pickCollectionCopy(name, collection, allocations, prefer);
       onAdd({ card: full, allocatedCopyId: claim?.copyId ?? null });
       onAnnounce(`Added ${name}`);
     });
   };
+
+  // The printing choice under a row: that exact printing and finish, with a
+  // free copy of it bound (the tile is only enabled when one is free).
+  const [printingsFor, setPrintingsFor] = useState<string | null>(null);
+  const printingCounts = useMemo(() => {
+    const keys = new Map<string, Set<string>>();
+    for (const c of collection) {
+      let set = keys.get(c.name);
+      if (!set) keys.set(c.name, (set = new Set()));
+      set.add(`${c.scryfallId}|${c.finish}`);
+    }
+    return keys;
+  }, [collection]);
+  const addOwnedPrinting = (name: string, p: OwnedPrinting) =>
+    pendingAdds.track(name, async () => {
+      const card =
+        (await getCardById(p.scryfallId).catch(() => null)) ?? (await getCardByNameResilient(name));
+      if (!card) {
+        pushToast({ message: `Couldn't load ${name}. Try again.`, tone: 'error' });
+        return;
+      }
+      const claim = pickCollectionCopy(name, collection, allocations, p.scryfallId, p.finish);
+      const exact = claim?.scryfallId === p.scryfallId && claim.finish === p.finish;
+      onAdd({ card, allocatedCopyId: exact ? claim.copyId : null });
+      onAnnounce(`Added ${name}, ${p.setCode} #${p.collectorNumber}`);
+    });
 
   const addAtIndex = (index: number) => {
     const c = filtered[index];
@@ -1331,6 +1247,8 @@ function CollectionResults({
             commanderRules !== 'off' &&
             !readsFormatLegal({ legalities: c.legalities, released_at: c.releasedAt }, legalityKey);
           const flagNote = offColor ? ' (off-color)' : notLegal ? ' (not legal)' : '';
+          const printingsOpen = printingsFor === c.name;
+          const printingsId = `card-search-printings-${i}`;
           return (
             <SearchResultRow
               key={c.scryfallId}
@@ -1353,6 +1271,17 @@ function CollectionResults({
               image={c.imageNormal}
               onPreview={() => carousel.open(previewEntries, c.name)}
               manaCost={c.manaCost}
+              below={
+                printingsOpen && (
+                  <OwnedPrintingChoices
+                    id={printingsId}
+                    name={c.name}
+                    printings={ownedPrintingsOf(c.name, collection, allocations, deckId)}
+                    disabled={atCopyLimit(c.name)}
+                    onPick={(p) => void addOwnedPrinting(c.name, p)}
+                  />
+                )
+              }
             >
               {offColor && <OffColorBadge />}
               {notLegal && <NotLegalBadge />}
@@ -1384,6 +1313,14 @@ function CollectionResults({
                     Fit & cut
                   </button>
                 </>
+              )}
+              {!atCopyLimit(c.name) && (printingCounts.get(c.name)?.size ?? 0) > 1 && (
+                <PrintingToggle
+                  name={c.name}
+                  open={printingsOpen}
+                  controls={printingsId}
+                  onToggle={() => setPrintingsFor(printingsOpen ? null : c.name)}
+                />
               )}
             </SearchResultRow>
           );
@@ -1863,15 +1800,20 @@ function ScryfallResults({
     return keyed.map((k) => k.c);
   }, [results, sort, gapByName]);
 
-  const addCard = (c: ScryfallCard) => {
+  // `picked` is a printing chosen in the row's picker: only a free copy of
+  // exactly that printing and finish is bound. The "+" takes any free copy.
+  const addCard = (c: ScryfallCard, picked?: Finish) => {
     // The button is disabled at the cap, but the row is also reachable by the
     // list's Enter handler and by the preview carousel's add action, so the
     // refusal lives at the one choke point every path goes through.
     if (atCopyLimit(c.name)) return;
     const owned = ownedNames.has(c.name);
-    const claim = owned ? pickCollectionCopy(c.name, collection, allocations, c.id) : null;
-    onAdd({ card: c, allocatedCopyId: claim?.copyId ?? null });
-    onAnnounce(`Added ${c.name}`);
+    const claim = owned ? pickCollectionCopy(c.name, collection, allocations, c.id, picked) : null;
+    const bind = !picked || (claim?.scryfallId === c.id && claim.finish === picked);
+    onAdd({ card: c, allocatedCopyId: bind ? (claim?.copyId ?? null) : null });
+    onAnnounce(
+      picked ? `Added ${c.name}, ${c.set.toUpperCase()} #${c.collector_number}` : `Added ${c.name}`
+    );
     if (isOffColor(c.color_identity, colorIdentity)) {
       // Off-color is a problem in the 99 and a normal thing to park outside it,
       // so the tone follows the zone rather than scolding either way. The deck
@@ -1891,6 +1833,7 @@ function ScryfallResults({
     const c = display[index];
     if (c) addCard(c);
   };
+  const [printingsFor, setPrintingsFor] = useState<string | null>(null);
 
   const carousel = useAddPreviewCarousel(existingCardCounts, (entry) => {
     if (entry.card) addCard(entry.card);
@@ -1936,6 +1879,8 @@ function ScryfallResults({
           const offColor = isOffColor(c.color_identity, colorIdentity);
           const badge = OWNERSHIP_BADGE[ownershipOf(c.name)];
           const nameKey = c.name.toLowerCase();
+          const printingsOpen = printingsFor === c.id;
+          const printingsId = `card-search-printings-${i}`;
           return (
             <SearchResultRow
               key={c.id}
@@ -1959,6 +1904,17 @@ function ScryfallResults({
               image={imageFromCard(c, 'normal')}
               onPreview={() => carousel.open(previewEntries, c.name)}
               manaCost={c.mana_cost}
+              below={
+                printingsOpen && (
+                  <div id={printingsId}>
+                    <PrintingPicker
+                      cardName={c.name}
+                      fallback={c}
+                      onAdd={(printing, finish) => addCard(printing, finish)}
+                    />
+                  </div>
+                )
+              }
             >
               {offColor && <OffColorBadge />}
               <span className={badge.className} data-status={badge.label}>
@@ -1983,6 +1939,15 @@ function ScryfallResults({
                     Fit & cut
                   </button>
                 </>
+              )}
+              {!atCopyLimit(c.name) && (
+                <PrintingToggle
+                  name={c.name}
+                  open={printingsOpen}
+                  controls={printingsId}
+                  label={(c.finishes?.length ?? 1) > 1 ? 'Printing & finish' : 'Printing'}
+                  onToggle={() => setPrintingsFor(printingsOpen ? null : c.id)}
+                />
               )}
             </SearchResultRow>
           );
