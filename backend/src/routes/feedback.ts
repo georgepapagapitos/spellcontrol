@@ -10,7 +10,7 @@ import { loadShareContext } from '../shares/context';
 import { findDeckById } from '../shares/projections';
 import { testAwareLimiter } from '../route-utils';
 import { modernFeedbackSuggestions } from '../scryfall-images';
-import { BRACKET_SCHEME } from '@spellcontrol/deck-metrics';
+import { asBracketScheme, LEGACY_BRACKET_SCHEME } from '@spellcontrol/deck-metrics';
 import { storedBracket } from '../publications/bracket-scheme';
 
 /**
@@ -185,7 +185,10 @@ feedbackRouter.post(
       authorName,
       comment,
       bracketSuggestion,
-      bracketScheme: BRACKET_SCHEME,
+      // The scheme the visitor's page showed the brackets in, which a tab
+      // loaded before the flip deploy still sends as legacy. An old client
+      // sends nothing, and only a legacy page could have (E1153).
+      bracketScheme: asBracketScheme(body.bracketScheme) ?? LEGACY_BRACKET_SCHEME,
       suggestions,
       createdAt: now,
       updatedAt: now,

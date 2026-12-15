@@ -11,6 +11,7 @@ import type { PlanScore } from '@/deck-builder/services/deckBuilder/planScore';
 import type { SynergyAnalysis } from '@/deck-builder/services/synergy/analysis';
 import type { WinConditionAnalysis } from '@/deck-builder/services/winConditions/types';
 import { asBracketScheme } from '@spellcontrol/deck-metrics';
+import { estimateInCurrentScheme } from '@/lib/deck/bracket-scheme';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
 import type { PublicDeck } from './shared-types';
 
@@ -85,7 +86,10 @@ export function publicDeckToDeck(data: PublicDeck, sourceKey: string): Deck {
     primer: data.primer,
 
     // ── Deck-describing analysis (Stats + Power tabs) ──────────────────────
-    bracketEstimation: data.bracketEstimation as BracketEstimation | undefined,
+    // A visitor never recomputes it: read it in today's scheme (E1153).
+    bracketEstimation: estimateInCurrentScheme(
+      data.bracketEstimation as BracketEstimation | undefined
+    ),
     bracketOverride: data.bracketOverride,
     bracketScheme: asBracketScheme(data.bracketScheme),
     coverCardName: data.coverCardName,

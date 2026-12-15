@@ -1,4 +1,8 @@
-import { statedBracket } from '@/lib/deck/bracket-scheme';
+import {
+  estimateInCurrentScheme,
+  estimatedBracket,
+  statedBracket,
+} from '@/lib/deck/bracket-scheme';
 import '@/styles/shared.css';
 import { useMemo, useState, type ReactNode } from 'react';
 // This surface renders the OWNER's deck components (DeckDisplay, its rows and
@@ -284,16 +288,11 @@ export function SharedDeckSurface({
   // alongside it — the same "shown to other people, so it can't hide the
   // estimate" rule the tiles and lists follow (2026-09-24 ruling). On Auto
   // bracketValue already IS the estimate, so nothing extra renders.
+  const heroEstimate = estimatedBracket(deck);
   const bracketHeroText =
     bracketValue != null
-      ? deck.bracketOverride != null &&
-        deck.bracketEstimation?.bracket != null &&
-        deck.bracketEstimation.bracket !== bracketValue
-        ? bracketTextWithEstimate(
-            bracketValue,
-            deck.bracketEstimation.bracket,
-            data.bracketEstimateIsFloor
-          )
+      ? deck.bracketOverride != null && heroEstimate != null && heroEstimate !== bracketValue
+        ? bracketTextWithEstimate(bracketValue, heroEstimate, data.bracketEstimateIsFloor)
         : `Bracket ${bracketValue}${data.bracketEstimateIsFloor && deck.bracketOverride == null ? '+' : ''}`
       : null;
 
@@ -507,7 +506,7 @@ export function SharedDeckSurface({
         ownershipFor={ownershipFor}
         viewerMissing={viewerMissing}
         // ── Deck-describing analysis, straight off the payload ──────────────
-        bracketEstimation={deck.bracketEstimation}
+        bracketEstimation={estimateInCurrentScheme(deck.bracketEstimation)}
         bracketOverride={statedBracket(deck)}
         archetypeOverride={deck.archetypeOverride}
         roleCounts={deck.roleCounts}
@@ -529,7 +528,7 @@ export function SharedDeckSurface({
             <PowerHero
               bracket={effectiveBracket(deck) ?? null}
               bracketOverridden={deck.bracketOverride != null}
-              bracketEstimate={deck.bracketEstimation?.bracket ?? null}
+              bracketEstimate={estimatedBracket(deck) ?? null}
               engineLabel={deck.synergyAnalysis?.axes[0]?.label}
               engineProducers={deck.synergyAnalysis?.axes[0]?.producers}
               enginePayoffs={deck.synergyAnalysis?.axes[0]?.payoffs}

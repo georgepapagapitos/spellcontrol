@@ -235,7 +235,7 @@ describe('the share projection', () => {
 });
 
 describe('deck feedback', () => {
-  async function feedbackRow(bracketSuggestion: number) {
+  async function feedbackRow(bracketSuggestion: number, extra: Record<string, unknown> = {}) {
     const cookie = await makeUser(uid('bs-fb'));
     const deckId = uid('bs-fb-deck');
     await setSnapshotViaSyncApi(request(app), cookie, { decks: [deckJson(deckId, 'Edric')] });
@@ -245,7 +245,13 @@ describe('deck feedback', () => {
       .send({ kind: 'feedback', resourceId: deckId });
     const sent = await request(app)
       .post(`/api/feedback/public/${share.body.share.token}`)
-      .send({ authorName: 'Guest', comment: 'Fun deck.', bracketSuggestion, suggestions: [] });
+      .send({
+        authorName: 'Guest',
+        comment: 'Fun deck.',
+        bracketSuggestion,
+        suggestions: [],
+        ...extra,
+      });
     expect(sent.status).toBe(201);
     return { cookie, deckId, id: sent.body.feedback.id as string };
   }
@@ -259,6 +265,22 @@ describe('deck feedback', () => {
     const row = await pool.query(`SELECT bracket_scheme FROM deck_feedback WHERE id = $1`, [id]);
     expect(row.rows[0].bracket_scheme).toBe(OLD);
     expect(await read(cookie, deckId)).toBe(4);
+  });
+
+  it('stamps the scheme the visitor’s page sent, not the server’s', async () => {
+    const sentNew = await feedbackRow(4, { bracketScheme: NEW });
+    const junk = await feedbackRow(4, { bracketScheme: 'bogus' });
+    const rows = await pool.query<{ id: string; bracket_scheme: string }>(
+      `SELECT id, bracket_scheme FROM deck_feedback WHERE id = ANY($1)`,
+      [[sentNew.id, junk.id]]
+    );
+    const byId = new Map(rows.rows.map((row) => [row.id, row.bracket_scheme]));
+    expect(byId.get(sentNew.id)).toBe(NEW);
+    expect(byId.get(junk.id)).toBe(OLD);
+    // A page already on the new scheme meant the new 4.
+    scheme.current = NEW;
+    expect(await read(sentNew.cookie, sentNew.deckId)).toBe(4);
+    expect(await read(junk.cookie, junk.deckId)).toBe(5);
   });
 
   it('reads a legacy 4 as 5 once the scheme flips', async () => {
@@ -280,6 +302,15 @@ describe('pod Rule 0', () => {
     scheme.current = NEW;
     expect(projectRule0Deck(deck)).toMatchObject({ bracket: 5, bracketStated: true });
     expect(projectRule0Deck({ ...deck, bracketScheme: NEW })).toMatchObject({ bracket: 4 });
+  });
+
+  it('reads an estimate by its own stamp: a legacy 4 is 5 only once the scheme flips', () => {
+    const auto = { name: 'Edric', bracketEstimation: { bracket: 4 } };
+    const stamped = { name: 'Edric', bracketEstimation: { bracket: 4, scheme: NEW } };
+    expect(projectRule0Deck(auto)).toMatchObject({ bracket: 4, estimatedBracket: 4 });
+    scheme.current = NEW;
+    expect(projectRule0Deck(auto)).toMatchObject({ bracket: 5, estimatedBracket: 5 });
+    expect(projectRule0Deck(stamped)).toMatchObject({ bracket: 4, estimatedBracket: 4 });
   });
 });
 
@@ -315,5 +346,18 @@ describe('extractListingFields', () => {
       bracket: 5,
       bracketScheme: NEW,
     });
+  });
+
+  it('copies an estimate into the row in the scheme it stamps', () => {
+    const legacy = { name: 'X', bracketEstimation: { bracket: 4 } };
+    const fresh = { name: 'X', bracketEstimation: { bracket: 4, scheme: NEW } };
+    expect(extractListingFields(legacy)).toMatchObject({ bracket: 4, estimatedBracket: 4 });
+    scheme.current = NEW;
+    expect(extractListingFields(legacy)).toMatchObject({
+      bracket: 5,
+      estimatedBracket: 5,
+      bracketScheme: NEW,
+    });
+    expect(extractListingFields(fresh)).toMatchObject({ bracket: 4, estimatedBracket: 4 });
   });
 });

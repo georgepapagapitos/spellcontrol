@@ -2,6 +2,7 @@ import { getPool } from '../db';
 import { asRecord, asString } from '../shares/projections';
 import {
   BRACKET_SCHEME,
+  normalizeEstimatedBracket,
   normalizeStatedBracket,
   type BracketScheme,
 } from '@spellcontrol/deck-metrics';
@@ -82,7 +83,8 @@ export function projectRule0Deck(
   const name = deck ? asString(deck.name) : undefined;
   if (!deck || !name) return null;
   const estimation = asRecord(deck.bracketEstimation);
-  const estimated = finite(estimation?.bracket) ?? null;
+  // Read in today's scheme off the estimate's own stamp; unstamped = legacy (E1153).
+  const estimated = normalizeEstimatedBracket(estimation, current) ?? null;
   // The owner's stated bracket, read in today's scheme off the deck's stamp (E1153).
   const stated = normalizeStatedBracket(finite(deck.bracketOverride), deck.bracketScheme, current);
   const b = asRecord(estimation?.breakdown);

@@ -1,4 +1,9 @@
-import { bracketOverridePatch, statedBracket } from '@/lib/deck/bracket-scheme';
+import {
+  bracketOverridePatch,
+  estimateInCurrentScheme,
+  estimatedBracket,
+  statedBracket,
+} from '@/lib/deck/bracket-scheme';
 import { useDecksStore, effectiveBracket, type Deck } from '@/store/decks';
 import { DeckDisplay } from '@/components/deck/DeckDisplay';
 import { type DeckView } from '@/lib/deck-analysis/deck-view';
@@ -322,7 +327,7 @@ export function DeckEditorLayout({
             removalSubtypeCounts={deck.removalSubtypeCounts}
             boardwipeSubtypeCounts={deck.boardwipeSubtypeCounts}
             cardDrawSubtypeCounts={deck.cardDrawSubtypeCounts}
-            bracketEstimation={deck.bracketEstimation}
+            bracketEstimation={estimateInCurrentScheme(deck.bracketEstimation)}
             bracketOverride={statedBracket(deck)}
             bracketMissesCombos={bracketAnalysis.missesCombos}
             onSetBracketOverride={(b) => updateDeck(deck.id, bracketOverridePatch(b))}
@@ -408,7 +413,7 @@ export function DeckEditorLayout({
                 <PowerHero
                   bracket={effectiveBracket(deck) ?? null}
                   bracketOverridden={deck.bracketOverride != null}
-                  bracketEstimate={deck.bracketEstimation?.bracket ?? null}
+                  bracketEstimate={estimatedBracket(deck) ?? null}
                   revealKey={scoreRevealKey}
                   engineLabel={deck.synergyAnalysis?.axes[0]?.label}
                   engineProducers={deck.synergyAnalysis?.axes[0]?.producers}
@@ -472,7 +477,7 @@ export function DeckEditorLayout({
                     partnerCommander={deck.partnerCommander ?? null}
                     mainboard={deck.cards.map((c) => ({ slotId: c.slotId, card: c.card }))}
                     bracketTarget={statedBracket(deck) ?? null}
-                    bracketEstimate={deck.bracketEstimation?.bracket ?? null}
+                    bracketEstimate={estimatedBracket(deck) ?? null}
                   />
                   <DeckAiRefine
                     key={deck.id}
@@ -487,7 +492,7 @@ export function DeckEditorLayout({
                     scope={aiScope}
                     alternatives={refineAlternatives}
                     bracketTarget={statedBracket(deck) ?? null}
-                    bracketEstimate={deck.bracketEstimation?.bracket ?? null}
+                    bracketEstimate={estimatedBracket(deck) ?? null}
                     onApplyMove={handleApplyCoachMove}
                     onApplyAll={(swaps) => handleApplyCostSwaps(swaps, 'ai')}
                   />

@@ -334,7 +334,10 @@ describe('saveGeneratedDeck', () => {
   it('stamps the build and its report with the bracket scheme it was made under (E1153)', () => {
     const { createDeck, calls } = fakeCreateDeck();
     saveGeneratedDeck(
-      generatedDeck({ commander: scryfallCard('Krenko, Mob Boss') }),
+      generatedDeck({
+        commander: scryfallCard('Krenko, Mob Boss'),
+        bracketEstimation: { bracket: 4 } as GeneratedDeck['bracketEstimation'],
+      }),
       customization({}),
       [],
       [],
@@ -343,6 +346,7 @@ describe('saveGeneratedDeck', () => {
     );
     expect(calls[0].generationContext?.bracketScheme).toBe(BRACKET_SCHEME);
     expect(calls[0].buildReport?.bracketScheme).toBe(BRACKET_SCHEME);
+    expect(calls[0].bracketEstimation?.scheme).toBe(BRACKET_SCHEME);
   });
 
   it("saves a take's kept cards as ordinary picks, so no reader takes them for required ones (E1116)", () => {

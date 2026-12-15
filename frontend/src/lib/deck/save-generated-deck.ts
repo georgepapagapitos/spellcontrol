@@ -13,6 +13,7 @@ import {
 import { assembleBuildReport } from '@/deck-builder/services/deckBuilder/buildReport';
 import { regenerateSettings, snapshotGeneratedList } from './regenerate-edits';
 import { nextTakes, withoutTakeMarks } from './another-take';
+import { persistedEstimate } from './bracket-scheme';
 import { defaultNewDeckVisibility, type NewDeckVisibility } from './new-deck-visibility';
 
 export { regenerateSettings };
@@ -117,7 +118,7 @@ export function saveGeneratedDeck(
     removalSubtypeCounts: generated.removalSubtypeCounts,
     boardwipeSubtypeCounts: generated.boardwipeSubtypeCounts,
     cardDrawSubtypeCounts: generated.cardDrawSubtypeCounts,
-    bracketEstimation: generated.bracketEstimation,
+    bracketEstimation: persistedEstimate(generated.bracketEstimation),
     deckGrade: generated.deckGrade,
     averageSalt: generated.stats.averageSalt,
     saltiestCards: generated.stats.saltiestCards,

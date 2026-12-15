@@ -71,6 +71,16 @@ describe('effectiveBracket', () => {
     const id = store().createDeck({ source: 'manual', commander: null });
     expect(selectDeck(id)(useDecksStore.getState())?.bracketScheme).toBe(BRACKET_SCHEME);
   });
+
+  it('createDeck keeps the scheme a copied bracket was stated under (E1153)', () => {
+    const id = store().createDeck({
+      source: 'manual',
+      commander: null,
+      bracketOverride: 4,
+      bracketScheme: '2026-12',
+    });
+    expect(selectDeck(id)(useDecksStore.getState())?.bracketScheme).toBe('2026-12');
+  });
 });
 
 describe('useDecksStore — createDeck', () => {

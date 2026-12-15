@@ -6,6 +6,8 @@ import {
   DECEMBER_2026_BRACKET_SCHEME,
   LEGACY_BRACKET_SCHEME,
   normalizeBracket,
+  normalizeEstimatedBracket,
+  stampEstimate,
   normalizeStatedBracket,
   normalizeTargetBracket,
 } from './bracketScheme';
@@ -40,9 +42,9 @@ describe('normalizeStatedBracket', () => {
     }
   });
 
-  it('defaults to BRACKET_SCHEME, so with the constant at legacy nothing moves', () => {
-    expect(normalizeStatedBracket(4, undefined)).toBe(4);
-    expect(normalizeBracket(4, OLD)).toBe(4);
+  it('with BRACKET_SCHEME at legacy, nothing moves', () => {
+    expect(normalizeStatedBracket(4, undefined, BRACKET_SCHEME)).toBe(4);
+    expect(normalizeBracket(4, OLD, BRACKET_SCHEME)).toBe(4);
   });
 
   it('under the December 2026 scheme, reads a legacy 4 or 5 as 5 and 1-3 unchanged', () => {
@@ -83,6 +85,27 @@ describe('legacyBracketMap', () => {
   it('is empty under the legacy scheme and moves 4 to 5 under December 2026', () => {
     expect(legacyBracketMap(OLD)).toEqual([]);
     expect(legacyBracketMap(NEW)).toEqual([[4, 5]]);
-    expect(legacyBracketMap()).toEqual([]);
+    expect(legacyBracketMap(BRACKET_SCHEME)).toEqual([]);
+  });
+});
+
+describe('estimates', () => {
+  it('reads an unstamped or legacy estimate of 4 as 5 only once the scheme flips', () => {
+    expect(normalizeEstimatedBracket({ bracket: 4 }, OLD)).toBe(4);
+    expect(normalizeEstimatedBracket({ bracket: 4 }, NEW)).toBe(5);
+    expect(normalizeEstimatedBracket({ bracket: 4, scheme: OLD }, NEW)).toBe(5);
+    expect(normalizeEstimatedBracket({ bracket: 4, scheme: NEW }, NEW)).toBe(4);
+    expect(normalizeEstimatedBracket({ bracket: 3 }, NEW)).toBe(3);
+  });
+
+  it('has no number for a missing or malformed estimate', () => {
+    expect(normalizeEstimatedBracket(undefined, NEW)).toBeUndefined();
+    expect(normalizeEstimatedBracket({ bracket: 'x' }, NEW)).toBeUndefined();
+  });
+
+  it('stamps a copy with the scheme it was computed under', () => {
+    const est = { bracket: 4 as const };
+    expect(stampEstimate(est, NEW)).toEqual({ bracket: 4, scheme: NEW });
+    expect(est).toEqual({ bracket: 4 });
   });
 });

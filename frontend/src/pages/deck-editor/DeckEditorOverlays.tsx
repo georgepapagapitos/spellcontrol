@@ -1,4 +1,4 @@
-import { statedBracket } from '@/lib/deck/bracket-scheme';
+import { estimatedBracket, statedBracket } from '@/lib/deck/bracket-scheme';
 import { haptics } from '@/lib/util/haptics';
 import { canRegenerate } from '@/lib/deck/regenerate-prefill';
 import { useOpenRegenerate } from '@/lib/deck/use-open-regenerate';
@@ -463,7 +463,7 @@ export function DeckEditorOverlays({
                 pool={[{ name: pendingAdd, oracleId: '', qty: 1 }]}
                 scope="any"
                 bracketTarget={statedBracket(deck) ?? null}
-                bracketEstimate={deck.bracketEstimation?.bracket ?? null}
+                bracketEstimate={estimatedBracket(deck) ?? null}
                 onApplyMove={(change) => {
                   // A verdict swap resolves the whole prompt: apply through the
                   // coach path (atomic swap + undo) and close.
@@ -579,7 +579,7 @@ export function DeckEditorOverlays({
                 scope={aiScope}
                 alternatives={refineAlternatives}
                 bracketTarget={statedBracket(deck) ?? null}
-                bracketEstimate={deck.bracketEstimation?.bracket ?? null}
+                bracketEstimate={estimatedBracket(deck) ?? null}
                 onApplyMove={handleApplyCoachMove}
                 onApplyAll={(swaps) => handleApplyCostSwaps(swaps, 'ai')}
               />

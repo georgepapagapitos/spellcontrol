@@ -1,4 +1,4 @@
-import { statedBracket } from '@/lib/deck/bracket-scheme';
+import { estimatedBracket, statedBracket } from '@/lib/deck/bracket-scheme';
 import { canRegenerate } from '@/lib/deck/regenerate-prefill';
 import { useOpenRegenerate } from '@/lib/deck/use-open-regenerate';
 import { canRecheckLands } from '@/lib/deck/recheck-lands';
@@ -481,7 +481,7 @@ function DeckEditor({ deck }: { deck: Deck }) {
       : heroBracketReadout({
           bracket: bracketValue,
           stated: statedBracket(deck),
-          estimate: deck.bracketEstimation?.bracket,
+          estimate: estimatedBracket(deck),
           missesCombos: bracketAnalysis.missesCombos,
         });
   const bracketText =

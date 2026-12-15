@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getLocalMutationToken } from '@/store/decks';
 import type { Deck } from '@/store/decks';
 import type { ComboMatchResponse } from '@/types/combos';
+import { estimatedBracket } from '@/lib/deck/bracket-scheme';
 
 export type BuildTimeNudgeKind = 'combo' | 'wincon' | 'bracket';
 
@@ -110,7 +111,7 @@ export function useBuildTimeNudge(args: {
         deckId,
         cardName,
         tokenBefore: getLocalMutationToken(deckId),
-        bracketBefore: deck.bracketEstimation?.bracket,
+        bracketBefore: estimatedBracket(deck),
         hadWinCondition: !!deck.winConditions?.primary && !deck.winConditions.noClearWinCondition,
         expiresAt: Date.now() + ARM_WINDOW_MS,
       };
@@ -182,7 +183,7 @@ export function useBuildTimeNudge(args: {
     // 3. Bracket movement — only once the deck's shape has mostly settled
     // (see BRACKET_SIGNAL_MIN_FRACTION).
     const target = mainboardTarget ?? 99;
-    const bracketAfter = deck.bracketEstimation?.bracket;
+    const bracketAfter = estimatedBracket(deck);
     if (
       deck.cards.length >= target * BRACKET_SIGNAL_MIN_FRACTION &&
       bracketAfter != null &&

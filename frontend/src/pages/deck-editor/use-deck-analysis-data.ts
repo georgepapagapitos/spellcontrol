@@ -1,4 +1,4 @@
-import { statedBracket } from '@/lib/deck/bracket-scheme';
+import { estimatedBracket, statedBracket } from '@/lib/deck/bracket-scheme';
 import { useDeferredValue, useMemo } from 'react';
 import { useDecksStore, type Deck } from '@/store/decks';
 import { useBuildTimeNudge } from '@/lib/coach/use-build-time-nudge';
@@ -172,7 +172,7 @@ export function useDeckAnalysisData({
       roleCounts: liveRoleCounts ?? {},
       // Before the first analysis lands the sheet shows its loading state, so
       // this fallback is never read as the deck's bracket.
-      estimate: deck.bracketEstimation?.bracket ?? 2,
+      estimate: estimatedBracket(deck) ?? 2,
       stated: statedBracket(deck),
       cardInclusionMap: deck.cardInclusionMap,
     });

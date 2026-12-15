@@ -467,6 +467,8 @@ interface DecksState {
     buildReport?: BuildReport;
     deckGrade?: { letter: string; headline: string };
     bracketOverride?: 1 | 2 | 3 | 4 | 5 | null;
+    /** The scheme `bracketOverride` was stated under; defaults to today's. */
+    bracketScheme?: BracketScheme;
     gradeBracketSignature?: string;
     averageSalt?: number;
     saltiestCards?: Array<{ name: string; salt: number }>;
@@ -761,7 +763,7 @@ export const useDecksStore = create<DecksState>()(
           buildReport: input.buildReport,
           deckGrade: input.deckGrade,
           bracketOverride: input.bracketOverride ?? null,
-          bracketScheme: BRACKET_SCHEME,
+          bracketScheme: input.bracketScheme ?? BRACKET_SCHEME,
           gradeBracketSignature: input.gradeBracketSignature,
           averageSalt: input.averageSalt,
           saltiestCards: input.saltiestCards,

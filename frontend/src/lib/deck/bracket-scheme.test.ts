@@ -24,6 +24,9 @@ import {
   bracketOverridePatch,
   builtForBracket,
   contextTargetBracket,
+  estimateInCurrentScheme,
+  estimatedBracket,
+  persistedEstimate,
   reportBrackets,
   statedBracket,
 } from './bracket-scheme';
@@ -72,9 +75,30 @@ describe('statedBracket and effectiveBracket', () => {
     expect(effectiveBracket({ bracketOverride: 4, bracketScheme: NEW })).toBe(4);
   });
 
-  it('leave the auto estimate alone: it is recomputed, not stated', () => {
-    scheme.current = NEW;
+  it('read an estimate by its own stamp: an unstamped 4 is 5 only once the scheme flips', () => {
+    const fresh = { bracket: 4, scheme: NEW } as Deck['bracketEstimation'];
     expect(effectiveBracket({ bracketOverride: null, bracketEstimation: estimate4 })).toBe(4);
+    expect(estimatedBracket({ bracketEstimation: estimate4 })).toBe(4);
+    scheme.current = NEW;
+    expect(effectiveBracket({ bracketOverride: null, bracketEstimation: estimate4 })).toBe(5);
+    expect(estimatedBracket({ bracketEstimation: estimate4 })).toBe(5);
+    expect(effectiveBracket({ bracketOverride: null, bracketEstimation: fresh })).toBe(4);
+    expect(estimatedBracket({ bracketEstimation: undefined })).toBeUndefined();
+  });
+
+  it('stamp an estimate with the scheme it was computed under when it is persisted', () => {
+    expect(persistedEstimate(estimate4)).toMatchObject({ bracket: 4, scheme: OLD });
+    scheme.current = NEW;
+    expect(persistedEstimate(estimate4)).toMatchObject({ bracket: 4, scheme: NEW });
+    expect(persistedEstimate(undefined)).toBeUndefined();
+  });
+
+  it('hand a view a legacy estimate in today’s scheme, the same object when nothing moves', () => {
+    expect(estimateInCurrentScheme(estimate4)).toBe(estimate4);
+    scheme.current = NEW;
+    expect(estimateInCurrentScheme(estimate4)).toMatchObject({ bracket: 5, scheme: NEW });
+    const fresh = { bracket: 4, scheme: NEW } as Deck['bracketEstimation'];
+    expect(estimateInCurrentScheme(fresh)).toBe(fresh);
   });
 });
 
@@ -147,6 +171,22 @@ describe('publicDeckToDeck', () => {
     } as unknown as PublicDeck;
     expect(effectiveBracket(publicDeckToDeck(data, 'k'))).toBe(5);
     expect(effectiveBracket(publicDeckToDeck({ ...data, bracketScheme: NEW }, 'k'))).toBe(4);
+  });
+
+  it('reads a legacy estimate in today’s scheme, since a visitor never recomputes it', () => {
+    const data = {
+      name: 'Edric',
+      format: 'commander',
+      commander: null,
+      partnerCommander: null,
+      cards: [],
+      sideboard: [],
+      color: '#888',
+      bracketEstimation: { bracket: 4 },
+    } as unknown as PublicDeck;
+    expect(publicDeckToDeck(data, 'k').bracketEstimation?.bracket).toBe(4);
+    scheme.current = NEW;
+    expect(publicDeckToDeck(data, 'k').bracketEstimation?.bracket).toBe(5);
   });
 });
 

@@ -13,6 +13,7 @@ import { COMBOS_UNCHECKED, signatureMissesCombos } from './bracket-signature';
 import { readCachedAnalysis, writeCachedAnalysis } from './deck-analysis-cache';
 import { dismissedNames } from '@/lib/coach/dismissed-suggestions';
 import { coachTargetBracket } from '@/lib/coach/deck-settings-fit';
+import { persistedEstimate } from '@/lib/deck/bracket-scheme';
 
 interface Args {
   deck: Deck | null;
@@ -494,7 +495,8 @@ export function useCommanderBracketAnalysis(args: Args): {
           setFailedSignature(null);
           const analysis = {
             deckGrade: result.deckGrade,
-            bracketEstimation: result.bracketEstimation,
+            // Stamped with the scheme it was computed under (E1153).
+            bracketEstimation: persistedEstimate(result.bracketEstimation),
             roleTargets: result.roleTargets,
             roleEdhrecCounts: result.roleEdhrecCounts,
             gapAnalysis: result.gapAnalysis,

@@ -4,7 +4,8 @@
  * A stated bracket (`bracketOverride`) carries the deck's `bracketScheme`
  * stamp; a build's target (`generationContext.targetBracket`, and the same
  * field inside its saved customization) carries `generationContext.bracketScheme`;
- * a build report carries its own. A missing stamp means the number predates
+ * a build report carries its own, and so does a persisted estimate
+ * (`bracketEstimation.scheme`, set by `persistedEstimate`). A missing stamp means the number predates
  * the December 2026 update. See `bracketScheme.ts` in @spellcontrol/deck-metrics
  * for the map and why it runs on read instead of rewriting the synced row.
  *
@@ -13,7 +14,9 @@
 import {
   BRACKET_SCHEME,
   normalizeBracket,
+  normalizeEstimatedBracket,
   normalizeStatedBracket,
+  stampEstimate,
   normalizeTargetBracket,
   type BracketScheme,
 } from '@spellcontrol/deck-metrics';
@@ -40,7 +43,38 @@ export function effectiveBracket(
   deck: Pick<Deck, 'bracketOverride' | 'bracketScheme' | 'bracketEstimation'>,
   current: BracketScheme = BRACKET_SCHEME
 ): number | undefined {
-  return statedBracket(deck, current) ?? deck.bracketEstimation?.bracket;
+  return statedBracket(deck, current) ?? estimatedBracket(deck, current);
+}
+
+/** The deck's persisted estimate, read in `current` off the estimate's own stamp. */
+export function estimatedBracket(
+  deck: Pick<Deck, 'bracketEstimation'>,
+  current: BracketScheme = BRACKET_SCHEME
+): number | undefined {
+  return normalizeEstimatedBracket(deck.bracketEstimation, current);
+}
+
+type Estimation = NonNullable<Deck['bracketEstimation']>;
+
+/** An estimate as the app persists it: stamped with the scheme it was computed under. */
+export function persistedEstimate<E extends Estimation | undefined>(estimation: E): E {
+  return (estimation ? stampEstimate(estimation, BRACKET_SCHEME) : estimation) as E;
+}
+
+/**
+ * A persisted estimate read in today's scheme, for a view that shows it but
+ * never recomputes it (a visitor's copy of a shared deck). Returns the same
+ * object when nothing moves.
+ */
+export function estimateInCurrentScheme<E extends Estimation | undefined>(
+  estimation: E,
+  current: BracketScheme = BRACKET_SCHEME
+): E {
+  if (!estimation) return estimation;
+  const bracket = normalizeEstimatedBracket(estimation, current);
+  return (
+    bracket === estimation.bracket ? estimation : { ...estimation, bracket, scheme: current }
+  ) as E;
 }
 
 /** The patch that sets (or clears) a stated bracket, stamped with today's scheme. */

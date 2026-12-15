@@ -7,6 +7,7 @@ import {
 } from '../shares/projections';
 import {
   BRACKET_SCHEME,
+  normalizeEstimatedBracket,
   normalizeStatedBracket,
   pickDeckCover,
   type BracketScheme,
@@ -34,7 +35,8 @@ export interface ListingFields {
   /**
    * The scheme `bracket` and `estimatedBracket` are written in: always today's
    * (`deck_publications.bracket_scheme`, E1153). The owner's stated bracket is
-   * read off the deck's own stamp before it lands here.
+   * read off the deck's own stamp, and the estimate off the estimate's own
+   * (`bracketEstimation.scheme`; unstamped = legacy), before either lands here.
    */
   bracketScheme: BracketScheme;
   cardCount: number;
@@ -139,6 +141,7 @@ export function extractListingFields(
   const cardsArr = Array.isArray(deck.cards) ? deck.cards : [];
   const sideboardArr = Array.isArray(deck.sideboard) ? deck.sideboard : [];
   const { commander, partnerCommander } = deck;
+  const estimated = normalizeEstimatedBracket(asRecord(deck.bracketEstimation), current) ?? null;
 
   return {
     name,
@@ -148,9 +151,8 @@ export function extractListingFields(
     colorIdentity: deckColorIdentity(commander, partnerCommander, [cardsArr, sideboardArr]),
     bracket:
       normalizeStatedBracket(asFiniteNumber(deck.bracketOverride), deck.bracketScheme, current) ??
-      asFiniteNumber(asRecord(deck.bracketEstimation)?.bracket) ??
-      null,
-    estimatedBracket: asFiniteNumber(asRecord(deck.bracketEstimation)?.bracket) ?? null,
+      estimated,
+    estimatedBracket: estimated,
     estimatedBracketFloor: signatureMissesCombos(deck.gradeBracketSignature),
     bracketScheme: current,
     // Counted with the SAME guard the public deck page renders with, not

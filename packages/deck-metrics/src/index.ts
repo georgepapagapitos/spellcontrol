@@ -2,6 +2,7 @@ export { checkRoleEvidence } from './roleEvidence';
 export { diffGameChangers, GAME_CHANGERS_AS_OF, type GameChangerDrift } from './gameChangersDrift';
 export * from './gameChangers';
 export * from './bracketScheme';
+import type { BracketScheme } from './bracketScheme';
 export { isIncidentalRampByTags, isRampByTags } from './rampRole';
 import { isRampByTags } from './rampRole';
 export {
@@ -75,6 +76,10 @@ export interface BracketEstimation {
   hardFloors: BracketFloor[];
   softScore: number;
   breakdown: BracketBreakdown;
+  /** The bracket scheme the estimate was computed under, stamped where the
+   *  app persists it (`stampEstimate`), never by the estimator. Absent =
+   *  legacy. Read the number through `normalizeEstimatedBracket` (E1153). */
+  scheme?: BracketScheme;
 }
 
 export interface BracketFloor {

@@ -30,6 +30,12 @@ export const DECEMBER_2026_BRACKET_SCHEME: BracketScheme = '2026-12';
  */
 export const BRACKET_SCHEME: BracketScheme = LEGACY_BRACKET_SCHEME;
 
+/*
+ * Every reader below takes `current` explicitly, with no default. A default of
+ * BRACKET_SCHEME would bind this module's own copy of the constant, which a
+ * consumer's test cannot flip; callers pass the BRACKET_SCHEME they import.
+ */
+
 /** Narrow an untrusted stamp (a synced row, a JSON column) to a known scheme. */
 export function asBracketScheme(value: unknown): BracketScheme | undefined {
   return value === '2025-10' || value === '2026-12' ? value : undefined;
@@ -41,9 +47,7 @@ export function asBracketScheme(value: unknown): BracketScheme | undefined {
  * December 2026 one (old 5 is already 5). The one table both the in-memory
  * normalizers and the backend's SQL filters read.
  */
-export function legacyBracketMap(
-  current: BracketScheme = BRACKET_SCHEME
-): ReadonlyArray<readonly [number, number]> {
+export function legacyBracketMap(current: BracketScheme): ReadonlyArray<readonly [number, number]> {
   return current === DECEMBER_2026_BRACKET_SCHEME ? [[4, 5]] : [];
 }
 
@@ -55,7 +59,7 @@ export function legacyBracketMap(
 export function normalizeBracket<T extends number | null | undefined>(
   bracket: T,
   scheme: unknown,
-  current: BracketScheme = BRACKET_SCHEME
+  current: BracketScheme
 ): T {
   if (typeof bracket !== 'number' || asBracketScheme(scheme) === current) return bracket;
   const moved = legacyBracketMap(current).find(([from]) => from === bracket);
@@ -66,7 +70,7 @@ export function normalizeBracket<T extends number | null | undefined>(
 export function normalizeStatedBracket<T extends number | null | undefined>(
   bracket: T,
   scheme: unknown,
-  current: BracketScheme = BRACKET_SCHEME
+  current: BracketScheme
 ): T {
   return normalizeBracket(bracket, scheme, current);
 }
@@ -76,7 +80,30 @@ export function normalizeStatedBracket<T extends number | null | undefined>(
 export function normalizeTargetBracket<T extends number | 'all' | null | undefined>(
   target: T,
   scheme: unknown,
-  current: BracketScheme = BRACKET_SCHEME
+  current: BracketScheme
 ): T {
   return typeof target === 'number' ? (normalizeBracket(target, scheme, current) as T) : target;
+}
+
+/**
+ * A persisted bracket estimate's number, read in `current`. The estimate
+ * carries its own `scheme` stamp, set where the app persists it (never by the
+ * estimator itself); an unstamped estimate predates the stamp and is legacy.
+ * A recompute under the new scheme writes a fresh stamp.
+ */
+export function normalizeEstimatedBracket(
+  estimation: { bracket?: unknown; scheme?: unknown } | null | undefined,
+  current: BracketScheme
+): number | undefined {
+  const bracket = estimation?.bracket;
+  if (typeof bracket !== 'number' || !Number.isFinite(bracket)) return undefined;
+  return normalizeBracket(bracket, estimation?.scheme, current);
+}
+
+/** Stamp an estimate with the scheme it was computed under, for persisting. */
+export function stampEstimate<E extends object>(
+  estimation: E,
+  current: BracketScheme
+): E & { scheme: BracketScheme } {
+  return { ...estimation, scheme: current };
 }
