@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { BracketEstimation } from '@spellcontrol/deck-metrics';
+import { BRACKET_SCHEME, type BracketEstimation } from '@spellcontrol/deck-metrics';
 
 let user: { id: string } | null = { id: 'u1' };
 vi.mock('../../store/auth', () => ({
@@ -16,6 +16,7 @@ const estimation = {
   softScore: 30,
   hardFloors: [{ bracket: 2, reason: 'Baseline' }],
   breakdown: { gameChangerCount: 0 },
+  scheme: BRACKET_SCHEME,
 } as unknown as BracketEstimation;
 
 const fetchMock = vi.fn();
@@ -87,6 +88,17 @@ describe('BracketVote', () => {
       statedBracket: 3,
       estimatedBracket: 2,
     });
+  });
+
+  it('takes no vote on an estimate saved before the bracket update (E1153)', () => {
+    // A legacy Bracket 4 is today's 5: sending it as the current estimator's 4
+    // would read "You set 5, estimate 4" against a deck nobody disagreed with.
+    const legacy = { ...estimation, bracket: 4, scheme: undefined } as BracketEstimation;
+    const { container } = render(
+      <BracketVote deckId="d1" listText="1 Sol Ring" estimation={legacy} stated={5} />
+    );
+    expect(container.innerHTML).toBe('');
+    expect(screen.queryByRole('button', { name: 'Send feedback' })).toBeNull();
   });
 
   it('caps the note at 280 characters', () => {

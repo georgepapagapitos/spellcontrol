@@ -1066,6 +1066,27 @@ describe('upshift — B3 target, no GCs in deck', () => {
   });
 });
 
+// E1153: Bracket 4 holds three fast mana Game Changers. A fourth in the ranked
+// pool is skipped and the next Game Changer takes its slot, so the plan still
+// reaches six.
+describe('upshift — B4 target, more fast mana in the pool than the bracket allows', () => {
+  it('stages three fast mana Game Changers and backfills the skipped slot', () => {
+    const fast = ['Mana Vault', 'Mox Diamond', 'Grim Monolith', 'Chrome Mox'];
+    const pool = makePool([
+      ...fast.map((name, i) => poolCard({ name, inclusion: 99 - i, isGameChanger: true })),
+      ...['GC A', 'GC B', 'GC C'].map((name, i) =>
+        poolCard({ name, inclusion: 80 - i, isGameChanger: true })
+      ),
+    ]);
+    const input = makeInput({ allCardNames: ['Forest', 'Plains'], targetPool: pool });
+    const gcAdds = computeUpshiftPlan(input, 4)
+      .moves.filter((m) => m.signal === 'upshift-gc')
+      .map((m) => m.name);
+    expect(gcAdds.filter((n) => fast.includes(n))).toEqual(fast.slice(0, 3));
+    expect(gcAdds).toHaveLength(6);
+  });
+});
+
 describe('upshift — B4 target', () => {
   it('adds GCs plus high-inclusion gap fills', () => {
     const pool = makePool([

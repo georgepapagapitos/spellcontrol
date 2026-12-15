@@ -187,10 +187,15 @@ export function chargeSeated(
   return slotted;
 }
 
-/** The kept cards count against the bracket's ceilings, as the picks they were. */
+/**
+ * Every card seated before picking (kept from the last take, a must-include of
+ * any source) counts against the bracket's ceilings, as the picks they were. A
+ * user's must-include over a ceiling stays, and the picks add nothing past it
+ * (E1153: target 4 with two fast mana must-includes gets at most one more).
+ */
 export function recordKeptInGuard(state: GenerationState, guard?: BracketGuard): void {
   for (const c of Object.values(state.categories).flat())
-    if (c.mustIncludeSource === 'take') guard?.record(c.name);
+    if (c.mustIncludeSource) guard?.record(c.name);
 }
 
 /** Why each kept card is in the deck, for its provenance line. */

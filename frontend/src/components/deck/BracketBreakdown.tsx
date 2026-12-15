@@ -80,9 +80,9 @@ function BracketUpdateNotice(): JSX.Element | null {
   return (
     <div className="bracket-update-notice" role="note" aria-label="Bracket update">
       <p className="bracket-update-notice-text">
-        <strong>The brackets changed on December 14, 2026.</strong> Bracket 4 is now High-Power,
-        with up to six Game Changers, and what was Bracket 4 reads as Bracket 5 · Unlimited.
-        Estimates use the new rules.
+        <strong>The brackets changed on December 14, 2026.</strong> Bracket 4 is now{' '}
+        {bracketLabel(4)}, with up to six Game Changers, and what was Bracket 4 reads as{' '}
+        {formatBracketLabel(5)}. Estimates use the new rules.
       </p>
       <div className="bracket-update-notice-actions">
         {/* The checker page holds the FAQ this points at, so no link there. */}

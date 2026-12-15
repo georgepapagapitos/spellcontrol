@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type JSX } from 'react';
-import type { BracketEstimation } from '@spellcontrol/deck-metrics';
+import { BRACKET_SCHEME, type BracketEstimation } from '@spellcontrol/deck-metrics';
 import { useAuth } from '../../store/auth';
 import { Button } from '@/components/shared/Button';
 import { Field } from '../shared/form';
@@ -18,6 +18,12 @@ import {
  * Bracket that differs from the estimate is a disagreement, anything else is
  * "Looks right". Signed in only; the label is personal and never shown to
  * anyone else.
+ *
+ * Only an estimate stamped with today's bracket scheme takes a vote: a saved
+ * estimate from before the December 2026 update would be sent as the current
+ * estimator's and compared against a stated bracket read in the new scheme
+ * (E1153). The editor recomputes a stale estimate on open, so the vote shows
+ * once that lands.
  */
 export function BracketVote({
   deckId,
@@ -65,7 +71,7 @@ export function BracketVote({
     };
   }, [signedIn, deckId, listText]);
 
-  if (!signedIn) return null;
+  if (!signedIn || estimation.scheme !== BRACKET_SCHEME) return null;
 
   const estimated = estimation.bracket;
   const answer = stated ?? estimated;

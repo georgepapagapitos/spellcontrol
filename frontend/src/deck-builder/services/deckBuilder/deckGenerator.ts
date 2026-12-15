@@ -82,8 +82,7 @@ import {
 import { computeEffectiveNonBasicLandCount } from './targetCounts';
 import { BudgetTracker } from './budgetTracker';
 import { reserveLandBudget } from './landBudgetReserve';
-import { BracketGuard, bracketCeilings, ceilingsAreOpen } from './bracketGuard';
-import { isPermanentFastManaGameChanger } from './bracketEstimator';
+import { BracketGuard, CEILING_WORDS, bracketCeilings, ceilingsAreOpen } from './bracketGuard';
 import {
   mergeWithAllNonLand,
   isHighSynergyCard,
@@ -1390,7 +1389,8 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     // below runs over every category, so it can't tell "is the limit already
     // met" while we're still seating must-includes.
     let seatedGameChangerCount = 0;
-    let seatedFastManaGameChangers = 0;
+    // Every bracket ceiling, counted over what this loop seats (E1153).
+    const seatGuard = new BracketGuard(bracketCeilings(targetBracket), state.gameChangerNames);
 
     for (const name of mustIncludeNames) {
       const card = mustIncludeMap.get(name) ?? mustIncludeByNormalized.get(normalizeName(name));
@@ -1468,18 +1468,15 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       // overrides either (LIVE-CONFIRMED: a $0.25 maxCardPrice let one ship
       // over price with no word it happened). An AUTO-sourced must-include
       // (a temp or auto combo must-include) is a candidate like any other pick
-      // and respects the same caps, the bracket's Game Changer ceiling included
-      // (Karumonix, B1), as the rarity/CMC/Arena skips above do.
+      // and respects the same caps, every bracket ceiling included (E1153;
+      // Karumonix, B1), as the rarity/CMC/Arena skips above do.
       const isUserSource =
         mustIncludeSources.get(name) === 'user' || mustIncludeSources.get(name) === 'deck';
       const isGameChanger = state.gameChangerNames.has(card.name);
       const overGameChangerLimit = isGameChanger && seatedGameChangerCount >= maxGameChangers;
       const overMaxPrice = exceedsMaxPrice(card, maxCardPrice, currency);
-      const isFastManaGc = isGameChanger && isPermanentFastManaGameChanger(card.name);
-      const ceil = bracketCeilings(targetBracket);
-      const overCeiling =
-        (isGameChanger && seatedGameChangerCount >= ceil.gameChangers) ||
-        (isFastManaGc && seatedFastManaGameChangers >= ceil.fastManaGameChangers);
+      const crossed = seatGuard.ceilingCrossedBy(card.name);
+      const overCeiling = crossed !== null;
       const cap = overGameChangerLimit ? 'GC limit' : overCeiling ? 'GC ceiling' : 'max price';
       if (!isUserSource && (overGameChangerLimit || overCeiling || overMaxPrice)) {
         logger.debug(`[DeckGen] Must-include combo card "${name}" skipped (over the ${cap})`);
@@ -1490,8 +1487,12 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       if (isGameChanger) {
         if (overGameChangerLimit) overrideReasons.push('kept despite your Game Changer limit');
         seatedGameChangerCount++;
-        if (isFastManaGc) seatedFastManaGameChangers++;
       }
+      if (crossed)
+        overrideReasons.push(
+          `kept past the ${CEILING_WORDS[crossed]} Bracket ${targetBracket} allows`
+        );
+      seatGuard.record(card.name);
       if (overMaxPrice) {
         overrideReasons.push('kept despite your max card price');
       }

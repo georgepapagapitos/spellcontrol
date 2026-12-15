@@ -1,0 +1,275 @@
+{
+  "source": "Scryfall oracle text (backend offline-oracle bulk, 2026-12-15) for every card in the extra-turn tag of frontend/public/tagger-tags.json",
+  "cards": [
+    {
+      "name": "Alchemist's Gambit",
+      "typeLine": "Sorcery",
+      "oracleText": "Cleave {4}{U}{U}{R} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nTake an extra turn after this one. During that turn, damage can't be prevented. [At the beginning of that turn's end step, you lose the game.]\nExile Alchemist's Gambit."
+    },
+    {
+      "name": "Alrund's Epiphany",
+      "typeLine": "Sorcery",
+      "oracleText": "Create two 1/1 blue Bird creature tokens with flying. Take an extra turn after this one. Exile Alrund's Epiphany.\nForetell {4}{U}{U} (During your turn, you may pay {2} and exile this card from your hand face down. Cast it on a later turn for its foretell cost.)"
+    },
+    {
+      "name": "Beacon of Tomorrows",
+      "typeLine": "Sorcery",
+      "oracleText": "Target player takes an extra turn after this one. Shuffle Beacon of Tomorrows into its owner's library."
+    },
+    {
+      "name": "Capture of Jingzhou",
+      "typeLine": "Sorcery",
+      "oracleText": "Take an extra turn after this one."
+    },
+    {
+      "name": "Chance for Glory",
+      "typeLine": "Instant",
+      "oracleText": "Creatures you control gain indestructible. Take an extra turn after this one. At the beginning of that turn's end step, you lose the game."
+    },
+    {
+      "name": "Emrakul, the Aeons Torn",
+      "typeLine": "Legendary Creature — Eldrazi",
+      "oracleText": "This spell can't be countered.\nWhen you cast this spell, take an extra turn after this one.\nFlying, protection from spells that are one or more colors, annihilator 6\nWhen Emrakul is put into a graveyard from anywhere, its owner shuffles their graveyard into their library."
+    },
+    {
+      "name": "Emrakul, the Promised End",
+      "typeLine": "Legendary Creature — Eldrazi",
+      "oracleText": "This spell costs {1} less to cast for each card type among cards in your graveyard.\nWhen you cast this spell, you gain control of target opponent during that player's next turn. After that turn, that player takes an extra turn.\nFlying, trample, protection from instants"
+    },
+    {
+      "name": "Eon Frolicker",
+      "typeLine": "Creature — Elemental Otter",
+      "oracleText": "Flying\nWhen this creature enters, if you cast it, target opponent takes an extra turn after this one. Until your next turn, you and planeswalkers you control gain protection from that player. (You and planeswalkers you control can't be targeted, dealt damage, or enchanted by anything controlled by that player.)"
+    },
+    {
+      "name": "Expropriate",
+      "typeLine": "Sorcery",
+      "oracleText": "Council's dilemma — Starting with you, each player votes for time or money. For each time vote, take an extra turn after this one. For each money vote, choose a permanent owned by the voter and gain control of it. Exile Expropriate."
+    },
+    {
+      "name": "Final Fortune",
+      "typeLine": "Instant",
+      "oracleText": "Take an extra turn after this one. At the beginning of that turn's end step, you lose the game."
+    },
+    {
+      "name": "Gonti's Aether Heart",
+      "typeLine": "Legendary Artifact",
+      "oracleText": "Whenever Gonti's Aether Heart or another artifact you control enters, you get {E}{E} (two energy counters).\nPay eight {E}, Exile Gonti's Aether Heart: Take an extra turn after this one."
+    },
+    {
+      "name": "Ichormoon Gauntlet",
+      "typeLine": "Artifact",
+      "oracleText": "Planeswalkers you control have \"[0]: Proliferate\" and \"[−12]: Take an extra turn after this one.\"\nWhenever you cast a noncreature spell, choose a counter on target permanent. Put an additional counter of that kind on that permanent."
+    },
+    {
+      "name": "Kang the Conqueror",
+      "typeLine": "Legendary Creature — Human Villain",
+      "oracleText": "Flying\nPower-up — {5}{U}{U}{U}: Put a +1/+1 counter on Kang. Take an extra turn after this one. During that turn, power-up abilities can't be activated. (Activate each power-up ability only once. Reduce the cost by his mana cost if he entered this turn.)"
+    },
+    {
+      "name": "Karn's Temporal Sundering",
+      "typeLine": "Legendary Sorcery",
+      "oracleText": "(You may cast a legendary sorcery only if you control a legendary creature or planeswalker.)\nTarget player takes an extra turn after this one. Return up to one target nonland permanent to its owner's hand. Exile Karn's Temporal Sundering."
+    },
+    {
+      "name": "Last Chance",
+      "typeLine": "Sorcery",
+      "oracleText": "Take an extra turn after this one. At the beginning of that turn's end step, you lose the game."
+    },
+    {
+      "name": "Lighthouse Chronologist",
+      "typeLine": "Creature — Human Wizard",
+      "oracleText": "Level up {U} ({U}: Put a level counter on this. Level up only as a sorcery.)\nLEVEL 4-6\n2/4\nLEVEL 7+\n3/5\nAt the beginning of each end step, if it's not your turn, take an extra turn after this one."
+    },
+    {
+      "name": "Lost Isle Calling",
+      "typeLine": "Enchantment",
+      "oracleText": "Whenever you scry, put a verse counter on this enchantment.\n{4}{U}{U}, Exile this enchantment: Draw a card for each verse counter on this enchantment. If it had seven or more verse counters on it, take an extra turn after this one. Activate only as a sorcery."
+    },
+    {
+      "name": "Magistrate's Scepter",
+      "typeLine": "Artifact",
+      "oracleText": "{4}, {T}: Put a charge counter on this artifact.\n{T}, Remove three charge counters from this artifact: Take an extra turn after this one."
+    },
+    {
+      "name": "Magosi, the Waterveil",
+      "typeLine": "Land",
+      "oracleText": "This land enters tapped.\n{T}: Add {U}.\n{U}, {T}: Put an eon counter on this land. Skip your next turn.\n{T}, Remove an eon counter from this land and return it to its owner's hand: Take an extra turn after this one."
+    },
+    {
+      "name": "Medomai the Ageless",
+      "typeLine": "Legendary Creature — Sphinx",
+      "oracleText": "Flying\nWhenever Medomai deals combat damage to a player, take an extra turn after this one.\nMedomai can't attack during extra turns."
+    },
+    {
+      "name": "Mu Yanling",
+      "typeLine": "Legendary Planeswalker — Yanling",
+      "oracleText": "+2: Target creature can't be blocked this turn.\n−3: Draw two cards.\n−10: Tap all creatures your opponents control. You take an extra turn after this one."
+    },
+    {
+      "name": "Nexus of Fate",
+      "typeLine": "Instant",
+      "oracleText": "Take an extra turn after this one.\nIf Nexus of Fate would be put into a graveyard from anywhere, reveal Nexus of Fate and shuffle it into its owner's library instead."
+    },
+    {
+      "name": "Notorious Throng",
+      "typeLine": "Kindred Sorcery — Rogue",
+      "oracleText": "Prowl {5}{U} (You may cast this for its prowl cost if you dealt combat damage to a player this turn with a Rogue.)\nCreate X 1/1 black Faerie Rogue creature tokens with flying, where X is the damage dealt to your opponents this turn. If this spell's prowl cost was paid, take an extra turn after this one."
+    },
+    {
+      "name": "Part the Waterveil",
+      "typeLine": "Sorcery",
+      "oracleText": "Take an extra turn after this one. Exile Part the Waterveil.\nAwaken 6—{6}{U}{U}{U} (If you cast this spell for {6}{U}{U}{U}, also put six +1/+1 counters on target land you control and it becomes a 0/0 Elemental creature with haste. It's still a land.)"
+    },
+    {
+      "name": "Perch Protection",
+      "typeLine": "Instant",
+      "oracleText": "Gift an extra turn (You may promise an opponent a gift as you cast this spell. If you do, they take an extra turn after this one.)\nCreate four 2/2 blue Bird creature tokens with flying. If the gift was promised, all permanents you control phase out, and until your next turn, your life total can't change and you gain protection from everything.\nExile Perch Protection."
+    },
+    {
+      "name": "Phone a Friend",
+      "typeLine": "Sorcery",
+      "oracleText": "Call someone and ask them to choose one. If they don't answer, an opponent chooses one. (Don't explain anything else. You choose targets.)\n• A — Gain control of target creature you don't control.\n• B — Choose target creature you control. Create two tokens that are each copies of it.\n• C — Take an extra turn after this one.\n• D — Draw seven cards."
+    },
+    {
+      "name": "Ral Zarek",
+      "typeLine": "Legendary Planeswalker — Ral",
+      "oracleText": "+1: Tap target permanent, then untap another target permanent.\n−2: Ral Zarek deals 3 damage to any target.\n−7: Flip five coins. Take an extra turn after this one for each coin that comes up heads."
+    },
+    {
+      "name": "Regenerations Restored",
+      "typeLine": "Enchantment",
+      "oracleText": "Vanishing 12 (This enchantment enters with twelve time counters on it. At the beginning of your upkeep, remove a time counter from it. When the last is removed, sacrifice it.)\nWhenever one or more time counters are removed from this enchantment, scry 1 and you gain 1 life. Then if this enchantment has no time counters on it, exile it. When you do, take an extra turn after this one."
+    },
+    {
+      "name": "Rise of the Eldrazi",
+      "typeLine": "Sorcery",
+      "oracleText": "This spell can't be countered.\nDestroy target permanent. Target player draws four cards. Take an extra turn after this one.\nExile Rise of the Eldrazi."
+    },
+    {
+      "name": "Sage of Hours",
+      "typeLine": "Creature — Human Wizard",
+      "oracleText": "Heroic — Whenever you cast a spell that targets this creature, put a +1/+1 counter on it.\nRemove all +1/+1 counters from this creature: For each five counters removed this way, take an extra turn after this one."
+    },
+    {
+      "name": "Savor the Moment",
+      "typeLine": "Sorcery",
+      "oracleText": "Take an extra turn after this one. Skip the untap step of that turn."
+    },
+    {
+      "name": "Search the City",
+      "typeLine": "Enchantment",
+      "oracleText": "When this enchantment enters, exile the top five cards of your library.\nWhenever you play a card with the same name as one of the exiled cards, you may put one of those cards with that name into its owner's hand. Then if there are no cards exiled with this enchantment, sacrifice it. If you do, take an extra turn after this one."
+    },
+    {
+      "name": "Second Chance",
+      "typeLine": "Enchantment",
+      "oracleText": "At the beginning of your upkeep, if you have 5 or less life, sacrifice this enchantment and take an extra turn after this one."
+    },
+    {
+      "name": "Seedtime",
+      "typeLine": "Instant",
+      "oracleText": "Cast this spell only during your turn.\nTake an extra turn after this one if an opponent cast a blue spell this turn."
+    },
+    {
+      "name": "Stitch in Time",
+      "typeLine": "Sorcery",
+      "oracleText": "Flip a coin. If you win the flip, take an extra turn after this one."
+    },
+    {
+      "name": "Teferi, Master of Time",
+      "typeLine": "Legendary Planeswalker — Teferi",
+      "oracleText": "You may activate loyalty abilities of Teferi on any player's turn any time you could cast an instant.\n+1: Draw a card, then discard a card.\n−3: Target creature you don't control phases out. (Treat it and anything attached to it as though they don't exist until its controller's next turn.)\n−10: Take two extra turns after this one."
+    },
+    {
+      "name": "Teferi, Timebender",
+      "typeLine": "Legendary Planeswalker — Teferi",
+      "oracleText": "+2: Untap up to one target artifact or creature.\n−3: You gain 2 life and draw two cards.\n−9: Take an extra turn after this one."
+    },
+    {
+      "name": "Temporal Extortion",
+      "typeLine": "Sorcery",
+      "oracleText": "When you cast this spell, any player may pay half their life, rounded up. If a player does, counter Temporal Extortion.\nTake an extra turn after this one."
+    },
+    {
+      "name": "Temporal Manipulation",
+      "typeLine": "Sorcery",
+      "oracleText": "Take an extra turn after this one."
+    },
+    {
+      "name": "Temporal Mastery",
+      "typeLine": "Sorcery",
+      "oracleText": "Take an extra turn after this one. Exile Temporal Mastery.\nMiracle {1}{U} (You may cast this card for its miracle cost when you draw it if it's the first card you drew this turn.)"
+    },
+    {
+      "name": "Temporal Trespass",
+      "typeLine": "Sorcery",
+      "oracleText": "Delve (Each card you exile from your graveyard while casting this spell pays for {1}.)\nTake an extra turn after this one. Exile Temporal Trespass."
+    },
+    {
+      "name": "The Legend of Kuruk // Avatar Kuruk",
+      "typeLine": "Enchantment — Saga // Legendary Creature — Avatar",
+      "oracleText": "(As this Saga enters and after your draw step, add a lore counter.)\nI, II — Scry 2, then draw a card.\nIII — Exile this Saga, then return it to the battlefield transformed under your control.\n//\nWhenever you cast a spell, create a 1/1 colorless Spirit creature token with \"This token can't block or be blocked by non-Spirit creatures.\"\nExhaust — Waterbend {20}: Take an extra turn after this one. (While paying a waterbend cost, you can tap your artifacts and creatures to help. Each one pays for {1}. Activate each exhaust ability only once.)"
+    },
+    {
+      "name": "Time Sieve",
+      "typeLine": "Artifact",
+      "oracleText": "{T}, Sacrifice five artifacts: Take an extra turn after this one."
+    },
+    {
+      "name": "Time Stretch",
+      "typeLine": "Sorcery",
+      "oracleText": "Target player takes two extra turns after this one."
+    },
+    {
+      "name": "Time Warp",
+      "typeLine": "Sorcery",
+      "oracleText": "Target player takes an extra turn after this one."
+    },
+    {
+      "name": "Timesifter",
+      "typeLine": "Artifact",
+      "oracleText": "At the beginning of each upkeep, each player exiles the top card of their library. The player who exiled the card with the greatest mana value takes an extra turn after this one. If two or more players' cards are tied for greatest, the tied players repeat this process until the tie is broken."
+    },
+    {
+      "name": "Timestream Navigator",
+      "typeLine": "Creature — Human Pirate Wizard",
+      "oracleText": "Ascend (If you control ten or more permanents, you get the city's blessing for the rest of the game.)\n{2}{U}{U}, {T}, Put this creature on the bottom of its owner's library: Take an extra turn after this one. Activate only if you have the city's blessing."
+    },
+    {
+      "name": "Twice Upon a Time // Unlikely Meeting",
+      "typeLine": "Sorcery // Sorcery — Adventure",
+      "oracleText": "Cast this spell only if you control two or more Doctors.\nTake an extra turn after this one. Exile Twice Upon a Time.\n//\nSearch your library for a Doctor card, reveal it, put it into your hand, then shuffle."
+    },
+    {
+      "name": "Ugin's Nexus",
+      "typeLine": "Legendary Artifact",
+      "oracleText": "If a player would begin an extra turn, that player skips that turn instead.\nIf Ugin's Nexus would be put into a graveyard from the battlefield, instead exile it and take an extra turn after this one."
+    },
+    {
+      "name": "Ultimecia, Time Sorceress // Ultimecia, Omnipotent",
+      "typeLine": "Legendary Creature — Human Warlock // Legendary Creature — Nightmare Warlock",
+      "oracleText": "Whenever Ultimecia enters or attacks, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)\nAt the beginning of your end step, you may pay {4}{U}{U}{B}{B} and exile eight cards from your graveyard. If you do, transform Ultimecia.\n//\nMenace (This creature can't be blocked except by two or more creatures.)\nTime Compression — When this creature transforms into Ultimecia, Omnipotent, take an extra turn after this one."
+    },
+    {
+      "name": "Walk the Aeons",
+      "typeLine": "Sorcery",
+      "oracleText": "Buyback—Sacrifice three Islands. (You may sacrifice three Islands in addition to any other costs as you cast this spell. If you do, put this card into your hand as it resolves.)\nTarget player takes an extra turn after this one."
+    },
+    {
+      "name": "Wanderwine Prophets",
+      "typeLine": "Creature — Merfolk Wizard",
+      "oracleText": "Champion a Merfolk (When this enters, sacrifice it unless you exile another Merfolk you control. When this leaves the battlefield, that card returns to the battlefield.)\nWhenever this creature deals combat damage to a player, you may sacrifice a Merfolk. If you do, take an extra turn after this one."
+    },
+    {
+      "name": "Warrior's Oath",
+      "typeLine": "Sorcery",
+      "oracleText": "Take an extra turn after this one. At the beginning of that turn's end step, you lose the game."
+    },
+    {
+      "name": "Wormfang Manta",
+      "typeLine": "Creature — Nightmare Fish Beast",
+      "oracleText": "Flying\nWhen this creature enters, you skip your next turn.\nWhen this creature leaves the battlefield, you take an extra turn after this one."
+    }
+  ]
+}

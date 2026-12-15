@@ -11,6 +11,8 @@ import {
   needsUnnamedCard,
 } from './comboLines';
 import type { BracketScheme } from './bracketScheme';
+export { isExtraTurnFloor } from './extraTurns';
+import { isExtraTurnFloor } from './extraTurns';
 export { isIncidentalRampByTags, isRampByTags } from './rampRole';
 import { isRampByTags } from './rampRole';
 export {
@@ -635,7 +637,7 @@ export function estimateBracket(
       if (isPermanentFastManaGameChanger(name)) fastManaGameChangers.push(name);
     }
     if (isMassLandDenialFloor(name, tags)) massLandDenial.push(name);
-    if (tags.isExtraTurn(name)) extraTurns.push(name);
+    if (isExtraTurnFloor(name, tags)) extraTurns.push(name);
     if (FAST_MANA.has(name)) fastMana.push(name);
     if (STAX_PIECES.has(name)) staxPieces.push(name);
     if (tags.hasTag(name, 'counterspell') && !INTERACTION_ROLES.has(tags.getCardRole(name)))

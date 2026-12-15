@@ -25,8 +25,8 @@ import {
   isMassLandDenialFloor,
   isGameChangerCard,
   isPermanentFastManaGameChanger,
+  isExtraTurnFloor,
 } from './bracketEstimator';
-import { isExtraTurn } from '@/deck-builder/services/tagger/client';
 
 export interface BracketCeilings {
   gameChangers: number;
@@ -62,6 +62,15 @@ export function bracketCeilings(target: TargetBracket | undefined): BracketCeili
     stax: target <= 2 ? 2 : target === 3 ? 4 : Infinity,
   };
 }
+
+/** Each ceiling in the player's words, for a refusal or an override note. */
+export const CEILING_WORDS: Record<keyof BracketCeilings, string> = {
+  gameChangers: 'Game Changers',
+  fastManaGameChangers: 'fast mana Game Changers',
+  massLandDenial: 'mass land denial cards',
+  extraTurns: 'extra turn cards',
+  stax: 'stax pieces',
+};
 
 // True when no ceiling is finite — i.e. the guard would never skip anything, so
 // callers can skip constructing/passing it.
@@ -105,7 +114,7 @@ export class BracketGuard {
     if (gc && isPermanentFastManaGameChanger(name)) out.push('fastManaGameChangers');
     if (gc) out.push('gameChangers');
     if (isMassLandDenialFloor(name)) out.push('massLandDenial');
-    if (isExtraTurn(name)) out.push('extraTurns');
+    if (isExtraTurnFloor(name)) out.push('extraTurns');
     if (isStaxPiece(name)) out.push('stax');
     return out;
   }
@@ -121,7 +130,12 @@ export class BracketGuard {
 
   // Would adding `name` push any of its signals past the target-bracket ceiling?
   exceedsCeiling(name: string): boolean {
-    return this.categories(name).some((cat) => this.counts[cat] >= this.ceilings[cat]);
+    return this.ceilingCrossedBy(name) !== null;
+  }
+
+  /** The first ceiling adding `name` would cross, or null. */
+  ceilingCrossedBy(name: string): keyof BracketCeilings | null {
+    return this.categories(name).find((cat) => this.counts[cat] >= this.ceilings[cat]) ?? null;
   }
 
   // Record an accepted card so later picks see the updated running count.

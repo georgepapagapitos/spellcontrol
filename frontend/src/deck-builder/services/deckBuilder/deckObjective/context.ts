@@ -14,9 +14,8 @@ import {
   type CardFacts,
   type FactsInputCard,
 } from '@/deck-builder/services/cardFacts';
-import { isExtraTurn } from '@/deck-builder/services/tagger/client';
 import { getCardPrice } from '@/deck-builder/services/scryfall/client';
-import { isMassLandDenialFloor, isStaxPiece } from '../bracketEstimator';
+import { isExtraTurnFloor, isMassLandDenialFloor, isStaxPiece } from '../bracketEstimator';
 import { readSynergy } from '../synergyLift';
 import { readFacts } from './factsReading';
 import {
@@ -331,7 +330,7 @@ export function createObjectiveContext(input: ObjectiveContextInput): ObjectiveC
     factsOf: cachedFacts,
     weights,
     tags: {
-      isExtraTurn: input.tags?.isExtraTurn ?? ((n) => isExtraTurn(n)),
+      isExtraTurn: input.tags?.isExtraTurn ?? ((n) => isExtraTurnFloor(n)),
       isMassLandDenial: input.tags?.isMassLandDenial ?? ((n) => isMassLandDenialFloor(n)),
       isStaxPiece: input.tags?.isStaxPiece ?? ((n) => isStaxPiece(n)),
     },

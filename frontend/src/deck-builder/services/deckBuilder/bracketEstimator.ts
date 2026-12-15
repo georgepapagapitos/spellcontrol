@@ -16,6 +16,7 @@
  */
 import {
   estimateBracket as estimateBracketCore,
+  isExtraTurnFloor as isExtraTurnFloorCore,
   isMassLandDenialFloor as isMassLandDenialFloorCore,
   isTutor as isTutorCore,
   type BracketEstimation,
@@ -93,6 +94,11 @@ export function estimateBracket(
 
 export function isMassLandDenialFloor(name: string): boolean {
   return isMassLandDenialFloorCore(name, taggerLookup);
+}
+
+/** An extra-turn card as the floor counts it: no walker ultimates (E1153). */
+export function isExtraTurnFloor(name: string): boolean {
+  return isExtraTurnFloorCore(name, taggerLookup);
 }
 
 export function isTutor(name: string): boolean {

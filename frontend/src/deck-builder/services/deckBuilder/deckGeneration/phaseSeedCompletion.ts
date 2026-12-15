@@ -129,7 +129,7 @@ import { calculateStats } from '../deckStats';
 import { estimateBracket } from '../bracketEstimator';
 import { STAPLE_INCLUSION_BAR } from '../roleCapAllowance';
 import type { BudgetTracker } from '../budgetTracker';
-import type { BracketCeilings, BracketGuard } from '../bracketGuard';
+import { CEILING_WORDS, type BracketCeilings, type BracketGuard } from '../bracketGuard';
 import { cardInclusion, evictionKeeper, isKeptKind } from './evictionKeeper';
 import type { ComboAuditResult } from './phaseComboAudit';
 import { NEAR_MISS_MAX_MISSING, refreshComboCompleteness } from './phaseDetectCombos';
@@ -222,14 +222,6 @@ type Refusal =
 /** Where the rate a cut is weighed at comes from (cardInclusion). */
 type RateSource = 'page' | 'pick' | 'blend';
 
-const CEILING_WORD: Record<keyof BracketCeilings, string> = {
-  gameChangers: 'Game Changers',
-  fastManaGameChangers: 'fast mana Game Changers',
-  massLandDenial: 'mass land denial cards',
-  extraTurns: 'extra turn cards',
-  stax: 'stax pieces',
-};
-
 /** Why a combo was left out, in the player's terms. */
 function refusalReason(r: Refusal): string {
   switch (r.kind) {
@@ -274,7 +266,7 @@ function refusalReason(r: Refusal): string {
       return `it would replace ${r.card}, which more of this commander's decks play.`;
     case 'ceiling':
       // Counted on the planned deck: the deck would hold more than the ceiling.
-      return `with ${r.card}, the deck would hold more ${CEILING_WORD[r.of]} than your target bracket allows.`;
+      return `with ${r.card}, the deck would hold more ${CEILING_WORDS[r.of]} than your target bracket allows.`;
     case 'tried-once':
       return "it didn't fit until another combo was finished, and finishing a combo doesn't send the build back to one it left out.";
   }

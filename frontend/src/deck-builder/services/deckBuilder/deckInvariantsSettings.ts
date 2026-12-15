@@ -19,12 +19,13 @@ import type { GeneratedDeck, ScryfallCard } from '@/deck-builder/types';
 import type { InvariantCheck, InvariantContext, InvariantLevel } from './deckInvariants';
 import { frontFaceName } from '@/lib/cards/card-text';
 import { getDeckFormatConfig } from '@/deck-builder/lib/constants/archetypes';
-import { hasTaggerData, isExtraTurn } from '@/deck-builder/services/tagger/client';
+import { hasTaggerData } from '@/deck-builder/services/tagger/client';
 import { normalizeCardName } from './cardIdentity';
 import { exceedsBudget, isOwnedBudgetExempt } from './deckFilters';
 import { bracketCeilings } from './bracketGuard';
 import {
   estimateBracket,
+  isExtraTurnFloor,
   isMassLandDenialFloor,
   isPermanentFastManaGameChanger,
   isStaxPiece,
@@ -239,7 +240,7 @@ function checkBracket(
   const signals: Array<[string, number, (name: string) => boolean]> = [
     ['fast mana Game Changers', ceilings.fastManaGameChangers, isPermanentFastManaGameChanger],
     ['mass land denial', ceilings.massLandDenial, isMassLandDenialFloor],
-    ['extra turns', ceilings.extraTurns, isExtraTurn],
+    ['extra turns', ceilings.extraTurns, isExtraTurnFloor],
     ['stax', ceilings.stax, isStaxPiece],
   ];
   for (const [label, cap, is] of signals) {

@@ -12,6 +12,7 @@ import {
   type DeckSnapshot,
 } from './deck-since';
 import type { Deck } from '@/store/decks';
+import { BRACKET_SCHEME } from '@spellcontrol/deck-metrics';
 import { makeDeck, realCard } from './deck-since.fixtures';
 
 const ATRAXA = 'Atraxa, Praetors’ Voice';
@@ -139,6 +140,19 @@ describe('diffSnapshots', () => {
       'Bracket: B2 to B3',
       'Win path online: turn 9 to turn 7',
     ]);
+  });
+
+  it('reads a baseline stored before the bracket update in the new scheme (E1153)', () => {
+    // Unstamped = saved under the old scheme, where 4 was Optimized: today's 5.
+    const legacy = snap({ Forest: 1 }, { bracket: 4 });
+    const now = { ...snap({ Forest: 2 }, { bracket: 5 }), bracketScheme: BRACKET_SCHEME };
+    expect(diffSnapshots(legacy, now).rows.map((r) => r.key)).toEqual([]);
+    // A stamped baseline's 4 is today's 4, so a real move still shows.
+    const stamped = { ...legacy, bracketScheme: BRACKET_SCHEME };
+    expect(diffSnapshots(stamped, now).rows.map((r) => `${r.fromText} to ${r.toText}`)).toEqual([
+      'B4 to B5',
+    ]);
+    expect(toStored(stamped).bracketScheme).toBe(BRACKET_SCHEME);
   });
 
   it('is empty, and hasChanges false, when nothing moved', () => {

@@ -48,10 +48,10 @@ import {
   type BracketCeilings,
 } from '@/deck-builder/services/deckBuilder/bracketGuard';
 import {
+  isExtraTurnFloor,
   isMassLandDenialFloor,
   isPermanentFastManaGameChanger,
 } from '@/deck-builder/services/deckBuilder/bracketEstimator';
-import { isExtraTurn } from '@/deck-builder/services/tagger/client';
 import { deckIntent, isGenericStaple, isOnTheme, type DeckIntent } from './deck-intent';
 import { isGameChangerName } from '@/deck-builder/services/deckBuilder/premiumCards';
 import { isBasicLandName } from '@/lib/collection/allocations';
@@ -179,7 +179,7 @@ type FloorCategory = 'massLandDenial' | 'extraTurns' | 'fastManaGameChangers';
 
 function floorCategory(name: string): FloorCategory | null {
   if (isMassLandDenialFloor(name)) return 'massLandDenial';
-  if (isExtraTurn(name)) return 'extraTurns';
+  if (isExtraTurnFloor(name)) return 'extraTurns';
   if (isGameChangerName(name) && isPermanentFastManaGameChanger(name))
     return 'fastManaGameChangers';
   return null;

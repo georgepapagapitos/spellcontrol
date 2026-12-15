@@ -944,7 +944,7 @@ function computeUpshiftPlanWithTarget(
         (c) => (c.isGameChanger || input.gameChangerNames.has(c.name)) && !deckNames.has(c.name)
       )
       .sort((a, b) => calculateCardPriority(b) - calculateCardPriority(a))
-      // Fast mana room is spent best-fit first, so the sort runs before it.
+      // Best fit first; filtered before the slice so a skipped one is backfilled.
       .filter((c) => {
         if (!isPermanentFastManaGameChanger(c.name)) return true;
         if (fastManaRoom <= 0) return false;
@@ -999,8 +999,8 @@ function computeUpshiftPlanWithTarget(
   if (candidates.length > MAX_UPSHIFT_MOVES) candidates.length = MAX_UPSHIFT_MOVES;
 
   // ── Verify loop ──
-  // The B5 build ceiling can't be verified against the estimator (4 and 5 read
-  // identically to it), so every staged combo completion is accepted as-is,
+  // The B5 build ceiling needs no verify (no estimate reads above 5, so no add
+  // can overshoot it), so every staged combo completion is accepted as-is,
   // matching the existing ceiling contract.
   //
   // Otherwise, accept candidates in priority order (combos → Game Changers →
