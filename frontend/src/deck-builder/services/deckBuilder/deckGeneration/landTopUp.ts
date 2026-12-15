@@ -50,6 +50,8 @@ export interface LandTopUpContext {
   /** Every card the player excluded. A basic in it is never padded in, the
    *  last-resort pad included: an exclusion holds for a basic like any card. */
   bannedCards?: ReadonlySet<string>;
+  /** Out: each basic whose lookup failed, for the shortfall report. */
+  failedBasics?: Set<string>;
 }
 
 /** The top-up's view over the generator's own `categories`, mutated by reference. */
@@ -59,7 +61,8 @@ export function landTopUpContextFor(
   arenaOnly: boolean,
   collectionStrategy: CollectionStrategy,
   availableCounts: ReadonlyMap<string, number> | undefined,
-  bannedCards?: ReadonlySet<string>
+  bannedCards?: ReadonlySet<string>,
+  failedBasics?: Set<string>
 ): LandTopUpContext {
   return {
     colorIdentity,
@@ -67,6 +70,7 @@ export function landTopUpContextFor(
     arenaOnly,
     availableBasicCount: trackedBasicCopies(freeBasicCopies(collectionStrategy, availableCounts)),
     bannedCards,
+    failedBasics,
   };
 }
 
@@ -144,6 +148,7 @@ export async function addBasicLands(ctx: LandTopUpContext, amount: number): Prom
         try {
           basicCard = await getCardByName(basicName, arenaOnly);
         } catch {
+          ctx.failedBasics?.add(basicName);
           continue;
         }
       }
@@ -161,7 +166,7 @@ export async function addBasicLands(ctx: LandTopUpContext, amount: number): Prom
       try {
         wastesCard = await getCardByName('Wastes', arenaOnly);
       } catch {
-        // Skip if can't fetch
+        ctx.failedBasics?.add('Wastes');
       }
     }
     if (wastesCard) {

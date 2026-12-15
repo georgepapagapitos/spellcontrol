@@ -169,6 +169,7 @@ import {
   getComboBoosts as stGetComboBoosts,
   countAllCards as stCountAllCards,
   protectedMustIncludeNames,
+  SeatedNames,
 } from './deckGeneration/state';
 import {
   detectCombosPhase,
@@ -1472,20 +1473,19 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       // the game-changer limit or max card price, but disclosed when it
       // overrides either (LIVE-CONFIRMED: a $0.25 maxCardPrice let one ship
       // over price with no word it happened). An AUTO-sourced must-include
-      // (combo completion) is a candidate like any other pick and must
-      // respect the same caps everything else does — same policy as the
-      // rarity/CMC/Arena skips above, which already don't distinguish source.
+      // (a temp or auto combo must-include) is a candidate like any other pick
+      // and respects the same caps, the bracket's Game Changer ceiling included
+      // (Karumonix, B1), as the rarity/CMC/Arena skips above do.
       const isUserSource =
         mustIncludeSources.get(name) === 'user' || mustIncludeSources.get(name) === 'deck';
       const isGameChanger = state.gameChangerNames.has(card.name);
       const overGameChangerLimit = isGameChanger && seatedGameChangerCount >= maxGameChangers;
       const overMaxPrice = exceedsMaxPrice(card, maxCardPrice, currency);
-      // A combo pick answers to the bracket's Game Changer ceiling too (E1141 weekly: Karumonix, B1).
       const overCeiling =
         isGameChanger && seatedGameChangerCount >= bracketCeilings(targetBracket).gameChangers;
-
+      const cap = overGameChangerLimit ? 'GC limit' : overCeiling ? 'GC ceiling' : 'max price';
       if (!isUserSource && (overGameChangerLimit || overCeiling || overMaxPrice)) {
-        logger.debug(`[DeckGen] Must-include combo card "${name}" skipped (over a cap)`);
+        logger.debug(`[DeckGen] Must-include combo card "${name}" skipped (over the ${cap})`);
         continue;
       }
 
@@ -1661,7 +1661,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       ? {
           ...{ combos: state.combos, edhrecData: state.edhrecData, dataSource: state.dataSource },
           ...{ gameChangerNames: state.gameChangerNames, maxGameChangers, commanderNames },
-          ...{ seatedNames: new Set(usedNames), bannedCards: new Set(bannedCards) },
+          ...{ seatedNames: new SeatedNames(usedNames), bannedCards: new Set(bannedCards) },
           ...{ comboCount: comboCountSetting, targetBracket, deckSize: format },
         }
       : null;
@@ -1928,7 +1928,8 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       state.cfg.mtgFormat,
       landAllowed,
       landSpares,
-      isTribalProfile(commanderProfile, colorIdentity)
+      isTribalProfile(commanderProfile, colorIdentity),
+      state.failedBasics
     );
   const dependencySupportCards = () => [
     commander,
@@ -3187,10 +3188,11 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     arenaOnly,
     storedStrategyFor(collectionStrategy),
     context.collectionAvailableCounts,
-    bannedCards
+    bannedCards,
+    state.failedBasics
   );
   await runLandDeficitTopUp(landTopUpCtx, targets.lands);
-  const getBasicLand = basicLandGetter(bannedCards, arenaOnly); // never an excluded basic
+  const getBasicLand = basicLandGetter(bannedCards, arenaOnly, state.failedBasics); // never excluded
 
   // ── Smart Trim: priority-aware, role-aware, combo-aware ──
   // Resistance formula lives in computeTrimResistance (deckGeneration/phaseSmartTrim.ts,
@@ -4066,7 +4068,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   // pick (e.g. Yuriko-bracket4 re-suggesting the Kaito Shizuki this very pass
   // just cut). Diffed against the post-swap usedNames right before lift picks
   // run, further down — after every mutating phase, not before them.
-  const preSwapUsedNames = new Set(usedNames);
+  const preSwapUsedNames = new SeatedNames(usedNames);
 
   // Detect combos present in the generated deck
   let detectedCombos = detectCombosPhase(state);
@@ -4735,7 +4737,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   );
 
   // E1142: after the sweep, the last phase that changes the land count.
-  const { freeCopies, report: basicShortfall } = readBasicShortfall(state, {
+  const { facts: basicFacts, report: basicShortfall } = readBasicShortfall(state, {
     plannedLands: targets.lands,
     size: targetDeckSize,
     landCountNote,
@@ -5090,7 +5092,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   const targetMisses = computeTargetMisses(
     generated,
     { ...context, askedForNames },
-    { effectiveNonBasicLandCount, budgetResidualReason, landFacts, bannedCards, freeCopies }
+    { effectiveNonBasicLandCount, budgetResidualReason, landFacts, bannedCards, ...basicFacts }
   );
   if (targetMisses.length > 0) generated.targetMisses = targetMisses;
   return generated;

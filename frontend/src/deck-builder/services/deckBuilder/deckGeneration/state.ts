@@ -133,6 +133,9 @@ export interface GenerationState {
   // --- Mutable containers (stable identity for the whole run) ---
   usedNames: Set<string>;
   bannedCards: Set<string>;
+  /** Basics whose card lookup failed: the shortfall report names these as
+   *  "didn't load", and only these. */
+  failedBasics: Set<string>;
   categories: Record<DeckCategory, ScryfallCard[]>;
   currentCurveCounts: Record<number, number>;
   currentRoleCounts: Record<RoleKey, number>;
@@ -290,14 +293,26 @@ export interface GenerationState {
  * cut all three for one card, two short of the deck size.
  */
 export class SeatedNames extends Set<string> {
+  // Set's own constructor seeds through add() before a subclass is set up, so
+  // a copy (new SeatedNames(names)) seeds here, after it is.
+  constructor(names?: Iterable<string>) {
+    super();
+    for (const name of names ?? []) this.add(name);
+  }
   add(name: string): this {
     super.add(name);
     if (name.includes(' // ')) super.add(frontFaceName(name));
     return this;
   }
+  /** Cutting either name cuts the card: "Front // Back" takes its front face,
+   *  and a bare front face takes every "Front // ..." seated under it. */
   delete(name: string): boolean {
-    const had = super.delete(name);
+    let had = super.delete(name);
     if (name.includes(' // ')) super.delete(frontFaceName(name));
+    else
+      for (const seated of [...this])
+        if (seated.includes(' // ') && frontFaceName(seated) === name)
+          had = super.delete(seated) || had;
     return had;
   }
 }
@@ -366,6 +381,7 @@ export function createState(context: GenerationContext): GenerationState {
     cfg,
     usedNames: isTake({ context }) ? new TakeSeatedNames(takeCauses) : new SeatedNames(),
     bannedCards: new Set<string>(),
+    failedBasics: new Set<string>(),
     categories: {
       lands: [],
       ramp: [],

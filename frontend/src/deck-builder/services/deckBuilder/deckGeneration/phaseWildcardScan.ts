@@ -1,7 +1,7 @@
 import type { ScryfallCard, Customization } from '@/deck-builder/types';
 import type { RoleKey } from '@/deck-builder/services/tagger/client';
 import type { GenerationState } from './state';
-import { getComboBoosts } from './state';
+import { getComboBoosts, SeatedNames } from './state';
 import { pickFromPrefetchedWithCurve } from '../cardPicking';
 import type { BudgetTracker } from '../budgetTracker';
 import type { BracketGuard } from '../bracketGuard';
@@ -89,7 +89,7 @@ export function wildcardScanPhase(
     // here), and passing `count = pool.length` would otherwise trip the
     // picker's own role-cap escape hatch (built for "never ship a quota
     // short," not for an unbounded scan) on effectively every call.
-    const scratchUsedNames = new Set(usedNames);
+    const scratchUsedNames = new SeatedNames(usedNames);
     const scratchGameChangerCount = { value: gameChangerCount.value };
     const scratchBudgetTracker = budgetTracker?.clone() ?? null;
     const scratchBracketGuard = bracketGuard?.clone();

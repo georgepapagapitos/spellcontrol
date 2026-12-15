@@ -327,8 +327,18 @@ describe('basicShortfall', () => {
     ]);
     // A collection that lists no basic does not track them: only a failed
     // lookup leaves the deck with no Wastes (D6).
-    expect(basicShortfall([], [], new Set(), 'untracked')?.failed).toEqual(['Wastes']);
-    expect(basicShortfall([], [], new Set(), undefined)?.failed).toEqual(['Wastes']);
+    const failed = new Set(['Wastes']);
+    expect(basicShortfall([], [], new Set(), 'untracked', failed)?.failed).toEqual(['Wastes']);
+    expect(basicShortfall([], [], new Set(), undefined, failed)?.failed).toEqual(['Wastes']);
+  });
+
+  it('names a basic as not loaded only when its lookup failed, never from none seated', () => {
+    // No Wastes seated and no lookup failed: basics were not what ran out.
+    expect(basicShortfall([], [], new Set(), 'untracked')).toBeNull();
+    expect(basicShortfall(['U'], [], new Set(), undefined, new Set(['Plains']))).toBeNull();
+    expect(basicShortfall(['U'], [], new Set(), undefined, new Set(['Island']))?.failed).toEqual([
+      'Island',
+    ]);
   });
 
   it('names a basic held to its free copies only once every copy is seated', () => {
@@ -425,7 +435,11 @@ describe('basicShortfallReport', () => {
   });
 
   it('sends a failed lookup to the connection, not the mechanism', () => {
-    const r = report(7, 40, [], { identity: [], freeCopies: 'untracked' });
+    const r = report(7, 40, [], {
+      identity: [],
+      freeCopies: 'untracked',
+      failed: new Set(['Wastes']),
+    });
     expect(r?.refusal).toBe(
       "Couldn't build this deck: Wastes didn't load, and too few other lands that make colorless mana fit this deck. Only 40 of its 99 cards fit, 7 of them lands. Check your connection and try again."
     );
@@ -461,13 +475,13 @@ describe('basicShortfallReport', () => {
     expect(report(36, 60, ['Forest'], { landCountNote: 'Auto-tuned.' })).toEqual({
       note: 'Auto-tuned.',
       refusal:
-        "Couldn't build this deck: you excluded Forest, and too few other cards fit this deck. Only 60 of its 99 cards fit, 36 of them lands. Take Forest off your excluded cards to build it.",
+        "Couldn't build this deck: you excluded Forest, and too few spells fit this deck. Only 60 of its 99 cards fit, 36 of them lands. Take Forest off your excluded cards to build it.",
     });
     expect(
       report(36, 60, ['Forest'], { identity: [], lands: lands(36), banned: new Set(['Wastes']) })
         ?.refusal
     ).toBe(
-      "Couldn't build this deck: you excluded Wastes, and too few other cards fit this deck. Only 60 of its 99 cards fit, 36 of them lands. Take Wastes off your excluded cards to build it."
+      "Couldn't build this deck: you excluded Wastes, and too few spells fit this deck. Only 60 of its 99 cards fit, 36 of them lands. Take Wastes off your excluded cards to build it."
     );
     // A basic that still had room would have padded it: not a basic's shortfall.
     expect(report(36, 60, [], { lands: lands(36, 'Forest') })).toBeNull();

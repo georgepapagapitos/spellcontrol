@@ -60,7 +60,7 @@ describe('a deck on its land plan that runs out of spells, its basic excluded', 
     expect(cards).toBeLessThan(59);
     expect(lands).toBeGreaterThanOrEqual(deck.composition!.lands);
     expect(deck.buildRefusal).toBe(
-      `Couldn't build this deck: you excluded Forest, and too few other cards fit this deck. Only ${cards} of its 59 cards fit, ${lands} of them lands. Take Forest off your excluded cards to build it.`
+      `Couldn't build this deck: you excluded Forest, and too few spells fit this deck. Only ${cards} of its 59 cards fit, ${lands} of them lands. Take Forest off your excluded cards to build it.`
     );
     // The refusal is the outcome: no count or land finding, and it is the deck's.
     expect(hardViolations(checkDeckInvariants(deck, ctx))).toEqual([]);

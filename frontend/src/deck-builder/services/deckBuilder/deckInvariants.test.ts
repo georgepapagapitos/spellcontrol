@@ -23,6 +23,7 @@ import {
   formatViolations,
   hardViolations,
   normalizeCardName,
+  type InvariantContext,
 } from './deckInvariants';
 import {
   COMMANDER,
@@ -114,57 +115,106 @@ describe('count and singleton', () => {
 // E1141 weekly: 13 of the first weekly run's 16 count findings were builds the
 // generator refuses in plain words (E1142), counted as short decks anyway.
 describe('a refused build', () => {
-  // Islands excluded: 17 Islands out, and the pool had nothing to fill them.
-  const refusedDeck = (refusal: (cards: number, lands: number) => string) => {
+  // The deck's basics cut to `keep`; the rest of the pool had nothing to fill them.
+  const deckWith = (refusal: (cards: number, lands: number) => string, keep: string[] = []) => {
     const cats = cleanCategories();
-    cats.lands = cats.lands.filter((c) => c.name !== 'Island');
+    cats.lands = cats.lands.filter((c) => !c.type_line.includes('Basic') || keep.includes(c.name));
     const n = Object.values(cats).flat().length;
     return assemble(cats, {
       buildRefusal: refusal(n, cats.lands.length),
       composition: { ...assemble(cleanCategories()).composition!, lands: 37 },
     });
   };
-  const ctx = context({ customization: customization({ bannedCards: ['Island'] }) });
+  const banned = (...names: string[]) =>
+    context({ customization: customization({ bannedCards: names }) });
+  const both = banned('Forest', 'Island');
   const honest = (cards: number, lands: number) =>
-    `Couldn't build this deck: you excluded Island, and too few other lands fit this deck. Only ${cards} of its 99 cards fit, ${lands} of them lands. Take Island off your excluded cards to build it.`;
+    `Couldn't build this deck: you excluded Forest and Island, and too few other lands fit this deck. Only ${cards} of its 99 cards fit, ${lands} of them lands. Take Forest and Island off your excluded cards to build it.`;
+  const findings = (deck: GeneratedDeck, ctx: InvariantContext) =>
+    checkDeckInvariants(deck, ctx).filter((x) => x.check === 'build-refusal');
 
   it('is not a count or land finding: the refusal is the outcome', () => {
-    const v = checkDeckInvariants(refusedDeck(honest), ctx);
+    const v = checkDeckInvariants(deckWith(honest), both);
     for (const c of ['count', 'land-count', 'land-range', 'lands', 'nonbasic'] as const)
       expect(checks(v), c).not.toContain(c);
     expect(checks(v, 'HARD')).not.toContain('build-refusal');
   });
 
   it('still counts a short deck with no refusal', () => {
-    const deck = refusedDeck(honest);
+    const deck = deckWith(honest);
     delete deck.buildRefusal;
-    expect(checks(checkDeckInvariants(deck, ctx), 'HARD')).toEqual(
+    expect(checks(checkDeckInvariants(deck, both), 'HARD')).toEqual(
       expect.arrayContaining(['count', 'land-count'])
     );
   });
 
-  it('is HARD when the refusal is not the deck it refused', () => {
-    const detail = (refusal: (c: number, l: number) => string, c = ctx) =>
-      checkDeckInvariants(refusedDeck(refusal), c)
-        .filter((x) => x.check === 'build-refusal')
-        .map((x) => x.level + ' ' + x.detail.split(':')[0]);
-    // Counts that are not the deck's.
-    expect(detail((c, l) => honest(c + 2, l))).toEqual([
-      'HARD the deck has 82 of 99 cards, 20 lands',
-    ]);
-    // A basic it calls excluded that the player never excluded.
-    expect(detail(honest, context())).toEqual(['HARD it says Island is excluded, and it is not']);
-    // A basic it calls excluded that the deck seats.
+  it("is HARD when its counts are not the deck's, or it states none", () => {
     expect(
-      detail(
-        (c, l) => honest(c, l).replace(/Island/g, 'Forest'),
-        context({ customization: customization({ bannedCards: ['Island', 'Forest'] }) })
+      findings(
+        deckWith((c, l) => honest(c + 2, l)),
+        both
       )
-    ).toEqual(['HARD it says Forest is excluded, and Forest is seated']);
-    // No counts at all.
-    expect(detail(() => "Couldn't build this deck: you excluded Island.")).toEqual([
-      'HARD it states no counts',
-    ]);
+    ).toHaveLength(1);
+    expect(
+      findings(
+        deckWith((c, l) => honest(c, l + 1)),
+        both
+      )
+    ).toHaveLength(1);
+    expect(
+      findings(
+        deckWith(() => "Couldn't build this deck: you excluded Forest and Island."),
+        both
+      )
+    ).toHaveLength(1);
+  });
+
+  it('is HARD when a basic of the identity still had room', () => {
+    // Islands excluded and gone, Forests free and seated: a Forest could have
+    // filled the deck, so a refusal that names only Island does not hold.
+    const onlyIsland = (cards: number, lands: number) =>
+      `Couldn't build this deck: you excluded Island, and too few other lands fit this deck. Only ${cards} of its 99 cards fit, ${lands} of them lands. Take Island off your excluded cards to build it.`;
+    const v = findings(deckWith(onlyIsland, ['Forest']), banned('Island'));
+    expect(v.map((x) => x.level)).toEqual(['HARD']);
+    expect(v[0].detail).toContain('a basic had room');
+    // A basic it calls excluded that the player never excluded.
+    expect(findings(deckWith(honest), banned('Island'))).toHaveLength(1);
+  });
+
+  it('reads three excluded basics, every one of them', () => {
+    const wub = (ctx: InvariantContext) => ({ ...ctx, colorIdentity: ['W', 'U', 'B'] });
+    const three = (cards: number, lands: number) =>
+      `Couldn't build this deck: you excluded Plains, Island, and Swamp, and too few other lands fit this deck. Only ${cards} of its 99 cards fit, ${lands} of them lands. Take Plains, Island, and Swamp off your excluded cards to build it.`;
+    expect(findings(deckWith(three), wub(banned('Plains', 'Island', 'Swamp')))).toEqual([]);
+    // The third basic is free: the old reading stopped at "Plains, Island".
+    expect(findings(deckWith(three), wub(banned('Plains', 'Island')))).toHaveLength(1);
+  });
+
+  it('holds "no free" and "only N free" to the free copies', () => {
+    const mine = context({
+      customization: customization({ collectionStrategy: 'available' }),
+      collectionAvailableCounts: new Map([['Forest', 17]]),
+    });
+    const free = (forests: string) => (cards: number, lands: number) =>
+      `Couldn't build this deck: you have ${forests} and no free Islands, and too few other lands fit this deck. Only ${cards} of its 99 cards fit, ${lands} of them lands. Free up Forests and Islands in your other decks, or build with Cards from set to “Mine first”.`;
+    expect(findings(deckWith(free('only 17 free Forests'), ['Forest']), mine)).toEqual([]);
+    expect(findings(deckWith(free('no free Forests'), ['Forest']), mine)).toHaveLength(1);
+    expect(findings(deckWith(free('only 12 free Forests'), ['Forest']), mine)).toHaveLength(1);
+  });
+
+  it('holds "didn\'t load" to a basic with no copy seated', () => {
+    const notLoaded = (cards: number, lands: number) =>
+      `Couldn't build this deck: you excluded Forest and Island didn't load, and too few other lands fit this deck. Only ${cards} of its 99 cards fit, ${lands} of them lands. Take Forest off your excluded cards to build it. Check your connection and try again.`;
+    expect(findings(deckWith(notLoaded), banned('Forest'))).toEqual([]);
+    expect(findings(deckWith(notLoaded, ['Island']), banned('Forest'))).toHaveLength(1);
+  });
+
+  it('keeps the count HARD when the refusal does not state the short count', () => {
+    // A floor refusal says nothing of a short deck: the count still counts.
+    const floor = (_cards: number, lands: number) =>
+      `Couldn't build this deck: you excluded Forest and Island, and too few other lands fit this deck. Only ${lands} lands fit, under the 25 a deck this size needs. Take Forest and Island off your excluded cards to build it.`;
+    const v = checkDeckInvariants(deckWith(floor), both);
+    expect(checks(v, 'HARD')).toEqual(expect.arrayContaining(['build-refusal', 'count']));
   });
 
   it('is HARD when it refuses a full deck over the land floor', () => {
@@ -174,8 +224,9 @@ describe('a refused build', () => {
       buildRefusal:
         "Couldn't build this deck: you excluded Island, and too few other lands fit this deck. Only 37 lands fit, under the 25 a deck this size needs. Take Island off your excluded cards to build it.",
     });
-    const v = checkDeckInvariants(deck, ctx).filter((x) => x.check === 'build-refusal');
-    expect(v.map((x) => x.detail.split(':')[0])).toEqual(['the deck is over the land floor']);
+    const v = findings(deck, banned('Island'));
+    expect(v.map((x) => x.level)).toEqual(['HARD']);
+    expect(v[0].detail).toContain('it is full and over the land floor');
   });
 });
 

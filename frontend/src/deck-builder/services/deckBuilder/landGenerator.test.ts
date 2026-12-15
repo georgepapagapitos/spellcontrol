@@ -574,8 +574,13 @@ describe('generateLands', () => {
     try {
       // Command Tower auto-adds (2+ colors, format 99), leaving 3 basic
       // slots split W=2/U=1 with no pip demand (even split, W first).
-      const lands = await generateLands([], ['W', 'U'], 4, new Set(), 3, 99, []);
+      // The last parameter records the failure for the shortfall report.
+      const failed = new Set<string>();
+      const args: unknown[] = [[], ['W', 'U'], 4, new Set(), 3, 99, []];
+      args[32] = failed;
+      const lands = await generateLands(...(args as Parameters<typeof generateLands>));
 
+      expect([...failed]).toEqual(['Island']);
       expect(lands).toHaveLength(4); // full count delivered despite Island failing both attempts
       expect(lands.filter((c) => c.name === 'Island')).toHaveLength(0);
       expect(lands.filter((c) => c.name === 'Command Tower')).toHaveLength(1);

@@ -12,9 +12,14 @@ vi.mock('@/deck-builder/services/tagger/client', () => ({
   isFreeInteraction: () => false,
 }));
 
+const { offline } = vi.hoisted(() => ({ offline: new Set<string>() }));
+
 vi.mock('@/deck-builder/services/scryfall/client', () => ({
-  getCachedCard: (name: string) => basic(name),
-  getCardByName: async (name: string) => basic(name),
+  getCachedCard: (name: string) => (offline.has(name) ? null : basic(name)),
+  getCardByName: async (name: string) => {
+    if (offline.has(name)) throw new Error('offline');
+    return basic(name);
+  },
   getFrontFaceTypeLine: (c: ScryfallCard) => c.type_line || '',
 }));
 
@@ -189,6 +194,31 @@ describe('the top-up never pads an excluded basic', () => {
     };
     await runLandDeficitTopUp(ctx, 12);
     expect(categories.lands).toEqual([]);
+  });
+});
+
+// A basic that didn't load is recorded where it failed, so the shortfall report
+// names it from the failure, not from a basic with no copy seated.
+describe('the top-up records a basic whose lookup failed', () => {
+  it('names the failed basic and pads the others', async () => {
+    offline.add('Swamp');
+    try {
+      const categories = emptyCategories();
+      const failedBasics = new Set<string>();
+      const ctx = { colorIdentity: ['U', 'B'], categories, failedBasics };
+      await runLandDeficitTopUp(ctx, 12);
+      expect([...failedBasics]).toEqual(['Swamp']);
+      expect(categories.lands.every((c) => c.name === 'Island')).toBe(true);
+    } finally {
+      offline.clear();
+    }
+  });
+
+  it('records nothing when every basic loads', async () => {
+    const failedBasics = new Set<string>();
+    const ctx = { colorIdentity: ['U', 'B'], categories: emptyCategories(), failedBasics };
+    await runLandDeficitTopUp(ctx, 12);
+    expect(failedBasics.size).toBe(0);
   });
 });
 
