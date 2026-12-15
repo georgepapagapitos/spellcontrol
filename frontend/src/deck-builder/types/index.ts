@@ -1,3 +1,4 @@
+import type { BracketScheme } from '@spellcontrol/deck-metrics';
 import type { SubstituteRow } from '@/deck-builder/services/deckBuilder/substituteFinder';
 import type { TargetMissFields } from './targetMiss';
 import type { LiftPackagePick } from './lift';
@@ -454,6 +455,10 @@ export interface BuildReport extends TargetMissFields {
   targetBracket: TargetBracket | 'all';
   /** Bracket the finished list actually estimated to, at generation time. */
   estimatedBracket: number;
+  /** The bracket scheme both numbers above were written under; absent on
+   *  older reports, which read as legacy. Read them through `reportBrackets`
+   *  (lib/deck/bracket-scheme.ts, E1153). */
+  bracketScheme?: BracketScheme;
   /** Which EDHREC pool we ended up using (reveals silent fallbacks). */
   dataSource: DeckDataSource;
   /** The archetype generation actually used for role targets, auto land count,

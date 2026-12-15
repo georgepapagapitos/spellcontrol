@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { DeckFeedbackView } from './DeckFeedbackView';
+import { BRACKET_SCHEME } from '@spellcontrol/deck-metrics';
 import type { PublicDeck } from '@/lib/social/shared-types';
 
 const submitFeedback = vi.hoisted(() => vi.fn());
@@ -135,6 +136,7 @@ describe('DeckFeedbackView', () => {
       authorName: 'Reviewer',
       comment: 'Solid list.',
       bracketSuggestion: 3,
+      bracketScheme: BRACKET_SCHEME,
       suggestions: [
         {
           type: 'cut',

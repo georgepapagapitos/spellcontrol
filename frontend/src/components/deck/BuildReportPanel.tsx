@@ -1,4 +1,5 @@
 import { Fragment, useMemo, useState, type JSX } from 'react';
+import { reportBrackets } from '@/lib/deck/bracket-scheme';
 import { describeTargetMiss } from '@/deck-builder/services/deckBuilder/targetMisses';
 import './BuildReportPanel.css';
 import { AlertOctagon, Check, InfinityIcon, Loader2, Plus } from 'lucide-react';
@@ -258,7 +259,7 @@ export function BuildReportPanel({
     flagshipSeatings,
     protectionCount,
     protectionZeroNote,
-  } = report;
+  } = reportBrackets(report); // both brackets in today's scheme (E1153)
   const sourceLine = describeDataSource(dataSource, targetBracket !== 'all');
 
   const isPartial = collectionStrategy === 'partial';

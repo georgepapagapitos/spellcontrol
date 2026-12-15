@@ -23,6 +23,7 @@ import type { ScryfallCard } from '@/deck-builder/types';
 import { userMessage } from '@/lib/util/user-error';
 import { Button } from '@/components/shared/Button';
 import { Chip } from '@/components/shared/Chip';
+import { BRACKET_SCHEME } from '@spellcontrol/deck-metrics';
 interface Props {
   data: PublicDeck;
   token: string;
@@ -251,6 +252,7 @@ export function DeckFeedbackView({ data, token }: Props) {
         authorName: authorName.trim() || undefined,
         comment: comment.trim() || undefined,
         bracketSuggestion: bracket,
+        bracketScheme: BRACKET_SCHEME,
         suggestions,
       });
       setSubmitState({ status: 'sent' });

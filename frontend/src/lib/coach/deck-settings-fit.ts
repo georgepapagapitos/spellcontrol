@@ -52,6 +52,7 @@ import { isExtraTurn } from '@/deck-builder/services/tagger/client';
 import { deckIntent, isGenericStaple, isOnTheme, type DeckIntent } from './deck-intent';
 import { isGameChangerName } from '@/deck-builder/services/deckBuilder/premiumCards';
 import { isBasicLandName } from '@/lib/collection/allocations';
+import { builtForBracket, statedBracket } from '@/lib/deck/bracket-scheme';
 
 export interface CoachDeckSettings {
   maxCardPrice: number | null;
@@ -88,16 +89,16 @@ const RARITY_ORDER = ['common', 'uncommon', 'rare', 'mythic'];
 
 /** The target bracket Coach holds a deck to: the user's stated one (`bracketOverride`), else the one it was built for. */
 export function coachTargetBracket(
-  deck: Pick<Deck, 'generationContext' | 'bracketOverride'>
+  deck: Pick<Deck, 'generationContext' | 'bracketOverride' | 'bracketScheme'>
 ): TargetBracket | 'all' {
-  const gc = deck.generationContext;
-  const builtFor = gc?.customization?.targetBracket ?? gc?.targetBracket;
-  return (deck.bracketOverride ?? builtFor ?? 'all') as TargetBracket | 'all';
+  // Both read in today's bracket scheme (E1153).
+  const builtFor = builtForBracket(deck.generationContext);
+  return (statedBracket(deck) ?? builtFor ?? 'all') as TargetBracket | 'all';
 }
 
 /** The settings Coach holds a deck to, or null when nothing constrains it. */
 export function coachDeckSettings(
-  deck: Pick<Deck, 'generationContext' | 'bracketOverride'> & {
+  deck: Pick<Deck, 'generationContext' | 'bracketOverride' | 'bracketScheme'> & {
     buildReport?: { collectionStrategy?: CollectionStrategy };
   }
 ): CoachDeckSettings | null {
@@ -394,17 +395,19 @@ export function useCoachSettings(
   // Only the settings' own inputs: a card edit doesn't change them.
   const generationContext = deck?.generationContext ?? null;
   const bracketOverride = deck?.bracketOverride;
+  const bracketScheme = deck?.bracketScheme;
   const collectionStrategy = deck?.buildReport?.collectionStrategy;
-  const targetBracket = coachTargetBracket({ generationContext, bracketOverride });
+  const targetBracket = coachTargetBracket({ generationContext, bracketOverride, bracketScheme });
   const intent = deckIntent(generationContext?.customization?.brewLevel, targetBracket);
   const settings = useMemo(
     () =>
       coachDeckSettings({
         generationContext,
         bracketOverride,
+        bracketScheme,
         buildReport: { collectionStrategy },
       }),
-    [generationContext, bracketOverride, collectionStrategy]
+    [generationContext, bracketOverride, bracketScheme, collectionStrategy]
   );
   return useMemo(() => {
     const mainboard = (cards ?? []).map((c) => c.card);

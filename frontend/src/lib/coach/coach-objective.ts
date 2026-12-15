@@ -55,6 +55,7 @@ import { comboEndsGame } from '@/deck-builder/services/winConditions/detect';
 import { deckComboPayoffs } from '@/deck-builder/services/winConditions/comboPayoffs';
 import { coachDeckSettings } from './deck-settings-fit';
 import { withCurrentFormat } from '@/lib/deck/format-owned-settings';
+import { builtForBracket, statedBracket } from '@/lib/deck/bracket-scheme';
 import { createCoachProtections, type CoachProtectionInputs } from './coach-protections';
 import { commanderPreviewNote } from '@/deck-builder/services/deckBuilder/commanderEligibility';
 import { readsFreeCopies } from '@/deck-builder/services/deckBuilder/deckFilters';
@@ -97,7 +98,13 @@ export type CoachObjectiveResult = CoachObjective | CannotScore;
 
 type SavedDeck = Pick<
   Deck,
-  'format' | 'commander' | 'partnerCommander' | 'cards' | 'generationContext' | 'bracketOverride'
+  | 'format'
+  | 'commander'
+  | 'partnerCommander'
+  | 'cards'
+  | 'generationContext'
+  | 'bracketOverride'
+  | 'bracketScheme'
 > & { buildReport?: { collectionStrategy?: CollectionStrategy; dataSource?: DeckDataSource } };
 
 export interface CoachObjectiveInput {
@@ -169,13 +176,13 @@ export function coachCustomization(deck: SavedDeck): Partial<Customization> {
   const c: Partial<Customization> = { ...(gc?.customization ?? {}) };
   const settings = coachDeckSettings(deck);
   const config = DECK_FORMAT_CONFIGS[deck.format];
-  const builtFor = c.targetBracket ?? gc?.targetBracket;
+  const builtFor = builtForBracket(gc);
   const collectionMode = c.collectionMode ?? gc?.collectionMode ?? false;
   return {
     ...withCurrentFormat(gc?.customization, deck.format),
     mtgFormat: config.hasCommander ? deck.format : 'commander',
     ...(config.mainboardSize === 99 ? {} : { deckFormat: config.deckSize }),
-    targetBracket: (deck.bracketOverride ?? builtFor ?? 'all') as Customization['targetBracket'],
+    targetBracket: (statedBracket(deck) ?? builtFor ?? 'all') as Customization['targetBracket'],
     collectionMode,
     // The strategy Coach holds the deck to (the build report's when the settings don't say).
     ...(settings?.collectionStrategy ? { collectionStrategy: settings.collectionStrategy } : {}),

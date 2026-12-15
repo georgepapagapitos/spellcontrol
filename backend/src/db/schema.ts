@@ -15,6 +15,9 @@ import {
 import type { GameResultParticipant } from '../games/result-types';
 import type { GameEvent, GameSummary } from '@spellcontrol/game-core';
 import type { TopListEntry } from '../edhrec/top-lists';
+// Split out to keep this file under its size ceiling.
+import { comboIngestRuns } from './schema-combo-ingest-runs';
+export { comboIngestRuns };
 
 export const users = pgTable('users', {
   id: text('id').primaryKey(),
@@ -368,15 +371,6 @@ export const comboCards = pgTable(
   })
 );
 
-export const comboIngestRuns = pgTable('combo_ingest_runs', {
-  id: text('id').primaryKey(),
-  startedAt: bigint('started_at', { mode: 'number' }).notNull(),
-  finishedAt: bigint('finished_at', { mode: 'number' }),
-  combosWritten: integer('combos_written'),
-  source: text('source').notNull(),
-  error: text('error'),
-});
-
 /**
  * Public share links. Each row maps an unguessable token to a slice of a user's
  * data: the whole collection, a single binder, a single deck, or a single list.
@@ -670,6 +664,7 @@ export const deckFeedback = pgTable(
     comment: text('comment').notNull().default(''),
     /** Responder's power-bracket read of the deck (1–5); NULL = no opinion. */
     bracketSuggestion: integer('bracket_suggestion'),
+    bracketScheme: text('bracket_scheme'), // E1153: schema-bracket-scheme.ts
     suggestions: jsonb('suggestions').notNull(),
     createdAt: bigint('created_at', { mode: 'number' }).notNull(),
     updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
@@ -987,6 +982,7 @@ export const deckPublications = pgTable(
     estimatedBracket: integer('estimated_bracket'),
     /** `estimatedBracket` ran before the combo match answered: only a floor. */
     estimatedBracketFloor: boolean('estimated_bracket_floor').notNull().default(false),
+    bracketScheme: text('bracket_scheme'), // E1153: schema-bracket-scheme.ts
     cardCount: integer('card_count').notNull().default(0),
     /** One per viewer per day, owner excluded (routes/public.ts). */
     viewCount: integer('view_count').notNull().default(0),

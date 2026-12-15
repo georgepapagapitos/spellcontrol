@@ -13,6 +13,7 @@ import { COMBOS_UNCHECKED, signatureMissesCombos } from './bracket-signature';
 import { readCachedAnalysis, writeCachedAnalysis } from './deck-analysis-cache';
 import { dismissedNames } from '@/lib/coach/dismissed-suggestions';
 import { coachTargetBracket } from '@/lib/coach/deck-settings-fit';
+import { persistedEstimate } from '@/lib/deck/bracket-scheme';
 
 interface Args {
   deck: Deck | null;
@@ -336,11 +337,14 @@ export function useCommanderBracketAnalysis(args: Args): {
   // The bracket the plan aims at: the user's override, else the one the deck
   // was built for (the same rule Coach uses), so a deck built for bracket 2
   // is read against 2 and not against no target.
+  // `bracketOverride` is the raw field; the deck's stamp reads it in today's
+  // bracket scheme (E1153).
   const generationContext = deck?.generationContext ?? null;
+  const bracketScheme = deck?.bracketScheme;
   const targetBracketKey = useMemo(() => {
-    const t = coachTargetBracket({ generationContext, bracketOverride });
+    const t = coachTargetBracket({ generationContext, bracketOverride, bracketScheme });
     return t === 'all' ? null : t;
-  }, [generationContext, bracketOverride]);
+  }, [generationContext, bracketOverride, bracketScheme]);
 
   const signature = useMemo(
     () =>
@@ -491,7 +495,8 @@ export function useCommanderBracketAnalysis(args: Args): {
           setFailedSignature(null);
           const analysis = {
             deckGrade: result.deckGrade,
-            bracketEstimation: result.bracketEstimation,
+            // Stamped with the scheme it was computed under (E1153).
+            bracketEstimation: persistedEstimate(result.bracketEstimation),
             roleTargets: result.roleTargets,
             roleEdhrecCounts: result.roleEdhrecCounts,
             gapAnalysis: result.gapAnalysis,

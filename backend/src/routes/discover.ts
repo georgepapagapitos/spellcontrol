@@ -6,6 +6,7 @@ import { getPool } from '../db';
 import { parseColorMatchMode, type ColorMatchMode } from '@spellcontrol/binder-routing';
 import { hydratePublicationRows, type PublicationListingRow } from '../discover/hydrate';
 import { storedImageUrl } from '../scryfall-images';
+import { publishedBrackets, storedBracketSql } from '../publications/bracket-scheme';
 
 /**
  * Public, unauthenticated, filtered/sorted/paginated deck browse for
@@ -113,6 +114,7 @@ interface PublicationSqlRow {
   bracket: number | null;
   estimated_bracket: number | null;
   estimated_bracket_floor: boolean;
+  bracket_scheme: string | null;
   card_count: number;
   view_count: number;
   copy_count: number;
@@ -135,8 +137,7 @@ function toListingRow(row: PublicationSqlRow): PublicationListingRow {
     commanderName: row.commander_name,
     commanderImageNormal: storedImageUrl(row.commander_image_normal),
     colorIdentity: row.color_identity,
-    bracket: row.bracket,
-    estimatedBracket: row.estimated_bracket,
+    ...publishedBrackets(row),
     estimatedBracketFloor: row.estimated_bracket_floor,
     viewCount: row.view_count,
     copyCount: row.copy_count,
@@ -153,7 +154,7 @@ function toListingRow(row: PublicationSqlRow): PublicationListingRow {
 const LISTING_COLUMNS = `dp.user_id, dp.deck_id, dp.slug, dp.deck_name, u.username AS owner_username,
        u.display_name AS owner_display_name, u.avatar_image_url AS owner_avatar_url,
        dp.format, dp.commander_name, dp.commander_image_normal, dp.color_identity,
-       dp.bracket, dp.estimated_bracket, dp.estimated_bracket_floor, dp.card_count, dp.view_count, dp.copy_count,
+       dp.bracket, dp.estimated_bracket, dp.estimated_bracket_floor, dp.bracket_scheme, dp.card_count, dp.view_count, dp.copy_count,
        dp.like_count, dp.published_at, dp.og_art_crop, u.is_official AS owner_official`;
 
 // Real deck_publications columns only — the required fold. $4 (colorIdentity)
@@ -167,10 +168,13 @@ const LISTING_COLUMNS = `dp.user_id, dp.deck_id, dp.slug, dp.deck_name, u.userna
 // LIKE by `likeContains`. $7 picks the shelf: community decks, or the house
 // account's precons (`source=precons`). The two never mix, so seeded decks
 // can't fill the community grid or pass for someone's brew.
-const LISTING_WHERE = `dp.unpublished_at IS NULL
+// $3 filters on the bracket read in today's scheme (E1153): once the scheme
+// flips, "Bracket 5" also matches a legacy row stored as 4. A function, not a
+// constant, so it reads the scheme per request.
+const listingWhere = () => `dp.unpublished_at IS NULL
       AND ($1::text IS NULL OR dp.commander_name = $1)
       AND ($2::text IS NULL OR dp.format = $2)
-      AND ($3::int[] IS NULL OR dp.bracket = ANY($3))
+      AND ($3::int[] IS NULL OR ${storedBracketSql('dp.bracket', 'dp.bracket_scheme')} = ANY($3))
       AND ($4::text[] IS NULL OR CASE $8::text
              WHEN 'any' THEN (dp.color_identity ?| $4::text[]
                               OR (jsonb_array_length(dp.color_identity) = 0 AND 'C' = ANY($4::text[])))
@@ -252,7 +256,7 @@ discoverRouter.get(
       const { rows } = await pool.query<PublicationSqlRow>(
         `SELECT ${LISTING_COLUMNS}
          FROM deck_publications dp JOIN users u ON u.id = dp.user_id
-        WHERE ${LISTING_WHERE}
+        WHERE ${listingWhere()}
         ORDER BY ${sortCol} DESC, ${TIEBREAK}
         LIMIT $9 OFFSET $10`,
         [...whereParams, filters.pageSize + 1, offset]
@@ -269,7 +273,7 @@ discoverRouter.get(
     const { rows } = await pool.query<PublicationSqlRow>(
       `SELECT ${LISTING_COLUMNS}
        FROM deck_publications dp JOIN users u ON u.id = dp.user_id
-      WHERE ${LISTING_WHERE}
+      WHERE ${listingWhere()}
       ORDER BY ${sortCol} DESC, ${TIEBREAK}
       LIMIT ${BUDGET_CANDIDATE_CAP}`,
       whereParams

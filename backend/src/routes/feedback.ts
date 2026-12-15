@@ -10,6 +10,8 @@ import { loadShareContext } from '../shares/context';
 import { findDeckById } from '../shares/projections';
 import { testAwareLimiter } from '../route-utils';
 import { modernFeedbackSuggestions } from '../scryfall-images';
+import { asBracketScheme, LEGACY_BRACKET_SCHEME } from '@spellcontrol/deck-metrics';
+import { storedBracket } from '../publications/bracket-scheme';
 
 /**
  * The Feedback Tool (BlueprintMTG-style). A deck owner mints a kind='feedback'
@@ -183,6 +185,10 @@ feedbackRouter.post(
       authorName,
       comment,
       bracketSuggestion,
+      // The scheme the visitor's page showed the brackets in, which a tab
+      // loaded before the flip deploy still sends as legacy. An old client
+      // sends nothing, and only a legacy page could have (E1153).
+      bracketScheme: asBracketScheme(body.bracketScheme) ?? LEGACY_BRACKET_SCHEME,
       suggestions,
       createdAt: now,
       updatedAt: now,
@@ -210,7 +216,8 @@ feedbackRouter.get(
         authorName: r.authorName,
         authorUserId: r.authorUserId,
         comment: r.comment,
-        bracketSuggestion: r.bracketSuggestion,
+        // Read in today's bracket scheme off the row's stamp (E1153).
+        bracketSuggestion: storedBracket(r.bracketSuggestion, r.bracketScheme),
         suggestions: modernFeedbackSuggestions(r.suggestions),
         createdAt: r.createdAt,
       })),

@@ -1,3 +1,4 @@
+import { statedBracket } from '@/lib/deck/bracket-scheme';
 import './DeckComparePage.css';
 import { useMemo, type MouseEvent, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -805,7 +806,7 @@ function CompareBody({
                 <>
                   <p className="deck-compare-bracket-num">Bracket {read.bracket}</p>
                   <BracketVerdictStrip
-                    bracket={deck.bracketOverride ?? undefined}
+                    bracket={statedBracket(deck) ?? undefined}
                     estimate={read.bracket}
                   />
                 </>

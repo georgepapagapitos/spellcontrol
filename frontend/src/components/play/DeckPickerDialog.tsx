@@ -23,6 +23,7 @@ import type { ProductSummary } from '../../types';
 import { IconButton } from '@/components/shared/Button';
 import { deckVersionOf } from '@/lib/deck/deck-version';
 import './DeckPickerDialog.css';
+import { estimatedBracket } from '@/lib/deck/bracket-scheme';
 
 /**
  * What a seat needs to know about the deck behind it. A saved deck and a
@@ -335,7 +336,7 @@ function MyDecksTab({
             // estimate alongside it — this list is what shows up when a
             // teammate/opponent chooses a deck for the table (2026-09-24
             // ruling). On Auto, bracket already IS the estimate.
-            const estimate = deck.bracketEstimation?.bracket;
+            const estimate = estimatedBracket(deck);
             const bracketText =
               bracket !== undefined
                 ? deck.bracketOverride != null && estimate != null && estimate !== bracket

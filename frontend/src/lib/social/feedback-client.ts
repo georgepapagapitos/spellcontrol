@@ -1,4 +1,5 @@
 import { apiUrl } from '@/lib/api/api-base';
+import type { BracketScheme } from '@spellcontrol/deck-metrics';
 import type { ScryfallCard } from '@/deck-builder/types';
 
 /**
@@ -60,6 +61,8 @@ export async function submitFeedback(
     authorName?: string;
     comment?: string;
     bracketSuggestion?: number | null;
+    /** The scheme the page showed the brackets in (E1153). */
+    bracketScheme?: BracketScheme;
     suggestions: DraftSuggestion[];
   }
 ): Promise<{ id: string }> {

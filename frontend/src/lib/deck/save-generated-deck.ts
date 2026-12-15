@@ -1,4 +1,5 @@
 import type { ScryfallCard, GeneratedDeck, DeckCategory, ThemeResult } from '@/deck-builder/types';
+import { BRACKET_SCHEME } from '@spellcontrol/deck-metrics';
 import { useDeckBuilderStore } from '@/deck-builder/store';
 import { useCollectionStore } from '@/store/collection';
 import { useCubeStore } from '@/store/cube';
@@ -12,6 +13,7 @@ import {
 import { assembleBuildReport } from '@/deck-builder/services/deckBuilder/buildReport';
 import { regenerateSettings, snapshotGeneratedList } from './regenerate-edits';
 import { nextTakes, withoutTakeMarks } from './another-take';
+import { persistedEstimate } from './bracket-scheme';
 import { defaultNewDeckVisibility, type NewDeckVisibility } from './new-deck-visibility';
 
 export { regenerateSettings };
@@ -99,6 +101,7 @@ export function saveGeneratedDeck(
     generationContext: {
       selectedThemes,
       targetBracket: customization.targetBracket,
+      bracketScheme: BRACKET_SCHEME,
       landCount: customization.landCount,
       collectionMode: customization.collectionMode,
       generationMode: generated.generationMode ?? customization.generationMode,
@@ -115,7 +118,7 @@ export function saveGeneratedDeck(
     removalSubtypeCounts: generated.removalSubtypeCounts,
     boardwipeSubtypeCounts: generated.boardwipeSubtypeCounts,
     cardDrawSubtypeCounts: generated.cardDrawSubtypeCounts,
-    bracketEstimation: generated.bracketEstimation,
+    bracketEstimation: persistedEstimate(generated.bracketEstimation),
     deckGrade: generated.deckGrade,
     averageSalt: generated.stats.averageSalt,
     saltiestCards: generated.stats.saltiestCards,

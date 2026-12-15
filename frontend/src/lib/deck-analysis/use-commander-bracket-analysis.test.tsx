@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { pending } from '@/test/pending';
+import { BRACKET_SCHEME } from '@spellcontrol/deck-metrics';
 import { renderHook, act } from '@testing-library/react';
 import type { Deck } from '@/store/decks';
 import type { ComboMatchResponse } from '@/types/combos';
@@ -152,7 +153,8 @@ describe('useCommanderBracketAnalysis — active', () => {
       'd1',
       expect.objectContaining({
         deckGrade: RESULT.deckGrade,
-        bracketEstimation: RESULT.bracketEstimation,
+        // Persisted with the scheme it was computed under (E1153).
+        bracketEstimation: { ...(RESULT.bracketEstimation as object), scheme: BRACKET_SCHEME },
         roleTargets: RESULT.roleTargets,
         gapAnalysis: RESULT.gapAnalysis,
         cardInclusionMap: RESULT.cardInclusionMap,
@@ -546,7 +548,11 @@ describe('useCommanderBracketAnalysis — EDHREC-missing (partial) results', () 
     expect(a.updateDeck).toHaveBeenCalledWith(
       'd1',
       expect.objectContaining({
-        bracketEstimation: PARTIAL_RESULT.bracketEstimation,
+        // Persisted with the scheme it was computed under (E1153).
+        bracketEstimation: {
+          ...(PARTIAL_RESULT.bracketEstimation as object),
+          scheme: BRACKET_SCHEME,
+        },
         gradeBracketSignature: `${sig(deck)}${EDHREC_MISSING_SUFFIX}`,
       }),
       true

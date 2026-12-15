@@ -27,7 +27,11 @@ import {
   type SetMap,
 } from '@spellcontrol/binder-routing';
 import type { GameEvent } from '@spellcontrol/game-core';
-import { modernScryfallImage } from '@spellcontrol/deck-metrics';
+import {
+  asBracketScheme,
+  modernScryfallImage,
+  type BracketScheme,
+} from '@spellcontrol/deck-metrics';
 import { signatureMissesCombos } from './bracket-floor';
 import { anyBinderUsesTagRules, decorateCardsWithTags } from './card-tags';
 import { anyBinderUsesSetSorts, decorateCardsWithSldDrops } from './card-sld-drops';
@@ -152,6 +156,8 @@ export interface PublicDeck {
   bracketEstimateIsFloor?: boolean;
   /** Owner's self-declared bracket; wins over the estimate on every surface. */
   bracketOverride?: 1 | 2 | 3 | 4 | 5 | null;
+  /** The scheme `bracketOverride` was stated under (E1153); absent = legacy. */
+  bracketScheme?: BracketScheme;
   /** The owner's cover card by name (pickDeckCover); display-only. */
   coverCardName?: string;
   deckGrade?: { letter: string; headline: string };
@@ -599,6 +605,8 @@ export function projectDeck(owner: ShareOwner, deckRaw: unknown): PublicDeck | n
     bracketEstimation: r.bracketEstimation,
     bracketEstimateIsFloor: signatureMissesCombos(r.gradeBracketSignature) || undefined,
     bracketOverride: asBracket(r.bracketOverride),
+    // The viewer reads the override in today's scheme off this stamp (E1153).
+    bracketScheme: asBracketScheme(r.bracketScheme),
     coverCardName: asString(r.coverCardName),
     deckGrade: (() => {
       const g = asRecord(r.deckGrade);

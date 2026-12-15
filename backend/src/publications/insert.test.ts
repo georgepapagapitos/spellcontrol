@@ -28,6 +28,7 @@ const fields: ListingFields = {
   bracket: 3,
   estimatedBracket: 4,
   estimatedBracketFloor: true,
+  bracketScheme: '2025-10',
   cardCount: 100,
 };
 

@@ -29,6 +29,7 @@ import {
   type PublicUserProfile,
 } from '../publications/cache';
 import { storedImageUrl } from '../scryfall-images';
+import { publishedBrackets } from '../publications/bracket-scheme';
 
 /**
  * Anonymous, rate-limited, cached public reads for published decks and
@@ -220,6 +221,7 @@ interface PublicDeckSummaryRow {
   bracket: number | null;
   estimated_bracket: number | null;
   estimated_bracket_floor: boolean;
+  bracket_scheme: string | null;
   card_count: number;
   view_count: number;
   copy_count: number;
@@ -242,8 +244,7 @@ function toDeckSummary(
     commanderImage: storedImageUrl(row.og_art_crop),
     colorIdentity: row.color_identity,
     cardCount: row.card_count,
-    bracket: row.bracket,
-    estimatedBracket: row.estimated_bracket,
+    ...publishedBrackets(row),
     estimatedBracketFloor: row.estimated_bracket_floor,
     estimatedValueUsd,
     viewCount: row.view_count,
@@ -296,7 +297,7 @@ async function loadPublicUserProfile(username: string): Promise<PublicUserProfil
   const [decksResult, countResult, extras, resources] = await Promise.all([
     pool.query<PublicDeckSummaryRow>(
       `SELECT deck_id, slug, deck_name, format, commander_name, og_art_crop, color_identity,
-              bracket, estimated_bracket, estimated_bracket_floor, card_count, view_count, copy_count, published_at,
+              bracket, estimated_bracket, estimated_bracket_floor, bracket_scheme, card_count, view_count, copy_count, published_at,
               updated_at
          FROM deck_publications
         WHERE user_id = $1 AND unpublished_at IS NULL

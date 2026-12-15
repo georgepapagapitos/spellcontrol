@@ -11,6 +11,7 @@
  *              targets) or the build threw: the plan runs on its own rules,
  *              as the Cuts lane keeps today's rows.
  */
+import { statedBracket } from '@/lib/deck/bracket-scheme';
 import { useEffect, useRef, useState } from 'react';
 import { getCachedCard } from '@/deck-builder/services/scryfall/client';
 import { logger } from '@/lib/util/logger';
@@ -33,7 +34,7 @@ export function usePlanJudge(
   const deck = sources?.deck;
   // The judge answers for the deck's cards as they stand and the combos it was built with.
   const key = deck
-    ? `${deck.id}#${deck.cards.map((c) => c.card.name).join('|')}#${deck.bracketOverride ?? ''}#${
+    ? `${deck.id}#${deck.cards.map((c) => c.card.name).join('|')}#${statedBracket(deck) ?? ''}#${
         sources.combos ? sources.combos.inDeck.length + ':' + sources.combos.oneAway.length : ''
       }#${sources.owned.length}`
     : '';

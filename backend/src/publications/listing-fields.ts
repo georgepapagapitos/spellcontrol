@@ -5,7 +5,14 @@ import {
   countProjectable,
   isProjectableSlot,
 } from '../shares/projections';
-import { pickDeckCover, type DeckCoverInput } from '@spellcontrol/deck-metrics';
+import {
+  BRACKET_SCHEME,
+  normalizeEstimatedBracket,
+  normalizeStatedBracket,
+  pickDeckCover,
+  type BracketScheme,
+  type DeckCoverInput,
+} from '@spellcontrol/deck-metrics';
 import { cardArtUrl } from '../shares/og';
 import { signatureMissesCombos } from '../shares/bracket-floor';
 
@@ -25,6 +32,13 @@ export interface ListingFields {
   estimatedBracket: number | null;
   /** `estimatedBracket` ran before the combo match answered, so it is a floor. */
   estimatedBracketFloor: boolean;
+  /**
+   * The scheme `bracket` and `estimatedBracket` are written in: always today's
+   * (`deck_publications.bracket_scheme`, E1153). The owner's stated bracket is
+   * read off the deck's own stamp, and the estimate off the estimate's own
+   * (`bracketEstimation.scheme`; unstamped = legacy), before either lands here.
+   */
+  bracketScheme: BracketScheme;
   cardCount: number;
   /**
    * og:image for the public `/d/:slug` landing (w1-public-routes-linkability).
@@ -111,7 +125,10 @@ function deckColorIdentity(
  * throwing. Returns null for a non-object or a missing/empty name (the
  * publish route turns that into its own 400).
  */
-export function extractListingFields(deckData: unknown): ListingFields | null {
+export function extractListingFields(
+  deckData: unknown,
+  current: BracketScheme = BRACKET_SCHEME
+): ListingFields | null {
   const deck = asRecord(deckData);
   if (!deck) return null;
   const rawName = asString(deck.name);
@@ -124,6 +141,7 @@ export function extractListingFields(deckData: unknown): ListingFields | null {
   const cardsArr = Array.isArray(deck.cards) ? deck.cards : [];
   const sideboardArr = Array.isArray(deck.sideboard) ? deck.sideboard : [];
   const { commander, partnerCommander } = deck;
+  const estimated = normalizeEstimatedBracket(asRecord(deck.bracketEstimation), current) ?? null;
 
   return {
     name,
@@ -132,11 +150,11 @@ export function extractListingFields(deckData: unknown): ListingFields | null {
     commanderImageNormal: normalImageUrl(commander) ?? null,
     colorIdentity: deckColorIdentity(commander, partnerCommander, [cardsArr, sideboardArr]),
     bracket:
-      asFiniteNumber(deck.bracketOverride) ??
-      asFiniteNumber(asRecord(deck.bracketEstimation)?.bracket) ??
-      null,
-    estimatedBracket: asFiniteNumber(asRecord(deck.bracketEstimation)?.bracket) ?? null,
+      normalizeStatedBracket(asFiniteNumber(deck.bracketOverride), deck.bracketScheme, current) ??
+      estimated,
+    estimatedBracket: estimated,
     estimatedBracketFloor: signatureMissesCombos(deck.gradeBracketSignature),
+    bracketScheme: current,
     // Counted with the SAME guard the public deck page renders with, not
     // `cardsArr.length`: this number is the /d/:slug link preview's "N cards"
     // and the /u/ tile's count, and a slot with no `card` is one the page

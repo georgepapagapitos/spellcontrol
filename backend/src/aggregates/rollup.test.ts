@@ -430,6 +430,7 @@ describe('runRollup (db)', () => {
         deck_name TEXT NOT NULL,
         format TEXT NOT NULL,
         bracket INTEGER,
+        bracket_scheme TEXT,
         published_at BIGINT NOT NULL,
         updated_at BIGINT NOT NULL,
         unpublished_at BIGINT,

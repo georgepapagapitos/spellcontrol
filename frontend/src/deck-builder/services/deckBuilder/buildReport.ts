@@ -7,6 +7,7 @@ import {
   type GeneratedDeck,
   type ThemeResult,
 } from '@/deck-builder/types';
+import { BRACKET_SCHEME } from '@spellcontrol/deck-metrics';
 import { buildSynergyFingerprint, topMatchedTags } from './synergyFingerprint';
 import { getCardPrice, getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
 import { isRoleExcess } from './deckAnalyzer';
@@ -160,6 +161,7 @@ export function assembleBuildReport(input: {
     estimatedBracket: generated.bracketEstimation?.bracket ?? 2,
     dataSource: generated.dataSource ?? 'base',
     builtFromCollection,
+    bracketScheme: BRACKET_SCHEME,
   };
 
   // Archetype disclosure (S3): the single source of truth for "what archetype

@@ -54,6 +54,7 @@ import { useCopyFeedback } from '@/lib/util/use-copy-feedback';
 import { voiceLinkLabel } from '@/lib/play/voice-link';
 import { endTableBody, TABLE_VISIBILITY_OPTIONS } from '@/lib/play/shared-copy';
 import { VoiceLinkRow } from './VoiceLinkRow';
+import { estimatedBracket } from '@/lib/deck/bracket-scheme';
 
 /** Same cap as the create/join paths and the local setup's seat names. */
 const MAX_GUEST_NAME = 40;
@@ -387,9 +388,7 @@ export function OnlineLobby({
                     player.seat === mySeat.seat && myDeck ? effectiveBracket(myDeck) : undefined
                   }
                   estimatedBracket={
-                    player.seat === mySeat.seat && myDeck
-                      ? myDeck.bracketEstimation?.bracket
-                      : undefined
+                    player.seat === mySeat.seat && myDeck ? estimatedBracket(myDeck) : undefined
                   }
                   estimateIsFloor={
                     player.seat === mySeat.seat && myDeck

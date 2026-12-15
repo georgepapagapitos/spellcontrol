@@ -19,6 +19,7 @@ import type {
   ThemeResult,
 } from '@/deck-builder/types';
 import type { Deck } from '@/store/decks';
+import { builtForBracket } from '@/lib/deck/bracket-scheme';
 import {
   fetchCommanderData,
   fetchPartnerCommanderData,
@@ -46,7 +47,8 @@ export function deckEdhrecSource(
   const c = gc.customization ?? {};
   const rung = deck.buildReport?.dataSource;
   const themes = (gc.selectedThemes ?? []).filter((t) => !!t.slug);
-  const bracketSetting = c.targetBracket ?? gc.targetBracket;
+  // Read in today's bracket scheme (E1153).
+  const bracketSetting = builtForBracket(gc);
   const bracket =
     typeof bracketSetting === 'number' ? (bracketSetting as NumericBracket) : undefined;
   const budgetOption = c.budgetOption && c.budgetOption !== 'any' ? c.budgetOption : undefined;

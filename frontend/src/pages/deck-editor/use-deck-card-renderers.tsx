@@ -1,3 +1,4 @@
+import { estimatedBracket, statedBracket } from '@/lib/deck/bracket-scheme';
 import { type Deck } from '@/store/decks';
 import { collectGroupNames } from '@/lib/deck/deck-tags';
 import { CardSearchPanel, type CardSearchPanelHandle } from '@/components/deck/CardSearchPanel';
@@ -194,8 +195,8 @@ export function useDeckCardRenderers({
               pool={refinePool}
               scope={aiScope}
               alternatives={refineAlternatives}
-              bracketTarget={deck.bracketOverride ?? null}
-              bracketEstimate={deck.bracketEstimation?.bracket ?? null}
+              bracketTarget={statedBracket(deck) ?? null}
+              bracketEstimate={estimatedBracket(deck) ?? null}
               onApplyMove={(change) => {
                 // Mirror the panel's own onAdd: a pure add on a full deck
                 // opens the replace-when-full prompt, so the sheet gets
