@@ -15,14 +15,6 @@ const WHY: Array<[RegExp, string]> = [
     /^(app-gate: Couldn't build this deck: you excluded |count: )/,
     'Forest excluded and the pool too thin to fill the deck with spells, so the build is refused in plain words',
   ],
-  // Product defect: deckGenerator.ts must-include loop lists them as "no free
-  // copy in your collection", and a later phase seats them.
-  [
-    /^report-consistency: the skip note lists/,
-    'a must-include the skip note calls unowned is seated anyway',
-  ],
-  // Product defect, cause not traced.
-  [/^game-changers: /, 'a Game Changer seated over a 0 limit (PDH partner pair, available only)'],
 ];
 
 const PINNED: Array<[string, string[]]> = [
@@ -39,10 +31,6 @@ const PINNED: Array<[string, string[]]> = [
       "app-gate: Couldn't build this deck: you excluded Forest, and too few other lands fit this deck. Only N of its N cards fit, N of them lands. Take Forest off your excluded cards to build it.",
       'count: expected N cards (deckFormat N, N commander), got N',
     ],
-  ],
-  [
-    'simic paupercommander collection=available ignoreOwned=budget bracket=2 budget=100 gc=0 rarity=common salt=1 combos=0 brew=1 tempo=fast-tempo lands=min arena=on must=some bans=withBasic locks=3 mana=on budgetOption=expensive',
-    ['report-consistency: the skip note lists Relic_5, but it is seated'],
   ],
   [
     'paupercommander collection=partial ignoreOwned=rarity bracket=2 budget=25 price=5 gc=0 salt=0 combos=0 brew=0 lands=max tiny=on bans=withBasic buildAround=12 mana=on budgetOption=budget permanents=on temp=some banList=preset search=on',
@@ -64,10 +52,6 @@ const PINNED: Array<[string, string[]]> = [
       "app-gate: Couldn't build this deck: you excluded Forest, and too few other lands fit this deck. Only N of its N cards fit, N of them lands. Take Forest off your excluded cards to build it.",
       'count: expected N cards (deckFormat N, N commander), got N',
     ],
-  ],
-  [
-    'simic paupercommander collection=available ignoreOwned=budget bracket=3 price=1 gc=0 rarity=uncommon salt=1 combos=2 brew=0 tempo=balanced tiny=on bans=withBasic locks=3 partner=pair budgetOption=expensive banList=preset search=on',
-    ['game-changers: N Game Changers > limit N: Creature_1'],
   ],
 ];
 

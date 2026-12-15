@@ -6,6 +6,7 @@ import {
   previewNote,
   skippedNote,
   sourcesOf,
+  unowned,
   type ForcedPickSource,
 } from './forcedPicks';
 
@@ -110,5 +111,31 @@ describe('legality', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('unowned (the intake collection rule)', () => {
+  const owned = new Set(['Sol Ring', 'Forest']);
+
+  it('leaves out an unowned card under an owned-only strategy, with the note words', () => {
+    expect(unowned('Rhystic Study', 'available', 'user', owned)).toEqual({
+      reason: 'no free copy in your collection',
+      veto: true,
+    });
+    expect(unowned('Rhystic Study', 'full', 'user', owned)).toEqual({
+      reason: 'not in your collection',
+      veto: true,
+    });
+  });
+
+  it('vetoes later phases only for a named player pick that is not a basic', () => {
+    expect(unowned('Rhystic Study', 'available', 'combo', owned)?.veto).toBe(false);
+    expect(unowned('Island', 'available', 'user', owned)?.veto).toBe(false);
+  });
+
+  it('passes an owned card, a deck card, and every card under a soft strategy', () => {
+    expect(unowned('Sol Ring', 'available', 'user', owned)).toBeNull();
+    expect(unowned('Rhystic Study', 'available', 'deck', owned)).toBeNull();
+    expect(unowned('Rhystic Study', 'prefer', 'user', owned)).toBeNull();
   });
 });

@@ -60,6 +60,7 @@ import {
   bracketFloorOf,
   cardIneligibility,
   checkConstraints,
+  deepensAnyCheck,
   isOwnedCard,
   requiresOwnedCards,
 } from './constraints';
@@ -673,8 +674,8 @@ export function* optimizeSteps(
       const next = applyMove(current, move);
       checked++;
       const violations = checkConstraints(next, ctx);
-      const nextInfeasible = violations.reduce((s, v) => s + v.magnitude, 0);
-      if (nextInfeasible > curInfeasible) continue;
+      // Per check, not the sum: no rule is traded for another (E1143).
+      if (deepensAnyCheck(currentScore.violations, violations)) continue;
       const nextOver = budgetRule.overBy(violations);
       const otherFixed = repairable(violations) - nextOver < curRepairable - curOver;
       const isRepair =
@@ -814,7 +815,9 @@ export function* optimizeSteps(
         if (evaluations.full >= opts.maxEvaluations || worked() > opts.timeBudgetMs) break;
         yield beat();
         const next = applyMove(current, move);
-        if (repairable(checkConstraints(next, ctx)) >= curRepairable) continue;
+        const vs = checkConstraints(next, ctx);
+        if (repairable(vs) >= curRepairable || deepensAnyCheck(currentScore.violations, vs))
+          continue;
         if (trust && !forcedRepair && judgeOf(move, false).bound) continue;
         if (trust && forcedRepair && (tierOf(move).tier > forcedTier || raisesBracket(move)))
           continue;
