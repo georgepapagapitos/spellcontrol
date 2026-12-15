@@ -56,6 +56,9 @@ interface Props {
   /** Told which printing is selected (the loaded default, then each pick), so
    *  a host can show the printing that "Add" will add. */
   onSelectedChange?: (printing: ScryfallCard) => void;
+  /** The finish to start on. Defaults to the Add settings' finish, which suits
+   *  adding physical copies; a deck list starts on the result's own. */
+  initialFinish?: Finish;
 }
 
 /**
@@ -75,6 +78,7 @@ export function PrintingPicker({
   showExtras = false,
   onAdd,
   onSelectedChange,
+  initialFinish,
 }: Props) {
   const [printings, setPrintings] = useState<ScryfallCard[] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -83,7 +87,9 @@ export function PrintingPicker({
   // Starts from Add settings (T153) so a phone set to Foil/LP/Japanese for
   // the scanner gets the same defaults here — the picker's own clamp against
   // `finishes` below still wins for a printing that lacks the default finish.
-  const [finish, setFinish] = useState<Finish>(() => useScannerSettings.getState().defaultFinish);
+  const [finish, setFinish] = useState<Finish>(
+    () => initialFinish ?? useScannerSettings.getState().defaultFinish
+  );
   const [pVisible, setPVisible] = useState(PRINTING_PAGE_SIZE);
   const [qty, setQty] = useState(1);
   // Raw text mirror of qty — lets the field go blank/mid-edit; the clamp only

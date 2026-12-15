@@ -416,25 +416,32 @@
   color: var(--text-muted);
 }
 
-/* A printing whose copies are all in other decks reads but doesn't add: the
-   art dims, and the status line under it keeps full contrast because it is
-   the reason. */
-.owned-printing:disabled {
+/* A printing with no free copy (or a card at its copy limit) reads but
+   doesn't add. aria-disabled keeps it focusable so the reason is reachable;
+   the art dims, and the status line under it keeps full contrast because it
+   is the reason. */
+.owned-printing[aria-disabled='true'] {
   cursor: default;
 }
 
-.owned-printing:disabled .inline-card-search-printing-frame {
+.owned-printing[aria-disabled='true'] .inline-card-search-printing-frame {
   opacity: 0.45;
 }
 
-/* The status is the tile's reason, so it wraps to a second line rather than
-   ellipsizing ("8 free · 13 in t…" hid the part that mattered). */
+.owned-printing[aria-busy='true'] .inline-card-search-printing-frame {
+  opacity: 0.7;
+}
+
+.owned-printing-finish {
+  grid-column: 2;
+  color: var(--text-secondary);
+}
+
+/* The status is the tile's reason, so it wraps as far as it needs and never
+   ellipsizes ("171 in 31…" hid the part that mattered). */
 .owned-printing .owned-printing-status {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
   white-space: normal;
+  text-overflow: clip;
   overflow-wrap: anywhere;
 }
 

@@ -74,6 +74,7 @@ import { PrintingToggle, SearchResultRow } from './SearchResultRow';
 import { OwnedPrintingChoices } from './OwnedPrintingChoices';
 import { ownedPrintingsOf, quickAddPrinting, type OwnedPrinting } from './owned-printings';
 import { PrintingPicker } from '@/components/card/PrintingPicker';
+import { FINISH_LABELS } from '@/lib/scanner/scanner-feedback';
 import type { ComboMatch } from '@/types/combos';
 import { OWNERSHIP_BADGE, type ChangeOwnership } from '@/lib/coach/deck-change';
 import {
@@ -1083,25 +1084,38 @@ function CollectionResults({
 
   const pendingAdds = usePendingAdds(atCopyLimit);
   const deck = decks.find((d) => d.id === deckId);
-  const addByName = async (name: string, preferPrintingId?: string) => {
+  // The "+" adds the printing the row shows when a real copy of it is free.
+  // Only when none is does it fall back to a printing the deck already runs,
+  // then pickCollectionCopy's ranking; the card added is always the printing
+  // of the copy it binds, and a fallback says which printing that was.
+  const addByName = async (name: string, rowPrintingId?: string) => {
     return pendingAdds.track(name, async () => {
-      const full = await getCardByNameResilient(name);
-      if (!full) {
+      const realFree = (id: string) =>
+        collection.some(
+          (c) => c.name === name && c.scryfallId === id && !c.proxy && !allocations.has(c.copyId)
+        );
+      const prefer =
+        rowPrintingId && realFree(rowPrintingId)
+          ? rowPrintingId
+          : quickAddPrinting(name, deck, collection, allocations, rowPrintingId);
+      const claim = pickCollectionCopy(name, collection, allocations, prefer);
+      const printingId = claim?.scryfallId ?? rowPrintingId;
+      const card =
+        (printingId ? await getCardById(printingId).catch(() => null) : null) ??
+        (await getCardByNameResilient(name));
+      if (!card) {
         pushToast({ message: `Couldn't load ${name}. Try again.`, tone: 'error' });
         return;
       }
-      // The "+" takes a free copy of a printing the deck already runs, else
-      // the row's own printing, else pickCollectionCopy's usual ranking.
-      const prefer = quickAddPrinting(
-        name,
-        deck,
-        collection,
-        allocations,
-        preferPrintingId ?? full.id
-      );
-      const claim = pickCollectionCopy(name, collection, allocations, prefer);
-      onAdd({ card: full, allocatedCopyId: claim?.copyId ?? null });
-      onAnnounce(`Added ${name}`);
+      onAdd({ card, allocatedCopyId: claim && claim.scryfallId === card.id ? claim.copyId : null });
+      const where = `${card.set?.toUpperCase() ?? ''} #${card.collector_number ?? ''}`;
+      if (rowPrintingId && card.id !== rowPrintingId) {
+        const message = `Added ${name} as ${where}, the printing you have a free copy of.`;
+        onAnnounce(message);
+        pushToast({ message, tone: 'info' });
+      } else {
+        onAnnounce(`Added ${name}`);
+      }
     });
   };
 
@@ -1277,7 +1291,8 @@ function CollectionResults({
                     id={printingsId}
                     name={c.name}
                     printings={ownedPrintingsOf(c.name, collection, allocations, deckId)}
-                    disabled={atCopyLimit(c.name)}
+                    atLimit={atCopyLimit(c.name)}
+                    pending={pendingAdds.isPending(c.name)}
                     onPick={(p) => void addOwnedPrinting(c.name, p)}
                   />
                 )
@@ -1314,14 +1329,15 @@ function CollectionResults({
                   </button>
                 </>
               )}
-              {!atCopyLimit(c.name) && (printingCounts.get(c.name)?.size ?? 0) > 1 && (
-                <PrintingToggle
-                  name={c.name}
-                  open={printingsOpen}
-                  controls={printingsId}
-                  onToggle={() => setPrintingsFor(printingsOpen ? null : c.name)}
-                />
-              )}
+              {(printingsOpen || !atCopyLimit(c.name)) &&
+                (printingCounts.get(c.name)?.size ?? 0) > 1 && (
+                  <PrintingToggle
+                    name={c.name}
+                    open={printingsOpen}
+                    controls={printingsId}
+                    onToggle={() => setPrintingsFor(printingsOpen ? null : c.name)}
+                  />
+                )}
             </SearchResultRow>
           );
         })}
@@ -1806,14 +1822,35 @@ function ScryfallResults({
     // The button is disabled at the cap, but the row is also reachable by the
     // list's Enter handler and by the preview carousel's add action, so the
     // refusal lives at the one choke point every path goes through.
-    if (atCopyLimit(c.name)) return;
+    if (atCopyLimit(c.name)) {
+      // The picker's Add stays live at the limit, so it says why nothing
+      // was added rather than doing nothing.
+      if (picked) {
+        const message = `${c.name} is already at its copy limit for this deck.`;
+        onAnnounce(message);
+        pushToast({ message, tone: 'info' });
+      }
+      return;
+    }
     const owned = ownedNames.has(c.name);
     const claim = owned ? pickCollectionCopy(c.name, collection, allocations, c.id, picked) : null;
     const bind = !picked || (claim?.scryfallId === c.id && claim.finish === picked);
-    onAdd({ card: c, allocatedCopyId: bind ? (claim?.copyId ?? null) : null });
-    onAnnounce(
-      picked ? `Added ${c.name}, ${c.set.toUpperCase()} #${c.collector_number}` : `Added ${c.name}`
-    );
+    const bound = bind ? (claim?.copyId ?? null) : null;
+    onAdd({ card: c, allocatedCopyId: bound });
+    // A deck slot keeps a finish only through the copy bound to it, so a
+    // foil pick with no free foil copy is added as the printing alone and
+    // says so.
+    if (picked && picked !== 'nonfoil' && !bound) {
+      const message = `Added ${c.name}, ${c.set.toUpperCase()} #${c.collector_number}. You don't own a free ${FINISH_LABELS[picked].toLowerCase()} copy of this printing.`;
+      onAnnounce(message);
+      pushToast({ message, tone: 'info' });
+    } else {
+      onAnnounce(
+        picked
+          ? `Added ${c.name}, ${c.set.toUpperCase()} #${c.collector_number}`
+          : `Added ${c.name}`
+      );
+    }
     if (isOffColor(c.color_identity, colorIdentity)) {
       // Off-color is a problem in the 99 and a normal thing to park outside it,
       // so the tone follows the zone rather than scolding either way. The deck
@@ -1910,6 +1947,7 @@ function ScryfallResults({
                     <PrintingPicker
                       cardName={c.name}
                       fallback={c}
+                      initialFinish="nonfoil"
                       onAdd={(printing, finish) => addCard(printing, finish)}
                     />
                   </div>
@@ -1940,12 +1978,11 @@ function ScryfallResults({
                   </button>
                 </>
               )}
-              {!atCopyLimit(c.name) && (
+              {(printingsOpen || !atCopyLimit(c.name)) && (
                 <PrintingToggle
                   name={c.name}
                   open={printingsOpen}
                   controls={printingsId}
-                  label={(c.finishes?.length ?? 1) > 1 ? 'Printing & finish' : 'Printing'}
                   onToggle={() => setPrintingsFor(printingsOpen ? null : c.id)}
                 />
               )}

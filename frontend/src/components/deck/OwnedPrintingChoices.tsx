@@ -7,7 +7,12 @@ import { useState } from 'react';
 import { CardThumb } from '@/components/card/CardThumb';
 import { Button } from '@/components/shared/Button';
 import { FINISH_LABELS } from '@/lib/scanner/scanner-feedback';
-import { ownedPrintingDetail, ownedPrintingStatus, type OwnedPrinting } from './owned-printings';
+import {
+  canAddPrinting,
+  ownedPrintingDetail,
+  ownedPrintingStatus,
+  type OwnedPrinting,
+} from './owned-printings';
 
 const PAGE = 8;
 
@@ -15,22 +20,27 @@ export function OwnedPrintingChoices({
   id,
   name,
   printings,
-  disabled,
+  atLimit,
+  pending,
   onPick,
 }: {
   id: string;
   name: string;
   printings: OwnedPrinting[];
   /** The card is at its copy limit: every tile reads, none adds. */
-  disabled?: boolean;
+  atLimit?: boolean;
+  /** An add of this card is resolving. */
+  pending?: boolean;
   onPick: (printing: OwnedPrinting) => void;
 }) {
   const [visible, setVisible] = useState(PAGE);
+  // The tile the pending add came from, for its aria-busy.
+  const [picked, setPicked] = useState<string | null>(null);
   const labelId = `${id}-label`;
   return (
     <div className="inline-card-search-printings owned-printing-choices" id={id}>
       <p className="owned-printing-choices-label" id={labelId}>
-        Add from your printings
+        {atLimit ? `${name} is at its copy limit for this deck.` : 'Add from your printings'}
       </p>
       <ul className="inline-card-search-printing-list" aria-labelledby={labelId}>
         {printings.slice(0, visible).map((p) => {
@@ -40,15 +50,24 @@ export function OwnedPrintingChoices({
           const where = p.setName
             ? `${p.setName} #${p.collectorNumber}`
             : `${p.setCode} #${p.collectorNumber}`;
+          // aria-disabled, not disabled: an unavailable tile stays in the tab
+          // order so its reason ("8 in Krenko") can be reached and read.
+          const unavailable = atLimit || !canAddPrinting(p);
+          const busy = !!pending && picked === p.key;
           return (
             <li key={p.key}>
               <button
                 type="button"
                 className="inline-card-search-printing owned-printing"
-                disabled={disabled || p.free === 0}
+                aria-disabled={unavailable || undefined}
+                aria-busy={busy || undefined}
                 aria-label={`Add ${name}, ${where}${finish ? `, ${finish}` : ''}. ${detail}`}
                 title={`${p.setName || p.setCode} · ${p.setCode} #${p.collectorNumber}\n${detail}`}
-                onClick={() => onPick(p)}
+                onClick={() => {
+                  if (unavailable || pending) return;
+                  setPicked(p.key);
+                  onPick(p);
+                }}
               >
                 {p.image ? (
                   <CardThumb
@@ -66,7 +85,7 @@ export function OwnedPrintingChoices({
                 <span className="inline-card-search-printing-set">
                   {p.setCode} #{p.collectorNumber}
                 </span>
-                {finish && <span className="inline-card-search-printing-price">{finish}</span>}
+                {finish && <span className="owned-printing-finish">{finish}</span>}
                 <span className="inline-card-search-printing-set-name owned-printing-status">
                   {status}
                 </span>

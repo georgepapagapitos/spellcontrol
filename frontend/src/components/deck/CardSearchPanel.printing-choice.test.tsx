@@ -8,17 +8,20 @@
  *     printing whose copies are all in other decks reads but does not add.
  *   - Scryfall: every printing (the shared PrintingPicker), and the add binds
  *     an owned copy only when it is that exact printing and finish.
- * And the "+" on the Collection tab takes a free copy of the printing the
- * deck already runs, so a 23rd Mountain joins the 22 already sleeved.
+ * The "+" on the Collection tab adds the printing the row shows when a real
+ * copy of it is free; only when none is does it take the printing the deck
+ * already runs (a 23rd Mountain joins the 22 already sleeved), and it says
+ * which printing it added. A proxy never stands in for a free real card.
  */
 import 'fake-indexeddb/auto';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { CardSearchPanel, type AddCardChoice } from './CardSearchPanel';
 import { useCollectionStore } from '../../store/collection';
 import { useDecksStore, type Deck } from '../../store/decks';
 import type { EnrichedCard } from '../../types';
 import type { ScryfallCard } from '@/deck-builder/types';
+import { useToastsStore } from '../../store/toasts';
 
 vi.mock('@/lib/cards/card-thumbs', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/cards/card-thumbs')>()),
@@ -60,9 +63,11 @@ const copy = (
   scryfallId: string,
   setCode: string,
   cn: string,
-  finish = 'nonfoil'
+  finish = 'nonfoil',
+  proxy = false
 ) =>
   ({
+    proxy,
     id: copyId,
     copyId,
     scryfallId,
@@ -93,13 +98,17 @@ function deck(id: string, name: string, cards: Array<[string, string, string | n
   } as unknown as Deck;
 }
 
-function renderPanel(onAdd: (c: AddCardChoice) => void, tab: 'Collection' | 'Scryfall') {
+function renderPanel(
+  onAdd: (c: AddCardChoice) => void,
+  tab: 'Collection' | 'Scryfall',
+  atCopyLimit: (name: string) => boolean = () => false
+) {
   render(
     <CardSearchPanel
       deckId="d1"
       commanderColorIdentity={['R']}
       existingCardCounts={new Map([['Mountain', 1]])}
-      atCopyLimit={() => false}
+      atCopyLimit={atCopyLimit}
       onAdd={onAdd}
       onClose={() => {}}
     />
@@ -109,6 +118,7 @@ function renderPanel(onAdd: (c: AddCardChoice) => void, tab: 'Collection' | 'Scr
 
 beforeEach(() => {
   localStorage.clear();
+  useToastsStore.setState({ toasts: [] });
   useCollectionStore.setState({
     cards: [
       copy('c-fdn-1', 'm-fdn', 'FDN', '279'),
@@ -130,12 +140,89 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Collection tab', () => {
-  it('"+" takes a free copy of the printing the deck already runs', async () => {
-    const onAdd = vi.fn();
+  const plus = async () => {
+    const onAdd: Mock<(c: AddCardChoice) => void> = vi.fn();
     renderPanel(onAdd, 'Collection');
     fireEvent.click(await screen.findByRole('button', { name: 'Add another Mountain' }));
     await vi.waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1));
-    expect(onAdd.mock.calls[0][0].allocatedCopyId).toBe('c-dmu-2');
+    return onAdd.mock.calls[0][0] as AddCardChoice;
+  };
+
+  it('"+" adds the printing the row shows when a real copy of it is free', async () => {
+    // The row shows the first copy's printing: FDN, which has free copies.
+    const choice = await plus();
+    expect(choice.card.id).toBe('m-fdn');
+    expect(['c-fdn-1', 'c-fdn-2']).toContain(choice.allocatedCopyId);
+  });
+
+  it('"+" on a row showing a special printing adds that printing, not the deck\'s', async () => {
+    // A set filter (or the collection order) puts the Secret Lair foil on the
+    // row; the deck runs DMU. The row's art is what gets added.
+    useCollectionStore.setState({
+      cards: [
+        copy('c-sld-2', 'm-sld', 'SLD', '63', 'foil'),
+        ...useCollectionStore.getState().cards,
+      ],
+    });
+    const choice = await plus();
+    expect(choice.card.id).toBe('m-sld');
+    expect(choice.allocatedCopyId).toBe('c-sld-2');
+  });
+
+  it('"+" falls back to the deck\'s printing only when the row\'s has no free copy, and says so', async () => {
+    useDecksStore.setState({
+      decks: [
+        deck('d1', 'Burn', [['s1', 'm-dmu', 'c-dmu-1']]),
+        deck('d2', 'Big Red', [
+          ['s8', 'm-fdn', 'c-fdn-1'],
+          ['s7', 'm-fdn', 'c-fdn-2'],
+          ['s9', 'm-sld', 'c-sld-1'],
+        ]),
+      ],
+    });
+    const choice = await plus();
+    expect(choice.card.id).toBe('m-dmu');
+    expect(choice.allocatedCopyId).toBe('c-dmu-2');
+    expect(useToastsStore.getState().toasts.map((t) => t.message)).toContain(
+      'Added Mountain as DMU #269, the printing you have a free copy of.'
+    );
+  });
+
+  it('"+" never binds a free proxy over a free real copy', async () => {
+    // FDN (the row) has nothing free; the deck's DMU has only a proxy free;
+    // a real SLD copy is free. The real card wins.
+    useCollectionStore.setState({
+      cards: [
+        copy('c-fdn-1', 'm-fdn', 'FDN', '279'),
+        copy('c-dmu-1', 'm-dmu', 'DMU', '269'),
+        copy('c-dmu-2', 'm-dmu', 'DMU', '269', 'nonfoil', true),
+        copy('c-sld-2', 'm-sld', 'SLD', '63'),
+      ],
+    });
+    useDecksStore.setState({
+      decks: [
+        deck('d1', 'Burn', [['s1', 'm-dmu', 'c-dmu-1']]),
+        deck('d2', 'Big Red', [['s8', 'm-fdn', 'c-fdn-1']]),
+      ],
+    });
+    const choice = await plus();
+    expect(choice.allocatedCopyId).toBe('c-sld-2');
+    expect(choice.card.id).toBe('m-sld');
+  });
+
+  it('counts a free proxy apart from the free real copies', async () => {
+    useCollectionStore.setState({
+      cards: [
+        copy('c-fdn-1', 'm-fdn', 'FDN', '279'),
+        copy('c-fdn-2', 'm-fdn', 'FDN', '279', 'nonfoil', true),
+        copy('c-dmu-1', 'm-dmu', 'DMU', '269'),
+      ],
+    });
+    renderPanel(vi.fn(), 'Collection');
+    fireEvent.click(await screen.findByRole('button', { name: 'Printing for Mountain' }));
+    expect(
+      screen.getByRole('button', { name: /^Add Mountain, FDN #279/ }).getAttribute('aria-label')
+    ).toBe('Add Mountain, FDN #279. 1 free · 1 free proxy');
   });
 
   it('lists the owned printings with free counts and where the rest are', async () => {
@@ -151,9 +238,47 @@ describe('Collection tab', () => {
       'Add Mountain, FDN #279. 2 free',
       'Add Mountain, SLD #63, Foil. 1 in Big Red',
     ]);
-    // Every copy of the foil is in another deck: listed, not addable here.
-    expect((tiles[2] as HTMLButtonElement).disabled).toBe(true);
-    expect((tiles[1] as HTMLButtonElement).disabled).toBe(false);
+    // Every copy of the foil is in another deck: listed, not addable here,
+    // and still focusable so its reason can be read.
+    expect(tiles[2].getAttribute('aria-disabled')).toBe('true');
+    expect((tiles[2] as HTMLButtonElement).disabled).toBe(false);
+    expect(tiles[1].getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('a printing with no free copy reads but does not add', async () => {
+    const onAdd = vi.fn();
+    renderPanel(onAdd, 'Collection');
+    fireEvent.click(await screen.findByRole('button', { name: 'Printing for Mountain' }));
+    const sld = screen.getByRole('button', { name: /^Add Mountain, SLD #63/ });
+    sld.focus();
+    expect(document.activeElement).toBe(sld);
+    fireEvent.click(sld);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(onAdd).not.toHaveBeenCalled();
+  });
+
+  it('a pick that reaches the copy limit keeps the choice open, every tile unavailable', async () => {
+    let atLimit = false;
+    const onAdd = vi.fn(() => {
+      atLimit = true;
+    });
+    renderPanel(onAdd, 'Collection', () => atLimit);
+    const toggle = await screen.findByRole('button', { name: 'Printing for Mountain' });
+    fireEvent.click(toggle);
+    const fdn = screen.getByRole('button', { name: /^Add Mountain, FDN #279/ });
+    fdn.focus();
+    fireEvent.click(fdn);
+    await vi.waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1));
+    await screen.findByText('Mountain is at its copy limit for this deck.');
+    // The way out stays put, and focus is not dropped to the page.
+    expect(screen.getByRole('button', { name: 'Printing for Mountain' }).isConnected).toBe(true);
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: /^Add Mountain, FDN #279/ })
+    );
+    for (const tile of within(screen.getByRole('list', { name: /copy limit/ })).getAllByRole(
+      'button'
+    ))
+      expect(tile.getAttribute('aria-disabled')).toBe('true');
   });
 
   it('a picked printing adds that printing with a free copy of it bound', async () => {

@@ -17,10 +17,13 @@ export interface OwnedPrinting {
   image?: string;
   /** Copies of this printing and finish the player owns. */
   owned: number;
-  /** Of those, the ones no deck or cube holds. */
+  /** Of those, the real cards no deck or cube holds. */
   free: number;
+  /** Free copies flagged as proxies, counted apart: a tile never passes one
+   *  off as the real card. */
+  freeProxies: number;
   /** Where the rest are, in first-seen order: one entry per deck or cube. */
-  heldBy: Array<{ id: string; name: string; count: number; thisDeck: boolean }>;
+  heldBy: Array<{ id: string; name: string; count: number; thisDeck: boolean; cube?: boolean }>;
 }
 
 export function ownedPrintingsOf(
@@ -45,6 +48,7 @@ export function ownedPrintingsOf(
         image: c.imageNormal,
         owned: 0,
         free: 0,
+        freeProxies: 0,
         heldBy: [],
       };
       byKey.set(key, p);
@@ -52,25 +56,48 @@ export function ownedPrintingsOf(
     p.owned += 1;
     const holder = allocations.get(c.copyId);
     if (!holder) {
-      p.free += 1;
+      if (c.proxy) p.freeProxies += 1;
+      else p.free += 1;
       continue;
     }
     const thisDeck = holder.ownerKind === 'deck' && holder.ownerId === deckId;
     // By id, not name: two decks can share a name ("Krenko" twice).
     const entry = p.heldBy.find((h) => h.id === holder.ownerId);
     if (entry) entry.count += 1;
-    else p.heldBy.push({ id: holder.ownerId, name: holder.ownerName, count: 1, thisDeck });
+    else
+      p.heldBy.push({
+        id: holder.ownerId,
+        name: holder.ownerName,
+        count: 1,
+        thisDeck,
+        cube: holder.ownerKind === 'cube',
+      });
   }
-  // Free copies first (they are the ones a tap can add), then by set and
-  // number so the list reads like a binder page.
+  // By set and number, so the list reads like a binder page and holds still:
+  // a tap that uses a printing's last free copy dims that tile in place
+  // rather than moving the next tile under the finger (or the focus).
   return [...byKey.values()].sort(
     (a, b) =>
-      Number(b.free > 0) - Number(a.free > 0) ||
       a.setCode.localeCompare(b.setCode) ||
       a.collectorNumber.localeCompare(b.collectorNumber, undefined, { numeric: true }) ||
       a.finish.localeCompare(b.finish)
   );
 }
+
+/** A tile can add a copy: a free real card, else a free proxy. */
+export const canAddPrinting = (p: OwnedPrinting) => p.free + p.freeProxies > 0;
+
+function freeParts(p: OwnedPrinting): string[] {
+  const parts: string[] = [];
+  if (p.free > 0) parts.push(`${p.free} free`);
+  if (p.freeProxies > 0)
+    parts.push(`${p.freeProxies} free ${p.freeProxies === 1 ? 'proxy' : 'proxies'}`);
+  return parts;
+}
+
+/** "decks", or "decks and cubes" once a cube is among the holders. */
+const holdersNoun = (holders: OwnedPrinting['heldBy']) =>
+  holders.some((h) => h.cube) ? 'decks and cubes' : 'decks';
 
 /**
  * The tile's status line, short enough for two lines under a narrow tile:
@@ -79,15 +106,14 @@ export function ownedPrintingsOf(
  * names up to three, for the label and the tooltip).
  */
 export function ownedPrintingStatus(p: OwnedPrinting): string {
-  const parts: string[] = [];
-  if (p.free > 0) parts.push(`${p.free} free`);
+  const parts = freeParts(p);
   const here = p.heldBy.find((h) => h.thisDeck);
   if (here) parts.push(`${here.count} in this deck`);
   const others = p.heldBy.filter((h) => !h.thisDeck);
   if (others.length === 1) parts.push(`${others[0].count} in ${others[0].name}`);
   else if (others.length > 1) {
     const n = others.reduce((sum, h) => sum + h.count, 0);
-    parts.push(`${n} in ${others.length} other decks`);
+    parts.push(`${n} in ${others.length} other ${holdersNoun(others)}`);
   }
   return parts.join(' · ');
 }
@@ -100,8 +126,7 @@ export function ownedPrintingStatus(p: OwnedPrinting): string {
 const DETAIL_HOLDERS = 3;
 
 export function ownedPrintingDetail(p: OwnedPrinting): string {
-  const parts: string[] = [];
-  if (p.free > 0) parts.push(`${p.free} free`);
+  const parts = freeParts(p);
   const mine = p.heldBy.find((h) => h.thisDeck);
   if (mine) parts.push(`${mine.count} in this deck`);
   // Named up to three holders, largest first; a basic land can sit in dozens
@@ -111,7 +136,8 @@ export function ownedPrintingDetail(p: OwnedPrinting): string {
   const rest = others.slice(DETAIL_HOLDERS);
   if (rest.length) {
     const n = rest.reduce((sum, h) => sum + h.count, 0);
-    parts.push(`${n} in ${rest.length} more ${rest.length === 1 ? 'deck' : 'decks'}`);
+    const noun = rest.length === 1 ? (rest[0].cube ? 'cube' : 'deck') : holdersNoun(rest);
+    parts.push(`${n} in ${rest.length} more ${noun}`);
   }
   return parts.join(' · ');
 }
@@ -127,8 +153,8 @@ export function quickAddPrinting(
   deck: Deck | undefined,
   collection: readonly EnrichedCard[],
   allocations: ReadonlyMap<string, AllocationInfo>,
-  fallbackId: string
-): string {
+  fallbackId?: string
+): string | undefined {
   if (!deck) return fallbackId;
   const slots = [
     ...deck.cards,
@@ -137,8 +163,9 @@ export function quickAddPrinting(
     ...(deck.extras ?? []),
   ];
   const copies = collection.filter((c) => c.name === name);
+  // A real card, never a proxy: the "+" plays the card you own over a stand-in.
   const hasFree = (id: string) =>
-    copies.some((c) => c.scryfallId === id && !allocations.has(c.copyId));
+    copies.some((c) => c.scryfallId === id && !c.proxy && !allocations.has(c.copyId));
   for (const slot of slots) {
     if (slot.card.name !== name) continue;
     // A bound slot shows its copy's printing, which is the one on the table.
