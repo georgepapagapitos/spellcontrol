@@ -330,8 +330,7 @@ export async function createTestEnv(): Promise<TestEnv> {
       bracket_suggestion INTEGER,
       suggestions JSONB NOT NULL,
       created_at BIGINT NOT NULL,
-      updated_at BIGINT NOT NULL,
-      bracket_scheme TEXT
+      updated_at BIGINT NOT NULL
     );
     CREATE INDEX deck_feedback_deck_idx ON deck_feedback(owner_user_id, deck_id);
     CREATE INDEX deck_feedback_token_idx ON deck_feedback(share_token);
@@ -514,7 +513,6 @@ export async function createTestEnv(): Promise<TestEnv> {
       bracket INTEGER,
       estimated_bracket INTEGER,
       estimated_bracket_floor BOOLEAN NOT NULL DEFAULT false,
-      bracket_scheme TEXT,
       card_count INTEGER NOT NULL DEFAULT 0,
       view_count INTEGER NOT NULL DEFAULT 0,
       copy_count INTEGER NOT NULL DEFAULT 0,
