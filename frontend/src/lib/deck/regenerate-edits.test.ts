@@ -5,9 +5,13 @@ import { regenerateState } from './regenerate-prefill';
 import {
   deckEdits,
   keepEditsLabel,
+  editsKept,
   keepEditsPatch,
+  regenerateSettings,
   snapshotGeneratedList,
 } from './regenerate-edits';
+import { SETTING_SCOPE } from '@/deck-builder/lib/constants/setting-scope';
+import type { Customization } from '@/deck-builder/types';
 
 const card = (name: string, type_line = 'Artifact'): ScryfallCard =>
   ({ id: name, name, type_line }) as ScryfallCard;
@@ -172,5 +176,38 @@ describe('regenerateState', () => {
       added: ['Skullclamp'],
       cut: ['Arcane Signet', 'Goblin Chieftain'],
     });
+  });
+});
+
+// A Regenerate wrote the source deck's Arena only into the saved app-wide
+// preference: the hand-kept strip list had missed it. It is built from
+// SETTING_SCOPE now, so the two can't drift.
+describe('regenerateSettings', () => {
+  // Every field set, so a missing one shows up.
+  const all = Object.fromEntries(
+    Object.keys(SETTING_SCOPE).map((k) => [k, `value-of-${k}`])
+  ) as unknown as Customization;
+
+  it('replays the player and format settings and nothing else', () => {
+    const replayed = regenerateSettings(all);
+    for (const [key, scope] of Object.entries(SETTING_SCOPE)) {
+      const kept = scope === 'setting' || scope === 'format';
+      expect(key in replayed, `${key} (${scope})`).toBe(kept);
+    }
+  });
+
+  it('leaves Arena only to the saved preference', () => {
+    expect('arenaOnly' in regenerateSettings({ ...all, arenaOnly: true })).toBe(false);
+  });
+});
+
+describe('editsKept', () => {
+  const edits = { added: ['Skullclamp'], cut: ['Sol Ring'] };
+  it('is true only while every addition is pinned and every cut banned', () => {
+    expect(
+      editsKept({ mustIncludeCards: ['Skullclamp'], tempBannedCards: ['Sol Ring'] }, edits)
+    ).toBe(true);
+    expect(editsKept({ mustIncludeCards: [], tempBannedCards: ['Sol Ring'] }, edits)).toBe(false);
+    expect(editsKept({ mustIncludeCards: ['Skullclamp'], tempBannedCards: [] }, edits)).toBe(false);
   });
 });

@@ -40,7 +40,7 @@ import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
 import { Button } from '@/components/shared/Button';
 import { KeepEditsToggle } from '@/components/deck/KeepEditsToggle';
 import { AnotherTakeToggle } from '@/components/deck/AnotherTakeToggle';
-import { keepEditsPatch, type DeckEdits } from '@/lib/deck/regenerate-edits';
+import { editsKept, keepEditsPatch, type DeckEdits } from '@/lib/deck/regenerate-edits';
 import { parseDeckFormat } from '@/lib/deck/deck-format-param';
 import { illegalCardsNote } from '@/lib/deck/regenerate-prefill';
 import { fillFormatSettings } from '@/lib/deck/format-owned-settings';
@@ -269,8 +269,9 @@ export function DeckGeneratePage() {
   // themes, and EDHREC data.
   useEffect(() => {
     resetDeckBuilder();
-    // reset() keeps customization, so a stale mtgFormat from a previous visit
-    // must be stamped back to match this page's format. The table is Fill's
+    // reset() puts every setting back to its default (only app-wide
+    // preferences survive) and the format to Commander, so this page's format
+    // is stamped back on. The table is Fill's
     // (fillFormatSettings), so Brawl builds the 60-card deck here too; the
     // 99-card formats stamp only mtgFormat, as before.
     const formatSettings = fillFormatSettings(format);
@@ -321,14 +322,16 @@ export function DeckGeneratePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const [keepEdits, setKeepEdits] = useState(true);
   const sourceEdits = prefill?.edits;
+  const sourcePins = prefill?.customization?.mustIncludeCards;
+  // Read from the store, like Another take below: a new commander, or the same
+  // one picked again, clears the carried edits and the switch goes off with them.
+  const keepEdits = useDeckBuilderStore(
+    (s) => !!sourceEdits && editsKept(s.customization, sourceEdits)
+  );
   const toggleKeepEdits = (edits: DeckEdits, keep: boolean) => {
-    setKeepEdits(keep);
     const { customization: now } = useDeckBuilderStore.getState();
-    updateCustomizationStore(
-      keepEditsPatch(now, edits, keep, prefill?.customization?.mustIncludeCards)
-    );
+    updateCustomizationStore(keepEditsPatch(now, edits, keep, sourcePins));
   };
 
   // Another take (E1116): the last build's picks ride in as one-shot demotions,
@@ -336,6 +339,33 @@ export function DeckGeneratePage() {
   const sameCommanders =
     commander?.name === prefill?.commander?.name &&
     partnerCommander?.name === prefill?.partnerCommander?.name;
+  // The switch shows only for the source deck's commanders: the edits were
+  // made to that list.
+  const editsApply = sameCommanders && !!sourceEdits;
+  // A new commander clears the edits (setCommander), but a new partner doesn't,
+  // so they come back out here: no hidden ban or pin rides into another build.
+  // Read from the store, not this render: on the first one the mount effect
+  // has only just seated the source commander.
+  useEffect(() => {
+    if (!sourceEdits) return;
+    const {
+      commander: c,
+      partnerCommander: p,
+      customization: now,
+    } = useDeckBuilderStore.getState();
+    const onSource =
+      c?.name === prefill?.commander?.name && p?.name === prefill?.partnerCommander?.name;
+    if (!onSource && editsKept(now, sourceEdits)) {
+      updateCustomizationStore(keepEditsPatch(now, sourceEdits, false, sourcePins));
+    }
+  }, [editsApply, sourceEdits, sourcePins, prefill, updateCustomizationStore]);
+  // Reset clears the pinned additions but not the banned cuts. Put the edits
+  // back as the switch had them, so it still says what the build does.
+  const reapplyEditsAfterReset = () => {
+    if (!sourceEdits || !keepEdits || !editsApply) return;
+    const { customization: now } = useDeckBuilderStore.getState();
+    updateCustomizationStore(keepEditsPatch(now, sourceEdits, true, sourcePins));
+  };
   const lastBuild = (sameCommanders && prefill?.lastBuild) || [];
   // The last take at these settings had next to nothing to change: off until a setting changes.
   const takeSpent =
@@ -666,7 +696,7 @@ export function DeckGeneratePage() {
         </section>
       )}
 
-      {sourceEdits && (
+      {editsApply && sourceEdits && (
         <KeepEditsToggle
           edits={sourceEdits}
           checked={keepEdits}
@@ -803,7 +833,12 @@ export function DeckGeneratePage() {
               </StepCard>
 
               <StepCard n={stepNo.settings} title="Settings">
-                <DeckCustomizer step customization={customization} update={updateCustomization} />
+                <DeckCustomizer
+                  step
+                  customization={customization}
+                  update={updateCustomization}
+                  onReset={reapplyEditsAfterReset}
+                />
               </StepCard>
 
               <StepCard n={stepNo.visibility} title="Who can see it">

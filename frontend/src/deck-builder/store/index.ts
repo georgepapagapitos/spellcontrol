@@ -18,6 +18,9 @@ import { getCurrency, useCurrencyStore } from '@/lib/collection/currency';
 import { swapCard } from '@/deck-builder/services/deckBuilder/cardSwap';
 import { choosesColorBeforeGame, withChosenColor } from '@/deck-builder/lib/partnerUtils';
 import { plannedLandCount } from '@/deck-builder/lib/constants/archetypes';
+import { SETTING_SCOPE, type SettingScope } from '@/deck-builder/lib/constants/setting-scope';
+
+export { SETTING_SCOPE, type SettingScope };
 
 const LS = {
   bannedCards: 'mtg-deck-builder-banned-cards',
@@ -102,6 +105,23 @@ export const defaultCustomization: Customization = {
   brewLevel: 0.5,
 };
 
+/**
+ * `current` with every field in `scopes` back at its default and the rest
+ * kept. Every key is written, an optional one as `undefined`, so the result
+ * also works as an updateCustomization patch that clears a hidden flag.
+ */
+export function withDefaults(
+  current: Customization,
+  scopes: readonly SettingScope[]
+): Customization {
+  const next: Record<string, unknown> = {};
+  for (const key of Object.keys(SETTING_SCOPE) as (keyof Customization)[]) {
+    const value = scopes.includes(SETTING_SCOPE[key]) ? defaultCustomization[key] : current[key];
+    next[key] = Array.isArray(value) ? [...value] : value;
+  }
+  return next as unknown as Customization;
+}
+
 export const useDeckBuilderStore = create<AppState>((set, get) => ({
   commander: null,
   partnerCommander: null,
@@ -141,6 +161,8 @@ export const useDeckBuilderStore = create<AppState>((set, get) => ({
           mustIncludeCards: [],
           lockedCards: [],
           buildAroundCards: [],
+          // A Regenerate's carried cuts were for the old commander's list.
+          tempBannedCards: [],
           tempMustIncludeCards: [],
           tempDemotedCards: [],
           tempEarlierTakes: undefined,
@@ -302,30 +324,15 @@ export const useDeckBuilderStore = create<AppState>((set, get) => ({
       themeSource: 'local',
       edhrecNumDecks: null,
       userEditedLands: false,
-      // Customization (user knobs) survives reset — but mtgFormat is page
-      // context, not a knob: every build surface resets to Commander and the
-      // generator re-stamps PDH after its own reset. Without
-      // this, a PDH visit would leak into the guided/brew Commander flows.
-      // Must-includes are commander-scoped intent, not a knob — cleared here
-      // so a past build's forced picks can't leak into a fresh page mount.
+      // A fresh visit starts from the default settings: only the app-wide
+      // preferences carry over. A Regenerate's replayed settings and its
+      // carried cuts (tempBannedCards) would otherwise shape the next new
+      // deck, for any commander, with nothing on screen saying so. mtgFormat
+      // is page context: every build surface resets to Commander and the
+      // generator re-stamps its own format after this.
       customization: {
-        ...state.customization,
+        ...withDefaults(state.customization, ['setting', 'format', 'oneShot']),
         mtgFormat: 'commander',
-        // A Brawl visit stamps a 60-card deck and its land counts; none of it
-        // may leak into the next Commander or Brew page.
-        ...(state.customization.deckFormat !== defaultCustomization.deckFormat && {
-          deckFormat: defaultCustomization.deckFormat,
-          landCount: defaultCustomization.landCount,
-          nonBasicLandCount: defaultCustomization.nonBasicLandCount,
-          landsExplicit: false,
-        }),
-        mustIncludeCards: [],
-        lockedCards: [],
-        buildAroundCards: [],
-        tempMustIncludeCards: [],
-        tempDemotedCards: [],
-        tempEarlierTakes: undefined,
-        tempTakeLands: [],
       },
       generatedDeck: null,
       deckHistory: [],

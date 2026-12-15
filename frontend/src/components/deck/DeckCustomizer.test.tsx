@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Customization } from '@/deck-builder/types';
 import { getBanList } from '@/deck-builder/services/scryfall/client';
+import { defaultCustomization, SETTING_SCOPE } from '@/deck-builder/store';
 import { DeckCustomizer } from './DeckCustomizer';
 
 let collectionCards: { name: string }[] = [];
@@ -15,9 +16,11 @@ vi.mock('../../store/collection', () => ({
   useCollectionStore: (sel: (s: { cards: unknown[] }) => unknown) =>
     sel({ cards: collectionCards }),
 }));
-vi.mock('@/deck-builder/store', () => ({
+let landSuggestion: { landCount: number; nonBasicLandCount: number } | null = null;
+vi.mock('@/deck-builder/store', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/deck-builder/store')>()),
   useDeckBuilderStore: (sel: (s: unknown) => unknown) =>
-    sel({ edhrecLandSuggestion: null, setUserEditedLands: vi.fn() }),
+    sel({ edhrecLandSuggestion: landSuggestion, setUserEditedLands: vi.fn() }),
 }));
 
 function baseCustomization(overrides: Partial<Customization> = {}): Customization {
@@ -62,6 +65,7 @@ function baseCustomization(overrides: Partial<Customization> = {}): Customizatio
 }
 
 beforeEach(() => {
+  landSuggestion = null;
   collectionCards = [{ name: 'Sol Ring' }, { name: 'Arcane Signet' }];
   vi.mocked(getBanList).mockReset().mockResolvedValue([]);
   // Most suites below drive a group behind "More settings"; they start with
@@ -70,6 +74,7 @@ beforeEach(() => {
 });
 
 const MORE_KEY = 'spellcontrol-customize-more-collapsed';
+const RESET_TITLE = 'Reset to defaults. Saved bans stay.';
 
 // Open, Customize ran 1,400px before Themes and Generate. The primary levers
 // stay out; everything else folds behind one line that names what changed.
@@ -356,7 +361,7 @@ describe('DeckCustomizer — Staples <-> Synergy dial (always visible)', () => {
   it('resets brewLevel with Reset all', () => {
     const update = vi.fn();
     render(<DeckCustomizer customization={baseCustomization({ brewLevel: 1 })} update={update} />);
-    fireEvent.click(screen.getByTitle('Reset all customization to defaults'));
+    fireEvent.click(screen.getByTitle(RESET_TITLE));
     expect(update).toHaveBeenCalledWith(expect.objectContaining({ brewLevel: 0.5 }));
   });
 });
@@ -423,17 +428,17 @@ describe('DeckCustomizer — Arena only / Tiny Leaders', () => {
     expect(screen.getByText('Arena only · Tiny Leaders')).toBeTruthy();
   });
 
-  it('clears both with Reset all', () => {
+  it('Reset all clears Tiny Leaders and keeps Arena only, a saved preference', () => {
     const update = vi.fn();
     render(
       <DeckCustomizer
-        customization={baseCustomization({ arenaOnly: true, tinyLeaders: true, banLists: [] })}
+        customization={baseCustomization({ arenaOnly: true, tinyLeaders: true })}
         update={update}
       />
     );
-    fireEvent.click(screen.getByTitle('Reset all customization to defaults'));
+    fireEvent.click(screen.getByTitle(RESET_TITLE));
     expect(update).toHaveBeenCalledWith(
-      expect.objectContaining({ arenaOnly: false, tinyLeaders: false, banLists: [] })
+      expect.objectContaining({ arenaOnly: true, tinyLeaders: false })
     );
   });
 });
@@ -546,7 +551,7 @@ describe('DeckCustomizer — Mana philosophy (E234)', () => {
         update={update}
       />
     );
-    fireEvent.click(screen.getByTitle('Reset all customization to defaults'));
+    fireEvent.click(screen.getByTitle(RESET_TITLE));
     expect(update).toHaveBeenCalledWith(expect.objectContaining({ manaPhilosophy: undefined }));
   });
 
@@ -690,5 +695,117 @@ describe('DeckCustomizer — Target Bracket (Exhibition expectations)', () => {
     );
     expect(screen.getByText(/themed build, not a power level/)).toBeTruthy();
     expect(screen.getByText(/estimate at Core or higher/)).toBeTruthy();
+  });
+});
+
+// Reset was a hand-written list of fields: it missed every field added after
+// it (collection strategy, locks, tempo, generation mode, the hidden flags) and
+// wiped the saved excluded cards and ban lists, which are app-wide.
+describe('DeckCustomizer — Reset', () => {
+  // Every field moved off its default, so a field Reset misses shows up.
+  const changed = baseCustomization({
+    deckFormat: 60,
+    mtgFormat: 'brawl',
+    landCount: 25,
+    nonBasicLandCount: 3,
+    landsExplicit: true,
+    bannedCards: ['Cyclonic Rift'],
+    banLists: [{ id: 'b', name: 'Mine', cards: ['Sol Ring'], isPreset: false, enabled: true }],
+    mustIncludeCards: ['Skullclamp'],
+    lockedCards: ['Skullclamp'],
+    buildAroundCards: ['Impact Tremors'],
+    tempBannedCards: ['Arcane Signet'],
+    tempMustIncludeCards: ['Bolt'],
+    tempDemotedCards: ['Shock'],
+    tempTakeLands: ['Mountain'],
+    maxCardPrice: 5,
+    deckBudget: 50,
+    budgetOption: 'budget',
+    gameChangerLimit: 'none',
+    targetBracket: 4,
+    maxRarity: 'rare',
+    tinyLeaders: true,
+    collectionMode: true,
+    collectionStrategy: 'prefer',
+    collectionOwnedPercent: 30,
+    arenaOnly: true,
+    scryfallQuery: 'set:mkm',
+    comboCount: 3,
+    balancedRoles: false,
+    priceSanity: false,
+    archetypeBlend: true,
+    wholeDeckSearch: false,
+    discoveryPicks: false,
+    manaPhilosophy: { reliable: 20, greedy: 4, spelllands: 0, budget: 0 },
+    ignoreOwnedBudget: true,
+    ignoreOwnedRarity: true,
+    currency: 'EUR',
+    appliedExcludeLists: [{ id: 'x' } as never],
+    appliedIncludeLists: [{ id: 'y' } as never],
+    tempoAutoDetect: false,
+    tempoPacing: 'late-game',
+    saltTolerance: 0,
+    generationMode: 'historical',
+    artThemeTag: 'dragon',
+    historicalYear: 1997,
+    permanentsOnly: true,
+    brewLevel: 1,
+  });
+
+  function resetPatch(c: Customization): Partial<Customization> {
+    const update = vi.fn();
+    render(<DeckCustomizer customization={c} update={update} />);
+    fireEvent.click(screen.getByTitle(RESET_TITLE));
+    return update.mock.calls.at(-1)![0];
+  }
+
+  it('puts every setting back to its default and keeps every preference', () => {
+    const patch = resetPatch(changed);
+    for (const key of Object.keys(defaultCustomization) as (keyof Customization)[]) {
+      const scope = SETTING_SCOPE[key];
+      expect(['setting', 'preference', 'format', 'oneShot'], key).toContain(scope);
+      if (scope === 'setting') expect(patch[key], key).toEqual(defaultCustomization[key]);
+      if (scope === 'preference') expect(patch[key], key).toEqual(changed[key]);
+    }
+    // The hidden flags have no default value to compare: they go back to unset.
+    for (const key of ['priceSanity', 'archetypeBlend', 'wholeDeckSearch', 'discoveryPicks'])
+      expect(key in patch && patch[key as keyof Customization], key).toBeUndefined();
+  });
+
+  it('keeps the saved excluded cards and ban lists', () => {
+    const patch = resetPatch(changed);
+    expect(patch.bannedCards).toEqual(['Cyclonic Rift']);
+    expect(patch.banLists).toEqual(changed.banLists);
+  });
+
+  it("keeps the page's format and restores its own sizes", () => {
+    const patch = resetPatch(changed);
+    expect(patch).toMatchObject({ mtgFormat: 'brawl', deckFormat: 60, landsExplicit: false });
+    expect(patch.landCount).toBe(23);
+  });
+
+  it("sets a 99-card deck's lands to EDHREC's suggestion when there is one", () => {
+    landSuggestion = { landCount: 35, nonBasicLandCount: 12 };
+    const patch = resetPatch(baseCustomization({ landCount: 40, landsExplicit: true }));
+    expect(patch).toMatchObject({ landCount: 35, nonBasicLandCount: 12, landsExplicit: false });
+  });
+
+  it('tells the page once the reset has applied', () => {
+    const calls: string[] = [];
+    render(
+      <DeckCustomizer
+        customization={changed}
+        update={() => calls.push('update')}
+        onReset={() => calls.push('onReset')}
+      />
+    );
+    fireEvent.click(screen.getByTitle(RESET_TITLE));
+    expect(calls).toEqual(['update', 'onReset']);
+  });
+
+  it("leaves the one-shot lists to the page's own switches", () => {
+    const patch = resetPatch(changed);
+    expect(patch.tempBannedCards).toEqual(['Arcane Signet']);
+    expect(patch.tempDemotedCards).toEqual(['Shock']);
   });
 });

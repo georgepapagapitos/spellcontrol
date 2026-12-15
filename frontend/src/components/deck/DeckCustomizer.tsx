@@ -24,7 +24,8 @@ import { IconButton } from '../shared/Button';
 import { Chip } from '../shared/Chip';
 import { useSearchCards } from '@/lib/search/use-search-cards';
 import { CardsFromGroup, CollectionGroup } from './customizer-collection';
-import { useDeckBuilderStore } from '@/deck-builder/store';
+import { useDeckBuilderStore, withDefaults } from '@/deck-builder/store';
+import { currentFormatSettings, fillFormatSettings } from '@/lib/deck/format-owned-settings';
 import { useCollectionStore } from '../../store/collection';
 import { useCubeStore } from '../../store/cube';
 import { useDecksStore } from '../../store/decks';
@@ -42,9 +43,17 @@ interface DeckCustomizerProps {
    * under More settings.
    */
   step?: boolean;
+  /** Runs after Reset has applied, for page state that rides on the settings
+   *  (a Regenerate's Keep my edits). */
+  onReset?: () => void;
 }
 
-export function DeckCustomizer({ customization, update, step = false }: DeckCustomizerProps) {
+export function DeckCustomizer({
+  customization,
+  update,
+  step = false,
+  onReset,
+}: DeckCustomizerProps) {
   const suggestion = useDeckBuilderStore((s) => s.edhrecLandSuggestion);
   const setUserEditedLands = useDeckBuilderStore((s) => s.setUserEditedLands);
   // Bracket, the dial and the collection toggle are the levers most builds
@@ -101,38 +110,24 @@ export function DeckCustomizer({ customization, update, step = false }: DeckCust
     setUserEditedLands(false);
   };
 
+  // Every setting back to its default, built from the store's own
+  // classification so a new field can't be missed. Kept: the app-wide
+  // preferences (saved excluded cards, ban lists, currency, Arena only), the
+  // page's format, and the one-shot lists the page's own switches own (Keep my
+  // edits, Another take). Lands go to the format's size, or EDHREC's
+  // suggestion for a 99-card deck when there is one.
   const handleResetAll = () => {
+    const format = customization.mtgFormat ?? 'commander';
+    const hundredCard = fillFormatSettings(format).landCount === undefined;
     update({
-      targetBracket: 'all',
-      collectionMode: false,
-      deckBudget: null,
-      maxCardPrice: null,
-      ignoreOwnedBudget: false,
-      budgetOption: 'any',
-      maxRarity: null,
-      ignoreOwnedRarity: false,
-      gameChangerLimit: 'unlimited',
-      comboCount: 1,
-      arenaOnly: false,
-      tinyLeaders: false,
-      banLists: [],
-      tempoAutoDetect: true,
-      saltTolerance: 2,
-      brewLevel: 0.5,
-      scryfallQuery: '',
-      mustIncludeCards: [],
-      buildAroundCards: [],
-      bannedCards: [],
-      manaPhilosophy: undefined,
-      ...(suggestion
-        ? {
-            landCount: suggestion.landCount,
-            nonBasicLandCount: suggestion.nonBasicLandCount,
-            landsExplicit: false,
-          }
+      ...withDefaults(customization, ['setting']),
+      ...currentFormatSettings(format),
+      ...(suggestion && hundredCard
+        ? { landCount: suggestion.landCount, nonBasicLandCount: suggestion.nonBasicLandCount }
         : {}),
     });
-    setUserEditedLands(false);
+    setUserEditedLands(!hundredCard);
+    onReset?.();
   };
 
   const landsGroup = (
@@ -172,7 +167,7 @@ export function DeckCustomizer({ customization, update, step = false }: DeckCust
           type="button"
           className="deck-customizer-group-reset"
           onClick={handleResetAll}
-          title="Reset all customization to defaults"
+          title="Reset to defaults. Saved bans stay."
         >
           <RotateCcw width={12} height={12} strokeWidth={2} aria-hidden />
           Reset
