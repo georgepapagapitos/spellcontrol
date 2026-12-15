@@ -1,4 +1,4 @@
-import { modernScryfallImage } from '@spellcontrol/deck-metrics';
+import { modernScryfallImage, reconcileGameChangerFlag } from '@spellcontrol/deck-metrics';
 import type { ScryfallCard } from '@/deck-builder/types';
 import type { SlimCard, SlimCardFace } from './types';
 
@@ -72,7 +72,8 @@ export function slimToScryfall(s: SlimCard): ScryfallCard {
       ...s.legalities,
     },
   };
-  if (s.isGameChanger) card.isGameChanger = true;
+  // The bulk on this device may predate the latest Game Changer update (E1153).
+  if (reconcileGameChangerFlag(s.name, s.isGameChanger)) card.isGameChanger = true;
   if (s.tokens && s.tokens.length > 0) card.tokens = s.tokens;
   return card;
 }

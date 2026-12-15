@@ -173,6 +173,17 @@ export function reconcileGameChangers(upstream: Iterable<string>): Set<string> {
   return out;
 }
 
+/**
+ * One card's upstream Game Changer flag with the latest announcement applied
+ * (the per-card form of {@link reconcileGameChangers}): an added card is a Game
+ * Changer whatever the flag says, a removed one is not.
+ */
+export function reconcileGameChangerFlag(name: string, flagged: boolean | undefined): boolean {
+  const front = gcFrontFace(name);
+  if (GAME_CHANGER_UPDATE.added.includes(front)) return true;
+  return !!flagged && !GAME_CHANGER_UPDATE.removed.includes(front);
+}
+
 /** A card the latest announcement took off the list, so an upstream flag naming it is stale (see {@link reconcileGameChangers}). */
 export function isRemovedGameChanger(name: string): boolean {
   return GAME_CHANGER_UPDATE.removed.includes(gcFrontFace(name));

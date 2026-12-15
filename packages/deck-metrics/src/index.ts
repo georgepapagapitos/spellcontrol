@@ -1,13 +1,6 @@
 export { checkRoleEvidence } from './roleEvidence';
 export { diffGameChangers, GAME_CHANGERS_AS_OF, type GameChangerDrift } from './gameChangersDrift';
-export {
-  GAME_CHANGER_UPDATE,
-  HARDCODED_GAME_CHANGERS,
-  isPermanentFastManaGameChanger,
-  isRemovedGameChanger,
-  PERMANENT_FAST_MANA_GAME_CHANGERS,
-  reconcileGameChangers,
-} from './gameChangers';
+export * from './gameChangers';
 export { isIncidentalRampByTags, isRampByTags } from './rampRole';
 import { isRampByTags } from './rampRole';
 export {

@@ -3,6 +3,23 @@ import { slimToScryfall, scryfallArtCrop } from './slim-to-scryfall';
 import type { SlimCard } from './types';
 
 describe('slimToScryfall', () => {
+  it('applies the Dec 14, 2026 Game Changer update to a stale downloaded flag (E1153)', () => {
+    const base: SlimCard = {
+      oracleId: 'o',
+      scryfallId: 's',
+      name: 'Consecrated Sphinx',
+      cmc: 6,
+      typeLine: 'Creature — Sphinx',
+      colors: ['U'],
+      colorIdentity: ['U'],
+      keywords: [],
+      legalities: { commander: 'legal' },
+      set: 'm10',
+    };
+    expect(slimToScryfall({ ...base, isGameChanger: true }).isGameChanger).toBeUndefined();
+    expect(slimToScryfall({ ...base, name: 'Mana Drain' }).isGameChanger).toBe(true);
+  });
+
   it('inflates the basic field set onto a ScryfallCard-shaped object', () => {
     const slim: SlimCard = {
       oracleId: 'oracle-abc',

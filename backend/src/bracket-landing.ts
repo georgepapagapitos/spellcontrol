@@ -22,7 +22,10 @@ export function bracketLandingMeta(): ShareLandingMeta {
 }
 
 export function bracketLandingBody(): string {
-  const names = [...HARDCODED_GAME_CHANGERS].sort((a, b) => a.localeCompare(b));
+  // One entry per card: the shared list names a double-faced card twice (full and front face).
+  const names = [...new Set([...HARDCODED_GAME_CHANGERS].map((n) => n.split(' // ')[0]))].sort(
+    (a, b) => a.localeCompare(b)
+  );
   const asOf = new Date(`${GAME_CHANGERS_AS_OF}T12:00:00Z`).toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'long',
