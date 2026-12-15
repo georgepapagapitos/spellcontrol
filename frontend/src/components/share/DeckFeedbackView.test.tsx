@@ -49,6 +49,7 @@ beforeEach(() => {
   submitFeedback.mockReset();
 });
 
+// E1153: tier names in these pins follow the December 2026 update (bracketLabel).
 describe('DeckFeedbackView', () => {
   it('renders the deck grouped by type with a feedback header', () => {
     renderView();
@@ -125,7 +126,7 @@ describe('DeckFeedbackView', () => {
     fireEvent.change(screen.getByPlaceholderText(/So the owner knows/), {
       target: { value: 'Reviewer' },
     });
-    fireEvent.click(screen.getByRole('radio', { name: /Upgraded/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Clash/ }));
     fireEvent.change(screen.getByPlaceholderText(/Overall thoughts/), {
       target: { value: 'Solid list.' },
     });
@@ -154,18 +155,16 @@ describe('DeckFeedbackView', () => {
     const radios = screen.getAllByRole('radio') as HTMLInputElement[];
     expect(radios).toHaveLength(5);
     expect(radios.some((r) => r.checked)).toBe(false);
-    fireEvent.click(screen.getByRole('radio', { name: /Upgraded/ }));
-    expect((screen.getByRole('radio', { name: /Upgraded/ }) as HTMLInputElement).checked).toBe(
-      true
-    );
+    fireEvent.click(screen.getByRole('radio', { name: /Clash/ }));
+    expect((screen.getByRole('radio', { name: /Clash/ }) as HTMLInputElement).checked).toBe(true);
   });
 
   it('clears the optional read with Clear, shown only once a bracket is picked', () => {
-    // A radio group can't be un-picked; a sixth "None" tile wrapped cEDH onto
+    // A radio group can't be un-picked; a sixth "None" tile wrapped Bracket 5 onto
     // its own line on a phone, so the read clears from the label instead.
     renderView();
     expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull();
-    fireEvent.click(screen.getByRole('radio', { name: /Upgraded/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Clash/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     const radios = screen.getAllByRole('radio') as HTMLInputElement[];
     expect(radios.some((r) => r.checked)).toBe(false);

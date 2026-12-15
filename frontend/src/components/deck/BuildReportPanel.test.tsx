@@ -26,7 +26,7 @@ describe('BuildReportPanel', () => {
     const { container } = render(<BuildReportPanel report={makeReport()} />);
     const line = container.querySelector('.build-report-bracket');
     expect(line?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      'Aimed for Bracket 3, estimated Bracket 3 · Upgraded'
+      'Aimed for Bracket 3, estimated Bracket 3 · Clash' // E1153: renamed tier
     );
   });
 
@@ -46,7 +46,7 @@ describe('BuildReportPanel', () => {
       <BuildReportPanel report={makeReport({ targetBracket: 'all', dataSource: 'base' })} />
     );
     expect(container.textContent).not.toMatch(/bracket list|no list for your bracket/i);
-    expect(container.textContent).toContain('Estimated Bracket 3 · Upgraded');
+    expect(container.textContent).toContain('Estimated Bracket 3 · Clash'); // E1153: renamed tier
   });
 
   it('humanizes the scryfall fallback', () => {
@@ -1043,22 +1043,25 @@ describe('committedExcluded (mirror note for "Available only" builds)', () => {
 describe('BuildReportPanel — bracket-1 (Exhibition) expectations', () => {
   it('renders the plain aimed-vs-estimated line for any bracket other than 1', () => {
     const { container } = render(
-      <BuildReportPanel report={makeReport({ targetBracket: 4, estimatedBracket: 4 })} />
+      // E1153: stamped with today's scheme, so the 4s read as 4 (High-Power).
+      <BuildReportPanel
+        report={makeReport({ targetBracket: 4, estimatedBracket: 4, bracketScheme: '2026-12' })}
+      />
     );
     const line = container.querySelector('.build-report-bracket');
     expect(line?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      'Aimed for Bracket 4, estimated Bracket 4 · Optimized'
+      'Aimed for Bracket 4, estimated Bracket 4 · High-Power'
     );
   });
 
-  it('explains Exhibition never reads below Core instead of just stating the mismatch', () => {
+  it('explains Exhibition never reads below Bracket 2 instead of just stating the mismatch', () => {
     const { container } = render(
       <BuildReportPanel report={makeReport({ targetBracket: 1, estimatedBracket: 2 })} />
     );
     const line = container.querySelector('.build-report-bracket');
     expect(line?.textContent).toMatch(/Exhibition/);
     expect(line?.textContent).toMatch(/themed build, not a power level/);
-    expect(line?.textContent).toMatch(/estimate at Core or higher/);
+    expect(line?.textContent).toMatch(/estimate at Bracket 2 or higher/); // E1153
   });
 });
 

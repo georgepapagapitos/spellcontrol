@@ -177,7 +177,12 @@ describe('buildBracketMoveFactors', () => {
     const gc = buildBracketMoveFactors({ type: 'cut', signal: 'game-changer' });
     expect(gc[0].text).toMatch(/Game Changers list/);
     const mld = buildBracketMoveFactors({ type: 'cut', signal: 'mass-land-denial' });
-    expect(mld[0].text).toMatch(/Bracket 4\+/);
+    // E1153: mass land denial is Bracket 5 only; fast mana Game Changers get their own line.
+    expect(mld[0].text).toMatch(/only at Bracket 5/);
+    const fmgc = buildBracketMoveFactors({ type: 'cut', signal: 'fast-mana-game-changer' });
+    expect(fmgc[0].text).toBe(
+      'A fast mana Game Changer: none at Bracket 3, at most three at Bracket 4'
+    );
     const up = buildBracketMoveFactors({ type: 'add', signal: 'upshift-gc', inclusion: 55 });
     expect(up[0].text).toMatch(/toward your target/);
     expect(up.some((x) => /staple/.test(x.text))).toBe(true);

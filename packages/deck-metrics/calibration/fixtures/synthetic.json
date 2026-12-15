@@ -6,7 +6,9 @@
     "rc-2025-10": "https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-october-21-2025",
     "rc-2026-02": "https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-february-9-2026",
     "spellbook": "https://commanderspellbook.com/",
-    "ruling-2026-09-23": "SpellControl ruling of 2026-09-23 (project memory: bracket precon calibration): commander plus at most two other cards floors at Bracket 4, matching Commander Spellbook's Ruthless rating"
+    "ruling-2026-09-23": "SpellControl ruling of 2026-09-23 (project memory: bracket precon calibration): commander plus at most two other cards floors at Bracket 4, matching Commander Spellbook's Ruthless rating",
+    "rc-2026-12": "https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026",
+    "ruling-2026-12-14": "SpellControl rulings D2/D3 of 2026-12-14 (E1153 plan): Spellbook Exhibition/Core loops stay exempt; a lone three-card combo sets no floor, two independent lines floor at 3"
   },
   "cases": [
     {
@@ -14,32 +16,32 @@
       "add": [],
       "expected": 2,
       "authority": "official",
-      "source": "rc-2025-02",
-      "rule": "No Game Changer, two-card infinite, mass land denial or extra turns: Core is the landing point (\"The power level of the average modern-day preconstructed deck sits here\")."
+      "source": "rc-2026-12",
+      "rule": "No Game Changer, two-card combo, mass land denial or extra turns: Bracket 2 (Battlecruiser) is where a modern precon lands."
     },
     {
       "id": "gc-1",
       "add": ["Rhystic Study"],
       "expected": 3,
       "authority": "official",
-      "source": "rc-2025-02",
-      "rule": "Core: \"No cards from the Game Changers list.\" Upgraded: \"Up to three cards from the Game Changers list.\""
+      "source": "rc-2026-12",
+      "rule": "Brackets 1-2: \"No Game Changers.\" Bracket 3: \"Up to three Game Changers.\""
     },
     {
       "id": "gc-3",
       "add": ["Rhystic Study", "Smothering Tithe", "Cyclonic Rift"],
       "expected": 3,
       "authority": "official",
-      "source": "rc-2025-02",
-      "rule": "Upgraded allows up to three Game Changers."
+      "source": "rc-2026-12",
+      "rule": "Bracket 3 allows up to three Game Changers."
     },
     {
       "id": "gc-4",
       "add": ["Rhystic Study", "Smothering Tithe", "Cyclonic Rift", "Teferi's Protection"],
       "expected": 4,
       "authority": "official",
-      "source": "rc-2025-02",
-      "rule": "A fourth Game Changer is over Upgraded's limit; Optimized has none."
+      "source": "rc-2026-12",
+      "rule": "A fourth Game Changer is over Bracket 3's limit; Bracket 4 allows \"up to six Game Changers.\""
     },
     {
       "id": "gc-mdfc-full-name",
@@ -52,58 +54,58 @@
     {
       "id": "mld-armageddon",
       "add": ["Armageddon"],
-      "expected": 4,
+      "expected": 5,
       "authority": "official",
-      "source": "rc-2025-02",
-      "rule": "\"You should not expect to see these cards [mass land denial] anywhere in Brackets 1-3.\""
+      "source": "rc-2026-12",
+      "rule": "Brackets 1-4: \"No mass land denial.\" Only Bracket 5 allows it."
     },
     {
       "id": "mld-ravages",
       "add": ["Ravages of War"],
-      "expected": 4,
+      "expected": 5,
       "authority": "official",
-      "source": "rc-2025-02",
-      "rule": "Mass land denial is excluded from Brackets 1-3."
+      "source": "rc-2026-12",
+      "rule": "Mass land denial is excluded from Brackets 1-4."
     },
     {
       "id": "extra-turns-2",
       "add": ["Time Warp", "Temporal Manipulation"],
-      "expected": 2,
+      "expected": 4,
       "authority": "official",
-      "source": "rc-2025-02",
-      "rule": "Core: \"Extra-turn cards should only appear in low quantities and are not intended to be chained in succession or looped.\""
+      "source": "rc-2026-12",
+      "rule": "Brackets 1-3: \"No intent to take multiple extra turns.\" The update: \"Including two Time Warps ... is not fine.\" Bracket 4 allows extra turns."
     },
     {
       "id": "extra-turns-3",
       "add": ["Time Warp", "Temporal Manipulation", "Capture of Jingzhou"],
-      "expected": 3,
-      "authority": "heuristic",
-      "source": "rc-2025-02",
-      "rule": "The text gives no count for \"low quantities\". SpellControl reads three or more as a deliberate extra-turn theme (Bracket 3); an actual chain is a Spellbook combo and floors through the combo rule."
+      "expected": 4,
+      "authority": "official",
+      "source": "rc-2026-12",
+      "rule": "Three extra-turn cards are past Bracket 3's single extra turn."
     },
     {
       "id": "extra-turns-loop",
       "add": ["Time Sieve", "Thorin, Company's Leader"],
       "expected": 4,
       "authority": "official",
-      "source": "rc-2025-02",
-      "rule": "Extra turns \"not intended to be chained in succession or looped\" through Bracket 3; Time Sieve + Thorin is a two-card infinite-turns lock Commander Spellbook rates Ruthless."
+      "source": "rc-2026-12",
+      "rule": "Time Sieve + Thorin is a two-card combo (Brackets 1-3 allow none) and a plan to take multiple extra turns."
     },
     {
       "id": "combo-2card-ruthless",
       "add": ["Kiki-Jiki, Mirror Breaker", "Zealous Conscripts"],
       "expected": 4,
       "authority": "official",
-      "source": "rc-2025-02",
-      "rule": "Upgraded: \"No intentional early-game two-card infinite combos.\" Commander Spellbook rates this one Ruthless, its call for combos that belong at Bracket 4 and up."
+      "source": "rc-2026-12",
+      "rule": "Brackets 1-3: \"No two-card combos.\" Bracket 4 allows them."
     },
     {
       "id": "combo-2card-spicy-late",
       "add": ["Sanguine Bond", "Exquisite Blood"],
-      "expected": 3,
+      "expected": 4,
       "authority": "official",
-      "source": "rc-2025-02",
-      "rule": "Core: \"No intentional two-card infinite combos.\" Upgraded allows ones that come together late; Spellbook rates this Spicy and the list has no tutors or fast mana to speed it up."
+      "source": "rc-2026-12",
+      "rule": "Bracket 3: \"No two-card combos.\" The October 2025 carve-out for ones that come together late is gone, so Spellbook's Spicy rating no longer keeps it at 3."
     },
     {
       "id": "combo-2card-spicy-fast",
@@ -121,25 +123,25 @@
         "Mox Amber"
       ],
       "expected": 4,
-      "authority": "heuristic",
-      "source": "rc-2025-02",
-      "rule": "The same Spicy combo with six tutors and three fast-mana pieces (none a Game Changer) can come together early, which Upgraded excludes. How much speed counts as early is SpellControl's acceleration model."
+      "authority": "official",
+      "source": "rc-2026-12",
+      "rule": "A two-card combo is Bracket 4 however fast it assembles."
     },
     {
       "id": "combo-2card-core-rated",
       "add": ["Terror of the Peaks", "Rite of Replication"],
       "expected": 2,
-      "authority": "official",
-      "source": "spellbook",
-      "rule": "The brackets leave each combo's call to classification; Commander Spellbook rates this one Core (fine at Bracket 2), and the floor follows its rating (E382)."
+      "authority": "heuristic",
+      "source": "ruling-2026-12-14",
+      "rule": "The update bars two-card combos by intent and leaves each combo's call to classification; Commander Spellbook rates this one Core, and ruling D2 keeps its Exhibition/Core loops exempt."
     },
     {
       "id": "combo-2card-exhibition-rated",
       "add": ["Approach of the Second Sun", "Farsight Ritual"],
       "expected": 2,
-      "authority": "official",
-      "source": "spellbook",
-      "rule": "Commander Spellbook rates Approach of the Second Sun + Farsight Ritual Exhibition: no floor."
+      "authority": "heuristic",
+      "source": "ruling-2026-12-14",
+      "rule": "Commander Spellbook rates Approach of the Second Sun + Farsight Ritual Exhibition: exempt by ruling D2."
     },
     {
       "id": "combo-commander",
@@ -148,15 +150,15 @@
       "expected": 4,
       "authority": "heuristic",
       "source": "ruling-2026-09-23",
-      "rule": "The commander is always available, so the deck only has to draw one card; Commander Spellbook rates such combos Ruthless."
+      "rule": "The commander is always available, so the deck only has to draw one card; a commander plus one card is a two-card combo, which Brackets 1-3 bar."
     },
     {
       "id": "combo-3card-lone",
       "add": ["Mikaeus, the Unhallowed", "Ashcloud Phoenix", "Blasting Station"],
       "expected": 2,
-      "authority": "official",
-      "source": "rc-2025-02",
-      "rule": "The brackets restrict two-card infinite combos; a lone three-card line sets no floor (it adds combo-engine points to the power signal)."
+      "authority": "heuristic",
+      "source": "ruling-2026-12-14",
+      "rule": "The update is silent on three-card combos; a lone three-card line sets no floor (it adds combo-engine points to the power signal)."
     },
     {
       "id": "combo-3card-two-lines",
@@ -170,16 +172,16 @@
       ],
       "expected": 3,
       "authority": "heuristic",
-      "source": "rc-2025-02",
-      "rule": "Two independent complete three-card infinites count as one two-card line (MULTI_CARD_COMBO_WEIGHT), which Core excludes."
+      "source": "ruling-2026-12-14",
+      "rule": "Two independent complete three-card lines make a combo plan, which floors at Bracket 3 (ruling D3)."
     },
     {
       "id": "stax-3",
       "add": ["Sphere of Resistance", "Thorn of Amethyst", "Rule of Law"],
       "expected": 3,
       "authority": "heuristic",
-      "source": "rc-2025-10",
-      "rule": "Not in the bracket text. Three lock pieces read as a deliberate resource-denial plan (SpellControl rule)."
+      "source": "rc-2026-12",
+      "rule": "Not in the bracket text (the December 2026 update is silent on stax too). Three lock pieces read as a deliberate resource-denial plan (SpellControl rule)."
     },
     {
       "id": "stax-5",
@@ -192,8 +194,71 @@
       ],
       "expected": 4,
       "authority": "heuristic",
-      "source": "rc-2025-10",
+      "source": "rc-2026-12",
       "rule": "Five lock pieces lock opponents out like land denial (SpellControl rule)."
+    },
+    {
+      "id": "gc-6",
+      "add": [
+        "Rhystic Study",
+        "Smothering Tithe",
+        "Cyclonic Rift",
+        "Teferi's Protection",
+        "Demonic Tutor",
+        "Force of Will"
+      ],
+      "expected": 4,
+      "authority": "official",
+      "source": "rc-2026-12",
+      "rule": "Bracket 4 allows up to six Game Changers."
+    },
+    {
+      "id": "gc-7",
+      "add": [
+        "Rhystic Study",
+        "Smothering Tithe",
+        "Cyclonic Rift",
+        "Teferi's Protection",
+        "Demonic Tutor",
+        "Force of Will",
+        "Vampiric Tutor"
+      ],
+      "expected": 5,
+      "authority": "official",
+      "source": "rc-2026-12",
+      "rule": "A seventh Game Changer is over Bracket 4's six; Bracket 5 has no limit."
+    },
+    {
+      "id": "fast-mana-gc-1",
+      "add": ["Mana Vault"],
+      "expected": 4,
+      "authority": "official",
+      "source": "rc-2026-12",
+      "rule": "Bracket 3: \"No fast-mana Game Changers.\" Mana Vault is one of the twelve Permanent Fast Mana Game Changers."
+    },
+    {
+      "id": "fast-mana-gc-3",
+      "add": ["Mana Vault", "Chrome Mox", "Mox Diamond"],
+      "expected": 4,
+      "authority": "official",
+      "source": "rc-2026-12",
+      "rule": "Bracket 4: up to six Game Changers, \"up to three of them can be fast mana.\""
+    },
+    {
+      "id": "fast-mana-gc-4",
+      "add": ["Mana Vault", "Chrome Mox", "Mox Diamond", "Grim Monolith"],
+      "expected": 5,
+      "authority": "official",
+      "source": "rc-2026-12",
+      "rule": "A fourth fast-mana Game Changer is over Bracket 4's three."
+    },
+    {
+      "id": "extra-turns-1",
+      "add": ["Time Warp"],
+      "expected": 2,
+      "authority": "official",
+      "source": "rc-2026-12",
+      "rule": "\"Including a single Time Warp is still fine.\""
     }
   ],
   "probes": [

@@ -1,6 +1,7 @@
 import {
   estimateInCurrentScheme,
   estimatedBracket,
+  statedBeforeUpdate,
   statedBracket,
 } from '@/lib/deck/bracket-scheme';
 import '@/styles/shared.css';
@@ -529,6 +530,7 @@ export function SharedDeckSurface({
               bracket={effectiveBracket(deck) ?? null}
               bracketOverridden={deck.bracketOverride != null}
               bracketEstimate={estimatedBracket(deck) ?? null}
+              statedBeforeUpdate={statedBeforeUpdate(deck)}
               engineLabel={deck.synergyAnalysis?.axes[0]?.label}
               engineProducers={deck.synergyAnalysis?.axes[0]?.producers}
               enginePayoffs={deck.synergyAnalysis?.axes[0]?.payoffs}

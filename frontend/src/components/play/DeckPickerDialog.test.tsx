@@ -131,7 +131,8 @@ describe('your own decks', () => {
 
   it("carries the deck's known bracket (board E370)", () => {
     const { onPick } = open({
-      decks: [deck({ bracketOverride: 4 })],
+      // E1153: stamped with today's scheme, so the stated 4 reads as 4.
+      decks: [deck({ bracketOverride: 4, bracketScheme: '2026-12' })],
     });
     fireEvent.click(screen.getByRole('button', { name: /Atraxa/ }));
     expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ bracket: 4 }));
@@ -173,8 +174,10 @@ describe('your own decks', () => {
         deck({
           id: 'd2',
           name: 'Sandbagged',
+          // E1153: stamped with today's scheme, so the estimate reads as 4.
           bracketOverride: 2,
-          bracketEstimation: { bracket: 4 } as Deck['bracketEstimation'],
+          bracketScheme: '2026-12',
+          bracketEstimation: { bracket: 4, scheme: '2026-12' } as Deck['bracketEstimation'],
         }),
       ],
     });

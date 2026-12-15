@@ -94,10 +94,10 @@ describe('DeckOutcomeRead', () => {
     expect(within(won).getByText('from 5 wins')).toBeTruthy();
     const len = screen.getByText('Game length').parentElement as HTMLElement;
     expect(within(len).getByText('from 6 games')).toBeTruthy();
-    // Bracket 3 expects turn 6 or later, and the median game went past it.
+    // E1153: Bracket 3 expects turn 7 or later since the December 2026 update.
     expect(
       within(len).getByText(
-        /Bracket 3 expects games to last to turn 6 or later; half of these lasted to turn 7\./
+        /Bracket 3 expects games to last to turn 7 or later; half of these lasted to turn 7\./
       )
     ).toBeTruthy();
     expect(within(len).getByText(/half of these lasted to turn 7/)).toBeTruthy();

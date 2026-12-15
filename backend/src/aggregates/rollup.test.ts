@@ -36,6 +36,8 @@ function makeDeck(opts: {
 }): PublishedDeckInput {
   return {
     effectiveBracket: opts.effectiveBracket ?? null,
+    // E1153: stamped with today's scheme, so a 4 reads as 4 (unstamped is legacy).
+    bracketScheme: '2026-12',
     publishedAt: opts.publishedAt ?? 0,
     ownerId: opts.ownerId ?? `owner-${nextOwner++}`,
     data: {

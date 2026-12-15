@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { BracketEstimation } from '@/deck-builder/services/deckBuilder/bracketEstimator';
 import type { ScryfallCard } from '@/deck-builder/types';
-import { BracketBreakdown } from './BracketBreakdown';
+import { BracketBreakdown, BRACKET_UPDATE_SEEN_KEY } from './BracketBreakdown';
 import { toClockLibrary } from '@/lib/mana-sim/hand-classify';
 import { drawCard } from '@/lib/mana-sim/__fixtures__/draw-cards';
 
@@ -143,7 +143,9 @@ describe('BracketBreakdown', () => {
 
     // '78/100' appears in both the soft-score total and the summary line.
     expect(screen.getAllByText('78/100').length).toBeGreaterThan(0);
-    expect(screen.getByText('Fast mana')).toBeTruthy();
+    // E1153 (ruling D4): the soft fast mana row is "Mana acceleration", so it
+    // can't be read as the fast mana Game Changers that set a floor.
+    expect(screen.getByText('Mana acceleration')).toBeTruthy();
     expect(screen.getByText('Tutors')).toBeTruthy();
     expect(screen.getByText('Low curve')).toBeTruthy();
     expect(screen.getByText('Interaction')).toBeTruthy();
@@ -168,7 +170,8 @@ describe('BracketBreakdown', () => {
     // normalized textContent of the line element.
     const line = container.querySelector('.bracket-breakdown-summary-line');
     expect(line?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      'Floor Bracket 4 + power signal 78/100 → Bracket 4 · Optimized'
+      // E1153: Bracket 4 is High-Power under the December 2026 names.
+      'Floor Bracket 4 + power signal 78/100 → Bracket 4 · High-Power'
     );
   });
 
@@ -197,11 +200,12 @@ describe('BracketBreakdown', () => {
 
     expect(
       container.querySelector('.bracket-breakdown-empty')?.textContent?.replace(/\s+/g, ' ')
-    ).toBe('No hard floors, so the deck starts at Bracket 2 · Core.');
+      // E1153: Bracket 2 is Battlecruiser under the December 2026 names.
+    ).toBe('No hard floors, so the deck starts at Bracket 2 · Battlecruiser.');
     const line = container.querySelector('.bracket-breakdown-summary-line');
     // UX-315: summary uses "power signal" language
     expect(line?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      'Floor Bracket 2 + power signal 5/100 → Bracket 2 · Core'
+      'Floor Bracket 2 + power signal 5/100 → Bracket 2 · Battlecruiser'
     );
   });
 
@@ -288,25 +292,42 @@ describe('BracketBreakdown — distance to the next threshold', () => {
       />
     );
     expect(distanceText(container)).toBe(
-      '8 more power points (58 → 66) would move this to Bracket 4 · Optimized.'
+      // E1153: tier name only; the bump threshold is unchanged.
+      '8 more power points (58 → 66) would move this to Bracket 4 · High-Power.'
     );
   });
 
-  it('counts the points to cEDH at floor 4 or above', () => {
+  it('counts the points to Bracket 5 at floor 4', () => {
     const { container } = render(
       <BracketBreakdown
         estimation={makeEstimation({
           bracket: 4,
           softScore: 66,
-          hardFloors: [{ bracket: 4, reason: 'Mass land denial (Armageddon)' }],
-          // cEDH needs 4+ Game Changers; with them, points are what's left.
+          // E1153: mass land denial floors at 5 now, so the floor-4 fixture
+          // is the Game Changer count instead.
+          hardFloors: [{ bracket: 4, reason: '4 Game Changers' }],
+          // Bracket 5 on power needs 4+ Game Changers; with them, points are what's left.
           breakdown: { ...makeEstimation({}).breakdown, gameChangerCount: 4 },
         })}
       />
     );
+    // E1153: the refit threshold is SOFT_SCORE.unlimitedAt (70, was cedhAt 80).
     expect(distanceText(container)).toBe(
-      '14 more power points (66 → 80) would move this to Bracket 5 · cEDH.'
+      '4 more power points (66 → 70) would move this to Bracket 5 · Unlimited.'
     );
+  });
+
+  it('says nothing toward 5 when contents already set the floor at 5', () => {
+    const { container } = render(
+      <BracketBreakdown
+        estimation={makeEstimation({
+          bracket: 5,
+          softScore: 30,
+          hardFloors: [{ bracket: 5, reason: 'Mass land denial (Armageddon)' }],
+        })}
+      />
+    );
+    expect(distanceText(container)).toBeUndefined();
   });
 
   it('says nothing once the deck has already crossed its threshold', () => {
@@ -323,26 +344,26 @@ describe('BracketBreakdown — distance to the next threshold', () => {
     expect(distanceText(bumped.container)).toBeUndefined();
     bumped.unmount();
 
-    // Already cEDH — nothing above it.
+    // Already Bracket 5 — nothing above it.
     const cedh = render(
       <BracketBreakdown
         estimation={makeEstimation({
           bracket: 5,
-          label: 'cEDH',
+          label: 'Unlimited',
           softScore: 84,
-          hardFloors: [{ bracket: 4, reason: 'Mass land denial (Armageddon)' }],
+          hardFloors: [{ bracket: 4, reason: '4 Game Changers' }],
         })}
       />
     );
     expect(distanceText(cedh.container)).toBeUndefined();
   });
 
-  it('says cEDH needs Game Changers instead of promising points will get there', () => {
+  it('says Bracket 5 needs Game Changers instead of promising points will get there', () => {
     const { container } = render(
       <BracketBreakdown
         estimation={makeEstimation({
           bracket: 4,
-          label: 'Optimized',
+          label: 'High-Power',
           softScore: 88,
           hardFloors: [{ bracket: 4, reason: '1 fast two-card combo' }],
           breakdown: { ...makeEstimation({}).breakdown, gameChangerCount: 2 },
@@ -350,7 +371,8 @@ describe('BracketBreakdown — distance to the next threshold', () => {
       />
     );
     expect(distanceText(container)).toBe(
-      'cEDH also needs at least 4 Game Changers; this deck runs 2.'
+      // E1153: the power route names Bracket 5 by its new name.
+      'Reaching Unlimited on power also needs at least 4 Game Changers; this deck runs 2.'
     );
   });
 
@@ -419,7 +441,8 @@ describe('BracketBreakdown judgment call', () => {
     expect(screen.getByText(/rates this combo Ruthless, its rating for combos/)).toBeTruthy();
     expect(
       screen.getByText(
-        'The list has no tutors and 1 fast mana card, too few to call the combo fast.'
+        // E1153 (D4): the soft count is "mana acceleration".
+        'The list has no tutors and 1 mana accelerant, too few to call the combo fast.'
       )
     ).toBeTruthy();
     expect(screen.getByText('Our call').closest('.bracket-call-side')?.textContent).toMatch(
@@ -432,7 +455,7 @@ describe('BracketBreakdown judgment call', () => {
     render(<BracketBreakdown estimation={ratingOnly()} deckCardsByName={cards} />);
     expect(
       screen.getByText(
-        'The list has no tutors and 1 fast mana card besides Sol Ring, too few to call the combo fast.'
+        'The list has no tutors and 1 mana accelerant besides Sol Ring, too few to call the combo fast.'
       )
     ).toBeTruthy();
   });
@@ -501,7 +524,7 @@ describe('BracketBreakdown judgment call', () => {
   it("the owner's answer states the deck's Bracket", () => {
     const set = vi.fn();
     render(<BracketBreakdown estimation={ratingOnly()} onSetBracketOverride={set} />);
-    fireEvent.click(screen.getByRole('radio', { name: 'Bracket 3 · Upgraded' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Bracket 3 · Clash' }));
     expect(set).toHaveBeenCalledWith(3);
   });
 
@@ -514,7 +537,7 @@ describe('BracketBreakdown judgment call', () => {
       />
     );
     expect(
-      (screen.getByRole('radio', { name: 'Bracket 3 · Upgraded' }) as HTMLInputElement).checked
+      (screen.getByRole('radio', { name: 'Bracket 3 · Clash' }) as HTMLInputElement).checked
     ).toBe(true);
     expect(screen.getByText("This deck's Bracket is now 3.")).toBeTruthy();
   });
@@ -527,7 +550,8 @@ describe('BracketBreakdown pod line', () => {
     rerender(<BracketBreakdown estimation={ratingOnly()} onSetBracketOverride={vi.fn()} />);
     expect(screen.getByText('Tell your pod')).toBeTruthy();
     expect(
-      screen.getByText(/^Bracket 4 \(Optimized\), borderline 3\. 1 Game Changer: Rhystic Study\./)
+      // E1153: tier name only.
+      screen.getByText(/^Bracket 4 \(High-Power\), borderline 3\. 1 Game Changer: Rhystic Study\./)
     ).toBeTruthy();
   });
 
@@ -554,14 +578,16 @@ describe('BracketBreakdown speed read', () => {
     );
     await waitFor(() => {
       expect(container.querySelector('.bracket-speed-line')?.textContent).toMatch(
-        /^Comes together before turn 6 in (under 1%|\d+%) of games \(1,000 simulated\); Bracket 3 expects turn 6 or later\.$/
+        // E1153: Bracket 3 expects turn 7 under the December 2026 update (was 6).
+        /^Comes together before turn 7 in (under 1%|\d+%) of games \(1,000 simulated\); Bracket 3 expects turn 7 or later\.$/
       );
     });
     // The distribution, not one number: a column per bracket's turn, the estimate's marked.
     const steps = [...container.querySelectorAll('.bracket-speed-step')];
     expect(steps.map((el) => el.querySelector('.bracket-speed-turn')?.textContent)).toEqual([
-      'Before T4',
-      'Before T6',
+      // E1153: the December 2026 turns are 5, 7, 8 and 9 (were 4, 6, 8, 9).
+      'Before T5',
+      'Before T7',
       'Before T8',
       'Before T9',
     ]);
@@ -576,7 +602,8 @@ describe('BracketBreakdown speed read', () => {
     );
     await waitFor(() => {
       expect(container.querySelector('.bracket-speed-line')?.textContent).toMatch(
-        /before turn 4 .*Bracket 5 sets no turn expectation\.$/
+        // E1153: Bracket 5 is read against Bracket 4's turn, now 5 (was 4).
+        /before turn 5 .*Bracket 5 sets no turn expectation\.$/
       );
     });
   });
@@ -607,5 +634,71 @@ describe('BracketBreakdown methodology link', () => {
     render(<BracketBreakdown estimation={makeEstimation()} />);
     const link = screen.getByRole('link', { name: 'How this is estimated' });
     expect(link.getAttribute('href')).toBe('/guides/bracket-estimator.html');
+  });
+});
+
+describe('BracketBreakdown December 2026 notice (E1153, ruling D10)', () => {
+  it('shows once, and Got it clears it for this device', () => {
+    localStorage.removeItem(BRACKET_UPDATE_SEEN_KEY);
+    const first = render(<BracketBreakdown estimation={makeEstimation()} />);
+    expect(screen.getByRole('note', { name: 'Bracket update' }).textContent).toMatch(
+      /^The brackets changed on December 14, 2026\. Bracket 4 is now High-Power/
+    );
+    expect(screen.getByRole('link', { name: 'What changed' }).getAttribute('href')).toBe(
+      '/bracket'
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
+    expect(screen.queryByRole('note', { name: 'Bracket update' })).toBeNull();
+    expect(localStorage.getItem(BRACKET_UPDATE_SEEN_KEY)).toBe('1');
+    first.unmount();
+    render(<BracketBreakdown estimation={makeEstimation()} />);
+    expect(screen.queryByRole('note', { name: 'Bracket update' })).toBeNull();
+  });
+});
+
+describe('BracketBreakdown December 2026 rules (E1153)', () => {
+  it('shows the fast mana Game Changers that set the floor as their own row', () => {
+    render(
+      <BracketBreakdown
+        estimation={makeEstimation({
+          hardFloors: [{ bracket: 4, reason: 'A fast mana Game Changer (Mana Vault)' }],
+          breakdown: {
+            ...makeEstimation({}).breakdown,
+            fastManaGameChangerCount: 1,
+            fastManaGameChangerNames: ['Mana Vault'],
+          },
+        })}
+      />
+    );
+    const floors = screen.getByRole('list', { name: 'Hard floors' });
+    expect(floors.textContent).toContain('A fast mana Game Changer (Mana Vault)');
+    // Its art tile, not the soft row's name chip (the fixture lists Mana Vault there too).
+    expect(document.querySelector('.bracket-breakdown-floors')?.textContent).toContain(
+      'Mana Vault'
+    );
+    expect(
+      [...document.querySelectorAll('.bracket-breakdown-floors .bracket-breakdown-art-name')].map(
+        (el) => el.textContent
+      )
+    ).toEqual(['Mana Vault']);
+  });
+
+  it('says a single extra-turn card sets no floor and that recursion is not checked (D6)', () => {
+    render(
+      <BracketBreakdown
+        estimation={makeEstimation({
+          breakdown: {
+            ...makeEstimation({}).breakdown,
+            extraTurnCount: 1,
+            extraTurnNames: ['Time Warp'],
+          },
+        })}
+      />
+    );
+    expect(
+      screen.getByText(
+        "One extra-turn card sets no floor. If the deck can recur it, the rules count it as a plan to take several, which is Bracket 4. The estimate doesn't check for recursion."
+      )
+    ).toBeTruthy();
   });
 });

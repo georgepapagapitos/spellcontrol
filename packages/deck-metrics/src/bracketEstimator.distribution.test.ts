@@ -81,7 +81,7 @@ beforeEach(() => {
 });
 
 describe('estimateBracket — distribution invariants', () => {
-  it('a power-neutral deck estimates to Core (2), never Exhibition (1)', () => {
+  it('a power-neutral deck estimates to Battlecruiser (2), never Exhibition (1)', () => {
     const { names, gcNames } = deck({});
     const r = estimateBracket(
       names,
@@ -93,7 +93,7 @@ describe('estimateBracket — distribution invariants', () => {
       tags
     );
     expect(r.bracket).toBe(2);
-    expect(r.label).toBe('Core');
+    expect(r.label).toBe('Battlecruiser');
   });
 
   it('the canonical EDHREC "/core" pool shape (the user\'s bracket-2 request) → Core (2)', () => {

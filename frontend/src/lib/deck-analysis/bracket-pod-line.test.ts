@@ -55,10 +55,11 @@ const atraxa = est(
   4
 );
 
+// E1153: tier names in these pins follow the December 2026 update (bracketLabel).
 describe('bracketPodLine', () => {
   it('names the borderline, the Game Changers and the deciding combo', () => {
     expect(bracketPodLine(atraxa, null, 3)).toBe(
-      "Bracket 4 (Optimized), borderline 3. 2 Game Changers: Farewell, Narset, Parter of Veils. Infinite combos: Magistrate's Scepter + Ichormoon Gauntlet and 5 more. 3 extra turn cards. No mass land denial."
+      "Bracket 4 (High-Power), borderline 3. 2 Game Changers: Farewell, Narset, Parter of Veils. Infinite combos: Magistrate's Scepter + Ichormoon Gauntlet and 5 more. 3 extra turn cards. No mass land denial."
     );
   });
 
@@ -67,7 +68,7 @@ describe('bracketPodLine', () => {
   });
 
   it('reads the stated bracket plainly when it matches the estimate', () => {
-    expect(bracketPodLine(atraxa, 4, null)).toMatch(/^Bracket 4 \(Optimized\)\. /);
+    expect(bracketPodLine(atraxa, 4, null)).toMatch(/^Bracket 4 \(High-Power\)\. /);
   });
 
   it('says what a clean deck does not run', () => {
@@ -75,7 +76,7 @@ describe('bracketPodLine', () => {
       { bracket: 3, reason: '1 Game Changer card' },
     ]);
     expect(bracketPodLine(clean, null, null)).toBe(
-      'Bracket 3 (Upgraded). 1 Game Changer: Rhystic Study. No infinite combos, no mass land denial, no extra turns.'
+      'Bracket 3 (Clash). 1 Game Changer: Rhystic Study. No infinite combos, no mass land denial, no extra turns.'
     );
   });
 

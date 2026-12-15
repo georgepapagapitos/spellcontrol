@@ -1,7 +1,7 @@
 import { TURN_EXPECTATIONS, type SpeedReading } from '@spellcontrol/deck-metrics';
 import { clockShare } from '@/lib/mana-sim/opening-hand-sim';
 
-/** The turns the speed read lays out: each bracket's earliest expected turn, 4 to 9. */
+/** The turns the speed read lays out: each bracket's earliest expected turn, 5 to 9. */
 export const SPEED_MILESTONES: ReadonlyArray<{ bracket: 1 | 2 | 3 | 4; turn: number }> = [
   { bracket: 4, turn: TURN_EXPECTATIONS[4] },
   { bracket: 3, turn: TURN_EXPECTATIONS[3] },

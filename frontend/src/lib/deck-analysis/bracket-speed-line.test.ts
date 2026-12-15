@@ -2,15 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { readSpeed } from '@spellcontrol/deck-metrics';
 import { bracketSpeedLine } from './bracket-speed-line';
 
-const clock = (by5: number, runs = 1000) => ({
+// E1153: Bracket 3 expects turn 7 under the December 2026 update (was 6), so
+// the share under test sits before turn 7 (index 6).
+const clock = (by7: number, runs = 1000) => ({
   runs,
-  assembledBy: [0, 0, 0, 0, 0, by5, 0.5, 0.6, 0.7, 0.8],
+  assembledBy: [0, 0, 0, 0, 0, 0.1, by7, 0.6, 0.7, 0.8],
 });
 
 describe('bracketSpeedLine', () => {
   it('names the share, the sample and the bracket expectation', () => {
     expect(bracketSpeedLine(readSpeed(clock(0.22), 3)!)).toBe(
-      'Comes together before turn 6 in 22% of games (1,000 simulated); Bracket 3 expects turn 6 or later.'
+      'Comes together before turn 7 in 22% of games (1,000 simulated); Bracket 3 expects turn 7 or later.'
     );
   });
 
@@ -19,13 +21,14 @@ describe('bracketSpeedLine', () => {
     expect(bracketSpeedLine(readSpeed(clock(0.3), 1)!)).toContain('Bracket 1 expects turn 9');
   });
 
-  it('says Bracket 5 sets no expectation and reads against turn 4', () => {
+  // E1153: Bracket 5 reads against Bracket 4's turn, now 5 (was 4).
+  it('says Bracket 5 sets no expectation and reads against turn 5', () => {
     const r = readSpeed(
       { runs: 1000, assembledBy: [0, 0, 0.05, 0.12, 0.3, 0.5, 0.6, 0.7, 0.8, 0.9] },
       5
     )!;
     expect(bracketSpeedLine(r)).toBe(
-      'Comes together before turn 4 in 12% of games (1,000 simulated); Bracket 5 sets no turn expectation.'
+      'Comes together before turn 5 in 30% of games (1,000 simulated); Bracket 5 sets no turn expectation.'
     );
   });
 

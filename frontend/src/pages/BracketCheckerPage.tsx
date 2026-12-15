@@ -50,15 +50,19 @@ type Load =
 const FAQ: ReadonlyArray<{ q: string; a: string }> = [
   {
     q: 'What are Commander Brackets?',
-    a: 'Five levels the Commander Rules Committee uses to describe how a deck plays: Exhibition, Core, Upgraded, Optimized and cEDH. They exist so a table can agree on a level before the game, not to rank decks.',
+    a: 'Five levels the Commander Format Panel uses to describe how a deck plays: Exhibition, Battlecruiser, Clash, High-Power and Unlimited. They exist so a table can agree on a level before the game, not to rank decks.',
   },
   {
     q: 'How is the bracket estimated?',
-    a: 'From the cards. Game Changers, mass land denial, extra turns, early combos and a pile of stax pieces each set a minimum bracket. If nothing sets one, fast mana, tutors, a low curve, interaction and combo engines add up to a power signal that can raise the estimate.',
+    a: 'From the cards. Game Changers, fast mana Game Changers, mass land denial, extra turns, two-card combos and a pile of stax pieces each set a minimum bracket. On top of that, mana acceleration, tutors, a low curve, interaction and combo engines add up to a power signal that can raise the estimate.',
+  },
+  {
+    q: 'What changed in December 2026?',
+    a: 'The Commander Brackets update of December 14, 2026 renamed the brackets and moved the lines between them. Brackets 1 to 3 allow no two-card combos. Bracket 4 allows up to six Game Changers, with at most three fast mana ones such as Mana Vault or Ancient Tomb. Mass land denial and a seventh Game Changer are Bracket 5. Two or more extra-turn cards are Bracket 4. A bracket you set on a deck before the update shows in the new numbers: an old Bracket 4 reads as Bracket 5.',
   },
   {
     q: 'What is a Game Changer?',
-    a: 'A card the Rules Committee names as a large jump in power. Brackets 1 and 2 play none, Bracket 3 plays up to three, and Brackets 4 and 5 have no limit. The list changes, so the date it was last checked is shown below.',
+    a: 'A card the Commander Format Panel names as a large jump in power. Brackets 1 and 2 play none, Bracket 3 plays up to three, Bracket 4 up to six, and Bracket 5 has no limit. The list changes, so the date it was last checked is shown below.',
   },
   {
     q: 'Is this the official bracket of my deck?',
@@ -329,7 +333,7 @@ export function BracketCheckerPage() {
                       <li key={r}>{r}</li>
                     ))}
                   {bracketReasons(estimation).length === 0 && (
-                    <li>Nothing in the list pushes it past Core.</li>
+                    <li>Nothing in the list pushes it past Bracket 2.</li>
                   )}
                 </ul>
                 {bracketBorderline(estimation) !== null && (

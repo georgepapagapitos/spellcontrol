@@ -114,7 +114,12 @@ describe('OnlineLobby — seat bracket carries the estimate (2026-09-24 ruling)'
       ts: 1000,
     });
     renderLobby(game, 'u0', vi.fn(), [
-      deck({ bracketOverride: 2, bracketEstimation: { bracket: 4 } as Deck['bracketEstimation'] }),
+      // E1153: stamped with today's scheme, so the estimate reads as 4.
+      deck({
+        bracketOverride: 2,
+        bracketScheme: '2026-12',
+        bracketEstimation: { bracket: 4, scheme: '2026-12' } as Deck['bracketEstimation'],
+      }),
     ]);
     expect(screen.getByText('Bracket 2 · est. 4')).toBeTruthy();
   });

@@ -184,17 +184,21 @@ describe('estimateForNames', () => {
       manaNeeded: null,
       popularity: 1,
       legalities: { commander: 'legal' },
-      cardCount: 2,
+      // E1153: any counted two-card combo floors at 4 on its own, so the line is
+      // three cards: alone it sets no floor; with the commander as one piece it
+      // comes together early (commander + two cards), Bracket 4.
+      cardCount: 3,
       bracket: 3,
       bracketTag: 'S',
       cards: [
         { oracleId: 'o2', cardName: 'Llanowar Elves', quantity: 1 },
         { oracleId: 'o1', cardName: 'Forest', quantity: 1 },
+        { oracleId: 'o5', cardName: 'Bala Ged Recovery', quantity: 1 },
       ],
     };
     const withCombo = { ...inputs(), loadCombos: async () => [combo] };
-    const names = ['Llanowar Elves', 'Forest'];
-    expect((await estimateForNames(names, withCombo)).bracket).toBe(3);
+    const names = ['Llanowar Elves', 'Forest', 'Bala Ged Recovery'];
+    expect((await estimateForNames(names, withCombo)).bracket).toBe(2);
     const est = await estimateForNames(names, { ...withCombo, commanderNames: ['Llanowar Elves'] });
     expect(est.bracket).toBe(4);
   });
@@ -315,7 +319,9 @@ describe('renderBracketCheck', () => {
   });
 
   it('states the scale, because the model has inverted it before', () => {
-    expect(renderBracketCheck(est(2), est(2), {})).toMatch(/1 Exhibition.*5 cEDH/);
+    expect(renderBracketCheck(est(2), est(2), {})).toContain(
+      'Bracket numbers rise with power: 1 Exhibition, 2 Battlecruiser, 3 Clash, 4 High-Power, 5 Unlimited.'
+    );
   });
 });
 

@@ -288,7 +288,8 @@ describe('useBuildTimeNudge — bracket signal', () => {
   it('fires once the deck has crossed the size floor (40% of the mainboard target)', () => {
     // 39 existing + the armed add = 40 cards on a 99-card target (>= 40%).
     const deck = deckWithCards(39, {
-      bracketEstimation: { bracket: 3, label: 'Bracket 3' } as never,
+      // E1153: stamped in today's scheme; an unstamped legacy 4 reads 5 now.
+      bracketEstimation: { bracket: 3, label: 'Bracket 3', scheme: '2026-12' } as never,
     });
     useDecksStore.setState({ decks: [deck] });
     const { result, rerender } = renderHook((p) => useBuildTimeNudge(p), {
@@ -299,7 +300,11 @@ describe('useBuildTimeNudge — bracket signal', () => {
       useDecksStore.getState().addCard('d1', sfCard('Game Changer'));
       useDecksStore
         .getState()
-        .updateDeck('d1', { bracketEstimation: { bracket: 4, label: 'Bracket 4' } as never }, true);
+        .updateDeck(
+          'd1',
+          { bracketEstimation: { bracket: 4, label: 'Bracket 4', scheme: '2026-12' } as never },
+          true
+        );
     });
     rerender(args({ deck: useDecksStore.getState().decks[0] }));
     expect(result.current.nudge).toEqual({

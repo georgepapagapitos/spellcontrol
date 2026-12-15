@@ -16,10 +16,10 @@ const OLD = LEGACY_BRACKET_SCHEME;
 const NEW = DECEMBER_2026_BRACKET_SCHEME;
 
 describe('BRACKET_SCHEME', () => {
-  // The map is dormant until the bracket names and rules move to the new
-  // scheme; that change flips this constant and this pin with it.
-  it('is still the legacy scheme', () => {
-    expect(BRACKET_SCHEME).toBe(OLD);
+  // Flipped with the December 2026 bracket names and rules (E1153 PR 2), so
+  // every legacy 4 now reads as 5.
+  it('is the December 2026 scheme', () => {
+    expect(BRACKET_SCHEME).toBe(NEW);
   });
 });
 
@@ -42,9 +42,10 @@ describe('normalizeStatedBracket', () => {
     }
   });
 
-  it('with BRACKET_SCHEME at legacy, nothing moves', () => {
-    expect(normalizeStatedBracket(4, undefined, BRACKET_SCHEME)).toBe(4);
-    expect(normalizeBracket(4, OLD, BRACKET_SCHEME)).toBe(4);
+  it('with BRACKET_SCHEME flipped, a legacy 4 reads as 5', () => {
+    expect(normalizeStatedBracket(4, undefined, BRACKET_SCHEME)).toBe(5);
+    expect(normalizeBracket(4, OLD, BRACKET_SCHEME)).toBe(5);
+    expect(normalizeBracket(4, NEW, BRACKET_SCHEME)).toBe(4);
   });
 
   it('under the December 2026 scheme, reads a legacy 4 or 5 as 5 and 1-3 unchanged', () => {
@@ -85,7 +86,7 @@ describe('legacyBracketMap', () => {
   it('is empty under the legacy scheme and moves 4 to 5 under December 2026', () => {
     expect(legacyBracketMap(OLD)).toEqual([]);
     expect(legacyBracketMap(NEW)).toEqual([[4, 5]]);
-    expect(legacyBracketMap(BRACKET_SCHEME)).toEqual([]);
+    expect(legacyBracketMap(BRACKET_SCHEME)).toEqual([[4, 5]]);
   });
 });
 

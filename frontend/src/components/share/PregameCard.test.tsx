@@ -37,9 +37,11 @@ const props = {
   url: 'https://spellcontrol.com/d/abc',
 };
 
+// E1153: Bracket 3 expects turn 7 under the December 2026 update (was 6), so
+// the 22% sits before turn 7 (index 6).
 const clock = {
   runs: 1000,
-  assembledBy: [0, 0, 0, 0, 0, 0.22, 0.5, 0.6, 0.7, 0.8],
+  assembledBy: [0, 0, 0, 0, 0, 0.1, 0.22, 0.6, 0.7, 0.8],
 };
 
 describe('PregameCard', () => {
@@ -56,9 +58,9 @@ describe('PregameCard', () => {
     expect(screen.getByRole('heading', { name: 'Before you sit down' })).toBeTruthy();
     expect(screen.getByText('Kinnan, Bonder Prodigy')).toBeTruthy();
     expect(screen.getByText('2')).toBeTruthy();
-    expect(screen.getByText('before turn 6: 22% of games')).toBeTruthy();
+    expect(screen.getByText('before turn 7: 22% of games')).toBeTruthy();
     expect(
-      screen.getByText(/Bracket 3 expects turn 6 or later\. From 1,000 simulated games/)
+      screen.getByText(/Bracket 3 expects turn 7 or later\. From 1,000 simulated games/)
     ).toBeTruthy();
   });
 

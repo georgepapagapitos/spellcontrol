@@ -1,4 +1,8 @@
-import { GAME_CHANGERS_AS_OF, HARDCODED_GAME_CHANGERS } from '@spellcontrol/deck-metrics';
+import {
+  bracketLabel,
+  GAME_CHANGERS_AS_OF,
+  HARDCODED_GAME_CHANGERS,
+} from '@spellcontrol/deck-metrics';
 import { escapeHtmlAttr as esc, ORIGIN, type ShareLandingMeta } from './shares/og';
 
 /**
@@ -14,7 +18,7 @@ export function bracketLandingMeta(): ShareLandingMeta {
   return {
     title: 'Commander bracket checker: paste a decklist, no sign-up',
     description:
-      'Paste a Commander decklist and see which bracket it reads as, with the Game Changers, combos and rules behind the estimate. Free, no account.',
+      'Paste a Commander decklist and see which bracket it reads as under the December 2026 brackets, with the Game Changers, combos and rules behind the estimate. Free, no account.',
     url: `${ORIGIN}${BRACKET_PATH}`,
     indexable: true,
     body: bracketLandingBody(),
@@ -35,7 +39,7 @@ export function bracketLandingBody(): string {
   return (
     `<main style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0">` +
     `<h1>Commander bracket checker</h1>` +
-    `<p>Paste a Commander decklist to see which of the five brackets it reads as, and the cards and rules behind the estimate. No account needed.</p>` +
+    `<p>Paste a Commander decklist to see which of the five brackets it reads as, and the cards and rules behind the estimate. Updated for the Commander Brackets update of December 14, 2026: ${[1, 2, 3, 4].map(bracketLabel).join(', ')} and ${bracketLabel(5)}. No account needed.</p>` +
     `<h2>Game Changers</h2>` +
     `<p>${names.length} cards. Last checked against the official list on ${esc(asOf)}.</p>` +
     `<ul>${names.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` +

@@ -160,6 +160,8 @@ describe('diffDeckBracket', () => {
   it('reads override-wins bracket + grade, undefined when never analyzed', () => {
     const a = makeDeck({
       bracketOverride: 4,
+      // E1153: stated in today's scheme; an unstamped (legacy) 4 reads 5 now.
+      bracketScheme: '2026-12',
       bracketEstimation: { bracket: 2 } as Deck['bracketEstimation'],
       deckGrade: { letter: 'A', headline: 'Strong' },
     });

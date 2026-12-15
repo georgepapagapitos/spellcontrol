@@ -780,8 +780,8 @@ function CompareBody({
                 <span className="info-tip-lead">Power brackets</span>
                 <ul className="info-tip-list">
                   <li>
-                    Brackets run <strong>1–5</strong> by power. Bracket 1 is casual, Bracket 5 is
-                    cEDH.
+                    Brackets run <strong>1–5</strong> by power. Bracket 1 is Exhibition, Bracket 5
+                    is Unlimited.
                   </li>
                   <li>
                     <strong>Bracket</strong> is what the owner says the deck plays at.{' '}

@@ -29,10 +29,12 @@ function hasText(re: RegExp): boolean {
   );
 }
 
+// E1153: the tier names in these pins follow the December 2026 update
+// (2 Battlecruiser, 3 Clash, 4 High-Power); bracketLabel is the one source.
 describe('PowerHero', () => {
   it('renders the bracket number and label on Auto, and nothing else about brackets', () => {
     renderHero();
-    expect(hasText(/^Bracket 3 · Upgraded$/)).toBe(true);
+    expect(hasText(/^Bracket 3 · Clash$/)).toBe(true);
     // DK-03: the hard floor belongs to the Bracket panel's breakdown alone.
     expect(hasText(/because:/)).toBe(false);
     expect(hasText(/Borderline/)).toBe(false);
@@ -41,18 +43,18 @@ describe('PowerHero', () => {
 
   it('reads one sentence when the stated bracket differs from the estimate', () => {
     renderHero({ bracketOverridden: true, bracketEstimate: 4 });
-    expect(
-      hasText(/^Set to Bracket 3 · Upgraded, but the list plays Bracket 4 · Optimized\.$/)
-    ).toBe(true);
+    expect(hasText(/^Set to Bracket 3 · Clash, but the list plays Bracket 4 · High-Power\.$/)).toBe(
+      true
+    );
     expect(screen.queryByText('manual')).toBeNull();
   });
 
   it('reads one sentence when the stated bracket matches the estimate', () => {
     renderHero({ bracketOverridden: true, bracketEstimate: 3 });
-    expect(hasText(/^Set to Bracket 3 · Upgraded, and the list plays there\.$/)).toBe(true);
+    expect(hasText(/^Set to Bracket 3 · Clash, and the list plays there\.$/)).toBe(true);
   });
 
-  it('does not call a Core estimate a mismatch for Exhibition', () => {
+  it('does not call a Bracket 2 estimate a mismatch for Exhibition', () => {
     renderHero({ bracket: 1, bracketOverridden: true, bracketEstimate: 2 });
     expect(hasText(/^Set to Bracket 1 · Exhibition, a theme-first build\.$/)).toBe(true);
   });
@@ -78,30 +80,30 @@ describe('PowerHero', () => {
 
   it('keeps a known bracket on screen while a re-estimate is pending', () => {
     renderHero({ bracketPending: true });
-    expect(hasText(/^Bracket 3 · Upgraded$/)).toBe(true);
+    expect(hasText(/^Bracket 3 · Clash$/)).toBe(true);
   });
 
   it('reads the bracket as a floor while combos are still being checked', () => {
     renderHero({ bracketMissesCombos: true, combosLoading: true });
-    expect(hasText(/^At least Bracket 3 · Upgraded$/)).toBe(true);
+    expect(hasText(/^At least Bracket 3 · Clash$/)).toBe(true);
     expect(screen.getByText('Still checking combos, so it may be higher.')).toBeTruthy();
   });
 
   it('combos landed but the estimate has not caught up: still a floor, not "unchecked"', () => {
     renderHero({ bracketMissesCombos: true, combosLoading: false });
-    expect(hasText(/^At least Bracket 3 · Upgraded$/)).toBe(true);
+    expect(hasText(/^At least Bracket 3 · Clash$/)).toBe(true);
     expect(screen.getByText('Still checking combos, so it may be higher.')).toBeTruthy();
   });
 
   it('a bracket that saw the combo check is not a floor while a re-check runs', () => {
     renderHero({ combosLoading: true });
-    expect(hasText(/^Bracket 3 · Upgraded$/)).toBe(true);
+    expect(hasText(/^Bracket 3 · Clash$/)).toBe(true);
   });
 
   it('reads the bracket as a floor when combos could not be checked', () => {
     const onRetryCombos = vi.fn();
     renderHero({ bracketMissesCombos: true, combosError: "Couldn't load combos.", onRetryCombos });
-    expect(hasText(/^At least Bracket 3 · Upgraded$/)).toBe(true);
+    expect(hasText(/^At least Bracket 3 · Clash$/)).toBe(true);
     expect(screen.getByText("Combos weren't checked, so it may be higher.")).toBeTruthy();
     // The combo line must not claim the deck has none.
     expect(hasText(/combos? in deck/)).toBe(false);
@@ -217,7 +219,7 @@ describe('PowerHero with a stated bracket and a floor estimate', () => {
       bracketMissesCombos: true,
     });
     expect(
-      hasText(/^Set to Bracket 3 · Upgraded, but the list plays at least Bracket 2 · Core\.$/)
+      hasText(/^Set to Bracket 3 · Clash, but the list plays at least Bracket 2 · Battlecruiser\.$/)
     ).toBe(true);
     expect(screen.getByText('Still checking combos, so it may be higher.')).toBeTruthy();
     // The owner's stated bracket is their word, never a floor.
@@ -231,15 +233,32 @@ describe('PowerHero with a stated bracket and a floor estimate', () => {
       bracketEstimate: 3,
       bracketMissesCombos: true,
     });
-    expect(hasText(/^Set to Bracket 3 · Upgraded, and the list plays at least there\.$/)).toBe(
-      true
-    );
+    expect(hasText(/^Set to Bracket 3 · Clash, and the list plays at least there\.$/)).toBe(true);
   });
 
   it('keeps the plain estimate line when combos were counted', () => {
     renderHero({ bracket: 3, bracketOverridden: true, bracketEstimate: 4 });
+    expect(hasText(/^Set to Bracket 3 · Clash, but the list plays Bracket 4 · High-Power\./)).toBe(
+      true
+    );
+  });
+});
+
+describe('PowerHero stated before the December 2026 update (E1153, ruling D10)', () => {
+  it('says why a legacy stated 4 now reads 5', () => {
+    renderHero({
+      bracket: 5,
+      bracketOverridden: true,
+      bracketEstimate: 4,
+      statedBeforeUpdate: true,
+    });
     expect(
-      hasText(/^Set to Bracket 3 · Upgraded, but the list plays Bracket 4 · Optimized\./)
+      hasText(/^Set before the December 2026 update\. Bracket 4 then is Bracket 5 now\.$/)
     ).toBe(true);
+  });
+
+  it('says nothing for a bracket stated under the current scheme', () => {
+    renderHero({ bracket: 5, bracketOverridden: true, bracketEstimate: 4 });
+    expect(hasText(/Set before the December 2026 update/)).toBe(false);
   });
 });

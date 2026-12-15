@@ -54,7 +54,11 @@ describe('effectiveBracket', () => {
     expect(
       effectiveBracket({ bracketOverride: null, bracketEstimation: { bracket: 2 } as never })
     ).toBe(2);
-    expect(effectiveBracket({ bracketEstimation: { bracket: 4 } as never })).toBe(4);
+    // E1153: a stamped estimate reads as itself; an unstamped old 4 reads as 5.
+    expect(
+      effectiveBracket({ bracketEstimation: { bracket: 4, scheme: '2026-12' } as never })
+    ).toBe(4);
+    expect(effectiveBracket({ bracketEstimation: { bracket: 4 } as never })).toBe(5);
   });
 
   it('is undefined when neither override nor estimate exists', () => {

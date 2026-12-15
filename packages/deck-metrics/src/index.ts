@@ -1,6 +1,7 @@
 export { checkRoleEvidence } from './roleEvidence';
 export { diffGameChangers, GAME_CHANGERS_AS_OF, type GameChangerDrift } from './gameChangersDrift';
 export * from './gameChangers';
+import { isPermanentFastManaGameChanger } from './gameChangers';
 export * from './bracketScheme';
 import type { BracketScheme } from './bracketScheme';
 export { isIncidentalRampByTags, isRampByTags } from './rampRole';
@@ -104,6 +105,11 @@ export interface BracketBreakdown {
   massLandDenialNames: string[];
   extraTurnCount: number;
   extraTurnNames: string[];
+  /** Game Changers that are also Permanent Fast Mana Game Changers (Dec 2026
+   *  update): any one floors at 4, four or more at 5. Optional: estimations
+   *  persisted before the update don't carry it. */
+  fastManaGameChangerCount?: number;
+  fastManaGameChangerNames?: string[];
   twoCardComboCount: number;
   multiCardComboCount: number;
   /** Pieces of the combos counted above, deduped, for the floor's card chips.
@@ -129,12 +135,13 @@ export interface BracketBreakdown {
 
 // ── Constants ──────────────────────────────────────────────────────────────
 
+/** The bracket names of the Commander Brackets Beta Update of 2026-12-14. */
 export const BRACKET_LABELS: Record<number, string> = {
   1: 'Exhibition',
-  2: 'Core',
-  3: 'Upgraded',
-  4: 'Optimized',
-  5: 'cEDH',
+  2: 'Battlecruiser',
+  3: 'Clash',
+  4: 'High-Power',
+  5: 'Unlimited',
 };
 
 /** Human label for a bracket number (1–5). Falls back to the number itself. */
@@ -187,7 +194,12 @@ export function createTagLookup(tags: Record<string, readonly string[]>): TagLoo
 }
 
 /**
- * Fast mana sources used as a power-density soft signal.
+ * Mana acceleration sources used as a power-density soft signal. The UI calls
+ * this "mana acceleration", not "fast mana": since the December 2026 update
+ * "fast mana" names the official Permanent Fast Mana Game Changers
+ * (`PERMANENT_FAST_MANA_GAME_CHANGERS`), a different and much shorter list
+ * that sets hard floors. This set includes rituals and Spirit Guides and only
+ * moves the soft score.
  *
  * Excludes Sol Ring: the RC and the wider community treat it as a
  * precon-staple exempt from "fast mana" — it appears in every precon
@@ -219,30 +231,25 @@ const FAST_MANA = new Set([
 ]);
 
 /**
- * Extra-turn floor kicks in at 3+ spells. Per RC guidance, one or two extra-turn
- * spells is fine in any bracket; 3+ implies a deliberate extra-turn sub-theme.
+ * Extra-turn floor: two or more extra-turn cards floor at Bracket 4.
  *
- * It floors at Bracket 3, NOT 4. A flat *count* of three one-shot extra-turn
- * spells can't distinguish genuine infinite *chaining* (a Bracket 4 behavior)
- * from a deck that just runs a few Time Walks as finishers (Bracket 3). The
- * truly degenerate case — an infinite-extra-turns engine — is a Spellbook combo
- * tagged R/S and is already caught by the two-card combo path below, so this
- * count-based signal only needs to catch the residual "lots of extra turns, no
- * detected infinite engine" case, which is a Bracket 3 power bump. Empirical
- * calibration (E48, 48 known-bracket decks) confirmed the only deck to trip this
- * floor was already Bracket 4+ via Game Changers, so softening 4→3 regressed
- * nothing while removing a latent false-Bracket-4 on casual extra-turn decks.
- *   - https://edhrec.com/articles/what-does-it-look-like-to-chain-extra-turns-in-commander
+ * The December 14, 2026 update sets Brackets 1-3 at "no intent to take
+ * multiple extra turns": a single Time Warp is fine, two are not, and neither
+ * is one Time Warp in a deck that can recur it. Bracket 4 allows extra turns
+ * outright. A count can't see recursion, so a lone extra-turn card never
+ * floors, whatever recursion the deck runs (a known gap, ruling D6; the Bracket
+ * panel says so).
+ *   - https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026
  */
-const EXTRA_TURN_FLOOR_THRESHOLD = 3;
-const EXTRA_TURN_FLOOR_BRACKET = 3;
+const EXTRA_TURN_FLOOR_THRESHOLD = 2;
+const EXTRA_TURN_FLOOR_BRACKET = 4;
 
 /**
  * Cards the upstream Scryfall `mass-land-denial` oracle tag mislabels — they are
  * not mass land denial, but the tag (108 cards) sweeps in a planeswalker, a
  * spot-land-destruction walker, an untap-lock walker, and a spell-tax artifact.
- * Because mass land denial is the single harshest floor (→ Bracket 4), one bad
- * tag turns a Bracket 2 precon into Bracket 4. Guard the known false positives here.
+ * Because mass land denial is the single harshest floor (→ Bracket 5), one bad
+ * tag turns a Bracket 2 precon into Bracket 5. Guard the known false positives here.
  *
  * Gideon, Champion of Justice and Whims of the Fates are deliberately NOT here
  * (ruling of 2026-09-23): Gideon's −15 exiles every land, and Whims can take a
@@ -333,15 +340,16 @@ const STAX_FLOOR_BRACKET_3_THRESHOLD = 3;
 const STAX_FLOOR_BRACKET_4_THRESHOLD = 5;
 
 /**
- * The estimator's default/minimum auto-assigned bracket: Core (2), not Exhibition (1).
- * See the rationale at the `floor` computation in `estimateBracket`. Bracket 1 is a
- * theme-build intent, never inferred from card power, so the estimator floors here.
+ * The estimator's default/minimum auto-assigned bracket: Battlecruiser (2), not
+ * Exhibition (1). See the rationale at the `floor` computation in
+ * `estimateBracket`. Bracket 1 is a theme-build intent, never inferred from card
+ * power, so the estimator floors here.
  */
-export const CORE_BASELINE = 2;
+export const BASELINE_BRACKET = 2;
 
-/** The bracket the hard floors force: the strongest one, or Core when none fire. */
+/** The bracket the hard floors force: the strongest one, or the baseline when none fire. */
 export function floorOf(hardFloors: readonly BracketFloor[]): number {
-  return hardFloors.length > 0 ? Math.max(...hardFloors.map((f) => f.bracket)) : CORE_BASELINE;
+  return hardFloors.length > 0 ? Math.max(...hardFloors.map((f) => f.bracket)) : BASELINE_BRACKET;
 }
 
 /**
@@ -363,17 +371,22 @@ export const SOFT_SCORE = {
   engineCap: 20,
   /** A deck below floor 4 moves up one bracket at this score. */
   bumpAt: 66,
-  /** A deck at floor 4 reads as cEDH at this score. */
-  cedhAt: 80,
-  /** How close the power signal has to sit to `bumpAt`/`cedhAt` (either side)
-   *  to call the deck borderline between its bracket and the neighboring
+  /** A deck at floor 4 reads as Bracket 5 (Unlimited) at this score: the
+   *  power route to 5 (ruling D5). Most of Bracket 5 is reached by contents
+   *  instead (seven Game Changers, four fast-mana Game Changers, land denial).
+   *  Refit 2026-12-15 on the relabeled corpus: every floor-4 deck labeled 4
+   *  scores 56 or less (precons 40 or less), the two floor-4 tournament lists
+   *  score 81 and 95, so 70 sits in the middle of that gap. It was 80 when 5
+   *  meant cEDH alone; old Optimized decks now belong at 5 too. */
+  unlimitedAt: 70,
+  /** How close the power signal has to sit to `bumpAt`/`unlimitedAt` (either
+   *  side) to call the deck borderline between its bracket and the neighboring
    *  one — see {@link bracketBorderline}. */
   borderlineWithin: 6,
   /** ...and runs at least this many Game Changers. The premier tutors and fast
-   *  mana cEDH is built on are mostly on the list: all 17 decks declared cEDH in
-   *  a 71-deck Archidekt corpus (2026-09-23) ran 5 or more, and a 2-Game-Changer
-   *  list with ten tutors was the one cEDH reading its owner called Bracket 4. */
-  cedhMinGameChangers: 4,
+   *  mana top-end decks are built on are mostly on the list: all 17 decks
+   *  declared cEDH in a 71-deck Archidekt corpus (2026-09-23) ran 5 or more. */
+  unlimitedMinGameChangers: 4,
 } as const;
 
 /** The soft-score components computable from the breakdown alone
@@ -463,6 +476,10 @@ export function bracketSource(est: BracketEstimation): 'contents' | 'power' | 'b
  * and it rests on Spellbook's Ruthless rating alone (`BracketFloor.ruthlessCombos`).
  * Without it the deck would read Bracket 3: its other floors are 3 or lower.
  * The Bracket panel argues this call both ways, and `bracketBorderline` reads 3/4.
+ *
+ * Only an estimate persisted before the December 2026 update carries it: since
+ * then every counted two-card combo floors at 4 whatever its rating, so the
+ * estimator no longer sets `ruthlessCombos`.
  */
 export function ratingOnlyComboFloor(est: BracketEstimation): BracketFloor | null {
   const atFour = est.hardFloors.filter((f) => f.bracket >= 4);
@@ -472,15 +489,17 @@ export function ratingOnlyComboFloor(est: BracketEstimation): BracketFloor | nul
 /**
  * The neighboring bracket when the estimate could reasonably read one
  * bracket over — else `null`. A Bracket 4 that rests on Spellbook's rating
- * alone (`ratingOnlyComboFloor`) is borderline 3. Otherwise only the soft
- * power signal can make a deck borderline:
+ * alone (`ratingOnlyComboFloor`, only on an estimate persisted before the
+ * December 2026 update) is borderline 3. Otherwise only the soft power signal
+ * can make a deck borderline:
  *   - floor < 4: `bumpAt` (66) is the threshold, either side. Below it, the
  *     neighbor is the bump target (`floor + 1`, capped at 4); at/above it
  *     (already bumped), the neighbor is the floor itself.
- *   - floor >= 4: `cedhAt` (80) applies only when the deck also clears
- *     `cedhMinGameChangers` — without enough Game Changers cEDH isn't reachable
- *     at any score, so there's no borderline to report. Below the threshold
- *     the neighbor is 5; at/above it (already cEDH) the neighbor is 4.
+ *   - floor 4: `unlimitedAt` applies only when the deck also clears
+ *     `unlimitedMinGameChangers` — without enough Game Changers the power
+ *     route to 5 isn't reachable at any score, so there's no borderline to
+ *     report. Below the threshold the neighbor is 5; at/above it the neighbor is 4.
+ *   - floor 5: the contents set it, so no score moves it.
  */
 export function bracketBorderline(est: BracketEstimation): number | null {
   if (est.bracket === 4 && ratingOnlyComboFloor(est)) return 3;
@@ -493,10 +512,11 @@ export function bracketBorderline(est: BracketEstimation): number | null {
     const bumped = Math.min(floor + 1, 4);
     return softScore >= SOFT_SCORE.bumpAt ? floor : bumped;
   }
+  if (floor >= 5) return null;
 
-  if (est.breakdown.gameChangerCount < SOFT_SCORE.cedhMinGameChangers) return null;
-  if (Math.abs(softScore - SOFT_SCORE.cedhAt) > within) return null;
-  return softScore >= SOFT_SCORE.cedhAt ? 4 : 5;
+  if (est.breakdown.gameChangerCount < SOFT_SCORE.unlimitedMinGameChangers) return null;
+  if (Math.abs(softScore - SOFT_SCORE.unlimitedAt) > within) return null;
+  return softScore >= SOFT_SCORE.unlimitedAt ? 4 : 5;
 }
 
 /**
@@ -558,6 +578,9 @@ export function isTutor(name: string, tags: TagLookup): boolean {
  * signal:
  *   - https://scrollvault.net/tools/commander-bracket/
  *
+ * The December 14, 2026 update sets no tutor rule either; it only adds
+ * Entomb, Demonic Consultation and Tainted Pact to the Game Changers.
+ *
  * We follow ScrollVault here — tutors contribute to the soft score but
  * don't trigger any hard floor. The strict-RC interpretation can be
  * obtained by passing roleCounts that don't have a tutor signal, since
@@ -583,38 +606,30 @@ function accelerationScore(fastMana: string[], tutors: string[]): number {
 }
 
 /**
- * Combo *redundancy* escalates a deck to B4 the same way raw speed does. The
- * acceleration model gauges "can I assemble a combo early?" via fast mana + tutors,
- * but it misses that many *interchangeable* combos are themselves a consistency
- * engine: with this many two-card infinites a deck reliably draws into one without
- * needing tutors (the classic case is an Elfball deck whose mana dorks ARE the
- * combo — no "fast mana" by the Sol-Ring definition, yet it combos off routinely).
+ * Combo *redundancy* escalates a deck's multi-card lines to B4 the same way raw
+ * speed does. The acceleration model gauges "can I assemble a combo early?" via
+ * fast mana + tutors, but it misses that many *interchangeable* combos are
+ * themselves a consistency engine: with this many lines a deck reliably draws
+ * into one without needing tutors.
  *
- * Threshold 4 is calibrated against the E48 48-deck reference set: every deck with
- * 4+ complete two-card combos was Bracket 4–5 there, and no Bracket 1–3 deck reached
- * 4 (the most combo-dense B3, the "20 Ways to Win" precon, has 3). So 4+ cleanly
- * separates "combo deck" from "deck with an incidental combo or two."
+ * Threshold 4 was calibrated against the E48 48-deck reference set for two-card
+ * combos. Since the December 2026 update every two-card combo floors at 4 on
+ * its own, so this only weighs three-card-or-larger lines, at
+ * MULTI_CARD_COMBO_WEIGHT each (eight independent lines).
  */
 const COMBO_REDUNDANCY_THRESHOLD = 4;
 
 /**
  * Multi-card (3+) completed combos need one more live piece to assemble than
- * a 2-card combo, so they count toward the same floor/redundancy math above
- * at half value — 2 completed multi-card lines ≈ 1 two-card line. Previously
+ * a 2-card combo, so they count toward the redundancy math above at half value. Previously
  * `multiCardComboCount` was computed and returned in `breakdown` but never
  * read by any floor or soft-score logic (E97): a deck could hold several
  * complete 3+-card infinite combos (each individually disclosed elsewhere in
  * the report) while the bracket estimate stayed as if none existed.
  *
- * Calibrated against real E94 panel decks: a lone multi-card combo (weight
- * 0.5, below the >=1 floor gate) still doesn't move the bracket — an
- * isolated 3+-card value line shouldn't blow a casual deck into B4. But a
- * deck with several complete multi-card lines (e.g. a "Magistrate's Scepter
- * + Contagion Engine + <any of 4 proliferate/counter pieces>" cluster — 6
- * complete lines in one panel deck) now clears the redundancy threshold the
- * same way 4+ two-card combos do, correctly escalating a deck that was
- * otherwise stuck reporting a lower bracket while its own combo panel
- * disclosed multiple complete infinite lines.
+ * A lone multi-card line sets no floor (ruling D3): an isolated 3+-card value
+ * line shouldn't lift a casual deck. Two independent lines floor at 3, and
+ * evidence of early assembly at 4.
  */
 const MULTI_CARD_COMBO_WEIGHT = 0.5;
 
@@ -625,9 +640,11 @@ const MULTI_CARD_COMBO_WEIGHT = 0.5;
  * precon-level finisher, e.g. The World Tree + Maskwood Nexus). These never set
  * a floor.
  *
- * The RC's text limits "intentional two-card infinite combos" (none in Brackets
- * 1-2, none early in Bracket 3), not only combos that end the game, and leaves
- * each combo's call to classification. Spellbook's per-combo tag IS that call,
+ * The December 2026 update bars two-card combos in Brackets 1-3 by intent
+ * ("you intended for those combos to happen"), without saying "infinite" or
+ * "wins", and leaves each combo's call to classification. These two tags stay
+ * exempt by ruling D2 (2026-12-14): a Sol Ring + Hullbreaker Horror loop is not
+ * what the ban targets, and counting one would now floor a precon at 4. Spellbook's per-combo tag IS that call,
  * so the floor follows the tag rather than re-deciding from produces[]: an
  * S-tagged loop that only draws cards still floors, and a two-card infinite-mana
  * combo does too. Measured 2026-09-24 (E382): overriding the tag from produces[]
@@ -688,17 +705,19 @@ function isCommanderCombo(combo: DetectedCombo, commanders: ReadonlySet<string>)
 
 /**
  * Does this combo floor the deck at Bracket 4 by itself, whatever else the deck
- * runs? True for a two-card combo Spellbook rates Ruthless and for a commander
- * combo. (A deck can also reach the B4 combo floor through tutors, fast mana or
- * redundancy; that depends on the whole list, so it isn't a property of one
- * combo.) Bracket Fit breaks these first when the target is Bracket 3.
+ * runs? True for every counted two-card combo (the December 2026 update bars
+ * two-card combos in Brackets 1-3, whatever Spellbook rates them) and for a
+ * commander combo. (A deck can also reach the B4 combo floor through several
+ * three-card lines plus tutors, mana acceleration or redundancy; that depends
+ * on the whole list, so it isn't a property of one combo.) Bracket Fit breaks
+ * these first when the target is Bracket 3 or lower.
  */
 export function floorsAtFourAlone(
   combo: DetectedCombo,
   commanderNames: readonly string[] = []
 ): boolean {
   if (!countsTowardComboFloor(combo)) return false;
-  if (combo.cardCount <= 2 && combo.bracketTag === 'R') return true;
+  if (combo.cardCount <= 2) return true;
   return isCommanderCombo(combo, new Set(commanderNames));
 }
 
@@ -716,6 +735,7 @@ export function estimateBracket(
   // ── 1. Count signals ──
 
   const gameChangers: string[] = [];
+  const fastManaGameChangers: string[] = [];
   const massLandDenial: string[] = [];
   const extraTurns: string[] = [];
   const fastMana: string[] = [];
@@ -729,7 +749,10 @@ export function estimateBracket(
 
   // Each distinct card once: a name listed twice is still one Game Changer.
   for (const name of new Set(allCardNames)) {
-    if (isGameChangerCard(name, gameChangerNames)) gameChangers.push(name);
+    if (isGameChangerCard(name, gameChangerNames)) {
+      gameChangers.push(name);
+      if (isPermanentFastManaGameChanger(name)) fastManaGameChangers.push(name);
+    }
     if (isMassLandDenialFloor(name, tags)) massLandDenial.push(name);
     if (tags.isExtraTurn(name)) extraTurns.push(name);
     if (FAST_MANA.has(name)) fastMana.push(name);
@@ -763,17 +786,14 @@ export function estimateBracket(
     else multiCardComboCount++;
   }
 
-  const comboWeight = (c: DetectedCombo) => (c.cardCount <= 2 ? 1 : MULTI_CARD_COMBO_WEIGHT);
   const commanders = new Set(commanderNames);
-  const commanderCombos = counted.filter((c) => isCommanderCombo(c, commanders));
-
-  // See MULTI_CARD_COMBO_WEIGHT: multi-card completed combos count toward the
-  // same gate/redundancy thresholds as two-card combos, at half value. A lone
-  // multi-card combo (0.5) stays below the >=1 gate; two-card-only decks are
-  // unaffected (multiCardComboCount contributes 0). A commander combo clears the
-  // gate on its own, even at three cards.
-  const effectiveComboCount = twoCardComboCount + multiCardComboCount * MULTI_CARD_COMBO_WEIGHT;
-  const comboFloorFires = effectiveComboCount >= 1 || commanderCombos.length > 0;
+  const multiCard = counted.filter((c) => c.cardCount > 2);
+  const commanderCombos = multiCard.filter((c) => isCommanderCombo(c, commanders));
+  // Independent three-card-or-larger lines (lines through one card count once).
+  // One sets no floor; two or more do (ruling D3, 2026-12-14).
+  const multiCardLines = independentLines(multiCard, () => 1, commanders);
+  const comboFloorFires =
+    twoCardComboCount > 0 || commanderCombos.length > 0 || multiCardLines >= 2;
 
   // A complete combo raises the floor or adds power, never neither. A lone
   // three-card combo that wins sits under the floor gate, so it counts as an
@@ -794,12 +814,21 @@ export function estimateBracket(
 
   const hardFloors: BracketFloor[] = [];
 
-  if (gameChangers.length >= 4) {
+  // Game Changers (December 14, 2026 update): Brackets 1-2 allow none,
+  // Bracket 3 up to three, Bracket 4 up to six, Bracket 5 any number.
+  if (gameChangers.length >= 7) {
+    hardFloors.push({
+      bracket: 5,
+      reason: `${gameChangers.length} Game Changer cards`,
+      detail:
+        'These cards take over a game on their own. Bracket 4 allows up to six, so seven or more is Bracket 5.',
+    });
+  } else if (gameChangers.length >= 4) {
     hardFloors.push({
       bracket: 4,
       reason: `${gameChangers.length} Game Changer cards`,
       detail:
-        'These cards take over a game on their own. Four or more puts the deck at high power.',
+        'These cards take over a game on their own. Bracket 3 allows up to three and Bracket 4 up to six.',
     });
   } else if (gameChangers.length > 0) {
     hardFloors.push({
@@ -807,92 +836,85 @@ export function estimateBracket(
       reason: `${gameChangers.length} Game Changer card${gameChangers.length > 1 ? 's' : ''}`,
       detail:
         gameChangers.length > 1
-          ? 'These cards can take over a game on their own. Most casual tables expect to see a few.'
-          : 'This card can take over a game on its own. Most casual tables expect to see a few.',
+          ? 'These cards can take over a game on their own. Bracket 3 allows up to three.'
+          : 'This card can take over a game on its own. Bracket 3 allows up to three.',
+    });
+  }
+
+  // Permanent Fast Mana Game Changers: none through Bracket 3, at most three of
+  // Bracket 4's six. A separate floor so the reason names the cards.
+  if (fastManaGameChangers.length >= 4) {
+    hardFloors.push({
+      bracket: 5,
+      reason: `${fastManaGameChangers.length} fast mana Game Changers (${fastManaGameChangers.join(', ')})`,
+      detail:
+        'Permanents that speed up your mana, such as Mana Vault and Chrome Mox. Bracket 4 allows up to three, so four or more is Bracket 5.',
+    });
+  } else if (fastManaGameChangers.length > 0) {
+    hardFloors.push({
+      bracket: 4,
+      reason: `${fastManaGameChangers.length === 1 ? 'A fast mana Game Changer' : `${fastManaGameChangers.length} fast mana Game Changers`} (${fastManaGameChangers.join(', ')})`,
+      detail:
+        'Permanents that speed up your mana, such as Mana Vault and Chrome Mox. Bracket 3 allows none, and Bracket 4 up to three.',
     });
   }
 
   if (massLandDenial.length > 0) {
     hardFloors.push({
-      bracket: 4,
+      bracket: 5,
       reason: `Mass land denial (${massLandDenial.join(', ')})`,
       detail:
-        'Destroying or locking every land stops opponents from playing at all. Few effects in Commander hit harder.',
+        'Destroying or locking every land stops opponents from playing at all. Brackets 1 to 4 allow none of it, so only Bracket 5 does.',
     });
   }
 
-  if (comboFloorFires) {
-    // Deck-relative speed: can the deck assemble a 2-card combo before ~turn 6?
-    // R/S bracketTag = Spellbook's signal that the combo is near-guaranteed early.
-    // High acceleration (fastMana + tutors) escalates the same combo to B4.
-    const accel = accelerationScore(fastMana, tutors);
-    // Only 'R' (Ruthless) — Spellbook's tag for genuinely fast / infinite-turns
-    // combos — auto-escalates to B4. 'S' (Spicy) is the casual↔competitive bridge:
-    // it covers slow, fragile two-creature combos (e.g. Lightning Runner +
-    // Aetherwind Basker, Exquisite Blood + Sanguine Bond) that sit at Bracket 3,
-    // and treating 'S' as a fast-combo signal over-rated casual decks to Bracket 4
-    // (E48 calibration: living-energy/creative-energy/goth-girl). cEDH decks still
-    // reach B4 via 'R' tags or high acceleration, so dropping 'S' here regressed no
-    // high-power deck in the 48-deck reference set.
-    const hasReliableTag = counted.some((c) => c.cardCount <= 2 && c.bracketTag === 'R');
-    // Redundancy is its own form of speed: many interchangeable combos assemble
-    // reliably without tutors/fast mana. Lines through one bottleneck count once.
-    const independentComboCount = independentLines(counted, comboWeight, commanders);
-    const isComboDense = independentComboCount >= COMBO_REDUNDANCY_THRESHOLD;
-    const usesCommander = commanderCombos.length > 0;
-    const isEarlyAssembly = accel >= 4 || hasReliableTag || isComboDense || usesCommander;
-
-    // Byte-identical to the pre-E97 text when there are no multi-card combos;
-    // names both counts once multi-card lines contribute. Never prints a
-    // "0 two-card + N multi-card" prefix — mirrors BracketBreakdown.tsx's
-    // comboFloorNote, which already special-cases twoCardComboCount === 0.
+  if (twoCardComboCount > 0) {
+    // Brackets 1-3 allow no two-card combos (December 14, 2026 update; the
+    // October 2025 late-game carve-out for Bracket 3 is gone), whatever
+    // Spellbook rates them. Spellbook's Exhibition/Core loops are exempt
+    // upstream (LOW_POWER_COMBO_TAGS, ruling D2).
     const comboLabel =
       multiCardComboCount === 0
         ? `${twoCardComboCount} two-card combo${twoCardComboCount === 1 ? '' : 's'}`
-        : twoCardComboCount === 0
-          ? `${multiCardComboCount} multi-card combo${multiCardComboCount === 1 ? '' : 's'}`
-          : `${twoCardComboCount} two-card + ${multiCardComboCount} multi-card combo${
-              twoCardComboCount + multiCardComboCount === 1 ? '' : 's'
-            }`;
+        : `${twoCardComboCount} two-card + ${multiCardComboCount} multi-card combo${
+            twoCardComboCount + multiCardComboCount === 1 ? '' : 's'
+          }`;
+    hardFloors.push({
+      bracket: 4,
+      reason: comboLabel,
+      detail: 'Brackets 1 to 3 allow no two-card combos. Bracket 4 is the first that does.',
+    });
+  } else if (comboFloorFires) {
+    // Three-card-or-larger lines (ruling D3; the update is silent on them). A
+    // lone line sets no floor. Two or more independent lines floor at 3, and
+    // evidence they come together early floors at 4: the commander as a piece
+    // (always available, so the deck only has to draw the rest), heavy
+    // acceleration (fast mana + tutors, ScrollVault's model), or enough
+    // redundant lines that one turns up without tutoring.
+    const accel = accelerationScore(fastMana, tutors);
+    const independentComboCount = independentLines(
+      multiCard,
+      () => MULTI_CARD_COMBO_WEIGHT,
+      commanders
+    );
+    const isComboDense = independentComboCount >= COMBO_REDUNDANCY_THRESHOLD;
+    const usesCommander = commanderCombos.length > 0;
+    const comboLabel = `${multiCardComboCount} multi-card combo${multiCardComboCount === 1 ? '' : 's'}`;
 
-    // Spellbook's rating is the only reason to call it early: nothing in the
-    // list speeds the combo up. The floor stays 4 (the rating is the RC's
-    // per-combo classification, E382), but it names the combo it rests on
-    // instead of claiming a speed the list doesn't show.
-    const byRatingOnly = hasReliableTag && accel < 4 && !isComboDense && !usesCommander;
-
-    if (byRatingOnly) {
-      const ruthlessCombos = counted
-        .filter((c) => c.cardCount <= 2 && c.bracketTag === 'R')
-        .map((c) => c.cards);
-      const others = ruthlessCombos.length - 1;
-      hardFloors.push({
-        bracket: 4,
-        reason: `Commander Spellbook rates the ${ruthlessCombos[0].join(' + ')} combo Ruthless${
-          others > 0 ? ` (and ${others} more)` : ''
-        }`,
-        detail:
-          'Ruthless is its rating for combos that belong at Bracket 4 and up. Bracket 3 allows two-card combos only when they come together late, and with few tutors or fast mana this list may not bring them together early.',
-        ruthlessCombos,
-      });
-    } else if (isEarlyAssembly) {
-      // When redundancy (not raw speed) is what tips it, say so — the deck may have
-      // zero "fast mana" yet still be a combo deck, and "fast combos" would mislead.
-      const byRedundancyOnly = isComboDense && accel < 4 && !hasReliableTag && !usesCommander;
-      const byCommanderOnly = usesCommander && accel < 4 && !hasReliableTag && !isComboDense;
-      // Name the evidence, not a verdict: "fires before opponents can respond"
-      // overclaimed for a deck that merely runs six tutors.
+    if (accel >= 4 || isComboDense || usesCommander) {
+      const byRedundancyOnly = isComboDense && accel < 4 && !usesCommander;
+      const byCommanderOnly = usesCommander && accel < 4 && !isComboDense;
+      // Name the evidence, not a verdict.
       const evidence: string[] = [];
-      if (hasReliableTag) evidence.push('Commander Spellbook rates a combo here Ruthless');
       if (usesCommander) {
         evidence.push('your commander is a combo piece, so the deck only has to draw the rest');
       }
       if (accel >= 4) {
         if (tutors.length > 0) evidence.push(plural(tutors.length, 'tutor'));
-        if (fastMana.length > 0) evidence.push(plural(fastMana.length, 'fast mana source'));
+        if (fastMana.length > 0) evidence.push(plural(fastMana.length, 'mana accelerant'));
       }
       if (isComboDense) {
-        evidence.push(`${Math.floor(independentComboCount)} independent combo lines`);
+        evidence.push(`${Math.floor(multiCardLines)} independent combo lines`);
       }
       hardFloors.push({
         bracket: 4,
@@ -900,32 +922,27 @@ export function estimateBracket(
           ? `${comboLabel} (highly redundant)`
           : byCommanderOnly
             ? `${comboLabel} with your commander`
-            : multiCardComboCount > 0
-              ? `${comboLabel} (fast assembly)`
-              : `${twoCardComboCount} fast two-card combo${twoCardComboCount === 1 ? '' : 's'}`,
-        detail: `Early assembly is likely: ${evidence.join(', ')}. Bracket 3 allows two-card combos only when they come together late.`,
+            : `${comboLabel} (fast assembly)`,
+        detail: `Early assembly is likely: ${evidence.join(', ')}. That plays like Bracket 4, where combos are allowed outright.`,
       });
     } else {
       hardFloors.push({
         bracket: 3,
         reason: comboLabel,
         detail:
-          'Bracket 2 allows no intentional infinite combos. Nothing here speeds up the assembly, so it reads as a late-game combo, which Bracket 3 allows.',
+          'Several separate three-card combo lines make a combo plan. Nothing here speeds up the assembly, so it reads as Bracket 3.',
       });
     }
   }
 
   if (extraTurns.length >= EXTRA_TURN_FLOOR_THRESHOLD) {
-    // Per RC: 1–2 extra-turn spells is fine in any bracket. 3+ implies a deliberate
-    // extra-turn sub-theme — a Bracket 3 power bump. True infinite-turn *chaining*
-    // (Bracket 4) is a Spellbook combo caught by the two-card combo path above; a
-    // flat count can't prove chaining, so this floors at 3, not 4 (see
-    // EXTRA_TURN_FLOOR_BRACKET).
+    // Brackets 1-3: "no intent to take multiple extra turns" (see
+    // EXTRA_TURN_FLOOR_THRESHOLD).
     hardFloors.push({
       bracket: EXTRA_TURN_FLOOR_BRACKET,
       reason: `${extraTurns.length} extra turn spells`,
       detail:
-        'Several extra-turn spells signal a deliberate extra-turns sub-theme, which bumps the power level.',
+        "Brackets 1 to 3 allow one extra turn, not a plan to take several, so two or more extra-turn cards read as Bracket 4. One extra-turn card the deck can recur counts too, and the estimate doesn't check for recursion yet.",
     });
   }
 
@@ -944,13 +961,13 @@ export function estimateBracket(
     });
   }
 
-  // Default floor is Core (2), NOT Exhibition (1). Per the official RC Commander
-  // Brackets system, Bracket 2 "Core" is the baseline for the vast majority of
-  // homebrewed/precon-level decks ("the average current preconstructed deck is at
-  // a Core level"), while Bracket 1 "Exhibition" is a deliberate theme-over-winning
-  // build that card content alone cannot detect. So a deck with no power signals is
-  // Core, not Exhibition — the estimator never auto-assigns Bracket 1. (Exhibition
-  // is reachable only as a user-declared intent, e.g. a manual bracket override.)
+  // Default floor is Battlecruiser (2), NOT Exhibition (1). Bracket 2 is the
+  // baseline for the vast majority of homebrewed/precon-level decks, while
+  // Bracket 1 "Exhibition" is a deliberate theme-over-winning build that card
+  // content alone cannot detect. So a deck with no power signals is Bracket 2,
+  // not Exhibition: the estimator never auto-assigns Bracket 1. (Exhibition is
+  // reachable only as a user-declared intent, e.g. a manual bracket override.)
+  //   - https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026
   //   - https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-february-9-2026
   //   - https://edhrec.com/articles/adapting-your-decks-to-core-bracket-2
   const floor = floorOf(hardFloors);
@@ -991,9 +1008,9 @@ export function estimateBracket(
   let bracket: number = floor;
 
   if (
-    floor >= 4 &&
-    softScore >= SOFT_SCORE.cedhAt &&
-    gameChangers.length >= SOFT_SCORE.cedhMinGameChangers
+    floor === 4 &&
+    softScore >= SOFT_SCORE.unlimitedAt &&
+    gameChangers.length >= SOFT_SCORE.unlimitedMinGameChangers
   ) {
     bracket = 5;
   } else if (floor < 4 && softScore >= SOFT_SCORE.bumpAt) {
@@ -1014,6 +1031,8 @@ export function estimateBracket(
       massLandDenialNames: massLandDenial,
       extraTurnCount: extraTurns.length,
       extraTurnNames: extraTurns,
+      fastManaGameChangerCount: fastManaGameChangers.length,
+      fastManaGameChangerNames: fastManaGameChangers,
       twoCardComboCount,
       multiCardComboCount,
       comboPieceNames: [...new Set(counted.flatMap((c) => c.cards))],
@@ -1048,5 +1067,6 @@ export * from './scryfall-images.js';
 /**
  * Bumped whenever the estimator's rules or weights change, so a bracket
  * feedback label (E418) names the version that made the estimate it judges.
+ * 2: the December 14, 2026 bracket scheme (new names, floors and Bracket 5).
  */
-export const BRACKET_ESTIMATOR_VERSION = 1;
+export const BRACKET_ESTIMATOR_VERSION = 2;

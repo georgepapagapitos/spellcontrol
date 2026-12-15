@@ -286,7 +286,12 @@ describe('the target bracket the rank reads (E540)', () => {
   });
   it('is the stated bracket first, then the one built for, else all', () => {
     expect(coachTargetBracket({ generationContext: built(4), bracketOverride: 2 })).toBe(2);
-    expect(coachTargetBracket({ generationContext: built(4) })).toBe(4);
+    // E1153: an unstamped build target is legacy, and a legacy 4 reads 5 now
+    // that the scheme flipped; one stamped in today's scheme reads as built.
+    expect(coachTargetBracket({ generationContext: built(4) })).toBe(5);
+    expect(
+      coachTargetBracket({ generationContext: { ...built(4), bracketScheme: '2026-12' } })
+    ).toBe(4);
     expect(coachTargetBracket({ generationContext: null })).toBe('all');
   });
 });

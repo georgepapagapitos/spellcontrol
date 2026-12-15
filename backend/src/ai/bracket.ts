@@ -209,6 +209,6 @@ export function renderBracketCheck(
     `${what ? `${what.charAt(0).toUpperCase()}${what.slice(1)}` : 'This change'} ${moved}.`,
     `Before: bracket ${before.bracket}, floors: ${floorSummary(before)}.`,
     `After:  bracket ${after.bracket}, floors: ${floorSummary(after)}.`,
-    'Bracket numbers rise with power: 1 Exhibition, 2 Core, 3 Upgraded, 4 Optimized, 5 cEDH.',
+    `Bracket numbers rise with power: ${[1, 2, 3, 4, 5].map((b) => `${b} ${bracketLabel(b)}`).join(', ')}.`,
   ].join('\n');
 }

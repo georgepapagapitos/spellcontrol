@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { HARDCODED_GAME_CHANGERS, SOFT_SCORE } from '../index';
 import { agreement, baselines, createBench, type Corpus } from './benchmark';
-import { reportScrollVault, reportSet, runCorpus } from './report';
+import { atMostFourAgreement, reportScrollVault, reportSet, runCorpus } from './report';
 import type { ClockSignals } from './report';
 
 const fixtures = (name: string) => new URL(`../../calibration/fixtures/${name}`, import.meta.url);
@@ -37,6 +37,7 @@ describe('bracket methodology page', () => {
   it('prints the corpus size and build date', () => {
     expect(text).toContain(`${corpus.decks.length} labeled decks`);
     expect(text).toContain(`built ${String(corpus.meta.built)}`);
+    expect(text).toContain(`relabeled ${String(corpus.meta.relabeled)}`);
   });
 
   it('prints each set size and match count from the corpus', () => {
@@ -63,10 +64,10 @@ describe('bracket methodology page', () => {
     for (const c of a.perLabel) {
       expect(text, `B${c.label}`).toContain(`${c.exact} of ${c.n}`);
     }
-    const b3 = a.perLabel.find((c) => c.label === 3)!;
-    expect(text).toContain(
-      `${pct(b3.rate)}; Wilson 95% interval ${pct(b3.wilson.low)} to ${pct(b3.wilson.high)}`
-    );
+    // ScrollVault's 3s were read under the October 2025 scheme, so they only
+    // count as "Bracket 4 or below" (ruling D7).
+    const threes = atMostFourAgreement(rows, (r) => r.deck.scrollvault?.bracket);
+    expect(text).toContain(`${threes.atMostFour} of ${threes.n} it rated Bracket 3`);
     const misses = a.n - a.exact;
     expect(text).toContain(
       `The ${['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'][misses]} ScrollVault misses`
@@ -75,8 +76,8 @@ describe('bracket methodology page', () => {
 
   it('prints the cited constants', () => {
     expect(text).toContain(`score of ${SOFT_SCORE.bumpAt} or more`);
-    expect(text).toContain(`score of ${SOFT_SCORE.cedhAt} or more`);
-    expect(text).toContain(`The ${SOFT_SCORE.bumpAt} and ${SOFT_SCORE.cedhAt} cutoffs`);
+    expect(text).toContain(`score of ${SOFT_SCORE.unlimitedAt} or more`);
+    expect(text).toContain(`The ${SOFT_SCORE.bumpAt} and ${SOFT_SCORE.unlimitedAt} cutoffs`);
     const modeled = Object.values(clocks).filter((c) => c.clock).length;
     expect(text).toContain(`${modeled} of the ${corpus.decks.length} test decks`);
     const maxPrecon = Math.max(

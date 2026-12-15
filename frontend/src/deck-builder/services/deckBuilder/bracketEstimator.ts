@@ -35,6 +35,7 @@ export {
   isStaxPiece,
   isGameChangerCard,
   isFastMana,
+  isPermanentFastManaGameChanger,
   countsTowardComboFloor,
   floorsAtFourAlone,
   floorOf,

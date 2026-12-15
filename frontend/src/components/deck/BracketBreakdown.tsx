@@ -1,5 +1,5 @@
 import './BracketBreakdown.css';
-import { useMemo, type JSX, type ReactNode } from 'react';
+import { useMemo, useState, type JSX, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { InfoTip } from '@/components/overlays/InfoTip';
 import { SegmentedControl } from '../shared/form';
@@ -15,7 +15,14 @@ import {
   softScorePoints,
   SOFT_SCORE,
 } from '@/deck-builder/services/deckBuilder/bracketEstimator';
-import { readSpeed, type ClockSignal } from '@spellcontrol/deck-metrics';
+import {
+  BRACKET_SCHEME,
+  DECEMBER_2026_BRACKET_SCHEME,
+  readSpeed,
+  TURN_EXPECTATIONS,
+  type ClockSignal,
+} from '@spellcontrol/deck-metrics';
+import { safeLocalStorage } from '@/lib/util/safe-local-storage';
 import { formatBracketLabel } from '@/lib/deck-analysis/format-bracket-label';
 import { bracketSpeedLine, SPEED_MILESTONES } from '@/lib/deck-analysis/bracket-speed-line';
 import type { SpeedPath } from '@/lib/mana-sim/speed-path';
@@ -48,12 +55,55 @@ const {
   enginePer: ENGINE_PER,
   engineCap: ENGINE_CAP,
   bumpAt: ELEVATE_BUMP_THRESHOLD,
-  cedhAt: ELEVATE_CEDH_THRESHOLD,
-  cedhMinGameChangers: CEDH_MIN_GAME_CHANGERS,
+  unlimitedAt: ELEVATE_UNLIMITED_THRESHOLD,
+  unlimitedMinGameChangers: UNLIMITED_MIN_GAME_CHANGERS,
 } = SOFT_SCORE;
 
 /** The static page that says how the estimate is made and how it was checked. */
 const BRACKET_METHOD_HREF = '/guides/bracket-estimator.html';
+
+/** Set once the owner has read the December 2026 notice (ruling D10). */
+export const BRACKET_UPDATE_SEEN_KEY = 'spellcontrol-bracket-update-2026-12-seen';
+
+/**
+ * The one-time note that the brackets changed under the reader's feet: a deck
+ * that read 4 last week can read 5 today with no card changed. Shown until
+ * dismissed, once per device, and only while the app runs the new scheme.
+ */
+function BracketUpdateNotice(): JSX.Element | null {
+  const [seen, setSeen] = useState(
+    () =>
+      BRACKET_SCHEME !== DECEMBER_2026_BRACKET_SCHEME ||
+      safeLocalStorage.getItem(BRACKET_UPDATE_SEEN_KEY) === '1'
+  );
+  if (seen) return null;
+  return (
+    <div className="bracket-update-notice" role="note" aria-label="Bracket update">
+      <p className="bracket-update-notice-text">
+        <strong>The brackets changed on December 14, 2026.</strong> Bracket 4 is now High-Power,
+        with up to six Game Changers, and what was Bracket 4 reads as Bracket 5 · Unlimited.
+        Estimates use the new rules.
+      </p>
+      <div className="bracket-update-notice-actions">
+        {/* The checker page holds the FAQ this points at, so no link there. */}
+        {typeof window !== 'undefined' && window.location.pathname !== '/bracket' && (
+          <a className="text-link" href="/bracket">
+            What changed
+          </a>
+        )}
+        <Button
+          variant="link"
+          onClick={() => {
+            void safeLocalStorage.setItem(BRACKET_UPDATE_SEEN_KEY, '1');
+            setSeen(true);
+          }}
+        >
+          Got it
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 const HARD_FLOOR_TIP =
   'A hard floor is the lowest bracket this deck can be. Cut the cards that set it to go lower.';
@@ -67,8 +117,9 @@ const SOFT_SCORE_TIP: ReactNode = (
     </p>
     <ul className="info-tip-list">
       <li>
-        <strong>Fast mana</strong>: rocks and rituals that make more mana than they cost. Sol Ring
-        is exempt. 8 pts each, max 40.
+        <strong>Mana acceleration</strong>: rocks and rituals that make more mana than they cost.
+        Sol Ring is exempt. 8 pts each, max 40. Not the same list as the fast mana Game Changers,
+        which set a floor.
       </li>
       <li>
         <strong>Tutors</strong>: cards that search your library for anything. 5 pts each, max 25.
@@ -94,8 +145,9 @@ const SPEED_TIP: ReactNode = (
       mulligans to a keepable seven, and counts the games where it is in place before each turn.
     </p>
     <p>
-      Wizards&apos; October 2025 update expects games to last at least 9 turns at Bracket 1, 8 at
-      Bracket 2, 6 at Bracket 3 and 4 at Bracket 4. Bracket 5 has no minimum.
+      Wizards&apos; December 2026 update expects around {TURN_EXPECTATIONS[1]} turns of setup at
+      Bracket 1, {TURN_EXPECTATIONS[2]} at Bracket 2, {TURN_EXPECTATIONS[3]} at Bracket 3 and{' '}
+      {TURN_EXPECTATIONS[4]} at Bracket 4. Bracket 5 has no minimum.
     </p>
     <p>A deck with no win path to time, such as a pure combat deck, shows nothing here.</p>
   </>
@@ -200,6 +252,7 @@ function CardArtTiles({
 /** Which contributing card names a given hard floor should surface. */
 function floorChips(reason: string, breakdown: BracketEstimation['breakdown']): string[] {
   const r = reason.toLowerCase();
+  if (r.includes('fast mana game changer')) return breakdown.fastManaGameChangerNames ?? [];
   if (r.includes('game changer')) return breakdown.gameChangerNames;
   if (r.includes('land denial')) return breakdown.massLandDenialNames;
   if (r.includes('extra turn')) return breakdown.extraTurnNames;
@@ -399,8 +452,8 @@ function judgmentFor(
           // who sees it in the list would read "no fast mana" as a mistake.
           why: `The list has ${counted(breakdown.tutorCount, 'tutor', 'no tutors')} and ${counted(
             breakdown.fastManaCount,
-            'fast mana card',
-            'no fast mana'
+            'mana accelerant',
+            'no mana acceleration'
           )}${hasSolRing ? ' besides Sol Ring' : ''}, too few to call the combo fast.${
             earlyShare == null
               ? ''
@@ -424,7 +477,7 @@ function judgmentFor(
   const floor = floorOf(hardFloors);
   const hi = Math.max(bracket, neighbour);
   const lo = Math.min(bracket, neighbour);
-  const at = floor >= 4 ? SOFT_SCORE.cedhAt : SOFT_SCORE.bumpAt;
+  const at = floor >= 4 ? SOFT_SCORE.unlimitedAt : SOFT_SCORE.bumpAt;
   const gap = Math.abs(softScore - at);
   const where =
     gap === 0
@@ -438,7 +491,7 @@ function judgmentFor(
         bracket: lo,
         why:
           lo >= 4
-            ? 'Bracket 4 is the floor the rules set. cEDH is a call on power alone.'
+            ? 'Bracket 4 is the floor the rules set. Nothing in the list is past what Bracket 4 allows, so Bracket 5 is a call on power alone.'
             : `Nothing in the list sets a Bracket ${hi} floor.`,
       },
     ],
@@ -479,7 +532,7 @@ export function BracketBreakdown({
 }): JSX.Element {
   const { breakdown, hardFloors, softScore, bracket } = estimation;
 
-  // Core (2) when nothing fires: the estimator never infers Exhibition.
+  // Bracket 2 when nothing fires: the estimator never infers Exhibition.
   const floor = floorOf(hardFloors);
 
   // A Bracket 4 that rests on Spellbook's rating alone is a judgment call, not
@@ -550,23 +603,25 @@ export function BracketBreakdown({
     Math.min(INTERACTION_CAP, softScore - fastManaPts - tutorPts - lowCurvePts - pts.engines)
   );
 
-  const elevatedToCedh = floor >= 4 && softScore >= ELEVATE_CEDH_THRESHOLD && bracket === 5;
+  const elevatedToUnlimited =
+    floor === 4 && softScore >= ELEVATE_UNLIMITED_THRESHOLD && bracket === 5;
   const elevatedByBump = floor < 4 && softScore >= ELEVATE_BUMP_THRESHOLD && bracket > floor;
 
   // Distance to the next threshold the power signal can still cross. The
-  // estimator only elevates two ways (bracketEstimator.ts): floor ≥ 4 reaches
-  // cEDH at 80, floor < 4 bumps one bracket at 66. Once a deck has crossed its
-  // applicable threshold there's no further score-driven move, so this is null
-  // — the "elevated" notes below already say what happened.
-  // cEDH also needs the Game Changers; points alone can't get a deck there.
-  const cedhNeedsGameChangers =
-    floor >= 4 && bracket < 5 && breakdown.gameChangerCount < CEDH_MIN_GAME_CHANGERS;
+  // estimator only elevates two ways (bracketEstimator.ts): floor 4 reaches
+  // Bracket 5 at `unlimitedAt`, floor < 4 bumps one bracket at 66. Once a deck
+  // has crossed its applicable threshold there's no further score-driven move,
+  // so this is null — the "elevated" notes below already say what happened.
+  // The power route to 5 also needs the Game Changers; points alone can't get
+  // a deck there. A floor of 5 is set by contents, so no score moves it.
+  const unlimitedNeedsGameChangers =
+    floor === 4 && bracket < 5 && breakdown.gameChangerCount < UNLIMITED_MIN_GAME_CHANGERS;
   const nextThreshold: { need: number; at: number; target: string } | null =
     floor >= 4
-      ? bracket < 5 && !cedhNeedsGameChangers
+      ? floor === 4 && bracket < 5 && !unlimitedNeedsGameChangers
         ? {
-            need: ELEVATE_CEDH_THRESHOLD - softScore,
-            at: ELEVATE_CEDH_THRESHOLD,
+            need: ELEVATE_UNLIMITED_THRESHOLD - softScore,
+            at: ELEVATE_UNLIMITED_THRESHOLD,
             target: formatBracketLabel(5),
           }
         : null
@@ -593,6 +648,7 @@ export function BracketBreakdown({
 
   return (
     <section className="bracket-breakdown" aria-label="Bracket breakdown">
+      <BracketUpdateNotice />
       {/* ── 1. Settled ── what the rules fix: deterministic floors. A deck
           that could still read higher says "at least". */}
       <div className="bracket-breakdown-section">
@@ -665,6 +721,13 @@ export function BracketBreakdown({
             </p>
           )
         )}
+        {breakdown.extraTurnCount === 1 && (
+          // Ruling D6: a count can't see recursion, so say what the rule asks.
+          <p className="bracket-breakdown-footnote">
+            One extra-turn card sets no floor. If the deck can recur it, the rules count it as a
+            plan to take several, which is Bracket 4. The estimate doesn't check for recursion.
+          </p>
+        )}
       </div>
 
       {judgment && (
@@ -708,10 +771,10 @@ export function BracketBreakdown({
             move this to <span className="bracket-breakdown-target">{nextThreshold.target}</span>.
           </p>
         )}
-        {cedhNeedsGameChangers && (
+        {unlimitedNeedsGameChangers && (
           <p className="bracket-breakdown-summary-note bracket-breakdown-distance">
-            {bracketLabel(5)} also needs at least {CEDH_MIN_GAME_CHANGERS} Game Changers; this deck
-            runs {breakdown.gameChangerCount}.
+            Reaching {bracketLabel(5)} on power also needs at least {UNLIMITED_MIN_GAME_CHANGERS}{' '}
+            Game Changers; this deck runs {breakdown.gameChangerCount}.
           </p>
         )}
       </div>
@@ -737,13 +800,13 @@ export function BracketBreakdown({
             </span>
           </div>
           <SoftScoreRow
-            label="Fast mana"
+            label="Mana acceleration"
             value={fastManaPts}
             max={FAST_MANA_CAP}
             detail={
               breakdown.fastManaCount > 0
                 ? `${breakdown.fastManaCount} source${breakdown.fastManaCount === 1 ? '' : 's'} × ${FAST_MANA_PER} pts`
-                : 'No fast mana sources'
+                : 'No mana acceleration'
             }
             chips={breakdown.fastManaNames}
             deckCardsByName={deckCardsByName}
@@ -805,9 +868,9 @@ export function BracketBreakdown({
             Floor Bracket <strong>{floor}</strong> + power signal <strong>{softScore}/100</strong> →{' '}
             {formatBracketLabel(bracket)}
           </p>
-          {elevatedToCedh && (
+          {elevatedToUnlimited && (
             <p className="bracket-breakdown-summary-note">
-              Power signal ≥ {ELEVATE_CEDH_THRESHOLD} with floor ≥ 4 elevated this to{' '}
+              Power signal ≥ {ELEVATE_UNLIMITED_THRESHOLD} with floor 4 elevated this to{' '}
               {bracketLabel(5)}.
             </p>
           )}

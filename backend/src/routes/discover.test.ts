@@ -459,7 +459,8 @@ describe('GET /api/discover/decks', () => {
     // estimate in a list).
     const { slug } = await publishDeck({
       bracketOverride: 2,
-      bracketEstimation: { bracket: 4 },
+      // E1153: stamped with today's scheme, so the 4 reads as 4 (unstamped is legacy, 5).
+      bracketEstimation: { bracket: 4, scheme: '2026-12' },
     });
     const res = await request(app).get('/api/discover/decks').query({ pageSize: 48 });
     expect(res.status).toBe(200);

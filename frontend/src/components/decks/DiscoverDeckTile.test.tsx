@@ -289,7 +289,8 @@ describe('DiscoverDeckTile — bracket badge carries the estimate (2026-09-24 ru
     useCardThumbMock.mockReturnValue(undefined);
     const { container } = renderTile({ bracket: 3, estimatedBracket: null });
 
-    expect(container.querySelector('.deck-bracket-badge')?.textContent).toBe('B3 · Upgraded');
+    // E1153: renamed tiers (December 2026).
+    expect(container.querySelector('.deck-bracket-badge')?.textContent).toBe('B3 · Clash');
     expect(container.querySelector('.decks-index-card-meta')?.textContent).not.toContain('est.');
   });
 

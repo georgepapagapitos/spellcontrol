@@ -505,7 +505,8 @@ describe('completeness at a target bracket', () => {
     await openByCoverage();
     await screen.findAllByText(/You own 1 of its 3 staples/);
     fireEvent.click(screen.getByRole('button', { name: /^Bracket/ }));
-    fireEvent.click(await screen.findByRole('option', { name: '2 · Core' }));
+    // E1153 name
+    fireEvent.click(await screen.findByRole('option', { name: '2 · Battlecruiser' }));
     await waitFor(() =>
       expect(fetchCommanderData).toHaveBeenCalledWith(expect.any(String), undefined, 2)
     );

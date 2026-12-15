@@ -34,6 +34,20 @@ export function statedBracket(
 }
 
 /**
+ * True when the owner set the deck's bracket before the scheme in use and
+ * reading it in `current` moved the number (an old 4 that now reads 5), so the
+ * surface can say why the deck shows a bracket its owner never picked (E1153,
+ * ruling D10).
+ */
+export function statedBeforeUpdate(
+  deck: Pick<Deck, 'bracketOverride' | 'bracketScheme'>,
+  current: BracketScheme = BRACKET_SCHEME
+): boolean {
+  const raw = deck.bracketOverride;
+  return raw != null && statedBracket(deck, current) !== raw;
+}
+
+/**
  * The bracket to show for a deck everywhere it surfaces: the user's manual
  * override when set, otherwise the live auto estimate. Returns undefined when
  * neither exists (no override and the estimate hasn't been computed yet).

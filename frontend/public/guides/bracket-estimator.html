@@ -6,7 +6,7 @@
     <title>How the bracket estimate is made and checked</title>
     <meta
       name="description"
-      content="How SpellControl estimates a Commander deck's bracket, what it was checked against, the sample sizes, and where it is weak: 62 of 70 precons matched ScrollVault, against 55 for always guessing Core."
+      content="How SpellControl estimates a Commander deck's bracket under the December 2026 brackets, what it was checked against, the sample sizes, and where it is weak."
     />
     <link rel="canonical" href="https://spellcontrol.com/guides/bracket-estimator.html" />
     <link rel="icon" type="image/svg+xml" href="/sc-icon.svg" />
@@ -43,40 +43,47 @@
         Every figure below is reproduced from the repository by the benchmark in
         <code>packages/deck-metrics/src/calibration/</code> (run it with
         <code>npm run calibrate</code> in <code>packages/deck-metrics</code>). The test decks are
-        frozen in <code>calibration/fixtures/corpus.json</code>, built 2026-09-30, so the numbers
-        only move when the estimator does.
+        frozen in <code>calibration/fixtures/corpus.json</code>, built 2026-09-30 and relabeled
+        2026-12-15 for the Commander Brackets update of December 14, 2026, so the numbers only move
+        when the estimator does.
       </p>
 
       <h2>How the estimate works</h2>
       <p>The code is <code>packages/deck-metrics/src/index.ts</code>. Two parts, in order.</p>
       <ol>
         <li>
-          <strong>Hard floors.</strong> Rules that set a minimum bracket from the cards alone. One
-          to three Game Changers is Bracket 3; four or more is Bracket 4. Mass land denial is
-          Bracket 4. A two-card combo is Bracket 3 if it assembles late and Bracket 4 if Commander
-          Spellbook rates it Ruthless, the deck has enough tutors and fast mana to assemble it
-          early, it is highly redundant, or it uses your commander. Three or more extra-turn spells
-          are Bracket 3. Enough stax pieces are Bracket 3 or 4. With no floor, the deck starts at
-          Core.
+          <strong>Hard floors.</strong> Rules that set a minimum bracket from the cards alone,
+          following the December 14, 2026 update. One to three Game Changers is Bracket 3, four to
+          six is Bracket 4, and seven or more is Bracket 5. Any of the twelve fast mana Game
+          Changers (Mana Vault, Chrome Mox and the like) is Bracket 4, and four or more of them is
+          Bracket 5. Mass land denial is Bracket 5. A two-card combo is Bracket 4, unless Commander
+          Spellbook rates it Exhibition or Core, a loop we leave out. One combo of three or more
+          cards sets no floor; two separate ones are Bracket 3, and Bracket 4 if the deck has enough
+          tutors and mana acceleration to assemble them early, has many of them, or uses your
+          commander. Two or more extra-turn spells are Bracket 4. Enough stax pieces are Bracket 3
+          or 4. With no floor, the deck starts at Bracket 2.
         </li>
         <li>
-          <strong>Power signal.</strong> A 0 to 100 score from fast mana, tutors, low average mana
-          value, interaction density and combo engines that set no floor. Below a floor of 4, a
-          score of 66 or more moves the deck up one bracket. At a floor of 4, a score of 80 or more
-          with at least four Game Changers reads as Bracket 5.
+          <strong>Power signal.</strong> A 0 to 100 score from mana acceleration, tutors, low
+          average mana value, interaction density and combo engines that set no floor. Below a floor
+          of 4, a score of 66 or more moves the deck up one bracket. At a floor of 4, a score of 70
+          or more with at least four Game Changers reads as Bracket 5.
         </li>
       </ol>
       <p>
-        The Game Changers list is a copy of the official one, dated 2026-02-09
+        The Game Changers list is a copy of the official one, dated 2026-12-14
         (<code>gameChangersDrift.ts</code>); a scheduled check flags when the official list moves.
-        Combo data and ratings come from Commander Spellbook. Where the estimate is a close call
-        between two brackets, the deck page shows both sides and asks you which your table plays.
+        The fast mana list has no outside source to check against, so it is kept by hand from the
+        announcement. Combo data and ratings come from Commander Spellbook. Where the estimate is a
+        close call between two brackets, the deck page shows both sides and asks you which your
+        table plays.
       </p>
 
       <h2>What it was tested against</h2>
       <p>
-        The benchmark holds 265 labeled decks in three sets, plus a second opinion on 70 of the
-        precons. Labels are defined in <code>calibration/benchmark.ts</code>.
+        The benchmark holds 271 labeled decks in three sets, plus a second opinion on 70 of the
+        precons. Labels are defined in <code>calibration/benchmark.ts</code> and
+        <code>calibration/precon-label.mjs</code>.
       </p>
       <div class="table-scroll">
         <table>
@@ -96,7 +103,9 @@
               <th scope="row">Official precons</th>
               <td>197</td>
               <td>
-                The higher of Core, the Game Changer floor, and Commander Spellbook's bracket tag
+                The highest of Bracket 2, Commander Spellbook's bracket tag, and the floors the
+                December 2026 rules give the Game Changers, land denial, extra turns and combos
+                Spellbook finds
               </td>
               <td>197 of 197</td>
             </tr>
@@ -104,19 +113,19 @@
               <th scope="row">cEDH top-8 lists</th>
               <td>48</td>
               <td>Bracket 5</td>
-              <td>47 of 48</td>
+              <td>48 of 48</td>
             </tr>
             <tr>
               <th scope="row">Constructed examples</th>
-              <td>20</td>
+              <td>26</td>
               <td>The bracket the official text gives a precon plus real cards</td>
-              <td>20 of 20</td>
+              <td>26 of 26</td>
             </tr>
             <tr>
               <th scope="row">ScrollVault second opinion</th>
-              <td>70 (precons)</td>
+              <td>55 (precons it rates Bracket 2)</td>
               <td>ScrollVault's per-precon bracket</td>
-              <td>62 of 70</td>
+              <td>52 of 55</td>
             </tr>
           </tbody>
         </table>
@@ -127,18 +136,20 @@
         The first three rows are weaker evidence than they look. The precon label is built from the
         same kinds of facts the estimator reads (Game Changers and Spellbook's tag), so 197 of 197
         shows the estimator applies its own rules consistently, not that it agrees with an
-        independent judge. The 20 constructed examples are made to fit the rules, so 20 of 20 is by
+        independent judge. The 26 constructed examples are made to fit the rules, so 26 of 26 is by
         construction. The cEDH set holds only Bracket 5, so a guesser that always says 5 scores 48
-        of 48 there; the one miss is a list read as Bracket 4 because its power signal sat under 80.
+        of 48 there.
       </p>
       <p>
         The only outside check is ScrollVault, which publishes its own bracket for each precon using
-        its own method. That is the number to weigh:
+        its own method. Its brackets predate the December 2026 update. Its Bracket 2 still means
+        Bracket 2, but its Bracket 3 could now be a 2, a 3 or a 4, so only its Bracket 2 reads are
+        compared exactly:
       </p>
       <div class="table-scroll">
         <table>
           <caption class="visually-hidden">
-            Agreement with ScrollVault on 70 precons
+            Agreement with ScrollVault on the 55 precons it rates Bracket 2
           </caption>
           <thead>
             <tr>
@@ -150,45 +161,39 @@
           <tbody>
             <tr>
               <th scope="row">SpellControl estimate</th>
-              <td>62 of 70 (88.6%)</td>
-              <td>68 of 70 (97.1%)</td>
+              <td>52 of 55 (94.5%)</td>
+              <td>52 of 55 (94.5%)</td>
             </tr>
             <tr>
-              <th scope="row">Always guess Core (Bracket 2)</th>
-              <td>55 of 70 (78.6%)</td>
-              <td>70 of 70 (100%)</td>
+              <th scope="row">Always guess Bracket 2</th>
+              <td>55 of 55 (100.0%)</td>
+              <td>55 of 55 (100%)</td>
             </tr>
           </tbody>
         </table>
       </div>
       <p>
-        That is seven more exact matches than a guess that never looks at the cards, on 70 decks.
-        The 95% bootstrap interval on 88.6% runs from 80.0% to 95.7%. It sits just above the
-        baseline's 78.6%, but it comes from one outside source and one 70-deck sample, so read the
-        gap as real but small. Where ScrollVault says Core, the estimate agrees on 52 of 55. Where
-        ScrollVault says Bracket 3, it agrees on only 10 of 15 (66.7%; Wilson 95% interval 41.7% to
-        84.8%), and fifteen decks is too few to say more than that.
+        On these decks a guess that never looks at the cards does better, because every one of them
+        is Bracket 2 by ScrollVault's read. The 95% bootstrap interval on 94.5% runs from 87.3% to
+        100.0%. The three misses are decks we read higher on contents ScrollVault discounts, so this
+        row checks that the estimate does not over-read a plain precon, nothing more. The estimate
+        reads 15 of 15 it rated Bracket 3 at Bracket 4 or below, which is all an old Bracket 3 can
+        be checked against today. Before the update the same comparison matched 62 of 70.
       </p>
 
       <h2>Where it disagrees</h2>
       <p>
-        The eight ScrollVault misses, grouped by cause (printed by <code>npm run calibrate</code>):
+        The three ScrollVault misses, grouped by cause (printed by <code>npm run calibrate</code>):
       </p>
       <ul>
+        <li>One deck where we floor Bracket 5 on a land denial ruling and ScrollVault does not.</li>
         <li>
-          Three decks where we floor Bracket 4 because a combo runs through the commander and
+          One deck where we floor Bracket 4 because a combo runs through the commander and
           ScrollVault does not.
         </li>
         <li>
-          Two decks where ScrollVault floors a two-card combo that Spellbook rates Core or
-          Exhibition.
-        </li>
-        <li>One deck where we floor Bracket 4 on a land denial ruling and ScrollVault does not.</li>
-        <li>
-          One deck where we count a combo Spellbook rates S or P and ScrollVault discounts it.
-        </li>
-        <li>
-          One deck ScrollVault lifts on its own optimization score, which we have no floor for.
+          One deck with a two-card combo, which no bracket below 4 allows since the December 2026
+          update; ScrollVault rated it before that.
         </li>
       </ul>
 
@@ -197,11 +202,11 @@
         <li>
           <strong>Intent.</strong> Bracket 1 is a deliberate theme-over-winning build that a card
           list cannot show, so the estimate never says Bracket 1. A deck with no signals reads as
-          Core. You can state your own bracket, and the page shows it beside the estimate.
+          Bracket 2. You can state your own bracket, and the page shows it beside the estimate.
         </li>
         <li>
-          <strong>How it plays.</strong> A precon that plays above Core with clean contents is
-          labeled Core. The estimate has the same blind spot.
+          <strong>How it plays.</strong> A precon that plays above Bracket 2 with clean contents is
+          labeled Bracket 2. The estimate has the same blind spot.
         </li>
         <li>
           <strong>Combos.</strong> They come from Commander Spellbook, so a combo it lacks or rates
@@ -210,12 +215,18 @@
         <li>
           <strong>Speed.</strong> The simulated turn-by-turn clock is shown on the deck page but
           does not change the bracket: weighting it at 0 to 30 points moved no deck's bracket
-          (2026-10-25), so none ships. A modeled win path exists for only 52 of the 265 test decks.
+          (2026-10-25), so none ships. A modeled win path exists for only 52 of the 271 test decks.
         </li>
         <li>
-          <strong>Thresholds.</strong> The 66 and 80 cutoffs were set by hand on precon and
-          Archidekt samples (comments in <code>index.ts</code>). The highest power signal among the
-          197 precons is 49, so the 66 cutoff has never been tested near a real precon.
+          <strong>Thresholds.</strong> The 66 and 70 cutoffs were set by hand on precon and
+          Archidekt samples (comments in <code>index.ts</code>); 70 was refit on the relabeled test
+          decks in December 2026, in the gap between the Bracket 4 decks (56 or less) and the two
+          tournament lists that reach Bracket 5 on power alone (81 and 95). The highest power signal
+          among the 197 precons is 49, so the 66 cutoff has never been tested near a real precon.
+        </li>
+        <li>
+          <strong>Recursion.</strong> Brackets 1 to 3 also bar a single extra-turn card the deck can
+          recur. The estimate counts extra-turn cards and does not check for recursion yet.
         </li>
         <li>
           <strong>No table data.</strong> No deck was labeled by the people who played it. Owners

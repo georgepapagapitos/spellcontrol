@@ -38,17 +38,18 @@ describe('BracketVerdictStrip', () => {
     expect(screen.getByText(/Coach tab's Bracket lane to bring it up/)).toBeTruthy();
   });
 
-  it('Bracket 1 at the Core floor reads as Exhibition, not "above"', () => {
+  // E1153: Bracket 2 is no longer called Core; the copy names the number.
+  it('Bracket 1 at the Bracket 2 floor reads as Exhibition, not "above"', () => {
     render(<BracketVerdictStrip bracket={1} estimate={2} />);
     expect(screen.getByText('Exhibition')).toBeTruthy();
     expect(screen.queryByText('Plays above')).toBeNull();
-    expect(screen.getByText(/estimate at Core or higher/)).toBeTruthy();
+    expect(screen.getByText(/estimate at Bracket 2 or higher/)).toBeTruthy();
   });
 
-  it('Bracket 1 with an estimate of 3+ reads as "Plays above" toward the Core floor', () => {
+  it('Bracket 1 with an estimate of 3+ reads as "Plays above" toward the Bracket 2 floor', () => {
     render(<BracketVerdictStrip bracket={1} estimate={4} />);
     expect(screen.getByText('Plays above')).toBeTruthy();
-    expect(screen.getByText(/cuts toward the Core floor/)).toBeTruthy();
+    expect(screen.getByText(/cuts toward the Bracket 2 floor/)).toBeTruthy();
   });
 });
 
@@ -74,7 +75,7 @@ describe('BracketVerdictStrip with a floor estimate', () => {
     expect(screen.getByText('Plays above')).toBeTruthy();
   });
 
-  it('holds the Bracket 1 verdict too: a Core floor may still play above Exhibition', () => {
+  it('holds the Bracket 1 verdict too: a Bracket 2 floor may still play above Exhibition', () => {
     render(<BracketVerdictStrip bracket={1} estimate={2} estimateIsFloor />);
     expect(screen.getByText('Unconfirmed')).toBeTruthy();
   });

@@ -198,7 +198,8 @@ describe('refreshDeckPublications — upserts', () => {
     await upsertDeck(
       userId,
       'deck-1',
-      baseDeckData({ bracketOverride: 3, bracketEstimation: { bracket: 4 } }),
+      // E1153: stamped with today's scheme, so the 4 reads as 4 (unstamped is legacy, 5).
+      baseDeckData({ bracketOverride: 3, bracketEstimation: { bracket: 4, scheme: '2026-12' } }),
       5
     );
     await seedPublication(userId, 'deck-1', { slug: 'frozen-slug', deckRev: 1 });

@@ -337,6 +337,8 @@ describe('GET /api/public/users/:username', () => {
   it('surfaces the resolved bracket (override beats estimation) through the reused deck-summary mapping', async () => {
     await publishDeck('pub-profile-bracket', 'deck-bracket-1', {
       bracketOverride: 4,
+      // E1153: stamped with today's scheme, so the 4 reads as 4 (unstamped is legacy, 5).
+      bracketScheme: '2026-12',
       bracketEstimation: { bracket: 2 },
     });
     const res = await request(app).get('/api/public/users/pub-profile-bracket');

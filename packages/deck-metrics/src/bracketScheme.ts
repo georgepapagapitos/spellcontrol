@@ -12,9 +12,9 @@
  * tab pushes the old value straight back. Every place a bracket is written
  * stamps the scheme it was written under; a value without a stamp is legacy.
  *
- * The map stays dormant while {@link BRACKET_SCHEME} is the legacy scheme. The
- * change that moves the bracket names and rules to the new scheme flips it,
- * and from then on every legacy 4 reads as 5.
+ * {@link BRACKET_SCHEME} is the December 2026 scheme, the one the bracket
+ * names and rules follow, so every legacy 4 reads as 5. (It shipped dormant,
+ * at the legacy scheme, and flipped with the new names and rules.)
  */
 
 /** `2025-10`: the scheme of the October 2025 update (4 Optimized, 5 cEDH).
@@ -28,7 +28,7 @@ export const DECEMBER_2026_BRACKET_SCHEME: BracketScheme = '2026-12';
  * The scheme the app's bracket names and rules follow today, and the stamp
  * every newly written bracket carries.
  */
-export const BRACKET_SCHEME: BracketScheme = LEGACY_BRACKET_SCHEME;
+export const BRACKET_SCHEME: BracketScheme = DECEMBER_2026_BRACKET_SCHEME;
 
 /*
  * Every reader below takes `current` explicitly, with no default. A default of

@@ -169,13 +169,15 @@ describe('DeckLibrary tile', () => {
     const { container } = renderLibrary([
       deck({ id: 'a', name: 'Auto', bracket: 4, estimatedBracket: 4 }),
     ]);
-    expect(container.querySelector('.deck-bracket-badge')?.textContent).toBe('B4 · Optimized');
+    // E1153: renamed tiers (December 2026).
+    expect(container.querySelector('.deck-bracket-badge')?.textContent).toBe('B4 · High-Power');
   });
 
   it('leads the bracket badge with its number, so a bracket sort shows its key', () => {
     const { container } = renderLibrary([deck({ id: 'a', name: 'Mid', bracket: 3 })]);
-    expect(container.querySelector('.deck-bracket-badge')?.textContent).toBe('B3 · Upgraded');
-    expect(screen.getByRole('link').getAttribute('aria-label')).toContain('Bracket 3 · Upgraded');
+    // E1153: renamed tiers (December 2026).
+    expect(container.querySelector('.deck-bracket-badge')?.textContent).toBe('B3 · Clash');
+    expect(screen.getByRole('link').getAttribute('aria-label')).toContain('Bracket 3 · Clash');
   });
 });
 
