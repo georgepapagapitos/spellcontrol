@@ -43,7 +43,7 @@ import { InfoTip } from '@/components/overlays/InfoTip';
 import { ToolbarPopover } from '../shared/ToolbarPopover';
 import { ComboBadge } from './ComboBadge';
 import { DeckPrintingSubRows } from './DeckPrintingSubRows';
-import { usePrintingFocusStore } from './printing-focus';
+import { requestTargets, usePrintingFocusStore } from './printing-focus';
 import {
   resolveInclusionPct,
   frontFaceMana,
@@ -511,7 +511,7 @@ function DeckCardRow({
   const [menuPage, setMenuPage] = useState<DeckCardMenuPage>('root');
   const subListId = `printings-${row.slotIds[0] ?? row.name}`;
   const focusRequest = usePrintingFocusStore((s) =>
-    s.request?.name === row.name && !leaving ? s.request : null
+    requestTargets(s.request, row.slotIds) && !leaving ? s.request : null
   );
   // An edit that left this stack with several printings opens it, adjusted
   // during render (React's pattern for state that follows other state) so the
@@ -558,16 +558,19 @@ function DeckCardRow({
   // dialog's own focus restore, which runs as it unmounts.
   useEffect(() => {
     if (!focusRequest || (multiPrinting && !expanded)) return;
+    const key = row.printings.find((p) => requestTargets(focusRequest, p.slotIds))?.key;
     const frame = requestAnimationFrame(() => {
       const li = liRef.current;
-      const sub = li?.nextElementSibling?.querySelector<HTMLElement>(
-        `[data-printing-key="${CSS.escape(focusRequest.key)}"] .deck-printing-sub-open`
-      );
+      const sub = key
+        ? li?.nextElementSibling?.querySelector<HTMLElement>(
+            `[data-printing-key="${CSS.escape(key)}"] .deck-printing-sub-open`
+          )
+        : null;
       (sub ?? li?.querySelector<HTMLElement>('.deck-row-open'))?.focus();
       usePrintingFocusStore.getState().clear();
     });
     return () => cancelAnimationFrame(frame);
-  }, [focusRequest, multiPrinting, expanded]);
+  }, [focusRequest, multiPrinting, expanded, row.printings]);
   // When Enter commits a 0, the row unmounts after its leave animation — move
   // focus to a sibling row's own qty button (or the section header if this
   // was the last row) now, before the browser can drop focus to <body> once

@@ -49,6 +49,7 @@ const everything = (row: Row): DeckCardActionCtx => ({
   onEditCard: vi.fn(),
   onSetQty: vi.fn(),
   onRemoveCard: vi.fn(),
+  onRemoveSlots: vi.fn(),
   onMoveToZone: vi.fn(),
   onMoveToConsidering: vi.fn(),
   onUseOwnCopy: vi.fn(),
@@ -87,8 +88,27 @@ describe('a printing sub-row menu', () => {
     run('move-zone-all');
     expect(ctx.onMoveToZone).toHaveBeenCalledWith(['a', 'b']);
     run('remove-all');
-    expect(ctx.onRemoveCard).toHaveBeenCalledTimes(2);
     expect(ctx.onSetQty).not.toHaveBeenCalled();
+  });
+
+  it('removes all of a printing as one edit, so one Undo brings every copy back', () => {
+    const ctx = everything(printingSubRow(stack, stack.printings[1]));
+    deckCardActions(ctx).find((a) => a.key === 'remove-all')!.run!();
+    expect(ctx.onRemoveSlots).toHaveBeenCalledTimes(1);
+    expect(ctx.onRemoveSlots).toHaveBeenCalledWith(['c', 'd', 'e']);
+    expect(ctx.onRemoveCard).not.toHaveBeenCalled();
+  });
+
+  it("names the printing's copies: this copy, these 3", () => {
+    const labels = (row: Row) =>
+      deckCardActions(everything(row))
+        .filter((a) => a.key.startsWith('remove'))
+        .map((a) => a.label);
+    expect(labels(printingSubRow(stack, stack.printings[1]))).toEqual([
+      'Remove one copy',
+      'Remove these 3',
+    ]);
+    expect(labels(printingSubRow(stack, group(DMU, ['a'])))).toEqual(['Remove this copy']);
   });
 
   it('leaves the stack row itself unchanged', () => {

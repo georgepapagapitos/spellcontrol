@@ -14,7 +14,7 @@ import { useDecksStore, type Deck, type DeckCard } from '@/store/decks';
 import { useCubeStore } from '@/store/cube';
 import { useToastsStore } from '@/store/toasts';
 import { setApplyingServer } from '@/lib/sync/applying-server';
-import { useDeckPrintingEdits } from './use-deck-printing-edits';
+import { partialEditMessage, useDeckPrintingEdits } from './use-deck-printing-edits';
 
 vi.mock('@/lib/sync', () => ({
   persistDecksState: vi.fn().mockResolvedValue(undefined),
@@ -33,8 +33,12 @@ const DMU = print('m-dmu', 'dmu', '263');
 const FDN = print('m-fdn', 'fdn', '279');
 const copy = (copyId: string, scryfallId: string) =>
   ({ copyId, name: 'Mountain', scryfallId, finish: 'nonfoil' }) as EnrichedCard;
-const slot = (slotId: string, card: ScryfallCard, allocatedCopyId: string | null = null) =>
-  ({ slotId, card, allocatedCopyId }) as DeckCard;
+const slot = (
+  slotId: string,
+  card: ScryfallCard,
+  allocatedCopyId: string | null = null,
+  flags: Partial<DeckCard> = {}
+) => ({ slotId, card, allocatedCopyId, ...flags }) as DeckCard;
 
 const makeDeck = (over: Partial<Deck>): Deck =>
   ({
@@ -54,12 +58,12 @@ const makeDeck = (over: Partial<Deck>): Deck =>
   }) as Deck;
 
 const current = () => useDecksStore.getState().decks[0];
-const hook = (cards: EnrichedCard[]) =>
+const hook = (cards: EnrichedCard[], executeReallocation = vi.fn()) =>
   renderHook(() =>
     useDeckPrintingEdits({
       deck: current(),
       collectionCards: cards,
-      executeReallocation: vi.fn(),
+      executeReallocation,
       applyDonorOutcome: vi.fn(),
     })
   );
@@ -126,5 +130,78 @@ describe('Edit printing scope', () => {
     act(() => result.current.handleEditConfirm({ card: FDN, finish: 'nonfoil' } as never));
     expect(current().sideboard[0].card.id).toBe('m-fdn');
     expect(current().cards[0].card.id).toBe('m-dmu');
+  });
+
+  it('keeps a proxy or released slot as it is: it takes the printing, no copy, flag kept', () => {
+    useDecksStore.setState({
+      decks: [
+        makeDeck({
+          cards: [slot('p', DMU, null, { proxy: true }), slot('r', DMU, null, { released: true })],
+        }),
+      ],
+    });
+    const { result, rerender } = hook([copy('f1', 'm-fdn'), copy('f2', 'm-fdn')]);
+    act(() => result.current.setEditingSlot({ slotId: 'p', card: DMU }));
+    rerender();
+    act(() => result.current.handleEditConfirm({ card: FDN, finish: 'nonfoil' } as never));
+    const [p, r] = current().cards;
+    expect([p.card.id, p.allocatedCopyId, p.proxy]).toEqual(['m-fdn', null, true]);
+    expect([r.card.id, r.allocatedCopyId, r.released]).toEqual(['m-fdn', null, true]);
+  });
+
+  it('a pulled-in copy still changes every copy the dialog named', () => {
+    useDecksStore.setState({
+      decks: [
+        makeDeck({ cards: [slot('a', DMU), slot('b', DMU), slot('c', DMU)] }),
+        makeDeck({ id: 'd2', name: 'Other', cards: [slot('x', FDN, 'my-fdn')] }),
+      ],
+    });
+    const executeReallocation = vi.fn();
+    const { result, rerender } = hook([copy('my-fdn', 'm-fdn')], executeReallocation);
+    act(() => result.current.setEditingSlot({ slotId: 'a', card: DMU }));
+    rerender();
+    expect(result.current.editScopeValue).toBe('all');
+    act(() => result.current.handleEditConfirm({ card: FDN, finish: 'nonfoil' } as never));
+    rerender();
+    expect(result.current.movePrompt).not.toBeNull();
+    act(() => result.current.handleMovePrintingConfirm('move'));
+    expect(executeReallocation).toHaveBeenCalledTimes(1);
+    act(() => executeReallocation.mock.calls[0][0].recipientApply());
+    expect(current().cards.map((c) => [c.slotId, c.card.id, c.allocatedCopyId])).toEqual([
+      ['a', 'm-fdn', 'my-fdn'],
+      ['b', 'm-fdn', null],
+      ['c', 'm-fdn', null],
+    ]);
+  });
+
+  it('the partial-change toast offers Undo', () => {
+    useDecksStore.setState({ decks: [makeDeck({ cards: [slot('a', DMU), slot('b', DMU)] })] });
+    const { result, rerender } = hook([]);
+    act(() => result.current.setEditingSlot({ slotId: 'a', card: DMU, from: 'printing' }));
+    rerender();
+    act(() => result.current.handleEditConfirm({ card: FDN, finish: 'nonfoil' } as never));
+    const toast = useToastsStore.getState().toasts.find((t) => t.message.startsWith('Changed'))!;
+    expect(toast.actionLabel).toBe('Undo');
+  });
+
+  it('reopening the dialog starts from its default scope again', () => {
+    useDecksStore.setState({
+      decks: [makeDeck({ cards: [slot('a', DMU), slot('b', DMU), slot('c', DMU)] })],
+    });
+    const { result, rerender } = hook([]);
+    act(() => result.current.setEditingSlot({ slotId: 'a', card: DMU }));
+    rerender();
+    act(() => result.current.setEditScopeValue('one'));
+    rerender();
+    act(() => result.current.setEditingSlot(null));
+    act(() => result.current.setEditingSlot({ slotId: 'a', card: DMU }));
+    rerender();
+    expect(result.current.editScopeValue).toBe('all');
+  });
+
+  it('names a printing with no set code by its set name', () => {
+    const token = { ...FDN, set: '', collector_number: '', set_name: 'Tokens' } as ScryfallCard;
+    expect(partialEditMessage(1, 3, token)).toBe('Changed 1 of 3 Mountain to Tokens');
+    expect(partialEditMessage(1, 3, FDN)).toBe('Changed 1 of 3 Mountain to FDN #279');
   });
 });

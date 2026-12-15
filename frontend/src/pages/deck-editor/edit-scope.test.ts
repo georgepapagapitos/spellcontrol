@@ -12,8 +12,19 @@ const card = (id: string, set: string, cn: string) =>
   ({ id, name: 'Mountain', set, collector_number: cn }) as ScryfallCard;
 const DMU = card('m-dmu', 'dmu', '263');
 const FDN = card('m-fdn', 'fdn', '279');
-const slot = (slotId: string, c: ScryfallCard, copy: string | null = null): DeckCard =>
-  ({ slotId, card: c, allocatedCopyId: copy }) as DeckCard;
+const slot = (
+  slotId: string,
+  c: ScryfallCard,
+  copy: string | null = null,
+  flags: Partial<DeckCard> = {}
+): DeckCard => ({ slotId, card: c, allocatedCopyId: copy, ...flags }) as DeckCard;
+// The owned copies these slots may be bound to: id -> printing and finish.
+const owned: Record<string, { scryfallId: string; finish: string }> = {
+  'foil-dmu': { scryfallId: 'm-dmu', finish: 'foil' },
+  'foil-dmu-2': { scryfallId: 'm-dmu', finish: 'foil' },
+  'nf-dmu': { scryfallId: 'm-dmu', finish: 'nonfoil' },
+};
+const copyOf = (id: string) => owned[id];
 const deckOf = (cards: DeckCard[], sideboard: DeckCard[] = []): Deck =>
   ({ id: 'd', cards, sideboard, considering: [] }) as unknown as Deck;
 
@@ -62,5 +73,36 @@ describe('editScopeOf', () => {
     const deck = deckOf([slot('a', DMU)], [slot('s1', DMU), slot('s2', FDN)]);
     const scope = editScopeOf(deck, { slotId: 's2', card: FDN, from: 'printing' })!;
     expect(scope.options.map((o) => o.slotIds)).toEqual([['s2'], ['s1', 's2']]);
+  });
+
+  it('"One copy" spends a missing copy, then a nonfoil one, before a released or proxy slot', () => {
+    const deck = deckOf([
+      slot('r', DMU, null, { released: true }),
+      slot('p', DMU, null, { proxy: true }),
+      slot('n', DMU, 'nf-dmu'),
+    ]);
+    const scope = editScopeOf(deck, { slotId: 'r', card: DMU }, copyOf)!;
+    expect(scope.options.find((o) => o.value === 'one')!.slotIds).toEqual(['n']);
+    const withMissing = deckOf([...deck.cards, slot('m', DMU)]);
+    const scope2 = editScopeOf(withMissing, { slotId: 'r', card: DMU }, copyOf)!;
+    expect(scope2.options.find((o) => o.value === 'one')!.slotIds).toEqual(['m']);
+  });
+
+  it('a foil copy of a printing is its own line, and "One copy" leaves it alone', () => {
+    const deck = deckOf([
+      slot('f', DMU, 'foil-dmu'),
+      slot('r', DMU, null, { released: true }),
+      slot('n', DMU, 'nf-dmu'),
+    ]);
+    const fromNonfoil = editScopeOf(deck, { slotId: 'n', card: DMU, from: 'printing' }, copyOf)!;
+    expect(fromNonfoil.options.map((o) => [o.label, o.slotIds])).toEqual([
+      ['One copy', ['n']],
+      ['All 2 of this printing', ['r', 'n']],
+      ['All 3 copies', ['f', 'r', 'n']],
+    ]);
+    const fromFoil = editScopeOf(deck, { slotId: 'f', card: DMU, from: 'printing' }, copyOf)!;
+    expect(fromFoil.options.map((o) => o.label)).toEqual(['This copy', 'All 3 copies']);
+    // The stack row sees two lines, so it edits all three and says so.
+    expect(editScopeOf(deck, { slotId: 'f', card: DMU }, copyOf)!.note).toMatch(/^Changes all 3/);
   });
 });

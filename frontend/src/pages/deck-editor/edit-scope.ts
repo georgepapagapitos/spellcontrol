@@ -1,6 +1,6 @@
 import type { Deck, DeckCard } from '@/store/decks';
 import type { ScryfallCard } from '@/deck-builder/types';
-import { printingKeyOf } from '@/components/deck/deck-printing-row';
+import { slotPrintingKey } from '@/components/deck/deck-printing-row';
 
 /**
  * The slot Edit printing opened on. `from: 'printing'` is a stack's printing
@@ -35,27 +35,52 @@ export function zoneOfSlot(deck: Deck, slotId: string): DeckCard[] | null {
   return null;
 }
 
+/** The owned copy a slot is bound to, as far as the scope needs it. */
+export type BoundCopyOf = (copyId: string) => { scryfallId: string; finish?: string } | undefined;
+
+/**
+ * Which slot "One copy" changes, best first:
+ * 1. a slot holding nothing: no owned copy, not a proxy, not released;
+ * 2. a slot bound to a nonfoil copy;
+ * 3. anything else (a foil copy, a proxy, a released slot).
+ * So splitting a stack spends a missing copy before a sleeved one, and a foil
+ * or a deliberate proxy is the last thing it touches. Ties keep deck order.
+ */
+function oneCopyRank(c: DeckCard, boundCopyOf: BoundCopyOf): number {
+  if (c.proxy || c.released) return 2;
+  if (!c.allocatedCopyId) return 0;
+  const finish = boundCopyOf(c.allocatedCopyId)?.finish;
+  return !finish || finish === 'nonfoil' ? 1 : 2;
+}
+
 /**
  * Which slots an Edit printing changes, and the choice the dialog offers.
  *
  * - From a printing sub-row: one copy of that printing by default, widened to
- *   every copy of the printing or the whole stack.
+ *   every copy on that line or the whole stack. A line is a printing and the
+ *   finish of its bound copies (slotPrintingKey), the same grouping the
+ *   sub-rows render, so "All k" counts what the line shows.
  * - From a stack of one printing: every copy by default (the old behavior),
  *   or one copy, which is how a uniform stack splits.
  * - From a stack of several printings: every copy, said out loud, since no
  *   one printing speaks for the stack; one printing is edited from its sub-row.
- *
- * "One copy" takes a copy with no owned card bound to it when there is one,
- * so splitting a stack doesn't give up a card you sleeved.
  */
-export function editScopeOf(deck: Deck, slot: EditingSlot): EditScope | null {
+export function editScopeOf(
+  deck: Deck,
+  slot: EditingSlot,
+  boundCopyOf: BoundCopyOf = () => undefined
+): EditScope | null {
   const zone = zoneOfSlot(deck, slot.slotId);
   if (!zone) return null;
   const target = zone.find((c) => c.slotId === slot.slotId)!;
   const same = zone.filter((c) => c.card.name === target.card.name);
-  const key = printingKeyOf(target.card);
-  const printing = same.filter((c) => printingKeyOf(c.card) === key);
-  const one = (printing.find((c) => !c.allocatedCopyId) ?? target).slotId;
+  const lineOf = (c: DeckCard) =>
+    slotPrintingKey(c.card, c.allocatedCopyId ? boundCopyOf(c.allocatedCopyId) : undefined);
+  const key = lineOf(target);
+  const printing = same.filter((c) => lineOf(c) === key);
+  const one = printing.reduce((best, c) =>
+    oneCopyRank(c, boundCopyOf) < oneCopyRank(best, boundCopyOf) ? c : best
+  ).slotId;
   const all: EditScopeOption = {
     value: 'all',
     label: `All ${same.length} copies`,
@@ -79,7 +104,7 @@ export function editScopeOf(deck: Deck, slot: EditingSlot): EditScope | null {
   if (same.length === 1) {
     return { options: [{ ...all, label: 'This copy' }], initial: 'all' };
   }
-  const printings = new Set(same.map((c) => printingKeyOf(c.card))).size;
+  const printings = new Set(same.map(lineOf)).size;
   if (printings > 1) {
     return {
       options: [all],

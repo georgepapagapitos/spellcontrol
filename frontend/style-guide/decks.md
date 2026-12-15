@@ -737,8 +737,9 @@ follows where you opened it:
   `deckCardActions` as the row's (`printingSubRow`). It edits **one copy** of
   that printing by default; the dialog's "Change" control widens it to "All 2
   of this printing" or "All 5 copies". Its menu acts on that printing's slots
-  only: Edit printing, Remove one copy / Remove all N copies, and the zone
-  moves. Adding a copy, tags, the commander seat, cover, lock, Use my copy,
+  only: Edit printing, Remove one copy (or "Remove this copy") / "Remove
+  these N", and the zone moves. Removing all of a printing is one edit: one
+  toast, and one Undo brings every copy back. Adding a copy, tags, the commander seat, cover, lock, Use my copy,
   Release and proxy marks are the card's, so they stay on the stack row.
 - **A one-printing stack** (Mountain ×22) edits all its copies by default;
   "One copy" is how it splits. After the edit the stack opens and focus lands
@@ -746,12 +747,20 @@ follows where you opened it:
 - **A mixed stack** edits every copy and says so: "Changes all 5 copies. To
   change one printing, open the stack." It never edits one silently chosen
   slot.
-- "One copy" takes a slot with no owned card bound when there is one, so a
-  split doesn't give up a card you sleeved. A partial edit's toast says how
-  much changed: "Changed 1 of 3 Mountain to FDN #279".
+- A sub-row is a printing **and finish**: a foil copy of a printing is its
+  own line, so the Foil badge is true of every copy on it and "All k of this
+  printing" counts what the line shows.
+- "One copy" takes, in order: a slot holding no copy, then one bound to a
+  nonfoil copy, then anything else. So a split spends a missing copy before a
+  sleeved one, and a foil, a proxy or a released slot is the last it touches.
+  A proxy or released slot takes the new printing but keeps its mark and
+  holds no copy. A partial edit's toast says how much changed, with Undo:
+  "Changed 1 of 3 Mountain to FDN #279".
 - Owned copies follow the usual rule: a printing you own with no free copy
-  raises Move/Swap (`MovePrintingPrompt`) for the one slot, and nothing moves
-  without that choice. A sideboard or considering slot takes a printing the
+  raises Move/Swap (`MovePrintingPrompt`), and nothing moves without that
+  choice. The pulled copy lands in one slot; when the dialog said "All k",
+  the other k-1 still take the printing, each with a free copy if one
+  exists. A sideboard or considering slot takes a printing the
   same way a mainboard slot does.
 - Read-only and shared decks keep the sub-rows informational. In select mode
   they stay informational too, since the row's tap is the selection there.

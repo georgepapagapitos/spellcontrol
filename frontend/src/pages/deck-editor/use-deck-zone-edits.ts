@@ -134,11 +134,19 @@ export function useDeckZoneEdits({
   const handleBulkRemove = (zone: DeckZone, slotIds: string[]) => {
     if (!deck || slotIds.length === 0) return;
     const zoneList = deck[zone] ?? [];
-    const name = zoneList.find((c) => slotIds.includes(c.slotId))?.card.name ?? 'card';
-    const label = slotIds.length === 1 ? `remove ${name}` : `remove ${slotIds.length} cards`;
-    recordEdit(deck.id, label, () => bulkRemoveCards(deck.id, zone, slotIds));
+    const removing = zoneList.filter((c) => slotIds.includes(c.slotId));
+    const name = removing[0]?.card.name ?? 'card';
+    // Copies of one card (a stack's printing) say which card; a mixed
+    // selection counts cards.
+    const what =
+      slotIds.length === 1
+        ? name
+        : removing.every((c) => c.card.name === name)
+          ? `${slotIds.length} ${name}`
+          : `${slotIds.length} cards`;
+    recordEdit(deck.id, `remove ${what}`, () => bulkRemoveCards(deck.id, zone, slotIds));
     pushToast({
-      message: slotIds.length === 1 ? `Removed ${name}` : `Removed ${slotIds.length} cards`,
+      message: `Removed ${what}`,
       tone: 'success',
       actionLabel: 'Undo',
       onAction: () => undoEdit(deck.id),

@@ -1,6 +1,6 @@
 // A stack's printing identity and the Row one printing of it stands for.
 // Kept out of deck-display-rows.ts so that file stays under its size ceiling;
-// `buildRows` groups sub-rows by `printingKeyOf`, and the sub-row menus are
+// `buildRows` groups sub-rows by `slotPrintingKey`, and the sub-row menus are
 // built from `printingSubRow`.
 import type { ScryfallCard } from '@/deck-builder/types';
 import type { PrintingGroup, Row } from './deck-display-rows';
@@ -13,6 +13,22 @@ export function printingKeyOf(
   return card.set && card.collector_number
     ? `${card.set}|${card.collector_number}`
     : card.id || card.name;
+}
+
+/**
+ * A stack's sub-row identity: the printing, plus the finish of the owned copy
+ * bound to the slot when that copy is this printing and not nonfoil. A foil
+ * and a nonfoil copy of one printing are different cards on the table, so they
+ * are separate lines, and each line's Foil badge is true of every copy in it.
+ */
+export function slotPrintingKey(
+  card: Pick<ScryfallCard, 'set' | 'collector_number' | 'id' | 'name'>,
+  bound: { scryfallId: string; finish?: string } | undefined
+): string {
+  const key = printingKeyOf(card);
+  return bound && bound.scryfallId === card.id && bound.finish && bound.finish !== 'nonfoil'
+    ? `${key}|${bound.finish}`
+    : key;
 }
 
 /**

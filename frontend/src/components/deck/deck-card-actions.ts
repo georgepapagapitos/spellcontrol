@@ -60,6 +60,8 @@ export interface DeckCardActionCtx {
   onEditCard?: (slotId: string, card: ScryfallCard, from?: 'printing') => void;
   onSetQty?: (card: ScryfallCard, qty: number, opts?: { relative?: boolean }) => void;
   onRemoveCard?: (slotId: string) => void;
+  /** Removes several slots as one edit (one undo entry, one toast). */
+  onRemoveSlots?: (slotIds: string[]) => void;
   onMoveToZone?: (slotIds: string[]) => void;
   onMoveToConsidering?: (slotIds: string[]) => void;
   /** Into the mainboard, for an In the box row (its own zone move is the
@@ -124,6 +126,7 @@ export function deckCardActions(input: DeckCardActionCtx): DeckCardAction[] {
     onEditCard,
     onSetQty,
     onRemoveCard,
+    onRemoveSlots,
     onMoveToZone,
     onMoveToConsidering,
     onMoveToDeck,
@@ -173,9 +176,11 @@ export function deckCardActions(input: DeckCardActionCtx): DeckCardAction[] {
       run: () => onSetQty!(row.card, row.qty + 1),
     });
   }
+  // A printing sub-row names its copies as that printing's, not the card's.
+  const scoped = !!row.printingScope;
   out.push({
     key: 'remove-one',
-    label: row.qty > 1 ? 'Remove one copy' : 'Remove from deck',
+    label: row.qty > 1 ? 'Remove one copy' : scoped ? 'Remove this copy' : 'Remove from deck',
     section: 'copies',
     disabled: !canRemove,
     run: () => onRemoveCard!(row.slotIds[row.slotIds.length - 1]),
@@ -183,12 +188,15 @@ export function deckCardActions(input: DeckCardActionCtx): DeckCardAction[] {
   if (row.qty > 1) {
     out.push({
       key: 'remove-all',
-      label: `Remove all ${row.qty} copies`,
+      label: scoped ? `Remove these ${row.qty}` : `Remove all ${row.qty} copies`,
       section: 'copies',
-      disabled: !canRemove && !canEditQty,
+      disabled: !(canRemove || canEditQty || (!!onRemoveSlots && hasSlots)),
       run: () => {
-        // Prefer the bulk path so the host shows one undo toast for the batch.
+        // One edit for the batch: one undo entry that restores every copy, and
+        // one toast. Setting the count to 0 is that for the whole card; a
+        // printing's slots go through the multi-slot remove.
         if (canEditQty) onSetQty!(row.card, 0);
+        else if (onRemoveSlots) onRemoveSlots(row.slotIds);
         else if (canRemove) for (const id of [...row.slotIds].reverse()) onRemoveCard!(id);
       },
     });
