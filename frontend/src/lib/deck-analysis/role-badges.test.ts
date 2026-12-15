@@ -12,6 +12,7 @@ vi.mock('@/deck-builder/services/tagger/client', () => ({
   cardMatchesRole: vi.fn(),
   hasMultipleRoles: vi.fn(),
   stampedRole: (card: { deckRole?: string }) => card.deckRole,
+  stampedCardDrawSubtype: (card: { cardDrawSubtype?: string }) => card.cardDrawSubtype,
 }));
 
 import {

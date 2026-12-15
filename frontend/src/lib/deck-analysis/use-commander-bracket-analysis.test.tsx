@@ -49,7 +49,7 @@ function sig(
   bracketOverride?: 1 | 2 | 3 | 4 | 5 | null
 ): string {
   return [
-    'v25-gap-fit',
+    'v26-partner-not-tutor',
     deck.commander?.name ?? '',
     deck.partnerCommander?.name ?? '',
     deck.cards
@@ -224,7 +224,7 @@ describe('useCommanderBracketAnalysis — active', () => {
       await vi.advanceTimersByTimeAsync(600);
     });
     expect(analyzeCommanderDeck).toHaveBeenCalledTimes(1);
-    const next = sig(saved).replace(/^v25-gap-fit\|/, 'v25-gap-fit~98|');
+    const next = sig(saved).replace(/^v26-partner-not-tutor\|/, 'v26-partner-not-tutor~98|');
     expect(a.updateDeck).toHaveBeenCalledWith(
       'd1',
       expect.objectContaining({ gradeBracketSignature: next }),

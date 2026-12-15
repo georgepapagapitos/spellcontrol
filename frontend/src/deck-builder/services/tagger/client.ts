@@ -228,8 +228,36 @@ export function getAllCardRoles(cardName: string): RoleKey[] {
  * decks keep frozen card copies, so a deck generated before E476 still says
  * Mana Drain is ramp; read the stamp through this, never `card.deckRole`.
  */
-export function stampedRole(card: { name: string; deckRole?: string }): string | undefined {
-  return card.deckRole === 'ramp' && isIncidentalRamp(card.name) ? undefined : card.deckRole;
+export function stampedRole(card: {
+  name: string;
+  deckRole?: string;
+  cardDrawSubtype?: string;
+}): string | undefined {
+  if (card.deckRole === 'ramp' && isIncidentalRamp(card.name)) return undefined;
+  // A card stamped as a tutor that the tagger no longer reads as one (a
+  // Partner with card, whose only library search was its reminder text) and
+  // that fills no other card-draw slot: the stamp is the only thing left.
+  if (card.deckRole === 'cardDraw' && isStaleTutorStamp(card) && !isCardDrawCard(card.name)) {
+    return undefined;
+  }
+  return card.deckRole;
+}
+
+/**
+ * Saved decks keep the generator's frozen `cardDrawSubtype`. A deck built while
+ * the tutor tag still counted Partner with reminder text says `tutor` for
+ * Alphinaud Leveilleur; read the subtype through this so the badge follows the
+ * tagger. Only a `tutor` stamp is second-guessed, and only once tags load.
+ */
+export function stampedCardDrawSubtype(card: {
+  name: string;
+  cardDrawSubtype?: CardDrawSubtype;
+}): CardDrawSubtype | undefined {
+  return isStaleTutorStamp(card) ? undefined : card.cardDrawSubtype;
+}
+
+function isStaleTutorStamp(card: { name: string; cardDrawSubtype?: string }): boolean {
+  return card.cardDrawSubtype === 'tutor' && !!tagSets && !tagSets['tutor']?.has(card.name);
 }
 
 /** For cards with the 'ramp' role, return the specific subtype. */
