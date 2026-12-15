@@ -7,6 +7,7 @@ import type { DeckSections } from '../deck-import';
 import type { ProductSummary } from '../products';
 import type { ScryfallCard } from '../types';
 import { loadTrendingDecks } from '../aggregates/trending-decks';
+import { lookupPublicDeckLandingMeta } from '../routes/public';
 import { OFFICIAL_USER_ID, OFFICIAL_USERNAME } from './official-account';
 import { syncPrecons, type PreconSource } from './seed';
 import { preconDeckId, releaseDateMs } from './precon-deck';
@@ -90,8 +91,14 @@ function fakeSource(
       resolves.push(fileName);
       return resolved[fileName] ?? null;
     },
+    setNames: async () => SET_NAMES,
   };
 }
+
+const SET_NAMES = new Map([
+  ['CMD', 'Commander 2011'],
+  ['C16', 'Commander 2016'],
+]);
 
 const RESOLVED = {
   Heavenly_CMD: sections('Kaalia of the Vast'),
@@ -118,7 +125,7 @@ describe('syncPrecons', () => {
   it('publishes every precon under the house account, dated by release', async () => {
     const source = fakeSource(PRODUCTS, RESOLVED);
     const result = await syncPrecons(source, { now: NOW });
-    expect(result).toEqual({ published: 2, refreshed: 0, skipped: 0 });
+    expect(result).toEqual({ published: 2, refreshed: 0, skipped: 0, named: 0 });
 
     const user = await pool.query<{
       username: string;
@@ -150,7 +157,7 @@ describe('syncPrecons', () => {
   it('does nothing on a rerun while the stored copies are fresh', async () => {
     const source = fakeSource(PRODUCTS, RESOLVED);
     const result = await syncPrecons(source, { now: NOW + DAY });
-    expect(result).toEqual({ published: 0, refreshed: 0, skipped: 0 });
+    expect(result).toEqual({ published: 0, refreshed: 0, skipped: 0, named: 0 });
     expect(source.resolves).toEqual([]);
   });
 
@@ -158,7 +165,7 @@ describe('syncPrecons', () => {
     const before = await publicationFor('Heavenly_CMD');
     const source = fakeSource(PRODUCTS, RESOLVED);
     const result = await syncPrecons(source, { now: NOW + 8 * DAY, refreshLimit: 1 });
-    expect(result).toEqual({ published: 0, refreshed: 1, skipped: 0 });
+    expect(result).toEqual({ published: 0, refreshed: 1, skipped: 0, named: 0 });
     expect(source.resolves).toHaveLength(1);
 
     const after = await publicationFor('Heavenly_CMD');
@@ -191,9 +198,68 @@ describe('syncPrecons', () => {
       NoCmdr_Y: noCommander,
     });
     const result = await syncPrecons(source, { now: NOW + 8 * DAY, refreshLimit: 0 });
-    expect(result).toEqual({ published: 0, refreshed: 0, skipped: 2 });
+    expect(result).toEqual({ published: 0, refreshed: 0, skipped: 2, named: 0 });
     expect(await publicationFor('Outage_X')).toBeUndefined();
     expect(await publicationFor('NoCmdr_Y')).toBeUndefined();
+  });
+});
+
+describe('the product a precon is credited to', () => {
+  async function storedSourceProduct(fileName: string) {
+    const { rows } = await pool.query<{ data: { sourceProduct?: Record<string, string> } }>(
+      `SELECT data FROM user_decks WHERE user_id = $1 AND id = $2`,
+      [OFFICIAL_USER_ID, preconDeckId(fileName)]
+    );
+    return rows[0].data.sourceProduct;
+  }
+
+  it('is stamped with its set name when stored', async () => {
+    expect(await storedSourceProduct('Heavenly_CMD')).toEqual({
+      code: 'CMD',
+      fileName: 'Heavenly_CMD',
+      name: 'Heavenly Inferno',
+      releaseDate: '2011-06-17',
+      setName: 'Commander 2011',
+    });
+  });
+
+  it('names a stored precon that lacks it in place, without a re-resolve', async () => {
+    await pool.query(
+      `UPDATE user_decks SET data = data - 'sourceProduct' WHERE user_id = $1 AND id = $2`,
+      [OFFICIAL_USER_ID, preconDeckId('Partners_C16')]
+    );
+    const source = fakeSource(PRODUCTS, RESOLVED);
+    const result = await syncPrecons(source, { now: NOW + 8 * DAY, refreshLimit: 0 });
+    expect(result).toEqual({ published: 0, refreshed: 0, skipped: 0, named: 1 });
+    expect(source.resolves).toEqual([]);
+    expect((await storedSourceProduct('Partners_C16'))?.setName).toBe('Commander 2016');
+
+    // Named once: the next run has nothing to do.
+    const again = await syncPrecons(fakeSource(PRODUCTS, RESOLVED), {
+      now: NOW + 8 * DAY,
+      refreshLimit: 0,
+    });
+    expect(again.named).toBe(0);
+  });
+
+  it('Discover credits the product on the precons shelf and on nobody else', async () => {
+    const precons = await request(app).get('/api/discover/decks?source=precons');
+    const kaalia = precons.body.decks.find((d: { name: string }) => d.name === 'Heavenly Inferno');
+    expect(kaalia.officialSource).toEqual({ setName: 'Commander 2011', year: 2011 });
+
+    const community = await request(app).get('/api/discover/decks');
+    for (const d of community.body.decks) expect(d.officialSource).toBeNull();
+  });
+
+  it('the crawler page and link preview credit the product, not the account', async () => {
+    const { slug } = await publicationFor('Heavenly_CMD');
+    const meta = await lookupPublicDeckLandingMeta(slug);
+    expect(meta?.title).toBe('Heavenly Inferno · Official Commander precon');
+    expect(meta?.description).toMatch(
+      /^Official precon · Commander 2011\. 99 cards, led by Kaalia/
+    );
+    expect(meta?.body).toContain('>Official precon · Commander 2011</a>');
+    expect(meta?.body).not.toContain('/u/spellcontrol');
   });
 });
 
@@ -280,5 +346,35 @@ describe('an upcoming precon', () => {
     });
     await syncPrecons(source, { now: NOW + 2 * DAY, refreshLimit: 0 });
     expect(Number((await publicationFor('Upcoming_ZZZ')).published_at)).toBe(NOW + 2 * DAY);
+  });
+});
+
+describe('a precon stored while the set list is down', () => {
+  it('still stores a precon when the set list is unreachable', async () => {
+    const upcoming: ProductSummary = {
+      fileName: 'NoSets_QQQ',
+      code: 'QQQ',
+      name: 'No Sets',
+      type: 'Commander Deck',
+      releaseDate: '2024-01-01',
+    };
+    const source = {
+      ...fakeSource([...PRODUCTS, upcoming], { ...RESOLVED, NoSets_QQQ: sections('Setless') }),
+      setNames: async () => {
+        throw new Error('scryfall down');
+      },
+    };
+    const result = await syncPrecons(source, { now: NOW + 8 * DAY, refreshLimit: 0 });
+    expect(result.published).toBe(1);
+    const { rows } = await pool.query<{ data: { sourceProduct: object } }>(
+      `SELECT data FROM user_decks WHERE user_id = $1 AND id = $2`,
+      [OFFICIAL_USER_ID, preconDeckId('NoSets_QQQ')]
+    );
+    expect(rows[0].data.sourceProduct).not.toHaveProperty('setName');
+
+    // Until a later run names it, the shelf credits it by its year alone.
+    const precons = await request(app).get('/api/discover/decks?source=precons');
+    const unnamed = precons.body.decks.find((d: { name: string }) => d.name === 'No Sets');
+    expect(unnamed.officialSource).toEqual({ setName: null, year: 2024 });
   });
 });

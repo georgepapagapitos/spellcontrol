@@ -181,8 +181,16 @@ export interface PublicDeck {
   /** Generated decks only: per-category target counts for the section gauges. */
   categoryTargets?: unknown;
   saltiestCards?: Array<{ name: string; salt: number }>;
-  /** Provenance when the deck came from a known MTG product (a precon). */
-  sourceProduct?: { code: string; fileName: string; name: string };
+  /** Provenance when the deck came from a known MTG product (a precon).
+   *  `setName`/`releaseDate` are stamped on the house account's precons
+   *  (precons/precon-deck.ts), which credit the product rather than a person. */
+  sourceProduct?: {
+    code: string;
+    fileName: string;
+    name: string;
+    setName?: string;
+    releaseDate?: string;
+  };
   /** Long-form strategy notes (rendered client-side via markdown-lite). Capped
    *  to 5000 chars on this public projection only — the owner's own local
    *  copy has no such cap. Absent when the owner never wrote one. */
@@ -192,7 +200,7 @@ export interface PublicDeck {
    *  mid-sentence" without guessing from the raw length. */
   primerTruncated?: boolean;
   /** Copy lineage, stamped once at copy time — see store/decks.ts. */
-  forkedFrom?: { slug: string; ownerUsername: string; deckName: string };
+  forkedFrom?: { slug: string; ownerUsername: string; deckName: string; official?: true };
   updatedAt?: number;
 }
 
@@ -539,16 +547,18 @@ const PRIMER_MAX = 5000;
 
 /** Defensively parse a stored `forkedFrom` blob — a well-formed object needs
  *  all three string fields; anything else (missing field, wrong type,
- *  malformed shape) coerces to `undefined` rather than a partial object. */
+ *  malformed shape) coerces to `undefined` rather than a partial object.
+ *  `official` (a copy of a precon) passes through only as `true`. */
 function pickForkedFrom(
   raw: unknown
-): { slug: string; ownerUsername: string; deckName: string } | undefined {
+): { slug: string; ownerUsername: string; deckName: string; official?: true } | undefined {
   const r = asRecord(raw);
   if (!r) return undefined;
   const slug = asString(r.slug);
   const ownerUsername = asString(r.ownerUsername);
   const deckName = asString(r.deckName);
-  return slug && ownerUsername && deckName ? { slug, ownerUsername, deckName } : undefined;
+  if (!slug || !ownerUsername || !deckName) return undefined;
+  return { slug, ownerUsername, deckName, ...(r.official === true ? { official: true } : {}) };
 }
 
 export function projectDeck(owner: ShareOwner, deckRaw: unknown): PublicDeck | null {
@@ -621,7 +631,16 @@ export function projectDeck(owner: ShareOwner, deckRaw: unknown): PublicDeck | n
       const code = asString(sp.code);
       const fileName = asString(sp.fileName);
       const name = asString(sp.name);
-      return code && fileName && name ? { code, fileName, name } : undefined;
+      if (!code || !fileName || !name) return undefined;
+      const setName = asString(sp.setName);
+      const releaseDate = asString(sp.releaseDate);
+      return {
+        code,
+        fileName,
+        name,
+        ...(setName ? { setName } : {}),
+        ...(releaseDate ? { releaseDate } : {}),
+      };
     })(),
     primer,
     primerTruncated: rawPrimer !== undefined && rawPrimer.length > PRIMER_MAX ? true : undefined,

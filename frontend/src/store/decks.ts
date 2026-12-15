@@ -403,7 +403,13 @@ export interface Deck {
    * copy of a published deck. `slug` is the `deck_publications` slug (the
    * deck's public `/d/:slug` page), not a `/s/:token` share token.
    */
-  forkedFrom?: { slug: string; ownerUsername: string; deckName: string };
+  forkedFrom?: {
+    slug: string;
+    ownerUsername: string;
+    deckName: string;
+    /** The origin is an official precon: the badge names the product. */
+    official?: true;
+  };
   /**
    * What the deck was created as (board T136). Read by the server ONCE, the
    * first time it sees the deck, to publish it or record it as private; after

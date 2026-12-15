@@ -14,6 +14,7 @@ import {
 } from '../publications/resource-pages';
 import { projectWithSignals } from '../shares/project-with-signals';
 import { buildDeckLandingBody, buildProfileLandingBody } from '../shares/landing-body';
+import { officialSource, officialSourceLine } from '../precons/official-source';
 import { areFriends } from '../friends/relations';
 import { sendGzippedJson } from '../gzip-json';
 import { loadProfileExtras } from '../brewers/profile-stats';
@@ -541,12 +542,22 @@ export async function lookupPublicDeckLandingMeta(slug: string): Promise<ShareLa
     logger.warn('[public] deck landing body failed', err);
     return null;
   });
+  const cards = `${row.card_count} card${row.card_count === 1 ? '' : 's'}${
+    row.commander_name ? `, led by ${row.commander_name}` : ''
+  }`;
+  // A precon is credited to its product in the head tags too, not to the house
+  // account. Without the page (its body read failed) it reads as a plain deck.
+  const source = page?.official
+    ? officialSourceLine(officialSource(page.deck.sourceProduct, page.publishedAt))
+    : null;
   return {
     body: page ? buildDeckLandingBody(page) : undefined,
-    title: `${row.deck_name} — ${row.format} deck`,
-    description: `${row.card_count} card${row.card_count === 1 ? '' : 's'}${
-      row.commander_name ? `, led by ${row.commander_name}` : ''
-    } — view the collection-aware breakdown on SpellControl.`,
+    title: source
+      ? `${row.deck_name} · Official Commander precon`
+      : `${row.deck_name} — ${row.format} deck`,
+    description: source
+      ? `${source}. ${cards}. See how much of it your collection already covers on SpellControl.`
+      : `${cards} — view the collection-aware breakdown on SpellControl.`,
     url: `${ORIGIN}/d/${slug}`,
     indexable: true,
     image: row.og_art_crop ?? undefined,

@@ -11,6 +11,11 @@ import { formatMoney } from '@/lib/collection/format-money';
 import { formatSocialCount } from '@/lib/social/social-proof';
 import { formatRelativeTime } from '@/lib/util/format-time';
 import { formatIdentity } from '@/lib/social/display-name';
+import {
+  officialSourceLabel,
+  officialSourceLine,
+  PRECONS_SHELF_PATH,
+} from '@/lib/social/official-source';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
 import {
   bracketBadge,
@@ -220,7 +225,17 @@ export function DiscoverDeckTile({ deck, view, buildablePercent = null, onUnsave
           )}
         </div>
       </Link>
-      {isGrid ? (
+      {deck.officialSource ? (
+        // An official precon credits its product, not the account that lists
+        // it: no avatar, no profile link (style-guide/social.md § Official precons).
+        <Link
+          to={PRECONS_SHELF_PATH}
+          className="discover-tile-owner"
+          aria-label={officialSourceLabel(deck.officialSource)}
+        >
+          <span>{officialSourceLine(deck.officialSource)}</span>
+        </Link>
+      ) : isGrid ? (
         <Link
           to={`/u/${deck.ownerUsername}`}
           className="discover-tile-owner"

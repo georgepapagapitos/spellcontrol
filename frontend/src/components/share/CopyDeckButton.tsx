@@ -15,6 +15,8 @@ interface Props {
    *  reads once the copy syncs (backend publications/copies.ts). A
    *  share-token copy carries neither. */
   slug?: string;
+  /** The deck is an official precon: the copy's lineage names the product. */
+  official?: boolean;
 }
 
 /**
@@ -22,11 +24,11 @@ interface Props {
  * and navigates to the new deck. Works for logged-out visitors — the decks
  * store has no auth check and the sync subscriber no-ops for guests.
  */
-export function CopyDeckButton({ data, variant = 'header', slug }: Props) {
+export function CopyDeckButton({ data, variant = 'header', slug, official }: Props) {
   const navigate = useNavigate();
 
   function handleCopy() {
-    const id = copySharedDeck(data, slug);
+    const id = copySharedDeck(data, slug, official);
     toast.show({ message: 'Copied to your decks', tone: 'success' });
     // promptVisibility (E150): a one-tap copy skips the creation-time
     // visibility fieldset entirely, so the editor shows a post-create

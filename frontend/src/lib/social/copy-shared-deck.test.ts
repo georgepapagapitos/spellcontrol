@@ -113,4 +113,14 @@ describe('sharedDeckToCreateInput', () => {
       deckName: 'Korvold Treasure',
     });
   });
+
+  it('marks the lineage official when the origin is a precon', () => {
+    const input = sharedDeckToCreateInput(fakePublicDeck, 'korvold-treasure', true);
+    expect(input.forkedFrom).toEqual({
+      slug: 'korvold-treasure',
+      ownerUsername: 'alex',
+      deckName: 'Korvold Treasure',
+      official: true,
+    });
+  });
 });

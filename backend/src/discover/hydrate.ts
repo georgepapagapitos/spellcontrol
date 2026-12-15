@@ -3,6 +3,7 @@ import { getScryfallCache, pickUsdForFinish } from '../scryfall-cache';
 import { asRecord, asString, projectDeck, type PublicDeck } from '../shares/projections';
 import type { ScryfallCard } from '../types';
 import { storedImageUrl } from '../scryfall-images';
+import { officialSource, type OfficialSource } from '../precons/official-source';
 
 /**
  * Batch-hydrates a page of `deck_publications` listing rows with live
@@ -52,6 +53,8 @@ export interface PublicationListingRow {
    *  rendered as a flat colorless swatch, the first thing a cold visitor
    *  saw on the landing's Fresh public decks rail). */
   ogArtCrop: string | null;
+  /** Listed by the house account (`users.is_official`): a precon. */
+  official: boolean;
 }
 
 export interface DiscoverDeckSummary {
@@ -79,6 +82,9 @@ export interface DiscoverDeckSummary {
   bookmarkedByViewer: boolean;
   /** See `PublicationListingRow.ogArtCrop` — passed through unchanged. */
   ogArtCrop: string | null;
+  /** An official precon: the tile credits this product in place of an owner.
+   *  Null for every player's deck. */
+  officialSource: OfficialSource | null;
 }
 
 /**
@@ -272,6 +278,7 @@ export async function hydratePublicationRows(
       likedByViewer: likedSlugs.has(row.slug),
       bookmarkedByViewer: bookmarkedSlugs.has(row.slug),
       ogArtCrop: storedImageUrl(row.ogArtCrop),
+      officialSource: row.official ? officialSource(deck?.sourceProduct, row.publishedAt) : null,
     };
   });
 }

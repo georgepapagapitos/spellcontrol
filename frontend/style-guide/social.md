@@ -280,7 +280,35 @@ differentiator slot where Archidekt shows tags.
 **Owner attribution**: `UserAvatar` (small) + `formatIdentity(...).primary`,
 still a genuinely separate sibling `<Link>` — never nested inside the tile's
 main link (nesting `<a>` inside `<a>` is invalid HTML and would double-fire
-navigation). List view keeps the plain-text "by username" caption.
+navigation). List view keeps the plain-text "by username" caption. An
+official precon has no owner attribution: it carries the source line from
+§ Official precons in the same slot.
+
+## Official precons: credit the product, not a person
+
+The Commander precons are listed by the house account (`spellcontrol`,
+`users.is_official`) but Wizards made them, so no surface names the account as
+their builder, and none invents a "Wizards of the Coast" user (a real company
+passed off as a member). In place of the owner byline an official precon
+carries a **source line**: the product line and its release year, plain text
+with the app's `·` separator, no avatar.
+
+- **Copy**: `Official precon · {set name} · {year}`, e.g. "Official precon ·
+  Duskmourn: House of Horror Commander · 2024". The year is dropped when the set name already
+  holds it ("Official precon · Commander 2021", never "Commander 2021 · 2021"),
+  and a precon not yet stamped with its set name reads "Official precon · 2011".
+  One helper words it on both sides (`lib/social/official-source.ts`,
+  `backend/src/precons/official-source.ts`).
+- **Link**: the precons shelf (`/decks/discover?source=precons`), never
+  `/u/spellcontrol`. The account and its profile stay as they are; only the
+  credit on its decks changes.
+- **Accessible name**: the `·` reads poorly aloud, so the link's label is a
+  sentence that opens with the visible words: "Official precon from
+  Duskmourn: House of Horror Commander, 2024: view all precons".
+- **Where**: the Discover tile in both views (replacing the avatar + name in
+  grid and "by username" in list), the public deck page's byline, the crawler
+  body and link preview of `/d/:slug`, and a copy's lineage line, which reads
+  "Copied from the {deck} precon" instead of "Forked from {deck} by @spellcontrol".
 
 ## Profiles (`/u/:username`, T175)
 

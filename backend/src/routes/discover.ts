@@ -119,6 +119,7 @@ interface PublicationSqlRow {
   like_count: number;
   published_at: string;
   og_art_crop: string | null;
+  owner_official: boolean;
 }
 
 function toListingRow(row: PublicationSqlRow): PublicationListingRow {
@@ -142,6 +143,7 @@ function toListingRow(row: PublicationSqlRow): PublicationListingRow {
     likeCount: row.like_count,
     publishedAt: Number(row.published_at),
     ogArtCrop: storedImageUrl(row.og_art_crop),
+    official: row.owner_official,
   };
 }
 
@@ -152,7 +154,7 @@ const LISTING_COLUMNS = `dp.user_id, dp.deck_id, dp.slug, dp.deck_name, u.userna
        u.display_name AS owner_display_name, u.avatar_image_url AS owner_avatar_url,
        dp.format, dp.commander_name, dp.commander_image_normal, dp.color_identity,
        dp.bracket, dp.estimated_bracket, dp.estimated_bracket_floor, dp.card_count, dp.view_count, dp.copy_count,
-       dp.like_count, dp.published_at, dp.og_art_crop`;
+       dp.like_count, dp.published_at, dp.og_art_crop, u.is_official AS owner_official`;
 
 // Real deck_publications columns only — the required fold. $4 (colorIdentity)
 // is the one JSONB predicate, over deck_publications' own small denormalized

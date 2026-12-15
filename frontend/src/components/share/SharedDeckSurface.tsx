@@ -48,6 +48,12 @@ import { partitionCombosByZone } from '@/lib/deck-analysis/combo-zone-partition'
 import type { ChangeOwnership } from '@/lib/coach/deck-change';
 import type { CardOwnership } from './SharedCardTile';
 import { Button } from '@/components/shared/Button';
+import {
+  officialSource,
+  officialSourceLabel,
+  officialSourceLine,
+  PRECONS_SHELF_PATH,
+} from '@/lib/social/official-source';
 
 // Below this, a platform count (views/copies) reads as more "ghost town" than
 // informative, so each is hidden entirely rather than shown as a tiny number
@@ -67,6 +73,8 @@ interface PublicMeta {
   copyCount: number;
   /** A precon listed by the SpellControl house account, not a player's build. */
   official?: boolean;
+  /** The release year's fallback for a precon not yet stamped with its date. */
+  publishedAt?: number;
 }
 
 interface Props {
@@ -299,10 +307,14 @@ export function SharedDeckSurface({
     username: data.ownerUsername,
     displayName: data.ownerDisplayName,
   });
-  // A precon is Wizards' deck, so its byline names what it is and who lists
-  // it rather than crediting the house account as its builder.
-  const ownerLine = publicMeta?.official ? (
-    <>Commander precon · Listed by {owner.primary}</>
+  // A precon is Wizards' deck, so its byline credits the product and links to
+  // the precons shelf; the house account is never named as its builder
+  // (style-guide/social.md § Official precons).
+  const source = publicMeta?.official
+    ? officialSource(data.sourceProduct, publicMeta.publishedAt)
+    : null;
+  const ownerLine = source ? (
+    officialSourceLine(source)
   ) : (
     <>
       Shared by {owner.primary}
@@ -359,7 +371,12 @@ export function SharedDeckSurface({
             {/* You can't edit someone else's deck, but you can take it: the copy
                 lands in your own decks, editable, like any deck you made. */}
             {!isOwnDeck && (mainboardCount > 0 || data.sideboard.length > 0) && (
-              <CopyDeckButton data={data} variant="header" slug={publicMeta?.slug} />
+              <CopyDeckButton
+                data={data}
+                variant="header"
+                slug={publicMeta?.slug}
+                official={publicMeta?.official}
+              />
             )}
             {/* A precon is a starting point, not anyone's build: offer the
                 generator on its commander, tuned to the visitor's collection
@@ -394,11 +411,11 @@ export function SharedDeckSurface({
         <p className="shared-view-owner">
           {publicMeta ? (
             <Link
-              to={`/u/${data.ownerUsername}`}
+              to={source ? PRECONS_SHELF_PATH : `/u/${data.ownerUsername}`}
               className="shared-view-owner-link"
               aria-label={
-                publicMeta.official
-                  ? `Listed by ${owner.primary}: view profile`
+                source
+                  ? officialSourceLabel(source)
                   : `Shared by @${data.ownerUsername}: view profile`
               }
             >
@@ -560,7 +577,12 @@ export function SharedDeckSurface({
           repeated here: DeckDisplay's own toolbar carries it at every width
           (a button ≥641px, its overflow menu below). */}
       {(mainboardCount > 0 || data.sideboard.length > 0) && (
-        <CopyDeckButton data={data} variant="block" slug={publicMeta?.slug} />
+        <CopyDeckButton
+          data={data}
+          variant="block"
+          slug={publicMeta?.slug}
+          official={publicMeta?.official}
+        />
       )}
 
       {publicMeta && reportOpen && (
