@@ -9,7 +9,13 @@
  */
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { estimateBracket, createTagLookup, HARDCODED_GAME_CHANGERS, SOFT_SCORE } from '../index';
+import {
+  estimateBracket,
+  createTagLookup,
+  HARDCODED_GAME_CHANGERS,
+  reconcileGameChangers,
+  SOFT_SCORE,
+} from '../index';
 import {
   agreement,
   baselines,
@@ -148,12 +154,16 @@ describe('bracket calibration benchmark', () => {
     for (const cause of Object.keys(sv.buckets)) expect(cause).not.toMatch(/^we read/);
   });
 
-  it('carries the official Game Changer list the corpus was built from', () => {
+  it('carries the official Game Changer list the corpus was built from, plus the latest update', () => {
     const front = (names: Iterable<string>) =>
       [...new Set([...names].map((n) => n.split(' // ')[0]))].sort();
-    expect(front(HARDCODED_GAME_CHANGERS)).toEqual(front(corpus.meta.gameChangers.names));
+    // The corpus was built from the Feb 9, 2026 list; until it is rebuilt
+    // (E1153 PR 2), the only gap allowed is the Dec 14, 2026 update itself.
+    expect(front(HARDCODED_GAME_CHANGERS)).toEqual(
+      front(reconcileGameChangers(corpus.meta.gameChangers.names))
+    );
     // Every official name, as the live list spells it, is a Game Changer here.
-    for (const n of corpus.meta.gameChangers.names)
+    for (const n of reconcileGameChangers(corpus.meta.gameChangers.names))
       expect(HARDCODED_GAME_CHANGERS.has(n)).toBe(true);
   });
 

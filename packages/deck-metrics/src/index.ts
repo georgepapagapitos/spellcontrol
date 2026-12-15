@@ -1,5 +1,6 @@
 export { checkRoleEvidence } from './roleEvidence';
 export { diffGameChangers, GAME_CHANGERS_AS_OF, type GameChangerDrift } from './gameChangersDrift';
+export * from './gameChangers';
 export { isIncidentalRampByTags, isRampByTags } from './rampRole';
 import { isRampByTags } from './rampRole';
 export {
@@ -134,94 +135,6 @@ export const BRACKET_LABELS: Record<number, string> = {
 export function bracketLabel(bracket: number): string {
   return BRACKET_LABELS[bracket] ?? String(bracket);
 }
-
-/**
- * Official Commander Game Changers list (Feb 9, 2026 — 53 cards, 54 names).
- *
- * Lives here rather than in either app because BOTH need it and neither can
- * derive it: the frontend uses it as the offline floor under its live
- * `is:gamechanger` Scryfall query, and the backend has no other source at all —
- * the card cache stores a trimmed field set that does not include Scryfall's
- * `game_changer` flag. A second hand-maintained copy would drift, and a drifting
- * game-changer list moves a HARD bracket floor, so the two apps would disagree
- * about a deck's bracket rather than about a detail.
- *
- * Update when the RC publishes a new list (and bump GAME_CHANGERS_AS_OF), with the live
- * query reachable to verify. Names must match Scryfall exactly ("Narset, Parter of Veils").
- *
- * A double-faced card carries BOTH names, the way the live list is built
- * (`liveGetGameChangerNames` adds the full name and the front face): the full
- * Scryfall name is what a deck card, the tagger and the backend card cache
- * use, the front face is what EDHREC sends. Only the front face used to be
- * here, so wherever this list stood in for the live one (the backend's
- * `check_bracket`, offline, a failed live fetch) a deck running Tergrid
- * counted no Game Changer and read a bracket low. The calibration benchmark
- * (`src/calibration`) checks this list against the official one it was built
- * from, by front face.
- */
-export const HARDCODED_GAME_CHANGERS: ReadonlySet<string> = new Set([
-  // White
-  'Drannith Magistrate',
-  'Enlightened Tutor',
-  'Farewell',
-  'Humility',
-  "Serra's Sanctum",
-  'Smothering Tithe',
-  "Teferi's Protection",
-  // Blue
-  'Consecrated Sphinx',
-  'Cyclonic Rift',
-  'Fierce Guardianship',
-  'Force of Will',
-  'Gifts Ungiven',
-  'Intuition',
-  'Mystical Tutor',
-  'Narset, Parter of Veils',
-  'Rhystic Study',
-  "Thassa's Oracle",
-  // Black
-  'Ad Nauseam',
-  "Bolas's Citadel",
-  'Braids, Cabal Minion',
-  'Demonic Tutor',
-  'Imperial Seal',
-  'Necropotence',
-  'Opposition Agent',
-  'Orcish Bowmasters',
-  'Tergrid, God of Fright',
-  "Tergrid, God of Fright // Tergrid's Lantern",
-  'Vampiric Tutor',
-  // Red
-  'Gamble',
-  "Jeska's Will",
-  'Underworld Breach',
-  // Green
-  'Biorhythm',
-  'Crop Rotation',
-  "Gaea's Cradle",
-  'Natural Order',
-  'Seedborn Muse',
-  'Survival of the Fittest',
-  'Worldly Tutor',
-  // Multicolor
-  'Aura Shards',
-  'Coalition Victory',
-  'Grand Arbiter Augustin IV',
-  'Notion Thief',
-  // Colorless / Lands
-  'Ancient Tomb',
-  'Chrome Mox',
-  'Field of the Dead',
-  'Glacial Chasm',
-  'Grim Monolith',
-  "Lion's Eye Diamond",
-  'Mana Vault',
-  "Mishra's Workshop",
-  'Mox Diamond',
-  'Panoptic Mirror',
-  'The One Ring',
-  'The Tabernacle at Pendrell Vale',
-]);
 
 /**
  * Build a {@link TagLookup} over raw tagger data (`{ tag: [cardName, …] }`).

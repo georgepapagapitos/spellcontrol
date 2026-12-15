@@ -212,8 +212,11 @@ function withStallTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
  *        the reminder text that fetches its partner, so a saved estimate that
  *        counted one (bracket tutor signal, Bracket Fit's tutor cuts, premium
  *        protection) recomputes.
+ *   v27 — the Dec 14, 2026 Game Changer list (E1153): a saved estimate
+ *        counted Game Changers against the old list (Mana Drain not one,
+ *        Consecrated Sphinx still one), and the signature doesn't carry the list.
  */
-const ANALYSIS_ENGINE_VERSION = 'v26-partner-not-tutor';
+const ANALYSIS_ENGINE_VERSION = 'v27-gc-2026-12';
 
 /** Suffix marking a persisted `gradeBracketSignature` as a PARTIAL result
  *  (EDHREC was unreachable). Distinguishes it from a full result computed for

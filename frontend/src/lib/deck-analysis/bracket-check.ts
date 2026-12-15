@@ -1,5 +1,6 @@
 import { GAME_CHANGERS_AS_OF, HARDCODED_GAME_CHANGERS } from '@spellcontrol/deck-metrics';
 import type { ScryfallCard } from '@/deck-builder/types';
+import { frontFaceName } from '@/lib/cards/card-text';
 import type { ComboMatchResponse } from '@/types/combos';
 import type { DeckImportResponse } from '@/types/index';
 import {
@@ -21,10 +22,13 @@ import { commanderCandidatesFor } from '@/lib/import-export/deck-import-format';
  * and the deck view cannot disagree about a list.
  */
 
-/** The Game Changers the page lists and scores against, sorted, with the date it was checked. */
-export const GAME_CHANGERS_LIST: readonly string[] = [...HARDCODED_GAME_CHANGERS].sort((a, b) =>
-  a.localeCompare(b)
-);
+/**
+ * The Game Changers the page lists and scores against, one per card by front face
+ * (the shared list names a double-faced card twice), sorted, with the date it was checked.
+ */
+export const GAME_CHANGERS_LIST: readonly string[] = [
+  ...new Set([...HARDCODED_GAME_CHANGERS].map(frontFaceName)),
+].sort((a, b) => a.localeCompare(b));
 export { GAME_CHANGERS_AS_OF };
 
 /** "February 9, 2026" for the list's ISO as-of date. */
@@ -71,7 +75,7 @@ export function mainboardOf(
 
 /** Names of the list's cards that are on the Game Changers list, in list order, once each. */
 export function gameChangersIn(cardNames: Iterable<string>): string[] {
-  const inDeck = new Set(cardNames);
+  const inDeck = new Set([...cardNames].map(frontFaceName));
   return GAME_CHANGERS_LIST.filter((n) => inDeck.has(n));
 }
 

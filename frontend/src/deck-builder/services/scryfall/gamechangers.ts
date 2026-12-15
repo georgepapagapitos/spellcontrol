@@ -1,4 +1,7 @@
-import { HARDCODED_GAME_CHANGERS as SHARED_GAME_CHANGERS } from '@spellcontrol/deck-metrics';
+import {
+  HARDCODED_GAME_CHANGERS as SHARED_GAME_CHANGERS,
+  reconcileGameChangers,
+} from '@spellcontrol/deck-metrics';
 import { logger } from '@/lib/util/logger';
 import { scryfallFetch } from '@/lib/cards/scryfall-fetch';
 import { frontFaceName } from '@/lib/cards/card-text';
@@ -16,6 +19,11 @@ import { readGameChangerSnapshot, writeGameChangerSnapshot } from './gamechanger
  * still owns the LIVE `is:gamechanger` query, which is authoritative on a
  * complete fetch (see `liveGetGameChangerNames`) and falls back to this list
  * only when the live fetch fails or breaks mid-page.
+ *
+ * The live list passes through `reconcileGameChangers` first: until Scryfall
+ * reflects the latest announcement (GAME_CHANGERS_AS_OF), the committed update
+ * wins, so a card the RC removed stops counting and one it added starts the
+ * day we ship, not the day Scryfall flips its flag.
  */
 const HARDCODED_GAME_CHANGERS = SHARED_GAME_CHANGERS;
 
@@ -97,7 +105,8 @@ async function fetchGameChangerNames(): Promise<Set<string>> {
     gameChangerNamesCache = new Set(HARDCODED_GAME_CHANGERS);
     completedFully = false;
   } else if (completedFully) {
-    // Every page landed — the live list is the current RC list, full stop.
+    // Every page landed: the live list is the current list, with the latest
+    // announcement applied in case Scryfall has not caught up to it yet.
     // Log drift (a hardcoded name the live list lacks) rather than silently
     // floor it, so a stale hardcoded copy shows up before someone hits it.
     const stale = [...HARDCODED_GAME_CHANGERS].filter((n) => !names.has(n));
@@ -106,12 +115,12 @@ async function fetchGameChangerNames(): Promise<Set<string>> {
         `[Scryfall] hardcoded GC list has ${stale.length} card(s) the live list no longer does (drift): ${stale.join(', ')}`
       );
     }
-    gameChangerNamesCache = names;
-    writeGameChangerSnapshot(names);
+    gameChangerNamesCache = reconcileGameChangers(names);
+    writeGameChangerSnapshot(gameChangerNamesCache);
   } else {
     // Partial live set (pagination broke mid-way) — union with the hardcoded
     // floor so a page that never arrived can't undercount the GC set.
-    gameChangerNamesCache = new Set([...HARDCODED_GAME_CHANGERS, ...names]);
+    gameChangerNamesCache = reconcileGameChangers([...HARDCODED_GAME_CHANGERS, ...names]);
   }
   // Only a complete live list counts as fresh: after a failure or partial result the
   // floor answers meanwhile and the next caller tries the fetch again.
@@ -121,15 +130,13 @@ async function fetchGameChangerNames(): Promise<Set<string>> {
 }
 
 /**
- * Offline game-changer names: seeded from the hardcoded Feb 2026 RC list so
+ * Offline game-changer names: seeded from the hardcoded list (GAME_CHANGERS_AS_OF) so
  * native/offline users get correct GC floors without a network call.
  */
 export async function offlineGetGameChangerNames(): Promise<Set<string>> {
   if (gameChangerNamesCache && Date.now() - gameChangerCacheTimestamp < GC_CACHE_TTL) {
     return gameChangerNamesCache;
   }
-  // Seed from the hardcoded Feb 2026 RC list so native/offline users get
-  // correct GC floors without a network call.
   gameChangerNamesCache = new Set(HARDCODED_GAME_CHANGERS);
   gameChangerCacheTimestamp = Date.now();
   return gameChangerNamesCache;

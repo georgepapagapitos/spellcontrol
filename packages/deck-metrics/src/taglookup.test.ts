@@ -81,10 +81,10 @@ describe('createTagLookup', () => {
 });
 
 describe('HARDCODED_GAME_CHANGERS', () => {
-  it('is the RC list at the size the comment claims: 53 cards, a DFC under both names', () => {
+  it('is the official list at the size the comment claims: 59 cards, a DFC under both names', () => {
     const cards = new Set([...HARDCODED_GAME_CHANGERS].map((n) => n.split(' // ')[0]));
-    expect(cards.size).toBe(53);
-    expect(HARDCODED_GAME_CHANGERS.size).toBe(54);
+    expect(cards.size).toBe(59);
+    expect(HARDCODED_GAME_CHANGERS.size).toBe(60);
   });
 
   it('names a double-faced Game Changer the way a deck lists it, not only by front face', () => {

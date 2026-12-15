@@ -6,7 +6,7 @@
  * (page 2+) the hardcoded list, so a page that never arrived can't undercount.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { HARDCODED_GAME_CHANGERS } from '@spellcontrol/deck-metrics';
+import { HARDCODED_GAME_CHANGERS, reconcileGameChangers } from '@spellcontrol/deck-metrics';
 import { pending } from '@/test/pending';
 
 // Re-import per test so the module-level GC cache (and its TTL) resets.
@@ -72,6 +72,50 @@ describe('liveGetGameChangerNames', () => {
   });
 });
 
+describe('a live list that predates the December 14, 2026 update (E1153)', () => {
+  // Scryfall's is:gamechanger before it flips: still the four removed cards,
+  // none of the ten added ones.
+  const stale = [
+    'Rhystic Study',
+    'Consecrated Sphinx',
+    'Biorhythm',
+    'Coalition Victory',
+    'Panoptic Mirror',
+  ];
+
+  it('loses to the committed update: removed cards stop counting, added ones count', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(searchPage(stale, false));
+    const { liveCardRepository } = await freshClient();
+
+    const names = await liveCardRepository.getGameChangerNames();
+
+    expect(names.has('Rhystic Study')).toBe(true);
+    expect(names.has('Consecrated Sphinx')).toBe(false);
+    expect(names.has('Panoptic Mirror')).toBe(false);
+    expect(names.has('Mana Drain')).toBe(true);
+    expect(names.has('Griselbrand')).toBe(true);
+  });
+
+  it('ignores a snapshot saved under the old key, and reconciles a saved stale list', async () => {
+    const store = new Map<string, string>([
+      ['sc-game-changers-v1', JSON.stringify({ at: Date.now(), names: stale })],
+    ]);
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+    });
+    vi.spyOn(globalThis, 'fetch').mockReturnValue(pending<Response>());
+    const { getGameChangerNamesNow } = await freshClient();
+    expect(getGameChangerNamesNow()).toEqual(new Set(HARDCODED_GAME_CHANGERS));
+
+    const { readGameChangerSnapshot } = await import('./gamechangers-snapshot');
+    store.set('sc-game-changers-v2', JSON.stringify({ at: Date.now(), names: stale }));
+    const saved = readGameChangerSnapshot();
+    expect(saved?.has('Consecrated Sphinx')).toBe(false);
+    expect(saved?.has('Mana Drain')).toBe(true);
+  });
+});
+
 describe('getGameChangerNamesNow (E1039)', () => {
   function stubStorage() {
     const store = new Map<string, string>();
@@ -94,7 +138,7 @@ describe('getGameChangerNamesNow (E1039)', () => {
     const cold = await freshClient();
     const names = cold.getGameChangerNamesNow();
 
-    expect([...names]).toEqual(['Cyclonic Rift']);
+    expect(names).toEqual(reconcileGameChangers(['Cyclonic Rift']));
     // ...and it refreshes the list behind the answer.
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
@@ -151,7 +195,7 @@ describe('a hung or failing live fetch (E1039 review)', () => {
     expect(first).toEqual(new Set(HARDCODED_GAME_CHANGERS));
     const second = await liveCardRepository.getGameChangerNames();
 
-    expect(second).toEqual(new Set(['Cyclonic Rift']));
+    expect(second).toEqual(reconcileGameChangers(['Cyclonic Rift']));
     expect(fetchSpy.mock.calls.length).toBeGreaterThan(1);
   });
 

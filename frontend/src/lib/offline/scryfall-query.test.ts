@@ -119,6 +119,14 @@ describe('matchesQuery', () => {
     expect(matchesQuery(nonLegendary, parseQuery('is:commander'))).toBe(false);
   });
 
+  it('is:gamechanger follows the Dec 14, 2026 update over a stale downloaded flag (E1153)', () => {
+    const q = parseQuery('is:gamechanger');
+    expect(matchesQuery(mkCard({ name: 'Consecrated Sphinx', isGameChanger: true }), q)).toBe(
+      false
+    );
+    expect(matchesQuery(mkCard({ name: 'Mana Drain', isGameChanger: undefined }), q)).toBe(true);
+  });
+
   it('is:gamechanger checks the isGameChanger flag', () => {
     expect(matchesQuery(mkCard({ isGameChanger: true }), parseQuery('is:gamechanger'))).toBe(true);
     expect(matchesQuery(mkCard({ isGameChanger: undefined }), parseQuery('is:gamechanger'))).toBe(

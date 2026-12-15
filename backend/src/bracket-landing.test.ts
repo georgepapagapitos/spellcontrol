@@ -36,10 +36,16 @@ describe('public bracket checker landing (E1090)', () => {
     const res = await request(server).get('/bracket');
     expect(res.text).toContain('<h1>Commander bracket checker</h1>');
     for (const name of HARDCODED_GAME_CHANGERS) {
+      if (name.includes(' // ')) continue; // a double-faced card is listed once, by front face
       expect(res.text, name).toContain(`<li>${name.replace(/'/g, '&#39;')}</li>`);
     }
+    expect(res.text).toContain('<p>59 cards.');
+    expect(res.text.match(/<li>Tergrid/g)).toHaveLength(1);
     expect(GAME_CHANGERS_AS_OF).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(res.text).toContain('Last checked against the Rules Committee');
+    // The Dec 14, 2026 update (E1153): one card it added, one it removed.
+    expect(res.text).toContain('<li>Mana Drain</li>');
+    expect(res.text).not.toContain('<li>Consecrated Sphinx</li>');
+    expect(res.text).toContain('Last checked against the official list on December 14, 2026');
   });
 
   it('is a SPA route and in the sitemap', () => {

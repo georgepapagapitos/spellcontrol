@@ -26,15 +26,16 @@ const gcIn = (list: ReadinessStaple[]) => list.filter((s) => GC.has(s.name));
 
 describe('filterStaplesForBracket (Atraxa, all brackets)', () => {
   it('has Game Changers to cut in the fixture', () => {
-    expect(gcIn(ALL).length).toBe(10);
+    // Mana Drain joined the list on Dec 14, 2026 (E1153).
+    expect(gcIn(ALL).length).toBe(11);
   });
 
   it('drops every Game Changer in bracket 1 and 2', () => {
     for (const bracket of [1, 2]) {
       const cut = filterStaplesForBracket(ALL, bracket, GC);
       expect(gcIn(cut.staples)).toHaveLength(0);
-      expect(cut.excluded).toBe(10);
-      expect(cut.staples).toHaveLength(ALL.length - 10);
+      expect(cut.excluded).toBe(11);
+      expect(cut.staples).toHaveLength(ALL.length - 11);
     }
   });
 
@@ -45,7 +46,7 @@ describe('filterStaplesForBracket (Atraxa, all brackets)', () => {
       'Cyclonic Rift',
       'Demonic Tutor',
     ]);
-    expect(cut.excluded).toBe(7);
+    expect(cut.excluded).toBe(8);
   });
 
   it('leaves brackets 4, 5 and none alone', () => {
@@ -77,7 +78,7 @@ describe('computeReadiness with a bracket and a collection', () => {
     expect(b2.totalCount).toBe(100);
     expect(b2.missingNames).toHaveLength(97);
     expect(b2.missingNames).not.toContain('Rhystic Study');
-    expect(b2.excludedGameChangers).toBe(10);
+    expect(b2.excludedGameChangers).toBe(11);
     expect(b2.sampleDecks).toBe(3183);
     expect(b2.bracket).toBe(2);
   });
@@ -127,7 +128,7 @@ describe('basisLine', () => {
       gameChangers: GC,
       sampleDecks: 3183,
     });
-    expect(basisLine(score)).toBe('Bracket 2 · 3,183 decks · 10 Game Changers left out');
+    expect(basisLine(score)).toBe('Bracket 2 · 3,183 decks · 11 Game Changers left out');
   });
 
   it('says so when the bracket page was too thin', () => {
@@ -138,7 +139,7 @@ describe('basisLine', () => {
       broadFallback: true,
     });
     expect(basisLine(score)).toBe(
-      'Too few Exhibition decks, so all brackets · 45,865 decks · 10 Game Changers left out'
+      'Too few Exhibition decks, so all brackets · 45,865 decks · 11 Game Changers left out'
     );
   });
 

@@ -22,7 +22,10 @@ export function bracketLandingMeta(): ShareLandingMeta {
 }
 
 export function bracketLandingBody(): string {
-  const names = [...HARDCODED_GAME_CHANGERS].sort((a, b) => a.localeCompare(b));
+  // One entry per card: the shared list names a double-faced card twice (full and front face).
+  const names = [...new Set([...HARDCODED_GAME_CHANGERS].map((n) => n.split(' // ')[0]))].sort(
+    (a, b) => a.localeCompare(b)
+  );
   const asOf = new Date(`${GAME_CHANGERS_AS_OF}T12:00:00Z`).toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'long',
@@ -34,7 +37,7 @@ export function bracketLandingBody(): string {
     `<h1>Commander bracket checker</h1>` +
     `<p>Paste a Commander decklist to see which of the five brackets it reads as, and the cards and rules behind the estimate. No account needed.</p>` +
     `<h2>Game Changers</h2>` +
-    `<p>${names.length} cards. Last checked against the Rules Committee's list on ${esc(asOf)}.</p>` +
+    `<p>${names.length} cards. Last checked against the official list on ${esc(asOf)}.</p>` +
     `<ul>${names.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` +
     `<p><a href="/guides/bracket-estimator.html">How the estimate is made and checked</a></p>` +
     `</main>`

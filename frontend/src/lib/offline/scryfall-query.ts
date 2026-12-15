@@ -1,6 +1,7 @@
 import { normalizeForSearch, normalizeScryfallQuery } from '@/lib/search/normalize-search';
 import type { SlimCard } from './types';
 import { canBeCommanderByType } from '@spellcontrol/binder-routing';
+import { reconcileGameChangerFlag } from '@spellcontrol/deck-metrics';
 
 /**
  * Tiny offline Scryfall-query interpreter. Covers the subset the deck builder
@@ -359,7 +360,8 @@ function matchIs(card: QueryCard, value: string): boolean {
       // should already be absent. Conservatively return false.
       return false;
     case 'gamechanger':
-      return !!card.isGameChanger;
+      // The downloaded bulk may predate the latest Game Changer update (E1153).
+      return reconcileGameChangerFlag(card.name, card.isGameChanger);
     case 'permanent':
       return /(Creature|Artifact|Enchantment|Land|Planeswalker|Battle)/i.test(card.typeLine);
     case 'creature':

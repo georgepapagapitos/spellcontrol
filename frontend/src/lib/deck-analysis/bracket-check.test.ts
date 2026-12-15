@@ -48,10 +48,21 @@ function importOf(over: Partial<DeckImportResponse>): DeckImportResponse {
 
 describe('Game Changers list', () => {
   it('is the estimator package list, sorted, so the page and the floor read one source', () => {
-    expect(GAME_CHANGERS_LIST).toHaveLength(HARDCODED_GAME_CHANGERS.size);
+    // 59 cards; Tergrid is named once though the shared list carries both of its names.
+    expect(GAME_CHANGERS_LIST).toHaveLength(59);
+    expect(HARDCODED_GAME_CHANGERS.size).toBe(60);
+    expect(GAME_CHANGERS_LIST.filter((n) => n.startsWith('Tergrid'))).toEqual([
+      'Tergrid, God of Fright',
+    ]);
     expect([...GAME_CHANGERS_LIST]).toEqual(
       [...GAME_CHANGERS_LIST].sort((a, b) => a.localeCompare(b))
     );
+  });
+
+  it('counts a double-faced Game Changer listed by its full name', () => {
+    expect(gameChangersIn(["Tergrid, God of Fright // Tergrid's Lantern"])).toEqual([
+      'Tergrid, God of Fright',
+    ]);
   });
 
   it('names the ones a list runs, once each, in list order', () => {

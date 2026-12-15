@@ -14,7 +14,7 @@ import { normalizeImageUris } from '@spellcontrol/deck-metrics';
 import { SCRYFALL_USER_AGENT } from '../scryfall';
 import { NON_PLAYABLE_LAYOUTS, fetchScryfallBulkEntry } from '../scryfall-bulk';
 import { pipeForwardingErrors } from '../stream-utils';
-import { HARDCODED_GAME_CHANGERS } from '@spellcontrol/deck-metrics';
+import { HARDCODED_GAME_CHANGERS, reconcileGameChangers } from '@spellcontrol/deck-metrics';
 
 /**
  * Superset of the backend's ScryfallCard type — Scryfall's oracle_cards bulk
@@ -85,8 +85,10 @@ const REFRESH_INTERVAL_MS = 24 * 60 * 60 * 1000; // 24h
  *       so offline-inflated cards have an EUR price too (E141).
  *   7 — image URLs are WebP (legacy small/normal/large filled from
  *       thumb/grid/display), ahead of Scryfall's 2027-01-01 JPEG removal.
+ *   8 — the Dec 14, 2026 Game Changer list, with the update winning over a
+ *       live `is:gamechanger` that has not caught up (E1153).
  */
-const BUILDER_VERSION = 7;
+const BUILDER_VERSION = 8;
 
 const SCRYFALL_SEARCH_URL = 'https://api.scryfall.com/cards/search';
 
@@ -108,7 +110,9 @@ interface ScryfallSearchNameOnly {
  * extra query rides the same network dependency rather than duplicating the
  * RC's list as the sole source of truth. On any failure (a page throws) we
  * log and fall back to the hardcoded list alone — same graceful degrade as
- * the rest of the build.
+ * the rest of the build. The union then goes through `reconcileGameChangers`,
+ * so a card the latest RC update removed is not kept flagged by a live list
+ * that still carries it (the union alone would keep it until Scryfall flips).
  */
 async function fetchGameChangerNames(): Promise<Set<string>> {
   const names = new Set<string>();
@@ -130,7 +134,7 @@ async function fetchGameChangerNames(): Promise<Set<string>> {
     logger.warn('[offline] live is:gamechanger fetch failed, falling back to hardcoded list:', err);
     return new Set(HARDCODED_GAME_CHANGERS);
   }
-  return new Set([...HARDCODED_GAME_CHANGERS, ...names]);
+  return reconcileGameChangers([...HARDCODED_GAME_CHANGERS, ...names]);
 }
 
 /**
