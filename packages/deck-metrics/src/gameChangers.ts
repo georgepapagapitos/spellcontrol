@@ -105,7 +105,7 @@ export const HARDCODED_GAME_CHANGERS: ReadonlySet<string> = new Set([
  * This is the official 12-card sub-list, hand-kept from the article because
  * Scryfall has no flag for it. It is NOT the estimator's soft `FAST_MANA` set
  * (rituals, Spirit Guides and the like), which only feeds the power score.
- * Not read by any floor yet.
+ * Read by the estimator's fast mana Game Changer floor and the generator's guard.
  */
 export const PERMANENT_FAST_MANA_GAME_CHANGERS: ReadonlySet<string> = new Set([
   'Ancient Tomb',

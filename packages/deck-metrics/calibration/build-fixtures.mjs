@@ -49,6 +49,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { preconLabel, PRECON_LABEL_RULE } from './precon-label.mjs';
 
 const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -92,8 +93,8 @@ const oracleTags = {
 // ── Decks ────────────────────────────────────────────────────────────────
 
 const BASICS = new Set(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Wastes']);
-const SB_TAG_BRACKET = { E: 2, C: 2, O: 3, P: 3, S: 3, R: 4 };
 const liveGc = new Set(gcLive.data.map((c) => c.name));
+const fastManaGc = new Set(dm.PERMANENT_FAST_MANA_GAME_CHANGERS);
 const sbDeck = (fileName) => spellbook[fileName];
 const svByFile = new Map(scrollvault.map((s) => [s.fileName, s]));
 
@@ -112,21 +113,6 @@ const merge = (cards) => {
   for (const [name, n] of cards) out[name] = (out[name] ?? 0) + n;
   return out;
 };
-
-function preconLabel(d) {
-  const sb = sbDeck(d.fileName);
-  const names = new Set([...d.commander, ...d.mainBoard].map((c) => c.name));
-  const gc = [...names].filter((n) => liveGc.has(n)).length;
-  const gcFloor = gc >= 4 ? 4 : gc > 0 ? 3 : 2;
-  const sbBracket = sb ? SB_TAG_BRACKET[sb.bracketTag] : undefined;
-  const label = Math.max(2, gcFloor, sbBracket ?? 2);
-  const why = [];
-  if (gc > 0) why.push(`${gc} Game Changer${gc === 1 ? '' : 's'} on the official list`);
-  if (sb) why.push(`Commander Spellbook rates the list ${sb.bracketTag}`);
-  if (sb?.bracketTag === 'B')
-    why.push('B means a banned card; the label rests on the Game Changer count');
-  return { label, labelSource: why.join('; ') || 'Core baseline' };
-}
 
 /** What Spellbook's answer rests on: its flagged cards and the combos it counts. */
 function spellbookSummary(sb) {
@@ -150,7 +136,14 @@ function spellbookSummary(sb) {
 
 const decks = [];
 for (const d of precons) {
-  const l = preconLabel(d);
+  const sb = sbDeck(d.fileName);
+  const l = preconLabel(
+    [...d.commander, ...d.mainBoard].map((c) => c.name),
+    d.commander.map((c) => c.name),
+    sb ? spellbookSummary(sb) : undefined,
+    liveGc,
+    fastManaGc
+  );
   const sv = svByFile.get(d.fileName);
   decks.push({
     id: d.fileName,
@@ -197,8 +190,13 @@ if (declaredAt >= 0) {
       url: d.url,
       commanders: d.commander.map((c) => c.name),
       cards: merge(d.mainBoard.map((c) => [c.name, c.count])),
-      label: d.declaredBracket,
-      labelSource: 'owner-declared bracket',
+      // Owner-declared brackets on Archidekt were set under the October 2025
+      // scheme: an old 4 (Optimized) or 5 (cEDH) is a new 5, and an old 3
+      // could be a new 2, 3 or 4, so it is kept only as "at most 4" (ruling
+      // D7): excluded from exact agreement, reported as <=4 agreement.
+      label: d.declaredBracket >= 4 ? 5 : d.declaredBracket,
+      ...(d.declaredBracket === 3 ? { labelAtMost: 4 } : {}),
+      labelSource: `owner-declared bracket ${d.declaredBracket} (October 2025 scheme)`,
     });
     for (const c of [...d.commander, ...d.mainBoard])
       if (!edhtop.has(c.name)) edhtop.set(c.name, { cmc: c.mv, type: c.types.join(' ') });
@@ -386,8 +384,7 @@ const corpus = {
       names: [...liveGc].sort(),
     },
     precons: 'MTGJSON Commander Deck lists (https://mtgjson.com/api/v5/DeckList.json)',
-    preconLabel:
-      'max(2, Game Changer floor on the official list (1-3 -> 3, 4+ -> 4), Commander Spellbook /estimate-bracket tag (E/C -> 2, O/P/S -> 3, R -> 4)). Core is the baseline the brackets set for a modern precon; the Spellbook tag is a MINIMUM from contents (Game Changers, land denial, extra turns, combos), not a read of how the list plays.',
+    preconLabel: PRECON_LABEL_RULE,
     cedh: 'EDHTop16 top-8 finishes at the six largest cEDH events of the three months to the build date; label 5.',
     scrollvault: 'ScrollVault precon library, a second opinion: never the label.',
     unknownCards: unknown,

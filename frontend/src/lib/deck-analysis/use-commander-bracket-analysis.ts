@@ -216,8 +216,13 @@ function withStallTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
  *   v27 — the Dec 14, 2026 Game Changer list (E1153): a saved estimate
  *        counted Game Changers against the old list (Mana Drain not one,
  *        Consecrated Sphinx still one), and the signature doesn't carry the list.
+ *   v28 — the Commander Brackets update of Dec 14, 2026 (E1153): Game
+ *        Changers 1-3/4-6/7+ floor 3/4/5, a fast mana Game Changer floors 4,
+ *        mass land denial floors 5, every counted two-card combo floors 4, a
+ *        lone three-card line sets no floor, two extra turns floor 4, and the
+ *        tier names change. Every saved estimate and Bracket Fit recomputes.
  */
-const ANALYSIS_ENGINE_VERSION = 'v27-gc-2026-12';
+const ANALYSIS_ENGINE_VERSION = 'v28-brackets-2026-12';
 
 /** Suffix marking a persisted `gradeBracketSignature` as a PARTIAL result
  *  (EDHREC was unreachable). Distinguishes it from a full result computed for

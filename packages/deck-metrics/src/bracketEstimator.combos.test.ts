@@ -66,7 +66,7 @@ describe('Spellbook-tagged combo relevance', () => {
     expect(r.breakdown.lowPowerComboCount).toBe(1);
   });
 
-  it('seven Exhibition/Core combos stay Core (Everyone’s Invited! read as Bracket 4)', () => {
+  it('seven Exhibition/Core combos stay at Bracket 2 (Everyone’s Invited! read as Bracket 4)', () => {
     const r = estimate([
       sb(['The World Tree', 'Maskwood Nexus'], 'C'),
       sb(['The World Tree', 'Arcane Adaptation'], 'C'),
@@ -80,9 +80,10 @@ describe('Spellbook-tagged combo relevance', () => {
     expect(r.breakdown.lowPowerComboCount).toBe(7);
   });
 
-  it('a Spicy two-card combo still floors at 3 (Lightning Runner + Aetherwind Basker)', () => {
+  it('a Spicy two-card combo floors at 4 (Lightning Runner + Aetherwind Basker)', () => {
+    // Bracket 3 allowed it as a late-game combo until the December 2026 update.
     const r = estimate([sb(['Lightning Runner', 'Aetherwind Basker'], 'S')]);
-    expect(r.bracket).toBe(3);
+    expect(r.bracket).toBe(4);
     expect(r.breakdown.comboPieceNames).toEqual(['Lightning Runner', 'Aetherwind Basker']);
   });
 
@@ -114,27 +115,40 @@ describe('Spellbook-tagged combo relevance', () => {
 });
 
 describe('hub-aware combo redundancy', () => {
+  // Since the December 2026 update a two-card combo floors at 4 by itself, so
+  // hubs only decide how many independent three-card lines a deck has.
   const gorma = [
-    sb(['Gorma, the Gullet', 'Yahenni, Undying Partisan'], 'O'),
-    sb(['Umbral Collar Zealot', 'Gorma, the Gullet'], 'S'),
-    sb(['Viscera Seer', 'Gorma, the Gullet'], 'O'),
-    sb(['Woe Strider', 'Gorma, the Gullet'], 'O'),
+    sb(['Gorma, the Gullet', 'Yahenni, Undying Partisan', 'Ashnod’s Altar'], 'O'),
+    sb(['Umbral Collar Zealot', 'Gorma, the Gullet', 'Ashnod’s Altar'], 'S'),
+    sb(['Viscera Seer', 'Gorma, the Gullet', 'Phyrexian Altar'], 'O'),
+    sb(['Woe Strider', 'Gorma, the Gullet', 'Phyrexian Altar'], 'O'),
   ];
 
-  it('four combos through one non-commander card are one line (Witherbloom Pestilence)', () => {
+  it('four three-card combos through one non-commander card are one line: no floor', () => {
     const r = estimate(gorma, { commanders: ['Dina, Essence Brewer'] });
-    expect(r.bracket).toBe(3);
-    expect(r.breakdown.twoCardComboCount).toBe(4);
-    expect(r.breakdown.comboPieceNames).toHaveLength(5);
+    expect(r.bracket).toBe(2);
+    expect(r.hardFloors).toEqual([]);
+    expect(r.breakdown.multiCardComboCount).toBe(4);
   });
 
-  it('the same four combos through the COMMANDER are redundant: it is always there', () => {
+  it('the same four through the COMMANDER are commander combos: always there, Bracket 4', () => {
     const r = estimate(gorma, { commanders: ['Gorma, the Gullet'] });
+    expect(r.bracket).toBe(4);
+    expect(r.hardFloors[0].reason).toBe('4 multi-card combos with your commander');
+  });
+
+  it('two three-card combos with distinct pieces are two lines: Bracket 3', () => {
+    const r = estimate([sb(['A1', 'B1', 'C1'], null), sb(['A2', 'B2', 'C2'], null)]);
+    expect(r.bracket).toBe(3);
+  });
+
+  it('eight independent three-card lines are redundant: Bracket 4', () => {
+    const r = estimate(Array.from({ length: 8 }, (_, i) => sb([`A${i}`, `B${i}`, `C${i}`], null)));
     expect(r.bracket).toBe(4);
     expect(r.hardFloors[0].detail).toContain('independent combo lines');
   });
 
-  it('four combos with distinct pieces are still redundant', () => {
+  it('four two-card combos with distinct pieces are Bracket 4', () => {
     const r = estimate([
       sb(['A1', 'B1'], null),
       sb(['A2', 'B2'], null),
@@ -151,12 +165,10 @@ describe('commander as a combo piece', () => {
   const satya = sb(['Satya, Aetherflux Genius', 'Lightning Runner'], 'S');
 
   it('commander + one card floors at 4 with no tutors (Creative Energy)', () => {
+    // A two-card combo, so Bracket 4 whether or not the commander is a piece.
     const r = estimate([satya], { commanders: ['Satya, Aetherflux Genius'] });
     expect(r.bracket).toBe(4);
-    expect(r.hardFloors[0].reason).toBe('1 two-card combo with your commander');
-    expect(r.hardFloors[0].detail).toBe(
-      'Early assembly is likely: your commander is a combo piece, so the deck only has to draw the rest. Bracket 3 allows two-card combos only when they come together late.'
-    );
+    expect(r.hardFloors[0].reason).toBe('1 two-card combo');
   });
 
   it('commander + two cards floors at 4 on its own (one Jump Scare! line)', () => {
@@ -174,25 +186,33 @@ describe('commander as a combo piece', () => {
     expect(r.bracket).toBe(2);
   });
 
-  it('the same combo without the commander in it stays at 3', () => {
-    expect(estimate([satya]).bracket).toBe(3);
+  it('the same combo without the commander in it is still Bracket 4 (two cards)', () => {
+    expect(estimate([satya]).bracket).toBe(4);
+  });
+
+  it('commander + two cards names the commander as the evidence', () => {
+    const r = estimate([sb(['Cmdr', 'A', 'B'], 'S')], { commanders: ['Cmdr'] });
+    expect(r.hardFloors[0].reason).toBe('1 multi-card combo with your commander');
+    expect(r.hardFloors[0].detail).toBe(
+      'Early assembly is likely: your commander is a combo piece, so the deck only has to draw the rest. That plays like Bracket 4, where combos are allowed outright.'
+    );
   });
 });
 
 // Ruling of 2026-09-23: count what Commander Spellbook's land-denial list counts.
 describe('mass land denial matches Spellbook', () => {
-  it.each(['Whims of the Fates', 'Gideon, Champion of Justice'])('%s floors at 4', (card) => {
+  it.each(['Whims of the Fates', 'Gideon, Champion of Justice'])('%s floors at 5', (card) => {
     const r = estimateBracket([card], [], 3, undefined, {}, new Set(), {
       ...noTags,
       isMassLandDenial: () => true,
     });
     expect(r.breakdown.massLandDenialNames).toEqual([card]);
-    expect(r.bracket).toBe(4);
+    expect(r.bracket).toBe(5);
   });
 });
 
 describe('explainability helpers', () => {
-  it('floorOf is the strongest floor, or Core with none', () => {
+  it('floorOf is the strongest floor, or the Bracket 2 baseline with none', () => {
     expect(floorOf([])).toBe(2);
     expect(
       floorOf([
@@ -205,7 +225,7 @@ describe('explainability helpers', () => {
   it('bracketReasons lists floors strongest first, then a power-signal lift', () => {
     const est = {
       bracket: 4,
-      label: 'Optimized',
+      label: 'High-Power',
       softScore: 70,
       hardFloors: [
         { bracket: 3, reason: '1 Game Changer card' },
@@ -254,7 +274,7 @@ function makeEst(overrides: {
 }): BracketEstimation {
   return {
     bracket: 2,
-    label: 'Core',
+    label: 'Battlecruiser',
     hardFloors: overrides.hardFloors ?? [],
     softScore: overrides.softScore,
     breakdown: { gameChangerCount: overrides.gameChangerCount ?? 0 },
@@ -281,7 +301,7 @@ describe('bracketSource', () => {
     expect(bracketSource({ ...est, bracket: 3 } as BracketEstimation)).toBe('power');
   });
 
-  it('reads "power" for a cEDH read (floor 4, power signal lifts to 5)', () => {
+  it('reads "power" for the power route to 5 (floor 4, power signal lifts to 5)', () => {
     const est = makeEst({ softScore: 85, hardFloors: [{ bracket: 4, reason: '' }] });
     expect(bracketSource({ ...est, bracket: 5 } as BracketEstimation)).toBe('power');
   });
@@ -310,43 +330,52 @@ describe('bracketBorderline', () => {
     expect(bracketBorderline(est)).toBe(4);
   });
 
-  it('is null at floor 4 without enough Game Changers for a cEDH read', () => {
+  it('is null at floor 4 without enough Game Changers for the power route to 5', () => {
     const est = makeEst({
-      softScore: SOFT_SCORE.cedhAt,
+      softScore: SOFT_SCORE.unlimitedAt,
       hardFloors: [{ bracket: 4, reason: '' }],
       gameChangerCount: 1,
     });
     expect(bracketBorderline(est)).toBeNull();
   });
 
-  it('flags the cEDH neighbor at floor 4 with enough Game Changers', () => {
+  it('flags the Bracket 5 neighbor at floor 4 with enough Game Changers', () => {
     const est = makeEst({
-      softScore: 75,
+      softScore: SOFT_SCORE.unlimitedAt - 5,
       hardFloors: [{ bracket: 4, reason: '' }],
-      gameChangerCount: SOFT_SCORE.cedhMinGameChangers,
+      gameChangerCount: SOFT_SCORE.unlimitedMinGameChangers,
     });
     expect(bracketBorderline(est)).toBe(5);
+  });
+
+  it('is null at floor 5: the contents set it, so no score moves it', () => {
+    const est = makeEst({
+      softScore: SOFT_SCORE.unlimitedAt,
+      hardFloors: [{ bracket: 5, reason: 'Mass land denial (Armageddon)' }],
+      gameChangerCount: 7,
+    });
+    expect(bracketBorderline(est)).toBeNull();
   });
 });
 
 // A loop Spellbook rates fine at Bracket 2 (E/C) sets no floor, but a deck that
 // can draw its library is stronger than one that can't. The Ulamog deck that
 // raised this ran all three of these (Spellbook: E, "Infinite card draw").
-// E382, measured 2026-09-24: the RC limits "intentional two-card infinite
-// combos", not only ones that end the game, and Spellbook's per-combo tag is the
+// E382, measured 2026-09-24: the brackets limit intended two-card combos, not
+// only ones that end the game, and Spellbook's per-combo tag is the
 // classification. So the floor follows the tag, never the produces[] labels: an
 // S-tagged loop that only draws cards floors like any other two-card combo, and
 // the floor's explanation quotes the rule instead of "ends the game".
 describe('the combo floor follows the tag, not what the combo produces', () => {
-  it('floors an S-tagged two-card draw loop at 3 and states the rule as written', () => {
+  it('floors an S-tagged two-card draw loop at 4 and states the rule as written', () => {
     const drawLoop: DetectedCombo = {
       ...sb(['Draw Loop A', 'Draw Loop B'], 'S'),
       results: ['Infinite card draw', 'Infinite draw triggers', 'Near-infinite storm count'],
     };
     const r = estimate([drawLoop]);
-    expect(r.bracket).toBe(3);
+    expect(r.bracket).toBe(4);
     expect(r.hardFloors[0].detail).toBe(
-      'Bracket 2 allows no intentional infinite combos. Nothing here speeds up the assembly, so it reads as a late-game combo, which Bracket 3 allows.'
+      'Brackets 1 to 3 allow no two-card combos. Bracket 4 is the first that does.'
     );
     expect(r.hardFloors[0].detail).not.toMatch(/ends? the game/);
   });
@@ -390,15 +419,18 @@ describe('loop combos add to the power signal as combo engines', () => {
 
   it('a combo that sets a floor is not also an engine', () => {
     const r = estimate([sb(['Lightning Runner', 'Aetherwind Basker'], 'S')]);
-    expect(r.bracket).toBe(3);
+    expect(r.bracket).toBe(4);
     expect(r.breakdown.loopEngineCount).toBe(0);
   });
 });
 
 describe('floorsAtFourAlone', () => {
-  it('is a Ruthless two-card combo or a commander combo that counts toward the floor', () => {
+  it('is any counted two-card combo or a commander combo', () => {
     expect(floorsAtFourAlone(sb(['A', 'B'], 'R'))).toBe(true);
-    expect(floorsAtFourAlone(sb(['A', 'B'], 'S'))).toBe(false);
+    expect(floorsAtFourAlone(sb(['A', 'B'], 'S'))).toBe(true);
+    expect(floorsAtFourAlone(sb(['A', 'B'], null))).toBe(true);
+    expect(floorsAtFourAlone(sb(['A', 'B'], 'C'))).toBe(false);
+    expect(floorsAtFourAlone(sb(['A', 'B', 'C'], 'R'))).toBe(false);
     expect(floorsAtFourAlone(sb(['Cmdr', 'B', 'C'], 'P'), ['Cmdr'])).toBe(true);
     expect(floorsAtFourAlone(sb(['Cmdr', 'B', 'C', 'D'], 'P'), ['Cmdr'])).toBe(false);
     // An Exhibition loop sets no floor at all, commander or not.
@@ -437,12 +469,12 @@ describe('stress-test fixes (2026-09-23)', () => {
     expect(r.breakdown.tutorNames).toEqual(['Demonic Tutor']);
   });
 
-  it('two separate combo packages are two engines, not five lines', () => {
-    const hubA = ['A1', 'A2', 'A3', 'A4'].map((p) => sb(['HubA', p], 'S'));
-    const hubB = ['B1', 'B2', 'B3', 'B4'].map((p) => sb(['HubB', p], 'S'));
+  it('two separate three-card combo packages are two lines, not eight', () => {
+    const hubA = ['A1', 'A2', 'A3', 'A4'].map((p) => sb(['HubA', 'Ax', p], 'S'));
+    const hubB = ['B1', 'B2', 'B3', 'B4'].map((p) => sb(['HubB', 'Bx', p], 'S'));
     const r = estimate([...hubA, ...hubB]);
     expect(r.bracket).toBe(3);
-    expect(r.hardFloors[0].reason).toBe('8 two-card combos');
+    expect(r.hardFloors[0].reason).toBe('8 multi-card combos');
   });
 
   it('a name listed twice is still one Game Changer', () => {
@@ -466,7 +498,7 @@ describe('stress-test fixes (2026-09-23)', () => {
   });
 });
 
-describe('cEDH needs Game Changers as well as a high power signal', () => {
+describe('the power route to Bracket 5 needs Game Changers as well as a high power signal', () => {
   const fast = ['Mana Vault', 'Chrome Mox', 'Mox Diamond', 'Grim Monolith', "Lion's Eye Diamond"];
   const tutors = ['T1', 'T2', 'T3', 'T4', 'T5'];
   const tags: TagLookup = {
@@ -476,26 +508,29 @@ describe('cEDH needs Game Changers as well as a high power signal', () => {
   };
   const combo = sb(['A', 'B'], 'R');
 
-  it('reads cEDH at 80+ with 4 or more Game Changers', () => {
+  it('reads Bracket 5 at unlimitedAt+ with 4 or more Game Changers', () => {
     const gc = new Set(['GC1', 'GC2', 'GC3', 'GC4']);
     const names = [...fast, ...tutors, 'A', 'B', ...gc];
     const r = estimateBracket(names, [combo], 1.5, undefined, {}, gc, tags);
-    expect(r.softScore).toBeGreaterThanOrEqual(80);
+    expect(r.softScore).toBeGreaterThanOrEqual(SOFT_SCORE.unlimitedAt);
     expect(r.bracket).toBe(5);
   });
 
-  it('stays Optimized with the same power but only 2 Game Changers (Fire Lord Azula)', () => {
+  it('stays Bracket 4 with the same power but only 2 Game Changers (Fire Lord Azula)', () => {
     const gc = new Set(['GC1', 'GC2']);
     const names = [...fast, ...tutors, 'A', 'B', ...gc];
     const r = estimateBracket(names, [combo], 1.5, undefined, {}, gc, tags);
-    expect(r.softScore).toBeGreaterThanOrEqual(80);
+    expect(r.softScore).toBeGreaterThanOrEqual(SOFT_SCORE.unlimitedAt);
     expect(r.bracket).toBe(4);
   });
 });
 
-// The Atraxa list four calculators split 2–2 on (2026-09-25): Ruthless
-// two-card combos, 2 tutors, 1 fast mana. Tags as the dataset carries them.
-describe('a Bracket 4 that rests on the Ruthless rating alone', () => {
+// The Atraxa list four calculators split 2–2 on (2026-09-25): Ruthless and
+// Spicy two-card combos, 2 tutors, 1 fast mana. Tags as the dataset carries them.
+// Under the October 2025 scheme its Bracket 4 rested on the Ruthless rating
+// alone and read borderline 3. Since December 2026 any two-card combo is
+// Bracket 4, so the rating decides nothing and nothing is borderline.
+describe('a Ruthless rating no longer decides a two-card combo', () => {
   const atraxa = [
     sb(["Magistrate's Scepter", 'Ichormoon Gauntlet'], 'R'),
     sb(["Magistrate's Scepter", 'Viral Drake'], 'R'),
@@ -503,51 +538,29 @@ describe('a Bracket 4 that rests on the Ruthless rating alone', () => {
     sb(['Teferi, Who Slows the Sunset', 'The Chain Veil'], 'S'),
   ];
 
-  it('stays Bracket 4, names the combo, and reads borderline 3', () => {
+  it('reads Bracket 4 on the combos alone, not borderline', () => {
     const r = estimate(atraxa, { tutors: 2 });
     expect(r.bracket).toBe(4);
     const floor = r.hardFloors.find((f) => f.bracket === 4)!;
-    expect(floor.reason).toBe(
-      "Commander Spellbook rates the Magistrate's Scepter + Ichormoon Gauntlet combo Ruthless (and 1 more)"
-    );
-    expect(floor.ruthlessCombos).toEqual([
-      ["Magistrate's Scepter", 'Ichormoon Gauntlet'],
-      ["Magistrate's Scepter", 'Viral Drake'],
-    ]);
-    expect(ratingOnlyComboFloor(r)).toBe(floor);
-    expect(bracketBorderline(r)).toBe(3);
-  });
-
-  it('stays a judgment call on tutors alone: speed needs fast mana too', () => {
-    expect(ratingOnlyComboFloor(estimate(atraxa, { tutors: 6 }))).not.toBeNull();
-  });
-
-  it('is not a judgment call once tutors and fast mana make the combo fast', () => {
-    const fast = ['Mana Crypt', 'Mana Vault', 'Chrome Mox'];
-    const tutors = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6'];
-    const tags: TagLookup = {
-      ...noTags,
-      hasTag: (name, tag) => tag === 'tutor' && tutors.includes(name),
-      getCardRole: (name) => (tutors.includes(name) ? 'cardDraw' : null),
-    };
-    const names = [...new Set([...atraxa.flatMap((c) => c.cards), ...fast, ...tutors])];
-    const r = estimateBracket(names, atraxa, 3.4, undefined, {}, new Set(), tags);
-    expect(r.bracket).toBe(4);
+    expect(floor.reason).toBe('4 two-card combos');
+    expect(floor.ruthlessCombos).toBeUndefined();
     expect(ratingOnlyComboFloor(r)).toBeNull();
-    expect(r.hardFloors.find((f) => f.bracket === 4)!.ruthlessCombos).toBeUndefined();
+    expect(bracketBorderline(r)).toBeNull();
   });
 
-  it('is not a judgment call when the commander is a piece', () => {
-    const r = estimate(atraxa, { commanders: ["Magistrate's Scepter"] });
-    expect(ratingOnlyComboFloor(r)).toBeNull();
-  });
-
-  it('is not a judgment call when another floor also holds the deck at 4', () => {
-    const r = estimate(atraxa, { tutors: 2 });
-    const withMld: BracketEstimation = {
-      ...r,
-      hardFloors: [...r.hardFloors, { bracket: 4, reason: 'Mass land denial (Armageddon)' }],
+  it('still reads an estimate persisted before the update as borderline 3', () => {
+    const legacy: BracketEstimation = {
+      ...estimate(atraxa, { tutors: 2 }),
+      hardFloors: [
+        {
+          bracket: 4,
+          reason:
+            "Commander Spellbook rates the Magistrate's Scepter + Ichormoon Gauntlet combo Ruthless",
+          ruthlessCombos: [["Magistrate's Scepter", 'Ichormoon Gauntlet']],
+        },
+      ],
     };
-    expect(ratingOnlyComboFloor(withMld)).toBeNull();
+    expect(ratingOnlyComboFloor(legacy)).toBe(legacy.hardFloors[0]);
+    expect(bracketBorderline(legacy)).toBe(3);
   });
 });

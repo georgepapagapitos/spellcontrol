@@ -74,6 +74,8 @@ export interface PowerHeroProps {
    * Bracket filter of the Coach feed (prescriptive card moves).
    */
   bracketOverride?: 1 | 2 | 3 | 4 | 5 | null;
+  /** The stated bracket was set before the December 2026 update and now reads one higher. */
+  statedBeforeUpdate?: boolean;
   /** Set/clear the manual bracket override. Only called when bracketOverride is provided. */
   onSetBracketOverride?: (bracket: 1 | 2 | 3 | 4 | 5 | null) => void;
 }
@@ -122,21 +124,20 @@ function HeroLink({
 /** Options for the deck's Bracket SelectMenu. "Auto" clears the stated bracket. */
 const BRACKET_OPTIONS: SelectOption<string>[] = [
   { value: '', label: 'Auto (use the estimate)', triggerLabel: 'Auto' },
-  { value: '1', label: '1 · Exhibition', triggerLabel: '1 · Exhibition' },
-  { value: '2', label: '2 · Core', triggerLabel: '2 · Core' },
-  { value: '3', label: '3 · Upgraded', triggerLabel: '3 · Upgraded' },
-  { value: '4', label: '4 · Optimized', triggerLabel: '4 · Optimized' },
-  { value: '5', label: '5 · cEDH', triggerLabel: '5 · cEDH' },
+  ...[1, 2, 3, 4, 5].map((b) => {
+    const label = `${b} · ${bracketLabel(b)}`;
+    return { value: String(b), label, triggerLabel: label };
+  }),
 ];
 
 /**
  * The back half of the one-sentence verdict for a deck with a stated bracket
- * ("Set to Bracket 3 · Upgraded" + this). `isFloor` reads "at least", because
+ * ("Set to Bracket 3 · Clash" + this). `isFloor` reads "at least", because
  * combos only raise a bracket.
  */
 function verdictTail(stated: number, estimate: number, isFloor: boolean): string {
-  // Exhibition is a theme-first intent the estimator can't confirm, and Core is
-  // its floor, so an estimate at Core is no mismatch.
+  // Exhibition is a theme-first intent the estimator can't confirm, and Bracket 2
+  // is its floor, so an estimate at 2 is no mismatch.
   if (stated === 1 && estimate <= 2 && !isFloor) return ', a theme-first build.';
   const atLeast = isFloor ? 'at least ' : '';
   if (estimate === stated) return `, and the list plays ${atLeast}there.`;
@@ -197,6 +198,7 @@ export function PowerHero({
   onViewWinConditions,
   bracketOverride,
   onSetBracketOverride,
+  statedBeforeUpdate,
   revealKey,
 }: PowerHeroProps): JSX.Element {
   // Animate the bracket number (1–5). When bracket is null, hold at 0 (won't show).
@@ -275,6 +277,11 @@ export function PowerHero({
               />
             )}
           </div>
+          {statedBeforeUpdate && bracketOverridden && (
+            <p className="power-hero-because">
+              Set before the December 2026 update. Bracket 4 then is Bracket 5 now.
+            </p>
+          )}
           {estimateIsFloor && (
             <p className="power-hero-because">
               {combosError

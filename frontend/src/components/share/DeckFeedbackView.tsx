@@ -23,7 +23,7 @@ import type { ScryfallCard } from '@/deck-builder/types';
 import { userMessage } from '@/lib/util/user-error';
 import { Button } from '@/components/shared/Button';
 import { Chip } from '@/components/shared/Chip';
-import { BRACKET_SCHEME } from '@spellcontrol/deck-metrics';
+import { BRACKET_SCHEME, bracketLabel } from '@spellcontrol/deck-metrics';
 interface Props {
   data: PublicDeck;
   token: string;
@@ -51,13 +51,6 @@ interface ReviewSection {
 type ViewKind = 'grid' | 'list';
 
 const BRACKETS = [1, 2, 3, 4, 5] as const;
-const BRACKET_LABELS: Record<number, string> = {
-  1: 'Exhibition',
-  2: 'Core',
-  3: 'Upgraded',
-  4: 'Optimized',
-  5: 'cEDH',
-};
 
 function itemFromPc(pc: PublicCard): ReviewItem {
   return { key: pc.oracleId ?? pc.name, pc, quantity: 1 };
@@ -548,7 +541,7 @@ export function DeckFeedbackView({ data, token }: Props) {
           <span className="feedback-bracket-head">
             <span id="feedback-bracket-label">Power bracket read (optional)</span>
             {/* A radio group can't be un-picked, so the optional read clears
-                here. A sixth "None" tile wrapped cEDH onto its own line on a
+                here. A sixth "None" tile wrapped Bracket 5 onto its own line on a
                 phone. */}
             {bracket !== null && (
               <Button variant="link" onClick={() => setBracket(null)}>
@@ -570,7 +563,7 @@ export function DeckFeedbackView({ data, token }: Props) {
                     onChange={() => setBracket(b)}
                   />
                   {b}
-                  <small>{BRACKET_LABELS[b]}</small>
+                  <small>{bracketLabel(b)}</small>
                 </label>
               );
             })}

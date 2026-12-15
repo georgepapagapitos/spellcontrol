@@ -30,6 +30,7 @@ import { useCollectionStore } from '../../store/collection';
 import { useCubeStore } from '../../store/cube';
 import { useDecksStore } from '../../store/decks';
 import { EXHIBITION_BRACKET_NOTE } from '@/lib/deck-analysis/format-bracket-label';
+import { bracketLabel } from '@/deck-builder/services/deckBuilder/bracketEstimator';
 import { useCollapsedPref } from '@/lib/util/use-collapsed-pref';
 
 type Update = (patch: Partial<Customization>) => void;
@@ -300,11 +301,7 @@ function BracketGroup({ customization, update }: DeckCustomizerProps) {
   const bracketGroup = useId();
   const options = [
     { v: 'all' as const, label: 'Any', sub: 'No filter' },
-    { v: 1 as const, label: '1', sub: 'Exhibition' },
-    { v: 2 as const, label: '2', sub: 'Core' },
-    { v: 3 as const, label: '3', sub: 'Upgraded' },
-    { v: 4 as const, label: '4', sub: 'Optimized' },
-    { v: 5 as const, label: '5', sub: 'cEDH' },
+    ...([1, 2, 3, 4, 5] as const).map((v) => ({ v, label: String(v), sub: bracketLabel(v) })),
   ];
   return (
     <div className="deck-customizer-group">

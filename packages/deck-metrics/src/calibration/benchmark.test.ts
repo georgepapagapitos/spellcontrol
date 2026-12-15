@@ -32,6 +32,7 @@ import {
   type Violation,
 } from './benchmark';
 import {
+  atMostFourAgreement,
   baselineRows,
   formatSet,
   formatSources,
@@ -55,6 +56,7 @@ const synthetic = JSON.parse(fs.readFileSync(fixture('synthetic.json'), 'utf8'))
 const bench = createBench(corpus, HARDCODED_GAME_CHANGERS);
 const rows = runCorpus(bench, corpus.decks);
 const REPORT = !!process.env.CALIBRATION_REPORT;
+const svThrees = atMostFourAgreement(rows, (r) => r.deck.scrollvault?.bracket);
 const FULL = !!process.env.CALIBRATION_FULL;
 const disagreeing = (set: string) =>
   rows.filter((r) => r.deck.set === set && r.est.bracket !== r.deck.label).map((r) => r.deck.id);
@@ -63,11 +65,9 @@ const disagreeing = (set: string) =>
  * Known disagreements, each a decision rather than drift. A new one fails the
  * gate: fix the estimator, or add it here with the reason.
  */
-const KNOWN_CEDH_MISSES = [
-  // Mm'menon artifacts: ten fast-mana pieces but the fast-mana term caps at
-  // five, two tutors, little interaction: power signal 70 against cedhAt 80.
-  // Lowering cedhAt to fit one list is tuning, not a rule (2026-09-29).
-  'edhtop16:summer-classic-3/77vpmG1KImfCQqdHk32rs6CbrlN2',
+const KNOWN_CEDH_MISSES: string[] = [
+  // Empty since the December 2026 scheme: Mm'menon artifacts (power signal 70)
+  // now reads 5 through its fast mana Game Changers.
 ];
 
 describe('constant baselines', () => {
@@ -117,6 +117,7 @@ describe('bracket calibration benchmark', () => {
       ...sets.map((s) => formatSet(reportSet(s, rows))),
       formatSet(reportScrollVault(rows)),
       `Highest precon power signal: ${JSON.stringify(softHeadroom(rows, 'precon'))} (bumpAt ${SOFT_SCORE.bumpAt})`,
+      `ScrollVault 3s (October 2025 scheme, <=4 agreement): ${JSON.stringify(svThrees)}`,
     ].join('\n\n');
     if (REPORT) process.stdout.write(`\n${out}\n`);
     expect(out).toContain('## precon');
@@ -144,21 +145,30 @@ describe('bracket calibration benchmark', () => {
     expect(lifted.map((r) => r.deck.name)).toEqual([]);
   });
 
-  it('reads tournament cEDH lists as cEDH', () => {
+  it('reads tournament cEDH lists as Bracket 5', () => {
     expect(disagreeing('cedh')).toEqual(KNOWN_CEDH_MISSES);
+  });
+
+  it('reads every ScrollVault 3 at Bracket 4 or below (ruling D7: an old 3 is a new 2, 3 or 4)', () => {
+    expect(svThrees.atMostFour).toBe(svThrees.n);
+    expect(svThrees.n).toBeGreaterThan(0);
   });
 
   it('explains every ScrollVault disagreement with a named cause', () => {
     const sv = reportScrollVault(rows);
-    expect(sv.agreement.exact).toBeGreaterThanOrEqual(62);
+    // E1153: was 62 of 70. ScrollVault's 15 Bracket 3s left the exact count (an
+    // old 3 is a new 2, 3 or 4, checked by the test above), so it is 52 of 55
+    // now: 94.5% exact, up from 88.6%.
+    expect(sv.agreement.exact).toBeGreaterThanOrEqual(52);
     for (const cause of Object.keys(sv.buckets)) expect(cause).not.toMatch(/^we read/);
   });
 
   it('carries the official Game Changer list the corpus was built from, plus the latest update', () => {
     const front = (names: Iterable<string>) =>
       [...new Set([...names].map((n) => n.split(' // ')[0]))].sort();
-    // The corpus was built from the Feb 9, 2026 list; until it is rebuilt
-    // (E1153 PR 2), the only gap allowed is the Dec 14, 2026 update itself.
+    // The corpus carries the Dec 14, 2026 list (relabel.mjs moved it), so
+    // reconciling it is a no-op; this still holds after the next update lands
+    // in the code before the corpus is relabeled.
     expect(front(HARDCODED_GAME_CHANGERS)).toEqual(
       front(reconcileGameChangers(corpus.meta.gameChangers.names))
     );
@@ -260,17 +270,19 @@ describe('disagreement causes', () => {
   const est = bench.estimate(bench.state(deck));
   const as = (set: string) => ({ ...deck, set, spellbook: undefined, scrollvault: undefined });
 
-  it('buckets a Core read of a list labeled higher as the known gap, and Bracket 1 as intent', () => {
+  it('buckets a Bracket 2 read of a list labeled higher as the known gap, and Bracket 1 as intent', () => {
     expect(disagreementCause(as('declared'), est, 3)).toMatch(/known gap/);
     expect(disagreementCause(as('declared'), est, 1)).toMatch(/intent/);
-    expect(disagreementCause(as('declared'), est, 5)).toBe('cEDH: no Bracket 4 floor');
+    expect(disagreementCause(as('declared'), est, 5)).toBe('Bracket 5: no Bracket 4 floor');
   });
 
   it('buckets an over-read by what set it', () => {
     const gc = corpus.decks.find((d) => d.id === 'synthetic:gc-4')!;
     const e = bench.estimate(bench.state(gc));
     expect(disagreementCause(as('declared'), e, 3)).toBe('game-changers floor');
-    expect(disagreementCause(as('declared'), e, 5)).toBe('cEDH: power signal under 80');
+    expect(disagreementCause(as('declared'), e, 5)).toBe(
+      `Bracket 5: power signal under ${SOFT_SCORE.unlimitedAt}`
+    );
     expect(disagreementCause({ ...gc, set: 'declared' }, e, 2, 'scrollvault')).toBe(
       'we read higher (game-changers)'
     );

@@ -14,16 +14,16 @@
  * average mana value of the non-land 99, counted roles over the non-land 99,
  * and the combos whose every piece is in the list.
  *
- * Labels, by set:
- *  - `precon`: max(Core, the Game Changer floor on the official list, Commander
- *    Spellbook's /estimate-bracket tag). The brackets name Core as where "the
- *    average modern-day preconstructed deck sits"; the October 2025 update
- *    decoupled precons from Core because some carry Game Changers or combos,
- *    and Spellbook's tag is the independent read of exactly that content. It
- *    is a floor from contents, not a read of how the list plays, so a precon
- *    that plays above Core with clean contents is labeled Core: the known
- *    limit of this label.
- *  - `cedh`: 5. Top-8 finishes at large cEDH events (EDHTop16).
+ * Labels, by set, in the December 14, 2026 scheme (relabeled 2026-12-15 by
+ * `calibration/relabel.mjs`):
+ *  - `precon`: the contents floor in `calibration/precon-label.mjs`: Commander
+ *    Spellbook's /estimate-bracket tag plus the new rules read from its answer
+ *    and the official list (Game Changers 1-3/4-6/7+, Permanent Fast Mana Game
+ *    Changers, land denial, extra turns, two-card and commander combos). It is
+ *    a floor from contents, not a read of how the list plays, so a precon that
+ *    plays above Bracket 2 with clean contents is labeled 2: the known limit
+ *    of this label.
+ *  - `cedh`: 5 (Unlimited). Top-8 finishes at large cEDH events (EDHTop16).
  *  - `synthetic`: the bracket the official text (or, marked `heuristic`, a
  *    SpellControl rule the text leaves open) gives a real precon plus real cards.
  * ScrollVault's per-precon brackets ride along as a second opinion only.
@@ -49,6 +49,10 @@ export interface CorpusDeck {
   /** Main deck (commanders excluded): name → copies. */
   cards: Record<string, number>;
   label: number;
+  /** Set on an owner-declared deck labeled 3 under the October 2025 scheme:
+   *  today it could be a 2, 3 or 4, so it only counts toward "<=4 agreement"
+   *  (ruling D7), never exact agreement. */
+  labelAtMost?: number;
   labelSource: string;
   spellbook?: {
     tag: string;
@@ -327,7 +331,9 @@ export function baselines(classes: readonly { label: number; n: number }[]): Bas
 
 export type FloorKind =
   | 'game-changers'
+  | 'fast-mana-game-changers'
   | 'land-denial'
+  | 'two-card-combo'
   | 'commander-combo'
   | 'early-combo'
   | 'rated-combo'
@@ -339,18 +345,20 @@ export type FloorKind =
  *  classifier doesn't know: the benchmark test fails on it, so a new floor
  *  can't slip past the disagreement buckets unnamed. */
 export function floorKind(reason: string): FloorKind | null {
+  if (/fast mana Game Changer/.test(reason)) return 'fast-mana-game-changers';
   if (/Game Changer/.test(reason)) return 'game-changers';
   if (/^Mass land denial/.test(reason)) return 'land-denial';
   if (/with your commander/.test(reason)) return 'commander-combo';
   if (/^Commander Spellbook rates/.test(reason)) return 'rated-combo';
   if (/\((fast assembly|highly redundant)\)|fast two-card combo/.test(reason)) return 'early-combo';
-  if (/(two-card|multi-card) combo/.test(reason)) return 'late-combo';
+  if (/two-card/.test(reason)) return 'two-card-combo';
+  if (/multi-card combo/.test(reason)) return 'late-combo';
   if (/extra turn/.test(reason)) return 'extra-turns';
   if (/stax/.test(reason)) return 'stax';
   return null;
 }
 
-/** What set the bracket: the top floor's kind, the power signal, or Core. */
+/** What set the bracket: the top floor's kind, the power signal, or the baseline. */
 export function driver(est: BracketEstimation): FloorKind | 'power' | 'baseline' {
   if (est.bracket > floorOf(est.hardFloors)) return 'power';
   const top = [...est.hardFloors].sort((a, b) => b.bracket - a.bracket)[0];
@@ -372,11 +380,11 @@ export function disagreementCause(
   const b = est.breakdown;
   if (deck.set === 'synthetic') return `rule drift: ${deck.name}`;
   if (theirs === 5 && ours < 5) {
-    if (floorOf(est.hardFloors) < 4) return 'cEDH: no Bracket 4 floor';
-    if (b.gameChangerCount < SOFT_SCORE.cedhMinGameChangers) {
-      return `cEDH: under ${SOFT_SCORE.cedhMinGameChangers} Game Changers`;
+    if (floorOf(est.hardFloors) < 4) return 'Bracket 5: no Bracket 4 floor';
+    if (b.gameChangerCount < SOFT_SCORE.unlimitedMinGameChangers) {
+      return `Bracket 5: under ${SOFT_SCORE.unlimitedMinGameChangers} Game Changers`;
     }
-    return `cEDH: power signal under ${SOFT_SCORE.cedhAt}`;
+    return `Bracket 5: power signal under ${SOFT_SCORE.unlimitedAt}`;
   }
   if (theirs === 1) return 'Bracket 1 is intent: never inferred from a list';
   if (source === 'scrollvault') {
@@ -384,7 +392,10 @@ export function disagreementCause(
     if (ours > theirs) {
       if (by === 'commander-combo')
         return 'commander combo: we floor 4 (Spellbook R), ScrollVault does not';
-      if (by === 'land-denial') return 'land denial ruling: we floor 4, ScrollVault does not';
+      if (by === 'land-denial') return 'land denial ruling: we floor 5, ScrollVault does not';
+      if (by === 'two-card-combo') {
+        return 'a two-card combo: no longer allowed below Bracket 4 (December 2026), ScrollVault read it before';
+      }
       if (by === 'late-combo') return 'a combo Spellbook rates S/P that ScrollVault discounts';
       return `we read higher (${by})`;
     }
@@ -412,7 +423,9 @@ export function disagreementCause(
     }
     return 'a combo Spellbook counts and we do not';
   }
-  if (by === 'baseline') return 'no Game Changer, combo or land denial: reads Core (the known gap)';
+  if (by === 'baseline') {
+    return 'no Game Changer, combo or land denial: reads Bracket 2 (the known gap)';
+  }
   return `reads lower through its ${by === 'power' ? 'power signal' : `${by} floor`}`;
 }
 
@@ -439,7 +452,11 @@ export interface StabilityResult {
 type FloorGroup = 'game-changers' | 'land-denial' | 'extra-turns' | 'stax' | 'combo';
 
 const groupOf = (k: FloorKind): FloorGroup =>
-  k === 'game-changers' || k === 'land-denial' || k === 'extra-turns' || k === 'stax' ? k : 'combo';
+  k === 'fast-mana-game-changers'
+    ? 'game-changers'
+    : k === 'game-changers' || k === 'land-denial' || k === 'extra-turns' || k === 'stax'
+      ? k
+      : 'combo';
 
 /** The strongest floor of each group. */
 function floorsByGroup(est: BracketEstimation): Map<FloorGroup, number> {
@@ -501,7 +518,7 @@ const snap = (e: BracketEstimation) => ({
  *    every floor group that moved (Game Changers, land denial, extra turns,
  *    stax, combos) must name one of the two cards as its evidence (a combo
  *    floor also rests on the tutors and fast mana behind its speed), or
- *  - by one bracket, through the power signal crossing `bumpAt` / `cedhAt`,
+ *  - by one bracket, through the power signal crossing `bumpAt` / `unlimitedAt`,
  *    with the power signal itself moving no more than {@link swapSoftStepBound}.
  * Anything else is a violation.
  */

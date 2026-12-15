@@ -27,8 +27,9 @@ import type { BudgetTracker } from '../budgetTracker';
 
 // ── Combo Floor ──
 // If the generated deck contains zero complete 2-card combos AND the bracket
-// permits combos (bracket ≥ 3 or unrestricted), try to seed exactly ONE
-// 2-card combo from the commander's known combo list.
+// permits two-card combos (bracket ≥ 4 or unrestricted; the 2026-12-14 update
+// allows none below 4), try to seed exactly ONE 2-card combo from the
+// commander's known combo list.
 //
 // Seeding criteria (in priority order):
 //   1. Exactly 1 card is missing from the deck.
@@ -107,7 +108,8 @@ export function applyComboFloor(state: GenerationState, ctx: ComboFloorContext):
     return { detectedCombos, seeded: false, budgetSkipped: 0, repair: null };
   }
 
-  // The floor gives a Bracket 3+ deck its combo; a Bracket 1-2 deck is owed none.
+  // The floor gives a Bracket 4+ deck its combo; a Bracket 1-3 deck is owed no
+  // two-card combo, and the floor seeds nothing else.
   if (!bracketAllowsCombos(targetBracket)) {
     return { detectedCombos, seeded: false, budgetSkipped: 0, repair: null };
   }

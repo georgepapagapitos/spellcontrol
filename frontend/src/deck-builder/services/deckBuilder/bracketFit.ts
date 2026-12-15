@@ -36,11 +36,13 @@ import {
   estimateBracket,
   isStaxPiece,
   isFastMana,
+  isPermanentFastManaGameChanger,
   isMassLandDenialFloor,
   isTutor,
   type BracketEstimation,
 } from './bracketEstimator';
 import { getCardRole, isExtraTurn } from '@/deck-builder/services/tagger/client';
+import { bracketCeilings } from './bracketGuard';
 import { frontFaceName, getByCardName } from '@/lib/cards/card-text';
 import { getEdhrecCardPrice } from '@/deck-builder/lib/edhrecUtils';
 import { ROLE_LABELS } from './deckAnalyzer';
@@ -58,6 +60,7 @@ export type BracketFitDirection = 'aligned' | 'too-strong' | 'too-weak';
 /** The signal category that triggered (or motivated) a move. */
 export type BracketFitSignal =
   | 'game-changer'
+  | 'fast-mana-game-changer'
   | 'mass-land-denial'
   | 'stax'
   | 'combo'
@@ -199,14 +202,14 @@ function roleLabelFor(role: string | null | undefined): string | undefined {
   return ROLE_LABELS[role];
 }
 
-/**
- * Game Changer allowance per bracket:
- *   B1/B2 → 0, B3 → 3, B4/B5 → unlimited.
- */
+/** Game Changers per bracket: B1/B2 0, B3 3, B4 6, B5 unlimited (bracketGuard's ceilings). */
 function gameChangerAllowance(target: number): number {
-  if (target <= 2) return 0;
-  if (target === 3) return 3;
-  return Number.POSITIVE_INFINITY;
+  return bracketCeilings(target as 1 | 2 | 3 | 4 | 5).gameChangers;
+}
+
+/** Fast mana Game Changers per bracket: none below 4, three at 4 (one floors 4, a fourth 5). */
+function fastManaGameChangerAllowance(target: number): number {
+  return bracketCeilings(target as 1 | 2 | 3 | 4 | 5).fastManaGameChangers;
 }
 
 /**
@@ -438,13 +441,13 @@ function makeCutMove(
  * estimateBracket so the produced set is exactly what's needed — no over-cut.
  *
  * Cut prioritization, highest-impact first:
- *   1. Mass land denial (target <= 3 → cut all)
- *   2. Game Changers over allowance (lowest inclusion first)
- *   3. Combos (target <= 2 → break all, including late/setup combos: B1/B2
- *      prohibit ALL intentional 2-card combos; target == 3 → break early combos
- *      only, since B3 allows late/setup combos)
- *   4. Stax over threshold (target <= 2 → below 3; target == 3 → below 5)
- *   5. Extra turns (target < 4 and >= 3 → below 3)
+ *   1. Mass land denial (target <= 4 → cut all; only Bracket 5 allows it)
+ *   2. Fast mana Game Changers over allowance (none below 4, three at 4)
+ *   3. Game Changers over allowance (lowest inclusion first)
+ *   4. Combos (target <= 3 → every counted two-card combo, then the multi-card
+ *      lines that assemble early or stack up; B3 keeps slow three-card lines)
+ *   5. Stax over threshold (target <= 2 → below 3; target == 3 → below 5)
+ *   6. Extra turns (target <= 3 → down to one)
  *   6. Soft bump: cut fast mana (8pts) then tutors (5pts) until soft drops
  *      below the bump threshold.
  */
@@ -498,26 +501,37 @@ function computeDownshiftPlanWithTarget(
   // order inside the verify loop, re-checking after each cut so we never cut
   // more than necessary.
 
-  // 1. Mass land denial — prohibited B1–B3.
-  const mldQueue = target <= 3 ? [...breakdown.massLandDenialNames] : [];
+  // 1. Mass land denial — Bracket 5 only.
+  const mldQueue = target <= 4 ? [...breakdown.massLandDenialNames] : [];
 
-  // 2. Game Changers over allowance, lowest inclusion (least central) first.
+  const byInclusion = (names: readonly string[]) =>
+    [...names].sort(
+      (a, b) => inclusionOf(input.cardInclusionMap, a) - inclusionOf(input.cardInclusionMap, b)
+    );
+
+  // 2. Fast mana Game Changers over their own allowance, before the general Game
+  //    Changer cut: each also counts there, so cutting one eases both limits.
+  const fastManaAllowance = fastManaGameChangerAllowance(target);
+  const fastManaGcNames = breakdown.fastManaGameChangerNames ?? [];
+  const fastManaGcOver = Number.isFinite(fastManaAllowance)
+    ? byInclusion(fastManaGcNames).slice(0, Math.max(0, fastManaGcNames.length - fastManaAllowance))
+    : [];
+
+  // 3. Game Changers over allowance, lowest inclusion (least central) first.
   const allowance = gameChangerAllowance(target);
-  const gcSorted = [...breakdown.gameChangerNames].sort(
-    (a, b) => inclusionOf(input.cardInclusionMap, a) - inclusionOf(input.cardInclusionMap, b)
-  );
+  const gcSorted = byInclusion(breakdown.gameChangerNames);
   const gcOverAllowance = Number.isFinite(allowance)
     ? gcSorted.slice(0, Math.max(0, breakdown.gameChangerCount - allowance))
     : [];
 
-  // 3. Combos — break the lowest-value piece, preferring a piece unique to one
+  // 4. Combos — break the lowest-value piece, preferring a piece unique to one
   //    combo, and never the commander. Only combos that actually floor the deck:
-  //    an Exhibition/Core combo is fine at B2, and breaking one once cost a deck
-  //    its Sol Ring. target <= 2 → every floor-setting combo (B1/B2 allow none).
-  //    target == 3 → the ones that floor at 4 by themselves go first (a Ruthless
-  //    two-card combo, a commander combo); the rest follow, because a deck can
-  //    also reach the B4 combo floor through tutors or redundancy, and the
-  //    verify loop stops the moment the bracket is low enough.
+  //    a combo Spellbook rates Exhibition or Core is fine at B2, and breaking one
+  //    once cost a deck its Sol Ring. target <= 2 → every floor-setting combo.
+  //    target == 3 → the ones that floor at 4 by themselves go first (any counted
+  //    two-card combo, a commander combo); the rest follow, because three-card
+  //    lines also floor once they stack up or assemble early, and the verify
+  //    loop stops the moment the bracket is low enough.
   const commanderSet = new Set(input.commanderNames ?? []);
   const floorCombos = target <= 3 ? input.detectedCombos.filter(countsTowardComboFloor) : [];
   const comboTargets: { combo: DetectedCombo }[] = (
@@ -575,14 +589,11 @@ function computeDownshiftPlanWithTarget(
   else if (target === 3) staxToCut = Math.max(0, breakdown.staxPieceCount - 4); // below 5
   const staxQueue = staxSorted.slice(0, staxToCut);
 
-  // 5. Extra turns — floor B3 at >= 3. Cut to drop below the threshold when
-  // the target is lower than that.
-  const extraTurnSorted = [...breakdown.extraTurnNames].sort(
-    (a, b) => inclusionOf(input.cardInclusionMap, a) - inclusionOf(input.cardInclusionMap, b)
-  );
+  // 6. Extra turns — two or more floor at 4. Cut down to one when the target
+  // is lower than that.
   const extraTurnQueue =
-    target < 4 && breakdown.extraTurnCount >= 3
-      ? extraTurnSorted.slice(0, breakdown.extraTurnCount - 2) // cut to below 3
+    target <= 3 && breakdown.extraTurnCount >= 2
+      ? byInclusion(breakdown.extraTurnNames).slice(0, breakdown.extraTurnCount - 1)
       : [];
 
   // 6. Soft contributors — fast mana (8pts) first, then tutors (5pts).
@@ -601,7 +612,15 @@ function computeDownshiftPlanWithTarget(
       items: mldQueue,
       signal: 'mass-land-denial',
       reason: () =>
-        `Mass land denial isn't allowed below Bracket 4. Cut it to reach Bracket ${target}.`,
+        `Mass land denial is allowed only at Bracket 5. Cut it to reach Bracket ${target}.`,
+    },
+    {
+      items: fastManaGcOver,
+      signal: 'fast-mana-game-changer',
+      reason: () =>
+        target <= 3
+          ? `Fast mana Game Changers set Bracket 4. Cut it to reach Bracket ${target}.`
+          : `Bracket 4 allows at most ${fastManaAllowance} fast mana Game Changers.`,
     },
     {
       items: gcOverAllowance,
@@ -612,7 +631,10 @@ function computeDownshiftPlanWithTarget(
     {
       items: comboQueue.map((c) => c.piece),
       signal: 'combo',
-      reason: () => `Infinite combo puts the deck above Bracket ${target}.`,
+      reason: () =>
+        target === 3
+          ? 'Bracket 3 allows no two-card combos, and no three-card lines that come together early.'
+          : `Infinite combo puts the deck above Bracket ${target}.`,
     },
     {
       items: staxQueue,
@@ -622,7 +644,7 @@ function computeDownshiftPlanWithTarget(
     {
       items: extraTurnQueue,
       signal: 'extra-turn',
-      reason: () => `Extra-turn chain puts the deck above Bracket ${target}.`,
+      reason: () => `More than one extra turn puts the deck above Bracket ${target}.`,
     },
   ];
 
@@ -638,7 +660,7 @@ function computeDownshiftPlanWithTarget(
   if (stillAbove()) {
     for (const name of fastManaQueue) {
       if (!stillAbove()) break;
-      cut(name, `Fast mana puts the deck above Bracket ${target}.`, 'fast-mana');
+      cut(name, `Mana acceleration puts the deck above Bracket ${target}.`, 'fast-mana');
     }
   }
   if (stillAbove()) {
@@ -808,6 +830,7 @@ function computeUpshiftPlanWithTarget(
   ceiling: boolean
 ): BracketFitPlan {
   const deckNames = deckNameSet(input.allCardNames);
+  const { breakdown } = input.estimation;
 
   /** A staged add, not yet verified. */
   interface UpshiftCandidate {
@@ -877,7 +900,7 @@ function computeUpshiftPlanWithTarget(
     // jump. Same for a template variant whose unnamed requirement we can't
     // verify (needsUnnamedCard, folded into countsTowardComboFloor).
     if (!countsTowardComboFloor(asComplete)) continue;
-    // A Ruthless two-card combo or a commander combo floors at 4 outright —
+    // A counted two-card combo or a commander combo floors at 4 outright —
     // completing one toward a Bracket 3 target would overshoot it.
     if (target === 3 && floorsAtFourAlone(asComplete, input.commanderNames)) continue;
     const name = missing[0];
@@ -899,20 +922,35 @@ function computeUpshiftPlanWithTarget(
     );
   }
 
-  // The B5 ceiling case stages only combo completions (above) — B4 and B5 are
-  // indistinguishable at deckbuilding level.
+  // The B5 ceiling case stages only combo completions (above): the rest of B5 is
+  // mass land denial and a seventh Game Changer, never suggested (ruling D5).
   if (!ceiling && input.targetPool) {
     const pool = input.targetPool.cardlists.allNonLand;
 
-    // 2. Missing Game Changers at the target level (B3 → up to 3; B4+ → more).
-    // Ranked by calculateCardPriority (synergy/theme fit), not raw inclusion —
-    // among several missing GCs, prefer the one that actually fits this build.
-    const gcLimit = target >= 4 ? 6 : 3;
+    // 2. Missing Game Changers up to the target's allowance (B3 3, B4 6) less what
+    // the deck runs; fast mana ones only at 4, under three. Ranked by fit
+    // (calculateCardPriority), not raw inclusion.
+    const gcLimit = Math.max(
+      0,
+      Math.min(gameChangerAllowance(Math.min(target, 4)), 6) - breakdown.gameChangerCount
+    );
+    let fastManaRoom = Math.max(
+      0,
+      fastManaGameChangerAllowance(Math.min(target, 4)) -
+        (breakdown.fastManaGameChangerNames?.length ?? 0)
+    );
     const missingGCs = pool
       .filter(
         (c) => (c.isGameChanger || input.gameChangerNames.has(c.name)) && !deckNames.has(c.name)
       )
       .sort((a, b) => calculateCardPriority(b) - calculateCardPriority(a))
+      // Best fit first; filtered before the slice so a skipped one is backfilled.
+      .filter((c) => {
+        if (!isPermanentFastManaGameChanger(c.name)) return true;
+        if (fastManaRoom <= 0) return false;
+        fastManaRoom--;
+        return true;
+      })
       .slice(0, gcLimit);
     for (const c of missingGCs) {
       stage(
@@ -961,8 +999,8 @@ function computeUpshiftPlanWithTarget(
   if (candidates.length > MAX_UPSHIFT_MOVES) candidates.length = MAX_UPSHIFT_MOVES;
 
   // ── Verify loop ──
-  // The B5 build ceiling can't be verified against the estimator (4 and 5 read
-  // identically to it), so every staged combo completion is accepted as-is,
+  // The B5 build ceiling needs no verify (no estimate reads above 5, so no add
+  // can overshoot it), so every staged combo completion is accepted as-is,
   // matching the existing ceiling contract.
   //
   // Otherwise, accept candidates in priority order (combos → Game Changers →
@@ -1099,9 +1137,9 @@ export function buildBracketFitPlan(
   const fullInput: BracketFitInput = { ...input, estimation };
 
   // Exhibition (Bracket 1) is a theme-first build intent, not a power tier the
-  // estimator can confirm: every deck floors at Core (2) (see bracketEstimator
-  // CORE_BASELINE). A bracket-1 target can never be "reached" by cuts, so instead
-  // of an unsatisfiable downshift we give actionable cuts toward the Core floor and
+  // estimator can confirm: every deck floors at Bracket 2 (see the estimator's
+  // BASELINE_BRACKET). A bracket-1 target can never be "reached" by cuts, so instead
+  // of an unsatisfiable downshift we give actionable cuts toward Bracket 2 and
   // explain that Exhibition is about building around a theme over winning.
   if (target === 1) {
     const EXHIBITION_TUNES_TO = 2;
@@ -1115,13 +1153,14 @@ export function buildBracketFitPlan(
       summary: 'Exhibition is a themed build, not a power level.',
       note:
         detected <= EXHIBITION_TUNES_TO
-          ? 'Your deck is already at Bracket 2, the Core floor.'
-          : 'These cuts bring the deck to Bracket 2, the Core floor.',
+          ? 'Your deck is already at Bracket 2, the lowest the estimate reads.'
+          : 'These cuts bring the deck to Bracket 2, the lowest the estimate reads.',
     };
   }
 
-  // B4 == B5 at deckbuilding level. Treat target 5 like 4 for building.
-  // If target is 5 and the deck already estimates at 4+, it's "too weak" only in
+  // Bracket 5 is reached by contents the Coach never suggests (mass land
+  // denial, a seventh Game Changer, a fourth fast mana Game Changer; ruling D5).
+  // If target is 5 and the deck already estimates at 4, it's "too weak" only in
   // the combo-completion sense (the build ceiling); if it's at 5, it's aligned.
   if (target === 5) {
     if (detected >= 5) {

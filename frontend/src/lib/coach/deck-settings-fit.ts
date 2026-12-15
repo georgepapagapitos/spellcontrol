@@ -47,8 +47,11 @@ import {
   ceilingsAreOpen,
   type BracketCeilings,
 } from '@/deck-builder/services/deckBuilder/bracketGuard';
-import { isMassLandDenialFloor } from '@/deck-builder/services/deckBuilder/bracketEstimator';
-import { isExtraTurn } from '@/deck-builder/services/tagger/client';
+import {
+  isExtraTurnFloor,
+  isMassLandDenialFloor,
+  isPermanentFastManaGameChanger,
+} from '@/deck-builder/services/deckBuilder/bracketEstimator';
 import { deckIntent, isGenericStaple, isOnTheme, type DeckIntent } from './deck-intent';
 import { isGameChangerName } from '@/deck-builder/services/deckBuilder/premiumCards';
 import { isBasicLandName } from '@/lib/collection/allocations';
@@ -70,7 +73,7 @@ export interface CoachDeckSettings {
   intent: DeckIntent;
   /** The target bracket as a number, or null for 'all' / unstated. */
   bracket: number | null;
-  /** Per-card floor ceilings for the target (MLD, extra turns); Game Changers are `maxGameChangers`. */
+  /** Per-card floor ceilings for the target (MLD, extra turns, fast mana Game Changers); the Game Changer count is `maxGameChangers`. */
   ceilings: BracketCeilings;
 }
 
@@ -172,24 +175,25 @@ function incomingPrice(
   return out ? Math.max(0, usd(out) + change.deltaPrice) : undefined;
 }
 
-type FloorCategory = 'massLandDenial' | 'extraTurns';
+type FloorCategory = 'massLandDenial' | 'extraTurns' | 'fastManaGameChangers';
 
 function floorCategory(name: string): FloorCategory | null {
   if (isMassLandDenialFloor(name)) return 'massLandDenial';
-  if (isExtraTurn(name)) return 'extraTurns';
+  if (isExtraTurnFloor(name)) return 'extraTurns';
+  if (isGameChangerName(name) && isPermanentFastManaGameChanger(name))
+    return 'fastManaGameChangers';
   return null;
 }
 
 /**
  * Bracket restraint: an add the estimator would count toward a floor above the
- * deck's target, limited to what Wizards' bracket rules state (the Feb 2025
- * launch page, research 01-deckbuilding-math.md line 307; 06-primary-sources.md
- * §4 for the Game Changer caps and the Oct 2025 removal of tutor limits).
- * Game Changers are checked on their own (`maxGameChangers`). Here: mass land
- * denial (none below Bracket 4), extra turns (bracketGuard's ceiling), and a
- * two-card combo completion at Bracket 3 and below. Fast mana, tutors and stax
- * have no rule of their own, so nothing hides them. An unstated target
- * restrains nothing.
+ * deck's target, limited to what Wizards' bracket rules state (the Commander
+ * Brackets update of 2026-12-14, which also sets no tutor limit). The Game
+ * Changer count is checked on its own (`maxGameChangers`). Here: mass land
+ * denial (Bracket 5 only), extra turns and fast mana Game Changers
+ * (bracketGuard's ceilings), and a two-card combo completion at Bracket 3 and
+ * below. Mana acceleration, tutors and stax have no rule of their own, so
+ * nothing hides them. An unstated target restrains nothing.
  */
 function bracketRestraint(
   change: Change,
@@ -205,8 +209,9 @@ function bracketRestraint(
       (out && floorCategory(out.name) === cat ? 1 : 0);
     if (held + 1 > settings.ceilings[cat]) return true;
   }
-  // B1-2 bar two-card combos; B3 bars only the early ones, which the app reads as a
-  // two-card line Spellbook rates Ruthless (deck-metrics floorsAtFourAlone).
+  // B1-2 bar every two-card line; B3 bars the ones that count toward the combo
+  // floor (deck-metrics floorsAtFourAlone): Brackets 1 to 3 allow no two-card
+  // combos, and a line Spellbook rates Exhibition or Core sets no floor.
   if (change.lane === 'combos') {
     if (settings.bracket <= 2 && (change.comboPieces ?? 3) <= 2) return true;
     if (settings.bracket === 3 && change.comboEarly) return true;

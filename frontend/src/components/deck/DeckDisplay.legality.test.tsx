@@ -4,12 +4,13 @@
 // Bracket panel leads with the same fact instead of showing a bracket alone.
 
 import 'fake-indexeddb/auto';
-import { describe, it, expect } from 'vitest';
+import { beforeEach, describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ScryfallCard } from '@/deck-builder/types';
 import type { BracketEstimation } from '@/deck-builder/services/deckBuilder/bracketEstimator';
 import { DeckDisplay, type DeckDisplayCard } from './DeckDisplay';
+import { BRACKET_UPDATE_SEEN_KEY } from './BracketBreakdown';
 
 let seq = 0;
 function mkCard(over: Partial<ScryfallCard> = {}): ScryfallCard {
@@ -76,6 +77,9 @@ function renderPower(cards: ScryfallCard[], sideboard: ScryfallCard[] = []) {
 }
 
 describe('Bracket panel legality note', () => {
+  // E1153: the one-time bracket update notice is also a note; mark it seen.
+  beforeEach(() => localStorage.setItem(BRACKET_UPDATE_SEEN_KEY, '1'));
+
   it('leads with a banned card', () => {
     renderPower([
       mkCard(),

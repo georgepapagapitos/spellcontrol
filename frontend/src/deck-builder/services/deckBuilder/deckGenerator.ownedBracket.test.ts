@@ -29,7 +29,16 @@ const REAL = new Map<string, ScryfallCard>(
   })
 );
 const TALRAND = REAL.get('Talrand, Sky Summoner')!;
-const GAME_CHANGERS = new Set(['Mana Vault', 'Mox Diamond']);
+// Chrome Mox, Grim Monolith and Mox Opal join the EDHREC page only where a test
+// puts them there (EXTRA_PAGE_CARDS); they are fast mana Game Changers (E1153).
+const GAME_CHANGERS = new Set([
+  'Mana Vault',
+  'Mox Diamond',
+  'Chrome Mox',
+  'Grim Monolith',
+  'Mox Opal',
+]);
+const EXTRA_PAGE_CARDS: EDHRECCard[] = [];
 // EDHREC salt scores; vi.mock factories are hoisted, so this is read lazily.
 const SALT = new Map<string, number>();
 
@@ -93,6 +102,13 @@ function buildPool() {
   };
 }
 const POOL = buildPool();
+for (const n of ['Chrome Mox', 'Grim Monolith', 'Mox Opal'])
+  POOL.scMap.set(n, {
+    ...mkSC(n, 'Artifact', 0),
+    mana_cost: '{0}',
+    colors: [],
+    color_identity: [],
+  });
 
 function page(): EDHRECCommanderData {
   return {
@@ -119,11 +135,11 @@ function page(): EDHRECCommanderData {
       creatures: [...POOL.cardlists.creatures],
       instants: [...POOL.cardlists.instants],
       sorceries: [...POOL.cardlists.sorceries],
-      artifacts: [...POOL.cardlists.artifacts],
+      artifacts: [...EXTRA_PAGE_CARDS, ...POOL.cardlists.artifacts],
       enchantments: [...POOL.cardlists.enchantments],
       planeswalkers: [],
       lands: [...POOL.cardlists.lands],
-      allNonLand: [...POOL.cardlists.allNonLand],
+      allNonLand: [...EXTRA_PAGE_CARDS, ...POOL.cardlists.allNonLand],
     },
   } as EDHRECCommanderData;
 }
@@ -249,6 +265,7 @@ const names = (deck: Awaited<ReturnType<typeof generateDeck>>) =>
 beforeEach(() => {
   clearGenerationCache();
   SALT.clear();
+  EXTRA_PAGE_CARDS.length = 0;
 });
 
 describe('generateDeck: owned-only fills honor the target bracket', () => {
@@ -306,5 +323,47 @@ describe('generateDeck: owned seats honor the player caps', () => {
       context(['Mana Vault'], 'all', { ...partial, saltTolerance: 0 })
     );
     expect(names(deck)).not.toContain('Mana Vault');
+  });
+});
+
+// E1153: a must-include counts against the bracket guard. Bracket 4 allows three
+// fast mana Game Changers; with two forced in, the picks may add one more, not
+// the three the page offers (five would read Bracket 5).
+describe('generateDeck: must-includes count against the bracket ceilings', () => {
+  const FAST = ['Mana Vault', 'Mox Diamond', 'Chrome Mox', 'Grim Monolith', 'Mox Opal'];
+  const offerFastMana = () => {
+    for (const n of ['Chrome Mox', 'Grim Monolith', 'Mox Opal'])
+      EXTRA_PAGE_CARDS.push({
+        name: n,
+        sanitized: n,
+        primary_type: 'Artifact',
+        inclusion: 95,
+        num_decks: 1000,
+      } as EDHRECCard);
+  };
+  const fastIn = (deck: Awaited<ReturnType<typeof generateDeck>>) =>
+    names(deck).filter((n) => FAST.includes(n));
+
+  it('two forced fast mana Game Changers leave room for one more at Bracket 4', async () => {
+    offerFastMana();
+    const deck = await generateDeck(
+      context([], 4, { collectionMode: false, mustIncludeCards: ['Mana Vault', 'Mox Diamond'] })
+    );
+    const fast = fastIn(deck);
+    expect(fast).toContain('Mana Vault');
+    expect(fast).toContain('Mox Diamond');
+    expect(fast).toHaveLength(3);
+  });
+
+  it('forced cards past the ceiling stay, the note says so, and the picks add none', async () => {
+    offerFastMana();
+    const forced = ['Mana Vault', 'Mox Diamond', 'Chrome Mox', 'Grim Monolith'];
+    const deck = await generateDeck(
+      context([], 4, { collectionMode: false, mustIncludeCards: forced })
+    );
+    expect(fastIn(deck).sort()).toEqual([...forced].sort());
+    expect(deck.mustIncludeOverrideNote).toContain(
+      'kept past the fast mana Game Changers Bracket 4 allows'
+    );
   });
 });

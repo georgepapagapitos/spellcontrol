@@ -18,6 +18,7 @@ import type { ScryfallCard } from '@/deck-builder/types';
 import type { Deck } from '@/store/decks';
 import { effectiveBracket } from '@/store/decks';
 import { analyzeDeck } from '@/lib/deck-analysis/deck-analysis';
+import { BRACKET_SCHEME, normalizeBracket, type BracketScheme } from '@spellcontrol/deck-metrics';
 
 export interface SinceMetrics {
   lands?: number;
@@ -45,6 +46,12 @@ export interface DeckSnapshot {
   /** Which of those names are the commander and partner. */
   commanders: string[];
   metrics: SinceMetrics;
+  /**
+   * The bracket scheme `metrics.bracket` was read in. A stored baseline without
+   * one predates the December 2026 update, so its 4 reads as 5 (E1153): an old
+   * baseline must not show "B4 to B5" for a change the user didn't make.
+   */
+  bracketScheme?: BracketScheme;
 }
 
 /** The numbers a baseline keeps, because cards alone cannot reproduce them. */
@@ -63,7 +70,14 @@ export const LEDGER_KEYS = [
 export function toStored(snap: DeckSnapshot): DeckSnapshot {
   const metrics: SinceMetrics = {};
   for (const k of LEDGER_KEYS) if (snap.metrics[k] != null) metrics[k] = snap.metrics[k];
-  return { at: snap.at, cards: snap.cards, commanders: snap.commanders, metrics };
+  const { at, cards, commanders, bracketScheme } = snap;
+  return { at, cards, commanders, metrics, ...(bracketScheme ? { bracketScheme } : {}) };
+}
+
+/** A snapshot's metrics with the bracket read in today's scheme. */
+function metricsNow(snap: DeckSnapshot): SinceMetrics {
+  const bracket = normalizeBracket(snap.metrics.bracket, snap.bracketScheme, BRACKET_SCHEME);
+  return bracket === snap.metrics.bracket ? snap.metrics : { ...snap.metrics, bracket };
 }
 
 /** The async numbers the page computes after paint; absent until they land. */
@@ -127,7 +141,7 @@ export function buildSnapshot(
   const commanders = [deck.commander?.name, deck.partnerCommander?.name].filter(
     (n): n is string => !!n
   );
-  return { at, cards: cardCounts(deck), commanders, metrics };
+  return { at, cards: cardCounts(deck), commanders, metrics, bracketScheme: BRACKET_SCHEME };
 }
 
 /** Baseline card names the deck no longer holds, whose payloads must be looked up. */
@@ -261,9 +275,10 @@ export function diffSnapshots(
   // A card list that has not changed has nothing to explain: no row, however
   // the numbers came out.
   if (added.length === 0 && removed.length === 0) return { rows, added, removed };
+  const [fromMetrics, toMetrics] = [metricsNow(base), metricsNow(now)];
   for (const spec of SPECS) {
-    const from = base.metrics[spec.key];
-    const to = now.metrics[spec.key];
+    const from = fromMetrics[spec.key];
+    const to = toMetrics[spec.key];
     if (from == null || to == null) continue;
     if (Math.abs(to - from) < spec.min - 1e-9) continue;
     rows.push({

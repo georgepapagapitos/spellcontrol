@@ -26,7 +26,7 @@ function verdictFor(
   estimateIsFloor = false
 ): { label: string; tone: VerdictTone; reason: string } {
   // Only "Plays above" survives a floor: combos can raise the estimate, never
-  // lower it. For Bracket 1 a Core estimate is already the Exhibition reading,
+  // lower it. For Bracket 1 a Bracket 2 estimate is already the Exhibition reading,
   // so "above" starts one higher.
   const certainlyAboveFrom = bracket === 1 ? 3 : (bracket ?? 0) + 1;
   if (bracket != null && estimate != null && estimateIsFloor && estimate < certainlyAboveFrom) {
@@ -49,8 +49,8 @@ function verdictFor(
     return { label: 'No estimate', tone: 'neutral', reason: 'Add cards to estimate this deck.' };
   }
   // Exhibition (Bracket 1) is a theme-first build intent, not a power level the
-  // estimator can confirm — it never estimates below Core (2). "Above target"
-  // would misread a deck that already sits at the Core floor as needing cuts.
+  // estimator can confirm — it never estimates below Bracket 2. "Above target"
+  // would misread a deck that already sits at the Bracket 2 floor as needing cuts.
   if (bracket === 1) {
     if (estimate <= 2) {
       return { label: 'Exhibition', tone: 'neutral', reason: EXHIBITION_BRACKET_NOTE };
@@ -58,7 +58,7 @@ function verdictFor(
     return {
       label: 'Plays above',
       tone: 'warn',
-      reason: `${EXHIBITION_BRACKET_NOTE} ${COACH_HINT} bring cuts toward the Core floor.`,
+      reason: `${EXHIBITION_BRACKET_NOTE} ${COACH_HINT} bring cuts toward the Bracket 2 floor.`,
     };
   }
   if (estimate === bracket) {

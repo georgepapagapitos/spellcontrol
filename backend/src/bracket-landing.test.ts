@@ -48,6 +48,13 @@ describe('public bracket checker landing (E1090)', () => {
     expect(res.text).toContain('Last checked against the official list on December 14, 2026');
   });
 
+  it('names the December 2026 brackets in the crawler body (E1153)', async () => {
+    const res = await request(server).get('/bracket');
+    expect(res.text).toContain(
+      'Updated for the Commander Brackets update of December 14, 2026: Exhibition, Battlecruiser, Clash, High-Power and Unlimited.'
+    );
+  });
+
   it('is a SPA route and in the sitemap', () => {
     expect(isSpaRoute(BRACKET_PATH)).toBe(true);
     expect(STATIC_URLS.map((u) => u.path)).toContain(BRACKET_PATH);

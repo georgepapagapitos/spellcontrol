@@ -15,7 +15,7 @@ export function formatBracketLabel(bracket: number): string {
 /** The one wording of the Bracket 1 caveat, shared by the customizer's hint
  *  and the build report's aimed-vs-estimated line. */
 export const EXHIBITION_BRACKET_NOTE =
-  'Exhibition is a themed build, not a power level. Decks aimed there estimate at Core or higher.';
+  'Exhibition is a themed build, not a power level. Decks aimed there estimate at Bracket 2 or higher.';
 
 /**
  * One sentence naming where the estimate comes from — the Bracket panel's
@@ -30,7 +30,7 @@ export function bracketSourceSentence(source: 'contents' | 'power' | 'baseline')
     case 'power':
       return 'The power signal raised the estimate.';
     case 'baseline':
-      return 'Nothing in the list pushes the estimate past Core.';
+      return 'Nothing in the list pushes the estimate past Bracket 2.';
   }
 }
 
@@ -45,10 +45,10 @@ export function bracketSourceSentence(source: 'contents' | 'power' | 'baseline')
 // forms format the pair once the caller knows the two differ.
 
 /**
- * Compact badge form, for a deck tile: "B2 · Core", or "B2 · est. B4" when the
+ * Compact badge form, for a deck tile: "B2 · Battlecruiser", or "B2 · est. B4" when the
  * Estimate differs (the tier word gives way to the second number at phone
  * width). The number leads because a list sorted by bracket has to show the
- * thing it is sorted by; a bare "Core" read as one more tag beside the format
+ * thing it is sorted by; a bare tier word read as one more tag beside the format
  * chip (2026-10-16). "B" is the short form `BracketVerdictStrip` already uses.
  */
 export function bracketBadge(

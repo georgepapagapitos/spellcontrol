@@ -187,8 +187,8 @@ the pure `lib/coach/upgrade-plan.ts`.
 - **Bracket words follow § Bracket:** "Stay at Bracket N" holds the stated
   bracket, or the Estimate when the list already reads higher (adding cards
   can't promise a 2 to a deck that estimates 4). The summary reports the
-  Estimate ("Stays Bracket 2 · Core" or "Bracket 2 · Core → Bracket 3 ·
-  Upgraded"), and the plan waits for the combo check before it shows one.
+  Estimate ("Stays Bracket 2 · Battlecruiser" or "Bracket 2 · Battlecruiser →
+  Bracket 3 · Clash"), and the plan waits for the combo check before it shows one.
   Holding offers "Plan for Bracket N+1" under the left-out list as the fix;
   from Bracket 4 up nothing is pre-filtered, and the re-estimate alone stops a
   move to 5.
@@ -271,10 +271,10 @@ three times on one screen, so these rulings now hold:
     body.
   - The power signal is a `MeterBar` on its real 0–100 scale with the next
     threshold the estimator can cross as the tick (66 for the bump under
-    floor 4, 80 for cEDH), the ends and the tick's number printed under it,
+    floor 4, `unlimitedAt` for Bracket 5 at floor 4), the ends and the tick's number printed under it,
     and one sentence under that: how many points to the line and which
-    bracket it lands on, or why no points get there (cEDH needs the Game
-    Changers). No tick when no threshold is left. A bare "51/100" never said
+    bracket it lands on, or why no points get there (Bracket 5 on power
+    needs the Game Changers; a floor of 5 is set by contents). No tick when no threshold is left. A bare "51/100" never said
     what 51 meant.
   - The component table and the floor-plus-signal arithmetic sit behind one
     `<details>` titled "How the points add up", with a turning chevron. The
@@ -1337,7 +1337,7 @@ The app's analysis surfaces speak **one vocabulary** so users learn it once:
 | -------------- | -------------------------------------------------- | ----------------------------------------------------------------- |
 | **Band words** | Cross-panel: heroes, lane headers, stat-strip, NBM | "Dialed in", "Needs work", "Optimized", "Exhibition"              |
 | **Numbers**    | Inside their own panel only                        | `78/100` in BracketBreakdown's Power signal table; sub-score bars |
-| **Bracket**    | A number but also a named tier — use "Bracket N"   | "Bracket 3 · Upgraded" in the hero; never just "3"                |
+| **Bracket**    | A number but also a named tier — use "Bracket N"   | "Bracket 3 · Clash" in the hero; never just "3"                   |
 
 **One grading system.** A letter grade (`A`, `B+`) is a third dialect — it has been removed from the stat-strip. Don't re-introduce letter grades in cross-panel summaries. The `deckGrade` prop exists for backwards compatibility but is not rendered. This applies by name to **Deck Compare** (the bracket columns show bracket number + `BracketVerdictStrip` only — not `gradeLetter`) and to **SharedDeckView**'s subtitle (the most public surface — no ` · B+`). Both regressed and were re-fixed; don't let the letter creep back into either.
 
@@ -1366,27 +1366,35 @@ They are two different facts and the copy never blurs them into one:
   more legitimate. Both readings are wrong: a stated bracket is the primary
   fact, the Estimate is supporting evidence.
 - **The Power tab states one verdict sentence (2026-11 ruling, DK-03).** On
-  Auto the headline IS the Estimate: "Bracket 4 · Optimized". Once a bracket
+  Auto the headline IS the Estimate: "Bracket 4 · High-Power". Once a bracket
   is stated, one sentence compares it with the Estimate in the fixed
-  `Bracket N · Label` vocabulary: "Set to Bracket 3 · Upgraded, but the list
-  plays Bracket 4 · Optimized." (or "…, and the list plays there."). The
+  `Bracket N · Label` vocabulary: "Set to Bracket 3 · Clash, but the list
+  plays Bracket 4 · High-Power." (or "…, and the list plays there."). The
   bracket menu sits in the same headline row. No hedged verdict ("Borderline
   3/4", "Unconfirmed"), no second Estimate line, no stated-vs-estimate strip,
   and no hard-floor "because:" line in the hero: the hard floor and its cards
   show only in the Bracket panel's breakdown.
+- **The December 2026 bracket update (E1153).** Tier names are Exhibition,
+  Battlecruiser, Clash, High-Power and Unlimited, always from `bracketLabel`;
+  no surface keeps its own table of names. A stated bracket the owner set
+  before the update reads in today's numbers, and the hero says so under the
+  verdict ("Set before the December 2026 update. Bracket 4 then is Bracket 5
+  now."). The Bracket panel opens with a one-time note on the change, cleared
+  per device with "Got it", in the hairline-and-accent-rule shape the judgment
+  call's own side uses, never a bordered box.
 - **Bracket 1 (Exhibition) is never "above target."** The estimator never
   returns 1 — Exhibition is a theme-first build intent the estimator can't
-  confirm from card content, so it floors at Core (2) (`CORE_BASELINE` in
+  confirm from card content, so it floors at Bracket 2 (`BASELINE_BRACKET` in
   `@spellcontrol/deck-metrics`). A deck stated at Bracket 1 whose Estimate
-  reads Core reads as "Exhibition" (neutral tone, `EXHIBITION_BRACKET_NOTE`)
+  reads 2 reads as "Exhibition" (neutral tone, `EXHIBITION_BRACKET_NOTE`)
   — not "plays above" — because there is no lower floor to trim toward. Only
-  once the Estimate clears Core (3+) does the verdict read "Plays above,"
-  and even then the coaching language says cuts bring it to the Core floor,
+  once the Estimate clears 2 (3+) does the verdict read "Plays above,"
+  and even then the coaching language says cuts bring it to Bracket 2,
   never to Bracket 1 itself.
 - **Source + borderline.** `bracketSource(est)` (`@spellcontrol/deck-metrics`)
   names where the Estimate comes from — `'contents'` (a hard floor set it),
-  `'power'` (the power signal lifted it past its floor, bump or cEDH alike),
-  or `'baseline'` (neither fired; it sits at Core by default) — and the
+  `'power'` (the power signal lifted it past its floor, bump or Bracket 5 alike),
+  or `'baseline'` (neither fired; it sits at Bracket 2 by default) — and the
   Bracket panel says so in one plain sentence next to the verdict strip. The
   sentence always names the Estimate ("The estimate comes from what's in the
   list."): under a strip that shows a stated B2, "Set by what's in the list"
@@ -1409,7 +1417,7 @@ They are two different facts and the copy never blurs them into one:
   there's nothing to disambiguate. Two compact forms, one shared formatter
   each (`frontend/src/lib/deck-analysis/format-bracket-label.ts`):
   - **Badge form** (`bracketBadge`) — the number first, in the compact
-    "B" form `BracketVerdictStrip` uses: "B2 · Core", or "B2 · est. B4" when
+    "B" form `BracketVerdictStrip` uses: "B2 · Battlecruiser", or "B2 · est. B4" when
     the Estimate differs (the second tier word gives way at phone width). It
     used to be bare tier words ("Core · est. Optimized"), which failed the
     moment a deck library sorted by bracket: the list ordered by a number no

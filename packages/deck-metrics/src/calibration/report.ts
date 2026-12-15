@@ -29,7 +29,8 @@ export interface SetReport {
 }
 
 export function reportSet(set: string, rows: readonly Row[]): SetReport {
-  const mine = rows.filter((r) => r.deck.set === set);
+  // A label known only as "at most 4" (ruling D7) has no exact answer to match.
+  const mine = rows.filter((r) => r.deck.set === set && r.deck.labelAtMost === undefined);
   const buckets: Record<string, string[]> = {};
   for (const { deck, est } of mine) {
     if (est.bracket === deck.label) continue;
@@ -43,12 +44,38 @@ export function reportSet(set: string, rows: readonly Row[]): SetReport {
   };
 }
 
-/** Ours against ScrollVault's precon brackets, with every disagreement bucketed. */
+/**
+ * A bracket read under the October 2025 scheme (ScrollVault's library, an
+ * owner's declared bracket), in today's: old 4 and 5 are 5, and old 3 could be
+ * a new 2, 3 or 4, so it is `null` here (ruling D7: kept out of exact
+ * agreement, counted as "<=4 agreement" by {@link atMostFourAgreement}).
+ */
+export function legacyLabel(bracket: number): number | null {
+  if (bracket >= 4) return 5;
+  return bracket === 3 ? null : bracket;
+}
+
+/** Decks whose legacy label was 3: how many we read at Bracket 4 or below. */
+export function atMostFourAgreement(
+  rows: readonly Row[],
+  legacy: (r: Row) => number | undefined
+): { n: number; atMostFour: number } {
+  const mine = rows.filter((r) => legacy(r) === 3);
+  return { n: mine.length, atMostFour: mine.filter((r) => r.est.bracket <= 4).length };
+}
+
+/**
+ * Ours against ScrollVault's precon brackets, with every disagreement bucketed.
+ * ScrollVault's library was read under the October 2025 scheme, so its
+ * brackets are mapped by {@link legacyLabel}, and its 3s are left out here.
+ */
 export function reportScrollVault(rows: readonly Row[]): SetReport {
-  const mine = rows.filter((r) => r.deck.scrollvault);
+  const mine = rows.filter(
+    (r) => r.deck.scrollvault && legacyLabel(r.deck.scrollvault.bracket) !== null
+  );
   const buckets: Record<string, string[]> = {};
   for (const { deck, est } of mine) {
-    const sv = deck.scrollvault!.bracket;
+    const sv = legacyLabel(deck.scrollvault!.bracket)!;
     if (est.bracket === sv) continue;
     const cause = disagreementCause(deck, est, sv, 'scrollvault');
     (buckets[cause] ??= []).push(
@@ -58,7 +85,10 @@ export function reportScrollVault(rows: readonly Row[]): SetReport {
   return {
     set: 'scrollvault',
     agreement: agreement(
-      mine.map((r) => ({ label: r.deck.scrollvault!.bracket, predicted: r.est.bracket }))
+      mine.map((r) => ({
+        label: legacyLabel(r.deck.scrollvault!.bracket)!,
+        predicted: r.est.bracket,
+      }))
     ),
     buckets,
   };
@@ -83,9 +113,10 @@ export function baselineRows(a: Agreement): string[] {
 
 /** Every deck with a label, pooled: the headline beside the baselines. */
 export function reportAll(rows: readonly Row[]): SetReport {
+  const exact = rows.filter((r) => r.deck.labelAtMost === undefined);
   return {
     set: 'all',
-    agreement: agreement(rows.map((r) => ({ label: r.deck.label, predicted: r.est.bracket }))),
+    agreement: agreement(exact.map((r) => ({ label: r.deck.label, predicted: r.est.bracket }))),
     buckets: {},
   };
 }

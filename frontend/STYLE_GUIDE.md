@@ -708,7 +708,7 @@ rule BUTTON_LABEL).
    signal in the app (709 strings). Use a period and a second short sentence, a
    colon before a list or value, a comma for a genuine aside, or cut the second
    half (usually the right answer: it only restated or defended the first). The
-   mid-dot `·` stays the separator for label/meta pairs ("Bracket 4 · Optimized").
+   mid-dot `·` stays the separator for label/meta pairs ("Bracket 4 · High-Power").
    A lone trailing `—` is the unknown-value placeholder, not prose. Card names and
    oracle text are data and keep their source punctuation. Guarded by
    `src/copy-guards.test.ts`.

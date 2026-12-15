@@ -2,6 +2,7 @@ import {
   bracketOverridePatch,
   estimateInCurrentScheme,
   estimatedBracket,
+  statedBeforeUpdate,
   statedBracket,
 } from '@/lib/deck/bracket-scheme';
 import { useDecksStore, effectiveBracket, type Deck } from '@/store/decks';
@@ -414,6 +415,7 @@ export function DeckEditorLayout({
                   bracket={effectiveBracket(deck) ?? null}
                   bracketOverridden={deck.bracketOverride != null}
                   bracketEstimate={estimatedBracket(deck) ?? null}
+                  statedBeforeUpdate={statedBeforeUpdate(deck)}
                   revealKey={scoreRevealKey}
                   engineLabel={deck.synergyAnalysis?.axes[0]?.label}
                   engineProducers={deck.synergyAnalysis?.axes[0]?.producers}

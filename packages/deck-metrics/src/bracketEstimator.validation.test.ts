@@ -3,11 +3,10 @@
  *
  * Where the unit tests pin algorithm mechanics (one signal at a time), this
  * suite pins end-to-end output for representative decks across all five
- * brackets. The expectations come from how the official RC Commander Brackets
- * system (2025 beta, October 2025 update) classifies each deck shape:
+ * brackets. The expectations come from how the official Commander Brackets
+ * system (December 14, 2026 update) classifies each deck shape:
  *
- *   - https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-october-21-2025
- *   - https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-february-9-2026
+ *   - https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026
  *
  * The fixtures are representative (not literal 99-card precon lists). Each
  * captures the *signals* the algorithm uses — game-changer count, MLD,
@@ -80,7 +79,7 @@ function n(count: number, prefix: string): string[] {
 }
 
 const REFERENCE_DECKS: ReferenceDeck[] = [
-  // ── Bracket 2: Core (the default for power-neutral decks) ─────────────────
+  // ── Bracket 2: Battlecruiser (the default for power-neutral decks) ────────
   // The estimator never auto-assigns Bracket 1 (Exhibition) — per the official RC
   // system, "the average current preconstructed deck is at a Core level" and
   // Exhibition is a deliberate theme-over-winning intent that card content alone
@@ -168,13 +167,14 @@ const REFERENCE_DECKS: ReferenceDeck[] = [
     boardwipeCount: 2,
     completedCombos: [],
   },
-  // ── Bracket 3: Upgraded ──────────────────────────────────────────────────
+  // ── Bracket 3: Clash ─────────────────────────────────────────────────────
   {
-    name: 'Upgraded Superfriends',
+    name: 'Clash Superfriends',
     expectedBracket: 3,
     sourceCitation:
-      'RC Bracket 3: up to 3 GCs, strong synergy, late-game combos OK, 6+ turns to win',
-    notes: 'Precon shell + 2 Game Changers + 1 late-game combo (CS bracket 3).',
+      'Dec 2026 Bracket 3: up to 3 GCs (none fast mana), no two-card combos, ~7 turns of setup',
+    notes:
+      'Precon shell + 2 Game Changers + 1 lone three-card combo (no floor on its own, ruling D3).',
     cards: [
       'Atraxa, Praetors’ Voice',
       'Sol Ring',
@@ -198,15 +198,54 @@ const REFERENCE_DECKS: ReferenceDeck[] = [
     tutorCards: [],
     removalCount: 8,
     boardwipeCount: 2,
-    completedCombos: [{ bracket: 3 }],
+    completedCombos: [{ bracket: 3, cardCount: 3 }],
   },
-  // ── Bracket 4: Optimized stax-focused ────────────────────────────────────
+  // ── Bracket 4: High-Power ────────────────────────────────────────────────
+  {
+    name: 'High-Power Superfriends (the upper end of old Bracket 3)',
+    expectedBracket: 4,
+    sourceCitation:
+      'Dec 2026 Bracket 4: up to 6 GCs (up to 3 fast mana), two-card combos and extra turns ' +
+      'allowed, no mass land denial, ~5 turns of setup',
+    notes: 'Five Game Changers (one fast mana) and a two-card combo; no land denial.',
+    cards: [
+      'Atraxa, Praetors’ Voice',
+      'Sol Ring',
+      'Smothering Tithe', // GC
+      'Cyclonic Rift', // GC
+      'Rhystic Study', // GC
+      'Demonic Tutor', // GC
+      'Mana Vault', // GC, fast mana
+      'Doubling Season',
+      ...n(8, 'Planeswalker'),
+      ...n(22, 'Creature'),
+      ...n(6, 'Mana Rock'),
+      ...n(8, 'Removal'),
+      ...n(2, 'Boardwipe'),
+      ...n(8, 'Misc Utility'),
+      ...n(37, 'Land'),
+    ],
+    averageCmc: 3.0,
+    gameChangerNames: [
+      'Smothering Tithe',
+      'Cyclonic Rift',
+      'Rhystic Study',
+      'Demonic Tutor',
+      'Mana Vault',
+    ],
+    mldCards: [],
+    extraTurnCards: [],
+    tutorCards: ['Demonic Tutor'],
+    removalCount: 8,
+    boardwipeCount: 2,
+    completedCombos: [{ bracket: 4, bracketTag: 'S' }],
+  },
+  // ── Bracket 4: stax-focused ──────────────────────────────────────────────
   {
     name: 'Mono-W Stax (optimized)',
     expectedBracket: 4,
     sourceCitation:
-      'RC Bracket 4: heavy stax / lock effects are accepted as a Bracket 4 strategy; ' +
-      'they functionally parallel mass land denial in shutting down opponents.',
+      'SpellControl rule (the brackets are silent on stax): five lock pieces floor at 4.',
     notes:
       'Five canonical stax pieces (Winter Orb, Static Orb, Sphere of Resistance, Thorn ' +
       'of Amethyst, Smokestack). Exercises the 5+ stax-piece bracket-4 floor.',
@@ -234,13 +273,13 @@ const REFERENCE_DECKS: ReferenceDeck[] = [
     boardwipeCount: 1,
     completedCombos: [],
   },
-  // ── Bracket 4: Optimized (non-cEDH) ──────────────────────────────────────
+  // ── Bracket 5: old Optimized (non-cEDH) ─────────────────────────────────
   {
-    name: 'Yuriko ninja-tempo (optimized)',
-    expectedBracket: 4,
+    name: 'Yuriko ninja-tempo (old Optimized)',
+    expectedBracket: 5,
     sourceCitation:
-      'RC Bracket 4: lethal & consistent, no GC limit, MLD OK, early combos OK, ' +
-      '4+ turns to win',
+      'Dec 2026: old Brackets 4 and 5 merged into Bracket 5 (Unlimited); mass land denial ' +
+      'is allowed only there',
     notes:
       'Multiple GCs, MLD piece, early-game combo, low curve, heavy interaction. ' +
       'High-power deck that is not cEDH-metagame adherent.',
@@ -279,7 +318,7 @@ const REFERENCE_DECKS: ReferenceDeck[] = [
   {
     name: 'Thoracle cEDH',
     expectedBracket: 5,
-    sourceCitation: 'RC Bracket 5: meticulously tuned for cEDH metagame, can end on any turn',
+    sourceCitation: 'Dec 2026 Bracket 5 (Unlimited): no restrictions; cEDH lives here',
     notes:
       'Thoracle + Demonic Consultation + Tainted Pact dual win condition. ' +
       'Saturated GCs, very low curve, heavy fast mana + tutor density, multiple ' +
@@ -339,14 +378,15 @@ const REFERENCE_DECKS: ReferenceDeck[] = [
     completedCombos: [{ bracket: 5 }, { bracket: 4 }],
   },
   // ── P0 regression: bare combo deck ───────────────────────────────────────
-  // A deck with one 2-card infinite combo, no GCs, no fast mana → B3 minimum.
-  // Before the fix this estimated B2 because combo.bracket was always null and
-  // parseInt('unknown') = NaN caused the combo to be silently dropped.
+  // A deck with one 2-card infinite combo, no GCs, no fast mana → B4 minimum
+  // (Brackets 1-3 allow no two-card combos). Before the P0 fix this estimated B2
+  // because combo.bracket was always null and parseInt('unknown') = NaN caused
+  // the combo to be silently dropped.
   {
     name: 'Bare combo deck (one 2-card infinite, no GCs, no fast mana)',
-    expectedBracket: 3,
-    sourceCitation: 'Official RC: zero intentional 2-card infinite combos required for B2',
-    notes: 'Verifies the P0 fix: a null-bracket 2-card combo must floor at B3, not B2.',
+    expectedBracket: 4,
+    sourceCitation: 'Dec 2026: "No two-card combos" in Brackets 1-3',
+    notes: 'Verifies the P0 fix: a null-bracket 2-card combo must floor, never read B2.',
     cards: ['Forest', ...Array(97).fill('Plains')],
     averageCmc: 3.5,
     gameChangerNames: [],

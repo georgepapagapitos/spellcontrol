@@ -2,17 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { readSpeed, TURN_EXPECTATIONS } from '@spellcontrol/deck-metrics';
 import { pregameShareText, pregameSpeed } from './pregame-card';
 
-const clock = (by5: number, runs = 1000) => ({
+// E1153: Bracket 3 expects turn 7 under the December 2026 update (was 6), so
+// the share under test sits before turn 7 (index 6).
+const clock = (by7: number, runs = 1000) => ({
   runs,
-  assembledBy: [0, 0, 0, 0, 0, by5, 0.5, 0.6, 0.7, 0.8],
+  assembledBy: [0, 0, 0, 0, 0, 0.1, by7, 0.6, 0.7, 0.8],
 });
 
 describe('pregameSpeed', () => {
   it('names the share, the turn and the Wizards band', () => {
     expect(pregameSpeed(readSpeed(clock(0.22), 3)!)).toEqual({
       value: '22% of games',
-      when: 'before turn 6',
-      band: 'Bracket 3 expects turn 6 or later',
+      when: 'before turn 7',
+      band: 'Bracket 3 expects turn 7 or later',
       sample: '1,000 simulated games',
     });
   });
@@ -25,11 +27,12 @@ describe('pregameSpeed', () => {
     }
   });
 
-  it('reads Bracket 5 against turn 4 and says it sets no expectation', () => {
+  // E1153: Bracket 5 reads against Bracket 4's turn, now 5 (was 4).
+  it('reads Bracket 5 against turn 5 and says it sets no expectation', () => {
     const s = pregameSpeed(
       readSpeed({ runs: 1000, assembledBy: [0, 0, 0.05, 0.12, 0.3, 0.5, 0.6, 0.7, 0.8, 0.9] }, 5)!
     );
-    expect(s.when).toBe('before turn 4');
+    expect(s.when).toBe('before turn 5');
     expect(s.band).toBe('Bracket 5 sets no turn expectation');
   });
 
@@ -51,7 +54,7 @@ describe('pregameShareText', () => {
 
   it('puts bracket, Game Changers, speed and the link on one line', () => {
     expect(pregameShareText(base)).toBe(
-      'Kinnan Tempo: Bracket 3, 2 Game Changers, Win path before turn 6 in 22% of games. https://spellcontrol.com/d/abc'
+      'Kinnan Tempo: Bracket 3, 2 Game Changers, Win path before turn 7 in 22% of games. https://spellcontrol.com/d/abc'
     );
   });
 

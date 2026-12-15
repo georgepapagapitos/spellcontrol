@@ -50,7 +50,7 @@ function sig(
   bracketOverride?: 1 | 2 | 3 | 4 | 5 | null
 ): string {
   return [
-    'v27-gc-2026-12',
+    'v28-brackets-2026-12',
     deck.commander?.name ?? '',
     deck.partnerCommander?.name ?? '',
     deck.cards
@@ -169,7 +169,9 @@ describe('useCommanderBracketAnalysis — active', () => {
 
   it.each([
     ['the built-for bracket when there is no override', { targetBracket: 2 }, undefined, 2],
-    ['the override over the built-for bracket', { targetBracket: 2 }, 4, 4],
+    // E1153: 3, not 4: an unstamped (legacy) stated 4 reads 5 since the flip,
+    // which bracket-scheme.test.ts covers; this case is about precedence.
+    ['the override over the built-for bracket', { targetBracket: 2 }, 3, 3],
     ['no target when built for "all"', { targetBracket: 'all' }, undefined, undefined],
   ])('aims the plan at %s', async (_label, gc, override, expected) => {
     vi.mocked(analyzeCommanderDeck).mockResolvedValue(RESULT as never);
@@ -226,7 +228,7 @@ describe('useCommanderBracketAnalysis — active', () => {
       await vi.advanceTimersByTimeAsync(600);
     });
     expect(analyzeCommanderDeck).toHaveBeenCalledTimes(1);
-    const next = sig(saved).replace(/^v27-gc-2026-12\|/, 'v27-gc-2026-12~98|');
+    const next = sig(saved).replace(/^v28-brackets-2026-12\|/, 'v28-brackets-2026-12~98|');
     expect(a.updateDeck).toHaveBeenCalledWith(
       'd1',
       expect.objectContaining({ gradeBracketSignature: next }),

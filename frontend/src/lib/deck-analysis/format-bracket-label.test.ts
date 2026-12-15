@@ -11,14 +11,15 @@ import {
 
 describe('formatBracketLabel', () => {
   it('formats "Bracket N · Label"', () => {
-    expect(formatBracketLabel(3)).toBe('Bracket 3 · Upgraded');
+    // E1153: tier names follow the December 2026 update.
+    expect(formatBracketLabel(3)).toBe('Bracket 3 · Clash');
   });
 });
 
 describe('bracketBadge', () => {
   it('leads with the number, then the tier word', () => {
-    expect(bracketBadge(2)).toBe('B2 · Core');
-    expect(bracketBadge(3, 3)).toBe('B3 · Upgraded');
+    expect(bracketBadge(2)).toBe('B2 · Battlecruiser');
+    expect(bracketBadge(3, 3)).toBe('B3 · Clash');
   });
 
   it('carries the Estimate as a second number when it differs, stated first', () => {
@@ -50,16 +51,17 @@ describe('bracketSourceSentence', () => {
     expect(bracketSourceSentence('power')).toBe('The power signal raised the estimate.');
   });
 
-  it('names the Core baseline when nothing pushed it higher', () => {
+  it('names the Bracket 2 baseline when nothing pushed it higher', () => {
     expect(bracketSourceSentence('baseline')).toBe(
-      'Nothing in the list pushes the estimate past Core.'
+      // E1153: Bracket 2 is no longer called Core.
+      'Nothing in the list pushes the estimate past Bracket 2.'
     );
   });
 });
 
 describe('EXHIBITION_BRACKET_NOTE', () => {
-  it('explains the Core floor', () => {
-    expect(EXHIBITION_BRACKET_NOTE).toMatch(/Core or higher/);
+  it('explains the Bracket 2 floor', () => {
+    expect(EXHIBITION_BRACKET_NOTE).toMatch(/Bracket 2 or higher/);
   });
 });
 

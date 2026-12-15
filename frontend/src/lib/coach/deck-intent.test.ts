@@ -142,7 +142,10 @@ describe('bracket restraint', () => {
     expect(settingsBreak(turn('Fixture Armageddon'), settingsFor(3), deck)).toBe('over-bracket');
   });
 
-  it('bars two-card combos at Bracket 1-2, and at Bracket 3 only the early (Ruthless) ones', () => {
+  // E1153: Brackets 1 to 3 allow no two-card combos. At Bracket 3 a two-card
+  // line is barred whatever Spellbook's tag (was: only Ruthless), unless it is
+  // an Exhibition or Core loop, which sets no floor. Three-card lines pass.
+  it('bars two-card combos at Bracket 1-3, except a loop that sets no floor', () => {
     const match = (bracketTag: string | null, pieces = 2) =>
       ({
         combo: {
@@ -157,14 +160,21 @@ describe('bracket restraint', () => {
         },
         missingOracleIds: ['b'],
       }) as unknown as ComboMatch;
-    const late = fromComboCompletion(match('S'), 'Lotus Petal', 'owned');
-    const early = fromComboCompletion(match('R'), 'Lotus Petal', 'owned');
+    const spicy = fromComboCompletion(match('S'), 'Lotus Petal', 'owned');
+    const ruthless = fromComboCompletion(match('R'), 'Lotus Petal', 'owned');
+    const loop = fromComboCompletion(match('C'), 'Lotus Petal', 'owned');
     const three = fromComboCompletion(match('R', 3), 'Lotus Petal', 'owned');
-    expect([late.comboPieces, late.comboEarly, early.comboEarly]).toEqual([2, false, true]);
-    expect(settingsBreak(late, b2, deck)).toBe('over-bracket');
-    expect(settingsBreak(early, b2, deck)).toBe('over-bracket');
-    expect(settingsBreak(late, settingsFor(3), deck)).toBeNull();
-    expect(settingsBreak(early, settingsFor(3), deck)).toBe('over-bracket');
+    expect([spicy.comboPieces, spicy.comboEarly, ruthless.comboEarly, loop.comboEarly]).toEqual([
+      2,
+      true,
+      true,
+      false,
+    ]);
+    expect(settingsBreak(spicy, b2, deck)).toBe('over-bracket');
+    expect(settingsBreak(ruthless, b2, deck)).toBe('over-bracket');
+    expect(settingsBreak(spicy, settingsFor(3), deck)).toBe('over-bracket');
+    expect(settingsBreak(ruthless, settingsFor(3), deck)).toBe('over-bracket');
+    expect(settingsBreak(loop, settingsFor(3), deck)).toBeNull();
     expect(settingsBreak(three, b2, deck)).toBeNull();
     expect(settingsBreak(three, settingsFor(3), deck)).toBeNull();
     expect(coachDeckSettings(generation(4))).toBeNull();

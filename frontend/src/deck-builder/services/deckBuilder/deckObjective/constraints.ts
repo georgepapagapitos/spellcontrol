@@ -24,7 +24,7 @@ import {
   exceedsBudget,
 } from '../deckFilters';
 import { bracketCeilings, type BracketCeilings } from '../bracketGuard';
-import { estimateBracket, floorOf } from '../bracketEstimator';
+import { estimateBracket, floorOf, isPermanentFastManaGameChanger } from '../bracketEstimator';
 import { copyLimit, normalizeCardName } from '../cardIdentity';
 import type { ConstraintViolation, ObjectiveContext, ObjectiveDeck } from './types';
 import { isBasicLand, isLandCard } from './context';
@@ -144,14 +144,16 @@ export function cardIneligibility(card: ScryfallCard, ctx: ObjectiveContext): st
   return null;
 }
 
-/** The first bracket-floor category a card falls in, as BracketGuard counts it. */
-function bracketCategory(name: string, ctx: ObjectiveContext): keyof BracketCeilings | null {
-  if (ctx.gameChangerNames.has(name) || ctx.gameChangerNames.has(frontFaceName(name)))
-    return 'gameChangers';
-  if (ctx.tags.isMassLandDenial(name)) return 'massLandDenial';
-  if (ctx.tags.isExtraTurn(name)) return 'extraTurns';
-  if (ctx.tags.isStaxPiece(name)) return 'stax';
-  return null;
+/** Every bracket-floor category a card falls in, as BracketGuard counts it. */
+function bracketCategories(name: string, ctx: ObjectiveContext): (keyof BracketCeilings)[] {
+  const out: (keyof BracketCeilings)[] = [];
+  const gc = ctx.gameChangerNames.has(name) || ctx.gameChangerNames.has(frontFaceName(name));
+  if (gc && isPermanentFastManaGameChanger(name)) out.push('fastManaGameChangers');
+  if (gc) out.push('gameChangers');
+  if (ctx.tags.isMassLandDenial(name)) out.push('massLandDenial');
+  if (ctx.tags.isExtraTurn(name)) out.push('extraTurns');
+  if (ctx.tags.isStaxPiece(name)) out.push('stax');
+  return out;
 }
 
 const key = (name: string) => normalizeCardName(name);
@@ -505,7 +507,7 @@ export function checkConstraints(
   }
 
   // Game Changers: the user's limit, then the target bracket's ceilings.
-  const gcs = cards.filter((c) => bracketCategory(c.name, ctx) === 'gameChangers');
+  const gcs = cards.filter((c) => bracketCategories(c.name, ctx).includes('gameChangers'));
   const gcLimit =
     cz.gameChangerLimit === 'none'
       ? 0
@@ -523,8 +525,8 @@ export function checkConstraints(
   const ceilings = bracketCeilings(cz.targetBracket);
   const byCategory = new Map<keyof BracketCeilings, string[]>();
   for (const c of cards) {
-    const cat = bracketCategory(c.name, ctx);
-    if (cat) byCategory.set(cat, [...(byCategory.get(cat) ?? []), c.name]);
+    for (const cat of bracketCategories(c.name, ctx))
+      byCategory.set(cat, [...(byCategory.get(cat) ?? []), c.name]);
   }
   for (const [cat, names] of byCategory) {
     const cap = ceilings[cat];

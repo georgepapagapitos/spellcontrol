@@ -34,10 +34,10 @@ function lookup(opts: {
 describe('bracketLabel', () => {
   it('names each of the five brackets', () => {
     expect(bracketLabel(1)).toBe('Exhibition');
-    expect(bracketLabel(2)).toBe('Core');
-    expect(bracketLabel(3)).toBe('Upgraded');
-    expect(bracketLabel(4)).toBe('Optimized');
-    expect(bracketLabel(5)).toBe('cEDH');
+    expect(bracketLabel(2)).toBe('Battlecruiser');
+    expect(bracketLabel(3)).toBe('Clash');
+    expect(bracketLabel(4)).toBe('High-Power');
+    expect(bracketLabel(5)).toBe('Unlimited');
     expect(Object.keys(BRACKET_LABELS)).toHaveLength(5);
   });
 

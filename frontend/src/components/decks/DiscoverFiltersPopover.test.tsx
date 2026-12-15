@@ -87,7 +87,7 @@ describe('DiscoverFiltersPopover', () => {
     const onChange = vi.fn();
     render(<Harness onChange={onChange} />);
     openPanel();
-    fireEvent.click(screen.getByRole('button', { name: 'Upgraded' })); // bracket 3
+    fireEvent.click(screen.getByRole('button', { name: 'Clash' })); // bracket 3 (E1153 name)
 
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ brackets: [3] }));
     expect(screen.getByRole('dialog')).toBeTruthy();

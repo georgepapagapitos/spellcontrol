@@ -39,6 +39,33 @@
 }
 
 /* Context under a section: combos that don't count, and the estimate's limits. */
+/* ── December 2026 notice ── one-time, above everything else: the hairline
+   and accent rule the judgment call's own side uses, no box (outlines belong
+   to controls). */
+.bracket-update-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding-top: var(--space-2);
+  border-top: 2px solid var(--accent);
+}
+
+.bracket-update-notice-text {
+  flex: 1 1 18rem;
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+
+.bracket-update-notice-actions {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
 .bracket-breakdown-footnote {
   margin: 0;
   font-size: var(--text-xs);
@@ -487,7 +514,7 @@
   margin: 0;
 }
 
-/* "Bracket 5 · cEDH" is one name; it never breaks at the dot. */
+/* "Bracket 4 · High-Power" is one name; it never breaks at the dot or the hyphen. */
 .bracket-breakdown-target {
   white-space: nowrap;
 }

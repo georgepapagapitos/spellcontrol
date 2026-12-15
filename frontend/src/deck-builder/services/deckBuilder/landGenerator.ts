@@ -562,8 +562,24 @@ export async function generateLands(
       const seats = Math.min(nonBasicTarget, prices.length);
       if (seats > 0) budgetTracker.planLandPhase(seats, prices[seats - 1]);
     }
-    morePageLands = (n, accept) =>
-      pickFromPrefetched(
+    morePageLands = (n, accept) => {
+      // The bracket ceilings hold for lands too: Ancient Tomb, Gaea's Cradle and
+      // Gemstone Caverns are fast mana Game Changers, and one floors a deck at 4.
+      // A scratch copy counts this call's own picks (the picker takes several at
+      // once); the real guard records what was seated.
+      // ponytail: the picker asks cardAllowed before its price/color/rarity
+      // checks, so a fast mana land it then rejects still takes a scratch slot
+      // and can hold back a later one in the same call. Conservative (never
+      // overshoots); a post-accept hook in pickFromPrefetched would make it exact.
+      const guard = gates?.bracketGuard;
+      const scratch = guard?.clone();
+      const ceilingOk = (card: ScryfallCard) => {
+        if (!scratch) return true;
+        if (scratch.exceedsCeiling(card.name)) return false;
+        scratch.record(card.name);
+        return true;
+      };
+      const picked = pickFromPrefetched(
         capsFilteredLands,
         landCardMap,
         n,
@@ -585,13 +601,17 @@ export async function generateLands(
         collectionOwnedPercent,
         ignoreOwnedBudget,
         ignoreOwnedRarity,
-        gates?.isSaltBlocked || accept
-          ? (card) => !gates?.isSaltBlocked?.(card.name) && (!accept || accept(card))
+        gates?.isSaltBlocked || accept || scratch
+          ? (card) =>
+              !gates?.isSaltBlocked?.(card.name) && (!accept || accept(card)) && ceilingOk(card)
           : undefined,
         undefined,
         0.5,
         mtgFormat
       );
+      for (const card of picked) guard?.record(card.name);
+      return picked;
+    };
     const nonBasics = morePageLands(nonBasicTarget);
     lands.push(...nonBasics);
     if (spares) {

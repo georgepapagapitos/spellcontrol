@@ -1823,7 +1823,8 @@ describe('GET /api/friends/:friendId/decks', () => {
           commander: { name: 'Krenko, Mob Boss', color_identity: ['R'] },
           cards: [],
           bracketOverride: 2,
-          bracketEstimation: { bracket: 4 },
+          // E1153: stamped with today's scheme, so the 4 reads as 4 (unstamped is legacy, 5).
+          bracketEstimation: { bracket: 4, scheme: '2026-12' },
         }),
         Date.now(),
       ]

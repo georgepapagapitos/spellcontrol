@@ -689,12 +689,13 @@ describe('DeckCustomizer — Target Bracket (Exhibition expectations)', () => {
     expect(screen.queryByText(/themed build, not a power level/)).toBeNull();
   });
 
-  it('explains that Exhibition never reads below Core once bracket 1 is picked', () => {
+  // E1153: Bracket 2 is no longer called Core; the note names the number.
+  it('explains that Exhibition never reads below Bracket 2 once bracket 1 is picked', () => {
     render(
       <DeckCustomizer customization={baseCustomization({ targetBracket: 1 })} update={vi.fn()} />
     );
     expect(screen.getByText(/themed build, not a power level/)).toBeTruthy();
-    expect(screen.getByText(/estimate at Core or higher/)).toBeTruthy();
+    expect(screen.getByText(/estimate at Bracket 2 or higher/)).toBeTruthy();
   });
 });
 

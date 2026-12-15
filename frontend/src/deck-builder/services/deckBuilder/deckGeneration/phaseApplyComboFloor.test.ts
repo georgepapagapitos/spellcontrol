@@ -144,13 +144,15 @@ describe('bracketAllowsCombos', () => {
     expect(bracketAllowsCombos('all')).toBe(true);
   });
 
-  it('blocks combos at brackets 1 and 2', () => {
+  // E1153: Brackets 1 to 3 allow no two-card combos (was 1 and 2), so the
+  // two-card floor seeds nothing below Bracket 4.
+  it('blocks two-card combos at brackets 1 to 3', () => {
     expect(bracketAllowsCombos(1)).toBe(false);
     expect(bracketAllowsCombos(2)).toBe(false);
+    expect(bracketAllowsCombos(3)).toBe(false);
   });
 
-  it('allows combos at bracket 3 and above', () => {
-    expect(bracketAllowsCombos(3)).toBe(true);
+  it('allows combos at bracket 4 and above', () => {
     expect(bracketAllowsCombos(4)).toBe(true);
     expect(bracketAllowsCombos(5)).toBe(true);
   });
@@ -218,14 +220,15 @@ describe('applyComboFloor', () => {
     expect(result.seeded).toBe(false);
   });
 
-  it('does nothing when target bracket is 1 or 2', () => {
+  // E1153: Bracket 3 too, since it allows no two-card combo.
+  it('does nothing when target bracket is 1, 2 or 3', () => {
     const state = makeState({
       combos: [edhrec2CardCombo('c1', ['Gravecrawler', 'Phyrexian Altar'])],
     });
     state.usedNames.add('Phyrexian Altar');
     state.categories.creatures.push(scryfallCard('Phyrexian Altar'));
 
-    for (const bracket of [1, 2] as const) {
+    for (const bracket of [1, 2, 3] as const) {
       const result = applyComboFloor(state, {
         detectedCombos: undefined,
         scryfallCardMap: new Map([['Gravecrawler', scryfallCard('Gravecrawler')]]),

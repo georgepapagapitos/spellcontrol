@@ -20,15 +20,15 @@ export function shieldsCombos(state: {
 }
 
 /**
- * Returns true when the target bracket allows 2-card combos.
+ * Returns true when the target bracket allows two-card combos.
  *
- * Brackets 1 & 2 are intentionally combo-free in the RC framework.
- * Bracket 3+ explicitly permits infinite combos; undefined / 'all' means
- * no restriction was set by the user.
+ * The Commander Brackets update of 2026-12-14 allows none below Bracket 4:
+ * Bracket 3 takes only three-card lines that come together late. Undefined /
+ * 'all' means no restriction was set by the user.
  */
 export function bracketAllowsCombos(target: TargetBracket | undefined): boolean {
   if (target === undefined || target === 'all') return true;
-  return (target as number) >= 3;
+  return (target as number) >= 4;
 }
 
 function asComplete(combo: EDHRECCombo | DetectedCombo): DetectedCombo {
@@ -48,13 +48,12 @@ function asComplete(combo: EDHRECCombo | DetectedCombo): DetectedCombo {
 }
 
 /**
- * The per-combo pre-filter. Bracket 1-2 refuse a combo that counts toward the
- * estimator's combo floor and is two cards or uses the commander: either one
- * floors the deck at 3 by itself. An Exhibition/Core loop or a lone three-card
- * combo stays under the floor, and the cumulative check (comboKeepsBracket)
- * stops a second line. Bracket 3 refuses one that floors at 4 by itself
- * (Ruthless, or the commander plus two cards), and any two-card combo without a
- * Spellbook tag, since Ruthless can't be ruled out. Bracket 4 and up, or no
+ * The per-combo pre-filter. Bracket 1-3 refuse a combo that floors the deck at
+ * 4 by itself: any counted two-card combo, or the commander plus two cards
+ * (`floorsAtFourAlone`). An Exhibition/Core loop or a lone three-card combo
+ * stays under the floor, and the cumulative check (comboKeepsBracket) stops a
+ * second line at Bracket 1-2 (two lines floor at 3) and an early-assembling
+ * one at Bracket 3 (the estimator's early floor, 4). Bracket 4 and up, or no
  * target, take any.
  */
 export function comboFitsBracket(
@@ -64,12 +63,7 @@ export function comboFitsBracket(
 ): boolean {
   if (target === undefined || target === 'all' || target >= 4) return true;
   const complete = asComplete(combo);
-  if (target <= 2) {
-    if (!countsTowardComboFloor(complete)) return true;
-    const commanders = new Set(commanderNames);
-    return complete.cardCount > 2 && !complete.cards.some((c) => commanders.has(c));
-  }
-  if (combo.cardCount <= 2 && !combo.bracketTag) return false;
+  if (!countsTowardComboFloor(complete)) return true;
   return !floorsAtFourAlone(complete, commanderNames);
 }
 

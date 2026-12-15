@@ -422,7 +422,10 @@ describe('SharedDeckSurface', () => {
       makeDeck({
         commander: { name: 'Atraxa, Praetors’ Voice', type_line: 'Legendary Creature' },
         bracketOverride: 2,
-        bracketEstimation: estimation(4),
+        // E1153: stamped in today's scheme. An unstamped estimate is legacy,
+        // and a legacy 4 now reads 5 (PR 4's read-time map, live since the flip).
+        bracketScheme: '2026-12',
+        bracketEstimation: { ...estimation(4), scheme: '2026-12' },
       })
     );
     const hero = document.querySelector('.deck-editor-hero')!;
@@ -431,7 +434,7 @@ describe('SharedDeckSurface', () => {
     // only rendered once the Power tab is active.
     fireEvent.click(screen.getByRole('tab', { name: 'Power' }));
     expect(document.querySelector('.power-hero-bracket')?.textContent).toMatch(
-      /^Set to Bracket\s*2 · Core, but the list plays Bracket 4 · Optimized\./
+      /^Set to Bracket\s*2 · Battlecruiser, but the list plays Bracket 4 · High-Power\./
     );
   });
 

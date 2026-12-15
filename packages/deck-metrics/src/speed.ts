@@ -1,6 +1,6 @@
 /**
  * Speed: how a deck's simulated clock compares with the turn expectations in
- * Wizards' Commander Brackets update of October 21, 2025.
+ * Wizards' Commander Brackets update of December 14, 2026.
  *
  * The package has no simulator. The caller runs one (the app's assembly clock)
  * and hands in its distribution as a {@link ClockSignal}; this file only reads
@@ -12,15 +12,15 @@
 
 /**
  * The earliest turn each bracket expects a game to end on, from Wizards'
- * October 21, 2025 update: Exhibition at least 9 turns, Core at least 8,
- * Upgraded at least 6, Optimized at least 4, cEDH any turn. Bracket 5 sets no
- * minimum, stored as 1.
+ * December 14, 2026 update ("around N turns of setup before losing"):
+ * Exhibition 9, Battlecruiser 8, Clash 7, High-Power 5, Unlimited any turn.
+ * Bracket 5 sets no minimum, stored as 1.
  */
 export const TURN_EXPECTATIONS: Readonly<Record<1 | 2 | 3 | 4 | 5, number>> = {
   1: 9,
   2: 8,
-  3: 6,
-  4: 4,
+  3: 7,
+  4: 5,
   5: 1,
 };
 
@@ -79,7 +79,7 @@ export interface SpeedReading {
 /**
  * The clock read against a bracket's expectation: how many games assemble the
  * win path before the earliest turn the bracket expects. Bracket 5 expects no
- * minimum, so it is read against Bracket 4's turn 4 as a reference only.
+ * minimum, so it is read against Bracket 4's turn 5 as a reference only.
  */
 export function readSpeed(
   clock: ClockSignal | null | undefined,

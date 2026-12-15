@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { DetectedCombo, RoleKey, TagLookup } from './index';
-import { estimateBracket } from './index';
+import { estimateBracket, SOFT_SCORE } from './index';
 
 // Tag membership is a parameter, so the suite supplies it directly rather than
 // mocking a module — estimator behavior stays deterministic without touching any
@@ -68,10 +68,10 @@ describe('estimateBracket — output shape', () => {
     expect(r.softScore).toBeLessThanOrEqual(100);
   });
 
-  it('returns Core (bracket 2) for an empty / vanilla deck — Exhibition is never auto-assigned', () => {
+  it('returns Battlecruiser (bracket 2) for an empty / vanilla deck — Exhibition is never auto-assigned', () => {
     const r = estimateBracket([], undefined, 4, undefined, undefined, new Set(), tags);
     expect(r.bracket).toBe(2);
-    expect(r.label).toBe('Core');
+    expect(r.label).toBe('Battlecruiser');
     expect(r.hardFloors).toHaveLength(0);
   });
 });
@@ -92,15 +92,69 @@ describe('estimateBracket — hard floors', () => {
     expect(r.breakdown.gameChangerCount).toBe(1);
   });
 
-  it('4+ game changers → bracket 4 floor', () => {
-    const gc = ['A', 'B', 'C', 'D'];
-    const r = estimateBracket(gc, undefined, 4, undefined, undefined, new Set(gc), tags);
-    expect(r.bracket).toBeGreaterThanOrEqual(4);
-    expect(r.hardFloors.some((f) => f.bracket === 4)).toBe(true);
-    expect(r.breakdown.gameChangerCount).toBe(4);
+  it('4-6 game changers → bracket 4 floor (Bracket 4 allows up to six)', () => {
+    for (const gc of [
+      ['A', 'B', 'C', 'D'],
+      ['A', 'B', 'C', 'D', 'E', 'F'],
+    ]) {
+      const r = estimateBracket(gc, undefined, 4, undefined, undefined, new Set(gc), tags);
+      expect(r.bracket).toBe(4);
+      expect(r.hardFloors.map((f) => f.bracket)).toEqual([4]);
+      expect(r.breakdown.gameChangerCount).toBe(gc.length);
+    }
   });
 
-  it('mass land denial → bracket 4 floor', () => {
+  it('7+ game changers → bracket 5 floor', () => {
+    const gc = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+    const r = estimateBracket(gc, undefined, 4, undefined, undefined, new Set(gc), tags);
+    expect(r.bracket).toBe(5);
+    expect(r.hardFloors.map((f) => f.bracket)).toEqual([5]);
+  });
+
+  it('a Permanent Fast Mana Game Changer floors at 4, four of them at 5', () => {
+    const one = estimateBracket(
+      ['Mana Vault', 'Forest'],
+      undefined,
+      4,
+      undefined,
+      undefined,
+      new Set(['Mana Vault']),
+      tags
+    );
+    expect(one.bracket).toBe(4);
+    expect(one.breakdown.fastManaGameChangerNames).toEqual(['Mana Vault']);
+    expect(one.hardFloors.find((f) => f.bracket === 4)?.reason).toBe(
+      'A fast mana Game Changer (Mana Vault)'
+    );
+    const three = ['Mana Vault', 'Chrome Mox', 'Mox Diamond'];
+    expect(
+      estimateBracket(three, undefined, 4, undefined, undefined, new Set(three), tags).bracket
+    ).toBe(4);
+    const four = [...three, 'Grim Monolith'];
+    const r = estimateBracket(four, undefined, 4, undefined, undefined, new Set(four), tags);
+    expect(r.bracket).toBe(5);
+    expect(r.breakdown.fastManaGameChangerCount).toBe(4);
+    // Not on the Game Changer list the caller passed: not counted.
+    expect(
+      estimateBracket(['Mana Vault'], undefined, 4, undefined, undefined, new Set(), tags).breakdown
+        .fastManaGameChangerCount
+    ).toBe(0);
+  });
+
+  it('Sol Ring is not a fast mana Game Changer', () => {
+    const r = estimateBracket(
+      ['Sol Ring'],
+      undefined,
+      4,
+      undefined,
+      undefined,
+      new Set(['Sol Ring']),
+      tags
+    );
+    expect(r.breakdown.fastManaGameChangerCount).toBe(0);
+  });
+
+  it('mass land denial → bracket 5 floor', () => {
     mockIsMLD.mockImplementation((name: string) => name === 'Armageddon');
     const r = estimateBracket(
       ['Armageddon', 'Forest'],
@@ -111,23 +165,27 @@ describe('estimateBracket — hard floors', () => {
       new Set(),
       tags
     );
-    expect(r.bracket).toBeGreaterThanOrEqual(4);
+    expect(r.bracket).toBe(5);
     expect(r.breakdown.massLandDenialCount).toBe(1);
   });
 
   // ── Root P0 bug regression ────────────────────────────────────────────────
 
-  it('P0 REGRESSION: complete 2-card combo with null bracket → B3 floor (was B2)', () => {
+  it('P0 REGRESSION: complete 2-card combo with null bracket → B4 floor (was B2)', () => {
+    // Untagged: Spellbook can't vouch for it as an Exhibition/Core loop, so it counts.
     const r = estimateBracket(['Forest'], [combo(null)], 4, undefined, undefined, new Set(), tags);
-    expect(r.bracket).toBeGreaterThanOrEqual(3);
+    expect(r.bracket).toBe(4);
     expect(r.breakdown.twoCardComboCount).toBe(1);
-    expect(r.hardFloors.some((f) => f.bracket === 3)).toBe(true);
+    expect(r.hardFloors.some((f) => f.bracket === 4)).toBe(true);
   });
 
-  it('2-card combo with low acceleration → B3 floor', () => {
+  it('2-card combo with low acceleration → B4 floor (Brackets 1-3 allow no two-card combos)', () => {
     const r = estimateBracket(['Forest'], [combo(3)], 4, undefined, undefined, new Set(), tags);
-    expect(r.bracket).toBeGreaterThanOrEqual(3);
+    expect(r.bracket).toBe(4);
     expect(r.breakdown.twoCardComboCount).toBe(1);
+    expect(r.hardFloors[0].detail).toBe(
+      'Brackets 1 to 3 allow no two-card combos. Bracket 4 is the first that does.'
+    );
   });
 
   it('2-card combo with accel score >= 4 (5 fast mana + 4 tutors) → B4 floor', () => {
@@ -171,10 +229,9 @@ describe('estimateBracket — hard floors', () => {
     expect(r.bracket).toBeGreaterThanOrEqual(4);
   });
 
-  it('2-card combo with bracketTag S and low acceleration → B3 only (no auto-escalation)', () => {
-    // 'S' (Spicy) is the casual↔competitive bridge and covers slow, fragile combos;
-    // it no longer auto-escalates to B4. Without R-tag or high acceleration the
-    // combo floors at B3 (E48 calibration — fixed over-rating casual S-tag decks).
+  it('2-card combo with bracketTag S and low acceleration → B4 (the late-game carve-out is gone)', () => {
+    // Under the October 2025 scheme a slow Spicy two-card combo sat at Bracket 3.
+    // The December 2026 update bars every two-card combo below Bracket 4.
     const r = estimateBracket(
       ['Forest'],
       [combo(4, true, 2, 'S')],
@@ -184,8 +241,8 @@ describe('estimateBracket — hard floors', () => {
       new Set(),
       tags
     );
-    expect(r.bracket).toBe(3);
-    expect(r.hardFloors.some((f) => f.bracket === 4)).toBe(false);
+    expect(r.bracket).toBe(4);
+    expect(r.hardFloors.some((f) => f.bracket === 3)).toBe(false);
   });
 
   it('a single 3+-card combo stays below the E97 floor gate — no escalation', () => {
@@ -209,7 +266,7 @@ describe('estimateBracket — hard floors', () => {
 
   // ── E97: multi-card completed combos now count toward the floor (discounted) ──
 
-  it('E97: 2 complete multi-card combos alone clear the floor gate (2 multi-card ≈ 1 two-card)', () => {
+  it('E97: 2 independent multi-card combos floor at 3 (ruling D3)', () => {
     const r = estimateBracket(
       ['Forest'],
       [combo(null, true, 3), combo(null, true, 3)],
@@ -256,12 +313,9 @@ describe('estimateBracket — hard floors', () => {
     expect(comboFloor?.reason).toContain('redundant');
   });
 
-  it('E97: two-card combos + multi-card combos combine to cross the redundancy threshold', () => {
-    // Mirrors the flagship panel case (E97 board item): a deck with a couple
-    // two-card combos AND several complete multi-card variants of a shared
-    // "hub" engine (e.g. Magistrate's Scepter + Contagion Engine + <any of
-    // several proliferate pieces>) — individually below B4, combined effective
-    // count (2 + 6*0.5 = 5) clears it.
+  it('E97: two-card combos + multi-card combos read as one Bracket 4 floor', () => {
+    // A deck with a couple two-card combos AND several complete multi-card
+    // lines: the two-card combos alone floor at 4, and the reason names both.
     const twoCard = [combo(null), combo(null)];
     const multiCard = Array.from({ length: 6 }, () => combo(null, true, 3));
     const r = estimateBracket(
@@ -276,9 +330,12 @@ describe('estimateBracket — hard floors', () => {
     expect(r.breakdown.twoCardComboCount).toBe(2);
     expect(r.breakdown.multiCardComboCount).toBe(6);
     expect(r.bracket).toBe(4);
+    expect(r.hardFloors.find((f) => f.reason.includes('combo'))?.reason).toBe(
+      '2 two-card + 6 multi-card combos'
+    );
   });
 
-  it('E97: pure two-card combo behavior is byte-unchanged (multiCardComboCount = 0)', () => {
+  it('E97: a two-card-only deck names only its two-card combos (multiCardComboCount = 0)', () => {
     const r = estimateBracket(
       ['Forest'],
       [combo(null), combo(null)],
@@ -289,7 +346,7 @@ describe('estimateBracket — hard floors', () => {
       tags
     );
     expect(r.breakdown.multiCardComboCount).toBe(0);
-    expect(r.bracket).toBe(3);
+    expect(r.bracket).toBe(4);
     const floor = r.hardFloors.find((f) => f.reason.includes('combo'));
     expect(floor?.reason).toBe('2 two-card combos');
   });
@@ -308,7 +365,7 @@ describe('estimateBracket — hard floors', () => {
     expect(r.bracket).toBe(2);
   });
 
-  it('2+ slow two-card combos with low acceleration → B3 floor (no R2 escalation)', () => {
+  it('2+ slow two-card combos with low acceleration → one B4 floor', () => {
     const r = estimateBracket(
       ['Forest'],
       [combo(3), combo(null)],
@@ -318,74 +375,48 @@ describe('estimateBracket — hard floors', () => {
       new Set(),
       tags
     );
-    // R2 override: multiple slow 2-card combos without acceleration/R/S tag stay at B3.
-    expect(r.bracket).toBe(3);
-    expect(r.breakdown.twoCardComboCount).toBe(2);
-    expect(r.hardFloors.some((f) => f.bracket === 3)).toBe(true);
-    expect(r.hardFloors.some((f) => f.bracket === 4)).toBe(false);
-  });
-
-  it('4+ two-card combos escalate to B4 by redundancy alone (no fast mana, no tutors, no tags)', () => {
-    // Combo density is its own consistency engine: many interchangeable combos
-    // assemble reliably even with zero fast mana / tutors and untagged combos
-    // (the offline / pre-ingest case where bracketTag is null). The classic deck
-    // is Elfball — mana dorks ARE the combo. This is tag-independent so a stale
-    // combo dataset can't silently under-rate a combo deck.
-    const r = estimateBracket(
-      ['Forest'],
-      [combo(null), combo(null), combo(null), combo(null)],
-      4,
-      undefined,
-      undefined,
-      new Set(),
-      tags
-    );
-    expect(r.breakdown.twoCardComboCount).toBe(4);
+    // Speed no longer matters for a two-card combo: any of them is Bracket 4.
     expect(r.bracket).toBe(4);
-    const comboFloor = r.hardFloors.find((f) => f.reason.includes('combo'));
-    expect(comboFloor?.bracket).toBe(4);
-    expect(comboFloor?.reason).toContain('redundant');
+    expect(r.breakdown.twoCardComboCount).toBe(2);
+    expect(r.hardFloors.map((f) => f.bracket)).toEqual([4]);
   });
 
-  it('3 two-card combos stay at B3 — below the redundancy threshold', () => {
+  it('three or four untagged two-card combos are one B4 floor, not a redundancy story', () => {
+    for (const n of [3, 4]) {
+      const r = estimateBracket(
+        ['Forest'],
+        Array.from({ length: n }, () => combo(null)),
+        4,
+        undefined,
+        undefined,
+        new Set(),
+        tags
+      );
+      expect(r.breakdown.twoCardComboCount).toBe(n);
+      expect(r.bracket).toBe(4);
+      expect(r.hardFloors.map((f) => f.reason)).toEqual([`${n} two-card combos`]);
+    }
+  });
+
+  it('one extra turn spell sets no floor ("a single Time Warp is still fine")', () => {
+    mockIsExtraTurn.mockImplementation((name: string) => name === 'Time Warp');
     const r = estimateBracket(
-      ['Forest'],
-      [combo(null), combo(null), combo(null)],
+      ['Time Warp', 'Forest'],
+      undefined,
       4,
       undefined,
       undefined,
       new Set(),
       tags
     );
-    expect(r.breakdown.twoCardComboCount).toBe(3);
-    expect(r.bracket).toBe(3);
-    expect(r.hardFloors.some((f) => f.bracket === 4)).toBe(false);
-  });
-
-  it('1–2 extra turn spells do not trigger a bracket floor (RC: chaining is the issue)', () => {
-    mockIsExtraTurn.mockImplementation(
-      (name: string) => name === 'Time Warp' || name === 'Temporal Mastery'
-    );
-    const r = estimateBracket(
-      ['Time Warp', 'Temporal Mastery', 'Forest'],
-      undefined,
-      4,
-      undefined,
-      undefined,
-      new Set(),
-      tags
-    );
-    expect(r.breakdown.extraTurnCount).toBe(2);
+    expect(r.breakdown.extraTurnCount).toBe(1);
     expect(r.hardFloors.find((f) => f.reason.includes('extra turn'))).toBeUndefined();
-    // No hard floor → Core (2) baseline (not Exhibition).
+    // No hard floor → Battlecruiser (2) baseline (not Exhibition).
     expect(r.bracket).toBe(2);
   });
 
-  it('3+ extra turn spells trigger a bracket-3 floor (sub-theme, not chaining)', () => {
-    // A flat count of 3 one-shot extra-turn spells is a deliberate sub-theme (B3),
-    // not provable infinite chaining (B4) — true infinite-turn engines are caught
-    // by the two-card combo path. E48: softened 4→3 with no corpus regression.
-    const names = ['Time Warp', 'Temporal Mastery', 'Walk the Aeons'];
+  it('2+ extra turn spells trigger a bracket-4 floor (no intent to take multiple below 4)', () => {
+    const names = ['Time Warp', 'Temporal Mastery'];
     mockIsExtraTurn.mockImplementation((name: string) => names.includes(name));
     const r = estimateBracket(
       [...names, 'Forest'],
@@ -396,12 +427,12 @@ describe('estimateBracket — hard floors', () => {
       new Set(),
       tags
     );
-    expect(r.breakdown.extraTurnCount).toBe(3);
-    expect(r.bracket).toBe(3);
-    expect(r.hardFloors.some((f) => f.bracket === 3 && f.reason.includes('extra turn'))).toBe(true);
-    expect(r.hardFloors.some((f) => f.bracket === 4 && f.reason.includes('extra turn'))).toBe(
-      false
-    );
+    expect(r.breakdown.extraTurnCount).toBe(2);
+    expect(r.bracket).toBe(4);
+    const floor = r.hardFloors.find((f) => f.reason.includes('extra turn'))!;
+    expect(floor.bracket).toBe(4);
+    // The panel copy owns up to the recursion gap (ruling D6).
+    expect(floor.detail).toContain("doesn't check for recursion");
   });
 
   it('stacks multiple floors and uses the highest', () => {
@@ -510,7 +541,7 @@ describe('estimateBracket — hard floors', () => {
     );
     expect(r.breakdown.massLandDenialCount).toBe(0);
     expect(r.breakdown.extraTurnCount).toBe(0);
-    // With no floors from either signal, deck stays at Core (2) baseline.
+    // With no floors from either signal, deck stays at the Battlecruiser (2) baseline.
     expect(r.bracket).toBe(2);
     expect(
       r.hardFloors.filter((f) => f.reason.includes('land') || f.reason.includes('extra'))
@@ -518,7 +549,7 @@ describe('estimateBracket — hard floors', () => {
   });
 
   it('b1: MLD fires correctly once tagger is ready (mocks return true)', () => {
-    // Contrast: when tagger IS ready (isMassLandDenial returns true), the B4 floor fires.
+    // Contrast: when tagger IS ready (isMassLandDenial returns true), the B5 floor fires.
     mockIsMLD.mockImplementation((name: string) => name === 'Armageddon');
     const r = estimateBracket(
       ['Armageddon', 'Forest'],
@@ -531,9 +562,9 @@ describe('estimateBracket — hard floors', () => {
     );
     expect(r.breakdown.massLandDenialCount).toBe(1);
     expect(
-      r.hardFloors.some((f) => f.bracket === 4 && f.reason.toLowerCase().includes('land'))
+      r.hardFloors.some((f) => f.bracket === 5 && f.reason.toLowerCase().includes('land'))
     ).toBe(true);
-    expect(r.bracket).toBeGreaterThanOrEqual(4);
+    expect(r.bracket).toBe(5);
   });
 
   it('b1: extra-turn floor fires correctly once tagger is ready (mocks return true)', () => {
@@ -549,9 +580,9 @@ describe('estimateBracket — hard floors', () => {
       tags
     );
     expect(r.breakdown.extraTurnCount).toBe(3);
-    // 3 extra turns → bracket-3 floor (sub-theme, not provable chaining)
-    expect(r.hardFloors.some((f) => f.bracket === 3 && f.reason.includes('extra turn'))).toBe(true);
-    expect(r.bracket).toBeGreaterThanOrEqual(3);
+    // 2+ extra turns → bracket-4 floor
+    expect(r.hardFloors.some((f) => f.bracket === 4 && f.reason.includes('extra turn'))).toBe(true);
+    expect(r.bracket).toBe(4);
   });
 
   // b2: Counterspell undercount — counterspells whose primary role is not
@@ -819,48 +850,49 @@ describe('estimateBracket — soft score promotion', () => {
       tags
     );
     expect(r.softScore).toBeGreaterThanOrEqual(66);
-    // No hard floor (no game changers, no MLD, no combos, no extra turns) → Core (2)
-    // baseline, promoted +1 to Upgraded (3) by the high soft score. A turbo low-curve
-    // fast-mana shell genuinely plays above Core.
+    // No hard floor (no game changers, no MLD, no combos, no extra turns) → Battlecruiser
+    // (2) baseline, promoted +1 to Clash (3) by the high soft score. A turbo low-curve
+    // fast-mana shell genuinely plays above Bracket 2.
     expect(r.bracket).toBe(3);
   });
 
-  it('promotes floor ≥ 4 to bracket 5 when softScore ≥ 80', () => {
-    mockIsMLD.mockImplementation((n: string) => n === 'Armageddon');
-    mockHasTag.mockImplementation((_: string, tag: string) => tag === 'tutor');
-    mockGetRole.mockReturnValue('cardDraw');
+  it('promotes floor 4 to bracket 5 at unlimitedAt with 4+ Game Changers (the power route, ruling D5)', () => {
+    const tutorList = ['Demonic Tutor', 'Vampiric Tutor', 'Imperial Seal', 'Mystical Tutor'];
+    mockHasTag.mockImplementation(
+      (n: string, tag: string) => tag === 'tutor' && tutorList.includes(n)
+    );
+    mockGetRole.mockImplementation((n: string) => (tutorList.includes(n) ? 'cardDraw' : null));
+    // Mana acceleration that is not a fast mana Game Changer, so the floor stays 4.
+    const accel = [
+      'Mana Crypt',
+      'Lotus Petal',
+      'Dark Ritual',
+      'Cabal Ritual',
+      'Simian Spirit Guide',
+    ];
     const r = estimateBracket(
-      [
-        'Armageddon',
-        'Sol Ring',
-        'Mana Crypt',
-        'Mana Vault',
-        'Mox Diamond',
-        'Chrome Mox',
-        'Lotus Petal',
-        'Demonic Tutor',
-        'Vampiric Tutor',
-        'Imperial Seal',
-        'Grim Tutor',
-        'Diabolic Intent',
-      ],
+      [...accel, ...tutorList],
       undefined,
       1.5,
       undefined,
       { removal: 12, boardwipe: 5 },
-      // The real Game Changers in this list: cEDH also needs 4+ of them.
-      new Set([
-        'Mana Vault',
-        'Mox Diamond',
-        'Chrome Mox',
-        'Demonic Tutor',
-        'Vampiric Tutor',
-        'Imperial Seal',
-      ]),
+      new Set(tutorList),
       tags
     );
-    expect(r.softScore).toBeGreaterThanOrEqual(80);
+    expect(r.hardFloors.map((f) => f.bracket)).toEqual([4]);
+    expect(r.softScore).toBeGreaterThanOrEqual(SOFT_SCORE.unlimitedAt);
     expect(r.bracket).toBe(5);
+    // Three Game Changers: floor 3, bumped one step to 4, never to 5.
+    const three = estimateBracket(
+      [...accel, ...tutorList],
+      undefined,
+      1.5,
+      undefined,
+      { removal: 12, boardwipe: 5 },
+      new Set(tutorList.slice(0, 3)),
+      tags
+    );
+    expect(three.bracket).toBe(4);
   });
 
   it('caps soft-score promotion at bracket 4 when floor < 4', () => {
@@ -888,7 +920,7 @@ describe('estimateBracket — soft score promotion', () => {
       tags
     );
     expect(r.softScore).toBeLessThan(66);
-    // Below the promotion threshold → stays at the Core (2) baseline.
+    // Below the promotion threshold → stays at the Battlecruiser (2) baseline.
     expect(r.bracket).toBe(2);
   });
 });

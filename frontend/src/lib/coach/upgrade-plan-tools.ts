@@ -6,13 +6,14 @@
 import { HARDCODED_GAME_CHANGERS } from '@spellcontrol/deck-metrics';
 import {
   estimateBracket,
+  isExtraTurnFloor,
   isFastMana,
   isMassLandDenialFloor,
   isStaxPiece,
   isTutor,
 } from '@/deck-builder/services/deckBuilder/bracketEstimator';
 import { isPowerSignal } from '@/deck-builder/services/deckBuilder/bracketFit';
-import { getCardRole, isExtraTurn } from '@/deck-builder/services/tagger/client';
+import { getCardRole } from '@/deck-builder/services/tagger/client';
 import { comboMatchesToDetected } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
 import type { ScryfallCard } from '@/deck-builder/types';
 import type { ComboMatch, ComboMatchResponse } from '@/types/combos';
@@ -145,7 +146,7 @@ export function buildUpgradePlanTools(input: UpgradePlanToolsInput): UpgradePlan
             ? 'Tutor'
             : isFastMana(c.name)
               ? 'Fast mana'
-              : isExtraTurn(c.name)
+              : isExtraTurnFloor(c.name)
                 ? 'Extra turns'
                 : isMassLandDenialFloor(c.name)
                   ? 'Mass land denial'

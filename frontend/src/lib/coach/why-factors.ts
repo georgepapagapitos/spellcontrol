@@ -352,11 +352,13 @@ export interface BracketMoveSignals {
 /** Bracket-signal → what it means at the table. Grounded in the official bracket definitions. */
 const BRACKET_SIGNAL_LINES: Record<string, string> = {
   'game-changer': "On the Game Changers list, over your target bracket's cap",
-  'mass-land-denial': 'Mass land denial, reserved for Bracket 4+',
+  'fast-mana-game-changer':
+    'A fast mana Game Changer: none at Bracket 3, at most three at Bracket 4',
+  'mass-land-denial': 'Mass land denial, allowed only at Bracket 5',
   stax: 'A stax piece, heavy for your target bracket',
   combo: 'A compact combo, above your target bracket',
-  'extra-turn': 'Chained extra turns read as Bracket 4–5',
-  'fast-mana': 'Fast mana, above your target bracket',
+  'extra-turn': 'More than one extra turn reads as Bracket 4 or higher',
+  'fast-mana': 'Mana acceleration, above your target bracket',
   tutor: 'A tutor, above your target bracket',
   'upshift-gc': 'A Game Changer, more power toward your target',
   'upshift-combo': 'Completes a compact combo, a real win line at your target',

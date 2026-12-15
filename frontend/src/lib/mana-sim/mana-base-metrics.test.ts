@@ -107,10 +107,11 @@ describe('mana utilization', () => {
 describe('the bracket turn budget', () => {
   it("is Wizards' expectation for the bracket, never under turn 4", () => {
     expect(turnBudget(1)).toBe(TURN_EXPECTATIONS[1]);
-    expect(turnBudget(3)).toBe(6);
-    expect(turnBudget(4)).toBe(4);
+    // E1153: December 2026 turn expectations (3 → 7, 4 → 5, 5 floored at 4).
+    expect(turnBudget(3)).toBe(7);
+    expect(turnBudget(4)).toBe(5);
     expect(turnBudget(5)).toBe(4);
-    expect(turnBudget(null)).toBe(6);
+    expect(turnBudget(null)).toBe(7);
   });
 });
 

@@ -134,7 +134,8 @@ describe('UpgradePlanSheet', () => {
     expect(screen.getByText(/of \$50 · 3 cards/)).toBeTruthy();
     expect(screen.getByText('1 card')).toBeTruthy();
     expect(screen.getByText('free, no budget used')).toBeTruthy();
-    expect(screen.getByText('Stays Bracket 2 · Core')).toBeTruthy();
+    // E1153 name
+    expect(screen.getByText('Stays Bracket 2 · Battlecruiser')).toBeTruthy();
     expect(screen.getByText('Ramp 10 → 11')).toBeTruthy();
     expect(screen.getByText(/Replaces Kefnet the Mindful/)).toBeTruthy();
   });
@@ -188,7 +189,8 @@ describe('UpgradePlanSheet', () => {
       (screen.getByRole('radio', { name: /Move up to Bracket 3/ }) as HTMLInputElement).checked
     ).toBe(true);
     expect(planRows()[0]).toBe('Cyclonic Rift');
-    expect(screen.getByText('Bracket 2 · Core → Bracket 3 · Upgraded')).toBeTruthy();
+    // E1153 names
+    expect(screen.getByText('Bracket 2 · Battlecruiser → Bracket 3 · Clash')).toBeTruthy();
   });
 
   it('re-plans when a row is unticked and names what took its place', () => {

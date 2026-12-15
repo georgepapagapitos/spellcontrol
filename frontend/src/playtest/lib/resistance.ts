@@ -186,7 +186,8 @@ export const LEGACY_RESISTANCE_OPTIONS: ResistanceOptions = {
 };
 
 /** The level that fits a deck's bracket (E533): 1 and 2 face Casual, 3
- *  Standard, 4 and 5 Ruthless. `null` when the bracket isn't known. */
+ *  Standard, 4 and 5 Ruthless. Under the December 2026 brackets the new 4
+ *  (High-Power) stays Ruthless (ruling D11). `null` when the bracket isn't known. */
 export function levelForBracket(bracket: number | null | undefined): ArmedResistanceLevel | null {
   if (bracket == null) return null;
   if (bracket <= 2) return 'casual';
