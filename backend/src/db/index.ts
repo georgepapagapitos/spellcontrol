@@ -358,6 +358,9 @@ export async function ensureSchema(): Promise<void> {
     );
     CREATE INDEX IF NOT EXISTS deck_feedback_deck_idx ON deck_feedback(owner_user_id, deck_id);
     CREATE INDEX IF NOT EXISTS deck_feedback_token_idx ON deck_feedback(share_token);
+    -- The bracket scheme bracket_suggestion was given under (E1153); NULL is a
+    -- row from before the stamp, read as legacy (publications/bracket-scheme.ts).
+    ALTER TABLE deck_feedback ADD COLUMN IF NOT EXISTS bracket_scheme TEXT;
 
     CREATE TABLE IF NOT EXISTS game_nights (
       id TEXT PRIMARY KEY,
@@ -740,6 +743,11 @@ export async function ensureSchema(): Promise<void> {
     ALTER TABLE deck_publications ADD COLUMN IF NOT EXISTS estimated_bracket INTEGER;
     -- True when that estimate ran before the combo match answered (a floor, E414).
     ALTER TABLE deck_publications ADD COLUMN IF NOT EXISTS estimated_bracket_floor BOOLEAN NOT NULL DEFAULT false;
+    -- The bracket scheme bracket and estimated_bracket were written under
+    -- (E1153). NULL is a row from before the stamp, read as legacy: once the
+    -- scheme flips, a legacy 4 reads (and filters) as 5. Mapped on read, never
+    -- rewritten (publications/bracket-scheme.ts).
+    ALTER TABLE deck_publications ADD COLUMN IF NOT EXISTS bracket_scheme TEXT;
     -- Discover's "Most liked" sort (board T136), alongside the copy/view ones.
     CREATE INDEX IF NOT EXISTS deck_publications_like_count_idx
       ON deck_publications (like_count DESC) WHERE unpublished_at IS NULL;

@@ -38,6 +38,7 @@ import { withTagAdded, withTagRemoved } from '@/lib/deck/deck-tags';
 const decksIdbStorage = createIndexedDbStorage('spellcontrol-decks');
 import { pickRandomPresetColor } from '@/lib/util/preset-colors';
 import { migrateDecksState } from './decks-migrate';
+import { BRACKET_SCHEME, type BracketScheme } from '@spellcontrol/deck-metrics';
 import { DECK_SLOT_ZONES, zoneSlots, type DeckZone } from './deck-zones';
 import { defaultDeckName, withCommander } from './deck-naming';
 import {
@@ -181,6 +182,8 @@ export interface Deck {
     selectedThemes: ThemeResult[];
     /** Build-time power-level target (EDHREC card-pool filter). */
     targetBracket: number | 'all';
+    /** Scheme the targets were chosen under (absent = legacy); read through `builtForBracket`. */
+    bracketScheme?: BracketScheme;
     landCount: number;
     collectionMode: boolean;
     /** Which generator built the deck — absent/'edhrec' for the default pipeline. */
@@ -320,6 +323,9 @@ export interface Deck {
    * kept and shown as a secondary reference. `null`/absent means "use auto".
    */
   bracketOverride?: 1 | 2 | 3 | 4 | 5 | null;
+  /** Scheme `bracketOverride` was stated under (absent = legacy, E1153). Read the
+   *  override through `statedBracket`, never raw; the row is never rewritten. */
+  bracketScheme?: BracketScheme;
   /**
    * The card whose art covers the deck, by name so a printing swap keeps it
    * (the card menu's "Use as cover"). Absent or no longer in the deck means
@@ -427,16 +433,7 @@ export interface Deck {
   lastSyncedFrom?: { syncedAt: number; localMutationToken: number };
 }
 
-/**
- * The bracket to show for a deck everywhere it surfaces: the user's manual
- * override when set, otherwise the live auto estimate. Returns undefined when
- * neither exists (no override and the estimate hasn't been computed yet).
- */
-export function effectiveBracket(
-  deck: Pick<Deck, 'bracketOverride' | 'bracketEstimation'>
-): number | undefined {
-  return deck.bracketOverride ?? deck.bracketEstimation?.bracket;
-}
+export { effectiveBracket } from '@/lib/deck/bracket-scheme';
 
 interface DecksState {
   decks: Deck[];
@@ -764,6 +761,7 @@ export const useDecksStore = create<DecksState>()(
           buildReport: input.buildReport,
           deckGrade: input.deckGrade,
           bracketOverride: input.bracketOverride ?? null,
+          bracketScheme: BRACKET_SCHEME,
           gradeBracketSignature: input.gradeBracketSignature,
           averageSalt: input.averageSalt,
           saltiestCards: input.saltiestCards,

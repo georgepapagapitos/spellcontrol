@@ -1,5 +1,10 @@
 import { getPool } from '../db';
 import { asRecord, asString } from '../shares/projections';
+import {
+  BRACKET_SCHEME,
+  normalizeStatedBracket,
+  type BracketScheme,
+} from '@spellcontrol/deck-metrics';
 import { signatureMissesCombos } from '../shares/bracket-floor';
 
 /**
@@ -61,7 +66,8 @@ function names(x: unknown): string[] {
 
 /** The note-relevant slice of a stored deck. Defensive: the JSONB is opaque. */
 export function projectRule0Deck(
-  deckData: unknown
+  deckData: unknown,
+  current: BracketScheme = BRACKET_SCHEME
 ): Pick<
   Rule0Deck,
   | 'name'
@@ -77,7 +83,8 @@ export function projectRule0Deck(
   if (!deck || !name) return null;
   const estimation = asRecord(deck.bracketEstimation);
   const estimated = finite(estimation?.bracket) ?? null;
-  const stated = finite(deck.bracketOverride);
+  // The owner's stated bracket, read in today's scheme off the deck's stamp (E1153).
+  const stated = normalizeStatedBracket(finite(deck.bracketOverride), deck.bracketScheme, current);
   const b = asRecord(estimation?.breakdown);
   return {
     name: name.slice(0, 80),

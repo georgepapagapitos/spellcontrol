@@ -14,6 +14,7 @@ import { storedCollectionVisibility } from '../collections/visibility';
 import { resolveShareLabels } from '../shares/labels';
 import { asRecord, pickLegalities, type PublicCard } from '../shares/projections';
 import { extractListingFields } from '../publications/listing-fields';
+import { publishedBrackets } from '../publications/bracket-scheme';
 import { sendGzippedJson } from '../gzip-json';
 import { projectWithSignals } from '../shares/project-with-signals';
 import { testAwareLimiter } from '../route-utils';
@@ -1034,10 +1035,12 @@ async function loadFriendDeckShelf(ownerId: string): Promise<FriendDeckSummary[]
     bracket: number | null;
     estimated_bracket: number | null;
     estimated_bracket_floor: boolean;
+    bracket_scheme: string | null;
     updated_at: string;
   }>(
     `SELECT deck_id, slug, deck_name, format, commander_name, og_art_crop,
-            color_identity, card_count, bracket, estimated_bracket, estimated_bracket_floor, updated_at
+            color_identity, card_count, bracket, estimated_bracket, estimated_bracket_floor,
+            bracket_scheme, updated_at
        FROM deck_publications
       WHERE user_id = $1 AND unpublished_at IS NULL
       ORDER BY updated_at DESC
@@ -1080,8 +1083,7 @@ async function loadFriendDeckShelf(ownerId: string): Promise<FriendDeckSummary[]
       commanderImage: storedImageUrl(r.og_art_crop),
       colorIdentity: Array.isArray(r.color_identity) ? r.color_identity : [],
       cardCount: r.card_count,
-      bracket: r.bracket,
-      estimatedBracket: r.estimated_bracket,
+      ...publishedBrackets(r),
       estimatedBracketFloor: r.estimated_bracket_floor,
       visibility: 'published',
       updatedAt: Number(r.updated_at),

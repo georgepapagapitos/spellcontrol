@@ -1,3 +1,4 @@
+import { statedBracket } from '@/lib/deck/bracket-scheme';
 import { canRegenerate } from '@/lib/deck/regenerate-prefill';
 import { useOpenRegenerate } from '@/lib/deck/use-open-regenerate';
 import { canRecheckLands } from '@/lib/deck/recheck-lands';
@@ -479,7 +480,7 @@ function DeckEditor({ deck }: { deck: Deck }) {
       ? undefined
       : heroBracketReadout({
           bracket: bracketValue,
-          stated: deck.bracketOverride,
+          stated: statedBracket(deck),
           estimate: deck.bracketEstimation?.bracket,
           missesCombos: bracketAnalysis.missesCombos,
         });

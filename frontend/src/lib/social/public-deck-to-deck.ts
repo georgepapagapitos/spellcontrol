@@ -10,6 +10,7 @@ import type { BracketEstimation } from '@/deck-builder/services/deckBuilder/brac
 import type { PlanScore } from '@/deck-builder/services/deckBuilder/planScore';
 import type { SynergyAnalysis } from '@/deck-builder/services/synergy/analysis';
 import type { WinConditionAnalysis } from '@/deck-builder/services/winConditions/types';
+import { asBracketScheme } from '@spellcontrol/deck-metrics';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
 import type { PublicDeck } from './shared-types';
 
@@ -86,6 +87,7 @@ export function publicDeckToDeck(data: PublicDeck, sourceKey: string): Deck {
     // ── Deck-describing analysis (Stats + Power tabs) ──────────────────────
     bracketEstimation: data.bracketEstimation as BracketEstimation | undefined,
     bracketOverride: data.bracketOverride,
+    bracketScheme: asBracketScheme(data.bracketScheme),
     coverCardName: data.coverCardName,
     deckGrade: data.deckGrade,
     planScore: data.planScore as PlanScore | undefined,

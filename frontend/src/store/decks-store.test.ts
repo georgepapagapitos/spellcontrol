@@ -8,6 +8,7 @@ import {
   UNTITLED_DECK_NAME,
   type DeckCard,
 } from './decks';
+import { BRACKET_SCHEME } from '@spellcontrol/deck-metrics';
 import { useDeckHistoryStore } from './deck-history';
 import { useToastsStore } from './toasts';
 import type { ScryfallCard } from '@/deck-builder/types';
@@ -64,6 +65,11 @@ describe('effectiveBracket', () => {
   it('createDeck defaults bracketOverride to null', () => {
     const id = store().createDeck({ source: 'manual', commander: null });
     expect(selectDeck(id)(useDecksStore.getState())?.bracketOverride).toBeNull();
+  });
+
+  it('createDeck stamps the bracket scheme the deck was made under (E1153)', () => {
+    const id = store().createDeck({ source: 'manual', commander: null });
+    expect(selectDeck(id)(useDecksStore.getState())?.bracketScheme).toBe(BRACKET_SCHEME);
   });
 });
 

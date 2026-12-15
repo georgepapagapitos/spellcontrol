@@ -336,11 +336,14 @@ export function useCommanderBracketAnalysis(args: Args): {
   // The bracket the plan aims at: the user's override, else the one the deck
   // was built for (the same rule Coach uses), so a deck built for bracket 2
   // is read against 2 and not against no target.
+  // `bracketOverride` is the raw field; the deck's stamp reads it in today's
+  // bracket scheme (E1153).
   const generationContext = deck?.generationContext ?? null;
+  const bracketScheme = deck?.bracketScheme;
   const targetBracketKey = useMemo(() => {
-    const t = coachTargetBracket({ generationContext, bracketOverride });
+    const t = coachTargetBracket({ generationContext, bracketOverride, bracketScheme });
     return t === 'all' ? null : t;
-  }, [generationContext, bracketOverride]);
+  }, [generationContext, bracketOverride, bracketScheme]);
 
   const signature = useMemo(
     () =>

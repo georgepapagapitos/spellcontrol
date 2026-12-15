@@ -13,6 +13,7 @@ import {
 import { asRecord, asString } from '../shares/projections';
 import { buildCommanderKey } from './commander-key';
 import { recountDeckCopies } from '../publications/copies';
+import { storedBracket } from '../publications/bracket-scheme';
 
 /** Parent gate: a commander needs at least this many published decks, from
  *  at least MIN_COMMANDER_AUTHORS different accounts, to get a
@@ -62,6 +63,9 @@ export interface PublishedDeckInput {
   data: unknown;
   /** `deck_publications.bracket` — already `bracketOverride ?? bracketEstimation?.bracket` (w0-publish). */
   effectiveBracket: number | null;
+  /** `deck_publications.bracket_scheme`: the scheme `effectiveBracket` was
+   *  written under (null = legacy). The average reads it in today's (E1153). */
+  bracketScheme?: string | null;
   /** `deck_publications.published_at`, epoch ms. */
   publishedAt: number;
   /** `deck_publications.user_id`, the deck's author. */
@@ -188,7 +192,7 @@ export function computeCommanderAggregates(
     group.entries.push({
       publishedAt: deck.publishedAt,
       ownerId: deck.ownerId,
-      effectiveBracket: deck.effectiveBracket,
+      effectiveBracket: storedBracket(deck.effectiveBracket, deck.bracketScheme),
       commanderName: asString(commanderCard?.name) ?? commanderOracleId,
       partnerName: partnerOracleId ? (asString(partnerCard?.name) ?? partnerOracleId) : null,
       mainboard: mainboardCards(record),
@@ -325,6 +329,7 @@ export async function runRollup(): Promise<RollupResult> {
       .select({
         data: userDecks.data,
         effectiveBracket: deckPublications.bracket,
+        bracketScheme: deckPublications.bracketScheme,
         publishedAt: deckPublications.publishedAt,
         ownerId: deckPublications.userId,
       })

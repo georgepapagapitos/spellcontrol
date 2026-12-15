@@ -150,6 +150,8 @@ export interface PublicDeck {
   /** The estimate ran before the combo match answered: read it as a floor. */
   bracketEstimateIsFloor?: boolean;
   bracketOverride?: 1 | 2 | 3 | 4 | 5 | null;
+  /** The scheme `bracketOverride` was stated under (E1153); absent = legacy. */
+  bracketScheme?: string;
   coverCardName?: string;
   deckGrade?: { letter: string; headline: string };
   planScore?: unknown;

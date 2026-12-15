@@ -14,6 +14,7 @@
  *              targets): the lane keeps today's rows;
  *  - error     something threw: today's rows and a retry.
  */
+import { statedBracket } from '@/lib/deck/bracket-scheme';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ScryfallCard } from '@/deck-builder/types';
 import { getCachedCard, getCardsByNames } from '@/deck-builder/services/scryfall/client';
@@ -101,7 +102,7 @@ export function useCutSwaps(
   const hasSources = sources !== undefined;
   const deck = sources?.deck;
   const deckKey = deck
-    ? `${deck.cards.map((c) => c.card.name).join('|')}#${deck.bracketOverride ?? ''}#${
+    ? `${deck.cards.map((c) => c.card.name).join('|')}#${statedBracket(deck) ?? ''}#${
         sources.combos ? sources.combos.inDeck.length + ':' + sources.combos.oneAway.length : ''
       }#${sources.owned.length}`
     : '';

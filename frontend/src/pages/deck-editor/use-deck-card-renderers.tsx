@@ -1,3 +1,4 @@
+import { statedBracket } from '@/lib/deck/bracket-scheme';
 import { type Deck } from '@/store/decks';
 import { collectGroupNames } from '@/lib/deck/deck-tags';
 import { CardSearchPanel, type CardSearchPanelHandle } from '@/components/deck/CardSearchPanel';
@@ -194,7 +195,7 @@ export function useDeckCardRenderers({
               pool={refinePool}
               scope={aiScope}
               alternatives={refineAlternatives}
-              bracketTarget={deck.bracketOverride ?? null}
+              bracketTarget={statedBracket(deck) ?? null}
               bracketEstimate={deck.bracketEstimation?.bracket ?? null}
               onApplyMove={(change) => {
                 // Mirror the panel's own onAdd: a pure add on a full deck

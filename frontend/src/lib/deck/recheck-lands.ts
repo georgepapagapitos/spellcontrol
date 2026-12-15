@@ -13,6 +13,7 @@ import type { SavedCube } from '@/store/cube';
 import type { Deck } from '@/store/decks';
 import type { PlanStep } from '@/lib/coach/apply-upgrade-plan';
 import { deckEdits } from './regenerate-edits';
+import { builtForBracket } from './bracket-scheme';
 import { withCurrentFormat } from './format-owned-settings';
 
 /** One land out, one land in. */
@@ -52,8 +53,7 @@ function savedSettings(deck: Deck): Customization | null {
     ...saved,
     collectionMode: gc.customization?.collectionMode ?? gc.collectionMode,
     landCount: saved.landCount ?? gc.landCount,
-    targetBracket:
-      gc.customization?.targetBracket ?? (gc.targetBracket as Customization['targetBracket']),
+    targetBracket: builtForBracket(gc) as Customization['targetBracket'],
   };
 }
 

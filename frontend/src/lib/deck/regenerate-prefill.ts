@@ -11,6 +11,7 @@ import {
   withoutFormatOwned,
 } from './format-owned-settings';
 import { deckEdits } from './regenerate-edits';
+import { contextTargetBracket } from './bracket-scheme';
 import { legalNow } from './use-currently-legal-names';
 import type { PendingAction } from '@/lib/util/pending-action';
 
@@ -26,9 +27,19 @@ import type { PendingAction } from '@/lib/util/pending-action';
 /** The saved settings, with only the locks still in the deck (deck-locks): a
  *  lock on a card the player has since cut must not bring it back. */
 function liveLocksOnly(deck: Deck) {
-  const saved = deck.generationContext?.customization;
+  const saved = inTodaysScheme(deck);
   if (!saved?.lockedCards?.length) return saved;
   return { ...saved, lockedCards: [...lockedNames(deck)] };
+}
+
+/** The saved settings with their target bracket read in today's scheme (E1153),
+ *  so a regenerate rebuilds for what the old number means now. */
+function inTodaysScheme(deck: Deck) {
+  const gc = deck.generationContext;
+  const saved = gc?.customization;
+  if (saved?.targetBracket === undefined) return saved;
+  const targetBracket = contextTargetBracket(saved.targetBracket, gc);
+  return targetBracket === saved.targetBracket ? saved : { ...saved, targetBracket };
 }
 
 function savedBuild(deck: Deck, anotherTake: boolean) {
@@ -50,7 +61,10 @@ function savedBuild(deck: Deck, anotherTake: boolean) {
       url: '',
       popularityPercent: t.popularityPercent,
     })),
-    targetBracket: deck.generationContext?.targetBracket ?? 'all',
+    targetBracket: contextTargetBracket(
+      deck.generationContext?.targetBracket ?? 'all',
+      deck.generationContext
+    ),
     landCount: deck.generationContext?.landCount ?? 37,
     collectionMode: deck.generationContext?.collectionMode ?? false,
   };

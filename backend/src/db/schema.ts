@@ -670,6 +670,8 @@ export const deckFeedback = pgTable(
     comment: text('comment').notNull().default(''),
     /** Responder's power-bracket read of the deck (1–5); NULL = no opinion. */
     bracketSuggestion: integer('bracket_suggestion'),
+    /** The bracket scheme the suggestion was given under (E1153); NULL = legacy. */
+    bracketScheme: text('bracket_scheme'),
     suggestions: jsonb('suggestions').notNull(),
     createdAt: bigint('created_at', { mode: 'number' }).notNull(),
     updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
@@ -987,6 +989,9 @@ export const deckPublications = pgTable(
     estimatedBracket: integer('estimated_bracket'),
     /** `estimatedBracket` ran before the combo match answered: only a floor. */
     estimatedBracketFloor: boolean('estimated_bracket_floor').notNull().default(false),
+    /** The bracket scheme `bracket` and `estimatedBracket` were written under
+     *  (E1153); NULL = legacy. Read through publications/bracket-scheme.ts. */
+    bracketScheme: text('bracket_scheme'),
     cardCount: integer('card_count').notNull().default(0),
     /** One per viewer per day, owner excluded (routes/public.ts). */
     viewCount: integer('view_count').notNull().default(0),

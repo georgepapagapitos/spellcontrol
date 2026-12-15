@@ -1,4 +1,5 @@
 import type { ScryfallCard, GeneratedDeck, DeckCategory, ThemeResult } from '@/deck-builder/types';
+import { BRACKET_SCHEME } from '@spellcontrol/deck-metrics';
 import { useDeckBuilderStore } from '@/deck-builder/store';
 import { useCollectionStore } from '@/store/collection';
 import { useCubeStore } from '@/store/cube';
@@ -99,6 +100,7 @@ export function saveGeneratedDeck(
     generationContext: {
       selectedThemes,
       targetBracket: customization.targetBracket,
+      bracketScheme: BRACKET_SCHEME,
       landCount: customization.landCount,
       collectionMode: customization.collectionMode,
       generationMode: generated.generationMode ?? customization.generationMode,

@@ -1,3 +1,4 @@
+import { bracketOverridePatch, statedBracket } from '@/lib/deck/bracket-scheme';
 import { useDecksStore, effectiveBracket, type Deck } from '@/store/decks';
 import { DeckDisplay } from '@/components/deck/DeckDisplay';
 import { type DeckView } from '@/lib/deck-analysis/deck-view';
@@ -322,9 +323,9 @@ export function DeckEditorLayout({
             boardwipeSubtypeCounts={deck.boardwipeSubtypeCounts}
             cardDrawSubtypeCounts={deck.cardDrawSubtypeCounts}
             bracketEstimation={deck.bracketEstimation}
-            bracketOverride={deck.bracketOverride}
+            bracketOverride={statedBracket(deck)}
             bracketMissesCombos={bracketAnalysis.missesCombos}
-            onSetBracketOverride={(b) => updateDeck(deck.id, { bracketOverride: b })}
+            onSetBracketOverride={(b) => updateDeck(deck.id, bracketOverridePatch(b))}
             clockLibrary={deckLibrary}
             speedPath={speedPath}
             bracketTableSlot={
@@ -346,7 +347,7 @@ export function DeckEditorLayout({
                       deck.cards.map((c) => c.card.name)
                     )}
                     estimation={deck.bracketEstimation}
-                    stated={deck.bracketOverride ?? null}
+                    stated={statedBracket(deck) ?? null}
                   />
                 )}
               </>
@@ -444,8 +445,8 @@ export function DeckEditorLayout({
                   }
                   onViewWinConditions={deck.winConditions ? handleViewWinConditions : undefined}
                   // UX-313: target bracket control in the PowerHero
-                  bracketOverride={deck.bracketOverride}
-                  onSetBracketOverride={(b) => updateDeck(deck.id, { bracketOverride: b })}
+                  bracketOverride={statedBracket(deck)}
+                  onSetBracketOverride={(b) => updateDeck(deck.id, bracketOverridePatch(b))}
                 />
               ) : undefined
             }
@@ -470,7 +471,7 @@ export function DeckEditorLayout({
                     commander={deck.commander}
                     partnerCommander={deck.partnerCommander ?? null}
                     mainboard={deck.cards.map((c) => ({ slotId: c.slotId, card: c.card }))}
-                    bracketTarget={deck.bracketOverride ?? null}
+                    bracketTarget={statedBracket(deck) ?? null}
                     bracketEstimate={deck.bracketEstimation?.bracket ?? null}
                   />
                   <DeckAiRefine
@@ -485,7 +486,7 @@ export function DeckEditorLayout({
                     pool={refinePool}
                     scope={aiScope}
                     alternatives={refineAlternatives}
-                    bracketTarget={deck.bracketOverride ?? null}
+                    bracketTarget={statedBracket(deck) ?? null}
                     bracketEstimate={deck.bracketEstimation?.bracket ?? null}
                     onApplyMove={handleApplyCoachMove}
                     onApplyAll={(swaps) => handleApplyCostSwaps(swaps, 'ai')}

@@ -1,3 +1,4 @@
+import { statedBracket } from '@/lib/deck/bracket-scheme';
 import '@/styles/shared.css';
 import { useMemo, useState, type ReactNode } from 'react';
 // This surface renders the OWNER's deck components (DeckDisplay, its rows and
@@ -507,7 +508,7 @@ export function SharedDeckSurface({
         viewerMissing={viewerMissing}
         // ── Deck-describing analysis, straight off the payload ──────────────
         bracketEstimation={deck.bracketEstimation}
-        bracketOverride={deck.bracketOverride}
+        bracketOverride={statedBracket(deck)}
         archetypeOverride={deck.archetypeOverride}
         roleCounts={deck.roleCounts}
         roleTargets={deck.roleTargets}
@@ -539,7 +540,7 @@ export function SharedDeckSurface({
               combosLoading={combosEnabled && comboData.loading}
               winConditionSummary={buildWinConditionSummary(deck.winConditions)}
               winConditionWarn={deck.winConditions?.noClearWinCondition}
-              bracketOverride={deck.bracketOverride}
+              bracketOverride={statedBracket(deck)}
               // No onSetBracketOverride: the target is the owner's call, so the
               // pillar renders as a read-only statement of where the deck sits.
             />

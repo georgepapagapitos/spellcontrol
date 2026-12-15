@@ -1,6 +1,7 @@
 export { checkRoleEvidence } from './roleEvidence';
 export { diffGameChangers, GAME_CHANGERS_AS_OF, type GameChangerDrift } from './gameChangersDrift';
 export * from './gameChangers';
+export * from './bracketScheme';
 export { isIncidentalRampByTags, isRampByTags } from './rampRole';
 import { isRampByTags } from './rampRole';
 export {
