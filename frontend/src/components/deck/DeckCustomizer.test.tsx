@@ -790,6 +790,19 @@ describe('DeckCustomizer — Reset', () => {
     expect(patch).toMatchObject({ landCount: 35, nonBasicLandCount: 12, landsExplicit: false });
   });
 
+  it('tells the page once the reset has applied', () => {
+    const calls: string[] = [];
+    render(
+      <DeckCustomizer
+        customization={changed}
+        update={() => calls.push('update')}
+        onReset={() => calls.push('onReset')}
+      />
+    );
+    fireEvent.click(screen.getByTitle(RESET_TITLE));
+    expect(calls).toEqual(['update', 'onReset']);
+  });
+
   it("leaves the one-shot lists to the page's own switches", () => {
     const patch = resetPatch(changed);
     expect(patch.tempBannedCards).toEqual(['Arcane Signet']);

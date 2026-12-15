@@ -117,6 +117,8 @@ describe('the takes behind a build (E1116)', () => {
     expect(takeSettingsKey(reordered, [])).toBe(key);
     expect(takeSettingsKey(taking(), [])).toBe(key);
     expect(takeSettingsKey({ ...settings, brewLevel: 0 }, [])).not.toBe(key);
+    // Arena only narrows the pool, though a Regenerate doesn't replay it.
+    expect(takeSettingsKey({ ...settings, arenaOnly: true }, [])).not.toBe(key);
   });
 
   it('keeps the history through a new lock or must-include: those cards are just not eligible', () => {

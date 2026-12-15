@@ -65,11 +65,13 @@ type Themes = readonly Pick<ThemeResult, 'name' | 'slug'>[];
  * lock keeps the history.
  */
 export function takeSettingsKey(c: Customization, themes: Themes): string {
+  // Arena only narrows the pool like a setting does, so switching it starts a
+  // new history, though a Regenerate doesn't replay it (an app-wide preference).
   const {
     mustIncludeCards: _includes,
     lockedCards: _locks,
     ...settings
-  } = regenerateSettings(c) as Record<string, unknown>;
+  } = { ...regenerateSettings(c), arenaOnly: c.arenaOnly } as Record<string, unknown>;
   // A stored deck drops undefined fields, so they read as absent.
   const keys = Object.keys(settings).filter((k) => settings[k] !== undefined);
   const themeKey = themes.map((t) => t.slug ?? t.name).sort();

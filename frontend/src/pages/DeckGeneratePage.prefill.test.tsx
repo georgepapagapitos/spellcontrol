@@ -41,13 +41,22 @@ vi.mock('../components/deck/PartnerCommanderSelector', () => ({
   PartnerCommanderSelector: () => null,
 }));
 vi.mock('../components/deck/ThemePicker', () => ({ ThemePicker: () => null }));
-vi.mock('../components/deck/DeckCustomizer', () => ({ DeckCustomizer: () => null }));
+// The page's Reset hook is what's under test, not the customizer: keep its props.
+let customizerProps: { update: (p: Partial<Customization>) => void; onReset?: () => void } | null =
+  null;
+vi.mock('../components/deck/DeckCustomizer', () => ({
+  DeckCustomizer: (props: NonNullable<typeof customizerProps>) => {
+    customizerProps = props;
+    return null;
+  },
+}));
 vi.mock('../components/deck/GenerationModePicker', () => ({ GenerationModePicker: () => null }));
 vi.mock('../components/deck/GenerationTakeover', () => ({ GenerationTakeover: () => null }));
 
 import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 import { DeckGeneratePage } from './DeckGeneratePage';
-import { useDeckBuilderStore } from '@/deck-builder/store';
+import { useDeckBuilderStore, withDefaults } from '@/deck-builder/store';
+import type { Customization } from '@/deck-builder/types';
 import { liveEarlierTakes, TAKE_EXHAUSTED_HINT, takeSettingsKey } from '@/lib/deck/another-take';
 import { regenerateSettings } from '@/lib/deck/regenerate-edits';
 
@@ -215,6 +224,63 @@ describe('DeckGeneratePage prefill', () => {
         'Sol Ring',
         'Arcane Signet',
       ]);
+    });
+
+    const partner = {
+      id: 'tymna',
+      name: 'Tymna the Weaver',
+      color_identity: ['W', 'B'],
+      type_line: 'Legendary Creature — Human Cleric',
+    };
+
+    it('takes the edits back out on a partner change, which hides the switch', () => {
+      renderWithPrefill({ commander, edits, customization: { mustIncludeCards: ['Sol Ring'] } });
+      act(() => useDeckBuilderStore.getState().setPartnerCommander(partner as never));
+      const { customization } = useDeckBuilderStore.getState();
+      expect(customization.tempBannedCards).toEqual([]);
+      // The addition is unpinned and the pin the cut had is back, as when turned off.
+      expect(customization.mustIncludeCards).toEqual(['Sol Ring']);
+      expect(screen.queryByRole('checkbox', { name: /Keep my edits/ })).toBeNull();
+      act(() => useDeckBuilderStore.getState().setPartnerCommander(null));
+      const box = screen.getByRole('checkbox', { name: /Keep my edits/ }) as HTMLInputElement;
+      expect(box.checked).toBe(false);
+    });
+
+    it('goes off when the same commander is picked again, which clears the edits', () => {
+      renderWithPrefill({ commander, edits });
+      act(() => useDeckBuilderStore.getState().setCommander(commander as never));
+      expect(useDeckBuilderStore.getState().customization.tempBannedCards).toEqual([]);
+      const box = screen.getByRole('checkbox', { name: /Keep my edits/ }) as HTMLInputElement;
+      expect(box.checked).toBe(false);
+    });
+
+    // Settings Reset clears the pinned additions but not the banned cuts.
+    function pressReset() {
+      act(() => {
+        const now = useDeckBuilderStore.getState().customization;
+        customizerProps!.update(withDefaults(now, ['setting']));
+        customizerProps!.onReset?.();
+      });
+    }
+
+    it('keeps the edits whole through a settings Reset while on', () => {
+      renderWithPrefill({ commander, edits, customization: { mustIncludeCards: ['Sol Ring'] } });
+      pressReset();
+      const { customization } = useDeckBuilderStore.getState();
+      expect(customization.mustIncludeCards).toEqual(['Skullclamp']);
+      expect(customization.tempBannedCards).toEqual(['Sol Ring', 'Arcane Signet']);
+      const box = screen.getByRole('checkbox', { name: 'Keep my edits (1 added, 2 cut)' });
+      expect((box as HTMLInputElement).checked).toBe(true);
+    });
+
+    it('adds nothing back on a settings Reset while off', () => {
+      renderWithPrefill({ commander, edits, customization: { mustIncludeCards: ['Sol Ring'] } });
+      fireEvent.click(screen.getByRole('checkbox'));
+      pressReset();
+      const { customization } = useDeckBuilderStore.getState();
+      expect(customization.mustIncludeCards).toEqual([]);
+      expect(customization.tempBannedCards).toEqual([]);
+      expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
     });
 
     it('shows no control and changes nothing without edits', () => {

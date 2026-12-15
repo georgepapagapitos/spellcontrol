@@ -1,4 +1,5 @@
 import type { Customization, ScryfallCard } from '@/deck-builder/types';
+import { SETTING_SCOPE } from '@/deck-builder/lib/constants/setting-scope';
 import type { Deck, DeckCard } from '@/store/decks';
 
 /**
@@ -23,26 +24,20 @@ export interface GeneratedList {
 }
 
 /**
- * The settings a Regenerate replays to rebuild like-for-like. Leaves out the
- * one-shot temp lists and the app-wide preferences (display currency, saved
- * ban lists, applied user lists): those live in their own stores, and a
- * Regenerate must not roll them back to whatever they were at build time.
+ * The settings a Regenerate replays to rebuild like-for-like: the player's
+ * settings and the format's (SETTING_SCOPE). Leaves out the one-shot temp
+ * lists and the app-wide preferences (display currency, saved excluded cards
+ * and ban lists, applied user lists, Arena only): those live in their own
+ * stores, and a Regenerate must not roll them back to whatever they were at
+ * build time.
  */
 export function regenerateSettings(c: Customization): Partial<Customization> {
-  const {
-    tempBannedCards: _tempBans,
-    tempMustIncludeCards: _tempIncludes,
-    tempDemotedCards: _tempDemoted,
-    tempEarlierTakes: _earlierTakes,
-    tempTakeLands: _takeLands,
-    currency: _currency,
-    bannedCards: _bans,
-    banLists: _banLists,
-    appliedExcludeLists: _excludeLists,
-    appliedIncludeLists: _includeLists,
-    ...settings
-  } = c;
-  return settings;
+  const settings: Partial<Record<keyof Customization, unknown>> = {};
+  for (const key of Object.keys(c) as (keyof Customization)[]) {
+    const scope = SETTING_SCOPE[key];
+    if (scope === 'setting' || scope === 'format') settings[key] = c[key];
+  }
+  return settings as Partial<Customization>;
 }
 
 /** What the player did to the list since it was generated. */
@@ -109,6 +104,20 @@ export function deckEdits(
 /** The control's label, with the counts the player is agreeing to carry. */
 export function keepEditsLabel({ added, cut }: DeckEdits): string {
   return `Keep my edits (${added.length} added, ${cut.length} cut)`;
+}
+
+/** Whether the build carries the edits right now: every cut banned for it and
+ *  every addition pinned. Read from the settings rather than kept beside them,
+ *  so anything that clears them (a new commander, the same one picked again)
+ *  turns the switch off with them. */
+export function editsKept(
+  c: Pick<Customization, 'mustIncludeCards' | 'tempBannedCards'>,
+  { added, cut }: DeckEdits
+): boolean {
+  return (
+    cut.every((n) => c.tempBannedCards.includes(n)) &&
+    added.every((n) => c.mustIncludeCards.includes(n))
+  );
 }
 
 /**

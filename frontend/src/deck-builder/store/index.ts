@@ -18,6 +18,9 @@ import { getCurrency, useCurrencyStore } from '@/lib/collection/currency';
 import { swapCard } from '@/deck-builder/services/deckBuilder/cardSwap';
 import { choosesColorBeforeGame, withChosenColor } from '@/deck-builder/lib/partnerUtils';
 import { plannedLandCount } from '@/deck-builder/lib/constants/archetypes';
+import { SETTING_SCOPE, type SettingScope } from '@/deck-builder/lib/constants/setting-scope';
+
+export { SETTING_SCOPE, type SettingScope };
 
 const LS = {
   bannedCards: 'mtg-deck-builder-banned-cards',
@@ -100,76 +103,6 @@ export const defaultCustomization: Customization = {
   historicalYear: 2005,
   permanentsOnly: false,
   brewLevel: 0.5,
-};
-
-/**
- * Who owns each generator setting, which decides what a fresh build starts
- * from. Typed against every key of Customization, optional ones included, so
- * a new field fails to compile until it is classified here.
- *
- * - `setting`: the player's choice for one build. A fresh visit to the
- *   generator and the Reset button put it back to its default, so a
- *   Regenerate's replayed settings never carry into the next new deck.
- * - `preference`: app-wide and saved across visits (display currency, the
- *   saved excluded cards and ban lists, applied user lists, Arena only). Kept
- *   by both.
- * - `format`: the page's format owns it (FORMAT_OWNED_SETTINGS). A fresh visit
- *   defaults it and the page stamps its own format; Reset restores the
- *   format's own sizes.
- * - `oneShot`: lists for the next build only (a Regenerate's carried cuts,
- *   Another take, combo picks). A fresh visit or a new commander clears them;
- *   Reset leaves them to their own switches on the page.
- */
-export type SettingScope = 'setting' | 'preference' | 'format' | 'oneShot';
-
-export const SETTING_SCOPE: Record<keyof Customization, SettingScope> = {
-  mtgFormat: 'format',
-  deckFormat: 'format',
-  landCount: 'format',
-  nonBasicLandCount: 'format',
-  landsExplicit: 'format',
-  currency: 'preference',
-  bannedCards: 'preference',
-  banLists: 'preference',
-  appliedExcludeLists: 'preference',
-  appliedIncludeLists: 'preference',
-  arenaOnly: 'preference',
-  tempBannedCards: 'oneShot',
-  tempMustIncludeCards: 'oneShot',
-  tempDemotedCards: 'oneShot',
-  tempEarlierTakes: 'oneShot',
-  tempTakeLands: 'oneShot',
-  mustIncludeCards: 'setting',
-  lockedCards: 'setting',
-  buildAroundCards: 'setting',
-  maxCardPrice: 'setting',
-  deckBudget: 'setting',
-  budgetOption: 'setting',
-  gameChangerLimit: 'setting',
-  targetBracket: 'setting',
-  maxRarity: 'setting',
-  tinyLeaders: 'setting',
-  collectionMode: 'setting',
-  collectionStrategy: 'setting',
-  collectionOwnedPercent: 'setting',
-  scryfallQuery: 'setting',
-  comboCount: 'setting',
-  balancedRoles: 'setting',
-  priceSanity: 'setting',
-  archetypeBlend: 'setting',
-  wholeDeckSearch: 'setting',
-  discoveryPicks: 'setting',
-  manaPhilosophy: 'setting',
-  ignoreOwnedBudget: 'setting',
-  ignoreOwnedRarity: 'setting',
-  tempoAutoDetect: 'setting',
-  tempoPacing: 'setting',
-  saltTolerance: 'setting',
-  generationMode: 'setting',
-  artThemeTag: 'setting',
-  historicalYear: 'setting',
-  permanentsOnly: 'setting',
-  brewLevel: 'setting',
 };
 
 /**

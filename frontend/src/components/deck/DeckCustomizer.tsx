@@ -43,9 +43,17 @@ interface DeckCustomizerProps {
    * under More settings.
    */
   step?: boolean;
+  /** Runs after Reset has applied, for page state that rides on the settings
+   *  (a Regenerate's Keep my edits). */
+  onReset?: () => void;
 }
 
-export function DeckCustomizer({ customization, update, step = false }: DeckCustomizerProps) {
+export function DeckCustomizer({
+  customization,
+  update,
+  step = false,
+  onReset,
+}: DeckCustomizerProps) {
   const suggestion = useDeckBuilderStore((s) => s.edhrecLandSuggestion);
   const setUserEditedLands = useDeckBuilderStore((s) => s.setUserEditedLands);
   // Bracket, the dial and the collection toggle are the levers most builds
@@ -119,6 +127,7 @@ export function DeckCustomizer({ customization, update, step = false }: DeckCust
         : {}),
     });
     setUserEditedLands(!hundredCard);
+    onReset?.();
   };
 
   const landsGroup = (
