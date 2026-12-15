@@ -59,6 +59,10 @@ const ALLOWLIST = new Set([
   // can't see.
   '.deck-row',
   '.collection-grid-item',
+  // A stack's printing line (DeckPrintingSubRows), the same stretched-button
+  // shape: its .deck-printing-sub-open takes focus and the ring is drawn on
+  // the line via :has(> …:focus-visible).
+  '.deck-printing-sub.is-actionable',
   // A binder pocket's cell, same shape: its hover only reveals the ⋮, whose
   // .collection-grid-menu-btn:focus-visible rings and reveals it.
   '.slot-cell',
@@ -110,6 +114,7 @@ function subset(a: Set<string>, b: Set<string>): boolean {
 // justification comment naming the real replacement.
 const NO_VISIBLE_OUTLINE_ALLOWLIST = new Set<string>([
   '.deck-row > .deck-row-open', // stretched-button row (DeckMainboardRow) and
+  '.deck-printing-sub > .deck-printing-sub-open', // its printing lines, and
   '.collection-grid-open', // stretched-button tile (CardGridCell): the button
   // covers its whole row/tile, so the real ring is drawn on that box through
   // `:has(> …:focus-visible)` (deck-builder-card-list.css, collection.css),

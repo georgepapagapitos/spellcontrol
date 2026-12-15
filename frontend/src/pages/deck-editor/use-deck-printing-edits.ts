@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useDecksStore, type Deck } from '@/store/decks';
 import { useCubeStore } from '@/store/cube';
 import { useDeckHistoryStore } from '@/store/deck-history';
@@ -24,6 +24,9 @@ import {
 import { logger } from '@/lib/util/logger';
 import { seatOf, type Seat } from '@/lib/deck/deck-seat';
 import type { EnrichedCard } from '@spellcontrol/binder-routing';
+import { printingKeyOf } from '@/components/deck/deck-printing-row';
+import { usePrintingFocusStore } from '@/components/deck/printing-focus';
+import { editScopeOf, zoneOfSlot, type EditingSlot, type EditScopeId } from './edit-scope';
 
 export function useDeckPrintingEdits({
   deck,
@@ -58,9 +61,23 @@ export function useDeckPrintingEdits({
   const recordEdit = useDeckHistoryStore((s) => s.record);
   const undoEdit = useDeckHistoryStore((s) => s.undo);
 
-  const [editingSlot, setEditingSlot] = useState<{ slotId: string; card: ScryfallCard } | null>(
+  const [editingSlot, setEditingSlot] = useState<EditingSlot | null>(null);
+  // Which copies the edit changes (./edit-scope). The choice belongs to the
+  // slot it was made for, so reopening on another slot starts from its default.
+  const scope = useMemo(
+    () => (editingSlot ? editScopeOf(deck, editingSlot) : null),
+    [deck, editingSlot]
+  );
+  const [scopeChoice, setScopeChoice] = useState<{ slotId: string; value: EditScopeId } | null>(
     null
   );
+  const scopeValue =
+    scope && scopeChoice && scopeChoice.slotId === editingSlot?.slotId
+      ? scopeChoice.value
+      : scope?.initial;
+  const setScopeValue = (value: EditScopeId) => {
+    if (editingSlot) setScopeChoice({ slotId: editingSlot.slotId, value });
+  };
   // Pending "pull an owned-but-committed printing in from another deck/cube"
   // prompt, raised from the edit-printing picker when the chosen printing has no
   // free copy. Resolved by handleMovePrintingConfirm.
@@ -156,7 +173,14 @@ export function useDeckPrintingEdits({
     const seat = seatOf(editingSlot.slotId);
     if (seat) return editSeat(seat, selection);
     const newCard = selection.card;
-    const slotsForName = deck.cards.filter((c) => c.card.name === editingSlot.card.name);
+    const zone = zoneOfSlot(deck, editingSlot.slotId) ?? deck.cards;
+    const chosen = scope?.options.find((o) => o.value === scopeValue) ?? scope?.options[0];
+    const chosenIds = new Set(chosen?.slotIds ?? [editingSlot.slotId]);
+    const slotsForName = zone.filter((c) => chosenIds.has(c.slotId));
+    const stackSize = zone.filter((c) => c.card.name === editingSlot.card.name).length;
+    // The slot a pulled-in copy lands in: the one copy being changed, else the
+    // slot the edit was opened on.
+    const editSlotId = slotsForName.length === 1 ? slotsForName[0].slotId : editingSlot.slotId;
 
     // If the chosen printing — or the chosen FINISH of it (a foil pick while
     // only the foil is committed) — is owned but every such copy is committed
@@ -181,7 +205,7 @@ export function useDeckPrintingEdits({
     // finder's fallback can surface a different-printing copy, but a deck
     // lists an unowned printing freely (no prompt, slot just goes unbound).
     if (donor && donorCopy?.scryfallId === newCard.id) {
-      const editSlot = deck.cards.find((c) => c.slotId === editingSlot.slotId);
+      const editSlot = zone.find((c) => c.slotId === editSlotId);
       // Swap needs a reciprocal owned copy this slot can hand back — and a
       // mainboard deck donor whose slot we can rewrite. A copy bound to a
       // printing other than the slot's own (a suboptimal binding) has no clean
@@ -199,7 +223,7 @@ export function useDeckPrintingEdits({
       const finishPrefix =
         donorCopy.finish === 'foil' ? 'foil ' : donorCopy.finish === 'etched' ? 'etched ' : '';
       setMovePrompt({
-        editSlotId: editingSlot.slotId,
+        editSlotId,
         newCard,
         chosenSetName: `${finishPrefix}${newCard.set_name ?? newCard.set?.toUpperCase() ?? 'this'}`,
         donor,
@@ -254,7 +278,16 @@ export function useDeckPrintingEdits({
       }
     });
     setEditingSlot(null);
-    pushToast({ message: `Updated printing for ${newCard.name}`, tone: 'success' });
+    usePrintingFocusStore.getState().ask(newCard.name, printingKeyOf(newCard));
+    // Part of a stack names how much of it changed, since the rest stays put.
+    const where = `${newCard.set?.toUpperCase() ?? ''} #${newCard.collector_number ?? ''}`;
+    pushToast({
+      message:
+        slotsForName.length < stackSize
+          ? `Changed ${slotsForName.length} of ${stackSize} ${newCard.name} to ${where}`
+          : `Updated printing for ${newCard.name}`,
+      tone: 'success',
+    });
   };
 
   // Commit the pending move/swap from the edit-printing picker. Both directions
@@ -310,6 +343,9 @@ export function useDeckPrintingEdits({
     handleMatchMyCopies,
     handleCheapestPrintings,
     editingSlot,
+    editScope: scope,
+    editScopeValue: scopeValue,
+    setEditScopeValue: setScopeValue,
     handleEditConfirm,
     movePrompt,
     handleMovePrintingConfirm,

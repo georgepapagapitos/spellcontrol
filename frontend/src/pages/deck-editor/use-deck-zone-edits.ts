@@ -13,6 +13,7 @@ import type { ScryfallCard } from '@/deck-builder/types';
 import type { DeckFormatConfig } from '@/deck-builder/types';
 import type { EnrichedCard } from '@spellcontrol/binder-routing';
 import type { Dispatch, SetStateAction } from 'react';
+import type { EditingSlot } from './edit-scope';
 
 export function useDeckZoneEdits({
   deck,
@@ -23,7 +24,7 @@ export function useDeckZoneEdits({
   deck: Deck;
   formatConfig: DeckFormatConfig | null;
   collectionCards: EnrichedCard[];
-  setEditingSlot: Dispatch<SetStateAction<{ slotId: string; card: ScryfallCard } | null>>;
+  setEditingSlot: Dispatch<SetStateAction<EditingSlot | null>>;
 }) {
   const removeCard = useDecksStore((s) => s.removeCard);
   const removeSideboardCard = useDecksStore((s) => s.removeSideboardCard);
@@ -265,8 +266,8 @@ export function useDeckZoneEdits({
     });
   };
 
-  const handleEditCard = (slotId: string, card: ScryfallCard) => {
-    setEditingSlot({ slotId, card });
+  const handleEditCard = (slotId: string, card: ScryfallCard, from?: 'printing') => {
+    setEditingSlot({ slotId, card, from });
   };
 
   // ── User tags (E171) ──────────────────────────────────────────────────

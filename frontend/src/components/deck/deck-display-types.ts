@@ -166,7 +166,7 @@ export interface DeckDisplayProps {
     opts?: { relative?: boolean }
   ) => void;
   /** When provided, each row gets an "Edit printing" option in its menu. */
-  onEditCard?: (slotId: string, card: ScryfallCard) => void;
+  onEditCard?: (slotId: string, card: ScryfallCard, from?: 'printing') => void;
   /** When provided, eligible rows get a "Make commander" option in their menu. */
   onMakeCommander?: (slotId: string, card: ScryfallCard) => void;
   /** Predicate that gates the "Make commander" menu item per card. */

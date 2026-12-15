@@ -1227,18 +1227,25 @@ export const useDecksStore = create<DecksState>()(
         })),
 
       updateCardPrinting: (deckId, slotId, card, allocatedCopyId = null) =>
-        set((s) => ({
-          decks: s.decks.map((d) =>
-            d.id === deckId
-              ? touch({
-                  ...d,
-                  cards: d.cards.map((c) =>
-                    c.slotId === slotId ? bindCopy({ ...c, card }, allocatedCopyId) : c
-                  ),
-                })
-              : d
-          ),
-        })),
+        set((s) => {
+          // Every zone: a sideboard or considering slot takes a printing the
+          // same way (it was a silent no-op outside the mainboard).
+          const rebind = (list: DeckCard[]) =>
+            list.map((c) => (c.slotId === slotId ? bindCopy({ ...c, card }, allocatedCopyId) : c));
+          return {
+            decks: s.decks.map((d) =>
+              d.id === deckId
+                ? touch({
+                    ...d,
+                    cards: rebind(d.cards),
+                    sideboard: rebind(d.sideboard),
+                    considering: rebind(d.considering ?? []),
+                    ...(d.extras ? { extras: rebind(d.extras) } : {}),
+                  })
+                : d
+            ),
+          };
+        }),
 
       replaceCards: (deckId, cards) =>
         set((s) => ({

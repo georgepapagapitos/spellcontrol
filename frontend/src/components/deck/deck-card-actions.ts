@@ -57,7 +57,7 @@ export interface DeckCardActionCtx {
   isSingleton?: boolean;
   /** Label of the zone this row can move to ("sideboard" / "mainboard"). */
   moveZone?: string;
-  onEditCard?: (slotId: string, card: ScryfallCard) => void;
+  onEditCard?: (slotId: string, card: ScryfallCard, from?: 'printing') => void;
   onSetQty?: (card: ScryfallCard, qty: number, opts?: { relative?: boolean }) => void;
   onRemoveCard?: (slotId: string) => void;
   onMoveToZone?: (slotIds: string[]) => void;
@@ -97,7 +97,26 @@ export interface DeckCardActionCtx {
   };
 }
 
-export function deckCardActions(ctx: DeckCardActionCtx): DeckCardAction[] {
+export function deckCardActions(input: DeckCardActionCtx): DeckCardAction[] {
+  // A stack's printing sub-row acts on that printing's slots: edit, remove and
+  // zone moves. Adding a copy, tags, the commander seat, the cover, the lock
+  // and the collection actions are the card's, so they stay on the stack row.
+  const ctx: DeckCardActionCtx = input.row.printingScope
+    ? {
+        ...input,
+        onSetQty: undefined,
+        onSetRowTags: undefined,
+        onUseOwnCopy: undefined,
+        onMoveToAnotherDeck: undefined,
+        onReleaseCopy: undefined,
+        onSetProxy: undefined,
+        onMakeCommander: undefined,
+        onMakePartner: undefined,
+        onChangeCommander: undefined,
+        cover: undefined,
+        lock: undefined,
+      }
+    : input;
   const {
     row,
     isSingleton,
@@ -139,7 +158,8 @@ export function deckCardActions(ctx: DeckCardActionCtx): DeckCardAction[] {
       key: 'edit-printing',
       label: 'Edit printing',
       section: 'copies',
-      run: () => onEditCard(id, row.card),
+      run: () =>
+        row.printingScope ? onEditCard(id, row.card, 'printing') : onEditCard(id, row.card),
     });
   }
   if (canEditQty) {
