@@ -2951,6 +2951,7 @@ must follow goes in the core.
   - [Binder flipbook — one page per slide (2026-09-07 ruling)](style-guide/cards-collection.md#binder-flipbook--one-page-per-slide-2026-09-07-ruling)
   - [Checklist grids — owned vs missing (E131)](style-guide/cards-collection.md#checklist-grids--owned-vs-missing-e131)
   - [Browse lists — the tile stands for the card, the number names its owner (E520, 2026-09-29)](style-guide/cards-collection.md#browse-lists--the-tile-stands-for-the-card-the-number-names-its-owner-e520-2026-09-29)
+  - [Add to deck from the collection (2026-12-14)](style-guide/cards-collection.md#add-to-deck-from-the-collection-2026-12-14)
 - **[Decks](style-guide/decks.md)**: The deck view, analysis, bracket, Coach, upgrades, deck lists and AI-written content.
   - [Blend controls — N axes that must always sum to 1 (E234)](style-guide/decks.md#blend-controls--n-axes-that-must-always-sum-to-1-e234)
   - [Build-time coach strip (E169 Half B) — a NAVIGATING insight strip](style-guide/decks.md#build-time-coach-strip-e169-half-b--a-navigating-insight-strip)

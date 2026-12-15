@@ -1,0 +1,134 @@
+/* AddToDeckSheet: the collection's "Add to deck" picker. Its deck rows are
+   MoveToDeckSheet's (imported beside this file), so the two deck pickers
+   read as one; this sheet adds the zone and copies controls above the list,
+   a hints line under each row, and the bulk result. Theme vars only. */
+
+.add-deck-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.add-deck-qty {
+  align-items: center;
+}
+
+.add-deck-qty-value {
+  min-width: 4.5ch;
+  text-align: center;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+/* What to know before adding, or why this deck can't take the card. Muted
+   by default; a format or color problem reads in the warn tone. */
+.add-deck-row-hints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.add-deck-row-hints > span + span::before {
+  content: '·';
+  margin-right: var(--space-1);
+  color: var(--text-muted);
+}
+
+.add-deck-row-hints .is-warn {
+  color: var(--warn-text);
+}
+
+/* A deck that can't take the card stays in the list, so its reason is read,
+   but it doesn't answer a tap. */
+.move-deck-row.add-deck-row[aria-disabled='true'] {
+  cursor: default;
+}
+
+.move-deck-row.add-deck-row.is-blocked .move-deck-row-thumb,
+.move-deck-row.add-deck-row.is-blocked .move-deck-row-title {
+  opacity: 0.55;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .move-deck-row.add-deck-row[aria-disabled='true']:hover {
+    background: transparent;
+  }
+}
+
+.add-deck-row-busy {
+  flex-shrink: 0;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.add-deck-skeleton {
+  cursor: default;
+}
+
+.add-deck-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: var(--space-2) var(--space-4) 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radius);
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-size: var(--text-sm);
+}
+
+.add-deck-empty {
+  padding: var(--space-6) var(--space-4);
+}
+
+.add-deck-result {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-2) 0;
+}
+
+.add-deck-result-lead {
+  margin: 0;
+  padding: 0 var(--space-4) var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.add-deck-result-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.add-deck-result-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 0.5px solid var(--border);
+  font-size: var(--text-sm);
+}
+
+.add-deck-result-row:last-child {
+  border-bottom: none;
+}
+
+.add-deck-result-name {
+  min-width: 0;
+  color: var(--text-primary);
+}
+
+.add-deck-result-reason {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}

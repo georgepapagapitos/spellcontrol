@@ -463,12 +463,28 @@ export function findStealableCopy(
   if (stealable.length === 0) return null;
 
   const best = [...stealable].sort(compareCopyPreference)[0];
-  const info = allocations.get(best.copyId)!;
+  return donorForCopy(best.copyId, decks, allocations);
+}
+
+/**
+ * Where one committed copy lives, as a {@link StealableCopy}: the deck slot or
+ * commander seat that holds it, or the physical cube. Null when the copy is
+ * free, or its deck vanished mid-flight. For a caller that already knows WHICH
+ * copy it wants (the collection's "Add to deck", which pulls the copy the
+ * player pointed at) rather than the best one by preference.
+ */
+export function donorForCopy(
+  copyId: string,
+  decks: Deck[],
+  allocations: Map<string, AllocationInfo>
+): StealableCopy | null {
+  const info = allocations.get(copyId);
+  if (!info) return null;
 
   // Cube donor: release by copyId (no slot), leave-gap only.
   if (info.ownerKind === 'cube') {
     return {
-      copyId: best.copyId,
+      copyId,
       donorKind: 'cube',
       donorId: info.ownerId,
       donorDeckId: '',
@@ -480,13 +496,13 @@ export function findStealableCopy(
   }
 
   const donorDeck = decks.find((d) => d.id === info.deckId);
-  const located = donorDeck ? locateCopyInDeck(donorDeck, best.copyId) : null;
+  const located = donorDeck ? locateCopyInDeck(donorDeck, copyId) : null;
   // Defensive: the allocation map said a deck claims this copy, so the slot
   // should always be locatable. If the deck vanished mid-flight, bail.
   if (!donorDeck || !located) return null;
 
   return {
-    copyId: best.copyId,
+    copyId,
     donorKind: 'deck',
     donorId: donorDeck.id,
     donorDeckId: donorDeck.id,

@@ -42,6 +42,7 @@ export function useCollectionRowActions({
   const replaceAllCards = useCollectionStore((s) => s.replaceAllCards);
   const pushToast = useToastsStore((s) => s.push);
   const [bulkMoveOpen, setBulkMoveOpen] = useState(false);
+  const [bulkAddToDeckOpen, setBulkAddToDeckOpen] = useState(false);
   const [editingCard, setEditingCard] = useState<EnrichedCard | null>(null);
   // True when the edit targets a single physical copy rather than the whole
   // printing stack: always so in ungrouped view, and when "Change one copy's
@@ -234,6 +235,7 @@ export function useCollectionRowActions({
   // right-click on a selected card opens, from one list (T162).
   const bulkActions: OverflowMenuItem[] = [
     { label: 'Move to…', onClick: () => setBulkMoveOpen(true) },
+    { label: 'Add to deck…', onClick: () => setBulkAddToDeckOpen(true) },
     {
       label: bulkProxyAllMarked ? 'Unmark proxy' : 'Mark as proxy',
       onClick: handleBulkToggleProxy,
@@ -257,6 +259,8 @@ export function useCollectionRowActions({
     bulkActions,
     bulkMoveOpen,
     closeBulkMove: () => setBulkMoveOpen(false),
+    bulkAddToDeckOpen,
+    closeBulkAddToDeck: () => setBulkAddToDeckOpen(false),
     confirmDialog,
   };
 }
