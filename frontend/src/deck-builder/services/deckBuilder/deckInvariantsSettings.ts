@@ -190,6 +190,8 @@ function checkForcedPicks(
 // the land-count check uses: a pool that ran dry pads with basics and says so
 // (E529). HARD otherwise: an out-of-range plan, or an undisclosed delivery.
 function checkLandRange(deck: GeneratedDeck, ctx: InvariantContext, add: Add): void {
+  // A refused build ships no deck: the refusal states its lands (checkBuildRefusal).
+  if (deck.buildRefusal) return;
   const [min, max] = getDeckFormatConfig(ctx.customization.deckFormat).landRange;
   let lands = deck.categories.lands?.length ?? 0;
   for (const [category, list] of Object.entries(deck.categories)) {

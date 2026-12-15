@@ -23,6 +23,7 @@ import { fillWithScryfall, type FillHardGates } from '../scryfallFill';
 import type { BudgetTracker } from '../budgetTracker';
 import type { BracketGuard } from '../bracketGuard';
 import type { TakeCause, TakeLedger } from './anotherTake';
+import { SeatedNames } from './state';
 
 /**
  * Everything the six EDHREC-pool type passes read (and, for the counters,
@@ -225,7 +226,7 @@ export function baselineComboSeats(
   if (linePieces.size === 0 || ctx.budgetTracker) return seated;
   const dry: TypePassContext = {
     ...ctx,
-    usedNames: new Set(ctx.usedNames),
+    usedNames: new SeatedNames(ctx.usedNames),
     currentCurveCounts: { ...ctx.currentCurveCounts },
     currentRoleCounts: { ...ctx.currentRoleCounts },
     currentSubtypeCounts: { ...ctx.currentSubtypeCounts },

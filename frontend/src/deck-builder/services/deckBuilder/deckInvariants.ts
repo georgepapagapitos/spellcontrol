@@ -50,6 +50,7 @@ import { bracketCeilings } from './bracketGuard';
 import { copyLimit, normalizeCardName } from './cardIdentity';
 import { measureThemeFidelity, themeDilution, type ThemePage } from './themeFidelity';
 import { isPreviewOnlyIllegal } from '@/lib/deck/card-release';
+import { checkBuildRefusal } from './buildRefusalCheck';
 
 // The name helpers live in a leaf (cardIdentity.ts) the objective can import
 // without this file's other dependencies.
@@ -91,6 +92,7 @@ export type InvariantCheck =
   | 'theme-fidelity'
   | 'combo-add'
   | 'errors'
+  | 'build-refusal'
   // deckInvariantsSettings.ts (the stress-matrix slice):
   | 'locked'
   | 'build-around-seeds'
@@ -154,6 +156,9 @@ export interface InvariantContext {
    * must-includes too, so a missing one is graded like a typed must-include.
    */
   askedForNames?: Iterable<string>;
+  /** Free copies per card ("Only mine"), as GenerationContext carries them: the
+   *  refusal check reads a basic's limit from it. */
+  collectionAvailableCounts?: ReadonlyMap<string, number>;
   /** "Today", for the previewed-commander check. Defaults to now; tests pin
    *  it so a card's release date can't flip their answer. */
   now?: Date;
@@ -239,7 +244,16 @@ export function checkDeckInvariants(
   const commanders = partner ? 2 : 1;
   const total = cz.deckFormat === 99 ? 100 : cz.deckFormat;
   const expected = total - commanders;
-  if (cards.length !== expected) {
+  // A refused build (E1142: an excluded basic left no way to fill the deck)
+  // never reaches the player: the refusal is the outcome. A refusal the deck
+  // bears out (checkBuildRefusal) stands the land checks below down, and the
+  // count only when it states the short count; one it doesn't is HARD, and
+  // the count and land checks run as for any deck.
+  const holds = deck.buildRefusal
+    ? checkBuildRefusal(deck.buildRefusal, cards, lands, expected, ctx, add)
+    : null;
+  const refused = holds !== null;
+  if (holds !== 'short' && cards.length !== expected) {
     add(
       'HARD',
       'count',
@@ -607,11 +621,11 @@ export function checkDeckInvariants(
 
   // 14-15. land counts against what was TYPED: SOFT, since the auto-tune and
   // the sane-bounds clamp move them by design.
-  if (lands.length !== cz.landCount) {
+  if (!refused && lands.length !== cz.landCount) {
     add('SOFT', 'lands', `${lands.length} lands vs customization.landCount ${cz.landCount}`);
   }
   const nonbasicLands = lands.filter((c) => !isBasic(c)).length;
-  if (nonbasicLands !== cz.nonBasicLandCount) {
+  if (!refused && nonbasicLands !== cz.nonBasicLandCount) {
     add(
       'SOFT',
       'nonbasic',
@@ -643,7 +657,7 @@ export function checkDeckInvariants(
   // plan needs a note (E529: a 1-3 land "rounding" band once hid padding;
   // land generation delivers its planned count exactly).
   const planned = deck.composition?.lands;
-  if (planned !== undefined) {
+  if (planned !== undefined && !refused) {
     const delivered = lands.length + landsInSpellSlots.length;
     if (delivered !== planned) {
       const disclosed = landDeliveryDisclosed(deck, delivered);

@@ -23,7 +23,7 @@ vi.mock('../categorize', async (importOriginal) => {
 });
 
 import { postGenFixupPhase, type PostGenFixupContext } from './phasePostGenFixup';
-import type { GenerationState } from './state';
+import { createState, type GenerationContext, type GenerationState } from './state';
 import { readsAsProtection, isFreeInteraction } from '@/deck-builder/services/tagger/client';
 
 function scryfallCard(name: string, overrides: Partial<ScryfallCard> = {}): ScryfallCard {
@@ -180,6 +180,51 @@ describe('postGenFixupPhase', () => {
     expect(state.usedNames.has('Rampant Growth')).toBe(true);
     expect(state.currentRoleCounts.ramp).toBe(1);
     expect(swapCandidates['type:creature']).toEqual([filler]);
+  });
+
+  // E1141 weekly: EDHREC names a double-faced card by its front face, the
+  // seated card is "Front // Back", and this pass marked only the full name.
+  // The next scan read "Fell the Profane" as unseated and seated it again: the
+  // live Meren row got three copies, and the budget pass cut all three for one
+  // card, leaving the deck two short. The real state's name set is used here.
+  it('seats a double-faced card once when EDHREC names it by its front face', () => {
+    const state = makeState();
+    state.usedNames = createState({
+      commander: scryfallCard('Commander'),
+      partnerCommander: null,
+      colorIdentity: [],
+      customization: { deckFormat: 99 },
+    } as unknown as GenerationContext).usedNames;
+    const fillers = ['Filler A', 'Filler B', 'Filler C'].map((n) => scryfallCard(n));
+    for (const f of fillers) state.usedNames.add(f.name);
+    state.categories.creatures = [...fillers];
+    // A creature front face, so routing needs no role tagger (mocked here).
+    const mdfc = scryfallCard('Kazandu Mammoth // Kazandu Valley', {
+      cmc: 3,
+      type_line: 'Creature — Elephant // Land',
+      card_faces: [
+        { name: 'Kazandu Mammoth', type_line: 'Creature — Elephant' },
+        { name: 'Kazandu Valley', type_line: 'Land' },
+      ],
+    } as Partial<ScryfallCard>);
+    roleMap['Kazandu Mammoth // Kazandu Valley'] = 'removal';
+    state.currentRoleCounts = { ramp: 0, removal: 0, boardwipe: 0, cardDraw: 0 };
+    state.edhrecData = {
+      cardlists: { allNonLand: [{ name: 'Kazandu Mammoth', inclusion: 60 }] },
+    } as unknown as GenerationState['edhrecData'];
+
+    postGenFixupPhase(state, {
+      roleTargets: { ramp: 0, removal: 8, boardwipe: 0, cardDraw: 0 },
+      swapCandidates: undefined,
+      scryfallCardMap: new Map([['Kazandu Mammoth', mdfc]]),
+      repairAddedNames: new Set(),
+    });
+
+    const seated = Object.values(state.categories)
+      .flat()
+      .filter((c) => c.name === mdfc.name);
+    expect(seated).toHaveLength(1);
+    expect(Object.values(state.categories).flat()).toHaveLength(3);
   });
 
   // E-arena-leak: the role-deficit backfill (5a) had NO price/rarity/CMC/

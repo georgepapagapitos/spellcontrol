@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { createState, addMustInclude, applyBans, protectedMustIncludeNames } from './state';
+import { readFileSync } from 'node:fs';
+import {
+  createState,
+  addMustInclude,
+  applyBans,
+  protectedMustIncludeNames,
+  SeatedNames,
+} from './state';
 import type { GenerationContext } from './state';
 import type { Customization, ScryfallCard } from '@/deck-builder/types';
 
@@ -173,5 +180,51 @@ describe('banOwnedCards: every must-include source beats "Skip my cards"', () =>
     const state = skipMyCards({ bannedCards: ['Locked'] });
     addMustInclude(state, 'Locked', 'deck');
     expect(state.mustIncludeBanConflicts).toEqual(['Locked']);
+  });
+});
+
+describe('createState: the seated names', () => {
+  // E1141 weekly: EDHREC asks by front face, Scryfall seats "Front // Back".
+  it.each([
+    ['a build', {}],
+    ['a take', { tempDemotedCards: ['Some Card'] }],
+  ])('seats and cuts a double-faced card under both names in %s', (_, cz) => {
+    const { usedNames } = createState(makeContext(cz as Partial<Customization>));
+    usedNames.add('Fell the Profane // Fell Mire');
+    expect(usedNames.has('Fell the Profane')).toBe(true);
+    usedNames.delete('Fell the Profane // Fell Mire');
+    expect(usedNames.has('Fell the Profane')).toBe(false);
+    expect(usedNames.has('Fell the Profane // Fell Mire')).toBe(false);
+  });
+
+  it.each([
+    ['a build', {}],
+    ['a take', { tempDemotedCards: ['Some Card'] }],
+  ])('cuts a double-faced card by its front face alone in %s', (_, cz) => {
+    const { usedNames } = createState(makeContext(cz as Partial<Customization>));
+    usedNames.add('Fell the Profane // Fell Mire');
+    usedNames.add('Fell the Profane Twice // Other');
+    expect(usedNames.delete('Fell the Profane')).toBe(true);
+    expect(usedNames.has('Fell the Profane // Fell Mire')).toBe(false);
+    // Only the card under that front face goes.
+    expect(usedNames.has('Fell the Profane Twice // Other')).toBe(true);
+  });
+
+  it('copies keep the front-face rule', () => {
+    const copy = new SeatedNames(new SeatedNames(['Kazandu Mammoth // Kazandu Valley']));
+    expect(copy).toBeInstanceOf(SeatedNames);
+    expect(copy.has('Kazandu Mammoth')).toBe(true);
+    copy.add('Fell the Profane // Fell Mire');
+    expect(copy.has('Fell the Profane')).toBe(true);
+  });
+
+  // A scratch pass that copies the seated names into a plain Set loses the
+  // rule: a card it seats by "Front // Back" reads as free by its front face.
+  it('no scratch pass copies the seated names into a plain Set', () => {
+    const files = ['./typePassPick.ts', './phaseWildcardScan.ts', '../deckGenerator.ts'].map((f) =>
+      readFileSync(new URL(f, import.meta.url), 'utf8')
+    );
+    for (const src of files)
+      expect(src).not.toMatch(/new Set(<string>)?\((ctx\.|state\.)?usedNames\)/);
   });
 });

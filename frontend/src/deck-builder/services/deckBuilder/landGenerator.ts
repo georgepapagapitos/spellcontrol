@@ -183,7 +183,9 @@ export async function generateLands(
   spares?: ScryfallCard[],
   // The commander builds around one creature type: a land that makes any color
   // for its creatures (Unclaimed Territory, Cavern of Souls) then fixes every color.
-  tribal: boolean = false
+  tribal: boolean = false,
+  // Out: each basic whose lookup failed (after the retry), for the shortfall report.
+  failedBasicNames?: Set<string>
 ): Promise<ScryfallCard[]> {
   const lands: ScryfallCard[] = [];
   // E561: the nonbasic reserve held back from the spell picks comes back now.
@@ -768,6 +770,7 @@ export async function generateLands(
             basicCard = await getCardByName(basicName, arenaOnly); // retry once
           } catch {
             failedBasics.push({ basicName, countForColor });
+            failedBasicNames?.add(basicName);
             continue;
           }
         }
@@ -802,7 +805,7 @@ export async function generateLands(
       try {
         wastesCard = await getCardByName('Wastes', arenaOnly);
       } catch {
-        // Skip if can't fetch
+        failedBasicNames?.add('Wastes');
       }
     }
     if (wastesCard) {

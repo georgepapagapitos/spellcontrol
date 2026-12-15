@@ -27,7 +27,7 @@ import { resolveTake, takeCards, takeLedger, type TakeCause } from './anotherTak
 import { BracketGuard, bracketCeilings } from '../bracketGuard';
 import { logger } from '@/lib/util/logger';
 import { TAKE_UNEXPLAINED } from './takeVerify';
-import { createState, type GenerationState } from './state';
+import { createState, SeatedNames, type GenerationState } from './state';
 import { baseContext, customization } from '../__fixtures__/settings-universe';
 
 function card(name: string, type = 'Sorcery', usd = '1.00', over: Partial<ScryfallCard> = {}) {
@@ -826,7 +826,7 @@ describe('verifyTake: the take line names every pick that left, with its reason'
 });
 
 describe('seating a card clears a cause recorded for it leaving', () => {
-  it('whatever pass seats it, during a take; a plain set with none', () => {
+  it('whatever pass seats it, during a take; no cause tracking with none', () => {
     const s = createState({
       ...baseContext(),
       customization: customization({ tempDemotedCards: ['Old A'] }),
@@ -834,6 +834,6 @@ describe('seating a card clears a cause recorded for it leaving', () => {
     s.takeCauses.set('Old A', 'curve');
     s.usedNames.add('Old A');
     expect(s.takeCauses.has('Old A')).toBe(false);
-    expect(createState(baseContext()).usedNames.constructor).toBe(Set);
+    expect(createState(baseContext()).usedNames.constructor).toBe(SeatedNames);
   });
 });
