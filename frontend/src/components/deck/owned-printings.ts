@@ -76,7 +76,7 @@ export function ownedPrintingsOf(
  * The tile's status line, short enough for two lines under a narrow tile:
  * "3 free", "3 free · 2 in this deck", "1 in Big Red", "8 in 3 other decks".
  * One other holder is named; several are counted (`ownedPrintingDetail`
- * names them all, for the label and the tooltip).
+ * names up to three, for the label and the tooltip).
  */
 export function ownedPrintingStatus(p: OwnedPrinting): string {
   const parts: string[] = [];
@@ -92,12 +92,27 @@ export function ownedPrintingStatus(p: OwnedPrinting): string {
   return parts.join(' · ');
 }
 
-/** Every holder by name: "3 free · 2 in this deck · 1 in Burn · 1 in Big Red". */
+/**
+ * The label and tooltip: "3 free · 2 in this deck · 4 in Burn · 1 in Big Red",
+ * naming the three largest other holders and counting the rest
+ * ("· 9 in 6 more decks").
+ */
+const DETAIL_HOLDERS = 3;
+
 export function ownedPrintingDetail(p: OwnedPrinting): string {
   const parts: string[] = [];
   if (p.free > 0) parts.push(`${p.free} free`);
-  for (const h of p.heldBy)
-    parts.push(h.thisDeck ? `${h.count} in this deck` : `${h.count} in ${h.name}`);
+  const mine = p.heldBy.find((h) => h.thisDeck);
+  if (mine) parts.push(`${mine.count} in this deck`);
+  // Named up to three holders, largest first; a basic land can sit in dozens
+  // of decks, and an accessible name that reads them all is unusable.
+  const others = p.heldBy.filter((h) => !h.thisDeck).sort((a, b) => b.count - a.count);
+  for (const h of others.slice(0, DETAIL_HOLDERS)) parts.push(`${h.count} in ${h.name}`);
+  const rest = others.slice(DETAIL_HOLDERS);
+  if (rest.length) {
+    const n = rest.reduce((sum, h) => sum + h.count, 0);
+    parts.push(`${n} in ${rest.length} more ${rest.length === 1 ? 'deck' : 'decks'}`);
+  }
   return parts.join(' · ');
 }
 
