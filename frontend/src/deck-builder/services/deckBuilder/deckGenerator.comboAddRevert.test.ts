@@ -196,7 +196,7 @@ vi.mock('@/deck-builder/services/tagger/client', async (orig) => ({
 import { generateDeck, clearGenerationCache } from './deckGenerator';
 import { checkDeckInvariants } from './deckInvariants';
 
-function context(targetBracket: Customization['targetBracket']) {
+function context(targetBracket: Customization['targetBracket'], over: Partial<Customization> = {}) {
   const customization = {
     deckFormat: 99,
     landCount: 37,
@@ -236,6 +236,7 @@ function context(targetBracket: Customization['targetBracket']) {
     // Off: the search trades the 1% enabler away on play rate alone, which hides
     // the shape (Krenko's Kiki-Jiki, at 22%, kept its slot through it).
     wholeDeckSearch: false,
+    ...over,
   } as unknown as Customization;
   return {
     commander: COMMANDER,
@@ -264,7 +265,7 @@ describe('generateDeck: a combo add whose combos a later pass broke (E1145)', ()
     for (const p of PARTNERS)
       expect(repairs.some((r) => r.kind === 'bracket' && r.cut === p)).toBe(false);
     expect(deck.comboAuditBracketBlockNote).toBe(
-      "Your combo setting added no combos, since Bracket 2 decks don't run them."
+      'Left out 2 combos that would lift the deck past Bracket 2.'
     );
     expect(all).toHaveLength(99);
     expect(checkDeckInvariants(deck, ctx).filter((v) => v.check === 'combo-add')).toEqual([]);

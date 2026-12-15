@@ -2,6 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ScryfallCard, DetectedCombo, EDHRECCard } from '@/deck-builder/types';
 
 vi.mock('@/deck-builder/services/tagger/client', () => ({
+  // The bracket estimator's tag lookups (the combo bracket rule reads it).
+  hasTag: () => false,
+  isMassLandDenial: () => false,
+  isExtraTurn: () => false,
   getCardDrawSubtype: () => null,
   getCardRole: vi.fn(() => null),
   validateCardRole: () => null,
@@ -793,14 +797,15 @@ describe('comboIntegrityAuditPhase in a take under a budget (E1116)', () => {
 describe('comboIntegrityAuditPhase: the target bracket', () => {
   function enablerSetup(
     targetBracket: GenerationState['cfg']['targetBracket'],
-    tag: string | null
+    tag: string | null,
+    threeCard = false
   ) {
     const state = makeState();
     state.cfg.comboCountSetting = 3;
     state.cfg.targetBracket = targetBracket;
-    const [pieceA, pieceB, filler] = ['PieceA', 'PieceB', 'Filler'].map((n) => scryfallCard(n));
-    state.categories.creatures = [pieceA, pieceB, filler];
-    state.usedNames = new Set(['PieceA', 'PieceB', 'Filler']);
+    const seated = ['PieceA', 'PieceB', 'PieceC', 'PieceD', 'Filler'];
+    state.categories.creatures = seated.map((n) => scryfallCard(n));
+    state.usedNames = new Set(seated);
     state.edhrecData = {
       cardlists: {
         allNonLand: [
@@ -813,8 +818,8 @@ describe('comboIntegrityAuditPhase: the target bracket', () => {
     } as unknown as GenerationState['edhrecData'];
     const tagged = (dc: DetectedCombo) => ({ ...dc, bracketTag: tag });
     const detectedCombos = [
-      tagged(combo('c1', ['PieceA', 'Enabler'], ['Enabler'])),
-      tagged(combo('c2', ['PieceB', 'Enabler'], ['Enabler'])),
+      tagged(combo('c1', ['PieceA', ...(threeCard ? ['PieceC'] : []), 'Enabler'], ['Enabler'])),
+      tagged(combo('c2', ['PieceB', ...(threeCard ? ['PieceD'] : []), 'Enabler'], ['Enabler'])),
     ];
     const result = comboIntegrityAuditPhase(state, {
       detectedCombos,
@@ -825,14 +830,27 @@ describe('comboIntegrityAuditPhase: the target bracket', () => {
     return { state, result };
   }
 
-  it('completes no combo at Bracket 2, and counts the combos it held back', () => {
+  it('completes no two-card combo that counts at Bracket 1-2, and names the combos it held back', () => {
     for (const target of [1, 2] as const) {
       const { state, result } = enablerSetup(target, 'S');
       expect(state.usedNames.has('Enabler')).toBe(false);
       expect(result.completed).toEqual([]);
       expect(result.detectedCombos?.some((dc) => dc.isComplete)).toBe(false);
-      expect(result.heldForBracket).toBe(2);
+      expect(result.heldForBracket).toEqual(['c1', 'c2']);
     }
+  });
+
+  it('at Bracket 2 completes Exhibition loops, which add no floor', () => {
+    const { result } = enablerSetup(2, 'E');
+    expect(result.completed).toEqual(['Enabler']);
+    expect(result.heldForBracket).toEqual([]);
+  });
+
+  it('at Bracket 2 holds an enabler whose two three-card combos would floor the deck at 3 together', () => {
+    const { result } = enablerSetup(2, 'S', true);
+    expect(result.completed).toEqual([]);
+    expect(result.heldForBracket).toEqual(['c1', 'c2']);
+    expect(enablerSetup('all', 'S', true).result.completed).toEqual(['Enabler']);
   });
 
   it('at Bracket 3 completes a Spicy combo, never a Ruthless or untagged two-card one', () => {
@@ -843,7 +861,7 @@ describe('comboIntegrityAuditPhase: the target bracket', () => {
 
   it('completes any combo at Bracket 4 or with no target', () => {
     expect(enablerSetup(4, 'R').result.completed).toEqual(['Enabler']);
-    expect(enablerSetup(4, 'R').result.heldForBracket).toBe(0);
+    expect(enablerSetup(4, 'R').result.heldForBracket).toEqual([]);
     expect(enablerSetup(undefined, null).result.completed).toEqual(['Enabler']);
   });
 });

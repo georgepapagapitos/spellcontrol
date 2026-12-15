@@ -79,7 +79,7 @@ export interface ComboFloorResult {
   repair: CoherenceRepair | null;
 }
 
-import { bracketAllowsCombos, comboFitsBracket } from './comboBracketRule';
+import { bracketAllowsCombos, comboKeepsBracket } from './comboBracketRule';
 
 export { bracketAllowsCombos };
 
@@ -107,7 +107,7 @@ export function applyComboFloor(state: GenerationState, ctx: ComboFloorContext):
     return { detectedCombos, seeded: false, budgetSkipped: 0, repair: null };
   }
 
-  // Respect bracket guardrail — brackets 1 & 2 are combo-free.
+  // The floor gives a Bracket 3+ deck its combo; a Bracket 1-2 deck is owed none.
   if (!bracketAllowsCombos(targetBracket)) {
     return { detectedCombos, seeded: false, budgetSkipped: 0, repair: null };
   }
@@ -188,8 +188,6 @@ export function applyComboFloor(state: GenerationState, ctx: ComboFloorContext):
   // Sort combos descending by deckCount so we pick the most popular first.
   const sorted = [...state.combos]
     .filter((c) => c.cardCount <= 2 && !c.cards.some((p) => state.bannedCards.has(p.name)))
-    // E1142: the per-combo bracket rule every combo-adding path shares.
-    .filter((c) => comboFitsBracket(c, targetBracket, commanderNames))
     .sort((a, b) => b.deckCount - a.deckCount)
     // A combo with any missing piece a take demoted (E1116) comes last.
     .sort(
@@ -204,6 +202,11 @@ export function applyComboFloor(state: GenerationState, ctx: ComboFloorContext):
     const missingPieces = combo.cards.map((p) => p.name).filter((name) => !deckNames.has(name));
 
     if (missingPieces.length !== 1) continue;
+    // E1142: the bracket rule every combo-adding path shares: the estimator's
+    // combo floor over the deck's complete combos plus this one stays in bounds.
+    const floorDeck = { deckNames, gameChangerNames: state.gameChangerNames, commanderNames };
+    const whole = (detectedCombos ?? []).filter((dc) => dc.isComplete);
+    if (!comboKeepsBracket(targetBracket, floorDeck, whole, [combo])) continue;
 
     const missingName = missingPieces[0];
     if (state.bannedCards.has(missingName)) continue;

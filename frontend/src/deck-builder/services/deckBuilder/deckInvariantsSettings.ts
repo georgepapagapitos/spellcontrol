@@ -25,7 +25,7 @@ import { exceedsBudget, isOwnedBudgetExempt } from './deckFilters';
 import { bracketCeilings } from './bracketGuard';
 import { estimateBracket, isMassLandDenialFloor, isStaxPiece } from './bracketEstimator';
 import { buildAroundNames } from './deckGeneration/buildAround';
-import { colorSourceCounts, strictPipColors } from './manabaseMath';
+import { deckColorSourceCounts, strictPipColors } from './manabaseMath';
 import {
   frontIsLand,
   isBasic,
@@ -89,7 +89,7 @@ export function checkSettingsInvariants(
   checkForcedPicks(deck, ctx, cards, add);
   checkLandRange(deck, ctx, add);
   checkBracket(deck, ctx, cards, add);
-  checkColorSources(ctx, cards, add, notes);
+  checkColorSources(ctx, deck, cards, add, notes);
   checkReportConsistency(deck, ctx, cards, add);
 }
 
@@ -275,19 +275,25 @@ function checkBracket(
 // none and why (colorSourceFloor.ts).
 function checkColorSources(
   ctx: InvariantContext,
+  deck: GeneratedDeck,
   cards: readonly ScryfallCard[],
   add: Add,
   notes: string
 ): void {
   const identity = new Set(ctx.colorIdentity);
   const demand = new Map<string, string>(); // color -> first card that needs it
-  for (const card of cards) {
+  const commanders = [
+    ctx.commander ?? deck.commander,
+    ctx.partnerCommander ?? deck.partnerCommander,
+  ].filter((c): c is ScryfallCard => !!c);
+  for (const card of [...cards, ...commanders]) {
     if (frontIsLand(card)) continue;
     for (const c of strictPipColors(card))
       if (identity.has(c) && !demand.has(c)) demand.set(c, card.name);
   }
   if (demand.size === 0) return;
-  const sources = colorSourceCounts([...cards], identity);
+  // A fetch counts only for a color a land it can find makes (E1142).
+  const sources = deckColorSourceCounts(cards, identity);
   for (const [color, needer] of demand) {
     if (sources[color as keyof typeof sources] > 0) continue;
     // Only the generator's own line discloses it (colorSourceFloor.ts). The

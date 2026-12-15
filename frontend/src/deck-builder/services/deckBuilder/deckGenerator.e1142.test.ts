@@ -80,7 +80,7 @@ describe('suspect 8: a color the spells need always has a source', () => {
     );
     expect(blackSources(deck)).toBeGreaterThan(0);
     expect(deck.landCountNote).toContain(
-      "You have no free Swamp, so one Swamp you don't own is in the deck for its black cards."
+      "You have no free Swamp, so one Swamp you don't own is in the deck for your black cards."
     );
     expect(deck.coherenceRepairs).toContainEqual(
       expect.objectContaining({
@@ -145,8 +145,9 @@ describe('suspect 9: the target bracket wins over the combo count', () => {
     expect(seated).toEqual([]);
     expect(touched).toEqual([]);
     expect(deck.bracketEstimation?.bracket).toBeLessThanOrEqual(2);
+    // The three two-card combos, each counted once across the boost and the audit.
     expect(deck.comboAuditBracketBlockNote).toBe(
-      "Your combo setting added no combos, since Bracket 2 decks don't run them."
+      'Left out 3 combos that would lift the deck past Bracket 2.'
     );
   });
 

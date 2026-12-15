@@ -2121,10 +2121,11 @@ describe('chooseSeeds + seedCompletionPhase: fallbacks at every target', () => {
     async (target) => {
       const { chosen, result, before, after } = await run(target);
       if (target === 1 || target === 2) {
-        // Bracket 1-2 seed nothing.
-        expect(chosen.seeds).toEqual([]);
-        expect(result.repairs).toEqual([]);
-        return;
+        // Bracket 1-2 seed one lone three-card combo at most (two would floor the
+        // deck at 3), and none with a Game Changer piece (E1142).
+        expect(chosen.seeds.length).toBeLessThanOrEqual(1);
+        for (const s of chosen.seeds)
+          expect(s.combo.cards.some((p) => GCS.includes(p.name))).toBe(false);
       }
       if (typeof target === 'number') {
         expect(after.bracket).toBeLessThanOrEqual(Math.max(target, before.bracket));

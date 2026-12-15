@@ -4,9 +4,10 @@
 // audit's completions (phaseComboAudit.ts) and the combo floor
 // (phaseApplyComboFloor.ts). A leaf, so each of them can import it (E1142: the
 // boost and the audit had no combo rule, so a Bracket 2 build assembled combos
-// that bracket convergence then cut).
+// that bracket convergence then cut). The estimator is the oracle: a combo joins
+// only while its combo floor stays at or under the target.
 import type { DetectedCombo, EDHRECCombo, TargetBracket } from '@/deck-builder/types';
-import { floorsAtFourAlone } from '../bracketEstimator';
+import { countsTowardComboFloor, estimateBracket, floorsAtFourAlone } from '../bracketEstimator';
 
 /**
  * Returns true when the target bracket allows 2-card combos.
@@ -20,37 +21,98 @@ export function bracketAllowsCombos(target: TargetBracket | undefined): boolean 
   return (target as number) >= 3;
 }
 
+function asComplete(combo: EDHRECCombo | DetectedCombo): DetectedCombo {
+  return {
+    comboId: combo.comboId,
+    cards: combo.cards.map((c) => (typeof c === 'string' ? c : c.name)),
+    results: combo.results,
+    isComplete: true,
+    missingCards: [],
+    deckCount: combo.deckCount,
+    bracket: combo.bracket,
+    bracketTag: combo.bracketTag ?? null,
+    cardCount: combo.cardCount,
+    // A template combo ("plus any instant") is judged as if the deck met it.
+    templatesSatisfied: true,
+  };
+}
+
 /**
- * May a combo be added on purpose at the target bracket? Bracket 1-2 take none.
- * Bracket 3 takes none that floors at 4 by itself (Ruthless, or the commander
- * plus two cards), and no two-card combo without a Spellbook tag, since
- * Ruthless can't be ruled out. Bracket 4 and up, or no target, take any.
+ * The per-combo pre-filter. Bracket 1-2 refuse a combo that counts toward the
+ * estimator's combo floor and is two cards or uses the commander: either one
+ * floors the deck at 3 by itself. An Exhibition/Core loop or a lone three-card
+ * combo stays under the floor, and the cumulative check (comboKeepsBracket)
+ * stops a second line. Bracket 3 refuses one that floors at 4 by itself
+ * (Ruthless, or the commander plus two cards), and any two-card combo without a
+ * Spellbook tag, since Ruthless can't be ruled out. Bracket 4 and up, or no
+ * target, take any.
  */
 export function comboFitsBracket(
   combo: EDHRECCombo | DetectedCombo,
   target: TargetBracket | undefined,
   commanderNames: readonly string[]
 ): boolean {
-  if (!bracketAllowsCombos(target)) return false;
-  if (target !== 3) return true;
+  if (target === undefined || target === 'all' || target >= 4) return true;
+  const complete = asComplete(combo);
+  if (target <= 2) {
+    if (!countsTowardComboFloor(complete)) return true;
+    const commanders = new Set(commanderNames);
+    return complete.cardCount > 2 && !complete.cards.some((c) => commanders.has(c));
+  }
   if (combo.cardCount <= 2 && !combo.bracketTag) return false;
-  const cards = combo.cards.map((c) => (typeof c === 'string' ? c : c.name));
-  return !floorsAtFourAlone(
-    {
-      comboId: combo.comboId,
-      cards,
-      results: combo.results,
-      isComplete: true,
-      missingCards: [],
-      deckCount: combo.deckCount,
-      bracket: combo.bracket,
-      bracketTag: combo.bracketTag ?? null,
-      cardCount: combo.cardCount,
-      // A template combo ("plus any instant") is judged as if the deck met it.
-      templatesSatisfied: true,
-    },
-    commanderNames
-  );
+  return !floorsAtFourAlone(complete, commanderNames);
+}
+
+/** The deck a cumulative check reads: its cards and what the estimator needs beside them. */
+export interface ComboFloorDeck {
+  deckNames: Iterable<string>;
+  gameChangerNames: Set<string>;
+  commanderNames: readonly string[];
+}
+
+/**
+ * The highest floor these complete combos add to the deck, by the estimator
+ * (0 when they add none): the floors of the deck with the combos and their
+ * pieces that the deck alone doesn't have. Mostly the combo floor; a piece that
+ * is a Game Changer or a land-denial card adds its floor too.
+ */
+export function comboFloorOf(
+  deck: ComboFloorDeck,
+  combos: readonly (EDHRECCombo | DetectedCombo)[]
+): number {
+  if (combos.length === 0) return 0;
+  const complete = combos.map(asComplete);
+  const own = [...new Set(deck.deckNames)];
+  const floors = (names: string[], cs: DetectedCombo[]) =>
+    estimateBracket(
+      names,
+      cs,
+      NaN,
+      undefined,
+      undefined,
+      deck.gameChangerNames,
+      deck.commanderNames
+    ).hardFloors;
+  const base = new Set(floors(own, []).map((f) => f.reason));
+  const withCombos = [...new Set([...own, ...complete.flatMap((c) => c.cards)])];
+  const added = floors(withCombos, complete).filter((f) => !base.has(f.reason));
+  return Math.max(0, ...added.map((f) => f.bracket));
+}
+
+/**
+ * May these combos join the deck's complete combos on purpose? Each must pass
+ * the per-combo rule, and the floors the deck's complete combos plus these add
+ * (comboFloorOf) must stay at or under a numeric target.
+ */
+export function comboKeepsBracket(
+  target: TargetBracket | undefined,
+  deck: ComboFloorDeck,
+  current: readonly (EDHRECCombo | DetectedCombo)[],
+  adding: readonly (EDHRECCombo | DetectedCombo)[]
+): boolean {
+  if (target === undefined || target === 'all') return true;
+  if (!adding.every((c) => comboFitsBracket(c, target, deck.commanderNames))) return false;
+  return comboFloorOf(deck, [...current, ...adding]) <= target;
 }
 
 /**
@@ -61,16 +123,16 @@ export function comboFitsBracket(
  */
 export function buildComboAuditBracketBlockNote(
   blockCount: number,
-  /** E1142: combos the combo setting would have added that the target bracket kept out. */
+  /** E1142: combos the build would have added that the target bracket kept out. */
   heldForBracket = 0,
   targetBracket?: TargetBracket
 ): string | undefined {
   const parts: string[] = [];
   if (heldForBracket > 0 && typeof targetBracket === 'number') {
+    // Names no setting: a Bracket 3 deck the player never set combos for still
+    // gets the combo floor's pick, and the count is what the bracket held back.
     parts.push(
-      targetBracket <= 2
-        ? `Your combo setting added no combos, since Bracket ${targetBracket} decks don't run them.`
-        : `Your combo setting left out ${heldForBracket} combo${heldForBracket === 1 ? '' : 's'} that would lift the deck past Bracket ${targetBracket}.`
+      `Left out ${heldForBracket} combo${heldForBracket === 1 ? '' : 's'} that would lift the deck past Bracket ${targetBracket}.`
     );
   }
   if (blockCount > 0) {

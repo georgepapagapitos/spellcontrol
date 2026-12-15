@@ -19,6 +19,7 @@ import {
 } from './__fixtures__/invariant-deck';
 import { appGateViolations } from './deckGenerator.matrixSupport.test-matrix';
 import { buildOverBudgetNote } from './deckGenerator';
+import { FETCH_LANDS } from './__fixtures__/fetch-lands';
 
 beforeAll(loadTaggerSnapshot);
 afterAll(() => vi.unstubAllGlobals());
@@ -269,6 +270,17 @@ describe('color sources', () => {
     expect(checks(checkDeckInvariants(assemble(cleanCategories()), context()))).not.toContain(
       'color-sources'
     );
+  });
+
+  // A fetch is a source only of the colors the lands it can find make (E1142).
+  it('counts no fetch for a color the deck holds no land for it to find', () => {
+    for (const fetch of [FETCH_LANDS['Evolving Wilds'], FETCH_LANDS['Polluted Delta']]) {
+      const cats = noBlueSources();
+      cats.lands[cats.lands.findIndex((c) => c.name === 'Forest')] = fetch;
+      expect(levelOf(checkDeckInvariants(assemble(cats), context()), 'color-sources')).toEqual([
+        'HARD',
+      ]);
+    }
   });
 });
 

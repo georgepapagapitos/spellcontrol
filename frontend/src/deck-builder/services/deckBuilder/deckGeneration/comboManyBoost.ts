@@ -14,13 +14,13 @@ import { comboSeedSliceCount, fitWithinBracket } from './comboSeeding';
 /** The comboCount setting this path serves. */
 export const MANY_COMBOS = 3;
 
-/** Returns how many of the top combos the target bracket kept out. */
+/** Returns the ids of the top combos the target bracket kept out. */
 export function boostManyCombos(
   state: GenerationState,
   deckSize: number,
   bannedCards: ReadonlySet<string>
-): number {
-  if (state.cfg.comboCountSetting < MANY_COMBOS || state.combos.length === 0) return 0;
+): string[] {
+  if (state.cfg.comboCountSetting < MANY_COMBOS || state.combos.length === 0) return [];
   const { comboCards, comboCardNames, staticComboBoosts } = state;
   const sliceCount = comboSeedSliceCount(MANY_COMBOS, deckSize);
   // Prefer combos whose pieces this commander's decks run over globally popular ones.
@@ -39,7 +39,7 @@ export function boostManyCombos(
     .sort((a, b) => b.score - a.score);
   const { commander, partnerCommander } = state.context;
   const commanderNames = [commander?.name, partnerCommander?.name].filter((n): n is string => !!n);
-  const { kept, held } = fitWithinBracket(scored, sliceCount, {
+  const { kept, heldIds } = fitWithinBracket(scored, sliceCount, {
     targetBracket: state.cfg.targetBracket,
     seatedNames: new Set(state.usedNames),
     gameChangerNames: state.gameChangerNames,
@@ -54,7 +54,7 @@ export function boostManyCombos(
     }
   }
   logger.debug(
-    `[DeckGen] Many combos: boost ${staticBoost} on ${staticComboBoosts.size} cards from ${kept.length} of ${scored.length}, ${held} held for the bracket`
+    `[DeckGen] Many combos: boost ${staticBoost} on ${staticComboBoosts.size} cards from ${kept.length} of ${scored.length}, ${heldIds.length} held for the bracket`
   );
-  return held;
+  return heldIds;
 }

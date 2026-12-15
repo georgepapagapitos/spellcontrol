@@ -232,6 +232,40 @@ export function colorSourceCounts(
   return sources;
 }
 
+/**
+ * Per-color sources the deck itself holds (E1142). As colorSourceCounts, except a
+ * fetch counts for a color only while the deck holds a land it can find that
+ * makes that color: Evolving Wilds in a deck with no Swamp is no black source,
+ * and Flooded Strand finds a Plains, an Island, or a land of either type.
+ */
+export function deckColorSourceCounts(
+  cards: readonly ScryfallCard[],
+  identity: ReadonlySet<string>
+): Record<ManaColor, number> {
+  const sources: Record<ManaColor, number> = { W: 0, U: 0, B: 0, R: 0, G: 0 };
+  const typeOf = (c: ScryfallCard) =>
+    (c.type_line || c.card_faces?.[0]?.type_line || '').toLowerCase();
+  const lands = cards.filter((c) => typeOf(c).includes('land'));
+  for (const card of cards) {
+    if (!isManaSourceType(card)) continue;
+    let colors: string[] = producedManaColors(card, identity);
+    const req =
+      colors.length === 0 && typeOf(card).includes('land') ? fetchedBasicRequirement(card) : null;
+    if (req) {
+      const finds = (l: ScryfallCard) =>
+        l !== card &&
+        (req.anyBasic
+          ? typeOf(l).includes('basic')
+          : BASIC_TYPE_COLORS.some(([re, c]) => req.colors.includes(c) && re.test(typeOf(l))));
+      colors = [...new Set(lands.filter(finds).flatMap((l) => producedManaColors(l, identity)))];
+    }
+    for (const c of colors) {
+      if ((WUBRG as readonly string[]).includes(c) && identity.has(c)) sources[c as ManaColor] += 1;
+    }
+  }
+  return sources;
+}
+
 /** Largest-remainder apportionment of `total` integer units by weight. */
 function apportion(weights: number[], total: number): number[] {
   const sum = weights.reduce((a, b) => a + b, 0);

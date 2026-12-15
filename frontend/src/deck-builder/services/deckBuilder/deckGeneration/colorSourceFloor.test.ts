@@ -5,6 +5,8 @@
 import { describe, it, expect } from 'vitest';
 import type { DeckCategory, ScryfallCard } from '@/deck-builder/types';
 import { card } from '../__fixtures__/invariant-deck';
+import { FETCH_LANDS } from '../__fixtures__/fetch-lands';
+import { deckColorSourceCounts } from '../manabaseMath';
 import { floorColorSources, type ColorSourceFloorContext } from './colorSourceFloor';
 import type { GenerationState } from './state';
 
@@ -24,6 +26,8 @@ function deck(opts: {
   spells?: ScryfallCard[];
   banned?: string[];
   owned?: string[];
+  excludedOwned?: string[];
+  commander?: ScryfallCard;
 }): Pick<GenerationState, 'categories' | 'usedNames' | 'bannedCards' | 'context'> {
   const categories = Object.fromEntries(CATEGORIES.map((c) => [c, [] as ScryfallCard[]])) as Record<
     DeckCategory,
@@ -39,6 +43,8 @@ function deck(opts: {
     context: {
       colorIdentity: ['G', 'U'],
       collectionNames: opts.owned ? new Set(opts.owned) : undefined,
+      excludedOwnedNames: opts.excludedOwned ? new Set(opts.excludedOwned) : undefined,
+      commander: opts.commander,
     } as GenerationState['context'],
   };
 }
@@ -73,7 +79,7 @@ describe('floorColorSources (E1142)', () => {
       },
     ]);
     expect(out.note).toBe(
-      "You have no free Island, so one Island you don't own is in the deck for its blue cards."
+      "You have no free Island, so one Island you don't own is in the deck for your blue cards."
     );
   });
 
@@ -116,7 +122,7 @@ describe('floorColorSources (E1142)', () => {
     });
     expect(count(state.categories.lands, 'Forest')).toBe(2);
     expect(out.note).toBe(
-      "No blue source: every land in the deck is a must-include or another color's only source."
+      "No blue source: every land in the deck is a must-include, part of the deck's plan or a combo, or another color's only source."
     );
   });
 
@@ -139,5 +145,73 @@ describe('floorColorSources (E1142)', () => {
     const out = await floorColorSources(state, onlyMine());
     expect(state.categories.lands).toEqual(lands);
     expect(out).toEqual({ repairs: [], note: undefined });
+  });
+
+  const anyCard = (extra: Partial<ColorSourceFloorContext> = {}): ColorSourceFloorContext => ({
+    spares: [],
+    getBasic: getBasic(),
+    ownedOnly: false,
+    freeCopies: undefined,
+    ...extra,
+  });
+
+  it('counts a fetch only for a color the deck holds a land for it to find', () => {
+    const ids = new Set(['G', 'U']);
+    for (const fetch of Object.values(FETCH_LANDS)) {
+      expect(deckColorSourceCounts([fetch, card('Forest')], ids).U).toBe(0);
+      expect(deckColorSourceCounts([fetch, card('Island')], ids).U).toBe(2);
+    }
+    // Evolving Wilds finds any basic; Polluted Delta only an Island or Swamp.
+    expect(deckColorSourceCounts([FETCH_LANDS['Evolving Wilds'], card('Forest')], ids).G).toBe(2);
+    expect(deckColorSourceCounts([FETCH_LANDS['Polluted Delta'], card('Forest')], ids).G).toBe(1);
+  });
+
+  it('seats an Island when the only blue "source" is a fetch with no Island to find', async () => {
+    for (const fetch of Object.values(FETCH_LANDS)) {
+      const state = deck({ lands: [fetch, ...forests(11)] });
+      const out = await floorColorSources(state, anyCard());
+      expect(count(state.categories.lands, 'Island')).toBe(1);
+      expect(count(state.categories.lands, fetch.name)).toBe(1);
+      expect(out.repairs).toHaveLength(1);
+    }
+  });
+
+  it('never cuts the only basic a fetch relies on for a color the spells need', async () => {
+    const wilds = FETCH_LANDS['Evolving Wilds'];
+    const state = deck({ lands: [card('Forest'), wilds] });
+    await floorColorSources(state, anyCard());
+    expect(count(state.categories.lands, 'Forest')).toBe(1);
+    expect(count(state.categories.lands, wilds.name)).toBe(0);
+    expect(count(state.categories.lands, 'Island')).toBe(1);
+  });
+
+  it('never cuts a combo piece', async () => {
+    const lands = () => [card('Forest'), card('Forest'), card('Wastes')];
+    const kept = deck({ lands: lands() });
+    await floorColorSources(kept, anyCard({ comboPieces: new Set(['Wastes']) }));
+    expect(count(kept.categories.lands, 'Wastes')).toBe(1);
+    expect(count(kept.categories.lands, 'Forest')).toBe(1);
+    const free = deck({ lands: lands() });
+    await floorColorSources(free, anyCard());
+    expect(count(free.categories.lands, 'Wastes')).toBe(0);
+  });
+
+  it("reads the commander's pips as demand", async () => {
+    const state = deck({
+      lands: forests(12),
+      spells: [card('Cultivate')],
+      commander: card('Tatyova, Benthic Druid'),
+    });
+    await floorColorSources(state, anyCard());
+    expect(count(state.categories.lands, 'Island')).toBe(1);
+  });
+
+  it('under "Skip my cards" never picks an owned spare', async () => {
+    const state = deck({ lands: forests(12), excludedOwned: ['Seat of the Synod'] });
+    await floorColorSources(
+      state,
+      anyCard({ spares: [card('Seat of the Synod')], getBasic: getBasic(['Island']) })
+    );
+    expect(count(state.categories.lands, 'Seat of the Synod')).toBe(0);
   });
 });

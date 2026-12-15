@@ -184,7 +184,7 @@ import * as forcedPicks from './deckGeneration/forcedPicks';
 import * as anotherTake from './deckGeneration/anotherTake';
 import { deckScorePhase } from './deckGeneration/phaseDeckScore';
 import { cardRelevancyPhase } from './deckGeneration/phaseCardRelevancy';
-import { seedsHeldForBracket, type ComboSeedInput } from './deckGeneration/comboSeeding';
+import type { ComboSeedInput } from './deckGeneration/comboSeeding';
 import { boostManyCombos, MANY_COMBOS } from './deckGeneration/comboManyBoost';
 import { chooseSeeds, seedCompletionPhase } from './deckGeneration/phaseSeedCompletion';
 import { saltedPool } from './deckGeneration/saltPool';
@@ -1666,8 +1666,9 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
           ...{ comboCount: comboCountSetting, targetBracket, deckSize: format },
         }
       : null;
-  // What the combo setting would have added that the bracket kept out (+ the audit's, below).
-  let combosHeldForBracket = manyHeldForBracket + (seedInput ? seedsHeldForBracket(seedInput) : 0);
+  // What the combo setting would have added that the bracket kept out, by combo id
+  // (the Many boost's here, the audit's and the seeding's below).
+  const combosHeldForBracket = new Set<string>(manyHeldForBracket);
   if (state.edhrecData) {
     const salted = saltedPool(state.edhrecData, saltTolerance, saltFor, isSaltBlocked);
     state.edhrecData = salted.page;
@@ -4092,7 +4093,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   comboPieces.push(...(comboAuditResult.completed ?? []));
   comboBudgetSkipCount += comboAuditResult.budgetSkipped;
   comboAuditBracketBlockCount += comboAuditResult.bracketBlocked;
-  combosHeldForBracket += comboAuditResult.heldForBracket ?? 0;
+  for (const id of comboAuditResult.heldForBracket ?? []) combosHeldForBracket.add(id);
 
   // ── Combo Floor ──
   // If the deck has zero complete 2-card combos and bracket allows it,
@@ -4471,6 +4472,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       }
     ));
   const seedsLeftOut: CoherenceFinding[] = []; // E1131: a seed slot no fallback filled
+  for (const id of chosen?.heldForBracket ?? []) combosHeldForBracket.add(id);
   if (chosen) {
     anotherTake.keepSeeded(
       state,
@@ -4502,19 +4504,20 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   verifyTake(state, budgetRepairs, landSqueezeResult.cut, recorded, overBudget, heldPieces);
   // After the take's line, which names a bracket cut by its own cause.
   coherenceRepairs.push(...bracketRepairs);
-  // E1135: every page combo the final deck holds whole, seeding or not.
-  detectedCombos = finalComboList(detectedCombos, state);
-  // Composed after the last pass that changes combo membership, so it
-  // reconciles to the final deck by construction.
-  const comboCompletionNotes = newlyCompletedComboNotes(state, detectedCombos);
-
   // An owned-only build ships no unowned land the report doesn't name (ownedLandSweep.ts).
   // Before the stats and notes, so they read the deck that ships (E1142: the budget note).
   if (ownedOnlyBuild)
     await sweepUnownedLands(state, context.collectionNames, relaxedNames, landSpares, landTopUpCtx);
   // E1142: every color the spells need gets a source while a land that fits can make it.
-  const colorFloor = await floorColorSourcesPhase(state, landSpares, ownedOnlyBuild);
+  const wholePieces = new Set(
+    (detectedCombos ?? []).filter((d) => d.isComplete).flatMap((d) => d.cards)
+  );
+  const colorFloor = await floorColorSourcesPhase(state, landSpares, ownedOnlyBuild, wholePieces);
   coherenceRepairs.push(...colorFloor.repairs);
+  // E1135: every page combo the final deck holds whole, seeding or not.
+  detectedCombos = finalComboList(detectedCombos, state);
+  // Composed after the last pass that changes combo membership, land passes included.
+  const comboCompletionNotes = newlyCompletedComboNotes(state, detectedCombos);
 
   // Hidden-synergy "package picks": EDHREC lift candidates not in the pool
   // for this commander but strongly co-played with cards already in the
@@ -4859,7 +4862,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   // case (see buildComboAuditBracketBlockNote).
   const comboAuditBracketBlockNote = buildComboAuditBracketBlockNote(
     comboAuditBracketBlockCount,
-    combosHeldForBracket,
+    combosHeldForBracket.size,
     targetBracket
   );
 

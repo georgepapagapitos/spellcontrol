@@ -37,22 +37,21 @@
 //   one: a piece the caller rules out on fixed facts (`pieceFeasible`: unowned in
 //   an owned-only build, over the per-card price cap, outside the user's caps,
 //   not fetched), or more Game Changers than the limit allows.
-// - The target bracket holds: Bracket 1-2 seeds nothing (the combo floor's own
-//   rule, bracketAllowsCombos). At Bracket 3 no combo that floors at 4 by itself,
-//   and no two-card combo without a Spellbook tag (Ruthless can't be ruled out).
-//   At any numeric target the seeded set TOGETHER must not raise the
-//   estimator's verdict past it (redundancy, acceleration, counted combos). A
-//   fallback for a refused seed is judged on the real deck by the completion.
+// - The target bracket holds (comboBracketRule.ts): at Bracket 1-2 no combo that
+//   counts toward the combo floor and is two cards or uses the commander. At
+//   Bracket 3 no combo that floors at 4 by itself, and no two-card combo without a
+//   Spellbook tag (Ruthless can't be ruled out). At any numeric target the seeded
+//   set TOGETHER must keep the estimator's combo floor at or under it
+//   (redundancy, acceleration, counted combos). A fallback for a refused seed is
+//   judged on the real deck by the completion.
 import type {
   DeckDataSource,
-  DetectedCombo,
   EDHRECCombo,
   EDHRECCommanderData,
   TargetBracket,
 } from '@/deck-builder/types';
 import { getByCardName, frontFaceName } from '@/lib/cards/card-text';
-import { estimateBracket } from '../bracketEstimator';
-import { bracketAllowsCombos, comboFitsBracket } from './comboBracketRule';
+import { comboFitsBracket, comboKeepsBracket } from './comboBracketRule';
 import { ORPHAN_INCLUSION_THRESHOLD } from './phaseComboAudit';
 import { STAPLE_INCLUSION_BAR } from '../roleCapAllowance';
 
@@ -118,22 +117,6 @@ function pageIndex(edhrecData: EDHRECCommanderData) {
   return { inclusion, lands };
 }
 
-function asComplete(combo: EDHRECCombo): DetectedCombo {
-  return {
-    comboId: combo.comboId,
-    cards: combo.cards.map((c) => c.name),
-    results: combo.results,
-    isComplete: true,
-    missingCards: [],
-    deckCount: combo.deckCount,
-    bracket: combo.bracket,
-    bracketTag: combo.bracketTag ?? null,
-    cardCount: combo.cardCount,
-    // A template combo ("plus any instant") is judged as if the deck met it.
-    templatesSatisfied: true,
-  };
-}
-
 /** What the cumulative bracket check reads: the deck so far and the Game Changers. */
 export interface BracketFitInput {
   targetBracket: TargetBracket | undefined;
@@ -144,40 +127,43 @@ export interface BracketFitInput {
 
 /**
  * The best `slice` of `ranked`, skipping any combo the per-combo rule refuses
- * and any that would lift the estimator's verdict on the seated cards plus every
- * combo kept so far past a numeric target. `held` counts the combos of the
- * unrestricted best `slice` the bracket kept out.
+ * and any that would lift the estimator's combo floor, over the seated cards and
+ * every combo kept so far, past a numeric target. `heldIds` names the combos of
+ * the unrestricted best `slice` the bracket kept out.
  */
 export function fitWithinBracket<T extends { combo: EDHRECCombo }>(
   ranked: readonly T[],
   slice: number,
   input: BracketFitInput
-): { kept: T[]; held: number } {
+): { kept: T[]; heldIds: string[] } {
   const target = input.targetBracket;
-  if (target === undefined || target === 'all') return { kept: ranked.slice(0, slice), held: 0 };
-  const verdict = (set: readonly T[]) =>
-    estimateBracket(
-      [...input.seatedNames, ...set.flatMap((s) => s.combo.cards.map((c) => c.name))],
-      set.map((s) => asComplete(s.combo)),
-      NaN,
-      undefined,
-      undefined,
-      input.gameChangerNames,
-      input.commanderNames
-    ).bracket;
+  if (target === undefined || target === 'all')
+    return { kept: ranked.slice(0, slice), heldIds: [] };
+  const deck = {
+    deckNames: input.seatedNames,
+    gameChangerNames: input.gameChangerNames,
+    commanderNames: input.commanderNames,
+  };
   const kept: T[] = [];
-  let current = verdict(kept);
   for (const s of ranked) {
     if (kept.length >= slice) break;
-    if (!comboFitsBracket(s.combo, target, input.commanderNames)) continue;
-    const next = verdict([...kept, s]);
-    if (next > target && next > current) continue;
+    if (
+      !comboKeepsBracket(
+        target,
+        deck,
+        kept.map((k) => k.combo),
+        [s.combo]
+      )
+    )
+      continue;
     kept.push(s);
-    current = next;
   }
   const keptIds = new Set(kept.map((s) => s.combo.comboId));
-  const held = ranked.slice(0, slice).filter((s) => !keptIds.has(s.combo.comboId)).length;
-  return { kept, held };
+  const heldIds = ranked
+    .slice(0, slice)
+    .filter((s) => !keptIds.has(s.combo.comboId))
+    .map((s) => s.combo.comboId);
+  return { kept, heldIds };
 }
 
 /** Every combo that may be seeded, best first (before the cumulative bracket check). */
@@ -187,7 +173,6 @@ export function scoreSeedCombos(input: ComboSeedInput): ScoredSeedCombo[] {
   const floor = COMBO_SEED_FLOOR[comboCount];
   if (floor === undefined || !edhrecData || combos.length === 0) return [];
   if (!dataSource || !EDHREC_PAGE_SOURCES.has(dataSource)) return [];
-  if (!bracketAllowsCombos(targetBracket)) return [];
   const { inclusion, lands } = pageIndex(edhrecData);
   const gcLimit = input.maxGameChangers ?? Infinity;
   const seatedGc = [...seatedNames].filter((n) => gameChangerNames.has(n)).length;
@@ -230,14 +215,4 @@ export function selectSeedCombos(
   slice = comboSeedSliceCount(input.comboCount, input.deckSize)
 ): ScoredSeedCombo[] {
   return fitWithinBracket(scoreSeedCombos(input), slice, input).kept;
-}
-
-/**
- * How many combos the seeding would have chosen at no target that the target
- * bracket kept out: what the report's combo line says was held back (E1142).
- */
-export function seedsHeldForBracket(input: Omit<ComboSeedInput, 'pieceFeasible'>): number {
-  const slice = comboSeedSliceCount(input.comboCount, input.deckSize);
-  return fitWithinBracket(scoreSeedCombos({ ...input, targetBracket: undefined }), slice, input)
-    .held;
 }

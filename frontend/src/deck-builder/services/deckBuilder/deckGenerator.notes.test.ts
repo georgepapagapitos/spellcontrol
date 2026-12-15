@@ -1020,18 +1020,18 @@ describe('buildComboAuditBracketBlockNote (E104)', () => {
   });
 
   // E1142: the combo setting held back for the target bracket is said, not silent.
-  it('says the combo setting added none at Bracket 1-2', () => {
+  it('counts the combos left out at Bracket 1-2, and blames no setting', () => {
     expect(buildComboAuditBracketBlockNote(0, 7, 2)).toBe(
-      "Your combo setting added no combos, since Bracket 2 decks don't run them."
+      'Left out 7 combos that would lift the deck past Bracket 2.'
     );
   });
 
   it('counts the combos left out at Bracket 3, before any blocked swap', () => {
     expect(buildComboAuditBracketBlockNote(1, 2, 3)).toBe(
-      'Your combo setting left out 2 combos that would lift the deck past Bracket 3. 1 combo swap skipped to stay in your target bracket'
+      'Left out 2 combos that would lift the deck past Bracket 3. 1 combo swap skipped to stay in your target bracket'
     );
     expect(buildComboAuditBracketBlockNote(0, 1, 3)).toBe(
-      'Your combo setting left out 1 combo that would lift the deck past Bracket 3.'
+      'Left out 1 combo that would lift the deck past Bracket 3.'
     );
   });
 

@@ -5,17 +5,23 @@
 // after the owned-land sweep, the last pass that swaps a land, so what it seats
 // is what ships.
 //
-// For each demanded color with no source: a fixing land the land pass cleared
-// and left unpicked (owned, in an owned-only build), else the color's basic.
-// A basic an "Only mine" build doesn't hold a free copy of is named in the
-// note. The swap gives up the land whose colors have the most other sources,
-// basics first, never a must-include, and never one a color needs. When no land
-// can make the color (its basic excluded or not loaded, no fixer that fits), the
-// note says which color has no source.
+// A color is demanded by single-color pips on the spells and the commander. A
+// fetch counts as a source only while the deck holds a land it can find that
+// makes the color (deckColorSourceCounts). For each demanded color with no
+// source: a fixing land the land pass cleared and left unpicked (owned, in an
+// owned-only build; never owned under "Skip my cards"), else the color's basic.
+// A basic an "Only mine" build doesn't hold a free copy of is named in the note.
+// The swap gives up the land whose colors have the most other sources, basics
+// first. Never a must-include, a land the deck's plan uses or the commander's
+// page plays it for (the budget land stage's protections), a combo piece, or a
+// land whose loss leaves a demanded color with no source (a basic a fetch
+// relies on included). When no land can make the color, the note says which.
 import type { CoherenceRepair, ScryfallCard } from '@/deck-builder/types';
 import { producedManaColors } from '@/lib/deck-analysis/mana-sources';
 import { getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
-import { colorSourceCounts, strictPipColors, WUBRG } from '../manabaseMath';
+import { deckColorSourceCounts, strictPipColors, WUBRG } from '../manabaseMath';
+import { planJobServed, readDeckLandPlan } from '../landPlan';
+import { COMMANDER_LAND_SYNERGY } from './budgetLandStage';
 import { freeBasicCopies, trackedBasicCopies, type FreeBasicCopies } from '../freeBasicCopies';
 import { notInCollection, storedStrategyFor } from '../deckFilters';
 import { basicLandGetter } from './basicShortfallPhase';
@@ -44,6 +50,8 @@ export interface ColorSourceFloorContext {
   getBasic: (name: string) => Promise<ScryfallCard | null>;
   /** Owned-only build: a spare must be owned, and a basic past its free copies is named. */
   ownedOnly: boolean;
+  /** Pieces of the deck's complete combos, never cut. */
+  comboPieces?: ReadonlySet<string>;
   freeCopies: FreeBasicCopies;
 }
 
@@ -56,14 +64,19 @@ export interface ColorSourceFloorResult {
 const isBasicLand = (c: ScryfallCard) => getFrontFaceTypeLine(c).includes('Basic');
 
 export async function floorColorSources(
-  state: Pick<GenerationState, 'categories' | 'usedNames' | 'bannedCards' | 'context'>,
+  state: Pick<GenerationState, 'categories' | 'usedNames' | 'bannedCards' | 'context'> &
+    Partial<Pick<GenerationState, 'edhrecData'>>,
   ctx: ColorSourceFloorContext
 ): Promise<ColorSourceFloorResult> {
   const identity = new Set(state.context.colorIdentity);
   const all = () => Object.values(state.categories).flat();
-  const spells = all().filter((c) => !/\bLand\b/.test(getFrontFaceTypeLine(c)));
+  const isLand = (c: ScryfallCard) => /\bLand\b/.test(getFrontFaceTypeLine(c));
+  const spells = all().filter((c) => !isLand(c));
+  const { commander, partnerCommander } = state.context;
+  const commanders = [commander, partnerCommander].filter((c): c is ScryfallCard => !!c);
   const demanded = new Set<string>();
-  for (const c of spells) for (const color of strictPipColors(c)) demanded.add(color);
+  for (const c of [...spells, ...commanders])
+    for (const color of strictPipColors(c)) demanded.add(color);
   const colors = WUBRG.filter((c) => identity.has(c) && demanded.has(c));
   const repairs: CoherenceRepair[] = [];
   const unownedBasics = new Map<string, { color: string; n: number }>();
@@ -71,8 +84,18 @@ export async function floorColorSources(
   const free = trackedBasicCopies(ctx.freeCopies);
   const owned = state.context.collectionNames;
 
+  // The budget land stage's protections (budgetLandStage.ts), and combo pieces.
+  const plan = readDeckLandPlan(spells, commanders);
+  const landPage = new Map((state.edhrecData?.cardlists.lands ?? []).map((c) => [c.name, c]));
+  const keeps = (l: ScryfallCard) =>
+    !!l.isMustInclude ||
+    !!l.mustIncludeSource ||
+    !!ctx.comboPieces?.has(l.name) ||
+    !!planJobServed(l, plan) ||
+    (landPage.get(l.name)?.synergy ?? 0) >= COMMANDER_LAND_SYNERGY;
+
   for (const color of colors) {
-    const sources = colorSourceCounts(all(), identity);
+    const sources = deckColorSourceCounts(all(), identity);
     if (sources[color as keyof typeof sources] > 0) continue;
     const makes = (c: ScryfallCard) => producedManaColors(c, identity).includes(color);
     const spare = ctx.spares.find(
@@ -80,7 +103,9 @@ export async function floorColorSources(
         makes(c) &&
         !state.usedNames.has(c.name) &&
         !state.bannedCards.has(c.name) &&
-        !(ctx.ownedOnly && notInCollection(c.name, owned))
+        !(ctx.ownedOnly && notInCollection(c.name, owned)) &&
+        // "Skip my cards": an owned spare is never picked (banOwnedCards bans it too).
+        !state.context.excludedOwnedNames?.has(c.name)
     );
     const basicName = BASIC_OF[color];
     // An owned-only build reaches for what the player owns first; any other
@@ -89,16 +114,17 @@ export async function floorColorSources(
     const add = ctx.ownedOnly ? (spare ?? (await basic())) : ((await basic()) ?? spare ?? null);
     const name = COLOR_NAME[color];
     if (!add) {
-      const why = state.bannedCards.has(basicName) ? 'is excluded' : "didn't load";
       noSource.push(
-        `No ${name} source: ${basicName} ${why}, and no other land that fits makes ${name}.`
+        state.bannedCards.has(basicName)
+          ? `No ${name} source: ${basicName} is excluded, and no other land that fits makes ${name}.`
+          : `No ${name} source: no ${basicName} was found, and no other land that fits makes ${name}.`
       );
       continue;
     }
-    const cut = landToGiveUp(state.categories.lands, colors, sources, identity);
+    const cut = landToGiveUp(state.categories.lands, all(), colors, identity, keeps);
     if (!cut) {
       noSource.push(
-        `No ${name} source: every land in the deck is a must-include or another color's only source.`
+        `No ${name} source: every land in the deck is a must-include, part of the deck's plan or a combo, or another color's only source.`
       );
       continue;
     }
@@ -121,27 +147,37 @@ export async function floorColorSources(
   const parts: string[] = [];
   for (const [name, { color, n }] of unownedBasics) {
     parts.push(
-      `You have no free ${name}, so ${n === 1 ? 'one' : n} ${plural(name, n)} you don't own ${n === 1 ? 'is' : 'are'} in the deck for its ${COLOR_NAME[color]} cards.`
+      `You have no free ${name}, so ${n === 1 ? 'one' : n} ${plural(name, n)} you don't own ${n === 1 ? 'is' : 'are'} in the deck for your ${COLOR_NAME[color]} cards.`
     );
   }
   parts.push(...noSource);
   return { repairs, note: parts.length > 0 ? parts.join(' ') : undefined };
 }
 
-/** The land whose colors have the most other sources, basics first. Never a
- *  must-include, and never the last source of a demanded color. */
+/** The land whose colors keep the most other sources once it goes, basics
+ *  first. Never one `keeps` holds, and never one whose loss leaves a demanded
+ *  color with no source, counted on the whole deck (a fetch's basic included). */
 function landToGiveUp(
   lands: readonly ScryfallCard[],
+  deck: readonly ScryfallCard[],
   demanded: readonly string[],
-  sources: Record<string, number>,
-  identity: ReadonlySet<string>
+  identity: ReadonlySet<string>,
+  keeps: (land: ScryfallCard) => boolean
 ): ScryfallCard | null {
+  const before = deckColorSourceCounts(deck, identity);
   let best: { card: ScryfallCard; basic: boolean; spare: number } | null = null;
   for (const card of lands) {
-    if (card.isMustInclude || card.mustIncludeSource) continue;
-    const made = producedManaColors(card, identity).filter((c) => demanded.includes(c));
-    if (made.some((c) => sources[c] <= 1)) continue;
-    const spare = made.length === 0 ? Infinity : Math.min(...made.map((c) => sources[c] - 1));
+    if (keeps(card)) continue;
+    const after = deckColorSourceCounts(
+      deck.filter((c) => c !== card),
+      identity
+    );
+    const lost = demanded.filter(
+      (c) => after[c as keyof typeof after] < before[c as keyof typeof before]
+    );
+    if (lost.some((c) => after[c as keyof typeof after] === 0)) continue;
+    const spare =
+      lost.length === 0 ? Infinity : Math.min(...lost.map((c) => after[c as keyof typeof after]));
     const basic = isBasicLand(card);
     if (!best || (basic && !best.basic) || (basic === best.basic && spare > best.spare)) {
       best = { card, basic, spare };
@@ -154,12 +190,14 @@ function landToGiveUp(
 export function floorColorSourcesPhase(
   state: GenerationState,
   spares: readonly ScryfallCard[],
-  ownedOnly: boolean
+  ownedOnly: boolean,
+  comboPieces: ReadonlySet<string>
 ): Promise<ColorSourceFloorResult> {
   return floorColorSources(state, {
     spares,
     getBasic: basicLandGetter(state.bannedCards, state.cfg.arenaOnly),
     ownedOnly,
+    comboPieces,
     freeCopies: freeBasicCopies(
       storedStrategyFor(state.cfg.collectionStrategy),
       state.context.collectionAvailableCounts

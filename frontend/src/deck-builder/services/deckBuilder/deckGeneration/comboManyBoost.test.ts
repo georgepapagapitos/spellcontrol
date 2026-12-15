@@ -9,6 +9,7 @@ import tagFixture from '../__fixtures__/live-bracket-tags.fixture.json';
 import { estimateBracket } from '../bracketEstimator';
 import { boostManyCombos, MANY_COMBOS } from './comboManyBoost';
 import { comboSeedSliceCount } from './comboSeeding';
+import { comboFloorOf } from './comboBracketRule';
 import type { GenerationState } from './state';
 
 type FixtureCommander = { combos: EDHRECCombo[] };
@@ -56,18 +57,26 @@ describe('boostManyCombos: the target bracket', () => {
   it('boosts the top combos with no target, and holds none back', () => {
     for (const commander of ALL) {
       const { held, boosted } = boost(commander, undefined);
-      expect(held).toBe(0);
+      expect(held).toEqual([]);
       expect(boosted.length).toBe(Math.min(slice, COMMANDERS[commander].combos.length));
     }
   });
 
-  it('boosts nothing at Bracket 1-2 and counts every top combo as held', () => {
+  it('at Bracket 1-2 boosts only combos that add no floor together, and names the rest as held', () => {
     for (const commander of ALL)
       for (const target of [1, 2] as const) {
-        const { held, boosted, state } = boost(commander, target);
-        expect(boosted).toEqual([]);
-        expect(state.staticComboBoosts.size).toBe(0);
-        expect(held).toBe(Math.min(slice, COMMANDERS[commander].combos.length));
+        const { held, boosted } = boost(commander, target);
+        const deck = {
+          deckNames: [commander],
+          gameChangerNames: new Set<string>(),
+          commanderNames: [commander],
+        };
+        expect(comboFloorOf(deck, boosted)).toBe(0);
+        for (const c of boosted) if (c.cardCount <= 2) expect(['E', 'C']).toContain(c.bracketTag);
+        const open = boost(commander, undefined).boosted.map((c) => c.comboId);
+        const ids = new Set(boosted.map((c) => c.comboId));
+        expect(new Set(held)).toEqual(new Set(open.filter((id) => !ids.has(id))));
+        expect(held.length).toBeGreaterThan(0);
       }
   });
 
@@ -75,7 +84,7 @@ describe('boostManyCombos: the target bracket', () => {
     let heldSomewhere = 0;
     for (const commander of ALL) {
       const { held, boosted } = boost(commander, 3);
-      heldSomewhere += held;
+      heldSomewhere += held.length;
       const verdict = estimateBracket(
         [commander, ...boosted.flatMap((c) => c.cards.map((p) => p.name))],
         boosted.map(asDetected),

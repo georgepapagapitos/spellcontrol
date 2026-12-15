@@ -27,7 +27,7 @@ import type { BudgetTracker } from '../budgetTracker';
 import type { BracketGuard } from '../bracketGuard';
 import { getCardRole } from '@/deck-builder/services/tagger/client';
 import { evictionKeeper } from './evictionKeeper';
-import { comboFitsBracket } from './comboBracketRule';
+import { comboKeepsBracket } from './comboBracketRule';
 
 /** At or below this inclusion (%) a combo piece is combo-dependent: the audit
  *  evicts it when its combo can't complete. Combo seeding at "Normal" seeds only
@@ -62,7 +62,7 @@ export interface ComboAuditResult {
    *  after a weak card was already evicted to make room. */
   bracketBlocked: number;
   /** E1142: combos the audit could have completed that the target bracket refused. */
-  heldForBracket?: number;
+  heldForBracket?: string[];
 }
 
 /**
@@ -95,9 +95,23 @@ export function comboIntegrityAuditPhase(
   // seeding and the "Many" boost share); one it refuses is left to the orphan
   // eviction, never assembled for bracket convergence to cut again.
   const commanderNames = [commander?.name, partnerCommander?.name].filter((n): n is string => !!n);
-  const fitsBracket = (dc: DetectedCombo) =>
-    comboFitsBracket(dc, state.cfg.targetBracket, commanderNames);
-  // Combos the audit could have completed that the bracket refused, for the report.
+  // The estimator is the oracle: the combos join only while the combo floor over
+  // the deck's complete combos plus these stays at or under the target.
+  const keepsBracket = (adding: DetectedCombo[]) =>
+    comboKeepsBracket(
+      state.cfg.targetBracket,
+      {
+        deckNames: [
+          ...commanderNames,
+          ...Object.values(categories).flatMap((cs) => cs.map((c) => c.name)),
+        ],
+        gameChangerNames: state.gameChangerNames,
+        commanderNames,
+      },
+      (detectedCombos ?? []).filter((dc) => dc.isComplete),
+      adding
+    );
+  // Combos the audit would have completed that the bracket refused, for the report.
   const heldForBracket = new Set<string>();
 
   const MAX_AUDIT_SWAPS = 4;
@@ -284,10 +298,6 @@ export function comboIntegrityAuditPhase(
       // stranding concern as the caps gate above.
       if (bracketGuard?.exceedsCeiling(name)) continue;
       if (isSaltBlocked?.(name)) continue; // E1005
-      if (!fitsBracket(dc)) {
-        heldForBracket.add(dc.comboId);
-        continue;
-      }
       enablerScore.set(name, (enablerScore.get(name) ?? 0) + 1);
       const ids = enablerCombos.get(name) ?? [];
       ids.push(dc.comboId);
@@ -309,6 +319,14 @@ export function comboIntegrityAuditPhase(
     );
     for (const [name, combosCompleted] of topEnablers) {
       if (auditSwaps >= MAX_AUDIT_SWAPS) break;
+      // The enabler completes every combo it is the last piece of, so all of
+      // them join together (E1142).
+      const ids = enablerCombos.get(name) ?? [];
+      const its = detectedCombos.filter((dc) => ids.includes(dc.comboId));
+      if (!keepsBracket(its)) {
+        for (const id of ids) heldForBracket.add(id);
+        continue;
+      }
       const card = scryfallCardMap.get(name)!;
       if (!auditPassesBudget(card)) {
         budgetSkipped++;
@@ -410,7 +428,12 @@ export function comboIntegrityAuditPhase(
     const overBudget =
       piecesFit && isTake(state) && !takeComboFits(state, plannedSwaps(dc, missingResolved));
     if (overBudget) budgetSkipped++;
-    const allowed = fitsBracket(dc);
+    // Its pieces can finish other combos too: all of them join together (E1142).
+    const adding = new Set(trulyMissing);
+    const finished = detectedCombos.filter(
+      (d) => !d.isComplete && d.missingCards.every((n) => usedNames.has(n) || adding.has(n))
+    );
+    const allowed = !piecesFit || overBudget || keepsBracket(finished);
     if (piecesFit && !overBudget && !allowed) heldForBracket.add(dc.comboId);
     const canComplete = piecesFit && !overBudget && allowed;
 
@@ -553,6 +576,6 @@ export function comboIntegrityAuditPhase(
 
   return {
     ...{ detectedCombos, repairs, completed, budgetSkipped, bracketBlocked },
-    heldForBracket: heldForBracket.size,
+    heldForBracket: [...heldForBracket],
   };
 }
