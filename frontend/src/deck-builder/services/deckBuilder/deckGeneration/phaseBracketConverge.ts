@@ -36,6 +36,7 @@ import {
 import type { BudgetTracker } from '../budgetTracker';
 import { estimateBracket } from '../bracketEstimator';
 import { computeDownshiftPlan, computeUpshiftPlan, isPowerSignal } from '../bracketFit';
+import { BracketGuard, bracketCeilings } from '../bracketGuard';
 
 // ── Bracket Convergence ──
 // T43's pick-time BracketGuard caps the estimator's HARD-floor signals (game
@@ -60,7 +61,8 @@ import { computeDownshiftPlan, computeUpshiftPlan, isPowerSignal } from '../brac
 // casual, got tuned" complaint), and an under-target deck is pushed UP by
 // swapping its weakest cards for the Game Changers the target bracket pool offers
 // — the hard floor signal `estimateBracket` actually counts (1 GC → Bracket 3,
-// more → 4). The "strong-card pool" the UP case needs is still live in
+// 4 → Bracket 4), never past the target's ceilings (6 at Bracket 4, and at
+// most 3 fast mana Game Changers). The "strong-card pool" the UP case needs is still live in
 // `state.edhrecData` at converge time; only GCs present in `scryfallCardMap`
 // (fetched during generation) can be added, so a low target whose pool has no
 // game changers simply no-ops.
@@ -497,6 +499,13 @@ export function applyBracketConvergence(
       ) {
         continue;
       }
+      // And the target bracket's own ceilings, counted on the deck as it stands:
+      // a seventh Game Changer, or a fast mana one at 3, overshoots the target.
+      const ceilings = new BracketGuard(bracketCeilings(target), state.gameChangerNames).recount([
+        ...mainboardNames(),
+        ...commanderNames,
+      ]);
+      if (ceilings.exceedsCeiling(inName)) continue;
       const cut = pickCut(incoming);
       if (!cut) break; // nothing safe to cut — can't add without overshooting 100
 

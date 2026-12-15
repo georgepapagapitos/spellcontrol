@@ -1577,12 +1577,13 @@ describe('seedCompletionPhase: the bracket estimate reads the deck as the grade 
   });
 
   it('counts a page combo the piece completes on the side, listed or not', () => {
-    // P1 finishes the seed and, with B1 and B2 held, the page's B1 + B2 + P1 too:
-    // two three-card combos fire the floor (Bracket 3).
-    const held = ['A1', 'A2', 'B1', 'B2', 'Flex 1'].map((n) => card(n));
-    const rates = { A1: 30, A2: 30, B1: 30, B2: 30, 'Flex 1': 1, P1: 30 };
+    // P1 finishes the seed and, with B1 held, the page's B1 + P1 too: a two-card
+    // combo floors the deck at Bracket 4. (E1153: a side three-card line through P1
+    // would share P1 with the seed, one line, and set no floor.)
+    const held = ['A1', 'A2', 'B1', 'Flex 1'].map((n) => card(n));
+    const rates = { A1: 30, A2: 30, B1: 30, 'Flex 1': 1, P1: 30 };
     const state = makeState(held, rates, null, { targetBracket: 2 });
-    state.combos = [asCombo(nearMiss('side', ['B1', 'B2', 'P1'], ['P1']))];
+    state.combos = [asCombo(nearMiss('side', ['B1', 'P1'], ['P1']))];
     const seed = nearMiss('s1', ['A1', 'A2', 'P1'], ['P1']);
     const result = completeSeeds(state, [seed], [card('P1')], { detected: [] });
     expect(result.repairs).toEqual([]);
@@ -1608,7 +1609,12 @@ describe('seedCompletionPhase: the bracket guard', () => {
     for (const n of gcs) state.gameChangerNames.add(n);
     return state;
   };
-  const seeds = [nearMiss('s1', ['A1', 'B1'], ['B1']), nearMiss('s2', ['A2', 'B2'], ['B2'])];
+  // E1153: Bracket 3 refuses a counted two-card combo, so the seeds are Core-tagged
+  // loops (no floor) and only the Game Changer ceiling decides.
+  const seeds = [
+    { ...nearMiss('s1', ['A1', 'B1'], ['B1']), bracketTag: 'C' },
+    { ...nearMiss('s2', ['A2', 'B2'], ['B2']), bracketTag: 'C' },
+  ];
   const run = (state: GenerationState, guard: BracketGuard) =>
     seedCompletionPhase(state, {
       candidates: seeds.map(asCombo),
@@ -2333,7 +2339,8 @@ describe('seedCompletionPhase: a refused plan tries the next cut in the order', 
       { targetBracket: 3 }
     );
     for (const n of [...three, 'B1']) state.gameChangerNames.add(n);
-    const seed = nearMiss('s1', ['A1', 'B1'], ['B1']);
+    // E1153: Core-tagged, so Bracket 3's two-card combo rule stays out of it.
+    const seed = { ...nearMiss('s1', ['A1', 'B1'], ['B1']), bracketTag: 'C' };
     const result = seedCompletionPhase(state, {
       candidates: [asCombo(seed)],
       slots: 1,
@@ -2425,7 +2432,9 @@ describe('seedCompletionPhase: the cost of a refused combo is bounded', () => {
     const state = makeState([card('Line'), card('Flex')], { Line: 30, Flex: 1, P: 30 }, null, {
       targetBracket: 3,
     });
-    const result = completeSeeds(state, [nearMiss('s1', ['Line', 'P'], ['P'])], [card('P')]);
+    // E1153: Core-tagged, since Bracket 3 refuses a counted two-card combo.
+    const seed = { ...nearMiss('s1', ['Line', 'P'], ['P']), bracketTag: 'C' };
+    const result = completeSeeds(state, [seed], [card('P')]);
     expect(result.repairs.map((r) => r.added)).toEqual(['P']);
     expect(result.work).toEqual({ plans: 1, estimates: 1, retries: 0 });
   });
@@ -2514,8 +2523,8 @@ describe('seedCompletionPhase: a template combo counts as the seed choice counts
     SUBTYPE.clear();
   });
 
-  // Three two-card combos Spellbook rates Spicy are whole (Bracket 3, late game). A
-  // fourth independent line makes the deck combo-dense: Bracket 4.
+  // E1153: any counted two-card combo floors Bracket 4, so a Spicy two-card combo
+  // the build completes lifts a Bracket 3 deck past its target.
   const run = (comboId: string) => {
     const held = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2', 'T1', 'Flex'].map((n) => card(n));
     const rates = Object.fromEntries(held.map((c) => [c.name, c.name === 'Flex' ? 1 : 30]));
@@ -2524,16 +2533,11 @@ describe('seedCompletionPhase: a template combo counts as the seed choice counts
       ...nearMiss(id, cards, missing),
       bracketTag: 'S',
     });
-    state.combos = [
-      spicy('a', ['A1', 'A2']),
-      spicy('b', ['B1', 'B2']),
-      spicy('c', ['C1', 'C2']),
-    ].map(asCombo);
     const fourth = spicy(comboId, ['T1', 'T2'], ['T2']);
     return completeSeeds(state, [fourth], [card('T2')]);
   };
 
-  it('refuses a template combo that would make the deck combo-dense (Bracket 3)', () => {
+  it('refuses a template two-card combo past Bracket 3', () => {
     const result = run('T1-T2--any-instant');
     expect(result.repairs).toEqual([]);
     expect(result.bracketBlocked).toBe(1);

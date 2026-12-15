@@ -23,7 +23,12 @@ import { hasTaggerData, isExtraTurn } from '@/deck-builder/services/tagger/clien
 import { normalizeCardName } from './cardIdentity';
 import { exceedsBudget, isOwnedBudgetExempt } from './deckFilters';
 import { bracketCeilings } from './bracketGuard';
-import { estimateBracket, isMassLandDenialFloor, isStaxPiece } from './bracketEstimator';
+import {
+  estimateBracket,
+  isMassLandDenialFloor,
+  isPermanentFastManaGameChanger,
+  isStaxPiece,
+} from './bracketEstimator';
 import { buildAroundNames } from './deckGeneration/buildAround';
 import { deckColorSourceCounts, strictPipColors } from './manabaseMath';
 import {
@@ -232,6 +237,7 @@ function checkBracket(
   const forcedDisclosed = (c: ScryfallCard) =>
     isUserForced(c) && noteNames(deck.mustIncludeOverrideNote, c);
   const signals: Array<[string, number, (name: string) => boolean]> = [
+    ['fast mana Game Changers', ceilings.fastManaGameChangers, isPermanentFastManaGameChanger],
     ['mass land denial', ceilings.massLandDenial, isMassLandDenialFloor],
     ['extra turns', ceilings.extraTurns, isExtraTurn],
     ['stax', ceilings.stax, isStaxPiece],

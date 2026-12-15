@@ -46,6 +46,7 @@ const open: CoachDeckSettings = {
   bracket: null,
   ceilings: {
     gameChangers: Infinity,
+    fastManaGameChangers: Infinity,
     massLandDenial: Infinity,
     extraTurns: Infinity,
     stax: Infinity,

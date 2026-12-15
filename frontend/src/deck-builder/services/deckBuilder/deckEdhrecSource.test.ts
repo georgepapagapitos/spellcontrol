@@ -82,9 +82,10 @@ describe('deckEdhrecSource', () => {
       targetBracket: undefined,
       budgetOption: undefined,
     });
+    // E1153: an unstamped saved 4 reads as today's 5 (same EDHREC page, optimized).
     expect(deckEdhrecSource(generated('base+bracket', { targetBracket: 4 }))).toEqual({
       themes: [],
-      targetBracket: 4,
+      targetBracket: 5,
       budgetOption: undefined,
     });
   });

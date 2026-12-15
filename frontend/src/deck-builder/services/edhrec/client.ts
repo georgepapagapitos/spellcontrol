@@ -198,12 +198,21 @@ function getBudgetSuffix(budgetOption?: BudgetOption): string {
   return '';
 }
 
+/**
+ * EDHREC's per-bracket pages still carry the October 2025 names and deck
+ * sorting (checked 2026-12-15: the old slugs serve, `battlecruiser`, `clash`,
+ * `high-power` and `unlimited` answer 403). Read in the December 2026 brackets
+ * (ruling D9): 2 Battlecruiser draws on `core`, 3 Clash on `upgraded`, and both
+ * 4 High-Power and 5 Unlimited on `optimized`, since the `cedh` page is thin
+ * (19 decks once, under MIN_HEALTHY_POOL_DECKS) and the new 5 is not only cEDH. Remap once EDHREC
+ * re-cuts its pages.
+ */
 const TARGET_BRACKET_SLUGS: Record<number, string> = {
   1: 'exhibition',
   2: 'core',
   3: 'upgraded',
   4: 'optimized',
-  5: 'cedh',
+  5: 'optimized',
 };
 
 function getTargetBracketSuffix(targetBracket?: TargetBracket): string {

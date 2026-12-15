@@ -349,9 +349,10 @@ describe('buildPoolExhaustionNote', () => {
 });
 
 describe('buildGameChangerBracketConflictNote', () => {
-  it('discloses when bracket 4 (unlimited GC ceiling) meets a finite limit', () => {
+  it('discloses when bracket 4 (six Game Changers) meets a lower limit', () => {
+    // E1153: Bracket 4 allows six Game Changers since the December 2026 update.
     const note = buildGameChangerBracketConflictNote(4, 2);
-    expect(note).toContain('Bracket 4 allows unlimited Game Changers');
+    expect(note).toContain('Bracket 4 allows up to 6 Game Changers');
     expect(note).toContain('caps this deck at 2');
   });
 

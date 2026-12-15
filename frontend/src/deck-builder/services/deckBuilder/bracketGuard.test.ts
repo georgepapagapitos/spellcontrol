@@ -18,32 +18,72 @@ describe('bracketCeilings', () => {
     expect(ceilingsAreOpen(bracketCeilings('all'))).toBe(true);
   });
 
+  // E1153: the ceilings follow the December 2026 floors: Game Changers 3/6
+  // at Brackets 3/4, fast mana Game Changers none below 4 and three at 4,
+  // mass land denial only at 5, and one extra-turn card through Bracket 3.
   it('caps each floor signal tighter as the target bracket lowers', () => {
-    // 1 GC / 1 MLD / 3 extra-turns / 3 stax all trip a higher floor, so a
-    // bracket-2 deck must stay strictly under each of those.
     expect(bracketCeilings(2)).toEqual({
       gameChangers: 0,
+      fastManaGameChangers: 0,
       massLandDenial: 0,
-      extraTurns: 2,
+      extraTurns: 1,
       stax: 2,
     });
     expect(bracketCeilings(3)).toEqual({
       gameChangers: 3,
+      fastManaGameChangers: 0,
+      massLandDenial: 0,
+      extraTurns: 1,
+      stax: 4,
+    });
+    expect(bracketCeilings(4)).toEqual({
+      gameChangers: 6,
+      fastManaGameChangers: 3,
       massLandDenial: 0,
       extraTurns: Infinity,
-      stax: 4,
+      stax: Infinity,
     });
     // Bracket 1 behaves like the lowest band.
     expect(bracketCeilings(1)).toEqual(bracketCeilings(2));
   });
 
-  it('does not bind at brackets 4 and 5 (high-power bands)', () => {
-    expect(ceilingsAreOpen(bracketCeilings(4))).toBe(true);
+  it('binds at bracket 4 and not at bracket 5', () => {
+    expect(ceilingsAreOpen(bracketCeilings(4))).toBe(false);
     expect(ceilingsAreOpen(bracketCeilings(5))).toBe(true);
   });
 });
 
 describe('BracketGuard', () => {
+  it('counts a fast mana Game Changer under both of its ceilings', () => {
+    const gcs = new Set([
+      'Mana Vault',
+      'Ancient Tomb',
+      'Grim Monolith',
+      'Mox Diamond',
+      'Cyclonic Rift',
+    ]);
+    const b3 = new BracketGuard(bracketCeilings(3), gcs);
+    // None at Bracket 3, even with Game Changer room left.
+    expect(b3.exceedsCeiling('Mana Vault')).toBe(true);
+    expect(b3.exceedsCeiling('Cyclonic Rift')).toBe(false);
+    expect(b3.category('Mana Vault')).toBe('fastManaGameChangers');
+
+    const b4 = new BracketGuard(bracketCeilings(4), gcs);
+    for (const n of ['Mana Vault', 'Ancient Tomb', 'Grim Monolith']) b4.record(n);
+    // A fourth fast mana one would floor the deck at 5.
+    expect(b4.exceedsCeiling('Mox Diamond')).toBe(true);
+    // The three also count as Game Changers: three more fit under six.
+    expect(b4.exceedsCeiling('Cyclonic Rift')).toBe(false);
+    expect(b4.categories('Mana Vault')).toEqual(['fastManaGameChangers', 'gameChangers']);
+  });
+
+  it('blocks a seventh Game Changer at bracket 4', () => {
+    const names = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+    const guard = new BracketGuard(bracketCeilings(4), new Set(names));
+    for (const n of names.slice(0, 6)) guard.record(n);
+    expect(guard.exceedsCeiling('G')).toBe(true);
+  });
+
   it('blocks a game changer only once the bracket-3 ceiling (3) is reached', () => {
     const guard = new BracketGuard(bracketCeilings(3), new Set(['A', 'B', 'C', 'D']));
     expect(guard.exceedsCeiling('A')).toBe(false); // 0 < 3

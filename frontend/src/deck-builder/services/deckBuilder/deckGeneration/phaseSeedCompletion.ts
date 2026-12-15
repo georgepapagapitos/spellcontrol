@@ -224,6 +224,7 @@ type RateSource = 'page' | 'pick' | 'blend';
 
 const CEILING_WORD: Record<keyof BracketCeilings, string> = {
   gameChangers: 'Game Changers',
+  fastManaGameChangers: 'fast mana Game Changers',
   massLandDenial: 'mass land denial cards',
   extraTurns: 'extra turn cards',
   stax: 'stax pieces',

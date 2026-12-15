@@ -146,8 +146,9 @@ describe('buildBracketPoolFallbackNote', () => {
       'Die Roll'
     );
     expect(note).toContain('Mr. House, President and CEO + Die Roll');
-    expect(note).toContain('bracket-5 (cEDH)');
-    expect(note).toMatch(/Built from .*bracket-5 \(cEDH\).* instead/);
+    // E1153: the December 2026 tier names (5 is Unlimited, no longer cEDH).
+    expect(note).toContain('bracket-5 (Unlimited)');
+    expect(note).toMatch(/Built from .*bracket-5 \(Unlimited\).* instead/);
     expect(note).toContain('card permissions');
   });
 
@@ -160,7 +161,7 @@ describe('buildBracketPoolFallbackNote', () => {
       'Die Roll'
     );
     expect(note).toContain('Built from the main Die Roll page instead');
-    expect(note).toContain('keeping bracket-5 (cEDH) card permissions');
+    expect(note).toContain('keeping bracket-5 (Unlimited) card permissions');
   });
 
   it('has no theme phrase when no theme was selected', () => {

@@ -83,6 +83,7 @@ import { computeEffectiveNonBasicLandCount } from './targetCounts';
 import { BudgetTracker } from './budgetTracker';
 import { reserveLandBudget } from './landBudgetReserve';
 import { BracketGuard, bracketCeilings, ceilingsAreOpen } from './bracketGuard';
+import { isPermanentFastManaGameChanger } from './bracketEstimator';
 import {
   mergeWithAllNonLand,
   isHighSynergyCard,
@@ -672,24 +673,16 @@ export function buildBracketPriceDisclosureNote(params: {
   return `Bracket ${targetBracket} limits power, not price. The deck totals ${sym}${finalTotal.toFixed(2)}. Set a budget to cap cost.`;
 }
 
-/**
- * Settings-conflict disclosure: bracketGuard.ts's own ceiling table caps Game
- * Changers at 0 for bracket <=2, 3 for bracket 3, and Infinity (no cap at all)
- * for bracket 4 or 5 — so a bracket-4/5 ask implies the deck can use as many
- * Game Changers as it wants. A finite `gameChangerLimit` (including 'none')
- * still silently caps the deck below that allowance. Same "settings vs
- * outcome" shape as buildBracketPriceDisclosureNote (pure, no dependency on
- * final deck state). Undefined off bracket 4/5, or when the limit is already
- * unlimited.
- */
+/** A `gameChangerLimit` under bracket 4/5's Game Changer ceiling silently caps the deck. */
 export function buildGameChangerBracketConflictNote(
   targetBracket: TargetBracket | undefined,
   maxGameChangers: number
 ): string | undefined {
   if (targetBracket !== 4 && targetBracket !== 5) return undefined;
-  if (maxGameChangers === Infinity) return undefined;
+  const allowance = bracketCeilings(targetBracket).gameChangers;
+  if (maxGameChangers >= allowance) return undefined;
   const limitText = maxGameChangers === 0 ? 'zero' : `${maxGameChangers}`;
-  return `Bracket ${targetBracket} allows unlimited Game Changers, but your Game Changer limit caps this deck at ${limitText}. Raise it under Customize.`;
+  return `Bracket ${targetBracket} allows ${allowance === Infinity ? 'unlimited' : `up to ${allowance}`} Game Changers, but your Game Changer limit caps this deck at ${limitText}. Raise it under Customize.`;
 }
 
 /**
@@ -1397,6 +1390,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     // below runs over every category, so it can't tell "is the limit already
     // met" while we're still seating must-includes.
     let seatedGameChangerCount = 0;
+    let seatedFastManaGameChangers = 0;
 
     for (const name of mustIncludeNames) {
       const card = mustIncludeMap.get(name) ?? mustIncludeByNormalized.get(normalizeName(name));
@@ -1481,8 +1475,11 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       const isGameChanger = state.gameChangerNames.has(card.name);
       const overGameChangerLimit = isGameChanger && seatedGameChangerCount >= maxGameChangers;
       const overMaxPrice = exceedsMaxPrice(card, maxCardPrice, currency);
+      const isFastManaGc = isGameChanger && isPermanentFastManaGameChanger(card.name);
+      const ceil = bracketCeilings(targetBracket);
       const overCeiling =
-        isGameChanger && seatedGameChangerCount >= bracketCeilings(targetBracket).gameChangers;
+        (isGameChanger && seatedGameChangerCount >= ceil.gameChangers) ||
+        (isFastManaGc && seatedFastManaGameChangers >= ceil.fastManaGameChangers);
       const cap = overGameChangerLimit ? 'GC limit' : overCeiling ? 'GC ceiling' : 'max price';
       if (!isUserSource && (overGameChangerLimit || overCeiling || overMaxPrice)) {
         logger.debug(`[DeckGen] Must-include combo card "${name}" skipped (over the ${cap})`);
@@ -1493,6 +1490,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
       if (isGameChanger) {
         if (overGameChangerLimit) overrideReasons.push('kept despite your Game Changer limit');
         seatedGameChangerCount++;
+        if (isFastManaGc) seatedFastManaGameChangers++;
       }
       if (overMaxPrice) {
         overrideReasons.push('kept despite your max card price');

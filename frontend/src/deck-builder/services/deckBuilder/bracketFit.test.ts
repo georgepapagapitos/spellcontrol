@@ -230,7 +230,8 @@ describe('buildBracketFitPlan — aligned', () => {
     expect(plan.targetBracket).toBe(1);
     expect(plan.moves).toEqual([]);
     expect(plan.summary).toContain('Exhibition');
-    expect(plan.note).toContain('Core');
+    // E1153: Bracket 2 lost the name Core; the note says what the floor is.
+    expect(plan.note).toContain('lowest the estimate reads');
   });
 
   it('an Exhibition (1) target on a powered deck gives cuts toward the Core floor', () => {
@@ -298,17 +299,62 @@ describe('downshift — game changers', () => {
     expect(gcCuts).toHaveLength(2);
     expect(plan.achievable).toBe(true);
   });
+
+  // E1153: Bracket 4 allows up to six Game Changers (was unlimited); a seventh
+  // floors the deck at 5.
+  it('B4 target, 8 GCs → cuts 2 down to six', () => {
+    const gcs = ['GC1', 'GC2', 'GC3', 'GC4', 'GC5', 'GC6', 'GC7', 'GC8'];
+    const input = makeInput({
+      allCardNames: [...gcs, 'Filler'],
+      gameChangerNames: new Set(gcs),
+      cardInclusionMap: Object.fromEntries(gcs.map((n, i) => [n, (i + 1) * 10])),
+    });
+    expect(input.estimation.bracket).toBe(5);
+    const plan = computeDownshiftPlan(input, 4);
+    expect(plan.moves.filter((m) => m.signal === 'game-changer').map((m) => m.name)).toEqual([
+      'GC1',
+      'GC2',
+    ]);
+    expect(plan.achievable).toBe(true);
+  });
+
+  // E1153: a fast mana Game Changer floors at 4, so Bracket 3 cuts it first,
+  // even with Game Changer room left; Bracket 4 keeps three.
+  it('B3 target cuts every fast mana Game Changer, B4 keeps three', () => {
+    const fast = ['Mana Vault', 'Ancient Tomb', 'Grim Monolith', 'Mox Diamond'];
+    const input = makeInput({
+      allCardNames: [...fast, 'Filler'],
+      gameChangerNames: new Set(fast),
+      cardInclusionMap: {
+        'Mana Vault': 40,
+        'Ancient Tomb': 30,
+        'Grim Monolith': 20,
+        'Mox Diamond': 10,
+      },
+    });
+    expect(input.estimation.bracket).toBe(5);
+    const b4 = computeDownshiftPlan(input, 4);
+    expect(b4.moves.map((m) => [m.signal, m.name])).toEqual([
+      ['fast-mana-game-changer', 'Mox Diamond'],
+    ]);
+    expect(b4.moves[0].reason).toBe('Bracket 4 allows at most 3 fast mana Game Changers.');
+    const b3 = computeDownshiftPlan(input, 3);
+    expect(b3.moves.filter((m) => m.signal === 'fast-mana-game-changer')).toHaveLength(4);
+    expect(b3.achievable).toBe(true);
+  });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Downshift — Mass land denial
 // ─────────────────────────────────────────────────────────────────────────────
 
+// E1153: mass land denial floors at 5 (was 4), so Brackets 1 to 4 cut it and
+// only a target of 5 keeps it.
 describe('downshift — mass land denial', () => {
-  it('target <= 3 cuts the MLD card and the verify loop drops the bracket', () => {
+  it('target <= 4 cuts the MLD card and the verify loop drops the bracket', () => {
     MLD.add('Armageddon');
     const input = makeInput({ allCardNames: ['Armageddon', 'Forest', 'Plains'] });
-    expect(input.estimation.bracket).toBe(4); // MLD floors at 4
+    expect(input.estimation.bracket).toBe(5); // MLD floors at 5
     const plan = computeDownshiftPlan(input, 2);
     const mldCut = plan.moves.find((m) => m.signal === 'mass-land-denial');
     expect(mldCut).toBeDefined();
@@ -318,12 +364,18 @@ describe('downshift — mass land denial', () => {
     expect(plan.achievable).toBe(true);
   });
 
-  it('target == 4 requires no MLD cut (floor == target)', () => {
+  it('target == 4 cuts it too: Bracket 4 has no mass land denial', () => {
     MLD.add('Armageddon');
     const input = makeInput({ allCardNames: ['Armageddon', 'Forest'] });
     const plan = computeDownshiftPlan(input, 4);
-    expect(plan.moves).toHaveLength(0);
+    expect(plan.moves.map((m) => [m.signal, m.name])).toEqual([['mass-land-denial', 'Armageddon']]);
     expect(plan.achievable).toBe(true);
+  });
+
+  it('target == 5 requires no MLD cut (floor == target)', () => {
+    MLD.add('Armageddon');
+    const input = makeInput({ allCardNames: ['Armageddon', 'Forest'] });
+    expect(computeDownshiftPlan(input, 5).moves).toHaveLength(0);
   });
 });
 
@@ -380,7 +432,8 @@ describe('downshift — combos', () => {
       detectedCombos: combos,
       cardInclusionMap: { ComboA: 80, ComboB: 10 },
     });
-    expect(input.estimation.bracket).toBe(3); // 1 early combo → floor 3
+    // E1153: any counted two-card combo floors at 4 (was 3).
+    expect(input.estimation.bracket).toBe(4);
     const plan = computeDownshiftPlan(input, 2);
     const comboCut = plan.moves.find((m) => m.signal === 'combo');
     expect(comboCut).toBeDefined();
@@ -424,13 +477,32 @@ describe('downshift — combos', () => {
     expect(plan.achievable).toBe(true);
   });
 
-  it('target == 3, only late combo → no combo cut required', () => {
+  // E1153: Bracket 3 allows no two-card combo at all, so a late one is cut
+  // now; a lone three-card line sets no floor and stays.
+  it('target == 3, a late two-card combo → cut, since Bracket 3 allows none', () => {
     const combos = [combo('late', 3, ['ComboA', 'ComboB'])];
     const input = makeInput({
       allCardNames: ['ComboA', 'ComboB', 'Forest'],
       detectedCombos: combos,
+      cardInclusionMap: { ComboA: 80, ComboB: 10 },
     });
-    expect(input.estimation.bracket).toBe(3); // late combo floors at 3
+    expect(input.estimation.bracket).toBe(4);
+    const plan = computeDownshiftPlan(input, 3);
+    const comboCut = plan.moves.find((m) => m.signal === 'combo');
+    expect(comboCut?.name).toBe('ComboB');
+    expect(comboCut?.reason).toBe(
+      'Bracket 3 allows no two-card combos, and no three-card lines that come together early.'
+    );
+    expect(plan.achievable).toBe(true);
+  });
+
+  it('target == 3, a lone three-card combo → no combo cut required', () => {
+    const combos = [{ ...combo('three', 3, ['ComboA', 'ComboB', 'ComboC']), cardCount: 3 }];
+    const input = makeInput({
+      allCardNames: ['ComboA', 'ComboB', 'ComboC', 'Forest'],
+      detectedCombos: combos,
+    });
+    expect(input.estimation.bracket).toBe(2);
     const plan = computeDownshiftPlan(input, 3);
     expect(plan.moves.filter((m) => m.signal === 'combo')).toHaveLength(0);
     expect(plan.achievable).toBe(true);
@@ -532,31 +604,39 @@ describe('downshift — combos', () => {
 // Downshift — Extra turns
 // ─────────────────────────────────────────────────────────────────────────────
 
+// E1153: two or more extra-turn cards floor at 4 (was three at 3), so a
+// target of 3 or lower keeps one.
 describe('downshift — extra turns', () => {
-  it('target == 1, 3 extra turns → cut 1 to drop below threshold', () => {
+  it('target == 1, 3 extra turns → cut 2 to keep one', () => {
     const et = ['Time Warp', 'Temporal Manipulation', 'Capture of Jingzhou'];
     et.forEach((n) => EXTRA_TURNS.add(n));
     const input = makeInput({
       allCardNames: [...et, 'Forest'],
       cardInclusionMap: { 'Time Warp': 1, 'Temporal Manipulation': 2, 'Capture of Jingzhou': 3 },
     });
-    expect(input.estimation.bracket).toBe(3); // 3 ET → B3 floor (sub-theme, not chaining)
+    expect(input.estimation.bracket).toBe(4); // 2+ ET → B4 floor
     const plan = computeDownshiftPlan(input, 1);
     const etCuts = plan.moves.filter((m) => m.signal === 'extra-turn');
-    // The queue still cuts exactly 1 extra turn (to drop below the 3-spell threshold),
-    // but Exhibition (1) is unreachable — the deck floors at Core (2).
-    expect(etCuts).toHaveLength(1);
+    // Lowest inclusion first, down to one card, but Exhibition (1) is
+    // unreachable — the deck floors at Bracket 2.
+    expect(etCuts.map((m) => m.name)).toEqual(['Time Warp', 'Temporal Manipulation']);
     expect(plan.achievable).toBe(false);
   });
 
-  it('target == 3, 3 extra turns → no cut needed (floor == target)', () => {
+  it('target == 3, 3 extra turns → cut 2 to keep one', () => {
     const et = ['Time Warp', 'Temporal Manipulation', 'Capture of Jingzhou'];
     et.forEach((n) => EXTRA_TURNS.add(n));
     const input = makeInput({ allCardNames: [...et, 'Forest'] });
-    // 3 ET floors at B3, so targeting B3 requires no cuts.
     const plan = computeDownshiftPlan(input, 3);
-    expect(plan.moves).toHaveLength(0);
+    expect(plan.moves.filter((m) => m.signal === 'extra-turn')).toHaveLength(2);
     expect(plan.achievable).toBe(true);
+  });
+
+  it('target == 4, 3 extra turns → no cut needed (floor == target)', () => {
+    const et = ['Time Warp', 'Temporal Manipulation', 'Capture of Jingzhou'];
+    et.forEach((n) => EXTRA_TURNS.add(n));
+    const input = makeInput({ allCardNames: [...et, 'Forest'] });
+    expect(computeDownshiftPlan(input, 4).moves).toHaveLength(0);
   });
 
   it('target == 2, 3 extra turns → requires cuts (floor is B4, must cut to B3 then soft-promote down)', () => {
@@ -1245,10 +1325,11 @@ describe('upshift — bounded suggestion count', () => {
 // B4 == B5 ceiling
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('B4 == B5 ceiling', () => {
+describe('Bracket 5 build ceiling', () => {
   it('target 5, detected 4 → too-weak with ceiling note, combos only', () => {
-    // Build a deck estimated at 4 (MLD).
-    MLD.add('Armageddon');
+    // Build a deck estimated at 4. E1153: mass land denial floors at 5 now,
+    // so the fixture's floor is two extra-turn cards.
+    ['Time Warp', 'Temporal Manipulation'].forEach((n) => EXTRA_TURNS.add(n));
     const oneAway: ComboMatch = {
       combo: {
         id: 'x',
@@ -1270,7 +1351,7 @@ describe('B4 == B5 ceiling', () => {
     };
     const pool = makePool([poolCard({ name: 'GC X', inclusion: 99, isGameChanger: true })]);
     const input = makeInput({
-      allCardNames: ['Armageddon', 'Have', 'Forest'],
+      allCardNames: ['Time Warp', 'Temporal Manipulation', 'Have', 'Forest'],
       targetPool: pool,
       oneAwayCombos: [oneAway],
     });

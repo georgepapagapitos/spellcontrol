@@ -777,7 +777,8 @@ describe('whyFactors wiring — every lane adapter carries a structured breakdow
       reason: 'MLD',
       signal: 'mass-land-denial',
     });
-    expect((cut.whyFactors ?? []).some((f) => /Bracket 4\+/.test(f.text))).toBe(true);
+    // E1153: mass land denial is Bracket 5 only under the December 2026 update.
+    expect((cut.whyFactors ?? []).some((f) => /only at Bracket 5/.test(f.text))).toBe(true);
     const swap = fromBracketFitMove(
       {
         type: 'swap',

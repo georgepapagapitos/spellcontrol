@@ -852,8 +852,9 @@ describe('comboIntegrityAuditPhase: the target bracket', () => {
           expect(result.completed ?? []).toEqual([]);
           expect(result.heldForBracket ?? []).toEqual([]);
         }
-    // Bracket 3 keeps its rules at Normal.
-    expect(enablerSetup(3, 'S', false, 1).result.completed).toEqual(['Enabler']);
+    // Bracket 3 keeps its rules at Normal. E1153: those rules take no counted
+    // two-card combo, so the line that completes here is a three-card one.
+    expect(enablerSetup(3, 'S', true, 1).result.completed).toEqual(['Enabler']);
   });
 
   it('at Bracket 2 completes Exhibition loops, which add no floor', () => {
@@ -862,15 +863,23 @@ describe('comboIntegrityAuditPhase: the target bracket', () => {
     expect(result.heldForBracket).toEqual([]);
   });
 
-  it('at Bracket 2 holds an enabler whose two three-card combos would floor the deck at 3 together', () => {
+  // E1153: two three-card lines floor at 3 only when they are independent.
+  // These two both run through the Enabler, so they count as one line, which
+  // sets no floor, and Bracket 2 tolerates it (was held: they floored at 3).
+  it('at Bracket 2 completes an enabler whose two three-card combos share it, one line', () => {
     const { result } = enablerSetup(2, 'S', true);
-    expect(result.completed).toEqual([]);
-    expect(result.heldForBracket).toEqual(['c1', 'c2']);
+    expect(result.completed).toEqual(['Enabler']);
+    expect(result.heldForBracket).toEqual([]);
     expect(enablerSetup('all', 'S', true).result.completed).toEqual(['Enabler']);
   });
 
-  it('at Bracket 3 completes a Spicy combo, never a Ruthless or untagged two-card one', () => {
-    expect(enablerSetup(3, 'S').result.completed).toEqual(['Enabler']);
+  // E1153: Brackets 1 to 3 allow no two-card combo, whatever Spellbook's tag,
+  // except a loop it rates Exhibition or Core (which sets no floor).
+  it('at Bracket 3 completes a three-card line and an Exhibition loop, never a counted two-card one', () => {
+    expect(enablerSetup(3, 'S', true).result.completed).toEqual(['Enabler']);
+    expect(enablerSetup(3, 'E').result.completed).toEqual(['Enabler']);
+    expect(enablerSetup(3, 'S').result.completed).toEqual([]);
+    expect(enablerSetup(3, 'S').result.heldForBracket).toEqual(['c1', 'c2']);
     expect(enablerSetup(3, 'R').result.completed).toEqual([]);
     expect(enablerSetup(3, null).result.completed).toEqual([]);
   });
