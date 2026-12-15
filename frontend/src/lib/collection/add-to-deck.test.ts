@@ -173,6 +173,64 @@ describe('planAddToDeck', () => {
     expect(ids(p.bind)).toEqual(['c']);
   });
 
+  it('counts the mainboard and sideboard against one copy limit, as the validator does', () => {
+    const bolts = [1, 2, 3].map((i) => copy({ copyId: `b${i}`, name: 'Lightning Bolt' }));
+    const target = deck('target', {
+      format: 'modern',
+      main: [
+        ['Lightning Bolt', null],
+        ['Lightning Bolt', null],
+      ],
+      sideboard: [{ slotId: 'sb-0', card: sf('Lightning Bolt'), allocatedCopyId: null }],
+    });
+    const p = plan(bolts, target, [], { zone: 'sideboard' });
+    expect(ids(p.bind)).toEqual(['b1']);
+    expect(p.skipped.map((s) => s.reason)).toEqual(['limit', 'limit']);
+  });
+
+  it('says a second printing in the same add lost the singleton place to the first', () => {
+    const a = copy({ copyId: 'a', name: 'Sol Ring', setCode: 'c21' });
+    const b = copy({ copyId: 'b', name: 'Sol Ring', setCode: 'cmr' });
+    const p = plan([a, b], deck('target'));
+    expect(ids(p.bind)).toEqual(['a']);
+    expect(p.skipped).toEqual([{ copy: b, reason: 'twin' }]);
+  });
+
+  it('moves the copy the player pointed at, not a cheaper held twin', () => {
+    const cheap = copy({ copyId: 'cheap', name: 'Sol Ring', purchasePrice: 1 });
+    const pointed = copy({ copyId: 'pointed', name: 'Sol Ring', purchasePrice: 9 });
+    const donor = deck('donor', {
+      main: [
+        ['Sol Ring', 'cheap'],
+        ['Sol Ring', 'pointed'],
+      ],
+    });
+    const p = plan([cheap, pointed], deck('target', { format: 'modern' }), [donor], {
+      quantity: 1,
+      preferredCopyId: 'pointed',
+    });
+    expect(p.pull.map((x) => x.copy.copyId)).toEqual(['pointed']);
+  });
+
+  it('never lets a free proxy stand in for the real copy the player pointed at', () => {
+    const real = copy({ copyId: 'real', name: 'Sol Ring' });
+    const proxy = copy({ copyId: 'proxy', name: 'Sol Ring', proxy: true });
+    const donor = deck('donor', { main: [['Sol Ring', 'real']] });
+    const p = plan([real, proxy], deck('target'), [donor], {
+      quantity: 1,
+      preferredCopyId: 'real',
+    });
+    expect(p.bind).toEqual([]);
+    expect(p.pull.map((x) => x.copy.copyId)).toEqual(['real']);
+  });
+
+  it('with no copy pointed at (a grouped row), binds a free real copy before a proxy', () => {
+    const proxy = copy({ copyId: 'proxy', name: 'Sol Ring', proxy: true, purchasePrice: 0 });
+    const real = copy({ copyId: 'real', name: 'Sol Ring', purchasePrice: 5 });
+    const p = plan([proxy, real], deck('target'), [], { quantity: 1 });
+    expect(ids(p.bind)).toEqual(['real']);
+  });
+
   it('takes only the requested count from a stacked row', () => {
     const cs = [1, 2, 3].map((i) => copy({ copyId: `c${i}`, name: 'Island' }));
     const p = plan(cs, deck('target'), [], { quantity: 2 });

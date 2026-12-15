@@ -1,9 +1,10 @@
-import { useDecksStore, withAllocationHealDeferred, type Deck } from '@/store/decks';
-import { useCubeStore, type SavedCube } from '@/store/cube';
+import { useDecksStore, withAllocationHealDeferred, type Deck, type DeckCard } from '@/store/decks';
+import { DECK_SLOT_ZONES } from '@/store/deck-zones';
+import { useCubeStore } from '@/store/cube';
 import type { ScryfallCard } from '@/deck-builder/types';
 import { getCardsByIds, getOwnedPrinting } from '@/deck-builder/services/scryfall/client';
 import type { EnrichedCard } from '@/types/index';
-import type { StealableCopy } from './allocations';
+import { buildAllocationMap, type StealableCopy } from './allocations';
 import type { AddToDeckZone } from './add-to-deck';
 
 /**
@@ -27,32 +28,140 @@ export async function resolveCopyPrintings(
   return found;
 }
 
-/** Leave the donor's slot or seat listed without the copy, as the editor's
- *  "leave a gap" does: the deck still wants the card, it just no longer holds
- *  this one. A cube pick is released by copy. */
-function leaveGap(donor: StealableCopy): void {
-  const decks = useDecksStore.getState();
+/** Where a pulled copy sat, recorded at the move so Undo can put back just
+ *  that one binding (never a whole-row snapshot: under last-write-wins sync a
+ *  snapshot would wipe any edit made to the donor in the meantime). */
+type PulledFrom =
+  | { kind: 'slot'; deckId: string; slotId: string; copyId: string }
+  | { kind: 'commander' | 'partner'; deckId: string; cardName: string; copyId: string }
+  | {
+      kind: 'cube';
+      cubeId: string;
+      slotId: string;
+      printingFinishKey: string | null;
+      copyId: string;
+    };
+
+function recordDonor(donor: StealableCopy): PulledFrom | null {
   switch (donor.donorZone) {
-    case 'cube':
-      useCubeStore.getState().releaseCubePick(donor.donorId, donor.copyId);
-      return;
+    case 'cube': {
+      const cube = useCubeStore.getState().saved.find((c) => c.id === donor.donorId);
+      const pick = cube?.picks.find((p) => p.allocatedCopyId === donor.copyId);
+      return pick
+        ? {
+            kind: 'cube',
+            cubeId: donor.donorId,
+            slotId: pick.slotId,
+            printingFinishKey: pick.printingFinishKey,
+            copyId: donor.copyId,
+          }
+        : null;
+    }
     case 'commander':
-      if (donor.donorCard) decks.setCommander(donor.donorDeckId, donor.donorCard, null);
-      return;
     case 'partner':
-      if (donor.donorCard) decks.setPartnerCommander(donor.donorDeckId, donor.donorCard, null);
-      return;
+      return donor.donorCard
+        ? {
+            kind: donor.donorZone,
+            deckId: donor.donorDeckId,
+            cardName: donor.donorCard.name,
+            copyId: donor.copyId,
+          }
+        : null;
     default:
-      if (donor.donorSlotId) decks.setCardAllocation(donor.donorDeckId, donor.donorSlotId, null);
+      return donor.donorSlotId
+        ? {
+            kind: 'slot',
+            deckId: donor.donorDeckId,
+            slotId: donor.donorSlotId,
+            copyId: donor.copyId,
+          }
+        : null;
   }
+}
+
+/** Slot bindings grouped by deck, so each deck takes one write. */
+function byDeck<T extends { deckId: string }>(items: readonly T[]): Map<string, T[]> {
+  const out = new Map<string, T[]>();
+  for (const it of items) out.set(it.deckId, [...(out.get(it.deckId) ?? []), it]);
+  return out;
+}
+
+/** Leave each donor slot or seat listed without its copy, as the editor's
+ *  "leave a gap" does: the deck still wants the card, it just no longer holds
+ *  this one. Slots go one write per donor deck. */
+function leaveGaps(from: readonly PulledFrom[]): void {
+  const decks = useDecksStore.getState();
+  const slots = from.filter((f): f is Extract<PulledFrom, { kind: 'slot' }> => f.kind === 'slot');
+  for (const [deckId, list] of byDeck(slots)) {
+    decks.setCardAllocations(
+      deckId,
+      list.map((f) => ({ slotId: f.slotId, copyId: null }))
+    );
+  }
+  for (const f of from) {
+    if (f.kind !== 'commander' && f.kind !== 'partner') continue;
+    const deck = useDecksStore.getState().decks.find((d) => d.id === f.deckId);
+    const seat = f.kind === 'commander' ? deck?.commander : deck?.partnerCommander;
+    if (!seat) continue;
+    if (f.kind === 'commander') decks.setCommander(f.deckId, seat, null);
+    else decks.setPartnerCommander(f.deckId, seat, null);
+  }
+}
+
+/** Put each pulled copy back where it was, one binding at a time. A binding
+ *  is skipped when the copy has been claimed since, or its slot, seat or pick
+ *  is gone, holds another copy, or now names another card. */
+function restoreDonors(from: readonly PulledFrom[]): void {
+  const live = useDecksStore.getState().decks;
+  const claimed = buildAllocationMap(live, useCubeStore.getState().saved);
+  const free = from.filter((f) => !claimed.has(f.copyId));
+
+  const slots = free.filter((f): f is Extract<PulledFrom, { kind: 'slot' }> => f.kind === 'slot');
+  for (const [deckId, list] of byDeck(slots)) {
+    const deck = live.find((d) => d.id === deckId);
+    if (!deck) continue;
+    const binds = list.filter((f) => {
+      const slot = findSlot(deck, f.slotId);
+      return !!slot && slot.allocatedCopyId == null && !slot.proxy && !slot.released;
+    });
+    useDecksStore.getState().setCardAllocations(
+      deckId,
+      binds.map((f) => ({ slotId: f.slotId, copyId: f.copyId }))
+    );
+  }
+  for (const f of free) {
+    if (f.kind === 'cube') {
+      useCubeStore.getState().claimCubePick(f.cubeId, f.slotId, f.copyId, f.printingFinishKey);
+      continue;
+    }
+    if (f.kind !== 'commander' && f.kind !== 'partner') continue;
+    const deck = live.find((d) => d.id === f.deckId);
+    if (!deck) continue;
+    const seat = f.kind === 'commander' ? deck.commander : deck.partnerCommander;
+    const held =
+      f.kind === 'commander' ? deck.commanderAllocatedCopyId : deck.partnerCommanderAllocatedCopyId;
+    if (!seat || seat.name !== f.cardName || held) continue;
+    if (f.kind === 'commander') useDecksStore.getState().setCommander(f.deckId, seat, f.copyId);
+    else useDecksStore.getState().setPartnerCommander(f.deckId, seat, f.copyId);
+  }
+}
+
+function findSlot(deck: Deck, slotId: string): DeckCard | undefined {
+  for (const zone of DECK_SLOT_ZONES) {
+    const hit = (deck[zone] ?? []).find((c) => c.slotId === slotId);
+    if (hit) return hit;
+  }
+  return undefined;
 }
 
 /**
  * Add the copies to the deck's zone in one write, each slot claiming its own
- * copy, and release every pulled copy from its donor. Returns the Undo:
- * it takes the new slots back out and restores each donor deck and cube as
- * it was. Both directions run as one unit for the double-claim heal, so the
- * moved copy is never stripped mid-move (see withAllocationHealDeferred).
+ * copy, and release every pulled copy from its donor. Returns the Undo, which
+ * is targeted: it takes out only the slots this add created and re-binds
+ * only the slots, seats and picks it emptied, so an edit made to any of
+ * those decks or cubes since (another tab, another device) survives. Both
+ * directions run as one unit for the double-claim heal, so the moved copy is
+ * never stripped mid-move (see withAllocationHealDeferred).
  */
 export function commitAddToDeck({
   deckId,
@@ -65,37 +174,28 @@ export function commitAddToDeck({
   entries: Array<{ card: ScryfallCard; copyId: string }>;
   pulls: readonly StealableCopy[];
 }): () => void {
-  const decksNow = useDecksStore.getState().decks;
-  const donorDecks = [
-    ...new Set(pulls.filter((p) => p.donorKind === 'deck').map((p) => p.donorDeckId)),
-  ]
-    .map((id) => decksNow.find((d) => d.id === id))
-    .filter((d): d is Deck => !!d);
-  const cubesNow = useCubeStore.getState().saved;
-  const donorCubes = [...new Set(pulls.filter((p) => p.donorKind === 'cube').map((p) => p.donorId))]
-    .map((id) => cubesNow.find((c) => c.id === id))
-    .filter((c): c is SavedCube => !!c);
+  const from = pulls.map(recordDonor).filter((f): f is PulledFrom => !!f);
 
   let slotIds: string[] = [];
   withAllocationHealDeferred(() => {
     // A cube and a deck are separate rows with no shared heal, so the cube
     // lets go first: a crash between the writes leaves the copy free, never
     // claimed twice (the same order executeReallocation uses).
-    for (const p of pulls) if (p.donorKind === 'cube') leaveGap(p);
+    for (const p of pulls) {
+      if (p.donorKind === 'cube') useCubeStore.getState().releaseCubePick(p.donorId, p.copyId);
+    }
     slotIds = useDecksStore.getState().bulkAddCards(
       deckId,
       zone,
       entries.map((e) => ({ card: e.card, allocatedCopyId: e.copyId }))
     );
-    for (const p of pulls) if (p.donorKind === 'deck') leaveGap(p);
+    leaveGaps(from);
   });
 
   return () => {
-    const store = useDecksStore.getState();
     withAllocationHealDeferred(() => {
-      store.bulkRemoveCards(deckId, zone, slotIds);
-      for (const d of donorDecks) store.replaceDeck(d.id, d);
+      useDecksStore.getState().bulkRemoveCards(deckId, zone, slotIds);
+      restoreDonors(from);
     });
-    for (const c of donorCubes) useCubeStore.getState().updateSaved(c.id, { picks: c.picks });
   };
 }

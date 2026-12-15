@@ -7,8 +7,8 @@ import 'fake-indexeddb/auto';
  * singleton deck that runs the card already says so, and a bulk add reports
  * what it left out and why.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ScryfallCard } from '@/deck-builder/types';
 import type { EnrichedCard } from '@/types/index';
@@ -25,10 +25,17 @@ vi.mock('@/lib/sync', async (importOriginal) => ({
 // Printings resolve from the fixtures' ids (`sf-<name>`), never the network.
 const sf = (name: string, extra: Partial<ScryfallCard> = {}) =>
   ({ id: `sf-${name}`, name, ...extra }) as ScryfallCard;
+// `scry.down` makes every card lookup fail, for the Retry path.
+const scry = vi.hoisted(() => ({ down: false }));
 vi.mock('@/deck-builder/services/scryfall/client', () => ({
-  getCardsByIds: async (ids: string[]) =>
-    new Map(ids.map((id) => [id, { id, name: id.slice(3) } as ScryfallCard])),
-  getOwnedPrinting: async (id: string, name: string) => ({ id, name }) as ScryfallCard,
+  getCardsByIds: async (ids: string[]) => {
+    if (scry.down) throw new Error('offline');
+    return new Map(ids.map((id) => [id, { id, name: id.slice(3) } as ScryfallCard]));
+  },
+  getOwnedPrinting: async (id: string, name: string) => {
+    if (scry.down) throw new Error('offline');
+    return { id, name } as ScryfallCard;
+  },
 }));
 
 import { AddToDeckSheet } from './AddToDeckSheet';
@@ -104,7 +111,10 @@ function renderSingle(cards: EnrichedCard[], preferredCopyId = cards[0].copyId) 
   );
 }
 
+afterEach(cleanup);
+
 beforeEach(() => {
+  scry.down = false;
   useDecksStore.setState({ decks: [], hydrated: true });
   useCubeStore.setState({ saved: [] });
   useCollectionStore.setState({ cards: [] });
@@ -127,6 +137,24 @@ describe('CardRowMenu', () => {
     expect(
       within(sheet).getByRole('button', { name: 'Add Lightning Bolt to Grixis' })
     ).toBeTruthy();
+  });
+});
+
+describe('CardRowMenu, a grouped row', () => {
+  it('binds the real copy when the stack it shows is represented by a proxy', async () => {
+    const proxy = copy({ copyId: 'proxy', name: 'Lightning Bolt', proxy: true, purchasePrice: 0 });
+    const real = copy({ copyId: 'real', name: 'Lightning Bolt', purchasePrice: 3 });
+    seed([deck('g', 'Grixis')], [proxy, real]);
+    render(
+      <MemoryRouter>
+        <CardRowMenu card={proxy} groupedRow onEditCard={() => {}} />
+      </MemoryRouter>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Card actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Add to deck…' }));
+    fireEvent.click(row('Grixis'));
+    await waitFor(() => expect(deckById('g').cards).toHaveLength(1));
+    expect(deckById('g').cards[0].allocatedCopyId).toBe('real');
   });
 });
 
@@ -158,7 +186,15 @@ describe('AddToDeckSheet, one row', () => {
     seed([deck('g', 'Grixis', { format: 'modern' })], cs);
     renderSingle(cs);
     fireEvent.click(screen.getByRole('radio', { name: 'Sideboard' }));
-    fireEvent.click(screen.getByRole('button', { name: 'More copies' }));
+    const stepper = screen.getByRole('group', { name: 'Copies' });
+    const fewer = within(stepper).getByRole('button', { name: 'Fewer copies' });
+    expect((fewer as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(stepper).getByRole('button', { name: 'More copies' }));
+    fireEvent.click(within(stepper).getByRole('button', { name: 'More copies' }));
+    expect(
+      (within(stepper).getByRole('button', { name: 'More copies' }) as HTMLButtonElement).disabled
+    ).toBe(true);
+    fireEvent.click(fewer);
     expect(screen.getByText('2 of 3')).toBeTruthy();
     fireEvent.click(row('Grixis'));
     await waitFor(() => expect(deckById('g').sideboard).toHaveLength(2));
@@ -203,6 +239,57 @@ describe('AddToDeckSheet, one row', () => {
     act(() => toast()!.onAction!());
     expect(deckById('g').cards).toEqual([]);
     expect(deckById('r').cards[0].allocatedCopyId).toBe('held');
+  });
+
+  it('asks on Retry when the copy became held elsewhere since the first try', async () => {
+    const bolt = copy({ copyId: 'bolt', name: 'Lightning Bolt' });
+    seed([deck('g', 'Grixis')], [bolt]);
+    scry.down = true;
+    renderSingle([bolt]);
+    fireEvent.click(row('Grixis'));
+    await screen.findByRole('button', { name: 'Retry' });
+    // Another device puts the copy in a deck before the player retries.
+    await act(async () =>
+      useDecksStore.setState((s) => ({
+        decks: [...s.decks, deck('r', 'Mono Red', { main: [['Lightning Bolt', 'bolt']] })],
+      }))
+    );
+    scry.down = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Move your Lightning Bolt to Grixis?' })
+    ).toBeTruthy();
+    expect(deckById('g').cards).toEqual([]);
+    expect(deckById('r').cards[0].allocatedCopyId).toBe('bolt');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Cancel' }).at(-1)!);
+  });
+
+  it('asks again on "Move" when another copy became held while the prompt was up', async () => {
+    const a = copy({ copyId: 'a', name: 'Lightning Bolt' });
+    const b = copy({ copyId: 'b', name: 'Lightning Bolt' });
+    seed(
+      [
+        deck('g', 'Grixis', { format: 'modern' }),
+        deck('r', 'Mono Red', { format: 'modern', main: [['Lightning Bolt', 'a']] }),
+      ],
+      [a, b]
+    );
+    renderSingle([a, b], 'a');
+    fireEvent.click(screen.getByRole('button', { name: 'More copies' }));
+    fireEvent.click(row('Grixis'));
+    await screen.findByRole('heading', { name: 'Move your Lightning Bolt to Grixis?' });
+    await act(async () =>
+      useDecksStore.setState((s) => ({
+        decks: [
+          ...s.decks,
+          deck('x', 'Burn', { format: 'modern', main: [['Lightning Bolt', 'b']] }),
+        ],
+      }))
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Move it' }));
+    expect(await screen.findByRole('heading', { name: 'Move 2 copies to Grixis?' })).toBeTruthy();
+    expect(deckById('g').cards).toEqual([]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Cancel' }).at(-1)!);
   });
 
   it('says a singleton deck already runs the card instead of adding a duplicate', async () => {
@@ -252,6 +339,27 @@ describe('AddToDeckSheet, one row', () => {
 });
 
 describe('AddToDeckSheet, a selection', () => {
+  it('tells a second printing apart from a card the deck already ran', async () => {
+    const a = copy({ copyId: 'a', name: 'Sol Ring', setCode: 'c21', scryfallId: 'sf-Sol Ring' });
+    const b = copy({ copyId: 'b', name: 'Sol Ring', setCode: 'cmr', scryfallId: 'sf-Sol Ring' });
+    seed([deck('g', 'Grixis')], [a, b]);
+    render(
+      <MemoryRouter>
+        <AddToDeckSheet mode="bulk" copies={[a, b]} onClose={() => {}} />
+      </MemoryRouter>
+    );
+    const target = screen.getByRole('button', { name: 'Add 2 cards to Grixis' });
+    expect(within(target).getByText('1 duplicate left out')).toBeTruthy();
+    fireEvent.click(target);
+    await waitFor(() => expect(deckById('g').cards).toHaveLength(1));
+    const result = screen.getByRole('dialog', { name: 'Add to deck' });
+    expect(
+      within(result)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent)
+    ).toEqual(['Sol RingAnother printing was added']);
+  });
+
   it('adds every selected copy and lists what it skipped, with the reason', async () => {
     const bolt = copy({ copyId: 'bolt', name: 'Lightning Bolt' });
     const ring = copy({ copyId: 'ring', name: 'Sol Ring' });

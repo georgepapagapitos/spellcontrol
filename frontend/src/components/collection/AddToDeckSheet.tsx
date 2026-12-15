@@ -64,6 +64,7 @@ function destination(deck: Deck, zone: AddToDeckZone): string {
 /** Why a bulk add left a card out, as the result list says it. */
 function skipLabel(reason: AddSkipReason, where?: string): string {
   if (reason === 'in-deck') return 'Already in this deck';
+  if (reason === 'twin') return 'Another printing was added';
   if (reason === 'limit') return 'Over the copy limit';
   return where ? `Kept in ${where}` : 'Kept where it is';
 }
@@ -80,6 +81,7 @@ function rowHints(
   const formatLabel = DECK_FORMAT_CONFIGS[deck.format]?.label ?? deck.format;
   const inDeck = plan.skipped.filter((s) => s.reason === 'in-deck').length;
   const overLimit = plan.skipped.filter((s) => s.reason === 'limit').length;
+  const twins = plan.skipped.filter((s) => s.reason === 'twin').length;
   if (adding.length === 0) {
     const limit = overLimit > 0 && inDeck === 0;
     if (mode === 'bulk')
@@ -97,6 +99,8 @@ function rowHints(
   } else {
     if (inDeck > 0) notes.push({ text: `${inDeck} already here` });
     if (overLimit > 0) notes.push({ text: `${overLimit} over the copy limit` });
+    if (twins > 0)
+      notes.push({ text: `${twins} ${twins === 1 ? 'duplicate' : 'duplicates'} left out` });
     if (illegal > 0) notes.push({ text: `${illegal} not legal in ${formatLabel}`, warn: true });
     if (offColor > 0)
       notes.push({ text: `${offColor} outside the commander's colors`, warn: true });
@@ -183,6 +187,27 @@ export function AddToDeckSheet({
       preferredCopyId,
     });
 
+  // Per-deck plans for the rows. Off the search query on purpose: typing
+  // filters the list and doesn't re-plan every deck.
+  const plans = useMemo(
+    () =>
+      new Map(
+        sorted.map((d) => [
+          d.id,
+          planAddToDeck({
+            copies,
+            deck: d,
+            zone,
+            decks,
+            allocations,
+            quantity: mode === 'single' ? quantity : undefined,
+            preferredCopyId,
+          }),
+        ])
+      ),
+    [sorted, copies, zone, decks, allocations, mode, quantity, preferredCopyId]
+  );
+
   /** The plan against the live stores, not the render's snapshot: a sync
    *  pull may have moved a copy since the list drew. */
   const livePlan = (deck: Deck) => {
@@ -257,11 +282,22 @@ export function AddToDeckSheet({
     void commit(liveDeck, plan, false);
   };
 
+  const liveDeckOf = (deck: Deck) =>
+    useDecksStore.getState().decks.find((d) => d.id === deck.id) ?? null;
+
   const retry = () => {
     if (!error) return;
     const deck = useDecksStore.getState().decks.find((d) => d.id === error.deckId);
     if (!deck) return setError(null);
-    void commit(deck, livePlan(deck), error.skipPulls);
+    const plan = livePlan(deck);
+    // A copy that became held elsewhere since the first try is asked about
+    // again: Retry never moves anything the player hasn't agreed to.
+    if (!error.skipPulls && plan.pull.length > 0) {
+      setError(null);
+      setPrompt({ deck, plan });
+      return;
+    }
+    void commit(deck, plan, error.skipPulls);
   };
 
   const clampQty = (n: number) => Math.max(1, Math.min(total, n));
@@ -294,10 +330,11 @@ export function AddToDeckSheet({
         onChange={setZone}
       />
       {mode === 'single' && showQuantity && total > 1 && (
-        <div className="card-edit-qty-controls add-deck-qty">
+        <div className="card-edit-qty-controls add-deck-qty" role="group" aria-label="Copies">
           <IconButton
             className="card-edit-qty-btn"
             onClick={() => setQuantity((q) => clampQty(q - 1))}
+            disabled={quantity <= 1}
             label="Fewer copies"
             icon={<Minus width={16} height={16} />}
           />
@@ -307,6 +344,7 @@ export function AddToDeckSheet({
           <IconButton
             className="card-edit-qty-btn"
             onClick={() => setQuantity((q) => clampQty(q + 1))}
+            disabled={quantity >= total}
             label="More copies"
             icon={<Plus width={16} height={16} />}
           />
@@ -422,7 +460,7 @@ export function AddToDeckSheet({
         ) : (
           <ul className="card-picker-list move-deck-list" role="list">
             {shown.map((d) => {
-              const plan = planFor(d);
+              const plan = plans.get(d.id) ?? planFor(d);
               const { blocked, notes } = rowHints(plan, d, zone, mode, requested);
               const busy = busyDeckId === d.id;
               const held = mode === 'single' ? heldCount(d, first.name) : 0;
@@ -431,6 +469,12 @@ export function AddToDeckSheet({
               const cardCount = deckCardTotal(d);
               const lead = d.commander?.name ?? DECK_FORMAT_CONFIGS[d.format]?.label ?? null;
               const hintId = `${errorId}-${d.id}`;
+              const heldId = `${hintId}-held`;
+              const showHeld = held > 0 && !blocked && !busy;
+              const describedBy =
+                [blocked || notes.length > 0 ? hintId : null, showHeld ? heldId : null]
+                  .filter(Boolean)
+                  .join(' ') || undefined;
               const what = mode === 'single' ? first.name : `${total} ${cardsWord(total)}`;
               const disabled = !!blocked || (!!busyDeckId && !busy);
               return (
@@ -441,7 +485,7 @@ export function AddToDeckSheet({
                     style={{ ['--deck-color' as string]: d.color }}
                     onClick={() => !disabled && !busy && handlePick(d)}
                     aria-label={`Add ${what} to ${d.name}`}
-                    aria-describedby={blocked || notes.length > 0 ? hintId : undefined}
+                    aria-describedby={describedBy}
                     aria-disabled={disabled || busy || undefined}
                     aria-busy={busy || undefined}
                   >
@@ -483,8 +527,8 @@ export function AddToDeckSheet({
                       <span className="add-deck-row-busy">Adding…</span>
                     ) : (
                       <>
-                        {held > 0 && !blocked && (
-                          <Chip className="move-deck-row-held" tone="info">
+                        {showHeld && (
+                          <Chip id={heldId} className="move-deck-row-held" tone="info">
                             {`Has ${held}`}
                           </Chip>
                         )}
@@ -514,14 +558,20 @@ export function AddToDeckSheet({
           freeCount={prompt.plan.bind.length}
           onCancel={() => setPrompt(null)}
           onSkip={() => {
-            const { deck, plan } = prompt;
+            const deck = liveDeckOf(prompt.deck);
             setPrompt(null);
-            void commit(deck, plan, true);
+            if (deck) void commit(deck, livePlan(deck), true);
           }}
           onMove={() => {
-            const { deck, plan } = prompt;
+            const deck = liveDeckOf(prompt.deck);
             setPrompt(null);
-            void commit(deck, plan, false);
+            if (!deck) return;
+            // Re-plan against the live stores: a copy that became held while
+            // the prompt was up wasn't part of what the player agreed to.
+            const agreed = new Set(prompt.plan.pull.map((p) => p.copy.copyId));
+            const plan = livePlan(deck);
+            if (plan.pull.some((p) => !agreed.has(p.copy.copyId))) setPrompt({ deck, plan });
+            else void commit(deck, plan, false);
           }}
         />
       )}

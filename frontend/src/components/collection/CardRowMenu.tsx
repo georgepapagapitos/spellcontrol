@@ -136,7 +136,9 @@ export function CardRowMenu({
         <AddToDeckSheet
           mode="single"
           copies={deckCopies}
-          preferredCopyId={card.copyId}
+          // A grouped row's card is just one of the stack, maybe a proxy:
+          // pointing at it says nothing, so the usual real-first order picks.
+          preferredCopyId={groupedRow ? undefined : card.copyId}
           showQuantity={groupedRow}
           onClose={() => setDeckCopies(null)}
         />
