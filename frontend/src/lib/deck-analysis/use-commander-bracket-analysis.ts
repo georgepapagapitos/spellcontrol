@@ -208,8 +208,12 @@ function withStallTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
  *        counts however it was seated, the way the deck page counts it.
  *   v25 — "cards to consider" fits the deck's settings (budget, owned-only,
  *        bracket ceilings) before its top-30 cut, not after (E1003).
+ *   v26 — a Partner with card is not a tutor: the tutor tag no longer counts
+ *        the reminder text that fetches its partner, so a saved estimate that
+ *        counted one (bracket tutor signal, Bracket Fit's tutor cuts, premium
+ *        protection) recomputes.
  */
-const ANALYSIS_ENGINE_VERSION = 'v25-gap-fit';
+const ANALYSIS_ENGINE_VERSION = 'v26-partner-not-tutor';
 
 /** Suffix marking a persisted `gradeBracketSignature` as a PARTIAL result
  *  (EDHREC was unreachable). Distinguishes it from a full result computed for

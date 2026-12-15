@@ -11,6 +11,7 @@ import {
   getCardDrawSubtype,
   hasMultipleRoles,
   stampedRole,
+  stampedCardDrawSubtype,
   type RoleKey,
 } from '@/deck-builder/services/tagger/client';
 import type { ScryfallCard } from '@/deck-builder/types';
@@ -126,7 +127,7 @@ export function getRoleBadge(card: RoleCardInput): RoleBadge | null {
       }
     }
     case 'cardDraw': {
-      const sub = card.cardDrawSubtype ?? getCardDrawSubtype(card.name);
+      const sub = stampedCardDrawSubtype(card) ?? getCardDrawSubtype(card.name);
       switch (sub) {
         case 'tutor':
           return badge('tutor');

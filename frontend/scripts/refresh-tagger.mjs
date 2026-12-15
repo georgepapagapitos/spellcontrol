@@ -26,6 +26,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { keptTagNames } from './tagger-tutor-filter.mjs';
 
 // Tag name (as consumed by the app) → Scryfall search query.
 // Mostly the identity mapping onto the otag of the same name; where it isn't,
@@ -137,8 +138,12 @@ async function fetchTagCount(query) {
   return (await res.json()).total_cards ?? 0;
 }
 
-/** Every card name matching a query, following pagination to the last page. */
-async function fetchTagNames(query) {
+/**
+ * Every card name a tag keeps from its query, following pagination to the last
+ * page. The tutor tag drops cards whose only library search is Partner with
+ * reminder text (see tagger-tutor-filter.mjs), read from the same card objects.
+ */
+async function fetchTagNames(tag, query) {
   const names = [];
   let url = searchUrl(query);
   while (url) {
@@ -146,7 +151,7 @@ async function fetchTagNames(query) {
     if (res.status === 404) break; // Scryfall reports "no matches" as a 404
     if (!res.ok) throw new Error(`Scryfall ${res.status}: ${await res.text()}`);
     const page = await res.json();
-    for (const card of page.data) names.push(card.name);
+    names.push(...keptTagNames(tag, page.data));
     url = page.has_more && page.next_page ? page.next_page : null;
   }
   return names;
@@ -164,7 +169,9 @@ async function buildTags(previous) {
   let skipped = 0;
   for (const [tag, query] of Object.entries(TAG_QUERIES)) {
     const cached = previous?.tags?.[tag];
-    if (!force && cached?.length) {
+    // The tutor tag is filtered after the fetch, so its count never matches
+    // Scryfall's total and the shortcut can't apply: always re-fetch it.
+    if (!force && cached?.length && tag !== 'tutor') {
       const count = await fetchTagCount(query);
       if (count === cached.length) {
         tags[tag] = cached;
@@ -173,7 +180,7 @@ async function buildTags(previous) {
       }
       console.log(`[tagger]   ${tag}: ${cached.length} → ${count}, re-fetching`);
     }
-    const names = await fetchTagNames(query);
+    const names = await fetchTagNames(tag, query);
     if (names.length === 0) throw new Error(`tag "${tag}" (${query}) returned no cards`);
     tags[tag] = names;
     fetched++;
