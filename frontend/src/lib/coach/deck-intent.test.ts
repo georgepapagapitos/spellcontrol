@@ -125,7 +125,7 @@ describe('bracket restraint', () => {
   });
 
   it('does not hide fast mana or tutors: Wizards has no rule for either', () => {
-    expect(settingsBreak(gap('Mox Opal'), b2, deck)).toBeNull();
+    expect(settingsBreak(gap('Lotus Petal'), b2, deck)).toBeNull();
     expect(settingsBreak(gap('Sol Ring'), b2, deck)).toBeNull();
   });
 
@@ -148,7 +148,7 @@ describe('bracket restraint', () => {
         combo: {
           cards: [
             { cardName: 'A', oracleId: 'a' },
-            { cardName: 'Mox Opal', oracleId: 'b' },
+            { cardName: 'Lotus Petal', oracleId: 'b' },
             { cardName: 'C', oracleId: 'c' },
           ].slice(0, pieces),
           produces: ['Infinite mana'],
@@ -157,9 +157,9 @@ describe('bracket restraint', () => {
         },
         missingOracleIds: ['b'],
       }) as unknown as ComboMatch;
-    const late = fromComboCompletion(match('S'), 'Mox Opal', 'owned');
-    const early = fromComboCompletion(match('R'), 'Mox Opal', 'owned');
-    const three = fromComboCompletion(match('R', 3), 'Mox Opal', 'owned');
+    const late = fromComboCompletion(match('S'), 'Lotus Petal', 'owned');
+    const early = fromComboCompletion(match('R'), 'Lotus Petal', 'owned');
+    const three = fromComboCompletion(match('R', 3), 'Lotus Petal', 'owned');
     expect([late.comboPieces, late.comboEarly, early.comboEarly]).toEqual([2, false, true]);
     expect(settingsBreak(late, b2, deck)).toBe('over-bracket');
     expect(settingsBreak(early, b2, deck)).toBe('over-bracket');
@@ -196,7 +196,7 @@ describe('a Spike deck: interaction and speed first', () => {
   const rows = [
     add('Harmonize', { role: 'cardDraw', inclusion: 70 }),
     add('Swords to Plowshares', { role: 'removal', inclusion: 40 }),
-    add('Mox Opal', { role: 'ramp', cmc: 1, inclusion: 30 }),
+    add('Lotus Petal', { role: 'ramp', cmc: 1, inclusion: 30 }),
   ];
   const names = (intent?: CoachContext['intent']) =>
     rankCoachMoves(rows, ctx(intent)).map((m) => m.change.name);
@@ -207,7 +207,7 @@ describe('a Spike deck: interaction and speed first', () => {
   });
 
   it('leads with removal and speed, before the better-played draw', () => {
-    expect(names('spike')).toEqual(['Swords to Plowshares', 'Mox Opal', 'Harmonize']);
+    expect(names('spike')).toEqual(['Swords to Plowshares', 'Lotus Petal', 'Harmonize']);
   });
 
   it('sinks a tutor on a casual deck without hiding it', () => {
