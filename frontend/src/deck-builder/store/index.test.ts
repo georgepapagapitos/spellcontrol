@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { useDeckBuilderStore } from './index';
+import { defaultCustomization, SETTING_SCOPE, useDeckBuilderStore, withDefaults } from './index';
+import type { Customization } from '@/deck-builder/types';
 import { useCurrencyStore } from '@/lib/collection/currency';
 import type { ScryfallCard, ThemeResult } from '@/deck-builder/types';
 import { plannedLandCount } from '@/deck-builder/lib/constants/archetypes';
@@ -206,7 +207,7 @@ describe('useDeckBuilderStore — loading / error / reset', () => {
     expect(store().error).toBe('failed');
   });
 
-  it('reset clears commander/deck state but keeps customization', () => {
+  it('reset clears commander/deck state and puts every setting back to its default', () => {
     store().updateCustomization({ landCount: 41 });
     store().setCommander(card({ color_identity: ['R'] }));
     store().setLoading(true, 'busy');
@@ -215,8 +216,7 @@ describe('useDeckBuilderStore — loading / error / reset', () => {
     expect(s.commander).toBeNull();
     expect(s.isLoading).toBe(false);
     expect(s.error).toBeNull();
-    // Customization survives a reset.
-    expect(s.customization.landCount).toBe(41);
+    expect(s.customization.landCount).toBe(defaultCustomization.landCount);
   });
 
   it('reset clears must-include cards so a past build cannot leak into a fresh page', () => {
@@ -228,6 +228,83 @@ describe('useDeckBuilderStore — loading / error / reset', () => {
     store().reset();
     expect(store().customization.mustIncludeCards).toEqual([]);
     expect(store().customization.tempMustIncludeCards).toEqual([]);
+  });
+});
+
+// A Regenerate replays every setting of its source deck, hidden flags included,
+// and "Keep my edits" writes the deck's cuts into tempBannedCards. Leaving it
+// must not shape the next new deck: reset() is what every fresh visit runs.
+describe('useDeckBuilderStore — a fresh visit starts from the defaults', () => {
+  const SCOPES = ['setting', 'preference', 'format', 'oneShot'];
+
+  it('classifies every customization field', () => {
+    for (const key of Object.keys(defaultCustomization)) {
+      expect(SCOPES, `${key} has no scope in SETTING_SCOPE`).toContain(
+        SETTING_SCOPE[key as keyof Customization]
+      );
+    }
+  });
+
+  it('drops a regenerate’s replayed settings, hidden flags included, and keeps the preferences', () => {
+    useCurrencyStore.getState().setCurrency('EUR');
+    store().updateCustomization({
+      targetBracket: 4,
+      deckBudget: 120,
+      brewLevel: 1,
+      collectionMode: true,
+      collectionStrategy: 'full',
+      collectionOwnedPercent: 40,
+      lockedCards: ['Skullclamp'],
+      tempoPacing: 'late-game',
+      generationMode: 'historical',
+      historicalYear: 1997,
+      permanentsOnly: true,
+      balancedRoles: false,
+      priceSanity: false,
+      archetypeBlend: true,
+      wholeDeckSearch: false,
+      discoveryPicks: false,
+      manaPhilosophy: { reliable: 20, greedy: 4, spelllands: 0, budget: 0 },
+      landsExplicit: true,
+      bannedCards: ['Cyclonic Rift'],
+      banLists: [{ id: 'b', name: 'Mine', cards: ['Sol Ring'], isPreset: false, enabled: true }],
+      arenaOnly: true,
+      appliedExcludeLists: [{ id: 'x', name: 'Excl' } as never],
+    });
+    store().reset();
+    const c = store().customization;
+    for (const [key, scope] of Object.entries(SETTING_SCOPE)) {
+      if (scope === 'preference' || key === 'mtgFormat') continue;
+      expect(c[key as keyof Customization], key).toEqual(
+        defaultCustomization[key as keyof Customization]
+      );
+    }
+    expect(c.mtgFormat).toBe('commander');
+    expect(c.currency).toBe('EUR');
+    expect(c.bannedCards).toEqual(['Cyclonic Rift']);
+    expect(c.banLists).toHaveLength(1);
+    expect(c.arenaOnly).toBe(true);
+    expect(c.appliedExcludeLists).toHaveLength(1);
+  });
+
+  it('clears the carried cuts and combo picks on reset, so no card stays banned unseen', () => {
+    store().updateCustomization({ tempBannedCards: ['Sol Ring'], tempMustIncludeCards: ['Bolt'] });
+    store().reset();
+    expect(store().customization.tempBannedCards).toEqual([]);
+    expect(store().customization.tempMustIncludeCards).toEqual([]);
+  });
+
+  it('clears the carried cuts on a commander change', () => {
+    store().updateCustomization({ tempBannedCards: ['Sol Ring'], tempMustIncludeCards: ['Bolt'] });
+    store().setCommander(card({ name: 'Other', color_identity: ['G'] }));
+    expect(store().customization.tempBannedCards).toEqual([]);
+    expect(store().customization.tempMustIncludeCards).toEqual([]);
+  });
+
+  it('withDefaults writes every key, so a patch clears an optional flag', () => {
+    const patch = withDefaults({ ...defaultCustomization, priceSanity: false }, ['setting']);
+    expect(Object.keys(patch).sort()).toEqual(Object.keys(SETTING_SCOPE).sort());
+    expect('priceSanity' in patch && patch.priceSanity).toBeUndefined();
   });
 });
 

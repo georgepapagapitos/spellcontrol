@@ -199,6 +199,24 @@ describe('DeckGeneratePage prefill', () => {
       expect(customization.tempBannedCards).toEqual([]);
     });
 
+    it('goes off and hides on a commander change, which drops the carried cuts', () => {
+      renderWithPrefill({ commander, edits });
+      act(() =>
+        useDeckBuilderStore.getState().setCommander({ ...commander, name: 'Other' } as never)
+      );
+      expect(useDeckBuilderStore.getState().customization.tempBannedCards).toEqual([]);
+      expect(screen.queryByRole('checkbox', { name: /Keep my edits/ })).toBeNull();
+      // Back on the source commander it is offered again, off until turned on.
+      act(() => useDeckBuilderStore.getState().setCommander(commander as never));
+      const box = screen.getByRole('checkbox', { name: /Keep my edits/ }) as HTMLInputElement;
+      expect(box.checked).toBe(false);
+      fireEvent.click(box);
+      expect(useDeckBuilderStore.getState().customization.tempBannedCards).toEqual([
+        'Sol Ring',
+        'Arcane Signet',
+      ]);
+    });
+
     it('shows no control and changes nothing without edits', () => {
       renderWithPrefill({ commander });
       expect(screen.queryByRole('checkbox', { name: /Keep my edits/ })).toBeNull();
@@ -349,5 +367,54 @@ describe('DeckGeneratePage prefill', () => {
       renderWithPrefill({ commander });
       expect(screen.queryByRole('switch', { name: 'Another take' })).toBeNull();
     });
+  });
+});
+
+// The owner's ask: generating again, for the same commander or a new one,
+// starts from fresh settings. A Regenerate replays its source deck's settings
+// (hidden flags included) and bans the deck's cuts; leaving it must leave
+// neither behind for the next New deck.
+describe('DeckGeneratePage — a new build after an abandoned regenerate', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    useDeckBuilderStore.getState().reset();
+  });
+
+  it('starts from the default settings with no hidden bans', () => {
+    useDeckBuilderStore.getState().updateCustomization({ bannedCards: ['Cyclonic Rift'] });
+    const fresh = { ...useDeckBuilderStore.getState().customization };
+    renderWithPrefill({
+      commander,
+      sourceDeckId: 'd1',
+      edits: { added: ['Skullclamp'], cut: ['Sol Ring', 'Arcane Signet'] },
+      customization: {
+        targetBracket: 4,
+        deckBudget: 75,
+        brewLevel: 1,
+        priceSanity: false,
+        archetypeBlend: true,
+        wholeDeckSearch: false,
+        discoveryPicks: false,
+        manaPhilosophy: { reliable: 20, greedy: 4, spelllands: 0, budget: 0 },
+        collectionMode: true,
+        collectionStrategy: 'full',
+        lockedCards: ['Skullclamp'],
+      },
+      targetBracket: 4,
+      landCount: 34,
+    });
+    expect(useDeckBuilderStore.getState().customization.tempBannedCards).toEqual([
+      'Sol Ring',
+      'Arcane Signet',
+    ]);
+    cleanup();
+
+    renderWithPrefill(undefined);
+    const s = useDeckBuilderStore.getState();
+    expect(s.commander).toBeNull();
+    expect(s.customization).toEqual(fresh);
+    expect(s.customization.tempBannedCards).toEqual([]);
+    // The saved excluded cards are the player's standing choice and stay.
+    expect(s.customization.bannedCards).toEqual(['Cyclonic Rift']);
   });
 });

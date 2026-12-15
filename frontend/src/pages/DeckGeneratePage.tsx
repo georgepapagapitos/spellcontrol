@@ -269,8 +269,9 @@ export function DeckGeneratePage() {
   // themes, and EDHREC data.
   useEffect(() => {
     resetDeckBuilder();
-    // reset() keeps customization, so a stale mtgFormat from a previous visit
-    // must be stamped back to match this page's format. The table is Fill's
+    // reset() puts every setting back to its default (only app-wide
+    // preferences survive) and the format to Commander, so this page's format
+    // is stamped back on. The table is Fill's
     // (fillFormatSettings), so Brawl builds the 60-card deck here too; the
     // 99-card formats stamp only mtgFormat, as before.
     const formatSettings = fillFormatSettings(format);
@@ -336,6 +337,17 @@ export function DeckGeneratePage() {
   const sameCommanders =
     commander?.name === prefill?.commander?.name &&
     partnerCommander?.name === prefill?.partnerCommander?.name;
+  // The carried edits were cleared with the commander change (setCommander):
+  // the switch goes off with them, and is hidden until the player is back on
+  // the source deck's commander, where turning it on carries them again.
+  // Only a change away turns it off: the first render runs before the mount
+  // effect seats the source commander.
+  const editsApply = sameCommanders && !!sourceEdits;
+  const editsApplied = useRef(false);
+  useEffect(() => {
+    if (editsApplied.current && !editsApply) setKeepEdits(false);
+    editsApplied.current = editsApply;
+  }, [editsApply]);
   const lastBuild = (sameCommanders && prefill?.lastBuild) || [];
   // The last take at these settings had next to nothing to change: off until a setting changes.
   const takeSpent =
@@ -666,7 +678,7 @@ export function DeckGeneratePage() {
         </section>
       )}
 
-      {sourceEdits && (
+      {editsApply && sourceEdits && (
         <KeepEditsToggle
           edits={sourceEdits}
           checked={keepEdits}
