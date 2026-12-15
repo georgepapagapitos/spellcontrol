@@ -1422,6 +1422,19 @@ heading — put `autoFocus` on the primary action button (mirrors
 `ConfirmDialog.tsx`'s confirm button) rather than assuming the heading gets
 focus for free.
 
+**Focus on open and the phone keyboard (E1162):** every overlay (Modal,
+`useSheetExit` sheets, `dialog: true` popovers) moves focus in through
+`focusInto`. On a fine pointer that is the first focusable control. On a
+coarse pointer it skips text fields and lands on the first other control,
+else the panel, so the keyboard never opens because a search box happened to
+come first in the DOM. A field that should take focus opts in with
+`autoFocus={useFocusOnOpen('type' | 'browse')}` (STYLE_GUIDE § Interactive
+semantics, "Focus on open"); its focus lands first and `focusInto` leaves it.
+Focus returns to the opener on close either way. A sheet-style Modal
+(`.modal-backdrop--sheet`, the add-cards backdrop) pads its bottom by
+`--keyboard-inset` so it docks above the iOS keyboard the way `<Sheet>` does
+with `bottom: var(--keyboard-inset)`.
+
 **Conflict severity tiers (E174):** the sync layer has two distinct
 sync-conflict events, and they deliberately get different treatment because
 they're different severities, not the same event from two call sites:

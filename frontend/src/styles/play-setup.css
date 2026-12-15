@@ -464,13 +464,6 @@
   gap: var(--space-1);
 }
 
-.play-setup-seat-deck select {
-  min-width: 0;
-  max-width: 12rem;
-  font-size: var(--text-sm) !important;
-  padding: var(--space-1) var(--space-2) !important;
-}
-
 .play-setup-seat-deck-add {
   background: transparent;
   border: 1px dashed var(--border-strong);

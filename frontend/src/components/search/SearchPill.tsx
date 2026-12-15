@@ -1,6 +1,13 @@
 import { Search, X } from 'lucide-react';
-import { forwardRef, useId, type InputHTMLAttributes, type ReactNode } from 'react';
+import {
+  forwardRef,
+  useId,
+  type InputHTMLAttributes,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import { IconButton } from '@/components/shared/Button';
+import { isCoarsePointer } from '@/lib/overlays/focus-intent';
 
 interface Props {
   value: string;
@@ -21,21 +28,24 @@ interface Props {
   hideClear?: boolean;
   /** Optional id for the input — used by keyboard-shortcut handlers to focus it. */
   inputId?: string;
-  /** Focus the input on mount. Callers should gate this on a fine pointer so
-   * the soft keyboard doesn't pop up on touch. */
+  /** Focus the input on mount. Pass `useFocusOnOpen('type' | 'browse')`, so a
+   * phone's keyboard opens only where typing is why the surface opened
+   * (STYLE_GUIDE § Interactive semantics). `inputProps.autoFocus` works too. */
   autoFocus?: boolean;
   /**
-   * 'search' (default) renders <input type="search">. Use 'text' for the few
-   * spots that must avoid the native search control — e.g. the Android WebView
-   * paints type=search with an opaque light background that ignores a dark
-   * theme, and combobox inputs that don't want the browser's clear affordance.
+   * 'text' (default) or 'search'. Text is the default because the Android
+   * WebView painted type=search with an opaque light background that ignored
+   * a dark theme, and the pill draws its own Clear button in place of the
+   * browser's.
    */
   inputType?: 'search' | 'text';
   /**
    * Escape hatch for the native / ARIA attributes the async search-and-pick
    * callers need on the underlying input — combobox `role` + `aria-*`,
-   * `inputMode`, `enterKeyHint`, `autoCapitalize`, `onKeyDown`, etc. Spread
-   * first so the controlled props below (value/onChange/type/…) always win.
+   * `inputMode`, `enterKeyHint`, `autoCapitalize`, `onKeyDown`, etc. They
+   * override the phone-keyboard defaults (a Search key, no autocorrect, no
+   * autocapitalize, no spellcheck: card names are proper nouns), and the
+   * controlled props below (value/onChange/type/…) always win over them.
    */
   inputProps?: InputHTMLAttributes<HTMLInputElement>;
 }
@@ -76,13 +86,33 @@ export const SearchPill = forwardRef<HTMLInputElement, Props>(function SearchPil
   // their own.
   const fallbackId = useId();
   const id = inputId ?? fallbackId;
+  const hostKeyDown = inputProps?.onKeyDown;
+  // Return on a phone closes the keyboard, so the results it was covering
+  // show. A host that claims Enter (a results list with an active row)
+  // prevents default and keeps the field focused. The blur waits a task so a
+  // pill inside a <form> still submits first.
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    hostKeyDown?.(e);
+    if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.defaultPrevented) return;
+    if (!isCoarsePointer()) return;
+    const input = e.currentTarget;
+    setTimeout(() => {
+      if (document.activeElement === input) input.blur();
+    }, 0);
+  };
   return (
     <div className={`search-pill${className ? ` ${className}` : ''}`}>
       <label className="search-pill-icon-label" htmlFor={id}>
         <Search className="search-pill-icon" width={16} height={16} strokeWidth={2} aria-hidden />
       </label>
       <input
+        enterKeyHint="search"
+        autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="none"
+        spellCheck={false}
         {...inputProps}
+        onKeyDown={onKeyDown}
         ref={ref}
         id={id}
         type={inputType}
@@ -90,7 +120,7 @@ export const SearchPill = forwardRef<HTMLInputElement, Props>(function SearchPil
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         aria-label={ariaLabel ?? placeholder}
-        autoFocus={autoFocus}
+        autoFocus={autoFocus ?? inputProps?.autoFocus}
       />
       {!hideClear && value && (
         <IconButton

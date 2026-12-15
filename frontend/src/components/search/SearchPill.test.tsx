@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { SearchPill } from './SearchPill';
 
 /**
@@ -42,5 +42,102 @@ describe('SearchPill', () => {
     );
     const ids = [...container.querySelectorAll('input')].map((i) => i.id);
     expect(new Set(ids).size).toBe(2);
+  });
+});
+
+// E1162: the phone keyboard. Card names are proper nouns, so autocorrect and
+// autocapitalize rewrote them; Return did nothing; and an `autoFocus` passed
+// through inputProps (the scanner's Add by name) was overridden by undefined.
+describe('SearchPill: phone keyboard', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+  function pointer(coarse: boolean) {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query: string) =>
+        ({
+          matches: query === '(pointer: coarse)' ? coarse : false,
+          media: query,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        }) as unknown as MediaQueryList
+    );
+  }
+
+  it('defaults to a Search key with no autocorrect, autocapitalize or spellcheck', () => {
+    render(<SearchPill value="" onChange={() => {}} placeholder="Search" />);
+    const input = screen.getByPlaceholderText('Search');
+    expect(input.getAttribute('enterkeyhint')).toBe('search');
+    expect(input.getAttribute('autocorrect')).toBe('off');
+    expect(input.getAttribute('autocapitalize')).toBe('none');
+    expect(input.getAttribute('spellcheck')).toBe('false');
+  });
+
+  it('inputProps still override the defaults', () => {
+    render(
+      <SearchPill
+        value=""
+        onChange={() => {}}
+        placeholder="Search"
+        inputProps={{ enterKeyHint: 'go' }}
+      />
+    );
+    expect(screen.getByPlaceholderText('Search').getAttribute('enterkeyhint')).toBe('go');
+  });
+
+  it('inputProps.autoFocus focuses the field (it was overridden by undefined)', () => {
+    render(
+      <SearchPill
+        value=""
+        onChange={() => {}}
+        placeholder="Search"
+        inputProps={{ autoFocus: true }}
+      />
+    );
+    expect(document.activeElement).toBe(screen.getByPlaceholderText('Search'));
+  });
+
+  it('on a coarse pointer, Return closes the keyboard after the host handled it', () => {
+    vi.useFakeTimers();
+    pointer(true);
+    const onKeyDown = vi.fn();
+    render(
+      <SearchPill value="x" onChange={() => {}} placeholder="Search" inputProps={{ onKeyDown }} />
+    );
+    const input = screen.getByPlaceholderText('Search');
+    input.focus();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onKeyDown).toHaveBeenCalledTimes(1);
+    vi.runAllTimers();
+    expect(document.activeElement).not.toBe(input);
+  });
+
+  it('keeps focus when the host claims Enter, and on a fine pointer', () => {
+    vi.useFakeTimers();
+    pointer(true);
+    const { unmount } = render(
+      <SearchPill
+        value="x"
+        onChange={() => {}}
+        placeholder="Claimed"
+        inputProps={{ onKeyDown: (e) => e.preventDefault() }}
+      />
+    );
+    const claimed = screen.getByPlaceholderText('Claimed');
+    claimed.focus();
+    fireEvent.keyDown(claimed, { key: 'Enter' });
+    vi.runAllTimers();
+    expect(document.activeElement).toBe(claimed);
+    unmount();
+
+    vi.restoreAllMocks();
+    pointer(false);
+    render(<SearchPill value="x" onChange={() => {}} placeholder="Desk" />);
+    const desk = screen.getByPlaceholderText('Desk');
+    desk.focus();
+    fireEvent.keyDown(desk, { key: 'Enter' });
+    vi.runAllTimers();
+    expect(document.activeElement).toBe(desk);
   });
 });

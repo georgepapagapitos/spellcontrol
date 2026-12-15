@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import type { ListDef } from '@/types/index';
 import { Modal } from '@/components/overlays/Modal';
 import { Button } from '@/components/shared/Button';
+import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
 
 const NEW_LIST = '__new';
 
@@ -22,6 +23,7 @@ interface Props {
  * only collects the destination. Reuses the shared choice-dialog option rows.
  */
 export function SaveToListDialog({ cardCount, lists, onSubmit, onCancel }: Props) {
+  const focusName = useFocusOnOpen('type');
   const titleId = useId();
   const newNameId = useId();
   // Default to the first existing list; with none, force the new-list path.
@@ -90,7 +92,7 @@ export function SaveToListDialog({ cardCount, lists, onSubmit, onCancel }: Props
               value={newName}
               placeholder="Ramp pieces"
               onChange={(e) => setNewName(e.target.value)}
-              autoFocus
+              autoFocus={focusName}
             />
           </>
         )}

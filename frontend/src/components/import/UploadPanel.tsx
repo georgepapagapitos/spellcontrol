@@ -58,6 +58,7 @@ import { userMessage } from '@/lib/util/user-error';
 import { Button, IconButton } from '@/components/shared/Button';
 import { Surface } from '@/components/shared/Surface';
 import { PROXY_HINT } from '@/lib/util/shared-copy';
+import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
 
 // Per-format column/line examples for the import-source InfoTip (E130 —
 // discoverability for the 5 bare text links, which named the tools but
@@ -1157,12 +1158,12 @@ interface UnresolvedNameRowProps {
  * is inline: "Fix" expands a search pre-filled with the withheld name —
  * reusing InlineCardSearch (the same Scryfall search/autocomplete + add
  * machinery quick-add and the collection search panel use) rather than a
- * bespoke lookup. The prefilled text doubles as the manual-search fallback
- * — the user can edit it if the suggestions for the literal withheld text
- * don't include the right card. `compact` view keeps the row list light
- * for what's usually a handful of typos, not a full result grid.
+ * bespoke lookup. The prefilled text doubles as the manual-search fallback,
+ * editable when its suggestions miss the right card. `compact` view keeps
+ * the row list light for what's usually a handful of typos.
  */
 function UnresolvedNameRow({ name, disabled, onResolved }: UnresolvedNameRowProps) {
+  const focusSearch = useFocusOnOpen('type');
   const [expanded, setExpanded] = useState(false);
   const [query, setQuery] = useState(name);
   const [resolvedAs, setResolvedAs] = useState<string | null>(null);
@@ -1214,7 +1215,7 @@ function UnresolvedNameRow({ name, disabled, onResolved }: UnresolvedNameRowProp
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search card name…"
             disabled={disabled}
-            autoFocus
+            autoFocus={focusSearch}
             onKeyDown={resultsKeyDown}
           />
           <InlineCardSearch

@@ -8,6 +8,7 @@ import { SearchPill } from '@/components/search/SearchPill';
 import { nameMatchesNormalized, printedName } from '@spellcontrol/binder-routing';
 import { CardName } from '@/components/shared/CardName';
 import { Button } from '@/components/shared/Button';
+import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
 
 interface Props {
   binderId: string;
@@ -17,6 +18,7 @@ interface Props {
 }
 
 export function CardPickerSheet({ binderId, allCards, currentBoundSet, onClose }: Props) {
+  const focusSearch = useFocusOnOpen('type');
   const [query, setQuery] = useState('');
   const pinCardToBinder = useCollectionStore((s) => s.pinCardToBinder);
   // Track locally which cards were just added this session for instant "Added" feedback.
@@ -63,7 +65,7 @@ export function CardPickerSheet({ binderId, allCards, currentBoundSet, onClose }
           onChange={setQuery}
           placeholder="Search by name, set, or number…"
           ariaLabel="Search collection"
-          autoFocus
+          autoFocus={focusSearch}
         />
       }
       footer={(close) => (

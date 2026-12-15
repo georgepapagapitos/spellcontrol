@@ -60,6 +60,7 @@ import { Chip } from '@/components/shared/Chip';
 import { CopyButton } from '@/components/shared/CopyButton';
 import { copyToClipboard } from '@/lib/util/clipboard';
 import { Surface } from '@/components/shared/Surface';
+import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
 /** Loading placeholder — two `.game-night-card` shells (real chrome, so the
  *  silhouette can't drift from the loaded card) with shimmering bars standing
  *  in for the title/pill, when, meta, tally, and action-row lines. Mirrors the
@@ -933,6 +934,7 @@ function NightDialog({
   /** A removal happened (people list changed) — parent should refresh. */
   onPeopleChanged: () => void;
 }) {
+  const focusTitle = useFocusOnOpen('type');
   const [title, setTitle] = useState(night?.title ?? '');
   const [whenInput, setWhenInput] = useState(night ? epochToInput(night.startsAt) : '');
   // A 3-way single-select modeled as a radio group — "fixed date" (default),
@@ -1312,7 +1314,7 @@ function NightDialog({
               onChange={(e) => setTitle(e.target.value)}
               maxLength={80}
               placeholder="Friday commander"
-              autoFocus
+              autoFocus={focusTitle}
             />
           </Field>
 

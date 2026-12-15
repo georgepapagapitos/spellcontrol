@@ -259,6 +259,7 @@ export function PrintingPicker({
                       <input
                         id={qtyId}
                         type="number"
+                        inputMode="numeric"
                         className="card-edit-qty-input inline-card-search-qty-input"
                         min={1}
                         max={99}

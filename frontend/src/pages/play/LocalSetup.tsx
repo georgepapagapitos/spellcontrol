@@ -618,6 +618,7 @@ export function LocalSetup({
                   value={p.name}
                   onChange={(e) => setPlayer(i, { name: e.target.value })}
                   maxLength={40}
+                  autoComplete="off"
                   aria-label={`Player ${i + 1} name`}
                   placeholder={`Player ${i + 1}`}
                 />

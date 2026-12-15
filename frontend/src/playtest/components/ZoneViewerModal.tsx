@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Sheet } from '@/components/overlays/Sheet';
-import { useMediaQuery } from '@/lib/util/use-media-query';
+import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
 import { normalizeForSearch } from '@/lib/search/normalize-search';
 import { SearchPill } from '@/components/search/SearchPill';
 import { CardPreview } from '@/components/card/CardPreview';
@@ -103,9 +103,8 @@ export function ZoneViewerModal({
 }: Props) {
   const [filter, setFilter] = useState('');
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
-  // A phone's soft keyboard pops over the grid before the sheet finishes
-  // opening — only steal focus on a pointer fine/hover-capable device.
-  const finePointer = useMediaQuery('(hover: hover) and (pointer: fine)');
+  // You open a zone to look at it: on a phone the keyboard would cover the grid.
+  const focusSearch = useFocusOnOpen('browse');
 
   const label = ZONE_VIEWER_LABEL[zone];
   const hint = ORDER_HINT[zone];
@@ -171,7 +170,7 @@ export function ZoneViewerModal({
               onChange={setFilter}
               placeholder={`Search ${label.toLowerCase()}…`}
               ariaLabel={`Search ${label}`}
-              autoFocus={finePointer}
+              autoFocus={focusSearch}
             />
             {isFiltering && (
               <p className="playtest-zone-match-count" aria-live="polite">

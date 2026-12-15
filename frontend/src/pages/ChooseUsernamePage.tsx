@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../store/auth';
 import { Button } from '@/components/shared/Button';
 import { Surface } from '@/components/shared/Surface';
+import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
 
 // Mirrors the backend USERNAME_REGEX.
 const USERNAME_RE = /^[a-z0-9_-]{3,32}$/;
@@ -18,6 +19,7 @@ const USERNAME_RE = /^[a-z0-9_-]{3,32}$/;
  * Google identity gets attached to it instead of creating a duplicate.
  */
 export default function ChooseUsernamePage() {
+  const focusName = useFocusOnOpen('type');
   const location = useLocation();
   const navigate = useNavigate();
   const params = useMemo(
@@ -108,7 +110,7 @@ export default function ChooseUsernamePage() {
               required
               minLength={3}
               maxLength={32}
-              autoFocus
+              autoFocus={focusName}
             />
             <ul className="auth-rules" aria-label="Username requirements" aria-live="polite">
               <li

@@ -88,6 +88,7 @@ import { userMessage } from '@/lib/util/user-error';
 import { Button, IconButton } from '@/components/shared/Button';
 import { Surface } from '@/components/shared/Surface';
 import { PROXY_HINT } from '@/lib/util/shared-copy';
+import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
 const EMPTY_FILTER: BinderFilter = {};
 const newGroup = (): BinderFilterGroup => ({ filter: {} });
 
@@ -294,6 +295,7 @@ function FooterResult({
 }
 
 export function BinderEditor() {
+  const focusName = useFocusOnOpen('type');
   const editingBinder = useCollectionStore((s) => s.editingBinder);
   const editingBinderSeed = useCollectionStore((s) => s.editingBinderSeed);
   const binders = useCollectionStore((s) => s.binders);
@@ -1137,6 +1139,7 @@ export function BinderEditor() {
               {holdsValue === 'other' ? (
                 <input
                   type="number"
+                  inputMode="numeric"
                   min={1}
                   max={100000}
                   step={1}
@@ -1336,7 +1339,7 @@ export function BinderEditor() {
                     aria-label="Binder name"
                     // Picking a start unmounts the tile that had focus; the name is
                     // the next thing to confirm, so focus lands there.
-                    autoFocus
+                    autoFocus={focusName && !existing}
                   />
                 </>
               )}

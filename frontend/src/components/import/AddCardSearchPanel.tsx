@@ -3,12 +3,13 @@ import { SearchPill } from '@/components/search/SearchPill';
 import { CardSearchResults } from '@/components/search/CardSearchResults';
 import { useSearchCards } from '@/lib/search/use-search-cards';
 import { useResultsKeys } from '@/lib/search/use-results-keys';
+import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
 import type { ScryfallCard } from '@/deck-builder/types';
 
 interface Props {
   /** When provided, the card is also pinned to this binder after being added. */
   binderId?: string;
-  /** Focus the search input on mount. Default true. */
+  /** Focus the search input on mount. Default: focus (a 'type' surface). */
   autoFocus?: boolean;
   /** Seeds the query on mount — the collection-search hand-off (T153). */
   initialQuery?: string;
@@ -38,13 +39,15 @@ interface Props {
  */
 export function AddCardSearchPanel({
   binderId,
-  autoFocus = true,
+  autoFocus,
   initialQuery,
   onEscape,
   addToList,
   onActiveChange,
   hideRowDisclosure,
 }: Props) {
+  // A Scryfall add panel is useless until you type: focus by default.
+  const focusSearch = useFocusOnOpen('type');
   const [query, setQuery] = useState(initialQuery ?? '');
   const { results, loading, error } = useSearchCards(query);
   const { resultsRef, onActiveChange: trackActive, onKeyDown: navKeyDown } = useResultsKeys();
@@ -72,7 +75,7 @@ export function AddCardSearchPanel({
           value={query}
           onChange={setQuery}
           ariaLabel="Search Scryfall"
-          autoFocus={autoFocus}
+          autoFocus={autoFocus ?? focusSearch}
           inputProps={{ onKeyDown: handleKeyDown }}
         />
       </div>

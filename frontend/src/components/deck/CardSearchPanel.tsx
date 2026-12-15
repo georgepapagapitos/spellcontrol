@@ -49,6 +49,7 @@ import {
   substringMatchesExpression,
 } from '@spellcontrol/binder-routing';
 import { useManaFilters } from './use-mana-filters';
+import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
 import { CollectionFiltersDialog } from '@/components/search/CollectionFiltersDialog';
 import { SelectMenu } from '@/components/overlays/SelectMenu';
 import { AddGroupPicker, useAddGroup } from './AddGroupPicker';
@@ -389,6 +390,9 @@ export const CardSearchPanel = forwardRef<CardSearchPanelHandle, Props>(function
   // Open smart: commander decks land on Suggestions ("here's what fits") so
   // the panel never opens blank; typing or switching tabs takes over from there.
   const [mode, setMode] = useState<Mode>(() => (enableSuggestions ? 'suggestions' : 'collection'));
+  // Suggestions open as a list to read and tap; on a phone the keyboard would
+  // cover it. A search tab is useless until you type.
+  const focusSearch = useFocusOnOpen(enableSuggestions ? 'browse' : 'type');
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<AddSort>('default');
   const [activeIndex, setActiveIndex] = useState(0);
@@ -544,11 +548,6 @@ export const CardSearchPanel = forwardRef<CardSearchPanelHandle, Props>(function
     },
   }));
 
-  // Auto-focus on mount.
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
-
   // Resetting the active row when query/tab/sort changes keeps "Enter adds
   // the top result" predictable — a re-sort re-labels every index, so a stale
   // activeIndex would point Enter at a different card than the one highlighted.
@@ -653,6 +652,7 @@ export const CardSearchPanel = forwardRef<CardSearchPanelHandle, Props>(function
 
       <SearchPill
         ref={inputRef}
+        autoFocus={focusSearch}
         placeholder={
           activeMode === 'collection'
             ? 'Search your collection…'

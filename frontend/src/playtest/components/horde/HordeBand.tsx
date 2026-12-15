@@ -69,6 +69,7 @@ function CombatBar({
         <span className="horde-band__combat-field-label">Damage</span>
         <input
           type="number"
+          inputMode="numeric"
           min={0}
           max={max}
           value={draft}

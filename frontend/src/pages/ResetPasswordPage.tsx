@@ -6,9 +6,11 @@ import { preventFocusSteal } from '@/lib/util/keyboard';
 import { toast } from '../store/toasts';
 import { Button } from '@/components/shared/Button';
 import { Surface } from '@/components/shared/Surface';
+import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
 
 /** Mirrors AuthPage's register-mode password rules. */
 export default function ResetPasswordPage() {
+  const focusPassword = useFocusOnOpen('type');
   const [searchParams] = useSearchParams();
   const token = useMemo(() => searchParams.get('token') ?? '', [searchParams]);
   const navigate = useNavigate();
@@ -84,7 +86,7 @@ export default function ResetPasswordPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 minLength={10}
-                autoFocus
+                autoFocus={focusPassword}
               />
               <button
                 type="button"

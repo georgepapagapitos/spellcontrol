@@ -35,6 +35,7 @@ export function CountPage({ max, label, initial = 1, onConfirm }: Props) {
         />
         <input
           type="number"
+          inputMode="numeric"
           min={1}
           max={Math.max(1, max)}
           value={count}

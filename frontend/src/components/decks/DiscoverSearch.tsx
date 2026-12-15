@@ -2,6 +2,7 @@ import './DiscoverSearch.css';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { SearchPill } from '@/components/search/SearchPill';
 import { useDebouncedValue } from '@/lib/util/use-debounced-value';
+import { isCoarsePointer } from '@/lib/overlays/focus-intent';
 import { searchCommanders, type DiscoverSource } from '@/lib/discover/discover-client';
 
 interface Props {
@@ -117,14 +118,17 @@ export function DiscoverSearch({
   const showListbox = open && results.length > 0;
   const activeIndex = showListbox && highlight >= 0 ? Math.min(highlight, results.length - 1) : -1;
 
-  const pick = (name: string) => {
+  const pick = (name: string, byKey = false) => {
     window.clearTimeout(commitTimer.current);
     setText('');
     setCommitted(null);
     setResults([]);
     setOpen(false);
     onPickCommander(name);
-    inputRef.current?.focus();
+    // A tapped pick closes the phone keyboard, so the decks it loaded show; a
+    // keyboard pick (Enter) keeps the field for the next search.
+    if (byKey || !isCoarsePointer()) inputRef.current?.focus();
+    else inputRef.current?.blur();
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -140,7 +144,7 @@ export function DiscoverSearch({
       setHighlight((h) => (h <= 0 ? results.length - 1 : h - 1));
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (activeIndex >= 0) pick(results[activeIndex]);
+      if (activeIndex >= 0) pick(results[activeIndex], true);
       else {
         commit(text);
         setOpen(false);

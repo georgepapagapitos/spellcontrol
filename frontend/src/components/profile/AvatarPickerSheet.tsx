@@ -9,6 +9,7 @@ import type { EnrichedCard } from '@/types/index';
 import type { AvatarPatch } from '@/lib/account/auth-api';
 import './AvatarPickerSheet.css';
 import { Button, IconButton } from '@/components/shared/Button';
+import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
 
 interface Props {
   /** The currently-saved (or previously staged) avatar, if any — governs
@@ -96,6 +97,7 @@ function AvatarOptionTile({
  * AddCardSearchPanel's results list.
  */
 export function AvatarPickerSheet({ current, onPick, onClose }: Props) {
+  const focusSearch = useFocusOnOpen('browse');
   const listboxId = useId();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
@@ -138,15 +140,17 @@ export function AvatarPickerSheet({ current, onPick, onClose }: Props) {
   const sheetRef = useRef<SheetHandle>(null);
   const beginClose = () => sheetRef.current?.close();
 
-  // The search field takes focus on open (autoFocus below), and this holds it
-  // there once <Sheet>'s focus trap has run: when effects replay (StrictMode),
-  // the trap hands focus back to the opener and then into the panel's first
-  // control, the first header control. Focus goes back to the "Choose avatar" trigger
-  // on close through the trap, which captured it as the opener.
+  // On a fine pointer the search field takes focus on open (autoFocus below),
+  // and this holds it there once <Sheet>'s focus trap has run: when effects
+  // replay (StrictMode), the trap hands focus back to the opener and then into
+  // the panel's first control, the first header control. Focus goes back to
+  // the "Choose avatar" trigger on close through the trap, which captured it
+  // as the opener. On a phone the sheet opens on a grid of your collection to
+  // tap, so the keyboard stays down (useFocusOnOpen('browse')).
   const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    searchRef.current?.focus();
-  }, []);
+    if (focusSearch) searchRef.current?.focus();
+  }, [focusSearch]);
 
   const resolveAvatar = async (option: AvatarOption): Promise<AvatarPatch | null> => {
     if (option.imageUrl && option.scryfallId) {
@@ -249,7 +253,7 @@ export function AvatarPickerSheet({ current, onPick, onClose }: Props) {
           onChange={handleQueryChange}
           placeholder="Search for a card…"
           ariaLabel="Search for a card to use as your avatar"
-          autoFocus
+          autoFocus={focusSearch}
           inputProps={{
             role: 'combobox',
             'aria-autocomplete': 'list',

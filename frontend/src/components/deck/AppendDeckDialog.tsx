@@ -23,6 +23,7 @@ import './AppendDeckDialog.css';
 
 import { userMessage } from '@/lib/util/user-error';
 import { Button, IconButton } from '@/components/shared/Button';
+import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
 interface Props {
   deck: Deck;
   onClose: () => void;
@@ -40,6 +41,7 @@ type Step = 'input' | 'parsing' | 'review';
  * `buildAppendPlan` for why that matters.
  */
 export function AppendDeckDialog({ deck, onClose }: Props) {
+  const focusPaste = useFocusOnOpen('type');
   const decks = useDecksStore((s) => s.decks);
   const replaceDeck = useDecksStore((s) => s.replaceDeck);
   const recordEdit = useDeckHistoryStore((s) => s.record);
@@ -202,7 +204,7 @@ export function AppendDeckDialog({ deck, onClose }: Props) {
               onChange={(e) => setPasteText(e.target.value)}
               placeholder={'1 Sol Ring\n1 Arcane Signet\n1 Cultivate\n…'}
               disabled={isLoading || !online}
-              autoFocus
+              autoFocus={focusPaste}
             />
           </>
         )}

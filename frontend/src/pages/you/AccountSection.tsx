@@ -25,6 +25,7 @@ import { SwitchRow } from '@/components/shared/form';
 import { userMessage } from '@/lib/util/user-error';
 import { Button } from '@/components/shared/Button';
 import { Surface } from '@/components/shared/Surface';
+import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
 
 /**
  * Account: how you sign in, what reaches your inbox, this device's session,
@@ -375,6 +376,7 @@ interface PasswordModalProps {
  * everywhere in the app.
  */
 function PasswordModal({ hasPassword, onClose, onSaved }: PasswordModalProps) {
+  const focusField = useFocusOnOpen('type');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -431,7 +433,7 @@ function PasswordModal({ hasPassword, onClose, onSaved }: PasswordModalProps) {
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
                 required
-                autoFocus
+                autoFocus={focusField}
               />
               <button
                 type="button"
@@ -457,7 +459,7 @@ function PasswordModal({ hasPassword, onClose, onSaved }: PasswordModalProps) {
               onChange={(e) => setNewPassword(e.target.value)}
               required
               minLength={10}
-              autoFocus={!hasPassword}
+              autoFocus={focusField && !hasPassword}
             />
             <button
               type="button"
@@ -554,6 +556,7 @@ interface EmailModalProps {
  * verification" until it's clicked (see VerifyEmailPage).
  */
 function EmailModal({ currentEmail, onClose, onSaved }: EmailModalProps) {
+  const focusEmail = useFocusOnOpen('type');
   const [email, setEmail] = useState(currentEmail ?? '');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -597,7 +600,7 @@ function EmailModal({ currentEmail, onClose, onSaved }: EmailModalProps) {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
-            autoFocus
+            autoFocus={focusEmail}
           />
         </label>
 

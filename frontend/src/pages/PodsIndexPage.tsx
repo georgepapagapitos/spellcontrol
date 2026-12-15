@@ -23,6 +23,7 @@ import {
 
 import { userMessage } from '@/lib/util/user-error';
 import { Button } from '@/components/shared/Button';
+import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
 const POD_NAME_MAX = 60;
 
 /* Legacy useAnimatedNumber (no revealKey) — tweens changes while mounted,
@@ -284,6 +285,7 @@ function CreatePodDialog({
   onClose: () => void;
   onCreated: (pod: Pod) => void;
 }) {
+  const focusName = useFocusOnOpen('type');
   const titleId = useId();
   const countId = useId();
   const [name, setName] = useState('');
@@ -370,7 +372,7 @@ function CreatePodDialog({
             maxLength={POD_NAME_MAX}
             placeholder="Friday commander table"
             aria-describedby={countId}
-            autoFocus
+            autoFocus={focusName}
           />
           <span id={countId} className="pods-dialog-counter">
             {name.length}/{POD_NAME_MAX}

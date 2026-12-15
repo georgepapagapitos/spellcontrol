@@ -95,6 +95,61 @@ describe('focusInto', () => {
   });
 });
 
+describe('focusInto: coarse vs fine pointer (E1162)', () => {
+  // On a phone, focusing a text field raises the keyboard over whatever the
+  // overlay opened to show. Which control came first in the DOM decided it.
+  function pointer(coarse: boolean) {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query: string) =>
+        ({
+          matches: query === '(pointer: coarse)' ? coarse : !coarse,
+          media: query,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        }) as unknown as MediaQueryList
+    );
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  const html = `
+    <input id="search" />
+    <textarea id="notes"></textarea>
+    <input id="when" type="datetime-local" />
+    <input id="pick" type="checkbox" />
+    <button id="close">x</button>
+  `;
+
+  it('fine pointer: focuses the first focusable, a text field included', () => {
+    pointer(false);
+    focusInto(panelWith(html));
+    expect(document.activeElement?.id).toBe('search');
+  });
+
+  it('coarse pointer: skips every text field and lands on the first other control', () => {
+    pointer(true);
+    focusInto(panelWith(html));
+    expect(document.activeElement?.id).toBe('pick');
+  });
+
+  it('coarse pointer with only text fields: focus lands on the panel, still inside', () => {
+    pointer(true);
+    const panel = document.createElement('div');
+    panel.innerHTML = '<input id="only" />';
+    document.body.appendChild(panel);
+    focusInto(panel);
+    expect(document.activeElement).toBe(panel);
+    expect(panel.getAttribute('tabindex')).toBe('-1');
+  });
+
+  it('coarse pointer: an autoFocus field that already took focus keeps it', () => {
+    pointer(true);
+    const panel = panelWith(html);
+    panel.querySelector<HTMLElement>('#search')!.focus();
+    focusInto(panel);
+    expect(document.activeElement?.id).toBe('search');
+  });
+});
+
 describe('trapTab', () => {
   it('wraps forward off the last element back to the first', () => {
     const panel = panelWith('<button id="a">a</button><button id="b">b</button>');

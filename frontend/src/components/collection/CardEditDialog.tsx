@@ -744,6 +744,7 @@ export function CardEditDialog({
                     </button>
                     <input
                       type="number"
+                      inputMode="numeric"
                       className="card-edit-qty-input"
                       min={0}
                       max={99}
