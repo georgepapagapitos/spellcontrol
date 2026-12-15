@@ -367,8 +367,7 @@ export function BracketCheckerPage() {
       <section className="bracket-check-section" aria-labelledby="bracket-check-gc-title">
         <SectionHeader title="Game Changers" id="bracket-check-gc-title" />
         <p className="bracket-check-lead">
-          {GAME_CHANGERS_LIST.length} cards. Last checked against the Rules Committee&apos;s list on{' '}
-          {asOf}.{' '}
+          {GAME_CHANGERS_LIST.length} cards. Last checked against the official list on {asOf}.{' '}
           {checked && (
             <>
               {inDeck.size === 0

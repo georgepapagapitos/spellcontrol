@@ -48,8 +48,24 @@ describe('Game Changers: one list', () => {
         .map((f) => `${dir}/${f}`)
     );
     expect(copies).toEqual([]);
-    expect(read('packages/deck-metrics/src/index.ts')).toContain(
+    expect(read('packages/deck-metrics/src/gameChangers.ts')).toContain(
       'export const HARDCODED_GAME_CHANGERS'
+    );
+  });
+
+  it('the Permanent Fast Mana sub-list is defined once, in deck-metrics (E1153)', () => {
+    const copies = ['backend/src', 'frontend/src'].flatMap((dir) =>
+      (readdirSync(resolve(root, dir), { recursive: true }) as string[])
+        .filter((f) => /\.tsx?$/.test(f) && !/\.(test|live\.test)\.tsx?$/.test(f))
+        .filter((f) => {
+          const src = read(`${dir}/${f}`);
+          return ['Gemstone Caverns', 'Mox Amber', "Serra's Sanctum"].every((n) => src.includes(n));
+        })
+        .map((f) => `${dir}/${f}`)
+    );
+    expect(copies).toEqual([]);
+    expect(read('packages/deck-metrics/src/gameChangers.ts')).toContain(
+      'export const PERMANENT_FAST_MANA_GAME_CHANGERS'
     );
   });
 });

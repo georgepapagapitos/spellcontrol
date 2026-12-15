@@ -1,3 +1,4 @@
+import { isRemovedGameChanger } from '@spellcontrol/deck-metrics';
 import { logger } from '@/lib/util/logger';
 import type {
   EDHRECTheme,
@@ -369,7 +370,9 @@ function parseCard(raw: RawEDHRECCard, tagHint?: string): EDHRECCard {
   // Check if this card is from a high-priority synergy list
   const isThemeSynergyCard = THEME_SYNERGY_TAGS.has(tagLower);
   const isNewCard = tagLower === 'newcards';
-  const isGameChanger = tagLower === 'gamechangers';
+  // EDHREC's gamechangers list lags an RC update: a card the latest update
+  // removed is not flagged (see reconcileGameChangers for the precedence).
+  const isGameChanger = tagLower === 'gamechangers' && !isRemovedGameChanger(raw.name);
 
   return {
     name: raw.name,

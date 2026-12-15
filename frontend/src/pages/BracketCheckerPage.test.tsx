@@ -124,10 +124,10 @@ describe('BracketCheckerPage', () => {
   it('shows the Game Changers list with its as-of date and the FAQ before anything is pasted', () => {
     renderPage();
     expect(screen.getByRole('heading', { name: 'Commander bracket checker' })).toBeTruthy();
-    expect(screen.getByText(/Last checked against the Rules Committee/).textContent).toContain(
-      'February 9, 2026'
+    expect(screen.getByText(/Last checked against the official list/).textContent).toContain(
+      'December 14, 2026'
     );
-    expect(GAME_CHANGERS_AS_OF).toBe('2026-02-09');
+    expect(GAME_CHANGERS_AS_OF).toBe('2026-12-14');
     expect(screen.getByText(GAME_CHANGERS_LIST[0])).toBeTruthy();
     expect(screen.getByText('Do I need an account?')).toBeTruthy();
     expect(

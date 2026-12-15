@@ -372,6 +372,24 @@ describe('bulk-cache isGameChanger flag (E108)', () => {
     expect(slims.find((c) => c.name === 'Plain Card')?.isGameChanger).toBeUndefined();
   });
 
+  it('a live list that predates the Dec 14, 2026 update loses to it (E1153)', async () => {
+    // Scryfall before it flips: Consecrated Sphinx still flagged, Mana Drain not yet.
+    mockScryfallFetch(
+      [
+        { ...DEFAULT_BULK_CARD, id: 's-cs', oracle_id: 'o-cs', name: 'Consecrated Sphinx' },
+        { ...DEFAULT_BULK_CARD, id: 's-md', oracle_id: 'o-md', name: 'Mana Drain' },
+      ],
+      ['Consecrated Sphinx', 'Rhystic Study']
+    );
+    const bulk = await getOracleBulk();
+    const slims = JSON.parse(gunzipSync(bulk.gzipped).toString('utf8')) as Array<{
+      name: string;
+      isGameChanger?: boolean;
+    }>;
+    expect(slims.find((c) => c.name === 'Consecrated Sphinx')?.isGameChanger).toBeUndefined();
+    expect(slims.find((c) => c.name === 'Mana Drain')?.isGameChanger).toBe(true);
+  });
+
   it('falls back to the hardcoded RC list when the live search fails', async () => {
     // gameChangerNames: null → mockScryfallFetch throws on /cards/search,
     // simulating a Scryfall outage during the bulk build.

@@ -34,7 +34,7 @@ export function bracketLandingBody(): string {
     `<h1>Commander bracket checker</h1>` +
     `<p>Paste a Commander decklist to see which of the five brackets it reads as, and the cards and rules behind the estimate. No account needed.</p>` +
     `<h2>Game Changers</h2>` +
-    `<p>${names.length} cards. Last checked against the Rules Committee's list on ${esc(asOf)}.</p>` +
+    `<p>${names.length} cards. Last checked against the official list on ${esc(asOf)}.</p>` +
     `<ul>${names.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` +
     `<p><a href="/guides/bracket-estimator.html">How the estimate is made and checked</a></p>` +
     `</main>`

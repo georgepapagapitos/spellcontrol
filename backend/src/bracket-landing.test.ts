@@ -39,7 +39,10 @@ describe('public bracket checker landing (E1090)', () => {
       expect(res.text, name).toContain(`<li>${name.replace(/'/g, '&#39;')}</li>`);
     }
     expect(GAME_CHANGERS_AS_OF).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(res.text).toContain('Last checked against the Rules Committee');
+    // The Dec 14, 2026 update (E1153): one card it added, one it removed.
+    expect(res.text).toContain('<li>Mana Drain</li>');
+    expect(res.text).not.toContain('<li>Consecrated Sphinx</li>');
+    expect(res.text).toContain('Last checked against the official list on December 14, 2026');
   });
 
   it('is a SPA route and in the sitemap', () => {

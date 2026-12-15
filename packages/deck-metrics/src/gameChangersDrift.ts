@@ -1,14 +1,14 @@
 /**
- * The date `HARDCODED_GAME_CHANGERS` (in `index.ts`) was last checked against the Rules Committee's
- * announcement and the live `is:gamechanger` query (ISO date). Bump it with
+ * The date `HARDCODED_GAME_CHANGERS` (in `gameChangers.ts`) was last checked against the official
+ * announcement (ISO date). Bump it with
  * the list, in the same commit. The scheduled drift check
  * (`.github/workflows/game-changers-drift.yml`) is what notices the list has
  * moved; this is what tells a reader how old the hardcoded copy is.
  */
-export const GAME_CHANGERS_AS_OF = '2026-02-09';
+export const GAME_CHANGERS_AS_OF = '2026-12-14';
 
 /** Front face of a Scryfall card name: the list carries both forms of a double-faced card. */
-const gcFrontFace = (name: string) => name.split(' // ')[0];
+export const gcFrontFace = (name: string) => name.split(' // ')[0];
 
 export interface GameChangerDrift {
   /** On the live list, missing from the hardcoded one (front-face names, sorted). */
