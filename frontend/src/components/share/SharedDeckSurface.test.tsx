@@ -320,7 +320,7 @@ describe('SharedDeckSurface', () => {
     const byline = screen.getByRole('link', {
       name: 'Official precon · Commander 2021: view all precons',
     });
-    expect(byline.textContent).toBe('Official precon · Commander 2021');
+    expect(byline.textContent).toBe('Official precon ·\u00a0Commander 2021');
     expect(byline.getAttribute('href')).toBe('/decks/discover?source=precons');
     expect(document.querySelector('a[href="/u/spellcontrol"]')).toBeNull();
     expect(screen.queryByText(/Shared by|Listed by/)).toBeNull();
@@ -372,7 +372,7 @@ describe('SharedDeckSurface', () => {
     );
     expect(
       screen.getByRole('link', { name: 'Official precon · 2011: view all precons' }).textContent
-    ).toBe('Official precon · 2011');
+    ).toBe('Official precon ·\u00a02011');
   });
 
   it('wears the same hero the owner\u2019s deck page does', () => {

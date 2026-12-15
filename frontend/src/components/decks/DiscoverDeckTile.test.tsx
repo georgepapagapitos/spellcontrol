@@ -344,7 +344,7 @@ describe('DiscoverDeckTile — official precon', () => {
       const source = screen.getByRole('link', {
         name: 'Official precon · Strixhaven Commander · 2021: view all precons',
       });
-      expect(source.textContent).toBe('Official precon · Strixhaven Commander · 2021');
+      expect(source.textContent).toBe('Official precon ·\u00a0Strixhaven Commander ·\u00a02021');
       expect(source.getAttribute('href')).toBe('/decks/discover?source=precons');
       expect(container.querySelector('a[href^="/u/"]')).toBeNull();
       expect(container.querySelector('.user-avatar, img[alt="SpellControl"]')).toBeNull();
@@ -357,14 +357,14 @@ describe('DiscoverDeckTile — official precon', () => {
     expect(
       screen.getByRole('link', { name: 'Official precon · Commander 2021: view all precons' })
         .textContent
-    ).toBe('Official precon · Commander 2021');
+    ).toBe('Official precon ·\u00a0Commander 2021');
   });
 
   it('falls back to the year alone before the set name is stamped', () => {
     renderTile({ ...precon, officialSource: { setName: null, year: 2021 } });
     expect(
       screen.getByRole('link', { name: 'Official precon · 2021: view all precons' }).textContent
-    ).toBe('Official precon · 2021');
+    ).toBe('Official precon ·\u00a02021');
   });
 
   it('wraps a long credit instead of cutting off the set and year', () => {
@@ -374,6 +374,8 @@ describe('DiscoverDeckTile — official precon', () => {
     });
     const source = screen.getByRole('link', { name: /^Official precon · Duskmourn/ });
     expect(source.className).toContain('discover-tile-owner--official');
+    // Not inside the span a handle truncates in on one line (DiscoverDeckTile.css).
+    expect(source.querySelector('span')).toBeNull();
   });
 
   // On the shelf the credit would link to the page the visitor is already on.

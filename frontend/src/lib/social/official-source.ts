@@ -47,7 +47,9 @@ export function officialSourceLine({ setName, year }: OfficialSource): string {
   const parts = ['Official precon'];
   if (setName) parts.push(setName);
   if (year != null && !(setName ?? '').includes(String(year))) parts.push(String(year));
-  return parts.join(' · ');
+  // The house separator (src/test/meta-separator-wraps-with-next.test.ts): a
+  // wrap breaks before the dot and keeps it with the item it introduces.
+  return parts.join(' ·\u00A0');
 }
 
 /**
@@ -57,7 +59,7 @@ export function officialSourceLine({ setName, year }: OfficialSource): string {
  * precons".
  */
 export function officialSourceLabel(source: OfficialSource): string {
-  return `${officialSourceLine(source)}: view all precons`;
+  return `${officialSourceLine(source).replace(/\u00A0/g, ' ')}: view all precons`;
 }
 
 /**

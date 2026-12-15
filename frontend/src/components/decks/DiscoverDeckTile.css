@@ -135,19 +135,6 @@
   white-space: nowrap;
 }
 
-/* An official precon's credit names a product line, often longer than a
-   handle ("Duskmourn: House of Horror Commander · 2024"), so it wraps to two
-   lines instead of cutting off the set or the year (style-guide/social.md
-   § Official precons). */
-.decks-index-list.is-grid .discover-tile-owner--official > span {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  white-space: normal;
-  line-height: 1.4;
-}
-
 /* Like/Bookmark corner slot (w2-likes-bookmarks) — a sibling of the tile's
    <Link>, positioned exactly like .decks-index-card-menu. The buttons
    themselves (.tile-action-btn) are styled in LikeButton.css, shared by

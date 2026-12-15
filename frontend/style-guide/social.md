@@ -303,9 +303,11 @@ with the app's `·` separator, no avatar.
   `/u/spellcontrol`. On the shelf itself the credit is plain text, not a link
   back to the same page. The account and its profile stay as they are; only
   the credit on its decks changes.
-- **Wrap, don't cut**: on a grid tile the credit wraps to two lines (line
-  clamp 2) instead of truncating like a handle, so the set and year stay
-  readable.
+- **Wrap, don't cut**: on a grid tile the credit wraps in full instead of
+  truncating like a handle, so the set and year stay readable (the precons
+  rail's narrowest tiles, about 150px, need three or four lines for the
+  longest set names). Separators are the house ` ·\u00A0` form, so a wrap
+  breaks before a dot.
 - **Accessible name**: the visible text whole, then where the link goes, so
   the name contains the visible label (WCAG 2.5.3): "Official precon ·
   Duskmourn: House of Horror Commander · 2024: view all precons".

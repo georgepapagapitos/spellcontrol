@@ -238,10 +238,12 @@ export function DiscoverDeckTile({
         // An official precon credits its product, not the account that lists
         // it: no avatar, no profile link (style-guide/social.md § Official
         // precons). On the precons shelf itself it is plain text, since a link
-        // there would lead back to the page the visitor is on.
+        // there would lead back to the page the visitor is on. The text sits
+        // bare, outside the `> span` a handle truncates in, so a long product
+        // line wraps in full instead of losing its set name or year.
         onPreconsShelf ? (
           <p className="discover-tile-owner discover-tile-owner--official">
-            <span>{officialSourceLine(deck.officialSource)}</span>
+            {officialSourceLine(deck.officialSource)}
           </p>
         ) : (
           <Link
@@ -249,7 +251,7 @@ export function DiscoverDeckTile({
             className="discover-tile-owner discover-tile-owner--official"
             aria-label={officialSourceLabel(deck.officialSource)}
           >
-            <span>{officialSourceLine(deck.officialSource)}</span>
+            {officialSourceLine(deck.officialSource)}
           </Link>
         )
       ) : isGrid ? (
