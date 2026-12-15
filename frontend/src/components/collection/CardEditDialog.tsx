@@ -12,7 +12,7 @@ import { SearchPill } from '@/components/search/SearchPill';
 import { SelectMenu } from '@/components/overlays/SelectMenu';
 import { ConditionControl } from '@/components/card/CopyControls';
 import { LANGUAGE_OPTIONS } from '@/lib/collection/copy-options';
-import { Field, SegmentedControl, SwitchRow } from '@/components/shared/form';
+import { ChoiceList, Field, SegmentedControl, SwitchRow } from '@/components/shared/form';
 
 import { userMessage } from '@/lib/util/user-error';
 import { Button, IconButton } from '@/components/shared/Button';
@@ -60,6 +60,17 @@ interface Props {
    * copy) and shows a note so it's clear siblings stay on the old printing.
    */
   singleCopy?: boolean;
+  /**
+   * Deck editor: which copies of a stack the change applies to ("One copy",
+   * "All 3 of this printing", "All 22 copies"). One option shows as a note;
+   * `note` replaces it when the scope needs saying (a mixed stack).
+   */
+  scope?: {
+    options: { value: string; label: string }[];
+    value: string;
+    onChange: (value: string) => void;
+    note?: string;
+  };
   /**
    * Per-printing ownership for the deck-editor picker: marks which printings the
    * user already owns (and whether a copy is free to bind), floats owned ones to
@@ -176,6 +187,7 @@ export function CardEditDialog({
   currentFinish,
   quantity,
   singleCopy,
+  scope,
   resolveAvailability,
   resolveOwnedFinishes,
   details,
@@ -557,6 +569,28 @@ export function CardEditDialog({
                   </span>
                 </div>
               )}
+
+              {scope && scope.options.length > 1 && (
+                <Field label="Change">
+                  {scope.options.length === 2 ? (
+                    <SegmentedControl
+                      fill
+                      ariaLabel="Change"
+                      value={scope.value}
+                      onChange={scope.onChange}
+                      options={scope.options}
+                    />
+                  ) : (
+                    <ChoiceList
+                      ariaLabel="Change"
+                      value={scope.value}
+                      onChange={scope.onChange}
+                      options={scope.options}
+                    />
+                  )}
+                </Field>
+              )}
+              {scope?.note && <p className="card-edit-single-note">{scope.note}</p>}
 
               {selectedCard && offeredFinishes.length > 1 && (
                 // The same segment as the add picker's FinishControl: the

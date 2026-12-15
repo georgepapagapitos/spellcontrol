@@ -5,7 +5,7 @@
 // already exists as an unrelated swap-suggestion row component — the
 // `DeckCardRow` function name itself is unchanged, only the file differs.
 import '@/styles/deck-builder-card-list.css';
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Check, ChevronDown, GripVertical, Handshake, MoreVertical } from 'lucide-react';
 import { DeckCardMenuBody, type DeckCardMenuPage } from './DeckCardMenuBody';
 import { hasCardActions, type DeckCardActionCtx } from './deck-card-actions';
@@ -30,25 +30,23 @@ import {
 import { useListFlip, prefersReducedMotion } from '@/lib/util/use-list-flip';
 import { reorderIndexForMove } from '@/lib/deck/deck-reorder';
 import { classifyInclusion, OFFMETA_TOOLTIP } from '@/lib/deck-analysis/inclusion-label';
-import { setSymbolTitle } from '@/lib/cards/set-symbols';
 import type { ScryfallCard } from '@/deck-builder/types';
 import type { ComboMatch } from '@/types/combos';
 import type { LegalityIssue } from '@/lib/deck/deck-validation';
 import { getRoleBadge, type RoleKey } from '@/lib/deck-analysis/role-badges';
 import { formatMoney } from '@/lib/collection/format-money';
 import { MeterBar } from '../shared/MeterBar';
-import { SetSymbol } from '../shared/SetSymbol';
 import { ManaCost } from '@/components/shared/ManaCost';
 import { countedRoleOf } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
 import { FoilBadge } from '@/components/shared/FoilBadge';
 import { InfoTip } from '@/components/overlays/InfoTip';
 import { ToolbarPopover } from '../shared/ToolbarPopover';
 import { ComboBadge } from './ComboBadge';
+import { DeckPrintingSubRows } from './DeckPrintingSubRows';
+import { requestTargets, usePrintingFocusStore } from './printing-focus';
 import {
   resolveInclusionPct,
   frontFaceMana,
-  frontFaceImage,
-  frontFaceImageLarge,
   type Row,
   type CurrencyCode,
   type ShowPrefs,
@@ -125,7 +123,7 @@ export function CategorySection({
   onSetQty?: (card: ScryfallCard, qty: number, opts?: { relative?: boolean }) => void;
   /** Format's singleton-ness — the ⋮ menu's "Add another copy" ceiling. */
   isSingleton?: boolean;
-  onEditCard?: (slotId: string, card: ScryfallCard) => void;
+  onEditCard?: (slotId: string, card: ScryfallCard, from?: 'printing') => void;
   /** Active role filter — rows not filling it render dimmed. */
   roleFilter?: RoleKey | null;
   legalityBySlot?: Map<string, LegalityIssue>;
@@ -439,7 +437,7 @@ function DeckCardRow({
   onSetQty?: (card: ScryfallCard, qty: number, opts?: { relative?: boolean }) => void;
   /** Format's singleton-ness — the ⋮ menu's "Add another copy" ceiling. */
   isSingleton?: boolean;
-  onEditCard?: (slotId: string, card: ScryfallCard) => void;
+  onEditCard?: (slotId: string, card: ScryfallCard, from?: 'printing') => void;
   /** Active role filter — this row dims when it doesn't fill the role. */
   roleFilter?: RoleKey | null;
   legalityIssue?: LegalityIssue;
@@ -512,7 +510,13 @@ function DeckCardRow({
   // The kebab's menu drills into a tag picker, same as the pointer menu.
   const [menuPage, setMenuPage] = useState<DeckCardMenuPage>('root');
   const subListId = `printings-${row.slotIds[0] ?? row.name}`;
-
+  const focusRequest = usePrintingFocusStore((s) =>
+    requestTargets(s.request, row.slotIds) && !leaving ? s.request : null
+  );
+  // An edit that left this stack with several printings opens it, adjusted
+  // during render (React's pattern for state that follows other state) so the
+  // sub-row is in the DOM by the time the effect below focuses it.
+  if (focusRequest && multiPrinting && !expanded) setExpanded(true);
   const startEditQty = (e: React.MouseEvent) => {
     if (!canEditQty) return;
     e.stopPropagation();
@@ -549,6 +553,24 @@ function DeckCardRow({
     itemRef?.(el);
     sortable.setNodeRef(el);
   };
+  // After Edit printing: focus the sub-row of the printing it now holds, or
+  // the row when the stack is one printing again. A frame later than the
+  // dialog's own focus restore, which runs as it unmounts.
+  useEffect(() => {
+    if (!focusRequest || (multiPrinting && !expanded)) return;
+    const key = row.printings.find((p) => requestTargets(focusRequest, p.slotIds))?.key;
+    const frame = requestAnimationFrame(() => {
+      const li = liRef.current;
+      const sub = key
+        ? li?.nextElementSibling?.querySelector<HTMLElement>(
+            `[data-printing-key="${CSS.escape(key)}"] .deck-printing-sub-open`
+          )
+        : null;
+      (sub ?? li?.querySelector<HTMLElement>('.deck-row-open'))?.focus();
+      usePrintingFocusStore.getState().clear();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusRequest, multiPrinting, expanded, row.printings]);
   // When Enter commits a 0, the row unmounts after its leave animation — move
   // focus to a sibling row's own qty button (or the section header if this
   // was the last row) now, before the browser can drop focus to <body> once
@@ -932,56 +954,14 @@ ${row.card.type_line}`}
       {multiPrinting && expanded && !leaving && (
         <li className="deck-row-printings-wrap">
           <ul id={subListId} className="deck-row-printings-list">
-            {/* Informational rows — they surface the distinct printings the
-                stack hides. Changing a printing stays on the aggregated row's
-                "Edit printing" / "Use my copy" menu (a per-printing carousel
-                deep-link is the deferred follow-up). */}
-            {row.printings.map((p) => (
-              <li
-                key={p.key}
-                className="deck-printing-sub"
-                data-peek-name={row.name}
-                data-peek-img={frontFaceImageLarge(p.card) ?? frontFaceImage(p.card)}
-              >
-                {/* Per-printing count, in the same left column as the row's
-                    aggregate qty — so it reads as a breakdown (7 + 7 + 8 = 22). */}
-                <span className="deck-printing-sub-qty">{p.qty}</span>
-                <span className="deck-printing-sub-indent" aria-hidden />
-                <span className="deck-printing-sub-id">
-                  <SetSymbol
-                    className="deck-printing-sub-symbol"
-                    setCode={p.setCode}
-                    rarity={p.rarity}
-                    title={setSymbolTitle({
-                      setCode: p.setCode,
-                      setName: p.setName,
-                      collectorNumber: p.collectorNumber,
-                      rarity: p.rarity,
-                    })}
-                  />
-                  <span className="deck-printing-sub-set">
-                    {(p.setCode || '—').toUpperCase()}
-                    {p.collectorNumber && (
-                      <span className="deck-printing-sub-cn"> · #{p.collectorNumber}</span>
-                    )}
-                  </span>
-                  {p.foil && (
-                    <span
-                      className="deck-printing-sub-foil"
-                      title={p.finish === 'etched' ? 'Etched foil' : 'Foil'}
-                    >
-                      {p.finish === 'etched' ? 'Etched' : 'Foil'}
-                    </span>
-                  )}
-                </span>
-                <span className="deck-printing-sub-spacer" />
-                {p.price > 0 && (
-                  <span className="deck-printing-sub-price">
-                    {formatMoney(p.price - p.proxyPrice, { currency })}
-                  </span>
-                )}
-              </li>
-            ))}
+            <DeckPrintingSubRows
+              row={row}
+              menuCtx={menuCtx}
+              menuContext={menuContext}
+              enabled={hasMenu && !selectMode}
+              deckTags={deckTags}
+              currency={currency}
+            />
           </ul>
         </li>
       )}

@@ -65,6 +65,7 @@ export function buildCardMenuCtx(args: {
       onMoveToZone: hasSideboard ? moveOut('sideboard') : undefined,
       onMoveToConsidering: moveOut('considering'),
       onRemoveCard: h.onBulkRemove ? (slotId) => h.onBulkRemove!('extras', [slotId]) : undefined,
+      onRemoveSlots: h.onBulkRemove ? (slotIds) => h.onBulkRemove!('extras', slotIds) : undefined,
       onUseOwnCopy: h.onUseOwnCopy,
       onReleaseCopy: h.onReleaseCopy,
     };
@@ -85,6 +86,7 @@ export function buildCardMenuCtx(args: {
         : zone === 'sideboard'
           ? h.onRemoveSideboardCard
           : h.onRemoveConsideringCard,
+    onRemoveSlots: h.onBulkRemove ? (slotIds) => h.onBulkRemove!(zone, slotIds) : undefined,
     onMoveToZone:
       zone === 'cards'
         ? hasSideboard

@@ -30,6 +30,7 @@ import { ConfirmDialog } from '@/components/overlays/ConfirmDialog';
 import { SharedCopiesSheet } from '@/components/deck/SharedCopiesSheet';
 import { DeckFeedbackSheet } from '@/components/deck/DeckFeedbackSheet';
 import { MovePrintingPrompt } from '@/components/deck/MovePrintingPrompt';
+import type { EditScopeId } from './edit-scope';
 import { MoveToDeckSheet } from '@/components/deck/MoveToDeckSheet';
 import { BuildReportSheet } from '@/components/deck/BuildReportSheet';
 import type { ComboSeedContext } from '@/types/combos';
@@ -156,6 +157,9 @@ export function DeckEditorOverlays({
   } = addFlow;
   const {
     editingSlot,
+    editScope,
+    editScopeValue,
+    setEditScopeValue,
     handleEditConfirm,
     setEditingSlot,
     movePrompt,
@@ -318,6 +322,16 @@ export function DeckEditorOverlays({
           })()}
           resolveAvailability={resolveAvailability}
           resolveOwnedFinishes={resolveOwnedFinishes}
+          scope={
+            editScope && editScopeValue
+              ? {
+                  options: editScope.options,
+                  value: editScopeValue,
+                  onChange: (v) => setEditScopeValue(v as EditScopeId),
+                  note: editScope.note,
+                }
+              : undefined
+          }
           onConfirm={handleEditConfirm}
           onCancel={() => setEditingSlot(null)}
         />

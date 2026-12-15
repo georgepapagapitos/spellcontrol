@@ -724,6 +724,50 @@ another deck carries a chip naming that deck, and its ⋮ has Use my copy. The
 banner is gone. The Shared copies sheet stays behind the build report's
 "review conflicts", where it is computed one way and opened on purpose.
 
+### Edit the printing of one copy in a stack (2026-12-14)
+
+"If I have 5 Mountains with 5 different printings, how do I edit 1 of 5?"
+Edit printing used to change every same-name slot, so one copy could not
+differ from its stack. Now the dialog names what it changes, and the default
+follows where you opened it:
+
+- **A printing sub-row** (an expanded stack's line per printing) is a
+  stretched button, "Change printing: Mountain, Dominaria United #263, 2
+  copies", plus its own ⋮ and right-click menu built by the same
+  `deckCardActions` as the row's (`printingSubRow`). It edits **one copy** of
+  that printing by default; the dialog's "Change" control widens it to "All 2
+  of this printing" or "All 5 copies". Its menu acts on that printing's slots
+  only: Edit printing, Remove one copy (or "Remove this copy") / "Remove
+  these N", and the zone moves. Removing all of a printing is one edit: one
+  toast, and one Undo brings every copy back. Adding a copy, tags, the commander seat, cover, lock, Use my copy,
+  Release and proxy marks are the card's, so they stay on the stack row.
+- **A one-printing stack** (Mountain ×22) edits all its copies by default;
+  "One copy" is how it splits. After the edit the stack opens and focus lands
+  on the sub-row of the new printing.
+- **A mixed stack** edits every copy and says so: "Changes all 5 copies. To
+  change one printing, open the stack." It never edits one silently chosen
+  slot.
+- A sub-row is a printing **and finish**: a foil copy of a printing is its
+  own line, so the Foil badge is true of every copy on it and "All k of this
+  printing" counts what the line shows.
+- "One copy" takes, in order: a slot holding no copy, then one bound to a
+  nonfoil copy, then anything else. So a split spends a missing copy before a
+  sleeved one, and a foil, a proxy or a released slot is the last it touches.
+  A proxy or released slot takes the new printing but keeps its mark and
+  holds no copy. A partial edit's toast says how much changed, with Undo:
+  "Changed 1 of 3 Mountain to FDN #279".
+- Owned copies follow the usual rule: a printing you own with no free copy
+  raises Move/Swap (`MovePrintingPrompt`), and nothing moves without that
+  choice. The pulled copy lands in one slot; when the dialog said "All k",
+  the other k-1 still take the printing, each with a free copy if one
+  exists. A sideboard or considering slot takes a printing the
+  same way a mainboard slot does.
+- Read-only and shared decks keep the sub-rows informational. In select mode
+  they stay informational too, since the row's tap is the selection there.
+- The sub-row's ⋮ hides until hover or focus on a fine pointer and stays
+  visible on touch, like a row's. Its line takes the row's 36px coarse-pointer
+  floor (a dense list's full-width target, the same ruling as `.deck-row`).
+
 ## Deck list on a wide screen (2026-09-19)
 
 A 100-card Commander deck on a ~2000px display used to render as six 280px

@@ -57,9 +57,11 @@ export interface DeckCardActionCtx {
   isSingleton?: boolean;
   /** Label of the zone this row can move to ("sideboard" / "mainboard"). */
   moveZone?: string;
-  onEditCard?: (slotId: string, card: ScryfallCard) => void;
+  onEditCard?: (slotId: string, card: ScryfallCard, from?: 'printing') => void;
   onSetQty?: (card: ScryfallCard, qty: number, opts?: { relative?: boolean }) => void;
   onRemoveCard?: (slotId: string) => void;
+  /** Removes several slots as one edit (one undo entry, one toast). */
+  onRemoveSlots?: (slotIds: string[]) => void;
   onMoveToZone?: (slotIds: string[]) => void;
   onMoveToConsidering?: (slotIds: string[]) => void;
   /** Into the mainboard, for an In the box row (its own zone move is the
@@ -97,7 +99,26 @@ export interface DeckCardActionCtx {
   };
 }
 
-export function deckCardActions(ctx: DeckCardActionCtx): DeckCardAction[] {
+export function deckCardActions(input: DeckCardActionCtx): DeckCardAction[] {
+  // A stack's printing sub-row acts on that printing's slots: edit, remove and
+  // zone moves. Adding a copy, tags, the commander seat, the cover, the lock
+  // and the collection actions are the card's, so they stay on the stack row.
+  const ctx: DeckCardActionCtx = input.row.printingScope
+    ? {
+        ...input,
+        onSetQty: undefined,
+        onSetRowTags: undefined,
+        onUseOwnCopy: undefined,
+        onMoveToAnotherDeck: undefined,
+        onReleaseCopy: undefined,
+        onSetProxy: undefined,
+        onMakeCommander: undefined,
+        onMakePartner: undefined,
+        onChangeCommander: undefined,
+        cover: undefined,
+        lock: undefined,
+      }
+    : input;
   const {
     row,
     isSingleton,
@@ -105,6 +126,7 @@ export function deckCardActions(ctx: DeckCardActionCtx): DeckCardAction[] {
     onEditCard,
     onSetQty,
     onRemoveCard,
+    onRemoveSlots,
     onMoveToZone,
     onMoveToConsidering,
     onMoveToDeck,
@@ -139,7 +161,8 @@ export function deckCardActions(ctx: DeckCardActionCtx): DeckCardAction[] {
       key: 'edit-printing',
       label: 'Edit printing',
       section: 'copies',
-      run: () => onEditCard(id, row.card),
+      run: () =>
+        row.printingScope ? onEditCard(id, row.card, 'printing') : onEditCard(id, row.card),
     });
   }
   if (canEditQty) {
@@ -153,9 +176,11 @@ export function deckCardActions(ctx: DeckCardActionCtx): DeckCardAction[] {
       run: () => onSetQty!(row.card, row.qty + 1),
     });
   }
+  // A printing sub-row names its copies as that printing's, not the card's.
+  const scoped = !!row.printingScope;
   out.push({
     key: 'remove-one',
-    label: row.qty > 1 ? 'Remove one copy' : 'Remove from deck',
+    label: row.qty > 1 ? 'Remove one copy' : scoped ? 'Remove this copy' : 'Remove from deck',
     section: 'copies',
     disabled: !canRemove,
     run: () => onRemoveCard!(row.slotIds[row.slotIds.length - 1]),
@@ -163,12 +188,15 @@ export function deckCardActions(ctx: DeckCardActionCtx): DeckCardAction[] {
   if (row.qty > 1) {
     out.push({
       key: 'remove-all',
-      label: `Remove all ${row.qty} copies`,
+      label: scoped ? `Remove these ${row.qty}` : `Remove all ${row.qty} copies`,
       section: 'copies',
-      disabled: !canRemove && !canEditQty,
+      disabled: !(canRemove || canEditQty || (!!onRemoveSlots && hasSlots)),
       run: () => {
-        // Prefer the bulk path so the host shows one undo toast for the batch.
+        // One edit for the batch: one undo entry that restores every copy, and
+        // one toast. Setting the count to 0 is that for the whole card; a
+        // printing's slots go through the multi-slot remove.
         if (canEditQty) onSetQty!(row.card, 0);
+        else if (onRemoveSlots) onRemoveSlots(row.slotIds);
         else if (canRemove) for (const id of [...row.slotIds].reverse()) onRemoveCard!(id);
       },
     });

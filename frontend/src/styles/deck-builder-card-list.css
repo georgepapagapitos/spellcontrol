@@ -896,11 +896,13 @@
 /* One distinct printing. Indented past the qty + role columns so it reads as a
    child of the aggregated row above it. The rarity-tinted SetSymbol is the
    printing-identity floor (kept at every width per the T36 ruling). */
-/* Informational rows (not interactive) — they reveal the distinct printings
-   the aggregated stack hides; the printing identity (SetSymbol + set/#) is all
-   visible, so there's no hover-only info and no tap affordance to fake. The
-   column rhythm mirrors `.deck-row` (qty | role-width | name…) so the
-   per-printing count sits directly under the row's aggregate qty. */
+/* They reveal the distinct printings the aggregated stack hides; the printing
+   identity (SetSymbol + set/#) is all visible, so there's no hover-only info.
+   On a deck you can edit, each is actionable (`.is-actionable`): a stretched
+   button opens Edit printing on one copy of it, and its own ⋮ acts on that
+   printing's copies. Read-only, they stay informational. The column rhythm
+   mirrors `.deck-row` (qty | role-width | name…) so the per-printing count
+   sits directly under the row's aggregate qty. */
 .deck-printing-sub {
   display: flex;
   align-items: center;
@@ -965,6 +967,53 @@
   text-align: right;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
+}
+
+/* The same stretched-button pattern as `.deck-row-open`: the <li> holds the
+   ⋮ (a button cannot hold controls), so the open button covers the row and
+   the ⋮ is positioned to paint over it. The ring goes on the row. */
+.deck-printing-sub.is-actionable {
+  position: relative;
+  border-radius: var(--radius);
+}
+
+.deck-printing-sub > .deck-printing-sub-open {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.deck-printing-sub > .deck-printing-sub-open:focus-visible {
+  outline: none;
+}
+
+.deck-printing-sub > .deck-row-menu {
+  position: relative;
+  width: 24px;
+  align-self: center;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .deck-printing-sub .deck-row-menu-trigger {
+    opacity: 0;
+  }
+  .deck-printing-sub:hover .deck-row-menu-trigger,
+  .deck-printing-sub:focus-within .deck-row-menu-trigger,
+  .deck-printing-sub .deck-row-menu-trigger[data-open] {
+    opacity: 1;
+  }
+}
+
+/* Same coarse-pointer floor as a deck row: the whole line is the target. */
+@media (pointer: coarse) {
+  .deck-printing-sub.is-actionable {
+    min-height: 36px;
+  }
 }
 
 /* Hairline rows: the line, not a box, separates one card from the next. */
@@ -1541,7 +1590,8 @@
   text-align: right;
 }
 
-.deck-row:has(> .deck-row-open:focus-visible) {
+.deck-row:has(> .deck-row-open:focus-visible),
+.deck-printing-sub:has(> .deck-printing-sub-open:focus-visible) {
   background: var(--accent-light);
   --text-muted: var(--text-muted-tint);
   --text-secondary: var(--text-secondary-tint);
@@ -1552,7 +1602,8 @@
   outline-offset: -2px;
 }
 @media (hover: hover) and (pointer: fine) {
-  .deck-row:hover {
+  .deck-row:hover,
+  .deck-printing-sub.is-actionable:hover {
     background: var(--accent-light);
     --text-muted: var(--text-muted-tint);
     --text-secondary: var(--text-secondary-tint);

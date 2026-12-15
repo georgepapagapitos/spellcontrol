@@ -4,6 +4,7 @@
 // file — no logic changes. See deck-display-icons.tsx for the sibling
 // JSX-returning helpers (SectionIcon, FoilShimmer, AllocationChip).
 import type { ScryfallCard, DeckCategory } from '@/deck-builder/types';
+import { slotPrintingKey } from './deck-printing-row';
 import { classifyCardCategory } from '@/deck-builder/services/deckBuilder/categorize';
 import { cardTagsOf, isTagsEdited } from '@/lib/deck/deck-tags';
 import { classifyType, type TypeGroup } from '@/lib/deck-analysis/build-mana-data';
@@ -372,6 +373,10 @@ export interface Row {
    *  live auto-suggestion once true. */
   tagsEdited: boolean;
   stack?: string;
+  /** Set on the row a stack's printing sub-row stands for (`printingSubRow`):
+   *  its actions act on that printing's slots only, and Edit printing opens on
+   *  one copy of it. */
+  printingScope?: true;
 }
 
 // ── Foil treatment ─────────────────────────────────────────────────────────
@@ -460,11 +465,9 @@ export function buildRows(
     // with card.id for normal cards. Falls back to card.id when a card has no
     // set/collector (e.g. some tokens). Only the owned copy that actually
     // matches this printing upgrades its set/finish display.
-    const pkey =
-      card.set && card.collector_number
-        ? `${card.set}|${card.collector_number}`
-        : card.id || card.name;
     const matchOwned = owned && owned.scryfallId === card.id ? owned : undefined;
+    // A foil copy of a printing is its own line (slotPrintingKey).
+    const pkey = slotPrintingKey(card, matchOwned);
     let pmap = printingMaps.get(card.name);
     if (!pmap) {
       pmap = new Map<string, PrintingGroup>();
@@ -476,10 +479,6 @@ export function buildRows(
       pg.price += priceOf(card, currency);
       if (dc.proxy || ownedProxy) pg.proxyPrice += priceOf(card, currency);
       if (dc.slotId) pg.slotIds.push(dc.slotId);
-      if (matchOwned?.foil) {
-        pg.foil = true;
-        pg.finish = matchOwned.finish;
-      }
     } else {
       pmap.set(pkey, {
         key: pkey,

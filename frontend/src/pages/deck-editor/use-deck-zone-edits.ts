@@ -13,6 +13,7 @@ import type { ScryfallCard } from '@/deck-builder/types';
 import type { DeckFormatConfig } from '@/deck-builder/types';
 import type { EnrichedCard } from '@spellcontrol/binder-routing';
 import type { Dispatch, SetStateAction } from 'react';
+import type { EditingSlot } from './edit-scope';
 
 export function useDeckZoneEdits({
   deck,
@@ -23,7 +24,7 @@ export function useDeckZoneEdits({
   deck: Deck;
   formatConfig: DeckFormatConfig | null;
   collectionCards: EnrichedCard[];
-  setEditingSlot: Dispatch<SetStateAction<{ slotId: string; card: ScryfallCard } | null>>;
+  setEditingSlot: Dispatch<SetStateAction<EditingSlot | null>>;
 }) {
   const removeCard = useDecksStore((s) => s.removeCard);
   const removeSideboardCard = useDecksStore((s) => s.removeSideboardCard);
@@ -133,11 +134,19 @@ export function useDeckZoneEdits({
   const handleBulkRemove = (zone: DeckZone, slotIds: string[]) => {
     if (!deck || slotIds.length === 0) return;
     const zoneList = deck[zone] ?? [];
-    const name = zoneList.find((c) => slotIds.includes(c.slotId))?.card.name ?? 'card';
-    const label = slotIds.length === 1 ? `remove ${name}` : `remove ${slotIds.length} cards`;
-    recordEdit(deck.id, label, () => bulkRemoveCards(deck.id, zone, slotIds));
+    const removing = zoneList.filter((c) => slotIds.includes(c.slotId));
+    const name = removing[0]?.card.name ?? 'card';
+    // Copies of one card (a stack's printing) say which card; a mixed
+    // selection counts cards.
+    const what =
+      slotIds.length === 1
+        ? name
+        : removing.every((c) => c.card.name === name)
+          ? `${slotIds.length} ${name}`
+          : `${slotIds.length} cards`;
+    recordEdit(deck.id, `remove ${what}`, () => bulkRemoveCards(deck.id, zone, slotIds));
     pushToast({
-      message: slotIds.length === 1 ? `Removed ${name}` : `Removed ${slotIds.length} cards`,
+      message: `Removed ${what}`,
       tone: 'success',
       actionLabel: 'Undo',
       onAction: () => undoEdit(deck.id),
@@ -265,8 +274,8 @@ export function useDeckZoneEdits({
     });
   };
 
-  const handleEditCard = (slotId: string, card: ScryfallCard) => {
-    setEditingSlot({ slotId, card });
+  const handleEditCard = (slotId: string, card: ScryfallCard, from?: 'printing') => {
+    setEditingSlot({ slotId, card, from });
   };
 
   // ── User tags (E171) ──────────────────────────────────────────────────
