@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { preconNames, readPreconStamp, releaseDateMs } from './precon-deck';
+import {
+  buildPreconDeck,
+  storedSourceSetName,
+  preconNames,
+  readPreconStamp,
+  releaseDateMs,
+} from './precon-deck';
+import { officialSource, officialSourceLine } from './official-source';
+import type { ScryfallCard } from '../types';
 
 describe('releaseDateMs', () => {
   it('reads a MTGJSON date as UTC midnight', () => {
@@ -58,5 +66,62 @@ describe('preconNames', () => {
       'Heavenly Inferno (2017)',
       'Breed Lethality',
     ]);
+  });
+});
+
+describe('buildPreconDeck', () => {
+  const product = {
+    fileName: 'LoreholdLegacies_C21',
+    code: 'C21',
+    name: 'Lorehold Legacies',
+    type: 'Commander Deck',
+    releaseDate: '2021-04-23',
+  };
+  const commander = { name: 'Osgir, the Reconstructor' } as ScryfallCard;
+
+  // The product a precon is credited to in place of the house account.
+  it('stamps the product it came from, with its set name', () => {
+    const data = buildPreconDeck(
+      product,
+      { commander, partner: null, cards: [] },
+      5,
+      'Commander 2021'
+    );
+    expect(data?.sourceProduct).toEqual({
+      code: 'C21',
+      fileName: 'LoreholdLegacies_C21',
+      name: 'Lorehold Legacies',
+      releaseDate: '2021-04-23',
+      setName: 'Commander 2021',
+    });
+    expect(storedSourceSetName(data)).toBe('Commander 2021');
+  });
+
+  it('leaves the set name off when the set list was unreachable', () => {
+    const data = buildPreconDeck(product, { commander, partner: null, cards: [] }, 5);
+    expect(data?.sourceProduct).not.toHaveProperty('setName');
+    expect(storedSourceSetName(data)).toBeNull();
+  });
+});
+
+describe('officialSourceLine', () => {
+  it('names the product line and its year', () => {
+    expect(
+      officialSourceLine(
+        officialSource({ setName: 'Strixhaven Commander', releaseDate: '2021-04-23' }, null)
+      )
+    ).toBe('Official precon · Strixhaven Commander · 2021');
+  });
+
+  it('drops a year the set name already carries', () => {
+    expect(officialSourceLine({ setName: 'Commander 2021', year: 2021 })).toBe(
+      'Official precon · Commander 2021'
+    );
+  });
+
+  it('falls back to the publication year with no stamp', () => {
+    expect(officialSourceLine(officialSource(undefined, Date.UTC(2011, 5, 17)))).toBe(
+      'Official precon · 2011'
+    );
   });
 });

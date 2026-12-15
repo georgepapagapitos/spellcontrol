@@ -168,14 +168,22 @@ export interface PublicDeck {
   buildReport?: unknown;
   categoryTargets?: unknown;
   saltiestCards?: Array<{ name: string; salt: number }>;
-  sourceProduct?: { code: string; fileName: string; name: string };
+  /** `setName`/`releaseDate` are on official precons only (backend
+   *  precons/precon-deck.ts): they credit the product in place of a person. */
+  sourceProduct?: {
+    code: string;
+    fileName: string;
+    name: string;
+    setName?: string;
+    releaseDate?: string;
+  };
   /** Long-form strategy notes — render via `lib/util/markdown-lite.ts`. Capped to
    *  5000 chars server-side; absent when the owner never wrote one. */
   primer?: string;
   /** True only when `primer` was actually cut by the server's 5000-char cap. */
   primerTruncated?: boolean;
   /** Copy lineage, stamped once at copy time — see store/decks.ts. */
-  forkedFrom?: { slug: string; ownerUsername: string; deckName: string };
+  forkedFrom?: { slug: string; ownerUsername: string; deckName: string; official?: true };
   updatedAt?: number;
 }
 

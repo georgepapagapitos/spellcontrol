@@ -1,5 +1,6 @@
 import { apiUrl } from '@/lib/api/api-base';
 import type { DiscoverFilters } from './discover-filters';
+import type { OfficialSource } from '@/lib/social/official-source';
 
 /** Sort values `GET /api/discover/decks` itself accepts (`routes/discover.ts`
  *  `SortKey`). `buildable` (percent-owned) is a client-only value computed
@@ -46,6 +47,9 @@ export interface DiscoverDeck {
    *  by-name lookup, so a deck with no commander (any non-Commander format)
    *  still gets real art instead of the colorless swatch (E482). */
   ogArtCrop: string | null;
+  /** An official precon (listed by the house account): the tile credits this
+   *  product in place of an owner. Null or absent for a player's deck. */
+  officialSource?: OfficialSource | null;
 }
 
 export interface ListDiscoverDecksResult {

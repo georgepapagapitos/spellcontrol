@@ -184,7 +184,7 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .discover-tile-owner:hover {
+  .discover-tile-owner:any-link:hover {
     color: var(--accent);
     text-decoration: underline;
   }

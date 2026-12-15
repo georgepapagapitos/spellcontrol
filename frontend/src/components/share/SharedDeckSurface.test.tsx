@@ -297,20 +297,82 @@ describe('SharedDeckSurface', () => {
     expect(screen.queryByRole('link', { name: 'Generate your own' })).toBeNull();
   });
 
-  it('credits a precon to what it is, not to the house account as its builder', () => {
+  it('credits a precon to its product, linking to the precons shelf, not the house account', () => {
     render(
       <MemoryRouter>
         <SharedDeckSurface
-          data={makeDeck({ ownerUsername: 'spellcontrol', ownerDisplayName: 'SpellControl' })}
+          data={makeDeck({
+            ownerUsername: 'spellcontrol',
+            ownerDisplayName: 'SpellControl',
+            sourceProduct: {
+              code: 'C21',
+              fileName: 'LoreholdLegacies_C21',
+              name: 'Lorehold Legacies',
+              setName: 'Commander 2021',
+              releaseDate: '2021-04-23',
+            },
+          })}
           sourceKey="s"
           publicMeta={{ slug: 's', deckId: 'deck-1', viewCount: 0, copyCount: 0, official: true }}
         />
       </MemoryRouter>
     );
-    const byline = screen.getByRole('link', { name: 'Listed by SpellControl: view profile' });
-    expect(byline.textContent).toBe('Commander precon · Listed by SpellControl');
-    expect(byline.getAttribute('href')).toBe('/u/spellcontrol');
-    expect(screen.queryByText(/Shared by/)).toBeNull();
+    const byline = screen.getByRole('link', {
+      name: 'Official precon · Commander 2021: view all precons',
+    });
+    expect(byline.textContent).toBe('Official precon ·\u00a0Commander 2021');
+    expect(byline.getAttribute('href')).toBe('/decks/discover?source=precons');
+    expect(document.querySelector('a[href="/u/spellcontrol"]')).toBeNull();
+    expect(screen.queryByText(/Shared by|Listed by/)).toBeNull();
+  });
+
+  // The lineage blob is the copier's own data. Only the server-verified flag
+  // (backend shares/lineage.ts) makes a public page say "Copied from the X
+  // precon"; a typed-in handle reads as a plain fork.
+  it('names the precon only for a server-verified official lineage', () => {
+    const forkedFrom = {
+      slug: 'p-1',
+      ownerUsername: 'spellcontrol',
+      deckName: 'Lorehold Legacies',
+    };
+    const { unmount } = render(
+      <MemoryRouter>
+        <SharedDeckSurface data={makeDeck({ forkedFrom })} sourceKey="s" />
+      </MemoryRouter>
+    );
+    expect(screen.getByText('Forked from Lorehold Legacies by @spellcontrol')).toBeTruthy();
+    unmount();
+    render(
+      <MemoryRouter>
+        <SharedDeckSurface
+          data={makeDeck({ forkedFrom: { ...forkedFrom, official: true } })}
+          sourceKey="s"
+        />
+      </MemoryRouter>
+    );
+    expect(screen.getByText('Copied from the Lorehold Legacies precon')).toBeTruthy();
+  });
+
+  it('credits an unstamped precon by its publication year', () => {
+    render(
+      <MemoryRouter>
+        <SharedDeckSurface
+          data={makeDeck({ ownerUsername: 'spellcontrol', ownerDisplayName: 'SpellControl' })}
+          sourceKey="s"
+          publicMeta={{
+            slug: 's',
+            deckId: 'deck-1',
+            viewCount: 0,
+            copyCount: 0,
+            official: true,
+            publishedAt: Date.UTC(2011, 5, 17),
+          }}
+        />
+      </MemoryRouter>
+    );
+    expect(
+      screen.getByRole('link', { name: 'Official precon · 2011: view all precons' }).textContent
+    ).toBe('Official precon ·\u00a02011');
   });
 
   it('wears the same hero the owner\u2019s deck page does', () => {

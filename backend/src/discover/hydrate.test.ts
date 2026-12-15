@@ -71,6 +71,7 @@ function listingRow(overrides: Partial<PublicationListingRow>): PublicationListi
     likeCount: 0,
     publishedAt: Date.now(),
     ogArtCrop: null,
+    official: false,
     ...overrides,
   };
 }

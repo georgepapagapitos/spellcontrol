@@ -15,7 +15,7 @@ import { defaultNewDeckVisibility } from '@/lib/deck/new-deck-visibility';
  * given, it stamps `forkedFrom` for the copy-lineage badge; the primer is
  * NOT copied forward — a fork starts with its own blank strategy notes.
  */
-export function sharedDeckToCreateInput(data: PublicDeck, token?: string) {
+export function sharedDeckToCreateInput(data: PublicDeck, token?: string, official?: boolean) {
   return {
     source: 'manual' as const,
     name: `${data.name} (copy)`,
@@ -28,8 +28,16 @@ export function sharedDeckToCreateInput(data: PublicDeck, token?: string) {
     // Conditional spread (not a bare `forkedFrom: token ? … : undefined,`) so
     // the key is genuinely absent without a token — same discipline as every
     // other omitted field below it in this file (bracket/grade/synergy/salt).
+    // `official` marks a copy of a precon, whose badge names the product.
     ...(token
-      ? { forkedFrom: { slug: token, ownerUsername: data.ownerUsername, deckName: data.name } }
+      ? {
+          forkedFrom: {
+            slug: token,
+            ownerUsername: data.ownerUsername,
+            deckName: data.name,
+            ...(official ? { official: true as const } : {}),
+          },
+        }
       : {}),
   };
 }
@@ -41,9 +49,9 @@ export function sharedDeckToCreateInput(data: PublicDeck, token?: string) {
  * `startSync()` will drain the queued mutation and promote the deck into their
  * account automatically.
  */
-export function copySharedDeck(data: PublicDeck, token?: string): string {
+export function copySharedDeck(data: PublicDeck, token?: string, official?: boolean): string {
   return useDecksStore.getState().createDeck({
-    ...sharedDeckToCreateInput(data, token),
+    ...sharedDeckToCreateInput(data, token, official),
     initialVisibility: defaultNewDeckVisibility(),
   });
 }

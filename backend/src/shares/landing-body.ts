@@ -2,6 +2,7 @@ import type { PublicDeckSummary } from '../publications/cache';
 import type { PublicResourcePage, PublicResourceSummary } from '../publications/resource-pages';
 import { asRecord, asString, type PublicDeck } from './projections';
 import { escapeHtmlAttr as esc } from './og';
+import { officialSource, officialSourceLine, PRECONS_SHELF_PATH } from '../precons/official-source';
 
 /**
  * Plain-HTML content for the `/d/:slug` and `/u/:username` landing pages,
@@ -47,7 +48,12 @@ function wrap(inner: string): string {
   return `<main style="${HIDDEN_STYLE}">${inner}</main>`;
 }
 
-export function buildDeckLandingBody(page: { deck: PublicDeck }): string {
+export function buildDeckLandingBody(page: {
+  deck: PublicDeck;
+  /** Listed by the house account: a precon, credited to its product. */
+  official?: boolean;
+  publishedAt?: number;
+}): string {
   const { deck } = page;
   const owner = deck.ownerDisplayName ?? deck.ownerUsername;
   const commanders = [deck.commander, deck.partnerCommander]
@@ -65,12 +71,14 @@ export function buildDeckLandingBody(page: { deck: PublicDeck }): string {
     groups.set(group, counts);
   }
 
-  const parts = [
-    `<h1>${esc(deck.name)}</h1>`,
-    `<p>A ${esc(deck.format)} deck${
-      commanders.length ? ` led by ${esc(commanders.join(' and '))}` : ''
-    }, by <a href="/u/${esc(deck.ownerUsername)}">${esc(owner)}</a>.</p>`,
-  ];
+  const ledBy = commanders.length ? ` led by ${esc(commanders.join(' and '))}` : '';
+  // A precon names its product, never the account that lists it.
+  const byline = page.official
+    ? `<p><a href="${esc(PRECONS_SHELF_PATH)}">${esc(
+        officialSourceLine(officialSource(deck.sourceProduct, page.publishedAt ?? null))
+      )}</a>. A ${esc(deck.format)} deck${ledBy}, as printed.</p>`
+    : `<p>A ${esc(deck.format)} deck${ledBy}, by <a href="/u/${esc(deck.ownerUsername)}">${esc(owner)}</a>.</p>`;
+  const parts = [`<h1>${esc(deck.name)}</h1>`, byline];
   if (deck.primer) parts.push(`<p>${esc(deck.primer)}</p>`);
   if (commanders.length) {
     parts.push(

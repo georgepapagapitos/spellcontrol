@@ -48,6 +48,43 @@ describe('buildDeckLandingBody', () => {
     expect(html.indexOf('Artifacts')).toBeLessThan(html.indexOf('Lands'));
   });
 
+  // A precon is Wizards' deck: the crawler body credits the product and links
+  // the precons shelf, never "by SpellControl" (style-guide/social.md).
+  it('credits an official precon to its product, not the house account', () => {
+    const html = buildDeckLandingBody({
+      official: true,
+      publishedAt: Date.UTC(2021, 3, 23),
+      deck: deck({
+        name: 'Lorehold Legacies',
+        ownerUsername: 'spellcontrol',
+        ownerDisplayName: 'SpellControl',
+        commander: { name: 'Osgir, the Reconstructor', type_line: 'Legendary Creature' },
+        sourceProduct: {
+          code: 'C21',
+          fileName: 'LoreholdLegacies_C21',
+          name: 'Lorehold Legacies',
+          setName: 'Strixhaven Commander',
+          releaseDate: '2021-04-23',
+        },
+      }),
+    });
+    expect(html).toContain(
+      '<p><a href="/decks/discover?source=precons">Official precon · Strixhaven Commander · 2021</a>. A commander deck led by Osgir, the Reconstructor, as printed.</p>'
+    );
+    expect(html).not.toContain('/u/spellcontrol');
+    expect(html).not.toContain('SpellControl');
+  });
+
+  it('credits an unstamped precon by its publication year', () => {
+    const html = buildDeckLandingBody({
+      official: true,
+      publishedAt: Date.UTC(2011, 5, 17),
+      deck: deck({ ownerUsername: 'spellcontrol', ownerDisplayName: 'SpellControl' }),
+    });
+    expect(html).toContain('>Official precon · 2011</a>');
+    expect(html).not.toContain('SpellControl');
+  });
+
   it('is visually hidden, so the app layout never flashes a plain list first', () => {
     expect(buildDeckLandingBody({ deck: deck() })).toMatch(/^<main style="position:absolute;/);
   });

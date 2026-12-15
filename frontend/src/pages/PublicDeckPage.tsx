@@ -184,6 +184,7 @@ function PublicDeckPageInner({ slug }: { slug: string }) {
           viewCount: payload.viewCount,
           copyCount: payload.copyCount,
           official: payload.official,
+          publishedAt: payload.publishedAt,
         }}
         ownership={lens?.perCard}
       />

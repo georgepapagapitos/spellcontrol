@@ -280,7 +280,46 @@ differentiator slot where Archidekt shows tags.
 **Owner attribution**: `UserAvatar` (small) + `formatIdentity(...).primary`,
 still a genuinely separate sibling `<Link>` — never nested inside the tile's
 main link (nesting `<a>` inside `<a>` is invalid HTML and would double-fire
-navigation). List view keeps the plain-text "by username" caption.
+navigation). List view keeps the plain-text "by username" caption. An
+official precon has no owner attribution: it carries the source line from
+§ Official precons in the same slot.
+
+## Official precons: credit the product, not a person
+
+The Commander precons are listed by the house account (`spellcontrol`,
+`users.is_official`) but Wizards made them, so no surface names the account as
+their builder, and none invents a "Wizards of the Coast" user (a real company
+passed off as a member). In place of the owner byline an official precon
+carries a **source line**: the product line and its release year, plain text
+with the app's `·` separator, no avatar.
+
+- **Copy**: `Official precon · {set name} · {year}`, e.g. "Official precon ·
+  Duskmourn: House of Horror Commander · 2024". The year is dropped when the set name already
+  holds it ("Official precon · Commander 2021", never "Commander 2021 · 2021"),
+  and a precon not yet stamped with its set name reads "Official precon · 2011".
+  One helper words it on both sides (`lib/social/official-source.ts`,
+  `backend/src/precons/official-source.ts`).
+- **Link**: the precons shelf (`/decks/discover?source=precons`), never
+  `/u/spellcontrol`. On the shelf itself the credit is plain text, not a link
+  back to the same page. The account and its profile stay as they are; only
+  the credit on its decks changes.
+- **Wrap, don't cut**: on a grid tile the credit wraps in full instead of
+  truncating like a handle, so the set and year stay readable (the precons
+  rail's narrowest tiles, about 150px, need three or four lines for the
+  longest set names). Separators are the house ` ·\u00A0` form, so a wrap
+  breaks before a dot.
+- **Accessible name**: the visible text whole, then where the link goes, so
+  the name contains the visible label (WCAG 2.5.3): "Official precon ·
+  Duskmourn: House of Horror Commander · 2024: view all precons".
+- **Where**: the Discover tile in both views (replacing the avatar + name in
+  grid and "by username" in list), the public deck page's byline, the crawler
+  body and link preview of `/d/:slug`, and a copy's lineage line, which reads
+  "Copied from the {deck} precon" instead of "Forked from {deck} by @spellcontrol".
+- **Lineage is verified, not stamped**: a copy's `forkedFrom` is the copier's
+  own data, so a public page shows "Copied from the {deck} precon" only when
+  the server finds the origin slug published by the house account
+  (`backend/src/shares/lineage.ts`). The stamp and the reserved handle are
+  trusted only in the owner's own editor.
 
 ## Profiles (`/u/:username`, T175)
 

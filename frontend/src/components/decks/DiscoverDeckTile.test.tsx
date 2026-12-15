@@ -323,3 +323,72 @@ describe('DiscoverDeckTile — bracket badge carries the estimate (2026-09-24 ru
     expect(container.querySelector('.decks-index-card-meta')?.textContent).not.toContain('est.');
   });
 });
+
+describe('DiscoverDeckTile — official precon', () => {
+  // A precon is Wizards' deck. Its tile credits the product and links to the
+  // precons shelf: no avatar, no link to the house account's profile, and no
+  // "by SpellControl" (style-guide/social.md § Official precons).
+  const precon = {
+    name: 'Lorehold Legacies',
+    ownerUsername: 'spellcontrol',
+    ownerDisplayName: 'SpellControl',
+    officialSource: { setName: 'Strixhaven Commander', year: 2021 },
+  };
+
+  it.each<DiscoverTileView>(['grid', 'list'])(
+    'credits the product, not a user, in %s view',
+    (view) => {
+      useCardThumbMock.mockReturnValue(undefined);
+      const { container } = renderTile(precon, view);
+
+      const source = screen.getByRole('link', {
+        name: 'Official precon · Strixhaven Commander · 2021: view all precons',
+      });
+      expect(source.textContent).toBe('Official precon ·\u00a0Strixhaven Commander ·\u00a02021');
+      expect(source.getAttribute('href')).toBe('/decks/discover?source=precons');
+      expect(container.querySelector('a[href^="/u/"]')).toBeNull();
+      expect(container.querySelector('.user-avatar, img[alt="SpellControl"]')).toBeNull();
+      expect(container.textContent).not.toMatch(/SpellControl/);
+    }
+  );
+
+  it('leaves the year off a set name that already carries it', () => {
+    renderTile({ ...precon, officialSource: { setName: 'Commander 2021', year: 2021 } });
+    expect(
+      screen.getByRole('link', { name: 'Official precon · Commander 2021: view all precons' })
+        .textContent
+    ).toBe('Official precon ·\u00a0Commander 2021');
+  });
+
+  it('falls back to the year alone before the set name is stamped', () => {
+    renderTile({ ...precon, officialSource: { setName: null, year: 2021 } });
+    expect(
+      screen.getByRole('link', { name: 'Official precon · 2021: view all precons' }).textContent
+    ).toBe('Official precon ·\u00a02021');
+  });
+
+  it('wraps a long credit instead of cutting off the set and year', () => {
+    renderTile({
+      ...precon,
+      officialSource: { setName: 'Duskmourn: House of Horror Commander', year: 2024 },
+    });
+    const source = screen.getByRole('link', { name: /^Official precon · Duskmourn/ });
+    expect(source.className).toContain('discover-tile-owner--official');
+    // Not inside the span a handle truncates in on one line (DiscoverDeckTile.css).
+    expect(source.querySelector('span')).toBeNull();
+  });
+
+  // On the shelf the credit would link to the page the visitor is already on.
+  it('is plain text on the precons shelf itself', () => {
+    const { container } = renderTile(precon, 'grid', { onPreconsShelf: true });
+    expect(container.querySelector('a[href="/decks/discover?source=precons"]')).toBeNull();
+    expect(screen.getByText('Official precon · Strixhaven Commander · 2021')).toBeTruthy();
+    expect(container.querySelector('a[href^="/u/"]')).toBeNull();
+  });
+
+  it("keeps a player's deck credited to its owner", () => {
+    renderTile({ ownerUsername: 'alice', officialSource: null });
+    expect(screen.getByRole('link', { name: 'By alice' }).getAttribute('href')).toBe('/u/alice');
+    expect(screen.queryByText(/Official precon/)).toBeNull();
+  });
+});

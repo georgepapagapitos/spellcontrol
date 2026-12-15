@@ -42,6 +42,43 @@ export interface PreconStamp {
 }
 
 /**
+ * Which product a precon is, stamped as the deck's `sourceProduct` (the same
+ * field a deck imported from a product carries; a copy made from the public
+ * page does not keep it, see frontend copy-shared-deck.ts). `setName` is the
+ * printed product line ("Commander 2021"), read from Scryfall's set list; it
+ * is what the deck is credited to on Discover, the public page, its crawler
+ * body and link preview, in place of the house account
+ * (style-guide/social.md § Official precons). Absent when the set
+ * list was unreachable, and the next run fills it in.
+ */
+export interface PreconSourceProduct {
+  code: string;
+  fileName: string;
+  name: string;
+  releaseDate: string;
+  setName?: string;
+}
+
+/** The set name a stored precon already carries, or null. */
+export function storedSourceSetName(data: unknown): string | null {
+  const sp = (data as { sourceProduct?: { setName?: unknown } } | null)?.sourceProduct;
+  return typeof sp?.setName === 'string' && sp.setName.length > 0 ? sp.setName : null;
+}
+
+export function preconSourceProduct(
+  product: ProductSummary,
+  setName: string | null
+): PreconSourceProduct {
+  return {
+    code: product.code,
+    fileName: product.fileName,
+    name: product.name,
+    releaseDate: product.releaseDate,
+    ...(setName ? { setName } : {}),
+  };
+}
+
+/**
  * Builds the stored deck (the frontend's `Deck` shape, which is what
  * `user_decks.data` holds for everyone) from a resolved precon. Mirrors the
  * client's `importToDeck` (frontend/src/lib/import-to-deck.ts), which turns
@@ -55,7 +92,8 @@ export interface PreconStamp {
 export function buildPreconDeck(
   product: ProductSummary,
   sections: Pick<DeckSections, 'commander' | 'partner' | 'cards'>,
-  now: number
+  now: number,
+  setName: string | null = null
 ): Record<string, unknown> | null {
   if (!sections.commander) return null;
   const partner = sections.partner;
@@ -88,6 +126,7 @@ export function buildPreconDeck(
     createdAt: releaseDateMs(product.releaseDate) ?? now,
     updatedAt: now,
     precon: stamp,
+    sourceProduct: preconSourceProduct(product, setName),
   };
 }
 

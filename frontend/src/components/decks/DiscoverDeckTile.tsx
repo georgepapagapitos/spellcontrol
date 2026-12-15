@@ -11,6 +11,11 @@ import { formatMoney } from '@/lib/collection/format-money';
 import { formatSocialCount } from '@/lib/social/social-proof';
 import { formatRelativeTime } from '@/lib/util/format-time';
 import { formatIdentity } from '@/lib/social/display-name';
+import {
+  officialSourceLabel,
+  officialSourceLine,
+  PRECONS_SHELF_PATH,
+} from '@/lib/social/official-source';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
 import {
   bracketBadge,
@@ -94,6 +99,9 @@ interface Props {
    *  passes this to splice the tile out of its list immediately; Discover
    *  leaves it undefined — a like/bookmark there never removes the tile. */
   onUnsaved?: (slug: string) => void;
+  /** Rendered on the precons shelf (`?source=precons`): an official precon's
+   *  credit is plain text there, not a link back to the same page. */
+  onPreconsShelf?: boolean;
 }
 
 /**
@@ -116,7 +124,13 @@ interface Props {
  * avatar-attributed owner line, and a buildable-or-value footer. Hover quick-
  * actions (Open + relocated Like/Bookmark) are grid + hover-capable only.
  */
-export function DiscoverDeckTile({ deck, view, buildablePercent = null, onUnsaved }: Props) {
+export function DiscoverDeckTile({
+  deck,
+  view,
+  buildablePercent = null,
+  onUnsaved,
+  onPreconsShelf = false,
+}: Props) {
   // The deck's own printing first; the by-name lookup lands on Scryfall's
   // default printing, which is the wrong art for a Secret Lair commander.
   // A deck with no commander at all (any non-Commander format) has neither,
@@ -220,7 +234,27 @@ export function DiscoverDeckTile({ deck, view, buildablePercent = null, onUnsave
           )}
         </div>
       </Link>
-      {isGrid ? (
+      {deck.officialSource ? (
+        // An official precon credits its product, not the account that lists
+        // it: no avatar, no profile link (style-guide/social.md § Official
+        // precons). On the precons shelf itself it is plain text, since a link
+        // there would lead back to the page the visitor is on. The text sits
+        // bare, outside the `> span` a handle truncates in, so a long product
+        // line wraps in full instead of losing its set name or year.
+        onPreconsShelf ? (
+          <p className="discover-tile-owner discover-tile-owner--official">
+            {officialSourceLine(deck.officialSource)}
+          </p>
+        ) : (
+          <Link
+            to={PRECONS_SHELF_PATH}
+            className="discover-tile-owner discover-tile-owner--official"
+            aria-label={officialSourceLabel(deck.officialSource)}
+          >
+            {officialSourceLine(deck.officialSource)}
+          </Link>
+        )
+      ) : isGrid ? (
         <Link
           to={`/u/${deck.ownerUsername}`}
           className="discover-tile-owner"
