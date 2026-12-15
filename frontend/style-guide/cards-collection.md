@@ -786,6 +786,37 @@ same controls, from `components/card/CopyControls` plus the kit:
   the collection-wide search fills with "You own N" / "Added ×N". No grid or
   compact view here: the panel has always been list-only (dense, badge-heavy
   rows don't fit a caption tile), so only the list row's look applies.
+- **The add panel picks a printing without slowing the "+"** (2026-12-14).
+  The "+" stays the one-tap add, and what it adds is what the row shows: on
+  the Collection tab the row's printing when a real copy of it is free; only
+  when none is does it take a free copy of a printing the deck already runs
+  (the 23rd Mountain joins the 22 you sleeved), then the usual ranking, and
+  then it says which printing it added ("Added Mountain as DMU #269, the
+  printing you have a free copy of."). The added card is always the printing
+  of the copy it binds, and a free proxy never stands in for a free real
+  card. On Scryfall the "+" adds the result's printing, binding any free copy
+  as before. Beside "Fit & cut", a "Printing" text link opens the choice under
+  the row, the same disclosure /search uses. Scryfall opens the shared
+  `PrintingPicker` (every printing, its own Add bar), starting on non-foil
+  rather than the Add settings' finish; a deck slot keeps a finish only
+  through the copy bound to it, so a foil pick with no free foil copy is
+  added as the printing and says so ("You don't own a free foil copy of this
+  printing."). The Collection tab opens the printings you OWN as art tiles in
+  set and number order (a tile that runs out dims in place; nothing moves
+  under the finger), each a direct add of that printing and finish, with a
+  status line that wraps rather than ellipsizes: "2 free", "1 free · 1 free
+  proxy", "1 free · 1 in this deck", "1 in Big Red", "8 in 3 other decks"
+  ("decks and cubes" when a cube holds some). A printing with no free copy is
+  `aria-disabled`, not `disabled`, so its reason stays reachable by keyboard
+  and screen reader; its art dims, the status keeps full contrast, and it
+  doesn't add: pulling a copy out of another deck is its own step, never a
+  side effect of an add. A picked printing binds only a copy of exactly that
+  printing and finish, else the slot goes in unbound. The link is absent when
+  there is nothing to choose (one owned printing, or the card already at its
+  copy limit), but a pick that reaches the limit leaves the open choice and
+  its link in place, tiles unavailable under "Mountain is at its copy limit
+  for this deck.", so focus never drops; the Scryfall picker's Add at the
+  limit says so instead of doing nothing.
 - Labels are sentence-case `Field` labels above the control, never uppercase
   side labels ([§ Config surfaces](components.md#config-surfaces-t139)). Two fields to a row once the container, not
   the viewport, is 30rem wide.
