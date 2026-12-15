@@ -375,13 +375,27 @@ describe('selectSeedCombos: the target bracket', () => {
             )
           ).toBe(0);
         }
-    // Talrand's Hullbreaker + Sol Ring is Exhibition (E): it adds no floor, so it seeds at 2.
+    // Talrand's Hullbreaker + Sol Ring is Exhibition (E): it adds no floor, so it
+    // seeds at 2 with combos turned up to A few extra.
     expect(TAGS['513-5034--46']).toBe('E');
     const talrand2 = selectSeedCombos(
-      input(TALRAND, { combos: combosOf(TALRAND, true), targetBracket: 2 })
+      input(TALRAND, { combos: combosOf(TALRAND, true), targetBracket: 2, comboCount: 2 })
     );
     expect(hasPair(talrand2, 'Hullbreaker Horror', 'Sol Ring')).toBe(true);
     expect(seeded).toBeGreaterThan(0);
+  });
+
+  // E1142: a Bracket 1-2 build at Normal goes after no combo at all; the bracket
+  // tolerates a lone three-card line the picks complete, it doesn't seek one.
+  it('at Bracket 1 or 2 with combos at Normal seeds nothing and holds nothing back', () => {
+    for (const targetBracket of [1, 2] as const)
+      for (const commander of ALL) {
+        const args = input(commander, { combos: combosOf(commander, true), targetBracket });
+        expect(scoreSeedCombos(args)).toEqual([]);
+        expect(selectSeedCombos(args)).toEqual([]);
+        const unbound = scoreSeedCombos({ ...args, targetBracket: undefined });
+        expect(fitWithinBracket(unbound, 3, args).heldIds).toEqual([]);
+      }
   });
 
   it('at Bracket 3 skips a Ruthless two-card combo, an untagged one and a commander combo', () => {
@@ -464,12 +478,12 @@ describe('fitWithinBracket: the combos the bracket held back', () => {
     return { open: open.slice(0, slice), ...fitWithinBracket(open, slice, args) };
   };
 
-  it('names none with no target, and at Bracket 1-2 every refused combo of the open choice', () => {
+  it('names none with no target, and at Bracket 1-2 (A few extra) every refused combo of the open choice', () => {
     let any = 0;
     for (const commander of ALL) {
-      expect(held(commander, { targetBracket: 'all' }).heldIds).toEqual([]);
+      expect(held(commander, { targetBracket: 'all', comboCount: 2 }).heldIds).toEqual([]);
       for (const targetBracket of [1, 2] as const) {
-        const { open, kept, heldIds } = held(commander, { targetBracket });
+        const { open, kept, heldIds } = held(commander, { targetBracket, comboCount: 2 });
         const keptIds = new Set(kept.map((k) => k.combo.comboId));
         expect(heldIds).toEqual(
           open.filter((o) => !keptIds.has(o.combo.comboId)).map((o) => o.combo.comboId)

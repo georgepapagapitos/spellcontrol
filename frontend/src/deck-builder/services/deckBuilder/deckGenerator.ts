@@ -207,7 +207,7 @@ import { buildRoleDeficitNotes } from './deckGeneration/roleDeficitNotes';
 import { applyLandSqueezeReconcile } from './deckGeneration/phaseLandSqueezeReconcile';
 import { applyFlagshipSeating } from './deckGeneration/phaseFlagshipSeating';
 import { sweepUnownedLands } from './deckGeneration/ownedLandSweep';
-import { buildComboAuditBracketBlockNote } from './deckGeneration/comboBracketRule';
+import { buildComboAuditBracketBlockNote, seeksCombos } from './deckGeneration/comboBracketRule';
 export { buildComboAuditBracketBlockNote };
 import { floorColorSourcesPhase } from './deckGeneration/colorSourceFloor';
 import {
@@ -3153,8 +3153,9 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   // directly). Preview detectCombosPhase against the current pre-reconcile
   // picks — pure, reads state only, no mutation — and fold any complete
   // combo's cards into the SAME set so every existing COMBO_TRIM_BOOST site
-  // protects them too, with zero new plumbing.
-  for (const dc of detectCombosPhase(state) ?? []) {
+  // protects them too. Only when the build seeks combos (seeksCombos, E1142).
+  const shielded = seeksCombos(targetBracket, comboCountSetting) ? detectCombosPhase(state) : [];
+  for (const dc of shielded ?? []) {
     if (dc.isComplete) for (const name of dc.cards) comboCardNames.add(name);
   }
   const landSqueezeResult = applyLandSqueezeReconcile(state, {
@@ -4858,12 +4859,12 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
   // common case (the hatch only fires when nothing else could fill the slot).
   const qualifiedPayoffGateNote = buildQualifiedPayoffGateNote(qualifiedGateOverflowCount.value);
 
-  // Combo-audit bracket-block disclosure (E104) — undefined in the common
-  // case (see buildComboAuditBracketBlockNote).
+  // The combo line's bracket disclosure (E104, E1142; buildComboAuditBracketBlockNote).
   const comboAuditBracketBlockNote = buildComboAuditBracketBlockNote(
     comboAuditBracketBlockCount,
     combosHeldForBracket.size,
-    targetBracket
+    targetBracket,
+    (detectedCombos ?? []).filter((d) => d.isComplete)
   );
 
   // Land-squeeze reconciliation disclosure (E88 + E82 attempt 6) — undefined

@@ -28,6 +28,7 @@ import type { BracketGuard } from '../bracketGuard';
 import { getCardRole } from '@/deck-builder/services/tagger/client';
 import { evictionKeeper } from './evictionKeeper';
 import { comboKeepsBracket } from './comboBracketRule';
+import { seeksCombos } from '../deckObjective/terms/combos';
 
 /** At or below this inclusion (%) a combo piece is combo-dependent: the audit
  *  evicts it when its combo can't complete. Combo seeding at "Normal" seeds only
@@ -113,6 +114,9 @@ export function comboIntegrityAuditPhase(
     );
   // Combos the audit would have completed that the bracket refused, for the report.
   const heldForBracket = new Set<string>();
+  // At Bracket 1-2 with combos left at Normal or None the audit completes nothing:
+  // it only evicts orphans (seeksCombos).
+  const seeks = seeksCombos(state.cfg.targetBracket, state.cfg.comboCountSetting);
 
   const MAX_AUDIT_SWAPS = 4;
   let auditSwaps = 0;
@@ -265,7 +269,7 @@ export function comboIntegrityAuditPhase(
   // Before processing individual combos, find single cards NOT in the deck that
   // would complete the most near-miss combos. One Gravecrawler completing 5 combos
   // is far more valuable than 2 cards completing 1 isolated combo.
-  {
+  if (seeks) {
     // For each missing card across all near-miss combos, count how many combos
     // it would complete if added (i.e., it's the ONLY missing piece for that combo).
     const enablerScore = new Map<string, number>(); // cardName → combos it would complete
@@ -434,8 +438,8 @@ export function comboIntegrityAuditPhase(
       (d) => !d.isComplete && d.missingCards.every((n) => usedNames.has(n) || adding.has(n))
     );
     const allowed = !piecesFit || overBudget || keepsBracket(finished);
-    if (piecesFit && !overBudget && !allowed) heldForBracket.add(dc.comboId);
-    const canComplete = piecesFit && !overBudget && allowed;
+    if (seeks && piecesFit && !overBudget && !allowed) heldForBracket.add(dc.comboId);
+    const canComplete = seeks && piecesFit && !overBudget && allowed;
 
     if (canComplete) {
       // Swap in the missing pieces by evicting the weakest non-essential cards.

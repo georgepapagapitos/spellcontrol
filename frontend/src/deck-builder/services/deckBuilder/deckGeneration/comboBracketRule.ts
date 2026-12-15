@@ -8,6 +8,16 @@
 // only while its combo floor stays at or under the target.
 import type { DetectedCombo, EDHRECCombo, TargetBracket } from '@/deck-builder/types';
 import { countsTowardComboFloor, estimateBracket, floorsAtFourAlone } from '../bracketEstimator';
+import { seeksCombos } from '../deckObjective/terms/combos';
+import type { GenerationState } from './state';
+export { seeksCombos };
+
+/** seeksCombos for a build in progress: whether its passes keep a complete combo's pieces. */
+export function shieldsCombos(state: {
+  cfg?: Pick<GenerationState['cfg'], 'targetBracket' | 'comboCountSetting'>;
+}): boolean {
+  return !state.cfg || seeksCombos(state.cfg.targetBracket, state.cfg.comboCountSetting);
+}
 
 /**
  * Returns true when the target bracket allows 2-card combos.
@@ -116,18 +126,28 @@ export function comboKeepsBracket(
 }
 
 /**
- * The combo line's bracket disclosure: what the combo setting would have added
- * that the target bracket kept out (E1142), then any swap the Combo Integrity
+ * The combo line's bracket disclosure: at a target of Bracket 1-2, the complete
+ * combos the deck ships with, by name (E1142: a lone three-card line the picks
+ * completed stays, and the report says so); what the combo setting would have
+ * added that the target bracket kept out; then any swap the Combo Integrity
  * Audit's auditAdd() bracket-ceiling backstop (E101) blocked after its weak card
- * was already evicted (E104). Undefined when neither happened.
+ * was already evicted (E104). Undefined when none of these happened.
  */
 export function buildComboAuditBracketBlockNote(
   blockCount: number,
   /** E1142: combos the build would have added that the target bracket kept out. */
   heldForBracket = 0,
-  targetBracket?: TargetBracket
+  targetBracket?: TargetBracket,
+  /** The complete combos in the final deck. */
+  kept: readonly { cards: readonly string[] }[] = []
 ): string | undefined {
   const parts: string[] = [];
+  if (kept.length > 0 && typeof targetBracket === 'number' && targetBracket <= 2) {
+    const n = kept.length;
+    parts.push(
+      `Holds ${n === 1 ? 'a combo' : `${n} combos`} that Bracket ${targetBracket} allows: ${kept.map((c) => c.cards.join(' + ')).join('; ')}.`
+    );
+  }
   if (heldForBracket > 0 && typeof targetBracket === 'number') {
     // Names no setting: a Bracket 3 deck the player never set combos for still
     // gets the combo floor's pick, and the count is what the bracket held back.

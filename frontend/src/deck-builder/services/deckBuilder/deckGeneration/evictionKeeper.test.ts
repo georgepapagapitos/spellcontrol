@@ -63,6 +63,20 @@ describe('evictionKeeper commander lines', () => {
     const keeps = evictionKeeper(stateWith([RISING, FILLER], true));
     expect(keeps(RISING)).toBe(false);
   });
+
+  // E1142: a Bracket 1-2 build at Normal seeks no combo, so a line its picks
+  // completed is no reason to keep a card from a cut.
+  it('keeps no piece of a whole line at Bracket 1-2 unless combos were turned up', () => {
+    const at = (targetBracket: 1 | 2 | 3, comboCountSetting: number) =>
+      evictionKeeper({
+        ...stateWith([SKIRK, RISING, FILLER], true),
+        cfg: { targetBracket, comboCountSetting },
+      } as unknown as GenerationState)(RISING);
+    expect(at(2, 1)).toBe(false);
+    expect(at(1, 0)).toBe(false);
+    expect(at(2, 2)).toBe(true);
+    expect(at(3, 1)).toBe(true);
+  });
 });
 
 // E1116: a build-around pick comes from off the commander's page, so the page

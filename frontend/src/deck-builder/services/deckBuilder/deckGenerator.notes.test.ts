@@ -1035,6 +1035,19 @@ describe('buildComboAuditBracketBlockNote (E104)', () => {
     );
   });
 
+  // E1142: a line the picks completed stays at Bracket 1-2, and the report names it.
+  it('names the complete combos a Bracket 1-2 deck holds, before what it left out', () => {
+    const kept = [{ cards: ['Resourceful Defense', 'Crystalline Crawler', 'Doubling Season'] }];
+    expect(buildComboAuditBracketBlockNote(0, 0, 2, kept)).toBe(
+      'Holds a combo that Bracket 2 allows: Resourceful Defense + Crystalline Crawler + Doubling Season.'
+    );
+    expect(buildComboAuditBracketBlockNote(0, 1, 1, [...kept, { cards: ['A', 'B', 'C'] }])).toBe(
+      'Holds 2 combos that Bracket 1 allows: Resourceful Defense + Crystalline Crawler + Doubling Season; A + B + C. Left out 1 combo that would lift the deck past Bracket 1.'
+    );
+    expect(buildComboAuditBracketBlockNote(0, 0, 3, kept)).toBeUndefined();
+    expect(buildComboAuditBracketBlockNote(0, 0, 'all', kept)).toBeUndefined();
+  });
+
   it('says nothing of a hold with no numeric target', () => {
     expect(buildComboAuditBracketBlockNote(0, 3, 'all')).toBeUndefined();
     expect(buildComboAuditBracketBlockNote(0, 3, undefined)).toBeUndefined();

@@ -798,10 +798,11 @@ describe('comboIntegrityAuditPhase: the target bracket', () => {
   function enablerSetup(
     targetBracket: GenerationState['cfg']['targetBracket'],
     tag: string | null,
-    threeCard = false
+    threeCard = false,
+    comboCount = 3
   ) {
     const state = makeState();
-    state.cfg.comboCountSetting = 3;
+    state.cfg.comboCountSetting = comboCount;
     state.cfg.targetBracket = targetBracket;
     const seated = ['PieceA', 'PieceB', 'PieceC', 'PieceD', 'Filler'];
     state.categories.creatures = seated.map((n) => scryfallCard(n));
@@ -838,6 +839,21 @@ describe('comboIntegrityAuditPhase: the target bracket', () => {
       expect(result.detectedCombos?.some((dc) => dc.isComplete)).toBe(false);
       expect(result.heldForBracket).toEqual(['c1', 'c2']);
     }
+  });
+
+  // E1142: the panel's Atraxa Bracket 2 at Normal. The bracket tolerates a line
+  // that adds no floor; a build that didn't ask for combos doesn't go after one.
+  it('at Bracket 1-2 with combos at Normal or None completes nothing and holds nothing back', () => {
+    for (const target of [1, 2] as const)
+      for (const count of [0, 1])
+        for (const tag of ['E', 'S']) {
+          const { state, result } = enablerSetup(target, tag, false, count);
+          expect(state.usedNames.has('Enabler')).toBe(false);
+          expect(result.completed ?? []).toEqual([]);
+          expect(result.heldForBracket ?? []).toEqual([]);
+        }
+    // Bracket 3 keeps its rules at Normal.
+    expect(enablerSetup(3, 'S', false, 1).result.completed).toEqual(['Enabler']);
   });
 
   it('at Bracket 2 completes Exhibition loops, which add no floor', () => {

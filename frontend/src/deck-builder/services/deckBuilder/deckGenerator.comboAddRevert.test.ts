@@ -255,21 +255,27 @@ const names = (deck: Awaited<ReturnType<typeof generateDeck>>) =>
 beforeEach(() => clearGenerationCache());
 
 describe('generateDeck: a combo add whose combos a later pass broke (E1145)', () => {
-  it('at bracket 2 never seats the enabler, so nothing is cut or reverted, and the report says why', async () => {
-    const ctx = context(2);
-    const deck = await generateDeck(ctx);
-    const all = names(deck);
-    const repairs = deck.coherenceRepairs ?? [];
-    expect(all).not.toContain(ENABLER);
-    expect(repairs.some((r) => r.added === ENABLER || r.cut === ENABLER)).toBe(false);
-    for (const p of PARTNERS)
-      expect(repairs.some((r) => r.kind === 'bracket' && r.cut === p)).toBe(false);
-    expect(deck.comboAuditBracketBlockNote).toBe(
-      'Left out 2 combos that would lift the deck past Bracket 2.'
-    );
-    expect(all).toHaveLength(99);
-    expect(checkDeckInvariants(deck, ctx).filter((v) => v.check === 'combo-add')).toEqual([]);
-  });
+  // E1142: at Bracket 1-2 with combos at Normal the build seeks no combo, so it
+  // holds none back either; turned up to A few extra, the bracket holds the pair.
+  it.each([
+    [1, undefined],
+    [2, 'Left out 2 combos that would lift the deck past Bracket 2.'],
+  ])(
+    'at bracket 2 with combos at %s never seats the enabler, so nothing is cut or reverted',
+    async (comboCount, note) => {
+      const ctx = context(2, { comboCount });
+      const deck = await generateDeck(ctx);
+      const all = names(deck);
+      const repairs = deck.coherenceRepairs ?? [];
+      expect(all).not.toContain(ENABLER);
+      expect(repairs.some((r) => r.added === ENABLER || r.cut === ENABLER)).toBe(false);
+      for (const p of PARTNERS)
+        expect(repairs.some((r) => r.kind === 'bracket' && r.cut === p)).toBe(false);
+      expect(deck.comboAuditBracketBlockNote).toBe(note);
+      expect(all).toHaveLength(99);
+      expect(checkDeckInvariants(deck, ctx).filter((v) => v.check === 'combo-add')).toEqual([]);
+    }
+  );
 
   it('keeps the enabler with no bracket target, where both combos stay whole', async () => {
     const deck = await generateDeck(context('all'));

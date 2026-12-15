@@ -6,6 +6,7 @@ import type {
   ScryfallCard,
 } from '@/deck-builder/types';
 import { evictionKeeper } from './evictionKeeper';
+import { shieldsCombos } from './comboBracketRule';
 import { premiumIsPaidFor } from './conversionPriceBar';
 import type { GenerationState } from './state';
 import { isDemoted, takeLast } from './anotherTake';
@@ -360,7 +361,7 @@ export function applyRoleSurplusRebalance(
   if (!REACTIVE_ROLES.some(isOverCap) && !hasBackfillDeficit) return { conversions };
 
   const completeComboNames = new Set<string>();
-  for (const combo of ctx.detectedCombos ?? []) {
+  for (const combo of shieldsCombos(state) ? (ctx.detectedCombos ?? []) : []) {
     if (!combo.isComplete) continue;
     for (const n of combo.cards) completeComboNames.add(n);
   }

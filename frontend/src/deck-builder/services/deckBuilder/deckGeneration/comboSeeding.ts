@@ -37,8 +37,9 @@
 //   one: a piece the caller rules out on fixed facts (`pieceFeasible`: unowned in
 //   an owned-only build, over the per-card price cap, outside the user's caps,
 //   not fetched), or more Game Changers than the limit allows.
-// - The target bracket holds (comboBracketRule.ts): at Bracket 1-2 no combo that
-//   counts toward the combo floor and is two cards or uses the commander. At
+// - The target bracket holds (comboBracketRule.ts): at Bracket 1-2 nothing unless
+//   the user turned combos up (seeksCombos), and then no combo that counts toward
+//   the combo floor and is two cards or uses the commander. At
 //   Bracket 3 no combo that floors at 4 by itself, and no two-card combo without a
 //   Spellbook tag (Ruthless can't be ruled out). At any numeric target the seeded
 //   set TOGETHER must keep the estimator's combo floor at or under it
@@ -51,7 +52,7 @@ import type {
   TargetBracket,
 } from '@/deck-builder/types';
 import { getByCardName, frontFaceName } from '@/lib/cards/card-text';
-import { comboFitsBracket, comboKeepsBracket } from './comboBracketRule';
+import { comboFitsBracket, comboKeepsBracket, seeksCombos } from './comboBracketRule';
 import { ORPHAN_INCLUSION_THRESHOLD } from './phaseComboAudit';
 import { STAPLE_INCLUSION_BAR } from '../roleCapAllowance';
 
@@ -123,6 +124,8 @@ export interface BracketFitInput {
   seatedNames: ReadonlySet<string>;
   gameChangerNames: Set<string>;
   commanderNames: readonly string[];
+  /** The combo setting: at Bracket 1-2 below 2 nothing is kept or held (seeksCombos). */
+  comboCount?: number;
 }
 
 /**
@@ -137,6 +140,8 @@ export function fitWithinBracket<T extends { combo: EDHRECCombo }>(
   input: BracketFitInput
 ): { kept: T[]; heldIds: string[] } {
   const target = input.targetBracket;
+  if (input.comboCount !== undefined && !seeksCombos(target, input.comboCount))
+    return { kept: [], heldIds: [] };
   if (target === undefined || target === 'all')
     return { kept: ranked.slice(0, slice), heldIds: [] };
   const deck = {
@@ -172,6 +177,7 @@ export function scoreSeedCombos(input: ComboSeedInput): ScoredSeedCombo[] {
   const { targetBracket, bannedCards, gameChangerNames, pieceFeasible } = input;
   const floor = COMBO_SEED_FLOOR[comboCount];
   if (floor === undefined || !edhrecData || combos.length === 0) return [];
+  if (!seeksCombos(targetBracket, comboCount)) return []; // E1142: Bracket 1-2 at Normal
   if (!dataSource || !EDHREC_PAGE_SOURCES.has(dataSource)) return [];
   const { inclusion, lands } = pageIndex(edhrecData);
   const gcLimit = input.maxGameChangers ?? Infinity;

@@ -59,6 +59,22 @@ export function combosEarn(customization: {
   return customization.comboCount !== 0 && combosCountAtBracket(customization.targetBracket);
 }
 
+/**
+ * Whether a build goes after combos and shields their pieces (E1142). At a
+ * target of Bracket 1-2 only when the user turned combos up (2+, A few extra
+ * or Many): there a combo the picks complete by themselves may stay, but
+ * nothing seeds it, completes it or keeps its pieces from a cut. The panel's
+ * Atraxa Bracket 2 kept Doubling Season + Resourceful Defense + Crystalline
+ * Crawler that way and shielded all three from every later pass. Every other
+ * target keeps its combo rules.
+ */
+export function seeksCombos(
+  target: number | string | undefined,
+  comboCount: number | undefined
+): boolean {
+  return !(typeof target === 'number' && target <= 2) || (comboCount ?? 0) >= 2;
+}
+
 export const combosTerm: TermFn = (deck, ctx) => {
   const combos = ctx.combos ?? [];
   const target = ctx.customization.targetBracket;

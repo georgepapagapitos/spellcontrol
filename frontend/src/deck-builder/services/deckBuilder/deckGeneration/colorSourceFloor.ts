@@ -26,6 +26,7 @@ import { freeBasicCopies, trackedBasicCopies, type FreeBasicCopies } from '../fr
 import { notInCollection, storedStrategyFor } from '../deckFilters';
 import { basicLandGetter } from './basicShortfallPhase';
 import type { GenerationState } from './state';
+import { shieldsCombos } from './comboBracketRule';
 
 const BASIC_OF: Record<string, string> = {
   W: 'Plains',
@@ -197,7 +198,7 @@ export function floorColorSourcesPhase(
     spares,
     getBasic: basicLandGetter(state.bannedCards, state.cfg.arenaOnly),
     ownedOnly,
-    comboPieces,
+    comboPieces: shieldsCombos(state) ? comboPieces : new Set(),
     freeCopies: freeBasicCopies(
       storedStrategyFor(state.cfg.collectionStrategy),
       state.context.collectionAvailableCounts
