@@ -100,6 +100,38 @@ describe('revealStackCard', () => {
     document.body.innerHTML = '';
   });
 
+  it('keeps clear of the scroller’s scroll-padding, as the browser’s focus scroll does', () => {
+    // .app-main keeps scroll-padding-bottom for the on-screen keyboard. A card
+    // ending in that band is not whole, and one starting inside a top padding
+    // deeper than the sticky tabs is not either.
+    const { scroller, b, rect, scrollBy } = mount();
+    const pad = { scrollPaddingTop: 'auto', scrollPaddingBottom: '56px' };
+    const real = window.getComputedStyle;
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+      const cs = real(el, pseudo);
+      return el === scroller ? ({ ...cs, overflowY: 'auto', ...pad } as CSSStyleDeclaration) : cs;
+    });
+    // View 160..840, tabs to 208: whole without the padding, its bottom 16px
+    // inside the 56px band with it.
+    const box = vi.spyOn(b, 'getBoundingClientRect').mockImplementation(() => rect(400, 400));
+    revealStackCard(b);
+    expect(scrollBy).toHaveBeenCalledTimes(1);
+    expect(scrollBy.mock.calls[0][0].top).toBeGreaterThanOrEqual(16);
+
+    scrollBy.mockClear();
+    pad.scrollPaddingBottom = '0px';
+    pad.scrollPaddingTop = '100px';
+    box.mockImplementation(() => rect(230, 300));
+    revealStackCard(b);
+    expect(scrollBy).toHaveBeenCalledTimes(1);
+    expect(scrollBy.mock.calls[0][0].top).toBeLessThanOrEqual(230 - 260);
+
+    scrollBy.mockClear();
+    pad.scrollPaddingTop = '0px';
+    revealStackCard(b);
+    expect(scrollBy).not.toHaveBeenCalled();
+  });
+
   it('measures the card where it comes to rest, after the card above it closes', async () => {
     // The reported case: A was open and B is tapped. B still rides A's tail a
     // card lower and slides up as A closes. At the tap it would need a 520px

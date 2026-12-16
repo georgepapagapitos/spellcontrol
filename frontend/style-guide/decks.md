@@ -913,7 +913,8 @@ moving off it. The rulings, guarded by `styles/stack-hover-reachable.test.ts`:
   After the tap (or the keyboard focus that opens a card), once the stack has
   stopped moving, `revealStackCard`
   (`components/deck/reveal-stack-card.ts`) checks the card against the band the
-  sticky chrome (the Deck / Power / Coach tabs, any sticky header) leaves
+  sticky chrome (the Deck / Power / Coach tabs, any sticky header) and the
+  scroller's scroll-padding (the room kept for the on-screen keyboard) leave
   visible:
   - Already whole in that band: no scroll. The strip stays under the finger.
   - Otherwise its top goes just under the chrome, with the previous card's name
@@ -927,10 +928,10 @@ moving off it. The rulings, guarded by `styles/stack-hover-reachable.test.ts`:
   - Keyboard focus that opens a card (its tile or its ⋮) gets the same reveal,
     and the page moves once: the browser's own jump to the focused element is
     put back before it paints, so Tab and Shift-Tab scroll in one direction
-    only. Only focus the keyboard moved from another element in the page
-    counts, never a window coming back into focus, focus restored from the
-    carousel or a sheet, a move from a card's tile to its own ⋮, or focus
-    behind an open modal. Pointer focus never does (a tap goes through the tap
+    only. Only focus the keyboard moved from another element counts, never a
+    window coming back into focus, focus restored from the carousel or a
+    sheet, or focus behind an open modal. A move from a card's tile to its own
+    ⋮ runs the reveal again, which leaves a whole card where it is. Pointer focus never does (a tap goes through the tap
     path). Focus stays on the card.
   - The user scrolling first (touch, wheel, scroll keys, the scrollbar), a
     newer open, or the tab going hidden drops the pending reveal.

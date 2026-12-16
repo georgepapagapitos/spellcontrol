@@ -392,7 +392,11 @@ describe('deck Stacks view', () => {
             'Goblin Matron': { top: 743, bottom: 1223 },
           };
         });
+        // One focusin per move, carrying the given relatedTarget: blurring
+        // first makes happy-dom's own focusin a no-origin one, which the
+        // grid ignores.
         const focusFrom = (el: Element, from: Element | null) => {
+          (document.activeElement as HTMLElement | null)?.blur();
           (el as HTMLElement).focus();
           fireEvent.focusIn(el, { relatedTarget: from });
         };
@@ -418,13 +422,32 @@ describe('deck Stacks view', () => {
           expect(scrollBy.mock.calls[0][0]).toMatchObject({ top: 743 - 53 });
         });
 
-        it('not when focus moves inside the same card (tile to ⋮)', async () => {
+        it('a move inside the same card (tile to ⋮) leaves a whole card where it is', async () => {
           const { container } = renderDeck(THREE);
+          boxes = { 'Goblin Matron': { top: 100, bottom: 580 } };
           const kebab = document.createElement('button');
           cell(container, 'Goblin Matron').appendChild(kebab);
           focusFrom(kebab, tile(container, 'Goblin Matron'));
           await flush();
           expect(scrollBy).not.toHaveBeenCalled();
+        });
+
+        it('a move inside the same card puts back the browser’s jump while its reveal is owed', async () => {
+          // Holding Tab reaches the ⋮ before the tile's reveal has run: the
+          // browser's own jump to the ⋮ is put back and the reveal runs once
+          // more, so the page still moves in one direction.
+          const { container } = renderDeck(THREE);
+          const root = document.scrollingElement as HTMLElement;
+          const scrollTo = vi.fn();
+          root.scrollTo = scrollTo as unknown as typeof root.scrollTo;
+          const kebab = document.createElement('button');
+          cell(container, 'Goblin Matron').appendChild(kebab);
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
+          focusFrom(kebab, tile(container, 'Goblin Matron'));
+          await flush();
+          expect(scrollTo).toHaveBeenCalledTimes(1);
+          expect(scrollBy).toHaveBeenCalledTimes(1);
+          expect(scrollBy.mock.calls[0][0]).toMatchObject({ top: 743 - 53 });
         });
 
         it('not on a window refocus or a programmatic restore (no relatedTarget)', async () => {
@@ -458,13 +481,19 @@ describe('deck Stacks view', () => {
           expect(scrollBy).not.toHaveBeenCalled();
         });
 
-        it('not again for the card it last revealed', async () => {
+        it('reveals the card again when focus left it and the keyboard brings it back', async () => {
+          // Tab to the last card, on out of the grid, Shift-Tab back: the
+          // card opens again and must be revealed again, or it stays cut off.
           const { container } = renderDeck(THREE);
+          const outside = document.createElement('button');
+          document.body.appendChild(outside);
           focusFrom(tile(container, 'Goblin Matron'), tile(container, 'Goblin Lackey'));
           await flush();
-          focusFrom(tile(container, 'Goblin Matron'), tile(container, 'Skirk Prospector'));
+          outside.focus();
+          focusFrom(tile(container, 'Goblin Matron'), outside);
           await flush();
-          expect(scrollBy).toHaveBeenCalledTimes(1);
+          outside.remove();
+          expect(scrollBy).toHaveBeenCalledTimes(2);
         });
 
         it('puts back the browser’s own focus scroll so the reveal is the only move', async () => {

@@ -207,10 +207,8 @@ export function DeckCardGrid({
   // One reveal at a time: a newer open (tap or keyboard focus) replaces the
   // pending one, and closing the card or unmounting drops it.
   const cancelReveal = useRef<(() => void) | null>(null);
-  const lastRevealed = useRef<HTMLElement | null>(null);
   const reveal = useCallback((el: HTMLElement) => {
     cancelReveal.current?.();
-    lastRevealed.current = el;
     cancelReveal.current = revealStackCard(el);
   }, []);
   useEffect(() => () => cancelReveal.current?.(), []);
@@ -235,7 +233,7 @@ export function DeckCardGrid({
   const onCellFocus = useCallback(
     (e: React.FocusEvent<HTMLLIElement>) => {
       const cell = e.currentTarget;
-      if (!focusRevealsCard(cell, e.target, e.relatedTarget, lastRevealed.current)) return;
+      if (!focusRevealsCard(e.target, e.relatedTarget)) return;
       const tab = tabScroll.current;
       tabScroll.current = null;
       if (tab && performance.now() - tab.at < 100) {

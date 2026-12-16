@@ -33,12 +33,15 @@ export function scrollerOf(el: HTMLElement): HTMLElement {
 /**
  * The visible band of `scroller` below any sticky chrome above `el`: a sticky
  * element earlier in the tree (the editor's Deck / Power / Coach tabs) covers
- * the scroller's top edge down to its stuck position plus its height.
+ * the scroller's top edge down to its stuck position plus its height. The
+ * scroller's own scroll-padding (room kept clear for the on-screen keyboard,
+ * which the browser's focus scroll honors too) trims the band as well.
  */
 function visibleSpan(el: HTMLElement, scroller: HTMLElement): Span {
   const isRoot = scroller === document.scrollingElement;
   const box = isRoot ? { top: 0, bottom: window.innerHeight } : scroller.getBoundingClientRect();
-  let top = box.top;
+  const pad = getComputedStyle(scroller);
+  let top = box.top + (parseFloat(pad.scrollPaddingTop) || 0);
   const card = el.getBoundingClientRect();
   for (let p: HTMLElement | null = el; p && p !== scroller; p = p.parentElement) {
     for (let s = p.previousElementSibling; s; s = s.previousElementSibling) {
@@ -51,7 +54,7 @@ function visibleSpan(el: HTMLElement, scroller: HTMLElement): Span {
       top = Math.max(top, box.top + (parseFloat(cs.top) || 0) + (s as HTMLElement).offsetHeight);
     }
   }
-  return { top, bottom: box.bottom };
+  return { top, bottom: box.bottom - (parseFloat(pad.scrollPaddingBottom) || 0) };
 }
 
 /**
@@ -120,22 +123,19 @@ export function keyboardFocused(el: Element): boolean {
 }
 
 /**
- * Whether keyboard focus arriving in `cell` should reveal it. Only focus the
- * keyboard MOVED here from elsewhere in the page counts:
+ * Whether keyboard focus arriving in a stacked card should reveal it. Only
+ * focus the keyboard MOVED there from another element counts:
  * - not a window refocus or a programmatic restore (no `relatedTarget`);
- * - not a move inside the same card (its tile to its ⋮);
  * - not focus coming back from, or landing behind, an open dialog (the
- *   carousel restoring focus to the tile it opened from);
- * - not the card last revealed, which already shows.
+ *   carousel restoring focus to the tile it opened from).
+ * A move inside the card (its tile to its ⋮) counts: holding Tab reaches the
+ * ⋮ before the tile's reveal has run, and the browser's own jump to it then
+ * raced that reveal. Running the reveal again keeps one owner of the scroll,
+ * and a card already whole needs no scroll, which the reveal itself checks.
  */
-export function focusRevealsCard(
-  cell: Element,
-  target: EventTarget | null,
-  from: EventTarget | null,
-  lastRevealed: Element | null
-): boolean {
+export function focusRevealsCard(target: EventTarget | null, from: EventTarget | null): boolean {
   if (!(target instanceof Element) || !keyboardFocused(target)) return false;
-  if (!(from instanceof Element) || cell.contains(from) || cell === lastRevealed) return false;
+  if (!(from instanceof Element)) return false;
   if (from.closest('[role="dialog"], dialog')) return false;
   return !document.querySelector('[aria-modal="true"], dialog[open]');
 }
