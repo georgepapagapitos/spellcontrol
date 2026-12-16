@@ -28,6 +28,17 @@ function Harness({ onChange }: { onChange?: (id: Id) => void }) {
 }
 
 describe('Tabs', () => {
+  // Overlay audit P2-7: the fitted strip wraps a label inside its own tab and
+  // drops the count below it, which the CSS can only do while the two are
+  // separate boxes, and on the `sc-tabs--fitted` strip.
+  it('keeps the label and the count in boxes of their own on the fitted strip', () => {
+    const { container } = render(<Harness />);
+    expect(container.querySelector('.sc-tabs--fitted')).not.toBeNull();
+    const alpha = screen.getByRole('tab', { name: /Alpha/ });
+    expect(alpha.querySelector(':scope > .sc-tab-label')?.textContent).toBe('Alpha');
+    expect(alpha.querySelector(':scope > .sc-tab-count')?.textContent).toBe('2');
+  });
+
   it('renders a tablist with one tab per item and marks the active one selected', () => {
     render(<Harness />);
     const tabs = screen.getAllByRole('tab');

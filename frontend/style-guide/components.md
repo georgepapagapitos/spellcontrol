@@ -10,12 +10,19 @@ where every section lives.
 
 ## Tabs / view switchers
 
-- **A tab label is never cut (2026-12-16).** `fitted` tabs share the row
-  equally and wrap to a second row before a label shrinks below itself
-  (`min-width: min-content`); an `underline` strip on a phone keeps each
-  label whole and scrolls, with the edge fade saying there is more. At 200%
-  text the Add cards sources read "Co…", "Scr…" and the Collection tabs ran
-  into each other (`styles/overlay-reflow.test.ts`).
+- **A tab label is never cut (2026-12-16).** `fitted` tabs share one row
+  equally. A label that can't fit its share wraps inside its tab, between
+  words first; a word breaks inside itself only past about five letters a
+  line (`calc-size()`, Chromium; elsewhere the tab keeps its longest word),
+  and a count drops below its label. Whole tabs wrap onto a second row only
+  when even that can't share one row. An `underline` tab is as wide as its
+  label and the strip scrolls, with the edge fade saying there is more. The
+  one exception is the Add cards sheet's own strip on a phone
+  (`.add-cards-tabs`): its tabs share the width, icon over label, so all four
+  are in view at 100% text, and never shrink below a label, so at 200% text
+  that strip scrolls too. At 200% text the Add cards sources read "Co…",
+  "Scr…" and the Collection tabs ran into each other
+  (`styles/overlay-reflow.test.ts`).
 
 - Page-level "distinct views" switcher → the `underline` variant of
   `components/overlays/Tabs.tsx` (accent underline tracks the active tab). It reads

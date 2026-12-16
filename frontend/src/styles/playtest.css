@@ -3762,6 +3762,10 @@ button.playtest-card-pt__value--editable {
   z-index: 3;
   display: flex;
   align-items: flex-end;
+  /* Where a max-width below holds the box narrower than the cards and their
+     padding, they overflow both ways about the band's center, not all to the
+     right and under the Hand button (overlay audit P2-5, 200% text). */
+  justify-content: center;
   gap: var(--space-2);
   max-width: calc(100% - 2 * var(--space-3));
   /* None of the strip's row chrome: the fan floats on the felt. */
@@ -4673,6 +4677,17 @@ button.playtest-card-pt__value--editable {
      peek, its label and a gap) and wraps leftward instead: a 320px screen
      has no room for an online seat's four controls AND the piles in one
      column, and the width is what a phone on its side has to spare. */
+  /* The banners stand left of the lane too: at 200% text an upright phone's
+     "Play a card" hint reached the middle of the screen, and the tab covered
+     its close button. */
+  .playtest-banners {
+    left: var(--space-3);
+    right: calc(var(--pt-zones-lane) + var(--space-2));
+    width: auto;
+    max-width: 36rem;
+    transform: none;
+  }
+
   .playtest-corner--tr {
     right: calc(var(--pt-zones-lane) + var(--space-2));
     flex-wrap: wrap-reverse;

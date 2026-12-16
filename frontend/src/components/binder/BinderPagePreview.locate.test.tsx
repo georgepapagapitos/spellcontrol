@@ -64,3 +64,13 @@ describe('page viewer: the located pocket', () => {
     expect(screen.getByText('Page 2 of 2, All cards')).toBeTruthy();
   });
 });
+
+// Overlay audit P1-1: on a phone on its side the binder's name is clamped to
+// two lines in the side panel; the whole name stays on the element.
+describe('page viewer: the binder name', () => {
+  it('carries the whole name in its title', () => {
+    renderViewer();
+    const name = document.querySelector('.binder-pages-name');
+    expect(name?.getAttribute('title')).toBe('Red Spells');
+  });
+});

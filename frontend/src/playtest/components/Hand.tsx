@@ -5,6 +5,7 @@ import { ManaCost } from '@/components/shared/ManaCost';
 import {
   costFits,
   fanCardWidth,
+  fanFitsBeside,
   fanGapShift,
   fanInsertIndex,
   fanOverlap,
@@ -129,11 +130,6 @@ function usePileRow(rootRef: React.RefObject<HTMLElement | null>, on: boolean) {
       const w = Math.round(t.right - r.left);
       board.style.setProperty('--pt-pile-span', `${w}px`);
       board.style.setProperty('--pt-shelf-h', `${Math.round(t.bottom - r.top)}px`);
-      // Less than two cards of felt beside the row (a tablet at 200% text):
-      // the hand stands on a row of its own above it, as on an upright phone.
-      const cardW = parseFloat(getComputedStyle(board).getPropertyValue('--pt-card-w')) || 0;
-      if (t.width - w < 2 * cardW) board.dataset.fanRow = 'own';
-      else delete board.dataset.fanRow;
       setSpan(w);
     };
     publish();
@@ -144,7 +140,6 @@ function usePileRow(rootRef: React.RefObject<HTMLElement | null>, on: boolean) {
       ro.disconnect();
       board.style.removeProperty('--pt-pile-span');
       board.style.removeProperty('--pt-shelf-h');
-      delete board.dataset.fanRow;
     };
   }, [rootRef, on]);
   return span;
@@ -191,6 +186,24 @@ export function Hand({ cards, fan = false, onCardMenu, onCardPreview, revealedId
     const ownRow = cs.getPropertyValue('--pt-fan-row').trim() === 'own';
     setPiles(ownRow ? 0 : span > 0 ? span : undefined);
   }, [fan, containerW, measuredSpan]);
+
+  // A hand that cannot fan out beside the measured pile row without running
+  // under it (too little felt, or too many cards even at their smallest)
+  // stands on a row of its own above the piles, as on an upright phone. Judged
+  // against the row, never against the own-row layout it switches to, so the
+  // choice cannot flip back and forth.
+  const ownRow =
+    fan &&
+    measuredSpan !== undefined &&
+    !fanFitsBeside(cards.length, cardW, containerW, measuredSpan);
+  useLayoutEffect(() => {
+    const board = rootRef.current?.closest<HTMLElement>('.playtest-board');
+    if (!board || !ownRow) return;
+    board.dataset.fanRow = 'own';
+    return () => {
+      delete board.dataset.fanRow;
+    };
+  }, [ownRow]);
 
   const handW = fanCardWidth(cards.length, cardW, containerW, piles);
   const overlap = fanOverlap(cards.length, cardW, containerW, handW, piles);

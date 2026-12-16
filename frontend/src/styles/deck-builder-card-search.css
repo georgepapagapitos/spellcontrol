@@ -112,7 +112,7 @@
    one row. Every control stays. */
 @media (height <= 480px) and (orientation: landscape) {
   .card-picker-root:has(> .deck-add-sheet) {
-    container: deck-add / inline-size;
+    container: deck-add deck-add-room / size;
   }
 
   /* Placed by explicit rows and columns, never by auto-placement order: the
@@ -198,6 +198,64 @@
 
     .deck-add-sheet > .build-time-coach-strip {
       grid-row: 3;
+    }
+  }
+}
+
+/* Too little height for results (200% text on a phone, a phone on its side):
+   the chrome took the sheet and left the results 8px at 320 x 640. Below
+   about 12rem of results the sheet becomes the one scroll body instead of the
+   results list, so the board picker, the source tabs and the filters scroll
+   away with the results and the list gets the screen. The search field stays
+   pinned at the top. The root is the full-screen overlay, so its height is
+   the screen's, in rem: about 14rem of chrome plus 12rem of results is 85% of
+   30rem upright, and 9rem plus 12rem on its side. */
+.card-picker-root:has(> .deck-add-sheet) {
+  container: deck-add-room / size;
+}
+
+@media not ((height <= 480px) and (orientation: landscape)) {
+  @container deck-add-room (height < 30rem) {
+    .deck-add-sheet .card-search-panel,
+    .deck-add-sheet .card-search-tabpanel {
+      flex: none;
+    }
+
+    .deck-add-sheet .card-search-tabpanel {
+      overflow-y: visible;
+    }
+
+    .deck-add-sheet .card-search-panel > .search-pill {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: var(--surface);
+      /* A band of the sheet's own color around the pinned field, so rows
+         scrolling under it never show in the gap; a ring, not elevation. */
+      box-shadow: 0 0 0 0.5rem var(--surface);
+    }
+  }
+}
+
+@media (height <= 480px) and (orientation: landscape) {
+  @container deck-add-room (height < 21rem) {
+    .card-picker-sheet.deck-add-sheet {
+      grid-template-rows: repeat(12, auto);
+    }
+
+    .deck-add-sheet .card-search-tabpanel {
+      grid-row: auto;
+      overflow-y: visible;
+    }
+
+    .deck-add-sheet .card-search-panel > .search-pill {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: var(--surface);
+      /* A band of the sheet's own color around the pinned field, so rows
+         scrolling under it never show in the gap; a ring, not elevation. */
+      box-shadow: 0 0 0 0.5rem var(--surface);
     }
   }
 }

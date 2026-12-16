@@ -63,24 +63,42 @@ vi.mock('./ProductSearchPanel', () => ({
   ProductSearchPanel: () => <div data-testid="product-panel">products</div>,
 }));
 
-vi.mock('@/components/scanner/CardScanner', () => ({
-  CardScanner: ({
-    onConfirm,
-    onClose,
-  }: {
-    onConfirm: (text: string, count: number) => void;
-    onClose: () => void;
-  }) => (
-    <div data-testid="card-scanner">
-      <button data-testid="scanner-confirm" onClick={() => onConfirm('1 Forest', 1)}>
-        confirm
-      </button>
-      <button data-testid="scanner-close" onClick={onClose}>
-        close
-      </button>
-    </div>
-  ),
-}));
+vi.mock('@/components/scanner/CardScanner', async () => {
+  const { useEffect } = await import('react');
+  return {
+    CardScanner: ({
+      onConfirm,
+      onClose,
+      onAddFromList,
+    }: {
+      onConfirm: (text: string, count: number) => void;
+      onClose: () => void;
+      onAddFromList?: () => void;
+    }) => {
+      // What the real scanner's focus trap does: hand focus back to its opener
+      // as it unmounts.
+      useEffect(() => {
+        const opener = document.activeElement as HTMLElement | null;
+        return () => opener?.focus();
+      }, []);
+      return (
+        <div data-testid="card-scanner">
+          {onAddFromList && (
+            <button data-testid="scanner-list" onClick={onAddFromList}>
+              Add from list
+            </button>
+          )}
+          <button data-testid="scanner-confirm" onClick={() => onConfirm('1 Forest', 1)}>
+            confirm
+          </button>
+          <button data-testid="scanner-close" onClick={onClose}>
+            close
+          </button>
+        </div>
+      );
+    },
+  };
+});
 
 vi.mock('@/lib/overlays/use-lock-body-scroll', () => ({
   useLockBodyScroll: () => {},
@@ -219,6 +237,27 @@ describe('AddCardsSheet', () => {
       'scanned-cards',
       'merge'
     );
+  });
+
+  // Review of #3356: the scanner's focus trap hands focus back to Start
+  // scanning, in the panel that Add from list has just hidden, so focus fell
+  // to the page. It goes to the list's tab.
+  it("lands focus on the list tab after the scanner's Add from list", async () => {
+    render(<AddCardsSheet onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('tab', { name: /Scan/ }));
+    const start = screen.getByRole('button', { name: /Start scanning/ });
+    start.focus();
+    fireEvent.click(start);
+    fireEvent.click(await screen.findByTestId('scanner-list'));
+    const tab = screen.getByRole('tab', { name: /Add from list/ });
+    await waitFor(() => expect(document.activeElement).toBe(tab));
+    expect(tab.getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('opened on the list tab, starts with focus on that tab', async () => {
+    render(<AddCardsSheet onClose={() => {}} initialTab="upload" />);
+    const tab = screen.getByRole('tab', { name: /Add from list/ });
+    await waitFor(() => expect(document.activeElement).toBe(tab));
   });
 
   it('closes the scanner without importing when the user cancels', async () => {

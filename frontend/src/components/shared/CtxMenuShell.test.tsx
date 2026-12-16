@@ -327,6 +327,69 @@ describe('CtxMenuShell', () => {
     });
   });
 
+  describe('focus return on a tap outside', () => {
+    // Review of #3356: Escape handed focus back to the long-pressed card, but
+    // a tap outside closed the menu bare and focus fell to <main>.
+    it('returns focus to the card under the press, as Escape does', () => {
+      const card = document.createElement('div');
+      card.tabIndex = 0;
+      document.body.appendChild(card);
+      (document.activeElement as HTMLElement | null)?.blur();
+      Object.defineProperty(document, 'elementFromPoint', {
+        value: vi.fn(() => card),
+        configurable: true,
+      });
+      const onClose = vi.fn();
+      render(
+        <CtxMenuShell x={40} y={60} title="Brago" variant="floating" onClose={onClose}>
+          {menuItems()}
+        </CtxMenuShell>
+      );
+      fireEvent.click(document.querySelector('.ctx-menu__backdrop')!);
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(document.activeElement).toBe(card);
+      card.remove();
+      delete (document as { elementFromPoint?: unknown }).elementFromPoint;
+    });
+
+    it('returns focus to the target on the sheet backdrop and its Close button', () => {
+      const row = document.createElement('button');
+      document.body.appendChild(row);
+      (document.activeElement as HTMLElement | null)?.blur();
+      const { unmount } = render(
+        <CtxMenuShell x={0} y={0} title="Brago" variant="sheet" target={row} onClose={vi.fn()}>
+          {items()}
+        </CtxMenuShell>
+      );
+      fireEvent.click(document.querySelector('.card-picker-backdrop')!);
+      expect(document.activeElement).toBe(row);
+      unmount();
+      (document.activeElement as HTMLElement | null)?.blur();
+      const { getByRole } = render(
+        <CtxMenuShell x={0} y={0} title="Brago" variant="sheet" target={row} onClose={vi.fn()}>
+          {items()}
+        </CtxMenuShell>
+      );
+      fireEvent.click(getByRole('button', { name: 'Close' }));
+      expect(document.activeElement).toBe(row);
+      row.remove();
+    });
+
+    // The fallback is handed to the sheet's focus trap only when the press
+    // focused nothing; a menu opened from a focused control keeps the trap's
+    // own opener reading, and closing it still lands on that control.
+    it('still returns a normally opened menu to its opener when it unmounts', () => {
+      const { getByText, queryByRole } = render(<EscapeHarness onCloseSpy={vi.fn()} />);
+      const opener = getByText('Opener');
+      opener.focus();
+      fireEvent.click(opener);
+      expect(queryByRole('menu')).toBeTruthy();
+      fireEvent.click(document.querySelector('.ctx-menu__backdrop')!);
+      expect(queryByRole('menu')).toBeNull();
+      expect(document.activeElement).toBe(opener);
+    });
+  });
+
   describe('focus return when the press focused no control', () => {
     // Guard (overlay audit 2026-12-16, P3-6): a right-click that landed on a
     // row's mana cost focused <main> (tabindex -1), and the sheet layer's own

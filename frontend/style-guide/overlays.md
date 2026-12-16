@@ -691,8 +691,11 @@ reference.
 on the room the pile row leaves, read from the row itself (`--pt-pile-span`
 and `--pt-shelf-h`, published by `Hand.tsx`), because pile labels and the
 Hand button wrap at large text and a sum of fixed widths no longer matches.
-When that room is under two cards the fan takes its own row above the piles
-(`data-fan-row="own"`), so it never covers the Hand button. On a phone the
+When the hand can't fan out in that room, even at its smallest card and
+tightest tuck, it takes its own row above the piles (`data-fan-row="own"`),
+so it never covers the Hand button; the end cards' swing counts against the
+room. On a row of its own a big hand tucks past the usual 60% rather than
+run off the screen. On a phone the
 top-right corner clears the zones tab by its lane (`--pt-zones-lane`), which
 grows with the tab's text (`Hand.pile-row.test.tsx`,
 `styles/overlay-reflow.test.ts`).
@@ -824,9 +827,10 @@ Untap):
 playtest flyout opens beside the menu where either side has room for it.
 Where neither does (a phone: two 200px panels in 390px; a landscape phone at
 200% text) it opens in place of the menu's rows, under a Back row named for
-the submenu (`‹ Move to`), and ← or Back returns. A long-press menu returns
-focus to the card pressed when it closes, the card under the press point,
-since a long-press focuses nothing (`TableContextMenu.test.tsx`,
+the submenu (`‹ Move to`), and ← or Back returns to the row that opened it.
+A long-press menu returns focus to the card pressed when it closes, the card
+under the press point, since a long-press focuses nothing. A tap outside
+closes it the way Escape does, focus included (`TableContextMenu.test.tsx`,
 `CtxMenuShell.test.tsx`).
 
 Settled against EDHPlay's card menu, which the user asked for by name ("much

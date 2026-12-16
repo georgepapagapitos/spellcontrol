@@ -31,14 +31,21 @@ function rect(left: number, top: number, right: number, bottom: number): DOMRect
   } as DOMRect;
 }
 
-/** A board on an 820px felt, with its pile row (stubRects sets where). */
-function renderTable() {
+/** A board on an 820px felt holding `n` cards, with its pile row (stubRects
+ *  sets where). */
+function renderTable(n = 1) {
   vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
+    this: HTMLElement
+  ) {
+    return this.classList.contains('playtest-battlefield-wrap') ? 820 : 0;
+  });
+  const cards = Array.from({ length: n }, (_, i) => ({ id: `c${i}`, name: `Card ${i}` }));
   const view = render(
     <div className="playtest-board" style={{ ['--pt-card-w' as string]: '90px' }}>
-      <div className="playtest-battlefield-wrap">
+      <div className="playtest-battlefield-wrap" style={{ ['--pt-card-w' as string]: '90px' }}>
         <DndContext>
-          <Hand cards={[{ id: 'c1', name: 'Card' }]} fan />
+          <Hand cards={cards} fan />
         </DndContext>
         <aside className="playtest-piles" />
       </div>
@@ -79,5 +86,40 @@ describe('the pile row the fan stands beside', () => {
     const board = container.querySelector<HTMLElement>('.playtest-board')!;
     expect(board.style.getPropertyValue('--pt-pile-span')).toBe('780px');
     expect(board.dataset.fanRow).toBe('own');
+  });
+
+  it('keeps a hand that fits beside the row there', () => {
+    stubRects(420);
+    const { container } = renderTable(7);
+    expect(container.querySelector<HTMLElement>('.playtest-board')!.dataset.fanRow).toBeUndefined();
+  });
+
+  // 20 cards at their smallest and tightest still run wider than the 400px of
+  // felt left of the row: on a phone on its side at 200% text they covered the
+  // Hand button, though far more than two cards of felt were free.
+  it('gives a hand too big for the felt beside the row a row of its own', () => {
+    stubRects(420);
+    const { container } = renderTable(20);
+    expect(container.querySelector<HTMLElement>('.playtest-board')!.dataset.fanRow).toBe('own');
+  });
+
+  it('hands the row back when the hand shrinks again', () => {
+    stubRects(420);
+    const cards = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({ id: `c${i}`, name: `C${i}` }));
+    const { container, rerender } = renderTable(20);
+    const board = container.querySelector<HTMLElement>('.playtest-board')!;
+    expect(board.dataset.fanRow).toBe('own');
+    rerender(
+      <div className="playtest-board" style={{ ['--pt-card-w' as string]: '90px' }}>
+        <div className="playtest-battlefield-wrap" style={{ ['--pt-card-w' as string]: '90px' }}>
+          <DndContext>
+            <Hand cards={cards(5)} fan />
+          </DndContext>
+          <aside className="playtest-piles" />
+        </div>
+      </div>
+    );
+    expect(board.dataset.fanRow).toBeUndefined();
   });
 });

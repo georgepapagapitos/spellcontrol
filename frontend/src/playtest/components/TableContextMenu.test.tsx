@@ -175,6 +175,9 @@ describe('TableContextMenu — submenus', () => {
       fireEvent.click(backRow);
       expect(screen.getByRole('menuitem', { name: 'Shuffle' })).toBeTruthy();
       expect(screen.queryByRole('menuitem', { name: 'Hand' })).toBeNull();
+      // Review of #3356: Back landed on the first root row (Shuffle), not the
+      // row it came out of.
+      expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: /Move all to/ }));
 
       fireEvent.click(screen.getByRole('menuitem', { name: /Move all to/ }));
       fireEvent.click(screen.getByRole('menuitem', { name: 'Hand' }));

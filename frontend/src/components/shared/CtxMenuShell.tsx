@@ -23,6 +23,26 @@ function focusableAt(x: number, y: number): HTMLElement | null {
   return hit ?? null;
 }
 
+/** Where focus goes back to when the press that opened a menu focused
+ *  nothing: the menu's own row or card, else the control under the anchor,
+ *  else the container that had focus. */
+function fallbackFor(
+  active: Element | null,
+  target: Element | null | undefined,
+  anchor: [number, number] | null
+): HTMLElement | null {
+  const own =
+    target instanceof HTMLElement
+      ? target.matches(FOCUSABLE_HOST)
+        ? target
+        : target.querySelector<HTMLElement>(FOCUSABLE_HOST)
+      : null;
+  if (own) return own;
+  const under = anchor && focusableAt(anchor[0], anchor[1]);
+  if (under) return under;
+  return active instanceof HTMLElement && active !== document.body ? active : null;
+}
+
 export interface CtxMenuShellProps {
   /** Anchor (pointer position, or the card's center for keyboard opens). */
   x: number;
@@ -41,6 +61,10 @@ export interface CtxMenuShellProps {
    *  drilling into a submenu page): the floating variant re-clamps to the new
    *  height, and focus moves to the new content's first control. */
   contentKey?: string;
+  /** A selector for the control that takes focus in place of the first, as
+   *  the menu opens or its content changes: a drilled-in submenu's Back lands
+   *  on the row that opened it. */
+  focusSelector?: string;
   /** The control that opened this menu — Escape/Tab return focus there. Omit
    *  for a pointer-opened menu (a right-click has no button to return to);
    *  focus then returns to whatever was focused before the menu opened. */
@@ -82,6 +106,7 @@ export function CtxMenuShell({
   title,
   variant,
   contentKey,
+  focusSelector,
   triggerRef,
   target,
   onClose,
@@ -101,23 +126,16 @@ export function CtxMenuShell({
   // A press that focused no control leaves focus on <body> (a long-press) or
   // on a container (a right-click on a row's mana cost focuses <main>), and
   // closing dropped it there: the next Tab started at the top of the page
-  // (overlay audit P3-2, P3-6). Then the menu's own row or card takes it, or,
-  // with none named, the focusable element under the anchor.
-  const [fallbackTrigger] = useState<HTMLElement | null>(() => {
+  // (overlay audit P3-2, P3-6). Then `fallbackFor` picks it, and `unfocused`
+  // records that it had to.
+  const [{ el: fallbackTrigger, unfocused }] = useState(() => {
     const active = document.activeElement;
-    if (active instanceof HTMLElement && active.matches(FOCUSABLE_HOST)) return active;
-    const own =
-      target instanceof HTMLElement
-        ? target.matches(FOCUSABLE_HOST)
-          ? target
-          : target.querySelector<HTMLElement>(FOCUSABLE_HOST)
-        : null;
-    if (own) return own;
-    if (variant === 'floating') {
-      const under = focusableAt(x, y);
-      if (under) return under;
-    }
-    return active instanceof HTMLElement && active !== document.body ? active : null;
+    if (active instanceof HTMLElement && active.matches(FOCUSABLE_HOST))
+      return { el: active, unfocused: false };
+    return {
+      el: fallbackFor(active, target, variant === 'floating' ? [x, y] : null),
+      unfocused: true,
+    };
   });
   const fallbackTriggerRef = useRef(fallbackTrigger);
 
@@ -129,9 +147,10 @@ export function CtxMenuShell({
     {
       escape: false,
       // The sheet's own focus trap hands focus back on unmount, after the
-      // menu has: both return it to the same control. With a trigger, that
-      // is what had focus as the menu opened, which the trap reads itself.
-      returnTo: triggerRef ? undefined : fallbackTrigger,
+      // menu has. It reads its opener itself (what had focus, or a menu row's
+      // return anchor); it is told only when that was nothing focusable, or
+      // it would hand focus to the page after the menu had placed it.
+      returnTo: !triggerRef && unfocused ? fallbackTrigger : undefined,
     }
   );
 
@@ -148,7 +167,7 @@ export function CtxMenuShell({
   // opener. The sheet variant is aria-modal already, which axe honors itself.
   const releaseInert = useBackgroundInert(variant === 'floating', menuRef);
 
-  useMenuKeyboard({
+  const { closeAndReturnFocus } = useMenuKeyboard({
     open: true,
     // Keys and outside presses close, then focus the opener in the same tick,
     // before React unmounts this: the page has to be live for that focus to land.
@@ -188,19 +207,21 @@ export function CtxMenuShell({
   useEffect(() => {
     if (variant === 'floating' && !clamped) return;
     const container = variant === 'floating' ? menuRef.current : itemsRef.current;
-    container
-      ?.querySelector<HTMLElement>(
+    const named = focusSelector ? container?.querySelector<HTMLElement>(focusSelector) : null;
+    (
+      named ??
+      container?.querySelector<HTMLElement>(
         'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled)'
       )
-      ?.focus();
-  }, [variant, clamped, contentKey]);
+    )?.focus();
+  }, [variant, clamped, contentKey, focusSelector]);
 
   if (variant === 'sheet') {
     return createPortal(
       <div className="card-picker-root">
         {/* The backdrop fully covers the root (both `inset: 0`), so it — not
             root — is what a "click outside the sheet" actually lands on. */}
-        <div className="card-picker-backdrop" role="presentation" onClick={() => beginClose()} />
+        <div className="card-picker-backdrop" role="presentation" onClick={closeAndReturnFocus} />
         <div
           ref={sheetRef}
           className={`card-picker-sheet ctx-menu-sheet${isClosing ? ' is-closing' : ''}`}
@@ -217,7 +238,7 @@ export function CtxMenuShell({
             {children}
           </div>
           <div className="card-picker-footer">
-            <Button onClick={() => beginClose()}>Close</Button>
+            <Button onClick={closeAndReturnFocus}>Close</Button>
           </div>
         </div>
       </div>,
@@ -232,7 +253,9 @@ export function CtxMenuShell({
         // The one sibling that must stay live: it is what a click outside lands on.
         data-inert-exempt
         role="presentation"
-        onClick={onClose}
+        // The same way out as Escape: close, then focus the opener. Closed
+        // bare, focus fell to the page (`main`) once the menu unmounted.
+        onClick={closeAndReturnFocus}
         // A right-click outside the menu is a right-click on whatever is under
         // the backdrop, as in every desktop menu: this one closes and that
         // element's own menu opens. The backdrop used to swallow it, so a

@@ -1,5 +1,6 @@
 /// <reference types="node" />
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { cssRules, decl, rulesFor, type CssRule } from '@/test/css-rules';
@@ -19,7 +20,12 @@ const all = (
 ) => rulesFor(rules, selector, inQuery).map((r) => decl(r.body, prop));
 
 describe('binder pages viewer on a short landscape screen (P1-1)', () => {
-  const rules = sheet('footer-card-preview.css');
+  // The base rules are on the boot path; the short-landscape block loads with
+  // the flipbook's own chunk (BinderPagePreview.css), after them.
+  const rules = [
+    ...sheet('footer-card-preview.css'),
+    ...sheet('../components/binder/BinderPagePreview.css'),
+  ];
   const short = (at: string[]) =>
     at.some((a) => /orientation: landscape/.test(a) && /height <= 480px/.test(a));
 
@@ -40,6 +46,18 @@ describe('binder pages viewer on a short landscape screen (P1-1)', () => {
     expect(all(rules, '.binder-pages-stage', 'inset', short)).toContain('0 var(--bp-side) 0 0');
     expect(all(rules, '.binder-pages-panel', 'width', short)).toContain('var(--bp-side)');
   });
+
+  it('keeps the block off the boot path', () => {
+    expect(rulesFor(sheet('footer-card-preview.css'), '.binder-pages-sheet', short)).toHaveLength(
+      0
+    );
+  });
+
+  it('breaks a long name inside a word, and keeps the next page past the stage edge', () => {
+    expect(all(rules, '.binder-pages-name', 'overflow-wrap', short)).toContain('anywhere');
+    const [vars] = rulesFor(rules, '.binder-pages-sheet', short);
+    expect(decl(vars.body, '--bp-gap')).toContain('100cqw - var(--bp-side) - var(--bp-page-w)');
+  });
 });
 
 describe('rings inside a scroll column (P2-1)', () => {
@@ -56,6 +74,12 @@ describe('rings inside a scroll column (P2-1)', () => {
       )
     ).toBe(true);
     expect(bodies.some((b) => decl(b, 'scroll-padding') === 'var(--space-1)')).toBe(true);
+  });
+
+  // One column (a phone), the body is the scroll: a row focused at its foot
+  // came in flush and lost the ring's lower 4px at 390 and 200% text.
+  it('scrolls a focused row in with room for its ring when the body scrolls', () => {
+    expect(all(rules, '.card-edit-body', 'scroll-padding')).toContain('var(--space-1)');
   });
 });
 
@@ -92,6 +116,16 @@ describe('fitted tabs (P2-7)', () => {
     expect(mins).toContain('min-content');
     expect(mins).not.toContain('0');
   });
+
+  // Review of #3356: at 200% text whole tabs stacked into two or three rows
+  // (92px to 256px) where the label could have wrapped in its own tab.
+  it('wrap a label inside its tab first, and a count below it', () => {
+    expect(all(rules, '.sc-tabs--fitted .sc-tab-label', 'white-space')).toContain('normal');
+    expect(all(rules, '.sc-tabs--fitted .sc-tab-label', 'overflow-wrap')).toContain('break-word');
+    expect(all(rules, '.sc-tabs--fitted .sc-tab', 'flex-wrap')).toContain('wrap');
+    const body = rulesFor(rules, '.sc-tabs--fitted .sc-tab')[0].body;
+    expect(body).toMatch(/min-width:\s*calc-size\(min-content,\s*min\(size,/);
+  });
 });
 
 describe('add-cards zone choice on a phone (P2-7, P3-5)', () => {
@@ -110,7 +144,7 @@ describe('add-cards result rows (P2-8)', () => {
   // STYLE_GUIDE § Responsive: a row reflows on its own width (a named
   // container), not the viewport's, so the sheet's narrow column and 200%
   // text wrap it the same way a phone does.
-  const rules = sheet('binder-card-management.css');
+  const rules = [...sheet('binder-card-management.css'), ...sheet('search-row.css')];
   it('query the row, not the viewport', () => {
     expect(all(rules, '.inline-card-search-item', 'container')).toContain(
       'search-row / inline-size'
@@ -128,6 +162,18 @@ describe('add-cards result rows (P2-8)', () => {
     expect(all(rules, '.inline-card-search-preview-trigger', 'min-width', byRow)).toContain(
       'min(6em, 100%)'
     );
+  });
+
+  // Off the boot path (boot CSS is budgeted), and loaded by both row modules:
+  // Add cards' CardSearchResults and the deck editor's SearchResultRow.
+  it('load with the row modules, not the boot sheet', () => {
+    const boot = sheet('binder-card-management.css');
+    expect(all(boot, '.inline-card-search-item', 'container')).toEqual([]);
+    for (const mod of [
+      '../components/search/CardSearchResults.tsx',
+      '../components/deck/SearchResultRow.tsx',
+    ])
+      expect(readFileSync(join(here, mod), 'utf8')).toContain("import '@/styles/search-row.css';");
   });
 });
 
@@ -186,5 +232,53 @@ describe('playtest pile row and Hand button (P2-5)', () => {
     expect(phoneTr.map((r) => decl(r.body, 'right'))).toContain(
       'calc(var(--pt-zones-lane) + var(--space-2))'
     );
+  });
+});
+
+describe('review of #3356: the leftovers', () => {
+  it('keeps the phone banners left of the zones lane', () => {
+    // 390 at 200% text: the zones tab covered the "Play a card" hint's close.
+    const banners = sheet('playtest.css').filter(
+      (r) => r.selectors.includes('.playtest-banners') && decl(r.body, 'right')
+    );
+    expect(banners.map((r) => decl(r.body, 'right'))).toContain(
+      'calc(var(--pt-zones-lane) + var(--space-2))'
+    );
+  });
+
+  it('centers an overflowing fan on its band, not against its left edge', () => {
+    const [fan] = rulesFor(sheet('playtest.css'), '.playtest-hand--fan', (at) => at.length === 0);
+    expect(decl(fan.body, 'justify-content')).toBe('center');
+  });
+
+  it('reflows a deck row on its own width, under every 100% row', () => {
+    // 1440 at 200% text: the name was squeezed to "Korvo / ld,…" beside the
+    // cost. 19.5em of row is 273px at 100% text, under the 280px of a 320px
+    // phone's row, so nothing moves at the default size.
+    const rules = sheet('deck-builder-card-list.css');
+    expect(all(rules, '.deck-row', 'container')).toContain('deck-row / inline-size');
+    expect(all(rules, '.deck-row', 'flex-wrap')).toContain('wrap');
+    // An auto basis would send a long name to a line of its own at any width.
+    expect(all(rules, '.deck-row-name', 'flex').filter(Boolean)).toEqual(['1 1 0']);
+    const narrow = (at: string[]) =>
+      at.some((a) => /@container deck-row \(width < 19\.5em\)/.test(a));
+    expect(all(rules, '.deck-row > .deck-row-name', 'min-width', narrow)).toContain(
+      'min(8em, 100%)'
+    );
+  });
+
+  it('lets the deck Add cards chrome scroll with the results when the screen is short', () => {
+    const rules = sheet('deck-builder-card-search.css');
+    expect(all(rules, '.card-picker-root:has(> .deck-add-sheet)', 'container')).toEqual(
+      expect.arrayContaining(['deck-add-room / size', 'deck-add deck-add-room / size'])
+    );
+    const short = (at: string[]) => at.some((a) => /@container deck-add-room/.test(a));
+    expect(all(rules, '.deck-add-sheet .card-search-tabpanel', 'overflow-y', short)).toContain(
+      'visible'
+    );
+    // The search field stays in reach as the chrome scrolls away.
+    expect(
+      all(rules, '.deck-add-sheet .card-search-panel > .search-pill', 'position', short)
+    ).toContain('sticky');
   });
 });

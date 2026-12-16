@@ -11,6 +11,7 @@ import {
   costFits,
   MIN_FAN_OVERLAP,
   fanCardWidth,
+  fanFitsBeside,
   fanGapShift,
   fanInsertIndex,
   fanOverlap,
@@ -93,6 +94,17 @@ describe('fanCardWidth', () => {
     expect(fanWidth).toBeLessThanOrEqual(1656 - pilesWidth(116));
   });
 
+  // A row of its own (an upright phone): at its smallest a 23-card hand ran
+  // four cards past the screen's edges at 60%; it tucks tighter instead.
+  it('keeps a big hand on a row of its own inside the screen', () => {
+    for (const n of [23, 30]) {
+      const handW = fanCardWidth(n, 90, 374, 0);
+      const step = handW * (1 - fanOverlap(n, 90, 374, handW, 0));
+      const swing = 2 * 90 * 1.4 * Math.sin((6 * Math.PI) / 180);
+      expect(handW + (n - 1) * step + swing).toBeLessThanOrEqual(374 - 24 + 0.5);
+    }
+  });
+
   it('leaves a phone hand alone, where the pile row leaves no band to fit', () => {
     expect(fanCardWidth(7, 56, 390)).toBe(56);
   });
@@ -131,6 +143,39 @@ describe('fanCardWidth', () => {
     const big = fanCardWidth(12, cardW, wrapW, 0);
     expect(big).toBeLessThan(cardW);
     expect(big * (1 + 11 * (1 - MAX_FAN_OVERLAP))).toBeCloseTo(room);
+  });
+});
+
+describe('fanFitsBeside', () => {
+  it('fits a normal hand beside the row', () => {
+    expect(fanFitsBeside(7, 90, 820, 400)).toBe(true);
+    expect(fanFitsBeside(0, 90, 820, 400)).toBe(true);
+  });
+
+  // A phone on its side at 200% text: 300px of felt left of a 544px row.
+  it('does not fit 20 cards that would still run past the room at their smallest', () => {
+    expect(fanFitsBeside(20, 86, 844, 544)).toBe(false);
+    expect(fanFitsBeside(30, 101, 1440, 873)).toBe(false);
+  });
+
+  it('does not fit anything when the felt left of the row is under a card', () => {
+    expect(fanFitsBeside(1, 90, 820, 760)).toBe(false);
+  });
+
+  it('agrees with the layout: whenever it fits, the fan and its swing stay in the band', () => {
+    for (const n of [1, 2, 7, 11, 20, 30])
+      for (const [cardW, w, piles] of [
+        [56, 844, 300],
+        [86, 844, 544],
+        [101, 1440, 873],
+        [90, 820, 400],
+      ]) {
+        if (!fanFitsBeside(n, cardW, w, piles)) continue;
+        const handW = fanCardWidth(n, cardW, w, piles);
+        const row = handW + (n - 1) * handW * (1 - fanOverlap(n, cardW, w, handW, piles));
+        const swing = n > 1 ? 2 * cardW * 1.4 * Math.sin((6 * Math.PI) / 180) : 0;
+        expect(row + swing).toBeLessThanOrEqual(w - piles - 2 * 12 + 1);
+      }
   });
 });
 

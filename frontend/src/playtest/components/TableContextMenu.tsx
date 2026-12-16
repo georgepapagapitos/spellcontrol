@@ -216,6 +216,8 @@ export function TableContextMenu({ x, y, origin, items, title, header, openId, o
   // clamps the panel into the screen after this runs, so the panel's final
   // edges are worked out here the way it will place them.
   const [drill, setDrill] = useState(false);
+  /** Drilled in: the row a Back returns to, focused once its level renders. */
+  const [backTo, setBackTo] = useState<string | null>(null);
   useLayoutEffect(() => {
     const panel = rootRef.current?.closest('.ctx-menu');
     if (!panel) return;
@@ -241,6 +243,7 @@ export function TableContextMenu({ x, y, origin, items, title, header, openId, o
 
   function openSubmenu(level: number, i: number, focus: boolean) {
     cancelHover();
+    setBackTo(null);
     setPath((p) => [...p.slice(0, level), i]);
     setFocusLevel(focus ? level + 1 : null);
   }
@@ -275,8 +278,9 @@ export function TableContextMenu({ x, y, origin, items, title, header, openId, o
   function back(level: number, prefix: number[]) {
     setPath(path.slice(0, level - 1));
     // Drilled in, the level backed into is not rendered yet; the shell
-    // focuses its first row once it is (contentKey).
-    if (!drill) findRow(rootRef, prefix.join('.'))?.focus();
+    // focuses the row once it is (contentKey, focusSelector).
+    if (drill) setBackTo(prefix.join('.'));
+    else findRow(rootRef, prefix.join('.'))?.focus();
   }
 
   function renderRows(rows: MenuEntry[], level: number, prefix: number[]) {
@@ -363,6 +367,7 @@ export function TableContextMenu({ x, y, origin, items, title, header, openId, o
       // Drilled in, the panel's rows change: the shell re-clamps it and
       // focuses its first row.
       contentKey={drill ? path.join('.') : undefined}
+      focusSelector={drill && backTo ? `[data-menu-path="${backTo}"]` : undefined}
       onClose={onClose}
     >
       {/* `display: contents`, so the shell's padding and gap still lay these

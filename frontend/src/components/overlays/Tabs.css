@@ -179,9 +179,11 @@
   scroll-snap-align: start;
 }
 
-/* Equal shares while the labels fit; when one can't, the strip wraps onto a
-   second line rather than cutting a label to "Co…" (200% text on a phone,
-   overlay audit P2-7). A tab never shrinks below its label. */
+/* Equal shares on one row. When a label can't fit its share it wraps inside
+   its tab ("All / games"), rather than being cut to "Co…"
+   (200% text on a phone, overlay audit P2-7), and a count drops below its
+   label. Whole tabs wrap onto a second row only when even that can't share
+   one row. */
 .sc-tabs--fitted {
   flex-wrap: wrap;
 }
@@ -189,7 +191,22 @@
 .sc-tabs--fitted .sc-tab {
   flex: 1 1 0;
   min-width: min-content;
+  /* A long word holds its tab no wider than about five letters a line: past
+     that it breaks inside the word ("Sugges / tions") before whole tabs wrap.
+     Where calc-size() is unsupported the line above holds, and whole tabs
+     wrap sooner. */
+  min-width: calc-size(min-content, min(size, 2.75em + 2 * var(--space-2-5)));
+  flex-wrap: wrap;
+  row-gap: 0;
   overflow: hidden;
+  white-space: normal;
+}
+
+.sc-tabs--fitted .sc-tab-label {
+  white-space: normal;
+  overflow-wrap: break-word;
+  text-align: center;
+  text-wrap: balance;
 }
 
 .sc-tab-label {

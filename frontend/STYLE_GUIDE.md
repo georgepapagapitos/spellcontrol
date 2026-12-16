@@ -262,7 +262,9 @@ screen.
   with no camera is a camera error, not a failed load: the next step is the
   action that does work, `Add from list`, and the error takes focus when it
   shows, so a keyboard or screen reader lands on it rather than on the page
-  behind (overlay audit P3-3, 2026-12-16; `CardScanner.test.tsx`).
+  behind. The message names that way out only where it is a button: a
+  scanner with nowhere to send the person says only what went wrong, and
+  Close (overlay audit P3-3, 2026-12-16; `CardScanner.test.tsx`).
 - **An error message names the next step.** Where no Retry control sits beside
   it, `Couldn't <do the thing>.` ends with what to do: `Try again.` by default,
   `Check your connection and try again.` when the cause is the network,
@@ -2858,7 +2860,11 @@ calc(100vw - 1rem)` is 400px on a 390px phone at 200% text. Any `min-width`
   viewport in px: a 900px desktop sheet at 200% text is as narrow for its
   words as a phone, and a viewport query never fires there. Under the query
   the name keeps a floor and takes a second line, and the facts after it
-  wrap, so the name is never cut to a letter. See decks.md § Add cards rows.
+  wrap, so the name is never cut to a letter. A container cannot style
+  itself, so a row that must wrap its own cells keeps `flex-wrap: wrap` on
+  and lets the query set only the name's floor (the deck list's `deck-row`).
+  The threshold sits under every width the row has at 100% text, so nothing
+  moves at the default size. See decks.md § Add cards rows.
 - **A container query names its container.** Write
   `@container stats-box (max-width: 26rem)`, never `@container (max-width:
 26rem)`. An unnamed query answers to the nearest container of any name, so

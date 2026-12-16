@@ -1934,53 +1934,6 @@
   }
 }
 
-/* A phone on its side (844x390) has width to spare and no height: a band
-   under the page left it about 100x140px, a 27px pocket. The caption moves
-   to a column beside the page, which takes the full height. Nothing in it
-   is dropped: name, sections and the scrubber all stay (STYLE_GUIDE
-   § Responsive, short viewports). */
-@media (orientation: landscape) and (height <= 480px) {
-  .binder-pages-sheet {
-    --bp-panel: 0px;
-    --bp-side: min(18rem, 40cqw);
-  }
-
-  .binder-pages-stage {
-    inset: 0 var(--bp-side) 0 0;
-  }
-
-  /* The top bar still spans the sheet, above the panel, so the grabber stays
-     at the screen's center and clear of "Page 1 of 2". */
-  .binder-pages-topbar {
-    right: calc(-1 * var(--bp-side));
-  }
-
-  .binder-pages-panel {
-    inset: var(--bp-top) 0 0 auto;
-    width: var(--bp-side);
-    height: auto;
-    justify-content: center;
-    padding: var(--space-3) max(var(--space-4), var(--safe-right))
-      calc(var(--space-3) + var(--safe-bottom)) var(--space-4);
-    border-top: 0;
-    border-left: 1px solid rgb(255 255 255 / 12%);
-    border-top-left-radius: var(--radius-lg);
-  }
-
-  .binder-pages-scrubber {
-    margin: var(--space-2) 0 0;
-  }
-
-  /* A column, not a line: the name takes two lines before it is cut. */
-  .binder-pages-name {
-    white-space: normal;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-  }
-}
-
 .binder-pages-cell:focus-visible {
   /* Always-dark ground — white ring (STYLE_GUIDE § Accessibility). */
   outline: 2px solid rgba(255, 255, 255, 0.7);

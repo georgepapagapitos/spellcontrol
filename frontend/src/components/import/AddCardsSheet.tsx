@@ -1,5 +1,5 @@
 import { Camera, Package, Search, Settings, Upload, X } from 'lucide-react';
-import { Suspense, useId, useMemo, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { retryableLazy } from '@/lib/util/retryable-lazy';
 import { useCanScan } from '@/lib/scanner/use-can-scan';
 import { useMediaQuery } from '@/lib/util/use-media-query';
@@ -86,6 +86,16 @@ export function AddCardsSheet({ onClose, initialTab = 'search', initialQuery }: 
   // filters out the Scan tab via the `available` flag.
   const activeTab: Tab = tab === 'scan' && !canScan ? 'search' : tab;
   const [scannerOpen, setScannerOpen] = useState(false);
+  // The scanner's Add from list closes it onto the list tab. Its focus trap
+  // hands focus back to Start scanning, which sits in the panel now hidden, so
+  // focus fell to the page; once the scanner is gone it goes to the tab. A
+  // sheet opened on that tab (the Scan button's no-camera way out) starts there.
+  const toListTab = useRef(safeInitial === 'upload');
+  useEffect(() => {
+    if (!toListTab.current || scannerOpen) return;
+    toListTab.current = false;
+    document.getElementById('sc-tab-upload')?.focus({ preventScroll: true });
+  }, [scannerOpen]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
   const [scanSuccess, setScanSuccess] = useState<string | null>(null);
@@ -508,6 +518,7 @@ export function AddCardsSheet({ onClose, initialTab = 'search', initialQuery }: 
             onAddFromList={() => {
               setScannerOpen(false);
               setTab('upload');
+              toListTab.current = true;
             }}
           />
         </Suspense>

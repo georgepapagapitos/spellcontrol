@@ -450,6 +450,12 @@
    Notes focused). A phone on its side keeps both panes too, the image
    beside a list that scrolls, rather than a 200px image above 1,600px of
    printings in one scroll. */
+/* One column, the body is the scroll: a field focused at its bottom edge
+   scrolled in flush and lost its ring's lower 4px (390 at 200% text). */
+.card-edit-body {
+  scroll-padding: var(--space-1);
+}
+
 @media (height > 480px) {
   .card-edit-body {
     min-height: 300px;

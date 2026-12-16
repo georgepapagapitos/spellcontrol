@@ -30,6 +30,11 @@ export function pilesWidth(cardW: number): number {
  */
 export const MIN_FAN_OVERLAP = 0.12;
 export const MAX_FAN_OVERLAP = 0.6;
+/** A hand on a row of its own has nowhere further to go: past MAX_FAN_OVERLAP
+ *  at its smallest it tucks tighter rather than run off the screen (23 cards
+ *  on an upright phone put four past its edges). The hover lift and the
+ *  preview still read each card. */
+export const MAX_OWN_ROW_OVERLAP = 0.8;
 
 function clamp(n: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, n));
@@ -41,13 +46,19 @@ function clamp(n: number, lo: number, hi: number): number {
  *  the table's card size, not the hand's); otherwise the desk row's sum.
  *  0 is no row beside the fan at all (an upright phone stands the piles
  *  above it): the hand has the whole edge, and no felt beside it to be
- *  mistaken for, so the cap does not apply. Only the swing of the end cards
- *  comes off it, since there it runs to the screen's own edge: each turns up
- *  to MAX_EDGE_DEG about its foot, and its top corner goes out with it. */
+ *  mistaken for, so the cap does not apply. The swing of the end cards comes
+ *  off it either way: each turns up to MAX_EDGE_DEG about its foot, and its
+ *  top corner goes out with it, toward the screen's edge or the Hand button
+ *  (at 200% text a 20-card desk fan ran 12px off the left edge on it). */
 function fanRoom(cardW: number, containerW: number, piles = pilesWidth(cardW)): number {
-  const band = containerW - piles - 2 * PILES_INSET;
-  if (piles === 0) return band - 2 * cardW * 1.4 * Math.sin((MAX_EDGE_DEG * Math.PI) / 180);
+  const band = containerW - piles - 2 * PILES_INSET - edgeSwing(cardW);
+  if (piles === 0) return band;
   return Math.min(containerW * MAX_FAN_VW, Math.max(cardW, band));
+}
+
+/** How far the two end cards' top corners reach past the row they stand in. */
+function edgeSwing(cardW: number): number {
+  return 2 * cardW * 1.4 * Math.sin((MAX_EDGE_DEG * Math.PI) / 180);
 }
 
 /**
@@ -67,7 +78,8 @@ export function fanOverlap(
 ): number {
   if (count < 2 || handW <= 0) return MIN_FAN_OVERLAP;
   const room = fanRoom(cardW, containerW, piles);
-  return clamp(1 - (room - handW) / (handW * (count - 1)), MIN_FAN_OVERLAP, MAX_FAN_OVERLAP);
+  const most = piles === 0 ? MAX_OWN_ROW_OVERLAP : MAX_FAN_OVERLAP;
+  return clamp(1 - (room - handW) / (handW * (count - 1)), MIN_FAN_OVERLAP, most);
 }
 
 /** The smallest a big hand's cards get, as a share of the table's card size. */
@@ -91,6 +103,28 @@ export function fanCardWidth(
   if (count < 2 || band <= cardW) return cardW;
   const fits = fanRoom(cardW, containerW, piles) / (1 + (count - 1) * (1 - MAX_FAN_OVERLAP));
   return Math.max(cardW * MIN_HAND_CARD_SCALE, Math.min(cardW, fits));
+}
+
+/**
+ * Whether `count` cards fan out beside a pile row `piles` wide without
+ * running under it. The hand shrinks only to MIN_HAND_CARD_SCALE and tucks
+ * only to MAX_FAN_OVERLAP, so a big enough hand at large text still spills
+ * past the room it was given: 20 cards on a phone on its side at 200% text
+ * ran 126px under the Hand button. Such a hand takes a row of its own above
+ * the piles instead (Hand.tsx, `data-fan-row="own"`).
+ */
+export function fanFitsBeside(
+  count: number,
+  cardW: number,
+  containerW: number,
+  piles: number
+): boolean {
+  if (count < 1) return true;
+  const band = containerW - piles - 2 * PILES_INSET;
+  if (band <= cardW) return false;
+  const handW = fanCardWidth(count, cardW, containerW, piles);
+  const step = handW * (1 - fanOverlap(count, cardW, containerW, handW, piles));
+  return handW + (count - 1) * step <= band - edgeSwing(cardW) + 0.5;
 }
 
 /** Rotation per card away from the center, and the drop per squared step that

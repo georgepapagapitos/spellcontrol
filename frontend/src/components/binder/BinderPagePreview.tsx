@@ -13,6 +13,7 @@ import { classifyFoil } from '@/lib/cards/foil-style';
 import { IconButton } from '@/components/shared/Button';
 import { FoilShimmer } from '@/components/shared/FoilShimmer';
 import '@/styles/deck-builder-binder-slot.css';
+import './BinderPagePreview.css';
 
 export interface InnerCardScope {
   cards: EnrichedCard[];

@@ -184,6 +184,7 @@ export function CardScanner({ onClose, onConfirm, onAddFromList }: Props) {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   /** No camera at all: Retry cannot help, so the error offers Add from list. */
   const [noCamera, setNoCamera] = useState(false);
+  const canList = onAddFromList !== undefined;
   const [torchOn, setTorchOn] = useState(false);
   const [torchSupported, setTorchSupported] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
@@ -274,10 +275,10 @@ export function CardScanner({ onClose, onConfirm, onAddFromList }: Props) {
     setStatus('starting');
     setErrorMsg(null);
     const noApi = !navigator.mediaDevices?.getUserMedia;
+    // The way out is named only where the error offers it as a button.
+    const orList = canList ? ' Add cards from a list instead.' : '';
     try {
-      if (noApi) {
-        throw new Error("This browser can't open the camera. Use Add from list instead.");
-      }
+      if (noApi) throw new Error(`This browser can't open the camera.${orList}`);
       // Ask for the full 4:3 sensor, in its own landscape terms. Mobile
       // browsers match width/height against the camera's native (landscape)
       // modes and then rotate frames to the screen, so 1920×1440 arrives as
@@ -381,14 +382,14 @@ export function CardScanner({ onClose, onConfirm, onAddFromList }: Props) {
           ? err.name === 'NotAllowedError'
             ? 'Camera permission denied. Enable it in your browser settings to scan cards.'
             : err.name === 'NotFoundError'
-              ? 'No camera was found on this device. Add cards from a list instead.'
+              ? `No camera was found on this device.${orList}`
               : err.message
           : "Couldn't start the camera.";
       setNoCamera(noApi || (err instanceof Error && err.name === 'NotFoundError'));
       setErrorMsg(msg);
       setStatus('error');
     }
-  }, []);
+  }, [canList]);
 
   useEffect(() => {
     // startCamera is async — every setState inside it runs in a later
