@@ -37,7 +37,7 @@ import { FoilShimmer } from '../shared/FoilShimmer';
 import { PartnerHeaderButton, LegalityBadge, RoleBadge } from './deck-display-icons';
 import { IconButton } from '@/components/shared/Button';
 import { EmptyState } from '@/components/shared/EmptyState';
-import { keyboardFocused, revealStackCard } from './reveal-stack-card';
+import { focusRevealsCard, revealStackCard, scrollerOf } from './reveal-stack-card';
 import { ArtBadge } from '@/components/shared/ArtBadge';
 import { SectionHeader } from '@/components/shared/SectionHeader';
 import '@/styles/deck-builder-deck-extras.css';
@@ -207,11 +207,44 @@ export function DeckCardGrid({
   // One reveal at a time: a newer open (tap or keyboard focus) replaces the
   // pending one, and closing the card or unmounting drops it.
   const cancelReveal = useRef<(() => void) | null>(null);
+  const lastRevealed = useRef<HTMLElement | null>(null);
   const reveal = useCallback((el: HTMLElement) => {
     cancelReveal.current?.();
+    lastRevealed.current = el;
     cancelReveal.current = revealStackCard(el);
   }, []);
   useEffect(() => () => cancelReveal.current?.(), []);
+  // Where the page stood when Tab was pressed. The browser scrolls a newly
+  // focused card into view at once, at its mid-slide box, and the reveal then
+  // corrected it the other way: two moves for one key. The focus handler puts
+  // the page back before anything paints, so the reveal is the only move.
+  const tabScroll = useRef<{ top: number; at: number } | null>(null);
+  useEffect(() => {
+    if (!stacks) return;
+    const onKey = (e: KeyboardEvent) => {
+      const el = containerEl.current;
+      if (e.key === 'Tab' && el) {
+        tabScroll.current = { top: scrollerOf(el).scrollTop, at: performance.now() };
+      }
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [stacks]);
+  // Keyboard focus anywhere in a stacked card (its tile or its ⋮) opens it in
+  // CSS (:focus-visible), so it gets the same reveal a tap does.
+  const onCellFocus = useCallback(
+    (e: React.FocusEvent<HTMLLIElement>) => {
+      const cell = e.currentTarget;
+      if (!focusRevealsCard(cell, e.target, e.relatedTarget, lastRevealed.current)) return;
+      const tab = tabScroll.current;
+      tabScroll.current = null;
+      if (tab && performance.now() - tab.at < 100) {
+        scrollerOf(cell).scrollTo({ top: tab.top, behavior: 'instant' });
+      }
+      reveal(cell);
+    },
+    [reveal]
+  );
   // The cell a tap just opened, revealed once it has re-rendered open. Measured
   // at the tap it is still where the previous open card's tail had pushed it.
   const revealCell = useRef<HTMLElement | null>(null);
@@ -422,6 +455,7 @@ export function DeckCardGrid({
                     stacks && openCell === cellKey ? ' is-open' : ''
                   }`}
                   onContextMenu={onRowContextMenu ? (e) => onRowContextMenu(row, e) : undefined}
+                  onFocus={stacks ? onCellFocus : undefined}
                 >
                   <button
                     type="button"
@@ -429,17 +463,6 @@ export function DeckCardGrid({
                     onPointerDown={(e) => {
                       lastPointer.current = e.pointerType;
                     }}
-                    // Keyboard focus opens a stacked card (CSS :focus-visible),
-                    // so it gets the same reveal a tap does. A tap's focus is
-                    // not :focus-visible and goes through the click above.
-                    onFocus={
-                      stacks
-                        ? (e) => {
-                            const cell = e.currentTarget.parentElement;
-                            if (cell && keyboardFocused(e.currentTarget)) reveal(cell);
-                          }
-                        : undefined
-                    }
                     onClick={(e) => {
                       // `detail` is 0 for a keyboard press, which must not
                       // inherit the pointer type of an earlier tap.

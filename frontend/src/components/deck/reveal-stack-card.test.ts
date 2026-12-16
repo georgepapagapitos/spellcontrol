@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { pending } from '@/test/pending';
-import { revealDelta, revealStackCard, SETTLE_SLACK_MS } from './reveal-stack-card';
+import { MAX_WAIT_MS, revealDelta, revealStackCard, SETTLE_SLACK_MS } from './reveal-stack-card';
 
 // A phone: the scroller spans 160..840 under the 48px sticky tab strip, so the
 // visible band is 208..840 (632px). A card is 480px tall; its strip is 53px.
@@ -174,6 +174,37 @@ describe('revealStackCard', () => {
     vi.advanceTimersByTime(300 + SETTLE_SLACK_MS - 1);
     expect(scrollBy).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
+    expect(scrollBy).toHaveBeenCalledTimes(1);
+  });
+
+  it('never waits longer than the ceiling, whatever is running', () => {
+    // A stray 3s layout transition above the card (review of #3355 round 2
+    // measured a reveal 2104ms late) still lets the scroll start by 700ms.
+    vi.useFakeTimers();
+    const { scroller, b, rect, scrollBy, animate } = mount();
+    vi.spyOn(b, 'getBoundingClientRect').mockImplementation(() => rect(800, 480));
+    const above = document.createElement('div');
+    scroller.insertBefore(above, scroller.querySelector('section'));
+    animate(transition(above, pending(), { prop: 'padding-top', end: 3000 }));
+    revealStackCard(b);
+    vi.advanceTimersByTime(MAX_WAIT_MS - 1);
+    expect(scrollBy).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(scrollBy).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not wait on a transition that only repaints', () => {
+    const { scroller, b, rect, scrollBy, animate } = mount();
+    vi.spyOn(b, 'getBoundingClientRect').mockImplementation(() => rect(800, 480));
+    const above = document.createElement('div');
+    scroller.insertBefore(above, scroller.querySelector('section'));
+    animate(
+      transition(above, pending(), { prop: 'color', end: 2100 }),
+      transition(above, pending(), { prop: 'border-top-color', end: 2100 }),
+      transition(above, pending(), { prop: 'opacity', end: 2100 }),
+      transition(b, pending(), { prop: 'box-shadow', end: 2100 })
+    );
+    revealStackCard(b);
     expect(scrollBy).toHaveBeenCalledTimes(1);
   });
 

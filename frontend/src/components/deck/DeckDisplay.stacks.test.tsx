@@ -376,27 +376,114 @@ describe('deck Stacks view', () => {
         expect(scrollBy).not.toHaveBeenCalled();
       });
 
-      it('reveals a card that keyboard focus opened, and leaves focus on it', async () => {
-        const { container } = renderDeck(THREE);
-        boxes = {
-          'Goblin Lackey': { top: 690, bottom: 1170 },
-          'Goblin Matron': { top: 743, bottom: 1223 },
-        };
-        const matches = Element.prototype.matches;
-        vi.spyOn(Element.prototype, 'matches').mockImplementation(function (
-          this: Element,
-          sel: string
-        ) {
-          return sel === ':focus-visible'
-            ? this === document.activeElement
-            : matches.call(this, sel);
+      describe('on keyboard focus', () => {
+        // :focus-visible for whatever is focused; happy-dom's relatedTarget is
+        // set on the events below by hand.
+        beforeEach(() => {
+          const matches = Element.prototype.matches;
+          vi.spyOn(Element.prototype, 'matches').mockImplementation(function (
+            this: Element,
+            sel: string
+          ) {
+            return sel === ':focus-visible' ? true : matches.call(this, sel);
+          });
+          boxes = {
+            'Goblin Lackey': { top: 690, bottom: 1170 },
+            'Goblin Matron': { top: 743, bottom: 1223 },
+          };
         });
-        const matron = tile(container, 'Goblin Matron') as HTMLElement;
-        matron.focus();
-        await flush();
-        expect(scrollBy).toHaveBeenCalledTimes(1);
-        expect(scrollBy.mock.calls[0][0]).toMatchObject({ top: 743 - 53 });
-        expect(document.activeElement).toBe(matron);
+        const focusFrom = (el: Element, from: Element | null) => {
+          (el as HTMLElement).focus();
+          fireEvent.focusIn(el, { relatedTarget: from });
+        };
+
+        it('reveals the card focus moved to, and leaves focus on it', async () => {
+          const { container } = renderDeck(THREE);
+          const matron = tile(container, 'Goblin Matron');
+          focusFrom(matron, tile(container, 'Goblin Lackey'));
+          await flush();
+          expect(scrollBy).toHaveBeenCalledTimes(1);
+          expect(scrollBy.mock.calls[0][0]).toMatchObject({ top: 743 - 53 });
+          expect(document.activeElement).toBe(matron);
+        });
+
+        it('reveals a card whose ⋮ took the focus, from another card', async () => {
+          const { container } = renderDeck(THREE);
+          // A second control inside the card stands in for its ⋮ button.
+          const kebab = document.createElement('button');
+          cell(container, 'Goblin Matron').appendChild(kebab);
+          focusFrom(kebab, tile(container, 'Skirk Prospector'));
+          await flush();
+          expect(scrollBy).toHaveBeenCalledTimes(1);
+          expect(scrollBy.mock.calls[0][0]).toMatchObject({ top: 743 - 53 });
+        });
+
+        it('not when focus moves inside the same card (tile to ⋮)', async () => {
+          const { container } = renderDeck(THREE);
+          const kebab = document.createElement('button');
+          cell(container, 'Goblin Matron').appendChild(kebab);
+          focusFrom(kebab, tile(container, 'Goblin Matron'));
+          await flush();
+          expect(scrollBy).not.toHaveBeenCalled();
+        });
+
+        it('not on a window refocus or a programmatic restore (no relatedTarget)', async () => {
+          const { container } = renderDeck(THREE);
+          focusFrom(tile(container, 'Goblin Matron'), null);
+          await flush();
+          expect(scrollBy).not.toHaveBeenCalled();
+        });
+
+        it('not when focus comes back from the carousel', async () => {
+          const { container } = renderDeck(THREE);
+          const dialog = document.createElement('div');
+          dialog.setAttribute('role', 'dialog');
+          const close = document.createElement('button');
+          dialog.appendChild(close);
+          document.body.appendChild(dialog);
+          focusFrom(tile(container, 'Goblin Matron'), close);
+          dialog.remove();
+          await flush();
+          expect(scrollBy).not.toHaveBeenCalled();
+        });
+
+        it('not while a modal sits over the grid', async () => {
+          const { container } = renderDeck(THREE);
+          const modal = document.createElement('div');
+          modal.setAttribute('aria-modal', 'true');
+          document.body.appendChild(modal);
+          focusFrom(tile(container, 'Goblin Matron'), tile(container, 'Goblin Lackey'));
+          modal.remove();
+          await flush();
+          expect(scrollBy).not.toHaveBeenCalled();
+        });
+
+        it('not again for the card it last revealed', async () => {
+          const { container } = renderDeck(THREE);
+          focusFrom(tile(container, 'Goblin Matron'), tile(container, 'Goblin Lackey'));
+          await flush();
+          focusFrom(tile(container, 'Goblin Matron'), tile(container, 'Skirk Prospector'));
+          await flush();
+          expect(scrollBy).toHaveBeenCalledTimes(1);
+        });
+
+        it('puts back the browser’s own focus scroll so the reveal is the only move', async () => {
+          const { container } = renderDeck(THREE);
+          const root = document.scrollingElement as HTMLElement;
+          const scrollTo = vi.fn();
+          root.scrollTo = scrollTo as unknown as typeof root.scrollTo;
+          let top = 1500;
+          Object.defineProperty(root, 'scrollTop', { get: () => top, configurable: true });
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
+          top = 2400; // the browser's jump to the newly focused card
+          focusFrom(tile(container, 'Goblin Matron'), tile(container, 'Goblin Lackey'));
+          expect(scrollTo).toHaveBeenCalledWith({ top: 1500, behavior: 'instant' });
+          // The reveal runs after the put-back.
+          expect(scrollTo.mock.invocationCallOrder[0]).toBeLessThan(
+            scrollBy.mock.invocationCallOrder[0] ?? Infinity
+          );
+          delete (root as { scrollTop?: number }).scrollTop;
+        });
       });
 
       it('leaves a pointer focus to the tap', async () => {

@@ -23,7 +23,7 @@ export function revealDelta(card: Span, view: Span, lead = 0): number {
   return card.top - view.top - Math.max(0, Math.min(lead, spare));
 }
 
-function scrollerOf(el: HTMLElement): HTMLElement {
+export function scrollerOf(el: HTMLElement): HTMLElement {
   for (let p = el.parentElement; p; p = p.parentElement) {
     if (/(auto|scroll)/.test(getComputedStyle(p).overflowY)) return p;
   }
@@ -61,10 +61,14 @@ function visibleSpan(el: HTMLElement, scroller: HTMLElement): Span {
  * stack above it closing gives back the room it reserved, so a box measured
  * now is where the card WAS, not where it will rest.
  *
- * Only finite CSS transitions count. A keyframe animation (the foil drift, a
- * skeleton shimmer) loops forever and moves nothing in the stack, and waiting
- * on it left the reveal pending for good.
+ * Only finite CSS transitions of a property that can move layout count. A
+ * keyframe animation (the foil drift, a skeleton shimmer) loops forever and
+ * moves nothing in the stack, and waiting on it left the reveal pending for
+ * good; a color or shadow fade moves nothing either.
  */
+/** Transitions that repaint without moving anything. */
+const PAINT_ONLY = new Set(['color', 'opacity', 'box-shadow', 'filter', 'fill', 'stroke']);
+
 function pendingMoves(el: HTMLElement, scroller: HTMLElement): Animation[] {
   if (typeof scroller.getAnimations !== 'function') return [];
   return scroller.getAnimations({ subtree: true }).filter((a) => {
@@ -72,15 +76,24 @@ function pendingMoves(el: HTMLElement, scroller: HTMLElement): Animation[] {
     const effect = a.effect as KeyframeEffect | null;
     const target = effect?.target;
     if (!target || !Number.isFinite(Number(effect.getComputedTiming?.().endTime))) return false;
+    const prop = (a as CSSTransition).transitionProperty;
+    if (PAINT_ONLY.has(prop) || prop.endsWith('-color')) return false;
     if (target === el) return true;
     if (target.contains(el)) return false;
-    if ((a as CSSTransition).transitionProperty === 'transform') return false;
+    if (prop === 'transform') return false;
     return !!(target.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
   });
 }
 
 /** Slack past the last transition's own end before the reveal stops waiting. */
 export const SETTLE_SLACK_MS = 150;
+
+/**
+ * The longest the reveal ever waits, whatever is running: the stack's own
+ * slide (--motion-gentle, 320ms) plus slack fits well inside it, and a stray
+ * long transition elsewhere can never make the scroll arrive seconds late.
+ */
+export const MAX_WAIT_MS = 700;
 
 /**
  * How long to wait at most: the longest of the transitions' own remaining
@@ -94,7 +107,7 @@ function waitCap(moves: Animation[]): number {
     const now = Number(a.currentTime ?? 0);
     left = Math.max(left, Number.isFinite(end - now) ? end - now : 0);
   }
-  return left + SETTLE_SLACK_MS;
+  return Math.min(left + SETTLE_SLACK_MS, MAX_WAIT_MS);
 }
 
 /** Focus that came from the keyboard (`:focus-visible`), never a tap or click. */
@@ -104,6 +117,27 @@ export function keyboardFocused(el: Element): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Whether keyboard focus arriving in `cell` should reveal it. Only focus the
+ * keyboard MOVED here from elsewhere in the page counts:
+ * - not a window refocus or a programmatic restore (no `relatedTarget`);
+ * - not a move inside the same card (its tile to its ⋮);
+ * - not focus coming back from, or landing behind, an open dialog (the
+ *   carousel restoring focus to the tile it opened from);
+ * - not the card last revealed, which already shows.
+ */
+export function focusRevealsCard(
+  cell: Element,
+  target: EventTarget | null,
+  from: EventTarget | null,
+  lastRevealed: Element | null
+): boolean {
+  if (!(target instanceof Element) || !keyboardFocused(target)) return false;
+  if (!(from instanceof Element) || cell.contains(from) || cell === lastRevealed) return false;
+  if (from.closest('[role="dialog"], dialog')) return false;
+  return !document.querySelector('[aria-modal="true"], dialog[open]');
 }
 
 /** Keys that scroll the page: pressing one means the user is scrolling first. */

@@ -924,8 +924,14 @@ moving off it. The rulings, guarded by `styles/stack-hover-reachable.test.ts`:
     chrome.
   - Reduced motion scrolls in one step. A tap on the open card (the carousel)
     and closing a card never scroll.
-  - Keyboard focus that opens a card gets the same reveal; pointer focus never
-    does (a tap goes through the tap path). Focus stays on the card.
+  - Keyboard focus that opens a card (its tile or its ⋮) gets the same reveal,
+    and the page moves once: the browser's own jump to the focused element is
+    put back before it paints, so Tab and Shift-Tab scroll in one direction
+    only. Only focus the keyboard moved from another element in the page
+    counts, never a window coming back into focus, focus restored from the
+    carousel or a sheet, a move from a card's tile to its own ⋮, or focus
+    behind an open modal. Pointer focus never does (a tap goes through the tap
+    path). Focus stays on the card.
   - The user scrolling first (touch, wheel, scroll keys, the scrollbar), a
     newer open, or the tab going hidden drops the pending reveal.
 
@@ -937,12 +943,14 @@ moving off it. The rulings, guarded by `styles/stack-hover-reachable.test.ts`:
   under the tabs. The same goes for an open card in a stack above, whose
   reserved room collapses. The helper waits for those transitions (its own and
   any layout change above it, not the tail's transforms below it) and then
-  measures. It waits on finite CSS transitions only, never on a looping
-  animation: the foil drift on a foil card above never finishes, and waiting on
-  it once left every card after a foil one unrevealed. The wait is also capped
-  at the transitions' own remaining time plus 150ms, so a busy main thread
-  cannot start the scroll seconds late. Centering was ruled out because it moves the tapped strip away
-  from the finger on every tap and makes walking down a stack jump.
+  measures. It waits on finite CSS transitions of layout properties only,
+  never on a looping animation or a color, opacity, shadow or filter fade: the
+  foil drift on a foil card above never finishes, and waiting on it once left
+  every card after a foil one unrevealed. The wait is also capped at the
+  transitions' own remaining time plus 150ms, and never past 700ms, so a busy
+  main thread or a stray long transition cannot start the scroll seconds
+  late. Centering was ruled out because it moves the tapped strip away from
+  the finger on every tap and makes walking down a stack jump.
 
 - **Stacks pack, they do not wrap.** `packStacks` balances the columns, so
   a 28-card Creature stack never holds a screen-high hole beside a 1-card
