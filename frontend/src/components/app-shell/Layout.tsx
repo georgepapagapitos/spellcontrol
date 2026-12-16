@@ -1,4 +1,5 @@
-import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { retryableLazy } from '@/lib/util/retryable-lazy';
 import { Outlet, useLocation, useNavigationType } from 'react-router-dom';
 import { Header } from './Header';
 import { MobileTabBar } from './MobileTabBar';
@@ -25,7 +26,7 @@ import { useGuestView } from '@/store/auth';
 // it is the largest dialog in the app and a first-time visitor never opens it
 // (§ Boot payload is budgeted). Once loaded it stays mounted, so its closing
 // animation and closed-state bookkeeping work as before.
-const BinderEditor = lazy(() =>
+const BinderEditor = retryableLazy(() =>
   import('@/components/binder/BinderEditor').then((m) => ({ default: m.BinderEditor }))
 );
 
@@ -212,8 +213,12 @@ function LayoutShell() {
                 hub's chunk arrives, so a first visit to a section reads as a
                 page loading, not the app rebooting. The route boundary does
                 the same for a page that fails: offline, a chunk that can't
-                load shows an offline state here, and the nav stays usable. */}
-            <ErrorBoundary scope="route" resetKey={pathname}>
+                load shows an offline state here, and the nav stays usable.
+                Keyed reset, not a keyed remount: the location key changes on
+                every navigation (a new ?q=, the current nav link clicked
+                again), which clears a failed page, and a healthy page never
+                remounts for it. */}
+            <ErrorBoundary scope="route" resetKey={key}>
               <Suspense
                 fallback={
                   <div className="page-loader" role="status" aria-live="polite">

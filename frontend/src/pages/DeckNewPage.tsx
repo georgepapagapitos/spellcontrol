@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useId, useState, type ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useId, useState, type ReactNode } from 'react';
+import { retryableLazy } from '@/lib/util/retryable-lazy';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, ChevronRight, Download, Hand, Package, Plus, Wand2 } from 'lucide-react';
 // New-deck-only stylesheets ship with this chunk, not the boot payload (E265).
@@ -20,10 +21,10 @@ import type { GenerateRouteState } from './DeckGeneratePage';
 // a cold visit's LCP past 3 s on 4G (E1049). They load after first paint instead.
 const loadImportDialog = () => import('../components/deck/ImportDeckDialog');
 const loadProductDialog = () => import('@/components/import/ProductSearchDialog');
-const ImportDeckDialog = lazy(() =>
+const ImportDeckDialog = retryableLazy(() =>
   loadImportDialog().then((m) => ({ default: m.ImportDeckDialog }))
 );
-const ProductSearchDialog = lazy(() =>
+const ProductSearchDialog = retryableLazy(() =>
   loadProductDialog().then((m) => ({ default: m.ProductSearchDialog }))
 );
 

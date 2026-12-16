@@ -1,5 +1,5 @@
 import { logger } from '@/lib/util/logger';
-import { lazy, Suspense, useEffect, useRef, type ComponentType } from 'react';
+import { Suspense, useEffect, useRef, type ComponentType } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Layout } from '@/components/app-shell/Layout';
 import { CollectionHubLayout } from '@/components/collection/CollectionHubLayout';
@@ -16,9 +16,9 @@ import ChooseUsernamePage from './pages/ChooseUsernamePage';
 // Account recovery (T117): reached from an emailed link, possibly in a fresh
 // tab/device with nothing else warmed — lazy like the rest of the app, but
 // exempted from the first-run gate below (see isFirstRunExempt).
-const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
-const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'));
-const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage'));
+const ForgotPasswordPage = retryableLazy(() => import('./pages/ForgotPasswordPage'));
+const ResetPasswordPage = retryableLazy(() => import('./pages/ResetPasswordPage'));
+const VerifyEmailPage = retryableLazy(() => import('./pages/VerifyEmailPage'));
 import { useAuth } from './store/auth';
 import { useCollectionStore } from './store/collection';
 import { deviceOwnerId, startSync, hydrateLocal } from '@/lib/sync';
@@ -34,7 +34,7 @@ import { DeckIdeaRedirect } from '@/pages/DeckIdeaRedirect';
 import { withPdhRarity } from '@/lib/deck/pdh-rarity';
 import { retryableLazy } from '@/lib/util/retryable-lazy';
 
-/** Named-export adapter for React.lazy (every page below exports by name).
+/** Named-export adapter for lazy pages (every page below exports by name).
  *  The pages that judge a Pauper Commander commander also wait for the PDH
  *  rarity snapshot (`withPdhRarity`), so none renders a verdict before it.
  *  Retryable, so a page whose chunk failed offline loads once the network

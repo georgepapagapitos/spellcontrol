@@ -2,8 +2,8 @@ import { apiUrl } from '@/lib/api/api-base';
 import {
   installChunkReload,
   isChunkLoadError,
-  isOffline,
   isReloadingForNewBuild,
+  isServerUnreachable,
 } from '@/lib/util/chunk-reload';
 
 /**
@@ -163,9 +163,10 @@ export function describeError(value: unknown): { message: string; frame: string 
 export function reportError(reported: ErrorKind, value: unknown): void {
   const { message, frame } = describeError(value);
   if (IGNORED.test(message)) return;
-  // A page chunk that could not load while offline is the network, not a
-  // defect, and the route boundary shows the offline state for it.
-  if (isChunkLoadError(value) && isOffline()) return;
+  // A page chunk that could not load because the server can't be reached is
+  // the network, not a defect, and the route boundary shows the offline
+  // state for it.
+  if (isChunkLoadError(value) && isServerUnreachable()) return;
   // One failed import surfaces on several paths; once a reload is fixing it,
   // all of them share the one `reload` kind and so dedupe to one beacon.
   const kind = isChunkLoadError(value) && isReloadingForNewBuild() ? 'reload' : reported;

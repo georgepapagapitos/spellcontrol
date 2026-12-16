@@ -78,6 +78,9 @@ export function FriendsManagement() {
   const [incoming, setIncoming] = useState<FriendRequest[] | null>(null);
   const [outgoing, setOutgoing] = useState<FriendRequest[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  /** The last load failed, so empty lists are unknown, not empty. */
+  const loadFailed = useRef(false);
+  const [retrying, setRetrying] = useState(false);
   const following = useFollowing(status === 'authed');
 
   // Activity tab: null = not yet loaded (skeleton). Fetched lazily on first
@@ -114,18 +117,24 @@ export function FriendsManagement() {
   // Imperative reload for event handlers (not called from effects).
   // Uses stable setter refs so it doesn't need to be in any dep array.
   const loadData = useCallback(() => {
+    // After a failed load, an empty list means "not loaded", not "none": show
+    // the skeleton while this one is in flight, never the empty state.
+    if (loadFailed.current) setRetrying(true);
     setLoadError(null);
     Promise.all([listFriends(), listRequests()])
       .then(([friendsRes, requestsRes]) => {
+        loadFailed.current = false;
         setFriends(friendsRes);
         setIncoming(requestsRes.incoming);
         setOutgoing(requestsRes.outgoing);
       })
       .catch((err: unknown) => {
+        loadFailed.current = true;
         setLoadError(
           userMessage(err, "Couldn't load your friends. Check your connection and try again.")
         );
-      });
+      })
+      .finally(() => setRetrying(false));
   }, []);
 
   const handleTabChange = useCallback(
@@ -179,6 +188,7 @@ export function FriendsManagement() {
       })
       .catch((err: unknown) => {
         if (cancelled) return;
+        loadFailed.current = true;
         setLoadError(
           userMessage(err, "Couldn't load your friends. Check your connection and try again.")
         );
@@ -369,19 +379,22 @@ export function FriendsManagement() {
           hidden={tab !== 'friends'}
           className="friends-panel"
         >
-          {loading ? (
+          {loading || (retrying && friendsList.length === 0) ? (
             <ul className="friends-list" aria-hidden="true">
               {[0, 1, 2].map((i) => (
                 <FriendRowSkeleton key={i} />
               ))}
             </ul>
-          ) : loadError ? null : friendsList.length === 0 ? (
-            // A failed load is the error strip above, never "No friends yet."
-            <EmptyState
-              status
-              tagline="No friends yet."
-              hint="Find someone you play with by name or username, then send a request."
-            />
+          ) : friendsList.length === 0 ? (
+            // A failed load is the error strip above, never "No friends yet".
+            // A list that did load stays visible under the strip.
+            loadError ? null : (
+              <EmptyState
+                status
+                tagline="No friends yet."
+                hint="Find someone you play with by name or username, then send a request."
+              />
+            )
           ) : (
             <ul className="friends-list" aria-label="Your friends">
               {friendsList.map((friend) => (
@@ -419,14 +432,16 @@ export function FriendsManagement() {
           hidden={tab !== 'requests'}
           className="friends-panel"
         >
-          {loading ? (
+          {loading || (retrying && incomingList.length === 0 && outgoingList.length === 0) ? (
             <FriendsSkeleton />
-          ) : loadError ? null : incomingList.length === 0 && outgoingList.length === 0 ? (
-            <EmptyState
-              status
-              tagline="No pending requests."
-              hint="Requests you send or receive wait here until someone answers."
-            />
+          ) : incomingList.length === 0 && outgoingList.length === 0 ? (
+            loadError ? null : (
+              <EmptyState
+                status
+                tagline="No pending requests."
+                hint="Requests you send or receive wait here until someone answers."
+              />
+            )
           ) : (
             <>
               {incomingList.length > 0 && (

@@ -57,8 +57,7 @@ import { Button } from '@/components/shared/Button';
 import { SeparatedList } from '@/components/shared/SeparatedList';
 import {
   officialSource,
-  officialSourceLabel,
-  officialSourceLine,
+  officialSourceParts,
   PRECONS_SHELF_PATH,
 } from '@/lib/social/official-source';
 
@@ -315,8 +314,12 @@ export function SharedDeckSurface({
   const source = publicMeta?.official
     ? officialSource(data.sourceProduct, publicMeta.publishedAt)
     : null;
+  // The credit's parts are facts of the byline's SeparatedList, so a wrap
+  // inside the credit never opens a line with a dot. The first part carries
+  // the link; the set name and year follow it as plain facts.
+  const [creditLead, ...creditRest] = source ? officialSourceParts(source) : [];
   const ownerLine = source ? (
-    officialSourceLine(source)
+    creditLead
   ) : (
     <>
       Shared by {owner.primary}
@@ -408,8 +411,7 @@ export function SharedDeckSurface({
             rows of small print under it. */}
         <p className="shared-view-owner">
           {/* SeparatedList, so a wrap never opens a line with a dot (audit
-              2026-12-15: "· 2022 · Report" at 1024). The credit is one fact,
-              in a span, so its own parts stay together. */}
+              2026-12-15: "· 2022 · Report" at 1024). */}
           <SeparatedList>
             {publicMeta ? (
               <Link
@@ -417,7 +419,7 @@ export function SharedDeckSurface({
                 className="shared-view-owner-link"
                 aria-label={
                   source
-                    ? officialSourceLabel(source)
+                    ? `${creditLead}: view all precons`
                     : `Shared by @${data.ownerUsername}: view profile`
                 }
               >
@@ -426,6 +428,9 @@ export function SharedDeckSurface({
             ) : (
               <span>{ownerLine}</span>
             )}
+            {creditRest.map((part) => (
+              <span key={part}>{part}</span>
+            ))}
             {viewLabel}
             {copyLabel}
             {publicMeta && (

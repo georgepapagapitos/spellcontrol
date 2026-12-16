@@ -43,7 +43,8 @@
  * they left running. Door 5 defers to AuthPage's own completion handlers, so
  * abandoning /auth without finishing still reshows the welcome next boot.
  */
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
+import { retryableLazy } from '@/lib/util/retryable-lazy';
 import { useNavigate, Link } from 'react-router-dom';
 import { LogIn, Layers, Wand2, SlidersHorizontal, Swords } from 'lucide-react';
 import { useLoadSamples } from '@/lib/home/use-load-samples';
@@ -58,7 +59,7 @@ import { TrendingRail } from '../components/aggregates/TrendingRail';
 // Lazy: see PreconsRail's note on the boot chunk. Its fallback mirrors the
 // rail's own loading state from pieces already in this chunk, under this
 // page's rail class, so the lazy load never shifts the page.
-const PreconsRail = lazy(() =>
+const PreconsRail = retryableLazy(() =>
   import('@/components/decks/PreconsRail').then((m) => ({ default: m.PreconsRail }))
 );
 import './WelcomePage.css';

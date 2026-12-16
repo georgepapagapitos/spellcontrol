@@ -42,7 +42,9 @@ describe('retryableLazy', () => {
     expect(await screen.findByText('failed')).toBeTruthy();
     expect(load.mock.calls.length).toBe(attempts);
 
-    act(() => retryFailedChunks());
+    await act(async () => {
+      await retryFailedChunks();
+    });
     rerender(tree(3));
     expect(await screen.findByText('loaded')).toBeTruthy();
     expect(load.mock.calls.length).toBe(attempts + 1);

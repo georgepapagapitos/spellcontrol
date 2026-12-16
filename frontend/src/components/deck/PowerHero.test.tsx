@@ -139,6 +139,14 @@ describe('PowerHero', () => {
     expect(screen.getByRole('alert').textContent).toBe("Couldn't check combos. Too many requests.");
   });
 
+  it.each(["Couldn't load combos.", 'Couldn\u2019t load combos.', 'Could not load combos.'])(
+    'never doubles the lead-in when the message already says it (%s)',
+    (message) => {
+      renderHero({ bracketMissesCombos: true, combosError: message });
+      expect(screen.getByRole('alert').textContent).toBe(message);
+    }
+  );
+
   it('a manual bracket is not a floor, even when combos failed', () => {
     renderHero({
       bracketOverridden: true,

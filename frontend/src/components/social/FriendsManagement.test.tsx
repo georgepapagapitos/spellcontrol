@@ -8,7 +8,8 @@
  * selection, never on mount, never again on re-selection), both row-type
  * renders, the empty state, and the error+retry path.
  */
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { pending } from '@/test/pending';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -616,5 +617,29 @@ describe('FriendsManagement — failed load', () => {
     expect(screen.queryByText(/no friends yet/i)).toBeNull();
     expect(screen.queryByText(/no pending requests/i)).toBeNull();
     expect(screen.getByRole('button', { name: /retry/i })).toBeTruthy();
+  });
+
+  it('keeps a loaded list on screen when a background refetch fails', async () => {
+    vi.mocked(listFriends).mockResolvedValue([friendRow('erin')]);
+    await renderPage();
+    expect(await screen.findByText('erin')).toBeTruthy();
+
+    vi.mocked(listFriends).mockRejectedValue(new Error('Server error'));
+    fireEvent(window, new Event('focus'));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.getByText('erin')).toBeTruthy();
+  });
+
+  it('shows the skeleton, never "No friends yet.", while Retry is in flight', async () => {
+    vi.mocked(listFriends).mockRejectedValue(new Error('Server error'));
+    await renderPage();
+    await screen.findByRole('alert');
+
+    vi.mocked(listFriends).mockReturnValue(pending([]));
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    await act(async () => {});
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(/no friends yet/i)).toBeNull();
+    expect(screen.queryByText(/no pending requests/i)).toBeNull();
   });
 });

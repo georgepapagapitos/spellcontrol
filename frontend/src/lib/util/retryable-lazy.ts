@@ -1,15 +1,19 @@
-import { createElement, lazy, type ComponentType } from 'react';
+// The one place React.lazy is called (src/test/retryable-lazy-only.test.ts).
+import { createElement, lazy, type ComponentProps } from 'react';
 import { chunkRetryGeneration } from '@/lib/util/chunk-reload';
 
 /**
  * React.lazy that can load again after a failure. Plain lazy() caches a
- * rejected import, so a page whose chunk failed while offline would throw the
- * same error forever, even once the network is back. This keeps the failed
- * lazy (so React does not loop on fresh imports while still offline) until
- * `retryFailedChunks()` moves the retry counter, then starts one new import.
- * For route pages, which take no props.
+ * rejected import, so a chunk that failed while offline would throw the same
+ * error forever, even once the network is back, and keep its page on the
+ * offline state. This keeps the failed lazy (so React does not loop on fresh
+ * imports while still offline) until `retryFailedChunks()` moves the retry
+ * counter, then starts one new import. Use it for every lazy component.
  */
-export function retryableLazy(load: () => Promise<{ default: ComponentType }>): ComponentType {
+/** Whatever React.lazy accepts, taken from its own signature. */
+type LazyComponent = Awaited<ReturnType<Parameters<typeof lazy>[0]>>['default'];
+
+export function retryableLazy<T extends LazyComponent>(load: () => Promise<{ default: T }>): T {
   let failed = false;
   let generation = chunkRetryGeneration();
   const create = () =>
@@ -22,12 +26,12 @@ export function retryableLazy(load: () => Promise<{ default: ComponentType }>): 
     );
   let Current = create();
 
-  function RetryableLazy() {
+  function RetryableLazy(props: ComponentProps<T>) {
     if (failed && generation !== chunkRetryGeneration()) {
       failed = false;
       Current = create();
     }
-    return createElement(Current);
+    return createElement(Current, props);
   }
-  return RetryableLazy;
+  return RetryableLazy as unknown as T;
 }

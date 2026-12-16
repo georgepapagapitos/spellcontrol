@@ -363,7 +363,7 @@ export function PowerHero({
               {/* Say what failed: a server's own sentence ("Too many
                   requests.") read on its own under Gameplan named nothing. */}
               <span>
-                {/^couldn't/i.test(combosError)
+                {/^(couldn['\u2019]t|could not)\b/i.test(combosError)
                   ? combosError
                   : `Couldn't check combos. ${combosError}`}
               </span>

@@ -1,5 +1,6 @@
 import { Camera, Package, Search, Settings, Upload, X } from 'lucide-react';
-import { Suspense, lazy, useId, useMemo, useState, type ReactNode } from 'react';
+import { Suspense, useId, useMemo, useState, type ReactNode } from 'react';
+import { retryableLazy } from '@/lib/util/retryable-lazy';
 import { useCanScan } from '@/lib/scanner/use-can-scan';
 import { useMediaQuery } from '@/lib/util/use-media-query';
 import { importEntries, importScannedCards } from '@/lib/scanner/scan-import';
@@ -26,22 +27,22 @@ import './AddCardsSheet.css';
 /** Density tier boundary (STYLE_GUIDE § Layout system): desktop >=1024px gets
  *  the two-pane Search workbench; phone/tablet keep the single-column sheet. */
 const DESKTOP_QUERY = '(min-width: 1024px)';
-const CardScanner = lazy(() =>
+const CardScanner = retryableLazy(() =>
   import('@/components/scanner/CardScanner').then((m) => ({ default: m.CardScanner }))
 );
 // Lazy so its admin-scanner.css classes stay out of this page's eager chunk
 // (css-chunk-ownership.test.ts) — the sheet carries that stylesheet itself.
-const ScannerSettingsSheet = lazy(() =>
+const ScannerSettingsSheet = retryableLazy(() =>
   import('@/components/scanner/ScannerSettingsSheet').then((m) => ({
     default: m.ScannerSettingsSheet,
   }))
 );
 // Same reason: the Add-list review reuses the scanner's own sheets, whose
 // classes live in admin-scanner.css too.
-const ScannerQueueSheet = lazy(() =>
+const ScannerQueueSheet = retryableLazy(() =>
   import('@/components/scanner/ScannerQueueSheet').then((m) => ({ default: m.ScannerQueueSheet }))
 );
-const ScannerEditSheet = lazy(() =>
+const ScannerEditSheet = retryableLazy(() =>
   import('@/components/scanner/ScannerEditSheet').then((m) => ({ default: m.ScannerEditSheet }))
 );
 
