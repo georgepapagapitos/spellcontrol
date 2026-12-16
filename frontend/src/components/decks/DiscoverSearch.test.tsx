@@ -4,6 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { mockSearchCommanders } = vi.hoisted(() => ({ mockSearchCommanders: vi.fn() }));
 vi.mock('@/lib/discover/discover-client', () => ({ searchCommanders: mockSearchCommanders }));
+const keyboard = vi.hoisted(() => ({ open: false }));
+vi.mock('@/lib/util/keyboard', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/util/keyboard')>();
+  return { ...real, virtualKeyboardOpen: () => keyboard.open };
+});
 
 import { DiscoverSearch } from './DiscoverSearch';
 
@@ -79,6 +84,23 @@ describe('DiscoverSearch', () => {
     // Nothing re-commits the old text afterwards; the page drops q itself.
     await new Promise((r) => setTimeout(r, 300));
     expect(onQueryChange).toHaveBeenCalledTimes(commitsBeforePick);
+  });
+
+  // E1162: a tapped pick closes an on-screen keyboard so the decks it loaded
+  // show; with a hardware keyboard (none on screen) the field keeps focus.
+  it.each([
+    [true, false],
+    [false, true],
+  ])('a tapped pick with an on-screen keyboard %s keeps focus: %s', async (open, keeps) => {
+    keyboard.open = open;
+    mockSearchCommanders.mockResolvedValue(['Korvold, Fae-Cursed King']);
+    renderSearch();
+    const input = getInput();
+    input.focus();
+    fireEvent.change(input, { target: { value: 'korvold' } });
+    fireEvent.mouseDown(await screen.findByRole('option'));
+    expect(document.activeElement === input).toBe(keeps);
+    keyboard.open = false;
   });
 
   it('shows no listbox when no commander matches, and Enter still searches', async () => {

@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from 'react';
 import { IconButton } from '@/components/shared/Button';
-import { isCoarsePointer } from '@/lib/overlays/focus-intent';
+import { dismissKeyboard, virtualKeyboardOpen } from '@/lib/util/keyboard';
 
 interface Props {
   value: string;
@@ -48,6 +48,11 @@ interface Props {
    * controlled props below (value/onChange/type/…) always win over them.
    */
   inputProps?: InputHTMLAttributes<HTMLInputElement>;
+  /**
+   * The results this field searches (a named element), where focus goes when
+   * Return closes the phone keyboard. Without it the field just blurs.
+   */
+  resultsRegion?: () => HTMLElement | null;
 }
 
 /**
@@ -79,6 +84,7 @@ export const SearchPill = forwardRef<HTMLInputElement, Props>(function SearchPil
     autoFocus,
     inputType = 'text',
     inputProps,
+    resultsRegion,
   },
   ref
 ) {
@@ -87,18 +93,17 @@ export const SearchPill = forwardRef<HTMLInputElement, Props>(function SearchPil
   const fallbackId = useId();
   const id = inputId ?? fallbackId;
   const hostKeyDown = inputProps?.onKeyDown;
-  // Return on a phone closes the keyboard, so the results it was covering
-  // show. A host that claims Enter (a results list with an active row)
-  // prevents default and keeps the field focused. The blur waits a task so a
-  // pill inside a <form> still submits first.
+  // Return closes an on-screen keyboard, so the results it was covering show,
+  // and focus moves to those results rather than <body>. A hardware keyboard
+  // (no on-screen keyboard open) keeps typing in the field. A host that
+  // claims Enter (a results list with an active row) prevents default and
+  // keeps the field. It waits a task so a pill inside a <form> submits first.
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     hostKeyDown?.(e);
     if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.defaultPrevented) return;
-    if (!isCoarsePointer()) return;
+    if (!virtualKeyboardOpen()) return;
     const input = e.currentTarget;
-    setTimeout(() => {
-      if (document.activeElement === input) input.blur();
-    }, 0);
+    setTimeout(() => dismissKeyboard(input, resultsRegion?.()), 0);
   };
   return (
     <div className={`search-pill${className ? ` ${className}` : ''}`}>

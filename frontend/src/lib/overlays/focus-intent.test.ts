@@ -33,6 +33,20 @@ describe('focus on open (E1162)', () => {
     expect(shouldFocusOnOpen('browse')).toBe(true);
   });
 
+  it("'browse' stays down on a device with no hovering fine pointer (TV, pointer: none)", () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query: string) =>
+        ({
+          matches: false,
+          media: query,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        }) as unknown as MediaQueryList
+    );
+    expect(shouldFocusOnOpen('browse')).toBe(false);
+    expect(shouldFocusOnOpen('type')).toBe(true);
+  });
+
   it('the hook reads once at mount, so an open surface never flips', () => {
     pointer(false);
     const { result, rerender } = renderHook(() => useFocusOnOpen('browse'));

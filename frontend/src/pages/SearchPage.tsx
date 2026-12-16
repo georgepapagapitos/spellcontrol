@@ -1,5 +1,5 @@
 import { AlignJustify, BookOpen, ChevronRight, HelpCircle, LayoutGrid, List } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import './SearchPage.css';
 import { SearchPill } from '@/components/search/SearchPill';
@@ -9,7 +9,7 @@ import { ToolbarPopover } from '@/components/shared/ToolbarPopover';
 import { ViewModeToggle } from '@/components/shared/ViewModeToggle';
 import { useResultsKeys } from '@/lib/search/use-results-keys';
 import { useStoredView } from '@/lib/util/use-stored-view';
-import { keyboardPrimed } from '@/lib/util/keyboard';
+import { keyboardPrimed, releaseKeyboardPrimer } from '@/lib/util/keyboard';
 import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
 import { offlineDataAvailable, useOfflineStore } from '../store/offline';
 import { MagicText } from '@/components/deck/MagicText';
@@ -66,6 +66,9 @@ export function SearchPage() {
   // keyboard already, see primeKeyboard). Any other arrival is browsing: on
   // a phone the keyboard would cover the landing copy.
   const autoFocusSearch = useFocusOnOpen(keyboardPrimed() ? 'type' : 'browse');
+  // The field's autoFocus took the primed keyboard over in the commit; if it
+  // didn't (a fine pointer never primes), let the primer go now.
+  useEffect(releaseKeyboardPrimer, []);
   const [params, setParams] = useSearchParams();
   const urlQuery = params.get('q') ?? '';
   // The box owns its own value; the URL is mirrored FROM it, never read back
@@ -110,6 +113,7 @@ export function SearchPage() {
     resultsRef,
     onActiveChange,
     onKeyDown: resultsKeyDown,
+    resultsRegion,
   } = useResultsKeys({
     enterNeedsNav: true,
     resetKey: query,
@@ -153,6 +157,7 @@ export function SearchPage() {
         ariaLabel="Search any card"
         autoFocus={autoFocusSearch}
         inputProps={{ onKeyDown: resultsKeyDown }}
+        resultsRegion={resultsRegion}
       />
       <div className="search-syntax">
         <div className="search-tools">

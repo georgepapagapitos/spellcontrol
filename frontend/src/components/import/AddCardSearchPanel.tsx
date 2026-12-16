@@ -50,7 +50,12 @@ export function AddCardSearchPanel({
   const focusSearch = useFocusOnOpen('type');
   const [query, setQuery] = useState(initialQuery ?? '');
   const { results, loading, error } = useSearchCards(query);
-  const { resultsRef, onActiveChange: trackActive, onKeyDown: navKeyDown } = useResultsKeys();
+  const {
+    resultsRef,
+    onActiveChange: trackActive,
+    onKeyDown: navKeyDown,
+    resultsRegion,
+  } = useResultsKeys();
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape') {
@@ -77,6 +82,7 @@ export function AddCardSearchPanel({
           ariaLabel="Search Scryfall"
           autoFocus={autoFocus ?? focusSearch}
           inputProps={{ onKeyDown: handleKeyDown }}
+          resultsRegion={resultsRegion}
         />
       </div>
 

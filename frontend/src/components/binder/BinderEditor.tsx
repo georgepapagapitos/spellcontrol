@@ -88,7 +88,7 @@ import { userMessage } from '@/lib/util/user-error';
 import { Button, IconButton } from '@/components/shared/Button';
 import { Surface } from '@/components/shared/Surface';
 import { PROXY_HINT } from '@/lib/util/shared-copy';
-import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
+import { shouldFocusOnOpen } from '@/lib/overlays/focus-intent';
 const EMPTY_FILTER: BinderFilter = {};
 const newGroup = (): BinderFilterGroup => ({ filter: {} });
 
@@ -295,7 +295,6 @@ function FooterResult({
 }
 
 export function BinderEditor() {
-  const focusName = useFocusOnOpen('type');
   const editingBinder = useCollectionStore((s) => s.editingBinder);
   const editingBinderSeed = useCollectionStore((s) => s.editingBinderSeed);
   const binders = useCollectionStore((s) => s.binders);
@@ -311,6 +310,11 @@ export function BinderEditor() {
   const isOpen = editingBinder !== null;
   const isNew = editingBinder === 'new';
   const existing = !isNew ? binders.find((b) => b.id === editingBinder) : undefined;
+  // A new binder opens to be named. An existing one opens to edit its rules,
+  // so on a phone the keyboard stays down; a desktop still focuses the name.
+  // Not the hook: this editor stays mounted across opens, and the intent
+  // changes with each one.
+  const focusName = shouldFocusOnOpen(existing ? 'browse' : 'type');
 
   const [name, setName] = useState('');
   const [color, setColor] = useState(PRESET_COLORS[0].hex);
@@ -1339,7 +1343,7 @@ export function BinderEditor() {
                     aria-label="Binder name"
                     // Picking a start unmounts the tile that had focus; the name is
                     // the next thing to confirm, so focus lands there.
-                    autoFocus={focusName && !existing}
+                    autoFocus={focusName}
                   />
                 </>
               )}

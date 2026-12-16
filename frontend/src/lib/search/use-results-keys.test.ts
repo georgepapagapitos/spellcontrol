@@ -21,7 +21,11 @@ function keyEvent(
 describe('useResultsKeys', () => {
   it('leaves every key alone until a result has gone active', () => {
     const { result } = renderHook(() => useResultsKeys());
-    const handle: CardSearchResultsHandle = { moveActive: vi.fn(), addActive: vi.fn() };
+    const handle: CardSearchResultsHandle = {
+      moveActive: vi.fn(),
+      addActive: vi.fn(),
+      region: () => null,
+    };
     result.current.resultsRef.current = handle;
 
     const { event, preventDefault } = keyEvent('ArrowDown');
@@ -33,7 +37,11 @@ describe('useResultsKeys', () => {
 
   it('moves the active row on ArrowDown/ArrowUp and adds it on Enter once active', () => {
     const { result } = renderHook(() => useResultsKeys());
-    const handle: CardSearchResultsHandle = { moveActive: vi.fn(), addActive: vi.fn() };
+    const handle: CardSearchResultsHandle = {
+      moveActive: vi.fn(),
+      addActive: vi.fn(),
+      region: () => null,
+    };
     result.current.resultsRef.current = handle;
 
     act(() => result.current.onActiveChange({ id: 'a', name: 'Sol Ring' } as never));
@@ -50,7 +58,11 @@ describe('useResultsKeys', () => {
 
   it('passes IME composition keys through untouched even while a row is active', () => {
     const { result } = renderHook(() => useResultsKeys());
-    const handle: CardSearchResultsHandle = { moveActive: vi.fn(), addActive: vi.fn() };
+    const handle: CardSearchResultsHandle = {
+      moveActive: vi.fn(),
+      addActive: vi.fn(),
+      region: () => null,
+    };
     result.current.resultsRef.current = handle;
     act(() => result.current.onActiveChange({ id: 'a', name: 'Sol Ring' } as never));
 
@@ -63,7 +75,11 @@ describe('useResultsKeys', () => {
 
   it('going back to no active row (an emptied result set) stops swallowing the keys again', () => {
     const { result } = renderHook(() => useResultsKeys());
-    const handle: CardSearchResultsHandle = { moveActive: vi.fn(), addActive: vi.fn() };
+    const handle: CardSearchResultsHandle = {
+      moveActive: vi.fn(),
+      addActive: vi.fn(),
+      region: () => null,
+    };
     result.current.resultsRef.current = handle;
     act(() => result.current.onActiveChange({ id: 'a', name: 'Sol Ring' } as never));
     act(() => result.current.onActiveChange(null));
@@ -86,7 +102,11 @@ describe('useResultsKeys({ enterNeedsNav: true })', () => {
         initialProps: { resetKey: 'sol ring' as unknown },
       }
     );
-    const handle: CardSearchResultsHandle = { moveActive: vi.fn(), addActive: vi.fn() };
+    const handle: CardSearchResultsHandle = {
+      moveActive: vi.fn(),
+      addActive: vi.fn(),
+      region: () => null,
+    };
     result.current.resultsRef.current = handle;
     act(() => result.current.onActiveChange({ id: 'a', name: 'Sol Ring' } as never));
 
@@ -109,7 +129,11 @@ describe('useResultsKeys({ enterNeedsNav: true })', () => {
       ({ resetKey }) => useResultsKeys({ enterNeedsNav: true, resetKey }),
       { initialProps: { resetKey: 'sol ring' as unknown } }
     );
-    const handle: CardSearchResultsHandle = { moveActive: vi.fn(), addActive: vi.fn() };
+    const handle: CardSearchResultsHandle = {
+      moveActive: vi.fn(),
+      addActive: vi.fn(),
+      region: () => null,
+    };
     result.current.resultsRef.current = handle;
     act(() => result.current.onActiveChange({ id: 'a', name: 'Sol Ring' } as never));
     act(() => result.current.onKeyDown(keyEvent('ArrowDown').event));
@@ -147,7 +171,11 @@ describe('jumpTarget / Home and End', () => {
 
   it('the hook moves the active row to either end and swallows the key', () => {
     const { result } = renderHook(() => useResultsKeys());
-    const handle: CardSearchResultsHandle = { moveActive: vi.fn(), addActive: vi.fn() };
+    const handle: CardSearchResultsHandle = {
+      moveActive: vi.fn(),
+      addActive: vi.fn(),
+      region: () => null,
+    };
     result.current.resultsRef.current = handle;
     act(() => result.current.onActiveChange({ id: 'a', name: 'Sol Ring' } as never));
 

@@ -3,6 +3,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { SearchPill } from './SearchPill';
 
+// The on-screen keyboard is the layer's state (lib/util/keyboard.ts); the
+// tests set it directly rather than faking a visualViewport resize.
+const keyboard = vi.hoisted(() => ({ open: false }));
+vi.mock('@/lib/util/keyboard', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/util/keyboard')>();
+  return { ...real, virtualKeyboardOpen: () => keyboard.open };
+});
+
 /**
  * E313: the pill's wrapper is a plain <div> with no handler, so the magnifier
  * and the pill's left padding — the most natural place to tap a search field —
@@ -53,17 +61,6 @@ describe('SearchPill: phone keyboard', () => {
     vi.restoreAllMocks();
     vi.useRealTimers();
   });
-  function pointer(coarse: boolean) {
-    vi.spyOn(window, 'matchMedia').mockImplementation(
-      (query: string) =>
-        ({
-          matches: query === '(pointer: coarse)' ? coarse : false,
-          media: query,
-          addEventListener: () => {},
-          removeEventListener: () => {},
-        }) as unknown as MediaQueryList
-    );
-  }
 
   it('defaults to a Search key with no autocorrect, autocapitalize or spellcheck', () => {
     render(<SearchPill value="" onChange={() => {}} placeholder="Search" />);
@@ -98,25 +95,56 @@ describe('SearchPill: phone keyboard', () => {
     expect(document.activeElement).toBe(screen.getByPlaceholderText('Search'));
   });
 
-  it('on a coarse pointer, Return closes the keyboard after the host handled it', () => {
+  it('Return with an on-screen keyboard open moves focus to the results region', () => {
     vi.useFakeTimers();
-    pointer(true);
+    keyboard.open = true;
     const onKeyDown = vi.fn();
+    const region = document.createElement('ul');
+    region.setAttribute('aria-label', 'Search results');
+    document.body.appendChild(region);
     render(
-      <SearchPill value="x" onChange={() => {}} placeholder="Search" inputProps={{ onKeyDown }} />
+      <SearchPill
+        value="x"
+        onChange={() => {}}
+        placeholder="Search"
+        inputProps={{ onKeyDown }}
+        resultsRegion={() => region}
+      />
     );
     const input = screen.getByPlaceholderText('Search');
     input.focus();
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onKeyDown).toHaveBeenCalledTimes(1);
     vi.runAllTimers();
+    expect(document.activeElement, 'not <body>: a screen reader lands on the results').toBe(region);
+    expect(region.getAttribute('tabindex')).toBe('-1');
+    region.remove();
+  });
+
+  it('with no results region it blurs the field', () => {
+    vi.useFakeTimers();
+    keyboard.open = true;
+    render(<SearchPill value="x" onChange={() => {}} placeholder="Search" />);
+    const input = screen.getByPlaceholderText('Search');
+    input.focus();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    vi.runAllTimers();
     expect(document.activeElement).not.toBe(input);
   });
 
-  it('keeps focus when the host claims Enter, and on a fine pointer', () => {
+  it('keeps focus with a hardware keyboard (no on-screen keyboard), or when the host claims Enter', () => {
     vi.useFakeTimers();
-    pointer(true);
-    const { unmount } = render(
+    keyboard.open = false;
+    const { unmount } = render(<SearchPill value="x" onChange={() => {}} placeholder="Hard" />);
+    const hard = screen.getByPlaceholderText('Hard');
+    hard.focus();
+    fireEvent.keyDown(hard, { key: 'Enter' });
+    vi.runAllTimers();
+    expect(document.activeElement).toBe(hard);
+    unmount();
+
+    keyboard.open = true;
+    render(
       <SearchPill
         value="x"
         onChange={() => {}}
@@ -129,15 +157,5 @@ describe('SearchPill: phone keyboard', () => {
     fireEvent.keyDown(claimed, { key: 'Enter' });
     vi.runAllTimers();
     expect(document.activeElement).toBe(claimed);
-    unmount();
-
-    vi.restoreAllMocks();
-    pointer(false);
-    render(<SearchPill value="x" onChange={() => {}} placeholder="Desk" />);
-    const desk = screen.getByPlaceholderText('Desk');
-    desk.focus();
-    fireEvent.keyDown(desk, { key: 'Enter' });
-    vi.runAllTimers();
-    expect(document.activeElement).toBe(desk);
   });
 });

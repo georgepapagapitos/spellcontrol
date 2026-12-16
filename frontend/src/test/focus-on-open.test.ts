@@ -9,9 +9,9 @@
 //    creator's grid, the avatar picker's collection), and the three hand-written
 //    `(hover: hover) and (pointer: fine)` gates each answered the question their
 //    own way. Allowed values: an expression that uses a variable assigned from
-//    `useFocusOnOpen(...)` in the same file, or a component forwarding its own
-//    prop (a parameter named in its signature), whose callers this guard then
-//    checks. Buttons and other non-text controls are not checked: focusing them
+//    `useFocusOnOpen(...)` / `shouldFocusOnOpen(...)` in an enclosing function,
+//    or a component forwarding its own props (parameters of an enclosing
+//    function), whose callers this guard then checks. Buttons and other non-text controls are not checked: focusing them
 //    raises no keyboard.
 //
 // 2. An `<input type="number">` says which keypad it wants. `type="number"`
@@ -23,7 +23,9 @@
 // `autoFocus={focusX}`. (2) Add the inputMode.
 
 import { describe, it, expect } from 'vitest';
-import { relative, sep } from 'node:path';
+import { rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, relative, sep } from 'node:path';
 import ts from 'typescript';
 import { SRC } from './import-graph';
 import { parseTsx, sourceFiles } from './jsx-scan';
@@ -77,36 +79,71 @@ function bindingNames(name: ts.BindingName, out: Set<string>): void {
   else for (const el of name.elements) if (!ts.isOmittedExpression(el)) bindingNames(el.name, out);
 }
 
-interface Scan {
-  /** Variables assigned from useFocusOnOpen(...). */
+const HELPER_CALL = /\b(useFocusOnOpen|shouldFocusOnOpen)\(/;
+
+/**
+ * What an `autoFocus` may use, from the functions that enclose it (the
+ * component, and any render helper it sits in): their parameters (a
+ * forwarded prop) and their variables assigned from the helper. Scoped, so a
+ * parameter named `open` in some other function of the file doesn't make
+ * `autoFocus={open}` pass.
+ */
+function scope(site: ts.Node): { focusVars: Set<string>; params: Set<string> } {
+  const focusVars = new Set<string>();
+  const params = new Set<string>();
+  for (let n: ts.Node | undefined = site.parent; n; n = n.parent) {
+    if (!ts.isFunctionLike(n)) continue;
+    for (const p of n.parameters) bindingNames(p.name, params);
+    const body = (n as ts.FunctionLikeDeclaration).body;
+    const walk = (c: ts.Node) => {
+      if (ts.isFunctionLike(c)) return;
+      if (
+        ts.isVariableDeclaration(c) &&
+        c.initializer &&
+        ts.isIdentifier(c.name) &&
+        HELPER_CALL.test(c.initializer.getText())
+      ) {
+        focusVars.add(c.name.text);
+      }
+      ts.forEachChild(c, walk);
+    };
+    if (body) ts.forEachChild(body, walk);
+  }
+  return { focusVars, params };
+}
+
+interface Site {
+  line: number;
+  value: ts.Expression | undefined;
+  text: string;
   focusVars: Set<string>;
-  /** Every name bound by a function parameter (a forwarded prop). */
   params: Set<string>;
-  autoFocus: { line: number; value: ts.Expression | undefined; text: string }[];
+}
+
+interface Scan {
+  autoFocus: Site[];
   numbers: { line: number; text: string }[];
 }
 
 function scan(file: string): Scan {
   const sf = parseTsx(file);
-  const out: Scan = { focusVars: new Set(), params: new Set(), autoFocus: [], numbers: [] };
+  const out: Scan = { autoFocus: [], numbers: [] };
   const line = (n: ts.Node) => sf.getLineAndCharacterOfPosition(n.getStart()).line + 1;
+  const site = (n: ts.Node, value: ts.Expression | undefined): Site => ({
+    line: line(n),
+    value,
+    text: n.getText(),
+    ...scope(n),
+  });
   const visit = (node: ts.Node) => {
-    if (
-      ts.isVariableDeclaration(node) &&
-      node.initializer &&
-      ts.isIdentifier(node.name) &&
-      /\buseFocusOnOpen\(/.test(node.initializer.getText())
-    ) {
-      out.focusVars.add(node.name.text);
-    }
-    if (ts.isParameter(node)) bindingNames(node.name, out.params);
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       if (isTextControl(node)) {
         const a = attr(node, 'autoFocus');
         if (a) {
           const init = a.initializer;
-          const value = init && ts.isJsxExpression(init) ? init.expression : undefined;
-          out.autoFocus.push({ line: line(a), value, text: a.getText() });
+          out.autoFocus.push(
+            site(a, init && ts.isJsxExpression(init) ? init.expression : undefined)
+          );
         }
         // inputProps={{ autoFocus: … }} reaches the same <input>.
         const ip = attr(node, 'inputProps')?.initializer;
@@ -115,8 +152,7 @@ function scan(file: string): Scan {
           if (ts.isObjectLiteralExpression(obj)) {
             for (const p of obj.properties) {
               if (p.name?.getText() !== 'autoFocus') continue;
-              const value = ts.isPropertyAssignment(p) ? p.initializer : undefined;
-              out.autoFocus.push({ line: line(p), value, text: p.getText() });
+              out.autoFocus.push(site(p, ts.isPropertyAssignment(p) ? p.initializer : undefined));
             }
           }
         }
@@ -141,10 +177,10 @@ describe('focus on open goes through useFocusOnOpen (E1162)', () => {
       for (const af of s.autoFocus) {
         const ids = af.value ? identifiers(af.value) : new Set<string>();
         const viaHelper =
-          [...ids].some((id) => s.focusVars.has(id)) ||
-          (af.value !== undefined && /\buseFocusOnOpen\(/.test(af.value.getText()));
+          [...ids].some((id) => af.focusVars.has(id)) ||
+          (af.value !== undefined && HELPER_CALL.test(af.value.getText()));
         // A component passing its own props through (`autoFocus ?? inputProps?.autoFocus`).
-        const forwarded = ids.size > 0 && [...ids].every((id) => s.params.has(id));
+        const forwarded = ids.size > 0 && [...ids].every((id) => af.params.has(id));
         if (!viaHelper && !forwarded) offenders.push(`${s.file}:${af.line}  ${af.text}`);
       }
     }
@@ -170,6 +206,29 @@ describe('number inputs name their keypad (E1162)', () => {
   it('the allowlist still names a real number field', () => {
     for (const file of NUMBER_WITHOUT_INPUTMODE) {
       expect(scans.find((s) => s.file === file)?.numbers.length ?? 0).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('the scope check', () => {
+  it("a parameter of ANOTHER function doesn't license an autoFocus", () => {
+    const file = join(tmpdir(), `focus-scope-${process.pid}.tsx`);
+    writeFileSync(
+      file,
+      [
+        'function Other({ open }: { open: boolean }) { return open; }',
+        'export function Field() { const open = true; return <input autoFocus={open} />; }',
+        "export function Typed() { const f = useFocusOnOpen('type'); return <input autoFocus={f} />; }",
+      ].join('\n')
+    );
+    try {
+      const sites = scan(file).autoFocus;
+      expect(sites).toHaveLength(2);
+      expect(sites[0].params.has('open')).toBe(false);
+      expect(sites[0].focusVars.size).toBe(0);
+      expect(sites[1].focusVars.has('f')).toBe(true);
+    } finally {
+      rmSync(file);
     }
   });
 });

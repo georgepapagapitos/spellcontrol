@@ -2,7 +2,7 @@ import './DiscoverSearch.css';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { SearchPill } from '@/components/search/SearchPill';
 import { useDebouncedValue } from '@/lib/util/use-debounced-value';
-import { isCoarsePointer } from '@/lib/overlays/focus-intent';
+import { dismissKeyboard, virtualKeyboardOpen } from '@/lib/util/keyboard';
 import { searchCommanders, type DiscoverSource } from '@/lib/discover/discover-client';
 
 interface Props {
@@ -125,10 +125,13 @@ export function DiscoverSearch({
     setResults([]);
     setOpen(false);
     onPickCommander(name);
-    // A tapped pick closes the phone keyboard, so the decks it loaded show; a
-    // keyboard pick (Enter) keeps the field for the next search.
-    if (byKey || !isCoarsePointer()) inputRef.current?.focus();
-    else inputRef.current?.blur();
+    // A tapped pick closes an on-screen keyboard, so the decks it loaded show;
+    // a keyboard pick (Enter), or any pick with a hardware keyboard, keeps the
+    // field for the next search.
+    const input = inputRef.current;
+    if (!input) return;
+    if (byKey || !virtualKeyboardOpen()) input.focus();
+    else dismissKeyboard(input);
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {

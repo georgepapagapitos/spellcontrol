@@ -1796,7 +1796,7 @@ e.currentTarget) close(); }}`. A full-screen viewer whose backdrop is covered by
     picker that is useless until you type (add a card from Scryfall or your
     whole collection, the scanner's Add by name, the phone's Search tab), a
     paste or writing sheet (import, bulk edit, report, primer).
-  - `'browse'` focuses on a fine pointer only: a surface you open to read or
+  - `'browse'` focuses on a fine, hovering pointer only (`(hover: hover) and (pointer: fine)`): a surface you open to read or
     tap that happens to have a search box (the zone viewer, the token creator,
     the avatar picker, the rules reference, Suggestions in the add-cards panel,
     filter sheets).
@@ -1813,8 +1813,10 @@ e.currentTarget) close(); }}`. A full-screen viewer whose backdrop is covered by
     skips the helper.
 - **Phone keyboard defaults.** SearchPill sets a Search key and turns off
   autocorrect, autocapitalize and spellcheck (card names are proper nouns),
-  and on a coarse pointer Return closes the keyboard unless the host claimed
-  Enter. A count field is `type="number" inputMode="numeric"`, a price
+  and Return closes an on-screen keyboard unless the host claimed Enter. Never
+  a hardware one (an iPad with a keyboard keeps typing), and focus moves to
+  the named results region (`resultsRegion`), not to `<body>`, so a screen
+  reader lands on the results. A count field is `type="number" inputMode="numeric"`, a price
   `inputMode="decimal"` (`type="number"` alone opens iOS's full keyboard).
   Every input, select and textarea renders at 16px or more on a narrow screen
   or a coarse pointer, or iOS zooms the page on focus

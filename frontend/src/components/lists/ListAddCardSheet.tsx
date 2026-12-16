@@ -26,7 +26,7 @@ export function ListAddCardSheet({ list, initialQuery = '', onClose }: Props) {
   const focusSearch = useFocusOnOpen('type');
   const addListEntry = useCollectionStore((s) => s.addListEntry);
   const [query, setQuery] = useState(initialQuery);
-  const { resultsRef, onActiveChange, onKeyDown: resultsKeyDown } = useResultsKeys();
+  const { resultsRef, onActiveChange, onKeyDown: resultsKeyDown, resultsRegion } = useResultsKeys();
 
   const addToList = (card: ScryfallCard, finish?: Finish) =>
     addListEntry(list.id, scryfallToEnrichedCard(card, finish ?? 'nonfoil'), 1);
@@ -45,6 +45,7 @@ export function ListAddCardSheet({ list, initialQuery = '', onClose }: Props) {
           ariaLabel="Search Scryfall to add a card"
           autoFocus={focusSearch}
           inputProps={{ onKeyDown: resultsKeyDown }}
+          resultsRegion={resultsRegion}
         />
       }
       footer={(close) => <Button onClick={close}>Done</Button>}

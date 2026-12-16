@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   addListEntry: vi.fn(),
   moveActive: vi.fn(),
   addActive: vi.fn(),
+  region: () => null,
   onActiveChange: undefined as ((card: unknown) => void) | undefined,
 }));
 

@@ -117,7 +117,37 @@ export function initKeyboardLayer(): void {
     vv.addEventListener('scroll', recompute);
   }
   window.addEventListener('resize', recompute);
+  // Focus leaving a text field can close the keyboard with no viewport resize
+  // (a hardware keyboard, an already-settled viewport), and the inset must
+  // not outlive the field. focusout fires before activeElement moves, so read
+  // it a task later.
+  document.addEventListener('focusin', recompute);
+  document.addEventListener('focusout', () => window.setTimeout(recompute, 0));
   recompute();
+}
+
+/** Whether an on-screen keyboard is showing now. False for a hardware keyboard,
+ *  and on browsers that resize the layout viewport instead (Chrome for Android). */
+export function virtualKeyboardOpen(): boolean {
+  return state.isOpen;
+}
+
+/**
+ * Close the on-screen keyboard from `field`. Call it only when
+ * `virtualKeyboardOpen()`: a hardware keyboard user (an iPad with a keyboard)
+ * keeps typing where they are. Focus moves to `to` (a named results region; it gets tabindex=-1) so a
+ * screen reader lands on what the keyboard was covering, not on <body>; with
+ * nothing to move to, the field just blurs. A field that already lost focus
+ * is left alone.
+ */
+export function dismissKeyboard(field: HTMLElement, to?: HTMLElement | null): void {
+  if (document.activeElement !== field) return;
+  if (to?.isConnected) {
+    if (!to.hasAttribute('tabindex')) to.setAttribute('tabindex', '-1');
+    to.focus({ preventScroll: true });
+    if (document.activeElement === to) return;
+  }
+  field.blur();
 }
 
 /**
@@ -126,34 +156,67 @@ export function initKeyboardLayer(): void {
  * field on a lazily loaded route mounts after it, so the Search tab focuses
  * this off-screen input in its own tap. Moving focus from one input to
  * another keeps the keyboard up, so the page's field takes it over on mount
- * (`keyboardPrimed()` says it should). If nothing claims it, it lets go.
+ * (`keyboardPrimed()` says it should). The primer exists only while it holds
+ * the keyboard: it leaves the DOM the moment it loses focus (the page claimed
+ * it), when the page calls `releaseKeyboardPrimer()` on mount, or after
+ * PRIMER_MAX_MS if the route never arrives. While held it is a real labelled
+ * text field, so a screen reader announces what the tap opened.
  */
 let primer: HTMLInputElement | null = null;
-const PRIMER_HOLD_MS = 3000;
+let primerTimer: number | undefined;
+const PRIMER_MAX_MS = 8000;
 
-export function primeKeyboard(): void {
+function dropPrimer(el: HTMLInputElement): void {
+  window.clearTimeout(primerTimer);
+  primerTimer = undefined;
+  if (primer === el) primer = null;
+  el.remove();
+}
+
+export function primeKeyboard(label = 'Search'): void {
   if (typeof document === 'undefined') return;
+  window.clearTimeout(primerTimer);
   if (!primer) {
-    primer = document.createElement('input');
-    primer.type = 'text';
-    primer.tabIndex = -1;
-    primer.setAttribute('aria-hidden', 'true');
-    primer.className = 'keyboard-primer';
+    const el = document.createElement('input');
+    el.type = 'text';
+    el.tabIndex = -1;
+    el.setAttribute('aria-label', label);
+    for (const [k, v] of [
+      ['autocomplete', 'off'],
+      ['autocorrect', 'off'],
+      ['autocapitalize', 'none'],
+      ['spellcheck', 'false'],
+      ['enterkeyhint', 'search'],
+    ]) {
+      el.setAttribute(k, v);
+    }
     // 16px so iOS doesn't zoom; on screen (fixed, top) so iOS doesn't scroll to it.
-    primer.style.cssText =
+    el.style.cssText =
       'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;border:0;padding:0;font-size:16px;pointer-events:none';
+    el.addEventListener('blur', () => dropPrimer(el));
+    document.body.appendChild(el);
+    primer = el;
   }
-  if (!primer.isConnected) document.body.appendChild(primer);
   const el = primer;
   el.focus({ preventScroll: true });
-  window.setTimeout(() => {
+  // One timer, reset by every tap: a second tap is never cut short by the first.
+  primerTimer = window.setTimeout(() => {
     if (document.activeElement === el) el.blur();
-  }, PRIMER_HOLD_MS);
+    else dropPrimer(el);
+  }, PRIMER_MAX_MS);
 }
 
 /** Whether `primeKeyboard()` is holding the keyboard for a field about to mount. */
 export function keyboardPrimed(): boolean {
   return primer !== null && typeof document !== 'undefined' && document.activeElement === primer;
+}
+
+/** The page has mounted: let go of a primer its field didn't claim. */
+export function releaseKeyboardPrimer(): void {
+  const el = primer;
+  if (!el) return;
+  if (document.activeElement === el) el.blur();
+  else dropPrimer(el);
 }
 
 /**

@@ -19,18 +19,26 @@ import { useState } from 'react';
 export type FocusIntent = 'type' | 'browse';
 
 const COARSE_POINTER = '(pointer: coarse)';
+// The project's touch gate: a mouse or trackpad that can hover. A device with
+// no hover or no pointer at all (a TV, some styluses) is not a desk.
+const FINE_POINTER = '(hover: hover) and (pointer: fine)';
 
-/** Whether the primary pointer is a finger: the device whose keyboard is on screen. */
-export function isCoarsePointer(): boolean {
+function matches(query: string): boolean {
   return (
     typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&
-    window.matchMedia(COARSE_POINTER).matches
+    window.matchMedia(query).matches
   );
 }
 
+/** Whether the primary pointer is a finger: the device whose keyboard is on screen. */
+export function isCoarsePointer(): boolean {
+  return matches(COARSE_POINTER);
+}
+
+/** `'type'` focuses everywhere; `'browse'` only on a fine, hovering pointer. */
 export function shouldFocusOnOpen(intent: FocusIntent): boolean {
-  return intent === 'type' || !isCoarsePointer();
+  return intent === 'type' || matches(FINE_POINTER);
 }
 
 /**
