@@ -54,6 +54,7 @@ import { partitionCombosByZone } from '@/lib/deck-analysis/combo-zone-partition'
 import type { ChangeOwnership } from '@/lib/coach/deck-change';
 import type { CardOwnership } from './SharedCardTile';
 import { Button } from '@/components/shared/Button';
+import { SeparatedList } from '@/components/shared/SeparatedList';
 import {
   officialSource,
   officialSourceLabel,
@@ -331,7 +332,6 @@ export function SharedDeckSurface({
     publicMeta && publicMeta.copyCount >= GHOST_TOWN_COUNT_THRESHOLD
       ? `${formatCount(publicMeta.copyCount)} copies`
       : null;
-  const countsText = [viewLabel, copyLabel].filter((s): s is string => s != null).join(' · ');
 
   return (
     <div className="shared-view shared-deck-surface">
@@ -407,25 +407,28 @@ export function SharedDeckSurface({
             counts and Report ride the same line rather than stacking two more
             rows of small print under it. */}
         <p className="shared-view-owner">
-          {publicMeta ? (
-            <Link
-              to={source ? PRECONS_SHELF_PATH : `/u/${data.ownerUsername}`}
-              className="shared-view-owner-link"
-              aria-label={
-                source
-                  ? officialSourceLabel(source)
-                  : `Shared by @${data.ownerUsername}: view profile`
-              }
-            >
-              {ownerLine}
-            </Link>
-          ) : (
-            ownerLine
-          )}
-          {publicMeta && (
-            <>
-              {countsText && ` · ${countsText}`}
-              {' · '}
+          {/* SeparatedList, so a wrap never opens a line with a dot (audit
+              2026-12-15: "· 2022 · Report" at 1024). The credit is one fact,
+              in a span, so its own parts stay together. */}
+          <SeparatedList>
+            {publicMeta ? (
+              <Link
+                to={source ? PRECONS_SHELF_PATH : `/u/${data.ownerUsername}`}
+                className="shared-view-owner-link"
+                aria-label={
+                  source
+                    ? officialSourceLabel(source)
+                    : `Shared by @${data.ownerUsername}: view profile`
+                }
+              >
+                {ownerLine}
+              </Link>
+            ) : (
+              <span>{ownerLine}</span>
+            )}
+            {viewLabel}
+            {copyLabel}
+            {publicMeta && (
               <Button
                 variant="link"
                 aria-label="Report this deck"
@@ -433,8 +436,8 @@ export function SharedDeckSurface({
               >
                 Report
               </Button>
-            </>
-          )}
+            )}
+          </SeparatedList>
         </p>
         {data.forkedFrom && (
           // Server-verified (backend shares/lineage.ts): the copier's own stamp

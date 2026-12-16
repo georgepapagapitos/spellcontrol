@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { _resetForTests } from '@/lib/util/chunk-reload';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -149,5 +149,100 @@ describe('ErrorBoundary: a chunk a deploy replaced', () => {
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Reload page' }));
     expect(reloadSpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+// P1-2 (audit 2026-12-15): offline, a page chunk that has not loaded yet
+// fails to fetch. The app boundary used to call that "A new version is
+// ready" on a full-viewport card that replaced the shell. The route boundary
+// (inside Layout) now shows an honest offline state in the page area, keeps
+// everything around it, and loads the page by itself once the network is back.
+describe('ErrorBoundary scope="route": a page chunk that failed offline', () => {
+  const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const originalLocation = window.location;
+  let reloadSpy: ReturnType<typeof vi.fn>;
+  let onLine: { mockRestore(): void; mockReturnValue(v: boolean): unknown };
+  const chunkError = () =>
+    new TypeError(
+      'Failed to fetch dynamically imported module: https://spellcontrol.com/assets/DiscoverDecksPage-x1.js'
+    );
+  beforeEach(() => {
+    sessionStorage.clear();
+    _resetForTests();
+    reloadSpy = vi.fn();
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { ...originalLocation, reload: reloadSpy },
+    });
+    onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  });
+  afterEach(() => {
+    consoleErrorSpy.mockClear();
+    onLine.mockRestore();
+    Object.defineProperty(window, 'location', { configurable: true, value: originalLocation });
+  });
+
+  function Shell({ children }: { children: React.ReactNode }) {
+    return (
+      <>
+        <nav aria-label="Main">nav</nav>
+        <ErrorBoundary scope="route" resetKey="/decks/discover">
+          {children}
+        </ErrorBoundary>
+      </>
+    );
+  }
+
+  it('keeps the shell, says the device is offline, and never reloads', () => {
+    function Offline(): never {
+      throw chunkError();
+    }
+    render(
+      <Shell>
+        <Offline />
+      </Shell>
+    );
+    expect(screen.getByRole('navigation', { name: 'Main' })).toBeTruthy();
+    expect(screen.getByText("You're offline.")).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+    expect(screen.queryByText(/new version/i)).toBeNull();
+    expect(reloadSpy).not.toHaveBeenCalled();
+  });
+
+  it('loads the page by itself when the online event fires', () => {
+    let fail = true;
+    function Page() {
+      if (fail) throw chunkError();
+      return <p>Discover</p>;
+    }
+    render(
+      <Shell>
+        <Page />
+      </Shell>
+    );
+    expect(screen.getByText("You're offline.")).toBeTruthy();
+    fail = false;
+    onLine.mockReturnValue(true);
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(screen.getByText('Discover')).toBeTruthy();
+    expect(reloadSpy).not.toHaveBeenCalled();
+  });
+
+  it('online, a chunk that is truly gone still says a new version is ready, in the page area', () => {
+    onLine.mockReturnValue(true);
+    sessionStorage.setItem('sc-chunk-reload-at', String(Date.now()));
+    function Gone(): never {
+      throw chunkError();
+    }
+    render(
+      <Shell>
+        <Gone />
+      </Shell>
+    );
+    expect(screen.getByRole('navigation', { name: 'Main' })).toBeTruthy();
+    expect(screen.getByText('A new version is ready.')).toBeTruthy();
+    expect(screen.queryByText(/offline/i)).toBeNull();
   });
 });

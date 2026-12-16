@@ -32,15 +32,18 @@ import { noteVitalsRoute, setUsageSuppressed, track } from '@/lib/util/analytics
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { DeckIdeaRedirect } from '@/pages/DeckIdeaRedirect';
 import { withPdhRarity } from '@/lib/deck/pdh-rarity';
+import { retryableLazy } from '@/lib/util/retryable-lazy';
 
 /** Named-export adapter for React.lazy (every page below exports by name).
  *  The pages that judge a Pauper Commander commander also wait for the PDH
- *  rarity snapshot (`withPdhRarity`), so none renders a verdict before it. */
+ *  rarity snapshot (`withPdhRarity`), so none renders a verdict before it.
+ *  Retryable, so a page whose chunk failed offline loads once the network
+ *  is back (the route boundary in Layout asks for the retry). */
 function lazyPage<K extends string, T extends Record<K, ComponentType>>(
   load: () => Promise<T>,
   name: K
 ) {
-  return lazy(() => load().then((m) => ({ default: m[name] })));
+  return retryableLazy(() => load().then((m) => ({ default: m[name] })));
 }
 
 const HomePage = lazyPage(() => import('./pages/HomePage'), 'HomePage');

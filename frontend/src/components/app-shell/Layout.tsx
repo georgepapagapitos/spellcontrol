@@ -4,6 +4,7 @@ import { Header } from './Header';
 import { MobileTabBar } from './MobileTabBar';
 import { ScanFab } from '@/components/scanner/ScanFab';
 import { Footer } from './Footer';
+import { ErrorBoundary } from './ErrorBoundary';
 import { ToastViewport } from '@/components/overlays/ToastViewport';
 import { ConflictPanel } from '@/components/account/ConflictPanel';
 import { SignOutPanel } from '@/components/account/SignOutPanel';
@@ -209,24 +210,28 @@ function LayoutShell() {
             {/* Pages are lazy route chunks (App.tsx). Catching the load here —
                 below the header/tab bar — keeps the chrome painted while a
                 hub's chunk arrives, so a first visit to a section reads as a
-                page loading, not the app rebooting. */}
-            <Suspense
-              fallback={
-                <div className="page-loader" role="status" aria-live="polite">
-                  <span className="spinner" aria-hidden="true" />
-                  <span className="visually-hidden">Loading</span>
-                </div>
-              }
-            >
-              {pageShown ? (
-                <Outlet />
-              ) : guestView === 'pending' ? (
-                <div className="page-loader" role="status" aria-live="polite">
-                  <span className="spinner" aria-hidden="true" />
-                  <span className="visually-hidden">Loading</span>
-                </div>
-              ) : null}
-            </Suspense>
+                page loading, not the app rebooting. The route boundary does
+                the same for a page that fails: offline, a chunk that can't
+                load shows an offline state here, and the nav stays usable. */}
+            <ErrorBoundary scope="route" resetKey={pathname}>
+              <Suspense
+                fallback={
+                  <div className="page-loader" role="status" aria-live="polite">
+                    <span className="spinner" aria-hidden="true" />
+                    <span className="visually-hidden">Loading</span>
+                  </div>
+                }
+              >
+                {pageShown ? (
+                  <Outlet />
+                ) : guestView === 'pending' ? (
+                  <div className="page-loader" role="status" aria-live="polite">
+                    <span className="spinner" aria-hidden="true" />
+                    <span className="visually-hidden">Loading</span>
+                  </div>
+                ) : null}
+              </Suspense>
+            </ErrorBoundary>
             {pageShown && <LazyBinderEditor />}
             <Footer />
           </div>

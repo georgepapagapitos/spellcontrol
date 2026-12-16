@@ -4,9 +4,11 @@ import {
   _resetForTests,
   installChunkReload,
   isChunkLoadError,
+  isOffline,
   isReloadingForNewBuild,
   recoverFromChunkError,
   reloadForNewBuild,
+  retryFailedChunks,
 } from './chunk-reload';
 
 // The exact wording each browser (and Vite's preload helper) throws for a
@@ -95,6 +97,22 @@ describe('reloading for the new build', () => {
       expect(reload).not.toHaveBeenCalled();
     });
 
+    // P1-1 (audit 2026-12-15): offline, a page chunk that has not loaded yet
+    // fails to fetch. Reloading then swaps the app for the browser's own
+    // offline page, so offline never reloads, and never spends the
+    // once-a-minute reload a real deploy may still need.
+    it('never reloads while the device is offline', () => {
+      const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      expect(isOffline()).toBe(true);
+      expect(recoverFromChunkError(stale)).toBe(false);
+      expect(isReloadingForNewBuild()).toBe(false);
+      expect(reload).not.toHaveBeenCalled();
+      expect(sessionStorage.getItem('sc-chunk-reload-at')).toBeNull();
+      onLine.mockRestore();
+      expect(recoverFromChunkError(stale)).toBe(true);
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
     it('reports no recovery when the reload a minute ago did not help', () => {
       sessionStorage.setItem('sc-chunk-reload-at', String(Date.now()));
       expect(recoverFromChunkError(stale)).toBe(false);
@@ -154,5 +172,34 @@ describe('reloading for the new build', () => {
       expect(reload).not.toHaveBeenCalled();
       expect(e.defaultPrevented).toBe(false);
     });
+  });
+});
+
+// A page's stylesheet that failed offline: Vite's preload helper asks for a
+// stylesheet once per page load, so without this the page came back from
+// offline unstyled (seen on /daily in a production build, 2026-12-15).
+describe('retryFailedChunks', () => {
+  beforeAll(() => installChunkReload());
+
+  it('asks again for page stylesheets that failed to load, and leaves the rest', () => {
+    const failed = document.createElement('link');
+    failed.rel = 'stylesheet';
+    failed.href = '/assets/DailyPage-x1.css';
+    const loaded = document.createElement('link');
+    loaded.rel = 'stylesheet';
+    loaded.href = '/assets/index-x1.css';
+    document.head.append(failed, loaded);
+    failed.dispatchEvent(new Event('error'));
+
+    retryFailedChunks();
+    expect(failed.isConnected).toBe(false);
+    expect(loaded.isConnected).toBe(true);
+    const again = [...document.head.querySelectorAll('link')].filter((l) =>
+      l.href.endsWith('/assets/DailyPage-x1.css')
+    );
+    expect(again).toHaveLength(1);
+    expect(again[0].hasAttribute('data-sc-load-failed')).toBe(false);
+    again[0].remove();
+    loaded.remove();
   });
 });

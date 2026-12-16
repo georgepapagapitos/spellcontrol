@@ -604,3 +604,17 @@ describe('FriendsManagement — people, following and suggestions', () => {
     expect(screen.queryByRole('heading', { name: 'Brewers to meet' })).toBeNull();
   });
 });
+
+// Audit 2026-12-15 (P2-7): with the friends request failing, the Friends tab
+// showed the load error and "No friends yet." together, telling the player
+// they have no friends when the list simply did not load.
+describe('FriendsManagement — failed load', () => {
+  it('shows the error and never an empty state, on Friends or Requests', async () => {
+    vi.mocked(listFriends).mockRejectedValue(new Error('Server error'));
+    await renderPage();
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.queryByText(/no friends yet/i)).toBeNull();
+    expect(screen.queryByText(/no pending requests/i)).toBeNull();
+    expect(screen.getByRole('button', { name: /retry/i })).toBeTruthy();
+  });
+});

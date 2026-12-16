@@ -375,7 +375,8 @@ export function FriendsManagement() {
                 <FriendRowSkeleton key={i} />
               ))}
             </ul>
-          ) : friendsList.length === 0 ? (
+          ) : loadError ? null : friendsList.length === 0 ? (
+            // A failed load is the error strip above, never "No friends yet."
             <EmptyState
               status
               tagline="No friends yet."
@@ -420,7 +421,7 @@ export function FriendsManagement() {
         >
           {loading ? (
             <FriendsSkeleton />
-          ) : incomingList.length === 0 && outgoingList.length === 0 ? (
+          ) : loadError ? null : incomingList.length === 0 && outgoingList.length === 0 ? (
             <EmptyState
               status
               tagline="No pending requests."

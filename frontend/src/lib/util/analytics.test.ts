@@ -145,6 +145,15 @@ describe('reportError', () => {
       await new Promise((r) => setTimeout(r, 0));
       expect(sent.map((s) => JSON.parse(s).kind)).toEqual(['rejection']);
     });
+
+    it('does not count a chunk that failed while offline: that is the network', async () => {
+      const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      const err = new TypeError('Failed to fetch dynamically imported module: /assets/Daily-a1.js');
+      reportError('render', err);
+      onLine.mockRestore();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(sent).toEqual([]);
+    });
   });
 });
 
