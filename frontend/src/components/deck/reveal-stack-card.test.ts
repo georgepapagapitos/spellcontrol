@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { pending } from '@/test/pending';
-import { revealDelta, revealStackCard } from './reveal-stack-card';
+import { revealDelta, revealStackCard, SETTLE_SLACK_MS } from './reveal-stack-card';
 
 // A phone: the scroller spans 160..840 under the 48px sticky tab strip, so the
 // visible band is 208..840 (632px). A card is 480px tall; its strip is 53px.
@@ -34,115 +34,176 @@ describe('revealDelta', () => {
   });
 });
 
-// The DOM the helper reads: a scroller with a sticky tab strip, then a stack.
+// The DOM the helper reads: a scroller with a sticky tab strip, then a stack
+// with its heading.
 function mount() {
   document.body.innerHTML = `
     <main class="scroller" style="overflow-y:auto">
       <nav class="tabs" style="position:sticky;top:0"></nav>
-      <section><ul><li class="a"></li><li class="b"></li></ul></section>
+      <section><header class="h"></header><ul><li class="a"></li><li class="b"></li></ul></section>
     </main>`;
   const scroller = document.querySelector<HTMLElement>('.scroller')!;
   const tabs = document.querySelector<HTMLElement>('.tabs')!;
+  const h = document.querySelector<HTMLElement>('.h')!;
   const a = document.querySelector<HTMLElement>('.a')!;
   const b = document.querySelector<HTMLElement>('.b')!;
-  const rect = (top: number, h: number) => ({ top, bottom: top + h }) as DOMRect;
+  const rect = (top: number, height: number) =>
+    ({ top, bottom: top + height, left: 0, right: 400, width: 400 }) as DOMRect;
   vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue(rect(160, 680));
   Object.defineProperty(tabs, 'offsetHeight', { value: 48 });
   const scrollBy = vi.fn();
   scroller.scrollBy = scrollBy as unknown as typeof scroller.scrollBy;
-  return { scroller, a, b, rect, scrollBy };
+  let running: unknown[] = [];
+  scroller.getAnimations = () => running as Animation[];
+  const animate = (...list: unknown[]) => (running = list);
+  return { scroller, h, a, b, rect, scrollBy, animate };
+}
+
+// A CSS transition as getAnimations reports it: finite, with its own timing.
+function transition(
+  target: Element,
+  finished: Promise<unknown>,
+  { prop = 'transform', end = 320, now = 0 } = {}
+) {
+  return {
+    effect: { target, getComputedTiming: () => ({ endTime: end }) },
+    playState: 'running',
+    transitionProperty: prop,
+    currentTime: now,
+    finished,
+  };
+}
+
+// A looping keyframe animation (the foil drift): no transitionProperty, no end.
+function looping(target: Element) {
+  return {
+    effect: { target, getComputedTiming: () => ({ endTime: Infinity }) },
+    playState: 'running',
+    animationName: 'foil-drift',
+    currentTime: 0,
+    finished: pending(),
+  };
+}
+
+function deferred() {
+  let settle!: () => void;
+  const promise = new Promise<void>((r) => (settle = r));
+  return { promise, settle };
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 describe('revealStackCard', () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     document.body.innerHTML = '';
   });
 
   it('measures the card where it comes to rest, after the card above it closes', async () => {
-    // The reported case: card A was open, B is tapped. B is still on A's
-    // translated tail (low on the screen) and slides up a card's height as A
-    // closes. Measured now it needs a scroll; at rest it shows whole.
-    const { scroller, a, b, rect, scrollBy } = mount();
-    let settle!: () => void;
-    const finished = new Promise<void>((r) => (settle = r));
+    // The reported case: A was open and B is tapped. B still rides A's tail a
+    // card lower and slides up as A closes. At the tap it would need a 520px
+    // scroll; at rest it needs 120px, and that is the scroll that happens.
+    const { a, b, rect, scrollBy, animate } = mount();
+    const { promise, settle } = deferred();
     let atRest = false;
-    vi.spyOn(a, 'getBoundingClientRect').mockImplementation(() => rect(300, 480));
-    vi.spyOn(b, 'getBoundingClientRect').mockImplementation(() =>
-      atRest ? rect(353, 480) : rect(780, 480)
-    );
-    scroller.getAnimations = () =>
-      [
-        {
-          effect: { target: b },
-          playState: 'running',
-          transitionProperty: 'transform',
-          finished,
-        },
-      ] as unknown as Animation[];
+    vi.spyOn(a, 'getBoundingClientRect').mockImplementation(() => rect(328, 480));
+    vi.spyOn(b, 'getBoundingClientRect').mockImplementation(() => rect(atRest ? 381 : 781, 480));
+    animate(transition(b, promise));
     revealStackCard(b);
     await flush();
     expect(scrollBy).not.toHaveBeenCalled();
     atRest = true;
     settle();
     await flush();
-    expect(scrollBy).not.toHaveBeenCalled();
+    // Band 208..840; B's top lands at 208 + its 53px peek of A = 261.
+    expect(scrollBy).toHaveBeenCalledTimes(1);
+    expect(scrollBy.mock.calls[0][0]).toMatchObject({ top: 381 - 261 });
   });
 
-  it('scrolls by the resting position, under the sticky tabs, with the previous strip above', async () => {
-    const { scroller, a, b, rect, scrollBy } = mount();
-    let settle!: () => void;
-    const finished = new Promise<void>((r) => (settle = r));
+  it('waits on a stack above giving back its room, not on the tail below', async () => {
+    const { scroller, a, b, rect, scrollBy, animate } = mount();
+    const { promise, settle } = deferred();
     let atRest = false;
     vi.spyOn(a, 'getBoundingClientRect').mockImplementation(() => rect(atRest ? 600 : 1000, 480));
     vi.spyOn(b, 'getBoundingClientRect').mockImplementation(() => rect(atRest ? 653 : 1053, 480));
-    // A stack above gives back the room it reserved: a layout transition on
-    // an earlier element moves B; the tail's transforms do not.
     const above = document.createElement('div');
     scroller.insertBefore(above, scroller.querySelector('section'));
-    scroller.getAnimations = () =>
-      [
-        {
-          effect: { target: above },
-          playState: 'running',
-          transitionProperty: 'padding-bottom',
-          finished,
-        },
-      ] as unknown as Animation[];
+    animate(transition(above, promise, { prop: 'padding-bottom' }));
     revealStackCard(b);
     await flush();
     expect(scrollBy).not.toHaveBeenCalled();
     atRest = true;
     settle();
     await flush();
-    // Visible band starts at 160 + 48 = 208; B's top lands at 208 + 53.
     expect(scrollBy).toHaveBeenCalledTimes(1);
     expect(scrollBy.mock.calls[0][0]).toMatchObject({ top: 653 - 261 });
   });
 
-  it('does not wait on its own container or on transforms elsewhere', async () => {
-    const { scroller, b, rect, scrollBy } = mount();
+  it('does not wait on its own container or on transforms elsewhere', () => {
+    const { b, rect, scrollBy, animate } = mount();
     vi.spyOn(b, 'getBoundingClientRect').mockImplementation(() => rect(800, 480));
-    const never = pending();
-    scroller.getAnimations = () =>
-      [
-        {
-          effect: { target: b.parentElement },
-          playState: 'running',
-          transitionProperty: 'padding-bottom',
-          finished: never,
-        },
-        {
-          effect: { target: b.nextElementSibling ?? b.previousElementSibling },
-          playState: 'running',
-          transitionProperty: 'transform',
-          finished: never,
-        },
-      ] as unknown as Animation[];
+    animate(
+      transition(b.parentElement!, pending(), { prop: 'padding-bottom' }),
+      transition(b.previousElementSibling!, pending())
+    );
     revealStackCard(b);
     expect(scrollBy).toHaveBeenCalledTimes(1);
+  });
+
+  it('never waits on a looping animation before the card (a foil card above)', () => {
+    // The foil drift loops forever: its `finished` never settles. Waiting on
+    // it left every card after a foil one unrevealed (review of #3355).
+    const { scroller, b, rect, scrollBy, animate } = mount();
+    vi.spyOn(b, 'getBoundingClientRect').mockImplementation(() => rect(800, 480));
+    const foil = document.createElement('div');
+    scroller.insertBefore(foil, scroller.querySelector('section'));
+    animate(looping(foil));
+    revealStackCard(b);
+    expect(scrollBy).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops waiting at the transition’s own end plus slack', () => {
+    // A transition whose `finished` never arrives (a busy main thread, a
+    // stalled tab) cannot hold the reveal back past its cap.
+    vi.useFakeTimers();
+    const { b, rect, scrollBy, animate } = mount();
+    vi.spyOn(b, 'getBoundingClientRect').mockImplementation(() => rect(800, 480));
+    animate(transition(b, pending(), { end: 320, now: 20 }));
+    revealStackCard(b);
+    vi.advanceTimersByTime(300 + SETTLE_SLACK_MS - 1);
+    expect(scrollBy).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(scrollBy).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the stack heading above the first card when there is room', () => {
+    const { h, a, rect, scrollBy } = mount();
+    vi.spyOn(h, 'getBoundingClientRect').mockImplementation(() => rect(760, 30));
+    vi.spyOn(a, 'getBoundingClientRect').mockImplementation(() => rect(800, 480));
+    revealStackCard(a);
+    // The heading sits 40px above the card: the card lands at 208 + 40.
+    expect(scrollBy.mock.calls[0][0]).toMatchObject({ top: 800 - 248 });
+  });
+
+  it('ignores a sticky column beside the card (the wide-screen inspector)', () => {
+    const { scroller, b, rect, scrollBy } = mount();
+    const aside = document.createElement('aside');
+    aside.style.position = 'sticky';
+    aside.style.top = '0px';
+    scroller.insertBefore(aside, scroller.querySelector('section'));
+    Object.defineProperty(aside, 'offsetHeight', { value: 600 });
+    vi.spyOn(aside, 'getBoundingClientRect').mockReturnValue({
+      top: 160,
+      bottom: 760,
+      left: 900,
+      right: 1200,
+      width: 300,
+    } as DOMRect);
+    vi.spyOn(b, 'getBoundingClientRect').mockImplementation(() => rect(400, 300));
+    revealStackCard(b);
+    // Whole under the tabs (208..840): the aside covers none of it.
+    expect(scrollBy).not.toHaveBeenCalled();
   });
 
   it('scrolls without smoothing under reduced motion', () => {
@@ -153,17 +214,66 @@ describe('revealStackCard', () => {
     expect(scrollBy.mock.calls[0][0]).toMatchObject({ behavior: 'auto' });
   });
 
-  it('stands down when the user scrolls before the stack settles', async () => {
-    const { scroller, b, rect, scrollBy } = mount();
-    let settle!: () => void;
-    const finished = new Promise<void>((r) => (settle = r));
-    vi.spyOn(b, 'getBoundingClientRect').mockImplementation(() => rect(800, 480));
-    scroller.getAnimations = () =>
-      [{ effect: { target: b }, playState: 'running', finished }] as unknown as Animation[];
-    revealStackCard(b);
-    scroller.dispatchEvent(new Event('touchstart'));
-    settle();
-    await flush();
-    expect(scrollBy).not.toHaveBeenCalled();
+  describe('stands down', () => {
+    // Each case starts a wait on B's own transition, then does one thing.
+    async function waitThen(act: (ctx: ReturnType<typeof mount>, cancel: () => void) => void) {
+      const ctx = mount();
+      const { promise, settle } = deferred();
+      vi.spyOn(ctx.b, 'getBoundingClientRect').mockImplementation(() => ctx.rect(800, 480));
+      ctx.animate(transition(ctx.b, promise));
+      const cancel = revealStackCard(ctx.b);
+      act(ctx, cancel);
+      settle();
+      await flush();
+      return ctx.scrollBy;
+    }
+
+    it('when cancelled after the wait has started (a newer open, an unmount)', async () => {
+      expect(await waitThen((_, cancel) => cancel())).not.toHaveBeenCalled();
+    });
+
+    it('when the user touches or wheels the page first', async () => {
+      const touch = await waitThen(({ scroller }) =>
+        scroller.dispatchEvent(new Event('touchstart'))
+      );
+      expect(touch).not.toHaveBeenCalled();
+      const wheel = await waitThen(({ scroller }) => scroller.dispatchEvent(new Event('wheel')));
+      expect(wheel).not.toHaveBeenCalled();
+    });
+
+    it('when the user scrolls by keyboard', async () => {
+      for (const key of ['PageDown', 'PageUp', ' ', 'ArrowDown', 'ArrowUp', 'Home', 'End']) {
+        const scrolled = await waitThen(() =>
+          document.dispatchEvent(new KeyboardEvent('keydown', { key }))
+        );
+        expect(scrolled, key).not.toHaveBeenCalled();
+      }
+      // Tab moves focus; it does not scroll, so the reveal still runs.
+      const tab = await waitThen(() =>
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }))
+      );
+      expect(tab).toHaveBeenCalledTimes(1);
+    });
+
+    it('when the user grabs the scrollbar, but not on a press on content', async () => {
+      const bar = await waitThen(({ scroller }) =>
+        scroller.dispatchEvent(new Event('pointerdown'))
+      );
+      expect(bar).not.toHaveBeenCalled();
+      const content = await waitThen(({ a }) =>
+        a.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+      );
+      expect(content).toHaveBeenCalledTimes(1);
+    });
+
+    it('when the tab is hidden during the wait, rather than scrolling on return', async () => {
+      const hidden = vi.spyOn(document, 'hidden', 'get');
+      const scrolled = await waitThen(() => {
+        hidden.mockReturnValue(true);
+        document.dispatchEvent(new Event('visibilitychange'));
+        hidden.mockReturnValue(false);
+      });
+      expect(scrolled).not.toHaveBeenCalled();
+    });
   });
 });

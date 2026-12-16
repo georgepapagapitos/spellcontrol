@@ -910,17 +910,24 @@ moving off it. The rulings, guarded by `styles/stack-hover-reachable.test.ts`:
 - **A tapped stack card ends fully visible under the chrome, and the page does
   not move if it already is (2026-12-16).** The card opens downward from the
   strip, so a strip low on the screen opens most of its card below the fold.
-  After the tap, once the stack has stopped moving, `revealStackCard`
+  After the tap (or the keyboard focus that opens a card), once the stack has
+  stopped moving, `revealStackCard`
   (`components/deck/reveal-stack-card.ts`) checks the card against the band the
   sticky chrome (the Deck / Power / Coach tabs, any sticky header) leaves
   visible:
   - Already whole in that band: no scroll. The strip stays under the finger.
   - Otherwise its top goes just under the chrome, with the previous card's name
-    strip peeking above it when the band has room for both.
+    strip peeking above it when the band has room for both. For the first card
+    of a stack the stack's heading plays that part, so the heading stays in
+    view instead of going under the tabs.
   - Taller than the band (a short landscape phone): its top goes just under the
     chrome.
   - Reduced motion scrolls in one step. A tap on the open card (the carousel)
     and closing a card never scroll.
+  - Keyboard focus that opens a card gets the same reveal; pointer focus never
+    does (a tap goes through the tap path). Focus stays on the card.
+  - The user scrolling first (touch, wheel, scroll keys, the scrollbar), a
+    newer open, or the tab going hidden drops the pending reveal.
 
   **Measure the card where it comes to rest, never at the tap.** Tapping the
   card below an open one is the common walk down a stack, and at that moment the
@@ -930,7 +937,11 @@ moving off it. The rulings, guarded by `styles/stack-hover-reachable.test.ts`:
   under the tabs. The same goes for an open card in a stack above, whose
   reserved room collapses. The helper waits for those transitions (its own and
   any layout change above it, not the tail's transforms below it) and then
-  measures. Centering was ruled out because it moves the tapped strip away
+  measures. It waits on finite CSS transitions only, never on a looping
+  animation: the foil drift on a foil card above never finishes, and waiting on
+  it once left every card after a foil one unrevealed. The wait is also capped
+  at the transitions' own remaining time plus 150ms, so a busy main thread
+  cannot start the scroll seconds late. Centering was ruled out because it moves the tapped strip away
   from the finger on every tap and makes walking down a stack jump.
 
 - **Stacks pack, they do not wrap.** `packStacks` balances the columns, so

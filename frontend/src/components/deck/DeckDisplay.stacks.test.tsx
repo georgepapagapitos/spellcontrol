@@ -236,12 +236,27 @@ describe('deck Stacks view', () => {
       const cell = (container: HTMLElement, name: string) =>
         tile(container, name).parentElement as HTMLElement;
       const flush = () => new Promise((r) => setTimeout(r, 0));
+      // The tapped card's own slide, as the browser reports a CSS transition.
+      const sliding = (target: Element, finished: Promise<unknown>) =>
+        [
+          {
+            effect: { target, getComputedTiming: () => ({ endTime: 320 }) },
+            playState: 'running',
+            transitionProperty: 'transform',
+            currentTime: 0,
+            finished,
+          },
+        ] as unknown as Animation[];
+      const stackScrolls = () =>
+        scrollIntoView.mock.contexts.filter((el) =>
+          (el as Element).matches('.deck-card-stack .deck-card-grid-cell')
+        );
 
       it('measures where the card comes to rest, not where it was tapped', async () => {
-        // The reported case (2026-12-16): Lackey is open, so Matron rides
-        // its tail a whole card down the screen. Tapped there, Matron slides
-        // up as Lackey closes and ends up whole on screen. Scrolling by the
-        // box it had at the tap sent the page a card too far.
+        // The reported case (2026-12-16): Lackey is open, so Matron rides its
+        // tail a whole card down the screen. Tapped there it slides up as
+        // Lackey closes. Scrolling by the box it had at the tap sent the page
+        // a card too far; the scroll it gets is the one its resting box needs.
         const { container } = renderDeck(THREE);
         tap(tile(container, 'Goblin Lackey'));
         await flush();
@@ -249,23 +264,54 @@ describe('deck Stacks view', () => {
         let settle!: () => void;
         const finished = new Promise<void>((r) => (settle = r));
         boxes = {
-          'Goblin Lackey': { top: 100, bottom: 580 },
-          'Goblin Matron': { top: 600, bottom: 1080 },
+          'Goblin Lackey': { top: 300, bottom: 780 },
+          'Goblin Matron': { top: 700, bottom: 1180 },
         };
-        running = [
-          { effect: { target: cell(container, 'Goblin Matron') }, playState: 'running', finished },
-        ] as unknown as Animation[];
+        running = sliding(cell(container, 'Goblin Matron'), finished);
         tap(tile(container, 'Goblin Matron'));
         expect(open(container)).toEqual(['Goblin Matron']);
         await flush();
         expect(scrollBy).not.toHaveBeenCalled();
-        // At rest: one name strip below Lackey, whole within the 768px window.
-        boxes['Goblin Matron'] = { top: 153, bottom: 633 };
+        // At rest: one 53px name strip below Lackey, its foot 65px past the
+        // 768px window. Lackey's strip stays above it: 353 - 53.
+        boxes['Goblin Matron'] = { top: 353, bottom: 833 };
         running = [];
         settle();
         await flush();
+        expect(scrollBy).toHaveBeenCalledTimes(1);
+        expect(scrollBy.mock.calls[0][0]).toMatchObject({ top: 353 - 53 });
+        expect(stackScrolls()).toEqual([]);
+      });
+
+      it('does not move the page when the card at rest already shows whole', async () => {
+        const { container } = renderDeck(THREE);
+        tap(tile(container, 'Goblin Lackey'));
+        await flush();
+        scrollBy.mockClear();
+        let settle!: () => void;
+        const finished = new Promise<void>((r) => (settle = r));
+        let reads = 0;
+        let atRest = false;
+        boxes = { 'Goblin Lackey': { top: 100, bottom: 580 } };
+        // Count the reads at rest: the reveal has to run and find nothing to do.
+        Object.defineProperty(boxes, 'Goblin Matron', {
+          get: () => {
+            if (!atRest) return { top: 600, bottom: 1080 };
+            reads++;
+            return { top: 153, bottom: 633 };
+          },
+          enumerable: true,
+        });
+        running = sliding(cell(container, 'Goblin Matron'), finished);
+        tap(tile(container, 'Goblin Matron'));
+        await flush();
+        atRest = true;
+        running = [];
+        settle();
+        await flush();
+        expect(reads).toBeGreaterThan(0);
         expect(scrollBy).not.toHaveBeenCalled();
-        expect(scrollIntoView).not.toHaveBeenCalled();
+        expect(stackScrolls()).toEqual([]);
       });
 
       it('moves a card opened low on the screen up by the least that shows it whole', async () => {
@@ -280,7 +326,7 @@ describe('deck Stacks view', () => {
         // Lackey's 53px strip still showing above it.
         expect(scrollBy).toHaveBeenCalledTimes(1);
         expect(scrollBy.mock.calls[0][0]).toMatchObject({ top: 743 - 53 });
-        expect(scrollIntoView).not.toHaveBeenCalled();
+        expect(stackScrolls()).toEqual([]);
       });
 
       it('only on the tap that opens it', async () => {
@@ -291,6 +337,80 @@ describe('deck Stacks view', () => {
         // The mouse opens by hover; a click never moves the page.
         fireEvent.pointerDown(tile(container, 'Goblin Lackey'), { pointerType: 'mouse' });
         fireEvent.click(tile(container, 'Goblin Lackey'), { detail: 1 });
+        await flush();
+        expect(scrollBy).not.toHaveBeenCalled();
+        expect(stackScrolls()).toEqual([]);
+      });
+
+      it('drops a pending reveal when a newer tap opens another card', async () => {
+        const { container } = renderDeck(THREE);
+        let settle!: () => void;
+        const finished = new Promise<void>((r) => (settle = r));
+        boxes = {
+          'Goblin Lackey': { top: 700, bottom: 1180 },
+          'Goblin Matron': { top: 900, bottom: 1380 },
+        };
+        running = sliding(cell(container, 'Goblin Lackey'), finished);
+        tap(tile(container, 'Goblin Lackey'));
+        running = [];
+        tap(tile(container, 'Goblin Matron'));
+        await flush();
+        settle();
+        await flush();
+        // Only Matron's reveal ran: Lackey's never scrolls after it.
+        expect(scrollBy).toHaveBeenCalledTimes(1);
+        expect(scrollBy.mock.calls[0][0]).toMatchObject({ top: 900 - 200 });
+      });
+
+      it('drops a pending reveal on unmount', async () => {
+        const { container, unmount } = renderDeck(THREE);
+        let settle!: () => void;
+        const finished = new Promise<void>((r) => (settle = r));
+        boxes = { 'Goblin Lackey': { top: 700, bottom: 1180 } };
+        running = sliding(cell(container, 'Goblin Lackey'), finished);
+        tap(tile(container, 'Goblin Lackey'));
+        await flush();
+        unmount();
+        settle();
+        await flush();
+        expect(scrollBy).not.toHaveBeenCalled();
+      });
+
+      it('reveals a card that keyboard focus opened, and leaves focus on it', async () => {
+        const { container } = renderDeck(THREE);
+        boxes = {
+          'Goblin Lackey': { top: 690, bottom: 1170 },
+          'Goblin Matron': { top: 743, bottom: 1223 },
+        };
+        const matches = Element.prototype.matches;
+        vi.spyOn(Element.prototype, 'matches').mockImplementation(function (
+          this: Element,
+          sel: string
+        ) {
+          return sel === ':focus-visible'
+            ? this === document.activeElement
+            : matches.call(this, sel);
+        });
+        const matron = tile(container, 'Goblin Matron') as HTMLElement;
+        matron.focus();
+        await flush();
+        expect(scrollBy).toHaveBeenCalledTimes(1);
+        expect(scrollBy.mock.calls[0][0]).toMatchObject({ top: 743 - 53 });
+        expect(document.activeElement).toBe(matron);
+      });
+
+      it('leaves a pointer focus to the tap', async () => {
+        const { container } = renderDeck(THREE);
+        boxes = { 'Goblin Matron': { top: 743, bottom: 1223 } };
+        // A tap's focus is not :focus-visible.
+        const matches = Element.prototype.matches;
+        vi.spyOn(Element.prototype, 'matches').mockImplementation(function (
+          this: Element,
+          sel: string
+        ) {
+          return sel === ':focus-visible' ? false : matches.call(this, sel);
+        });
+        (tile(container, 'Goblin Matron') as HTMLElement).focus();
         await flush();
         expect(scrollBy).not.toHaveBeenCalled();
       });

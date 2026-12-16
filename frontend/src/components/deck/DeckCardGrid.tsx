@@ -37,7 +37,7 @@ import { FoilShimmer } from '../shared/FoilShimmer';
 import { PartnerHeaderButton, LegalityBadge, RoleBadge } from './deck-display-icons';
 import { IconButton } from '@/components/shared/Button';
 import { EmptyState } from '@/components/shared/EmptyState';
-import { revealStackCard } from './reveal-stack-card';
+import { keyboardFocused, revealStackCard } from './reveal-stack-card';
 import { ArtBadge } from '@/components/shared/ArtBadge';
 import { SectionHeader } from '@/components/shared/SectionHeader';
 import '@/styles/deck-builder-deck-extras.css';
@@ -204,14 +204,23 @@ export function DeckCardGrid({
     document.addEventListener('click', close);
     return () => document.removeEventListener('click', close);
   }, [openCell]);
+  // One reveal at a time: a newer open (tap or keyboard focus) replaces the
+  // pending one, and closing the card or unmounting drops it.
+  const cancelReveal = useRef<(() => void) | null>(null);
+  const reveal = useCallback((el: HTMLElement) => {
+    cancelReveal.current?.();
+    cancelReveal.current = revealStackCard(el);
+  }, []);
+  useEffect(() => () => cancelReveal.current?.(), []);
   // The cell a tap just opened, revealed once it has re-rendered open. Measured
   // at the tap it is still where the previous open card's tail had pushed it.
   const revealCell = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const el = revealCell.current;
     revealCell.current = null;
-    return el ? revealStackCard(el) : undefined;
-  }, [openCell]);
+    if (el) reveal(el);
+    else if (!openCell) cancelReveal.current?.();
+  }, [openCell, reveal]);
   const { phone, stackW, columns } = stackLayout(
     typeof window === 'undefined' ? containerWidth : window.innerWidth,
     containerWidth,
@@ -420,6 +429,17 @@ export function DeckCardGrid({
                     onPointerDown={(e) => {
                       lastPointer.current = e.pointerType;
                     }}
+                    // Keyboard focus opens a stacked card (CSS :focus-visible),
+                    // so it gets the same reveal a tap does. A tap's focus is
+                    // not :focus-visible and goes through the click above.
+                    onFocus={
+                      stacks
+                        ? (e) => {
+                            const cell = e.currentTarget.parentElement;
+                            if (cell && keyboardFocused(e.currentTarget)) reveal(cell);
+                          }
+                        : undefined
+                    }
                     onClick={(e) => {
                       // `detail` is 0 for a keyboard press, which must not
                       // inherit the pointer type of an earlier tap.

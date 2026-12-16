@@ -39,10 +39,15 @@ function visibleSpan(el: HTMLElement, scroller: HTMLElement): Span {
   const isRoot = scroller === document.scrollingElement;
   const box = isRoot ? { top: 0, bottom: window.innerHeight } : scroller.getBoundingClientRect();
   let top = box.top;
+  const card = el.getBoundingClientRect();
   for (let p: HTMLElement | null = el; p && p !== scroller; p = p.parentElement) {
     for (let s = p.previousElementSibling; s; s = s.previousElementSibling) {
       const cs = getComputedStyle(s);
       if (cs.position !== 'sticky' || cs.top === 'auto') continue;
+      // Only chrome over the card counts: a sticky column beside it (the
+      // card inspector on a wide screen) covers none of it.
+      const r = s.getBoundingClientRect();
+      if (r.width > 0 && (r.right <= card.left || r.left >= card.right)) continue;
       top = Math.max(top, box.top + (parseFloat(cs.top) || 0) + (s as HTMLElement).offsetHeight);
     }
   }
@@ -55,12 +60,18 @@ function visibleSpan(el: HTMLElement, scroller: HTMLElement): Span {
  * container. A card above it closing slides `el` up by a whole card, and a
  * stack above it closing gives back the room it reserved, so a box measured
  * now is where the card WAS, not where it will rest.
+ *
+ * Only finite CSS transitions count. A keyframe animation (the foil drift, a
+ * skeleton shimmer) loops forever and moves nothing in the stack, and waiting
+ * on it left the reveal pending for good.
  */
 function pendingMoves(el: HTMLElement, scroller: HTMLElement): Animation[] {
   if (typeof scroller.getAnimations !== 'function') return [];
   return scroller.getAnimations({ subtree: true }).filter((a) => {
-    const target = (a.effect as KeyframeEffect | null)?.target;
-    if (!target || a.playState !== 'running') return false;
+    if (!('transitionProperty' in a) || a.playState !== 'running') return false;
+    const effect = a.effect as KeyframeEffect | null;
+    const target = effect?.target;
+    if (!target || !Number.isFinite(Number(effect.getComputedTiming?.().endTime))) return false;
     if (target === el) return true;
     if (target.contains(el)) return false;
     if ((a as CSSTransition).transitionProperty === 'transform') return false;
@@ -68,32 +79,91 @@ function pendingMoves(el: HTMLElement, scroller: HTMLElement): Animation[] {
   });
 }
 
+/** Slack past the last transition's own end before the reveal stops waiting. */
+export const SETTLE_SLACK_MS = 150;
+
+/**
+ * How long to wait at most: the longest of the transitions' own remaining
+ * time, plus slack. A main thread too busy to deliver `finished` on time, or a
+ * transition that never ends, then cannot hold the scroll back any longer.
+ */
+function waitCap(moves: Animation[]): number {
+  let left = 0;
+  for (const a of moves) {
+    const end = Number(a.effect?.getComputedTiming().endTime);
+    const now = Number(a.currentTime ?? 0);
+    left = Math.max(left, Number.isFinite(end - now) ? end - now : 0);
+  }
+  return left + SETTLE_SLACK_MS;
+}
+
+/** Focus that came from the keyboard (`:focus-visible`), never a tap or click. */
+export function keyboardFocused(el: Element): boolean {
+  try {
+    return el.matches(':focus-visible');
+  } catch {
+    return false;
+  }
+}
+
+/** Keys that scroll the page: pressing one means the user is scrolling first. */
+const SCROLL_KEYS = new Set([' ', 'PageDown', 'PageUp', 'ArrowDown', 'ArrowUp', 'Home', 'End']);
+
 /**
  * Scroll a stacked card that just opened so it shows whole under the sticky
- * chrome, measured once the stack has stopped moving. Returns a cancel for a
- * newer tap, an unmount, or the user scrolling first.
+ * chrome, measured once the stack has stopped moving (or the wait cap passes).
+ * The previous card's strip, or for the first card its stack's heading, stays
+ * above it when there is room. Returns a cancel for a newer open, an unmount,
+ * or the user scrolling first; a hidden tab drops the reveal too.
  */
 export function revealStackCard(el: HTMLElement): () => void {
   const scroller = scrollerOf(el);
-  let live = true;
+  let target: HTMLElement | null = el;
+  const moves = pendingMoves(el, scroller);
+  // The cap: `run` is defined below and only called once the timer fires.
+  const timer = moves.length > 0 ? setTimeout(() => run(), waitCap(moves)) : undefined;
+  const onKey = (e: KeyboardEvent) => {
+    if (SCROLL_KEYS.has(e.key)) cancel();
+  };
+  // A press on the scrollbar lands on the scroller itself, never on content.
+  const onPointer = (e: PointerEvent) => {
+    if (e.target === scroller) cancel();
+  };
+  const onVisibility = () => {
+    if (document.hidden) cancel();
+  };
   const cancel = () => {
-    live = false;
+    target = null;
+    clearTimeout(timer);
     scroller.removeEventListener('wheel', cancel);
     scroller.removeEventListener('touchstart', cancel);
+    scroller.removeEventListener('pointerdown', onPointer);
+    document.removeEventListener('keydown', onKey, true);
+    document.removeEventListener('visibilitychange', onVisibility);
   };
-  scroller.addEventListener('wheel', cancel, { passive: true });
-  scroller.addEventListener('touchstart', cancel, { passive: true });
   const run = () => {
-    if (!live || !el.isConnected) return cancel();
+    const card = target;
     cancel();
-    const card = el.getBoundingClientRect();
-    const prev = el.previousElementSibling?.getBoundingClientRect();
-    const delta = revealDelta(card, visibleSpan(el, scroller), prev ? card.top - prev.top : 0);
+    if (!card?.isConnected || document.hidden) return;
+    const box = card.getBoundingClientRect();
+    const lead = (
+      card.previousElementSibling ?? card.parentElement?.previousElementSibling
+    )?.getBoundingClientRect();
+    const delta = revealDelta(box, visibleSpan(card, scroller), lead ? box.top - lead.top : 0);
     if (Math.abs(delta) < 1) return;
     scroller.scrollBy({ top: delta, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   };
-  const moves = pendingMoves(el, scroller);
-  if (moves.length === 0) run();
-  else void Promise.allSettled(moves.map((a) => a.finished)).then(run);
+  if (moves.length === 0) {
+    run();
+    return cancel;
+  }
+  scroller.addEventListener('wheel', cancel, { passive: true });
+  scroller.addEventListener('touchstart', cancel, { passive: true });
+  scroller.addEventListener('pointerdown', onPointer);
+  document.addEventListener('keydown', onKey, true);
+  document.addEventListener('visibilitychange', onVisibility);
+  void Promise.allSettled(moves.map((a) => a.finished)).then(() => {
+    if (target) run();
+  });
   return cancel;
 }
