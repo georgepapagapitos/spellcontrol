@@ -745,7 +745,8 @@
     flex-direction: column;
     justify-content: flex-end;
     align-items: stretch;
-    padding: 0;
+    /* Dock above the keyboard, like <Sheet> and .modal-backdrop--sheet. */
+    padding: 0 0 var(--keyboard-inset);
   }
 
   .modal-backdrop.add-cards-backdrop > [role='dialog'] {

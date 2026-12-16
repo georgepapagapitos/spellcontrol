@@ -7,6 +7,7 @@ import { useActivity } from '@/lib/social/use-activity';
 import { getPendingCount, hasSyncError, isOnline, onSyncedChange } from '@/lib/sync';
 import { UserAvatar } from '@/components/profile/UserAvatar';
 import { Count } from '@/components/shared/Count';
+import { primeKeyboard } from '@/lib/util/keyboard';
 
 /**
  * True while sync has something a phone user should know about (offline,
@@ -67,7 +68,9 @@ export function MobileTabBar() {
   // this badge already sends you; desktop, which has room, gets a nav link.
   const { count } = useActivity();
   const syncNeedsAttention = useSyncNeedsAttention();
-  const youActive = isYouPath(useLocation().pathname);
+  const { pathname } = useLocation();
+  const youActive = isYouPath(pathname);
+  const isSearchPath = pathname === '/search';
   return (
     <nav className="mobile-tab-bar" aria-label="Primary mobile">
       <NavLink
@@ -164,6 +167,11 @@ export function MobileTabBar() {
       <NavLink
         viewTransition
         to="/search"
+        // Tapping Search means "I want to type". The page mounts after this tap
+        // (a lazy route), too late for iOS to open the keyboard, so open it here.
+        onClick={() => {
+          if (!isSearchPath) primeKeyboard();
+        }}
         className={({ isActive }) =>
           isActive ? 'mobile-tab-bar-search active' : 'mobile-tab-bar-search'
         }

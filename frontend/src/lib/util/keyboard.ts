@@ -4,14 +4,15 @@
  * Replaces the old split between `platform.initKeyboard()` (a `.keyboard-open`
  * class + a blunt scrollIntoView) and the one-off `useVisualViewport` hook
  * (consumed by exactly one component). There is now one writer of keyboard
- * state and two ways to consume it:
+ * state, consumed from CSS: `--keyboard-inset` (px) and the `.keyboard-open`
+ * class on <html>. A fixed bottom sheet docks at `bottom: var(--keyboard-inset)`,
+ * a scroll region sets `scroll-padding-bottom`, and so on. There is no JS hook;
+ * add one the day a component has to compute geometry from the inset.
  *
- *   - **CSS** — `--keyboard-inset` (px) and the `.keyboard-open` class on
- *     <html>. Most surfaces need nothing else: a fixed bottom sheet docks at
- *     `bottom: var(--keyboard-inset)`, a scroll region sets
- *     `scroll-padding-bottom`, etc. This is the common, zero-JS path.
- *   - **JS** — `useKeyboard()` for the rare component that must compute
- *     geometry (e.g. a portaled tray measuring its own max-height).
+ * The inset reads only where the keyboard floats over the layout viewport
+ * (iOS Safari). Chrome for Android follows `interactive-widget=resizes-content`
+ * in index.html and shrinks the layout viewport instead, so the inset stays 0
+ * there and fixed surfaces move up with the resize on their own.
  *
  * Why `visualViewport` is the primitive: the on-screen keyboard floats over
  * the layout viewport, so the inset is the gap a `position: fixed; bottom: 0`
@@ -56,8 +57,16 @@ function recompute(): void {
   let viewportHeight = window.innerHeight;
   if (vv) {
     // The visual viewport spans [offsetTop, offsetTop + height] of the layout
-    // viewport; whatever remains at the bottom is the keyboard.
-    inset = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+    // viewport; whatever remains at the bottom is the keyboard. Only while a
+    // text field has focus and the page isn't pinch-zoomed, though: a zoomed
+    // visual viewport is smaller by the zoom factor, and that gap read as an
+    // open keyboard, lifting every sheet off the bottom edge (STYLE_GUIDE
+    // requires pinch-zoom to work).
+    const active = document.activeElement;
+    const typing = active instanceof HTMLElement && isTextInput(active);
+    if (typing && vv.scale <= 1.01) {
+      inset = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+    }
     viewportHeight = Math.round(vv.height);
   }
   emit({ inset, viewportHeight, isOpen: inset > 0 });
@@ -67,18 +76,31 @@ function scrollFocusedIntoView(): void {
   requestAnimationFrame(() => {
     const el = document.activeElement;
     if (el instanceof HTMLElement && isTextInput(el)) {
-      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      // `nearest`, not `center`: a field already in view (a sticky toolbar's
+      // search, a sheet header) stays where it is instead of jumping.
+      el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
   });
 }
 
-function isTextInput(el: HTMLElement): boolean {
+const NON_TEXT_INPUT_TYPES = new Set([
+  'button',
+  'submit',
+  'reset',
+  'image',
+  'checkbox',
+  'radio',
+  'file',
+  'range',
+  'color',
+  'hidden',
+]);
+
+/** Whether focusing `el` brings up the on-screen keyboard (or a date wheel): a text field. */
+export function isTextInput(el: Element): boolean {
   if (el instanceof HTMLTextAreaElement) return true;
-  if (el instanceof HTMLInputElement) {
-    const skip = new Set(['button', 'submit', 'reset', 'checkbox', 'radio', 'file', 'range']);
-    return !skip.has(el.type);
-  }
-  return el.isContentEditable;
+  if (el instanceof HTMLInputElement) return !NON_TEXT_INPUT_TYPES.has(el.type);
+  return el instanceof HTMLElement && el.isContentEditable;
 }
 
 /**
@@ -95,7 +117,106 @@ export function initKeyboardLayer(): void {
     vv.addEventListener('scroll', recompute);
   }
   window.addEventListener('resize', recompute);
+  // Focus leaving a text field can close the keyboard with no viewport resize
+  // (a hardware keyboard, an already-settled viewport), and the inset must
+  // not outlive the field. focusout fires before activeElement moves, so read
+  // it a task later.
+  document.addEventListener('focusin', recompute);
+  document.addEventListener('focusout', () => window.setTimeout(recompute, 0));
   recompute();
+}
+
+/** Whether an on-screen keyboard is showing now. False for a hardware keyboard,
+ *  and on browsers that resize the layout viewport instead (Chrome for Android). */
+export function virtualKeyboardOpen(): boolean {
+  return state.isOpen;
+}
+
+/**
+ * Close the on-screen keyboard from `field`. Call it only when
+ * `virtualKeyboardOpen()`: a hardware keyboard user (an iPad with a keyboard)
+ * keeps typing where they are. Focus moves to `to` (a named results region; it gets tabindex=-1) so a
+ * screen reader lands on what the keyboard was covering, not on <body>; with
+ * nothing to move to, the field just blurs. A field that already lost focus
+ * is left alone.
+ */
+export function dismissKeyboard(field: HTMLElement, to?: HTMLElement | null): void {
+  if (document.activeElement !== field) return;
+  if (to?.isConnected) {
+    if (!to.hasAttribute('tabindex')) to.setAttribute('tabindex', '-1');
+    to.focus({ preventScroll: true });
+    if (document.activeElement === to) return;
+  }
+  field.blur();
+}
+
+/**
+ * Open the phone keyboard now, for a text field that mounts after this tap.
+ * iOS opens the keyboard only for a focus inside the user's gesture, and a
+ * field on a lazily loaded route mounts after it, so the Search tab focuses
+ * this off-screen input in its own tap. Moving focus from one input to
+ * another keeps the keyboard up, so the page's field takes it over on mount
+ * (`keyboardPrimed()` says it should). The primer exists only while it holds
+ * the keyboard: it leaves the DOM the moment it loses focus (the page claimed
+ * it), when the page calls `releaseKeyboardPrimer()` on mount, or after
+ * PRIMER_MAX_MS if the route never arrives. While held it is a real labelled
+ * text field, so a screen reader announces what the tap opened.
+ */
+let primer: HTMLInputElement | null = null;
+let primerTimer: number | undefined;
+const PRIMER_MAX_MS = 8000;
+
+function dropPrimer(el: HTMLInputElement): void {
+  window.clearTimeout(primerTimer);
+  primerTimer = undefined;
+  if (primer === el) primer = null;
+  el.remove();
+}
+
+export function primeKeyboard(label = 'Search'): void {
+  if (typeof document === 'undefined') return;
+  window.clearTimeout(primerTimer);
+  if (!primer) {
+    const el = document.createElement('input');
+    el.type = 'text';
+    el.tabIndex = -1;
+    el.setAttribute('aria-label', label);
+    for (const [k, v] of [
+      ['autocomplete', 'off'],
+      ['autocorrect', 'off'],
+      ['autocapitalize', 'none'],
+      ['spellcheck', 'false'],
+      ['enterkeyhint', 'search'],
+    ]) {
+      el.setAttribute(k, v);
+    }
+    // 16px so iOS doesn't zoom; on screen (fixed, top) so iOS doesn't scroll to it.
+    el.style.cssText =
+      'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;border:0;padding:0;font-size:16px;pointer-events:none';
+    el.addEventListener('blur', () => dropPrimer(el));
+    document.body.appendChild(el);
+    primer = el;
+  }
+  const el = primer;
+  el.focus({ preventScroll: true });
+  // One timer, reset by every tap: a second tap is never cut short by the first.
+  primerTimer = window.setTimeout(() => {
+    if (document.activeElement === el) el.blur();
+    else dropPrimer(el);
+  }, PRIMER_MAX_MS);
+}
+
+/** Whether `primeKeyboard()` is holding the keyboard for a field about to mount. */
+export function keyboardPrimed(): boolean {
+  return primer !== null && typeof document !== 'undefined' && document.activeElement === primer;
+}
+
+/** The page has mounted: let go of a primer its field didn't claim. */
+export function releaseKeyboardPrimer(): void {
+  const el = primer;
+  if (!el) return;
+  if (document.activeElement === el) el.blur();
+  else dropPrimer(el);
 }
 
 /**

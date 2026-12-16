@@ -4,6 +4,7 @@ import { forgotPassword } from '@/lib/account/auth-api';
 import { userMessage } from '@/lib/util/user-error';
 import { Button } from '@/components/shared/Button';
 import { Surface } from '@/components/shared/Surface';
+import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
 
 /**
  * Request a password-reset email. Always shows the same confirmation
@@ -12,6 +13,7 @@ import { Surface } from '@/components/shared/Surface';
  * enumeration protection), so the UI must never distinguish the two.
  */
 export default function ForgotPasswordPage() {
+  const focusEmail = useFocusOnOpen('type');
   const [email, setEmail] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -62,7 +64,7 @@ export default function ForgotPasswordPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
-                  autoFocus
+                  autoFocus={focusEmail}
                 />
               </label>
 

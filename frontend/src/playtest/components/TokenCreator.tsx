@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Sheet, type SheetHandle } from '@/components/overlays/Sheet';
+import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
 import type { ScryfallCard } from '@/deck-builder/types';
 import {
   resolveTokenOption,
@@ -51,6 +52,9 @@ const SEARCH_DEBOUNCE_MS = 300;
 export function TokenCreator({ deckCards, onCreate, onClose }: Props) {
   const sheetRef = useRef<SheetHandle>(null);
   const [query, setQuery] = useState('');
+  // It opens on the deck's own tokens, the answer nine times out of ten: on a
+  // phone the keyboard would cover them.
+  const focusSearch = useFocusOnOpen('browse');
   // Results carry the term they are FOR, which is what lets "still
   // searching" be derived rather than tracked: if the landed term is not the
   // one in the box, the box is ahead of the network.
@@ -137,7 +141,11 @@ export function TokenCreator({ deckCards, onCreate, onClose }: Props) {
               // the floor this picker never drops below.
               if (e.key === 'Enter' && typed) create({ name: typed });
             }}
-            autoFocus
+            enterKeyHint="done"
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+            autoFocus={focusSearch}
           />
         </>
       }

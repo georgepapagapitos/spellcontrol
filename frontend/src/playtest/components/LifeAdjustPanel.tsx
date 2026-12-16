@@ -8,6 +8,7 @@ import { getSafeViewport } from '@/lib/overlays/popover-placement';
 import { captureOpener, focusInto, restoreFocus } from '@/lib/overlays/overlay-layer';
 import { usePressRepeat } from '@/lib/play/use-press-repeat';
 import { Button } from '@/components/shared/Button';
+import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
 
 /** One commander-damage row in the self panel's list — solo: damage YOU
  *  dealt to that virtual opponent; online: damage taken FROM that seat's
@@ -257,6 +258,7 @@ export function LifeAdjustPanel({
   onAdjustCounter,
   online,
 }: Props) {
+  const focusCounter = useFocusOnOpen('type');
   const [counterText, setCounterText] = useState('');
   const [addingCounter, setAddingCounter] = useState(false);
 
@@ -414,7 +416,7 @@ export function LifeAdjustPanel({
                 placeholder="Counter name"
                 maxLength={MAX_COUNTER_NAME}
                 aria-label="Counter name"
-                autoFocus
+                autoFocus={focusCounter}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') submitCounter();
                 }}

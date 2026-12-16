@@ -1230,6 +1230,7 @@ function LobbyChat({
           placeholder="Message the table"
           maxLength={MAX_CHAT_LEN}
           autoComplete="off"
+          enterKeyHint="send"
         />
         <Button type="submit" disabled={!trimmed} className="lobby-composer-send">
           Send

@@ -43,6 +43,7 @@ import { DECK_NAME_MAX } from '@/lib/deck/deck-name';
 import { userMessage } from '@/lib/util/user-error';
 import { Button, IconButton } from '@/components/shared/Button';
 import '@/styles/deck-builder-deck-extras.css';
+import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
 interface Props {
   onClose: () => void;
   /** Initial / fallback format selection. The user can change it per deck. */
@@ -97,6 +98,7 @@ const PASTE_PLACEHOLDERS: Record<DeckFormat, string> = {
 };
 
 export function ImportDeckDialog({ onClose, format: initialFormat = 'commander' }: Props) {
+  const focusPaste = useFocusOnOpen('type');
   const navigate = useNavigate();
   const decks = useDecksStore((s) => s.decks);
   const buildDeckFromResult = useBuildDeckFromImport();
@@ -792,7 +794,7 @@ export function ImportDeckDialog({ onClose, format: initialFormat = 'commander' 
                   onChange={(e) => setPasteText(e.target.value)}
                   placeholder={PASTE_PLACEHOLDERS[selectedFormat]}
                   disabled={isLoading}
-                  autoFocus
+                  autoFocus={focusPaste}
                 />
                 {/* Fallback for where the Drive picker can't run (an embedded
                     browser / un-keyed build): a decklist in a Google Sheet is

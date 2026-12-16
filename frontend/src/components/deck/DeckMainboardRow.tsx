@@ -62,6 +62,7 @@ import { EmptyState } from '@/components/shared/EmptyState';
 import { SectionHeader } from '@/components/shared/SectionHeader';
 import '@/styles/deck-builder-guided.css';
 import '@/styles/deck-builder-deck-extras.css';
+import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
 
 // ── Category section ──────────────────────────────────────────────────────
 export function CategorySection({
@@ -496,6 +497,7 @@ function DeckCardRow({
    *  the leading slot. Never true at the same time as selectMode. */
   dragEnabled?: boolean;
 }) {
+  const focusQty = useFocusOnOpen('type');
   const roleBadge = showPrefs.roles ? getRoleBadge(row.card) : null;
   const mana = showPrefs.mana ? frontFaceMana(row.card) : undefined;
   // No −/+ stepper on any row: the count is a tap-to-edit button, and the ⋮
@@ -714,9 +716,10 @@ ${row.card.type_line}`}
         {canEditQty && editingQty ? (
           <input
             type="number"
+            inputMode="numeric"
             min={0}
             max={99}
-            autoFocus
+            autoFocus={focusQty}
             defaultValue={row.qty}
             className={`deck-row-qty-input${qtyOwnershipClass(row)}`}
             aria-label={`Quantity of ${row.name} in deck`}

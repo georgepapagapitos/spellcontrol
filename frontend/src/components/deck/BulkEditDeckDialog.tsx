@@ -29,6 +29,7 @@ import './BulkEditDeckDialog.css';
 
 import { userMessage } from '@/lib/util/user-error';
 import { Button, IconButton } from '@/components/shared/Button';
+import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
 interface Props {
   deck: Deck;
   onClose: () => void;
@@ -60,6 +61,7 @@ type Step = 'input' | 'resolving' | 'review';
  * network. Only genuinely new names go through `importDeckText`.
  */
 export function BulkEditDeckDialog({ deck, onClose, mode = 'edit' }: Props) {
+  const focusList = useFocusOnOpen('type');
   const decks = useDecksStore((s) => s.decks);
   const replaceDeck = useDecksStore((s) => s.replaceDeck);
   const resyncDeck = useDecksStore((s) => s.resyncDeck);
@@ -270,7 +272,7 @@ export function BulkEditDeckDialog({ deck, onClose, mode = 'edit' }: Props) {
               value={text}
               onChange={(e) => setText(e.target.value)}
               disabled={isLoading}
-              autoFocus
+              autoFocus={focusList}
               spellCheck={false}
             />
           </>

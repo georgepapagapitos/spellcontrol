@@ -58,7 +58,10 @@
     flex-direction: column;
     justify-content: flex-end;
     align-items: stretch;
-    padding: 0;
+    /* Dock above the on-screen keyboard the way <Sheet> does (0 unless a
+       browser floats it, e.g. iOS Safari), so a footer action or a focused
+       field near the bottom isn't behind it. */
+    padding: 0 0 var(--keyboard-inset);
   }
 
   .modal-backdrop.modal-backdrop--sheet > [role='dialog'] {

@@ -54,6 +54,7 @@ export function RemoveCopiesDialog({ cardName, total, onConfirm, onCancel }: Pro
           </button>
           <input
             type="number"
+            inputMode="numeric"
             className="card-edit-qty-input"
             min={1}
             max={total}

@@ -76,7 +76,10 @@ export function useResultsKeys(opts: UseResultsKeysOptions = {}) {
     }
   };
 
-  return { resultsRef, onActiveChange, onKeyDown };
+  /** For SearchPill's `resultsRegion`: where focus goes when Return closes the phone keyboard. */
+  const resultsRegion = () => resultsRef.current?.region() ?? null;
+
+  return { resultsRef, onActiveChange, onKeyDown, resultsRegion };
 }
 
 /**
@@ -111,4 +114,6 @@ export interface CardSearchResultsHandle {
   moveActive: (delta: 1 | 0 | -1 | 'first' | 'last') => void;
   /** Add the active row's card, same as clicking its "+". */
   addActive: () => void;
+  /** The rendered results list (named "Search results"), or null when none shows. */
+  region: () => HTMLElement | null;
 }

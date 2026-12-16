@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
+import { isTextInput } from '@/lib/util/keyboard';
+import { isCoarsePointer } from './focus-intent';
 import { createOverlayHistoryController } from './overlay-history';
 
 /**
@@ -79,11 +81,27 @@ export function tabStops(root: HTMLElement): HTMLElement[] {
   });
 }
 
-/** Move focus into `panel` if it isn't already there. */
+/**
+ * Move focus into `panel` if it isn't already there. On a fine pointer that's
+ * the first focusable control. On a coarse pointer it's the first control
+ * that isn't a text field, else the panel itself: focusing a field raises the
+ * phone keyboard, and which control came first in the DOM used to decide
+ * whether it covered the surface (the zone viewer opened its search, and the
+ * keyboard hid the cards). A field that should take focus says so with
+ * `autoFocus={useFocusOnOpen('type')}`, which has already focused it by the
+ * time this runs. Either way focus lands inside the overlay, so Tab and a
+ * screen reader start there.
+ */
 export function focusInto(panel: HTMLElement): void {
   if (panel.contains(document.activeElement)) return;
-  const first = getFocusable(panel)[0];
-  (first ?? panel).focus();
+  const focusable = getFocusable(panel);
+  const first = isCoarsePointer() ? focusable.find((el) => !isTextInput(el)) : focusable[0];
+  if (first) {
+    first.focus();
+    return;
+  }
+  if (!panel.hasAttribute('tabindex')) panel.setAttribute('tabindex', '-1');
+  panel.focus();
 }
 
 /**

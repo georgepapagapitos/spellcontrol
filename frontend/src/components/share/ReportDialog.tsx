@@ -6,6 +6,7 @@ import './ReportDialog.css';
 
 import { userMessage } from '@/lib/util/user-error';
 import { Button } from '@/components/shared/Button';
+import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
 const REASON_MAX = 500;
 
 interface Props {
@@ -21,6 +22,7 @@ interface Props {
  * resolves the current owner itself; this only ever sends kind/targetId/reason.
  */
 export function ReportDialog({ kind, targetId, onClose }: Props) {
+  const focusReason = useFocusOnOpen('type');
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -75,7 +77,7 @@ export function ReportDialog({ kind, targetId, onClose }: Props) {
           disabled={submitting}
           aria-describedby={counterId}
           placeholder="What's wrong with this?"
-          autoFocus
+          autoFocus={focusReason}
         />
         <span id={counterId} className="report-dialog-counter">
           {reason.length}/{REASON_MAX}

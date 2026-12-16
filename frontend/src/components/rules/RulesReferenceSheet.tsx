@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useLockBodyScroll } from '@/lib/overlays/use-lock-body-scroll';
 import { useSheetExit } from '@/lib/overlays/use-sheet-exit';
+import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
 import { RulesReference, RulesReferenceFoot, useRulesBundle } from './RulesReference';
 import { type RulesReferenceTab } from '@/store/rules-reference';
 import { useRulesReferenceStore, type RulesReferenceTarget } from '@/store/rules-reference';
@@ -34,12 +35,8 @@ function RulesReferenceBody({
   const [query, setQuery] = useState(target?.query ?? '');
   const labelId = useId();
 
-  // Don't autofocus the search on touch — it raises the soft keyboard the
-  // instant the sheet opens and squashes the layout. Desktop (fine pointer +
-  // hover, per the project's touch gate) still gets focus-on-open for typing.
-  const autoFocusSearch =
-    typeof window !== 'undefined' &&
-    window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  // A reference you open to read: on a phone the keyboard would squash it.
+  const autoFocusSearch = useFocusOnOpen('browse');
 
   useLockBodyScroll();
   const { isClosing, beginClose, onAnimationEnd } = useSheetExit(onClose, 'modal-panel-out');

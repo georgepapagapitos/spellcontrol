@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { Button } from './Button';
 import './InlineRename.css';
+import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
 
 export interface InlineRenameProps {
   /** The committed value: shown at rest, and what the input is pre-filled + selected with on open. */
@@ -75,6 +76,7 @@ export function InlineRename({
   onEditingChange,
   children,
 }: InlineRenameProps) {
+  const focusField = useFocusOnOpen('type');
   const [editingState, setEditingState] = useState(false);
   const editing = editingProp ?? editingState;
   const setEditing = onEditingChange ?? setEditingState;
@@ -157,7 +159,7 @@ export function InlineRename({
       </label>
       <input
         id={inputId}
-        autoFocus
+        autoFocus={focusField}
         type="text"
         className={['inline-rename-input', inputClassName].filter(Boolean).join(' ')}
         value={draft}

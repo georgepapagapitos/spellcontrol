@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { BattlefieldCard, PlaytestCard } from '@/lib/playtest';
 import { displayPT, printedBase } from '../lib/power-toughness';
+import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
 
 interface Props {
   card: PlaytestCard;
@@ -33,6 +34,9 @@ export function CardPtBadges({ card, bf, onAdjustPT }: Props) {
   const [editing, setEditing] = useState<Side | null>(null);
   const [draft, setDraft] = useState('');
   const inputRef = useRef<HTMLInputElement | null>(null);
+  // The edit box mounts in the tap on the badge; autoFocus focuses it inside
+  // that tap (select() alone doesn't focus in WebKit, and commit-on-blur never fired).
+  const focusField = useFocusOnOpen('type');
 
   const faceDown = bf?.faceDown ?? false;
   const pt = faceDown ? null : displayPT(card, bf);
@@ -85,6 +89,7 @@ export function CardPtBadges({ card, bf, onAdjustPT }: Props) {
       return (
         <input
           ref={inputRef}
+          autoFocus={focusField}
           className="playtest-card-pt__input"
           type="text"
           inputMode="numeric"

@@ -229,7 +229,7 @@ export function ListDetailView({
   // Filter state — the card-attribute subset that's meaningful for unowned
   // cards. Mirrors the collection filter dialog's controlled props.
   const [search, setSearch] = useState('');
-  const { resultsRef, onActiveChange, onKeyDown: resultsKeyDown } = useResultsKeys();
+  const { resultsRef, onActiveChange, onKeyDown: resultsKeyDown, resultsRegion } = useResultsKeys();
   const [supertypeExpr, setSupertypeExpr] = useState<ChipExpression>(EMPTY_EXPR);
   const [typesExpr, setTypesExpr] = useState<ChipExpression>(EMPTY_EXPR);
   const [subtypeExpr, setSubtypeExpr] = useState<ChipExpression>(EMPTY_EXPR);
@@ -654,6 +654,7 @@ export function ListDetailView({
           // panel is actually open — otherwise this box just filters the
           // owned-row table above, which has no arrow-key nav of its own.
           inputProps={scryfallOpen ? { onKeyDown: resultsKeyDown } : undefined}
+          resultsRegion={scryfallOpen ? resultsRegion : undefined}
           trailing={
             <CollectionFiltersDialog
               supertypeExpr={supertypeExpr}

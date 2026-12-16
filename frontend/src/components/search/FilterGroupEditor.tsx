@@ -38,6 +38,7 @@ import {
   type ValueStripValue,
 } from '@/components/filter-kit';
 import { ChipsChoice } from './ChipsChoice';
+import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
 
 const RARITIES: Rarity[] = ['common', 'uncommon', 'rare', 'mythic', 'special', 'bonus'];
 
@@ -268,6 +269,7 @@ function FilterGroupCard({
 }) {
   const cardRef = useRef<HTMLFieldSetElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
+  const focusName = useFocusOnOpen('type');
   // Renaming is an explicit act from the ⋯ menu. The group used to open with
   // an always-editable name field, which made every rule look like a form to
   // fill in before it could do anything.
@@ -293,6 +295,8 @@ function FilterGroupCard({
   useEffect(() => {
     if (renaming) {
       nameBeforeRenameRef.current = group.name ?? '';
+      // The field's autoFocus has focused it inside the Rename tap, so the
+      // phone keyboard is up; select() alone doesn't focus in WebKit.
       nameRef.current?.select();
     }
     // Captured once, at the moment renaming opens — not on every keystroke.
@@ -314,6 +318,7 @@ function FilterGroupCard({
         {renaming ? (
           <input
             ref={nameRef}
+            autoFocus={focusName}
             className="filter-group-name"
             value={group.name ?? ''}
             onChange={(e) => onSetName(e.target.value)}
@@ -457,9 +462,11 @@ function FilterGroupFields({
   }
   useEffect(() => {
     if (revealSetsSignal === 0) return;
+    // Focus now, in the effect of the tap's own render (iOS opens the keyboard
+    // only inside the gesture, never from a frame later); scroll a frame later.
+    setsRowRef.current?.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true });
     const raf = requestAnimationFrame(() => {
       setsRowRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      setsRowRef.current?.querySelector<HTMLInputElement>('input')?.focus();
     });
     return () => cancelAnimationFrame(raf);
   }, [revealSetsSignal]);
@@ -482,6 +489,7 @@ function FilterGroupFields({
         <ChipExpressionBuilder
           value={filter.typeChips ?? EMPTY_EXPR}
           onChange={(next) => patch({ typeChips: next })}
+          ariaLabel="Type line"
           suggestions={typeSuggestions}
           defaultJoiner="OR"
           placeholder="creature, angel, legendary"
@@ -530,6 +538,7 @@ function FilterGroupFields({
           onChange={(next) => patch({ colors: next })}
           defaultJoiner="OR"
           placeholder="Add color…"
+          ariaLabel="Color group"
         />
       </RuleRow>
 
@@ -578,6 +587,7 @@ function FilterGroupFields({
           value={filter.nameContains || ''}
           onChange={(e) => patch({ nameContains: e.target.value })}
           placeholder="dragon, sword"
+          aria-label="Name contains"
         />
       </RuleRow>
 
@@ -599,6 +609,7 @@ function FilterGroupFields({
           value={filter.manaCost || ''}
           onChange={(e) => patch({ manaCost: e.target.value })}
           placeholder="{2}{G}{W}"
+          aria-label="Mana cost"
         />
       </RuleRow>
 
@@ -703,6 +714,7 @@ function FilterGroupFields({
           </label>
           <input
             type="number"
+            inputMode="numeric"
             aria-label="Number of most popular EDH cards"
             value={filter.edhrecRankMax ?? ''}
             min={1}

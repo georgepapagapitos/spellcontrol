@@ -7,13 +7,22 @@
    never zooms back out, so it reads as a janky keyboard interaction. The body
    token (--text-base ≈ 15.2px) is just under that line, so every field must
    be pinned to exactly 16px on mobile. The `:not()` list keeps non-typing
-   controls (checkbox/radio/range/file/color) out of it; textarea is included
-   so the paste areas don't zoom either. */
-@media (max-width: 1023px) {
-  :where(select, textarea),
-  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not(
-      [type='color']
-    ) {
+   controls (checkbox/radio/range/file/color) out of it.
+   Any touch device too, not only narrow ones: an iPad is 1024px and up and
+   zooms the same way. `:is()` takes its heaviest argument's weight (0,5,1) for
+   every match, so no component class rule undercuts it: textareas used to sit
+   in a zero-weight `:where()` that every `.paste-textarea { font-size:
+   var(--text-sm) }` beat (E1162). No `!important`: it cost boot CSS, and the
+   guard test bans a sub-16px `!important` font-size instead. Guarded by
+   styles/keyboard-guards.test.ts. */
+@media (max-width: 1023px), (pointer: coarse) {
+  :is(
+    select,
+    textarea,
+    input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not(
+        [type='color']
+      )
+  ) {
     font-size: var(--text-input);
   }
 }

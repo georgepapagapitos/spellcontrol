@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { SearchPill } from '@/components/search/SearchPill';
 import { Button } from '@/components/shared/Button';
 import type { DailyNames } from '@/lib/daily/names';
+import { preventFocusSteal } from '@/lib/util/keyboard';
 
 interface Props {
   names: DailyNames | null;
@@ -115,7 +116,13 @@ export function GuessInput({ names, guessed, disabled, onGuess }: Props) {
             onKeyDown,
           }}
         />
-        <Button variant="primary" onClick={() => void submit(text)} disabled={off || busy}>
+        {/* The press keeps focus on the field, so the keyboard stays up for the next guess. */}
+        <Button
+          variant="primary"
+          onMouseDown={preventFocusSteal}
+          onClick={() => void submit(text)}
+          disabled={off || busy}
+        >
           Guess
         </Button>
       </div>

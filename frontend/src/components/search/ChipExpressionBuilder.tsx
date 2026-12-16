@@ -25,6 +25,9 @@ interface CommonProps {
    */
   defaultJoiner?: Joiner;
   placeholder?: string;
+  /** The add field's accessible name, usually the row's label. A placeholder
+   *  is not a label (STYLE_GUIDE § Interactive semantics); it's the fallback. */
+  ariaLabel?: string;
   /**
    * Display-only mode — render chips + joiners but no input/dropdown.
    * Used when a composite parent (e.g. TypeLineExpressionBuilder) owns
@@ -80,7 +83,15 @@ type Props = FreetextProps | EnumProps;
  * fields) and — when migration lands — the binder rule editor.
  */
 export function ChipExpressionBuilder(props: Props) {
-  const { value, onChange, defaultJoiner = 'OR', placeholder, hideInput, lockJoiner } = props;
+  const {
+    value,
+    onChange,
+    defaultJoiner = 'OR',
+    placeholder,
+    ariaLabel,
+    hideInput,
+    lockJoiner,
+  } = props;
   const isEnum = 'options' in props && props.options !== undefined;
   const chips = value.chips;
   const joiners = value.joiners;
@@ -184,6 +195,7 @@ export function ChipExpressionBuilder(props: Props) {
             takenValues={new Set(chips.map((c) => c.value.toLowerCase()))}
             onAdd={appendChip}
             placeholder={placeholder}
+            ariaLabel={ariaLabel}
           />
         ) : (
           <FreetextAdd
@@ -197,6 +209,7 @@ export function ChipExpressionBuilder(props: Props) {
               removeChip(chips.length - 1);
             }}
             placeholder={placeholder}
+            ariaLabel={ariaLabel}
           />
         )}
       </div>
@@ -222,12 +235,14 @@ function FreetextAdd({
   onAdd,
   onBackspaceEmpty,
   placeholder,
+  ariaLabel,
 }: {
   suggestions: string[];
   takenValues: Set<string>;
   onAdd: (v: string) => void;
   onBackspaceEmpty: () => void;
   placeholder?: string;
+  ariaLabel?: string;
 }) {
   const [draft, setDraft] = useState('');
   const [activeIdx, setActiveIdx] = useState(-1);
@@ -285,7 +300,10 @@ function FreetextAdd({
           setTimeout(() => commit(), 120);
         }}
         placeholder={placeholder}
+        aria-label={ariaLabel ?? placeholder}
         autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
         role="combobox"
         aria-autocomplete="list"
         aria-expanded={open}
@@ -321,11 +339,13 @@ function EnumAdd({
   takenValues,
   onAdd,
   placeholder,
+  ariaLabel,
 }: {
   options: { value: string; label: string }[];
   takenValues: Set<string>;
   onAdd: (v: string) => void;
   placeholder?: string;
+  ariaLabel?: string;
 }) {
   const available = options.filter((o) => !takenValues.has(o.value.toLowerCase()));
   return (
@@ -334,7 +354,7 @@ function EnumAdd({
       options={available}
       onChange={(v) => onAdd(v)}
       placeholder={available.length === 0 ? 'all added' : (placeholder ?? 'add…')}
-      ariaLabel={placeholder ?? 'add'}
+      ariaLabel={ariaLabel ?? placeholder ?? 'add'}
       disabled={available.length === 0}
       // Long closed vocabularies (oracle tags, layouts) get a searchable
       // dropdown; short lists (rarity, format, border…) stay a plain pick list.

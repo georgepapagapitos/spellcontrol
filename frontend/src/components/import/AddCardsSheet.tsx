@@ -20,6 +20,7 @@ import { Tabs } from '@/components/overlays/Tabs';
 import { userMessage } from '@/lib/util/user-error';
 import { Button, IconButton } from '@/components/shared/Button';
 import type { ScryfallCard } from '@/deck-builder/types';
+import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
 
 /** Density tier boundary (STYLE_GUIDE § Layout system): desktop >=1024px gets
  *  the two-pane Search workbench; phone/tablet keep the single-column sheet. */
@@ -70,6 +71,7 @@ interface Props {
  * collection".
  */
 export function AddCardsSheet({ onClose, initialTab = 'search', initialQuery }: Props) {
+  const focusSearch = useFocusOnOpen('type');
   const canScan = useCanScan();
   // If the requested initial tab isn't available on this device, fall back
   // to search rather than rendering an empty body.
@@ -311,7 +313,7 @@ export function AddCardsSheet({ onClose, initialTab = 'search', initialQuery }: 
                 Below that, unchanged: one column, the disclosure stays. */}
             <div className="add-cards-search-workbench">
               <AddCardSearchPanel
-                autoFocus={activeTab === 'search'}
+                autoFocus={focusSearch && activeTab === 'search'}
                 initialQuery={initialQuery}
                 onEscape={onClose}
                 addToList

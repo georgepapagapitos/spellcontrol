@@ -967,6 +967,7 @@ function GameChangerOptions({
             className="option-card-input"
             aria-label="Custom count"
             type="number"
+            inputMode="numeric"
             min={1}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
@@ -1232,6 +1233,7 @@ function PresetEditableNumber({
         <input
           ref={inputRef}
           type="number"
+          inputMode="decimal"
           min={0}
           step="0.01"
           className="preset-pill preset-pill-input"

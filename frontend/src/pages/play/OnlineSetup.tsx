@@ -213,6 +213,7 @@ export function OnlineSetup({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   maxLength={40}
+                  autoComplete="off"
                   aria-label="Your name"
                   placeholder={defaultName}
                 />
@@ -269,6 +270,9 @@ export function OnlineSetup({
                 maxLength={4}
                 inputMode="text"
                 autoCapitalize="characters"
+                autoComplete="off"
+                autoCorrect="off"
+                enterKeyHint="go"
                 spellCheck={false}
               />
             </label>
@@ -288,6 +292,7 @@ export function OnlineSetup({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   maxLength={40}
+                  autoComplete="off"
                   aria-label="Your name"
                   placeholder={defaultName}
                 />

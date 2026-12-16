@@ -214,6 +214,7 @@ function ProductQuantityField({
         <input
           id={inputId}
           type="number"
+          inputMode="numeric"
           className="card-edit-qty-input product-qty-input"
           min={1}
           max={MAX_PRODUCT_QUANTITY}

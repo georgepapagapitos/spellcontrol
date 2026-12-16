@@ -38,6 +38,7 @@ import { scryfallToEnrichedCard } from '@/lib/cards/scryfall-to-enriched';
 import { bindersUseTags, useCardsWithTags } from '@/lib/cards/card-tags';
 import { rekeyedId, type ScannedEntry } from '@/lib/scanner/use-scan-queue';
 import { PROXY_HINT } from '@/lib/util/shared-copy';
+import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
 
 /** Every scanner sheet sits over the full-screen camera, which is above the
  *  modal tier: `--over-sheet` lifts the backdrop past it. A bottom sheet on a
@@ -565,6 +566,9 @@ function AddByName({
   onAddCard: (card: ScryfallCard) => void;
   onDone: () => void;
 }) {
+  // The person tapped Add by name in order to type. The field mounts in that
+  // tap's render, so the phone keyboard opens with it.
+  const focusSearch = useFocusOnOpen('type');
   const [query, setQuery] = useState('');
   // Printing ids added while the search is open: flips the row's + to a ✓ so
   // the tap registers without the results reshuffling.
@@ -584,14 +588,8 @@ function AddByName({
           value={query}
           onChange={setQuery}
           ariaLabel="Search all cards to add one"
-          inputProps={{
-            autoFocus: true,
-            inputMode: 'search',
-            enterKeyHint: 'search',
-            autoCapitalize: 'none',
-            autoCorrect: 'off',
-            spellCheck: false,
-          }}
+          autoFocus={focusSearch}
+          inputProps={{ inputMode: 'search' }}
         />
       </div>
       <div className="modal-body scanner-sheet-body">

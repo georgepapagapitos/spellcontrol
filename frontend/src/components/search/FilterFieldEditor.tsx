@@ -108,6 +108,7 @@ export function NumberRangeInput({
     <div className="rule-range-row">
       <input
         type="number"
+        inputMode="decimal"
         aria-label="Minimum"
         value={min ?? ''}
         step={step}
@@ -121,6 +122,7 @@ export function NumberRangeInput({
       <span className="rule-field-note">to</span>
       <input
         type="number"
+        inputMode="decimal"
         aria-label="Maximum"
         value={max ?? ''}
         step={step}
@@ -353,6 +355,7 @@ function ScryfallQueryRow({
           type="text"
           value={draft}
           placeholder="is:shockland"
+          aria-label="Scryfall query"
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && canRun) {
@@ -425,6 +428,7 @@ export function FilterFieldEditor({
       {showOracleText && inGroup('oracleChips') && (
         <Row label="Oracle text" fieldId="oracleChips">
           <ChipExpressionBuilder
+            ariaLabel="Oracle text"
             value={value.oracleChips ?? EMPTY_EXPR}
             onChange={(next) => onPatch({ oracleChips: next })}
             suggestions={oracleSuggestions}
@@ -451,6 +455,7 @@ export function FilterFieldEditor({
         >
           <ChipExpressionBuilder
             options={tagOptions}
+            ariaLabel="Oracle tags"
             value={value.oracleTagChips ?? EMPTY_EXPR}
             onChange={(next) => onPatch({ oracleTagChips: next })}
             defaultJoiner="OR"
@@ -591,6 +596,7 @@ export function FilterFieldEditor({
               <ChipExpressionBuilder
                 value={value.subtypeChips ?? EMPTY_EXPR}
                 onChange={(next) => onPatch({ subtypeChips: next })}
+                ariaLabel="Subtype"
                 suggestions={subtypeSuggestions}
                 defaultJoiner="OR"
                 placeholder="angel, equipment"

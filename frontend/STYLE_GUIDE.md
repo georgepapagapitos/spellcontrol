@@ -1784,9 +1784,45 @@ e.currentTarget) close(); }}`. A full-screen viewer whose backdrop is covered by
 - **Labels label a control.** `<label>` sits on a real input via `htmlFor`,
   or becomes a `<span id>` the custom control points at with
   `aria-labelledby`. A label wrapping an icon-only control carries its text
-  as `.sr-only`.
+  as `.sr-only`. A placeholder is not a label: a field with no visible
+  `<label>` takes `aria-label` (SearchPill's `ariaLabel`, ChipExpressionBuilder's
+  `ariaLabel`).
+- **Focus on open (E1162).** A surface focuses its text field on open only
+  when typing is the reason it was opened, because on a phone that focus
+  raises the keyboard over everything else. Decide it with
+  `autoFocus={useFocusOnOpen(intent)}` (`lib/overlays/focus-intent.ts`), never
+  a hand-written media query:
+  - `'type'` focuses on every pointer: naming something new, a rename, a
+    picker that is useless until you type (add a card from Scryfall or your
+    whole collection, the scanner's Add by name, the phone's Search tab), a
+    paste or writing sheet (import, bulk edit, report, primer).
+  - `'browse'` focuses on a fine, hovering pointer only (`(hover: hover) and (pointer: fine)`): a surface you open to read or
+    tap that happens to have a search box (the zone viewer, the token creator,
+    the avatar picker, the rules reference, Suggestions in the add-cards panel,
+    filter sheets).
+  - A surface that states nothing gets `focusInto`'s default: on a coarse
+    pointer, the first control that isn't a text field, else the panel. So a
+    field never takes focus by DOM-order accident, and a keyboard or screen
+    reader still starts inside the overlay.
+    Focus that should raise the keyboard runs inside the tap: `autoFocus` on a
+    field that mounts in that tap's render, never a `focus()` from
+    `requestAnimationFrame`, a timeout or after an `await` (iOS ignores those),
+    and never `select()` alone (it doesn't focus in WebKit). A field that mounts
+    later, on a lazy route, primes the keyboard in the tap (`primeKeyboard()`).
+    `src/test/focus-on-open.test.ts` fails on an `autoFocus` text field that
+    skips the helper.
+- **Phone keyboard defaults.** SearchPill sets a Search key and turns off
+  autocorrect, autocapitalize and spellcheck (card names are proper nouns),
+  and Return closes an on-screen keyboard unless the host claimed Enter. Never
+  a hardware one (an iPad with a keyboard keeps typing), and focus moves to
+  the named results region (`resultsRegion`), not to `<body>`, so a screen
+  reader lands on the results. A count field is `type="number" inputMode="numeric"`, a price
+  `inputMode="decimal"` (`type="number"` alone opens iOS's full keyboard).
+  Every input, select and textarea renders at 16px or more on a narrow screen
+  or a coarse pointer, or iOS zooms the page on focus
+  (`styles/responsive-nav.css`, guarded by `styles/keyboard-guards.test.ts`).
 - **Deliberate exceptions, in the config:** `no-autofocus` is off (sheets and
-  dialogs focus their first field on open; `lib/overlays/overlay-layer.ts` restores
+  dialogs focus on open by the rule above; `lib/overlays/overlay-layer.ts` restores
   focus on close), and `role="list"` on `ul`/`ol` is allowed (Safari/VoiceOver
   drops list semantics from `list-style: none` lists; the explicit role
   restores them).

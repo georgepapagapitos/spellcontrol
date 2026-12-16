@@ -10,6 +10,7 @@ import { RULES_GLOSSARY_URL } from '@/lib/cards/rules-glossary';
 const h = vi.hoisted(() => ({
   moveActive: vi.fn(),
   addActive: vi.fn(),
+  region: () => null,
   onActiveChange: undefined as ((card: unknown) => void) | undefined,
 }));
 

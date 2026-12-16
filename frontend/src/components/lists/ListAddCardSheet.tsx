@@ -8,6 +8,7 @@ import { scryfallToEnrichedCard } from '@/lib/cards/scryfall-to-enriched';
 import { useResultsKeys } from '@/lib/search/use-results-keys';
 import { Sheet } from '@/components/overlays/Sheet';
 import { Button } from '@/components/shared/Button';
+import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
 
 interface Props {
   list: ListDef;
@@ -22,9 +23,10 @@ interface Props {
  * list entry instead of a collection card.
  */
 export function ListAddCardSheet({ list, initialQuery = '', onClose }: Props) {
+  const focusSearch = useFocusOnOpen('type');
   const addListEntry = useCollectionStore((s) => s.addListEntry);
   const [query, setQuery] = useState(initialQuery);
-  const { resultsRef, onActiveChange, onKeyDown: resultsKeyDown } = useResultsKeys();
+  const { resultsRef, onActiveChange, onKeyDown: resultsKeyDown, resultsRegion } = useResultsKeys();
 
   const addToList = (card: ScryfallCard, finish?: Finish) =>
     addListEntry(list.id, scryfallToEnrichedCard(card, finish ?? 'nonfoil'), 1);
@@ -41,8 +43,9 @@ export function ListAddCardSheet({ list, initialQuery = '', onClose }: Props) {
           onChange={setQuery}
           placeholder="Search Scryfall to add a card…"
           ariaLabel="Search Scryfall to add a card"
-          autoFocus
+          autoFocus={focusSearch}
           inputProps={{ onKeyDown: resultsKeyDown }}
+          resultsRegion={resultsRegion}
         />
       }
       footer={(close) => <Button onClick={close}>Done</Button>}

@@ -150,6 +150,7 @@ export const CardSearchResults = forwardRef<CardSearchResultsHandle, Props>(
     const { message: moveAnnouncement, announce: announceMove } = useLiveAnnouncer();
     const { schedule: scheduleSettle, cancel: cancelSettle } = useSettleTimer();
     const listRef = useRef<HTMLUListElement>(null);
+    const gridRef = useRef<HTMLUListElement>(null);
     const [openPrintingsId, setOpenPrintingsId] = useState<string | null>(null);
     const [visible, setVisible] = useState(pageSize ?? Infinity);
     const [previewIndex, setPreviewIndex] = useState<number | null>(null);
@@ -391,6 +392,7 @@ export const CardSearchResults = forwardRef<CardSearchResultsHandle, Props>(
           const card = results[Math.min(activeIndex, results.length - 1)];
           if (card) void quickAdd(card);
         },
+        region: () => listRef.current ?? gridRef.current,
       }),
       // quickAdd closes over onAdd/onAdded/binderId, all stable-ish props;
       // re-created per render is cheap and keeps the handle always current.
@@ -456,7 +458,7 @@ export const CardSearchResults = forwardRef<CardSearchResultsHandle, Props>(
       <>
         {moveLive}
         {view === 'grid' ? (
-          <ul className="inline-card-search-grid" aria-label="Search results">
+          <ul ref={gridRef} className="inline-card-search-grid" aria-label="Search results">
             {shown.map((c, idx) => {
               const owned = ownedCounts.get(c.name) ?? 0;
               const added = addedCounts[c.id] ?? 0;

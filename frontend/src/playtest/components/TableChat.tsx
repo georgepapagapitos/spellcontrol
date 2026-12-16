@@ -58,6 +58,7 @@ export function TableChat({ idPrefix }: Props) {
         id={fieldId}
         className="table-chat__input"
         type="text"
+        enterKeyHint="send"
         // Enter submits via the form; the board's own single-key shortcuts
         // (draw, untap, shuffle) are bound at the document level, so typing
         // "u" in here must not untap anybody. Keystrokes are stopped from

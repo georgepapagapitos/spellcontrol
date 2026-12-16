@@ -90,6 +90,7 @@ export function BrewManabaseStep({ onAccept }: BrewManabaseStepProps): JSX.Eleme
         <input
           id="brew-land-count"
           type="number"
+          inputMode="numeric"
           min={30}
           max={50}
           value={landCountText}

@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from 'react';
 import { Modal } from './Modal';
 import { Button } from '@/components/shared/Button';
+import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
 
 interface Props {
   title: string;
@@ -34,6 +35,7 @@ export function NameInputDialog({
   onSubmit,
   onCancel,
 }: Props) {
+  const focusName = useFocusOnOpen('type');
   const [value, setValue] = useState(initialValue);
   const titleId = useId();
   const inputId = useId();
@@ -61,7 +63,7 @@ export function NameInputDialog({
           value={value}
           placeholder={placeholder}
           onChange={(e) => setValue(e.target.value)}
-          autoFocus
+          autoFocus={focusName}
         />
         {children}
         <div className="choice-dialog-actions">

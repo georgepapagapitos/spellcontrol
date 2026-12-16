@@ -16,6 +16,7 @@ import {
   type CommandGroupResult,
 } from '@/lib/search/commands';
 import './CommandPalette.css';
+import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
 
 interface Props {
   onClose: () => void;
@@ -41,6 +42,7 @@ interface Props {
  * layering), so several results can be previewed without retyping the query.
  */
 export function CommandPalette({ onClose }: Props): JSX.Element {
+  const focusSearch = useFocusOnOpen('type');
   const navigate = useNavigate();
   const location = useLocation();
   const decks = useDecksStore((s) => s.decks);
@@ -153,7 +155,7 @@ export function CommandPalette({ onClose }: Props): JSX.Element {
       <div className="cmdk-input-row">
         <Search width={16} height={16} strokeWidth={2} aria-hidden />
         <input
-          autoFocus
+          autoFocus={focusSearch}
           type="text"
           className="cmdk-input"
           placeholder="Search pages, decks, cards…"
