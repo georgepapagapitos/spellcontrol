@@ -122,7 +122,7 @@
      the viewport — the modal is width-capped (--wide below), so a viewport
      media query would fire at the wrong widths on a narrow desktop window
      (feedback_container_query_not_viewport_in_capped_panels). */
-  container-type: inline-size;
+  container: binder-editor / inline-size;
 }
 
 /* The rules editor widens for the preview column (E493) — only while step
@@ -146,7 +146,7 @@
   gap: var(--space-5);
 }
 
-@container (min-width: 860px) {
+@container binder-editor (min-width: 860px) {
   .binder-editor-columns {
     grid-template-columns: minmax(0, 1fr) 20rem;
   }
@@ -459,7 +459,7 @@
 
 /* ── Start: what goes in it ─────────────────────────────────────────────── */
 .binder-start {
-  container-type: inline-size;
+  container: binder-start / inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -512,7 +512,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-@container (min-width: 44rem) {
+@container binder-start (min-width: 44rem) {
   .binder-start-tiles[data-count='4'] {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -593,7 +593,7 @@
 }
 
 /* A narrow dialog: the action drops under the text; the shelf stays. */
-@container (max-width: 34rem) {
+@container binder-start (max-width: 34rem) {
   .binder-start-tile--shelf {
     flex-wrap: wrap;
     gap: var(--space-3);
@@ -769,7 +769,7 @@
   outline-offset: 2px;
 }
 
-@container (max-width: 34rem) {
+@container binder-start (max-width: 34rem) {
   .binder-start-tiles,
   .binder-start-tiles[data-count] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -794,7 +794,7 @@
    is the thing that goes: the name, order and counts still answer "what is
    this and what will it look like", and the full sentence is one tap away in
    the rules editor after picking. */
-@container (max-width: 26rem) {
+@container binder-start (max-width: 26rem) {
   .binder-start-tiles,
   .binder-start-tiles[data-count] {
     grid-template-columns: 1fr;

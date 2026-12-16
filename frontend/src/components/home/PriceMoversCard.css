@@ -6,7 +6,7 @@
    into a name at one end and a number at the other. */
 
 .home-movers-card .home-card-body {
-  container-type: inline-size;
+  container: price-movers / inline-size;
 }
 
 /* Each mover is a button that opens the card preview, like a card anywhere
@@ -84,7 +84,7 @@
 }
 
 /* Wide card: each mover is its own card, the move printed under it. */
-@container (min-width: 32rem) {
+@container price-movers (min-width: 32rem) {
   .home-movers-list {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));

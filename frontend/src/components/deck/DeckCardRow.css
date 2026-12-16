@@ -193,6 +193,27 @@
   gap: var(--space-1-5);
 }
 
+/* The row reads name first: the name and its mana cost own the first line,
+   and the badges follow as one group. Beside the name where they fit; on a
+   phone the group always takes the next line, so badges line up row to row
+   instead of one ("Owned") dropping alone under a long name. Inside the group
+   a badge wraps whole, never mid-label. */
+.deck-card-row-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+}
+
+.deck-card-row-badges:empty {
+  display: none;
+}
+
+@media (max-width: 599px) {
+  .deck-card-row-badges {
+    flex-basis: 100%;
+  }
+}
+
 /* The cut a Cuts-lane swap leads with: its own line above the card coming in. */
 .deck-card-row-cut {
   flex-basis: 100%;

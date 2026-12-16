@@ -1,6 +1,122 @@
-/* HubTabsNav's own rules. The strip itself is boot CSS (responsive-nav.css,
-   it shares .site-nav-link with the header); what only the strip uses lives
-   here, loaded with the hub pages' lazy chunks rather than at boot. */
+/* HubTabsNav's own rules, loaded with the hub pages' lazy chunks rather than
+   at boot. The tabs themselves are `.site-nav-link` (responsive-nav.css,
+   shared with the header); everything only the strip uses lives here. */
+
+/* ── Collection hub tab strip ──────────────────────────────────────────────
+   Reuses .site-nav-link / .site-nav-count for the tab items; only the strip
+   wrapper is bespoke. Unlike .site-nav-links this stays visible on mobile
+   (it is the in-page section nav, not the header's primary nav). */
+/* Cards / Binders / Lists switcher — sticks to the top of the scroll region
+   so it never scrolls out of reach. On the Cards page the search row pins
+   flush beneath it (see `.collection-toolbar-row`), forming one 2-row
+   sticky toolbar; on Binders/Lists it pins on its own. Full-bleed to the
+   content edges, matching the search row. */
+.collection-hub-tabs {
+  display: flex;
+  /* stretch (not center): the pills fill the ≥44px sticky strip
+     (--hub-tabs-sticky-h) for a full-height tap target — each
+     .site-nav-link keeps its own inline-flex/align-items:center, so the
+     label stays vertically centered inside the taller box. */
+  align-items: stretch;
+  gap: var(--space-1);
+  position: sticky;
+  top: 0;
+  /* Sticky section-nav chrome → --z-popover, below the fixed app frame
+     (.site-header is --z-panel) and any hero-opened menu (--z-menu), above
+     scrolling content. See STYLE_GUIDE "Z-index / layering". */
+  z-index: var(--z-popover);
+  height: var(--hub-tabs-sticky-h);
+  margin: 0 calc(var(--page-gutter, var(--space-4)) * -1) var(--space-4);
+  padding: 0 var(--page-gutter, var(--space-4));
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  /* Scrollable on narrow screens so all tabs remain reachable. `overflow-y`
+     must be stated: with only one axis set to a non-`visible` value the other
+     computes to `auto` too, which made this an unintended 2-axis scroller —
+     and the active tab's `margin-bottom: -1px` gave it a 1px block-axis
+     scroll range that touch/momentum engines can rubber-band against. */
+  overflow-x: auto;
+  overflow-y: hidden;
+  /* A swipe settles on a tab boundary just past the edge fade, so the only
+     tab ever cut is the trailing one under its fade, which reads as "more
+     this way"; one cut at the leading edge read as clipped text (2026-12
+     text audit #14). HubTabsNav scrolls to a boundary too. */
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: var(--page-gutter, var(--space-4));
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  /* Fade both ends so a tab that runs past the edge reads as "there's more
+     this way" instead of as a broken, hard-clipped layout — the scrollbar is
+     hidden above, so without this the strip gives no scroll affordance at all.
+     Sized to the gutter, so when every tab fits (the 3-tab Decks hub) the fade
+     falls on empty padding and nothing visibly changes. */
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 var(--page-gutter, var(--space-4)),
+    #000 calc(100% - var(--page-gutter, var(--space-4))),
+    transparent 100%
+  );
+}
+
+.collection-hub-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.collection-hub-tabs .site-nav-link {
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+}
+
+/* The hub is the SECOND nav tier, so its current tab steps down from the
+   header's cover dye to the underline tier: primary-text label + a 2px accent
+   rule riding the strip's bottom border. Two accent-dyed tabs stacked gave the
+   parent (COLLECTION) and its child (LISTS) identical weight — no hierarchy —
+   and hung a filled block off each of two hairlines ~12px apart, which read as
+   a staircase. Their near-alignment was coincidence, not structure: the offset
+   moves with whichever pair of tabs is current, so this is fixed by tier, not
+   by nudging positions.
+   The rule is an INSET shadow, not a border/underline box: the tab already
+   overlaps the strip's 1px border via `margin-bottom: -1px` above, and a real
+   border would change its box and reflow the strip. Deliberately no hover
+   lift — this tab is the page you are already on; the resting tabs keep the
+   shared --surface-raised hover, which is what makes them read as the
+   clickable ones. */
+.collection-hub-tabs .site-nav-link.active {
+  background: none;
+  color: var(--text-primary);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+/* Phone/tablet density: the strip already ends in a hairline border, which
+   does the separating a 16px gap was doing. Half of it is enough under the
+   border and buys a line of the page back on the viewports that need it. */
+@media (max-width: 1023px) {
+  .collection-hub-tabs {
+    margin-bottom: var(--space-2);
+  }
+}
+
+/* Under a PageHeader (T135: title → meta → actions → tabs) the pair owns its
+   spacing, so every hub reads the same: 8px from the header to the strip, and
+   the strip's usual clearance to the content. The hosts differ (some are flex
+   columns with a gap, some are plain blocks), so a host with a gap declares it
+   as --host-gap and the strip's margins subtract it rather than stacking on
+   it. Measured before this: header → tabs ran 6 to 30px across the hubs. */
+.page-header:has(+ .collection-hub-tabs) {
+  margin-bottom: 0;
+}
+
+.page-header + .collection-hub-tabs {
+  margin-top: calc(var(--space-2) - var(--host-gap, 0px));
+  margin-bottom: calc(var(--space-4) - var(--host-gap, 0px));
+}
+
+@media (max-width: 1023px) {
+  .page-header + .collection-hub-tabs {
+    margin-bottom: calc(var(--space-2) - var(--host-gap, 0px));
+  }
+}
 
 /* A tab with something running on it (HubTab.live: Play's Local and Online
    with a game in progress). A superscript status badge, not trailing

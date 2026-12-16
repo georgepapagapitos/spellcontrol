@@ -1,11 +1,13 @@
-import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { cleanup, render } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { ScryfallCard } from '@/deck-builder/types';
 import type { CastabilityRow } from '@/lib/deck-analysis/castability';
 import { chanceProblem } from '@/lib/deck-analysis/chance-cards';
 import fixture from '@/lib/mana-sim/__fixtures__/chance-cards.fixture.json';
 import { jodah, brago } from '@/lib/mana-sim/__fixtures__/decks';
-import { problemSegmentsFor, ProblemSegments } from './add-problem-segments';
+import { problemSegmentsFor } from './add-problem-segments';
+import { SeparatedList } from '@/components/shared/SeparatedList';
 import type { AddProblems } from './use-add-castability';
 
 const row = {
@@ -19,11 +21,12 @@ const row = {
 } as CastabilityRow;
 
 const none: AddProblems = { cast: new Map(), chance: new Map() };
+// Read the rendered text from the DOM, never by stripping tags from markup.
 const text = (problems: AddProblems, name: string) =>
-  renderToStaticMarkup(<ProblemSegments segments={problemSegmentsFor(name, problems)} />).replace(
-    /<[^>]+>/g,
-    ''
-  );
+  render(<SeparatedList>{problemSegmentsFor(name, problems)}</SeparatedList>).container
+    .textContent ?? '';
+
+afterEach(cleanup);
 
 describe('problemSegmentsFor', () => {
   it('is empty for a card with nothing wrong, so its row stays quiet', () => {
@@ -32,7 +35,7 @@ describe('problemSegmentsFor', () => {
 
   it('reads a castability miss', () => {
     expect(text({ ...none, cast: new Map([['Glorybringer', row]]) }, 'Glorybringer')).toBe(
-      ' · ▾ Short on red in 14%'
+      '▾ Short on red in 14%'
     );
   });
 
@@ -46,13 +49,13 @@ describe('problemSegmentsFor', () => {
     );
     const problem = chanceProblem(agent, [...manaCreatures, ...manaCreatures])!;
     const line = text({ ...none, chance: new Map([[agent.name, problem]]) }, agent.name);
-    expect(line).toMatch(/^ · ▾ Cascades into a mana creature \d+%$/);
+    expect(line).toMatch(/^▾ Cascades into a mana creature \d+%$/);
   });
 
   it('lists both kinds, castability first', () => {
     const chance = new Map([['X', { label: 'a land', p: 0.4, text: 'Finds a land 40%' }]]);
     expect(text({ cast: new Map([['X', row]]), chance }, 'X')).toBe(
-      ' · ▾ Short on red in 14% · ▾ Finds a land 40%'
+      '▾ Short on red in 14%\u00A0·\u00A0▾ Finds a land 40%'
     );
   });
 });

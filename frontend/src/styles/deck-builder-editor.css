@@ -263,6 +263,19 @@
   }
 }
 
+/* 200% text on a phone (STYLE_GUIDE § Responsive): beside the thumbnail the
+   title had ~150px, so "Korvold" broke mid-word. It takes the row under the
+   thumbnail, at the page title's large-text size. */
+@container page (max-width: 17em) {
+  .deck-editor-hero-text > h1 {
+    flex-basis: 100%;
+  }
+
+  .deck-editor-hero .deck-editor-name.binder-hero-name {
+    font-size: max(var(--text-xl), min(var(--text-2xl), 13vw));
+  }
+}
+
 /* Inline hero editor: opened by clicking the deck title. Holds the
    name field and the deck color picker together so color editing no
    longer needs its own toolbar button / overflow entry. The compound

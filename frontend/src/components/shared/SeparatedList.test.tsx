@@ -48,6 +48,25 @@ describe('SeparatedList', () => {
     expect(list.querySelector('.sep-list-dot')?.getAttribute('aria-hidden')).toBe('true');
   });
 
+  it('truncate marks the single-line form; plain drops the list roles', () => {
+    const { container } = render(
+      <h2>
+        <SeparatedList truncate plain>
+          {"Who's in"}
+          {'Friday night'}
+        </SeparatedList>
+      </h2>
+    );
+    const list = container.querySelector('.sep-list')!;
+    expect(list.className).toBe('sep-list is-truncate');
+    expect(list.getAttribute('role')).toBeNull();
+    expect(items(container.querySelector('h2')!).map((li) => li.getAttribute('role'))).toEqual([
+      null,
+      null,
+    ]);
+    expect(text(container.querySelector('h2')!)).toBe("Who's in · Friday night");
+  });
+
   it('drops empty facts and flattens fragments, so callers never count dots', () => {
     const cond = false;
     const { container } = render(
@@ -125,8 +144,22 @@ describe('SeparatedList.css', () => {
       expect(rule(sel)).toMatch(/max-width:\s*100%/);
       expect(rule(sel)).toMatch(/overflow-wrap:\s*break-word/);
     }
-    expect(css).not.toMatch(/nowrap/);
+    // Only the single-line form (`truncate`) keeps to one line.
+    const nowrap = [...css.matchAll(/([^{}]*)\{([^{}]*)\}/g)]
+      .filter((m) => /nowrap/.test(m[2]))
+      .map((m) => m[1].trim());
+    expect(nowrap).toEqual(['.sep-list.is-truncate']);
     expect(rule('.sep-list')).not.toMatch(/display:\s*(inline-)?flex/);
+  });
+
+  // A host that cuts its text with an ellipsis can't cut a block list: the
+  // facts were hard-clipped mid-letter on the Play home's live game row.
+  it('the single-line form draws its own ellipsis inside the facts', () => {
+    const one = rule('.sep-list.is-truncate');
+    expect(one).toMatch(/overflow:\s*hidden/);
+    expect(one).toMatch(/text-overflow:\s*ellipsis/);
+    expect(one).toMatch(/clip-path:\s*none/);
+    expect(rule('.sep-list.is-truncate > .sep-list-item')).toMatch(/display:\s*inline;/);
   });
 
   it("clips the dot that opens a wrapped line, and lines every line's text up", () => {

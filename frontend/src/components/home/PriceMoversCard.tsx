@@ -17,6 +17,7 @@ import {
   type MoverRecord,
 } from '@/lib/collection/value-history';
 import { HomeCard } from './HomeCard';
+import { SeparatedList } from '@/components/shared/SeparatedList';
 
 // Loaded on the first tap: Home never pays for the preview until it is used.
 const CardPreview = lazy(() =>
@@ -198,10 +199,12 @@ export function PriceMoversCard() {
                 <span className="text-stack home-movers-info">
                   <span className="home-movers-name">{m.name}</span>
                   <span className="home-movers-price">
-                    {formatMoney(m.after)}
-                    {/* Ranked by total impact, so name the copies that make a
-                      small per-copy move rank high. */}
-                    {m.copies > 1 && ` · ×${m.copies}`}
+                    <SeparatedList plain>
+                      <span>{formatMoney(m.after)}</span>
+                      {/* Ranked by total impact, so name the copies that make a
+                        small per-copy move rank high. */}
+                      {m.copies > 1 && <span>×{m.copies}</span>}
+                    </SeparatedList>
                   </span>
                 </span>
                 <span className={`home-movers-delta home-movers-delta--${up ? 'up' : 'down'}`}>

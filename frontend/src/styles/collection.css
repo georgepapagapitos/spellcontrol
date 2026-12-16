@@ -2476,7 +2476,7 @@ i.ss.set-symbol--mythic {
    queried by its own @container, so a rule on `.collection-table` itself
    would never fire and the rows would keep twelve tracks for ten cells. */
 .collection-table {
-  container-type: inline-size;
+  container: collection-table / inline-size;
   /* One track per column of the `CardTableCol` vocabulary. `cardTableTemplate`
      composes --collection-table-cols from only the columns a surface asked
      for, so the tiers below can drop a column by zeroing its track without
@@ -2740,7 +2740,7 @@ i.ss.set-symbol--mythic {
    CHILDREN, not the container: an element can't be queried by its own
    @container, so a rule on `.collection-table` itself would never fire and
    the rows would keep tracks for cells that are no longer there. */
-@container (max-width: 1099px) {
+@container collection-table (max-width: 1099px) {
   .collection-table > * {
     --ct-w-binder: 0px;
     --ct-w-page: 0px;
@@ -2752,7 +2752,7 @@ i.ss.set-symbol--mythic {
   }
 }
 
-@container (max-width: 899px) {
+@container collection-table (max-width: 899px) {
   .collection-table > * {
     --ct-w-lang: 0px;
     --ct-w-notes: 0px;
@@ -2766,7 +2766,7 @@ i.ss.set-symbol--mythic {
 
 @media (max-width: 1023px) {
   .collection-grid {
-    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(110px, 100%), 1fr));
     gap: var(--space-2);
   }
 

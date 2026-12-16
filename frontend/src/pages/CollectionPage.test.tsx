@@ -166,7 +166,7 @@ describe('CollectionPage – hero total while pricing', () => {
     useCollectionStore.setState({ cards: priced(1234, 1) });
     renderPage('/collection');
     expect(screen.getByRole('group', { name: 'Collection totals' }).textContent).toMatch(
-      /^1,234 cards · Worth /
+      /^1,234 cards\u00A0·\u00A0Worth /
     );
   });
 

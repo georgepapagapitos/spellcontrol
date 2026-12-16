@@ -31,7 +31,7 @@
 .plan-shelf-rows {
   /* The row lays itself out against the list's width, not the viewport's:
      the dialog is capped on desktop and full width as a phone sheet. */
-  container-type: inline-size;
+  container: plan-shelf / inline-size;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -142,7 +142,7 @@
 /* A narrow list (the phone sheet): the name and its order stack in the text
    column, the count sits over its pages, and everything else stays on the
    row's one line, so the row stays at the tier height. */
-@container (max-width: 34rem) {
+@container plan-shelf (max-width: 34rem) {
   .plan-shelf-row-text {
     display: flex;
     flex-direction: column;

@@ -1,4 +1,5 @@
 import { EmptyState } from '../shared/EmptyState';
+import { SeparatedList } from '../shared/SeparatedList';
 import {
   useCallback,
   useEffect,
@@ -306,7 +307,6 @@ function NightCard({
   const when = formatSlot(night.startsAt);
   const going = night.rsvps.filter((r) => r.status === 'going').length;
   const maybe = night.rsvps.filter((r) => r.status === 'maybe').length;
-  const tally = [`${going} going`, maybe > 0 ? `${maybe} maybe` : null].filter(Boolean).join(' · ');
 
   // Host payoff, by venue. At the table: seed the local setup with the going
   // roster + this night's format, then jump to Play → Local to review and
@@ -450,13 +450,19 @@ function NightCard({
         )}
       </div>
       <p className="game-night-card-when">
-        {polling ? `Date up for vote · ${night.options.length} times proposed` : when}
+        {polling ? (
+          <SeparatedList>
+            <span>Date up for vote</span>
+            <span>{night.options.length} times proposed</span>
+          </SeparatedList>
+        ) : (
+          when
+        )}
       </p>
       <p className="game-night-card-meta">
-        {night.isHost ? 'Hosted by you' : `Hosted by ${night.hostUsername}`}
-        {night.location && (
-          <>
-            {' · '}
+        <SeparatedList>
+          <span>{night.isHost ? 'Hosted by you' : `Hosted by ${night.hostUsername}`}</span>
+          {night.location && (
             <a
               className="game-night-map-link"
               href={mapsSearchUrl(night.location)}
@@ -466,8 +472,8 @@ function NightCard({
             >
               {night.location}
             </a>
-          </>
-        )}
+          )}
+        </SeparatedList>
       </p>
       {night.notes && <p className="game-night-card-notes">{night.notes}</p>}
       {!polling && (
@@ -478,16 +484,16 @@ function NightCard({
           aria-haspopup="dialog"
           aria-label={`See who's in for ${night.title}`}
         >
-          <span>
-            {tally}
+          <SeparatedList plain>
+            <span>{going} going</span>
+            {maybe > 0 && <span>{maybe} maybe</span>}
             {night.isHost && night.awaiting.length > 0 && (
               <span className="game-night-card-awaiting">
-                {' '}
-                · waiting on {night.awaiting.join(', ')}
+                waiting on {night.awaiting.join(', ')}
               </span>
             )}
-            {" · see who's in"}
-          </span>
+            <span>see who's in</span>
+          </SeparatedList>
           <ChevronRight
             width={16}
             height={16}
@@ -764,7 +770,10 @@ function AttendeeSheet({ night, onClose }: { night: GameNight; onClose: () => vo
     <Modal onClose={onClose} labelledBy={titleId}>
       <div className="game-night-dialog">
         <h2 id={titleId} className="game-night-dialog-title">
-          Who's in · {night.title}
+          <SeparatedList plain>
+            <span>Who's in</span>
+            <span>{night.title}</span>
+          </SeparatedList>
         </h2>
         {friendsFetch.status !== 'ready' && (
           <p className="game-night-dialog-hint">

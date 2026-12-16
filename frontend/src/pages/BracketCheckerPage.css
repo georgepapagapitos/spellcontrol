@@ -2,7 +2,7 @@
    E1090). One stylesheet, loaded by the page's lazy chunk. */
 
 .bracket-check {
-  container: bracket-check / inline-size;
+  container: bracket-check stats-box / inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
@@ -114,7 +114,7 @@
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr));
   gap: var(--space-1) var(--space-3);
   font-size: var(--text-sm);
 }

@@ -353,7 +353,7 @@ function DeckLibraryTile({
         <ColorIdentityBar colors={colors} />
         <div className="decks-index-card-body">
           <div className="decks-index-card-name">
-            <span>{deck.name}</span>
+            <span title={deck.name}>{deck.name}</span>
           </div>
           <div className="decks-index-card-meta">
             {colors.length > 0 && (

@@ -1575,7 +1575,7 @@ button.playtest-card-pt__value--editable {
   margin: 0;
   padding: var(--space-4);
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(7.5rem, 100%), 1fr));
   gap: var(--space-3);
 }
 
@@ -1584,7 +1584,7 @@ button.playtest-card-pt__value--editable {
     /* The tile shrank to one action row (see .playtest-zone-card__actions
        below), so columns can grow — fewer, bigger tiles read better than
        the old 7.5rem grid meant for a much taller card. */
-    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(9rem, 100%), 1fr));
   }
 }
 
@@ -1838,7 +1838,7 @@ button.playtest-card-pt__value--editable {
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(7.5rem, 100%), 1fr));
   gap: var(--space-3);
 }
 

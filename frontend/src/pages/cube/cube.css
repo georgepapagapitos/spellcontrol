@@ -381,7 +381,7 @@
    — every color pair still reports its count, just at a narrower width. */
 .cube-coverage-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(3.4rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(3.4rem, 100%), 1fr));
   gap: var(--space-2);
 }
 .cube-coverage-cell {
@@ -1249,7 +1249,7 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  container-type: inline-size;
+  container: cube-subs / inline-size;
 }
 .cube-sub-row {
   display: grid;
@@ -1265,7 +1265,7 @@
 /* Below ~36rem of row width (the "was 600px viewport" container tier), two
    full card names plus a substitution reason no longer fit side by side —
    stack original / arrow / substitute so neither name has to truncate. */
-@container (max-width: 36rem) {
+@container cube-subs (max-width: 36rem) {
   .cube-sub-row {
     grid-template-columns: 1fr;
     row-gap: var(--space-1);

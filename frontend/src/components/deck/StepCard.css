@@ -29,6 +29,9 @@
 }
 
 .deck-step-title {
+  /* Shrinks past its longest word, so 200% text on a phone wraps the title
+     instead of running it off the screen. */
+  min-width: 0;
   margin: 0;
   font-size: var(--text-lg);
   font-weight: 600;
@@ -61,4 +64,12 @@
 .deck-step-hint {
   margin-inline-start: auto;
   font-size: var(--text-sm);
+}
+
+/* 200% text on a phone (STYLE_GUIDE § Responsive): "commander" alone is wider
+   than the room beside the step number, so the title takes the next line. */
+@container page (max-width: 17em) {
+  .deck-step-head {
+    flex-wrap: wrap;
+  }
 }

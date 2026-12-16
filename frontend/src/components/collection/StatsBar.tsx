@@ -18,6 +18,7 @@ import { MeterBar, StackedBar } from '@/components/shared/MeterBar';
 import { ValueTrend } from './ValueTrend';
 import { IconButton, Button } from '@/components/shared/Button';
 import { Surface } from '@/components/shared/Surface';
+import { SeparatedList } from '@/components/shared/SeparatedList';
 import { SelectMenu } from '@/components/overlays/SelectMenu';
 import { SegmentedControl } from '@/components/shared/form';
 import { EmptyState } from '@/components/shared/EmptyState';
@@ -254,16 +255,17 @@ function SharedCopiesSheet({ rows, onClose }: { rows: SharedCopyRow[]; onClose: 
         {rows.map((row) => (
           <li key={row.cardName} className="card-picker-row">
             <span className="card-picker-name">{row.cardName}</span>
-            <span className="card-picker-meta">
-              {row.wantedBy.map((w, i) => (
-                <span key={`${w.kind}-${w.id}`}>
-                  {i > 0 && ', '}
-                  {w.kind === 'deck' ? <Link to={`/decks/${w.id}`}>{w.name}</Link> : w.name}
-                </span>
-              ))}
-              {' · you own '}
-              {row.owned}
-            </span>
+            <SeparatedList className="card-picker-meta">
+              <span>
+                {row.wantedBy.map((w, i) => (
+                  <span key={`${w.kind}-${w.id}`}>
+                    {i > 0 && ', '}
+                    {w.kind === 'deck' ? <Link to={`/decks/${w.id}`}>{w.name}</Link> : w.name}
+                  </span>
+                ))}
+              </span>
+              <span>you own {row.owned}</span>
+            </SeparatedList>
           </li>
         ))}
       </ul>
@@ -293,10 +295,10 @@ function CloseToDoneSheet({ rows, onClose }: { rows: CloseToDoneRow[]; onClose: 
             <Link to={`/decks/${row.deckId}`} className="card-picker-name">
               {row.deckName}
             </Link>
-            <span className="card-picker-meta">
-              Missing {row.missingNames.length}
-              {row.costToFinish > 0 ? ` · ${formatMoneyTally(row.costToFinish)}` : ''}
-            </span>
+            <SeparatedList className="card-picker-meta">
+              <span>Missing {row.missingNames.length}</span>
+              {row.costToFinish > 0 && <span>{formatMoneyTally(row.costToFinish)}</span>}
+            </SeparatedList>
           </li>
         ))}
       </ul>
@@ -384,7 +386,7 @@ function BreakdownRow({
               the label so a long name truncates this first, never the name. */}
           {row.pages !== undefined && (
             <span className="breakdown-row-meta">
-              {' · '}
+              {'\u00A0·\u00A0'}
               {row.pages.toLocaleString()} {row.pages === 1 ? 'page' : 'pages'}
             </span>
           )}

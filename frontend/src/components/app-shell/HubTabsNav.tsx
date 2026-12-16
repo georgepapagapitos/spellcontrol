@@ -72,8 +72,20 @@ export function HubTabsNav({ ariaLabel, tabs }: { ariaLabel: string; tabs: HubTa
     const pad = 16;
     const pastRight = elBox.right - navBox.right;
     const pastLeft = navBox.left - elBox.left;
-    if (pastRight > 0) nav.scrollLeft += pastRight + pad;
-    else if (pastLeft > 0) nav.scrollLeft -= pastLeft + pad;
+    if (pastRight > 0) {
+      // Land on a tab boundary: the first tab that, placed at the edge fade,
+      // still leaves the active one whole. Scrolling by the bare overshoot
+      // left the strip's first visible tab cut mid-word ("INDERS") at the
+      // left edge, which reads as clipped text, not "more this way".
+      const need = nav.scrollLeft + pastRight + pad;
+      const startOf = (l: Element) =>
+        l.getBoundingClientRect().left - navBox.left + nav.scrollLeft - pad;
+      const starts = [...nav.querySelectorAll<HTMLElement>('.site-nav-link')].map(startOf);
+      // Never past the active tab's own start: a tab wider than the strip (a
+      // long label at 200% text) can't show whole, so it shows its start
+      // rather than scrolling clean off the left edge.
+      nav.scrollLeft = Math.min(starts.find((s) => s >= need - 1) ?? need, startOf(el));
+    } else if (pastLeft > 0) nav.scrollLeft -= pastLeft + pad;
   }, [layoutKey]);
 
   return (

@@ -253,7 +253,7 @@
    Container-gated off the CoachFeed's own width (.coach-feed is the query
    container), not the viewport — the feed can be narrow on a wide screen
    (E61). 36rem ≈ the old 600px viewport tier minus page gutters. ── */
-@container (max-width: 36rem) {
+@container coach-feed (max-width: 36rem) {
   .next-best-move-row {
     flex-wrap: wrap;
   }

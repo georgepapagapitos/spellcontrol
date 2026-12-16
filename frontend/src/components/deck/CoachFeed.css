@@ -11,7 +11,7 @@
   /* Query container for the feed's own width — the NextBestMove row layout
      adapts to the feed's box (@container in NextBestMove.css), not the
      viewport, so a narrow feed stacks its CTA wherever it happens to render. */
-  container-type: inline-size;
+  container: coach-feed / inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -240,7 +240,7 @@
 /* A narrow feed gives the body the row's full width and puts the actions on
    their own line at the right: beside a 140px pair of buttons the name, its
    chips and the played-in line each broke onto two lines. */
-@container (max-width: 30rem) {
+@container coach-feed (max-width: 30rem) {
   .coach-feed-rows > li > .deck-card-row {
     flex-wrap: wrap;
     row-gap: var(--space-2);
@@ -266,7 +266,7 @@
   --coach-art-col: 7rem;
 }
 
-@container (min-width: 48rem) {
+@container coach-feed (min-width: 48rem) {
   .coach-feed-rows-head,
   .coach-feed-rows > li > .deck-card-row {
     display: grid;

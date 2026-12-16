@@ -17,6 +17,7 @@ import { formatMoney } from '@/lib/collection/format-money';
 import { useAllocations } from '@/lib/collection/allocations';
 import { PriceOverrideBadge } from '@/components/shared/PriceOverrideBadge';
 import { ArtBadge } from '@/components/shared/ArtBadge';
+import { SeparatedList } from '@/components/shared/SeparatedList';
 
 interface Props {
   card: EnrichedCard | null;
@@ -281,13 +282,18 @@ export function CardSlot({ card, showImage }: Props) {
           >
             <div className="tooltip-name">{card.name}</div>
             <div className="tooltip-meta">
-              <span className={`tooltip-rarity rarity-${(card.rarity || '').toLowerCase()}`}>
-                {card.rarity}
-              </span>
-              {card.foil && <span className="tooltip-foil">Foil</span>}
-              {' · '}
-              {formatMoney(card.purchasePrice)}
-              <PriceOverrideBadge card={card} />
+              <SeparatedList>
+                <span>
+                  <span className={`tooltip-rarity rarity-${(card.rarity || '').toLowerCase()}`}>
+                    {card.rarity}
+                  </span>
+                  {card.foil && <span className="tooltip-foil">Foil</span>}
+                </span>
+                <span>
+                  {formatMoney(card.purchasePrice)}
+                  <PriceOverrideBadge card={card} />
+                </span>
+              </SeparatedList>
             </div>
             {(card.setName || card.setCode) && (
               <div className="tooltip-set">

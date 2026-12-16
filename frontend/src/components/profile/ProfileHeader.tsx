@@ -3,6 +3,7 @@ import { Handshake, Users } from 'lucide-react';
 import { UserAvatar } from './UserAvatar';
 import { Button } from '../shared/Button';
 import { Chip } from '../shared/Chip';
+import { SeparatedList } from '../shared/SeparatedList';
 import { FollowButton } from '../social/FollowButton';
 import { formatCount } from '@/lib/util/format-count';
 import { formatSocialCount } from '@/lib/social/social-proof';
@@ -111,15 +112,19 @@ function ResumeTrade({ friendId, name }: { friendId: string; name: string }) {
   if (n === 0) return null;
   return (
     <p className="public-profile-resume">
-      You have a draft trade with {name} · {n} {plural(n, 'card', 'cards')}
-      {' · '}
-      <Button
-        variant="link"
-        to={`/friends/${encodeURIComponent(friendId)}?tab=collection&review=1`}
-        className="public-profile-resume-link"
-      >
-        Resume
-      </Button>
+      <SeparatedList>
+        <span>You have a draft trade with {name}</span>
+        <span>
+          {n} {plural(n, 'card', 'cards')}
+        </span>
+        <Button
+          variant="link"
+          to={`/friends/${encodeURIComponent(friendId)}?tab=collection&review=1`}
+          className="public-profile-resume-link"
+        >
+          Resume
+        </Button>
+      </SeparatedList>
     </p>
   );
 }
@@ -163,35 +168,38 @@ export function ProfileHeader({ profile, heading, handle, joined, onReport }: Pr
             // edit. Its line says what it is and opens the full shelf, which
             // has the search and filters this page doesn't.
             <p className="public-profile-joined">
-              Official account{' · '}
-              <Button
-                variant="link"
-                to="/decks/discover?source=precons"
-                className="public-profile-report-btn"
-              >
-                Browse all {profile.deckCount} precons
-              </Button>
+              <SeparatedList>
+                <span>Official account</span>
+                <Button
+                  variant="link"
+                  to="/decks/discover?source=precons"
+                  className="public-profile-report-btn"
+                >
+                  Browse all {profile.deckCount} precons
+                </Button>
+              </SeparatedList>
             </p>
           ) : (
             <p className="public-profile-joined">
-              Joined {joined}
-              {' · '}
-              {profile.isOwner ? (
-                // Your own profile: the way back to the editor on /you replaces
-                // Report (nobody reports themselves).
-                <Button variant="link" to="/you/profile" className="public-profile-report-btn">
-                  Edit profile
-                </Button>
-              ) : (
-                <Button
-                  variant="link"
-                  aria-label="Report this profile"
-                  onClick={onReport}
-                  className="public-profile-report-btn"
-                >
-                  Report
-                </Button>
-              )}
+              <SeparatedList>
+                <span>Joined {joined}</span>
+                {profile.isOwner ? (
+                  // Your own profile: the way back to the editor on /you replaces
+                  // Report (nobody reports themselves).
+                  <Button variant="link" to="/you/profile" className="public-profile-report-btn">
+                    Edit profile
+                  </Button>
+                ) : (
+                  <Button
+                    variant="link"
+                    aria-label="Report this profile"
+                    onClick={onReport}
+                    className="public-profile-report-btn"
+                  >
+                    Report
+                  </Button>
+                )}
+              </SeparatedList>
             </p>
           )}
           {canFollow && (

@@ -126,6 +126,45 @@ describe('HubTabsNav', () => {
       expect(active.getBoundingClientRect().right).toBeLessThanOrEqual(360);
     });
 
+    it('lands on a tab boundary, so no tab is cut at the left edge', () => {
+      const { container, rerender } = render(
+        <MemoryRouter>
+          <HubTabsNav ariaLabel="Sections" tabs={TABS(0)} />
+        </MemoryRouter>
+      );
+      const nav = stubStripGeometry(container);
+      rerender(
+        <MemoryRouter>
+          <HubTabsNav ariaLabel="Sections" tabs={TABS(4)} />
+        </MemoryRouter>
+      );
+      // The first whole tab starts at the inner edge of the 16px fade, as the
+      // CSS snap (scroll-padding 16px) places it; only the fade covers the
+      // tab before it. The bare overshoot left a tab cut at 0..120.
+      const lefts = [...container.querySelectorAll('a')].map((a) => a.getBoundingClientRect().left);
+      expect(lefts.find((l) => l >= 0)).toBe(16);
+      expect(nav.scrollLeft).toBe(344);
+    });
+
+    it('shows the start of an active tab wider than the strip', () => {
+      // At 200% text a tab can outgrow the strip. Landing on the next
+      // boundary put the active tab's whole box off the left edge.
+      const { container, rerender } = render(
+        <MemoryRouter>
+          <HubTabsNav ariaLabel="Sections" tabs={TABS(0)} />
+        </MemoryRouter>
+      );
+      const nav = stubStripGeometry(container, { tabWidth: 400 });
+      rerender(
+        <MemoryRouter>
+          <HubTabsNav ariaLabel="Sections" tabs={TABS(1)} />
+        </MemoryRouter>
+      );
+      const active = screen.getByRole('link', { name: 'Binders' });
+      expect(active.getBoundingClientRect().left).toBe(16);
+      expect(nav.scrollLeft).toBe(384);
+    });
+
     it('leaves an already-visible active tab alone', () => {
       const { container, rerender } = render(
         <MemoryRouter>

@@ -40,6 +40,7 @@
      (STYLE_GUIDE "Shape language" — section titles); type comes from the
      overline plate (base-layout.css), painted by SectionHeader's
      data-heading="overline". */
+  min-width: 0;
   margin: 0;
   display: flex;
   align-items: center;

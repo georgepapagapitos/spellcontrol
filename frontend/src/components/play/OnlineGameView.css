@@ -95,7 +95,7 @@
   display: grid;
   /* Wraps to a grid from the 320px floor up — every opponent stays
      simultaneously visible, never scrolled or collapsed into a menu. */
-  grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(7rem, 100%), 1fr));
   gap: var(--space-2);
   margin: 0;
   padding: 0;
@@ -829,7 +829,7 @@
 
 @media (max-width: 599px) {
   .ogv-opponents {
-    grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(6rem, 100%), 1fr));
   }
 
   .ogv-life--primary .ogv-life-num {

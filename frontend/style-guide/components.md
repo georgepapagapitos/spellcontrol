@@ -635,6 +635,14 @@ everywhere. Catalog specimen: `Filter kit`.
 - **Targets and width.** Every control has a 44px target on a coarse pointer
   and wraps rather than scrolls, so a section holds at 320px and in a narrow
   popover.
+- **The mode controls are one shape (2026-12-15).** The color mode (Any /
+  Exactly / Within) and the cost mode (At least these / Exactly these colored)
+  sit in the same sheet, so they render alike: below 600px both span the row
+  with equal segments (`SegmentedControl fill="phone"`), above it both keep
+  their own width under their pips, as in a popover where a full-width track
+  would stretch three words across 30rem. Before this the color one filled at
+  every width and the cost one never did. Guard:
+  `components/filter-kit/segmented-siblings.test.tsx`.
 - **Binder rule rows edit their value with the kit.** The row structure stays (a
   rule reads like the filter it came from); only the value control changes:
   color identity is `ManaColorPicker` with Any / Exactly / Within, mana value is
@@ -1573,8 +1581,10 @@ tooltip; reuse this so they behave identically everywhere.
   and is positioned `fixed` from the trigger's rect, clamped to the viewport
   (flips above when there's no room below). This is non-negotiable: an in-flow
   `position: absolute`/`fixed` tooltip gets **clipped by `overflow: hidden`**
-  ancestors (tables) and **trapped by `container-type`** containing blocks (the
-  deck bento), so it must escape to `<body>`. Use `--z-tooltip`.
+  ancestors (tables) in every engine, and **trapped by `container-type`**
+  containing blocks (the deck bento) in Chrome before 129 and Safari before
+  18.4, which still gave a container layout containment. It must escape to
+  `<body>`. Use `--z-tooltip`.
 - **Reveal model** (mirrors the hover-peek capability story): mouse **hover**
   opens / mouse-leave closes (a click never _pins_ it open); keyboard **focus**
   opens / blur closes; on touch a **tap** focuses the trigger → opens, tapping

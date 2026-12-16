@@ -36,6 +36,25 @@
   text-align: center;
 }
 
+/* The single-line form (`truncate`): one line, cut with an ellipsis. The
+   facts go inline so the ellipsis can fall inside a fact rather than drop a
+   whole one, and with no wrapped line there is no dot strip to clip. */
+.sep-list.is-truncate {
+  margin-inline-start: 0;
+  clip-path: none;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.sep-list.is-truncate > .sep-list-item {
+  display: inline;
+}
+
+.sep-list.is-truncate > .sep-list-item:first-child {
+  padding-inline-start: 0;
+}
+
 /* KeepTogether: a label that moves to the next line whole when it fits
    there, and wraps inside itself only when it is wider than the line. */
 .keep-together {

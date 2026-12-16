@@ -109,12 +109,16 @@ export function SegmentedControl<T extends string | number | boolean>({
   options: Option<T>[];
   onChange: (next: T) => void;
   /** Span the container, options sharing it equally. For a row of short
-   *  tokens (condition grades) whose full set must stay in view on a phone. */
-  fill?: boolean;
+   *  tokens (condition grades) whose full set must stay in view on a phone.
+   *  `'phone'` fills only below 600px: a mode control on a row of its own
+   *  (the filter kit's color and cost modes) spans the sheet on a phone and
+   *  keeps its own width in a desktop popover. */
+  fill?: boolean | 'phone';
 }) {
   const name = useId();
+  const fillClass = fill === 'phone' ? ' segmented--fill-phone' : fill ? ' segmented--fill' : '';
   return (
-    <fieldset className={`segmented${fill ? ' segmented--fill' : ''}`} aria-label={ariaLabel}>
+    <fieldset className={`segmented${fillClass}`} aria-label={ariaLabel}>
       {options.map((o) => (
         <label
           key={String(o.value)}
@@ -210,7 +214,7 @@ export function Disclosure({
         {!open &&
           (parts.length > 1 ? (
             <span className="disclosure-summary">
-              <SeparatedList>{parts}</SeparatedList>
+              <SeparatedList plain>{parts}</SeparatedList>
             </span>
           ) : (
             <span className="disclosure-summary disclosure-summary--single" title={parts[0]}>

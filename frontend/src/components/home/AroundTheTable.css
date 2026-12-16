@@ -4,7 +4,7 @@
    the viewport), stacked with a hairline between them below that. Only the
    columns that have something render, so one or two fill the width. */
 .home-table-card .home-card-body {
-  container-type: inline-size;
+  container: around-table / inline-size;
 }
 
 .home-table-cols {
@@ -24,7 +24,7 @@
   border-top: 1px solid var(--border);
 }
 
-@container (min-width: 48rem) {
+@container around-table (min-width: 48rem) {
   .home-table-cols {
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);

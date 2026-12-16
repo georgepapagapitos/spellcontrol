@@ -15,6 +15,7 @@ import { Chip } from '@/components/shared/Chip';
 import { ToolbarPopover } from '../shared/ToolbarPopover';
 import type { DeckBulkAction } from './DeckSelectionMenu';
 import type { CurrencyCode } from './deck-display-rows';
+import { SeparatedList } from '@/components/shared/SeparatedList';
 import type { DeckSelection } from './deck-display-actions';
 import type { DeckDisplayProps } from './deck-display-types';
 import '@/styles/deck-builder-deck-extras.css';
@@ -126,7 +127,12 @@ export function DeckStatStrip({
           aria-label={`Fill the ${openSlots} open ${openSlots === 1 ? 'slot' : 'slots'} around your cards`}
         >
           <span className="deck-stat-value">{openSlots}</span>
-          <span className="deck-stat-label">open {openSlots === 1 ? 'slot' : 'slots'} · fill</span>
+          <span className="deck-stat-label">
+            <SeparatedList plain>
+              <span>open {openSlots === 1 ? 'slot' : 'slots'}</span>
+              <span>fill</span>
+            </SeparatedList>
+          </span>
         </button>
       )}
       {arrivalCount > 0 && (

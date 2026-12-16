@@ -23,7 +23,7 @@
 
 .year-recap-figures {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr));
   gap: var(--space-3);
   margin: var(--space-3) 0 0;
 }

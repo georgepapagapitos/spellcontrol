@@ -201,7 +201,7 @@ export function DiscoverDeckTile({
         {isGrid && <ColorIdentityBar colors={deck.colorIdentity} />}
         <div className="decks-index-card-body">
           <div className="decks-index-card-name">
-            <span>{deck.name}</span>
+            <span title={deck.name}>{deck.name}</span>
           </div>
           <div className="decks-index-card-meta">
             {deck.colorIdentity.length > 0 && (

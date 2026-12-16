@@ -203,7 +203,7 @@
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(7.5rem, 100%), 1fr));
   gap: var(--space-1) var(--space-2);
   font-size: var(--text-xs);
 }
@@ -518,7 +518,7 @@
      180px columns fit (a 412px phone), and on a wide card the empty tracks
      stay, so a two-player game sits at the left instead of splitting the
      row at its halfway mark. */
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr));
   gap: var(--space-1) var(--space-3);
   font-size: var(--text-sm);
   color: var(--text-secondary);

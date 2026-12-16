@@ -68,7 +68,7 @@ import { hiddenGemReason } from '@/deck-builder/services/deckBuilder/hiddenGems'
 import { useDismissedSuggestions } from '@/lib/coach/dismissed-suggestions';
 import { useAddSuggestionLabels } from './use-add-suggestion-labels';
 import { useAddCastability } from './use-add-castability';
-import { problemSegmentsFor, ProblemSegments, ResultList } from './add-problem-segments';
+import { problemSegmentsFor, ResultList } from './add-problem-segments';
 import { SYNTAX_TIP } from './card-search-syntax-tip';
 import { HiddenSuggestions } from './HiddenSuggestions';
 import { PrintingToggle, SearchResultRow } from './SearchResultRow';
@@ -300,14 +300,15 @@ function useAddPreviewCarousel(
  * decks with this commander run this card" — deliberately not the commander's
  * overall deckCount (a different number, shown instead by CommanderPopularityStat
  * in DeckIdentityCard). Only rows whose card is in the commander's topCards
- * list get one; every other row is untouched (no fragment appended).
+ * list get one; every other row is untouched.
  *
- * The whole fragment is wrapped in one `aria-label`'d span, mirroring the
- * sibling convention at DeckDisplay.tsx's per-card EDHREC inclusion mount
- * (`aria-label={\`EDHREC inclusion ${info.pct} percent\`}`) — FitSignal had no
- * accessible name of its own before this, a pre-existing gap this closes.
+ * Returns the facts, one keyed element each, for the row's SeparatedList to
+ * join: a component would reach the list as one fact and need its own dots.
+ * The EDHREC fact (with the SpellControl count glued to it) is one
+ * `aria-label`'d group, mirroring DeckDisplay.tsx's per-card EDHREC inclusion
+ * mount (`aria-label={\`EDHREC inclusion ${info.pct} percent\`}`).
  */
-export function FitSignal({
+export function fitSignalFacts({
   gap,
   produces,
   platformCount,
@@ -315,34 +316,33 @@ export function FitSignal({
   gap?: GapAnalysisCard;
   produces?: string;
   platformCount?: number;
-}) {
+}): React.ReactElement[] {
   const info = gap ? classifyInclusion(gap.inclusion) : null;
-  const ariaLabel =
-    info?.kind === 'pct'
-      ? `Included in ${info.pct}% of EDHREC decks with this commander${
-          platformCount !== undefined ? `, ${platformCount} on SpellControl` : ''
-        }`
-      : undefined;
-  return (
-    <span aria-label={ariaLabel} role="group">
-      {info?.kind === 'pct' && (
-        <>
-          {' · '}
-          {info.pct}% EDHREC
-          {platformCount !== undefined && <> · {platformCount} on SpellControl</>}
-        </>
-      )}
-      {gap?.roleLabel && <> · {gap.roleLabel}</>}
-      {produces !== undefined && (
-        <>
-          {' · '}
-          <span className="card-search-combo">
-            {produces ? `Completes: ${produces}` : 'Completes a combo'}
-          </span>
-        </>
-      )}
-    </span>
-  );
+  const facts: React.ReactElement[] = [];
+  if (info?.kind === 'pct') {
+    const ariaLabel = `Included in ${info.pct}% of EDHREC decks with this commander${
+      platformCount !== undefined ? `, ${platformCount} on SpellControl` : ''
+    }`;
+    facts.push(
+      <span key="fit-pct" aria-label={ariaLabel} role="group">
+        {info.pct}% EDHREC
+        {platformCount !== undefined && (
+          <>
+            {'\u00A0·\u00A0'}
+            {platformCount} on SpellControl
+          </>
+        )}
+      </span>
+    );
+  }
+  if (gap?.roleLabel) facts.push(<span key="fit-role">{gap.roleLabel}</span>);
+  if (produces !== undefined)
+    facts.push(
+      <span key="fit-combo" className="card-search-combo">
+        {produces ? `Completes: ${produces}` : 'Completes a combo'}
+      </span>
+    );
+  return facts;
 }
 
 export const CardSearchPanel = forwardRef<CardSearchPanelHandle, Props>(function CardSearchPanel(
@@ -1269,6 +1269,14 @@ function CollectionResults({
               resultIndex={i}
               active={active}
               warn={offColor || notLegal}
+              chips={
+                offColor || notLegal ? (
+                  <>
+                    {offColor && <OffColorBadge />}
+                    {notLegal && <NotLegalBadge />}
+                  </>
+                ) : undefined
+              }
               onHover={() => onActiveChange(i)}
               addLabel={
                 atCopyLimit(c.name)
@@ -1298,36 +1306,33 @@ function CollectionResults({
                 )
               }
             >
-              {offColor && <OffColorBadge />}
-              {notLegal && <NotLegalBadge />}
-              <span data-status={`owned ${ownedCount}`}>owned {ownedCount}</span>
-              {binders.length > 0 && (
-                <BinderBadge
-                  binders={binders}
-                  onSelect={(b) =>
-                    pushToast({ message: `${c.name} is filed in ${b.name}`, tone: 'info' })
-                  }
-                />
-              )}
+              <span className="inline-card-search-owned-fact">
+                <span data-status={`owned ${ownedCount}`}>owned {ownedCount}</span>
+                {binders.length > 0 && (
+                  <BinderBadge
+                    binders={binders}
+                    onSelect={(b) =>
+                      pushToast({ message: `${c.name} is filed in ${b.name}`, tone: 'info' })
+                    }
+                  />
+                )}
+              </span>
               {inDeck > 0 && <InDeckCount count={inDeck} />}
-              <FitSignal
-                gap={gapByName.get(nameKey)}
-                produces={comboProducesByName.get(nameKey)}
-                platformCount={topCardCounts.get(nameKey)}
-              />
+              {fitSignalFacts({
+                gap: gapByName.get(nameKey),
+                produces: comboProducesByName.get(nameKey),
+                platformCount: topCardCounts.get(nameKey),
+              })}
               {onPreviewFit && (
-                <>
-                  {' · '}
-                  <button
-                    type="button"
-                    className={FIT_CLASS}
-                    aria-label={`Preview how ${c.name} fits`}
-                    title="Check the fit and what it would replace"
-                    onClick={() => void previewFitAt(i)}
-                  >
-                    Fit & cut
-                  </button>
-                </>
+                <button
+                  type="button"
+                  className={FIT_CLASS}
+                  aria-label={`Preview how ${c.name} fits`}
+                  title="Check the fit and what it would replace"
+                  onClick={() => void previewFitAt(i)}
+                >
+                  Fit & cut
+                </button>
               )}
               {(printingsOpen || !atCopyLimit(c.name)) &&
                 (printingCounts.get(c.name)?.size ?? 0) > 1 && (
@@ -1577,7 +1582,6 @@ function SuggestionsResults({
         </span>
         {row.kind === 'staple' ? (
           <>
-            {' · '}
             {(() => {
               const info = classifyInclusion(row.inclusion);
               return info.kind === 'pct' ? (
@@ -1586,42 +1590,28 @@ function SuggestionsResults({
                 <span className="card-search-offmeta">Off-meta</span>
               );
             })()}
-            {row.roleLabel && (
-              <>
-                {' · '}
-                {row.roleLabel}
-              </>
-            )}
+            {row.roleLabel}
           </>
         ) : row.kind === 'gem' ? (
-          <>
-            {' · '}
-            <span className="card-search-gem">
-              {row.signals?.length ? hiddenGemReason({ signals: row.signals }) : 'Hidden gem'}
-            </span>
-          </>
+          <span className="card-search-gem">
+            {row.signals?.length ? hiddenGemReason({ signals: row.signals }) : 'Hidden gem'}
+          </span>
         ) : (
-          <>
-            {' · '}
-            <span className="card-search-combo">
-              {row.produces ? `Completes: ${row.produces}` : 'Completes a combo'}
-            </span>
-          </>
+          <span className="card-search-combo">
+            {row.produces ? `Completes: ${row.produces}` : 'Completes a combo'}
+          </span>
         )}
-        <ProblemSegments segments={problems} />
+        {problems}
         {onPreviewFit && (
-          <>
-            <span className="card-search-sep">{' · '}</span>
-            <button
-              type="button"
-              className={FIT_CLASS}
-              aria-label={`Preview how ${row.name} fits`}
-              title="Check the fit and what it would replace"
-              onClick={() => void previewFitAt(i)}
-            >
-              Fit & cut
-            </button>
-          </>
+          <button
+            type="button"
+            className={FIT_CLASS}
+            aria-label={`Preview how ${row.name} fits`}
+            title="Check the fit and what it would replace"
+            onClick={() => void previewFitAt(i)}
+          >
+            Fit & cut
+          </button>
         )}
       </SearchResultRow>
     );
@@ -1924,6 +1914,7 @@ function ScryfallResults({
               resultIndex={i}
               active={active}
               warn={offColor}
+              chips={offColor ? <OffColorBadge /> : undefined}
               onHover={() => onActiveChange(i)}
               addLabel={
                 atCopyLimit(c.name)
@@ -1954,29 +1945,25 @@ function ScryfallResults({
                 )
               }
             >
-              {offColor && <OffColorBadge />}
               <span className={badge.className} data-status={badge.label}>
                 {badge.label}
               </span>
               {inDeck > 0 && <InDeckCount count={inDeck} />}
-              <FitSignal
-                gap={gapByName.get(nameKey)}
-                produces={comboProducesByName.get(nameKey)}
-                platformCount={topCardCounts.get(nameKey)}
-              />
+              {fitSignalFacts({
+                gap: gapByName.get(nameKey),
+                produces: comboProducesByName.get(nameKey),
+                platformCount: topCardCounts.get(nameKey),
+              })}
               {onPreviewFit && (
-                <>
-                  {' · '}
-                  <button
-                    type="button"
-                    className={FIT_CLASS}
-                    aria-label={`Preview how ${c.name} fits`}
-                    title="Check the fit and what it would replace"
-                    onClick={() => onPreviewFit(c)}
-                  >
-                    Fit & cut
-                  </button>
-                </>
+                <button
+                  type="button"
+                  className={FIT_CLASS}
+                  aria-label={`Preview how ${c.name} fits`}
+                  title="Check the fit and what it would replace"
+                  onClick={() => onPreviewFit(c)}
+                >
+                  Fit & cut
+                </button>
               )}
               {(printingsOpen || !atCopyLimit(c.name)) && (
                 <PrintingToggle

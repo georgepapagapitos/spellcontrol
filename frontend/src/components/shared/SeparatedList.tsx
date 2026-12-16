@@ -27,23 +27,40 @@ import { Children, Fragment, isValidElement, type ReactNode } from 'react';
  *
  * `lead` sits in front of the first fact with no dot (the deck hero's color
  * pips), so it travels with that fact rather than taking a line of its own.
+ *
+ * `truncate` is the single-line form, for a host that cuts its text with an
+ * ellipsis ("Alice · Bob · Car…"). The list is a block, so a host's own
+ * `text-overflow` never reaches the facts inside it; in this form the list
+ * keeps to one line and draws the ellipsis itself.
+ *
+ * `plain` drops the list roles, for facts that together make one name: a
+ * heading, a button or a link label. A list inside a heading or a link is
+ * announced as a list in the middle of the name, and inside a button the
+ * roles are discarded anyway. The facts still break between each other on
+ * screen. `src/test/separated-list-host.test.ts` asks for both props where
+ * they apply.
  */
 export function SeparatedList({
   children,
   lead,
   className,
+  truncate = false,
+  plain = false,
 }: {
   children: ReactNode;
   lead?: ReactNode;
   className?: string;
+  truncate?: boolean;
+  plain?: boolean;
 }) {
   const items = flatten(children);
   // The lead still shows when there is no fact to lead.
   if (items.length === 0 && lead) items.push({ key: 'lead', node: null });
+  const classes = ['sep-list', truncate && 'is-truncate', className].filter(Boolean).join(' ');
   return (
-    <span className={`sep-list${className ? ` ${className}` : ''}`} role="list">
+    <span className={classes} role={plain ? undefined : 'list'}>
       {items.map(({ key, node }, i) => (
-        <span key={key} className="sep-list-item" role="listitem">
+        <span key={key} className="sep-list-item" role={plain ? undefined : 'listitem'}>
           {i === 0 ? (
             lead
           ) : (

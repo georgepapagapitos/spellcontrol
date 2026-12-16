@@ -7,6 +7,7 @@ import { IconButton } from '@/components/shared/Button';
 import { useCardThumb } from '@/lib/cards/card-thumbs';
 import { ColorPip } from '../shared/ManaSymbol';
 import { Chip } from '../shared/Chip';
+import { SeparatedList } from '../shared/SeparatedList';
 import { MeterBar } from '../shared/MeterBar';
 import type { ReadinessScore } from '@/lib/deck/commander-readiness';
 import type { MatchReason } from '@/lib/deck/commander-finder';
@@ -239,7 +240,11 @@ export function CommanderResultCard({
             {showReadinessFact && <ReadinessFact score={readiness} />}
             {styles.length > 0 && (
               <Chip className="commander-result-fact" tone="neutral">
-                {styles.join(' · ')}
+                <SeparatedList plain>
+                  {styles.map((style) => (
+                    <span key={style}>{style}</span>
+                  ))}
+                </SeparatedList>
               </Chip>
             )}
             {decks > 0 && (

@@ -1,7 +1,7 @@
 import '@/styles/deck-builder-card-list.css';
 import '@/styles/deck-builder-analysis.css';
 import { CircleAlert, Layers } from 'lucide-react';
-import { Fragment, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useOverflowEdges } from '@/lib/util/use-overflow-edges';
 import { useDeckViewAnalytics } from '@/lib/util/use-deck-view-analytics';
 import { useCurrency } from '@/lib/collection/currency';
@@ -60,6 +60,7 @@ import { buildInspectorCard, bindQtyToZone, flatIndexOf } from './deck-display-d
 import { buildCardMenuCtx, buildBulkActions } from './deck-display-actions';
 import { useDeckFlatIndex, useDeckOutzone } from './use-deck-zone-views';
 import { useDeckCompleteMoment } from './use-deck-complete-moment';
+import { SeparatedList } from '@/components/shared/SeparatedList';
 import {
   DeckStatStrip,
   DeckBulkBar,
@@ -732,12 +733,11 @@ export function DeckDisplay(props: DeckDisplayProps) {
             {legalityBannerParts.length > 0 && (
               <div className="deck-legality-banner">
                 <CircleAlert width={16} height={16} strokeWidth={2} aria-hidden />
-                {legalityBannerParts.map((part, i) => (
-                  <Fragment key={part}>
-                    {i > 0 && <span aria-hidden>·</span>}
-                    <span>{part}</span>
-                  </Fragment>
-                ))}
+                <SeparatedList>
+                  {legalityBannerParts.map((part) => (
+                    <span key={part}>{part}</span>
+                  ))}
+                </SeparatedList>
               </div>
             )}
 

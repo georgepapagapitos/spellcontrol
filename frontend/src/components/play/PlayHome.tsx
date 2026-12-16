@@ -8,6 +8,7 @@ import { winnerOf } from '@/lib/play/winners';
 import { aggregateDeckRecords } from '../../store/play';
 import { Button } from '@/components/shared/Button';
 import { Surface } from '@/components/shared/Surface';
+import { SeparatedList } from '@/components/shared/SeparatedList';
 import { ONLINE_PLAY_HINT, TABLE_PLAY_HINT } from '@/lib/util/shared-copy';
 
 export type PlayHomeTarget =
@@ -225,16 +226,20 @@ export function PlayHome({
             <div className="play-home-night">
               <span className="play-home-night-title">{nextNight.title}</span>
               <span className="play-home-night-when">
-                {new Date(nextNight.startsAt).toLocaleString(undefined, {
-                  weekday: 'short',
-                  month: 'short',
-                  day: 'numeric',
-                  hour: 'numeric',
-                  minute: '2-digit',
-                })}
-                {nextNight.format ? ` · ${gameFormatLabel(nextNight.format)}` : ''}
-                {nextNight.venue === 'online' ? ' · Online' : ''}
-                {nextNight.isHost ? ' · You host' : ` · ${nextNight.hostUsername} hosts`}
+                <SeparatedList>
+                  <span>
+                    {new Date(nextNight.startsAt).toLocaleString(undefined, {
+                      weekday: 'short',
+                      month: 'short',
+                      day: 'numeric',
+                      hour: 'numeric',
+                      minute: '2-digit',
+                    })}
+                  </span>
+                  {nextNight.format && <span>{gameFormatLabel(nextNight.format)}</span>}
+                  {nextNight.venue === 'online' && <span>Online</span>}
+                  <span>{nextNight.isHost ? 'You host' : `${nextNight.hostUsername} hosts`}</span>
+                </SeparatedList>
               </span>
             </div>
           ) : (
@@ -294,8 +299,12 @@ export function PlayHome({
                   <span className="play-home-recent-main">
                     {winner ? `${winner.name} won` : 'No winner'}
                     <span className="play-home-recent-format">
-                      {' '}
-                      · {gameFormatLabel(rec.format)} · {rec.mode}
+                      {/* One truncating line, so no wrap to guard: the dots are glued
+                          on both sides and can't be left at a line's edge. */}
+                      {'\u00A0·\u00A0'}
+                      {gameFormatLabel(rec.format)}
+                      {'\u00A0·\u00A0'}
+                      {rec.mode}
                     </span>
                   </span>
                   <span className="play-home-recent-when">
@@ -326,11 +335,17 @@ function LiveGameRow({
     <div className="play-home-live-row">
       <div className="text-stack">
         <span className="play-home-live-label">
-          {label}
-          <span className="play-home-live-status"> · {game.status}</span>
+          <SeparatedList>
+            <span>{label}</span>
+            <span className="play-home-live-status">{game.status}</span>
+          </SeparatedList>
         </span>
         <span className="play-home-live-players">
-          {game.players.map((p) => p.name).join(' · ')}
+          <SeparatedList truncate>
+            {game.players.map((p, i) => (
+              <span key={i}>{p.name}</span>
+            ))}
+          </SeparatedList>
         </span>
       </div>
       <Button variant="primary" onClick={onOpen}>

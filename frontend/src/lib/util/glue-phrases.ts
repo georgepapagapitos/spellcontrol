@@ -4,6 +4,9 @@
  * a figure stays with the word after it ("29 spells", "3 payoffs") and a
  * slash pair stays whole ("Sacrifice / aristocrats"), by turning the spaces
  * between them into no-break spaces. The line can still break anywhere else.
+ * The element showing it sets `overflow-wrap: break-word`, so a glued phrase
+ * wider than its line (200% text on a phone) breaks inside rather than run
+ * off the screen.
  * The radar's vertex labels are the exception and never pass through here:
  * a two-part vertex label breaks at its slash (style-guide/data-display.md).
  */

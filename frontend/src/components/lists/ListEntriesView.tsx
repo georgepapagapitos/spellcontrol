@@ -16,6 +16,7 @@ import { ListDetailView } from './ListDetailView';
 import { ListAddCardSheet } from './ListAddCardSheet';
 import { ListRuleEditor } from './ListRuleEditor';
 import { InlineRename } from '@/components/shared/InlineRename';
+import { SeparatedList } from '@/components/shared/SeparatedList';
 
 interface Props {
   list: ListDef;
@@ -129,12 +130,13 @@ export function ListEntriesView({ list }: Props) {
             : { label: 'Add card', icon: Plus, primary: true, onClick: () => setAddOpen(true) },
         ]}
         meta={
-          <>
-            {cardCount.toLocaleString()} {cardCount === 1 ? 'card' : 'cards'}
+          <SeparatedList>
+            <span>
+              {cardCount.toLocaleString()} {cardCount === 1 ? 'card' : 'cards'}
+            </span>
             {isDynamic ? (
               <>
-                {copyCount > cardCount && <> · {copyCount.toLocaleString()} copies</>}
-                {' · '}
+                {copyCount > cardCount && <span>{copyCount.toLocaleString()} copies</span>}
                 <span>
                   dynamic
                   <InfoTip
@@ -145,7 +147,6 @@ export function ListEntriesView({ list }: Props) {
               </>
             ) : tracking ? (
               <>
-                {' · '}
                 <span>
                   tracking
                   <InfoTip label="tracking list" text="Cards you own. Never counted as wants." />
@@ -155,16 +156,12 @@ export function ListEntriesView({ list }: Props) {
                   // Ownership drift is the one stat a tracking list needs:
                   // silence when all owned, a flag when something slipped out.
                   !cost.allOwned && (
-                    <>
-                      {' · '}
-                      <span>{cost.unownedEntries.toLocaleString()} not in your collection</span>
-                    </>
+                    <span>{cost.unownedEntries.toLocaleString()} not in your collection</span>
                   )}
               </>
             ) : (
               list.entries.length > 0 && (
                 <>
-                  {' · '}
                   {loading ? (
                     <span className="collection-hero-pricing" aria-live="polite">
                       <span className="sync-indicator-spinner" aria-hidden="true" />
@@ -186,7 +183,7 @@ export function ListEntriesView({ list }: Props) {
                 </>
               )
             )}
-          </>
+          </SeparatedList>
         }
       />
 

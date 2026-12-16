@@ -78,7 +78,7 @@ describe('Coach suggestions', () => {
   });
 
   it('become a table from a 48rem feed', () => {
-    const wide = lastBlock(css, /@container \(min-width: 48rem\)/).replace(/^\s+/gm, '');
+    const wide = lastBlock(css, /@container coach-feed \(min-width: 48rem\)/).replace(/^\s+/gm, '');
     expect(wide).toMatch(/grid-template-columns:\s*var\(--coach-art-col\)/);
     // A swap's out -> in thumbs overflowed a 52px column into the name.
     expect(rule(css, '.coach-feed-panel:has(.deck-card-row-swap-art)')).toMatch(

@@ -160,7 +160,9 @@ describe('PlayPage tabs', () => {
     usePlayStore.getState().hideBoard();
     renderPage();
     expect(isCurrent('Play')).toBe(true);
-    expect(screen.getByText('Alice · Bob')).toBeTruthy();
+    expect(document.querySelector('.play-home-live-players')?.textContent).toBe(
+      'Alice\u00A0·\u00A0Bob'
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
     expect(usePlayStore.getState().boardVisible).toBe(true);
     expect(isCurrent(/^Local/)).toBe(true);
