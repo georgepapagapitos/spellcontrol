@@ -2584,11 +2584,21 @@ content hits its `max-width` cap and centers with side gutters (`--analysis-max:
   (rules prose, the search pill, a paste box) keeps a `max-width` on its
   root but stays **left-aligned** under its title, never centered in the
   frame, and adds no side padding (`.app-main` owns the gutter). Guard:
-  `styles/header-fixed-rail.test.ts`.
+  `styles/header-fixed-rail.test.ts`. The caps in use: the /bracket paste box
+  48rem, Play history 56rem (its one-row tables and two-player game cards),
+  a trade offer 52rem; `styles/layout-width-caps.test.ts` holds them.
+  **Full-bleed chrome above the frame keeps its content on the rail:** the
+  recovery banner's warning ground runs edge to edge, but its padding is
+  `max(var(--gutter), (100% - var(--page-max)) / 2)`, so its text starts under
+  the brand and its button ends under the avatar.
 
 ### Other responsive rules
 
-- **44px touch targets** on coarse pointers for anything tappable. The
+- **44px touch targets** on coarse pointers for anything tappable, **the
+  desktop header included**: a touch screen at 1024px and up (an iPad in
+  landscape) gets the header, not the tab bar, so the brand, nav links,
+  Search, Rules and the avatar take the floor in `settings-sync.css`'s coarse
+  block (`styles/header-touch-floor.test.ts`). The
   mechanism is an explicit `@media (pointer: coarse) { .my-btn { min-height: 44px } }`
   block, separate from the resting style — a button's desktop-density height
   (~2rem) cannot be assumed to meet the floor. **The shared control classes

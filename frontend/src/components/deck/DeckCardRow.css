@@ -17,6 +17,9 @@
 .deck-card-row-art {
   position: relative;
   flex: 0 0 auto;
+  /* Its own height, not the row's: the row stretches its children, and a
+     two-line swap row grew this button's plate to 112px around a 58px card. */
+  align-self: flex-start;
   width: 2.6rem;
   padding: 0;
   /* No CSS frame — the printed card art is its own edge; a border here doubles
@@ -131,7 +134,6 @@
    read, instead of a whole card shrunk to 42px. */
 .deck-card-row-art--crop {
   width: 52px;
-  align-self: flex-start;
 }
 
 .deck-card-row-art--crop img,

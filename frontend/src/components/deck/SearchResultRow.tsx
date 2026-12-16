@@ -118,16 +118,20 @@ export function SearchResultRow({
         />
         <RowThumb name={name} nameNode={nameNode} image={image} onPreview={onPreview} />
         {manaCost && <ManaCost cost={manaCost} className="inline-card-search-mana" />}
-        {onDismiss && (
-          <SuggestionDismissMenu
-            name={name}
-            host=".inline-card-search-item"
-            focusTarget="button:not(:disabled)"
-            onDismiss={onDismiss}
-          />
-        )}
         <span className="inline-card-search-trailing">
           <span className={`inline-card-search-meta${flowMeta ? ' is-flow' : ''}`}>{children}</span>
+          {/* The ⋮ closes the row, as on a Coach row: before the meta, whose
+              width varies by card, it wandered from x 384 to 560 down a list.
+              Inside the trailing group it also follows the meta onto a
+              phone row's second line. */}
+          {onDismiss && (
+            <SuggestionDismissMenu
+              name={name}
+              host=".inline-card-search-item"
+              focusTarget="button:not(:disabled)"
+              onDismiss={onDismiss}
+            />
+          )}
         </span>
       </div>
       {below}

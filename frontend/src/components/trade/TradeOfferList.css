@@ -16,6 +16,13 @@
   gap: var(--space-2);
 }
 
+/* An offer reads at a reading width, left-aligned (STYLE_GUIDE § Width caps):
+   across the 1400px frame each side was 600px wide and "Demonic Tutor" sat
+   470px from its price. The compact rows (friend hub) keep their width. */
+.trade-offer-card:not(.is-compact) {
+  max-width: 52rem;
+}
+
 .trade-offer-head {
   display: flex;
   align-items: center;

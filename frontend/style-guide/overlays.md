@@ -17,6 +17,21 @@ where every section lives.
   shared **card-picker** pattern: `.card-picker-root` + `.card-picker-sheet` —
   a **bottom sheet on mobile, centered modal ≥1024px**. Dismiss via backdrop
   tap, a close button, and `Esc`.
+- **A sheet on a tablet is capped at 40rem and centered (2026-12-15).** The
+  shell's base rule carries `max-width: 40rem; margin-inline: auto`, so from
+  600 to 1023px a sheet is a bottom sheet the width of a phone-and-a-half, not
+  a phone sheet stretched to 768 (Add to deck had its deck names at the left
+  and their chevrons 680px away). The desktop panel sets `max-width: none` and
+  keeps its per-sheet widths. The two Modal-based sheets that extend the sheet
+  treatment to 1023px (Add cards, the Upgrade plan) take the same cap. Two
+  sheets opt out with a two-class rule because the cards are the interface:
+  the playtest opening hand and the deck's Test hand keep a tablet's full
+  width. Guard: `styles/sheet-tablet-cap.test.ts`.
+- **A two-column dialog scrolls per column, a one-column one scrolls once.**
+  The Edit card dialog's printings list scrolled inside a body that also
+  scrolled, so a wheel over the list moved whichever one it landed on. Above
+  640px each column owns its scroll and `.modal-body` does not scroll; at
+  640px and under the body is the one scroll and the list has no height cap.
 - **Build a sheet on `<Sheet>` (`components/overlays/Sheet.tsx`), never by
   typing the `.card-picker-*` markup out.** It owns the portal, scrim, drag
   handle, focus trap, Escape and Back, the exit animation and the header. Its
@@ -103,7 +118,8 @@ calc(100vw - 4rem)) }`) — the two-class form outweighs the shell rule
   (T153 phase 4, 2026-09-27).** It moved onto `<Modal>` (was a hand-rolled
   `.modal-backdrop` — exit animation, focus trap and topmost-only Escape now
   come from the shared layer). Below 1024px it is a single-column bottom
-  sheet: `add-cards-backdrop` extends the shared sheet treatment past the
+  sheet (capped at 40rem and centered from 600px, like every sheet):
+  `add-cards-backdrop` extends the shared sheet treatment past the
   primitive's own 600px ceiling up to the tablet boundary, because a
   floating full-height card read wrong at tablet width and the Search tab's
   per-row "Printing & finish" disclosure is the only printing picker there.
@@ -1211,6 +1227,16 @@ sheet is unchanged — a phone has no room for the fan.
   `backfillManaCost` (session-snapshot.ts) fills `PlaytestCard.manaCost` by
   name from the deck on hydrate; a saved session from before the badge shipped
   is not a different experience.
+- **A fan too tight for its costs shows mana values (2026-12-15).** On a phone
+  each fanned card shows about 39px, and full cost coins ran into the next
+  card's ("8 R" and "2" read as one cost). When any card's cost would overrun
+  its slice (`costsFit` in `Hand.tsx`), the whole hand shows each card's mana
+  value as one coin; never a mix, which would read as two different things.
+  The desktop and tablet fans keep the full costs.
+- **On an upright phone the banners stand below the corner stacks.** A hint
+  or a pending prompt spans the width there, and at the top it sat under the
+  life panel and the menu stack with only its dismiss X showing. The
+  phone-portrait block moves `.playtest-banners` below both stacks.
 
 ### Opponent rail — never hide a seat
 

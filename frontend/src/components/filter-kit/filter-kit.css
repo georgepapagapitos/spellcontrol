@@ -78,6 +78,23 @@
   min-width: 0;
 }
 
+/* The three match modes share the column's width, each option growing from
+   its label, with the option padding one step tighter: at their resting
+   padding a 360px phone sheet wrapped "Within these" onto a row of its own
+   inside the track. Wrapping stays the fallback for a narrower box. */
+.filter-kit-color > .segmented {
+  width: 100%;
+}
+
+.filter-kit-color > .segmented > .segmented-option {
+  flex: 1 1 auto;
+}
+
+.filter-kit-color > .segmented > .segmented-option > span {
+  flex: 1;
+  padding-inline: var(--space-2);
+}
+
 .filter-kit-pips,
 .filter-kit-symbols {
   display: flex;

@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   MAX_FAN_OVERLAP,
+  costsFit,
   MIN_FAN_OVERLAP,
   fanCardWidth,
   fanGapShift,
@@ -188,5 +189,24 @@ describe('fanGapShift', () => {
 
   it('leaves the lifted card itself alone: it is invisible while held', () => {
     expect(fanGapShift(2, 0, step, 2)).toBe(0);
+  });
+});
+
+describe('costsFit', () => {
+  // A 360px phone leaves each fanned card about 39px; a desktop fan ~100px.
+  it('fits two coins in a desktop slice', () => {
+    expect(costsFit([{ manaCost: '{8}{R}' }, { manaCost: '{2}' }], 100)).toBe(true);
+  });
+
+  it("does not fit a two-coin cost in a phone's slice", () => {
+    expect(costsFit([{ manaCost: '{8}{R}' }, { manaCost: '{2}' }], 39)).toBe(false);
+  });
+
+  it('one coin fits a phone slice', () => {
+    expect(costsFit([{ manaCost: '{2}' }, { manaCost: '{G}' }], 39)).toBe(true);
+  });
+
+  it('ignores the last card, which shows whole, and cards with no cost', () => {
+    expect(costsFit([{ manaCost: '' }, { manaCost: '{1}{G}{G}{G}' }], 39)).toBe(true);
   });
 });

@@ -2101,7 +2101,17 @@ suggestions, combos and Hidden gems) can be turned down for the open deck.
   Context Menu key and Shift+F10 too, and `SuggestionDismissMenu` is the one
   component that renders it. The ⋮ rests hidden under a fine pointer and shows
   on row hover or focus; it is always visible on touch. Its slot keeps its
-  width, so nothing shifts when it appears.
+  width, so nothing shifts when it appears. It **closes the row**, after the
+  meta and the apply, in every list: in the Add panel it used to sit before
+  the meta, whose width varies by card, and wandered from x 384 to 560 down
+  one list (2026-12-15). It sits inside the row's trailing group, so under
+  480px, where that group takes the row's second line, the ⋮ goes with it.
+- **The Coach table's action tracks have floors, not `auto`.** Each row is its
+  own grid, so an `auto` track sized to its own row: a Move in row with no
+  Fit & cut handed the two `fr` tracks 24px and its reason started right of
+  every other row's. `minmax(5rem, auto)` and `minmax(5.5rem, auto)` fit the
+  labels, so an empty cell keeps its track and the columns hold down the
+  list; the buttons sit at their track's end.
 - **44px is a ghost, not a box** (dense-row rule): 24px at a fine pointer, a 44px
   `::after` on touch, inside a row that is already 44px tall.
 - **It hides at once and says so with Undo**: a toast `Hid {card} from this

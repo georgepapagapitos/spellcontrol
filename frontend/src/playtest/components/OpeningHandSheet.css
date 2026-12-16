@@ -6,12 +6,15 @@
  */
 
 /*
- * No mobile/tablet width override — the shared `.card-picker-sheet` already
- * spans full width via `left:0; right:0; bottom:0`. Setting an explicit width
- * here would pin the sheet to the left edge on viewports wider than its
- * width but narrower than the desktop centered-modal breakpoint (1024px).
- * Desktop is the only case that needs widening past the shared 480px default.
+ * The shared `.card-picker-sheet` caps a tablet sheet at 40rem, centered. The
+ * opening hand opts out: the seven cards ARE the interface, so on a tablet it
+ * keeps the full width (two classes outweigh the shell rule). No explicit
+ * width below 1024px: that would pin the sheet to the left edge.
  */
+.card-picker-sheet.playtest-opening-sheet {
+  max-width: none;
+}
+
 @media (min-width: 1024px) {
   .playtest-opening-sheet {
     /* Wide enough that the full seven sit side-by-side at a size you can read

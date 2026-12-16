@@ -395,6 +395,12 @@
   bottom: var(--keyboard-inset);
   left: 0;
   right: 0;
+  /* A tablet gets a capped, centered bottom sheet, not a phone sheet stretched
+     to 768px (deck names at the left, their chevrons 680px away). Auto margins
+     center an absolute box whose left and right are both set. The desktop
+     panel below lifts the cap for its own widths. */
+  max-width: 40rem;
+  margin-inline: auto;
   background: var(--surface);
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   border-top: 0.5px solid var(--border);
@@ -428,6 +434,7 @@
     bottom: auto;
     transform: translate(-50%, -50%);
     width: 480px;
+    max-width: none;
     max-height: 70vh;
     padding-left: 0;
     padding-right: 0;
@@ -750,7 +757,9 @@
   }
 
   .modal-backdrop.add-cards-backdrop > [role='dialog'] {
-    max-width: none;
+    /* The shell's tablet cap (.card-picker-sheet): centered, not 768 wide. */
+    max-width: 40rem;
+    margin-inline: auto;
     width: 100%;
     /* A fixed height, not a content height: a search sheet that opened at
        half height and grew as results arrived jumped under the thumb on every

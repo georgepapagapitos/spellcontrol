@@ -2,7 +2,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useDndMonitor, useDroppable, type DragMoveEvent } from '@dnd-kit/core';
 import type { PlaytestCard } from '@/lib/playtest';
 import { ManaCost } from '@/components/shared/ManaCost';
-import { fanCardWidth, fanGapShift, fanInsertIndex, fanOverlap, fanTilt } from '../lib/fan-layout';
+import {
+  costsFit,
+  fanCardWidth,
+  fanGapShift,
+  fanInsertIndex,
+  fanOverlap,
+  fanTilt,
+} from '../lib/fan-layout';
 import { isPlaytestLand } from '../lib/zones';
 import { PlaytestCardView } from './PlaytestCardView';
 
@@ -140,6 +147,7 @@ export function Hand({ cards, fan = false, onCardMenu, onCardPreview, revealedId
   const handW = fanCardWidth(cards.length, cardW, containerW, piles);
   const overlap = fanOverlap(cards.length, cardW, containerW, handW, piles);
   const step = handW * (1 - overlap);
+  const fullCosts = costsFit(cards, step);
 
   const track = (e: DragMoveEvent) => {
     const rest = restRef.current;
@@ -291,10 +299,10 @@ export function Hand({ cards, fan = false, onCardMenu, onCardPreview, revealedId
                     value at all, so neither gets a badge. */}
                 {c.manaValue !== undefined && !isPlaytestLand(c.typeLine) && (
                   <span
-                    className={`playtest-hand__mv${c.manaCost ? '' : ' playtest-hand__mv--plain'}`}
+                    className={`playtest-hand__mv${c.manaCost && fullCosts ? '' : ' playtest-hand__mv--plain'}`}
                     aria-hidden
                   >
-                    {c.manaCost ? <ManaCost cost={c.manaCost} /> : c.manaValue}
+                    {c.manaCost && fullCosts ? <ManaCost cost={c.manaCost} /> : c.manaValue}
                   </span>
                 )}
               </div>

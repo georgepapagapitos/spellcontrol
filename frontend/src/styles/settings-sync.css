@@ -85,13 +85,21 @@
   }
 }
 
-/* Touch floor: the 28px circular avatar is below the 44px target on touch
-   desktops (WCAG 2.5.5) — grow the hit area without growing the visible
-   avatar. */
+/* Touch floor for the whole desktop header: a touch screen at desktop width
+   (an iPad in landscape) gets this header instead of the tab bar, and every
+   control in it measured 23 to 40px. The avatar grows its hit area, not the
+   visible 28px circle (28 + 2 x 8 = 44); the rest take a min-height, which
+   the 52px header row has room for. Guard: styles/header-touch-floor.test.ts. */
 @media (pointer: coarse) {
   .site-avatar-menu-trigger {
-    padding: var(--space-1-5);
-    margin: -0.4rem;
+    padding: var(--space-2);
+    margin: -0.5rem;
+  }
+
+  .site-brand,
+  .site-nav-settings,
+  .site-header .site-nav-link {
+    min-height: var(--touch-target);
   }
 }
 

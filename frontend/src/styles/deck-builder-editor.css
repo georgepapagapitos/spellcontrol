@@ -189,6 +189,12 @@
   .deck-editor-action-btn {
     min-height: 44px;
   }
+
+  /* Undo and redo are icon-only, so their padding left them 32px wide. */
+  .deck-editor-icon-btn {
+    min-width: var(--touch-target);
+    justify-content: center;
+  }
 }
 
 /* Icon-only undo/redo: square, and dim when there's nothing to undo/redo. */

@@ -17,7 +17,9 @@
   }
 
   .modal-backdrop.upgrade-plan-backdrop > [role='dialog'] {
-    max-width: none;
+    /* The shell's tablet cap (.card-picker-sheet): centered, not 768 wide. */
+    max-width: 40rem;
+    margin-inline: auto;
     width: 100%;
     height: calc(var(--vh-safe) - 3rem - var(--keyboard-inset));
     max-height: calc(var(--vh-safe) - 3rem - var(--keyboard-inset));

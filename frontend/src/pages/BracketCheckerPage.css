@@ -7,6 +7,10 @@
   flex-direction: column;
   gap: var(--space-5);
   padding-block-end: var(--space-6);
+  /* A paste box reads narrow (STYLE_GUIDE § Width caps): capped, left under
+     the title, no side padding. At 1920 it ran 1400px for lines like
+     "1 Sol Ring". Guard: styles/layout-width-caps.test.ts. */
+  max-width: 48rem;
 }
 
 .bracket-check-form {

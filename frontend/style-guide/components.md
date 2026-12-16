@@ -855,8 +855,11 @@ own dashed, ungrouped row last, unchanged from the single-preset case above.
   lists and the ownership lens already said Uncategorized, so the tile does too
   (not "Unfiled", not "Matched no binder"). It sits after every binder because
   it is below every binder in priority; it never displaces them. Same geometry
-  as a binder in grid, list and compact, with a dashed outline and a neutral
-  band, because it is not a binder. It renders nothing when every card has a
+  as a binder row in list and compact, with a dashed outline and a neutral
+  band, because it is not a binder. In the grid it is a slim full-width row
+  under the tiles, with no cover: as a fourth tile it sat alone on a row of
+  its own whenever the binders filled theirs (three binders at 1024, layout
+  audit 2026-12-15). It renders nothing when every card has a
   binder, and hides while searching or selecting. It is a button, not a link:
   it opens one sheet (`UncategorizedSheet`) with up to three binders made from
   the pile's biggest ideas (one per kind: card type, color, rarity, price, each

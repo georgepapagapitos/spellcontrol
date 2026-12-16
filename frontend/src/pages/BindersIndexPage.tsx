@@ -3,7 +3,6 @@ import {
   LayoutGrid,
   Layers,
   List as ListIconLucide,
-  Inbox,
   Plus,
   Trash2,
   Upload,
@@ -604,11 +603,6 @@ export function BindersIndexPage() {
                   onClick={() => setUncategorizedOpen(true)}
                   aria-haspopup="dialog"
                 >
-                  {view === 'grid' && (
-                    <span className="binders-index-card-banner" aria-hidden>
-                      <Inbox width={28} height={28} strokeWidth={1.5} />
-                    </span>
-                  )}
                   <div className="binders-index-card-body">
                     <div className="binders-index-card-name">Uncategorized</div>
                     <div className="binders-index-card-meta">
