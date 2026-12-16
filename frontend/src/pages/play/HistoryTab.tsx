@@ -232,7 +232,9 @@ export function HistoryTab({
                 <th scope="col">W</th>
                 <th scope="col">L</th>
                 <th scope="col">Win %</th>
-                <th scope="col">Last played</th>
+                <th scope="col" className="play-records-optional">
+                  Last played
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -243,7 +245,9 @@ export function HistoryTab({
                   <td>{row.wins}</td>
                   <td>{row.losses}</td>
                   <td>{formatRate(row.wins, row.losses)}</td>
-                  <td>{new Date(row.lastPlayedAt).toLocaleDateString()}</td>
+                  <td className="play-records-optional">
+                    {new Date(row.lastPlayedAt).toLocaleDateString()}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -266,7 +270,9 @@ export function HistoryTab({
                 <th scope="col">L</th>
                 <th scope="col">W/L</th>
                 <th scope="col">Win%</th>
-                <th scope="col">Last played</th>
+                <th scope="col" className="play-records-optional">
+                  Last played
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -288,7 +294,9 @@ export function HistoryTab({
                     />
                   </td>
                   <td>{formatRate(row.wins, row.losses)}</td>
-                  <td>{new Date(row.lastPlayedAt).toLocaleDateString()}</td>
+                  <td className="play-records-optional">
+                    {new Date(row.lastPlayedAt).toLocaleDateString()}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -403,13 +411,19 @@ export function HistoryTab({
                     />
                   )}
                 </div>
+                {/* The duration rides the result's last word: no-break spaces on
+                    both sides of the dot leave the line no place to break, so a
+                    wrapped result ends "horde · 0 min" and never opens or ends a
+                    line on the dot. (An inline-block here would break before it.) */}
                 <div className="play-history-winner">
-                  {coopResultLabel(rec) ??
-                    (winner ? `Winner: ${winner.name}` : 'No winner recorded')}
+                  <span className="play-history-result">
+                    {coopResultLabel(rec) ??
+                      (winner ? `Winner: ${winner.name}` : 'No winner recorded')}
+                  </span>
                   {rec.durationMs > 0 && (
                     <span className="play-history-duration">
-                      {' '}
-                      · {Math.round(rec.durationMs / 60000)} min
+                      <span aria-hidden="true">{'\u00A0·\u00A0'}</span>
+                      {`${Math.round(rec.durationMs / 60000)}\u00A0min`}
                     </span>
                   )}
                 </div>

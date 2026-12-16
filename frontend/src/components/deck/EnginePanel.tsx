@@ -13,6 +13,7 @@ import type { CardAnnotation } from './CardGroupSheet';
 import type { CardTally } from '@/lib/deck-analysis/card-tally';
 import { useOwnedCardThumb } from '@/lib/cards/owned-printing';
 import { classifyInclusion } from '@/lib/deck-analysis/inclusion-label';
+import { gluePhrases } from '@/lib/util/glue-phrases';
 import { StackedBar } from '../shared/MeterBar';
 
 export interface EnginePanelProps {
@@ -251,7 +252,7 @@ export function EnginePanel({
 
   return (
     <section className="engine-panel" aria-label="Deck engine analysis">
-      <p className="engine-headline">{analysis.headline}</p>
+      <p className="engine-headline">{gluePhrases(analysis.headline)}</p>
 
       {axes.length > 0 && (
         <ul className="list-stack engine-axes">

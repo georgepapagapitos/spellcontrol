@@ -345,17 +345,14 @@ export function SharedDeckSurface({
         meta={
           <>
             {formatConfig?.label}
-            <span className="deck-hero-totals">
-              {formatConfig ? ' ·\u00A0' : ''}
-              {mainboardCount.toLocaleString()}
-              {'\u00A0'}
-              {mainboardCount === 1 ? 'card' : 'cards'}
-              {heroValue > 0 && ` ·\u00A0${formatMoney(heroValue, { currency })}`}
-              {data.sideboard.length > 0 && ` ·\u00A0+${data.sideboard.length}\u00A0sideboard`}
+            <span className="deck-hero-count">
+              {`${mainboardCount.toLocaleString()} ${mainboardCount === 1 ? 'card' : 'cards'}`}
             </span>
-            {bracketHeroText && (
-              <span className="deck-hero-bracket">{` ·\u00A0${bracketHeroText}`}</span>
+            {heroValue > 0 && (
+              <span className="deck-hero-value">{formatMoney(heroValue, { currency })}</span>
             )}
+            {data.sideboard.length > 0 && `+${data.sideboard.length} sideboard`}
+            {bracketHeroText && <span className="deck-hero-bracket">{bracketHeroText}</span>}
           </>
         }
         actions={

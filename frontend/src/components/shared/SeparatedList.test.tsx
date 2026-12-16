@@ -1,0 +1,139 @@
+// @vitest-environment happy-dom
+import { render } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { KeepTogether, SeparatedList } from './SeparatedList';
+
+const items = (root: Element) => [...root.querySelectorAll(':scope > .sep-list > .sep-list-item')];
+// The dot is padded with no-break spaces; read them as plain spaces.
+const text = (el: Element) => (el.textContent ?? '').replace(/\u00A0/g, ' ');
+
+describe('SeparatedList', () => {
+  it('renders one item per fact, each after the first led by its dot', () => {
+    const { container } = render(
+      <p>
+        <SeparatedList>
+          {'607 cards'}
+          <a href="/decks">50 decks</a>
+          {'3 binders'}
+        </SeparatedList>
+      </p>
+    );
+    const p = container.querySelector('p')!;
+    const li = items(p);
+    expect(li).toHaveLength(3);
+    expect(li[0].querySelector('.sep-list-dot')).toBeNull();
+    expect(li[1].firstElementChild?.className).toBe('sep-list-dot');
+    expect(li[2].firstElementChild?.className).toBe('sep-list-dot');
+    expect(text(p)).toBe('607 cards · 50 decks · 3 binders');
+  });
+
+  it('is a list of facts to assistive tech, with the dots hidden', () => {
+    const { container } = render(
+      <p>
+        <SeparatedList>
+          {'Commander'}
+          {'31 cards'}
+        </SeparatedList>
+      </p>
+    );
+    const list = container.querySelector('.sep-list')!;
+    expect(list.getAttribute('role')).toBe('list');
+    expect(items(container.querySelector('p')!).map((li) => li.getAttribute('role'))).toEqual([
+      'listitem',
+      'listitem',
+    ]);
+    expect(list.querySelector('.sep-list-dot')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('drops empty facts and flattens fragments, so callers never count dots', () => {
+    const cond = false;
+    const { container } = render(
+      <p>
+        <SeparatedList>
+          {'Commander'}
+          {cond && 'hidden'}
+          {null}
+          {''}
+          <>
+            {'31 cards'}
+            {'$135.97'}
+          </>
+        </SeparatedList>
+      </p>
+    );
+    expect(items(container.querySelector('p')!).map(text)).toEqual([
+      'Commander',
+      ' · 31 cards',
+      ' · $135.97',
+    ]);
+  });
+
+  it('puts the lead in front of the first fact without a dot', () => {
+    const { container } = render(
+      <p>
+        <SeparatedList lead={<span className="pips">WU</span>}>
+          {'Commander'}
+          {'31 cards'}
+        </SeparatedList>
+      </p>
+    );
+    const first = items(container.querySelector('p')!)[0];
+    expect(first.firstElementChild?.className).toBe('pips');
+    expect(first.textContent).toBe('WUCommander');
+  });
+
+  it('still shows the lead with no facts', () => {
+    const { container } = render(
+      <p>
+        <SeparatedList lead={<span className="pips">G</span>}>{null}</SeparatedList>
+      </p>
+    );
+    expect(container.querySelector('.pips')).not.toBeNull();
+  });
+
+  it('KeepTogether wraps its label in one span', () => {
+    const { container } = render(
+      <p>
+        Reads as <KeepTogether>Bracket 5 · Unlimited</KeepTogether>.
+      </p>
+    );
+    expect(container.querySelector('.keep-together')?.textContent).toBe('Bracket 5 · Unlimited');
+  });
+});
+
+// The geometry that keeps a dot off a line's edge (the DOM above can't show it).
+describe('SeparatedList.css', () => {
+  const css = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), 'SeparatedList.css'),
+    'utf8'
+  ).replace(/\/\*[\s\S]*?\*\//g, '');
+  const rule = (sel: string) =>
+    css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.:]/g, '\\$&')}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
+
+  // A fact or label that fits moves whole (an inline-block breaks only
+  // around itself); one wider than the line is capped at it and wraps inside,
+  // so nothing overflows. `nowrap` would let a 60-character fact run past a
+  // 320px line, and flex would put each fact on its own line when copied.
+  it('keeps a fact whole when it fits and never lets one run past the line', () => {
+    for (const sel of ['.sep-list-item', '.keep-together']) {
+      expect(rule(sel)).toMatch(/display:\s*inline-block/);
+      expect(rule(sel)).toMatch(/max-width:\s*100%/);
+      expect(rule(sel)).toMatch(/overflow-wrap:\s*break-word/);
+    }
+    expect(css).not.toMatch(/nowrap/);
+    expect(rule('.sep-list')).not.toMatch(/display:\s*(inline-)?flex/);
+  });
+
+  it("clips the dot that opens a wrapped line, and lines every line's text up", () => {
+    const list = rule('.sep-list');
+    expect(list).toMatch(/margin-inline-start:\s*calc\(-1 \* var\(--sep-list-dot\)\)/);
+    expect(list).toMatch(/clip-path:\s*inset\([^;]*var\(--sep-list-dot\)/);
+    expect(rule('.sep-list-item:first-child')).toMatch(
+      /padding-inline-start:\s*var\(--sep-list-dot\)/
+    );
+    expect(rule('.sep-list-dot')).toMatch(/width:\s*var\(--sep-list-dot\)/);
+  });
+});

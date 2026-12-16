@@ -254,11 +254,15 @@
   max-width: 28rem;
 }
 
+/* Two lines before an ellipsis: one line cut "Marvel: Darkhold Destinies" to
+   "Marvel: Darkhold Dest…" on a phone. The full name is in the title. */
 .sets-row-name {
   font-weight: 600;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .sets-row-meta {
@@ -381,6 +385,15 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: var(--space-2-5);
+}
+
+/* On a phone the percent's floor is its own figure ("42%"), so the name gets
+   the width; the fixed 4.5rem column (room for "100%" and the complete check)
+   is for the wider tiers, where the rows line up down a long list. */
+@media (max-width: 599px) {
+  .sets-row-pct {
+    min-width: 3rem;
+  }
 }
 
 @media (max-width: 599px) {

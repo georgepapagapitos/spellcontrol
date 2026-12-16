@@ -1,6 +1,7 @@
 import { ChevronDown } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import './form.css';
+import { SeparatedList } from './SeparatedList';
 
 /**
  * The configuration-surface kit (board T139, STYLE_GUIDE § Config surfaces).
@@ -183,13 +184,19 @@ export function Disclosure({
   children,
 }: {
   title: string;
-  /** The current setting, shown while closed so a non-default is never hidden. */
-  summary: string;
+  /** The current setting, shown while closed so a non-default is never hidden.
+   *  Several settings (an array, or a string joined with " · ") are a list:
+   *  they wrap between settings, never inside one, and never leave a
+   *  separator dot at a line's edge. One setting clamps to two lines. */
+  summary: string | readonly string[];
   defaultOpen?: boolean;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const bodyId = useId();
+  // A dot-joined summary ("$50 · Stay at Bracket 3 · Cards I own") is a list
+  // of settings, so it wraps between them and never inside one.
+  const parts = typeof summary === 'string' ? summary.split(' · ') : summary;
   return (
     <section className="disclosure">
       <button
@@ -200,7 +207,16 @@ export function Disclosure({
         onClick={() => setOpen((v) => !v)}
       >
         <span className="disclosure-title">{title}</span>
-        {!open && <span className="disclosure-summary">{summary}</span>}
+        {!open &&
+          (parts.length > 1 ? (
+            <span className="disclosure-summary">
+              <SeparatedList>{parts}</SeparatedList>
+            </span>
+          ) : (
+            <span className="disclosure-summary disclosure-summary--single" title={parts[0]}>
+              {parts[0]}
+            </span>
+          ))}
         <ChevronDown width={16} height={16} strokeWidth={2} aria-hidden />
       </button>
       {open && (

@@ -1,0 +1,46 @@
+/* SeparatedList: facts joined by a middle dot that never opens or closes a
+   line (STYLE_GUIDE § Voice & copy, "Separators and labels never break
+   apart"). Each fact is an inline-block led by its dot, so a line breaks
+   between facts and a fact that fits stays whole. A fact wider than the line
+   is capped at the line and wraps inside itself, so nothing runs past the
+   box. The list starts one dot-width left of where its text does and clips
+   that strip, so the dot of whichever fact opens a wrapped line is cut away,
+   and the first fact pads itself by the same width so every line's text
+   starts at one edge. Inline layout, not flex, so copied text reads
+   "Commander · 31 cards", not one fact per line.
+   The clip keeps the last 4px of the strip: the focus rings here are a 2px
+   outline at a 2px offset, so a ring on a fact that opens a line still shows
+   whole. The dot's ink sits mid-box, well inside the clipped part. */
+.sep-list {
+  --sep-list-dot: 0.85em;
+  display: block;
+  min-width: 0;
+  margin-inline-start: calc(-1 * var(--sep-list-dot));
+  clip-path: inset(-100vmax -100vmax -100vmax calc(var(--sep-list-dot) - 4px));
+}
+
+.sep-list-item {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: baseline;
+  overflow-wrap: break-word;
+}
+
+.sep-list-item:first-child {
+  padding-inline-start: var(--sep-list-dot);
+}
+
+.sep-list-dot {
+  display: inline-block;
+  width: var(--sep-list-dot);
+  text-align: center;
+}
+
+/* KeepTogether: a label that moves to the next line whole when it fits
+   there, and wraps inside itself only when it is wider than the line. */
+.keep-together {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: baseline;
+  overflow-wrap: break-word;
+}

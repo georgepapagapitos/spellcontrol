@@ -141,4 +141,15 @@
   text-transform: uppercase;
   letter-spacing: 0.08em;
   border-bottom: 1px solid var(--text-secondary);
+  /* A header is a label, never two lines of one ("WIN" over "%"). */
+  white-space: nowrap;
+}
+
+/* A column the table can lose on a phone, where six or nine columns crushed
+   the headers and names into two-line scraps. "Last played" is the one: the
+   games list under the table carries every date. */
+@media (max-width: 599px) {
+  .play-records-optional {
+    display: none;
+  }
 }

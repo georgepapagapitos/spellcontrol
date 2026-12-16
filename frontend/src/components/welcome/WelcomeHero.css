@@ -243,7 +243,9 @@
 }
 
 /* Absolute, bottom-right credit line — decorative only, never a tap target
-   (pointer-events: none), same idiom as HomeHero's own caption. */
+   (pointer-events: none), same idiom as HomeHero's own caption. One line, as
+   wide as the hero allows: at 60% a phone cut the attribution itself ("art
+   via Scry…"). Only a very long card name still truncates. */
 .welcome-hero-caption {
   position: absolute;
   z-index: 1;
@@ -251,7 +253,7 @@
   bottom: var(--space-3);
   margin: 0;
   padding: 0;
-  max-width: 60%;
+  max-width: 90%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

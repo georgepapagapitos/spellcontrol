@@ -6,6 +6,13 @@ import { getBanList } from '@/deck-builder/services/scryfall/client';
 import { defaultCustomization, SETTING_SCOPE } from '@/deck-builder/store';
 import { DeckCustomizer } from './DeckCustomizer';
 
+/** A closed group's summary, read whole: a dot-joined summary renders as a
+ *  SeparatedList, one element per setting. */
+const hasSummary = (text: string) =>
+  [...document.querySelectorAll('.disclosure-summary')].some(
+    (el) => el.textContent?.replace(/\u00A0/g, ' ') === text
+  );
+
 let collectionCards: { name: string }[] = [];
 
 vi.mock('@/deck-builder/services/scryfall/client', () => ({
@@ -379,7 +386,7 @@ describe('DeckCustomizer — collapsed group summaries', () => {
         update={vi.fn()}
       />
     );
-    expect(screen.getByText('$50 deck · $5 card')).toBeTruthy();
+    expect(hasSummary('$50 deck · $5 card')).toBe(true);
     expect(screen.getByText('Unsalted')).toBeTruthy();
     expect(screen.getByText('Auto-detect')).toBeTruthy();
     expect(screen.getByText('Rare max')).toBeTruthy();
@@ -425,7 +432,7 @@ describe('DeckCustomizer — Arena only / Tiny Leaders', () => {
         update={vi.fn()}
       />
     );
-    expect(screen.getByText('Arena only · Tiny Leaders')).toBeTruthy();
+    expect(hasSummary('Arena only · Tiny Leaders')).toBe(true);
   });
 
   it('Reset all clears Tiny Leaders and keeps Arena only, a saved preference', () => {

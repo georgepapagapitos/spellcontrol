@@ -32,10 +32,12 @@ describe('DeckHero', () => {
     );
     const hero = container.querySelector<HTMLElement>('header.deck-editor-hero--color')!;
     expect(hero.style.getPropertyValue('--deck-color')).toBe('#7c5cbf');
-    // The pips open the meta line; nothing of the deck's color is in it.
-    const meta = container.querySelector('.binder-hero-meta')!;
-    expect(meta.firstElementChild?.className).toBe('deck-hero-colors');
-    expect(meta.children).toHaveLength(1);
+    // The pips open the meta line, riding with its first fact (SeparatedList's
+    // lead); nothing of the deck's color is in it.
+    const first = container.querySelector('.binder-hero-meta .sep-list-item')!;
+    expect(first.firstElementChild?.className).toBe('deck-hero-colors');
+    expect(first.children).toHaveLength(1);
+    expect(first.textContent).toBe('Commander');
   });
 
   it('draws the commander art as a thumbnail beside the title column', () => {

@@ -62,7 +62,7 @@ function DeckTile({ deck, arrivals }: { deck: Deck; arrivals: number }) {
         <ColorIdentityBar colors={colors} />
         <div className="decks-index-card-body">
           <div className="decks-index-card-name">
-            <span>{deck.name}</span>
+            <span title={deck.name}>{deck.name}</span>
           </div>
           {commander && (
             <div className="home-deck-commander">

@@ -18,6 +18,13 @@ import { UpgradePlanSheet, type UpgradePlanSheetProps } from './UpgradePlanSheet
 import type { Change } from '@/lib/coach/deck-change';
 import type { UpgradePlanTools } from '@/lib/coach/upgrade-plan-tools';
 
+/** The Estimate line's value, read whole: each bracket label in it is a
+ *  KeepTogether span, so it never tears across a phone line. */
+const estimateLine = () =>
+  [...document.querySelectorAll('.upgrade-plan-line')].find(
+    (l) => l.querySelector('.upgrade-plan-line-key')?.textContent === 'Estimate'
+  )?.lastElementChild?.textContent;
+
 vi.mock('@/lib/cards/card-thumbs', () => ({ useCardThumb: () => undefined }));
 // The apply tests run the real apply path, up to the card lookup.
 const getCardsByNames = vi.fn();
@@ -135,7 +142,7 @@ describe('UpgradePlanSheet', () => {
     expect(screen.getByText('1 card')).toBeTruthy();
     expect(screen.getByText('free, no budget used')).toBeTruthy();
     // E1153 name
-    expect(screen.getByText('Stays Bracket 2 · Battlecruiser')).toBeTruthy();
+    expect(estimateLine()).toBe('Stays Bracket 2 · Battlecruiser');
     expect(screen.getByText('Ramp 10 → 11')).toBeTruthy();
     expect(screen.getByText(/Replaces Kefnet the Mindful/)).toBeTruthy();
   });
@@ -190,7 +197,7 @@ describe('UpgradePlanSheet', () => {
     ).toBe(true);
     expect(planRows()[0]).toBe('Cyclonic Rift');
     // E1153 names
-    expect(screen.getByText('Bracket 2 · Battlecruiser → Bracket 3 · Clash')).toBeTruthy();
+    expect(estimateLine()).toBe('Bracket 2 · Battlecruiser → Bracket 3 · Clash');
   });
 
   it('re-plans when a row is unticked and names what took its place', () => {
@@ -312,7 +319,9 @@ describe('UpgradePlanSheet', () => {
   it('folds the settings into one row and the extra actions into a menu on a phone', () => {
     media.wide = false;
     render(<UpgradePlanSheet {...props()} />);
-    expect(button(/Settings/).textContent).toContain('$50 · Stay at Bracket 2 · Cards I own');
+    expect(button(/Settings/).textContent?.replace(/\u00A0/g, ' ')).toContain(
+      '$50 · Stay at Bracket 2 · Cards I own'
+    );
     expect(screen.queryByRole('button', { name: 'Apply to a copy' })).toBeNull();
     expect(button('More plan actions')).toBeTruthy();
   });

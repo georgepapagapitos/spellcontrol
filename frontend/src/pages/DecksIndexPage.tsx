@@ -322,6 +322,12 @@ export function DecksIndexPage() {
     colorMode,
     deckValues,
   ]);
+  // Compact drops the format badge when every listed deck shares one format
+  // (it says nothing then); a mixed list keeps it and the name gives way.
+  const oneFormat = useMemo(
+    () => sorted.length > 0 && sorted.every((d) => formatLabel(d) === formatLabel(sorted[0])),
+    [sorted]
+  );
 
   const [showImport, setShowImport] = useState(false);
   // The command palette's "Import deck" lands here with `{ openImport: true }`
@@ -720,7 +726,7 @@ export function DecksIndexPage() {
                 actions={bulkActions}
               />
             )}
-            <ul className={`decks-index-list is-${view}`}>
+            <ul className={`decks-index-list is-${view}${oneFormat ? ' is-one-format' : ''}`}>
               {sorted.map((deck) => {
                 const totalCards =
                   (deck.commander ? 1 : 0) + (deck.partnerCommander ? 1 : 0) + deck.cards.length;
@@ -782,8 +788,12 @@ export function DecksIndexPage() {
                           profile, so one deck reads the same everywhere. */}
                       {view === 'grid' && <ColorIdentityBar colors={colorIdentity} />}
                       <div className="decks-index-card-body">
+                        {/* The name owns its row: the pull count used to share
+                            it and, never shrinking, crushed a name to "K." in
+                            List view (2026-12 mobile text audit). It is a
+                            meta fact now, beside the format badge. */}
                         <div className="decks-index-card-name">
-                          <span>{deck.name}</span>
+                          <span title={deck.name}>{deck.name}</span>
                           {flaggedCount > 0 && (
                             // Wrapper intercepts the click (InfoTip's own trigger
                             // has none — hover/focus only) so tapping it on touch
@@ -829,16 +839,6 @@ export function DecksIndexPage() {
                               />
                             </span>
                           )}
-                          {pull && (
-                            <span
-                              className="decks-index-card-pull"
-                              title={`${pull.pullable} of ${pull.total} cards have a free copy to pull from your binders`}
-                              aria-label={`${pull.pullable} of ${pull.total} cards pullable from your binders`}
-                              role="img"
-                            >
-                              {pull.pullable} of {pull.total} pullable
-                            </span>
-                          )}
                         </div>
                         <div className="decks-index-card-meta">
                           {colorIdentity.length > 0 && (
@@ -852,9 +852,7 @@ export function DecksIndexPage() {
                               ))}
                             </span>
                           )}
-                          <Chip className="deck-format-badge">
-                            {DECK_FORMAT_CONFIGS[deck.format]?.label ?? 'Commander'}
-                          </Chip>
+                          <Chip className="deck-format-badge">{formatLabel(deck)}</Chip>
                           {publicDeckIds.has(deck.id) && (
                             <Chip
                               className="decks-index-card-public-badge"
@@ -864,6 +862,16 @@ export function DecksIndexPage() {
                             >
                               {null}
                             </Chip>
+                          )}
+                          {pull && (
+                            <span
+                              className="decks-index-card-pull"
+                              title={`${pull.pullable} of ${pull.total} cards have a free copy to pull from your binders`}
+                              aria-label={`${pull.pullable} of ${pull.total} cards pullable from your binders`}
+                              role="img"
+                            >
+                              {pull.pullable} of {pull.total} pullable
+                            </span>
                           )}
                           {/* Detail + value travel as one group: the detail is
                               the piece that truncates, so the value stays
@@ -981,4 +989,9 @@ export function DecksIndexPage() {
       </HubPage>
     </>
   );
+}
+
+/** What a deck's format badge reads. */
+function formatLabel(deck: { format: DeckFormat }): string {
+  return DECK_FORMAT_CONFIGS[deck.format]?.label ?? 'Commander';
 }

@@ -24,6 +24,7 @@ import {
 } from '@spellcontrol/deck-metrics';
 import { safeLocalStorage } from '@/lib/util/safe-local-storage';
 import { formatBracketLabel } from '@/lib/deck-analysis/format-bracket-label';
+import { KeepTogether } from '@/components/shared/SeparatedList';
 import { bracketSpeedLine, SPEED_MILESTONES } from '@/lib/deck-analysis/bracket-speed-line';
 import type { SpeedPath } from '@/lib/mana-sim/speed-path';
 import { bracketPodLine } from '@/lib/deck-analysis/bracket-pod-line';
@@ -81,8 +82,9 @@ function BracketUpdateNotice(): JSX.Element | null {
     <div className="bracket-update-notice" role="note" aria-label="Bracket update">
       <p className="bracket-update-notice-text">
         <strong>The brackets changed on December 14, 2026.</strong> Bracket 4 is now{' '}
-        {bracketLabel(4)}, with up to six Game Changers, and what was Bracket 4 reads as{' '}
-        {formatBracketLabel(5)}. Estimates use the new rules.
+        <KeepTogether>{bracketLabel(4)}</KeepTogether>, with up to six Game Changers, and what was
+        Bracket 4 reads as <KeepTogether>{formatBracketLabel(5)}</KeepTogether>. Estimates use the
+        new rules.
       </p>
       <div className="bracket-update-notice-actions">
         {/* The checker page holds the FAQ this points at, so no link there. */}
@@ -660,9 +662,14 @@ export function BracketBreakdown({
         </h4>
         {sortedFloors.length === 0 ? (
           <p className="bracket-breakdown-empty">
-            {combosUncounted
-              ? "No hard floors yet. Combos aren't counted, and a combo can set one."
-              : `No hard floors, so the deck starts at ${formatBracketLabel(floor)}.`}
+            {combosUncounted ? (
+              "No hard floors yet. Combos aren't counted, and a combo can set one."
+            ) : (
+              <>
+                No hard floors, so the deck starts at{' '}
+                <KeepTogether>{formatBracketLabel(floor)}</KeepTogether>.
+              </>
+            )}
           </p>
         ) : (
           // One row per floor: the bracket it sets, why, and the cards that
@@ -768,13 +775,18 @@ export function BracketBreakdown({
           <p className="bracket-breakdown-summary-note bracket-breakdown-distance">
             <strong>{nextThreshold.need}</strong> more power{' '}
             {nextThreshold.need === 1 ? 'point' : 'points'} ({softScore} → {nextThreshold.at}) would
-            move this to <span className="bracket-breakdown-target">{nextThreshold.target}</span>.
+            move this to{' '}
+            <span className="bracket-breakdown-target">
+              <KeepTogether>{nextThreshold.target}</KeepTogether>
+            </span>
+            .
           </p>
         )}
         {unlimitedNeedsGameChangers && (
           <p className="bracket-breakdown-summary-note bracket-breakdown-distance">
-            Reaching {bracketLabel(5)} on power also needs at least {UNLIMITED_MIN_GAME_CHANGERS}{' '}
-            Game Changers; this deck runs {breakdown.gameChangerCount}.
+            Reaching <KeepTogether>{bracketLabel(5)}</KeepTogether> on power also needs at least{' '}
+            {UNLIMITED_MIN_GAME_CHANGERS} Game Changers; this deck runs {breakdown.gameChangerCount}
+            .
           </p>
         )}
       </div>
@@ -866,12 +878,12 @@ export function BracketBreakdown({
         <div className="bracket-breakdown-summary">
           <p className="bracket-breakdown-summary-line">
             Floor Bracket <strong>{floor}</strong> + power signal <strong>{softScore}/100</strong> →{' '}
-            {formatBracketLabel(bracket)}
+            <KeepTogether>{formatBracketLabel(bracket)}</KeepTogether>
           </p>
           {elevatedToUnlimited && (
             <p className="bracket-breakdown-summary-note">
               Power signal ≥ {ELEVATE_UNLIMITED_THRESHOLD} with floor 4 elevated this to{' '}
-              {bracketLabel(5)}.
+              <KeepTogether>{bracketLabel(5)}.</KeepTogether>
             </p>
           )}
           {elevatedByBump && (

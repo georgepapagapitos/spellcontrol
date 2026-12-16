@@ -61,25 +61,35 @@ function renderHero(proxied: number) {
 describe('DeckEditorHero: value without proxies', () => {
   it('says what the proxies would add beside the value', () => {
     const { container } = renderHero(240);
-    const text = container.querySelector('.deck-hero-totals')!.textContent!;
+    const text = container.querySelector('.binder-hero-meta')!.textContent!;
     expect(text).toContain('$372.00');
-    // Non-breaking spaces hold the note together, so it wraps as one unit.
-    expect(text).toContain('$240.00 in proxies not counted');
+    expect(text).toContain('$240.00 in proxies not counted');
   });
 
   it('says nothing extra when the deck has no priced proxies', () => {
     const { container } = renderHero(0);
-    expect(container.querySelector('.deck-hero-totals')!.textContent).not.toMatch(/proxies/);
+    expect(container.querySelector('.binder-hero-meta')!.textContent).not.toMatch(/proxies/);
     expect(screen.queryByText(/proxies/)).toBeNull();
   });
 
-  // DK-09: the separator is a breakable space BEFORE the dot and a
-  // non-breaking one after it, so a wrap leaves the dot leading the next line
-  // with its fact instead of dangling at the end of the previous one.
-  it('keeps every separator attached to the fact after it', () => {
+  // DK-09, then the 2026-12 mobile text audit: a written separator broke
+  // before or after its dot wherever the line ran out, so the meta line wrapped
+  // to "· $0.33 in proxies not counted". Each fact is now its own no-wrap
+  // SeparatedList item and the dots come from the list, never from the facts.
+  it('renders each fact as its own list item, with no dot inside a fact', () => {
     const { container } = renderHero(240);
-    const text = container.querySelector('.deck-hero-totals')!.textContent!;
-    expect(text).toContain('$372.00 ·\u00A0$240.00');
-    expect(text).not.toMatch(/\u00A0· /);
+    const items = [...container.querySelectorAll('.binder-hero-meta .sep-list-item')];
+    const facts = items.map((li) =>
+      [...li.childNodes]
+        .filter((n) => !(n instanceof HTMLElement && n.classList.contains('sep-list-dot')))
+        .map((n) => n.textContent)
+        .join('')
+    );
+    expect(facts.slice(0, 3)).toEqual([
+      '100\u00A0cards',
+      '$372.00',
+      '$240.00 in proxies not counted',
+    ]);
+    for (const f of facts) expect(f).not.toContain('·');
   });
 });

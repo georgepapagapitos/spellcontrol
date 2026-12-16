@@ -34,6 +34,7 @@ import { ProxyBadge } from '@/components/shared/ProxyBadge';
 import { PriceOverrideBadge } from '@/components/shared/PriceOverrideBadge';
 import { ProxySegment } from '@/components/shared/ProxySegment';
 import { ThinDataNote } from '@/components/shared/ThinDataNote';
+import { KeepTogether, SeparatedList } from '@/components/shared/SeparatedList';
 import { FilterChipsRow } from '@/components/shared/FilterChipsRow';
 import { CopyButton, CopyIconButton } from '@/components/shared/CopyButton';
 import { DiscordMark } from '@/components/shared/DiscordMark';
@@ -684,6 +685,23 @@ function StateSpecimen() {
   );
 }
 
+function TextSpecimen() {
+  return (
+    <Specimen id="text" title="SeparatedList, KeepTogether">
+      <p>
+        <SeparatedList>
+          {'607 cards'}
+          {'50 decks'}
+          {'3 binders'}
+        </SeparatedList>
+      </p>
+      <p>
+        What was Bracket 4 reads as <KeepTogether>Bracket 5 · Unlimited</KeepTogether>.
+      </p>
+    </Specimen>
+  );
+}
+
 function CardSpecimen() {
   const base = {
     qty: 2,
@@ -839,6 +857,7 @@ export function CatalogSections() {
       <FilterKitSpecimen />
       <NavSpecimen />
       <StateSpecimen />
+      <TextSpecimen />
       <CardSpecimen />
     </>
   );

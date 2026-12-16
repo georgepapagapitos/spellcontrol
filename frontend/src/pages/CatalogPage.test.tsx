@@ -20,6 +20,7 @@ const SECTIONS = [
   'filter-kit',
   'nav',
   'states',
+  'text',
   'cards',
 ];
 

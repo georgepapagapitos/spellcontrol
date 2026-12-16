@@ -28,6 +28,7 @@ import {
   type ValuePoint,
 } from '@/lib/collection/value-history';
 import { Button, buttonClass } from '@/components/shared/Button';
+import { SeparatedList } from '@/components/shared/SeparatedList';
 
 /** The caption's provenance line states WHY this card was picked — an
  *  unlabeled pick read as random to real users ("why does it pick that
@@ -417,14 +418,13 @@ export function HomeHero() {
           )}
           {showScale ? (
             <p className="home-hero-scale">
-              {scale.map((s, i) => (
-                <span key={s.noun}>
-                  {i > 0 && ' · '}
-                  <Link to={s.to} className="home-hero-scale-link">
+              <SeparatedList>
+                {scale.map((s) => (
+                  <Link key={s.noun} to={s.to} className="home-hero-scale-link">
                     {s.value.toLocaleString()} {s.value === 1 ? s.noun : `${s.noun}s`}
                   </Link>
-                </span>
-              ))}
+                ))}
+              </SeparatedList>
             </p>
           ) : (
             reserveScale && (

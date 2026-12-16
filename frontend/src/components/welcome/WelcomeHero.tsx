@@ -161,7 +161,7 @@ export function WelcomeHero({ onTrySamples, samplesLoading }: WelcomeHeroProps) 
 
       {art && (
         <p className="welcome-hero-caption" title={`${heroCardName} · art via Scryfall`}>
-          {heroCardName} · art via Scryfall
+          {`${heroCardName} · art via Scryfall`}
         </p>
       )}
     </header>

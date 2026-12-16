@@ -1,4 +1,4 @@
-import type { JSX } from 'react';
+import type { JSX, ReactNode } from 'react';
 import './PowerHero.css';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { bracketLabel } from '@/deck-builder/services/deckBuilder/bracketEstimator';
@@ -6,6 +6,8 @@ import { SelectMenu } from '@/components/overlays/SelectMenu';
 import { type SelectOption } from '@/lib/util/select-option';
 import { useAnimatedNumber } from '@/lib/util/use-animated-number';
 import { Button } from '@/components/shared/Button';
+import { KeepTogether, SeparatedList } from '@/components/shared/SeparatedList';
+import { formatBracketLabel } from '@/lib/deck-analysis/format-bracket-label';
 
 export interface PowerHeroProps {
   /** Override-aware bracket number (1–5), or null when not yet estimated. */
@@ -135,13 +137,18 @@ const BRACKET_OPTIONS: SelectOption<string>[] = [
  * ("Set to Bracket 3 · Clash" + this). `isFloor` reads "at least", because
  * combos only raise a bracket.
  */
-function verdictTail(stated: number, estimate: number, isFloor: boolean): string {
+function verdictTail(stated: number, estimate: number, isFloor: boolean): ReactNode {
   // Exhibition is a theme-first intent the estimator can't confirm, and Bracket 2
   // is its floor, so an estimate at 2 is no mismatch.
   if (stated === 1 && estimate <= 2 && !isFloor) return ', a theme-first build.';
   const atLeast = isFloor ? 'at least ' : '';
   if (estimate === stated) return `, and the list plays ${atLeast}there.`;
-  return `, but the list plays ${atLeast}Bracket ${estimate} · ${bracketLabel(estimate)}.`;
+  return (
+    <>
+      , but the list plays {atLeast}
+      <KeepTogether>{formatBracketLabel(estimate)}.</KeepTogether>
+    </>
+  );
 }
 
 /**
@@ -247,21 +254,36 @@ export function PowerHero({
                 ariaLabel="View bracket details"
                 contentClassName="power-hero-bracket"
               >
+                {/* The chevron rides inside the sentence behind a no-break
+                    space, so it can only end the last line. As a flex item of
+                    its own it wrapped onto a line by itself once the longer
+                    December 2026 tier names made the sentence wrap. */}
                 {bracket != null ? (
                   <span>
-                    {statedVerdict != null
-                      ? 'Set to Bracket'
-                      : bracketIsFloor
-                        ? 'At least Bracket'
-                        : 'Bracket'}{' '}
-                    <strong className="power-hero-bracket-num">{bracketDisplay}</strong> ·{' '}
-                    {bracketLabel(bracket)}
+                    {statedVerdict != null ? 'Set to ' : bracketIsFloor ? 'At least ' : ''}
+                    <KeepTogether>
+                      Bracket <strong className="power-hero-bracket-num">{bracketDisplay}</strong> ·{' '}
+                      {bracketLabel(bracket)}
+                    </KeepTogether>
                     {statedVerdict}
+                    {onViewBracket && (
+                      <>
+                        {'\u00A0'}
+                        <LinkChevron />
+                      </>
+                    )}
                   </span>
                 ) : (
-                  <>Bracket —</>
+                  <span>
+                    Bracket —
+                    {onViewBracket && (
+                      <>
+                        {'\u00A0'}
+                        <LinkChevron />
+                      </>
+                    )}
+                  </span>
                 )}
-                {onViewBracket && <LinkChevron />}
               </HeroLink>
             )}
             {showTargetControl && (
@@ -279,7 +301,8 @@ export function PowerHero({
           </div>
           {statedBeforeUpdate && bracketOverridden && (
             <p className="power-hero-because">
-              Set before the December 2026 update. Bracket 4 then is Bracket 5 now.
+              Set before the December 2026 update. Bracket{'\u00A0'}4 then is Bracket{'\u00A0'}5
+              now.
             </p>
           )}
           {estimateIsFloor && (
@@ -302,32 +325,29 @@ export function PowerHero({
               as="div"
             >
               <span className="power-hero-engine-label">
-                {engineLabel}
+                <KeepTogether>{engineLabel}</KeepTogether>
                 {onViewEngine && (
                   <>
-                    {' '}
+                    {'\u00A0'}
                     <LinkChevron />
                   </>
                 )}
               </span>
               <span className="power-hero-engine-verdict">
-                {engineLopsided ? (
-                  <span className="power-hero-lopsided">
-                    <AlertTriangle className="power-hero-warn-icon" aria-hidden="true" />
-                    Lopsided
+                <SeparatedList>
+                  {engineLopsided ? (
+                    <span className="power-hero-lopsided">
+                      <AlertTriangle className="power-hero-warn-icon" aria-hidden="true" />
+                      Lopsided
+                    </span>
+                  ) : engineBalanced ? (
+                    <span className="power-hero-balanced">Balanced engine</span>
+                  ) : null}
+                  <span className="power-hero-engine-counts">
+                    {producers} {producers === 1 ? 'enabler' : 'enablers'}, {payoffs}{' '}
+                    {payoffs === 1 ? 'payoff' : 'payoffs'}
                   </span>
-                ) : engineBalanced ? (
-                  <span className="power-hero-balanced">Balanced engine</span>
-                ) : null}
-                {(engineLopsided || engineBalanced) && (
-                  <span className="power-hero-engine-sep" aria-hidden="true">
-                    ·
-                  </span>
-                )}
-                <span className="power-hero-engine-counts">
-                  {producers} {producers === 1 ? 'enabler' : 'enablers'}, {payoffs}{' '}
-                  {payoffs === 1 ? 'payoff' : 'payoffs'}
-                </span>
+                </SeparatedList>
               </span>
             </HeroLink>
           ) : (

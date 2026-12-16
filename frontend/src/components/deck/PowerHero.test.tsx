@@ -59,6 +59,26 @@ describe('PowerHero', () => {
     expect(hasText(/^Set to Bracket 1 · Exhibition, a theme-first build\.$/)).toBe(true);
   });
 
+  // 2026-12 mobile text audit: the chevron was a flex item beside the
+  // sentence and wrapped onto a line of its own once the December 2026 tier
+  // names made the sentence wrap. It now ends the sentence behind a no-break
+  // space, and each bracket label in it is held whole.
+  it('ends the sentence with its chevron, and never tears a bracket label', () => {
+    const { container } = renderHero({
+      bracketOverridden: true,
+      bracketEstimate: 4,
+      onViewBracket: vi.fn(),
+    });
+    const chevron = container.querySelector('.power-hero-bracket .power-hero-link-chevron')!;
+    const sentence = chevron.parentElement!;
+    expect(sentence.parentElement?.classList.contains('power-hero-bracket')).toBe(true);
+    expect(sentence.textContent).toMatch(/High-Power\.\u00A0›$/);
+    const labels = [...sentence.querySelectorAll('.keep-together')].map((k) =>
+      (k.textContent ?? '').replace(/\s+/g, ' ')
+    );
+    expect(labels).toEqual(['Bracket 3 · Clash', 'Bracket 4 · High-Power.']);
+  });
+
   it('folds the bracket control into the headline row', () => {
     const { container } = renderHero({ onSetBracketOverride: vi.fn() });
     const row = container.querySelector('.power-hero-headline')!;
