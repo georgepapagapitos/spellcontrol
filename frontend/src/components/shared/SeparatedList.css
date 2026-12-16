@@ -30,10 +30,19 @@
   padding-inline-start: var(--sep-list-dot);
 }
 
+/* The dot box is a fixed width, but its " · " is as wide as the host's font
+   makes it: in a monospace host (the Home movers' price line) the three
+   characters are about twice the box. The fact's `overflow-wrap: break-word`
+   would then break the dot onto lines of its own (a lone dot over the
+   line), so the dot never wraps and its overflow spills evenly to both
+   sides, which only the invisible spaces reach. */
 .sep-list-dot {
-  display: inline-block;
+  display: inline-flex;
+  justify-content: center;
   width: var(--sep-list-dot);
-  text-align: center;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 /* The single-line form (`truncate`): one line, cut with an ellipsis. The

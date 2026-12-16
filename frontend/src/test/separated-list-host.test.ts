@@ -14,6 +14,11 @@
 //   - Inside a heading, a button or a link, the facts make one name, and a
 //     list in the middle of a heading or a link name is announced as a list.
 //     `plain` drops the roles there.
+// A third came from production (Home's price movers, after #3350): the dot's
+// fixed-width box wrapped inside itself in a monospace host, which left a
+// lone dot on a line of its own over the facts. The primitive pins the dot
+// to one line, and no host rule may reach into the list's spans to change
+// how they lay out.
 // A paragraph is not on the second list: a list of facts inside a `<p>` is
 // valid HTML (the list is a span, phrasing content) and reads as a list of
 // facts, which is what it is.
@@ -23,7 +28,7 @@ import { readdirSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { cssRules } from './css-rules';
+import { cssRules, decl, rulesFor } from './css-rules';
 import { parseTsx, sourceFiles } from './jsx-scan';
 
 const srcDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -81,6 +86,43 @@ for (const f of cssFiles(srcDir)) {
         list.push(`${s} (${rel(f)})`);
         childRules.set(m[1], list);
       }
+    }
+  }
+}
+
+/** Descendant rules that reach a span inside a host: `.host span`, `.host *`,
+ *  `.host :not(…)`, `.host .sep-list-dot`. The last compound names no class
+ *  of its own (or names one of the list's), so it matches the list, a fact or
+ *  a dot wherever the list sits under `.host`. Only rules that change how
+ *  those boxes lay out or wrap count. Each keeps the classes of its ancestor
+ *  compounds, so `.host.is-loading span` reaches a list only under an element
+ *  that carries both. */
+const LAYOUT =
+  /(?:^|[;\s])(display|white-space|overflow-wrap|word-break|width|max-width|flex(?:-[\w-]+)?|float|position)\s*:/;
+/** Host rules that reach into the list on purpose, with the reason. */
+const REACH_IN_ON_PURPOSE = [
+  // On a phone each problem and "Fit & cut" take a line of their own (decks
+  // appendix, "Add cards rows"); the item's dot is clipped like any other
+  // fact that opens a line.
+  'styles/deck-builder-card-search.css: .inline-card-search-meta.is-flow .sep-list-item:has(',
+];
+const descendantRules: { rule: string; hosts: string[][] }[] = [];
+for (const f of cssFiles(srcDir)) {
+  if (rel(f) === 'components/shared/SeparatedList.css') continue;
+  for (const r of cssRules(f)) {
+    if (!LAYOUT.test(r.body)) continue;
+    for (const s of r.selectors) {
+      const rule = `${rel(f)}: ${s}`;
+      if (REACH_IN_ON_PURPOSE.some((p) => rule.startsWith(p))) continue;
+      const compounds = s.split(/\s*[>+~]\s*|\s+/).filter(Boolean);
+      const last = compounds.pop() ?? '';
+      const reachesSpan =
+        /\.sep-list/.test(last) || (!/\.[\w-]/.test(last) && /^(?:\*|span\b|[:[])/.test(last));
+      if (!reachesSpan) continue;
+      const hosts = compounds
+        .map((c) => [...c.replace(/:[\w-]+\(.*$/, '').matchAll(/\.([\w-]+)/g)].map((m) => m[1]))
+        .filter((h) => h.length > 0);
+      if (hosts.length > 0) descendantRules.push({ rule, hosts });
     }
   }
 }
@@ -183,6 +225,38 @@ describe('SeparatedList fits its host', () => {
       .flatMap((s) =>
         s.chain.filter((c) => NAME_HOSTS.has(c.tag)).map((c) => `${s.where} inside <${c.tag}>`)
       );
+    expect(bad).toEqual([]);
+  });
+
+  // The Home movers' price line (#3350): the dot's box is a fixed 0.85em,
+  // but its " · " is three characters of the host's font, about 1.8em in a
+  // monospace host. The fact's `overflow-wrap: break-word` broke the dot onto
+  // lines of its own, so a row read name, blank line, lone dot, "$15.41 ×2".
+  // Pinned in the primitive, so no host font, letter-spacing or size can do it.
+  it('the dot never wraps inside its own box', () => {
+    const css = cssRules(resolve(srcDir, 'components/shared/SeparatedList.css'));
+    const [dot] = rulesFor(css, '.sep-list-dot');
+    expect(dot).toBeDefined();
+    expect(decl(dot.body, 'white-space')).toBe('nowrap');
+    expect(decl(dot.body, 'overflow-wrap')).toBe('normal');
+    expect(decl(dot.body, 'word-break')).toBe('normal');
+  });
+
+  // A rule like `.host span { display: block }` restyles the list, its facts
+  // and its dots along with whatever span it was written for, and the dot is
+  // the box that breaks first. The host's own spans need a class of their own.
+  it('no host rule reaches into the list to change how a fact or a dot lays out', () => {
+    // The scan sees rules of this shape (this one never meets a list: the
+    // loading modifier and the list are never on the line together).
+    expect(descendantRules.map((d) => d.rule)).toContain(
+      'components/home/HomeHero.css: .home-hero-scale.home-hero-scale--loading span'
+    );
+    const bad = sites.flatMap((s) => {
+      const elements = [s.own, ...s.chain.map((c) => c.classes)];
+      return descendantRules
+        .filter((d) => d.hosts.some((h) => elements.some((el) => h.every((c) => el.includes(c)))))
+        .map((d) => `${s.where}: ${d.rule}`);
+    });
     expect(bad).toEqual([]);
   });
 });

@@ -83,6 +83,24 @@
   color: var(--err-text);
 }
 
+/* A card narrower than 20rem (a 320px phone, or any phone at 200% text): the
+   move cannot share a line with the name and price without squeezing them to
+   nothing (the move never shrinks), so it takes a line of its own under
+   them, still at the row's end. A rem query, so larger text reaches it at a
+   wider card. */
+@container price-movers (max-width: 20rem) {
+  .home-movers-row {
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
+  }
+
+  .home-movers-delta {
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+
 /* Wide card: each mover is its own card, the move printed under it. */
 @container price-movers (min-width: 32rem) {
   .home-movers-list {
