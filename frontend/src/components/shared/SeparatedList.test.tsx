@@ -144,11 +144,13 @@ describe('SeparatedList.css', () => {
       expect(rule(sel)).toMatch(/max-width:\s*100%/);
       expect(rule(sel)).toMatch(/overflow-wrap:\s*break-word/);
     }
-    // Only the single-line form (`truncate`) keeps to one line.
+    // Only the single-line form (`truncate`) keeps to one line. The dot also
+    // does, but it is the same three characters everywhere, never a fact: a
+    // dot free to wrap broke onto lines of its own in a monospace host.
     const nowrap = [...css.matchAll(/([^{}]*)\{([^{}]*)\}/g)]
       .filter((m) => /nowrap/.test(m[2]))
       .map((m) => m[1].trim());
-    expect(nowrap).toEqual(['.sep-list.is-truncate']);
+    expect(nowrap).toEqual(['.sep-list-dot', '.sep-list.is-truncate']);
     expect(rule('.sep-list')).not.toMatch(/display:\s*(inline-)?flex/);
   });
 
