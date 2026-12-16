@@ -296,6 +296,62 @@ describe('CtxMenuShell', () => {
       expect(queryByRole('menu')).toBeNull();
       expect(document.activeElement).toBe(opener);
     });
+
+    // Guard (overlay audit 2026-12-16, P3-2): a long-press focuses nothing,
+    // so the old fallback was <body> and Escape dropped focus there. The
+    // focusable card under the press point is the one the menu acts on.
+    it('returns focus to the focusable card under the press when nothing had focus', () => {
+      const card = document.createElement('div');
+      card.tabIndex = 0;
+      card.textContent = 'Brago';
+      document.body.appendChild(card);
+      (document.activeElement as HTMLElement | null)?.blur();
+      const elementFromPoint = vi.fn(() => card);
+      Object.defineProperty(document, 'elementFromPoint', {
+        value: elementFromPoint,
+        configurable: true,
+      });
+      const onClose = vi.fn();
+      const { unmount } = render(
+        <CtxMenuShell x={40} y={60} title="Brago" variant="floating" onClose={onClose}>
+          {menuItems()}
+        </CtxMenuShell>
+      );
+      expect(elementFromPoint).toHaveBeenCalledWith(40, 60);
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(onClose).toHaveBeenCalled();
+      unmount();
+      expect(document.activeElement).toBe(card);
+      card.remove();
+      delete (document as { elementFromPoint?: unknown }).elementFromPoint;
+    });
+  });
+
+  describe('focus return when the press focused no control', () => {
+    // Guard (overlay audit 2026-12-16, P3-6): a right-click that landed on a
+    // row's mana cost focused <main> (tabindex -1), and the sheet layer's own
+    // trap handed focus back there on unmount, after the menu had put it on
+    // the row. The row the menu acts on is the way back.
+    it('returns focus to the target row control, not the container that took the press', () => {
+      const main = document.createElement('main');
+      main.tabIndex = -1;
+      const row = document.createElement('div');
+      const open = document.createElement('button');
+      open.textContent = 'Brago';
+      row.append(open);
+      main.append(row);
+      document.body.append(main);
+      main.focus();
+      const { unmount } = render(
+        <CtxMenuShell x={10} y={10} title="Brago" variant="floating" target={row} onClose={vi.fn()}>
+          {menuItems()}
+        </CtxMenuShell>
+      );
+      fireEvent.keyDown(document, { key: 'Escape' });
+      unmount();
+      expect(document.activeElement).toBe(open);
+      main.remove();
+    });
   });
 
   describe('the page behind a floating menu', () => {

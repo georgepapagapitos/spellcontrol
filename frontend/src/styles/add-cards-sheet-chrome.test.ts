@@ -32,11 +32,13 @@ describe('Add cards sheet chrome', () => {
     expect(ruleBody('.add-cards-tabs')).toMatch(/flex-shrink:\s*0/);
   });
 
-  it('shares the width between the tabs on a phone instead of scrolling them', () => {
+  it('shares the width between the tabs on a phone, scrolling only when a label would be cut', () => {
     const phone = css.slice(css.indexOf('@media (max-width: 599px)'));
     const tab = ruleBody('.add-cards-tabs.sc-tabs--underline .sc-tab', phone);
     expect(tab).toMatch(/flex:\s*1 1 0/);
-    expect(tab).toMatch(/min-width:\s*0/);
+    // Never under its label: at 200% text the labels ran into each other
+    // (overlay audit 2026-12-16, P2-9); there the strip scrolls.
+    expect(tab).toMatch(/min-width:\s*min-content/);
   });
 
   it('carries no rules for the old hand-rolled tab buttons, which nothing renders', () => {

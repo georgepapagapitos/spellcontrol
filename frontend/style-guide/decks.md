@@ -1681,6 +1681,14 @@ own line at the right.
 
 ### Add cards rows: a problem segment, only when there is one (2026-10-10, E356)
 
+**Narrow rows and the zone choice (2026-12-16).** A row 30em wide or less
+(container `search-row`, so 200% text on a desktop sheet counts) wraps: the
+name keeps a `min(6em, 100%)` floor and takes up to two lines, the mana cost
+moves under it when the two do not fit, and the trailing line wraps between
+its facts. On a phone the zone the sheet adds to is one `SelectMenu` pill,
+"Add to Mainboard", in place of the four buttons, which wrapped to two rows
+at 390px and four at 200% text (`AddZoneToggle`).
+
 A row in Add cards → Suggestions says what is wrong with the card in this deck
 in one segment on its trailing line, before "Fit & cut": `▾ Short on red in
 14%`. The glyph and the words carry it; the warn tone only backs them. A row

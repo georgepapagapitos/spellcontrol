@@ -15,6 +15,14 @@ const ITEM_SELECTOR = '[role="menuitem"], [role="menuitemcheckbox"], [role="menu
 
 const MENU_MARGIN = 8;
 
+const FOCUSABLE_HOST = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+
+/** The control (or focusable card) under a point, before the menu covers it. */
+function focusableAt(x: number, y: number): HTMLElement | null {
+  const hit = document.elementFromPoint?.(x, y)?.closest<HTMLElement>(FOCUSABLE_HOST);
+  return hit ?? null;
+}
+
 export interface CtxMenuShellProps {
   /** Anchor (pointer position, or the card's center for keyboard opens). */
   x: number;
@@ -85,6 +93,34 @@ export function CtxMenuShell({
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const itemsRef = useRef<HTMLDivElement | null>(null);
   const [clamped, setClamped] = useState<{ left: number; top: number } | null>(null);
+  // A right-click (or a table/pile menu) opens with no trigger button to
+  // return focus to on close — fall back to whatever had focus beforehand,
+  // the same as a modal would. Read once, on the first render, which by then
+  // is after the click that opened the menu, so document.activeElement is
+  // still the opener's.
+  // A press that focused no control leaves focus on <body> (a long-press) or
+  // on a container (a right-click on a row's mana cost focuses <main>), and
+  // closing dropped it there: the next Tab started at the top of the page
+  // (overlay audit P3-2, P3-6). Then the menu's own row or card takes it, or,
+  // with none named, the focusable element under the anchor.
+  const [fallbackTrigger] = useState<HTMLElement | null>(() => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active.matches(FOCUSABLE_HOST)) return active;
+    const own =
+      target instanceof HTMLElement
+        ? target.matches(FOCUSABLE_HOST)
+          ? target
+          : target.querySelector<HTMLElement>(FOCUSABLE_HOST)
+        : null;
+    if (own) return own;
+    if (variant === 'floating') {
+      const under = focusableAt(x, y);
+      if (under) return under;
+    }
+    return active instanceof HTMLElement && active !== document.body ? active : null;
+  });
+  const fallbackTriggerRef = useRef(fallbackTrigger);
+
   // Escape belongs to the menu layer (useMenuKeyboard below), which sits above
   // this sheet's own layer.
   const { isClosing, beginClose, onAnimationEnd } = useSheetExit(
@@ -92,6 +128,10 @@ export function CtxMenuShell({
     'binder-sheet-slide-out',
     {
       escape: false,
+      // The sheet's own focus trap hands focus back on unmount, after the
+      // menu has: both return it to the same control. With a trigger, that
+      // is what had focus as the menu opened, which the trap reads itself.
+      returnTo: triggerRef ? undefined : fallbackTrigger,
     }
   );
 
@@ -107,15 +147,6 @@ export function CtxMenuShell({
   // the page is live again by the time that hook hands focus back to the
   // opener. The sheet variant is aria-modal already, which axe honors itself.
   const releaseInert = useBackgroundInert(variant === 'floating', menuRef);
-
-  // A right-click (or a table/pile menu) opens with no trigger button to
-  // return focus to on close — fall back to whatever had focus beforehand,
-  // the same as a modal would. useRef's argument is read once, on the first
-  // render only, which by then is after the click that opened the menu, so
-  // document.activeElement is still the opener's.
-  const fallbackTriggerRef = useRef<HTMLElement | null>(
-    document.activeElement instanceof HTMLElement ? document.activeElement : null
-  );
 
   useMenuKeyboard({
     open: true,

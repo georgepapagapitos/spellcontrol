@@ -37,14 +37,18 @@ function resolvePanel(explicit?: HTMLElement | null): HTMLElement | null {
  */
 export function useFocusTrap(
   isTopmost: () => boolean,
-  panelRef?: RefObject<HTMLElement | null>
+  panelRef?: RefObject<HTMLElement | null>,
+  /** The control focus returns to, when the overlay knows it better than
+   *  whatever had focus as it opened (a menu opened on a card, see
+   *  CtxMenuShell). Read on the first render, like the captured opener. */
+  returnTo?: HTMLElement | null
 ): void {
   // Whoever had focus before this dialog mounted gets it back on close.
   // Read on the first render, not in the effect: by the time effects run,
   // React has already committed the children, and a child with `autoFocus`
   // (the rules sheet's search box on desktop) has taken focus — so the
   // "opener" recorded was that input, gone by the time the sheet closed.
-  const [opener] = useState(captureOpener);
+  const [opener] = useState(() => returnTo ?? captureOpener());
   useEffect(() => {
     if (typeof document === 'undefined') return;
 

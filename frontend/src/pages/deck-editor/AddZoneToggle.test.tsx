@@ -35,4 +35,30 @@ describe('AddZoneToggle', () => {
     fireEvent.click(getByRole('radio', { name: 'Considering' }));
     expect(setAddZone).toHaveBeenCalledWith('considering');
   });
+
+  // Overlay audit 2026-12-16, P2-7/P3-5: on a phone the four buttons took a
+  // third of the sheet at 200% text. The same choice renders as one menu pill
+  // too, and the CSS shows one form or the other.
+  it('offers the same zones as one menu for a phone', () => {
+    const setAddZone = vi.fn();
+    const { container, getByRole } = render(
+      <AddZoneToggle
+        addZone="considering"
+        setAddZone={setAddZone}
+        formatConfig={DECK_FORMAT_CONFIGS.commander}
+      />
+    );
+    const pill = container.querySelector('.deck-editor-zone-select button');
+    expect(pill?.textContent).toContain('Considering');
+    fireEvent.click(pill!);
+    const options = [...getByRole('listbox').querySelectorAll('[role="option"]')];
+    expect(options.map((o) => o.textContent)).toEqual([
+      'Mainboard',
+      'Sideboard',
+      'Considering',
+      'In the box',
+    ]);
+    fireEvent.click(options[3]);
+    expect(setAddZone).toHaveBeenCalledWith('box');
+  });
 });

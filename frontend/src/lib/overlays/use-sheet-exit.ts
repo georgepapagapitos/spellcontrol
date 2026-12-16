@@ -59,6 +59,9 @@ export interface SheetExitOptions {
    *  layer sits above it, CardPreview's capture-phase handler). Back still
    *  closes it. For a sheet that has to be answered, use `dismissable`. */
   escape?: boolean;
+  /** Where focus returns on close, when the caller knows better than the
+   *  element that had focus as the sheet opened (use-focus-trap.ts). */
+  returnTo?: HTMLElement | null;
   /**
    * `false` for a sheet that has to be answered (the Horde reveal): neither
    * Escape nor the browser Back button closes it. Back is refused the way
@@ -78,7 +81,14 @@ export interface SheetExitOptions {
 export function useSheetExit(
   onClose: () => void,
   exitAnimationName: string | string[] = 'sheet-fall',
-  { panelRef, instantAt, escape = true, dismissable = true, onCloseStart }: SheetExitOptions = {}
+  {
+    panelRef,
+    instantAt,
+    escape = true,
+    dismissable = true,
+    onCloseStart,
+    returnTo,
+  }: SheetExitOptions = {}
 ) {
   const [isClosing, setIsClosing] = useState(false);
   const [exitFrom, setExitFrom] = useState(0);
@@ -195,7 +205,7 @@ export function useSheetExit(
   // content underneath, and any `onKeyDown` the sheet declared on its own
   // subtree never fired at all (nothing inside it had focus) — which is why
   // BuildReportSheet's Escape handler did nothing.
-  useFocusTrap(isTopmost, panelRef);
+  useFocusTrap(isTopmost, panelRef, returnTo);
 
   // Escape closes the sheet only when it is the top layer and the key is
   // still unhandled. The topmost check is what keeps Escape in a menu or

@@ -659,7 +659,7 @@
     grid-area: start;
     justify-self: end;
     align-self: end;
-    min-width: 18rem;
+    min-width: min(18rem, 100%);
   }
 
   /* Host/Join is a mode switch, not page chrome — cap the segmented pair. */

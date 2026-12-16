@@ -143,6 +143,48 @@ describe('TableContextMenu — submenus', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  // Guard (overlay audit 2026-12-16, P3-1): on a phone a 200px submenu had
+  // no room beside a 200px menu and flew out over the menu's own labels.
+  // With no room on either side it opens IN the menu, behind a Back row.
+  it('opens a submenu in place, with a Back row, when there is no room beside the menu', () => {
+    const width = window.innerWidth;
+    const rect = HTMLElement.prototype.getBoundingClientRect;
+    Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true });
+    HTMLElement.prototype.getBoundingClientRect = () =>
+      ({
+        left: 0,
+        right: 200,
+        top: 0,
+        bottom: 300,
+        width: 200,
+        height: 300,
+        x: 0,
+        y: 0,
+      }) as DOMRect;
+    try {
+      const onMove = vi.fn();
+      render(<TableContextMenu x={182} y={400} items={nested(onMove)} onClose={vi.fn()} />);
+      fireEvent.click(screen.getByRole('menuitem', { name: /Move all to/ }));
+
+      // One panel: the submenu replaced the root rows instead of covering them.
+      expect(document.querySelectorAll('.ctx-menu')).toHaveLength(1);
+      expect(screen.queryByRole('menuitem', { name: 'Shuffle' })).toBeNull();
+      const backRow = screen.getByRole('menuitem', { name: 'Back from Move all to' });
+      expect(screen.getByRole('menuitem', { name: 'Hand' })).toBeTruthy();
+
+      fireEvent.click(backRow);
+      expect(screen.getByRole('menuitem', { name: 'Shuffle' })).toBeTruthy();
+      expect(screen.queryByRole('menuitem', { name: 'Hand' })).toBeNull();
+
+      fireEvent.click(screen.getByRole('menuitem', { name: /Move all to/ }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Hand' }));
+      expect(onMove).toHaveBeenCalled();
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = rect;
+      Object.defineProperty(window, 'innerWidth', { value: width, configurable: true });
+    }
+  });
+
   it('opens on hover and closes when the pointer rests on a sibling row', () => {
     vi.useFakeTimers();
     try {

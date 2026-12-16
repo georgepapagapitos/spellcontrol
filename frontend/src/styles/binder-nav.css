@@ -215,7 +215,11 @@
 
 /* On a filled item the inset ring would land on its own fill (accent on
    accent). It takes the item's ink instead, which was picked to read on
-   that fill (STYLE_GUIDE § Accessibility). */
+   that fill (STYLE_GUIDE § Accessibility). It sits 2px further in, so fill
+   shows on both sides of it: at -2px the ring was the tab's outer edge, and
+   a black-ink binder on a dark theme's black page read as no ring at all,
+   just a tab 2px smaller (overlay audit P2-3). */
 .binder-tab-row .tab.active:focus-visible {
   outline-color: currentcolor;
+  outline-offset: -4px;
 }

@@ -502,7 +502,14 @@ export function AddCardsSheet({ onClose, initialTab = 'search', initialQuery }: 
 
       {scannerOpen && (
         <Suspense fallback={null}>
-          <CardScanner onClose={() => setScannerOpen(false)} onConfirm={handleScanConfirm} />
+          <CardScanner
+            onClose={() => setScannerOpen(false)}
+            onConfirm={handleScanConfirm}
+            onAddFromList={() => {
+              setScannerOpen(false);
+              setTab('upload');
+            }}
+          />
         </Suspense>
       )}
 

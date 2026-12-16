@@ -773,11 +773,13 @@
 /* Phones: the four tabs share the width, icon over label, so every one is in
    view down to 320px. The scrolling strip hid Scan past the edge with nothing
    to say there was more. Two classes to outweigh `.sc-tabs--underline .sc-tab`
-   whatever order the sheets load in. */
+   whatever order the sheets load in. A tab never shrinks below its label: at
+   200% text the four labels ran into each other (overlay audit P2-9), so
+   there the strip scrolls, with the edge fade saying there is more. */
 @media (max-width: 599px) {
   .add-cards-tabs.sc-tabs--underline .sc-tab {
     flex: 1 1 0;
-    min-width: 0;
+    min-width: min-content;
     flex-direction: column;
     justify-content: center;
     gap: var(--space-1);
@@ -1610,15 +1612,50 @@
   .inline-card-search-printings {
     padding-left: var(--space-3);
   }
+}
 
+/* The row wraps on its OWN width in its own text, not the viewport's: at
+   200% text a 900px desktop sheet is as narrow for its words as a phone, and
+   the name of a row with two chips was cut to "P…" (overlay audit P2-8).
+   30em is 480px at the default size, where the viewport rule used to switch. */
+.inline-card-search-item {
+  container: search-row / inline-size;
+}
+
+@container search-row (width <= 30em) {
   .inline-card-search-row {
     flex-wrap: wrap;
   }
 
+  /* The name keeps a floor, and takes a second line before an ellipsis: when
+     the floor and the mana cost do not fit one line, the cost wraps instead
+     of the name shrinking to a letter. */
+  .inline-card-search-preview-trigger {
+    min-width: min(6em, 100%);
+  }
+
+  .inline-card-search-name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+
   .inline-card-search-trailing {
     flex-basis: 100%;
+    min-width: 0;
     justify-content: space-between;
     padding-left: calc(var(--space-5) + var(--space-2));
+  }
+
+  /* Line two is the row's width and no more: the meta wraps between its
+     facts (it is a SeparatedList) rather than running past the row. */
+  .inline-card-search-meta {
+    flex-wrap: wrap;
+    flex-shrink: 1;
+    min-width: 0;
   }
 }
 

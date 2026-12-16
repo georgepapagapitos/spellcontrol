@@ -179,9 +179,16 @@
   scroll-snap-align: start;
 }
 
+/* Equal shares while the labels fit; when one can't, the strip wraps onto a
+   second line rather than cutting a label to "Co…" (200% text on a phone,
+   overlay audit P2-7). A tab never shrinks below its label. */
+.sc-tabs--fitted {
+  flex-wrap: wrap;
+}
+
 .sc-tabs--fitted .sc-tab {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 0;
+  min-width: min-content;
   overflow: hidden;
 }
 

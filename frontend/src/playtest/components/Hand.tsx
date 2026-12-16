@@ -103,6 +103,53 @@ function useContainerWidth(ref: React.RefObject<HTMLDivElement | null>): number 
   return width;
 }
 
+/**
+ * The pile row's real footprint, measured: how far its left edge stands from
+ * the table's right edge, and its top from the table's bottom. Published on
+ * `.playtest-board` as `--pt-pile-span` and `--pt-shelf-h`, which place the
+ * fan beside or above it, and returned for the fan's own spread.
+ *
+ * They used to be sums of the row's parts (a 5.5rem Hand button, card-width
+ * tiles, one line of label). Labels are text: at 200% text "Library (23)" is
+ * 140px over a 56px card, the sums came out half the real row, and the fan
+ * covered the Hand button at every size (overlay audit P2-5).
+ */
+function usePileRow(rootRef: React.RefObject<HTMLElement | null>, on: boolean) {
+  const [span, setSpan] = useState<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    // The felt both are positioned in.
+    const table = rootRef.current?.closest<HTMLElement>('.playtest-battlefield-wrap');
+    const board = rootRef.current?.closest<HTMLElement>('.playtest-board');
+    const row = table?.querySelector<HTMLElement>('.playtest-piles');
+    if (!on || !table || !board || !row) return;
+    const publish = () => {
+      const t = table.getBoundingClientRect();
+      const r = row.getBoundingClientRect();
+      if (r.width === 0) return;
+      const w = Math.round(t.right - r.left);
+      board.style.setProperty('--pt-pile-span', `${w}px`);
+      board.style.setProperty('--pt-shelf-h', `${Math.round(t.bottom - r.top)}px`);
+      // Less than two cards of felt beside the row (a tablet at 200% text):
+      // the hand stands on a row of its own above it, as on an upright phone.
+      const cardW = parseFloat(getComputedStyle(board).getPropertyValue('--pt-card-w')) || 0;
+      if (t.width - w < 2 * cardW) board.dataset.fanRow = 'own';
+      else delete board.dataset.fanRow;
+      setSpan(w);
+    };
+    publish();
+    const ro = new ResizeObserver(publish);
+    ro.observe(row);
+    ro.observe(table);
+    return () => {
+      ro.disconnect();
+      board.style.removeProperty('--pt-pile-span');
+      board.style.removeProperty('--pt-shelf-h');
+      delete board.dataset.fanRow;
+    };
+  }, [rootRef, on]);
+  return span;
+}
+
 export function Hand({ cards, fan = false, onCardMenu, onCardPreview, revealedIds }: Props) {
   const [held, setHeld] = useState<Held | null>(null);
   // The drop's own render moves every card to its new place with the gap
@@ -123,6 +170,7 @@ export function Hand({ cards, fan = false, onCardMenu, onCardPreview, revealedId
   const containerW = useContainerWidth(rootRef);
   const [cardW, setCardW] = useState(FALLBACK_CARD_W);
   const [piles, setPiles] = useState<number | undefined>(undefined);
+  const measuredSpan = usePileRow(rootRef, fan);
 
   // `--pt-card-w` is a registered `@property`, so this reads back a resolved px
   // length rather than the `clamp()` text (the same contract PlaytestBoard's
@@ -139,10 +187,10 @@ export function Hand({ cards, fan = false, onCardMenu, onCardPreview, revealedId
     const cs = getComputedStyle(el);
     const w = parseFloat(cs.getPropertyValue('--pt-card-w'));
     if (w > 0) setCardW(w);
-    const span = parseFloat(cs.getPropertyValue('--pt-pile-span'));
+    const span = measuredSpan ?? parseFloat(cs.getPropertyValue('--pt-pile-span'));
     const ownRow = cs.getPropertyValue('--pt-fan-row').trim() === 'own';
     setPiles(ownRow ? 0 : span > 0 ? span : undefined);
-  }, [fan, containerW]);
+  }, [fan, containerW, measuredSpan]);
 
   const handW = fanCardWidth(cards.length, cardW, containerW, piles);
   const overlap = fanOverlap(cards.length, cardW, containerW, handW, piles);

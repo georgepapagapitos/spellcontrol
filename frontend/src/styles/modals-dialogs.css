@@ -444,6 +444,9 @@
 
 .binder-name-input {
   flex: 1;
+  /* Never wider than its field: a text input's intrinsic width is 20
+     characters, 410px at 200% text, past a 390px phone (overlay audit P2-9). */
+  max-width: 100%;
   padding: var(--space-2) var(--space-2-5);
   border-radius: var(--radius);
   /* The field edge token, held to 3:1; focus is the shared input ring

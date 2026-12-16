@@ -10,6 +10,13 @@ where every section lives.
 
 ## Tabs / view switchers
 
+- **A tab label is never cut (2026-12-16).** `fitted` tabs share the row
+  equally and wrap to a second row before a label shrinks below itself
+  (`min-width: min-content`); an `underline` strip on a phone keeps each
+  label whole and scrolls, with the edge fade saying there is more. At 200%
+  text the Add cards sources read "Co…", "Scr…" and the Collection tabs ran
+  into each other (`styles/overlay-reflow.test.ts`).
+
 - Page-level "distinct views" switcher → the `underline` variant of
   `components/overlays/Tabs.tsx` (accent underline tracks the active tab). It reads
   unambiguously as tabs; the soft nav-pill look of the site and section nav

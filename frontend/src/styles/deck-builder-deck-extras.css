@@ -377,6 +377,22 @@
   outline-offset: 2px;
 }
 
+/* A phone shows the same choice as one "Add to" pill (AddZoneToggle). The
+   buttons wrapped to two rows at 390px and to four at 200% text. */
+.deck-editor-zone-select {
+  display: none;
+}
+
+@media (max-width: 599px) {
+  .deck-editor-zone-toggle {
+    display: none;
+  }
+
+  .deck-editor-zone-select {
+    display: flex;
+  }
+}
+
 /* .btn/.pill-btn are not 44px by default (desktop density) — this is a touch
    surface (the Add-cards sheet), so it needs its own floor. The wrapping
    label stretches its .btn-sm span to match (default flex align-items). */

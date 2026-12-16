@@ -258,6 +258,11 @@ screen.
   edge; once the row wraps (a phone at 200% text), Retry takes the leading
   edge of its line, clear of the scan button that floats over a phone's
   trailing corner. Never `margin-left: auto` on it.
+- **Where a retry cannot work there is no Retry.** The scanner on a device
+  with no camera is a camera error, not a failed load: the next step is the
+  action that does work, `Add from list`, and the error takes focus when it
+  shows, so a keyboard or screen reader lands on it rather than on the page
+  behind (overlay audit P3-3, 2026-12-16; `CardScanner.test.tsx`).
 - **An error message names the next step.** Where no Retry control sits beside
   it, `Couldn't <do the thing>.` ends with what to do: `Try again.` by default,
   `Check your connection and try again.` when the cause is the network,
@@ -2838,6 +2843,22 @@ minmax(9rem, 1fr))` in a column narrower than 9rem (200% text on a phone)
   a popover sized to its content) the 100% has nothing to resolve against
   while the box is measured, so the floor drops to 0 and the tracks collapse
   to their content. Keep the plain floor there, or give the grid a width.
+- **A wide `min-width` is bounded by its room (2026-12-16).** A bare
+  `min-width` beats `max-width`, so a 12.5rem menu with `max-width:
+calc(100vw - 1rem)` is 400px on a 390px phone at 200% text. Any `min-width`
+  of 10rem (or 160px) or more is written `min(<length>, 100vw - <margin>)`
+  for a surface placed against the screen (a menu, a popover) or `min(<length>,
+100%)` in the flow. A data table inside a sideways scroller keeps its bare
+  floor, listed with its reason. Guard: `styles/min-width-bounded.test.ts`.
+  The same holds for a one-column grid: `minmax(0, 1fr)`, not `1fr`, where a
+  child (a text field's intrinsic 20 characters) can be wider than a phone.
+- **A row reflows on its own width (2026-12-16).** A list row whose layout
+  changes when it is narrow names a container on the row
+  (`container: search-row / inline-size`) and asks it in `em`, not the
+  viewport in px: a 900px desktop sheet at 200% text is as narrow for its
+  words as a phone, and a viewport query never fires there. Under the query
+  the name keeps a floor and takes a second line, and the facts after it
+  wrap, so the name is never cut to a letter. See decks.md § Add cards rows.
 - **A container query names its container.** Write
   `@container stats-box (max-width: 26rem)`, never `@container (max-width:
 26rem)`. An unnamed query answers to the nearest container of any name, so
@@ -2994,6 +3015,14 @@ gated, so the test is what holds the line — mirror of `radius-tokens.test.ts`)
   gutter for the hub tabs, `var(--row-fade)` for the seat menu). No strip
   scrolls its own focus. Guards: `lib/util/strip-focus.dom.test.ts`,
   `styles/scroll-strip-rings.test.ts`.
+- **A scroll column pads for its rings (2026-12-16).** A column with
+  `overflow-y: auto` whose rows or fields run its full width clips the sides
+  of every ring. It takes `padding: var(--space-1)` and the same negative margin (4px: the ring's 2px plus
+  its 2px offset), so its content keeps its place and the ring has room, and
+  `scroll-padding: var(--space-1)`, so a row focused into view shows its ring whole at
+  either end. The Edit card dialog's printing list and fields column are the
+  first two (`styles/overlay-reflow.test.ts`). A full-screen surface with no
+  room outside it (the scanner's capture area) draws its ring inset.
 - **Text fields take the standard ring, and their border clears 3:1 (WCAG
   1.4.11).** `forms-banners.css` gives every text field, select and textarea
   `outline: 2px solid var(--accent); outline-offset: 2px` on `:focus-visible`;

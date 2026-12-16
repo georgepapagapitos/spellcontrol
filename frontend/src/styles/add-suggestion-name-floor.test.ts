@@ -13,13 +13,15 @@ const here = dirname(fileURLToPath(import.meta.url));
 const css = readFileSync(join(here, 'deck-builder-card-search.css'), 'utf8');
 
 describe('suggestion row name floor', () => {
-  it('keeps a minimum name width on a flow row above the phone breakpoint', () => {
+  it('keeps a minimum name width on a flow row wider than the wrap point', () => {
+    // On the row's own width, not the viewport's (overlay audit 2026-12-16,
+    // P2-8): 200% text on a desktop sheet is as narrow as a phone.
     const block =
-      /@media \(min-width: 600px\)\s*\{\s*\.inline-card-search-row:has\(\.is-flow\) \.inline-card-search-preview-trigger\s*\{([^}]*)\}/.exec(
+      /@container search-row \(width > 30em\)\s*\{\s*\.inline-card-search-row:has\(\.is-flow\) \.inline-card-search-preview-trigger\s*\{([^}]*)\}/.exec(
         css
       );
-    expect(block, 'min-width: 600px flow-row name floor').not.toBeNull();
-    expect(block![1]).toMatch(/min-width:\s*\d+(\.\d+)?rem\s*;/);
+    expect(block, 'search-row flow-row name floor').not.toBeNull();
+    expect(block![1]).toMatch(/min-width:\s*min\(\d+(\.\d+)?rem, \d+%\)\s*;/);
   });
 
   it('joins the meta with SeparatedList, so no separator dangles at any width', () => {

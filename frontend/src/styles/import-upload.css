@@ -132,7 +132,11 @@
 /* ── Unified import panel ──────────────────────────────────────────────── */
 .import-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  /* minmax(0, …), not a bare 1fr: a bare track is at least its content's
+     min-content, and at 200% text the binder name field's intrinsic 20
+     characters made it 410px on a 390px phone. The whole panel then scrolled
+     sideways under its own gutters (overlay audit P2-9). */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   align-items: start;
 }

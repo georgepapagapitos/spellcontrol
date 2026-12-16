@@ -1116,6 +1116,13 @@ Don't rebuild spreads or the edge tabs. Section context stays in the panel's
 context line (`<label> · page N`), and the grid view's page headings carry the
 labels untruncated.
 
+**On a short landscape screen the panel moves beside the pages
+(2026-12-16).** The info panel's height is `min(9rem, 34cqh)`, never a bare
+rem: at 200% text on a 390px-tall phone a 9rem panel left the pages 0px tall.
+Under `(orientation: landscape) and (height <= 480px)` the panel is a column
+on the right (`--bp-side`, `min(18rem, 40cqw)`), the name takes two lines,
+and the pages take the rest of the height (`styles/overlay-reflow.test.ts`).
+
 **Opening at one copy (2026-10-13).** `/collection/binders/<id>?copy=<copyId>`
 (`binderCopyHref`, `lib/binder/locate-copy.ts`) opens the flipbook at that
 copy's page with its pocket marked. Under "Group printings" it falls back to

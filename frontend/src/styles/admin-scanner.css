@@ -1588,3 +1588,11 @@
   outline: 2px solid rgba(255, 255, 255, 0.7);
   outline-offset: 2px;
 }
+
+/* The tap-to-scan surface is the whole screen, so a ring outside it sat on
+   the viewport edge and was cut on all four sides. It is drawn inside,
+   clear of the screen's corners (overlay audit P2-2). */
+.scanner-capture-surface:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.7);
+  outline-offset: calc(-1 * var(--space-2));
+}

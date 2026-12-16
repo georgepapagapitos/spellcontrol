@@ -63,6 +63,10 @@
   padding-right: calc(var(--touch-target) + var(--space-3));
 }
 
+.deck-add-sheet .deck-editor-zone-select {
+  padding: var(--space-1) calc(var(--touch-target) + var(--space-3)) 0 var(--space-3);
+}
+
 .deck-add-sheet .card-search-panel {
   flex: 1;
   min-height: 0;
@@ -379,10 +383,11 @@
    binder-card-management.css). With two problem segments the meta line is
    wide enough to fit on one line and squeeze the name to "Bloodbr…" on a
    tablet sheet, so a flow row keeps the name a floor and the meta wraps
-   instead. Under 480px the row wraps and the trailing group owns line two. */
-@media (min-width: 600px) {
+   instead. A row 30em wide or less wraps and the trailing group owns line
+   two (binder-card-management.css, container search-row). */
+@container search-row (width > 30em) {
   .inline-card-search-row:has(.is-flow) .inline-card-search-preview-trigger {
-    min-width: 12rem;
+    min-width: min(12rem, 40%);
   }
 }
 
@@ -478,6 +483,10 @@
 
 .inline-card-search-chips {
   margin-inline-end: var(--space-1-5);
+  /* Two chips at 200% text are wider than a phone row: they wrap onto a
+     second line between chips, never past the row (overlay audit P2-8). */
+  flex-wrap: wrap;
+  max-width: 100%;
 }
 
 /* a11y (sweep 3): ring parity for :hover selectors surfaced when the
