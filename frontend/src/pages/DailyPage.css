@@ -578,7 +578,7 @@
 
 .daily-friend {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto 4.5rem;
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(4.5rem, auto);
   align-items: center;
   gap: var(--space-2);
   padding-block: var(--space-2);
@@ -607,13 +607,17 @@
   text-align: end;
   color: var(--text-muted);
   font-size: var(--text-xs);
+  /* "0 day streak" is one figure with its unit, never "0 day" over "streak". */
+  white-space: nowrap;
 }
 
 .daily-friend-pending {
   color: var(--text-muted);
 }
 
-@container (max-width: 22rem) {
+/* Below the width where the name, the score and "N day streak" fit side by
+   side, the streak is the bare figure. 22rem left it wrapping at 430px. */
+@container (max-width: 26rem) {
   .daily-friend-streak-label {
     display: none;
   }

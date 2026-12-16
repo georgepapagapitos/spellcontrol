@@ -85,6 +85,17 @@ describe('SegmentedControl and ChoiceList', () => {
 });
 
 describe('Disclosure', () => {
+  it('clamps a single setting and keeps its full text in a title', () => {
+    render(
+      <Disclosure title="More filters" summary="Mana cost, format, price, finish, tags">
+        <span>body</span>
+      </Disclosure>
+    );
+    const summary = screen.getByText('Mana cost, format, price, finish, tags');
+    expect(summary.className).toContain('disclosure-summary--single');
+    expect(summary.getAttribute('title')).toBe('Mana cost, format, price, finish, tags');
+  });
+
   it('states its value while closed and shows its settings once open', () => {
     render(
       <Disclosure title="Pages" summary="9-pocket · one side">
@@ -95,12 +106,18 @@ describe('Disclosure', () => {
     );
     const toggle = screen.getByRole('button', { name: /Pages/ });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.getByText('9-pocket · one side')).toBeTruthy();
+    // A dot-joined summary is a list of settings: one item each, so it wraps
+    // between them and never leaves a dot at a line's edge.
+    const summary = toggle.querySelector('.disclosure-summary')!;
+    expect(summary.textContent).toBe('9-pocket · one side');
+    expect(
+      [...summary.querySelectorAll('.sep-list-item')].map((i) => i.textContent?.replace(' · ', ''))
+    ).toEqual(['9-pocket', 'one side']);
     expect(screen.queryByText('Capacity')).toBeNull();
 
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    expect(screen.queryByText('9-pocket · one side')).toBeNull();
+    expect(toggle.querySelector('.disclosure-summary')).toBeNull();
     expect(screen.getByText('Capacity')).toBeTruthy();
     expect(screen.getByText('Grows with its cards.')).toBeTruthy();
   });

@@ -518,6 +518,10 @@ follow the full-viewport scroll pattern above. Design rulings settled here:
   tier won, so the caption says so. Don't reintroduce an art backdrop here; if
   a future surface wants one, it takes the backdrop ruling above and a real
   (Moxfield-scale) height.
+  The tape names the card by the part before its comma ("Sheoldred"), with the
+  full name in the `title` (2026-12-15): the tape is about 120px wide on a
+  phone, and two clamped uppercase lines cut "Sheoldred, the Apocalypse" to
+  "SHEOLDRED, THE…".
 - **Collection-drawn hero art shows the OWNED printing.** When the pick comes
   from the user's own rows, derive art from the row's stored `imageNormal`
   via `scryfallArtCrop` (the binder-cover idiom, #843) — never name-resolve

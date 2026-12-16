@@ -782,8 +782,12 @@ export function DecksIndexPage() {
                           profile, so one deck reads the same everywhere. */}
                       {view === 'grid' && <ColorIdentityBar colors={colorIdentity} />}
                       <div className="decks-index-card-body">
+                        {/* The name owns its row: the pull count used to share
+                            it and, never shrinking, crushed a name to "K." in
+                            List view (2026-12 mobile text audit). It is a
+                            meta fact now, beside the format badge. */}
                         <div className="decks-index-card-name">
-                          <span>{deck.name}</span>
+                          <span title={deck.name}>{deck.name}</span>
                           {flaggedCount > 0 && (
                             // Wrapper intercepts the click (InfoTip's own trigger
                             // has none — hover/focus only) so tapping it on touch
@@ -829,16 +833,6 @@ export function DecksIndexPage() {
                               />
                             </span>
                           )}
-                          {pull && (
-                            <span
-                              className="decks-index-card-pull"
-                              title={`${pull.pullable} of ${pull.total} cards have a free copy to pull from your binders`}
-                              aria-label={`${pull.pullable} of ${pull.total} cards pullable from your binders`}
-                              role="img"
-                            >
-                              {pull.pullable} of {pull.total} pullable
-                            </span>
-                          )}
                         </div>
                         <div className="decks-index-card-meta">
                           {colorIdentity.length > 0 && (
@@ -864,6 +858,16 @@ export function DecksIndexPage() {
                             >
                               {null}
                             </Chip>
+                          )}
+                          {pull && (
+                            <span
+                              className="decks-index-card-pull"
+                              title={`${pull.pullable} of ${pull.total} cards have a free copy to pull from your binders`}
+                              aria-label={`${pull.pullable} of ${pull.total} cards pullable from your binders`}
+                              role="img"
+                            >
+                              {pull.pullable} of {pull.total} pullable
+                            </span>
                           )}
                           {/* Detail + value travel as one group: the detail is
                               the piece that truncates, so the value stays

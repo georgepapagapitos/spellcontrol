@@ -107,19 +107,21 @@ primitives directory.
 
 ### Feedback, state & identity
 
-| Reach for                                                   | Instead of                                            | Ruling                                                                                                                 |
-| ----------------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `components/shared/MeterBar`                                | a hand-rolled bar track                               | [§ Bars & meters](style-guide/data-display.md#bars--meters) — **never hand-roll a track**                              |
-| `components/overlays/InfoTip`                               | inline hand-holding prose                             | [§ Info tooltips](style-guide/components.md#info-tooltips)                                                             |
-| `components/shared/EmptyState`                              | hand-rolled `.empty-state`/`.empty-state-tagline` JSX | [§ Empty states](style-guide/components.md#empty-states-e182)                                                          |
-| `components/share/SharedEmptyState`                         | a bare `<p>` in a share/friend view                   | [§ Empty states](style-guide/components.md#empty-states-e182)                                                          |
-| `components/share/SharedShell` (`LoadingView`, `ErrorView`) | a bare `Loading…` / a dead-end error on a public page | § Verbs (loading, empty, error)                                                                                        |
-| `components/shared/ThinDataNote`                            | inventing a sample-size caveat                        | [§ Deck-analysis band words](style-guide/decks.md#deck-analysis-band-words)                                            |
-| `components/deck/VerdictBadge`                              | a bespoke pass/fail pill                              | [§ Verdict badges](style-guide/decks.md#verdict-badges) · § One scoring vocabulary                                     |
-| `components/shared/SealBurst` / `SealMoment`                | confetti                                              | [§ Completion moments (the seal)](style-guide/app-shell.md#completion-moments-the-seal)                                |
-| `components/profile/UserAvatar`                             | a bespoke initials circle                             | § Icon scale                                                                                                           |
-| `playtest/components/OpponentRail`                          | a bespoke multiplayer sidebar                         | [§ Opponent rail — never hide a seat](style-guide/overlays.md#opponent-rail--never-hide-a-seat)                        |
-| `playtest/components/OpponentQuadrant`                      | a bespoke opponent board panel                        | [§ Desktop table with opponents: 2x2, not a rail](style-guide/overlays.md#desktop-table-with-opponents-2x2-not-a-rail) |
+| Reach for                                                                   | Instead of                                                        | Ruling                                                                                                                 |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `components/shared/MeterBar`                                                | a hand-rolled bar track                                           | [§ Bars & meters](style-guide/data-display.md#bars--meters) — **never hand-roll a track**                              |
+| `components/overlays/InfoTip`                                               | inline hand-holding prose                                         | [§ Info tooltips](style-guide/components.md#info-tooltips)                                                             |
+| `components/shared/EmptyState`                                              | hand-rolled `.empty-state`/`.empty-state-tagline` JSX             | [§ Empty states](style-guide/components.md#empty-states-e182)                                                          |
+| `components/share/SharedEmptyState`                                         | a bare `<p>` in a share/friend view                               | [§ Empty states](style-guide/components.md#empty-states-e182)                                                          |
+| `components/share/SharedShell` (`LoadingView`, `ErrorView`)                 | a bare `Loading…` / a dead-end error on a public page             | § Verbs (loading, empty, error)                                                                                        |
+| `components/shared/ThinDataNote`                                            | inventing a sample-size caveat                                    | [§ Deck-analysis band words](style-guide/decks.md#deck-analysis-band-words)                                            |
+| `components/shared/SeparatedList`                                           | a `' · '` written between JSX children                            | § Voice & copy, rule 21                                                                                                |
+| `components/shared/SeparatedList` (`KeepTogether`), `lib/util/glue-phrases` | a label that can tear at a space ("Bracket 5 ·" over "Unlimited") | § Voice & copy, rule 21                                                                                                |
+| `components/deck/VerdictBadge`                                              | a bespoke pass/fail pill                                          | [§ Verdict badges](style-guide/decks.md#verdict-badges) · § One scoring vocabulary                                     |
+| `components/shared/SealBurst` / `SealMoment`                                | confetti                                                          | [§ Completion moments (the seal)](style-guide/app-shell.md#completion-moments-the-seal)                                |
+| `components/profile/UserAvatar`                                             | a bespoke initials circle                                         | § Icon scale                                                                                                           |
+| `playtest/components/OpponentRail`                                          | a bespoke multiplayer sidebar                                     | [§ Opponent rail — never hide a seat](style-guide/overlays.md#opponent-rail--never-hide-a-seat)                        |
+| `playtest/components/OpponentQuadrant`                                      | a bespoke opponent board panel                                    | [§ Desktop table with opponents: 2x2, not a rail](style-guide/overlays.md#desktop-table-with-opponents-2x2-not-a-rail) |
 
 **Adding a primitive?** Add its row here _and_ its ruling to the relevant section
 below. A primitive nobody can find gets re-implemented — that is what this table
@@ -817,6 +819,35 @@ meaning)`, no `(not X)`. A count qualifier `(4 of 10)` is fine. Placeholders
       already shows it. Privacy and cost facts are not tails; they stay.
     - **A disabled control's reason** names what turns it on:
       `Needs “<option>”.`, not a sentence about the engine's state.
+21. **Separators and labels never break apart (2026-12-15).** On a phone a
+    line runs out wherever it likes, so the copy decides where it may not:
+    - **Facts joined by a middle dot are a `SeparatedList`.** Each fact is one
+      no-wrap item and the list draws the dots, so a line breaks only between
+      two facts and never opens or closes on a `·` ("50 decks ·" over "3
+      binders", "· $0.33 in proxies not counted"). A `' · '` written between
+      JSX children is the anti-pattern, in either glue direction; the
+      `src/test/separated-list-usage.test.ts` baseline only shrinks. A dot
+      inside one string ("Bracket 4 · High-Power") is a label, not a list.
+    - **A label is one unit.** A bracket label (`formatBracketLabel`), an
+      engine name ("Sacrifice / aristocrats"), a figure and its unit ("0 min",
+      "0 day streak") never break inside. In JSX, wrap it in `KeepTogether`;
+      in a sentence built as one string, `gluePhrases` turns the spaces in a
+      slash pair and after a figure into no-break spaces. The radar's vertex
+      labels are the exception and break at their slash
+      ([§ Radar / polar charts](style-guide/data-display.md#radar--polar-charts)).
+    - **A trailing glyph ends the last word.** A link's `›` goes inside the
+      sentence behind a no-break space, never as a flex item of its own, or it
+      wraps onto a line by itself.
+    - **The name wins the row.** A count or badge beside a name never shrinks
+      it below a readable floor: move the badge to the meta line, give the
+      name a floor (`min-width` in `ch`), and when a row is still too narrow,
+      drop a whole item, never clip one mid-word
+      ([§ The meta line](style-guide/cards-collection.md#the-meta-line-under-a-tilerow-name-is-one-flex-row)).
+      A name that truncates
+      carries its full text in a `title`.
+    - **A summary wraps before it truncates.** A closed `Disclosure` lists its
+      settings with `SeparatedList` and one setting clamps at two lines, so a
+      changed setting is never cut to "Car…".
 
 **Model-tells checklist** (run over any new copy before it ships):
 

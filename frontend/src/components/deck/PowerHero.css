@@ -172,10 +172,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.power-hero-engine-sep {
-  color: var(--text-muted);
-}
-
 .power-hero-balanced {
   font-weight: 600;
   color: var(--success);

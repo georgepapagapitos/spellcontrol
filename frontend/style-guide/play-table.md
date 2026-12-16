@@ -313,6 +313,11 @@ calc(100vw - 4rem))`, the dense-dialog pattern) so a normal wave reads as
   decides its own gutter. The end summary's stat list follows "Real tables
   speak print" (label left, number right, `1px dotted var(--border)` row
   rules, tabular figures), the same voice as `.play-records-table`.
+- **A records table header is one line, and a phone drops a column rather
+  than squeeze it (2026-12-15).** `.play-records-table th` is `nowrap`
+  ("WIN" over "%" was the failure). Below 600px a column marked
+  `.play-records-optional` goes: History's "Last played", which the games
+  list under it already dates.
 
 ### Solo Horde on the playtest board (E387 PR 5)
 
@@ -1684,6 +1689,9 @@ seat upright. We do not maintain a separate desktop layout.
 - **Friends' counts, never their guesses.** Signed in, the server keeps your
   guesses and records your result itself, so the friends panel is honest; it
   shows guesses used and streaks, never guesses.
+- **A streak is one unit (2026-12-15).** "0 day streak" never wraps (`nowrap`
+  on `.daily-friend-streak`); below a 26rem panel the words go and the
+  figure stays.
 - **Solve fires the seal** in the card's colors, once, beside the "Solved in
   N" heading that says it in words.
 

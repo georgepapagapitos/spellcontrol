@@ -31,9 +31,11 @@
 }
 
 /* ── Pull-readiness badge ─────────────────────────────────────────── */
-/* Quiet informational peer of the issues badge in the card name row:
-   "58 of 100 pullable", derived from the same engine as the deck editor's
-   Pull list sheet. Secondary text weight — it informs, it never warns. */
+/* A quiet fact in the meta row, beside the format badge: "58 of 100
+   pullable", derived from the same engine as the deck editor's Pull list
+   sheet. Secondary text weight: it informs, it never warns. It sat in the
+   name row until the 2026-12 mobile text audit, where, never shrinking, it
+   crushed the deck name to "K." in List view. */
 .decks-index-card-pull {
   flex-shrink: 0;
   font-size: var(--text-xs);
@@ -46,6 +48,21 @@
    the readiness count is one of the things a dense skim doesn't need. */
 .decks-index-list.is-compact .decks-index-card-pull {
   display: none;
+}
+
+/* A compact row runs out of width on a phone. The meta keeps its size (the
+   name is the one ellipsis, with an 8ch floor) and the row drops a whole
+   item instead of clipping chips mid-word: the format badge goes first, as
+   every row of a Commander list repeats it, and the value stays, as a Value
+   sort is read by it. */
+.decks-index-list.is-compact .decks-index-card-link {
+  container: deck-row / inline-size;
+}
+
+@container deck-row (max-width: 24rem) {
+  .decks-index-list.is-compact .deck-format-badge {
+    display: none;
+  }
 }
 
 /* ── Public-listing badge (visibility-obvious) ────────────────────── */

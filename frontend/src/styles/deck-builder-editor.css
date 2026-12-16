@@ -112,17 +112,19 @@
    which reaches past the 4px column gap into the meta line, so a link there
    would take the name's bottom edge. The line's content starts below that
    slack instead, at the largest name size (3xl). */
-.deck-editor-hero .binder-hero-meta:has(> .deck-format-link) {
+.deck-editor-hero .binder-hero-meta:has(.deck-format-link) {
   padding-top: calc(0.22 * var(--text-3xl) - var(--space-1));
 }
 
 /* On a coarse pointer the meta line's links reach the 44px floor by making
-   each line box 44px tall: a link fills its own line and nothing else, so it
-   can't take the name's pixels above or a wrapped second line's below. A
-   ghost can't do that here: an inline link doesn't know which line it's on,
-   and every pixel above and below the line belongs to a neighbor. */
+   their own line box 44px tall: a link fills its row of the meta's
+   SeparatedList and nothing more, so it can't take the name's pixels above
+   or a wrapped row's below. A ghost can't do that here: every pixel above and
+   below the row belongs to a neighbor. Only a row holding a link is that
+   tall; the whole line used to be, which set a plain wrapped row 44px under
+   the first (2026-12 mobile text audit). */
 @media (pointer: coarse) {
-  .deck-editor-hero .binder-hero-meta:has(> .deck-meta-link) {
+  .deck-editor-hero .binder-hero-meta .deck-meta-link {
     line-height: var(--touch-target);
   }
 }

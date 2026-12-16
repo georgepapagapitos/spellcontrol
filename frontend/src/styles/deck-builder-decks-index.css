@@ -268,7 +268,7 @@
   font-size: var(--text-sm);
   margin-top: 0;
   flex: 0 1 auto;
-  min-width: 0;
+  min-width: 8ch;
 }
 
 .decks-index-list.is-compact .decks-index-card-meta {
@@ -277,8 +277,7 @@
   align-items: baseline;
   gap: var(--space-1-5);
   flex-wrap: nowrap;
-  flex-shrink: 1;
-  min-width: 0;
+  flex-shrink: 0;
   font-size: var(--text-xs);
   color: var(--text-muted);
 }

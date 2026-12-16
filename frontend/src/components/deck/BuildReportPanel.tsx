@@ -22,6 +22,7 @@ import {
   formatBracketLabel,
 } from '@/lib/deck-analysis/format-bracket-label';
 import { Button, IconButton } from '@/components/shared/Button';
+import { KeepTogether } from '@/components/shared/SeparatedList';
 
 const COLOR_WORDS: Record<string, string> = {
   W: 'White',
@@ -395,12 +396,12 @@ export function BuildReportPanel({
         </p>
       ) : targetBracket === 'all' ? (
         <p className="build-report-line build-report-bracket">
-          Estimated <strong>{formatBracketLabel(estimatedBracket)}</strong>
+          Estimated <KeepTogether as="strong">{formatBracketLabel(estimatedBracket)}</KeepTogether>
         </p>
       ) : (
         <p className="build-report-line build-report-bracket">
           Aimed for Bracket <strong>{targetBracket}</strong>, estimated{' '}
-          <strong>{formatBracketLabel(estimatedBracket)}</strong>
+          <KeepTogether as="strong">{formatBracketLabel(estimatedBracket)}</KeepTogether>
         </p>
       )}
 

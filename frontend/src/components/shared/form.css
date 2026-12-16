@@ -395,14 +395,24 @@ textarea.form-input {
   color: var(--text-muted);
 }
 
+/* The closed group's current setting. It wraps rather than truncating: a
+   one-line ellipsis cut "$50 · Stay at Bracket 3 · Cards I own" to "Car…" on
+   a phone, and the summary is there so a changed setting is never hidden. A
+   list of settings is a SeparatedList; one setting clamps at two lines with
+   its full text in the title. */
 .disclosure-summary {
   flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
   font-size: var(--text-sm);
   color: var(--text-secondary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.disclosure-summary--single {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
 }
 
 .disclosure-toggle > svg {

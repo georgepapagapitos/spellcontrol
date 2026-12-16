@@ -23,6 +23,7 @@ import { useMediaQuery } from '@/lib/util/use-media-query';
 import { useCurrency, currencySymbol } from '@/lib/collection/currency';
 import { formatMoney } from '@/lib/collection/format-money';
 import { formatBracketLabel } from '@/lib/deck-analysis/format-bracket-label';
+import { KeepTogether, SeparatedList } from '@/components/shared/SeparatedList';
 import { toSwapAgainst, type Change } from '@/lib/coach/deck-change';
 import {
   planUpgrades,
@@ -573,22 +574,30 @@ export function UpgradePlanSheet({
       <p className="upgrade-plan-line">
         <span className="upgrade-plan-line-key">Estimate</span>
         <span>
-          {estimateAfter === tools.estimate
-            ? `Stays ${formatBracketLabel(tools.estimate)}`
-            : `${formatBracketLabel(tools.estimate)} → ${formatBracketLabel(estimateAfter)}`}
+          {estimateAfter === tools.estimate ? (
+            <>
+              Stays <KeepTogether>{formatBracketLabel(tools.estimate)}</KeepTogether>
+            </>
+          ) : (
+            <>
+              <KeepTogether>{formatBracketLabel(tools.estimate)}</KeepTogether> →{' '}
+              <KeepTogether>{formatBracketLabel(estimateAfter)}</KeepTogether>
+            </>
+          )}
         </span>
       </p>
       {roleChanges.length > 0 && (
         <p className="upgrade-plan-line">
           <span className="upgrade-plan-line-key">Roles</span>
-          <span>{roleChanges.join(' · ')}</span>
+          <SeparatedList>{roleChanges}</SeparatedList>
         </p>
       )}
       {goal === 'up' && estimateAfter < upTarget && (
         <div className="upgrade-plan-note is-warn">
           <p>
-            Still {formatBracketLabel(estimateAfter)}. Bracket {upTarget} needs a Game Changer or a
-            combo this budget doesn't reach.
+            Still <KeepTogether>{formatBracketLabel(estimateAfter)}</KeepTogether>. Bracket
+            {'\u00A0'}
+            {upTarget} needs a Game Changer or a combo this budget doesn't reach.
           </p>
         </div>
       )}
@@ -859,7 +868,7 @@ export function UpgradePlanSheet({
           ) : (
             <Disclosure
               title="Settings"
-              summary={`${budgetLabel} · ${goalLabel} · ${ownedFree ? 'Cards I own' : 'Buy everything'}`}
+              summary={[budgetLabel, goalLabel, ownedFree ? 'Cards I own' : 'Buy everything']}
             >
               {controls}
             </Disclosure>
@@ -872,10 +881,12 @@ export function UpgradePlanSheet({
         <p className="upgrade-plan-answer">
           {ready ? (
             <>
-              <strong>
-                {count} {count === 1 ? 'swap' : 'swaps'}
-              </strong>{' '}
-              · {formatMoney(plan.spent)} to buy
+              <SeparatedList>
+                <strong>
+                  {count} {count === 1 ? 'swap' : 'swaps'}
+                </strong>
+                {`${formatMoney(plan.spent)} to buy`}
+              </SeparatedList>
             </>
           ) : null}
         </p>

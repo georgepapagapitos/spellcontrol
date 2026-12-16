@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { ColorPip } from '@/components/shared/ManaSymbol';
+import { SeparatedList } from '@/components/shared/SeparatedList';
 
 const COLOR_NAMES: Record<string, string> = {
   W: 'white',
@@ -21,7 +22,9 @@ interface Props {
   back?: ReactNode;
   /** The h1 (or the owner's inline rename editor). */
   title: ReactNode;
-  /** One line under the title: format · count · value · bracket · visibility. */
+  /** One line under the title: format · count · value · bracket · visibility.
+   *  Each child (fragments flattened) is one fact; the dots between them come
+   *  from `SeparatedList`, so a caller never writes one. */
   meta: ReactNode;
   /** Anything that belongs under the meta line (a byline, the fork credit). */
   children?: ReactNode;
@@ -60,18 +63,23 @@ export function DeckHero({
         {back}
         {title}
         <p className="binder-hero-meta">
-          {pips.length > 0 && (
-            <span
-              className="deck-hero-colors"
-              role="img"
-              aria-label={`Colors: ${pips.map((c) => COLOR_NAMES[c]).join(', ')}`}
-            >
-              {pips.map((c) => (
-                <ColorPip key={c} color={c} />
-              ))}
-            </span>
-          )}
-          {meta}
+          <SeparatedList
+            lead={
+              pips.length > 0 && (
+                <span
+                  className="deck-hero-colors"
+                  role="img"
+                  aria-label={`Colors: ${pips.map((c) => COLOR_NAMES[c]).join(', ')}`}
+                >
+                  {pips.map((c) => (
+                    <ColorPip key={c} color={c} />
+                  ))}
+                </span>
+              )
+            }
+          >
+            {meta}
+          </SeparatedList>
         </p>
         {children}
       </div>

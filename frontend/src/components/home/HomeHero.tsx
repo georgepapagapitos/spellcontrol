@@ -28,6 +28,7 @@ import {
   type ValuePoint,
 } from '@/lib/collection/value-history';
 import { Button, buttonClass } from '@/components/shared/Button';
+import { SeparatedList } from '@/components/shared/SeparatedList';
 
 /** The caption's provenance line states WHY this card was picked — an
  *  unlabeled pick read as random to real users ("why does it pick that
@@ -343,8 +344,12 @@ export function HomeHero() {
         <>
           <img className="home-hero-art" src={art} alt="" loading="lazy" />
           <figcaption className="home-hero-caption">
+            {/* The tape names the card by its short name ("Sheoldred"), the
+                part before the comma: the tape is about 120px wide on a phone,
+                and two clamped uppercase lines cut "Sheoldred, the Apocalypse"
+                to "SHEOLDRED, THE…". The full name stays in the title. */}
             <span className="home-hero-caption-tape" title={pick.name}>
-              {pick.name}
+              {pick.name.split(' // ')[0].split(',')[0]}
             </span>
             <span className="home-hero-caption-sub">{PICK_REASON_LABEL[pick.reason]}</span>
           </figcaption>
@@ -417,14 +422,13 @@ export function HomeHero() {
           )}
           {showScale ? (
             <p className="home-hero-scale">
-              {scale.map((s, i) => (
-                <span key={s.noun}>
-                  {i > 0 && ' · '}
-                  <Link to={s.to} className="home-hero-scale-link">
+              <SeparatedList>
+                {scale.map((s) => (
+                  <Link key={s.noun} to={s.to} className="home-hero-scale-link">
                     {s.value.toLocaleString()} {s.value === 1 ? s.noun : `${s.noun}s`}
                   </Link>
-                </span>
-              ))}
+                ))}
+              </SeparatedList>
             </p>
           ) : (
             reserveScale && (

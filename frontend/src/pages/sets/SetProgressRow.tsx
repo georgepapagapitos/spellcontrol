@@ -37,7 +37,9 @@ export function SetProgressRow({ s }: { s: SetProgress }) {
           <span className="sets-row-icon sets-row-icon-ph" aria-hidden />
         )}
         <span className="sets-row-body">
-          <span className="sets-row-name">{s.name}</span>
+          <span className="sets-row-name" title={s.name}>
+            {s.name}
+          </span>
           <span className="sets-row-meta">
             <span className="sets-row-code">{s.code}</span>
             {releaseYear(s.releasedAt) && <span>{releaseYear(s.releasedAt)}</span>}

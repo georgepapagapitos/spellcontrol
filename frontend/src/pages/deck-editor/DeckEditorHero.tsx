@@ -122,60 +122,54 @@ export function DeckEditorHero({
                   line's end: a value here that can change opens where it
                   changes (E465). */}
           {formatConfig && <DeckFormatLink deck={deck} />}
-          {/* The deck's totals. The sideboard and considering counts are
-                  also the way INTO those zones: each links to the out-zone at
-                  the foot of the deck body, which is why the toolbar no longer
-                  carries a separate "Not in deck" jump. One fact in one place,
-                  with the affordance on the fact rather than beside it. */}
-          <span className="deck-hero-totals">
-            {formatConfig ? ' ·\u00A0' : ''}
+          {/* The deck's totals, one fact each (DeckHero joins them with
+                  SeparatedList, so no fact carries its own dot). The
+                  sideboard and considering counts are also the way INTO those
+                  zones: each links to the out-zone at the foot of the deck
+                  body, which is why the toolbar no longer carries a separate
+                  "Not in deck" jump. One fact in one place, with the
+                  affordance on the fact rather than beside it. */}
+          <span className="deck-hero-count">
             {heroTotals.count}
             {'\u00A0'}
             {heroTotals.count === 1 ? 'card' : 'cards'}
-            {' ·\u00A0'}
-            {formatMoney(heroTotals.value)}
-            {/* The value leaves proxies out, and says so right beside it: a
-                deck that lost value when a card was marked would otherwise
-                read as wrong. The note wraps as one unit on a phone. */}
-            {heroTotals.proxied > 0 &&
-              ` ·\u00A0${formatMoney(heroTotals.proxied)}\u00A0in\u00A0proxies\u00A0not\u00A0counted`}
-            {heroTotals.sideboard > 0 && (
-              <>
-                {' ·\u00A0'}
-                <a
-                  href="#deck-outzone"
-                  className="deck-hero-outzone-link"
-                  aria-label={`${heroTotals.sideboard} in the sideboard. Jump to the cards not in the deck.`}
-                >
-                  {`+${heroTotals.sideboard}\u00A0sideboard`}
-                </a>
-              </>
-            )}
-            {heroTotals.considering > 0 && (
-              <>
-                {' ·\u00A0'}
-                <a
-                  href="#deck-outzone"
-                  className="deck-hero-outzone-link"
-                  aria-label={`${heroTotals.considering} being considered. Jump to the cards not in the deck.`}
-                >
-                  {`+${heroTotals.considering}\u00A0considering`}
-                </a>
-              </>
-            )}
-            {heroTotals.extras > 0 && (
-              <>
-                {' ·\u00A0'}
-                <a
-                  href="#deck-outzone"
-                  className="deck-hero-outzone-link"
-                  aria-label={`${heroTotals.extras} more in the box. Jump to the cards not in the deck.`}
-                >
-                  {`+${heroTotals.extras}\u00A0in\u00A0the\u00A0box`}
-                </a>
-              </>
-            )}
           </span>
+          <span className="deck-hero-value">{formatMoney(heroTotals.value)}</span>
+          {/* The value leaves proxies out, and says so right beside it: a
+              deck that lost value when a card was marked would otherwise read
+              as wrong. */}
+          {heroTotals.proxied > 0 && (
+            <span className="deck-hero-proxied">
+              {`${formatMoney(heroTotals.proxied)} in proxies not counted`}
+            </span>
+          )}
+          {heroTotals.sideboard > 0 && (
+            <a
+              href="#deck-outzone"
+              className="deck-hero-outzone-link"
+              aria-label={`${heroTotals.sideboard} in the sideboard. Jump to the cards not in the deck.`}
+            >
+              {`+${heroTotals.sideboard} sideboard`}
+            </a>
+          )}
+          {heroTotals.considering > 0 && (
+            <a
+              href="#deck-outzone"
+              className="deck-hero-outzone-link"
+              aria-label={`${heroTotals.considering} being considered. Jump to the cards not in the deck.`}
+            >
+              {`+${heroTotals.considering} considering`}
+            </a>
+          )}
+          {heroTotals.extras > 0 && (
+            <a
+              href="#deck-outzone"
+              className="deck-hero-outzone-link"
+              aria-label={`${heroTotals.extras} more in the box. Jump to the cards not in the deck.`}
+            >
+              {`+${heroTotals.extras} in the box`}
+            </a>
+          )}
           {/* Bracket — glanceable on every view (it left the feature strip).
                   The hero is the one place the Deck tab states it, so a stated
                   bracket the Estimate disagrees with carries the Estimate here
@@ -190,7 +184,7 @@ export function DeckEditorHero({
               aria-label={heroBracket?.aria}
               role={heroBracket?.aria ? 'img' : undefined}
             >
-              {` ·\u00A0${heroBracket?.text.replace(/ /g, '\u00A0')}`}
+              {heroBracket?.text}
             </span>
           )}
           {/* Sharing is a fact about the deck, so it is the meta line's last
@@ -198,14 +192,11 @@ export function DeckEditorHero({
               header action instead: in a 358px line it wrapped the meta onto
               extra 44px touch rows (STYLE_GUIDE § Page hero art, deck header). */}
           {!isPhone && (
-            <>
-              {' ·\u00A0'}
-              <DeckVisibilityChip
-                deckId={deck.id}
-                deckName={deck.name}
-                colorIdentity={commanderColorIdentity}
-              />
-            </>
+            <DeckVisibilityChip
+              deckId={deck.id}
+              deckName={deck.name}
+              colorIdentity={commanderColorIdentity}
+            />
           )}
         </>
       }

@@ -680,11 +680,11 @@
    The aligned chip (.bracket-fit-aligned) stayed in BracketFitLane.tsx but now
    renders inside the Tune lane, so no special Power-panel margin is required. */
 
-.deck-stats-bracket strong {
-  font-family: var(--font-serif);
-  font-size: var(--text-md);
-  color: var(--text-primary);
-}
+/* No rule styles a bare `strong` in this panel. `.deck-stats-bracket strong`
+   was written for the panel's old "Bracket N · Label" headline, outlived it,
+   and set every bold word in BracketBreakdown's prose in an 18px serif inside
+   14px text, the December 2026 notice's lead included. A strong in the panel
+   is bold body text; one that is a figure gets a class of its own. */
 
 /* The source line ("Set by what's in the list.", "Raised by the power
    signal.", "Nothing in the list pushes it past Core."), quiet under the

@@ -136,7 +136,7 @@ describe('coarse-pointer ghosts stay off their neighbors', () => {
     const slack = parseFloat(decl(deck, name, 'padding')) * px(decl(deck, name, 'font-size'));
     const gap = px(decl(deck, '.deck-editor-hero-text', 'gap'));
     const pad = px(
-      decl(deck, '.deck-editor-hero .binder-hero-meta:has(> .deck-format-link)', 'padding-top')
+      decl(deck, '.deck-editor-hero .binder-hero-meta:has(.deck-format-link)', 'padding-top')
     );
     expect(
       gap + pad,
@@ -147,10 +147,11 @@ describe('coarse-pointer ghosts stay off their neighbors', () => {
     expect(decl(deck, name, 'overflow')).toBe('hidden');
 
     // On a coarse pointer each link is as tall as its own 44px line box: the
-    // line sets the height, the link inherits it and adds no padding.
+    // link sets its row's height and adds no padding. Only the link, never
+    // the whole meta line, so a plain wrapped row keeps its text height.
     const lineHeight = decl(
       deck,
-      '.deck-editor-hero .binder-hero-meta:has(> .deck-meta-link)',
+      '.deck-editor-hero .binder-hero-meta .deck-meta-link',
       'line-height',
       after(deck, '@media (pointer: coarse) {\n  .deck-editor-hero .binder-hero-meta')
     );

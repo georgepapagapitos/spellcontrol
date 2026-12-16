@@ -1033,6 +1033,19 @@ public profile) is the reference. Rulings:
   (on a phone it wraps onto a line that starts with `·`). It stays in Compact,
   where it is what a Value sort is read by, and it is omitted for a deck with
   nothing priced rather than printed as `$0`.
+- **A set row's name gets two lines (2026-12-15).** On the Sets hub the name
+  clamps at two lines with its full text in a `title`, and on a phone the
+  percent's floor is its own figure (`3rem`), not the 4.5rem column the wider
+  tiers line up.
+- **The name owns its row; the pull count is a meta fact (2026-12-15).**
+  "N of M pullable" sits in the meta row beside the format badge, never in the
+  name row. There it never shrank and crushed a name to "K." in List view.
+  The name span carries `title={deck.name}` on the index and on Home's tiles.
+- **A Compact row drops whole items, never pixels (2026-12-15).** The meta is
+  `flex-shrink: 0`, the name is the one ellipsis with an `8ch` floor, and below a
+  24rem row (`@container deck-row`) the format badge goes, since every row of
+  a Commander list repeats it. The value stays. Clipping the meta's tail cut
+  the format chip to "Comm" and hid the value a Value sort is read by.
 - **Badges on `--surface-raised` need a hairline.** The format badge's own
   `--surface-raised` fill vanishes against a raised card and it degrades into
   bare uppercase text; on card meta rows it takes

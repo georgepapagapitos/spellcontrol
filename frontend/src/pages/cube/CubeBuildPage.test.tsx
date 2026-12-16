@@ -13,6 +13,11 @@ import type { CubeCard, GeneratedCube } from '../../lib/cube/generate';
 import type { OracleFacts } from '../../lib/cube/oracle';
 import { CubeBuildPage } from './CubeBuildPage';
 
+/** A closed Disclosure's summary, read whole: a dot-joined summary renders as
+ *  a SeparatedList, one element per setting. */
+const hasSummary = (text: string) =>
+  [...document.querySelectorAll('.disclosure-summary')].some((el) => el.textContent === text);
+
 const {
   listFriendsMock,
   fetchFriendCollectionMock,
@@ -201,7 +206,7 @@ describe('CubeBuildPage — format (board #12, PR2)', () => {
 describe('CubeBuildPage — Draw from', () => {
   it('the closed Disclosure states the current pool setting', () => {
     renderPage();
-    expect(screen.getByText('Available cards · any price · any rarity')).toBeTruthy();
+    expect(hasSummary('Available cards · any price · any rarity')).toBe(true);
   });
 
   it('the info tip sits in the filter row it explains, not on a line of its own', () => {
@@ -225,7 +230,7 @@ describe('CubeBuildPage — friends as a pool source', () => {
     // Close the disclosure — its summary only renders while closed.
     fireEvent.click(screen.getByRole('button', { name: /Draw from/, expanded: true }));
 
-    expect(screen.getByText('Available cards · any price · any rarity · with Alex')).toBeTruthy();
+    expect(hasSummary('Available cards · any price · any rarity · with Alex')).toBe(true);
   });
 
   it('no friends yet explains itself instead of hiding the picker', async () => {

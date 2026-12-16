@@ -1,0 +1,38 @@
+/* SeparatedList: facts joined by a middle dot that never opens or closes a
+   line (STYLE_GUIDE § Voice & copy, "Separators and labels never break
+   apart"). Each fact is a no-wrap flex item led by its dot. The list starts
+   one dot-width left of where its text does and clips that strip, so the dot
+   of whichever fact opens a wrapped line is cut away, and the first fact
+   pads itself by the same width so every line's text starts at one edge.
+   The clip keeps the last 4px of the strip, so a focus ring on a fact that
+   opens a line still shows whole; the dot's ink sits in the middle of its
+   box, well inside the clipped part. */
+.sep-list {
+  --sep-list-dot: 0.85em;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  min-width: 0;
+  margin-inline-start: calc(-1 * var(--sep-list-dot));
+  clip-path: inset(-100vmax -100vmax -100vmax calc(var(--sep-list-dot) - 4px));
+}
+
+.sep-list-item {
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.sep-list-item:first-child {
+  padding-inline-start: var(--sep-list-dot);
+}
+
+.sep-list-dot {
+  display: inline-block;
+  width: var(--sep-list-dot);
+  text-align: center;
+}
+
+/* KeepTogether: a short label the line can move but never tear. */
+.keep-together {
+  white-space: nowrap;
+}

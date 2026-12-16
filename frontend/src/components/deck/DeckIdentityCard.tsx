@@ -31,6 +31,7 @@ import {
 import { analyzeDeckSynergy } from '@/deck-builder/services/synergy/deckSynergy';
 import { getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
+import { gluePhrases } from '@/lib/util/glue-phrases';
 
 // The radar is its own chunk; the band mounts it straight away (it is the
 // section's lead visual, no longer behind an expander) and holds its height
@@ -239,7 +240,7 @@ export function DeckIdentityCard({
               />
             )}
           </div>
-          {lead && <p className="deck-identity-card-lead">{lead}</p>}
+          {lead && <p className="deck-identity-card-lead">{gluePhrases(lead)}</p>}
           <CommanderPopularityStat
             edhrecNumDecks={edhrecNumDecks}
             ownCount={effectiveOwnCount}
