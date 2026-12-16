@@ -243,3 +243,10 @@
 .move-deck-formats :is(a, button, input, [tabindex]):focus-visible {
   outline-offset: -2px;
 }
+
+/* On a filled item the inset ring would land on its own fill (accent on
+   accent). It takes the item's ink instead, which was picked to read on
+   that fill (STYLE_GUIDE § Accessibility). */
+.move-deck-formats [aria-pressed='true']:focus-visible {
+  outline-color: currentcolor;
+}

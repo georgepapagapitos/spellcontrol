@@ -12,7 +12,7 @@
 }
 
 /* A steady height between steps, where the viewport has it to give. */
-@media (min-height: 481px) {
+@media (height > 480px) {
   .import-deck-modal .modal-body {
     min-height: 260px;
   }

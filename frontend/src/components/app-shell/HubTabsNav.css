@@ -62,7 +62,7 @@
 /* A short viewport (a phone on its side): the strip scrolls away with the
    page, and the bars that pinned beneath it pin at the top (--hub-tabs-pin).
    Pinned, it and the search row left 150px of a 390px screen for content. */
-@media (max-height: 480px) {
+@media (height <= 480px) and (orientation: landscape) {
   .collection-hub-tabs {
     position: static;
   }

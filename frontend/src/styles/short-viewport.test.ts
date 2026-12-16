@@ -15,7 +15,7 @@ import { cssRules, decl, rulesFor, type CssRule } from '@/test/css-rules';
  *
  * The fix is one contract:
  *  - every dialog's height cap is `--overlay-room` and every sheet's is
- *    `--sheet-room` (tokens.css), which a `(max-height: 480px)` block widens
+ *    `--sheet-room` (tokens.css), which a `(height <= 480px)` block widens
  *    along with the backdrop's pads;
  *  - no overlay body or field holds a fixed tall `min-height`: one that is
  *    wanted on a tall screen sits in a `(min-height: …)` query or is capped
@@ -23,7 +23,14 @@ import { cssRules, decl, rulesFor, type CssRule } from '@/test/css-rules';
  */
 const src = join(dirname(fileURLToPath(import.meta.url)), '..');
 const noQuery = (at: string[]) => at.length === 0;
-const short = (at: string[]) => at.some((a) => /max-height:\s*480px/.test(a));
+/** A short viewport, keyboard or not: sizes only (they just make things fit). */
+const short = (at: string[]) =>
+  at.some((a) => /height\s*<=\s*480px/.test(a) && !/orientation/.test(a));
+/** A phone on its side: what moves or reflows. The viewport also shrinks
+ *  when a keyboard opens (interactive-widget=resizes-content), so a portrait
+ *  phone typing is 390 x 430; landscape keeps its chrome still under the caret. */
+const landscape = (at: string[]) =>
+  at.some((a) => /height\s*<=\s*480px/.test(a) && /orientation:\s*landscape/.test(a));
 
 function cssFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -57,21 +64,38 @@ function px(value: string): number | null {
 describe('page chrome on a short viewport', () => {
   const tokens = cssRules(join(src, 'styles', 'tokens.css'));
   const shortPhone = (at: string[]) =>
-    at.some((a) => /max-width:\s*1023px/.test(a) && /max-height:\s*480px/.test(a));
+    landscape(at) && at.some((a) => /width\s*<\s*1024px/.test(a));
 
   it('the tab bar is compact below 480px of height', () => {
     const [root] = rulesFor(tokens, ':root', shortPhone);
-    expect(decl(root.body, '--mobile-tabbar-h')).toBe('2.75rem');
+    // The bar's 1px top border sits inside the token: 44px of link needs one
+    // more (the links measured 43px, PR #3352 review).
+    expect(decl(root.body, '--mobile-tabbar-h')).toBe('calc(2.75rem + 1px)');
     const nav = cssRules(join(src, 'styles', 'responsive-nav.css'));
+    const bar = rulesFor(nav, '.mobile-tab-bar').find((r) => decl(r.body, 'border-top'))!;
+    expect(decl(bar.body, 'border-top')).toMatch(/^1px /);
     const [link] = rulesFor(nav, '.mobile-tab-bar-link', shortPhone);
     expect(decl(link.body, 'flex-direction')).toBe('row');
   });
 
+  it('the tab bar keeps clear of a side notch, and the scan button clears the bar', () => {
+    const nav = cssRules(join(src, 'styles', 'responsive-nav.css'));
+    const bar = rulesFor(nav, '.mobile-tab-bar').find((r) => decl(r.body, 'padding'))!;
+    expect(decl(bar.body, 'padding')).toMatch(/var\(--safe-right\).*var\(--safe-left\)/);
+    const [fab] = rulesFor(nav, '.scan-fab-root');
+    expect(decl(fab.body, 'bottom')).toContain('var(--mobile-tabbar-h)');
+  });
+
   it('the hub tabs stop pinning, and what pinned under them moves up', () => {
     const hub = cssRules(join(src, 'components', 'app-shell', 'HubTabsNav.css'));
-    const [tabs] = rulesFor(hub, '.collection-hub-tabs', short);
+    const [tabs] = rulesFor(hub, '.collection-hub-tabs', landscape);
     expect(decl(tabs.body, 'position')).toBe('static');
-    const shortRoot = rulesFor(tokens, ':root', short).find((r) => decl(r.body, '--hub-tabs-pin'));
+    const shortRoot = rulesFor(tokens, ':root', landscape).find((r) =>
+      decl(r.body, '--hub-tabs-pin')
+    );
+    expect(rulesFor(tokens, ':root', short).some((r) => decl(r.body, '--hub-tabs-pin'))).toBe(
+      false
+    );
     expect(decl(shortRoot!.body, '--hub-tabs-pin')).toBe('0px');
     // Every bar that pins beneath the hub tabs reads the token, so the short
     // block reaches it.
@@ -79,6 +103,34 @@ describe('page chrome on a short viewport', () => {
       .filter(({ rule }) => /--hub-tabs-sticky-h/.test(decl(rule.body, 'top') ?? ''))
       .map(({ file, rule }) => `${file} ${rule.selectors.join(', ')}`);
     expect(stale, 'top: var(--hub-tabs-pin)').toEqual([]);
+  });
+
+  it('nothing reflows on a short viewport that is not landscape (a keyboard)', () => {
+    // These change layout, so each waits for landscape.
+    const moves: Array<[string, string, string]> = [
+      ['styles/deck-builder-card-search.css', '.card-picker-sheet.deck-add-sheet', 'display'],
+      [
+        'components/import/AddCardsSheet.css',
+        ".modal-backdrop.add-cards-backdrop > [role='dialog']",
+        'height',
+      ],
+      ['styles/modals-dialogs.css', '.recovery-banner', 'flex-wrap'],
+      ['styles/deck-builder-decks-index.css', '.decks-index-search-row', ''],
+    ];
+    for (const [file, selector] of moves) {
+      const rules = rulesFor(cssRules(join(src, file)), selector, (at) =>
+        at.some((a) => /height\s*<=\s*480px/.test(a))
+      );
+      expect(rules.length, `${file} ${selector}`).toBeGreaterThan(0);
+      for (const r of rules) expect(landscape(r.at), `${file} ${selector}`).toBe(true);
+    }
+  });
+
+  it('no query leaves a gap between 480 and 481px of height', () => {
+    const gaps = all
+      .filter(({ rule }) => rule.at.some((a) => /min-height:\s*481px/.test(a)))
+      .map(({ file }) => file);
+    expect([...new Set(gaps)], 'use (height > 480px)').toEqual([]);
   });
 });
 
@@ -137,26 +189,25 @@ describe('overlays on a short viewport', () => {
         const value = decl(rule.body, 'min-height');
         const n = value ? px(value) : null;
         if (n === null || n < 200) return false;
-        return !rule.at.some((a) => /min-height:/.test(a));
+        return !rule.at.some((a) => /min-height:|height\s*>\s*480px/.test(a));
       })
       .map(({ file, rule }) => `${file} ${rule.selectors.join(', ')}`);
-    expect(offenders, 'gate it on @media (min-height: 481px) or cap it: min(300px, 40dvh)').toEqual(
+    expect(offenders, 'gate it on @media (height > 480px) or cap it: min(300px, 40dvh)').toEqual(
       []
     );
   });
 
-  it('the Edit card dialog keeps one scrolling column on a short viewport', () => {
+  it('the Edit card dialog picks its columns by its own width, never the viewport height', () => {
     const rules = cssRules(join(src, 'styles', 'card-edit-dialog.css'));
-    // Two columns each scroll on their own, with the body pinned; that needs
-    // height as well as width, so the rule sits under a min-height query.
+    // A keyboard shrinks the viewport; a column switch keyed to height
+    // reflowed the dialog under the field being typed in.
     const twoCol = rulesFor(rules, '.card-edit-layout').filter(
       (r) => decl(r.body, 'grid-template-columns') === '250px 1fr'
     );
     expect(twoCol).toHaveLength(1);
-    expect(twoCol[0].at.some((a) => /min-height:\s*481px/.test(a))).toBe(true);
-    const pinned = rulesFor(rules, '.card-edit-body').filter(
-      (r) => decl(r.body, 'overflow') === 'hidden'
-    );
-    for (const r of pinned) expect(r.at.some((a) => /min-height:\s*481px/.test(a))).toBe(true);
+    expect(twoCol[0].at.some((a) => /card-edit/.test(a))).toBe(true);
+    expect(twoCol[0].at.some((a) => /height/.test(a))).toBe(false);
+    const tall = rulesFor(rules, '.card-edit-body').filter((r) => decl(r.body, 'min-height'));
+    for (const r of tall) expect(r.at.some((a) => /height\s*>\s*480px/.test(a))).toBe(true);
   });
 });

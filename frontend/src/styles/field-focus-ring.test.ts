@@ -37,6 +37,34 @@ describe('text field focus ring', () => {
     expect(decl(input.body, 'outline')).toBe('none');
   });
 
+  // PR #3352 review: these drew the ring on the input inside the frame, or a
+  // ring plus a glow of their own. One ring each, on the frame.
+  it('a framed field rings its frame and keeps the input bare', () => {
+    const hex = cssRules(join(styles, 'binder-rules-editor.css'));
+    ring(
+      rulesFor(hex, '.color-picker-hex-row:has(> .color-picker-hex-input:focus-visible)')[0].body
+    );
+    expect(
+      decl(
+        rulesFor(hex, '.color-picker-hex-row > .color-picker-hex-input:focus-visible')[0].body,
+        'outline'
+      )
+    ).toBe('none');
+    const idea = cssRules(join(styles, '..', 'components', 'deck', 'IdeaSearchBox.css'));
+    ring(rulesFor(idea, '.idea-field:has(input:focus-visible)')[0].body);
+    expect(
+      decl(rulesFor(idea, '.idea-field .search-pill:has(> input:focus-visible)')[0].body, 'outline')
+    ).toBe('none');
+  });
+
+  it('no field adds a glow or a tint of its own beside the ring', () => {
+    const modals = cssRules(join(styles, 'modals-dialogs.css'));
+    expect(rulesFor(modals, '.binder-name-input:focus')).toEqual([]);
+    expect(decl(rulesFor(modals, '.binder-name-input')[0].body, 'border')).toBe(
+      '1px solid var(--border-strong)'
+    );
+  });
+
   it('the field edges are --border-strong, the token held to 3:1', () => {
     expect(
       decl(

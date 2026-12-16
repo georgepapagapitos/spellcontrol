@@ -791,7 +791,7 @@
   --warn-border: #8a6820;
   --err-text: var(--art-scrim-err);
   --err-bg: #3a1d1f;
-  --err-border: #8a3838;
+  --err-border: #e06060;
 }
 
 /* prefers-contrast: more. The panel re-declares --text-muted and --border

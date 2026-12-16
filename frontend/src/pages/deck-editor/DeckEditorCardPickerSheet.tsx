@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { X } from 'lucide-react';
+import { IconButton } from '@/components/shared/Button';
 import { useLockBodyScroll } from '@/lib/overlays/use-lock-body-scroll';
 import { useSheetExit } from '@/lib/overlays/use-sheet-exit';
 
@@ -42,6 +44,16 @@ export function DeckEditorCardPickerSheet({
         aria-label={label}
         onAnimationEnd={onAnimationEnd}
       >
+        {/* No footer answers this sheet, so it carries the X (STYLE_GUIDE
+            overlays: closeButton). On a phone on its side the sheet is full
+            height with no backdrop left to tap, so the X is the way out. */}
+        <IconButton
+          variant="quiet"
+          className="card-picker-sheet-close"
+          onClick={() => dismiss()}
+          label="Close"
+          icon={<X width={18} height={18} strokeWidth={2} />}
+        />
         {children(dismiss)}
       </div>
     </div>,

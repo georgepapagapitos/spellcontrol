@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { cssRules, decl, rulesFor } from '@/test/css-rules';
 
 /**
@@ -18,8 +19,18 @@ describe('play history game head', () => {
     expect(decl(head.body, 'flex-wrap')).toBe('wrap');
   });
 
-  it('keeps Rematch at the right of its line', () => {
-    const [btn] = rulesFor(rules, '.play-history-head > .pill-btn');
-    expect(decl(btn.body, 'margin-left')).toBe('auto');
+  // A row whose ⋮ wrapped alone left its Rematch flush right, 74px off the
+  // others (320px, PR #3352 review): the actions wrap as one unit.
+  it('keeps the actions together at the right of their line', () => {
+    expect(rulesFor(rules, '.play-history-head > .pill-btn')).toEqual([]);
+    const [actions] = rulesFor(rules, '.play-history-actions');
+    expect(decl(actions.body, 'margin-left')).toBe('auto');
+    expect(decl(actions.body, 'flex-wrap') ?? 'nowrap').toBe('nowrap');
+    const tsx = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), '..', 'pages', 'play', 'HistoryTab.tsx'),
+      'utf8'
+    );
+    // Every head's button sits inside the actions unit.
+    expect(tsx.match(/className="play-history-actions"/g)).toHaveLength(2);
   });
 });

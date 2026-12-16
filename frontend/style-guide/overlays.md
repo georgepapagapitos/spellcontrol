@@ -43,23 +43,31 @@ margin-inline: auto`, so from 600 to 1023px a sheet is a bottom sheet the
   the dialog itself is 38rem wide (an `@container` query on the dialog, not
   the viewport) each column owns its scroll and `.modal-body` does not
   scroll; narrower, the body is the one scroll and the list has no height
-  cap. Two columns that each scroll need height as well as width, so the
-  container query sits inside `@media (min-height: 481px)`: on a phone on
-  its side the dialog is one column with one scroll, and Cancel and Save
-  stay on screen.
+  cap. The columns come from the dialog's width alone, never the viewport's
+  height: a height gate flipped the dialog to one column at 1024x400 the
+  moment a keyboard opened under the Notes field, and at 844x390 it stacked a
+  200px image over 1,600px of printings. A phone on its side keeps two panes
+  with a 9rem image, and Cancel and Save stay on screen (app-shell.md § Short
+  viewports).
 - **Overlay height comes from two tokens (2026-12-16).** A dialog caps at
   `max-height: var(--overlay-room)` (the viewport less the backdrop's pads
   and the keyboard) and a sheet at `var(--sheet-room)`; a dialog that wants a
   smaller cap writes `min(44rem, var(--overlay-room))`. Never a fresh
-  `calc(var(--vh-safe) - 6rem)` or a `90vh`: the `(max-height: 480px)` block
+  `calc(var(--vh-safe) - 6rem)` or a `90vh`: the `(height <= 480px)` block
   in tokens.css widens both tokens and shrinks the pads, and a copy misses
   it. A body or field that is tall by design (a paste box, the printings
   list) is capped by the viewport (`min(200px, 40dvh)`) or gated on
-  `(min-height: 481px)`. Header and footer never scroll away; the body
-  scrolls. On a short viewport the deck editor's Add cards sheet is full
+  `(height > 480px)`. Header and footer never scroll away; the body
+  scrolls. On a phone on its side the deck editor's Add cards sheet is full
   height and folds its zone toggle and source tabs onto one row when the
-  sheet is 46rem wide, so results get the height. Guard:
-  `styles/short-viewport.test.ts`.
+  sheet is 46rem wide, so results get the height; its rows are placed by
+  number, so the coach strip that sometimes renders between them cannot
+  shift them. Guard: `styles/short-viewport.test.ts`.
+- **A sheet a tall screen fills has a way out by touch.** On a short
+  viewport `--sheet-room` is the screen less 8px, so a tall sheet leaves no
+  backdrop to tap, and iOS has no Back. Every sheet carries `closeButton` or
+  a footer (or `actions`) control that closes it; the deck editor's Add cards
+  sheet carries its own X. Guard: `test/sheet-has-a-way-out.test.ts`.
 - **Build a sheet on `<Sheet>` (`components/overlays/Sheet.tsx`), never by
   typing the `.card-picker-*` markup out.** It owns the portal, scrim, drag
   handle, focus trap, Escape and Back, the exit animation and the header. Its

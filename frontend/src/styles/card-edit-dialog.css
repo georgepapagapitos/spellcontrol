@@ -5,7 +5,9 @@
    that renders these classes imports this sheet (css-chunk-ownership). */
 
 /* ── Card edit dialog ──────────────────────────────────────────────────── */
-.card-edit-dialog {
+/* Compound so it outranks `.modal { max-width }` (modals-dialogs.css) by
+   specificity, not by this sheet loading after the boot sheet. */
+.modal.card-edit-dialog {
   max-width: 780px;
   /* The layout below keys off the dialog's own width, not the viewport:
      two columns once the dialog has 38rem (250px preview, a readable list). */
@@ -435,46 +437,59 @@
 }
 
 /* One column is the default: the dialog body is the one scroll and the
-   printings list takes its full height. Two columns need the dialog's width
-   AND a viewport tall enough for each column to scroll on its own, so a phone
-   on its side (844 x 390) keeps the one scroll and its footer on screen. */
-@media (min-height: 481px) {
+   printings list takes its full height. Two columns once the dialog is 38rem
+   wide, each scrolling on its own with the body pinned, so a wheel over the
+   printings never lands on the wrong one of two scrollers.
+
+   The switch reads the dialog's width only, never the viewport's height:
+   the viewport shrinks when a keyboard opens, and a dialog that reflowed
+   under the field being typed in lost it below the body (1024 x 400 with
+   Notes focused). A phone on its side keeps both panes too, the image
+   beside a list that scrolls, rather than a 200px image above 1,600px of
+   printings in one scroll. */
+@media (height > 480px) {
   .card-edit-body {
     min-height: 300px;
   }
+}
 
-  /* Each column scrolls on its own and the body does not, so a wheel over
-     the printings never lands on the wrong one of two scrollers. */
-  @container card-edit (width >= 38rem) {
-    .card-edit-body {
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-    }
+@container card-edit (width >= 38rem) {
+  .card-edit-body {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
 
-    .card-edit-layout {
-      flex: 1;
-      min-height: 0;
-      grid-template-columns: 250px 1fr;
-    }
+  .card-edit-layout {
+    flex: 1;
+    min-height: 0;
+    grid-template-columns: 250px 1fr;
+  }
 
-    .card-edit-preview-img {
-      max-width: none;
-    }
+  .card-edit-preview-img {
+    max-width: none;
+  }
 
-    .card-edit-preview,
-    .card-edit-sets {
-      min-height: 0;
-    }
+  .card-edit-preview,
+  .card-edit-sets {
+    min-height: 0;
+  }
 
-    .card-edit-preview {
-      overflow-y: auto;
-    }
+  .card-edit-preview {
+    overflow-y: auto;
+  }
 
-    .card-edit-sets-list {
-      flex: 1;
-      min-height: 0;
-    }
+  .card-edit-sets-list {
+    flex: 1;
+    min-height: 0;
+  }
+}
+
+/* A short viewport shrinks the image so the fields under it come sooner;
+   a size only, so a keyboard opening changes nothing but the room. */
+@media (height <= 480px) {
+  .card-edit-dialog .card-edit-preview-img {
+    max-width: 9rem;
   }
 }
 

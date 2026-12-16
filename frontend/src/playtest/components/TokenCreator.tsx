@@ -127,6 +127,9 @@ export function TokenCreator({ deckCards, onCreate, onClose }: Props) {
       onClose={onClose}
       className="playtest-token-sheet"
       title="Create token"
+      // Its footer only creates, so the X is the way out when the sheet
+      // fills a short landscape screen.
+      closeButton
       toolbar={
         <>
           <input

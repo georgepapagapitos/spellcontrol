@@ -61,7 +61,7 @@
   top: var(--hub-tabs-pin);
 }
 
-@media (max-width: 599px), (max-height: 480px) {
+@media (width < 600px), (height <= 480px) and (orientation: landscape) {
   .decks-index-search-row {
     padding: var(--space-1-5) var(--page-gutter, var(--space-2)) var(--space-1);
     margin-bottom: var(--space-1);

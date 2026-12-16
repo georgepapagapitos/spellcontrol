@@ -1764,7 +1764,11 @@
   grid-column: 1 / -1;
 }
 
-.inline-card-search-qty-input {
+/* Compound on purpose: the shared stepper input (.card-edit-qty-input, in
+   card-edit-dialog.css) stretches with flex: 1 and loads in a lazy chunk,
+   after this sheet. At equal specificity load order decided the width and
+   the input stretched to 246px; the compound wins in any order. */
+.card-edit-qty-input.inline-card-search-qty-input {
   flex: 0 0 auto;
   width: 2.9rem;
 }

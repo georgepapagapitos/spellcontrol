@@ -1423,3 +1423,10 @@
 .seat-menu-facing-row :is(a, button, input, [tabindex]):focus-visible {
   outline-offset: -2px;
 }
+
+/* A swatch's ring hangs off its label (the radio inside is hidden), so the
+   inset is set there. 4px, not 2: a selected swatch's 2px border is the same
+   white as the ring, and the ring sits inside it, on the swatch's color. */
+.seat-menu-swatches .seat-menu-swatch:has(input:focus-visible) {
+  outline-offset: -4px;
+}

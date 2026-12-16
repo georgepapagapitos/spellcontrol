@@ -34,4 +34,20 @@ describe('DeckEditorCardPickerSheet', () => {
     unmount();
     expect(document.body.style.overflow).not.toBe('hidden');
   });
+
+  // PR #3352 review: at 844 x 390 the sheet is full height, the backdrop is
+  // an 8px strip and there is no footer, so without an X there was no way out
+  // by touch.
+  it('carries a close button, since no footer answers it', () => {
+    const onClose = vi.fn();
+    render(
+      <DeckEditorCardPickerSheet label="Add cards" className="deck-add-sheet" onClose={onClose}>
+        {() => <p>inside</p>}
+      </DeckEditorCardPickerSheet>
+    );
+    const close = screen.getByRole('button', { name: 'Close' });
+    expect(close.parentElement).toBe(screen.getByRole('dialog'));
+    fireEvent.click(close);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

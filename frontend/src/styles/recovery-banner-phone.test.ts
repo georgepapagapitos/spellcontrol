@@ -21,10 +21,10 @@ const css = readFileSync(
   'utf8'
 ).replace(/\/\*[\s\S]*?\*\//g, '');
 
-// The phone block also covers a short viewport (a phone on its side).
+// The phone block also covers a phone on its side (a short landscape viewport).
 const phone = (
   css.match(
-    /@media\s*\(max-width:\s*599px\)(?:,\s*\(max-height:\s*480px\))?\s*\{([\s\S]*?\})\s*\}/g
+    /@media\s*\(width < 600px\)(?:,\s*\(height <= 480px\) and \(orientation: landscape\))?\s*\{([\s\S]*?\})\s*\}/g
   ) ?? []
 ).find((b) => b.includes('.recovery-banner'));
 

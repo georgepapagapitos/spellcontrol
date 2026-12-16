@@ -117,11 +117,15 @@ A phone on its side (844x390, 932x430, 667x375) had a 69px header, a 56px
 tab bar and, on the hubs, a pinned tab row over a pinned search row: about
 150px of a 390px screen was content. Hiding chrome on scroll (the
 auto-hide bar) was ruled out: it moves the controls under the finger and
-hides navigation. Under `(max-height: 480px)`:
+hides navigation. Under `(height <= 480px) and (orientation: landscape)`,
+below 1024px wide:
 
-- **The tab bar puts its icon beside its label** and is 2.75rem
-  (`--mobile-tabbar-h`, tokens.css), still above the 44px touch floor. A cell
-  too narrow for the long label shows the short one, as at a phone's width.
+- **The tab bar puts its icon beside its label** and is `calc(2.75rem + 1px)`
+  (`--mobile-tabbar-h`, tokens.css): the bar's 1px top border sits inside that
+  height, so each link is a true 44px. A cell too narrow for the long label
+  shows the short one, as at a phone's width. The bar pads its ends to
+  `--safe-left` / `--safe-right`, so no link sits under a side notch, and the
+  scan button clears the bar through the same token.
 - **The hub tabs scroll away with the page; the search row stays pinned.**
   The hub tabs are where you are, and they are one swipe up; the search and
   sort row is what you use on the page. Every bar that pins under the hub
@@ -129,6 +133,22 @@ hides navigation. Under `(max-height: 480px)`:
 - **Banners take their phone layout** (the recovery banner is one row).
 - **Nothing leaves.** Every destination the tall layout has is still one tap
   away.
+
+**Why landscape, and not just short.** With `interactive-widget=resizes-content`
+an open keyboard shrinks the layout viewport, so a portrait phone typing in a
+field is 390x430 and a tablet is 1024x400: the same height as a phone on its
+side. Rules that change layout there (the tab bar, the hub tabs unpinning, the
+Add cards grid, the Edit card columns) would flip the moment a field took focus
+and move the field the user is typing in. So **a rule that changes layout
+waits for landscape**, and **a rule that only caps a size** (`--overlay-room`,
+`--sheet-room`, overlay padding) applies on any short viewport, keyboard
+included, since a smaller cap is what a keyboard needs. A tablet in landscape
+with its keyboard open (1024x400 is landscape) is above the tab bar's 1024px
+ceiling, so it keeps its chrome; the Edit card dialog picks its columns from
+its own width, not the viewport's height, so it does not flip either. A focused
+field the resize left below its scroll edge is scrolled back into view
+(`lib/util/keyboard.ts`). Queries use range syntax (`height <= 480px` /
+`height > 480px`), so no fractional height falls between two rules.
 
 At 844x390 the content area went from 69-334 to 61-346, and the collection's
 pinned stack under the header from 93px to 48px. Guard: `styles/short-viewport.test.ts`.

@@ -8,6 +8,7 @@ import {
   inclusionColor,
   inclusionInk,
 } from '@/lib/deck-analysis/inclusion-label';
+import { cssRules, decl, rulesFor } from '@/test/css-rules';
 
 // CSS `?raw` imports return empty under this vite/rolldown setup (the CSS plugin
 // consumes the file), so read the stylesheets directly. Tests run in the node
@@ -324,6 +325,78 @@ describe('field boundary (--border-strong) clears 3:1', () => {
           ratio,
           `${t.name} --border-strong on --${where} = ${ratio.toFixed(2)}`
         ).toBeGreaterThanOrEqual(NON_TEXT);
+      }
+    });
+  }
+});
+
+/**
+ * An invalid field swaps its edge to `--err-border`. After the field edge was
+ * raised to 3:1 (above), the dark-scheme error edge (#8a3838, 2.0 to 2.5:1)
+ * read weaker than a resting field, and in rakdos the resting edge is itself a
+ * red (#a94f5e): invalid looked calmer than valid (PR #3352 review). Hold the
+ * error edge to 3:1 on every ground and above the resting edge on each one.
+ * The error also carries text (the field's message); color is not the only cue.
+ */
+describe('invalid field edge (--err-border) reads stronger than a resting one', () => {
+  const blocks = [...themesCss.matchAll(/\[data-theme='([a-z]+)'\]\s*\{([^}]*)\}/g)];
+  const lightBlock = themesCss.match(/\[data-scheme='light'\]\s*\{([^}]*)\}/)?.[1] ?? '';
+  const root = tokensCss.match(/:root\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
+
+  for (const t of collectThemes()) {
+    const light = luminance(t.bg) > 0.3;
+    it(`${t.name}: --err-border on bg/surface/surface-raised`, () => {
+      const err = tokenIn(light ? lightBlock : root, 'err-border');
+      const edge = tokenIn(blocks.find((m) => m[1] === t.name)![2], 'border-strong');
+      expect(err && edge).toBeTruthy();
+      for (const [where, ground] of Object.entries({
+        bg: t.bg,
+        surface: t.surface,
+        'surface-raised': t.surfaceRaised,
+      })) {
+        const ratio = contrast(err!, ground);
+        const resting = contrast(edge!, ground);
+        expect(
+          ratio,
+          `${t.name} --err-border on --${where} = ${ratio.toFixed(2)}`
+        ).toBeGreaterThanOrEqual(3);
+        expect(
+          ratio - resting,
+          `${t.name} --err-border (${ratio.toFixed(2)}) vs --border-strong (${resting.toFixed(2)}) on --${where}`
+        ).toBeGreaterThanOrEqual(0.5);
+      }
+    });
+  }
+});
+
+/**
+ * StackedBar separates its segments with a 2px `--surface` gap
+ * (MeterBar.css), because two fills can sit close in luminance: the
+ * collection's idle/in-deck bar pairs `--accent` with `--border-strong`, which
+ * measure 1.5:1 apart in rakdos, dimir, simic and izzet. The gap is a valid
+ * boundary only if `--surface` clears 3:1 against both fills.
+ */
+describe('a StackedBar segment gap reads against both neighbors', () => {
+  const blocks = [...themesCss.matchAll(/\[data-theme='([a-z]+)'\]\s*\{([^}]*)\}/g)];
+  const meterCss = join(here, '../components/shared/MeterBar.css');
+
+  it('the gap is 2px of --surface', () => {
+    const [segments] = rulesFor(cssRules(meterCss), '.meterbar-segments').filter((r) =>
+      decl(r.body, 'gap')
+    );
+    expect(decl(segments.body, 'gap')).toBe('var(--space-0-5)');
+    expect(decl(segments.body, 'background')).toBe('var(--surface)');
+  });
+
+  for (const t of collectThemes()) {
+    it(`${t.name}: --surface against --accent and --border-strong`, () => {
+      const block = blocks.find((m) => m[1] === t.name)![2];
+      for (const fill of ['accent', 'border-strong']) {
+        const ratio = contrast(tokenIn(block, fill)!, t.surface);
+        expect(
+          ratio,
+          `${t.name} --surface vs --${fill} = ${ratio.toFixed(2)}`
+        ).toBeGreaterThanOrEqual(3);
       }
     });
   }

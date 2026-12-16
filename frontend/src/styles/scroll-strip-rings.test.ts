@@ -56,6 +56,40 @@ const INSET: Record<string, string> = {
 };
 
 /** strip selector → why its rings need no inset. */
+/** Inset strips whose items fill when pressed or active: strip → that state. */
+const FILLED: Record<string, string> = {
+  '.deck-role-bar': "[aria-pressed='true']",
+  '.move-deck-formats': "[aria-pressed='true']",
+  '.collection-browser-chips': "[aria-pressed='true']",
+  '.binder-tab-row': '.tab.active',
+};
+
+/** Inset strips whose items never take a fill the ring could land on. Hub
+ *  tabs and underline tabs mark the current tab with an underline; the
+ *  seat swatches ring inside their white selected border on a dark swatch. */
+const PLAIN = new Set([
+  '.collection-hub-tabs',
+  '.home-tasks',
+  '.sc-tabs--underline',
+  'ul.swipe-row[data-swipe-row]',
+  '.suggested-brewers-track',
+  '.deck-stat-strip',
+  '.deck-tabs-stats .deck-stat-strip',
+  '.friend-hub-radar-strip',
+  '.brewers-rail-track',
+  '.playtest-hand__cards',
+  '.playtest-life-strip',
+  '.playtest-mana-pool',
+  '.deck-test-hand-fan-scroll',
+  '.horde-reveal-list',
+  '.card-preview-track',
+  '.binder-pages-track',
+  '.player-panel[data-sideways] .seat-menu-swatches',
+  '.player-panel[data-sideways] .seat-menu-facing-row',
+  '.player-panel:not([data-sideways]) .seat-menu-swatches',
+  '.player-panel:not([data-sideways]) .seat-menu-facing-row',
+]);
+
 const EXEMPT: Record<string, string> = {
   '.sc-tabs--scrollable': 'pads its tabs by 4px, the ring and its offset',
   '.bulk-edit-deck-modal .bulk-edit-textarea': 'the field itself; its ring is outside it',
@@ -111,10 +145,27 @@ describe('focus rings inside a scroll strip', () => {
       s.startsWith(name) && !/[\w-]/.test(s[name.length] ?? '') && s.includes(':focus-visible');
     const rules = cssRules(join(src, file)).filter((r) => topLevel(r.selectors).some(under));
     expect(rules.length, `${file} has no :focus-visible rule under ${name}`).toBeGreaterThan(0);
-    for (const r of rules) {
-      const offset = decl(r.body, 'outline-offset') ?? '';
-      expect(offset, `${r.selectors.join(', ')}`).toMatch(/^-\d/);
-    }
+    const offsets = rules.map((r) => decl(r.body, 'outline-offset')).filter(Boolean);
+    expect(offsets.length, `${file}: an outline-offset under ${name}`).toBeGreaterThan(0);
+    for (const offset of offsets) expect(offset, name).toMatch(/^-\d/);
+  });
+
+  it('every inset strip says whether its items can be filled', () => {
+    const undecided = Object.keys(INSET).filter((s) => !(s in FILLED) && !PLAIN.has(s));
+    expect(undecided, 'add it to FILLED (with its ink ring) or PLAIN').toEqual([]);
+  });
+
+  // An inset ring lands on the item's own fill: accent on a pressed accent
+  // chip is 1:1. A filled item rings in its ink (currentcolor), which was
+  // picked to read on that fill (on-accent, a binder's own ink).
+  it.each(Object.entries(FILLED))('%s rings a filled item in its ink', (strip, state) => {
+    const name = strip.split(' ').at(-1)!;
+    const rules = cssRules(join(src, INSET[strip])).filter((r) =>
+      topLevel(r.selectors).some(
+        (s) => s.startsWith(name) && s.includes(state) && s.includes(':focus-visible')
+      )
+    );
+    expect(rules.map((r) => decl(r.body, 'outline-color'))).toContain('currentcolor');
   });
 
   it('lists no strip that is gone', () => {

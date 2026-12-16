@@ -44,7 +44,7 @@
 
 /* A phone on its side: the sheet takes the viewport less a sliver, like every
    sheet there (--sheet-room), instead of leaving 3rem of page above it. */
-@media (max-width: 1023px) and (max-height: 480px) {
+@media (width < 1024px) and (height <= 480px) and (orientation: landscape) {
   .modal-backdrop.add-cards-backdrop > [role='dialog'] {
     height: var(--sheet-room);
     max-height: var(--sheet-room);

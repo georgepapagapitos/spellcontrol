@@ -189,7 +189,7 @@
 
 /* A short viewport (a phone on its side): the header and footer give back
    their padding to the body, which is the part that scrolls. */
-@media (max-height: 480px) {
+@media (height <= 480px) {
   .modal-header,
   .modal-footer {
     padding-block: var(--space-2);
@@ -446,16 +446,13 @@
   flex: 1;
   padding: var(--space-2) var(--space-2-5);
   border-radius: var(--radius);
-  border: 1px solid var(--border);
+  /* The field edge token, held to 3:1; focus is the shared input ring
+     (forms-banners.css), with no glow of its own beside it. */
+  border: 1px solid var(--border-strong);
   background: var(--surface);
   color: var(--text-primary);
   font-size: var(--text-sm);
   font-family: inherit;
-}
-
-.binder-name-input:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-light);
 }
 
 .binder-import-note {
@@ -599,7 +596,7 @@
    844px there. One row instead: the text takes the width, the button sits
    beside it, until the text would get under 12em (200% text at 320px): then
    the button takes the next line rather than leave one word per line. */
-@media (max-width: 599px), (max-height: 480px) {
+@media (width < 600px), (height <= 480px) and (orientation: landscape) {
   .recovery-banner {
     gap: var(--space-2) var(--space-3);
     padding: var(--space-2) var(--space-3);

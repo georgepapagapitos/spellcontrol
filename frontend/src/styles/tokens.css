@@ -59,7 +59,10 @@
   --warn-text: #e8c878;
 
   --err-bg: #3a1d1f;
-  --err-border: #8a3838;
+  /* An invalid field's edge: 3.8:1 or more on every dark ground, and always
+     stronger than the resting --border-strong (rakdos's field edge is a red
+     of its own, #a94f5e). themes-contrast.test.ts holds both. */
+  --err-border: #e06060;
   --err-text: #f0a8a8;
 
   /* Positive/informational accents — tuned pale for dark surfaces (like
@@ -529,12 +532,22 @@
    below a dialog left it 294px, and a dialog with a header, a footer and a
    300px body put its buttons off the screen. 1rem pads give a dialog the
    viewport less 2rem (STYLE_GUIDE § Responsive, short viewports). */
-@media (max-height: 480px) {
+@media (height <= 480px) {
   :root {
     --overlay-pad-top: max(1rem, calc(var(--safe-top) + 0.5rem));
     --overlay-pad-bottom: max(1rem, calc(var(--safe-bottom) + 0.5rem));
     --overlay-room: calc(var(--vh-safe) - 2rem - var(--keyboard-inset));
     --sheet-room: calc(var(--vh-safe) - 0.5rem - var(--keyboard-inset));
+  }
+}
+
+/* Layout changes need a phone on its side, not just a short viewport: the
+   viewport resizes with the keyboard (interactive-widget=resizes-content),
+   so a portrait phone typing in a search box is 390 x 430, and its chrome
+   must not reflow under the caret. Sizes above apply to both; what moves
+   (the hub tabs un-pinning, the compact tab bar) waits for landscape. */
+@media (height <= 480px) and (orientation: landscape) {
+  :root {
     --hub-tabs-pin: 0px;
   }
 }
@@ -550,10 +563,11 @@
   }
 }
 
-/* The compact tab bar of a phone on its side (icon beside label). */
-@media (max-width: 1023px) and (max-height: 480px) {
+/* The compact tab bar of a phone on its side (icon beside label). The bar's
+   1px top border is inside this height, so 44px of link needs 44px + 1. */
+@media (width < 1024px) and (height <= 480px) and (orientation: landscape) {
   :root {
-    --mobile-tabbar-h: 2.75rem;
+    --mobile-tabbar-h: calc(2.75rem + 1px);
   }
 }
 

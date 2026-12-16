@@ -132,6 +132,9 @@ const NO_VISIBLE_OUTLINE_ALLOWLIST = new Set<string>([
   '.set-filter-pill > input', // filter): the ring is on the wrapper through
   // `:has(> input:focus-visible)` (search-controls.css, collection.css), so
   // the bare input inside it opts out of the shared field ring.
+  '.color-picker-hex-row > .color-picker-hex-input', // same: the hex row is the
+  '.idea-field .search-pill:has(> input', // frame, and so is the idea field around its pill
+  // (binder-rules-editor.css, IdeaSearchBox.css; field-focus-ring.test.ts).
   '.decks-index-card-link', // index tiles: the ring is on the whole tile
   '.binders-index-card-link', // through `:has(> link:focus-visible)`
   // (base-layout.css § Index tiles); the link covers only the art and name.

@@ -2708,13 +2708,16 @@ transform: translate(-50%, -50%)` on a `position: relative` parent) rather
 - **No horizontal overflow at 320px** (the hard floor).
 - **A short viewport is its own tier (viewport audit round 2, 2026-12-16).** A
   phone on its side (844x390, 932x430, 667x375) has the width of a tablet and
-  less height than any phone. The query is `(max-height: 480px)`; it changes
-  heights and chrome only, never the width layout. Three things follow:
+  less height than any phone. A rule that caps a size reads `(height <=
+480px)`; a rule that changes layout also needs `(orientation: landscape)`,
+  because a portrait phone or a tablet with its keyboard open is just as short
+  (app-shell.md § Short viewports). Range syntax only, so no fractional
+  height falls between two rules. Three things follow:
   - **Every overlay's height comes from a token.** A dialog caps at
     `var(--overlay-room)` and a sheet at `var(--sheet-room)` (tokens.css); the
     short block widens both and shrinks the backdrop's pads. No overlay body
     or field holds a fixed tall `min-height`: one a tall screen wants sits in
-    `@media (min-height: 481px)` or is capped (`min(300px, 40dvh)`). The
+    `@media (height > 480px)` or is capped (`min(300px, 40dvh)`). The
     header and footer stay; the body scrolls. See overlays.md.
   - **The page chrome compacts, and nothing is hidden.** See app-shell.md
     § Short viewports.
@@ -2892,7 +2895,12 @@ gated, so the test is what holds the line — mirror of `radius-tokens.test.ts`)
   bar). Inside a strip the ring takes `outline-offset: -2px` (`-3px` where
   the active tab overlaps the strip's border): one rule per strip,
   `.<strip> :is(a, button, input, [tabindex]):focus-visible`. A strip that
-  cannot take it (a table, a textarea) is listed with its reason. Guard:
+  cannot take it (a table, a textarea) is listed with its reason. An inset
+  ring lands on the item's own fill, so **a filled item (a pressed chip, the
+  active binder tab) rings in its ink**, `outline-color: currentcolor`: the
+  ink was picked to read on that fill (on-accent, or `inkOn()` for a binder
+  color), where an accent ring on an accent fill measured 1:1. Each strip
+  says whether its items can be filled. Guard:
   `styles/scroll-strip-rings.test.ts`.
 - **Text fields take the standard ring, and their border clears 3:1 (WCAG
   1.4.11).** `forms-banners.css` gives every text field, select and textarea
