@@ -50,19 +50,36 @@
   display: none;
 }
 
-/* A compact row runs out of width on a phone. The meta keeps its size (the
-   name is the one ellipsis, with an 8ch floor) and the row drops a whole
-   item instead of clipping chips mid-word: the format badge goes first, as
-   every row of a Commander list repeats it, and the value stays, as a Value
-   sort is read by it. */
-.decks-index-list.is-compact .decks-index-card-link {
-  container: deck-row / inline-size;
+/* A compact row is one line while it fits, and nothing in it is clipped.
+   The name gives way first: it starts from 8ch, grows to its full text when
+   there is room, and truncates with its title. When the name's 8ch and the
+   meta still don't fit, the meta drops whole to a second line, and on a line
+   too narrow even for it (a phone at 200% text) it wraps between chips. A
+   clipped meta cut the format chip to "Comm" and hid the value a Value sort
+   is read by. These override decks-index.css's one-line row, which is a boot
+   sheet. */
+.decks-index-list.is-compact .decks-index-card-link > .decks-index-card-body {
+  flex-wrap: wrap;
 }
 
-@container deck-row (max-width: 24rem) {
-  .decks-index-list.is-compact .deck-format-badge {
-    display: none;
-  }
+.decks-index-list.is-compact .decks-index-card-body > .decks-index-card-name {
+  flex: 1 1 8ch;
+  min-width: 0;
+  max-width: max-content;
+}
+
+.decks-index-list.is-compact .decks-index-card-body > .decks-index-card-meta {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+/* When every listed deck shares one format the badge repeats on every row
+   and carries nothing, so Compact drops it (`is-one-format`, set by
+   DecksIndexPage). A mixed-format list keeps it at every width. */
+.decks-index-list.is-compact.is-one-format .deck-format-badge {
+  display: none;
 }
 
 /* ── Public-listing badge (visibility-obvious) ────────────────────── */

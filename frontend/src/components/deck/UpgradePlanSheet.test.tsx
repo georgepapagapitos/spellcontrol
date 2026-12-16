@@ -319,7 +319,9 @@ describe('UpgradePlanSheet', () => {
   it('folds the settings into one row and the extra actions into a menu on a phone', () => {
     media.wide = false;
     render(<UpgradePlanSheet {...props()} />);
-    expect(button(/Settings/).textContent).toContain('$50 · Stay at Bracket 2 · Cards I own');
+    expect(button(/Settings/).textContent?.replace(/\u00A0/g, ' ')).toContain(
+      '$50 · Stay at Bracket 2 · Cards I own'
+    );
     expect(screen.queryByRole('button', { name: 'Apply to a copy' })).toBeNull();
     expect(button('More plan actions')).toBeTruthy();
   });

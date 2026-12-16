@@ -550,10 +550,17 @@ a.home-hero-step:focus-visible {
   color: var(--text-muted);
 }
 
-/* Sub-line is the first thing to go when the card column gets tight. */
+/* Sub-line is the first thing to go when the card column gets tight. The
+   tape tracks at the overline token on a phone, half its 0.12em, so more of
+   a long name ("Sheoldred, the Apocalypse") fits its two lines before the
+   clamp. */
 @media (max-width: 599px) {
   .home-hero-caption-sub {
     display: none;
+  }
+
+  .home-hero-caption-tape {
+    letter-spacing: var(--tracking-overline);
   }
 }
 

@@ -491,12 +491,6 @@
   font-weight: 500;
 }
 
-/* The result is a sentence ("Survivors beat the Battle the Horde horde"), so
-   it wraps inside its SeparatedList item; the duration stays whole after it. */
-.play-history-result {
-  white-space: normal;
-}
-
 .play-history-duration {
   color: var(--text-muted);
   font-weight: 400;

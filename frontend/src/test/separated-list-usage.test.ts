@@ -16,10 +16,12 @@
 //   - a separator between JSX children: JSX text that starts or ends with a
 //     middle dot, or a string or template child that does (a bare `' · '`,
 //     `cond && ' · '`, `` ` ·\u00A0${x}` ``);
-//   - a `formatBracketLabel(…)` rendered as a JSX child outside a
-//     `<KeepTogether>`.
-// A dot inside one string ("Bracket 4 · High-Power") is not a separator
-// between children and is not counted.
+//   - a separator built into one rendered string: a template child with a dot
+//     between two values (`` `${a} · ${b}` ``), or `parts.join(' · ')`;
+//   - a `formatBracketLabel(…)` or `bracketLabel(…)` rendered as a JSX child
+//     outside a `<KeepTogether>`.
+// A dot inside one fixed string ("Bracket 4 · High-Power") is a label, not a
+// separator between facts, and is not counted.
 //
 // The files below predate the primitive. Their counts may only fall: a new
 // separator is written with SeparatedList, never by raising a number here,
@@ -37,6 +39,10 @@ const rel = (f: string) => relative(srcDir, f).split(sep).join('/');
 
 /** Whitespace, no-break spaces included. */
 const EDGE_DOT = /^[\s\u00A0]*·|·[\s\u00A0]*$/;
+/** A dot with a no-break space on each side ('\u00A0·\u00A0') can't sit at a
+ *  line's edge: the line has no place to break on either side of it, so the
+ *  dot travels with both neighbors (a duration after a game result). */
+const FULLY_GLUED = /^\u00A0·\u00A0$/;
 
 function literalText(node: ts.Expression): string | null {
   if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
@@ -47,6 +53,35 @@ function literalText(node: ts.Expression): string | null {
   }
   if (ts.isParenthesizedExpression(node)) return literalText(node.expression);
   return null;
+}
+
+/** A dot between two values inside one template: `${a} · ${b}`. */
+function hasMidTemplateDot(node: ts.Expression): boolean {
+  return (
+    ts.isTemplateExpression(node) &&
+    node.templateSpans.slice(0, -1).some((span) => span.literal.text.includes('·'))
+  );
+}
+
+/** `parts.join(' · ')`: one string, a dot between every pair. */
+function isDotJoin(node: ts.Expression, sf: ts.SourceFile): boolean {
+  if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return false;
+  if (node.expression.name.getText(sf) !== 'join') return false;
+  const arg = node.arguments[0];
+  return !!arg && (literalText(arg) ?? '').includes('·');
+}
+
+/** The expressions a child can render: itself, or a branch of `&&` / `?:`. */
+function renderedExpressions(node: ts.Expression): ts.Expression[] {
+  if (ts.isParenthesizedExpression(node)) return renderedExpressions(node.expression);
+  if (
+    ts.isBinaryExpression(node) &&
+    node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken
+  )
+    return renderedExpressions(node.right);
+  if (ts.isConditionalExpression(node))
+    return [...renderedExpressions(node.whenTrue), ...renderedExpressions(node.whenFalse)];
+  return [node];
 }
 
 /** The string a child expression can render: `a && ' · '`, `c ? ' · ' : ''`. */
@@ -79,14 +114,25 @@ function insideKeepTogether(node: ts.Node, sf: ts.SourceFile): boolean {
 function isSeparator(node: ts.Node, sf: ts.SourceFile): boolean {
   if (insideKeepTogether(node, sf)) return false;
   if (ts.isJsxText(node)) return !node.containsOnlyTriviaWhiteSpaces && EDGE_DOT.test(node.text);
-  if (isJsxChildContainer(node) && node.expression)
-    return renderedLiterals(node.expression).some((t) => t.includes('·') && EDGE_DOT.test(t));
+  if (isJsxChildContainer(node) && node.expression) {
+    if (
+      renderedLiterals(node.expression).some(
+        (t) => t.includes('·') && EDGE_DOT.test(t) && !FULLY_GLUED.test(t)
+      )
+    )
+      return true;
+    return renderedExpressions(node.expression).some(
+      (e) => hasMidTemplateDot(e) || isDotJoin(e, sf)
+    );
+  }
   return false;
 }
 
-/** A `formatBracketLabel(…)` rendered as running text outside a KeepTogether. */
+const BRACKET_LABEL_CALLS = new Set(['formatBracketLabel', 'bracketLabel']);
+
+/** A bracket label rendered as running text outside a KeepTogether. */
 function isLooseBracketLabel(node: ts.Node, sf: ts.SourceFile): boolean {
-  if (!ts.isCallExpression(node) || node.expression.getText(sf) !== 'formatBracketLabel')
+  if (!ts.isCallExpression(node) || !BRACKET_LABEL_CALLS.has(node.expression.getText(sf)))
     return false;
   if (insideKeepTogether(node, sf)) return false;
   // In a JSX child, directly or inside a template there; not in an attribute
@@ -114,16 +160,16 @@ function scan(sf: ts.SourceFile) {
 /** Raw separators between JSX children that predate SeparatedList. Only falls. */
 const SEPARATOR_BASELINE: Record<string, number> = {
   'components/account/ConflictPanel.tsx': 2,
-  'components/admin/AdminPanel.tsx': 2,
+  'components/admin/AdminPanel.tsx': 3,
   'components/app-shell/CommandPalette.tsx': 2,
   'components/app-shell/Footer.tsx': 4,
   'components/binder/BinderDriftBanner.tsx': 1,
-  'components/binder/BinderEditor.tsx': 1,
+  'components/binder/BinderEditor.tsx': 3,
   'components/binder/BinderEditorPreview.tsx': 1,
   'components/binder/BinderEditorPreviewStrip.tsx': 1,
   'components/binder/BinderView.tsx': 1,
   'components/binder/CardSlot.tsx': 1,
-  'components/binder/PlanShelfModal.tsx': 3,
+  'components/binder/PlanShelfModal.tsx': 4,
   'components/binder/UncategorizedSheet.tsx': 1,
   'components/browse/EdhrecSource.tsx': 1,
   'components/card/CardPreview.tsx': 2,
@@ -141,10 +187,12 @@ const SEPARATOR_BASELINE: Record<string, number> = {
   'components/deck/ComboCollectionAside.tsx': 2,
   'components/deck/ComboRow.tsx': 3,
   'components/deck/CommanderPopularityStat.tsx': 1,
+  'components/deck/CommanderResultCard.tsx': 1,
   'components/deck/CommanderSearch.tsx': 2,
   'components/deck/CutsBuys.tsx': 1,
   'components/deck/DeckAnalysisPanel.tsx': 1,
   'components/deck/DeckAnalysisView.tsx': 1,
+  'components/deck/DeckCardInspector.tsx': 1,
   'components/deck/DeckCardPreviewMeta.tsx': 1,
   'components/deck/DeckCastability.tsx': 1,
   'components/deck/DeckCurvePhases.tsx': 1,
@@ -153,6 +201,7 @@ const SEPARATOR_BASELINE: Record<string, number> = {
   'components/deck/DeckIdentityCard.tsx': 1,
   'components/deck/DeckPrintingSubRows.tsx': 1,
   'components/deck/DeckTestHandPanel.tsx': 1,
+  'components/deck/DeckTokensSheet.tsx': 1,
   'components/deck/SearchResultRow.tsx': 1,
   'components/deck/SharedCopiesSheet.tsx': 1,
   'components/deck/TableRecordPanel.tsx': 5,
@@ -168,17 +217,18 @@ const SEPARATOR_BASELINE: Record<string, number> = {
   'components/import/ProductSearchPanel.tsx': 4,
   'components/import/UploadPanel.tsx': 6,
   'components/lists/ListEntriesView.tsx': 5,
+  'components/play/GameBoard.tsx': 1,
   'components/play/GameHistory.tsx': 1,
   'components/play/GameNights.tsx': 4,
   'components/play/GameResultEditDialog.tsx': 1,
   'components/play/H2HSummary.tsx': 3,
-  'components/play/OnlineGameView.tsx': 1,
-  'components/play/PlayHome.tsx': 6,
+  'components/play/OnlineGameView.tsx': 2,
+  'components/play/PlayHome.tsx': 7,
   'components/play/RoomBrowser.tsx': 1,
   'components/play/TonightTrades.tsx': 1,
   'components/play/YearRecap.tsx': 2,
   'components/play/horde/HordeAttackBanner.tsx': 1,
-  'components/play/horde/HordeResumeBanner.tsx': 1,
+  'components/play/horde/HordeResumeBanner.tsx': 2,
   'components/play/horde/HordeRevealSheet.tsx': 1,
   'components/play/horde/HordeTable.tsx': 3,
   'components/profile/ProfileHeader.tsx': 4,
@@ -186,9 +236,10 @@ const SEPARATOR_BASELINE: Record<string, number> = {
   'components/scanner/CardScanner.tsx': 1,
   'components/scanner/ScannerEditSheet.tsx': 1,
   'components/scanner/ScannerQueueSheet.tsx': 2,
+  'components/search/FilterFieldEditor.tsx': 1,
   'components/search/SetFilterPicker.tsx': 1,
   'components/share/CollectionBrowser.tsx': 2,
-  'components/share/DeckFeedbackView.tsx': 1,
+  'components/share/DeckFeedbackView.tsx': 2,
   'components/share/ShareDialog.tsx': 2,
   'components/share/SharedBinderView.tsx': 1,
   'components/share/SharedCubeView.tsx': 2,
@@ -205,9 +256,9 @@ const SEPARATOR_BASELINE: Record<string, number> = {
   'deck-builder/components/brew/BrewSlotPanel.tsx': 1,
   'pages/AdminPage.tsx': 5,
   'pages/BinderPage.tsx': 3,
-  'pages/CollectionCombosPage.tsx': 1,
+  'pages/CollectionCombosPage.tsx': 2,
   'pages/CollectionPage.tsx': 3,
-  'pages/DeckGeneratePage.tsx': 1,
+  'pages/DeckGeneratePage.tsx': 2,
   'pages/ListsPage.tsx': 2,
   'pages/PlayPage.tsx': 1,
   'pages/PodsIndexPage.tsx': 1,
@@ -215,12 +266,12 @@ const SEPARATOR_BASELINE: Record<string, number> = {
   'pages/SetsPage.tsx': 4,
   'pages/cube/CubeBuildPage.tsx': 3,
   'pages/cube/CubeHealthPanel.tsx': 1,
-  'pages/cube/CubePullList.tsx': 1,
+  'pages/cube/CubePullList.tsx': 2,
   'pages/cube/CubeResult.tsx': 4,
   'pages/cube/CubeShoppingList.tsx': 3,
   'pages/cube/ImportCube.tsx': 1,
   'pages/cube/shared.tsx': 1,
-  'pages/play/HistoryTab.tsx': 1,
+  'pages/play/HistoryTab.tsx': 2,
   'playtest/components/CardInfoDialog.tsx': 1,
   'playtest/components/OpeningHandSheet.tsx': 2,
   'playtest/components/OpponentBoardModal.tsx': 2,
@@ -253,7 +304,9 @@ describe('separators and bracket labels never break apart', () => {
 
   it('a bracket label in running text is a KeepTogether', () => {
     const offenders = results.filter((r) => r.bracketLabels > 0).map((r) => r.file);
-    expect(offenders, 'Wrap {formatBracketLabel(n)} in <KeepTogether>').toEqual([]);
+    expect(offenders, 'Wrap {formatBracketLabel(n)} / {bracketLabel(n)} in <KeepTogether>').toEqual(
+      []
+    );
   });
 
   it('the scan sees what it guards', () => {
@@ -276,6 +329,13 @@ describe('separators and bracket labels never break apart', () => {
     expect(probe(`<p><b>{n}</b> · {money} to buy</p>`)).toBe(1);
     expect(probe(`<p>{cond ? ' ·\\u00A0' : ''}</p>`)).toBe(1);
     expect(probe(`<p>{'Bracket 4 · High-Power'}</p>`)).toBe(0);
+    expect(probe('<p>{`${a} · ${b}`}</p>')).toBe(1);
+    expect(probe('<p>{open && `${a} · ${b} cards`}</p>')).toBe(1);
+    expect(probe(`<p>{parts.join(' · ')}</p>`)).toBe(1);
+    expect(probe(`<p>{a}<span aria-hidden="true">{'\\u00A0·\\u00A0'}</span>{b}</p>`)).toBe(0);
+    expect(probe(`<p>{parts.join(', ')}</p>`)).toBe(0);
+    expect(probe('<p title={`${a} · ${b}`}>x</p>')).toBe(0);
+    expect(probe(`<p>Now {bracketLabel(4)} tier.</p>`)).toBe(1);
     expect(probe(`<p>Reads as {formatBracketLabel(5)}.</p>`)).toBe(1);
     expect(probe(`<p>{\`Stays \${formatBracketLabel(3)}\`}</p>`)).toBe(1);
     expect(probe(`<p><KeepTogether>{formatBracketLabel(5)}</KeepTogether></p>`)).toBe(0);

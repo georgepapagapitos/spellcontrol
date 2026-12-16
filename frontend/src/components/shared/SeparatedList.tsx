@@ -7,22 +7,23 @@ import { Children, Fragment, isValidElement, type ReactNode } from 'react';
  *
  * `SeparatedList` joins facts with a middle dot ("Commander · 31 cards ·
  * $135.97") so the dot never opens or closes a line. Each fact is its own
- * no-wrap item, so a line can only break between two facts, and every fact
- * after the first leads with its dot. A wrapped line's first dot falls into
- * a strip the list clips off (the list starts one dot-width left of its box),
- * so the second line opens with a fact, and nothing can dangle at a line's
- * end. A written `' · '` between JSX elements gets neither guarantee: the
- * browser breaks before or after the dot wherever the line runs out
+ * inline-block, so a line breaks between two facts and a fact that fits stays
+ * whole; a fact wider than the line is capped at the line and wraps inside
+ * itself instead of running past it. Every fact after the first leads with
+ * its dot. A wrapped line's first dot falls into a strip the list clips off
+ * (the list starts one dot-width left of its box), so the second line opens
+ * with a fact, and nothing can dangle at a line's end. A written `' · '`
+ * between JSX elements gets neither guarantee: the browser breaks before or
+ * after the dot wherever the line runs out
  * (`src/test/separated-list-usage.test.ts` refuses new ones).
  *
- * The dot is decorative (`aria-hidden`): a screen reader hears each fact as
- * its own piece of text, not "middle dot" between them.
+ * It is a list of facts to assistive tech (`role="list"`, one `listitem` per
+ * fact) and the dot is decorative (`aria-hidden`), so a screen reader hears
+ * the facts, not "middle dot". Copied text still reads "Commander · 31 cards".
  *
  * Children are the facts. `null`, `false` and empty strings are dropped and
  * fragments are flattened, so a caller writes `{cond && <a …/>}` without
- * counting separators. A fact long enough to need wrapping inside itself
- * (a sentence, a player's result) puts `white-space: normal` on its own
- * element; the item shrinks to the line and wraps there.
+ * counting separators.
  *
  * `lead` sits in front of the first fact with no dot (the deck hero's color
  * pips), so it travels with that fact rather than taking a line of its own.
@@ -40,14 +41,14 @@ export function SeparatedList({
   // The lead still shows when there is no fact to lead.
   if (items.length === 0 && lead) items.push({ key: 'lead', node: null });
   return (
-    <span className={`sep-list${className ? ` ${className}` : ''}`}>
+    <span className={`sep-list${className ? ` ${className}` : ''}`} role="list">
       {items.map(({ key, node }, i) => (
-        <span key={key} className="sep-list-item">
+        <span key={key} className="sep-list-item" role="listitem">
           {i === 0 ? (
             lead
           ) : (
             <span className="sep-list-dot" aria-hidden="true">
-              {' · '}
+              {'\u00A0·\u00A0'}
             </span>
           )}
           {node}
@@ -58,10 +59,11 @@ export function SeparatedList({
 }
 
 /**
- * A label that never breaks inside itself: "Bracket 5 · Unlimited",
- * "Sacrifice / aristocrats", "41 swaps". For text the line may push whole to
- * the next line but must never tear. Keep it to a short phrase; a long one
- * pushes past a narrow line instead of wrapping.
+ * A label that stays in one piece when it fits: "Bracket 5 · Unlimited",
+ * "Sacrifice / aristocrats", "41 swaps". It is an inline-block capped at the
+ * line, so the line moves it whole to the next line rather than tearing it,
+ * and it wraps inside itself only when it is wider than the whole line (a
+ * 320px phone at 200% text). It never runs past its box.
  */
 export function KeepTogether({
   children,

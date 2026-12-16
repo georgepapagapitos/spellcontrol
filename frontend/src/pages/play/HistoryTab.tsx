@@ -18,7 +18,6 @@ import { winnerOf } from '@/lib/play/winners';
 import { coopResultLabel } from '@/lib/horde/horde-records';
 import { Button, IconButton } from '@/components/shared/Button';
 import '@/styles/social-shared.css';
-import { SeparatedList } from '@/components/shared/SeparatedList';
 
 type HistoryFilter = 'all' | 'local' | 'online';
 
@@ -412,18 +411,21 @@ export function HistoryTab({
                     />
                   )}
                 </div>
+                {/* The duration rides the result's last word: no-break spaces on
+                    both sides of the dot leave the line no place to break, so a
+                    wrapped result ends "horde · 0 min" and never opens or ends a
+                    line on the dot. (An inline-block here would break before it.) */}
                 <div className="play-history-winner">
-                  <SeparatedList>
-                    <span className="play-history-result">
-                      {coopResultLabel(rec) ??
-                        (winner ? `Winner: ${winner.name}` : 'No winner recorded')}
+                  <span className="play-history-result">
+                    {coopResultLabel(rec) ??
+                      (winner ? `Winner: ${winner.name}` : 'No winner recorded')}
+                  </span>
+                  {rec.durationMs > 0 && (
+                    <span className="play-history-duration">
+                      <span aria-hidden="true">{'\u00A0·\u00A0'}</span>
+                      {`${Math.round(rec.durationMs / 60000)}\u00A0min`}
                     </span>
-                    {rec.durationMs > 0 && (
-                      <span className="play-history-duration">
-                        {Math.round(rec.durationMs / 60000)} min
-                      </span>
-                    )}
-                  </SeparatedList>
+                  )}
                 </div>
                 <ol className="play-history-players">
                   {rec.players.map((p) => (

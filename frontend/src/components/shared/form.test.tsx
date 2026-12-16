@@ -109,9 +109,11 @@ describe('Disclosure', () => {
     // A dot-joined summary is a list of settings: one item each, so it wraps
     // between them and never leaves a dot at a line's edge.
     const summary = toggle.querySelector('.disclosure-summary')!;
-    expect(summary.textContent).toBe('9-pocket · one side');
+    expect(summary.textContent?.replace(/\u00A0/g, ' ')).toBe('9-pocket · one side');
     expect(
-      [...summary.querySelectorAll('.sep-list-item')].map((i) => i.textContent?.replace(' · ', ''))
+      [...summary.querySelectorAll('.sep-list-item')].map((i) =>
+        i.textContent?.replace(/^\u00A0·\u00A0/, '')
+      )
     ).toEqual(['9-pocket', 'one side']);
     expect(screen.queryByText('Capacity')).toBeNull();
 

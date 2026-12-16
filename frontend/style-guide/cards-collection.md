@@ -1041,11 +1041,16 @@ public profile) is the reference. Rulings:
   "N of M pullable" sits in the meta row beside the format badge, never in the
   name row. There it never shrank and crushed a name to "K." in List view.
   The name span carries `title={deck.name}` on the index and on Home's tiles.
-- **A Compact row drops whole items, never pixels (2026-12-15).** The meta is
-  `flex-shrink: 0`, the name is the one ellipsis with an `8ch` floor, and below a
-  24rem row (`@container deck-row`) the format badge goes, since every row of
-  a Commander list repeats it. The value stays. Clipping the meta's tail cut
-  the format chip to "Comm" and hid the value a Value sort is read by.
+- **A Compact row clips nothing (2026-12-15).** It stays one line while it
+  fits. The name gives way first: it starts from `8ch`, grows to its full
+  text when there is room, and truncates with its `title`. When that floor
+  and the meta still don't fit, the meta drops whole to a second line, and
+  wraps between chips on a line too narrow even for it (200% text). Clipping
+  the meta cut the format chip to "Comm" and hid the value a Value sort is
+  read by. The format badge goes only when every listed deck shares one
+  format (`is-one-format`), where it repeats on every row and says nothing.
+  A mixed-format list keeps it at every width. Never hide information by
+  width: that took the format off every phone.
 - **Badges on `--surface-raised` need a hairline.** The format badge's own
   `--surface-raised` fill vanishes against a raised card and it degrades into
   bare uppercase text; on card meta rows it takes

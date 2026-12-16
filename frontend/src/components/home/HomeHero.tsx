@@ -344,12 +344,8 @@ export function HomeHero() {
         <>
           <img className="home-hero-art" src={art} alt="" loading="lazy" />
           <figcaption className="home-hero-caption">
-            {/* The tape names the card by its short name ("Sheoldred"), the
-                part before the comma: the tape is about 120px wide on a phone,
-                and two clamped uppercase lines cut "Sheoldred, the Apocalypse"
-                to "SHEOLDRED, THE…". The full name stays in the title. */}
             <span className="home-hero-caption-tape" title={pick.name}>
-              {pick.name.split(' // ')[0].split(',')[0]}
+              {pick.name}
             </span>
             <span className="home-hero-caption-sub">{PICK_REASON_LABEL[pick.reason]}</span>
           </figcaption>

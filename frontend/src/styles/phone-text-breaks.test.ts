@@ -44,18 +44,32 @@ describe('phone text breaks', () => {
     expect(nameRow).not.toContain('decks-index-card-pull');
     expect(nameRow).toMatch(/<span title=\{deck\.name\}>/);
 
-    const index = read('styles/deck-builder-decks-index.css');
-    const name = rule(index, '.decks-index-list.is-compact .decks-index-card-name');
-    expect(name).toMatch(/min-width:\s*\d*\.?\d+ch/);
-    // The meta keeps its size, so the clip box can't cut a chip mid-word.
-    const meta = rule(index, '.decks-index-list.is-compact .decks-index-card-meta');
-    expect(meta).toMatch(/flex-shrink:\s*0/);
-    expect(meta).not.toMatch(/flex-shrink:\s*1/);
-    // And a narrow row drops the format badge whole.
+    // Compact: the name gives way from an 8ch start, then the meta wraps
+    // whole to a second line and, if it must, between its chips. Nothing in
+    // the row is clipped (PR #3347 review: a nowrap meta lost its value at
+    // 320 in a mixed-format list).
     const extras = read('styles/deck-builder-deck-extras.css');
-    expect(extras).toMatch(
-      /@container deck-row \(max-width:[^)]*\)\s*\{\s*\.decks-index-list\.is-compact \.deck-format-badge\s*\{\s*display:\s*none/
+    expect(
+      rule(extras, '.decks-index-list.is-compact .decks-index-card-link > .decks-index-card-body')
+    ).toMatch(/flex-wrap:\s*wrap/);
+    const name = rule(
+      extras,
+      '.decks-index-list.is-compact .decks-index-card-body > .decks-index-card-name'
     );
+    expect(name).toMatch(/flex:\s*1 1 \d+ch/);
+    expect(name).toMatch(/max-width:\s*max-content/);
+    const meta = rule(
+      extras,
+      '.decks-index-list.is-compact .decks-index-card-body > .decks-index-card-meta'
+    );
+    expect(meta).toMatch(/flex-wrap:\s*wrap/);
+    expect(meta).toMatch(/max-width:\s*100%/);
+    // The badge goes only when it carries nothing: a one-format list. No
+    // width query hides it, or every phone loses the format.
+    expect(rule(extras, '.decks-index-list.is-compact.is-one-format .deck-format-badge')).toMatch(
+      /display:\s*none/
+    );
+    expect(extras).not.toMatch(/@container deck-row/);
   });
 
   it('a records table header is one line (finding 11)', () => {
@@ -79,6 +93,15 @@ describe('phone text breaks', () => {
     const css = read('components/shared/form.css');
     expect(rule(css, '.disclosure-summary')).not.toMatch(/white-space:\s*nowrap/);
     expect(rule(css, '.disclosure-summary--single')).toMatch(/line-clamp:\s*2/);
+  });
+
+  it("Home's tape shows the whole card name; only CSS clamps it (finding 17, PR #3347 review)", () => {
+    const hero = readFileSync(join(src, 'components/home/HomeHero.tsx'), 'utf8');
+    const tape = hero.slice(hero.indexOf('className="home-hero-caption-tape"'));
+    expect(tape.slice(0, tape.indexOf('</span>'))).toMatch(/>\s*\{pick\.name\}\s*$/);
+    expect(rule(read('components/home/HomeHero.css'), '.home-hero-caption-tape')).toMatch(
+      /line-clamp:\s*2/
+    );
   });
 
   it('the landing art credit is not capped at 60% of the hero (finding 16)', () => {

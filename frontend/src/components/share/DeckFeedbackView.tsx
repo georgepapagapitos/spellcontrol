@@ -1,4 +1,5 @@
 import '@/styles/shared.css';
+import { KeepTogether } from '@/components/shared/SeparatedList';
 import { useId, useMemo, useRef, useState } from 'react';
 import { LayoutGrid, List as ListIcon, Plus, Scissors, Undo2 } from 'lucide-react';
 import type { PublicCard, PublicDeck } from '@/lib/social/shared-types';
@@ -563,7 +564,9 @@ export function DeckFeedbackView({ data, token }: Props) {
                     onChange={() => setBracket(b)}
                   />
                   {b}
-                  <small>{bracketLabel(b)}</small>
+                  <small>
+                    <KeepTogether>{bracketLabel(b)}</KeepTogether>
+                  </small>
                 </label>
               );
             })}

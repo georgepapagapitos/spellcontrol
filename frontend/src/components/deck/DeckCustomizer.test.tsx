@@ -9,7 +9,9 @@ import { DeckCustomizer } from './DeckCustomizer';
 /** A closed group's summary, read whole: a dot-joined summary renders as a
  *  SeparatedList, one element per setting. */
 const hasSummary = (text: string) =>
-  [...document.querySelectorAll('.disclosure-summary')].some((el) => el.textContent === text);
+  [...document.querySelectorAll('.disclosure-summary')].some(
+    (el) => el.textContent?.replace(/\u00A0/g, ' ') === text
+  );
 
 let collectionCards: { name: string }[] = [];
 

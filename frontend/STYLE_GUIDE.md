@@ -822,26 +822,40 @@ meaning)`, no `(not X)`. A count qualifier `(4 of 10)` is fine. Placeholders
 21. **Separators and labels never break apart (2026-12-15).** On a phone a
     line runs out wherever it likes, so the copy decides where it may not:
     - **Facts joined by a middle dot are a `SeparatedList`.** Each fact is one
-      no-wrap item and the list draws the dots, so a line breaks only between
-      two facts and never opens or closes on a `·` ("50 decks ·" over "3
-      binders", "· $0.33 in proxies not counted"). A `' · '` written between
-      JSX children is the anti-pattern, in either glue direction; the
+      item and the list draws the dots, so a line breaks between two facts and
+      never opens or closes on a `·` ("50 decks ·" over "3 binders", "· $0.33
+      in proxies not counted"). A fact that fits stays whole; one wider than
+      the line wraps inside itself, so nothing runs past the box (a friend
+      list in a Draw-from summary, a 320px phone at 200% text). It reads as a
+      list of facts to a screen reader and copies as "Commander · 31 cards".
+      A `' · '` written between JSX children, a `` `${a} · ${b}` `` child and
+      a rendered `.join(' · ')` are the anti-pattern; the
       `src/test/separated-list-usage.test.ts` baseline only shrinks. A dot
-      inside one string ("Bracket 4 · High-Power") is a label, not a list.
+      inside one fixed string ("Bracket 4 · High-Power") is a label, not a
+      list.
     - **A label is one unit.** A bracket label (`formatBracketLabel`), an
       engine name ("Sacrifice / aristocrats"), a figure and its unit ("0 min",
-      "0 day streak") never break inside. In JSX, wrap it in `KeepTogether`;
+      "0 day streak") move to the next line whole rather than tear. In JSX,
+      wrap it in `KeepTogether` (a bare `bracketLabel(n)` too). It keeps the
+      label whole when it fits on a line and breaks inside only when the label
+      is wider than the whole line, so it never overflows;
       in a sentence built as one string, `gluePhrases` turns the spaces in a
       slash pair and after a figure into no-break spaces. The radar's vertex
       labels are the exception and break at their slash
       ([§ Radar / polar charts](style-guide/data-display.md#radar--polar-charts)).
-    - **A trailing glyph ends the last word.** A link's `›` goes inside the
-      sentence behind a no-break space, never as a flex item of its own, or it
-      wraps onto a line by itself.
+    - **A trailing glyph or fact ends the last word.** A link's `›` goes
+      inside the sentence behind a no-break space, never as a flex item of its
+      own, or it wraps onto a line by itself. A short fact after a sentence
+      ("· 12 min" after a game result) is glued the same way, with no-break
+      spaces on both sides of the dot and inside the fact
+      (`'\u00A0·\u00A0'`), so it follows the last word and the two move
+      to the next line together. Not a `KeepTogether`: the line may break
+      before an inline-block and leave the fact alone, dot first.
     - **The name wins the row.** A count or badge beside a name never shrinks
       it below a readable floor: move the badge to the meta line, give the
       name a floor (`min-width` in `ch`), and when a row is still too narrow,
-      drop a whole item, never clip one mid-word
+      drop a whole item that carries nothing (a badge every row repeats),
+      never clip one mid-word and never hide information by width
       ([§ The meta line](style-guide/cards-collection.md#the-meta-line-under-a-tilerow-name-is-one-flex-row)).
       A name that truncates
       carries its full text in a `title`.

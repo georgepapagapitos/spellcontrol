@@ -673,8 +673,9 @@ The binder editor is the reference:
    sorts) is hidden until it applies, and its parent says how to unlock it.
    The closed row's summary wraps rather than truncating (2026-12-15): a
    dot-joined summary (or an array) renders as a `SeparatedList`, so it breaks
-   between settings and never inside one, and a single setting clamps at two
-   lines with its full text in a `title`.
+   between settings, and a setting wider than the line ("with Alexandria,
+   Bartholomew, …") wraps inside itself rather than running under the chevron.
+   A single setting clamps at two lines with its full text in a `title`.
 4. **The answer sits in the footer, beside the primary button.** "300 cards
    land here · 400 match · 100 go to Secret Lair, above", amber at zero. It is
    the one place the count is stated; a rule's own count is its title line.

@@ -784,8 +784,9 @@ export function BracketBreakdown({
         )}
         {unlimitedNeedsGameChangers && (
           <p className="bracket-breakdown-summary-note bracket-breakdown-distance">
-            Reaching {bracketLabel(5)} on power also needs at least {UNLIMITED_MIN_GAME_CHANGERS}{' '}
-            Game Changers; this deck runs {breakdown.gameChangerCount}.
+            Reaching <KeepTogether>{bracketLabel(5)}</KeepTogether> on power also needs at least{' '}
+            {UNLIMITED_MIN_GAME_CHANGERS} Game Changers; this deck runs {breakdown.gameChangerCount}
+            .
           </p>
         )}
       </div>
@@ -882,7 +883,7 @@ export function BracketBreakdown({
           {elevatedToUnlimited && (
             <p className="bracket-breakdown-summary-note">
               Power signal ≥ {ELEVATE_UNLIMITED_THRESHOLD} with floor 4 elevated this to{' '}
-              {bracketLabel(5)}.
+              <KeepTogether>{bracketLabel(5)}.</KeepTogether>
             </p>
           )}
           {elevatedByBump && (
