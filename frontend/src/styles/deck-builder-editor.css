@@ -266,7 +266,7 @@
 /* 200% text on a phone (STYLE_GUIDE § Responsive): beside the thumbnail the
    title had ~150px, so "Korvold" broke mid-word. It takes the row under the
    thumbnail, at the page title's large-text size. */
-@container page (max-width: 17.5em) {
+@container page (max-width: 17em) {
   .deck-editor-hero-text > h1 {
     flex-basis: 100%;
   }

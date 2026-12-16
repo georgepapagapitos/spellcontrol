@@ -107,7 +107,7 @@
 
 /* The large-text phone (`page` container): the controls alone outgrow the
    row, so it wraps rather than run them off the screen. */
-@container page (max-width: 17.5em) {
+@container page (max-width: 17em) {
   .decks-index-sort-bar {
     flex-wrap: wrap;
   }

@@ -93,7 +93,7 @@
 /* The large-text phone (`page` container, STYLE_GUIDE § Responsive): beside
    the art the text column got 0px at 200% text. The text drops under the art
    once the line can't hold both. */
-@container page (max-width: 17.5em) {
+@container page (max-width: 17em) {
   .commander-result-card {
     flex-wrap: wrap;
   }

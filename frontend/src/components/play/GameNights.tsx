@@ -484,7 +484,7 @@ function NightCard({
           aria-haspopup="dialog"
           aria-label={`See who's in for ${night.title}`}
         >
-          <SeparatedList>
+          <SeparatedList plain>
             <span>{going} going</span>
             {maybe > 0 && <span>{maybe} maybe</span>}
             {night.isHost && night.awaiting.length > 0 && (
@@ -770,7 +770,7 @@ function AttendeeSheet({ night, onClose }: { night: GameNight; onClose: () => vo
     <Modal onClose={onClose} labelledBy={titleId}>
       <div className="game-night-dialog">
         <h2 id={titleId} className="game-night-dialog-title">
-          <SeparatedList>
+          <SeparatedList plain>
             <span>Who's in</span>
             <span>{night.title}</span>
           </SeparatedList>

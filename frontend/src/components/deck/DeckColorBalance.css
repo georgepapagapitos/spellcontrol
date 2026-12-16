@@ -235,7 +235,7 @@
 /* Narrow boxes (a phone, or the panel in a narrow row): the name rail tightens
    so the bars keep usable width. Container-gated: the panel's width, not the
    viewport's, decides. */
-@container (max-width: 26rem) {
+@container stats-box (max-width: 26rem) {
   .deck-color-balance-row {
     grid-template-columns: 5.5rem minmax(0, 1fr) auto;
     column-gap: var(--space-2);
@@ -245,7 +245,7 @@
 /* The large-text phone (`page` container, STYLE_GUIDE § Responsive): the
    7.5rem name column alone is 240px at 200% text. The name and counts share
    the first line and the bars take the second. */
-@container page (max-width: 17.5em) {
+@container page (max-width: 17em) {
   .deck-color-balance-row {
     grid-template-columns: minmax(0, 1fr) auto;
   }

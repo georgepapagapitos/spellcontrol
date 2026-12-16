@@ -352,9 +352,19 @@
   color: var(--text-secondary);
 }
 
-.card-search-badge {
-  display: inline-block;
-  margin-right: var(--space-1-5);
+/* The warning chips lead the meta line as one group, spaced by a gap; the
+   dots belong between the text facts after them (decks appendix, "Add cards
+   rows"). The binder icon sits in the "owned N" fact it qualifies. */
+.inline-card-search-chips,
+.inline-card-search-owned-fact {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  vertical-align: middle;
+}
+
+.inline-card-search-chips {
+  margin-inline-end: var(--space-1-5);
 }
 
 /* a11y (sweep 3): ring parity for :hover selectors surfaced when the
@@ -428,11 +438,4 @@
   white-space: normal;
   text-overflow: clip;
   overflow-wrap: anywhere;
-}
-
-/* A row with the "Printing" link has one more item in its meta line; on a
-   phone the line wraps rather than pushing "Printing & finish" off the row. */
-.inline-card-search-meta:has(.card-search-printing-toggle) {
-  flex-wrap: wrap;
-  row-gap: var(--space-0-5);
 }

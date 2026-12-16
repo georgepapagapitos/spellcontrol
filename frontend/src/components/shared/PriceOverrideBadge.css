@@ -33,7 +33,7 @@
 /* Nudge off the preceding price/name text, matching .proxy-badge/.foil-badge. */
 .collection-list-price > .price-override-badge,
 .card-preview-meta > .price-override-badge,
-.tooltip-meta > .price-override-badge {
+.tooltip-meta .price-override-badge {
   margin-left: var(--space-1-5);
 }
 

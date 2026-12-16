@@ -1269,6 +1269,14 @@ function CollectionResults({
               resultIndex={i}
               active={active}
               warn={offColor || notLegal}
+              chips={
+                offColor || notLegal ? (
+                  <>
+                    {offColor && <OffColorBadge />}
+                    {notLegal && <NotLegalBadge />}
+                  </>
+                ) : undefined
+              }
               onHover={() => onActiveChange(i)}
               addLabel={
                 atCopyLimit(c.name)
@@ -1298,17 +1306,17 @@ function CollectionResults({
                 )
               }
             >
-              {offColor && <OffColorBadge />}
-              {notLegal && <NotLegalBadge />}
-              <span data-status={`owned ${ownedCount}`}>owned {ownedCount}</span>
-              {binders.length > 0 && (
-                <BinderBadge
-                  binders={binders}
-                  onSelect={(b) =>
-                    pushToast({ message: `${c.name} is filed in ${b.name}`, tone: 'info' })
-                  }
-                />
-              )}
+              <span className="inline-card-search-owned-fact">
+                <span data-status={`owned ${ownedCount}`}>owned {ownedCount}</span>
+                {binders.length > 0 && (
+                  <BinderBadge
+                    binders={binders}
+                    onSelect={(b) =>
+                      pushToast({ message: `${c.name} is filed in ${b.name}`, tone: 'info' })
+                    }
+                  />
+                )}
+              </span>
               {inDeck > 0 && <InDeckCount count={inDeck} />}
               {fitSignalFacts({
                 gap: gapByName.get(nameKey),
@@ -1906,6 +1914,7 @@ function ScryfallResults({
               resultIndex={i}
               active={active}
               warn={offColor}
+              chips={offColor ? <OffColorBadge /> : undefined}
               onHover={() => onActiveChange(i)}
               addLabel={
                 atCopyLimit(c.name)
@@ -1936,7 +1945,6 @@ function ScryfallResults({
                 )
               }
             >
-              {offColor && <OffColorBadge />}
               <span className={badge.className} data-status={badge.label}>
                 {badge.label}
               </span>

@@ -392,7 +392,7 @@
    since each data cell is self-describing. Container-gated so it fires in a
    Power-pair cell near the 18rem auto-fit floor on tablets, not just on
    tiny phone viewports (E61). */
-@container (max-width: 22rem) {
+@container stats-box (max-width: 22rem) {
   .deck-bracket-row {
     grid-template-columns: 1fr;
     gap: var(--space-1);
@@ -451,7 +451,7 @@
    (flex: 0 0 auto), so each bar head holds its line. Floor detail text
    already wraps. Container-gated — this panel renders at half-width in the
    Power bento pair (E61); same 26rem tier as the Stats pair panels. */
-@container (max-width: 26rem) {
+@container stats-box (max-width: 26rem) {
   .bracket-breakdown {
     gap: var(--space-3);
   }
@@ -872,7 +872,7 @@
 
 /* 200% text on a phone: the state, the bracket and its tip wrap rather than
    push the tip past the screen edge. */
-@container page (max-width: 17.5em) {
+@container page (max-width: 17em) {
   .bracket-breakdown-heading {
     flex-wrap: wrap;
   }

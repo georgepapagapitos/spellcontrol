@@ -17,7 +17,7 @@
   border-radius: var(--radius-lg);
   overflow: hidden;
   isolation: isolate;
-  container-type: inline-size;
+  container: gen-takeover / inline-size;
   background: var(--surface-raised);
   animation: fade-in var(--motion-base) var(--ease-out-soft) both;
 }
@@ -267,7 +267,7 @@
 
 /* A wide panel lifts the type with the card, so the column keeps pace. It
    sits after the base rules because it overrides them. */
-@container (min-width: 64rem) {
+@container gen-takeover (min-width: 64rem) {
   .gen-takeover-commander {
     font-size: var(--text-3xl);
   }

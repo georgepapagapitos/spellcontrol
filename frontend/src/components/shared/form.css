@@ -202,6 +202,25 @@
   padding: 0 var(--space-1);
 }
 
+/* Fill on a phone only (`fill="phone"`): a mode control on a row of its own
+   spans the sheet there and keeps its own width in a desktop popover. */
+@media (max-width: 599px) {
+  .segmented--fill-phone {
+    display: flex;
+    width: 100%;
+  }
+
+  .segmented--fill-phone .segmented-option {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .segmented--fill-phone .segmented-option > span {
+    flex: 1;
+    padding: 0 var(--space-1);
+  }
+}
+
 /* ── SelectMenu inside a Field: a form control, not a toolbar filter ───── */
 /* The menu's trigger is the toolbar pill, the right shape in a sort or filter
    row. Inside a Field it is an answer to the field's question, and a round

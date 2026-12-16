@@ -94,9 +94,11 @@ primitives directory.
   `<Modal backdropClassName="modal-backdrop--sheet">`; the rule lives next to
   Pattern A in `modals-dialogs.css`. Confirmations stay centered at every
   width: an alert is read, a sheet is picked from. Every `<Modal>` portals to
-  `<body>` — rendered in place it inherits a `container-type` ancestor as its
-  containing block, which is how the share dialog once opened clipped inside
-  the deck hero with a backdrop that dimmed only that card.
+  `<body>` — rendered in place, any ancestor that is a containing block for
+  fixed boxes (`transform`, `filter`, `contain: layout`/`paint`, and in
+  Chrome before 129 and Safari before 18.4 any `container-type`) holds it,
+  which is how the share dialog once opened clipped inside the deck hero with
+  a backdrop that dimmed only that card.
 
 | Reach for                                                               | Instead of                           | Ruling                                                                  |
 | ----------------------------------------------------------------------- | ------------------------------------ | ----------------------------------------------------------------------- |
@@ -832,7 +834,13 @@ meaning)`, no `(not X)`. A count qualifier `(4 of 10)` is fine. Placeholders
       a rendered `.join(' · ')` are the anti-pattern; the
       `src/test/separated-list-usage.test.ts` baseline only shrinks. A dot
       inside one fixed string ("Bracket 4 · High-Power") is a label, not a
-      list.
+      list. Two forms fit the host: in a host that cuts its text with an
+      ellipsis, the list takes `truncate` and draws the ellipsis itself (a
+      host's `text-overflow` never reaches facts inside the list's block);
+      inside a heading, a button or a link, where the facts make one name,
+      it takes `plain` and drops the list roles. A `<p>` holds a list of
+      facts as it is. `src/test/separated-list-host.test.ts` asks for both,
+      and refuses a `.host > .x` rule aimed at what is now a fact.
     - **A label is one unit.** A bracket label (`formatBracketLabel`), an
       engine name ("Sacrifice / aristocrats"), a figure and its unit ("0 min",
       "0 day streak") move to the next line whole rather than tear. In JSX,
@@ -1927,8 +1935,12 @@ e.currentTarget) close(); }}`. A full-screen viewer whose backdrop is covered by
   throws; sheets just render with the nav sitting on top of them at every mobile
   and native breakpoint. The properties that do it: `view-transition-name`,
   `transform`, `filter`, `backdrop-filter`, `perspective`, `contain` (layout /
-  paint / strict / content), `container-type`, `will-change` of any of those,
-  `isolation: isolate`. **This shipped once already:** the route transition named
+  paint / strict / content), `container-type` in an engine that still gives it
+  layout containment (Chrome before 129, Safari before 18.4; the spec and
+  current engines apply only style and inline-size containment), `will-change`
+  of any of those, `isolation: isolate`. `.app-main`'s large-text `page`
+  container is the one container there, and it is switched on only where the
+  engine leaves fixed boxes alone (`lib/util/page-container.ts`). **This shipped once already:** the route transition named
   `.app-main` — `view-transition-name` forms a stacking context _permanently_,
   not only while a transition runs. The fix was to name the **chrome**
   (`.site-header`, `.mobile-tab-bar`, `.scan-fab-root` →
@@ -2547,8 +2559,10 @@ content hits its `max-width` cap and centers with side gutters (`--analysis-max:
   capability queries (`pointer: coarse` 44px targets, `hover`, reduced-motion)
   stay `@media` — they're about the device, not the box. Full-width panels
   (`--wide`, hero cards) may keep viewport gates: their box tracks the
-  viewport anyway. Floating UI inside any panel must portal to `<body>`
-  (`container-type` traps `position: fixed` — see Popovers).
+  viewport anyway. Floating UI inside any panel must portal to `<body>`: a
+  panel's `overflow` clips it in every engine, and its `container-type`
+  traps `position: fixed` in Chrome before 129 and Safari before 18.4 (see
+  Popovers).
 - **A lone full-width bento child needs `grid-column: 1 / -1`.** The bento's
   2-col template uses **explicit** tracks (`repeat(2, minmax(0,1fr))`), so an
   unspanned single child sits in column 1 at half width beside a dead column
@@ -2697,11 +2711,18 @@ transform: translate(-50%, -50%)` on a `position: relative` parent) rather
   every route stay in one column with no sideways scroll and no text cut or
   stacked letter by letter. The mechanism is one named container:
   `.app-main` is `container: page / inline-size`, and a layout that only
-  breaks with large text asks `@container page (max-width: 17.5em)`. The
+  breaks with large text asks `@container page (max-width: 17em)`. The
   query is in `em` of the page's own text, so it holds only when the text is
   large for the width: 288px of column at 100% text is 18em (no match); at
   200% it is 9em. A 400% zoom of 1280px is 320 CSS px at 100% text, so it
-  is the ordinary phone layout. Under that query a side-by-side pair stacks
+  is the ordinary phone layout: 288px of column, or about 284px with a
+  classic scrollbar, which still misses the 272px threshold. At the default
+  text size it matches only on a viewport under about 304px. The container is
+  on only where the engine leaves `position: fixed` alone (Chrome 129+,
+  Safari 18.4+, current Firefox): `lib/util/page-container.ts` checks at boot
+  and sets `.page-container` on `<html>`. An older engine would let the
+  container trap every overlay in the page, so it keeps the old layout
+  instead (`styles/overlay-containment.test.ts`). Under that query a side-by-side pair stacks
   (Home's hero card under its text, a deck's title under its thumbnail, a
   meter under its label) and a row of labels wraps; nothing gets smaller.
   Rules that hold at every size anyway (`flex-wrap: wrap` on a header row,
@@ -2713,7 +2734,22 @@ transform: translate(-50%, -50%)` on a `position: relative` parent) rather
 - **An auto-fill grid's track floor is `min(<floor>, 100%)`.** `repeat(auto-fill,
 minmax(9rem, 1fr))` in a column narrower than 9rem (200% text on a phone)
   makes a track wider than its container. Write `minmax(min(9rem, 100%), 1fr)`
-  (`styles/auto-grid-min.test.ts`).
+  (`styles/auto-grid-min.test.ts`). This holds for a grid of definite width
+  (a block, a stretched flex or grid item): there it is the same grid as
+  before wherever the column is at least 9rem wide. In a shrink-to-fit box
+  (`inline-block`, `width: max-content`, a flex item with no definite width,
+  a popover sized to its content) the 100% has nothing to resolve against
+  while the box is measured, so the floor drops to 0 and the tracks collapse
+  to their content. Keep the plain floor there, or give the grid a width.
+- **A container query names its container.** Write
+  `@container stats-box (max-width: 26rem)`, never `@container (max-width:
+26rem)`. An unnamed query answers to the nearest container of any name, so
+  adding a container higher up (`.app-main` became the `page` container in
+  E1164) can capture a query whose own container is missing; a named one
+  stays off instead. A component that renders under two hosts gives both the
+  name (`.bracket-check` is `container: bracket-check stats-box / inline-size`).
+  Guard: `styles/container-query-names.test.ts`, whose baseline holds the
+  play-seat and daily-page queries that predate the rule.
 - **Both themes on every tier** — light and dark are independent surfaces.
 
 #### Cross-device primitive rulings (guarded — `styles/responsive-primitives.test.ts`)

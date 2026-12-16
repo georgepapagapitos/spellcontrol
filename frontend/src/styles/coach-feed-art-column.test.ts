@@ -16,7 +16,7 @@ const css = readFileSync(join(here, '../components/deck/CoachFeed.css'), 'utf8')
  * holds a swap pair. This pins the table-layout override that undoes both.
  */
 describe('coach feed — art thumb fills and centers in the table layout', () => {
-  const block = css.match(/@container \(min-width: 48rem\) \{([\s\S]*?)\n\}/);
+  const block = css.match(/@container coach-feed \(min-width: 48rem\) \{([\s\S]*?)\n\}/);
 
   it('overrides the crop thumb inside the 48rem table block', () => {
     expect(block, 'no 48rem @container block').toBeTruthy();

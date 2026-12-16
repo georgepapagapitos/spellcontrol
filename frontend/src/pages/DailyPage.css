@@ -697,7 +697,7 @@
 /* 200% text on a phone (STYLE_GUIDE § Responsive): the number and the label
    columns took the whole row and left a clue's value no width. The value
    moves under its label. */
-@container page (max-width: 17.5em) {
+@container page (max-width: 17em) {
   .daily-clue {
     grid-template-columns: 1.5rem minmax(0, 1fr);
   }

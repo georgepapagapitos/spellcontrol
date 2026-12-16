@@ -128,7 +128,7 @@ export function DeckStatStrip({
         >
           <span className="deck-stat-value">{openSlots}</span>
           <span className="deck-stat-label">
-            <SeparatedList>
+            <SeparatedList plain>
               <span>open {openSlots === 1 ? 'slot' : 'slots'}</span>
               <span>fill</span>
             </SeparatedList>

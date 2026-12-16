@@ -240,7 +240,7 @@ export function CommanderResultCard({
             {showReadinessFact && <ReadinessFact score={readiness} />}
             {styles.length > 0 && (
               <Chip className="commander-result-fact" tone="neutral">
-                <SeparatedList>
+                <SeparatedList plain>
                   {styles.map((style) => (
                     <span key={style}>{style}</span>
                   ))}

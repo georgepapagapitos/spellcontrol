@@ -199,7 +199,7 @@ export function PriceMoversCard() {
                 <span className="text-stack home-movers-info">
                   <span className="home-movers-name">{m.name}</span>
                   <span className="home-movers-price">
-                    <SeparatedList>
+                    <SeparatedList plain>
                       <span>{formatMoney(m.after)}</span>
                       {/* Ranked by total impact, so name the copies that make a
                         small per-copy move rank high. */}

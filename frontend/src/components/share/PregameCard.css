@@ -8,7 +8,7 @@
    top at every width (found in a real-browser pass, 2026-11-02). */
 
 .pregame-card-frame {
-  container-type: inline-size;
+  container: pregame / inline-size;
 }
 
 .pregame-card {
@@ -94,7 +94,7 @@
   gap: var(--space-2);
 }
 
-@container (min-width: 560px) {
+@container pregame (min-width: 560px) {
   .pregame-card {
     flex-direction: row;
     align-items: stretch;

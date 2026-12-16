@@ -27,7 +27,9 @@ describe('suggestion row name floor', () => {
     // the row now has none (src/test/separated-list-usage.test.ts), and a
     // phone puts each problem and "Fit & cut" on its own line.
     const row = readFileSync(join(here, '../components/deck/SearchResultRow.tsx'), 'utf8');
-    expect(row).toMatch(/<SeparatedList>\{children\}<\/SeparatedList>/);
+    expect(row).toMatch(
+      /<SeparatedList\s+lead=\{[\s\S]*?\}\s*>\s*\{children\}\s*<\/SeparatedList>/
+    );
     expect(css).not.toMatch(/card-search-sep/);
     expect(css).toMatch(
       /@media \(max-width: 599px\)\s*\{\s*\.inline-card-search-meta\.is-flow \.sep-list-item:has\(> \.card-search-fit, > \.card-search-problem\)\s*\{\s*display:\s*block/

@@ -211,7 +211,7 @@ function NextNight({ night, onReplied }: { night: GameNight; onReplied: () => Pr
         <span className="home-table-night-text">
           <span className="home-table-night-title">{night.title}</span>
           <span className="home-table-night-when">
-            <SeparatedList>
+            <SeparatedList plain>
               <span>{when}</span>
               {night.location && <span>{night.location}</span>}
               {going > 0 && <span>{going} going</span>}

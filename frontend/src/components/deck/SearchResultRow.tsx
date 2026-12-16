@@ -72,6 +72,7 @@ export function SearchResultRow({
   manaCost,
   onDismiss,
   flowMeta,
+  chips,
   below,
   children,
 }: {
@@ -94,7 +95,12 @@ export function SearchResultRow({
   onDismiss?: () => void;
   /** Let the meta line wrap on a phone instead of pushing its tail off the row. */
   flowMeta?: boolean;
-  /** The row's meta line — owned/in-deck counts, badges, fit signal. */
+  /** Warning chips ("Off-color", "Not legal"). They lead the meta line as a
+   *  group spaced by a gap, with no dot between them: a dot separates facts,
+   *  and a chip is a label on the row. */
+  chips?: React.ReactNode;
+  /** The row's meta line: owned/in-deck counts, fit signal, Fit & cut. Each
+   *  child is a fact, dot-separated. */
   children: React.ReactNode;
   /** Opens under the row inside the same item: the printing choice. */
   below?: React.ReactNode;
@@ -121,7 +127,11 @@ export function SearchResultRow({
         {manaCost && <ManaCost cost={manaCost} className="inline-card-search-mana" />}
         <span className="inline-card-search-trailing">
           <span className={`inline-card-search-meta${flowMeta ? ' is-flow' : ''}`}>
-            <SeparatedList>{children}</SeparatedList>
+            <SeparatedList
+              lead={chips ? <span className="inline-card-search-chips">{chips}</span> : undefined}
+            >
+              {children}
+            </SeparatedList>
           </span>
           {/* The ⋮ closes the row, as on a Coach row: before the meta, whose
               width varies by card, it wandered from x 384 to 560 down a list.

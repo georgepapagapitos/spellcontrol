@@ -84,7 +84,7 @@
 /* On the large-text phone (the `page` container, base-layout.css) the title
    and its actions can't share a row: one row crushed the title to a letter
    per line. */
-@container page (max-width: 17.5em) {
+@container page (max-width: 17em) {
   .hub-page > .page-header {
     height: auto;
     flex-wrap: wrap;

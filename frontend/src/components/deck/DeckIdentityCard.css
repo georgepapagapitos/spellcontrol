@@ -384,7 +384,7 @@
 /* The large-text phone (`page` container, STYLE_GUIDE § Responsive): the
    5.5rem + 4.5rem columns are 320px at 200% text, wider than the card. The
    label and value share the first line and the meter takes the second. */
-@container page (max-width: 17.5em) {
+@container page (max-width: 17em) {
   .deck-identity-card-health-row {
     grid-template-columns: minmax(0, 1fr) auto;
   }

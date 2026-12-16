@@ -480,7 +480,7 @@ export function ComboRow({
               )}
               {edhrec && (
                 <p className="deck-combos-row-meta">
-                  <SeparatedList>
+                  <SeparatedList truncate>
                     <span>EDHREC rank #{edhrec.rank}</span>
                     {edhrec.href && (
                       <a

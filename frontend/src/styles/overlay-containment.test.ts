@@ -106,11 +106,29 @@ describe('.app-main never forms a stacking context', () => {
     /perspective:\s*(?!none)/,
     /contain:\s*[^;]*\b(layout|paint|strict|content)\b/,
     /container-type:\s*(?!normal)/,
+    // The shorthand too: `container: page / inline-size` slipped past the
+    // longhand pattern in E1164 (#3350 review).
+    /(?:^|[;\s])container:\s*[^;]*\//,
     /will-change:\s*[^;]*\b(transform|filter|perspective|opacity|view-transition-name)\b/,
     /isolation:\s*isolate/,
   ];
 
-  const css = read('styles/base-layout.css');
+  // The one exception is the large-text `page` container, which is on only
+  // under `.page-container`: lib/util/page-container.ts sets that class after
+  // checking that this engine's containers leave fixed boxes alone (Chrome
+  // 129+, Safari 18.4+). An engine that still applies layout containment
+  // never gets it.
+  const GATED = /\.page-container \.app-main\s*\{[^}]*\}/g;
+  const full = read('styles/base-layout.css');
+  const css = full.replace(GATED, '');
+
+  it('gates the page container on the engine check', () => {
+    const gated = full.match(GATED) ?? [];
+    expect(gated).toHaveLength(1);
+    expect(gated[0]).toMatch(/container:\s*page\s*\/\s*inline-size/);
+    expect(read('lib/util/page-container.ts')).toContain("'page-container'");
+    expect(read('main.tsx')).toContain('installPageContainer()');
+  });
 
   it('finds the .app-main rules it is asserting against', () => {
     // Without this the loop below passes vacuously if the selector is ever

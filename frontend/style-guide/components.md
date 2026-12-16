@@ -1581,8 +1581,10 @@ tooltip; reuse this so they behave identically everywhere.
   and is positioned `fixed` from the trigger's rect, clamped to the viewport
   (flips above when there's no room below). This is non-negotiable: an in-flow
   `position: absolute`/`fixed` tooltip gets **clipped by `overflow: hidden`**
-  ancestors (tables) and **trapped by `container-type`** containing blocks (the
-  deck bento), so it must escape to `<body>`. Use `--z-tooltip`.
+  ancestors (tables) in every engine, and **trapped by `container-type`**
+  containing blocks (the deck bento) in Chrome before 129 and Safari before
+  18.4, which still gave a container layout containment. It must escape to
+  `<body>`. Use `--z-tooltip`.
 - **Reveal model** (mirrors the hover-peek capability story): mouse **hover**
   opens / mouse-leave closes (a click never _pins_ it open); keyboard **focus**
   opens / blur closes; on touch a **tap** focuses the trigger → opens, tapping

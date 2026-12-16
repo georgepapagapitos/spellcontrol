@@ -146,6 +146,25 @@ describe('HubTabsNav', () => {
       expect(nav.scrollLeft).toBe(344);
     });
 
+    it('shows the start of an active tab wider than the strip', () => {
+      // At 200% text a tab can outgrow the strip. Landing on the next
+      // boundary put the active tab's whole box off the left edge.
+      const { container, rerender } = render(
+        <MemoryRouter>
+          <HubTabsNav ariaLabel="Sections" tabs={TABS(0)} />
+        </MemoryRouter>
+      );
+      const nav = stubStripGeometry(container, { tabWidth: 400 });
+      rerender(
+        <MemoryRouter>
+          <HubTabsNav ariaLabel="Sections" tabs={TABS(1)} />
+        </MemoryRouter>
+      );
+      const active = screen.getByRole('link', { name: 'Binders' });
+      expect(active.getBoundingClientRect().left).toBe(16);
+      expect(nav.scrollLeft).toBe(384);
+    });
+
     it('leaves an already-visible active tab alone', () => {
       const { container, rerender } = render(
         <MemoryRouter>

@@ -85,7 +85,7 @@
    at 200% text on 320px the card's 7.5rem column took 240px and pushed the
    tape past the screen, and the two labeled buttons could not share a row.
    The card goes under the greeting and the buttons wrap. */
-@container page (max-width: 17.5em) {
+@container page (max-width: 17em) {
   .home-hero {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: 'head' 'card' 'spark' 'foot';

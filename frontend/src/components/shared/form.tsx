@@ -2,7 +2,6 @@ import { ChevronDown } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import './form.css';
 import { SeparatedList } from './SeparatedList';
-import { useMediaQuery } from '@/lib/util/use-media-query';
 
 /**
  * The configuration-surface kit (board T139, STYLE_GUIDE § Config surfaces).
@@ -117,10 +116,9 @@ export function SegmentedControl<T extends string | number | boolean>({
   fill?: boolean | 'phone';
 }) {
   const name = useId();
-  const isPhone = useMediaQuery('(max-width: 599px)');
-  const filled = fill === 'phone' ? isPhone : fill;
+  const fillClass = fill === 'phone' ? ' segmented--fill-phone' : fill ? ' segmented--fill' : '';
   return (
-    <fieldset className={`segmented${filled ? ' segmented--fill' : ''}`} aria-label={ariaLabel}>
+    <fieldset className={`segmented${fillClass}`} aria-label={ariaLabel}>
       {options.map((o) => (
         <label
           key={String(o.value)}
@@ -216,7 +214,7 @@ export function Disclosure({
         {!open &&
           (parts.length > 1 ? (
             <span className="disclosure-summary">
-              <SeparatedList>{parts}</SeparatedList>
+              <SeparatedList plain>{parts}</SeparatedList>
             </span>
           ) : (
             <span className="disclosure-summary disclosure-summary--single" title={parts[0]}>

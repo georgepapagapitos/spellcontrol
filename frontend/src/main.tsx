@@ -72,6 +72,7 @@ import { initKeyboardLayer } from '@/lib/util/keyboard';
 import { installErrorReporting, startVitals } from '@/lib/util/analytics';
 import { hasEverVisited } from '@/lib/home/first-run';
 import { installOwnerGuard } from '@/lib/sync/owner-header';
+import { installPageContainer } from '@/lib/util/page-container';
 
 // First, so an exception anywhere in the boot below is counted too.
 installErrorReporting();
@@ -80,6 +81,8 @@ startVitals();
 installOwnerGuard();
 bootstrapTheme();
 bootstrapTypeSet();
+// Before the first render, so a large-text layout never flashes in late.
+installPageContainer();
 initKeyboardLayer();
 // Warm the two deck-builder corpora — the tagger role index and the EDHREC
 // substitute index — so the first deck build / Coach pass has them in hand.

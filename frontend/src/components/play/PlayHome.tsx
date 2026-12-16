@@ -341,7 +341,7 @@ function LiveGameRow({
           </SeparatedList>
         </span>
         <span className="play-home-live-players">
-          <SeparatedList>
+          <SeparatedList truncate>
             {game.players.map((p, i) => (
               <span key={i}>{p.name}</span>
             ))}

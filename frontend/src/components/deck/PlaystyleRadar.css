@@ -177,7 +177,7 @@
    centered label at an outer vertex then runs past the screen. The chart
    keeps its shape; the labels leave the polygon and sit under it as a row of
    buttons, each still its axis name and count. */
-@container page (max-width: 17.5em) {
+@container page (max-width: 17em) {
   .playstyle-radar-svg-wrap {
     display: flex;
     flex-wrap: wrap;

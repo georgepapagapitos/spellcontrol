@@ -2,7 +2,7 @@
    E1090). One stylesheet, loaded by the page's lazy chunk. */
 
 .bracket-check {
-  container: bracket-check / inline-size;
+  container: bracket-check stats-box / inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--space-5);

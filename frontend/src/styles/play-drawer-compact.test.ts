@@ -104,8 +104,9 @@ describe('drawer is a compact scrolling row on a short seat', () => {
       expect(b).toMatch(/\.seat-menu-facing-btn\s*\{\s*flex:\s*0 0 2\.75rem;/);
       expect(b).toMatch(/\.seat-menu-row\s*\{\s*flex-wrap:\s*wrap;/);
     }
-    // A tall seat's grid fills with 44px columns on touch.
-    const coarse = css.indexOf('repeat(auto-fill, minmax(min(2.75rem, 100%), 1fr))');
+    // A tall seat's grid fills with 44px columns on touch. A bare floor: the
+    // grid is a flex item sized to its content (styles/auto-grid-min.test.ts).
+    const coarse = css.indexOf('repeat(auto-fill, minmax(2.75rem, 1fr))');
     expect(coarse).toBeGreaterThan(-1);
     expect(css.lastIndexOf('@media (pointer: coarse)', coarse)).toBeGreaterThan(-1);
   });

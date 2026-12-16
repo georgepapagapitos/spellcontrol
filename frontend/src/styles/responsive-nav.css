@@ -414,7 +414,7 @@ body:has(.hub-page--decks) .site-nav-count[data-hub-count='decks'] {
     flex: 1;
     min-width: 0;
     /* The labels below ask their cell, in em, whether they fit. */
-    container-type: inline-size;
+    container: tab-cell / inline-size;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -636,15 +636,15 @@ body:has(.hub-page--decks) .site-nav-count[data-hub-count='decks'] {
    360). Rather than squeezing tracking, it swaps to its short form "Cards"
    (the #1298 long/short span-pair ruling); every other label fits at full
    tracking down to 320px. The cell asks in em (COLLECTION is 5.8em, CARDS
-   3.2em), so it swaps below 410px at the default size and wherever large
-   text makes the cell too narrow. A cell too narrow for even the short
+   3.2em of the 0.78rem label), so it swaps below a ~425px viewport at the
+   default size and wherever large text makes the cell too narrow. A cell too narrow for even the short
    labels (200% text at 320px: 1.7em) shows its icon alone and keeps the
    label for assistive tech, rather than paint cells of clipped letters. */
 .mobile-tab-bar-label-short {
   display: none;
 }
 
-@container (max-width: 5.9em) {
+@container tab-cell (max-width: 5.9em) {
   .mobile-tab-bar-label-long {
     display: none;
   }
@@ -654,7 +654,7 @@ body:has(.hub-page--decks) .site-nav-count[data-hub-count='decks'] {
   }
 }
 
-@container (max-width: 3.4em) {
+@container tab-cell (max-width: 3.4em) {
   .mobile-tab-bar-label {
     position: absolute;
     width: 1px;
