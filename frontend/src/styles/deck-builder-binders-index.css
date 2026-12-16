@@ -495,9 +495,9 @@
 }
 
 /* Uncategorized (E471): the cards no binder takes, as the list's last tile.
-   Same geometry as a binder in every view so it sits in the grid, but a
-   dashed outline and a neutral band say it is not a binder: nothing to file
-   into, a pile to make a binder from. It is a button (it opens the
+   Same geometry as a binder row in the list views, a full-width row under
+   the grid's tiles (below), and a dashed outline and a neutral band say it
+   is not a binder: nothing to file into, a pile to make a binder from. It is a button (it opens the
    suggestions sheet), so it resets the native button chrome. */
 .binders-index-card--uncategorized {
   --binder-color: var(--text-muted);
@@ -523,12 +523,11 @@
   border-radius: var(--radius-lg);
 }
 
-.binders-index-list.is-grid .binders-index-card--uncategorized .binders-index-card-banner {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--surface);
-  color: var(--text-muted);
+/* In the grid it is a slim row under the tiles, not a tile: it is not a
+   binder, and as a fourth tile it sat alone on a row of its own whenever the
+   binders filled theirs (three binders at 1024). Full width, no cover. */
+.binders-index-list.is-grid .binders-index-card--uncategorized {
+  grid-column: 1 / -1;
 }
 
 .binders-index-card-unfiled {

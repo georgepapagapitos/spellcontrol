@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   MAX_FAN_OVERLAP,
+  costFits,
   MIN_FAN_OVERLAP,
   fanCardWidth,
   fanGapShift,
@@ -188,5 +189,35 @@ describe('fanGapShift', () => {
 
   it('leaves the lifted card itself alone: it is invisible while held', () => {
     expect(fanGapShift(2, 0, step, 2)).toBe(0);
+  });
+});
+
+describe('costFits', () => {
+  // A 360px phone leaves each fanned card about 39px; a desktop fan ~100px.
+  it('fits two coins in a desktop slice', () => {
+    expect(costFits('{8}{R}', 100, false)).toBe(true);
+  });
+
+  it("does not fit a two-coin cost in a phone's slice", () => {
+    expect(costFits('{8}{R}', 39, false)).toBe(false);
+  });
+
+  it('one coin fits a phone slice', () => {
+    expect(costFits('{G}', 39, false)).toBe(true);
+  });
+
+  it('decides per card: a five-color cost falls back while a one-coin cost keeps its pip', () => {
+    expect(costFits('{W}{U}{B}{R}{G}', 100, false)).toBe(false);
+    expect(costFits('{2}', 100, false)).toBe(true);
+  });
+
+  it("counts a split card's separator as a coin", () => {
+    expect(costFits('{1}{R} // {2}{U}', 100, false)).toBe(false);
+    expect(costFits('{R} // {U}', 100, false)).toBe(true);
+  });
+
+  it('the last card shows whole, and a card with no cost has nothing to overrun', () => {
+    expect(costFits('{1}{G}{G}{G}', 39, true)).toBe(true);
+    expect(costFits('', 39, false)).toBe(true);
   });
 });

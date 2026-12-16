@@ -270,9 +270,14 @@
   .coach-feed-rows-head,
   .coach-feed-rows > li > .deck-card-row {
     display: grid;
+    /* Every row is its own grid, so an `auto` action track sized to its own
+       row: a Move in row with no Fit & cut gave the two fr tracks 24px more
+       and its reason started right of every other row's. The action tracks
+       take a floor that fits their labels (Fit & cut, Add, Move in), so an
+       empty cell keeps its track and the columns hold down the list. */
     grid-template-columns:
       var(--coach-art-col) minmax(0, 1.2fr) minmax(0, 1fr)
-      9.5rem auto auto auto;
+      9.5rem minmax(5rem, auto) minmax(5.5rem, auto) auto;
     column-gap: var(--space-4);
     align-items: center;
   }
@@ -334,11 +339,13 @@
   .coach-feed-rows > li > .deck-card-row > .deck-card-row-secondary-act {
     grid-column: 5;
     grid-row: 1;
+    justify-self: end;
   }
 
   .coach-feed-rows > li > .deck-card-row > .deck-card-row-act {
     grid-column: 6;
     grid-row: 1;
+    justify-self: end;
   }
 
   /* The "Not for this deck" ⋮ closes the row (E580). */

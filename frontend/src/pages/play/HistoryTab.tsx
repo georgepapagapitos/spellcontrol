@@ -395,12 +395,14 @@ export function HistoryTab({
                   >
                     Rematch
                   </Button>
-                  {menuItems.length > 0 && (
+                  {menuItems.length > 0 ? (
                     <OverflowMenu
                       items={menuItems}
                       ariaLabel={`Game options: ${when}`}
                       contextHost=".play-history-item"
                     />
+                  ) : (
+                    <span className="overflow-menu-trigger play-history-menu-slot" aria-hidden />
                   )}
                   {kind === 'remove' && canDropRecord(rec, userId) && (
                     <IconButton

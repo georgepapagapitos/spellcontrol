@@ -1529,6 +1529,12 @@ button.playtest-card-pt__value--editable {
  *  global.css — this only styles the card-grid body and a wider desktop
  *  modal (the default 480px is too narrow for a grid). */
 
+/* A tablet gets this sheet at its desktop width, not the shell's 40rem
+   tablet cap (never narrower than on desktop). */
+.card-picker-sheet.playtest-zone-sheet {
+  --sheet-cap: 900px;
+}
+
 @media (min-width: 1024px) {
   .playtest-zone-sheet {
     width: min(900px, 92vw);
@@ -4676,6 +4682,17 @@ button.playtest-card-pt__value--editable {
     .playtest-hand--fan .playtest-card--sm {
       width: var(--pt-card-w);
       height: var(--pt-card-h);
+    }
+
+    /* The banners (a hint, a pending prompt) span an upright phone's width, so
+       at the top they sat under the life panel and the menu stack, which hid
+       all but the hint's dismiss X. They stand below both stacks instead, on
+       the empty felt. ponytail: a fixed offset sized to the goldfish corner
+       stacks (life panel 100px, menu + turn chip 110px); an online seat's
+       taller right stack can still reach it, so measure the stacks into a
+       custom property if that shows up. */
+    .playtest-banners {
+      top: calc(2 * var(--space-3) + 7rem);
     }
 
     .playtest-hand-menu-btn {

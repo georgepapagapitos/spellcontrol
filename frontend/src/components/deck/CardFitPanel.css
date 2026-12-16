@@ -2,6 +2,12 @@
    dialog (verdict rows + ranked cut rows) and follows the dense-dialog ruling
    (STYLE_GUIDE § Overlays) at DeckSizePrompt's width — its closest sibling.
    Two-class form outweighs the shell's ≥1024 rule regardless of import order. */
+/* A tablet gets this sheet at its desktop width, not the shell's 40rem
+   tablet cap (never narrower than on desktop). */
+.card-picker-sheet.card-fit-panel {
+  --sheet-cap: 42rem;
+}
+
 @media (min-width: 1024px) {
   .card-picker-sheet.card-fit-panel {
     width: min(42rem, calc(100vw - 4rem));

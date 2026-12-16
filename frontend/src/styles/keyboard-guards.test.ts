@@ -150,7 +150,7 @@ describe('iOS zoom guard (E1162)', () => {
 describe('sheet-style Modal backdrops dock above the keyboard (E1162)', () => {
   const cases: [string, string][] = [
     ['modals-dialogs.css', '.modal-backdrop.modal-backdrop--sheet'],
-    ['binder-card-management.css', '.modal-backdrop.add-cards-backdrop'],
+    ['../components/import/AddCardsSheet.css', '.modal-backdrop.add-cards-backdrop'],
   ];
   for (const [file, selector] of cases) {
     it(`${selector} pads its bottom by --keyboard-inset`, () => {

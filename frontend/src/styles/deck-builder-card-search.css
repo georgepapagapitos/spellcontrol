@@ -91,7 +91,12 @@
    desktop it scales with the viewport so the hand can spread to a readable
    size instead of clipping in a fixed-width box — capped so 7 cards never get
    comically large. The panel measures its own width and lays the fan out to
-   fit, so this just hands it the room. */
+   fit, so this just hands it the room. Below 1024px it keeps the full width
+   of a tablet, past the shell's 40rem sheet cap, for the same reason. */
+.card-picker-sheet.deck-test-hand-sheet {
+  --sheet-cap: 100%;
+}
+
 @media (min-width: 1024px) {
   .deck-test-hand-sheet {
     width: min(94vw, 1180px);

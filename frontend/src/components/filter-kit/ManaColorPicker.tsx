@@ -66,6 +66,7 @@ export function ManaColorPicker({
         value={mode}
         options={modes}
         onChange={onModeChange}
+        fill
       />
       {hint !== undefined && (
         <p className="filter-kit-hint" aria-live="polite">

@@ -149,3 +149,24 @@ export function fanTilt(i: number, n: number): { deg: number; drop: number } {
   const arc = Math.min(FAN_ARC_PX, MAX_EDGE_DROP_PX / (edge * edge));
   return { deg: off * step, drop: off * off * arc };
 }
+
+/** A cost coin's width at the row's size, gap included: the coin is 1.5em of
+ *  `.playtest-hand__mv`'s `--text-sm` (21px) plus its `--space-0-5` gap. A
+ *  split card's " // " takes about one coin. Kept as a constant because the
+ *  row's size does not change with the viewport. */
+const COIN_PX = 23;
+/** The clear air kept between one card's coins and the next card. */
+const COST_CLEAR_PX = 8;
+
+/**
+ * Whether one card's full cost fits the slice of it the fan leaves showing
+ * (`step`; the last card shows whole). On a 360px phone a card shows about
+ * 39px, and "8 R" ran into the next card's "2" so neither cost could be read.
+ * A card whose cost would overrun shows its mana value as one coin instead
+ * (Hand.tsx); a card whose own cost fits keeps it.
+ */
+export function costFits(manaCost: string | undefined, step: number, last: boolean): boolean {
+  if (last || !manaCost) return true;
+  const coins = (manaCost.match(/\{/g)?.length ?? 1) + (manaCost.match(/ \/\/ /g)?.length ?? 0);
+  return coins * COIN_PX <= step - COST_CLEAR_PX;
+}

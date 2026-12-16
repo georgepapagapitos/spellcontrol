@@ -2,6 +2,12 @@
    solo'd). Card-picker shell + `HordeSetupFields`'s own horde-setup.css; this
    file only sizes the dialog and the intro/exclusive/error text it adds. */
 
+/* A tablet gets this sheet at its desktop width, not the shell's 40rem
+   tablet cap (never narrower than on desktop). */
+.card-picker-sheet.horde-setup-sheet {
+  --sheet-cap: 48.75rem;
+}
+
 @media (min-width: 1024px) {
   .card-picker-sheet.horde-setup-sheet {
     width: min(48.75rem, calc(100vw - 4rem));

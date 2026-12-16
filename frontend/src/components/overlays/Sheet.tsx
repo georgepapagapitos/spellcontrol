@@ -71,7 +71,8 @@ interface Props {
 }
 
 /**
- * The bottom sheet (centered panel at 1024px and up) every picker, chooser
+ * The bottom sheet (capped at 40rem and centered on a tablet, a centered
+ * panel at 1024px and up) every picker, chooser
  * and short flow in the app uses: portal, scrim, drag handle, header with
  * title, footer, focus trap, Escape and Back, body scroll lock, and the
  * symmetric slide-out. The `.card-picker-*` classes are the shell's CSS in

@@ -2,7 +2,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useDndMonitor, useDroppable, type DragMoveEvent } from '@dnd-kit/core';
 import type { PlaytestCard } from '@/lib/playtest';
 import { ManaCost } from '@/components/shared/ManaCost';
-import { fanCardWidth, fanGapShift, fanInsertIndex, fanOverlap, fanTilt } from '../lib/fan-layout';
+import {
+  costFits,
+  fanCardWidth,
+  fanGapShift,
+  fanInsertIndex,
+  fanOverlap,
+  fanTilt,
+} from '../lib/fan-layout';
 import { isPlaytestLand } from '../lib/zones';
 import { PlaytestCardView } from './PlaytestCardView';
 
@@ -289,14 +296,17 @@ export function Hand({ cards, fan = false, onCardMenu, onCardPreview, revealedId
                 {revealedBadge(c)}
                 {/* A land has no cost worth reading and a token has no mana
                     value at all, so neither gets a badge. */}
-                {c.manaValue !== undefined && !isPlaytestLand(c.typeLine) && (
-                  <span
-                    className={`playtest-hand__mv${c.manaCost ? '' : ' playtest-hand__mv--plain'}`}
-                    aria-hidden
-                  >
-                    {c.manaCost ? <ManaCost cost={c.manaCost} /> : c.manaValue}
-                  </span>
-                )}
+                {c.manaValue !== undefined &&
+                  !isPlaytestLand(c.typeLine) &&
+                  (c.manaCost && costFits(c.manaCost, step, i === cards.length - 1) ? (
+                    <span className="playtest-hand__mv" aria-hidden>
+                      <ManaCost cost={c.manaCost} />
+                    </span>
+                  ) : (
+                    <span className="playtest-hand__mv playtest-hand__mv--plain" aria-hidden>
+                      {c.manaValue}
+                    </span>
+                  ))}
               </div>
             </div>
           ) : (

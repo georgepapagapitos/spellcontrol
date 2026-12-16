@@ -32,6 +32,12 @@
    reading measure and let it use more of the viewport's height. Scoped
    two-class so it outweighs the shell's own ≥1024 rule regardless of
    import order. */
+/* A tablet gets this sheet at its desktop width, not the shell's 40rem
+   tablet cap (never narrower than on desktop). */
+.card-picker-sheet.deck-size-prompt {
+  --sheet-cap: 42rem;
+}
+
 @media (min-width: 1024px) {
   .card-picker-sheet.deck-size-prompt {
     width: min(42rem, calc(100vw - 4rem));

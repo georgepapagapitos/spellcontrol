@@ -394,6 +394,11 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  /* A reading width, left under the page title (STYLE_GUIDE § Width caps):
+     stretched to the 1400px frame, a one-row table put "63% over 8" 1180px
+     from its deck and each game's second player at the halfway mark.
+     Guard: styles/layout-width-caps.test.ts. */
+  max-width: 56rem;
 }
 
 .play-records {
@@ -420,6 +425,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  container: play-history-item / inline-size;
 }
 
 .play-history-head {
@@ -458,6 +464,13 @@
 
 .play-history-date {
   flex: 1;
+}
+
+/* Holds the ⋮'s slot on a game with no menu, so Rematch lines up down the
+   list (it moved 28px between a local game and an online one). Same box as
+   the trigger it stands in for, at both pointer densities. */
+.play-history-menu-slot {
+  visibility: hidden;
 }
 
 .play-history-remove {
@@ -501,10 +514,34 @@
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  /* auto-fill, not auto-fit: two players sit side by side wherever two
+     180px columns fit (a 412px phone), and on a wide card the empty tracks
+     stay, so a two-player game sits at the left instead of splitting the
+     row at its halfway mark. */
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
   gap: var(--space-1) var(--space-3);
   font-size: var(--text-sm);
   color: var(--text-secondary);
+}
+
+/* Four or more players never leave one alone on the last row. Between two
+   and four columns (2 x 180 + gap to 4 x 180 + 3 gaps), four players sit
+   two by two; at four columns and up they sit four across, and five or six
+   sit three to a row. */
+@container play-history-item (372px <= width < 756px) {
+  .play-history-players:has(> li:nth-child(4):last-child) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container play-history-item (width >= 756px) {
+  .play-history-players:has(> li:nth-child(4):last-child) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .play-history-players:has(> li:nth-child(5)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .play-history-players li.is-winner {

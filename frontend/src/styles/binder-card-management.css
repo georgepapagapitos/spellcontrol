@@ -395,6 +395,14 @@
   bottom: var(--keyboard-inset);
   left: 0;
   right: 0;
+  /* A tablet gets a capped, centered bottom sheet, not a phone sheet stretched
+     to 768px (deck names at the left, their chevrons 680px away). Auto margins
+     center an absolute box whose left and right are both set. The desktop
+     panel below lifts the cap for its own widths; a sheet wider than 40rem
+     on desktop sets --sheet-cap to that width, so a tablet never gets it
+     narrower. */
+  max-width: var(--sheet-cap, 40rem);
+  margin-inline: auto;
   background: var(--surface);
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   border-top: 0.5px solid var(--border);
@@ -411,8 +419,11 @@
      first, so this only engages when nothing inside can. */
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding-left: var(--safe-left);
-  padding-right: var(--safe-right);
+  /* Side insets only for the part of the notch the centering margin does
+     not already clear (a landscape phone's centered sheet needs none). */
+  --sheet-margin: calc((100% - min(100%, var(--sheet-cap, 40rem))) / 2);
+  padding-left: max(0px, var(--safe-left) - var(--sheet-margin));
+  padding-right: max(0px, var(--safe-right) - var(--sheet-margin));
   padding-bottom: var(--safe-bottom);
   display: flex;
   flex-direction: column;
@@ -428,6 +439,7 @@
     bottom: auto;
     transform: translate(-50%, -50%);
     width: 480px;
+    max-width: none;
     max-height: 70vh;
     padding-left: 0;
     padding-right: 0;
@@ -733,48 +745,8 @@
      exit animation. No bespoke keyframes here. */
 }
 
-/* Bottom sheet below 1024px (STYLE_GUIDE § Overlays: "on-demand panels ...
-   a bottom sheet on mobile, centered modal >=1024px"). The shared
-   `.modal-backdrop--sheet` primitive only sheets up to 600px, which is
-   right for a short picker but leaves the tablet-width Add-cards dialog as
-   a floating full-height card instead of a sheet — this scoped block
-   extends the exact same treatment (copied from modals-dialogs.css) up to
-   the tablet/desktop boundary for this dialog only. */
-@media (max-width: 1023px) {
-  .modal-backdrop.add-cards-backdrop {
-    flex-direction: column;
-    justify-content: flex-end;
-    align-items: stretch;
-    /* Dock above the keyboard, like <Sheet> and .modal-backdrop--sheet. */
-    padding: 0 0 var(--keyboard-inset);
-  }
-
-  .modal-backdrop.add-cards-backdrop > [role='dialog'] {
-    max-width: none;
-    width: 100%;
-    /* A fixed height, not a content height: a search sheet that opened at
-       half height and grew as results arrived jumped under the thumb on every
-       keystroke. It opens at its full height and scrolls inside. */
-    height: calc(var(--vh-safe) - 3rem - var(--keyboard-inset));
-    max-height: calc(var(--vh-safe) - 3rem - var(--keyboard-inset));
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    /* Belt and braces alongside .add-cards-list-bar's own safe-bottom pad
-       (only present once the list has items): whatever tab is showing when
-       the sheet has none still clears the home indicator. */
-    padding-bottom: var(--safe-bottom);
-    animation: sheet-panel-in 220ms var(--ease-out-soft);
-  }
-
-  .modal-backdrop.add-cards-backdrop.is-closing > [role='dialog'] {
-    animation: modal-panel-out var(--motion-fast) var(--ease-out-soft) forwards;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .modal-backdrop.add-cards-backdrop > [role='dialog'] {
-    animation: none;
-  }
-}
+/* The sheet form below 1024px lives in components/import/AddCardsSheet.css,
+   off the boot path: only that component renders the backdrop. */
 
 /* The sheet's chrome never shrinks. `.modal` has only a max-height, so a tall
    panel (the Products list) made flexbox shrink every child to fit, and the
