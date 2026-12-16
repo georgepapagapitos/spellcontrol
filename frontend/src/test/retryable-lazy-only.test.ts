@@ -19,12 +19,8 @@ import { describe, expect, it } from 'vitest';
 const SRC = path.resolve(__dirname, '..');
 const HOME = 'lib/util/retryable-lazy.ts';
 
-// Files another branch is editing; convert them once it lands.
-const BASELINE: Record<string, number> = {
-  'components/deck/DeckIdentityCard.tsx': 1,
-  'components/home/PriceMoversCard.tsx': 1,
-  'pages/BinderPage.tsx': 1,
-};
+// Empty: every lazy component is retryable. Keep it that way.
+const BASELINE: Record<string, number> = {};
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {

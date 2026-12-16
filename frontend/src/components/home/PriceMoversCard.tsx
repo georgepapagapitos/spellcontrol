@@ -1,5 +1,6 @@
 import './PriceMoversCard.css';
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
+import { retryableLazy } from '@/lib/util/retryable-lazy';
 import { TrendingUp } from 'lucide-react';
 import { useCollectionStore } from '../../store/collection';
 import { useCurrency } from '@/lib/collection/currency';
@@ -20,7 +21,7 @@ import { HomeCard } from './HomeCard';
 import { SeparatedList } from '@/components/shared/SeparatedList';
 
 // Loaded on the first tap: Home never pays for the preview until it is used.
-const CardPreview = lazy(() =>
+const CardPreview = retryableLazy(() =>
   import('@/components/card/CardPreview').then((m) => ({ default: m.CardPreview }))
 );
 

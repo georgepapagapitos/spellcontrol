@@ -1,4 +1,5 @@
-import { useState, useEffect, useMemo, lazy, Suspense, type JSX } from 'react';
+import { useState, useEffect, useMemo, Suspense, type JSX } from 'react';
+import { retryableLazy } from '@/lib/util/retryable-lazy';
 import { ArrowRight } from 'lucide-react';
 import './DeckIdentityCard.css';
 import type { ScryfallCard } from '@/deck-builder/types';
@@ -37,7 +38,7 @@ import { SeparatedList } from '@/components/shared/SeparatedList';
 // The radar is its own chunk; the band mounts it straight away (it is the
 // section's lead visual, no longer behind an expander) and holds its height
 // while the chunk loads so nothing below it jumps.
-const PlaystyleRadar = lazy(() =>
+const PlaystyleRadar = retryableLazy(() =>
   import('./PlaystyleRadar').then((m) => ({ default: m.PlaystyleRadar }))
 );
 
