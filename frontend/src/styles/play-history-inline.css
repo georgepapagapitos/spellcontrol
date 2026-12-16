@@ -425,6 +425,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  container: play-history-item / inline-size;
 }
 
 .play-history-head {
@@ -519,6 +520,21 @@
   gap: var(--space-1) var(--space-3);
   font-size: var(--text-sm);
   color: var(--text-secondary);
+}
+
+/* A four-player pod, the usual table, never splits three and one: four
+   across when four 180px columns fit (4 x 180 + 3 gaps), two by two
+   between that and two columns, one column below. */
+@container play-history-item (width >= 372px) {
+  .play-history-players:has(> li:nth-child(4):last-child) {
+    grid-template-columns: repeat(2, minmax(0, 16rem));
+  }
+}
+
+@container play-history-item (width >= 756px) {
+  .play-history-players:has(> li:nth-child(4):last-child) {
+    grid-template-columns: repeat(4, minmax(0, 16rem));
+  }
 }
 
 .play-history-players li.is-winner {

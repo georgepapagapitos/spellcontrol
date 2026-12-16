@@ -39,4 +39,17 @@ describe('width caps on read-narrow pages', () => {
     // auto-fit + 1fr stretched two players to half the row each.
     expect(cols).toMatch(/^repeat\(auto-fill, minmax\(\S+, [\d.]+rem\)\)$/);
   });
+
+  it('a four-player pod sits four across or two by two, never three and one', () => {
+    const rules = cssRules(join(src, 'styles', 'play-history-inline.css'));
+    const pod = rulesFor(rules, '.play-history-players:has(> li:nth-child(4):last-child)', (at) =>
+      at.some((q) => q.startsWith('@container play-history-item'))
+    );
+    const counts = pod.map(
+      (r) => /^repeat\((\d+),/.exec(decl(r.body, 'grid-template-columns') ?? '')?.[1]
+    );
+    expect(counts.sort()).toEqual(['2', '4']);
+    const item = rulesFor(rules, '.play-history-item', noQuery)[0];
+    expect(decl(item.body, 'container')).toBe('play-history-item / inline-size');
+  });
 });

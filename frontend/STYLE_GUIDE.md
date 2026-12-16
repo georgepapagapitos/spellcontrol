@@ -2586,7 +2586,10 @@ content hits its `max-width` cap and centers with side gutters (`--analysis-max:
   frame, and adds no side padding (`.app-main` owns the gutter). Guard:
   `styles/header-fixed-rail.test.ts`. The caps in use: the /bracket paste box
   48rem, Play history 56rem (its one-row tables and two-player game cards),
-  a trade offer 52rem; `styles/layout-width-caps.test.ts` holds them.
+  a trade offer 52rem; `styles/layout-width-caps.test.ts` holds them. A
+  capped grid of equal items never leaves one alone on its last row: Play
+  history's four-player pod sits four across or two by two (an `@container`
+  query on the game card), never three and one.
   **Full-bleed chrome above the frame keeps its content on the rail:** the
   recovery banner's warning ground runs edge to edge, but its padding is
   `max(var(--gutter), (100% - var(--page-max)) / 2)`, so its text starts under
