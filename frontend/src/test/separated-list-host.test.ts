@@ -106,6 +106,26 @@ const REACH_IN_ON_PURPOSE = [
   // fact that opens a line.
   'styles/deck-builder-card-search.css: .inline-card-search-meta.is-flow .sep-list-item:has(',
 ];
+/**
+ * The host class sets of a selector that reaches into a list's spans, or []
+ * when it does not reach in. `:where(.host)` and `:is(.host)` are the host
+ * (they only change specificity), so they are unwrapped before any other
+ * pseudo-class argument (`:not(…)`, `:has(…)`) is dropped.
+ */
+function reachInHosts(selector: string): string[][] {
+  const compounds = selector
+    .replace(/:(?:where|is)\(([^()]*)\)/g, '$1')
+    .split(/\s*[>+~]\s*|\s+/)
+    .filter(Boolean);
+  const last = compounds.pop() ?? '';
+  const reachesSpan =
+    /\.sep-list/.test(last) || (!/\.[\w-]/.test(last) && /^(?:\*|span\b|[:[])/.test(last));
+  if (!reachesSpan) return [];
+  return compounds
+    .map((c) => [...c.replace(/:[\w-]+\(.*$/, '').matchAll(/\.([\w-]+)/g)].map((m) => m[1]))
+    .filter((h) => h.length > 0);
+}
+
 const descendantRules: { rule: string; hosts: string[][] }[] = [];
 for (const f of cssFiles(srcDir)) {
   if (rel(f) === 'components/shared/SeparatedList.css') continue;
@@ -114,14 +134,7 @@ for (const f of cssFiles(srcDir)) {
     for (const s of r.selectors) {
       const rule = `${rel(f)}: ${s}`;
       if (REACH_IN_ON_PURPOSE.some((p) => rule.startsWith(p))) continue;
-      const compounds = s.split(/\s*[>+~]\s*|\s+/).filter(Boolean);
-      const last = compounds.pop() ?? '';
-      const reachesSpan =
-        /\.sep-list/.test(last) || (!/\.[\w-]/.test(last) && /^(?:\*|span\b|[:[])/.test(last));
-      if (!reachesSpan) continue;
-      const hosts = compounds
-        .map((c) => [...c.replace(/:[\w-]+\(.*$/, '').matchAll(/\.([\w-]+)/g)].map((m) => m[1]))
-        .filter((h) => h.length > 0);
+      const hosts = reachInHosts(s);
       if (hosts.length > 0) descendantRules.push({ rule, hosts });
     }
   }
@@ -251,6 +264,11 @@ describe('SeparatedList fits its host', () => {
     expect(descendantRules.map((d) => d.rule)).toContain(
       'components/home/HomeHero.css: .home-hero-scale.home-hero-scale--loading span'
     );
+    // …including a host wrapped to drop its specificity, and only a reach-in.
+    expect(reachInHosts(':where(.home-movers-price) span')).toEqual([['home-movers-price']]);
+    expect(reachInHosts(':is(.a.b) > *')).toEqual([['a', 'b']]);
+    expect(reachInHosts('.a :not(.x) .sep-list-dot')).toEqual([['a']]);
+    expect(reachInHosts('.a .label')).toEqual([]);
     const bad = sites.flatMap((s) => {
       const elements = [s.own, ...s.chain.map((c) => c.classes)];
       return descendantRules

@@ -197,30 +197,37 @@ export function PriceMoversCard() {
             <li key={`${m.scryfallId}:${m.finish}`}>
               <button type="button" className="home-movers-row" onClick={() => openPreview(i)}>
                 <MoverThumb name={m.name} owned={ownedCopy.get(m.scryfallId)?.imageNormal} />
-                <span className="text-stack home-movers-info">
-                  <span className="home-movers-name">{m.name}</span>
-                  <span className="home-movers-price">
-                    <SeparatedList plain>
-                      <span>{formatMoney(m.after)}</span>
-                      {/* Ranked by total impact, so name the copies that make a
-                        small per-copy move rank high. */}
-                      {m.copies > 1 && <span>×{m.copies}</span>}
-                    </SeparatedList>
-                  </span>
-                </span>
-                <span className={`home-movers-delta home-movers-delta--${up ? 'up' : 'down'}`}>
-                  <span aria-hidden="true">{up ? '▲' : '▼'}</span>
-                  <span className="sr-only">{up ? 'up' : 'down'}</span>
-                  <span className="home-movers-delta-amount">
-                    {up ? '+' : '−'}
-                    {formatMoney(Math.abs(moveAmount))}
-                  </span>
-                  {pct !== null && (
-                    <span className="home-movers-delta-pct">
-                      ({up ? '+' : '−'}
-                      {Math.abs(pct)}%)
+                {/* The facts and the move share one wrapping box, so a move that
+                  has to drop under them starts at their edge, not the thumb's. */}
+                <span className="home-movers-body">
+                  <span className="text-stack home-movers-info">
+                    <span className="home-movers-name">{m.name}</span>
+                    <span className="home-movers-price">
+                      <SeparatedList plain>
+                        <span>{formatMoney(m.after)}</span>
+                        {/* Ranked by total impact, so name the copies that make a
+                          small per-copy move rank high. */}
+                        {m.copies > 1 && <span>×{m.copies}</span>}
+                      </SeparatedList>
                     </span>
-                  )}
+                  </span>
+                  <span className={`home-movers-delta home-movers-delta--${up ? 'up' : 'down'}`}>
+                    {/* The arrow travels with the amount; only the percent drops. */}
+                    <span className="home-movers-delta-move">
+                      <span aria-hidden="true">{up ? '▲' : '▼'}</span>
+                      <span className="sr-only">{up ? 'up' : 'down'}</span>
+                      <span className="home-movers-delta-amount">
+                        {up ? '+' : '−'}
+                        {formatMoney(Math.abs(moveAmount))}
+                      </span>
+                    </span>
+                    {pct !== null && (
+                      <span className="home-movers-delta-pct">
+                        ({up ? '+' : '−'}
+                        {Math.abs(pct)}%)
+                      </span>
+                    )}
+                  </span>
                 </span>
               </button>
             </li>

@@ -316,6 +316,25 @@ describe('PriceMoversCard', () => {
     expect(delta.querySelector('.sr-only')?.textContent).toBe('up');
     expect(screen.getByText('(+200%)')).toBeTruthy();
   });
+
+  // A move that drops to its own line (narrow card, large text) starts at the
+  // facts' edge because the two share one wrapping box and the thumb is
+  // outside it (styles/home-movers-reflow.test.ts pins the CSS half).
+  it('keeps the move in the facts box, beside the thumb, so a dropped move lines up with the facts', async () => {
+    mockGetLatestMovers.mockResolvedValue(freshMovers());
+    const { container } = renderIn(<PriceMoversCard />);
+    await screen.findByText('Riser');
+    const row = container.querySelector('.home-movers-row')!;
+    const body = row.querySelector(':scope > .home-movers-body')!;
+    expect(body).toBeTruthy();
+    expect(body.querySelector(':scope > .home-movers-info')).toBeTruthy();
+    expect(body.querySelector(':scope > .home-movers-delta')).toBeTruthy();
+    expect(row.querySelector(':scope > .home-mover-thumb')).toBeTruthy();
+    // The arrow travels with the amount; only the percent may drop.
+    const move = body.querySelector('.home-movers-delta > .home-movers-delta-move')!;
+    expect(move.textContent).toContain('▲');
+    expect(move.querySelector('.home-movers-delta-amount')).toBeTruthy();
+  });
 });
 
 describe('RecentlyAddedCard', () => {
