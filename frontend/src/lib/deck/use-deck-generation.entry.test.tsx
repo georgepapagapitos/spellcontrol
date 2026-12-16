@@ -26,7 +26,12 @@ vi.mock('@/store/decks', () => ({
     { getState: () => ({ decks: decksHolder.decks }) }
   ),
 }));
-vi.mock('@/lib/sync', () => ({ isOnline: () => true, onSyncedChange: () => () => {} }));
+vi.mock('@/lib/sync', () => ({
+  hasPullError: () => false,
+  hasPulledOnce: () => true,
+  isOnline: () => true,
+  onSyncedChange: () => () => {},
+}));
 vi.mock('@/deck-builder/services/edhrec/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/deck-builder/services/edhrec/client')>()),
   fetchCommanderData: vi.fn(async () => null),

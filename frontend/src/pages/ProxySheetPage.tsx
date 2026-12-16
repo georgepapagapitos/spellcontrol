@@ -347,6 +347,7 @@ export function ProxySheetPage() {
           )}
           {failed.length > 0 && (
             <LoadError
+              tone="partial"
               message={
                 failed.length === 1
                   ? "1 image didn't load. It prints as a name-only card."

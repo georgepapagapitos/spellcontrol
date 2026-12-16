@@ -23,6 +23,7 @@ import { toast } from '../../store/toasts';
 import { userMessage } from '@/lib/util/user-error';
 import { Button, IconButton } from '@/components/shared/Button';
 import { CopyButton } from '@/components/shared/CopyButton';
+import { LoadError } from '@/components/shared/LoadError';
 interface Props {
   deck: Deck;
   onClose: () => void;
@@ -42,6 +43,7 @@ export function DeckFeedbackSheet({ deck, onClose }: Props) {
   const [linkError, setLinkError] = useState<string | null>(null);
   const [responses, setResponses] = useState<FeedbackResponse[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const addCard = useDecksStore((s) => s.addCard);
   const removeCard = useDecksStore((s) => s.removeCard);
 
@@ -56,20 +58,31 @@ export function DeckFeedbackSheet({ deck, onClose }: Props) {
         if (!cancelled)
           setLinkError(userMessage(err, "Couldn't create the feedback link. Try again."));
       });
+    return () => {
+      cancelled = true;
+    };
+  }, [deck.id, isGuest]);
+
+  useEffect(() => {
+    if (isGuest) return;
+    let cancelled = false;
     listDeckFeedback(deck.id)
       .then((rows) => {
         if (!cancelled) setResponses(rows);
       })
       .catch((err) => {
-        if (!cancelled)
-          setLoadError(
-            userMessage(err, "Couldn't load the feedback on this deck. Try again in a moment.")
-          );
+        if (!cancelled) setLoadError(userMessage(err, "Couldn't load the feedback on this deck."));
       });
     return () => {
       cancelled = true;
     };
-  }, [deck.id, isGuest]);
+  }, [deck.id, isGuest, attempt]);
+
+  const retryResponses = () => {
+    setLoadError(null);
+    setResponses(null);
+    setAttempt((n) => n + 1);
+  };
 
   // System share sheet — parity with ShareDialog's handleShare.
   const handleShare = async () => {
@@ -208,11 +221,7 @@ export function DeckFeedbackSheet({ deck, onClose }: Props) {
           <h3 className="deck-feedback-section-title">
             Responses{responses ? ` (${responses.length})` : ''}
           </h3>
-          {loadError && (
-            <p role="alert" className="deck-feedback-error">
-              {loadError}
-            </p>
-          )}
+          {loadError && <LoadError message={loadError} onRetry={retryResponses} />}
           {responses && responses.length === 0 && (
             <p className="deck-feedback-empty">No responses yet.</p>
           )}

@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { getSuggestionStats, type SuggestionStats } from '@/lib/account/admin-api';
 import { surfaceLabel } from '@/lib/util/suggestion-labels';
 import { userMessage } from '@/lib/util/user-error';
+import { LoadError } from '@/components/shared/LoadError';
 
 /** Same keyboard-focusable scroll region AdminPage gives its tables. */
 function Region({ label, children }: { label: string; children: ReactNode }) {
@@ -27,17 +28,22 @@ const pct = (n: number, of: number) => {
 export function SuggestionLabelsTable() {
   const [stats, setStats] = useState<SuggestionStats | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     getSuggestionStats(30)
       .then(setStats)
       .catch((err) => setError(userMessage(err, "Couldn't load the suggestion labels.")));
-  }, []);
+  }, [attempt]);
 
   if (error) {
     return (
-      <p className="admin-warn" role="alert">
-        {error}
-      </p>
+      <LoadError
+        message={error}
+        onRetry={() => {
+          setError(null);
+          setAttempt((n) => n + 1);
+        }}
+      />
     );
   }
   if (stats === null) return <p className="admin-sub">Loading suggestion labels…</p>;

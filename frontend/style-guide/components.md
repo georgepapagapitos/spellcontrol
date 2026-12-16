@@ -1510,8 +1510,14 @@ device has never completed a pull and the last one failed
 (`useAccountLoadFailed`, off the sync driver's `hasPullError()` and
 `hasPulledOnce()`), the page is that heading ("Deck") over a `LoadError`
 ("Couldn't load your decks.") whose Retry pulls again, with the page loader
-while it runs. No redirect and no "none yet" on a failed pull either: the
-binder page used to bounce to "No binders yet". A playtest log opened as a
+under the heading while it runs. No redirect and no "none yet" on a failed
+pull either: the binder page used to bounce to "No binders yet". The index
+pages follow the same rule: while their own store is empty, decks, binders,
+lists and cubes render `FirstPullState` (from `useFirstPull`) in place of
+their "none yet" state, a loader while the first pull runs and
+`AccountLoadError` ("Couldn't load your binders." with that Retry) when it
+failed; the collection page renders `AccountLoadError` the same way. Rows the device already cached still show; guests are
+unaffected (`pages/index-account-load.test.tsx`). A playtest log opened as a
 popout offers "Close window", the action its hint names.
 
 **A search or filter that matches nothing says so, with a way forward

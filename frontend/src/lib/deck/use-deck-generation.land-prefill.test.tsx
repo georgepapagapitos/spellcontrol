@@ -16,7 +16,12 @@ vi.mock('@/store/decks', () => ({
   useDecksStore: (sel: (s: { decks: unknown[]; createDeck: () => string }) => unknown) =>
     sel({ decks: [], createDeck: () => 'id' }),
 }));
-vi.mock('@/lib/sync', () => ({ isOnline: () => true, onSyncedChange: () => () => {} }));
+vi.mock('@/lib/sync', () => ({
+  hasPullError: () => false,
+  hasPulledOnce: () => true,
+  isOnline: () => true,
+  onSyncedChange: () => () => {},
+}));
 
 const landsFor = (total: number, nonbasic: number) => ({
   stats: { landDistribution: { total, nonbasic, basic: total - nonbasic } },

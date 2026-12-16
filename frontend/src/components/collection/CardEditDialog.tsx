@@ -525,6 +525,7 @@ export function CardEditDialog({
         {loading && <div className="card-edit-loading">Loading printings…</div>}
         {error && (
           <LoadError
+            tone="partial"
             message={error}
             onRetry={() => {
               setError(null);

@@ -52,9 +52,7 @@ export async function searchUsers(q: string): Promise<FriendUser[]> {
     credentials: 'include',
   });
   if (!res.ok) {
-    throw new Error(
-      await readError(res, "Couldn't search for people. Check your connection and try again.")
-    );
+    throw new Error(await readError(res, "Couldn't search for people. Check your connection."));
   }
   const body = (await res.json()) as { users: FriendUser[] };
   return body.users;
@@ -130,9 +128,7 @@ export async function removeFriend(friendId: string): Promise<void> {
 export async function listFriends(): Promise<Friend[]> {
   const res = await fetch(apiUrl('/api/friends'), { credentials: 'include' });
   if (!res.ok) {
-    throw new Error(
-      await readError(res, "Couldn't load your friends. Check your connection and try again.")
-    );
+    throw new Error(await readError(res, "Couldn't load your friends. Check your connection."));
   }
   const body = (await res.json()) as { friends: Friend[] };
   return body.friends;
@@ -145,10 +141,7 @@ export async function listRequests(): Promise<{
   const res = await fetch(apiUrl('/api/friends/requests'), { credentials: 'include' });
   if (!res.ok) {
     throw new Error(
-      await readError(
-        res,
-        "Couldn't load your friend requests. Check your connection and try again."
-      )
+      await readError(res, "Couldn't load your friend requests. Check your connection.")
     );
   }
   return (await res.json()) as { incoming: FriendRequest[]; outgoing: FriendRequest[] };
@@ -197,9 +190,7 @@ export async function fetchFriendWants(friendId: string): Promise<FriendWantsRes
     credentials: 'include',
   });
   if (!res.ok) {
-    throw new Error(
-      await readError(res, "Couldn't load what this friend is looking for. Try again in a moment.")
-    );
+    throw new Error(await readError(res, "Couldn't load what this friend is looking for."));
   }
   return (await res.json()) as FriendWantsResponse;
 }
@@ -207,9 +198,7 @@ export async function fetchFriendWants(friendId: string): Promise<FriendWantsRes
 export async function getFriendsActivity(): Promise<FriendActivityItem[]> {
   const res = await fetch(apiUrl('/api/friends/activity'), { credentials: 'include' });
   if (!res.ok) {
-    throw new Error(
-      await readError(res, "Couldn't load recent activity. Check your connection and try again.")
-    );
+    throw new Error(await readError(res, "Couldn't load recent activity. Check your connection."));
   }
   const body = (await res.json()) as { items: FriendActivityItem[] };
   return body.items;

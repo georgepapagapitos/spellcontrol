@@ -30,7 +30,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { HubPage } from '@/components/app-shell/HubPage';
 import { useDecksStore } from '../store/decks';
 import { formatRelativeTime } from '@/lib/util/format-time';
-import { useAwaitingFirstPull } from '@/lib/sync/use-awaiting-first-pull';
+import { FirstPullState, useFirstPull } from '@/components/shared/AccountLoadError';
 import { ImportDeckDialog } from '../components/deck/ImportDeckDialog';
 import { ProductSearchDialog } from '@/components/import/ProductSearchDialog';
 import { DeckPickerDialog } from '../components/play/DeckPickerDialog';
@@ -154,7 +154,7 @@ type DecksViewMode = 'grid' | 'list' | 'compact';
 
 export function DecksIndexPage() {
   const decks = useDecksStore((s) => s.decks);
-  const awaitingFirstPull = useAwaitingFirstPull();
+  const firstPull = useFirstPull();
   const deleteDeck = useDecksStore((s) => s.deleteDeck);
   const deleteDecks = useDecksStore((s) => s.deleteDecks);
   const deleteAllDecks = useDecksStore((s) => s.deleteAllDecks);
@@ -661,15 +661,8 @@ export function DecksIndexPage() {
           />
         )}
 
-        {decks.length === 0 && awaitingFirstPull ? (
-          /* A signed-in device that has never cached this account has an EMPTY
-             store while the first pull is in flight, so the empty state below
-             would assert "No decks yet" to someone with decks. Measured at
-             1380ms on the dev account before this guard. */
-          <div className="page-loader" role="status" aria-live="polite">
-            <span className="spinner" aria-hidden="true" />
-            <span className="sr-only">Loading your decks…</span>
-          </div>
+        {decks.length === 0 && firstPull ? (
+          <FirstPullState state={firstPull} noun="decks" />
         ) : decks.length === 0 ? (
           /* Three-door empty state (UX-317) — mirrors the Binders gold standard:
            a tagline, a plain-English hint, then ALL three entry points so the

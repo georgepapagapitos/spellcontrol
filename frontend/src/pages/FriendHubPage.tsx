@@ -697,7 +697,7 @@ export function FriendHubPage() {
             friendId={friendId}
             friendName={who}
             theirCards={friendCopies}
-            error={collectionError ? 'Check your connection, then retry.' : null}
+            error={collectionError ? 'Check your connection.' : null}
             onRetry={retryCollection}
             isPrivate={!!collectionCurrent?.isPrivate}
             friendWants={theyWant}

@@ -14,6 +14,7 @@ import { ManaCost } from '@/components/shared/ManaCost';
 import { userMessage } from '@/lib/util/user-error';
 import { Button } from '@/components/shared/Button';
 import { Surface } from '@/components/shared/Surface';
+import { LoadError } from '@/components/shared/LoadError';
 import { RulesTextParagraphs } from '@/components/card/RulesText';
 interface Props {
   /** The primary commander — drives which partners are legal. */
@@ -61,6 +62,7 @@ export function PartnerCommanderSelector({ commander, partner, onSelect, collect
   const [results, setResults] = useState<ScryfallCard[]>([]);
   const [popularity, setPopularity] = useState<Map<string, number>>(new Map());
   const [loading, setLoading] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
   // Owned legal partners from the unfiltered fetch — drives the collection
   // warning so it doesn't flicker as the user types a query.
@@ -134,7 +136,7 @@ export function PartnerCommanderSelector({ commander, partner, onSelect, collect
       cancelled = true;
       if (debounceRef.current) window.clearTimeout(debounceRef.current);
     };
-  }, [enabled, partner, commander, query, canSearch, ownedNames]);
+  }, [enabled, partner, commander, query, canSearch, ownedNames, attempt]);
 
   if (partnerType === 'none') return null;
 
@@ -253,7 +255,7 @@ export function PartnerCommanderSelector({ commander, partner, onSelect, collect
             {loading ? (
               <p className="commander-search-status">Loading partners…</p>
             ) : error ? (
-              <p className="commander-search-status partner-panel-error">{error}</p>
+              <LoadError message={error} onRetry={() => setAttempt((n) => n + 1)} />
             ) : ranked.length === 0 ? (
               <p className="commander-search-status">
                 {collectionMode

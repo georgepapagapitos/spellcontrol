@@ -92,9 +92,3 @@
   border-radius: var(--radius);
   background: var(--border);
 }
-
-.rules-cite-note {
-  margin: var(--space-1) 0 0;
-  font-size: var(--text-sm);
-  color: var(--text-muted);
-}

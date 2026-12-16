@@ -36,7 +36,7 @@ import { dynamicListCount } from '@/lib/collection/dynamic-list';
 import { isTrackingList } from '@/lib/collection/lists';
 import { useCardsWithTags, groupsUseTags } from '@/lib/cards/card-tags';
 import type { ListDef, ListKind } from '../types';
-import { useAwaitingFirstPull } from '@/lib/sync/use-awaiting-first-pull';
+import { FirstPullState, useFirstPull } from '@/components/shared/AccountLoadError';
 import { Button } from '@/components/shared/Button';
 import { Surface } from '@/components/shared/Surface';
 import '../styles/deck-builder-binders-index.css';
@@ -65,7 +65,7 @@ const SORT_DEFAULT_DIR: Record<ListSortField, SortDir> = {
 
 export function ListsPage() {
   const lists = useCollectionStore((s) => s.lists);
-  const awaitingFirstPull = useAwaitingFirstPull();
+  const firstPull = useFirstPull();
   const cards = useCollectionStore((s) => s.cards);
   const createList = useCollectionStore((s) => s.createList);
   const setListKind = useCollectionStore((s) => s.setListKind);
@@ -322,14 +322,8 @@ export function ListsPage() {
         </div>
       )}
 
-      {lists.length === 0 && awaitingFirstPull ? (
-        /* The store is empty while the first pull is in flight on a device that
-           has never cached this account — asserting "No lists yet" there tells
-           the user they own nothing. Measured at 1049ms before this guard. */
-        <div className="page-loader" role="status" aria-live="polite">
-          <span className="spinner" aria-hidden="true" />
-          <span className="sr-only">Loading your lists…</span>
-        </div>
+      {lists.length === 0 && firstPull ? (
+        <FirstPullState state={firstPull} noun="lists" />
       ) : lists.length === 0 ? (
         <EmptyState
           tagline="No lists yet."

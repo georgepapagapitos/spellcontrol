@@ -443,10 +443,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.partner-panel-error {
-  color: var(--err-text);
-}
-
 /* Phones: the owned/popularity meta would crowd the name on a narrow row,
    so drop the result back to a stack. */
 @media (max-width: 480px) {

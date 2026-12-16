@@ -82,10 +82,7 @@ function SharedViewInner({ token }: { token: string }) {
         } else {
           setState({
             status: 'error',
-            message: userMessage(
-              err,
-              "Couldn't load this shared page. Check the link and try again."
-            ),
+            message: userMessage(err, "Couldn't load this shared page. Check the link."),
           });
         }
       });

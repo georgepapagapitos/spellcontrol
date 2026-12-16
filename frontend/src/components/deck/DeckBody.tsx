@@ -1,4 +1,11 @@
-import type { CSSProperties, HTMLAttributes, ReactNode, Ref } from 'react';
+import {
+  useEffect,
+  useState,
+  type CSSProperties,
+  type HTMLAttributes,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import { Search } from 'lucide-react';
 import type { LegalityIssue } from '@/lib/deck/deck-validation';
 import type { RoleKey } from '@/lib/deck-analysis/role-badges';
@@ -209,12 +216,19 @@ export function DeckFilterNoMatch({
   onAddFromSearch?: (query: string) => void;
 }) {
   // Announced once typing pauses, not on every keystroke: the visible line
-  // follows the query live, the status line follows it after a beat.
+  // follows the query live, the status line follows it after a beat. The
+  // region mounts empty and gets its text later, since a live region that
+  // arrives already holding text is often not announced at all.
   const spoken = useDebouncedValue(query, 700);
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(true), 700);
+    return () => clearTimeout(t);
+  }, []);
   return (
     <>
       <p className="visually-hidden" role="status">
-        No cards in this deck match “{spoken}”.
+        {settled ? `No cards in this deck match “${spoken}”.` : ''}
       </p>
       <EmptyState
         tagline={`No cards in this deck match “${query}”.`}

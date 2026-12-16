@@ -1,9 +1,8 @@
-import { useState } from 'react';
 import { EmptyState } from './EmptyState';
 import { Button } from './Button';
-import { LoadError } from './LoadError';
+import { AccountLoadError } from './AccountLoadError';
 import { useDocumentTitle } from '@/lib/util/use-document-title';
-import { retryAccountLoad, useAccountLoadFailed } from '@/lib/sync/use-account-load';
+import { useAccountLoadFailed } from '@/lib/sync/use-account-load';
 
 type Action = { label: string; to: string } | { label: string; onClick: () => void };
 
@@ -52,29 +51,13 @@ export function NotFoundState(props: Props) {
 function AccountNotFound(props: Props & { account: NonNullable<Props['account']> }) {
   const { account, headingAs = 'h1' } = props;
   const failed = useAccountLoadFailed();
-  const [retrying, setRetrying] = useState(false);
   useDocumentTitle(headingAs !== 'h1' ? null : failed ? account.title : null);
-
-  if (retrying) {
-    return (
-      <div className="page-loader page-loader--message" role="status" aria-live="polite">
-        <span className="spinner" aria-hidden="true" />
-        <span className="page-loader-message">Loading…</span>
-      </div>
-    );
-  }
   if (!failed) return <Missing {...props} />;
   const Heading = headingAs;
   return (
     <div className="not-found-load">
       <Heading className="not-found-load-title">{account.title}</Heading>
-      <LoadError
-        message={account.message}
-        onRetry={() => {
-          setRetrying(true);
-          void retryAccountLoad().finally(() => setRetrying(false));
-        }}
-      />
+      <AccountLoadError message={account.message} />
     </div>
   );
 }

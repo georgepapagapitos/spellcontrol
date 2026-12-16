@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from './Button';
 import { joinClasses } from '@/lib/util/join-classes';
 
@@ -17,23 +17,35 @@ interface Props {
   /** The button's accessible name where several strips share a page
    *  ("Retry loading Discover"); the visible label stays "Retry". */
   retryLabel?: string;
+  /** `partial`: the section loaded and only a part of it failed (an image,
+   *  the other printings). The message is a polite status, not an alert;
+   *  the strip and its Retry look the same. */
+  tone?: 'failed' | 'partial';
   /** Placement only (a margin in the host's own sheet), never a new look. */
   className?: string;
 }
 
 /*
- * Keyboard focus across a retry. Retry swaps this strip for the host's
- * skeleton, which unmounts the button, and focus fell to <body> on every host
- * (E1164 review): a keyboard or screen-reader user was thrown back to the top
- * of the page. So the click remembers the strip's ancestors; once the host has
- * re-rendered, focus goes to the nearest one still on the page (the region the
- * skeleton and then the content render into), or to the page's heading when
- * the content replaces that region too. If the load fails again, the new
- * strip puts focus back on its Retry. One mechanism, so no host has to
- * manage it.
+ * Keyboard focus across a retry. Retry removes the button from the page on
+ * most hosts (the strip gives way to a skeleton) and, on an inline host that
+ * retries in place, when the load succeeds. Either way focus fell to <body>,
+ * and a keyboard or screen-reader user was thrown back to the top of the page
+ * (E1164 review). So the click remembers the strip's ancestors and watches
+ * the page until the retry settles: whenever focus lands on <body>, it moves
+ * to the smallest region still on the page that held the strip, or to that
+ * region's heading. A page-level region (one holding the page's h1) gives its
+ * h1 instead, so Tab continues inside the page rather than from the site nav.
+ * If the load fails again, the new strip puts focus back on its Retry. One
+ * mechanism, so no host has to manage it.
  */
 const RETRY_WINDOW_MS = 30_000;
-let pendingRetry: { anchors: HTMLElement[]; at: number; target?: HTMLElement } | null = null;
+interface PendingRetry {
+  anchors: HTMLElement[];
+  at: number;
+  button: HTMLElement;
+  target?: HTMLElement;
+}
+let pendingRetry: PendingRetry | null = null;
 
 function anchorsOf(el: HTMLElement): HTMLElement[] {
   const out: HTMLElement[] = [];
@@ -58,36 +70,47 @@ function hop(el: HTMLElement): void {
   el.focus({ preventScroll: true });
 }
 
-function settleFocus(): void {
-  const pending = pendingRetry;
-  if (!pending) return;
-  // Focus is still somewhere real (an inline `retrying` host keeps its
-  // button, or the failure already came back and took it): leave it.
-  const active = document.activeElement;
-  if (active && active !== document.body && active.isConnected) return;
-  const target = pending.anchors.find((a) => a.isConnected);
-  if (!target) return;
-  pending.target = target;
-  hop(target);
-  // A host that renders its loaded content in a new tree (a page that showed
-  // only the strip) removes the region too. Focus would fall to <body>
-  // again, so it moves on to the page's heading.
-  const observer = new MutationObserver(() => {
-    const current = pending.target;
-    if (pendingRetry !== pending || !current || current.isConnected) return;
-    observer.disconnect();
-    const now = document.activeElement;
-    if (now && now !== document.body && now.isConnected) return;
-    const region = pending.anchors.find((a) => a.isConnected);
-    const next =
-      region?.querySelector<HTMLElement>('h1') ??
-      document.querySelector<HTMLElement>('main h1, h1') ??
-      region;
+const HEADINGS = 'h2, h3, h4, h5, h6';
+
+/** Where focus goes once the strip's button has left the page. */
+function focusTarget(anchors: HTMLElement[]): HTMLElement | null {
+  const region = anchors.find((a) => a.isConnected);
+  const pageHeading = document.querySelector<HTMLElement>('main h1, h1');
+  if (!region) return pageHeading;
+  // A page-level container (it holds the page's h1, or is <main>): the h1,
+  // so Tab goes on inside the page.
+  const h1 = region.querySelector<HTMLElement>('h1');
+  if (h1) return h1;
+  if (region.tagName === 'MAIN') return pageHeading ?? region;
+  return region.querySelector<HTMLElement>(HEADINGS) ?? region;
+}
+
+function watchFocus(pending: PendingRetry): void {
+  const check = () => {
+    if (pendingRetry !== pending || Date.now() - pending.at > RETRY_WINDOW_MS) {
+      observer.disconnect();
+      return;
+    }
+    const active = document.activeElement;
+    const lost = !active || active === document.body || !active.isConnected;
+    if (!lost) {
+      // Still on Retry (an inline host retrying in place) or on the hop
+      // target: keep watching. Anywhere else, the user moved on.
+      if (active !== pending.button && active !== pending.target) {
+        observer.disconnect();
+        pendingRetry = null;
+      }
+      return;
+    }
+    const next = focusTarget(pending.anchors);
     if (!next) return;
     pending.target = next;
     hop(next);
-  });
+  };
+  const observer = new MutationObserver(check);
   observer.observe(document.body, { childList: true, subtree: true });
+  // After the host's re-render has committed, in case nothing mutates.
+  setTimeout(check, 0);
   setTimeout(() => observer.disconnect(), RETRY_WINDOW_MS);
 }
 
@@ -107,14 +130,27 @@ export function _resetLoadErrorFocusForTests(): void {
  * (boot CSS); `src/test/load-error-primitive.test.ts` fails on a hand-built
  * copy.
  */
-export function LoadError({ message, onRetry, retrying = false, retryLabel, className }: Props) {
+export function LoadError({
+  message,
+  onRetry,
+  retrying = false,
+  retryLabel,
+  tone = 'failed',
+  className,
+}: Props) {
   const buttonRef = useRef<HTMLButtonElement>(null);
+  // Each failure after a retry in place mounts a fresh live region, so the
+  // same message is announced again; an unchanged node would stay silent.
+  const [failures, setFailures] = useState(0);
+  const wasRetrying = useRef(retrying);
 
   // A strip that mounts (or stops retrying in place) inside the region of a
   // pending retry is that retry failing again: focus goes back to Retry. Only
   // while focus is still where the retry left it, so a user who moved on is
   // never pulled back.
   useEffect(() => {
+    if (wasRetrying.current && !retrying) setFailures((n) => n + 1);
+    wasRetrying.current = retrying;
     const pending = pendingRetry;
     const button = buttonRef.current;
     if (retrying || !pending || !button) return;
@@ -122,11 +158,18 @@ export function LoadError({ message, onRetry, retrying = false, retryLabel, clas
       pendingRetry = null;
       return;
     }
-    const region =
-      [pending.target, ...pending.anchors].find((a) => a?.isConnected) ?? document.body;
-    if (!region || !region.contains(button)) return;
+    const inRegion =
+      pending.button === button ||
+      pending.anchors.some((a) => a.isConnected && a.contains(button)) ||
+      !pending.anchors.some((a) => a.isConnected);
+    if (!inRegion) return;
     const active = document.activeElement;
-    const untouched = !active || active === document.body || active === region || active === button;
+    const untouched =
+      !active ||
+      active === document.body ||
+      active === pending.target ||
+      active === pending.button ||
+      active === button;
     pendingRetry = null;
     if (untouched) button.focus();
   }, [retrying]);
@@ -135,18 +178,20 @@ export function LoadError({ message, onRetry, retrying = false, retryLabel, clas
     if (retrying) return;
     const button = buttonRef.current;
     if (button && document.activeElement === button) {
-      pendingRetry = { anchors: anchorsOf(button), at: Date.now() };
-      // After the host's re-render has committed.
-      setTimeout(settleFocus, 0);
+      const pending = { anchors: anchorsOf(button), at: Date.now(), button };
+      pendingRetry = pending;
+      watchFocus(pending);
     }
     onRetry?.();
   };
 
   return (
     <div className={joinClasses('load-error', className)}>
-      {/* The alert is the message alone, so "Retrying…" on the button does
-          not re-announce the strip. */}
-      <span role="alert">{message}</span>
+      {/* The live region is the message alone, so "Retrying…" on the button
+          does not re-announce the strip. A partial failure is polite. */}
+      <span key={failures} role={tone === 'partial' ? 'status' : 'alert'}>
+        {message}
+      </span>
       {onRetry && (
         <Button
           ref={buttonRef}

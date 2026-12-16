@@ -36,6 +36,8 @@ vi.mock('@/components/share/ShareDialog', () => ({ ShareDialog: () => null }));
 // collection" branch without standing up the real sync engine.
 const syncMock = vi.hoisted(() => ({ state: 'idle' as 'idle' | 'syncing' | 'ready' }));
 vi.mock('@/lib/sync', () => ({
+  hasPullError: () => false,
+  hasPulledOnce: () => true,
   getSyncState: () => syncMock.state,
   onSyncedChange: () => () => {},
 }));

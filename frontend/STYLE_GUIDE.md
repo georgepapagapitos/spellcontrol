@@ -226,19 +226,28 @@ screen.
   import, a generate, an AI reading, a sheet's run. A failed action keeps the
   toast or the form's own error line, with its own Retry where the form has
   one. In between are partial results (the page loaded, one part is missing:
-  "Some combos didn't load", EDHREC missing from an analysis): a polite status
-  note beside what did load, never the alert strip. A load that is only slow
+  "Some combos didn't load", EDHREC missing from an analysis, one proxy image,
+  a card's other printings): a polite status note beside what did load, never
+  an alert. Where the missing part can be asked for again, that note is
+  `<LoadError tone="partial">`: the same strip and Retry, with the message in a
+  `role="status"` span instead of `role="alert"` (the proxy sheet's image
+  line, the card editor's printings). A load that is only slow
   is a polite status too ("This is taking longer than usual." with Reload),
   never `LoadError`. The guard's allowlist names each kept Retry and why.
-- **Retry keeps keyboard focus on the page (E1164 review).** Retry unmounts
-  the strip, so `LoadError` moves focus to the nearest region still on the
-  page (the one the skeleton and then the content render into), focusable for
-  that one hop with no ring and no tab stop. If the load fails again, focus
-  returns to the new Retry, unless the user has moved on. A host with no
-  skeleton passes `retrying`: the button reads `Retrying…` and is
+- **Retry keeps keyboard focus on the page (E1164 review).** Whenever the
+  strip's button leaves the page (the host swaps in its skeleton, or an inline
+  host's retry succeeds and the strip goes), `LoadError` moves focus to the
+  smallest region still on the page that held the strip, or to that region's
+  heading, focusable for that one hop with no ring and no tab stop. It never
+  lands on `<body>`. A page-level region (one that holds the page's h1, such
+  as a hub page with the strip straight inside it) gives its h1 instead, so
+  Tab goes on inside the page rather than from the site nav. If the load fails
+  again, focus returns to the new Retry, unless the user has moved on. A host
+  with no skeleton passes `retrying`: the button reads `Retrying…` and is
   `aria-disabled`, never `disabled`, which would drop focus. Only the message
-  is the `role="alert"`, so the changing button label is not re-announced.
-  Guard: `components/shared/LoadError.test.tsx`.
+  is the live region, so the changing button label is not re-announced; a
+  second failure after a retry in place mounts a fresh one, so the same
+  message is announced again. Guard: `components/shared/LoadError.test.tsx`.
 - **An error message names the next step.** Where no Retry control sits beside
   it, `Couldn't <do the thing>.` ends with what to do: `Try again.` by default,
   `Check your connection and try again.` when the cause is the network,
@@ -956,7 +965,9 @@ line stays on it (`styles/collection-add-tile-wraps.test.ts`).
 that follows a search box does not put `status` on the visible line: a
 visually-hidden status line carries the query after the typing pauses
 (700ms), so a screen reader hears one sentence, not one per letter (the deck
-search's `DeckFilterNoMatch`). Chrome that only makes sense over results (a
+search's `DeckFilterNoMatch`). The status line mounts empty and gets its text
+after the pause: a live region that arrives already holding text is often not
+announced at all. Chrome that only makes sense over results (a
 layout toggle, a "results for" head) waits for results, so a no-match search
 does not show it while loading and then take it away (/search at 844x390). On a short
 viewport (height 480px or less) a page's landing intro steps aside while a

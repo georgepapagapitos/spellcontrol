@@ -84,6 +84,8 @@ vi.mock('@/lib/cards/card-thumbs', () => ({
 // the settling branch flips this per-test.
 const mockSyncState = vi.hoisted(() => ({ state: 'ready' as string }));
 vi.mock('@/lib/sync', () => ({
+  hasPullError: () => false,
+  hasPulledOnce: () => true,
   getSyncState: () => mockSyncState.state,
   onSyncedChange: () => () => {},
   // The hero, YourDecks and WaitingOnYou read `useAwaitingFirstPull`, which bails

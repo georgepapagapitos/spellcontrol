@@ -29,6 +29,7 @@ import {
 } from '@/components/shared/form';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { LoadError } from '@/components/shared/LoadError';
+import { AccountLoadError, FirstPullState } from '@/components/shared/AccountLoadError';
 import { NotFoundState } from '@/components/shared/NotFoundState';
 import { RarityBadge } from '@/components/shared/RarityBadge';
 import { SetSymbol } from '@/components/shared/SetSymbol';
@@ -663,7 +664,7 @@ function StateSpecimen() {
   return (
     <Specimen
       id="states"
-      title="EmptyState, NotFoundState, LoadError, FilterChipsRow, ThinDataNote"
+      title="EmptyState, NotFoundState, LoadError, AccountLoadError, FilterChipsRow, ThinDataNote"
     >
       <EmptyState tagline="No decks yet." hint="Build one and it appears here." />
       <EmptyState
@@ -685,6 +686,13 @@ function StateSpecimen() {
         action={{ label: 'Go to Decks', to: '/decks' }}
       />
       <LoadError message="Couldn't load your friends." onRetry={noop} />
+      <LoadError
+        tone="partial"
+        message="1 image didn't load. It prints as a name-only card."
+        onRetry={noop}
+      />
+      <AccountLoadError message="Couldn't load your decks." />
+      <FirstPullState state="awaiting" noun="decks" />
       <FilterChipsRow
         chips={[
           { id: 'a', label: 'Rarity: rare', onClear: noop },

@@ -14,16 +14,11 @@
   container: card-edit / inline-size;
 }
 
-.card-edit-loading,
-.card-edit-error {
+.card-edit-loading {
   text-align: center;
   padding: var(--space-6);
   color: var(--text-muted);
   font-size: var(--text-sm);
-}
-
-.card-edit-error {
-  color: var(--err-text);
 }
 
 .card-edit-layout {

@@ -12,7 +12,7 @@ import { useCubeStore, SavedCube } from '../store/cube';
 import { useCollectionStore } from '../store/collection';
 import { useDecksStore } from '../store/decks';
 import { bindCubeCopies } from '@/lib/cube/bind-cube-copies';
-import { useAwaitingFirstPull } from '@/lib/sync/use-awaiting-first-pull';
+import { FirstPullState, useFirstPull } from '@/components/shared/AccountLoadError';
 import { SavedCubeMeta } from './cube/CubeResult';
 import { Button } from '../components/shared/Button';
 
@@ -25,7 +25,7 @@ import { Button } from '../components/shared/Button';
 export function CubeIndexPage() {
   const cubeStore = useCubeStore();
   const saved = cubeStore.saved;
-  const awaitingFirstPull = useAwaitingFirstPull();
+  const firstPull = useFirstPull();
   const navigate = useNavigate();
 
   const [shareTarget, setShareTarget] = useState<SavedCube | null>(null);
@@ -78,11 +78,8 @@ export function CubeIndexPage() {
           : [{ label: 'New cube', icon: Plus, primary: true, to: '/decks/cube/new' }]
       }
     >
-      {saved.length === 0 && awaitingFirstPull ? (
-        <div className="page-loader" role="status" aria-live="polite">
-          <span className="spinner" aria-hidden="true" />
-          <span className="sr-only">Loading your cubes…</span>
-        </div>
+      {saved.length === 0 && firstPull ? (
+        <FirstPullState state={firstPull} noun="cubes" />
       ) : saved.length === 0 ? (
         <EmptyState
           tagline="Build your first cube."

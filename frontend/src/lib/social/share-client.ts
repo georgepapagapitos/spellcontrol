@@ -63,7 +63,7 @@ export async function createShare(input: {
 export async function listShares(): Promise<ShareRow[]> {
   const res = await fetch(apiUrl('/api/shares'), { credentials: 'include' });
   if (!res.ok) {
-    throw new Error(await readError(res, "Couldn't load your share links. Try again in a moment."));
+    throw new Error(await readError(res, "Couldn't load your share links."));
   }
   const body = (await res.json()) as { shares: ShareRow[] };
   return body.shares;
@@ -100,9 +100,7 @@ export async function fetchPublicShare(token: string): Promise<PublicShareRespon
     throw new ShareForbiddenError();
   }
   if (!res.ok) {
-    throw new Error(
-      await readError(res, "Couldn't load this shared page. Check the link and try again.")
-    );
+    throw new Error(await readError(res, "Couldn't load this shared page. Check the link."));
   }
   return (await res.json()) as PublicShareResponse;
 }
@@ -116,9 +114,7 @@ export async function getFriendShares(
     credentials: 'include',
   });
   if (!res.ok) {
-    throw new Error(
-      await readError(res, "Couldn't load this shared page. Check the link and try again.")
-    );
+    throw new Error(await readError(res, "Couldn't load this shared page. Check the link."));
   }
   return (await res.json()) as {
     ownerUsername: string;
@@ -131,9 +127,7 @@ export async function getFriendShares(
 export async function getInbox(): Promise<InboxShareRow[]> {
   const res = await fetch(apiUrl('/api/shares/inbox'), { credentials: 'include' });
   if (!res.ok) {
-    throw new Error(
-      await readError(res, "Couldn't load your inbox. Check your connection and try again.")
-    );
+    throw new Error(await readError(res, "Couldn't load your inbox. Check your connection."));
   }
   const body = (await res.json()) as { shares: InboxShareRow[] };
   return body.shares;
@@ -208,7 +202,7 @@ export async function fetchPublicDeckPage(slug: string): Promise<PublicDeckPage>
     throw new PublicDeckNotFoundError();
   }
   if (!res.ok) {
-    throw new Error(await readError(res, "Couldn't load this deck. Check the link and try again."));
+    throw new Error(await readError(res, "Couldn't load this deck. Check the link."));
   }
   return (await res.json()) as PublicDeckPage;
 }
@@ -231,7 +225,7 @@ export async function fetchPublicResourcePage(
   );
   if (res.status === 404) throw new ShareNotFoundError();
   if (!res.ok) {
-    throw new Error(await readError(res, "Couldn't load this page. Check the link and try again."));
+    throw new Error(await readError(res, "Couldn't load this page. Check the link."));
   }
   return (await res.json()) as PublicResourcePage;
 }

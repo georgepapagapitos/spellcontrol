@@ -113,7 +113,7 @@ export function CubeShoppingList({ target, loadPool }: Props) {
         // "nothing beats the cube" (the empty state) rather than the failure
         // it is — this is what let a blocked cube-signal request land there.
         if (!hasCubeSignal(scope) || isCardTagsFailed()) {
-          throw new Error("Couldn't load card popularity. Try again.");
+          throw new Error("Couldn't load card popularity.");
         }
 
         const format = target.cube.format ?? 'limited';
@@ -166,7 +166,7 @@ export function CubeShoppingList({ target, loadPool }: Props) {
         }
       } catch (e) {
         if (!cancelled) {
-          setError(userMessage(e, "Couldn't load the shopping list. Try again."));
+          setError(userMessage(e, "Couldn't load the shopping list."));
           setStatus('error');
         }
       }

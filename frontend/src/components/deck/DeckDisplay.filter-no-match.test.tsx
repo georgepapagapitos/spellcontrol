@@ -8,7 +8,7 @@
  */
 import 'fake-indexeddb/auto';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, fireEvent, screen } from '@testing-library/react';
+import { act, render, fireEvent, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ScryfallCard } from '@/deck-builder/types';
 import { DeckDisplay, type DeckDisplayCard } from './DeckDisplay';
@@ -86,6 +86,25 @@ describe('DeckDisplay search with no match', () => {
     search('zzqxqzzq');
     fireEvent.click(screen.getByRole('button', { name: /Search Scryfall for zzqxqzzq/ }));
     expect(onAddFromSearch).toHaveBeenCalledWith('zzqxqzzq');
+  });
+
+  // A live region that mounts already holding text is often skipped by a
+  // screen reader: it mounts empty, and the text arrives once typing pauses.
+  it('mounts its status region empty, then fills it after a pause', () => {
+    vi.useFakeTimers();
+    try {
+      renderDeck();
+      search('zzqxqzzq');
+      const status = document.querySelector('p.visually-hidden[role="status"]');
+      expect(status?.textContent).toBe('');
+      search('zzqxqzzqq');
+      act(() => vi.advanceTimersByTime(300));
+      expect(status?.textContent).toBe('');
+      act(() => vi.advanceTimersByTime(800));
+      expect(status?.textContent).toBe('No cards in this deck match “zzqxqzzqq”.');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('says nothing while a card matches', () => {

@@ -49,7 +49,7 @@ import { sampleCardsAsCsv, SAMPLE_BINDERS, SAMPLE_CARDS } from '@/lib/binder/sam
 import { ProgressBar } from '@/components/import/ProgressBar';
 
 import { userMessage } from '@/lib/util/user-error';
-import { useAwaitingFirstPull } from '@/lib/sync/use-awaiting-first-pull';
+import { FirstPullState, useFirstPull } from '@/components/shared/AccountLoadError';
 import { Button } from '@/components/shared/Button';
 import '../styles/deck-builder-binders-index.css';
 type BinderSortField = 'position' | 'name' | 'cards' | 'pages';
@@ -77,7 +77,7 @@ export function BindersIndexPage() {
   // BinderPage's inputs, so every count and page total here matches the
   // binder it opens.
   const { cards, binders, allocatedCopyIds, setMap } = useBinderLayoutInputs();
-  const awaitingFirstPull = useAwaitingFirstPull();
+  const firstPull = useFirstPull();
   const importHistory = useCollectionStore((s) => s.importHistory);
   const setEditingBinder = useCollectionStore((s) => s.setEditingBinder);
   const deleteBinders = useCollectionStore((s) => s.deleteBinders);
@@ -378,14 +378,8 @@ export function BindersIndexPage() {
         </div>
       )}
 
-      {binders.length === 0 && awaitingFirstPull ? (
-        /* Same first-pull window #1935 fixed on the binder DETAIL page. That
-           fix was page-local, so the index still asserted "No binders yet" for
-           1106ms on a cold device that owns four. */
-        <div className="page-loader" role="status" aria-live="polite">
-          <span className="spinner" aria-hidden="true" />
-          <span className="sr-only">Loading your binders…</span>
-        </div>
+      {binders.length === 0 && firstPull ? (
+        <FirstPullState state={firstPull} noun="binders" />
       ) : binders.length === 0 ? (
         cards.length === 0 ? (
           <EmptyState

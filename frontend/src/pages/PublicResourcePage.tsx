@@ -52,7 +52,7 @@ function PublicResourcePageInner({ kind, slug }: { kind: Kind; slug: string }) {
             ? { status: 'notFound' }
             : {
                 status: 'error',
-                message: userMessage(err, "Couldn't load this page. Check the link and try again."),
+                message: userMessage(err, "Couldn't load this page. Check the link."),
               }
         );
       });

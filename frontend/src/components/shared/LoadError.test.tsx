@@ -132,4 +132,133 @@ describe('LoadError', () => {
     expect(busy.getAttribute('aria-disabled')).toBe('true');
     expect(document.activeElement).toBe(busy);
   });
+
+  // An inline host retries in place, so focus stays on Retry while it asks.
+  // When the load succeeds the strip goes, and focus used to fall to <body>.
+  function InlineHost({ emptyOnSuccess = false }: { emptyOnSuccess?: boolean }) {
+    const [phase, setPhase] = useState<Phase>('error');
+    const retry = () => {
+      setPhase('loading');
+      settle = (ok) => setPhase(ok ? 'done' : 'error');
+    };
+    return (
+      <main>
+        <h1>Discover</h1>
+        <section data-testid="rail">
+          <h2>Trending</h2>
+          {phase === 'done' ? (
+            emptyOnSuccess ? null : (
+              <ul aria-label="Trending decks" />
+            )
+          ) : (
+            <LoadError
+              message="Couldn't load trending decks."
+              onRetry={retry}
+              retrying={phase === 'loading'}
+            />
+          )}
+        </section>
+        <button type="button">Elsewhere</button>
+      </main>
+    );
+  }
+
+  async function settleAndFlush(ok: boolean) {
+    await act(async () => {
+      settle?.(ok);
+      await new Promise((r) => setTimeout(r, 0));
+    });
+  }
+
+  it('moves focus to the region heading when an inline retry succeeds', async () => {
+    render(<InlineHost />);
+    await clickRetry();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Retrying…' }));
+    await settleAndFlush(true);
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Trending' }));
+  });
+
+  it('never drops to the body when the inline host renders nothing on success', async () => {
+    function RailThatVanishes() {
+      const [phase, setPhase] = useState<Phase>('error');
+      const retry = () => {
+        setPhase('loading');
+        settle = (ok) => setPhase(ok ? 'done' : 'error');
+      };
+      return (
+        <main>
+          <h1>Discover</h1>
+          <div data-testid="panel">
+            {phase !== 'done' && (
+              <section>
+                <LoadError
+                  message="Couldn't load trending decks."
+                  onRetry={retry}
+                  retrying={phase === 'loading'}
+                />
+              </section>
+            )}
+            <ul aria-label="Decks" />
+          </div>
+        </main>
+      );
+    }
+    render(<RailThatVanishes />);
+    await clickRetry();
+    await settleAndFlush(true);
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toBe(screen.getByTestId('panel'));
+  });
+
+  it('puts focus back on Retry when an inline retry fails again', async () => {
+    render(<InlineHost />);
+    await clickRetry();
+    await settleAndFlush(false);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Retry' }));
+  });
+
+  it('re-announces a second failure with a fresh live region', async () => {
+    render(<InlineHost />);
+    const first = screen.getByRole('alert');
+    await clickRetry();
+    expect(screen.getByRole('alert')).toBe(first);
+    await settleAndFlush(false);
+    const second = screen.getByRole('alert');
+    expect(second).not.toBe(first);
+    expect(first.isConnected).toBe(false);
+    expect(second.textContent).toBe("Couldn't load trending decks.");
+  });
+
+  it("hops to the page's h1 when the strip sat in a page-level container", async () => {
+    function HubLike() {
+      const [phase, setPhase] = useState<Phase>('error');
+      const retry = () => {
+        setPhase('loading');
+        settle = (ok) => setPhase(ok ? 'done' : 'error');
+      };
+      return (
+        <div className="hub-page">
+          <h1>Social</h1>
+          <nav aria-label="Social tabs">
+            <a href="#trades">Trades</a>
+          </nav>
+          {phase === 'error' && <LoadError message="Couldn't load trades." onRetry={retry} />}
+          {phase === 'loading' && <div className="skeleton" aria-hidden="true" />}
+        </div>
+      );
+    }
+    render(<HubLike />);
+    await clickRetry();
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Social' }));
+    await settleAndFlush(false);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Retry' }));
+  });
+
+  it('makes a partial failure a polite status with the same strip', () => {
+    render(<LoadError tone="partial" message="1 image didn't load." onRetry={() => {}} />);
+    expect(screen.queryByRole('alert')).toBeNull();
+    const status = screen.getByRole('status');
+    expect(status.textContent).toBe("1 image didn't load.");
+    expect(status.parentElement?.className).toBe('load-error');
+  });
 });

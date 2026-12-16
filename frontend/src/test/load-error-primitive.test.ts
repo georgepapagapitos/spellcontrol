@@ -21,6 +21,15 @@
 // its own Retry by the toast and inline-form rules, and is listed below with
 // its reason. A new entry needs the same: say why it is an action, a partial
 // result, or a crash, not a load.
+//
+// Known gaps, so nobody reads a green run as more than it is. The structural
+// checks see a literal "Retry" label and literal "Couldn't load" text. A
+// message held in a variable and rendered as `{error}` with no button at all
+// is invisible to them (four such loads survived round 2), so a third check
+// reads the fallback instead: a `userMessage(err, "Couldn't load …")` or
+// `setError("Couldn't load …")` in a file that never renders LoadError. A
+// fallback built elsewhere and passed in, or a hand-built "Reload" or "Try
+// again" button, still gets past all three.
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -215,4 +224,89 @@ describe('one failed-load strip', () => {
       .map(rel);
     expect(offenders, 'render <LoadError message onRetry />').toEqual([]);
   });
+
+  // A failed-load fallback in a file with no LoadError: the message is a
+  // variable, so the bare-text check above cannot see it rendered.
+  const FALLBACK_OK: Record<string, string> = {
+    'components/play/OnlineGameView.tsx':
+      'the horde failure goes to HordeHalf, which renders LoadError; "reach the table" is a hold request, an action',
+    'components/import/ProductSearchPanel.tsx': 'partial result (see OWN_RETRY)',
+    'components/deck/IdeaSearchBox.tsx': 'action: picking a suggestion',
+    'pages/BindersIndexPage.tsx': 'action: loading the samples the user asked for',
+  };
+  const LOAD_FALLBACK =
+    /(?:userMessage|readError)\([^,()]+,\s*[`'"]Couldn['’]t (?:load|reach|check)|set\w*Error\(\s*[`'"]Couldn['’]t (?:load|reach|check)/;
+  const RENDERS_STRIP = /<(?:LoadError|AccountLoadError|CubeErrorBlock|ErrorView)\b/;
+
+  it('a failed-load fallback reaches LoadError', () => {
+    const offenders = tsx
+      .filter((f) => !(rel(f) in FALLBACK_OK))
+      .filter((f) => {
+        const src = stripped(f);
+        return LOAD_FALLBACK.test(src) && !RENDERS_STRIP.test(src);
+      })
+      .map(rel);
+    expect(offenders, 'render <LoadError message onRetry />').toEqual([]);
+  });
+
+  it('every FALLBACK_OK file still has its fallback', () => {
+    const stale = Object.keys(FALLBACK_OK).filter(
+      (f) => !LOAD_FALLBACK.test(stripped(join(srcDir, f)))
+    );
+    expect(stale).toEqual([]);
+  });
+
+  // The strip has a Retry button, so its message never says to try again.
+  const LOAD_TRY_AGAIN =
+    /[`'"][^`'"\n]*Couldn['’]t (?:load|reach|check)[^`'"\n]*[Tt]ry again[^`'"\n]*[`'"]/;
+  const TRY_AGAIN_OK: Record<string, string> = {
+    'components/deck/CardSearchPanel.tsx': 'a toast for a failed add, an action with no Retry',
+    'components/deck/CommanderSearch.tsx': 'picking a commander, an action in its own alert',
+    'pages/BindersIndexPage.tsx': 'loading the samples, an action in its own banner',
+  };
+
+  it('no LoadError host tells the user to try again', () => {
+    const offenders = tsx
+      .filter((f) => !(rel(f) in TRY_AGAIN_OK))
+      .filter((f) => {
+        const src = stripped(f);
+        return RENDERS_STRIP.test(src) && LOAD_TRY_AGAIN.test(src);
+      })
+      .map((f) => `${rel(f)}: ${LOAD_TRY_AGAIN.exec(stripped(f))?.[0]}`);
+    expect(offenders, 'drop the "try again": the strip has Retry').toEqual([]);
+  });
+
+  // The clients whose load messages reach a LoadError host (the strip or a
+  // public page's ErrorView). publications-client keeps two checks shown in
+  // the share dialog, where no Retry sits beside them.
+  const STRIP_CLIENTS = [
+    'lib/discover/discover-client.ts',
+    'lib/trade/trades-client.ts',
+    'lib/social/pods-client.ts',
+    'lib/social/friends-client.ts',
+    'lib/social/brewers-client.ts',
+    'lib/social/activity-client.ts',
+    'lib/social/share-client.ts',
+    'lib/social/feedback-client.ts',
+    'lib/social/profile-client.ts',
+    'lib/daily/daily-client.ts',
+    'lib/daily/names.ts',
+    'lib/play/game-results-client.ts',
+    'lib/play/game-nights-api.ts',
+    'lib/api/combos.ts',
+  ];
+
+  it.each(STRIP_CLIENTS)('%s: load messages do not say to try again', (file) => {
+    const src = stripComments(readFileSync(join(srcDir, file), 'utf8'));
+    const hits = src.split('\n').filter((l) => LOAD_TRY_AGAIN.test(l));
+    expect(hits).toEqual([]);
+  });
+
+  // A partial result is a polite status in the same strip (STYLE_GUIDE).
+  it.each(['pages/ProxySheetPage.tsx', 'components/collection/CardEditDialog.tsx'])(
+    '%s marks its partial failure tone="partial"',
+    (file) => {
+      expect(stripped(join(srcDir, file))).toMatch(/<LoadError\s[^>]*tone="partial"/);
+    }
+  );
 });

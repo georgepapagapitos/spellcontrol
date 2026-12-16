@@ -334,7 +334,7 @@ function PublicProfilePageInner({ username }: { username: string }) {
         } else {
           setState({
             status: 'error',
-            message: userMessage(err, "Couldn't load this profile. Check the link and try again."),
+            message: userMessage(err, "Couldn't load this profile. Check the link."),
           });
         }
       });

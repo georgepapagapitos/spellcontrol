@@ -134,11 +134,26 @@ describe('CollectionBrowser', () => {
   it('error state is the LoadError strip with Retry', () => {
     stubViewport(false);
     const onRetry = vi.fn();
-    renderBrowser({ cards: null, error: 'Check your connection, then retry.', onRetry });
-    expect(screen.getByRole('alert').textContent).toBe("Couldn't load this collection.");
+    renderBrowser({ cards: null, error: 'Check your connection.', onRetry });
+    // The host's detail survives behind what failed (E1164 review).
+    expect(screen.getByRole('alert').textContent).toBe(
+      "Couldn't load this collection. Check your connection."
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(onRetry).toHaveBeenCalled();
     expect(screen.queryByRole('link', { name: 'Go to SpellControl' })).toBeNull();
+  });
+
+  it('keeps a host message that already names the failure', () => {
+    stubViewport(false);
+    renderBrowser({
+      cards: null,
+      error: "Couldn't load Morgan's collection. The server is down.",
+      onRetry: vi.fn(),
+    });
+    expect(screen.getByRole('alert').textContent).toBe(
+      "Couldn't load Morgan's collection. The server is down."
+    );
   });
 
   it('says a private collection is private', () => {

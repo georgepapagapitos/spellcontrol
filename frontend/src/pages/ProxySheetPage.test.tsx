@@ -114,9 +114,11 @@ describe('ProxySheetPage', () => {
 
     fireEvent.error(third);
     expect(printButton().disabled).toBe(false);
-    expect(screen.getByRole('alert').textContent).toContain(
-      "1 image didn't load. It prints as a name-only card."
-    );
+    // A partial result: a polite status in the shared strip, never an alert.
+    expect(
+      screen.getByText("1 image didn't load. It prints as a name-only card.").getAttribute('role')
+    ).toBe('status');
+    expect(screen.queryByRole('alert')).toBeNull();
 
     fireEvent.click(printButton());
     expect(print).toHaveBeenCalledTimes(1);

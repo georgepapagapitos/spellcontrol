@@ -22,6 +22,7 @@ import { Field, SwitchRow, ChoiceList, Disclosure } from '../shared/form';
 import { SelectMenu } from '@/components/overlays/SelectMenu';
 import { IconButton } from '../shared/Button';
 import { Chip } from '../shared/Chip';
+import { LoadError } from '../shared/LoadError';
 import { useSearchCards } from '@/lib/search/use-search-cards';
 import { CardsFromGroup, CollectionGroup } from './customizer-collection';
 import { useDeckBuilderStore, withDefaults } from '@/deck-builder/store';
@@ -872,11 +873,12 @@ const BAN_PRESETS = [
 function BanListsGroup({ customization, update }: DeckCustomizerProps) {
   const lists = customization.banLists ?? [];
   const [loading, setLoading] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // The preset whose list failed to load, so Retry can ask for it again.
+  const [failed, setFailed] = useState<{ format: string; label: string } | null>(null);
 
   const toggle = async (format: string, label: string) => {
-    setError(null);
     if (lists.some((l) => l.id === format)) {
+      setFailed(null);
       update({ banLists: lists.filter((l) => l.id !== format) });
       return;
     }
@@ -887,8 +889,9 @@ function BanListsGroup({ customization, update }: DeckCustomizerProps) {
       update({
         banLists: [...lists, { id: format, name: label, cards, isPreset: true, enabled: true }],
       });
+      setFailed(null);
     } catch {
-      setError(`Couldn't load the ${label} ban list. Check your connection and try again.`);
+      setFailed({ format, label });
     } finally {
       setLoading(null);
     }
@@ -916,10 +919,12 @@ function BanListsGroup({ customization, update }: DeckCustomizerProps) {
           );
         })}
       </div>
-      {error && (
-        <p className="deck-customizer-hint" role="alert">
-          {error}
-        </p>
+      {failed && (
+        <LoadError
+          message={`Couldn't load the ${failed.label} ban list. Check your connection.`}
+          onRetry={() => void toggle(failed.format, failed.label)}
+          retrying={loading === failed.format}
+        />
       )}
     </>
   );

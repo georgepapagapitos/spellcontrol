@@ -30,6 +30,8 @@ const syncMock = vi.hoisted(() => ({
   error: false,
 }));
 vi.mock('@/lib/sync', () => ({
+  hasPullError: () => false,
+  hasPulledOnce: () => true,
   getSyncState: () => syncMock.state,
   hasSyncError: () => syncMock.error,
   onSyncedChange: () => () => {},

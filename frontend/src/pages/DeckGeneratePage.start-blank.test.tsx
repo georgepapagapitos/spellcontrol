@@ -30,6 +30,8 @@ vi.mock('../store/auth', () => ({
 }));
 
 vi.mock('@/lib/sync', () => ({
+  hasPullError: () => false,
+  hasPulledOnce: () => true,
   isOnline: () => true,
   onSyncedChange: () => () => {},
 }));

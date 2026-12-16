@@ -194,7 +194,7 @@ export async function createGameNight(input: GameNightInput): Promise<GameNight>
 export async function listGameNights(): Promise<GameNight[]> {
   const res = await fetch(apiUrl('/api/game-nights'), { credentials: 'include' });
   if (!res.ok) {
-    throw new Error(await readError(res, "Couldn't load game nights. Try again."));
+    throw new Error(await readError(res, "Couldn't load game nights."));
   }
   const body = (await res.json()) as { nights: GameNight[] };
   return body.nights;
@@ -390,7 +390,7 @@ export async function fetchPublicGameNight(
     throw new GameNightNotFoundError();
   }
   if (!res.ok) {
-    throw new Error(await readError(res, "Couldn't load the game night. Try again."));
+    throw new Error(await readError(res, "Couldn't load the game night."));
   }
   return (await res.json()) as PublicGameNight;
 }
@@ -509,7 +509,7 @@ export async function resolveGameNightSeries(token: string): Promise<string> {
     throw new GameNightNotFoundError();
   }
   if (!res.ok) {
-    throw new Error(await readError(res, "Couldn't load the game night. Try again."));
+    throw new Error(await readError(res, "Couldn't load the game night."));
   }
   const body = (await res.json()) as { nightToken: string };
   return body.nightToken;

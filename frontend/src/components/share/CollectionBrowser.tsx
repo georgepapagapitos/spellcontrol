@@ -108,8 +108,12 @@ export function CollectionBrowser({
       // the strip, as the public ErrorView does; inside a host, the strip.
       <div className={rootClass}>
         {!embedded && <h1 className="shared-view-title">{possessive} collection</h1>}
-        {/* `error` is the host's detail; the strip names what failed. */}
-        <LoadError message="Couldn't load this collection." onRetry={onRetry} />
+        {/* The host's detail survives (an offline or server-specific
+            line), behind what failed unless it already says so. */}
+        <LoadError
+          message={/^Couldn['’]t /.test(error) ? error : `Couldn't load this collection. ${error}`}
+          onRetry={onRetry}
+        />
       </div>
     );
   }

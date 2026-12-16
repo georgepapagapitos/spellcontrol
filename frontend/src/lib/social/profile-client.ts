@@ -143,9 +143,7 @@ export async function fetchPublicProfile(username: string): Promise<PublicProfil
     throw new ProfileNotFoundError();
   }
   if (!res.ok) {
-    throw new Error(
-      await readError(res, "Couldn't load this profile. Check the link and try again.")
-    );
+    throw new Error(await readError(res, "Couldn't load this profile. Check the link."));
   }
   return (await res.json()) as PublicProfile;
 }
@@ -161,7 +159,7 @@ export async function fetchProfileCollection(username: string): Promise<PublicCo
     credentials: 'include',
   });
   if (res.status === 404) throw new ProfileNotFoundError();
-  if (!res.ok) throw new Error(await readError(res, "Couldn't load this collection. Try again."));
+  if (!res.ok) throw new Error(await readError(res, "Couldn't load this collection."));
   return (await res.json()) as PublicCollection;
 }
 

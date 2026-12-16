@@ -106,10 +106,7 @@ function GameNightViewInner({ token }: { token: string }) {
         } else {
           setState({
             status: 'error',
-            message: userMessage(
-              err,
-              "Couldn't load the game night. Check your connection and try again."
-            ),
+            message: userMessage(err, "Couldn't load the game night. Check your connection."),
           });
         }
       });

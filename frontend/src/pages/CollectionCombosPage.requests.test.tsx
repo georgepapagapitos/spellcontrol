@@ -24,7 +24,12 @@ vi.mock('@/lib/api/combos', () => ({
   searchCombos: async () => null,
 }));
 vi.mock('@/lib/cards/card-thumbs', () => ({ useCardThumb: () => undefined }));
-vi.mock('@/lib/sync', () => ({ getSyncState: () => 'ready', onSyncedChange: () => () => {} }));
+vi.mock('@/lib/sync', () => ({
+  hasPullError: () => false,
+  hasPulledOnce: () => true,
+  getSyncState: () => 'ready',
+  onSyncedChange: () => () => {},
+}));
 vi.mock('@/components/card/CardPreview', () => ({ CardPreview: () => null }));
 
 const store = { cards: [] as unknown[], hydrating: true };
