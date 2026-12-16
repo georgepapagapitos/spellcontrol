@@ -8,6 +8,7 @@ import { AddCardSheet } from '@/components/binder/AddCardSheet';
 import { PageHeader } from '@/components/app-shell/PageHeader';
 import { BackLink } from '@/components/app-shell/BackLink';
 import { Chip } from '../components/shared/Chip';
+import { SeparatedList } from '../components/shared/SeparatedList';
 
 const BinderCardEditor = lazy(() =>
   import('@/components/binder/BinderCardEditor').then((m) => ({ default: m.BinderCardEditor }))
@@ -429,29 +430,37 @@ export function BinderPage() {
           ]}
           meta={
             active.def.fixedCapacity != null ? (
-              <>
-                {active.totalCards.toLocaleString()} / {active.def.fixedCapacity.toLocaleString()}{' '}
-                cards · {active.totalPages.toLocaleString()} /{' '}
-                {Math.ceil(active.def.fixedCapacity / active.effectivePocketSize).toLocaleString()}{' '}
-                pages
+              <SeparatedList>
+                <span>
+                  {active.totalCards.toLocaleString()} / {active.def.fixedCapacity.toLocaleString()}{' '}
+                  cards
+                </span>
+                <span>
+                  {active.totalPages.toLocaleString()} /{' '}
+                  {Math.ceil(
+                    active.def.fixedCapacity / active.effectivePocketSize
+                  ).toLocaleString()}{' '}
+                  pages
+                </span>
                 {hasMultipleVolumes(activeVolumes) && (
-                  <>
-                    {' · '}
-                    <Button
-                      variant="link"
-                      title={`Over capacity by ${(active.totalCards - active.def.fixedCapacity).toLocaleString()} cards`}
-                      onClick={() => setVolumesSheetOpen(true)}
-                    >
-                      {activeVolumes.length} volumes
-                    </Button>
-                  </>
+                  <Button
+                    variant="link"
+                    title={`Over capacity by ${(active.totalCards - active.def.fixedCapacity).toLocaleString()} cards`}
+                    onClick={() => setVolumesSheetOpen(true)}
+                  >
+                    {activeVolumes.length} volumes
+                  </Button>
                 )}
-              </>
+              </SeparatedList>
             ) : (
-              <>
-                {active.totalCards.toLocaleString()} {active.totalCards === 1 ? 'card' : 'cards'} ·{' '}
-                {active.totalPages.toLocaleString()} {active.totalPages === 1 ? 'page' : 'pages'}
-              </>
+              <SeparatedList>
+                <span>
+                  {active.totalCards.toLocaleString()} {active.totalCards === 1 ? 'card' : 'cards'}
+                </span>
+                <span>
+                  {active.totalPages.toLocaleString()} {active.totalPages === 1 ? 'page' : 'pages'}
+                </span>
+              </SeparatedList>
             )
           }
         />

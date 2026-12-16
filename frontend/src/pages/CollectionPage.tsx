@@ -19,6 +19,7 @@ import { CollectionExportDialog } from '@/components/collection/CollectionExport
 import { ImportHistorySheet } from '@/components/import/ImportHistorySheet';
 import { DeleteCollectionDialog } from '@/components/collection/DeleteCollectionDialog';
 import { Button } from '@/components/shared/Button';
+import { SeparatedList } from '@/components/shared/SeparatedList';
 import { PostImportMoment } from '@/components/collection/PostImportMoment';
 import { usePostImportMoment } from '@/store/post-import-moment';
 
@@ -209,50 +210,51 @@ export function CollectionPage() {
       // collection has no totals line at all.
       intro={
         loadingCollection || isEmpty ? undefined : (
-          <>
-            <span aria-label="Collection totals" role="group">
-              {collectionCardCount.toLocaleString()} {collectionCardCount === 1 ? 'card' : 'cards'}{' '}
-              · Worth{' '}
-              {(isRefreshingPrices && priceRefreshProgress) ||
-              (!isEmpty && !pricesEverLoaded && collectionValue === 0) ? (
-                // The prominent total must not read as a settled figure
-                // while the collection is being priced for the FIRST time —
-                // not as a real $0, and not as a partial sum either. The
-                // old guard was `collectionValue === 0`, which only held
-                // until the first chunk landed and then showed the running
-                // subtotal: measured $1,646 → $3,351 → $4,770 → $7,754 over
-                // ~60s on an 11.5k-card collection. A confident $1,646
-                // against a true $7,754 is worse than showing no number.
-                //
-                // `priceRefreshProgress` covers the in-flight chunked
-                // refresh. `pricesEverLoaded` (B3-02) covers the narrower
-                // gap BEFORE that: cards can render — via sync's initial
-                // pull, all at purchasePrice 0 — a full render or more
-                // before autoRefreshStalePrices has even decided whether a
-                // refresh is needed, which is when isRefreshingPrices was
-                // false, priceRefreshProgress was null, and this pill's
-                // predecessor confidently showed "$0" instead.
-                <span className="collection-hero-pricing" aria-live="polite">
-                  <span className="sync-indicator-spinner" aria-hidden="true" />
-                  {priceRefreshProgress
-                    ? `Pricing ${priceRefreshProgress.done}/${priceRefreshProgress.total}…`
-                    : 'Pricing…'}
-                </span>
-              ) : (
-                <span title="Current market value (Scryfall)">
-                  {formatMoney(displayValue, { wholeDollars: true })}
-                </span>
-              )}
+          <span aria-label="Collection totals" role="group">
+            <SeparatedList>
+              <span>
+                {collectionCardCount.toLocaleString()}{' '}
+                {collectionCardCount === 1 ? 'card' : 'cards'}
+              </span>
+              <span>
+                Worth{' '}
+                {(isRefreshingPrices && priceRefreshProgress) ||
+                (!isEmpty && !pricesEverLoaded && collectionValue === 0) ? (
+                  // The prominent total must not read as a settled figure
+                  // while the collection is being priced for the FIRST time —
+                  // not as a real $0, and not as a partial sum either. The
+                  // old guard was `collectionValue === 0`, which only held
+                  // until the first chunk landed and then showed the running
+                  // subtotal: measured $1,646 → $3,351 → $4,770 → $7,754 over
+                  // ~60s on an 11.5k-card collection. A confident $1,646
+                  // against a true $7,754 is worse than showing no number.
+                  //
+                  // `priceRefreshProgress` covers the in-flight chunked
+                  // refresh. `pricesEverLoaded` (B3-02) covers the narrower
+                  // gap BEFORE that: cards can render — via sync's initial
+                  // pull, all at purchasePrice 0 — a full render or more
+                  // before autoRefreshStalePrices has even decided whether a
+                  // refresh is needed, which is when isRefreshingPrices was
+                  // false, priceRefreshProgress was null, and this pill's
+                  // predecessor confidently showed "$0" instead.
+                  <span className="collection-hero-pricing" aria-live="polite">
+                    <span className="sync-indicator-spinner" aria-hidden="true" />
+                    {priceRefreshProgress
+                      ? `Pricing ${priceRefreshProgress.done}/${priceRefreshProgress.total}…`
+                      : 'Pricing…'}
+                  </span>
+                ) : (
+                  <span title="Current market value (Scryfall)">
+                    {formatMoney(displayValue, { wholeDollars: true })}
+                  </span>
+                )}
+              </span>
               {cubeReservedCount > 0 && (
                 <span title="Unavailable to decks">
-                  {' · '}
                   {cubeReservedCount.toLocaleString()} reserved by cubes
                 </span>
               )}
-            </span>
-            {!isEmpty && (
-              <>
-                <span aria-hidden> · </span>
+              {!isEmpty && (
                 <button
                   type="button"
                   className="collection-hero-stats-link"
@@ -262,9 +264,9 @@ export function CollectionPage() {
                   <BarChart3 width={12} height={12} strokeWidth={2} aria-hidden />
                   <span>Stats</span>
                 </button>
-              </>
-            )}
-          </>
+              )}
+            </SeparatedList>
+          </span>
         )
       }
     >

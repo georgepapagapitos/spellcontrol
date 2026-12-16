@@ -605,6 +605,7 @@
 
 .deck-roles-sub {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--space-2);
   font-size: var(--text-xs);
@@ -730,6 +731,16 @@
   margin-top: var(--space-3);
   font-size: var(--text-xs);
   color: var(--text-muted);
+}
+
+/* A data table may scroll sideways where its columns can't fit (WCAG 1.4.10
+   exempts two-dimensional tables): at 200% text on a phone the five columns
+   measure ~490px in a 256px column. Only the table scrolls, not the page. */
+@container page (max-width: 17.5em) {
+  .deck-role-basis {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
 }
 
 .deck-role-basis-summary {

@@ -1610,6 +1610,15 @@ right:
 Never hand-roll a suggestion row outside `DeckCardRow` — the primitive owns
 the thumb, badges, reason, and action layout.
 
+**Suggestion row badges (2026-12-15, E1164).** The row reads name first: the
+name and its mana cost lead, and the badges (Game Changer, role, Synergy,
+Owned, In other deck, confidence, Combo) follow as one group
+(`.deck-card-row-badges`) in that order. From 600px the group sits beside the
+name where it fits; below 600px it always takes the line under the name, so
+every row's badges start at the same edge and one badge ("Owned") never drops
+alone under a long name. A badge wraps whole inside the group, never
+mid-label.
+
 ### The feed is a table (2026-09-25, E415)
 
 The Suggestions panel's rows are hairline rows, not bordered cards inside the
@@ -1649,7 +1658,13 @@ creature 42%`, `▾ Finds a land 35%`, from `chanceProblem`; exact odds, so no
   interval).
 - **On a phone, each segment and "Fit & cut" take their own line,** with no
   separator at the end of a line. A segment never breaks inside (`nowrap`), so
-  the ▾ stays with its words. From 600px the line stays one row.
+  the ▾ stays with its words. From 600px the line stays one row where it fits.
+- **The meta line is a `SeparatedList` (2026-12-15, E1164).** Every fact on
+  it, the EDHREC fit, the role, the combo, each problem and "Fit & cut", is
+  its own list item, so wherever the line wraps (the 640px sheet on a 768px
+  screen ended a line on " ·" before "Fit & cut") the new line opens on a
+  fact and no dot is left at either edge. `fitSignalFacts` returns the fit as
+  facts, not a component, for that reason.
 
 ### Why disclosure (the reasoning behind a suggestion)
 

@@ -222,57 +222,64 @@ export function DeckCardRow({
           )}
           <span className="deck-card-row-name">{name}</span>
           {manaCost && <ManaCost cost={manaCost} className="deck-card-row-mana" />}
-          {/* Tags are shared VerdictBadge chips (tone + label, per the finer-scale
+          {/* The badges are one group after the name: on a phone the group takes
+              its own line, so a badge never wraps alone under the name
+              (STYLE_GUIDE decks appendix, "Suggestion row badges"). */}
+          <span className="deck-card-row-badges">
+            {/* Tags are shared VerdictBadge chips (tone + label, per the finer-scale
               convention) so the row speaks the Tune-board vocabulary instead of
               hand-rolled pills: warn = bracket-relevant caution, accent = theme
               fit (matches the old accent tag), neutral = informational. */}
-          {change.isGameChanger && (
-            <VerdictBadge
-              tone="warn"
-              label="Game Changer"
-              title="Game Changer. Counts toward your bracket."
-            />
-          )}
-          {roleLabel && <VerdictBadge tone="neutral" label={roleLabel} />}
-          {/* Synergy is a chip, and only above zero: EDHREC's score is a -1..1
+            {change.isGameChanger && (
+              <VerdictBadge
+                tone="warn"
+                label="Game Changer"
+                title="Game Changer. Counts toward your bracket."
+              />
+            )}
+            {roleLabel && <VerdictBadge tone="neutral" label={roleLabel} />}
+            {/* Synergy is a chip, and only above zero: EDHREC's score is a -1..1
               fraction, and a "+0% synergy" line in green said nothing. */}
-          {(change.isThemeSynergy || synergyShown > 0) && (
-            <VerdictBadge
-              tone="accent"
-              label={synergyShown > 0 ? `Synergy +${synergyShown}%` : 'Synergy'}
-              title={
-                synergyShown > 0 ? `${synergyShown}% more played with this commander` : undefined
-              }
-            />
-          )}
-          {ownership === 'owned' && <OwnershipBadge owned />}
-          {ownership === 'in-other-deck' && !change.contention && (
-            <VerdictBadge
-              tone="neutral"
-              label="In other deck"
-              title="Every copy committed to another deck"
-            />
-          )}
-          {ownership === 'in-cube' && (
-            <VerdictBadge
-              tone="neutral"
-              label="In a cube"
-              title="Every copy committed to a physical cube"
-            />
-          )}
-          {change.lane === 'budget' && change.confidence && CONFIDENCE_BADGE[change.confidence] && (
-            <VerdictBadge
-              tone={CONFIDENCE_BADGE[change.confidence].tone}
-              label={CONFIDENCE_BADGE[change.confidence].label}
-            />
-          )}
-          {change.lane === 'combos' && (
-            <VerdictBadge
-              tone="info"
-              label="Combo"
-              title="Completes a combo already in this deck"
-            />
-          )}
+            {(change.isThemeSynergy || synergyShown > 0) && (
+              <VerdictBadge
+                tone="accent"
+                label={synergyShown > 0 ? `Synergy +${synergyShown}%` : 'Synergy'}
+                title={
+                  synergyShown > 0 ? `${synergyShown}% more played with this commander` : undefined
+                }
+              />
+            )}
+            {ownership === 'owned' && <OwnershipBadge owned />}
+            {ownership === 'in-other-deck' && !change.contention && (
+              <VerdictBadge
+                tone="neutral"
+                label="In other deck"
+                title="Every copy committed to another deck"
+              />
+            )}
+            {ownership === 'in-cube' && (
+              <VerdictBadge
+                tone="neutral"
+                label="In a cube"
+                title="Every copy committed to a physical cube"
+              />
+            )}
+            {change.lane === 'budget' &&
+              change.confidence &&
+              CONFIDENCE_BADGE[change.confidence] && (
+                <VerdictBadge
+                  tone={CONFIDENCE_BADGE[change.confidence].tone}
+                  label={CONFIDENCE_BADGE[change.confidence].label}
+                />
+              )}
+            {change.lane === 'combos' && (
+              <VerdictBadge
+                tone="info"
+                label="Combo"
+                title="Completes a combo already in this deck"
+              />
+            )}
+          </span>
         </span>
         <span className="deck-card-row-meta">
           {inclusionNode}

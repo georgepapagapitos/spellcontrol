@@ -159,7 +159,7 @@
   margin: 0;
   padding: clamp(var(--space-3), 3vw, var(--space-4));
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(6.5rem, 100%), 1fr));
   gap: clamp(var(--space-2), 2vw, var(--space-3));
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -167,7 +167,7 @@
 
 @media (min-width: 600px) {
   .card-group-grid {
-    grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(8rem, 100%), 1fr));
   }
 }
 

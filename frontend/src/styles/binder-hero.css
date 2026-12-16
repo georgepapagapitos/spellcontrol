@@ -38,6 +38,7 @@
 
 .page-header-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
   align-self: flex-end;
 }
@@ -78,6 +79,16 @@
 .hub-page > .page-header {
   height: max(calc(var(--text-3xl) * 1.1), var(--touch-target));
   flex-wrap: nowrap;
+}
+
+/* On the large-text phone (the `page` container, base-layout.css) the title
+   and its actions can't share a row: one row crushed the title to a letter
+   per line. */
+@container page (max-width: 17.5em) {
+  .hub-page > .page-header {
+    height: auto;
+    flex-wrap: wrap;
+  }
 }
 
 /* The tab's one-liner, under the strip. It wears .binder-hero-meta (the old
@@ -172,7 +183,10 @@
 
 .binder-hero-name {
   font-family: var(--font-display);
-  font-size: var(--text-3xl);
+  /* 13vw caps it only where the screen is narrow for the text size (200%
+     text at 320px: 72px would break "Collection" mid-word); --text-xl keeps
+     it growing with the browser's text size there. */
+  font-size: max(var(--text-xl), min(var(--text-3xl), 13vw));
   font-weight: 400;
   letter-spacing: -0.01em;
   color: var(--text-primary);

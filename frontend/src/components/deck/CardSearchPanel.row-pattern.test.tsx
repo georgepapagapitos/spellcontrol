@@ -62,7 +62,10 @@ describe('CardSearchPanel result rows (E1007)', () => {
     expect(screen.queryByRole('listbox')).toBeNull();
     expect(screen.queryAllByRole('option')).toHaveLength(0);
     const list = screen.getByRole('list', { name: 'Search results' });
-    const rows = within(list).getAllByRole('listitem');
+    // The rows themselves; each row's meta line is a list of its own facts.
+    const rows = within(list)
+      .getAllByRole('listitem')
+      .filter((li) => li.parentElement === list);
     expect(rows.length).toBeGreaterThan(1);
     for (const row of rows) {
       expect(within(row).getAllByRole('button').length).toBeGreaterThan(0);

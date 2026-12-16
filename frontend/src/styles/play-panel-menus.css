@@ -993,7 +993,7 @@
      them be (23px swatches on 4p-sides, the default four-player board). A
      tall seat's swatch grid now fills with as many 44px columns as fit. */
   .seat-menu-swatches {
-    grid-template-columns: repeat(auto-fill, minmax(2.75rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(2.75rem, 100%), 1fr));
   }
 
   .seat-menu-swatch {

@@ -171,6 +171,10 @@
   font-size: var(--text-md);
   line-height: 1.45;
   color: var(--text-secondary);
+  /* gluePhrases joins "Sacrifice / aristocrats" with no-break spaces; at 200%
+     text on a phone that phrase is wider than the line, and only then does it
+     break inside. */
+  overflow-wrap: break-word;
 }
 
 /* ── Verdict blocks (checks, build health) ────────────────────────────────── */
@@ -375,4 +379,18 @@
   font-size: var(--text-sm);
   line-height: 1.4;
   color: var(--text-secondary);
+}
+
+/* The large-text phone (`page` container, STYLE_GUIDE § Responsive): the
+   5.5rem + 4.5rem columns are 320px at 200% text, wider than the card. The
+   label and value share the first line and the meter takes the second. */
+@container page (max-width: 17.5em) {
+  .deck-identity-card-health-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .deck-identity-card-health-meter {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
 }

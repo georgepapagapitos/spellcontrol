@@ -263,7 +263,7 @@ describe('StatsBar — grouped Breakdown card', () => {
       [staples]
     );
     const row = screen.getByText('Staples').closest('.breakdown-row');
-    expect(row?.textContent).toContain('Staples · 2 pages'); // ceil(10 / 9)
+    expect(row?.textContent).toContain('Staples\u00A0·\u00A02 pages'); // ceil(10 / 9)
   });
 
   it('persists the group-by/measure choice to localStorage and reloads it', () => {

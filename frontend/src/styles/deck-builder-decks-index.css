@@ -105,6 +105,14 @@
   }
 }
 
+/* The large-text phone (`page` container): the controls alone outgrow the
+   row, so it wraps rather than run them off the screen. */
+@container page (max-width: 17.5em) {
+  .decks-index-sort-bar {
+    flex-wrap: wrap;
+  }
+}
+
 .decks-index-sort-dir {
   min-width: 2rem;
   justify-content: center;
@@ -124,7 +132,7 @@
    stays full-width but still reads as a "card", which is what
    visually separates it from List (horizontal row). */
 .decks-index-list.is-grid {
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
 }
 
 .decks-index-list.is-grid .decks-index-card-link {

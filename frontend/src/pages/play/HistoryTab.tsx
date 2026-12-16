@@ -17,6 +17,7 @@ import { isWinningSeat, type GameRecord } from '@spellcontrol/game-core';
 import { winnerOf } from '@/lib/play/winners';
 import { coopResultLabel } from '@/lib/horde/horde-records';
 import { Button, IconButton } from '@/components/shared/Button';
+import { SeparatedList } from '@/components/shared/SeparatedList';
 import '@/styles/social-shared.css';
 
 type HistoryFilter = 'all' | 'local' | 'online';
@@ -435,7 +436,10 @@ export function HistoryTab({
                       <span className="play-history-player-name">{p.name}</span>
                       {p.deckName && <span className="play-history-player-deck">{p.deckName}</span>}
                       <span className="play-history-player-life">
-                        {p.finalLife} life {p.eliminated ? '· eliminated' : ''}
+                        <SeparatedList>
+                          <span>{p.finalLife} life</span>
+                          {p.eliminated && <span>eliminated</span>}
+                        </SeparatedList>
                       </span>
                     </li>
                   ))}
@@ -479,7 +483,11 @@ export function HistoryTab({
                       </Button>
                     </div>
                     <div className="play-history-winner">
-                      {rec.players.map((p) => p.name).join(' · ')}
+                      <SeparatedList>
+                        {rec.players.map((p) => (
+                          <span key={p.seat}>{p.name}</span>
+                        ))}
+                      </SeparatedList>
                     </div>
                   </li>
                 ))}

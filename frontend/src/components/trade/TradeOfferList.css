@@ -564,3 +564,16 @@
     min-height: 44px;
   }
 }
+
+/* 200% text on a phone (STYLE_GUIDE § Responsive): the art alone filled the
+   chip and left the card name no width. The price drops under the card and
+   the name under the art. */
+@container page (max-width: 17.5em) {
+  .trade-offer-side-cards > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .trade-offer-chip {
+    flex-wrap: wrap;
+  }
+}

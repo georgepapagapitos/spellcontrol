@@ -57,6 +57,7 @@ import { useSealMoment } from '../components/shared/SealMoment';
 import { CardName } from '@/components/shared/CardName';
 import { Button } from '@/components/shared/Button';
 import { Chip } from '@/components/shared/Chip';
+import { SeparatedList } from '@/components/shared/SeparatedList';
 import { ArtBadge } from '@/components/shared/ArtBadge';
 import { DropRowList, SetProgressRow } from './sets/SetProgressRow';
 
@@ -359,10 +360,14 @@ function SetsIndex() {
       section="Sets"
       className="sets-page"
       intro={
-        progress.length === 0
-          ? undefined
-          : `${progress.length} ${progress.length === 1 ? 'set' : 'sets'} in your collection` +
-            (completeCount > 0 ? ` · ${completeCount} complete` : '')
+        progress.length === 0 ? undefined : (
+          <SeparatedList>
+            <span>
+              {progress.length} {progress.length === 1 ? 'set' : 'sets'} in your collection
+            </span>
+            {completeCount > 0 && <span>{completeCount} complete</span>}
+          </SeparatedList>
+        )
       }
     >
       {loadingCollection ? (
@@ -663,17 +668,17 @@ function SetDetail({ code }: { code: string }) {
           </span>
         }
         meta={
-          <>
+          <SeparatedList>
             <span className="sets-row-code">{upper}</span>
             {dropParam ? (
-              <span>
-                {' '}
-                · Secret Lair drop{dropReleasedAt ? ` · released ${dropReleasedAt}` : ''}
-              </span>
+              <>
+                <span>Secret Lair drop</span>
+                {dropReleasedAt && <span>released {dropReleasedAt}</span>}
+              </>
             ) : (
-              meta?.releasedAt && <span> · released {meta.releasedAt}</span>
+              meta?.releasedAt && <span>released {meta.releasedAt}</span>
             )}
-          </>
+          </SeparatedList>
         }
       />
 
@@ -751,10 +756,15 @@ function SetDetail({ code }: { code: string }) {
         <>
           <div className="sets-detail-progress">
             <p className="sets-detail-count" role="status">
-              <strong>
-                {ownedCount}/{rows.length}
-              </strong>{' '}
-              collected · {pct}%
+              <SeparatedList>
+                <span>
+                  <strong>
+                    {ownedCount}/{rows.length}
+                  </strong>{' '}
+                  collected
+                </span>
+                <span>{pct}%</span>
+              </SeparatedList>
               {pct === 100 && (
                 <CheckCircle2
                   className="sets-detail-complete-icon"

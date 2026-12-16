@@ -52,7 +52,7 @@
 
 .play-setup-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
   gap: var(--space-3);
   /* Each grid cell may contain a <select> with long deck names — let the
      1fr tracks actually flex by killing the default min-content minimum. */
@@ -107,7 +107,7 @@
 
 .play-setup-players {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: var(--space-3);
   min-width: 0;
 }
@@ -263,7 +263,7 @@
 /* Rule toggle: full-width pill with label + hint + on/off state */
 .play-setup-rules {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
   gap: var(--space-2);
 }
 

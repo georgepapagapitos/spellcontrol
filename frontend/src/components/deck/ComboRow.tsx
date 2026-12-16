@@ -23,6 +23,7 @@ import { formatMoney } from '@/lib/collection/format-money';
 import { MagicText } from './MagicText';
 import { OwnershipBadge } from './OwnershipBadge';
 import { Chip } from '@/components/shared/Chip';
+import { SeparatedList } from '@/components/shared/SeparatedList';
 import { ArtBadge } from '@/components/shared/ArtBadge';
 
 export interface CardImageIndex {
@@ -264,23 +265,19 @@ export function ComboRow({
         aria-label={`${presentCount} of ${totalCount} pieces ${whereLabel}${showOwnedAside ? ' · own the missing piece' : ''}`}
         role="group"
       >
-        <span className="deck-combos-piece-count-have">{presentCount}</span>
-        <span className="deck-combos-piece-count-sep">
-          {' '}
-          of {totalCount} pieces {whereLabel}
-        </span>
-        {showOwnedAside && (
-          <span className="deck-combos-piece-count-sep">
-            {' · '}
-            <span className="deck-combos-piece-count-owned">own the missing piece</span>
+        <SeparatedList>
+          <span>
+            <span className="deck-combos-piece-count-have">{presentCount}</span>
+            <span className="deck-combos-piece-count-sep">
+              {' '}
+              of {totalCount} pieces {whereLabel}
+            </span>
           </span>
-        )}
-        {combo.manaNeeded && (
-          <>
-            <span className="deck-combos-piece-count-sep"> · </span>
-            <MagicText text={combo.manaNeeded} />
-          </>
-        )}
+          {showOwnedAside && (
+            <span className="deck-combos-piece-count-owned">own the missing piece</span>
+          )}
+          {combo.manaNeeded && <MagicText text={combo.manaNeeded} />}
+        </SeparatedList>
       </p>
 
       {/* ── Sideboard note — this combo is assembled, but only counts as
@@ -483,10 +480,9 @@ export function ComboRow({
               )}
               {edhrec && (
                 <p className="deck-combos-row-meta">
-                  EDHREC rank #{edhrec.rank}
-                  {edhrec.href && (
-                    <>
-                      {' · '}
+                  <SeparatedList>
+                    <span>EDHREC rank #{edhrec.rank}</span>
+                    {edhrec.href && (
                       <a
                         className="deck-combos-edhrec-link"
                         href={`https://edhrec.com${edhrec.href}`}
@@ -495,8 +491,8 @@ export function ComboRow({
                       >
                         View on EDHREC
                       </a>
-                    </>
-                  )}
+                    )}
+                  </SeparatedList>
                 </p>
               )}
               {combo.bracket != null && (

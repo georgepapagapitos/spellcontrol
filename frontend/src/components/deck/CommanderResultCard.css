@@ -6,6 +6,7 @@
 
 .commander-result-colors {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1-5);
 }
@@ -86,5 +87,18 @@
 @media (pointer: coarse) {
   .commander-result-tile > .commander-result-card {
     padding-right: var(--space-7);
+  }
+}
+
+/* The large-text phone (`page` container, STYLE_GUIDE § Responsive): beside
+   the art the text column got 0px at 200% text. The text drops under the art
+   once the line can't hold both. */
+@container page (max-width: 17.5em) {
+  .commander-result-card {
+    flex-wrap: wrap;
+  }
+
+  .commander-result-card > .text-stack {
+    flex-basis: 8em;
   }
 }

@@ -6,6 +6,7 @@ import { ChevronDown } from 'lucide-react';
 import { useCardThumb } from '@/lib/cards/card-thumbs';
 import { ManaCost } from '@/components/shared/ManaCost';
 import { IconButton } from '@/components/shared/Button';
+import { SeparatedList } from '@/components/shared/SeparatedList';
 import { AddButtonIcon } from './ScryfallCooldownNote';
 import { SuggestionDismissMenu } from './SuggestionDismissMenu';
 
@@ -119,7 +120,9 @@ export function SearchResultRow({
         <RowThumb name={name} nameNode={nameNode} image={image} onPreview={onPreview} />
         {manaCost && <ManaCost cost={manaCost} className="inline-card-search-mana" />}
         <span className="inline-card-search-trailing">
-          <span className={`inline-card-search-meta${flowMeta ? ' is-flow' : ''}`}>{children}</span>
+          <span className={`inline-card-search-meta${flowMeta ? ' is-flow' : ''}`}>
+            <SeparatedList>{children}</SeparatedList>
+          </span>
           {/* The ⋮ closes the row, as on a Coach row: before the meta, whose
               width varies by card, it wandered from x 384 to 560 down a list.
               Inside the trailing group it also follows the meta onto a
@@ -156,25 +159,22 @@ export function PrintingToggle({
   onToggle: () => void;
 }) {
   return (
-    <>
-      {' · '}
-      <button
-        type="button"
-        className="card-search-fit text-link card-search-printing-toggle"
-        aria-expanded={open}
-        aria-controls={open ? controls : undefined}
-        aria-label={`${label} for ${name}`}
-        onClick={onToggle}
-      >
-        {label}
-        <ChevronDown
-          className="card-search-printing-chevron"
-          width={12}
-          height={12}
-          strokeWidth={2}
-          aria-hidden
-        />
-      </button>
-    </>
+    <button
+      type="button"
+      className="card-search-fit text-link card-search-printing-toggle"
+      aria-expanded={open}
+      aria-controls={open ? controls : undefined}
+      aria-label={`${label} for ${name}`}
+      onClick={onToggle}
+    >
+      {label}
+      <ChevronDown
+        className="card-search-printing-chevron"
+        width={12}
+        height={12}
+        strokeWidth={2}
+        aria-hidden
+      />
+    </button>
   );
 }

@@ -9,6 +9,9 @@
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--text-primary);
+  /* A glued phrase wider than the line (200% text) breaks rather than
+     overflow; see .deck-identity-card-lead. */
+  overflow-wrap: break-word;
 }
 
 .engine-empty {

@@ -39,7 +39,7 @@ describe('width caps on read-narrow pages', () => {
     const cols = decl(rule.body, 'grid-template-columns') ?? '';
     // auto-fill keeps the empty tracks, so two players sit at the left of a
     // wide card; auto-fit + 1fr stretched them to half the row each.
-    const m = /^repeat\(auto-fill, minmax\((\d+)px, 1fr\)\)$/.exec(cols);
+    const m = /^repeat\(auto-fill, minmax\(min\((\d+)px, 100%\), 1fr\)\)$/.exec(cols);
     expect(m).not.toBeNull();
     // Two columns wherever two 180px columns fit (372px of game card, a
     // 430px phone), as on main: a 16rem ceiling on the track had pushed that

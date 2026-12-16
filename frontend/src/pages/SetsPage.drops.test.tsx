@@ -133,6 +133,6 @@ describe('Secret Lair drop search', () => {
     expect(document.querySelector('.sets-detail-name')?.textContent).toBe(
       "Jim Henson's Labyrinth Fear Me, Love Me"
     );
-    expect(screen.getByText(/Secret Lair drop · released 2026-04-02/)).toBeTruthy();
+    expect(screen.getByText('released 2026-04-02')).toBeTruthy();
   });
 });

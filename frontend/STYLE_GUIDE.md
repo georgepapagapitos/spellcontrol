@@ -2692,6 +2692,28 @@ transform: translate(-50%, -50%)` on a `position: relative` parent) rather
   valid phone check while proving nothing. `.claude/tools/shoot.mjs --touch`
   sets `isMobile`/`hasTouch`; that gap is why #1466 survived earlier passes.
 - **No horizontal overflow at 320px** (the hard floor).
+- **Large text reflows (WCAG 1.4.4 / 1.4.10, E1164, 2026-12-15).** At 320px
+  with the browser's text at 200%, and at 1280px zoomed to 400%, the shell and
+  every route stay in one column with no sideways scroll and no text cut or
+  stacked letter by letter. The mechanism is one named container:
+  `.app-main` is `container: page / inline-size`, and a layout that only
+  breaks with large text asks `@container page (max-width: 17.5em)`. The
+  query is in `em` of the page's own text, so it holds only when the text is
+  large for the width: 288px of column at 100% text is 18em (no match); at
+  200% it is 9em. A 400% zoom of 1280px is 320 CSS px at 100% text, so it
+  is the ordinary phone layout. Under that query a side-by-side pair stacks
+  (Home's hero card under its text, a deck's title under its thumbnail, a
+  meter under its label) and a row of labels wraps; nothing gets smaller.
+  Rules that hold at every size anyway (`flex-wrap: wrap` on a header row,
+  `min-width: 0` on a title beside an action) need no query. `vw` alone never
+  sizes text (the zoom check reads it as text that does not grow); a page
+  title is `max(var(--text-xl), min(var(--text-3xl), 13vw))`. The shell's
+  own rows (the recovery banner, the tab bar labels, a hub's header row) are
+  guarded by `styles/large-text-shell.test.ts`.
+- **An auto-fill grid's track floor is `min(<floor>, 100%)`.** `repeat(auto-fill,
+minmax(9rem, 1fr))` in a column narrower than 9rem (200% text on a phone)
+  makes a track wider than its container. Write `minmax(min(9rem, 100%), 1fr)`
+  (`styles/auto-grid-min.test.ts`).
 - **Both themes on every tier** — light and dark are independent surfaces.
 
 #### Cross-device primitive rulings (guarded — `styles/responsive-primitives.test.ts`)

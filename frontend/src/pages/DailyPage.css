@@ -578,7 +578,7 @@
 
 .daily-friend {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto minmax(4.5rem, auto);
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(min(4.5rem, 20%), auto);
   align-items: center;
   gap: var(--space-2);
   padding-block: var(--space-2);
@@ -692,4 +692,17 @@
   gap: var(--space-3);
   margin-top: var(--space-4);
   color: var(--err-text);
+}
+
+/* 200% text on a phone (STYLE_GUIDE § Responsive): the number and the label
+   columns took the whole row and left a clue's value no width. The value
+   moves under its label. */
+@container page (max-width: 17.5em) {
+  .daily-clue {
+    grid-template-columns: 1.5rem minmax(0, 1fr);
+  }
+
+  .daily-clue-value {
+    grid-column: 2;
+  }
 }

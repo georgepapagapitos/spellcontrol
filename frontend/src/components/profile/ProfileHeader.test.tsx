@@ -100,7 +100,8 @@ describe('ProfileHeader trade entry points', () => {
   it('shows Resume with the card count, linking into the review', () => {
     seedDraft('viewer-1', 'friend-1', 2);
     renderHeader(profile());
-    expect(screen.getByText(/You have a draft trade with Ada Brews · 2 cards/)).toBeTruthy();
+    expect(screen.getByText('You have a draft trade with Ada Brews')).toBeTruthy();
+    expect(screen.getByText('2 cards')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Resume' }).getAttribute('href')).toBe(
       '/friends/friend-1?tab=collection&review=1'
     );

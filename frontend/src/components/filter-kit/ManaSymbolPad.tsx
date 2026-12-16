@@ -82,6 +82,7 @@ export function ManaSymbolPad({ value, onChange }: ManaSymbolPadProps) {
           { value: 'exactColored', label: 'Exactly these colored' },
         ]}
         onChange={(mode) => onChange({ ...value, mode: mode as ManaCostFilter['mode'] })}
+        fill="phone"
       />
       <div className="filter-kit-chips" role="group" aria-label="Mana cost shortcuts">
         {FLAGS.map((f) => (

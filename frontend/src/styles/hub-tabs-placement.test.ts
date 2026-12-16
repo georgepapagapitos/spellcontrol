@@ -142,7 +142,7 @@ describe('hub strip CSS', () => {
       expect(block, `${selector} in ${file}`).toMatch(/--host-gap:/);
       expect(block, `${selector} in ${file}`).toMatch(/gap:\s*var\(--host-gap\)/);
     }
-    const nav = read('styles/responsive-nav.css');
+    const nav = read('components/app-shell/HubTabsNav.css');
     expect(nav).toMatch(/\.page-header \+ \.collection-hub-tabs\s*\{[^}]*--host-gap/);
   });
 

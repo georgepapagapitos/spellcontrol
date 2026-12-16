@@ -32,11 +32,8 @@ export function NotLegalBadge() {
 /** "in deck × 2": the count of copies already in the deck. */
 export function InDeckCount({ count }: { count: number }) {
   return (
-    <>
-      {' · '}
-      <span className="card-search-indeck" data-status={inDeckStatus(count)}>
-        in deck × {count}
-      </span>
-    </>
+    <span className="card-search-indeck" data-status={inDeckStatus(count)}>
+      in deck × {count}
+    </span>
   );
 }

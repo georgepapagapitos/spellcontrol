@@ -635,6 +635,14 @@ everywhere. Catalog specimen: `Filter kit`.
 - **Targets and width.** Every control has a 44px target on a coarse pointer
   and wraps rather than scrolls, so a section holds at 320px and in a narrow
   popover.
+- **The mode controls are one shape (2026-12-15).** The color mode (Any /
+  Exactly / Within) and the cost mode (At least these / Exactly these colored)
+  sit in the same sheet, so they render alike: below 600px both span the row
+  with equal segments (`SegmentedControl fill="phone"`), above it both keep
+  their own width under their pips, as in a popover where a full-width track
+  would stretch three words across 30rem. Before this the color one filled at
+  every width and the cost one never did. Guard:
+  `components/filter-kit/segmented-siblings.test.tsx`.
 - **Binder rule rows edit their value with the kit.** The row structure stays (a
   rule reads like the filter it came from); only the value control changes:
   color identity is `ManaColorPicker` with Any / Exactly / Within, mana value is

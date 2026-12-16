@@ -13,6 +13,7 @@ import {
   Users,
 } from 'lucide-react';
 import { HomeCard } from './HomeCard';
+import { SeparatedList } from '@/components/shared/SeparatedList';
 import { CalendarLeaf } from './CalendarLeaf';
 import { UserAvatar } from '@/components/profile/UserAvatar';
 import { formatSlot } from '@/components/play/NightPoll';
@@ -210,9 +211,11 @@ function NextNight({ night, onReplied }: { night: GameNight; onReplied: () => Pr
         <span className="home-table-night-text">
           <span className="home-table-night-title">{night.title}</span>
           <span className="home-table-night-when">
-            {when}
-            {night.location ? ` · ${night.location}` : ''}
-            {going > 0 ? ` · ${going} going` : ''}
+            <SeparatedList>
+              <span>{when}</span>
+              {night.location && <span>{night.location}</span>}
+              {going > 0 && <span>{going} going</span>}
+            </SeparatedList>
           </span>
         </span>
       </Link>

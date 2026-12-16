@@ -32,6 +32,7 @@ import { analyzeDeckSynergy } from '@/deck-builder/services/synergy/deckSynergy'
 import { getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
 import { gluePhrases } from '@/lib/util/glue-phrases';
+import { SeparatedList } from '@/components/shared/SeparatedList';
 
 // The radar is its own chunk; the band mounts it straight away (it is the
 // section's lead visual, no longer behind an expander) and holds its height
@@ -302,8 +303,10 @@ export function DeckIdentityCard({
                 <span className="deck-identity-card-eyebrow">Build health</span>
                 {planScore && analysisState === 'ready' && (
                   <span className="deck-identity-card-aside">
-                    {bandFor(planScore.overall)}
-                    {planScore.limitedData && ' · limited data'}
+                    <SeparatedList>
+                      <span>{bandFor(planScore.overall)}</span>
+                      {planScore.limitedData && <span>limited data</span>}
+                    </SeparatedList>
                     <InfoTip
                       label="build health"
                       text={`Each part scores out of 100. ${DIALED_IN_LINE} or higher reads as Dialed in.`}

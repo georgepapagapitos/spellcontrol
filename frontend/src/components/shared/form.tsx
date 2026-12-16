@@ -2,6 +2,7 @@ import { ChevronDown } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import './form.css';
 import { SeparatedList } from './SeparatedList';
+import { useMediaQuery } from '@/lib/util/use-media-query';
 
 /**
  * The configuration-surface kit (board T139, STYLE_GUIDE § Config surfaces).
@@ -109,12 +110,17 @@ export function SegmentedControl<T extends string | number | boolean>({
   options: Option<T>[];
   onChange: (next: T) => void;
   /** Span the container, options sharing it equally. For a row of short
-   *  tokens (condition grades) whose full set must stay in view on a phone. */
-  fill?: boolean;
+   *  tokens (condition grades) whose full set must stay in view on a phone.
+   *  `'phone'` fills only below 600px: a mode control on a row of its own
+   *  (the filter kit's color and cost modes) spans the sheet on a phone and
+   *  keeps its own width in a desktop popover. */
+  fill?: boolean | 'phone';
 }) {
   const name = useId();
+  const isPhone = useMediaQuery('(max-width: 599px)');
+  const filled = fill === 'phone' ? isPhone : fill;
   return (
-    <fieldset className={`segmented${fill ? ' segmented--fill' : ''}`} aria-label={ariaLabel}>
+    <fieldset className={`segmented${filled ? ' segmented--fill' : ''}`} aria-label={ariaLabel}>
       {options.map((o) => (
         <label
           key={String(o.value)}

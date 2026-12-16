@@ -628,7 +628,7 @@
    so in words. Stacks when the panel is narrow. */
 .bracket-call-sides {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
   gap: var(--space-3) var(--space-4);
 }
 
@@ -868,4 +868,12 @@
 /* The line is a flex column child; a link button would stretch to its width. */
 .spellbook-opinion .btn-link {
   align-self: flex-start;
+}
+
+/* 200% text on a phone: the state, the bracket and its tip wrap rather than
+   push the tip past the screen edge. */
+@container page (max-width: 17.5em) {
+  .bracket-breakdown-heading {
+    flex-wrap: wrap;
+  }
 }

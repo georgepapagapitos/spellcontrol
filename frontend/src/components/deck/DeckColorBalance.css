@@ -241,3 +241,17 @@
     column-gap: var(--space-2);
   }
 }
+
+/* The large-text phone (`page` container, STYLE_GUIDE § Responsive): the
+   7.5rem name column alone is 240px at 200% text. The name and counts share
+   the first line and the bars take the second. */
+@container page (max-width: 17.5em) {
+  .deck-color-balance-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .deck-color-balance-bars {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}

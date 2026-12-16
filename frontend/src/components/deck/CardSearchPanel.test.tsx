@@ -1,7 +1,12 @@
 // @vitest-environment happy-dom
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { FitSignal } from './CardSearchPanel';
+import { fitSignalFacts } from './CardSearchPanel';
+import { SeparatedList } from '@/components/shared/SeparatedList';
+
+const FitSignal = (props: Parameters<typeof fitSignalFacts>[0]) => (
+  <SeparatedList>{fitSignalFacts(props)}</SeparatedList>
+);
 import type { GapAnalysisCard } from '@/deck-builder/types';
 
 // CardSearchPanel.tsx has no dedicated test file today (52KB+, heavy store/

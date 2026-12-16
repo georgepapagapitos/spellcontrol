@@ -29,7 +29,7 @@ export interface CommanderPopularityStatProps {
  * component's the first place a commander-popularity number renders there).
  * CardSearchPanel's per-row "on SpellControl" fragment is a different metric
  * (card-inclusion count, not commander deckCount) appended directly inside
- * its own FitSignal — see that file — rather than mounting this component;
+ * its own fitSignalFacts — see that file — rather than mounting this component;
  * `variant="inline"` stays fully implemented and tested here for contract
  * completeness / future reuse.
  */

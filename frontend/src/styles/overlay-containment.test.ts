@@ -168,7 +168,7 @@ describe('horizontal tab strips', () => {
   // axis computes to auto and the strip becomes an unintended 2-axis scroller
   // (a 1px block-axis range for touch momentum to rubber-band against).
   const STRIPS: Array<[string, string]> = [
-    ['styles/responsive-nav.css', '.collection-hub-tabs'],
+    ['components/app-shell/HubTabsNav.css', '.collection-hub-tabs'],
     ['components/overlays/Tabs.css', '.sc-tabs--scrollable'],
     ['components/overlays/Tabs.css', '.sc-tabs--underline'],
     ['styles/binder-nav.css', '.binder-tab-row'],
