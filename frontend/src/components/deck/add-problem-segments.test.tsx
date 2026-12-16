@@ -1,5 +1,6 @@
-import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { cleanup, render } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { ScryfallCard } from '@/deck-builder/types';
 import type { CastabilityRow } from '@/lib/deck-analysis/castability';
 import { chanceProblem } from '@/lib/deck-analysis/chance-cards';
@@ -20,11 +21,12 @@ const row = {
 } as CastabilityRow;
 
 const none: AddProblems = { cast: new Map(), chance: new Map() };
+// Read the rendered text from the DOM, never by stripping tags from markup.
 const text = (problems: AddProblems, name: string) =>
-  renderToStaticMarkup(<SeparatedList>{problemSegmentsFor(name, problems)}</SeparatedList>).replace(
-    /<[^>]+>/g,
-    ''
-  );
+  render(<SeparatedList>{problemSegmentsFor(name, problems)}</SeparatedList>).container
+    .textContent ?? '';
+
+afterEach(cleanup);
 
 describe('problemSegmentsFor', () => {
   it('is empty for a card with nothing wrong, so its row stays quiet', () => {
