@@ -16,7 +16,6 @@ import { ChevronDown, Handshake, MoreVertical, Tag as TagIcon } from 'lucide-rea
 import { getRoleBadge, type RoleKey } from '@/lib/deck-analysis/role-badges';
 import { stackWidth, zoomBucket, zoomCols, zoomMinCol, zoomTier } from '@/lib/util/grid-zoom';
 import { useElementWidth } from '@/lib/util/use-element-width';
-import { prefersReducedMotion } from '@/lib/util/use-list-flip';
 import type { LegalityIssue } from '@/lib/deck/deck-validation';
 import { countedRoleOf } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
 import { MeterBar } from '../shared/MeterBar';
@@ -38,6 +37,7 @@ import { FoilShimmer } from '../shared/FoilShimmer';
 import { PartnerHeaderButton, LegalityBadge, RoleBadge } from './deck-display-icons';
 import { IconButton } from '@/components/shared/Button';
 import { EmptyState } from '@/components/shared/EmptyState';
+import { focusRevealsCard, revealStackCard, scrollerOf } from './reveal-stack-card';
 import { ArtBadge } from '@/components/shared/ArtBadge';
 import { SectionHeader } from '@/components/shared/SectionHeader';
 import '@/styles/deck-builder-deck-extras.css';
@@ -204,6 +204,54 @@ export function DeckCardGrid({
     document.addEventListener('click', close);
     return () => document.removeEventListener('click', close);
   }, [openCell]);
+  // One reveal at a time: a newer open (tap or keyboard focus) replaces the
+  // pending one, and closing the card or unmounting drops it.
+  const cancelReveal = useRef<(() => void) | null>(null);
+  const reveal = useCallback((el: HTMLElement) => {
+    cancelReveal.current?.();
+    cancelReveal.current = revealStackCard(el);
+  }, []);
+  useEffect(() => () => cancelReveal.current?.(), []);
+  // Where the page stood when Tab was pressed. The browser scrolls a newly
+  // focused card into view at once, at its mid-slide box, and the reveal then
+  // corrected it the other way: two moves for one key. The focus handler puts
+  // the page back before anything paints, so the reveal is the only move.
+  const tabScroll = useRef<{ top: number; at: number } | null>(null);
+  useEffect(() => {
+    if (!stacks) return;
+    const onKey = (e: KeyboardEvent) => {
+      const el = containerEl.current;
+      if (e.key === 'Tab' && el) {
+        tabScroll.current = { top: scrollerOf(el).scrollTop, at: performance.now() };
+      }
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [stacks]);
+  // Keyboard focus anywhere in a stacked card (its tile or its ⋮) opens it in
+  // CSS (:focus-visible), so it gets the same reveal a tap does.
+  const onCellFocus = useCallback(
+    (e: React.FocusEvent<HTMLLIElement>) => {
+      const cell = e.currentTarget;
+      if (!focusRevealsCard(e.target, e.relatedTarget)) return;
+      const tab = tabScroll.current;
+      tabScroll.current = null;
+      if (tab && performance.now() - tab.at < 100) {
+        scrollerOf(cell).scrollTo({ top: tab.top, behavior: 'instant' });
+      }
+      reveal(cell);
+    },
+    [reveal]
+  );
+  // The cell a tap just opened, revealed once it has re-rendered open. Measured
+  // at the tap it is still where the previous open card's tail had pushed it.
+  const revealCell = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const el = revealCell.current;
+    revealCell.current = null;
+    if (el) reveal(el);
+    else if (!openCell) cancelReveal.current?.();
+  }, [openCell, reveal]);
   const { phone, stackW, columns } = stackLayout(
     typeof window === 'undefined' ? containerWidth : window.innerWidth,
     containerWidth,
@@ -405,6 +453,7 @@ export function DeckCardGrid({
                     stacks && openCell === cellKey ? ' is-open' : ''
                   }`}
                   onContextMenu={onRowContextMenu ? (e) => onRowContextMenu(row, e) : undefined}
+                  onFocus={stacks ? onCellFocus : undefined}
                 >
                   <button
                     type="button"
@@ -420,16 +469,10 @@ export function DeckCardGrid({
                       // The last card of a stack already shows whole: straight
                       // to the carousel.
                       if (stacks && tap && openCell !== cellKey && i < g.rows.length - 1) {
-                        setOpenCell(cellKey);
                         // A strip low on the screen opens most of its card below
-                        // the fold. Scroll just enough to show it whole, never to
-                        // center it: a card that already fits stays under the
-                        // finger. The cell is a full card tall at rest (the tail
-                        // only overlaps it), so its box is already the open card.
-                        e.currentTarget.parentElement?.scrollIntoView({
-                          block: 'nearest',
-                          behavior: prefersReducedMotion() ? 'auto' : 'smooth',
-                        });
+                        // the fold: show it whole once the stack settles.
+                        revealCell.current = e.currentTarget.parentElement;
+                        setOpenCell(cellKey);
                         return;
                       }
                       onRowClick(row.name, peekSlotOf(row));
