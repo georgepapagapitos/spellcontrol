@@ -758,7 +758,7 @@
    sheet; only the camera screen is pinned dark. */
 .scanner-list-sheet {
   /* A steady height, so filtering or searching doesn't make it jump. */
-  height: calc(var(--vh-safe) - 6rem - var(--keyboard-inset));
+  height: var(--overlay-room);
 }
 .scanner-sheet-head {
   gap: var(--space-2);

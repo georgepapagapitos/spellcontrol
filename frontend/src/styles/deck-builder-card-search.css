@@ -49,6 +49,20 @@
   padding: var(--space-1) var(--space-3) 0;
 }
 
+/* The sheet's X (DeckEditorCardPickerSheet) sits at the top end of the board
+   picker's row; the picker keeps clear of it. The sheet is already absolute,
+   so it anchors the X. */
+.deck-add-sheet > .card-picker-sheet-close {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-2);
+  z-index: 1;
+}
+
+.deck-add-sheet .deck-editor-zone-toggle {
+  padding-right: calc(var(--touch-target) + var(--space-3));
+}
+
 .deck-add-sheet .card-search-panel {
   flex: 1;
   min-height: 0;
@@ -83,6 +97,105 @@
 .deck-add-sheet .card-search-results {
   max-height: none;
   overflow-y: visible;
+}
+
+/* A phone on its side (844 x 390): the board picker, the source tabs and the
+   search field took 200 of the sheet's 332px and left a row and a half of
+   results. On a short viewport the sheet takes the full height and width, the
+   panel's box steps aside (`display: contents`) so its children join the
+   sheet's grid, and the results area is the last row, taking what is left.
+   Where the sheet has the width, the board picker and the source tabs share
+   one row. Every control stays. */
+@media (height <= 480px) and (orientation: landscape) {
+  .card-picker-root:has(> .deck-add-sheet) {
+    container: deck-add / inline-size;
+  }
+
+  /* Placed by explicit rows and columns, never by auto-placement order: the
+     coach strip renders between the board picker and the source tabs only
+     some of the time, and in auto order it pushed the tabs off the shared
+     row. Row 1 the handle; row 2 the picker and the X; row 3 the tabs; row 4
+     the coach strip (row 3 once the tabs join row 2); the rest (search field, filters, live region) flow
+     below in source order, full width; the last row is the results. Empty
+     auto rows take no height. */
+  .card-picker-sheet.deck-add-sheet {
+    --sheet-cap: 100%;
+    height: var(--sheet-room);
+    display: grid;
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
+    grid-template-rows: repeat(12, auto) minmax(0, 1fr);
+    column-gap: var(--space-2);
+  }
+
+  .deck-add-sheet > *,
+  .deck-add-sheet .card-search-panel > * {
+    grid-column: 1 / -1;
+    margin-inline: var(--space-3);
+  }
+
+  .deck-add-sheet > .card-picker-handle {
+    grid-row: 1;
+    margin-inline: auto;
+  }
+
+  .deck-add-sheet .card-search-panel {
+    display: contents;
+  }
+
+  .deck-add-sheet .deck-editor-zone-toggle {
+    grid-row: 2;
+    grid-column: 1 / 3;
+    flex-wrap: nowrap;
+    margin: 0 var(--space-3) var(--space-2);
+    padding: 0;
+  }
+
+  .deck-add-sheet > .card-picker-sheet-close {
+    position: static;
+    grid-row: 2;
+    grid-column: 3;
+    align-self: start;
+    margin: 0 var(--space-2) 0 0;
+  }
+
+  .deck-add-sheet .card-search-panel > .sc-tabs {
+    grid-row: 3;
+  }
+
+  /* Its own width: 100% would add to the row's margins and overflow. */
+  .deck-add-sheet > .build-time-coach-strip {
+    grid-row: 4;
+    width: auto;
+  }
+
+  .deck-add-sheet .card-search-panel > .search-pill {
+    margin-block: var(--space-2);
+  }
+
+  .deck-add-sheet .card-search-tabpanel {
+    grid-row: -2;
+  }
+
+  /* Where the sheet has the width, the picker, the tabs and the X share
+     row 2. */
+  @container deck-add (width >= 46rem) {
+    .deck-add-sheet .deck-editor-zone-toggle {
+      grid-column: 1;
+      align-self: center;
+      margin: 0 0 0 var(--space-3);
+    }
+
+    .deck-add-sheet .card-search-panel > .sc-tabs {
+      grid-row: 2;
+      grid-column: 2;
+      align-self: center;
+      margin-inline: 0;
+    }
+
+    .deck-add-sheet > .build-time-coach-strip {
+      grid-row: 3;
+    }
+  }
 }
 
 /* Test-hand sheet: the shared card-picker sheet hosts the embedded

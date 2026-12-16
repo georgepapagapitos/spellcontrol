@@ -9,7 +9,7 @@
      (dense-dialog ruling, STYLE_GUIDE § Overlays). */
   max-width: 720px;
   width: 100%;
-  max-height: calc(var(--vh-safe) - 6rem - var(--keyboard-inset));
+  max-height: var(--overlay-room);
   display: flex;
   flex-direction: column;
   padding: var(--space-5);

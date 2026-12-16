@@ -264,7 +264,9 @@
   box-sizing: border-box;
   margin: 0;
   padding: 0 var(--space-3);
-  border: 1px solid var(--border);
+  /* --border-strong: a field's edge is held to 3:1 (WCAG 1.4.11,
+     themes-contrast.test.ts); --border is a divider and is not. */
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   background: var(--bg);
   color: var(--text-primary);
@@ -285,7 +287,7 @@ textarea.form-input {
 .form-input:focus-visible {
   border-color: var(--accent);
   outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 
 .form-input:disabled {

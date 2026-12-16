@@ -231,6 +231,20 @@ input[type='search'] {
   outline: none;
 }
 
+/* The field's focus ring (WCAG 2.4.7, 1.4.11): the standard 2px accent ring,
+   not a re-tint of the 0.5px border, which measured under 3:1 against the
+   resting border in every theme. :is() so it outweighs a field's own
+   `.x:focus { outline: none }`; a field whose frame is a wrapper (SearchPill,
+   the set filter) rings the wrapper and opts its input out. */
+:is(
+  select,
+  textarea,
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'])
+):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 /* No native spin buttons on any number input, anywhere. Next to the app's own
    [-] [+] steppers they read as a second, cramped set of the same control, and
    they render differently in every browser (absent on touch). Arrow keys

@@ -6,7 +6,7 @@
 .buy-list-dialog {
   max-width: 560px;
   width: 100%;
-  max-height: calc(var(--vh-safe) - 6rem);
+  max-height: var(--overlay-room);
   display: flex;
   flex-direction: column;
   padding: var(--space-5);

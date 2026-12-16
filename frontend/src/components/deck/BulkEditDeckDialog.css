@@ -10,7 +10,7 @@
 /* Roomier than the import textarea — this holds a whole decklist, not one
    pasted batch. modal-body still owns the only scroll region. */
 .bulk-edit-deck-modal .bulk-edit-textarea {
-  min-height: 320px;
+  min-height: min(320px, 40dvh);
   font-family: var(--font-mono);
   font-size: var(--text-sm);
   white-space: pre;

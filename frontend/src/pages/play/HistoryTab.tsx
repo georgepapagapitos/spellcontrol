@@ -389,30 +389,33 @@ export function HistoryTab({
                   <span className="play-history-format">{rec.format}</span>
                   <span className="play-history-mode">{rec.mode}</span>
                   <span className="play-history-date">{when}</span>
-                  <Button
-                    placement="row"
-                    aria-label={`Rematch: ${when}`}
-                    onClick={() => onRematch(rec)}
-                  >
-                    Rematch
-                  </Button>
-                  {menuItems.length > 0 ? (
-                    <OverflowMenu
-                      items={menuItems}
-                      ariaLabel={`Game options: ${when}`}
-                      contextHost=".play-history-item"
-                    />
-                  ) : (
-                    <span className="overflow-menu-trigger play-history-menu-slot" aria-hidden />
-                  )}
-                  {kind === 'remove' && canDropRecord(rec, userId) && (
-                    <IconButton
-                      className="play-history-remove touch-ghost"
-                      label={`Remove game: ${when}`}
-                      onClick={() => setPendingDrop([rec])}
-                      icon={<X width={14} height={14} strokeWidth={1.8} />}
-                    />
-                  )}
+                  {/* One unit, so a wrap never splits Rematch from its ⋮. */}
+                  <span className="play-history-actions">
+                    <Button
+                      placement="row"
+                      aria-label={`Rematch: ${when}`}
+                      onClick={() => onRematch(rec)}
+                    >
+                      Rematch
+                    </Button>
+                    {menuItems.length > 0 ? (
+                      <OverflowMenu
+                        items={menuItems}
+                        ariaLabel={`Game options: ${when}`}
+                        contextHost=".play-history-item"
+                      />
+                    ) : (
+                      <span className="overflow-menu-trigger play-history-menu-slot" aria-hidden />
+                    )}
+                    {kind === 'remove' && canDropRecord(rec, userId) && (
+                      <IconButton
+                        className="play-history-remove touch-ghost"
+                        label={`Remove game: ${when}`}
+                        onClick={() => setPendingDrop([rec])}
+                        icon={<X width={14} height={14} strokeWidth={1.8} />}
+                      />
+                    )}
+                  </span>
                 </div>
                 {/* The duration rides the result's last word: no-break spaces on
                     both sides of the dot leave the line no place to break, so a
@@ -478,9 +481,14 @@ export function HistoryTab({
                       <span className="play-history-date">
                         {new Date(rec.endedAt).toLocaleString()}
                       </span>
-                      <Button placement="row" onClick={() => void setHistoryHidden(rec.id, false)}>
-                        Bring back
-                      </Button>
+                      <span className="play-history-actions">
+                        <Button
+                          placement="row"
+                          onClick={() => void setHistoryHidden(rec.id, false)}
+                        >
+                          Bring back
+                        </Button>
+                      </span>
                     </div>
                     <div className="play-history-winner">
                       <SeparatedList>

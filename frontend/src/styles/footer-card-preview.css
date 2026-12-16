@@ -791,7 +791,7 @@
   --warn-border: #8a6820;
   --err-text: var(--art-scrim-err);
   --err-bg: #3a1d1f;
-  --err-border: #8a3838;
+  --err-border: #e06060;
 }
 
 /* prefers-contrast: more. The panel re-declares --text-muted and --border
@@ -1931,4 +1931,11 @@
   /* Always-dark ground — white ring (STYLE_GUIDE § Accessibility). */
   outline: 2px solid rgba(255, 255, 255, 0.7);
   outline-offset: 3px;
+}
+
+/* A scroll strip clips what leaves its box, so a focus ring inside it is
+   drawn inset (STYLE_GUIDE § Accessibility; styles/scroll-strip-rings.test.ts). */
+.card-preview-track :is(a, button, input, [tabindex]):focus-visible,
+.binder-pages-track :is(a, button, input, [tabindex]):focus-visible {
+  outline-offset: -2px;
 }

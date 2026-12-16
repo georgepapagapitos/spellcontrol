@@ -406,8 +406,15 @@
   background: var(--surface-raised);
 }
 
-.color-picker-hex-row:focus-within {
-  border-color: var(--accent);
+/* The row is the field's frame, so it takes the ring and the input inside
+   stays bare (STYLE_GUIDE § Accessibility: a framed field rings its frame). */
+.color-picker-hex-row:has(> .color-picker-hex-input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.color-picker-hex-row > .color-picker-hex-input:focus-visible {
+  outline: none;
 }
 
 .color-picker-hex-hash {
@@ -684,10 +691,6 @@
   padding: 0;
   font-size: var(--text-sm);
   color: var(--text-primary);
-}
-
-.rule-field-search > input:focus {
-  outline: none;
 }
 
 .rule-field-list {

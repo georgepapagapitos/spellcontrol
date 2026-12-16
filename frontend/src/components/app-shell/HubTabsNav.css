@@ -59,6 +59,15 @@
   );
 }
 
+/* A short viewport (a phone on its side): the strip scrolls away with the
+   page, and the bars that pinned beneath it pin at the top (--hub-tabs-pin).
+   Pinned, it and the search row left 150px of a 390px screen for content. */
+@media (height <= 480px) and (orientation: landscape) {
+  .collection-hub-tabs {
+    position: static;
+  }
+}
+
 .collection-hub-tabs::-webkit-scrollbar {
   display: none;
 }
@@ -146,4 +155,11 @@
   .hub-tab-label-short {
     display: inline;
   }
+}
+
+/* A scroll strip clips what leaves its box, so a focus ring inside it is
+   drawn inset (STYLE_GUIDE § Accessibility; styles/scroll-strip-rings.test.ts).
+   3px, not 2: the active tab sits 1px over the strip's bottom border. */
+.collection-hub-tabs :is(a, button, input, [tabindex]):focus-visible {
+  outline-offset: -3px;
 }

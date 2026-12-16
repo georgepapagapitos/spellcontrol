@@ -50,3 +50,9 @@
 .friend-hub-radar-qty {
   color: var(--text-secondary);
 }
+
+/* A scroll strip clips what leaves its box, so a focus ring inside it is
+   drawn inset (STYLE_GUIDE § Accessibility; styles/scroll-strip-rings.test.ts). */
+.friend-hub-radar-strip :is(a, button, input, [tabindex]):focus-visible {
+  outline-offset: -2px;
+}

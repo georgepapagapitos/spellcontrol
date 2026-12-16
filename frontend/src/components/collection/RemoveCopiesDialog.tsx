@@ -1,3 +1,4 @@
+import '@/styles/card-edit-dialog.css';
 import { useState } from 'react';
 import { Modal } from '@/components/overlays/Modal';
 import { Button } from '@/components/shared/Button';

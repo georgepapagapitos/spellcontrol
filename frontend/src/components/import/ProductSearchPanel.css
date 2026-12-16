@@ -373,7 +373,9 @@
   width: fit-content;
 }
 
-.product-qty-input {
+/* Compound so it beats the shared .card-edit-qty-input (flex: 1) whatever
+   order the two sheets load in. */
+.card-edit-qty-input.product-qty-input {
   flex: 0 0 auto;
   width: 3rem;
 }

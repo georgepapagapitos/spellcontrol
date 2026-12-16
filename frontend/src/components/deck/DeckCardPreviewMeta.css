@@ -184,7 +184,6 @@
 }
 
 .deck-card-preview-meta-tag-add input:focus {
-  outline: none;
   border-color: var(--accent);
 }
 

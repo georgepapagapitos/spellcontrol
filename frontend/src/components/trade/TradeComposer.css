@@ -5,9 +5,9 @@
    .game-night-count only reached this chunk while HomePage was eager.)
 
    No sizing rule on .trade-composer itself: this <Modal> takes no className,
-   so it inherits .choice-dialog's `max-height: calc(var(--vh-safe) - 6rem -
-   var(--keyboard-inset)); overflow-y: auto`. Bounding the inner div would nest
-   a second scroll region (the same note TonightTrades.css carries). */
+   so it inherits .choice-dialog's `max-height: var(--overlay-room);
+   overflow-y: auto`. Bounding the inner div would nest a
+   second scroll region (the same note TonightTrades.css carries). */
 
 /* Two baskets need more room than a confirm dialog's 460px. Doubled selector
    (0,2,0) beats `.choice-dialog`'s own max-width without depending on which

@@ -321,6 +321,32 @@ describe('computePopoverPlacement — a panel taller than the room never covers 
   });
 });
 
+// A phone on its side: 390px tall, a 44px tab bar, the trigger mid-screen.
+// About 170px either side held two rows of the collection sort's seven
+// (viewport audit round 2, P3-2). With no useful room on either side the
+// panel covers its trigger and takes the safe box.
+describe('computePopoverPlacement — no useful room on either side', () => {
+  const short: SafeViewport = { top: 0, bottom: 346, left: 0, right: 844 };
+  const list: PopoverSize = { width: 180, height: 330 };
+  const anchor: AnchorRect = { top: 178, bottom: 214, left: 300, right: 400 };
+
+  it('pins the panel inside the safe box and offers it the whole height', () => {
+    const r = computePopoverPlacement(anchor, list, short, 'left', 6, 390, 844);
+    expect(r.maxHeight).toBe(346 - 16);
+    const top = r.top ?? 390 - (r.bottom ?? 0) - list.height;
+    expect(top).toBeGreaterThanOrEqual(8);
+    expect(top + list.height).toBeLessThanOrEqual(346 - 8);
+  });
+
+  it('keeps the panel beside its trigger when a side has room for it', () => {
+    const small: PopoverSize = { width: 180, height: 150 };
+    const r = computePopoverPlacement(anchor, small, short, 'left', 6, 390, 844);
+    expect(r.opensAbove).toBe(true);
+    expect(r.bottom).toBe(390 - 178 + 6);
+    expect(r.maxHeight).toBe(178 - 6 - 8);
+  });
+});
+
 describe('panelRoomStyle', () => {
   it('publishes the room as --panel-room for a real trigger, floored to whole px', () => {
     const a: AnchorRect = { top: 10, bottom: 40, left: 0, right: 30 };

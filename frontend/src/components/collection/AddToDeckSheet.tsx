@@ -1,3 +1,4 @@
+import '@/styles/card-edit-dialog.css';
 import '@/components/deck/MoveToDeckSheet.css';
 import './AddToDeckSheet.css';
 import { ChevronRight, Minus, Plus } from 'lucide-react';

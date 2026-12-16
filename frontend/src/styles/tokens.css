@@ -24,7 +24,7 @@
   --surface: #f0f0e9;
   --surface-raised: #f8f8f2;
   --border: #b7b8ac;
-  --border-strong: #8b8e85;
+  --border-strong: #81847a;
 
   --text-primary: #23283a;
   --text-secondary: #47506a;
@@ -59,7 +59,10 @@
   --warn-text: #e8c878;
 
   --err-bg: #3a1d1f;
-  --err-border: #8a3838;
+  /* An invalid field's edge: 3.8:1 or more on every dark ground, and always
+     stronger than the resting --border-strong (rakdos's field edge is a red
+     of its own, #a94f5e). themes-contrast.test.ts holds both. */
+  --err-border: #e06060;
   --err-text: #f0a8a8;
 
   /* Positive/informational accents — tuned pale for dark surfaces (like
@@ -269,6 +272,10 @@
      Collection search row pins below, so the two stack flush. Single
      source of truth for both rules. */
   --hub-tabs-sticky-h: 2.9rem;
+  /* Where a bar that pins under the hub strip sits: flush beneath it (the
+     -1px covers the subpixel seam). 0 on a short viewport, where the strip
+     scrolls away with the page. */
+  --hub-tabs-pin: calc(var(--hub-tabs-sticky-h) - 1px);
   /* Height of the sticky Collection search row (.collection-toolbar-row).
      A FIXED height, not padding-derived: the controls row pins directly
      beneath at hub-tabs + this, so the offset arithmetic must be exact on
@@ -347,6 +354,13 @@
   --overlay-pad-top: max(3rem, calc(var(--safe-top) + 1rem));
   --overlay-pad-bottom: max(3rem, calc(var(--safe-bottom) + 1rem));
   --vh-safe: calc(100dvh - var(--safe-top) - var(--safe-bottom));
+  /* The height a centered dialog may take: the viewport less the backdrop's
+     top and bottom pads and the keyboard. Every dialog's max-height reads
+     this, so the short-viewport block below can hand them the room back. */
+  --overlay-room: calc(var(--vh-safe) - 6rem - var(--keyboard-inset));
+  /* The height a bottom sheet may take: 85% of the viewport, less the
+     keyboard, so the page shows above it. */
+  --sheet-room: calc(var(--vh-safe) * 0.85 - var(--keyboard-inset));
 
   /* ── Keyboard inset ───────────────────────────────────────────────────────
      Pixels the on-screen keyboard occupies, published by lib/util/keyboard.ts.
@@ -514,6 +528,30 @@
   }
 }
 
+/* A short viewport (a phone on its side, 844 x 390): a 3rem pad above and
+   below a dialog left it 294px, and a dialog with a header, a footer and a
+   300px body put its buttons off the screen. 1rem pads give a dialog the
+   viewport less 2rem (STYLE_GUIDE § Responsive, short viewports). */
+@media (height <= 480px) {
+  :root {
+    --overlay-pad-top: max(1rem, calc(var(--safe-top) + 0.5rem));
+    --overlay-pad-bottom: max(1rem, calc(var(--safe-bottom) + 0.5rem));
+    --overlay-room: calc(var(--vh-safe) - 2rem - var(--keyboard-inset));
+    --sheet-room: calc(var(--vh-safe) - 0.5rem - var(--keyboard-inset));
+  }
+}
+
+/* Layout changes need a phone on its side, not just a short viewport: the
+   viewport resizes with the keyboard (interactive-widget=resizes-content),
+   so a portrait phone typing in a search box is 390 x 430, and its chrome
+   must not reflow under the caret. Sizes above apply to both; what moves
+   (the hub tabs un-pinning, the compact tab bar) waits for landscape. */
+@media (height <= 480px) and (orientation: landscape) {
+  :root {
+    --hub-tabs-pin: 0px;
+  }
+}
+
 /* Mirrors .mobile-tab-bar's own breakpoint + native height exactly
    (responsive-nav.css) — the two must stay in lockstep, which is the
    point of routing both through this one token. 1023, not 1024: the bar
@@ -522,6 +560,14 @@
 @media (max-width: 1023px) {
   :root {
     --mobile-tabbar-h: 3.5rem;
+  }
+}
+
+/* The compact tab bar of a phone on its side (icon beside label). The bar's
+   1px top border is inside this height, so 44px of link needs 44px + 1. */
+@media (width < 1024px) and (height <= 480px) and (orientation: landscape) {
+  :root {
+    --mobile-tabbar-h: calc(2.75rem + 1px);
   }
 }
 

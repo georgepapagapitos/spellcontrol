@@ -490,6 +490,15 @@ select {
   box-shadow:
     var(--shadow-card-hover),
     0 0 0 1px var(--tile-color);
+  /* The keyboard also gets the standard ring, on the whole tile (the link
+     covers only its art and name), so the link drops its own. */
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.decks-index-card-link:focus-visible,
+.binders-index-card-link:focus-visible {
+  outline: none;
 }
 
 /* The link clips the cover at the art's own top corners. The tile itself

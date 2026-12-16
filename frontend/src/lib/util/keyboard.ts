@@ -36,6 +36,8 @@ let state: KeyboardState = {
 };
 
 let initialized = false;
+/** The layout viewport's height at the last recompute. */
+let lastLayoutHeight = typeof window !== 'undefined' ? window.innerHeight : 0;
 const subscribers = new Set<() => void>();
 
 function emit(next: KeyboardState): void {
@@ -68,6 +70,18 @@ function recompute(): void {
       inset = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
     }
     viewportHeight = Math.round(vv.height);
+  }
+  // Chrome for Android resizes the layout viewport for the keyboard instead
+  // (interactive-widget=resizes-content), so the inset stays 0 and the
+  // leading edge in emit() never fires. A layout viewport that shrank while a
+  // text field has focus is that keyboard: pull the field clear the same way,
+  // so a field in a dialog body that the resize left below its scroll edge
+  // comes back into view (1024 x 768 to 1024 x 400 with Notes focused).
+  const shrank = window.innerHeight < lastLayoutHeight;
+  lastLayoutHeight = window.innerHeight;
+  const active = document.activeElement;
+  if (shrank && inset === 0 && active instanceof HTMLElement && isTextInput(active)) {
+    scrollFocusedIntoView();
   }
   emit({ inset, viewportHeight, isOpen: inset > 0 });
 }

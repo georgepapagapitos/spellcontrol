@@ -56,7 +56,7 @@
    overlap as the collection toolbar and the decks search row. */
 .app-main:has(.collection-hub-tabs) .binders-index-search-row,
 .app-main:has(.collection-hub-tabs) .combos-search-row {
-  top: calc(var(--hub-tabs-sticky-h) - 1px);
+  top: var(--hub-tabs-pin);
 }
 
 @media (max-width: 599px) {

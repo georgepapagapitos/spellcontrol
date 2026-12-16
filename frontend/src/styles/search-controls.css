@@ -30,6 +30,16 @@
   border-color: var(--accent);
 }
 
+/* The pill is the field's frame, so it carries the ring, not its input. */
+.search-pill:has(> input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.search-pill > input:focus-visible {
+  outline: none;
+}
+
 /* The magnifier is the input's <label> (SearchPill.tsx), so it has to be the
    size of the thing a finger aims at: it stretches to the pill's full height
    and swallows the pill's left padding, which used to be dead space in a
@@ -489,7 +499,7 @@
      folds each row onto two lines. */
   width: min(30rem, calc(100vw - 2rem));
   padding: var(--space-3);
-  max-height: calc(var(--vh-safe) - 6rem - var(--keyboard-inset));
+  max-height: var(--overlay-room);
   overflow-y: auto;
 }
 

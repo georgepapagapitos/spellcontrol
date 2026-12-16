@@ -241,9 +241,12 @@
 
 /* A type set's name is a display face at --text-md, too wide for the theme
    grid's two-across phone tiles ("Workshop" broke mid-word), so this grid
-   keeps one tile per row until there is room for two whole names. */
+   keeps one tile per row until there is room for two whole names. 10rem
+   is the widest name ("Broadsheet") beside its specimen; at 11rem the
+   settings column held three across, and seven sets left Plain alone on a
+   third row. */
 .settings-typeset-grid {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
 }
 
 /* Section header — a visual chapter-break label between groups of settings

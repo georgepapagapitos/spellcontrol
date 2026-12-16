@@ -127,6 +127,9 @@ export function TokenCreator({ deckCards, onCreate, onClose }: Props) {
       onClose={onClose}
       className="playtest-token-sheet"
       title="Create token"
+      // Its footer only creates, so the X is the way out when the sheet
+      // fills a short landscape screen.
+      closeButton
       toolbar={
         <>
           <input
@@ -163,9 +166,14 @@ export function TokenCreator({ deckCards, onCreate, onClose }: Props) {
           <TokenGrid
             heading="Deck tokens"
             empty="This deck makes no tokens."
-            tokens={wanted.map(
-              (t) => faces[t.key] ?? { id: t.key, name: t.name, typeLine: t.typeLine }
-            )}
+            // Keyed by the deck's name+type line, never the resolved face's
+            // id: a key that changed when the art landed remounted the tile,
+            // and the focus that opening the sheet had put on it fell to the
+            // page (viewport audit round 2, P3-13).
+            tokens={wanted.map((t) => ({
+              ...(faces[t.key] ?? { name: t.name, typeLine: t.typeLine }),
+              id: t.key,
+            }))}
             onPick={create}
           />
         )}

@@ -58,10 +58,10 @@
    under its header (T135), so there is no sibling relationship to lean on.
    Same -1px subpixel-seam overlap as the binders index. */
 .app-main:has(.collection-hub-tabs) .decks-index-search-row {
-  top: calc(var(--hub-tabs-sticky-h) - 1px);
+  top: var(--hub-tabs-pin);
 }
 
-@media (max-width: 599px) {
+@media (width < 600px), (height <= 480px) and (orientation: landscape) {
   .decks-index-search-row {
     padding: var(--space-1-5) var(--page-gutter, var(--space-2)) var(--space-1);
     margin-bottom: var(--space-1);

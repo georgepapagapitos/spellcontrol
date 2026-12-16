@@ -17,7 +17,9 @@ import { cssRules, decl, rulesFor } from '@/test/css-rules';
 const src = join(dirname(fileURLToPath(import.meta.url)), '..');
 const noQuery = (at: string[]) => at.length === 0;
 const desktop = (at: string[]) => at.some((a) => /min-width:\s*1024px/.test(a));
-const belowDesktop = (at: string[]) => at.some((a) => /max-width:\s*1023px/.test(a));
+// A short-viewport refinement (`and (max-height: 480px)`) only sets heights.
+const belowDesktop = (at: string[]) =>
+  at.some((a) => /max-width:\s*1023px/.test(a) && !/max-height/.test(a));
 
 describe('bottom sheet tablet cap', () => {
   const shell = cssRules(join(src, 'styles', 'binder-card-management.css'));

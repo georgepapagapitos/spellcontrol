@@ -111,6 +111,38 @@ describe('keyboard layer', () => {
     expect(virtualKeyboardOpen()).toBe(false);
     field.remove();
   });
+
+  // Chrome for Android shrinks the layout viewport for the keyboard, so the
+  // inset stays 0. The focused field must still be pulled back into view: a
+  // dialog body's Notes field ended below its scroll edge at 1024 x 400.
+  it('scrolls the focused field into view when the layout viewport shrinks', async () => {
+    // Start with no keyboard: the visual viewport fills the layout viewport.
+    vv.height = 800;
+    Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    const field = document.createElement('textarea');
+    document.body.appendChild(field);
+    const scroll = vi.fn();
+    field.scrollIntoView = scroll;
+    field.focus();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(scroll, 'focusing with no keyboard scrolls nothing').not.toHaveBeenCalled();
+    // Layout and visual viewports shrink together: no inset.
+    vv.height = 400;
+    Object.defineProperty(window, 'innerHeight', { value: 400, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(inset()).toBe('0px');
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest', behavior: 'smooth' });
+    // Growing back (the keyboard closing) does not scroll again.
+    scroll.mockClear();
+    vv.height = 800;
+    Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(scroll).not.toHaveBeenCalled();
+    field.remove();
+  });
 });
 
 describe('dismissKeyboard', () => {

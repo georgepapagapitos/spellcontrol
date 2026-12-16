@@ -2706,6 +2706,23 @@ transform: translate(-50%, -50%)` on a `position: relative` parent) rather
   valid phone check while proving nothing. `.claude/tools/shoot.mjs --touch`
   sets `isMobile`/`hasTouch`; that gap is why #1466 survived earlier passes.
 - **No horizontal overflow at 320px** (the hard floor).
+- **A short viewport is its own tier (viewport audit round 2, 2026-12-16).** A
+  phone on its side (844x390, 932x430, 667x375) has the width of a tablet and
+  less height than any phone. A rule that caps a size reads `(height <=
+480px)`; a rule that changes layout also needs `(orientation: landscape)`,
+  because a portrait phone or a tablet with its keyboard open is just as short
+  (app-shell.md § Short viewports). Range syntax only, so no fractional
+  height falls between two rules. Three things follow:
+  - **Every overlay's height comes from a token.** A dialog caps at
+    `var(--overlay-room)` and a sheet at `var(--sheet-room)` (tokens.css); the
+    short block widens both and shrinks the backdrop's pads. No overlay body
+    or field holds a fixed tall `min-height`: one a tall screen wants sits in
+    `@media (height > 480px)` or is capped (`min(300px, 40dvh)`). The
+    header and footer stay; the body scrolls. See overlays.md.
+  - **The page chrome compacts, and nothing is hidden.** See app-shell.md
+    § Short viewports.
+  - **Test at 844x390 and 667x375 as well as the width tiers.** Guard:
+    `styles/short-viewport.test.ts`.
 - **Large text reflows (WCAG 1.4.4 / 1.4.10, E1164, 2026-12-15).** At 320px
   with the browser's text at 200%, and at 1280px zoomed to 400%, the shell and
   every route stay in one column with no sideways scroll and no text cut or
@@ -2872,6 +2889,27 @@ gated, so the test is what holds the line — mirror of `radius-tokens.test.ts`)
   for a control whose ring would clip a flush neighbor, stated in a comment
   at the declaration.
 
+- **A ring inside a scroll strip is drawn inset (2026-12-16).** A strip with
+  `overflow-x: auto` clips its children's box on both axes, so a 2px-offset
+  ring loses its top and bottom (hub tabs, the deck's stat strip, the role
+  bar). Inside a strip the ring takes `outline-offset: -2px` (`-3px` where
+  the active tab overlaps the strip's border): one rule per strip,
+  `.<strip> :is(a, button, input, [tabindex]):focus-visible`. A strip that
+  cannot take it (a table, a textarea) is listed with its reason. An inset
+  ring lands on the item's own fill, so **a filled item (a pressed chip, the
+  active binder tab) rings in its ink**, `outline-color: currentcolor`: the
+  ink was picked to read on that fill (on-accent, or `inkOn()` for a binder
+  color), where an accent ring on an accent fill measured 1:1. Each strip
+  says whether its items can be filled. Guard:
+  `styles/scroll-strip-rings.test.ts`.
+- **Text fields take the standard ring, and their border clears 3:1 (WCAG
+  1.4.11).** `forms-banners.css` gives every text field, select and textarea
+  `outline: 2px solid var(--accent); outline-offset: 2px` on `:focus-visible`;
+  a wrapper that frames its input (`SearchPill`, the set filter) draws the
+  ring on itself through `:has(> input:focus-visible)` and the bare input
+  opts out. A field's resting border is `--border-strong`, which every theme
+  holds at 3:1 or more against bg, surface and surface-raised. Guards:
+  `styles/field-focus-ring.test.ts`, `styles/themes-contrast.test.ts`.
 - **`outline: none` inside a `:focus-visible` block is invalid.** A block that
   sets `outline: none` and relies only on a border-color or background shift
   does not meet WCAG 2.4.11's visible-ring requirement. The `outline` property

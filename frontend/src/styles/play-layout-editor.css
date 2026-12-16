@@ -103,7 +103,7 @@
   width: min(420px, 100%);
   /* 92vh ignores the safe areas and the soft keyboard — the seat-name field
      in here opens one. Matches `.modal`'s own clamp. */
-  max-height: calc(var(--vh-safe) - 6rem - var(--keyboard-inset));
+  max-height: var(--overlay-room);
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: var(--space-4);

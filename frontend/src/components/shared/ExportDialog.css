@@ -6,7 +6,12 @@
 .export-dialog {
   max-width: 720px;
   width: 100%;
-  max-height: calc(var(--vh-safe) - 6rem);
+  max-height: var(--overlay-room);
+  /* The preview shrinks first; when the rest outgrows a short viewport (a
+     phone on its side) the dialog scrolls as a whole, so nothing paints past
+     its edge. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   padding: var(--space-5);

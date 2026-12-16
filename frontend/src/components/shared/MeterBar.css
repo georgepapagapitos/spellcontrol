@@ -51,15 +51,17 @@
 
 .meterbar-segments {
   display: flex;
+  /* A 2px surface gap between segments: the boundary cue that does not depend
+     on the two fills telling apart. Neighbors can sit close in luminance (the
+     collection's idle/in-deck bar pairs --accent with --border-strong, 1.5:1
+     in rakdos and dimir); --surface clears 3:1 against both in every theme
+     (themes-contrast.test.ts), so the gap reads on either side. */
+  gap: var(--space-0-5);
+  background: var(--surface);
 }
 
 .meterbar-seg {
   height: 100%;
-}
-
-/* Inset hairline between segments — a non-color boundary cue (colorblind-safe). */
-.meterbar-seg + .meterbar-seg {
-  box-shadow: inset 1px 0 0 var(--surface);
 }
 
 /* The one mount animation: the fill grows out from the left edge. */

@@ -73,7 +73,7 @@ describe('a binder group row pins under the column header', () => {
     const underTabs = rule(
       /\.app-main:has\(\.collection-hub-tabs\) \.collection-table\.is-framed \.binder-table-section/
     );
-    expect(underTabs).toMatch(/top:\s*calc\([^)]*--hub-tabs-sticky-h/);
+    expect(underTabs).toMatch(/top:\s*calc\([^)]*--hub-tabs-pin/);
     expect(underTabs).toMatch(/--ct-head-h/);
   });
 

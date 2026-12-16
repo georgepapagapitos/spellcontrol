@@ -100,8 +100,15 @@
   border-radius: var(--radius);
 }
 
-.idea-field:focus-within {
-  border-color: var(--accent);
+/* The field draws the frame, so it takes the ring; the pill inside gives up
+   its own (STYLE_GUIDE § Accessibility: a framed field rings its frame). */
+.idea-field:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.idea-field .search-pill:has(> input:focus-visible) {
+  outline: none;
 }
 
 .idea-field .search-pill {

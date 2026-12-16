@@ -411,7 +411,7 @@
      the status bar even when fully expanded; pad the bottom so its inner
      content sits above the home gesture. Both are no-ops on web. Subtract
      the keyboard inset so the sheet shrinks rather than slide behind it. */
-  max-height: calc(var(--vh-safe) * 0.85 - var(--keyboard-inset));
+  max-height: var(--sheet-room);
   /* A sheet whose header, footer and a body that cannot shrink (an empty
      state, a short list) outgrow a short window scrolls as a whole rather than
      pushing its footer's buttons off the screen (a 568 x 320 landscape phone,
@@ -1764,7 +1764,11 @@
   grid-column: 1 / -1;
 }
 
-.inline-card-search-qty-input {
+/* Compound on purpose: the shared stepper input (.card-edit-qty-input, in
+   card-edit-dialog.css) stretches with flex: 1 and loads in a lazy chunk,
+   after this sheet. At equal specificity load order decided the width and
+   the input stretched to 246px; the compound wins in any order. */
+.card-edit-qty-input.inline-card-search-qty-input {
   flex: 0 0 auto;
   width: 2.9rem;
 }

@@ -128,6 +128,16 @@ const NO_VISIBLE_OUTLINE_ALLOWLIST = new Set<string>([
   // real ring is a double box-shadow instead: `0 0 0 2px var(--accent), 0 0 0
   // 4px var(--surface)` (deck-builder-commander.css) — a genuine 2px ring,
   // just drawn via box-shadow rather than the outline property.
+  '.search-pill > input', // a field framed by a wrapper (SearchPill, the set
+  '.set-filter-pill > input', // filter): the ring is on the wrapper through
+  // `:has(> input:focus-visible)` (search-controls.css, collection.css), so
+  // the bare input inside it opts out of the shared field ring.
+  '.color-picker-hex-row > .color-picker-hex-input', // same: the hex row is the
+  '.idea-field .search-pill:has(> input', // frame, and so is the idea field around its pill
+  // (binder-rules-editor.css, IdeaSearchBox.css; field-focus-ring.test.ts).
+  '.decks-index-card-link', // index tiles: the ring is on the whole tile
+  '.binders-index-card-link', // through `:has(> link:focus-visible)`
+  // (base-layout.css § Index tiles); the link covers only the art and name.
   '.board-hub-ring-pointer-opened .board-hub-key', // F12a (BoardHubMenu.tsx):
   // the hub ring's first key still gets real DOM focus on a POINTER-
   // triggered open (needed so arrow-key roaming has somewhere to start), but
