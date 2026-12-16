@@ -110,8 +110,10 @@ describe('SeparatedList.css', () => {
     join(dirname(fileURLToPath(import.meta.url)), 'SeparatedList.css'),
     'utf8'
   ).replace(/\/\*[\s\S]*?\*\//g, '');
+  // The declarations of the block whose selector is exactly `sel`: a plain
+  // string comparison, so no selector is ever turned into a pattern.
   const rule = (sel: string) =>
-    css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.:]/g, '\\$&')}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
+    [...css.matchAll(/([^{}]*)\{([^{}]*)\}/g)].find((m) => m[1].trim() === sel)?.[2] ?? '';
 
   // A fact or label that fits moves whole (an inline-block breaks only
   // around itself); one wider than the line is capped at it and wraps inside,
