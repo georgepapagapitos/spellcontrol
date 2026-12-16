@@ -3,7 +3,7 @@
 // one column per group, the grid's own tile overlapped so only each name
 // strip shows. See style-guide/decks.md § Deck list on a wide screen.
 import 'fake-indexeddb/auto';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import { render, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ScryfallCard } from '@/deck-builder/types';
@@ -53,11 +53,11 @@ function setWide() {
     }) as unknown as MediaQueryList) as typeof window.matchMedia;
 }
 
-function renderDeck() {
+function renderDeck(cards: DeckDisplayCard[] = DECK) {
   setWide();
   return render(
     <MemoryRouter>
-      <DeckDisplay title="Test deck" commander={null} format="commander" cards={DECK} />
+      <DeckDisplay title="Test deck" commander={null} format="commander" cards={cards} />
     </MemoryRouter>
   );
 }
@@ -204,37 +204,95 @@ describe('deck Stacks view', () => {
     });
 
     describe('scrolls the opened card into view', () => {
-      // Which stacked cells were scrolled, and how. The carousel scrolls its
-      // own slides, so only calls on a stack cell count.
+      // Three creatures so a card can sit between an open card and the last.
+      const THREE: DeckDisplayCard[] = [
+        { slotId: 's1', card: card('Goblin Lackey', 'Creature — Goblin') },
+        { slotId: 's4', card: card('Goblin Matron', 'Creature — Goblin') },
+        { slotId: 's2', card: card('Skirk Prospector', 'Creature — Goblin') },
+      ];
+      // A fake layout. happy-dom lays nothing out, so each card's box comes
+      // from `boxes` (by name), and the page scroller records its scrolls.
+      let boxes: Record<string, { top: number; bottom: number }>;
+      let running: Animation[];
+      let scrollBy: ReturnType<typeof vi.fn>;
+      let scrollIntoView: MockInstance;
+      beforeEach(() => {
+        boxes = {};
+        running = [];
+        scrollBy = vi.fn();
+        const root = document.scrollingElement as HTMLElement;
+        root.scrollBy = scrollBy as unknown as typeof root.scrollBy;
+        root.getAnimations = () => running;
+        scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
+        vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+          this: Element
+        ) {
+          const name = this.querySelector?.('[data-peek-name]')?.getAttribute('data-peek-name');
+          const b = (name && boxes[name]) || { top: 0, bottom: 0 };
+          return { ...b, left: 0, right: 0, width: 0, height: b.bottom - b.top } as DOMRect;
+        });
+      });
       afterEach(() => vi.restoreAllMocks());
-      const scrolled = () => {
-        const spy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
-        return () =>
-          spy.mock.contexts
-            .map((el, n) => ({ el: el as Element, arg: spy.mock.calls[n][0] }))
-            .filter(({ el }) => el.matches('.deck-card-stack .deck-card-grid-cell'))
-            .map(({ el, arg }) => ({
-              name: el.querySelector('[data-peek-name]')?.getAttribute('data-peek-name'),
-              block: (arg as ScrollIntoViewOptions).block,
-            }));
-      };
+      const cell = (container: HTMLElement, name: string) =>
+        tile(container, name).parentElement as HTMLElement;
+      const flush = () => new Promise((r) => setTimeout(r, 0));
 
-      it('by the least distance, never centered', () => {
-        const calls = scrolled();
-        const { container } = renderDeck();
+      it('measures where the card comes to rest, not where it was tapped', async () => {
+        // The reported case (2026-12-16): Lackey is open, so Matron rides
+        // its tail a whole card down the screen. Tapped there, Matron slides
+        // up as Lackey closes and ends up whole on screen. Scrolling by the
+        // box it had at the tap sent the page a card too far.
+        const { container } = renderDeck(THREE);
         tap(tile(container, 'Goblin Lackey'));
-        expect(calls()).toEqual([{ name: 'Goblin Lackey', block: 'nearest' }]);
+        await flush();
+        scrollBy.mockClear();
+        let settle!: () => void;
+        const finished = new Promise<void>((r) => (settle = r));
+        boxes = {
+          'Goblin Lackey': { top: 100, bottom: 580 },
+          'Goblin Matron': { top: 600, bottom: 1080 },
+        };
+        running = [
+          { effect: { target: cell(container, 'Goblin Matron') }, playState: 'running', finished },
+        ] as unknown as Animation[];
+        tap(tile(container, 'Goblin Matron'));
+        expect(open(container)).toEqual(['Goblin Matron']);
+        await flush();
+        expect(scrollBy).not.toHaveBeenCalled();
+        // At rest: one name strip below Lackey, whole within the 768px window.
+        boxes['Goblin Matron'] = { top: 153, bottom: 633 };
+        running = [];
+        settle();
+        await flush();
+        expect(scrollBy).not.toHaveBeenCalled();
+        expect(scrollIntoView).not.toHaveBeenCalled();
       });
 
-      it('only on the tap that opens it', () => {
-        const calls = scrolled();
-        const { container } = renderDeck();
+      it('moves a card opened low on the screen up by the least that shows it whole', async () => {
+        const { container } = renderDeck(THREE);
+        boxes = {
+          'Goblin Lackey': { top: 690, bottom: 1170 },
+          'Goblin Matron': { top: 743, bottom: 1223 },
+        };
+        tap(tile(container, 'Goblin Matron'));
+        await flush();
+        // The window is 768px with no chrome: Matron's top lands with
+        // Lackey's 53px strip still showing above it.
+        expect(scrollBy).toHaveBeenCalledTimes(1);
+        expect(scrollBy.mock.calls[0][0]).toMatchObject({ top: 743 - 53 });
+        expect(scrollIntoView).not.toHaveBeenCalled();
+      });
+
+      it('only on the tap that opens it', async () => {
+        const { container } = renderDeck(THREE);
+        boxes = { 'Skirk Prospector': { top: 900, bottom: 1380 } };
         // Last card: straight to the carousel, nothing opened, nothing scrolled.
         tap(tile(container, 'Skirk Prospector'));
         // The mouse opens by hover; a click never moves the page.
         fireEvent.pointerDown(tile(container, 'Goblin Lackey'), { pointerType: 'mouse' });
         fireEvent.click(tile(container, 'Goblin Lackey'), { detail: 1 });
-        expect(calls()).toEqual([]);
+        await flush();
+        expect(scrollBy).not.toHaveBeenCalled();
       });
     });
 

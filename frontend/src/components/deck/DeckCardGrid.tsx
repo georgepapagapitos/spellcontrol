@@ -16,7 +16,6 @@ import { ChevronDown, Handshake, MoreVertical, Tag as TagIcon } from 'lucide-rea
 import { getRoleBadge, type RoleKey } from '@/lib/deck-analysis/role-badges';
 import { stackWidth, zoomBucket, zoomCols, zoomMinCol, zoomTier } from '@/lib/util/grid-zoom';
 import { useElementWidth } from '@/lib/util/use-element-width';
-import { prefersReducedMotion } from '@/lib/util/use-list-flip';
 import type { LegalityIssue } from '@/lib/deck/deck-validation';
 import { countedRoleOf } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
 import { MeterBar } from '../shared/MeterBar';
@@ -38,6 +37,7 @@ import { FoilShimmer } from '../shared/FoilShimmer';
 import { PartnerHeaderButton, LegalityBadge, RoleBadge } from './deck-display-icons';
 import { IconButton } from '@/components/shared/Button';
 import { EmptyState } from '@/components/shared/EmptyState';
+import { revealStackCard } from './reveal-stack-card';
 import { ArtBadge } from '@/components/shared/ArtBadge';
 import { SectionHeader } from '@/components/shared/SectionHeader';
 import '@/styles/deck-builder-deck-extras.css';
@@ -203,6 +203,14 @@ export function DeckCardGrid({
     };
     document.addEventListener('click', close);
     return () => document.removeEventListener('click', close);
+  }, [openCell]);
+  // The cell a tap just opened, revealed once it has re-rendered open. Measured
+  // at the tap it is still where the previous open card's tail had pushed it.
+  const revealCell = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const el = revealCell.current;
+    revealCell.current = null;
+    return el ? revealStackCard(el) : undefined;
   }, [openCell]);
   const { phone, stackW, columns } = stackLayout(
     typeof window === 'undefined' ? containerWidth : window.innerWidth,
@@ -420,16 +428,10 @@ export function DeckCardGrid({
                       // The last card of a stack already shows whole: straight
                       // to the carousel.
                       if (stacks && tap && openCell !== cellKey && i < g.rows.length - 1) {
-                        setOpenCell(cellKey);
                         // A strip low on the screen opens most of its card below
-                        // the fold. Scroll just enough to show it whole, never to
-                        // center it: a card that already fits stays under the
-                        // finger. The cell is a full card tall at rest (the tail
-                        // only overlaps it), so its box is already the open card.
-                        e.currentTarget.parentElement?.scrollIntoView({
-                          block: 'nearest',
-                          behavior: prefersReducedMotion() ? 'auto' : 'smooth',
-                        });
+                        // the fold: show it whole once the stack settles.
+                        revealCell.current = e.currentTarget.parentElement;
+                        setOpenCell(cellKey);
                         return;
                       }
                       onRowClick(row.name, peekSlotOf(row));
