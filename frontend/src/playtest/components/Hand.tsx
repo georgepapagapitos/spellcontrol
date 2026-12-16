@@ -3,7 +3,7 @@ import { useDndMonitor, useDroppable, type DragMoveEvent } from '@dnd-kit/core';
 import type { PlaytestCard } from '@/lib/playtest';
 import { ManaCost } from '@/components/shared/ManaCost';
 import {
-  costsFit,
+  costFits,
   fanCardWidth,
   fanGapShift,
   fanInsertIndex,
@@ -147,7 +147,6 @@ export function Hand({ cards, fan = false, onCardMenu, onCardPreview, revealedId
   const handW = fanCardWidth(cards.length, cardW, containerW, piles);
   const overlap = fanOverlap(cards.length, cardW, containerW, handW, piles);
   const step = handW * (1 - overlap);
-  const fullCosts = costsFit(cards, step);
 
   const track = (e: DragMoveEvent) => {
     const rest = restRef.current;
@@ -297,14 +296,17 @@ export function Hand({ cards, fan = false, onCardMenu, onCardPreview, revealedId
                 {revealedBadge(c)}
                 {/* A land has no cost worth reading and a token has no mana
                     value at all, so neither gets a badge. */}
-                {c.manaValue !== undefined && !isPlaytestLand(c.typeLine) && (
-                  <span
-                    className={`playtest-hand__mv${c.manaCost && fullCosts ? '' : ' playtest-hand__mv--plain'}`}
-                    aria-hidden
-                  >
-                    {c.manaCost && fullCosts ? <ManaCost cost={c.manaCost} /> : c.manaValue}
-                  </span>
-                )}
+                {c.manaValue !== undefined &&
+                  !isPlaytestLand(c.typeLine) &&
+                  (c.manaCost && costFits(c.manaCost, step, i === cards.length - 1) ? (
+                    <span className="playtest-hand__mv" aria-hidden>
+                      <ManaCost cost={c.manaCost} />
+                    </span>
+                  ) : (
+                    <span className="playtest-hand__mv playtest-hand__mv--plain" aria-hidden>
+                      {c.manaValue}
+                    </span>
+                  ))}
               </div>
             </div>
           ) : (

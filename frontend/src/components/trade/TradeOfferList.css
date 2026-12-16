@@ -18,9 +18,12 @@
 
 /* An offer reads at a reading width, left-aligned (STYLE_GUIDE § Width caps):
    across the 1400px frame each side was 600px wide and "Demonic Tutor" sat
-   470px from its price. The compact rows (friend hub) keep their width. */
+   470px from its price. The compact rows (friend hub) keep their width. The
+   cap is wide enough that both sides clear the 24rem art step below (the
+   right side also carries the rule's padding and border), so the two
+   columns' art is the same size: layout-width-caps.test.ts does the sum. */
 .trade-offer-card:not(.is-compact) {
-  max-width: 52rem;
+  max-width: 55rem;
 }
 
 .trade-offer-head {

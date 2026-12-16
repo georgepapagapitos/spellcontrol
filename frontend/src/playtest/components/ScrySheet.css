@@ -6,6 +6,12 @@
 /* Desktop: the shell's 480px default splits into ~220px Top/Bottom drop
    columns — give the two-column reorder room (dense-dialog ruling,
    STYLE_GUIDE § Overlays). */
+/* A tablet gets this sheet at its desktop width, not the shell's 40rem
+   tablet cap (never narrower than on desktop). */
+.card-picker-sheet.playtest-scry-sheet {
+  --sheet-cap: 720px;
+}
+
 @media (min-width: 1024px) {
   .card-picker-sheet.playtest-scry-sheet {
     width: min(720px, 92vw);

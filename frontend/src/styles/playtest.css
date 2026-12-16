@@ -1529,6 +1529,12 @@ button.playtest-card-pt__value--editable {
  *  global.css — this only styles the card-grid body and a wider desktop
  *  modal (the default 480px is too narrow for a grid). */
 
+/* A tablet gets this sheet at its desktop width, not the shell's 40rem
+   tablet cap (never narrower than on desktop). */
+.card-picker-sheet.playtest-zone-sheet {
+  --sheet-cap: 900px;
+}
+
 @media (min-width: 1024px) {
   .playtest-zone-sheet {
     width: min(900px, 92vw);

@@ -1,0 +1,49 @@
+/* The Add cards sheet's form below 1024px. Its desktop panel and shared
+   chrome stay in styles/binder-card-management.css; this part is only ever
+   rendered by AddCardsSheet, so it loads with that component, off the boot
+   path. */
+
+/* Bottom sheet below 1024px (STYLE_GUIDE § Overlays: "on-demand panels ...
+   a bottom sheet on mobile, centered modal >=1024px"). The shared
+   `.modal-backdrop--sheet` primitive only sheets up to 600px, which is
+   right for a short picker but leaves the tablet-width Add-cards dialog as
+   a floating full-height card instead of a sheet — this scoped block
+   extends the exact same treatment (copied from modals-dialogs.css) up to
+   the tablet/desktop boundary for this dialog only. */
+@media (max-width: 1023px) {
+  .modal-backdrop.add-cards-backdrop {
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: stretch;
+    /* Dock above the keyboard, like <Sheet> and .modal-backdrop--sheet. */
+    padding: 0 0 var(--keyboard-inset);
+  }
+
+  .modal-backdrop.add-cards-backdrop > [role='dialog'] {
+    /* The shell's tablet cap (.card-picker-sheet): centered, not 768 wide. */
+    max-width: 40rem;
+    margin-inline: auto;
+    width: 100%;
+    /* A fixed height, not a content height: a search sheet that opened at
+       half height and grew as results arrived jumped under the thumb on every
+       keystroke. It opens at its full height and scrolls inside. */
+    height: calc(var(--vh-safe) - 3rem - var(--keyboard-inset));
+    max-height: calc(var(--vh-safe) - 3rem - var(--keyboard-inset));
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    /* Belt and braces alongside .add-cards-list-bar's own safe-bottom pad
+       (only present once the list has items): whatever tab is showing when
+       the sheet has none still clears the home indicator. */
+    padding-bottom: var(--safe-bottom);
+    animation: sheet-panel-in var(--motion-base) var(--ease-out-soft);
+  }
+
+  .modal-backdrop.add-cards-backdrop.is-closing > [role='dialog'] {
+    animation: modal-panel-out var(--motion-fast) var(--ease-out-soft) forwards;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-backdrop.add-cards-backdrop > [role='dialog'] {
+    animation: none;
+  }
+}

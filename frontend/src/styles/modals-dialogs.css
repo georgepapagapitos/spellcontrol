@@ -607,6 +607,9 @@
 /* ── Card edit dialog ──────────────────────────────────────────────────── */
 .card-edit-dialog {
   max-width: 780px;
+  /* The layout below keys off the dialog's own width, not the viewport:
+     two columns once the dialog has 38rem (250px preview, a readable list). */
+  container: card-edit / inline-size;
 }
 
 .card-edit-body {
@@ -1060,7 +1063,7 @@
 /* B3-01: 20px visible glyph, ghost the hit area to 44px (the shared
    `.touch-ghost`) rather than inflating the row. */
 
-@media (max-width: 640px) {
+@container card-edit (width < 38rem) {
   .card-edit-layout {
     grid-template-columns: 1fr;
   }
@@ -1078,7 +1081,7 @@
 
 /* Two columns: each column scrolls on its own and the body does not, so a
    wheel over the printings never lands on the wrong one of two scrollers. */
-@media (min-width: 641px) {
+@container card-edit (width >= 38rem) {
   .card-edit-body {
     display: flex;
     flex-direction: column;

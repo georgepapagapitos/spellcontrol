@@ -12,9 +12,12 @@ import { dirname, join } from 'node:path';
 //
 // On phones the four tabs share the width, icon over label. The strip used to
 // scroll, which left Scan cut off at 390px with nothing to say there was more.
-const css = readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), 'binder-card-management.css'),
-  'utf8'
+// The sheet form below 1024px moved off the boot path into the component's
+// own stylesheet; the chrome stays in the global sheet. Read both.
+const here = dirname(fileURLToPath(import.meta.url));
+const css = (
+  readFileSync(join(here, 'binder-card-management.css'), 'utf8') +
+  readFileSync(join(here, '..', 'components', 'import', 'AddCardsSheet.css'), 'utf8')
 ).replace(/\/\*[\s\S]*?\*\//g, '');
 
 function ruleBody(selector: string, source = css): string {

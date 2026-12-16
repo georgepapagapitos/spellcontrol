@@ -18,20 +18,32 @@ where every section lives.
   a **bottom sheet on mobile, centered modal ≥1024px**. Dismiss via backdrop
   tap, a close button, and `Esc`.
 - **A sheet on a tablet is capped at 40rem and centered (2026-12-15).** The
-  shell's base rule carries `max-width: 40rem; margin-inline: auto`, so from
-  600 to 1023px a sheet is a bottom sheet the width of a phone-and-a-half, not
-  a phone sheet stretched to 768 (Add to deck had its deck names at the left
-  and their chevrons 680px away). The desktop panel sets `max-width: none` and
-  keeps its per-sheet widths. The two Modal-based sheets that extend the sheet
-  treatment to 1023px (Add cards, the Upgrade plan) take the same cap. Two
-  sheets opt out with a two-class rule because the cards are the interface:
-  the playtest opening hand and the deck's Test hand keep a tablet's full
-  width. Guard: `styles/sheet-tablet-cap.test.ts`.
+  shell's base rule carries `max-width: var(--sheet-cap, 40rem);
+margin-inline: auto`, so from 600 to 1023px a sheet is a bottom sheet the
+  width of a phone-and-a-half, not a phone sheet stretched to 768 (Add to
+  deck had its deck names at the left and their chevrons 680px away). The
+  desktop panel sets `max-width: none` and keeps its per-sheet widths. The two
+  Modal-based sheets that extend the sheet treatment to 1023px (Add cards, the
+  Upgrade plan) take the same cap.
+  - **A sheet is never narrower on a tablet than on desktop.** A sheet whose
+    desktop width is over 40rem sets `--sheet-cap` to that width on
+    `.card-picker-sheet.<name>` (scry 720px, the horde sheets 48.75rem, the
+    zone viewer 900px, Card fit and the deck-size prompt 42rem). The opening
+    hand and the Test hand set it to `100%`: the cards are the interface. The
+    one exception is the deck editor's Add cards, a 900px search workspace on
+    desktop that stays at 40rem on a tablet because its rows read as a list.
+  - **A centered sheet drops the side safe-area inset its margin clears.** The
+    side padding is `max(0px, var(--safe-left) - <the centering margin>)`, so a
+    landscape phone's centered sheet keeps no notch padding and a full-width
+    one keeps all of it. The bottom inset always stays.
+    Guard: `styles/sheet-tablet-cap.test.ts`.
 - **A two-column dialog scrolls per column, a one-column one scrolls once.**
   The Edit card dialog's printings list scrolled inside a body that also
-  scrolled, so a wheel over the list moved whichever one it landed on. Above
-  640px each column owns its scroll and `.modal-body` does not scroll; at
-  640px and under the body is the one scroll and the list has no height cap.
+  scrolled, so a wheel over the list moved whichever one it landed on. Once
+  the dialog itself is 38rem wide (an `@container` query on the dialog, not
+  the viewport) each column owns its scroll and `.modal-body` does not
+  scroll; narrower, the body is the one scroll and the list has no height
+  cap.
 - **Build a sheet on `<Sheet>` (`components/overlays/Sheet.tsx`), never by
   typing the `.card-picker-*` markup out.** It owns the portal, scrim, drag
   handle, focus trap, Escape and Back, the exit animation and the header. Its
@@ -1227,12 +1239,14 @@ sheet is unchanged — a phone has no room for the fan.
   `backfillManaCost` (session-snapshot.ts) fills `PlaytestCard.manaCost` by
   name from the deck on hydrate; a saved session from before the badge shipped
   is not a different experience.
-- **A fan too tight for its costs shows mana values (2026-12-15).** On a phone
-  each fanned card shows about 39px, and full cost coins ran into the next
-  card's ("8 R" and "2" read as one cost). When any card's cost would overrun
-  its slice (`costsFit` in `Hand.tsx`), the whole hand shows each card's mana
-  value as one coin; never a mix, which would read as two different things.
-  The desktop and tablet fans keep the full costs.
+- **A card too tight for its cost shows its mana value (2026-12-15).** On a
+  phone each fanned card shows about 39px, and full cost coins ran into the
+  next card's ("8 R" and "2" read as one cost). A card whose cost would
+  overrun its slice (`costFits` in `fan-layout.ts`, a split card's " // "
+  counted as a coin) shows its mana value as one plain coin; a card whose own
+  cost fits keeps its pips. On a phone most multi-coin costs fall back; on a
+  desktop fan only a long cost (five colors, a big split card) does, and the
+  last card, which shows whole, always keeps its cost.
 - **On an upright phone the banners stand below the corner stacks.** A hint
   or a pending prompt spans the width there, and at the top it sat under the
   life panel and the menu stack with only its dismiss X showing. The

@@ -21,6 +21,7 @@ import { userMessage } from '@/lib/util/user-error';
 import { Button, IconButton } from '@/components/shared/Button';
 import type { ScryfallCard } from '@/deck-builder/types';
 import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
+import './AddCardsSheet.css';
 
 /** Density tier boundary (STYLE_GUIDE § Layout system): desktop >=1024px gets
  *  the two-pane Search workbench; phone/tablet keep the single-column sheet. */

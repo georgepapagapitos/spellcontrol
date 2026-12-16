@@ -94,7 +94,7 @@
    fit, so this just hands it the room. Below 1024px it keeps the full width
    of a tablet, past the shell's 40rem sheet cap, for the same reason. */
 .card-picker-sheet.deck-test-hand-sheet {
-  max-width: none;
+  --sheet-cap: 100%;
 }
 
 @media (min-width: 1024px) {

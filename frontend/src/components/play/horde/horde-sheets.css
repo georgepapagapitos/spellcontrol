@@ -9,6 +9,12 @@
 /* Desktop: wide enough to read ~5 cards in one row without scrolling for a
    normal wave (the prototype measured ~780px) — the 480px phone default
    crushed the row to a single narrow column. */
+/* A tablet gets this sheet at its desktop width, not the shell's 40rem
+   tablet cap (never narrower than on desktop). */
+.card-picker-sheet.horde-reveal-sheet {
+  --sheet-cap: 48.75rem;
+}
+
 @media (min-width: 1024px) {
   .card-picker-sheet.horde-reveal-sheet {
     width: min(48.75rem, calc(100vw - 4rem));

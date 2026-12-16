@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { cssRules, decl, rulesFor } from '@/test/css-rules';
 
 /**
@@ -36,8 +37,15 @@ describe('width caps on read-narrow pages', () => {
     const rules = cssRules(join(src, 'styles', 'play-history-inline.css'));
     const [rule] = rulesFor(rules, '.play-history-players', noQuery);
     const cols = decl(rule.body, 'grid-template-columns') ?? '';
-    // auto-fit + 1fr stretched two players to half the row each.
-    expect(cols).toMatch(/^repeat\(auto-fill, minmax\(\S+, [\d.]+rem\)\)$/);
+    // auto-fill keeps the empty tracks, so two players sit at the left of a
+    // wide card; auto-fit + 1fr stretched them to half the row each.
+    const m = /^repeat\(auto-fill, minmax\((\d+)px, 1fr\)\)$/.exec(cols);
+    expect(m).not.toBeNull();
+    // Two columns wherever two 180px columns fit (372px of game card, a
+    // 430px phone), as on main: a 16rem ceiling on the track had pushed that
+    // to 524px and stacked every phone's two-player game.
+    const gap = 12; // --space-3, the column gap
+    expect(2 * Number(m![1]) + gap).toBe(372);
   });
 
   it('a four-player pod sits four across or two by two, never three and one', () => {
@@ -49,7 +57,44 @@ describe('width caps on read-narrow pages', () => {
       (r) => /^repeat\((\d+),/.exec(decl(r.body, 'grid-template-columns') ?? '')?.[1]
     );
     expect(counts.sort()).toEqual(['2', '4']);
+    // The two-by-two band starts where two columns fit and ends where four do.
+    const twoByTwo = pod.find((r) =>
+      decl(r.body, 'grid-template-columns')?.startsWith('repeat(2,')
+    );
+    expect(twoByTwo!.at.join(' ')).toContain('372px <= width < 756px');
     const item = rulesFor(rules, '.play-history-item', noQuery)[0];
     expect(decl(item.body, 'container')).toBe('play-history-item / inline-size');
+  });
+
+  it('both sides of a capped trade offer clear the art step, so their art matches', () => {
+    const tokens = readFileSync(join(src, 'styles', 'tokens.css'), 'utf8');
+    const space = (n: number) =>
+      16 * Number(new RegExp(`--space-${n}:\\s*([\\d.]+)rem`).exec(tokens)![1]);
+    const rules = cssRules(join(src, 'components', 'trade', 'TradeOfferList.css'));
+    const cap =
+      16 *
+      rem(
+        decl(rulesFor(rules, '.trade-offer-card:not(.is-compact)', noQuery)[0].body, 'max-width')
+      );
+    const card = rulesFor(rules, '.trade-offer-card', noQuery)[0];
+    expect(decl(card.body, 'padding')).toBe('var(--space-3)');
+    // Side by side: the sides' gap and the right side's rule (padding + 1px).
+    const wide = (at: string[]) => at.some((q) => q.includes('trade-offer (min-width: 36rem)'));
+    expect(decl(rulesFor(rules, '.trade-offer-sides', wide)[0].body, 'gap')).toBe('var(--space-5)');
+    const rule = rulesFor(
+      rules,
+      '.trade-offer-card:not(.is-compact) .trade-offer-side + .trade-offer-side',
+      wide
+    )[0];
+    expect(decl(rule.body, 'padding-left')).toBe('var(--space-5)');
+    const track = (cap - 2 * space(3) - space(5)) / 2;
+    const rightSide = track - space(5) - 1;
+    const step = rules.find(
+      (r) =>
+        r.selectors.includes('.trade-offer-side-cards') &&
+        r.at.some((q) => q.startsWith('@container trade-side'))
+    )!;
+    const threshold = 16 * Number(/min-width:\s*([\d.]+)rem/.exec(step.at.join(' '))![1]);
+    expect(rightSide).toBeGreaterThanOrEqual(threshold);
   });
 });
