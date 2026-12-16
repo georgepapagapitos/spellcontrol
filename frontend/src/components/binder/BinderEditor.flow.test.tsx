@@ -213,7 +213,7 @@ describe('Order and Pages are collapsed rows that state their value', () => {
 
     const pages = screen.getByRole('button', { name: /Pages/ });
     expect(pages.getAttribute('aria-expanded')).toBe('false');
-    expect(pages.textContent).toMatch(
+    expect(pages.textContent?.replace(/\u00A0/g, ' ')).toMatch(
       /Holds 480 cards \(20 sheets\) · 12-pocket · both sides · New page per section/
     );
 

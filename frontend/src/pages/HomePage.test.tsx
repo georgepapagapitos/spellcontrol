@@ -507,7 +507,9 @@ describe('HomePage', () => {
       });
       const { container } = renderPage();
       const line = container.querySelector('.home-hero-scale');
-      expect(line?.textContent).toBe('13,842 cards · 1,204 decks · 2 binders');
+      expect(line?.textContent?.replace(/\u00A0/g, ' ')).toBe(
+        '13,842 cards · 1,204 decks · 2 binders'
+      );
       expect(screen.getByRole('link', { name: '13,842 cards' }).getAttribute('href')).toBe(
         '/collection'
       );
