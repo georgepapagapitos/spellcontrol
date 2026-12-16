@@ -232,36 +232,42 @@ export function SearchPage() {
           ) : (
             term && <SearchRulesHit hit={termHit(term)} />
           )}
-          <div className="search-page-toolbar">
-            <ViewModeToggle<InlineCardSearchView>
-              ariaLabel="Result layout"
-              value={view}
-              onChange={setView}
-              options={[
-                {
-                  value: 'grid',
-                  label: 'Grid view',
-                  icon: <LayoutGrid width={14} height={14} strokeWidth={1.8} aria-hidden />,
-                },
-                {
-                  value: 'list',
-                  label: 'List view (with thumbnails)',
-                  icon: <List width={14} height={14} strokeWidth={1.8} aria-hidden />,
-                },
-                {
-                  value: 'compact',
-                  label: 'Compact list (text only)',
-                  icon: <AlignJustify width={14} height={14} strokeWidth={1.8} aria-hidden />,
-                },
-              ]}
-            />
-          </div>
           <InlineCardSearch
             ref={resultsRef}
             query={query}
             view={view}
             paged
             onActiveChange={onActiveChange}
+            onClearQuery={() => {
+              commitQuery('');
+              inputRef.current?.focus();
+            }}
+            toolbar={
+              <div className="search-page-toolbar">
+                <ViewModeToggle<InlineCardSearchView>
+                  ariaLabel="Result layout"
+                  value={view}
+                  onChange={setView}
+                  options={[
+                    {
+                      value: 'grid',
+                      label: 'Grid view',
+                      icon: <LayoutGrid width={14} height={14} strokeWidth={1.8} aria-hidden />,
+                    },
+                    {
+                      value: 'list',
+                      label: 'List view (with thumbnails)',
+                      icon: <List width={14} height={14} strokeWidth={1.8} aria-hidden />,
+                    },
+                    {
+                      value: 'compact',
+                      label: 'Compact list (text only)',
+                      icon: <AlignJustify width={14} height={14} strokeWidth={1.8} aria-hidden />,
+                    },
+                  ]}
+                />
+              </div>
+            }
           />
         </>
       ) : (

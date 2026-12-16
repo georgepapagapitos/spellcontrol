@@ -164,7 +164,7 @@ describe('ProxySheetPage', () => {
   it('says when the deck does not exist', () => {
     seed(null);
     mount();
-    expect(screen.getByRole('heading', { name: 'That deck no longer exists.' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Deck not found' })).toBeTruthy();
   });
 
   it('holds a skeleton while the collection is still loading', () => {

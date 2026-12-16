@@ -1,5 +1,4 @@
-import { EmptyState } from '@/components/shared/EmptyState';
-import { Button } from '@/components/shared/Button';
+import { NotFoundState } from '@/components/shared/NotFoundState';
 
 /** An unmatched in-Layout route (typo, stale link, dead deep link) used to
  *  silently redirect to Home/Collection with zero feedback. Render an actual
@@ -9,15 +8,10 @@ import { Button } from '@/components/shared/Button';
 export function NotFoundPage({ homePath }: { homePath: string }) {
   const homeLabel = homePath === '/home' ? 'Home' : 'Collection';
   return (
-    <EmptyState
-      taglineAs="h1"
-      tagline="Page not found"
+    <NotFoundState
+      title="Page not found"
       hint="That link is broken or the page has moved."
-      actions={
-        <Button variant="primary" to={homePath}>
-          Go to {homeLabel}
-        </Button>
-      }
+      action={{ label: `Go to ${homeLabel}`, to: homePath }}
     />
   );
 }

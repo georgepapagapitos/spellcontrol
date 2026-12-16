@@ -23,6 +23,7 @@ import { userMessage } from '@/lib/util/user-error';
 import { Button } from '@/components/shared/Button';
 import { Count } from '@/components/shared/Count';
 import { SectionHeader } from '@/components/shared/SectionHeader';
+import { LoadError } from '@/components/shared/LoadError';
 /**
  * `/trades` — every offer the viewer is party to, both directions, one place.
  *
@@ -231,14 +232,7 @@ function TradesPageBody() {
       ]}
       intro="Every offer you're part of, either way. Accepting settles both collections."
     >
-      {loadError && (
-        <div className="friends-error" role="alert">
-          <span>{loadError}</span>
-          <Button onClick={refresh} className="friends-error-retry">
-            Retry
-          </Button>
-        </div>
-      )}
+      {loadError && <LoadError message={loadError} onRetry={refresh} />}
 
       {loading && <TradesSkeleton />}
 

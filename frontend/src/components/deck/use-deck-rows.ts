@@ -166,18 +166,21 @@ export function useDeckRows({
   // The sideboard and Considering (E122) are each ONE section, whatever the
   // mainboard's lens: a pile of a handful of cards split by type would put a
   // header over every second card. `empty` is set only when the pile really
-  // is empty; a search that filters it to nothing hides it like any other
-  // section, instead of claiming there are no cards.
+  // is empty and nothing is filtered: under a search, an empty pile's "yet"
+  // line describes the zone, not the search, so the section hides like any
+  // other and the deck's one no-match line speaks for every zone (E1164,
+  // P3-9).
+  const filtering = search.trim().length > 0;
   const sideboardGroups = useMemo<TypedGroup[]>(
     () => [
       {
         title: 'Sideboard',
         icon: 'sideboard',
         rows: rowsFor(sideboard),
-        empty: sideboard.length === 0 ? 'No sideboard cards yet' : undefined,
+        empty: sideboard.length === 0 && !filtering ? 'No sideboard cards yet' : undefined,
       },
     ],
-    [sideboard, rowsFor]
+    [sideboard, rowsFor, filtering]
   );
   const consideringGroups = useMemo<TypedGroup[]>(
     () => [
@@ -186,12 +189,12 @@ export function useDeckRows({
         icon: 'considering',
         rows: rowsFor(considering),
         empty:
-          considering.length === 0
+          considering.length === 0 && !filtering
             ? "Nothing parked here yet. Move a card here when you're unsure about it."
             : undefined,
       },
     ],
-    [considering, rowsFor]
+    [considering, rowsFor, filtering]
   );
   // In the box shows only once it holds a card. Unlike the two piles above it
   // is not a place a card moves to from the deck, so an empty one would be a
@@ -219,14 +222,14 @@ export function useDeckRows({
     [extrasGroups, search, sort, sortDir]
   );
 
-  // No card in the deck (any zone) matches the current query — the cue to
-  // surface the "search Scryfall to add it" trigger.
-  const noDeckMatches = [
-    visibleGroups,
-    visibleSideboardGroups,
-    visibleConsideringGroups,
-    visibleExtrasGroups,
-  ].every((groups) => !groups.some((g) => g.rows.length > 0));
+  // No card in the deck (any zone) matches the current query: the cue for the
+  // deck's one no-match line (with Clear filters) and the "search Scryfall to
+  // add it" trigger.
+  const noDeckMatches =
+    filtering &&
+    [visibleGroups, visibleSideboardGroups, visibleConsideringGroups, visibleExtrasGroups].every(
+      (groups) => !groups.some((g) => g.rows.length > 0)
+    );
 
   return {
     crossDeck,

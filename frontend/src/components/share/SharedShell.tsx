@@ -2,7 +2,8 @@ import '@/styles/shared.css';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useDocumentTitle } from '@/lib/util/use-document-title';
-import { Button } from '@/components/shared/Button';
+import { LoadError } from '@/components/shared/LoadError';
+import { NotFoundState } from '@/components/shared/NotFoundState';
 
 interface Props {
   children: ReactNode;
@@ -58,7 +59,7 @@ interface LoadingViewProps {
 
 /** Shared pending state for any `SharedShell`-wrapped public page: the app's
  *  page spinner plus a visible, `aria-busy` label — never a bare "Loading…"
- *  with no motion. Same reuse rationale as `NotFoundView` below. */
+ *  with no motion. Shared by every public page, like `NotFoundView` below. */
 export function LoadingView({ label = 'Loading…' }: LoadingViewProps) {
   return (
     <div className="shared-view shared-view--loading" aria-busy="true">
@@ -74,57 +75,50 @@ interface NotFoundViewProps {
 }
 
 /**
- * Shared "nothing here" dead-end-avoider for any `SharedShell`-wrapped public
- * page — originally `/s/:token`-only, now also used by `/u/:username`
- * (w1-public-profile-page). Defaults preserve `/s/:token`'s original copy
- * byte-for-byte; callers with a different subject (a hidden/unknown profile,
- * a deck) pass their own `title`/`message`.
+ * Shared "nothing here" dead end for the public pages (/s/:token, /d/:slug,
+ * /u/:username, /b/ and /l/, the game-night links). It is the app's one
+ * not-found state, `NotFoundState`, in the public page's column: heading, one
+ * sentence, one way back. Defaults preserve `/s/:token`'s original copy;
+ * callers with a different subject pass their own `title`/`message`. The tab
+ * says what the page says (E344), so a bookmark of a dead link keeps naming it.
  */
 export function NotFoundView({
   title = 'Link not found',
   message = 'This share link is invalid or has been revoked.',
 }: NotFoundViewProps) {
-  // The tab says what the page says. A public link is often a stranger's first
-  // contact and the shell they were served carries the homepage title, so
-  // without this the tab (and any bookmark) claims a deck they cannot see is
-  // "SpellControl — Organize MTG binders…" (E344). Set here rather than at each
-  // caller so every dead end gets it, including the ones added later.
-  useDocumentTitle(title);
   return (
-    <div className="shared-view shared-view--missing">
-      <h1>{title}</h1>
-      <p>{message}</p>
-      <Button variant="primary" to="/" className="shared-copy-btn">
-        Go to SpellControl
-      </Button>
+    <div className="shared-view">
+      <NotFoundState
+        title={title}
+        hint={message}
+        action={{ label: 'Go to SpellControl', to: '/' }}
+      />
     </div>
   );
 }
 
 interface ErrorViewProps {
+  /** The page's heading and the tab's title: what was being opened ("Shared
+   *  link", "Deck", "@name"). The failure itself is the strip's sentence. */
+  title: string;
   message: string;
   /** Required: a failed fetch on a public link is usually a dropped
    *  connection, and a stranger with no app to fall back on needs a way to
-   *  ask again that is not "go somewhere else". */
+   *  ask again that is not "go somewhere else". The caller swaps back to its
+   *  loading state while the retry runs. */
   onRetry: () => void;
 }
 
-/** Shared network/unexpected-error state for any `SharedShell`-wrapped public
- *  page. Same reuse rationale as `NotFoundView` above. */
-export function ErrorView({ message, onRetry }: ErrorViewProps) {
-  useDocumentTitle('Something went wrong');
+/** Shared network/unexpected-error state for the public pages: the page's
+ *  heading over the app's one failed-load strip (`LoadError`), the same
+ *  recipe a failed list shows inside the app. The page chrome around it (the
+ *  app nav, or the public brand bar) is the way out. */
+export function ErrorView({ title, message, onRetry }: ErrorViewProps) {
+  useDocumentTitle(title);
   return (
-    <div className="shared-view shared-view--error">
-      <h1>Something went wrong</h1>
-      <p>{message}</p>
-      <div className="shared-view-actions">
-        <Button variant="primary" onClick={onRetry} className="shared-copy-btn">
-          Retry
-        </Button>
-        <Button to="/" className="shared-copy-btn">
-          Go to SpellControl
-        </Button>
-      </div>
+    <div className="shared-view">
+      <h1 className="shared-view-title">{title}</h1>
+      <LoadError message={message} onRetry={onRetry} />
     </div>
   );
 }

@@ -23,6 +23,7 @@ import { formatIdentity } from '@/lib/social/display-name';
 import { useDebouncedValue } from '@/lib/util/use-debounced-value';
 import { userMessage } from '@/lib/util/user-error';
 import { toast } from '@/store/toasts';
+import { LoadError } from '@/components/shared/LoadError';
 
 const DEBOUNCE_MS = 300;
 const MIN_QUERY = 2;
@@ -196,14 +197,7 @@ export function PeopleSearch({ friends, incoming, outgoing, following, onChanged
         </>
       );
     } else if (result?.error) {
-      body = (
-        <div className="friends-error" role="alert">
-          <span>{result.error}</span>
-          <Button onClick={() => setTick((t) => t + 1)} className="friends-error-retry">
-            Retry
-          </Button>
-        </div>
-      );
+      body = <LoadError message={result.error} onRetry={() => setTick((t) => t + 1)} />;
     } else if (!result?.people?.length) {
       body = (
         <EmptyState

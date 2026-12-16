@@ -115,7 +115,9 @@ primitives directory.
 | `components/overlays/InfoTip`                                               | inline hand-holding prose                                         | [§ Info tooltips](style-guide/components.md#info-tooltips)                                                             |
 | `components/shared/EmptyState`                                              | hand-rolled `.empty-state`/`.empty-state-tagline` JSX             | [§ Empty states](style-guide/components.md#empty-states-e182)                                                          |
 | `components/share/SharedEmptyState`                                         | a bare `<p>` in a share/friend view                               | [§ Empty states](style-guide/components.md#empty-states-e182)                                                          |
-| `components/share/SharedShell` (`LoadingView`, `ErrorView`)                 | a bare `Loading…` / a dead-end error on a public page             | § Verbs (loading, empty, error)                                                                                        |
+| `components/shared/LoadError`                                               | a hand-rolled error row, a text-link Retry, a centered error page | § Verbs (loading, empty, error)                                                                                        |
+| `components/shared/NotFoundState`                                           | a bare "not found" line, a redirect, a centered dead-end block    | [§ Empty states](style-guide/components.md#empty-states-e182) (Not found)                                              |
+| `components/share/SharedShell` (`LoadingView`, `ErrorView`, `NotFoundView`) | a bare `Loading…` / a dead-end error on a public page             | § Verbs (loading, empty, error)                                                                                        |
 | `components/shared/ThinDataNote`                                            | inventing a sample-size caveat                                    | [§ Deck-analysis band words](style-guide/decks.md#deck-analysis-band-words)                                            |
 | `components/shared/SeparatedList`                                           | a `' · '` written between JSX children                            | § Voice & copy, rule 21                                                                                                |
 | `components/shared/SeparatedList` (`KeepTogether`), `lib/util/glue-phrases` | a label that can tear at a space ("Bracket 5 ·" over "Unlimited") | § Voice & copy, rule 21                                                                                                |
@@ -202,10 +204,19 @@ screen.
   for an action in progress (a button that is saving), never a page. Public
   shared pages use `LoadingView` from `components/share/SharedShell`. A page's
   whole loading state is never bare `Loading…` text.
-- **An error offers Retry.** The button says `Retry`, never `Try again`
-  (`copy-guards.test.ts`). A public link's `ErrorView` requires `onRetry`, so a
-  new caller without one fails typecheck. Retry sits beside a way out, not
-  instead of it.
+  A skeleton in an auto-filling tile grid shows whole rows: it draws enough
+  tiles for the widest grid and clips to its rows, so no width leaves one tile
+  alone on a row (a public profile's six tiles in five columns, E1164;
+  `styles/profile-skeleton-whole-rows.test.ts`).
+- **A failed load is one recipe: `LoadError` (E1164).** A plain sentence and
+  a Retry button, in a strip that takes the place of the empty state, never
+  beside it (a list that did not load is unknown, not empty). While the retry
+  runs the host shows its loading skeleton again, not the strip. The page
+  around it (the nav, a public page's brand bar) is the way out, so the strip
+  carries Retry only. A whole public page that failed is `ErrorView`: the
+  page's heading over the same strip. The button says `Retry`, never
+  `Try again` (`copy-guards.test.ts`); `ErrorView` requires `onRetry` and a
+  `title`. Guard: `src/test/load-error-primitive.test.ts`.
 - **An error message names the next step.** Where no Retry control sits beside
   it, `Couldn't <do the thing>.` ends with what to do: `Try again.` by default,
   `Check your connection and try again.` when the cause is the network,
@@ -577,7 +588,13 @@ meanwhile.
   floats over) and comes back on the way up or near the top; a focused button
   never tucks; reduced motion fades instead of sliding. The padding is keyed on
   `.app-shell:has(.scan-fab-btn)`, because the button is a sibling of
-  `.app-main`, not inside it (`styles/scan-fab-clearance.test.ts`).
+  `.app-main`, not inside it. It is `--scan-fab-clearance`, built from the
+  terms that place the button (`--scan-fab-offset`, `--safe-bottom`,
+  `--scan-fab-size`) plus a gap, never a literal: the in-flow tab bar holds no
+  safe area, so a room without it left the button over 26px of the last row
+  above a home indicator (E1164; `styles/scan-fab-clearance.test.ts`). The
+  button stays floating over a mid-list row; only the end of the list needs
+  the room.
 - **Density tiers: phone ≤599 · tablet 600–1023 · desktop ≥1024.** Controls
   44 / 40 / 36px, rows 44 / 40 / 36px, body text 16px at every tier (E594), page gutter
   16 / 24 / 32px, all driven by tier tokens rather than per-component media
@@ -895,14 +912,15 @@ an exclamation. Use the shared `.empty-state` + `.empty-state-tagline` +
 placeholder** (a sideboard slot list, a mini-chart's no-data line) may stay a
 single concise line — the two-part pattern would read visually heavy there.
 
-**A load failure is the `.discover-decks-error` strip, not an empty state.**
-One row: the message in a `role="alert"` box plus a `.discover-decks-error-retry`
-button when a reload exists. Discover, Saved decks, the Trending rail and both
-combo surfaces share it; the rules live in the global `shared.css` slice so a
-page that renders it before Discover has ever loaded is still styled. That
-includes the Retry pill's 44px coarse-pointer floor: it once lived in
-Discover's own sheet, and every other page shipped a 32px touch target
-(`styles/error-strip-touch-floor.test.ts` keeps it in `shared.css`).
+**A load failure is the `LoadError` strip, not an empty state.**
+One row: the message in a `role="alert"` box plus a Retry `Button` when a
+reload exists (`components/shared/LoadError`). Every surface that failed to
+load renders it; it replaced the `.discover-decks-error` and `.friends-error`
+copies, Daily's bare row, the leaderboard's text-link Retry and the public
+pages' centered "Something went wrong" (E1164). Its rules live in the boot
+sheet `styles/load-failure-strip.css`, so a page that renders it before any
+other page's chunk has loaded is still styled, Retry's 44px coarse floor
+included (`styles/error-strip-touch-floor.test.ts`).
 
 **Empty states carry no logo.** The breathing brand-mark aura above primary
 empty states (E114) was retired with the mark itself
@@ -2902,6 +2920,18 @@ gated, so the test is what holds the line — mirror of `radius-tokens.test.ts`)
   color), where an accent ring on an accent fill measured 1:1. Each strip
   says whether its items can be filled. Guard:
   `styles/scroll-strip-rings.test.ts`.
+- **A focused item a strip only half shows scrolls fully into view (E1164).**
+  Chrome moves keyboard focus onto a tab or tile half past a strip's edge
+  without scrolling the strip, so its ring was cut at the clip, or faded out
+  under the edge fade. One boot-time listener (`lib/util/strip-focus.ts`,
+  installed in `main.tsx`) scrolls any keyboard-focused item a horizontal
+  scroller clips into view: to the strip's snap alignment when it snaps
+  (`nearest` would snap straight back), else `nearest`. It stops at the
+  strip's `scroll-padding-inline`, so **a strip that fades an edge pads its
+  scroll by the fade** (`var(--space-6)` for the `data-overflow` fades, the
+  gutter for the hub tabs, `var(--row-fade)` for the seat menu). No strip
+  scrolls its own focus. Guards: `lib/util/strip-focus.dom.test.ts`,
+  `styles/scroll-strip-rings.test.ts`.
 - **Text fields take the standard ring, and their border clears 3:1 (WCAG
   1.4.11).** `forms-banners.css` gives every text field, select and textarea
   `outline: 2px solid var(--accent); outline-offset: 2px` on `:focus-visible`;
@@ -3008,7 +3038,8 @@ changes update `document.title` and move focus to the new page's `<h1>` from
 destructive-action table embedded in a long page keeps one focusable trigger per row (a
 menu), not N buttons × rows (the Admin users table injected 30 destructive tab stops
 into `/you`). (4) An unmatched route renders "Page not found" inside the Layout with one
-CTA, never a silent redirect. (5) A page reached only via a button from its hub (not
+CTA, never a silent redirect; so does a deck, binder, list, cube or pod the link
+names and the account does not have (`NotFoundState`, E1164). (5) A page reached only via a button from its hub (not
 itself a hub tab) gets a `BackLink` to that hub, matching its siblings at the same depth
 (`/decks/new`, `/decks/new/brew`, `/decks/compare`; `/decks/new/generate` backs to New deck). A hub
 tab (`/decks/cube`) gets none: see § Layout system → Hub pages. (6) Social hub pages share

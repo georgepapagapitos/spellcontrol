@@ -28,6 +28,8 @@ import {
   SwitchRow,
 } from '@/components/shared/form';
 import { EmptyState } from '@/components/shared/EmptyState';
+import { LoadError } from '@/components/shared/LoadError';
+import { NotFoundState } from '@/components/shared/NotFoundState';
 import { RarityBadge } from '@/components/shared/RarityBadge';
 import { SetSymbol } from '@/components/shared/SetSymbol';
 import { ProxyBadge } from '@/components/shared/ProxyBadge';
@@ -659,7 +661,10 @@ function NavSpecimen() {
 
 function StateSpecimen() {
   return (
-    <Specimen id="states" title="EmptyState, FilterChipsRow, ThinDataNote">
+    <Specimen
+      id="states"
+      title="EmptyState, NotFoundState, LoadError, FilterChipsRow, ThinDataNote"
+    >
       <EmptyState tagline="No decks yet." hint="Build one and it appears here." />
       <EmptyState
         tagline="Nothing matches."
@@ -673,6 +678,12 @@ function StateSpecimen() {
       <EmptyState compact className="catalog-muted">
         One quiet line.
       </EmptyState>
+      <NotFoundState
+        title="Deck not found"
+        hint="It was deleted, or the link is out of date."
+        action={{ label: 'Go to Decks', to: '/decks' }}
+      />
+      <LoadError message="Couldn't load your friends." onRetry={noop} />
       <FilterChipsRow
         chips={[
           { id: 'a', label: 'Rarity: rare', onClear: noop },

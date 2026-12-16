@@ -980,7 +980,7 @@ describe('DeckEditorPage — cold-load hydration gate (B6-01)', () => {
     renderEditor();
 
     expect(screen.getByText('Loading deck…')).toBeTruthy();
-    expect(screen.queryByText('That deck no longer exists.')).toBeNull();
+    expect(screen.queryByText('Deck not found')).toBeNull();
   });
 
   it('keeps the loading state while the first server pull is still in flight on a fresh device', () => {
@@ -990,7 +990,7 @@ describe('DeckEditorPage — cold-load hydration gate (B6-01)', () => {
     renderEditor();
 
     expect(screen.getByText('Loading deck…')).toBeTruthy();
-    expect(screen.queryByText('That deck no longer exists.')).toBeNull();
+    expect(screen.queryByText('Deck not found')).toBeNull();
     mockSyncState = 'idle';
   });
 
@@ -999,7 +999,7 @@ describe('DeckEditorPage — cold-load hydration gate (B6-01)', () => {
     mockHydrated = true;
     renderEditor();
 
-    expect(screen.getByText('That deck no longer exists.')).toBeTruthy();
+    expect(screen.getByText('Deck not found')).toBeTruthy();
     expect(screen.queryByText('Loading deck…')).toBeNull();
   });
 });

@@ -195,7 +195,7 @@ describe('TrendingRail', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(jsonResponse({}, 500)));
     renderRail();
     const alert = await screen.findByRole('alert');
-    expect(alert.className).toBe('discover-decks-error');
+    expect(alert.className).toBe('load-error');
     expect(alert.textContent).toContain("Couldn't load trending decks.");
     // A strip, not an empty-state card: it must not push the grid down.
     expect(document.querySelector('.trending-rail .empty-state')).toBeNull();

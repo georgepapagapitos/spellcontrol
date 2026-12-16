@@ -24,6 +24,7 @@ import { useDebouncedValue } from '@/lib/util/use-debounced-value';
 import { BinderTabs } from '@/components/binder/BinderTabs';
 import { BinderDriftBanner } from '@/components/binder/BinderDriftBanner';
 import { BinderEmptyState } from '@/components/binder/BinderEmptyState';
+import { NotFoundState } from '@/components/shared/NotFoundState';
 import { BinderView } from '@/components/binder/BinderView';
 import { BinderListView } from '@/components/binder/BinderListView';
 import { BinderVolumesSheet } from '@/components/binder/BinderVolumesSheet';
@@ -49,6 +50,13 @@ export function BinderPage() {
   // shared with the Add-list row prediction and the post-import routing
   // summary so neither can drift from what this page actually renders.
   const { cards, binders, allocatedCopyIds, setMap, settled } = useBinderLayoutInputs();
+  // The binder this route names was on screen during this visit. If it then
+  // goes (deleted from its own menu, or on another device), the index is the
+  // right place to land, and the Undo toast survives the trip. A route that
+  // never named a binder is a bad link and says so (NotFoundState below).
+  const routeBinderExists = !!routeId && binders.some((b) => b.id === routeId);
+  const [seenRouteId, setSeenRouteId] = useState<string | null>(null);
+  if (routeBinderExists && seenRouteId !== routeId) setSeenRouteId(routeId);
   const hydrating = useCollectionStore((s) => s.hydrating);
   // A signed-in device that has never cached this account still has an EMPTY
   // local store when `hydrating` flips false — that flag only covers reading
@@ -349,7 +357,7 @@ export function BinderPage() {
   // `hydrating` covers reading the local cache; `awaitingFirstPull` covers the
   // window after that where a signed-in device's rows are still on their way.
   // Both must clear before the empty-state redirect below can be trusted.
-  if (hydrating || (awaitingFirstPull && binders.length === 0)) {
+  if (hydrating || (awaitingFirstPull && (binders.length === 0 || !routeBinderExists))) {
     return (
       <div className="page-loader" role="status" aria-live="polite">
         <span className="spinner" aria-hidden="true" />
@@ -364,10 +372,17 @@ export function BinderPage() {
     return <Navigate to="/collection/binders" replace />;
   }
 
-  // Route param points at a binder that doesn't exist (deleted, bookmark
-  // gone stale, typo). Bounce to the index rather than rendering empty.
-  if (routeId && !binders.some((b) => b.id === routeId)) {
-    return <Navigate to="/collection/binders" replace />;
+  // Route param points at a binder that doesn't exist. Deleted while open:
+  // back to the index. Never there (a stale bookmark, a typo): say so.
+  if (routeId && !routeBinderExists) {
+    if (seenRouteId === routeId) return <Navigate to="/collection/binders" replace />;
+    return (
+      <NotFoundState
+        title="Binder not found"
+        hint="It was deleted, or the link is out of date."
+        action={{ label: 'Go to Binders', to: '/collection/binders' }}
+      />
+    );
   }
 
   // One control row for all three views (BinderSummaryBar). The two display

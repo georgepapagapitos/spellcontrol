@@ -1,6 +1,6 @@
 import './SavedDecksPage.css';
-// The error/retry row is Discover's (.discover-decks-error*) — this page is
-// its own lazy chunk, so it loads that stylesheet itself.
+// Discover's tile styles; this page is its own lazy chunk, so it loads that
+// stylesheet itself. The error row is the shared LoadError (boot CSS).
 import './DiscoverDecksPage.css';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -16,6 +16,7 @@ import { EmptyState } from '../components/shared/EmptyState';
 
 import { userMessage } from '@/lib/util/user-error';
 import { Button } from '@/components/shared/Button';
+import { LoadError } from '@/components/shared/LoadError';
 /**
  * /decks/saved — the caller's own bookmarked decks (w2-likes-bookmarks). No
  * filters/sort/pagination, matching the backend's own no-pagination call for
@@ -94,12 +95,7 @@ export function SavedDecksPage() {
             </ul>
           </>
         ) : error ? (
-          <div className="discover-decks-error" role="alert">
-            <span>{error}</span>
-            <Button onClick={load} className="discover-decks-error-retry">
-              Retry
-            </Button>
-          </div>
+          <LoadError message={error} onRetry={load} />
         ) : decks.length === 0 ? (
           <EmptyState
             tagline="Nothing saved yet."

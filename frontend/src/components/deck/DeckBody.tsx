@@ -4,6 +4,8 @@ import type { LegalityIssue } from '@/lib/deck/deck-validation';
 import type { RoleKey } from '@/lib/deck-analysis/role-badges';
 import type { DeckZone } from '../../store/decks';
 import { CommanderOpenSlot } from './CommanderOpenSlot';
+import { EmptyState } from '@/components/shared/EmptyState';
+import { Button } from '@/components/shared/Button';
 import { DeckCardGrid } from './DeckCardGrid';
 import { hasCardActions, type DeckCardActionCtx } from './deck-card-actions';
 import type { CurrencyCode, DeckViewMode, Row, ShowPrefs, TypedGroup } from './deck-display-rows';
@@ -186,6 +188,35 @@ export function DeckOutzone({
         />
       )}
     </section>
+  );
+}
+
+/**
+ * The deck's one line when its search matches nothing (E1164, P3-9). It says
+ * what is filtered, so "nothing here" reads as the search and not an empty
+ * deck, and gives the way back. "Clear filters", never "Clear search": the
+ * toolbar's SearchPill already carries that name on its own ×.
+ */
+export function DeckFilterNoMatch({
+  query,
+  onClear,
+  onAddFromSearch,
+}: {
+  query: string;
+  onClear: () => void;
+  /** When the host can add: the door to look the card up on Scryfall. */
+  onAddFromSearch?: (query: string) => void;
+}) {
+  return (
+    <>
+      <EmptyState
+        status
+        tagline={`No cards in this deck match “${query}”.`}
+        hint="The search looks at card names and tags."
+        actions={<Button onClick={onClear}>Clear filters</Button>}
+      />
+      {onAddFromSearch && <ScryfallSearchTrigger query={query} onSearch={onAddFromSearch} />}
+    </>
   );
 }
 

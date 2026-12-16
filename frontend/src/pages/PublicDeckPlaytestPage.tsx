@@ -120,6 +120,7 @@ function PublicDeckPlaytestInner({ sourceKey, isSlug }: { sourceKey: string; isS
   if (state.status === 'error') {
     return (
       <ErrorView
+        title="Playtest"
         message={state.message}
         onRetry={() => {
           setState({ status: 'loading' });

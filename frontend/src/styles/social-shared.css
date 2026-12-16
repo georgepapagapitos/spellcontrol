@@ -1,6 +1,6 @@
 /* social-shared.css — the social hub's shared page states: the guest gate
-   (.friends-signin-*), the load-error row (.friends-error, -retry), and the
-   quiet inline empty line (.friends-empty).
+   (.friends-signin-*) and the quiet inline empty line (.friends-empty). The
+   load-error row is the shared LoadError (styles/load-failure-strip.css).
 
    These started life in components/social/FriendsManagement.css and were reused by
    name from FriendHubPage, TradesPage and PodsIndexPage. That worked while
@@ -89,26 +89,6 @@
   text-align: center;
   color: var(--text-muted);
   font-size: var(--text-sm);
-}
-
-.friends-error {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  background: var(--surface-raised);
-  border: 0.5px solid var(--border);
-  border-radius: var(--radius);
-  color: var(--err-text);
-  font-size: var(--text-sm);
-  margin-bottom: var(--space-3);
-}
-
-/* A Button: its look and touch floor come from `.btn`; this only seats it
-   at the strip's trailing edge. */
-.friends-error-retry {
-  margin-left: auto;
-  flex-shrink: 0;
 }
 
 /* ── Records table ───────────────────────────────────────────────────────

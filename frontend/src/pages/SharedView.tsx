@@ -21,7 +21,7 @@ import { SharedGameSummaryView } from '../components/share/SharedGameSummaryView
 import { CopyCubeButton } from '../components/share/CopyCubeButton';
 
 import { userMessage } from '@/lib/util/user-error';
-import { Button } from '@/components/shared/Button';
+import { NotFoundState } from '@/components/shared/NotFoundState';
 /** Tab title per share kind — every kind but `collection` carries its own
  *  owner-given name; `collection` has none, so it falls back to the same
  *  "Collection" label the page itself renders as its `<h1>`. */
@@ -115,12 +115,12 @@ function SharedViewInner({ token }: { token: string }) {
   }
   if (state.status === 'authRequired') {
     return (
-      <div className="shared-view shared-view--missing">
-        <h1>Friends only</h1>
-        <p>The owner shared this with their friends. Sign in to view it.</p>
-        <Button variant="primary" to={signInHref} className="shared-copy-btn">
-          Sign in
-        </Button>
+      <div className="shared-view">
+        <NotFoundState
+          title="Friends only"
+          hint="The owner shared this with their friends. Sign in to view it."
+          action={{ label: 'Sign in', to: signInHref }}
+        />
       </div>
     );
   }
@@ -128,18 +128,19 @@ function SharedViewInner({ token }: { token: string }) {
     // A signed-in stranger. Nothing went wrong — the gate did its job — so
     // the page says what the gate means and where a friendship starts.
     return (
-      <div className="shared-view shared-view--missing">
-        <h1>Friends only</h1>
-        <p>The owner shared this with their friends, and you aren’t on their list yet.</p>
-        <Button variant="primary" to="/friends" className="shared-copy-btn">
-          Go to Friends
-        </Button>
+      <div className="shared-view">
+        <NotFoundState
+          title="Friends only"
+          hint="The owner shared this with their friends, and you aren’t on their list yet."
+          action={{ label: 'Go to Friends', to: '/friends' }}
+        />
       </div>
     );
   }
   if (state.status === 'error') {
     return (
       <ErrorView
+        title="Shared link"
         message={state.message}
         onRetry={() => {
           setState({ status: 'loading' });

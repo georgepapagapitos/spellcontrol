@@ -44,6 +44,7 @@ import { userMessage } from '@/lib/util/user-error';
 import { Button } from '@/components/shared/Button';
 import { Surface } from '@/components/shared/Surface';
 import { SectionHeader } from '@/components/shared/SectionHeader';
+import { LoadError } from '@/components/shared/LoadError';
 
 const HUB_TABS = ['overview', 'decks', 'collection', 'trades'] as const;
 type HubTab = (typeof HUB_TABS)[number];
@@ -610,19 +611,14 @@ export function FriendHubPage() {
         )}
 
         {error && (
-          <p className="friends-error" role="alert">
-            <span>{error}</span>{' '}
-            <Button
-              variant="link"
-              onClick={() => {
-                setError(null);
-                setShares(null);
-                setSharesReloadKey((k) => k + 1);
-              }}
-            >
-              Retry
-            </Button>
-          </p>
+          <LoadError
+            message={error}
+            onRetry={() => {
+              setError(null);
+              setShares(null);
+              setSharesReloadKey((k) => k + 1);
+            }}
+          />
         )}
 
         {loading ? (

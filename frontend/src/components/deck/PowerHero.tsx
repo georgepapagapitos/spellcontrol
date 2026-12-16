@@ -5,9 +5,9 @@ import { bracketLabel } from '@/deck-builder/services/deckBuilder/bracketEstimat
 import { SelectMenu } from '@/components/overlays/SelectMenu';
 import { type SelectOption } from '@/lib/util/select-option';
 import { useAnimatedNumber } from '@/lib/util/use-animated-number';
-import { Button } from '@/components/shared/Button';
 import { KeepTogether, SeparatedList } from '@/components/shared/SeparatedList';
 import { formatBracketLabel } from '@/lib/deck-analysis/format-bracket-label';
+import { LoadError } from '@/components/shared/LoadError';
 
 export interface PowerHeroProps {
   /** Override-aware bracket number (1–5), or null when not yet estimated. */
@@ -359,20 +359,16 @@ export function PowerHero({
               Checking for combos…
             </p>
           ) : combosError ? (
-            <div className="discover-decks-error" role="alert">
-              {/* Say what failed: a server's own sentence ("Too many
-                  requests.") read on its own under Gameplan named nothing. */}
-              <span>
-                {/^(couldn['\u2019]t|could not)\b/i.test(combosError)
+            <LoadError
+              // Say what failed: a server's own sentence ("Too many
+              // requests.") read on its own under Gameplan named nothing.
+              message={
+                /^(couldn['\u2019]t|could not)\b/i.test(combosError)
                   ? combosError
-                  : `Couldn't check combos. ${combosError}`}
-              </span>
-              {onRetryCombos && (
-                <Button onClick={onRetryCombos} className="discover-decks-error-retry">
-                  Retry
-                </Button>
-              )}
-            </div>
+                  : `Couldn't check combos. ${combosError}`
+              }
+              onRetry={onRetryCombos}
+            />
           ) : (
             <HeroLink
               onClick={onViewCombos}

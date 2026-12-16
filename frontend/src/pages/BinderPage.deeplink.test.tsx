@@ -100,3 +100,25 @@ describe('binder deep link on a device with no cached collection', () => {
     expect(screen.getByText('BINDER INDEX')).toBeTruthy();
   });
 });
+
+// E1164 (P3-6): a link to a binder this account never had used to bounce to
+// the index with no word, the same silent redirect sweep-3 ruled out for an
+// unknown route. It now reads as the app's one not-found state. A binder that
+// goes while it is open (deleted from its own menu) still lands on the index:
+// BinderPage.delete.test.tsx.
+describe('binder link that names no binder', () => {
+  it('says the binder was not found, with one way back to Binders', () => {
+    syncMock.state = 'ready';
+    useCollectionStore.setState({
+      cards: [{ copyId: 'c1', scryfallId: 's1', name: 'Sol Ring' } as never],
+      binders: [{ id: 'another-binder', name: 'Another', filterGroups: [], sorts: [] } as never],
+      hydrating: false,
+    });
+    renderDeepLink();
+    expect(screen.queryByText('BINDER INDEX')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'Binder not found' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Go to Binders' }).getAttribute('href')).toBe(
+      '/collection/binders'
+    );
+  });
+});

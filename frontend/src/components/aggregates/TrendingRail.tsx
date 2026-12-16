@@ -5,8 +5,8 @@ import { apiUrl } from '@/lib/api/api-base';
 import { useCardThumb } from '@/lib/cards/card-thumbs';
 
 import { userMessage } from '@/lib/util/user-error';
-import { Button } from '@/components/shared/Button';
 import { Count } from '@/components/shared/Count';
+import { LoadError } from '@/components/shared/LoadError';
 interface RisingCommander {
   commanderKey: string;
   commanderName: string;
@@ -270,12 +270,7 @@ export function TrendingRail({ enabled }: { enabled: boolean }) {
         {/* The shared load-failure strip (STYLE_GUIDE), not an empty state:
             this is a rail above the page's content, and one row keeps it
             from pushing the browse grid down. */}
-        <div className="discover-decks-error" role="alert">
-          <span>{error}</span>
-          <Button onClick={() => void refresh()} className="discover-decks-error-retry">
-            Retry
-          </Button>
-        </div>
+        <LoadError message={error} onRetry={() => void refresh()} />
       </section>
     );
   }

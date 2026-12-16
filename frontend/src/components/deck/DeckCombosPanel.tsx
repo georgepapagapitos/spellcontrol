@@ -24,9 +24,9 @@ import { ComboRow } from './ComboRow';
 import { ComboReach, ComboReachAny } from './ComboReach';
 import { planComboReach, type ReachPlan } from '@/lib/mana-sim/combo-reach';
 import { toClockLibrary } from '@/lib/mana-sim/hand-classify';
-import { Button } from '@/components/shared/Button';
 import { Chip } from '@/components/shared/Chip';
 import { Surface } from '@/components/shared/Surface';
+import { LoadError } from '@/components/shared/LoadError';
 
 export interface DeckCombosPanelHandle {
   /** Optionally switch to `tab`, scroll it into
@@ -376,14 +376,7 @@ export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function
           </div>
         )}
 
-        {error && (
-          <div className="discover-decks-error" role="alert">
-            <span>{error}</span>
-            <Button onClick={refetch} disabled={loading} className="discover-decks-error-retry">
-              {loading ? 'Retrying…' : 'Retry'}
-            </Button>
-          </div>
-        )}
+        {error && <LoadError message={error} onRetry={refetch} retrying={loading} />}
 
         {!error && matches.length === 0 && !loading && (
           <div className="deck-combos-empty">

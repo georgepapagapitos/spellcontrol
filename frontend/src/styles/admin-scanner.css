@@ -1406,6 +1406,8 @@
   overflow-x: auto;
   overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
+  /* A keyboard-focused item scrolls clear of the edge fade (lib/util/strip-focus.ts). */
+  scroll-padding-inline: var(--space-6);
 }
 
 /* Scroll-edge fade: AdminPanel sets `data-overflow` to the edge(s) with

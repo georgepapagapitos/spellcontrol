@@ -44,6 +44,7 @@ import { useCollectionStore } from '../store/collection';
 import { userMessage } from '@/lib/util/user-error';
 import { Button } from '@/components/shared/Button';
 import { resultCountLabel } from '@/lib/search/result-count-label';
+import { LoadError } from '@/components/shared/LoadError';
 type DiscoverSortField = DiscoverSortKey | 'buildable';
 
 // No sort here has a real asc/desc — the server always orders each column
@@ -379,12 +380,7 @@ export function DiscoverDecksPage() {
               </ul>
             </>
           ) : error ? (
-            <div className="discover-decks-error" role="alert">
-              <span>{error}</span>
-              <Button onClick={loadFirstPage} className="discover-decks-error-retry">
-                Retry
-              </Button>
-            </div>
+            <LoadError message={error} onRetry={loadFirstPage} />
           ) : displayDecks.length === 0 ? (
             hasActiveFilters ? (
               <EmptyState
@@ -428,12 +424,7 @@ export function DiscoverDecksPage() {
                 ))}
               </ul>
               {loadMoreError ? (
-                <div className="discover-decks-error" role="alert">
-                  <span>{loadMoreError}</span>
-                  <Button onClick={handleLoadMore} className="discover-decks-error-retry">
-                    Retry
-                  </Button>
-                </div>
+                <LoadError message={loadMoreError} onRetry={handleLoadMore} />
               ) : (
                 hasMore && (
                   <div className="discover-decks-load-more">

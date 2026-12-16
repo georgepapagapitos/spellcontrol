@@ -70,6 +70,7 @@ function PublicResourcePageInner({ kind, slug }: { kind: Kind; slug: string }) {
   if (state.status === 'error') {
     return (
       <ErrorView
+        title={kind === 'binder' ? 'Binder' : 'List'}
         message={state.message}
         onRetry={() => {
           setState({ status: 'loading' });

@@ -150,6 +150,7 @@ function PublicDeckPageInner({ slug }: { slug: string }) {
   if (state.status === 'error') {
     return (
       <ErrorView
+        title="Deck"
         message={state.message}
         onRetry={() => {
           setState({ status: 'loading' });

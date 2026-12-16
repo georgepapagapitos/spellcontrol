@@ -6,6 +6,7 @@ import { FollowButton } from '../social/FollowButton';
 import { Button } from '../shared/Button';
 import { EmptyState } from '../shared/EmptyState';
 import type { BrewerCard as BrewerCardData } from '@/lib/social/brewers-client';
+import { LoadError } from '@/components/shared/LoadError';
 
 interface Props {
   /** null until the first answer. */
@@ -23,14 +24,7 @@ interface Props {
  */
 export function FollowingPanel({ brewers, error, onRetry }: Props) {
   if (error) {
-    return (
-      <div className="friends-error" role="alert">
-        <span>{error}</span>
-        <Button onClick={onRetry} className="friends-error-retry">
-          Retry
-        </Button>
-      </div>
-    );
+    return <LoadError message={error} onRetry={onRetry} />;
   }
   if (brewers === null) {
     return (

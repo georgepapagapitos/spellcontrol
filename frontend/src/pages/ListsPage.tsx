@@ -40,6 +40,7 @@ import { useAwaitingFirstPull } from '@/lib/sync/use-awaiting-first-pull';
 import { Button } from '@/components/shared/Button';
 import { Surface } from '@/components/shared/Surface';
 import '../styles/deck-builder-binders-index.css';
+import { NotFoundState } from '@/components/shared/NotFoundState';
 
 type ListSortField = 'order' | 'name' | 'entries';
 type SortDir = 'asc' | 'desc';
@@ -221,13 +222,10 @@ export function ListsPage() {
     if (!activeList) {
       return (
         <div className="binders-index-page">
-          <EmptyState
-            tagline="List not found."
-            actions={
-              <Button variant="primary" to="/collection/lists">
-                Back to lists
-              </Button>
-            }
+          <NotFoundState
+            title="List not found"
+            hint="It was deleted, or the link is out of date."
+            action={{ label: 'Go to Lists', to: '/collection/lists' }}
           />
           {confirmDialog}
         </div>

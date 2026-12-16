@@ -340,24 +340,19 @@
   font-weight: 600;
 }
 
-/* ── Loading / error / 404 states ─────────────────────────────────────── */
+/* ── Loading / error states ───────────────────────────────────────────── */
 
-.shared-view--loading,
-.shared-view--missing,
-.shared-view--error {
+/* Loading holds the whole viewport, like .page-loader: at 60vh the footer
+   painted mid-screen on desktop and was shoved off when the deck landed
+   (CLS 0.14 on /d/:id, 0.10 on /d/:id/playtest, E1049). The dead end and the
+   error state are the app's own NotFoundState and LoadError, top-anchored in
+   the page column like every in-app page (E1164, P3-6). */
+.shared-view--loading {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
-  min-height: 60vh;
-}
-
-/* Loading holds the whole viewport, like .page-loader: at 60vh the footer
-   painted mid-screen on desktop and was shoved off when the deck landed
-   (CLS 0.14 on /d/:id, 0.10 on /d/:id/playtest, E1049). Missing and error
-   stay at 60vh: nothing replaces them, so nothing moves. */
-.shared-view--loading {
   min-height: 100dvh;
 }
 
@@ -369,18 +364,9 @@
   margin: 0;
 }
 
-.shared-view--missing h1,
-.shared-view--error h1 {
-  font-family: var(--font-serif);
-  margin-bottom: var(--space-2);
-}
-
-/* Retry beside the way out; wraps to two rows on a narrow phone. */
-.shared-view-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-2);
+/* The failed page's heading, then the strip. */
+.shared-view-title + .load-error {
+  margin-top: var(--space-3);
 }
 
 /* ── Toolbar ──────────────────────────────────────────────────────────── */

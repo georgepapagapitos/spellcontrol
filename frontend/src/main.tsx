@@ -73,6 +73,7 @@ import { installErrorReporting, startVitals } from '@/lib/util/analytics';
 import { hasEverVisited } from '@/lib/home/first-run';
 import { installOwnerGuard } from '@/lib/sync/owner-header';
 import { installPageContainer } from '@/lib/util/page-container';
+import { installStripFocusScroll } from '@/lib/util/strip-focus';
 
 // First, so an exception anywhere in the boot below is counted too.
 installErrorReporting();
@@ -84,6 +85,9 @@ bootstrapTypeSet();
 // Before the first render, so a large-text layout never flashes in late.
 installPageContainer();
 initKeyboardLayer();
+// A keyboard-focused item a scroll strip only half shows scrolls into view,
+// ring and all, in every strip (E1164).
+installStripFocusScroll();
 // Warm the two deck-builder corpora — the tagger role index and the EDHREC
 // substitute index — so the first deck build / Coach pass has them in hand.
 // Together they are ~500 KB gzipped, so they are NOT part of the boot: a

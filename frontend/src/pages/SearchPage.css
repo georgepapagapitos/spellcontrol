@@ -252,15 +252,23 @@
   }
 }
 
-/* Layout toggle sits between the pill and the results, right-aligned. The
-   results' own top margin is generous next to the toggle — tighten it. */
+/* Layout toggle sits between the pill and the results, right-aligned. It is
+   the results panel's own first row (InlineCardSearch's `toolbar`), so it
+   goes away with the results when nothing matches (E1164, P3-8); the panel's
+   top margin moves onto the gap under it. */
 .search-page-toolbar {
   display: flex;
   justify-content: flex-end;
+  margin-bottom: var(--space-2);
 }
 
-.search-page-toolbar + .inline-card-search {
-  margin-top: var(--space-2);
+.inline-card-search:has(> .search-page-toolbar) {
+  margin-top: 0;
+}
+
+/* No match: the page's one empty state sits clear of the field above it. */
+.search-page .inline-card-search > .empty-state {
+  margin-top: var(--space-6);
 }
 
 /* Grid results and the landing's browse rails get the wide column so their

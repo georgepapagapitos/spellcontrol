@@ -95,8 +95,8 @@ describe('CubeDetailPage — found', () => {
 describe('CubeDetailPage — not found', () => {
   it('shows a not-found state with a way back, never a crash', () => {
     renderAt('/decks/cube/does-not-exist');
-    expect(screen.getByText(/doesn't exist/)).toBeTruthy();
-    const back = screen.getByRole('link', { name: /Back to cubes/ });
+    expect(screen.getByRole('heading', { level: 1, name: 'Cube not found' })).toBeTruthy();
+    const back = screen.getByRole('link', { name: 'Go to Cubes' });
     expect(back.getAttribute('href')).toBe('/decks/cube');
   });
 });

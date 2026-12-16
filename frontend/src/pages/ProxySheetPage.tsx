@@ -39,6 +39,8 @@ import {
 } from '@/lib/collection/proxy-layout';
 import { useDecksStore } from '@/store/decks';
 import './ProxySheetPage.css';
+import { NotFoundState } from '@/components/shared/NotFoundState';
+import { LoadError } from '@/components/shared/LoadError';
 
 type ImageStatus = 'loaded' | 'failed';
 
@@ -158,15 +160,10 @@ export function ProxySheetPage() {
   if (!deck) {
     return (
       <div className="proxy-sheet">
-        <EmptyState
-          taglineAs="h1"
-          tagline="That deck no longer exists."
-          hint="Pick another deck to print proxies for."
-          actions={
-            <Button variant="primary" to="/decks">
-              Back to decks
-            </Button>
-          }
+        <NotFoundState
+          title="Deck not found"
+          hint="It was deleted, or the link is out of date."
+          action={{ label: 'Go to Decks', to: '/decks' }}
         />
       </div>
     );
@@ -348,18 +345,14 @@ export function ProxySheetPage() {
             </div>
           )}
           {failed.length > 0 && (
-            <div className="discover-decks-error" role="alert">
-              <span>
-                {failed.length === 1
+            <LoadError
+              message={
+                failed.length === 1
                   ? "1 image didn't load. It prints as a name-only card."
-                  : `${failed.length} images didn't load. They print as name-only cards.`}
-              </span>
-              {retryable.length > 0 && (
-                <Button onClick={() => retry(retryable)} className="discover-decks-error-retry">
-                  Retry
-                </Button>
-              )}
-            </div>
+                  : `${failed.length} images didn't load. They print as name-only cards.`
+              }
+              onRetry={retryable.length > 0 ? () => retry(retryable) : undefined}
+            />
           )}
           <ol className="proxy-sheet-pages">
             {pages.map((page, p) => (

@@ -8,8 +8,8 @@ import {
   type PlaytestSnapshot,
 } from '@/lib/playtest/session-snapshot';
 import { LogDock } from '@/playtest/components/LogDock';
-import { EmptyState } from '@/components/shared/EmptyState';
 import '@/styles/playtest.css';
+import { NotFoundState } from '@/components/shared/NotFoundState';
 
 const KEY_PREFIX = 'spellcontrol:playtest:';
 
@@ -49,9 +49,10 @@ export function PlaytestLogPage() {
   }
   if (!deck) {
     return (
-      <EmptyState
-        tagline="Deck not found."
-        hint="Close this window and open the log from the table."
+      <NotFoundState
+        title="Deck not found"
+        hint="Close this window and open the log from the table again."
+        action={{ label: 'Go to Decks', to: '/decks' }}
       />
     );
   }

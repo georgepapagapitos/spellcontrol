@@ -40,6 +40,7 @@ import {
 import { Button } from '@/components/shared/Button';
 import { Surface } from '@/components/shared/Surface';
 import '../styles/deck-builder-binders-index.css';
+import { LoadError } from '@/components/shared/LoadError';
 
 type Tab = 'complete' | 'oneAway';
 
@@ -422,12 +423,11 @@ export function CollectionCombosPage() {
           {/* A load failure is retryable and says so — the raw transport error
               (a bare gateway status) named nothing the reader could act on. */}
           {error && (
-            <div className="discover-decks-error" role="alert">
-              <span>Couldn't load combos. Try again.</span>
-              <Button onClick={refetch} disabled={loading} className="discover-decks-error-retry">
-                {loading ? 'Retrying…' : 'Retry'}
-              </Button>
-            </div>
+            <LoadError
+              message="Couldn't load combos. Try again."
+              onRetry={refetch}
+              retrying={loading}
+            />
           )}
 
           {(loading || searchPending) && matches.length === 0 && (

@@ -18,6 +18,7 @@ import { useDocumentTitle } from '@/lib/util/use-document-title';
 import { useOverflowEdges } from '@/lib/util/use-overflow-edges';
 import { userMessage } from '@/lib/util/user-error';
 import { useAuth } from '../store/auth';
+import { LoadError } from '@/components/shared/LoadError';
 
 const SEARCH_DEBOUNCE_MS = 300;
 const MIN_QUERY = 2;
@@ -151,17 +152,7 @@ export function DiscoverBrewersPage() {
         </>
       );
     } else if (searchResult?.error) {
-      body = (
-        <div className="discover-decks-error" role="alert">
-          <span>{searchResult.error}</span>
-          <Button
-            onClick={() => setSearchTick((t) => t + 1)}
-            className="discover-decks-error-retry"
-          >
-            Retry
-          </Button>
-        </div>
-      );
+      body = <LoadError message={searchResult.error} onRetry={() => setSearchTick((t) => t + 1)} />;
     } else if (!searchResult?.data?.length) {
       body = (
         <EmptyState
@@ -201,14 +192,7 @@ export function DiscoverBrewersPage() {
       </>
     );
   } else if (railsError) {
-    body = (
-      <div className="discover-decks-error" role="alert">
-        <span>{railsError}</span>
-        <Button onClick={() => setRailsTick((t) => t + 1)} className="discover-decks-error-retry">
-          Retry
-        </Button>
-      </div>
-    );
+    body = <LoadError message={railsError} onRetry={() => setRailsTick((t) => t + 1)} />;
   } else if (allEmpty) {
     body = (
       <EmptyState

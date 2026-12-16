@@ -108,6 +108,34 @@ const EXEMPT: Record<string, string> = {
     'a menu body that scrolls only on a tiny seat; its rows carry their own padding',
 };
 
+/** The lengths a horizontal fade runs over at each end, read from its
+ *  gradients: the start is the first stop after `#000` in a gradient that
+ *  opens `transparent`, the end the `X` in `calc(100% - X)`. Balanced parens,
+ *  since a length is often a `var()` with a fallback. */
+function fadeWidths(masks: string[]): { start?: string; end?: string } {
+  const balanced = (text: string, from: number) => {
+    let depth = 0;
+    for (let i = from; i < text.length; i++) {
+      if (text[i] === '(') depth++;
+      else if (text[i] === ')') {
+        if (depth === 0) return text.slice(from, i).trim();
+        depth--;
+      } else if (text[i] === ',' && depth === 0) return text.slice(from, i).trim();
+    }
+    return text.slice(from).trim();
+  };
+  const out: { start?: string; end?: string } = {};
+  for (const m of masks) {
+    if (!/linear-gradient\(\s*(to right|to left|90deg)/.test(m)) continue;
+    const calc = m.indexOf('calc(100% - ');
+    if (calc >= 0) out.end ??= balanced(m, calc + 'calc(100% - '.length);
+    const opensClear = /linear-gradient\([^,]+,\s*transparent\b/.test(m);
+    const stop = m.indexOf('#000 ');
+    if (opensClear && stop >= 0) out.start ??= balanced(m, stop + '#000 '.length);
+  }
+  return out;
+}
+
 /** cssRules splits on every comma; put the ones inside :is() back. */
 function topLevel(pieces: string[]): string[] {
   const out: string[] = [];
@@ -166,6 +194,38 @@ describe('focus rings inside a scroll strip', () => {
       )
     );
     expect(rules.map((r) => decl(r.body, 'outline-color'))).toContain('currentcolor');
+  });
+
+  // E1164: a keyboard-focused item a strip only half shows scrolls into view
+  // (lib/util/strip-focus.ts), and `scrollIntoView` stops it at the strip's
+  // scroll padding. A strip that fades its edge must pad by the fade, or the
+  // item stops under the fade with its ring faded out.
+  it('every strip that fades its edge pads its scroll by the fade', () => {
+    const missing: string[] = [];
+    for (const { file, selector } of strips) {
+      const name = selector.split(' ').at(-1)!;
+      const own = cssRules(join(src, file));
+      const fades = own.filter(
+        (r) =>
+          r.selectors.some(
+            (s) => s.split(' ').at(-1)!.startsWith(name) && /\[data-overflow/.test(s)
+          ) && /mask-image/.test(r.body)
+      );
+      const base = own.filter((r) => r.selectors.includes(selector));
+      // A strip that fades on its own base rule (hub tabs, Home tasks).
+      const inline = base.filter((r) => /mask-image/.test(r.body));
+      const masks = [...fades, ...inline].map((r) => decl(r.body, 'mask-image')!).filter(Boolean);
+      if (masks.length === 0) continue;
+      const { start, end } = fadeWidths(masks);
+      if (!start && !end) continue;
+      const s0 = start ?? end;
+      const e0 = end ?? start;
+      const want = s0 === e0 ? s0 : `${s0} ${e0}`;
+      const pad = base.map((r) => decl(r.body, 'scroll-padding-inline')).find(Boolean);
+      if (pad !== want)
+        missing.push(`${file} ${selector}: fade ${want}, scroll-padding-inline ${pad}`);
+    }
+    expect(missing).toEqual([]);
   });
 
   it('lists no strip that is gone', () => {

@@ -1,17 +1,7 @@
-/* deck-builder-export.css: deck editor layout (the single stacked column and
- * the missing-deck state). The export dialog's rules moved to
+/* deck-builder-export.css: deck editor layout (the single stacked column; a
+ * missing deck is the shared NotFoundState). The export dialog's rules moved to
  * components/shared/ExportDialog.css, which ships with the dialogs.
  * Import order in main.tsx is load-bearing; see STYLE_GUIDE "CSS file layout". */
-.deck-editor-missing {
-  text-align: center;
-  padding: var(--space-7) var(--space-4);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-4);
-  color: var(--text-secondary);
-}
-
 /* Single stacked column: deck composition, then Combos / Analysis /
    Test hand. Adding cards is a breakpoint-aware sheet overlay
    (`.deck-add-sheet`) at every width — no grid/column logic here. */

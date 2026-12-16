@@ -44,4 +44,23 @@ describe('Scan button clearance', () => {
     expect(offenders, 'a :has() on .app-main can never see the Scan button').toEqual([]);
     expect(shellRule).toBe(true);
   });
+
+  // E1164: the button's `bottom` adds the bottom safe area (the in-flow tab bar
+  // holds none of it), but the room reserved under the last row did not, so on
+  // a phone with a 34px home indicator the button covered 26px of the last row
+  // (measured in Chrome with --safe-bottom: 34px). The room is now one token
+  // built from the same terms that place the button.
+  it('reserves the room the button takes: its size, its offset, the safe area', () => {
+    const base = readFileSync(join(srcRoot, 'styles', 'base-layout.css'), 'utf8');
+    const nav = readFileSync(join(srcRoot, 'styles', 'responsive-nav.css'), 'utf8');
+    const token = /--scan-fab-clearance:\s*calc\(([^;]*)\);/.exec(base)?.[1] ?? '';
+    for (const term of ['--scan-fab-size', '--scan-fab-offset', '--safe-bottom']) {
+      expect(token, `--scan-fab-clearance needs ${term}`).toContain(`var(${term})`);
+    }
+    expect(base).toMatch(
+      /\.app-shell:has\(\.scan-fab-btn\)\s+\.app-main\s*\{[^}]*padding-bottom:\s*var\(--scan-fab-clearance\)/
+    );
+    const root = /\.scan-fab-root\s*\{([^}]*)\}/.exec(nav.replace(/\/\*[\s\S]*?\*\//g, ''))?.[1];
+    expect(root).toMatch(/bottom:\s*calc\([^;]*var\(--scan-fab-offset\)[^;]*var\(--safe-bottom\)/);
+  });
 });

@@ -62,6 +62,7 @@ import { CopyButton } from '@/components/shared/CopyButton';
 import { copyToClipboard } from '@/lib/util/clipboard';
 import { Surface } from '@/components/shared/Surface';
 import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
+import { LoadError } from '@/components/shared/LoadError';
 /** Loading placeholder — two `.game-night-card` shells (real chrome, so the
  *  silhouette can't drift from the loaded card) with shimmering bars standing
  *  in for the title/pill, when, meta, tally, and action-row lines. Mirrors the
@@ -154,14 +155,7 @@ export function GameNightsTab({ isGuest, nights, loading, error, refresh }: Game
   }
 
   if (error) {
-    return (
-      <div className="discover-decks-error" role="alert">
-        <span>{error}</span>
-        <Button onClick={() => void refresh()} className="discover-decks-error-retry">
-          Retry
-        </Button>
-      </div>
-    );
+    return <LoadError message={error} onRetry={() => void refresh()} />;
   }
 
   return (

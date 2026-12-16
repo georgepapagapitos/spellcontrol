@@ -7,6 +7,7 @@ import { userMessage } from '@/lib/util/user-error';
 import { Button } from '@/components/shared/Button';
 import { DiscordMark } from '@/components/shared/DiscordMark';
 import { DISCORD_INVITE_URL } from '@/lib/util/community';
+import { LoadError } from '@/components/shared/LoadError';
 
 interface Props {
   /** Claim a seat at this code — routed through the same `joinOnline` the
@@ -57,14 +58,7 @@ export function RoomBrowser({ onJoin, onWatch, onHostInstead }: Props) {
   }
 
   if (error) {
-    return (
-      <div className="discover-decks-error" role="alert">
-        <span>{error}</span>
-        <Button onClick={() => void refresh()} className="discover-decks-error-retry">
-          Retry
-        </Button>
-      </div>
-    );
+    return <LoadError message={error} onRetry={() => void refresh()} />;
   }
 
   if (games.length === 0) {

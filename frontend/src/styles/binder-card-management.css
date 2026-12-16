@@ -1158,16 +1158,18 @@
   }
 }
 
+/* Both lines wrap: the tile is a card's height, and at two columns on a phone
+   "to your collection…" ellipsized to "to your collect…" (E1164, P3-10). A
+   query with no spaces breaks anywhere rather than run out of the tile. */
 .collection-grid-scryfall-title {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   font-weight: 600;
   font-size: var(--text-sm);
 }
 
 .collection-grid-scryfall-sub {
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   font-size: var(--text-xs);
 }
 

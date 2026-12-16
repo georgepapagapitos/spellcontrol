@@ -24,6 +24,7 @@ import {
 import { userMessage } from '@/lib/util/user-error';
 import { Button } from '@/components/shared/Button';
 import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
+import { LoadError } from '@/components/shared/LoadError';
 const POD_NAME_MAX = 60;
 
 /* Legacy useAnimatedNumber (no revealKey) — tweens changes while mounted,
@@ -184,14 +185,7 @@ function PodsIndexPageBody() {
       // The empty state says the same thing with an action; one voice, not two.
       intro={isEmpty ? undefined : 'Your regular tables: games and trades in one place.'}
     >
-      {loadError && (
-        <div className="friends-error" role="alert">
-          <span>{loadError}</span>
-          <Button onClick={loadPods} className="friends-error-retry">
-            Retry
-          </Button>
-        </div>
-      )}
+      {loadError && <LoadError message={loadError} onRetry={loadPods} />}
 
       {loading ? (
         <PodsSkeleton />

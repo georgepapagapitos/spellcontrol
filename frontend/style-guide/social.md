@@ -394,7 +394,7 @@ wheel. (`SnapCarousel` is the centered card-preview carousel and is not a rail.)
 
 **Search replaces the rails.** Two characters minimum, debounced 300ms; under two
 the rails stay. Results are `row` cards; states are skeleton rows, "No brewers
-match “…”", and the shared `.discover-decks-error` strip with Retry.
+match “…”", and the shared `LoadError` strip with Retry.
 
 ## Friends page (`/friends`, T175)
 

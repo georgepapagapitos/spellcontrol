@@ -71,6 +71,7 @@ export function GameNightLinkForward({
     return (
       <SharedShell ctaLabel="Plan your own game nights">
         <ErrorView
+          title="Game night"
           message={state.message}
           onRetry={() => {
             setState({ status: 'loading' });

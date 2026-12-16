@@ -47,6 +47,8 @@ import { PodRule0Notes } from '@/components/social/PodRule0Notes';
 import { SectionHeader } from '@/components/shared/SectionHeader';
 import { YearRecap } from '@/components/play/YearRecap';
 import type { RecapGame } from '@/lib/play/year-recap';
+import { NotFoundState } from '@/components/shared/NotFoundState';
+import { LoadError } from '@/components/shared/LoadError';
 const POD_NAME_MAX = 60;
 
 type GamesFetch =
@@ -439,16 +441,10 @@ export function PodHubPage() {
   if (notFound) {
     return (
       <div className="pod-hub">
-        <BackLink to="/pods" label="Pods" />
-        <EmptyState
-          status
-          tagline="Pod not found."
-          hint="It may have been deleted, or you don't have access to it."
-          actions={
-            <Button variant="primary" to="/pods">
-              Back to pods
-            </Button>
-          }
+        <NotFoundState
+          title="Pod not found"
+          hint="It was deleted, or you don't have access to it."
+          action={{ label: 'Go to Pods', to: '/pods' }}
         />
       </div>
     );
@@ -458,12 +454,7 @@ export function PodHubPage() {
     return (
       <div className="pod-hub">
         <BackLink to="/pods" label="Pods" />
-        <p className="friends-error" role="alert">
-          <span>{loadError}</span>
-          <Button onClick={loadPod} className="friends-error-retry">
-            Retry
-          </Button>
-        </p>
+        <LoadError message={loadError} onRetry={loadPod} />
       </div>
     );
   }
@@ -623,12 +614,7 @@ export function PodHubPage() {
                   aria-busy="true"
                 />
               ) : gamesFetch.status === 'error' ? (
-                <p className="friends-error" role="alert">
-                  <span>{gamesFetch.message}</span>
-                  <Button onClick={loadGames} className="friends-error-retry">
-                    Retry
-                  </Button>
-                </p>
+                <LoadError message={gamesFetch.message} onRetry={loadGames} />
               ) : gamesFetch.games.length === 0 ? (
                 <EmptyState
                   compact
@@ -682,12 +668,7 @@ export function PodHubPage() {
                   aria-busy="true"
                 />
               ) : leaderboardFetch.status === 'error' ? (
-                <p className="friends-error" role="alert">
-                  <span>{leaderboardFetch.message}</span>
-                  <Button onClick={loadLeaderboard} className="friends-error-retry">
-                    Retry
-                  </Button>
-                </p>
+                <LoadError message={leaderboardFetch.message} onRetry={loadLeaderboard} />
               ) : leaderboardFetch.standings.length === 0 ? (
                 <EmptyState compact className="pod-hub-stats-empty">
                   No standings yet.

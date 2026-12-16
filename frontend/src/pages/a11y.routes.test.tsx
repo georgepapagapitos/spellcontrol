@@ -312,7 +312,7 @@ const CASES: RouteCase[] = [
     path: '/u/goblinjoe',
     guest: true,
     routes: <Route path="/u/:username" element={<PublicProfilePage />} />,
-    ready: /went wrong|profile|couldn|found/i,
+    ready: /went wrong|profile|couldn|found|retry/i,
   },
   {
     path: '/s/tok',

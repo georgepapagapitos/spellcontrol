@@ -1,6 +1,6 @@
 /* DiscoverBrewersPage: the search box, the rails and the spotlight. The card
    itself is components/social/BrewerCard.css; the shell is reused
-   (.decks-index-page, .discover-decks-error, .empty-state). */
+   (.decks-index-page, LoadError, .empty-state). */
 
 /* The panel is a column, so the pill's own `flex: 1 1 12rem` would grow it
    into a tall block. Two classes to outweigh search-controls.css. */
@@ -33,6 +33,8 @@
   scrollbar-width: none;
   /* breathing room for the card shadow inside the clipping scroller */
   padding-block: var(--space-1);
+  /* A keyboard-focused item scrolls clear of the edge fade (lib/util/strip-focus.ts). */
+  scroll-padding-inline: var(--space-6);
 }
 
 .brewers-rail-track::-webkit-scrollbar {

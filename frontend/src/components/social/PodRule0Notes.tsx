@@ -19,6 +19,7 @@ import { gapLine, signalPhrases, spreadLine, widestGap } from '@/lib/social/rule
 import { userMessage } from '@/lib/util/user-error';
 import { toast } from '@/store/toasts';
 import { useDecksStore } from '@/store/decks';
+import { LoadError } from '@/components/shared/LoadError';
 
 type Fetch =
   | { status: 'loading' }
@@ -97,18 +98,13 @@ export function PodRule0Notes({ podId }: { podId: string }) {
           aria-busy="true"
         />
       ) : fetchState.status === 'error' ? (
-        <p className="friends-error" role="alert">
-          <span>{fetchState.message}</span>
-          <Button
-            onClick={() => {
-              setFetchState({ status: 'loading' });
-              load();
-            }}
-            className="friends-error-retry"
-          >
-            Retry
-          </Button>
-        </p>
+        <LoadError
+          message={fetchState.message}
+          onRetry={() => {
+            setFetchState({ status: 'loading' });
+            load();
+          }}
+        />
       ) : (
         <>
           {decks.length === 0 ? (

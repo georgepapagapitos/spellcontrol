@@ -552,8 +552,8 @@ body:has(.hub-page--decks) .site-nav-count[data-hub-count='decks'] {
 .scan-fab-root {
   position: absolute;
   z-index: var(--z-panel);
-  bottom: calc(var(--mobile-tabbar-h) + var(--space-4) + var(--safe-bottom));
-  right: calc(var(--space-4) + var(--safe-right));
+  bottom: calc(var(--mobile-tabbar-h) + var(--scan-fab-offset) + var(--safe-bottom));
+  right: calc(var(--scan-fab-offset) + var(--safe-right));
 }
 
 .scan-fab-btn {

@@ -83,6 +83,7 @@ import {
 } from '@/lib/util/grid-zoom';
 import { useElementWidth } from '@/lib/util/use-element-width';
 import { Button } from '@/components/shared/Button';
+import { LoadError } from '@/components/shared/LoadError';
 
 const GRID_SIZE_KEY = 'mtg-lists-grid-size';
 
@@ -771,14 +772,7 @@ export function ListDetailView({
       </div>
 
       {loading && loadingLong && (
-        <div className="discover-decks-error" role="alert">
-          <span>This is taking longer than usual.</span>
-          {onRetry && (
-            <Button onClick={onRetry} className="discover-decks-error-retry">
-              Retry
-            </Button>
-          )}
-        </div>
+        <LoadError message="This is taking longer than usual." onRetry={onRetry} />
       )}
 
       {loading ? (
