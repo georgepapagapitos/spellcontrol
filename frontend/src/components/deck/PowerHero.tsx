@@ -360,7 +360,13 @@ export function PowerHero({
             </p>
           ) : combosError ? (
             <div className="discover-decks-error" role="alert">
-              <span>{combosError}</span>
+              {/* Say what failed: a server's own sentence ("Too many
+                  requests.") read on its own under Gameplan named nothing. */}
+              <span>
+                {/^(couldn['\u2019]t|could not)\b/i.test(combosError)
+                  ? combosError
+                  : `Couldn't check combos. ${combosError}`}
+              </span>
               {onRetryCombos && (
                 <Button onClick={onRetryCombos} className="discover-decks-error-retry">
                   Retry

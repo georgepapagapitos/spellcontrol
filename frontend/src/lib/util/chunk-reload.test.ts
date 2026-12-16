@@ -4,9 +4,14 @@ import {
   _resetForTests,
   installChunkReload,
   isChunkLoadError,
+  chunkRecoveryStatus,
+  chunkRetryGeneration,
+  isOffline,
   isReloadingForNewBuild,
+  isServerUnreachable,
   recoverFromChunkError,
   reloadForNewBuild,
+  retryFailedChunks,
 } from './chunk-reload';
 
 // The exact wording each browser (and Vite's preload helper) throws for a
@@ -37,9 +42,13 @@ describe('isChunkLoadError', () => {
   });
 });
 
+/** Lets the reachability check (a stubbed fetch) answer. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
 describe('reloading for the new build', () => {
   const originalLocation = window.location;
   let reload: ReturnType<typeof vi.fn>;
+  let serverFetch: ReturnType<typeof vi.fn>;
   beforeEach(() => {
     sessionStorage.clear();
     _resetForTests();
@@ -48,6 +57,9 @@ describe('reloading for the new build', () => {
       configurable: true,
       value: { ...originalLocation, reload },
     });
+    // The reachability check: the server answers unless a test says not.
+    serverFetch = vi.fn(async () => new Response(null, { status: 200 }));
+    vi.stubGlobal('fetch', serverFetch);
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -84,15 +96,70 @@ describe('reloading for the new build', () => {
   describe('recoverFromChunkError', () => {
     const stale = new TypeError(WORDINGS[0][1]);
 
-    it('spends one reload on a failure that surfaces on several paths', () => {
+    it('spends one reload on a failure that surfaces on several paths', async () => {
       expect(recoverFromChunkError(stale)).toBe(true);
       expect(recoverFromChunkError(stale)).toBe(true);
+      await settle();
+      expect(serverFetch).toHaveBeenCalledTimes(1);
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks the server, same origin and uncached, before reloading', async () => {
+      recoverFromChunkError(stale);
+      expect(chunkRecoveryStatus()).toBe('checking');
+      expect(reload).not.toHaveBeenCalled();
+      await settle();
+      const [url, init] = serverFetch.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe('/');
+      expect(init.cache).toBe('no-store');
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    // Review of #3351: navigator.onLine stays true behind a captive portal or
+    // on Wi-Fi with no upstream. A chunk failing then still reloaded onto the
+    // browser's error page. No answer from the server: no reload, no spent
+    // budget, and the boundary shows the offline state.
+    it('never reloads when the server does not answer, though onLine says true', async () => {
+      serverFetch.mockRejectedValue(new TypeError('Failed to fetch'));
+      expect(recoverFromChunkError(stale)).toBe(true);
+      await settle();
+      expect(reload).not.toHaveBeenCalled();
+      expect(chunkRecoveryStatus()).toBe('unreachable');
+      expect(isServerUnreachable()).toBe(true);
+      expect(sessionStorage.getItem('sc-chunk-reload-at')).toBeNull();
+      // A later failure while still unreachable does not check again.
+      expect(recoverFromChunkError(stale)).toBe(false);
+      // A retry clears it, and the next failure asks again.
+      await retryFailedChunks();
+      expect(chunkRecoveryStatus()).toBe('idle');
+      serverFetch.mockResolvedValue(new Response(null, { status: 404 }));
+      expect(recoverFromChunkError(stale)).toBe(true);
+      await settle();
       expect(reload).toHaveBeenCalledTimes(1);
     });
 
     it('never reloads for an error that is not a chunk load', () => {
       expect(recoverFromChunkError(new Error('boom'))).toBe(false);
       expect(reload).not.toHaveBeenCalled();
+    });
+
+    // P1-1 (audit 2026-12-15): offline, a page chunk that has not loaded yet
+    // fails to fetch. Reloading then swaps the app for the browser's own
+    // offline page, so offline never reloads, and never spends the
+    // once-a-minute reload a real deploy may still need.
+    it('never reloads while the device is offline', async () => {
+      const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      expect(isOffline()).toBe(true);
+      expect(recoverFromChunkError(stale)).toBe(false);
+      expect(isReloadingForNewBuild()).toBe(false);
+      expect(reload).not.toHaveBeenCalled();
+      expect(serverFetch).not.toHaveBeenCalled();
+      expect(sessionStorage.getItem('sc-chunk-reload-at')).toBeNull();
+      onLine.mockRestore();
+      await retryFailedChunks();
+      expect(recoverFromChunkError(stale)).toBe(true);
+      await settle();
+      expect(reload).toHaveBeenCalledTimes(1);
     });
 
     it('reports no recovery when the reload a minute ago did not help', () => {
@@ -116,26 +183,32 @@ describe('reloading for the new build', () => {
       return e;
     }
 
-    it.each(WORDINGS)('a vite:preloadError with the %s wording reloads once', (_, message) => {
-      const e = preloadError(new Error(message));
-      expect(reload).toHaveBeenCalledTimes(1);
-      // Left uncancelled: cancelling would hand the page an undefined module.
-      expect(e.defaultPrevented).toBe(false);
-    });
+    it.each(WORDINGS)(
+      'a vite:preloadError with the %s wording reloads once',
+      async (_, message) => {
+        const e = preloadError(new Error(message));
+        await settle();
+        expect(reload).toHaveBeenCalledTimes(1);
+        // Left uncancelled: cancelling would hand the page an undefined module.
+        expect(e.defaultPrevented).toBe(false);
+      }
+    );
 
     it.each(WORDINGS)(
       'an unhandled rejection with the %s wording reloads once and is handled',
-      (_, message) => {
+      async (_, message) => {
         const e = rejection(new TypeError(message));
+        await settle();
         expect(reload).toHaveBeenCalledTimes(1);
         expect(e.defaultPrevented).toBe(true);
       }
     );
 
-    it('the same failure arriving as a preload event then a rejection reloads once', () => {
+    it('the same failure arriving as a preload event then a rejection reloads once', async () => {
       const err = new Error(WORDINGS[3][1]);
       preloadError(err);
       const e = rejection(err);
+      await settle();
       expect(reload).toHaveBeenCalledTimes(1);
       expect(e.defaultPrevented).toBe(true);
     });
@@ -154,5 +227,41 @@ describe('reloading for the new build', () => {
       expect(reload).not.toHaveBeenCalled();
       expect(e.defaultPrevented).toBe(false);
     });
+  });
+});
+
+// A page's stylesheet that failed offline: Vite's preload helper asks for a
+// stylesheet once per page load, so without this the page came back from
+// offline unstyled (seen on /daily in a production build, 2026-12-15).
+describe('retryFailedChunks', () => {
+  beforeAll(() => installChunkReload());
+
+  it('asks again for page stylesheets that failed to load, and leaves the rest', async () => {
+    const failed = document.createElement('link');
+    failed.rel = 'stylesheet';
+    failed.href = '/assets/DailyPage-x1.css';
+    const loaded = document.createElement('link');
+    loaded.rel = 'stylesheet';
+    loaded.href = '/assets/index-x1.css';
+    document.head.append(failed, loaded);
+    failed.dispatchEvent(new Event('error'));
+
+    const before = chunkRetryGeneration();
+    const done = retryFailedChunks();
+    expect(failed.isConnected).toBe(false);
+    expect(loaded.isConnected).toBe(true);
+    const again = [...document.head.querySelectorAll('link')].filter((l) =>
+      l.href.endsWith('/assets/DailyPage-x1.css')
+    );
+    expect(again).toHaveLength(1);
+    expect(again[0].hasAttribute('data-sc-load-failed')).toBe(false);
+    // The retry waits for the re-requested stylesheet before the page
+    // imports again (and paints): the counter moves only once it settles.
+    expect(chunkRetryGeneration()).toBe(before);
+    again[0].dispatchEvent(new Event('load'));
+    await done;
+    expect(chunkRetryGeneration()).toBe(before + 1);
+    again[0].remove();
+    loaded.remove();
   });
 });

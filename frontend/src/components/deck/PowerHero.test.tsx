@@ -132,6 +132,21 @@ describe('PowerHero', () => {
     expect(onRetryCombos).toHaveBeenCalledTimes(1);
   });
 
+  // Audit 2026-12-15 (P3-19): a server's own error sentence showed alone
+  // under Gameplan, so the card never said the combo check was what failed.
+  it('the combo error strip says the combo check failed, whatever the server said', () => {
+    renderHero({ bracketMissesCombos: true, combosError: 'Too many requests.' });
+    expect(screen.getByRole('alert').textContent).toBe("Couldn't check combos. Too many requests.");
+  });
+
+  it.each(["Couldn't load combos.", 'Couldn\u2019t load combos.', 'Could not load combos.'])(
+    'never doubles the lead-in when the message already says it (%s)',
+    (message) => {
+      renderHero({ bracketMissesCombos: true, combosError: message });
+      expect(screen.getByRole('alert').textContent).toBe(message);
+    }
+  );
+
   it('a manual bracket is not a floor, even when combos failed', () => {
     renderHero({
       bracketOverridden: true,

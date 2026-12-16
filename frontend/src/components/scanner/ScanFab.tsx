@@ -1,5 +1,6 @@
 import { Camera } from 'lucide-react';
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { retryableLazy } from '@/lib/util/retryable-lazy';
 import { useLocation } from 'react-router-dom';
 import { useCanScan } from '@/lib/scanner/use-can-scan';
 import { useMediaQuery } from '@/lib/util/use-media-query';
@@ -11,7 +12,9 @@ import { fetchErrorMessage } from '@/lib/import-export/import-review';
 
 import { userMessage } from '@/lib/util/user-error';
 import { IconButton } from '@/components/shared/Button';
-const CardScanner = lazy(() => import('./CardScanner').then((m) => ({ default: m.CardScanner })));
+const CardScanner = retryableLazy(() =>
+  import('./CardScanner').then((m) => ({ default: m.CardScanner }))
+);
 
 const ICON_PROPS = { width: 22, height: 22, strokeWidth: 1.7, 'aria-hidden': true } as const;
 

@@ -43,13 +43,23 @@ export function officialSource(
  * Horror Commander · 2024", or "Official precon · 2021" while the set name is
  * still unstamped. The year is dropped when the set name already carries it.
  */
-export function officialSourceLine({ setName, year }: OfficialSource): string {
+export function officialSourceLine(source: OfficialSource): string {
+  // The house separator (src/test/meta-separator-wraps-with-next.test.ts): a
+  // wrap breaks before the dot and keeps it with the item it introduces.
+  return officialSourceParts(source).join(' ·\u00A0');
+}
+
+/**
+ * The credit's facts, for a caller that joins them itself with
+ * `SeparatedList` (so a wrap inside the credit never opens a line with a
+ * dot): ["Official precon", "Commander 2021"], or with the year when the set
+ * name doesn't carry it.
+ */
+export function officialSourceParts({ setName, year }: OfficialSource): string[] {
   const parts = ['Official precon'];
   if (setName) parts.push(setName);
   if (year != null && !(setName ?? '').includes(String(year))) parts.push(String(year));
-  // The house separator (src/test/meta-separator-wraps-with-next.test.ts): a
-  // wrap breaks before the dot and keeps it with the item it introduces.
-  return parts.join(' ·\u00A0');
+  return parts;
 }
 
 /**

@@ -1,5 +1,6 @@
 import { Camera, ChevronDown, ChevronRight, Cloud, Link2, Upload, X } from 'lucide-react';
-import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { retryableLazy } from '@/lib/util/retryable-lazy';
 import { formatRelativeTime } from '@/lib/util/format-time';
 import { haptics } from '@/lib/util/haptics';
 import { usePushProgress } from '@/lib/sync/use-push-progress';
@@ -34,8 +35,7 @@ import { track } from '@/lib/util/analytics';
 import { usePostImportMoment } from '@/store/post-import-moment';
 import { useCanScan } from '@/lib/scanner/use-can-scan';
 import { useSealMoment } from '@/components/shared/SealMoment';
-
-const CardScanner = lazy(() =>
+const CardScanner = retryableLazy(() =>
   import('@/components/scanner/CardScanner').then((m) => ({ default: m.CardScanner }))
 );
 import { ProgressBar } from './ProgressBar';

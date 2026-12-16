@@ -54,10 +54,10 @@ import { partitionCombosByZone } from '@/lib/deck-analysis/combo-zone-partition'
 import type { ChangeOwnership } from '@/lib/coach/deck-change';
 import type { CardOwnership } from './SharedCardTile';
 import { Button } from '@/components/shared/Button';
+import { SeparatedList } from '@/components/shared/SeparatedList';
 import {
   officialSource,
-  officialSourceLabel,
-  officialSourceLine,
+  officialSourceParts,
   PRECONS_SHELF_PATH,
 } from '@/lib/social/official-source';
 
@@ -314,8 +314,12 @@ export function SharedDeckSurface({
   const source = publicMeta?.official
     ? officialSource(data.sourceProduct, publicMeta.publishedAt)
     : null;
+  // The credit's parts are facts of the byline's SeparatedList, so a wrap
+  // inside the credit never opens a line with a dot. The first part carries
+  // the link; the set name and year follow it as plain facts.
+  const [creditLead, ...creditRest] = source ? officialSourceParts(source) : [];
   const ownerLine = source ? (
-    officialSourceLine(source)
+    creditLead
   ) : (
     <>
       Shared by {owner.primary}
@@ -331,7 +335,6 @@ export function SharedDeckSurface({
     publicMeta && publicMeta.copyCount >= GHOST_TOWN_COUNT_THRESHOLD
       ? `${formatCount(publicMeta.copyCount)} copies`
       : null;
-  const countsText = [viewLabel, copyLabel].filter((s): s is string => s != null).join(' · ');
 
   return (
     <div className="shared-view shared-deck-surface">
@@ -407,25 +410,30 @@ export function SharedDeckSurface({
             counts and Report ride the same line rather than stacking two more
             rows of small print under it. */}
         <p className="shared-view-owner">
-          {publicMeta ? (
-            <Link
-              to={source ? PRECONS_SHELF_PATH : `/u/${data.ownerUsername}`}
-              className="shared-view-owner-link"
-              aria-label={
-                source
-                  ? officialSourceLabel(source)
-                  : `Shared by @${data.ownerUsername}: view profile`
-              }
-            >
-              {ownerLine}
-            </Link>
-          ) : (
-            ownerLine
-          )}
-          {publicMeta && (
-            <>
-              {countsText && ` · ${countsText}`}
-              {' · '}
+          {/* SeparatedList, so a wrap never opens a line with a dot (audit
+              2026-12-15: "· 2022 · Report" at 1024). */}
+          <SeparatedList>
+            {publicMeta ? (
+              <Link
+                to={source ? PRECONS_SHELF_PATH : `/u/${data.ownerUsername}`}
+                className="shared-view-owner-link"
+                aria-label={
+                  source
+                    ? `${creditLead}: view all precons`
+                    : `Shared by @${data.ownerUsername}: view profile`
+                }
+              >
+                {ownerLine}
+              </Link>
+            ) : (
+              <span>{ownerLine}</span>
+            )}
+            {creditRest.map((part) => (
+              <span key={part}>{part}</span>
+            ))}
+            {viewLabel}
+            {copyLabel}
+            {publicMeta && (
               <Button
                 variant="link"
                 aria-label="Report this deck"
@@ -433,8 +441,8 @@ export function SharedDeckSurface({
               >
                 Report
               </Button>
-            </>
-          )}
+            )}
+          </SeparatedList>
         </p>
         {data.forkedFrom && (
           // Server-verified (backend shares/lineage.ts): the copier's own stamp

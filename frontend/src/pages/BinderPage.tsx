@@ -1,5 +1,6 @@
 import { ListChecks, Plus } from 'lucide-react';
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { retryableLazy } from '@/lib/util/retryable-lazy';
 import { Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../store/auth';
 import { getSyncState, hasSyncError, onSyncedChange } from '@/lib/sync';
@@ -10,7 +11,7 @@ import { BackLink } from '@/components/app-shell/BackLink';
 import { Chip } from '../components/shared/Chip';
 import { SeparatedList } from '../components/shared/SeparatedList';
 
-const BinderCardEditor = lazy(() =>
+const BinderCardEditor = retryableLazy(() =>
   import('@/components/binder/BinderCardEditor').then((m) => ({ default: m.BinderCardEditor }))
 );
 import { useCollectionStore } from '../store/collection';

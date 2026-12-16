@@ -1,9 +1,11 @@
-import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { retryableLazy } from '@/lib/util/retryable-lazy';
 import { Outlet, useLocation, useNavigationType } from 'react-router-dom';
 import { Header } from './Header';
 import { MobileTabBar } from './MobileTabBar';
 import { ScanFab } from '@/components/scanner/ScanFab';
 import { Footer } from './Footer';
+import { ErrorBoundary } from './ErrorBoundary';
 import { ToastViewport } from '@/components/overlays/ToastViewport';
 import { ConflictPanel } from '@/components/account/ConflictPanel';
 import { SignOutPanel } from '@/components/account/SignOutPanel';
@@ -24,7 +26,7 @@ import { useGuestView } from '@/store/auth';
 // it is the largest dialog in the app and a first-time visitor never opens it
 // (§ Boot payload is budgeted). Once loaded it stays mounted, so its closing
 // animation and closed-state bookkeeping work as before.
-const BinderEditor = lazy(() =>
+const BinderEditor = retryableLazy(() =>
   import('@/components/binder/BinderEditor').then((m) => ({ default: m.BinderEditor }))
 );
 
@@ -209,24 +211,32 @@ function LayoutShell() {
             {/* Pages are lazy route chunks (App.tsx). Catching the load here —
                 below the header/tab bar — keeps the chrome painted while a
                 hub's chunk arrives, so a first visit to a section reads as a
-                page loading, not the app rebooting. */}
-            <Suspense
-              fallback={
-                <div className="page-loader" role="status" aria-live="polite">
-                  <span className="spinner" aria-hidden="true" />
-                  <span className="visually-hidden">Loading</span>
-                </div>
-              }
-            >
-              {pageShown ? (
-                <Outlet />
-              ) : guestView === 'pending' ? (
-                <div className="page-loader" role="status" aria-live="polite">
-                  <span className="spinner" aria-hidden="true" />
-                  <span className="visually-hidden">Loading</span>
-                </div>
-              ) : null}
-            </Suspense>
+                page loading, not the app rebooting. The route boundary does
+                the same for a page that fails: offline, a chunk that can't
+                load shows an offline state here, and the nav stays usable.
+                Keyed reset, not a keyed remount: the location key changes on
+                every navigation (a new ?q=, the current nav link clicked
+                again), which clears a failed page, and a healthy page never
+                remounts for it. */}
+            <ErrorBoundary scope="route" resetKey={key}>
+              <Suspense
+                fallback={
+                  <div className="page-loader" role="status" aria-live="polite">
+                    <span className="spinner" aria-hidden="true" />
+                    <span className="visually-hidden">Loading</span>
+                  </div>
+                }
+              >
+                {pageShown ? (
+                  <Outlet />
+                ) : guestView === 'pending' ? (
+                  <div className="page-loader" role="status" aria-live="polite">
+                    <span className="spinner" aria-hidden="true" />
+                    <span className="visually-hidden">Loading</span>
+                  </div>
+                ) : null}
+              </Suspense>
+            </ErrorBoundary>
             {pageShown && <LazyBinderEditor />}
             <Footer />
           </div>

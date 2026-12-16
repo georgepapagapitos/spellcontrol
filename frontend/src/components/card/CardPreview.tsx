@@ -9,7 +9,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  lazy,
   type ReactNode,
   Suspense,
   useCallback,
@@ -19,6 +18,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { retryableLazy } from '@/lib/util/retryable-lazy';
 import { createPortal } from 'react-dom';
 import { toast } from '@/store/toasts';
 import type { EnrichedCard } from '@/types/index';
@@ -56,7 +56,7 @@ import { cardImageFilename, imageMimeType } from '@/lib/cards/image-file';
 // it imports this module back (through useCardCarousel). A dynamic import is
 // not an init-order edge, and the section's EDHREC code and styles stay out of
 // every chunk that renders a preview but never opens one.
-const PlayedInSection = lazy(() =>
+const PlayedInSection = retryableLazy(() =>
   import('./PlayedInSection').then((m) => ({ default: m.PlayedInSection }))
 );
 

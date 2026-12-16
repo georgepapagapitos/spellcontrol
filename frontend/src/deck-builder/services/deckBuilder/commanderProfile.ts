@@ -19,6 +19,13 @@ import { voltronVetoed, type CommanderProfileTheme } from './voltronVeto';
 import { Archetype } from '@/deck-builder/types';
 import type { ScryfallCard } from '@/deck-builder/types';
 import { creatureTypePlurals, resolveCreatureType } from '@/deck-builder/services/synergy/text';
+import {
+  displayEvidence,
+  findAcross,
+  findEvidence,
+  oracleLines,
+  selfNames,
+} from './commanderEvidence';
 
 // ─── Public types ────────────────────────────────────────────────────
 
@@ -96,18 +103,6 @@ export interface CommanderProfile {
 // ─── Text extraction ─────────────────────────────────────────────────
 
 /**
- * The names oracle text uses for the card besides its full name: the part before
- * the comma ("Gonti" for "Gonti, Night Minister"), or for a name with no comma the
- * part before " the " / " of " ("Radagast" for "Radagast the Brown"), which is how
- * "Whenever Radagast or another nontoken creature you control enters" is written.
- */
-function shortNames(name: string): string[] {
-  if (name.includes(',')) return [name.split(',')[0].trim()];
-  const m = /^([A-Z][\w'-]+(?: [A-Z][\w'-]+)?) (?:the|of) /.exec(name);
-  return m && m[1].length >= 4 ? [m[1]] : [];
-}
-
-/**
  * Combine oracle text across the main card and every face (DFC, MDFC,
  * transform, split), strip reminder text in parentheses, and neutralize
  * the card's own name so generic patterns like "when ~ enters" still
@@ -122,20 +117,7 @@ export function getCombinedOracleText(card: ScryfallCard): string {
   let text = parts.join('\n');
 
   // Neutralize the card's own name(s) → "~"
-  const names = new Set<string>();
-  if (card.name) {
-    names.add(card.name);
-    for (const n of shortNames(card.name)) names.add(n);
-  }
-  for (const face of card.card_faces ?? []) {
-    if (face.name) {
-      names.add(face.name);
-      for (const n of shortNames(face.name)) names.add(n);
-    }
-  }
-  for (const n of [...names].sort((a, b) => b.length - a.length)) {
-    if (n.length >= 3) text = text.split(n).join('~');
-  }
+  for (const n of selfNames(card)) text = text.split(n).join('~');
 
   // Drop reminder text in parentheses, collapse whitespace, lowercase.
   return text
@@ -159,33 +141,6 @@ function withoutLandFaces(card: ScryfallCard): ScryfallCard {
     ...card,
     card_faces: faces.filter((f, i) => i === 0 || !/\bland\b|\baura\b/i.test(f.type_line ?? '')),
   };
-}
-
-/** Split combined text into clauses for evidence extraction. */
-function clauses(text: string): string[] {
-  return text
-    .split(/[.\n•;]+/)
-    .map((c) => c.trim())
-    .filter(Boolean);
-}
-
-/** The matched phrase of a pattern that spans clauses, capped for display. */
-function findAcross(text: string, pattern: RegExp): string | null {
-  const m = pattern.exec(text);
-  if (!m) return null;
-  const t = m[0].length > 160 ? m[0].slice(0, 157) + '…' : m[0];
-  return t.charAt(0).toUpperCase() + t.slice(1);
-}
-
-/** First clause matching the pattern, capped for display. */
-function findEvidence(text: string, pattern: RegExp): string | null {
-  for (const c of clauses(text)) {
-    if (pattern.test(c)) {
-      const trimmed = c.length > 160 ? c.slice(0, 157) + '…' : c;
-      return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
-    }
-  }
-  return null;
 }
 
 // ─── Tribal subtypes ─────────────────────────────────────────────────
@@ -712,22 +667,31 @@ export function buildCommanderProfile(
   options?: CommanderProfileOptions
 ): CommanderProfile {
   const sources = [commander, ...(partner ? [partner] : [])];
-  const text = sources.map((c) => getCombinedOracleText(withoutLandFaces(c))).join('\n');
+  const faces = sources.map(withoutLandFaces);
+  const text = faces.map(getCombinedOracleText).join('\n');
+  const lines = faces.flatMap(oracleLines);
 
   const abilities: CommanderAbility[] = [];
   const seen = new Set<CommanderKeyword>();
 
   for (const d of DETECTORS) {
     if (seen.has(d.keyword)) continue;
-    const evidence =
-      findEvidence(text, d.commander) ??
-      (d.commanderAcrossClauses ? findAcross(text, d.commanderAcrossClauses) : null);
-    if (!evidence || d.unlessText?.test(text)) continue;
+    const inClause = findEvidence(text, d.commander);
+    const across =
+      inClause || !d.commanderAcrossClauses ? null : findAcross(text, d.commanderAcrossClauses);
+    const span = inClause ?? across;
+    if (!span || d.unlessText?.test(text)) continue;
     seen.add(d.keyword);
     abilities.push({
       keyword: d.keyword,
       label: d.label,
-      evidence,
+      evidence: displayEvidence(
+        text,
+        span,
+        lines,
+        inClause ? d.commander : d.commanderAcrossClauses!,
+        commander.name
+      ),
       wants: d.wants,
       themes: d.themes,
       archetypeHint: d.archetypeHint,
