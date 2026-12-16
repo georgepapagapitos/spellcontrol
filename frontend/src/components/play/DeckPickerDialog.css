@@ -4,7 +4,7 @@
 
 .deck-picker-modal {
   width: min(34rem, 100%);
-  max-height: min(85vh, 44rem);
+  max-height: min(var(--overlay-room), 44rem);
   display: flex;
   flex-direction: column;
 }

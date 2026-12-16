@@ -428,8 +428,13 @@
   container: play-history-item / inline-size;
 }
 
+/* The row wraps: at 390 the badges, the date, Rematch and the ⋮ need more
+   than the card, so the ⋮ (and Remove) ran past its edge and Rematch sat 8px
+   off its neighbours. Wrapped, the actions keep to the right of their own
+   line (margin-left: auto on Rematch), lined up down the list. */
 .play-history-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   font-size: var(--text-xs);
@@ -463,7 +468,11 @@
 }
 
 .play-history-date {
-  flex: 1;
+  flex: 1 1 auto;
+}
+
+.play-history-head > .pill-btn {
+  margin-left: auto;
 }
 
 /* Holds the ⋮'s slot on a game with no menu, so Rematch lines up down the

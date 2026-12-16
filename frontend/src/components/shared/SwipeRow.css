@@ -51,3 +51,10 @@ ul.swipe-row[data-swipe-row][data-tile='card'] > li {
     overflow: visible;
   }
 }
+
+/* A scroll strip clips what leaves its box, so a focus ring inside it is
+   drawn inset (STYLE_GUIDE § Accessibility; styles/scroll-strip-rings.test.ts). */
+ul.swipe-row[data-swipe-row] :is(a, button, input, [tabindex]):focus-visible,
+ul.swipe-row[data-swipe-row] > li:has(:focus-visible) {
+  outline-offset: -2px;
+}

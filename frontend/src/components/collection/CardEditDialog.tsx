@@ -1,3 +1,4 @@
+import '@/styles/card-edit-dialog.css';
 import type { CardDetails, PrintingSelection } from '@/lib/collection/edit-card';
 import { useEffect, useMemo, useState } from 'react';
 import type { ScryfallCard } from '@/deck-builder/types';

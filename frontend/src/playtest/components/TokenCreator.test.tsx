@@ -82,6 +82,27 @@ describe('TokenCreator', () => {
     );
   });
 
+  // Opening the sheet focuses the first tile. When the art landed the tile
+  // used to remount under a new key, and focus fell to the page.
+  it('keeps focus on a deck tile when its face resolves', async () => {
+    deckTokens.current = [{ name: 'Treasure', producers: ['Dockside'] }];
+    let release: (v: TokenOption) => void = () => {};
+    resolveTokenOption.mockReturnValue(
+      new Promise<TokenOption>((r) => {
+        release = r;
+      })
+    );
+    const { container } = render(
+      <TokenCreator deckCards={[]} onCreate={vi.fn()} onClose={vi.fn()} />
+    );
+    const tile = screen.getByRole('button', { name: /Treasure/ });
+    tile.focus();
+    release({ id: 'o1', name: 'Treasure', imageUrl: 'https://img/treasure.jpg' });
+    await waitFor(() => expect(container.querySelector('img')).not.toBeNull());
+    expect(screen.getByRole('button', { name: /Treasure/ })).toBe(tile);
+    expect(document.activeElement).toBe(tile);
+  });
+
   it('searches for everything else once you type', async () => {
     searchTokens.mockResolvedValue([
       { id: 'o9', name: 'Goblin', typeLine: 'Token Creature — Goblin', imageUrl: 'g.jpg' },

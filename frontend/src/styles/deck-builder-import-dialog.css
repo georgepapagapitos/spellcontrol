@@ -8,8 +8,14 @@
 }
 
 .import-deck-modal .modal-body {
-  min-height: 260px;
   position: relative;
+}
+
+/* A steady height between steps, where the viewport has it to give. */
+@media (min-height: 481px) {
+  .import-deck-modal .modal-body {
+    min-height: 260px;
+  }
 }
 
 .import-deck-modal .modal-body.import-deck-dragover {
@@ -63,7 +69,6 @@
 }
 
 .import-deck-name-input:focus {
-  outline: none;
   border-color: var(--accent);
 }
 
@@ -152,7 +157,7 @@
 }
 
 .import-deck-modal .paste-textarea {
-  min-height: 200px;
+  min-height: min(200px, 40dvh);
 }
 
 .import-deck-batch {

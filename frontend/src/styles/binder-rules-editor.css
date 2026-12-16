@@ -686,10 +686,6 @@
   color: var(--text-primary);
 }
 
-.rule-field-search > input:focus {
-  outline: none;
-}
-
 .rule-field-list {
   overflow-y: auto;
   /* Scroller inside an overlay — see styles/overlay-containment.test.ts. */

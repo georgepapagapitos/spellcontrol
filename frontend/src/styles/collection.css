@@ -50,7 +50,7 @@
    -1px overlap covers the subpixel seam DPR rounding can open between
    stacked sticky bars (scrolled content peeked through it on device). */
 .app-main:has(.collection-hub-tabs) .collection-toolbar-row {
-  top: calc(var(--hub-tabs-sticky-h) - 1px);
+  top: var(--hub-tabs-pin);
 }
 
 /* Collection hero meta — totals + Stats button sit under the Collection
@@ -125,7 +125,7 @@
 .collection-filters-dialog {
   width: 100%;
   max-width: 28rem;
-  max-height: min(90vh, 44rem);
+  max-height: min(var(--overlay-room), 44rem);
   margin-block: auto;
   background: var(--surface);
   border: 1px solid var(--border-strong);
@@ -332,6 +332,15 @@
 
 .set-filter-pill:focus-within {
   border-color: var(--accent);
+}
+
+.set-filter-pill:has(> input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.set-filter-pill > input:focus-visible {
+  outline: none;
 }
 
 .set-filter-pill > input {
@@ -545,7 +554,6 @@
 }
 
 .collection-select:focus {
-  outline: none;
   border-color: var(--accent);
 }
 
@@ -779,7 +787,7 @@
    hub-tabs − 1px, so this row pins at its bottom minus its own 1px seam
    overlap: hub-tabs + search − 2px). */
 .app-main:has(.collection-hub-tabs) .card-list-controls-sticky {
-  top: calc(var(--hub-tabs-sticky-h) + var(--collection-search-sticky-h) - 2px);
+  top: calc(var(--hub-tabs-pin) + var(--collection-search-sticky-h) - 1px);
 }
 
 /* Phones and short landscape viewports: the controls row scrolls away with
@@ -2553,7 +2561,7 @@ i.ss.set-symbol--mythic {
    with a deeper sticky stack (Collection: tabs + search + controls) measures
    it and passes `top` inline, which wins over this. */
 .app-main:has(.collection-hub-tabs) .collection-table-head {
-  top: calc(var(--hub-tabs-sticky-h) - 1px);
+  top: var(--hub-tabs-pin);
 }
 
 /* Sort buttons fill the header row; on touch the row grows to the floor. */
@@ -2730,7 +2738,7 @@ i.ss.set-symbol--mythic {
 }
 
 .app-main:has(.collection-hub-tabs) .collection-table.is-framed .binder-table-section {
-  top: calc(var(--hub-tabs-sticky-h) - 1px + var(--ct-head-h));
+  top: calc(var(--hub-tabs-pin) + var(--ct-head-h));
 }
 
 /* Responsive tiers. A column declares its own tier in `CardTable.tsx`

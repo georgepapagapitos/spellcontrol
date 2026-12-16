@@ -43,7 +43,23 @@ margin-inline: auto`, so from 600 to 1023px a sheet is a bottom sheet the
   the dialog itself is 38rem wide (an `@container` query on the dialog, not
   the viewport) each column owns its scroll and `.modal-body` does not
   scroll; narrower, the body is the one scroll and the list has no height
-  cap.
+  cap. Two columns that each scroll need height as well as width, so the
+  container query sits inside `@media (min-height: 481px)`: on a phone on
+  its side the dialog is one column with one scroll, and Cancel and Save
+  stay on screen.
+- **Overlay height comes from two tokens (2026-12-16).** A dialog caps at
+  `max-height: var(--overlay-room)` (the viewport less the backdrop's pads
+  and the keyboard) and a sheet at `var(--sheet-room)`; a dialog that wants a
+  smaller cap writes `min(44rem, var(--overlay-room))`. Never a fresh
+  `calc(var(--vh-safe) - 6rem)` or a `90vh`: the `(max-height: 480px)` block
+  in tokens.css widens both tokens and shrinks the pads, and a copy misses
+  it. A body or field that is tall by design (a paste box, the printings
+  list) is capped by the viewport (`min(200px, 40dvh)`) or gated on
+  `(min-height: 481px)`. Header and footer never scroll away; the body
+  scrolls. On a short viewport the deck editor's Add cards sheet is full
+  height and folds its zone toggle and source tabs onto one row when the
+  sheet is 46rem wide, so results get the height. Guard:
+  `styles/short-viewport.test.ts`.
 - **Build a sheet on `<Sheet>` (`components/overlays/Sheet.tsx`), never by
   typing the `.card-picker-*` markup out.** It owns the portal, scrim, drag
   handle, focus trap, Escape and Back, the exit animation and the header. Its
@@ -442,7 +458,11 @@ viewport edge the trigger is near. Four rules keep that true.
   panel's inline style and give its class
   `max-height: min(<own cap>, var(--panel-room, 100dvh))` with `overflow-y: auto`.
   A pointer-anchored menu (a right-click) is the exception: it has no trigger to
-  cover, and the placement clamps it into the safe box.
+  cover, and the placement clamps it into the safe box. So is a panel with no
+  useful room on either side (under 200px on its better side, and taller than
+  that room): on a phone on its side the collection sort showed two of seven
+  options beside a mid-screen trigger, so there the panel covers its trigger
+  and takes the safe box (2026-12-16).
 - **Opening a popup never moves the page under it.** A fixed panel is placed
   against the trigger where it stood; if the scroll region then changes size (a
   floating button unmounting and giving back its reserved room), the page slides

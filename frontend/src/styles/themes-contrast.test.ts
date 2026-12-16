@@ -285,3 +285,46 @@ describe('inclusion % ink clears AA on every theme', () => {
     });
   }
 });
+
+/**
+ * `--border-strong` is the edge of every text field (SearchPill, the shared
+ * input rule, `.form-input`). WCAG 1.4.11 holds a field's boundary to 3:1
+ * against what it sits on, and it measured 1.75 (rakdos) to 2.92 (simic)
+ * against --surface before 2026-12-16 (viewport audit round 2, P2-4). Hold it
+ * on every ground a field can sit on, in every theme and the :root fallback.
+ */
+describe('field boundary (--border-strong) clears 3:1', () => {
+  const NON_TEXT = 3;
+  const blocks = [...themesCss.matchAll(/\[data-theme='([a-z]+)'\]\s*\{([^}]*)\}/g)];
+  const root = tokensCss.match(/:root\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
+  const palettes = [
+    ...collectThemes().map((t) => ({
+      ...t,
+      edge: tokenIn(blocks.find((m) => m[1] === t.name)![2], 'border-strong'),
+    })),
+    {
+      name: ':root',
+      bg: tokenIn(root, 'bg')!,
+      surface: tokenIn(root, 'surface')!,
+      surfaceRaised: tokenIn(root, 'surface-raised')!,
+      edge: tokenIn(root, 'border-strong'),
+    },
+  ];
+
+  for (const t of palettes) {
+    it(`${t.name}: --border-strong on bg/surface/surface-raised`, () => {
+      expect(t.edge, `${t.name} declares no --border-strong`).toBeTruthy();
+      for (const [where, ground] of Object.entries({
+        bg: t.bg,
+        surface: t.surface,
+        'surface-raised': t.surfaceRaised,
+      })) {
+        const ratio = contrast(t.edge!, ground);
+        expect(
+          ratio,
+          `${t.name} --border-strong on --${where} = ${ratio.toFixed(2)}`
+        ).toBeGreaterThanOrEqual(NON_TEXT);
+      }
+    });
+  }
+});

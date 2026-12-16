@@ -21,9 +21,12 @@ const css = readFileSync(
   'utf8'
 ).replace(/\/\*[\s\S]*?\*\//g, '');
 
-const phone = (css.match(/@media\s*\(max-width:\s*599px\)\s*\{([\s\S]*?\})\s*\}/g) ?? []).find(
-  (b) => b.includes('.recovery-banner')
-);
+// The phone block also covers a short viewport (a phone on its side).
+const phone = (
+  css.match(
+    /@media\s*\(max-width:\s*599px\)(?:,\s*\(max-height:\s*480px\))?\s*\{([\s\S]*?\})\s*\}/g
+  ) ?? []
+).find((b) => b.includes('.recovery-banner'));
 
 describe('recovery banner on a phone', () => {
   it('has a phone block', () => {

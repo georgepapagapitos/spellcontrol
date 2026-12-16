@@ -5,7 +5,7 @@
 .upgrade-plan-modal {
   max-width: 1120px;
   width: 100%;
-  height: calc(var(--vh-safe) - 6rem - var(--keyboard-inset));
+  height: var(--overlay-room);
 }
 
 @media (max-width: 1023px) {

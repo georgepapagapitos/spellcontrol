@@ -169,6 +169,10 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* Room for a keyword's focus ring (2px + 2px offset) inside the scroller,
+     which clips what leaves its box; the margin keeps the text where it was. */
+  padding: var(--space-1);
+  margin: calc(-1 * var(--space-1));
   font-size: var(--text-xs);
   line-height: 1.5;
   color: var(--text-secondary);

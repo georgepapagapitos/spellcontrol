@@ -1,3 +1,4 @@
+import '@/styles/card-edit-dialog.css';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlignJustify, ChevronLeft, Layers, LayoutGrid, Package, Rows3, X } from 'lucide-react';

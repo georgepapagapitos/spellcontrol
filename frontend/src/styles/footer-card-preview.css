@@ -1932,3 +1932,10 @@
   outline: 2px solid rgba(255, 255, 255, 0.7);
   outline-offset: 3px;
 }
+
+/* A scroll strip clips what leaves its box, so a focus ring inside it is
+   drawn inset (STYLE_GUIDE § Accessibility; styles/scroll-strip-rings.test.ts). */
+.card-preview-track :is(a, button, input, [tabindex]):focus-visible,
+.binder-pages-track :is(a, button, input, [tabindex]):focus-visible {
+  outline-offset: -2px;
+}

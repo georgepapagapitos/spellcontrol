@@ -478,7 +478,7 @@
 @media (min-width: 1024px) {
   .trade-review-sheet {
     max-width: 560px;
-    height: min(46rem, calc(var(--vh-safe) - 6rem));
+    height: min(46rem, var(--overlay-room));
   }
 }
 

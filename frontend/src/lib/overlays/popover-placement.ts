@@ -42,6 +42,12 @@ const EDGE_PAD = 8;
 /** Minimum vertical space below trigger to prefer opening downward (px). */
 const MIN_BELOW_SPACE = 160;
 
+/** Below this much room on its better side, a panel that is taller than the
+ *  room may cover its own trigger rather than show two rows (px): about five
+ *  40px rows. A phone on its side has ~175px either side of a mid-screen
+ *  trigger, and the collection sort list showed two of its seven options. */
+const CRAMPED_ROOM = 200;
+
 export interface AnchorRect {
   top: number;
   bottom: number;
@@ -130,7 +136,13 @@ export function computePopoverPlacement(
   // over the control that opened it (the Discover Filters panel, the search
   // syntax cheatsheet). The panel stays beside the trigger on its better side
   // instead, and the caller caps it to `maxHeight` so it scrolls in the room.
-  const coversNothing = anchor.bottom - anchor.top < 1;
+  //
+  // Unless neither side has room for a useful panel: on a short viewport (a
+  // phone on its side) a list opened from mid-screen showed two rows of seven.
+  // There the panel may cover its trigger and use the whole safe box; it is
+  // still dismissed by the same tap outside or Escape.
+  const cramped = Math.max(roomAbove, roomBelow) < Math.min(panel.height, CRAMPED_ROOM);
+  const coversNothing = anchor.bottom - anchor.top < 1 || cramped;
 
   if (opensAbove) {
     // `position: fixed; bottom` is measured from the viewport bottom edge.
@@ -197,7 +209,10 @@ export function computePopoverPlacement(
     left,
     right,
     opensAbove,
-    maxHeight: Math.max(0, opensAbove ? roomAbove : roomBelow),
+    maxHeight: Math.max(
+      0,
+      cramped ? safe.bottom - safe.top - 2 * EDGE_PAD : opensAbove ? roomAbove : roomBelow
+    ),
   };
 }
 

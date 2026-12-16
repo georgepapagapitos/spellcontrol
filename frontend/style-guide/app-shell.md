@@ -111,6 +111,29 @@ Rakdos stays blood-black). Rulings:
   covered the tab bar's leftmost tab whenever a toast fired on a phone-width
   authed page.
 
+## Short viewports — the chrome compacts, nothing is hidden (2026-12-16)
+
+A phone on its side (844x390, 932x430, 667x375) had a 69px header, a 56px
+tab bar and, on the hubs, a pinned tab row over a pinned search row: about
+150px of a 390px screen was content. Hiding chrome on scroll (the
+auto-hide bar) was ruled out: it moves the controls under the finger and
+hides navigation. Under `(max-height: 480px)`:
+
+- **The tab bar puts its icon beside its label** and is 2.75rem
+  (`--mobile-tabbar-h`, tokens.css), still above the 44px touch floor. A cell
+  too narrow for the long label shows the short one, as at a phone's width.
+- **The hub tabs scroll away with the page; the search row stays pinned.**
+  The hub tabs are where you are, and they are one swipe up; the search and
+  sort row is what you use on the page. Every bar that pins under the hub
+  tabs reads `top: var(--hub-tabs-pin)`, which is `0px` here.
+- **Banners take their phone layout** (the recovery banner is one row).
+- **Nothing leaves.** Every destination the tall layout has is still one tap
+  away.
+
+At 844x390 the content area went from 69-334 to 61-346, and the collection's
+pinned stack under the header from 93px to 48px. Guard: `styles/short-viewport.test.ts`.
+Overlays on the same screens: overlays.md § Overlays (height tokens).
+
 ## Page hero art — phones get the art, not a downgrade
 
 A hero that has real art available (`art_crop` for a commander, a binder's

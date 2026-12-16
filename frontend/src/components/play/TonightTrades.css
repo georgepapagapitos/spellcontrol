@@ -8,7 +8,7 @@
    being on the root div — this <Modal> takes no className (mirrors
    AttendeeSheet exactly, per the component doc comment), so it defaults to
    .choice-dialog, which already carries
-   `max-height: calc(var(--vh-safe) - 6rem - var(--keyboard-inset));
+   `max-height: var(--overlay-room);
    overflow-y: auto;` (added to fix this exact class of bug). Bounding
    .tonight-trades-dialog itself would just nest a second, redundant scroll
    region one level in. Re-add here only if this Modal call ever passes its

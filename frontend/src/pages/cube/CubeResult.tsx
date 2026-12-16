@@ -1,3 +1,4 @@
+import '@/styles/card-edit-dialog.css';
 import React, { useMemo, useState } from 'react';
 import {
   ChevronDown,

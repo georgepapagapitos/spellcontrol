@@ -124,7 +124,7 @@ describe('the sticky column header clears the hub tab strip', () => {
     const rule =
       /\.app-main:has\(\.collection-hub-tabs\)\s*\.collection-table-head\s*\{([^}]*)\}/.exec(css);
     expect(rule, 'a table under the hub tabs pins at the scrollport top, behind them').toBeTruthy();
-    expect((rule as RegExpExecArray)[1]).toMatch(/top:\s*calc\(var\(--hub-tabs-sticky-h\)/);
+    expect((rule as RegExpExecArray)[1]).toMatch(/top:\s*var\(--hub-tabs-pin\)/);
   });
 
   it('keeps the top-of-scrollport default for surfaces with no chrome above', () => {

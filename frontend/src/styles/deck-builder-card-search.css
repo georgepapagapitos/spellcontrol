@@ -85,6 +85,70 @@
   overflow-y: visible;
 }
 
+/* A phone on its side (844 x 390): the board picker, the source tabs and the
+   search field took 200 of the sheet's 332px and left a row and a half of
+   results. On a short viewport the sheet takes the full height and width, the
+   panel's box steps aside (`display: contents`) so its children join the
+   sheet's grid, and the results area is the last row, taking what is left.
+   Where the sheet has the width, the board picker and the source tabs share
+   one row. Every control stays. */
+@media (max-height: 480px) {
+  .card-picker-root:has(> .deck-add-sheet) {
+    container: deck-add / inline-size;
+  }
+
+  .card-picker-sheet.deck-add-sheet {
+    --sheet-cap: 100%;
+    height: var(--sheet-room);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: repeat(6, auto) minmax(0, 1fr);
+    column-gap: var(--space-2);
+  }
+
+  .deck-add-sheet > *,
+  .deck-add-sheet .card-search-panel > * {
+    grid-column: 1 / -1;
+    margin-inline: var(--space-3);
+  }
+
+  .deck-add-sheet > .card-picker-handle {
+    margin-inline: auto;
+  }
+
+  .deck-add-sheet .card-search-panel {
+    display: contents;
+  }
+
+  .deck-add-sheet .deck-editor-zone-toggle {
+    flex-wrap: nowrap;
+    margin: 0 var(--space-3) var(--space-2);
+    padding: 0;
+  }
+
+  .deck-add-sheet .card-search-panel > .search-pill {
+    margin-block: var(--space-2);
+  }
+
+  .deck-add-sheet .card-search-tabpanel {
+    grid-row: -2;
+  }
+
+  @container deck-add (width >= 46rem) {
+    .deck-add-sheet .deck-editor-zone-toggle {
+      grid-column: 1;
+      align-self: center;
+      margin: 0 0 0 var(--space-3);
+    }
+
+    .deck-add-sheet .card-search-panel > .sc-tabs {
+      grid-column: 2;
+      align-self: center;
+      margin-inline: 0 var(--space-3);
+    }
+  }
+}
+
 /* Test-hand sheet: the shared card-picker sheet hosts the embedded
    DeckTestHandPanel. A pinned header (title + close) sits above a scrolling
    body. Content-sized on mobile (capped by the sheet's base max-height). On

@@ -654,6 +654,27 @@ body:has(.hub-page--decks) .site-nav-count[data-hub-count='decks'] {
   }
 }
 
+/* A phone on its side: the bar is compact, the label beside its icon (the
+   platform's compact-height tab bar), so it gives the page 12px back and
+   still keeps every destination and the 44px target. The short label takes
+   over once the icon and the long label no longer fit side by side. */
+@media (max-width: 1023px) and (max-height: 480px) {
+  .mobile-tab-bar-link {
+    flex-direction: row;
+    gap: var(--space-1-5);
+  }
+
+  @container tab-cell (max-width: 8.4em) {
+    .mobile-tab-bar-label-long {
+      display: none;
+    }
+
+    .mobile-tab-bar-label-short {
+      display: block;
+    }
+  }
+}
+
 @container tab-cell (max-width: 3.4em) {
   .mobile-tab-bar-label {
     position: absolute;

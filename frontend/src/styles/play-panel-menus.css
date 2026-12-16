@@ -1416,3 +1416,10 @@
   outline: 2px solid var(--table-focus-ring);
   outline-offset: 3px;
 }
+
+/* A scroll strip clips what leaves its box, so a focus ring inside it is
+   drawn inset (STYLE_GUIDE § Accessibility; styles/scroll-strip-rings.test.ts). */
+.seat-menu-swatches :is(a, button, input, [tabindex]):focus-visible,
+.seat-menu-facing-row :is(a, button, input, [tabindex]):focus-visible {
+  outline-offset: -2px;
+}
