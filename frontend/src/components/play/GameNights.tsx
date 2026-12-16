@@ -110,7 +110,7 @@ export function useGameNights(enabled: boolean) {
         setError(null);
       })
       .catch((err: unknown) => {
-        setError(userMessage(err, "Couldn't load game nights. Try again."));
+        setError(userMessage(err, "Couldn't load game nights."));
       })
       .finally(() => setLoading(false));
   }, [enabled]);
@@ -119,7 +119,14 @@ export function useGameNights(enabled: boolean) {
     void refresh();
   }, [refresh]);
 
-  return { nights, loading, error, refresh };
+  // Retry shows the skeleton while it asks again (LoadError's contract).
+  const retry = useCallback(() => {
+    setLoading(true);
+    setError(null);
+    void refresh();
+  }, [refresh]);
+
+  return { nights, loading, error, refresh, retry };
 }
 
 interface GameNightsTabProps {
@@ -128,9 +135,18 @@ interface GameNightsTabProps {
   loading: boolean;
   error: string | null;
   refresh: () => Promise<void>;
+  /** Ask again after a failed load, with the skeleton up meanwhile. */
+  retry: () => void;
 }
 
-export function GameNightsTab({ isGuest, nights, loading, error, refresh }: GameNightsTabProps) {
+export function GameNightsTab({
+  isGuest,
+  nights,
+  loading,
+  error,
+  refresh,
+  retry,
+}: GameNightsTabProps) {
   const signInHref = useSignInPath();
   const [dialog, setDialog] = useState<'closed' | 'create' | GameNight>('closed');
   const [pendingCancel, setPendingCancel] = useState<GameNight | null>(null);
@@ -155,7 +171,7 @@ export function GameNightsTab({ isGuest, nights, loading, error, refresh }: Game
   }
 
   if (error) {
-    return <LoadError message={error} onRetry={() => void refresh()} />;
+    return <LoadError message={error} onRetry={retry} />;
   }
 
   return (
@@ -683,6 +699,11 @@ function AttendeeSheet({ night, onClose }: { night: GameNight; onClose: () => vo
   const [requested, setRequested] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<Set<string>>(new Set());
 
+  const [friendsFetchAttempt, setFriendsFetchAttempt] = useState(0);
+  const retryFriendsFetch = () => {
+    setFriendsFetch({ status: 'loading' });
+    setFriendsFetchAttempt((n) => n + 1);
+  };
   useEffect(() => {
     let cancelled = false;
     listFriends()
@@ -697,7 +718,7 @@ function AttendeeSheet({ night, onClose }: { night: GameNight; onClose: () => vo
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [friendsFetchAttempt]);
 
   async function addFriend(username: string, displayName: string) {
     if (busy.has(username) || requested.has(username)) return;
@@ -769,12 +790,11 @@ function AttendeeSheet({ night, onClose }: { night: GameNight; onClose: () => vo
             <span>{night.title}</span>
           </SeparatedList>
         </h2>
-        {friendsFetch.status !== 'ready' && (
-          <p className="game-night-dialog-hint">
-            {friendsFetch.status === 'loading'
-              ? "Checking who you're already friends with…"
-              : "Couldn't check your friends. Try again later."}
-          </p>
+        {friendsFetch.status === 'loading' && (
+          <p className="game-night-dialog-hint">Checking who you're already friends with…</p>
+        )}
+        {friendsFetch.status === 'error' && (
+          <LoadError message="Couldn't check your friends." onRetry={retryFriendsFetch} />
         )}
         {night.rsvps.length === 0 && <p className="game-night-dialog-hint">No replies yet.</p>}
         {STATUS_LABELS.map(({ status, label }) => {
@@ -982,6 +1002,11 @@ function NightDialog({
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  const [friendsFetchAttempt, setFriendsFetchAttempt] = useState(0);
+  const retryFriendsFetch = () => {
+    setFriendsFetch({ status: 'loading' });
+    setFriendsFetchAttempt((n) => n + 1);
+  };
   useEffect(() => {
     let cancelled = false;
     listFriends()
@@ -995,7 +1020,7 @@ function NightDialog({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [friendsFetchAttempt]);
 
   // Debounced place suggestions for the Where combobox. Best-effort only:
   // aborted/failed lookups leave the typed text standing as the location.
@@ -1644,9 +1669,10 @@ function NightDialog({
             {friendsFetch.status === 'loading' ? (
               <p className="game-night-dialog-hint">Loading friends…</p>
             ) : friendsFetch.status === 'error' ? (
-              <p className="game-night-dialog-hint">
-                Couldn't load your friends list. Share the link instead, no account needed.
-              </p>
+              <LoadError
+                message="Couldn't load your friends list. Share the link instead, no account needed."
+                onRetry={retryFriendsFetch}
+              />
             ) : friendsFetch.friends.length === 0 ? (
               <p className="game-night-dialog-hint">No friends yet. Share the link instead.</p>
             ) : (

@@ -33,6 +33,7 @@ import { formatRelativeTime } from '@/lib/util/format-time';
 import { signInPath } from '@/lib/account/sign-in-path';
 import { userMessage } from '@/lib/util/user-error';
 import { Button } from '@/components/shared/Button';
+import { LoadError } from '@/components/shared/LoadError';
 
 const ROW_LIMIT = 3;
 const ICON = { width: 16, height: 16, strokeWidth: 1.8, 'aria-hidden': true } as const;
@@ -169,14 +170,7 @@ function ColumnError({
   onRetry: () => void;
   what: string;
 }) {
-  return (
-    <div className="home-card-error" role="alert">
-      <span>{message}</span>
-      <Button aria-label={`Retry loading ${what}`} onClick={onRetry} className="home-card-retry">
-        Retry
-      </Button>
-    </div>
-  );
+  return <LoadError message={message} onRetry={onRetry} retryLabel={`Retry loading ${what}`} />;
 }
 
 /**
@@ -283,9 +277,7 @@ export function AroundTheTable({
     getFriendsActivity()
       .then(setFriends)
       .catch((err: unknown) =>
-        setFriendsError(
-          userMessage(err, "Couldn't load recent activity. Check your connection and try again.")
-        )
+        setFriendsError(userMessage(err, "Couldn't load recent activity. Check your connection."))
       );
   }, []);
 

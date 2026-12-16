@@ -218,7 +218,9 @@ describe('BrowseListPage', () => {
     renderList('/search/top/salt');
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain("Couldn't reach EDHREC.");
-    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    fireEvent.click(
+      within(alert.parentElement as HTMLElement).getByRole('button', { name: 'Retry' })
+    );
     expect(await screen.findByRole('button', { name: /Ygra/ })).toBeTruthy();
   });
 

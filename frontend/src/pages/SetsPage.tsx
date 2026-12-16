@@ -60,6 +60,7 @@ import { Chip } from '@/components/shared/Chip';
 import { SeparatedList } from '@/components/shared/SeparatedList';
 import { ArtBadge } from '@/components/shared/ArtBadge';
 import { DropRowList, SetProgressRow } from './sets/SetProgressRow';
+import { LoadError } from '@/components/shared/LoadError';
 
 /** Sets whose 100%-completion seal already fired this app-open (STYLE_GUIDE
  *  "Completion moments": once per subject per app-open). */
@@ -235,9 +236,7 @@ function CardMatchGroup({
           </p>
         )}
         {all.status === 'error' && (
-          <p className="sets-status" role="alert">
-            Couldn't load printings. <Button onClick={loadAll}>Retry</Button>
-          </p>
+          <LoadError message="Couldn't load printings." onRetry={loadAll} />
         )}
         {all.status === 'done' &&
           (all.printings.length === 0 ? (
@@ -746,10 +745,7 @@ function SetDetail({ code }: { code: string }) {
       )}
 
       {state.status === 'error' && (
-        <div className="sets-error" role="alert">
-          <p>{state.message}</p>
-          <Button onClick={() => setAttempt((a) => a + 1)}>Retry</Button>
-        </div>
+        <LoadError message={state.message} onRetry={() => setAttempt((a) => a + 1)} />
       )}
 
       {state.status === 'done' && (

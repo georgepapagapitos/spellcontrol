@@ -34,6 +34,7 @@ import { getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
 import { gluePhrases } from '@/lib/util/glue-phrases';
 import { SeparatedList } from '@/components/shared/SeparatedList';
+import { LoadError } from '@/components/shared/LoadError';
 
 // The radar is its own chunk; the band mounts it straight away (it is the
 // section's lead visual, no longer behind an expander) and holds its height
@@ -325,17 +326,7 @@ export function DeckIdentityCard({
                   <p className="deck-identity-card-foot">Analyzing this deck…</p>
                 </>
               ) : analysisState === 'error' ? (
-                <p className="deck-identity-card-error-text">
-                  Couldn't analyze this deck.
-                  {onRetryAnalysis && (
-                    <>
-                      {' '}
-                      <Button variant="link" onClick={onRetryAnalysis}>
-                        Retry
-                      </Button>
-                    </>
-                  )}
-                </p>
+                <LoadError message="Couldn't analyze this deck." onRetry={onRetryAnalysis} />
               ) : edhrecMissing && !planScore ? (
                 // A partial (EDHREC-missing) analysis: `analysisState` is 'ready'
                 // (a real bracket exists), but Build health is EDHREC-derived, so

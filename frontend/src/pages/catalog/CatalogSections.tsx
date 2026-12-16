@@ -679,6 +679,7 @@ function StateSpecimen() {
         One quiet line.
       </EmptyState>
       <NotFoundState
+        headingAs="h2"
         title="Deck not found"
         hint="It was deleted, or the link is out of date."
         action={{ label: 'Go to Decks', to: '/decks' }}

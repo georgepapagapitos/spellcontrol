@@ -1494,6 +1494,26 @@ binder says "Binder not found", while a binder deleted while it is open still
 lands on the index with its Undo toast. A gate that is not a miss ("Friends
 only") uses the same recipe. Guard: `src/test/not-found-state.test.ts`.
 
+The tab says what the page says. `useDocumentTitle` is a stack where the
+newest title wins, and a host's effect runs after its child's, so a host
+passes `null` for its own title while it renders `NotFoundState` (and never
+falls back to some other item's name: a bogus binder URL used to name the
+first binder for 200ms). `headingAs="h2"` is for a specimen inside a page
+that has its own h1 and title, the component catalog; it leaves the tab
+alone. Guard: `src/pages/not-found-hosts.test.tsx` and the deck and binder
+hosts' own tests, on the DOM.
+
+"Not found" is only true once the account has been read. An item that lives
+in the signed-in account (a deck, binder, list, cube, and the playtest, proxy
+and log pages of a deck) passes `account={{ title, message }}`: while the
+device has never completed a pull and the last one failed
+(`useAccountLoadFailed`, off the sync driver's `hasPullError()` and
+`hasPulledOnce()`), the page is that heading ("Deck") over a `LoadError`
+("Couldn't load your decks.") whose Retry pulls again, with the page loader
+while it runs. No redirect and no "none yet" on a failed pull either: the
+binder page used to bounce to "No binders yet". A playtest log opened as a
+popout offers "Close window", the action its hint names.
+
 **A search or filter that matches nothing says so, with a way forward
 (E1164).** The empty state names what is filtered, with the query in it, and
 its action undoes the filter:

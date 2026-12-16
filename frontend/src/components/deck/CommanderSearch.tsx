@@ -94,6 +94,7 @@ import { CommanderSummaryRow } from './CommanderSummaryRow';
 import { IdeaSearchBox } from './IdeaSearchBox';
 import { IdeaStrip } from './IdeaStrip';
 import { findIdea, normalizeQuery, useIdeaIndex, type Idea } from '@/lib/deck/idea-index';
+import { LoadError } from '@/components/shared/LoadError';
 
 type SearchMode = 'name' | 'playstyle' | 'binder';
 
@@ -557,10 +558,10 @@ export function CommanderSearch({
           entries: [],
           total: 0,
           error: ideaNow
-            ? "Couldn't reach EDHREC for this idea's commanders. Check your connection and try again."
+            ? "Couldn't reach EDHREC for this idea's commanders. Check your connection."
             : browse
               ? "Couldn't reach EDHREC for popular commanders. Search by name instead."
-              : userMessage(e, "Couldn't run that search. Check your connection and try again."),
+              : userMessage(e, "Couldn't run that search. Check your connection."),
         });
       }
     })();
@@ -1139,12 +1140,7 @@ export function CommanderSearch({
 
       <div className="commander-search-panel" id="commander-search-panel">
         {current?.status === 'error' ? (
-          <p className="commander-finder-alert" role="alert">
-            <span>{current.error}</span>
-            <Button variant="link" onClick={() => setReloadKey((k) => k + 1)}>
-              Retry
-            </Button>
-          </p>
+          <LoadError message={current.error} onRetry={() => setReloadKey((k) => k + 1)} />
         ) : loading && entries.length === 0 ? (
           <ul className="commander-result-grid" aria-hidden>
             {Array.from({ length: 6 }, (_, i) => (

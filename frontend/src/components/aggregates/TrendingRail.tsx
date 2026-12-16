@@ -40,7 +40,7 @@ async function readError(res: Response, fallback: string): Promise<string> {
 }
 
 /** Same shape as Discover's own load failure: what failed, then what to do. */
-const TRENDING_LOAD_ERROR = "Couldn't load trending decks. Check your connection and try again.";
+const TRENDING_LOAD_ERROR = "Couldn't load trending decks. Check your connection.";
 
 /** Self-fetching hook for the trending rail, mirroring `useGameNights(enabled)`'s
  *  exact {data, loading, error, refresh} contract (GameNights.tsx:57-82) --
@@ -72,7 +72,15 @@ function useTrendingRail(enabled: boolean) {
     void refresh();
   }, [refresh]);
 
-  return { data, loading, error, refresh };
+  // Retry keeps the strip, reading "Retrying…", while it asks again: a rail
+  // that has never loaded reserves no skeleton, so clearing the strip left
+  // nothing on screen for the length of the request (E1164 review).
+  const retry = useCallback(() => {
+    setLoading(true);
+    void refresh();
+  }, [refresh]);
+
+  return { data, loading, error, refresh, retry };
 }
 
 /** Borrows CommanderResultCard's exact CSS classes (visually identical) but
@@ -226,7 +234,7 @@ function TrendingSkeletonSection({ heading, tiles }: { heading: string; tiles: n
  * nothing here blocks initial paint on it.
  */
 export function TrendingRail({ enabled }: { enabled: boolean }) {
-  const { data, loading, error, refresh } = useTrendingRail(enabled);
+  const { data, loading, error, retry } = useTrendingRail(enabled);
   const [reserve] = useState(readTrendingShape);
   useEffect(() => {
     if (!data) return;
@@ -238,7 +246,7 @@ export function TrendingRail({ enabled }: { enabled: boolean }) {
     );
   }, [data]);
 
-  if (loading) {
+  if (loading && !error) {
     // A remembered empty rail reserves nothing: an empty rail renders nothing.
     if (reserve === 0) return null;
     return (
@@ -270,7 +278,7 @@ export function TrendingRail({ enabled }: { enabled: boolean }) {
         {/* The shared load-failure strip (STYLE_GUIDE), not an empty state:
             this is a rail above the page's content, and one row keeps it
             from pushing the browse grid down. */}
-        <LoadError message={error} onRetry={() => void refresh()} />
+        <LoadError message={error} onRetry={retry} retrying={loading} />
       </section>
     );
   }

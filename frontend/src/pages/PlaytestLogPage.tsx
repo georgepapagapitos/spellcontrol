@@ -26,7 +26,9 @@ export function PlaytestLogPage() {
   const deck = useDecksStore((s) => (id ? s.decks.find((d) => d.id === id) : undefined));
   const hydrated = useDecksStore((s) => s.hydrated);
   const [snapshot, setSnapshot] = useState<PlaytestSnapshot | null>(null);
-  useDocumentTitle(deck ? `Log · ${deck.name}` : 'Log');
+  useDocumentTitle(deck ? `Log · ${deck.name}` : hydrated ? null : 'Log');
+  // Opened from the table, this is a popout: the way out is closing it.
+  const isPopout = typeof window !== 'undefined' && !!window.opener;
 
   useEffect(() => {
     if (!deck) return;
@@ -51,8 +53,17 @@ export function PlaytestLogPage() {
     return (
       <NotFoundState
         title="Deck not found"
-        hint="Close this window and open the log from the table again."
-        action={{ label: 'Go to Decks', to: '/decks' }}
+        hint={
+          isPopout
+            ? 'Open the log from the table again.'
+            : 'It was deleted, or the link is out of date.'
+        }
+        action={
+          isPopout
+            ? { label: 'Close window', onClick: () => window.close() }
+            : { label: 'Go to Decks', to: '/decks' }
+        }
+        account={{ title: 'Deck', message: "Couldn't load your decks." }}
       />
     );
   }

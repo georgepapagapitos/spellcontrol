@@ -314,6 +314,12 @@ export function FriendHubPage() {
   const [offersError, setOffersError] = useState(false);
   const [tradeAttempt, setTradeAttempt] = useState(0);
   const refreshTrades = () => setTradeAttempt((n) => n + 1);
+  // Retry after a failed load reads as loading, not the stale strip.
+  const retryTrades = () => {
+    setOffers(null);
+    setOffersError(false);
+    setTradeAttempt((n) => n + 1);
+  };
   // A settlement applied by the app shell changes rows in this tab.
   useEffect(() => subscribeTradesChanged(() => setTradeAttempt((n) => n + 1)), []);
 
@@ -395,12 +401,7 @@ export function FriendHubPage() {
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        setError(
-          userMessage(
-            err,
-            "Couldn't load what this friend shares. Check your connection and try again."
-          )
-        );
+        setError(userMessage(err, "Couldn't load what this friend shares. Check your connection."));
         setShares([]);
       });
     return () => {
@@ -511,12 +512,10 @@ export function FriendHubPage() {
               variant="overline"
             />
             {radarError ? (
-              <p className="friend-hub-radar-note" role="alert">
-                Couldn't check {who}'s collection against your want lists.{' '}
-                <Button variant="link" onClick={retryCollection} className="friend-hub-radar-retry">
-                  Retry
-                </Button>
-              </p>
+              <LoadError
+                message={`Couldn't check ${who}'s collection against your want lists.`}
+                onRetry={retryCollection}
+              />
             ) : collectionUnknown || radar === null ? (
               <div
                 className="friend-hub-radar-skeleton"
@@ -563,12 +562,10 @@ export function FriendHubPage() {
               variant="overline"
             />
             {wantsError ? (
-              <p className="friend-hub-radar-note" role="alert">
-                Couldn't check your collection against {who}'s want lists.{' '}
-                <Button variant="link" onClick={retryWants} className="friend-hub-radar-retry">
-                  Retry
-                </Button>
-              </p>
+              <LoadError
+                message={`Couldn't check your collection against ${who}'s want lists.`}
+                onRetry={retryWants}
+              />
             ) : collectionUnknown || wantRadar === null ? (
               <div
                 className="friend-hub-radar-skeleton"
@@ -623,7 +620,8 @@ export function FriendHubPage() {
 
         {loading ? (
           <HubSkeleton />
-        ) : sharesList.length === 0 ? (
+        ) : error ? null : sharesList.length === 0 ? (
+          // A failed load is the strip above, never "nothing shared".
           <EmptyState
             status
             tagline={
@@ -670,12 +668,7 @@ export function FriendHubPage() {
         hidden={tab !== 'decks'}
       >
         {decksError ? (
-          <p className="friend-hub-radar-note" role="alert">
-            Couldn't load {who}'s decks.{' '}
-            <Button variant="link" onClick={retryDecks} className="friend-hub-radar-retry">
-              Retry
-            </Button>
-          </p>
+          <LoadError message={`Couldn't load ${who}'s decks.`} onRetry={retryDecks} />
         ) : friendDecks === null ? (
           <div
             className="friend-hub-collection-skeleton"
@@ -732,12 +725,7 @@ export function FriendHubPage() {
         </div>
 
         {offersError ? (
-          <p className="friend-hub-radar-note" role="alert">
-            Couldn't load your trades with {who}.{' '}
-            <Button variant="link" onClick={refreshTrades} className="friend-hub-radar-retry">
-              Retry
-            </Button>
-          </p>
+          <LoadError message={`Couldn't load your trades with ${who}.`} onRetry={retryTrades} />
         ) : offers === null ? (
           <div
             className="friend-hub-collection-skeleton"

@@ -29,10 +29,16 @@ let cache: Promise<RulesBundle> | null = null;
 /** Fetch + cache the rules bundle (singleton promise). */
 export function loadRulesBundle(): Promise<RulesBundle> {
   if (!cache) {
-    cache = fetch('/comprehensive-rules.json').then((r) => {
-      if (!r.ok) throw new Error("Couldn't load the Comprehensive Rules. Try again in a moment.");
-      return r.json() as Promise<RulesBundle>;
-    });
+    cache = fetch('/comprehensive-rules.json')
+      .then((r) => {
+        if (!r.ok) throw new Error("Couldn't load the Comprehensive Rules.");
+        return r.json() as Promise<RulesBundle>;
+      })
+      .catch((err: unknown) => {
+        // A failed fetch is not cached, so Retry asks the network again.
+        cache = null;
+        throw err;
+      });
   }
   return cache;
 }

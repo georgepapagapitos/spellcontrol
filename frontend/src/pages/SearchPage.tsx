@@ -137,7 +137,9 @@ export function SearchPage() {
   const wide = !searching || view === 'grid';
 
   return (
-    <div className={`search-page${wide ? ' search-page--wide' : ''}`}>
+    <div
+      className={`search-page${wide ? ' search-page--wide' : ''}${searching ? ' search-page--searching' : ''}`}
+    >
       <header className="search-page-head">
         <h1 className="binder-hero-name">Card search</h1>
         <p className="search-page-sub">

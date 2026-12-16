@@ -44,7 +44,7 @@ export function PodRule0Notes({ podId }: { podId: string }) {
       .catch((err) =>
         setFetchState({
           status: 'error',
-          message: userMessage(err, "Couldn't load the notes. Try again in a moment."),
+          message: userMessage(err, "Couldn't load the notes."),
         })
       );
   }, [podId]);
@@ -244,6 +244,11 @@ function ChooseDecksDialog({
   const [formError, setFormError] = useState<string | null>(null);
   const [picked, setPicked] = useState<Set<string>>(chosen);
 
+  const [eligAttempt, setEligAttempt] = useState(0);
+  const retryElig = () => {
+    setElig({ status: 'loading' });
+    setEligAttempt((n) => n + 1);
+  };
   useEffect(() => {
     let cancelled = false;
     Promise.all([listMyPublications(), listShares()])
@@ -256,7 +261,7 @@ function ChooseDecksDialog({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [eligAttempt]);
 
   /** Only a live publication or a live friends share reaches pod members. */
   function reachOf(deckId: string): 'public' | 'friends' | 'private' {
@@ -306,9 +311,7 @@ function ChooseDecksDialog({
               Loading your decks…
             </p>
           ) : elig.status === 'error' ? (
-            <p className="pod-hub-invite-hint" role="alert">
-              Couldn't check who can see your decks. Try again shortly.
-            </p>
+            <LoadError message="Couldn't check who can see your decks." onRetry={retryElig} />
           ) : commanderDecks.length === 0 ? (
             <p className="pod-hub-invite-hint">You don't have a Commander deck yet.</p>
           ) : (

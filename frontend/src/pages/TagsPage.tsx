@@ -19,6 +19,7 @@ import { describeOtag } from '@/lib/cards/otag-descriptions';
 import { parseTagParam, searchTags, tagsToQuery } from '@/lib/cards/tag-explorer';
 import { useStoredView } from '@/lib/util/use-stored-view';
 import { Chip } from '@/components/shared/Chip';
+import { LoadError } from '@/components/shared/LoadError';
 
 /** Rendered tag rows. The corpus is ~4,500 tags — far past what's browsable,
  *  and past what's worth putting in the DOM. Searching narrows it. */
@@ -187,14 +188,10 @@ export function TagsPage() {
       {browseOpen && (
         <div id="tags-browse-panel">
           {!ready && loadError ? (
-            <div className="tags-page-status" role="alert">
-              <p>Couldn't load the tag list.</p>
-              <p>
-                <button type="button" className="tags-retry" onClick={() => void ensureCardTags()}>
-                  Retry
-                </button>
-              </p>
-            </div>
+            <LoadError
+              message="Couldn't load the tag list."
+              onRetry={() => void ensureCardTags()}
+            />
           ) : !ready && !hasSelection ? (
             // The full-page list is about to fill the screen: hold the viewport
             // so the footer isn't painted mid-screen and then shoved away

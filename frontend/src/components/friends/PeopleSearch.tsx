@@ -123,7 +123,7 @@ export function PeopleSearch({ friends, incoming, outgoing, following, onChanged
       if (users.status === 'rejected' && brewers.status === 'rejected') {
         setResult({
           key,
-          error: userMessage(users.reason, "Couldn't run that search. Try again."),
+          error: userMessage(users.reason, "Couldn't run that search."),
         });
         return;
       }

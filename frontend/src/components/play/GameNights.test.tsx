@@ -54,6 +54,7 @@ function renderTab(props: Partial<Parameters<typeof GameNightsTab>[0]> = {}) {
         loading={false}
         error={null}
         refresh={vi.fn().mockResolvedValue(undefined)}
+        retry={vi.fn()}
         {...props}
       />
     </MemoryRouter>

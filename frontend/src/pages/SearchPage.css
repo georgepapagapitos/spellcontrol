@@ -289,3 +289,17 @@
 .search-page--wide .search-page-pill {
   max-width: 540px;
 }
+
+/* A phone on its side (844 x 390): the title, its intro line and the pill
+   filled the height, and a no-match state started under the fold (E1164
+   review). While a query runs, the landing's intro steps aside and the empty
+   state drops its tall top pad, so the answer is on screen. */
+@media (height <= 480px) {
+  .search-page--searching .search-page-sub {
+    display: none;
+  }
+
+  .search-page--searching .inline-card-search .empty-state {
+    padding-top: var(--space-3);
+  }
+}

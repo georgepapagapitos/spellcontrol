@@ -9,6 +9,7 @@ import { emptyDraft } from '@/lib/trade/trade-draft';
 import { MAX_COPIES_PER_LINE } from '@/lib/trade/trade-basket';
 import { useAuth } from '@/store/auth';
 import { useTradeDraftsStore } from '@/store/trade-drafts';
+import { LoadError } from '@/components/shared/LoadError';
 
 /** Wait for the card to settle before asking: the preview mounts this per
  *  focused card, and the endpoint allows 30 a minute. Same wait as Played in. */
@@ -105,19 +106,13 @@ export function FriendOwnersPanel({ oracleId, cardName }: Props) {
         </p>
       )}
       {owners === null && current?.failed && (
-        <p className="friend-owners-status" role="alert">
-          Couldn&apos;t check your friends.{' '}
-          <button
-            type="button"
-            className="friend-owners-retry"
-            onClick={() => {
-              setState({ oracleId, owners: null, failed: false });
-              setAttempt((n) => n + 1);
-            }}
-          >
-            Retry
-          </button>
-        </p>
+        <LoadError
+          message="Couldn't check your friends."
+          onRetry={() => {
+            setState({ oracleId, owners: null, failed: false });
+            setAttempt((n) => n + 1);
+          }}
+        />
       )}
       {owners !== null && owners.length === 0 && (
         <p className="friend-owners-status">None of your friends have this.</p>

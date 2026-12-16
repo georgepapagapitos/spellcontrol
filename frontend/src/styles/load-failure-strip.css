@@ -30,3 +30,31 @@
   margin-left: auto;
   flex-shrink: 0;
 }
+
+/* The region Retry hands focus to while the host reloads (LoadError.tsx). It
+   is a landing spot for the keyboard, not a control, so it takes no ring. */
+[data-retry-focus]:focus {
+  outline: none;
+}
+
+/* A page whose account item could not load (NotFoundState's `account`): the
+   page's heading over the strip, as ErrorView does on a public page. */
+.not-found-load-title {
+  margin: 0 0 var(--space-3);
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+/* A load that is slow, not failed (a list still fetching after a while): a
+   muted line with a Reload, announced politely, in place of nothing. */
+.load-slow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}

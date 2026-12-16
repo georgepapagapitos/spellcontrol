@@ -118,6 +118,7 @@ export function DeckEditorPage() {
         title="Deck not found"
         hint="It was deleted, or the link is out of date."
         action={{ label: 'Go to Decks', to: '/decks' }}
+        account={{ title: 'Deck', message: "Couldn't load your decks." }}
       />
     );
   }

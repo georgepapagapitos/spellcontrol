@@ -17,6 +17,9 @@ import { vi } from 'vitest';
 vi.mock('@/lib/sync', () => ({
   getSyncState: () => syncMock.state,
   hasSyncError: () => syncMock.error,
+  hasPullError: () => false,
+  hasPulledOnce: () => true,
+  refreshNow: () => Promise.resolve(),
   onSyncedChange: () => () => {},
 }));
 

@@ -6,6 +6,7 @@ import type { DeckZone } from '../../store/decks';
 import { CommanderOpenSlot } from './CommanderOpenSlot';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { Button } from '@/components/shared/Button';
+import { useDebouncedValue } from '@/lib/util/use-debounced-value';
 import { DeckCardGrid } from './DeckCardGrid';
 import { hasCardActions, type DeckCardActionCtx } from './deck-card-actions';
 import type { CurrencyCode, DeckViewMode, Row, ShowPrefs, TypedGroup } from './deck-display-rows';
@@ -207,10 +208,15 @@ export function DeckFilterNoMatch({
   /** When the host can add: the door to look the card up on Scryfall. */
   onAddFromSearch?: (query: string) => void;
 }) {
+  // Announced once typing pauses, not on every keystroke: the visible line
+  // follows the query live, the status line follows it after a beat.
+  const spoken = useDebouncedValue(query, 700);
   return (
     <>
+      <p className="visually-hidden" role="status">
+        No cards in this deck match “{spoken}”.
+      </p>
       <EmptyState
-        status
         tagline={`No cards in this deck match “${query}”.`}
         hint="The search looks at card names and tags."
         actions={<Button onClick={onClear}>Clear filters</Button>}

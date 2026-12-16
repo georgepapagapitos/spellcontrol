@@ -209,6 +209,7 @@ export function CubeDetailPage() {
           title="Cube not found"
           hint="It was deleted, or you don't have access to it."
           action={{ label: 'Go to Cubes', to: '/decks/cube' }}
+          account={{ title: 'Cube', message: "Couldn't load your cubes." }}
         />
       </div>
     );

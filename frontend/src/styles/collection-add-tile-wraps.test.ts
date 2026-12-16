@@ -30,4 +30,14 @@ describe('collection add tile text wraps', () => {
     const [title] = rulesFor(rules, '.collection-grid-scryfall-title');
     expect(decl(title.body, 'overflow-wrap')).toBe('anywhere');
   });
+
+  // E1164 review: a 200-character query filled the tile and pushed "to your
+  // collection…" and the + off it. The query stops at three lines; the sub
+  // line is its own block, so it always shows.
+  it('clamps a long query to three lines so the sub line stays on the tile', () => {
+    const [title] = rulesFor(rules, '.collection-grid-scryfall-title');
+    expect(decl(title.body, 'line-clamp') ?? decl(title.body, '-webkit-line-clamp')).toBe('3');
+    expect(decl(title.body, '-webkit-line-clamp')).toBe('3');
+    expect(decl(title.body, 'overflow')).toBe('hidden');
+  });
 });

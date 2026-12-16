@@ -242,7 +242,7 @@ export function LocalSetup({
       }
     } catch (err) {
       toast.show({
-        message: userMessage(err, "Couldn't load that pod's roster. Try again in a moment."),
+        message: userMessage(err, "Couldn't load that pod's roster."),
         tone: 'error',
       });
     } finally {

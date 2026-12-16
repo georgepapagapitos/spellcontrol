@@ -63,7 +63,9 @@ describe('DeckDisplay search with no match', () => {
   it('says what is filtered and offers Clear filters', () => {
     renderDeck();
     search('zzqxqzzq');
-    expect(screen.getByText('No cards in this deck match “zzqxqzzq”.')).toBeTruthy();
+    expect(
+      screen.getByText('No cards in this deck match “zzqxqzzq”.', { selector: '.empty-state *' })
+    ).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(screen.queryByText(/No cards in this deck match/)).toBeNull();
     expect(screen.getAllByText('Sol Ring').length).toBeGreaterThan(0);

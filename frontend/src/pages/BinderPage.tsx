@@ -25,6 +25,8 @@ import { BinderTabs } from '@/components/binder/BinderTabs';
 import { BinderDriftBanner } from '@/components/binder/BinderDriftBanner';
 import { BinderEmptyState } from '@/components/binder/BinderEmptyState';
 import { NotFoundState } from '@/components/shared/NotFoundState';
+import { useAccountLoadFailed } from '@/lib/sync/use-account-load';
+
 import { BinderView } from '@/components/binder/BinderView';
 import { BinderListView } from '@/components/binder/BinderListView';
 import { BinderVolumesSheet } from '@/components/binder/BinderVolumesSheet';
@@ -42,6 +44,8 @@ import { areAllGroupsEmpty } from '@spellcontrol/binder-routing';
 import { countEffectiveLanding } from '@/lib/binder/binder-counts';
 import { toast } from '../store/toasts';
 import type { BinderDef } from '../types';
+
+const BINDER_ACCOUNT = { title: 'Binder', message: "Couldn't load your binders." };
 
 export function BinderPage() {
   const { id: routeId } = useParams<{ id: string }>();
@@ -209,8 +213,11 @@ export function BinderPage() {
   // Mirrors the `active`/`activeId` derivation used after the early returns.
   const active = materialized.find((b) => b.def.id === routeId) ?? materialized[0];
   const activeId = active?.def.id ?? null;
-  // Names the browser print job / tab title for the printable checklist.
-  useDocumentTitle(active?.def.name);
+  // Names the browser print job / tab title for the printable checklist. Only
+  // the binder the link names: a link to a missing binder says "Binder not
+  // found", never another binder's name (materialized[0]).
+  useDocumentTitle(routeId && !routeBinderExists ? null : active?.def.name);
+  const accountLoadFailed = useAccountLoadFailed();
 
   // Volumes: read off an UNFILTERED materialize pass (driftBinders is already
   // that pass, reused here rather than a third materialize call) — a
@@ -366,6 +373,19 @@ export function BinderPage() {
     );
   }
 
+  // The account's first pull failed: the binder is unknown, not gone, and
+  // "no binders" would be a false empty state. Say it could not load.
+  if (routeId && !routeBinderExists && accountLoadFailed) {
+    return (
+      <NotFoundState
+        title="Binder not found"
+        hint="It was deleted, or the link is out of date."
+        action={{ label: 'Go to Binders', to: '/collection/binders' }}
+        account={BINDER_ACCOUNT}
+      />
+    );
+  }
+
   // No binders or no cards → the index page owns those empty states.
   // Send users back to /binders, where they get the right call-to-action.
   if (binders.length === 0 || cards.length === 0) {
@@ -381,6 +401,7 @@ export function BinderPage() {
         title="Binder not found"
         hint="It was deleted, or the link is out of date."
         action={{ label: 'Go to Binders', to: '/collection/binders' }}
+        account={BINDER_ACCOUNT}
       />
     );
   }

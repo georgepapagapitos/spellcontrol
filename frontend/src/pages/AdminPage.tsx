@@ -31,8 +31,8 @@ import { formatRelativeTime } from '@/lib/util/format-time';
 import { userMessage } from '@/lib/util/user-error';
 import { SuggestionLabelsTable } from './admin-suggestions';
 import { toast } from '../store/toasts';
-import { Button } from '@/components/shared/Button';
 import { copyToClipboard } from '@/lib/util/clipboard';
+import { LoadError } from '@/components/shared/LoadError';
 
 type Tab = 'analytics' | 'users' | 'overview' | 'decks' | 'storage' | 'raw';
 
@@ -877,14 +877,7 @@ function AnalyticsTab({
   onRetry: () => void;
 }) {
   if (error) {
-    return (
-      <p className="admin-warn" role="alert">
-        {error}{' '}
-        <Button variant="link" onClick={onRetry}>
-          Retry
-        </Button>
-      </p>
-    );
+    return <LoadError message={error} onRetry={onRetry} />;
   }
   if (events === null) return <p className="admin-sub">Loading usage counters…</p>;
   const views = events.events.filter((r) => r.name === 'pageview');

@@ -7,8 +7,8 @@ import type { ColorPair } from '../../lib/cube/core';
 import type { GeneratedCube } from '../../lib/cube/generate';
 import { sizeInfo, type ColorBucket } from '../../lib/cube/targets';
 import { BUCKET_COLOR, BUCKET_LABEL, podArticle } from './shared';
-import { Button } from '../../components/shared/Button';
 import { Chip } from '../../components/shared/Chip';
+import { LoadError } from '@/components/shared/LoadError';
 
 /** A deck reaching fewer than this share of the 23-playable bar gets one
  *  plain, unstyled line saying so (design decision: no warn color, no icon
@@ -128,12 +128,10 @@ export function CubeDraftabilityPanel({ cube }: { cube: GeneratedCube }): JSX.El
             </p>
           )}
           {status.kind === 'error' && (
-            <div className="cube-error" role="alert">
-              Couldn't simulate the draft.
-              <Button variant="link" onClick={() => setRetryToken((t) => t + 1)}>
-                Retry
-              </Button>
-            </div>
+            <LoadError
+              message="Couldn't simulate the draft."
+              onRetry={() => setRetryToken((t) => t + 1)}
+            />
           )}
           {status.kind === 'done' && <DraftSimReport result={status.result} size={cube.size} />}
         </div>

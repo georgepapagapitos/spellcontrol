@@ -213,10 +213,7 @@ export function PodHubPage() {
       })
       .catch((err: unknown) => {
         if (err instanceof PodNotFoundError) setNotFound(true);
-        else
-          setLoadError(
-            userMessage(err, "Couldn't load this pod. Check your connection and try again.")
-          );
+        else setLoadError(userMessage(err, "Couldn't load this pod. Check your connection."));
       });
   }, [id]);
 
@@ -241,7 +238,7 @@ export function PodHubPage() {
       .catch((err: unknown) => {
         setGamesFetch({
           status: 'error',
-          message: userMessage(err, "Couldn't load the pod's game history. Try again in a moment."),
+          message: userMessage(err, "Couldn't load the pod's game history."),
         });
       });
   }, [id]);
@@ -255,7 +252,7 @@ export function PodHubPage() {
       .catch((err: unknown) => {
         setLeaderboardFetch({
           status: 'error',
-          message: userMessage(err, "Couldn't load the leaderboard. Try again in a moment."),
+          message: userMessage(err, "Couldn't load the leaderboard."),
         });
       });
   }, [id]);
@@ -454,7 +451,14 @@ export function PodHubPage() {
     return (
       <div className="pod-hub">
         <BackLink to="/pods" label="Pods" />
-        <LoadError message={loadError} onRetry={loadPod} />
+        <LoadError
+          message={loadError}
+          onRetry={() => {
+            // Clear the strip so the page's loader shows while it asks again.
+            setLoadError(null);
+            loadPod();
+          }}
+        />
       </div>
     );
   }
@@ -614,7 +618,13 @@ export function PodHubPage() {
                   aria-busy="true"
                 />
               ) : gamesFetch.status === 'error' ? (
-                <LoadError message={gamesFetch.message} onRetry={loadGames} />
+                <LoadError
+                  message={gamesFetch.message}
+                  onRetry={() => {
+                    setGamesFetch({ status: 'loading' });
+                    loadGames();
+                  }}
+                />
               ) : gamesFetch.games.length === 0 ? (
                 <EmptyState
                   compact
@@ -668,7 +678,13 @@ export function PodHubPage() {
                   aria-busy="true"
                 />
               ) : leaderboardFetch.status === 'error' ? (
-                <LoadError message={leaderboardFetch.message} onRetry={loadLeaderboard} />
+                <LoadError
+                  message={leaderboardFetch.message}
+                  onRetry={() => {
+                    setLeaderboardFetch({ status: 'loading' });
+                    loadLeaderboard();
+                  }}
+                />
               ) : leaderboardFetch.standings.length === 0 ? (
                 <EmptyState compact className="pod-hub-stats-empty">
                   No standings yet.
@@ -839,6 +855,11 @@ function InviteMembersDialog({
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  const [friendsFetchAttempt, setFriendsFetchAttempt] = useState(0);
+  const retryFriendsFetch = () => {
+    setFriendsFetch({ status: 'loading' });
+    setFriendsFetchAttempt((n) => n + 1);
+  };
   useEffect(() => {
     let cancelled = false;
     listFriends()
@@ -851,7 +872,7 @@ function InviteMembersDialog({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [friendsFetchAttempt]);
 
   // Friends already on the roster (member or still-invited) aren't candidates
   // — re-inviting them is a no-op the owner shouldn't have to think about.
@@ -907,9 +928,7 @@ function InviteMembersDialog({
           {friendsFetch.status === 'loading' ? (
             <p className="pod-hub-invite-hint">Loading friends…</p>
           ) : friendsFetch.status === 'error' ? (
-            <p className="pod-hub-invite-hint">
-              Couldn't load your friends list. Try again shortly.
-            </p>
+            <LoadError message="Couldn't load your friends list." onRetry={retryFriendsFetch} />
           ) : candidates.length === 0 ? (
             <p className="pod-hub-invite-hint">
               {friendsFetch.friends.length === 0

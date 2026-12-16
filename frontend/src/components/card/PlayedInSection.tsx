@@ -21,6 +21,7 @@ import {
 } from '@/lib/deck-analysis/inclusion-label';
 import { useCollectionStore } from '@/store/collection';
 import './PlayedInSection.css';
+import { LoadError } from '@/components/shared/LoadError';
 
 /** How long the section waits for the card to settle before fetching: the
  *  preview mounts it per focused card, so swiping past twenty cards must not
@@ -262,18 +263,13 @@ export function PlayedInSection({
             </>
           )}
           {state.status === 'error' && (
-            <p className="played-in-status">
-              Couldn't load commanders from EDHREC.{' '}
-              <Button
-                variant="link"
-                onClick={() => {
-                  setState({ status: 'loading' });
-                  setAttempt((a) => a + 1);
-                }}
-              >
-                Retry
-              </Button>
-            </p>
+            <LoadError
+              message="Couldn't load commanders from EDHREC."
+              onRetry={() => {
+                setState({ status: 'loading' });
+                setAttempt((a) => a + 1);
+              }}
+            />
           )}
           {state.status === 'ok' && (
             <>

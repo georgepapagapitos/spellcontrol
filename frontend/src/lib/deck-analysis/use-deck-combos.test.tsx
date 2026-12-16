@@ -122,7 +122,7 @@ describe('useDeckCombos', () => {
       await vi.advanceTimersByTimeAsync(300);
     });
 
-    expect(result.current.error).toBe("Couldn't load combos. Try again in a moment.");
+    expect(result.current.error).toBe("Couldn't load combos.");
   });
 
   it('evicts the oldest cache entry once the cache fills past CACHE_LIMIT', async () => {

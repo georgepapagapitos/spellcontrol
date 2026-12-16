@@ -54,7 +54,7 @@ describe('the public error state offers a way to ask again', () => {
     const onRetry = vi.fn();
     renderIn(<ErrorView title="Deck" message="The network dropped." onRetry={onRetry} />);
     expect(screen.getByRole('heading', { level: 1, name: 'Deck' })).toBeTruthy();
-    expect(screen.getByRole('alert').className).toContain('load-error');
+    expect(screen.getByRole('alert').parentElement?.className).toContain('load-error');
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(onRetry).toHaveBeenCalledOnce();
   });

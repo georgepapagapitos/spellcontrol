@@ -129,13 +129,16 @@ describe('CollectionBrowser', () => {
     expect(document.body.textContent).not.toMatch(/empty|No cards/);
   });
 
-  it('error state offers Retry and a way out', () => {
+  // The one failed-load recipe (E1164 review): the strip with Retry, under the
+  // page's heading. The page around it is the way out, so no second button.
+  it('error state is the LoadError strip with Retry', () => {
     stubViewport(false);
     const onRetry = vi.fn();
-    renderBrowser({ cards: null, error: "That didn't go through. Try again.", onRetry });
+    renderBrowser({ cards: null, error: 'Check your connection, then retry.', onRetry });
+    expect(screen.getByRole('alert').textContent).toBe("Couldn't load this collection.");
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(onRetry).toHaveBeenCalled();
-    expect(screen.getByRole('link', { name: 'Go to SpellControl' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Go to SpellControl' })).toBeNull();
   });
 
   it('says a private collection is private', () => {

@@ -226,6 +226,7 @@ export function ListsPage() {
             title="List not found"
             hint="It was deleted, or the link is out of date."
             action={{ label: 'Go to Lists', to: '/collection/lists' }}
+            account={{ title: 'List', message: "Couldn't load your lists." }}
           />
           {confirmDialog}
         </div>

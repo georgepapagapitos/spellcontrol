@@ -119,6 +119,14 @@ function TradesPageBody() {
   // every transition re-fetches rather than patching local state — same
   // contract the friend hub's own thread view keeps.
   const refresh = useCallback(() => setAttempt((n) => n + 1), []);
+  // Retry after a failed load: the skeleton, not the stale strip, while it
+  // asks again (LoadError's contract). The background refresh above keeps
+  // what is on screen instead.
+  const retry = useCallback(() => {
+    setOffers(null);
+    setLoadError(null);
+    setAttempt((n) => n + 1);
+  }, []);
 
   useEffect(() => {
     if (status !== 'authed') return;
@@ -133,9 +141,7 @@ function TradesPageBody() {
       .catch((err: unknown) => {
         if (cancelled) return;
         setOffers([]);
-        setLoadError(
-          userMessage(err, "Couldn't load your trades. Check your connection and try again.")
-        );
+        setLoadError(userMessage(err, "Couldn't load your trades. Check your connection."));
       });
     return () => {
       cancelled = true;
@@ -232,7 +238,7 @@ function TradesPageBody() {
       ]}
       intro="Every offer you're part of, either way. Accepting settles both collections."
     >
-      {loadError && <LoadError message={loadError} onRetry={refresh} />}
+      {loadError && <LoadError message={loadError} onRetry={retry} />}
 
       {loading && <TradesSkeleton />}
 

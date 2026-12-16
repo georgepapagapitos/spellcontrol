@@ -178,9 +178,7 @@ export function DiscoverDecksPage() {
         setHasMore(res.hasMore);
       })
       .catch((err: unknown) => {
-        setError(
-          userMessage(err, "Couldn't load public decks. Check your connection and try again.")
-        );
+        setError(userMessage(err, "Couldn't load public decks. Check your connection."));
       })
       .finally(() => setLoading(false));
   }, [serverSort, source, filters]);
@@ -200,9 +198,7 @@ export function DiscoverDecksPage() {
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        setError(
-          userMessage(err, "Couldn't load public decks. Check your connection and try again.")
-        );
+        setError(userMessage(err, "Couldn't load public decks. Check your connection."));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -226,7 +222,7 @@ export function DiscoverDecksPage() {
         setHasMore(res.hasMore);
       })
       .catch((err: unknown) => {
-        setLoadMoreError(userMessage(err, "Couldn't load more decks. Try again."));
+        setLoadMoreError(userMessage(err, "Couldn't load more decks."));
       })
       .finally(() => setLoadingMore(false));
   }, [page, serverSort, source, filters, fetchKey]);

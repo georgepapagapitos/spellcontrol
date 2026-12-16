@@ -1,7 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { fetchTagPageData } from '@/deck-builder/services/edhrec/client';
 import type { EDHRECTopCommander } from '@/deck-builder/types';
-import { Button } from '@/components/shared/Button';
 import { Disclosure } from '@/components/shared/form';
 import { colorComboName } from '@/lib/deck/commander-finder';
 import {
@@ -13,6 +12,7 @@ import {
 import type { ReadinessScore } from '@/lib/deck/commander-readiness';
 import type { EnrichedCard } from '@/types/index';
 import { CommanderResultCard } from './CommanderResultCard';
+import { LoadError } from '@/components/shared/LoadError';
 
 /** Commanders scored per lean (the page lists up to 18), so a lean costs at most this many fetches. */
 const POOL = 8;
@@ -143,12 +143,10 @@ function LeanGroup({
     );
   } else if (page.status === 'error') {
     body = (
-      <div className="commander-finder-empty-actions">
-        <p className="commander-finder-hint" role="alert">
-          Couldn't reach EDHREC for {name}.
-        </p>
-        <Button onClick={() => setAttempt((n) => n + 1)}>Retry</Button>
-      </div>
+      <LoadError
+        message={`Couldn't reach EDHREC for ${name}.`}
+        onRetry={() => setAttempt((n) => n + 1)}
+      />
     );
   } else if (page.status === 'none') {
     body = (

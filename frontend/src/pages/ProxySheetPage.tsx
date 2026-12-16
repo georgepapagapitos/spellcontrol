@@ -72,7 +72,7 @@ export function ProxySheetPage() {
   const decksHydrated = useDecksStore((s) => s.hydrated);
   const awaitingFirstPull = useAwaitingFirstPull();
   const collectionById = useCollectionByCopyId();
-  useDocumentTitle(deck ? `Print proxies · ${deck.name}` : 'Print proxies');
+  useDocumentTitle(deck ? `Print proxies · ${deck.name}` : null);
 
   // null until the player picks: the default follows whether anything is missing.
   const [scopeChoice, setScopeChoice] = useState<ProxyScope | null>(null);
@@ -164,6 +164,7 @@ export function ProxySheetPage() {
           title="Deck not found"
           hint="It was deleted, or the link is out of date."
           action={{ label: 'Go to Decks', to: '/decks' }}
+          account={{ title: 'Deck', message: "Couldn't load your decks." }}
         />
       </div>
     );

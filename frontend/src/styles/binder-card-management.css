@@ -1166,6 +1166,13 @@
   overflow-wrap: anywhere;
   font-weight: 600;
   font-size: var(--text-sm);
+  /* A long query stops at three lines, so "to your collection…" and the +
+     stay on the tile (E1164 review: a 200-character query pushed them off). */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
 }
 
 .collection-grid-scryfall-sub {

@@ -2,6 +2,8 @@ import { ChevronDown } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { RulesBundle } from '@/lib/cards/comprehensive-rules';
 import './RuleCitations.css';
+import { LoadError } from '@/components/shared/LoadError';
+import { retryRulesBundle } from './RulesReference';
 
 interface Props {
   /** Rule numbers, in the order the step cites them. */
@@ -71,9 +73,10 @@ export function RuleCitations({ numbers, bundle }: Props) {
         })}
       </ul>
       {bundle === 'error' && (
-        <p className="rules-cite-note" role="status">
-          Couldn't load the rule text. Check your connection and try again.
-        </p>
+        <LoadError
+          message="Couldn't load the rule text. Check your connection."
+          onRetry={retryRulesBundle}
+        />
       )}
     </section>
   );

@@ -181,6 +181,10 @@ describe('TradesPage', () => {
 
     listTrades.mockResolvedValueOnce(listing([makeOffer({ id: 'incoming' })]));
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    // The skeleton while it asks again, not the stale strip for 1.5s with no
+    // feedback (E1164 review, item 4).
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('status', { name: 'Loading your trades' })).toBeTruthy();
 
     expect(await screen.findByText('Needs your answer')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();

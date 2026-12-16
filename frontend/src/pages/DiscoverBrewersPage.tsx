@@ -80,7 +80,7 @@ export function DiscoverBrewersPage() {
         if (cancelled) return;
         setRailsResult({
           key: railsKey,
-          error: userMessage(err, "Couldn't load brewers. Check your connection and try again."),
+          error: userMessage(err, "Couldn't load brewers. Check your connection."),
         });
       });
     return () => {
@@ -108,7 +108,7 @@ export function DiscoverBrewersPage() {
         if (cancelled) return;
         setSearchResult({
           key: searchKey,
-          error: userMessage(err, "Couldn't search brewers. Try again."),
+          error: userMessage(err, "Couldn't search brewers."),
         });
       });
     return () => {

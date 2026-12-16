@@ -245,7 +245,9 @@ describe('browsing with nothing typed', () => {
     render(<CommanderSearch value={null} onSelect={vi.fn()} />);
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain("Couldn't reach EDHREC");
-    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    fireEvent.click(
+      within(alert.parentElement as HTMLElement).getByRole('button', { name: 'Retry' })
+    );
     await screen.findByText('Krenko, Mob Boss');
   });
 });
@@ -367,7 +369,9 @@ describe('searching every commander', () => {
     type('dragons');
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain("Couldn't reach Scryfall.");
-    expect(within(alert).getByRole('button', { name: 'Retry' })).toBeTruthy();
+    expect(
+      within(alert.parentElement as HTMLElement).getByRole('button', { name: 'Retry' })
+    ).toBeTruthy();
   });
 
   it('searches uncommon creatures for Pauper Commander, with no EDHREC surfaces', async () => {

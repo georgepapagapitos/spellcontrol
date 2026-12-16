@@ -52,6 +52,7 @@ import { CubeResult } from './CubeResult';
 
 import { userMessage } from '@/lib/util/user-error';
 import { Button } from '../../components/shared/Button';
+import { LoadError } from '@/components/shared/LoadError';
 
 const PRICE_CEILINGS: (number | null)[] = [null, 1, 2, 5, 10];
 const MAX_FRIENDS = 3;
@@ -93,6 +94,7 @@ function PoolFilterRow({
   onChange,
   friends,
   friendsStatus,
+  onRetryFriends,
   selectedFriendIds,
   onToggleFriend,
 }: {
@@ -100,6 +102,7 @@ function PoolFilterRow({
   onChange: (next: PoolFilters) => void;
   friends: Friend[];
   friendsStatus: 'loading' | 'done' | 'error';
+  onRetryFriends: () => void;
   selectedFriendIds: string[];
   onToggleFriend: (id: string) => void;
 }) {
@@ -153,7 +156,7 @@ function PoolFilterRow({
           <p className="cube-collab-friends-loading">Loading friends…</p>
         )}
         {friendsStatus === 'error' && (
-          <p className="cube-collab-friends-error">Couldn't load your friends list.</p>
+          <LoadError message="Couldn't load your friends list." onRetry={onRetryFriends} />
         )}
         {friendsStatus === 'done' && friends.length === 0 && (
           <p className="cube-collab-friends-error">
@@ -238,6 +241,11 @@ export function CubeBuildPage() {
   const [friendIssues, setFriendIssues] = useState<FriendIssue[]>([]);
   const [supplierMap, setSupplierMap] = useState<Map<string, string[]>>(new Map());
 
+  const [friendsAttempt, setFriendsAttempt] = useState(0);
+  const retryFriends = useCallback(() => {
+    setFriendsStatus('loading');
+    setFriendsAttempt((n) => n + 1);
+  }, []);
   useEffect(() => {
     let cancelled = false;
     listFriends()
@@ -253,7 +261,7 @@ export function CubeBuildPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [friendsAttempt]);
 
   const toggleFriend = useCallback((id: string) => {
     setSelectedFriendIds((prev) => {
@@ -327,7 +335,7 @@ export function CubeBuildPage() {
     try {
       const myPool = await loadPool((fetched, total) => setFetchProgress({ fetched, total }));
       setFetchProgress(null);
-      if (!myPool) throw new Error("Couldn't load your collection's cards. Try again.");
+      if (!myPool) throw new Error("Couldn't load your collection's cards.");
 
       // Fetch the selected friends' collections concurrently; one friend's
       // private collection or a failed fetch doesn't block the others.
@@ -406,7 +414,7 @@ export function CubeBuildPage() {
       setStatus('done');
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return;
-      setError(userMessage(e, "Couldn't build the cube. Try again."));
+      setError(userMessage(e, "Couldn't build the cube."));
       setStatus('error');
     }
   }, [
@@ -493,6 +501,7 @@ export function CubeBuildPage() {
               onChange={setFilters}
               friends={friends}
               friendsStatus={friendsStatus}
+              onRetryFriends={retryFriends}
               selectedFriendIds={selectedFriendIds}
               onToggleFriend={toggleFriend}
             />

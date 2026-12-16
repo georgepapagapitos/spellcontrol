@@ -83,7 +83,6 @@ import {
 } from '@/lib/util/grid-zoom';
 import { useElementWidth } from '@/lib/util/use-element-width';
 import { Button } from '@/components/shared/Button';
-import { LoadError } from '@/components/shared/LoadError';
 
 const GRID_SIZE_KEY = 'mtg-lists-grid-size';
 
@@ -771,8 +770,13 @@ export function ListDetailView({
         </div>
       </div>
 
+      {/* A slow load, not a failed one: a polite status under the skeleton,
+          never LoadError's alert (E1164 review). */}
       {loading && loadingLong && (
-        <LoadError message="This is taking longer than usual." onRetry={onRetry} />
+        <EmptyState compact status as="div" className="load-slow">
+          <span>This is taking longer than usual.</span>
+          {onRetry && <Button onClick={onRetry}>Reload</Button>}
+        </EmptyState>
       )}
 
       {loading ? (

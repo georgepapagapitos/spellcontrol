@@ -31,7 +31,7 @@ describe('FriendsLeaderboard failed load', () => {
     fetchLeaderboard.mockRejectedValueOnce(new Error('offline'));
     renderBoard();
     const alert = await screen.findByRole('alert');
-    expect(alert.className).toContain('load-error');
+    expect(alert.parentElement?.className).toContain('load-error');
     expect(alert.textContent).toContain("Couldn't load friend records.");
     expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
   });

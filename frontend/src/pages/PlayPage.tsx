@@ -485,6 +485,7 @@ export function PlayPage() {
           loading={gameNights.loading}
           error={gameNights.error}
           refresh={gameNights.refresh}
+          retry={gameNights.retry}
         />
       )}
 

@@ -195,16 +195,18 @@ describe('TrendingRail', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(jsonResponse({}, 500)));
     renderRail();
     const alert = await screen.findByRole('alert');
-    expect(alert.className).toBe('load-error');
+    expect(alert.parentElement?.className).toBe('load-error');
     expect(alert.textContent).toContain("Couldn't load trending decks.");
     // A strip, not an empty-state card: it must not push the grid down.
     expect(document.querySelector('.trending-rail .empty-state')).toBeNull();
 
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValueOnce(jsonResponse({ risingCommanders: risingFixture }))
-    );
+    let answer: (r: Response) => void = () => {};
+    vi.stubGlobal('fetch', vi.fn().mockReturnValueOnce(new Promise((r) => (answer = r))));
     fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    // A rail that never loaded reserves no skeleton, so the strip stays and
+    // says it is retrying, rather than the rail vanishing (E1164 review).
+    expect(screen.getByRole('button', { name: 'Retrying…' })).toBeTruthy();
+    answer(jsonResponse({ risingCommanders: risingFixture }));
     await loaded();
     expect(screen.getByText('Rising commanders')).toBeTruthy();
   });

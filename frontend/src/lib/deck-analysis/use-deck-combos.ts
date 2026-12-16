@@ -159,7 +159,7 @@ export function useDeckCombos(args: Args): Result {
           setState({
             data: null,
             loading: false,
-            error: userMessage(err, "Couldn't load combos. Try again in a moment."),
+            error: userMessage(err, "Couldn't load combos."),
           });
         });
     }, DEBOUNCE_MS);

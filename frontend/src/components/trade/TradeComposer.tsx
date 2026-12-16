@@ -58,6 +58,7 @@ import type { FriendWant } from '@/lib/social/friends-client';
 
 import { useAwaitingFirstPull } from '@/lib/sync/use-awaiting-first-pull';
 import { Button, IconButton } from '@/components/shared/Button';
+import { LoadError } from '@/components/shared/LoadError';
 /** How many picker results render before the list asks you to narrow down.
  *  A real collection is ~11.5k unique cards; the search filters the full set
  *  regardless of this cap (same contract as the friend Collection browser). */
@@ -754,14 +755,7 @@ function TradeSide({
       )}
 
       {error ? (
-        <p className="trade-side-note" role="alert">
-          {error}{' '}
-          {onRetry && (
-            <Button variant="link" onClick={onRetry}>
-              Retry
-            </Button>
-          )}
-        </p>
+        <LoadError message={error} onRetry={onRetry} />
       ) : loading ? (
         <div
           className="trade-side-skeleton"

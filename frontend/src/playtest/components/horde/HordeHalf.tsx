@@ -10,6 +10,7 @@ import { HordeDamageControl } from './HordeDamageControl';
 import { HordeAttackBanner } from '@/components/play/horde/HordeAttackBanner';
 import './HordeHalf.css';
 import { Button } from '@/components/shared/Button';
+import { LoadError } from '@/components/shared/LoadError';
 
 interface Props {
   horde: SoloHordeState | null;
@@ -25,7 +26,10 @@ interface Props {
   statusText?: string;
   /** Replaces the felt with a message + button (same markup as the
    *  load-error state) — an online table's app-version skew. */
-  blocked?: { message: string; actionLabel: string; onAction(): void };
+  blocked?:
+    | { message: string; actionLabel: string; onAction(): void }
+    /** A failed load: the one LoadError strip, not a hand-built line. */
+    | { message: string; onRetry(): void };
   /** Hides "Damage the horde" and stops card taps — a spectator's view. */
   readOnly?: boolean;
 }
@@ -52,9 +56,13 @@ export function HordeHalf({
   if (blocked) {
     return (
       <div ref={feltRef} className="horde-half horde-half--loading playtest-battlefield-wrap">
-        <p className="horde-half-message">
-          {blocked.message} <Button onClick={blocked.onAction}>{blocked.actionLabel}</Button>
-        </p>
+        {'onRetry' in blocked ? (
+          <LoadError message={blocked.message} onRetry={blocked.onRetry} />
+        ) : (
+          <p className="horde-half-message">
+            {blocked.message} <Button onClick={blocked.onAction}>{blocked.actionLabel}</Button>
+          </p>
+        )}
       </div>
     );
   }
@@ -63,10 +71,10 @@ export function HordeHalf({
     return (
       <div ref={feltRef} className="horde-half horde-half--loading playtest-battlefield-wrap">
         {hordeLoad.status === 'error' ? (
-          <p className="horde-half-message">
-            {hordeLoad.error ?? "Couldn't load the horde."}{' '}
-            <Button onClick={() => retryLoad()}>Retry</Button>
-          </p>
+          <LoadError
+            message={hordeLoad.error ?? "Couldn't load the horde."}
+            onRetry={() => retryLoad()}
+          />
         ) : (
           <p className="horde-half-message">Loading the horde…</p>
         )}

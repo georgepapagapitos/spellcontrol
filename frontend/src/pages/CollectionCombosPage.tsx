@@ -423,11 +423,7 @@ export function CollectionCombosPage() {
           {/* A load failure is retryable and says so — the raw transport error
               (a bare gateway status) named nothing the reader could act on. */}
           {error && (
-            <LoadError
-              message="Couldn't load combos. Try again."
-              onRetry={refetch}
-              retrying={loading}
-            />
+            <LoadError message="Couldn't load combos." onRetry={refetch} retrying={loading} />
           )}
 
           {(loading || searchPending) && matches.length === 0 && (

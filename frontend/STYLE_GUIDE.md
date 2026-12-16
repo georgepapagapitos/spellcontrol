@@ -216,7 +216,29 @@ screen.
   carries Retry only. A whole public page that failed is `ErrorView`: the
   page's heading over the same strip. The button says `Retry`, never
   `Try again` (`copy-guards.test.ts`); `ErrorView` requires `onRetry` and a
-  `title`. Guard: `src/test/load-error-primitive.test.ts`.
+  `title`. The message does not say "Try again" either: Retry sits beside it.
+  Guard: `src/test/load-error-primitive.test.ts`, which also reads structure,
+  so a hand-built Retry button or a bare "Couldn't load …" line fails it.
+- **A failed LOAD is `LoadError`; a failed ACTION is not (E1164 review).** A
+  load is content the page or section asked for to show itself: a list, a
+  panel, a rail, a search's results, the rules text, a friends list a dialog
+  offers. An action is something the user did: a save, a send, a delete, an
+  import, a generate, an AI reading, a sheet's run. A failed action keeps the
+  toast or the form's own error line, with its own Retry where the form has
+  one. In between are partial results (the page loaded, one part is missing:
+  "Some combos didn't load", EDHREC missing from an analysis): a polite status
+  note beside what did load, never the alert strip. A load that is only slow
+  is a polite status too ("This is taking longer than usual." with Reload),
+  never `LoadError`. The guard's allowlist names each kept Retry and why.
+- **Retry keeps keyboard focus on the page (E1164 review).** Retry unmounts
+  the strip, so `LoadError` moves focus to the nearest region still on the
+  page (the one the skeleton and then the content render into), focusable for
+  that one hop with no ring and no tab stop. If the load fails again, focus
+  returns to the new Retry, unless the user has moved on. A host with no
+  skeleton passes `retrying`: the button reads `Retrying…` and is
+  `aria-disabled`, never `disabled`, which would drop focus. Only the message
+  is the `role="alert"`, so the changing button label is not re-announced.
+  Guard: `components/shared/LoadError.test.tsx`.
 - **An error message names the next step.** Where no Retry control sits beside
   it, `Couldn't <do the thing>.` ends with what to do: `Try again.` by default,
   `Check your connection and try again.` when the cause is the network,
@@ -913,7 +935,7 @@ placeholder** (a sideboard slot list, a mini-chart's no-data line) may stay a
 single concise line — the two-part pattern would read visually heavy there.
 
 **A load failure is the `LoadError` strip, not an empty state.**
-One row: the message in a `role="alert"` box plus a Retry `Button` when a
+One row: the message in a `role="alert"` span plus a Retry `Button` when a
 reload exists (`components/shared/LoadError`). Every surface that failed to
 load renders it; it replaced the `.discover-decks-error` and `.friends-error`
 copies, Daily's bare row, the leaderboard's text-link Retry and the public
@@ -921,6 +943,25 @@ pages' centered "Something went wrong" (E1164). Its rules live in the boot
 sheet `styles/load-failure-strip.css`, so a page that renders it before any
 other page's chunk has loaded is still styled, Retry's 44px coarse floor
 included (`styles/error-strip-touch-floor.test.ts`).
+
+**An empty state wraps anything.** A no-match state quotes the query back, so
+a long query with no spaces is part of its heading: `.empty-state` sets
+`overflow-wrap: anywhere`, and no host can overflow it (a 200-character
+query measured 1,427px in a 288px column before, E1164 review;
+`styles/empty-state-long-query.test.ts`). A query quoted on a fixed-size tile
+(the collection's Add tile) is clamped to three lines so the tile's own action
+line stays on it (`styles/collection-add-tile-wraps.test.ts`).
+
+**A live empty state announces once, not per keystroke.** A no-match state
+that follows a search box does not put `status` on the visible line: a
+visually-hidden status line carries the query after the typing pauses
+(700ms), so a screen reader hears one sentence, not one per letter (the deck
+search's `DeckFilterNoMatch`). Chrome that only makes sense over results (a
+layout toggle, a "results for" head) waits for results, so a no-match search
+does not show it while loading and then take it away (/search at 844x390). On a short
+viewport (height 480px or less) a page's landing intro steps aside while a
+query runs, so the answer starts above the fold
+(`styles/search-short-viewport.test.ts`).
 
 **Empty states carry no logo.** The breathing brand-mark aura above primary
 empty states (E114) was retired with the mark itself

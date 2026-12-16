@@ -47,6 +47,7 @@ import { pickToPreviewCard, pickThumb, podArticle, type CopyFor } from './shared
 import { Button } from '../../components/shared/Button';
 import { Chip } from '../../components/shared/Chip';
 import { ArtBadge } from '../../components/shared/ArtBadge';
+import { LoadError } from '@/components/shared/LoadError';
 
 const ALL_IDENTITIES: LegendIdentity[] = [...COLORS, ...COLOR_PAIRS, 'other'];
 /** "W" / "WU" / "3+" — plain letters, same "color is never the only signal"
@@ -350,12 +351,10 @@ export function CommanderCoveragePanel({ cube }: { cube: GeneratedCube }) {
             </p>
           )}
           {simStatus.kind === 'error' && (
-            <div className="cube-error" role="alert">
-              Couldn't simulate the draft.
-              <Button variant="link" onClick={() => setRetryToken((t) => t + 1)}>
-                Retry
-              </Button>
-            </div>
+            <LoadError
+              message="Couldn't simulate the draft."
+              onRetry={() => setRetryToken((t) => t + 1)}
+            />
           )}
           {simStatus.kind === 'done' && (
             <CommanderDraftSimReport result={simStatus.result} size={cube.size} />

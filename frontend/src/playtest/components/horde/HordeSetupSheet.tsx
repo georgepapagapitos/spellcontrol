@@ -12,6 +12,7 @@ import { usePlaytestStore } from '@/playtest/store';
 import type { SoloHordeState } from '@/playtest/lib/horde-solo';
 import './HordeSetupSheet.css';
 import { Button } from '@/components/shared/Button';
+import { LoadError } from '@/components/shared/LoadError';
 
 interface Props {
   horde: SoloHordeState | null;
@@ -101,10 +102,10 @@ export function HordeSetupSheet({ horde, hordeLoad, cardNames, resistanceOn, onC
           warnings={warnings}
         />
         {hordeLoad.status === 'error' && (
-          <p className="horde-setup-sheet__error" role="alert">
-            {hordeLoad.error ?? "Couldn't load that horde."}{' '}
-            <Button onClick={() => retryHordeLoad()}>Retry</Button>
-          </p>
+          <LoadError
+            message={hordeLoad.error ?? "Couldn't load that horde."}
+            onRetry={() => retryHordeLoad()}
+          />
         )}
       </div>
     </Sheet>

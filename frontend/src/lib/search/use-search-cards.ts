@@ -34,6 +34,8 @@ interface UseSearchCardsResult<T> {
    * or there was nothing to fetch. Safe to call twice: one request at a time.
    */
   loadMore: () => Promise<boolean>;
+  /** Run the same query again after a failed search (LoadError's Retry). */
+  retry: () => void;
 }
 
 /** A fetcher that knows the true match count reports it alongside the page. */
@@ -143,6 +145,8 @@ export function useSearchCards<T = ScryfallCard>(
   const moreInFlightRef = useRef(false);
   const queryRef = useRef('');
   const debounceRef = useRef<(() => void) | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -195,9 +199,7 @@ export function useSearchCards<T = ScryfallCard>(
         }
       } catch (e) {
         if (!cancelled) {
-          setError(
-            userMessage(e, "Couldn't run that search. Check your connection and try again.")
-          );
+          setError(userMessage(e, "Couldn't run that search. Check your connection."));
           setResults([]);
           setTotal(null);
         }
@@ -210,7 +212,8 @@ export function useSearchCards<T = ScryfallCard>(
       cancelled = true;
       debounceRef.current?.();
     };
-  }, [query, limit, fetcher, minLength, debounceMs, enabled, paged]);
+    // `attempt` is the Retry after a failed search: same query, asked again.
+  }, [query, limit, fetcher, minLength, debounceMs, enabled, paged, attempt]);
 
   const loadMore = useCallback(async (): Promise<boolean> => {
     if (!paged || nextPage === null || moreInFlightRef.current) return false;
@@ -227,9 +230,7 @@ export function useSearchCards<T = ScryfallCard>(
       return true;
     } catch (e) {
       if (generation !== generationRef.current) return false;
-      setMoreError(
-        userMessage(e, "Couldn't load more results. Check your connection and try again.")
-      );
+      setMoreError(userMessage(e, "Couldn't load more results. Check your connection."));
       return false;
     } finally {
       if (generation === generationRef.current) {
@@ -248,5 +249,6 @@ export function useSearchCards<T = ScryfallCard>(
     loadingMore,
     moreError,
     loadMore,
+    retry,
   };
 }

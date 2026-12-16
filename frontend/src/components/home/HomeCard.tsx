@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { readHomeShape, rememberHomeShape } from '@/lib/home/home-shape';
 import { Button } from '@/components/shared/Button';
 import { Surface } from '@/components/shared/Surface';
+import { LoadError } from '@/components/shared/LoadError';
 
 interface Props {
   title: string;
@@ -96,18 +97,7 @@ export function HomeCard({
             <span className="home-card-skeleton-bar" />
           </div>
         ) : error ? (
-          <div className="home-card-error" role="alert">
-            <span>{error}</span>
-            {onRetry && (
-              <Button
-                aria-label={`Retry loading ${title}`}
-                onClick={onRetry}
-                className="home-card-retry"
-              >
-                Retry
-              </Button>
-            )}
-          </div>
+          <LoadError message={error} onRetry={onRetry} retryLabel={`Retry loading ${title}`} />
         ) : (
           children
         )}

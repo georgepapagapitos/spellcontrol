@@ -97,9 +97,7 @@ export function FriendsManagement() {
     getFriendsActivity()
       .then((items) => setActivity(items))
       .catch((err: unknown) => {
-        setActivityError(
-          userMessage(err, "Couldn't load recent activity. Check your connection and try again.")
-        );
+        setActivityError(userMessage(err, "Couldn't load recent activity. Check your connection."));
       });
   }, []);
 
@@ -131,9 +129,7 @@ export function FriendsManagement() {
       })
       .catch((err: unknown) => {
         loadFailed.current = true;
-        setLoadError(
-          userMessage(err, "Couldn't load your friends. Check your connection and try again.")
-        );
+        setLoadError(userMessage(err, "Couldn't load your friends. Check your connection."));
       })
       .finally(() => setRetrying(false));
   }, []);
@@ -190,9 +186,7 @@ export function FriendsManagement() {
       .catch((err: unknown) => {
         if (cancelled) return;
         loadFailed.current = true;
-        setLoadError(
-          userMessage(err, "Couldn't load your friends. Check your connection and try again.")
-        );
+        setLoadError(userMessage(err, "Couldn't load your friends. Check your connection."));
         // Set empty arrays so skeleton goes away even on error
         setFriends([]);
         setIncoming([]);

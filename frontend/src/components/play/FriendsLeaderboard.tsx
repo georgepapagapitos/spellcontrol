@@ -32,9 +32,7 @@ export function FriendsLeaderboard() {
         setEntries(rows);
         setError(null);
       })
-      .catch((e: unknown) =>
-        setError(userMessage(e, "Couldn't load the leaderboard. Try again in a moment."))
-      );
+      .catch((e: unknown) => setError(userMessage(e, "Couldn't load the leaderboard.")));
   }, []);
 
   useEffect(() => {
@@ -166,10 +164,7 @@ function H2HDetail({ friendId }: { friendId: string }) {
     let live = true;
     fetchH2H(friendId)
       .then((d) => live && setData(d))
-      .catch(
-        (e: unknown) =>
-          live && setError(userMessage(e, "Couldn't load the leaderboard. Try again in a moment."))
-      );
+      .catch((e: unknown) => live && setError(userMessage(e, "Couldn't load the leaderboard.")));
     return () => {
       live = false;
     };

@@ -7,7 +7,7 @@ interface PrimaryProps {
    *  default; pass `taglineAs="h1"` for a page-level empty that is the
    *  page's whole content (the 404 view). */
   tagline: ReactNode;
-  taglineAs?: 'p' | 'h1';
+  taglineAs?: 'p' | 'h1' | 'h2';
   /** One sentence giving the reason and the action that changes it. Omit
    *  only when the tagline alone already states both (rare). */
   hint?: ReactNode;

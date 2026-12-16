@@ -103,10 +103,7 @@ export function DailyPage() {
       .catch((err: unknown) =>
         setLoad({
           state: 'error',
-          message: userMessage(
-            err,
-            "Couldn't load today's card. Check your connection and try again."
-          ),
+          message: userMessage(err, "Couldn't load today's card. Check your connection."),
         })
       );
   }, [signedIn, guestGuesses, recordFinish]);
@@ -133,10 +130,7 @@ export function DailyPage() {
       .catch((err: unknown) =>
         setFriends({
           kind: 'error',
-          message: userMessage(
-            err,
-            "Couldn't load your friends' results. Check your connection and try again."
-          ),
+          message: userMessage(err, "Couldn't load your friends' results. Check your connection."),
         })
       );
   }, []);
