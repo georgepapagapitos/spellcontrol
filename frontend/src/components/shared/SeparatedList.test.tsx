@@ -25,9 +25,16 @@ describe('SeparatedList', () => {
     const li = items(p);
     expect(li).toHaveLength(3);
     expect(li[0].querySelector('.sep-list-dot')).toBeNull();
-    expect(li[1].firstElementChild?.className).toBe('sep-list-dot');
-    expect(li[2].firstElementChild?.className).toBe('sep-list-dot');
+    // Each later fact opens with the dot, hung from an anchor that holds
+    // nothing else, so the text and the copy carry nothing extra.
+    for (const item of [li[1], li[2]]) {
+      const anchor = item.firstElementChild!;
+      expect(anchor.className).toBe('sep-list-anchor');
+      expect(anchor.children).toHaveLength(1);
+      expect(anchor.firstElementChild?.className).toBe('sep-list-dot');
+    }
     expect(text(p)).toBe('607 cards · 50 decks · 3 binders');
+    expect(li[0].querySelector('.sep-list-anchor')).toBeNull();
   });
 
   it('is a list of facts to assistive tech, with the dots hidden', () => {
@@ -178,24 +185,46 @@ describe('SeparatedList.css', () => {
   });
 
   // A fact wider than the line (a binder name with no space, "Bracket 5 ·
-  // Unlimited" in a monospace host at 200%; board E1165). With the dot in the
-  // flow, the fact's wrapped lines started in the clipped strip and lost
-  // their first letter ("nlimited"), and a first word too long for the rest
-  // of the dot's line moved down and left the dot alone on a blank line.
-  // Every fact keeps the inset, and the dot hangs in it out of the flow.
-  it('a fact wider than the line keeps every letter and no dot sits on a line alone', () => {
+  // Unlimited" in a monospace host at 200%; board E1165): with only the
+  // first fact inset, its wrapped lines started in the clipped strip and lost
+  // their first letter ("nlimited"). Every fact keeps the inset, and the dot
+  // hangs back over it.
+  //
+  // Where the dot hangs from (PR #3357, rounds 1 to 4), each placement
+  // measured in Chrome:
+  // - In the flow, as a box before the text (main): a first word too long
+  //   for the rest of the dot's line moved down and left the dot alone on
+  //   the line above (130 lone dots across the data-variant matrix). A word
+  //   joiner after the box does not stop that break.
+  // - Absolute against the fact's box (round 1): pinned to the box's top,
+  //   which a link with an icon or a 44px button makes taller than its text,
+  //   so "Joined October 2026 · Edit profile" showed the dot 11-14px above
+  //   the words.
+  // - Absolute against an empty inline anchor at the start of the text
+  //   (now): the anchor's box is the text's line, so the dot's center is
+  //   within 0.2px of main's for a plain, a link-with-icon and a button fact,
+  //   and nothing in the flow sits between it and the first word, so a long
+  //   first word keeps its dot (0 lone dots in the matrix). happy-dom can't
+  //   lay out, so this guard holds that structure.
+  it('a fact wider than the line keeps every letter, and the dot rides the text line', () => {
     const item = rule('.sep-list-item');
-    expect(item).toMatch(/position:\s*relative/);
     expect(item).toMatch(/box-sizing:\s*border-box/);
+    // The fact's box is never what the dot is placed against.
+    expect(item).not.toMatch(/position:/);
+    expect(rule('.sep-list-anchor')).toMatch(/position:\s*relative/);
     const dot = rule('.sep-list-dot');
     expect(dot).toMatch(/position:\s*absolute/);
-    expect(dot).toMatch(/inset-inline-start:\s*0/);
-    expect(dot).toMatch(/inset-block-start:\s*0/);
-    // No rule takes the inset off one fact and not the rest (the old
-    // first-child-only inset is what left wrapped lines in the strip).
+    // Spans the anchor's line, its right edge at the text's start.
+    expect(dot).toMatch(/inset-block:\s*0/);
+    expect(dot).toMatch(/inset-inline-end:\s*0/);
+    expect(dot).not.toMatch(/inset-block-start|inset-inline-start|top:|left:/);
+    expect(dot).toMatch(/align-items:\s*center/);
+    // No rule takes the inset off one fact and not the rest.
     expect(rule('.sep-list-item:first-child')).toBe('');
-    // The single-line form has no strip: its facts and dots are in the flow.
+    // The single-line form has no strip: its facts and dots sit in the flow.
     expect(rule('.sep-list.is-truncate > .sep-list-item')).toMatch(/padding-inline-start:\s*0/);
-    expect(rule('.sep-list.is-truncate .sep-list-dot')).toMatch(/position:\s*static/);
+    expect(css).toMatch(
+      /\.sep-list\.is-truncate \.sep-list-anchor,\s*\.sep-list\.is-truncate \.sep-list-dot\s*\{\s*position:\s*static;?\s*\}/
+    );
   });
 });

@@ -11,12 +11,16 @@
 // library is needed: a pixel counts as changed when any channel moves by more
 // than TOLERANCE, and a crop as changed when at least MIN_PIXELS pixels did or
 // its size differs. Each changed crop gets a diff PNG (baseline dimmed, changed
-// pixels red) under --out. Added or removed crops (a new theme, a new section)
-// do not fail: they have nothing to differ from. Added crops are listed FIRST
-// in the job summary, with the instruction to open each, because nothing else
+// pixels red) under --out. Added and removed crops (a new theme, a new or
+// deleted section) fail too, though they have nothing to differ from: an added
+// crop is a specimen nobody has looked at, and a removed one is coverage the
+// visual diff no longer has. Either one waits for a person to open the
+// artifact and add the `visual-change` label. Added crops are listed FIRST in
+// the job summary, with the instruction to open each, because nothing else
 // draws the eye to them.
 //
-// Exit 0: nothing changed. Exit 1: at least one crop changed. Exit 2: bad usage.
+// Exit 0: nothing changed, added or removed. Exit 1: at least one crop
+// changed, was added or was removed. Exit 2: bad usage.
 import { appendFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import puppeteer from 'puppeteer-core';
@@ -157,6 +161,7 @@ async function main() {
   );
   for (const rel of added) console.log(`  ADDED ${rel}`);
   for (const c of changed) console.log(`  CHANGED ${c.rel}: ${c.reason}`);
+  for (const rel of removed) console.log(`  REMOVED ${rel}`);
   if (process.env.GITHUB_STEP_SUMMARY) {
     // Added crops lead. They have no base to differ from, so nothing turns
     // them red, and a new specimen is exactly where a defect can ship unseen:
@@ -179,13 +184,26 @@ async function main() {
         : []),
       ...(changed.length > 0 ? ['', '### Changed'] : []),
       ...changed.slice(0, 60).map((c) => `- \`${c.rel}\`: ${c.reason}`),
+      changed.length > 60
+        ? `- …and ${changed.length - 60} more changed (report.json lists them all)`
+        : '',
       changed.length > 0 ? '\nDiff images are in the `catalog-diff` artifact.' : '',
+      ...(removed.length > 0
+        ? [
+            '',
+            '### Removed: confirm each one was meant to go before adding the `visual-change` label',
+            ...removed.slice(0, 60).map((rel) => `- \`${rel}\``),
+            removed.length > 60
+              ? `- …and ${removed.length - 60} more removed (report.json lists them all)`
+              : '',
+          ]
+        : []),
     ];
     await appendFile(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
   }
-  // An added crop alone also needs eyes before the label: exit 1 so the
-  // workflow uploads the artifact and asks for the visual-change label.
-  if (changed.length > 0 || added.length > 0) process.exit(1);
+  // An added or removed crop alone also needs eyes before the label: exit 1
+  // so the workflow uploads the artifact and asks for the visual-change label.
+  if (changed.length > 0 || added.length > 0 || removed.length > 0) process.exit(1);
 }
 
 main().catch((e) => {

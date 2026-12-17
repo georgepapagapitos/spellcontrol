@@ -16,6 +16,7 @@
 // reflows wherever the row is narrow. happy-dom does not lay out; the widths
 // are checked in a real browser by the ui-audit data-variant harness.
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cssRules, decl } from '../test/css-rules';
@@ -117,11 +118,84 @@ describe('a collection row too narrow for its figures', () => {
   });
 });
 
+// A cost cut at its cell sliced a symbol at the edge (PR #3357 review). The
+// cell is one line tall and wraps, so a symbol that doesn't fit drops whole
+// to a hidden second line; it is never narrower than one symbol. Checked in
+// a real browser: Niv-Mizzet, Parun and Stormkeld Vanguard rows are
+// pixel-identical to main at 360 compact, 360 list, 820 and 1440.
+describe('a mana cost cut at its cell drops whole symbols', () => {
+  const COST = '.collection-list-row > .mana-cost-row';
+
+  it('the cell and each face wrap, one line tall, the next line pushed past it', () => {
+    for (const sel of [COST, `${COST} > .mana-cost-face`]) {
+      const body = sheet(ROW)
+        .filter((r) => r.at.length === 0 && r.selectors.includes(sel))
+        .map((r) => r.body)
+        .join(';');
+      expect(decl(body, 'flex-wrap'), sel).toBe('wrap');
+      expect(decl(body, 'row-gap'), sel).toBe('1lh');
+    }
+    const cell = sheet(ROW)
+      .filter((r) => r.at.length === 0 && r.selectors.includes(COST))
+      .map((r) => r.body)
+      .join(';');
+    expect(decl(cell, 'height')).toBe('max(1.3em, 1lh)');
+    expect(decl(cell, 'overflow')).toBe('hidden');
+  });
+
+  it('is never narrower than one symbol, in the flow row and the phone grid', () => {
+    for (const sel of [
+      `${COST}:not(:empty)`,
+      `.collection-list:not(.is-compact) ${COST}:not(:empty)`,
+    ])
+      expect(decl(ruleIn(ROW, '', sel), 'min-width'), sel).toBe('1.3em');
+  });
+});
+
 describe('a no-art grid tile clamps its name to the lines that fit', () => {
   it('the placeholder asks its own height', () => {
-    expect(decl(ruleIn(TILE, '', '.collection-grid-placeholder'), 'container')).toBe(
+    expect(decl(ruleIn(TILE, '', '.collection-grid-placeholder--clamped'), 'container')).toBe(
       'grid-placeholder / size'
     );
+  });
+
+  // The search results and the set page render a `.collection-grid-placeholder`
+  // of their own without CardGridCell. A rule on the shared class in this
+  // chunk's sheet styled theirs only once a CardGridCell had loaded, and size
+  // containment took its height from nothing (PR #3357 review).
+  it('styles only its own placeholder, never the shared class', () => {
+    const shared = sheet(TILE).filter((r) =>
+      r.selectors.some(
+        (s) => /\.collection-grid-placeholder(?![-\w])/.test(s) && !s.includes('--clamped')
+      )
+    );
+    expect(shared.map((r) => r.selectors.join(', '))).toEqual([]);
+    const tsx = readFileSync(join(here, '../components/shared/CardGridCell.tsx'), 'utf8');
+    expect(tsx).toMatch(/collection-grid-placeholder collection-grid-placeholder--clamped/);
+  });
+
+  // The clamped name's last line ran under the ×2 chip. A tile with a foot
+  // keeps the chip's strip: the foot's inset, one chip of each size, a gap.
+  it('a tile with a foot keeps the chip strip clear of the name', () => {
+    expect(
+      decl(ruleIn(TILE, '', '.collection-grid-placeholder--clamped.has-foot'), 'padding-block-end')
+    ).toBe('calc(var(--space-1-5) + var(--text-xs) + 3 * var(--space-1))');
+    for (const [size, text] of [
+      ['grid-2x', '--text-base'],
+      ['grid-3x', '--text-lg'],
+    ])
+      expect(
+        decl(
+          ruleIn(
+            TILE,
+            '',
+            `.collection-grid-item.${size} .collection-grid-placeholder--clamped.has-foot`
+          ),
+          'padding-block-end'
+        )
+      ).toContain(text);
+    const tsx = readFileSync(join(here, '../components/shared/CardGridCell.tsx'), 'utf8');
+    expect(tsx).toMatch(/corner \|\| badges \? ' has-foot' : ''/);
   });
 
   it('the name is clamped with an ellipsis, fewer lines as the tile gets shorter', () => {
@@ -170,6 +244,55 @@ describe('a Discover list tile on a narrow tile', () => {
     );
     expect(decl(art, 'align-self')).toBe('flex-start');
     expect(decl(art, 'width')).toBeUndefined();
+  });
+
+  // A long unbroken name ran under the heart and the bookmark, which sit in
+  // the top corner level with it (PR #3357 review). The name keeps the
+  // pair's strip beyond the ⋮ room the link already reserves; stacked, the
+  // art row holds the corner and the name gets the width back.
+  it('the name ends before the like and bookmark buttons', () => {
+    const NAME = '.decks-index-list.is-list .discover-tile .decks-index-card-name';
+    expect(decl(ruleIn(FILE, '', NAME), 'padding-inline-end')).toBe(
+      'calc(var(--menu-btn) / 2 + var(--space-2) + var(--space-1))'
+    );
+    // The icon the reservation counts to is 16px in both buttons.
+    for (const f of ['LikeButton', 'BookmarkButton'])
+      expect(readFileSync(join(here, `../components/decks/${f}.tsx`), 'utf8')).toMatch(
+        /size = 16\b/
+      );
+    expect(decl(ruleIn(FILE, NARROW, NAME), 'padding-inline-end')).toBe('0');
+    // The reservation counts each button as one ⋮: the two stay the same
+    // size, fine (1.9rem) and coarse (the 44px touch target).
+    const like = cssRules(join(here, '../components/decks/LikeButton.css'));
+    const btn = (at: string) =>
+      like
+        .filter(
+          (r) =>
+            r.selectors.includes('.tile-action-btn') &&
+            (at ? r.at.some((a) => a.includes(at)) : r.at.length === 0)
+        )
+        .map((r) => decl(r.body, 'width'))
+        .filter(Boolean);
+    expect(btn('')).toEqual(['1.9rem']);
+    expect(btn('pointer: coarse')).toEqual(['44px']);
+    const index = sheet('deck-builder-decks-index.css');
+    const menu = (coarse: boolean) =>
+      index
+        .filter(
+          (r) =>
+            r.selectors.includes('.decks-index-card') &&
+            r.at.some((a) => a.includes('pointer: coarse')) === coarse
+        )
+        .map((r) => decl(r.body, '--menu-btn'))
+        .filter(Boolean);
+    expect(menu(false)).toEqual(['1.9rem']);
+    expect(menu(true)).toEqual(['var(--touch-target)']);
+    expect(
+      decl(
+        sheet('tokens.css').find((r) => r.selectors.includes(':root'))?.body ?? '',
+        '--touch-target'
+      )
+    ).toBe('44px');
   });
 
   it("the owner's handle ends in an ellipsis", () => {

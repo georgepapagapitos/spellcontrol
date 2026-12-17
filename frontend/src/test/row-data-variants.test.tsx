@@ -15,6 +15,15 @@
 // ("$12,345./67", E1165). happy-dom does not lay out, so widths, wraps and
 // overlaps are the browser audit's (ui-audit skill) and the catalog's visual
 // diff's job, not this file's; the nowrap check reads the CSS source.
+//
+// What the nowrap check models, and what it does not: it reads each class's
+// own top-level rule (a single-class selector such as `.figure`). Walking up
+// from a figure, the first element whose class sets `white-space` decides:
+// `nowrap` is safe, anything else (normal, pre-wrap) is not, because that
+// element's own rule wins over an ancestor's inherited nowrap. Rules inside
+// `@media` or `@container` queries, and compound or descendant selectors
+// (`.row .x`), are not modeled: a query that turns a figure's nowrap off on
+// a narrow screen passes here and is the browser audit's to catch.
 import { cleanup, render } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router-dom';
@@ -38,6 +47,8 @@ import { RadarCardTile } from '@/components/trade/RadarCardTile';
 import { TradeOfferCardTile } from '@/components/trade/TradeOfferCardTile';
 import { DiffCardRow, type Tone } from '@/components/deck/DiffCardRow';
 import { SetProgressRow } from '@/pages/sets/SetProgressRow';
+import { DeckCardRow } from '@/components/deck/DeckCardRow';
+import type { Change, ChangeOwnership } from '@/lib/coach/deck-change';
 import type { CardDelta } from '@/lib/deck/deck-diff';
 import { readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -216,6 +227,40 @@ const RENDERERS: Record<(typeof COVERED)[number], () => Case[]> = {
         </ul>
       ),
     })),
+  'components/deck/DeckCardRow.tsx#DeckCardRow': () =>
+    CARD_VARIANTS.map((v, i) => {
+      const swap = i % 3 === 1;
+      const change: Change = {
+        id: `variant:${v.id}`,
+        type: swap ? 'swap' : i % 3 === 2 ? 'cut' : 'add',
+        lane: 'upgrade',
+        name: v.card.name,
+        manaCost: v.card.manaCost,
+        inName: swap ? CARD_VARIANTS[(i + 1) % CARD_VARIANTS.length].card.name : undefined,
+        reason: v.caption ? `${LONG_BINDER_NAME} needs this` : 'fast mana',
+        roleLabel: i % 2 ? 'Card advantage' : undefined,
+        inclusion: [undefined, 0, 87, 100][i % 4],
+        synergy: [undefined, 0.34, -0.2][i % 3],
+        // A price on every other row, the long variants' at its largest.
+        deltaPrice: i % 2 ? undefined : (v.card.purchasePrice ?? 0) * (swap ? -1 : 1),
+        ownership: OWNERSHIPS[i % OWNERSHIPS.length],
+      };
+      return {
+        variant: `${v.id}, ${change.type}`,
+        subject: v.card.name,
+        ui: (
+          <ul>
+            <DeckCardRow
+              change={change}
+              commanderName={i % 2 ? LONG_BINDER_NAME : 'Atraxa'}
+              onAct={noop}
+              onPreview={noop}
+              onDismiss={noop}
+            />
+          </ul>
+        ),
+      };
+    }),
   'components/trade/RadarCardTile.tsx#RadarCardTile': () =>
     CARD_VARIANTS.map((v, i) => ({
       variant: v.id,
@@ -238,12 +283,13 @@ const RENDERERS: Record<(typeof COVERED)[number], () => Case[]> = {
 };
 
 const TONES: Tone[] = ['added', 'removed', 'changed'];
+const OWNERSHIPS: ChangeOwnership[] = ['owned', 'in-other-deck', 'in-cube', 'unowned', undefined];
 
 /**
- * Every class whose own rule (outside any query) says `white-space: nowrap`.
- * A figure inside one of these, at any depth, cannot break.
+ * The `white-space` each class's own rule (outside any query) sets, by class.
+ * A figure is safe in the nearest element that sets it, when it is nowrap.
  */
-const NOWRAP_CLASSES = (() => {
+const WHITE_SPACE = (() => {
   const src = join(dirname(fileURLToPath(import.meta.url)), '..');
   const files = (d: string): string[] =>
     readdirSync(d, { withFileTypes: true }).flatMap((e) =>
@@ -255,19 +301,22 @@ const NOWRAP_CLASSES = (() => {
           ? [join(d, e.name)]
           : []
     );
-  const out = new Set<string>();
+  const out = new Map<string, string>();
   for (const f of files(src))
-    for (const r of cssRules(f))
-      if (r.at.length === 0 && decl(r.body, 'white-space') === 'nowrap')
+    for (const r of cssRules(f)) {
+      const ws = r.at.length === 0 ? decl(r.body, 'white-space') : undefined;
+      if (ws)
         for (const sel of r.selectors) {
           const m = /^\.([\w-]+)$/.exec(sel);
-          if (m) out.add(m[1]);
+          // Two sheets that disagree on one class: the breakable value wins.
+          if (m && out.get(m[1]) !== 'normal') out.set(m[1], ws === 'nowrap' ? 'nowrap' : 'normal');
         }
+    }
   return out;
 })();
 
 /** Figures on screen that could break inside themselves. */
-function breakableFigures(root: Element): string[] {
+function breakableFigures(root: Element, whiteSpace: Map<string, string> = WHITE_SPACE): string[] {
   const out: string[] = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
@@ -276,13 +325,16 @@ function breakableFigures(root: Element): string[] {
     let safe = false;
     for (let el = n.parentElement; el && root.contains(el); el = el.parentElement) {
       // Screen-reader-only text is never laid out.
-      if (
-        el.classList.contains('sr-only') ||
-        [...el.classList].some((c) => NOWRAP_CLASSES.has(c))
-      ) {
+      if (el.classList.contains('sr-only')) {
         safe = true;
         break;
       }
+      const set = [...el.classList].map((c) => whiteSpace.get(c)).filter(Boolean);
+      if (set.length === 0) continue;
+      // The nearest element that sets white-space decides; an ancestor's
+      // nowrap above a `normal` never reaches the figure.
+      safe = set.every((v) => v === 'nowrap');
+      break;
     }
     if (!safe)
       out.push(
@@ -358,6 +410,40 @@ describe('every covered row renders every data variant', () => {
       });
     }
   }
+});
+
+describe('the figure check', () => {
+  const host = (html: string) => {
+    const root = document.createElement('div');
+    root.innerHTML = html;
+    document.body.append(root);
+    return root;
+  };
+  afterEach(() => document.body.replaceChildren());
+
+  it('passes a figure inside a nowrap class', () => {
+    const ws = new Map(WHITE_SPACE).set('x', 'nowrap').set('row', 'normal');
+    expect(
+      breakableFigures(host('<span class="row"><span class="x">$12,345.67</span></span>'), ws)
+    ).toEqual([]);
+  });
+
+  // The walk used to accept any nowrap ancestor, so a figure whose own
+  // element sets `white-space: normal` passed under a nowrap name cell.
+  it('fails a figure whose nearer element turns wrapping back on', () => {
+    const ws = new Map(WHITE_SPACE).set('x', 'normal');
+    expect(WHITE_SPACE.get('collection-list-name')).toBe('nowrap');
+    expect(
+      breakableFigures(
+        host('<span class="collection-list-name"><span class="x">$12,345.67</span></span>'),
+        ws
+      )
+    ).toHaveLength(1);
+  });
+
+  it('fails a figure with no white-space rule above it', () => {
+    expect(breakableFigures(host('<span class="no-such-class">$12,345.67</span>'))).toHaveLength(1);
+  });
 });
 
 describe('the figure pattern', () => {

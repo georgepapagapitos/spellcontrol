@@ -697,7 +697,8 @@ function TextSpecimen() {
         </SeparatedList>
       </p>
       <p>
-        What was Bracket 4 reads as <KeepTogether>Bracket 5 · Unlimited</KeepTogether>.
+        What was Bracket 4 reads as <KeepTogether>{'Bracket 5\u00A0·\u00A0Unlimited'}</KeepTogether>
+        .
       </p>
     </Specimen>
   );

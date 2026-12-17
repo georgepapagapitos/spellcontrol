@@ -24,6 +24,7 @@ export const COVERED = [
   'components/trade/TradeOfferCardTile.tsx#TradeOfferCardTile',
   'components/deck/DiffCardRow.tsx#DiffCardRow',
   'pages/sets/SetProgressRow.tsx#SetProgressRow',
+  'components/deck/DeckCardRow.tsx#DeckCardRow',
 ] as const;
 
 const INTERNAL =
@@ -40,8 +41,6 @@ export const NOT_COVERED: Record<string, string> = {
     'an adapter over CardGridCell (covered) for a Scryfall browse item; its own text is one stat badge from browse-labels',
   'components/share/SharedCardTile.tsx#SharedCardTile':
     'an adapter over CardGridCell (covered) for a share projection; its own text is the fixed "spare" chip',
-  'components/deck/DeckCardRow.tsx#DeckCardRow':
-    'reads the owned-printing store (useOwnedPrintingImage) and takes a Coach Change; next to cover once a Change fixture exists',
   'components/deck/ComboRow.tsx#ComboRow':
     'needs the card-tag snapshot ready (useCardTagsReady) and an EDHREC combo match; covered by its own suite',
   'components/deck/CommanderSummaryRow.tsx#CommanderSummaryRow':

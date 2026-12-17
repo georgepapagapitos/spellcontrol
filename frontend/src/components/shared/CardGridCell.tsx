@@ -292,7 +292,9 @@ export function CardGridCell({
         )}
         {!artReady && (
           <div
-            className={`collection-grid-placeholder${art ? ' is-pending' : ''}`}
+            className={`collection-grid-placeholder collection-grid-placeholder--clamped${
+              corner || badges ? ' has-foot' : ''
+            }${art ? ' is-pending' : ''}`}
             aria-hidden={art ? true : undefined}
           >
             {/* Clamped to the lines that fit; the tile's accessible name

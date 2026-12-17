@@ -276,6 +276,9 @@
 .deck-card-row-price {
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
+  /* A figure never breaks inside itself (E1165; guard:
+     test/row-data-variants.test.tsx). */
+  white-space: nowrap;
 }
 
 /* Plain-English "why" line (e.g. "EDHREC staple", or a Bracket Fit "Replaces X

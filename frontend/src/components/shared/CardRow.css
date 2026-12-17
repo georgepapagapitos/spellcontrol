@@ -18,6 +18,38 @@
   overflow: hidden;
 }
 
+/* A cost cut at its cell drops whole symbols, never half of one (PR #3357
+   review: a pip sliced at the cell edge read as a different symbol). The
+   cell is one line tall and its symbols wrap: the ones that don't fit move
+   to a second line, which the cell hides. One line is a symbol (mana-font's
+   `ms-cost` is 1.3em) or a line of text, whichever is taller: a two-faced
+   cost's "//" is text, and its line box set the cell's height before. The
+   row gap pushes a wrapped line wholly past the cell's bottom edge. A cost
+   that fits is laid out as before, its single line stretched to the cell
+   and its symbols centered in it. The pips are aria-hidden with a title
+   each, so cutting them changes nothing a screen reader hears. */
+.collection-list-row > .mana-cost-row,
+.collection-list-row > .mana-cost-row > .mana-cost-face {
+  flex-wrap: wrap;
+  row-gap: 1lh;
+}
+
+.collection-list-row > .mana-cost-row {
+  height: max(1.3em, 1lh);
+}
+
+/* At least one whole symbol wide: a cell squeezed under one symbol showed a
+   sliver of it (a 1px cell at 200% text in a compact phone row, a 16px one
+   in the phone list's grid, whose own rule in collection.css sets
+   min-width: 0 and is matched by the second selector). The grid's cost
+   track is 1fr, so the symbol's width comes out of the meta track beside
+   it, which clips. A row with no cost renders an empty cell, which stays 0
+   wide. */
+.collection-list-row > .mana-cost-row:not(:empty),
+.collection-list:not(.is-compact) .collection-list-row > .mana-cost-row:not(:empty) {
+  min-width: 1.3em;
+}
+
 /* The row's language label: only CardRow renders it. */
 .card-list-language {
   font-size: var(--text-xs);

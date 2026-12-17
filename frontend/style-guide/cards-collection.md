@@ -179,8 +179,11 @@ whole data set in `src/pages/catalog/data-variants.ts`, in every type set
   itself and keeps every letter.
 
 What surviving means: the name keeps a floor and the fixed-size pieces beside
-it give way first (a mana cost shrinks and clips at its cell; a short label
-never wraps inside a one-line strip); nothing runs past the row or the screen;
+it give way first (a mana cost shrinks and drops whole symbols at its cell,
+never half of one; a short label never wraps inside a one-line strip);
+nothing runs past the row or the screen; nothing runs under a corner control
+(a tile's like and bookmark buttons, a grid tile's ×qty chip keep their
+strip);
 no word breaks unless it is wider than its line; no value prints as
 "undefined" or "NaN"; every control keeps a name.
 

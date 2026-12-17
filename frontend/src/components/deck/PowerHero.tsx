@@ -262,7 +262,8 @@ export function PowerHero({
                   <span>
                     {statedVerdict != null ? 'Set to ' : bracketIsFloor ? 'At least ' : ''}
                     <KeepTogether>
-                      Bracket <strong className="power-hero-bracket-num">{bracketDisplay}</strong> ·{' '}
+                      Bracket <strong className="power-hero-bracket-num">{bracketDisplay}</strong>
+                      {'\u00A0·\u00A0'}
                       {bracketLabel(bracket)}
                     </KeepTogether>
                     {statedVerdict}

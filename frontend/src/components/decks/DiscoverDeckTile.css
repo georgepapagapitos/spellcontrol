@@ -342,6 +342,21 @@
   container: deck-tile / inline-size;
 }
 
+/* The like and bookmark buttons sit in the top corner, level with the name.
+   The link reserves room for one ⋮ beside its inset (deck-builder-decks-
+   index.css), which is where the bookmark sits; the heart is the next
+   button in, the ⋮'s size too (1.9rem, 44px on a coarse pointer), with its
+   16px icon centered. The name ends a gap before that icon: a long unbroken
+   name ran under the heart and the bookmark (PR #3357 review). Counted to
+   the icon, not the button's edge, so a name that fit beside the heart on a
+   touch screen (its 44px target is mostly empty) still does. Half the
+   button, half the icon (--space-2 is the 16px icon's half at 100% text and
+   a few px more at larger text, which only ends a long name sooner), and a
+   gap. */
+.decks-index-list.is-list .discover-tile .decks-index-card-name {
+  padding-inline-end: calc(var(--menu-btn) / 2 + var(--space-2) + var(--space-1));
+}
+
 @container deck-tile (max-width: 15rem) {
   .decks-index-list.is-list .discover-tile-link {
     flex-direction: column;
@@ -353,6 +368,12 @@
      heart on dark art. */
   .decks-index-list.is-list .discover-tile-link .decks-index-card-art {
     align-self: flex-start;
+  }
+
+  /* The art row holds the buttons' corner here, so the name below it takes
+     the whole width again. */
+  .decks-index-list.is-list .discover-tile .decks-index-card-name {
+    padding-inline-end: 0;
   }
 
   .decks-index-list.is-list .discover-tile .decks-index-card-name > span:first-child {

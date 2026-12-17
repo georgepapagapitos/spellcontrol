@@ -150,7 +150,8 @@ function DataFactsSpecimen() {
             ))}
             <Row label={`${host}, KeepTogether`}>
               <span className={lineClass[host]}>
-                Estimated <KeepTogether as="strong">Bracket 5 · Unlimited</KeepTogether>
+                Estimated{' '}
+                <KeepTogether as="strong">{'Bracket 5\u00A0·\u00A0Unlimited'}</KeepTogether>
               </span>
             </Row>
           </div>

@@ -9,8 +9,9 @@
 # anti-aliasing noise, and building the base here means no stale-baseline race
 # when main moves. scripts/catalog-diff.mjs then compares the two sets.
 #
-# Verdict: a changed OR ADDED crop fails the check unless the PR carries the
-# `visual-change` label (adding it re-runs this job). Review the
+# Verdict: a changed, ADDED or REMOVED crop fails the check unless the PR
+# carries the `visual-change` label (adding it re-runs this job). A removed
+# crop is coverage the diff no longer has, so it is confirmed too. Review the
 # `catalog-diff` artifact first: changed pixels are red over the dimmed base,
 # and every added crop (listed first in the job summary) is opened from
 # `catalog-head/`, since an added crop has no base to turn red (#3350 shipped
@@ -168,8 +169,8 @@ jobs:
         if: steps.scope.outputs.relevant == 'true'
         run: bash scripts/photograph-catalog.sh catalog-head
 
-      # catalog-diff exits 1 on a changed or added crop and writes its own job
-      # summary, added crops first.
+      # catalog-diff exits 1 on a changed, added or removed crop and writes its
+      # own job summary, added crops first.
       # The exit code is captured so the artifacts upload before the verdict.
       - name: Compare the catalog
         id: diff
@@ -204,7 +205,7 @@ jobs:
           elif [ "$APPROVED" = "true" ]; then
             echo "Catalog changed; approved by the visual-change label." | tee -a "$GITHUB_STEP_SUMMARY"
           else
-            echo "::error::This PR changes or adds catalog crops. Open every ADDED crop in catalog-head/ and every changed one in the catalog-diff artifact (changed pixels are red); if all are intended, add the visual-change label; this check re-runs."
-            echo "**Not approved.** Open every added crop (catalog-head/) and every changed one in the catalog-diff artifact, then add the visual-change label if they are intended." >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::This PR changes, adds or removes catalog crops. Open every ADDED crop in catalog-head/ and every changed one in the catalog-diff artifact (changed pixels are red), and confirm every REMOVED one was meant to go; if all are intended, add the visual-change label; this check re-runs."
+            echo "**Not approved.** Open every added crop (catalog-head/) and every changed one in the catalog-diff artifact, confirm every removed one was meant to go, then add the visual-change label if they are intended." >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi

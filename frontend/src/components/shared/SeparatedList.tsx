@@ -68,8 +68,13 @@ export function SeparatedList({
           {i === 0 ? (
             lead
           ) : (
-            <span className="sep-list-dot" aria-hidden="true">
-              {'\u00A0·\u00A0'}
+            // The dot hangs from an empty anchor at the start of the fact
+            // (SeparatedList.css): out of the flow, it sits on the text's
+            // line and can't be left alone on a line above the fact.
+            <span className="sep-list-anchor">
+              <span className="sep-list-dot" aria-hidden="true">
+                {'\u00A0·\u00A0'}
+              </span>
             </span>
           )}
           {node}

@@ -1,9 +1,32 @@
 /* CardGridCell's no-art placeholder name, beside the tile styles in
    styles/collection.css. Loads with the tile's chunk, off the boot path. */
 
-/* Sized by the tile, so it can ask its own height how many lines fit. */
-.collection-grid-placeholder {
+/* Sized by the tile, so it can ask its own height how many lines fit. Only
+   CardGridCell's placeholder is a container: the search results and the set
+   page render a `.collection-grid-placeholder` of their own, and size
+   containment on a box with no set height would take its height from
+   nothing. Their placeholder is styled the same way whether or not this
+   sheet has loaded (guard: styles/row-reflow.test.ts). */
+.collection-grid-placeholder--clamped {
   container: grid-placeholder / size;
+}
+
+/* A tile with a foot (the ×qty chip, a proxy mark, the badge cluster) keeps
+   its bottom strip for it: the clamped name's last line ran under the ×2
+   chip (PR #3357 review). The strip is the foot's inset, one chip (the
+   plate's text at line-height 1 and its padding) and a gap. The container
+   query reads the box inside the padding, so the clamp steps count the
+   lines that fit above the chip. */
+.collection-grid-placeholder--clamped.has-foot {
+  padding-block-end: calc(var(--space-1-5) + var(--text-xs) + 3 * var(--space-1));
+}
+
+.collection-grid-item.grid-2x .collection-grid-placeholder--clamped.has-foot {
+  padding-block-end: calc(var(--space-1-5) + var(--text-base) + 3 * var(--space-1));
+}
+
+.collection-grid-item.grid-3x .collection-grid-placeholder--clamped.has-foot {
+  padding-block-end: calc(var(--space-1-5) + var(--text-lg) + 3 * var(--space-1));
 }
 
 /* The longest names ran off the top and bottom of a tile with no ellipsis,
