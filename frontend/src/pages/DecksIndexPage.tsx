@@ -482,6 +482,30 @@ export function DecksIndexPage() {
     sel.selectMode && sel.selected.has(id) && sel.selected.size > 1
       ? { title: selectedCountLabel(sel.selected.size, 'deck'), items: bulkActions }
       : null;
+  // The empty state's doors, kept under the strip when the first pull failed.
+  const emptyDoors = (
+    <>
+      <Button
+        variant="primary"
+        to="/decks/new"
+        icon={<Wand2 width={14} height={14} strokeWidth={2} />}
+      >
+        Build a deck
+      </Button>
+      <Button
+        onClick={() => setShowImport(true)}
+        icon={<Download width={14} height={14} strokeWidth={2} />}
+      >
+        Import deck
+      </Button>
+      <Button
+        onClick={() => setShowProductSearch(true)}
+        icon={<Package width={14} height={14} strokeWidth={2} />}
+      >
+        Add a product
+      </Button>
+    </>
+  );
 
   return (
     <>
@@ -662,7 +686,7 @@ export function DecksIndexPage() {
         )}
 
         {decks.length === 0 && firstPull ? (
-          <FirstPullState state={firstPull} noun="decks" />
+          <FirstPullState state={firstPull} noun="decks" actions={emptyDoors} />
         ) : decks.length === 0 ? (
           /* Three-door empty state (UX-317) — mirrors the Binders gold standard:
            a tagline, a plain-English hint, then ALL three entry points so the
@@ -671,29 +695,7 @@ export function DecksIndexPage() {
             tagline="No decks yet."
             hint="Build one, or bring in a list or precon you already have."
             actionsClassName="decks-empty-actions"
-            actions={
-              <>
-                <Button
-                  variant="primary"
-                  to="/decks/new"
-                  icon={<Wand2 width={14} height={14} strokeWidth={2} />}
-                >
-                  Build a deck
-                </Button>
-                <Button
-                  onClick={() => setShowImport(true)}
-                  icon={<Download width={14} height={14} strokeWidth={2} />}
-                >
-                  Import deck
-                </Button>
-                <Button
-                  onClick={() => setShowProductSearch(true)}
-                  icon={<Package width={14} height={14} strokeWidth={2} />}
-                >
-                  Add a product
-                </Button>
-              </>
-            }
+            actions={emptyDoors}
           />
         ) : sorted.length === 0 ? (
           <EmptyState

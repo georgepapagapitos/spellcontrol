@@ -37,15 +37,36 @@ interface Props {
  * h1 instead, so Tab continues inside the page rather than from the site nav.
  * If the load fails again, the new strip puts focus back on its Retry. One
  * mechanism, so no host has to manage it.
+ *
+ * The watch ends when the retry settles, when the user moves focus, after 30
+ * seconds, on a route change, and when the strip's scope (its dialog, or
+ * <main>) leaves the page: none of those is this retry's result, so a hop
+ * then would land on another page or behind a closed dialog. Only a strip in
+ * the retried strip's own region counts as that retry failing again (the
+ * nearest of its ancestors still on the page); a strip that fails elsewhere
+ * on the page leaves focus alone.
  */
 const RETRY_WINDOW_MS = 30_000;
 interface PendingRetry {
   anchors: HTMLElement[];
   at: number;
   button: HTMLElement;
+  /** The route the retry was pressed on. */
+  path: string;
+  /** The dialog or <main> holding the strip. */
+  scope: HTMLElement | null;
   target?: HTMLElement;
 }
 let pendingRetry: PendingRetry | null = null;
+
+/** The retry can no longer be the reason focus moves. */
+function isStale(pending: PendingRetry): boolean {
+  return (
+    Date.now() - pending.at > RETRY_WINDOW_MS ||
+    window.location.pathname !== pending.path ||
+    (pending.scope !== null && !pending.scope.isConnected)
+  );
+}
 
 function anchorsOf(el: HTMLElement): HTMLElement[] {
   const out: HTMLElement[] = [];
@@ -87,8 +108,9 @@ function focusTarget(anchors: HTMLElement[]): HTMLElement | null {
 
 function watchFocus(pending: PendingRetry): void {
   const check = () => {
-    if (pendingRetry !== pending || Date.now() - pending.at > RETRY_WINDOW_MS) {
+    if (pendingRetry !== pending || isStale(pending)) {
       observer.disconnect();
+      if (pendingRetry === pending) pendingRetry = null;
       return;
     }
     const active = document.activeElement;
@@ -154,14 +176,14 @@ export function LoadError({
     const pending = pendingRetry;
     const button = buttonRef.current;
     if (retrying || !pending || !button) return;
-    if (Date.now() - pending.at > RETRY_WINDOW_MS) {
+    if (isStale(pending)) {
       pendingRetry = null;
       return;
     }
-    const inRegion =
-      pending.button === button ||
-      pending.anchors.some((a) => a.isConnected && a.contains(button)) ||
-      !pending.anchors.some((a) => a.isConnected);
+    // The retried strip's region: the nearest of its ancestors still on the
+    // page. Every ancestor up to <body> would match any strip anywhere.
+    const region = pending.anchors.find((a) => a.isConnected);
+    const inRegion = pending.button === button || !region || region.contains(button);
     if (!inRegion) return;
     const active = document.activeElement;
     const untouched =
@@ -178,7 +200,13 @@ export function LoadError({
     if (retrying) return;
     const button = buttonRef.current;
     if (button && document.activeElement === button) {
-      const pending = { anchors: anchorsOf(button), at: Date.now(), button };
+      const pending: PendingRetry = {
+        anchors: anchorsOf(button),
+        at: Date.now(),
+        button,
+        path: window.location.pathname,
+        scope: button.closest<HTMLElement>('[role="dialog"], main'),
+      };
       pendingRetry = pending;
       watchFocus(pending);
     }

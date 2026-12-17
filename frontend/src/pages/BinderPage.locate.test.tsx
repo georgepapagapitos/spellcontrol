@@ -20,6 +20,7 @@ vi.mock('@/lib/sync', () => ({
   hasPullError: () => false,
   hasPulledOnce: () => true,
   refreshNow: () => Promise.resolve(),
+  waitForPullQuiescent: () => Promise.resolve(),
   onSyncedChange: (fn: () => void) => {
     sync.listeners.add(fn);
     return () => sync.listeners.delete(fn);

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { hasPullError, hasPulledOnce, onSyncedChange, refreshNow } from './';
+import { hasPullError, hasPulledOnce, onSyncedChange, refreshNow, waitForPullQuiescent } from './';
 import { useAuth } from '@/store/auth';
 
 /**
@@ -27,7 +27,13 @@ export function useAccountLoadFailed(): boolean {
   return isAuthed && failed;
 }
 
-/** Retry for a failed account load: send what is waiting, then pull again. */
-export function retryAccountLoad(): Promise<void> {
-  return refreshNow();
+/**
+ * Retry for a failed account load: send what is waiting, then pull again.
+ * Settles when the pull does, including one the `online` or focus listener
+ * already started (`refreshNow`'s own pull returns at once while another
+ * runs, which flashed the strip back mid-load).
+ */
+export async function retryAccountLoad(): Promise<void> {
+  await refreshNow();
+  await waitForPullQuiescent();
 }

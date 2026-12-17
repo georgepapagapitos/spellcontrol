@@ -1516,8 +1516,16 @@ pages follow the same rule: while their own store is empty, decks, binders,
 lists and cubes render `FirstPullState` (from `useFirstPull`) in place of
 their "none yet" state, a loader while the first pull runs and
 `AccountLoadError` ("Couldn't load your binders." with that Retry) when it
-failed; the collection page renders `AccountLoadError` the same way. Rows the device already cached still show; guests are
-unaffected (`pages/index-account-load.test.tsx`). A playtest log opened as a
+failed; the collection page renders `FirstPullState` the same way. The strip
+takes back the empty state's claim ("No decks yet."), never its doors: every
+index passes its empty state's actions to `FirstPullState`, which keeps them
+under the strip, so a page that can't load can still build, import or create
+(the cube page had nothing to press, since its header hides "New cube" while
+empty). Offline (`navigator.onLine` false), the strip says so in the
+ErrorBoundary's words, "You're offline. Your decks load once you're back
+online.", keeps Retry (the flag can be wrong) and pulls again on the `online`
+event. Rows the device already cached still show; guests are unaffected
+(`pages/index-account-load.test.tsx`). A playtest log opened as a
 popout offers "Close window", the action its hint names.
 
 **A search or filter that matches nothing says so, with a way forward

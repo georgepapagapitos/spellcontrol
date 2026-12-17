@@ -16,7 +16,9 @@
 // reference is NOT flagged here — those are only ever reachable through
 // `EmptyState`'s own props (tagline/hint/actions), so
 // a new hand-rolled site necessarily starts with the container class this
-// guard does catch.
+// guard does catch. The one other user of `empty-state-actions` is
+// `FirstPullState` (AccountLoadError.tsx), which keeps an index page's empty
+// state doors under the failed-load strip with the same layout.
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';

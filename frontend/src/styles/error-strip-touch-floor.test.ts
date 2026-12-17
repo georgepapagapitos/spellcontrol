@@ -62,4 +62,19 @@ describe('load-failure strip touch floor', () => {
       .map((path) => path.slice(srcRoot.length + 1).replace(/\\/g, '/'));
     expect(owners).toEqual(['styles/load-failure-strip.css']);
   });
+
+  // A phone at 200% text wraps the strip, and a Retry pushed to the trailing
+  // edge sat half under the floating scan button (E1164 round 4). Wrapped, it
+  // starts its line at the leading edge; on one row the growing message still
+  // seats it at the end.
+  it('never pushes a wrapped Retry to the trailing edge', () => {
+    const css = readFileSync(join(srcRoot, 'styles/load-failure-strip.css'), 'utf8');
+    const rule = /\.load-error-retry\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rule, 'no .load-error-retry rule').not.toBe('');
+    expect(rule.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(
+      /margin-(left|inline-start)\s*:\s*auto/
+    );
+    const span = /\.load-error > span\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(span).toMatch(/flex:\s*1 1/);
+  });
 });

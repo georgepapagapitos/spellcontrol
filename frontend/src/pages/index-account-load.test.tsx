@@ -10,7 +10,7 @@
  */
 import 'fake-indexeddb/auto';
 import type { ReactElement } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -41,6 +41,8 @@ const PAGES: {
   element: ReactElement;
   message: string;
   empty: RegExp;
+  /** The empty state's create or import action, kept under the strip. */
+  door: RegExp;
 }[] = [
   {
     kind: 'decks',
@@ -48,6 +50,7 @@ const PAGES: {
     element: <DecksIndexPage />,
     message: "Couldn't load your decks.",
     empty: /No decks yet/,
+    door: /Build a deck/,
   },
   {
     kind: 'binders',
@@ -55,6 +58,7 @@ const PAGES: {
     element: <BindersIndexPage />,
     message: "Couldn't load your binders.",
     empty: /No binders yet/,
+    door: /Import your collection/,
   },
   {
     kind: 'lists',
@@ -62,6 +66,7 @@ const PAGES: {
     element: <ListsPage />,
     message: "Couldn't load your lists.",
     empty: /No lists yet/,
+    door: /Create your first list/,
   },
   {
     kind: 'cubes',
@@ -69,6 +74,7 @@ const PAGES: {
     element: <CubeIndexPage />,
     message: "Couldn't load your cubes.",
     empty: /No cubes yet|Build your first cube|No saved cubes/i,
+    door: /New cube/,
   },
   {
     kind: 'collection',
@@ -76,6 +82,7 @@ const PAGES: {
     element: <CollectionPage />,
     message: "Couldn't load your collection.",
     empty: /./,
+    door: /Add cards/,
   },
 ];
 
@@ -97,7 +104,7 @@ beforeEach(() => {
   useDecksStore.setState({ decks: [], hydrated: true } as never);
 });
 
-describe.each(PAGES)('$kind index', ({ path, element, message, empty }) => {
+describe.each(PAGES)('$kind index', ({ kind, path, element, message, empty, door }) => {
   it('shows the account LoadError, not an empty state, when the first pull failed', () => {
     account.failed = true;
     mount(path, element);
@@ -105,6 +112,42 @@ describe.each(PAGES)('$kind index', ({ path, element, message, empty }) => {
     if (path !== '/collection') expect(screen.queryByText(empty)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(account.retry).toHaveBeenCalledTimes(1);
+  });
+
+  // The strip takes back the empty state's claim, not its doors: a page that
+  // can't load can still create or import (round 4).
+  it('keeps the create action reachable beside the strip', () => {
+    account.failed = true;
+    const { container } = mount(path, element);
+    expect(screen.getByRole('alert').textContent).toBe(message);
+    const failed = container.querySelector<HTMLElement>('.first-pull-failed');
+    expect(failed, 'the strip and its doors share one block').not.toBeNull();
+    const doors = [...failed!.querySelectorAll('button, a')].filter((el) =>
+      door.test(el.textContent ?? '')
+    );
+    expect(doors.length).toBe(1);
+  });
+
+  it('says it is offline, keeps Retry, and pulls again when the connection returns', async () => {
+    account.failed = true;
+    const onLine = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+    try {
+      mount(path, element);
+      const verb = kind === 'collection' ? 'loads' : 'load';
+      expect(screen.getByRole('alert').textContent).toBe(
+        `You're offline. Your ${kind} ${verb} once you're back online.`
+      );
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+      onLine.mockReturnValue(true);
+      await act(async () => {
+        window.dispatchEvent(new Event('online'));
+        await Promise.resolve();
+      });
+      expect(account.retry).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('alert').textContent).toBe(message);
+    } finally {
+      onLine.mockRestore();
+    }
   });
 
   it('keeps its empty state once the account has loaded', () => {

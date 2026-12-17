@@ -25,9 +25,11 @@
 }
 
 .load-error-retry {
-  /* A Button: its look and touch floor come from `.btn`; this only seats it
-     at the strip's trailing edge. */
-  margin-left: auto;
+  /* A Button: its look and touch floor come from `.btn`. On one row the
+     message grows and seats it at the trailing edge; once the row wraps it
+     starts its own line at the leading edge, clear of the scan button that
+     floats over the trailing corner of a phone (E1164: at 200% text a
+     right-aligned Retry sat half under it). */
   flex-shrink: 0;
 }
 

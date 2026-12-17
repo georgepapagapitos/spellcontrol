@@ -266,6 +266,19 @@ describe('the starter catalog', () => {
     );
   });
 
+  it('Retry asks the catalog once more and shows the decks it gets', async () => {
+    searchProducts.mockRejectedValueOnce(new Error('Failed to fetch'));
+    openStarters();
+    await vi.advanceTimersByTimeAsync(400);
+    await screen.findByRole('alert');
+    searchProducts.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await vi.advanceTimersByTimeAsync(400);
+    expect(await screen.findByRole('button', { name: /Squirreled Away/ })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(searchProducts).toHaveBeenCalledTimes(1);
+  });
+
   it('says so when a search matches nothing', async () => {
     searchProducts.mockResolvedValue([]);
     openStarters();
@@ -336,6 +349,18 @@ describe('a local seat', () => {
       bracket: 3,
       version: null,
     });
+  });
+
+  it("Retry asks for the friend's decks once more and shows them", async () => {
+    fetchFriendDecks.mockRejectedValueOnce(new Error('Failed to fetch'));
+    fetchFriendDecks.mockResolvedValue(shelf);
+    open({ showStarters: false, owner });
+    expect((await screen.findByRole('alert')).textContent).toBe("Couldn't load jeminsen's decks.");
+    fetchFriendDecks.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Squirrels')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(fetchFriendDecks).toHaveBeenCalledTimes(1);
   });
 
   it('still offers your decks to a friend who borrows one', async () => {

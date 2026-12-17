@@ -60,6 +60,17 @@ export function CubeIndexPage() {
 
   const physicalCount = saved.filter((c) => c.isPhysical).length;
 
+  // The empty state's door, kept under the strip when the first pull failed.
+  const newCube = (
+    <Button
+      to="/decks/cube/new"
+      variant="primary"
+      icon={<Plus width={14} height={14} strokeWidth={1.8} />}
+    >
+      New cube
+    </Button>
+  );
+
   return (
     <HubPage
       hub="decks"
@@ -79,20 +90,12 @@ export function CubeIndexPage() {
       }
     >
       {saved.length === 0 && firstPull ? (
-        <FirstPullState state={firstPull} noun="cubes" />
+        <FirstPullState state={firstPull} noun="cubes" actions={newCube} />
       ) : saved.length === 0 ? (
         <EmptyState
           tagline="Build your first cube."
           hint="Pick a size and draw it from your collection."
-          actions={
-            <Button
-              to="/decks/cube/new"
-              variant="primary"
-              icon={<Plus width={14} height={14} strokeWidth={1.8} />}
-            >
-              New cube
-            </Button>
-          }
+          actions={newCube}
         />
       ) : (
         <section className="cube-index-section" aria-label="My cubes">

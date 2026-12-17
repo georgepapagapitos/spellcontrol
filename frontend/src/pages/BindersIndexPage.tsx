@@ -267,6 +267,31 @@ export function BindersIndexPage() {
       ? { title: selectedCountLabel(sel.selected.size, 'binder'), items: bulkActions }
       : null;
 
+  // The empty state's doors, kept under the strip when the first pull failed.
+  const emptyDoors =
+    cards.length === 0 ? (
+      <>
+        <Button variant="primary" to="/collection">
+          Import your collection
+        </Button>
+        <Button onClick={() => setShowSamplesIntro(true)} disabled={loadingSamples}>
+          Try it out
+        </Button>
+      </>
+    ) : (
+      <>
+        <Button variant="primary" onClick={() => setPlanShelfOpen(true)}>
+          Plan a shelf
+        </Button>
+        <Button onClick={() => setEditingBinder('new')}>Create one binder</Button>
+        {!hasSampleBinders && (
+          <Button onClick={() => setShowSamplesIntro(true)} disabled={loadingSamples}>
+            Load sample binders
+          </Button>
+        )}
+      </>
+    );
+
   return (
     <HubPage
       hub="collection"
@@ -379,40 +404,19 @@ export function BindersIndexPage() {
       )}
 
       {binders.length === 0 && firstPull ? (
-        <FirstPullState state={firstPull} noun="binders" />
+        <FirstPullState state={firstPull} noun="binders" actions={emptyDoors} />
       ) : binders.length === 0 ? (
         cards.length === 0 ? (
           <EmptyState
             tagline="No binders yet."
             hint="Import your collection first, or try the samples."
-            actions={
-              <>
-                <Button variant="primary" to="/collection">
-                  Import your collection
-                </Button>
-                <Button onClick={() => setShowSamplesIntro(true)} disabled={loadingSamples}>
-                  Try it out
-                </Button>
-              </>
-            }
+            actions={emptyDoors}
           />
         ) : (
           <EmptyState
             tagline="Build your first binder."
             hint="A binder is a rule that catches cards from your collection."
-            actions={
-              <>
-                <Button variant="primary" onClick={() => setPlanShelfOpen(true)}>
-                  Plan a shelf
-                </Button>
-                <Button onClick={() => setEditingBinder('new')}>Create one binder</Button>
-                {!hasSampleBinders && (
-                  <Button onClick={() => setShowSamplesIntro(true)} disabled={loadingSamples}>
-                    Load sample binders
-                  </Button>
-                )}
-              </>
-            }
+            actions={emptyDoors}
           />
         )
       ) : sorted.length === 0 ? (

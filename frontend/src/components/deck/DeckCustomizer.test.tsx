@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Customization } from '@/deck-builder/types';
 import { getBanList } from '@/deck-builder/services/scryfall/client';
@@ -504,6 +505,63 @@ describe('DeckCustomizer — ban-list presets', () => {
     expect(await screen.findByRole('alert')).toBeTruthy();
     expect(screen.getByText(/Couldn't load the Pauper EDH ban list/)).toBeTruthy();
     expect(update).not.toHaveBeenCalled();
+  });
+});
+
+describe('DeckCustomizer — ban-list Retry', () => {
+  // A host that applies each update, as the generator page does.
+  const hostUpdate = vi.fn();
+  let hostSet: (c: Customization) => void = () => {};
+  function Host() {
+    const [c, setC] = useState(baseCustomization);
+    hostSet = setC;
+    const update = (patch: Partial<Customization>) => {
+      hostUpdate(patch);
+      setC((prev) => ({ ...prev, ...patch }));
+    };
+    return <DeckCustomizer customization={c} update={update} />;
+  }
+  beforeEach(() => hostUpdate.mockClear());
+
+  it('Retry fetches the list once more and turns it on', async () => {
+    vi.mocked(getBanList)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(['Sol Ring', 'Mana Crypt']);
+    render(<Host />);
+    fireEvent.click(screen.getByText('Ban lists'));
+    fireEvent.click(screen.getByText('Pauper EDH'));
+    await screen.findByRole('alert');
+    vi.mocked(getBanList).mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    const chip = await screen.findByText('Pauper EDH (2)');
+    expect(chip.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(getBanList).toHaveBeenCalledTimes(1);
+    expect(hostUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it('never turns a list off: Retry on a list that is already on leaves it on', async () => {
+    vi.mocked(getBanList).mockRejectedValueOnce(new Error('offline'));
+    render(<Host />);
+    fireEvent.click(screen.getByText('Ban lists'));
+    fireEvent.click(screen.getByText('Pauper EDH'));
+    await screen.findByRole('alert');
+    // The list arrives some other way (another device) while the strip shows.
+    const on = {
+      id: 'paupercommander',
+      name: 'Pauper EDH',
+      cards: ['Sol Ring'],
+      isPreset: true,
+      enabled: true,
+    };
+    act(() => hostSet(baseCustomization({ banLists: [on] })));
+    vi.mocked(getBanList).mockClear();
+    hostUpdate.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(screen.getByText('Pauper EDH (1)').getAttribute('aria-pressed')).toBe('true');
+    expect(hostUpdate).not.toHaveBeenCalled();
+    expect(getBanList).not.toHaveBeenCalled();
   });
 });
 

@@ -247,7 +247,17 @@ screen.
   `aria-disabled`, never `disabled`, which would drop focus. Only the message
   is the live region, so the changing button label is not re-announced; a
   second failure after a retry in place mounts a fresh one, so the same
-  message is announced again. Guard: `components/shared/LoadError.test.tsx`.
+  message is announced again. The watch is this retry's alone: only a strip
+  in the retried strip's own region (its nearest ancestor still on the page)
+  counts as that retry failing again, so another section failing elsewhere
+  never takes focus; and it ends on a route change, when the strip's dialog
+  or `<main>` leaves the page, when the user moves focus, or after 30
+  seconds. Guard: `components/shared/LoadError.test.tsx`.
+- **A wrapped strip starts Retry on its own line at the leading edge
+  (E1164).** On one row the message grows and Retry sits at the trailing
+  edge; once the row wraps (a phone at 200% text), Retry takes the leading
+  edge of its line, clear of the scan button that floats over a phone's
+  trailing corner. Never `margin-left: auto` on it.
 - **An error message names the next step.** Where no Retry control sits beside
   it, `Couldn't <do the thing>.` ends with what to do: `Try again.` by default,
   `Check your connection and try again.` when the cause is the network,

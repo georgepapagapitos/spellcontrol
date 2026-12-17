@@ -23,7 +23,7 @@ import { SeparatedList } from '@/components/shared/SeparatedList';
 import { PostImportMoment } from '@/components/collection/PostImportMoment';
 import { usePostImportMoment } from '@/store/post-import-moment';
 import { useAccountLoadFailed } from '@/lib/sync/use-account-load';
-import { AccountLoadError } from '@/components/shared/AccountLoadError';
+import { FirstPullState } from '@/components/shared/AccountLoadError';
 
 export function CollectionPage() {
   // BinderPage's inputs (decorated cards, allocations, set data), so the
@@ -281,7 +281,19 @@ export function CollectionPage() {
       ) : isEmpty && accountLoadFailed ? (
         /* The first pull failed on a device that never cached this account:
            an empty collection is unknown, not empty (E1164). */
-        <AccountLoadError message="Couldn't load your collection." />
+        <FirstPullState
+          state="failed"
+          noun="collection"
+          actions={
+            <Button
+              variant="primary"
+              onClick={() => openAddCards('search')}
+              icon={<Plus width={16} height={16} strokeWidth={1.8} />}
+            >
+              Add cards
+            </Button>
+          }
+        />
       ) : (
         <>
           {error && (

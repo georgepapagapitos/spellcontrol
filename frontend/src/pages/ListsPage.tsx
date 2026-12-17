@@ -250,6 +250,16 @@ export function ListsPage() {
       ? { title: selectedCountLabel(sel.selected.size, 'list'), items: bulkActions }
       : null;
 
+  // The empty state's doors, kept under the strip when the first pull failed.
+  const emptyDoors = (
+    <>
+      <Button variant="primary" onClick={handleCreate}>
+        Create your first list
+      </Button>
+      <Button onClick={handleCreateDynamic}>New dynamic list</Button>
+    </>
+  );
+
   return (
     <HubPage
       hub="collection"
@@ -323,19 +333,12 @@ export function ListsPage() {
       )}
 
       {lists.length === 0 && firstPull ? (
-        <FirstPullState state={firstPull} noun="lists" />
+        <FirstPullState state={firstPull} noun="lists" actions={emptyDoors} />
       ) : lists.length === 0 ? (
         <EmptyState
           tagline="No lists yet."
           hint="Track a wishlist, a trade pile, or a rule that stays current."
-          actions={
-            <>
-              <Button variant="primary" onClick={handleCreate}>
-                Create your first list
-              </Button>
-              <Button onClick={handleCreateDynamic}>New dynamic list</Button>
-            </>
-          }
+          actions={emptyDoors}
         />
       ) : sorted.length === 0 ? (
         <EmptyState tagline={`No lists match “${search.trim()}”.`} />

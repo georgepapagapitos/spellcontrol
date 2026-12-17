@@ -876,10 +876,11 @@ function BanListsGroup({ customization, update }: DeckCustomizerProps) {
   // The preset whose list failed to load, so Retry can ask for it again.
   const [failed, setFailed] = useState<{ format: string; label: string } | null>(null);
 
-  const toggle = async (format: string, label: string) => {
+  // Fetch and apply a preset. Retry calls this, never `toggle`, so it can only
+  // ever turn the list on: a list that is already on stays on.
+  const load = async (format: string, label: string) => {
     if (lists.some((l) => l.id === format)) {
       setFailed(null);
-      update({ banLists: lists.filter((l) => l.id !== format) });
       return;
     }
     setLoading(format);
@@ -895,6 +896,15 @@ function BanListsGroup({ customization, update }: DeckCustomizerProps) {
     } finally {
       setLoading(null);
     }
+  };
+
+  const toggle = (format: string, label: string) => {
+    if (lists.some((l) => l.id === format)) {
+      setFailed(null);
+      update({ banLists: lists.filter((l) => l.id !== format) });
+      return;
+    }
+    void load(format, label);
   };
 
   return (
@@ -922,7 +932,7 @@ function BanListsGroup({ customization, update }: DeckCustomizerProps) {
       {failed && (
         <LoadError
           message={`Couldn't load the ${failed.label} ban list. Check your connection.`}
-          onRetry={() => void toggle(failed.format, failed.label)}
+          onRetry={() => void load(failed.format, failed.label)}
           retrying={loading === failed.format}
         />
       )}

@@ -38,6 +38,7 @@ vi.mock('@/lib/sync', () => ({
   hasPullError: () => syncMock.error,
   hasPulledOnce: () => syncMock.pulledOnce,
   refreshNow: syncMock.refreshNow,
+  waitForPullQuiescent: () => Promise.resolve(),
   onSyncedChange: () => () => {},
 }));
 
