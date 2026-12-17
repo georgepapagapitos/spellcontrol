@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type ReactNode, type Ref } from 'react';
 import './Tabs.css';
+import { scrollPaddingInline, widerThanBand } from '@/lib/util/strip-focus';
 import { useOverflowEdges } from '@/lib/util/use-overflow-edges';
 import { Chip } from '@/components/shared/Chip';
 import { noteTabFocus, useTabFocusHandoff } from './tab-focus-handoff';
@@ -177,14 +178,18 @@ export function Tabs<T extends string>({
     const btnBox = btn.getBoundingClientRect();
     // Clear of the edge fade: the strip's scroll padding is the fade's width,
     // the same stop lib/util/strip-focus.ts uses for a focused tab, so the two
-    // never pull a tab to different places.
-    const cs = getComputedStyle(list);
-    const padStart = parseFloat(cs.scrollPaddingInlineStart) || 0;
-    const padEnd = parseFloat(cs.scrollPaddingInlineEnd) || 0;
-    const pastRight = btnBox.right - (listBox.right - padEnd);
-    const pastLeft = listBox.left + padStart - btnBox.left;
-    if (pastRight > 0.5) list.scrollLeft += pastRight;
-    else if (pastLeft > 0.5) list.scrollLeft -= pastLeft;
+    // never pull a tab to different places. The start edge is checked first,
+    // and a tab wider than the band shows its start: aligning its end ran
+    // the label's first letters under the fade ("eywords").
+    const pad = scrollPaddingInline(list);
+    const startAt = list.scrollLeft + (btnBox.left - listBox.left - list.clientLeft) - pad.start;
+    const pastLeft = listBox.left + list.clientLeft + pad.start - btnBox.left;
+    const pastRight = btnBox.right - (listBox.left + list.clientLeft + list.clientWidth - pad.end);
+    if (pastLeft > 0.5 || widerThanBand(btn, list)) {
+      if (Math.abs(list.scrollLeft - Math.max(0, startAt)) > 0.5) {
+        list.scrollLeft = Math.max(0, startAt);
+      }
+    } else if (pastRight > 0.5) list.scrollLeft += pastRight;
   }, [value, tabKey]);
 
   // A strip whose tabs are routes remounts on a change: take the focus the key

@@ -22,14 +22,58 @@ export function horizontalScrollerOf(el: Element): HTMLElement | null {
   return null;
 }
 
+/** A computed length in px: `24px`, `15%` of `basis`, or `min(…)` of those.
+ *  getComputedStyle leaves a percentage scroll padding unresolved, so a
+ *  capped one (`min(var(--space-6), 15%)`) reads as the expression itself. */
+function resolveLength(value: string, basis: number): number {
+  const v = value.trim();
+  const fn = /^(min|max)\((.*)\)$/.exec(v);
+  if (fn) {
+    const parts: string[] = [];
+    let depth = 0;
+    let start = 0;
+    for (let i = 0; i < fn[2].length; i++) {
+      const c = fn[2][i];
+      if (c === '(') depth++;
+      else if (c === ')') depth--;
+      else if (c === ',' && depth === 0) {
+        parts.push(fn[2].slice(start, i));
+        start = i + 1;
+      }
+    }
+    parts.push(fn[2].slice(start));
+    const vals = parts.map((p) => resolveLength(p, basis));
+    return fn[1] === 'min' ? Math.min(...vals) : Math.max(...vals);
+  }
+  if (v.endsWith('%')) return ((parseFloat(v) || 0) * basis) / 100;
+  return parseFloat(v) || 0;
+}
+
+/** The strip's inline scroll padding in px, start and end: the band an item
+ *  is kept clear of (a fading strip pads by its fade). Shared with Tabs'
+ *  keep-selected-in-view, so the two stop an item in the same place. */
+export function scrollPaddingInline(strip: HTMLElement): { start: number; end: number } {
+  const cs = getComputedStyle(strip);
+  const basis = strip.clientWidth;
+  return {
+    start: resolveLength(cs.scrollPaddingInlineStart || '0', basis),
+    end: resolveLength(cs.scrollPaddingInlineEnd || '0', basis),
+  };
+}
+
 /** Whether `el` sits wholly inside `strip`'s box, less its scroll padding. */
 export function fullyShown(el: Element, strip: HTMLElement): boolean {
   const s = strip.getBoundingClientRect();
   const r = el.getBoundingClientRect();
-  const cs = getComputedStyle(strip);
-  const padStart = parseFloat(cs.scrollPaddingInlineStart) || 0;
-  const padEnd = parseFloat(cs.scrollPaddingInlineEnd) || 0;
-  return r.left >= s.left + padStart - 0.5 && r.right <= s.right - padEnd + 0.5;
+  const pad = scrollPaddingInline(strip);
+  return r.left >= s.left + pad.start - 0.5 && r.right <= s.right - pad.end + 0.5;
+}
+
+/** Whether `el` is wider than the band between the strip's scroll paddings:
+ *  it can't be wholly shown, so its start is what to show. */
+export function widerThanBand(el: Element, strip: HTMLElement): boolean {
+  const pad = scrollPaddingInline(strip);
+  return el.getBoundingClientRect().width > strip.clientWidth - pad.start - pad.end + 0.5;
 }
 
 /**
@@ -59,7 +103,9 @@ function onFocusIn(e: FocusEvent): void {
   const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   el.scrollIntoView({
     block: 'nearest',
-    inline: inlineAlignFor(el, strip),
+    // An item wider than the band shows its start, where its label begins;
+    // "nearest" brought its end in and left the start under the fade.
+    inline: widerThanBand(el, strip) ? 'start' : inlineAlignFor(el, strip),
     behavior: reduce ? 'auto' : 'smooth',
   });
 }

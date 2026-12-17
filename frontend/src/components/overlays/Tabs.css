@@ -52,19 +52,23 @@
    block axis computes to `auto` and the strip becomes a 2-axis scroller. */
 
 .sc-tabs[data-overflow='end'] {
-  mask-image: linear-gradient(to right, #000 calc(100% - var(--space-6)), transparent 100%);
+  mask-image: linear-gradient(
+    to right,
+    #000 calc(100% - var(--sc-tabs-fade, var(--space-6))),
+    transparent 100%
+  );
 }
 
 .sc-tabs[data-overflow='start'] {
-  mask-image: linear-gradient(to right, transparent 0, #000 var(--space-6));
+  mask-image: linear-gradient(to right, transparent 0, #000 var(--sc-tabs-fade, var(--space-6)));
 }
 
 .sc-tabs[data-overflow='both'] {
   mask-image: linear-gradient(
     to right,
     transparent 0,
-    #000 var(--space-6),
-    #000 calc(100% - var(--space-6)),
+    #000 var(--sc-tabs-fade, var(--space-6)),
+    #000 calc(100% - var(--sc-tabs-fade, var(--space-6))),
     transparent 100%
   );
 }
@@ -190,8 +194,11 @@
   overflow-y: hidden;
   scrollbar-width: none; /* Firefox */
   /* A keyboard-focused or selected tab stops clear of the edge fade
-     (lib/util/strip-focus.ts and the keep-in-view effect in Tabs.tsx). */
-  scroll-padding-inline: var(--space-6);
+     (lib/util/strip-focus.ts and the keep-in-view effect in Tabs.tsx). Both
+     are capped at 15% of the strip, so on a narrow strip at 200% text the
+     two fades can't eat the band a tab shows in. */
+  --sc-tabs-fade: min(var(--space-6), 15%);
+  scroll-padding-inline: var(--sc-tabs-fade);
   /* A scroller's min-height is 0 in a column flexbox; without this a strip
      in a short column was squeezed to 18px. */
   flex-shrink: 0;

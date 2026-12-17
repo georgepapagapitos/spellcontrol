@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import './CtxMenuShell.css';
 import { useLockBodyScroll } from '@/lib/overlays/use-lock-body-scroll';
@@ -17,30 +24,24 @@ const MENU_MARGIN = 8;
 
 const FOCUSABLE_HOST = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
-/** The control (or focusable card) under a point, before the menu covers it. */
+/** The menu's own layers, which cover the anchor once it has rendered. */
+const OWN_LAYERS = '.ctx-menu__backdrop, .card-picker-root, [data-menu-panel]';
+
+/** The control (or focusable card) under a point, below the menu's own
+ *  layers. Read in a layout effect, not during render. */
 function focusableAt(x: number, y: number): HTMLElement | null {
-  const hit = document.elementFromPoint?.(x, y)?.closest<HTMLElement>(FOCUSABLE_HOST);
-  return hit ?? null;
+  const below = document
+    .elementsFromPoint?.(x, y)
+    ?.find((el) => el instanceof Element && !el.closest(OWN_LAYERS));
+  return below?.closest<HTMLElement>(FOCUSABLE_HOST) ?? null;
 }
 
-/** Where focus goes back to when the press that opened a menu focused
- *  nothing: the menu's own row or card, else the control under the anchor,
- *  else the container that had focus. */
-function fallbackFor(
-  active: Element | null,
-  target: Element | null | undefined,
-  anchor: [number, number] | null
-): HTMLElement | null {
-  const own =
-    target instanceof HTMLElement
-      ? target.matches(FOCUSABLE_HOST)
-        ? target
-        : target.querySelector<HTMLElement>(FOCUSABLE_HOST)
-      : null;
-  if (own) return own;
-  const under = anchor && focusableAt(anchor[0], anchor[1]);
-  if (under) return under;
-  return active instanceof HTMLElement && active !== document.body ? active : null;
+/** The menu's own row or card, when it is focusable or holds a control. */
+function ownFocusable(target: Element | null | undefined): HTMLElement | null {
+  if (!(target instanceof HTMLElement)) return null;
+  return target.matches(FOCUSABLE_HOST)
+    ? target
+    : target.querySelector<HTMLElement>(FOCUSABLE_HOST);
 }
 
 export interface CtxMenuShellProps {
@@ -126,18 +127,29 @@ export function CtxMenuShell({
   // A press that focused no control leaves focus on <body> (a long-press) or
   // on a container (a right-click on a row's mana cost focuses <main>), and
   // closing dropped it there: the next Tab started at the top of the page
-  // (overlay audit P3-2, P3-6). Then `fallbackFor` picks it, and `unfocused`
-  // records that it had to.
-  const [{ el: fallbackTrigger, unfocused }] = useState(() => {
-    const active = document.activeElement;
-    if (active instanceof HTMLElement && active.matches(FOCUSABLE_HOST))
-      return { el: active, unfocused: false };
+  // (overlay audit P3-2, P3-6). Then a fallback is picked, and `unfocused`
+  // records that it had to. The fallback is the menu's own row or card, else (a floating menu) the
+  // control under the anchor, else the container that had focus. The point
+  // is looked up in a layout effect below, not here: render reads no layout.
+  const [{ initial, unfocused }] = useState(() => {
+    const el = document.activeElement;
+    if (el instanceof HTMLElement && el.matches(FOCUSABLE_HOST))
+      return { initial: el, unfocused: false };
     return {
-      el: fallbackFor(active, target, variant === 'floating' ? [x, y] : null),
+      initial:
+        ownFocusable(target) ?? (el instanceof HTMLElement && el !== document.body ? el : null),
       unfocused: true,
     };
   });
-  const fallbackTriggerRef = useRef(fallbackTrigger);
+  const fallbackTriggerRef = useRef<HTMLElement | null>(initial);
+  const [anchor] = useState<[number, number] | null>(() =>
+    variant === 'floating' ? [x, y] : null
+  );
+  useLayoutEffect(() => {
+    if (!unfocused || !anchor || ownFocusable(target)) return;
+    const under = focusableAt(anchor[0], anchor[1]);
+    if (under) fallbackTriggerRef.current = under;
+  }, [unfocused, anchor, target]);
 
   // Escape belongs to the menu layer (useMenuKeyboard below), which sits above
   // this sheet's own layer.
@@ -150,7 +162,7 @@ export function CtxMenuShell({
       // menu has. It reads its opener itself (what had focus, or a menu row's
       // return anchor); it is told only when that was nothing focusable, or
       // it would hand focus to the page after the menu had placed it.
-      returnTo: !triggerRef && unfocused ? fallbackTrigger : undefined,
+      returnTo: !triggerRef && unfocused ? fallbackTriggerRef : undefined,
     }
   );
 
@@ -179,6 +191,11 @@ export function CtxMenuShell({
     triggerRef: triggerRef ?? fallbackTriggerRef,
     itemSelector: ITEM_SELECTOR,
     scopeSelector: '[data-menu-panel]',
+    // A press on the backdrop is not an outside press: the backdrop's own
+    // click closes and hands focus back, after the whole tap. Closed on
+    // pointerdown instead, the menu was gone by the time the tap's mousedown
+    // landed, and that focused the page under it (`main`) over the opener.
+    ignoreSelector: '.ctx-menu__backdrop, .card-picker-backdrop',
     // The sheet is a real modal (aria-modal="true"): Tab should stay inside
     // it, never close it. The floating popover is role="menu", not a dialog,
     // so Tab closing and handing focus back to the trigger is the right menu

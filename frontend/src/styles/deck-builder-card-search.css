@@ -63,6 +63,61 @@
   padding-right: calc(var(--touch-target) + var(--space-3));
 }
 
+/* One row of boards, scrolling sideways where all four don't fit (390px at
+   100% text needs 409px), so changing the board stays one tap. The edge
+   fade says there is more, and a focused board stops clear of it
+   (lib/util/strip-focus.ts). */
+.deck-add-sheet .deck-editor-zone-toggle {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  scroll-padding-inline: var(--space-6);
+  min-width: 0;
+  /* A scroller's min-height is 0 in the sheet's column; it was squeezed to 8px. */
+  flex-shrink: 0;
+  /* The X's room is a margin, not padding: a scroller shows its padding, so
+     boards scrolled under the X. */
+  padding-inline: 0;
+  margin-inline: var(--space-3) calc(var(--deck-add-x) + var(--space-4));
+}
+
+.deck-add-sheet .deck-editor-zone-toggle::-webkit-scrollbar {
+  display: none;
+}
+
+.deck-add-sheet .deck-editor-zone-toggle-option {
+  flex: none;
+}
+
+.deck-add-sheet .deck-editor-zone-toggle[data-overflow='end'] {
+  mask-image: linear-gradient(to right, #000 calc(100% - var(--space-6)), transparent 100%);
+}
+
+.deck-add-sheet .deck-editor-zone-toggle[data-overflow='start'] {
+  mask-image: linear-gradient(to right, transparent 0, #000 var(--space-6));
+}
+
+.deck-add-sheet .deck-editor-zone-toggle[data-overflow='both'] {
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 var(--space-6),
+    #000 calc(100% - var(--space-6)),
+    transparent 100%
+  );
+}
+
+/* The strip clips what leaves its box, so the ring is drawn inside the
+   board, in its ink on the chosen (filled) one (styles/scroll-strip-rings.test.ts). */
+.deck-editor-zone-toggle .deck-editor-zone-toggle-option input:focus-visible + span {
+  outline-offset: -4px;
+}
+
+.deck-editor-zone-toggle .deck-editor-zone-toggle-option input:checked:focus-visible + span {
+  outline-color: currentcolor;
+}
+
 .deck-add-sheet .deck-editor-zone-select {
   padding: var(--space-1) calc(var(--deck-add-x) + var(--space-4)) 0 var(--space-3);
 }
@@ -271,6 +326,18 @@
   .deck-add-sheet > .card-picker-sheet-close {
     z-index: 3;
   }
+
+  /* Before the search field pins, the source tabs scroll up past the X and
+     showed through around it. The X stands on its own square of the sheet's
+     color, out to the sheet's top and end edges, so they pass under it. */
+  .deck-add-sheet > .card-picker-sheet-close::before {
+    content: '';
+    position: absolute;
+    inset: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) calc(-1 * var(--space-1))
+      calc(-1 * var(--space-2));
+    z-index: -1;
+    background: var(--surface);
+  }
 }
 
 @media not ((height <= 480px) and (orientation: landscape)) {
@@ -429,6 +496,11 @@
 
 .card-search-empty-wrap .btn {
   margin-left: var(--space-1);
+  /* At 320 at 200% text "Search your collection" ran past the sheet's edge:
+     a hand-off wraps inside its button instead. */
+  max-width: calc(100% - var(--space-1));
+  white-space: normal;
+  text-align: start;
 }
 
 .card-search-empty-actions {

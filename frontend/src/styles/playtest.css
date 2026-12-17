@@ -4679,13 +4679,16 @@ button.playtest-card-pt__value--editable {
      column, and the width is what a phone on its side has to spare. */
   /* The banners stand left of the lane too: at 200% text an upright phone's
      "Play a card" hint reached the middle of the screen, and the tab covered
-     its close button. */
-  .playtest-banners {
-    left: var(--space-3);
-    right: calc(var(--pt-zones-lane) + var(--space-2));
-    width: auto;
-    max-width: 36rem;
-    transform: none;
+     its close button. Upright only: on its side the life panel holds the
+     top start, and the hint stays centered between the corner stacks. */
+  @media (orientation: portrait) {
+    .playtest-banners {
+      left: var(--space-3);
+      right: calc(var(--pt-zones-lane) + var(--space-2));
+      width: auto;
+      max-width: 36rem;
+      transform: none;
+    }
   }
 
   .playtest-corner--tr {

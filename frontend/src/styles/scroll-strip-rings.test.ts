@@ -42,6 +42,7 @@ const INSET: Record<string, string> = {
   '.friend-hub-radar-strip': 'components/trade/RadarCardTile.css',
   '.brewers-rail-track': 'pages/DiscoverBrewersPage.css',
   '.binder-tab-row': 'styles/binder-nav.css',
+  '.deck-add-sheet .deck-editor-zone-toggle': 'styles/deck-builder-card-search.css',
   '.playtest-hand__cards': 'styles/playtest.css',
   '.playtest-life-strip': 'styles/playtest.css',
   '.playtest-mana-pool': 'styles/playtest.css',
@@ -62,6 +63,7 @@ const FILLED: Record<string, string> = {
   '.move-deck-formats': "[aria-pressed='true']",
   '.collection-browser-chips': "[aria-pressed='true']",
   '.binder-tab-row': '.tab.active',
+  '.deck-add-sheet .deck-editor-zone-toggle': ':checked',
 };
 
 /** Inset strips whose items never take a fill the ring could land on. Hub

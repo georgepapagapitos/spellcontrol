@@ -306,9 +306,14 @@ describe('CtxMenuShell', () => {
       card.textContent = 'Brago';
       document.body.appendChild(card);
       (document.activeElement as HTMLElement | null)?.blur();
-      const elementFromPoint = vi.fn(() => card);
-      Object.defineProperty(document, 'elementFromPoint', {
-        value: elementFromPoint,
+      // The menu's backdrop is on top by the time the point is read (a layout
+      // effect, not render), so the lookup goes below the menu's own layers.
+      const elementsFromPoint = vi.fn(() => [
+        document.querySelector('.ctx-menu__backdrop') ?? document.body,
+        card,
+      ]);
+      Object.defineProperty(document, 'elementsFromPoint', {
+        value: elementsFromPoint,
         configurable: true,
       });
       const onClose = vi.fn();
@@ -317,13 +322,13 @@ describe('CtxMenuShell', () => {
           {menuItems()}
         </CtxMenuShell>
       );
-      expect(elementFromPoint).toHaveBeenCalledWith(40, 60);
+      expect(elementsFromPoint).toHaveBeenCalledWith(40, 60);
       fireEvent.keyDown(document, { key: 'Escape' });
       expect(onClose).toHaveBeenCalled();
       unmount();
       expect(document.activeElement).toBe(card);
       card.remove();
-      delete (document as { elementFromPoint?: unknown }).elementFromPoint;
+      delete (document as { elementsFromPoint?: unknown }).elementsFromPoint;
     });
   });
 
@@ -335,8 +340,8 @@ describe('CtxMenuShell', () => {
       card.tabIndex = 0;
       document.body.appendChild(card);
       (document.activeElement as HTMLElement | null)?.blur();
-      Object.defineProperty(document, 'elementFromPoint', {
-        value: vi.fn(() => card),
+      Object.defineProperty(document, 'elementsFromPoint', {
+        value: vi.fn(() => [document.querySelector('.ctx-menu__backdrop') ?? document.body, card]),
         configurable: true,
       });
       const onClose = vi.fn();
@@ -349,7 +354,49 @@ describe('CtxMenuShell', () => {
       expect(onClose).toHaveBeenCalledTimes(1);
       expect(document.activeElement).toBe(card);
       card.remove();
-      delete (document as { elementFromPoint?: unknown }).elementFromPoint;
+      delete (document as { elementsFromPoint?: unknown }).elementsFromPoint;
+    });
+
+    // Final review of #3356: a real tap is pointerdown, mousedown, then click.
+    // The menu's outside-press listener closed it on pointerdown, so the click
+    // never reached the backdrop and the tap's mousedown focused <main>.
+    it('closes on the whole tap, not its pointerdown, and lands on the card', () => {
+      const card = document.createElement('div');
+      card.tabIndex = 0;
+      document.body.appendChild(card);
+      (document.activeElement as HTMLElement | null)?.blur();
+      Object.defineProperty(document, 'elementsFromPoint', {
+        value: vi.fn(() => [document.querySelector('.ctx-menu__backdrop') ?? document.body, card]),
+        configurable: true,
+      });
+      function Harness() {
+        const [open, setOpen] = useState(true);
+        return open ? (
+          <CtxMenuShell
+            x={40}
+            y={60}
+            title="Brago"
+            variant="floating"
+            onClose={() => setOpen(false)}
+          >
+            {menuItems()}
+          </CtxMenuShell>
+        ) : null;
+      }
+      render(<Harness />);
+      const backdrop = document.querySelector('.ctx-menu__backdrop')!;
+      fireEvent.pointerDown(backdrop);
+      expect(document.querySelector('.ctx-menu__backdrop'), 'still open after pointerdown').toBe(
+        backdrop
+      );
+      fireEvent.mouseDown(backdrop);
+      fireEvent.pointerUp(backdrop);
+      fireEvent.mouseUp(backdrop);
+      fireEvent.click(backdrop);
+      expect(document.querySelector('.ctx-menu__backdrop')).toBeNull();
+      expect(document.activeElement).toBe(card);
+      card.remove();
+      delete (document as { elementsFromPoint?: unknown }).elementsFromPoint;
     });
 
     it('returns focus to the target on the sheet backdrop and its Close button', () => {

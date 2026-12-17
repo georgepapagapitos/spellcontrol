@@ -1,7 +1,9 @@
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
 import type { Deck } from '../../store/decks';
 import { ADD_ZONE_LABELS, type AddZone } from './add-zone';
+import { useRef } from 'react';
 import { SelectMenu } from '@/components/overlays/SelectMenu';
+import { useOverflowEdges } from '@/lib/util/use-overflow-edges';
 import '@/styles/deck-builder-deck-extras.css';
 
 /**
@@ -17,8 +19,10 @@ import '@/styles/deck-builder-deck-extras.css';
  *
  * On a phone the four buttons wrapped to two rows (one orphan at 390px) and at
  * 200% text to four, a third of the sheet before a single result (overlay
- * audit P2-7, P3-5). There the same choice is one SelectMenu pill, "Add to
- * Mainboard", and the CSS shows one form or the other.
+ * audit P2-7, P3-5). They stay one row that scrolls sideways, so a board is
+ * still one tap; only where the sheet is under 19em wide (a phone at 200%
+ * text) is the same choice one SelectMenu pill, "Add to Mainboard". The CSS
+ * shows one form or the other.
  */
 export function AddZoneToggle({
   addZone,
@@ -29,15 +33,18 @@ export function AddZoneToggle({
   setAddZone: (zone: AddZone) => void;
   formatConfig: (typeof DECK_FORMAT_CONFIGS)[Deck['format']] | null;
 }) {
+  const stripRef = useRef<HTMLFieldSetElement>(null);
   const zones: AddZone[] = [
     'main',
     ...(formatConfig && formatConfig.sideboardSize > 0 ? (['side'] as const) : []),
     'considering',
     'box',
   ];
+  // The row scrolls where all four don't fit: mark the edge with more behind it.
+  useOverflowEdges(stripRef, true, zones.length);
   return (
     <>
-      <fieldset className="deck-editor-zone-toggle" aria-label="Add cards to">
+      <fieldset ref={stripRef} className="deck-editor-zone-toggle" aria-label="Add cards to">
         {zones.map((zone) => (
           <label key={zone} className="deck-editor-zone-toggle-option">
             <input

@@ -61,7 +61,7 @@ export interface SheetExitOptions {
   escape?: boolean;
   /** Where focus returns on close, when the caller knows better than the
    *  element that had focus as the sheet opened (use-focus-trap.ts). */
-  returnTo?: HTMLElement | null;
+  returnTo?: HTMLElement | null | RefObject<HTMLElement | null>;
   /**
    * `false` for a sheet that has to be answered (the Horde reveal): neither
    * Escape nor the browser Back button closes it. Back is refused the way

@@ -40,15 +40,19 @@ export function useFocusTrap(
   panelRef?: RefObject<HTMLElement | null>,
   /** The control focus returns to, when the overlay knows it better than
    *  whatever had focus as it opened (a menu opened on a card, see
-   *  CtxMenuShell). Read on the first render, like the captured opener. */
-  returnTo?: HTMLElement | null
+   *  CtxMenuShell). Read on the first render, like the captured opener; a
+   *  ref is read at close, for a target found after the first render. */
+  returnTo?: HTMLElement | null | RefObject<HTMLElement | null>
 ): void {
   // Whoever had focus before this dialog mounted gets it back on close.
   // Read on the first render, not in the effect: by the time effects run,
   // React has already committed the children, and a child with `autoFocus`
   // (the rules sheet's search box on desktop) has taken focus — so the
   // "opener" recorded was that input, gone by the time the sheet closed.
-  const [opener] = useState(() => returnTo ?? captureOpener());
+  const isRef = (v: typeof returnTo): v is RefObject<HTMLElement | null> =>
+    !!v && !(v instanceof HTMLElement) && 'current' in v;
+  const [opener] = useState(() => (isRef(returnTo) ? null : returnTo) ?? captureOpener());
+  const [returnRef] = useState(() => (isRef(returnTo) ? returnTo : null));
   useEffect(() => {
     if (typeof document === 'undefined') return;
 
@@ -64,7 +68,7 @@ export function useFocusTrap(
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      restoreFocus(prevFocused);
+      restoreFocus(returnRef?.current ?? prevFocused);
     };
-  }, [isTopmost, panelRef, opener]);
+  }, [isTopmost, panelRef, opener, returnRef]);
 }

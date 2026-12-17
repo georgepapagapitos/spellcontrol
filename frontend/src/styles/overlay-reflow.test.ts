@@ -120,7 +120,13 @@ describe('fitted tabs (P2-7)', () => {
     expect(all(rules, '.sc-tabs--fitted', 'flex-shrink')).toContain('0');
     // Its fade is the shared `.sc-tabs[data-overflow]` one, so a focused or
     // selected tab stops clear of it (lib/util/strip-focus.ts).
-    expect(all(rules, '.sc-tabs--fitted', 'scroll-padding-inline')).toContain('var(--space-6)');
+    expect(all(rules, '.sc-tabs--fitted', 'scroll-padding-inline')).toContain(
+      'var(--sc-tabs-fade)'
+    );
+    // Capped, so at 200% text on a narrow strip the fades can't eat the band.
+    expect(all(rules, '.sc-tabs--fitted', '--sc-tabs-fade')).toContain('min(var(--space-6), 15%)');
+    const fades = rules.filter((r) => /\[data-overflow/.test(r.selectors.join(' ')));
+    for (const r of fades) expect(decl(r.body, 'mask-image')).toContain('var(--sc-tabs-fade');
     expect(all(rules, '.sc-tabs--fitted', 'flex-wrap').filter(Boolean)).toEqual([]);
     expect(all(rules, '.sc-tabs--fitted .sc-tab', 'min-width')).toEqual(['max-content']);
     expect(all(rules, '.sc-tabs--fitted .sc-tab-label', 'white-space').filter(Boolean)).toEqual([]);
@@ -135,13 +141,25 @@ describe('fitted tabs (P2-7)', () => {
 
 describe('add-cards zone choice on a phone (P2-7, P3-5)', () => {
   const rules = sheet('deck-builder-deck-extras.css');
-  const phone = (at: string[]) => at.some((a) => /max-width: 599px/.test(a));
-  it('shows one menu pill in place of the four buttons', () => {
+  // The sheet's own width in em, so it tracks text size, not a viewport.
+  const narrow = (at: string[]) =>
+    at.some((a) => /@container deck-add-room \(width < 19em\)/.test(a));
+  it('keeps the one-tap boards, and the menu pill only where the sheet is under 19em', () => {
     expect(all(rules, '.deck-editor-zone-select', 'display', (at) => at.length === 0)).toContain(
       'none'
     );
-    expect(all(rules, '.deck-editor-zone-toggle', 'display', phone)).toContain('none');
-    expect(all(rules, '.deck-editor-zone-select', 'display', phone)).toContain('flex');
+    expect(all(rules, '.deck-editor-zone-toggle', 'display', narrow)).toContain('none');
+    expect(all(rules, '.deck-editor-zone-select', 'display', narrow)).toContain('flex');
+    const viewport = (at: string[]) => at.some((a) => /max-width: 599px/.test(a));
+    expect(rulesFor(rules, '.deck-editor-zone-toggle', viewport)).toEqual([]);
+  });
+
+  it('scrolls the boards on one row where all four do not fit', () => {
+    const add = sheet('deck-builder-card-search.css');
+    const strip = '.deck-add-sheet .deck-editor-zone-toggle';
+    expect(all(add, strip, 'overflow-x')).toContain('auto');
+    expect(all(add, strip, 'flex-wrap')).toContain('nowrap');
+    expect(all(add, strip, 'scroll-padding-inline')).toContain('var(--space-6)');
   });
 });
 
@@ -249,6 +267,15 @@ describe('review of #3356: the leftovers', () => {
     expect(banners.map((r) => decl(r.body, 'right'))).toContain(
       'calc(var(--pt-zones-lane) + var(--space-2))'
     );
+    // Upright only. On its side (844x390 at 100% text) the rule moved the
+    // hint from centered to the start edge, under the life panel.
+    const lane = banners.filter(
+      (r) => decl(r.body, 'right') === 'calc(var(--pt-zones-lane) + var(--space-2))'
+    );
+    for (const r of lane) {
+      expect(r.at.some((a) => /^@media \(orientation: portrait\)$/.test(a.trim()))).toBe(true);
+    }
+    expect(lane.length).toBeGreaterThan(0);
   });
 
   it('centers an overflowing fan on its band, not against its left edge', () => {
@@ -309,5 +336,23 @@ describe('review of #3356: the leftovers', () => {
     expect(
       all(rules, '.deck-add-sheet .deck-editor-zone-select .toolbar-popover', 'min-width')
     ).toContain('0');
+  });
+
+  // Final review of #3356: at 320 at 200% text "Search your collection" ran
+  // past the sheet's edge in the no-match state.
+  it('wraps a no-match hand-off inside its button', () => {
+    const rules = sheet('deck-builder-card-search.css');
+    expect(all(rules, '.card-search-empty-wrap .btn', 'white-space')).toContain('normal');
+    expect(all(rules, '.card-search-empty-wrap .btn', 'max-width')[0]).toContain('100%');
+  });
+
+  // Final review of #3356: scrolled down, the source tabs ran under the
+  // pinned X and showed around it.
+  it('stands the pinned X on its own patch of the sheet', () => {
+    const rules = sheet('deck-builder-card-search.css');
+    const patch = '.deck-add-sheet > .card-picker-sheet-close::before';
+    expect(all(rules, patch, 'background')).toContain('var(--surface)');
+    expect(all(rules, patch, 'position')).toContain('absolute');
+    expect(all(rules, patch, 'z-index')).toContain('-1');
   });
 });

@@ -377,13 +377,17 @@
   outline-offset: 2px;
 }
 
-/* A phone shows the same choice as one "Add to" pill (AddZoneToggle). The
-   buttons wrapped to two rows at 390px and to four at 200% text. */
+/* The buttons are one tap, so they show wherever the sheet is at least 19em
+   wide: every phone at 100% text, where a row too short for all four scrolls
+   sideways (deck-builder-card-search.css). Below that, a phone at 200% text,
+   they wrapped to four rows, so the same choice is one "Add to" pill
+   (AddZoneToggle). Measured on the sheet's own width in em, so it tracks text
+   size; display none keeps the other form away from assistive tech. */
 .deck-editor-zone-select {
   display: none;
 }
 
-@media (max-width: 599px) {
+@container deck-add-room (width < 19em) {
   .deck-editor-zone-toggle {
     display: none;
   }

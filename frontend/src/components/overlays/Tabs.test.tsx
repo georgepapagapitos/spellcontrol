@@ -61,6 +61,44 @@ describe('Tabs', () => {
     expect(strip.scrollLeft).toBeGreaterThan(0);
   });
 
+  // #3356 review: at 320 at 200% text the Rules reference opened reading
+  // "eywords": a tab wider than the band between the fades was aligned by
+  // its end. Its start shows, Home lands at 0, and arrowing through every
+  // tab keeps each one's start inside the strip.
+  it('shows the start of a tab wider than the strip, and of every tab arrowed to', () => {
+    const { container } = render(<Harness />);
+    const strip = container.querySelector<HTMLElement>('.sc-tabs--fitted');
+    if (!strip) throw new Error('no strip');
+    // A 200px strip with a 20px fade each side; three 240px tabs end to end.
+    vi.spyOn(strip, 'clientWidth', 'get').mockReturnValue(200);
+    strip.style.setProperty('scroll-padding-inline-start', '20px');
+    strip.style.setProperty('scroll-padding-inline-end', '20px');
+    vi.spyOn(strip, 'getBoundingClientRect').mockImplementation(
+      () => ({ left: 0, right: 200, width: 200 }) as DOMRect
+    );
+    const tabs = screen.getAllByRole('tab');
+    tabs.forEach((t, i) =>
+      vi.spyOn(t, 'getBoundingClientRect').mockImplementation(() => {
+        const left = i * 240 - strip.scrollLeft;
+        return { left, right: left + 240, width: 240 } as DOMRect;
+      })
+    );
+    const startShown = (i: number) => {
+      const left = i * 240 - strip.scrollLeft;
+      return left >= 0 && left <= 20;
+    };
+    tabs[0].focus();
+    fireEvent.keyDown(tabs[0], { key: 'ArrowRight' });
+    expect(strip.scrollLeft).toBe(220);
+    expect(startShown(1)).toBe(true);
+    fireEvent.keyDown(tabs[1], { key: 'ArrowRight' });
+    expect(startShown(2)).toBe(true);
+    fireEvent.keyDown(tabs[2], { key: 'ArrowLeft' });
+    expect(startShown(1)).toBe(true);
+    fireEvent.keyDown(tabs[1], { key: 'Home' });
+    expect(strip.scrollLeft).toBe(0);
+  });
+
   it('caps user data in a label and keeps the whole of it in the name', () => {
     render(
       <Tabs
