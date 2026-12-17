@@ -93,7 +93,9 @@
 
 .home-movers-delta-move {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: baseline;
+  max-width: 100%;
   gap: var(--space-1);
 }
 
@@ -111,6 +113,13 @@
 
 .home-movers-delta--down {
   color: var(--err-text);
+}
+
+/* The thumb is art, not text: 40px at 100% text, giving way as the text
+   grows (32px at 125%, 24px from 150%), so at 200% on a 360px phone a
+   5-digit price keeps its line beside it (E1165). */
+.home-movers-row .home-mover-thumb {
+  width: clamp(24px, calc(72px - 2rem), 40px);
 }
 
 /* Wide card: each mover is its own card, the move printed under it. */

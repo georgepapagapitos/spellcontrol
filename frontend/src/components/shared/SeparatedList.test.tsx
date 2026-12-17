@@ -142,15 +142,20 @@ describe('SeparatedList.css', () => {
     for (const sel of ['.sep-list-item', '.keep-together']) {
       expect(rule(sel)).toMatch(/display:\s*inline-block/);
       expect(rule(sel)).toMatch(/max-width:\s*100%/);
-      expect(rule(sel)).toMatch(/overflow-wrap:\s*break-word/);
     }
+    // A label breaks only when wider than the line. A fact does too, and with
+    // `anywhere` its long words don't widen the list's narrowest width
+    // (E1165), so a shrinking host stops at its widest Figure.
+    expect(rule('.keep-together')).toMatch(/overflow-wrap:\s*break-word/);
+    expect(rule('.sep-list-item')).toMatch(/overflow-wrap:\s*anywhere/);
     // Only the single-line form (`truncate`) keeps to one line. The dot also
     // does, but it is the same three characters everywhere, never a fact: a
-    // dot free to wrap broke onto lines of its own in a monospace host.
+    // dot free to wrap broke onto lines of its own in a monospace host. A
+    // `Figure` (a price, a move, a count) never breaks inside itself (E1165).
     const nowrap = [...css.matchAll(/([^{}]*)\{([^{}]*)\}/g)]
       .filter((m) => /nowrap/.test(m[2]))
       .map((m) => m[1].trim());
-    expect(nowrap).toEqual(['.sep-list-dot', '.sep-list.is-truncate']);
+    expect(nowrap).toEqual(['.sep-list-dot', '.sep-list.is-truncate', '.figure']);
     expect(rule('.sep-list')).not.toMatch(/display:\s*(inline-)?flex/);
   });
 

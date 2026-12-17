@@ -9,9 +9,12 @@
 // reaches the screen; every button and link has a name; the card, person or
 // deck it is about is named somewhere a reader or a screen reader meets it;
 // and no list is left empty (an empty `role="list"`, which is what a
-// SeparatedList with no facts used to leave). happy-dom does not lay out, so
-// widths, wraps and overlaps are the browser audit's (ui-audit skill) and the
-// catalog's visual diff's job, not this file's.
+// SeparatedList with no facts used to leave); and every figure on screen (a
+// price, a signed move, a count, a percent) sits in an element whose
+// stylesheet says `white-space: nowrap`, so it never breaks inside itself
+// ("$12,345./67", E1165). happy-dom does not lay out, so widths, wraps and
+// overlaps are the browser audit's (ui-audit skill) and the catalog's visual
+// diff's job, not this file's; the nowrap check reads the CSS source.
 import { cleanup, render } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router-dom';
@@ -21,16 +24,25 @@ vi.mock('@/lib/cards/card-thumbs', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/cards/card-thumbs')>()),
   // No network: a variant with no art of its own shows its placeholder.
   useCardThumb: () => undefined,
+  usePrintingThumb: () => ({ src: undefined, id: undefined, printing: undefined }),
 }));
 
 import { CardRow } from '@/components/shared/CardRow';
 import { CardGridCell } from '@/components/shared/CardGridCell';
-import { SeparatedList } from '@/components/shared/SeparatedList';
+import { Figure, SeparatedList } from '@/components/shared/SeparatedList';
 import { PriceMoverRow } from '@/components/home/PriceMoverRow';
 import { SearchResultRow } from '@/components/deck/SearchResultRow';
 import { FriendRow } from '@/components/friends/FriendRow';
 import { DiscoverDeckTile } from '@/components/decks/DiscoverDeckTile';
 import { RadarCardTile } from '@/components/trade/RadarCardTile';
+import { TradeOfferCardTile } from '@/components/trade/TradeOfferCardTile';
+import { DiffCardRow, type Tone } from '@/components/deck/DiffCardRow';
+import { SetProgressRow } from '@/pages/sets/SetProgressRow';
+import type { CardDelta } from '@/lib/deck/deck-diff';
+import { readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { cssRules, decl } from './css-rules';
 import {
   CARD_AXES,
   CARD_VARIANTS,
@@ -39,6 +51,9 @@ import {
   FRIEND_VARIANTS,
   LONG_BINDER_NAME,
   MOVER_VARIANTS,
+  FIGURE,
+  isFigure,
+  LONG_SET_NAME,
 } from '@/pages/catalog/data-variants';
 import { COVERED } from './row-components';
 
@@ -105,9 +120,9 @@ const RENDERERS: Record<(typeof COVERED)[number], () => Case[]> = {
               manaCost={v.card.manaCost}
               flowMeta
             >
-              {f.facts.map((fact) => (
-                <span key={fact}>{fact}</span>
-              ))}
+              {f.facts.map((fact) =>
+                isFigure(fact) ? <Figure key={fact}>{fact}</Figure> : <span key={fact}>{fact}</span>
+              )}
             </SearchResultRow>
           </ul>
         ),
@@ -139,6 +154,68 @@ const RENDERERS: Record<(typeof COVERED)[number], () => Case[]> = {
         ),
       }))
     ),
+  'components/trade/TradeOfferCardTile.tsx#TradeOfferCardTile': () =>
+    CARD_VARIANTS.flatMap((v) =>
+      [false, true].map((compact) => ({
+        variant: `${v.id}${compact ? ', compact' : ''}`,
+        subject: v.card.name,
+        ui: (
+          <div>
+            <TradeOfferCardTile
+              card={{
+                oracleId: v.card.oracleId ?? v.card.name,
+                name: v.card.name,
+                quantity: v.qty,
+                copies: v.card.foil
+                  ? [{ scryfallId: v.card.scryfallId, finish: 'foil', condition: v.card.condition }]
+                  : [],
+              }}
+              compact={compact}
+              onInspect={noop}
+            />
+          </div>
+        ),
+      }))
+    ),
+  'components/deck/DiffCardRow.tsx#DiffCardRow': () =>
+    CARD_VARIANTS.map((v, i) => {
+      const tone = TONES[i % TONES.length];
+      const delta: CardDelta = {
+        card: { name: v.card.name, oracle_id: v.card.oracleId } as CardDelta['card'],
+        isCommander: v.id === 'dfc-etched',
+        fromQty: tone === 'added' ? 0 : v.qty,
+        toQty: tone === 'removed' ? 0 : tone === 'changed' ? v.qty + 1 : v.qty,
+      };
+      return {
+        variant: `${v.id}, ${tone}`,
+        subject: v.card.name,
+        ui: (
+          <ul>
+            <DiffCardRow delta={delta} tone={tone} />
+          </ul>
+        ),
+      };
+    }),
+  'pages/sets/SetProgressRow.tsx#SetProgressRow': () =>
+    [
+      { code: 'c21', name: 'Commander 2021', owned: 12, total: 400, releasedAt: '2021-04-23' },
+      { code: 'plg21', name: LONG_SET_NAME, owned: 1234, total: 1234, releasedAt: '' },
+      { code: 'sld', name: 'Secret Lair Drop', owned: 0, total: 0, releasedAt: '2019-12-02' },
+    ].map((s) => ({
+      variant: s.code,
+      subject: s.name,
+      ui: (
+        <ul>
+          <SetProgressRow
+            s={{
+              ...s,
+              iconSvgUri: '',
+              pct: s.total ? Math.floor((s.owned / s.total) * 100) : 0,
+            }}
+          />
+        </ul>
+      ),
+    })),
   'components/trade/RadarCardTile.tsx#RadarCardTile': () =>
     CARD_VARIANTS.map((v, i) => ({
       variant: v.id,
@@ -159,6 +236,61 @@ const RENDERERS: Record<(typeof COVERED)[number], () => Case[]> = {
       ),
     })),
 };
+
+const TONES: Tone[] = ['added', 'removed', 'changed'];
+
+/**
+ * Every class whose own rule (outside any query) says `white-space: nowrap`.
+ * A figure inside one of these, at any depth, cannot break.
+ */
+const NOWRAP_CLASSES = (() => {
+  const src = join(dirname(fileURLToPath(import.meta.url)), '..');
+  const files = (d: string): string[] =>
+    readdirSync(d, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory()
+        ? e.name === 'node_modules'
+          ? []
+          : files(join(d, e.name))
+        : e.name.endsWith('.css')
+          ? [join(d, e.name)]
+          : []
+    );
+  const out = new Set<string>();
+  for (const f of files(src))
+    for (const r of cssRules(f))
+      if (r.at.length === 0 && decl(r.body, 'white-space') === 'nowrap')
+        for (const sel of r.selectors) {
+          const m = /^\.([\w-]+)$/.exec(sel);
+          if (m) out.add(m[1]);
+        }
+  return out;
+})();
+
+/** Figures on screen that could break inside themselves. */
+function breakableFigures(root: Element): string[] {
+  const out: string[] = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const text = n.textContent ?? '';
+    if (!FIGURE.test(text)) continue;
+    let safe = false;
+    for (let el = n.parentElement; el && root.contains(el); el = el.parentElement) {
+      // Screen-reader-only text is never laid out.
+      if (
+        el.classList.contains('sr-only') ||
+        [...el.classList].some((c) => NOWRAP_CLASSES.has(c))
+      ) {
+        safe = true;
+        break;
+      }
+    }
+    if (!safe)
+      out.push(
+        `"${text}" in <${n.parentElement?.tagName.toLowerCase()} class="${n.parentElement?.className}">`
+      );
+  }
+  return out;
+}
 
 const LEAKED = /\b(undefined|NaN|null|Infinity)\b|\[object Object\]/;
 
@@ -216,6 +348,7 @@ describe('every covered row renders every data variant', () => {
           ),
         ].join(' ');
         expect(named, `${c.subject} is never named`).toContain(c.subject);
+        expect(breakableFigures(container), 'a figure can break inside itself').toEqual([]);
         for (const list of container.querySelectorAll('[role="list"], ul, ol')) {
           expect(
             list.querySelector('[role="listitem"], li'),
@@ -225,6 +358,16 @@ describe('every covered row renders every data variant', () => {
       });
     }
   }
+});
+
+describe('the figure pattern', () => {
+  it.each(['$12,345.67', '−$0.50', '+$2,545.67', '€1.234,56', '×1,234', '+26%', '(−24%)'])(
+    'matches %s',
+    (t) => expect(isFigure(t)).toBe(true)
+  );
+  it.each(['Sol Ring', 'Bracket 5', '100 cards', 'Commander 2021'])('skips %s', (t) =>
+    expect(isFigure(t)).toBe(false)
+  );
 });
 
 describe('SeparatedList across fact counts', () => {

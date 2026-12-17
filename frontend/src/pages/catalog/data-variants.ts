@@ -370,6 +370,15 @@ export const MOVER_VARIANTS: MoverVariant[] = [
 ];
 
 /** Facts for a `SeparatedList`, from none to the most any host shows (5: the deck hero). */
+/**
+ * A figure: a price, a signed move, a count or a percent. Rows print these
+ * in `<Figure>` so they never break inside themselves; the row guard
+ * (`src/test/row-data-variants.test.tsx`) finds them on screen with this.
+ */
+export const FIGURE = /[+−-]?[$€£]\s?\d[\d,.]*|×\s?\d[\d,]*|[+−-]?\d[\d,.]*\s?%/;
+
+export const isFigure = (text: string) => FIGURE.test(text);
+
 export const FACT_COUNTS: { id: string; facts: string[] }[] = [
   { id: '0 facts', facts: [] },
   { id: '1 fact', facts: ['$12,345.67'] },

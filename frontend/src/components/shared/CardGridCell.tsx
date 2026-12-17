@@ -294,7 +294,11 @@ export function CardGridCell({
             className={`collection-grid-placeholder${art ? ' is-pending' : ''}`}
             aria-hidden={art ? true : undefined}
           >
-            <CardName card={card} />
+            {/* Clamped to the lines that fit; the tile's accessible name
+                carries the whole name. */}
+            <span className="collection-grid-placeholder-name">
+              <CardName card={card} />
+            </span>
           </div>
         )}
         {art && (

@@ -3,7 +3,7 @@ import { useCardThumb } from '@/lib/cards/card-thumbs';
 import { thumbSrcSet } from '@/lib/cards/thumb-srcset';
 import { formatMoney } from '@/lib/collection/format-money';
 import type { CardMover } from '@/lib/collection/value-history';
-import { SeparatedList } from '@/components/shared/SeparatedList';
+import { Figure, SeparatedList } from '@/components/shared/SeparatedList';
 
 /**
  * `owned` is the art of the printing the user actually holds, keyed off the
@@ -57,10 +57,10 @@ export function PriceMoverRow({
           <span className="home-movers-name">{m.name}</span>
           <span className="home-movers-price">
             <SeparatedList plain>
-              <span>{formatMoney(m.after)}</span>
+              <Figure>{formatMoney(m.after)}</Figure>
               {/* Ranked by total impact, so name the copies that make a
                 small per-copy move rank high. */}
-              {m.copies > 1 && <span>×{m.copies}</span>}
+              {m.copies > 1 && <Figure>×{m.copies}</Figure>}
             </SeparatedList>
           </span>
         </span>

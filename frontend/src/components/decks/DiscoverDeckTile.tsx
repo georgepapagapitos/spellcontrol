@@ -265,7 +265,8 @@ export function DiscoverDeckTile({
         </Link>
       ) : (
         <Link to={`/u/${deck.ownerUsername}`} className="discover-tile-owner">
-          by {ownerName}
+          {/* In a span so a long handle ends in an ellipsis, not a clip. */}
+          <span>by {ownerName}</span>
         </Link>
       )}
       {isGrid &&

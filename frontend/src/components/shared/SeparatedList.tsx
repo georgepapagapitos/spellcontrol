@@ -97,6 +97,15 @@ export function KeepTogether({
   return <Tag className="keep-together">{children}</Tag>;
 }
 
+/**
+ * A figure (price, delta, percent, count) that never breaks inside itself.
+ * Use it for any number a row prints next to text that may wrap; the row
+ * makes room for it (see `src/test/row-data-variants.test.tsx`).
+ */
+export function Figure({ children }: { children: ReactNode }) {
+  return <span className="figure">{children}</span>;
+}
+
 function flatten(children: ReactNode, prefix = ''): { key: string; node: ReactNode }[] {
   return Children.toArray(children).flatMap((child, i) => {
     const key = `${prefix}${isValidElement(child) && child.key != null ? child.key : i}`;

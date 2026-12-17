@@ -12,7 +12,7 @@
 import '@/styles/deck-builder-card-search.css';
 import { CardRow } from '@/components/shared/CardRow';
 import { CardGridCell } from '@/components/shared/CardGridCell';
-import { KeepTogether, SeparatedList } from '@/components/shared/SeparatedList';
+import { Figure, KeepTogether, SeparatedList } from '@/components/shared/SeparatedList';
 import { OverflowMenu } from '@/components/overlays/OverflowMenu';
 import { SearchResultRow } from '@/components/deck/SearchResultRow';
 import { HomeCard } from '@/components/home/HomeCard';
@@ -28,6 +28,7 @@ import {
   FRIEND_VARIANTS,
   LONG_BINDER_NAME,
   MOVER_VARIANTS,
+  isFigure,
 } from './data-variants';
 
 const noop = () => {};
@@ -81,9 +82,9 @@ function DataRowsSpecimen() {
               manaCost={v.card.manaCost}
               flowMeta
             >
-              {f.facts.map((fact) => (
-                <span key={fact}>{fact}</span>
-              ))}
+              {f.facts.map((fact) =>
+                isFigure(fact) ? <Figure key={fact}>{fact}</Figure> : <span key={fact}>{fact}</span>
+              )}
             </SearchResultRow>
           );
         })}
@@ -136,9 +137,13 @@ function DataFactsSpecimen() {
               <Row key={f.id} label={`${host}, ${f.id}`}>
                 <span className={lineClass[host]}>
                   <SeparatedList>
-                    {f.facts.map((fact) => (
-                      <span key={fact}>{fact}</span>
-                    ))}
+                    {f.facts.map((fact) =>
+                      isFigure(fact) ? (
+                        <Figure key={fact}>{fact}</Figure>
+                      ) : (
+                        <span key={fact}>{fact}</span>
+                      )
+                    )}
                   </SeparatedList>
                 </span>
               </Row>

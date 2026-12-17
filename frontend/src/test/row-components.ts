@@ -21,29 +21,35 @@ export const COVERED = [
   'components/friends/FriendRow.tsx#FriendRow',
   'components/decks/DiscoverDeckTile.tsx#DiscoverDeckTile',
   'components/trade/RadarCardTile.tsx#RadarCardTile',
+  'components/trade/TradeOfferCardTile.tsx#TradeOfferCardTile',
+  'components/deck/DiffCardRow.tsx#DiffCardRow',
+  'pages/sets/SetProgressRow.tsx#SetProgressRow',
 ] as const;
 
 const INTERNAL =
   'internal to its page or panel, fed by that page’s store; covered when the page is audited';
 const CONTROL = 'a control or settings row: its text is the app’s own copy, not user or card data';
 const LAYOUT = 'a layout container with no data of its own';
-const NEXT =
-  'renders card or user data from props: next to cover (E1165 follow-up list), not yet in the matrix';
 
 /** Not rendered across the variants, each with its reason. Shrink, don't grow. */
 export const NOT_COVERED: Record<string, string> = {
-  // Exported data rows still to cover.
-  'components/collection/CardListGridCell.tsx#CardListGridCell': NEXT,
-  'components/browse/BrowseTile.tsx#BrowseTile': NEXT,
-  'components/share/SharedCardTile.tsx#SharedCardTile': NEXT,
-  'components/trade/TradeOfferCardTile.tsx#TradeOfferCardTile': NEXT,
-  'components/deck/DeckCardRow.tsx#DeckCardRow': NEXT,
-  'components/deck/DiffCardRow.tsx#DiffCardRow': NEXT,
-  'components/deck/ComboRow.tsx#ComboRow': NEXT,
-  'components/deck/CommanderSummaryRow.tsx#CommanderSummaryRow': NEXT,
-  'pages/sets/SetProgressRow.tsx#SetProgressRow': NEXT,
-  'components/play/horde/HordeTile.tsx#HordeTile': NEXT,
-  'components/deck/SubScoreTile.tsx#SubScoreTile': NEXT,
+  // Exported data rows not rendered here, each for its own reason.
+  'components/collection/CardListGridCell.tsx#CardListGridCell':
+    'an adapter over CardGridCell (covered); what it adds (places, surplus, binder badges) comes from collection-store maps a fixture would have to rebuild',
+  'components/browse/BrowseTile.tsx#BrowseTile':
+    'an adapter over CardGridCell (covered) for a Scryfall browse item; its own text is one stat badge from browse-labels',
+  'components/share/SharedCardTile.tsx#SharedCardTile':
+    'an adapter over CardGridCell (covered) for a share projection; its own text is the fixed "spare" chip',
+  'components/deck/DeckCardRow.tsx#DeckCardRow':
+    'reads the owned-printing store (useOwnedPrintingImage) and takes a Coach Change; next to cover once a Change fixture exists',
+  'components/deck/ComboRow.tsx#ComboRow':
+    'needs the card-tag snapshot ready (useCardTagsReady) and an EDHREC combo match; covered by its own suite',
+  'components/deck/CommanderSummaryRow.tsx#CommanderSummaryRow':
+    'needs the card carousel provider (useCardCarousel) from the deck page',
+  'components/play/horde/HordeTile.tsx#HordeTile':
+    'renders the built-in horde catalog (names fixed at build time), not user or card data',
+  'components/deck/SubScoreTile.tsx#SubScoreTile':
+    'a 0 to 100 score and fixed band labels: no free-form data to vary',
   // Internal data rows: rendered only inside their page.
   'components/deck/DeckMainboardRow.tsx#DeckCardRow': INTERNAL,
   'components/decks/DeckLibrary.tsx#DeckLibraryTile': INTERNAL,

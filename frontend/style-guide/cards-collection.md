@@ -184,6 +184,21 @@ never wraps inside a one-line strip); nothing runs past the row or the screen;
 no word breaks unless it is wider than its line; no value prints as
 "undefined" or "NaN"; every control keeps a name.
 
+- **Figures never break inside themselves.** A price, a signed move, a count
+  or a percent is a `Figure` (`components/shared/SeparatedList.tsx`) or sits
+  in an element whose own rule says `white-space: nowrap`. The row makes room
+  for it instead: "$12,345./67" is never acceptable.
+- **A row too narrow for its figures reflows, it doesn't overflow.** The row
+  (or its list) is a named container and the threshold is in rem, so 100%
+  text is unchanged and 200% text reflows: a collection row moves quantity and
+  price to their own line, right-aligned, with the menu pinned at the trailing
+  edge; a compact row wraps cost and figures onto a second line; a Discover
+  list tile puts its art above and gives the name the width and two lines.
+  Never a viewport query for this: the same row sits in sheets and panels.
+- **Truncate with an ellipsis, never a clip.** A handle, a set name, a
+  no-art tile's card name: clamp to the lines that fit and end in "…"; the
+  full text stays in the accessible name. A set code is never cut.
+
 Mechanics:
 
 - **The catalog renders it.** `/dev/catalog` ends with the data-variant
@@ -192,7 +207,8 @@ Mechanics:
   on that host). The Visual catalog job photographs them in every type set,
   in the default light and dark themes.
 - **Guards.** `src/test/row-data-variants.test.tsx` renders every covered row
-  across the variants; `src/test/row-registry.test.ts` fails on a new
+  across the variants and fails on a figure that could break;
+  `styles/row-reflow.test.ts` holds the narrow-row reflows; `src/test/row-registry.test.ts` fails on a new
   `…Row`/`…Tile`/`…Cell`/`…Item` component that is neither covered nor excused
   in `src/test/row-components.ts`; `styles/row-name-floor.test.ts` keeps the
   name floors and one-line labels.

@@ -400,33 +400,38 @@ export function CardRow({
             {surplusCount} free
           </span>
         )}
-        {!hideQty && (
-          <div className="collection-list-qty" aria-hidden={qty <= 1}>
-            {qty > 1 ? `×${qty}` : ''}
-          </div>
-        )}
-        {!hidePrice && (
-          <div
-            className="collection-list-price"
-            title={pricePending ? 'Updating price…' : priceTitle}
-          >
-            {pricePending ? (
-              <span
-                className="collection-list-price-pending"
-                aria-label="Price updating"
-                role="img"
-              >
-                —
-              </span>
-            ) : (
-              <>
-                {/* Shared projections are server-stamped USD — pin the symbol. */}
-                {formatMoney(card.purchasePrice * qty, { currency: 'USD' })}
-                <PriceOverrideBadge card={card} />
-              </>
-            )}
-          </div>
-        )}
+        {/* Quantity and price as one figure group: no box of its own except
+            on a row too narrow for them, where the group takes its own line
+            and wraps the price under the quantity (E1165). */}
+        <div className="collection-list-figures">
+          {!hideQty && (
+            <div className="collection-list-qty" aria-hidden={qty <= 1}>
+              {qty > 1 ? `×${qty}` : ''}
+            </div>
+          )}
+          {!hidePrice && (
+            <div
+              className="collection-list-price"
+              title={pricePending ? 'Updating price…' : priceTitle}
+            >
+              {pricePending ? (
+                <span
+                  className="collection-list-price-pending"
+                  aria-label="Price updating"
+                  role="img"
+                >
+                  —
+                </span>
+              ) : (
+                <>
+                  {/* Shared projections are server-stamped USD — pin the symbol. */}
+                  {formatMoney(card.purchasePrice * qty, { currency: 'USD' })}
+                  <PriceOverrideBadge card={card} />
+                </>
+              )}
+            </div>
+          )}
+        </div>
         {targetPriceSlot}
       </div>
     </div>

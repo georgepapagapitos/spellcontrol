@@ -74,6 +74,8 @@
 .discover-tile-value {
   font-weight: 600;
   color: var(--text-secondary);
+  /* Figures never break inside themselves (E1165). */
+  white-space: nowrap;
 }
 
 .discover-tile-buildable {
@@ -105,6 +107,7 @@
 }
 
 .discover-tile-value-footer {
+  white-space: nowrap;
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--text-secondary);
@@ -129,9 +132,15 @@
   gap: var(--space-1-5);
 }
 
-/* A long display name truncates on one line over the art instead of
-   wrapping into the pills below. */
-.decks-index-list.is-grid .discover-tile-owner > span {
+/* A long display name or handle truncates on one line with an ellipsis
+   instead of wrapping into the pills below (grid) or being clipped (list,
+   E1165). */
+.decks-index-list.is-list .discover-tile-owner > span {
+  display: block;
+}
+
+.decks-index-list.is-grid .discover-tile-owner > span,
+.decks-index-list.is-list .discover-tile-owner > span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -319,5 +328,39 @@
   }
   .decks-index-list.is-grid .discover-tile .tile-actions {
     transition: none;
+  }
+}
+
+/* ── List view on a narrow tile ─────────────────────────────────────────
+   At 200% text on a phone the art and the menu gutter left the name a few
+   letters ("Go…") and clipped the chips (E1165). On a tile too narrow for
+   both, the art moves above the body, the name gets the whole
+   width and up to two lines. The tile is its own container; 15rem is 240px
+   at 100% text (no phone tile is that narrow) and 480px at 200%. Guard:
+   styles/row-reflow.test.ts. */
+.decks-index-list.is-list .discover-tile {
+  container: deck-tile / inline-size;
+}
+
+@container deck-tile (max-width: 15rem) {
+  .decks-index-list.is-list .discover-tile-link {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  /* The art keeps its own size at the start edge: a full-width banner ran
+     under the like and bookmark buttons in the top corner and hid the
+     heart on dark art. */
+  .decks-index-list.is-list .discover-tile-link .decks-index-card-art {
+    align-self: flex-start;
+  }
+
+  .decks-index-list.is-list .discover-tile .decks-index-card-name > span:first-child {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
