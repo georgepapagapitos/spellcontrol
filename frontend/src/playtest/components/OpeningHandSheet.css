@@ -569,7 +569,7 @@
 }
 
 .is-takeover .playtest-opening-footer .btn {
-  min-width: 15rem;
+  min-width: min(15rem, 100%);
   min-height: 3.5rem;
   font-size: var(--text-md);
   font-weight: 600;

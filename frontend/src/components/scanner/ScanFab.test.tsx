@@ -8,10 +8,31 @@ vi.mock('@/lib/scanner/use-can-scan', () => ({
 }));
 
 vi.mock('./CardScanner', () => ({
-  CardScanner: ({ onClose }: { onClose: () => void }) => (
+  CardScanner: ({
+    onClose,
+    onAddFromList,
+  }: {
+    onClose: () => void;
+    onAddFromList?: () => void;
+  }) => (
     <div data-testid="card-scanner">
       <button type="button" onClick={onClose}>
         close-scanner
+      </button>
+      {onAddFromList && (
+        <button type="button" onClick={onAddFromList}>
+          Add from list
+        </button>
+      )}
+    </div>
+  ),
+}));
+
+vi.mock('@/components/import/AddCardsSheet', () => ({
+  AddCardsSheet: ({ initialTab, onClose }: { initialTab?: string; onClose: () => void }) => (
+    <div data-testid="add-cards-sheet" data-tab={initialTab}>
+      <button type="button" onClick={onClose}>
+        close-sheet
       </button>
     </div>
   ),
@@ -69,6 +90,20 @@ describe('ScanFab', () => {
     expect(screen.queryByTestId('card-scanner')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Scan cards' }));
     await waitFor(() => expect(screen.getByTestId('card-scanner')).toBeTruthy());
+  });
+
+  // Review of #3356: with no camera the scanner said to add from a list and
+  // offered only Close. The Scan button hands it the way there.
+  it('opens Add cards on its list tab from the scanner, and closes it again', async () => {
+    vi.mocked(useCanScan).mockReturnValue(true);
+    renderFab();
+    fireEvent.click(screen.getByRole('button', { name: 'Scan cards' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add from list' }));
+    const sheet = await screen.findByTestId('add-cards-sheet');
+    expect(sheet.dataset.tab).toBe('upload');
+    expect(screen.queryByTestId('card-scanner')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'close-sheet' }));
+    await waitFor(() => expect(screen.queryByTestId('add-cards-sheet')).toBeNull());
   });
 
   // T135: the collection pages on a phone, and nowhere else.

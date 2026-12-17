@@ -1598,12 +1598,19 @@
   --pv-close-size: 44px;
   --pv-close-inset: max(var(--space-3), var(--safe-right));
   --bp-top: calc(52px + var(--safe-top));
-  --bp-panel: calc(9rem + var(--safe-bottom));
+  /* The caption band is text, so it grows with the text size, but never
+     past a third of the screen: at 200% text 9rem is 288px, and on a phone
+     on its side that left the page two 30px slivers (overlay audit P1-1).
+     Its lines clip inside it (overflow: hidden) before the page shrinks. */
+  --bp-panel: calc(min(9rem, 34cqh) + var(--safe-bottom));
+  /* The side panel's width; 0 until a short landscape screen moves the
+     caption beside the page (below). */
+  --bp-side: 0px;
   --bp-gutter: var(--space-3);
   --bp-gap: var(--space-3);
   --bp-arrows: 0px;
   --bp-page-w: min(
-    100cqw - 2 * var(--bp-gutter) - var(--bp-arrows),
+    100cqw - var(--bp-side) - 2 * var(--bp-gutter) - var(--bp-arrows),
     (100cqh - var(--bp-top) - var(--bp-panel) - 2 * var(--bp-gutter)) * var(--page-w-ratio, 0.7143),
     820px
   );
@@ -1633,7 +1640,7 @@
 @media (hover: hover) and (pointer: fine) {
   .binder-pages-sheet {
     --bp-arrows: 7.5rem;
-    --bp-panel: calc(7.5rem + var(--safe-bottom));
+    --bp-panel: calc(min(7.5rem, 34cqh) + var(--safe-bottom));
   }
 }
 

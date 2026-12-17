@@ -25,7 +25,10 @@
 .ctx-menu {
   position: fixed;
   z-index: var(--z-overlay);
-  min-width: 12.5rem;
+  /* Bounded by the screen: at 200% text 12.5rem is 400px, wider than a
+     390px phone, and a bare min-width beats the max-width below (overlay
+     audit P2-4; styles/min-width-bounded.test.ts). */
+  min-width: min(12.5rem, 100vw - 1rem);
   max-width: calc(100vw - 1rem);
   /* A phone on its side is ~384px tall, and a card menu of 44px touch rows
      is taller than that: the menu scrolls rather than running off the

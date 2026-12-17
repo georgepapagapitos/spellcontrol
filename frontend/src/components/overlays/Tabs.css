@@ -52,19 +52,23 @@
    block axis computes to `auto` and the strip becomes a 2-axis scroller. */
 
 .sc-tabs[data-overflow='end'] {
-  mask-image: linear-gradient(to right, #000 calc(100% - var(--space-6)), transparent 100%);
+  mask-image: linear-gradient(
+    to right,
+    #000 calc(100% - var(--sc-tabs-fade, var(--space-6))),
+    transparent 100%
+  );
 }
 
 .sc-tabs[data-overflow='start'] {
-  mask-image: linear-gradient(to right, transparent 0, #000 var(--space-6));
+  mask-image: linear-gradient(to right, transparent 0, #000 var(--sc-tabs-fade, var(--space-6)));
 }
 
 .sc-tabs[data-overflow='both'] {
   mask-image: linear-gradient(
     to right,
     transparent 0,
-    #000 var(--space-6),
-    #000 calc(100% - var(--space-6)),
+    #000 var(--sc-tabs-fade, var(--space-6)),
+    #000 calc(100% - var(--sc-tabs-fade, var(--space-6))),
     transparent 100%
   );
 }
@@ -179,10 +183,50 @@
   scroll-snap-align: start;
 }
 
+/* One row, always. Tabs share the width while their labels fit; when one
+   can't, each tab is as wide as its whole label and the strip scrolls, with
+   the edge fade the other strips use. A static label is never cut and never
+   broken (200% text on a phone read "Co…", "Scr…": overlay audit P2-7), and a
+   count stays beside its label. `scroll-padding` keeps a focused tab's ring
+   clear of the edge when it scrolls in. */
+.sc-tabs--fitted {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none; /* Firefox */
+  /* A keyboard-focused or selected tab stops clear of the edge fade
+     (lib/util/strip-focus.ts and the keep-in-view effect in Tabs.tsx). Both
+     are capped at 15% of the strip, so on a narrow strip at 200% text the
+     two fades can't eat the band a tab shows in. */
+  --sc-tabs-fade: min(var(--space-6), 15%);
+  scroll-padding-inline: var(--sc-tabs-fade);
+  /* A scroller's min-height is 0 in a column flexbox; without this a strip
+     in a short column was squeezed to 18px. */
+  flex-shrink: 0;
+}
+
+.sc-tabs--fitted::-webkit-scrollbar {
+  display: none;
+}
+
 .sc-tabs--fitted .sc-tab {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 0;
+  min-width: max-content;
+  /* Nothing overflows a tab now; kept so a tab still rasterizes as it did. */
   overflow: hidden;
+}
+
+/* User data inside a tab (a friend's name in "{name}'s decks") may be long
+   and unbroken: it stops at 12em, or a third of the screen where that is
+   less (at 200% text on a phone 12em is wider than the strip, and the tab
+   could never scroll fully into view), with an ellipsis; the full text stays
+   in the tab's name and its `title`. Labels the app writes are never cut. */
+.sc-tab-data {
+  display: inline-block;
+  max-width: min(12em, 33vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
 }
 
 .sc-tab-label {

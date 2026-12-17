@@ -1117,6 +1117,7 @@ export function UploadPanel({ hideScanButton = false, onSeeFindings }: UploadPan
         <Suspense fallback={null}>
           <CardScanner
             onClose={() => setScannerOpen(false)}
+            onAddFromList={() => setScannerOpen(false)}
             onConfirm={(text, count) => {
               setScannerOpen(false);
               void startImport({
@@ -1124,9 +1125,8 @@ export function UploadPanel({ hideScanButton = false, onSeeFindings }: UploadPan
                 label: 'scanned-cards',
                 preview: `${count} scanned card${count === 1 ? '' : 's'}`,
               });
-              // Never claim the add succeeded here: a Replace-mode import can
-              // still be declined at its confirm, and the scanner keeps its
-              // list until an import actually lands.
+              // Never claim the add succeeded here: a Replace import can still be declined
+              // at its confirm, and the scanner keeps its list until an import lands.
               return false;
             }}
           />

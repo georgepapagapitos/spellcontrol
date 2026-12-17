@@ -15,6 +15,10 @@ import { IconButton } from '@/components/shared/Button';
 const CardScanner = retryableLazy(() =>
   import('./CardScanner').then((m) => ({ default: m.CardScanner }))
 );
+// Only where the scanner finds no camera and the person takes Add from list.
+const AddCardsSheet = retryableLazy(() =>
+  import('@/components/import/AddCardsSheet').then((m) => ({ default: m.AddCardsSheet }))
+);
 
 const ICON_PROPS = { width: 22, height: 22, strokeWidth: 1.7, 'aria-hidden': true } as const;
 
@@ -55,6 +59,7 @@ export function ScanFab({ scrollEl }: { scrollEl?: HTMLElement | null }) {
   const overlayOpen = useAnyOverlayOpen();
   const importCards = useCollectionStore((s) => s.importCards);
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
   const [importing, setImporting] = useState(false);
   const [tucked, setTucked] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -113,7 +118,7 @@ export function ScanFab({ scrollEl }: { scrollEl?: HTMLElement | null }) {
   // an overlay is open, so this waits for the layer to clear before focusing it.
   const returnFocus = useRef(false);
   useEffect(() => {
-    if (scannerOpen) {
+    if (scannerOpen || listOpen) {
       returnFocus.current = true;
       return;
     }
@@ -121,12 +126,12 @@ export function ScanFab({ scrollEl }: { scrollEl?: HTMLElement | null }) {
       returnFocus.current = false;
       buttonRef.current?.focus({ preventScroll: true });
     }
-  }, [scannerOpen, overlayOpen]);
+  }, [scannerOpen, listOpen, overlayOpen]);
 
   const showButton = phone && onCollection;
   // An open scanner outlives the button (a route change under it must not
   // unmount the camera mid-scan).
-  if (!canScan || (!showButton && !scannerOpen)) return null;
+  if (!canScan || (!showButton && !scannerOpen && !listOpen)) return null;
 
   return (
     <div className="scan-fab-root">
@@ -143,7 +148,20 @@ export function ScanFab({ scrollEl }: { scrollEl?: HTMLElement | null }) {
 
       {scannerOpen && (
         <Suspense fallback={null}>
-          <CardScanner onClose={() => setScannerOpen(false)} onConfirm={handleScanConfirm} />
+          <CardScanner
+            onClose={() => setScannerOpen(false)}
+            onConfirm={handleScanConfirm}
+            onAddFromList={() => {
+              setScannerOpen(false);
+              setListOpen(true);
+            }}
+          />
+        </Suspense>
+      )}
+
+      {listOpen && (
+        <Suspense fallback={null}>
+          <AddCardsSheet initialTab="upload" onClose={() => setListOpen(false)} />
         </Suspense>
       )}
     </div>

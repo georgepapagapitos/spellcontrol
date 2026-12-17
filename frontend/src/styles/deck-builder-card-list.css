@@ -1100,6 +1100,12 @@
    it lands where center did. */
 .deck-row {
   display: flex;
+  /* Wraps only under the narrow-row query below: the name's basis is 0 and
+     everything else is fixed, so at a normal width nothing reaches a second
+     line. The row is its own container, since the command zone lays rows on
+     a grid and a list's width is not a row's. */
+  flex-wrap: wrap;
+  container: deck-row / inline-size;
   align-items: first baseline;
   gap: var(--space-2);
   font-size: var(--text-sm);
@@ -1144,7 +1150,10 @@
 }
 
 .deck-row-name {
-  flex: 1 1 auto;
+  /* Basis 0, not auto: the row wraps (above), and an auto basis would send a
+     long name to its own line. It is the only cell that grows, so it ends the
+     same width either way. */
+  flex: 1 1 0;
   /* Row of identity + trailing chips (partner/legality/alloc/foil/synergy/
      inclusion). min-width: 0 lets it shrink below min-content so a long name
      doesn't push the row past the viewport; the name-text child absorbs the
@@ -1338,6 +1347,25 @@
    of Defiance" to "Sokenzan, Crucible o…" with room to spare (2026-10-13). */
 .deck-row .mana-cost-row:empty {
   display: none;
+}
+
+/* A row reflows on its own width, in its own text (STYLE_GUIDE § Responsive):
+   at 200% text a 466px desktop column is as narrow for its words as a phone,
+   and the name was squeezed to "Korvo / ld,…" beside the mana cost and the
+   price. Under 19.5em of row (273px at 100% text; the narrowest row the app
+   draws at that size is a 320px phone's, 20em) the name keeps a floor, and
+   what no longer fits beside it (the cost, the price, the menu) wraps below,
+   with the price at the right edge as on a one-line row. */
+@container deck-row (width < 19.5em) {
+  .deck-row > .deck-row-name {
+    min-width: min(8em, 100%);
+  }
+
+  /* The price keeps the right edge on either line; the name takes all the
+     free space on the first, so the margin there is 0. */
+  .deck-row > .deck-row-price {
+    margin-inline-start: auto;
+  }
 }
 
 /* The ⋮ kebab rests hidden on a fine pointer and shows on row hover/focus —

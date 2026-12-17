@@ -773,11 +773,13 @@
 /* Phones: the four tabs share the width, icon over label, so every one is in
    view down to 320px. The scrolling strip hid Scan past the edge with nothing
    to say there was more. Two classes to outweigh `.sc-tabs--underline .sc-tab`
-   whatever order the sheets load in. */
+   whatever order the sheets load in. A tab never shrinks below its label: at
+   200% text the four labels ran into each other (overlay audit P2-9), so
+   there the strip scrolls, with the edge fade saying there is more. */
 @media (max-width: 599px) {
   .add-cards-tabs.sc-tabs--underline .sc-tab {
     flex: 1 1 0;
-    min-width: 0;
+    min-width: min-content;
     flex-direction: column;
     justify-content: center;
     gap: var(--space-1);
@@ -1609,16 +1611,6 @@
 @media (max-width: 480px) {
   .inline-card-search-printings {
     padding-left: var(--space-3);
-  }
-
-  .inline-card-search-row {
-    flex-wrap: wrap;
-  }
-
-  .inline-card-search-trailing {
-    flex-basis: 100%;
-    justify-content: space-between;
-    padding-left: calc(var(--space-5) + var(--space-2));
   }
 }
 

@@ -63,6 +63,85 @@
   padding-right: calc(var(--touch-target) + var(--space-3));
 }
 
+/* One row of boards, scrolling sideways where all four don't fit (390px at
+   100% text needs 409px), so changing the board stays one tap. The edge
+   fade says there is more, and a focused board stops clear of it
+   (lib/util/strip-focus.ts). */
+.deck-add-sheet .deck-editor-zone-toggle {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  scroll-padding-inline: var(--space-6);
+  min-width: 0;
+  /* A scroller's min-height is 0 in the sheet's column; it was squeezed to 8px. */
+  flex-shrink: 0;
+  /* The X's room is a margin, not padding: a scroller shows its padding, so
+     boards scrolled under the X. */
+  padding-inline: 0;
+  margin-inline: var(--space-3) calc(var(--deck-add-x) + var(--space-4));
+}
+
+.deck-add-sheet .deck-editor-zone-toggle::-webkit-scrollbar {
+  display: none;
+}
+
+.deck-add-sheet .deck-editor-zone-toggle-option {
+  flex: none;
+}
+
+.deck-add-sheet .deck-editor-zone-toggle[data-overflow='end'] {
+  mask-image: linear-gradient(to right, #000 calc(100% - var(--space-6)), transparent 100%);
+}
+
+.deck-add-sheet .deck-editor-zone-toggle[data-overflow='start'] {
+  mask-image: linear-gradient(to right, transparent 0, #000 var(--space-6));
+}
+
+.deck-add-sheet .deck-editor-zone-toggle[data-overflow='both'] {
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 var(--space-6),
+    #000 calc(100% - var(--space-6)),
+    transparent 100%
+  );
+}
+
+/* The strip clips what leaves its box, so the ring is drawn inside the
+   board, in its ink on the chosen (filled) one (styles/scroll-strip-rings.test.ts). */
+.deck-editor-zone-toggle .deck-editor-zone-toggle-option input:focus-visible + span {
+  outline-offset: -4px;
+}
+
+.deck-editor-zone-toggle .deck-editor-zone-toggle-option input:checked:focus-visible + span {
+  outline-color: currentcolor;
+}
+
+.deck-add-sheet .deck-editor-zone-select {
+  padding: var(--space-1) calc(var(--deck-add-x) + var(--space-4)) 0 var(--space-3);
+}
+
+/* At 200% text "Add to Mainboard" is wider than the row beside the X, and
+   ran under it. The pill keeps to the row and puts the board on a second
+   line instead; a board name is never cut. */
+.deck-add-sheet .deck-editor-zone-select .toolbar-popover {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.deck-add-sheet .deck-editor-zone-select .toolbar-pill {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  max-width: 100%;
+  height: auto;
+  min-height: var(--control-h);
+  white-space: normal;
+  /* Half the touch floor: a full pill on one line, a rounded box on two
+     rather than an oval. */
+  border-radius: 1.375rem;
+}
+
 .deck-add-sheet .card-search-panel {
   flex: 1;
   min-height: 0;
@@ -108,7 +187,7 @@
    one row. Every control stays. */
 @media (height <= 480px) and (orientation: landscape) {
   .card-picker-root:has(> .deck-add-sheet) {
-    container: deck-add / inline-size;
+    container: deck-add deck-add-room / size;
   }
 
   /* Placed by explicit rows and columns, never by auto-placement order: the
@@ -194,6 +273,111 @@
 
     .deck-add-sheet > .build-time-coach-strip {
       grid-row: 3;
+    }
+  }
+}
+
+/* Too little height for results (200% text on a phone, a phone on its side):
+   the chrome took the sheet and left the results 8px at 320 x 640. Below
+   about 12rem of results the sheet becomes the one scroll body instead of the
+   results list, so the board picker, the source tabs and the filters scroll
+   away with the results and the list gets the screen. The search field stays
+   pinned at the top. The root is the full-screen overlay, so its height is
+   the screen's, in rem: about 14rem of chrome plus 12rem of results is 85% of
+   30rem upright, and 9rem plus 12rem on its side. */
+.card-picker-root:has(> .deck-add-sheet) {
+  container: deck-add-room / size;
+}
+
+/* The pinned band in that mode (both orientations below): the search field
+   and the X on one band of the sheet's color, so rows scrolling under never
+   show through, and a scroll padding of the band's height so a row
+   focused into view lands below it, not under it. The query is the two
+   below joined (the root fills the screen, so its orientation is the
+   screen's). */
+.deck-add-sheet {
+  --deck-add-x: max(2rem, var(--touch-target));
+}
+
+@container deck-add-room ((orientation: portrait) and (height < 30rem)) or ((height > 480px) and (height < 30rem)) or (height < 21rem) {
+  .card-picker-sheet.deck-add-sheet {
+    scroll-padding-top: calc(var(--deck-add-x) + var(--space-4));
+  }
+
+  .deck-add-sheet .card-search-panel > .search-pill {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    margin-inline-end: calc(var(--deck-add-x) + var(--space-2));
+    background: var(--surface);
+    box-shadow: 0 0 0 0.5rem var(--surface);
+  }
+
+  /* The band carries on past the field's end, under the X. */
+  .deck-add-sheet .card-search-panel > .search-pill::after {
+    content: '';
+    position: absolute;
+    inset-block: -0.5rem;
+    inset-inline-start: 100%;
+    inline-size: calc(var(--deck-add-x) + var(--space-2) + 0.5rem);
+    background: var(--surface);
+  }
+
+  .deck-add-sheet > .card-picker-sheet-close {
+    z-index: 3;
+  }
+
+  /* Before the search field pins, the source tabs scroll up past the X and
+     showed through around it. The X stands on its own square of the sheet's
+     color, out to the sheet's top and end edges, so they pass under it. */
+  .deck-add-sheet > .card-picker-sheet-close::before {
+    content: '';
+    position: absolute;
+    inset: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) calc(-1 * var(--space-1))
+      calc(-1 * var(--space-2));
+    z-index: -1;
+    background: var(--surface);
+  }
+}
+
+@media not ((height <= 480px) and (orientation: landscape)) {
+  @container deck-add-room (height < 30rem) {
+    .deck-add-sheet .card-search-panel,
+    .deck-add-sheet .card-search-tabpanel {
+      flex: none;
+    }
+
+    .deck-add-sheet .card-search-tabpanel {
+      overflow-y: visible;
+    }
+
+    /* The X stays pinned too: in flow at the top end (it was absolute, so it
+       scrolled away), taking no room of its own. */
+    .deck-add-sheet > .card-picker-sheet-close {
+      position: sticky;
+      top: var(--space-2);
+      align-self: flex-end;
+      inline-size: var(--deck-add-x);
+      block-size: var(--deck-add-x);
+      margin: var(--space-1) var(--space-2) calc(-1 * (var(--deck-add-x) + var(--space-1))) 0;
+    }
+  }
+}
+
+@media (height <= 480px) and (orientation: landscape) {
+  @container deck-add-room (height < 21rem) {
+    .card-picker-sheet.deck-add-sheet {
+      grid-template-rows: repeat(12, auto);
+    }
+
+    .deck-add-sheet .card-search-tabpanel {
+      grid-row: auto;
+      overflow-y: visible;
+    }
+
+    .deck-add-sheet > .card-picker-sheet-close {
+      position: sticky;
+      top: var(--space-2);
     }
   }
 }
@@ -312,6 +496,11 @@
 
 .card-search-empty-wrap .btn {
   margin-left: var(--space-1);
+  /* At 320 at 200% text "Search your collection" ran past the sheet's edge:
+     a hand-off wraps inside its button instead. */
+  max-width: calc(100% - var(--space-1));
+  white-space: normal;
+  text-align: start;
 }
 
 .card-search-empty-actions {
@@ -379,10 +568,11 @@
    binder-card-management.css). With two problem segments the meta line is
    wide enough to fit on one line and squeeze the name to "Bloodbr…" on a
    tablet sheet, so a flow row keeps the name a floor and the meta wraps
-   instead. Under 480px the row wraps and the trailing group owns line two. */
-@media (min-width: 600px) {
+   instead. A row 30em wide or less wraps and the trailing group owns line
+   two (binder-card-management.css, container search-row). */
+@container search-row (width > 30em) {
   .inline-card-search-row:has(.is-flow) .inline-card-search-preview-trigger {
-    min-width: 12rem;
+    min-width: min(12rem, 40%);
   }
 }
 
@@ -478,6 +668,10 @@
 
 .inline-card-search-chips {
   margin-inline-end: var(--space-1-5);
+  /* Two chips at 200% text are wider than a phone row: they wrap onto a
+     second line between chips, never past the row (overlay audit P2-8). */
+  flex-wrap: wrap;
+  max-width: 100%;
 }
 
 /* a11y (sweep 3): ring parity for :hover selectors surfaced when the

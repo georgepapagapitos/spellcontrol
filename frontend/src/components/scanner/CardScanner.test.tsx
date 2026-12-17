@@ -82,9 +82,73 @@ describe('CardScanner', () => {
 
     render(<CardScanner onClose={vi.fn()} onConfirm={vi.fn()} />);
 
-    expect(
-      await screen.findByText("This browser can't open the camera. Use Add from list instead.")
-    ).toBeTruthy();
+    expect(await screen.findByText("This browser can't open the camera.")).toBeTruthy();
+  });
+
+  // Overlay audit 2026-12-16, P3-3: a device with no camera offered Retry,
+  // which could never work, and left focus on the closed sheet behind.
+  it('offers Add from list instead of Retry when there is no camera, and focuses the error', async () => {
+    const getUserMedia = vi
+      .fn()
+      .mockRejectedValue(Object.assign(new Error('none'), { name: 'NotFoundError' }));
+    installMediaDevices({ getUserMedia });
+    const onAddFromList = vi.fn();
+
+    render(<CardScanner onClose={vi.fn()} onConfirm={vi.fn()} onAddFromList={onAddFromList} />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain(
+      'No camera was found on this device. Add cards from a list instead.'
+    );
+    expect(within(alert).queryByRole('button', { name: 'Retry' })).toBeNull();
+    await waitFor(() => expect(alert.contains(document.activeElement)).toBe(true));
+    fireEvent.click(within(alert).getByRole('button', { name: 'Add from list' }));
+    expect(onAddFromList).toHaveBeenCalledOnce();
+  });
+
+  it('keeps Retry for a camera that exists but failed, and drops Add from list without a handler', async () => {
+    installMediaDevices({
+      getUserMedia: vi
+        .fn()
+        .mockRejectedValue(Object.assign(new Error('busy'), { name: 'NotReadableError' })),
+    });
+    const { unmount } = render(<CardScanner onClose={vi.fn()} onConfirm={vi.fn()} />);
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByRole('button', { name: 'Retry' })).toBeTruthy();
+    unmount();
+
+    installMediaDevices(undefined);
+    render(<CardScanner onClose={vi.fn()} onConfirm={vi.fn()} />);
+    const noApi = await screen.findByRole('alert');
+    expect(within(noApi).queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(within(noApi).queryByRole('button', { name: 'Add from list' })).toBeNull();
+    expect(within(noApi).getByRole('button', { name: 'Close' })).toBeTruthy();
+  });
+
+  // Review of #3356: the floating Scan button's scanner said "Add cards from a
+  // list instead." and offered only Close. The sentence names a way out, so it
+  // shows only where that way out is a button.
+  it('names Add from list only where it is offered', async () => {
+    const notFound = () =>
+      installMediaDevices({
+        getUserMedia: vi
+          .fn()
+          .mockRejectedValue(Object.assign(new Error('none'), { name: 'NotFoundError' })),
+      });
+    notFound();
+    const { unmount } = render(<CardScanner onClose={vi.fn()} onConfirm={vi.fn()} />);
+    const bare = await screen.findByRole('alert');
+    expect(bare.textContent).toContain('No camera was found on this device.');
+    expect(bare.textContent).not.toMatch(/from a list/);
+    unmount();
+
+    installMediaDevices(undefined);
+    render(<CardScanner onClose={vi.fn()} onConfirm={vi.fn()} onAddFromList={vi.fn()} />);
+    const noApi = await screen.findByRole('alert');
+    expect(noApi.textContent).toContain(
+      "This browser can't open the camera. Add cards from a list instead."
+    );
+    expect(within(noApi).getByRole('button', { name: 'Add from list' })).toBeTruthy();
   });
 
   it('shows the queue count badge once cards are queued', async () => {

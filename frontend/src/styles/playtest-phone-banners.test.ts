@@ -21,8 +21,10 @@ describe('playtest banners on an upright phone', () => {
       '.playtest-banners',
       (at) => at.some((a) => /max-width:\s*767px/.test(a)) && at.some((a) => /portrait/.test(a))
     );
-    expect(phonePortrait).toHaveLength(1);
-    const top = decl(phonePortrait[0].body, 'top') ?? '';
+    // Two upright rules: the lane (left/right) and this top offset.
+    const withTop = phonePortrait.filter((r) => decl(r.body, 'top'));
+    expect(withTop).toHaveLength(1);
+    const top = decl(withTop[0].body, 'top') ?? '';
     // The stacks are about 110px tall: a top of a few rem clears them.
     const rem = Number(/([\d.]+)rem/.exec(top)?.[1] ?? 0);
     expect(rem).toBeGreaterThanOrEqual(6.5);

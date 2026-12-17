@@ -227,6 +227,14 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  /* A scroll column clips its children on both axes, so a full-width row's
+     ring (2px at a 2px offset) lost both sides. The column pads by the
+     ring's reach and takes it back in its margin, so the rows don't move
+     (STYLE_GUIDE § Accessibility, rings inside a scroll column). Focus
+     scrolls a row in with the same room, so the ring is whole at either end. */
+  padding: var(--space-1);
+  margin: calc(-1 * var(--space-1));
+  scroll-padding: var(--space-1);
 }
 
 .card-edit-set-group {
@@ -442,6 +450,12 @@
    Notes focused). A phone on its side keeps both panes too, the image
    beside a list that scrolls, rather than a 200px image above 1,600px of
    printings in one scroll. */
+/* One column, the body is the scroll: a field focused at its bottom edge
+   scrolled in flush and lost its ring's lower 4px (390 at 200% text). */
+.card-edit-body {
+  scroll-padding: var(--space-1);
+}
+
 @media (height > 480px) {
   .card-edit-body {
     min-height: 300px;
@@ -472,6 +486,10 @@
 
   .card-edit-preview {
     overflow-y: auto;
+    /* See .card-edit-sets-list: room for the rings of its full-width fields. */
+    padding: var(--space-1);
+    margin: calc(-1 * var(--space-1));
+    scroll-padding: var(--space-1);
   }
 
   .card-edit-sets-list {

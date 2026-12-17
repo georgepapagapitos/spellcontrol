@@ -333,7 +333,10 @@ describe('the narrow tier is the same board, sized for a thumb', () => {
      its side (a phone on its side is wider than 767px). The block is found by
      that exact string, so the CSS and the markup cannot split differently. */
   it('hands the zones tab to phones alone, and sizes the fan around the piles', () => {
-    expect(phoneOnly).toContain('.playtest-zones-tab {\n    display: block;\n  }');
+    // Its lane grows with its label (overlay audit 2026-12-16, P2-5).
+    expect(phoneOnly).toContain(
+      '.playtest-zones-tab {\n    display: block;\n    width: var(--pt-zones-lane);\n  }'
+    );
     expect(narrow).not.toContain('.playtest-zones-tab');
     // Two piles beside the hand on a phone, four above it.
     expect(phoneOnly).toContain('--pt-pile-span: calc(2 * var(--pt-card-w)');
@@ -348,13 +351,17 @@ describe('the narrow tier is the same board, sized for a thumb', () => {
      from a stack whose height the table decides; a lane is. */
   it('gives the zones tab the right edge as its lane, and stands the corner stack left of it', () => {
     const phoneBlock = phoneOnly.slice(0, phoneOnly.indexOf('\n}\n'));
-    const lane = /\.playtest-corner--tr \{\s*right: calc\((\d+)px \+ var\(--space-2\)\);/.exec(
-      phoneBlock
+    // The lane is the tab's own width, a token that grows with its label at
+    // large text and never drops under the tab's touch floor (overlay audit
+    // 2026-12-16, P2-5: a fixed 44px lane put the stack under a 200% tab).
+    expect(phoneBlock).toMatch(
+      /\.playtest-corner--tr \{\s*right: calc\(var\(--pt-zones-lane\) \+ var\(--space-2\)\);/
     );
-    expect(lane, 'the phone block must stand the corner stack clear of the tab').not.toBeNull();
+    const laneVar = /--pt-zones-lane: max\((\d+)px,/.exec(phoneBlock);
+    expect(laneVar, 'the phone block must stand the corner stack clear of the tab').not.toBeNull();
     const tabFloor = /\.playtest-zones-tab \{\s*min-width: (\d+)px;/.exec(css);
     expect(tabFloor).not.toBeNull();
-    expect(Number(lane![1])).toBeGreaterThanOrEqual(Number(tabFloor![1]));
+    expect(Number(laneVar![1])).toBeGreaterThanOrEqual(Number(tabFloor![1]));
     // Nothing after the phone block puts the stack back on the edge.
     expect(phoneOnly.slice(phoneBlock.length)).not.toMatch(/\.playtest-corner--tr \{[^}]*\bright:/);
     // And it stops above the pile row, wrapping leftward, rather than

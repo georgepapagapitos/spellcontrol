@@ -6,7 +6,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { CtxMenuShell } from '@/components/shared/CtxMenuShell';
 import { getSafeViewport } from '@/lib/overlays/popover-placement';
 
@@ -49,6 +49,10 @@ interface Props {
   openId?: string;
   onClose(): void;
 }
+
+/** Gap between the root panel and a submenu beside it, and the screen margin. */
+const FLYOUT_GAP = 2;
+const SCREEN_MARGIN = 8;
 
 /** How long the pointer rests on a row before its submenu opens or the open
  *  one closes. Long enough to cross a sibling row on the way into a submenu,
@@ -204,6 +208,32 @@ export function TableContextMenu({ x, y, origin, items, title, header, openId, o
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const rootTitle = title ?? 'Table actions';
   const open = levels(items, path);
+  // A menu with no room for a submenu on either side of it (a phone: two
+  // 200px panels in 390px; a landscape phone at 200% text: two 400px panels
+  // with the menu mid-screen) opens it IN the menu, with a Back row, instead
+  // of over the menu's own labels (overlay audit P3-1). Measured from the root
+  // panel when the menu opens, before anything has opened in place of it. The shell
+  // clamps the panel into the screen after this runs, so the panel's final
+  // edges are worked out here the way it will place them.
+  const [drill, setDrill] = useState(false);
+  /** Drilled in: the row a Back returns to, focused once its level renders. */
+  const [backTo, setBackTo] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    const panel = rootRef.current?.closest('.ctx-menu');
+    if (!panel) return;
+    const box = panel.getBoundingClientRect();
+    const { width } = box;
+    // A submenu hangs off its row, which sits inside the panel's padding.
+    const rowBox = panel.querySelector('.playtest-ctx-action')?.getBoundingClientRect() ?? box;
+    const safe = getSafeViewport();
+    const anchor = origin === 'bottom-end' ? x - width : x;
+    const left = Math.max(SCREEN_MARGIN, Math.min(anchor, safe.right - width - SCREEN_MARGIN));
+    const rowLeft = left + rowBox.left - box.left;
+    const rowRight = left + rowBox.right - box.left;
+    const fitsRight = rowRight + FLYOUT_GAP + width <= safe.right - SCREEN_MARGIN;
+    const fitsLeft = rowLeft - FLYOUT_GAP - width >= safe.left + SCREEN_MARGIN;
+    setDrill(!fitsRight && !fitsLeft);
+  }, [x, origin]);
 
   const cancelHover = () => {
     if (timer.current) clearTimeout(timer.current);
@@ -213,12 +243,15 @@ export function TableContextMenu({ x, y, origin, items, title, header, openId, o
 
   function openSubmenu(level: number, i: number, focus: boolean) {
     cancelHover();
+    setBackTo(null);
     setPath((p) => [...p.slice(0, level), i]);
     setFocusLevel(focus ? level + 1 : null);
   }
 
   function hover(level: number, i: number, item: TableMenuItem) {
     cancelHover();
+    // Drilled in, a submenu replaces the menu: resting on a row must not.
+    if (drill) return;
     timer.current = setTimeout(() => {
       // Someone typing a counter name in an open submenu has not left it just
       // because the pointer drifted back across the menu.
@@ -238,8 +271,16 @@ export function TableContextMenu({ x, y, origin, items, title, header, openId, o
   function backOut(e: React.KeyboardEvent<HTMLElement>, level: number, prefix: number[]) {
     if (e.key !== 'ArrowLeft' || level === 0) return;
     e.preventDefault();
+    back(level, prefix);
+  }
+
+  /** Close the submenu at `level` and focus the row that opened it. */
+  function back(level: number, prefix: number[]) {
     setPath(path.slice(0, level - 1));
-    findRow(rootRef, prefix.join('.'))?.focus();
+    // Drilled in, the level backed into is not rendered yet; the shell
+    // focuses the row once it is (contentKey, focusSelector).
+    if (drill) setBackTo(prefix.join('.'));
+    else findRow(rootRef, prefix.join('.'))?.focus();
   }
 
   function renderRows(rows: MenuEntry[], level: number, prefix: number[]) {
@@ -314,6 +355,8 @@ export function TableContextMenu({ x, y, origin, items, title, header, openId, o
     </>
   );
 
+  const inPlace = drill ? open.at(-1) : undefined;
+
   return (
     <CtxMenuShell
       x={x}
@@ -321,31 +364,56 @@ export function TableContextMenu({ x, y, origin, items, title, header, openId, o
       origin={origin}
       title={rootTitle}
       variant="floating"
+      // Drilled in, the panel's rows change: the shell re-clamps it and
+      // focuses its first row.
+      contentKey={drill ? path.join('.') : undefined}
+      focusSelector={drill && backTo ? `[data-menu-path="${backTo}"]` : undefined}
       onClose={onClose}
     >
       {/* `display: contents`, so the shell's padding and gap still lay these
           rows out; the wrapper only marks which panel ↑/↓ walk. */}
-      <div ref={rootRef} className="playtest-ctx-panel" data-menu-panel={0}>
-        {header}
-        {renderRows(tidy(items), 0, [])}
-      </div>
-      {open.map(({ item, rows }, i) => {
-        const level = i + 1;
-        const at = path.slice(0, level);
-        return (
-          <Flyout
-            key={at.join('.')}
-            root={rootRef}
-            anchorPath={at.join('.')}
-            level={level}
-            label={item.label}
-            focusOnOpen={focusLevel === level}
-            onPointerEnter={cancelHover}
+      {inPlace ? (
+        <div ref={rootRef} className="playtest-ctx-panel" data-menu-panel={open.length}>
+          <button
+            type="button"
+            role="menuitem"
+            className="playtest-ctx-action playtest-ctx-action--back"
+            aria-label={`Back from ${inPlace.item.label}`}
+            onClick={() => back(open.length, path)}
+            onKeyDown={(e) => backOut(e, open.length, path)}
           >
-            {body(item, rows, level, at)}
-          </Flyout>
-        );
-      })}
+            <span className="playtest-ctx-action__start">
+              <ChevronLeft width={14} height={14} strokeWidth={1.8} aria-hidden />
+              {inPlace.item.label}
+            </span>
+          </button>
+          <div role="separator" className="playtest-ctx-sep" />
+          {body(inPlace.item, inPlace.rows, open.length, path)}
+        </div>
+      ) : (
+        <div ref={rootRef} className="playtest-ctx-panel" data-menu-panel={0}>
+          {header}
+          {renderRows(tidy(items), 0, [])}
+        </div>
+      )}
+      {!drill &&
+        open.map(({ item, rows }, i) => {
+          const level = i + 1;
+          const at = path.slice(0, level);
+          return (
+            <Flyout
+              key={at.join('.')}
+              root={rootRef}
+              anchorPath={at.join('.')}
+              level={level}
+              label={item.label}
+              focusOnOpen={focusLevel === level}
+              onPointerEnter={cancelHover}
+            >
+              {body(item, rows, level, at)}
+            </Flyout>
+          );
+        })}
     </CtxMenuShell>
   );
 }

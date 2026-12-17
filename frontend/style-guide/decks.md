@@ -1681,6 +1681,31 @@ own line at the right.
 
 ### Add cards rows: a problem segment, only when there is one (2026-10-10, E356)
 
+**Narrow rows and the zone choice (2026-12-16).** A row 30em wide or less
+(container `search-row`, so 200% text on a desktop sheet counts) wraps: the
+name keeps a `min(6em, 100%)` floor and takes up to two lines, the mana cost
+moves under it when the two do not fit, and the trailing line wraps between
+its facts. On a phone the zone the sheet adds to is one `SelectMenu` pill,
+"Add to Mainboard", in place of the four buttons, which wrapped to two rows
+at 390px and four at 200% text (`AddZoneToggle`).
+
+The deck list's rows do the same on their own width (container `deck-row`,
+under 19.5em, which no row reaches at 100% text): the name keeps an `8em`
+floor, what no longer fits beside it (cost, price, menu) wraps below, and the
+price keeps the right edge. The row
+always allows a wrap and the name's basis is 0, so the floor is the only
+thing that ever sends a cell to the second line. At
+200% text on a desktop the name had been squeezed to "Korvo / ld,…".
+
+When the Add cards sheet has under about 12rem left for results (200% text
+on a phone, a phone on its side), the sheet scrolls as a whole instead of the
+results list: the board picker, the source tabs and the filters scroll away,
+and the search field and the sheet's X stay pinned at the top on one band of
+the sheet's color. The sheet's scroll padding is that band's height, so a
+row focused into view lands below it. The board picker's "Add to" pill
+keeps clear of the X by the X's own size; at 200% text it puts the board on
+a second line rather than run under the X.
+
 A row in Add cards → Suggestions says what is wrong with the card in this deck
 in one segment on its trailing line, before "Fit & cut": `▾ Short on red in
 14%`. The glyph and the words carry it; the warn tone only backs them. A row

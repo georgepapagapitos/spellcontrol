@@ -11,7 +11,6 @@ import {
   Lightbulb,
   LoaderCircle,
   Plus,
-  RotateCcw,
   Settings,
   X,
 } from 'lucide-react';
@@ -40,6 +39,7 @@ import {
 import { conditionLabel, conditionShort } from '@/components/shared/CardRow';
 import { SegmentedControl } from '@/components/shared/form';
 import { Button, IconButton } from '@/components/shared/Button';
+import { ScannerError } from './ScannerError';
 import { Count } from '@/components/shared/Count';
 import { SelectMenu } from '@/components/overlays/SelectMenu';
 import { detectCardBox } from '@/lib/scanner/scanner-detect';
@@ -70,6 +70,8 @@ interface Props {
    * review) leaves them in place.
    */
   onConfirm: (importText: string, count: number) => boolean | Promise<boolean>;
+  /** Where a device with no camera goes instead (ScannerError); none: Close only. */
+  onAddFromList?: () => void;
 }
 
 type ScanStatus = 'idle' | 'starting' | 'ready' | 'scanning' | 'error';
@@ -124,7 +126,7 @@ function lastScanEntry(entryId: string) {
   return useScanQueueStore.getState().queue.find((e) => e.id === entryId);
 }
 
-export function CardScanner({ onClose, onConfirm }: Props) {
+export function CardScanner({ onClose, onConfirm, onAddFromList }: Props) {
   // The scanner mounts only while it's open (every caller renders it
   // conditionally), so it registers for its whole lifetime. One Back press
   // closes it the same way Escape does, via the shared history integration
@@ -180,6 +182,9 @@ export function CardScanner({ onClose, onConfirm }: Props) {
 
   const [status, setStatus] = useState<ScanStatus>('idle');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  /** No camera at all: Retry cannot help, so the error offers Add from list. */
+  const [noCamera, setNoCamera] = useState(false);
+  const canList = onAddFromList !== undefined;
   const [torchOn, setTorchOn] = useState(false);
   const [torchSupported, setTorchSupported] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
@@ -269,10 +274,11 @@ export function CardScanner({ onClose, onConfirm }: Props) {
   const startCamera = useCallback(async () => {
     setStatus('starting');
     setErrorMsg(null);
+    const noApi = !navigator.mediaDevices?.getUserMedia;
+    // The way out is named only where the error offers it as a button.
+    const orList = canList ? ' Add cards from a list instead.' : '';
     try {
-      if (!navigator.mediaDevices?.getUserMedia) {
-        throw new Error("This browser can't open the camera. Use Add from list instead.");
-      }
+      if (noApi) throw new Error(`This browser can't open the camera.${orList}`);
       // Ask for the full 4:3 sensor, in its own landscape terms. Mobile
       // browsers match width/height against the camera's native (landscape)
       // modes and then rotate frames to the screen, so 1920×1440 arrives as
@@ -376,13 +382,14 @@ export function CardScanner({ onClose, onConfirm }: Props) {
           ? err.name === 'NotAllowedError'
             ? 'Camera permission denied. Enable it in your browser settings to scan cards.'
             : err.name === 'NotFoundError'
-              ? 'No camera was found on this device.'
+              ? `No camera was found on this device.${orList}`
               : err.message
           : "Couldn't start the camera.";
+      setNoCamera(noApi || (err instanceof Error && err.name === 'NotFoundError'));
       setErrorMsg(msg);
       setStatus('error');
     }
-  }, []);
+  }, [canList]);
 
   useEffect(() => {
     // startCamera is async — every setState inside it runs in a later
@@ -1145,21 +1152,13 @@ export function CardScanner({ onClose, onConfirm }: Props) {
       )}
 
       {errorMsg && (
-        <div className="scanner-error" role="alert">
-          <p>{errorMsg}</p>
-          <div className="scanner-error-actions">
-            <Button onClick={onClose} icon={<X width={14} height={14} strokeWidth={1.8} />}>
-              Close
-            </Button>
-            <Button
-              variant="primary"
-              onClick={() => void startCamera()}
-              icon={<RotateCcw width={14} height={14} strokeWidth={1.8} />}
-            >
-              Retry
-            </Button>
-          </div>
-        </div>
+        <ScannerError
+          message={errorMsg}
+          noCamera={noCamera}
+          onClose={onClose}
+          onRetry={() => void startCamera()}
+          onAddFromList={onAddFromList}
+        />
       )}
 
       {firstCard && (

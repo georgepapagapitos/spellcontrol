@@ -285,6 +285,12 @@
 .deck-editor-hero-edit.inline-rename-edit {
   display: flex;
   flex-direction: column;
+  /* Every child takes the editor's width. The shared base wraps its row,
+     and a wrapping column sizes each line to its widest child: at 200% text
+     the color picker's hex row ran 131px past a phone's edge (overlay audit
+     P2-10). One line, stretched, is the editor's width. */
+  flex-wrap: nowrap;
+  align-items: stretch;
   gap: var(--space-2-5);
   width: min(22rem, 100%);
   padding: var(--space-3);
@@ -391,7 +397,7 @@
      44px-wide trigger's own position. Do not add position/top/right here;
      the inline style is the only source of truth for where this sits. */
   z-index: var(--z-menu);
-  min-width: 12rem;
+  min-width: min(12rem, 100vw - 1.5rem);
   /* Cap so a labeled "Undo remove <long card name>" row can't run off-screen;
      the row wraps instead (see overflow-wrap on the item). */
   max-width: min(20rem, calc(100vw - 1.5rem));

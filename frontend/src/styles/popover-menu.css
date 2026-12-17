@@ -10,7 +10,7 @@
    styles/z-index-ownership.test.ts. */
 
 .deck-row-menu-popover {
-  min-width: 11rem;
+  min-width: min(11rem, 100vw - 1rem);
   padding: var(--space-1);
   background: var(--surface);
   border: 1px solid var(--border-strong);

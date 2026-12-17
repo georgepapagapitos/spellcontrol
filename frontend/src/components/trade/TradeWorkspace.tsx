@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { CollectionBrowser } from '@/components/share/CollectionBrowser';
 import { Button } from '@/components/shared/Button';
 import { EmptyState } from '@/components/shared/EmptyState';
-import { Tabs, type TabItem } from '@/components/overlays/Tabs';
+import { TabData, Tabs, type TabItem } from '@/components/overlays/Tabs';
 import { useAllocations } from '@/lib/collection/allocations';
 import type { FriendWant } from '@/lib/social/friends-client';
 import type { PublicCard } from '@/lib/social/shared-types';
@@ -135,7 +135,16 @@ export function TradeWorkspace({
   };
 
   const tabs: TabItem<Side>[] = [
-    { id: 'theirs', label: `${friendName}'s cards`, controls: 'trade-workspace-panel' },
+    {
+      id: 'theirs',
+      ariaLabel: `${friendName}'s cards`,
+      label: (
+        <>
+          <TabData>{friendName}</TabData>'s cards
+        </>
+      ),
+      controls: 'trade-workspace-panel',
+    },
     { id: 'yours', label: 'Your cards', controls: 'trade-workspace-panel' },
   ];
 

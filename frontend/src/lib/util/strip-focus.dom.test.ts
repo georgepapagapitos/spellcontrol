@@ -9,6 +9,8 @@ import {
   horizontalScrollerOf,
   inlineAlignFor,
   installStripFocusScroll,
+  scrollPaddingInline,
+  widerThanBand,
 } from './strip-focus';
 
 /**
@@ -97,6 +99,30 @@ describe('strip focus scroll', () => {
     expect(spy).toHaveBeenCalledWith(
       expect.objectContaining({ inline: 'nearest', block: 'nearest' })
     );
+  });
+
+  // #3356 review: a tab wider than the band between the fades ("Keywords" at
+  // 320 at 200% text) was brought in by its end, its first letters left under
+  // the fade. A wide item shows its start.
+  it('shows the start of an item wider than the band', () => {
+    uninstall = installStripFocusScroll();
+    const { item } = strip({ pad: '32px' });
+    rect(item, { left: 300, right: 660 });
+    const spy = vi.fn();
+    item.scrollIntoView = spy;
+    keyboardFocus(item);
+    expect(spy).toHaveBeenCalledWith(expect.objectContaining({ inline: 'start' }));
+  });
+
+  it('resolves a capped scroll padding against the strip', () => {
+    const { s, item } = strip({ pad: 'min(24px, 5%)' });
+    // 5% of the 390px strip is 19.5px, under the 24px cap.
+    const pad = scrollPaddingInline(s);
+    expect(pad.start).toBeCloseTo(19.5);
+    rect(item, { left: 20, right: 300 });
+    expect(fullyShown(item, s)).toBe(true);
+    rect(item, { left: 0, right: 380 });
+    expect(widerThanBand(item, s)).toBe(true);
   });
 
   it('leaves a fully shown item, and a tap, alone', () => {

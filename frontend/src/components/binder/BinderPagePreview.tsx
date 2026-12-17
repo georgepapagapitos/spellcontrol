@@ -13,6 +13,7 @@ import { classifyFoil } from '@/lib/cards/foil-style';
 import { IconButton } from '@/components/shared/Button';
 import { FoilShimmer } from '@/components/shared/FoilShimmer';
 import '@/styles/deck-builder-binder-slot.css';
+import './BinderPagePreview.css';
 
 export interface InnerCardScope {
   cards: EnrichedCard[];
@@ -265,7 +266,9 @@ export function BinderPagePreview({
               never size the layout (a long section line once widened the
               whole sheet and pushed the page off-screen). */}
           <div className="binder-pages-panel">
-            <div className="binder-pages-name">{binderName}</div>
+            <div className="binder-pages-name" title={binderName}>
+              {binderName}
+            </div>
             <div className="binder-pages-context">{context}</div>
             {pages.length > 2 && (
               // Jump anywhere in a long binder without swiping page by page.

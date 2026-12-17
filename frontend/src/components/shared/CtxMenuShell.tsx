@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import './CtxMenuShell.css';
 import { useLockBodyScroll } from '@/lib/overlays/use-lock-body-scroll';
@@ -14,6 +21,28 @@ import { Button } from '@/components/shared/Button';
 const ITEM_SELECTOR = '[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]';
 
 const MENU_MARGIN = 8;
+
+const FOCUSABLE_HOST = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+
+/** The menu's own layers, which cover the anchor once it has rendered. */
+const OWN_LAYERS = '.ctx-menu__backdrop, .card-picker-root, [data-menu-panel]';
+
+/** The control (or focusable card) under a point, below the menu's own
+ *  layers. Read in a layout effect, not during render. */
+function focusableAt(x: number, y: number): HTMLElement | null {
+  const below = document
+    .elementsFromPoint?.(x, y)
+    ?.find((el) => el instanceof Element && !el.closest(OWN_LAYERS));
+  return below?.closest<HTMLElement>(FOCUSABLE_HOST) ?? null;
+}
+
+/** The menu's own row or card, when it is focusable or holds a control. */
+function ownFocusable(target: Element | null | undefined): HTMLElement | null {
+  if (!(target instanceof HTMLElement)) return null;
+  return target.matches(FOCUSABLE_HOST)
+    ? target
+    : target.querySelector<HTMLElement>(FOCUSABLE_HOST);
+}
 
 export interface CtxMenuShellProps {
   /** Anchor (pointer position, or the card's center for keyboard opens). */
@@ -33,6 +62,10 @@ export interface CtxMenuShellProps {
    *  drilling into a submenu page): the floating variant re-clamps to the new
    *  height, and focus moves to the new content's first control. */
   contentKey?: string;
+  /** A selector for the control that takes focus in place of the first, as
+   *  the menu opens or its content changes: a drilled-in submenu's Back lands
+   *  on the row that opened it. */
+  focusSelector?: string;
   /** The control that opened this menu — Escape/Tab return focus there. Omit
    *  for a pointer-opened menu (a right-click has no button to return to);
    *  focus then returns to whatever was focused before the menu opened. */
@@ -74,6 +107,7 @@ export function CtxMenuShell({
   title,
   variant,
   contentKey,
+  focusSelector,
   triggerRef,
   target,
   onClose,
@@ -85,6 +119,38 @@ export function CtxMenuShell({
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const itemsRef = useRef<HTMLDivElement | null>(null);
   const [clamped, setClamped] = useState<{ left: number; top: number } | null>(null);
+  // A right-click (or a table/pile menu) opens with no trigger button to
+  // return focus to on close — fall back to whatever had focus beforehand,
+  // the same as a modal would. Read once, on the first render, which by then
+  // is after the click that opened the menu, so document.activeElement is
+  // still the opener's.
+  // A press that focused no control leaves focus on <body> (a long-press) or
+  // on a container (a right-click on a row's mana cost focuses <main>), and
+  // closing dropped it there: the next Tab started at the top of the page
+  // (overlay audit P3-2, P3-6). Then a fallback is picked, and `unfocused`
+  // records that it had to. The fallback is the menu's own row or card, else (a floating menu) the
+  // control under the anchor, else the container that had focus. The point
+  // is looked up in a layout effect below, not here: render reads no layout.
+  const [{ initial, unfocused }] = useState(() => {
+    const el = document.activeElement;
+    if (el instanceof HTMLElement && el.matches(FOCUSABLE_HOST))
+      return { initial: el, unfocused: false };
+    return {
+      initial:
+        ownFocusable(target) ?? (el instanceof HTMLElement && el !== document.body ? el : null),
+      unfocused: true,
+    };
+  });
+  const fallbackTriggerRef = useRef<HTMLElement | null>(initial);
+  const [anchor] = useState<[number, number] | null>(() =>
+    variant === 'floating' ? [x, y] : null
+  );
+  useLayoutEffect(() => {
+    if (!unfocused || !anchor || ownFocusable(target)) return;
+    const under = focusableAt(anchor[0], anchor[1]);
+    if (under) fallbackTriggerRef.current = under;
+  }, [unfocused, anchor, target]);
+
   // Escape belongs to the menu layer (useMenuKeyboard below), which sits above
   // this sheet's own layer.
   const { isClosing, beginClose, onAnimationEnd } = useSheetExit(
@@ -92,6 +158,11 @@ export function CtxMenuShell({
     'binder-sheet-slide-out',
     {
       escape: false,
+      // The sheet's own focus trap hands focus back on unmount, after the
+      // menu has. It reads its opener itself (what had focus, or a menu row's
+      // return anchor); it is told only when that was nothing focusable, or
+      // it would hand focus to the page after the menu had placed it.
+      returnTo: !triggerRef && unfocused ? fallbackTriggerRef : undefined,
     }
   );
 
@@ -108,16 +179,7 @@ export function CtxMenuShell({
   // opener. The sheet variant is aria-modal already, which axe honors itself.
   const releaseInert = useBackgroundInert(variant === 'floating', menuRef);
 
-  // A right-click (or a table/pile menu) opens with no trigger button to
-  // return focus to on close — fall back to whatever had focus beforehand,
-  // the same as a modal would. useRef's argument is read once, on the first
-  // render only, which by then is after the click that opened the menu, so
-  // document.activeElement is still the opener's.
-  const fallbackTriggerRef = useRef<HTMLElement | null>(
-    document.activeElement instanceof HTMLElement ? document.activeElement : null
-  );
-
-  useMenuKeyboard({
+  const { closeAndReturnFocus } = useMenuKeyboard({
     open: true,
     // Keys and outside presses close, then focus the opener in the same tick,
     // before React unmounts this: the page has to be live for that focus to land.
@@ -129,6 +191,11 @@ export function CtxMenuShell({
     triggerRef: triggerRef ?? fallbackTriggerRef,
     itemSelector: ITEM_SELECTOR,
     scopeSelector: '[data-menu-panel]',
+    // A press on the backdrop is not an outside press: the backdrop's own
+    // click closes and hands focus back, after the whole tap. Closed on
+    // pointerdown instead, the menu was gone by the time the tap's mousedown
+    // landed, and that focused the page under it (`main`) over the opener.
+    ignoreSelector: '.ctx-menu__backdrop, .card-picker-backdrop',
     // The sheet is a real modal (aria-modal="true"): Tab should stay inside
     // it, never close it. The floating popover is role="menu", not a dialog,
     // so Tab closing and handing focus back to the trigger is the right menu
@@ -157,19 +224,21 @@ export function CtxMenuShell({
   useEffect(() => {
     if (variant === 'floating' && !clamped) return;
     const container = variant === 'floating' ? menuRef.current : itemsRef.current;
-    container
-      ?.querySelector<HTMLElement>(
+    const named = focusSelector ? container?.querySelector<HTMLElement>(focusSelector) : null;
+    (
+      named ??
+      container?.querySelector<HTMLElement>(
         'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled)'
       )
-      ?.focus();
-  }, [variant, clamped, contentKey]);
+    )?.focus();
+  }, [variant, clamped, contentKey, focusSelector]);
 
   if (variant === 'sheet') {
     return createPortal(
       <div className="card-picker-root">
         {/* The backdrop fully covers the root (both `inset: 0`), so it — not
             root — is what a "click outside the sheet" actually lands on. */}
-        <div className="card-picker-backdrop" role="presentation" onClick={() => beginClose()} />
+        <div className="card-picker-backdrop" role="presentation" onClick={closeAndReturnFocus} />
         <div
           ref={sheetRef}
           className={`card-picker-sheet ctx-menu-sheet${isClosing ? ' is-closing' : ''}`}
@@ -186,7 +255,7 @@ export function CtxMenuShell({
             {children}
           </div>
           <div className="card-picker-footer">
-            <Button onClick={() => beginClose()}>Close</Button>
+            <Button onClick={closeAndReturnFocus}>Close</Button>
           </div>
         </div>
       </div>,
@@ -201,7 +270,9 @@ export function CtxMenuShell({
         // The one sibling that must stay live: it is what a click outside lands on.
         data-inert-exempt
         role="presentation"
-        onClick={onClose}
+        // The same way out as Escape: close, then focus the opener. Closed
+        // bare, focus fell to the page (`main`) once the menu unmounted.
+        onClick={closeAndReturnFocus}
         // A right-click outside the menu is a right-click on whatever is under
         // the backdrop, as in every desktop menu: this one closes and that
         // element's own menu opens. The backdrop used to swallow it, so a
