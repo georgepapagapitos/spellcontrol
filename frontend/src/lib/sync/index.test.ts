@@ -134,7 +134,12 @@ describe('lifecycle', () => {
     mockPull.mockResolvedValueOnce({ rows: [], cursor: 42, hasMore: false });
     await startSync('user-1');
     // A non-zero cursor is not a fresh pull → server still sends tombstones.
-    expect(mockPull).toHaveBeenLastCalledWith(42, undefined, false);
+    expect(mockPull).toHaveBeenLastCalledWith(
+      42,
+      undefined,
+      false,
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
   });
 
   it('wipes local state when a different user signs in on the same device', async () => {
@@ -369,8 +374,20 @@ describe('pull', () => {
     await startSync('user-1');
     expect(mockPull).toHaveBeenCalledTimes(2);
     // Bootstrap pull starts at cursor 0 → fresh=true, held across every page.
-    expect(mockPull).toHaveBeenNthCalledWith(1, 0, undefined, true);
-    expect(mockPull).toHaveBeenNthCalledWith(2, 1, undefined, true);
+    expect(mockPull).toHaveBeenNthCalledWith(
+      1,
+      0,
+      undefined,
+      true,
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
+    expect(mockPull).toHaveBeenNthCalledWith(
+      2,
+      1,
+      undefined,
+      true,
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
     expect((await estore.getAllLive('binder')).map((r) => r.id).sort()).toEqual(['b-1', 'b-2']);
   });
 

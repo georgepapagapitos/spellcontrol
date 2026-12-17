@@ -40,7 +40,8 @@ describe('DeckCombosPanel error state', () => {
   it('offers a Retry that re-runs the match, matching the collection page', () => {
     renderPanel({ error: 'Combos are taking too long to load. Try again.' });
     const alert = screen.getByRole('alert');
-    expect(alert.textContent).toContain('Combos are taking too long to load. Try again.');
+    // Beside Retry the strip drops the message's own "Try again." (E1166).
+    expect(alert.textContent).toBe('Combos are taking too long to load.');
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(refetch).toHaveBeenCalledTimes(1);
   });

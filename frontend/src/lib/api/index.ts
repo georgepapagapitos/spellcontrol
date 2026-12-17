@@ -50,6 +50,10 @@ function isRetryableStatus(err: unknown): boolean {
   return status === 429 || status === 502 || status === 503 || status === 504;
 }
 
+/** A request that never reached the server. Keeps "try again": the import
+ *  banners and forms it reaches have no Retry; a LoadError trims it. */
+export const SERVER_UNREACHABLE = "The server isn't responding. Give it a moment and try again.";
+
 /** A backend JSON request and its body under one timeout, through `handleResponse`. */
 function fetchWithTimeout<T>(url: string, opts: RequestInit): Promise<T> {
   return fetchWithAbortTimeout(
@@ -64,7 +68,7 @@ function fetchWithTimeout<T>(url: string, opts: RequestInit): Promise<T> {
     // knows it's retryable. An HTTP error from `handleResponse` keeps its
     // `status`, which the retry reads.
     (): NetworkError =>
-      Object.assign(new Error("The server isn't responding. Give it a moment and try again."), {
+      Object.assign(new Error(SERVER_UNREACHABLE), {
         isNetworkError: true as const,
       })
   );
