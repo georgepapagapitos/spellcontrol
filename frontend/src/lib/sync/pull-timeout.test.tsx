@@ -3,7 +3,8 @@
 // A first pull that never answers (E1166). Before the stall timer, a GET
 // /api/sync that hung kept `useAwaitingFirstPull` true, so every index page sat
 // on its loader for good, and `retryAccountLoad` never settled either. These
-// drive the real sync driver against a `pullSync` that never answers.
+// drive the real sync driver against a `pullSync` that never answers (the
+// mock reports no headers, so the header limit is the one that fires).
 import 'fake-indexeddb/auto';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -25,9 +26,10 @@ import {
 } from './';
 import * as estore from './entity-store';
 import * as queue from './mutation-queue';
-import { PULL_STALL_TIMEOUT_MS } from './pull-page';
+import { PULL_HEADERS_TIMEOUT_MS } from './pull-page';
 import { FirstPullState, useFirstPull } from '@/components/shared/AccountLoadError';
 import { useAuth } from '@/store/auth';
+import { useCollectionStore } from '@/store/collection';
 
 const mockPull = pullSync as unknown as ReturnType<typeof vi.fn>;
 const mockPush = pushSync as unknown as ReturnType<typeof vi.fn>;
@@ -96,7 +98,7 @@ describe('a first pull that never answers', () => {
     await settle();
     expect(mockPull).toHaveBeenCalledTimes(1);
 
-    await act(() => vi.advanceTimersByTimeAsync(PULL_STALL_TIMEOUT_MS));
+    await act(() => vi.advanceTimersByTimeAsync(PULL_HEADERS_TIMEOUT_MS));
     await started;
     await waitForPullQuiescent();
     expect(hasPullError()).toBe(true);
@@ -116,7 +118,7 @@ describe('a first pull that never answers', () => {
     mockPull.mockReturnValueOnce(hung.promise).mockResolvedValue({ ...EMPTY, cursor: 3 });
     const started = startSync('user-1');
     await until(() => mockPull.mock.calls.length > 0);
-    await act(() => vi.advanceTimersByTimeAsync(PULL_STALL_TIMEOUT_MS));
+    await act(() => vi.advanceTimersByTimeAsync(PULL_HEADERS_TIMEOUT_MS));
     await started;
     expect(hasPullError()).toBe(true);
 
@@ -142,11 +144,19 @@ describe('a first pull that never answers', () => {
       .mockResolvedValue({ ...EMPTY, cursor: 4 });
     const started = startSync('user-1');
     await until(() => mockPull.mock.calls.length > 1);
-    await act(() => vi.advanceTimersByTimeAsync(PULL_STALL_TIMEOUT_MS));
+    await act(() => vi.advanceTimersByTimeAsync(PULL_HEADERS_TIMEOUT_MS));
     await started;
     expect(hasPullError()).toBe(true);
     expect((await estore.getAllLive('binder')).map((r) => r.id)).toEqual(['b-1']);
     expect(localStorage.getItem('spellcontrol-sync-cursor')).toBe('4');
+    // Page 1 reached the in-memory store too, before any resume: otherwise its
+    // rows sit in IDB only and the pull never reads as settled.
+    expect(useCollectionStore.getState().binders.map((b) => b.id)).toEqual(['b-1']);
+    let quiet = false;
+    void waitForPullQuiescent().then(() => (quiet = true));
+    for (let i = 0; i < 50 && !quiet; i++) await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(quiet).toBe(true);
+    expect(mockPull).toHaveBeenCalledTimes(2);
 
     const retry = refreshNow();
     await until(() => mockPull.mock.calls.length > 2);

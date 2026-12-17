@@ -1051,9 +1051,6 @@ export const persistGamesState = (games: ReadonlyArray<{ id: string }>): Promise
 export const persistCubesState = (cubes: ReadonlyArray<{ id: string }>): Promise<void> =>
   persistKind('cube', cubes as Array<{ id: string }>, (c) => c.id);
 
-// ── Oracle-id backfill ───────────────────────────────────────────────────────
-
-/** Device-local one-shot marker so a converged collection isn't re-scanned. */
 // ── Pull / push ─────────────────────────────────────────────────────────────
 
 /**
@@ -1081,7 +1078,6 @@ async function pullPages(epoch: number): Promise<{
   let counts: Partial<Record<EntityKind, number>> | undefined;
   await withSuspendedHydration(async () => {
     while (true) {
-      // A timed-out page throws here: the cursor stays at the last page applied.
       const page = await pullPage(cursor, fresh);
       if (isStale(epoch)) break;
       if (page.rows.length > 0) {
@@ -1172,6 +1168,11 @@ async function pull(): Promise<void> {
     recomputeError();
   } catch (err) {
     if (isStale(epoch)) return;
+    // Pages applied before a later page failed are in IDB only (E1166).
+    if (hydrationSuspendDepth === 0 && unhydratedIds.size > 0) {
+      await rehydrateStoresFromIdb(epoch).catch((e: unknown) => logger.warn('[sync]', e));
+      if (isStale(epoch)) return;
+    }
     noteSessionRejected(err);
     logger.warn('[sync] pull failed:', err);
     pullError = true;

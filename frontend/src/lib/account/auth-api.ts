@@ -560,6 +560,9 @@ export async function pullSync(
   const { signal, onProgress } = opts;
   const res = await authedFetch(`/api/sync?${params.toString()}`, { method: 'GET', signal });
   onProgress?.();
+  // An error body is short, so it is read whole. A response with no readable
+  // `body` (test fakes; every browser fetch has one) is read whole too, and
+  // reports no per-chunk progress, so only the headers restart the clock.
   if (!res.ok || !res.body || !onProgress) return handleResponse<SyncPullPage>(res);
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
