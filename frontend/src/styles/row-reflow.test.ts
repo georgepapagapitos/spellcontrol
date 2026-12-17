@@ -322,6 +322,75 @@ describe('a Discover list tile on a narrow tile', () => {
   });
 });
 
+// At 200% text on a phone the 104px thumbnail left a deck's name 106px: a
+// 42-character name read "Kren…", the pull count ran past the card and the
+// detail fell to "1…" (E1167). My decks gets the Discover tile's reflow.
+describe('a My decks list row on a narrow row', () => {
+  const FILE = 'deck-builder-deck-extras.css';
+  const NARROW = '@container deck-card (max-width: 15rem)';
+
+  it('is a named container, Discover tiles keeping their own', () => {
+    expect(
+      decl(
+        ruleIn(FILE, '', '.decks-index-list.is-list .decks-index-card:not(.discover-tile)'),
+        'container'
+      )
+    ).toBe('deck-card / inline-size');
+  });
+
+  it('stacks the art above and gives the name the full width and two lines', () => {
+    expect(
+      decl(
+        ruleIn(FILE, NARROW, '.decks-index-list.is-list .decks-index-card-link'),
+        'flex-direction'
+      )
+    ).toBe('column');
+    const art = ruleIn(
+      FILE,
+      NARROW,
+      '.decks-index-list.is-list .decks-index-card-link > .decks-index-card-art'
+    );
+    expect(decl(art, 'align-self')).toBe('flex-start');
+    const name = ruleIn(
+      FILE,
+      NARROW,
+      '.decks-index-list.is-list .decks-index-card-name > span:first-child'
+    );
+    expect(decl(name, '-webkit-line-clamp')).toBe('2');
+    expect(decl(name, 'white-space')).toBe('normal');
+    expect(decl(name, 'overflow-wrap')).toBe('anywhere');
+  });
+});
+
+// A compact collection row is one line at 100% text (E1170 ruling): the name
+// ellipsizes above its floor, and the row wraps only when the floor, one cost
+// symbol and the figures can't share the line (1,234 copies at $12,345.67 on
+// a 390px phone, or 200% text). That holds because the line breaks on the
+// name's floor: `main` is a `.text-stack`, whose `flex: 1` makes its basis 0.
+// An auto basis would break the line on the whole name and send an
+// unbreakable one's menu, quantity and price to a second line.
+describe('a compact collection row breaks its line on the name floor', () => {
+  it("the name column's basis is 0 and it keeps a floor", () => {
+    const tsx = readFileSync(join(here, '../components/shared/CardRow.tsx'), 'utf8');
+    expect(tsx).toContain('className="text-stack collection-list-main"');
+    expect(decl(ruleIn('base-layout.css', '', '.text-stack'), 'flex')).toBe('1');
+    // No rule on the row's name column hands it a content basis back.
+    for (const file of [ROW, COLLECTION])
+      for (const r of sheet(file).filter((x) =>
+        x.selectors.some(
+          (s) => /\.collection-list-main$/.test(s) && !s.includes(':not(.is-compact)')
+        )
+      ))
+        expect([decl(r.body, 'flex'), decl(r.body, 'flex-basis')], r.selectors.join(', ')).toEqual([
+          undefined,
+          undefined,
+        ]);
+    expect(decl(ruleIn(ROW, '', '.collection-list-row > .collection-list-main'), 'min-width')).toBe(
+      'min(7rem, 40%)'
+    );
+  });
+});
+
 describe('Home movers keep a 5-digit move on its line at 200% text', () => {
   const FILE = '../components/home/PriceMoversCard.css';
 
