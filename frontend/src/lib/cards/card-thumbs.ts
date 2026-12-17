@@ -184,6 +184,16 @@ export function usePrintingThumb(
   return { src: byName, id: undefined };
 }
 
+/**
+ * Record `name` as already looked up and not found, with no request. The
+ * component catalog renders its "no art" data variants this way: the row
+ * shows the placeholder a failed image leaves, and the page makes no network
+ * call (`pages/catalog/data-variants.ts`).
+ */
+export function markCardThumbMissing(name: string): void {
+  cache.set(name.toLowerCase(), null);
+}
+
 /** Test-only: clear the module-level resolution cache between cases. */
 export function __resetCardThumbCacheForTests(): void {
   cache.clear();

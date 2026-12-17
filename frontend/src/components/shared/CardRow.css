@@ -1,0 +1,150 @@
+/* CardRow's own layout rules, beside the shared row styles in
+   styles/collection.css. They load with the row's chunk, off the boot
+   path: no first screen renders a card row (board E1165). */
+
+/* The name keeps a floor and the mana cost gives way, first and clipped at
+   its cell. A long cost (Progenitus's ten symbols, an MDFC's two faces) took
+   the name to nothing on a compact phone row and to "Esika.." on a tablet
+   at 200% text (E1165). The phone list row is a grid with its own tracks
+   (collection.css), where `main` is display: contents and this floor does
+   nothing. */
+.collection-list-row > .collection-list-main {
+  min-width: min(7rem, 40%);
+}
+
+.collection-list-row > .mana-cost-row {
+  flex-shrink: 10;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* A cost cut at its cell drops whole symbols, never half of one (PR #3357
+   review: a pip sliced at the cell edge read as a different symbol). The
+   cell is one line tall and its symbols wrap: the ones that don't fit move
+   to a second line, which the cell hides. One line is a symbol (mana-font's
+   `ms-cost` is 1.3em) or a line of text, whichever is taller: a two-faced
+   cost's "//" is text, and its line box set the cell's height before. The
+   row gap pushes a wrapped line wholly past the cell's bottom edge. A cost
+   that fits is laid out as before, its single line stretched to the cell
+   and its symbols centered in it. The pips are aria-hidden with a title
+   each, so cutting them changes nothing a screen reader hears. */
+.collection-list-row > .mana-cost-row,
+.collection-list-row > .mana-cost-row > .mana-cost-face {
+  flex-wrap: wrap;
+  row-gap: 1lh;
+}
+
+.collection-list-row > .mana-cost-row {
+  height: max(1.3em, 1lh);
+}
+
+/* At least one whole symbol wide: a cell squeezed under one symbol showed a
+   sliver of it (a 1px cell at 200% text in a compact phone row, a 16px one
+   in the phone list's grid, whose own rule in collection.css sets
+   min-width: 0 and is matched by the second selector). The grid's cost
+   track is 1fr, so the symbol's width comes out of the meta track beside
+   it, which clips. A row with no cost renders an empty cell, which stays 0
+   wide. */
+.collection-list-row > .mana-cost-row:not(:empty),
+.collection-list:not(.is-compact) .collection-list-row > .mana-cost-row:not(:empty) {
+  min-width: 1.3em;
+}
+
+/* The row's language label: only CardRow renders it. */
+.card-list-language {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  /* "Chinese (Simplified)" wrapped inside the phone row's meta and was
+     clipped to "Chi" over "(Sir" (E1165). One line, whole when it fits and
+     ending in an ellipsis when it doesn't; the title has the full name. It
+     keeps a letter and the ellipsis: at 0 wide in a one-line compact meta it
+     vanished. */
+  white-space: nowrap;
+  min-width: min(1.6em, 100%);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The quantity and price group has no box of its own (the rules above
+   place its children), except on a row too narrow for it, below. */
+.collection-list-figures {
+  display: contents;
+}
+
+/* A row too narrow for its figures (a phone at 200% text, or a 5-digit
+   price) moves them to their own line, right-aligned, and keeps the menu
+   at the trailing edge. Before this the price pushed the row and its menu
+   past a 360px screen (E1165). The query follows the row's width and the
+   text size: 15rem is 240px at 100% (no phone row is that narrow, so 100%
+   text is unchanged) and 480px at 200%. A container can't restyle itself,
+   so the row queries its own width and only its children move.
+   Guard: styles/row-reflow.test.ts. */
+.collection-list-row:not(.collection-table-row) {
+  container: card-row / inline-size;
+}
+
+@media (max-width: 599px) {
+  @container card-row (max-width: 15rem) {
+    /* The name takes the whole first line; the figures get the third. */
+    .collection-list:not(.is-compact) .collection-list-name,
+    .collection-list:not(.is-compact)
+      .collection-list-row:has(.collection-list-qty[aria-hidden='false'])
+      .collection-list-name {
+      grid-column: 3 / 6;
+    }
+
+    /* The meta wraps rather than cutting a chip. */
+    .collection-list:not(.is-compact) .collection-list-meta {
+      flex-wrap: wrap;
+    }
+
+    .collection-list:not(.is-compact) .collection-list-figures {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      align-items: baseline;
+      column-gap: var(--space-2);
+      grid-row: 3;
+      /* The whole row's width, under the thumbnail and the menu too: a
+         5-digit total at 200% needs every pixel. */
+      grid-column: 1 / -1;
+      min-width: 0;
+    }
+
+    .collection-list:not(.is-compact) .collection-list-figures > * {
+      margin-inline-start: 0;
+    }
+
+    .collection-list:not(.is-compact) .collection-list-surplus,
+    .collection-list:not(.is-compact) .collection-list-right > .list-target-price {
+      grid-row: 4;
+    }
+  }
+}
+
+/* A compact row wraps when its content doesn't fit, at any text size: the
+   name keeps its floor, and the figures and menu take the next line, then
+   wrap the price under the quantity. A fixed query missed a 7-digit price
+   at 100% text, which ran into the row's padding (E1165). Typical rows fit
+   one line, so nothing wraps and nothing moves. */
+.collection-list.is-compact .collection-list-row {
+  flex-wrap: wrap;
+  row-gap: var(--space-0-5);
+}
+
+/* Only the name's floor and the figures decide the wrap: the cost's basis is
+   0, so a long cost still gives way and clips on one line, as before. It
+   grows back to its own width first (the name grows by 1), so when the line
+   has room the layout is the one a content-sized cost gave. */
+.collection-list.is-compact .collection-list-row > .mana-cost-row {
+  flex: 1000 1 0;
+  max-width: max-content;
+}
+
+.collection-list.is-compact .collection-list-right {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 100%;
+  margin-inline-start: auto;
+}

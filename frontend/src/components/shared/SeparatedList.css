@@ -19,25 +19,50 @@
   clip-path: inset(-100vmax -100vmax -100vmax calc(var(--sep-list-dot) - 4px));
 }
 
+/* Every fact sits one dot-width in from its own box, and its dot hangs in
+   that inset. A fact too wide for the list (a binder name with no space,
+   "Bracket 5 · Unlimited" in a monospace host at 200%) wraps its lines where
+   its text starts, not in the clipped strip where they lost their first
+   letter ("nlimited", board E1165). The first fact has no dot, so it is only
+   the inset. */
 .sep-list-item {
   display: inline-block;
+  box-sizing: border-box;
   max-width: 100%;
+  padding-inline-start: var(--sep-list-dot);
   vertical-align: baseline;
-  overflow-wrap: break-word;
+  /* Breaks where `break-word` would, but a word wider than the line no
+     longer sets the list's narrowest width, so a host that shrinks to its
+     content (a flex row's meta) stops at its widest Figure, not at a long
+     binder name (E1165). */
+  overflow-wrap: anywhere;
 }
 
-.sep-list-item:first-child {
-  padding-inline-start: var(--sep-list-dot);
+/* The dot hangs from an empty inline anchor at the start of the fact's
+   text. Out of the flow, it leaves no break between itself and the first
+   word, so a first word too long for the rest of the line can't move down
+   and leave the dot alone above it (E1165; a word joiner doesn't stop that
+   break after a box). Positioned against the anchor's own inline box, it
+   spans the text's line, not the fact's box: a dot pinned to the box's top
+   floated 11-14px above "Edit profile", whose link with an icon makes the
+   box taller than its text (PR #3357 review). Measured in Chrome against
+   main's in-flow dot: centers within 0.2px for a plain, a link-with-icon
+   and a button fact. */
+.sep-list-anchor {
+  position: relative;
 }
 
 /* The dot box is a fixed width, but its " · " is as wide as the host's font
    makes it: in a monospace host (the Home movers' price line) the three
-   characters are about twice the box. The fact's `overflow-wrap: break-word`
-   would then break the dot onto lines of its own (a lone dot over the
-   line), so the dot never wraps and its overflow spills evenly to both
-   sides, which only the invisible spaces reach. */
+   characters are about twice the box. It never wraps inside itself (a lone
+   dot over the line, #3353), and its overflow spills evenly to both sides,
+   which only the invisible spaces reach. */
 .sep-list-dot {
   display: inline-flex;
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  align-items: center;
   justify-content: center;
   width: var(--sep-list-dot);
   white-space: nowrap;
@@ -58,10 +83,12 @@
 
 .sep-list.is-truncate > .sep-list-item {
   display: inline;
+  padding-inline-start: 0;
 }
 
-.sep-list.is-truncate > .sep-list-item:first-child {
-  padding-inline-start: 0;
+.sep-list.is-truncate .sep-list-anchor,
+.sep-list.is-truncate .sep-list-dot {
+  position: static;
 }
 
 /* KeepTogether: a label that moves to the next line whole when it fits
@@ -71,4 +98,14 @@
   max-width: 100%;
   vertical-align: baseline;
   overflow-wrap: break-word;
+}
+
+/* Figure: a price, a delta, a percent, a count. It never breaks inside
+   itself ("$12,345./67" at 200% text, E1165): the line around it moves it
+   whole, and its row makes room (STYLE_GUIDE § Rows and tiles survive their
+   data). */
+.figure {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
 }

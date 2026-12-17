@@ -555,13 +555,17 @@
    the row. */
 .inline-card-search-trailing:has(.is-flow) {
   flex-shrink: 1;
-  min-width: 0;
+  /* Shrinks no narrower than its widest figure, which never breaks inside
+     itself: at 200% text on a tablet the meta squeezed to 102px and broke
+     "$12,345.67" (E1165). A long word doesn't set this floor: a fact wraps
+     anywhere (SeparatedList.css), so a long binder name still wraps. */
+  min-width: auto;
 }
 
 .inline-card-search-meta.is-flow {
   display: block;
   flex-shrink: 1;
-  min-width: 0;
+  min-width: auto;
 }
 
 /* The name is the row's whole point (see the 480px note in

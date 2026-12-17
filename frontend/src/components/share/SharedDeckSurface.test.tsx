@@ -440,10 +440,11 @@ describe('SharedDeckSurface', () => {
     const hero = document.querySelector('.deck-editor-hero')!;
     expect(hero.querySelector('.deck-hero-bracket')?.textContent).toContain('Bracket 2 · est. 4');
     // PowerHero's own secondary line, same rule as the owner's deck page —
-    // only rendered once the Power tab is active.
+    // only rendered once the Power tab is active. The label's dot is glued
+    // with no-break spaces (keep-together-dot-glue.test.ts).
     fireEvent.click(screen.getByRole('tab', { name: 'Power' }));
     expect(document.querySelector('.power-hero-bracket')?.textContent).toMatch(
-      /^Set to Bracket\s*2 · Battlecruiser, but the list plays Bracket 4 · High-Power\./
+      /^Set to Bracket\s*2\s·\sBattlecruiser, but the list plays Bracket 4 · High-Power\./
     );
   });
 

@@ -23,7 +23,7 @@ import { Children, Fragment, isValidElement, type ReactNode } from 'react';
  *
  * Children are the facts. `null`, `false` and empty strings are dropped and
  * fragments are flattened, so a caller writes `{cond && <a …/>}` without
- * counting separators.
+ * counting separators. With no fact left (and no `lead`) it renders nothing.
  *
  * `lead` sits in front of the first fact with no dot (the deck hero's color
  * pips), so it travels with that fact rather than taking a line of its own.
@@ -56,6 +56,10 @@ export function SeparatedList({
   const items = flatten(children);
   // The lead still shows when there is no fact to lead.
   if (items.length === 0 && lead) items.push({ key: 'lead', node: null });
+  // No facts and no lead: nothing at all. An empty list is a `role="list"`
+  // with no items to assistive tech, and a block that a gapped host still
+  // spaces as a line (board E1165).
+  if (items.length === 0) return null;
   const classes = ['sep-list', truncate && 'is-truncate', className].filter(Boolean).join(' ');
   return (
     <span className={classes} role={plain ? undefined : 'list'}>
@@ -64,8 +68,13 @@ export function SeparatedList({
           {i === 0 ? (
             lead
           ) : (
-            <span className="sep-list-dot" aria-hidden="true">
-              {'\u00A0·\u00A0'}
+            // The dot hangs from an empty anchor at the start of the fact
+            // (SeparatedList.css): out of the flow, it sits on the text's
+            // line and can't be left alone on a line above the fact.
+            <span className="sep-list-anchor">
+              <span className="sep-list-dot" aria-hidden="true">
+                {'\u00A0·\u00A0'}
+              </span>
             </span>
           )}
           {node}
@@ -91,6 +100,15 @@ export function KeepTogether({
   as?: 'span' | 'strong';
 }) {
   return <Tag className="keep-together">{children}</Tag>;
+}
+
+/**
+ * A figure (price, delta, percent, count) that never breaks inside itself.
+ * Use it for any number a row prints next to text that may wrap; the row
+ * makes room for it (see `src/test/row-data-variants.test.tsx`).
+ */
+export function Figure({ children }: { children: ReactNode }) {
+  return <span className="figure">{children}</span>;
 }
 
 function flatten(children: ReactNode, prefix = ''): { key: string; node: ReactNode }[] {

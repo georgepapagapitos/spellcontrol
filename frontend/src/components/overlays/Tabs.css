@@ -28,6 +28,10 @@
    `.segmented` and `.toolbar-viewmode` tracks do the same. */
 
 .sc-tabs--scrollable {
+  /* The scroller is the containing block for a tab's screen-reader text
+     (absolute), so that text scrolls with the strip instead of widening the
+     page past the screen (E1165: 517px on a 360px phone at 200% text). */
+  position: relative;
   width: fit-content;
   max-width: 100%;
   overflow-x: auto;
@@ -190,6 +194,8 @@
    count stays beside its label. `scroll-padding` keeps a focused tab's ring
    clear of the edge when it scrolls in. */
 .sc-tabs--fitted {
+  /* Contains a tab's screen-reader text; see .sc-tabs--scrollable. */
+  position: relative;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none; /* Firefox */

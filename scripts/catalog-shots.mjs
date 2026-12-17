@@ -14,6 +14,10 @@
 //   node scripts/catalog-shots.mjs --themes azorius,obsidian --typesets codex --viewports phone
 //   node scripts/catalog-shots.mjs --matrix full   # every theme x every type set
 //
+// Sections marked data-catalog-axis="data" (the data-variant specimens) are
+// taken only in the default light theme (every type set) and the default dark
+// theme (default type set); see takesDataAxis.
+//
 // Determinism: animations, transitions and the caret are switched off, the
 // page reports ready only after web fonts settle, and the catalog carries no
 // network content, so an unchanged UI produces byte-identical files.
@@ -46,6 +50,7 @@ const THEMES = pick('--themes', ids(THEMES_TS));
 const TYPESETS = pick('--typesets', ids(TYPESETS_TS));
 const DEFAULT_THEME = constant(THEMES_TS, 'DEFAULT_THEME');
 const DEFAULT_TYPESET = constant(TYPESETS_TS, 'DEFAULT_TYPESET');
+const DEFAULT_DARK_THEME = constant(THEMES_TS, 'DEFAULT_DARK_THEME');
 
 // Which (theme, type set) pairs to shoot. The default, `--matrix axes`, is
 // every theme in the default type set plus every type set in the default
@@ -60,6 +65,14 @@ const PAIRS =
         ...THEMES.map((theme) => [theme, DEFAULT_TYPESET]),
         ...TYPESETS.filter((t) => t !== DEFAULT_TYPESET).map((t) => [DEFAULT_THEME, t]),
       ];
+
+// Data-variant specimens (`data-catalog-axis="data"`, board E1165) render rows
+// and tiles across hostile data. Data breaks a layout through metrics, so they
+// are taken in every type set but only in the default light and dark themes:
+// with the axes matrix that is 8 of the 17 pairs, and no extra page load.
+const DATA_THEMES = new Set([DEFAULT_THEME, DEFAULT_DARK_THEME]);
+const takesDataAxis = (theme, typeset) =>
+  DATA_THEMES.has(theme) && (theme === DEFAULT_THEME || typeset === DEFAULT_TYPESET);
 
 const FREEZE = `*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}`;
 
@@ -113,7 +126,11 @@ async function main() {
           for (const img of imgs) img.loading = 'eager';
           await Promise.all(imgs.map((img) => img.decode().catch(() => {})));
         });
-        const sections = await page.$$('[data-catalog-section]');
+        const sections = await page.$$(
+          takesDataAxis(theme, typeset)
+            ? '[data-catalog-section]'
+            : '[data-catalog-section]:not([data-catalog-axis="data"])'
+        );
         if (sections.length === 0) problems.push(`${tierName} ${theme}/${typeset}: no sections`);
         for (const el of sections) {
           const id = await el.evaluate((n) => n.getAttribute('data-catalog-section'));

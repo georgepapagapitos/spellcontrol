@@ -81,7 +81,8 @@ describe('DeckEditorHero: value without proxies', () => {
     const items = [...container.querySelectorAll('.binder-hero-meta .sep-list-item')];
     const facts = items.map((li) =>
       [...li.childNodes]
-        .filter((n) => !(n instanceof HTMLElement && n.classList.contains('sep-list-dot')))
+        // The dot hangs from its own anchor span ahead of the fact.
+        .filter((n) => !(n instanceof HTMLElement && n.classList.contains('sep-list-anchor')))
         .map((n) => n.textContent)
         .join('')
     );

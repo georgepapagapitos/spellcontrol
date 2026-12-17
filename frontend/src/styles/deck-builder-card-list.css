@@ -1851,6 +1851,13 @@
   color: var(--text-muted);
 }
 
+/* One word or a price ("$12.34"): never broken inside (E1165). */
+.card-search-avail,
+.card-search-claimed,
+.card-search-unowned {
+  white-space: nowrap;
+}
+
 @media (max-width: 1100px) {
   /* Tablet: the sections stack (moved here from deck-builder-responsive.css so the
    override still follows the base `.deck-card-columns` rule above now that this

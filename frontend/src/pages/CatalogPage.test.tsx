@@ -22,6 +22,10 @@ const SECTIONS = [
   'states',
   'text',
   'cards',
+  'data-rows',
+  'data-tiles',
+  'data-facts',
+  'data-people',
 ];
 
 function mount(search = '') {

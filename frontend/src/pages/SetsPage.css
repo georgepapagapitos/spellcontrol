@@ -296,6 +296,7 @@
   font-weight: 700;
   font-size: var(--text-sm);
   color: var(--text-secondary);
+  white-space: nowrap;
 }
 
 .sets-row-pct.is-complete,

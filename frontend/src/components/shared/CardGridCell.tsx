@@ -11,6 +11,7 @@ import { FoilShimmer } from './FoilShimmer';
 import { printedName } from '@spellcontrol/binder-routing';
 import { CardName } from '@/components/shared/CardName';
 import { ArtBadge } from './ArtBadge';
+import './CardGridCell.css';
 
 /**
  * Grid captions — the detail lines under a grid tile, per-line toggleable from
@@ -291,10 +292,16 @@ export function CardGridCell({
         )}
         {!artReady && (
           <div
-            className={`collection-grid-placeholder${art ? ' is-pending' : ''}`}
+            className={`collection-grid-placeholder collection-grid-placeholder--clamped${
+              corner || badges ? ' has-foot' : ''
+            }${art ? ' is-pending' : ''}`}
             aria-hidden={art ? true : undefined}
           >
-            <CardName card={card} />
+            {/* Clamped to the lines that fit; the tile's accessible name
+                carries the whole name. */}
+            <span className="collection-grid-placeholder-name">
+              <CardName card={card} />
+            </span>
           </div>
         )}
         {art && (

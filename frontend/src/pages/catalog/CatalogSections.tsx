@@ -7,7 +7,7 @@
  * NO NETWORK: every card here carries its own art (an inline SVG data URI),
  * so `useCardThumb`'s name lookup never fires and the crops are stable.
  */
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Copy, Grid3x3, List, Plus, Search, Trash2 } from 'lucide-react';
 import { Button, IconButton, type ButtonVariant } from '@/components/shared/Button';
 import { Chip, type Tone } from '@/components/shared/Chip';
@@ -80,6 +80,7 @@ import { Tabs } from '@/components/overlays/Tabs';
 import { SelectMenu } from '@/components/overlays/SelectMenu';
 import { OverflowMenu } from '@/components/overlays/OverflowMenu';
 import type { EnrichedCard } from '@/types';
+import { Row, Specimen } from './Specimen';
 
 const noop = () => {};
 const TONES: Tone[] = ['neutral', 'accent', 'success', 'info', 'warn', 'err'];
@@ -112,26 +113,6 @@ function fixtureCard(overrides: Partial<EnrichedCard> = {}): EnrichedCard {
     imageNormal: art(140),
     ...overrides,
   };
-}
-
-function Specimen({ id, title, children }: { id: string; title: string; children: ReactNode }) {
-  return (
-    <section className="catalog-section" data-catalog-section={id} aria-labelledby={`cat-${id}`}>
-      <h2 id={`cat-${id}`} className="catalog-section-title">
-        {title}
-      </h2>
-      <div className="catalog-specimen">{children}</div>
-    </section>
-  );
-}
-
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="catalog-row">
-      <span className="catalog-row-label">{label}</span>
-      <div className="catalog-row-body">{children}</div>
-    </div>
-  );
 }
 
 function ButtonSpecimen() {
@@ -716,7 +697,8 @@ function TextSpecimen() {
         </SeparatedList>
       </p>
       <p>
-        What was Bracket 4 reads as <KeepTogether>Bracket 5 · Unlimited</KeepTogether>.
+        What was Bracket 4 reads as <KeepTogether>{'Bracket 5\u00A0·\u00A0Unlimited'}</KeepTogether>
+        .
       </p>
     </Specimen>
   );
@@ -734,7 +716,7 @@ function CardSpecimen() {
   return (
     <Specimen id="cards" title="CardRow, CardGridCell, SwipeRow">
       <>
-        <div className="catalog-card-rows">
+        <div className="collection-list catalog-card-rows">
           <CardRow card={fixtureCard()} {...base} />
           <CardRow card={fixtureCard({ condition: 'lp', proxy: true })} {...base} qty={1} />
           <CardRow
