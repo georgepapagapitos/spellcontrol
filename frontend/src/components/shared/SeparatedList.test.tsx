@@ -168,9 +168,29 @@ describe('SeparatedList.css', () => {
     const list = rule('.sep-list');
     expect(list).toMatch(/margin-inline-start:\s*calc\(-1 \* var\(--sep-list-dot\)\)/);
     expect(list).toMatch(/clip-path:\s*inset\([^;]*var\(--sep-list-dot\)/);
-    expect(rule('.sep-list-item:first-child')).toMatch(
-      /padding-inline-start:\s*var\(--sep-list-dot\)/
-    );
+    expect(rule('.sep-list-item')).toMatch(/padding-inline-start:\s*var\(--sep-list-dot\)/);
     expect(rule('.sep-list-dot')).toMatch(/width:\s*var\(--sep-list-dot\)/);
+  });
+
+  // A fact wider than the line (a binder name with no space, "Bracket 5 ·
+  // Unlimited" in a monospace host at 200%; board E1165). With the dot in the
+  // flow, the fact's wrapped lines started in the clipped strip and lost
+  // their first letter ("nlimited"), and a first word too long for the rest
+  // of the dot's line moved down and left the dot alone on a blank line.
+  // Every fact keeps the inset, and the dot hangs in it out of the flow.
+  it('a fact wider than the line keeps every letter and no dot sits on a line alone', () => {
+    const item = rule('.sep-list-item');
+    expect(item).toMatch(/position:\s*relative/);
+    expect(item).toMatch(/box-sizing:\s*border-box/);
+    const dot = rule('.sep-list-dot');
+    expect(dot).toMatch(/position:\s*absolute/);
+    expect(dot).toMatch(/inset-inline-start:\s*0/);
+    expect(dot).toMatch(/inset-block-start:\s*0/);
+    // No rule takes the inset off one fact and not the rest (the old
+    // first-child-only inset is what left wrapped lines in the strip).
+    expect(rule('.sep-list-item:first-child')).toBe('');
+    // The single-line form has no strip: its facts and dots are in the flow.
+    expect(rule('.sep-list.is-truncate > .sep-list-item')).toMatch(/padding-inline-start:\s*0/);
+    expect(rule('.sep-list.is-truncate .sep-list-dot')).toMatch(/position:\s*static/);
   });
 });

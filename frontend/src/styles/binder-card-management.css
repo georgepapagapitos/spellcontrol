@@ -1474,7 +1474,8 @@
   align-items: center;
   gap: var(--space-2);
   flex: 1;
-  min-width: 0;
+  /* A floor: a long mana cost (an MDFC's two faces) took the name to 0px. */
+  min-width: min(9rem, 45%);
   padding: 0;
   border: 0;
   background: transparent;
@@ -1519,8 +1520,11 @@
   border-radius: var(--radius);
 }
 
+/* Gives way first, to the name's floor and the meta, clipped at the cell (E1165). */
 .inline-card-search-mana {
-  flex-shrink: 0;
+  flex-shrink: 10;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .inline-card-search-meta {

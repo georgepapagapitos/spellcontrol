@@ -1,9 +1,16 @@
 /* Layout for the /dev/catalog specimen sheet only. Every primitive keeps its
    own look; nothing here restyles one (that would defeat the catalog). */
 .catalog-page {
+  /* The app root is a flex column and the auto margins size this page to
+     fit its content, so it grew to its widest specimen's min-content (a
+     31-letter card name): a 360px phone photographed a 1024px page (board
+     E1165). A definite width keeps the page at the viewport. */
+  box-sizing: border-box;
+  width: 100%;
   max-width: 64rem;
   margin: 0 auto;
-  padding: var(--space-4) var(--space-4) var(--space-8);
+  /* The app's own gutter, so a specimen is as wide as on the real page. */
+  padding: var(--space-4) var(--gutter) var(--space-8);
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
@@ -70,7 +77,8 @@
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
-  flex: 1 1 14rem;
+  /* Capped at the row, so a 200% text basis never widens the page. */
+  flex: 1 1 min(14rem, 100%);
 }
 
 .catalog-muted {
@@ -178,4 +186,39 @@
 
 .catalog-grid-cell--3x {
   width: 12rem;
+}
+
+/* Data-variant specimens (catalog/DataVariantSections.tsx). */
+.catalog-search-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.catalog-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.catalog-facts-host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  flex: 1 1 min(18rem, 100%);
+  min-width: 0;
+}
+
+/* Narrow on purpose: the longest list has to wrap at every width. */
+.catalog-facts-line {
+  display: block;
+  max-width: 11rem;
+  font-size: var(--text-sm);
+}
+
+/* A data specimen gets the app's content width, not the page's padding plus
+   a section's: the extra inset made every row narrower than on the real
+   screen, so a phone crop would flag a squeeze the app never has. */
+.catalog-section[data-catalog-axis='data'] {
+  padding-inline: 0;
 }

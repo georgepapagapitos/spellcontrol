@@ -23,7 +23,7 @@ import { Children, Fragment, isValidElement, type ReactNode } from 'react';
  *
  * Children are the facts. `null`, `false` and empty strings are dropped and
  * fragments are flattened, so a caller writes `{cond && <a …/>}` without
- * counting separators.
+ * counting separators. With no fact left (and no `lead`) it renders nothing.
  *
  * `lead` sits in front of the first fact with no dot (the deck hero's color
  * pips), so it travels with that fact rather than taking a line of its own.
@@ -56,6 +56,10 @@ export function SeparatedList({
   const items = flatten(children);
   // The lead still shows when there is no fact to lead.
   if (items.length === 0 && lead) items.push({ key: 'lead', node: null });
+  // No facts and no lead: nothing at all. An empty list is a `role="list"`
+  // with no items to assistive tech, and a block that a gapped host still
+  // spaces as a line (board E1165).
+  if (items.length === 0) return null;
   const classes = ['sep-list', truncate && 'is-truncate', className].filter(Boolean).join(' ');
   return (
     <span className={classes} role={plain ? undefined : 'list'}>

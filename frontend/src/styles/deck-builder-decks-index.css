@@ -444,6 +444,7 @@
 
 .decks-index-card-pips {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-0-5);
   vertical-align: -0.1em;

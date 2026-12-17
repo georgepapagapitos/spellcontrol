@@ -21,6 +21,12 @@
  * FilterTrigger, DeckExportDialog), animated moments (SealBurst, SealMoment,
  * FoilShimmer inside a foil card only), and pieces whose data is a network or
  * a library we do not want in a screenshot (ShareQrCode, CardTable, InlineRename).
+ *
+ * After the primitives come the data-variant specimens (`catalog/
+ * DataVariantSections.tsx`, board E1165): the rows and tiles that render
+ * card and user data, each across the hostile data in
+ * `catalog/data-variants.ts` (quantity 1,234, the longest names, no price,
+ * foil and etched, no art).
  */
 import { useEffect, useState } from 'react';
 import { SelectMenu } from '@/components/overlays/SelectMenu';
@@ -30,6 +36,7 @@ import { useDocumentTitle } from '@/lib/util/use-document-title';
 import { useThemeStore } from '@/store/theme';
 import { useTypeSetStore } from '@/store/typeset';
 import { CatalogSections } from './catalog/CatalogSections';
+import { DataVariantSections } from './catalog/DataVariantSections';
 import './CatalogPage.css';
 
 export function CatalogPage() {
@@ -80,6 +87,7 @@ export function CatalogPage() {
         </div>
       </header>
       <CatalogSections />
+      <DataVariantSections />
     </main>
   );
 }

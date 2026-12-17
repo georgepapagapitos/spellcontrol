@@ -155,6 +155,50 @@ Mechanics:
 - **The menu's tap target** is the 44px ghost on `.card-edit-btn`, centered on
   the row, so no extra height is spent on it.
 
+## Rows and tiles survive their data (E1165, 2026-12)
+
+A row, tile or meta line is designed on one typical card: one copy, a short
+name, a two-digit price, nonfoil, English, with art. Real collections are not
+that card. Every row and tile that shows card or user data must survive the
+whole data set in `src/pages/catalog/data-variants.ts`, in every type set
+(Plain and the monospace hosts included) and at 200% text:
+
+- **Quantity** 1, 2, 99 and 1,234; **price** missing, $0.00, $0.01, four and
+  five digits, a manual price, and the euro; **move** down, up three digits,
+  and with no earlier price.
+- **Names**: the longest real card name (spaces), the longest single word
+  (Asmoranomardicadaistinaculdacar), a split card, a DFC with both faces, a
+  flavor-named printing; usernames, deck and binder names at the length the
+  app accepts with no space to break on.
+- **Printing**: foil and etched; 0, 1 and 5 colors; a ten-symbol cost, a
+  hybrid cost and an MDFC's two faces; set codes of 3 and 5 characters;
+  collector numbers like 167, 167a and MKM-167; condition and language present
+  and absent; no art.
+- **Facts**: every `SeparatedList` with 0, 1, 2 and its most facts. No facts
+  renders nothing (no empty list); a fact wider than the line wraps inside
+  itself and keeps every letter.
+
+What surviving means: the name keeps a floor and the fixed-size pieces beside
+it give way first (a mana cost shrinks and clips at its cell; a short label
+never wraps inside a one-line strip); nothing runs past the row or the screen;
+no word breaks unless it is wider than its line; no value prints as
+"undefined" or "NaN"; every control keeps a name.
+
+Mechanics:
+
+- **The catalog renders it.** `/dev/catalog` ends with the data-variant
+  specimens (`pages/catalog/DataVariantSections.tsx`), each row in its real
+  host (a card row inside `.collection-list`, since its phone layout is a rule
+  on that host). The Visual catalog job photographs them in every type set,
+  in the default light and dark themes.
+- **Guards.** `src/test/row-data-variants.test.tsx` renders every covered row
+  across the variants; `src/test/row-registry.test.ts` fails on a new
+  `…Row`/`…Tile`/`…Cell`/`…Item` component that is neither covered nor excused
+  in `src/test/row-components.ts`; `styles/row-name-floor.test.ts` keeps the
+  name floors and one-line labels.
+- **Review it the same way.** A change to a row names the data states it
+  touches and looks at the non-default ones (ui-audit skill, data axis).
+
 ## Collection search hands off to Add cards (T153 decision C, 2026-09-27)
 
 Collection search is about **your collection**, never a second live search.

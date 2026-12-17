@@ -3259,6 +3259,7 @@ must follow goes in the core.
 - **[Cards, collection & binders](style-guide/cards-collection.md)**: Card rows and tables, the collection hub, binders, import review and card-level terminology.
   - [Sticky chrome stacks (collection hub)](style-guide/cards-collection.md#sticky-chrome-stacks-collection-hub)
   - [The card table — one row, one column vocabulary, four surfaces](style-guide/cards-collection.md#the-card-table--one-row-one-column-vocabulary-four-surfaces)
+  - [Rows and tiles survive their data (E1165, 2026-12)](style-guide/cards-collection.md#rows-and-tiles-survive-their-data-e1165-2026-12)
   - [Collection search hands off to Add cards (T153 decision C, 2026-09-27)](style-guide/cards-collection.md#collection-search-hands-off-to-add-cards-t153-decision-c-2026-09-27)
   - [Card-name chips](style-guide/cards-collection.md#card-name-chips)
   - [Printed names: sort and label by what the card says (2026-09-24)](style-guide/cards-collection.md#printed-names-sort-and-label-by-what-the-card-says-2026-09-24)

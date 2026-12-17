@@ -940,6 +940,8 @@
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   color: var(--text-muted);
+  /* "#MKM-167" (The List) broke at its hyphen (E1165). */
+  white-space: nowrap;
 }
 
 /* Per-copy condition/language chips — detail-when-present, like
@@ -956,6 +958,9 @@
 .card-list-language {
   font-size: var(--text-xs);
   color: var(--text-muted);
+  /* "Chinese (Simplified)" wrapped inside the phone row's one-line meta and
+     was clipped to "Chi" over "(Sir" (E1165). One line; the meta clips its end. */
+  white-space: nowrap;
 }
 
 /* Primary card-type glyph in a collection list/compact row's meta line
@@ -2264,6 +2269,21 @@ i.ss.set-symbol--mythic {
   .list-target-price-clear:hover {
     color: var(--text-primary);
   }
+}
+
+/* The name keeps a floor and the mana cost gives way, first and clipped at
+   its cell. A long cost (Progenitus's ten symbols, an MDFC's two faces) took
+   the name to nothing on a compact phone row and to "Esika.." on a tablet
+   at 200% text (E1165). The phone list row is a grid with its own tracks
+   (below), where `main` is display: contents and this floor does nothing. */
+.collection-list-row > .collection-list-main {
+  min-width: min(7rem, 40%);
+}
+
+.collection-list-row > .mana-cost-row {
+  flex-shrink: 10;
+  min-width: 0;
+  overflow: hidden;
 }
 
 /* Compact density: text-only rows, no thumbnail, name + meta on a single
