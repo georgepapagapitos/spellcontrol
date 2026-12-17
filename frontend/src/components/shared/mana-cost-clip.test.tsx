@@ -79,6 +79,29 @@ describe('the clipped-cost cue', () => {
     expect(cueOffset(el)).toBe(58);
   });
 
+  // The cue is placed with inset-inline-start, so in a right-to-left cell
+  // its offset runs from the cell's right edge (PR #3358 review).
+  it('in a right-to-left cell the offset runs from the right edge', () => {
+    const el = cell('{W}{W}{U}{U}{B}{B}{R}{R}{G}{G}', 4);
+    // happy-dom computes no `direction`; the browser reads it from the page.
+    const real = window.getComputedStyle.bind(window);
+    const spy = vi
+      .spyOn(window, 'getComputedStyle')
+      .mockImplementation((e, p) =>
+        e === el ? ({ ...real(e, p), direction: 'rtl' } as CSSStyleDeclaration) : real(e, p)
+      );
+    // Mirror the symbols: the first sits at the cell's right edge (160).
+    el.querySelectorAll('.ms, .mana-cost-sep').forEach((leaf, i) => {
+      const line = Math.floor(i / 4);
+      stub(leaf, { left: 160 - 13 - (i % 4) * 15, top: line * 26, width: 13, height: 13 });
+    });
+    updateCostClip([el]);
+    expect(el.classList.contains('is-clipped')).toBe(true);
+    // The fourth symbol's left edge is 58px in from the right.
+    expect(el.style.getPropertyValue('--cost-cue-x')).toBe('58px');
+    spy.mockRestore();
+  });
+
   it("a two-faced cost whose second face wrapped away is marked (Fire // Ice as '1R')", () => {
     const el = cell('{1}{R} // {1}{U}', 2);
     updateCostClip([el]);

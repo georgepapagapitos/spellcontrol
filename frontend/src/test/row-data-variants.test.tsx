@@ -478,3 +478,31 @@ describe('SeparatedList across fact counts', () => {
     });
   }
 });
+
+// A row's language label is at least three letters and the ellipsis wide,
+// or absent (PR #3358 review): the CSS half is in styles/row-reflow.test.ts
+// and only holds when the name sits in the label's text element. The full
+// name stays in the title and in the DOM, so it is never lost to a reader.
+describe('the language label over the card variants', () => {
+  for (const v of CARD_VARIANTS) {
+    it(v.id, () => {
+      const { container } = render(
+        <MemoryRouter>
+          <div className="collection-list">
+            <CardRow card={v.card} qty={v.qty} menu={null} onActivate={noop} />
+          </div>
+        </MemoryRouter>
+      );
+      const label = container.querySelector('.collection-list-meta > .card-list-language');
+      if (!v.card.language || v.card.language === 'en') {
+        expect(label).toBeNull();
+        return;
+      }
+      expect(label).not.toBeNull();
+      const text = label?.querySelector(':scope > .card-list-language-text');
+      expect(text?.textContent).toBeTruthy();
+      expect(label?.textContent).toBe(text?.textContent);
+      expect(label?.getAttribute('title')).toBe(text?.textContent);
+    });
+  }
+});

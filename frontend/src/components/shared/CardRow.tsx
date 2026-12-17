@@ -382,7 +382,7 @@ export function CardRow({
           )}
           {card.language && card.language !== 'en' && (
             <span className="card-list-language" title={languageName(card.language)}>
-              {languageName(card.language)}
+              <span className="card-list-language-text">{languageName(card.language)}</span>
             </span>
           )}
         </div>

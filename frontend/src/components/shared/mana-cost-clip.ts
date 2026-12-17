@@ -38,19 +38,23 @@ export function costIsClipped(cell: Element): boolean {
 
 /**
  * Where the cue goes: the end of the last symbol still on the first line,
- * measured from the cell's own left edge.
+ * measured from the cell's inline-start edge (its left, or its right in a
+ * right-to-left cell), as the cue's `inset-inline-start` reads it.
  */
 export function cueOffset(cell: Element): number {
   const all = leaves(cell);
-  const box = cell.getBoundingClientRect();
   if (all.length === 0) return 0;
+  const box = cell.getBoundingClientRect();
+  const rtl = getComputedStyle(cell).direction === 'rtl';
   const line = all[0].getBoundingClientRect().bottom;
-  let end = box.left;
+  let end = 0;
   for (const leaf of all) {
     const r = leaf.getBoundingClientRect();
-    if (r.top < line && r.right <= box.right + 0.5) end = Math.max(end, r.right);
+    if (r.top >= line) continue;
+    const reach = rtl ? box.right - r.left : r.right - box.left;
+    if (reach <= box.width + 0.5) end = Math.max(end, reach);
   }
-  return end - box.left;
+  return end;
 }
 
 /** Measure a batch of cells and set or clear their cue. */

@@ -24,8 +24,6 @@ const LEVEL_LABEL: Record<HordeLevel, string> = {
   brutal: 'Brutal',
 };
 
-/** Exported so the online lobby's read-only view (a joiner never sees this
- *  form) can render the exact same numbers line from `game.horde.settings`. */
 /** A level's settings, one fact each: "20 shared life", "100-card horde"… */
 export function levelFacts(s: HordeSettings): string[] {
   const bosses =
@@ -41,7 +39,9 @@ export function levelFacts(s: HordeSettings): string[] {
 }
 
 /** The facts on one line that wraps between them, never at a dot. `plain`
- *  inside a label, where the facts are part of the option's name. */
+ *  inside a label, where the facts are part of the option's name. Exported
+ *  so the online lobby's read-only view (a joiner never sees this form)
+ *  renders the same line from `game.horde.settings`. */
 export function LevelSummary({ settings, plain }: { settings: HordeSettings; plain?: boolean }) {
   return (
     <SeparatedList plain={plain}>

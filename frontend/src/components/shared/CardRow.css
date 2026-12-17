@@ -105,6 +105,37 @@
   text-overflow: ellipsis;
 }
 
+/* In a row's meta line the label is at least three letters and the
+   ellipsis wide, or it is not there at all. A narrow meta cut "Japanese" to
+   "Ja…" on main and to "J.." beside a clipped mana cost (PR #3358 review).
+   The label is a one-line box whose text wraps away whole: an empty first
+   item holds line 1, the text's flex basis is its floor, so a text that
+   can't have its floor moves to a second line that the row gap pushes past
+   the label's bottom edge. Above the floor the text grows to its full width
+   and ends in an ellipsis when it has less. The label's max-content width is
+   still the full name, so a meta with room shows it all, as before. The
+   text stays in the DOM, and the title has the full name.
+   Guard: styles/row-reflow.test.ts. */
+.collection-list-meta > .card-list-language {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 1lh;
+  height: 1lh;
+  min-width: 0;
+}
+
+.collection-list-meta > .card-list-language::before {
+  content: '';
+}
+
+.card-list-language-text {
+  flex: 1 1 calc(3ch + 1em);
+  min-width: calc(3ch + 1em);
+  max-width: max-content;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* The quantity and price group has no box of its own (the rules above
    place its children), except on a row too narrow for it, below. */
 .collection-list-figures {

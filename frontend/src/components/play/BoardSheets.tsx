@@ -162,10 +162,18 @@ function rulesLine(game: GameState): ReactNode {
   ]);
 }
 
-/** A sheet's meta facts, joined so a dot never ends a wrapped line. */
+/** A sheet's meta facts, joined so a dot never ends a wrapped line. With
+ *  no facts there is no meta: the sheet renders no empty line and nothing
+ *  for `aria-describedby` to point at. */
 function metaFacts(parts: (string | null)[]): ReactNode {
+  const facts = parts.filter((part): part is string => !!part);
+  if (facts.length === 0) return null;
   return (
-    <SeparatedList>{parts.map((part) => part && <span key={part}>{part}</span>)}</SeparatedList>
+    <SeparatedList>
+      {facts.map((part) => (
+        <span key={part}>{part}</span>
+      ))}
+    </SeparatedList>
   );
 }
 

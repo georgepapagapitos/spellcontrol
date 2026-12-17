@@ -116,6 +116,39 @@ describe('a collection row too narrow for its figures', () => {
     // Never shrinks to nothing: a letter and the ellipsis stay.
     expect(decl(lang, 'min-width')).toBe('min(1.6em, 100%)');
   });
+
+  // A narrow meta cut "Japanese" to "Ja…" on main and to "J.." beside a
+  // clipped mana cost (PR #3358 review). In a row's meta the label is at
+  // least its floor wide, three letters and the ellipsis, or it is gone:
+  // the text's flex basis is the floor, so a text that can't have it wraps
+  // to a second line, which the row gap pushes past the one-line label.
+  // Checked in a real browser over the catalog's data variants at 320 to
+  // 1440, 100% and 200%, codex and plain: every label shown is at least its
+  // floor wide.
+  it('a language in the meta is at least three letters and the ellipsis wide, or absent', () => {
+    const slot = ruleIn(ROW, '', '.collection-list-meta > .card-list-language');
+    expect(decl(slot, 'display')).toBe('flex');
+    expect(decl(slot, 'flex-wrap')).toBe('wrap');
+    expect(decl(slot, 'height')).toBe('1lh');
+    expect(decl(slot, 'row-gap')).toBe('1lh');
+    // The slot may shrink to nothing: the text, not the slot, has the floor.
+    expect(decl(slot, 'min-width')).toBe('0');
+    // An empty first item holds line 1, so the text can leave it.
+    const before = ruleIn(ROW, '', '.collection-list-meta > .card-list-language::before');
+    expect(decl(before, 'content')).toBe("''");
+    const text = ruleIn(ROW, '', '.card-list-language-text');
+    const floor = decl(text, 'min-width');
+    expect(floor).toMatch(/3ch/);
+    expect(floor).toMatch(/1em/);
+    // Line breaking reads the flex basis: it must be the floor, not the
+    // name's full width, or a name that would fit cut wraps away instead.
+    expect(decl(text, 'flex')).toBe(`1 1 ${floor}`);
+    expect(decl(text, 'max-width')).toBe('max-content');
+    expect(decl(text, 'overflow')).toBe('hidden');
+    expect(decl(text, 'text-overflow')).toBe('ellipsis');
+    // Wins over the 1.6em floor above, which still serves the table's cell.
+    expect(decl(ruleIn(ROW, '', '.card-list-language'), 'white-space')).toBe('nowrap');
+  });
 });
 
 // A cost cut at its cell sliced a symbol at the edge (PR #3357 review). The
