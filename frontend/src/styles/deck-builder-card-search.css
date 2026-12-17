@@ -64,7 +64,27 @@
 }
 
 .deck-add-sheet .deck-editor-zone-select {
-  padding: var(--space-1) calc(var(--touch-target) + var(--space-3)) 0 var(--space-3);
+  padding: var(--space-1) calc(var(--deck-add-x) + var(--space-4)) 0 var(--space-3);
+}
+
+/* At 200% text "Add to Mainboard" is wider than the row beside the X, and
+   ran under it. The pill keeps to the row and puts the board on a second
+   line instead; a board name is never cut. */
+.deck-add-sheet .deck-editor-zone-select .toolbar-popover {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.deck-add-sheet .deck-editor-zone-select .toolbar-pill {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  max-width: 100%;
+  height: auto;
+  min-height: var(--control-h);
+  white-space: normal;
+  /* Half the touch floor: a full pill on one line, a rounded box on two
+     rather than an oval. */
+  border-radius: 1.375rem;
 }
 
 .deck-add-sheet .card-search-panel {

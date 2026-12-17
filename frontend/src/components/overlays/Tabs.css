@@ -189,7 +189,9 @@
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none; /* Firefox */
-  scroll-padding-inline: var(--space-1);
+  /* A keyboard-focused or selected tab stops clear of the edge fade
+     (lib/util/strip-focus.ts and the keep-in-view effect in Tabs.tsx). */
+  scroll-padding-inline: var(--space-6);
   /* A scroller's min-height is 0 in a column flexbox; without this a strip
      in a short column was squeezed to 18px. */
   flex-shrink: 0;

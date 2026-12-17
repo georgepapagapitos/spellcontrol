@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { StrictMode } from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ScryfallCard } from '@/deck-builder/types';
 import type { ScannedEntry } from '@/lib/scanner/use-scan-queue';
@@ -256,6 +257,20 @@ describe('AddCardsSheet', () => {
 
   it('opened on the list tab, starts with focus on that tab', async () => {
     render(<AddCardsSheet onClose={() => {}} initialTab="upload" />);
+    const tab = screen.getByRole('tab', { name: /Add from list/ });
+    await waitFor(() => expect(document.activeElement).toBe(tab));
+  });
+
+  // React runs a dev mount twice: the rehearsal's cleanup hands focus back
+  // to the opener and the dialog focuses its first control again, so a
+  // one-shot focus taken on the rehearsal was lost (the Scan button's
+  // no-camera way out landed on the settings gear in the browser).
+  it('opened on the list tab under StrictMode, still ends on that tab', async () => {
+    render(
+      <StrictMode>
+        <AddCardsSheet onClose={() => {}} initialTab="upload" />
+      </StrictMode>
+    );
     const tab = screen.getByRole('tab', { name: /Add from list/ });
     await waitFor(() => expect(document.activeElement).toBe(tab));
   });

@@ -166,7 +166,7 @@ describe('one failed-load strip', () => {
     },
     'components/trade/TradeReview.tsx': { count: 1, why: 'action: sending a trade' },
     'pages/BracketCheckerPage.tsx': { count: 1, why: 'action: a form submit' },
-    'components/scanner/CardScanner.tsx': { count: 1, why: 'device: starting the camera' },
+    'components/scanner/ScannerError.tsx': { count: 1, why: 'device: starting the camera' },
     'pages/ProxySheetPage.tsx': { count: 1, why: 'one image tile, inside the tile' },
     'components/search/CardSearchResults.tsx': {
       count: 1,

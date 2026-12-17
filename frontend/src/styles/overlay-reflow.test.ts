@@ -118,6 +118,9 @@ describe('fitted tabs (P2-7)', () => {
     expect(all(rules, '.sc-tabs--fitted', 'overflow-x')).toContain('auto');
     // A scroller's min-height is 0 in a column flexbox: 18px of strip at 320.
     expect(all(rules, '.sc-tabs--fitted', 'flex-shrink')).toContain('0');
+    // Its fade is the shared `.sc-tabs[data-overflow]` one, so a focused or
+    // selected tab stops clear of it (lib/util/strip-focus.ts).
+    expect(all(rules, '.sc-tabs--fitted', 'scroll-padding-inline')).toContain('var(--space-6)');
     expect(all(rules, '.sc-tabs--fitted', 'flex-wrap').filter(Boolean)).toEqual([]);
     expect(all(rules, '.sc-tabs--fitted .sc-tab', 'min-width')).toEqual(['max-content']);
     expect(all(rules, '.sc-tabs--fitted .sc-tab-label', 'white-space').filter(Boolean)).toEqual([]);
@@ -290,5 +293,21 @@ describe('review of #3356: the leftovers', () => {
     expect(
       all(rules, '.card-picker-sheet.deck-add-sheet', 'scroll-padding-top', short).filter(Boolean)
     ).toHaveLength(1);
+  });
+
+  it('keeps the Add to pill clear of the X at 200% text', () => {
+    const rules = sheet('deck-builder-card-search.css');
+    // "Add to Mainboard" ran 64px under the X at 320: the row reserves the
+    // X's own size, and the pill wraps the board onto a second line.
+    expect(all(rules, '.deck-add-sheet .deck-editor-zone-select', 'padding')[0]).toContain(
+      'var(--deck-add-x)'
+    );
+    const pill = '.deck-add-sheet .deck-editor-zone-select .toolbar-pill';
+    expect(all(rules, pill, 'flex-wrap')).toContain('wrap');
+    expect(all(rules, pill, 'max-width')).toContain('100%');
+    expect(all(rules, pill, 'height')).toContain('auto');
+    expect(
+      all(rules, '.deck-add-sheet .deck-editor-zone-select .toolbar-popover', 'min-width')
+    ).toContain('0');
   });
 });

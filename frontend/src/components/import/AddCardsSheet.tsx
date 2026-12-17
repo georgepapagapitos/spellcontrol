@@ -90,11 +90,17 @@ export function AddCardsSheet({ onClose, initialTab = 'search', initialQuery }: 
   // hands focus back to Start scanning, which sits in the panel now hidden, so
   // focus fell to the page; once the scanner is gone it goes to the tab. A
   // sheet opened on that tab (the Scan button's no-camera way out) starts there.
+  // One frame later, after the dialog's own focus-on-open and anything a
+  // closing overlay hands back; a frame cancelled by an unmount (StrictMode's
+  // rehearsal in dev) is asked for again on the real mount.
   const toListTab = useRef(safeInitial === 'upload');
   useEffect(() => {
     if (!toListTab.current || scannerOpen) return;
-    toListTab.current = false;
-    document.getElementById('sc-tab-upload')?.focus({ preventScroll: true });
+    const frame = requestAnimationFrame(() => {
+      toListTab.current = false;
+      document.getElementById('sc-tab-upload')?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
   }, [scannerOpen]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);

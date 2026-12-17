@@ -175,11 +175,16 @@ export function Tabs<T extends string>({
     if (!list || !btn) return;
     const listBox = list.getBoundingClientRect();
     const btnBox = btn.getBoundingClientRect();
-    const pad = 16;
-    const pastRight = btnBox.right - listBox.right;
-    const pastLeft = listBox.left - btnBox.left;
-    if (pastRight > 0) list.scrollLeft += pastRight + pad;
-    else if (pastLeft > 0) list.scrollLeft -= pastLeft + pad;
+    // Clear of the edge fade: the strip's scroll padding is the fade's width,
+    // the same stop lib/util/strip-focus.ts uses for a focused tab, so the two
+    // never pull a tab to different places.
+    const cs = getComputedStyle(list);
+    const padStart = parseFloat(cs.scrollPaddingInlineStart) || 0;
+    const padEnd = parseFloat(cs.scrollPaddingInlineEnd) || 0;
+    const pastRight = btnBox.right - (listBox.right - padEnd);
+    const pastLeft = listBox.left + padStart - btnBox.left;
+    if (pastRight > 0.5) list.scrollLeft += pastRight;
+    else if (pastLeft > 0.5) list.scrollLeft -= pastLeft;
   }, [value, tabKey]);
 
   // A strip whose tabs are routes remounts on a change: take the focus the key

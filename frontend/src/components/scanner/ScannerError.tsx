@@ -8,7 +8,9 @@ import { Button } from '@/components/shared/Button';
  * a keyboard or screen reader user starts there rather than on the page behind.
  * With no camera at all, Retry cannot help, so the next step is the action
  * that does work, Add from list, where the caller offers it (overlay audit
- * P3-3, STYLE_GUIDE "An error offers Retry").
+ * P3-3, STYLE_GUIDE "Where a retry cannot work there is no Retry"). A camera
+ * that will not start is a device error, not a failed load, so this is not
+ * LoadError (STYLE_GUIDE "A failed LOAD is LoadError").
  */
 export function ScannerError({
   message,

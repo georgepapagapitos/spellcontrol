@@ -1702,7 +1702,9 @@ on a phone, a phone on its side), the sheet scrolls as a whole instead of the
 results list: the board picker, the source tabs and the filters scroll away,
 and the search field and the sheet's X stay pinned at the top on one band of
 the sheet's color. The sheet's scroll padding is that band's height, so a
-row focused into view lands below it.
+row focused into view lands below it. The board picker's "Add to" pill
+keeps clear of the X by the X's own size; at 200% text it puts the board on
+a second line rather than run under the X.
 
 A row in Add cards → Suggestions says what is wrong with the card in this deck
 in one segment on its trailing line, before "Fit & cut": `▾ Short on red in
