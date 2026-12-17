@@ -7,9 +7,9 @@
      E1165). A definite width keeps the page at the viewport. */
   box-sizing: border-box;
   width: 100%;
-  /* 64rem of content, as before the border box, so a desktop crop keeps its
-     width and the existing baselines stay comparable. */
-  max-width: calc(64rem + 2 * var(--gutter));
+  /* The same 62rem of content as before the app gutter (64rem less two
+     --space-4), so a desktop crop keeps main's width and stays comparable. */
+  max-width: calc(62rem + 2 * var(--gutter));
   margin: 0 auto;
   /* The app's own gutter, so a specimen is as wide as on the real page. */
   padding: var(--space-4) var(--gutter) var(--space-8);
