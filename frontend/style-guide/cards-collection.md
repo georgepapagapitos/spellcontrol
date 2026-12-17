@@ -188,16 +188,21 @@ no word breaks unless it is wider than its line; no value prints as
   or a percent is a `Figure` (`components/shared/SeparatedList.tsx`) or sits
   in an element whose own rule says `white-space: nowrap`. The row makes room
   for it instead: "$12,345./67" is never acceptable.
-- **A row too narrow for its figures reflows, it doesn't overflow.** The row
-  (or its list) is a named container and the threshold is in rem, so 100%
-  text is unchanged and 200% text reflows: a collection row moves quantity and
-  price to their own line, right-aligned, with the menu pinned at the trailing
-  edge; a compact row wraps cost and figures onto a second line; a Discover
-  list tile puts its art above and gives the name the width and two lines.
-  Never a viewport query for this: the same row sits in sheets and panels.
+- **A row too narrow for its figures reflows, it doesn't overflow.** Prefer
+  an intrinsic wrap: a row that wraps when its content doesn't fit needs no
+  threshold and catches a 7-digit price at 100% text too. The compact row
+  does this; only the name's floor and the figures decide the wrap, so a long
+  cost still clips on one line. Where the reflow rearranges a grid, the row
+  is a named container with a threshold in rem, so 100% text is unchanged and
+  200% text reflows: a collection list row moves quantity and price to their
+  own line, right-aligned, with the menu pinned at the trailing edge; a
+  Discover list tile puts its art above and gives the name the width and two
+  lines. Never a viewport query for this: the same row sits in sheets and
+  panels.
 - **Truncate with an ellipsis, never a clip.** A handle, a set name, a
-  no-art tile's card name: clamp to the lines that fit and end in "…"; the
-  full text stays in the accessible name. A set code is never cut.
+  language name, a no-art tile's card name: whole when it fits, else clamp to
+  the lines that fit and end in "…"; the full text stays in the title or the
+  accessible name. A set code is never cut.
 
 Mechanics:
 

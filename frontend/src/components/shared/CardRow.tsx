@@ -26,6 +26,11 @@ import { formatMoney } from '@/lib/collection/format-money';
 import { useCardThumb } from '@/lib/cards/card-thumbs';
 import { CARD_TABLE_COLUMNS, type CardTableCol } from './CardTable';
 import { CardName } from '@/components/shared/CardName';
+import './CardRow.css';
+
+const languageName = (code: string) =>
+  (LANGUAGE_OPTIONS.find((o) => o.value === code)?.label as string | undefined) ??
+  code.toUpperCase();
 
 /** 'damaged' abbreviates to DMG for the row chip; the rest are already short. */
 export function conditionShort(condition: Condition): string {
@@ -209,10 +214,7 @@ export function CardRow({
   );
 
   if (columns) {
-    const langLabel = card.language
-      ? ((LANGUAGE_OPTIONS.find((o) => o.value === card.language)?.label as string) ??
-        card.language.toUpperCase())
-      : undefined;
+    const langLabel = card.language ? languageName(card.language) : undefined;
     const money = (amount: number) =>
       pricePending ? (
         <span className="collection-list-price-pending" aria-label="Price updating" role="img">
@@ -378,9 +380,8 @@ export function CardRow({
             <ConditionChip condition={card.condition} />
           )}
           {card.language && card.language !== 'en' && (
-            <span className="card-list-language">
-              {LANGUAGE_OPTIONS.find((o) => o.value === card.language)?.label ??
-                card.language.toUpperCase()}
+            <span className="card-list-language" title={languageName(card.language)}>
+              {languageName(card.language)}
             </span>
           )}
         </div>

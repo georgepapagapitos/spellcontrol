@@ -34,32 +34,26 @@ function ruleIn(file: string, at: string, selector: string): string {
 }
 
 const COLLECTION = 'collection.css';
+// The row's own layout rules load with its chunk, off the boot path.
+const ROW = '../components/shared/CardRow.css';
+const TILE = '../components/shared/CardGridCell.css';
 const NARROW_ROW = '@container card-row (max-width: 15rem)';
-const NARROW_LIST = '@container card-list (max-width: 15rem)';
 
 describe('a collection row too narrow for its figures', () => {
-  it('the list row and the compact list are named containers', () => {
+  it('the list row is a named container, queried in rem so 100% text is spared', () => {
     expect(
-      decl(ruleIn(COLLECTION, '', '.collection-list-row:not(.collection-table-row)'), 'container')
+      decl(ruleIn(ROW, '', '.collection-list-row:not(.collection-table-row)'), 'container')
     ).toBe('card-row / inline-size');
-    expect(
-      decl(ruleIn(COLLECTION, '', '.collection-list.is-compact:not(.is-table)'), 'container')
-    ).toBe('card-list / inline-size');
-  });
-
-  it('the threshold is in rem, so it follows the text size and spares 100% text', () => {
-    const preludes = sheet(COLLECTION).flatMap((r) => r.at);
-    expect(preludes).toContain(NARROW_ROW);
-    expect(preludes).toContain(NARROW_LIST);
+    expect(sheet(ROW).flatMap((r) => r.at)).toContain(NARROW_ROW);
   });
 
   it('the figures have no box of their own until the row is narrow', () => {
-    expect(decl(ruleIn(COLLECTION, '', '.collection-list-figures'), 'display')).toBe('contents');
+    expect(decl(ruleIn(ROW, '', '.collection-list-figures'), 'display')).toBe('contents');
   });
 
   it('a list row moves its figures to a full-width line of their own that wraps', () => {
     const figures = ruleIn(
-      COLLECTION,
+      ROW,
       NARROW_ROW,
       '.collection-list:not(.is-compact) .collection-list-figures'
     );
@@ -70,29 +64,29 @@ describe('a collection row too narrow for its figures', () => {
     expect(decl(figures, 'grid-column')).toBe('1 / -1');
   });
 
-  it('a compact row wraps onto a second line and keeps its menu at the end', () => {
+  // A fixed 15rem query never fired at 100% text, so a 7-digit total ran
+  // into the compact row's padding on a 360px phone. The row wraps on its
+  // content instead (the #3353 pattern), at every text size.
+  it('a compact row wraps whenever its content does not fit, with no threshold', () => {
+    const row = ruleIn(ROW, '', '.collection-list.is-compact .collection-list-row');
+    expect(decl(row, 'flex-wrap')).toBe('wrap');
+    const right = ruleIn(ROW, '', '.collection-list.is-compact .collection-list-right');
+    expect(decl(right, 'flex-wrap')).toBe('wrap');
+    expect(decl(right, 'max-width')).toBe('100%');
     expect(
-      decl(
-        ruleIn(COLLECTION, NARROW_LIST, '.collection-list.is-compact .collection-list-row'),
-        'flex-wrap'
-      )
-    ).toBe('wrap');
-    expect(
-      decl(
-        ruleIn(COLLECTION, NARROW_LIST, '.collection-list.is-compact .collection-list-right'),
-        'max-width'
-      )
-    ).toBe('100%');
-    expect(
-      decl(
-        ruleIn(
-          COLLECTION,
-          NARROW_LIST,
-          '.collection-list.is-compact .collection-list-right > .overflow-menu'
-        ),
-        'order'
-      )
-    ).toBe('1');
+      sheet(ROW)
+        .flatMap((r) => r.at)
+        .filter((a) => a.includes('card-list'))
+    ).toEqual([]);
+    // Only the name's floor and the figures decide the wrap; a long cost
+    // still clips on one line, as it did before.
+    const cost = ruleIn(
+      ROW,
+      '',
+      '.collection-list.is-compact .collection-list-row > .mana-cost-row'
+    );
+    expect(decl(cost, 'flex')).toBe('1000 1 0');
+    expect(decl(cost, 'max-width')).toBe('max-content');
   });
 
   it('quantity and price never break inside themselves', () => {
@@ -104,25 +98,37 @@ describe('a collection row too narrow for its figures', () => {
     expect(decl(ruleIn(COLLECTION, '', '.card-list-set-code'), 'flex-shrink')).toBe('0');
     expect(
       decl(
-        ruleIn(COLLECTION, NARROW_ROW, '.collection-list:not(.is-compact) .collection-list-meta'),
+        ruleIn(ROW, NARROW_ROW, '.collection-list:not(.is-compact) .collection-list-meta'),
         'flex-wrap'
       )
     ).toBe('wrap');
+  });
+
+  // "Chinese (Simplified)" was clipped to "Chinese (Si" with no ellipsis in
+  // a narrow phone row at 200% text.
+  it('a language name is whole on one line or ends in an ellipsis, never a hard clip', () => {
+    const lang = ruleIn(ROW, '', '.card-list-language');
+    expect(decl(lang, 'white-space')).toBe('nowrap');
+    expect(decl(lang, 'text-overflow')).toBe('ellipsis');
+    expect(decl(lang, 'overflow')).toBe('hidden');
+    expect(decl(lang, 'max-width')).toBe('100%');
+    // Never shrinks to nothing: a letter and the ellipsis stay.
+    expect(decl(lang, 'min-width')).toBe('min(1.6em, 100%)');
   });
 });
 
 describe('a no-art grid tile clamps its name to the lines that fit', () => {
   it('the placeholder asks its own height', () => {
-    expect(decl(ruleIn(COLLECTION, '', '.collection-grid-placeholder'), 'container')).toBe(
+    expect(decl(ruleIn(TILE, '', '.collection-grid-placeholder'), 'container')).toBe(
       'grid-placeholder / size'
     );
   });
 
   it('the name is clamped with an ellipsis, fewer lines as the tile gets shorter', () => {
-    const name = ruleIn(COLLECTION, '', '.collection-grid-placeholder-name');
+    const name = ruleIn(TILE, '', '.collection-grid-placeholder-name');
     expect(decl(name, 'overflow')).toBe('hidden');
     expect(decl(name, '-webkit-line-clamp')).toBe('8');
-    const clamps = sheet(COLLECTION)
+    const clamps = sheet(TILE)
       .filter(
         (r) =>
           r.selectors.includes('.collection-grid-placeholder-name') &&
@@ -205,5 +211,16 @@ describe('Add cards: a flow row keeps room for a price', () => {
       (r) => r.at.length === 0 && r.selectors.includes('.sep-list-item')
     );
     expect(decl(item?.body ?? '', 'overflow-wrap')).toBe('anywhere');
+  });
+});
+
+// A tab's screen-reader text is absolutely positioned. With no positioned
+// scroller around it, its containing block was the page, so a tab scrolled
+// past the strip's end still widened the page: 517px on a 360px phone at
+// 200% text, in the catalog's nav specimen.
+describe('a scrolling tab strip contains its tabs', () => {
+  const FILE = '../components/overlays/Tabs.css';
+  it.each(['.sc-tabs--scrollable', '.sc-tabs--fitted'])('%s is positioned', (sel) => {
+    expect(decl(ruleIn(FILE, '', sel), 'position')).toBe('relative');
   });
 });

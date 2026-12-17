@@ -11,6 +11,7 @@ import { FoilShimmer } from './FoilShimmer';
 import { printedName } from '@spellcontrol/binder-routing';
 import { CardName } from '@/components/shared/CardName';
 import { ArtBadge } from './ArtBadge';
+import './CardGridCell.css';
 
 /**
  * Grid captions — the detail lines under a grid tile, per-line toggleable from

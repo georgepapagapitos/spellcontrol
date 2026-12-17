@@ -958,14 +958,6 @@
   color: var(--text-muted);
 }
 
-.card-list-language {
-  font-size: var(--text-xs);
-  color: var(--text-muted);
-  /* "Chinese (Simplified)" wrapped inside the phone row's one-line meta and
-     was clipped to "Chi" over "(Sir" (E1165). One line; the meta clips its end. */
-  white-space: nowrap;
-}
-
 /* Primary card-type glyph in a collection list/compact row's meta line
    (E30). A single mana-font type icon (creature / instant / land / …) — the
    most space-efficient at-a-glance type signal, so it stays visible even on
@@ -1505,48 +1497,6 @@ i.ss.set-symbol--mythic {
      the tile shows the middle of the word. Break inside the word instead. */
   overflow-wrap: anywhere;
   min-width: 0;
-  /* Sized by the tile, so it can ask its own height how many lines fit. */
-  container: grid-placeholder / size;
-}
-
-/* The longest names ran off the top and bottom of a tile with no ellipsis,
-   under its corner chips (E1165). Clamped to the lines that fit, in rem so
-   the count follows the text size: a line is about 1.15rem, plus 1rem of
-   padding. The tile's accessible name is the whole name. */
-.collection-grid-placeholder-name {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 8;
-  line-clamp: 8;
-  overflow: hidden;
-}
-
-@container grid-placeholder (max-height: 10.3rem) {
-  .collection-grid-placeholder-name {
-    -webkit-line-clamp: 6;
-    line-clamp: 6;
-  }
-}
-
-@container grid-placeholder (max-height: 8rem) {
-  .collection-grid-placeholder-name {
-    -webkit-line-clamp: 4;
-    line-clamp: 4;
-  }
-}
-
-@container grid-placeholder (max-height: 5.7rem) {
-  .collection-grid-placeholder-name {
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-  }
-}
-
-@container grid-placeholder (max-height: 3.4rem) {
-  .collection-grid-placeholder-name {
-    -webkit-line-clamp: 1;
-    line-clamp: 1;
-  }
 }
 
 /* Art not painted yet (a lazy <img> is blank until it loads): the placeholder
@@ -2319,21 +2269,6 @@ i.ss.set-symbol--mythic {
   }
 }
 
-/* The name keeps a floor and the mana cost gives way, first and clipped at
-   its cell. A long cost (Progenitus's ten symbols, an MDFC's two faces) took
-   the name to nothing on a compact phone row and to "Esika.." on a tablet
-   at 200% text (E1165). The phone list row is a grid with its own tracks
-   (below), where `main` is display: contents and this floor does nothing. */
-.collection-list-row > .collection-list-main {
-  min-width: min(7rem, 40%);
-}
-
-.collection-list-row > .mana-cost-row {
-  flex-shrink: 10;
-  min-width: 0;
-  overflow: hidden;
-}
-
 /* Compact density: text-only rows, no thumbnail, name + meta on a single
    line, tight vertical padding. Used by the binder's compact list mode. */
 .collection-list.is-compact .collection-list-row {
@@ -2540,102 +2475,6 @@ i.ss.set-symbol--mythic {
 .collection-list.is-compact .collection-list-qty,
 .collection-list.is-compact .collection-list-price {
   font-size: var(--text-xs);
-}
-
-/* The quantity and price group has no box of its own (the rules above
-   place its children), except on a row too narrow for it, below. */
-.collection-list-figures {
-  display: contents;
-}
-
-/* A row too narrow for its figures (a phone at 200% text, or a 5-digit
-   price) moves them to their own line, right-aligned, and keeps the menu
-   at the trailing edge. Before this the price pushed the row and its menu
-   past a 360px screen (E1165). The query follows the row's width and the
-   text size: 15rem is 240px at 100% (no phone row is that narrow, so 100%
-   text is unchanged) and 480px at 200%. A container can't restyle itself,
-   so a list row queries its own width (only its children move) and a
-   compact row, which has to wrap itself, queries its list, which is
-   exactly as wide. Guard: styles/row-reflow.test.ts. */
-.collection-list-row:not(.collection-table-row) {
-  container: card-row / inline-size;
-}
-
-.collection-list.is-compact:not(.is-table) {
-  container: card-list / inline-size;
-}
-
-@media (max-width: 599px) {
-  @container card-row (max-width: 15rem) {
-    /* The name takes the whole first line; the figures get the third. */
-    .collection-list:not(.is-compact) .collection-list-name,
-    .collection-list:not(.is-compact)
-      .collection-list-row:has(.collection-list-qty[aria-hidden='false'])
-      .collection-list-name {
-      grid-column: 3 / 6;
-    }
-
-    /* The meta wraps rather than cutting a chip. */
-    .collection-list:not(.is-compact) .collection-list-meta {
-      flex-wrap: wrap;
-    }
-
-    .collection-list:not(.is-compact) .collection-list-figures {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: flex-end;
-      align-items: baseline;
-      column-gap: var(--space-2);
-      grid-row: 3;
-      /* The whole row's width, under the thumbnail and the menu too: a
-         5-digit total at 200% needs every pixel. */
-      grid-column: 1 / -1;
-      min-width: 0;
-    }
-
-    .collection-list:not(.is-compact) .collection-list-figures > * {
-      margin-inline-start: 0;
-    }
-
-    .collection-list:not(.is-compact) .collection-list-surplus,
-    .collection-list:not(.is-compact) .collection-list-right > .list-target-price {
-      grid-row: 4;
-    }
-  }
-
-  @container card-list (max-width: 15rem) {
-    /* Compact: the name line, then cost and figures on a second line with
-       the menu at its end. */
-    .collection-list.is-compact .collection-list-row {
-      flex-wrap: wrap;
-      row-gap: var(--space-0-5);
-    }
-
-    .collection-list.is-compact .collection-list-row > .collection-list-main {
-      flex-basis: 100%;
-    }
-
-    /* At most a line wide: when the cost and the figures don't share the
-       second line, the figures take a third, and only then wrap the price
-       under the quantity. */
-    .collection-list.is-compact .collection-list-right {
-      max-width: 100%;
-      margin-inline-start: auto;
-    }
-
-    .collection-list.is-compact .collection-list-right > .deck-row-menu,
-    .collection-list.is-compact .collection-list-right > .overflow-menu {
-      order: 1;
-    }
-
-    .collection-list.is-compact .collection-list-figures {
-      display: flex;
-      flex-wrap: wrap;
-      min-width: 0;
-      justify-content: flex-end;
-      column-gap: var(--space-2);
-    }
-  }
 }
 
 /* ── Table density — compact view from tablet width up ───────────────────

@@ -1,0 +1,47 @@
+/* CardGridCell's no-art placeholder name, beside the tile styles in
+   styles/collection.css. Loads with the tile's chunk, off the boot path. */
+
+/* Sized by the tile, so it can ask its own height how many lines fit. */
+.collection-grid-placeholder {
+  container: grid-placeholder / size;
+}
+
+/* The longest names ran off the top and bottom of a tile with no ellipsis,
+   under its corner chips (E1165). Clamped to the lines that fit, in rem so
+   the count follows the text size: a line is about 1.15rem, plus 1rem of
+   padding. The tile's accessible name is the whole name. */
+.collection-grid-placeholder-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 8;
+  line-clamp: 8;
+  overflow: hidden;
+}
+
+@container grid-placeholder (max-height: 10.3rem) {
+  .collection-grid-placeholder-name {
+    -webkit-line-clamp: 6;
+    line-clamp: 6;
+  }
+}
+
+@container grid-placeholder (max-height: 8rem) {
+  .collection-grid-placeholder-name {
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+  }
+}
+
+@container grid-placeholder (max-height: 5.7rem) {
+  .collection-grid-placeholder-name {
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+}
+
+@container grid-placeholder (max-height: 3.4rem) {
+  .collection-grid-placeholder-name {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+  }
+}

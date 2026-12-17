@@ -38,7 +38,7 @@ const last = (body: string, prop: string) =>
 const ROWS = [
   {
     row: 'collection list row (list and compact)',
-    file: 'collection.css',
+    file: '../components/shared/CardRow.css',
     name: '.collection-list-row > .collection-list-main',
     giveWay: '.collection-list-row > .mana-cost-row',
   },
@@ -74,7 +74,7 @@ describe('a card row keeps its name when the mana cost is long', () => {
 // The same for a collector number: "#MKM-167" (The List) broke at its hyphen.
 // Add a label here when its text can hold a space or a hyphen.
 const ONE_LINE_LABELS: [file: string, selector: string][] = [
-  ['collection.css', '.card-list-language'],
+  ['../components/shared/CardRow.css', '.card-list-language'],
   ['collection.css', '.card-list-cn'],
 ];
 
