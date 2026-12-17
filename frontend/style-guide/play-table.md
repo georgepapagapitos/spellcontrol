@@ -1738,3 +1738,29 @@ else's seat, so the Table record panel splits a deck's record by the seat's
 player (`deckPilots`) instead of storing a second "pilot" field that would
 always equal the seat's name. The split shows only when more than one person
 piloted the deck, or a signed-in account sees a deck only others piloted.
+
+## Playtest felt: banners stand in the lane between the corner stacks (2026-12-17, E1167)
+
+The "Play a card" hint and a pending prompt float at the top of the felt in
+`.playtest-banners`. They never stand under a corner control, and their close
+is always on top and at least 44px on a touch screen.
+
+- **The lane is measured, not guessed.** The life panel and the menu stack
+  are text, so their width changes with the text size: at 200% text the life
+  panel is 218px wide, and a centered hint ran under it, and its close under
+  the turn chip, in every landscape and tablet layout. `use-banner-lane.ts`
+  measures both stacks onto the banners (`--pt-lane-l`, `--pt-lane-r`,
+  `--pt-stacks-b`). Each edge stands a gap off the stack on its side. With
+  room to spare the box is the old one: 36rem, centered.
+- **Upright, under the stacks.** On an upright phone the banners stand a gap
+  under the taller stack and left of the zones lane.
+- **A narrow lane keeps the headline and the close.** Under 20em of lane the
+  detail line goes, as it does on a phone under 600px. Under 15em the icon
+  goes too.
+- **Over the fan, never under it.** Where a short screen at 200% text has no
+  free felt (320x568), the hint stands over the top of the hand until it is
+  dismissed or a card is played. Its close stays reachable.
+- **A seat grid centers them on the screen.** The lane is measured in your
+  own quadrant, and the banners there stand over the whole table.
+
+Guard: `styles/overlay-reflow.test.ts` and `playtest/hooks/use-banner-lane.test.ts`.

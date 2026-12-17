@@ -115,6 +115,7 @@ export function useDeckCardRenderers({
   collectionCards: EnrichedCard[];
   freeCountFor: (name: string) => number;
 }) {
+  const suggestionsFailed = analysisState === 'error' || bracketAnalysis.edhrecMissing;
   // The add-cards panel's contents (zone toggle + coach strip + search),
   // hosted by the card-picker sheet (bottom sheet on mobile, centered
   // modal ≥1024px). `close` is the sheet's animated `dismiss`.
@@ -172,8 +173,11 @@ export function useDeckCardRenderers({
         noCommanderYet={!!formatConfig?.hasCommander && !deck.commander}
         legalityKey={formatConfig?.legalityKey}
         suggestionsPending={analysisState === 'pending'}
-        suggestionsFailed={analysisState === 'error'}
-        onRetrySuggestions={analysisState === 'error' ? bracketAnalysis.retry : undefined}
+        // An analysis that ran without EDHREC (unreachable, so persisted with
+        // `edhrecMissing`) is 'ready' with no staples to suggest: the same
+        // failure as 'error' here, never "your deck already runs the staples".
+        suggestionsFailed={suggestionsFailed}
+        onRetrySuggestions={suggestionsFailed ? bracketAnalysis.retry : undefined}
         commanderKey={commanderKey}
         aiSlot={
           formatConfig?.hasCommander && deck.commander ? (

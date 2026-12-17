@@ -3727,18 +3727,44 @@ button.playtest-card-pt__value--editable {
   outline-offset: 2px;
 }
 
-/* Banners float top-centre instead of taking a row, below the corner
-   clusters' z-index and above the felt. */
+/* Banners float top-centre instead of taking a row, above the felt. They
+   stand in the lane between the two corner stacks (E1167): centered and
+   36rem wide while that clears both, else as wide as the lane allows, each
+   edge a gap off the stack on its side. The stacks are measured
+   (hooks/use-banner-lane.ts, `--pt-lane-l` / `--pt-lane-r`) because their
+   width is text: at 200% text the hint ran under the life panel and its
+   close under the turn chip in every landscape and tablet layout. With room
+   to spare this is the old box exactly: both edges at 50% - 18rem, or at
+   --space-3 on a table narrower than 36rem. Above the hand fan (3), so
+   where a short table brings them together the close stays on top. */
 .playtest-banners {
   position: absolute;
   top: var(--space-3);
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 2;
-  width: min(36rem, calc(100% - 2 * var(--space-3)));
+  left: max(var(--space-3), calc(var(--pt-lane-l, 0px) + var(--space-2)), calc(50% - 18rem));
+  right: max(var(--space-3), calc(var(--pt-lane-r, 0px) + var(--space-2)), calc(50% - 18rem));
+  z-index: 4;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  container: pt-banners / inline-size;
+}
+
+/* A lane too narrow for the hint's second line (a phone on its side, or any
+   table at 200% text) keeps the headline and the close, as a phone under
+   600px already does (WedgeHintStrip.css). Its detail wrapped to six lines
+   and ran down into the hand. */
+@container pt-banners (width < 20em) {
+  .playtest-banners .wedge-hint-strip-detail {
+    display: none;
+  }
+}
+
+/* Narrower still (an upright 320px phone at 200% text), the icon goes too:
+   beside it and the close, "Play a card" had 70px and took three lines. */
+@container pt-banners (width < 15em) {
+  .playtest-banners .wedge-hint-strip-icon {
+    display: none;
+  }
 }
 
 /* ── Bottom hand fan ────────────────────────────────────────────────────── */
@@ -4163,6 +4189,12 @@ button.playtest-card-pt__value--editable {
   position: fixed;
   top: var(--space-3);
   z-index: var(--z-table-banner);
+  /* Centered on the screen: the lane is measured in your own quadrant, and
+     these stand over the whole table. */
+  left: 50%;
+  right: auto;
+  width: min(36rem, calc(100% - 2 * var(--space-3)));
+  transform: translateX(-50%);
 }
 
 /* ── One card off an end of the library, looked at without moving it ───── */
@@ -4740,12 +4772,14 @@ button.playtest-card-pt__value--editable {
     /* The banners (a hint, a pending prompt) span an upright phone's width, so
        at the top they sat under the life panel and the menu stack, which hid
        all but the hint's dismiss X. They stand below both stacks instead, on
-       the empty felt. ponytail: a fixed offset sized to the goldfish corner
-       stacks (life panel 100px, menu + turn chip 110px); an online seat's
-       taller right stack can still reach it, so measure the stacks into a
-       custom property if that shows up. */
+       the empty felt, a gap under the taller of the two as measured
+       (`--pt-stacks-b`, hooks/use-banner-lane.ts). It was a fixed offset
+       sized to the goldfish stacks (life panel 100px, menu + turn chip
+       110px), which an online seat's longer right stack could reach and
+       which at 200% text stood 70px below the stacks, down in the hand
+       (E1167). The offset is the fallback until the stacks are measured. */
     .playtest-banners {
-      top: calc(2 * var(--space-3) + 7rem);
+      top: calc(var(--pt-stacks-b, calc(var(--space-3) + 7rem)) + var(--space-3));
     }
 
     .playtest-hand-menu-btn {

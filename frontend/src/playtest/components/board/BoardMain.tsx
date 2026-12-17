@@ -1,5 +1,6 @@
 import {
   useMemo,
+  useRef,
   type ComponentProps,
   type Dispatch,
   type ReactNode,
@@ -13,6 +14,7 @@ import type { OnlineTable } from '../../hooks/use-online-table';
 import type { TakebackStatus } from '../../hooks/use-takeback';
 import { useTablePointer } from '../../hooks/use-table-pointer';
 import { useTurnSweep } from '../../hooks/use-turn-sweep';
+import { useBannerLane } from '../../hooks/use-banner-lane';
 import type { HandMenuState, ViewerMode } from '../../lib/board-support';
 import { Battlefield } from '../Battlefield';
 import { CardHoverPreview } from '../CardHoverPreview';
@@ -229,6 +231,8 @@ export function BoardMain({
   // Both signals the rail carries today, lit on the quadrant instead.
   const sweepSeat = useTurnSweep(onlineTable?.activeSeat ?? undefined);
   const tablePointer = useTablePointer();
+  const bannersRef = useRef<HTMLDivElement>(null);
+  useBannerLane(bannersRef);
 
   const measuring = useMemo(
     () => ({ draggable: { measure: getClientRect }, droppable: { measure: getClientRect } }),
@@ -456,7 +460,7 @@ export function BoardMain({
                 same table the desktop does, sized for a thumb. */}
           {
             <>
-              <div className="playtest-banners">
+              <div className="playtest-banners" ref={bannersRef}>
                 {pendingBanner}
                 <BoardBanners resistanceLevel={resistanceLevel} />
                 <DragHintBanner

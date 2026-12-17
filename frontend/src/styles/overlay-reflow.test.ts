@@ -356,3 +356,63 @@ describe('review of #3356: the leftovers', () => {
     expect(all(rules, patch, 'z-index')).toContain('-1');
   });
 });
+
+// E1167: the "Play a card" hint ran under the life panel at 200% text in
+// every landscape layout (844x390, 932x430, 667x375) and on a tablet, its
+// close sat under the turn chip there and at 667x375 at 100%, and at 320 at
+// 200% the hand fan covered the close. The stacks' widths are text, so the
+// banners stand in a lane measured off them (hooks/use-banner-lane.ts).
+describe('the playtest banners stand clear of the corner stacks (E1167)', () => {
+  const rules = sheet('playtest.css');
+  const [base] = rulesFor(rules, '.playtest-banners', (at) => at.length === 0);
+
+  it('each edge is a gap off the measured stack, or the old centered box', () => {
+    for (const [side, lane] of [
+      ['left', '--pt-lane-l'],
+      ['right', '--pt-lane-r'],
+    ]) {
+      const v = (decl(base.body, side) ?? '').replace(/\s+/g, ' ');
+      expect(v).toMatch(/^max\(/);
+      expect(v).toContain(`var(${lane}, 0px)`);
+      // Room to spare: 36rem centered, as before.
+      expect(v).toContain('calc(50% - 18rem)');
+      expect(v).toContain('var(--space-3)');
+    }
+    // No centering transform left to shift the box off its lane.
+    expect(decl(base.body, 'transform')).toBeUndefined();
+  });
+
+  it('sits above the hand fan, so the close is never under a card', () => {
+    const [fan] = rulesFor(rules, '.playtest-hand--fan', (at) => at.length === 0);
+    expect(Number(decl(base.body, 'z-index'))).toBeGreaterThan(Number(decl(fan.body, 'z-index')));
+  });
+
+  it('a narrow lane keeps the headline and the close', () => {
+    expect(decl(base.body, 'container')).toBe('pt-banners / inline-size');
+    const hidden = rules.filter(
+      (r) =>
+        r.at.some((a) => a.includes('@container pt-banners')) && decl(r.body, 'display') === 'none'
+    );
+    const sel = hidden.flatMap((r) => r.selectors);
+    expect(sel).toContain('.playtest-banners .wedge-hint-strip-detail');
+    expect(sel).toContain('.playtest-banners .wedge-hint-strip-icon');
+    expect(sel.some((s) => s.includes('dismiss'))).toBe(false);
+  });
+
+  it('upright, they stand under the stacks as measured', () => {
+    const upright = rulesFor(
+      rules,
+      '.playtest-banners',
+      (at) => at.some((a) => /portrait/.test(a)) && at.length > 0
+    ).filter((r) => decl(r.body, 'top'));
+    expect(upright).toHaveLength(1);
+    expect(decl(upright[0].body, 'top')).toContain('var(--pt-stacks-b');
+  });
+
+  it('a seat grid keeps them centered on the screen', () => {
+    const [grid] = rulesFor(rules, '.playtest-main--grid .playtest-banners');
+    expect(decl(grid.body, 'left')).toBe('50%');
+    expect(decl(grid.body, 'right')).toBe('auto');
+    expect(decl(grid.body, 'transform')).toBe('translateX(-50%)');
+  });
+});

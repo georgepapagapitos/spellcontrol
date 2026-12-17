@@ -75,6 +75,39 @@
   flex-wrap: wrap;
 }
 
+/* ── List view on a narrow row ─────────────────────────────────────────
+   At 200% text on a phone the 104px thumbnail left a deck's name 106px: a
+   42-character name read "Kren…", the pull count ran past the card's edge
+   and the detail fell to "1…" (E1167). On a row too narrow for both, the art
+   moves above the body and the name gets the row's width and two lines, as a
+   Discover list tile does (DiscoverDeckTile.css, which has its own
+   container). The row is its own container; 15rem is 240px at 100% text (no
+   phone row is that narrow, so 100% text is unchanged) and 480px at 200%.
+   The full name stays in the name's title. Guard: styles/row-reflow.test.ts. */
+.decks-index-list.is-list .decks-index-card:not(.discover-tile) {
+  container: deck-card / inline-size;
+}
+
+@container deck-card (max-width: 15rem) {
+  .decks-index-list.is-list .decks-index-card-link {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .decks-index-list.is-list .decks-index-card-link > .decks-index-card-art {
+    align-self: flex-start;
+  }
+
+  .decks-index-list.is-list .decks-index-card-name > span:first-child {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 /* When every listed deck shares one format the badge repeats on every row
    and carries nothing, so Compact drops it (`is-one-format`, set by
    DecksIndexPage). A mixed-format list keeps it at every width. */
