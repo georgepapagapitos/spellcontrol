@@ -44,7 +44,8 @@ interface Props<T extends string> {
   className?: string;
   /**
    * `fitted` (default) — tabs share the row equally (the 2-tab combos/analysis
-   * look). `scrollable` — tabs size to content and the strip scrolls
+   * look); where a label can't fit its share, tabs take their labels' width and
+   * the strip scrolls. `scrollable` — tabs size to content and the strip scrolls
    * horizontally on overflow. `underline` — flat labels with an accent underline tracking the active tab (the
    * page-level "distinct views" switcher, e.g. the deck editor's view bar);
    * scrolls horizontally on overflow.
@@ -55,6 +56,19 @@ interface Props<T extends string> {
    * when it reveals itself (mirrors the old reveal() → firstButtonRef.focus()).
    */
   firstTabRef?: Ref<HTMLButtonElement>;
+}
+
+/**
+ * User data inside a tab label (a friend's name): capped at about 12em with an
+ * ellipsis, the whole text in its `title` and in the tab's accessible name.
+ * Labels the app writes go in bare; only data may truncate.
+ */
+export function TabData({ children }: { children: string }) {
+  return (
+    <span className="sc-tab-data" title={children}>
+      {children}
+    </span>
+  );
 }
 
 /**
@@ -142,21 +156,20 @@ export function Tabs<T extends string>({
     return () => ro.disconnect();
   }, [isUnderline, value, tabKey]);
 
-  // Horizontal scroll strips (every variant but `fitted`) publish their
+  // Every strip scrolls horizontally when its tabs outrun the row (a fitted
+  // strip too, since 2026-12-16: one row, never a cut label), and publishes its
   // overflow state as `data-overflow` so the stylesheet can fade the edge
   // that has more tabs behind it. The scrollbar is hidden on these strips,
   // so without the fade a tab running past the edge reads as hard-clipped
   // layout rather than "scroll for more" (the Play page's History tab and the
   // cube workshop's third tab both shipped that way at 320px). Measured on
   // scroll + resize; the attribute only changes when the state does.
-  const isScrollStrip = variant !== 'fitted';
-  useOverflowEdges(listRef, isScrollStrip, tabKey);
+  useOverflowEdges(listRef, true, tabKey);
 
-  // Keep the selected tab in view on a scroll strip. scrollLeft rather than
+  // Keep the selected tab in view, on mount and on change. scrollLeft rather than
   // scrollIntoView(): the latter walks every scrollable ancestor and would
   // also move `.app-main` (mirrors HubTabsNav).
   useLayoutEffect(() => {
-    if (!isScrollStrip) return;
     const list = listRef.current;
     const btn = list?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]');
     if (!list || !btn) return;
@@ -167,7 +180,7 @@ export function Tabs<T extends string>({
     const pastLeft = listBox.left - btnBox.left;
     if (pastRight > 0) list.scrollLeft += pastRight + pad;
     else if (pastLeft > 0) list.scrollLeft -= pastLeft + pad;
-  }, [isScrollStrip, value, tabKey]);
+  }, [value, tabKey]);
 
   // A strip whose tabs are routes remounts on a change: take the focus the key
   // press moved (see tab-focus-handoff).

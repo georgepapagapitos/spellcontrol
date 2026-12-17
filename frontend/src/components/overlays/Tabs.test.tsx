@@ -2,7 +2,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { Tabs, type TabItem } from './Tabs';
+import { TabData, Tabs, type TabItem } from './Tabs';
 
 type Id = 'a' | 'b' | 'c';
 const TABS: Array<TabItem<Id>> = [
@@ -28,15 +28,66 @@ function Harness({ onChange }: { onChange?: (id: Id) => void }) {
 }
 
 describe('Tabs', () => {
-  // Overlay audit P2-7: the fitted strip wraps a label inside its own tab and
-  // drops the count below it, which the CSS can only do while the two are
-  // separate boxes, and on the `sc-tabs--fitted` strip.
-  it('keeps the label and the count in boxes of their own on the fitted strip', () => {
+  // Overlay audit P2-7: a fitted strip is one row that scrolls when its
+  // labels outrun it, so it says which edge has more behind it, and it brings
+  // the selected tab into view.
+  it('marks the edge with more tabs behind it on a fitted strip', () => {
+    const sw = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(600);
+    const cw = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300);
+    try {
+      const { container } = render(<Harness />);
+      const strip = container.querySelector<HTMLElement>('.sc-tabs--fitted');
+      expect(strip?.dataset.overflow).toBe('end');
+    } finally {
+      sw.mockRestore();
+      cw.mockRestore();
+    }
+  });
+
+  it('scrolls a fitted strip to the selected tab when it changes', () => {
     const { container } = render(<Harness />);
-    expect(container.querySelector('.sc-tabs--fitted')).not.toBeNull();
-    const alpha = screen.getByRole('tab', { name: /Alpha/ });
-    expect(alpha.querySelector(':scope > .sc-tab-label')?.textContent).toBe('Alpha');
-    expect(alpha.querySelector(':scope > .sc-tab-count')?.textContent).toBe('2');
+    const strip = container.querySelector<HTMLElement>('.sc-tabs--fitted');
+    if (!strip) throw new Error('no strip');
+    const gamma = screen.getByRole('tab', { name: /Gamma/ });
+    vi.spyOn(strip, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      right: 300,
+    } as DOMRect);
+    vi.spyOn(gamma, 'getBoundingClientRect').mockReturnValue({
+      left: 320,
+      right: 420,
+    } as DOMRect);
+    fireEvent.click(gamma);
+    expect(strip.scrollLeft).toBeGreaterThan(0);
+  });
+
+  it('caps user data in a label and keeps the whole of it in the name', () => {
+    render(
+      <Tabs
+        ariaLabel="Deck source"
+        value="theirs"
+        onChange={() => {}}
+        tabs={[
+          {
+            id: 'theirs',
+            ariaLabel: "Asmoranomardicadaistinaculdacar's decks",
+            label: (
+              <>
+                <TabData>Asmoranomardicadaistinaculdacar</TabData>'s decks
+              </>
+            ),
+          },
+          { id: 'mine', label: 'My decks' },
+        ]}
+      />
+    );
+    const tab = screen.getByRole('tab', { name: "Asmoranomardicadaistinaculdacar's decks" });
+    const data = tab.querySelector('.sc-tab-data');
+    expect(data?.getAttribute('title')).toBe('Asmoranomardicadaistinaculdacar');
+    // Only the data is capped: the label the app writes stays outside it.
+    expect(tab.querySelector('.sc-tab-label')?.textContent).toBe(
+      "Asmoranomardicadaistinaculdacar's decks"
+    );
   });
 
   it('renders a tablist with one tab per item and marks the active one selected', () => {
@@ -151,9 +202,9 @@ describe('Tabs — scroll strips', () => {
     expect(list.getAttribute('data-overflow')).toBe('start');
   });
 
-  it('leaves the fitted variant alone — it never scrolls', () => {
+  it('marks a fitted strip too, since it scrolls once its labels outrun it', () => {
     render(<Tabs ariaLabel="Strip" value="a" onChange={() => {}} tabs={TABS} />);
-    expect(screen.getByRole('tablist').hasAttribute('data-overflow')).toBe(false);
+    expect(screen.getByRole('tablist').getAttribute('data-overflow')).toBe('none');
   });
 });
 

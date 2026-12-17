@@ -1700,7 +1700,9 @@ thing that ever sends a cell to the second line. At
 When the Add cards sheet has under about 12rem left for results (200% text
 on a phone, a phone on its side), the sheet scrolls as a whole instead of the
 results list: the board picker, the source tabs and the filters scroll away,
-and the search field stays pinned at the top.
+and the search field and the sheet's X stay pinned at the top on one band of
+the sheet's color. The sheet's scroll padding is that band's height, so a
+row focused into view lands below it.
 
 A row in Add cards → Suggestions says what is wrong with the card in this deck
 in one segment on its trailing line, before "Fit & cut": `▾ Short on red in

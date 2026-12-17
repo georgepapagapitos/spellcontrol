@@ -10,19 +10,23 @@ where every section lives.
 
 ## Tabs / view switchers
 
-- **A tab label is never cut (2026-12-16).** `fitted` tabs share one row
-  equally. A label that can't fit its share wraps inside its tab, between
-  words first; a word breaks inside itself only past about five letters a
-  line (`calc-size()`, Chromium; elsewhere the tab keeps its longest word),
-  and a count drops below its label. Whole tabs wrap onto a second row only
-  when even that can't share one row. An `underline` tab is as wide as its
-  label and the strip scrolls, with the edge fade saying there is more. The
-  one exception is the Add cards sheet's own strip on a phone
-  (`.add-cards-tabs`): its tabs share the width, icon over label, so all four
-  are in view at 100% text, and never shrink below a label, so at 200% text
-  that strip scrolls too. At 200% text the Add cards sources read "Co…",
-  "Scr…" and the Collection tabs ran into each other
-  (`styles/overlay-reflow.test.ts`).
+- **A tab strip is one row, and a tab label is never cut (2026-12-16).** A
+  `fitted` strip shares the row equally while its labels fit; when one
+  can't, every tab is as wide as its whole label and the strip scrolls
+  sideways, with the edge fade and the selected tab kept in view, the same
+  as an `underline` strip. It never wraps whole tabs onto a second row,
+  never breaks a label inside a word, and a count stays beside its label.
+  Only user data in a label may truncate: wrap it in `TabData` (a friend's
+  name in "{name}'s decks"), which stops at 12em or a third of the screen
+  with an ellipsis and keeps the whole text in its `title`; give the tab an
+  `ariaLabel` with the whole text too. The one exception to equal shares is
+  the Add cards sheet's own strip on a phone (`.add-cards-tabs`): icon over
+  label, sharing the width, and it scrolls like the rest at 200% text. The
+  opponent board's four zones on a phone keep their 2×2 grid (E280), with
+  columns never narrower than their labels, scrolling at 200% text. At
+  200% text the Add cards sources had read "Co…", "Scr…"; a round that
+  wrapped labels instead grew strips to 224px to 524px
+  (`styles/overlay-reflow.test.ts`, `Tabs.test.tsx`).
 
 - Page-level "distinct views" switcher → the `underline` variant of
   `components/overlays/Tabs.tsx` (accent underline tracks the active tab). It reads

@@ -179,34 +179,45 @@
   scroll-snap-align: start;
 }
 
-/* Equal shares on one row. When a label can't fit its share it wraps inside
-   its tab ("All / games"), rather than being cut to "Co…"
-   (200% text on a phone, overlay audit P2-7), and a count drops below its
-   label. Whole tabs wrap onto a second row only when even that can't share
-   one row. */
+/* One row, always. Tabs share the width while their labels fit; when one
+   can't, each tab is as wide as its whole label and the strip scrolls, with
+   the edge fade the other strips use. A static label is never cut and never
+   broken (200% text on a phone read "Co…", "Scr…": overlay audit P2-7), and a
+   count stays beside its label. `scroll-padding` keeps a focused tab's ring
+   clear of the edge when it scrolls in. */
 .sc-tabs--fitted {
-  flex-wrap: wrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none; /* Firefox */
+  scroll-padding-inline: var(--space-1);
+  /* A scroller's min-height is 0 in a column flexbox; without this a strip
+     in a short column was squeezed to 18px. */
+  flex-shrink: 0;
+}
+
+.sc-tabs--fitted::-webkit-scrollbar {
+  display: none;
 }
 
 .sc-tabs--fitted .sc-tab {
   flex: 1 1 0;
-  min-width: min-content;
-  /* A long word holds its tab no wider than about five letters a line: past
-     that it breaks inside the word ("Sugges / tions") before whole tabs wrap.
-     Where calc-size() is unsupported the line above holds, and whole tabs
-     wrap sooner. */
-  min-width: calc-size(min-content, min(size, 2.75em + 2 * var(--space-2-5)));
-  flex-wrap: wrap;
-  row-gap: 0;
+  min-width: max-content;
+  /* Nothing overflows a tab now; kept so a tab still rasterizes as it did. */
   overflow: hidden;
-  white-space: normal;
 }
 
-.sc-tabs--fitted .sc-tab-label {
-  white-space: normal;
-  overflow-wrap: break-word;
-  text-align: center;
-  text-wrap: balance;
+/* User data inside a tab (a friend's name in "{name}'s decks") may be long
+   and unbroken: it stops at 12em, or a third of the screen where that is
+   less (at 200% text on a phone 12em is wider than the strip, and the tab
+   could never scroll fully into view), with an ellipsis; the full text stays
+   in the tab's name and its `title`. Labels the app writes are never cut. */
+.sc-tab-data {
+  display: inline-block;
+  max-width: min(12em, 33vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
 }
 
 .sc-tab-label {

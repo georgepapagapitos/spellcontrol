@@ -203,14 +203,13 @@
    "Gra… 1", "Co… 0"). Wrap to a 2×2 grid instead — the same shape the share
    audience ladder takes for its four rungs at narrow widths — so every label
    stays a whole word. The strip is still one tablist: roving tabindex and
-   arrow keys walk it in order. */
+   arrow keys walk it in order. Two columns that never get narrower than
+   their labels: at 200% text the grid scrolls sideways like any fitted strip
+   rather than stacking to four rows. */
 @media (max-width: 599px) {
   .opponent-board-tabs {
-    flex-wrap: wrap;
-  }
-
-  .opponent-board-tabs .sc-tab {
-    flex: 1 1 calc(50% - var(--space-1));
+    display: grid;
+    grid-template-columns: repeat(2, minmax(max-content, 1fr));
   }
 }
 

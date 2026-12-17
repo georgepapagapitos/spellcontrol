@@ -92,6 +92,7 @@ const PLAIN = new Set([
 
 const EXEMPT: Record<string, string> = {
   '.sc-tabs--scrollable': 'pads its tabs by 4px, the ring and its offset',
+  '.sc-tabs--fitted': 'pads its tabs by 4px, the ring and its offset',
   '.bulk-edit-deck-modal .bulk-edit-textarea': 'the field itself; its ring is outside it',
   '.deck-manamath-scroll': 'a data table with no controls',
   '.h2h-detail': 'a data table with no controls',

@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Dices, X } from 'lucide-react';
 import { Modal } from '@/components/overlays/Modal';
 import { SearchPill } from '@/components/search/SearchPill';
-import { Tabs } from '@/components/overlays/Tabs';
+import { TabData, Tabs } from '@/components/overlays/Tabs';
 import { ManaCost } from '@/components/shared/ManaCost';
 import { deckPickerLabels } from '@/lib/play/deck-picker-labels';
 import { searchStarterDecks, starterDeckLocalId } from '@/lib/play/starter-decks';
@@ -165,7 +165,18 @@ export function DeckPickerDialog({
   );
   const tabs = [
     ...(owner
-      ? [{ id: 'owner' as const, label: `${owner.name}'s decks`, controls: 'deck-picker-panel' }]
+      ? [
+          {
+            id: 'owner' as const,
+            ariaLabel: `${owner.name}'s decks`,
+            label: (
+              <>
+                <TabData>{owner.name}</TabData>'s decks
+              </>
+            ),
+            controls: 'deck-picker-panel',
+          },
+        ]
       : []),
     { id: 'mine' as const, label: 'My decks', count: decks.length, controls: 'deck-picker-panel' },
     ...(showStarters

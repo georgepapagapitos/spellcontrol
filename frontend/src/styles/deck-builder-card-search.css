@@ -214,6 +214,45 @@
   container: deck-add-room / size;
 }
 
+/* The pinned band in that mode (both orientations below): the search field
+   and the X on one band of the sheet's color, so rows scrolling under never
+   show through, and a scroll padding of the band's height so a row
+   focused into view lands below it, not under it. The query is the two
+   below joined (the root fills the screen, so its orientation is the
+   screen's). */
+.deck-add-sheet {
+  --deck-add-x: max(2rem, var(--touch-target));
+}
+
+@container deck-add-room ((orientation: portrait) and (height < 30rem)) or ((height > 480px) and (height < 30rem)) or (height < 21rem) {
+  .card-picker-sheet.deck-add-sheet {
+    scroll-padding-top: calc(var(--deck-add-x) + var(--space-4));
+  }
+
+  .deck-add-sheet .card-search-panel > .search-pill {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    margin-inline-end: calc(var(--deck-add-x) + var(--space-2));
+    background: var(--surface);
+    box-shadow: 0 0 0 0.5rem var(--surface);
+  }
+
+  /* The band carries on past the field's end, under the X. */
+  .deck-add-sheet .card-search-panel > .search-pill::after {
+    content: '';
+    position: absolute;
+    inset-block: -0.5rem;
+    inset-inline-start: 100%;
+    inline-size: calc(var(--deck-add-x) + var(--space-2) + 0.5rem);
+    background: var(--surface);
+  }
+
+  .deck-add-sheet > .card-picker-sheet-close {
+    z-index: 3;
+  }
+}
+
 @media not ((height <= 480px) and (orientation: landscape)) {
   @container deck-add-room (height < 30rem) {
     .deck-add-sheet .card-search-panel,
@@ -225,14 +264,15 @@
       overflow-y: visible;
     }
 
-    .deck-add-sheet .card-search-panel > .search-pill {
+    /* The X stays pinned too: in flow at the top end (it was absolute, so it
+       scrolled away), taking no room of its own. */
+    .deck-add-sheet > .card-picker-sheet-close {
       position: sticky;
-      top: 0;
-      z-index: 2;
-      background: var(--surface);
-      /* A band of the sheet's own color around the pinned field, so rows
-         scrolling under it never show in the gap; a ring, not elevation. */
-      box-shadow: 0 0 0 0.5rem var(--surface);
+      top: var(--space-2);
+      align-self: flex-end;
+      inline-size: var(--deck-add-x);
+      block-size: var(--deck-add-x);
+      margin: var(--space-1) var(--space-2) calc(-1 * (var(--deck-add-x) + var(--space-1))) 0;
     }
   }
 }
@@ -248,14 +288,9 @@
       overflow-y: visible;
     }
 
-    .deck-add-sheet .card-search-panel > .search-pill {
+    .deck-add-sheet > .card-picker-sheet-close {
       position: sticky;
-      top: 0;
-      z-index: 2;
-      background: var(--surface);
-      /* A band of the sheet's own color around the pinned field, so rows
-         scrolling under it never show in the gap; a ring, not elevation. */
-      box-shadow: 0 0 0 0.5rem var(--surface);
+      top: var(--space-2);
     }
   }
 }

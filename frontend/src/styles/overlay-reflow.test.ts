@@ -109,22 +109,24 @@ describe('collection View options rows (P2-6)', () => {
 });
 
 describe('fitted tabs (P2-7)', () => {
+  // One row, always: tabs share the width while their labels fit, then take
+  // their labels' width and the strip scrolls. Round 2 wrapped labels inside
+  // the tab and stacked whole tabs, 224px to 524px of strip at 200% text, and
+  // leaned on calc-size(), which Safari and Firefox lack.
   const rules = sheet('../components/overlays/Tabs.css');
-  it('wrap to a second row before a label is cut', () => {
-    expect(all(rules, '.sc-tabs--fitted', 'flex-wrap')).toContain('wrap');
-    const mins = all(rules, '.sc-tabs--fitted .sc-tab', 'min-width');
-    expect(mins).toContain('min-content');
-    expect(mins).not.toContain('0');
+  it('scroll on one row instead of cutting or wrapping a label', () => {
+    expect(all(rules, '.sc-tabs--fitted', 'overflow-x')).toContain('auto');
+    // A scroller's min-height is 0 in a column flexbox: 18px of strip at 320.
+    expect(all(rules, '.sc-tabs--fitted', 'flex-shrink')).toContain('0');
+    expect(all(rules, '.sc-tabs--fitted', 'flex-wrap').filter(Boolean)).toEqual([]);
+    expect(all(rules, '.sc-tabs--fitted .sc-tab', 'min-width')).toEqual(['max-content']);
+    expect(all(rules, '.sc-tabs--fitted .sc-tab-label', 'white-space').filter(Boolean)).toEqual([]);
+    expect(rules.some((r) => /calc-size/.test(r.body))).toBe(false);
   });
 
-  // Review of #3356: at 200% text whole tabs stacked into two or three rows
-  // (92px to 256px) where the label could have wrapped in its own tab.
-  it('wrap a label inside its tab first, and a count below it', () => {
-    expect(all(rules, '.sc-tabs--fitted .sc-tab-label', 'white-space')).toContain('normal');
-    expect(all(rules, '.sc-tabs--fitted .sc-tab-label', 'overflow-wrap')).toContain('break-word');
-    expect(all(rules, '.sc-tabs--fitted .sc-tab', 'flex-wrap')).toContain('wrap');
-    const body = rulesFor(rules, '.sc-tabs--fitted .sc-tab')[0].body;
-    expect(body).toMatch(/min-width:\s*calc-size\(min-content,\s*min\(size,/);
+  it('caps user data at 12em or a third of the screen, and only user data', () => {
+    expect(all(rules, '.sc-tab-data', 'max-width')).toContain('min(12em, 33vw)');
+    expect(all(rules, '.sc-tab-data', 'text-overflow')).toContain('ellipsis');
   });
 });
 
@@ -280,5 +282,13 @@ describe('review of #3356: the leftovers', () => {
     expect(
       all(rules, '.deck-add-sheet .card-search-panel > .search-pill', 'position', short)
     ).toContain('sticky');
+    // The X stays too (it was absolute, so it scrolled away), and a row
+    // focused into view lands below the pinned band.
+    expect(all(rules, '.deck-add-sheet > .card-picker-sheet-close', 'position', short)).toContain(
+      'sticky'
+    );
+    expect(
+      all(rules, '.card-picker-sheet.deck-add-sheet', 'scroll-padding-top', short).filter(Boolean)
+    ).toHaveLength(1);
   });
 });
