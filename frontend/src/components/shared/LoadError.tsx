@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from './Button';
 import { joinClasses } from '@/lib/util/join-classes';
+import { withoutTryAgain } from './load-error-copy';
 
 interface Props {
   /** One plain sentence naming what failed ("Couldn't load your friends.").
-   *  No "Try again": the Retry button says it. */
+   *  No "Try again": the Retry button says it. A string message passed
+   *  through from a shared error (`describeHttpFailure`, the Scryfall and
+   *  import clients) has its closing "try again" clause trimmed when there
+   *  is a Retry (`withoutTryAgain`). */
   message: ReactNode;
   /** Ask again. The host swaps this strip for its loading skeleton while the
    *  retry is in flight, then for the content or the strip again; the strip
@@ -218,7 +222,7 @@ export function LoadError({
       {/* The live region is the message alone, so "Retrying…" on the button
           does not re-announce the strip. A partial failure is polite. */}
       <span key={failures} role={tone === 'partial' ? 'status' : 'alert'}>
-        {message}
+        {onRetry && typeof message === 'string' ? withoutTryAgain(message) : message}
       </span>
       {onRetry && (
         <Button

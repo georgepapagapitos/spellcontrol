@@ -10,6 +10,9 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useEffect, useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { LoadError, _resetLoadErrorFocusForTests } from './LoadError';
+import { describeHttpFailure } from '@/lib/api/fetch-utils';
+import { SERVER_UNREACHABLE } from '@/lib/api';
+import { scryfallErrorMessage } from '@/lib/cards/scryfall-fetch';
 
 type Phase = 'error' | 'loading' | 'done';
 
@@ -394,5 +397,37 @@ describe('LoadError', () => {
     const status = screen.getByRole('status');
     expect(status.textContent).toBe("1 image didn't load.");
     expect(status.parentElement?.className).toBe('load-error');
+  });
+});
+
+// E1166: the shared failure strings keep "try again" for their toast and form
+// readers, and reach LoadError hosts too (admin lists, printings, combos, card
+// search). Beside a Retry the clause is dropped; with no Retry it stays.
+describe('LoadError and the shared failure strings', () => {
+  it.each([
+    ['408/504', describeHttpFailure(504), 'That took too long.'],
+    ['5xx', describeHttpFailure(502), "The server isn't responding right now."],
+    ['import network failure', SERVER_UNREACHABLE, "The server isn't responding."],
+    ['Scryfall 5xx', scryfallErrorMessage(503), 'Scryfall is temporarily unavailable.'],
+    [
+      'Scryfall unreachable',
+      scryfallErrorMessage(null),
+      "Couldn't reach Scryfall. Check your connection.",
+    ],
+    [
+      'wrapped',
+      `Couldn't check combos. ${describeHttpFailure(503)}`,
+      "Couldn't check combos. The server isn't responding right now.",
+    ],
+  ])('drops the try-again clause beside Retry: %s', (_name, message, shown) => {
+    render(<LoadError message={message} onRetry={() => {}} />);
+    const text = screen.getByRole('alert').textContent ?? '';
+    expect(text).toBe(shown);
+    expect(text).not.toMatch(/try again/i);
+  });
+
+  it('keeps it when there is no Retry to press', () => {
+    render(<LoadError message={describeHttpFailure(502)} />);
+    expect(screen.getByRole('alert').textContent).toMatch(/Try again in a moment\.$/);
   });
 });

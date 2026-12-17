@@ -542,17 +542,35 @@ export async function acknowledgeAutoLink(): Promise<void> {
  * the response carries `hasMore` so the driver knows to keep pulling. `fresh`
  * tells the server we have no local rows yet, so it skips historical tombstones
  * and sends only live rows — a fresh client has nothing to delete.
+ *
+ * `signal` aborts the request, body included. `onProgress` is called when the
+ * headers arrive and on every chunk of the body after them, so the sync
+ * driver can time out a request that stopped answering without timing out
+ * one that is slow but still arriving (E1166).
  */
 export async function pullSync(
   since: number,
   limit?: number,
-  fresh?: boolean
+  fresh?: boolean,
+  opts: { signal?: AbortSignal; onProgress?: () => void } = {}
 ): Promise<SyncPullPage> {
   const params = new URLSearchParams({ since: String(since) });
   if (typeof limit === 'number' && limit > 0) params.set('limit', String(limit));
   if (fresh) params.set('fresh', '1');
-  const res = await authedFetch(`/api/sync?${params.toString()}`, { method: 'GET' });
-  return handleResponse<SyncPullPage>(res);
+  const { signal, onProgress } = opts;
+  const res = await authedFetch(`/api/sync?${params.toString()}`, { method: 'GET', signal });
+  onProgress?.();
+  if (!res.ok || !res.body || !onProgress) return handleResponse<SyncPullPage>(res);
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    onProgress();
+    text += decoder.decode(value, { stream: true });
+  }
+  return JSON.parse(text + decoder.decode()) as SyncPullPage;
 }
 
 /**

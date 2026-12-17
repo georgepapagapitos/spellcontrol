@@ -1,7 +1,6 @@
 import { logger } from '@/lib/util/logger';
 import { setApplyingServer } from './applying-server';
 import {
-  pullSync,
   pushSync,
   clearCollectionSync,
   type SyncRow,
@@ -23,6 +22,7 @@ import { emptyAccountStores, hideAccountStores, resetInMemoryStores } from './re
 import { clearLockMark, isLockMarked, markLock } from './session-lock';
 import { migrateLegacyCubesWith } from './legacy-cubes';
 import { noteSessionRejected } from './session-rejected';
+import { pullPage } from './pull-page';
 import type { EntityKind } from './entity-store';
 import { applyPrices } from '@/lib/collection/card-prices';
 import {
@@ -1081,7 +1081,8 @@ async function pullPages(epoch: number): Promise<{
   let counts: Partial<Record<EntityKind, number>> | undefined;
   await withSuspendedHydration(async () => {
     while (true) {
-      const page = await pullSync(cursor, undefined, fresh);
+      // A timed-out page throws here: the cursor stays at the last page applied.
+      const page = await pullPage(cursor, fresh);
       if (isStale(epoch)) break;
       if (page.rows.length > 0) {
         await applyServerRows(page.rows, true, epoch);

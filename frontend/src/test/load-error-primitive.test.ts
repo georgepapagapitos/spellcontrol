@@ -34,6 +34,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { withoutTryAgain } from '@/components/shared/load-error-copy';
 
 const srcDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const rel = (f: string) => relative(srcDir, f).replace(/\\/g, '/');
@@ -300,6 +301,36 @@ describe('one failed-load strip', () => {
     const src = stripComments(readFileSync(join(srcDir, file), 'utf8'));
     const hits = src.split('\n').filter((l) => LOAD_TRY_AGAIN.test(l));
     expect(hits).toEqual([]);
+  });
+
+  // E1166. The shared failure strings (`describeHttpFailure`, the Scryfall and
+  // import clients) keep "try again" for the forms and toasts that read them,
+  // and LoadError trims it where a Retry sits beside it. Any lib message that
+  // ends by saying to try again must be one the trim understands, or it says
+  // "Try again" next to the Retry button on whichever LoadError host it
+  // reaches. A message the trim leaves alone is listed with its reason.
+  const KEEPS_TRY_AGAIN: Record<string, string> = {
+    "Couldn't load land picks for this commander. Try again when you're online.":
+      'a condition, not a retry: RecheckLandsSheet, its own footer button',
+    "This device's saved data couldn't be loaded. Reload to try again.":
+      'the local-wipe toast, whose action is Reload',
+    "Your browser blocked Google's sign-in window. Allow pop-ups for this site, then try again.":
+      'an instruction before retrying, in the import form',
+  };
+
+  it('every lib message that ends by saying to try again is one LoadError can trim', () => {
+    const literals = walk(join(srcDir, 'lib'), '.ts').flatMap((f) =>
+      [...stripComments(readFileSync(f, 'utf8')).matchAll(/(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g)]
+        .map((m) => m[2].replace(/\\'/g, "'"))
+        .filter((t) => /\btry again\b[^.!?]*\.$/i.test(t))
+        .map((t) => ({ file: rel(f), t }))
+    );
+    expect(literals.length).toBeGreaterThan(20);
+    const untrimmed = literals
+      .filter(({ t }) => !(t in KEEPS_TRY_AGAIN))
+      .filter(({ t }) => /try again/i.test(withoutTryAgain(t)))
+      .map(({ file, t }) => `${file}: ${t}`);
+    expect(untrimmed, 'phrase it so withoutTryAgain trims it, or list it').toEqual([]);
   });
 
   // A partial result is a polite status in the same strip (STYLE_GUIDE).
