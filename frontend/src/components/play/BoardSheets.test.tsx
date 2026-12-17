@@ -79,7 +79,9 @@ describe('the sheet shell', () => {
     const dialog = screen.getByRole('dialog', { name: 'History' });
     expect(dialog.getAttribute('aria-modal')).toBe('true');
     const described = document.getElementById(dialog.getAttribute('aria-describedby')!);
-    expect(described?.textContent).toBe('Commander · 40 life · Commander damage');
+    expect(described?.textContent?.replace(/\u00A0/g, ' ')).toBe(
+      'Commander · 40 life · Commander damage'
+    );
   });
 
   it('closes on the ✕, on Escape, and on a backdrop tap, never on a tap inside', () => {
@@ -100,7 +102,7 @@ describe('Players', () => {
 
   it('states the count and the layout by name in its meta line', () => {
     players(activeGame([], 4));
-    expect(document.querySelector('.board-sheet-meta')?.textContent).toBe(
+    expect(document.querySelector('.board-sheet-meta')?.textContent?.replace(/\u00A0/g, ' ')).toBe(
       '4 players · Sides layout'
     );
   });
@@ -387,10 +389,33 @@ describe('Leave', () => {
     expect(h.onDiscard).toHaveBeenCalledTimes(1);
   });
 
+  // A sheet with no facts left an empty <p> and an aria-describedby that
+  // pointed at it (PR #3358 review).
+  it('renders no meta line and no description when it has no facts', () => {
+    const unstarted = createGameState({
+      id: 'game-empty',
+      code: '',
+      mode: 'local',
+      hostUserId: null,
+      // No format a label can name (a game saved before formats were stored),
+      // and a game not started yet, so no clock: the meta has no facts.
+      format: '' as GameState['format'],
+      startingLife: 40,
+      commanderDamageEnabled: false,
+      poisonEnabled: false,
+      players: [makePlayer({ id: 'p0', userId: null, seat: 0, name: 'P0', startingLife: 40 })],
+      ts: 1000,
+    });
+    render(<LeaveSheet game={unstarted} onClose={vi.fn()} onEnd={vi.fn()} />);
+    const sheet = screen.getByRole('dialog', { name: 'Leave the board' });
+    expect(sheet.querySelector('.board-sheet-meta')).toBeNull();
+    expect(sheet.getAttribute('aria-describedby')).toBeNull();
+  });
+
   it('states the format and the elapsed game time in its meta line', () => {
     leave();
     expect(document.querySelector('.board-sheet-meta')?.textContent).toMatch(
-      /^Commander · \d+:\d{2}/
+      /^Commander\s·\s\d+:\d{2}/
     );
   });
 });

@@ -1,5 +1,6 @@
 import { usePrintingThumb } from '@/lib/cards/card-thumbs';
 import type { TradeCard } from '@/lib/trade/trades-client';
+import { SeparatedList } from '@/components/shared/SeparatedList';
 
 const FINISH_LABEL: Record<string, string> = { foil: 'Foil', etched: 'Etched' };
 
@@ -43,7 +44,7 @@ export function TradeOfferCardTile({
           .filter(Boolean)
           .join(' ')
       : null;
-  const meta = [where, caption].filter(Boolean).join(' · ');
+  const meta = [where, caption].filter((f): f is string => !!f);
 
   const label = [
     `Preview ${card.name}`,
@@ -84,9 +85,13 @@ export function TradeOfferCardTile({
           )}
           {card.name}
         </span>
-        {meta && (
+        {meta.length > 0 && (
           <span className="trade-offer-chip-caption" aria-hidden>
-            {meta}
+            <SeparatedList plain>
+              {meta.map((fact) => (
+                <span key={fact}>{fact}</span>
+              ))}
+            </SeparatedList>
           </span>
         )}
       </span>

@@ -13,6 +13,7 @@ import { useOverlayDismiss } from '@/lib/overlays/use-overlay-dismiss';
 import { markBoardGesturesSeen } from '@/lib/play/board-gestures-seen';
 import { usePlayStore } from '../../store/play';
 import { Button, IconButton } from '@/components/shared/Button';
+import { SeparatedList } from '@/components/shared/SeparatedList';
 import { SwitchRow } from '../shared/form';
 import { clockPositionOf } from '@/lib/play/clock-position';
 import { ClockPositionPicker } from './ClockPositionPicker';
@@ -152,15 +153,28 @@ export function SheetSection({
 
 /** "Commander · 40 life · Commander damage · Poison": the rules this table
  *  plays by, stated once where they matter. */
-function rulesLine(game: GameState): string {
-  return [
+function rulesLine(game: GameState): ReactNode {
+  return metaFacts([
     gameFormatLabel(game.format),
     `${game.startingLife} life`,
     game.commanderDamageEnabled ? 'Commander damage' : null,
     game.poisonEnabled ? 'Poison' : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  ]);
+}
+
+/** A sheet's meta facts, joined so a dot never ends a wrapped line. With
+ *  no facts there is no meta: the sheet renders no empty line and nothing
+ *  for `aria-describedby` to point at. */
+function metaFacts(parts: (string | null)[]): ReactNode {
+  const facts = parts.filter((part): part is string => !!part);
+  if (facts.length === 0) return null;
+  return (
+    <SeparatedList>
+      {facts.map((part) => (
+        <span key={part}>{part}</span>
+      ))}
+    </SeparatedList>
+  );
 }
 
 // ── Players ────────────────────────────────────────────────────────────────
@@ -195,7 +209,7 @@ export function PlayersSheet({
     <>
       <BoardSheet
         title="Players"
-        meta={`${count} players · ${layoutLabel} layout`}
+        meta={metaFacts([`${count} players`, `${layoutLabel} layout`])}
         onClose={onClose}
       >
         <SheetSection title="Seats">
@@ -641,9 +655,10 @@ export function LeaveSheet({
   const clockRunning = game.status === 'active' && !isClockPaused(game);
   const now = useNow(clockRunning, (t) => msToNextSecond(clockView(game, t).total ?? 0));
   const elapsed = clockView(game, now).total;
-  const meta = [gameFormatLabel(game.format), elapsed != null ? formatClock(elapsed) : null]
-    .filter(Boolean)
-    .join(' · ');
+  const meta = metaFacts([
+    gameFormatLabel(game.format),
+    elapsed != null ? formatClock(elapsed) : null,
+  ]);
 
   return (
     <BoardSheet title="Leave the board" meta={meta} onClose={onClose}>

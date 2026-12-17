@@ -116,6 +116,39 @@ describe('a collection row too narrow for its figures', () => {
     // Never shrinks to nothing: a letter and the ellipsis stay.
     expect(decl(lang, 'min-width')).toBe('min(1.6em, 100%)');
   });
+
+  // A narrow meta cut "Japanese" to "Ja…" on main and to "J.." beside a
+  // clipped mana cost (PR #3358 review). In a row's meta the label is at
+  // least its floor wide, three letters and the ellipsis, or it is gone:
+  // the text's flex basis is the floor, so a text that can't have it wraps
+  // to a second line, which the row gap pushes past the one-line label.
+  // Checked in a real browser over the catalog's data variants at 320 to
+  // 1440, 100% and 200%, codex and plain: every label shown is at least its
+  // floor wide.
+  it('a language in the meta is at least three letters and the ellipsis wide, or absent', () => {
+    const slot = ruleIn(ROW, '', '.collection-list-meta > .card-list-language');
+    expect(decl(slot, 'display')).toBe('flex');
+    expect(decl(slot, 'flex-wrap')).toBe('wrap');
+    expect(decl(slot, 'height')).toBe('1lh');
+    expect(decl(slot, 'row-gap')).toBe('1lh');
+    // The slot may shrink to nothing: the text, not the slot, has the floor.
+    expect(decl(slot, 'min-width')).toBe('0');
+    // An empty first item holds line 1, so the text can leave it.
+    const before = ruleIn(ROW, '', '.collection-list-meta > .card-list-language::before');
+    expect(decl(before, 'content')).toBe("''");
+    const text = ruleIn(ROW, '', '.card-list-language-text');
+    const floor = decl(text, 'min-width');
+    expect(floor).toMatch(/3ch/);
+    expect(floor).toMatch(/1em/);
+    // Line breaking reads the flex basis: it must be the floor, not the
+    // name's full width, or a name that would fit cut wraps away instead.
+    expect(decl(text, 'flex')).toBe(`1 1 ${floor}`);
+    expect(decl(text, 'max-width')).toBe('max-content');
+    expect(decl(text, 'overflow')).toBe('hidden');
+    expect(decl(text, 'text-overflow')).toBe('ellipsis');
+    // Wins over the 1.6em floor above, which still serves the table's cell.
+    expect(decl(ruleIn(ROW, '', '.card-list-language'), 'white-space')).toBe('nowrap');
+  });
 });
 
 // A cost cut at its cell sliced a symbol at the edge (PR #3357 review). The
@@ -230,13 +263,13 @@ describe('a Discover list tile on a narrow tile', () => {
     const name = ruleIn(
       FILE,
       NARROW,
-      '.decks-index-list.is-list .discover-tile .decks-index-card-name > span:first-child'
+      '.decks-index-list.is-list .discover-tile .decks-index-card-name > .discover-tile-name'
     );
     expect(decl(name, '-webkit-line-clamp')).toBe('2');
     expect(decl(name, 'white-space')).toBe('normal');
   });
 
-  it('the stacked art keeps clear of the like and bookmark corner', () => {
+  it('the stacked art keeps its thumbnail size', () => {
     const art = ruleIn(
       FILE,
       NARROW,
@@ -246,53 +279,39 @@ describe('a Discover list tile on a narrow tile', () => {
     expect(decl(art, 'width')).toBeUndefined();
   });
 
-  // A long unbroken name ran under the heart and the bookmark, which sit in
-  // the top corner level with it (PR #3357 review). The name keeps the
-  // pair's strip beyond the ⋮ room the link already reserves; stacked, the
-  // art row holds the corner and the name gets the width back.
-  it('the name ends before the like and bookmark buttons', () => {
-    const NAME = '.decks-index-list.is-list .discover-tile .decks-index-card-name';
-    expect(decl(ruleIn(FILE, '', NAME), 'padding-inline-end')).toBe(
-      'calc(var(--menu-btn) / 2 + var(--space-2) + var(--space-1))'
+  // A long name ran under the heart and the bookmark, which sat in the top
+  // corner level with it (PR #3357 review), and the room the name kept was
+  // counted to the heart's 16px icon: at 360px on a touch screen the name's
+  // last ~9px lay inside the heart's 44px target, so a tap on the name liked
+  // the deck (E1169). The buttons now take a grid track of their own, on the
+  // owner's row, so no text shares a line with them at any width.
+  it('the like and bookmark buttons have a track of their own, beside the owner', () => {
+    const TILE = '.decks-index-list.is-list .discover-tile';
+    expect(decl(ruleIn(FILE, '', TILE), 'display')).toBe('grid');
+    expect(decl(ruleIn(FILE, '', TILE), 'grid-template-columns')).toBe('minmax(0, 1fr) auto');
+    // The link (art, name, chips, stats) spans both tracks, with no corner
+    // gutter: nothing sits in its row now.
+    const link = ruleIn(
+      FILE,
+      '',
+      '.decks-index-list.is-list .decks-index-card-link.discover-tile-link'
     );
-    // The icon the reservation counts to is 16px in both buttons.
-    for (const f of ['LikeButton', 'BookmarkButton'])
-      expect(readFileSync(join(here, `../components/decks/${f}.tsx`), 'utf8')).toMatch(
-        /size = 16\b/
+    expect(decl(link, 'grid-column')).toBe('1 / -1');
+    expect(decl(link, 'padding-right')).toBe('var(--space-3)');
+    // The owner takes the first track and can shrink (its handle truncates).
+    const owner = ruleIn(FILE, '', '.decks-index-list.is-list .discover-tile-owner');
+    expect(decl(owner, 'grid-column')).toBe('1');
+    expect(decl(owner, 'min-width')).toBe('0');
+    // The buttons are in flow, in the second track of the owner's row.
+    const actions = ruleIn(FILE, '', `${TILE} .tile-actions`);
+    expect(decl(actions, 'position')).toBe('static');
+    expect(decl(actions, 'grid-column')).toBe('2');
+    expect(decl(actions, 'grid-row')).toBe('2');
+    // No name rule reserves room for a corner that is no longer there.
+    for (const at of ['', NARROW])
+      expect(decl(ruleIn(FILE, at, `${TILE} .decks-index-card-name`), 'padding-inline-end')).toBe(
+        undefined
       );
-    expect(decl(ruleIn(FILE, NARROW, NAME), 'padding-inline-end')).toBe('0');
-    // The reservation counts each button as one ⋮: the two stay the same
-    // size, fine (1.9rem) and coarse (the 44px touch target).
-    const like = cssRules(join(here, '../components/decks/LikeButton.css'));
-    const btn = (at: string) =>
-      like
-        .filter(
-          (r) =>
-            r.selectors.includes('.tile-action-btn') &&
-            (at ? r.at.some((a) => a.includes(at)) : r.at.length === 0)
-        )
-        .map((r) => decl(r.body, 'width'))
-        .filter(Boolean);
-    expect(btn('')).toEqual(['1.9rem']);
-    expect(btn('pointer: coarse')).toEqual(['44px']);
-    const index = sheet('deck-builder-decks-index.css');
-    const menu = (coarse: boolean) =>
-      index
-        .filter(
-          (r) =>
-            r.selectors.includes('.decks-index-card') &&
-            r.at.some((a) => a.includes('pointer: coarse')) === coarse
-        )
-        .map((r) => decl(r.body, '--menu-btn'))
-        .filter(Boolean);
-    expect(menu(false)).toEqual(['1.9rem']);
-    expect(menu(true)).toEqual(['var(--touch-target)']);
-    expect(
-      decl(
-        sheet('tokens.css').find((r) => r.selectors.includes(':root'))?.body ?? '',
-        '--touch-target'
-      )
-    ).toBe('44px');
   });
 
   it("the owner's handle ends in an ellipsis", () => {

@@ -174,7 +174,9 @@ describe('CubeBuildPage — format (board #12, PR2)', () => {
     // Size note switches from the draft-pod note to its own spells +
     // commanders math — one fact, one place: the deck-size fact ("60-card
     // deck with a commander") lives only in the format note above, not here.
-    expect(screen.getByText(/540 spells \+ \d+ commanders · an 8-player pod/)).toBeTruthy();
+    expect(document.querySelector('.cube-size-note')?.textContent).toMatch(
+      /540 spells \+ \d+ commanders\s·\san 8-player pod/
+    );
     expect(screen.getByText(/60-card decks with a commander, multiplayer/)).toBeTruthy();
     // The legend count shows once, in the short-of-target banner, not again in the footer.
     expect(screen.getByText(/Only 0 legendary creatures are eligible/)).toBeTruthy();

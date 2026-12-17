@@ -99,6 +99,84 @@ function renderedLiterals(node: ts.Expression): string[] {
   return [];
 }
 
+/**
+ * Names in this file that hold a dot-joined string: a const set to one
+ * (`const sub = parts.join(' · ')`) and a function that returns one
+ * (`function socialLine() { … return parts.join(' · ') }`), followed through
+ * other consts and calls until nothing new turns up. Rendering such a name
+ * as a JSX child is the same raw separator as writing the join inline: a
+ * Discover tile's "123k views · 9.9k copies · 4.3k likes" ended a line on
+ * its dot (board E1169), and the inline-only scan never saw it. Within one
+ * file only: a helper imported from another module is not followed.
+ */
+interface DotNames {
+  vars: Set<string>;
+  fns: Set<string>;
+}
+
+/** The return expressions of a function body, not of functions inside it. */
+function returnedExpressions(body: ts.Node): ts.Expression[] {
+  if (!ts.isBlock(body)) return [body as ts.Expression];
+  const out: ts.Expression[] = [];
+  const walk = (n: ts.Node) => {
+    if (ts.isFunctionLike(n)) return;
+    if (ts.isReturnStatement(n) && n.expression) out.push(n.expression);
+    ts.forEachChild(n, walk);
+  };
+  ts.forEachChild(body, walk);
+  return out;
+}
+
+/** The values an expression can take: both arms of `?:`, `&&`, `||`, `??`. */
+function valueArms(node: ts.Expression): ts.Expression[] {
+  if (ts.isParenthesizedExpression(node)) return valueArms(node.expression);
+  if (ts.isConditionalExpression(node))
+    return [...valueArms(node.whenTrue), ...valueArms(node.whenFalse)];
+  if (ts.isBinaryExpression(node)) {
+    const op = node.operatorToken.kind;
+    if (op === ts.SyntaxKind.AmpersandAmpersandToken) return valueArms(node.right);
+    if (op === ts.SyntaxKind.BarBarToken || op === ts.SyntaxKind.QuestionQuestionToken)
+      return [...valueArms(node.left), ...valueArms(node.right)];
+  }
+  return [node];
+}
+
+function namesDot(e: ts.Expression, names: DotNames): boolean {
+  return (
+    (ts.isIdentifier(e) && names.vars.has(e.text)) ||
+    (ts.isCallExpression(e) && ts.isIdentifier(e.expression) && names.fns.has(e.expression.text))
+  );
+}
+
+function dotNames(sf: ts.SourceFile): DotNames {
+  const names: DotNames = { vars: new Set(), fns: new Set() };
+  const holdsDot = (e: ts.Expression) =>
+    valueArms(e).some((x) => hasMidTemplateDot(x) || isDotJoin(x, sf) || namesDot(x, names));
+  const returnsDot = (body: ts.Node) => returnedExpressions(body).some(holdsDot);
+  for (let grew = true; grew;) {
+    grew = false;
+    const add = (set: Set<string>, name: string) => {
+      if (!set.has(name)) {
+        set.add(name);
+        grew = true;
+      }
+    };
+    const visit = (n: ts.Node) => {
+      if (ts.isFunctionDeclaration(n) && n.name && n.body && returnsDot(n.body))
+        add(names.fns, n.name.text);
+      if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer) {
+        const init = n.initializer;
+        if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) {
+          if (returnsDot(init.body)) add(names.fns, n.name.text);
+        } else if (holdsDot(init)) add(names.vars, n.name.text);
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(sf);
+  }
+  return names;
+}
+
 const isJsxChildContainer = (node: ts.Node): node is ts.JsxExpression =>
   ts.isJsxExpression(node) && (ts.isJsxElement(node.parent) || ts.isJsxFragment(node.parent));
 
@@ -111,7 +189,7 @@ function insideKeepTogether(node: ts.Node, sf: ts.SourceFile): boolean {
 
 /** A dot between JSX children. One inside a KeepTogether is held whole on
  *  purpose ("Bracket <strong>4</strong> · High-Power") and is not counted. */
-function isSeparator(node: ts.Node, sf: ts.SourceFile): boolean {
+function isSeparator(node: ts.Node, sf: ts.SourceFile, names: DotNames): boolean {
   if (insideKeepTogether(node, sf)) return false;
   if (ts.isJsxText(node)) return !node.containsOnlyTriviaWhiteSpaces && EDGE_DOT.test(node.text);
   if (isJsxChildContainer(node) && node.expression) {
@@ -122,7 +200,7 @@ function isSeparator(node: ts.Node, sf: ts.SourceFile): boolean {
     )
       return true;
     return renderedExpressions(node.expression).some(
-      (e) => hasMidTemplateDot(e) || isDotJoin(e, sf)
+      (e) => hasMidTemplateDot(e) || isDotJoin(e, sf) || namesDot(e, names)
     );
   }
   return false;
@@ -148,8 +226,9 @@ function isLooseBracketLabel(node: ts.Node, sf: ts.SourceFile): boolean {
 function scan(sf: ts.SourceFile) {
   let separators = 0;
   let bracketLabels = 0;
+  const names = dotNames(sf);
   const visit = (node: ts.Node) => {
-    if (isSeparator(node, sf)) separators++;
+    if (isSeparator(node, sf, names)) separators++;
     if (isLooseBracketLabel(node, sf)) bracketLabels++;
     ts.forEachChild(node, visit);
   };
@@ -167,6 +246,8 @@ const SEPARATOR_BASELINE: Record<string, number> = {
   'components/binder/BinderEditor.tsx': 3,
   'components/binder/BinderEditorPreview.tsx': 1,
   'components/binder/BinderEditorPreviewStrip.tsx': 1,
+  'components/binder/BinderListView.tsx': 1,
+  'components/binder/BinderPagePreview.tsx': 2,
   'components/binder/BinderView.tsx': 1,
   'components/binder/PlanShelfModal.tsx': 4,
   'components/binder/UncategorizedSheet.tsx': 1,
@@ -191,6 +272,7 @@ const SEPARATOR_BASELINE: Record<string, number> = {
   'components/deck/DeckCardPreviewMeta.tsx': 1,
   'components/deck/DeckCastability.tsx': 1,
   'components/deck/DeckCurvePhases.tsx': 1,
+  'components/deck/DeckCustomizer.tsx': 1,
   'components/deck/DeckPrintingSubRows.tsx': 1,
   'components/deck/DeckTestHandPanel.tsx': 1,
   'components/deck/DeckTokensSheet.tsx': 1,
@@ -209,6 +291,7 @@ const SEPARATOR_BASELINE: Record<string, number> = {
   'components/play/H2HSummary.tsx': 3,
   'components/play/OnlineGameView.tsx': 2,
   'components/play/RoomBrowser.tsx': 1,
+  'components/play/TableProfiles.tsx': 1,
   'components/play/TonightTrades.tsx': 1,
   'components/play/YearRecap.tsx': 2,
   'components/play/horde/HordeAttackBanner.tsx': 1,
@@ -228,19 +311,21 @@ const SEPARATOR_BASELINE: Record<string, number> = {
   'components/share/SharedCubeView.tsx': 2,
   'components/share/SharedGameSummaryView.tsx': 1,
   'components/share/SharedListView.tsx': 1,
-  'components/shared/CopyPlaces.tsx': 1,
   'components/social/PodRule0Notes.tsx': 1,
   'components/trade/FriendOwnersPanel.tsx': 1,
+  'components/trade/PrintingChoices.tsx': 1,
+  'components/trade/RadarCardTile.tsx': 1,
   'components/trade/TradeIncomingReview.tsx': 2,
   'components/trade/TradeReview.tsx': 1,
-  'components/trade/TradeTray.tsx': 1,
+  'components/trade/TradeTray.tsx': 2,
   'deck-builder/components/brew/BrewRunningDeck.tsx': 1,
   'deck-builder/components/brew/BrewSlotPanel.tsx': 1,
   'pages/AdminPage.tsx': 5,
   'pages/CollectionCombosPage.tsx': 2,
   'pages/DeckGeneratePage.tsx': 2,
+  'pages/DecksIndexPage.tsx': 1,
   'pages/ListsPage.tsx': 2,
-  'pages/PlayPage.tsx': 1,
+  'pages/PlayPage.tsx': 2,
   'pages/PodsIndexPage.tsx': 1,
   'pages/ProxySheetPage.tsx': 2,
   'pages/cube/CubeBuildPage.tsx': 3,
@@ -319,5 +404,18 @@ describe('separators and bracket labels never break apart', () => {
     expect(probe(`<p><KeepTogether>{formatBracketLabel(5)}</KeepTogether></p>`)).toBe(0);
     expect(probe(`<Select options={[{ label: formatBracketLabel(5) }]} />`)).toBe(0);
     expect(probe(`<KeepTogether>Bracket <b>{n}</b> · {label}</KeepTogether>`)).toBe(0);
+    // A dot-joined string built away from the JSX and rendered by name
+    // (board E1169): through a const, a function, and a const set from it.
+    expect(probe(`const sub = parts.join(' · '); <p>{sub}</p>`)).toBe(1);
+    expect(
+      probe(
+        `function line(d) { const p = []; return p.length > 0 ? p.join(' · ') : null; }
+         const social = line(deck);
+         <p>{social && <span>{social}</span>}</p>`
+      )
+    ).toBe(1);
+    expect(probe('const line = (a, b) => `${a} · ${b}`; <p>{line(x, y)}</p>')).toBe(1);
+    expect(probe(`const sub = parts.join(' · '); <p title={sub}>x</p>`)).toBe(0);
+    expect(probe(`const sub = parts.join(', '); <p>{sub}</p>`)).toBe(0);
   });
 });

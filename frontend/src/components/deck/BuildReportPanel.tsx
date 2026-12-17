@@ -22,7 +22,7 @@ import {
   formatBracketLabel,
 } from '@/lib/deck-analysis/format-bracket-label';
 import { Button, IconButton } from '@/components/shared/Button';
-import { KeepTogether } from '@/components/shared/SeparatedList';
+import { KeepTogether, SeparatedList } from '@/components/shared/SeparatedList';
 
 const COLOR_WORDS: Record<string, string> = {
   W: 'White',
@@ -70,16 +70,14 @@ function humanizeTags(tags: string[]): string {
   return tags.map((t) => t.replace(/-/g, ' ')).join(', ');
 }
 
-/** Synergy-fill rationale: tag match, lift connectivity, or both combined —
- *  matches the packagePicks "Lifted by X, Y" phrasing for consistency. */
-function synergyFillReason(f: { matchedTags: string[]; liftedBy?: string[] }): string {
+/** Synergy-fill rationale, one fact each: tag match, lift connectivity, or
+ *  both. Matches the packagePicks "Lifted by X, Y" phrasing. */
+function synergyFillReasons(f: { matchedTags: string[]; liftedBy?: string[] }): string[] {
   const tagsPart =
     f.matchedTags.length > 0 ? `Fits your deck's ${humanizeTags(f.matchedTags)}` : '';
   const liftPart = f.liftedBy && f.liftedBy.length > 0 ? `Lifted by ${f.liftedBy.join(', ')}` : '';
-  return (
-    [tagsPart, liftPart].filter(Boolean).join(' · ') ||
-    'Slot filler, no shared synergy with the deck'
-  );
+  const parts = [tagsPart, liftPart].filter(Boolean);
+  return parts.length > 0 ? parts : ['Slot filler, no shared synergy with the deck'];
 }
 
 /** Which cards the deck was drawn from, in the player's terms. Null when it
@@ -645,7 +643,9 @@ export function BuildReportPanel({
                   </span>
                   {renderAddButton(f.name)}
                 </div>
-                <span className="build-report-sub-reason">{synergyFillReason(f)}</span>
+                <span className="build-report-sub-reason">
+                  <SeparatedList>{synergyFillReasons(f)}</SeparatedList>
+                </span>
               </li>
             ))}
           </ul>

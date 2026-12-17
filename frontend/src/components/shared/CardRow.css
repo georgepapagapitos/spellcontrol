@@ -50,6 +50,45 @@
   min-width: 1.3em;
 }
 
+/* A cost cut at its cell says so (E1169): Progenitus read as 4 of its 10
+   symbols, and "Fire // Ice" as "1R", with nothing to show the rest was
+   hidden. mana-cost-clip.ts marks the cell `.is-clipped` only when a symbol
+   wrapped away, and sets --cost-cue-x to the end of the last symbol still
+   on the line. The cell then keeps room for the ellipsis at its end, and the
+   ellipsis sits right after that symbol. A cost that fits never gets the
+   class, so it lays out exactly as before. The ellipsis is aria-hidden: it
+   adds nothing to the row's accessible name.
+   Guard: components/shared/mana-cost-clip.test.tsx. */
+.mana-cost-more {
+  display: none;
+}
+
+.collection-list-row > .mana-cost-row.is-clipped {
+  position: relative;
+  padding-inline-end: calc(var(--space-0-5) + var(--cost-cue-w));
+  --cost-cue-w: 1em;
+}
+
+/* At least one symbol and the ellipsis: a cell squeezed to one symbol showed
+   "1" for Esika's {1}{G} // {W}{U}{B}{R}{G}. Matches both of the floors
+   above, including the phone list's. */
+.collection-list-row > .mana-cost-row.is-clipped:not(:empty),
+.collection-list:not(.is-compact) .collection-list-row > .mana-cost-row.is-clipped:not(:empty) {
+  min-width: calc(1.3em + var(--space-0-5) + var(--cost-cue-w));
+}
+
+.collection-list-row > .mana-cost-row.is-clipped > .mana-cost-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(var(--cost-cue-x, 0px) + var(--space-0-5));
+  width: var(--cost-cue-w);
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
 /* The row's language label: only CardRow renders it. */
 .card-list-language {
   font-size: var(--text-xs);
@@ -62,6 +101,37 @@
   white-space: nowrap;
   min-width: min(1.6em, 100%);
   max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* In a row's meta line the label is at least three letters and the
+   ellipsis wide, or it is not there at all. A narrow meta cut "Japanese" to
+   "Ja…" on main and to "J.." beside a clipped mana cost (PR #3358 review).
+   The label is a one-line box whose text wraps away whole: an empty first
+   item holds line 1, the text's flex basis is its floor, so a text that
+   can't have its floor moves to a second line that the row gap pushes past
+   the label's bottom edge. Above the floor the text grows to its full width
+   and ends in an ellipsis when it has less. The label's max-content width is
+   still the full name, so a meta with room shows it all, as before. The
+   text stays in the DOM, and the title has the full name.
+   Guard: styles/row-reflow.test.ts. */
+.collection-list-meta > .card-list-language {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 1lh;
+  height: 1lh;
+  min-width: 0;
+}
+
+.collection-list-meta > .card-list-language::before {
+  content: '';
+}
+
+.card-list-language-text {
+  flex: 1 1 calc(3ch + 1em);
+  min-width: calc(3ch + 1em);
+  max-width: max-content;
   overflow: hidden;
   text-overflow: ellipsis;
 }

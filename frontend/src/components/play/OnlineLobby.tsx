@@ -37,7 +37,7 @@ import {
   nextHostSeat,
 } from '@spellcontrol/game-core';
 import { ColorPip } from '../shared/ManaSymbol';
-import { HordeSetupFields, levelSummary } from './horde/HordeSetupFields';
+import { HordeSetupFields, LevelSummary } from './horde/HordeSetupFields';
 import {
   HORDE_CATALOG,
   loadHordeDeck,
@@ -636,7 +636,9 @@ function HordeReadOnly({
         </div>
       )}
       {catalogEntry && <p className="horde-special-rule">{catalogEntry.specialRule}</p>}
-      <p className="lobby-horde-summary">{levelSummary(horde.settings)}</p>
+      <p className="lobby-horde-summary">
+        <LevelSummary settings={horde.settings} />
+      </p>
       {warnings.length > 0 && (
         <div className="horde-ban-warning" role="status">
           {warnings.map((w) => (

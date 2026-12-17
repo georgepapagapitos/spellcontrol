@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { SeparatedList } from '@/components/shared/SeparatedList';
 import type { Archetype, ScryfallCard } from '@/deck-builder/types';
 import { getCardTags, useCardTagsReady } from '@/lib/cards/card-tags';
 import { hasCardFacts, loadCardFacts } from '@/deck-builder/services/cardFacts';
@@ -50,11 +51,11 @@ function useCardFactsReady(): boolean {
   return ready;
 }
 
-function answerSub(row: AnswerCoverageRow): string {
-  if (row.count === 0) return 'No answer in the deck.';
+function answerSub(row: AnswerCoverageRow): string[] {
+  if (row.count === 0) return ['No answer in the deck.'];
   const parts = [`${row.instant} at instant speed`];
   if (row.durable < row.count) parts.push(`${row.durable} exile or destroy`);
-  return parts.join(' · ');
+  return parts;
 }
 
 /** "This one has 1." / "This one has none." */
@@ -148,7 +149,11 @@ export function SupportRoles({
                   </span>
                 </div>
                 <div className="deck-roles-sub">
-                  <span>{answerSub(r)}</span>
+                  <SeparatedList>
+                    {answerSub(r).map((part) => (
+                      <span key={part}>{part}</span>
+                    ))}
+                  </SeparatedList>
                 </div>
                 {r.count > 0 && (
                   <div className="deck-roles-sub">

@@ -23,6 +23,7 @@ import type { ScryfallCard } from '@/deck-builder/types';
 import type { EnrichedCard } from '../../types';
 import type { CubeProgress } from '../../lib/cube/generate-async';
 import { Button } from '@/components/shared/Button';
+import { SeparatedList } from '@/components/shared/SeparatedList';
 import { LoadError } from '@/components/shared/LoadError';
 
 // Bucket display order, names, and segment colors for the balance bars.
@@ -378,9 +379,14 @@ export function CubeSizePicker({
   // lives only in CubeFormatPicker's own note — this note states only what's
   // specific to THIS size (the spells + commanders split and the pod it fits).
   const note =
-    format === 'commander'
-      ? `${size} spells + ${LEGEND_TARGET[size]} commanders · ${podArticle(info.players)} ${info.players}-player pod`
-      : info.note;
+    format === 'commander' ? (
+      <SeparatedList>
+        <span>{`${size} spells + ${LEGEND_TARGET[size]} commanders`}</span>
+        <span>{`${podArticle(info.players)} ${info.players}-player pod`}</span>
+      </SeparatedList>
+    ) : (
+      info.note
+    );
   return (
     <div className="cube-size">
       <SelectMenu<CubeSize>

@@ -76,7 +76,9 @@ describe('TradeOfferCardTile', () => {
     const { container } = render(
       <TradeOfferCardTile card={foil} compact={false} onInspect={vi.fn()} />
     );
-    expect(screen.getByText('LEA #270 · Foil')).toBeTruthy();
+    expect(
+      document.querySelector('.trade-offer-chip-caption')?.textContent?.replace(/\u00A0/g, ' ')
+    ).toBe('LEA #270 · Foil');
     expect(container.querySelector('.trade-offer-chip-name')?.textContent).toBe('2× Sol Ring');
     expect(screen.getByRole('button', { name: 'Preview Sol Ring, 2 copies, foil' })).toBeTruthy();
   });

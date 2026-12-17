@@ -157,14 +157,17 @@ function verdictTail(stated: number, estimate: number, isFloor: boolean): ReactN
  * "3 combos in deck · none you can complete now" read as if the three
  * complete combos were the unfinished ones (E385).
  */
-function comboLine(inDeck: number, oneAway: number, ownedMissing: number): string {
+function comboLine(inDeck: number, oneAway: number, ownedMissing: number): string[] {
   const head =
     inDeck === 0 ? 'No combos in deck' : `${inDeck} ${inDeck === 1 ? 'combo' : 'combos'} in deck`;
   if (ownedMissing > 0) {
-    return `${head} · ${ownedMissing}${inDeck > 0 ? ' more' : ''} you can finish from your collection`;
+    return [
+      head,
+      `${ownedMissing}${inDeck > 0 ? ' more' : ''} you can finish from your collection`,
+    ];
   }
-  if (oneAway > 0) return `${head} · ${oneAway} one card away`;
-  return head;
+  if (oneAway > 0) return [head, `${oneAway} one card away`];
+  return [head];
 }
 
 /**
@@ -376,7 +379,11 @@ export function PowerHero({
               ariaLabel="View combos"
               contentClassName="power-hero-combos"
             >
-              {comboLine(comboInDeck, comboOneAway, comboOwnedMissing)}
+              <SeparatedList plain>
+                {comboLine(comboInDeck, comboOneAway, comboOwnedMissing).map((part) => (
+                  <span key={part}>{part}</span>
+                ))}
+              </SeparatedList>
               {onViewCombos && <LinkChevron />}
             </HeroLink>
           )}

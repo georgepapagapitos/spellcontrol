@@ -26,6 +26,7 @@ import { LikeButton } from './LikeButton';
 import { BookmarkButton } from './BookmarkButton';
 import { ColorIdentityBar } from '@/components/shared/ColorIdentityBar';
 import { Surface } from '@/components/shared/Surface';
+import { SeparatedList } from '@/components/shared/SeparatedList';
 import type { DeckFormat } from '@/deck-builder/types/index';
 import type { DiscoverDeck } from '@/lib/discover/discover-client';
 
@@ -35,38 +36,37 @@ function formatLabel(format: string): string {
   return DECK_FORMAT_CONFIGS[format as DeckFormat]?.label ?? format;
 }
 
-/** List view's in-body stats line — unchanged from the pre-art-banner tile
- *  (list keeps its current compact-row design; only grid became an art-
- *  banner tile). Price/views/copies/likes, each individually thresholded. */
-function socialLine(deck: DiscoverDeck): string | null {
+/** List view's in-body stats facts: views, copies and likes, each
+ *  individually thresholded. Rendered through SeparatedList, so a dot never
+ *  ends a line ("123k views · 9.9k copies ·" over "4.3k likes", E1169). */
+function socialFacts(deck: DiscoverDeck): string[] {
   const views = formatSocialCount(deck.viewCount);
   const copies = formatSocialCount(deck.copyCount);
   const likes = formatSocialCount(deck.likeCount);
-  const parts = [
+  return [
     views && `${views} views`,
     copies && `${copies} copies`,
     likes && `${likes} likes`,
   ].filter((s): s is string => s != null);
-  return parts.length > 0 ? parts.join(' · ') : null;
 }
 
 /**
- * Grid banner's on-art overlay line — views/copies (thresholded exactly like
- * `socialLine`) plus recency, which has no floor (a publish date is never
+ * Grid banner's on-art overlay facts: views/copies (thresholded exactly like
+ * `socialFacts`) plus recency, which has no floor (a publish date is never
  * "noise", unlike a single-digit view count). Likes are dropped here:
  * LikeButton already carries that state via its own aria-pressed heart, so
  * the banner spends its one line on recency instead of repeating a count
  * that's shown nowhere else as a number anyway (LikeButton itself never
- * renders one). Never empty — `formatRelativeTime` always returns something.
+ * renders one). Never empty: `formatRelativeTime` always returns something.
  */
-function bannerStatsLine(deck: DiscoverDeck): string {
+function bannerFacts(deck: DiscoverDeck): string[] {
   const views = formatSocialCount(deck.viewCount);
   const copies = formatSocialCount(deck.copyCount);
   const parts = [views && `${views} views`, copies && `${copies} copies`].filter(
     (s): s is string => s != null
   );
   parts.push(formatRelativeTime(deck.publishedAt));
-  return parts.join(' · ');
+  return parts;
 }
 
 function tileAriaLabel(
@@ -142,7 +142,7 @@ export function DiscoverDeckTile({
   const direct = deck.commanderImageNormal ? scryfallArtCrop(deck.commanderImageNormal) : undefined;
   const resolved = useCardThumb(direct ? undefined : (deck.commanderName ?? undefined), 'art_crop');
   const thumb = direct ?? resolved ?? deck.ogArtCrop ?? undefined;
-  const social = socialLine(deck);
+  const social = socialFacts(deck);
   const isGrid = view === 'grid';
   const ownerName = formatIdentity({
     username: deck.ownerUsername,
@@ -154,7 +154,11 @@ export function DiscoverDeckTile({
       <Link
         to={`/d/${deck.slug}`}
         className="decks-index-card-link discover-tile-link"
-        aria-label={tileAriaLabel(deck, social, buildablePercent)}
+        aria-label={tileAriaLabel(
+          deck,
+          social.length > 0 ? social.join(' · ') : null,
+          buildablePercent
+        )}
       >
         {isGrid ? (
           <span className="discover-tile-banner">
@@ -184,7 +188,11 @@ export function DiscoverDeckTile({
               </span>
             )}
             <span className="discover-tile-banner-stats" aria-hidden="true">
-              {bannerStatsLine(deck)}
+              <SeparatedList truncate plain>
+                {bannerFacts(deck).map((fact) => (
+                  <span key={fact}>{fact}</span>
+                ))}
+              </SeparatedList>
             </span>
           </span>
         ) : (
@@ -201,7 +209,9 @@ export function DiscoverDeckTile({
         {isGrid && <ColorIdentityBar colors={deck.colorIdentity} />}
         <div className="decks-index-card-body">
           <div className="decks-index-card-name">
-            <span title={deck.name}>{deck.name}</span>
+            <span className="discover-tile-name" title={deck.name}>
+              {deck.name}
+            </span>
           </div>
           <div className="decks-index-card-meta">
             {deck.colorIdentity.length > 0 && (
@@ -223,7 +233,12 @@ export function DiscoverDeckTile({
               <span className="discover-tile-value">
                 {formatMoney(deck.estimatedValueUsd, { currency: 'USD' })}
               </span>
-              {social && <span className="discover-tile-social">{social}</span>}
+              {/* Plain: the link's aria-label already names these. */}
+              <SeparatedList plain className="discover-tile-social">
+                {social.map((fact) => (
+                  <span key={fact}>{fact}</span>
+                ))}
+              </SeparatedList>
             </div>
           )}
           {!isGrid && buildablePercent != null && (
