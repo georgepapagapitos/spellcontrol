@@ -6,6 +6,7 @@ import { useCardThumb } from '@/lib/cards/card-thumbs';
 import { useBrewStore } from '@/deck-builder/store/brew';
 import type { ScryfallCard } from '@/deck-builder/types';
 import { Button } from '@/components/shared/Button';
+import { LoadError } from '@/components/shared/LoadError';
 
 interface TalliedLand {
   name: string;
@@ -112,10 +113,7 @@ export function BrewManabaseStep({ onAccept }: BrewManabaseStepProps): JSX.Eleme
       {landPlanLoading ? (
         <ManabaseSkeleton />
       ) : landPlanError ? (
-        <div className="brew-land-error">
-          <p>{landPlanError}</p>
-          <Button onClick={() => void goToManabase()}>Retry</Button>
-        </div>
+        <LoadError message={landPlanError} onRetry={() => void goToManabase()} />
       ) : (
         <ul className="brew-land-list">
           {tallied.map((land) => (

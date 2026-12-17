@@ -85,9 +85,7 @@ export async function listDeckFeedback(deckId: string): Promise<FeedbackResponse
     credentials: 'include',
   });
   if (!res.ok) {
-    throw new Error(
-      await readError(res, "Couldn't load the feedback on this deck. Try again in a moment.")
-    );
+    throw new Error(await readError(res, "Couldn't load the feedback on this deck."));
   }
   const body = (await res.json()) as { responses: FeedbackResponse[] };
   return body.responses;

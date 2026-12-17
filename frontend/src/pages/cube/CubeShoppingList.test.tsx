@@ -208,7 +208,7 @@ describe('CubeShoppingList', () => {
     render(<CubeShoppingList target={saved()} loadPool={loadPool} />);
 
     await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
-    expect(screen.getByText("Couldn't load card popularity. Try again.")).toBeTruthy();
+    expect(screen.getByText("Couldn't load card popularity.")).toBeTruthy();
     expect(screen.queryByText('No upgrades to buy.')).toBeNull();
     expect(buildShoppingListMock).not.toHaveBeenCalled();
   });
@@ -222,7 +222,7 @@ describe('CubeShoppingList', () => {
     render(<CubeShoppingList target={saved()} loadPool={loadPool} />);
 
     await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
-    expect(screen.getByText("Couldn't load card popularity. Try again.")).toBeTruthy();
+    expect(screen.getByText("Couldn't load card popularity.")).toBeTruthy();
   });
 
   it('lists ranked rows with prices and a running total', async () => {

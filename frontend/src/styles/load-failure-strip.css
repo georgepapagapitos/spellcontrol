@@ -1,13 +1,16 @@
-/* ── Load-failure strip ──────────────────────────────────────────────────
-   One row: message + Retry. Shared by Discover, Saved decks, the Trending
-   rail and both combo surfaces, so it lives here (global) rather than in
-   DiscoverDecksPage.css — a page can hit an error before Discover's chunk
-   has ever loaded. */
+/* ── Load-failure strip (components/shared/LoadError) ───────────────────
+   One row: message + Retry. Every surface whose content failed to load
+   renders it (Discover, Friends, Trades, Pods, Daily, the play leaderboard,
+   the public pages' ErrorView and more), so it lives here (boot CSS) rather
+   than in one page's sheet: a page can hit an error before any other page's
+   chunk has loaded. */
 
-.discover-decks-error {
+.load-error {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+  margin-bottom: var(--space-3);
   padding: var(--space-3);
   background: var(--surface-raised);
   border: 0.5px solid var(--border);
@@ -16,9 +19,44 @@
   font-size: var(--text-sm);
 }
 
-.discover-decks-error-retry {
-  /* A Button: its look and touch floor come from `.btn`; this only seats it
-     at the strip's trailing edge. */
-  margin-left: auto;
+.load-error > span {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.load-error-retry {
+  /* A Button: its look and touch floor come from `.btn`. On one row the
+     message grows and seats it at the trailing edge; once the row wraps it
+     starts its own line at the leading edge, clear of the scan button that
+     floats over the trailing corner of a phone (E1164: at 200% text a
+     right-aligned Retry sat half under it). */
   flex-shrink: 0;
+}
+
+/* The region Retry hands focus to while the host reloads (LoadError.tsx). It
+   is a landing spot for the keyboard, not a control, so it takes no ring. */
+[data-retry-focus]:focus {
+  outline: none;
+}
+
+/* A page whose account item could not load (NotFoundState's `account`): the
+   page's heading over the strip, as ErrorView does on a public page. */
+.not-found-load-title {
+  margin: 0 0 var(--space-3);
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+/* A load that is slow, not failed (a list still fetching after a while): a
+   muted line with a Reload, announced politely, in place of nothing. */
+.load-slow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
 }

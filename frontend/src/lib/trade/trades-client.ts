@@ -121,7 +121,7 @@ export async function listTrades(opts: { withUserId?: string } = {}): Promise<Tr
   const res = await fetch(apiUrl(`/api/trades${query}`), { credentials: 'include' });
   const data = await handle<{ offers: TradeOffer[]; truncated?: boolean }>(
     res,
-    "Couldn't load your trades. Check your connection and try again."
+    "Couldn't load your trades. Check your connection."
   );
   return { offers: data.offers, truncated: data.truncated ?? false };
 }

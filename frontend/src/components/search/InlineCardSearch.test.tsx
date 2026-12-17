@@ -120,3 +120,48 @@ describe('InlineCardSearch retargeted add', () => {
     expect(await screen.findByText('Added ×1')).toBeTruthy();
   });
 });
+
+// E1164 (P3-8): /search with no match showed one small grey line under the
+// head, with the layout toggle still centered over nothing. A page whose
+// content is these results gets the full empty state with a way forward, and
+// the toggle goes with the results.
+describe('InlineCardSearch with no match', () => {
+  it('on a results page: the empty state, Reset search, and no toolbar', async () => {
+    await searchWith(0, 0);
+    const onClearQuery = vi.fn();
+    render(
+      <InlineCardSearch
+        query="zzqxqzz"
+        onClearQuery={onClearQuery}
+        toolbar={<div>LAYOUT TOGGLE</div>}
+      />
+    );
+    expect(await screen.findByText('No cards match “zzqxqzz”.')).toBeTruthy();
+    expect(screen.getByText(/Check the spelling, or try fewer words/)).toBeTruthy();
+    expect(screen.queryByText('LAYOUT TOGGLE')).toBeNull();
+    expect(screen.queryByText(/Scryfall results for/)).toBeNull();
+    // Not "Clear search": SearchPill's own × carries that name.
+    fireEvent.click(screen.getByRole('button', { name: 'Reset search' }));
+    expect(onClearQuery).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the toolbar while there are results', async () => {
+    await searchWith(3, 3);
+    render(
+      <InlineCardSearch
+        query="sol ring"
+        onClearQuery={() => {}}
+        toolbar={<div>LAYOUT TOGGLE</div>}
+      />
+    );
+    expect(await screen.findByText('Card 0')).toBeTruthy();
+    expect(screen.getByText('LAYOUT TOGGLE')).toBeTruthy();
+  });
+
+  it('embedded in a sheet: one quiet line', async () => {
+    await searchWith(0, 0);
+    render(<InlineCardSearch query="zzqxqzz" onAdd={() => {}} />);
+    expect(await screen.findByText('No cards on Scryfall match “zzqxqzz”.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Reset search' })).toBeNull();
+  });
+});

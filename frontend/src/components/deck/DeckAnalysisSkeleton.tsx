@@ -1,6 +1,7 @@
 import type { JSX } from 'react';
 import { Button } from '@/components/shared/Button';
 import './DeckAnalysisSkeleton.css';
+import { LoadError } from '@/components/shared/LoadError';
 
 export interface DeckAnalysisSkeletonProps {
   /**
@@ -24,16 +25,23 @@ export interface DeckAnalysisSkeletonProps {
  * that anything had gone wrong and no way to try again.
  */
 export function DeckAnalysisSkeleton({ status, onRetry }: DeckAnalysisSkeletonProps): JSX.Element {
-  if (status === 'error' || status === 'edhrec-missing') {
+  if (status === 'error') {
+    return (
+      <div className="deck-analysis-skeleton is-error">
+        <p className="deck-analysis-skeleton-eyebrow">Analysis unavailable</p>
+        <LoadError message="Couldn't analyze this deck." onRetry={onRetry} />
+      </div>
+    );
+  }
+  // A partial result, not a failure: what is current stays, and the note says
+  // which part is missing (a polite status, not LoadError's alert).
+  if (status === 'edhrec-missing') {
     return (
       <div className="deck-analysis-skeleton is-error" role="status" aria-live="polite">
-        <p className="deck-analysis-skeleton-eyebrow">
-          {status === 'edhrec-missing' ? 'Some analysis is missing' : 'Analysis unavailable'}
-        </p>
+        <p className="deck-analysis-skeleton-eyebrow">Some analysis is missing</p>
         <p className="deck-analysis-skeleton-error-text">
-          {status === 'edhrec-missing'
-            ? "Couldn't reach EDHREC. Bracket and win conditions are current. EDHREC suggestions are missing."
-            : "Couldn't analyze this deck. Try again."}
+          Couldn't reach EDHREC. Bracket and win conditions are current. EDHREC suggestions are
+          missing.
           {onRetry && (
             <>
               {' '}

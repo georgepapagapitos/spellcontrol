@@ -20,9 +20,9 @@ function fetchJson<T>(url: string, init: RequestInit): Promise<T> {
     url,
     init,
     TIMEOUT_MS,
-    'Combos are taking too long to load. Try again.',
+    'Combos are taking too long to load.',
     (res) => handleResponse<T>(res),
-    () => new Error("Couldn't reach combos right now. Try again in a moment.")
+    () => new Error("Couldn't reach combos right now.")
   );
 }
 

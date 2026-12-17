@@ -8,6 +8,7 @@ import { Button } from '@/components/shared/Button';
 import { Surface } from '@/components/shared/Surface';
 import { SectionHeader } from '@/components/shared/SectionHeader';
 import { SwipeRow } from '@/components/shared/SwipeRow';
+import { LoadError } from '@/components/shared/LoadError';
 
 const ROW_LIMIT = 5;
 
@@ -29,9 +30,7 @@ export function DiscoverRow() {
     listDiscoverDecks({ sort: 'newest', page: 1, exclude: 'mine' })
       .then((result) => setDecks(result.decks.slice(0, ROW_LIMIT)))
       .catch((err: unknown) => {
-        setError(
-          userMessage(err, "Couldn't load public decks. Check your connection and try again.")
-        );
+        setError(userMessage(err, "Couldn't load public decks. Check your connection."));
       });
   }, []);
 
@@ -91,12 +90,7 @@ export function DiscoverRow() {
           </SwipeRow>
         </div>
       ) : error ? (
-        <div className="home-quiet" role="alert">
-          <span className="home-quiet-text">{error}</span>
-          <Button aria-label="Retry loading Discover" onClick={retry} className="home-card-retry">
-            Retry
-          </Button>
-        </div>
+        <LoadError message={error} onRetry={retry} retryLabel="Retry loading Discover" />
       ) : decks && decks.length > 0 ? (
         <SwipeRow className="decks-index-list is-grid">
           {decks.map((deck) => (

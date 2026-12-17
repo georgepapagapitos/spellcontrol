@@ -49,7 +49,7 @@ describe('FollowingPanel', () => {
 
   it('shows the error with a working Retry', () => {
     const onRetry = vi.fn();
-    renderPanel({ brewers: [], error: "Couldn't load who you follow. Try again.", onRetry });
+    renderPanel({ brewers: [], error: "Couldn't load who you follow.", onRetry });
     expect(screen.getByRole('alert').textContent).toContain("Couldn't load who you follow");
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(onRetry).toHaveBeenCalled();

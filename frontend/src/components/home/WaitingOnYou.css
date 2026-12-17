@@ -33,7 +33,9 @@
   overflow-x: auto;
   overflow-y: hidden;
   scroll-snap-type: x mandatory;
-  scroll-padding-inline: var(--page-gutter, var(--space-4));
+  /* Each side by its own fade, so a keyboard-focused task scrolls clear of it
+     (lib/util/strip-focus.ts). */
+  scroll-padding-inline: var(--page-gutter, var(--space-4)) 28px;
   scrollbar-width: none;
   mask-image: linear-gradient(
     90deg,

@@ -60,9 +60,7 @@ export interface OwnedPublication {
 export async function listMyPublications(): Promise<OwnedPublication[]> {
   const res = await fetch(apiUrl('/api/publications/decks'), { credentials: 'include' });
   if (!res.ok) {
-    throw new Error(
-      await readError(res, "Couldn't load your published decks. Try again in a moment.")
-    );
+    throw new Error(await readError(res, "Couldn't load your published decks."));
   }
   const body = (await res.json()) as { publications: OwnedPublication[] };
   return body.publications;

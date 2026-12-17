@@ -152,6 +152,14 @@
   overflow: hidden;
 }
 
+/* Two whole rows of the deck grid, however many columns this width holds.
+   The rows below are clipped, so a row is never one tile short. */
+.public-profile-skeleton-grid {
+  grid-auto-rows: 220px;
+  max-height: calc(2 * 220px + var(--space-4));
+  overflow: hidden;
+}
+
 .public-profile-skeleton-tile .public-profile-skeleton {
   width: 100%;
   height: 100%;

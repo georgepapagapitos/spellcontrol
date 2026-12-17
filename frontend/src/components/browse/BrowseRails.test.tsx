@@ -152,7 +152,9 @@ describe('BrowseRails', () => {
     expect(strip.textContent).toContain("Couldn't reach EDHREC.");
 
     h.loadBrowseList.mockImplementation(async (id: BrowseListId) => page(id, names(3, id)));
-    fireEvent.click(within(strip).getByRole('button', { name: 'Retry' }));
+    fireEvent.click(
+      within(strip.parentElement as HTMLElement).getByRole('button', { name: 'Retry' })
+    );
     await waitFor(() =>
       expect(within(rail('Saltiest cards')).getAllByRole('button')).toHaveLength(3)
     );

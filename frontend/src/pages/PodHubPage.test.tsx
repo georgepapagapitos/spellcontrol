@@ -288,7 +288,7 @@ describe('PodHubPage — not-found', () => {
     renderPage();
 
     expect(await screen.findByText(/pod not found/i)).toBeTruthy();
-    const backLink = screen.getByRole('link', { name: /back to pods/i });
+    const backLink = screen.getByRole('link', { name: 'Go to Pods' });
     expect(backLink.getAttribute('href')).toBe('/pods');
   });
 });

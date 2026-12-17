@@ -32,7 +32,12 @@ vi.mock('../store/auth', () => ({
   useAuth: <T,>(selector: (s: { status: string }) => T): T => selector({ status: 'authed' }),
 }));
 
-vi.mock('@/lib/sync', () => ({ isOnline: () => true, onSyncedChange: () => () => {} }));
+vi.mock('@/lib/sync', () => ({
+  hasPullError: () => false,
+  hasPulledOnce: () => true,
+  isOnline: () => true,
+  onSyncedChange: () => () => {},
+}));
 
 const publishDeckMock = vi.fn<() => Promise<PublishResult>>();
 vi.mock('@/lib/social/publications-client', async (importOriginal) => {

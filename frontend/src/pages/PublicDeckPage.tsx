@@ -78,7 +78,7 @@ function PublicDeckPageInner({ slug }: { slug: string }) {
         } else {
           setState({
             status: 'error',
-            message: userMessage(err, "Couldn't load this deck. Check the link and try again."),
+            message: userMessage(err, "Couldn't load this deck. Check the link."),
           });
         }
       });
@@ -150,6 +150,7 @@ function PublicDeckPageInner({ slug }: { slug: string }) {
   if (state.status === 'error') {
     return (
       <ErrorView
+        title="Deck"
         message={state.message}
         onRetry={() => {
           setState({ status: 'loading' });

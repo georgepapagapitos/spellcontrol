@@ -59,13 +59,3 @@
      outline) off the header's divider; it sat flush against it at 0. */
   padding: var(--space-3) var(--space-4);
 }
-
-.horde-setup-sheet__error {
-  margin: 0;
-  padding: var(--space-2) var(--space-3);
-  background: var(--warn-bg);
-  border: 1px solid var(--warn-border);
-  color: var(--warn-text);
-  border-radius: var(--radius);
-  font-size: var(--text-sm);
-}

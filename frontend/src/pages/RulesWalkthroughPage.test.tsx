@@ -130,10 +130,15 @@ describe('RulesWalkthroughPage', () => {
     failBundle = true;
     renderAt('/rules/walkthroughs/hold-priority');
     await waitFor(() =>
-      expect(
-        screen.getByText("Couldn't load the rule text. Check your connection and try again.")
-      ).toBeTruthy()
+      expect(screen.getByText("Couldn't load the rule text. Check your connection.")).toBeTruthy()
     );
+    // Retry asks again (E1164 review: this line had no way to).
+    failBundle = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() =>
+      expect(screen.queryByText("Couldn't load the rule text. Check your connection.")).toBeNull()
+    );
+    expect(screen.getAllByText(/receives priority/).length).toBeGreaterThan(0);
   });
 
   it('answers an unknown walkthrough with a way back', () => {

@@ -591,6 +591,8 @@
   /* Room for the focus ring inside the scroller's clip. */
   padding: var(--space-1);
   margin: calc(var(--space-1) * -1);
+  /* A keyboard-focused item scrolls clear of the edge fade (lib/util/strip-focus.ts). */
+  scroll-padding-inline: var(--space-6);
 }
 
 .deck-tabs-stats .deck-stat-strip::-webkit-scrollbar {

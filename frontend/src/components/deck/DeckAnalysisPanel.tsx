@@ -39,6 +39,7 @@ import { type SelectOption } from '@/lib/util/select-option';
 import { OwnershipBadge } from './OwnershipBadge';
 import { Chip } from '@/components/shared/Chip';
 import { Surface } from '@/components/shared/Surface';
+import { LoadError } from '@/components/shared/LoadError';
 
 import { userMessage } from '@/lib/util/user-error';
 export interface DeckAnalysisPanelHandle {
@@ -142,6 +143,9 @@ function SuggestionsSection({
   const [filter, setFilter] = useState<SuggestionFilter>('gaps');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The suggestions fetch failing, apart from an add that failed.
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [candidates, setCandidates] = useState<EDHRECCard[]>([]);
   const [adding, setAdding] = useState<string | null>(null);
   // Available themes for this commander, populated from the initial generic
@@ -169,6 +173,7 @@ function SuggestionsSection({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true);
     setError(null);
+    setLoadError(null);
     // Theme-specific pages don't include the taglinks/themes list, so we
     // only update `themes` when fetching the generic page (themeSlug=null).
     // That keeps the picker populated even after switching to a theme.
@@ -197,7 +202,7 @@ function SuggestionsSection({
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        setError(userMessage(err, "Couldn't load suggestions. Try again in a moment."));
+        setLoadError(userMessage(err, "Couldn't load suggestions."));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -205,7 +210,7 @@ function SuggestionsSection({
     return () => {
       cancelled = true;
     };
-  }, [hasCommander, commander, partnerCommander, themeSlug]);
+  }, [hasCommander, commander, partnerCommander, themeSlug, attempt]);
 
   // Reset the chosen theme when the commander itself changes, otherwise a
   // stale slug would 404 against the new commander's page. Uses React's
@@ -439,8 +444,11 @@ function SuggestionsSection({
       </div>
 
       {loading && <p className="deck-combos-empty">Loading suggestions from EDHREC…</p>}
+      {loadError && !loading && (
+        <LoadError message={loadError} onRetry={() => setAttempt((n) => n + 1)} />
+      )}
       {error && !loading && <p className="deck-combos-empty deck-combos-error">{error}</p>}
-      {!loading && !error && filtered.length === 0 && (
+      {!loading && !loadError && !error && filtered.length === 0 && (
         <p className="deck-combos-empty">
           {filter === 'gaps' && deficitRoles.length > 0
             ? 'No EDHREC picks matched the roles you lack. Try the per-role filters.'

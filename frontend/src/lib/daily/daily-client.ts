@@ -84,8 +84,7 @@ export async function playDaily(body: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  if (!res.ok)
-    throw new Error(await readError(res, "Couldn't load today's card. Try again in a moment."));
+  if (!res.ok) throw new Error(await readError(res, "Couldn't load today's card."));
   return (await res.json()) as DailyState;
 }
 
@@ -113,8 +112,7 @@ export async function postDailyResults(results: readonly DailyResult[]): Promise
 
 export async function fetchMyDailyResults(): Promise<DailyResult[]> {
   const res = await fetch(apiUrl('/api/daily/me'), { credentials: 'include' });
-  if (!res.ok)
-    throw new Error(await readError(res, "Couldn't load your results. Try again in a moment."));
+  if (!res.ok) throw new Error(await readError(res, "Couldn't load your results."));
   const body = (await res.json()) as { results: DailyResult[] };
   return body.results;
 }
@@ -123,10 +121,7 @@ export async function fetchDailyFriends(date: string): Promise<DailyFriend[]> {
   const res = await fetch(apiUrl(`/api/daily/friends?date=${encodeURIComponent(date)}`), {
     credentials: 'include',
   });
-  if (!res.ok)
-    throw new Error(
-      await readError(res, "Couldn't load your friends' results. Try again in a moment.")
-    );
+  if (!res.ok) throw new Error(await readError(res, "Couldn't load your friends' results."));
   const body = (await res.json()) as { friends: DailyFriend[] };
   return body.friends;
 }

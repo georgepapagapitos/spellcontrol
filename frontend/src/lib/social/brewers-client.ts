@@ -48,9 +48,7 @@ async function readError(res: Response, fallback: string): Promise<string> {
 export async function fetchBrewerRails(): Promise<BrewerRails> {
   const res = await fetch(apiUrl('/api/public/brewers/rails'), { credentials: 'include' });
   if (!res.ok) {
-    throw new Error(
-      await readError(res, "Couldn't load brewers. Check your connection and try again.")
-    );
+    throw new Error(await readError(res, "Couldn't load brewers. Check your connection."));
   }
   return (await res.json()) as BrewerRails;
 }
@@ -96,7 +94,7 @@ export async function unfollowUser(username: string): Promise<FollowResult> {
 export async function fetchFollowing(): Promise<BrewerCard[]> {
   const res = await fetch(apiUrl('/api/follows/following'), { credentials: 'include' });
   if (!res.ok) {
-    throw new Error(await readError(res, "Couldn't load who you follow. Try again."));
+    throw new Error(await readError(res, "Couldn't load who you follow."));
   }
   return ((await res.json()) as { brewers: BrewerCard[] }).brewers;
 }

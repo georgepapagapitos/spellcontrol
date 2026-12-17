@@ -15,6 +15,7 @@ import type { EnrichedCard } from '@/types/index';
 import { dominantColors } from '@/lib/collection/dominant-colors';
 import { PICK_COUNT } from '@/lib/deck/owned-commander-picks';
 import { useOwnedCommanderPicks } from './use-owned-commander-picks';
+import { LoadError } from '@/components/shared/LoadError';
 
 /** How many commander tiles the moment shows; the placeholder holds the same number of rows. */
 export const PLACEHOLDER_TILES = PICK_COUNT;
@@ -157,10 +158,7 @@ export function PostImportMoment({ cards, hidden = false }: Props) {
             </p>
           )}
           {state.status === 'error' && (
-            <p className="post-import-state" role="alert">
-              Couldn't rate your commanders right now.
-              <Button onClick={retry}>Retry</Button>
-            </p>
+            <LoadError message="Couldn't rate your commanders right now." onRetry={retry} />
           )}
           {state.status === 'empty' && (
             <p className="post-import-state">

@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/shared/EmptyState';
 import { listFriends, type Friend } from '@/lib/social/friends-client';
 import { formatIdentity } from '@/lib/social/display-name';
 import { userMessage } from '@/lib/util/user-error';
+import { LoadError } from '@/components/shared/LoadError';
 
 interface Props {
   onClose: () => void;
@@ -52,17 +53,13 @@ export function FriendPicker({ onClose }: Props) {
       </h2>
 
       {error && (
-        <div className="friend-picker-error" role="alert">
-          <span>{error}</span>
-          <Button
-            onClick={() => {
-              setError(null);
-              setAttempt((n) => n + 1);
-            }}
-          >
-            Retry
-          </Button>
-        </div>
+        <LoadError
+          message={error}
+          onRetry={() => {
+            setError(null);
+            setAttempt((n) => n + 1);
+          }}
+        />
       )}
 
       {!error && friends === null && (

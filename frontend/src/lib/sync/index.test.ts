@@ -40,6 +40,8 @@ import {
   pushUnsyncedRows,
   isOnline,
   hasSyncError,
+  hasPullError,
+  hasPulledOnce,
   clearCollectionRemote,
   isPullApplying,
   waitForPullQuiescent,
@@ -1634,6 +1636,18 @@ describe('legibility signals', () => {
     mockPull.mockRejectedValueOnce(new Error('offline'));
     await startSync('user-1');
     expect(hasSyncError()).toBe(true);
+  });
+
+  // A missing item is "not found" only once the account has been read: until
+  // the first pull lands, a failed one means "unknown" (E1164 review, item 6).
+  it('hasPulledOnce stays false through a failed first pull and turns true on the retry', async () => {
+    mockPull.mockRejectedValueOnce(new Error('503'));
+    await startSync('user-1');
+    expect(hasPullError()).toBe(true);
+    expect(hasPulledOnce()).toBe(false);
+    await refreshNow();
+    expect(hasPullError()).toBe(false);
+    expect(hasPulledOnce()).toBe(true);
   });
 
   it('isOnline tracks the browser offline/online events', async () => {

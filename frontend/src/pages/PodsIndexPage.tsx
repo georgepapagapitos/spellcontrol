@@ -24,6 +24,7 @@ import {
 import { userMessage } from '@/lib/util/user-error';
 import { Button } from '@/components/shared/Button';
 import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
+import { LoadError } from '@/components/shared/LoadError';
 const POD_NAME_MAX = 60;
 
 /* Legacy useAnimatedNumber (no revealKey) — tweens changes while mounted,
@@ -76,15 +77,25 @@ function PodsIndexPageBody() {
       return next;
     });
 
+  // Retry after a failed load: the skeleton while it asks again, and never
+  // "No pods yet" off a failure (LoadError's contract).
+  const retryPods = useCallback(() => {
+    setPods(null);
+    setLoadError(null);
+    listPods()
+      .then(setPods)
+      .catch((err: unknown) => {
+        setLoadError(userMessage(err, "Couldn't load your pods. Check your connection."));
+      });
+  }, []);
+
   // Imperative reload for post-mutation refetches (accept/decline/create).
   const loadPods = useCallback(() => {
     setLoadError(null);
     listPods()
       .then(setPods)
       .catch((err: unknown) => {
-        setLoadError(
-          userMessage(err, "Couldn't load your pods. Check your connection and try again.")
-        );
+        setLoadError(userMessage(err, "Couldn't load your pods. Check your connection."));
       });
   }, []);
 
@@ -97,10 +108,7 @@ function PodsIndexPageBody() {
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        setLoadError(
-          userMessage(err, "Couldn't load your pods. Check your connection and try again.")
-        );
-        setPods([]);
+        setLoadError(userMessage(err, "Couldn't load your pods. Check your connection."));
       });
     return () => {
       cancelled = true;
@@ -184,16 +192,13 @@ function PodsIndexPageBody() {
       // The empty state says the same thing with an action; one voice, not two.
       intro={isEmpty ? undefined : 'Your regular tables: games and trades in one place.'}
     >
+      {/* A failed load takes the place of the list. A refresh that fails over
+          a list that did load keeps the list under the strip. */}
       {loadError && (
-        <div className="friends-error" role="alert">
-          <span>{loadError}</span>
-          <Button onClick={loadPods} className="friends-error-retry">
-            Retry
-          </Button>
-        </div>
+        <LoadError message={loadError} onRetry={pods === null ? retryPods : loadPods} />
       )}
 
-      {loading ? (
+      {loadError && (pods === null || isEmpty) ? null : loading ? (
         <PodsSkeleton />
       ) : isEmpty ? (
         <EmptyState
@@ -296,6 +301,11 @@ function CreatePodDialog({
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  const [friendsAttempt, setFriendsAttempt] = useState(0);
+  const retryFriends = () => {
+    setFriendsFetch({ status: 'loading' });
+    setFriendsAttempt((n) => n + 1);
+  };
   useEffect(() => {
     let cancelled = false;
     listFriends()
@@ -310,7 +320,7 @@ function CreatePodDialog({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [friendsAttempt]);
 
   function toggleFriend(id: string) {
     setChecked((prev) => {
@@ -384,9 +394,10 @@ function CreatePodDialog({
           {friendsFetch.status === 'loading' ? (
             <p className="pods-dialog-hint">Loading friends…</p>
           ) : friendsFetch.status === 'error' ? (
-            <p className="pods-dialog-hint">
-              Couldn't load your friends list. Invite people from the pod page instead.
-            </p>
+            <LoadError
+              message="Couldn't load your friends list. Invite people from the pod page instead."
+              onRetry={retryFriends}
+            />
           ) : friendsFetch.friends.length === 0 ? (
             <p className="pods-dialog-hint">No friends yet.</p>
           ) : (

@@ -160,12 +160,12 @@ describe('PlaytestPage', () => {
 
   it('keeps loading, not "Deck not found", while the first pull is in flight (same class as #1937)', async () => {
     // Measured in playtest batch 7: ~1s of "It may have been deleted" with a
-    // live "Back to decks" door on every cold deep link.
+    // live "Go to Decks" door on every cold deep link.
     firstPull.awaiting = true;
     try {
       renderAt('/decks/not-here-yet/playtest');
       expect(screen.getByRole('status')).toBeTruthy();
-      expect(screen.queryByText('Deck not found.')).toBeNull();
+      expect(screen.queryByText('Deck not found')).toBeNull();
     } finally {
       firstPull.awaiting = false;
     }
@@ -173,7 +173,7 @@ describe('PlaytestPage', () => {
 
   it('still reaches "Deck not found" once sync has settled', () => {
     renderAt('/decks/not-here-at-all/playtest');
-    expect(screen.getByText('Deck not found.')).toBeTruthy();
+    expect(screen.getByText('Deck not found')).toBeTruthy();
   });
 
   it('names the deck in the tab title', async () => {

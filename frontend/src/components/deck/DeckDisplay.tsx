@@ -49,7 +49,7 @@ import { DeckToolbar } from './DeckToolbar';
 import { DeckCardMenu } from './DeckCardMenu';
 import { DeckSelectionMenu, type DeckBulkAction } from './DeckSelectionMenu';
 import { type DeckCardActionCtx } from './deck-card-actions';
-import { DeckMainSection, DeckOutzone, ScryfallSearchTrigger, type DeckBodyCtx } from './DeckBody';
+import { DeckFilterNoMatch, DeckMainSection, DeckOutzone, type DeckBodyCtx } from './DeckBody';
 import { MainboardZoneSection, OutzoneZoneSection, type ZoneSectionCtx } from './DeckZoneSection';
 import { DeckAnalysisPane } from './DeckAnalysisPane';
 import { buttonClass } from '@/components/shared/Button';
@@ -862,8 +862,12 @@ export function DeckDisplay(props: DeckDisplayProps) {
                       zoneOf={outzoneOf}
                       renderSection={renderOutzoneSection}
                     />
-                    {onAddFromSearch && search.trim().length >= 1 && noDeckMatches && (
-                      <ScryfallSearchTrigger query={search.trim()} onSearch={onAddFromSearch} />
+                    {noDeckMatches && (
+                      <DeckFilterNoMatch
+                        query={search.trim()}
+                        onClear={() => setSearch('')}
+                        onAddFromSearch={onAddFromSearch}
+                      />
                     )}
                   </div>
                 </div>

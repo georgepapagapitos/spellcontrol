@@ -7,15 +7,10 @@
 }
 
 /* Buttons reuse the shared .btn / .btn-primary / .btn-link families
-   (styles/tabs.css, styles/forms-banners.css). The error "Try again" link
-   keeps its left gap from the message. */
-.cube-error .btn-link {
-  margin-left: var(--space-2);
-}
+   (styles/tabs.css, styles/forms-banners.css). */
 
 /* ---- shared bits ---- */
 .cube-loading,
-.cube-error,
 .cube-empty {
   border-radius: var(--radius-lg);
   padding: var(--space-4);
@@ -25,11 +20,6 @@
 }
 .cube-loading {
   background: var(--surface);
-}
-.cube-error {
-  background: var(--err-bg);
-  color: var(--err-text);
-  border: 1px solid var(--err-border);
 }
 
 .cube-empty {

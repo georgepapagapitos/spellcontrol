@@ -55,6 +55,7 @@ import { voiceLinkLabel } from '@/lib/play/voice-link';
 import { endTableBody, TABLE_VISIBILITY_OPTIONS } from '@/lib/play/shared-copy';
 import { VoiceLinkRow } from './VoiceLinkRow';
 import { estimatedBracket } from '@/lib/deck/bracket-scheme';
+import { LoadError } from '@/components/shared/LoadError';
 
 /** Same cap as the create/join paths and the local setup's seat names. */
 const MAX_GUEST_NAME = 40;
@@ -357,10 +358,7 @@ export function OnlineLobby({
                     warnings={hordeOwnWarnings}
                   />
                   {hordeDeck.status === 'error' && (
-                    <p className="lobby-horde-error" role="alert">
-                      <span>Couldn't load that horde.</span>
-                      <Button onClick={hordeDeck.retry}>Retry</Button>
-                    </p>
+                    <LoadError message="Couldn't load that horde." onRetry={hordeDeck.retry} />
                   )}
                 </>
               ) : (

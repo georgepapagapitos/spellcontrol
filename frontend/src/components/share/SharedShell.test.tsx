@@ -34,9 +34,9 @@ describe('public dead-end states name themselves in the tab', () => {
     expect(document.title).toBe('Deck not found · SpellControl');
   });
 
-  it('titles the error state', () => {
-    renderIn(<ErrorView message="The network dropped." onRetry={() => {}} />);
-    expect(document.title).toBe('Something went wrong · SpellControl');
+  it('titles the error state with what was being opened', () => {
+    renderIn(<ErrorView title="Deck" message="The network dropped." onRetry={() => {}} />);
+    expect(document.title).toBe('Deck · SpellControl');
   });
 
   it('puts the shell title back when the dead end unmounts', () => {
@@ -48,11 +48,26 @@ describe('public dead-end states name themselves in the tab', () => {
 });
 
 describe('the public error state offers a way to ask again', () => {
-  it('Retry calls back, and the way out stays', () => {
+  // E1164 (P3-18): the app's one failed-load strip under the page heading. The
+  // page chrome (app nav or public brand bar) is the way out.
+  it('is the page heading over the LoadError strip, and Retry calls back', () => {
     const onRetry = vi.fn();
-    renderIn(<ErrorView message="The network dropped." onRetry={onRetry} />);
+    renderIn(<ErrorView title="Deck" message="The network dropped." onRetry={onRetry} />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Deck' })).toBeTruthy();
+    expect(screen.getByRole('alert').parentElement?.className).toContain('load-error');
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(onRetry).toHaveBeenCalledOnce();
-    expect(screen.getByRole('link', { name: 'Go to SpellControl' })).toBeTruthy();
+  });
+});
+
+describe("the public dead end is the app's one not-found state", () => {
+  // E1164 (P3-6): it was a centered `.shared-view--missing` block, a second
+  // design beside the in-app 404's EmptyState.
+  it('renders the heading, one sentence and one way back', () => {
+    renderIn(<NotFoundView />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Link not found' })).toBeTruthy();
+    expect(screen.getByText('This share link is invalid or has been revoked.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Go to SpellControl' }).getAttribute('href')).toBe('/');
+    expect(document.querySelector('.empty-state')).toBeTruthy();
   });
 });

@@ -24,3 +24,22 @@ describe('not-found headings', () => {
     expect(shared.endsWith('.')).toBe(false);
   });
 });
+
+describe('not-found tab titles', () => {
+  it('name the tab after the heading, on an unknown route and a public view', () => {
+    const { unmount } = render(
+      <MemoryRouter>
+        <NotFoundPage homePath="/collection" />
+      </MemoryRouter>
+    );
+    const page = screen.getByRole('heading', { level: 1 }).textContent ?? '';
+    expect(document.title).toBe(`${page} · SpellControl`);
+    unmount();
+    render(
+      <MemoryRouter>
+        <NotFoundView title="Profile not found" />
+      </MemoryRouter>
+    );
+    expect(document.title).toBe('Profile not found · SpellControl');
+  });
+});

@@ -8,8 +8,8 @@ import {
   type PlaytestSnapshot,
 } from '@/lib/playtest/session-snapshot';
 import { LogDock } from '@/playtest/components/LogDock';
-import { EmptyState } from '@/components/shared/EmptyState';
 import '@/styles/playtest.css';
+import { NotFoundState } from '@/components/shared/NotFoundState';
 
 const KEY_PREFIX = 'spellcontrol:playtest:';
 
@@ -26,7 +26,9 @@ export function PlaytestLogPage() {
   const deck = useDecksStore((s) => (id ? s.decks.find((d) => d.id === id) : undefined));
   const hydrated = useDecksStore((s) => s.hydrated);
   const [snapshot, setSnapshot] = useState<PlaytestSnapshot | null>(null);
-  useDocumentTitle(deck ? `Log · ${deck.name}` : 'Log');
+  useDocumentTitle(deck ? `Log · ${deck.name}` : hydrated ? null : 'Log');
+  // Opened from the table, this is a popout: the way out is closing it.
+  const isPopout = typeof window !== 'undefined' && !!window.opener;
 
   useEffect(() => {
     if (!deck) return;
@@ -49,9 +51,19 @@ export function PlaytestLogPage() {
   }
   if (!deck) {
     return (
-      <EmptyState
-        tagline="Deck not found."
-        hint="Close this window and open the log from the table."
+      <NotFoundState
+        title="Deck not found"
+        hint={
+          isPopout
+            ? 'Open the log from the table again.'
+            : 'It was deleted, or the link is out of date.'
+        }
+        action={
+          isPopout
+            ? { label: 'Close window', onClick: () => window.close() }
+            : { label: 'Go to Decks', to: '/decks' }
+        }
+        account={{ title: 'Deck', message: "Couldn't load your decks." }}
       />
     );
   }

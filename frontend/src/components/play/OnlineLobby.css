@@ -273,15 +273,6 @@
   max-width: 12rem;
 }
 
-.lobby-horde-error {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  font-size: var(--text-sm);
-  color: var(--err-text);
-}
-
 /* The picker grid defaults to 3 columns (`horde-setup.css`, shared with the
    Local setup form); in the lobby's wider main column that read too big, so
    >=1024px packs all six hordes into one row. The form's own <=600px 2-column

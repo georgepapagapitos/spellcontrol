@@ -87,6 +87,27 @@ describe('PodsIndexPage — guest gate', () => {
   });
 });
 
+// E1164 review, item 4: a failed load set the list to [] and showed "No pods
+// yet. Create pod" under the strip, and Retry showed that empty state again.
+describe('PodsIndexPage — a failed load', () => {
+  it('shows the strip in place of the empty state, and the skeleton while Retry runs', async () => {
+    vi.mocked(listPods).mockRejectedValueOnce(new Error('503'));
+    renderPage();
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Couldn't load your pods/);
+    expect(screen.queryByText('No pods yet.')).toBeNull();
+
+    let resolve: (pods: Pod[]) => void = () => {};
+    vi.mocked(listPods).mockReturnValueOnce(new Promise((r) => (resolve = r)));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('status', { name: 'Loading' })).toBeTruthy();
+    expect(screen.queryByText('No pods yet.')).toBeNull();
+
+    resolve([pod({ id: 'm1', name: 'My pod' })]);
+    expect(await screen.findByRole('link', { name: /my pod/i })).toBeTruthy();
+  });
+});
+
 describe('PodsIndexPage — mixed list render', () => {
   it('renders the Invited section and the Your pods grid from a mixed list', async () => {
     vi.mocked(listPods).mockResolvedValue([

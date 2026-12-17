@@ -17,7 +17,12 @@ vi.mock('../lib/api/combos', () => ({
   searchCombos: (args: unknown) => searchCombos(args),
 }));
 vi.mock('@/lib/cards/card-thumbs', () => ({ useCardThumb: () => undefined }));
-vi.mock('@/lib/sync', () => ({ getSyncState: () => 'ready', onSyncedChange: () => () => {} }));
+vi.mock('@/lib/sync', () => ({
+  hasPullError: () => false,
+  hasPulledOnce: () => true,
+  getSyncState: () => 'ready',
+  onSyncedChange: () => () => {},
+}));
 vi.mock('@/components/card/CardPreview', () => ({ CardPreview: () => null }));
 
 // One commander-eligible legend (UB) so the host-commander line has something

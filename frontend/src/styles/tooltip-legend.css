@@ -223,6 +223,9 @@ hr {
   color: var(--text-muted);
   font-size: var(--text-base);
   padding: var(--space-7);
+  /* A tagline or hint can quote what the user typed, which can be one
+     unbroken string: wrap it anywhere so no host can overflow (E1164). */
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 1023px) {

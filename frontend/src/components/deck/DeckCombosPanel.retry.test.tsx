@@ -47,8 +47,9 @@ describe('DeckCombosPanel error state', () => {
 
   it('disables Retry and says so while the retry is in flight', () => {
     renderPanel({ error: 'Combos are taking too long to load. Try again.', loading: true });
-    const btn = screen.getByRole('button', { name: 'Retrying…' }) as HTMLButtonElement;
-    expect(btn.disabled).toBe(true);
+    const btn = screen.getByRole('button', { name: 'Retrying…' });
+    // aria-disabled, so a keyboard user's focus stays on it (E1164 review).
+    expect(btn.getAttribute('aria-disabled')).toBe('true');
   });
 
   it('renders no Retry when there is no error', () => {

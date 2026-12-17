@@ -42,7 +42,10 @@ const OWNER_COLLECTION_NOTE: Record<CollectionVisibility, string> = {
   friends: 'Only your friends can see your collection here.',
   private: 'Only you can see your collection.',
 };
-const SKELETON_TILE_COUNT = 6;
+/** Enough tiles to fill two whole rows at the widest grid (eight columns);
+ *  the grid shows two rows and clips the rest, so no width leaves one tile
+ *  alone on a row (E1164, P3-12: six tiles in five columns at 1920). */
+const SKELETON_TILE_COUNT = 16;
 
 /** displayName-or-@username for the page heading/title — deliberately NOT
  *  `formatIdentity(...).primary` (which returns a bare, un-prefixed
@@ -78,7 +81,7 @@ function ProfileSkeleton() {
           </div>
         </div>
       </header>
-      <ul className="decks-index-list is-grid" aria-hidden="true">
+      <ul className="decks-index-list is-grid public-profile-skeleton-grid" aria-hidden="true">
         {Array.from({ length: SKELETON_TILE_COUNT }, (_, i) => (
           <Surface
             as="li"
@@ -331,7 +334,7 @@ function PublicProfilePageInner({ username }: { username: string }) {
         } else {
           setState({
             status: 'error',
-            message: userMessage(err, "Couldn't load this profile. Check the link and try again."),
+            message: userMessage(err, "Couldn't load this profile. Check the link."),
           });
         }
       });
@@ -354,6 +357,7 @@ function PublicProfilePageInner({ username }: { username: string }) {
   if (state.status === 'error') {
     return (
       <ErrorView
+        title={`@${username}`}
         message={state.message}
         onRetry={() => {
           setState({ status: 'loading' });

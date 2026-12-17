@@ -272,7 +272,9 @@ describe('an idea applied', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain("Couldn't load the deck ideas");
     fail = false;
-    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    fireEvent.click(
+      within(alert.parentElement as HTMLElement).getByRole('button', { name: 'Retry' })
+    );
     await screen.findByRole('group', { name: 'Creature types' });
     expect(screen.queryByText(/Couldn.t load the deck ideas/)).toBeNull();
   });
@@ -342,7 +344,9 @@ describe('an idea applied', () => {
     fireEvent.click(screen.getByRole('button', { name: /Angels/ }));
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain("Couldn't reach EDHREC for this idea's commanders");
-    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    fireEvent.click(
+      within(alert.parentElement as HTMLElement).getByRole('button', { name: 'Retry' })
+    );
     await screen.findByText('Giada, Font of Hope');
   });
 

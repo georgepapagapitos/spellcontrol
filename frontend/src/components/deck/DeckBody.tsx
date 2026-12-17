@@ -1,9 +1,19 @@
-import type { CSSProperties, HTMLAttributes, ReactNode, Ref } from 'react';
+import {
+  useEffect,
+  useState,
+  type CSSProperties,
+  type HTMLAttributes,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import { Search } from 'lucide-react';
 import type { LegalityIssue } from '@/lib/deck/deck-validation';
 import type { RoleKey } from '@/lib/deck-analysis/role-badges';
 import type { DeckZone } from '../../store/decks';
 import { CommanderOpenSlot } from './CommanderOpenSlot';
+import { EmptyState } from '@/components/shared/EmptyState';
+import { Button } from '@/components/shared/Button';
+import { useDebouncedValue } from '@/lib/util/use-debounced-value';
 import { DeckCardGrid } from './DeckCardGrid';
 import { hasCardActions, type DeckCardActionCtx } from './deck-card-actions';
 import type { CurrencyCode, DeckViewMode, Row, ShowPrefs, TypedGroup } from './deck-display-rows';
@@ -186,6 +196,47 @@ export function DeckOutzone({
         />
       )}
     </section>
+  );
+}
+
+/**
+ * The deck's one line when its search matches nothing (E1164, P3-9). It says
+ * what is filtered, so "nothing here" reads as the search and not an empty
+ * deck, and gives the way back. "Clear filters", never "Clear search": the
+ * toolbar's SearchPill already carries that name on its own ×.
+ */
+export function DeckFilterNoMatch({
+  query,
+  onClear,
+  onAddFromSearch,
+}: {
+  query: string;
+  onClear: () => void;
+  /** When the host can add: the door to look the card up on Scryfall. */
+  onAddFromSearch?: (query: string) => void;
+}) {
+  // Announced once typing pauses, not on every keystroke: the visible line
+  // follows the query live, the status line follows it after a beat. The
+  // region mounts empty and gets its text later, since a live region that
+  // arrives already holding text is often not announced at all.
+  const spoken = useDebouncedValue(query, 700);
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(true), 700);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <>
+      <p className="visually-hidden" role="status">
+        {settled ? `No cards in this deck match “${spoken}”.` : ''}
+      </p>
+      <EmptyState
+        tagline={`No cards in this deck match “${query}”.`}
+        hint="The search looks at card names and tags."
+        actions={<Button onClick={onClear}>Clear filters</Button>}
+      />
+      {onAddFromSearch && <ScryfallSearchTrigger query={query} onSearch={onAddFromSearch} />}
+    </>
   );
 }
 

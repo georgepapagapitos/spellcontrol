@@ -13,6 +13,7 @@ import { SharedCardList } from './SharedCardList';
 import { CollectionBrowserToolbar } from './CollectionBrowserToolbar';
 import { useCollectionBrowser, type BrowserGroup } from './use-collection-browser';
 import './CollectionBrowser.css';
+import { LoadError } from '@/components/shared/LoadError';
 
 /**
  * Hook points a trading surface plugs into. A browser without `trade` shows no
@@ -41,8 +42,6 @@ export interface CollectionBrowserProps {
   /** The fetch failed: this message replaces the browser. */
   error?: string | null;
   onRetry?: () => void;
-  /** A way out of the error state; defaults to the home page. */
-  errorExit?: ReactNode;
   /** The owner keeps the collection private; `cards` is empty on purpose. */
   isPrivate?: boolean;
   /** Display name used in copy ("Morgan keeps their collection private."). */
@@ -84,7 +83,6 @@ export function CollectionBrowser({
   cards,
   error,
   onRetry,
-  errorExit,
   isPrivate,
   ownerName,
   ownerHandle,
@@ -106,23 +104,16 @@ export function CollectionBrowser({
 
   if (error) {
     return (
+      // The one failed-load recipe (E1164): on its own page a heading over
+      // the strip, as the public ErrorView does; inside a host, the strip.
       <div className={rootClass}>
-        <div role="alert">
-          <EmptyState
-            tagline="Couldn't load this collection."
-            hint={error}
-            actions={
-              <>
-                {onRetry && (
-                  <Button variant="primary" onClick={onRetry}>
-                    Retry
-                  </Button>
-                )}
-                {errorExit ?? <Button to="/">Go to SpellControl</Button>}
-              </>
-            }
-          />
-        </div>
+        {!embedded && <h1 className="shared-view-title">{possessive} collection</h1>}
+        {/* The host's detail survives (an offline or server-specific
+            line), behind what failed unless it already says so. */}
+        <LoadError
+          message={/^Couldn['’]t /.test(error) ? error : `Couldn't load this collection. ${error}`}
+          onRetry={onRetry}
+        />
       </div>
     );
   }

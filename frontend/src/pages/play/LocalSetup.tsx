@@ -38,6 +38,7 @@ const NO_SEAT_DECK = {
   colorIdentity: [] as string[],
 };
 import { blankPlayer, seededPlayer } from './seat-players';
+import { LoadError } from '@/components/shared/LoadError';
 
 export function LocalSetup({
   decks,
@@ -241,7 +242,7 @@ export function LocalSetup({
       }
     } catch (err) {
       toast.show({
-        message: userMessage(err, "Couldn't load that pod's roster. Try again in a moment."),
+        message: userMessage(err, "Couldn't load that pod's roster."),
         tone: 'error',
       });
     } finally {
@@ -667,15 +668,10 @@ export function LocalSetup({
       </section>
 
       {isHorde && hordeStatus === 'error' && (
-        <div className="discover-decks-error" role="alert">
-          <span>{hordeLoadError ?? "Couldn't load that horde."}</span>
-          <Button
-            onClick={() => useHordeGameStore.getState().retryLoad()}
-            className="discover-decks-error-retry"
-          >
-            Retry
-          </Button>
-        </div>
+        <LoadError
+          message={hordeLoadError ?? "Couldn't load that horde."}
+          onRetry={() => useHordeGameStore.getState().retryLoad()}
+        />
       )}
 
       <Button

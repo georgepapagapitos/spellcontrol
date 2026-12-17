@@ -17,6 +17,10 @@ const sync = vi.hoisted(() => ({ state: 'ready', listeners: new Set<() => void>(
 vi.mock('@/lib/sync', () => ({
   getSyncState: () => sync.state,
   hasSyncError: () => false,
+  hasPullError: () => false,
+  hasPulledOnce: () => true,
+  refreshNow: () => Promise.resolve(),
+  waitForPullQuiescent: () => Promise.resolve(),
   onSyncedChange: (fn: () => void) => {
     sync.listeners.add(fn);
     return () => sync.listeners.delete(fn);

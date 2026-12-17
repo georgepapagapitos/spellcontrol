@@ -42,7 +42,7 @@ let namesPromise: Promise<DailyNames> | null = null;
 export function loadDailyNames(): Promise<DailyNames> {
   namesPromise ??= fetch('/daily-names.json')
     .then((res) => {
-      if (!res.ok) throw new Error("Couldn't load the card list. Try again in a moment.");
+      if (!res.ok) throw new Error("Couldn't load the card list.");
       return res.json() as Promise<{ names: string[] }>;
     })
     .then((file) => buildNames(file.names))

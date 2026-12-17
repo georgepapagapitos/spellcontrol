@@ -5,6 +5,7 @@ import { signInPath } from '@/lib/account/sign-in-path';
 import { formatIdentity } from '@/lib/social/display-name';
 import type { DailyFriend } from '@/lib/daily/daily-client';
 import { MAX_GUESSES } from '@/lib/daily/stats';
+import { LoadError } from '@/components/shared/LoadError';
 
 type Props =
   | { kind: 'guest' }
@@ -55,12 +56,7 @@ export function DailyFriendsPanel(props: Props) {
           </ul>
         </div>
       )}
-      {props.kind === 'error' && (
-        <div className="daily-panel-error" role="alert">
-          <span>{props.message}</span>
-          <Button onClick={props.onRetry}>Retry</Button>
-        </div>
-      )}
+      {props.kind === 'error' && <LoadError message={props.message} onRetry={props.onRetry} />}
       {props.kind === 'ready' &&
         (props.friends.length === 0 ? (
           <p className="daily-panel-note">

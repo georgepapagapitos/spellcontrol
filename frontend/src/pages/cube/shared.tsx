@@ -23,6 +23,7 @@ import type { ScryfallCard } from '@/deck-builder/types';
 import type { EnrichedCard } from '../../types';
 import type { CubeProgress } from '../../lib/cube/generate-async';
 import { Button } from '@/components/shared/Button';
+import { LoadError } from '@/components/shared/LoadError';
 
 // Bucket display order, names, and segment colors for the balance bars.
 export const BUCKET_ORDER: ColorBucket[] = [
@@ -521,16 +522,10 @@ export function CubeLoadingBlock({
   );
 }
 
-/** Error alert with a retry action, shared by all build modes. */
+/** A build or list that failed to come back, shared by all build modes: the
+ *  one failed-load strip (LoadError), not a cube-only look. */
 export function CubeErrorBlock({ error, onRetry }: { error: string; onRetry: () => void }) {
-  return (
-    <div className="cube-error" role="alert">
-      {error}
-      <Button variant="link" onClick={onRetry}>
-        Retry
-      </Button>
-    </div>
-  );
+  return <LoadError message={error} onRetry={onRetry} />;
 }
 
 /**

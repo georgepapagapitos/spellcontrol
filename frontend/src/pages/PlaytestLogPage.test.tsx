@@ -57,6 +57,6 @@ describe('PlaytestLogPage', () => {
   it('says so when the deck is unknown', () => {
     useDecksStore.setState({ decks: [], hydrated: true } as never);
     mount();
-    expect(screen.getByText('Deck not found.')).toBeTruthy();
+    expect(screen.getByText('Deck not found')).toBeTruthy();
   });
 });

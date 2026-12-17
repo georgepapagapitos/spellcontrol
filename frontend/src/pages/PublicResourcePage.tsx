@@ -52,7 +52,7 @@ function PublicResourcePageInner({ kind, slug }: { kind: Kind; slug: string }) {
             ? { status: 'notFound' }
             : {
                 status: 'error',
-                message: userMessage(err, "Couldn't load this page. Check the link and try again."),
+                message: userMessage(err, "Couldn't load this page. Check the link."),
               }
         );
       });
@@ -70,6 +70,7 @@ function PublicResourcePageInner({ kind, slug }: { kind: Kind; slug: string }) {
   if (state.status === 'error') {
     return (
       <ErrorView
+        title={kind === 'binder' ? 'Binder' : 'List'}
         message={state.message}
         onRetry={() => {
           setState({ status: 'loading' });

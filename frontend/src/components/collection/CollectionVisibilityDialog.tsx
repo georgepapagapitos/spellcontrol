@@ -11,6 +11,7 @@ import {
 } from '@/lib/account/auth-api';
 import { profileCollectionUrl } from '@/lib/social/profile-client';
 import { userMessage } from '@/lib/util/user-error';
+import { LoadError } from '@/components/shared/LoadError';
 import { Button } from '@/components/shared/Button';
 import { CopyButton } from '@/components/shared/CopyButton';
 
@@ -50,11 +51,13 @@ export function CollectionVisibilityDialog({
   const isGuest = useAuth((s) => s.status === 'guest');
   const username = useAuth((s) => s.user?.username);
   const signInHref = useSignInPath();
-  // undefined = loading; null = couldn't load (nothing shown as picked). An
+  // undefined = loading; null = couldn't load (the strip shows instead). An
   // account that never chose comes back as 'friends' from the server.
   const [current, setCurrent] = useState<CollectionVisibility | null | undefined>(undefined);
   const [busy, setBusy] = useState<CollectionVisibility | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (isGuest) return;
@@ -66,12 +69,18 @@ export function CollectionVisibilityDialog({
       .catch((err) => {
         if (cancelled) return;
         setCurrent(null);
-        setError(userMessage(err, "Couldn't load who can see your collection. Try again."));
+        setLoadError(userMessage(err, "Couldn't load who can see your collection."));
       });
     return () => {
       cancelled = true;
     };
-  }, [isGuest]);
+  }, [isGuest, attempt]);
+
+  const retryLoad = () => {
+    setLoadError(null);
+    setCurrent(undefined);
+    setAttempt((n) => n + 1);
+  };
 
   const choose = async (next: CollectionVisibility) => {
     if (busy || next === current) return;
@@ -125,6 +134,8 @@ export function CollectionVisibilityDialog({
         <p className="choice-dialog-body" role="status">
           Loading…
         </p>
+      ) : current === null && loadError ? (
+        <LoadError message={loadError} onRetry={retryLoad} />
       ) : (
         <>
           <VisibilityChoice

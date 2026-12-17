@@ -6,6 +6,7 @@ import { useCardThumb } from '@/lib/cards/card-thumbs';
 import type { CubeCard } from '../../lib/cube/core';
 import { cubeCardToEnriched } from './shared';
 import { Button, IconButton } from '../../components/shared/Button';
+import { LoadError } from '@/components/shared/LoadError';
 
 export interface CubeCardCandidate {
   card: CubeCard;
@@ -85,14 +86,7 @@ export function CubeCardPickerSheet({
             <div className="deck-analysis-skeleton-bar is-body is-short" />
           </div>
         )}
-        {!loading && error && (
-          <div className="cube-error" role="alert">
-            {error}
-            <Button variant="link" onClick={onRetry}>
-              Retry
-            </Button>
-          </div>
-        )}
+        {!loading && error && <LoadError message={error} onRetry={onRetry} />}
         {!loading && !error && candidates.length === 0 && (
           <p className="cube-picker-empty">{emptyMessage}</p>
         )}

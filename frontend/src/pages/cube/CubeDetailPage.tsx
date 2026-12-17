@@ -43,6 +43,7 @@ import { CubeShoppingList } from './CubeShoppingList';
 import { CubePullList } from './CubePullList';
 import { Button, IconButton } from '../../components/shared/Button';
 import { copyToClipboard } from '@/lib/util/clipboard';
+import { NotFoundState } from '@/components/shared/NotFoundState';
 
 type DetailTab = 'cards' | 'shopping' | 'pull';
 
@@ -204,15 +205,11 @@ export function CubeDetailPage() {
   if (!target) {
     return (
       <div className="cube-page">
-        <BackLink to="/decks/cube" label="Cubes" />
-        <PageHeader title="Cube not found" />
-        <EmptyState
-          tagline="This cube doesn't exist, or you don't have access to it."
-          actions={
-            <Button to="/decks/cube" variant="primary">
-              Back to cubes
-            </Button>
-          }
+        <NotFoundState
+          title="Cube not found"
+          hint="It was deleted, or you don't have access to it."
+          action={{ label: 'Go to Cubes', to: '/decks/cube' }}
+          account={{ title: 'Cube', message: "Couldn't load your cubes." }}
         />
       </div>
     );

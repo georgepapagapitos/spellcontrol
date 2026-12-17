@@ -24,6 +24,7 @@ import { computeStats } from '@/lib/daily/stats';
 import { userMessage } from '@/lib/util/user-error';
 import { useAuth } from '@/store/auth';
 import { useDailyStore } from '@/store/daily';
+import { LoadError } from '@/components/shared/LoadError';
 
 type Load =
   | { state: 'loading' }
@@ -102,10 +103,7 @@ export function DailyPage() {
       .catch((err: unknown) =>
         setLoad({
           state: 'error',
-          message: userMessage(
-            err,
-            "Couldn't load today's card. Check your connection and try again."
-          ),
+          message: userMessage(err, "Couldn't load today's card. Check your connection."),
         })
       );
   }, [signedIn, guestGuesses, recordFinish]);
@@ -132,10 +130,7 @@ export function DailyPage() {
       .catch((err: unknown) =>
         setFriends({
           kind: 'error',
-          message: userMessage(
-            err,
-            "Couldn't load your friends' results. Check your connection and try again."
-          ),
+          message: userMessage(err, "Couldn't load your friends' results. Check your connection."),
         })
       );
   }, []);
@@ -229,10 +224,7 @@ export function DailyPage() {
       )}
 
       {load.state === 'error' && (
-        <div className="daily-load-error" role="alert">
-          <span>{load.message}</span>
-          <Button onClick={retry}>Retry</Button>
-        </div>
+        <LoadError message={load.message} onRetry={retry} className="daily-load-error" />
       )}
 
       {daily && (

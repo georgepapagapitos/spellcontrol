@@ -31,6 +31,8 @@
   overscroll-behavior-x: contain;
   scroll-snap-type: x proximity;
   scrollbar-width: none;
+  /* A keyboard-focused item scrolls clear of the edge fade (lib/util/strip-focus.ts). */
+  scroll-padding-inline: var(--space-6);
 }
 
 .suggested-brewers-track::-webkit-scrollbar {

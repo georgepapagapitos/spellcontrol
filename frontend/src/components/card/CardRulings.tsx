@@ -1,8 +1,8 @@
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { fetchCardRulings, type Ruling } from '@/lib/cards/card-rulings';
-import { Button } from '@/components/shared/Button';
 import './CardRulings.css';
+import { LoadError } from '@/components/shared/LoadError';
 
 /** How long a default-open disclosure waits before fetching (see below). */
 const RULINGS_SETTLE_MS = 350;
@@ -95,14 +95,7 @@ export function CardRulings({
               Loading rulings…
             </p>
           )}
-          {state === 'error' && (
-            <p className="card-rulings-status">
-              Couldn't load rulings.{' '}
-              <Button variant="link" onClick={load}>
-                Retry
-              </Button>
-            </p>
-          )}
+          {state === 'error' && <LoadError message="Couldn't load rulings." onRetry={load} />}
           {state === 'done' && rulings.length === 0 && (
             <p className="card-rulings-status">No official rulings for this card.</p>
           )}

@@ -21,6 +21,7 @@ import { useCollectionStore } from '@/store/collection';
 import { FINISH_LABELS, entryUnitPrice, finishUnitPrice } from '@/lib/scanner/scanner-feedback';
 import type { ScannedEntry } from '@/lib/scanner/use-scan-queue';
 import { SCANNER_SHEET_BACKDROP } from './ScannerQueueSheet';
+import { LoadError } from '@/components/shared/LoadError';
 
 interface Props {
   entry: ScannedEntry;
@@ -232,7 +233,7 @@ function PrintingGrid({
         if (!cancelled) setPrintings([...own, ...list.filter((p) => p.id !== card.id)]);
       })
       .catch((e) => {
-        if (!cancelled) setError(userMessage(e, "Couldn't load the printings. Try again."));
+        if (!cancelled) setError(userMessage(e, "Couldn't load the printings."));
       });
     return () => {
       cancelled = true;
@@ -282,17 +283,13 @@ function PrintingGrid({
       )}
       <div className="modal-body scanner-sheet-body">
         {error ? (
-          <div className="scanner-sheet-empty" role="alert">
-            <p className="scanner-sheet-empty-hint">{error}</p>
-            <Button
-              onClick={() => {
-                setError(null);
-                setAttempt((a) => a + 1);
-              }}
-            >
-              Retry
-            </Button>
-          </div>
+          <LoadError
+            message={error}
+            onRetry={() => {
+              setError(null);
+              setAttempt((a) => a + 1);
+            }}
+          />
         ) : !printings ? (
           <ul className="scan-printings" aria-busy="true" aria-label="Loading printings">
             {Array.from({ length: 6 }, (_, i) => (

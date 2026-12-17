@@ -25,6 +25,7 @@ import { userMessage } from '@/lib/util/user-error';
 import { Button } from '@/components/shared/Button';
 import { Chip } from '@/components/shared/Chip';
 import { Surface } from '@/components/shared/Surface';
+import { LoadError } from '@/components/shared/LoadError';
 
 /** A 404 from a row action means another tab or admin already handled that
  *  row — the outcome the action wanted is what's true, so the panel drops
@@ -119,7 +120,7 @@ export function AdminPanel({ currentUserId }: { currentUserId: string }) {
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          setSpendError(userMessage(err, "Couldn't load AI spend. Try again in a moment."));
+          setSpendError(userMessage(err, "Couldn't load AI spend."));
         }
       });
     return () => {
@@ -155,7 +156,7 @@ export function AdminPanel({ currentUserId }: { currentUserId: string }) {
       const list = await listUsers();
       setUsers(list);
     } catch (err) {
-      setError(userMessage(err, "Couldn't load accounts. Try again in a moment."));
+      setError(userMessage(err, "Couldn't load accounts."));
     } finally {
       setLoading(false);
     }
@@ -169,7 +170,7 @@ export function AdminPanel({ currentUserId }: { currentUserId: string }) {
         if (!cancelled) setUsers(list);
       } catch (err) {
         if (!cancelled) {
-          setError(userMessage(err, "Couldn't load accounts. Try again in a moment."));
+          setError(userMessage(err, "Couldn't load accounts."));
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -311,7 +312,7 @@ export function AdminPanel({ currentUserId }: { currentUserId: string }) {
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          setReportsError(userMessage(err, "Couldn't load reports. Try again in a moment."));
+          setReportsError(userMessage(err, "Couldn't load reports."));
         }
       });
     return () => {
@@ -389,19 +390,14 @@ export function AdminPanel({ currentUserId }: { currentUserId: string }) {
         </header>
         <div className="settings-card-body">
           {spendError && (
-            <div className="settings-row-hint" role="alert">
-              {spendError}{' '}
-              <Button
-                variant="link"
-                onClick={() => {
-                  setSpendError(null);
-                  setSpend(null);
-                  setSpendReloadKey((k) => k + 1);
-                }}
-              >
-                Retry
-              </Button>
-            </div>
+            <LoadError
+              message={spendError}
+              onRetry={() => {
+                setSpendError(null);
+                setSpend(null);
+                setSpendReloadKey((k) => k + 1);
+              }}
+            />
           )}
           {spend === null && !spendError && (
             <div className="deck-stat-strip admin-spend-strip" aria-hidden="true">
@@ -442,14 +438,7 @@ export function AdminPanel({ currentUserId }: { currentUserId: string }) {
         </header>
         <div className="settings-card-body">
           {loading && <div className="settings-row-hint">Loading users…</div>}
-          {error && (
-            <div className="settings-row-hint" role="alert">
-              {error}{' '}
-              <Button variant="link" onClick={() => void refresh()}>
-                Retry
-              </Button>
-            </div>
-          )}
+          {error && <LoadError message={error} onRetry={() => void refresh()} />}
           {!loading && !error && users.length === 0 && (
             <div className="settings-row-hint">No users yet.</div>
           )}
@@ -760,19 +749,14 @@ export function AdminPanel({ currentUserId }: { currentUserId: string }) {
         </header>
         <div className="settings-card-body">
           {reportsError && (
-            <div className="settings-row-hint" role="alert">
-              {reportsError}{' '}
-              <Button
-                variant="link"
-                onClick={() => {
-                  setReportsError(null);
-                  setReports(null);
-                  setReportsReloadKey((k) => k + 1);
-                }}
-              >
-                Retry
-              </Button>
-            </div>
+            <LoadError
+              message={reportsError}
+              onRetry={() => {
+                setReportsError(null);
+                setReports(null);
+                setReportsReloadKey((k) => k + 1);
+              }}
+            />
           )}
           {reports === null &&
             !reportsError &&

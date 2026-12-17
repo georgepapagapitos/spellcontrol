@@ -83,20 +83,6 @@
   }
 }
 
-.home-card-error {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  color: var(--text-secondary);
-  font-size: var(--text-sm);
-}
-
-/* A Button: look and touch floor come from `.btn`. */
-.home-card-retry {
-  flex-shrink: 0;
-}
-
 /* ── Shared card-art thumbnails ("Home comes alive") ──────────────────────
    Every thumbnail across the home cards (mover rows, recent decks, new
    arrivals fan, discover) reuses this exact box — aspect-ratio 5/7 reserved

@@ -44,6 +44,7 @@ import { useCollectionStore } from '../store/collection';
 import { userMessage } from '@/lib/util/user-error';
 import { Button } from '@/components/shared/Button';
 import { resultCountLabel } from '@/lib/search/result-count-label';
+import { LoadError } from '@/components/shared/LoadError';
 type DiscoverSortField = DiscoverSortKey | 'buildable';
 
 // No sort here has a real asc/desc — the server always orders each column
@@ -177,9 +178,7 @@ export function DiscoverDecksPage() {
         setHasMore(res.hasMore);
       })
       .catch((err: unknown) => {
-        setError(
-          userMessage(err, "Couldn't load public decks. Check your connection and try again.")
-        );
+        setError(userMessage(err, "Couldn't load public decks. Check your connection."));
       })
       .finally(() => setLoading(false));
   }, [serverSort, source, filters]);
@@ -199,9 +198,7 @@ export function DiscoverDecksPage() {
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        setError(
-          userMessage(err, "Couldn't load public decks. Check your connection and try again.")
-        );
+        setError(userMessage(err, "Couldn't load public decks. Check your connection."));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -225,7 +222,7 @@ export function DiscoverDecksPage() {
         setHasMore(res.hasMore);
       })
       .catch((err: unknown) => {
-        setLoadMoreError(userMessage(err, "Couldn't load more decks. Try again."));
+        setLoadMoreError(userMessage(err, "Couldn't load more decks."));
       })
       .finally(() => setLoadingMore(false));
   }, [page, serverSort, source, filters, fetchKey]);
@@ -379,12 +376,7 @@ export function DiscoverDecksPage() {
               </ul>
             </>
           ) : error ? (
-            <div className="discover-decks-error" role="alert">
-              <span>{error}</span>
-              <Button onClick={loadFirstPage} className="discover-decks-error-retry">
-                Retry
-              </Button>
-            </div>
+            <LoadError message={error} onRetry={loadFirstPage} />
           ) : displayDecks.length === 0 ? (
             hasActiveFilters ? (
               <EmptyState
@@ -428,12 +420,7 @@ export function DiscoverDecksPage() {
                 ))}
               </ul>
               {loadMoreError ? (
-                <div className="discover-decks-error" role="alert">
-                  <span>{loadMoreError}</span>
-                  <Button onClick={handleLoadMore} className="discover-decks-error-retry">
-                    Retry
-                  </Button>
-                </div>
+                <LoadError message={loadMoreError} onRetry={handleLoadMore} />
               ) : (
                 hasMore && (
                   <div className="discover-decks-load-more">

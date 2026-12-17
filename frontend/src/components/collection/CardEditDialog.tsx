@@ -20,6 +20,7 @@ import { Button, IconButton } from '@/components/shared/Button';
 import { Chip } from '@/components/shared/Chip';
 import { X } from 'lucide-react';
 import { PROXY_HINT } from '@/lib/util/shared-copy';
+import { LoadError } from '@/components/shared/LoadError';
 /** True when a printing's availability means the user owns at least one copy. */
 function isOwnedAvailability(a: ChangeOwnership): boolean {
   return a === 'owned' || a === 'in-other-deck' || a === 'in-cube';
@@ -291,7 +292,7 @@ export function CardEditDialog({
       })
       .catch((err) => {
         if (cancelled) return;
-        setError(userMessage(err, "Couldn't load other printings. Try again in a moment."));
+        setError(userMessage(err, "Couldn't load other printings."));
         setLoadedFor(cardName);
       });
     return () => {
@@ -523,19 +524,15 @@ export function CardEditDialog({
       <div className="modal-body card-edit-body">
         {loading && <div className="card-edit-loading">Loading printings…</div>}
         {error && (
-          <div className="card-edit-error" role="alert">
-            {error}{' '}
-            <Button
-              variant="link"
-              onClick={() => {
-                setError(null);
-                setLoadedFor(null);
-                setReloadKey((k) => k + 1);
-              }}
-            >
-              Retry
-            </Button>
-          </div>
+          <LoadError
+            tone="partial"
+            message={error}
+            onRetry={() => {
+              setError(null);
+              setLoadedFor(null);
+              setReloadKey((k) => k + 1);
+            }}
+          />
         )}
 
         {!loading && (!error || (printingsUnavailable && selectedCard)) && (

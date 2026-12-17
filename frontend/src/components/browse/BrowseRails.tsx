@@ -20,6 +20,7 @@ import { userMessage } from '@/lib/util/user-error';
 import { useOwnedNames } from '@/lib/discover/use-owned-names';
 import { BrowseTile, BrowseTileSkeleton } from './BrowseTile';
 import { useBrowsePreview } from './use-browse-preview';
+import { LoadError } from '@/components/shared/LoadError';
 
 /** Tiles per rail. A phone swipes through all of them; the desktop grid shows
  *  the first six (BrowseRails.css) and "See all" has the rest. */
@@ -127,18 +128,13 @@ function BrowseRail({
     return (
       <section className="browse-rail" aria-labelledby={headingId}>
         {head}
-        <div className="discover-decks-error" role="alert">
-          <span>{state.message}</span>
-          <Button
-            className="discover-decks-error-retry"
-            onClick={() => {
-              setState({ status: 'loading' });
-              setAttempt((n) => n + 1);
-            }}
-          >
-            Retry
-          </Button>
-        </div>
+        <LoadError
+          message={state.message}
+          onRetry={() => {
+            setState({ status: 'loading' });
+            setAttempt((n) => n + 1);
+          }}
+        />
       </section>
     );
   }

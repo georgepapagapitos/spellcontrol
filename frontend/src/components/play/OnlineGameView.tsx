@@ -378,11 +378,7 @@ function SpectatorHorde({ game }: { game: GameState }) {
           onAction: () => window.location.reload(),
         }
       : status === 'error'
-        ? {
-            message: error ?? "Couldn't load the horde.",
-            actionLabel: 'Retry',
-            onAction: retry,
-          }
+        ? { message: error ?? "Couldn't load the horde.", onRetry: retry }
         : undefined;
 
   return (

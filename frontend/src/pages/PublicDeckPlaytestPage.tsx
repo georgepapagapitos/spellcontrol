@@ -78,7 +78,7 @@ function PublicDeckPlaytestInner({ sourceKey, isSlug }: { sourceKey: string; isS
         } else {
           setState({
             status: 'error',
-            message: userMessage(err, "Couldn't load this deck. Check the link and try again."),
+            message: userMessage(err, "Couldn't load this deck. Check the link."),
           });
         }
       });
@@ -120,6 +120,7 @@ function PublicDeckPlaytestInner({ sourceKey, isSlug }: { sourceKey: string; isS
   if (state.status === 'error') {
     return (
       <ErrorView
+        title="Playtest"
         message={state.message}
         onRetry={() => {
           setState({ status: 'loading' });

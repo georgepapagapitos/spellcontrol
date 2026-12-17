@@ -9,6 +9,7 @@ import {
   type SpellbookRequest,
   type SpellbookTag,
 } from '@/lib/deck-analysis/spellbook-bracket';
+import { LoadError } from '@/components/shared/LoadError';
 
 type State =
   | { status: 'loading' }
@@ -81,13 +82,17 @@ export function SpellbookSecondOpinion({ request }: { request: SpellbookRequest 
             Commander Spellbook has no answer right now.
           </span>
         )}
-        {state.status === 'failed' && (
-          <span className="spellbook-opinion-muted">Couldn't reach Commander Spellbook.</span>
-        )}
       </p>
-      {(state.status === 'unavailable' || state.status === 'failed') && (
+      {state.status === 'failed' && (
+        <LoadError
+          message="Couldn't reach Commander Spellbook."
+          onRetry={() => setAttempt((n) => n + 1)}
+        />
+      )}
+      {/* Not a failure: the service answered with nothing. Ask again, quietly. */}
+      {state.status === 'unavailable' && (
         <Button variant="link" onClick={() => setAttempt((n) => n + 1)}>
-          Retry
+          Ask again
         </Button>
       )}
       <p className="spellbook-opinion-note">

@@ -6,8 +6,7 @@ import { useAwaitingFirstPull } from '@/lib/sync/use-awaiting-first-pull';
 import { useDocumentTitle } from '@/lib/util/use-document-title';
 import { PlaytestSession } from '@/playtest/components/PlaytestSession';
 import '@/styles/playtest.css';
-import { Button } from '@/components/shared/Button';
-import { EmptyState } from '@/components/shared/EmptyState';
+import { NotFoundState } from '@/components/shared/NotFoundState';
 
 /**
  * Playtest one of YOUR decks. Resolves the deck from the decks store, decides
@@ -47,14 +46,11 @@ export function PlaytestPage() {
   }
   if (!deck) {
     return (
-      <EmptyState
-        tagline="Deck not found."
-        hint="Pick another deck to playtest."
-        actions={
-          <Button variant="primary" to="/decks">
-            Back to decks
-          </Button>
-        }
+      <NotFoundState
+        title="Deck not found"
+        hint="It was deleted, or the link is out of date."
+        action={{ label: 'Go to Decks', to: '/decks' }}
+        account={{ title: 'Deck', message: "Couldn't load your decks." }}
       />
     );
   }

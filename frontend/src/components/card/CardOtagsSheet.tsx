@@ -12,6 +12,7 @@ import { describeOtag } from '@/lib/cards/otag-descriptions';
 import { Sheet } from '@/components/overlays/Sheet';
 import type { EnrichedCard } from '@/types/index';
 import { Button } from '@/components/shared/Button';
+import { LoadError } from '@/components/shared/LoadError';
 
 interface Props {
   /** Needs only the name (tag lookup) plus set/collector for the Tagger deep link. */
@@ -53,12 +54,7 @@ export function CardOtagsSheet({ card, onClose }: Props) {
       )}
     >
       {!ready && loadError ? (
-        <div className="card-picker-empty" role="alert">
-          Couldn't load tags. Try again.{' '}
-          <Button variant="link" onClick={() => void ensureCardTags()}>
-            Retry
-          </Button>
-        </div>
+        <LoadError message="Couldn't load tags." onRetry={() => void ensureCardTags()} />
       ) : !ready ? (
         <div className="card-picker-empty">Loading tags…</div>
       ) : tags.length === 0 ? (

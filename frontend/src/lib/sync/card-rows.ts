@@ -76,3 +76,24 @@ export function seedCardPrices(cards: ReadonlyArray<EnrichedCardish>): void {
   }
   setPrices(entries);
 }
+
+/**
+ * Card-only (E129): confirmed (server-known) member count per printing+finish
+ * group, computed once per persist so a brand-new copyId only gets tagged for
+ * the reject-stale check when it's joining an ALREADY-owned group. A
+ * first-time bulk import creates thousands of brand-new groups with zero
+ * pre-existing members — none of those need (or can cheaply afford) the
+ * server round-trip a check costs, and skipping them keeps import perf
+ * unchanged.
+ */
+export function confirmedGroupCounts(local: estore.StoredRow[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const row of local) {
+    if (baseRevFor(row) <= 0) continue;
+    const g = cardGroupIdentity(row.data);
+    if (!g) continue;
+    const k = cardGroupKeyStr(g);
+    counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  return counts;
+}

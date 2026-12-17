@@ -242,10 +242,6 @@
   .home-quiet-actions .btn {
     min-height: 44px;
   }
-
-  .home-quiet .home-card-retry {
-    min-height: 44px;
-  }
 }
 
 @media (max-width: 599px) {

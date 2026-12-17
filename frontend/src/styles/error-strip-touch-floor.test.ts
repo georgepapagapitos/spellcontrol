@@ -8,7 +8,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const srcRoot = join(here, '..');
 
 /**
- * The load-failure strip (`.discover-decks-error` + its Retry pill) is shared
+ * The load-failure strip (`LoadError`: `.load-error` + its Retry pill) is shared
  * by Discover, Saved decks, the Trending rail, Play, game nights, both combo
  * surfaces and more. Its Retry pill is a fixed 2rem (32px), so it needs the
  * coarse-pointer 44px floor, and that floor lived in DiscoverDecksPage.css.
@@ -45,7 +45,7 @@ describe('load-failure strip touch floor', () => {
     let seen = 0;
     for (const path of tsxFiles(srcRoot)) {
       const src = readFileSync(path, 'utf8');
-      for (const m of src.matchAll(/className="discover-decks-error-retry"/g)) {
+      for (const m of src.matchAll(/className="load-error-retry"/g)) {
         seen++;
         const open = src.lastIndexOf('<', m.index);
         if (!src.startsWith('<Button', open))
@@ -58,8 +58,23 @@ describe('load-failure strip touch floor', () => {
 
   it('declares the Retry pill in no stylesheet but load-failure-strip.css', () => {
     const owners = cssFiles(srcRoot)
-      .filter((path) => readFileSync(path, 'utf8').includes('.discover-decks-error-retry'))
+      .filter((path) => readFileSync(path, 'utf8').includes('.load-error-retry'))
       .map((path) => path.slice(srcRoot.length + 1).replace(/\\/g, '/'));
     expect(owners).toEqual(['styles/load-failure-strip.css']);
+  });
+
+  // A phone at 200% text wraps the strip, and a Retry pushed to the trailing
+  // edge sat half under the floating scan button (E1164 round 4). Wrapped, it
+  // starts its line at the leading edge; on one row the growing message still
+  // seats it at the end.
+  it('never pushes a wrapped Retry to the trailing edge', () => {
+    const css = readFileSync(join(srcRoot, 'styles/load-failure-strip.css'), 'utf8');
+    const rule = /\.load-error-retry\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rule, 'no .load-error-retry rule').not.toBe('');
+    expect(rule.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(
+      /margin-(left|inline-start)\s*:\s*auto/
+    );
+    const span = /\.load-error > span\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(span).toMatch(/flex:\s*1 1/);
   });
 });

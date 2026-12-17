@@ -12,6 +12,8 @@ import type { PublishResult } from './publications-client';
 
 let online = true;
 vi.mock('@/lib/sync', () => ({
+  hasPullError: () => false,
+  hasPulledOnce: () => true,
   isOnline: () => online,
   onSyncedChange: () => () => {},
 }));

@@ -1,5 +1,5 @@
 /* PodHubPage — /pods/:id: roster + management, shared history, leaderboard,
-   and "what the pod plays". Reuses .empty-state (not-found), .friends-error(-retry)
+   and "what the pod plays". Reuses NotFoundState (not-found), LoadError
    (load error), .btn/.btn-primary/.btn-danger (actions), .deck-stats-pair /
    .deck-stats-panel / .deck-stats-panel-title (paired stat panels), and
    .play-records-table (history/leaderboard tables) — this file only adds

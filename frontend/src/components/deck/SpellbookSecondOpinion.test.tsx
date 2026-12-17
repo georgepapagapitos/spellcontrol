@@ -64,7 +64,9 @@ describe('SpellbookSecondOpinion', () => {
     render(<SpellbookSecondOpinion request={request} />);
     expect(await screen.findByText('Commander Spellbook has no answer right now.')).toBeTruthy();
     fetchMock.mockImplementationOnce(() => reply({ tag: 'C' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    // No answer is not a failed load: a quiet "Ask again", not the alert strip.
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Ask again' }));
     expect(await screen.findByText('Core')).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });

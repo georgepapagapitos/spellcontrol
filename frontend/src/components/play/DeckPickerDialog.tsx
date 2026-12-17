@@ -21,6 +21,7 @@ import { signatureMissesCombos } from '@/lib/deck-analysis/bracket-signature';
 import { bracketTextWithEstimate } from '@/lib/deck-analysis/format-bracket-label';
 import type { ProductSummary } from '../../types';
 import { IconButton } from '@/components/shared/Button';
+import { LoadError } from '@/components/shared/LoadError';
 import { deckVersionOf } from '@/lib/deck/deck-version';
 import './DeckPickerDialog.css';
 import { estimatedBracket } from '@/lib/deck/bracket-scheme';
@@ -388,6 +389,7 @@ function FriendDecksTab({
 }) {
   const [decks, setDecks] = useState<FriendDeck[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -396,13 +398,19 @@ function FriendDecksTab({
         const res = await fetchFriendDecks(owner.id);
         if (!cancelled) setDecks(res.decks);
       } catch (e) {
-        if (!cancelled) setError(userMessage(e, `Couldn't load ${owner.name}'s decks. Try again.`));
+        if (!cancelled) setError(userMessage(e, `Couldn't load ${owner.name}'s decks.`));
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [owner.id, owner.name]);
+  }, [owner.id, owner.name, attempt]);
+
+  const retry = () => {
+    setError(null);
+    setDecks(null);
+    setAttempt((n) => n + 1);
+  };
 
   const needle = query.trim().toLowerCase();
   const shown = (decks ?? []).filter(
@@ -424,9 +432,7 @@ function FriendDecksTab({
         randomDisabled={shown.length < 2}
       />
       {error ? (
-        <p className="deck-picker-empty" role="alert">
-          {error}
-        </p>
+        <LoadError message={error} onRetry={retry} />
       ) : decks === null ? (
         <p className="deck-picker-empty">
           <span className="spinner" aria-hidden="true" /> Loading {owner.name}'s decks…
@@ -495,6 +501,7 @@ function StarterDecksTab({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [picking, setPicking] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const debounceRef = useRef<number | null>(null);
 
   // Debounced catalog search. An empty query lists the newest precons, so the
@@ -521,7 +528,7 @@ function StarterDecksTab({
       cancelled = true;
       if (debounceRef.current) window.clearTimeout(debounceRef.current);
     };
-  }, [query]);
+  }, [query, attempt]);
 
   // A starter's commander is what the roster shows the rest of the table, so
   // it is resolved before the pick lands — cache-first, so a row that already
@@ -555,9 +562,14 @@ function StarterDecksTab({
         randomDisabled={loading || results.length < 2}
       />
       {error ? (
-        <p className="deck-picker-empty" role="alert">
-          {error}
-        </p>
+        <LoadError
+          message={error}
+          onRetry={() => {
+            setError(null);
+            setLoading(true);
+            setAttempt((n) => n + 1);
+          }}
+        />
       ) : loading ? (
         <p className="deck-picker-empty">
           <span className="spinner" aria-hidden="true" /> Loading the starter decks…

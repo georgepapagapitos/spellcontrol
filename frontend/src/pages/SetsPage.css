@@ -367,19 +367,6 @@
   font-size: var(--text-sm);
 }
 
-.sets-error {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  align-items: flex-start;
-  color: var(--text-secondary);
-  font-size: var(--text-sm);
-}
-
-.sets-error p {
-  margin: 0;
-}
-
 /* Checklist grid — plain CSS grid (no virtualizer); content-visibility keeps
    big sets (SLD ~2600 tiles) cheap without JS windowing. */
 .set-grid {

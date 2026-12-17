@@ -16,6 +16,7 @@ import type { Condition, Finish } from '@/types/index';
 
 import { userMessage } from '@/lib/util/user-error';
 import { Button } from '@/components/shared/Button';
+import { LoadError } from '@/components/shared/LoadError';
 const PRINTING_PAGE_SIZE = 8;
 
 /**
@@ -84,6 +85,7 @@ export function PrintingPicker({
   const [printings, setPrintings] = useState<ScryfallCard[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [selectedId, setSelectedId] = useState<string>(fallback.id);
   // Starts from Add settings (T153) so a phone set to Foil/LP/Japanese for
   // the scanner gets the same defaults here — the picker's own clamp against
@@ -129,7 +131,7 @@ export function PrintingPicker({
       })
       .catch((e) => {
         if (cancelled) return;
-        setError(userMessage(e, "Couldn't load other printings. Try again in a moment."));
+        setError(userMessage(e, "Couldn't load other printings. You can still add this one."));
         setPrintings([fallback]);
         setSelectedId(fallback.id);
       })
@@ -139,7 +141,13 @@ export function PrintingPicker({
     return () => {
       cancelled = true;
     };
-  }, [cardName, fallback]);
+  }, [cardName, fallback, attempt]);
+
+  const retryPrintings = () => {
+    setError(null);
+    setLoading(true);
+    setAttempt((n) => n + 1);
+  };
 
   const selected = printings?.find((p) => p.id === selectedId) ?? null;
   // `selected` is the same array element until the list or the pick changes,
@@ -178,7 +186,7 @@ export function PrintingPicker({
   return (
     <div className="inline-card-search-printings">
       {loading && <p className="inline-card-search-status">Loading printings…</p>}
-      {error && <p className="inline-card-search-status inline-card-search-error">{error}</p>}
+      {error && <LoadError tone="partial" message={error} onRetry={retryPrintings} />}
       {printings && (
         <>
           <ul className="inline-card-search-printing-list" role="listbox" aria-label="Printings">

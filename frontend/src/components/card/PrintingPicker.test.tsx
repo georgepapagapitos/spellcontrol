@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { PrintingPicker } from './PrintingPicker';
 import { useScannerSettings } from '@/lib/scanner/scanner-settings';
 import type { ScryfallCard } from '@/deck-builder/types';
@@ -98,5 +98,26 @@ describe('PrintingPicker proxy', () => {
     render(<PrintingPicker cardName="Dark Ritual" fallback={p} onAdd={() => {}} />);
     await screen.findByRole('radio', { name: 'Non-foil' });
     expect(screen.queryByRole('switch', { name: 'Proxy' })).toBeNull();
+  });
+});
+
+describe('PrintingPicker other printings', () => {
+  it('Retry asks for the printings once more and lists them', async () => {
+    const p = printing();
+    const other = printing({ id: 'p9', set: 'lea', set_name: 'Alpha', collector_number: '99' });
+    fetchPrintingsMock.mockRejectedValueOnce(new Error('Failed to fetch'));
+    fetchPrintingsMock.mockResolvedValue([p, other]);
+    render(<PrintingPicker cardName="Dark Ritual" fallback={p} onAdd={() => {}} />);
+    const status = await screen.findByRole('status', { name: '' });
+    expect(status.textContent).toBe("Couldn't load other printings. You can still add this one.");
+    fetchPrintingsMock.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() =>
+      expect(
+        screen.queryByText("Couldn't load other printings. You can still add this one.")
+      ).toBeNull()
+    );
+    expect(fetchPrintingsMock).toHaveBeenCalledTimes(1);
+    expect(await screen.findAllByText(/Alpha|LEA/i)).not.toHaveLength(0);
   });
 });

@@ -11,10 +11,12 @@ import type { Deck } from '@/store/decks';
 import '@/styles/playtest.css';
 import './StarterDeckPlaytestPage.css';
 import { Button } from '@/components/shared/Button';
+import { LoadError } from '@/components/shared/LoadError';
 
 type State =
   | { status: 'loading' }
-  | { status: 'error'; message: string }
+  /** `retry` is set when the fetch failed, so asking again can help. */
+  | { status: 'error'; message: string; retry?: boolean }
   /** `fileName` is which starter this deck is, so a changed param can't keep
       showing the previous board while the new one resolves. */
   | { status: 'ready'; fileName: string; deck: Deck };
@@ -44,6 +46,7 @@ export function StarterDeckPlaytestPage() {
   );
   const ready = state.status === 'ready' && state.fileName === fileName ? state : null;
   useDocumentTitle(ready ? `Playtest: ${ready.deck.name}` : 'Starter deck');
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!fileName) return;
@@ -70,7 +73,8 @@ export function StarterDeckPlaytestPage() {
         if (!cancelled) {
           setState({
             status: 'error',
-            message: userMessage(e, "Couldn't load that starter deck. Try again."),
+            message: userMessage(e, "Couldn't load that starter deck."),
+            retry: true,
           });
         }
       }
@@ -78,7 +82,7 @@ export function StarterDeckPlaytestPage() {
     return () => {
       cancelled = true;
     };
-  }, [fileName]);
+  }, [fileName, attempt]);
 
   if (ready) {
     return (
@@ -99,9 +103,19 @@ export function StarterDeckPlaytestPage() {
         </p>
       ) : (
         <>
-          <p className="starter-deck-status" role="alert">
-            {state.message}
-          </p>
+          {state.retry ? (
+            <LoadError
+              message={state.message}
+              onRetry={() => {
+                setState({ status: 'loading' });
+                setAttempt((n) => n + 1);
+              }}
+            />
+          ) : (
+            <p className="starter-deck-status" role="alert">
+              {state.message}
+            </p>
+          )}
           <Button to="/decks">Back to decks</Button>
         </>
       )}

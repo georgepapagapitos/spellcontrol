@@ -500,15 +500,6 @@
   margin-bottom: var(--space-3);
 }
 
-.daily-panel-error {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  font-size: var(--text-sm);
-  color: var(--err-text);
-}
-
 .daily-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -685,13 +676,9 @@
   }
 }
 
+/* The shared LoadError strip, seated under the page header. */
 .daily-load-error {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
   margin-top: var(--space-4);
-  color: var(--err-text);
 }
 
 /* 200% text on a phone (STYLE_GUIDE § Responsive): the number and the label

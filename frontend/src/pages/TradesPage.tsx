@@ -23,6 +23,7 @@ import { userMessage } from '@/lib/util/user-error';
 import { Button } from '@/components/shared/Button';
 import { Count } from '@/components/shared/Count';
 import { SectionHeader } from '@/components/shared/SectionHeader';
+import { LoadError } from '@/components/shared/LoadError';
 /**
  * `/trades` — every offer the viewer is party to, both directions, one place.
  *
@@ -118,6 +119,14 @@ function TradesPageBody() {
   // every transition re-fetches rather than patching local state — same
   // contract the friend hub's own thread view keeps.
   const refresh = useCallback(() => setAttempt((n) => n + 1), []);
+  // Retry after a failed load: the skeleton, not the stale strip, while it
+  // asks again (LoadError's contract). The background refresh above keeps
+  // what is on screen instead.
+  const retry = useCallback(() => {
+    setOffers(null);
+    setLoadError(null);
+    setAttempt((n) => n + 1);
+  }, []);
 
   useEffect(() => {
     if (status !== 'authed') return;
@@ -132,9 +141,7 @@ function TradesPageBody() {
       .catch((err: unknown) => {
         if (cancelled) return;
         setOffers([]);
-        setLoadError(
-          userMessage(err, "Couldn't load your trades. Check your connection and try again.")
-        );
+        setLoadError(userMessage(err, "Couldn't load your trades. Check your connection."));
       });
     return () => {
       cancelled = true;
@@ -231,14 +238,7 @@ function TradesPageBody() {
       ]}
       intro="Every offer you're part of, either way. Accepting settles both collections."
     >
-      {loadError && (
-        <div className="friends-error" role="alert">
-          <span>{loadError}</span>
-          <Button onClick={refresh} className="friends-error-retry">
-            Retry
-          </Button>
-        </div>
-      )}
+      {loadError && <LoadError message={loadError} onRetry={retry} />}
 
       {loading && <TradesSkeleton />}
 

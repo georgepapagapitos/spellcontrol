@@ -32,6 +32,7 @@ import { SuggestedBrewers } from '@/components/friends/SuggestedBrewers';
 
 import { userMessage } from '@/lib/util/user-error';
 import { Button } from '@/components/shared/Button';
+import { LoadError } from '@/components/shared/LoadError';
 type TabId = 'friends' | 'following' | 'requests' | 'inbox' | 'activity';
 
 const TABS = [
@@ -96,9 +97,7 @@ export function FriendsManagement() {
     getFriendsActivity()
       .then((items) => setActivity(items))
       .catch((err: unknown) => {
-        setActivityError(
-          userMessage(err, "Couldn't load recent activity. Check your connection and try again.")
-        );
+        setActivityError(userMessage(err, "Couldn't load recent activity. Check your connection."));
       });
   }, []);
 
@@ -130,9 +129,7 @@ export function FriendsManagement() {
       })
       .catch((err: unknown) => {
         loadFailed.current = true;
-        setLoadError(
-          userMessage(err, "Couldn't load your friends. Check your connection and try again.")
-        );
+        setLoadError(userMessage(err, "Couldn't load your friends. Check your connection."));
       })
       .finally(() => setRetrying(false));
   }, []);
@@ -189,9 +186,7 @@ export function FriendsManagement() {
       .catch((err: unknown) => {
         if (cancelled) return;
         loadFailed.current = true;
-        setLoadError(
-          userMessage(err, "Couldn't load your friends. Check your connection and try again.")
-        );
+        setLoadError(userMessage(err, "Couldn't load your friends. Check your connection."));
         // Set empty arrays so skeleton goes away even on error
         setFriends([]);
         setIncoming([]);
@@ -362,14 +357,7 @@ export function FriendsManagement() {
           variant="underline"
         />
 
-        {loadError && (
-          <div className="friends-error" role="alert">
-            <span>{loadError}</span>
-            <Button onClick={() => void loadData()} className="friends-error-retry">
-              Retry
-            </Button>
-          </div>
-        )}
+        {loadError && <LoadError message={loadError} onRetry={() => void loadData()} />}
 
         {/* Friends panel */}
         <div
@@ -590,12 +578,7 @@ export function FriendsManagement() {
           className="friends-panel"
         >
           {activityError ? (
-            <div className="friends-error" role="alert">
-              <span>{activityError}</span>
-              <Button onClick={() => void loadActivity()} className="friends-error-retry">
-                Retry
-              </Button>
-            </div>
+            <LoadError message={activityError} onRetry={() => void loadActivity()} />
           ) : activity === null ? (
             <FriendsSkeleton />
           ) : activity.length === 0 ? (

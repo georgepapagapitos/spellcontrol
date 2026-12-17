@@ -28,6 +28,7 @@ import { EDHREC_TOP_TYPES, type EdhrecTopPeriod } from '@/lib/discover/edhrec-to
 import { useDocumentTitle } from '@/lib/util/use-document-title';
 import { userMessage } from '@/lib/util/user-error';
 import { useAuth } from '@/store/auth';
+import { LoadError } from '@/components/shared/LoadError';
 
 const SKELETON_TILES = 18;
 
@@ -212,18 +213,13 @@ function BrowseList({ def }: { def: BrowseListDef }) {
           </ul>
         </>
       ) : state.status === 'error' ? (
-        <div className="discover-decks-error" role="alert">
-          <span>{state.message}</span>
-          <Button
-            className="discover-decks-error-retry"
-            onClick={() => {
-              setState({ status: 'loading' });
-              setAttempt((n) => n + 1);
-            }}
-          >
-            Retry
-          </Button>
-        </div>
+        <LoadError
+          message={state.message}
+          onRetry={() => {
+            setState({ status: 'loading' });
+            setAttempt((n) => n + 1);
+          }}
+        />
       ) : shown.length === 0 ? (
         ownedOnly && state.items.length > 0 ? (
           <EmptyState

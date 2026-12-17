@@ -46,10 +46,7 @@ export function GameNightLinkForward({
         } else {
           setState({
             status: 'error',
-            message: userMessage(
-              err,
-              "Couldn't load the game night. Check your connection and try again."
-            ),
+            message: userMessage(err, "Couldn't load the game night. Check your connection."),
           });
         }
       });
@@ -71,6 +68,7 @@ export function GameNightLinkForward({
     return (
       <SharedShell ctaLabel="Plan your own game nights">
         <ErrorView
+          title="Game night"
           message={state.message}
           onRetry={() => {
             setState({ status: 'loading' });

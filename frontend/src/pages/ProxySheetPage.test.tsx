@@ -114,9 +114,11 @@ describe('ProxySheetPage', () => {
 
     fireEvent.error(third);
     expect(printButton().disabled).toBe(false);
-    expect(screen.getByRole('alert').textContent).toContain(
-      "1 image didn't load. It prints as a name-only card."
-    );
+    // A partial result: a polite status in the shared strip, never an alert.
+    expect(
+      screen.getByText("1 image didn't load. It prints as a name-only card.").getAttribute('role')
+    ).toBe('status');
+    expect(screen.queryByRole('alert')).toBeNull();
 
     fireEvent.click(printButton());
     expect(print).toHaveBeenCalledTimes(1);
@@ -164,7 +166,7 @@ describe('ProxySheetPage', () => {
   it('says when the deck does not exist', () => {
     seed(null);
     mount();
-    expect(screen.getByRole('heading', { name: 'That deck no longer exists.' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Deck not found' })).toBeTruthy();
   });
 
   it('holds a skeleton while the collection is still loading', () => {

@@ -35,7 +35,6 @@ import type { ComboSeedContext } from '../types/combos';
 import { useToastsStore } from '../store/toasts';
 import { getCardByName } from '../deck-builder/services/scryfall/client';
 import { getSyncState, onSyncedChange } from '@/lib/sync';
-import { Button } from '@/components/shared/Button';
 import { DECK_EDITOR_SHORTCUTS } from './deck-editor/deck-editor-helpers';
 import { DeckEditorHero } from './deck-editor/DeckEditorHero';
 import { DeckEditorOverflowMenu } from './deck-editor/DeckEditorOverflowMenu';
@@ -66,6 +65,7 @@ import { useDeckZoneEdits } from './deck-editor/use-deck-zone-edits';
 import { useDeckCardRenderers } from './deck-editor/use-deck-card-renderers';
 import { DeckEditorLayout } from './deck-editor/DeckEditorLayout';
 import { DeckEditorOverlays } from './deck-editor/DeckEditorOverlays';
+import { NotFoundState } from '@/components/shared/NotFoundState';
 
 export function DeckEditorPage() {
   const { id } = useParams<{ id: string }>();
@@ -114,12 +114,12 @@ export function DeckEditorPage() {
       );
     }
     return (
-      <div className="deck-editor-missing">
-        <p>That deck no longer exists.</p>
-        <Button variant="primary" to="/decks">
-          Back to decks
-        </Button>
-      </div>
+      <NotFoundState
+        title="Deck not found"
+        hint="It was deleted, or the link is out of date."
+        action={{ label: 'Go to Decks', to: '/decks' }}
+        account={{ title: 'Deck', message: "Couldn't load your decks." }}
+      />
     );
   }
   return <DeckEditor deck={deck} />;

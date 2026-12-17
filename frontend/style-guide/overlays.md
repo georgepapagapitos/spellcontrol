@@ -448,7 +448,9 @@ with more than one key state `join: 'alt'` (rendered " / ") or `join: 'chord'`
 (5) A page resolving an entity by id from a persisted store gates its not-found branch
 on the store's `hydrated` flag AND on the sync driver's first pull (`getSyncState() ===
 'syncing'`): a fresh device hydrates an empty IndexedDB first and the deck only arrives
-with the pull (the deck editor showed "That deck no longer exists" for ~16s).
+with the pull (the deck editor showed "That deck no longer exists" for ~16s). When
+that first pull FAILED, the branch is not "not found" either: `NotFoundState`'s
+`account` prop renders the account's `LoadError` instead (components § Empty states).
 
 ### Anchored panels sit beside their trigger, and the nightly walk measures it (2026-11-02)
 

@@ -22,6 +22,8 @@ import { Button } from '@/components/shared/Button';
 import { SeparatedList } from '@/components/shared/SeparatedList';
 import { PostImportMoment } from '@/components/collection/PostImportMoment';
 import { usePostImportMoment } from '@/store/post-import-moment';
+import { useAccountLoadFailed } from '@/lib/sync/use-account-load';
+import { FirstPullState } from '@/components/shared/AccountLoadError';
 
 export function CollectionPage() {
   // BinderPage's inputs (decorated cards, allocations, set data), so the
@@ -142,6 +144,7 @@ export function CollectionPage() {
   }, [cards, binders, allocatedCopyIds, setMap]);
 
   const isEmpty = collectionCardCount === 0;
+  const accountLoadFailed = useAccountLoadFailed();
 
   // Show a loading state — not the empty "Add cards" view — while an authed
   // device is still pulling its collection from the server (the fresh-device
@@ -275,6 +278,22 @@ export function CollectionPage() {
           <span className="spinner" aria-hidden="true" />
           <span className="page-loader-message">Loading your collection…</span>
         </div>
+      ) : isEmpty && accountLoadFailed ? (
+        /* The first pull failed on a device that never cached this account:
+           an empty collection is unknown, not empty (E1164). */
+        <FirstPullState
+          state="failed"
+          noun="collection"
+          actions={
+            <Button
+              variant="primary"
+              onClick={() => openAddCards('search')}
+              icon={<Plus width={16} height={16} strokeWidth={1.8} />}
+            >
+              Add cards
+            </Button>
+          }
+        />
       ) : (
         <>
           {error && (

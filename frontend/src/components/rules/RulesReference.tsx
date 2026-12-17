@@ -14,6 +14,7 @@ import {
 } from '@/lib/cards/comprehensive-rules';
 import './RulesReference.css';
 import { Chip } from '@/components/shared/Chip';
+import { LoadError } from '@/components/shared/LoadError';
 
 export const RULES_REFERENCE_TABS: ReadonlySet<string> = new Set(['keywords', 'glossary', 'rules']);
 
@@ -38,8 +39,27 @@ const PLACEHOLDER: Record<RulesReferenceTab, string> = {
  * The rules bundle, loaded once (the loader is a singleton promise). `null`
  * while loading, `'error'` when the fetch failed.
  */
+const retryListeners = new Set<() => void>();
+
+/** Ask for the rules again after a failed load: every reader of the bundle
+ *  goes back to loading and refetches (the loader does not cache a failure). */
+export function retryRulesBundle(): void {
+  for (const listener of retryListeners) listener();
+}
+
 export function useRulesBundle(): RulesBundle | null | 'error' {
   const [state, setState] = useState<RulesBundle | null | 'error'>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const listener = () => {
+      setState(null);
+      setAttempt((n) => n + 1);
+    };
+    retryListeners.add(listener);
+    return () => {
+      retryListeners.delete(listener);
+    };
+  }, []);
   useEffect(() => {
     let alive = true;
     loadRulesBundle().then(
@@ -49,7 +69,7 @@ export function useRulesBundle(): RulesBundle | null | 'error' {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [attempt]);
   return state;
 }
 
@@ -167,9 +187,10 @@ export function RulesReference({
         aria-labelledby={`sc-tab-${tab}`}
       >
         {bundle === 'error' ? (
-          <p className="rules-ref-status">
-            Couldn't load the rules. Check your connection and try again.
-          </p>
+          <LoadError
+            message="Couldn't load the rules. Check your connection."
+            onRetry={retryRulesBundle}
+          />
         ) : !loaded ? (
           <p className="rules-ref-status" aria-busy="true">
             Loading rules…

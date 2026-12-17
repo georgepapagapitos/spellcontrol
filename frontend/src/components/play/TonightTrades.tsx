@@ -18,6 +18,7 @@ import './TonightTrades.css';
 import { userMessage } from '@/lib/util/user-error';
 import { Button } from '@/components/shared/Button';
 import { EmptyState } from '@/components/shared/EmptyState';
+import { LoadError } from '@/components/shared/LoadError';
 interface TonightTradesData {
   incoming: (TradeRadarMatch & { supplierUsername: string })[];
   outgoing: (TradeRadarMatch & { wanterUsername: string })[];
@@ -79,7 +80,9 @@ export function TonightTrades({
     }
   }
 
-  const dataKey = `${night.id}:${optedIn}`;
+  // `attempt` is LoadError's Retry: a new key reads as loading again.
+  const [attempt, setAttempt] = useState(0);
+  const dataKey = `${night.id}:${optedIn}:${attempt}`;
 
   useEffect(() => {
     if (!optedIn) return;
@@ -151,9 +154,10 @@ export function TonightTrades({
           )}
 
           {optedIn && current === null && (
-            <p className="game-night-dialog-hint" role="alert">
-              Couldn't load tonight's trades.
-            </p>
+            <LoadError
+              message="Couldn't load tonight's trades."
+              onRetry={() => setAttempt((n) => n + 1)}
+            />
           )}
 
           {optedIn && current && (

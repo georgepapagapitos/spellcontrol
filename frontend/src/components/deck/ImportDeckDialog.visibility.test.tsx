@@ -36,6 +36,8 @@ vi.mock('@/lib/api', () => ({
 }));
 
 vi.mock('@/lib/sync', () => ({
+  hasPullError: () => false,
+  hasPulledOnce: () => true,
   isOnline: () => true,
   onSyncedChange: () => () => {},
 }));

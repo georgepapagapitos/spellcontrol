@@ -163,7 +163,6 @@ export function TradeWorkspace({
                   cards={theirCards}
                   error={error}
                   onRetry={onRetry}
-                  errorExit={<Button to="/friends">Back to friends</Button>}
                   ownerName={friendName}
                   viewer="friend"
                   embedded

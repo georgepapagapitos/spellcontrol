@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { StarterDeckPlaytestPage } from './StarterDeckPlaytestPage';
 import { pending } from '../test/pending';
@@ -103,6 +103,14 @@ describe('StarterDeckPlaytestPage', () => {
       "Couldn't load that starter deck"
     );
     expect(screen.getByRole('link', { name: 'Back to decks' })).toBeTruthy();
+  });
+
+  it('asks again on Retry after a failed fetch', async () => {
+    fetchProduct.mockRejectedValueOnce(new Error('Failed to fetch'));
+    renderAt();
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    await screen.findByTestId('board');
+    expect(fetchProduct).toHaveBeenCalledTimes(2);
   });
 
   it('resolves the file name the URL escaped', async () => {

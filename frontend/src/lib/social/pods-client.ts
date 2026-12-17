@@ -24,9 +24,7 @@ async function readError(res: Response, fallback: string): Promise<string> {
 export async function listPods(): Promise<Pod[]> {
   const res = await fetch(apiUrl('/api/pods'), { credentials: 'include' });
   if (!res.ok) {
-    throw new Error(
-      await readError(res, "Couldn't load your pods. Check your connection and try again.")
-    );
+    throw new Error(await readError(res, "Couldn't load your pods. Check your connection."));
   }
   const body = (await res.json()) as { pods: Pod[] };
   return body.pods;
@@ -136,9 +134,7 @@ export async function getPod(id: string): Promise<PodDetail> {
     throw new PodNotFoundError();
   }
   if (!res.ok) {
-    throw new Error(
-      await readError(res, "Couldn't load this pod. Check your connection and try again.")
-    );
+    throw new Error(await readError(res, "Couldn't load this pod. Check your connection."));
   }
   return (await res.json()) as PodDetail;
 }
@@ -223,9 +219,7 @@ export async function fetchPodGames(id: string): Promise<PodGameResult[]> {
     credentials: 'include',
   });
   if (!res.ok) {
-    throw new Error(
-      await readError(res, "Couldn't load the pod's game history. Try again in a moment.")
-    );
+    throw new Error(await readError(res, "Couldn't load the pod's game history."));
   }
   const body = (await res.json()) as { games: PodGameResult[] };
   return body.games;
@@ -297,7 +291,7 @@ export async function fetchPodLeaderboard(id: string): Promise<PodLeaderboard> {
     credentials: 'include',
   });
   if (!res.ok) {
-    throw new Error(await readError(res, "Couldn't load the leaderboard. Try again in a moment."));
+    throw new Error(await readError(res, "Couldn't load the leaderboard."));
   }
   const body = (await res.json()) as Partial<PodLeaderboard>;
   // `records` is absent when talking to a backend that predates it — treat
@@ -342,7 +336,7 @@ export async function fetchPodRule0(podId: string): Promise<PodRule0Deck[]> {
     credentials: 'include',
   });
   if (!res.ok) {
-    throw new Error(await readError(res, "Couldn't load the notes. Try again in a moment."));
+    throw new Error(await readError(res, "Couldn't load the notes."));
   }
   return ((await res.json()) as { decks: PodRule0Deck[] }).decks;
 }

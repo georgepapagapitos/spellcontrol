@@ -133,8 +133,7 @@ export async function fetchLeaderboard(mode?: GameResultMode | null): Promise<Le
   const res = await fetch(apiUrl(`/api/game-results/leaderboard${modeQuery(mode)}`), {
     credentials: 'include',
   });
-  if (!res.ok)
-    throw new Error(await readError(res, "Couldn't load the leaderboard. Try again in a moment."));
+  if (!res.ok) throw new Error(await readError(res, "Couldn't load the leaderboard."));
   const body = (await res.json()) as { leaderboard: LeaderboardEntry[] };
   return body.leaderboard;
 }
@@ -147,10 +146,7 @@ export async function fetchH2H(
     apiUrl(`/api/game-results/h2h/${encodeURIComponent(friendId)}${modeQuery(mode)}`),
     { credentials: 'include' }
   );
-  if (!res.ok)
-    throw new Error(
-      await readError(res, "Couldn't load your head-to-head record. Try again in a moment.")
-    );
+  if (!res.ok) throw new Error(await readError(res, "Couldn't load your head-to-head record."));
   return (await res.json()) as H2HResponse;
 }
 
@@ -177,8 +173,7 @@ export async function fetchMyResults(
   const res = await fetch(apiUrl(`/api/game-results/mine${qs ? `?${qs}` : ''}`), {
     credentials: 'include',
   });
-  if (!res.ok)
-    throw new Error(await readError(res, "Couldn't load your games. Try again in a moment."));
+  if (!res.ok) throw new Error(await readError(res, "Couldn't load your games."));
   return (await res.json()) as MyResultsPage;
 }
 

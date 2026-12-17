@@ -82,6 +82,17 @@ p {
      In px: an icon button needs no more room at 200% text, and 112px of it
      covered a third of a 320px screen. */
   --scan-fab-size: 56px;
+  /* Its gap to the tab bar and the screen edge (responsive-nav.css). */
+  --scan-fab-offset: var(--space-4);
+  /* The room the last row needs to scroll clear of it, from the scroll
+     region's bottom edge (the tab bar's top): the offset, the bottom safe
+     area the button sits above (the tab bar holds none, see
+     responsive-nav.css), the button, and a gap. Without the safe area the
+     button covered 26px of the last row on a phone with a 34px home
+     indicator (E1164). */
+  --scan-fab-clearance: calc(
+    var(--scan-fab-offset) + var(--safe-bottom) + var(--scan-fab-size) + var(--space-2)
+  );
   /* Reserve the device's top safe-area strip (status bar / notch). Zero on
      desktop and most mobile browsers; non-zero on
      on iOS Safari with notched devices. */
@@ -168,15 +179,13 @@ p {
    reserves the system gesture strip via its own height. What's still
    floating is ScanFab, which sits just above the tab bar; reserve enough
    room at the bottom of the scroll region so the last row of any page
-   clears it too. No var(--safe-bottom) term here — the in-flow tab bar
-   already accounts for that once.
+   clears it too (--scan-fab-clearance, on .app-shell above).
    Keyed on the SHELL: the button is a sibling of .app-main (Layout.tsx), not
    inside it, so the old `.app-main:has(.scan-fab-root)` never matched and the
    last row sat under the button on every page (guard:
    styles/scan-fab-clearance.test.ts). */
 .app-shell:has(.scan-fab-btn) .app-main {
-  /* The button, its offset above the tab bar (responsive-nav.css), a gap. */
-  padding-bottom: calc(var(--scan-fab-size) + var(--space-4) + var(--space-2));
+  padding-bottom: var(--scan-fab-clearance);
 }
 
 button {

@@ -277,7 +277,9 @@ describe('FriendHubPage — Collection tab (the trade workspace)', () => {
     await openCollectionTab();
     const alert = await within(panel()).findByRole('alert');
     expect(alert.textContent).toMatch(/couldn.t load this collection/i);
-    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    fireEvent.click(
+      within(alert.parentElement as HTMLElement).getByRole('button', { name: 'Retry' })
+    );
     expect(await within(panel()).findByText('Sol Ring')).toBeTruthy();
     expect(fetchFriendCollection).toHaveBeenCalledTimes(2);
   });
@@ -476,7 +478,9 @@ describe('FriendHubPage — "They’re looking for" (the reciprocal radar)', () 
     const alert = await within(overview()).findByRole('alert');
     expect(alert.textContent).toMatch(/couldn.t check your collection/i);
 
-    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    fireEvent.click(
+      within(alert.parentElement as HTMLElement).getByRole('button', { name: 'Retry' })
+    );
     expect(await screen.findByRole('list', { name: /cards you own that .* wants/i })).toBeTruthy();
   });
 });

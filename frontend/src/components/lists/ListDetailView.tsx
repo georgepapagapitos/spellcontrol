@@ -770,15 +770,13 @@ export function ListDetailView({
         </div>
       </div>
 
+      {/* A slow load, not a failed one: a polite status under the skeleton,
+          never LoadError's alert (E1164 review). */}
       {loading && loadingLong && (
-        <div className="discover-decks-error" role="alert">
+        <EmptyState compact status as="div" className="load-slow">
           <span>This is taking longer than usual.</span>
-          {onRetry && (
-            <Button onClick={onRetry} className="discover-decks-error-retry">
-              Retry
-            </Button>
-          )}
-        </div>
+          {onRetry && <Button onClick={onRetry}>Reload</Button>}
+        </EmptyState>
       )}
 
       {loading ? (

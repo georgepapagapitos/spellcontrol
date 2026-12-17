@@ -47,6 +47,8 @@ import { PodRule0Notes } from '@/components/social/PodRule0Notes';
 import { SectionHeader } from '@/components/shared/SectionHeader';
 import { YearRecap } from '@/components/play/YearRecap';
 import type { RecapGame } from '@/lib/play/year-recap';
+import { NotFoundState } from '@/components/shared/NotFoundState';
+import { LoadError } from '@/components/shared/LoadError';
 const POD_NAME_MAX = 60;
 
 type GamesFetch =
@@ -211,10 +213,7 @@ export function PodHubPage() {
       })
       .catch((err: unknown) => {
         if (err instanceof PodNotFoundError) setNotFound(true);
-        else
-          setLoadError(
-            userMessage(err, "Couldn't load this pod. Check your connection and try again.")
-          );
+        else setLoadError(userMessage(err, "Couldn't load this pod. Check your connection."));
       });
   }, [id]);
 
@@ -239,7 +238,7 @@ export function PodHubPage() {
       .catch((err: unknown) => {
         setGamesFetch({
           status: 'error',
-          message: userMessage(err, "Couldn't load the pod's game history. Try again in a moment."),
+          message: userMessage(err, "Couldn't load the pod's game history."),
         });
       });
   }, [id]);
@@ -253,7 +252,7 @@ export function PodHubPage() {
       .catch((err: unknown) => {
         setLeaderboardFetch({
           status: 'error',
-          message: userMessage(err, "Couldn't load the leaderboard. Try again in a moment."),
+          message: userMessage(err, "Couldn't load the leaderboard."),
         });
       });
   }, [id]);
@@ -439,16 +438,10 @@ export function PodHubPage() {
   if (notFound) {
     return (
       <div className="pod-hub">
-        <BackLink to="/pods" label="Pods" />
-        <EmptyState
-          status
-          tagline="Pod not found."
-          hint="It may have been deleted, or you don't have access to it."
-          actions={
-            <Button variant="primary" to="/pods">
-              Back to pods
-            </Button>
-          }
+        <NotFoundState
+          title="Pod not found"
+          hint="It was deleted, or you don't have access to it."
+          action={{ label: 'Go to Pods', to: '/pods' }}
         />
       </div>
     );
@@ -458,12 +451,14 @@ export function PodHubPage() {
     return (
       <div className="pod-hub">
         <BackLink to="/pods" label="Pods" />
-        <p className="friends-error" role="alert">
-          <span>{loadError}</span>
-          <Button onClick={loadPod} className="friends-error-retry">
-            Retry
-          </Button>
-        </p>
+        <LoadError
+          message={loadError}
+          onRetry={() => {
+            // Clear the strip so the page's loader shows while it asks again.
+            setLoadError(null);
+            loadPod();
+          }}
+        />
       </div>
     );
   }
@@ -623,12 +618,13 @@ export function PodHubPage() {
                   aria-busy="true"
                 />
               ) : gamesFetch.status === 'error' ? (
-                <p className="friends-error" role="alert">
-                  <span>{gamesFetch.message}</span>
-                  <Button onClick={loadGames} className="friends-error-retry">
-                    Retry
-                  </Button>
-                </p>
+                <LoadError
+                  message={gamesFetch.message}
+                  onRetry={() => {
+                    setGamesFetch({ status: 'loading' });
+                    loadGames();
+                  }}
+                />
               ) : gamesFetch.games.length === 0 ? (
                 <EmptyState
                   compact
@@ -682,12 +678,13 @@ export function PodHubPage() {
                   aria-busy="true"
                 />
               ) : leaderboardFetch.status === 'error' ? (
-                <p className="friends-error" role="alert">
-                  <span>{leaderboardFetch.message}</span>
-                  <Button onClick={loadLeaderboard} className="friends-error-retry">
-                    Retry
-                  </Button>
-                </p>
+                <LoadError
+                  message={leaderboardFetch.message}
+                  onRetry={() => {
+                    setLeaderboardFetch({ status: 'loading' });
+                    loadLeaderboard();
+                  }}
+                />
               ) : leaderboardFetch.standings.length === 0 ? (
                 <EmptyState compact className="pod-hub-stats-empty">
                   No standings yet.
@@ -858,6 +855,11 @@ function InviteMembersDialog({
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  const [friendsFetchAttempt, setFriendsFetchAttempt] = useState(0);
+  const retryFriendsFetch = () => {
+    setFriendsFetch({ status: 'loading' });
+    setFriendsFetchAttempt((n) => n + 1);
+  };
   useEffect(() => {
     let cancelled = false;
     listFriends()
@@ -870,7 +872,7 @@ function InviteMembersDialog({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [friendsFetchAttempt]);
 
   // Friends already on the roster (member or still-invited) aren't candidates
   // — re-inviting them is a no-op the owner shouldn't have to think about.
@@ -926,9 +928,7 @@ function InviteMembersDialog({
           {friendsFetch.status === 'loading' ? (
             <p className="pod-hub-invite-hint">Loading friends…</p>
           ) : friendsFetch.status === 'error' ? (
-            <p className="pod-hub-invite-hint">
-              Couldn't load your friends list. Try again shortly.
-            </p>
+            <LoadError message="Couldn't load your friends list." onRetry={retryFriendsFetch} />
           ) : candidates.length === 0 ? (
             <p className="pod-hub-invite-hint">
               {friendsFetch.friends.length === 0

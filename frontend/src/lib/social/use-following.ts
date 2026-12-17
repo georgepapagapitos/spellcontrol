@@ -28,7 +28,7 @@ export function useFollowing(enabled: boolean): {
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        setError(userMessage(err, "Couldn't load who you follow. Try again."));
+        setError(userMessage(err, "Couldn't load who you follow."));
         setBrewers([]);
       });
     return () => {

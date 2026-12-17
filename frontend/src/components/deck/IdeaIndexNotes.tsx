@@ -1,5 +1,5 @@
-import { Button } from '@/components/shared/Button';
 import { findIdea, type useIdeaIndex } from '@/lib/deck/idea-index';
+import { LoadError } from '@/components/shared/LoadError';
 
 /**
  * What the finder says when the deck ideas aren't there: the idea list failed to
@@ -15,12 +15,10 @@ export function IdeaIndexNotes({
 }) {
   if (state.status === 'error') {
     return (
-      <p className="commander-finder-alert" role="alert">
-        <span>Couldn&apos;t load the deck ideas. Commanders still work.</span>
-        <Button variant="link" onClick={state.retry}>
-          Retry
-        </Button>
-      </p>
+      <LoadError
+        message="Couldn't load the deck ideas. Commanders still work."
+        onRetry={state.retry}
+      />
     );
   }
   if (state.status === 'ready' && slug && !findIdea(state.index, slug)) {

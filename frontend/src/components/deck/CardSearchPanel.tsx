@@ -98,6 +98,7 @@ import { Button } from '@/components/shared/Button';
 import { Chip } from '@/components/shared/Chip';
 import { Surface } from '@/components/shared/Surface';
 import '../../styles/deck-builder-card-search.css';
+import { LoadError } from '@/components/shared/LoadError';
 /**
  * Can this owned card go in the mainboard of a commander deck? The two rules
  * the mainboard enforces and the out-of-deck zones don't: the commander's
@@ -1503,18 +1504,7 @@ function SuggestionsResults({
     // The analysis never produced anything — say so. The success-shaped copy
     // below ("your deck already runs the staples") is a lie on a blank deck
     // whose EDHREC fetch simply failed.
-    return (
-      <div className="card-search-empty-wrap" role="alert">
-        <p className="card-search-empty">
-          Couldn't reach EDHREC for suggestions. Check your connection and try again.
-        </p>
-        {onRetry && (
-          <div className="card-search-empty-actions">
-            <Button onClick={onRetry}>Retry</Button>
-          </div>
-        )}
-      </div>
-    );
+    return <LoadError message="Couldn't reach EDHREC for suggestions." onRetry={onRetry} />;
   }
   if (total === 0) {
     return (

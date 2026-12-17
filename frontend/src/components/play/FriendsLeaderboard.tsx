@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { StackedBar } from '../shared/MeterBar';
 import { Button } from '../shared/Button';
+import { LoadError } from '../shared/LoadError';
 import { formatIdentity } from '@/lib/social/display-name';
 import { H2HSummary } from './H2HSummary';
 import {
@@ -31,9 +32,7 @@ export function FriendsLeaderboard() {
         setEntries(rows);
         setError(null);
       })
-      .catch((e: unknown) =>
-        setError(userMessage(e, "Couldn't load the leaderboard. Try again in a moment."))
-      );
+      .catch((e: unknown) => setError(userMessage(e, "Couldn't load the leaderboard.")));
   }, []);
 
   useEffect(() => {
@@ -49,12 +48,15 @@ export function FriendsLeaderboard() {
     return (
       <section className="play-records">
         <h2 className="play-records-title">Friends leaderboard</h2>
-        <p className="leaderboard-error" role="alert">
-          Couldn't load friend records.{' '}
-          <Button variant="link" onClick={load}>
-            Retry
-          </Button>
-        </p>
+        <LoadError
+          message="Couldn't load friend records."
+          onRetry={() => {
+            // The skeleton while the retry runs, never the strip beside it.
+            setError(null);
+            setEntries(null);
+            load();
+          }}
+        />
       </section>
     );
   }
@@ -153,27 +155,31 @@ export function FriendsLeaderboard() {
 function H2HDetail({ friendId }: { friendId: string }) {
   const [data, setData] = useState<H2HResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     // friendId is fixed per mounted instance (the detail row unmounts on
-    // collapse), so initial null state already covers the reset.
+    // collapse), so initial null state already covers the reset; a Retry
+    // clears both before it bumps `attempt`.
     let live = true;
     fetchH2H(friendId)
       .then((d) => live && setData(d))
-      .catch(
-        (e: unknown) =>
-          live && setError(userMessage(e, "Couldn't load the leaderboard. Try again in a moment."))
-      );
+      .catch((e: unknown) => live && setError(userMessage(e, "Couldn't load the leaderboard.")));
     return () => {
       live = false;
     };
-  }, [friendId]);
+  }, [friendId, attempt]);
 
   if (error) {
     return (
-      <p className="leaderboard-error" role="alert">
-        Couldn't load head-to-head. Try again.
-      </p>
+      <LoadError
+        message="Couldn't load head-to-head."
+        onRetry={() => {
+          setError(null);
+          setData(null);
+          setAttempt((n) => n + 1);
+        }}
+      />
     );
   }
   if (!data) {

@@ -7,6 +7,7 @@ import { userMessage } from '@/lib/util/user-error';
 import { Button } from '@/components/shared/Button';
 import { DiscordMark } from '@/components/shared/DiscordMark';
 import { DISCORD_INVITE_URL } from '@/lib/util/community';
+import { LoadError } from '@/components/shared/LoadError';
 
 interface Props {
   /** Claim a seat at this code — routed through the same `joinOnline` the
@@ -34,8 +35,8 @@ export function RoomBrowser({ onJoin, onWatch, onHostInstead }: Props) {
   // setState only inside promise callbacks, never synchronously in the body
   // (react-hooks/set-state-in-effect) — same shape as useGameNights
   // (components/play/GameNights.tsx). `loading` starts true and only the
-  // mount effect's call to this ever sees it; a later Retry re-fetches
-  // straight into the error/list swap without a second loading flash.
+  // mount effect's call to this ever sees it; Retry (below) sets it again so
+  // the loading line shows while it asks (LoadError's contract).
   const refresh = useCallback((): Promise<void> => {
     return listGames()
       .then((rows) => {
@@ -43,7 +44,7 @@ export function RoomBrowser({ onJoin, onWatch, onHostInstead }: Props) {
         setError(null);
       })
       .catch((err: unknown) => {
-        setError(userMessage(err, "Couldn't load public games. Try again."));
+        setError(userMessage(err, "Couldn't load public games."));
       })
       .finally(() => setLoading(false));
   }, []);
@@ -58,12 +59,14 @@ export function RoomBrowser({ onJoin, onWatch, onHostInstead }: Props) {
 
   if (error) {
     return (
-      <div className="discover-decks-error" role="alert">
-        <span>{error}</span>
-        <Button onClick={() => void refresh()} className="discover-decks-error-retry">
-          Retry
-        </Button>
-      </div>
+      <LoadError
+        message={error}
+        onRetry={() => {
+          setLoading(true);
+          setError(null);
+          void refresh();
+        }}
+      />
     );
   }
 

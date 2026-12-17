@@ -12,6 +12,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BuildReport } from '@/deck-builder/types';
+import { useAuth } from '@/store/auth';
 
 // Stub the thumbnail network leaf so the nested DeckCardRows don't reach out
 // (avoids the post-teardown fetch flake).
@@ -495,9 +496,16 @@ function atWidth(px: number) {
 }
 
 let mockSyncState: 'idle' | 'syncing' | 'ready' = 'idle';
+// A failed first pull (E1164 review, item 6): the account is unknown.
+let mockPullFailed = false;
+const mockRefreshNow = vi.fn(() => Promise.resolve());
 vi.mock('@/lib/sync', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/sync')>()),
   getSyncState: () => mockSyncState,
+  hasSyncError: () => mockPullFailed,
+  hasPullError: () => mockPullFailed,
+  hasPulledOnce: () => !mockPullFailed,
+  refreshNow: () => mockRefreshNow(),
   onSyncedChange: () => () => {},
 }));
 
@@ -980,7 +988,7 @@ describe('DeckEditorPage — cold-load hydration gate (B6-01)', () => {
     renderEditor();
 
     expect(screen.getByText('Loading deck…')).toBeTruthy();
-    expect(screen.queryByText('That deck no longer exists.')).toBeNull();
+    expect(screen.queryByText('Deck not found')).toBeNull();
   });
 
   it('keeps the loading state while the first server pull is still in flight on a fresh device', () => {
@@ -990,7 +998,7 @@ describe('DeckEditorPage — cold-load hydration gate (B6-01)', () => {
     renderEditor();
 
     expect(screen.getByText('Loading deck…')).toBeTruthy();
-    expect(screen.queryByText('That deck no longer exists.')).toBeNull();
+    expect(screen.queryByText('Deck not found')).toBeNull();
     mockSyncState = 'idle';
   });
 
@@ -999,8 +1007,30 @@ describe('DeckEditorPage — cold-load hydration gate (B6-01)', () => {
     mockHydrated = true;
     renderEditor();
 
-    expect(screen.getByText('That deck no longer exists.')).toBeTruthy();
+    expect(screen.getByText('Deck not found')).toBeTruthy();
     expect(screen.queryByText('Loading deck…')).toBeNull();
+    expect(document.title).toBe('Deck not found · SpellControl');
+  });
+
+  it('says the decks could not load, not "not found", when the first pull failed', () => {
+    mockDecks = [];
+    mockHydrated = true;
+    mockSyncState = 'ready';
+    mockPullFailed = true;
+    useAuth.setState({ status: 'authed' } as never);
+    try {
+      renderEditor();
+      expect(screen.queryByText('Deck not found')).toBeNull();
+      expect(screen.getByRole('heading', { level: 1, name: 'Deck' })).toBeTruthy();
+      expect(screen.getByRole('alert').textContent).toBe("Couldn't load your decks.");
+      expect(document.title).toBe('Deck · SpellControl');
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      expect(mockRefreshNow).toHaveBeenCalledTimes(1);
+    } finally {
+      mockPullFailed = false;
+      mockSyncState = 'idle';
+      useAuth.setState({ status: 'unknown' } as never);
+    }
   });
 });
 

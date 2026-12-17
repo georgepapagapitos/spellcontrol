@@ -29,6 +29,7 @@ import {
   baseRevFor,
   cardGroupIdentity,
   cardGroupKeyStr,
+  confirmedGroupCounts,
   seedCardPrices,
   stripCardPrice,
   type EnrichedCardish,
@@ -184,6 +185,12 @@ let online = typeof navigator !== 'undefined' && 'onLine' in navigator ? navigat
 let pushError = false;
 let pullError = false;
 let syncError = false;
+/**
+ * A pull has completed for this account since sign-in. Until one has, a row
+ * missing from the stores is unknown, not gone: a page must not say "not
+ * found" (or "none yet") off a pull that failed (E1164).
+ */
+let pulledOnce = false;
 
 export function getPendingCount(): number {
   return pendingCount;
@@ -231,6 +238,14 @@ export function isOnline(): boolean {
 }
 export function hasSyncError(): boolean {
   return syncError;
+}
+/** Whether a pull has succeeded for this account since sign-in. */
+export function hasPulledOnce(): boolean {
+  return pulledOnce;
+}
+/** Whether the last pull failed (a failed push does not count). */
+export function hasPullError(): boolean {
+  return pullError;
 }
 
 /**
@@ -645,6 +660,7 @@ function resetDriverState(): void {
   pushError = false;
   pullError = false;
   syncError = false;
+  pulledOnce = false;
   reconciledThisSession = false;
   unhydratedIds.clear();
   webUnsyncedIds.clear();
@@ -846,27 +862,6 @@ export interface PersistOptions {
    * Native ignores it (its queue drain is always detached).
    */
   detachPush?: boolean;
-}
-
-/**
- * Card-only (E129): confirmed (server-known) member count per printing+finish
- * group, computed once per persist so a brand-new copyId only gets tagged for
- * the reject-stale check when it's joining an ALREADY-owned group. A
- * first-time bulk import creates thousands of brand-new groups with zero
- * pre-existing members — none of those need (or can cheaply afford) the
- * server round-trip a check costs, and skipping them keeps import perf
- * unchanged.
- */
-function confirmedGroupCounts(local: estore.StoredRow[]): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const row of local) {
-    if (baseRevFor(row) <= 0) continue;
-    const g = cardGroupIdentity(row.data);
-    if (!g) continue;
-    const k = cardGroupKeyStr(g);
-    counts.set(k, (counts.get(k) ?? 0) + 1);
-  }
-  return counts;
 }
 
 /**
@@ -1169,6 +1164,10 @@ async function pull(): Promise<void> {
     if (appliedAny) await rehydrateStoresFromIdb(epoch);
     broadcastCursor();
     pullError = false;
+    if (!pulledOnce) {
+      pulledOnce = true;
+      emit();
+    }
     recomputeError();
   } catch (err) {
     if (isStale(epoch)) return;

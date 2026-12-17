@@ -1480,6 +1480,75 @@ reference fix (`.deck-empty-state` in `DeckDisplay.tsx` +
   produces — a commander-only deck has 0 mainboard cards but 1 non-empty
   group (its Commander section), and the empty state must not fire there.
 
+**Not found is one state: `NotFoundState` (E1164).** An unknown route, a
+deck, binder, list, cube or pod that is gone, a dead share link, profile or
+game-night link: every dead end is a heading (what is missing, no trailing
+period: "Deck not found"), one sentence on why ("It was deleted, or the link
+is out of date."), and one primary action back to the place that lists what
+was missing ("Go to Decks", "Go to SpellControl" on a public page). It renders
+`EmptyState` with an `h1` tagline and sets the tab title, top-anchored in the
+page column like every page; the public pages wrap it as `NotFoundView` in
+their `.shared-view`. No `BackLink` or `PageHeader` above it (the action is
+the way back), and no silent redirect: a binder link that never named a
+binder says "Binder not found", while a binder deleted while it is open still
+lands on the index with its Undo toast. A gate that is not a miss ("Friends
+only") uses the same recipe. Guard: `src/test/not-found-state.test.ts`.
+
+The tab says what the page says. `useDocumentTitle` is a stack where the
+newest title wins, and a host's effect runs after its child's, so a host
+passes `null` for its own title while it renders `NotFoundState` (and never
+falls back to some other item's name: a bogus binder URL used to name the
+first binder for 200ms). `headingAs="h2"` is for a specimen inside a page
+that has its own h1 and title, the component catalog; it leaves the tab
+alone. Guard: `src/pages/not-found-hosts.test.tsx` and the deck and binder
+hosts' own tests, on the DOM.
+
+"Not found" is only true once the account has been read. An item that lives
+in the signed-in account (a deck, binder, list, cube, and the playtest, proxy
+and log pages of a deck) passes `account={{ title, message }}`: while the
+device has never completed a pull and the last one failed
+(`useAccountLoadFailed`, off the sync driver's `hasPullError()` and
+`hasPulledOnce()`), the page is that heading ("Deck") over a `LoadError`
+("Couldn't load your decks.") whose Retry pulls again, with the page loader
+under the heading while it runs. No redirect and no "none yet" on a failed
+pull either: the binder page used to bounce to "No binders yet". The index
+pages follow the same rule: while their own store is empty, decks, binders,
+lists and cubes render `FirstPullState` (from `useFirstPull`) in place of
+their "none yet" state, a loader while the first pull runs and
+`AccountLoadError` ("Couldn't load your binders." with that Retry) when it
+failed; the collection page renders `FirstPullState` the same way. The strip
+takes back the empty state's claim ("No decks yet."), never its doors: every
+index passes its empty state's actions to `FirstPullState`, which keeps them
+under the strip, so a page that can't load can still build, import or create
+(the cube page had nothing to press, since its header hides "New cube" while
+empty). Offline (`navigator.onLine` false), the strip says so in the
+ErrorBoundary's words, "You're offline. Your decks load once you're back
+online.", keeps Retry (the flag can be wrong) and pulls again on the `online`
+event. Rows the device already cached still show; guests are unaffected
+(`pages/index-account-load.test.tsx`). A playtest log opened as a
+popout offers "Close window", the action its hint names.
+
+**A search or filter that matches nothing says so, with a way forward
+(E1164).** The empty state names what is filtered, with the query in it, and
+its action undoes the filter:
+
+- **/search** (`InlineCardSearch` with `onClearQuery`): "No cards match
+  “q”." / "Check the spelling, or try fewer words. Search syntax lists what
+  each term does." / **Reset search**. The layout toggle goes with the results
+  (InlineCardSearch's `toolbar` renders only while there are results or they
+  are loading), and so does the "Scryfall results for" head, since the empty
+  state names the query. An embedded panel (an Add cards sheet) keeps its one
+  quiet line.
+- **A deck's search** (`DeckFilterNoMatch`): "No cards in this deck match
+  “q”." / "The search looks at card names and tags." / **Clear filters**, with
+  the Scryfall door beside it when the host can add. Under a search, an empty
+  sideboard or Considering hides like any filtered pile; its "yet" line
+  describes the zone, not the search.
+
+The button is never "Clear search": `SearchPill` already carries that name on
+its own ×. Guards: `InlineCardSearch.test.tsx`,
+`DeckDisplay.filter-no-match.test.tsx`.
+
 **Nested empties (sweep-3).** When a sub-section's own empty state (a Trending rail)
 renders inside a page whose primary region is also empty, the sub-section falls back
 to one muted line: the page-level empty state is the one full empty state per screen.

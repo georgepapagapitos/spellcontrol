@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import 'fake-indexeddb/auto';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -29,10 +29,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const syncMock = vi.hoisted(() => ({
   state: 'syncing' as 'idle' | 'syncing' | 'ready',
   error: false,
+  pulledOnce: false,
+  refreshNow: vi.fn(() => Promise.resolve()),
 }));
 vi.mock('@/lib/sync', () => ({
   getSyncState: () => syncMock.state,
   hasSyncError: () => syncMock.error,
+  hasPullError: () => syncMock.error,
+  hasPulledOnce: () => syncMock.pulledOnce,
+  refreshNow: syncMock.refreshNow,
+  waitForPullQuiescent: () => Promise.resolve(),
   onSyncedChange: () => () => {},
 }));
 
@@ -60,6 +66,8 @@ function renderDeepLink() {
 beforeEach(() => {
   syncMock.state = 'syncing';
   syncMock.error = false;
+  syncMock.pulledOnce = false;
+  syncMock.refreshNow.mockClear();
   // The state a cold device is in: local cache read (hydrating false) and
   // completely empty, with the account's rows still in flight.
   useCollectionStore.setState({ cards: [], binders: [], hydrating: false });
@@ -85,10 +93,26 @@ describe('binder deep link on a device with no cached collection', () => {
     expect(screen.getByText('BINDER INDEX')).toBeTruthy();
   });
 
-  it('bounces rather than spinning forever when the pull failed', () => {
-    // A failed pull leaves the state at 'syncing'; without this bail the page
-    // would wait on a pull that is never coming.
+  // E1164 review, item 6: a failed FIRST pull used to bounce here too, onto
+  // "No binders yet", a false empty state for an account that has binders.
+  // The account is unknown, so the page says it could not load, with Retry.
+  it('says the binders could not load when the first pull failed, and Retry pulls again', () => {
+    syncMock.state = 'ready';
     syncMock.error = true;
+    renderDeepLink();
+    expect(screen.queryByText('BINDER INDEX')).toBeNull();
+    expect(screen.queryByText(/not found/i)).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'Binder' })).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toBe("Couldn't load your binders.");
+    expect(document.title).toBe('Binder · SpellControl');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(syncMock.refreshNow).toHaveBeenCalledTimes(1);
+  });
+
+  it('still bounces when a later pull failed after the account was read once', () => {
+    syncMock.state = 'ready';
+    syncMock.error = true;
+    syncMock.pulledOnce = true;
     renderDeepLink();
     expect(screen.getByText('BINDER INDEX')).toBeTruthy();
   });
@@ -98,5 +122,30 @@ describe('binder deep link on a device with no cached collection', () => {
     syncMock.state = 'idle';
     renderDeepLink();
     expect(screen.getByText('BINDER INDEX')).toBeTruthy();
+  });
+});
+
+// E1164 (P3-6): a link to a binder this account never had used to bounce to
+// the index with no word, the same silent redirect sweep-3 ruled out for an
+// unknown route. It now reads as the app's one not-found state. A binder that
+// goes while it is open (deleted from its own menu) still lands on the index:
+// BinderPage.delete.test.tsx.
+describe('binder link that names no binder', () => {
+  it('says the binder was not found, with one way back to Binders', () => {
+    syncMock.state = 'ready';
+    useCollectionStore.setState({
+      cards: [{ copyId: 'c1', scryfallId: 's1', name: 'Sol Ring' } as never],
+      binders: [{ id: 'another-binder', name: 'Another', filterGroups: [], sorts: [] } as never],
+      hydrating: false,
+    });
+    renderDeepLink();
+    expect(screen.queryByText('BINDER INDEX')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'Binder not found' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Go to Binders' }).getAttribute('href')).toBe(
+      '/collection/binders'
+    );
+    // The tab says what the page says, never another binder's name (the page
+    // used to fall back to the first binder, so the tab read "Another").
+    expect(document.title).toBe('Binder not found · SpellControl');
   });
 });

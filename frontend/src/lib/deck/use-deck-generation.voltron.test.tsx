@@ -18,7 +18,12 @@ vi.mock('@/store/decks', () => ({
   useDecksStore: (sel: (s: { decks: unknown[]; createDeck: () => string }) => unknown) =>
     sel({ decks: [], createDeck: () => 'id' }),
 }));
-vi.mock('@/lib/sync', () => ({ isOnline: () => true, onSyncedChange: () => () => {} }));
+vi.mock('@/lib/sync', () => ({
+  hasPullError: () => false,
+  hasPulledOnce: () => true,
+  isOnline: () => true,
+  onSyncedChange: () => () => {},
+}));
 
 const fetchCommanderData = vi.fn();
 vi.mock('@/deck-builder/services/edhrec/client', async (importOriginal) => ({

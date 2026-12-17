@@ -187,8 +187,7 @@
 
 .tags-row:focus-visible,
 .tags-selected-chip:focus-visible,
-.tags-selected-clear:focus-visible,
-.tags-retry:focus-visible {
+.tags-selected-clear:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -233,8 +232,7 @@
 @media (pointer: coarse) {
   .tags-row,
   .tags-selected-chip,
-  .tags-selected-clear,
-  .tags-retry {
+  .tags-selected-clear {
     min-height: 44px;
   }
 }
@@ -246,16 +244,6 @@
   color: var(--text-secondary);
   font-size: var(--text-sm);
   text-align: center;
-}
-
-.tags-retry {
-  padding: var(--space-0-5) var(--space-1-5);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: none;
-  color: var(--text-primary);
-  font-size: inherit;
-  cursor: pointer;
 }
 
 .tags-results {

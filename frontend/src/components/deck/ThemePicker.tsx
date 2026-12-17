@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { fetchCommanderThemes } from '@/deck-builder/services/edhrec/client';
 import type { EDHRECTheme } from '@/deck-builder/types';
 import { formatCount } from '@/lib/util/format-count';
-import { Button } from '@/components/shared/Button';
 import { Chip } from '@/components/shared/Chip';
+import { LoadError } from '@/components/shared/LoadError';
 
 const COLLAPSED_COUNT = 6;
 const EXPAND_STEP = 8;
@@ -78,12 +78,7 @@ export function ThemePicker({ commanderName, selectedSlugs, onToggle, bare }: Th
   if (errored) {
     return (
       <Frame bare={bare}>
-        <p className="deck-builder-themes-status">
-          Couldn't load themes.{' '}
-          <Button variant="link" onClick={() => setReloadKey((k) => k + 1)}>
-            Retry
-          </Button>
-        </p>
+        <LoadError message="Couldn't load themes." onRetry={() => setReloadKey((k) => k + 1)} />
       </Frame>
     );
   }
