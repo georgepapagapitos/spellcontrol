@@ -190,7 +190,9 @@ describe('CopyPlaces list', () => {
     fireEvent.click(screen.getByRole('button', { name: WHERE }));
     const panel = screen.getByRole('dialog', { name: WHERE });
     expect(within(panel).getByText('Lightning Bolt')).toBeTruthy();
-    expect(within(panel).getByText('M11 · 5 copies')).toBeTruthy();
+    expect(panel.querySelector('.copy-places-sub')?.textContent?.replace(/\u00A0/g, ' ')).toBe(
+      'M11 · 5 copies'
+    );
     const links = within(panel).getAllByRole('link');
     expect(links.map((l) => [l.getAttribute('href'), l.getAttribute('aria-label')])).toEqual([
       ['/decks/d1', 'Mono-Red Burn, Deck · its pocket is Red Spells · p. 4 · slot 2, 1 copy'],

@@ -26,7 +26,7 @@ const gamesApi = vi.hoisted(() => ({
 vi.mock('@/lib/play/games-api', () => gamesApi);
 
 import { OnlineLobby } from './OnlineLobby';
-import { levelSummary } from './horde/HordeSetupFields';
+import { levelFacts } from './horde/HordeSetupFields';
 
 function seat(i: number, overrides: Partial<GamePlayer> = {}): GamePlayer {
   return {
@@ -810,7 +810,8 @@ describe('Horde (co-op) lobby — the pick, synced from table state', () => {
     renderLobby(game, 'u1');
     expect(screen.getByText('The host picks the horde.')).toBeTruthy();
     expect(screen.getByText(HORDE_CATALOG[0].name)).toBeTruthy();
-    expect(screen.getByText(levelSummary(settings))).toBeTruthy();
+    for (const fact of levelFacts(settings))
+      expect(document.querySelector('.lobby-horde-summary')?.textContent).toContain(fact);
     expect(screen.queryByText('Customise')).toBeNull();
     expect(
       screen.queryByRole('button', { name: new RegExp(`^${HORDE_CATALOG[0].name}`) })

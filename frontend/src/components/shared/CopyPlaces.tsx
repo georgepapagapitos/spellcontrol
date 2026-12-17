@@ -27,6 +27,7 @@ import { ArtBadge } from './ArtBadge';
 import { ProxySegment } from './ProxySegment';
 import { Surface } from './Surface';
 import { SectionHeader } from './SectionHeader';
+import { SeparatedList } from './SeparatedList';
 import './CopyPlaces.css';
 
 /** The phone tier, where the list opens as a bottom sheet (as SortPopover). */
@@ -132,23 +133,24 @@ function RowMark({ group }: { group: MarkGroup }) {
   );
 }
 
-/** The second line of a place's row: what it is and where its copies sit. */
-function placeDetail(place: CopyPlace, locations: ReadonlyMap<string, CardLocation>): string {
+/** The second line of a place's row, one fact each: what it is and where its
+ *  copies sit ("Deck", "its pocket is …"). */
+function placeDetail(place: CopyPlace, locations: ReadonlyMap<string, CardLocation>): string[] {
   const spots = place.copyIds.map((id) => locations.get(id)).filter((l): l is CardLocation => !!l);
   if (place.kind === 'binder') {
     const volumes = new Set(spots.map((s) => s.volume));
     const where = formatLocationSpan(spots, {
       volume: volumes.size === 1 ? [...volumes][0] : undefined,
     });
-    return where ? `Binder · ${where}` : 'Binder';
+    return where ? ['Binder', where] : ['Binder'];
   }
   const what = place.kind === 'deck' ? 'Deck' : 'Cube';
   // A copy out in a deck or cube keeps its pocket; say where it goes back.
   const binders = new Set(spots.map((s) => s.binderId));
-  if (spots.length === 0) return what;
-  if (binders.size > 1) return `${what} · its pockets are in ${binders.size} binders`;
-  if (spots.length === 1) return `${what} · its pocket is ${formatLocation(spots[0])}`;
-  return `${what} · its pockets are ${spots[0].binderName} · ${formatLocationSpan(spots)}`;
+  if (spots.length === 0) return [what];
+  if (binders.size > 1) return [what, `its pockets are in ${binders.size} binders`];
+  if (spots.length === 1) return [what, `its pocket is ${formatLocation(spots[0])}`];
+  return [what, `its pockets are ${spots[0].binderName}`, formatLocationSpan(spots)];
 }
 
 /** A binder row opens the page viewer at its first copy's pocket. */
@@ -184,7 +186,7 @@ function PlaceRow({
         to={placeHref(place, locations)}
         className="toolbar-popover-item copy-places-link"
         onClick={onNavigate}
-        aria-label={`${place.name}, ${placeDetail(place, locations)}, ${copiesWord(place.copyIds.length)}`}
+        aria-label={`${place.name}, ${placeDetail(place, locations).join(' · ')}, ${copiesWord(place.copyIds.length)}`}
       >
         <span
           className="copy-places-row-mark"
@@ -195,7 +197,13 @@ function PlaceRow({
         </span>
         <span className="copy-places-row-text">
           <span className="copy-places-row-name">{place.name}</span>
-          <span className="copy-places-row-detail">{placeDetail(place, locations)}</span>
+          <span className="copy-places-row-detail">
+            <SeparatedList plain>
+              {placeDetail(place, locations).map((fact) => (
+                <span key={fact}>{fact}</span>
+              ))}
+            </SeparatedList>
+          </span>
         </span>
         <span className="copy-places-row-count" aria-hidden>
           {place.copyIds.length}
@@ -232,8 +240,10 @@ function CopyPlacesList({
       <div className="copy-places-head">
         <span className="copy-places-title">{printedName(card)}</span>
         <span className="copy-places-sub">
-          {card.setCode ? `${card.setCode.toUpperCase()} · ` : ''}
-          {copiesWord(breakdown.total)}
+          <SeparatedList>
+            {card.setCode && <span>{card.setCode.toUpperCase()}</span>}
+            <span>{copiesWord(breakdown.total)}</span>
+          </SeparatedList>
         </span>
       </div>
       <ul className="copy-places-rows">

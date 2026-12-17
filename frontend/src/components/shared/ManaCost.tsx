@@ -1,9 +1,14 @@
 import { parseSymbol } from '@/lib/cards/mana-symbols';
 import { ManaSymbol } from './ManaSymbol';
+import type { ReactNode, Ref } from 'react';
 
 interface Props {
   cost: string | undefined;
   className?: string;
+  /** The cost's own element, for a host that measures it (CardRow). */
+  rootRef?: Ref<HTMLSpanElement>;
+  /** Rendered after the symbols, inside the cost (CardRow's clip cue). */
+  children?: ReactNode;
 }
 
 /**
@@ -11,12 +16,12 @@ interface Props {
  * as inline mana-font glyphs. Multi-face costs ("// "-joined) render with a
  * faint separator between the two halves.
  */
-export function ManaCost({ cost, className }: Props) {
+export function ManaCost({ cost, className, rootRef, children }: Props) {
   if (!cost) return null;
 
   const faces = cost.split(' // ');
   return (
-    <span className={`mana-cost${className ? ` ${className}` : ''}`}>
+    <span className={`mana-cost${className ? ` ${className}` : ''}`} ref={rootRef}>
       {faces.map((face, fi) => (
         <span key={fi} className="mana-cost-face">
           {fi > 0 && <span className="mana-cost-sep">{'//'}</span>}
@@ -26,6 +31,7 @@ export function ManaCost({ cost, className }: Props) {
           })}
         </span>
       ))}
+      {children}
     </span>
   );
 }

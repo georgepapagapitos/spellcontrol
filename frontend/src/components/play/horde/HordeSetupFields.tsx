@@ -1,3 +1,4 @@
+import { SeparatedList } from '@/components/shared/SeparatedList';
 import { Check } from 'lucide-react';
 import { SelectMenu } from '@/components/overlays/SelectMenu';
 import { Stepper } from '../SetupControls';
@@ -25,12 +26,30 @@ const LEVEL_LABEL: Record<HordeLevel, string> = {
 
 /** Exported so the online lobby's read-only view (a joiner never sees this
  *  form) can render the exact same numbers line from `game.horde.settings`. */
-export function levelSummary(s: HordeSettings): string {
+/** A level's settings, one fact each: "20 shared life", "100-card horde"… */
+export function levelFacts(s: HordeSettings): string[] {
   const bosses =
     s.bossTicks.length > 0
       ? `${s.bossTicks.length} boss${s.bossTicks.length === 1 ? '' : 'es'}`
       : 'no bosses';
-  return `${s.life} shared life · ${s.librarySize}-card horde · ${s.setupTurns} setup turns · ${bosses}`;
+  return [
+    `${s.life} shared life`,
+    `${s.librarySize}-card horde`,
+    `${s.setupTurns} setup turns`,
+    bosses,
+  ];
+}
+
+/** The facts on one line that wraps between them, never at a dot. `plain`
+ *  inside a label, where the facts are part of the option's name. */
+export function LevelSummary({ settings, plain }: { settings: HordeSettings; plain?: boolean }) {
+  return (
+    <SeparatedList plain={plain}>
+      {levelFacts(settings).map((fact) => (
+        <span key={fact}>{fact}</span>
+      ))}
+    </SeparatedList>
+  );
 }
 
 type RevealChoice = 'until-nontoken' | 'waves' | 'waves-pattern' | 'fixed';
@@ -129,7 +148,9 @@ export function HordeSetupFields({
               />
               <span className="horde-difficulty-row-text">
                 <span className="horde-difficulty-row-label">{LEVEL_LABEL[l]}</span>
-                <span className="horde-difficulty-row-desc">{levelSummary(settings)}</span>
+                <span className="horde-difficulty-row-desc">
+                  <LevelSummary settings={settings} plain />
+                </span>
               </span>
               {active && (
                 <Check

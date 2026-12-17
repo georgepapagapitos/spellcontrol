@@ -17,6 +17,7 @@ import { CopyPlaces, type CopyPlacesProps } from './CopyPlaces';
 import { ProxyBadge } from './ProxyBadge';
 import { PriceOverrideBadge } from './PriceOverrideBadge';
 import { RarityBadge } from './RarityBadge';
+import { observeCostClip } from './mana-cost-clip';
 import { ManaCost } from './ManaCost';
 import { TypeIcon } from './ManaSymbol';
 import { CONDITION_OPTIONS, LANGUAGE_OPTIONS } from '@/lib/collection/copy-options';
@@ -387,7 +388,18 @@ export function CardRow({
         </div>
       </div>
       {card.manaCost ? (
-        <ManaCost cost={card.manaCost} className="mana-cost-row" />
+        // Keyed on the cost, so a recycled row's cell is a new element that
+        // the clip observer measures again (E1169).
+        <ManaCost
+          key={card.manaCost}
+          cost={card.manaCost}
+          className="mana-cost-row"
+          rootRef={observeCostClip}
+        >
+          <span className="mana-cost-more" aria-hidden>
+            …
+          </span>
+        </ManaCost>
       ) : (
         <span className="mana-cost-row" aria-hidden />
       )}

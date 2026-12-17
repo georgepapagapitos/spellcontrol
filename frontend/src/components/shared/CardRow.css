@@ -50,6 +50,45 @@
   min-width: 1.3em;
 }
 
+/* A cost cut at its cell says so (E1169): Progenitus read as 4 of its 10
+   symbols, and "Fire // Ice" as "1R", with nothing to show the rest was
+   hidden. mana-cost-clip.ts marks the cell `.is-clipped` only when a symbol
+   wrapped away, and sets --cost-cue-x to the end of the last symbol still
+   on the line. The cell then keeps room for the ellipsis at its end, and the
+   ellipsis sits right after that symbol. A cost that fits never gets the
+   class, so it lays out exactly as before. The ellipsis is aria-hidden: it
+   adds nothing to the row's accessible name.
+   Guard: components/shared/mana-cost-clip.test.tsx. */
+.mana-cost-more {
+  display: none;
+}
+
+.collection-list-row > .mana-cost-row.is-clipped {
+  position: relative;
+  padding-inline-end: calc(var(--space-0-5) + var(--cost-cue-w));
+  --cost-cue-w: 1em;
+}
+
+/* At least one symbol and the ellipsis: a cell squeezed to one symbol showed
+   "1" for Esika's {1}{G} // {W}{U}{B}{R}{G}. Matches both of the floors
+   above, including the phone list's. */
+.collection-list-row > .mana-cost-row.is-clipped:not(:empty),
+.collection-list:not(.is-compact) .collection-list-row > .mana-cost-row.is-clipped:not(:empty) {
+  min-width: calc(1.3em + var(--space-0-5) + var(--cost-cue-w));
+}
+
+.collection-list-row > .mana-cost-row.is-clipped > .mana-cost-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(var(--cost-cue-x, 0px) + var(--space-0-5));
+  width: var(--cost-cue-w);
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
 /* The row's language label: only CardRow renders it. */
 .card-list-language {
   font-size: var(--text-xs);

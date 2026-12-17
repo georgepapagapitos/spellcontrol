@@ -352,9 +352,11 @@ describe('BuildReportPanel', () => {
           })}
         />
       );
-      expect(
-        screen.getByText("Fits your deck's ramp · Lifted by Sol Ring, Rhystic Study")
-      ).toBeTruthy();
+      // One line of two facts, joined by SeparatedList's dot.
+      const reason = screen.getByText("Fits your deck's ramp").closest('.build-report-sub-reason');
+      expect(reason?.textContent?.replace(/\u00A0/g, ' ')).toBe(
+        "Fits your deck's ramp · Lifted by Sol Ring, Rhystic Study"
+      );
     });
 
     it('falls back to the slot-filler line when neither tags nor lift are present', () => {

@@ -79,7 +79,9 @@ describe('the sheet shell', () => {
     const dialog = screen.getByRole('dialog', { name: 'History' });
     expect(dialog.getAttribute('aria-modal')).toBe('true');
     const described = document.getElementById(dialog.getAttribute('aria-describedby')!);
-    expect(described?.textContent).toBe('Commander · 40 life · Commander damage');
+    expect(described?.textContent?.replace(/\u00A0/g, ' ')).toBe(
+      'Commander · 40 life · Commander damage'
+    );
   });
 
   it('closes on the ✕, on Escape, and on a backdrop tap, never on a tap inside', () => {
@@ -100,7 +102,7 @@ describe('Players', () => {
 
   it('states the count and the layout by name in its meta line', () => {
     players(activeGame([], 4));
-    expect(document.querySelector('.board-sheet-meta')?.textContent).toBe(
+    expect(document.querySelector('.board-sheet-meta')?.textContent?.replace(/\u00A0/g, ' ')).toBe(
       '4 players · Sides layout'
     );
   });
@@ -390,7 +392,7 @@ describe('Leave', () => {
   it('states the format and the elapsed game time in its meta line', () => {
     leave();
     expect(document.querySelector('.board-sheet-meta')?.textContent).toMatch(
-      /^Commander · \d+:\d{2}/
+      /^Commander\s·\s\d+:\d{2}/
     );
   });
 });
