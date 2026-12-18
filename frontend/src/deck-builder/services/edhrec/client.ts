@@ -42,6 +42,7 @@ import {
   noteEdhrecOutage,
   isEdhrecTimeout,
 } from './request';
+import { edhrecMissingReason } from './missing';
 
 /**
  * Network short-circuit for EDHREC. Unlike Scryfall + combos (which mirror
@@ -811,10 +812,13 @@ export async function fetchPartnerCommanderData(
   logger.debug(`[EDHREC] No partner page found, merging individual data`);
 
   // Fallback: fetch both individually and merge
-  const [data1, data2] = await Promise.all([
-    fetchCommanderData(commander1, budgetOption, targetBracket).catch(() => null),
-    fetchCommanderData(commander2, budgetOption, targetBracket).catch(() => null),
-  ]);
+  const failures: unknown[] = [];
+  const fetchOne = (name: string) =>
+    fetchCommanderData(name, budgetOption, targetBracket).catch((err: unknown) => {
+      failures.push(err);
+      return null;
+    });
+  const [data1, data2] = await Promise.all([fetchOne(commander1), fetchOne(commander2)]);
 
   if (data1 && data2) {
     const mergedData: EDHRECCommanderData = {
@@ -831,8 +835,13 @@ export async function fetchPartnerCommanderData(
   if (data1) return data1;
   if (data2) return data2;
 
-  throw new Error(
-    `EDHREC has no data for ${commander1} or ${commander2}. Try a different commander.`
+  // "No page" only when EDHREC said so for both halves (E1174); any other
+  // failure is the one to report, so the analysis offers a Retry for it.
+  const unreachable = failures.find((err) => edhrecMissingReason(err) !== 'no-page');
+  if (unreachable) throw unreachable;
+  throw Object.assign(
+    new Error(`EDHREC has no data for ${commander1} or ${commander2}. Try a different commander.`),
+    { status: 404 }
   );
 }
 

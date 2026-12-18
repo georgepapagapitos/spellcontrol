@@ -615,7 +615,7 @@ describe('CoachFeed', () => {
           {...makeProps({
             ...emptyProps,
             analysisState: 'ready',
-            edhrecMissing: true,
+            edhrecMissing: 'unreachable',
             onRetryAnalysis,
           })}
         />
@@ -626,8 +626,63 @@ describe('CoachFeed', () => {
       expect(onRetryAnalysis).toHaveBeenCalledTimes(1);
     });
 
+    // E1174: the reason decides the copy and whether Retry is offered.
+    it('says EDHREC has no page for an unindexed commander, with no Retry', () => {
+      const onRetryAnalysis = vi.fn();
+      render(
+        <CoachFeed
+          {...makeProps({
+            ...emptyProps,
+            analysisState: 'ready',
+            edhrecMissing: 'no-page',
+            onRetryAnalysis,
+          })}
+        />
+      );
+      expect(screen.getByText(/EDHREC has no page for this commander yet/)).toBeTruthy();
+      expect(screen.queryByText(/Couldn.t reach EDHREC/)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    });
+
+    it('says offline in the offline words, keeping Retry', () => {
+      const onRetryAnalysis = vi.fn();
+      render(
+        <CoachFeed
+          {...makeProps({
+            ...emptyProps,
+            analysisState: 'ready',
+            edhrecMissing: 'offline',
+            onRetryAnalysis,
+          })}
+        />
+      );
+      expect(
+        screen.getByText(/You.re offline\. EDHREC suggestions load once you.re back online\./)
+      ).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      expect(onRetryAnalysis).toHaveBeenCalledTimes(1);
+    });
+
+    it('shimmers, not the stale reason, while EDHREC is fetched again', () => {
+      render(
+        <CoachFeed
+          {...makeProps({
+            ...emptyProps,
+            analysisState: 'ready',
+            edhrecMissing: 'loading',
+            onRetryAnalysis: vi.fn(),
+          })}
+        />
+      );
+      expect(screen.getByRole('status', { name: /analyzing your deck/i })).toBeTruthy();
+      expect(screen.queryByText(/Couldn.t reach EDHREC|no page/)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    });
+
     it('renders the real feed instead of the EDHREC-missing notice once changes have landed', () => {
-      render(<CoachFeed {...makeProps({ analysisState: 'ready', edhrecMissing: true })} />);
+      render(
+        <CoachFeed {...makeProps({ analysisState: 'ready', edhrecMissing: 'unreachable' })} />
+      );
       expect(screen.getByText('Cultivate')).toBeTruthy();
       expect(screen.queryByText(/Couldn.t reach EDHREC/)).toBeNull();
     });

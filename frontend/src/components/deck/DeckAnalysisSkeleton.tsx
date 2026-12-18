@@ -1,16 +1,18 @@
 import type { JSX } from 'react';
-import { Button } from '@/components/shared/Button';
 import './DeckAnalysisSkeleton.css';
 import { LoadError } from '@/components/shared/LoadError';
+import type { EdhrecGap } from '@/deck-builder/services/edhrec/missing';
 
 export interface DeckAnalysisSkeletonProps {
   /**
    * 'pending' shows the shimmer placeholder; 'error' shows a failure message +
-   * retry. 'edhrec-missing' shows the same failure shape for a PARTIAL
-   * analysis — the bracket already computed fine locally, but this lane is
-   * EDHREC-derived and EDHREC couldn't be reached.
+   * retry. An EDHREC reason (E1174) is a PARTIAL analysis — the bracket
+   * already computed fine locally, but this lane is EDHREC-derived: 'no-page'
+   * says EDHREC has none (no Retry), 'unreachable' and 'offline' are a failed
+   * load with Retry, and 'loading' (the page is being fetched again) is the
+   * shimmer.
    */
-  status: 'pending' | 'error' | 'edhrec-missing';
+  status: 'pending' | 'error' | EdhrecGap;
   /** Retries the failed/stalled analysis. Omit to hide the retry affordance. */
   onRetry?: () => void;
 }
@@ -33,24 +35,31 @@ export function DeckAnalysisSkeleton({ status, onRetry }: DeckAnalysisSkeletonPr
       </div>
     );
   }
-  // A partial result, not a failure: what is current stays, and the note says
-  // which part is missing (a polite status, not LoadError's alert).
-  if (status === 'edhrec-missing') {
+  // A partial result: what is current stays, and the note says which part is
+  // missing. No page is a fact, not a failure (a polite status, no Retry).
+  if (status === 'no-page') {
     return (
       <div className="deck-analysis-skeleton is-error" role="status" aria-live="polite">
         <p className="deck-analysis-skeleton-eyebrow">Some analysis is missing</p>
         <p className="deck-analysis-skeleton-error-text">
-          Couldn't reach EDHREC. Bracket and win conditions are current. EDHREC suggestions are
-          missing.
-          {onRetry && (
-            <>
-              {' '}
-              <Button variant="link" onClick={onRetry}>
-                Retry
-              </Button>
-            </>
-          )}
+          EDHREC has no page for this commander yet, so there are no EDHREC suggestions. Bracket and
+          win conditions are current.
         </p>
+      </div>
+    );
+  }
+  if (status === 'unreachable' || status === 'offline') {
+    return (
+      <div className="deck-analysis-skeleton is-error">
+        <p className="deck-analysis-skeleton-eyebrow">Some analysis is missing</p>
+        <LoadError
+          message={
+            status === 'offline'
+              ? "You're offline. EDHREC suggestions load once you're back online."
+              : "Couldn't reach EDHREC. Bracket and win conditions are current."
+          }
+          onRetry={onRetry}
+        />
       </div>
     );
   }

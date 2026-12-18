@@ -14,6 +14,7 @@ import { readCachedAnalysis, writeCachedAnalysis } from './deck-analysis-cache';
 import { dismissedNames } from '@/lib/coach/dismissed-suggestions';
 import { coachTargetBracket } from '@/lib/coach/deck-settings-fit';
 import { persistedEstimate } from '@/lib/deck/bracket-scheme';
+import type { EdhrecGap, EdhrecMissing } from '@/deck-builder/services/edhrec/missing';
 
 interface Args {
   deck: Deck | null;
@@ -225,11 +226,25 @@ function withStallTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 const ANALYSIS_ENGINE_VERSION = 'v28-brackets-2026-12';
 
 /** Suffix marking a persisted `gradeBracketSignature` as a PARTIAL result
- *  (EDHREC was unreachable). Distinguishes it from a full result computed for
- *  the exact same signature so a fresh mount (the next visit) retries EDHREC
- *  even though the deck's content hasn't changed — see `edhrecMissingAttempted`
- *  below for the within-session half of that (don't loop on every re-render). */
-const EDHREC_MISSING_SUFFIX = '#edhrec-missing';
+ *  (no EDHREC page), one per reason (E1174). Distinguishes it from a full result
+ *  computed for the exact same signature so a fresh mount (the next visit)
+ *  retries EDHREC even though the deck's content hasn't changed — see
+ *  `edhrecMissingAttempted` below for the within-session half of that (don't
+ *  loop on every re-render). `#edhrec-missing` is the suffix every partial
+ *  result carried before the reasons were told apart, so a deck saved then
+ *  reads as unreachable (with a Retry), and is re-fetched on its next visit
+ *  anyway: no engine version bump needed. */
+const EDHREC_MISSING_SUFFIX: Record<EdhrecMissing, string> = {
+  unreachable: '#edhrec-missing',
+  'no-page': '#edhrec-no-page',
+  offline: '#edhrec-offline',
+};
+
+function edhrecMissingOf(signature: string | undefined): EdhrecMissing | null {
+  if (!signature) return null;
+  const reasons = Object.keys(EDHREC_MISSING_SUFFIX) as EdhrecMissing[];
+  return reasons.find((r) => signature.endsWith(EDHREC_MISSING_SUFFIX[r])) ?? null;
+}
 
 /**
  * Signature of every input that materially affects grade/bracket: commander(s)
@@ -313,12 +328,14 @@ export function useCommanderBracketAnalysis(args: Args): {
    */
   missesCombos: boolean;
   /**
-   * The persisted estimate was computed without EDHREC (unreachable / this
-   * commander isn't indexed) — the bracket and win conditions are real, but
-   * grade/gaps/hidden gems/plan score/cost & optimize lanes are absent.
-   * `retry()` also clears this and re-attempts EDHREC.
+   * Why the persisted estimate was computed without EDHREC (no page,
+   * unreachable, offline) — the bracket and win conditions are real, but
+   * grade/gaps/hidden gems/plan score/cost & optimize lanes are absent. Reads
+   * `loading` while that page is being fetched again (`retry()`, the automatic
+   * re-fetch on each visit, coming back online), so a surface shows its
+   * pending state rather than the stale reason. Null on a full analysis.
    */
-  edhrecMissing: boolean;
+  edhrecMissing: EdhrecGap | null;
 } {
   const {
     deck,
@@ -522,7 +539,7 @@ export function useCommanderBracketAnalysis(args: Args): {
             // the same deck, so a later successful analysis (deck unchanged,
             // EDHREC back up) doesn't read as "already done" and skip.
             gradeBracketSignature: result.edhrecMissing
-              ? `${signature}${EDHREC_MISSING_SUFFIX}`
+              ? `${signature}${EDHREC_MISSING_SUFFIX[result.edhrecMissing]}`
               : signature,
           };
           // Flag the write as analysis-derived so the decks-store subscriber
@@ -572,7 +589,26 @@ export function useCommanderBracketAnalysis(args: Args): {
         : 'pending';
 
   const missesCombos = signatureMissesCombos(persistedSignature);
-  const edhrecMissing = persistedSignature?.endsWith(EDHREC_MISSING_SUFFIX) ?? false;
+  const missingReason = edhrecMissingOf(persistedSignature);
+  // The effect above fetches this signature again unless this mount already
+  // got its answer (a partial result, or a failure): until then it is loading.
+  const refetching =
+    missingReason !== null &&
+    enabled &&
+    signature !== edhrecMissingAttempted &&
+    signature !== failedSignature;
 
-  return { status, retry, missesCombos, edhrecMissing };
+  // Back online: fetch the page that was missing for that reason.
+  useEffect(() => {
+    if (missingReason !== 'offline') return;
+    window.addEventListener('online', retry);
+    return () => window.removeEventListener('online', retry);
+  }, [missingReason, retry]);
+
+  return {
+    status,
+    retry,
+    missesCombos,
+    edhrecMissing: refetching ? 'loading' : missingReason,
+  };
 }

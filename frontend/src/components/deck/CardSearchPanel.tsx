@@ -84,7 +84,12 @@ import {
   type SuggestionFilter,
 } from '@/lib/coach/deck-suggestions';
 import { useCardCarousel, type CarouselEntry } from './useCardCarousel';
-import { SuggestionsHandoff, suggestionPreviewEntries } from './suggestions-results-parts';
+import {
+  SuggestionsHandoff,
+  SuggestionsUnavailable,
+  suggestionPreviewEntries,
+} from './suggestions-results-parts';
+import type { EdhrecMissing } from '@/deck-builder/services/edhrec/missing';
 import type { CardPreviewAction } from '@/components/card/CardPreview';
 import { InDeckCount, NotLegalBadge, OffColorBadge } from './row-badges';
 import { readsFormatLegal } from '@/lib/deck/card-release';
@@ -98,7 +103,6 @@ import { Button } from '@/components/shared/Button';
 import { Chip } from '@/components/shared/Chip';
 import { Surface } from '@/components/shared/Surface';
 import '../../styles/deck-builder-card-search.css';
-import { LoadError } from '@/components/shared/LoadError';
 /**
  * Can this owned card go in the mainboard of a commander deck? The two rules
  * the mainboard enforces and the out-of-deck zones don't: the commander's
@@ -183,11 +187,12 @@ interface Props {
   enableSuggestions?: boolean;
   suggestionsPending?: boolean;
   /**
-   * The deck's commander analysis (EDHREC) failed, so there are no
-   * suggestions to show — distinct from "nothing to suggest". Renders the
-   * failure with a Retry instead of the success-shaped empty state.
+   * Why the deck's commander analysis has no EDHREC page (E1174), so there are
+   * no suggestions to show — distinct from "nothing to suggest". Renders that
+   * reason (a Retry only where one can work) instead of the success-shaped
+   * empty state. A failed analysis passes `unreachable`.
    */
-  suggestionsFailed?: boolean;
+  suggestionsMissing?: EdhrecMissing | null;
   onRetrySuggestions?: () => void;
   /**
    * AI affordance for the Suggestions tab (E244) — the deck page mounts
@@ -362,7 +367,7 @@ export const CardSearchPanel = forwardRef<CardSearchPanelHandle, Props>(function
     ownershipFor,
     enableSuggestions,
     suggestionsPending,
-    suggestionsFailed,
+    suggestionsMissing,
     onRetrySuggestions,
     commanderKey,
     binderByCardName,
@@ -821,7 +826,7 @@ export const CardSearchPanel = forwardRef<CardSearchPanelHandle, Props>(function
               hiddenGems={hiddenGems}
               ownershipFor={ownershipFor ?? ALL_UNOWNED}
               pending={suggestionsPending}
-              failed={suggestionsFailed}
+              failed={suggestionsMissing}
               onRetry={onRetrySuggestions}
               onSearchCollection={() => setMode('collection')}
               onSearchScryfall={() => setMode('scryfall')}
@@ -1362,8 +1367,8 @@ interface SuggestionsResultsProps extends ResultsProps {
   ownershipFor: (name: string) => ChangeOwnership;
   /** Commander-deck analysis still on its first run. */
   pending?: boolean;
-  /** Commander-deck analysis failed (EDHREC unreachable, etc.). */
-  failed?: boolean;
+  /** Why the commander-deck analysis has no EDHREC page, if it has none. */
+  failed?: EdhrecMissing | null;
   onRetry?: () => void;
   /** Jump to another tab keeping the query (zero-result escape hatches). */
   onSearchCollection: () => void;
@@ -1488,7 +1493,7 @@ function SuggestionsResults({
     publishVisible(
       rows.map((r) => ({ name: r.name }) as unknown as ScryfallCard),
       addAtIndex,
-      // A failed analysis with nothing to show says so through its own alert.
+      // A missing page with nothing to show says so through its own live region.
       !(failed && rows.length === 0)
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1501,10 +1506,17 @@ function SuggestionsResults({
   const total = counts.owned + counts.inOtherDeck + counts.inCube + counts.unowned;
   const showHandoff = query.trim().length >= 2;
   if (total === 0 && failed && !query) {
-    // The analysis never produced anything — say so. The success-shaped copy
+    // The analysis never produced anything — say why. The success-shaped copy
     // below ("your deck already runs the staples") is a lie on a blank deck
-    // whose EDHREC fetch simply failed.
-    return <LoadError message="Couldn't reach EDHREC for suggestions." onRetry={onRetry} />;
+    // whose EDHREC page is missing.
+    return (
+      <SuggestionsUnavailable
+        reason={failed}
+        onRetry={onRetry}
+        onSearchCollection={onSearchCollection}
+        onSearchScryfall={onSearchScryfall}
+      />
+    );
   }
   if (total === 0) {
     return (

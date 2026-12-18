@@ -2,6 +2,7 @@
 // deck card list. Split out of DeckDisplay.tsx purely to shrink the file —
 // no logic changes.
 import '@/styles/deck-builder-analysis.css';
+import type { EdhrecGap } from '@/deck-builder/services/edhrec/missing';
 import { useMemo } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { ScryfallCard, Archetype } from '@/deck-builder/types';
@@ -82,7 +83,7 @@ export function DeckAnalysisView({
   analysisState = 'ready',
   onNavigateToTune,
   onRetryAnalysis,
-  edhrecMissing = false,
+  edhrecMissing = null,
   commander,
   partnerCommander,
   format,
@@ -160,7 +161,7 @@ export function DeckAnalysisView({
   onRetryAnalysis?: () => void;
   /** The persisted analysis was computed without EDHREC — grade/plan score
    *  are absent even though `analysisState` is 'ready'. */
-  edhrecMissing?: boolean;
+  edhrecMissing?: EdhrecGap | null;
   /** Stronger owned lands found for this deck → the Mana base "Re-analyze lands" CTA. */
   landUpgradeCount?: number;
   /** Session-scoped reveal key for score animations. Null/undefined suppresses the reveal. */

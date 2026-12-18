@@ -1,4 +1,5 @@
 import '@/styles/deck-builder-analysis.css';
+import type { EdhrecGap } from '@/deck-builder/services/edhrec/missing';
 import './CoachFeed.css';
 import { type JSX, useMemo, useState, useEffect, useRef, useCallback, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -141,12 +142,11 @@ export interface CoachFeedProps {
   /** E162: retries a failed/stalled first analysis. Passed only when analysisState is 'error'. */
   onRetryAnalysis?: () => void;
   /**
-   * The persisted analysis ran without EDHREC (unreachable / this commander
-   * isn't indexed) — gaps/optimize/cost/synergy lanes are all EDHREC-derived,
-   * so they're absent even though `analysisState` is 'ready'. Shows a
-   * retryable notice where those lanes would be, instead of a silent empty feed.
+   * Why the persisted analysis ran without EDHREC (E1174): gaps/optimize/cost/
+   * synergy lanes are EDHREC-derived, so they're absent even though
+   * `analysisState` is 'ready'. The skeleton says why where they would be.
    */
-  edhrecMissing?: boolean;
+  edhrecMissing?: EdhrecGap | null;
   // Commander name for row copy
   commanderName?: string;
   browser?: ReactNode; // EDHREC theme browser
@@ -242,7 +242,7 @@ export function CoachFeed({
   onFilterHandled,
   analysisState = 'ready',
   onRetryAnalysis,
-  edhrecMissing = false,
+  edhrecMissing = null,
   commanderName,
   browser,
   busyNames,

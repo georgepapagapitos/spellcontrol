@@ -4,7 +4,8 @@
  * EDHREC — Game Changers, combos, curve and roles are all local. This asserts
  * the degraded path: `fetchCommanderData`/`fetchPartnerCommanderData` throwing
  * still yields a real `bracketEstimation` (and `winConditions`), with
- * `edhrecMissing: true` telling the UI what's missing.
+ * `edhrecMissing` telling the UI what's missing (a thrown error with no
+ * status reads as unreachable; E1174 covers the other reasons).
  *
  * vi.mock calls must be top-level so Vitest's transform can hoist them.
  */
@@ -67,7 +68,7 @@ const gameChangerCard: ScryfallCard = {
 } as unknown as ScryfallCard;
 
 describe('analyzeCommanderDeck — EDHREC unreachable degrades instead of failing', () => {
-  it('still returns a real bracketEstimation, winConditions, and edhrecMissing: true', async () => {
+  it('still returns a real bracketEstimation, winConditions, and edhrecMissing', async () => {
     const { analyzeCommanderDeck } = await import('./commanderDeckAnalysis');
     const result = await analyzeCommanderDeck({
       commander,
@@ -77,7 +78,7 @@ describe('analyzeCommanderDeck — EDHREC unreachable degrades instead of failin
     });
 
     expect(result).not.toBeNull();
-    expect(result?.edhrecMissing).toBe(true);
+    expect(result?.edhrecMissing).toBe('unreachable');
     // One Game Changer card floors the bracket at 3 (packages/deck-metrics).
     expect(result?.bracketEstimation.bracket).toBe(3);
     expect(result?.winConditions).toBeDefined();
@@ -97,7 +98,7 @@ describe('analyzeCommanderDeck — EDHREC unreachable degrades instead of failin
       targetBracket: 2,
     });
 
-    expect(result?.edhrecMissing).toBe(true);
+    expect(result?.edhrecMissing).toBe('unreachable');
     // Detected (3) > target (2) — a downshift plan, degraded to tagger-local
     // cuts only (no EDHREC replacement pool), never null just because of that.
     expect(result?.bracketFit).not.toBeNull();

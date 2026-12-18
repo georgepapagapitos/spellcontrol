@@ -23,6 +23,7 @@ import type { ChangeOwnership } from '@/lib/coach/deck-change';
 import type { RefineCard } from '@/lib/ai/ai-refine';
 import type { AiScope } from '@/lib/ai/ai-scope';
 import type { EnrichedCard } from '@spellcontrol/binder-routing';
+import type { EdhrecGap } from '@/deck-builder/services/edhrec/missing';
 
 export function useDeckCardRenderers({
   addZone,
@@ -92,7 +93,7 @@ export function useDeckCardRenderers({
     status: 'pending' | 'ready' | 'error';
     retry: () => void;
     missesCombos: boolean;
-    edhrecMissing: boolean;
+    edhrecMissing: EdhrecGap | null;
   };
   commanderKey: string | undefined;
   refinePool: RefineCard[];
@@ -115,7 +116,11 @@ export function useDeckCardRenderers({
   collectionCards: EnrichedCard[];
   freeCountFor: (name: string) => number;
 }) {
-  const suggestionsFailed = analysisState === 'error' || bracketAnalysis.edhrecMissing;
+  // Why there are no suggestions (E1174): a failed first analysis reads as
+  // unreachable; a page being fetched again is pending, not its stale reason.
+  const { edhrecMissing } = bracketAnalysis;
+  const suggestionsMissing =
+    analysisState === 'error' ? 'unreachable' : edhrecMissing === 'loading' ? null : edhrecMissing;
   // The add-cards panel's contents (zone toggle + coach strip + search),
   // hosted by the card-picker sheet (bottom sheet on mobile, centered
   // modal ≥1024px). `close` is the sheet's animated `dismiss`.
@@ -172,12 +177,14 @@ export function useDeckCardRenderers({
         enableSuggestions={!!formatConfig?.hasCommander && !!deck.commander}
         noCommanderYet={!!formatConfig?.hasCommander && !deck.commander}
         legalityKey={formatConfig?.legalityKey}
-        suggestionsPending={analysisState === 'pending'}
-        // An analysis that ran without EDHREC (unreachable, so persisted with
-        // `edhrecMissing`) is 'ready' with no staples to suggest: the same
-        // failure as 'error' here, never "your deck already runs the staples".
-        suggestionsFailed={suggestionsFailed}
-        onRetrySuggestions={suggestionsFailed ? bracketAnalysis.retry : undefined}
+        suggestionsPending={analysisState === 'pending' || edhrecMissing === 'loading'}
+        // An analysis that ran without EDHREC (persisted with `edhrecMissing`)
+        // is 'ready' with no staples to suggest: say why, never "your deck
+        // already runs the staples". No page means no Retry.
+        suggestionsMissing={suggestionsMissing}
+        onRetrySuggestions={
+          suggestionsMissing && suggestionsMissing !== 'no-page' ? bracketAnalysis.retry : undefined
+        }
         commanderKey={commanderKey}
         aiSlot={
           formatConfig?.hasCommander && deck.commander ? (

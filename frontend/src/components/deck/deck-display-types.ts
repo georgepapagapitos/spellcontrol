@@ -1,4 +1,5 @@
 import type { DeckView } from '@/lib/deck-analysis/deck-view';
+import type { EdhrecGap } from '@/deck-builder/services/edhrec/missing';
 import type { ClockCard } from '@/lib/mana-sim/opening-hand-sim';
 import type { SpeedPath } from '@/lib/mana-sim/speed-path';
 import type {
@@ -333,7 +334,7 @@ export interface DeckDisplayProps {
    * grade/plan score/gap/optimize/cost lanes are absent. Drives a small
    * retryable notice where that content would otherwise be.
    */
-  edhrecMissing?: boolean;
+  edhrecMissing?: EdhrecGap | null;
   /**
    * Session-scoped reveal key for score animations. When non-null, plays the
    * 0→target reveal tween on first delivery; null/undefined suppresses the reveal.

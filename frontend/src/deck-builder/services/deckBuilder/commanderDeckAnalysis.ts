@@ -55,6 +55,7 @@ import { roleIsIncidental } from './incidentalRole';
 import { dropSymmetricWipes, prefersOneSidedWipes } from './coachWipes';
 import { coachExclusions, dropExcluded, type BuildRemovals } from './coachExclusions';
 import { fetchDeckEdhrecPage, pageThemesFor, type DeckEdhrecSource } from './deckEdhrecSource';
+import { edhrecMissingReason, isOfflineEmptyPage, type EdhrecMissing } from '../edhrec/missing';
 import {
   enrichRecommendationPrices,
   stampCandidateCardData,
@@ -507,15 +508,14 @@ export interface CommanderDeckAnalysisResult extends GradeBracketResult {
    */
   bracketFit?: BracketFitPlan | null;
   /**
-   * True when EDHREC couldn't be reached for this commander (unindexed
-   * commander, offline, a fetch error). `bracketEstimation`, `winConditions`
+   * Set when this commander's EDHREC page isn't available, with the reason
+   * (no page, unreachable, offline; E1174). `bracketEstimation`, `winConditions`
    * and `bracketFit` are still real (they're local/pure), but every
    * EDHREC-derived field (`deckGrade`, `gapAnalysis`, `hiddenGems`,
    * `planScore`, `optimizeSwaps`, `costPlan`, `synergyAnalysis`,
-   * `cardInclusionMap`) is absent rather than stale. Absent/false on a full
-   * analysis.
+   * `cardInclusionMap`) is absent rather than stale. Absent on a full one.
    */
-  edhrecMissing?: boolean;
+  edhrecMissing?: EdhrecMissing;
   /** Price and rarity of each one-away combo's missing piece, for Coach's
    *  settings check (the combo rows carry neither). */
   suggestionCards?: Record<string, SuggestionCardData>;
@@ -616,12 +616,13 @@ async function sourceOracleCandidates(
  * `buildBracketFitPlan` need — Game Changers, tagger roles, combos, curve —
  * none of which reads EDHREC, so the Power tab still gets a real bracket
  * instead of nothing. EDHREC-derived fields (grade, gaps, hidden gems, plan
- * score, cost/optimize lanes) are simply absent; `edhrecMissing: true` tells
- * the UI to say so and offer a retry.
+ * score, cost/optimize lanes) are simply absent; `edhrecMissing` tells the UI
+ * why, so it says so and offers a retry only where one can work.
  */
 async function buildEdhrecMissingResult(
   params: AnalyzeCommanderDeckParams,
-  scryfallBudget: ReturnType<typeof bestEffortBudget>
+  scryfallBudget: ReturnType<typeof bestEffortBudget>,
+  edhrecMissing: EdhrecMissing
 ): Promise<CommanderDeckAnalysisResult> {
   const { roleCounts } = computeRoleCounts(params.cards);
   const nonLand = params.cards.filter((c) => !frontTypeLine(c).toLowerCase().includes('land'));
@@ -699,7 +700,7 @@ async function buildEdhrecMissingResult(
     bracketEstimation: gradeBracket.bracketEstimation,
     winConditions,
     bracketFit,
-    edhrecMissing: true,
+    edhrecMissing,
   };
 }
 
@@ -736,13 +737,12 @@ export async function analyzeCommanderDeck(
         params.edhrecSource
       );
     } catch (err) {
-      // EDHREC unreachable / commander not indexed. The bracket, its signals and
-      // detectWinConditions are all local, so compute a real bracket from the deck.
-      logger.warn(
-        '[CommanderDeckAnalysis] EDHREC unreachable — computing a local-only bracket:',
-        err
-      );
-      return buildEdhrecMissingResult(params, scryfallBudget);
+      // No page, unreachable or offline: the bracket is local, so compute it.
+      logger.warn('[CommanderDeckAnalysis] No EDHREC page, local-only bracket:', err);
+      return buildEdhrecMissingResult(params, scryfallBudget, edhrecMissingReason(err));
+    }
+    if (isOfflineEmptyPage(edhrecData)) {
+      return buildEdhrecMissingResult(params, scryfallBudget, 'offline');
     }
 
     // Bracket Fit: when the user has set a target bracket, also fetch the

@@ -143,14 +143,6 @@ describe('one failed-load strip', () => {
       count: 1,
       why: 'partial result: otag filters ignored, the results still show',
     },
-    'components/deck/DeckAnalysisSkeleton.tsx': {
-      count: 1,
-      why: 'partial result: EDHREC missing, bracket and win conditions current',
-    },
-    'components/deck/DeckIdentityCard.tsx': {
-      count: 1,
-      why: 'partial result: EDHREC missing for build health only',
-    },
     'pages/CollectionCombosPage.tsx': { count: 1, why: 'partial result: some combos loaded' },
     'components/deck/DeckAiReview.tsx': {
       count: 1,
@@ -213,8 +205,6 @@ describe('one failed-load strip', () => {
   // LoadError as `message` is an attribute, so it never matches.
   const BARE_OK: Record<string, string> = {
     'components/deck/CardSearchPanel.tsx': 'partial result: otag filters ignored',
-    'components/deck/DeckAnalysisSkeleton.tsx': 'partial result: EDHREC missing',
-    'components/deck/DeckIdentityCard.tsx': 'partial result: EDHREC missing',
     'playtest/components/horde/HordeBand.tsx': 'the one-line phone bar (see OWN_RETRY)',
   };
 

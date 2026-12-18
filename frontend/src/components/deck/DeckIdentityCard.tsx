@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, Suspense, type JSX } from 'react';
+import type { EdhrecGap } from '@/deck-builder/services/edhrec/missing';
 import { retryableLazy } from '@/lib/util/retryable-lazy';
 import { ArrowRight } from 'lucide-react';
 import './DeckIdentityCard.css';
@@ -60,12 +61,13 @@ export interface DeckIdentityCardProps {
   /** E162: retries a failed/stalled first analysis. Passed only when analysisState is 'error'. */
   onRetryAnalysis?: () => void;
   /**
-   * The persisted analysis ran without EDHREC (unreachable / this commander
-   * isn't indexed) — `analysisState` is 'ready' (a real bracket exists), but
-   * `planScore` is absent because Build health is EDHREC-derived. Renders a
-   * retryable notice in that block instead of silently showing nothing.
+   * Why the persisted analysis ran without EDHREC (E1174) — `analysisState`
+   * is 'ready' (a real bracket exists), but `planScore` is absent because
+   * Build health is EDHREC-derived. Renders the reason in that block (a Retry
+   * only where one can work), or the loading bar while the page is fetched
+   * again, instead of silently showing nothing.
    */
-  edhrecMissing?: boolean;
+  edhrecMissing?: EdhrecGap | null;
   validation: ValidationResult;
   planScore: PlanScore | null;
   /**
@@ -148,7 +150,7 @@ export function DeckIdentityCard({
   format,
   analysisState,
   onRetryAnalysis,
-  edhrecMissing = false,
+  edhrecMissing = null,
   validation,
   planScore,
   edhrecNumDecks: edhrecNumDecksProp,
@@ -316,7 +318,7 @@ export function DeckIdentityCard({
                   </span>
                 )}
               </div>
-              {analysisState === 'pending' ? (
+              {analysisState === 'pending' || (edhrecMissing === 'loading' && !planScore) ? (
                 <>
                   <div
                     className="deck-analysis-skeleton-bar deck-identity-card-skeleton"
@@ -327,21 +329,22 @@ export function DeckIdentityCard({
                 </>
               ) : analysisState === 'error' ? (
                 <LoadError message="Couldn't analyze this deck." onRetry={onRetryAnalysis} />
-              ) : edhrecMissing && !planScore ? (
+              ) : edhrecMissing === 'no-page' && !planScore ? (
                 // A partial (EDHREC-missing) analysis: `analysisState` is 'ready'
                 // (a real bracket exists), but Build health is EDHREC-derived, so
-                // planScore never got computed.
-                <p className="deck-identity-card-error-text">
-                  Couldn't reach EDHREC for build health.
-                  {onRetryAnalysis && (
-                    <>
-                      {' '}
-                      <Button variant="link" onClick={onRetryAnalysis}>
-                        Retry
-                      </Button>
-                    </>
-                  )}
+                // planScore never got computed. No page is a fact: no Retry.
+                <p className="deck-identity-card-foot" role="status">
+                  EDHREC has no page for this commander yet, so build health can't be scored.
                 </p>
+              ) : edhrecMissing && !planScore ? (
+                <LoadError
+                  message={
+                    edhrecMissing === 'offline'
+                      ? "You're offline. Build health loads once you're back online."
+                      : "Couldn't reach EDHREC for build health."
+                  }
+                  onRetry={onRetryAnalysis}
+                />
               ) : planScore ? (
                 <>
                   <ul className="deck-identity-card-health" aria-label="Build health scores">
