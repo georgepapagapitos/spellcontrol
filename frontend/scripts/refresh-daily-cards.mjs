@@ -20,7 +20,8 @@
 // so "first printed" needs every printing.
 //
 // Auto-invoked by predev; `prebuild` passes --no-fetch so a build keeps the
-// committed snapshots and never touches the network. --force rebuilds at any age.
+// committed snapshots and never touches the network, even when the backend half is
+// absent (the Docker build stage). --force rebuilds at any age.
 //
 // Flags:
 //   --force   rebuild unconditionally, bypassing the age check and shrink guard
@@ -324,8 +325,17 @@ async function main() {
   const prevPool = await readJson(poolDest);
   const prevNames = await readJson(namesDest);
   const have = !!(prevCards && prevPool && prevNames);
-  if (noFetch && have) {
-    console.log('[daily] --no-fetch, keeping the committed snapshots');
+  // --no-fetch never touches the network, whatever is on disk (E1168). The web build only
+  // ships daily-names.json; cards.json and pool.json belong to the backend, which takes
+  // them from the repo (backend/Dockerfile copies backend/data/daily into the runtime
+  // image). The Docker build stage has no backend/data, so requiring all three here sent
+  // every image build to Scryfall, and a bulk-data 503 failed the deploy.
+  if (noFetch) {
+    if (prevNames) console.log('[daily] --no-fetch, keeping the committed snapshots');
+    else
+      console.warn(
+        `[daily] --no-fetch and ${namesDest} is missing; the guess box will show its load error`
+      );
     return;
   }
   if (!force && have && ageDays(prevCards) < MAX_AGE_DAYS) {
