@@ -4729,6 +4729,72 @@ button.playtest-card-pt__value--editable {
     max-height: calc(100% - var(--space-3) - var(--pt-table-edge) - var(--pt-card-h) * 0.35 - 2rem);
   }
 
+  /* The life panel is as wide as its − 40 + row. Capped at half the table,
+     the row ran out of the panel at 200% text, and its + under the Game menu
+     (E1172). The badges wrap inside the row's width instead of widening it,
+     and the running change floats on the panel's top edge instead of
+     joining the row: a tap on − must not push the panel into the menu. */
+  .playtest-trackers--corner {
+    max-width: none;
+  }
+
+  .playtest-life-table {
+    position: relative;
+  }
+
+  .playtest-life-table__badges {
+    width: 0;
+    min-width: 100%;
+  }
+
+  .playtest-life-table__delta {
+    position: absolute;
+    top: 0;
+    right: var(--space-1);
+    margin: 0;
+    translate: 0 -50%;
+    pointer-events: none;
+  }
+
+  /* Where the two stacks don't fit side by side (measured,
+     hooks/use-banner-lane.ts), the menu stack keeps the top end as one row,
+     the menu tile then the turn count on one line at the life total's size,
+     and the life panel stands under it. That way round, poison and energy
+     badges grow the life panel down and never push the menu into the hand.
+     The chevron goes, since the total opens the same panel, which leaves the
+     hint its felt above the hand at 320 by 568. */
+  .playtest-battlefield-wrap[data-corners='stacked'] > .playtest-corner--tr {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    max-width: calc(100% - var(--space-3) - var(--pt-zones-lane) - var(--space-2));
+    max-height: none;
+  }
+
+  .playtest-battlefield-wrap[data-corners='stacked'] > .playtest-trackers--corner {
+    top: calc(var(--pt-end-b) + var(--space-2));
+  }
+
+  .playtest-battlefield-wrap[data-corners='stacked'] > .playtest-corner--tr > button {
+    align-self: auto;
+  }
+
+  .playtest-battlefield-wrap[data-corners='stacked'] .playtest-turn-chip {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-1-5);
+    padding-block: 0;
+  }
+
+  .playtest-battlefield-wrap[data-corners='stacked'] .playtest-turn-chip__value {
+    font-size: var(--text-lg);
+  }
+
+  .playtest-battlefield-wrap[data-corners='stacked'] .playtest-life-table__details {
+    display: none;
+  }
+
   .playtest-board--narrow .playtest-zones-panel {
     display: grid;
   }
@@ -4780,6 +4846,12 @@ button.playtest-card-pt__value--editable {
        (E1167). The offset is the fallback until the stacks are measured. */
     .playtest-banners {
       top: calc(var(--pt-stacks-b, calc(var(--space-3) + 7rem)) + var(--space-3));
+    }
+
+    /* Stacked, the felt left over the hand is the hint's height and no
+       more at 320 by 568 with 200% text, so the gap is the stacks' own. */
+    .playtest-battlefield-wrap[data-corners='stacked'] > .playtest-banners {
+      top: calc(var(--pt-stacks-b) + var(--space-2));
     }
 
     .playtest-hand-menu-btn {
