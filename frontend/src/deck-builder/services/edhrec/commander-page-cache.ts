@@ -28,7 +28,9 @@ export function notifyCommanderPageCached(): void {
  */
 export function formatCommanderNameForUrl(name: string): string {
   // Handle double-faced cards - use only the front face name
-  const frontFace = frontFaceName(name);
+  // A slash left inside a face is a word break: EDHREC files "SP//dr, Piloted
+  // by Peni" as sp-dr-piloted-by-peni (E1174 review).
+  const frontFace = frontFaceName(name).replace(/\//g, ' ');
 
   return frontFace
     .normalize('NFD') // Decompose accented chars (ñ -> n + combining tilde)

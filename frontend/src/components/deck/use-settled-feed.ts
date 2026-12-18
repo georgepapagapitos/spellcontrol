@@ -10,6 +10,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { CUT_PAIRING_BUDGET_MS } from '@/lib/coach/coach-cut-swaps';
+import type { EdhrecGap } from '@/deck-builder/services/edhrec/missing';
 
 export function useSettledFeed<T extends { change: { id: string } }>(opts: {
   fresh: readonly T[];
@@ -62,16 +63,16 @@ export function useSettledFeed<T extends { change: { id: string } }>(opts: {
 }
 
 /**
- * Which skeleton the feed wears, if any. A partial analysis (EDHREC unreachable) has
+ * Which skeleton the feed wears, if any. A partial analysis (no EDHREC page) has
  * `analysisState === 'ready'` (a real bracket exists), but every lane is
- * EDHREC-derived, so the feed stays empty: same notice-with-retry shape as
- * pending/error, reworded.
+ * EDHREC-derived, so the feed stays empty: the skeleton says why (E1174), or
+ * shimmers while the page is fetched again.
  */
 export function feedSkeletonStatus(
   analysisState: 'pending' | 'ready' | 'error',
-  edhrecMissing: boolean
-): 'pending' | 'error' | 'edhrec-missing' | null {
+  edhrecMissing: EdhrecGap | null
+): 'pending' | 'error' | EdhrecGap | null {
   if (analysisState === 'pending') return 'pending';
   if (analysisState === 'error') return 'error';
-  return edhrecMissing ? 'edhrec-missing' : null;
+  return edhrecMissing;
 }

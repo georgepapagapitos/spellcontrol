@@ -265,16 +265,81 @@ describe('DeckIdentityCard', () => {
 
   it('shows a retryable EDHREC-missing notice in Build health when ready but planScore never landed', () => {
     const onRetryAnalysis = vi.fn();
-    renderCard({ analysisState: 'ready', edhrecMissing: true, planScore: null, onRetryAnalysis });
+    renderCard({
+      analysisState: 'ready',
+      edhrecMissing: 'unreachable',
+      planScore: null,
+      onRetryAnalysis,
+    });
     expect(hasText(/Couldn.t reach EDHREC/)).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(onRetryAnalysis).toHaveBeenCalledTimes(1);
   });
 
   it('shows the real planScore instead of the EDHREC-missing notice once one lands', () => {
-    renderCard({ analysisState: 'ready', edhrecMissing: true, planScore: healthyPlan });
+    renderCard({ analysisState: 'ready', edhrecMissing: 'unreachable', planScore: healthyPlan });
     expect(hasText(/Couldn.t reach EDHREC/)).toBe(false);
     expect(hasText(/^Dialed in$/)).toBe(true);
+  });
+
+  // E1174: each reason reads differently; only those Retry can fix offer it.
+  it('says EDHREC has no page for an unindexed commander, with no Retry', () => {
+    const onRetryAnalysis = vi.fn();
+    renderCard({
+      analysisState: 'ready',
+      edhrecMissing: 'no-page',
+      planScore: null,
+      onRetryAnalysis,
+    });
+    expect(hasText(/EDHREC has no page for this commander yet/)).toBe(true);
+    expect(hasText(/Couldn.t reach EDHREC/)).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
+  it('says offline in the offline words, keeping Retry', () => {
+    const onRetryAnalysis = vi.fn();
+    renderCard({
+      analysisState: 'ready',
+      edhrecMissing: 'offline',
+      planScore: null,
+      onRetryAnalysis,
+    });
+    expect(hasText(/You.re offline\. Build health loads once you.re back online\./)).toBe(true);
+    // A partial result: a polite status, never an alert (STYLE_GUIDE § Verbs).
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('status').textContent).toMatch(/You.re offline/);
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(onRetryAnalysis).toHaveBeenCalledTimes(1);
+  });
+
+  it('says "these commanders" for a partner pair with no page', () => {
+    renderCard({
+      analysisState: 'ready',
+      edhrecMissing: 'no-page',
+      planScore: null,
+      partnerCommander: { name: 'Thrasios, Triton Hero', oracle_id: 'thrasios' } as never,
+    });
+    expect(
+      hasText(/^EDHREC has no page for these commanders yet, so build health can.t be scored\.$/)
+    ).toBe(true);
+  });
+
+  it('reads unreachable as a polite status with Retry, not an alert', () => {
+    renderCard({
+      analysisState: 'ready',
+      edhrecMissing: 'unreachable',
+      planScore: null,
+      onRetryAnalysis: vi.fn(),
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+  });
+
+  it('shows the loading bar, not the stale reason, while EDHREC is fetched again', () => {
+    renderCard({ analysisState: 'ready', edhrecMissing: 'loading', planScore: null });
+    expect(screen.getByRole('status', { name: 'Build health loading…' })).toBeTruthy();
+    expect(hasText(/Couldn.t reach EDHREC|no page/)).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 
   // ── One fact, one place ──────────────────────────────────────────────────

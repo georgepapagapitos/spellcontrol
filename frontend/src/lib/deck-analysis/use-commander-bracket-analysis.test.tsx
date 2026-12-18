@@ -534,7 +534,7 @@ const PARTIAL_RESULT = {
   bracketEstimation: { bracket: 3 } as never,
   winConditions: { primary: null, secondary: [], noClearWinCondition: true } as never,
   bracketFit: null,
-  edhrecMissing: true,
+  edhrecMissing: 'unreachable',
 };
 
 describe('useCommanderBracketAnalysis — EDHREC-missing (partial) results', () => {
@@ -564,7 +564,7 @@ describe('useCommanderBracketAnalysis — EDHREC-missing (partial) results', () 
     (deck as Deck).gradeBracketSignature = `${sig(deck)}${EDHREC_MISSING_SUFFIX}`;
     rerender();
     expect(result.current.status).toBe('ready');
-    expect(result.current.edhrecMissing).toBe(true);
+    expect(result.current.edhrecMissing).toBe('unreachable');
   });
 
   it('does not refetch again within the same mount once a partial result has landed', async () => {
@@ -768,5 +768,113 @@ describe('useCommanderBracketAnalysis — after a format switch', () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(a.updateDeck).not.toHaveBeenCalled();
+  });
+});
+
+// E1174: the reason rides on the persisted signature, and a re-fetch of a
+// missing page reads `loading`, never the stale reason.
+describe('useCommanderBracketAnalysis — why EDHREC is missing (E1174)', () => {
+  const partial = (edhrecMissing: string) => ({ ...PARTIAL_RESULT, edhrecMissing });
+
+  it.each([
+    ['no-page', '#edhrec-no-page'],
+    ['offline', '#edhrec-offline'],
+    ['unreachable', '#edhrec-missing'],
+  ])('persists a %s result under its own suffix and reads it back', async (reason, suffix) => {
+    vi.mocked(analyzeCommanderDeck).mockResolvedValue(partial(reason) as never);
+    const deck = makeDeck();
+    const a = args({ deck });
+    const { result, rerender } = renderHook(() => useCommanderBracketAnalysis(a));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    expect(a.updateDeck).toHaveBeenCalledWith(
+      'd1',
+      expect.objectContaining({ gradeBracketSignature: `${sig(deck)}${suffix}` }),
+      true
+    );
+    (deck as Deck).gradeBracketSignature = `${sig(deck)}${suffix}`;
+    rerender();
+    expect(result.current.edhrecMissing).toBe(reason);
+  });
+
+  it('reads loading, not the saved reason, while a visit re-fetches a missing page', async () => {
+    const deck = makeDeck();
+    (deck as Deck).gradeBracketSignature = `${sig(deck)}#edhrec-no-page`;
+    vi.mocked(analyzeCommanderDeck).mockReturnValue(pending());
+    const { result } = renderHook(() => useCommanderBracketAnalysis(args({ deck })));
+    // Before the debounce and while the fetch is in flight.
+    expect(result.current.edhrecMissing).toBe('loading');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    expect(analyzeCommanderDeck).toHaveBeenCalledTimes(1);
+    expect(result.current.edhrecMissing).toBe('loading');
+  });
+
+  it('reads the saved reason again once the re-fetch fails outright', async () => {
+    const deck = makeDeck();
+    (deck as Deck).gradeBracketSignature = `${sig(deck)}#edhrec-missing`;
+    vi.mocked(analyzeCommanderDeck).mockResolvedValue(null);
+    const { result } = renderHook(() => useCommanderBracketAnalysis(args({ deck })));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    // A deck saved before the reasons were told apart reads as unreachable.
+    expect(result.current.edhrecMissing).toBe('unreachable');
+  });
+
+  it('reads loading while retry() runs, then the new answer', async () => {
+    vi.mocked(analyzeCommanderDeck).mockResolvedValueOnce(partial('unreachable') as never);
+    const deck = makeDeck();
+    const { result, rerender } = renderHook(() => useCommanderBracketAnalysis(args({ deck })));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    (deck as Deck).gradeBracketSignature = `${sig(deck)}#edhrec-missing`;
+    rerender();
+    expect(result.current.edhrecMissing).toBe('unreachable');
+
+    let settle!: (v: unknown) => void;
+    vi.mocked(analyzeCommanderDeck).mockReturnValueOnce(
+      new Promise((r) => {
+        settle = r;
+      }) as never
+    );
+    act(() => result.current.retry());
+    expect(result.current.edhrecMissing).toBe('loading');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    expect(result.current.edhrecMissing).toBe('loading');
+    await act(async () => {
+      settle(partial('no-page'));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    (deck as Deck).gradeBracketSignature = `${sig(deck)}#edhrec-no-page`;
+    rerender();
+    expect(result.current.edhrecMissing).toBe('no-page');
+  });
+
+  it('fetches again when the browser comes back online after an offline result', async () => {
+    vi.mocked(analyzeCommanderDeck).mockResolvedValueOnce(partial('offline') as never);
+    const deck = makeDeck();
+    const { result, rerender } = renderHook(() => useCommanderBracketAnalysis(args({ deck })));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    (deck as Deck).gradeBracketSignature = `${sig(deck)}#edhrec-offline`;
+    rerender();
+    expect(result.current.edhrecMissing).toBe('offline');
+
+    vi.mocked(analyzeCommanderDeck).mockResolvedValueOnce(RESULT as never);
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(result.current.edhrecMissing).toBe('loading');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    expect(analyzeCommanderDeck).toHaveBeenCalledTimes(2);
   });
 });

@@ -4,8 +4,10 @@
 // EDHREC no longer fails the analysis: it persists with `edhrecMissing`, so
 // the deck reads 'ready' with no staples, and the Suggestions tab said "Your
 // deck already runs the staples for this commander" instead of the shared
-// LoadError with Retry. CardSearchPanel's own tests cover what it renders for
-// `suggestionsFailed`; this pins what the deck editor passes it.
+// LoadError with Retry. E1174 told the reasons apart: a commander EDHREC has
+// no page for gets no Retry, and a page being fetched again is pending.
+// suggestions-results-parts.test.tsx covers what the panel renders for
+// `suggestionsMissing`; this pins what the deck editor passes it.
 import { describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
@@ -32,7 +34,10 @@ const deck = {
   cards: [],
 } as unknown as Deck;
 
-function panelFor(analysisState: 'pending' | 'ready' | 'error', edhrecMissing: boolean) {
+function panelFor(
+  analysisState: 'pending' | 'ready' | 'error',
+  edhrecMissing: 'no-page' | 'unreachable' | 'offline' | 'loading' | null
+) {
   const retry = vi.fn();
   const args = {
     addZone: 'main',
@@ -61,21 +66,41 @@ function panelFor(analysisState: 'pending' | 'ready' | 'error', edhrecMissing: b
 }
 
 describe('Add cards suggestions when EDHREC did not answer', () => {
-  it('an analysis persisted without EDHREC is a failed load with Retry', () => {
-    const { props, retry } = panelFor('ready', true);
-    expect(props.suggestionsFailed).toBe(true);
+  it('an analysis persisted with EDHREC unreachable is a failed load with Retry', () => {
+    const { props, retry } = panelFor('ready', 'unreachable');
+    expect(props.suggestionsMissing).toBe('unreachable');
     expect(props.onRetrySuggestions).toBe(retry);
   });
 
   it('a failed first analysis is still a failed load', () => {
-    const { props, retry } = panelFor('error', false);
-    expect(props.suggestionsFailed).toBe(true);
+    const { props, retry } = panelFor('error', null);
+    expect(props.suggestionsMissing).toBe('unreachable');
     expect(props.onRetrySuggestions).toBe(retry);
   });
 
+  it('a commander EDHREC has no page for gets no Retry', () => {
+    const { props } = panelFor('ready', 'no-page');
+    expect(props.suggestionsMissing).toBe('no-page');
+    expect(props.onRetrySuggestions).toBeUndefined();
+  });
+
+  it('offline keeps Retry', () => {
+    const { props, retry } = panelFor('ready', 'offline');
+    expect(props.suggestionsMissing).toBe('offline');
+    expect(props.onRetrySuggestions).toBe(retry);
+  });
+
+  it('a page being fetched again is pending, not its stale reason', () => {
+    const { props } = panelFor('ready', 'loading');
+    expect(props.suggestionsPending).toBe(true);
+    expect(props.suggestionsMissing).toBeNull();
+    expect(props.onRetrySuggestions).toBeUndefined();
+  });
+
   it('an analysis that had EDHREC is not a failure', () => {
-    const { props } = panelFor('ready', false);
-    expect(props.suggestionsFailed).toBe(false);
+    const { props } = panelFor('ready', null);
+    expect(props.suggestionsMissing).toBeNull();
+    expect(props.suggestionsPending).toBe(false);
     expect(props.onRetrySuggestions).toBeUndefined();
   });
 });

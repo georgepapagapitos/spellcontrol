@@ -1,4 +1,5 @@
 import './UpgradePlanSheet.css';
+import type { EdhrecGap } from '@/deck-builder/services/edhrec/missing';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type JSX } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
@@ -69,7 +70,9 @@ export interface UpgradePlanSheetProps {
   judge?: PlanJudge;
   commanderName?: string;
   analysisState?: 'pending' | 'ready' | 'error';
-  edhrecMissing?: boolean;
+  edhrecMissing?: EdhrecGap | null;
+  /** A partner pair: the no-page note says "these commanders". */
+  edhrecPair?: boolean;
   onRetry?: () => void;
   /** `signal` aborts when the sheet closes before the apply finishes: the
    *  caller must then change nothing and say nothing. */
@@ -181,6 +184,7 @@ export function UpgradePlanSheet({
   commanderName,
   analysisState,
   edhrecMissing,
+  edhrecPair,
   onRetry,
   onApply,
   onClose,
@@ -700,8 +704,9 @@ export function UpgradePlanSheet({
   if (analysisState === 'error' || (edhrecMissing && moves.length === 0)) {
     body = (
       <DeckAnalysisSkeleton
-        status={analysisState === 'error' ? 'error' : 'edhrec-missing'}
+        status={analysisState === 'error' ? 'error' : (edhrecMissing ?? 'error')}
         onRetry={onRetry}
+        pair={edhrecPair}
       />
     );
   } else if (loading) {
