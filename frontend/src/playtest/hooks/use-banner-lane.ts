@@ -25,11 +25,35 @@ export function bannerLane(
 }
 
 /**
+ * Whether the two corner stacks fit side by side on the top row: the life
+ * panel's width, the stacks' gap and the menu stack's width as a column,
+ * against the span from the life panel's start edge to the menu stack's end
+ * edge. Neither edge moves when the stacks stack, and the column width is the
+ * one measured before they did, so the answer never flips on its own result.
+ */
+export function cornersFit(
+  start: Box,
+  startWidth: number,
+  end: Box,
+  endColumnWidth: number,
+  gap: number
+): boolean {
+  return start.left + startWidth + gap + endColumnWidth <= end.right + 0.5;
+}
+
+/**
  * Publishes the lane on the banners as `--pt-lane-l`, `--pt-lane-r` and
  * `--pt-stacks-b`; playtest.css keeps the banners clear of both stacks with
  * them. The stacks are text: at 200% text the life panel is 218px wide and
  * the hint ran under it, and under the menu stack's turn chip, in every
  * landscape and tablet layout (E1167). A fixed offset can't follow them.
+ *
+ * Where the two stacks don't fit side by side (a 320 to 390px phone at 200%
+ * text: the life panel is 194px and the menu stack 88px), it marks the table
+ * `data-corners="stacked"` and publishes the menu stack's foot as
+ * `--pt-end-b`; playtest.css then lays the menu stack out as one row and
+ * stands the life panel under it (E1172). Before, the life panel's + ran
+ * under the Game menu.
  */
 export function useBannerLane(bannersRef: RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
@@ -38,7 +62,39 @@ export function useBannerLane(bannersRef: RefObject<HTMLElement | null>) {
     if (!banners || !table || typeof ResizeObserver === 'undefined') return;
     const start = () => table.querySelector<HTMLElement>(':scope > .playtest-trackers--corner');
     const end = () => table.querySelector<HTMLElement>(':scope > .playtest-corner--tr');
+    let endColumn = 0;
     const publish = () => {
+      const s = start();
+      const e = end();
+      const tableBox = table.getBoundingClientRect();
+      const sb = s?.getBoundingClientRect();
+      const eb = e?.getBoundingClientRect();
+      const stacked = table.getAttribute('data-corners') === 'stacked';
+      if (eb && !stacked) endColumn = eb.width;
+      const stack =
+        !!s &&
+        !!sb &&
+        !!e &&
+        !!eb &&
+        sb.width > 0 &&
+        eb.width > 0 &&
+        !cornersFit(
+          sb,
+          Math.max(sb.width, s.scrollWidth),
+          eb,
+          endColumn,
+          parseFloat(getComputedStyle(e).columnGap) || 0
+        );
+      if (stack) {
+        table.setAttribute('data-corners', 'stacked');
+        // Read after stacking: the menu stack is a row now.
+        const foot = e.getBoundingClientRect().bottom - tableBox.top;
+        table.style.setProperty('--pt-end-b', `${Math.round(foot)}px`);
+      } else if (stacked) {
+        table.removeAttribute('data-corners');
+        table.style.removeProperty('--pt-end-b');
+      }
+      // Read again: stacking moved the menu stack.
       const lane = bannerLane(
         table.getBoundingClientRect(),
         start()?.getBoundingClientRect() ?? null,
@@ -67,6 +123,8 @@ export function useBannerLane(bannersRef: RefObject<HTMLElement | null>) {
       mo.disconnect();
       for (const p of ['--pt-lane-l', '--pt-lane-r', '--pt-stacks-b'])
         banners.style.removeProperty(p);
+      table.removeAttribute('data-corners');
+      table.style.removeProperty('--pt-end-b');
     };
   }, [bannersRef]);
 }
