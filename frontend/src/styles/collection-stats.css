@@ -94,20 +94,15 @@
   color: var(--text-muted);
 }
 
+/* The glyph's display, font-size and line-height are mana-font's `.ms`: a
+   one-class rule here ties with it and would win or lose by chunk load order
+   (icon-glyph-load-order.test.ts). On the boot path they never applied, so
+   they are not set here. */
 .breakdown-icon {
   width: 22px;
   height: 22px;
-  font-size: var(--text-md);
-  line-height: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   flex-shrink: 0;
   color: var(--text-secondary);
-}
-
-.breakdown-icon-rarity {
-  font-size: var(--text-md);
 }
 
 .breakdown-icon-rarity.rarity-mythic {

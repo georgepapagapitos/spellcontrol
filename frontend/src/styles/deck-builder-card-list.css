@@ -926,6 +926,11 @@
 
 .deck-printing-sub-symbol {
   flex: 0 0 auto;
+}
+
+/* Two classes so the size outranks keyrune's `.ss { font-size: inherit }` on
+   specificity instead of racing its chunk (icon-glyph-load-order.test.ts). */
+.deck-printing-sub-symbol.ss {
   font-size: var(--text-sm);
 }
 
