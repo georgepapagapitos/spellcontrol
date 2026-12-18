@@ -827,6 +827,7 @@ export const CardSearchPanel = forwardRef<CardSearchPanelHandle, Props>(function
               ownershipFor={ownershipFor ?? ALL_UNOWNED}
               pending={suggestionsPending}
               failed={suggestionsMissing}
+              pair={(commanderNames?.length ?? 0) > 1}
               onRetry={onRetrySuggestions}
               onSearchCollection={() => setMode('collection')}
               onSearchScryfall={() => setMode('scryfall')}
@@ -1369,6 +1370,8 @@ interface SuggestionsResultsProps extends ResultsProps {
   pending?: boolean;
   /** Why the commander-deck analysis has no EDHREC page, if it has none. */
   failed?: EdhrecMissing | null;
+  /** A partner pair (the no-page copy). */
+  pair?: boolean;
   onRetry?: () => void;
   /** Jump to another tab keeping the query (zero-result escape hatches). */
   onSearchCollection: () => void;
@@ -1392,6 +1395,7 @@ function SuggestionsResults({
   ownershipFor,
   pending,
   failed,
+  pair,
   onRetry,
   onSearchCollection,
   onSearchScryfall,
@@ -1512,6 +1516,7 @@ function SuggestionsResults({
     return (
       <SuggestionsUnavailable
         reason={failed}
+        pair={pair}
         onRetry={onRetry}
         onSearchCollection={onSearchCollection}
         onSearchScryfall={onSearchScryfall}

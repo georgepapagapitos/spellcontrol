@@ -71,6 +71,8 @@ export interface UpgradePlanSheetProps {
   commanderName?: string;
   analysisState?: 'pending' | 'ready' | 'error';
   edhrecMissing?: EdhrecGap | null;
+  /** A partner pair: the no-page note says "these commanders". */
+  edhrecPair?: boolean;
   onRetry?: () => void;
   /** `signal` aborts when the sheet closes before the apply finishes: the
    *  caller must then change nothing and say nothing. */
@@ -182,6 +184,7 @@ export function UpgradePlanSheet({
   commanderName,
   analysisState,
   edhrecMissing,
+  edhrecPair,
   onRetry,
   onApply,
   onClose,
@@ -703,6 +706,7 @@ export function UpgradePlanSheet({
       <DeckAnalysisSkeleton
         status={analysisState === 'error' ? 'error' : (edhrecMissing ?? 'error')}
         onRetry={onRetry}
+        pair={edhrecPair}
       />
     );
   } else if (loading) {

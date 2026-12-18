@@ -644,6 +644,37 @@ describe('CoachFeed', () => {
       expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
     });
 
+    it('says "these commanders" for a partner pair with no page', () => {
+      render(
+        <CoachFeed
+          {...makeProps({
+            ...emptyProps,
+            analysisState: 'ready',
+            edhrecMissing: 'no-page',
+            edhrecPair: true,
+          })}
+        />
+      );
+      expect(screen.getByText(/EDHREC has no page for these commanders yet/)).toBeTruthy();
+    });
+
+    it('reads unreachable as a polite status, not an alert', () => {
+      render(
+        <CoachFeed
+          {...makeProps({
+            ...emptyProps,
+            analysisState: 'ready',
+            edhrecMissing: 'unreachable',
+            onRetryAnalysis: vi.fn(),
+          })}
+        />
+      );
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(
+        screen.getByText("Couldn't reach EDHREC. Bracket and win conditions are current.")
+      ).toBeTruthy();
+    });
+
     it('says offline in the offline words, keeping Retry', () => {
       const onRetryAnalysis = vi.fn();
       render(

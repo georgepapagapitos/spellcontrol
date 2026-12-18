@@ -324,10 +324,13 @@ describe('one failed-load strip', () => {
   });
 
   // A partial result is a polite status in the same strip (STYLE_GUIDE).
-  it.each(['pages/ProxySheetPage.tsx', 'components/collection/CardEditDialog.tsx'])(
-    '%s marks its partial failure tone="partial"',
-    (file) => {
-      expect(stripped(join(srcDir, file))).toMatch(/<LoadError\s[^>]*tone="partial"/);
-    }
-  );
+  // EDHREC missing from an analysis is one: the bracket and the rest loaded (E1174).
+  it.each([
+    'pages/ProxySheetPage.tsx',
+    'components/collection/CardEditDialog.tsx',
+    'components/deck/DeckAnalysisSkeleton.tsx',
+    'components/deck/DeckIdentityCard.tsx',
+  ])('%s marks its partial failure tone="partial"', (file) => {
+    expect(stripped(join(srcDir, file))).toMatch(/<LoadError\s[^>]*tone="partial"/);
+  });
 });

@@ -1,7 +1,7 @@
 import type { JSX } from 'react';
 import './DeckAnalysisSkeleton.css';
 import { LoadError } from '@/components/shared/LoadError';
-import type { EdhrecGap } from '@/deck-builder/services/edhrec/missing';
+import { noPageSubject, type EdhrecGap } from '@/deck-builder/services/edhrec/missing';
 
 export interface DeckAnalysisSkeletonProps {
   /**
@@ -15,6 +15,8 @@ export interface DeckAnalysisSkeletonProps {
   status: 'pending' | 'error' | EdhrecGap;
   /** Retries the failed/stalled analysis. Omit to hide the retry affordance. */
   onRetry?: () => void;
+  /** A partner pair: the no-page note says "these commanders". */
+  pair?: boolean;
 }
 
 /**
@@ -26,7 +28,11 @@ export interface DeckAnalysisSkeletonProps {
  * request) left it shimmering "Analyzing your deck…" forever with no signal
  * that anything had gone wrong and no way to try again.
  */
-export function DeckAnalysisSkeleton({ status, onRetry }: DeckAnalysisSkeletonProps): JSX.Element {
+export function DeckAnalysisSkeleton({
+  status,
+  onRetry,
+  pair,
+}: DeckAnalysisSkeletonProps): JSX.Element {
   if (status === 'error') {
     return (
       <div className="deck-analysis-skeleton is-error">
@@ -42,8 +48,8 @@ export function DeckAnalysisSkeleton({ status, onRetry }: DeckAnalysisSkeletonPr
       <div className="deck-analysis-skeleton is-error" role="status" aria-live="polite">
         <p className="deck-analysis-skeleton-eyebrow">Some analysis is missing</p>
         <p className="deck-analysis-skeleton-error-text">
-          EDHREC has no page for this commander yet, so there are no EDHREC suggestions. Bracket and
-          win conditions are current.
+          {`EDHREC has no page for ${noPageSubject(pair)} yet, so there are no EDHREC suggestions. `}
+          Bracket and win conditions are current.
         </p>
       </div>
     );
@@ -53,6 +59,7 @@ export function DeckAnalysisSkeleton({ status, onRetry }: DeckAnalysisSkeletonPr
       <div className="deck-analysis-skeleton is-error">
         <p className="deck-analysis-skeleton-eyebrow">Some analysis is missing</p>
         <LoadError
+          tone="partial"
           message={
             status === 'offline'
               ? "You're offline. EDHREC suggestions load once you're back online."

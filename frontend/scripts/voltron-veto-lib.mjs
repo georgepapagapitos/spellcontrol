@@ -47,6 +47,7 @@ export function snapshotKey(name) {
 export function edhrecSlug(name) {
   return String(name)
     .split(' // ')[0]
+    .replace(/\//g, ' ')
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()

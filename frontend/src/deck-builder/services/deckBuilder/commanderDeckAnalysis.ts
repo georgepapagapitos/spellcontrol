@@ -737,9 +737,9 @@ export async function analyzeCommanderDeck(
         params.edhrecSource
       );
     } catch (err) {
-      // No page, unreachable or offline: the bracket is local, so compute it.
-      logger.warn('[CommanderDeckAnalysis] No EDHREC page, local-only bracket:', err);
-      return buildEdhrecMissingResult(params, scryfallBudget, edhrecMissingReason(err));
+      const reason = edhrecMissingReason(err); // the bracket is local, so compute it anyway
+      logger.warn(`[CommanderDeckAnalysis] EDHREC ${reason}, local-only bracket:`, err);
+      return buildEdhrecMissingResult(params, scryfallBudget, reason);
     }
     if (isOfflineEmptyPage(edhrecData)) {
       return buildEdhrecMissingResult(params, scryfallBudget, 'offline');

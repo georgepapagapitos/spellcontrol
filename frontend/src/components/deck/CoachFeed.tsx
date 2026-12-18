@@ -1,6 +1,6 @@
 import '@/styles/deck-builder-analysis.css';
-import type { EdhrecGap } from '@/deck-builder/services/edhrec/missing';
 import './CoachFeed.css';
+import type { EdhrecGap } from '@/deck-builder/services/edhrec/missing';
 import { type JSX, useMemo, useState, useEffect, useRef, useCallback, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from 'lucide-react';
@@ -137,22 +137,16 @@ export interface CoachFeedProps {
   // Initial filter (from tuneFocusLane deep-link)
   initialFilter?: string;
   onFilterHandled?: () => void;
-  // Analysis state. E162: 'error' = the first analysis attempt failed/stalled.
-  analysisState?: 'pending' | 'ready' | 'error';
+  analysisState?: 'pending' | 'ready' | 'error'; // E162: 'error' = first attempt failed/stalled
   /** E162: retries a failed/stalled first analysis. Passed only when analysisState is 'error'. */
   onRetryAnalysis?: () => void;
-  /**
-   * Why the persisted analysis ran without EDHREC (E1174): gaps/optimize/cost/
-   * synergy lanes are EDHREC-derived, so they're absent even though
-   * `analysisState` is 'ready'. The skeleton says why where they would be.
-   */
+  /** Why the analysis ran without EDHREC (E1174); the skeleton says why. */
   edhrecMissing?: EdhrecGap | null;
-  // Commander name for row copy
-  commanderName?: string;
+  edhrecPair?: boolean; // a partner pair: the no-page note says "these commanders"
+  commanderName?: string; // for row copy
   browser?: ReactNode; // EDHREC theme browser
   busyNames?: Set<string>; // actions in flight
-  // Next best move data (rendered at top of feed)
-  nextBestMoves?: NextBestMove[];
+  nextBestMoves?: NextBestMove[]; // Next best move data (rendered at top of feed)
   combosLoading?: boolean;
   onNbmNavigate?: (view: DeckView, focus?: NextBestMoveFocus) => void;
   /** Add a card a Next-best-move names, directly from the hero. */
@@ -243,6 +237,7 @@ export function CoachFeed({
   analysisState = 'ready',
   onRetryAnalysis,
   edhrecMissing = null,
+  edhrecPair: pair,
   commanderName,
   browser,
   busyNames,
@@ -704,6 +699,7 @@ export function CoachFeed({
       analysisState={combosLoading || planJudge.status === 'loading' ? 'pending' : analysisState}
       judge={planJudge.status === 'ready' ? planJudge.judge : undefined}
       edhrecMissing={edhrecMissing}
+      edhrecPair={pair}
       onRetry={onRetryAnalysis}
       onApply={async (steps, toCopy, signal) => {
         // Labelled once the plan has landed: an apply that failed or that the
@@ -731,7 +727,11 @@ export function CoachFeed({
             currentView="tune"
           />
         )}
-        <DeckAnalysisSkeleton status={skeletonStatus ?? 'pending'} onRetry={onRetryAnalysis} />
+        <DeckAnalysisSkeleton
+          status={skeletonStatus ?? 'pending'}
+          onRetry={onRetryAnalysis}
+          pair={pair}
+        />
       </div>
     );
   }

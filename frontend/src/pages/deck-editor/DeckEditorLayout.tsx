@@ -568,6 +568,7 @@ export function DeckEditorLayout({
                       : undefined
                   }
                   edhrecMissing={bracketAnalysis.edhrecMissing}
+                  edhrecPair={!!deck.partnerCommander}
                   commanderName={deck.commander?.name}
                   busyNames={
                     bracketFitSwapName

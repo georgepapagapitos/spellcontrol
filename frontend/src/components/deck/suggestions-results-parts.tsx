@@ -1,6 +1,6 @@
 import { Button } from '@/components/shared/Button';
 import { LoadError } from '@/components/shared/LoadError';
-import type { EdhrecMissing } from '@/deck-builder/services/edhrec/missing';
+import { noPageSubject, type EdhrecMissing } from '@/deck-builder/services/edhrec/missing';
 import { classifyInclusion } from '@/lib/deck-analysis/inclusion-label';
 import { hiddenGemReason } from '@/deck-builder/services/deckBuilder/hiddenGems';
 import type { SuggestionRow } from '@/lib/coach/deck-suggestions';
@@ -38,11 +38,14 @@ export function SuggestionsHandoff({
  */
 export function SuggestionsUnavailable({
   reason,
+  pair,
   onRetry,
   onSearchCollection,
   onSearchScryfall,
 }: {
   reason: EdhrecMissing;
+  /** A partner pair: the no-page note says "these commanders". */
+  pair?: boolean;
   onRetry?: () => void;
   onSearchCollection: () => void;
   onSearchScryfall: () => void;
@@ -52,7 +55,7 @@ export function SuggestionsUnavailable({
       <div className="card-search-empty-wrap">
         {/* Spoken here: the panel's announcer stays quiet for every reason. */}
         <p className="card-search-empty" role="status">
-          EDHREC has no page for this commander yet, so there are no staples to suggest.
+          {`EDHREC has no page for ${noPageSubject(pair)} yet, so there are no staples to suggest.`}
         </p>
         <SuggestionsHandoff
           onSearchCollection={onSearchCollection}

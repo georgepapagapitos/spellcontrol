@@ -42,7 +42,7 @@ import {
   noteEdhrecOutage,
   isEdhrecTimeout,
 } from './request';
-import { edhrecMissingReason } from './missing';
+import { edhrecMissingReason, isAbsentAnswer } from './missing';
 
 /**
  * Network short-circuit for EDHREC. Unlike Scryfall + combos (which mirror
@@ -261,6 +261,7 @@ async function edhrecFetch<T>(endpoint: string, attempt = 0): Promise<T> {
     }
     throw Object.assign(new Error(`EDHREC API error: ${response.status} ${response.statusText}`), {
       status: response.status,
+      absent: await isAbsentAnswer(response),
     });
   }
 
@@ -841,7 +842,7 @@ export async function fetchPartnerCommanderData(
   if (unreachable) throw unreachable;
   throw Object.assign(
     new Error(`EDHREC has no data for ${commander1} or ${commander2}. Try a different commander.`),
-    { status: 404 }
+    { absent: true }
   );
 }
 

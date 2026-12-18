@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, Suspense, type JSX } from 'react';
-import type { EdhrecGap } from '@/deck-builder/services/edhrec/missing';
+import { noPageSubject, type EdhrecGap } from '@/deck-builder/services/edhrec/missing';
 import { retryableLazy } from '@/lib/util/retryable-lazy';
 import { ArrowRight } from 'lucide-react';
 import './DeckIdentityCard.css';
@@ -334,10 +334,11 @@ export function DeckIdentityCard({
                 // (a real bracket exists), but Build health is EDHREC-derived, so
                 // planScore never got computed. No page is a fact: no Retry.
                 <p className="deck-identity-card-foot" role="status">
-                  EDHREC has no page for this commander yet, so build health can't be scored.
+                  {`EDHREC has no page for ${noPageSubject(!!partnerCommander)} yet, so build health can't be scored.`}
                 </p>
               ) : edhrecMissing && !planScore ? (
                 <LoadError
+                  tone="partial"
                   message={
                     edhrecMissing === 'offline'
                       ? "You're offline. Build health loads once you're back online."

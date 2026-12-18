@@ -7,13 +7,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { SuggestionsUnavailable } from './suggestions-results-parts';
 
-function renderReason(reason: 'no-page' | 'unreachable' | 'offline') {
+function renderReason(reason: 'no-page' | 'unreachable' | 'offline', pair = false) {
   const handlers = {
     onRetry: vi.fn(),
     onSearchCollection: vi.fn(),
     onSearchScryfall: vi.fn(),
   };
-  render(<SuggestionsUnavailable reason={reason} {...handlers} />);
+  render(<SuggestionsUnavailable reason={reason} pair={pair} {...handlers} />);
   return handlers;
 }
 
@@ -45,5 +45,14 @@ describe('SuggestionsUnavailable', () => {
     );
     expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
     expect(screen.queryByText(/already runs the staples/)).toBeNull();
+  });
+
+  it('no page for a partner pair says "these commanders"', () => {
+    renderReason('no-page', true);
+    expect(
+      screen.getByText(
+        'EDHREC has no page for these commanders yet, so there are no staples to suggest.'
+      )
+    ).toBeTruthy();
   });
 });
