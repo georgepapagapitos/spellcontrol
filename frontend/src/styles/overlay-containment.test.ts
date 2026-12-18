@@ -334,7 +334,7 @@ describe('coarse-pointer touch floor', () => {
     // reorder/remove buttons themselves onto `IconButton` (grip/remove) and
     // `OverflowMenu` (the phone row menu), both already on the shared control
     // primitives' own touch floors — this is the one bespoke rule left here.
-    ['styles/binder-rules-editor.css', '.sort-editor-row-main > .toolbar-popover > .toolbar-pill'],
+    ['styles/rule-editor.css', '.sort-editor-row-main > .toolbar-popover > .toolbar-pill'],
     // The binder's view-option rows. The whole row is the <label>, so the row
     // IS the target; only the 14px checkbox inside gave it any height (235x30).
     ['styles/search-controls.css', '.filter-popover-row'],

@@ -1,5 +1,6 @@
 import { Loader2, Plus } from 'lucide-react';
 import { useScryfallCooldownSeconds } from '@/lib/cards/use-scryfall-cooldown';
+import '@/styles/inline-card-search.css';
 
 /** Says why a Scryfall-backed press is waiting while the shared 429 cooldown
  *  parks every caller. The live region is always mounted so the change is

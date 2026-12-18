@@ -2468,7 +2468,7 @@ Moxfield/Archidekt dark-slate genre, so hold new surfaces to it:
   (`--mtg-counter-gold`) and are not themed — never hard-code a game-surface hex.
 - **Number fields are sized by class, never by a global selector.** The
   rule editors' min/max/count boxes use `.rule-number-input` (6rem,
-  `binder-rules-editor.css`); the old `search-controls.css`
+  `rule-editor.css`); the old `search-controls.css`
   `input[type='number'] { width: 80px }` rule is gone because it silently
   sized every numeric field in the app. A new numeric field picks a width
   on its own class.

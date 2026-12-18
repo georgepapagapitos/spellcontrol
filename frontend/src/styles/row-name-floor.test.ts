@@ -44,7 +44,7 @@ const ROWS = [
   },
   {
     row: 'Add cards result row (deck panel and collection search)',
-    file: 'binder-card-management.css',
+    file: 'inline-card-search.css',
     name: '.inline-card-search-preview-trigger',
     giveWay: '.inline-card-search-mana',
   },

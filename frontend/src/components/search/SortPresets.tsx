@@ -5,6 +5,7 @@ import { ColorPip } from '@/components/shared/ManaSymbol';
 import { ChoiceList } from '@/components/shared/form';
 import { Chip } from '@/components/shared/Chip';
 import type { SortEntry } from '@/types/index';
+import '@/styles/rule-editor.css';
 
 /** The named order a stored chain matches, or "Choose fields" — the id this
  *  UI uses for "no preset, edit the chain directly" everywhere it appears.

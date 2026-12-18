@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import type { ChipExpression, NegatableChip } from '@/types/index';
 import { SelectMenu } from '@/components/overlays/SelectMenu';
 import { IconButton } from '@/components/shared/Button';
+import '@/styles/rule-editor.css';
 
 const MAX_SUGGESTIONS = 8;
 

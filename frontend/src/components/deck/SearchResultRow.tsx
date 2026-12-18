@@ -9,6 +9,7 @@ import { IconButton } from '@/components/shared/Button';
 import { SeparatedList } from '@/components/shared/SeparatedList';
 import { AddButtonIcon } from './ScryfallCooldownNote';
 import { SuggestionDismissMenu } from './SuggestionDismissMenu';
+import '@/styles/inline-card-search.css';
 import '@/styles/search-row.css';
 
 /** Portrait mini-card thumbnail + name, the row's preview trigger — matching

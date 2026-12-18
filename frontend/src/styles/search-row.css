@@ -1,7 +1,7 @@
 /* A card search row (CardSearchResults in Add cards, SearchResultRow in the
-   deck editor) reflowing on its own width. Its base rules are on the boot
-   path in binder-card-management.css; this loads with the two row modules'
-   chunks, after (and over) them, since no first screen shows a search row. */
+   deck editor) reflowing on its own width. Its base rules are in
+   inline-card-search.css; both row modules import that sheet first and this
+   one after it, so this lands after (and over) them. */
 
 /* The row wraps on its OWN width in its own text, not the viewport's: at
    200% text a 900px desktop sheet is as narrow for its words as a phone, and

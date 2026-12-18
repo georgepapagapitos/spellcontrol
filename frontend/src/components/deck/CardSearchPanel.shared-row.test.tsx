@@ -3,7 +3,7 @@
  * E457: the deck editor's add panel keeps its own engine (zones, fit,
  * legality, deck-specific adds) but its rows now render CardSearchResults'
  * own list-row markup — the `inline-card-search-*` classes from
- * `styles/binder-card-management.css` — instead of a lookalike of its own.
+ * `styles/inline-card-search.css` — instead of a lookalike of its own.
  * This guards against a re-fork: if a future edit reintroduces the retired
  * `.card-search-row`/`.card-search-add`/`.card-search-thumb`/`.card-search-name`
  * row shell, or drops a deck-fit signal onto the thumbnail's own preview

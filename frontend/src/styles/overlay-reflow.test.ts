@@ -167,7 +167,7 @@ describe('add-cards result rows (P2-8)', () => {
   // STYLE_GUIDE § Responsive: a row reflows on its own width (a named
   // container), not the viewport's, so the sheet's narrow column and 200%
   // text wrap it the same way a phone does.
-  const rules = [...sheet('binder-card-management.css'), ...sheet('search-row.css')];
+  const rules = [...sheet('inline-card-search.css'), ...sheet('search-row.css')];
   it('query the row, not the viewport', () => {
     expect(all(rules, '.inline-card-search-item', 'container')).toContain(
       'search-row / inline-size'

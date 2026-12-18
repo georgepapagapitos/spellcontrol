@@ -19,7 +19,7 @@ const STATIC_POPOVERS: { list: string; wrapper: string; file: string }[] = [
   {
     list: '.chip-suggest-list',
     wrapper: '.chip-builder-input-wrap',
-    file: 'binder-rules-editor.css',
+    file: 'rule-editor.css',
   },
   { list: '.set-filter-results', wrapper: '.set-filter-picker', file: 'collection.css' },
 ];
@@ -36,7 +36,7 @@ function ruleBody(css: string, selector: string): string {
 }
 
 describe('in-flow suggestion lists stack under their input', () => {
-  const editorCss = stripComments(readFileSync(join(here, 'binder-rules-editor.css'), 'utf8'));
+  const editorCss = stripComments(readFileSync(join(here, 'rule-editor.css'), 'utf8'));
 
   for (const { list, wrapper, file } of STATIC_POPOVERS) {
     it(`${list} really goes static inside a dialog`, () => {

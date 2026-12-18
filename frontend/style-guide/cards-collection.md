@@ -849,8 +849,8 @@ same controls, from `components/card/CopyControls` plus the kit:
   look** (E457, 2026-09-27), not a lookalike of its own: its three result tabs
   (Collection, Suggestions, Scryfall) render `CardSearchResults`' own
   `inline-card-search-item`/`-row`/`-add`/`-preview-trigger`/`-thumb`/`-name`/
-  `-mana`/`-trailing`/`-meta` classes (`styles/binder-card-management.css`,
-  loaded globally from `main.tsx`, so there is no chunk to move it into) via a
+  `-mana`/`-trailing`/`-meta` classes (`styles/inline-card-search.css`,
+  loaded by each module that renders them since E1175) via a
   local `SearchResultRow` shell, instead of forking a second copy of the same
   CSS in `deck-builder-card-search.css`. The engine stays its own — zones, fit
   signals, legality/off-color badges, in-deck counts, the binder-location

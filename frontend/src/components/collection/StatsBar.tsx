@@ -38,6 +38,7 @@ import {
   type SharedCopyRow,
   type CloseToDoneRow,
 } from '@/lib/collection/collection-insights';
+import '@/styles/collection-stats.css';
 
 interface Props {
   open: boolean;

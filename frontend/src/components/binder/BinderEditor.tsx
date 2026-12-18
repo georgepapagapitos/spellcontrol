@@ -73,6 +73,7 @@ import {
   SegmentedControl,
   SwitchRow,
 } from '@/components/shared/form';
+import '@/styles/rule-editor.css';
 import './BinderEditor.css';
 
 import type {

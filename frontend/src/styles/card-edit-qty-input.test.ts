@@ -27,7 +27,7 @@ describe('the dialog width', () => {
 
 describe('quantity inputs that reuse the stepper input', () => {
   it.each([
-    ['styles/binder-card-management.css', '.inline-card-search-qty-input'],
+    ['styles/inline-card-search.css', '.inline-card-search-qty-input'],
     ['components/import/ProductSearchPanel.css', '.product-qty-input'],
   ])('%s %s outranks .card-edit-qty-input', (file, own) => {
     const rules = cssRules(join(src, file));

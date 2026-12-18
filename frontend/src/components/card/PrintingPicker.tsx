@@ -1,3 +1,4 @@
+import '@/styles/inline-card-search.css';
 import '@/styles/card-edit-dialog.css';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { fetchPrintings } from '@/lib/api';
@@ -68,7 +69,7 @@ interface Props {
  * by every search-and-add surface (collection Add-cards sheet, binder
  * quick-add, inline collection search, list search). Lives in its own file so
  * the sheets don't each grow a divergent copy; keeps the `inline-card-search-*`
- * class names its styles were born under (binder-card-management.css).
+ * class names its styles were born under (now in inline-card-search.css).
  *
  * Each printing is a card TILE showing its actual art — set code and collector
  * number can't distinguish a retro frame from a borderless showcase, which is

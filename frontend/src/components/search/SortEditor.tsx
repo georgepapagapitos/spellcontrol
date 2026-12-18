@@ -33,6 +33,7 @@ import { useMediaQuery } from '@/lib/util/use-media-query';
 import type { SortDir, SortEntry, SortField } from '@/types/index';
 import { Button, IconButton } from '@/components/shared/Button';
 import { SegmentedControl, type Option } from '@/components/shared/form';
+import '@/styles/rule-editor.css';
 
 type ValueOrders = Partial<Record<SortField, string[]>>;
 

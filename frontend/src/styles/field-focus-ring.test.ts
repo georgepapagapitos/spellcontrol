@@ -40,7 +40,7 @@ describe('text field focus ring', () => {
   // PR #3352 review: these drew the ring on the input inside the frame, or a
   // ring plus a glow of their own. One ring each, on the frame.
   it('a framed field rings its frame and keeps the input bare', () => {
-    const hex = cssRules(join(styles, 'binder-rules-editor.css'));
+    const hex = cssRules(join(styles, 'rule-editor.css'));
     ring(
       rulesFor(hex, '.color-picker-hex-row:has(> .color-picker-hex-input:focus-visible)')[0].body
     );

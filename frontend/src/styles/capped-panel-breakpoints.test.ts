@@ -46,7 +46,7 @@ function wrappingAtRule(css: string, selector: string, decl: string): string | n
 }
 
 describe('breakpoints inside width-capped panels', () => {
-  const rules = read('styles/binder-rules-editor.css');
+  const rules = read('styles/rule-editor.css');
   const controls = read('styles/search-controls.css');
 
   it('.sort-editor declares a layout container', () => {

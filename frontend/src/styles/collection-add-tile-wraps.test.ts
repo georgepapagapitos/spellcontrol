@@ -11,7 +11,7 @@ import { cssRules, decl, rulesFor } from '@/test/css-rules';
  * P3-10). Both lines wrap now, and the query breaks anywhere so a long
  * spaceless one stays inside the tile.
  */
-const rules = cssRules(join(dirname(fileURLToPath(import.meta.url)), 'binder-card-management.css'));
+const rules = cssRules(join(dirname(fileURLToPath(import.meta.url)), 'inline-card-search.css'));
 
 describe('collection add tile text wraps', () => {
   it.each(['.collection-grid-scryfall-title', '.collection-grid-scryfall-sub'])(

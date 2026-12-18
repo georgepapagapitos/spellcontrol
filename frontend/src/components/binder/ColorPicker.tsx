@@ -3,6 +3,7 @@ import { useId, useState } from 'react';
 import { HexColorPicker, HexColorInput } from 'react-colorful';
 import { PRESET_COLORS } from '@/lib/util/preset-colors';
 import { IconButton } from '@/components/shared/Button';
+import '@/styles/rule-editor.css';
 
 interface Props {
   value: string;
