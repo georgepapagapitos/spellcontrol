@@ -110,7 +110,7 @@ const ROLES: Record<string, Record<string, [Role, string]>> = {
     '.product-result-seticon-empty': ['data', 'set code fallback glyph'],
   },
   'pages/SetsPage.css': { '.sets-row-code': ['data', 'a set code'] },
-  'styles/binder-rules-editor.css': { '.color-picker-hex-input': ['data', 'a hex value'] },
+  'styles/rule-editor.css': { '.color-picker-hex-input': ['data', 'a hex value'] },
   'styles/play-setup.css': {
     '.play-join-code': ['data', 'a room code, typed and read aloud as capitals'],
   },

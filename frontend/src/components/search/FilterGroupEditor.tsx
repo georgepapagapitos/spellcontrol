@@ -39,6 +39,7 @@ import {
 } from '@/components/filter-kit';
 import { ChipsChoice } from './ChipsChoice';
 import { useFocusOnOpen } from '@/lib/overlays/focus-intent';
+import '@/styles/rule-editor.css';
 
 const RARITIES: Rarity[] = ['common', 'uncommon', 'rare', 'mythic', 'special', 'bonus'];
 

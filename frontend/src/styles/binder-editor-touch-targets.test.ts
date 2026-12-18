@@ -8,7 +8,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const read = (f: string) => readFileSync(join(here, f), 'utf8');
 const gridSlots = read('binder-grid-slots.css');
 const cardMgmt = read('binder-card-management.css');
-const rulesEditor = read('binder-rules-editor.css');
+const rulesEditor = read('rule-editor.css');
 const forms = read('forms-banners.css');
 
 /**
@@ -66,7 +66,7 @@ describe('binder editor coarse-pointer touch targets', () => {
     for (const [name, css] of [
       ['binder-grid-slots.css', gridSlots],
       ['binder-card-management.css', cardMgmt],
-      ['binder-rules-editor.css', rulesEditor],
+      ['rule-editor.css', rulesEditor],
       ['forms-banners.css', forms],
     ] as const) {
       expect(css.length, `${name} read empty`).toBeGreaterThan(500);

@@ -72,12 +72,23 @@
 // -analysis, -card-list, -commander and shared.css moved to the modules that
 // render it. Each override that lived in deck-builder-responsive.css moved with
 // the rule it overrides, so it still follows it. Measured 51.06 (was 59.4).
+// CSS went 52 → 48.5 on 2026-12-17 (E1175): main had grown to 51.97, about 30
+// bytes under the ceiling. Three blocks no first screen shows left the boot
+// sheets for the modules that render them: the rule editor (sort chain, rule
+// rows, color picker, filter groups, chip builder) from binder-rules-editor.css
+// to rule-editor.css; the Scryfall search results, printing picker and "Add
+// from Scryfall" triggers from binder-card-management.css to
+// inline-card-search.css; the collection stats panel from stats-breakdown.css
+// to collection-stats.css. The two responsive-nav.css phone overrides of those
+// rules moved with them. Measured 47.67 (was 51.97). The ceiling is half a KB
+// above it on purpose (~850 bytes): room for an ordinary boot-path fix without
+// a raise, while anything the size of a new sheet still has to be a decision.
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const BUDGET_KB = { js: 410, css: 52 };
+export const BUDGET_KB = { js: 410, css: 48.5 };
 
 const dist = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 // Vite emits multi-line <link> tags; a line-based scan misses them.

@@ -7,6 +7,7 @@ import type { Finish } from '@/types/index';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { Button } from '@/components/shared/Button';
 import { LoadError } from '@/components/shared/LoadError';
+import '@/styles/inline-card-search.css';
 
 /** Result layouts: `list` (thumbnail rows — the default everywhere this panel
  *  is embedded), `grid` (card-image tiles, preview-first), `compact`

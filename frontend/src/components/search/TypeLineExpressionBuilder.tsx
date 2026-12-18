@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import type { ChipExpression } from '@/types/index';
 import { SUPERTYPES, TYPES } from '@spellcontrol/binder-routing';
 import { ChipExpressionBuilder } from './ChipExpressionBuilder';
+import '@/styles/rule-editor.css';
 
 const MAX_SUGGESTIONS = 8;
 

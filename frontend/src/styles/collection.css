@@ -197,7 +197,7 @@
    anywhere but at the top of the dialog. Inline flows naturally with
    the body scroll; focusing the input also scrollIntoView's the picker
    so the results land in the visible area. The rule itself now lives in
-   binder-rules-editor.css alongside its `.modal-body` / `.add-card-sheet-body`
+   rule-editor.css alongside its `.modal-body` / `.add-card-sheet-body`
    twins (SetFilterPicker is shared by the binder/list rule editors too). */
 
 .collection-filters-dialog-footer {

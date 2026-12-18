@@ -26,6 +26,7 @@ import {
 } from '@/lib/search/filter-fields';
 import { Field } from '@/components/shared/form';
 import { Button, IconButton } from '@/components/shared/Button';
+import '@/styles/rule-editor.css';
 
 const EMPTY_EXPR: ChipExpression = { chips: [], joiners: [] };
 

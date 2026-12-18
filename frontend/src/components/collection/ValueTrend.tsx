@@ -13,6 +13,7 @@ import {
   type MoverRecord,
   type ValuePoint,
 } from '@/lib/collection/value-history';
+import '@/styles/collection-stats.css';
 import './ValueTrend.css';
 import { Surface } from '@/components/shared/Surface';
 

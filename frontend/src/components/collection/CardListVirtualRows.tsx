@@ -4,6 +4,7 @@ import type { VirtualItem } from '@tanstack/react-virtual';
 import type { GridLayoutRow, ListLayoutRow } from '@/lib/collection/group-sections';
 import { SectionHeaderBar } from '@/components/shared/SectionHeaderBar';
 import { GRID_SECTION_HEADER_H } from './card-list-table-config';
+import '@/styles/inline-card-search.css';
 
 // The virtual-row renderers for CardListTable's grid and list bodies, plus the
 // two "Add cards" hand-off affordances, split out of it (T176). The

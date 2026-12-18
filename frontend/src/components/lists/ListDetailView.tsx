@@ -83,6 +83,7 @@ import {
 } from '@/lib/util/grid-zoom';
 import { useElementWidth } from '@/lib/util/use-element-width';
 import { Button } from '@/components/shared/Button';
+import '@/styles/inline-card-search.css';
 
 const GRID_SIZE_KEY = 'mtg-lists-grid-size';
 

@@ -2,6 +2,7 @@ import type { ChipExpression } from '@/types/index';
 import { SegmentedControl, type Option } from '@/components/shared/form';
 import { ChoiceChips, type ChoiceOption } from '@/components/filter-kit';
 import { ChipExpressionBuilder } from './ChipExpressionBuilder';
+import '@/styles/rule-editor.css';
 
 const EMPTY_EXPR: ChipExpression = { chips: [], joiners: [] };
 

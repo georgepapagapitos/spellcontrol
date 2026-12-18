@@ -71,7 +71,7 @@ describe('density tiers (T135)', () => {
     ['components/play/GameNights.css', '.game-night-attendee-row'],
     ['components/home/AroundTheTable.css', '.home-table-row'],
     ['components/home/YourCardsCard.css', '.home-your-cards-row'],
-    ['styles/stats-breakdown.css', '.collection-insight-row'],
+    ['styles/collection-stats.css', '.collection-insight-row'],
     ['pages/TagsPage.css', '.tags-row'],
     ['pages/cube/cube.css', '.cube-collab-friend-row'],
     ['styles/popover-menu.css', '.deck-row-menu-item'],

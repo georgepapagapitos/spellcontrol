@@ -22,6 +22,7 @@ import {
 import type { ScryfallCard } from '@/deck-builder/types';
 import type { Finish } from '@/types/index';
 import { Button, IconButton } from '@/components/shared/Button';
+import '@/styles/inline-card-search.css';
 import '@/styles/search-row.css';
 
 /** Result layouts: `list` (thumbnail rows, the default), `grid` (card-image

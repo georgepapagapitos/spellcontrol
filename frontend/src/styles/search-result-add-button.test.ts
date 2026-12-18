@@ -15,7 +15,7 @@ import { dirname, join } from 'node:path';
 // same action as two shapes"). The "+" was a filled disc here and a labeled
 // rect in Coach for the same Add.
 const css = readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), 'binder-card-management.css'),
+  join(dirname(fileURLToPath(import.meta.url)), 'inline-card-search.css'),
   'utf8'
 ).replace(/\/\*[\s\S]*?\*\//g, '');
 

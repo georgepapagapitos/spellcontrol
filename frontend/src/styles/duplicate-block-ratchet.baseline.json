@@ -75,7 +75,7 @@
     "locations": [
       "components/play/OnlineGameView.css:.ogv-opp-name",
       "playtest/components/OpponentRail.css:.opponent-entry__name",
-      "styles/binder-rules-editor.css:.filter-group-title"
+      "styles/rule-editor.css:.filter-group-title"
     ]
   },
   "1ece3697bf": {
@@ -88,9 +88,9 @@
   "26432e4c7a": {
     "size": 3,
     "locations": [
-      "styles/binder-rules-editor.css:.color-picker-custom-panel",
       "styles/playtest.css:.playtest-life-panel__cmd-list",
-      "styles/playtest.css:.playtest-life-panel__opponents"
+      "styles/playtest.css:.playtest-life-panel__opponents",
+      "styles/rule-editor.css:.color-picker-custom-panel"
     ]
   },
   "2b48b38547": {
@@ -189,17 +189,17 @@
     "size": 3,
     "locations": [
       "components/play/PlayHome.css:.play-home-live-players",
-      "styles/binder-card-management.css:.inline-card-search-head-title",
+      "styles/inline-card-search.css:.inline-card-search-head-title",
       "styles/play-setup.css:.play-resume-banner-players"
     ]
   },
   "537e9ab616": {
     "size": 6,
     "locations": [
-      "styles/binder-card-management.css:.collection-grid-scryfall:hover  [@media (hover: hover) and (pointer: fine)]",
-      "styles/binder-card-management.css:.collection-list-scryfall:hover  [@media (hover: hover) and (pointer: fine)]",
       "styles/binder-hero.css:.pill-btn:hover  [@media (hover: hover) and (pointer: fine)]",
       "styles/deck-builder-card-list.css:.deck-display-scryfall-trigger:hover  [@media (hover: hover) and (pointer: fine)]",
+      "styles/inline-card-search.css:.collection-grid-scryfall:hover  [@media (hover: hover) and (pointer: fine)]",
+      "styles/inline-card-search.css:.collection-list-scryfall:hover  [@media (hover: hover) and (pointer: fine)]",
       "styles/play-setup.css:.play-setup-roster-add:hover  [@media (hover: hover) and (pointer: fine)]",
       "styles/play-setup.css:.play-setup-seat-deck-add:hover  [@media (hover: hover) and (pointer: fine)]"
     ]
@@ -375,11 +375,11 @@
     "locations": [
       "components/trade/TradeOfferList.css:.trade-offer-status.is-accepted",
       "playtest/components/DiceRoller.css:.playtest-dice-grid button:active",
-      "styles/binder-card-management.css:.collection-grid-scryfall:focus-visible, .collection-grid-scryfall.is-open",
-      "styles/binder-card-management.css:.collection-list-scryfall:focus-visible, .collection-list-scryfall.is-open",
-      "styles/binder-rules-editor.css:.chip-joiner.and",
+      "styles/inline-card-search.css:.collection-grid-scryfall:focus-visible, .collection-grid-scryfall.is-open",
+      "styles/inline-card-search.css:.collection-list-scryfall:focus-visible, .collection-list-scryfall.is-open",
       "styles/playtest.css:.playtest-ctx-sticker-add button:enabled:active, .playtest-ctx-sticker button:active",
       "styles/playtest.css:.playtest-zone-card__primary:active",
+      "styles/rule-editor.css:.chip-joiner.and",
       "styles/search-controls.css:.sort-popover-btn:focus-visible, .sort-popover-btn.open"
     ]
   },
@@ -519,8 +519,8 @@
     "size": 3,
     "locations": [
       "components/deck/CommanderSearch.css:.commander-finder-control",
-      "styles/binder-rules-editor.css:.chip-builder-inner",
-      "styles/deck-builder-combos-list.css:.deck-combos-missing-footer"
+      "styles/deck-builder-combos-list.css:.deck-combos-missing-footer",
+      "styles/rule-editor.css:.chip-builder-inner"
     ]
   },
   "b2b520aef1": {
@@ -673,8 +673,8 @@
     "size": 3,
     "locations": [
       "components/deck/GenerationModePicker.css:.gen-mode-chips",
-      "styles/binder-rules-editor.css:.color-picker",
-      "styles/deck-builder-deck-extras.css:.format-pill-row"
+      "styles/deck-builder-deck-extras.css:.format-pill-row",
+      "styles/rule-editor.css:.color-picker"
     ]
   },
   "d43a5ab7fd": {
@@ -695,10 +695,10 @@
   "d8332e35cc": {
     "size": 4,
     "locations": [
-      "styles/binder-rules-editor.css:.chip-suggest-item:hover  [@media (hover: hover) and (pointer: fine)]",
       "styles/deck-builder-deck-extras.css:.deck-role-bar-clear:hover  [@media (hover: hover) and (pointer: fine)]",
       "styles/playtest.css:.playtest-resistance-banner__dismiss:hover  [@media (hover: hover) and (pointer: fine)]",
-      "styles/playtest.css:.playtest-session-summary__dismiss:hover  [@media (hover: hover) and (pointer: fine)]"
+      "styles/playtest.css:.playtest-session-summary__dismiss:hover  [@media (hover: hover) and (pointer: fine)]",
+      "styles/rule-editor.css:.chip-suggest-item:hover  [@media (hover: hover) and (pointer: fine)]"
     ]
   },
   "d89d044d13": {
@@ -776,7 +776,7 @@
     "size": 2,
     "locations": [
       "components/trade/PrintingChoices.css:.printing-choice-label",
-      "styles/binder-card-management.css:.inline-card-search-tile-printing"
+      "styles/inline-card-search.css:.inline-card-search-tile-printing"
     ]
   },
   "eb9edd5d5d": {
@@ -784,7 +784,7 @@
     "locations": [
       "components/binder/BinderEditorPreviewStrip.css:.binder-editor-preview-strip-text",
       "components/trade/TradeReview.css:.trade-review-info",
-      "styles/stats-breakdown.css:.collection-insight-row-text"
+      "styles/collection-stats.css:.collection-insight-row-text"
     ]
   },
   "ed67ba1efe": {
@@ -804,8 +804,8 @@
   "efd528bac2": {
     "size": 2,
     "locations": [
-      "styles/binder-card-management.css:.collection-list-scryfall-text",
-      "styles/deck-builder-card-list.css:.deck-display-scryfall-trigger-text"
+      "styles/deck-builder-card-list.css:.deck-display-scryfall-trigger-text",
+      "styles/inline-card-search.css:.collection-list-scryfall-text"
     ]
   },
   "f5bfc9911f": {

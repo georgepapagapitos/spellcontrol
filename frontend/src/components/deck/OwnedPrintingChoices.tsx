@@ -13,6 +13,7 @@ import {
   ownedPrintingStatus,
   type OwnedPrinting,
 } from './owned-printings';
+import '@/styles/inline-card-search.css';
 
 const PAGE = 8;
 

@@ -5,6 +5,7 @@ import { useAnchoredPanel } from '@/lib/overlays/use-anchored-panel';
 import { searchFilterFields, type FilterFieldId } from '@/lib/search/filter-fields';
 import { Button } from '@/components/shared/Button';
 import { Surface } from '@/components/shared/Surface';
+import '@/styles/rule-editor.css';
 
 interface Props {
   /** Fields already showing a row in this group — hidden from the list. */
