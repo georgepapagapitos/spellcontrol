@@ -19,16 +19,19 @@ const rule = (selector: string) => {
  *
  * The trigger grew to a 24px hit box (WCAG 2.5.8) while its column stayed
  * 12px, so on hover the trigger's plate hung past the row's right edge. This
- * pins the column to the trigger's width and forbids an inline negative
- * margin, which would push the box back out of it.
+ * sizes the column to the trigger (an auto width, so the trigger's 24px floor
+ * sets it at 100% text and its text-sized glyph at 200%, where a fixed 24px
+ * let the 36px trigger run 4px past the row, E1173) and forbids an inline
+ * negative margin, which would push the box back out of it.
  */
 describe('deck row — the ⋮ trigger stays inside its column', () => {
-  it('sizes the column to the trigger min-width', () => {
+  it('sizes the column to the trigger, whose min-width is the floor', () => {
     const trigger = rule('.deck-row-menu-trigger').match(/min-width:\s*([^;]+);/);
     expect(trigger, 'trigger has no min-width').toBeTruthy();
+    expect(trigger![1].trim()).toBe('24px');
     const slot = rule('.deck-row > .deck-row-menu').match(/(?:^|\s)width:\s*([^;]+);/);
     expect(slot, 'deck row menu column has no width').toBeTruthy();
-    expect(slot![1].trim()).toBe(trigger![1].trim());
+    expect(slot![1].trim()).toBe('auto');
   });
 
   it('only trims the trigger box on the block axis', () => {
