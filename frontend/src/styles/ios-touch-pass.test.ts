@@ -122,3 +122,12 @@ describe('a deck name of one unbroken word', () => {
     ).toEqual([{ media: '', value: 'anywhere' }]);
   });
 });
+
+describe('a popover opened beside a mid-screen trigger', () => {
+  // It opened upward, past the top of a phone, with its search field under the
+  // status bar: the sheet never read the room the placement reports.
+  it('caps the rule field picker to that room', () => {
+    const [cap] = values('styles/rule-editor.css', '.rule-field-panel', 'max-height');
+    expect(cap.value).toContain('var(--panel-room');
+  });
+});
