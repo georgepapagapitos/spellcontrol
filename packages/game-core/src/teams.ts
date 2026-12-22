@@ -54,3 +54,35 @@ export function joinTeamLife(state: GameState): GameState {
     players: state.players.map((p) => ({ ...p, life: low.get(teamOf(p.seat))! })),
   };
 }
+
+/**
+ * Who goes out. 2HG: one player losing loses the game for the team (CR 810.8a),
+ * whether by the shared totals or by 21 from one commander dealt to that player.
+ * Loss conditions alone count: a teammate merely marked out (an old save) does
+ * not take the team with them.
+ */
+export function lossByTeam(
+  state: GameState,
+  meets: (player: GameState['players'][number]) => boolean
+): (player: GameState['players'][number]) => boolean {
+  if (state.format !== '2hg') return meets;
+  const lost = new Set(
+    state.players.filter((p) => meets({ ...p, eliminated: false })).map((p) => teamOf(p.seat))
+  );
+  return (p) => lost.has(teamOf(p.seat));
+}
+
+/**
+ * Run `reduce` on a joined table. An action that changes nothing hands back the
+ * state as it came: a rejoined total at the same `version` would never reach a
+ * client that polls for a newer one.
+ */
+export function onJoinedTeams<A>(
+  state: GameState,
+  action: A,
+  reduce: (prev: GameState, action: A) => GameState
+): GameState {
+  const prev = joinTeamLife(state);
+  const next = reduce(prev, action);
+  return next === prev ? state : next;
+}

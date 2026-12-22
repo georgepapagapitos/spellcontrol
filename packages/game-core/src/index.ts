@@ -37,7 +37,7 @@ export type GameLayout = string;
 // which imports nothing but *types* back from here (erased at compile time).
 import { summarizeGame, type GameSummary } from './summary';
 import { stepDungeon, type DungeonId, type DungeonProgress } from './dungeons';
-import { hasWholeTeams, joinTeamLife, poisonLimit, teamOf } from './teams';
+import { hasWholeTeams, lossByTeam, onJoinedTeams, poisonLimit, teamOf } from './teams';
 import { isLogged, recordSender } from './undo-log';
 
 export * from './dungeons';
@@ -716,16 +716,7 @@ function checkLossConditions(player: GamePlayer, state: GameState): boolean {
 
 function maybeAutoEliminate(state: GameState): { state: GameState; auto: number[] } {
   const auto: number[] = [];
-  // 2HG: one player losing loses the game for the team (CR 810.8a), whether by
-  // the shared totals or by 21 from one commander dealt to that player.
-  const lostTeams =
-    state.format === '2hg'
-      ? new Set(
-          state.players.filter((p) => checkLossConditions(p, state)).map((p) => teamOf(p.seat))
-        )
-      : null;
-  const lost = (p: GamePlayer) =>
-    lostTeams ? lostTeams.has(teamOf(p.seat)) : checkLossConditions(p, state);
+  const lost = lossByTeam(state, (p) => checkLossConditions(p, state));
   const players = state.players.map((p) => {
     if (!p.eliminated && lost(p)) {
       auto.push(p.seat);
@@ -961,7 +952,10 @@ export function gameClockStart(
 }
 
 export function applyAction(state: GameState, action: GameAction): GameState {
-  const prev = joinTeamLife(state);
+  return onJoinedTeams(state, action, reduce);
+}
+
+function reduce(prev: GameState, action: GameAction): GameState {
   if (isLogged(prev, action)) return prev;
   const ts = action.ts ?? Date.now();
   // Legacy tolerance: old persisted states won't have activeSeat / designations.

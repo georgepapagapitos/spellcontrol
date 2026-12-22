@@ -4858,4 +4858,28 @@ describe('PATCH /api/games/:code amounts and 2HG (E1183)', () => {
     // The keypad's four digits are well inside the bound.
     expect((await send({ type: 'set-life', seat: 0, value: 9999, actorSeat: 0 })).status).toBe(200);
   });
+
+  it('bounds a starting life change, and ends a game on the server’s clock', async () => {
+    const host = await registerAndGetCookie('games_endedat_host');
+    const created = await request(app).post('/api/games').set('Cookie', host).send({});
+    const code = created.body.game.code as string;
+    let game = created.body.game;
+    const patch = async (action: unknown) => {
+      const res = await request(app)
+        .patch(`/api/games/${code}`)
+        .set('Cookie', host)
+        .send({ baseVersion: game.version, actions: [action] });
+      if (res.body.game) game = res.body.game;
+      return res;
+    };
+    const settings = (startingLife: number) => ({ type: 'settings', patch: { startingLife } });
+    expect((await patch(settings(1e21))).status).toBe(400);
+    expect((await patch(settings(30))).status).toBe(200);
+    await patch({ type: 'start' });
+    const before = Date.now();
+    await patch({ type: 'end', winnerSeat: 0, ts: 4_000_000_000_000 });
+    expect(game.status).toBe('finished');
+    expect(game.endedAt).toBeGreaterThanOrEqual(before);
+    expect(game.endedAt).toBeLessThanOrEqual(Date.now());
+  });
 });

@@ -464,6 +464,10 @@ gamesRouter.patch('/:code', writeLimiter, requireOwner, async (req: Request, res
     }
   }
 
+  // The server's clock ends a game: `action.ts` is the client's, and a phone's
+  // can be far off.
+  if (current.endedAt == null && next.endedAt != null) next = { ...next, endedAt: Date.now() };
+
   const updated = await db
     .update(gameSessions)
     .set({

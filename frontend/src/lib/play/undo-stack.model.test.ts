@@ -34,8 +34,7 @@ function table(formats: GameFormat[]): GameState {
     hostUserId: null,
     format,
     startingLife: life,
-    // 2HG commander damage still splits the team's life here (E1183).
-    commanderDamageEnabled: format !== '2hg' && format !== 'horde',
+    commanderDamageEnabled: format !== 'horde',
     poisonEnabled: format !== 'horde',
     players: Array.from({ length: seats }, (_, i) =>
       makePlayer({ id: `p${i}`, userId: null, seat: i, name: `P${i}`, partner, startingLife: life })

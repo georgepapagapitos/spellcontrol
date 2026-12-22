@@ -228,6 +228,19 @@ function wander(rand: () => number): GameState {
   return g;
 }
 
+describe('a 2HG game saved with two team totals', () => {
+  it('undoes the tap, not the rejoining', () => {
+    const start = table('2hg', 4);
+    const split = {
+      ...start,
+      players: start.players.map((p) => (p.seat === 0 ? { ...p, life: 9 } : p)),
+    };
+    const g = tap(split, { type: 'life', seat: 1, delta: -1, actorSeat: 1 });
+    expect(g.players[1].life).toBe(8);
+    expect(undo(g).players.map((p) => p.life)).toEqual([9, 9, 30, 30]);
+  });
+});
+
 describe('an Undo never knocks out what the table did not', () => {
   const act = (game: GameState, ...actions: GameAction[]) => actions.reduce(applyAction, game);
   const life = (seat: number, delta: number): GameAction => ({

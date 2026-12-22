@@ -2052,7 +2052,56 @@ describe('Two-Headed Giant commander damage (E1183)', () => {
   });
 });
 
+describe('an old 2HG save (E1183)', () => {
+  const saved = (patch: (seat: number) => Partial<GameState['players'][number]>) => {
+    const s = applyAction(lobby(4, { format: '2hg' }), { type: 'start' });
+    return { ...s, players: s.players.map((p) => ({ ...p, life: 30, ...patch(p.seat) })) };
+  };
+  const note = { type: 'note', actorSeat: 2, message: 'gg' } as const;
+
+  it('does not take a healed team out because one teammate is still marked out', () => {
+    const s = saved((seat) => (seat < 2 ? { life: 12, eliminated: seat === 0 } : {}));
+    const next = applyAction(s, note);
+    expect(next.players.map((p) => p.eliminated)).toEqual([true, false, false, false]);
+    expect(next.status).toBe('active');
+  });
+
+  it('hands a no-op back unchanged, so the totals never move under one version', () => {
+    const s = saved((seat) => (seat === 0 ? { life: 9 } : {}));
+    expect(applyAction(s, { type: 'start' })).toBe(s);
+  });
+
+  it('leaves a finished game’s totals as they were recorded', () => {
+    const s = { ...saved((seat) => (seat === 0 ? { life: 9 } : {})), status: 'finished' as const };
+    expect(applyAction(s, note).players.map((p) => p.life)).toEqual([9, 30, 30, 30]);
+  });
+});
+
 describe('counters and timestamps (E1183)', () => {
+  it('counts a stored null counter from zero', () => {
+    const s = applyAction(lobby(), { type: 'start' });
+    const stored = { ...s, tableCounters: { Storm: null as unknown as number } };
+    const next = applyAction(stored, {
+      type: 'counter',
+      seat: null,
+      name: 'Storm',
+      delta: 2,
+      actorSeat: 0,
+    });
+    expect(next.tableCounters).toEqual({ Storm: 2 });
+  });
+
+  it('leaves the counters alone when removing one that only the prototype has', () => {
+    const s = { ...applyAction(lobby(), { type: 'start' }), tableCounters: { Storm: 1 } };
+    const next = applyAction(s, {
+      type: 'counter-remove',
+      seat: null,
+      name: 'constructor',
+      actorSeat: 0,
+    });
+    expect(next.tableCounters).toBe(s.tableCounters);
+  });
+
   it('counts a counter named like a built-in property', () => {
     let s = applyAction(lobby(), { type: 'start' });
     for (const name of ['constructor', 'toString', '__proto__']) {
