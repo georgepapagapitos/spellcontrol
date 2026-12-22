@@ -17,7 +17,7 @@ import { paletteForIndex } from '@/lib/play/seat-palette';
 import { useAnimatedNumber } from '@/lib/util/use-animated-number';
 import { useFloatingDelta } from '@/lib/play/use-floating-delta';
 import { haptics } from '@/lib/util/haptics';
-import { capture, clearUndo, peekLabel, popRestore, runSuppressed } from '@/lib/play/undo-stack';
+import { capture, peekLabel, popUndo, runSuppressed } from '@/lib/play/undo-stack';
 import { cmdDamageFillRatio, cmdDamageToLethal } from '@/lib/play/cmd-damage';
 import { HOLD_JUMP } from '@/lib/play/hold-ramp';
 import { useTapAndHold } from '@/lib/play/tap-and-hold';
@@ -77,35 +77,43 @@ export function OnlineGameView({ game, errorMessage, onEnd, onLeave, onRematch }
   const cancelGameRequest = usePlayStore((s) => s.cancelGameRequest);
 
   // Wrap dispatch so undoable actions (life/poison/cmd-dmg — see isUndoable)
-  // snapshot the pre-action state first; `game` is the live pre-action state
-  // on every render, so capture sees the right baseline. Unlike GameBoard
-  // there's no `reset`-clears-the-stack branch here — this view never emits
-  // a `reset` action, and the leave/end paths already clearUndo via
-  // resetOnlineState (store/play.ts).
+  // record what they change first; `game` is the live pre-action state on every
+  // render. A change the server turns down is dropped from the stack, since
+  // there is nothing to take back. Unlike GameBoard there's no
+  // `reset`-clears-the-stack branch here — this view never emits a `reset`
+  // action, and the leave/end paths already clearUndo via resetOnlineState
+  // (store/play.ts).
+  const [undoError, setUndoError] = useState<string | null>(null);
   const dispatchTracked = useCallback(
-    (action: GameAction) => {
-      capture(game.id, game, action);
-      void dispatchOnline(action);
+    async (action: GameAction) => {
+      setUndoError(null);
+      const drop = capture(game.id, game, action);
+      if ((await dispatchOnline(action)) === false) drop();
     },
     [game, dispatchOnline]
   );
 
-  // Undo = compensating actions back to the last snapshot, sent as ONE
-  // dispatchOnline batch (not N sequential calls) so the optimistic UI and
-  // version handling stay atomic — these are server round-trips, unlike
-  // GameBoard's local dispatch. Suppressed so the restore itself isn't
-  // captured. `undoNonce` tells LifeControls to drop its floating-delta
-  // chip the instant a burst is undone, mirroring GameBoard.
+  // Undo = actions reversing the last change, sent as ONE dispatchOnline batch
+  // (not N sequential calls) so the optimistic UI and version handling stay
+  // atomic. If the server doesn't take it, the entry goes back on the stack and
+  // the error banner says so. `undoNonce` tells LifeControls to drop its
+  // floating-delta chip the instant a burst is undone, mirroring GameBoard.
   const [undoNonce, setUndoNonce] = useState(0);
   const undoLabel = game.status !== 'finished' ? peekLabel(game.id) : null;
-  const onUndo = useCallback(() => {
-    const actions = popRestore(game.id, game);
+  const onUndo = useCallback(async () => {
+    const { actions, restore } = popUndo(game.id, game);
     if (actions.length === 0) return;
+    setUndoError(null);
+    let sent: Promise<boolean> | undefined;
     runSuppressed(() => {
-      void dispatchOnline(actions);
+      sent = dispatchOnline(actions);
     });
     setUndoNonce((n) => n + 1);
     haptics.tap();
+    if ((await sent) !== false) return;
+    restore();
+    setUndoError("Couldn't undo. Try again.");
+    setUndoNonce((n) => n + 1);
   }, [game, dispatchOnline]);
 
   // Keyboard undo (Cmd/Ctrl+Z) — mirrors GameBoard: skipped while typing in
@@ -118,23 +126,11 @@ export function OnlineGameView({ game, errorMessage, onEnd, onLeave, onRematch }
       if (tag === 'input' || tag === 'textarea' || target?.isContentEditable) return;
       if (!undoLabel) return;
       e.preventDefault();
-      onUndo();
+      void onUndo();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onUndo, undoLabel]);
-
-  // dispatchOnline's failure path (409 version conflict, 403 own-seat
-  // rejection, or a thrown-reducer validation error) refetches authoritative
-  // server state or otherwise invalidates the optimistic view it was built
-  // on. A local undo stack captured against the pre-refetch state could then
-  // emit compensations for state the server never actually had, so any
-  // reported online error wipes this device's stack rather than risk a wrong
-  // restore — the misclick just stops being undoable; the player can still
-  // fix it by hand.
-  useEffect(() => {
-    if (errorMessage) clearUndo(game.id);
-  }, [errorMessage, game.id]);
 
   const mySeat = game.players.find((p) => p.userId === user?.id) ?? null;
   const viewerSeated = mySeat != null;
@@ -172,9 +168,9 @@ export function OnlineGameView({ game, errorMessage, onEnd, onLeave, onRematch }
 
   return (
     <div className="ogv" data-status={game.status}>
-      {errorMessage && (
+      {(undoError ?? errorMessage) && (
         <div className="ogv-error" role="alert">
-          {errorMessage}
+          {undoError ?? errorMessage}
         </div>
       )}
 

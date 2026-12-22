@@ -3,7 +3,7 @@ import {
   capture,
   canUndo,
   peekLabel,
-  popRestore,
+  popUndo,
   clearUndo,
   isUndoable,
   runSuppressed,
@@ -26,6 +26,8 @@ function game(): GameState {
     ],
   });
 }
+
+const popRestore = (id: string, current: GameState) => popUndo(id, current).actions;
 
 describe('undo-stack', () => {
   beforeEach(() => clearUndo('g1'));
@@ -71,7 +73,7 @@ describe('undo-stack', () => {
     const kinds = g.events.map(
       (e) => `${e.kind}${e.undone ? ':undone' : ''}${e.undo ? ':undo' : ''}`
     );
-    expect(kinds).toEqual(['start', 'life:undone', 'set-life:undo']);
+    expect(kinds).toEqual(['start', 'life:undone', 'life:undo']);
   });
 
   it('coalesces a rapid burst into one undo', () => {

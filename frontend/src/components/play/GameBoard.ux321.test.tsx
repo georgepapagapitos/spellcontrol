@@ -112,7 +112,7 @@ vi.mock('@/lib/play/undo-stack', () => ({
   capture: vi.fn(),
   clearUndo: vi.fn(),
   peekLabel: vi.fn(() => 'Commander damage'),
-  popRestore: vi.fn(() => []),
+  popUndo: vi.fn(() => ({ actions: [], restore: vi.fn() })),
   runSuppressed: vi.fn((fn: () => void) => fn()),
 }));
 
@@ -237,8 +237,8 @@ describe('UX-325 — elimination beat + inline Undo', () => {
   });
 
   it('pp-elim-undo-btn calls the undo path when clicked', async () => {
-    const { popRestore } = await import('@/lib/play/undo-stack');
-    const mockRestore = vi.mocked(popRestore);
+    const { popUndo } = await import('@/lib/play/undo-stack');
+    const mockRestore = vi.mocked(popUndo);
 
     const player = makeTestPlayer({ eliminated: false });
     const game = makeTestState([player]);

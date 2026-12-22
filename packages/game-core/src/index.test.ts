@@ -1990,3 +1990,37 @@ describe('the game clock waits for the first real action', () => {
     expect(gameClockStart(s)).toBeNull();
   });
 });
+
+describe('undoOf flags only what was taken back (E1182)', () => {
+  const marks = (s: GameState) =>
+    s.events.slice(1).map((e) => `${e.targetSeat}:${e.kind}${e.undone ? ':undone' : ''}`);
+
+  it("leaves other seats' and other counters' later events standing", () => {
+    let s = applyAction(lobby(2, { poisonEnabled: true }), { type: 'start' });
+    const anchor = s.events.at(-1)!.id;
+    s = applyAction(s, { type: 'life', seat: 0, delta: -3, actorSeat: 0 });
+    s = applyAction(s, { type: 'poison', seat: 0, delta: 1, actorSeat: 0 });
+    s = applyAction(s, { type: 'life', seat: 1, delta: -5, actorSeat: 1 });
+    s = applyAction(s, { type: 'life', seat: 0, delta: 3, actorSeat: 0, undoOf: anchor });
+    expect(marks(s)).toEqual(['0:life:undone', '0:poison', '1:life', '0:life']);
+  });
+
+  it('flags commander damage from that commander only, and a 2HG teammate with it', () => {
+    let s = applyAction(lobby(4, { format: '2hg' }), { type: 'start' });
+    const anchor = s.events.at(-1)!.id;
+    s = applyAction(s, { type: 'cmd-dmg', seat: 0, fromSeat: 2, delta: 2, actorSeat: 0 });
+    s = applyAction(s, { type: 'cmd-dmg', seat: 0, fromSeat: 3, delta: 4, actorSeat: 0 });
+    s = applyAction(s, {
+      type: 'cmd-dmg',
+      seat: 0,
+      fromSeat: 2,
+      delta: -2,
+      actorSeat: 0,
+      undoOf: anchor,
+    });
+    expect(marks(s)).toEqual(['0:cmd-dmg:undone', '0:cmd-dmg', '0:cmd-dmg']);
+    s = applyAction(s, { type: 'life', seat: 1, delta: -1, actorSeat: 1 });
+    s = applyAction(s, { type: 'life', seat: 0, delta: 1, actorSeat: 0, undoOf: anchor });
+    expect(marks(s).at(-2)).toBe('1:life:undone');
+  });
+});

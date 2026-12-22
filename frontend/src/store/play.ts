@@ -17,7 +17,6 @@ import {
   type GamePlayer,
   type GameRecord,
   type GameState,
-  type HordeStep,
   isWinningSeat,
 } from '@spellcontrol/game-core';
 import {
@@ -45,6 +44,7 @@ import { subscribeGameEvents } from '@/lib/play/games-sse';
 import { subscribeGameLongPoll, usesLongPoll } from '@/lib/play/games-longpoll';
 import { cancelBoardPublish } from '@/lib/play/games-board';
 import { setHapticsEnabled } from '@/lib/util/haptics';
+import { hordeStepAlreadyMessage } from '@/lib/play/horde-step-message';
 import { clearUndo } from '@/lib/play/undo-stack';
 import { applyEditToRecord, applyEditToState } from '@/lib/play/edit-game-record';
 import { FORMAT_OPTIONS } from '@/lib/play/game-formats';
@@ -413,7 +413,8 @@ interface PlayState {
    *  spectators switched on; otherwise the read 404s like any unknown code. */
   watchOnline(code: string): Promise<GameState>;
   refreshOnline(): Promise<void>;
-  dispatchOnline(actions: GameAction | GameAction[]): Promise<void>;
+  /** Resolves false when the server never took these actions. */
+  dispatchOnline(actions: GameAction | GameAction[]): Promise<boolean>;
   leaveOnline(): Promise<void>;
   clearOnline(): void;
   startPolling(): void;
@@ -490,6 +491,8 @@ let pollVisibilityHandler: (() => void) | null = null;
  * are re-applied on top of it for continued optimistic display.
  */
 let pendingActions: GameAction[] = [];
+/** Actions a failed flush threw away, so their dispatcher can be told. */
+const failedActions = new WeakSet<GameAction>();
 let flushPromise: Promise<void> | null = null;
 let serverVersion = 0;
 let serverCode: string | null = null;
@@ -769,7 +772,8 @@ async function recoverFromServerState(
   successError: string,
   fallbackError: string | null,
   set: (partial: Partial<PlayState>) => void
-): Promise<void> {
+): Promise<GameState | null> {
+  for (const a of pendingActions) failedActions.add(a);
   pendingActions = [];
   try {
     const fresh = await apiGetGame(code);
@@ -777,6 +781,7 @@ async function recoverFromServerState(
       serverVersion = fresh.version;
       set({ online: fresh, onlineError: successError });
       announceHostChange(fresh);
+      return fresh;
     } else if (fallbackError !== null) {
       set({ onlineError: fallbackError });
     }
@@ -786,27 +791,7 @@ async function recoverFromServerState(
     }
     /* else: surfaced via subsequent poll (409 pattern) */
   }
-}
-
-/**
- * A dropped `reveal`/`confirm`/`take` horde-step (or a dropped `horde-done`)
- * lost a 409 race to another seat's own move — this names what that seat
- * already did, read off the fresh log's own last step (not the dropped
- * action: `horde-done` never appends its own step, so the log's last entry
- * is the only source). `null` for a step kind that lost the race but has no
- * "already did X" phrasing (damage/move commute instead of landing here).
- */
-function hordeStepAlreadyMessage(kind: HordeStep['k'], name: string): string | null {
-  switch (kind) {
-    case 'take':
-      return `${name} already took the hit.`;
-    case 'confirm':
-      return `${name} already confirmed the reveal.`;
-    case 'reveal':
-      return `${name} already started the horde's turn.`;
-    default:
-      return null;
-  }
+  return null;
 }
 
 /**
@@ -1167,8 +1152,9 @@ export const usePlayStore = create<PlayState>()(
 
       dispatchOnline: async (actions) => {
         const cur = get().online;
-        if (!cur || !serverCode) return;
+        if (!cur || !serverCode) return false;
         const list = Array.isArray(actions) ? actions : [actions];
+        const accepted = () => !list.some((a) => failedActions.has(a));
 
         // Apply optimistically for instant UI.
         let optimistic = cur;
@@ -1176,12 +1162,12 @@ export const usePlayStore = create<PlayState>()(
           for (const a of list) optimistic = applyAction(optimistic, a);
         } catch (err) {
           set({ onlineError: userMessage(err, "That move isn't allowed right now.") });
-          return;
+          return false;
         }
         set({ online: optimistic });
         pendingActions.push(...list);
 
-        if (flushPromise) return flushPromise;
+        if (flushPromise) return flushPromise.then(accepted);
         flushPromise = (async () => {
           try {
             while (pendingActions.length > 0) {
@@ -1198,7 +1184,9 @@ export const usePlayStore = create<PlayState>()(
                 recordIfFinished(result.game, set);
               } catch (err) {
                 const e = err as Error & { status?: number };
+                const refused = () => batch.forEach((a) => failedActions.add(a));
                 if (e.status === 409) {
+                  refused();
                   // Server is ahead — drop the optimistic stack and refetch.
                   // No knownVersion here, so apiGetGame always returns the full
                   // state (never the null short-circuit).
@@ -1259,6 +1247,7 @@ export const usePlayStore = create<PlayState>()(
                     }
                   }
                 } else if (e.status === 403) {
+                  refused();
                   await recoverFromServerState(
                     code,
                     userMessage(e, "That move isn't allowed right now."),
@@ -1276,12 +1265,19 @@ export const usePlayStore = create<PlayState>()(
                   // server never accepted until some other player happened to
                   // move. Reconcile like the 403 path, surfacing the failure
                   // whether or not the refetch succeeds.
-                  await recoverFromServerState(
+                  const fresh = await recoverFromServerState(
                     code,
                     userMessage(e, "That didn't go through. Try again."),
                     userMessage(e, "That didn't go through. Try again."),
                     set
                   );
+                  // A lost reply is not a lost request: stamped actions found
+                  // in the fresh log did land.
+                  const landed = batch.every(
+                    (a) => a.ts !== undefined && fresh?.events.some((ev) => ev.ts === a.ts)
+                  );
+                  if (landed) set({ onlineError: null });
+                  else refused();
                 }
               }
             }
@@ -1289,7 +1285,7 @@ export const usePlayStore = create<PlayState>()(
             flushPromise = null;
           }
         })();
-        return flushPromise;
+        return flushPromise.then(accepted);
       },
 
       leaveOnline: async () => {

@@ -511,18 +511,32 @@ function pushEvent(
 
 /**
  * An Undo just appended its compensating event (the last one): flag it `undo`,
- * and flag every event after `anchorId` — the last event that still stands —
- * as `undone`. Earlier compensating events of the same Undo keep their `undo`
- * mark. An anchor the bounded log has already trimmed away flags nothing
- * beyond the compensating event itself: better to under-report an undo than to
- * void the whole game.
+ * and flag the events after `anchorId` (the last one standing when the undone
+ * change was made) that it takes back as `undone`: same seat (or 2HG
+ * teammate) and same counter. What the table did elsewhere since stands.
+ * Earlier compensating events keep their `undo` mark. An anchor the bounded log
+ * has already trimmed away flags nothing beyond the compensating event itself:
+ * better to under-report an undo than to void the whole game.
  */
-function markUndone(events: GameEvent[], anchorId: string): GameEvent[] {
+function markUndone(state: GameState, anchorId: string): GameEvent[] {
+  const events = state.events;
   const last = events.length - 1;
+  const undo = events[last];
   const anchor = events.findIndex((e) => e.id === anchorId);
+  const family = (e: GameEvent) =>
+    e.kind === 'set-life' ? 'life' : e.kind === 'revive' ? 'eliminate' : e.kind;
+  const takesBack = (e: GameEvent) =>
+    family(e) === family(undo) &&
+    e.fromSeat === undo.fromSeat &&
+    !e.fromPartner === !undo.fromPartner &&
+    (e.targetSeat === undo.targetSeat ||
+      (state.format === '2hg' &&
+        e.targetSeat !== null &&
+        undo.targetSeat !== null &&
+        teamOf(e.targetSeat) === teamOf(undo.targetSeat)));
   return events.map((e, i) => {
     if (i === last) return { ...e, undo: true };
-    if (anchor === -1 || i <= anchor || e.undo || e.undone) return e;
+    if (anchor === -1 || i <= anchor || e.undo || e.undone || !takesBack(e)) return e;
     return { ...e, undone: true };
   });
 }
@@ -1550,7 +1564,7 @@ export function applyAction(prev: GameState, action: GameAction): GameState {
   }
 
   if ('undoOf' in action && typeof action.undoOf === 'string' && next.events !== prev.events) {
-    next = { ...next, events: markUndone(next.events, action.undoOf) };
+    next = { ...next, events: markUndone(next, action.undoOf) };
   }
 
   // The clock starts on the first real action, stamped with that action's ts

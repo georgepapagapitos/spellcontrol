@@ -37,7 +37,7 @@ import { useLockBodyScroll } from '@/lib/overlays/use-lock-body-scroll';
 import { useBackgroundInert } from '@/lib/overlays/use-background-inert';
 import { useFullscreen } from '@/lib/util/use-fullscreen';
 import { useBoardKeepStill } from '@/lib/play/use-board-keep-still';
-import { capture, clearUndo, peekLabel, popRestore, runSuppressed } from '@/lib/play/undo-stack';
+import { capture, clearUndo, peekLabel, popUndo, runSuppressed } from '@/lib/play/undo-stack';
 import { useCardThumb } from '@/lib/cards/card-thumbs';
 import { scryfallArtCrop } from '../../lib/offline/slim-to-scryfall';
 import { cmdDamageFillRatio, cmdDamageToLethal } from '@/lib/play/cmd-damage';
@@ -243,7 +243,7 @@ export function GameBoard({
     [game, dispatch]
   );
 
-  // Undo = compensating actions back to the last snapshot. Suppressed so the
+  // Undo = actions reversing the last change. Suppressed so the
   // restore actions don't themselves get captured. Bumping `undoNonce`
   // signals panels to drop their transient floating-delta chips so the
   // running-burst badge (e.g. "+6") vanishes the instant the burst is undone
@@ -251,7 +251,7 @@ export function GameBoard({
   const [undoNonce, setUndoNonce] = useState(0);
   const undoLabel = game.status !== 'finished' ? peekLabel(game.id) : null;
   const onUndo = useCallback(() => {
-    const actions = popRestore(game.id, game);
+    const { actions } = popUndo(game.id, game);
     if (actions.length === 0) return;
     runSuppressed(() => {
       for (const a of actions) dispatch(a);

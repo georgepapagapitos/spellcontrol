@@ -69,8 +69,8 @@ export type GameAction =
   // The five undoable kinds accept `undoOf`: the id of the last event that
   // stands. Undo dispatches ordinary compensating actions (the reducer has no
   // "undo" — it is shared with the server), and this is how the log learns
-  // that everything after `undoOf` was taken back: the reducer flags those
-  // events `undone` and the compensating event itself `undo`. Optional, so
+  // which change was taken back: the reducer flags that seat's events of the
+  // same kind after `undoOf` `undone` and the compensating event itself `undo`. Optional, so
   // every existing dispatch and every persisted online action is untouched.
   | {
       type: 'life';

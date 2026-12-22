@@ -55,8 +55,8 @@ export interface OnlineTable {
    *  holder claimed from `/play` must show here too, not just designations
    *  claimed through this device's own DesignationsPicker. */
   designations: GameDesignations;
-  /** Mirrors `OnlineGameView`'s `dispatchTracked`: snapshots the pre-action
-   *  table state for undo (`capture` no-ops for anything `isUndoable`
+  /** Mirrors `OnlineGameView`'s `dispatchTracked`: records what the
+   *  action changes, for undo (`capture` no-ops for anything `isUndoable`
    *  doesn't cover, e.g. `phase`/`pass-turn`), then dispatches to the server. */
   dispatch(action: GameAction): void;
 }
@@ -167,8 +167,10 @@ export function useOnlineTable(state: PlaytestState): OnlineTable | null {
   const dispatch = useCallback(
     (action: GameAction) => {
       if (!online) return;
-      capture(online.id, online, action);
-      void dispatchOnline(action);
+      const drop = capture(online.id, online, action);
+      void (async () => {
+        if ((await dispatchOnline(action)) === false) drop();
+      })();
     },
     [online, dispatchOnline]
   );

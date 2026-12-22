@@ -4770,3 +4770,43 @@ describe('dungeon tracking and Two-Headed Giant over the wire', () => {
     expect(bad.status).toBe(400);
   });
 });
+
+describe('PATCH /api/games/:code online undo (E1182)', () => {
+  it('accepts an undo of your own seat after someone else acted, and keeps their change', async () => {
+    const host = await registerAndGetCookie('games_undo_host');
+    const guest = await registerAndGetCookie('games_undo_guest');
+    const created = await request(app).post('/api/games').set('Cookie', host).send({});
+    const code = created.body.game.code as string;
+    let game = (await request(app).post(`/api/games/${code}/join`).set('Cookie', guest).send({}))
+      .body.game;
+    const patch = async (cookie: string, actions: unknown[]) => {
+      const res = await request(app)
+        .patch(`/api/games/${code}`)
+        .set('Cookie', cookie)
+        .send({ baseVersion: game.version, actions });
+      if (res.body.game) game = res.body.game;
+      return res;
+    };
+    await patch(host, [{ type: 'start' }]);
+    const anchor = game.events.at(-1).id;
+    await patch(host, [{ type: 'life', seat: 0, delta: -3, actorSeat: 0 }]);
+    await patch(guest, [{ type: 'life', seat: 1, delta: -5, actorSeat: 1 }]);
+
+    // Restoring every seat is refused outright: that was the old Undo.
+    const everySeat = await patch(host, [
+      { type: 'set-life', seat: 0, value: 40, actorSeat: 0 },
+      { type: 'set-life', seat: 1, value: 40, actorSeat: 1 },
+    ]);
+    expect(everySeat.status).toBe(403);
+
+    // What `popUndo` sends: the amount the action moved, on the acted seat.
+    const res = await patch(host, [
+      { type: 'life', seat: 0, delta: 3, actorSeat: 0, undoOf: anchor, ts: 123 },
+    ]);
+    expect(res.status).toBe(200);
+    expect(res.body.game.players.map((p: { life: number }) => p.life)).toEqual([40, 35]);
+    const lives = res.body.game.events.filter((e: { kind: string }) => e.kind === 'life');
+    expect(lives.map((e: { undone?: true }) => !!e.undone)).toEqual([true, false, false]);
+    expect(lives.at(-1)).toMatchObject({ undo: true, ts: 123 });
+  });
+});
