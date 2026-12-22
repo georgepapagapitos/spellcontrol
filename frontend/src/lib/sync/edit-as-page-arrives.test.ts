@@ -117,3 +117,67 @@ describe('a derived write on a row a page has just written', () => {
     expect(ids(pushedUpserts())).toEqual(['deck:d3']);
   });
 });
+
+describe('a derived save whose IndexedDB read predates the page write', () => {
+  const cube = (name: string) => ({
+    id: 'c1',
+    name,
+    size: 360,
+    cube: { cards: [] },
+    isPhysical: true,
+    savedAt: 1,
+    picks: [
+      { slotId: 's0', card: { name: 'Opt' }, allocatedCopyId: 'spare', printingFinishKey: null },
+    ],
+  });
+  const nameOf = (row: unknown) => (row as { name: string }).name;
+
+  it('does not push the old cube over another device’s rename', async () => {
+    put('cube', 'c1', cube('Mine'));
+    const tab = await synced();
+    const { remapCubeAllocations } = await import('@/lib/cube/remap-cube-allocations');
+    put('cube', 'c1', cube('Other device'));
+    for (let i = 0; i < 3; i++) putDeck(deck(`z${i}`, []));
+    server.pageSize = 1;
+
+    // The save's read is real, and its result arrives only once the pull is writing.
+    const { getAllLive, putMany } = tab.estore;
+    let armed = false;
+    let pullWriting = () => {};
+    let readDone = () => {};
+    const atPullWrite = new Promise<void>((r) => (pullWriting = r));
+    const didRead = new Promise<void>((r) => (readDone = r));
+    let held = false;
+    vi.spyOn(tab.estore, 'getAllLive').mockImplementation(async (kind) => {
+      const rows = await getAllLive(kind);
+      if (armed && !held && kind === 'cube') {
+        held = true;
+        readDone();
+        await atPullWrite;
+      }
+      return rows;
+    });
+    let pulled = false;
+    vi.spyOn(tab.estore, 'putMany').mockImplementation(async (kind, rows) => {
+      if (armed && !pulled && kind === 'cube' && rows[0].rev > 0) {
+        pulled = true;
+        pullWriting();
+        for (let i = 0; i < 60; i++) await new Promise((r) => setTimeout(r, 2));
+      }
+      return putMany(kind, rows);
+    });
+    server.before.set(server.served + 1, async () => {
+      armed = true;
+      remapCubeAllocations([]); // the app's own rewrite: no copy left to claim
+      await didRead;
+    });
+
+    await tab.sync.refreshNow();
+    await tab.settle();
+    await tab.sync.refreshNow();
+    await tab.settle();
+
+    expect(pulled).toBe(true);
+    expect(nameOf(server.rows.get('cube:c1')!.data)).toBe('Other device');
+  }, 60_000);
+});

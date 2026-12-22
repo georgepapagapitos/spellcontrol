@@ -37,6 +37,17 @@ export function upsertMutation(
 }
 
 /**
+ * The last mutation of each row. The body has two lists and no order between
+ * them, so a queued delete and the Undo that followed it must not both be sent:
+ * the server would delete (E1190). Across batches the queue's order holds by
+ * itself. `pendingDeletes` still names a superseded delete, rightly: the server
+ * holds that copy until something is sent.
+ */
+function lastPerRow(muts: queue.Mutation[]): queue.Mutation[] {
+  return [...new Map(muts.map((m) => [`${m.kind}:${m.id}`, m])).values()];
+}
+
+/**
  * Build the /api/sync POST body from a batch of mutations. For deck upserts the
  * optimistic-concurrency `clientRev` is re-derived from the LIVE IDB `syncedRev`
  * at send time — never the value baked when the edit was enqueued. A second
@@ -90,7 +101,7 @@ export async function buildOutbound(
     arr.push(m.id);
     deletedConfirmedByGroup.set(key, arr);
   }
-  for (const m of muts) {
+  for (const m of lastPerRow(muts)) {
     if (m.op === 'upsert') {
       const upsert: SyncUpsert = {
         kind: m.kind,
