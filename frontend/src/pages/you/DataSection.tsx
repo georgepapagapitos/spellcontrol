@@ -1,3 +1,4 @@
+import { countCards } from '@/lib/util/format-count';
 import { useRef, useState } from 'react';
 import { useCollectionStore } from '@/store/collection';
 import { useDecksStore } from '@/store/decks';
@@ -56,7 +57,7 @@ export function DataSection() {
       await restoreFromBackup(backup);
       const parts: string[] = [];
       if (backup.collection) {
-        parts.push(`${backup.collection.cards.length.toLocaleString()} cards`);
+        parts.push(countCards(backup.collection.cards.length));
       }
       parts.push(`${backup.binders.length} binder${backup.binders.length === 1 ? '' : 's'}`);
       if (backup.decks) {

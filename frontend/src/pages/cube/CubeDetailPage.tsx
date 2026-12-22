@@ -1,3 +1,4 @@
+import { countCards } from '@/lib/util/format-count';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Ban, Boxes, Copy, Download, Pencil, Plus, Share2, Trash2, X } from 'lucide-react';
@@ -220,7 +221,7 @@ export function CubeDetailPage() {
     pushToast(
       ok
         ? {
-            message: `Copied ${target.cube.picks.length} cards for CubeCobra's Add Cards`,
+            message: `Copied ${countCards(target.cube.picks.length)} for CubeCobra's Add Cards`,
             tone: 'success',
           }
         : { message: "Couldn't copy the cube list. Try again.", tone: 'error' }

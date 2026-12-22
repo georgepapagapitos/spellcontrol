@@ -1,3 +1,4 @@
+import { countCards } from '@/lib/util/format-count';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, CheckCircle2 } from 'lucide-react';
 import { useCollectionStore } from '@/store/collection';
@@ -182,7 +183,7 @@ export function BinderDriftBanner({ binder }: Props) {
     }
     if (dest.kind === 'binder') {
       toast.show({
-        message: `Moved ${rows.length} cards to ${dest.binderName}, checked off in both binders`,
+        message: `Moved ${countCards(rows.length)} to ${dest.binderName}, checked off in both binders`,
         tone: 'success',
       });
     }
@@ -219,7 +220,7 @@ export function BinderDriftBanner({ binder }: Props) {
     }
     if (source.kind === 'binder') {
       toast.show({
-        message: `Added ${rows.length} cards, checked off in ${source.binderName} too`,
+        message: `Added ${countCards(rows.length)}, checked off in ${source.binderName} too`,
         tone: 'success',
       });
     } else if (source.kind === 'import') {
@@ -407,7 +408,7 @@ function AddedGroupBlock({
             onClick={() => setShowRows((v) => !v)}
             className="binder-drift-rows-toggle"
           >
-            {showRows ? 'Hide cards' : `Show ${group.rows.length} cards`}
+            {showRows ? 'Hide cards' : `Show ${countCards(group.rows.length)}`}
           </Button>
         )}
         {group.rows.length > 1 && (

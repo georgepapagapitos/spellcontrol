@@ -72,6 +72,14 @@ describe('CardSearchPanel result rows (E1007)', () => {
     }
   });
 
+  // Adding several cards in a row on a phone: the tap on + must not take focus
+  // from the search field, which closes the keyboard.
+  it('the add button leaves focus where it is', () => {
+    renderPanel();
+    const add = screen.getByRole('button', { name: 'Add Lightning Bolt' });
+    expect(fireEvent.mouseDown(add), 'the press is default-prevented').toBe(false);
+  });
+
   it('the input no longer points at a row it cannot name, so arrow keys announce it', () => {
     renderPanel();
     const input = screen.getByRole('textbox', { name: 'Search your collection' });

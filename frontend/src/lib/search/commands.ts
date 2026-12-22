@@ -8,6 +8,7 @@
  * Pure by construction: `buildCommands` takes its navigation callback, so the
  * whole command surface is testable without a router or a store.
  */
+import { countCards } from '@/lib/util/format-count';
 import type { Deck } from '@/store/decks';
 import { normalizeForSearch } from './normalize-search';
 
@@ -105,7 +106,7 @@ const ROUTES: ReadonlyArray<{ label: string; path: string; hint?: string; keywor
  */
 function deckHint(deck: Deck): string {
   const commander = deck.commander?.name;
-  const size = `${deck.cards.length} cards`;
+  const size = countCards(deck.cards.length);
   if (!commander) return size;
   const redundant = norm(commander).startsWith(norm(deck.name));
   return redundant ? size : `${commander} · ${size}`;

@@ -122,3 +122,63 @@ describe('a deck name of one unbroken word', () => {
     ).toEqual([{ media: '', value: 'anywhere' }]);
   });
 });
+
+describe('a popover opened beside a mid-screen trigger', () => {
+  // It opened upward, past the top of a phone, with its search field under the
+  // status bar: the sheet never read the room the placement reports.
+  it('caps the rule field picker to that room', () => {
+    const [cap] = values('styles/rule-editor.css', '.rule-field-panel', 'max-height');
+    expect(cap.value).toContain('var(--panel-room');
+  });
+});
+
+describe('Add cards while typing on a phone', () => {
+  const file = 'styles/deck-builder-card-search.css';
+
+  it('sizes the sheet to the room above the keyboard', () => {
+    const root = 'html.keyboard-open .card-picker-root:has(> .deck-add-sheet)';
+    expect(values(file, root, 'height')).toEqual([{ media: '', value: 'var(--keyboard-room)' }]);
+    expect(values(file, 'html.keyboard-open .card-picker-sheet.deck-add-sheet', 'height')).toEqual([
+      { media: '', value: '100%' },
+    ]);
+  });
+});
+
+describe('typing on the sign-in page', () => {
+  it('fits the page to the room above the keyboard and drops the masthead', () => {
+    expect(values('styles/auth.css', 'html.keyboard-open .auth-page', 'height')).toEqual([
+      { media: '', value: 'var(--keyboard-room)' },
+    ]);
+    expect(
+      values(
+        'styles/auth.css',
+        'html.keyboard-open :is(.auth-title, .auth-subtitle, .auth-merge-notice)',
+        'display'
+      )
+    ).toEqual([{ media: '', value: 'none' }]);
+  });
+});
+
+describe('a menu with more rows than it shows', () => {
+  it('shades the edge that has more', () => {
+    const [background] = values('styles/popover-menu.css', '.deck-row-menu-popover', 'background');
+    expect(background.value).toContain('var(--scroll-shade)');
+    expect(background.value).toContain('no-repeat local');
+    // A variable no theme defines empties the whole declaration: the menu went
+    // see-through.
+    const [shade] = values('styles/popover-menu.css', '.deck-row-menu-popover', '--scroll-shade');
+    const themes = readFileSync(join(SRC, 'styles/themes.css'), 'utf8');
+    for (const [, name] of shade.value.matchAll(/var\((--[\w-]+)\)/g)) {
+      expect(themes).toContain(`${name}:`);
+    }
+  });
+});
+
+describe("a page's search field scrolled to the top under a hub's tabs", () => {
+  it('stops below the pinned strip, not behind it', () => {
+    const pill = '.app-main:has(.collection-hub-tabs) .search-pill';
+    expect(values('styles/search-controls.css', pill, 'scroll-margin-top')).toEqual([
+      { media: '', value: 'calc(var(--hub-tabs-pin) + var(--space-2))' },
+    ]);
+  });
+});

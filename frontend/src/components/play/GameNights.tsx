@@ -1595,6 +1595,7 @@ function NightDialog({
                     placeholder="Dave"
                     disabled={minting || saving}
                     onChange={(e) => setGuestLabel(e.target.value)}
+                    enterKeyHint="done"
                     onKeyDown={(e) => {
                       // Enter here mints the link; it must not submit the dialog.
                       if (e.key === 'Enter') {

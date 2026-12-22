@@ -192,6 +192,7 @@ export function TypeLineExpressionBuilder({
             setDraft(e.target.value);
             setActiveIdx(-1);
           }}
+          enterKeyHint="done"
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') {
               e.preventDefault();

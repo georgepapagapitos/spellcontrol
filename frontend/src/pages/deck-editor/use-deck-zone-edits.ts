@@ -1,3 +1,4 @@
+import { countCards } from '@/lib/util/format-count';
 import { useDecksStore, type Deck, type DeckZone } from '@/store/decks';
 import { useCubeStore } from '@/store/cube';
 import { useDeckHistoryStore } from '@/store/deck-history';
@@ -143,7 +144,7 @@ export function useDeckZoneEdits({
         ? name
         : removing.every((c) => c.card.name === name)
           ? `${slotIds.length} ${name}`
-          : `${slotIds.length} cards`;
+          : countCards(slotIds.length);
     recordEdit(deck.id, `remove ${what}`, () => bulkRemoveCards(deck.id, zone, slotIds));
     pushToast({
       message: `Removed ${what}`,
@@ -169,8 +170,8 @@ export function useDeckZoneEdits({
   const handleBulkEditTag = (zone: DeckZone, slotIds: string[], tag: string, add: boolean) => {
     if (!deck || slotIds.length === 0) return;
     const label = add
-      ? `tag ${slotIds.length} cards "${tag}"`
-      : `untag "${tag}" from ${slotIds.length} cards`;
+      ? `tag ${countCards(slotIds.length)} "${tag}"`
+      : `untag "${tag}" from ${countCards(slotIds.length)}`;
     recordEdit(deck.id, label, () => bulkEditTag(deck.id, zone, slotIds, tag, add));
   };
 

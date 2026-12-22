@@ -7,6 +7,7 @@
    popover) all sit inside the same rail. Used by <SearchPill> across
    the binder, collection, and deck toolbars. */
 .search-pill {
+  scroll-margin-top: var(--space-2);
   /* min-width is the load-bearing rule here: without it, the input's
      intrinsic size keeps the pill from shrinking and it pushes the
      neighboring view toggle to a new line on narrow viewports. */
@@ -24,6 +25,13 @@
      dominates the toolbar visually and crowds neighboring controls. */
   padding: var(--space-0-5) var(--space-1-5) var(--space-0-5) var(--space-3);
   transition: border-color var(--motion-fast);
+}
+
+/* Under a hub's pinned tab strip, a field scrolled to the top of the page (the
+   phone keyboard opening, lib/util/keyboard.ts) stops below the strip, not
+   behind it. --hub-tabs-pin is 0 where the strip doesn't pin. */
+.app-main:has(.collection-hub-tabs) .search-pill {
+  scroll-margin-top: calc(var(--hub-tabs-pin) + var(--space-2));
 }
 
 .search-pill:focus-within {

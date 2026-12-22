@@ -523,6 +523,7 @@ export function LocalSetup({
                   className="play-setup-counter-input"
                   value={counterDraft}
                   onChange={(e) => setCounterDraft(e.target.value)}
+                  enterKeyHint="done"
                   onKeyDown={(e) => {
                     // Enter inside a form submits it, which would start the
                     // game instead of adding the counter.

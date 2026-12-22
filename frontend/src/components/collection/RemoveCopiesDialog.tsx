@@ -67,6 +67,7 @@ export function RemoveCopiesDialog({ cardName, total, onConfirm, onCancel }: Pro
               setQty(next);
               setQtyText(String(next));
             }}
+            enterKeyHint="done"
             onKeyDown={(e) => {
               if (e.key === 'Enter') e.currentTarget.blur();
             }}

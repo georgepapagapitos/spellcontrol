@@ -1,3 +1,4 @@
+import { countCards } from '@/lib/util/format-count';
 import { EmptyState } from '../components/shared/EmptyState';
 import { PageHeader } from '@/components/app-shell/PageHeader';
 import { HubPage } from '@/components/app-shell/HubPage';
@@ -604,7 +605,7 @@ function SetDetail({ code }: { code: string }) {
         celebratedSetComplete.add(sealKey);
         fireSealMoment();
         pushToast({
-          message: `${displayName} complete: all ${rows.length} cards collected.`,
+          message: `${displayName} complete: all ${countCards(rows.length)} collected.`,
           tone: 'success',
         });
       }

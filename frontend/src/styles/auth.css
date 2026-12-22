@@ -25,6 +25,17 @@
     calc(var(--space-4) + var(--safe-left));
 }
 
+/* Typing: the page is the room above the keyboard, and the masthead steps
+   aside so the field and its submit button both fit. */
+html.keyboard-open .auth-page {
+  height: var(--keyboard-room);
+  padding-block: var(--space-2);
+}
+
+html.keyboard-open :is(.auth-title, .auth-subtitle, .auth-merge-notice) {
+  display: none;
+}
+
 .auth-card {
   width: 100%;
   max-width: 380px;

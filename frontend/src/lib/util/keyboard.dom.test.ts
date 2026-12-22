@@ -145,6 +145,106 @@ describe('keyboard layer', () => {
   });
 });
 
+// iOS scrolls the page to reveal the field and shrinks `innerHeight` with the
+// keyboard, so `innerHeight - height - offsetTop` went negative: the keyboard
+// read as closed and nothing made room for it. Numbers are an iPhone 16 Pro's.
+describe('an iOS page scrolled for the keyboard', () => {
+  it('still reads the keyboard as open, and says how tall the room above it is', () => {
+    const root = document.documentElement;
+    const vv = window.visualViewport as unknown as { height: number; offsetTop: number };
+    Object.defineProperty(root, 'clientHeight', { value: 678, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: 455, configurable: true });
+    Object.assign(vv, { height: 455, offsetTop: 223 });
+    const field = document.createElement('input');
+    document.body.appendChild(field);
+    field.focus();
+    (window.visualViewport as unknown as EventTarget).dispatchEvent(new Event('resize'));
+
+    expect(root.style.getPropertyValue('--keyboard-inset')).toBe('0px');
+    expect(root.classList.contains('keyboard-open')).toBe(true);
+    expect(root.style.getPropertyValue('--keyboard-room')).toBe('455px');
+
+    Object.assign(vv, { height: 678, offsetTop: 0 });
+    Object.defineProperty(window, 'innerHeight', { value: 678, configurable: true });
+    (window.visualViewport as unknown as EventTarget).dispatchEvent(new Event('resize'));
+    expect(root.classList.contains('keyboard-open')).toBe(false);
+    expect(root.style.getPropertyValue('--keyboard-room')).toBe('');
+    field.remove();
+  });
+});
+
+// An iPad with a hardware keyboard keeps a bar of about 55px on screen. It read
+// as a phone keyboard, which hid the Add cards tabs, the email banner and the
+// sign-in title.
+describe("a hardware keyboard's bar", () => {
+  it('is something to stay clear of, not a keyboard to make room for', () => {
+    const root = document.documentElement;
+    const vv = window.visualViewport as unknown as { height: number; offsetTop: number };
+    const resize = () =>
+      (window.visualViewport as unknown as EventTarget).dispatchEvent(new Event('resize'));
+    Object.defineProperty(root, 'clientHeight', { value: 678, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: 678, configurable: true });
+    Object.assign(vv, { height: 623, offsetTop: 0 });
+    const field = document.createElement('input');
+    document.body.appendChild(field);
+    field.focus();
+    resize();
+
+    expect(root.style.getPropertyValue('--keyboard-inset')).toBe('55px');
+    expect(root.classList.contains('keyboard-open')).toBe(false);
+    expect(root.style.getPropertyValue('--keyboard-room')).toBe('');
+    expect(virtualKeyboardOpen()).toBe(false);
+    field.remove();
+    Object.assign(vv, { height: 678 });
+    resize();
+  });
+});
+
+describe('a search field as the keyboard opens', () => {
+  const vv = () => window.visualViewport as unknown as { height: number } & EventTarget;
+  const resize = (height: number) => {
+    vv().height = height;
+    vv().dispatchEvent(new Event('resize'));
+  };
+  const scrollFor = async (dialog: boolean) => {
+    Object.defineProperty(document.documentElement, 'clientHeight', {
+      value: 678,
+      configurable: true,
+    });
+    Object.defineProperty(window, 'innerHeight', { value: 678, configurable: true });
+    resize(678);
+    const wrap = document.createElement('div');
+    if (dialog) wrap.setAttribute('role', 'dialog');
+    wrap.innerHTML = '<div class="search-pill"><input></div>';
+    const field = wrap.querySelector('input')!;
+    const pill = wrap.querySelector<HTMLElement>('.search-pill')!;
+    field.scrollIntoView = vi.fn();
+    pill.scrollIntoView = vi.fn();
+    document.body.appendChild(wrap);
+    field.focus();
+    resize(410);
+    await new Promise((r) => setTimeout(r, 50));
+    wrap.remove();
+    resize(678);
+    return { field: field.scrollIntoView, pill: pill.scrollIntoView };
+  };
+
+  // The page header was taking the room the results needed.
+  it('goes to the top of the page, so results show under it', async () => {
+    const scrolled = await scrollFor(false);
+    // The pill, whose scroll-margin-top clears a hub's pinned tabs: a margin on
+    // an ancestor does nothing for a scroll of the input.
+    expect(scrolled.pill).toHaveBeenCalledWith({ block: 'start', behavior: 'smooth' });
+    expect(scrolled.field).not.toHaveBeenCalled();
+  });
+
+  it('only comes into view in a dialog, whose own header stays', async () => {
+    const scrolled = await scrollFor(true);
+    expect(scrolled.field).toHaveBeenCalledWith({ block: 'nearest', behavior: 'smooth' });
+    expect(scrolled.pill).not.toHaveBeenCalled();
+  });
+});
+
 describe('dismissKeyboard', () => {
   it('moves focus to a named results region, else blurs', () => {
     const field = document.createElement('input');

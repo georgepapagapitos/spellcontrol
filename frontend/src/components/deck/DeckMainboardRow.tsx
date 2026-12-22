@@ -725,6 +725,7 @@ ${row.card.type_line}`}
             aria-label={`Quantity of ${row.name} in deck`}
             onClick={(e) => e.stopPropagation()}
             onFocus={(e) => e.currentTarget.select()}
+            enterKeyHint="done"
             onKeyDown={(e) => {
               e.stopPropagation();
               if (e.key === 'Enter') {

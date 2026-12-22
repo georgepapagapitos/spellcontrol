@@ -1,3 +1,4 @@
+import { countCards } from '@/lib/util/format-count';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import './cube.css';
@@ -433,7 +434,7 @@ export function CubeBuildPage() {
     if (!cube) return;
     await navigator.clipboard.writeText(toCubeCobraList(cube.picks));
     pushToast({
-      message: `Copied ${cube.picks.length} cards. Paste into CubeCobra's Add Cards.`,
+      message: `Copied ${countCards(cube.picks.length)}. Paste into CubeCobra's Add Cards.`,
       tone: 'success',
     });
   }, [cube, pushToast]);

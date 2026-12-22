@@ -1,3 +1,4 @@
+import { countCards } from '@/lib/util/format-count';
 import { useMemo, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import type { BinderSection, EnrichedCard, MaterializedBinder } from '@/types/index';
@@ -81,7 +82,7 @@ export function BinderEditorPreviewStrip({ binder, loading, binderName }: Props)
   const firstLabel = flat.pageLabels[0] ?? '';
   const firstSection = binder.sections[0];
   const startLine = firstSection
-    ? `Starts with ${firstSection.label}, ${firstSection.cards.length.toLocaleString()} cards`
+    ? `Starts with ${firstSection.label}, ${countCards(firstSection.cards.length)}`
     : '';
   // Page-based, from the same pass as the Pages answer (see BinderEditorPreview).
   const fixedCapacity = binder.def.fixedCapacity;

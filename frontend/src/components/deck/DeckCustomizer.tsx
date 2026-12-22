@@ -987,6 +987,7 @@ function GameChangerOptions({
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onBlur={commit}
+            enterKeyHint="done"
             onKeyDown={(e) => {
               if (e.key === 'Enter') commit();
               if (e.key === 'Escape') setEditing(false);
@@ -1256,6 +1257,7 @@ function PresetEditableNumber({
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={commit}
+          enterKeyHint="done"
           onKeyDown={(e) => {
             if (e.key === 'Enter') commit();
             if (e.key === 'Escape') setEditing(false);

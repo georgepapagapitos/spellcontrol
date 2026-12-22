@@ -2,6 +2,7 @@
 // the thumb+name preview trigger, the mana cost, the meta slot and, when a
 // tab offers one, the printing choice that opens under the row. Moved out of
 // CardSearchPanel.tsx so the panel stays under its size ceiling.
+import { preventFocusSteal } from '@/lib/util/keyboard';
 import { ChevronDown } from 'lucide-react';
 import { useCardThumb } from '@/lib/cards/card-thumbs';
 import { ManaCost } from '@/components/shared/ManaCost';
@@ -119,6 +120,9 @@ export function SearchResultRow({
       <div className={`inline-card-search-row${active ? ' active' : ''}`}>
         <IconButton
           className="inline-card-search-add"
+          // Adding several cards in a row: the tap must not take focus from the
+          // search field, which would close the phone's keyboard.
+          onMouseDown={preventFocusSteal}
           onClick={onAdd}
           disabled={addDisabled}
           aria-busy={addPending || undefined}

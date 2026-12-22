@@ -228,6 +228,7 @@ function ProductQuantityField({
             onChange(next);
             setText(String(next));
           }}
+          enterKeyHint="done"
           onKeyDown={(e) => {
             if (e.key === 'Enter') e.currentTarget.blur();
           }}

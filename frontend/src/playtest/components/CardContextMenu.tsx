@@ -241,6 +241,7 @@ export function CardContextMenu({
             placeholder="flying"
             maxLength={30}
             aria-label="Sticker text"
+            enterKeyHint="done"
             onKeyDown={(e) => {
               if (e.key === 'Enter') submitSticker();
             }}

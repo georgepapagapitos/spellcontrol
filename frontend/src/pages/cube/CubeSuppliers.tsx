@@ -1,3 +1,4 @@
+import { countCards } from '@/lib/util/format-count';
 import { useMemo } from 'react';
 import { MeterBar } from '../../components/shared/MeterBar';
 import type { GeneratedCube } from '../../lib/cube/generate';
@@ -76,7 +77,7 @@ export function CubeSuppliers({
               max={cube.picks.length}
               size="sm"
               role="meter"
-              label={`${r.isMe ? 'You supply' : `${r.username} supplies`} ${r.count} of ${cube.picks.length} cards`}
+              label={`${r.isMe ? 'You supply' : `${r.username} supplies`} ${r.count} of ${countCards(cube.picks.length)}`}
             />
             {r.count > 0 && (
               <details className="cube-supplier-details">

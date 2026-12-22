@@ -1,3 +1,4 @@
+import { countCards } from '@/lib/util/format-count';
 import { estimatedBracket, statedBracket } from '@/lib/deck/bracket-scheme';
 import { haptics } from '@/lib/util/haptics';
 import { canRegenerate } from '@/lib/deck/regenerate-prefill';
@@ -408,7 +409,7 @@ export function DeckEditorOverlays({
             setShowFill(false);
             // One write and one undo entry for the whole fill, binding free
             // owned copies the same way a quantity increment does.
-            recordEdit(deck.id, `fill ${cards.length} cards`, () => {
+            recordEdit(deck.id, `fill ${countCards(cards.length)}`, () => {
               const allocations = buildAllocationMap(
                 useDecksStore.getState().decks,
                 useCubeStore.getState().saved

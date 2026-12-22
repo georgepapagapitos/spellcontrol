@@ -1,3 +1,4 @@
+import { countCards } from '@/lib/util/format-count';
 import { useCallback, useMemo, useState } from 'react';
 import type { EnrichedCard } from '@/types/index';
 import type { OverflowMenuItem } from '@/components/overlays/OverflowMenu';
@@ -111,7 +112,7 @@ export function useCollectionRowActions({
       const what =
         names.size === 1
           ? `${removed.length} ${removed.length === 1 ? 'copy' : 'copies'} of ${removed[0].name}`
-          : `${removed.length} cards`;
+          : countCards(removed.length);
       pushToast({
         message: `Removed ${what}`,
         tone: 'success',

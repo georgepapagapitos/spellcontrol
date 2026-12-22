@@ -40,7 +40,7 @@ describe('deckPickerLabels', () => {
     ]);
     expect(new Set(labels).size).toBe(4);
     // the 1-card deck is told apart by its size alone …
-    expect(labels[3]).toBe('Abigale · Abigale, Eloquent First-Year · 1 cards');
+    expect(labels[3]).toBe('Abigale · Abigale, Eloquent First-Year · 1 card');
     // … the two same-day 99-card decks get the date AND a number, the other day only the date
     expect(labels[0]).toMatch(/· 99 cards · edited .+ \(1\)$/);
     expect(labels[1]).toMatch(/· 99 cards · edited .+ \(2\)$/);

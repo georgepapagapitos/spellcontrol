@@ -631,6 +631,11 @@
   }
 }
 
+/* While typing, the room above the keyboard belongs to the page. */
+html.keyboard-open .recovery-banner {
+  display: none;
+}
+
 /* ── Card edit button (shared across collection + deck rows) ───────────── */
 .card-edit-btn {
   background: none;

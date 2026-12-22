@@ -25,7 +25,9 @@ export interface KeyboardState {
   inset: number;
   /** Visible viewport height in px (excludes the keyboard). */
   viewportHeight: number;
-  /** Whether the on-screen keyboard is currently shown. */
+  /** Whether a phone's on-screen keyboard is currently shown: more than
+   *  KEYBOARD_MIN covered. A tablet's hardware-keyboard bar is an `inset`
+   *  (content clears it), not this. */
   isOpen: boolean;
 }
 
@@ -35,21 +37,31 @@ let state: KeyboardState = {
   isOpen: false,
 };
 
+/** A visual viewport this much shorter than the layout one is a keyboard, not
+ *  a browser toolbar or the bar a hardware keyboard leaves on screen (px). */
+const KEYBOARD_MIN = 150;
+
 let initialized = false;
 /** The layout viewport's height at the last recompute. */
 let lastLayoutHeight = typeof window !== 'undefined' ? window.innerHeight : 0;
 const subscribers = new Set<() => void>();
 
 function emit(next: KeyboardState): void {
-  const wasOpen = state.isOpen;
+  const was = state;
   state = next;
   const root = document.documentElement;
   root.style.setProperty('--keyboard-inset', `${next.inset}px`);
+  // The height left above the keyboard, for a sheet to fit in.
+  if (next.isOpen) root.style.setProperty('--keyboard-room', `${next.viewportHeight}px`);
+  else root.style.removeProperty('--keyboard-room');
   root.classList.toggle('keyboard-open', next.isOpen);
-  // On the leading edge of the keyboard opening, pull the focused field clear
-  // of it. Covers inputs inside fixed containers (sheets, modal headers) that
-  // the native resize repositions but doesn't auto-scroll within.
-  if (next.isOpen && !wasOpen) scrollFocusedIntoView();
+  // On the leading edge of the keyboard opening (or anything else covering the
+  // bottom), pull the focused field clear of it. Covers inputs inside fixed
+  // containers (sheets, modal headers) that the native resize repositions but
+  // doesn't auto-scroll within.
+  if ((next.isOpen && !was.isOpen) || (next.inset > 0 && was.inset === 0)) {
+    scrollFocusedIntoView(next.isOpen);
+  }
   subscribers.forEach((fn) => fn());
 }
 
@@ -57,6 +69,7 @@ function recompute(): void {
   const vv = window.visualViewport;
   let inset = 0;
   let viewportHeight = window.innerHeight;
+  let isOpen = false;
   if (vv) {
     // The visual viewport spans [offsetTop, offsetTop + height] of the layout
     // viewport; whatever remains at the bottom is the keyboard. Only while a
@@ -67,7 +80,16 @@ function recompute(): void {
     const active = document.activeElement;
     const typing = active instanceof HTMLElement && isTextInput(active);
     if (typing && vv.scale <= 1.01) {
-      inset = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+      // Measured against the layout viewport. iOS scrolls the page to reveal
+      // the field and shrinks `innerHeight` as it does, so that sum went
+      // negative and the keyboard read as closed.
+      const layout = document.documentElement.clientHeight || window.innerHeight;
+      inset = Math.max(0, Math.round(layout - vv.height - vv.offsetTop));
+      // Open is not the same as covering: once the page has scrolled by the
+      // whole keyboard, nothing at the bottom is left to clear. And covering is
+      // not the same as open: an iPad's hardware-keyboard bar is an inset, but
+      // it takes no room worth rearranging the page for.
+      isOpen = layout - vv.height > KEYBOARD_MIN;
     }
     viewportHeight = Math.round(vv.height);
   }
@@ -81,18 +103,23 @@ function recompute(): void {
   lastLayoutHeight = window.innerHeight;
   const active = document.activeElement;
   if (shrank && inset === 0 && active instanceof HTMLElement && isTextInput(active)) {
-    scrollFocusedIntoView();
+    scrollFocusedIntoView(true);
   }
-  emit({ inset, viewportHeight, isOpen: inset > 0 });
+  emit({ inset, viewportHeight, isOpen });
 }
 
-function scrollFocusedIntoView(): void {
+/** `roomWanted`: a keyboard took the room, not just a bar at the bottom. */
+function scrollFocusedIntoView(roomWanted: boolean): void {
   requestAnimationFrame(() => {
     const el = document.activeElement;
     if (el instanceof HTMLElement && isTextInput(el)) {
       // `nearest`, not `center`: a field already in view (a sticky toolbar's
-      // search, a sheet header) stays where it is instead of jumping.
-      el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      // search, a sheet header) stays where it is instead of jumping. A page's
+      // search field goes to the top, so its results get the room the header
+      // above it was taking. It is the pill that scrolls there, not the input:
+      // its `scroll-margin-top` is what keeps it below a pinned tab strip.
+      const pill = roomWanted && !el.closest('[role="dialog"]') && el.closest('.search-pill');
+      (pill || el).scrollIntoView({ block: pill ? 'start' : 'nearest', behavior: 'smooth' });
     }
   });
 }

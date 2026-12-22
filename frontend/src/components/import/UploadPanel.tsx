@@ -162,9 +162,8 @@ export function UploadPanel({ hideScanButton = false, onSeeFindings }: UploadPan
   // banners' toggle state — cleared on the next import.
   const [malformedRows, setMalformedRows] = useState<string[]>([]);
   const [showMalformed, setShowMalformed] = useState(false);
-  // Completion moment — the seal blooms once when an import lands (the
-  // banner + haptic carry the substance; this is the visual counterpart
-  // the haptic never had).
+  // Completion moment — the seal blooms once when an import lands: the
+  // visual counterpart the banner and haptic never had.
   const { fire: fireSealMoment, moment: sealMoment } = useSealMoment();
   /** ImportIds from the most recent runImport invocation. Drives the
    *  post-import "where did my cards go?" panel. Cleared whenever the user
@@ -811,6 +810,7 @@ export function UploadPanel({ hideScanButton = false, onSeeFindings }: UploadPan
                   className="import-link-input"
                   value={linkUrl}
                   onChange={(e) => setLinkUrl(e.target.value)}
+                  enterKeyHint="go"
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       e.preventDefault();

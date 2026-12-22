@@ -582,7 +582,7 @@
 .rule-field-panel {
   z-index: var(--z-portal-popover);
   width: min(22rem, calc(100vw - 1.5rem));
-  max-height: min(26rem, calc(100dvh - 6rem));
+  max-height: min(26rem, calc(100dvh - 6rem), var(--panel-room, 100dvh));
   display: flex;
   flex-direction: column;
   overflow: hidden;

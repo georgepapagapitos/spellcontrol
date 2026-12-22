@@ -417,6 +417,7 @@ export function LifeAdjustPanel({
                 maxLength={MAX_COUNTER_NAME}
                 aria-label="Counter name"
                 autoFocus={focusCounter}
+                enterKeyHint="done"
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') submitCounter();
                 }}

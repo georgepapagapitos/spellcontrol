@@ -112,6 +112,7 @@ export function DeckCardMenuBody({
             placeholder="Blink"
             onClick={(e) => e.stopPropagation()}
             onChange={(e) => setDraft(e.target.value)}
+            enterKeyHint="done"
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();

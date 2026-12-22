@@ -15,3 +15,8 @@ export function formatCount(n: number): string {
   if (n < 9_950_000) return `${trim(n / 1_000_000)}M`;
   return `${Math.round(n / 1_000_000)}M`;
 }
+
+/** "1 card", "2 cards", "1,204 cards". */
+export function countCards(n: number): string {
+  return `${n.toLocaleString()} ${n === 1 ? 'card' : 'cards'}`;
+}

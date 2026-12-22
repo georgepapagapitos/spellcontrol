@@ -815,6 +815,7 @@ export function ImportDeckDialog({ onClose, format: initialFormat = 'commander' 
                         className="import-link-input"
                         value={linkUrl}
                         onChange={(e) => setLinkUrl(e.target.value)}
+                        enterKeyHint="go"
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') {
                             e.preventDefault();

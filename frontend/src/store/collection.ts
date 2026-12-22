@@ -1,3 +1,4 @@
+import { countCards } from '@/lib/util/format-count';
 import { logger } from '@/lib/util/logger';
 import { carryDerived } from '@/lib/sync/held-rows';
 import { isApplyingServer } from '@/lib/sync/applying-server';
@@ -506,7 +507,7 @@ function notifyBinderMoves(moves: BinderMove[]): void {
 
   if (moves.length > MAX_VISIBLE_TOASTS) {
     toast.show({
-      message: `Prices updated. ${moves.length} cards moved between binders.`,
+      message: `Prices updated. ${countCards(moves.length)} moved between binders.`,
       tone: 'info',
       actionLabel: 'View',
       onAction: () => appNavigate('/collection/binders'),

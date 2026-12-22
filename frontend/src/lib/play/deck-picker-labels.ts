@@ -1,3 +1,4 @@
+import { countCards } from '@/lib/util/format-count';
 import type { Deck } from '@/store/decks';
 
 /**
@@ -14,7 +15,7 @@ import type { Deck } from '@/store/decks';
 export function deckPickerLabels(decks: readonly Deck[]): string[] {
   let labels = decks.map((d) => (d.commander ? `${d.name} · ${d.commander.name}` : d.name));
   const tiers: ((d: Deck) => string)[] = [
-    (d) => `${d.cards.length} cards`,
+    (d) => countCards(d.cards.length),
     (d) => `edited ${new Date(d.updatedAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}`,
   ];
   for (const tier of tiers) {
