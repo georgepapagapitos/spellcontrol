@@ -1778,8 +1778,9 @@ Neither ever runs under the other, and every control in them keeps its 44px.
 - **The running change stays in the row where it fits.** Beside the +, as at
   the desk. Stacked, or where the row with it would reach the menu, it rides
   the panel's top edge as an opaque pill, inside the panel's end edge and
-  clear of the menu row and the turn ring. It never decides the stacking, so
-  a tap on − never moves the panel.
+  clear of the menu row and the turn ring. Once it floats it floats until it
+  clears, whatever its next number measures: it moves at most once per
+  change. It never decides the stacking, so a tap on − never moves the panel.
 - **Measured, then stacked.** `use-banner-lane.ts` checks whether the panel,
   a gap and the menu stack's column fit between the two edges. Where they
   don't (320 to 390px at 200% text), it marks the table

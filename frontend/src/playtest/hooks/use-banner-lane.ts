@@ -41,16 +41,21 @@ export function cornersFit(
   return start.left + startWidth + gap + endColumnWidth <= end.right + 0.5;
 }
 
-/** What the running change adds to the life row (its box, margin and gap), and whether it is in the row now. */
-function deltaCost(start: HTMLElement): { width: number; inRow: boolean } {
-  const el = start.querySelector<HTMLElement>('.playtest-life-table__delta');
-  if (!el?.parentElement) return { width: 0, inRow: false };
-  const cs = getComputedStyle(el);
+/**
+ * The life panel's own width, in fractions of a pixel. `scrollWidth` is a
+ * whole number, so it only counts where the row runs out of the panel.
+ */
+function panelWidth(panel: HTMLElement): number {
+  const over = panel.scrollWidth - panel.clientWidth;
+  return panel.getBoundingClientRect().width + (over > 1 ? over : 0);
+}
+
+/** What the running change adds to the life row: its box, margin and gap. */
+function deltaCost(el: HTMLElement | null): number {
+  if (!el?.parentElement) return 0;
   const gap = parseFloat(getComputedStyle(el.parentElement).columnGap) || 0;
-  return {
-    width: el.offsetWidth + (parseFloat(cs.marginLeft) || 0) + gap,
-    inRow: cs.position !== 'absolute',
-  };
+  const margin = parseFloat(getComputedStyle(el).marginLeft) || 0;
+  return el.getBoundingClientRect().width + margin + gap;
 }
 
 /**
@@ -70,7 +75,9 @@ function deltaCost(start: HTMLElement): { width: number; inRow: boolean } {
  * The running change (−3) is left out of that decision, or a tap on − could
  * restack the table for a second. It stays in the row wherever the row still
  * fits with it; stacked, or out of room, `data-delta="float"` lifts it onto
- * the panel's top edge.
+ * the panel's top edge. Once it floats it floats until it clears: its text
+ * changes width with every tap, and a pill that hopped back into the row and
+ * out again shook the panel (E1172).
  */
 export function useBannerLane(bannersRef: RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
@@ -84,6 +91,9 @@ export function useBannerLane(bannersRef: RefObject<HTMLElement | null>) {
       else table.setAttribute(name, value);
     };
     let endColumn = 0;
+    // The change that has floated. React mounts one element per change, so
+    // the next change starts in the row again.
+    let floated: HTMLElement | null = null;
     const publish = () => {
       const s = start();
       const e = end();
@@ -96,12 +106,14 @@ export function useBannerLane(bannersRef: RefObject<HTMLElement | null>) {
       let float = false;
       if (s && sb && e && eb && sb.width > 0 && eb.width > 0) {
         const gap = parseFloat(getComputedStyle(e).columnGap) || 0;
-        const delta = deltaCost(s);
-        const full = Math.max(sb.width, s.scrollWidth);
-        const bare = delta.inRow ? full - delta.width : full;
+        const delta = s.querySelector<HTMLElement>('.playtest-life-table__delta');
+        const inRow = delta !== null && getComputedStyle(delta).position !== 'absolute';
+        const cost = deltaCost(delta);
+        const width = panelWidth(s);
+        const bare = inRow ? width - cost : width;
         stack = !cornersFit(sb, bare, eb, endColumn, gap);
-        float =
-          stack || (delta.width > 0 && !cornersFit(sb, bare + delta.width, eb, endColumn, gap));
+        if (delta && (stack || !cornersFit(sb, bare + cost, eb, endColumn, gap))) floated = delta;
+        float = stack || (delta !== null && floated === delta);
       }
       setFlag('data-corners', stack ? 'stacked' : null);
       setFlag('data-delta', float ? 'float' : null);
