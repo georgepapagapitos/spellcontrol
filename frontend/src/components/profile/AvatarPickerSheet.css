@@ -46,7 +46,6 @@
      behind the sheet (STYLE_GUIDE § Overlays; pinned by
      styles/overlay-containment.test.ts). */
   overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
 }
 
 .avatar-picker-empty-collection {

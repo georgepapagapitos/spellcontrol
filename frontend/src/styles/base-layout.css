@@ -147,7 +147,6 @@ p {
   /* Keep scroll/overscroll contained to this region — no chaining to the
      shell and no browser overscroll glow/navigation. */
   overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
   /* Page horizontal gutter is exposed as a custom property so sticky
      bars / bleed elements (.collection-toolbar-row, the index search
      rows) can mirror it via negative margins and stay flush with the

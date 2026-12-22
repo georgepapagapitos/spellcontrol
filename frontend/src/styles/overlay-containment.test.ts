@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -544,4 +544,30 @@ describe('segmented-control options carry the coarse floor on the SPAN', () => {
       ).toBe(false);
     });
   }
+});
+
+// Every page's overlays render inside `.app-main`, a scroller. In iOS Safari
+// 18.3 `-webkit-overflow-scrolling: touch` on a scroller clips its
+// `position: fixed` descendants to the scroller's box whatever their z-index,
+// so the tab bar covered the bottom of the life counter and playtest boards
+// and their menus. Momentum scrolling has been the default since iOS 13, so
+// the property buys nothing anywhere. happy-dom cannot paint: this only keeps
+// the declaration out; the clip itself was shown in the iOS 18.3 simulator.
+describe('no scroller opts into -webkit-overflow-scrolling', () => {
+  const sources = (readdirSync(srcRoot, { recursive: true }) as string[]).filter(
+    (f) => /\.(css|tsx?)$/.test(f) && !/\.test\.tsx?$/.test(f)
+  );
+
+  it('finds the stylesheets it is asserting against', () => {
+    expect(sources).toContain(join('styles', 'base-layout.css'));
+  });
+
+  it('declares it nowhere, in CSS or inline styles', () => {
+    const offenders = sources.filter((f) =>
+      /-webkit-overflow-scrolling\s*:|WebkitOverflowScrolling/.test(
+        read(f).replace(/\/\*[\s\S]*?\*\//g, '')
+      )
+    );
+    expect(offenders).toEqual([]);
+  });
 });

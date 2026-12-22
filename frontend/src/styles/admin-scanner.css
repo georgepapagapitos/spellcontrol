@@ -1405,7 +1405,6 @@
   min-width: 0;
   overflow-x: auto;
   overflow-y: hidden;
-  -webkit-overflow-scrolling: touch;
   /* A keyboard-focused item scrolls clear of the edge fade (lib/util/strip-focus.ts). */
   scroll-padding-inline: var(--space-6);
 }

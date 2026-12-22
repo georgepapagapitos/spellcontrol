@@ -396,7 +396,6 @@
      scroll extremes (measured .snap-spacer), so any overscroll past them is
      pure rubber-band with nothing to reveal. */
   overscroll-behavior-x: none;
-  -webkit-overflow-scrolling: touch;
   /* Keep vertical touches free for our swipe-down-to-dismiss handler.
      `pinch-zoom` is explicit: a bare `pan-x` intersects the browser's own
      pinch-to-zoom away, and that native zoom is how you read the fine print
@@ -1705,7 +1704,6 @@
   overflow-y: hidden;
   scroll-snap-type: x mandatory;
   overscroll-behavior-x: none; /* see .card-preview-track */
-  -webkit-overflow-scrolling: touch;
   touch-action: pan-x pinch-zoom;
   scrollbar-width: none;
 }

@@ -256,9 +256,9 @@ contents` wrapper (`.binder-tablist`) carries the role without adding a
     the `2px solid var(--accent)` / `2px` offset `:focus-visible` ring
     (`.tab:focus-visible` in `styles/tabs.css` matches the ring every other
     tab/button in the app uses); and the overflow behavior on a cramped strip
-    — horizontal scroll with a hidden scrollbar and touch momentum
-    (`overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling:
-touch`), byte-identical between `.binder-tab-row` and `.sc-tabs--scrollable`.
+    — horizontal scroll with a hidden scrollbar
+    (`overflow-x: auto; scrollbar-width: none`), byte-identical between
+    `.binder-tab-row` and `.sc-tabs--scrollable`.
     The 44px coarse-pointer touch target: `.sc-tab` and `.tab` now **both** get
     an explicit `min-height: 44px` under `pointer: coarse` / `≤700px`. E164
     closed a real gap here — `.tab`'s `6px 14px` padding alone is only ~33px
