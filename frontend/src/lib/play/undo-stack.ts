@@ -22,7 +22,6 @@ import {
   type GamePlayer,
   type GameState,
 } from '@spellcontrol/game-core';
-import { genId } from '@/lib/util/id';
 
 /** What one dispatched action changed. Seats are remembered by player id, so a
  *  reshuffled table can't move an undo onto someone else. */
@@ -181,7 +180,9 @@ export function capture(gameId: string, game: GameState, action: GameAction): ()
     entry.steps.push(step);
   } else {
     const anchor = game.events.length > 0 ? game.events[game.events.length - 1].id : null;
-    const uid = genId('undo');
+    // Sent to the server as an id, so it has to be unlikely to repeat anywhere.
+    // getRandomValues works on plain http too, where randomUUID doesn't exist.
+    const uid = `undo_${crypto.getRandomValues(new Uint32Array(3)).join('-')}`;
     entry = { steps: [step], label, groupKey, ts: now, startedAt: game.startedAt, anchor, uid };
     stack.push(entry);
     if (stack.length > MAX_DEPTH) stack.shift();
