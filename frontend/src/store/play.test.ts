@@ -1023,6 +1023,32 @@ describe('usePlayStore — online flow', () => {
     expect(usePlayStore.getState().onlineError).toBeNull();
   });
 
+  it('dispatchOnline tells the caller whether the server took the action', async () => {
+    const game = makeOnlineGame(1);
+    mockCreate.mockResolvedValue(game);
+    await usePlayStore.getState().hostOnline({
+      format: 'commander',
+      startingLife: 40,
+      commanderDamageEnabled: true,
+      poisonEnabled: false,
+    });
+    const hit = { type: 'life', seat: 0, delta: -1, actorSeat: 0 } as const;
+    mockPatch.mockRejectedValueOnce(Object.assign(new Error('no'), { status: 409 }));
+    mockGet.mockResolvedValue(game);
+    await expect(usePlayStore.getState().dispatchOnline(hit)).resolves.toBe(false);
+
+    mockPatch.mockResolvedValueOnce({ game: applyAction(game, { ...hit }) });
+    await expect(usePlayStore.getState().dispatchOnline({ ...hit })).resolves.toBe(true);
+
+    // The reply was lost but the refetched log shows the action: it landed.
+    mockPatch.mockImplementationOnce(async (_code, _version, actions) => {
+      mockGet.mockResolvedValue({ ...applyAction(game, actions[0]), version: 9 });
+      throw new Error('network');
+    });
+    await expect(usePlayStore.getState().dispatchOnline({ ...hit })).resolves.toBe(true);
+    expect(usePlayStore.getState().onlineError).toBeNull();
+  });
+
   it('dispatchOnline surfaces an invalid action without calling the API', async () => {
     mockCreate.mockResolvedValue(makeOnlineGame(1));
     await usePlayStore.getState().hostOnline({

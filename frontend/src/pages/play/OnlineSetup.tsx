@@ -363,7 +363,7 @@ export function OnlineBoardDoor({
   decks: Deck[];
   userId: string | null;
   onlineBoards: Record<number, PublicBoard>;
-  dispatchOnline: (action: GameAction) => Promise<void>;
+  dispatchOnline: (action: GameAction) => Promise<unknown>;
 }) {
   const mine = userId != null ? (game.players.find((p) => p.userId === userId) ?? null) : null;
   // No seat (spectating, or this device's user doesn't hold one in this

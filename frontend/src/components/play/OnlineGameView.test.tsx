@@ -14,7 +14,7 @@ import { createGameState, makePlayer } from '@spellcontrol/game-core';
 import type { GameRequest } from '@/lib/play/games-api';
 import { loadHordeDeck, resolveHordeSettings } from '../../lib/horde';
 
-const dispatchOnline = vi.fn(async () => {});
+const dispatchOnline = vi.fn(async (_actions: GameAction | GameAction[]) => true);
 const raiseGameRequest = vi.fn();
 const cancelGameRequest = vi.fn();
 let mockOnlineRequests: Record<number, GameRequest> = {};
@@ -55,19 +55,18 @@ vi.mock('@/lib/util/haptics', () => ({
 }));
 
 // Undo wiring — mocked like GameBoard.ux321.test.tsx so each undo test
-// controls capture/peekLabel/popRestore directly instead of depending on the
+// controls capture/peekLabel/popUndo directly instead of depending on the
 // real module-level stack (which is keyed by game id and would otherwise
 // leak state between tests since every test here reuses id 'game-test').
 vi.mock('@/lib/play/undo-stack', () => ({
-  capture: vi.fn(),
-  clearUndo: vi.fn(),
+  capture: vi.fn(() => vi.fn()),
   peekLabel: vi.fn(() => null),
-  popRestore: vi.fn(() => []),
+  popUndo: vi.fn(() => ({ actions: [], restore: vi.fn() })),
   runSuppressed: vi.fn((fn: () => void) => fn()),
 }));
 
 import { OnlineGameView } from './OnlineGameView';
-import { capture, clearUndo, peekLabel, popRestore } from '@/lib/play/undo-stack';
+import { capture, peekLabel, popUndo } from '@/lib/play/undo-stack';
 
 function makeTestPlayer(overrides: Partial<GamePlayer> = {}): GamePlayer {
   return {
@@ -129,15 +128,18 @@ function makeRequest(overrides: Partial<GameRequest> = {}): GameRequest {
   };
 }
 
+const restore = vi.fn();
+const undoOf = (actions: GameAction[]) => ({ actions, restore });
+
 beforeEach(() => {
+  restore.mockClear();
   dispatchOnline.mockClear();
   raiseGameRequest.mockReset();
   cancelGameRequest.mockReset();
   mockOnlineRequests = {};
   mockAuthUserId.current = 'user_1';
   vi.mocked(capture).mockClear();
-  vi.mocked(clearUndo).mockClear();
-  vi.mocked(popRestore).mockClear().mockReturnValue([]);
+  vi.mocked(popUndo).mockClear().mockReturnValue(undoOf([]));
   vi.mocked(peekLabel).mockClear().mockReturnValue(null);
 });
 
@@ -295,11 +297,11 @@ describe('Undo (T100)', () => {
       makeTestPlayer({ id: 'p0', userId: 'user_1', seat: 0, name: 'Alice' }),
       makeTestPlayer({ id: 'p1', userId: 'user_2', seat: 1, name: 'Bob' }),
     ]);
-  const compensation: GameAction[] = [{ type: 'set-life', seat: 0, value: 40, actorSeat: 0 }];
+  const compensation: GameAction[] = [{ type: 'life', seat: 0, delta: -1, actorSeat: 0 }];
 
   it('dispatches the exact compensating action batch as one call, and captures the tap that preceded it', () => {
     vi.mocked(peekLabel).mockReturnValue('Alice life');
-    vi.mocked(popRestore).mockReturnValue(compensation);
+    vi.mocked(popUndo).mockReturnValue(undoOf(compensation));
     const game = soloGame();
     render(<OnlineGameView game={game} />);
 
@@ -329,7 +331,7 @@ describe('Undo (T100)', () => {
 
   it('Cmd/Ctrl+Z fires the same undo path, guarded while a text input has focus', () => {
     vi.mocked(peekLabel).mockReturnValue('Alice life');
-    vi.mocked(popRestore).mockReturnValue(compensation);
+    vi.mocked(popUndo).mockReturnValue(undoOf(compensation));
     render(<OnlineGameView game={soloGame()} />);
 
     fireEvent.keyDown(window, { key: 'z', metaKey: true });
@@ -346,7 +348,7 @@ describe('Undo (T100)', () => {
 
   it('undone actions are not re-captured — a second undo with an empty stack is a no-op', () => {
     vi.mocked(peekLabel).mockReturnValue('Alice life');
-    vi.mocked(popRestore).mockReturnValueOnce(compensation).mockReturnValue([]);
+    vi.mocked(popUndo).mockReturnValueOnce(undoOf(compensation)).mockReturnValue(undoOf([]));
     render(<OnlineGameView game={soloGame()} />);
 
     const undoBtn = screen.getByRole('button', { name: 'Undo Alice life' });
@@ -355,16 +357,39 @@ describe('Undo (T100)', () => {
     expect(dispatchOnline).toHaveBeenLastCalledWith(compensation);
 
     fireEvent.click(undoBtn);
-    // popRestore returned [] the second time, so onUndo bailed before dispatching.
+    // popUndo returned [] the second time, so onUndo bailed before dispatching.
     expect(dispatchOnline).toHaveBeenCalledTimes(1);
     // Neither undo click ever routed through dispatchTracked, so capture never fired.
     expect(capture).not.toHaveBeenCalled();
   });
 
-  it('clears the undo stack when the server rejects a batch and the view reports an error', () => {
-    const game = soloGame();
-    render(<OnlineGameView game={game} errorMessage="Action lost a race — refreshed." />);
-    expect(clearUndo).toHaveBeenCalledWith(game.id);
+  it('a refused undo says so and goes back on the stack', async () => {
+    vi.mocked(peekLabel).mockReturnValue('Alice life');
+    vi.mocked(popUndo).mockReturnValue(undoOf(compensation));
+    dispatchOnline.mockResolvedValueOnce(false);
+    render(<OnlineGameView game={soloGame()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo Alice life' }));
+    expect((await screen.findByRole('alert')).textContent).toBe("Couldn't undo. Try again.");
+    expect(restore).toHaveBeenCalledTimes(1);
+
+    // Trying again is the same button, and clears the message.
+    fireEvent.click(screen.getByRole('button', { name: 'Undo Alice life' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(dispatchOnline).toHaveBeenCalledTimes(2);
+  });
+
+  it('a change the server refuses is dropped from the stack, and the rest stays', async () => {
+    const drop = vi.fn();
+    vi.mocked(capture).mockReturnValueOnce(drop);
+    dispatchOnline.mockResolvedValueOnce(false);
+    render(
+      <OnlineGameView game={soloGame()} errorMessage="Someone else moved first. Refreshed." />
+    );
+
+    const you = screen.getByRole('region', { name: 'Your seat' });
+    tap(within(you).getByRole('button', { name: '+1 life' }));
+    await waitFor(() => expect(drop).toHaveBeenCalledTimes(1));
   });
 });
 

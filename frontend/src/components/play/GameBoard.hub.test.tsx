@@ -65,7 +65,7 @@ vi.mock('@/lib/play/undo-stack', () => ({
   capture: vi.fn(),
   clearUndo: vi.fn(),
   peekLabel: vi.fn(() => null),
-  popRestore: vi.fn(() => []),
+  popUndo: vi.fn(() => ({ actions: [], restore: vi.fn() })),
   runSuppressed: vi.fn((fn: () => void) => fn()),
 }));
 

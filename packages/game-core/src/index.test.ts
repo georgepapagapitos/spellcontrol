@@ -1990,3 +1990,79 @@ describe('the game clock waits for the first real action', () => {
     expect(gameClockStart(s)).toBeNull();
   });
 });
+
+describe('undoOf flags only what was taken back (E1182)', () => {
+  const marks = (s: GameState) =>
+    s.events.slice(1).map((e) => `${e.targetSeat}:${e.kind}${e.undone ? ':undone' : ''}`);
+
+  it("leaves other seats' and other counters' later events standing", () => {
+    let s = applyAction(lobby(2, { poisonEnabled: true }), { type: 'start' });
+    const anchor = s.events.at(-1)!.id;
+    s = applyAction(s, { type: 'life', seat: 0, delta: -3, actorSeat: 0 });
+    s = applyAction(s, { type: 'poison', seat: 0, delta: 1, actorSeat: 0 });
+    s = applyAction(s, { type: 'life', seat: 1, delta: -5, actorSeat: 1 });
+    s = applyAction(s, { type: 'life', seat: 0, delta: 3, actorSeat: 0, undoOf: anchor });
+    expect(marks(s)).toEqual(['0:life:undone', '0:poison', '1:life', '0:life']);
+  });
+
+  it('flags commander damage from that commander only', () => {
+    let s = applyAction(lobby(4, { format: '2hg' }), { type: 'start' });
+    const anchor = s.events.at(-1)!.id;
+    s = applyAction(s, { type: 'cmd-dmg', seat: 0, fromSeat: 2, delta: 2, actorSeat: 0 });
+    s = applyAction(s, { type: 'cmd-dmg', seat: 0, fromSeat: 3, delta: 4, actorSeat: 0 });
+    s = applyAction(s, {
+      type: 'cmd-dmg',
+      seat: 0,
+      fromSeat: 2,
+      delta: -2,
+      actorSeat: 0,
+      undoOf: anchor,
+    });
+    expect(marks(s)).toEqual(['0:cmd-dmg:undone', '0:cmd-dmg', '0:cmd-dmg']);
+  });
+
+  it("leaves a 2HG teammate's own life change standing", () => {
+    let s = applyAction(lobby(4, { format: '2hg' }), { type: 'start' });
+    const anchor = s.events.at(-1)!.id;
+    s = applyAction(s, { type: 'life', seat: 0, delta: -3, actorSeat: 0 });
+    s = applyAction(s, { type: 'life', seat: 1, delta: -7, actorSeat: 1 });
+    s = applyAction(s, { type: 'life', seat: 0, delta: 3, actorSeat: 0, undoOf: anchor });
+    expect(marks(s)).toEqual(['0:life:undone', '1:life', '0:life']);
+  });
+
+  it("flags a 2HG teammate's elimination when the team is revived", () => {
+    let s = applyAction(lobby(6, { format: '2hg' }), { type: 'start' });
+    const anchor = s.events.at(-1)!.id;
+    s = applyAction(s, { type: 'eliminate', seat: 1, eliminated: true });
+    s = applyAction(s, { type: 'eliminate', seat: 0, eliminated: false, undoOf: anchor });
+    expect(marks(s).filter((m) => m.startsWith('1:eliminate'))).toEqual(['1:eliminate:undone']);
+  });
+});
+
+describe('an action sent twice is applied once (clientId)', () => {
+  const hit = { type: 'life', seat: 0, delta: -5, actorSeat: 0, clientId: 'a1' } as const;
+
+  it('records the id on the event and ignores the resend', () => {
+    const once = applyAction(applyAction(lobby(2), { type: 'start' }), hit);
+    expect(once.events.at(-1)!.clientId).toBe('a1');
+    expect(applyAction(once, hit)).toBe(once);
+    expect(applyAction(once, { ...hit, clientId: 'a2' }).players[0].life).toBe(
+      once.players[0].life - 5
+    );
+  });
+
+  it('keeps the id on the action’s own event when it knocks a player out', () => {
+    const s = applyAction(applyAction(lobby(3), { type: 'start' }), { ...hit, delta: -99 });
+    expect(s.events.map((e) => e.clientId).filter(Boolean)).toEqual(['a1']);
+    expect(s.events.at(-1)!.kind).toBe('eliminate');
+    expect(s.events.find((e) => e.clientId === 'a1')!.kind).toBe('life');
+  });
+
+  it('keeps no id longer than the log should hold', () => {
+    const s = applyAction(applyAction(lobby(2), { type: 'start' }), {
+      ...hit,
+      clientId: 'x'.repeat(101),
+    });
+    expect(s.events.at(-1)!.clientId).toBeUndefined();
+  });
+});

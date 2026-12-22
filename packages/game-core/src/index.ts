@@ -38,6 +38,7 @@ export type GameLayout = string;
 import { summarizeGame, type GameSummary } from './summary';
 import { stepDungeon, type DungeonId, type DungeonProgress } from './dungeons';
 import { hasWholeTeams, poisonLimit, teamOf } from './teams';
+import { isLogged, recordSender } from './undo-log';
 
 export * from './dungeons';
 export * from './teams';
@@ -288,6 +289,8 @@ export interface GameEvent {
    * so a mis-tap that was taken back never becomes a fact about the game.
    */
   undone?: true;
+  /** The sender's id for the action behind this event (see `isLogged`). */
+  clientId?: string;
 }
 
 export type GameStatus = 'lobby' | 'active' | 'finished';
@@ -507,24 +510,6 @@ function pushEvent(
   const next = [...state.events, full];
   // Keep the log bounded so a long online session can't bloat the DB row.
   return next.length > MAX_EVENTS ? next.slice(next.length - MAX_EVENTS) : next;
-}
-
-/**
- * An Undo just appended its compensating event (the last one): flag it `undo`,
- * and flag every event after `anchorId` — the last event that still stands —
- * as `undone`. Earlier compensating events of the same Undo keep their `undo`
- * mark. An anchor the bounded log has already trimmed away flags nothing
- * beyond the compensating event itself: better to under-report an undo than to
- * void the whole game.
- */
-function markUndone(events: GameEvent[], anchorId: string): GameEvent[] {
-  const last = events.length - 1;
-  const anchor = events.findIndex((e) => e.id === anchorId);
-  return events.map((e, i) => {
-    if (i === last) return { ...e, undo: true };
-    if (anchor === -1 || i <= anchor || e.undo || e.undone) return e;
-    return { ...e, undone: true };
-  });
 }
 
 function updatePlayer(
@@ -963,6 +948,7 @@ export function gameClockStart(
 }
 
 export function applyAction(prev: GameState, action: GameAction): GameState {
+  if (isLogged(prev, action)) return prev;
   const ts = action.ts ?? Date.now();
   // Legacy tolerance: old persisted states won't have activeSeat / designations.
   // Normalize them once at the top so all action cases see consistent fields.
@@ -1549,9 +1535,7 @@ export function applyAction(prev: GameState, action: GameAction): GameState {
     }
   }
 
-  if ('undoOf' in action && typeof action.undoOf === 'string' && next.events !== prev.events) {
-    next = { ...next, events: markUndone(next.events, action.undoOf) };
-  }
+  if (next.events !== prev.events) next = { ...next, events: recordSender(next, action) };
 
   // The clock starts on the first real action, stamped with that action's ts
   // so server and clients agree. Only an explicit `null` waits: absent is a
