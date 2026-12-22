@@ -841,7 +841,9 @@ tiles set `user-select: none` with the `-webkit-` prefix; the board,
 the menu and the cards also set `-webkit-touch-callout: none`. A tile is a
 link, so it keeps its own long-press menu. Without this iOS selects a word
 under the finger, and the next tap only clears the selection. Never apply it
-to text someone may want to copy. Guard: `styles/ios-touch-pass.test.ts`.
+to text someone may want to copy: inside those surfaces, fields and the game
+log and chat set `user-select: text` again. Guard:
+`styles/ios-touch-pass.test.ts`.
 
 A long-press menu returns focus to the card pressed when it closes, the card
 under the press point, since a long-press focuses nothing. A tap outside

@@ -52,6 +52,28 @@ describe('a long press selects nothing on a surface that answers to one', () => 
   });
 });
 
+describe('inside those surfaces', () => {
+  it.each([
+    ['components/shared/CtxMenuShell.css', '.ctx-menu :is(input, textarea, [contenteditable])', ''],
+    [
+      'components/shared/CtxMenuShell.css',
+      '.ctx-menu-sheet :is(input, textarea, [contenteditable])',
+      '',
+    ],
+    [
+      'styles/playtest.css',
+      '.playtest-board :is(input, textarea, [contenteditable])',
+      '(pointer: coarse)',
+    ],
+    ['styles/playtest.css', '.playtest-board .playtest-log-dock__body', '(pointer: coarse)'],
+    ['styles/playtest.css', '.playtest-board .playtest-log-body', '(pointer: coarse)'],
+  ])('%s %s still selects', (file, selector, media) => {
+    for (const prop of ['user-select', '-webkit-user-select']) {
+      expect(values(file, selector, prop)).toEqual([{ media, value: 'text' }]);
+    }
+  });
+});
+
 describe('the card preview at rest', () => {
   it('is tall enough on touch for its whole header, action row included', () => {
     // 44 handle + 23 name + 24 type + 52 context + 56 actions + 12 pad = 211px.

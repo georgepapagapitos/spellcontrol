@@ -135,6 +135,16 @@ body:has(.playtest-page, .horde-table-page) {
     -webkit-user-select: none;
     user-select: none;
   }
+
+  /* Back on for what is typed into, and for the log and chat, which someone
+     may want to copy. */
+  .playtest-board .playtest-log-dock__body,
+  .playtest-board .playtest-log-body,
+  .playtest-board :is(input, textarea, [contenteditable]) {
+    -webkit-touch-callout: default;
+    -webkit-user-select: text;
+    user-select: text;
+  }
 }
 
 .playtest-board {

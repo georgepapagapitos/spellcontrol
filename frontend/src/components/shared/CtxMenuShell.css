@@ -53,6 +53,15 @@
   user-select: none;
 }
 
+/* A menu's own fields (set power and toughness, a sticker) keep selection and
+   the Paste callout: said outright, not left to the browser's defaults. */
+.ctx-menu :is(input, textarea, [contenteditable]),
+.ctx-menu-sheet :is(input, textarea, [contenteditable]) {
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 .ctx-menu-items {
   display: flex;
   flex-direction: column;
