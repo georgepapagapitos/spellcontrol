@@ -1,4 +1,5 @@
 import { Router, type Request, type Response } from 'express';
+import { sendCompressedJson } from '../gzip-json';
 import { logger } from '../logger';
 import { requireOwner } from '../owner-guard';
 import { testAwareLimiter } from '../route-utils';
@@ -63,6 +64,8 @@ const syncLimiter = testAwareLimiter({ windowMs: 60_000, max: 600 });
 
 const DEFAULT_PAGE_LIMIT = 2000;
 const MAX_PAGE_LIMIT = 5000;
+/** A pull smaller than this goes out as-is: most delta pulls fit in one packet. */
+const MIN_COMPRESS_BYTES = 1024;
 /** Cap on (upserts + deletions) in a single POST. Protects the tx + JSON body. */
 const MAX_BATCH_SIZE = 5000;
 
@@ -300,7 +303,13 @@ syncRouter.get('/', syncLimiter, requireOwner, async (req: Request, res: Respons
     ...(r.kind === 'card' ? { importId: r.import_id ?? '' } : {}),
   }));
   const cursor = out.length > 0 ? out[out.length - 1].rev : since;
-  res.json({ rows: out, cursor, hasMore, ...(counts ? { counts } : {}) });
+  sendCompressedJson(
+    req,
+    res,
+    { rows: out, cursor, hasMore, ...(counts ? { counts } : {}) },
+    'sync',
+    { encodings: ['br', 'gzip'], minBytes: MIN_COMPRESS_BYTES }
+  );
 });
 
 /**
