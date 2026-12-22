@@ -115,6 +115,13 @@ describe('PreviewContextLine', () => {
     expect(screen.getByRole('link', { name: 'Uncategorized' }).textContent).toBe('Uncategorized');
   });
 
+  it('names the context words in full, since a narrow screen truncates them', () => {
+    renderLine({ words: 'Y’shtola · Planeswalker' });
+    expect(screen.getByTitle('Y’shtola · Planeswalker').textContent).toBe(
+      'Y’shtola · Planeswalker'
+    );
+  });
+
   it('keeps the uncounted pills where no breakdown is given', () => {
     renderLine({});
     expect(screen.getByRole('link', { name: 'Red Spells' })).toBeTruthy();

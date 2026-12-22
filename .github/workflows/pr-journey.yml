@@ -9,8 +9,10 @@
 # --a11y or --popups. Desktop, Firefox, reflow, large-text desktop, axe,
 # keyboard, popup placement and LCP stay nightly only.
 #
-# The three tiers walk side by side on one runner, each with its own account,
-# against one server: the walk is mostly waiting for screens to settle.
+# The three tiers walk side by side on one runner (the walk is mostly waiting
+# for screens to settle), each with its own account and its OWN server process.
+# The rate limiters count per server and per IP, so three walks on one server
+# trip /api/auth/me and report screens that never happen to one user.
 #
 # NOT a required check, and path-filtered: a PR that skips it waits on nothing.
 # Do not add it to the ruleset while it is path-filtered, or every other PR
@@ -132,6 +134,22 @@ jobs:
             echo 'no saved EDHREC pages; fetching live'
           fi
 
+      # One more server per extra walk, on the same database and card cache
+      # (see the header). Started one at a time, after the first has applied
+      # the schema.
+      - name: Start a server for each other walk
+        env:
+          NODE_ENV: development
+        run: |
+          for port in 3738 3739; do
+            (cd backend && PORT=$port nohup ./node_modules/.bin/tsx src/server.ts > "../backend-$port.log" 2>&1 &)
+            for _ in $(seq 1 60); do
+              curl -sf "http://localhost:$port/health" > /dev/null && continue 2
+              sleep 2
+            done
+            echo "server on $port never answered /health"; cat "backend-$port.log"; exit 1
+          done
+
       # phone is the journeyadmin account (so /admin is walked); the other two
       # sign up their own, which carry the unconfirmed-email banner. The pause
       # between starts keeps their generated account names apart.
@@ -139,18 +157,18 @@ jobs:
         run: |
           mkdir -p pr-journey
           walk() {
-            local name=$1 start=$SECONDS code=0
-            shift
-            node scripts/journey.mjs --base http://localhost:3737 --browser chrome \
+            local name=$1 port=$2 start=$SECONDS code=0
+            shift 2
+            node scripts/journey.mjs --base "http://localhost:$port" --browser chrome \
               --viewports "$name" --out "pr-journey/$name" "$@" > "pr-journey/$name.log" 2>&1 || code=$?
             echo "$name: exit $code after $((SECONDS - start))s"
             return "$code"
           }
-          walk phone --username journeyadmin & a=$!
+          walk phone 3737 --username journeyadmin & a=$!
           sleep 3
-          walk phone-text & b=$!
+          walk phone-text 3738 & b=$!
           sleep 3
-          walk zoom & c=$!
+          walk zoom 3739 & c=$!
           failed=0
           for pid in "$a" "$b" "$c"; do wait "$pid" || failed=1; done
           for f in pr-journey/*.log; do
@@ -188,5 +206,5 @@ jobs:
           name: pr-journey-${{ github.run_id }}
           path: |
             pr-journey
-            backend.log
+            backend*.log
           retention-days: 7
