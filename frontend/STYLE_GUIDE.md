@@ -635,8 +635,11 @@ meanwhile.
   each file and only lets it fall. Guard: `styles/section-heading-plate.test.ts`.
 - **The camera button lives on the collection pages, on phones, only**, with
   bottom padding on the content so the last row scrolls clear of it. Everywhere
-  else, scanning is reached through Add cards, as it is on a short upright
-  screen (150% page zoom), where the button sat on the toolbar. **Built** (`ScanFab`): it tucks
+  else, scanning is reached through Add cards. A short upright screen (150%
+  page zoom) has no free corner for a floating button: the Cards tab drops it
+  (Add cards has the Scan tab), and the other collection screens, which have no
+  Add cards, give it a row of its own above the tab bar, where it never tucks.
+  **Built** (`ScanFab`): it tucks
   away while the page scrolls down (that is when you are reading the prices it
   floats over) and comes back on the way up or near the top; a focused button
   never tucks; reduced motion fades instead of sliding. The padding is keyed on

@@ -74,6 +74,19 @@ describe('ScanFab', () => {
     expect(container.firstChild).toBeNull();
   });
 
+  it.each([
+    ['/collection', true],
+    ['/collection/binders', false],
+    ['/collection/binders/b1', false],
+    ['/collection/lists', false],
+    ['/collection/sets', false],
+  ])('marks the button on %s as doubled by Add cards: %s', (path, doubled) => {
+    vi.mocked(useCanScan).mockReturnValue(true);
+    renderFab(path);
+    const button = screen.getByRole('button', { name: 'Scan cards' });
+    expect(button.classList.contains('has-add-cards')).toBe(doubled);
+  });
+
   it('renders a single direct Scan action with no speed-dial/menu semantics', () => {
     vi.mocked(useCanScan).mockReturnValue(true);
     renderFab();

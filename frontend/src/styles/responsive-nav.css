@@ -616,11 +616,39 @@ body:has(.hub-page--decks) .site-nav-count[data-hub-count='decks'] {
   }
 }
 
-/* A short upright screen (150% page zoom) has no free corner: the button sat
-   on the collection toolbar. Scan is still a tab of Add cards, as on a tablet. */
+/* A short upright screen (150% page zoom) has no free corner: floating, the
+   button sat on a toolbar or a row. On the Cards tab it steps aside, since Scan
+   is a tab of Add cards there, as on a tablet. The other collection screens
+   have no Add cards, so it takes a row of its own above the tab bar. Either way
+   it covers nothing, and the end of the list needs no room kept for it. */
 @media (height <= 32rem) and (orientation: portrait) {
-  .scan-fab-btn {
+  .scan-fab-btn.has-add-cards {
     display: none;
+  }
+
+  .scan-fab-root:has(.scan-fab-btn:not(.has-add-cards)) {
+    position: static;
+    display: flex;
+    flex: 0 0 auto;
+    justify-content: flex-end;
+    padding: var(--space-1) max(var(--space-4), var(--safe-right));
+  }
+
+  .scan-fab-root .scan-fab-btn {
+    width: var(--touch-target);
+    height: var(--touch-target);
+  }
+
+  /* In the row it covers nothing, so scrolling down leaves it where it is. */
+  .scan-fab-root .scan-fab-btn.is-tucked {
+    transform: none;
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+  }
+
+  .app-shell:has(> .scan-fab-root .scan-fab-btn) .app-main {
+    padding-bottom: var(--space-6);
   }
 }
 

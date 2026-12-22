@@ -40,8 +40,27 @@ describe('a short upright screen', () => {
     expect(at('styles/modals-dialogs.css', '.recovery-banner-why', 'position')).toBe('absolute');
   });
 
-  it('takes the floating scan button off the toolbar', () => {
-    expect(at('styles/responsive-nav.css', '.scan-fab-btn', 'display')).toBe('none');
+  it('drops the scan button only where Add cards is on the same screen', () => {
+    const file = 'styles/responsive-nav.css';
+    expect(at(file, '.scan-fab-btn.has-add-cards', 'display')).toBe('none');
+    expect(at(file, '.scan-fab-btn', 'display')).toBeUndefined();
+  });
+
+  it('gives the button a row of its own everywhere else', () => {
+    const file = 'styles/responsive-nav.css';
+    const root = '.scan-fab-root:has(.scan-fab-btn:not(.has-add-cards))';
+    expect(at(file, root, 'position')).toBe('static');
+    expect(at(file, '.scan-fab-root .scan-fab-btn.is-tucked', 'visibility')).toBe('visible');
+    // The row sits where the DOM puts it, so that has to be above the tab bar.
+    const layout = readFileSync(join(SRC, 'components/app-shell/Layout.tsx'), 'utf8');
+    expect(layout.indexOf('<ScanFab')).toBeLessThan(layout.indexOf('<MobileTabBar'));
+  });
+
+  it('keeps no empty room under the list, where the button covers none of it', () => {
+    const shell = '.app-shell:has(> .scan-fab-root .scan-fab-btn) .app-main';
+    expect(values('styles/responsive-nav.css', shell, 'padding-bottom')).toEqual([
+      { media: short, value: 'var(--space-6)' },
+    ]);
   });
 
   it('wraps the deck sort bar rather than shrink the sort to a letter', () => {
