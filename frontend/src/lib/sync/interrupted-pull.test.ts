@@ -466,6 +466,13 @@ describe('random interruptions (fixed seed)', () => {
     const mine = new Set<string>();
     let tab = await openTab();
     let failed = 0;
+    // Every seed starts half-pulled; where the page boundary falls is random.
+    server.pageSize = 5 + int(4);
+    server.failAt = 2;
+    await tab.sync.startSync('u1');
+    server.failAt = 0;
+    await tab.settle();
+    expect(server.pushed, 'the interrupted first pull').toEqual([]);
     for (let step = 0; step < 14; step++) {
       server.pageSize = 1 + int(4);
       if (random() < 0.7) server.failAt = server.served + 1 + int(2);
@@ -493,7 +500,7 @@ describe('random interruptions (fixed seed)', () => {
         }
       }
       if (what !== 0) {
-        if (step === 0 || tab.sync.getSyncState() === 'idle') await tab.sync.startSync('u1');
+        if (tab.sync.getSyncState() === 'idle') await tab.sync.startSync('u1');
         else await tab.sync.refreshNow();
       }
       if (server.failAt && server.failAt <= server.served) failed++;
