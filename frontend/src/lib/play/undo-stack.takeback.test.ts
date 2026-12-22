@@ -224,6 +224,125 @@ function wander(rand: () => number): GameState {
   return g;
 }
 
+describe('an Undo never knocks out what the table did not', () => {
+  const act = (game: GameState, ...actions: GameAction[]) => actions.reduce(applyAction, game);
+  const life = (seat: number, delta: number): GameAction => ({
+    type: 'life',
+    seat,
+    delta,
+    actorSeat: seat,
+  });
+  const cmd = (delta: number, fromSeat = 1, fromPartner = false): GameAction => ({
+    type: 'cmd-dmg',
+    seat: 0,
+    fromSeat,
+    fromPartner,
+    delta,
+    actorSeat: 0,
+  });
+
+  it('revive, then Undo three times: the undo’s own elimination is not a concede', () => {
+    const start = table('commander', 3);
+    let g = tap(start, { type: 'poison', seat: 0, delta: 10, actorSeat: 0 });
+    g = tap(g, { type: 'poison', seat: 0, delta: -1, actorSeat: 0 });
+    g = tap(g, { type: 'eliminate', seat: 0, eliminated: false });
+    g = undo(undo(undo(g)));
+    expect(board(g)).toEqual(board(start));
+  });
+
+  it.each([
+    ['another commander', 1, false, 2, false],
+    ['back again', 2, false, 1, false],
+    ['the partner', 1, false, 1, true],
+  ])(
+    'moving damage to %s at low life ends nobody’s game',
+    (_name, from, fromPartner, to, toPartner) => {
+      const before = act(table('commander', 3, true), cmd(10, from, fromPartner), life(0, -22));
+      let g = tap(before, cmd(-10, from, fromPartner));
+      g = tap(g, cmd(10, to, toPartner));
+      expect(board(undo(g))).toEqual(board(before));
+    }
+  );
+
+  it('revives a player whom only the undone hit keeps down after another crossed zero', () => {
+    let g = tap(table('2hg', 6), life(0, -4));
+    g = tap(g, life(0, -23));
+    g = act(g, life(1, -8));
+    expect(g.players[1].eliminated).toBe(true);
+    const back = undo(g);
+    expect(back.players[0].life).toBe(22);
+    expect(back.players.some((p) => p.eliminated)).toBe(false);
+  });
+
+  it('leaves them out while another loss condition still holds', () => {
+    let g = tap(table('commander', 3), life(0, -30));
+    g = act(g, { type: 'poison', seat: 0, delta: 10, actorSeat: 0 });
+    expect(undo(g).players[0].eliminated).toBe(true);
+  });
+
+  it('revives a 2HG team with one action', () => {
+    const g = tap(table('2hg', 4), life(0, -30));
+    const { actions } = popUndo(g.id, g);
+    expect(actions.filter((a) => a.type === 'eliminate')).toHaveLength(1);
+  });
+
+  it('leaves a 2HG teammate’s concede alone', () => {
+    let g = tap(table('2hg', 6), life(0, -30));
+    g = act(g, { type: 'eliminate', seat: 1, eliminated: false }, life(1, 30), {
+      type: 'eliminate',
+      seat: 1,
+      eliminated: true,
+    });
+    const { actions } = popUndo(g.id, g);
+    expect(actions.map((a) => a.type)).toEqual(['life']);
+  });
+
+  it('leaves a hand elimination that no longer reads as it was left', () => {
+    // Conceded and revived in one held entry, then conceded again since.
+    let g = tap(table('commander', 3), { type: 'eliminate', seat: 0, eliminated: true });
+    g = tap(g, { type: 'eliminate', seat: 0, eliminated: false });
+    g = act(g, { type: 'eliminate', seat: 0, eliminated: true });
+    expect(popUndo(g.id, g).actions).toEqual([]);
+  });
+
+  it('starts a new stack in a restarted game', () => {
+    const first = table('commander', 2);
+    tap(first, life(0, -1));
+    const restarted = { ...first, startedAt: 999 };
+    tap(restarted, life(1, -2));
+    const g = applyAction(restarted, life(1, -2));
+    popUndo(g.id, g);
+    expect(canUndo(g.id)).toBe(false);
+  });
+
+  it('leaves out a tap in a held burst that never landed', () => {
+    const start = table('commander', 2);
+    const g = tap(start, life(0, -1));
+    capture(g.id, g, life(0, -1))();
+    expect(popUndo(g.id, g).actions).toMatchObject([{ type: 'life', delta: 1 }]);
+  });
+
+  it('sends a retry under the same ids, and nothing once the log holds them', () => {
+    const g = tap(table('commander', 2), life(0, -5));
+    const first = popUndo(g.id, g);
+    first.restore();
+    const second = popUndo(g.id, g);
+    expect(second.actions).toEqual(first.actions);
+    second.restore();
+    const landed = first.actions.reduce(applyAction, g);
+    expect(popUndo(g.id, landed).actions).toEqual([]);
+    expect(canUndo(g.id)).toBe(false);
+  });
+
+  it('keeps a tap made after a failed Undo out of the entry already sent', () => {
+    const g = tap(table('commander', 2), life(0, -5));
+    popUndo(g.id, g).restore();
+    const after = tap(g, life(0, -1));
+    expect(popUndo(g.id, after).actions).toMatchObject([{ delta: 1 }]);
+    expect(popUndo(g.id, after).actions).toMatchObject([{ delta: 5 }]);
+  });
+});
+
 describe('undo property (seeded)', () => {
   beforeEach(() => ids++);
 

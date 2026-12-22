@@ -1032,7 +1032,7 @@ describe('usePlayStore — online flow', () => {
       commanderDamageEnabled: true,
       poisonEnabled: false,
     });
-    const hit = { type: 'life', seat: 0, delta: -1, actorSeat: 0, ts: 77 } as const;
+    const hit = { type: 'life', seat: 0, delta: -1, actorSeat: 0 } as const;
     mockPatch.mockRejectedValueOnce(Object.assign(new Error('no'), { status: 409 }));
     mockGet.mockResolvedValue(game);
     await expect(usePlayStore.getState().dispatchOnline(hit)).resolves.toBe(false);
@@ -1041,8 +1041,10 @@ describe('usePlayStore — online flow', () => {
     await expect(usePlayStore.getState().dispatchOnline({ ...hit })).resolves.toBe(true);
 
     // The reply was lost but the refetched log shows the action: it landed.
-    mockPatch.mockRejectedValueOnce(new Error('network'));
-    mockGet.mockResolvedValue({ ...applyAction(applyAction(game, hit), hit), version: 9 });
+    mockPatch.mockImplementationOnce(async (_code, _version, actions) => {
+      mockGet.mockResolvedValue({ ...applyAction(game, actions[0]), version: 9 });
+      throw new Error('network');
+    });
     await expect(usePlayStore.getState().dispatchOnline({ ...hit })).resolves.toBe(true);
     expect(usePlayStore.getState().onlineError).toBeNull();
   });

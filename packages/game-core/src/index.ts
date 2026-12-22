@@ -38,7 +38,7 @@ export type GameLayout = string;
 import { summarizeGame, type GameSummary } from './summary';
 import { stepDungeon, type DungeonId, type DungeonProgress } from './dungeons';
 import { hasWholeTeams, poisonLimit, teamOf } from './teams';
-import { markUndone } from './undo-log';
+import { isLogged, recordSender } from './undo-log';
 
 export * from './dungeons';
 export * from './teams';
@@ -289,6 +289,8 @@ export interface GameEvent {
    * so a mis-tap that was taken back never becomes a fact about the game.
    */
   undone?: true;
+  /** The sender's id for the action behind this event (see `isLogged`). */
+  clientId?: string;
 }
 
 export type GameStatus = 'lobby' | 'active' | 'finished';
@@ -946,6 +948,7 @@ export function gameClockStart(
 }
 
 export function applyAction(prev: GameState, action: GameAction): GameState {
+  if (isLogged(prev, action)) return prev;
   const ts = action.ts ?? Date.now();
   // Legacy tolerance: old persisted states won't have activeSeat / designations.
   // Normalize them once at the top so all action cases see consistent fields.
@@ -1532,9 +1535,7 @@ export function applyAction(prev: GameState, action: GameAction): GameState {
     }
   }
 
-  if ('undoOf' in action && typeof action.undoOf === 'string' && next.events !== prev.events) {
-    next = { ...next, events: markUndone(next, action.undoOf) };
-  }
+  if (next.events !== prev.events) next = { ...next, events: recordSender(next, action) };
 
   // The clock starts on the first real action, stamped with that action's ts
   // so server and clients agree. Only an explicit `null` waits: absent is a

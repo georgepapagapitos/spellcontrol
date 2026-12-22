@@ -4809,4 +4809,27 @@ describe('PATCH /api/games/:code online undo (E1182)', () => {
     expect(lives.map((e: { undone?: true }) => !!e.undone)).toEqual([true, false, false]);
     expect(lives.at(-1)).toMatchObject({ undo: true, ts: 123 });
   });
+
+  it('applies an action once, however often it is sent', async () => {
+    const host = await registerAndGetCookie('games_resend_host');
+    const created = await request(app).post('/api/games').set('Cookie', host).send({});
+    const code = created.body.game.code as string;
+    let game = created.body.game;
+    const patch = async (actions: unknown[]) => {
+      const res = await request(app)
+        .patch(`/api/games/${code}`)
+        .set('Cookie', host)
+        .send({ baseVersion: game.version, actions });
+      if (res.body.game) game = res.body.game;
+      return res;
+    };
+    await patch([{ type: 'start' }]);
+    const undo = { type: 'life', seat: 0, delta: 5, actorSeat: 0, clientId: 'u1:life:0' };
+    expect((await patch([undo])).body.game.players[0].life).toBe(45);
+    const version = game.version;
+    const again = await patch([undo]);
+    expect(again.status).toBe(200);
+    expect(again.body.game.players[0].life).toBe(45);
+    expect(again.body.game.version).toBe(version);
+  });
 });

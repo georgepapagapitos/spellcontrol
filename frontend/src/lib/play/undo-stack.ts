@@ -18,6 +18,7 @@ import {
   cmdDamageKey,
   teamOf,
   type GameAction,
+  type GameEvent,
   type GamePlayer,
   type GameState,
 } from '@spellcontrol/game-core';
@@ -54,6 +55,10 @@ interface Entry {
    * (otherwise a taken-back mis-tap still reads as first blood in the recap).
    */
   anchor: string | null;
+  /** Prefix of the `clientId`s its undo is sent under, the same on every try. */
+  uid: string;
+  /** Sent once already: it may have landed, so no new steps may join it. */
+  tried?: boolean;
 }
 
 export interface Undo {
@@ -169,13 +174,14 @@ export function capture(gameId: string, game: GameState, action: GameAction): ()
   const { label, groupKey } = labelFor(action, game);
   const now = Date.now();
   let entry: Entry;
-  if (top && top.groupKey === groupKey && now - top.ts <= GROUP_WINDOW_MS) {
+  if (top && !top.tried && top.groupKey === groupKey && now - top.ts <= GROUP_WINDOW_MS) {
     entry = top;
     entry.ts = now; // extend the burst window
     entry.steps.push(step);
   } else {
     const anchor = game.events.length > 0 ? game.events[game.events.length - 1].id : null;
-    entry = { steps: [step], label, groupKey, ts: now, startedAt: game.startedAt, anchor };
+    const uid = Math.random().toString(36).slice(2, 12);
+    entry = { steps: [step], label, groupKey, ts: now, startedAt: game.startedAt, anchor, uid };
     stack.push(entry);
     if (stack.length > MAX_DEPTH) stack.shift();
   }
@@ -199,20 +205,29 @@ export function peekLabel(gameId: string): string | null {
   return stack && stack.length > 0 ? stack[stack.length - 1].label : null;
 }
 
-/** Whether someone conceded `player` by hand since `anchor` (a loss condition
- *  logs its elimination as `auto`). That concede is theirs, not ours to lift. */
-function concededSince(game: GameState, player: GamePlayer, anchor: string | null): boolean {
+/** The last elimination or revive the table made for `player` (or their 2HG
+ *  team) since `anchor`. What an Undo wrote, or took back, doesn't count. */
+function lastCall(
+  game: GameState,
+  player: GamePlayer,
+  anchor: string | null
+): GameEvent | undefined {
   const from = game.events.findIndex((e) => e.id === anchor);
-  if (from === -1) return false;
+  if (from === -1) return undefined;
   const theirs = (seat: number | null) =>
     seat === player.seat ||
     (game.format === '2hg' && seat !== null && teamOf(seat) === teamOf(player.seat));
-  const last = game.events
+  return game.events
     .slice(from + 1)
-    .filter((e) => (e.kind === 'eliminate' || e.kind === 'revive') && !e.undone)
+    .filter((e) => (e.kind === 'eliminate' || e.kind === 'revive') && !e.undone && !e.undo)
     .filter((e) => theirs(e.targetSeat))
     .pop();
-  return last?.kind === 'eliminate' && last.message !== 'auto';
+}
+
+/** Whether no loss condition would put `player` straight back out. */
+function canStandUp(game: GameState, player: GamePlayer): boolean {
+  const after = applyAction(game, { type: 'eliminate', seat: player.seat, eliminated: false });
+  return !after.players.find((p) => p.seat === player.seat)!.eliminated;
 }
 
 /**
@@ -231,9 +246,11 @@ export function popUndo(gameId: string, current: GameState): Undo {
   }
   const depth = stack.length;
   const steps = entry.steps.filter((s) => !s.dead);
+  // An earlier try whose reply was lost did land: this press has nothing to do.
+  const sent = `${entry.uid}:`;
+  if (entry.tried && current.events.some((e) => e.clientId?.startsWith(sent))) return nothing;
+  entry.tried = true;
   const byId = (id: string) => current.players.find((p) => p.id === id);
-  // Stamped so a lost reply can be told from a lost request (see store/play).
-  const ts = Date.now();
   const undoOf = entry.anchor ?? undefined;
   const actions: GameAction[] = [];
 
@@ -244,10 +261,15 @@ export function popUndo(gameId: string, current: GameState): Undo {
     const key = `${s.playerId}:${s.kind}:${s.fromSeat}:${s.fromPartner}`;
     sums.set(key, { ...s, delta: (sums.get(key)?.delta ?? 0) + s.delta });
   }
-  for (const s of sums.values()) {
+  // What helps the player goes first. The reducer checks for a loss after each
+  // action, so taking damage off one counter before putting it back on another
+  // keeps a step partway through from knocking anyone out.
+  const helps = (s: Step) => (s.kind === 'life' ? s.delta < 0 : s.delta > 0);
+  for (const s of [...sums.values()].sort((a, b) => Number(helps(b)) - Number(helps(a)))) {
     const p = byId(s.playerId);
     if (!p || s.delta === 0) continue;
-    const common = { seat: p.seat, delta: -s.delta, actorSeat: p.seat, ts, undoOf };
+    const clientId = `${sent}${s.kind}:${p.seat}:${s.fromSeat}:${s.fromPartner}`;
+    const common = { seat: p.seat, delta: -s.delta, actorSeat: p.seat, undoOf, clientId };
     if (s.kind === 'cmd-dmg') {
       actions.push({
         type: 'cmd-dmg',
@@ -262,11 +284,14 @@ export function popUndo(gameId: string, current: GameState): Undo {
 
   // Then eliminations, so a revive lands after the totals are back.
   const flag = (p: GamePlayer, eliminated: boolean) => {
-    // A 2HG team goes out and comes back as one.
+    // One per player, and a 2HG team goes out and comes back as one.
     const done = actions.some(
-      (a) => a.type === 'eliminate' && current.format === '2hg' && teamOf(a.seat) === teamOf(p.seat)
+      (a) =>
+        a.type === 'eliminate' &&
+        (a.seat === p.seat || (current.format === '2hg' && teamOf(a.seat) === teamOf(p.seat)))
     );
-    if (!done) actions.push({ type: 'eliminate', seat: p.seat, eliminated, ts, undoOf });
+    const clientId = `${sent}eliminate:${p.seat}`;
+    if (!done) actions.push({ type: 'eliminate', seat: p.seat, eliminated, undoOf, clientId });
   };
   const manual = steps.filter((s) => s.kind === 'eliminate');
   if (manual.length > 0) {
@@ -277,7 +302,25 @@ export function popUndo(gameId: string, current: GameState): Undo {
   }
   for (const id of new Set(steps.flatMap((s) => s.knockedOut))) {
     const p = byId(id);
-    if (p?.eliminated && !concededSince(current, p, entry.anchor)) flag(p, false);
+    if (!p?.eliminated) continue;
+    const call = lastCall(current, p, entry.anchor);
+    // A concede made by hand since is theirs, not ours to lift.
+    if (call?.kind !== 'eliminate' || call.message === 'auto') flag(p, false);
+  }
+  // Someone else's later hit may have been what crossed the line. If only the
+  // amounts given back here keep the player out, they come back too.
+  const after = actions.reduce(applyAction, current);
+  for (const p of current.players) {
+    const shares = steps.some((s) => {
+      const acted = byId(s.playerId);
+      if (!acted) return false;
+      return current.format === '2hg'
+        ? teamOf(acted.seat) === teamOf(p.seat)
+        : acted.seat === p.seat;
+    });
+    if (!shares || !p.eliminated || lastCall(current, p, entry.anchor)?.message !== 'auto')
+      continue;
+    if (!canStandUp(current, p) && canStandUp(after, p)) flag(p, false);
   }
 
   return {

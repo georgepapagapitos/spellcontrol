@@ -72,6 +72,7 @@ export type GameAction =
   // which change was taken back: the reducer flags that seat's events of the
   // same kind after `undoOf` `undone` and the compensating event itself `undo`. Optional, so
   // every existing dispatch and every persisted online action is untouched.
+  // `clientId` names one action from one client, so a resend applies once.
   | {
       type: 'life';
       seat: number;
@@ -79,6 +80,7 @@ export type GameAction =
       actorSeat: number | null;
       ts?: number;
       undoOf?: string;
+      clientId?: string;
     }
   | {
       type: 'set-life';
@@ -87,6 +89,7 @@ export type GameAction =
       actorSeat: number | null;
       ts?: number;
       undoOf?: string;
+      clientId?: string;
     }
   | {
       type: 'poison';
@@ -95,6 +98,7 @@ export type GameAction =
       actorSeat: number | null;
       ts?: number;
       undoOf?: string;
+      clientId?: string;
     }
   | {
       type: 'cmd-dmg';
@@ -110,8 +114,16 @@ export type GameAction =
       actorSeat: number | null;
       ts?: number;
       undoOf?: string;
+      clientId?: string;
     }
-  | { type: 'eliminate'; seat: number; eliminated: boolean; ts?: number; undoOf?: string }
+  | {
+      type: 'eliminate';
+      seat: number;
+      eliminated: boolean;
+      ts?: number;
+      undoOf?: string;
+      clientId?: string;
+    }
   | { type: 'note'; actorSeat: number | null; message: string; ts?: number }
   /**
    * Flip the actor's own lobby-ready flag. `actorSeat` is deliberately the

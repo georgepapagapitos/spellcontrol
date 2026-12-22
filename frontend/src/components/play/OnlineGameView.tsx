@@ -102,8 +102,11 @@ export function OnlineGameView({ game, errorMessage, onEnd, onLeave, onRematch }
   const undoLabel = game.status !== 'finished' ? peekLabel(game.id) : null;
   const onUndo = useCallback(async () => {
     const { actions, restore } = popUndo(game.id, game);
-    if (actions.length === 0) return;
     setUndoError(null);
+    if (actions.length === 0) {
+      setUndoNonce((n) => n + 1);
+      return;
+    }
     let sent: Promise<boolean> | undefined;
     runSuppressed(() => {
       sent = dispatchOnline(actions);
