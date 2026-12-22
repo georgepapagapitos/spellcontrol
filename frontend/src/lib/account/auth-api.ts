@@ -554,7 +554,9 @@ export async function pullSync(
   fresh?: boolean,
   opts: { signal?: AbortSignal; onProgress?: () => void } = {}
 ): Promise<SyncPullPage> {
-  const params = new URLSearchParams({ since: String(since) });
+  // `capped`: this client loops on `hasMore`, so a page may also end at the
+  // server's byte cap (E1171).
+  const params = new URLSearchParams({ since: String(since), capped: '1' });
   if (typeof limit === 'number' && limit > 0) params.set('limit', String(limit));
   if (fresh) params.set('fresh', '1');
   const { signal, onProgress } = opts;

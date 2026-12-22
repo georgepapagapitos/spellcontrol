@@ -266,7 +266,7 @@ describe('pullSync', () => {
     expect(r.cursor).toBe(3);
     expect(r.rows[0].id).toBe('b-1');
     expect(fetchSpy).toHaveBeenCalledWith(
-      '/api/sync?since=0',
+      '/api/sync?since=0&capped=1',
       expect.objectContaining({ method: 'GET', credentials: 'same-origin' })
     );
   });
@@ -277,7 +277,7 @@ describe('pullSync', () => {
       .mockResolvedValue(jsonResponse({ rows: [], cursor: 0, hasMore: false }));
     await pullSync(42, 100);
     expect(fetchSpy).toHaveBeenCalledWith(
-      '/api/sync?since=42&limit=100',
+      '/api/sync?since=42&capped=1&limit=100',
       expect.objectContaining({ method: 'GET' })
     );
   });
