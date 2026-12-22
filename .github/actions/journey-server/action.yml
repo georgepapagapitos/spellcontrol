@@ -1,0 +1,116 @@
+name: Journey server
+description: >-
+  Builds the frontend, fills the Scryfall card cache, serves both from the
+  backend on localhost:3737 and seeds the journey's admin account. Shared by
+  nightly-journey.yml and pr-journey.yml. Run it after Postgres, the shared
+  packages and the three installs; the job sets DATABASE_URL, JWT_SECRET,
+  DB_PATH and the ingest switches.
+
+inputs:
+  save-card-cache:
+    description: >-
+      'true' tops up the restored card cache and saves it (the nightly, on
+      main). 'false' ingests only when nothing was restored, and saves nothing.
+    required: false
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    # Daily-ish cache of the card DB + its meta file (not the downloaded
+    # dump, which the ingest deletes). The key carries the UTC date so a
+    # new day re-saves; restore-keys fall back to the latest earlier day.
+    # The ingest's 20h recency guard then skips or tops up a restored cache.
+    - name: Scryfall cache key
+      id: scryfall_day
+      shell: bash
+      run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
+    - name: Restore the Scryfall card cache
+      id: scryfall_cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          .scryfall-cache/scryfall-cache.db
+          .scryfall-cache/scryfall-bulk.meta.json
+        key: scryfall-bulk-${{ runner.os }}-${{ steps.scryfall_day.outputs.day }}
+        restore-keys: |
+          scryfall-bulk-${{ runner.os }}-
+
+    # Same build the Docker image ships: prebuild keeps the committed
+    # snapshots (--no-fetch), postbuild writes the pre-compressed siblings.
+    - name: Build the frontend
+      shell: bash
+      run: npm run build --prefix frontend
+
+    # Vite honors a pre-set NODE_ENV during `vite build`: with NODE_ENV=
+    # development in scope, import.meta.env.DEV is true and the bundle bakes
+    # the dev-server proxy paths (/edhrec-api, /scryfall-api) that only Vite
+    # serves — every EDHREC and Scryfall call then 404s against the backend
+    # and the commander picker reads "No commanders found" (first run, E278).
+    # NODE_ENV=development is scoped to the backend step below for that reason.
+    - name: Assert the bundle is a production build
+      shell: bash
+      run: |
+        if grep -rlE --include='*.js' '/(edhrec|scryfall)-api' frontend/dist; then
+          echo '::error::dev-server proxy paths in the bundle — NODE_ENV leaked into the frontend build'
+          exit 1
+        fi
+
+    # Runs the server's own ingest to completion (backend/src/scripts).
+    # --if-stale honors the 20h guard, so a cache restored from last night
+    # is not re-streamed. Fails the job on any error or an empty dump.
+    # A pull request takes whatever card cache it restored, however old: a
+    # re-stream is 450 MB, and the cards the walk looks up are not new ones.
+    - name: Ingest Scryfall bulk card data
+      if: ${{ inputs.save-card-cache == 'true' || steps.scryfall_cache.outputs.cache-matched-key == '' }}
+      shell: bash
+      run: |
+        start=$(date +%s)
+        npm run ingest:scryfall-bulk --prefix backend -- --if-stale
+        echo "ingest took $(( $(date +%s) - start ))s"
+        ls -l .scryfall-cache
+
+    # Saved straight after the ingest, before the server opens the DB (no
+    # live WAL). A hit on the exact key is a no-op save.
+    - name: Save the Scryfall card cache
+      if: ${{ inputs.save-card-cache == 'true' }}
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          .scryfall-cache/scryfall-cache.db
+          .scryfall-cache/scryfall-bulk.meta.json
+        key: scryfall-bulk-${{ runner.os }}-${{ steps.scryfall_day.outputs.day }}
+
+    # server.ts serves backend/public when it exists — the Dockerfile copies
+    # frontend/dist there; a symlink is the same thing here.
+    - name: Start the backend serving the bundle
+      shell: bash
+      # development: plain-http localhost needs non-Secure auth cookies (auth.ts).
+      env:
+        NODE_ENV: development
+      run: |
+        ln -s "$PWD/frontend/dist" backend/public
+        (cd backend && nohup ./node_modules/.bin/tsx src/server.ts > ../backend.log 2>&1 &)
+        for _ in $(seq 1 60); do
+          curl -sf http://localhost:3737/health > /dev/null && exit 0
+          sleep 2
+        done
+        echo "backend never answered /health"; cat backend.log; exit 1
+
+    # The journey's fixed account has to be an admin for the walk to cover
+    # /admin. Admin is seeded from VERIFIED emails now (ADMIN_EMAILS), and
+    # this account can't receive mail, so the seat is granted out-of-band
+    # here instead: register through the real endpoint, then promote with
+    # one UPDATE. The same UPDATE marks the address verified, which both
+    # matches what a real account looks like after clicking the link and
+    # keeps the recovery banner off every screenshot. The journey itself
+    # sees a 409 and signs in, exactly as it already does on any re-run
+    # against a warm database.
+    - name: Seed the journey's admin account
+      shell: bash
+      env:
+        PGPASSWORD: spellcontrol
+      run: |
+        curl -s -o /dev/null -X POST http://localhost:3737/api/auth/register -H 'Content-Type: application/json' -d '{"username":"journeyadmin","password":"journey-pass-journeyadmin","email":"journeyadmin@example.com"}'
+        psql -h localhost -U spellcontrol -d spellcontrol -c "UPDATE users SET role = 'admin', email = 'journeyadmin@example.com', email_verified = true WHERE username = 'journeyadmin'"

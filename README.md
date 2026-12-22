@@ -277,6 +277,8 @@ npm run journey -- --base http://localhost:3737 --browser chrome   # real-browse
 
 `.github/workflows/nightly-journey.yml` runs `scripts/journey.mjs` every night against a production build served by the backend, in a real Chrome (phone + desktop viewports) and a real Firefox (desktop): sign-up → sample collection → deck creation through the UI → every route the router owns. Any uncaught error, console error, horizontal overflow, empty body, or missing title fails the run; screenshots and `report.json` are uploaded either way. Run it locally against any base URL with the command above (`JOURNEY_CHROME` / `JOURNEY_FIREFOX` point at a browser binary when the default paths don't fit).
 
+A pull request that touches the UI (`frontend/src`, `frontend/public`, the shared packages, the journey scripts) also runs a slice of it, `.github/workflows/pr-journey.yml`: Chrome only, at the phone, large-text phone and 200% zoom tiers, without `--a11y` or `--popups`. It is not a required check. A red run lists the failing screens in the job summary and uploads the screenshots. Desktop, Firefox, reflow, large-text desktop, axe, keyboard, popup placement and LCP stay nightly only.
+
 Per workspace, both `frontend` and `backend` also expose `test:watch` and `test:coverage`. CI enforces an 80% coverage floor on `lib/` and parser modules. The three shared packages (`game-core`, `binder-routing`, `deck-metrics`) are each built and tested independently (their own `npm test` / `test:coverage`, run as dedicated CI jobs and built before the consumer jobs); the root `npm test` covers `frontend` + `backend` only.
 
 `husky` + `lint-staged` run prettier on staged files before commit.
