@@ -11,7 +11,12 @@
   gap: var(--space-4);
 }
 
+/* Sticky: your own controls sit at the foot of a long page, and this is the
+   only thing that says a tap was lost. */
 .ogv-error {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-popover);
   background: var(--err-bg);
   border: 1px solid var(--err-border);
   color: var(--err-text);
