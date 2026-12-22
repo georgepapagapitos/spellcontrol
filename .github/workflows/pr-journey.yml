@@ -196,6 +196,7 @@ jobs:
             lines=$(grep -E '^(FAIL |fatal on |[a-z]+: [0-9]+ screens)|^ +(assert failed on |alerts:|console:|- )' "$f" | tr -d '`' | cut -c1-400 | head -60 || true)
             # A walk that crashed prints none of those: show how it ended.
             grep -qE '^[a-z]+: [0-9]+ screens' "$f" || lines="$lines"$'\n'"$(tail -15 "$f" | tr -d '`' | cut -c1-400)"
+            # shellcheck disable=SC2016 # the single-quoted backticks are literal Markdown
             printf '### %s\n\n```\n%s\n```\n\n' "$(basename "$f" .log)" "$lines" >> "$GITHUB_STEP_SUMMARY"
           done
 
