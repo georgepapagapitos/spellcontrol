@@ -121,4 +121,10 @@ describe('getSectionMeta', () => {
   it('exposes ALL_SECTION constant', () => {
     expect(ALL_SECTION.key).toBe('ALL');
   });
+
+  it('files an accented first letter under the plain one', () => {
+    expect(getSectionMeta(card({ name: 'Éowyn, Shieldmaiden' }), 'name')).toEqual(
+      getSectionMeta(card({ name: 'Eladamri' }), 'name')
+    );
+  });
 });

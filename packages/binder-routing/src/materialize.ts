@@ -332,7 +332,8 @@ function buildBinderCards(def: BinderDef, bucket: EnrichedCard[]): EnrichedCard[
   const ordered: EnrichedCard[] = [];
   for (const id of def.manualOrder) {
     const card = byId.get(id);
-    if (card) {
+    // A stored order can repeat an id; the copy is still one physical card.
+    if (card && !seen.has(id)) {
       ordered.push(card);
       seen.add(id);
     }

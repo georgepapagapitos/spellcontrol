@@ -945,3 +945,21 @@ describe('sortCards computes each card value once per field', () => {
     }
   });
 });
+
+describe('accented names sort by their plain letters', () => {
+  const named = (name: string, copyId = name) => makeCard({ name, copyId });
+  const byName = (cards: EnrichedCard[], dir: 'asc' | 'desc' = 'asc') =>
+    sortCards(cards, [{ field: 'name', dir }]).map((c) => c.name);
+
+  it('puts Éowyn among the Es, not after Z', () => {
+    const cards = ['Zurgo', 'Éowyn, Shieldmaiden', 'Elvish Mystic', 'Fog'].map((n) => named(n));
+    expect(byName(cards)).toEqual(['Elvish Mystic', 'Éowyn, Shieldmaiden', 'Fog', 'Zurgo']);
+    expect(byName(cards, 'desc')).toEqual(['Zurgo', 'Fog', 'Éowyn, Shieldmaiden', 'Elvish Mystic']);
+  });
+
+  it('keeps one fixed order for names that differ only by accents', () => {
+    const cards = [named('Lim-Dûl', 'a'), named('Lim-Dul', 'b'), named('Lim-Dûl', 'c')];
+    expect(byName(cards)).toEqual(['Lim-Dul', 'Lim-Dûl', 'Lim-Dûl']);
+    expect(byName([...cards].reverse())).toEqual(['Lim-Dul', 'Lim-Dûl', 'Lim-Dûl']);
+  });
+});

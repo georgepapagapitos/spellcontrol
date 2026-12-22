@@ -106,6 +106,9 @@ export function planVolumes(
     let offset = 0;
     let remaining = section.pages.length;
     while (remaining > 0) {
+      // A volume the previous section filled exactly has no space left. Close
+      // it here, with pages still to place, so no empty volume can follow it.
+      if (volPages === capacityPages) flush();
       if (volPages === 0) firstLabel = section.label;
       const spaceLeft = capacityPages - volPages;
       if (remaining > spaceLeft && volPages > 0 && remaining <= capacityPages) {
