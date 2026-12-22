@@ -599,6 +599,9 @@ describe('derived writers in a tab that has not heard', () => {
     expect(serverRow('deck', 'x')).toMatchObject({ name: 'A edit' });
     expect(serverRow('deck', 'x')).not.toHaveProperty('edhrecNumDecks');
     expect(serverRow('deck', 'y')).toMatchObject({ name: 'B edit', edhrecNumDecks: 7 });
+    // Analysis taken for an edit would reach A's row as a conflict.
+    const { useConflictsStore } = await import('@/store/conflicts');
+    expect(useConflictsStore.getState().queue).toEqual([]);
   });
 
   it('oracle id backfill', async () => {
