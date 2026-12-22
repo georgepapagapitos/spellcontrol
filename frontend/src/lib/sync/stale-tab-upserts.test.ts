@@ -26,6 +26,9 @@ const server = vi.hoisted(() => ({
   down: false,
   /** While set, a pull's response (read when asked) waits for it. */
   gate: null as null | Promise<void>,
+  /** While set, the next pull is two pages and the second waits for it. */
+  second: null as null | Promise<void>,
+  pages: 0,
 }));
 
 /** The cross-tab nudge: delivered at once, held until `flush`, or dropped. */
@@ -47,7 +50,9 @@ vi.mock('@/lib/account/auth-api', () => ({
       .sort((a, b) => a.rev - b.rev)
       .map((r) => ({ ...structuredClone(r), deletedAt: r.data === null ? 1 : null }));
     await server.gate;
-    return { rows, hasMore: false, cursor: rows.at(-1)?.rev ?? since };
+    const first = server.second !== null && server.pages++ === 0;
+    if (!first) await server.second;
+    return { rows, hasMore: first, cursor: rows.at(-1)?.rev ?? since };
   },
   pushSync: async ({ upserts, deletions }: { upserts: Op[]; deletions: Op[] }) => {
     if (server.down) throw new Error('network');
@@ -214,6 +219,8 @@ beforeEach(async () => {
   server.rev = 0;
   server.down = false;
   server.gate = null;
+  server.second = null;
+  server.pages = 0;
 });
 
 /*
@@ -764,4 +771,41 @@ describe('random two-tab histories', () => {
     },
     240_000
   );
+});
+
+describe.each(KINDS)('%s: an edit made as the page carrying its row lands', (kind) => {
+  /** Another device writes x; this tab edits it while that page is landing. */
+  async function race(theirs: object | null) {
+    const tab = await openTab();
+    await signedIn(tab);
+    await tab.save(kind, [make(kind, 'x'), make(kind, 'y')]);
+    server.rows.set(`${kind}:x`, { kind, id: 'x', data: theirs, rev: ++server.rev });
+    const held = await import('./held-rows');
+    let release = () => {};
+    server.second = new Promise<void>((done) => (release = done));
+    // The save is made, and reads IndexedDB only after the page has landed.
+    const done = await held.takeSaveTurn(kind);
+    const saving = tab.rename(kind, 'x', 'Mine');
+    const pulling = tab.sync.refreshNow();
+    await new Promise((r) => setTimeout(r, 100));
+    done();
+    await new Promise((r) => setTimeout(r, 100));
+    release();
+    await Promise.all([saving, pulling]);
+    await tab.settle();
+    return tab;
+  }
+
+  it('renamed elsewhere', async () => {
+    const tab = await race({ ...make(kind, 'x'), name: 'Theirs' });
+    if (kind === 'deck') {
+      expect(tab.conflicts()).toHaveLength(1);
+      expect(serverName(kind, 'x')).toBe('Theirs');
+    } else expect(serverName(kind, 'x')).toBe('Mine');
+  });
+
+  it('deleted elsewhere', async () => {
+    await race(null);
+    expect(serverName(kind, 'x')).toBe('Mine');
+  });
 });

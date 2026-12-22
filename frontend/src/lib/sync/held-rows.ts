@@ -159,6 +159,15 @@ export function forgetHeld(kind: EntityKind, ids: Iterable<string>): void {
     if (entry) map.set(id, { row: undefined, rev: entry.rev });
   }
 }
+/** `forgetHeld` for a save that threw: a derived write is retried as one. */
+export function saveFailed(kind: EntityKind, candidates: ReadonlyArray<Candidate<unknown>>): void {
+  const map = heldFor(kind);
+  for (const { id, derivedFrom } of candidates) {
+    const entry = map.get(id);
+    if (!entry) continue;
+    map.set(id, derivedFrom ? { ...entry, from: derivedFrom } : { row: undefined, rev: entry.rev });
+  }
+}
 /** The server took this tab's write of a row at `rev`. */
 export function setHeldRev(kind: EntityKind, id: string, rev: number): void {
   const entry = held.get(kind)?.get(id);

@@ -60,6 +60,7 @@ import {
   dropHeld,
   takeSaveTurn,
   forgetHeld,
+  saveFailed,
   removedFromSnapshot,
   replaceHeld,
   sameStoredRow,
@@ -923,10 +924,7 @@ async function persistKind<T>(
     await writeChanges(kind, candidates, removed, epoch, done, getImportId, opts, toRow);
   } catch (err) {
     // Nothing is known to have been saved: the next save must write these.
-    forgetHeld(
-      kind,
-      candidates.map((c) => c.id)
-    );
+    saveFailed(kind, candidates);
     throw err;
   } finally {
     done();
@@ -960,9 +958,10 @@ async function writeChanges<T>(
   for (const candidate of candidates) {
     const { id, base, derivedFrom } = candidate;
     const r = toRow(candidate.row);
-    // Untouched since before a pull rewrote or deleted it: see unhydratedIds.
     const key = `${kind}:${id}`;
-    if (stillAsPulledOver(key, r)) continue;
+    // A rewrite of a row a pull has since written: derived from old data, and
+    // the read above may predate that write. A person's edit is never skipped.
+    if (derivedFrom && stillAsPulledOver(key, r)) continue;
     // The person's own write from here on: an Undo must be able to put it back.
     unhydratedIds.delete(key);
     const existing = localById.get(id);

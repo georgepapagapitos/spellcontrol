@@ -32,10 +32,10 @@ let unstored: string | null = null;
  * rehydration.
  *
  * The value is the row the stores held when the pull first wrote it (undefined
- * for one they didn't have). A snapshot row with that content has not been
- * edited: saving it would push the old version back over the newer one just
- * pulled, or re-create a row the pull deleted (E1171). The person's own write
- * to a row drops its entry.
+ * for one they didn't have). A derived write on a row with that content is
+ * dropped: saving it would push the old version back over the newer one just
+ * pulled, or re-create a row the pull deleted (E1171). A person's edit is told
+ * apart by the tab's baseline (held-rows.ts) and drops the entry.
  */
 export const unhydratedIds = new Map<string, unknown>();
 
