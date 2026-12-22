@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useState, useCallback } from 'react';
 import { logger } from '@/lib/util/logger';
 import type { GameState } from '@spellcontrol/game-core';
-import { loadHordeDeck, replayHorde, type HordeDeckDef, type HordeReplay } from '@/lib/horde';
+import {
+  knowsDeckRev,
+  loadHordeDeck,
+  replayHorde,
+  type HordeDeckDef,
+  type HordeReplay,
+} from '@/lib/horde';
 import type { Rect } from '@/playtest/lib/auto-place';
 
 export type HordeReplayStatus = 'none' | 'loading' | 'error' | 'skew' | 'ready';
@@ -66,7 +72,7 @@ export function useHordeReplay(game: GameState | null, rect: Rect | null): UseHo
 
   const table = game?.horde ?? null;
   const life = game?.players[0]?.life ?? 0;
-  const skew = !!(def && table && def.rev !== table.deckRev);
+  const skew = !!(def && table && !knowsDeckRev(def.rev, table.deckRev));
 
   const replay = useMemo(() => {
     if (!def || !table || skew) return null;

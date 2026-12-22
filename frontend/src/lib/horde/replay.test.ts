@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { applyAction, type PlaytestCard } from '@/lib/playtest';
 import type { HordeSettings, HordeStep, HordeTable } from '@spellcontrol/game-core';
 import type { SoloHordePhase } from '@/playtest/lib/horde-solo';
+import { tableDeckRev } from './deck-rev';
 import { replayHorde } from './replay';
 import { buildHordeLibrary, type HordeDeckDef } from './library';
 import { createHordeBoard } from './board';
@@ -32,7 +33,7 @@ describe('replayHorde', () => {
       level: 'standard',
       settings,
       seed,
-      deckRev: def.rev,
+      deckRev: tableDeckRev(def.rev),
       phase: 'reveal',
       survivorTurn: 1,
       hordeTurn: steps.filter((s) => s.k === 'reveal').length,

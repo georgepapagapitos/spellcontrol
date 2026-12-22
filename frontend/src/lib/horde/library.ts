@@ -116,18 +116,26 @@ export function dealSafeZone(
  * separately, dealt in on a boss tick. Every returned card gets a fresh
  * unique id (the reducer needs unique ids per instance); index 0 is the top
  * of the library.
+ *
+ * Every copy in the library is its own object, repeated ones included:
+ * `dealSafeZone` tells cards apart by identity. `sharedCopies` is only for
+ * replaying a table dealt before that was so (`deck-rev.ts`).
  */
 export function buildHordeLibrary(
   def: HordeDeckDef,
   settings: HordeSettings,
-  seed: number
+  seed: number,
+  { sharedCopies = false }: { sharedCopies?: boolean } = {}
 ): { library: PlaytestCard[]; bosses: PlaytestCard[]; seed: number } {
   const { tokenCount, spellCount } = targetCounts(
     def.tokens.length,
     def.spells.length,
     settings.librarySize
   );
-  const pool = [...takeCycled(def.tokens, tokenCount), ...takeCycled(def.spells, spellCount)];
+  const cycled = [...takeCycled(def.tokens, tokenCount), ...takeCycled(def.spells, spellCount)];
+  // ponytail: the old deal, where a repeated copy in the safe zone drops every
+  // other copy of it. Goes with the '' entry in `deck-rev.ts`.
+  const pool = sharedCopies ? cycled : cycled.map((card) => ({ ...card }));
 
   let s = seed >>> 0;
   const shuffled = shuffle(pool, mulberry32(s));
