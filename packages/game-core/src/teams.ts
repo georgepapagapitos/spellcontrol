@@ -1,5 +1,6 @@
 // Two-Headed Giant: teams of two share one life total and one poison total.
 // Split out of index.ts (which re-exports it).
+import type { GameState } from './index';
 
 /** Team life every 2HG team starts on. */
 export const TWO_HEADED_GIANT_LIFE = 30;
@@ -34,4 +35,22 @@ export function isWinningSeat(
   if (state.winnerSeat === null) return false;
   if (state.winnerSeat === seat) return true;
   return state.format === '2hg' && teamOf(state.winnerSeat) === teamOf(seat);
+}
+
+/**
+ * A 2HG team reads one life total (CR 810.4). Commander damage used to come off
+ * one teammate only, so a game saved mid-play can still hold two: take the
+ * lower, since that damage is what parted them.
+ */
+export function joinTeamLife(state: GameState): GameState {
+  if (state.format !== '2hg' || state.status !== 'active') return state;
+  const low = new Map<number, number>();
+  for (const p of state.players) {
+    low.set(teamOf(p.seat), Math.min(p.life, low.get(teamOf(p.seat)) ?? p.life));
+  }
+  if (state.players.every((p) => p.life === low.get(teamOf(p.seat)))) return state;
+  return {
+    ...state,
+    players: state.players.map((p) => ({ ...p, life: low.get(teamOf(p.seat))! })),
+  };
 }

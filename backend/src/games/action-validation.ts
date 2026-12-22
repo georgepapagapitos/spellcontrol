@@ -408,18 +408,30 @@ export function sanitizeAction(action: GameAction): GameAction {
 }
 
 /**
- * Reject actions carrying non-finite numeric fields before they reach the
+ * Largest amount one action may carry. The keypad types four digits and an undo
+ * sends a burst's sum, so this is far above anything the app produces while
+ * keeping stored totals exact integers.
+ */
+export const MAX_ACTION_AMOUNT = 1_000_000;
+
+/**
+ * Reject actions carrying anything but a bounded integer before they reach the
  * reducer, which does raw arithmetic (e.g. `p.life + delta`). A string delta
  * like `"oops"` would otherwise stringify life (`"40oops"`) and permanently
  * defeat the `life <= 0` loss check. Returns an error string or null.
  */
 export function numericFieldError(action: GameAction): string | null {
   const check = (v: unknown, field: string): string | null =>
-    typeof v === 'number' && Number.isFinite(v) ? null : `Invalid ${field}.`;
+    Number.isInteger(v) && Math.abs(v as number) <= MAX_ACTION_AMOUNT ? null : `Invalid ${field}.`;
   switch (action.type) {
     case 'life':
     case 'poison':
+    case 'counter':
       return check(action.delta, 'delta');
+    case 'settings':
+      return action.patch?.startingLife === undefined
+        ? null
+        : check(action.patch.startingLife, 'startingLife');
     case 'set-life':
       return check(action.value, 'value');
     case 'cmd-dmg':

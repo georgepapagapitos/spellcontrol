@@ -4833,3 +4833,29 @@ describe('PATCH /api/games/:code online undo (E1182)', () => {
     expect(again.body.game.version).toBe(version);
   });
 });
+
+describe('PATCH /api/games/:code amounts and 2HG (E1183)', () => {
+  it('takes only bounded integers', async () => {
+    const host = await registerAndGetCookie('games_amounts_host');
+    const created = await request(app).post('/api/games').set('Cookie', host).send({});
+    const { code, version } = created.body.game;
+    const send = (action: unknown) =>
+      request(app)
+        .patch(`/api/games/${code}`)
+        .set('Cookie', host)
+        .send({ baseVersion: version, actions: [action] });
+    for (const bad of [0.5, 1e21, -1_000_001, '3']) {
+      for (const action of [
+        { type: 'life', seat: 0, delta: bad, actorSeat: 0 },
+        { type: 'set-life', seat: 0, value: bad, actorSeat: 0 },
+        { type: 'poison', seat: 0, delta: bad, actorSeat: 0 },
+        { type: 'cmd-dmg', seat: 0, fromSeat: 0, delta: bad, actorSeat: 0 },
+        { type: 'counter', seat: 0, name: 'Energy', delta: bad, actorSeat: 0 },
+      ]) {
+        expect((await send(action)).status, JSON.stringify(action)).toBe(400);
+      }
+    }
+    // The keypad's four digits are well inside the bound.
+    expect((await send({ type: 'set-life', seat: 0, value: 9999, actorSeat: 0 })).status).toBe(200);
+  });
+});

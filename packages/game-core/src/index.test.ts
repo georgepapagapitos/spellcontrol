@@ -1991,6 +1991,85 @@ describe('the game clock waits for the first real action', () => {
   });
 });
 
+describe('Two-Headed Giant commander damage (E1183)', () => {
+  const table = () => applyAction(lobby(4, { format: '2hg', ts: 1 }), { type: 'start', ts: 2 });
+  const hit = (s: GameState, seat: number, delta: number, fromSeat = 2, ts?: number) =>
+    applyAction(
+      { ...s },
+      { type: 'cmd-dmg', seat, fromSeat, delta, actorSeat: seat, ...(ts ? { ts } : {}) }
+    );
+  const joined = () => {
+    const s = table();
+    return { ...s, players: s.players.map((p) => ({ ...p, life: 30 })) };
+  };
+
+  it('comes off the shared total and is tracked on the player who took it', () => {
+    let s = hit(joined(), 0, 10);
+    expect(s.players.map((p) => p.life)).toEqual([20, 20, 30, 30]);
+    expect(s.players.map((p) => p.commanderDamage['2'] ?? 0)).toEqual([10, 0, 0, 0]);
+    s = applyAction(s, { type: 'life', seat: 1, delta: -1, actorSeat: 1 });
+    expect(s.players.map((p) => p.life)).toEqual([19, 19, 30, 30]);
+    // Undoing at zero hands out no life.
+    expect(hit(s, 1, -5).players[1].life).toBe(19);
+  });
+
+  it('is not summed across teammates', () => {
+    const s = hit(hit(joined(), 0, 11), 1, 11);
+    expect(s.players.some((p) => p.eliminated)).toBe(false);
+  });
+
+  it('takes the whole team out at 21 on one player, and names the winner', () => {
+    const s = hit(joined(), 1, 21, 2, 5000);
+    expect(s.players.map((p) => p.eliminated)).toEqual([true, true, false, false]);
+    expect(s).toMatchObject({ status: 'finished', winnerSeat: 2, endedAt: 5000 });
+  });
+
+  it('revives a team together, and only if neither still meets a loss', () => {
+    let s = applyAction(lobby(6, { format: '2hg' }), { type: 'start' });
+    s = hit(s, 0, 21);
+    expect(s.players.slice(0, 2).map((p) => p.eliminated)).toEqual([true, true]);
+    const still = applyAction(s, { type: 'eliminate', seat: 1, eliminated: false });
+    expect(still.players.slice(0, 2).map((p) => p.eliminated)).toEqual([true, true]);
+    s = hit(s, 0, -21);
+    s = applyAction(s, { type: 'eliminate', seat: 1, eliminated: false });
+    expect(s.players.slice(0, 2).map((p) => [p.eliminated, p.life])).toEqual([
+      [false, 40],
+      [false, 40],
+    ]);
+  });
+
+  it('joins a saved game whose teammates had drifted apart', () => {
+    const s = joined();
+    const drifted = {
+      ...s,
+      players: s.players.map((p) =>
+        p.seat === 0 ? { ...p, life: 9, commanderDamage: { '2': 21 }, eliminated: true } : p
+      ),
+    };
+    const next = applyAction(drifted, { type: 'life', seat: 1, delta: -1, actorSeat: 1 });
+    expect(next.players.map((p) => p.life)).toEqual([8, 8, 30, 30]);
+    expect(next.players.map((p) => p.eliminated)).toEqual([true, true, false, false]);
+  });
+});
+
+describe('counters and timestamps (E1183)', () => {
+  it('counts a counter named like a built-in property', () => {
+    let s = applyAction(lobby(), { type: 'start' });
+    for (const name of ['constructor', 'toString', '__proto__']) {
+      s = applyAction(s, { type: 'counter', seat: 0, name, delta: 2, actorSeat: 0 });
+      s = applyAction(s, { type: 'counter', seat: null, name, delta: 1, actorSeat: 0 });
+      expect(Object.getOwnPropertyDescriptor(s.players[0].counters, name)?.value).toBe(2);
+      expect(Object.getOwnPropertyDescriptor(s.tableCounters, name)?.value).toBe(1);
+    }
+  });
+
+  it("ends a game at the action's time", () => {
+    const s = applyAction(lobby(), { type: 'start' });
+    const over = applyAction(s, { type: 'life', seat: 1, delta: -40, actorSeat: 1, ts: 5000 });
+    expect(over).toMatchObject({ status: 'finished', endedAt: 5000 });
+  });
+});
+
 describe('undoOf flags only what was taken back (E1182)', () => {
   const marks = (s: GameState) =>
     s.events.slice(1).map((e) => `${e.targetSeat}:${e.kind}${e.undone ? ':undone' : ''}`);

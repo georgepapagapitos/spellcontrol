@@ -37,7 +37,7 @@ export type GameLayout = string;
 // which imports nothing but *types* back from here (erased at compile time).
 import { summarizeGame, type GameSummary } from './summary';
 import { stepDungeon, type DungeonId, type DungeonProgress } from './dungeons';
-import { hasWholeTeams, poisonLimit, teamOf } from './teams';
+import { hasWholeTeams, joinTeamLife, poisonLimit, teamOf } from './teams';
 import { isLogged, recordSender } from './undo-log';
 
 export * from './dungeons';
@@ -681,15 +681,18 @@ function withCounterDelta(
   name: string,
   delta: number
 ): Record<string, number> {
-  const cur = map[name];
-  if (cur === undefined && Object.keys(map).length >= MAX_COUNTERS_PER_SCOPE) {
+  // Own keys only: a counter may be named "constructor". A stored NaN reads
+  // back from JSON as null, which counts from zero again.
+  const own = Object.hasOwn(map, name);
+  const cur = own ? (map[name] ?? 0) : 0;
+  if (!own && Object.keys(map).length >= MAX_COUNTERS_PER_SCOPE) {
     throw new Error(`A maximum of ${MAX_COUNTERS_PER_SCOPE} counters can be tracked at once.`);
   }
-  return { ...map, [name]: Math.max(0, (cur ?? 0) + delta) };
+  return { ...map, [name]: Math.max(0, cur + delta) };
 }
 
 function withoutCounter(map: Record<string, number>, name: string): Record<string, number> {
-  if (!(name in map)) return map;
+  if (!Object.hasOwn(map, name)) return map;
   const next = { ...map };
   delete next[name];
   return next;
@@ -713,8 +716,18 @@ function checkLossConditions(player: GamePlayer, state: GameState): boolean {
 
 function maybeAutoEliminate(state: GameState): { state: GameState; auto: number[] } {
   const auto: number[] = [];
+  // 2HG: one player losing loses the game for the team (CR 810.8a), whether by
+  // the shared totals or by 21 from one commander dealt to that player.
+  const lostTeams =
+    state.format === '2hg'
+      ? new Set(
+          state.players.filter((p) => checkLossConditions(p, state)).map((p) => teamOf(p.seat))
+        )
+      : null;
+  const lost = (p: GamePlayer) =>
+    lostTeams ? lostTeams.has(teamOf(p.seat)) : checkLossConditions(p, state);
   const players = state.players.map((p) => {
-    if (!p.eliminated && checkLossConditions(p, state)) {
+    if (!p.eliminated && lost(p)) {
       auto.push(p.seat);
       return { ...p, eliminated: true };
     }
@@ -723,7 +736,7 @@ function maybeAutoEliminate(state: GameState): { state: GameState; auto: number[
   return { state: { ...state, players }, auto };
 }
 
-function maybeAutoWin(state: GameState): GameState {
+function maybeAutoWin(state: GameState, ts: number): GameState {
   if (state.status !== 'active') return state;
   const alive = state.players.filter((p) => !p.eliminated);
   // Co-op: there is no winning seat, and a solo survivor left standing while
@@ -736,7 +749,7 @@ function maybeAutoWin(state: GameState): GameState {
         status: 'finished',
         winnerSeat: null,
         coopOutcome: 'lost',
-        endedAt: state.endedAt ?? Date.now(),
+        endedAt: state.endedAt ?? ts,
       };
     }
     return state;
@@ -750,7 +763,7 @@ function maybeAutoWin(state: GameState): GameState {
         ...state,
         status: 'finished',
         winnerSeat: Math.min(...alive.map((p) => p.seat)),
-        endedAt: state.endedAt ?? Date.now(),
+        endedAt: state.endedAt ?? ts,
       };
     }
   } else if (alive.length === 1 && state.players.length > 1) {
@@ -758,7 +771,7 @@ function maybeAutoWin(state: GameState): GameState {
       ...state,
       status: 'finished',
       winnerSeat: alive[0].seat,
-      endedAt: state.endedAt ?? Date.now(),
+      endedAt: state.endedAt ?? ts,
     };
   }
   if (alive.length === 0 && state.players.length > 0) {
@@ -766,7 +779,7 @@ function maybeAutoWin(state: GameState): GameState {
       ...state,
       status: 'finished',
       winnerSeat: null,
-      endedAt: state.endedAt ?? Date.now(),
+      endedAt: state.endedAt ?? ts,
     };
   }
   return state;
@@ -947,7 +960,8 @@ export function gameClockStart(
   return state.clockStartedAt;
 }
 
-export function applyAction(prev: GameState, action: GameAction): GameState {
+export function applyAction(state: GameState, action: GameAction): GameState {
+  const prev = joinTeamLife(state);
   if (isLogged(prev, action)) return prev;
   const ts = action.ts ?? Date.now();
   // Legacy tolerance: old persisted states won't have activeSeat / designations.
@@ -1189,23 +1203,24 @@ export function applyAction(prev: GameState, action: GameAction): GameState {
       break;
     }
     case 'cmd-dmg': {
-      requireSeat(prev.players, action.seat);
+      const target = requireSeat(prev.players, action.seat);
+      const key = cmdDamageKey(action.fromSeat, action.fromPartner);
+      const cur = target.commanderDamage[key] ?? 0;
+      const nextDmg = Math.max(0, cur + action.delta);
+      // Life moves by the damage actually applied, not the requested delta —
+      // decrementing at 0 is clamped, so it must not hand out free life.
+      // (Reachable from the board's ± controls.)
+      const applied = nextDmg - cur;
+      // The damage is tracked on the player who took it (CR 903.10a); the life
+      // comes off whatever total they share (CR 810.9).
+      const tallied = updatePlayer(next, action.seat, (p) => ({
+        ...p,
+        commanderDamage: { ...p.commanderDamage, [key]: nextDmg },
+      }));
       next = {
         ...next,
-        players: updatePlayer(next, action.seat, (p) => {
-          const key = cmdDamageKey(action.fromSeat, action.fromPartner);
-          const cur = p.commanderDamage[key] ?? 0;
-          const nextDmg = Math.max(0, cur + action.delta);
-          // Life moves by the damage actually applied, not the requested
-          // delta — decrementing at 0 is clamped, so it must not hand out
-          // free life. (Reachable from the board's ± controls.)
-          const applied = nextDmg - cur;
-          return {
-            ...p,
-            commanderDamage: { ...p.commanderDamage, [key]: nextDmg },
-            // Commander damage also reduces life by the same amount.
-            life: p.life - applied,
-          };
+        players: applyShared({ ...next, players: tallied }, action.seat, {
+          life: target.life - applied,
         }),
         events: pushEvent(next, {
           kind: 'cmd-dmg',
@@ -1587,7 +1602,7 @@ export function applyAction(prev: GameState, action: GameAction): GameState {
       }
       next = withEvents;
     }
-    next = maybeAutoWin(next);
+    next = maybeAutoWin(next, ts);
   }
 
   return {
