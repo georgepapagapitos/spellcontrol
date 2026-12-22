@@ -104,7 +104,14 @@ export async function ensureCardTags(): Promise<void> {
       generatedAt = typeof data.generatedAt === 'string' ? data.generatedAt : null;
 
       const slugs = data.tags.map((t) => t.s);
-      tagMeta = new Map(data.tags.map((t) => [t.s, { label: t.l, description: t.d }]));
+      // Scryfall writes descriptions in markdown, and most that point at another
+      // tag link it: keep the link's words, or every surface prints the URL.
+      tagMeta = new Map(
+        data.tags.map((t) => [
+          t.s,
+          { label: t.l, description: t.d.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1') },
+        ])
+      );
       // Legacy slug → the modern slug it now lives under, inverted so the load
       // below can append the legacy name to any card carrying the modern one.
       const legacyBySlug = new Map<string, string[]>();

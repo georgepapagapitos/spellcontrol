@@ -54,6 +54,7 @@ import { TIERS, executable } from './journey-browser.mjs';
 import { lcpCheck, writeLcpReport } from './journey-lcp.mjs';
 import { overlayWalk } from './journey-overlays.mjs';
 import { popupProbe } from './journey-popups.mjs';
+import { binderViewerFits, readBinderViewer, readDeckCardCount } from './journey-reads.mjs';
 import { ZOOM_BY_DESIGN, ZOOM_TIERS, launchPrefs, zoomProbe } from './journey-zoom.mjs';
 
 // Expected sample-pack card count, read straight from the source constant
@@ -1367,14 +1368,7 @@ async function main() {
         }
         // "Start blank" seeds the deck with just the commander.
         await assertPage(deckRec, 'deck editor initial card count', async () => {
-          const observed = await page.evaluate(() => {
-            const text = (document.querySelector('.deck-hero-totals')?.textContent ?? '').replace(
-              / /g,
-              ' '
-            );
-            const m = text.match(/(\d+)\s+cards?\b/);
-            return m ? Number(m[1]) : null;
-          });
+          const observed = await page.evaluate(readDeckCardCount);
           return { ok: observed === 1, expected: 1, observed };
         });
         deckHref = await page.evaluate(() => location.pathname);
@@ -1576,6 +1570,9 @@ async function main() {
           // off-screen, so it opened blank. The sample binders' labels are
           // short, so the long line is injected: whatever the text, the
           // layout must stay the viewport's width and the page on screen.
+          // The geometry rule is binderViewerFits (journey-reads.mjs): on a
+          // short landscape screen the caption is a column beside the page,
+          // so the page centers in the track, not the viewport.
           await assertPage(rec, 'binder page viewer geometry', async () => {
             // A phone reads "Browse" (#2490 shortened it so the sort pill
             // beside it fits); wider screens read "Browse pages".
@@ -1584,24 +1581,7 @@ async function main() {
               timeout: 15_000,
             });
             await sleep(1200);
-            const measure = () =>
-              page.evaluate(() => {
-                const pg = document
-                  .querySelector('.binder-pages-slide.is-active .binder-pages-page')
-                  ?.getBoundingClientRect();
-                const track = document
-                  .querySelector('.binder-pages-track')
-                  ?.getBoundingClientRect();
-                return {
-                  trackW: Math.round(track?.width ?? 0),
-                  vw: innerWidth,
-                  onScreen:
-                    !!pg && pg.left >= 0 && pg.right <= innerWidth && pg.bottom <= innerHeight,
-                  centerOff: pg
-                    ? Math.round(Math.abs(pg.left + pg.width / 2 - innerWidth / 2))
-                    : -1,
-                };
-              });
+            const measure = () => page.evaluate(readBinderViewer);
             const opened = await measure();
             await page.evaluate(() => {
               const line = document.querySelector('.binder-pages-context');
@@ -1613,13 +1593,10 @@ async function main() {
             const longLine = await measure();
             await page.keyboard.press('Escape');
             await sleep(900);
-            const ok = [opened, longLine].every(
-              (m) => m.trackW === m.vw && m.onScreen && m.centerOff <= 2
-            );
             return {
-              ok,
+              ok: [opened, longLine].every(binderViewerFits),
               expected:
-                'page centered and on screen, layout as wide as the viewport, long line or not',
+                'page on screen and centered in its track, layout as wide as the viewport, long line or not',
               observed: { opened, longLine },
             };
           });

@@ -6,6 +6,8 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
+// @ts-expect-error: plain .mjs with no types, outside the frontend tree
+import { OPEN_SUBMENU_ROW } from '../../../../scripts/journey-reads.mjs';
 import {
   SEPARATOR,
   TableContextMenu,
@@ -137,6 +139,7 @@ describe('TableContextMenu — submenus', () => {
     expect(parent.getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByRole('menu', { name: 'Move all to' })).toBeTruthy();
     expect(screen.getByRole('menuitem', { name: 'Shuffle' })).toBeTruthy();
+    expect(document.querySelector(OPEN_SUBMENU_ROW)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('menuitem', { name: 'Hand' }));
     expect(onMove).toHaveBeenCalled();
@@ -171,8 +174,11 @@ describe('TableContextMenu — submenus', () => {
       expect(screen.queryByRole('menuitem', { name: 'Shuffle' })).toBeNull();
       const backRow = screen.getByRole('menuitem', { name: 'Back from Move all to' });
       expect(screen.getByRole('menuitem', { name: 'Hand' })).toBeTruthy();
+      // The nightly journey's "submenu is open" selector holds here too.
+      expect(document.querySelector(OPEN_SUBMENU_ROW)).toBeTruthy();
 
       fireEvent.click(backRow);
+      expect(document.querySelector(OPEN_SUBMENU_ROW)).toBeNull();
       expect(screen.getByRole('menuitem', { name: 'Shuffle' })).toBeTruthy();
       expect(screen.queryByRole('menuitem', { name: 'Hand' })).toBeNull();
       // Review of #3356: Back landed on the first root row (Shuffle), not the

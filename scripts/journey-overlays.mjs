@@ -25,6 +25,7 @@
 import { TIERS } from './journey-browser.mjs';
 import { ZOOM_TIERS } from './journey-zoom.mjs';
 import { keyboardChecks, tally } from './journey-keyboard.mjs';
+import { OPEN_SUBMENU_ROW, SUBMENU_PANEL } from './journey-reads.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -466,8 +467,10 @@ function playtestSteps(deck) {
         await rightClick(p, '.playtest-hand__cards .playtest-card', 3);
         await clickMatch(p, 'button.playtest-ctx-action', /^Move to/);
       }),
-      ready: '.playtest-ctx-action--submenu.is-open',
-      kbdReady: '[data-menu-panel="1"]',
+      ready: OPEN_SUBMENU_ROW,
+      // `ready` is one row; the touch floor is measured on the whole panel.
+      within: SUBMENU_PANEL,
+      kbdReady: SUBMENU_PANEL,
       menu: true,
     },
     {
@@ -559,7 +562,7 @@ export async function overlayWalk({
     // what proves it open); the page behind is the route walk's.
     const rec = await record(label, {
       keyboard: !it.menu && !(tierName in ZOOM_TIERS),
-      scope: it.scope ?? it.ready,
+      scope: it.scope ?? it.within ?? it.ready,
       // An open overlay hides the page behind it, which the route walk already
       // probed. The playtest table is the exception (`popups`): no route
       // reaches a board with cards on it, so its menus are probed here.

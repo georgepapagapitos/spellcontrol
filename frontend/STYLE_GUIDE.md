@@ -493,7 +493,10 @@ meanwhile.
   - The header is one row of fixed height at every tier, so a tab with actions
     and a tab without them put the strip at the same height. On a phone the
     primary shows as its icon (label as its accessible name and tooltip)
-    rather than stacking full width under the title.
+    rather than stacking full width under the title. At large text on a phone
+    the actions can't share the title's row, so they take a second one, and
+    every tab of the hub reserves it whether or not it has actions (Play, with
+    none on any tab, keeps one row).
   - A tab with something running on it (Play's Local or Online with a game in
     progress) carries the strip's dot, and its link name says so ("Local, game
     in progress").

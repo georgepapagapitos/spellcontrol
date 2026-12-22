@@ -127,6 +127,33 @@
   }
 }
 
+/* On the large-text phone (the `page` container, base-layout.css) a hub's
+   title and two actions can't share a row (one row crushed the title to a
+   letter per line), so the actions take a second row. Every tab of the hub
+   reserves it, with actions or without: a header that wrapped only where it
+   had buttons dropped the strip 56px lower on those tabs. Play has no actions
+   on any tab, so it keeps its one row. Lives here, off the boot path: the
+   one-row rule it overrides is in styles/binder-hero.css. */
+@container page (max-width: 17em) {
+  .hub-page:not(.hub-page--play) > .page-header {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: var(--space-2);
+    height: calc(
+      max(calc(var(--text-3xl) * 1.1), var(--touch-target)) + var(--space-2) + var(--touch-target)
+    );
+  }
+
+  .hub-page:not(.hub-page--play) > .page-header > .page-header-text {
+    flex: none;
+  }
+
+  .hub-page:not(.hub-page--play) > .page-header .page-header-actions {
+    align-self: flex-start;
+  }
+}
+
 /* A tab with something running on it (HubTab.live: Play's Local and Online
    with a game in progress). A superscript status badge, not trailing
    punctuation: spaced off the label and raised so "Online●" doesn't read as

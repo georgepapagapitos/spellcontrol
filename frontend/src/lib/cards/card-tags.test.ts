@@ -155,3 +155,44 @@ describe('card-tags snapshot load + decorate', () => {
     await waitFor(() => expect(on.result.current[0].tags).toEqual(['mana-rock', 'ramp']));
   });
 });
+
+// Descriptions verbatim from the 2026-12-14 snapshot: the refresh that brought
+// the markdown (#3301) left /tags clipping the raw URLs on every narrow screen.
+const LINKED = [
+  {
+    s: 'attacking-matters',
+    l: 'attacking matters',
+    d: 'Cards that care about attacking. See also [attacking matters-self](https://tagger.scryfall.com/tags/card/attacking-matters-self) for cards that care about themselves attacking.',
+  },
+  {
+    s: 'cycle-land',
+    l: 'cycle-land',
+    d: 'All the land cycles. See in particular: [monocolor land cycles](https://tagger.scryfall.com/tags/card/cycle-mono-land), [dual land cycles](https://tagger.scryfall.com/tags/card/cycle-dual-land), and [triland cycles](https://tagger.scryfall.com/tags/card/cycle-triland).',
+  },
+];
+
+describe('card tag descriptions written in markdown', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('reads as prose: each link keeps its words and loses its URL', async () => {
+    vi.resetModules();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          ({
+            ok: true,
+            json: async () => ({ ...SNAPSHOT, tags: LINKED, cards: {} }),
+          }) as unknown as Response
+      )
+    );
+    const mod = await import('./card-tags');
+    await mod.ensureCardTags();
+    expect(mod.cardTagDescription('attacking-matters')).toBe(
+      'Cards that care about attacking. See also attacking matters-self for cards that care about themselves attacking.'
+    );
+    expect(mod.cardTagDescription('cycle-land')).toBe(
+      'All the land cycles. See in particular: monocolor land cycles, dual land cycles, and triland cycles.'
+    );
+  });
+});
