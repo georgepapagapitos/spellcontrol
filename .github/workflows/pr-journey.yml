@@ -1,0 +1,214 @@
+# A slice of the nightly journey (nightly-journey.yml, scripts/journey.mjs) on
+# the pull request, so a screen the diff breaks is red before the merge. The
+# nightly was red 8 nights running (2026-12-15 to 12-21) on changes that had
+# merged with green checks (#3375, board E1189).
+#
+# The slice is Chrome at three tiers, picked from that run's failures: phone
+# (touch floor, one-row control bars), phone-text (24px browser font on a
+# phone) and zoom (200% on a short landscape screen, routes and overlays). No
+# --a11y or --popups. Desktop, Firefox, reflow, large-text desktop, axe,
+# keyboard, popup placement and LCP stay nightly only.
+#
+# The three tiers walk side by side on one runner (the walk is mostly waiting
+# for screens to settle), each with its own account and its OWN server process.
+# The rate limiters count per server and per IP, so three walks on one server
+# trip /api/auth/me and report screens that never happen to one user.
+#
+# NOT a required check, and path-filtered: a PR that skips it waits on nothing.
+# Do not add it to the ruleset while it is path-filtered, or every other PR
+# waits for a check that never reports.
+#
+# Network: everything the walk asserts on is served by the job's own backend.
+# Card data comes from the Scryfall card cache the nightly saves, EDHREC pages
+# from the page cache it saves. With neither restored the job fetches them live,
+# as the nightly does. The browser still loads card images and fonts from
+# Scryfall and Google, and journey.mjs ignores their failures; the /search
+# browse lists read EDHREC's top lists through the backend's stored copy.
+#
+# The snapshot refresh PR (refresh-snapshots.yml) is opened with an app token,
+# so it triggers this like any other PR.
+name: PR journey
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'frontend/src/**'
+      - '!frontend/src/**/*.test.ts'
+      - '!frontend/src/**/*.test.tsx'
+      - 'frontend/public/**'
+      - 'frontend/index.html'
+      - 'frontend/package-lock.json'
+      - 'frontend/vite.config.ts'
+      - 'packages/*/src/**'
+      - 'scripts/journey*'
+      - '.github/workflows/pr-journey.yml'
+      - '.github/actions/journey-server/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-journey-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  journey:
+    name: Browser journey slice
+    runs-on: ubuntu-latest
+    # About 10 minutes with both caches restored; a cold card-cache ingest adds
+    # up to 15.
+    timeout-minutes: 30
+
+    defaults:
+      run:
+        shell: bash
+
+    # As in nightly-journey.yml, which says why for each.
+    env:
+      DATABASE_URL: postgres://spellcontrol:spellcontrol@localhost:5432/spellcontrol
+      JWT_SECRET: pr-journey-jwt-secret-not-a-secret
+      DB_PATH: ${{ github.workspace }}/.scryfall-cache/scryfall-cache.db
+      SCRYFALL_BULK_FLUSH_PAUSE_MS: '0'
+      SCRYFALL_BULK_INGEST_DISABLED: '1'
+      COMBOS_INGEST_DISABLED: '1'
+      OFFLINE_BULK_DISABLED: '1'
+      UPTIME_HEARTBEAT_DISABLED: '1'
+
+    steps:
+      # No LFS: the journey never scans a card.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Start Postgres
+        uses: ./.github/actions/postgres
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+            backend/package-lock.json
+
+      - name: Build shared packages
+        uses: ./.github/actions/build-shared
+
+      - name: Install root dependencies
+        uses: ./.github/actions/npm-ci
+
+      - name: Install frontend dependencies
+        uses: ./.github/actions/npm-ci
+        with:
+          working-directory: frontend
+
+      - name: Install backend dependencies
+        uses: ./.github/actions/npm-ci
+        with:
+          working-directory: backend
+
+      - name: Serve the app
+        uses: ./.github/actions/journey-server
+
+      # Saved by the nightly on main; a PR's own run saves one too when it had
+      # none, so its next push reads it.
+      - name: Restore the EDHREC pages
+        id: edhrec
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: edhrec-cache
+          key: edhrec-pages-${{ runner.os }}-pr-${{ github.event.pull_request.number }}
+          restore-keys: |
+            edhrec-pages-${{ runner.os }}-
+
+      # The backend just booted, so both tables exist and are empty. A dump
+      # that no longer fits the schema is dropped, and the walk fetches live.
+      - name: Load the EDHREC pages
+        env:
+          PGPASSWORD: spellcontrol
+        run: |
+          if [ -f edhrec-cache/edhrec.sql ]; then
+            # The runner's pg_dump can be a newer major than the server, and
+            # its SET transaction_timeout is unknown to PostgreSQL 16.
+            sed -i '/^SET transaction_timeout = /d' edhrec-cache/edhrec.sql
+            psql -h localhost -U spellcontrol -d spellcontrol -q -v ON_ERROR_STOP=1 --single-transaction -f edhrec-cache/edhrec.sql \
+              || echo '::warning::the saved EDHREC pages did not load; fetching live'
+          else
+            echo 'no saved EDHREC pages; fetching live'
+          fi
+
+      # One more server per extra walk, on the same database and card cache
+      # (see the header). Started one at a time, after the first has applied
+      # the schema.
+      - name: Start a server for each other walk
+        env:
+          NODE_ENV: development
+        run: |
+          for port in 3738 3739; do
+            (cd backend && PORT=$port nohup ./node_modules/.bin/tsx src/server.ts > "../backend-$port.log" 2>&1 &)
+            for _ in $(seq 1 60); do
+              curl -sf "http://localhost:$port/health" > /dev/null && continue 2
+              sleep 2
+            done
+            echo "server on $port never answered /health"; cat "backend-$port.log"; exit 1
+          done
+
+      # phone is the journeyadmin account (so /admin is walked); the other two
+      # sign up their own, which carry the unconfirmed-email banner. The pause
+      # between starts keeps their generated account names apart.
+      - name: Walk phone, large-text phone and 200% zoom side by side
+        run: |
+          mkdir -p pr-journey
+          walk() {
+            local name=$1 port=$2 start=$SECONDS code=0
+            shift 2
+            node scripts/journey.mjs --base "http://localhost:$port" --browser chrome \
+              --viewports "$name" --out "pr-journey/$name" "$@" > "pr-journey/$name.log" 2>&1 || code=$?
+            echo "$name: exit $code after $((SECONDS - start))s"
+            return "$code"
+          }
+          walk phone 3737 --username journeyadmin & a=$!
+          sleep 3
+          walk phone-text 3738 & b=$!
+          sleep 3
+          walk zoom 3739 & c=$!
+          failed=0
+          for pid in "$a" "$b" "$c"; do wait "$pid" || failed=1; done
+          for f in pr-journey/*.log; do
+            echo "::group::$f"
+            cat "$f"
+            echo '::endgroup::'
+          done
+          exit "$failed"
+
+      # For this PR's next push, when nothing from the nightly was restored.
+      - name: Dump the EDHREC pages
+        env:
+          PGPASSWORD: spellcontrol
+        run: |
+          mkdir -p edhrec-cache
+          pg_dump -h localhost -U spellcontrol -d spellcontrol --data-only -t edhrec_pages -t edhrec_top_lists -f edhrec-cache/edhrec.sql
+
+      # The lines carry console text from the pages under test: backticks are
+      # dropped so none can close the code fence.
+      - name: Put the failures in the job summary
+        if: failure()
+        run: |
+          shopt -s nullglob
+          for f in pr-journey/*.log; do
+            lines=$(grep -E '^(FAIL |fatal on |[a-z]+: [0-9]+ screens)|^ +(assert failed on |alerts:|console:|- )' "$f" | tr -d '`' | cut -c1-400 | head -60 || true)
+            # A walk that crashed prints none of those: show how it ended.
+            grep -qE '^[a-z]+: [0-9]+ screens' "$f" || lines="$lines"$'\n'"$(tail -15 "$f" | tr -d '`' | cut -c1-400)"
+            # shellcheck disable=SC2016 # the single-quoted backticks are literal Markdown
+            printf '### %s\n\n```\n%s\n```\n\n' "$(basename "$f" .log)" "$lines" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Upload screenshots and reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pr-journey-${{ github.run_id }}
+          path: |
+            pr-journey
+            backend*.log
+          retention-days: 7

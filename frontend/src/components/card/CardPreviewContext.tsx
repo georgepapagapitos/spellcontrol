@@ -177,7 +177,11 @@ export function PreviewContextLine({
   if (!words && pills.length === 0 && qty <= 1) return null;
   return (
     <div className="card-preview-context">
-      {words && <span className="card-preview-context-words">{words}</span>}
+      {words && (
+        <span className="card-preview-context-words" title={words}>
+          {words}
+        </span>
+      )}
       {pills}
       {qty > 1 && (
         <span className="card-preview-qty" aria-label={`${qty} copies`} role="img">

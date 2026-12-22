@@ -36,8 +36,9 @@
 // over the ceiling fails the run; lcp.json lands in --out.
 //
 // Any of the first six fails the run, and so does an a11y finding under --a11y. Screenshots + report.json land in
-// --out. Run by .github/workflows/nightly-journey.yml against a production
-// build served by the backend; locally:
+// --out. Run against a production build served by the backend, by
+// .github/workflows/nightly-journey.yml (everything) and pr-journey.yml (a
+// Chrome slice: phone, phone-text, zoom); locally:
 //
 //   node scripts/journey.mjs --base http://localhost:3742 --browser chrome --out /tmp/journey
 //   node scripts/journey.mjs --base http://localhost:3742 --browser firefox --viewports desktop
@@ -1430,7 +1431,7 @@ async function main() {
         });
         // A phone taps: a mouse click in a touch-emulated page is not what
         // any phone user sends.
-        if (rowAt && tierName === 'phone') await page.touchscreen.tap(rowAt.x, rowAt.y);
+        if (rowAt && tier.hasTouch) await page.touchscreen.tap(rowAt.x, rowAt.y);
         else if (rowAt) await page.mouse.click(rowAt.x, rowAt.y);
         const opened = await page
           .waitForSelector('.card-preview-panel', { timeout: 15_000 })
