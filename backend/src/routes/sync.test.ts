@@ -121,6 +121,18 @@ describe('GET /api/sync (pull)', () => {
     expect(r.hasMore).toBe(false);
   });
 
+  it('sends the tombstone of a row deleted between two pages of a fresh pull', async () => {
+    const cookie = await registerAndGetCookie('pull_fresh_delete');
+    await push(cookie, {
+      upserts: ['a', 'b', 'c'].map((id) => ({ kind: 'binder', id, data: { id } })),
+    });
+    const first = await pull(cookie, 0, 1, true);
+    expect(first.rows.map((r) => r.id)).toEqual(['a']);
+    await push(cookie, { deletions: [{ kind: 'binder', id: 'a' }] });
+    const rest = await pull(cookie, first.cursor, 100, true);
+    expect(rest.rows.filter((r) => r.deletedAt !== null).map((r) => r.id)).toEqual(['a']);
+  });
+
   it('returns rows in rev order across mixed kinds', async () => {
     const cookie = await registerAndGetCookie('pull_mixed');
     await push(cookie, {

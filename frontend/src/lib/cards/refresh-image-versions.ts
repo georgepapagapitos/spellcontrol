@@ -7,6 +7,7 @@
 import { fetchWithAbortTimeout } from '@/lib/api/fetch-utils';
 import { logger } from '@/lib/util/logger';
 import { isApplyingServer, setApplyingServer } from '@/lib/sync/applying-server';
+import { isPullPartial } from '@/lib/sync/partial-pull';
 import { useCollectionStore } from '@/store/collection';
 import { useDecksStore } from '@/store/decks';
 import {
@@ -22,6 +23,9 @@ import {
  * and re-push every deck through the decks subscriber.
  */
 export function applyImageVersionsToStores(): void {
+  // Mid-pull, leave the store's objects alone (sync tells an edit from a stale
+  // row by them); the finished read applies the stamps itself.
+  if (isPullPartial()) return;
   const cards = useCollectionStore.getState().cards;
   const decks = useDecksStore.getState().decks;
   const freshCards = freshenCollectionImages(cards);

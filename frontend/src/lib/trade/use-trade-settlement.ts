@@ -10,6 +10,7 @@ import { getCardsByNames } from '@/deck-builder/services/scryfall/client';
 import { logger } from '@/lib/util/logger';
 import { waitForCollectionHydration } from '@/lib/sync/local-cards';
 import { waitForPullQuiescent } from '@/lib/sync';
+import { isPullPartial } from '@/lib/sync/partial-pull';
 import { planSettlement, describeSettlement } from './trade-settlement';
 import {
   listTrades,
@@ -85,6 +86,9 @@ async function applySettlement(offer: TradeOffer): Promise<boolean> {
   // the plan must also wait for the pull to settle (playtest batch 9).
   await waitForCollectionHydration();
   await waitForPullQuiescent();
+  // A pull that failed partway has settled, but the cards owed may be in the
+  // pages that never came. Left unsettled; the next sweep tries again.
+  if (isPullPartial()) return false;
   const store = useCollectionStore.getState();
   // Copies decks and physical cubes hold leave last, so a trade takes the free
   // copy in the binder before it pulls one out of a deck (E542).

@@ -241,9 +241,11 @@ syncRouter.get('/', syncLimiter, requireOwner, async (req: Request, res: Respons
   // `fresh=1` ⇒ the client has no local rows (bootstrap pull), so skip every
   // tombstone and return only live rows — it has nothing to delete, and a
   // long-lived account's historical tombstones would otherwise dominate the
-  // first pull. `$3 = includeTombstones`: true keeps the delete-propagating
-  // behavior for incremental (since > 0) pulls.
-  const includeTombstones = req.query.fresh !== '1';
+  // first pull. Only on the FIRST page (`since` 0): a later page of the same
+  // pull must carry the tombstone of a row an earlier page delivered and that
+  // was deleted since, or the device keeps it for good (E1171).
+  // `$3 = includeTombstones`.
+  const includeTombstones = since > 0 || req.query.fresh !== '1';
 
   // Fetch limit+1 to detect hasMore without a second COUNT query.
   const { rows } = await getPool().query<{
