@@ -22,7 +22,7 @@
     radial-gradient(farthest-side at 50% 100%, var(--scroll-shade), transparent) bottom / 100%
       0.75rem no-repeat,
     var(--surface);
-  --scroll-shade: color-mix(in srgb, var(--text) 28%, transparent);
+  --scroll-shade: color-mix(in srgb, var(--text-primary) 28%, transparent);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   /* Small anchored popover = tooltip tier (parity w/ .deck-editor-overflow-panel). */

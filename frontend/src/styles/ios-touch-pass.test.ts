@@ -164,5 +164,12 @@ describe('a menu with more rows than it shows', () => {
     const [background] = values('styles/popover-menu.css', '.deck-row-menu-popover', 'background');
     expect(background.value).toContain('var(--scroll-shade)');
     expect(background.value).toContain('no-repeat local');
+    // A variable no theme defines empties the whole declaration: the menu went
+    // see-through.
+    const [shade] = values('styles/popover-menu.css', '.deck-row-menu-popover', '--scroll-shade');
+    const themes = readFileSync(join(SRC, 'styles/themes.css'), 'utf8');
+    for (const [, name] of shade.value.matchAll(/var\((--[\w-]+)\)/g)) {
+      expect(themes).toContain(`${name}:`);
+    }
   });
 });
