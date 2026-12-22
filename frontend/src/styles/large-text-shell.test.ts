@@ -79,9 +79,26 @@ describe('large text in the shell', () => {
     expect(block).toMatch(/flex-direction:\s*column/);
     expect(block).toMatch(/height:\s*calc\(/);
     expect(block).not.toMatch(/height:\s*auto/);
+    // The second row is as tall as the tallest a header button gets: 44px
+    // reserved, under a 66px button, ran the buttons under the strip.
+    const row = /max\(var\(--touch-target\),\s*var\(--control-h\)\)/;
+    expect(block).toMatch(new RegExp(`--hub-actions-h:\\s*${row.source}`));
+    expect(block).toMatch(/\+\s*var\(--hub-actions-h\)/);
+    expect(
+      ruleBody(nav.slice(at), '.hub-page:not(.hub-page--play) > .page-header .pill-btn')
+    ).toMatch(new RegExp(`min-height:\\s*${row.source}`));
     expect(ruleBody(read('styles/binder-hero.css'), '.page-header-actions')).toMatch(
       /flex-wrap:\s*wrap/
     );
+  });
+
+  it('a tag description breaks inside a long word rather than clipping it', () => {
+    for (const [file, selector] of [
+      ['pages/TagsPage.css', '.tags-row-desc'],
+      ['components/card/CardOtagsSheet.css', '.card-otags-desc'],
+    ]) {
+      expect(ruleBody(read(file), selector)).toMatch(/overflow-wrap:\s*anywhere/);
+    }
   });
 
   it('the page title grows with the text size, never on vw alone', () => {

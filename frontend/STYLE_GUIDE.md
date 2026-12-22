@@ -496,7 +496,8 @@ meanwhile.
     rather than stacking full width under the title. At large text on a phone
     the actions can't share the title's row, so they take a second one, and
     every tab of the hub reserves it whether or not it has actions (Play, with
-    none on any tab, keeps one row).
+    none on any tab, keeps one row). That second row is one control tall
+    (`--control-h`, 44px at least) and its buttons fill it, mouse or finger.
   - A tab with something running on it (Play's Local or Online with a game in
     progress) carries the strip's dot, and its link name says so ("Local, game
     in progress").

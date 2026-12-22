@@ -8,6 +8,8 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BinderPage, EnrichedCard } from '@/types/index';
+// @ts-expect-error: plain .mjs with no types, outside the frontend tree
+import { readBinderViewer } from '../../../../scripts/journey-reads.mjs';
 
 vi.mock('@/lib/collection/allocations', () => ({ useAllocations: () => new Map() }));
 vi.mock('@/components/card/CardPreview', () => ({ CardPreview: () => null }));
@@ -72,5 +74,15 @@ describe('page viewer: the binder name', () => {
     renderViewer();
     const name = document.querySelector('.binder-pages-name');
     expect(name?.getAttribute('title')).toBe('Red Spells');
+  });
+});
+
+describe('page viewer: what the nightly journey measures', () => {
+  it('finds the track, the page on show and the caption', () => {
+    renderViewer();
+    const { track, page, caption } = readBinderViewer();
+    expect([track, page, caption]).not.toContain(null);
+    // The journey also injects its long line into the caption's context row.
+    expect(document.querySelector('.binder-pages-context')).toBeTruthy();
   });
 });
