@@ -678,6 +678,7 @@ export function CardEditDialog({
                         const n = parseMoneyInput(paidText);
                         setPaidText(n === undefined ? '' : String(n));
                       }}
+                      enterKeyHint="done"
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') e.currentTarget.blur();
                       }}
@@ -703,6 +704,7 @@ export function CardEditDialog({
                         const n = parseMoneyInput(overrideText);
                         setOverrideText(n === undefined ? '' : String(n));
                       }}
+                      enterKeyHint="done"
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') e.currentTarget.blur();
                       }}
@@ -754,6 +756,7 @@ export function CardEditDialog({
                         setQty(next);
                         setQtyText(String(next));
                       }}
+                      enterKeyHint="done"
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') e.currentTarget.blur();
                       }}

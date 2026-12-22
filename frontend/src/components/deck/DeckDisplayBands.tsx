@@ -377,6 +377,7 @@ function BulkTagPopoverBody({
           maxLength={40}
           aria-label="New tag name"
           onChange={(e) => setDraft(e.target.value)}
+          enterKeyHint="done"
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault();

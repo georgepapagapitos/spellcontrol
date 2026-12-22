@@ -750,3 +750,33 @@
   text-overflow: clip;
   overflow-wrap: anywhere;
 }
+
+/* Typing on a phone (`keyboard-open`, lib/util/keyboard.ts): the sheet's box is
+   what the keyboard leaves visible, so results have somewhere to show, and the
+   rows that only set up a search step aside until the keyboard closes. The
+   board tabs stay: they say where the + puts the card. */
+html.keyboard-open .card-picker-root:has(> .deck-add-sheet) {
+  top: auto;
+  bottom: var(--keyboard-inset);
+  height: var(--keyboard-room);
+}
+
+html.keyboard-open .card-picker-sheet.deck-add-sheet {
+  bottom: 0;
+  height: 100%;
+  max-height: 100%;
+  padding-bottom: 0;
+}
+
+html.keyboard-open
+  .deck-add-sheet
+  :is(
+    .card-picker-handle,
+    .build-time-coach-strip,
+    .card-search-panel > .sc-tabs,
+    .card-search-toolbar,
+    .card-search-tag-note--quiet,
+    .wedge-hint-strip
+  ) {
+  display: none;
+}

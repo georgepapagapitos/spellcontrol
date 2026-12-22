@@ -1,3 +1,4 @@
+import { countCards } from '@/lib/util/format-count';
 import { useMemo, type KeyboardEvent } from 'react';
 import { MeterBar } from '../../components/shared/MeterBar';
 import { OwnershipBadge } from '../../components/deck/OwnershipBadge';
@@ -575,5 +576,5 @@ export function picksForSave(picks: Pick[], physical: boolean): CubePickSlot[] {
 export function savedCubeMessage(name: string, physical: boolean, slots: CubePickSlot[]): string {
   if (!physical) return `Saved "${name}"`;
   const reserved = slots.filter((p) => p.allocatedCopyId).length;
-  return `Saved "${name}" and reserved ${reserved} of ${slots.length} cards`;
+  return `Saved "${name}" and reserved ${reserved} of ${countCards(slots.length)}`;
 }

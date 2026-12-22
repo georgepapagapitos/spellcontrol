@@ -358,6 +358,7 @@ function ScryfallQueryRow({
           placeholder="is:shockland"
           aria-label="Scryfall query"
           onChange={(e) => setDraft(e.target.value)}
+          enterKeyHint="search"
           onKeyDown={(e) => {
             if (e.key === 'Enter' && canRun) {
               e.preventDefault();

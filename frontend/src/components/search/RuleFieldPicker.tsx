@@ -77,6 +77,7 @@ export function RuleFieldPicker({ inUse, onPick }: Props) {
                 placeholder="Search conditions…"
                 aria-label="Search conditions"
                 onChange={(e) => setQuery(e.target.value)}
+                enterKeyHint="done"
                 onKeyDown={(e) => {
                   // Enter on a single remaining match adds it — the fast path
                   // once you know the name of the field you want.

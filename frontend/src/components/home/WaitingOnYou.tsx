@@ -1,3 +1,4 @@
+import { countCards } from '@/lib/util/format-count';
 import './WaitingOnYou.css';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -198,12 +199,12 @@ export function WaitingOnYou({ actionRequired, activityLoading, nights, nightsLo
         key: 'targets',
         to: '/collection/lists',
         icon: Target,
-        title: `${hits.length} cards under your target`,
+        title: `${countCards(hits.length)} under your target`,
         detail: hits
           .slice(0, 2)
           .map((h) => h.name)
           .join(', '),
-        ariaLabel: `${hits.length} cards under your target price`,
+        ariaLabel: `${countCards(hits.length)} under your target price`,
       });
     }
 

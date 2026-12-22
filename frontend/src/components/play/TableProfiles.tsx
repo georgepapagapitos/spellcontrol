@@ -109,6 +109,7 @@ export function TableProfiles({
             // here submits that form and starts a game instead of saving (it
             // is not type="submit" for the same reason). Enter saves/updates
             // the profile instead, same as the button.
+            enterKeyHint="done"
             onKeyDown={(e) => {
               if (e.key !== 'Enter') return;
               e.preventDefault();

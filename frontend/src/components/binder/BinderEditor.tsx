@@ -1156,6 +1156,7 @@ export function BinderEditor() {
                     setFixedCapacity(next);
                     setFixedCapacityText(String(next));
                   }}
+                  enterKeyHint="done"
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') e.currentTarget.blur();
                   }}

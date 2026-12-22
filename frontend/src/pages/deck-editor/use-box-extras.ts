@@ -1,3 +1,4 @@
+import { countCards } from '@/lib/util/format-count';
 import { useState } from 'react';
 import { fetchProduct } from '@/lib/api';
 import { buildAllocationMap } from '@/lib/collection/allocations';
@@ -63,7 +64,7 @@ export function useAddBoxExtras(deck: Deck): (() => void) | undefined {
       const added =
         slots.length === 1
           ? `Added ${slots[0].card.name} to the box.`
-          : `Added ${slots.length} cards to the box.`;
+          : `Added ${countCards(slots.length)} to the box.`;
       const note =
         unowned === 0
           ? ''

@@ -1,3 +1,4 @@
+import { countCards } from '@/lib/util/format-count';
 import { formatRelativeTime } from '@/lib/util/format-time';
 
 interface PickerDeck {
@@ -21,7 +22,7 @@ export function deckPickerMeta(
   now: number = Date.now()
 ): Map<string, string> {
   const relative = (d: PickerDeck) =>
-    `${d.cards.length} cards · Edited ${formatRelativeTime(d.updatedAt, { now })}`;
+    `${countCards(d.cards.length)} · Edited ${formatRelativeTime(d.updatedAt, { now })}`;
   const seen = new Map<string, number>();
   for (const d of decks) {
     const key = `${d.name}\u0000${relative(d)}`;
@@ -33,10 +34,13 @@ export function deckPickerMeta(
     out.set(
       d.id,
       tied
-        ? `${d.cards.length} cards · Edited ${new Date(d.updatedAt).toLocaleString(undefined, {
-            dateStyle: 'medium',
-            timeStyle: 'short',
-          })}`
+        ? `${countCards(d.cards.length)} · Edited ${new Date(d.updatedAt).toLocaleString(
+            undefined,
+            {
+              dateStyle: 'medium',
+              timeStyle: 'short',
+            }
+          )}`
         : relative(d)
     );
   }

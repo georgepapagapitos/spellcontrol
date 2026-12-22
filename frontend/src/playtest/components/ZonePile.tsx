@@ -1,3 +1,4 @@
+import { countCards } from '@/lib/util/format-count';
 import { useState } from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import type { PlaytestCard, Zone } from '@/lib/playtest';
@@ -227,7 +228,7 @@ export function ZonePile({
           }}
           disabled={click.disabled}
           className="playtest-pile__open"
-          aria-label={`${click.label}. ${label}, ${cards.length} cards`}
+          aria-label={`${click.label}. ${label}, ${countCards(cards.length)}`}
         >
           {/* The count rides in the label, so each tile is one line of text over
             its art and four of them fit a bottom-right corner row. */}

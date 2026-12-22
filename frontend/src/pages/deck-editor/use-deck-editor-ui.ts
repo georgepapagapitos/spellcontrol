@@ -1,3 +1,4 @@
+import { isCoarsePointer } from '@/lib/overlays/focus-intent';
 import { useCallback, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import type { Deck } from '@/store/decks';
@@ -52,7 +53,10 @@ export function useDeckEditorUi({ deck }: { deck: Deck }) {
   const handleToggleAddPanel = () => {
     const next = !showAddPanel;
     setShowAddPanel(next);
-    if (next) {
+    // Fine pointers only: a focus made a frame after the tap rings the field on a
+    // phone without opening its keyboard. There the panel's own `autoFocus`
+    // decides, inside the tap.
+    if (next && !isCoarsePointer()) {
       window.requestAnimationFrame(() => searchPanelRef.current?.focusInput());
     }
   };

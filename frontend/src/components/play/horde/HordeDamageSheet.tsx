@@ -108,6 +108,7 @@ export function HordeDamageSheet({ libraryCount, result, onConfirm, onDone, onCl
                   onBlur={() => {
                     if (draft === '') setDraft('0');
                   }}
+                  enterKeyHint="done"
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       e.preventDefault();

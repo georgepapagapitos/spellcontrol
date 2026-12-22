@@ -1,3 +1,4 @@
+import { countCards } from '@/lib/util/format-count';
 import '@/styles/social-shared.css';
 import './FriendHubPage.css';
 import { PageHeader } from '@/components/app-shell/PageHeader';
@@ -532,7 +533,7 @@ export function FriendHubPage() {
                 <p className="friend-hub-radar-lede">
                   {radar.length === 1
                     ? `1 card on your want list. ${who} has it.`
-                    : `${radar.length} cards on your want list. ${who} has these.`}
+                    : `${countCards(radar.length)} on your want list. ${who} has these.`}
                 </p>
                 <ul
                   className="friend-hub-radar-strip"
@@ -582,7 +583,7 @@ export function FriendHubPage() {
                 <p className="friend-hub-radar-lede">
                   {wantRadar.length === 1
                     ? `1 card you own is on ${who}'s want list`
-                    : `${wantRadar.length} cards you own are on ${who}'s want list`}
+                    : `${countCards(wantRadar.length)} you own are on ${who}'s want list`}
                   {spareMatches > 0
                     ? `. ${spareMatches} you can spare.`
                     : '. Every copy is in a deck or cube.'}

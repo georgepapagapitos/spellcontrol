@@ -209,6 +209,7 @@ export default function AuthPage() {
             <input
               type="text"
               autoComplete="username"
+              enterKeyHint="go"
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
@@ -228,6 +229,7 @@ export default function AuthPage() {
               <input
                 type="email"
                 autoComplete="email"
+                enterKeyHint="go"
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
@@ -248,6 +250,7 @@ export default function AuthPage() {
               <input
                 type={showPassword ? 'text' : 'password'}
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                enterKeyHint="go"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
@@ -286,6 +289,7 @@ export default function AuthPage() {
                 <input
                   type={showConfirm ? 'text' : 'password'}
                   autoComplete="new-password"
+                  enterKeyHint="go"
                   value={confirm}
                   onChange={(e) => {
                     setConfirm(e.target.value);

@@ -118,6 +118,7 @@ export function CustomCountersDialog({ cardName, counters, onApply, onClose }: P
               }}
               onFocus={() => setListOpen(true)}
               onBlur={() => setListOpen(false)}
+              enterKeyHint="done"
               onKeyDown={(e) => {
                 if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                   e.preventDefault();
@@ -191,6 +192,7 @@ export function CustomCountersDialog({ cardName, counters, onApply, onClose }: P
             maxLength={MAX_NAME}
             value={name}
             onChange={(e) => setName(e.target.value)}
+            enterKeyHint="done"
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();

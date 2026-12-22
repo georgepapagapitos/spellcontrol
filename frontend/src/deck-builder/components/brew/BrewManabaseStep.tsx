@@ -104,6 +104,7 @@ export function BrewManabaseStep({ onAccept }: BrewManabaseStepProps): JSX.Eleme
             setLandCountText(String(next));
             void setLandCountTarget(next);
           }}
+          enterKeyHint="done"
           onKeyDown={(e) => {
             if (e.key === 'Enter') e.currentTarget.blur();
           }}

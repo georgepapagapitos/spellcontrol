@@ -97,6 +97,7 @@ export function CardPtBadges({ card, bf, onAdjustPT }: Props) {
           aria-label={side === 'power' ? 'Power' : 'Toughness'}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={() => commit(side)}
+          enterKeyHint="done"
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault();

@@ -145,6 +145,71 @@ describe('keyboard layer', () => {
   });
 });
 
+// iOS scrolls the page to reveal the field and shrinks `innerHeight` with the
+// keyboard, so `innerHeight - height - offsetTop` went negative: the keyboard
+// read as closed and nothing made room for it. Numbers are an iPhone 16 Pro's.
+describe('an iOS page scrolled for the keyboard', () => {
+  it('still reads the keyboard as open, and says how tall the room above it is', () => {
+    const root = document.documentElement;
+    const vv = window.visualViewport as unknown as { height: number; offsetTop: number };
+    Object.defineProperty(root, 'clientHeight', { value: 678, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: 455, configurable: true });
+    Object.assign(vv, { height: 455, offsetTop: 223 });
+    const field = document.createElement('input');
+    document.body.appendChild(field);
+    field.focus();
+    (window.visualViewport as unknown as EventTarget).dispatchEvent(new Event('resize'));
+
+    expect(root.style.getPropertyValue('--keyboard-inset')).toBe('0px');
+    expect(root.classList.contains('keyboard-open')).toBe(true);
+    expect(root.style.getPropertyValue('--keyboard-room')).toBe('455px');
+
+    Object.assign(vv, { height: 678, offsetTop: 0 });
+    Object.defineProperty(window, 'innerHeight', { value: 678, configurable: true });
+    (window.visualViewport as unknown as EventTarget).dispatchEvent(new Event('resize'));
+    expect(root.classList.contains('keyboard-open')).toBe(false);
+    expect(root.style.getPropertyValue('--keyboard-room')).toBe('');
+    field.remove();
+  });
+});
+
+describe('a search field as the keyboard opens', () => {
+  const vv = () => window.visualViewport as unknown as { height: number } & EventTarget;
+  const resize = (height: number) => {
+    vv().height = height;
+    vv().dispatchEvent(new Event('resize'));
+  };
+  const scrollFor = async (dialog: boolean) => {
+    Object.defineProperty(document.documentElement, 'clientHeight', {
+      value: 678,
+      configurable: true,
+    });
+    Object.defineProperty(window, 'innerHeight', { value: 678, configurable: true });
+    resize(678);
+    const wrap = document.createElement('div');
+    if (dialog) wrap.setAttribute('role', 'dialog');
+    wrap.innerHTML = '<div class="search-pill"><input></div>';
+    const field = wrap.querySelector('input')!;
+    field.scrollIntoView = vi.fn();
+    document.body.appendChild(wrap);
+    field.focus();
+    resize(410);
+    await new Promise((r) => setTimeout(r, 50));
+    wrap.remove();
+    resize(678);
+    return field.scrollIntoView;
+  };
+
+  // The page header was taking the room the results needed.
+  it('goes to the top of the page, so results show under it', async () => {
+    expect(await scrollFor(false)).toHaveBeenCalledWith({ block: 'start', behavior: 'smooth' });
+  });
+
+  it('only comes into view in a dialog, whose own header stays', async () => {
+    expect(await scrollFor(true)).toHaveBeenCalledWith({ block: 'nearest', behavior: 'smooth' });
+  });
+});
+
 describe('dismissKeyboard', () => {
   it('moves focus to a named results region, else blurs', () => {
     const field = document.createElement('input');

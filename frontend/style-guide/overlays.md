@@ -1546,6 +1546,28 @@ Focus returns to the opener on close either way. A sheet-style Modal
 `--keyboard-inset` so it docks above the iOS keyboard the way `<Sheet>` does
 with `bottom: var(--keyboard-inset)`.
 
+**While the keyboard is up (E1188):** `html.keyboard-open` means a phone's
+on-screen keyboard is open, and `--keyboard-room` is the height left above it.
+iOS scrolls the page to reveal a field, so neither `dvh` nor
+`--keyboard-inset` says how much room there is.
+
+- **Typing gets the room.** What only sets up a search steps aside until the
+  keyboard closes: the add-cards sheet's source tabs, sort row and hints, the
+  email banner, the sign-in masthead. What says where an action lands (the
+  board tabs) stays. A page's search field scrolls to the top of the screen.
+- **A result's action keeps the keyboard.** The add-cards `+` takes
+  `onMouseDown={preventFocusSteal}`, so cards can be added one after another.
+- **No ring without a keyboard.** iOS opens it only for a focus made inside the
+  tap, so a field focuses through `autoFocus`, never a frame or a timeout later.
+  Check this on a production build: StrictMode's double run moves focus in dev.
+- **A popover with a field stays open.** The scroll iOS makes to reveal the
+  field is not the user's scroll: `useMenuKeyboard` ignores it and lifts the
+  panel above the keyboard (`lib/overlays/panel-keyboard.ts`).
+- **The return key says what it does:** an input that acts on Enter sets
+  `enterKeyHint` (`src/test/enter-key-hint.test.ts`).
+
+A menu that scrolls shades the edge with more rows (`.deck-row-menu-popover`).
+
 **Conflict severity tiers (E174):** the sync layer has two distinct
 sync-conflict events, and they deliberately get different treatment because
 they're different severities, not the same event from two call sites:

@@ -324,6 +324,7 @@ function FilterGroupCard({
             value={group.name ?? ''}
             onChange={(e) => onSetName(e.target.value)}
             onBlur={() => setRenaming(false)}
+            enterKeyHint="done"
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === 'Escape') {
                 // Escape here closes the field, not the dialog around it,

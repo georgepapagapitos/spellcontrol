@@ -7,6 +7,7 @@
    popover) all sit inside the same rail. Used by <SearchPill> across
    the binder, collection, and deck toolbars. */
 .search-pill {
+  scroll-margin-top: var(--space-2);
   /* min-width is the load-bearing rule here: without it, the input's
      intrinsic size keeps the pill from shrinking and it pushes the
      neighboring view toggle to a new line on narrow viewports. */

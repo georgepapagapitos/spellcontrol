@@ -96,6 +96,7 @@ export function ListEntryTargetPrice({ entry, onSave }: Props) {
           placeholder="0.00"
           onChange={(e) => setDraft(e.target.value)}
           onBlur={commit}
+          enterKeyHint="done"
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault();

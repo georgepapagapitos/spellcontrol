@@ -208,6 +208,7 @@ export function SelectMenu<T extends string | number>({
             aria-label={searchPlaceholder}
             autoComplete="off"
             onChange={(e) => setQuery(e.target.value)}
+            enterKeyHint="done"
             onKeyDown={(e) => {
               // Enter picks the first match; ArrowDown/Escape are handled by
               // useMenuKeyboard at the document level (it ignores text keys).

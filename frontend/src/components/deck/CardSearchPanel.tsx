@@ -1,3 +1,4 @@
+import { countCards } from '@/lib/util/format-count';
 import {
   forwardRef,
   useEffect,
@@ -1223,7 +1224,7 @@ function CollectionResults({
       <p className="card-search-tag-note" role="status">
         {blocked.length === 1
           ? "1 card you own matches but can't go in the mainboard."
-          : `${blocked.length} cards you own match but can't go in the mainboard.`}{' '}
+          : `${countCards(blocked.length)} you own match but can't go in the mainboard.`}{' '}
         <button
           type="button"
           className={FIT_CLASS}

@@ -281,6 +281,7 @@ export function PrintingPicker({
                           setQty(next);
                           setQtyText(String(next));
                         }}
+                        enterKeyHint="done"
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') e.currentTarget.blur();
                         }}

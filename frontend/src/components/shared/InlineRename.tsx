@@ -167,6 +167,7 @@ export function InlineRename({
         placeholder={placeholder}
         onChange={(e) => setDraft(e.target.value)}
         onFocus={(e) => e.currentTarget.select()}
+        enterKeyHint="done"
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.preventDefault();

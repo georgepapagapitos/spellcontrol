@@ -131,3 +131,38 @@ describe('a popover opened beside a mid-screen trigger', () => {
     expect(cap.value).toContain('var(--panel-room');
   });
 });
+
+describe('Add cards while typing on a phone', () => {
+  const file = 'styles/deck-builder-card-search.css';
+
+  it('sizes the sheet to the room above the keyboard', () => {
+    const root = 'html.keyboard-open .card-picker-root:has(> .deck-add-sheet)';
+    expect(values(file, root, 'height')).toEqual([{ media: '', value: 'var(--keyboard-room)' }]);
+    expect(values(file, 'html.keyboard-open .card-picker-sheet.deck-add-sheet', 'height')).toEqual([
+      { media: '', value: '100%' },
+    ]);
+  });
+});
+
+describe('typing on the sign-in page', () => {
+  it('fits the page to the room above the keyboard and drops the masthead', () => {
+    expect(values('styles/auth.css', 'html.keyboard-open .auth-page', 'height')).toEqual([
+      { media: '', value: 'var(--keyboard-room)' },
+    ]);
+    expect(
+      values(
+        'styles/auth.css',
+        'html.keyboard-open :is(.auth-title, .auth-subtitle, .auth-merge-notice)',
+        'display'
+      )
+    ).toEqual([{ media: '', value: 'none' }]);
+  });
+});
+
+describe('a menu with more rows than it shows', () => {
+  it('shades the edge that has more', () => {
+    const [background] = values('styles/popover-menu.css', '.deck-row-menu-popover', 'background');
+    expect(background.value).toContain('var(--scroll-shade)');
+    expect(background.value).toContain('no-repeat local');
+  });
+});
