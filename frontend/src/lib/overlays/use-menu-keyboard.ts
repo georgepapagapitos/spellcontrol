@@ -6,6 +6,7 @@ import {
   trapTab,
   useOverlayLayer,
 } from './overlay-layer';
+import { watchPanelKeyboard } from './panel-keyboard';
 
 export interface UseMenuKeyboardOptions {
   /** Whether the menu is currently open. */
@@ -98,7 +99,8 @@ function getItems(panel: HTMLElement, selector: string): HTMLElement[] {
  *   continues from there (`dialog` panels trap Tab instead);
  * - a `pointerdown` outside the panel + trigger closes (pointerdown, not
  *   mousedown, so touch works and the close beats underlying click handlers);
- * - a scroll outside the panel closes;
+ * - a scroll outside the panel closes, unless the on-screen keyboard made it
+ *   (`panel-keyboard.ts`), and the panel is kept above that keyboard;
  *
  * Every panel on this hook is portaled to `<body>` with `position: fixed` and
  * has its coordinates computed once, when it opens. Nothing re-anchors it, so
@@ -196,6 +198,7 @@ export function useMenuKeyboard({
       // The panel scrolls internally (max-height + overflow) — only scrolls
       // outside it mean the trigger has moved out from under the panel.
       if (isInside(e.target as Node | null)) return;
+      if (keyboard.madeThisScroll()) return;
       onCloseRef.current();
     };
 
@@ -268,6 +271,7 @@ export function useMenuKeyboard({
       items[next]?.focus({ preventScroll });
     };
 
+    const keyboard = watchPanelKeyboard(() => panelRef.current, isInside);
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
     // Delayed one frame so the initial focus move above — which can scroll a
@@ -280,6 +284,7 @@ export function useMenuKeyboard({
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('scroll', onScroll, { capture: true });
+      keyboard.stop();
     };
   }, [
     open,
