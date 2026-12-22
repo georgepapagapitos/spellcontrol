@@ -173,3 +173,12 @@ describe('a menu with more rows than it shows', () => {
     }
   });
 });
+
+describe("a page's search field scrolled to the top under a hub's tabs", () => {
+  it('stops below the pinned strip, not behind it', () => {
+    const pill = '.app-main:has(.collection-hub-tabs) .search-pill';
+    expect(values('styles/search-controls.css', pill, 'scroll-margin-top')).toEqual([
+      { media: '', value: 'calc(var(--hub-tabs-pin) + var(--space-2))' },
+    ]);
+  });
+});

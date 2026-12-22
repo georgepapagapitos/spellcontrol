@@ -53,9 +53,12 @@ export function useDeckEditorUi({ deck }: { deck: Deck }) {
   const handleToggleAddPanel = () => {
     const next = !showAddPanel;
     setShowAddPanel(next);
-    // Fine pointers only: a focus made a frame after the tap rings the field on a
-    // phone without opening its keyboard. There the panel's own `autoFocus`
-    // decides, inside the tap.
+    // Fine pointers only. On a touch screen the panel's own `autoFocus` decides,
+    // inside the tap (CardSearchPanel, useFocusOnOpen): a Commander deck opens on
+    // Suggestions to read, which a keyboard would mostly cover, so it waits for a
+    // tap on the field; any other deck focuses it. A focus made a frame later
+    // rings the field on iOS without a keyboard, and opens one over the
+    // suggestions on Android.
     if (next && !isCoarsePointer()) {
       window.requestAnimationFrame(() => searchPanelRef.current?.focusInput());
     }

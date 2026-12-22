@@ -173,6 +173,33 @@ describe('an iOS page scrolled for the keyboard', () => {
   });
 });
 
+// An iPad with a hardware keyboard keeps a bar of about 55px on screen. It read
+// as a phone keyboard, which hid the Add cards tabs, the email banner and the
+// sign-in title.
+describe("a hardware keyboard's bar", () => {
+  it('is something to stay clear of, not a keyboard to make room for', () => {
+    const root = document.documentElement;
+    const vv = window.visualViewport as unknown as { height: number; offsetTop: number };
+    const resize = () =>
+      (window.visualViewport as unknown as EventTarget).dispatchEvent(new Event('resize'));
+    Object.defineProperty(root, 'clientHeight', { value: 678, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: 678, configurable: true });
+    Object.assign(vv, { height: 623, offsetTop: 0 });
+    const field = document.createElement('input');
+    document.body.appendChild(field);
+    field.focus();
+    resize();
+
+    expect(root.style.getPropertyValue('--keyboard-inset')).toBe('55px');
+    expect(root.classList.contains('keyboard-open')).toBe(false);
+    expect(root.style.getPropertyValue('--keyboard-room')).toBe('');
+    expect(virtualKeyboardOpen()).toBe(false);
+    field.remove();
+    Object.assign(vv, { height: 678 });
+    resize();
+  });
+});
+
 describe('a search field as the keyboard opens', () => {
   const vv = () => window.visualViewport as unknown as { height: number } & EventTarget;
   const resize = (height: number) => {

@@ -1551,15 +1551,21 @@ on-screen keyboard is open, and `--keyboard-room` is the height left above it.
 iOS scrolls the page to reveal a field, so neither `dvh` nor
 `--keyboard-inset` says how much room there is.
 
+- **Only a phone keyboard counts:** more than 150px covered. A tablet's
+  hardware-keyboard bar still lifts content (`--keyboard-inset`) and hides
+  nothing.
 - **Typing gets the room.** What only sets up a search steps aside until the
   keyboard closes: the add-cards sheet's source tabs, sort row and hints, the
   email banner, the sign-in masthead. What says where an action lands (the
-  board tabs) stays. A page's search field scrolls to the top of the screen.
+  board tabs) stays. A page's search field scrolls to the top of the screen,
+  below a hub's pinned tab strip.
 - **A result's action keeps the keyboard.** The add-cards `+` takes
   `onMouseDown={preventFocusSteal}`, so cards can be added one after another.
 - **No ring without a keyboard.** iOS opens it only for a focus made inside the
   tap, so a field focuses through `autoFocus`, never a frame or a timeout later.
   Check this on a production build: StrictMode's double run moves focus in dev.
+  A panel that opens on content to read (a Commander deck's Suggestions) does
+  not take the keyboard at all.
 - **A popover with a field stays open.** The scroll iOS makes to reveal the
   field is not the user's scroll: `useMenuKeyboard` ignores it and lifts the
   panel above the keyboard (`lib/overlays/panel-keyboard.ts`).
