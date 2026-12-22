@@ -4881,5 +4881,13 @@ describe('PATCH /api/games/:code amounts and 2HG (E1183)', () => {
     expect(game.status).toBe('finished');
     expect(game.endedAt).toBeGreaterThanOrEqual(before);
     expect(game.endedAt).toBeLessThanOrEqual(Date.now());
+
+    // Only the PATCH that ends the game sets it.
+    const endedAt = game.endedAt;
+    await new Promise((done) => setTimeout(done, 5));
+    const later = await patch({ type: 'note', actorSeat: 0, message: 'gg' });
+    expect(later.status).toBe(200);
+    expect(game.version).toBeGreaterThan(0);
+    expect(game.endedAt).toBe(endedAt);
   });
 });

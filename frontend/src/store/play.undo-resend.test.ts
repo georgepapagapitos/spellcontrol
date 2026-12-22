@@ -196,3 +196,79 @@ describe('an ordinary tap', () => {
     expect(life()).toEqual([35, 35]);
   });
 });
+
+describe('taps queued behind a failed request (E1182)', () => {
+  const poison: GameAction = { type: 'poison', seat: 0, delta: 2, actorSeat: 0 };
+  const seat = () => {
+    const p = server.players[0];
+    return [p.life, p.poison];
+  };
+  /** The next PATCH never answers; `commits` says whether the server got it. */
+  const failNext = (commits: boolean) =>
+    vi.mocked(patchGame).mockImplementationOnce(async (_code, _version, actions) => {
+      if (commits) server = actions.reduce(applyAction, server);
+      throw offline();
+    });
+
+  it('sends the queued tap after a lost reply, and reports both as taken', async () => {
+    failNext(true);
+    const first = tap(hit);
+    const second = tap(poison);
+    expect([await first, await second]).toEqual([true, true]);
+    expect(seat()).toEqual([30, 2]);
+    expect(st().online!.players[0].poison).toBe(2);
+    expect(st().onlineError).toBeNull();
+  });
+
+  it('sends the queued tap when the first never arrived, and keeps the message up', async () => {
+    failNext(false);
+    const first = tap(hit);
+    const second = tap(poison);
+    expect([await first, await second]).toEqual([false, true]);
+    expect(seat()).toEqual([35, 2]);
+    expect(st().online!.players[0].life).toBe(35);
+    expect(st().onlineError).not.toBeNull();
+  });
+
+  it('keeps the message up when a 409 drops the tap and the queued one goes out', async () => {
+    server = applyAction(server, { type: 'life', seat: 1, delta: -1, actorSeat: 1 });
+    const first = tap(hit);
+    const second = tap(poison);
+    expect([await first, await second]).toEqual([false, true]);
+    expect(seat()).toEqual([35, 2]);
+    expect(st().onlineError).toBe('Someone else moved first. Refreshed.');
+  });
+
+  it('says so when a 409 cannot refetch', async () => {
+    server = applyAction(server, { type: 'life', seat: 1, delta: -1, actorSeat: 1 });
+    getDown = true;
+    expect(await tap(hit)).toBe(false);
+    expect(st().onlineError).toBe("That didn't go through. Try again.");
+    expect(life()).toEqual([35, 35]);
+  });
+
+  it('drops an Undo queued behind a tap that never arrived', async () => {
+    failNext(false);
+    const first = tap(hit);
+    const second = undo();
+    expect([await first, await second]).toEqual([false, 'failed']);
+    expect(seat()).toEqual([35, 0]);
+  });
+
+  it('sends an Undo queued behind a tap that did land', async () => {
+    failNext(true);
+    const first = tap(hit);
+    const second = undo();
+    expect([await first, await second]).toEqual([true, 'ok']);
+    expect(seat()).toEqual([40, 0]);
+  });
+
+  it('drops a queued value change, and says so', async () => {
+    failNext(true);
+    const first = tap(hit);
+    const second = tap({ type: 'set-life', seat: 0, value: 10, actorSeat: 0 });
+    expect([await first, await second]).toEqual([true, false]);
+    expect(seat()).toEqual([30, 0]);
+    expect(st().onlineError).not.toBeNull();
+  });
+});
