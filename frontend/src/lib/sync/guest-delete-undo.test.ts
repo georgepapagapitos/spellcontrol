@@ -13,11 +13,7 @@ vi.mock('@/lib/cards/refresh-image-versions', () => ({
   applyImageVersionsToStores: () => {},
 }));
 
-beforeEach(async () => {
-  await resetFake();
-  const { clear } = await import('./mutation-queue');
-  await clear();
-});
+beforeEach(resetFake);
 
 /** A signed-out tab whose queue only drains at sign-in. */
 async function guest(cardCount = 2) {

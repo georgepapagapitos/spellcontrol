@@ -160,11 +160,35 @@ export const deck = (id: string, slots: [name: string, copyId: string | null][])
 export const putDeck = (d: ReturnType<typeof deck>) => put('deck', d.id, d);
 export const putCard = (c: ReturnType<typeof card>) => put('card', c.copyId, c);
 
+/** How to retire each tab `openTab` made. On `globalThis`, like the server. */
+const retirers = ((globalThis as { __fakeTabs?: (() => Promise<void>)[] }).__fakeTabs ??= []);
+
+/**
+ * Close every tab opened so far. `vi.resetModules()` does not: an earlier
+ * test's tab stays signed in, over the same IndexedDB, and its push debounce
+ * would send the next test's signed-out queue. The real sign-out can't be
+ * used (it wipes), so its parts are: no timer, every write stale, and the work
+ * already under way awaited.
+ */
+async function retireTabs(): Promise<void> {
+  await vi.dynamicImportSettled(); // saves a store subscriber has started
+  for (const retire of retirers.splice(0)) await retire();
+  vi.resetModules(); // what follows must not import a retired tab's modules
+}
+
 /** A tab: fresh modules over the same IndexedDB and localStorage. */
 export async function openTab() {
   vi.resetModules();
   const sync = await import('@/lib/sync');
   const estore = await import('@/lib/sync/entity-store');
+  const { lockWrites } = await import('@/lib/sync/wipe-epoch');
+  const { takeSaveTurn } = await import('@/lib/sync/held-rows');
+  retirers.push(async () => {
+    sync._setAutoPushEnabledForTests(false);
+    lockWrites();
+    for (const kind of estore.SYNCED_KINDS) (await takeSaveTurn(kind))();
+    await sync.writeThroughSettled();
+  });
   const { useDecksStore } = await import('@/store/decks');
   const { useCollectionStore } = await import('@/store/collection');
   const settle = async () => {
@@ -208,10 +232,13 @@ export const pushedDeletions = () => server.pushed.flatMap((p) => p.deletions);
 export const ids = (ops: { kind: string; id: string }[]) => ops.map((o) => `${o.kind}:${o.id}`);
 
 export async function resetFake(): Promise<void> {
+  await retireTabs(); // first: nothing may write what is cleared below
   vi.stubGlobal('BroadcastChannel', undefined);
   localStorage.clear();
   const { wipeAll } = await import('@/lib/sync/entity-store');
   await wipeAll();
+  // The signed-out queue is shared too.
+  await (await import('@/lib/sync/mutation-queue')).clear();
   server.rows.clear();
   server.rev = 0;
   server.pageSize = 2;
