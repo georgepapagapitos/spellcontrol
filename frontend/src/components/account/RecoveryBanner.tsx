@@ -26,8 +26,10 @@ export function RecoveryBanner() {
   return (
     <div className="recovery-banner" role="status" aria-live="polite">
       <div className="recovery-banner-text">
-        <strong>{hasEmail ? 'Confirm your email.' : 'Add an email.'}</strong> It's the only way back
-        in if you forget your password.
+        <strong>{hasEmail ? 'Confirm your email.' : 'Add an email.'}</strong>{' '}
+        <span className="recovery-banner-why">
+          It's the only way back in if you forget your password.
+        </span>
       </div>
       <Button variant="primary" to="/you/account">
         {hasEmail ? 'Confirm email' : 'Add email'}

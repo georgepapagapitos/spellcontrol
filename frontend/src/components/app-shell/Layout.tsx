@@ -244,9 +244,10 @@ function LayoutShell() {
       </main>
       {/* A scan-capable device additionally floats a Scan-only FAB on top of
           the tab bar — the one action the tab bar has no room for. ScanFab
-          renders nothing where scanning isn't available. */}
-      <MobileTabBar />
+          renders nothing where scanning isn't available. Ahead of the tab bar:
+          on a zoomed phone it is a row of its own above it. */}
       <ScanFab scrollEl={scrollEl} />
+      <MobileTabBar />
       <ToastViewport />
       <ConflictPanel />
       <SignOutPanel />

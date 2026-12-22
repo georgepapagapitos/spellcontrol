@@ -635,7 +635,11 @@ meanwhile.
   each file and only lets it fall. Guard: `styles/section-heading-plate.test.ts`.
 - **The camera button lives on the collection pages, on phones, only**, with
   bottom padding on the content so the last row scrolls clear of it. Everywhere
-  else, scanning is reached through Add cards. **Built** (`ScanFab`): it tucks
+  else, scanning is reached through Add cards. A short upright screen (150%
+  page zoom) has no free corner for a floating button: the Cards tab drops it
+  (Add cards has the Scan tab), and the other collection screens, which have no
+  Add cards, give it a row of its own above the tab bar, where it never tucks.
+  **Built** (`ScanFab`): it tucks
   away while the page scrolls down (that is when you are reading the prices it
   floats over) and comes back on the way up or near the top; a focused button
   never tucks; reduced motion fades instead of sliding. The padding is keyed on
@@ -2845,6 +2849,13 @@ transform: translate(-50%, -50%)` on a `position: relative` parent) rather
   title is `max(var(--text-xl), min(var(--text-3xl), 13vw))`. The shell's
   own rows (the recovery banner, the tab bar labels, a hub's header row) are
   guarded by `styles/large-text-shell.test.ts`.
+- **Page zoom is a small screen (E1188).** iOS Safari's 150% page zoom leaves
+  262 x 450 CSS px, and Safari before 18.4 gets no `page` container, so a fix
+  for it can't rest on `@container page`. Wrap from the content's own size (a
+  flex basis the control can't shrink below), or ask
+  `(height <= 32rem) and (orientation: portrait)`: there a pinned strip is one
+  line. A full-screen column never shrinks its parts to fit: it scrolls, with
+  `justify-content: safe center` so it stays centered while it fits.
 - **An auto-fill grid's track floor is `min(<floor>, 100%)`.** `repeat(auto-fill,
 minmax(9rem, 1fr))` in a column narrower than 9rem (200% text on a phone)
   makes a track wider than its container. Write `minmax(min(9rem, 100%), 1fr)`

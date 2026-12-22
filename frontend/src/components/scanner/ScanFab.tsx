@@ -51,7 +51,11 @@ const NEAR_TOP_PX = 80;
 export function ScanFab({ scrollEl }: { scrollEl?: HTMLElement | null }) {
   const canScan = useCanScan();
   const phone = useMediaQuery(PHONE);
-  const onCollection = useLocation().pathname.startsWith('/collection');
+  const { pathname } = useLocation();
+  const onCollection = pathname.startsWith('/collection');
+  // Only the Cards tab also has Add cards, whose Scan tab does the same job, so
+  // only there may a zoomed screen drop the button (responsive-nav.css).
+  const hasAddCards = /^\/collection\/?$/.test(pathname);
   // Hides under ANY overlay — the sort sheet, Add cards, a card preview — not
   // just the scanner's own. Otherwise it floats on top of whatever a phone
   // sheet is trying to show (binders-v2 mockup finding #5: the button covered
@@ -137,7 +141,9 @@ export function ScanFab({ scrollEl }: { scrollEl?: HTMLElement | null }) {
     <div className="scan-fab-root">
       {showButton && (
         <IconButton
-          className={`scan-fab-btn${tucked || overlayOpen ? ' is-tucked' : ''}`}
+          className={`scan-fab-btn${hasAddCards ? ' has-add-cards' : ''}${
+            tucked || overlayOpen ? ' is-tucked' : ''
+          }`}
           ref={buttonRef}
           disabled={importing}
           onClick={() => setScannerOpen(true)}
