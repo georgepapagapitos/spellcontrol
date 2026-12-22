@@ -191,6 +191,8 @@
 .playtest-game-menu__item-label {
   flex: 1;
   min-width: 0;
+  /* "Back to <deck>": the name can be one unbroken word. */
+  overflow-wrap: anywhere;
 }
 
 .playtest-game-menu__item-note {

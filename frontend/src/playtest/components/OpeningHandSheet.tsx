@@ -337,7 +337,7 @@ export function OpeningHandSheet({
         <div className="card-picker-header">
           {onExit && !waiting && (
             <button type="button" className="playtest-opening-back" onClick={onExit}>
-              ← {exitLabel ?? 'Back to deck'}
+              <span className="playtest-opening-back__label">← {exitLabel ?? 'Back to deck'}</span>
             </button>
           )}
           <div className="playtest-opening-titleRow">

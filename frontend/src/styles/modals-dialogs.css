@@ -568,7 +568,8 @@
   /* Full-bleed warning ground, its text and button on the page rail: the
      page gutter, or the 1400px frame's margin past it (1920 put "Add email"
      210px right of the avatar). Phones override the padding below. */
-  padding: var(--space-3) max(var(--gutter), (100% - var(--page-max)) / 2);
+  padding: var(--space-3)
+    max(var(--gutter), var(--safe-left), var(--safe-right), (100% - var(--page-max)) / 2);
   background: var(--warn-bg, var(--surface-raised));
   border-bottom: 1px solid var(--warn-text, var(--border));
   display: flex;
@@ -602,7 +603,7 @@
 @media (width < 600px), (height <= 480px) and (orientation: landscape) {
   .recovery-banner {
     gap: var(--space-2) var(--space-3);
-    padding: var(--space-2) var(--space-3);
+    padding: var(--space-2) max(var(--space-3), var(--safe-left), var(--safe-right));
     font-size: var(--text-xs);
   }
   .recovery-banner-text {

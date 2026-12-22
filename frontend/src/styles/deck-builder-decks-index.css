@@ -360,6 +360,16 @@
   color: inherit;
 }
 
+/* A held row selected the deck's name, and the next tap only cleared the
+   selection. The link's own long-press menu stays; the name can be copied
+   from the deck's page. */
+@media (pointer: coarse) {
+  .decks-index-card-link {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
+
 .decks-index-card-art {
   width: 88px;
   height: 64px;

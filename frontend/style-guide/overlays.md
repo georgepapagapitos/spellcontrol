@@ -200,7 +200,9 @@ calc(100vw - 4rem)) }`) — the two-class form outweighs the shell rule
   - **Stacked** (phones, tablet portrait). A top bar holds the position
     ("3 of 50") and the 44px close rect, so nothing sits on the card. The card
     takes the width it needs (capped at 620px), and the **info sheet takes
-    whatever height is left, never less than ~188px**. The sheet has three
+    whatever height is left, never less than ~188px** (~212px on a
+    touch screen, where the header's handle, context line and action row are each
+    a 44px target, and all of it must show at rest). The sheet has three
     stops, peek / half / full. It moves by `transform` over the card (no
     height animation, no track resize) and replaced the Details toggle. Drag
     its handle or tap it to step through the stops; dragging down from peek
@@ -833,6 +835,14 @@ playtest flyout opens beside the menu where either side has room for it.
 Where neither does (a phone: two 200px panels in 390px; a landscape phone at
 200% text) it opens in place of the menu's rows, under a Back row named for
 the submenu (`‹ Move to`), and ← or Back returns to the row that opened it.
+**A surface that answers to a long press selects nothing.** The card menu,
+the playtest board (on a coarse pointer), the opening-hand cards and the deck
+tiles set `user-select: none` with the `-webkit-` prefix; the board,
+the menu and the cards also set `-webkit-touch-callout: none`. A tile is a
+link, so it keeps its own long-press menu. Without this iOS selects a word
+under the finger, and the next tap only clears the selection. Never apply it
+to text someone may want to copy. Guard: `styles/ios-touch-pass.test.ts`.
+
 A long-press menu returns focus to the card pressed when it closes, the card
 under the press point, since a long-press focuses nothing. A tap outside
 closes it the way Escape does, focus included (`TableContextMenu.test.tsx`,
@@ -1301,7 +1311,8 @@ sheet is unchanged — a phone has no room for the fan.
   phone each fanned card shows about 39px, and full cost coins ran into the
   next card's ("8 R" and "2" read as one cost). A card whose cost would
   overrun its slice (`costFits` in `fan-layout.ts`, a split card's " // "
-  counted as a coin) shows its mana value as one plain coin; a card whose own
+  counted as a coin) shows its mana value as one plain coin (a light digit: its
+  ground is dark in every theme); a card whose own
   cost fits keeps its pips. On a phone most multi-coin costs fall back; on a
   desktop fan only a long cost (five colors, a big split card) does, and the
   last card, which shows whole, always keeps its cost.

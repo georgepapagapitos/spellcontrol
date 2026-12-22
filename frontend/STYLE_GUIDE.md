@@ -2619,6 +2619,12 @@ content hits its `max-width` cap and centers with side gutters (`--analysis-max:
 | **Desktop**    | `1024 – 1399`  | **1024** · 1101 · 1280          | sticky panels, multi-column, deck card inspector (`≥1024`). 1101 = deck-editor layout shift.                                                                                                          |
 | **XL desktop** | `≥ 1400`       | 1440 · 1920                     | content **stops growing** and centers: deck-analysis caps at `--analysis-max` (1320), every page at `--page-max` (1400), the header's width. Test for balanced gutters / no dead space, not a reflow. |
 
+- **The side gutters clear the safe area.** `--page-gutter` is the larger of
+  `--gutter`, `--safe-left` and `--safe-right`, on both sides, because a phone
+  on its side puts its island in whichever side it was turned to. A sticky bar
+  or bleed row mirrors `--page-gutter`, never `--gutter`, so it follows. A
+  full-bleed band outside `.app-main` (the recovery banner) pads by the same
+  three. Guard: `styles/ios-touch-pass.test.ts`.
 - **The two real breakpoints:** `max-width: 599px` (mobile) and `min-width: 1024px`
   (desktop), with `min-width: 600px` opening the tablet tier. A query that closes
   a tier ends on 599 or 1023, never 600 or 1024 (§ Layout system, density tiers;
