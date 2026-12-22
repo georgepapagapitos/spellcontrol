@@ -615,6 +615,22 @@
   }
 }
 
+/* A short upright screen (150% page zoom leaves 262 x 450): the banner is
+   pinned, so it is one line. The reason stays for a screen reader. */
+@media (height <= 32rem) and (orientation: portrait) {
+  .recovery-banner-text {
+    flex: 1 1 5em;
+  }
+  .recovery-banner-why {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 /* ── Card edit button (shared across collection + deck rows) ───────────── */
 .card-edit-btn {
   background: none;

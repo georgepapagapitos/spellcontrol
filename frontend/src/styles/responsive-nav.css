@@ -616,6 +616,14 @@ body:has(.hub-page--decks) .site-nav-count[data-hub-count='decks'] {
   }
 }
 
+/* A short upright screen (150% page zoom) has no free corner: the button sat
+   on the collection toolbar. Scan is still a tab of Add cards, as on a tablet. */
+@media (height <= 32rem) and (orientation: portrait) {
+  .scan-fab-btn {
+    display: none;
+  }
+}
+
 /* a11y (UX-cohesion sweep): keyboard focus-visible rings — parity with :hover. */
 .color-swatch:focus-visible {
   outline: 2px solid var(--accent);

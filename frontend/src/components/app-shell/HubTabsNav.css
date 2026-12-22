@@ -163,6 +163,23 @@
   }
 }
 
+/* Narrower than a 360px phone (Safari's page zoom) without the `page`
+   container (before Safari 18.4): the two buttons wrapped, and the second ran
+   under the strip. A smaller title keeps the one row. */
+@media (max-width: 359px) {
+  .hub-page > .page-header {
+    gap: var(--space-2);
+  }
+
+  .hub-page > .page-header .binder-hero-name {
+    font-size: var(--text-xl);
+  }
+
+  .hub-page > .page-header .page-header-actions {
+    flex-wrap: nowrap;
+  }
+}
+
 /* A tab with something running on it (HubTab.live: Play's Local and Online
    with a game in progress). A superscript status badge, not trailing
    punctuation: spaced off the label and raised so "Online●" doesn't read as
