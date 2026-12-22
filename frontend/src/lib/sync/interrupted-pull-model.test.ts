@@ -194,7 +194,19 @@ async function run(seed: number): Promise<string[]> {
   return bad;
 }
 
-const SEEDS = Array.from({ length: 30 }, (_, i) => i + 1);
+// The first thirty, and those that lost an Undo before rows were compared by
+// content and removals counted (of 600).
+const SEEDS = [
+  ...Array.from({ length: 30 }, (_, i) => i + 1),
+  38,
+  94,
+  113,
+  295,
+  300,
+  302,
+  514,
+  549,
+];
 
 describe('interrupted pulls, modeled', () => {
   it.each(SEEDS)('seed %i', async (seed) => {

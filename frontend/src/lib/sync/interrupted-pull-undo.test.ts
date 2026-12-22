@@ -117,6 +117,19 @@ describe('delete, then Undo, between pages', () => {
     expect(field('deck:d2', 'name')).toBe('Deck d2');
   });
 
+  it('a row the pull had already deleted comes back with the Undo', async () => {
+    const tab = await synced();
+    remove('deck', 'd2');
+    putDeck({ ...deck('d3', []), name: 'Also theirs' });
+    await betweenPages(tab, async () => {
+      void tab.useDecksStore.getState().deleteDeck('d2');
+      await tab.settle();
+      await undo();
+    });
+    expect(live('deck:d2')).toBe(true);
+    await expectConverged(tab);
+  });
+
   it('a deck deleted from the editor, then the toast’s Undo', async () => {
     const tab = await synced();
     putDeck({ ...deck('d2', []), name: 'From another device' });

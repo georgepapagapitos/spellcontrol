@@ -966,7 +966,13 @@ async function persistKind<T>(
       `[sync] ${kind} persisted while a pull was landing rows; kept ${unhydratedKept} pulled rows the snapshot had not seen`
     );
   }
-  for (const id of toDelete) unhydratedIds.delete(`${kind}:${id}`);
+  // A removal counts even where the pull had already dropped the row from
+  // IndexedDB and there is nothing to send: its Undo must still go through.
+  for (const [key, row] of unhydratedIds) {
+    const [of, ...id] = key.split(':');
+    if (of === kind && row !== undefined && !desiredIds.has(id.join(':')))
+      unhydratedIds.delete(key);
+  }
   if (toDelete.length > 0) await estore.deleteMany(kind, toDelete);
   if (isStale(epoch)) return;
   for (const id of toDelete) {
