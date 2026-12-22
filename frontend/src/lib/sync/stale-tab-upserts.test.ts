@@ -75,6 +75,11 @@ vi.mock('@/lib/cards/refresh-image-versions', () => ({
   applyImageVersionsToStores: () => {},
 }));
 
+vi.mock('@/lib/api/combos', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api/combos')>()),
+  fetchOracleIds: async (ids: string[]) => Object.fromEntries(ids.map((i) => [i, `o-${i}`])),
+}));
+
 class FakeChannel {
   on: ((e: { data: unknown }) => void)[] = [];
   constructor() {
@@ -218,9 +223,12 @@ beforeEach(async () => {
  * it). Older tabs are made deaf; they can still post to the newest one.
  */
 async function twoTabs(kind: Kind, boot: (t: Tab) => Promise<unknown>) {
+  return tabsWith({ [kind]: [make(kind, 'x'), make(kind, 'y')] }, boot);
+}
+async function tabsWith(data: Partial<Record<Kind, object[]>>, boot: (t: Tab) => Promise<unknown>) {
   const seed = await openTab();
   await boot(seed);
-  await seed.save(kind, [make(kind, 'x'), make(kind, 'y')]);
+  for (const [kind, rows] of Object.entries(data)) await seed.save(kind as Kind, rows as Row[]);
   bus.channels.clear();
   const a = await openTab();
   await boot(a);
@@ -430,6 +438,192 @@ describe.each(KINDS)('%s', (kind) => {
     put.mockRestore();
     await b.save(kind, b.rows(kind));
     expect(serverName(kind, 'x')).toBe('B edit');
+  });
+});
+
+// ── The real derived writers ────────────────────────────────────────────────
+
+const slot = (copyId: string | null) => ({
+  slotId: 's',
+  card: { name: 'Opt', color_identity: [] },
+  allocatedCopyId: copyId,
+});
+const deck = (id: string, copyId: string | null) => ({
+  ...make('deck', id),
+  color: '#000000',
+  format: 'commander',
+  commander: null,
+  partnerCommander: null,
+  cards: [slot(copyId)],
+  considering: [],
+});
+const cube = (id: string, copyId: string) => ({
+  id,
+  name: id,
+  isPhysical: true,
+  picks: [{ slotId: 's', card: { name: 'Opt' }, allocatedCopyId: copyId, printingFinishKey: null }],
+});
+const art = 'https://cards.scryfall.io/normal/front/a/a/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.jpg';
+const card = (id: string) => ({
+  ...make('card', id),
+  name: id,
+  importId: 'imp',
+  finish: 'nonfoil',
+  imageNormal: art,
+});
+
+/** B runs the writer in the app; A's change to the row it re-makes must stand. */
+describe('derived writers in a tab that has not heard', () => {
+  async function stale(data: Partial<Record<Kind, object[]>>, kind: Kind, id: string) {
+    const tabs = await tabsWith(data, signedIn);
+    bus.mode = 'never';
+    await tabs.a.rename(kind, id, 'A edit');
+    return tabs;
+  }
+  const serverRow = (kind: Kind, id: string) =>
+    server.rows.get(`${kind}:${id}`)!.data as Record<string, never>;
+
+  const copies = ['c1', 'c2', 'c3', 'c4'].map((id) => ({ ...card(id), name: 'Opt' }));
+
+  it('allocation re-matching: saved for an untouched deck and cube, dropped for A’s', async () => {
+    const { b } = await stale(
+      {
+        card: copies,
+        deck: [deck('x', 'c1'), deck('y', 'c2')],
+        cube: [cube('k', 'c3'), cube('l', 'c4')],
+      },
+      'deck',
+      'x'
+    );
+    const { remapAllAllocations } = await import('@/lib/cube/remap-cube-allocations');
+    remapAllAllocations([]); // B's collection lost every copy
+    await b.settle();
+    expect(serverRow('deck', 'x')).toMatchObject({
+      name: 'A edit',
+      cards: [{ allocatedCopyId: 'c1' }],
+    });
+    expect(serverRow('deck', 'y')).toMatchObject({ cards: [{ allocatedCopyId: null }] });
+    for (const id of ['k', 'l']) {
+      expect(serverRow('cube', id)).toMatchObject({ picks: [{ allocatedCopyId: null }] });
+    }
+  });
+
+  it('cube re-matching on a cube A renamed', async () => {
+    const { b } = await stale({ card: copies, cube: [cube('k', 'c1')] }, 'cube', 'k');
+    const { remapAllAllocations } = await import('@/lib/cube/remap-cube-allocations');
+    remapAllAllocations([]);
+    await b.settle();
+    expect(serverRow('cube', 'k')).toMatchObject({
+      name: 'A edit',
+      picks: [{ allocatedCopyId: 'c1' }],
+    });
+  });
+
+  it('deck double-claim heal', async () => {
+    const { b } = await stale(
+      { card: copies, deck: [deck('x', null), deck('y', 'c1')] },
+      'deck',
+      'y'
+    );
+    const { useDecksStore } = await import('@/store/decks');
+    // B's own edit claims the copy A's renamed deck holds.
+    useDecksStore.setState({
+      decks: useDecksStore
+        .getState()
+        .decks.map((d) => (d.id === 'x' ? ({ ...d, cards: [slot('c1')] } as never) : d)),
+    });
+    await b.settle();
+    expect(serverRow('deck', 'x')).toMatchObject({ cards: [{ allocatedCopyId: 'c1' }] });
+    expect(serverRow('deck', 'y')).toMatchObject({
+      name: 'A edit',
+      cards: [{ allocatedCopyId: 'c1' }],
+    });
+  });
+
+  it('cube double-claim heal', async () => {
+    const { b } = await stale(
+      { card: copies, deck: [deck('x', null)], cube: [cube('k', 'c1')] },
+      'cube',
+      'k'
+    );
+    const { installCubeClaimHeal } = await import('@/lib/cube/remap-cube-allocations');
+    installCubeClaimHeal();
+    const { useDecksStore } = await import('@/store/decks');
+    useDecksStore.setState({
+      decks: useDecksStore.getState().decks.map((d) => ({ ...d, cards: [slot('c1')] }) as never),
+    });
+    await b.settle();
+    expect(serverRow('cube', 'k')).toMatchObject({
+      name: 'A edit',
+      picks: [{ allocatedCopyId: 'c1' }],
+    });
+  });
+
+  it('binder pins re-resolved after a collection delete', async () => {
+    const binder = (id: string) => ({
+      id,
+      name: id,
+      position: 0,
+      pinnedCopyIds: ['c1'],
+    });
+    const imports = ['imp', 'kept'].map((id) => ({ id, name: id }));
+    const { b } = await stale(
+      {
+        card: [card('c1'), { ...card('c2'), importId: 'kept' }],
+        import: imports,
+        binder: [binder('x'), binder('y')],
+      },
+      'binder',
+      'x'
+    );
+    const { useCollectionStore } = await import('@/store/collection');
+    await useCollectionStore.getState().deleteImports(['imp']);
+    await b.settle();
+    expect(useCollectionStore.getState().binders[0].pinnedCopyIds).toEqual([]);
+    expect(serverRow('binder', 'x')).toMatchObject({ name: 'A edit', pinnedCopyIds: ['c1'] });
+    expect(serverRow('binder', 'y')).toMatchObject({ pinnedCopyIds: [] });
+  });
+
+  it('deck analysis: rides along on the next save, unless A changed the deck', async () => {
+    const { b } = await stale({ deck: [deck('x', null), deck('y', null)] }, 'deck', 'x');
+    const { setApplyingAnalysis } = await import('@/lib/sync/applying-analysis');
+    const { useDecksStore } = await import('@/store/decks');
+    setApplyingAnalysis(true);
+    for (const id of ['x', 'y']) {
+      useDecksStore.getState().updateDeck(id, { edhrecNumDecks: 7 } as never, true);
+    }
+    setApplyingAnalysis(false);
+    // Not awaited: the mutator's promise is the legacy store's own.
+    void useDecksStore.getState().updateDeck('y', { name: 'B edit' });
+    await b.settle();
+    expect(serverRow('deck', 'x')).toMatchObject({ name: 'A edit' });
+    expect(serverRow('deck', 'x')).not.toHaveProperty('edhrecNumDecks');
+    expect(serverRow('deck', 'y')).toMatchObject({ name: 'B edit', edhrecNumDecks: 7 });
+  });
+
+  it('oracle id backfill', async () => {
+    const { b } = await stale({ card: [card('x'), card('y')] }, 'card', 'x');
+    const { backfillOracleIds } = await import('./oracle-backfill');
+    await backfillOracleIds();
+    await b.rename('card', 'y', 'B edit');
+    expect(serverRow('card', 'x')).toMatchObject({ name: 'A edit' });
+    expect(serverRow('card', 'y')).toMatchObject({ name: 'B edit', oracleId: 'o-sf-y' });
+  });
+
+  it.each([
+    ['a price refresh', { purchasePrice: 5, pricedAt: 1 }],
+    ['a fresher image stamp', { imageNormal: `${art}?999` }],
+  ])('%s is not an edit', async (_what, patch) => {
+    const { b } = await stale({ card: [card('x'), card('y')] }, 'card', 'x');
+    const { setImageVersions } = await import('@/lib/cards/card-image-versions');
+    setImageVersions({ 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa': '999' });
+    const rows = b.rows('card').map((row) => ({ ...row, ...patch }));
+    await b.save(
+      'card',
+      rows.map((row) => (idOf(row) === 'y' ? { ...row, name: 'B edit' } : row))
+    );
+    expect(serverRow('card', 'x')).toMatchObject({ name: 'A edit' });
+    expect(serverRow('card', 'y')).toMatchObject({ name: 'B edit' });
   });
 });
 
