@@ -104,7 +104,7 @@ describe('delete, then Undo, between pages', () => {
     expect((await tab.estore.getAllLive(kind)).map((r) => r.id).sort()).toEqual(['x', 'y']);
   });
 
-  it('an edit, then back to what it was before the pull', async () => {
+  it('an edit on a deck another device renamed is a conflict, the Undo too', async () => {
     const tab = await synced();
     putDeck({ ...deck('d2', []), name: 'From another device' });
     putDeck({ ...deck('d3', []), name: 'Also theirs' });
@@ -114,7 +114,10 @@ describe('delete, then Undo, between pages', () => {
       await tab.settle();
       await tab.sync.persistDecksState(before);
     });
-    expect(field('deck:d2', 'name')).toBe('Deck d2');
+    // The tab never saw the other name, so neither write may replace it (E1186).
+    expect(field('deck:d2', 'name')).toBe('From another device');
+    const { useConflictsStore } = await import('@/store/conflicts');
+    expect(useConflictsStore.getState().queue.map((c) => c.id)).toEqual(['d2']);
   });
 
   it('a row the pull had already deleted comes back with the Undo', async () => {

@@ -9,6 +9,7 @@ import {
   type AllocationInfo,
 } from '@/lib/collection/allocations-core';
 import { printingFinishKey } from '@/lib/collection/collection-mutations';
+import { carryDerived } from '@/lib/sync/held-rows';
 import { isPullPartial } from '@/lib/sync/partial-pull';
 
 /**
@@ -85,6 +86,8 @@ export function remapCubeAllocations(newCollection: EnrichedCard[]): void {
     });
     if (changed) updateSaved(cube.id, { picks: next });
   }
+  // Before the store's save runs (it is queued): these are not the person's edits.
+  carryDerived('cube', saved, useCubeStore.getState().saved);
 }
 
 /**
@@ -122,11 +125,11 @@ function queueCubeClaimHeal(): void {
   queueMicrotask(() => {
     healQueued = false;
     if (isPullPartial()) return;
-    const { cubes, changed } = dedupeCubeAllocations(
-      useCubeStore.getState().saved,
-      useDecksStore.getState().decks
-    );
-    if (changed) useCubeStore.setState({ saved: cubes });
+    const before = useCubeStore.getState().saved;
+    const { cubes, changed } = dedupeCubeAllocations(before, useDecksStore.getState().decks);
+    if (!changed) return;
+    carryDerived('cube', before, cubes);
+    useCubeStore.setState({ saved: cubes });
   });
 }
 let healInstalled = false;

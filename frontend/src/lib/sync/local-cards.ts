@@ -141,10 +141,7 @@ export async function loadCollection(): Promise<StoredCollection | null> {
     ['import', imports],
     ['list', lists],
   ] as const) {
-    addHeld(
-      kind,
-      found.map((r) => r.id)
-    );
+    addHeld(kind, found);
   }
   if (cards.length === 0 && imports.length === 0 && lists.length === 0) return null;
   return {

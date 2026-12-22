@@ -1,43 +1,236 @@
 /**
- * The row ids this tab's stores have held: read from IndexedDB into a store, or
- * saved from one. IndexedDB is shared between tabs, so a row can be in it that
- * this tab never had, and its absence from this tab's snapshot says nothing. A
- * save deletes only a row the tab held and no longer does (E1185).
+ * What this tab's stores have held: each row as they last read it from
+ * IndexedDB, or saved it. IndexedDB is shared between tabs, so a row in it may
+ * be newer than anything this tab has seen, and a store snapshot says nothing
+ * about such a row unless the tab changed it. A save therefore
  *
- * A leaf module: the sync driver and the collection loader both write it.
+ * - deletes only a row the tab held and no longer does (E1185), and
+ * - writes only a row that differs from what the tab held (E1186). A row with
+ *   no baseline is written.
+ *
+ * A derived write (allocation re-matching, analysis, a backfill) is not the
+ * person's edit: it is saved only while the shared row is still the one it was
+ * derived from, and otherwise dropped, to be derived again from the newer row.
+ *
+ * A leaf module: the stores, the sync driver and the collection loader use it.
  */
-import type { EntityKind } from './entity-store';
+import { freshenCollectionImages, freshenDeckImages } from '@/lib/cards/card-image-versions';
+import { stripCardPrice } from './card-rows';
+import type { EntityKind, StoredRow } from './entity-store';
 
-const held = new Map<EntityKind, Set<string>>();
+type Row = object;
 
-function heldFor(kind: EntityKind): Set<string> {
-  let ids = held.get(kind);
-  if (!ids) held.set(kind, (ids = new Set()));
-  return ids;
+interface Held {
+  /** undefined: held, but with nothing to compare against, so a save writes. */
+  row: Row | undefined;
+  /** Decks: the server rev `row` was read at, or our own push was acked at. */
+  rev?: number;
+  /** The row a derived write started from. */
+  from?: Row;
+}
+
+const held = new Map<EntityKind, Map<string, Held>>();
+
+function heldFor(kind: EntityKind): Map<string, Held> {
+  let rows = held.get(kind);
+  if (!rows) held.set(kind, (rows = new Map()));
+  return rows;
+}
+
+/** The id a row is stored under. */
+export function rowId(kind: EntityKind, row: Row): string {
+  const r = row as { id?: string; copyId?: string };
+  return (kind === 'card' ? r.copyId : r.id) as string;
+}
+
+/**
+ * A row in the form two copies of it are compared in: what a save would sync,
+ * with the image stamps this device knows (a fresher URL is not an edit).
+ */
+function canonical(kind: EntityKind, row: Row): unknown {
+  if (kind === 'card') {
+    return freshenCollectionImages([stripCardPrice(row as { pricedAt?: number })])[0];
+  }
+  if (kind === 'deck') return freshenDeckImages([row as never])[0];
+  return row;
+}
+
+export function sameRow(kind: EntityKind, a: Row, b: Row): boolean {
+  return a === b || JSON.stringify(canonical(kind, a)) === JSON.stringify(canonical(kind, b));
+}
+
+const sorted = (_key: string, v: unknown) =>
+  v && typeof v === 'object' && !Array.isArray(v)
+    ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)))
+    : v;
+
+/** `sameRow` for a copy that went through the server, which reorders keys. */
+export function sameStoredRow(kind: EntityKind, a: Row, b: Row): boolean {
+  return (
+    a === b ||
+    JSON.stringify(canonical(kind, a), sorted) === JSON.stringify(canonical(kind, b), sorted)
+  );
+}
+
+/**
+ * Store rows are replaced, never edited: an in-place change would be invisible
+ * to the comparison above and never saved. Outside production, make it throw.
+ */
+function freeze(value: unknown): void {
+  if (!import.meta.env.DEV) return;
+  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return;
+  Object.freeze(value);
+  for (const v of Object.values(value)) freeze(v);
 }
 
 /** The stores were just rebuilt from these rows: they are all the tab holds. */
-export function replaceHeld(kind: EntityKind, ids: Iterable<string>): void {
-  held.set(kind, new Set(ids));
+export function replaceHeld(
+  kind: EntityKind,
+  rows: ReadonlyArray<readonly [id: string, row: Row]>,
+  revs?: ReadonlyMap<string, number>
+): void {
+  const next = new Map<string, Held>();
+  for (const [id, row] of rows) {
+    freeze(row);
+    next.set(id, { row, rev: revs?.get(id) });
+  }
+  held.set(kind, next);
 }
-export function addHeld(kind: EntityKind, ids: Iterable<string>): void {
-  const set = heldFor(kind);
-  for (const id of ids) set.add(id);
+/** A store took these stored rows on top of what it held. */
+export function addHeld(kind: EntityKind, rows: ReadonlyArray<StoredRow>): void {
+  const map = heldFor(kind);
+  for (const { id, data } of rows) {
+    freeze(data);
+    map.set(id, { ...map.get(id), row: data as Row, from: undefined });
+  }
+}
+export function heldRow(kind: EntityKind, id: string): Readonly<Held> | undefined {
+  return held.get(kind)?.get(id);
+}
+/** The tab is saving `row`: it is what it holds from now on. */
+export function setHeld(kind: EntityKind, id: string, row: Row): void {
+  freeze(row);
+  const map = heldFor(kind);
+  map.set(id, { row, rev: map.get(id)?.rev });
+}
+/** A row a save has to look at, with what the tab held for it. */
+export interface Candidate<T> {
+  id: string;
+  row: T;
+  /** The person's starting point: what the tab held before this change. */
+  base: object | undefined;
+  rev: number | undefined;
+  /** Set when nothing but derived writes changed the row. */
+  derivedFrom: object | undefined;
+}
+
+/**
+ * The rows of a snapshot this tab changed (E1186). Synchronous, so that two
+ * quick saves are compared in the order they were made.
+ */
+export function changedSinceHeld<T>(
+  kind: EntityKind,
+  rows: T[],
+  getId: (row: T) => string
+): Candidate<T>[] {
+  const out: Candidate<T>[] = [];
+  for (const row of rows) {
+    const id = getId(row);
+    const entry = heldRow(kind, id);
+    const same = entry?.row !== undefined && sameRow(kind, entry.row, row as object);
+    if (same && !entry.from) continue;
+    out.push({
+      id,
+      row,
+      base: entry?.from ?? entry?.row,
+      rev: entry?.rev,
+      derivedFrom: same ? entry.from : undefined,
+    });
+    setHeld(kind, id, row as object);
+  }
+  return out;
+}
+
+/** A save that did not land: compare against nothing, so the next one writes. */
+export function forgetHeld(kind: EntityKind, ids: Iterable<string>): void {
+  const map = heldFor(kind);
+  for (const id of ids) {
+    const entry = map.get(id);
+    if (entry) map.set(id, { row: undefined, rev: entry.rev });
+  }
+}
+/** `forgetHeld` for a save that threw: a derived write is retried as one. */
+export function saveFailed(kind: EntityKind, candidates: ReadonlyArray<Candidate<unknown>>): void {
+  const map = heldFor(kind);
+  for (const { id, derivedFrom } of candidates) {
+    const entry = map.get(id);
+    if (!entry) continue;
+    map.set(id, derivedFrom ? { ...entry, from: derivedFrom } : { row: undefined, rev: entry.rev });
+  }
+}
+/** The server took this tab's write of a row at `rev`. */
+export function setHeldRev(kind: EntityKind, id: string, rev: number): void {
+  const entry = held.get(kind)?.get(id);
+  if (entry) entry.rev = rev;
+}
+/**
+ * A write nobody made by hand changed store rows from `before` to `after`. Call
+ * it before the save that write triggers. A row with an edit of the person's
+ * still to be saved is left as that edit.
+ */
+export function carryDerived<A extends ReadonlyArray<Row>>(
+  kind: EntityKind,
+  before: ReadonlyArray<Row>,
+  after: A
+): A {
+  if (before === after) return after;
+  const prior = new Map(before.map((r) => [rowId(kind, r), r]));
+  const map = heldFor(kind);
+  for (const row of after) {
+    const id = rowId(kind, row);
+    const was = prior.get(id);
+    if (was === row) continue;
+    const entry = map.get(id);
+    if (!was || !entry?.row || !sameRow(kind, entry.row, was)) continue;
+    freeze(row);
+    map.set(id, { row, rev: entry.rev, from: entry.from ?? entry.row });
+  }
+  return after;
 }
 /**
  * Take a snapshot a save was handed: returns the ids held before it that it no
  * longer has. They stay held until `dropHeld`, so a delete that loses a race
- * with the row's own write is made by the next save.
+ * with the row's own write is made by the next save. Their baselines go now:
+ * an Undo arriving before then must write the row back.
  */
 export function removedFromSnapshot(kind: EntityKind, ids: ReadonlySet<string>): Set<string> {
-  const removed = new Set([...heldFor(kind)].filter((id) => !ids.has(id)));
-  addHeld(kind, ids);
+  const map = heldFor(kind);
+  const removed = new Set([...map.keys()].filter((id) => !ids.has(id)));
+  forgetHeld(kind, removed);
   return removed;
 }
+/** The deletes landed. A row saved again meanwhile (an Undo) stays held. */
 export function dropHeld(kind: EntityKind, ids: Iterable<string>): void {
-  const set = heldFor(kind);
-  for (const id of ids) set.delete(id);
+  const map = heldFor(kind);
+  for (const id of ids) if (!map.get(id)?.row) map.delete(id);
 }
 export function clearHeld(): void {
   held.clear();
+  queues.clear();
+}
+
+const queues = new Map<EntityKind, Promise<void>>();
+
+/**
+ * One save of a kind reads and writes IndexedDB at a time, in the order made:
+ * a second save compares against what the first wrote, so a quick Undo is not
+ * read as "unchanged" while the edit it undoes is still landing. Call the
+ * result once the rows are written; the push does not hold the queue.
+ */
+export async function takeSaveTurn(kind: EntityKind): Promise<() => void> {
+  const before = queues.get(kind);
+  let done = () => {};
+  queues.set(kind, new Promise<void>((resolve) => (done = resolve)));
+  await before;
+  return done;
 }
