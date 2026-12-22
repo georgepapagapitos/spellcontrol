@@ -217,23 +217,31 @@ describe('a search field as the keyboard opens', () => {
     if (dialog) wrap.setAttribute('role', 'dialog');
     wrap.innerHTML = '<div class="search-pill"><input></div>';
     const field = wrap.querySelector('input')!;
+    const pill = wrap.querySelector<HTMLElement>('.search-pill')!;
     field.scrollIntoView = vi.fn();
+    pill.scrollIntoView = vi.fn();
     document.body.appendChild(wrap);
     field.focus();
     resize(410);
     await new Promise((r) => setTimeout(r, 50));
     wrap.remove();
     resize(678);
-    return field.scrollIntoView;
+    return { field: field.scrollIntoView, pill: pill.scrollIntoView };
   };
 
   // The page header was taking the room the results needed.
   it('goes to the top of the page, so results show under it', async () => {
-    expect(await scrollFor(false)).toHaveBeenCalledWith({ block: 'start', behavior: 'smooth' });
+    const scrolled = await scrollFor(false);
+    // The pill, whose scroll-margin-top clears a hub's pinned tabs: a margin on
+    // an ancestor does nothing for a scroll of the input.
+    expect(scrolled.pill).toHaveBeenCalledWith({ block: 'start', behavior: 'smooth' });
+    expect(scrolled.field).not.toHaveBeenCalled();
   });
 
   it('only comes into view in a dialog, whose own header stays', async () => {
-    expect(await scrollFor(true)).toHaveBeenCalledWith({ block: 'nearest', behavior: 'smooth' });
+    const scrolled = await scrollFor(true);
+    expect(scrolled.field).toHaveBeenCalledWith({ block: 'nearest', behavior: 'smooth' });
+    expect(scrolled.pill).not.toHaveBeenCalled();
   });
 });
 

@@ -116,9 +116,10 @@ function scrollFocusedIntoView(roomWanted: boolean): void {
       // `nearest`, not `center`: a field already in view (a sticky toolbar's
       // search, a sheet header) stays where it is instead of jumping. A page's
       // search field goes to the top, so its results get the room the header
-      // above it was taking.
-      const pageSearch = roomWanted && el.closest('.search-pill') && !el.closest('[role="dialog"]');
-      el.scrollIntoView({ block: pageSearch ? 'start' : 'nearest', behavior: 'smooth' });
+      // above it was taking. It is the pill that scrolls there, not the input:
+      // its `scroll-margin-top` is what keeps it below a pinned tab strip.
+      const pill = roomWanted && !el.closest('[role="dialog"]') && el.closest('.search-pill');
+      (pill || el).scrollIntoView({ block: pill ? 'start' : 'nearest', behavior: 'smooth' });
     }
   });
 }
