@@ -22,6 +22,11 @@ export function teamOf(seat: number): number {
   return Math.floor(seat / 2);
 }
 
+/** Whether `seat` goes out, and comes back, with `other`: itself, or in 2HG its team. */
+export function fallsWith(format: string, seat: number, other: number | null): boolean {
+  return other !== null && (seat === other || (format === '2hg' && teamOf(seat) === teamOf(other)));
+}
+
 /** Two-Headed Giant needs whole teams: an even seat count of at least four. */
 export function hasWholeTeams(seats: number): boolean {
   return seats >= 4 && seats % 2 === 0;

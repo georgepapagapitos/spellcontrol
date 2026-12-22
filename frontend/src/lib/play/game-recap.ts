@@ -23,7 +23,7 @@
  * from the most recent events — game length via timestamps, the biggest hit
  * within the window, eliminations, designations — stays honest.
  */
-import { summarizeGame, type GameEvent, type GameState } from '@spellcontrol/game-core';
+import { fallsWith, summarizeGame, type GameEvent, type GameState } from '@spellcontrol/game-core';
 
 export interface RecapStat {
   id: string;
@@ -117,11 +117,12 @@ function eliminationOrder(game: GameState): number[] {
   for (const ev of game.events) {
     if (ev.kind === 'reset') {
       order = [];
-    } else if (ev.kind === 'eliminate' && ev.targetSeat != null) {
-      order.push(ev.targetSeat);
-    } else if (ev.kind === 'revive' && ev.targetSeat != null) {
-      const idx = order.lastIndexOf(ev.targetSeat);
-      if (idx !== -1) order.splice(idx, 1);
+    } else if (ev.kind === 'eliminate') {
+      for (const { seat } of game.players) {
+        if (fallsWith(game.format, seat, ev.targetSeat) && !order.includes(seat)) order.push(seat);
+      }
+    } else if (ev.kind === 'revive') {
+      order = order.filter((seat) => !fallsWith(game.format, seat, ev.targetSeat));
     }
   }
   const stillOut = new Set(game.players.filter((p) => p.eliminated).map((p) => p.seat));

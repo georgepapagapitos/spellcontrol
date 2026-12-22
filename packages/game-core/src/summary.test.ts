@@ -375,3 +375,22 @@ describe('reseatSummaryWinner', () => {
     expect(out.seats[0].damageTaken).toBe(before.seats[0].damageTaken);
   });
 });
+
+describe('summarizeGame in Two-Headed Giant', () => {
+  const table = (): GameState => run({ ...lobby(6), format: '2hg' }, [{ type: 'start' }]);
+  const flag = (seat: number, eliminated: boolean): GameAction => ({
+    type: 'eliminate',
+    seat,
+    eliminated,
+  });
+  const places = (state: GameState) => summarizeGame(state, 9000).seats.map((s) => s.placement);
+
+  it('places both seats of a team from its one concede', () => {
+    expect(places(run(table(), [flag(0, true)]))).toEqual([6, 5, null, null, null, null]);
+  });
+
+  it('forgets both seats when the team comes back', () => {
+    const state = run(table(), [flag(0, true), flag(0, false), flag(2, true)]);
+    expect(places(state)).toEqual([null, null, 6, 5, null, null]);
+  });
+});
