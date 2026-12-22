@@ -149,17 +149,17 @@ describe('a short upright screen', () => {
 
   it('wraps the deck sort bar rather than shrink the sort to a letter', () => {
     const bar = '.decks-index-sort-bar > .toolbar-popover';
-    expect(values('styles/deck-builder-decks-index.css', bar, 'flex')).toEqual([
-      { media: '(max-width: 599px)', value: '1 1 6em' },
-    ]);
+    const tall = '(height <= 36rem) and (orientation: portrait)';
+    const found = values('styles/deck-builder-decks-index.css', bar, 'flex');
+    expect(found.find((v) => v.media === tall)?.value).toBe('1 1 6em');
   });
 });
 
-describe('a hub header narrower than a 360px phone', () => {
+describe('a hub header on a zoomed phone', () => {
   it('keeps its two buttons on the title row', () => {
     const actions = '.hub-page > .page-header .page-header-actions';
     expect(values('components/app-shell/HubTabsNav.css', actions, 'flex-wrap')).toEqual([
-      { media: '(max-width: 359px)', value: 'nowrap' },
+      { media: '(max-width: 599px)', value: 'nowrap' },
     ]);
   });
 });

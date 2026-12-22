@@ -84,15 +84,15 @@
 
 /* Phone: sort 127 + view modes 141 + Select 47 + two gaps is 327px against a
    328px row at 360 wide, so any longer sort label wrapped Select onto a third
-   toolbar row of its own (UX pass DK-10). The sort pill is the one control
-   that gives, ellipsizing its value, but only down to its 6em basis: under
-   that the row wraps, or the pill shrinks to a letter (150% page zoom). */
+   toolbar row of its own (UX pass DK-10). The row never wraps on a phone;
+   the sort pill is the one control that gives, ellipsizing its value. */
 @media (max-width: 599px) {
   .decks-index-sort-bar {
+    flex-wrap: nowrap;
     gap: var(--space-1);
   }
   .decks-index-sort-bar > .toolbar-popover {
-    flex: 1 1 6em;
+    flex: 0 1 auto;
     min-width: 0;
   }
   .decks-index-sort-bar > .toolbar-popover > .toolbar-pill {
@@ -102,6 +102,17 @@
   .decks-index-sort-bar > .toolbar-popover > .toolbar-pill > .toolbar-pill-value {
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+}
+
+/* A short upright screen (page zoom) is too narrow for that one row: the sort
+   pill shrank to a letter. Below its 6em basis the row wraps instead. */
+@media (height <= 36rem) and (orientation: portrait) {
+  .decks-index-sort-bar {
+    flex-wrap: wrap;
+  }
+  .decks-index-sort-bar > .toolbar-popover {
+    flex: 1 1 6em;
   }
 }
 
