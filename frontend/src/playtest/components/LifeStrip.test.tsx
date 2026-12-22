@@ -133,17 +133,27 @@ describe('LifeStrip — the popover is one fixed list (EDHPlay shape)', () => {
    *  the glyph pointed down the entire time it was open. */
   it('table variant: the chevron is one toggle — it flips, and it closes', () => {
     render(<LifeStrip {...soloProps()} variant="table" />);
-    const shut = () => screen.getByRole('button', { expanded: false });
+    const shut = () => screen.getByRole('button', { name: 'Counters', expanded: false });
     expect(shut().querySelector('.lucide-chevron-down')).toBeTruthy();
 
     fireEvent.click(shut());
-    const open = screen.getByRole('button', { expanded: true });
+    const open = screen.getByRole('button', { name: 'Close counters', expanded: true });
     expect(open.querySelector('.lucide-chevron-up')).toBeTruthy();
     expect(screen.getByRole('dialog', { name: 'You' })).toBeTruthy();
 
     fireEvent.click(open);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(shut()).toBeTruthy();
+  });
+
+  // On a phone at 200% text the stacked panel hides the chevron (E1172), so
+  // the total is the one control left to say whether the panel is open.
+  it('table variant: the total says whether the panel it opens is open', () => {
+    render(<LifeStrip {...soloProps()} variant="table" />);
+    const total = screen.getByRole('button', { name: /^You: 40 life/ });
+    expect(total.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(total);
+    expect(total.getAttribute('aria-expanded')).toBe('true');
   });
 
   it('table variant: shows the running life change, then stops showing it', () => {

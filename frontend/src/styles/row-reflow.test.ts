@@ -435,3 +435,24 @@ describe('a scrolling tab strip contains its tabs', () => {
     expect(decl(ruleIn(FILE, '', sel), 'position')).toBe('relative');
   });
 });
+
+// E1173: the deck row's menu column was a fixed 24px, sized to the trigger's
+// box at 100% text. The trigger's 24px is a floor around a text-sized glyph,
+// so at 200% text it was 36px and ran 4px past every deck row at 390, 820
+// and 1440. The column is as wide as the trigger; the trigger keeps the 24px
+// floor, so 100% text is unchanged.
+describe('a deck row holds its menu trigger at any text size', () => {
+  const FILE = 'deck-builder-card-list.css';
+  it('sizes the menu column to the trigger, not a fixed width', () => {
+    const col = ruleIn(FILE, '', '.deck-row > .deck-row-menu');
+    expect(decl(col, 'width')).toBe('auto');
+    // The floor holds the column on a row that has no trigger (read-only).
+    expect(decl(col, 'min-width')).toBe('24px');
+  });
+
+  it('the trigger keeps its 24px floor', () => {
+    const trigger = ruleIn(FILE, '', '.deck-row-menu-trigger');
+    expect(decl(trigger, 'min-width')).toBe('24px');
+    expect(decl(trigger, 'min-height')).toBe('24px');
+  });
+});

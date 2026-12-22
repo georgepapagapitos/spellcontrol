@@ -1757,10 +1757,39 @@ is always on top and at least 44px on a touch screen.
 - **A narrow lane keeps the headline and the close.** Under 20em of lane the
   detail line goes, as it does on a phone under 600px. Under 15em the icon
   goes too.
-- **Over the fan, never under it.** Where a short screen at 200% text has no
-  free felt (320x568), the hint stands over the top of the hand until it is
-  dismissed or a card is played. Its close stays reachable.
+- **Over the fan, never under it.** Where a phone has no free felt above the
+  hand (a life panel tall with poison and energy badges at 320x568 and 200%
+  text), the hint stands over the top of the hand until it is dismissed or a
+  card is played. Its close stays reachable.
 - **A seat grid centers them on the screen.** The lane is measured in your
   own quadrant, and the banners there stand over the whole table.
+
+Guard: `styles/overlay-reflow.test.ts` and `playtest/hooks/use-banner-lane.test.ts`.
+
+## Playtest felt: the corner stacks stack where they can't share the row (2026-12-17, E1172)
+
+On a phone the life panel holds the top start and the menu stack the top end.
+Neither ever runs under the other, and every control in them keeps its 44px.
+
+- **The life panel is as wide as its row.** − 40 + is never capped at half the
+  table: at 200% text the row is 194px, and capped it ran out of the panel,
+  its + under the Game menu, from 320 to 390px. Badges wrap inside the row's
+  width rather than widen the panel.
+- **The running change stays in the row where it fits.** Beside the +, as at
+  the desk. Stacked, or where the row with it would reach the menu, it rides
+  the panel's top edge as an opaque pill, inside the panel's end edge and
+  clear of the menu row and the turn ring. Once it floats it floats until it
+  clears, whatever its next number measures: it moves at most once per
+  change. It never decides the stacking, so a tap on − never moves the panel.
+- **Measured, then stacked.** `use-banner-lane.ts` checks whether the panel,
+  a gap and the menu stack's column fit between the two edges. Where they
+  don't (320 to 390px at 200% text), it marks the table
+  `data-corners="stacked"`: the menu stack keeps the top end as one row, the
+  menu tile then the turn count on one line at the life total's size, and the
+  life panel stands under it. That way round, badges grow the life panel
+  down and never push the menu into the hand.
+- **Stacked, the chevron goes.** The life total opens the same panel, and the
+  44px row it frees is the hint's felt above the hand at 320x568.
+- **Phones only.** A tablet and the desk keep the two columns.
 
 Guard: `styles/overlay-reflow.test.ts` and `playtest/hooks/use-banner-lane.test.ts`.
