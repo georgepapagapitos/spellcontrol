@@ -24,7 +24,6 @@
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
 }
 
 /* The shell's landmark: a flex column so its .shared-view child's `flex: 1`
@@ -520,7 +519,6 @@
 .shared-table-scroll {
   overflow-x: auto;
   overflow-y: hidden;
-  -webkit-overflow-scrolling: touch;
 }
 
 .shared-list-table {

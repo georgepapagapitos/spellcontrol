@@ -162,7 +162,6 @@
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
   /* The sheet isn't inside a seat's gesture surface (touch-action: none),
      stated anyway so the body always scrolls by touch. */
   touch-action: pan-y;

@@ -37,7 +37,6 @@
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none; /* Firefox */
-  -webkit-overflow-scrolling: touch;
   scroll-snap-type: x proximity;
   /* A keyboard-focused item scrolls clear of the edge fade (lib/util/strip-focus.ts). */
   scroll-padding-inline: var(--space-6);
@@ -96,7 +95,6 @@
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
   /* A keyboard-focused item scrolls clear of the edge fade (lib/util/strip-focus.ts). */
   scroll-padding-inline: var(--space-6);
 }

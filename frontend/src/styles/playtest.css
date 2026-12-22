@@ -1575,7 +1575,6 @@ button.playtest-card-pt__value--editable {
   flex: 1;
   overflow-y: auto;
   overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
   list-style: none;
   margin: 0;
   padding: var(--space-4);

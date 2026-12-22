@@ -37,6 +37,11 @@ margin-inline: auto`, so from 600 to 1023px a sheet is a bottom sheet the
     landscape phone's centered sheet keeps no notch padding and a full-width
     one keeps all of it. The bottom inset always stays.
     Guard: `styles/sheet-tablet-cap.test.ts`.
+- **No scroller sets `-webkit-overflow-scrolling`.** In iOS Safari 18.3 a
+  scroller that carries it clips its `position: fixed` descendants to its own
+  box, at any `z-index`: on `.app-main` that put the tab bar over the life
+  counter, the playtest board and their menus. Momentum scrolling is already
+  the default. Guard: `styles/overlay-containment.test.ts`.
 - **A two-column dialog scrolls per column, a one-column one scrolls once.**
   The Edit card dialog's printings list scrolled inside a body that also
   scrolled, so a wheel over the list moved whichever one it landed on. Once

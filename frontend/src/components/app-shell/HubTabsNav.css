@@ -44,7 +44,6 @@
   scroll-snap-type: x proximity;
   scroll-padding-inline: var(--page-gutter, var(--space-4));
   scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
   /* Fade both ends so a tab that runs past the edge reads as "there's more
      this way" instead of as a broken, hard-clipped layout — the scrollbar is
      hidden above, so without this the strip gives no scroll affordance at all.
