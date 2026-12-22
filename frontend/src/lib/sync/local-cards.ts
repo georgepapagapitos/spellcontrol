@@ -17,6 +17,7 @@
  */
 
 import * as estore from './entity-store';
+import { addHeld } from './held-rows';
 import * as sync from './';
 import type { EnrichedCard, ListDef } from '@/types/index';
 
@@ -134,6 +135,17 @@ export async function loadCollection(): Promise<StoredCollection | null> {
     estore.getAllLive('import'),
     estore.getAllLive('list'),
   ]);
+  // The store takes these rows, so a later save may delete from among them.
+  for (const [kind, found] of [
+    ['card', cards],
+    ['import', imports],
+    ['list', lists],
+  ] as const) {
+    addHeld(
+      kind,
+      found.map((r) => r.id)
+    );
+  }
   if (cards.length === 0 && imports.length === 0 && lists.length === 0) return null;
   return {
     fileName: '',

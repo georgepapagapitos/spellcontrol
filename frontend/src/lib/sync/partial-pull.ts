@@ -27,9 +27,9 @@ let unstored: string | null = null;
  * `kind:id` of every row a pull has written to IndexedDB that the stores have
  * not been rebuilt from yet. A pull lands each page in IndexedDB first and the
  * stores catch up only when it ends, so in between a store snapshot is NOT the
- * account. persistKind diffs a snapshot against IndexedDB and tombstones the
- * difference; handed a mid-pull snapshot it deleted 2,001 of an 11.5k-card
- * account on the server (playtest batch 9). Cleared by every rehydration.
+ * account. persistKind tombstones only rows the tab held (held-rows.ts), so
+ * these can't be deleted by their absence from one. Cleared by every
+ * rehydration.
  *
  * The value is the row the stores held when the pull first wrote it (undefined
  * for one they didn't have). A snapshot row with that content has not been

@@ -52,6 +52,7 @@ import {
   stillAsPulledOver,
 } from './partial-pull';
 import { buildOutbound, upsertMutation } from './outbound';
+import { clearHeld, dropHeld, removedFromSnapshot, replaceHeld } from './held-rows';
 import { storeRows } from './store-rows';
 
 /**
@@ -667,6 +668,7 @@ function resetDriverState(): void {
   pulledOnce = false;
   reconciledThisSession = false;
   unhydratedIds.clear();
+  clearHeld();
   noteStoresRead(false);
   takeBinderRemapOwed();
   webUnsyncedIds.clear();
@@ -897,10 +899,11 @@ async function persistKind<T>(
   opts?: PersistOptions
 ): Promise<void> {
   const epoch = currentWipeEpoch();
+  // Before the first await, so two quick saves are read in the order made.
+  const removed = removedFromSnapshot(kind, new Set(rows.map(getId)));
   const local = await estore.getAllLive(kind);
   if (isStale(epoch)) return;
   const localById = new Map(local.map((r) => [r.id, r]));
-  const desiredIds = new Set(rows.map(getId));
 
   const groupConfirmedCounts = kind === 'card' ? confirmedGroupCounts(local) : undefined;
 
@@ -947,34 +950,15 @@ async function persistKind<T>(
   if (changedRows.length > 0) await estore.putMany(kind, changedRows);
   if (isStale(epoch)) return;
 
-  const toDelete: string[] = [];
-  let unhydratedKept = 0;
-  for (const id of localById.keys()) {
-    if (desiredIds.has(id)) continue;
-    // Absent from the snapshot because the stores never saw it, not because
-    // the user removed it — see unhydratedIds. Skipping is never lossy: the
-    // row is live on the server and reaches the store at the next rehydrate.
-    const key = `${kind}:${id}`;
-    if (unhydratedIds.has(key) && unhydratedIds.get(key) === undefined) {
-      unhydratedKept++;
-      continue;
-    }
-    toDelete.push(id);
-  }
-  if (unhydratedKept > 0) {
-    logger.warn(
-      `[sync] ${kind} persisted while a pull was landing rows; kept ${unhydratedKept} pulled rows the snapshot had not seen`
-    );
-  }
-  // A removal counts even where the pull had already dropped the row from
-  // IndexedDB and there is nothing to send: its Undo must still go through.
-  for (const [key, row] of unhydratedIds) {
-    const [of, ...id] = key.split(':');
-    if (of === kind && row !== undefined && !desiredIds.has(id.join(':')))
-      unhydratedIds.delete(key);
-  }
+  // A removal is the person's own write even where the pull had already dropped
+  // the row from IndexedDB and there is nothing to send: its Undo must go through.
+  for (const id of removed) unhydratedIds.delete(`${kind}:${id}`);
+  // Only rows this tab held and the snapshot dropped (E1185). IndexedDB also
+  // has rows the stores never saw: another tab's, or a pull's still landing.
+  const toDelete = [...localById.keys()].filter((id) => removed.has(id));
   if (toDelete.length > 0) await estore.deleteMany(kind, toDelete);
   if (isStale(epoch)) return;
+  dropHeld(kind, toDelete);
   for (const id of toDelete) {
     // Removing a copy is always a cardinality change; read its group from the
     // pre-delete local row (estore.deleteMany hard-deletes, so this is our
@@ -2018,6 +2002,13 @@ async function rehydrateStoresFromIdb(
   } finally {
     setApplyingServer(false);
   }
+  for (const kind of estore.SYNCED_KINDS) {
+    replaceHeld(
+      kind,
+      byKind[kind].filter((r) => r.deletedAt == null).map((r) => r.id)
+    );
+  }
+
   // Release allocatedCopyId pointers orphaned by the collection/decks state
   // just applied above (E133) — without this, a stale pointer sits until the
   // next LOCAL collection mutation happens to trigger the same remap via

@@ -50,6 +50,7 @@ import {
 import { pullSync, pushSync, clearCollectionSync } from '@/lib/account/auth-api';
 import * as estore from './entity-store';
 import * as queue from './mutation-queue';
+import { addHeld } from './held-rows';
 import * as cardPrices from '@/lib/collection/card-prices';
 import type { Deck } from '@/store/decks';
 
@@ -67,6 +68,15 @@ const SETTLE = { timeout: 10_000 };
  *  fresh install (cursor 0 means "bootstrap", which skips the drift check). */
 function saveCursorForTest(v: number): void {
   localStorage.setItem('spellcontrol-sync-cursor', String(v));
+}
+
+/** Seed rows the tab's stores hold, as after a rehydrate: a save may delete these. */
+async function putHeld(kind: estore.EntityKind, rows: estore.StoredRow[]): Promise<void> {
+  await estore.putMany(kind, rows);
+  addHeld(
+    kind,
+    rows.map((r) => r.id)
+  );
 }
 
 async function waitForLifecycleSyncToSettle(): Promise<void> {
@@ -941,7 +951,7 @@ describe('persistKind helpers', () => {
   });
 
   it('persistBindersState writes upserts for each row and tombstones the missing ones', async () => {
-    await estore.putMany('binder', [
+    await putHeld('binder', [
       { id: 'b-1', data: { id: 'b-1', name: 'old' }, rev: 1, deletedAt: null },
       { id: 'b-2', data: { id: 'b-2', name: 'old' }, rev: 2, deletedAt: null },
     ]);
@@ -1176,7 +1186,7 @@ describe('card printing-group reject-stale (E129)', () => {
   });
 
   it('tags a delete with its printing group (the row is hard-deleted locally before send time)', async () => {
-    await estore.putMany('card', [
+    await putHeld('card', [
       {
         id: 'c-1',
         data: { copyId: 'c-1', scryfallId: 'S', finish: 'foil' },
@@ -1232,7 +1242,7 @@ describe('card printing-group reject-stale (E129)', () => {
   });
 
   it('keeps a deleted confirmed copy in its group baseline (removing 1 of 2 copies must not read as stale)', async () => {
-    await estore.putMany('card', [
+    await putHeld('card', [
       {
         id: 'c-1',
         data: { copyId: 'c-1', scryfallId: 'S', finish: 'nonfoil' },
@@ -1275,7 +1285,7 @@ describe('card printing-group reject-stale (E129)', () => {
   });
 
   it('leaves an unconfirmed (never-pushed) deleted copy out of the baseline', async () => {
-    await estore.putMany('card', [
+    await putHeld('card', [
       {
         id: 'c-1',
         data: { copyId: 'c-1', scryfallId: 'S', finish: 'nonfoil' },
@@ -1426,7 +1436,7 @@ describe('card printing-group reject-stale (E129)', () => {
         deletedAt: null,
       };
     });
-    await estore.putMany('card', rows);
+    await putHeld('card', rows);
     await persistCardsState([] as Array<{ copyId: string; importId?: string }>);
     mockPush.mockResolvedValue({ applied: [], cursor: 9 });
     await startSync('user-1');
@@ -1835,7 +1845,7 @@ describe('web write-through (no durable outbox)', () => {
   });
 
   it('a failed delete is still reverted (a hard-deleted row has nothing to re-send)', async () => {
-    await estore.putMany('binder', [
+    await putHeld('binder', [
       { id: 'b-2', data: { id: 'b-2', name: 'keep me' }, rev: 2, deletedAt: null },
     ]);
     mockPush.mockRejectedValueOnce(new Error('offline'));
@@ -1848,7 +1858,7 @@ describe('web write-through (no durable outbox)', () => {
   });
 
   it('persistKind sends the whole delta (upsert + tombstone) in one POST', async () => {
-    await estore.putMany('binder', [
+    await putHeld('binder', [
       { id: 'b-2', data: { id: 'b-2', name: 'old' }, rev: 2, deletedAt: null },
     ]);
     mockPush.mockResolvedValueOnce({
