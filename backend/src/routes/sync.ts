@@ -19,7 +19,7 @@ const syncLimiter = testAwareLimiter({ windowMs: 60_000, max: 600 });
 /**
  * Delta sync.
  *
- *   GET  /api/sync?since=<rev>&limit=<n>
+ *   GET  /api/sync?since=<rev>&limit=<n>&capped=1
  *     → { rows, cursor, hasMore }
  *
  *   POST /api/sync
@@ -64,6 +64,21 @@ const syncLimiter = testAwareLimiter({ windowMs: 60_000, max: 600 });
 
 const DEFAULT_PAGE_LIMIT = 2000;
 const MAX_PAGE_LIMIT = 5000;
+/**
+ * A page also stops once its rows' data passes this many STORED bytes: a deck
+ * row is hundreds of KB, so 2,000 rows alone put a whole account (100 MB and
+ * more) in one response. Measured with `pg_column_size`, which reads a row's
+ * size without detoasting it. That is the compressed size, a little under half
+ * of the JSON for decks (0.46 on local accounts), so 4 MiB stored is about
+ * 9 MB of page. Card rows are small and barely compressed, so a card page
+ * still ends at the row limit. Only for a request that asks (`capped=1`): a
+ * tab on older code gets the pages it always got. Env-overridable so the test
+ * can hit it.
+ */
+export function pullPageCapBytes(): number {
+  const raw = Number(process.env.SYNC_PAGE_CAP_BYTES);
+  return Number.isFinite(raw) && raw > 0 ? raw : 4 * 1024 * 1024;
+}
 /** A pull smaller than this goes out as-is: most delta pulls fit in one packet. */
 const MIN_COMPRESS_BYTES = 1024;
 /** Cap on (upserts + deletions) in a single POST. Protects the tx + JSON body. */
@@ -230,9 +245,10 @@ function parseLimit(raw: unknown): number {
 }
 
 /**
- * Paged delta pull. UNION ALL across the five entity tables filtered by
+ * Paged delta pull. UNION ALL across the entity tables filtered by
  * `rev > since`, ordered by `rev ASC` so the client can apply in order and
- * advance its cursor monotonically.
+ * advance its cursor monotonically. A page ends at `limit` rows or, with
+ * `capped=1`, at the byte cap, whichever comes first.
  */
 syncRouter.get('/', syncLimiter, requireOwner, async (req: Request, res: Response) => {
   const userId = req.user!.id;
@@ -247,7 +263,14 @@ syncRouter.get('/', syncLimiter, requireOwner, async (req: Request, res: Respons
   // `$3 = includeTombstones`.
   const includeTombstones = since > 0 || req.query.fresh !== '1';
 
-  // Fetch limit+1 to detect hasMore without a second COUNT query.
+  // No cap without the flag: no row's `bytes_before` reaches this.
+  const capBytes = req.query.capped === '1' ? pullPageCapBytes() : Number.MAX_SAFE_INTEGER;
+
+  // Fetch limit+1 to detect hasMore without a second COUNT query. A row past
+  // the byte cap comes back as `over`, without its data: it marks where the
+  // page ends. `bytes_before` sums only the rows with a LOWER rev (GROUPS), so
+  // the first row is never over, whatever its size, and rows that share a rev
+  // are never split, which `rev > cursor` on the next page would skip.
   const { rows } = await getPool().query<{
     kind: Kind;
     id: string;
@@ -255,8 +278,16 @@ syncRouter.get('/', syncLimiter, requireOwner, async (req: Request, res: Respons
     rev: string;
     deleted_at: string | null;
     import_id: string | null;
+    over: boolean;
   }>(
     `
+    SELECT kind, id, rev, deleted_at, import_id, bytes_before >= $5 AS over,
+           CASE WHEN bytes_before < $5 THEN data END AS data
+      FROM (
+    SELECT page.*, COALESCE(SUM(pg_column_size(data)) OVER (
+             ORDER BY rev GROUPS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+           ), 0) AS bytes_before
+      FROM (
     SELECT 'import'::text AS kind, id, data, rev, deleted_at, NULL::text AS import_id
       FROM user_imports WHERE user_id = $1 AND rev > $2 AND ($3 OR deleted_at IS NULL)
     UNION ALL
@@ -279,12 +310,16 @@ syncRouter.get('/', syncLimiter, requireOwner, async (req: Request, res: Respons
       FROM user_cubes WHERE user_id = $1 AND rev > $2 AND ($3 OR deleted_at IS NULL)
     ORDER BY rev ASC
     LIMIT $4
+      ) page
+      ) sized
+     ORDER BY rev ASC
     `,
-    [userId, since, includeTombstones, limit + 1]
+    [userId, since, includeTombstones, limit + 1, capBytes]
   );
 
-  const hasMore = rows.length > limit;
-  const page = hasMore ? rows.slice(0, limit) : rows;
+  const cut = rows.findIndex((r) => r.over);
+  const page = rows.slice(0, cut === -1 ? limit : Math.min(cut, limit));
+  const hasMore = page.length < rows.length;
 
   // On the LAST page only, report how many live rows the account actually holds
   // per kind, so the client can check its local store against the truth instead
