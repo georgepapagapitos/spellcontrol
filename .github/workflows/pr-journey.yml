@@ -128,6 +128,9 @@ jobs:
           PGPASSWORD: spellcontrol
         run: |
           if [ -f edhrec-cache/edhrec.sql ]; then
+            # The runner's pg_dump can be a newer major than the server, and
+            # its SET transaction_timeout is unknown to PostgreSQL 16.
+            sed -i '/^SET transaction_timeout = /d' edhrec-cache/edhrec.sql
             psql -h localhost -U spellcontrol -d spellcontrol -q -v ON_ERROR_STOP=1 --single-transaction -f edhrec-cache/edhrec.sql \
               || echo '::warning::the saved EDHREC pages did not load; fetching live'
           else
