@@ -126,6 +126,27 @@ body:has(.playtest-page, .horde-table-page) {
   --pt-ring-attack: #e5484d;
 }
 
+/* On touch the board is all press-and-hold targets, so a hold must never
+   select its words or raise Safari's callout (the native menu is already
+   suppressed, lib/play/suppress-context-menu). A mouse can still select. */
+@media (pointer: coarse) {
+  .playtest-board {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /* Back on for what is typed into, and for the log and chat, which someone
+     may want to copy. */
+  .playtest-board .playtest-log-dock__body,
+  .playtest-board .playtest-log-body,
+  .playtest-board :is(input, textarea, [contenteditable]) {
+    -webkit-touch-callout: default;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}
+
 .playtest-board {
   display: flex;
   flex-direction: column;
@@ -3898,6 +3919,8 @@ button.playtest-card-pt__value--editable {
 /* A card with a mana value but no cost string (a token copy, a placeholder)
    has no glyphs to show, so the number gets a coin of its own. */
 .playtest-hand__mv--plain {
+  /* The ground is dark in every theme, so the digit is too light to inherit. */
+  color: var(--art-scrim-text);
   min-width: 20px;
   padding: var(--space-1) var(--space-1);
   border-radius: 999px;

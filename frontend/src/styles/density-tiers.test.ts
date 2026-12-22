@@ -57,7 +57,8 @@ describe('density tiers (T135)', () => {
 
   it('the page gutter and the desktop header read the tier gutter', () => {
     const base = read('base-layout.css');
-    expect(decls(base, '.app-main')).toMatch(/--page-gutter:\s*var\(--gutter\)/);
+    // At least the tier's gutter: a phone's safe area can widen it.
+    expect(decls(base, '.app-main')).toMatch(/--page-gutter:\s*max\(var\(--gutter\),/);
     expect(decls(base, '.site-header')).toMatch(/max\(var\(--gutter\)/);
   });
 

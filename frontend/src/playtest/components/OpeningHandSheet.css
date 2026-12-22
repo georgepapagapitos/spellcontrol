@@ -51,6 +51,22 @@
   }
 }
 
+/* A deck name can be one unbroken word, and it is both the title and the way
+   back. One line each, ellipsed: the takeover stands the way back in the
+   corner above the title, so a title that wraps runs up into it. */
+.playtest-opening-back,
+.playtest-opening-titleRow {
+  max-width: 100%;
+}
+
+.playtest-opening-back__label,
+.playtest-opening-titleRow .card-picker-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .playtest-opening-titleRow {
   display: flex;
   align-items: center;
@@ -244,6 +260,10 @@
 }
 
 .playtest-opening-card {
+  /* Held, a card opens large: no Safari "save image" callout over it. */
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
   position: relative;
   display: block;
   box-sizing: border-box;
@@ -416,6 +436,9 @@
 
 .is-takeover .card-picker-header {
   gap: var(--space-2);
+  /* The column centers its children at their content width, which a one-line
+     title would push past the screen. */
+  max-width: 100%;
 }
 
 .is-takeover .playtest-opening-titleRow {
@@ -440,6 +463,7 @@
   position: absolute;
   top: var(--space-4);
   left: var(--space-4);
+  max-width: calc(100% - 2 * var(--space-4));
   margin-right: 0;
   background: none;
   border-color: transparent;

@@ -168,6 +168,15 @@
   }
 }
 
+/* On touch the header is taller: a 44px handle, context line and action row.
+   At 188px the resting sheet cut Share, Edit and the menu button in half. In
+   rem and px, so it grows with the text as the header does. */
+@media (pointer: coarse) {
+  .card-preview-sheet {
+    --pv-peek-min: calc(6rem + 116px + var(--safe-bottom));
+  }
+}
+
 .card-preview-sheet:not(.is-dragging) {
   transition: transform 0.22s var(--ease-out-soft);
 }

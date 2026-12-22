@@ -150,8 +150,10 @@ p {
   /* Page horizontal gutter is exposed as a custom property so sticky
      bars / bleed elements (.collection-toolbar-row, the index search
      rows) can mirror it via negative margins and stay flush with the
-     content edge at every breakpoint. */
-  --page-gutter: var(--gutter);
+     content edge at every breakpoint. A phone on its side has a Dynamic
+     Island or notch in one side gutter, and which side depends on the way it
+     was turned, so both take the larger inset (STYLE_GUIDE § Responsive). */
+  --page-gutter: max(var(--gutter), var(--safe-left), var(--safe-right));
   padding: 0 var(--page-gutter) var(--space-6);
   /* When a focused field is scrolled into view, keep it clear of the soft
      keyboard (and leave a 1rem cushion). No-op when no keyboard is shown. */

@@ -43,6 +43,25 @@
   box-shadow: var(--shadow-tooltip);
 }
 
+/* A long-press opens these under the finger that is still down, and iOS then
+   selected a row's words and raised its Copy bar. Menu rows are commands,
+   never text to copy (STYLE_GUIDE § Overlays, long-press). */
+.ctx-menu,
+.ctx-menu-sheet {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* A menu's own fields (set power and toughness, a sticker) keep selection and
+   the Paste callout: said outright, not left to the browser's defaults. */
+.ctx-menu :is(input, textarea, [contenteditable]),
+.ctx-menu-sheet :is(input, textarea, [contenteditable]) {
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 .ctx-menu-items {
   display: flex;
   flex-direction: column;
