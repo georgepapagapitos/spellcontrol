@@ -73,10 +73,7 @@ function saveCursorForTest(v: number): void {
 /** Seed rows the tab's stores hold, as after a rehydrate: a save may delete these. */
 async function putHeld(kind: estore.EntityKind, rows: estore.StoredRow[]): Promise<void> {
   await estore.putMany(kind, rows);
-  addHeld(
-    kind,
-    rows.map((r) => r.id)
-  );
+  addHeld(kind, rows);
 }
 
 async function waitForLifecycleSyncToSettle(): Promise<void> {

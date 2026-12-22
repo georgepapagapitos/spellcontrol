@@ -1,4 +1,5 @@
 import { logger } from '@/lib/util/logger';
+import { carryDerived } from '@/lib/sync/held-rows';
 import { isApplyingServer } from '@/lib/sync/applying-server';
 import { isPullPartial, oweBinderRemap } from '@/lib/sync/partial-pull';
 import { isForeignSession } from '@/lib/sync/device-session';
@@ -449,7 +450,9 @@ function remapBinderRefs(prevCards: EnrichedCard[], newCards: EnrichedCard[]): v
   if (binders.length === 0) return;
   if (isPullPartial()) return oweBinderRemap();
   const result = reconcileBinderRefs(binders, newCards, prevCards);
-  if (result.changed) useCollectionStore.setState({ binders: result.binders });
+  if (!result.changed) return;
+  carryDerived('binder', binders, result.binders);
+  useCollectionStore.setState({ binders: result.binders });
 }
 
 /**

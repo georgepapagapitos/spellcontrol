@@ -1,6 +1,7 @@
 import { logger } from '@/lib/util/logger';
 import { create } from 'zustand';
 import { isApplyingServer } from '@/lib/sync/applying-server';
+import { carryDerived } from '@/lib/sync/held-rows';
 import { carryUnhydrated, isPullPartial } from '@/lib/sync/partial-pull';
 import { track } from '@/lib/util/analytics';
 import { isApplyingAnalysis } from '@/lib/sync/applying-analysis';
@@ -1574,7 +1575,9 @@ export const useDecksStore = create<DecksState>()(
           // first-claim-wins via `allocated`, but funnel the result through
           // the shared dedupe so the no-double-claim invariant holds by
           // construction (and stays green if the pass logic ever regresses).
-          return { decks: dedupeDeckAllocations(remappedDecks).decks };
+          return {
+            decks: carryDerived('deck', s.decks, dedupeDeckAllocations(remappedDecks).decks),
+          };
         }),
     }),
     {
@@ -1584,15 +1587,8 @@ export const useDecksStore = create<DecksState>()(
       onRehydrateStorage: () => (state) => {
         if (state) {
           state.hydrated = true;
-          // NOTE (E133): a self-heal used to run here too, but this hook is
-          // dead weight — `partialize: () => ({})` below means nothing ever
-          // writes to this legacy zustand-persist IDB anymore, and
-          // `deleteLegacyDatabasesOnce()` (lib/sync/index.ts, called before every
-          // boot's rehydrate) deletes the underlying `spellcontrol-decks` DB,
-          // so `state.decks` here is always whatever the empty persisted blob
-          // resolves to. Healing now happens once, centrally, in the
-          // subscriber below — which also covers this path the moment
-          // sync.ts's rehydrateStoresFromIdb sets real decks onto the store.
+          // No self-heal here (E133): nothing writes this legacy store, so the
+          // heal lives in the subscriber below, on the decks sync.ts loads.
         }
       },
       // Synced data lives in entity-store now and is rehydrated by `lib/sync/index.ts`.
@@ -1637,8 +1633,9 @@ export function withAllocationHealDeferred(fn: () => void): void {
     healDeferred--;
   }
   if (healDeferred > 0 || isPullPartial()) return;
-  const { decks, changed } = dedupeDeckAllocations(useDecksStore.getState().decks);
-  if (changed) useDecksStore.setState({ decks });
+  const before = useDecksStore.getState().decks;
+  const { decks, changed } = dedupeDeckAllocations(before);
+  if (changed) useDecksStore.setState({ decks: carryDerived('deck', before, decks) });
 }
 
 /**
@@ -1677,11 +1674,13 @@ useDecksStore.subscribe((state, prev) => {
   if (changed) {
     if (isApplyingServer()) {
       queueMicrotask(() => {
-        const resolved = dedupeDeckAllocations(useDecksStore.getState().decks);
-        if (resolved.changed) useDecksStore.setState({ decks: resolved.decks });
+        const now = useDecksStore.getState().decks;
+        const resolved = dedupeDeckAllocations(now);
+        if (resolved.changed)
+          useDecksStore.setState({ decks: carryDerived('deck', now, resolved.decks) });
       });
     } else {
-      useDecksStore.setState({ decks: healed });
+      useDecksStore.setState({ decks: carryDerived('deck', state.decks, healed) });
     }
     return;
   }
@@ -1691,7 +1690,8 @@ useDecksStore.subscribe((state, prev) => {
   if (isApplyingServer()) return;
   // Analysis writes (bracket/grade/gap) are derived/cached data — skip sync so
   // merely opening a deck doesn't enqueue a full persistDecksState for all decks.
-  if (isApplyingAnalysis()) return carryUnhydrated('deck', prev.decks, state.decks);
+  if (isApplyingAnalysis())
+    return carryUnhydrated('deck', prev.decks, carryDerived('deck', prev.decks, state.decks));
   void import('@/lib/sync')
     .then((sync) => sync.persistDecksState(state.decks))
     // See store/cube.ts — a swallowed persist rejection is invisible data loss.

@@ -52,7 +52,20 @@ import {
   stillAsPulledOver,
 } from './partial-pull';
 import { buildOutbound, upsertMutation } from './outbound';
-import { clearHeld, dropHeld, removedFromSnapshot, replaceHeld } from './held-rows';
+import {
+  carryDerived,
+  changedSinceHeld,
+  type Candidate,
+  clearHeld,
+  dropHeld,
+  takeSaveTurn,
+  forgetHeld,
+  removedFromSnapshot,
+  replaceHeld,
+  sameStoredRow,
+  setHeldRev,
+} from './held-rows';
+import { listenToTabs, stopListeningToTabs, tellTabs, type TabMessage } from './tab-messages';
 import { storeRows } from './store-rows';
 
 /**
@@ -111,8 +124,6 @@ function shouldQueueLocally(): boolean {
  */
 
 const CURSOR_KEY = 'spellcontrol-sync-cursor';
-const BROADCAST_CHANNEL_NAME = 'spellcontrol-sync-v2';
-const BROADCAST_STORAGE_KEY = 'spellcontrol-sync-v2-broadcast';
 
 const PUSH_DEBOUNCE_MS = 500;
 /** Ops per /api/sync request when the native durable queue drains. */
@@ -132,7 +143,6 @@ let pushPending = false;
 let pushTimer: ReturnType<typeof setTimeout> | null = null;
 let lastFocusPullAt = 0;
 let listenersAttached = false;
-let broadcastChannel: BroadcastChannel | null = null;
 /**
  * Suspend-rehydration depth. While > 0, applyServerRows skips the expensive
  * in-memory store rehydration so a caller doing many sync writes in a row
@@ -160,11 +170,6 @@ let syncedState: SyncState = 'idle';
 let lastSyncedAt: number | null = null;
 type SyncedListener = () => void;
 const syncedListeners = new Set<SyncedListener>();
-
-const sourceId =
-  typeof crypto !== 'undefined' && 'randomUUID' in crypto
-    ? crypto.randomUUID()
-    : `tab-${Math.random().toString(36).slice(2)}-${Date.now()}`;
 
 // ── Public observability API (preserved from the prior driver) ─────────────
 
@@ -693,6 +698,8 @@ function resetDriverState(): void {
 export async function clearCollectionRemote(): Promise<boolean> {
   if (!currentOwnerId || !(await estore.confirmDeviceSession())) return false;
   await clearCollectionSync();
+  // Nothing of these is held any more: an Undo's rows are new ones.
+  for (const kind of ['card', 'import', 'list'] as const) replaceHeld(kind, []);
   // Queued card/import/list ops are now obsolete and would resurrect rows on
   // the next drain; the local rows are gone server-side, so drop both.
   await queue.dropKinds(['card', 'import', 'list']);
@@ -854,6 +861,7 @@ export async function recordDelete(kind: EntityKind, id: string): Promise<void> 
   const prior = await estore.getById(kind, id);
   if (isStale(epoch)) return;
   await estore.deleteMany(kind, [id]);
+  forgetHeld(kind, [id]);
   const mut: queue.Mutation = { op: 'delete', kind, id };
   if (isStale(epoch)) return;
   if (shouldQueueLocally()) {
@@ -884,8 +892,7 @@ export interface PersistOptions {
  * legacy `saveCollection(buildStored(state))` whole-blob pattern: store
  * mutators still call one of these helpers after every mutation, but per-
  * row sync semantics are computed here instead of after a full PUT.
- *
- * Only persists rows that actually changed since the last synced copy: a row
+ * Only rows this tab changed are looked at (held-rows.ts). Of those, a row
  * already carrying a server rev (>0) whose data is byte-identical to IDB is
  * skipped. Re-pushing those unchanged rows was the "constantly syncing" smell
  * (E38) — one card edit re-enqueued the entire collection — and it also reset
@@ -896,11 +903,40 @@ async function persistKind<T>(
   rows: T[],
   getId: (row: T) => string,
   getImportId?: (row: T) => string,
-  opts?: PersistOptions
+  opts?: PersistOptions,
+  /** The synced form of a row, where the store's carries more. */
+  toRow: (row: T) => T = (row) => row
 ): Promise<void> {
   const epoch = currentWipeEpoch();
-  // Before the first await, so two quick saves are read in the order made.
+  // Both before the first await, so two quick saves are read in the order made.
   const removed = removedFromSnapshot(kind, new Set(rows.map(getId)));
+  const candidates = changedSinceHeld(kind, rows, getId);
+  const done = await takeSaveTurn(kind);
+  try {
+    await writeChanges(kind, candidates, removed, epoch, done, getImportId, opts, toRow);
+  } catch (err) {
+    // Nothing is known to have been saved: the next save must write these.
+    forgetHeld(
+      kind,
+      candidates.map((c) => c.id)
+    );
+    throw err;
+  } finally {
+    done();
+  }
+}
+
+async function writeChanges<T>(
+  kind: EntityKind,
+  candidates: Candidate<T>[],
+  removed: Set<string>,
+  epoch: number,
+  /** Lets the next save of this kind read IndexedDB. */
+  done: () => void,
+  getImportId: ((row: T) => string) | undefined,
+  opts: PersistOptions | undefined,
+  toRow: (row: T) => T
+): Promise<void> {
   const local = await estore.getAllLive(kind);
   if (isStale(epoch)) return;
   const localById = new Map(local.map((r) => [r.id, r]));
@@ -914,21 +950,32 @@ async function persistKind<T>(
   // pending mutation that was dropped pre-ack still gets retried.
   const changedRows: estore.StoredRow[] = [];
   const muts: queue.Mutation[] = [];
-  for (const r of rows) {
-    const id = getId(r);
+  for (const candidate of candidates) {
+    const { id, base, derivedFrom } = candidate;
+    const r = toRow(candidate.row);
     // Untouched since before a pull rewrote or deleted it: see unhydratedIds.
     const key = `${kind}:${id}`;
     if (stillAsPulledOver(key, r)) continue;
     // The person's own write from here on: an Undo must be able to put it back.
     unhydratedIds.delete(key);
     const existing = localById.get(id);
+    const live = existing != null && existing.deletedAt == null ? existing : undefined;
+    // A derived change to a row another tab has since written or deleted is
+    // derived from old data: drop it.
+    if (derivedFrom && !(live && sameStoredRow(kind, live.data as object, derivedFrom))) continue;
     const unchanged =
-      existing != null &&
-      existing.rev > 0 &&
-      existing.deletedAt == null &&
-      JSON.stringify(existing.data) === JSON.stringify(r);
+      live != null && live.rev > 0 && JSON.stringify(live.data) === JSON.stringify(r);
     if (unchanged) continue;
-    const syncedRev = baseRevFor(existing);
+    // A deck someone else wrote since this tab read it: claim the rev the edit
+    // was made on, so the server reports a conflict instead of taking it.
+    const clash =
+      kind === 'deck' &&
+      candidate.rev !== undefined &&
+      base !== undefined &&
+      live !== undefined &&
+      baseRevFor(live) > candidate.rev &&
+      !sameStoredRow(kind, live.data as object, base);
+    const syncedRev = clash ? candidate.rev! : baseRevFor(existing);
     changedRows.push({
       id,
       data: r,
@@ -987,6 +1034,7 @@ async function persistKind<T>(
       const priors = new Map<string, estore.StoredRow | undefined>();
       for (const m of muts) priors.set(`${m.kind}:${m.id}`, localById.get(m.id));
       const pushed = webPush(muts, priors, epoch);
+      done();
       if (!opts?.detachPush) await pushed;
     }
   }
@@ -1001,10 +1049,11 @@ export const persistCardsState = (
   seedCardPrices(cards as EnrichedCardish[]);
   return persistKind(
     'card',
-    (cards as EnrichedCardish[]).map(stripCardPrice),
+    cards as EnrichedCardish[],
     (c) => c.copyId,
     (c) => c.importId ?? '',
-    opts
+    opts,
+    stripCardPrice
   );
 };
 
@@ -1285,6 +1334,7 @@ async function applyPushResult(result: SyncPushResult, epoch: number): Promise<n
   const byKind: Record<string, estore.StoredRow[]> = {};
   for (const a of result.applied) {
     if (a.deletedAt != null) continue;
+    setHeldRev(a.kind, a.id, a.rev);
     const existing = await estore.getById(a.kind, a.id);
     if (existing) {
       (byKind[a.kind] ??= []).push({ ...existing, rev: a.rev, syncedRev: a.rev });
@@ -1769,12 +1819,7 @@ function attachLifecycleListeners(): void {
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', onVisibilityChange);
   }
-  if (typeof BroadcastChannel !== 'undefined') {
-    broadcastChannel = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
-    broadcastChannel.addEventListener('message', onBroadcast);
-  } else {
-    window.addEventListener('storage', onStorageBroadcast);
-  }
+  listenToTabs(onTabMessage);
 }
 
 function detachLifecycleListeners(): void {
@@ -1788,13 +1833,7 @@ function detachLifecycleListeners(): void {
   if (typeof document !== 'undefined') {
     document.removeEventListener('visibilitychange', onVisibilityChange);
   }
-  if (broadcastChannel) {
-    broadcastChannel.removeEventListener('message', onBroadcast);
-    broadcastChannel.close();
-    broadcastChannel = null;
-  } else {
-    window.removeEventListener('storage', onStorageBroadcast);
-  }
+  stopListeningToTabs();
 }
 
 function onOnline(): void {
@@ -1829,59 +1868,14 @@ function onVisibilityChange(): void {
   if (document.visibilityState === 'visible') onFocus();
 }
 
-interface SyncBroadcast {
-  type: 'sync-applied';
-  userId: string;
-  cursor: number;
-  sourceId: string;
-}
-
 function broadcastCursor(hint: number = cursor): void {
-  if (!currentOwnerId) return;
-  const msg: SyncBroadcast = {
-    type: 'sync-applied',
-    userId: currentOwnerId,
-    cursor: hint,
-    sourceId,
-  };
-  if (broadcastChannel) {
-    try {
-      broadcastChannel.postMessage(msg);
-    } catch {
-      /* ignore */
-    }
-  } else if (typeof localStorage !== 'undefined') {
-    try {
-      localStorage.setItem(BROADCAST_STORAGE_KEY, `${Date.now()}:${JSON.stringify(msg)}`);
-    } catch {
-      /* ignore */
-    }
-  }
+  if (currentOwnerId) tellTabs({ type: 'sync-applied', userId: currentOwnerId, cursor: hint });
 }
 
-function onBroadcast(ev: MessageEvent): void {
-  const msg = ev.data as SyncBroadcast | undefined;
-  if (!msg || msg.type !== 'sync-applied') return;
-  if (msg.sourceId === sourceId) return;
-  if (msg.userId !== currentOwnerId) return;
+function onTabMessage(msg: TabMessage): void {
+  if (msg.type !== 'sync-applied' || msg.userId !== currentOwnerId) return;
   if (msg.cursor <= cursor) return;
   void pull();
-}
-
-function onStorageBroadcast(ev: StorageEvent): void {
-  if (ev.key !== BROADCAST_STORAGE_KEY || !ev.newValue) return;
-  const idx = ev.newValue.indexOf(':');
-  if (idx < 0) return;
-  try {
-    const msg = JSON.parse(ev.newValue.slice(idx + 1)) as SyncBroadcast;
-    if (msg.type !== 'sync-applied') return;
-    if (msg.sourceId === sourceId) return;
-    if (msg.userId !== currentOwnerId) return;
-    if (msg.cursor <= cursor) return;
-    void pull();
-  } catch {
-    /* ignore */
-  }
 }
 
 // ── Store hydration (loads IDB rows into Zustand state) ────────────────────
@@ -2002,10 +1996,22 @@ async function rehydrateStoresFromIdb(
   } finally {
     setApplyingServer(false);
   }
+  const inStores = {
+    // the stores' own objects: untouched rows compare by reference
+    card: cardData,
+    import: importData,
+    list: listData,
+    binder: binderData,
+    deck: deckData,
+    cube: cubeData,
+  } as Record<estore.SyncedKind, object[]>;
+  const deckRevs = new Map(decks.map((r) => [r.id, baseRevFor(r)]));
   for (const kind of estore.SYNCED_KINDS) {
+    const rows = byKind[kind].filter((r) => r.data && typeof r.data === 'object'); // as liveData
     replaceHeld(
       kind,
-      byKind[kind].filter((r) => r.deletedAt == null).map((r) => r.id)
+      rows.map((r, i) => [r.id, inStores[kind][i]] as const),
+      kind === 'deck' ? deckRevs : undefined
     );
   }
 
@@ -2024,7 +2030,10 @@ async function rehydrateStoresFromIdb(
   if (!isPullPartial() && takeBinderRemapOwed()) {
     const { binders } = useCollectionStore.getState();
     const result = reconcileBinderRefs(binders, cardData as unknown as EnrichedCard[], []);
-    if (result.changed) useCollectionStore.setState({ binders: result.binders });
+    if (result.changed) {
+      carryDerived('binder', binders, result.binders);
+      useCollectionStore.setState({ binders: result.binders });
+    }
   }
   if (deckData.length > 0 || cubeData.length > 0) {
     // Same structural cast as the setState calls above: cardData's static

@@ -1,5 +1,6 @@
 import { setApplyingServer } from './applying-server';
 import * as estore from './entity-store';
+import { carryDerived } from './held-rows';
 import { carryUnhydrated } from './partial-pull';
 import { currentWipeEpoch, isStale } from './wipe-epoch';
 import { fetchOracleIds } from '@/lib/api/combos';
@@ -87,6 +88,7 @@ export async function backfillOracleIds(): Promise<void> {
             : c
         );
         carryUnhydrated('card', before, updated);
+        carryDerived('card', before, updated);
         useCollectionStore.setState({ cards: updated } as unknown as Parameters<
           typeof useCollectionStore.setState
         >[0]);
