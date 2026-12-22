@@ -2,6 +2,8 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
+// @ts-expect-error: plain .mjs with no types, outside the frontend tree
+import { readDeckCardCount } from '../../../../scripts/journey-reads.mjs';
 import type { Deck } from '@/store/decks';
 import { DeckEditorHero } from './DeckEditorHero';
 
@@ -59,6 +61,13 @@ function renderHero(proxied: number) {
 }
 
 describe('DeckEditorHero: value without proxies', () => {
+  // The nightly journey reads the count off this line. It read the old
+  // `.deck-hero-totals` for five nights after the class was gone.
+  it('shows the count where the nightly journey reads it', () => {
+    renderHero(0);
+    expect(readDeckCardCount()).toBe(100);
+  });
+
   it('says what the proxies would add beside the value', () => {
     const { container } = renderHero(240);
     const text = container.querySelector('.binder-hero-meta')!.textContent!;

@@ -51,3 +51,13 @@ describe('inline controls meet the coarse touch floor', () => {
     });
   }
 });
+
+// A link button that is NOT in a line of text: the ghost alone overlaps the
+// next row's own ghost there, so it takes the height for real.
+describe('a standalone link button takes a real row', () => {
+  it('the bracket notice "Got it" is 44px tall under a coarse pointer', () => {
+    expect(read('components/deck/BracketBreakdown.css')).toMatch(
+      /@media \(pointer: coarse\)\s*\{[^@]*\.bracket-update-notice-actions \.btn-link\s*\{[^}]*min-height:\s*44px/
+    );
+  });
+});

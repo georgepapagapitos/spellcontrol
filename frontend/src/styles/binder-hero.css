@@ -81,16 +81,6 @@
   flex-wrap: nowrap;
 }
 
-/* On the large-text phone (the `page` container, base-layout.css) the title
-   and its actions can't share a row: one row crushed the title to a letter
-   per line. */
-@container page (max-width: 17em) {
-  .hub-page > .page-header {
-    height: auto;
-    flex-wrap: wrap;
-  }
-}
-
 /* The tab's one-liner, under the strip. It wears .binder-hero-meta (the old
    meta line's type) and adds the strip's own clearance below it, so content
    starts the same distance under the strip with or without one. --host-gap

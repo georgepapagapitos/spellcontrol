@@ -68,15 +68,37 @@ describe('large text in the shell', () => {
     expect(nav).not.toMatch(/@media \(max-width: 420px\)/);
   });
 
-  it("a hub's header row gives up its fixed height and wraps under large text", () => {
-    const hero = read('styles/binder-hero.css');
-    const at = hero.indexOf('@container page (max-width: 17em)');
+  it("a hub's header takes two rows under large text, on every tab alike", () => {
+    // `height: auto` wrapped only the tabs that have actions, so the strip sat
+    // 56px lower on those (nightly journey, phone at 24px).
+    const nav = read('components/app-shell/HubTabsNav.css');
+    const at = nav.indexOf('@container page (max-width: 17em)');
     expect(at).toBeGreaterThan(-1);
-    const block = hero.slice(at, hero.indexOf('}', at));
-    expect(block).toContain('.hub-page > .page-header');
-    expect(block).toMatch(/height:\s*auto/);
-    expect(block).toMatch(/flex-wrap:\s*wrap/);
-    expect(ruleBody(hero, '.page-header-actions')).toMatch(/flex-wrap:\s*wrap/);
+    const block = nav.slice(at, nav.indexOf('}', at));
+    expect(block).toContain('.hub-page:not(.hub-page--play) > .page-header');
+    expect(block).toMatch(/flex-direction:\s*column/);
+    expect(block).toMatch(/height:\s*calc\(/);
+    expect(block).not.toMatch(/height:\s*auto/);
+    // The second row is as tall as the tallest a header button gets: 44px
+    // reserved, under a 66px button, ran the buttons under the strip.
+    const row = /max\(var\(--touch-target\),\s*var\(--control-h\)\)/;
+    expect(block).toMatch(new RegExp(`--hub-actions-h:\\s*${row.source}`));
+    expect(block).toMatch(/\+\s*var\(--hub-actions-h\)/);
+    expect(
+      ruleBody(nav.slice(at), '.hub-page:not(.hub-page--play) > .page-header .pill-btn')
+    ).toMatch(new RegExp(`min-height:\\s*${row.source}`));
+    expect(ruleBody(read('styles/binder-hero.css'), '.page-header-actions')).toMatch(
+      /flex-wrap:\s*wrap/
+    );
+  });
+
+  it('a tag description breaks inside a long word rather than clipping it', () => {
+    for (const [file, selector] of [
+      ['pages/TagsPage.css', '.tags-row-desc'],
+      ['components/card/CardOtagsSheet.css', '.card-otags-desc'],
+    ]) {
+      expect(ruleBody(read(file), selector)).toMatch(/overflow-wrap:\s*anywhere/);
+    }
   });
 
   it('the page title grows with the text size, never on vw alone', () => {

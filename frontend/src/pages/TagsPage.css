@@ -220,6 +220,8 @@
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  /* A tag's own description can hold a bare URL longer than the row. */
+  overflow-wrap: anywhere;
 }
 
 .tags-list-note,
