@@ -285,6 +285,7 @@ describe.each(KINDS)('%s', (kind) => {
 
   it('signed out, edit: B saving another row keeps A’s edit', async () => {
     const { a, b } = await twoTabs(kind, guest);
+    bus.mode = 'never'; // the save must be safe even if B is never told
     await a.rename(kind, 'x', 'A edit');
     await b.rename(kind, 'y', 'B edit');
     expect(await idbName(b, kind, 'x')).toBe('A edit');
@@ -292,9 +293,43 @@ describe.each(KINDS)('%s', (kind) => {
 
   it('signed out, delete: B saving another row does not bring it back', async () => {
     const { a, b } = await twoTabs(kind, guest);
+    bus.mode = 'never'; // the save must be safe even if B is never told
     await a.drop(kind, 'x');
     await b.rename(kind, 'y', 'B edit');
     expect(await idbName(b, kind, 'x')).toBeNull();
+  });
+
+  const nameIn = (t: Tab, id: string) => t.rows(kind).find((r) => idOf(r) === id)?.name ?? null;
+
+  it('signed out: the other tab re-reads after a save', async () => {
+    const { a, b } = await twoTabs(kind, guest);
+    await a.rename(kind, 'x', 'A edit');
+    await a.drop(kind, 'y');
+    await b.settle();
+    expect([nameIn(b, 'x'), nameIn(b, 'y')]).toEqual(['A edit', null]);
+  });
+
+  it('signed in: the other tab re-reads a save the server never got', async () => {
+    const { a, b } = await twoTabs(kind, signedIn);
+    server.down = true;
+    await a.rename(kind, 'x', 'A edit');
+    await b.settle();
+    expect(nameIn(b, 'x')).toBe('A edit');
+  });
+
+  it('a nudge that arrives during a pull is not dropped', async () => {
+    const { a, b } = await twoTabs(kind, signedIn);
+    let release = () => {};
+    server.gate = new Promise<void>((done) => (release = done));
+    const pulling = b.sync.refreshNow(); // its response is read now, before A's write
+    await b.settle();
+    await a.rename(kind, 'x', 'A edit');
+    await b.settle();
+    server.gate = null;
+    release();
+    await pulling;
+    await b.settle();
+    expect(nameIn(b, 'x')).toBe('A edit');
   });
 
   it('edit against delete: the edited row wins and comes back', async () => {
@@ -324,6 +359,7 @@ describe.each(KINDS)('%s', (kind) => {
 
   it('same row edited in both tabs, signed out', async () => {
     const { a, b } = await twoTabs(kind, guest);
+    bus.mode = 'never'; // the save must be safe even if B is never told
     await a.rename(kind, 'x', 'A edit');
     await b.rename(kind, 'x', 'B edit');
     // No server to hold a rev: last write wins, decks included.

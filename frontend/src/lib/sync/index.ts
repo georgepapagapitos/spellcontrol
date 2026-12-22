@@ -138,6 +138,11 @@ let currentOwnerId: string | null = null;
  * pull, not find one "running" and skip it (E1171).
  */
 let pullingEpoch: number | null = null;
+/** Another tab announced newer rows while a pull was running: pull again. */
+let pullAgain = false;
+/** Another tab saved rows the stores haven't re-read (see rereadStores). */
+let rereadOwed = false;
+let rereading = false;
 let isPushing = false;
 let pushPending = false;
 let pushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -437,6 +442,8 @@ export async function hydrateLocal(checkpoint?: string): Promise<LocalHydrate> {
   loadCursor();
   await estore.deleteLegacyDatabasesOnce();
   await rehydrateStoresFromIdb();
+  // Signed out, another tab's save is heard only this way: there is no pull.
+  listenToTabs(onTabMessage);
   return null;
 }
 
@@ -1025,6 +1032,7 @@ async function writeChanges<T>(
   if (muts.length > 0) {
     if (shouldQueueLocally()) {
       await queue.enqueueBatch(muts);
+      tellRowsSaved();
       void refreshPending();
       schedulePush();
     } else {
@@ -1256,7 +1264,14 @@ async function pull(): Promise<void> {
     pullError = true;
     recomputeError();
   } finally {
-    if (pullingEpoch === epoch) pullingEpoch = null;
+    if (pullingEpoch === epoch) {
+      pullingEpoch = null;
+      if (pullAgain) {
+        pullAgain = false;
+        void pull();
+      }
+      if (rereadOwed) void rereadStores();
+    }
   }
 }
 
@@ -1460,6 +1475,8 @@ async function webPushInner(
       await estore.putMany(kind, rows);
     }
     if (reverted > 0) await rehydrateStoresFromIdb(epoch);
+    // No pull will deliver these to the other tabs.
+    tellRowsSaved();
     // A wipe can land during the restore above: then there is nothing to say.
     if (isStale(epoch)) return;
     const offline = typeof navigator !== 'undefined' && !navigator.onLine;
@@ -1872,10 +1889,39 @@ function broadcastCursor(hint: number = cursor): void {
   if (currentOwnerId) tellTabs({ type: 'sync-applied', userId: currentOwnerId, cursor: hint });
 }
 
+function tellRowsSaved(): void {
+  tellTabs({ type: 'rows-saved', userId: currentOwnerId });
+}
+
 function onTabMessage(msg: TabMessage): void {
-  if (msg.type !== 'sync-applied' || msg.userId !== currentOwnerId) return;
+  if (msg.userId !== currentOwnerId) return;
+  if (msg.type === 'rows-saved') return void rereadStores();
   if (msg.cursor <= cursor) return;
-  void pull();
+  if (pullingEpoch === currentWipeEpoch()) pullAgain = true;
+  else void pull();
+}
+
+/**
+ * Rebuild the stores from IndexedDB after another tab's save. Waits for a pull
+ * (which may have read before that save), and folds a burst into one re-read.
+ */
+async function rereadStores(): Promise<void> {
+  rereadOwed = true;
+  if (rereading || pullingEpoch !== null || hydrationSuspendDepth > 0) return;
+  rereading = true;
+  try {
+    while (rereadOwed) {
+      rereadOwed = false;
+      // A guest tab beside an ended account's locked rows shows none of them.
+      if (!currentOwnerId && loadOwner()) return;
+      if (!(await estore.confirmDeviceSession())) return;
+      await rehydrateStoresFromIdb(currentWipeEpoch());
+    }
+  } catch (err) {
+    logger.warn('[sync] could not re-read another tab’s changes:', err);
+  } finally {
+    rereading = false;
+  }
 }
 
 // ── Store hydration (loads IDB rows into Zustand state) ────────────────────

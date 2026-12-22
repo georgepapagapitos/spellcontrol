@@ -7,13 +7,12 @@
 const CHANNEL_NAME = 'spellcontrol-sync-v2';
 const STORAGE_KEY = 'spellcontrol-sync-v2-broadcast';
 
-export interface TabMessage {
-  /** `sync-applied`: the server has something newer than `cursor` may cover. */
-  type: 'sync-applied';
-  userId: string;
-  cursor: number;
-  sourceId: string;
-}
+export type TabMessage = { sourceId: string } & (
+  | /** The server has something newer than `cursor` may cover. */
+    { type: 'sync-applied'; userId: string; cursor: number }
+    /** Rows changed in IndexedDB that no pull will deliver: signed out, or unsent. */
+  | { type: 'rows-saved'; userId: string | null }
+);
 
 const sourceId =
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -62,7 +61,9 @@ export function stopListeningToTabs(): void {
   }
 }
 
-export function tellTabs(msg: Omit<TabMessage, 'sourceId'>): void {
+type Unsent<T> = T extends unknown ? Omit<T, 'sourceId'> : never;
+
+export function tellTabs(msg: Unsent<TabMessage>): void {
   const out = { ...msg, sourceId };
   try {
     if (channel) channel.postMessage(out);
