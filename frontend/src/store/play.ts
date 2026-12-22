@@ -46,7 +46,7 @@ import { cancelBoardPublish } from '@/lib/play/games-board';
 import { setHapticsEnabled } from '@/lib/util/haptics';
 import { hordeStepAlreadyMessage } from '@/lib/play/horde-step-message';
 import { clearUndo } from '@/lib/play/undo-stack';
-import { notLogged, stillSendable, withClientIds } from '@/lib/play/client-ids';
+import { notLogged, withClientIds } from '@/lib/play/client-ids';
 import { applyEditToRecord, applyEditToState } from '@/lib/play/edit-game-record';
 import { FORMAT_OPTIONS } from '@/lib/play/game-formats';
 import type { PublicBoard, TickerEntry } from '../lib/playtest/projection';
@@ -762,8 +762,8 @@ function restartRealtime(set: PlaySet): void {
 }
 
 /**
- * Refetch server state after a failed patch: re-fetches the authoritative
- * game and updates the online slice with
+ * Refetch server state after a patch conflict. Drains the pending queue,
+ * re-fetches the authoritative game, and updates the online slice with
  * the supplied `onlineError` message. `fallbackError` is set when the
  * refetch itself fails (or returns null) — pass null to silently swallow
  * those cases (409 pattern) or a string to surface them (403 pattern).
@@ -774,6 +774,8 @@ async function recoverFromServerState(
   fallbackError: string | null,
   set: (partial: Partial<PlayState>) => void
 ): Promise<GameState | null> {
+  for (const a of pendingActions) failedActions.add(a);
+  pendingActions = [];
   try {
     const fresh = await apiGetGame(code);
     if (fresh) {
@@ -1169,7 +1171,12 @@ export const usePlayStore = create<PlayState>()(
         if (flushPromise) return flushPromise.then(accepted);
         flushPromise = (async () => {
           let base = cur; // the last state the server confirmed, to fall back on
-          let notice: string | null = null; // why something was lost, kept on screen
+          const rollBack = (fresh: GameState | null) => {
+            if (fresh) base = fresh;
+            else if (serverVersion === base.version && get().online?.id === base.id) {
+              set({ online: pendingActions.reduce(applyAction, base) });
+            }
+          };
           try {
             while (pendingActions.length > 0) {
               const batch = pendingActions.splice(0, pendingActions.length);
@@ -1178,26 +1185,18 @@ export const usePlayStore = create<PlayState>()(
                 const result = await apiPatchGame(code, serverVersion, batch);
                 serverVersion = result.game.version;
                 base = result.game;
-                // Re-apply what was queued meanwhile on the server's state.
-                set({
-                  online: pendingActions.reduce(applyAction, result.game),
-                  onlineError: notice,
-                });
+                // Re-apply any actions queued while this request was in flight
+                // on top of the server's authoritative state.
+                set({ online: pendingActions.reduce(applyAction, result.game), onlineError: null });
                 recordIfFinished(result.game, set);
               } catch (err) {
                 const e = err as Error & { status?: number };
-                // What the log holds landed. Queued actions were never sent: keep the safe ones.
+                const refused = () => batch.forEach((a) => failedActions.add(a));
                 const settle = (fresh: GameState | null) => {
+                  rollBack(fresh);
                   const missing = notLogged(batch, fresh);
-                  const keep = fresh ? stillSendable(pendingActions, !missing.length) : [];
-                  const dropped = pendingActions.filter((a) => !keep.includes(a));
-                  [...missing, ...dropped].forEach((a) => failedActions.add(a));
-                  pendingActions = keep;
-                  notice = missing.length || dropped.length ? get().onlineError : null;
-                  if (!notice) set({ onlineError: null });
-                  if (fresh) base = fresh;
-                  else if (serverVersion !== base.version || get().online?.id !== base.id) return;
-                  set({ online: keep.reduce(applyAction, base) });
+                  missing.forEach((a) => failedActions.add(a));
+                  if (!missing.length) set({ onlineError: null });
                 };
                 if (e.status === 409) {
                   // Server is ahead: refetch in full (no knownVersion, so never a null).
@@ -1205,7 +1204,7 @@ export const usePlayStore = create<PlayState>()(
                     await recoverFromServerState(
                       code,
                       'Someone else moved first. Refreshed.',
-                      "That didn't go through. Try again.",
+                      null, // 409: silently ignore !fresh / fetch errors (poll will catch up)
                       set
                     )
                   );
@@ -1260,7 +1259,8 @@ export const usePlayStore = create<PlayState>()(
                     }
                   }
                 } else if (e.status === 403) {
-                  settle(
+                  refused();
+                  rollBack(
                     await recoverFromServerState(
                       code,
                       userMessage(e, "That move isn't allowed right now."),

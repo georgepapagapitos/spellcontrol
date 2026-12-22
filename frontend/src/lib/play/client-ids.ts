@@ -25,21 +25,3 @@ export function notLogged(batch: GameAction[], fresh: GameState | null): GameAct
     return !id || !fresh?.events.some((e) => sentAs(e.clientId) === id);
   });
 }
-
-/**
- * Which actions queued behind a failed request can still go out. A tap moves
- * an amount, so it holds against any state; anything that sets a value or
- * passes a turn may not. An Undo only goes if everything before it landed, or
- * it could take back a change the server never made.
- */
-export function stillSendable(queued: GameAction[], landed: boolean): GameAction[] {
-  let intact = landed;
-  return queued.filter((a) => {
-    const ok =
-      'undoOf' in a && a.undoOf
-        ? intact
-        : a.type === 'life' || a.type === 'poison' || a.type === 'cmd-dmg';
-    intact = intact && ok;
-    return ok;
-  });
-}
