@@ -1,9 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
-import type { ScryfallCard } from '@/deck-builder/types';
+import type { ScryfallCard, TargetBracket } from '@/deck-builder/types';
+import { BracketGuard, bracketCeilings } from '../bracketGuard';
 
 const roleMap: Record<string, string | null> = {};
 
-vi.mock('@/deck-builder/services/tagger/client', () => ({
+vi.mock('@/deck-builder/services/tagger/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/deck-builder/services/tagger/client')>()),
   getCardDrawSubtype: () => null,
   getCardRole: (name: string) => roleMap[name] ?? null,
   readsAsProtection: vi.fn(() => false),
@@ -822,5 +824,82 @@ describe('postGenFixupPhase', () => {
       expect(run().fixupSwaps).toBe(0);
       expect(state.usedNames.has('Mox Diamond')).toBe(true);
     });
+  });
+});
+
+// E1141: a swap-in answers to the target bracket's ceilings like a pick does.
+// The weekly run's Lotho bracket 1 deck got Opposition Agent here, for a card
+// draw gap, with no Game Changer limit set. Card data is from that run's dump
+// (Cyclonic Rift from invariant-cards.fixture.json).
+describe('postGenFixupPhase and the target bracket', () => {
+  const agent = scryfallCard('Opposition Agent', {
+    cmc: 3,
+    type_line: 'Creature — Human Rogue',
+    color_identity: ['B'],
+  });
+  const plumb = scryfallCard('Plumb the Forbidden', {
+    cmc: 2,
+    type_line: 'Instant',
+    color_identity: ['B'],
+  });
+  const rift = scryfallCard('Cyclonic Rift', { cmc: 2, type_line: 'Instant' });
+  const flanker = scryfallCard("Kutzil's Flanker", { cmc: 3, type_line: 'Creature — Cat Warrior' });
+  const gameChangers = ['Opposition Agent', 'Cyclonic Rift', 'Rhystic Study', 'Smothering Tithe'];
+
+  function run(
+    target: TargetBracket,
+    pool: ScryfallCard[],
+    { draw = 10, seated = [flanker], tinyLeaders = true } = {}
+  ) {
+    const state = makeState({ gameChangerNames: new Set(gameChangers) });
+    state.context.customization.tinyLeaders = tinyLeaders;
+    state.categories.creatures = [...seated];
+    state.usedNames = new Set(seated.map((c) => c.name));
+    roleMap['Opposition Agent'] = 'cardDraw';
+    roleMap['Plumb the Forbidden'] = 'cardDraw';
+    // Page order is priority order: the Game Changer outranks the other draw.
+    state.edhrecData = {
+      cardlists: { allNonLand: pool.map((c, i) => ({ name: c.name, inclusion: 90 - i * 30 })) },
+    } as unknown as GenerationState['edhrecData'];
+    const bracketGuard = new BracketGuard(bracketCeilings(target), state.gameChangerNames);
+    const result = postGenFixupPhase(state, {
+      roleTargets: { ramp: 0, removal: 0, boardwipe: 0, cardDraw: draw },
+      swapCandidates: undefined,
+      scryfallCardMap: new Map(pool.map((c) => [c.name, { ...c }])),
+      repairAddedNames: new Set(),
+      bracketGuard,
+    });
+    return { state, bracketGuard, added: result.fixupRepairs.map((r) => r.added) };
+  }
+
+  it('closes a deep role gap with the next card when the best is over the ceiling', () => {
+    expect(run(1, [agent, plumb], { draw: 2 }).added).toEqual(['Plumb the Forbidden']);
+  });
+
+  it('leaves a one-card role gap open rather than cross the ceiling', () => {
+    roleMap['Sign in Blood'] = 'cardDraw';
+    const seated = [flanker, scryfallCard('Sign in Blood', { type_line: 'Sorcery' })];
+    const { state, added } = run(1, [agent], { draw: 2, seated });
+    expect(added).toEqual([]);
+    expect(state.usedNames.has('Opposition Agent')).toBe(false);
+  });
+
+  it('holds for the dead-curve-slot swap too', () => {
+    expect(run(2, [rift], { draw: 0, tinyLeaders: false }).added).toEqual([]);
+  });
+
+  it('refuses a fourth Game Changer at bracket 3', () => {
+    const seated = [flanker, ...gameChangers.slice(1).map((n) => scryfallCard(n))];
+    expect(run(3, [agent], { draw: 1, seated }).added).toEqual([]);
+  });
+
+  it('counts a Game Changer it may seat, so later phases see it', () => {
+    const { state, bracketGuard, added } = run(3, [agent], { draw: 1 });
+    expect(added).toEqual(['Opposition Agent']);
+    expect(state.gameChangerCount.value).toBe(1);
+    expect(state.categories.creatures.find((c) => c.name === agent.name)?.isGameChanger).toBe(true);
+    bracketGuard.record('Rhystic Study');
+    bracketGuard.record('Smothering Tithe');
+    expect(bracketGuard.exceedsCeiling('Cyclonic Rift')).toBe(true);
   });
 });

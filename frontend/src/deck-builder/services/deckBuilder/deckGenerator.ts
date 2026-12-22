@@ -4155,6 +4155,7 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     swapCandidates,
     scryfallCardMap,
     repairAddedNames,
+    bracketGuard,
   });
   const fixupRepairs = fixupResult.fixupRepairs;
 

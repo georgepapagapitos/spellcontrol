@@ -22,6 +22,8 @@ import { STAPLE_ROCK_NAMES } from './phaseStapleManaRocks';
 import { countedRoleOf } from '../commanderDeckAnalysis';
 import { ROLE_LABEL } from './phaseRoleSurplusRebalance';
 import { ownedShareGuard } from './ownedShareGuard';
+import { recordFillSeat } from '../scryfallFill';
+import type { BracketGuard } from '../bracketGuard';
 
 /** 5a2: a filler is a card on at most this % of the commander's decks. */
 const FILLER_INCLUSION_MAX = 5;
@@ -41,6 +43,8 @@ export interface PostGenFixupContext {
    *  last-in-array, i.e. the top eviction candidate by construction, so
    *  those adds need their own protection here on top of comboCardNames. */
   repairAddedNames: ReadonlySet<string>;
+  /** The target bracket's ceilings, shared with the picks; absent when none binds. */
+  bracketGuard?: BracketGuard;
 }
 
 export interface PostGenFixupResult {
@@ -154,6 +158,9 @@ export function postGenFixupPhase(
     usedNames.delete(card.name);
     const role = countedRoleOf(card);
     if (role && currentRoleCounts[role] > 0) currentRoleCounts[role]--;
+    if (state.gameChangerNames.has(card.name) && state.gameChangerCount.value > 0) {
+      state.gameChangerCount.value--;
+    }
   }
 
   // Helper: add a card to the appropriate category
@@ -162,6 +169,12 @@ export function postGenFixupPhase(
     const role = countedRoleOf(card);
     routeCardByType(card, categories);
     usedNames.add(card.name);
+    // Later phases count this seat against the same ceilings.
+    recordFillSeat(card, {
+      bracketGuard: ctx.bracketGuard,
+      gameChangerNames: state.gameChangerNames,
+      gameChangerCount: state.gameChangerCount,
+    });
     if (role) currentRoleCounts[role] = (currentRoleCounts[role] || 0) + 1;
   }
 
@@ -169,6 +182,23 @@ export function postGenFixupPhase(
   // restrict replacement candidates to cards the user owns.
   const ownedOnly = constrainsToCollection(collectionStrategy);
   const isOwnedCandidate = (name: string) => !ownedOnly || !notInCollection(name, collectionNames);
+
+  // The target bracket's ceilings hold for a swap-in too (E1141: Opposition Agent
+  // came in for a card draw gap in a bracket 1 deck). violatesUserCaps knows only
+  // the player's Game Changer limit. Counted on the deck as it stands, so a card
+  // an earlier pass cut no longer holds a place.
+  const commanderNames = [state.context.commander, state.context.partnerCommander].flatMap((c) =>
+    c ? [c.name] : []
+  );
+  function bracketRefuses(): (name: string) => boolean {
+    const seated = ctx.bracketGuard?.recount([
+      ...Object.values(categories)
+        .flat()
+        .map((c) => c.name),
+      ...commanderNames,
+    ]);
+    return (name) => !!seated?.exceedsCeiling(name);
+  }
 
   // Helper: find best EDHREC candidate for a role that's already fetched.
   // E-arena-leak: this pass had NO price/rarity/CMC/Arena/legality gate at
@@ -179,6 +209,7 @@ export function postGenFixupPhase(
   // pool filter or any other checked path). Unlike combo completion, this
   // is never a combo piece — the user's caps always win here.
   function findRoleCandidate(role: RoleKey): ScryfallCard | null {
+    const overCeiling = bracketRefuses();
     const candidates = state
       .edhrecData!.cardlists.allNonLand.filter(
         (c) =>
@@ -190,6 +221,7 @@ export function postGenFixupPhase(
           // role), and this swap fills a spell slot.
           fitsSpellSlot(scryfallCardMap.get(c.name)!) &&
           isOwnedCandidate(c.name) &&
+          !overCeiling(c.name) &&
           !violatesUserCaps(scryfallCardMap.get(c.name)!, state.cfg, collectionNames)
       )
       .sort(
@@ -320,6 +352,7 @@ export function postGenFixupPhase(
           .sort(([, a], [, b]) => b - a)[0];
         if (overfullEntry) {
           const overfullCmc = Number(overfullEntry[0]);
+          const overCeiling = bracketRefuses();
           const candidates = state
             .edhrecData!.cardlists.allNonLand.filter(
               (c) =>
@@ -328,6 +361,7 @@ export function postGenFixupPhase(
                 scryfallCardMap.has(c.name) &&
                 fitsSpellSlot(scryfallCardMap.get(c.name)!) &&
                 isOwnedCandidate(c.name) &&
+                !overCeiling(c.name) &&
                 (scryfallCardMap.get(c.name)!.cmc ?? 0) === targetCmc &&
                 // E-arena-leak: same missing gate as findRoleCandidate above.
                 !violatesUserCaps(scryfallCardMap.get(c.name)!, state.cfg, collectionNames)

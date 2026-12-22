@@ -94,6 +94,8 @@ describe('fixup and surplus read the same role', () => {
       },
       currentRoleCounts: { ramp: 0, removal: 0, boardwipe: 0, cardDraw: 0 },
       comboCardNames: new Set<string>(),
+      gameChangerNames: new Set<string>(),
+      gameChangerCount: { value: 0 },
       edhrecData: {
         cardlists: {
           allNonLand: [
