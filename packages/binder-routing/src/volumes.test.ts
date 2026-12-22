@@ -345,3 +345,75 @@ describe('standardBinderSizes / smallestFittingCapacity', () => {
     expect(smallestFittingCapacity(10, 4, [80, 40, 120])).toBe(40);
   });
 });
+
+/** `lengths[i]` pages in section i, numbered straight through, one card each. */
+function pagedSections(lengths: number[]): Pick<BinderSection, 'label' | 'pages'>[] {
+  let pageNum = 0;
+  return lengths.map((n, i) => ({
+    label: `S${i}`,
+    pages: Array.from({ length: n }, () => ({
+      pageNum: ++pageNum,
+      slots: [makeCard()],
+    })) as BinderSection['pages'],
+  }));
+}
+
+describe('planVolumes: a section that exactly fills a volume', () => {
+  const ranges = (lengths: number[]) =>
+    planVolumes(pagedSections(lengths), { capacityCards: 360, pocketSize: 9 })!.map((v) => [
+      v.pageStart,
+      v.pageEnd,
+    ]);
+
+  it('starts the next volume when the next section is bigger than a whole one', () => {
+    expect(ranges([40, 41])).toEqual([
+      [1, 40],
+      [41, 80],
+      [81, 81],
+    ]);
+  });
+
+  it('adds no empty volume when nothing follows the exact fit', () => {
+    expect(ranges([40])).toEqual([[1, 40]]);
+    expect(ranges([40, 0])).toEqual([[1, 40]]);
+    expect(ranges([80])).toEqual([
+      [1, 40],
+      [41, 80],
+    ]);
+  });
+});
+
+describe('planVolumes: random section sizes', () => {
+  it('places every page once, in order, in non-empty volumes within capacity', () => {
+    // mulberry32, so a failing case reproduces.
+    let state = 1234;
+    const random = (below: number) => {
+      state = (state + 0x6d2b79f5) | 0;
+      let t = Math.imul(state ^ (state >>> 15), 1 | state);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * below);
+    };
+    for (let run = 0; run < 2000; run++) {
+      const capacityPages = 1 + random(12);
+      // Half the sizes are whole multiples of the capacity, the exact fits.
+      const lengths = Array.from({ length: 1 + random(8) }, () =>
+        random(2) ? capacityPages * random(3) : random(capacityPages * 3)
+      );
+      const where = `run ${run}: capacity ${capacityPages}, sections ${lengths.join(',')}`;
+      const volumes = planVolumes(pagedSections(lengths), {
+        capacityCards: capacityPages * 9,
+        pocketSize: 9,
+      })!;
+      const pages: number[] = [];
+      for (const v of volumes) {
+        const size = v.pageEnd - v.pageStart + 1;
+        expect(size, where).toBeGreaterThan(0);
+        expect(size, where).toBeLessThanOrEqual(capacityPages);
+        expect(v.cardCount, where).toBe(size);
+        for (let p = v.pageStart; p <= v.pageEnd; p++) pages.push(p);
+      }
+      const total = lengths.reduce((a, b) => a + b, 0);
+      expect(pages, where).toEqual(Array.from({ length: total }, (_, i) => i + 1));
+    }
+  });
+});

@@ -3,6 +3,7 @@ import { COLOR_INFO, COLOR_ORDER, getColorKey } from './colors.js';
 import { TYPE_ORDER, getCardType } from './card-types.js';
 import { releaseDateOf, setMeta } from './sorting.js';
 import { printedName } from './printed-name.js';
+import { foldDiacritics } from './normalize-search.js';
 
 export interface SectionContext {
   setMap?: SetMap;
@@ -69,7 +70,7 @@ function edhrecBucket(rank: number | undefined): SectionMeta {
 }
 
 function nameBucket(name: string): SectionMeta {
-  const first = (name?.[0] || '').toUpperCase();
+  const first = foldDiacritics(name?.[0] || '').toUpperCase();
   if (first >= 'A' && first <= 'Z') {
     return { key: `name-${first}`, label: first, order: first.charCodeAt(0) };
   }

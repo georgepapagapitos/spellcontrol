@@ -22,13 +22,22 @@
  * cheap — it runs per-card per-keystroke on collections of thousands of cards.
  */
 export function normalizeForSearch(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '') // strip combining diacritical marks (ö -> o)
+  return foldDiacritics(text)
     .toLowerCase()
     .replace(/['’]/g, '') // drop straight + curly apostrophes ("Urza's" -> "urzas")
     .replace(/[^a-z0-9]+/g, ' ') // any other punctuation / whitespace -> one space
     .trim();
+}
+
+/**
+ * "Éowyn" -> "Eowyn": NFD decompose and strip the combining marks. Shared by
+ * search, the name sort and the A to Z name sections, so an accented name is
+ * found, ordered and filed under its plain letter. All-ASCII text (nearly every
+ * card) returns as is, without the normalize pass.
+ */
+export function foldDiacritics(text: string): string {
+  if (!/[\u0080-\uffff]/.test(text)) return text;
+  return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
 
 /**

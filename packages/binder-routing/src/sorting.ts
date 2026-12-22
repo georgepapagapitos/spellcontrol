@@ -2,6 +2,7 @@ import type { EnrichedCard, SetMap, SortDir, SortEntry, SortField } from './type
 import { COLOR_INFO, getColorKey, getColorPalette } from './colors.js';
 import { TYPE_ORDER, getCardType } from './card-types.js';
 import { printedName } from './printed-name.js';
+import { foldDiacritics } from './normalize-search.js';
 
 export interface SortContext {
   setMap?: SetMap;
@@ -462,8 +463,13 @@ export function cardSortValue(
       return RARITY_ORDER[(card.rarity || 'common').toLowerCase()] ?? 9;
     case 'cmc':
       return card.cmc ?? UNKNOWN_VALUE;
-    case 'name':
-      return printedName(card).toLowerCase();
+    case 'name': {
+      const name = printedName(card).toLowerCase();
+      const folded = foldDiacritics(name);
+      // Accented names sort by their plain letters. The original follows a NUL
+      // so two names that differ only by accents still have one fixed order.
+      return folded === name ? name : `${folded}\u0000${name}`;
+    }
     case 'setReleaseDate':
       return releaseDateOf(card, ctx?.setMap) ?? UNKNOWN_VALUE;
     case 'setName':

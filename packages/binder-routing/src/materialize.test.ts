@@ -2055,3 +2055,16 @@ describe('placement reasons', () => {
     }
   });
 });
+
+describe('manualOrder with a repeated id', () => {
+  it('places that copy once', () => {
+    const cards = [makeCard({ copyId: 'a' }), makeCard({ copyId: 'b' })];
+    const { binders } = materializeBinders(
+      cards,
+      [makeBinder({ manualOrder: ['b', 'b', 'a', 'b'] })],
+      defaultOpts
+    );
+    expect(binders[0].totalCards).toBe(2);
+    expect(binders[0].sections[0].cards.map((c) => c.copyId)).toEqual(['b', 'a']);
+  });
+});
