@@ -48,6 +48,8 @@ import {
   noteStoresRead,
   storesReadPartial,
   takeBinderRemapOwed,
+  unhydratedIds,
+  stillAsPulledOver,
 } from './partial-pull';
 import { buildOutbound, upsertMutation } from './outbound';
 import { storeRows } from './store-rows';
@@ -138,25 +140,6 @@ let broadcastChannel: BroadcastChannel | null = null;
  * withSuspendedHydration scopes don't prematurely re-enable rehydration.
  */
 let hydrationSuspendDepth = 0;
-/**
- * `kind:id` of every row a pull has written to IDB that the in-memory stores
- * have not been rebuilt from yet. A pull lands each page in IDB first and the
- * stores catch up only at rehydrateStoresFromIdb() — for a multi-page pull,
- * once at the very end — so in between, a store snapshot is NOT the account:
- * it is missing every row in this set. persistKind diffs a snapshot against
- * IDB and tombstones the difference; handed a mid-pull snapshot it deleted
- * 2,001 of an 11.5k-card account on the server (playtest batch 9: an accepted
- * trade settling on a fresh device, 30s into its first pull). Rows in this set
- * are never tombstoned by a snapshot diff, unless the stores held them before
- * the pull wrote them. Cleared by every rehydration.
- *
- * The value is the object the stores held for that row when the pull first
- * wrote it (undefined for a row they didn't have). A snapshot that still has
- * that very object has not been edited: saving it would push the old version
- * back over the newer one just pulled, or re-create a row the pull deleted
- * (E1171).
- */
-const unhydratedIds = new Map<string, unknown>();
 /**
  * One drift-triggered refetch per session (E291). A second one would mean the
  * refetch itself did not converge, which is not a staleness problem and would
@@ -712,6 +695,10 @@ export async function clearCollectionRemote(): Promise<boolean> {
   // the next drain; the local rows are gone server-side, so drop both.
   await queue.dropKinds(['card', 'import', 'list']);
   await estore.wipeKinds(['card', 'import', 'list']);
+  // The clear is the person's own write too: its Undo restores these rows.
+  for (const key of unhydratedIds.keys()) {
+    if (/^(card|import|list):/.test(key)) unhydratedIds.delete(key);
+  }
   await refreshPending();
   // Pull the tombstones so the cursor advances past them — otherwise the next
   // pull replays the whole clear as a delta.
@@ -820,6 +807,7 @@ export async function recordUpsert(
   const syncData =
     kind === 'card' ? stripCardPrice(data as { purchasePrice?: number; pricedAt?: number }) : data;
   const epoch = currentWipeEpoch();
+  unhydratedIds.delete(`${kind}:${id}`);
   const prior = await estore.getById(kind, id);
   if (isStale(epoch)) return;
   const syncedRev = baseRevFor(prior);
@@ -859,6 +847,7 @@ export async function recordUpsert(
  * arrive on the next pull and rehydrateStores drops them locally).
  */
 export async function recordDelete(kind: EntityKind, id: string): Promise<void> {
+  unhydratedIds.delete(`${kind}:${id}`);
   const epoch = currentWipeEpoch();
   const prior = await estore.getById(kind, id);
   if (isStale(epoch)) return;
@@ -905,9 +894,7 @@ async function persistKind<T>(
   rows: T[],
   getId: (row: T) => string,
   getImportId?: (row: T) => string,
-  opts?: PersistOptions,
-  /** The store's own objects, where `rows` are copies of them (cards). */
-  held: readonly unknown[] = rows
+  opts?: PersistOptions
 ): Promise<void> {
   const epoch = currentWipeEpoch();
   const local = await estore.getAllLive(kind);
@@ -924,11 +911,13 @@ async function persistKind<T>(
   // pending mutation that was dropped pre-ack still gets retried.
   const changedRows: estore.StoredRow[] = [];
   const muts: queue.Mutation[] = [];
-  for (const [i, r] of rows.entries()) {
+  for (const r of rows) {
     const id = getId(r);
     // Untouched since before a pull rewrote or deleted it: see unhydratedIds.
     const key = `${kind}:${id}`;
-    if (unhydratedIds.has(key) && unhydratedIds.get(key) === held[i]) continue;
+    if (stillAsPulledOver(key, r)) continue;
+    // The person's own write from here on: an Undo must be able to put it back.
+    unhydratedIds.delete(key);
     const existing = localById.get(id);
     const unchanged =
       existing != null &&
@@ -977,6 +966,7 @@ async function persistKind<T>(
       `[sync] ${kind} persisted while a pull was landing rows; kept ${unhydratedKept} pulled rows the snapshot had not seen`
     );
   }
+  for (const id of toDelete) unhydratedIds.delete(`${kind}:${id}`);
   if (toDelete.length > 0) await estore.deleteMany(kind, toDelete);
   if (isStale(epoch)) return;
   for (const id of toDelete) {
@@ -1024,8 +1014,7 @@ export const persistCardsState = (
     (cards as EnrichedCardish[]).map(stripCardPrice),
     (c) => c.copyId,
     (c) => c.importId ?? '',
-    opts,
-    cards
+    opts
   );
 };
 
@@ -1995,9 +1984,10 @@ async function rehydrateStoresFromIdb(
   // A wipe ran while the rows were read: they belong to the last account.
   if (stale()) return;
 
-  const wasPartial = storesReadPartial();
-  // Before the setState: the double-claim heals it triggers ask this.
+  // Both before the setState: the double-claim heals it triggers ask. The
+  // stores are about to hold everything IDB holds.
   noteStoresRead(markedBefore || isPullMarkedPartial());
+  unhydratedIds.clear();
 
   setApplyingServer(true);
   try {
@@ -2022,9 +2012,6 @@ async function rehydrateStoresFromIdb(
   } finally {
     setApplyingServer(false);
   }
-  // The stores now hold everything IDB holds.
-  unhydratedIds.clear();
-
   // Release allocatedCopyId pointers orphaned by the collection/decks state
   // just applied above (E133) — without this, a stale pointer sits until the
   // next LOCAL collection mutation happens to trigger the same remap via
@@ -2042,7 +2029,7 @@ async function rehydrateStoresFromIdb(
     const result = reconcileBinderRefs(binders, cardData as unknown as EnrichedCard[], []);
     if (result.changed) useCollectionStore.setState({ binders: result.binders });
   }
-  if (deckData.length > 0 || wasPartial) {
+  if (deckData.length > 0 || cubeData.length > 0) {
     // Same structural cast as the setState calls above: cardData's static
     // type is narrowed by applyPrices's generic to the price-relevant fields
     // only, but the underlying objects are full EnrichedCard rows.

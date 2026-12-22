@@ -1142,6 +1142,8 @@ export const useCollectionStore = create<CollectionState>()(
           // collection, and the log reads $0 as "the collection was deleted"
           // (sinceLastReset), so it would wipe the trend off every surface.
           const refreshedTotal = afterCards.reduce((sum, c) => sum + (c.purchasePrice ?? 0), 0);
+          // Half a pulled collection: the prices are cached, nothing is recorded.
+          if (isPullPartial()) return;
           if (refreshedTotal > 0) {
             recordValueSnapshot(
               refreshedTotal,
@@ -1208,7 +1210,9 @@ export const useCollectionStore = create<CollectionState>()(
           // A $0 total here is an unpriced collection, not a worthless one —
           // logging it would poison today's point; the refresh below fills the
           // prices in and records the real one.
-          if (total > 0) void recordCollectionSnapshot(total).catch(() => {});
+          if (total > 0 && !isPullPartial()) {
+            void recordCollectionSnapshot(total).catch(() => {});
+          }
 
           // Never reach for the network when we know we're offline. (navigator is
           // absent in the node test env; treat that as "online" so logic is testable.)

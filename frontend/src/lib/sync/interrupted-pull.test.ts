@@ -7,197 +7,32 @@
  */
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  betweenPages,
+  card,
+  deck,
+  expectConverged,
+  ids,
+  openTab,
+  pushedDeletions,
+  pushedUpserts,
+  put,
+  putCard,
+  putDeck,
+  remove,
+  resetFake,
+  server,
+  synced,
+} from '@/test/fake-sync-server';
 
-interface Row {
-  kind: string;
-  id: string;
-  data: Data;
-  rev: number;
-  deletedAt: number | null;
-  importId?: string;
-}
-type Claim = { card: { name: string }; allocatedCopyId: string | null };
-/** The fields this file reads from a card, deck or binder row. */
-type Data = { id: string; copyId?: string; name: string; cards: Claim[] };
-type Op = { kind: string; id: string; data?: Data; importId?: string; clientRev?: number };
-
-const server = vi.hoisted(() => ({
-  rows: new Map<string, Row>(),
-  rev: 0,
-  pageSize: 2,
-  /** Page requests served; `failAt` makes that one (and no other) reject. */
-  served: 0,
-  failAt: 0,
-  /** Runs before page N is read: another device's writes, or a test's hold. */
-  before: new Map<number, () => unknown>(),
-  pushed: [] as { upserts: Op[]; deletions: Op[] }[],
-}));
-
-vi.mock('@/lib/account/auth-api', () => ({
-  clearCollectionSync: vi.fn(),
-  pullSync: async (since: number, _limit: unknown, fresh?: boolean) => {
-    const n = ++server.served;
-    await server.before.get(n)?.();
-    if (server.failAt === n) throw new Error('network');
-    // The server's own rules: by rev, tombstones skipped only on a fresh first page.
-    const all = [...server.rows.values()]
-      .filter((r) => r.rev > since && (since > 0 || !fresh || r.deletedAt == null))
-      .sort((a, b) => a.rev - b.rev);
-    const rows = structuredClone(all.slice(0, server.pageSize));
-    const hasMore = all.length > rows.length;
-    const counts: Record<string, number> = {};
-    for (const r of server.rows.values()) {
-      if (r.deletedAt == null) counts[r.kind] = (counts[r.kind] ?? 0) + 1;
-    }
-    return {
-      rows,
-      hasMore,
-      cursor: rows.at(-1)?.rev ?? since,
-      ...(hasMore ? {} : { counts }),
-    };
-  },
-  pushSync: async ({ upserts, deletions }: { upserts: Op[]; deletions: Op[] }) => {
-    server.pushed.push(structuredClone({ upserts, deletions }));
-    const applied: unknown[] = [];
-    const conflicts: unknown[] = [];
-    for (const u of upserts) {
-      const prior = server.rows.get(`${u.kind}:${u.id}`);
-      if (u.kind === 'deck' && u.clientRev && prior && prior.rev !== u.clientRev) {
-        conflicts.push({
-          kind: u.kind,
-          id: u.id,
-          serverRev: prior.rev,
-          serverData: prior.deletedAt == null ? prior.data : null,
-        });
-        continue;
-      }
-      put(u.kind, u.id, structuredClone(u.data), u.importId);
-      applied.push({ kind: u.kind, id: u.id, rev: server.rev, deletedAt: null });
-    }
-    for (const d of deletions) {
-      remove(d.kind, d.id);
-      applied.push({ kind: d.kind, id: d.id, rev: server.rev, deletedAt: 1 });
-    }
-    return { applied, conflicts, cursor: server.rev };
-  },
-}));
-
+vi.mock('@/lib/account/auth-api', async () => (await import('@/test/fake-sync-server')).authApi);
 // The image stamp check is not under test and would reach for the network.
 vi.mock('@/lib/cards/refresh-image-versions', () => ({
   refreshImageVersions: async () => {},
   applyImageVersionsToStores: () => {},
 }));
 
-function put(kind: string, id: string, data: unknown, importId?: string): void {
-  server.rows.set(`${kind}:${id}`, {
-    kind,
-    id,
-    data: data as Data,
-    rev: ++server.rev,
-    deletedAt: null,
-    ...(kind === 'card' ? { importId: importId ?? '' } : {}),
-  });
-}
-function remove(kind: string, id: string): void {
-  server.rows.set(`${kind}:${id}`, {
-    kind,
-    id,
-    data: null as unknown as Data,
-    rev: ++server.rev,
-    deletedAt: 1,
-  });
-}
-
-const card = (copyId: string, name: string, foil = false) => ({
-  copyId,
-  name,
-  scryfallId: `sf-${name}`,
-  finish: foil ? 'foil' : 'nonfoil',
-  foil,
-  importId: '',
-});
-const slot = (deckId: string, i: number, name: string, copyId: string | null) => ({
-  slotId: `${deckId}-s${i}`,
-  card: { id: `sf-${name}`, name },
-  allocatedCopyId: copyId,
-});
-const deck = (id: string, slots: [name: string, copyId: string | null][]) => ({
-  id,
-  name: `Deck ${id}`,
-  color: '#000',
-  format: 'commander',
-  commander: null,
-  partnerCommander: null,
-  commanderAllocatedCopyId: null,
-  partnerCommanderAllocatedCopyId: null,
-  cards: slots.map(([name, copyId], i) => slot(id, i, name, copyId)),
-  sideboard: [],
-  createdAt: 1,
-  updatedAt: 1,
-});
-const putDeck = (d: ReturnType<typeof deck>) => put('deck', d.id, d);
-const putCard = (c: ReturnType<typeof card>) => put('card', c.copyId, c);
-
-/** A tab: fresh modules over the same IndexedDB and localStorage. */
-async function openTab() {
-  vi.resetModules();
-  const sync = await import('./');
-  const estore = await import('./entity-store');
-  const { useDecksStore } = await import('@/store/decks');
-  const { useCollectionStore } = await import('@/store/collection');
-  const settle = async () => {
-    for (let i = 0; i < 5; i++) {
-      await new Promise((r) => setTimeout(r, 10));
-      await sync.writeThroughSettled();
-    }
-  };
-  return { sync, estore, useDecksStore, useCollectionStore, settle };
-}
-type Tab = Awaited<ReturnType<typeof openTab>>;
-
-/** Every live row the server has, against the device and the stores. */
-async function expectConverged(tab: Tab): Promise<void> {
-  for (const kind of ['card', 'deck', 'binder'] as const) {
-    const truth = [...(server.rows.values() as Iterable<Row>)]
-      .filter((r) => r.kind === kind && r.deletedAt == null)
-      .map((r) => r.data);
-    const idb = (await tab.estore.getAllLive(kind)).map((r) => r.data as Data);
-    const key = (d: Data) => d.copyId ?? d.id;
-    const sorted = (xs: Data[]) => [...xs].sort((a, b) => key(a).localeCompare(key(b)));
-    expect(sorted(idb), `${kind} rows on the device`).toEqual(sorted(truth));
-    const store =
-      kind === 'deck'
-        ? tab.useDecksStore.getState().decks
-        : kind === 'card'
-          ? tab.useCollectionStore.getState().cards
-          : tab.useCollectionStore.getState().binders;
-    const held = store as unknown as Data[];
-    expect(held.map(key).sort(), `${kind} rows in the store`).toEqual(truth.map(key).sort());
-    if (kind === 'deck') {
-      const claims = (xs: Data[]) =>
-        sorted(xs).map((d) => [d.id, d.name, d.cards.map((c) => c.allocatedCopyId)]);
-      expect(claims(held)).toEqual(claims(truth));
-    }
-  }
-}
-
-const pushedUpserts = () => server.pushed.flatMap((p) => p.upserts);
-const pushedDeletions = () => server.pushed.flatMap((p) => p.deletions);
-const ids = (ops: { kind: string; id: string }[]) => ops.map((o) => `${o.kind}:${o.id}`);
-
-beforeEach(async () => {
-  vi.stubGlobal('BroadcastChannel', undefined);
-  localStorage.clear();
-  const { wipeAll } = await import('./entity-store');
-  await wipeAll();
-  server.rows.clear();
-  server.rev = 0;
-  server.pageSize = 2;
-  server.served = 0;
-  server.failAt = 0;
-  server.before.clear();
-  server.pushed.length = 0;
-});
+beforeEach(resetFake);
 
 describe('an interrupted first pull', () => {
   /** Page 1 holds the decks; the cards they claim are on page 2. */
@@ -288,37 +123,14 @@ describe('an interrupted first pull', () => {
 });
 
 describe('writes made while pages are landing', () => {
-  async function synced() {
-    putCard(card('ring', 'Sol Ring'));
-    putCard(card('spare', 'Opt'));
-    putDeck(deck('d1', [['Sol Ring', 'ring']]));
-    putDeck(deck('d2', []));
-    putDeck(deck('d3', []));
-    server.pageSize = 10;
-    const tab = await openTab();
-    await tab.sync.startSync('u1');
-    await tab.settle();
-    server.pushed.length = 0;
-    return tab;
-  }
-
-  /** Run `act` after page 1 has been applied and before page 2 is served. */
-  async function betweenPages(tab: Tab, act: () => void) {
-    server.pageSize = 1;
-    server.before.set(server.served + 2, async () => {
-      act();
-      await tab.settle();
-    });
-    await tab.sync.refreshNow();
-    await tab.settle();
-  }
-
   it('does not push the old version of a row the pull just rewrote', async () => {
     const tab = await synced();
     putDeck({ ...deck('d2', []), name: 'From another device' });
     putDeck({ ...deck('d3', []), name: 'Also theirs' });
 
-    await betweenPages(tab, () => tab.useDecksStore.getState().updateDeck('d1', { name: 'Mine' }));
+    await betweenPages(tab, () => {
+      tab.useDecksStore.getState().updateDeck('d1', { name: 'Mine' });
+    });
 
     expect(ids(pushedUpserts())).toEqual(['deck:d1']);
     await expectConverged(tab);
@@ -329,7 +141,9 @@ describe('writes made while pages are landing', () => {
     remove('deck', 'd2');
     putDeck({ ...deck('d3', []), name: 'Also theirs' });
 
-    await betweenPages(tab, () => tab.useDecksStore.getState().updateDeck('d1', { name: 'Mine' }));
+    await betweenPages(tab, () => {
+      tab.useDecksStore.getState().updateDeck('d1', { name: 'Mine' });
+    });
 
     expect(ids(pushedUpserts())).toEqual(['deck:d1']);
     expect(server.rows.get('deck:d2')!.deletedAt).not.toBeNull();
@@ -341,7 +155,9 @@ describe('writes made while pages are landing', () => {
     putDeck({ ...deck('d2', []), name: 'From another device' });
     putDeck({ ...deck('d3', []), name: 'Also theirs' });
 
-    await betweenPages(tab, () => tab.useDecksStore.getState().deleteDeck('d2'));
+    await betweenPages(tab, () => {
+      tab.useDecksStore.getState().deleteDeck('d2');
+    });
 
     expect(ids(pushedDeletions())).toEqual(['deck:d2']);
     expect(pushedUpserts()).toEqual([]);
@@ -484,12 +300,14 @@ describe('random interruptions (fixed seed)', () => {
         // Another device moves a claimed copy to that name's other copy.
         const owners = [...server.rows.values()].filter((r) => r.kind === 'deck' && r.data);
         const row = owners[int(owners.length)];
-        const cards = row.data!.cards.map((c: Claim) => ({
-          ...c,
-          allocatedCopyId: c.allocatedCopyId?.endsWith('-a')
-            ? `${c.card.name}-b`
-            : `${c.card.name}-a`,
-        }));
+        const cards = row.data!.cards.map(
+          (c: { card: { name: string }; allocatedCopyId: string | null }) => ({
+            ...c,
+            allocatedCopyId: c.allocatedCopyId?.endsWith('-a')
+              ? `${c.card.name}-b`
+              : `${c.card.name}-a`,
+          })
+        );
         put('deck', row.id, { ...row.data, cards });
       } else if (what === 2) {
         const held = tab.useDecksStore.getState().decks;

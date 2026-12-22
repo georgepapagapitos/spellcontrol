@@ -1,7 +1,7 @@
 import { logger } from '@/lib/util/logger';
 import { create } from 'zustand';
 import { isApplyingServer } from '@/lib/sync/applying-server';
-import { isPullPartial } from '@/lib/sync/partial-pull';
+import { carryUnhydrated, isPullPartial } from '@/lib/sync/partial-pull';
 import { track } from '@/lib/util/analytics';
 import { isApplyingAnalysis } from '@/lib/sync/applying-analysis';
 import type { AiScope } from '@/lib/ai/ai-scope';
@@ -1691,7 +1691,7 @@ useDecksStore.subscribe((state, prev) => {
   if (isApplyingServer()) return;
   // Analysis writes (bracket/grade/gap) are derived/cached data — skip sync so
   // merely opening a deck doesn't enqueue a full persistDecksState for all decks.
-  if (isApplyingAnalysis()) return;
+  if (isApplyingAnalysis()) return carryUnhydrated('deck', prev.decks, state.decks);
   void import('@/lib/sync')
     .then((sync) => sync.persistDecksState(state.decks))
     // See store/cube.ts — a swallowed persist rejection is invisible data loss.
