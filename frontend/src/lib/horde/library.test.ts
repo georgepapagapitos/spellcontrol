@@ -8,6 +8,8 @@ import {
 } from './library';
 import { resolveHordeSettings } from './settings';
 import { ZOMBIE_HORDE_FIXTURE } from './deck.fixtures';
+import { HORDE_CATALOG } from './catalog';
+import { loadHordeDeck } from './load-deck';
 import type { PlaytestCard } from '@/lib/playtest';
 
 function nontoken(id: string, name = id): PlaytestCard {
@@ -169,5 +171,30 @@ describe('buildHordeLibrary', () => {
     // A plain shuffle can still (rarely) put the late-game card up front —
     // 'off' makes no safe-zone guarantee, so just assert basic shape.
     expect(library).toHaveLength(20);
+  });
+});
+
+describe('every built-in deck deals exactly the chosen library size', () => {
+  const nameCounts = (library: PlaytestCard[]) => library.map((c) => c.name).sort();
+
+  it.each(HORDE_CATALOG.map((h) => h.id))('%s', async (id) => {
+    const def = await loadHordeDeck(id);
+    for (const level of ['casual', 'standard', 'brutal'] as const) {
+      // 5 and 6 survivors clamp to the 4-survivor preset.
+      for (const survivors of [1, 2, 3, 4, 5, 6]) {
+        const preset = resolveHordeSettings(level, survivors);
+        // The preset, then the sizes Customize reaches past the authored deck.
+        for (const librarySize of [preset.librarySize, 20, 101, 150, 200, 300]) {
+          const off = buildHordeLibrary(def, { ...preset, librarySize, safeZone: 'off' }, 7);
+          for (const safeZone of ['full', 'reduced', 'off'] as const) {
+            const where = `${level} ${survivors} survivors, ${librarySize}, ${safeZone}`;
+            const { library } = buildHordeLibrary(def, { ...preset, librarySize, safeZone }, 7);
+            expect(library, where).toHaveLength(librarySize);
+            // The safe zone reorders; it never adds or drops a card.
+            expect(nameCounts(library), where).toEqual(nameCounts(off.library));
+          }
+        }
+      }
+    }
   });
 });

@@ -10,7 +10,7 @@ import { MemoryRouter } from 'react-router-dom';
 import type { GamePlayer, GameState } from '@spellcontrol/game-core';
 import type { Deck } from '../../store/decks';
 import { applyAction, createGameState, makePlayer } from '@spellcontrol/game-core';
-import { resolveHordeSettings, HORDE_CATALOG } from '@/lib/horde';
+import { resolveHordeSettings, HORDE_CATALOG, loadHordeDeck, tableDeckRev } from '@/lib/horde';
 import { HORDE_BAN_LIST } from '@/lib/horde/ban-list';
 
 vi.mock('@/lib/cards/card-thumbs', () => ({ useCardThumb: () => undefined }));
@@ -840,8 +840,9 @@ describe('Horde (co-op) lobby — the pick, synced from table state', () => {
       level: 'standard',
       settings: resolveHordeSettings('standard', 2, {}),
     });
-    expect(typeof batch[0].deckRev).toBe('string');
-    expect(batch[0].deckRev.length).toBeGreaterThan(0);
+    // Stamped with the current deal, not the bare deck hash an older app knows.
+    const def = await loadHordeDeck(HORDE_CATALOG[0].id);
+    expect(batch[0].deckRev).toBe(tableDeckRev(def.rev));
     expect(batch[1]).toEqual({ type: 'start' });
   });
 });

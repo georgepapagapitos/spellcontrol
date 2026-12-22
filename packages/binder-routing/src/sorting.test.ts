@@ -962,4 +962,11 @@ describe('accented names sort by their plain letters', () => {
     expect(byName(cards)).toEqual(['Lim-Dul', 'Lim-Dûl', 'Lim-Dûl']);
     expect(byName([...cards].reverse())).toEqual(['Lim-Dul', 'Lim-Dûl', 'Lim-Dûl']);
   });
+
+  it('keeps an accented name ahead of a longer name that starts with it', () => {
+    expect(byName([named('Nazgûl Battle-Mace'), named('Nazgûl')])).toEqual([
+      'Nazgûl',
+      'Nazgûl Battle-Mace',
+    ]);
+  });
 });

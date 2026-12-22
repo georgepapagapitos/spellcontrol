@@ -1,5 +1,6 @@
 export * from './settings';
 export * from './library';
+export * from './deck-rev';
 export * from './turn';
 export * from './board';
 export * from './catalog';

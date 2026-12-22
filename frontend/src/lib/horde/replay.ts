@@ -3,6 +3,7 @@ import type { Rect } from '@/playtest/lib/auto-place';
 import type { HordeTable } from '@spellcontrol/game-core';
 import type { SoloHordeConfig, SoloHordePhase, SoloHordeState } from '@/playtest/lib/horde-solo';
 import { createHordeBoard, dealDueBosses } from './board';
+import { hordeBuildFor } from './deck-rev';
 import { buildHordeLibrary, type HordeDeckDef } from './library';
 import {
   attackSummary,
@@ -97,7 +98,12 @@ export function replayHorde(
   sharedLife: number,
   rect?: Rect | null
 ): HordeReplay {
-  const built = buildHordeLibrary(def, table.settings, table.seed);
+  const built = buildHordeLibrary(
+    def,
+    table.settings,
+    table.seed,
+    hordeBuildFor(def.rev, table.deckRev)
+  );
   let board = createHordeBoard(built.library, built.bosses, built.seed);
   const librarySizeAtStart = built.library.length;
   let bossTicksCrossed: number[] = [];

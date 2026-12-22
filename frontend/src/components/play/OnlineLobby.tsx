@@ -41,6 +41,7 @@ import { HordeSetupFields, LevelSummary } from './horde/HordeSetupFields';
 import {
   HORDE_CATALOG,
   loadHordeDeck,
+  tableDeckRev,
   resolveHordeSettings,
   type HordeLevel,
   type HordeSettings,
@@ -98,7 +99,7 @@ type HordeDeckLoad =
   | { id: string; status: 'loaded'; rev: string }
   | { id: string; status: 'error' };
 
-/** Lazily loads a horde's deck for its `rev` (design point 2/6), re-fetched
+/** Lazily loads a horde's deck for its `deckRev` (design point 2/6), re-fetched
  *  on `retry()` after a failure. Never touches the offline
  *  `useHordeGameStore`: that store drives a Local Horde fight, and an online
  *  table's horde lives in `GameState` instead.
@@ -119,7 +120,12 @@ function useHordeDeckLoad(hordeId: string): HordeDeckLoad & { retry(): void } {
     loadHordeDeck(hordeId)
       .then((def) => {
         if (!cancelled)
-          setSettled({ id: hordeId, token: retryToken, status: 'loaded', rev: def.rev });
+          setSettled({
+            id: hordeId,
+            token: retryToken,
+            status: 'loaded',
+            rev: tableDeckRev(def.rev),
+          });
       })
       .catch(() => {
         if (!cancelled) setSettled({ id: hordeId, token: retryToken, status: 'error' });
