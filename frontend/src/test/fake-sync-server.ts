@@ -32,6 +32,8 @@ interface FakeServer {
   conflicted: string[];
   /** Every push rejects, as when the network drops. */
   pushFails: boolean;
+  /** This many pushes are applied, then reject: the answer never arrives. */
+  lostAnswers: number;
 }
 
 export const server = ((globalThis as { __fakeSync?: FakeServer }).__fakeSync ??= {
@@ -46,6 +48,7 @@ export const server = ((globalThis as { __fakeSync?: FakeServer }).__fakeSync ??
   pushed: [] as { upserts: Op[]; deletions: Op[] }[],
   conflicted: [] as string[],
   pushFails: false,
+  lostAnswers: 0,
 });
 
 export const authApi = {
@@ -98,6 +101,10 @@ export const authApi = {
     for (const d of deletions) {
       remove(d.kind, d.id);
       applied.push({ kind: d.kind, id: d.id, rev: server.rev, deletedAt: 1 });
+    }
+    if (server.lostAnswers > 0) {
+      server.lostAnswers--;
+      throw new Error('network');
     }
     return { applied, conflicts, cursor: server.rev };
   },
@@ -214,6 +221,7 @@ export async function resetFake(): Promise<void> {
   server.pushed.length = 0;
   server.conflicted.length = 0;
   server.pushFails = false;
+  server.lostAnswers = 0;
 }
 
 /** A signed-in tab that already holds two cards and three decks. */

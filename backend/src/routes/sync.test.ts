@@ -1031,3 +1031,71 @@ describe('E354: a cursor never passes a row that commits later', () => {
     }
   });
 });
+
+describe('a row named in both lists, and a delete followed by its Undo (E1190)', () => {
+  const data = (id: string, name = id) => ({ id, name, copyId: id, scryfallId: 'sf-both' });
+  const kinds = ['import', 'card', 'binder', 'deck', 'game', 'list', 'cube'];
+  const liveIds = async (cookie: string) =>
+    (await pull(cookie)).rows.filter((r) => r.deletedAt == null).map((r) => `${r.kind}:${r.id}`);
+
+  it('keeps a row whose delete and Undo arrive as two requests', async () => {
+    const cookie = await registerAndGetCookie('undo_two_posts');
+    const upserts = kinds.map((kind) => ({ kind, id: `${kind}1`, data: data(`${kind}1`) }));
+    await push(cookie, { upserts });
+    await push(cookie, { deletions: upserts.map(({ kind, id }) => ({ kind, id })) });
+    await push(cookie, { upserts });
+
+    expect((await liveIds(cookie)).sort()).toEqual(kinds.map((k) => `${k}:${k}1`).sort());
+  });
+
+  it('deletes a row in both lists and names it once, whatever its kind', async () => {
+    const cookie = await registerAndGetCookie('both_lists');
+    const upserts = kinds.map((kind) => ({ kind, id: `${kind}1`, data: data(`${kind}1`) }));
+    const res = await push(cookie, {
+      upserts,
+      deletions: upserts.map(({ kind, id }) => ({ kind, id })),
+    });
+
+    expect(await liveIds(cookie)).toEqual([]);
+    expect(res.applied).toHaveLength(kinds.length);
+    expect(res.applied.every((a: { deletedAt: number | null }) => a.deletedAt)).toBe(true);
+  });
+
+  it('reports no deck conflict for an edit the same request deletes', async () => {
+    const cookie = await registerAndGetCookie('both_deck');
+    await push(cookie, { upserts: [{ kind: 'deck', id: 'd', data: data('d') }] });
+    const res = await push(cookie, {
+      upserts: [{ kind: 'deck', id: 'd', data: data('d', 'edited'), clientRev: 1 }],
+      deletions: [{ kind: 'deck', id: 'd' }],
+    });
+
+    expect(res.conflicts).toEqual([]);
+    expect(await liveIds(cookie)).toEqual([]);
+  });
+
+  it('deletes a card in both lists under a group check, and leaves its group', async () => {
+    const cookie = await registerAndGetCookie('both_group');
+    const cards = ['g1', 'g2'].map((id) => ({ kind: 'card', id, data: data(id) }));
+    await push(cookie, { upserts: cards });
+    const res = await push(cookie, {
+      upserts: [cards[0]],
+      deletions: [{ kind: 'card', id: 'g1' }],
+      cardGroupChecks: [{ scryfallId: 'sf-both', finish: 'nonfoil', baseline: ['g1', 'g2'] }],
+    });
+
+    expect(res.conflicts).toEqual([]);
+    expect(await liveIds(cookie)).toEqual(['card:g2']);
+  });
+
+  it('cascades an import in both lists to its cards', async () => {
+    const cookie = await registerAndGetCookie('both_import');
+    const upserts = [
+      { kind: 'import', id: 'i', data: data('i') },
+      { kind: 'card', id: 'c', data: data('c'), importId: 'i' },
+    ];
+    await push(cookie, { upserts });
+    await push(cookie, { upserts, deletions: [{ kind: 'import', id: 'i' }] });
+
+    expect(await liveIds(cookie)).toEqual([]);
+  });
+});

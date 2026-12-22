@@ -422,6 +422,15 @@ syncRouter.post('/', syncLimiter, requireOwner, async (req: Request, res: Respon
     });
   }
 
+  // One body can name a row in both lists: a tab older than E1190 sends a queued
+  // delete with the Undo that followed it, or an edit with the delete that
+  // followed. The two look the same here (the lists have no order between
+  // them), so the delete wins, as it always has: an edit then delete must
+  // delete. The upsert is dropped up front, so it can't half-apply as a deck
+  // conflict, a card group conflict or a second `applied` entry for the row.
+  const deleted = new Set(deletions.value.map((d) => `${d.kind}:${d.id}`));
+  const writes = upserts.value.filter((u) => !deleted.has(`${u.kind}:${u.id}`));
+
   const now = Date.now();
   const applied: AppliedRow[] = [];
   const conflicts: Array<{
@@ -513,7 +522,7 @@ syncRouter.post('/', syncLimiter, requireOwner, async (req: Request, res: Respon
     let staleCardServerRows = new Map<string, { data: unknown; rev: number; importId: string }>();
     if (staleGroups.size > 0) {
       const touchedCardIds = [
-        ...upserts.value.filter((u) => u.kind === 'card').map((u) => u.id),
+        ...writes.filter((u) => u.kind === 'card').map((u) => u.id),
         ...deletions.value.filter((d) => d.kind === 'card').map((d) => d.id),
       ];
       if (touchedCardIds.length > 0) {
@@ -540,7 +549,7 @@ syncRouter.post('/', syncLimiter, requireOwner, async (req: Request, res: Respon
     // queries total. nextval() is non-transactional, so a rollback just leaves
     // unused gaps in the sequence — harmless. (Import-cascade tombstones draw
     // their revs from nextval() inside the cascade UPDATE itself, below.)
-    const revs = await allocRevs(client, upserts.value.length + deletions.value.length);
+    const revs = await allocRevs(client, writes.length + deletions.value.length);
     let ri = 0;
 
     // ── Upserts: one bulk INSERT … ON CONFLICT per kind via unnest. ──
@@ -553,7 +562,7 @@ syncRouter.post('/', syncLimiter, requireOwner, async (req: Request, res: Respon
     // Decks are handled separately (optimistic concurrency, below), not in the
     // bulk unnest path. De-duped by id like the buckets — last write wins.
     const deckUpserts = new Map<string, { data: string | null; rev: number; clientRev: number }>();
-    for (const u of upserts.value) {
+    for (const u of writes) {
       const r = revs[ri++];
       if (u.kind === 'deck') {
         deckUpserts.set(u.id, {
@@ -796,10 +805,9 @@ syncRouter.post('/', syncLimiter, requireOwner, async (req: Request, res: Respon
   // Rejected ops (conflicts) can now come from either upserts or deletions
   // (E129 card-group check, not just the deck path), so back out cascade
   // count from the total submitted minus whatever wasn't applied.
-  const cascaded =
-    applied.length - (upserts.value.length + deletions.value.length - conflicts.length);
+  const cascaded = applied.length - (writes.length + deletions.value.length - conflicts.length);
   logger.debug(
-    `[sync] POST.ok user=${userId} upserts=${upserts.value.length} ` +
+    `[sync] POST.ok user=${userId} upserts=${writes.length} ` +
       `deletions=${deletions.value.length} conflicts=${conflicts.length} ` +
       `cascaded=${cascaded} cursor=${cursor}`
   );
