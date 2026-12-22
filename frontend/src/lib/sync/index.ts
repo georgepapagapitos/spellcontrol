@@ -4,9 +4,6 @@ import {
   pushSync,
   clearCollectionSync,
   type SyncRow,
-  type SyncUpsert,
-  type SyncDeletion,
-  type SyncCardGroupCheck,
   type SyncPushResult,
 } from '@/lib/account/auth-api';
 import * as queue from './mutation-queue';
@@ -28,7 +25,6 @@ import { applyPrices } from '@/lib/collection/card-prices';
 import {
   baseRevFor,
   cardGroupIdentity,
-  cardGroupKeyStr,
   confirmedGroupCounts,
   seedCardPrices,
   stripCardPrice,
@@ -43,6 +39,20 @@ import { describeConflicts, isDeckShaped, notifyForeignDeckEdit } from './confli
 import type { EnrichedCard } from '@/types/index';
 import type { Deck } from '@/store/decks';
 import { offlineSavedLine } from '@/lib/util/shared-copy';
+import { reconcileBinderRefs } from '@/lib/binder/binder-refs';
+import {
+  clearPullPartial,
+  isPullMarkedPartial,
+  isPullPartial,
+  markPullPartial,
+  noteStoresRead,
+  storesReadPartial,
+  takeBinderRemapOwed,
+  unhydratedIds,
+  stillAsPulledOver,
+} from './partial-pull';
+import { buildOutbound, upsertMutation } from './outbound';
+import { storeRows } from './store-rows';
 
 /**
  * Whether a mutation should go to the durable IDB outbox + debounced drain
@@ -110,7 +120,12 @@ const FOCUS_PULL_THROTTLE_MS = 3000;
 
 let cursor = 0;
 let currentOwnerId: string | null = null;
-let isPulling = false;
+/**
+ * The wipe epoch of the pull in flight, or null. By epoch, not a boolean: a
+ * sign-in while the last account's page is still in flight must start its own
+ * pull, not find one "running" and skip it (E1171).
+ */
+let pullingEpoch: number | null = null;
 let isPushing = false;
 let pushPending = false;
 let pushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -125,18 +140,6 @@ let broadcastChannel: BroadcastChannel | null = null;
  * withSuspendedHydration scopes don't prematurely re-enable rehydration.
  */
 let hydrationSuspendDepth = 0;
-/**
- * `kind:id` of every row a pull has written to IDB that the in-memory stores
- * have not been rebuilt from yet. A pull lands each page in IDB first and the
- * stores catch up only at rehydrateStoresFromIdb() — for a multi-page pull,
- * once at the very end — so in between, a store snapshot is NOT the account:
- * it is missing every row in this set. persistKind diffs a snapshot against
- * IDB and tombstones the difference; handed a mid-pull snapshot it deleted
- * 2,001 of an 11.5k-card account on the server (playtest batch 9: an accepted
- * trade settling on a fresh device, 30s into its first pull). Rows in this set
- * are never tombstoned by a snapshot diff. Cleared by every rehydration.
- */
-const unhydratedIds = new Set<string>();
 /**
  * One drift-triggered refetch per session (E291). A second one would mean the
  * refetch itself did not converge, which is not a staleness problem and would
@@ -339,6 +342,7 @@ function saveCursor(v: number): void {
 }
 function clearCursor(): void {
   cursor = 0;
+  clearPullPartial();
   try {
     localStorage.removeItem(CURSOR_KEY);
   } catch {
@@ -663,6 +667,8 @@ function resetDriverState(): void {
   pulledOnce = false;
   reconciledThisSession = false;
   unhydratedIds.clear();
+  noteStoresRead(false);
+  takeBinderRemapOwed();
   webUnsyncedIds.clear();
   hydratedUnsyncedIds = new Set();
   pushProgress = null;
@@ -689,6 +695,10 @@ export async function clearCollectionRemote(): Promise<boolean> {
   // the next drain; the local rows are gone server-side, so drop both.
   await queue.dropKinds(['card', 'import', 'list']);
   await estore.wipeKinds(['card', 'import', 'list']);
+  // The clear is the person's own write too: its Undo restores these rows.
+  for (const key of unhydratedIds.keys()) {
+    if (/^(card|import|list):/.test(key)) unhydratedIds.delete(key);
+  }
   await refreshPending();
   // Pull the tombstones so the cursor advances past them — otherwise the next
   // pull replays the whole clear as a delta.
@@ -797,6 +807,7 @@ export async function recordUpsert(
   const syncData =
     kind === 'card' ? stripCardPrice(data as { purchasePrice?: number; pricedAt?: number }) : data;
   const epoch = currentWipeEpoch();
+  unhydratedIds.delete(`${kind}:${id}`);
   const prior = await estore.getById(kind, id);
   if (isStale(epoch)) return;
   const syncedRev = baseRevFor(prior);
@@ -836,6 +847,7 @@ export async function recordUpsert(
  * arrive on the next pull and rehydrateStores drops them locally).
  */
 export async function recordDelete(kind: EntityKind, id: string): Promise<void> {
+  unhydratedIds.delete(`${kind}:${id}`);
   const epoch = currentWipeEpoch();
   const prior = await estore.getById(kind, id);
   if (isStale(epoch)) return;
@@ -862,34 +874,6 @@ export interface PersistOptions {
    * Native ignores it (its queue drain is always detached).
    */
   detachPush?: boolean;
-}
-
-/**
- * The outbound upsert for one row. `groupCounts` is passed only for a card
- * that is NEW to this device: joining an already-owned printing+finish group
- * is a cardinality change, so it gets tagged for buildOutbound to verify the
- * group's live membership against the server before the add lands (E129).
- */
-function upsertMutation(
-  kind: EntityKind,
-  id: string,
-  data: unknown,
-  importId: string | undefined,
-  groupCounts: Map<string, number> | undefined
-): queue.Mutation {
-  let cardGroup: queue.CardGroup | undefined;
-  if (kind === 'card' && groupCounts) {
-    const g = cardGroupIdentity(data);
-    if (g && (groupCounts.get(cardGroupKeyStr(g)) ?? 0) > 0) cardGroup = g;
-  }
-  return {
-    op: 'upsert',
-    kind,
-    id,
-    data,
-    ...(kind === 'card' && importId !== undefined ? { importId } : {}),
-    ...(cardGroup ? { cardGroup } : {}),
-  };
 }
 
 /**
@@ -929,6 +913,11 @@ async function persistKind<T>(
   const muts: queue.Mutation[] = [];
   for (const r of rows) {
     const id = getId(r);
+    // Untouched since before a pull rewrote or deleted it: see unhydratedIds.
+    const key = `${kind}:${id}`;
+    if (stillAsPulledOver(key, r)) continue;
+    // The person's own write from here on: an Undo must be able to put it back.
+    unhydratedIds.delete(key);
     const existing = localById.get(id);
     const unchanged =
       existing != null &&
@@ -965,7 +954,8 @@ async function persistKind<T>(
     // Absent from the snapshot because the stores never saw it, not because
     // the user removed it — see unhydratedIds. Skipping is never lossy: the
     // row is live on the server and reaches the store at the next rehydrate.
-    if (unhydratedIds.has(`${kind}:${id}`)) {
+    const key = `${kind}:${id}`;
+    if (unhydratedIds.has(key) && unhydratedIds.get(key) === undefined) {
       unhydratedKept++;
       continue;
     }
@@ -975,6 +965,13 @@ async function persistKind<T>(
     logger.warn(
       `[sync] ${kind} persisted while a pull was landing rows; kept ${unhydratedKept} pulled rows the snapshot had not seen`
     );
+  }
+  // A removal counts even where the pull had already dropped the row from
+  // IndexedDB and there is nothing to send: its Undo must still go through.
+  for (const [key, row] of unhydratedIds) {
+    const [of, ...id] = key.split(':');
+    if (of === kind && row !== undefined && !desiredIds.has(id.join(':')))
+      unhydratedIds.delete(key);
   }
   if (toDelete.length > 0) await estore.deleteMany(kind, toDelete);
   if (isStale(epoch)) return;
@@ -1065,7 +1062,11 @@ export const persistCubesState = (cubes: ReadonlyArray<{ id: string }>): Promise
  * applyServerRows still writes each page to IDB per-page; only the expensive
  * in-memory hydration is deferred.
  */
-async function pullPages(epoch: number): Promise<{
+async function pullPages(
+  epoch: number,
+  /** Collects `kind:id` of every row delivered (the drift refetch's sweep). */
+  seen?: Set<string>
+): Promise<{
   appliedAny: boolean;
   counts?: Partial<Record<EntityKind, number>>;
 }> {
@@ -1081,6 +1082,9 @@ async function pullPages(epoch: number): Promise<{
       const page = await pullPage(cursor, fresh);
       if (isStale(epoch)) break;
       if (page.rows.length > 0) {
+        // Before the first row lands: a tab closed mid-write leaves a part too.
+        markPullPartial();
+        for (const r of page.rows) seen?.add(`${r.kind}:${r.id}`);
         await applyServerRows(page.rows, true, epoch);
         // Never advance a cursor past rows a wipe just threw away.
         if (isStale(epoch)) break;
@@ -1089,6 +1093,7 @@ async function pullPages(epoch: number): Promise<{
         appliedAny = true;
       }
       if (!page.hasMore) {
+        clearPullPartial();
         counts = page.counts;
         break;
       }
@@ -1132,10 +1137,44 @@ async function hasDriftedFromServer(
   return false;
 }
 
+/**
+ * After a drift refetch has delivered the whole account: drop the confirmed
+ * rows it did not include. Nothing is wiped beforehand, so a refetch that
+ * fails partway leaves the device with no less than it had. `before` is each
+ * row's rev when the refetch started: a row written since is not stale.
+ */
+async function sweepUnseen(
+  before: Map<string, number>,
+  seen: Set<string>,
+  epoch: number
+): Promise<void> {
+  const held = await storeRows(estore.ALL_KINDS);
+  for (const kind of estore.ALL_KINDS) {
+    const gone = (await estore.getAllLive(kind))
+      .filter((r) => !seen.has(`${kind}:${r.id}`) && before.get(`${kind}:${r.id}`) === r.rev)
+      .map((r) => r.id);
+    if (gone.length === 0) continue;
+    if (isStale(epoch)) return;
+    for (const id of gone) unhydratedIds.set(`${kind}:${id}`, held.get(`${kind}:${id}`));
+    await estore.deleteMany(kind, gone);
+  }
+}
+
+/** `kind:id` → rev of every row the server has confirmed. */
+async function confirmedRevs(): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  for (const kind of estore.ALL_KINDS) {
+    for (const r of await estore.getAllLive(kind)) {
+      if (r.rev > 0) out.set(`${kind}:${r.id}`, r.rev);
+    }
+  }
+  return out;
+}
+
 async function pull(): Promise<void> {
-  if (isPulling || !currentOwnerId) return;
-  isPulling = true;
   const epoch = currentWipeEpoch();
+  if (pullingEpoch === epoch || !currentOwnerId) return;
+  pullingEpoch = epoch;
   try {
     const first = await pullPages(epoch);
     if (isStale(epoch)) return;
@@ -1151,14 +1190,20 @@ async function pull(): Promise<void> {
       if (isStale(epoch)) return;
       reconciledThisSession = true;
       logger.warn('[sync] refetching from scratch to resync with the server');
-      await estore.wipeAll();
       clearCursor();
-      const again = await pullPages(epoch);
+      markPullPartial();
+      const before = await confirmedRevs();
+      const seen = new Set<string>();
+      await pullPages(epoch, seen);
       if (isStale(epoch)) return;
-      appliedAny = appliedAny || again.appliedAny;
+      await sweepUnseen(before, seen, epoch);
+      if (isStale(epoch)) return;
+      appliedAny = true;
     }
 
-    if (appliedAny) await rehydrateStoresFromIdb(epoch);
+    // Stores read mid-pull are re-read even if this pull brought nothing new:
+    // the corrections that waited for the whole account run on that read.
+    if (appliedAny || storesReadPartial()) await rehydrateStoresFromIdb(epoch);
     broadcastCursor();
     pullError = false;
     if (!pulledOnce) {
@@ -1178,7 +1223,7 @@ async function pull(): Promise<void> {
     pullError = true;
     recomputeError();
   } finally {
-    isPulling = false;
+    if (pullingEpoch === epoch) pullingEpoch = null;
   }
 }
 
@@ -1268,116 +1313,6 @@ async function applyPushResult(result: SyncPushResult, epoch: number): Promise<n
 
   if (result.cursor > hint) hint = result.cursor;
   return hint;
-}
-
-/**
- * Build the /api/sync POST body from a batch of mutations. For deck upserts the
- * optimistic-concurrency `clientRev` is re-derived from the LIVE IDB `syncedRev`
- * at send time — never the value baked when the edit was enqueued. A second
- * same-device edit to a deck, made before the first push's ack stamped the new
- * `syncedRev`, would otherwise carry a stale base rev: the server's strict
- * `rev = clientRev` check would reject it as a cross-device conflict, firing a
- * spurious "changed on another device" toast and silently dropping the edit —
- * all on one device. Reading the freshly-stamped `syncedRev` here keeps each
- * dependent push chained to the rev our own prior push produced. A genuine
- * cross-device conflict still trips: that base never got stamped forward locally.
- *
- * `cardGroupChecks` (E129) gets the same send-time re-derivation treatment,
- * for the same reason: a mutation's `cardGroup` tag (baked at enqueue time)
- * only says WHICH printing it belongs to, never the group's baseline — that's
- * always read fresh from local IDB here, so a chained same-device edit to the
- * same printing asserts against this device's latest confirmed view instead
- * of a value that would already be stale by the time it's sent.
- */
-async function buildOutbound(
-  muts: queue.Mutation[],
-  pendingDeletes: readonly queue.Mutation[] = muts
-): Promise<{
-  upserts: SyncUpsert[];
-  deletions: SyncDeletion[];
-  cardGroupChecks?: SyncCardGroupCheck[];
-}> {
-  const upserts: SyncUpsert[] = [];
-  const deletions: SyncDeletion[] = [];
-  const candidateGroups = new Map<string, queue.CardGroup>();
-  // Confirmed copies still waiting to be deleted, per group. They are already
-  // gone from live IDB (persistKind hard-deletes before enqueueing), but the
-  // server still has them — so the baseline the server compares against must
-  // include them, or removing ONE of two copies always reads as stale: the
-  // client asserted [c-2], the server held [c-1, c-2], and the delete bounced
-  // with "A card quantity changed on another device" while both copies came
-  // back. That is how a settled trade silently un-settled itself on the
-  // accepting device.
-  //
-  // `pendingDeletes` spans the WHOLE outstanding queue, not just this batch
-  // (see queue.pendingCardDeletes). Scoping it to the batch is what made
-  // "Delete entire collection" unable to finish: a 13k-card clear drains 500
-  // ops at a time, almost every printing group has copies in more than one
-  // batch, so every batch under-claimed its baseline, the server rejected the
-  // deletes as stale and handed the rows straight back.
-  const deletedConfirmedByGroup = new Map<string, string[]>();
-  for (const m of pendingDeletes) {
-    if (m.op !== 'delete' || m.kind !== 'card' || !m.cardGroup) continue;
-    if ((m.syncedRev ?? 0) <= 0) continue;
-    const key = cardGroupKeyStr(m.cardGroup);
-    const arr = deletedConfirmedByGroup.get(key) ?? [];
-    arr.push(m.id);
-    deletedConfirmedByGroup.set(key, arr);
-  }
-  for (const m of muts) {
-    if (m.op === 'upsert') {
-      const upsert: SyncUpsert = {
-        kind: m.kind,
-        id: m.id,
-        data: m.data,
-        ...(m.kind === 'card' && m.importId !== undefined ? { importId: m.importId } : {}),
-      };
-      if (m.kind === 'deck') {
-        const rev = baseRevFor(await estore.getById('deck', m.id));
-        if (rev > 0) upsert.clientRev = rev;
-      }
-      if (m.kind === 'card' && m.cardGroup) {
-        candidateGroups.set(cardGroupKeyStr(m.cardGroup), m.cardGroup);
-      }
-      upserts.push(upsert);
-    } else {
-      if (m.kind === 'card' && m.cardGroup) {
-        candidateGroups.set(cardGroupKeyStr(m.cardGroup), m.cardGroup);
-      }
-      deletions.push({ kind: m.kind, id: m.id });
-    }
-  }
-
-  let cardGroupChecks: SyncCardGroupCheck[] | undefined;
-  if (candidateGroups.size > 0) {
-    const liveCards = await estore.getAllLive('card');
-    const checks: SyncCardGroupCheck[] = [];
-    for (const g of candidateGroups.values()) {
-      const key = cardGroupKeyStr(g);
-      // Set, not concat: a row restored by an earlier conflict can be live in
-      // IDB while its delete is still queued, and a duplicated id would fail
-      // the server's exact set comparison for no reason.
-      const baseline = [
-        ...new Set(
-          liveCards
-            .filter((row) => {
-              const identity = cardGroupIdentity(row.data);
-              return baseRevFor(row) > 0 && identity != null && cardGroupKeyStr(identity) === key;
-            })
-            .map((row) => row.id)
-            .concat(deletedConfirmedByGroup.get(key) ?? [])
-        ),
-      ].sort();
-      // An empty baseline means the group has no confirmed members yet (a
-      // first-time add) — nothing for the server to compare against, so skip
-      // sending a check for it at all (it can only ever match trivially).
-      if (baseline.length > 0)
-        checks.push({ scryfallId: g.scryfallId, finish: g.finish, baseline });
-    }
-    if (checks.length > 0) cardGroupChecks = checks;
-  }
-
-  return { upserts, deletions, cardGroupChecks };
 }
 
 /**
@@ -1684,6 +1619,12 @@ async function applyServerRows(
   epoch: number
 ): Promise<void> {
   if (isStale(epoch)) return;
+  // What the stores hold for these rows, before any of them is overwritten.
+  const heldNow = await storeRows([...new Set(rows.map((r) => r.kind))]);
+  if (isStale(epoch)) return;
+  const hold = (key: string) => {
+    if (!unhydratedIds.has(key)) unhydratedIds.set(key, heldNow.get(key));
+  };
   // Batch by kind so we can write all upserts / all deletes in one IDB tx per kind.
   const upsertsByKind = new Map<EntityKind, estore.StoredRow[]>();
   const deletionsByKind = new Map<EntityKind, { id: string; rev: number; deletedAt: number }[]>();
@@ -1742,8 +1683,8 @@ async function applyServerRows(
 
   for (const [kind, rows] of upsertsByKind) {
     if (isStale(epoch)) return;
+    for (const r of rows) hold(`${kind}:${r.id}`);
     await estore.putMany(kind, rows);
-    for (const r of rows) unhydratedIds.add(`${kind}:${r.id}`);
   }
   // Write a tombstone row (data: null, deletedAt set) rather than hard-removing
   // the key, so a re-delivered tombstone on a lagging cursor stays deleted
@@ -1752,6 +1693,7 @@ async function applyServerRows(
   // not open thousands of IDB transactions.
   for (const [kind, dels] of deletionsByKind) {
     if (isStale(epoch)) return;
+    for (const d of dels) hold(`${kind}:${d.id}`);
     await estore.putTombstones(kind, dels);
   }
   if (isStale(epoch)) return;
@@ -1817,7 +1759,7 @@ export function withSuspendedHydration<T>(fn: () => Promise<T>): Promise<T> {
  */
 export function isPullApplying(): boolean {
   return (
-    isPulling ||
+    pullingEpoch !== null ||
     hydrationSuspendDepth > 0 ||
     unhydratedIds.size > 0 ||
     (currentOwnerId !== null && syncedState === 'syncing' && !syncError)
@@ -1987,6 +1929,8 @@ async function rehydrateStoresFromIdb(
   // so they're part of the hydrated set (no flash, and guests — who have no pull
   // to restore them — don't lose them). Idempotent + self-disabling.
   await migrateLegacyCubes();
+  // Read on both sides of the rows: another tab's pull may start meanwhile.
+  const markedBefore = isPullMarkedPartial();
   // Play history is no longer read here: a finished game's record is the
   // server's `game_results` row (store/play.ts loadHistory), not a per-user
   // synced entity. The 'game' kind stays in the store/schema for old rows.
@@ -2046,6 +1990,11 @@ async function rehydrateStoresFromIdb(
   // A wipe ran while the rows were read: they belong to the last account.
   if (stale()) return;
 
+  // Both before the setState: the double-claim heals it triggers ask. The
+  // stores are about to hold everything IDB holds.
+  noteStoresRead(markedBefore || isPullMarkedPartial());
+  unhydratedIds.clear();
+
   setApplyingServer(true);
   try {
     // Casts: rows are stored with a typed shape on write (see persistKind),
@@ -2069,9 +2018,6 @@ async function rehydrateStoresFromIdb(
   } finally {
     setApplyingServer(false);
   }
-  // The stores now hold everything IDB holds.
-  unhydratedIds.clear();
-
   // Release allocatedCopyId pointers orphaned by the collection/decks state
   // just applied above (E133) — without this, a stale pointer sits until the
   // next LOCAL collection mutation happens to trigger the same remap via
@@ -2082,7 +2028,14 @@ async function rehydrateStoresFromIdb(
   // double-claim self-heal in store/decks.ts's subscriber. Mirrors
   // remapDeckAllocations's own decks-then-cubes ordering (store/collection.ts)
   // so a cube can't claim a copy a deck just reclaimed.
-  if (deckData.length > 0) {
+  // Never from part of a pull: a deck whose card rows are still on their way
+  // would be unbound, or re-bound to another copy, and pushed (E1171).
+  if (!isPullPartial() && takeBinderRemapOwed()) {
+    const { binders } = useCollectionStore.getState();
+    const result = reconcileBinderRefs(binders, cardData as unknown as EnrichedCard[], []);
+    if (result.changed) useCollectionStore.setState({ binders: result.binders });
+  }
+  if (deckData.length > 0 || cubeData.length > 0) {
     // Same structural cast as the setState calls above: cardData's static
     // type is narrowed by applyPrices's generic to the price-relevant fields
     // only, but the underlying objects are full EnrichedCard rows.

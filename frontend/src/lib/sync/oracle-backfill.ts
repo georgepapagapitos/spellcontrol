@@ -1,5 +1,6 @@
 import { setApplyingServer } from './applying-server';
 import * as estore from './entity-store';
+import { carryUnhydrated } from './partial-pull';
 import { currentWipeEpoch, isStale } from './wipe-epoch';
 import { fetchOracleIds } from '@/lib/api/combos';
 
@@ -79,13 +80,13 @@ export async function backfillOracleIds(): Promise<void> {
       // subscriber; cards have no auto-persist subscriber).
       setApplyingServer(true);
       try {
-        const updated = useCollectionStore
-          .getState()
-          .cards.map((c) =>
-            !c.oracleId && c.scryfallId && map[c.scryfallId]
-              ? { ...c, oracleId: map[c.scryfallId] }
-              : c
-          );
+        const before = useCollectionStore.getState().cards;
+        const updated = before.map((c) =>
+          !c.oracleId && c.scryfallId && map[c.scryfallId]
+            ? { ...c, oracleId: map[c.scryfallId] }
+            : c
+        );
+        carryUnhydrated('card', before, updated);
         useCollectionStore.setState({ cards: updated } as unknown as Parameters<
           typeof useCollectionStore.setState
         >[0]);

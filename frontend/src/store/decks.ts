@@ -1,6 +1,7 @@
 import { logger } from '@/lib/util/logger';
 import { create } from 'zustand';
 import { isApplyingServer } from '@/lib/sync/applying-server';
+import { carryUnhydrated, isPullPartial } from '@/lib/sync/partial-pull';
 import { track } from '@/lib/util/analytics';
 import { isApplyingAnalysis } from '@/lib/sync/applying-analysis';
 import type { AiScope } from '@/lib/ai/ai-scope';
@@ -1635,7 +1636,7 @@ export function withAllocationHealDeferred(fn: () => void): void {
   } finally {
     healDeferred--;
   }
-  if (healDeferred > 0) return;
+  if (healDeferred > 0 || isPullPartial()) return;
   const { decks, changed } = dedupeDeckAllocations(useDecksStore.getState().decks);
   if (changed) useDecksStore.setState({ decks });
 }
@@ -1671,8 +1672,8 @@ export function withAllocationHealDeferred(fn: () => void): void {
 useDecksStore.subscribe((state, prev) => {
   if (state.decks === prev.decks) return;
 
-  const { decks: healed, changed } =
-    healDeferred > 0 ? { decks: state.decks, changed: false } : dedupeDeckAllocations(state.decks);
+  const settled = healDeferred > 0 || isPullPartial() ? [] : state.decks;
+  const { decks: healed, changed } = dedupeDeckAllocations(settled);
   if (changed) {
     if (isApplyingServer()) {
       queueMicrotask(() => {
@@ -1690,7 +1691,7 @@ useDecksStore.subscribe((state, prev) => {
   if (isApplyingServer()) return;
   // Analysis writes (bracket/grade/gap) are derived/cached data — skip sync so
   // merely opening a deck doesn't enqueue a full persistDecksState for all decks.
-  if (isApplyingAnalysis()) return;
+  if (isApplyingAnalysis()) return carryUnhydrated('deck', prev.decks, state.decks);
   void import('@/lib/sync')
     .then((sync) => sync.persistDecksState(state.decks))
     // See store/cube.ts — a swallowed persist rejection is invisible data loss.

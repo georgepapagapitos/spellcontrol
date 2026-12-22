@@ -1,5 +1,6 @@
 import { logger } from '@/lib/util/logger';
 import { isApplyingServer } from '@/lib/sync/applying-server';
+import { isPullPartial, oweBinderRemap } from '@/lib/sync/partial-pull';
 import { isForeignSession } from '@/lib/sync/device-session';
 import { track } from '@/lib/util/analytics';
 import { create } from 'zustand';
@@ -446,6 +447,7 @@ function remapDeckAllocations(newCards: EnrichedCard[]): void {
 function remapBinderRefs(prevCards: EnrichedCard[], newCards: EnrichedCard[]): void {
   const { binders } = useCollectionStore.getState();
   if (binders.length === 0) return;
+  if (isPullPartial()) return oweBinderRemap();
   const result = reconcileBinderRefs(binders, newCards, prevCards);
   if (result.changed) useCollectionStore.setState({ binders: result.binders });
 }
@@ -1140,6 +1142,8 @@ export const useCollectionStore = create<CollectionState>()(
           // collection, and the log reads $0 as "the collection was deleted"
           // (sinceLastReset), so it would wipe the trend off every surface.
           const refreshedTotal = afterCards.reduce((sum, c) => sum + (c.purchasePrice ?? 0), 0);
+          // Half a pulled collection: the prices are cached, nothing is recorded.
+          if (isPullPartial()) return;
           if (refreshedTotal > 0) {
             recordValueSnapshot(
               refreshedTotal,
@@ -1206,7 +1210,9 @@ export const useCollectionStore = create<CollectionState>()(
           // A $0 total here is an unpriced collection, not a worthless one —
           // logging it would poison today's point; the refresh below fills the
           // prices in and records the real one.
-          if (total > 0) void recordCollectionSnapshot(total).catch(() => {});
+          if (total > 0 && !isPullPartial()) {
+            void recordCollectionSnapshot(total).catch(() => {});
+          }
 
           // Never reach for the network when we know we're offline. (navigator is
           // absent in the node test env; treat that as "online" so logic is testable.)
@@ -2055,6 +2061,8 @@ useCollectionStore.subscribe((state, prev) => {
   // refreshPrices re-sets `cards` once per price chunk and records its own
   // snapshot at the end — one point per refresh, not one per chunk.
   if (state.isRefreshingPrices) return;
+  // Half a pulled collection is not what it's worth.
+  if (isPullPartial()) return;
   if (state.cards.length === 0) {
     if (prev.cards.length === 0 || isApplyingServer()) return;
     void recordCollectionSnapshot(0).catch(() => {});

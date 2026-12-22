@@ -9,6 +9,7 @@ import {
   type AllocationInfo,
 } from '@/lib/collection/allocations-core';
 import { printingFinishKey } from '@/lib/collection/collection-mutations';
+import { isPullPartial } from '@/lib/sync/partial-pull';
 
 /**
  * Re-resolve every physical cube's pick→copy bindings against a replaced
@@ -93,6 +94,10 @@ export function remapCubeAllocations(newCollection: EnrichedCard[]): void {
  * take a cube's copy.
  */
 export function remapAllAllocations(newCollection: EnrichedCard[]): void {
+  // Mid-pull the collection or the decks are only part of the account: a claim
+  // that looks broken may be fine once the rest lands. The pull's last page
+  // runs this again (E1171).
+  if (isPullPartial()) return;
   const { decks, remapAllocations } = useDecksStore.getState();
   if (decks.length > 0) remapAllocations(newCollection, useCubeStore.getState().saved);
   remapCubeAllocations(newCollection);
@@ -116,6 +121,7 @@ function queueCubeClaimHeal(): void {
   healQueued = true;
   queueMicrotask(() => {
     healQueued = false;
+    if (isPullPartial()) return;
     const { cubes, changed } = dedupeCubeAllocations(
       useCubeStore.getState().saved,
       useDecksStore.getState().decks
