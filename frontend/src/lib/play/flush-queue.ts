@@ -48,6 +48,25 @@ export function commutes(a: GameAction): boolean {
   return a.type === 'horde-step' && (a.step.k === 'damage' || a.step.k === 'move');
 }
 
+/** A failed batch whose refetch failed too: nobody knows yet whether it landed. */
+export interface Unsure {
+  batch: GameAction[];
+  /** Taps queued behind it were dropped too, so those are lost for certain. */
+  alsoLost: boolean;
+}
+
+export const PART_LOST = 'Only part of that went through. Check your totals.';
+
+/** The notice to show once a later log can say whether the batch landed. */
+export function laterNotice(
+  notice: string | null,
+  unsure: Unsure | null,
+  fresh: GameState
+): string | null {
+  if (!unsure || notLogged(unsure.batch, fresh).length === unsure.batch.length) return notice;
+  return unsure.alsoLost ? PART_LOST : null;
+}
+
 const isAmount = (a: GameAction) =>
   a.type === 'life' ||
   a.type === 'poison' ||

@@ -9,7 +9,6 @@ import {
   applyAction,
   createGameState,
   gameToRecord,
-  isHordePassTake,
   makePlayer,
   normalizeCounterName,
   type GameAction,
@@ -44,10 +43,16 @@ import { subscribeGameEvents } from '@/lib/play/games-sse';
 import { subscribeGameLongPoll, usesLongPoll } from '@/lib/play/games-longpoll';
 import { cancelBoardPublish } from '@/lib/play/games-board';
 import { setHapticsEnabled } from '@/lib/util/haptics';
-import { hordeStepAlreadyMessage } from '@/lib/play/horde-step-message';
+import { hordeAlreadyMessage } from '@/lib/play/horde-step-message';
 import { clearUndo } from '@/lib/play/undo-stack';
 import { withClientIds } from '@/lib/play/client-ids';
-import { afterFailure, commutes, createRefusals } from '@/lib/play/flush-queue';
+import {
+  afterFailure,
+  commutes,
+  createRefusals,
+  laterNotice,
+  type Unsure,
+} from '@/lib/play/flush-queue';
 import { applyEditToRecord, applyEditToState } from '@/lib/play/edit-game-record';
 import { FORMAT_OPTIONS } from '@/lib/play/game-formats';
 import type { PublicBoard, TickerEntry } from '../lib/playtest/projection';
@@ -496,6 +501,7 @@ let pendingActions: GameAction[] = [];
 const refusals = createRefusals();
 /** Why the last flush lost something; stays up until the next action. */
 let notice: string | null = null;
+let unsure: Unsure | null = null;
 let flushPromise: Promise<void> | null = null;
 let serverVersion = 0;
 let serverCode: string | null = null;
@@ -545,7 +551,9 @@ function applyServerGameState(fresh: GameState, set: PlaySet): void {
   if (pendingActions.length === 0 && fresh.version > serverVersion) {
     serverVersion = fresh.version;
     const { online: before, onlineError } = usePlayStore.getState();
-    set({ online: fresh, onlineError: onlineError === notice ? notice : null });
+    const showing = onlineError === notice;
+    notice = laterNotice(notice, unsure, fresh);
+    set({ online: fresh, onlineError: showing ? notice : null });
     recordIfFinished(fresh, set);
     announceHostChange(fresh, before);
   }
@@ -1168,7 +1176,9 @@ export const usePlayStore = create<PlayState>()(
         pendingActions.push(...list);
 
         if (flushPromise) return refusals.answer(list, flushPromise);
-        notice = null;
+        // Cleared here, so a second identical failure is a new message.
+        notice = unsure = null;
+        set({ onlineError: null });
         flushPromise = (async () => {
           let base = cur; // the last state the server confirmed, to fall back on
           try {
@@ -1193,7 +1203,9 @@ export const usePlayStore = create<PlayState>()(
                   const now = serverCode === code ? fresh : null; // left for another game
                   const { keep, lost } = afterFailure(batch, pendingActions, base, now);
                   pendingActions = keep;
-                  if (lost.some((a) => e.status !== 409 || !commutes(a)))
+                  unsure = now ? null : { batch, alsoLost: lost.length > batch.length };
+                  // Only the batch's own horde damage and moves are sent again below.
+                  if (lost.some((a) => e.status !== 409 || !commutes(a) || !batch.includes(a)))
                     notice = get().onlineError;
                   if (!lost.length) set({ onlineError: notice });
                   refusals.add(lost);
@@ -1243,19 +1255,7 @@ export const usePlayStore = create<PlayState>()(
                     }
 
                     if (droppedHorde) {
-                      const fresh = get().online;
-                      const steps = fresh?.horde?.steps ?? [];
-                      const lastEntry = steps[steps.length - 1];
-                      const actorName = lastEntry
-                        ? (fresh?.players.find((p) => p.seat === lastEntry.seat)?.name ?? null)
-                        : null;
-                      // A passing confirm lands as two steps (confirm, take 0):
-                      // what that seat did was confirm, nobody took a hit.
-                      const kind = isHordePassTake(steps, steps.length - 1)
-                        ? 'confirm'
-                        : lastEntry?.k;
-                      const already =
-                        kind && actorName ? hordeStepAlreadyMessage(kind, actorName) : null;
+                      const already = hordeAlreadyMessage(get().online);
                       if (already) set({ onlineError: (notice = already) });
                     }
                   }

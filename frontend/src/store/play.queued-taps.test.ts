@@ -290,3 +290,105 @@ describe('taps queued behind a request that did not land', () => {
     expect(me(st().online!)).toEqual([40, 0]);
   });
 });
+
+describe('the lost-tap message', () => {
+  /** The next PATCH and its refetch both get no answer. */
+  const lostBoth = (lands: boolean) => {
+    const go = hold(lands ? 'lost-reply' : 'lost-request');
+    vi.mocked(getGame).mockRejectedValueOnce(offline());
+    return go;
+  };
+
+  it('goes once a later poll shows the tap landed', async () => {
+    await setup();
+    const go = lostBoth(true);
+    const a = tap(poison(2));
+    await go();
+    expect(await a).toBe(false);
+    expect(st().onlineError).toBe(FAILED);
+    await st().refreshOnline();
+    expect(me(st().online!)).toEqual([40, 2]);
+    expect(st().onlineError).toBeNull();
+  });
+
+  it('says part was lost when the tap landed and the one behind it was dropped', async () => {
+    await setup();
+    const go = lostBoth(true);
+    const a = tap(poison(2));
+    const b = tap(life(-3));
+    await go();
+    await bothDropped(a, b);
+    await st().refreshOnline();
+    expect(st().onlineError).toBe('Only part of that went through. Check your totals.');
+  });
+
+  it('stays when a later poll shows the tap never arrived', async () => {
+    await setup();
+    const go = lostBoth(false);
+    const a = tap(poison(2));
+    await go();
+    await a;
+    server = applyAction(server, { type: 'life', seat: 1, delta: -1, actorSeat: 1 });
+    await st().refreshOnline();
+    expect(st().onlineError).toBe(FAILED);
+  });
+
+  it('is set again by a second identical failure, so it is announced again', async () => {
+    await setup();
+    const seen: (string | null)[] = [];
+    const stop = usePlayStore.subscribe((s) => {
+      if (s.onlineError !== (seen.at(-1) ?? null)) seen.push(s.onlineError);
+    });
+    for (let i = 0; i < 2; i++) {
+      const go = hold('lost-request');
+      const a = tap(life(-1));
+      await go();
+      await a;
+    }
+    stop();
+    expect(seen).toEqual([FAILED, null, FAILED]);
+  });
+
+  it('is up when a queued horde step is lost to a conflict', async () => {
+    await setup();
+    server = { ...server, horde: { steps: [] } } as unknown as GameState;
+    vi.mocked(getGame).mockImplementation(async () => server);
+    st().clearOnline();
+    vi.mocked(createGame).mockResolvedValue(server);
+    await st().hostOnline({} as never);
+    st().stopPolling();
+    const sent: GameAction[] = [];
+    let release!: () => void;
+    vi.mocked(patchGame).mockImplementation(async (_code, _version, actions) => {
+      sent.push(...actions);
+      server = { ...server, version: server.version + 1 };
+      return { game: server };
+    });
+    vi.mocked(patchGame).mockImplementationOnce(async () => {
+      await new Promise<void>((r) => (release = r));
+      throw conflict();
+    });
+    const step = (n: number) =>
+      ({ type: 'horde-step', actorSeat: 0, at: 0, step: { k: 'damage', seat: 0, n } }) as never;
+    const a = st().dispatchOnline(step(3));
+    const b = st().dispatchOnline(step(4));
+    await tick();
+    release();
+    await bothDropped(a, b);
+    expect(sent).toHaveLength(1);
+    expect(st().onlineError).toBe('Someone else moved first. Refreshed.');
+  });
+});
+
+describe('a queued tap behind my own lethal tap', () => {
+  it('never reaches the finished game', async () => {
+    await setup(2, 5);
+    const go = hold('lost-reply');
+    const a = tap(life(-5));
+    const b = tap(life(2));
+    await go();
+    expect([await a, await b]).toEqual([true, false]);
+    expect(server.status).toBe('finished');
+    expect(patchGame).toHaveBeenCalledTimes(1);
+  });
+});
