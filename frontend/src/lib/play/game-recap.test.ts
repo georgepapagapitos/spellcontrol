@@ -222,3 +222,18 @@ describe('buildGameRecap', () => {
     expect(byId['biggest-hit']).toBeUndefined();
   });
 });
+
+describe('buildGameRecap in Two-Headed Giant', () => {
+  const names = ['Ann', 'Ben', 'Cat', 'Dee'];
+  const fallen = (actions: GameAction[]) => {
+    const players = names.map((name, seat) => player(seat, name, 30));
+    let game: GameState = { ...play(players, 30, []), format: '2hg' };
+    for (const action of actions) game = applyAction(game, action);
+    return buildGameRecap(game).find((s) => s.id === 'eliminations')?.detail;
+  };
+  const flag = (eliminated: boolean): GameAction => ({ type: 'eliminate', seat: 0, eliminated });
+
+  it('names both teammates once, however often the knockout was taken back', () => {
+    expect(fallen([{ type: 'start' }, flag(true), flag(false), flag(true)])).toBe('Ann, then Ben.');
+  });
+});

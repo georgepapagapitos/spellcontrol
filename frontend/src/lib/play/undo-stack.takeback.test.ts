@@ -102,6 +102,13 @@ describe('takes back only what the action changed', () => {
     expect(actions.reduce(applyAction, g).players.map((p) => p.life)).toEqual([40, 35]);
   });
 
+  it('2HG commander damage, reviving the whole team', () => {
+    const start = table('2hg', 6);
+    const hit = tap(start, { type: 'cmd-dmg', seat: 1, fromSeat: 2, delta: 21, actorSeat: 1 });
+    expect(hit.players.slice(0, 2).map((p) => p.eliminated)).toEqual([true, true]);
+    expect(board(undo(hit))).toEqual(board(start));
+  });
+
   it('keeps a later change to the same seat', () => {
     let g = tap(table('commander', 2), { type: 'life', seat: 1, delta: -3, actorSeat: 1 });
     g = applyAction(g, { type: 'life', seat: 1, delta: -4, actorSeat: 1 });
@@ -198,9 +205,6 @@ function randomAction(rand: () => number, g: GameState, seat: number): GameActio
     case 2:
       return { type: 'poison', ...at, delta: int(-4, 8) };
     case 3:
-      // A shared-life table takes commander damage off one seat only today
-      // (E1183), so there is no consistent earlier state to return to.
-      if (g.format === '2hg' || g.format === 'horde') return { type: 'life', ...at, delta: -1 };
       return {
         type: 'cmd-dmg',
         ...at,
@@ -223,6 +227,19 @@ function wander(rand: () => number): GameState {
   }
   return g;
 }
+
+describe('a 2HG game saved with two team totals', () => {
+  it('undoes the tap, not the rejoining', () => {
+    const start = table('2hg', 4);
+    const split = {
+      ...start,
+      players: start.players.map((p) => (p.seat === 0 ? { ...p, life: 9 } : p)),
+    };
+    const g = tap(split, { type: 'life', seat: 1, delta: -1, actorSeat: 1 });
+    expect(g.players[1].life).toBe(8);
+    expect(undo(g).players.map((p) => p.life)).toEqual([9, 9, 30, 30]);
+  });
+});
 
 describe('an Undo never knocks out what the table did not', () => {
   const act = (game: GameState, ...actions: GameAction[]) => actions.reduce(applyAction, game);

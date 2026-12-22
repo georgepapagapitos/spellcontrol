@@ -19,7 +19,7 @@
  */
 
 import type { GameEvent, GameState } from './index';
-import { isWinningSeat } from './teams';
+import { fallsWith, isWinningSeat } from './teams';
 
 /**
  * Consecutive life losses on one seat inside this window count as a single
@@ -223,17 +223,21 @@ export function summarizeGame(state: GameState, now: number = Date.now()): GameS
         activeSeat = ev.targetSeat;
         break;
       case 'eliminate': {
-        if (ev.targetSeat == null) break;
-        elimOrder.push({
-          seat: ev.targetSeat,
-          turn: turns > 0 ? turns : null,
-          by: activeSeat != null && activeSeat !== ev.targetSeat ? activeSeat : null,
-        });
+        // A 2HG team's one event covers both seats; a seat already out stays put.
+        for (const seat of seats) {
+          if (!fallsWith(state.format, seat, ev.targetSeat)) continue;
+          if (elimOrder.some((e) => e.seat === seat)) continue;
+          elimOrder.push({
+            seat,
+            turn: turns > 0 ? turns : null,
+            by: activeSeat != null && activeSeat !== seat ? activeSeat : null,
+          });
+        }
         break;
       }
       case 'revive':
         // Undo the pending elimination so a mis-tap doesn't score a placement.
-        elimOrder = dropLast(elimOrder, (e) => e.seat === ev.targetSeat);
+        elimOrder = elimOrder.filter((e) => !fallsWith(state.format, e.seat, ev.targetSeat));
         break;
     }
   }
@@ -274,14 +278,6 @@ export function summarizeGame(state: GameState, now: number = Date.now()): GameS
     }),
     commanderDamage: [...cmdEdges.values()].filter((e) => e.amount > 0),
   };
-}
-
-/** Remove the last entry matching `match`, returning a new array. */
-function dropLast<T>(list: T[], match: (item: T) => boolean): T[] {
-  for (let i = list.length - 1; i >= 0; i--) {
-    if (match(list[i])) return [...list.slice(0, i), ...list.slice(i + 1)];
-  }
-  return list;
 }
 
 /**

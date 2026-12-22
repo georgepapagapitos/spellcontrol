@@ -475,7 +475,9 @@
   }
 }
 
-.ogv-you.is-eliminated {
+/* Dim what's on the panel, never the panel: it is sticky over the opponent
+   tiles, which would show through it. */
+.ogv-you.is-eliminated > * {
   opacity: 0.6;
 }
 

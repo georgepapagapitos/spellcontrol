@@ -16,6 +16,7 @@
 import {
   applyAction,
   cmdDamageKey,
+  joinTeamLife,
   teamOf,
   type GameAction,
   type GameEvent,
@@ -111,7 +112,10 @@ function labelFor(action: GameAction, game: GameState): { label: string; groupKe
 }
 
 /** What `action` changes against `game`, or null when it changes nothing. */
-function stepFor(game: GameState, action: GameAction): Step | null {
+function stepFor(saved: GameState, action: GameAction): Step | null {
+  // Compare against what the reducer starts from, so rejoining a split 2HG
+  // total isn't recorded as part of the tap.
+  const game = joinTeamLife(saved);
   if (!('seat' in action) || action.seat === null) return null;
   const before = game.players.find((p) => p.seat === action.seat);
   if (!before) return null;

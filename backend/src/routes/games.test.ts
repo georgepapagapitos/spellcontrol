@@ -4833,3 +4833,61 @@ describe('PATCH /api/games/:code online undo (E1182)', () => {
     expect(again.body.game.version).toBe(version);
   });
 });
+
+describe('PATCH /api/games/:code amounts and 2HG (E1183)', () => {
+  it('takes only bounded integers', async () => {
+    const host = await registerAndGetCookie('games_amounts_host');
+    const created = await request(app).post('/api/games').set('Cookie', host).send({});
+    const { code, version } = created.body.game;
+    const send = (action: unknown) =>
+      request(app)
+        .patch(`/api/games/${code}`)
+        .set('Cookie', host)
+        .send({ baseVersion: version, actions: [action] });
+    for (const bad of [0.5, 1e21, -1_000_001, '3']) {
+      for (const action of [
+        { type: 'life', seat: 0, delta: bad, actorSeat: 0 },
+        { type: 'set-life', seat: 0, value: bad, actorSeat: 0 },
+        { type: 'poison', seat: 0, delta: bad, actorSeat: 0 },
+        { type: 'cmd-dmg', seat: 0, fromSeat: 0, delta: bad, actorSeat: 0 },
+        { type: 'counter', seat: 0, name: 'Energy', delta: bad, actorSeat: 0 },
+      ]) {
+        expect((await send(action)).status, JSON.stringify(action)).toBe(400);
+      }
+    }
+    // The keypad's four digits are well inside the bound.
+    expect((await send({ type: 'set-life', seat: 0, value: 9999, actorSeat: 0 })).status).toBe(200);
+  });
+
+  it('bounds a starting life change, and ends a game on the server’s clock', async () => {
+    const host = await registerAndGetCookie('games_endedat_host');
+    const created = await request(app).post('/api/games').set('Cookie', host).send({});
+    const code = created.body.game.code as string;
+    let game = created.body.game;
+    const patch = async (action: unknown) => {
+      const res = await request(app)
+        .patch(`/api/games/${code}`)
+        .set('Cookie', host)
+        .send({ baseVersion: game.version, actions: [action] });
+      if (res.body.game) game = res.body.game;
+      return res;
+    };
+    const settings = (startingLife: number) => ({ type: 'settings', patch: { startingLife } });
+    expect((await patch(settings(1e21))).status).toBe(400);
+    expect((await patch(settings(30))).status).toBe(200);
+    await patch({ type: 'start' });
+    const before = Date.now();
+    await patch({ type: 'end', winnerSeat: 0, ts: 4_000_000_000_000 });
+    expect(game.status).toBe('finished');
+    expect(game.endedAt).toBeGreaterThanOrEqual(before);
+    expect(game.endedAt).toBeLessThanOrEqual(Date.now());
+
+    // Only the PATCH that ends the game sets it.
+    const endedAt = game.endedAt;
+    await new Promise((done) => setTimeout(done, 5));
+    const later = await patch({ type: 'note', actorSeat: 0, message: 'gg' });
+    expect(later.status).toBe(200);
+    expect(game.version).toBeGreaterThan(0);
+    expect(game.endedAt).toBe(endedAt);
+  });
+});
