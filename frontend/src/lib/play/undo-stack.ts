@@ -22,6 +22,7 @@ import {
   type GamePlayer,
   type GameState,
 } from '@spellcontrol/game-core';
+import { genId } from '@/lib/util/id';
 
 /** What one dispatched action changed. Seats are remembered by player id, so a
  *  reshuffled table can't move an undo onto someone else. */
@@ -180,7 +181,7 @@ export function capture(gameId: string, game: GameState, action: GameAction): ()
     entry.steps.push(step);
   } else {
     const anchor = game.events.length > 0 ? game.events[game.events.length - 1].id : null;
-    const uid = Math.random().toString(36).slice(2, 12);
+    const uid = genId('undo');
     entry = { steps: [step], label, groupKey, ts: now, startedAt: game.startedAt, anchor, uid };
     stack.push(entry);
     if (stack.length > MAX_DEPTH) stack.shift();
