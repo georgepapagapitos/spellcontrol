@@ -163,6 +163,33 @@
   }
 }
 
+/* Safari's page zoom without the `page` container (before 18.4) leaves a
+   header too narrow for its title and two buttons: they wrapped, and the second
+   ran under the strip. They stay on the row and the title gives: 9rem is the
+   gutters, gaps and buttons, 4.5 is "Collection" in ems. At the default text
+   size that is --text-3xl from 320px up, so ordinary phones don't change. */
+@media (max-width: 599px) {
+  .hub-page > .page-header {
+    gap: var(--space-2);
+  }
+
+  .hub-page > .page-header .binder-hero-name {
+    font-size: max(var(--text-xl), min(var(--text-3xl), calc((100vw - 9rem) / 4.5)));
+  }
+
+  .hub-page > .page-header .page-header-actions {
+    flex-wrap: nowrap;
+  }
+}
+
+/* Where the header stacks, the title has a row to itself, so text someone
+   enlarged keeps its size (binder-hero.css). */
+@container page (max-width: 17em) {
+  .hub-page > .page-header .binder-hero-name {
+    font-size: max(var(--text-xl), min(var(--text-3xl), 13vw));
+  }
+}
+
 /* A tab with something running on it (HubTab.live: Play's Local and Online
    with a game in progress). A superscript status badge, not trailing
    punctuation: spaced off the label and raised so "Online●" doesn't read as

@@ -105,6 +105,17 @@
   }
 }
 
+/* A short upright screen (page zoom) is too narrow for that one row: the sort
+   pill shrank to a letter. Below its 6em basis the row wraps instead. */
+@media (height <= 36rem) and (orientation: portrait) {
+  .decks-index-sort-bar {
+    flex-wrap: wrap;
+  }
+  .decks-index-sort-bar > .toolbar-popover {
+    flex: 1 1 6em;
+  }
+}
+
 /* The large-text phone (`page` container): the controls alone outgrow the
    row, so it wraps rather than run them off the screen. */
 @container page (max-width: 17em) {

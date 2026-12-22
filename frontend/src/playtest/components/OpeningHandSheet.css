@@ -857,3 +857,52 @@
     padding: 0 var(--space-2);
   }
 }
+
+/* ── An upright phone ─────────────────────────────────────────────────────
+   A centered column that cannot scroll squeezes its parts into each other
+   once they outgrow it (Safari's page zoom): the way back over the hint, the
+   actions over the fan. Nothing shrinks and the column scrolls; `safe` keeps
+   it centered while it fits and starts it at the top when it does not. */
+@media (max-width: 599px) and (orientation: portrait) {
+  .is-takeover .playtest-opening-sheet {
+    justify-content: safe center;
+    overflow-y: auto;
+  }
+
+  .is-takeover .playtest-opening-sheet > * {
+    flex-shrink: 0;
+  }
+}
+
+/* Short as well (125% page zoom is 314 x 543): the way back takes a line of
+   its own, and the title and actions come down a size. */
+@media (height <= 36rem) and (orientation: portrait) {
+  .is-takeover .playtest-opening-sheet {
+    padding-block: var(--space-2);
+  }
+
+  /* Full width, so the way back can sit at its left edge. */
+  .is-takeover .card-picker-header {
+    align-self: stretch;
+  }
+
+  .is-takeover .playtest-opening-back {
+    position: static;
+    align-self: flex-start;
+  }
+
+  .is-takeover .card-picker-title {
+    font-size: var(--text-lg);
+  }
+
+  .is-takeover .playtest-opening-footer {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .is-takeover .playtest-opening-footer .btn {
+    min-width: 0;
+    min-height: 44px;
+    font-size: var(--text-sm);
+  }
+}
