@@ -41,6 +41,18 @@ export function cornersFit(
   return start.left + startWidth + gap + endColumnWidth <= end.right + 0.5;
 }
 
+/** What the running change adds to the life row (its box, margin and gap), and whether it is in the row now. */
+function deltaCost(start: HTMLElement): { width: number; inRow: boolean } {
+  const el = start.querySelector<HTMLElement>('.playtest-life-table__delta');
+  if (!el?.parentElement) return { width: 0, inRow: false };
+  const cs = getComputedStyle(el);
+  const gap = parseFloat(getComputedStyle(el.parentElement).columnGap) || 0;
+  return {
+    width: el.offsetWidth + (parseFloat(cs.marginLeft) || 0) + gap,
+    inRow: cs.position !== 'absolute',
+  };
+}
+
 /**
  * Publishes the lane on the banners as `--pt-lane-l`, `--pt-lane-r` and
  * `--pt-stacks-b`; playtest.css keeps the banners clear of both stacks with
@@ -54,6 +66,11 @@ export function cornersFit(
  * `--pt-end-b`; playtest.css then lays the menu stack out as one row and
  * stands the life panel under it (E1172). Before, the life panel's + ran
  * under the Game menu.
+ *
+ * The running change (−3) is left out of that decision, or a tap on − could
+ * restack the table for a second. It stays in the row wherever the row still
+ * fits with it; stacked, or out of room, `data-delta="float"` lifts it onto
+ * the panel's top edge.
  */
 export function useBannerLane(bannersRef: RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
@@ -62,6 +79,10 @@ export function useBannerLane(bannersRef: RefObject<HTMLElement | null>) {
     if (!banners || !table || typeof ResizeObserver === 'undefined') return;
     const start = () => table.querySelector<HTMLElement>(':scope > .playtest-trackers--corner');
     const end = () => table.querySelector<HTMLElement>(':scope > .playtest-corner--tr');
+    const setFlag = (name: string, value: string | null) => {
+      if (value === null) table.removeAttribute(name);
+      else table.setAttribute(name, value);
+    };
     let endColumn = 0;
     const publish = () => {
       const s = start();
@@ -71,27 +92,24 @@ export function useBannerLane(bannersRef: RefObject<HTMLElement | null>) {
       const eb = e?.getBoundingClientRect();
       const stacked = table.getAttribute('data-corners') === 'stacked';
       if (eb && !stacked) endColumn = eb.width;
-      const stack =
-        !!s &&
-        !!sb &&
-        !!e &&
-        !!eb &&
-        sb.width > 0 &&
-        eb.width > 0 &&
-        !cornersFit(
-          sb,
-          Math.max(sb.width, s.scrollWidth),
-          eb,
-          endColumn,
-          parseFloat(getComputedStyle(e).columnGap) || 0
-        );
-      if (stack) {
-        table.setAttribute('data-corners', 'stacked');
+      let stack = false;
+      let float = false;
+      if (s && sb && e && eb && sb.width > 0 && eb.width > 0) {
+        const gap = parseFloat(getComputedStyle(e).columnGap) || 0;
+        const delta = deltaCost(s);
+        const full = Math.max(sb.width, s.scrollWidth);
+        const bare = delta.inRow ? full - delta.width : full;
+        stack = !cornersFit(sb, bare, eb, endColumn, gap);
+        float =
+          stack || (delta.width > 0 && !cornersFit(sb, bare + delta.width, eb, endColumn, gap));
+      }
+      setFlag('data-corners', stack ? 'stacked' : null);
+      setFlag('data-delta', float ? 'float' : null);
+      if (stack && e) {
         // Read after stacking: the menu stack is a row now.
         const foot = e.getBoundingClientRect().bottom - tableBox.top;
         table.style.setProperty('--pt-end-b', `${Math.round(foot)}px`);
-      } else if (stacked) {
-        table.removeAttribute('data-corners');
+      } else {
         table.style.removeProperty('--pt-end-b');
       }
       // Read again: stacking moved the menu stack.
@@ -105,8 +123,14 @@ export function useBannerLane(bannersRef: RefObject<HTMLElement | null>) {
       banners.style.setProperty('--pt-stacks-b', `${lane.bottom}px`);
     };
     const ro = new ResizeObserver(publish);
+    // A floated change comes, goes and turns from −9 to −10 without resizing
+    // the panel, so the ResizeObserver alone would leave the last answer up.
+    const deltaMo = new MutationObserver(publish);
     const watch = () => {
       ro.disconnect();
+      deltaMo.disconnect();
+      const panel = start();
+      if (panel) deltaMo.observe(panel, { childList: true, characterData: true, subtree: true });
       ro.observe(table);
       for (const el of [start(), end()]) if (el) ro.observe(el);
     };
@@ -121,9 +145,11 @@ export function useBannerLane(bannersRef: RefObject<HTMLElement | null>) {
     return () => {
       ro.disconnect();
       mo.disconnect();
+      deltaMo.disconnect();
       for (const p of ['--pt-lane-l', '--pt-lane-r', '--pt-stacks-b'])
         banners.style.removeProperty(p);
-      table.removeAttribute('data-corners');
+      setFlag('data-corners', null);
+      setFlag('data-delta', null);
       table.style.removeProperty('--pt-end-b');
     };
   }, [bannersRef]);

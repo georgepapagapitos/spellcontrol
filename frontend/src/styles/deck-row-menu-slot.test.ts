@@ -34,6 +34,16 @@ describe('deck row — the ⋮ trigger stays inside its column', () => {
     expect(slot![1].trim()).toBe('auto');
   });
 
+  it('keeps the 24px column when a read-only or leaving row has no trigger', () => {
+    // DeckMainboardRow draws an empty `.deck-row-menu` span there. Sized to
+    // its content alone it collapsed to 0, and the cost and price of every
+    // shared deck sat 24px off (review of #3364).
+    const row = readFileSync(join(here, '../components/deck/DeckMainboardRow.tsx'), 'utf8');
+    expect(row).toContain('<span className="deck-row-menu" aria-hidden />');
+    const floor = rule('.deck-row > .deck-row-menu').match(/min-width:\s*([^;]+);/);
+    expect(floor?.[1].trim()).toBe('24px');
+  });
+
   it('only trims the trigger box on the block axis', () => {
     const body = rule('.deck-row-menu-trigger');
     expect(body).not.toMatch(/(?:^|\s)margin:\s*-/);

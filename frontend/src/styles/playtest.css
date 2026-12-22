@@ -4731,9 +4731,7 @@ button.playtest-card-pt__value--editable {
 
   /* The life panel is as wide as its − 40 + row. Capped at half the table,
      the row ran out of the panel at 200% text, and its + under the Game menu
-     (E1172). The badges wrap inside the row's width instead of widening it,
-     and the running change floats on the panel's top edge instead of
-     joining the row: a tap on − must not push the panel into the menu. */
+     (E1172). The badges wrap inside the row's width instead of widening it. */
   .playtest-trackers--corner {
     max-width: none;
   }
@@ -4747,13 +4745,27 @@ button.playtest-card-pt__value--editable {
     min-width: 100%;
   }
 
-  .playtest-life-table__delta {
+  /* The running change is in the row wherever the row has room for it. Where
+     it doesn't (stacked, or measured short: hooks/use-banner-lane.ts), a tap
+     on − must not push the panel into the menu, so it rides the panel's top
+     edge instead: opaque, or the border runs through the figure, and one
+     short line, so it stays in the gap under the menu row and off the turn
+     ring at the table's edge. */
+  .playtest-battlefield-wrap[data-delta='float'] .playtest-life-table__delta {
+    --delta-tint: var(--success);
+
     position: absolute;
     top: 0;
     right: var(--space-1);
-    margin: 0;
-    translate: 0 -50%;
+    translate: 0 -40%;
+    line-height: 1.2;
+    white-space: nowrap;
     pointer-events: none;
+    background: color-mix(in oklab, var(--delta-tint) 22%, var(--surface));
+  }
+
+  .playtest-battlefield-wrap[data-delta='float'] .playtest-life-table__delta.is-loss {
+    --delta-tint: var(--err-text);
   }
 
   /* Where the two stacks don't fit side by side (measured,

@@ -1330,9 +1330,12 @@
    and open plate read as a tab stuck to the row. The trigger's 24px is a
    floor and its glyph is text: at 200% text the box is 36px, and a fixed
    24px column let it run 4px past the row (E1173). The column is as wide as
-   the trigger, 24px at 100%. */
+   the trigger, 24px at 100%. The 24px floor is for the empty column a
+   read-only or leaving row draws in its place, which keeps the cost and the
+   price where every other row has them. */
 .deck-row > .deck-row-menu {
   width: auto;
+  min-width: 24px;
   /* An icon-only button has no text baseline, so first-baseline alignment
      would hang it by its bottom edge (2.5px high, and 2px taller rows on
      touch). It acts on the whole row, so it centers on the row instead. */

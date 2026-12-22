@@ -432,11 +432,25 @@ describe('the playtest corner stacks on a phone at 200% text (E1172)', () => {
     expect(all(rules, '.playtest-trackers--corner', 'max-width', phone)).toContain('none');
   });
 
-  it('badges and the running change never widen the panel', () => {
+  it('badges never widen the panel', () => {
     expect(all(rules, '.playtest-life-table__badges', 'width', phone)).toContain('0');
     expect(all(rules, '.playtest-life-table__badges', 'min-width', phone)).toContain('100%');
-    expect(all(rules, '.playtest-life-table__delta', 'position', phone)).toContain('absolute');
-    expect(all(rules, '.playtest-life-table__delta', 'pointer-events', phone)).toContain('none');
+  });
+
+  it('the running change leaves the row only where the row is out of room', () => {
+    // In the row by default, at every width: nothing repositions it bare.
+    expect(
+      all(rules, '.playtest-life-table__delta', 'position').filter((v) => v !== undefined)
+    ).toEqual([]);
+    const float = ".playtest-battlefield-wrap[data-delta='float'] .playtest-life-table__delta";
+    expect(all(rules, float, 'position', phone)).toContain('absolute');
+    expect(all(rules, float, 'pointer-events', phone)).toContain('none');
+    // Opaque: the panel's border ran through the figure on a tint over nothing.
+    const bg = all(rules, float, 'background', phone)[0] ?? '';
+    expect(bg).toContain('var(--surface)');
+    expect(bg).not.toContain('transparent');
+    // One short line, or it reaches the menu row above and the turn ring.
+    expect(all(rules, float, 'line-height', phone)).toContain('1.2');
   });
 
   it('stacked, the menu stack is one row and the life panel stands under it', () => {
@@ -456,7 +470,7 @@ describe('the playtest corner stacks on a phone at 200% text (E1172)', () => {
     for (const sel of [
       stacked('> .playtest-corner--tr'),
       stacked('> .playtest-trackers--corner'),
-      '.playtest-life-table__delta',
+      ".playtest-battlefield-wrap[data-delta='float'] .playtest-life-table__delta",
     ]) {
       const outside = rulesFor(rules, sel, (at) => !phone(at)).filter(
         (r) => decl(r.body, 'position') === 'absolute' || decl(r.body, 'top')

@@ -446,7 +446,8 @@ describe('a deck row holds its menu trigger at any text size', () => {
   it('sizes the menu column to the trigger, not a fixed width', () => {
     const col = ruleIn(FILE, '', '.deck-row > .deck-row-menu');
     expect(decl(col, 'width')).toBe('auto');
-    expect(decl(col, 'width')).not.toMatch(/px|rem/);
+    // The floor holds the column on a row that has no trigger (read-only).
+    expect(decl(col, 'min-width')).toBe('24px');
   });
 
   it('the trigger keeps its 24px floor', () => {

@@ -498,6 +498,7 @@ function TableLifePanel({
           className="playtest-life-table__total"
           onClick={onOpenSelf}
           aria-haspopup="dialog"
+          aria-expanded={isOpen}
           aria-label={`You: ${life} life. Open life details`}
         >
           {life}
