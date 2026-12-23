@@ -1,22 +1,22 @@
 /* A binder can hold thousands of rows and they are all in the page, for find in
    page, the keyboard and scroll restore. Off screen ones skip style, layout and
    paint (E1198). The sizes below are content heights, a first guess per kind of
-   row; a row that has rendered is remembered, and use-row-height-memory.ts
+   row until use-row-height-memory.ts has sampled the list's own; a row that has rendered is remembered, and use-row-height-memory.ts
    gives a list you come back to the heights it had. */
 .binder-list-rows .collection-list-row {
   content-visibility: auto;
-  contain-intrinsic-block-size: auto 3.25rem;
+  contain-intrinsic-block-size: auto var(--binder-row-one, 3.25rem);
   /* The kebab's 44px touch target is taller than a compact row. */
   overflow-clip-margin: 0.5rem;
 }
 
 /* A quantity stacks over the price, a taller row. */
 .binder-list-rows .collection-list-row:has(.collection-list-qty[aria-hidden='false']) {
-  contain-intrinsic-block-size: auto 3.9375rem;
+  contain-intrinsic-block-size: auto var(--binder-row-qty, 3.9375rem);
 }
 
 .binder-list-rows .collection-list.is-compact .collection-list-row {
-  contain-intrinsic-block-size: auto 1.5625rem;
+  contain-intrinsic-block-size: auto var(--binder-row-one, 1.5625rem);
 }
 
 .binder-list-rows .collection-table-row,

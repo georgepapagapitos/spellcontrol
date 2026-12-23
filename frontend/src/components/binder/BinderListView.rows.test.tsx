@@ -107,16 +107,24 @@ describe('BinderListView on a large binder', () => {
   });
 
   it('gives a list shown again the row heights it had', () => {
-    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
       this: HTMLElement
     ) {
-      return this.textContent?.includes('Card 3') ? 79 : 68;
+      return { height: this.textContent?.includes('Card 3') ? 79.5 : 68 } as DOMRect;
     });
     const first = render(view(binder(cards.slice(0, 10), 'remembered')));
-    expect(rows(first.container)[3].style.containIntrinsicBlockSize).toBe('');
     first.unmount();
     const again = render(view(binder(cards.slice(0, 10), 'remembered')));
-    expect(rows(again.container)[3].style.containIntrinsicBlockSize).toBe('auto 79px');
+    expect(rows(again.container)[3].style.containIntrinsicBlockSize).toBe('auto 79.5px');
     expect(rows(again.container)[4].style.containIntrinsicBlockSize).toBe('auto 68px');
+  });
+
+  it('guesses a new list from its own rows', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      () => ({ height: 141 }) as DOMRect
+    );
+    const { container } = render(view(binder(cards, 'sampled')));
+    const root = container.querySelector<HTMLElement>('.binder-list-rows')!;
+    expect(root.style.getPropertyValue('--binder-row-one')).toBe('141px');
   });
 });
