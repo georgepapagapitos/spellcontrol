@@ -125,6 +125,8 @@ export function selectInteraction(active: boolean, selected: boolean, onToggle: 
     tabIndex: 0,
     onClick: onToggle,
     onKeyDown: (e: KeyboardEvent) => {
+      // A control inside the card keeps its own keys.
+      if (e.target !== e.currentTarget) return;
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         onToggle();
