@@ -167,7 +167,15 @@ interface CubeState {
   /** Append `card` as a new pick (e.g. "add from your collection"). A no-op if
    *  the card is already in the cube or is banned. For a physical cube, pass
    *  the live collection/decks so it can claim a free copy. */
-  addPick: (id: string, card: CubeCard, collection?: EnrichedCard[], decks?: Deck[]) => void;
+  addPick: (
+    id: string,
+    card: CubeCard,
+    collection?: EnrichedCard[],
+    decks?: Deck[],
+    /** Undo of a removal: put it back where it was, with the reason and the
+     *  reserved copy it had. */
+    was?: { index: number; reason: string; slot?: CubePickSlot }
+  ) => void;
   /** Replace the whole generated cube (e.g. "Rebuild the rest"). `locked` /
    *  `banned` / `settings` are untouched — only the generated result and, for
    *  a physical cube, its bindings change (existing bindings are preserved
@@ -418,22 +426,33 @@ export const useCubeStore = create<CubeState>()(
             };
           }),
         })),
-      addPick: (id, card, collection = [], decks = []) =>
+      addPick: (id, card, collection = [], decks = [], was) =>
         set((s) => ({
           saved: s.saved.map((c) => {
             if (c.id !== id) return c;
             if ((c.banned ?? []).includes(card.oracleId)) return c;
             if (c.cube.picks.some((p) => p.card.oracleId === card.oracleId)) return c;
-            const newGenPicks = [
-              ...c.cube.picks,
-              { card, bucket: bucketOf(card), reason: 'Added from your collection' },
-            ];
+            const newGenPicks = c.cube.picks.slice();
+            newGenPicks.splice(was?.index ?? newGenPicks.length, 0, {
+              card,
+              bucket: bucketOf(card),
+              reason: was?.reason ?? 'Added from your collection',
+            });
             const others = s.saved.filter((oc) => oc.isPhysical && oc.id !== id);
             return {
               ...c,
               cube: withEditedPicks(c.cube, newGenPicks),
               picks: c.isPhysical
-                ? rebindCubePicks(newGenPicks, c.picks, collection, decks, others)
+                ? rebindCubePicks(
+                    newGenPicks,
+                    // Its old copy only if nothing has claimed it since.
+                    was?.slot
+                      ? [...c.picks, ...releaseClaimed([was.slot], collection, decks, others)]
+                      : c.picks,
+                    collection,
+                    decks,
+                    others
+                  )
                 : [],
             };
           }),

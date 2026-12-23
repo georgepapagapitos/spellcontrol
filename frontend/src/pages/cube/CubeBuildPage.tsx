@@ -538,9 +538,11 @@ export function CubeBuildPage() {
 
           <div className="cube-footer-answer">
             <p className="cube-pool-note">
-              {uniqueNames.length.toLocaleString()} cards to draw from
+              {countCards(uniqueNames.length)} to draw from
               {[
                 hidden.basics > 0 && `${hidden.basics.toLocaleString()} basic lands left out`,
+                hidden.sameCard > 0 &&
+                  `${hidden.sameCard.toLocaleString()} listed under a second name`,
                 hidden.committed > 0 &&
                   `${hidden.committed.toLocaleString()} committed to a deck or cube`,
                 hidden.singles > 0 &&

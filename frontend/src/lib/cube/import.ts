@@ -33,7 +33,15 @@ export interface OwnershipOverlay {
   pctComplete: number;
 }
 
-export class CubeImportError extends Error {}
+export class CubeImportError extends Error {
+  constructor(
+    message: string,
+    /** False when the same input would fail the same way: no Retry button. */
+    readonly retry = true
+  ) {
+    super(message);
+  }
+}
 
 /**
  * Pull a cube id/slug out of a CubeCobra URL, or accept a bare id.

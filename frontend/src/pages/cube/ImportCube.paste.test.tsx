@@ -66,7 +66,7 @@ describe('ImportCube paste', () => {
     paste('[Settings]\n{"name":"x"}\n[Cube(15)]\nLightning Bolt\nLightnin Bolt\n');
     expect(await screen.findByLabelText('Imported cube ownership')).toBeTruthy();
     expect(screen.getByText('Pasted list')).toBeTruthy();
-    expect(screen.getByText('1 cards')).toBeTruthy();
+    expect(screen.getByText('1 card')).toBeTruthy();
     expect(screen.getByText(/Couldn't match 1 name: Lightnin Bolt/)).toBeTruthy();
     expect(hoisted.importDeckText.mock.calls[0][0]).not.toContain('[Settings]');
   });
@@ -141,5 +141,13 @@ describe('ImportCube paste', () => {
   it('says a paste of zero quantities is that, not comments', async () => {
     paste('0 Counterspell\n');
     expect(await screen.findByText(/has a quantity of 0\./)).toBeTruthy();
+  });
+
+  // E1199: a paste of comments only said to paste a list, beside a Retry that
+  // could only fail the same way.
+  it('explains a comment-only paste and offers no retry', async () => {
+    paste('# just a comment\n');
+    expect(await screen.findByText(/No card lines in that paste\./)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /retry|try again/i })).toBeNull();
   });
 });

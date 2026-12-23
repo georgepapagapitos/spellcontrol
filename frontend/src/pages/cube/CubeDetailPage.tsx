@@ -323,6 +323,7 @@ function CubeDetail() {
   const handleRemove = (pickIndex: number) => {
     const p = target.cube.picks[pickIndex];
     if (!p) return;
+    const slot = target.picks.find((s) => s.card.oracleId === p.card.oracleId);
     cubeStore.removePick(target.id, pickIndex);
     rescoreIfPossible(target.id, pool);
     pushToast({
@@ -332,7 +333,11 @@ function CubeDetail() {
       onAction: () => {
         const liveCollection = useCollectionStore.getState().cards;
         const liveDecks = useDecksStore.getState().decks;
-        cubeStore.addPick(target.id, p.card, liveCollection, liveDecks);
+        cubeStore.addPick(target.id, p.card, liveCollection, liveDecks, {
+          index: pickIndex,
+          reason: p.reason,
+          slot,
+        });
         rescoreIfPossible(target.id, pool);
       },
     });

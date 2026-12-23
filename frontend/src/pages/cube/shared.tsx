@@ -531,7 +531,7 @@ export function CubeLoadingBlock({
 
 /** A build or list that failed to come back, shared by all build modes: the
  *  one failed-load strip (LoadError), not a cube-only look. */
-export function CubeErrorBlock({ error, onRetry }: { error: string; onRetry: () => void }) {
+export function CubeErrorBlock({ error, onRetry }: { error: string; onRetry?: () => void }) {
   return <LoadError message={error} onRetry={onRetry} />;
 }
 

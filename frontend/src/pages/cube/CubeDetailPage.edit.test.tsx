@@ -47,6 +47,7 @@ vi.mock('../../lib/cube/use-owned-pool', () => ({
     uniqueNames: [],
     hidden: {
       basics: 0,
+      sameCard: 0,
       committed: 0,
       singles: 0,
       rarity: 0,
@@ -446,5 +447,42 @@ describe('CubeDetailPage — rebuild keeps the count and can be undone', () => {
     const toast = useToastsStore.getState().toasts.find((t) => t.actionLabel === 'Undo');
     toast!.onAction!();
     expect(useCubeStore.getState().saved[0]).toEqual(before);
+  });
+});
+
+// E1199: undoing a removal relabeled the card "Added from your collection" and
+// moved it to the end.
+describe('CubeDetailPage — undoing a removal', () => {
+  it('puts the card back where it was, with its own reason and reserved copy', async () => {
+    useCollectionStore.setState({
+      cards: [
+        { copyId: 'c-old', name: 'Lightning Bolt' },
+        { copyId: 'c-other', name: 'Lightning Bolt' },
+      ] as ReturnType<typeof useCollectionStore.getState>['cards'],
+    });
+    const cube = makeCube([pick('Lightning Bolt'), pick('Goblin Guide')]);
+    useCubeStore.setState({
+      saved: [
+        saved({
+          cube,
+          isPhysical: true,
+          picks: cube.picks.map((p, i) => ({
+            slotId: `${i}`,
+            card: p.card,
+            allocatedCopyId: i === 0 ? 'c-other' : null,
+            printingFinishKey: null,
+          })),
+        }),
+      ],
+    });
+    renderAt('/decks/cube/cube-1');
+    await switchToList();
+    fireEvent.click(screen.getByRole('button', { name: 'More actions for Lightning Bolt' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove from cube' }));
+    useToastsStore.getState().toasts.find((t) => t.actionLabel === 'Undo')!.onAction!();
+
+    const after = useCubeStore.getState().saved[0];
+    expect(after.cube.picks).toEqual(cube.picks);
+    expect(after.picks[0].allocatedCopyId).toBe('c-other');
   });
 });

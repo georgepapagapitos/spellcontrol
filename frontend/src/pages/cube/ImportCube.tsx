@@ -1,3 +1,4 @@
+import { countCards } from '@/lib/util/format-count';
 import { useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { NameInputDialog } from '@/components/overlays/NameInputDialog';
@@ -65,6 +66,7 @@ export function ImportCube() {
   const [url, setUrl] = useState('');
   const [status, setStatus] = useState<'idle' | 'working' | 'done' | 'error'>('idle');
   const [error, setError] = useState('');
+  const [canRetry, setCanRetry] = useState(true);
   const [result, setResult] = useState<{ cube: ImportedCube; overlay: OwnershipOverlay } | null>(
     null
   );
@@ -91,6 +93,7 @@ export function ImportCube() {
     if (!url.trim()) return;
     setStatus('working');
     setError('');
+    setCanRetry(true);
     try {
       const cube = await fetchCubeCobraCube(url);
       const overlay = overlayOwnership(cube.cards, ownershipFor);
@@ -110,6 +113,7 @@ export function ImportCube() {
     if (!pasteText.trim()) return;
     setStatus('working');
     setError('');
+    setCanRetry(true);
     try {
       const { cube, unresolved: missed, extras, zeroed } = await importPastedCube(pasteText);
       setResult({ cube, overlay: overlayOwnership(cube.cards, ownershipFor) });
@@ -124,6 +128,7 @@ export function ImportCube() {
           ? e.message
           : userMessage(e, "Couldn't import that list. Try again.")
       );
+      setCanRetry(!(e instanceof CubeImportError) || e.retry);
       setStatus('error');
     }
   }, [pasteText, ownershipFor]);
@@ -249,7 +254,7 @@ export function ImportCube() {
         {status === 'error' && (
           <CubeErrorBlock
             error={error}
-            onRetry={pasteText.trim() && !url.trim() ? runPaste : run}
+            onRetry={!canRetry ? undefined : pasteText.trim() && !url.trim() ? runPaste : run}
           />
         )}
       </div>
@@ -260,7 +265,7 @@ export function ImportCube() {
             <div>
               <h2>{result.cube.name}</h2>
               <p className="cube-result-sub">
-                {result.cube.cardCount} cards
+                {countCards(result.cube.cardCount)}
                 {result.cube.id !== 'pasted' &&
                   ` · ${result.cube.likeCount.toLocaleString()} likes on CubeCobra`}
               </p>
@@ -397,7 +402,9 @@ export function ImportCube() {
         <div className="cube-build-mine">
           <Button onClick={() => setSaveOpen(true)}>Save as a new cube</Button>
           <p className="cube-build-mine-hint">
-            Keeps all {result.cube.cardCount} matched cards as a cube you can edit and draft from.
+            {result.cube.cardCount === 1
+              ? 'Keeps the matched card as a cube you can edit and draft from.'
+              : `Keeps all ${result.cube.cardCount.toLocaleString()} matched cards as a cube you can edit and draft from.`}
           </p>
         </div>
       )}
