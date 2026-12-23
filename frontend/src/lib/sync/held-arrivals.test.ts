@@ -17,6 +17,7 @@ import {
   synced,
   type Tab,
 } from '@/test/fake-sync-server';
+import { pending } from '@/test/pending';
 
 vi.mock('@/lib/account/auth-api', async () => (await import('@/test/fake-sync-server')).authApi);
 vi.mock('@/lib/cards/refresh-image-versions', () => ({
@@ -199,7 +200,7 @@ describe('the first pull and a push that hangs', () => {
     await first.settleIdb();
     first.kill();
     const tab = await openTab();
-    server.pushGate = new Promise(() => {});
+    server.pushGate = pending();
     void tab.sync.startSync('u1');
     await tab.settleIdb();
     expect(tab.sync.hasPulledOnce()).toBe(true);
