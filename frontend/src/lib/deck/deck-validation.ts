@@ -414,7 +414,10 @@ export function validateDeck(
   }
 
   // Copy limits (counted across main + side combined).
-  const nameCounts = new Map<string, { count: number; slotIds: string[] }>();
+  const nameCounts = new Map<
+    string,
+    { card: (typeof allCards)[number]['card']; count: number; slotIds: string[] }
+  >();
   for (const entry of allCards) {
     const name = entry.card.name;
     const existing = nameCounts.get(name);
@@ -422,13 +425,12 @@ export function validateDeck(
       existing.count++;
       existing.slotIds.push(entry.slotId);
     } else {
-      nameCounts.set(name, { count: 1, slotIds: [entry.slotId] });
+      nameCounts.set(name, { card: entry.card, count: 1, slotIds: [entry.slotId] });
     }
   }
 
-  for (const [name, { count, slotIds }] of nameCounts) {
-    const sampleCard = allCards.find((c) => c.card.name === name)!.card;
-    const max = getMaxCopies(sampleCard, config.isSingleton);
+  for (const [name, { card, count, slotIds }] of nameCounts) {
+    const max = getMaxCopies(card, config.isSingleton);
     if (count > max) {
       for (const slotId of slotIds) {
         issues.push({
