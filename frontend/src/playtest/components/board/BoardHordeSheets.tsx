@@ -98,7 +98,8 @@ export function BoardHordeSheets({
 
       {onlineTable
         ? onlineHorde &&
-          onlineHordeView?.phase === 'reveal' && (
+          revealOpen &&
+          !over && (
             <HordeRevealSheet
               revealed={onlineHordePendingReveal?.revealed ?? []}
               toResolveIds={new Set(onlineHordePendingReveal?.toResolve.map((c) => c.id) ?? [])}

@@ -490,6 +490,31 @@ describe('PlaytestBoard — a horde at an online table: reveal and combat', () =
     expect(onlineHorde!.actions.confirmReveal).toHaveBeenCalledTimes(1);
   });
 
+  it('takes the reveal sheet and its Confirm down once the game is finished', () => {
+    onlineTable = seatedTable([opponent(1, 'Maya')]);
+    const view = buildTestHorde({
+      phase: 'reveal',
+      pendingReveal: {
+        revealed: [{ id: 'z1', name: 'Zombie' }],
+        toBattlefield: [],
+        toResolve: [],
+        waveEndId: 'z1',
+      },
+    });
+    onlineHorde = buildOnlineHorde({
+      team: team({ phase: 'reveal', inSetup: false }),
+      over: true,
+      replay: { ...buildOnlineHorde().replay!, view },
+    });
+    render(
+      <MemoryRouter>
+        <PlaytestBoard state={seededState()} />
+      </MemoryRouter>
+    );
+    expect(screen.queryByText('The horde reveals')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull();
+  });
+
   it('says there is nothing left to reveal on an empty wave', () => {
     onlineTable = seatedTable([opponent(1, 'Maya')]);
     const view = buildTestHorde({
