@@ -133,6 +133,8 @@
 
 .horde-waiting.horde-waiting--band {
   margin: 0;
+  /* Clear of the zones tab, as the bar above is. */
+  padding-right: calc(var(--space-3) + var(--pt-zones-lane, 0px));
   border-width: 1px 0 0;
   border-radius: 0;
 }
