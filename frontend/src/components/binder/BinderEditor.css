@@ -59,8 +59,19 @@
 /* Two classes: the global input[type='text'] box rule outweighs one. The
    dashed underline stays visible so a touch user, who never hovers, can
    still tell the title is editable. */
-.binder-editor-header .binder-editor-name {
+.binder-editor-name-field {
+  display: flex;
   flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.binder-editor-name-error {
+  color: var(--err-text);
+  font-size: var(--text-sm);
+}
+
+.binder-editor-header .binder-editor-name {
   min-width: 0;
   padding: var(--space-1) 0;
   border: 0;
@@ -88,6 +99,10 @@
 
 .binder-editor-header .binder-editor-name:focus {
   border-bottom-color: var(--accent);
+}
+
+.binder-editor-header .binder-editor-name[aria-invalid='true'] {
+  border-bottom-color: var(--err-text);
 }
 
 .binder-editor-header .binder-editor-name:focus-visible {

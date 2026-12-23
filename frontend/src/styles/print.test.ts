@@ -61,7 +61,9 @@ describe('printable checklists wire up .print-list (T117)', () => {
   });
 
   it('BinderPage renders a .print-list checklist', () => {
-    const css = readFileSync(join(pagesRoot, 'BinderPage.tsx'), 'utf8');
+    const page = readFileSync(join(pagesRoot, 'BinderPage.tsx'), 'utf8');
+    const css = readFileSync(join(componentsRoot, 'binder', 'BinderPrintList.tsx'), 'utf8');
+    expect(page).toContain('<BinderPrintList');
     expect(css).toContain('className="print-list"');
   });
 });

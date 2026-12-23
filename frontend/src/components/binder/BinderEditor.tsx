@@ -64,6 +64,9 @@ import {
 } from './BinderStartChooser';
 import { colorPickFilter } from '@/lib/binder/binder-templates';
 import { BinderLadder } from './BinderLadder';
+import { BinderEditorNameField } from './BinderEditorNameField';
+import { BinderNameCollisionDialog, type NameCollision } from './BinderNameCollisionDialog';
+import { useDiscardGuard } from '@/components/overlays/use-discard-guard';
 import { BinderEditorPreview } from './BinderEditorPreview';
 import { BinderEditorPreviewStrip } from './BinderEditorPreviewStrip';
 import {
@@ -365,6 +368,10 @@ export function BinderEditor() {
     totalFiles?: number;
   } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [nameMissing, setNameMissing] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
+  // Bumped each time the form is filled, so the discard guard takes a new baseline.
+  const [fillCount, setFillCount] = useState(0);
   // Has the user authored anything yet (edited a rule group, or tried to
   // save)? Gates the "no filters" warning on a NEW binder: a blank form is
   // not a mistake, so the amber banner waits until there is something to
@@ -394,9 +401,7 @@ export function BinderEditor() {
   const [binderDrafts, setBinderDrafts] = useState<Array<{ name: string; color: string }>>([]);
   // Set when staged files resolve to duplicate binder names and we need the
   // user to choose how to handle it (merge / rename / separate).
-  const [collisionPrompt, setCollisionPrompt] = useState<
-    { name: string; count: number; existing: boolean }[] | null
-  >(null);
+  const [collisionPrompt, setCollisionPrompt] = useState<NameCollision[] | null>(null);
 
   /**
    * Keeps staged files and their per-file binder drafts aligned. Drafts are
@@ -563,6 +568,8 @@ export function BinderEditor() {
         setSortValueOrders({});
       }
       setErrorMsg(null);
+      setNameMissing(false);
+      setFillCount((n) => n + 1);
       setTouched(false);
       setLiveMsg('');
       setAutofocusGroupIdx(null);
@@ -735,6 +742,22 @@ export function BinderEditor() {
   }, [isOpen, step, draftCards, binders, existing, previewInput, placeAboveId, layout]);
 
   const phone = useMediaQuery('(max-width: 599px)');
+  const guard = useDiscardGuard({
+    active: isOpen,
+    epoch: fillCount,
+    snapshot: isOpen
+      ? JSON.stringify([
+          { ...buildDraftInput(), position: 0 },
+          placeAboveId,
+          importPasteText.trim(),
+          importFiles_.map((f) => f.name),
+          binderDrafts,
+          importAsProxies,
+        ])
+      : '',
+    body: existing ? "Your edits to this binder aren't saved." : "This binder isn't saved.",
+    onDiscard: () => setEditingBinder(null),
+  });
   // The Holds control, so "Use a <size>-card binder" can hand focus to it.
   const holdsRef = useRef<HTMLDivElement>(null);
 
@@ -887,7 +910,9 @@ export function BinderEditor() {
     // In batch import each staged file names its own binder, so the top-level
     // name field is unused; otherwise a name is required.
     if (!isImportBatch && !name.trim()) {
-      setErrorMsg('Name is required');
+      setErrorMsg(null);
+      setNameMissing(true);
+      nameRef.current?.focus();
       return;
     }
     if (isImportMode && !importPasteText.trim() && importFiles_.length === 0) {
@@ -968,7 +993,6 @@ export function BinderEditor() {
     (isNew ||
       binders.every((b) => b.id === existing?.id || b.position < (existing?.position ?? 0)));
   const isImportBatch = step === 'import' && importFiles_.length > 0;
-  const close = () => setEditingBinder(null);
 
   // The earliest binder (in waterfall order) that takes this binder's cards —
   // what "Move above" re-seats it ahead of.
@@ -1303,7 +1327,8 @@ export function BinderEditor() {
           it a bottom sheet on a phone. `dismissable={!saving}` stops a stray
           backdrop tap from tearing the editor down mid-import. */}
       <Modal
-        onClose={close}
+        onClose={() => setEditingBinder(null)}
+        canDismiss={guard.canDismiss}
         className={`modal binder-editor${step === 'rules' ? ' binder-editor--wide' : ''}`}
         backdropClassName="modal-backdrop--sheet"
         labelledBy="binder-editor-title"
@@ -1335,17 +1360,17 @@ export function BinderEditor() {
                     {existing ? 'Edit binder' : 'New binder'}
                   </h2>
                   <ColorDot value={color} onChange={setColor} />
-                  <input
-                    id="binder-editor-name"
-                    className="binder-editor-name"
-                    type="text"
+                  <BinderEditorNameField
+                    inputRef={nameRef}
                     value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Name this binder"
-                    aria-label="Binder name"
+                    onChange={(value) => {
+                      setName(value);
+                      setNameMissing(false);
+                    }}
                     // Picking a start unmounts the tile that had focus; the name is
                     // the next thing to confirm, so focus lands there.
                     autoFocus={focusName}
+                    missing={nameMissing}
                   />
                 </>
               )}
@@ -1353,7 +1378,7 @@ export function BinderEditor() {
           )}
           <IconButton
             variant="quiet"
-            onClick={close}
+            onClick={guard.request}
             label="Close"
             icon={<X width={20} height={20} strokeWidth={1.8} />}
           />
@@ -1366,6 +1391,7 @@ export function BinderEditor() {
               binders={binders}
               layout={layout}
               onPick={pickStart}
+              confirmLeave={guard.confirmLeave}
             />
           )}
 
@@ -1698,7 +1724,7 @@ export function BinderEditor() {
               landing={effectiveLanding}
               fileCount={importFiles_.length}
             />
-            <Button onClick={close} disabled={saving} className="binder-editor-cancel">
+            <Button onClick={guard.request} disabled={saving} className="binder-editor-cancel">
               Cancel
             </Button>
             <Button variant="primary" onClick={handleSave} disabled={saving}>
@@ -1721,69 +1747,16 @@ export function BinderEditor() {
       </Modal>
 
       {collisionPrompt && (
-        <Modal
+        <BinderNameCollisionDialog
+          collisions={collisionPrompt}
           onClose={() => setCollisionPrompt(null)}
-          className="modal"
-          labelledBy="binder-collision-title"
-        >
-          <h2 className="choice-dialog-title" id="binder-collision-title">
-            Duplicate binder names
-          </h2>
-          <ul className="choice-dialog-body" style={{ paddingLeft: 'var(--space-4)' }}>
-            {collisionPrompt.map((c) => {
-              const facts: string[] = [];
-              if (c.count > 1) facts.push(`${c.count} staged files share this name`);
-              if (c.existing) facts.push('already matches a binder you have');
-              return (
-                <li key={c.name}>
-                  <strong>"{c.name}"</strong>
-                  {facts.length > 0 ? `: ${facts.join('. ')}.` : ''}
-                </li>
-              );
-            })}
-          </ul>
-          <div className="choice-dialog-options">
-            {collisionPrompt.some((c) => c.count > 1) && (
-              <button
-                type="button"
-                className="choice-dialog-option"
-                onClick={() => {
-                  setCollisionPrompt(null);
-                  void executeImport('merge');
-                }}
-                autoFocus
-              >
-                <span className="choice-dialog-option-title">Merge same-named files</span>
-                <span className="choice-dialog-option-desc">
-                  Same-named files go into one binder. The rest keep their own.
-                </span>
-              </button>
-            )}
-            <button
-              type="button"
-              className="choice-dialog-option"
-              onClick={() => {
-                setCollisionPrompt(null);
-                void executeImport('separate');
-              }}
-            >
-              <span className="choice-dialog-option-title">Keep them separate</span>
-              <span className="choice-dialog-option-desc">
-                One binder per file. Names may repeat
-                {collisionPrompt.some((c) => c.existing) ? ', even next to existing binders' : ''}.
-              </span>
-            </button>
-            <button
-              type="button"
-              className="choice-dialog-option"
-              onClick={() => setCollisionPrompt(null)}
-            >
-              <span className="choice-dialog-option-title">Rename first</span>
-              <span className="choice-dialog-option-desc">Go back and edit the names.</span>
-            </button>
-          </div>
-        </Modal>
+          onChoose={(strategy) => {
+            setCollisionPrompt(null);
+            void executeImport(strategy);
+          }}
+        />
       )}
+      {guard.dialog}
     </>
   );
 }

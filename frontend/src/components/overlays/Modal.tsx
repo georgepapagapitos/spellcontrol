@@ -26,6 +26,9 @@ interface Props {
    *  before its exit plays. A close from the dialog's own buttons calls the
    *  parent directly and never passes through here. */
   onCloseStart?: () => void;
+  /** Asked before a close the modal owns (Escape, backdrop, Back). Return false
+   *  to stay open, e.g. to ask about unsaved edits (`useDiscardGuard`). */
+  canDismiss?: () => boolean;
   children: ReactNode;
 }
 
@@ -59,6 +62,7 @@ export function Modal({
   backdropClassName,
   dismissable = true,
   onCloseStart,
+  canDismiss,
   children,
 }: Props) {
   useLockBodyScroll();
@@ -85,18 +89,22 @@ export function Modal({
   const onCloseRef = useRef(onClose);
   const dismissableRef = useRef(dismissable);
   const onCloseStartRef = useRef(onCloseStart);
+  const canDismissRef = useRef(canDismiss);
   useEffect(() => {
+    canDismissRef.current = canDismiss;
     onCloseRef.current = onClose;
     dismissableRef.current = dismissable;
     onCloseStartRef.current = onCloseStart;
-  }, [onClose, dismissable, onCloseStart]);
+  }, [onClose, dismissable, onCloseStart, canDismiss]);
 
   const prefersReducedMotion = () =>
     typeof window !== 'undefined' &&
     window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 
+  /** False when `canDismiss` refused and the modal stays. */
   const beginClose = useCallback(() => {
-    if (closingRef.current) return;
+    if (closingRef.current) return true;
+    if (canDismissRef.current?.() === false) return false;
     closingRef.current = true;
     onCloseStartRef.current?.();
     // Reduced motion: the exit keyframe is neutralized in CSS, so the
@@ -104,9 +112,10 @@ export function Modal({
     // leaving the dialog stuck.
     if (prefersReducedMotion()) {
       onCloseRef.current();
-      return;
+      return true;
     }
     setIsClosing(true);
+    return true;
   }, []);
 
   const onAnimationEnd = useCallback((e: React.AnimationEvent) => {
@@ -121,8 +130,7 @@ export function Modal({
   // of silently falling through to real page navigation one press at a time.
   const dismissViaBack = useCallback(() => {
     if (!dismissableRef.current) return false;
-    beginClose();
-    return true;
+    return beginClose();
   }, [beginClose]);
 
   // Shared with every sheet on `useSheetExit` — a confirm dialog opening on

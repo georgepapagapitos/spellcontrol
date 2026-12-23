@@ -16,7 +16,7 @@ const BinderCardEditor = retryableLazy(() =>
 );
 import { useCollectionStore } from '../store/collection';
 import { materializeBinders } from '@/lib/binder/materialize';
-import { groupPrintRows, printFinishLabel } from '@/lib/binder/print-groups';
+import { BinderPrintList } from '@/components/binder/BinderPrintList';
 import { findRedundantPins } from '@/lib/binder/binder-pin-dissolve';
 import { useBinderLayoutInputs } from '@/lib/binder/use-binder-layout-inputs';
 import { buildQtyByPrintingKey } from '@spellcontrol/binder-routing';
@@ -38,7 +38,6 @@ import { useStoredView } from '@/lib/util/use-stored-view';
 import { LOCATE_COPY_PARAM, findCopyPage } from '@/lib/binder/locate-copy';
 import { ShareDialog } from '@/components/share/ShareDialog';
 import { useBinderActions } from '@/components/binder/use-binder-actions';
-import { CardName } from '@/components/shared/CardName';
 import { Button } from '@/components/shared/Button';
 import { areAllGroupsEmpty } from '@spellcontrol/binder-routing';
 import { countEffectiveLanding } from '@/lib/binder/binder-counts';
@@ -293,16 +292,6 @@ export function BinderPage() {
       tone: 'info',
     });
   }, [locateStatus, locateCopyId, active?.def.name, setSearch, clearLocate]);
-
-  // Printable checklist source: same section grouping as BinderListView,
-  // duplicate copies rolled into a Quantity like its qty pills do.
-  const printGroups = useMemo(() => {
-    if (!active) return [];
-    return active.sections.map((section) => ({
-      label: section.label,
-      rows: groupPrintRows(section.cards),
-    }));
-  }, [active]);
 
   // Pin auto-dissolve: a "Keep it here" pin that no longer does any work (the
   // card would route here via rules/other pins anyway) is silently dropped.
@@ -641,34 +630,7 @@ export function BinderPage() {
           onClose={() => setAddCardSheetOpen(false)}
         />
       )}
-      {/* Print-only checklist (name/qty/set-cn), grouped like the binder's
-          own sections. Invisible on screen (styles/print.css's
-          `.print-list`); BinderExportDialog's "Print checklist" action
-          closes itself and calls window.print(). */}
-      <div className="print-list" aria-hidden>
-        <h1 className="print-list-title">{active?.def.name ?? 'Binder'}</h1>
-        {printGroups
-          .filter((g) => g.rows.length > 0)
-          .map((g) => (
-            <section key={g.label} className="print-list-section">
-              <h2 className="print-list-section-title">{g.label}</h2>
-              <ul>
-                {g.rows.map((row) => (
-                  <li key={row.key}>
-                    <span className="print-list-qty">{row.qty}</span>
-                    <span className="print-list-name">
-                      <CardName card={row} />
-                    </span>
-                    <span className="print-list-printing">
-                      {row.setCode.toUpperCase()} {row.collectorNumber}
-                      {printFinishLabel(row.finish) && ` ${printFinishLabel(row.finish)}`}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-      </div>
+      <BinderPrintList name={active?.def.name ?? 'Binder'} sections={active?.sections ?? []} />
     </>
   );
 }
