@@ -7,7 +7,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import type { EnrichedCard, MaterializedBinder } from '@/types/index';
+import type { EnrichedCard } from '@/types/index';
+import type { RoutedBinder } from '@spellcontrol/binder-routing';
 
 vi.mock('@tanstack/react-virtual', () => ({
   useVirtualizer: ({ count }: { count: number }) => ({
@@ -45,11 +46,8 @@ const card = (copyId: string) =>
   }) as unknown as EnrichedCard;
 
 const laidOut = [
-  {
-    def: { id: 'b1', name: 'Rocks', color: '#123456' },
-    sections: [{ cards: [card('a'), card('b')], pages: [] }],
-  },
-] as unknown as MaterializedBinder[];
+  { def: { id: 'b1', name: 'Rocks', color: '#123456' }, cards: [card('a'), card('b')] },
+] as unknown as RoutedBinder[];
 
 function renderTable(props: Partial<Parameters<typeof CardListTable>[0]>) {
   return render(

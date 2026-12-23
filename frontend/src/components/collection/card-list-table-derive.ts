@@ -2,7 +2,6 @@ import type {
   BinderFilter,
   ChipExpression,
   EnrichedCard,
-  MaterializedBinder,
   ScryfallQueryRule,
   SortDir,
   SortField,
@@ -14,6 +13,7 @@ import {
   printingFinishKey,
   printingKey,
   sortCards,
+  type RoutedBinder,
   type SortContext,
 } from '@spellcontrol/binder-routing';
 import { releaseDateOf } from '@spellcontrol/binder-routing';
@@ -33,83 +33,72 @@ export interface BinderAssignment {
   color: string;
 }
 
-export function buildCardToBinder(binders: MaterializedBinder[]): Map<string, BinderAssignment> {
-  // Per-copy assignment — pinned and rule-matched cards are routed by
-  // copyId in materializeBinders, so we mirror that here. Falls back to
-  // printing+finish for old materialized cards without a copyId.
+export function buildCardToBinder(
+  binders: readonly Pick<RoutedBinder, 'def' | 'cards'>[]
+): Map<string, BinderAssignment> {
+  // Per-copy assignment — pinned and rule-matched cards are routed by copyId,
+  // so we mirror that here. One object per binder, shared by all its copies.
   const map = new Map<string, BinderAssignment>();
   for (const b of binders) {
-    for (const section of b.sections) {
-      for (const c of section.cards) {
-        const assignment = { id: b.def.id, name: b.def.name, color: b.def.color };
-        if (c.copyId && !map.has(c.copyId)) map.set(c.copyId, assignment);
-      }
+    const assignment = { id: b.def.id, name: b.def.name, color: b.def.color };
+    for (const c of b.cards) {
+      if (c.copyId && !map.has(c.copyId)) map.set(c.copyId, assignment);
     }
   }
   return map;
 }
 
+/** Every distinct binder holding any of these copies, in the order first seen. */
+export function bindersOfCopies(
+  copyIds: readonly string[],
+  cardToBinder: ReadonlyMap<string, BinderAssignment>
+): BinderAssignment[] {
+  const found = new Map<string, BinderAssignment>();
+  for (const id of copyIds) {
+    const a = cardToBinder.get(id);
+    if (a && !found.has(a.id)) found.set(a.id, a);
+  }
+  return [...found.values()];
+}
+
+/**
+ * The table's rows. `cardToBinder` is passed only while something filters on
+ * the binder: without it a new layout can't rebuild, filter or sort every row,
+ * and the rows on screen read their binder as they render.
+ */
 export function buildRows(
   cardsForMatch: EnrichedCard[],
-  cardToBinder: Map<string, BinderAssignment>,
-  groupPrintings: boolean
+  groupPrintings: boolean,
+  cardToBinder?: ReadonlyMap<string, BinderAssignment>
 ): Row[] {
+  const nameOf = (card: EnrichedCard) => cardToBinder?.get(card.copyId)?.name ?? null;
   if (!groupPrintings) {
     // One row per physical copy.
-    return cardsForMatch.map((card) => {
-      const assignment = cardToBinder.get(card.copyId) ?? null;
-      return {
-        // copyId is unique per physical copy — gives every row a
-        // stable key even when two share the same printing+foil.
-        key: card.copyId,
-        card,
-        qty: 1,
-        binderId: assignment?.id ?? null,
-        binderName: assignment?.name ?? null,
-        binderColor: assignment?.color ?? null,
-        binders: assignment ? [assignment] : [],
-        copyIds: [card.copyId],
-      };
-    });
+    return cardsForMatch.map((card) => ({
+      // copyId is unique per physical copy — gives every row a
+      // stable key even when two share the same printing+foil.
+      key: card.copyId,
+      card,
+      qty: 1,
+      binderName: nameOf(card),
+      copyIds: [card.copyId],
+    }));
   }
-  // Default: roll duplicate copies of the same printing into one row.
-  // Primary binder fields reflect the first assigned copy seen; the
-  // `binders` array aggregates every distinct binder across the stack so
-  // the badge can show all of them.
-  const grouped = new Map<string, Row & { binderIds: Set<string> }>();
+  // Default: roll duplicate copies of the same printing into one row. Its
+  // binder name is the first assigned copy seen.
+  const grouped = new Map<string, Row>();
   for (const card of cardsForMatch) {
     const key = printingFinishKey(card);
-    const assignment = cardToBinder.get(card.copyId) ?? null;
     const existing = grouped.get(key);
     if (existing) {
       existing.qty += 1;
       existing.copyIds.push(card.copyId);
-      if (assignment && !existing.binderIds.has(assignment.id)) {
-        existing.binderIds.add(assignment.id);
-        existing.binders.push(assignment);
-        if (!existing.binderId) {
-          existing.binderId = assignment.id;
-          existing.binderName = assignment.name;
-          existing.binderColor = assignment.color;
-        }
-      }
+      existing.binderName ??= nameOf(card);
     } else {
-      const binderIds = new Set<string>();
-      if (assignment) binderIds.add(assignment.id);
-      grouped.set(key, {
-        key,
-        card,
-        qty: 1,
-        binderId: assignment?.id ?? null,
-        binderName: assignment?.name ?? null,
-        binderColor: assignment?.color ?? null,
-        binders: assignment ? [assignment] : [],
-        copyIds: [card.copyId],
-        binderIds,
-      });
+      grouped.set(key, { key, card, qty: 1, binderName: nameOf(card), copyIds: [card.copyId] });
     }
   }
-  return [...grouped.values()].map(({ binderIds: _ids, ...row }) => row);
+  return [...grouped.values()];
 }
 
 /** The engine-matchable slice of the filter state (everything that maps onto a

@@ -85,11 +85,6 @@ function countPages(cardCount: number, slotSize: number): number {
 const EMPTY_SET: ReadonlySet<string> = new Set();
 
 /**
- * Routes cards through binder definitions in priority order.
- * Each card joins the FIRST binder whose rules match. Unmatched cards land in the uncategorized bucket.
- * Pinned cards (def.pinnedCopyIds) are claimed before rule routing so they can't appear in other binders.
- */
-/**
  * A deck-allocated copy is "swallowed" by a binder that opts out of showing
  * deck-allocated cards (`hideDeckAllocated === false`): it renders nowhere but
  * keeps its routing so it returns when the deck releases it. Shared so the
@@ -99,14 +94,42 @@ function isSwallowedByBinder(isAllocated: boolean, def: BinderDef): boolean {
   return isAllocated && def.hideDeckAllocated === false;
 }
 
-export function materializeBinders(
+/** Which cards one binder holds, with nothing sorted or cut into pages. */
+export interface RoutedBinder {
+  def: BinderDef;
+  cards: readonly EnrichedCard[];
+}
+
+/**
+ * {@link materializeBinders}' answer to "which binder holds this copy", without
+ * the sorting and pagination behind "on which page". The same routing pass, so
+ * the two can't disagree. Binders come back in priority order; the cards inside
+ * one are in no particular order.
+ */
+export function routeBinders(
   cards: EnrichedCard[],
   binderDefs: BinderDef[],
-  opts: MaterializeOptions
-): { binders: MaterializedBinder[]; uncategorized: UncategorizedBucket } {
-  const search = normalizeForSearch(opts.search);
-  const isMatch = search ? (c: EnrichedCard) => nameMatchesNormalized(c, search) : MATCH_ALL;
+  allocatedCopyIds?: ReadonlySet<string>
+): RoutedBinder[] {
+  const { orderedDefs, buckets } = routeCards(cards, binderDefs, allocatedCopyIds);
+  return orderedDefs.map((def) => ({
+    def,
+    // A by-rule binder with no rules renders no sections (buildGroupSections),
+    // so it holds nothing, pins included, unless a manual order replaces them.
+    cards:
+      def.sectionMode === 'group' && def.filterGroups.length === 0 && !def.manualOrder?.length
+        ? []
+        : buckets.get(def.id)!,
+  }));
+}
 
+/** Who claims each card: pins, sticky prices, first matching rule, then
+ *  "keep printings together". */
+function routeCards(
+  cards: EnrichedCard[],
+  binderDefs: BinderDef[],
+  allocatedCopyIds: ReadonlySet<string> | undefined
+) {
   const orderedDefs = [...binderDefs].sort((a, b) => a.position - b.position);
   // Compile each binder's groups once. Outer index = binder, inner = OR-branches.
   const compiledGroups = orderedDefs.map((d) => compileFilterGroups(d.filterGroups));
@@ -117,7 +140,7 @@ export function materializeBinders(
   // Per-binder reviewed-membership keys, for the sticky price-retention pass.
   const snapshotKeySets = orderedDefs.map((d) => new Set(d.lastReviewedSnapshot?.keys ?? []));
   const defsById = new Map(orderedDefs.map((d) => [d.id, d]));
-  const allocated = opts.allocatedCopyIds ?? EMPTY_SET;
+  const allocated = allocatedCopyIds ?? EMPTY_SET;
 
   // Pre-claim pinned cards: first binder that pins a copyId wins (by position).
   const reservedToBinder = new Map<string, string>(); // copyId → binderId
@@ -234,6 +257,28 @@ export function materializeBinders(
     uncategorized.length = 0;
     for (const c of kept) uncategorized.push(c);
   }
+
+  return { orderedDefs, buckets, reasons, uncategorized };
+}
+
+/**
+ * Routes cards through binder definitions in priority order.
+ * Each card joins the FIRST binder whose rules match. Unmatched cards land in the uncategorized bucket.
+ * Pinned cards (def.pinnedCopyIds) are claimed before rule routing so they can't appear in other binders.
+ */
+export function materializeBinders(
+  cards: EnrichedCard[],
+  binderDefs: BinderDef[],
+  opts: MaterializeOptions
+): { binders: MaterializedBinder[]; uncategorized: UncategorizedBucket } {
+  const search = normalizeForSearch(opts.search);
+  const isMatch = search ? (c: EnrichedCard) => nameMatchesNormalized(c, search) : MATCH_ALL;
+
+  const { orderedDefs, buckets, reasons, uncategorized } = routeCards(
+    cards,
+    binderDefs,
+    opts.allocatedCopyIds
+  );
 
   const materialized: MaterializedBinder[] = orderedDefs.map((def) => {
     const rawCards = buildBinderCards(def, buckets.get(def.id)!);

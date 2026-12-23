@@ -24,6 +24,20 @@ function afterPaint(run: () => void): () => void {
   return cancel;
 }
 
+/** What is being shown: written from effects, read during render. */
+class Shown<T> {
+  private value: T;
+  constructor(value: T) {
+    this.value = value;
+  }
+  get(): T {
+    return this.value;
+  }
+  set(value: T): void {
+    this.value = value;
+  }
+}
+
 /**
  * `value`, one painted frame late, so work derived from it stays out of the
  * render that shows the change. `immediate` gets the value still being shown
@@ -37,20 +51,27 @@ export function useValueAfterPaint<T extends object>(
   value: T,
   immediate: (shown: T) => boolean
 ): T {
-  const [shown, setShown] = useState(value);
-  const now = shown !== value && immediate(shown) ? value : shown;
+  // A mutable object, not a state value: catching up on a value this render
+  // already returned must not cost another render. Only a flush that changes
+  // what is shown asks for one.
+  const [shown] = useState(() => new Shown(value));
+  const [, repaint] = useState(0);
+  const now = immediate(shown.get()) ? value : shown.get();
 
   const latest = useRef(value);
   const cancel = useRef<(() => void) | null>(null);
   useEffect(() => {
-    // `shown` catches up here even when this render already returned `value`,
-    // never by setting state during render, which an input with a new identity
-    // on every render would turn into a loop.
     latest.current = value;
-    if (shown === value || cancel.current) return;
+    if (now === value) {
+      shown.set(value);
+      return;
+    }
+    if (cancel.current) return;
     cancel.current = afterPaint(() => {
       cancel.current = null;
-      setShown(latest.current);
+      if (shown.get() === latest.current) return;
+      shown.set(latest.current);
+      repaint((n) => n + 1);
     });
   });
   useEffect(

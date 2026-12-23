@@ -1,13 +1,7 @@
 import { ListFilter, X } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type {
-  BinderFilter,
-  ChipExpression,
-  Condition,
-  MaterializedBinder,
-  ScryfallQueryRule,
-} from '@/types/index';
+import type { BinderFilter, ChipExpression, Condition, ScryfallQueryRule } from '@/types/index';
 import type { SetMap } from '@/lib/api';
 import { Modal } from '@/components/overlays/Modal';
 import { SetFilterPicker, setMapToOptions } from './SetFilterPicker';
@@ -148,7 +142,7 @@ interface Props {
    */
   binderExpr?: ChipExpression;
   setBinderExpr?: (next: ChipExpression) => void;
-  binders?: MaterializedBinder[];
+  binders?: ReadonlyArray<{ def: { name: string } }>;
   /** Force-hide binder section even when state is wired (binder-scoped views). */
   hideBinderFilter?: boolean;
 
@@ -222,7 +216,8 @@ interface Props {
    * The rows the page is filtering. Optional so callers that don't have them
    * (or don't want the cost) simply get no count, as before.
    */
-  rows?: readonly FilterableRow[];
+  /** A function is called only while the dialog is open. */
+  rows?: readonly FilterableRow[] | (() => readonly FilterableRow[]);
   surplusByName?: ReadonlySet<string> | Map<string, unknown>;
   /** The page's search box — outside this dialog, but narrows the same list. */
   searchTerm?: string;
@@ -437,7 +432,8 @@ function DialogBody(props: Props & { onClose: () => void }) {
   // The page's search box is outside this dialog but narrows the same list, so
   // the count honors it or it would not match what Show produces.
   const ctx = useMemo(
-    () => (rows ? { rows, surplusByName, searchTerm } : null),
+    () =>
+      rows ? { rows: typeof rows === 'function' ? rows() : rows, surplusByName, searchTerm } : null,
     [rows, surplusByName, searchTerm]
   );
   const draftMatchCount = useMemo(() => (ctx ? countDraft(d, ctx) : null), [ctx, d]);

@@ -15,10 +15,12 @@
  */
 import {
   materializeBinders as compute,
+  routeBinders,
   type MaterializeOptions,
 } from '@spellcontrol/binder-routing';
 
-export type { MaterializeOptions } from '@spellcontrol/binder-routing';
+export { routeBinders };
+export type { MaterializeOptions, RoutedBinder } from '@spellcontrol/binder-routing';
 
 type Args = Parameters<typeof compute>;
 type Result = ReturnType<typeof compute>;

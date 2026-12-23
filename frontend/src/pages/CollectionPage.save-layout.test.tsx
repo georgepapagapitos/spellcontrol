@@ -9,18 +9,19 @@ import { act, render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BinderDef, EnrichedCard, MaterializedBinder } from '@/types/index';
+import type { RoutedBinder } from '@spellcontrol/binder-routing';
 
 const layouts = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/binder/materialize', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/lib/binder/materialize')>();
-  layouts.mockImplementation(real.materializeBinders);
-  return { materializeBinders: layouts };
+  layouts.mockImplementation(real.routeBinders);
+  return { materializeBinders: real.materializeBinders, routeBinders: layouts };
 });
 vi.mock('@/lib/api', () => ({ useSetMap: () => undefined }));
 
 interface TableProps {
   cards: EnrichedCard[];
-  binders: MaterializedBinder[];
+  binders: RoutedBinder[];
   unroutedCopyIds?: ReadonlySet<string>;
   onNeedsCurrentBinders?: (needs: boolean) => void;
 }
@@ -76,17 +77,21 @@ const CARDS = [
 
 const latest = () => table.renders.at(-1) as TableProps;
 /** Which binder holds each copy, as a comparable list. */
-const routing = (binders: MaterializedBinder[]) =>
-  binders.map((b) => [b.def.id, b.sections.flatMap((s) => s.cards.map((c) => c.copyId))]);
+const routing = (binders: RoutedBinder[]) =>
+  binders.map((b) => [b.def.id, b.cards.map((c) => c.copyId).sort()]);
+const laidOut = (binders: MaterializedBinder[]) =>
+  binders.map((b) => [b.def.id, b.sections.flatMap((s) => s.cards.map((c) => c.copyId)).sort()]);
 const fullRebuild = async (cards: EnrichedCard[]) => {
   const { materializeBinders } = await vi.importActual<typeof import('@/lib/binder/materialize')>(
     '@/lib/binder/materialize'
   );
-  return materializeBinders([...cards], [...BINDERS], {
-    search: '',
-    allocatedCopyIds: new Set(),
-    setMap: undefined,
-  }).binders;
+  return laidOut(
+    materializeBinders([...cards], [...BINDERS], {
+      search: '',
+      allocatedCopyIds: new Set(),
+      setMap: undefined,
+    }).binders
+  );
 };
 const save = (cards: EnrichedCard[]) => act(async () => useCollectionStore.setState({ cards }));
 const paint = () => act(async () => void vi.advanceTimersByTime(20));
@@ -114,7 +119,7 @@ describe('CollectionPage binder layout after a save', () => {
     useCollectionStore.setState({ cards: [] });
     renderPage();
     await save(CARDS);
-    expect(routing(latest().binders)).toEqual(routing(await fullRebuild(CARDS)));
+    expect(routing(latest().binders)).toEqual(await fullRebuild(CARDS));
     expect(latest().unroutedCopyIds).toBeUndefined();
   });
 
@@ -132,7 +137,7 @@ describe('CollectionPage binder layout after a save', () => {
 
     await paint();
     expect(layouts).toHaveBeenCalledTimes(1);
-    expect(routing(latest().binders)).toEqual(routing(await fullRebuild(next)));
+    expect(routing(latest().binders)).toEqual(await fullRebuild(next));
     expect(latest().unroutedCopyIds).toBeUndefined();
   });
 
@@ -141,7 +146,7 @@ describe('CollectionPage binder layout after a save', () => {
     const next = CARDS.map((c) => (c.copyId === 'a' ? { ...c, purchasePrice: 20 } : c));
     await save(next);
     await paint();
-    expect(routing(latest().binders)).toEqual(routing(await fullRebuild(next)));
+    expect(routing(latest().binders)).toEqual(await fullRebuild(next));
     expect(routing(latest().binders)[0][1]).toContain('a');
   });
 
@@ -157,7 +162,7 @@ describe('CollectionPage binder layout after a save', () => {
     // The first save's flush was not pushed back by the later ones.
     await act(async () => void vi.advanceTimersByTime(5));
     expect(layouts).toHaveBeenCalledTimes(1);
-    expect(routing(latest().binders)).toEqual(routing(await fullRebuild(cards)));
+    expect(routing(latest().binders)).toEqual(await fullRebuild(cards));
   });
 
   it('lays out in the same render while the table is deciding by binder', async () => {
@@ -170,7 +175,7 @@ describe('CollectionPage binder layout after a save', () => {
     expect(layouts).toHaveBeenCalledTimes(1);
     for (const r of table.renders as TableProps[]) {
       expect(r.unroutedCopyIds).toBeUndefined();
-      expect(routing(r.binders)).toEqual(routing(await fullRebuild(next)));
+      expect(routing(r.binders)).toEqual(await fullRebuild(next));
     }
   });
 

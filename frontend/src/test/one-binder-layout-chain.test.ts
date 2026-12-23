@@ -40,7 +40,7 @@ function sourceFiles(dir: string, out: string[] = []): string[] {
 const rel = (file: string) => relative(srcDir, file).split(sep).join('/');
 
 const CHAIN_GATE = /\bbindersUse(Tags|SldDrops|ReleaseDates)\s*\(/;
-const MATERIALIZE = /\bmaterializeBinders\s*\(/;
+const MATERIALIZE = /\b(materializeBinders|routeBinders)\s*\(/;
 
 /** Files allowed to call a chain gate, each with its reason. */
 const GATE_ALLOWLIST: Record<string, string> = {

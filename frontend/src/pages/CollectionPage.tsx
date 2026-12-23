@@ -6,7 +6,8 @@ import { useValueAfterPaint } from '@/lib/util/use-value-after-paint';
 import { useCollectionStore } from '../store/collection';
 import { useAuth } from '../store/auth';
 import { getSyncState, onSyncedChange } from '@/lib/sync';
-import { materializeBinders } from '@/lib/binder/materialize';
+import { materializeBinders, routeBinders } from '@/lib/binder/materialize';
+import { indexCardLocations, type CardLocation } from '@/lib/binder/card-locations';
 import { useBinderLayoutInputs } from '@/lib/binder/use-binder-layout-inputs';
 import { useAllocations } from '@/lib/collection/allocations';
 import { formatMoney } from '@/lib/collection/format-money';
@@ -146,15 +147,28 @@ export function CollectionPage() {
     layoutInputs,
     (shown) => needsCurrentBinders || shown.cards.length === 0 || shown.binders.length === 0
   );
-  // Materialize without search — the collection table has its own local search.
-  const materialized = useMemo(() => {
-    // No binders means no answer to work out, only an Uncategorized pile to sort.
+  // Routing only: the table says which binder, never which page, until a copy's
+  // places are opened.
+  const routed = useMemo(() => {
+    // No binders means no answer to work out.
     if (laidOut.cards.length === 0 || laidOut.binders.length === 0) return [];
-    return materializeBinders(laidOut.cards, laidOut.binders, {
-      search: '',
-      allocatedCopyIds: laidOut.allocatedCopyIds,
-      setMap: laidOut.setMap,
-    }).binders;
+    return routeBinders(laidOut.cards, laidOut.binders, laidOut.allocatedCopyIds);
+  }, [laidOut.cards, laidOut.binders, laidOut.allocatedCopyIds]);
+  // The full page layout, run the first time a pocket is asked for.
+  const locations = useMemo(() => {
+    let byCopyId: Map<string, CardLocation> | undefined;
+    return {
+      get: (copyId: string) => {
+        byCopyId ??= indexCardLocations(
+          materializeBinders(laidOut.cards, laidOut.binders, {
+            search: '',
+            allocatedCopyIds: laidOut.allocatedCopyIds,
+            setMap: laidOut.setMap,
+          }).binders
+        ).byCopyId;
+        return byCopyId.get(copyId);
+      },
+    };
   }, [laidOut]);
   // Copies added since that layout: it has no answer for them yet.
   const unroutedCopyIds = useMemo(() => {
@@ -337,7 +351,8 @@ export function CollectionPage() {
           {momentOpen && !isEmpty && <PostImportMoment cards={cards} hidden={addCardsOpen} />}
           <CardListTable
             cards={cards}
-            binders={materialized}
+            binders={routed}
+            locations={locations}
             unroutedCopyIds={unroutedCopyIds}
             onNeedsCurrentBinders={setNeedsCurrentBinders}
             setMap={setMap}

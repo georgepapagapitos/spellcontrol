@@ -1,6 +1,5 @@
 import { AlignJustify, LayoutGrid, List as ListIconLucide } from 'lucide-react';
 import type { SortField, EnrichedCard } from '@/types/index';
-import type { BinderInfo } from '@/lib/binder/binder-refs';
 import type { CardTableCol } from '@/components/shared/CardTable';
 import type { SortMenuOption } from '@/components/search/SortMenu';
 import { sortDirectionLabel } from '@spellcontrol/binder-routing';
@@ -13,15 +12,9 @@ export interface Row {
   key: string;
   card: EnrichedCard;
   qty: number;
-  // Primary binder for this row — first copy seen. Drives section grouping
-  // and the move-to-binder menu's "currently in" anchor.
-  binderId: string | null;
+  // The first filed copy's binder, filled in only while the binder filter is
+  // on (buildRows); everything drawn reads the binder per visible row instead.
   binderName: string | null;
-  binderColor: string | null;
-  // All binders covering any of this row's copies, deduped by id. When
-  // grouping is off this is at most one entry; when grouping is on the
-  // badge surfaces every binder the stacked copies are in.
-  binders: BinderInfo[];
   // Every physical copy this row stands for (one when grouping is off): where
   // they are is counted per copy, so the count always matches qty.
   copyIds: string[];
