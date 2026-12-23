@@ -38,6 +38,9 @@ export interface SoloHordeConfig {
 export type SoloHordePhase = 'waiting' | 'reveal' | 'combat' | 'ended';
 
 export interface SoloHordeState {
+  /** Names this horde game in the session history, so finishing it again after
+   *  a rewind replaces its record. Absent on a save from before it. */
+  gameId?: string;
   config: SoloHordeConfig;
   /** The horde's own reducer state. Its `past` is always empty: the horde's
    *  history lives in the store's `hordePast`, aligned with YOUR `past`. */

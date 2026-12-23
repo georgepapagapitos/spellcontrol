@@ -50,3 +50,13 @@
   width: max-content;
   max-width: calc(100% - 22rem);
 }
+
+/* The paper table places its actions inside its bottom strip; the half has no
+   strip element, so without this the button sat in flow, over the top row of
+   horde permanents. */
+.horde-half > .horde-table-actions {
+  position: absolute;
+  right: var(--space-3);
+  bottom: var(--space-3);
+  z-index: 2;
+}

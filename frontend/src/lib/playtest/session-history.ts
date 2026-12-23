@@ -63,7 +63,9 @@ export function appendSessionRecord(
   deckId: string,
   record: PlaytestSessionRecord
 ): PlaytestSessionRecord[] {
-  const updated = [...loadSessionHistory(deckId), record].slice(-MAX_RECORDS);
+  // A record with an id already on file is the same game finished again.
+  const others = loadSessionHistory(deckId).filter((r) => r.id !== record.id);
+  const updated = [...others, record].slice(-MAX_RECORDS);
   try {
     localStorage.setItem(KEY_PREFIX + deckId, JSON.stringify(updated));
   } catch {

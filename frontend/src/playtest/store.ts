@@ -35,6 +35,7 @@ import {
 } from '@/lib/playtest/session-record';
 import { appendSessionRecord } from '@/lib/playtest/session-history';
 import { effectiveBracket, useDecksStore, type Deck } from '@/store/decks';
+import { genId } from '@/lib/util/id';
 import {
   applyResistance,
   createResistanceState,
@@ -63,6 +64,7 @@ import {
   attackSummary,
   bossTickPhrase,
   buildHordeLibrary,
+  applyHordeAction,
   createHordeBoard,
   dealDueBosses,
   hordeOutcome,
@@ -206,6 +208,9 @@ interface PlaytestStore {
    *  so when it is set it decides the bottom-N count outright
    *  (`effectiveMulliganType`). Per-session, not persisted: it is the
    *  table's fact, re-read from the table every time. */
+  /** The online game this board sits at; null away from a table. */
+  tableGameId: string | null;
+  setTableGameId(id: string): void;
   tableMulliganType: MulliganType | null;
   /** On-the-draw choice (Wave 3): `createPlaytestState` deals a fresh seven
    *  with `turn: 1` and no draw — that IS "on the play", the correct default
@@ -427,6 +432,7 @@ export const usePlaytestStore = create<PlaytestStore>((set, get) => ({
   mulliganCount: 0,
   freeMulligan: loadFreeMulligan(),
   tableMulliganType: null,
+  tableGameId: null,
   onDraw: false,
   resistanceLevel: 'off',
   resistanceState: null,
@@ -469,6 +475,7 @@ export const usePlaytestStore = create<PlaytestStore>((set, get) => ({
     const board = createHordeBoard(library, bosses, seed);
     const config: SoloHordeConfig = { hordeId, hordeName: def.name, level, overrides, settings };
     const horde: SoloHordeState = {
+      gameId: genId('horde'),
       config,
       board,
       librarySizeAtStart: library.length,
@@ -599,8 +606,8 @@ export const usePlaytestStore = create<PlaytestStore>((set, get) => ({
     if (!state || !horde || horde.phase !== 'reveal' || !horde.pendingReveal) return;
     const { toBattlefield, toResolve } = horde.pendingReveal;
     let board = horde.board;
-    for (const action of toBattlefield) board = applyAction(board, action);
-    for (const action of resolveActions(toResolve)) board = applyAction(board, action);
+    for (const action of toBattlefield) board = applyHordeAction(board, action);
+    for (const action of resolveActions(toResolve)) board = applyHordeAction(board, action);
 
     // The reveal itself can shrink the library past a boss tick, not just
     // damage — deal any boss that's due before the outcome/attack are
@@ -724,7 +731,7 @@ export const usePlaytestStore = create<PlaytestStore>((set, get) => ({
     if (!state || !horde || horde.phase !== 'combat') return;
     const dealt = Math.max(0, Math.floor(damage));
     const pendingAttack = horde.pendingAttack;
-    const finished = finishHordeTurn(state, dealt);
+    const finished = finishHordeTurn(state, Math.min(dealt, Math.max(0, state.life)));
     const outcome = hordeOutcome(horde.board, finished.life);
     const nextHorde: SoloHordeState = {
       ...horde,
@@ -735,7 +742,7 @@ export const usePlaytestStore = create<PlaytestStore>((set, get) => ({
       outcome,
     };
     const attackText = pendingAttack
-      ? `The horde attacks: ${pendingAttack.attackers} creature${pendingAttack.attackers === 1 ? '' : 's'}, ${pendingAttack.power} power. You took ${dealt}`
+      ? `The horde attacks: ${pendingAttack.attackers} creature${pendingAttack.attackers === 1 ? '' : 's'}, ${pendingAttack.power} base power. You took ${dealt}`
       : `You took ${dealt}`;
     const lines = [
       { turn: state.turn, kind: 'horde' as const, text: attackText },
@@ -762,7 +769,7 @@ export const usePlaytestStore = create<PlaytestStore>((set, get) => ({
     if (!state || !horde || horde.phase === 'ended') return;
     const clamped = Math.max(0, Math.floor(amount));
     const before = horde.board.zones.library.length;
-    let board = applyAction(horde.board, millForDamage(clamped));
+    let board = applyHordeAction(horde.board, millForDamage(clamped));
     const after = board.zones.library.length;
     const movedCount = before - after;
     const milled = board.zones.graveyard.slice(board.zones.graveyard.length - movedCount);
@@ -831,7 +838,7 @@ export const usePlaytestStore = create<PlaytestStore>((set, get) => ({
         ...horde.board.zones.graveyard,
         ...horde.board.zones.exile,
       ].find((c) => c.id === cardId);
-    const board = applyAction(horde.board, {
+    const board = applyHordeAction(horde.board, {
       type: 'MOVE_TO_ZONE',
       cardId,
       to,
@@ -897,6 +904,7 @@ export const usePlaytestStore = create<PlaytestStore>((set, get) => ({
       externalDeck: externalDeck ?? null,
       state: createPlaytestState(init),
       phase: 'opening',
+      tableGameId: null,
       mulliganCount: 0,
       onDraw: false,
       resistanceLevel: 'off',
@@ -941,6 +949,7 @@ export const usePlaytestStore = create<PlaytestStore>((set, get) => ({
         past: [],
       },
       phase: snapshot.phase,
+      tableGameId: snapshot.tableGameId ?? null,
       mulliganCount: snapshot.mulliganCount,
       onDraw: false,
       resistanceLevel: snapshot.resistanceLevel,
@@ -1253,6 +1262,9 @@ export const usePlaytestStore = create<PlaytestStore>((set, get) => ({
     const skips = on && tableMulliganType === null;
     set({ freeMulligan: on, ...(skips && phase === 'mulligan-bottom' && { phase: 'playing' }) });
   },
+  setTableGameId(id) {
+    set({ tableGameId: id });
+  },
   setTableMulliganType(type) {
     set({ tableMulliganType: type });
   },
@@ -1382,6 +1394,7 @@ export const usePlaytestStore = create<PlaytestStore>((set, get) => ({
       deckId: null,
       externalDeck: null,
       phase: 'opening',
+      tableGameId: null,
       mulliganCount: 0,
       resistanceLevel: 'off',
       resistanceState: null,
@@ -1419,6 +1432,7 @@ function captureSnapshot(): { deckId: string; snapshot: PlaytestSnapshot } | nul
     resistanceOptions,
     gameLog,
     horde,
+    tableGameId,
   } = usePlaytestStore.getState();
   if (!state || !deckId) return null;
   const deck = useDecksStore.getState().decks.find((d) => d.id === deckId);
@@ -1437,6 +1451,7 @@ function captureSnapshot(): { deckId: string; snapshot: PlaytestSnapshot } | nul
       gameLog,
       state: rest,
       horde,
+      ...(tableGameId && { tableGameId }),
     },
   };
 }
@@ -1462,7 +1477,13 @@ if (typeof window !== 'undefined') {
   usePlaytestStore.subscribe((curr, prev) => {
     // Keeping the hand (phase) and dismissing a horde damage result (horde)
     // leave `state` alone, and both must survive a reload.
-    if (curr.state === prev.state && curr.phase === prev.phase && curr.horde === prev.horde) return;
+    if (
+      curr.state === prev.state &&
+      curr.phase === prev.phase &&
+      curr.horde === prev.horde &&
+      curr.tableGameId === prev.tableGameId
+    )
+      return;
     const captured = captureSnapshot();
     if (!captured) return; // e.g. teardown() — leave any prior pending save intact
     pendingSave = captured;

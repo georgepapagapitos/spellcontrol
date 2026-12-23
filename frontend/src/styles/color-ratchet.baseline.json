@@ -7,7 +7,7 @@
   "playtest/components/CardCounters.css": 7,
   "playtest/components/CardHoverPreview.css": 2,
   "playtest/components/CustomCountersDialog.css": 2,
-  "playtest/components/horde/HordeBand.css": 4,
+  "playtest/components/horde/HordeBand.css": 1,
   "playtest/components/horde/HordeHalf.css": 1,
   "playtest/components/OpponentQuadrant.css": 5,
   "playtest/components/OpponentRail.css": 1,

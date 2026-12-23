@@ -9,6 +9,8 @@ import {
   type PlaytestSnapshot,
 } from '@/lib/playtest/session-snapshot';
 import type { Deck } from '@/store/decks';
+import { usePlayStore } from '@/store/play';
+import { useAuth } from '@/store/auth';
 import { deckToPlaytestInit } from '@/playtest/lib/deck-to-playtest';
 import { useCollectionByCopyId } from '@/lib/collection/allocations';
 import { usePlaytestStore, flushPendingPlaytestSnapshot, tryRecordSession } from '@/playtest/store';
@@ -16,6 +18,15 @@ import { PlaytestBoard } from '@/playtest/components/PlaytestBoard';
 import { usePrintedBodies } from '@/playtest/hooks/use-printed-bodies';
 import { Button } from '@/components/shared/Button';
 import { EmptyState } from '@/components/shared/EmptyState';
+
+/** The online game in which this deck holds this account's seat, if any (the
+ *  same test as `useTableSeat`, read once rather than subscribed). */
+function seatedGameId(deckId: string): string | null {
+  const online = usePlayStore.getState().online;
+  const userId = useAuth.getState().user?.id;
+  const seated = online?.players.some((p) => p.userId === userId && p.deckId === deckId);
+  return userId && seated ? online!.id : null;
+}
 
 export interface PlaytestBackTarget {
   label: string;
@@ -105,6 +116,24 @@ export function PlaytestSession({ deck, external: isExternal, back, emptyHint }:
       }
     }
 
+    // Declining a resume-worthy snapshot in favor of a fresh game is a session
+    // boundary the live store never saw (it never loaded this state) — capture
+    // it into the deck's history (E141) before discarding.
+    function startFresh(forDeck: Deck, snap: PlaytestSnapshot) {
+      tryRecordSession(
+        forDeck.id,
+        snap.state,
+        snap.gameLog ?? [],
+        snap.mulliganCount,
+        snap.resistanceLevel !== 'off',
+        forDeck
+      );
+      clearPlaytestSnapshot(forDeck.id);
+      startSession(() =>
+        init(forDeck.id, deckToPlaytestInit(forDeck, { collectionById: ownedCopies }), external)
+      );
+    }
+
     async function offerResume(forDeck: Deck, snap: PlaytestSnapshot) {
       promptingForRef.current = forDeck.id;
       let resume: boolean;
@@ -121,26 +150,18 @@ export function PlaytestSession({ deck, external: isExternal, back, emptyHint }:
       if (resume) {
         startSession(() => hydrate(forDeck.id, snap, external));
       } else {
-        // Declining a resume-worthy snapshot in favor of "Start fresh" is a
-        // session boundary the live store never saw (it never loaded this
-        // state) — capture it into the deck's history (E141) before discarding.
-        tryRecordSession(
-          forDeck.id,
-          snap.state,
-          snap.gameLog ?? [],
-          snap.mulliganCount,
-          snap.resistanceLevel !== 'off',
-          forDeck
-        );
-        clearPlaytestSnapshot(forDeck.id);
-        startSession(() =>
-          init(forDeck.id, deckToPlaytestInit(forDeck, { collectionById: ownedCopies }), external)
-        );
+        startFresh(forDeck, snap);
       }
     }
 
     const snapshot = loadPlaytestSnapshot(deck.id, fingerprintDeck(deck));
     if (snapshot && isResumeWorthy(snapshot)) {
+      // The game before a rematch is over: there is nothing to resume into.
+      const tableGame = seatedGameId(deck.id);
+      if (snapshot.tableGameId && tableGame && snapshot.tableGameId !== tableGame) {
+        startFresh(deck, snapshot);
+        return;
+      }
       void offerResume(deck, snapshot);
       return;
     }

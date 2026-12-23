@@ -53,6 +53,8 @@ interface Props {
    *  table (auto-placed, never repositioned) sets this false; every other
    *  board defaults to true, unchanged. */
   cardsDraggable?: boolean;
+  /** See `PlaytestCardView.spokenStats`. */
+  spokenStats?: boolean;
 }
 
 export function Battlefield({
@@ -71,6 +73,7 @@ export function Battlefield({
   attackingIds,
   dropId = 'battlefield',
   cardsDraggable = true,
+  spokenStats,
 }: Props) {
   // No `isOver` here on purpose: the felt does not light up as a drop target.
   // It is the whole board, always the destination, and the card already
@@ -242,6 +245,7 @@ export function Battlefield({
             bf={bf}
             draggableId={`bf:${bf.card.id}`}
             draggable={cardsDraggable}
+            spokenStats={spokenStats}
             positioned
             ptHidden={Boolean(onAdjustPT)}
             countersHidden={Boolean(onStepCounter)}

@@ -155,6 +155,7 @@ export function useOnlineTable(state: PlaytestState): OnlineTable | null {
   const gameId = online?.id;
   useEffect(() => {
     if (code == null || mySeat == null || !mine) return;
+    if (gameId) usePlaytestStore.getState().setTableGameId(gameId);
     const ticker = toPublicTicker(gameLog);
     // Override the projection's local `life` with the table's authoritative
     // total for this seat — `toPublicBoard` only knows the local playtest

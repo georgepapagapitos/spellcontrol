@@ -1,13 +1,16 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import { safeLocalStorage } from '@/lib/util/safe-local-storage';
-import { applyAction, type PlaytestCard, type PlaytestState } from '@/lib/playtest';
+import { safeStorage } from '@/lib/util/safe-local-storage';
+import { warnSaveFailed } from '@/lib/util/save-warning';
+import { type PlaytestCard, type PlaytestState } from '@/lib/playtest';
 import { type Rect } from '@/playtest/lib/auto-place';
 import {
   attackSummary,
   bossTickPhrase,
   buildHordeLibrary,
+  applyHordeAction,
   createHordeBoard,
+  withoutHistory,
   dealDueBosses,
   hordeOutcome,
   hordeTurnActions,
@@ -23,7 +26,6 @@ import {
   type HordeReveal,
   type HordeSettings,
 } from '@/lib/horde';
-import { genId } from '@/lib/util/id';
 import { toast } from '@/store/toasts';
 import {
   createGameState,
@@ -318,7 +320,10 @@ function postHordeResult(s: HordeStore, id: string, outcome: 'won' | 'lost'): vo
 function recordFinished(s: HordeStore, outcome: 'won' | 'lost'): HordeFinishedRecord | null {
   if (!s.config || !s.board) return null;
   const bossesBeaten = s.board.zones.graveyard.filter((c) => c.id.startsWith('horde-boss-')).length;
-  const id = genId('horde');
+  // Named for the game, not for this finishing of it: a game rewound (a reload
+  // after a failed save, Undo) and finished again is still one result.
+  const id = `horde_${s.startedAt ?? 0}_${s.seed}`;
+  if (s.finished.some((f) => f.id === id)) return null;
   postHordeResult(s, id, outcome);
   return {
     id,
@@ -464,9 +469,9 @@ export const useHordeGameStore = create<HordeStore>()(
         if (!s.board || !s.config || !s.pendingReveal || s.phase !== 'reveal') return;
         const past = [...s.past, captureData(s)].slice(-MAX_HORDE_UNDO);
         let board = s.board;
-        for (const action of s.pendingReveal.toBattlefield) board = applyAction(board, action);
+        for (const action of s.pendingReveal.toBattlefield) board = applyHordeAction(board, action);
         for (const action of resolveActions(s.pendingReveal.toResolve))
-          board = applyAction(board, action);
+          board = applyHordeAction(board, action);
 
         // The reveal itself can shrink the library past a boss tick, not just
         // damage — deal any boss that's due before combat is figured, so it
@@ -541,7 +546,7 @@ export const useHordeGameStore = create<HordeStore>()(
         const past = [...s.past, captureData(s)].slice(-MAX_HORDE_UNDO);
         const clamped = Math.max(0, Math.floor(amount));
         const before = s.board.zones.library.length;
-        let board = applyAction(s.board, millForDamage(clamped));
+        let board = applyHordeAction(s.board, millForDamage(clamped));
         const after = board.zones.library.length;
         const movedCount = before - after;
         const milled = board.zones.graveyard.slice(board.zones.graveyard.length - movedCount);
@@ -586,7 +591,7 @@ export const useHordeGameStore = create<HordeStore>()(
         const s = get();
         if (!s.board) return;
         const past = [...s.past, captureData(s)].slice(-MAX_HORDE_UNDO);
-        const board = applyAction(s.board, {
+        const board = applyHordeAction(s.board, {
           type: 'MOVE_TO_ZONE',
           cardId,
           to,
@@ -635,8 +640,14 @@ export const useHordeGameStore = create<HordeStore>()(
     }),
     {
       name: 'spellcontrol-horde-game',
-      version: 1,
-      storage: createJSONStorage(() => safeLocalStorage),
+      version: 2,
+      // Version 1 saved the horde board with the reducer's undo stack inside
+      // it. Migrating writes the smaller save straight back.
+      migrate: (persisted) => {
+        const saved = persisted as HordeData;
+        return saved.board ? { ...saved, board: withoutHistory(saved.board) } : saved;
+      },
+      storage: createJSONStorage(() => safeStorage(warnSaveFailed)),
       onRehydrateStorage: () => (state) => {
         if (!state) return;
         // An interrupted load (reload mid-fetch) leaves no game to resume —

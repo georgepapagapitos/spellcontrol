@@ -4,6 +4,7 @@
    here, only the band's own sizing. */
 
 .horde-band {
+  --horde-band-ground: rgb(0 0 0 / 38%);
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
@@ -32,7 +33,7 @@
   min-height: 44px;
   padding: 0 var(--space-3);
   border: 0;
-  background: rgb(0 0 0 / 38%);
+  background: var(--horde-band-ground);
   color: var(--felt-text, #fff);
   font: inherit;
   font-size: var(--text-sm);
@@ -50,7 +51,7 @@
   border-radius: 0;
   border: 0;
   border-left: 1px solid rgb(255 255 255 / 20%);
-  background: rgb(0 0 0 / 38%);
+  background: var(--horde-band-ground);
   color: var(--felt-text, #fff);
 }
 
@@ -74,13 +75,23 @@
 .horde-band__combat {
   flex: 1;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: var(--space-2);
+  min-width: 0;
   min-height: 44px;
   padding: 0 var(--space-3);
-  background: rgb(0 0 0 / 38%);
+  background: var(--horde-band-ground);
   color: var(--felt-text, #fff);
   font-size: var(--text-sm);
+}
+
+/* Large text or a small phone: the total takes its own line, and the field
+   and Take wrap under it instead of running off the screen. */
+.horde-band__combat-label {
+  flex: 1 1 10rem;
+  min-width: 0;
 }
 
 .horde-band__combat-field {
@@ -105,4 +116,18 @@
 
 .horde-band__combat .btn {
   min-height: 44px;
+}
+
+/* A phone on its side: the zones tab's lane runs the whole right edge
+   (playtest.css), and at large text the tab is tall enough to cover Take. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .horde-band__bar {
+    padding-right: var(--pt-zones-lane, 0);
+    background: var(--horde-band-ground);
+  }
+
+  .horde-band__bar > .horde-band__combat,
+  .horde-band__bar > .horde-band__toggle {
+    background: none;
+  }
 }

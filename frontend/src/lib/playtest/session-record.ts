@@ -204,7 +204,10 @@ export function deriveSessionRecord(input: DeriveSessionRecordInput): PlaytestSe
       : null;
 
   return {
-    id: `${input.deckId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    id:
+      input.horde?.outcome && input.horde.gameId
+        ? `${input.deckId}-${input.horde.gameId}`
+        : `${input.deckId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     deckId: input.deckId,
     endedAt: Date.now(),
     turns: state.turn,

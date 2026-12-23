@@ -15,25 +15,24 @@ interface Props {
 /**
  * The damage-total banner (design point 4): the horde's total, a numeric
  * field prefilled with it, and a primary "Take N" — or "Skip" once the
- * field reads 0, since nothing got through. A `*`/`*` attacker (Soulless
- * One) prints no real number — `power` counts it as 0 — so the field's max
- * only clamps to `power` when every attacker's power IS a number; otherwise
- * it accepts anything up to a sane ceiling (#2178).
+ * field reads 0, since nothing got through. `power` is only the attackers'
+ * own power: a lord's bonus (Muscle Sliver, Bad Moon) and a `*`/`*` attacker
+ * count for nothing in it, so the field accepts a higher number and the
+ * total is named as the base one (E1204, #2178).
  */
 export function HordeAttackBanner({ attackers, power, groups, onTake, compact }: Props) {
   const [value, setValue] = useState(power);
   const variable = variablePowerCount(groups);
-  const max = variable > 0 ? VARIABLE_POWER_CEILING : power;
 
   return (
     <div className="horde-attack-banner" role="status">
       {compact ? (
         <p>
-          Attacks · {power} power{variable > 0 ? ` + ${variable} variable` : ''}
+          Attacks · {power} base power{variable > 0 ? ` + ${variable} variable` : ''}
         </p>
       ) : (
         <p>
-          The horde attacks: {attackers} creature{attackers === 1 ? '' : 's'}, {power} power
+          The horde attacks: {attackers} creature{attackers === 1 ? '' : 's'}, {power} base power
           {variable > 0 ? `, plus ${variable} with variable power` : ''}. How much got through?
         </p>
       )}
@@ -53,7 +52,7 @@ export function HordeAttackBanner({ attackers, power, groups, onTake, compact }:
           onChange={(e) => {
             const raw = e.target.value;
             if (raw !== '' && !/^\d+$/.test(raw)) return;
-            setValue(raw === '' ? 0 : Math.max(0, Math.min(max, Number(raw))));
+            setValue(raw === '' ? 0 : Math.max(0, Math.min(VARIABLE_POWER_CEILING, Number(raw))));
           }}
         />
       </div>
