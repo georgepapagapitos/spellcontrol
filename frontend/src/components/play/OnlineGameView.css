@@ -11,8 +11,9 @@
   gap: var(--space-4);
 }
 
-/* Sticky: your own controls sit at the foot of a long page, and this is the
-   only thing that says a tap was lost. It pins below the Play tab strip. */
+/* The only thing that says a tap was lost, and it stays up for a while. A
+   seated player reads it inside their own panel (.ogv-you .ogv-error); anyone
+   else gets it here, pinned below the Play tab strip. */
 .ogv-error {
   position: sticky;
   top: var(--hub-tabs-pin);
@@ -459,10 +460,15 @@
   border-color: var(--accent);
 }
 
+/* In flow under the life buttons, so it never lies over a total. */
+.ogv-you .ogv-error {
+  position: static;
+}
+
 /* Desktop: compose the seat panel instead of stacking phone rows across the
    full card — the life numeral is THE object of a life tracker, so it takes
    the left cell at display size; the tool cluster rows up on the right.
-   Exactly three children (head / LifeControls / tools), so the grid is safe. */
+   Head, LifeControls and tools, plus the error across both columns. */
 @media (min-width: 1024px) {
   .ogv-you {
     display: grid;
@@ -471,7 +477,8 @@
     column-gap: var(--space-6);
   }
 
-  .ogv-you-head {
+  .ogv-you-head,
+  .ogv-you .ogv-error {
     grid-column: 1 / -1;
   }
 

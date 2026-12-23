@@ -59,6 +59,11 @@ Two deliberate non-rules:
   open your board" is the route that sets the seat's deck, and it already
   navigates afterwards.
 
+**Where the online table says a tap was lost.** Inside your own panel, in flow
+under the life buttons, never floating: the message stays up for ten seconds or
+more, and a floating one lay over your life total. A watcher with no seat, and a
+finished game, get it at the top, pinned below the Play tab strip.
+
 ## The table's keyboard map (2026-09-20 ruling)
 
 The playtest/online battlefield does **not** use the app-wide `?` registry as

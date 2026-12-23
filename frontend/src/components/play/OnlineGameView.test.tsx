@@ -159,6 +159,20 @@ function tap(el: HTMLElement) {
 }
 
 describe('Your panel', () => {
+  it('says a lost tap inside your panel, under the life buttons', () => {
+    render(
+      <OnlineGameView
+        game={makeTestGame([makeTestPlayer({ userId: 'user_1' })])}
+        errorMessage="That may not have gone through."
+      />
+    );
+    const you = screen.getByRole('region', { name: 'Your seat' });
+    const alert = within(you).getByRole('alert');
+    const plus = within(you).getByRole('button', { name: '+1 life' });
+    expect(plus.compareDocumentPosition(alert)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+  });
+
   it('drops the running count beside the button when the tap is lost', async () => {
     let lose!: () => void;
     dispatchOnline.mockImplementationOnce(
