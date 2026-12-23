@@ -127,6 +127,51 @@ export function holdsPriceOverride(c: { purchasePrice?: number; priceOverride?: 
   return c.priceOverride !== undefined && c.purchasePrice === c.priceOverride;
 }
 
+/** True while a card's manual override is in the display currency, so it applies. */
+function overrideApplies(
+  c: { priceOverride?: number; priceOverrideCurrency?: string },
+  currency: string
+): boolean {
+  return c.priceOverride !== undefined && (c.priceOverrideCurrency ?? 'USD') === currency;
+}
+
+/**
+ * The printings among `cards` whose market price is missing or older than
+ * `maxAgeMs`: what a background refresh has to ask for.
+ *
+ * A card's `pricedAt` answers that, except for a proxy or a manually priced
+ * copy: `applyPrices` gives those none, though their printing is priced in the
+ * cache like any other, so their age is read there.
+ */
+export function stalePrintingIds(
+  cards: ReadonlyArray<{
+    scryfallId: string;
+    finish?: string;
+    pricedAt?: number;
+    proxy?: boolean;
+    priceOverride?: number;
+    priceOverrideCurrency?: string;
+  }>,
+  maxAgeMs: number,
+  now: number
+): string[] {
+  loadPrices();
+  const currency = getCurrency();
+  const ids = new Set<string>();
+  for (const c of cards) {
+    if (!c.scryfallId) continue;
+    let { pricedAt } = c;
+    if (c.proxy || overrideApplies(c, currency)) {
+      const e =
+        cache.get(priceKey(c.scryfallId, c.finish)) ??
+        (c.finish && c.finish !== 'nonfoil' ? cache.get(c.scryfallId) : undefined);
+      pricedAt = currency === 'EUR' && e?.eur === undefined ? undefined : e?.pricedAt;
+    }
+    if (now - (pricedAt ?? 0) > maxAgeMs) ids.add(c.scryfallId);
+  }
+  return [...ids];
+}
+
 /**
  * Return cards with `purchasePrice`/`pricedAt` filled from the device-local
  * cache, in the app-wide display currency. The synced card row carries NO
@@ -181,10 +226,10 @@ export function applyPrices<
   const activeCurrency = wantEur ? 'EUR' : 'USD';
   let mutated = false;
   const out = cards.map((c) => {
-    if (c.priceOverride !== undefined && (c.priceOverrideCurrency ?? 'USD') === activeCurrency) {
+    if (overrideApplies(c, activeCurrency)) {
       if (c.purchasePrice === c.priceOverride && c.pricedAt === undefined) return c;
       mutated = true;
-      return { ...c, purchasePrice: c.priceOverride, pricedAt: undefined };
+      return { ...c, purchasePrice: c.priceOverride as number, pricedAt: undefined };
     }
     if (c.proxy) {
       if (c.purchasePrice === 0 && c.pricedAt === undefined) return c;

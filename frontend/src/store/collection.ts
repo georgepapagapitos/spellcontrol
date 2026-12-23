@@ -37,6 +37,7 @@ import {
   applyPrices,
   getPrice,
   holdsPriceOverride,
+  stalePrintingIds,
   setPrices,
   priceKey,
   type PriceEntry,
@@ -1059,24 +1060,43 @@ export const useCollectionStore = create<CollectionState>()(
             }
           };
 
-          // Accumulate across chunks for the final carry-over reconciliation, but
-          // PERSIST each chunk to the device cache as it lands. A later chunk's
-          // network drop must not discard prices we already fetched — that
-          // all-or-nothing failure is what left a whole collection stuck at $0 on
-          // a flaky connection. setPrices is idempotent, so the final write below
-          // is a harmless no-op for chunks already stored here.
-          // Snapshot binder membership BEFORE any price is applied this run — the
-          // incremental per-chunk apply below mutates `cards`, so the auto-move
-          // diff must compare against this pristine "before".
+          // Snapshot binder membership BEFORE any price is applied this run: the
+          // auto-move diff compares against this pristine "before".
           const beforeCards = get().cards;
+          // A publish re-renders and re-routes the whole collection, and writing
+          // the price cache rewrites all of it, so a run does each once. A first
+          // fill does both per chunk: nothing shows a price until then.
+          const firstFill = !beforeCards.some((c) => c.pricedAt);
           const prices: FinishPrices = {};
-          for (let i = 0; i < ids.length; i += PRICE_CHUNK) {
-            const batchPrices = await fetchChunk(ids.slice(i, i + PRICE_CHUNK));
-            Object.assign(prices, batchPrices);
-            setPrices(fanOut(batchPrices));
+          let waiting: FinishPrices = {};
+          const cacheWaiting = () => {
+            setPrices(fanOut(waiting));
+            waiting = {};
+          };
+          const publishWaiting = () => {
+            if (Object.keys(waiting).length === 0) return;
+            cacheWaiting();
             set({ cards: applyPrices(get().cards) });
-            if (track)
-              set({ priceRefreshProgress: { done: i / PRICE_CHUNK + 1, total: totalChunks } });
+          };
+          // A page closed mid-run keeps the chunks already fetched.
+          const page = typeof window === 'undefined' ? undefined : window;
+          page?.addEventListener('pagehide', cacheWaiting);
+          try {
+            for (let i = 0; i < ids.length; i += PRICE_CHUNK) {
+              const batchPrices = await fetchChunk(ids.slice(i, i + PRICE_CHUNK));
+              Object.assign(prices, batchPrices);
+              Object.assign(waiting, batchPrices);
+              if (firstFill) publishWaiting();
+              if (track)
+                set({ priceRefreshProgress: { done: i / PRICE_CHUNK + 1, total: totalChunks } });
+            }
+          } catch (err) {
+            // A later chunk's network drop must not discard the prices already
+            // fetched: that left a whole collection stuck at $0 on a flaky link.
+            publishWaiting();
+            throw err;
+          } finally {
+            page?.removeEventListener('pagehide', cacheWaiting);
           }
 
           // Prices are device-local reference data — write them to the on-device
@@ -1102,12 +1122,15 @@ export const useCollectionStore = create<CollectionState>()(
             const id = c.scryfallId;
             if (!id || !requested.has(id)) continue;
             const key = priceKey(id, c.finish);
-            if (key in entries || holdsPriceOverride(c)) continue;
+            if (key in entries) continue;
             const prev = getPrice(id, c.finish);
             if (prev && (prev.usd > 0 || (prev.eur ?? 0) > 0)) {
               entries[key] = { ...prev, pricedAt: now };
-            } else if (!prev && (c.purchasePrice ?? 0) > 0 && getCurrency() === 'USD') {
-              entries[key] = { usd: c.purchasePrice as number, pricedAt: now };
+            } else if (!prev && !c.proxy && !holdsPriceOverride(c) && getCurrency() === 'USD') {
+              // What the card reads once `entries` apply: a foil with no price
+              // of its own reads the non-foil one.
+              const usd = entries[id]?.usd ?? c.purchasePrice ?? 0;
+              if (usd > 0) entries[key] = { usd, pricedAt: now };
             }
           }
           setPrices(entries);
@@ -1232,10 +1255,10 @@ export const useCollectionStore = create<CollectionState>()(
           if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
 
           const now = Date.now();
-          // Stale if ANY card was priced over a day ago or has never been priced
-          // (missing pricedAt → treated as epoch 0, i.e. maximally stale).
-          const stale = s.cards.some((c) => now - (c.pricedAt ?? 0) > PRICE_STALE_MS);
-          if (!stale) return;
+          // Only the printings priced over a day ago or never priced: one card
+          // without a price date must not re-ask for the whole collection.
+          const stale = stalePrintingIds(s.cards, PRICE_STALE_MS, now);
+          if (stale.length === 0) return;
 
           // Device-local attempt throttle: skip if we already tried recently, so a
           // failed/offline run (or a quick remount) can't hammer the endpoint.
@@ -1266,7 +1289,7 @@ export const useCollectionStore = create<CollectionState>()(
           // Un-set what we swallow; the next stale check (or a manual refresh,
           // which DOES surface its error) retries.
           try {
-            await get().refreshPrices(undefined, { track: noPrices });
+            await get().refreshPrices(stale, { track: noPrices });
           } catch {
             set({ error: null });
           }
