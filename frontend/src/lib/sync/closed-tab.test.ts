@@ -204,6 +204,45 @@ describe('around a tab that stays open', () => {
     expect(await tab.estore.getAllLive('card')).toEqual([]);
   });
 
+  it('asks again for what a collection clear kept the page from writing', async () => {
+    put('card', 'x', row('card', 'x', 'Original'));
+    put('binder', 'b', row('binder', 'b', 'Original'));
+    const tab = await open();
+    put('card', 'x', row('card', 'x', 'Newer'));
+    put('binder', 'b', row('binder', 'b', 'Renamed'));
+    const write = tab.estore.rewritePulled;
+    vi.spyOn(tab.estore, 'rewritePulled').mockImplementationOnce(async (...args) => {
+      await tab.sync.clearCollectionRemote();
+      await write(...args);
+    });
+    await tab.sync.refreshNow();
+    await tab.settle();
+    expect(await tab.estore.getAllLive('card')).toEqual([]);
+    expect(await names(tab, 'binder')).toEqual(['Renamed']);
+  });
+
+  it('sweeps nothing when a collection clear stops the drift refetch', async () => {
+    put('binder', 'a', row('binder', 'a', 'A'));
+    put('binder', 'b', row('binder', 'b', 'B'));
+    const first = await open();
+    await first.estore.deleteMany('binder', ['a']); // drift: a count that disagrees
+    first.kill();
+    const tab = await openTab();
+    let cleared = false;
+    for (let n = 1; n <= 8; n++) {
+      server.after.set(server.served + n, async () => {
+        if (cleared || server.asked.at(-1) !== 0) return;
+        cleared = true;
+        await tab.sync.clearCollectionRemote();
+        server.failAt = server.served + 1; // and the pull after it is lost
+      });
+    }
+    await tab.sync.startSync('u1');
+    await tab.settle();
+    expect(cleared).toBe(true);
+    expect((await tab.estore.getAllLive('binder')).map((r) => r.id)).toContain('b');
+  });
+
   it('sends nothing owed by the last account to the next one', async () => {
     put('binder', 'x', row('binder', 'x', 'Original'));
     const first = await open();

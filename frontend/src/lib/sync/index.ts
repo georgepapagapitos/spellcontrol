@@ -1112,8 +1112,9 @@ async function pullPages(
         markPullPartial();
         for (const r of page.rows) seen?.add(`${r.kind}:${r.id}`);
         await applyServerRows(page.rows, true, epoch, false, () => clears !== clearCount);
-        // Never advance a cursor past rows a wipe just threw away.
-        if (isStale(epoch)) break;
+        // Never advance a cursor past rows a wipe or a clear kept from being
+        // written: a clear stops the whole page, not just its own kinds.
+        if (isStale(epoch) || clears !== clearCount) break;
         saveCursor(page.cursor);
         markSynced();
         appliedAny = true;
@@ -1200,8 +1201,10 @@ async function pull(): Promise<void> {
       markPullPartial();
       const before = await confirmedRevs();
       const seen = new Set<string>();
+      const clears = clearCount;
       await pullPages(epoch, seen);
-      if (isStale(epoch)) return;
+      // Stopped by a clear: `seen` is part of the account, not a basis to sweep.
+      if (isStale(epoch) || clears !== clearCount) return;
       await sweepUnseen(before, seen, epoch);
       if (isStale(epoch)) return;
       appliedAny = true;
