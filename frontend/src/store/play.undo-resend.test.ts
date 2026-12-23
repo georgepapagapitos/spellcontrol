@@ -163,12 +163,19 @@ describe('a lost Undo', () => {
     expect(life()).toEqual([40, 40]);
   });
 
-  it('409: refused, offered again, applied once', async () => {
+  it('409 from another seat: sent again, applied once', async () => {
     server = applyAction(server, { type: 'life', seat: 1, delta: -1, actorSeat: 1 });
-    expect(await undo()).toBe('failed');
-    expect(life()).toEqual([35, 35]);
     expect(await undo()).toBe('ok');
     expect(life()).toEqual([40, 40]);
+    expect(await undo()).toBe('nothing');
+  });
+
+  it('409 from my own seat: refused, offered again, applied once', async () => {
+    server = applyAction(server, { type: 'life', seat: 0, delta: -1, actorSeat: 0 });
+    expect(await undo()).toBe('failed');
+    expect(life()).toEqual([34, 34]);
+    expect(await undo()).toBe('ok');
+    expect(life()).toEqual([39, 39]);
   });
 });
 

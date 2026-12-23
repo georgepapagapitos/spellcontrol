@@ -47,11 +47,12 @@ import { hordeAlreadyMessage } from '@/lib/play/horde-step-message';
 import { clearUndo } from '@/lib/play/undo-stack';
 import { withClientIds } from '@/lib/play/client-ids';
 import {
-  afterFailure,
   commutes,
+  createNotice,
   createRefusals,
-  laterNotice,
-  type Unsure,
+  LEFT_BEHIND,
+  MAYBE_LOST,
+  settleFailure,
 } from '@/lib/play/flush-queue';
 import { applyEditToRecord, applyEditToState } from '@/lib/play/edit-game-record';
 import { FORMAT_OPTIONS } from '@/lib/play/game-formats';
@@ -499,12 +500,34 @@ let pollVisibilityHandler: (() => void) | null = null;
  */
 let pendingActions: GameAction[] = [];
 const refusals = createRefusals();
-/** Why the last flush lost something; stays up until the next action. */
-let notice: string | null = null;
-let unsure: Unsure | null = null;
+/** What was lost, kept up long enough to be read. */
+const notice = createNotice();
 let flushPromise: Promise<void> | null = null;
 let serverVersion = 0;
 let serverCode: string | null = null;
+/** Bumped on every table change, so a request still out can't write to the next. */
+let session = 0;
+let inFlight: GameAction[] = [];
+/** Said at the next table, if this one was left with taps still out. */
+let owed: string | null = null;
+
+function newSession(): void {
+  session++;
+  const out = [...inFlight, ...pendingActions];
+  if (out.length) owed = LEFT_BEHIND;
+  // Refused, so Undo never offers a tap nobody knows the fate of.
+  refusals.add(out);
+  inFlight = pendingActions = [];
+  flushPromise = null;
+  notice.clear();
+}
+
+/** The notice the table being entered starts with. */
+function takeOwed(): string | null {
+  if (owed) notice.lose(owed);
+  owed = null;
+  return notice.text;
+}
 
 /**
  * The push transport (SSE on web, long-poll on native — see
@@ -547,13 +570,13 @@ type PlaySet = (partial: Partial<PlayState> | ((s: PlayState) => Partial<PlaySta
  * roll the board backward.
  */
 function applyServerGameState(fresh: GameState, set: PlaySet): void {
-  if (flushPromise) return;
+  if (flushPromise || fresh.code !== serverCode) return;
   if (pendingActions.length === 0 && fresh.version > serverVersion) {
     serverVersion = fresh.version;
     const { online: before, onlineError } = usePlayStore.getState();
-    const showing = onlineError === notice;
-    notice = laterNotice(notice, unsure, fresh);
-    set({ online: fresh, onlineError: showing ? notice : null });
+    const showing = onlineError === notice.text;
+    const later = notice.seen(fresh);
+    set({ online: fresh, onlineError: showing ? later : null });
     recordIfFinished(fresh, set);
     announceHostChange(fresh, before);
   }
@@ -772,38 +795,6 @@ function restartRealtime(set: PlaySet): void {
 }
 
 /**
- * Refetch server state after a failed patch: re-fetches the authoritative
- * game and updates the online slice with
- * the supplied `onlineError` message. `fallbackError` is set when the
- * refetch itself fails (or returns null) — pass null to silently swallow
- * those cases (409 pattern) or a string to surface them (403 pattern).
- */
-async function recoverFromServerState(
-  code: string,
-  successError: string,
-  fallbackError: string | null,
-  set: (partial: Partial<PlayState>) => void
-): Promise<GameState | null> {
-  try {
-    const fresh = await apiGetGame(code);
-    if (fresh) {
-      serverVersion = fresh.version;
-      set({ online: fresh, onlineError: successError });
-      announceHostChange(fresh);
-      return fresh;
-    } else if (fallbackError !== null) {
-      set({ onlineError: fallbackError });
-    }
-  } catch {
-    if (fallbackError !== null) {
-      set({ onlineError: fallbackError });
-    }
-    /* else: surfaced via subsequent poll (409 pattern) */
-  }
-  return null;
-}
-
-/**
  * Shared teardown for leaveOnline / clearOnline: stop polling, drain the
  * pending-action queue, reset module-level server identity, and clear the
  * online slice of store state. Does NOT call apiLeaveGame — that's the
@@ -817,7 +808,7 @@ function resetOnlineState(
   clearUndo(game.id);
   stopPollingFn();
   cancelBoardPublish();
-  pendingActions = [];
+  newSession();
   serverCode = null;
   serverVersion = 0;
   tickerSeen.clear();
@@ -1071,6 +1062,7 @@ export const usePlayStore = create<PlayState>()(
       // ── Online ────────────────────────────────────────────────────────────
       hostOnline: async (input) => {
         const game = await apiCreateGame(input);
+        newSession();
         serverVersion = game.version;
         serverCode = game.code;
         announceHostChange(game);
@@ -1078,7 +1070,7 @@ export const usePlayStore = create<PlayState>()(
         signalSeen.clear();
         set({
           online: game,
-          onlineError: null,
+          onlineError: takeOwed(),
           boardVisible: true,
           onlineBoards: {},
           onlineRequests: {},
@@ -1086,12 +1078,14 @@ export const usePlayStore = create<PlayState>()(
           onlineArrows: [],
           onlineTicker: [],
         });
+        get().stopPolling(); // any stream still open is for the last table
         get().startPolling();
         return game;
       },
 
       joinOnline: async (code, input) => {
         const game = await apiJoinGame(code.toUpperCase(), input);
+        newSession();
         serverVersion = game.version;
         serverCode = game.code;
         announceHostChange(game);
@@ -1099,7 +1093,7 @@ export const usePlayStore = create<PlayState>()(
         signalSeen.clear();
         set({
           online: game,
-          onlineError: null,
+          onlineError: takeOwed(),
           boardVisible: true,
           onlineBoards: {},
           onlineRequests: {},
@@ -1107,6 +1101,7 @@ export const usePlayStore = create<PlayState>()(
           onlineArrows: [],
           onlineTicker: [],
         });
+        get().stopPolling();
         get().startPolling();
         return game;
       },
@@ -1119,6 +1114,7 @@ export const usePlayStore = create<PlayState>()(
         // there is nothing here to make read-only by hand.
         const game = await apiGetGame(code.toUpperCase());
         if (!game) throw new Error('Game not found.');
+        newSession();
         serverVersion = game.version;
         serverCode = game.code;
         announceHostChange(game);
@@ -1126,7 +1122,7 @@ export const usePlayStore = create<PlayState>()(
         signalSeen.clear();
         set({
           online: game,
-          onlineError: null,
+          onlineError: takeOwed(),
           boardVisible: true,
           onlineBoards: {},
           onlineRequests: {},
@@ -1134,6 +1130,7 @@ export const usePlayStore = create<PlayState>()(
           onlineArrows: [],
           onlineTicker: [],
         });
+        get().stopPolling();
         get().startPolling();
         return game;
       },
@@ -1151,7 +1148,7 @@ export const usePlayStore = create<PlayState>()(
           if (fresh) applyServerGameState(fresh, set);
         } catch (err) {
           const e = err as Error & { status?: number };
-          if (e.status === 404) {
+          if (e.status === 404 && code === serverCode) {
             const cur = get().online;
             if (cur) resetOnlineState(cur, set, () => get().stopPolling());
             set({ onlineError: 'Game ended.' });
@@ -1176,54 +1173,60 @@ export const usePlayStore = create<PlayState>()(
         pendingActions.push(...list);
 
         if (flushPromise) return refusals.answer(list, flushPromise);
-        // Cleared here, so a second identical failure is a new message.
-        notice = unsure = null;
-        set({ onlineError: null });
+        set({ onlineError: notice.text });
+        const mine = session;
         flushPromise = (async () => {
           let base = cur; // the last state the server confirmed, to fall back on
           try {
-            while (pendingActions.length > 0) {
-              const batch = pendingActions.splice(0, pendingActions.length);
+            while (mine === session && pendingActions.length > 0) {
+              const batch = (inFlight = pendingActions.splice(0, pendingActions.length));
               const code = serverCode!;
+              const sentAt = serverVersion;
               try {
-                const result = await apiPatchGame(code, serverVersion, batch);
+                const result = await apiPatchGame(code, sentAt, batch);
+                recordIfFinished(result.game, set);
+                if (mine !== session) return;
                 serverVersion = result.game.version;
                 base = result.game;
+                inFlight = [];
                 // Re-apply any actions queued while this request was in flight
                 // on top of the server's authoritative state.
                 set({
                   online: pendingActions.reduce(applyAction, result.game),
-                  onlineError: notice,
+                  onlineError: notice.answered(result.game),
                 });
-                recordIfFinished(result.game, set);
               } catch (err) {
                 const e = err as Error & { status?: number };
+                const fresh = await apiGetGame(code).catch(() => null);
+                if (mine !== session) return;
+                const settled = settleFailure(e, {
+                  batch,
+                  queued: pendingActions,
+                  // After a reload the state on screen may be ahead of the server.
+                  base: base.version === sentAt ? base : null,
+                  fresh,
+                  me: useAuth.getState().user?.id ?? null,
+                });
                 // Lost actions leave the queue, and the undo stack, before any send.
-                const settle = (fresh: GameState | null) => {
-                  const now = serverCode === code ? fresh : null; // left for another game
-                  const { keep, lost } = afterFailure(batch, pendingActions, base, now);
-                  pendingActions = keep;
-                  unsure = now ? null : { batch, alsoLost: lost.length > batch.length };
-                  // Only the batch's own horde damage and moves are sent again below.
-                  if (lost.some((a) => e.status !== 409 || !commutes(a) || !batch.includes(a)))
-                    notice = get().onlineError;
-                  if (!lost.length) set({ onlineError: notice });
-                  refusals.add(lost);
-                  if (fresh) base = fresh;
-                  else if (serverVersion !== base.version || get().online?.id !== base.id) return;
-                  set({ online: keep.reduce(applyAction, base) });
-                };
-                if (e.status === 409) {
-                  // Server is ahead: refetch in full (no knownVersion, so never a null).
-                  settle(
-                    await recoverFromServerState(
-                      code,
-                      'Someone else moved first. Refreshed.',
-                      "That didn't go through. Try again.",
-                      set
-                    )
-                  );
+                pendingActions = settled.keep;
+                inFlight = [];
+                if (settled.message) notice.lose(settled.message, settled.unsure);
+                refusals.add(settled.lost);
+                if (fresh) {
+                  serverVersion = fresh.version;
+                  base = fresh;
+                } else if (serverVersion !== base.version || get().online?.id !== base.id) {
+                  set({ onlineError: notice.text ?? settled.shown });
+                  return;
+                }
+                const online = settled.keep.reduce(applyAction, base);
+                set({ online, onlineError: notice.text ?? settled.shown });
+                if (fresh) {
+                  announceHostChange(fresh);
+                  recordIfFinished(fresh, set);
+                }
 
+                if (e.status === 409) {
                   // A rejected horde-step batch: `damage`/`move` commute (they
                   // don't depend on which phase/turn the log was in when sent),
                   // so re-send each once against the log length the refetch
@@ -1242,55 +1245,29 @@ export const usePlayStore = create<PlayState>()(
 
                     for (const a of commutable) {
                       const fresh = get().online;
-                      if (!fresh?.horde) break;
+                      if (mine !== session || !fresh?.horde) break;
                       try {
                         const result = await apiPatchGame(code, serverVersion, [
                           { ...a, at: fresh.horde.steps.length },
                         ]);
+                        if (mine !== session) break;
                         serverVersion = result.game.version;
-                        set({ online: result.game, onlineError: notice });
+                        set({ online: result.game, onlineError: notice.text });
                       } catch {
-                        /* give up silently — the next poll/patch catches the table up */
+                        if (mine === session) set({ onlineError: notice.lose(MAYBE_LOST) });
                       }
                     }
 
-                    if (droppedHorde) {
+                    if (droppedHorde && mine === session) {
                       const already = hordeAlreadyMessage(get().online);
-                      if (already) set({ onlineError: (notice = already) });
+                      if (already) set({ onlineError: notice.lose(already) });
                     }
                   }
-                } else if (e.status === 403) {
-                  settle(
-                    await recoverFromServerState(
-                      code,
-                      userMessage(e, "That move isn't allowed right now."),
-                      userMessage(e, "That move isn't allowed right now."),
-                      set
-                    )
-                  );
-                } else {
-                  // Anything else (500, network, a rejected action) used to
-                  // only set an error string, which left the optimistic state
-                  // permanently ahead of the server: the batch is spliced out
-                  // of `pendingActions` before the request so nothing retries
-                  // it, and the poller only adopts server state when
-                  // `fresh.version > serverVersion` — which a *failed* patch
-                  // never advances. The board kept showing an action the
-                  // server never accepted until some other player happened to
-                  // move. Reconcile like the 403 path, surfacing the failure
-                  // whether or not the refetch succeeds.
-                  const fresh = await recoverFromServerState(
-                    code,
-                    userMessage(e, "That didn't go through. Try again."),
-                    userMessage(e, "That didn't go through. Try again."),
-                    set
-                  );
-                  settle(fresh);
                 }
               }
             }
           } finally {
-            flushPromise = null;
+            if (mine === session) flushPromise = null;
           }
         })();
         return refusals.answer(list, flushPromise);
@@ -1304,6 +1281,7 @@ export const usePlayStore = create<PlayState>()(
         } catch {
           /* best effort */
         }
+        if (get().online?.id !== cur.id) return; // another table by now
         resetOnlineState(cur, set, () => get().stopPolling());
       },
 
@@ -1354,7 +1332,7 @@ export const usePlayStore = create<PlayState>()(
           // No active game but still clean up polling/queue in case they drifted.
           get().stopPolling();
           cancelBoardPublish();
-          pendingActions = [];
+          newSession();
           serverCode = null;
           serverVersion = 0;
           tickerSeen.clear();

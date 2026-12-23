@@ -1033,7 +1033,8 @@ describe('usePlayStore — online flow', () => {
       poisonEnabled: false,
     });
     const hit = { type: 'life', seat: 0, delta: -1, actorSeat: 0 } as const;
-    mockPatch.mockRejectedValueOnce(Object.assign(new Error('no'), { status: 409 }));
+    const refused = Object.assign(new Error('no'), { status: 409 });
+    mockPatch.mockRejectedValueOnce(refused).mockRejectedValueOnce(refused);
     mockGet.mockResolvedValue(game);
     await expect(usePlayStore.getState().dispatchOnline(hit)).resolves.toBe(false);
 
@@ -1046,7 +1047,9 @@ describe('usePlayStore — online flow', () => {
       throw new Error('network');
     });
     await expect(usePlayStore.getState().dispatchOnline({ ...hit })).resolves.toBe(true);
-    expect(usePlayStore.getState().onlineError).toBeNull();
+    expect(usePlayStore.getState().onlineError).toBe(
+      "That didn't go through. The game changed first, so check your totals."
+    );
   });
 
   it('dispatchOnline surfaces an invalid action without calling the API', async () => {
@@ -1079,7 +1082,9 @@ describe('usePlayStore — online flow', () => {
       .getState()
       .dispatchOnline({ type: 'life', seat: 0, delta: -1, actorSeat: 0 });
     expect(usePlayStore.getState().online).toBe(fresh);
-    expect(usePlayStore.getState().onlineError).toBe('Someone else moved first. Refreshed.');
+    expect(usePlayStore.getState().onlineError).toBe(
+      "That didn't go through. The game changed first, so check your totals."
+    );
   });
 
   it('dispatchOnline re-sends a commutable horde damage step after a 409, rebased to the fresh log length', async () => {
@@ -1224,7 +1229,9 @@ describe('usePlayStore — online flow', () => {
 
     await usePlayStore.getState().dispatchOnline({ type: 'horde-done', actorSeat: 0, done: true });
 
-    expect(usePlayStore.getState().onlineError).toBe('Someone else moved first. Refreshed.');
+    expect(usePlayStore.getState().onlineError).toBe(
+      "That didn't go through. The game changed first, so check your totals."
+    );
   });
 
   it('dispatchOnline surfaces a 403 and refetches authoritative state', async () => {
@@ -1605,6 +1612,13 @@ describe('usePlayStore — SSE primary transport / poll fallback', () => {
     });
     return FakeEventSource.instances[0];
   }
+
+  it('hosting another table moves the stream to it', async () => {
+    const first = await hostAndGetStream();
+    await hostAndGetStream();
+    expect(first.closed).toBe(true);
+    expect(FakeEventSource.instances).toHaveLength(2);
+  });
 
   it('startPolling opens an SSE stream for the joined game', async () => {
     await hostAndGetStream();
