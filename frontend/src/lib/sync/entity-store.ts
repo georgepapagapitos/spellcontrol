@@ -366,9 +366,10 @@ export async function rewriteMany(
   if (!gated) return;
   const { tx } = gated;
   const store = tx.objectStore(storeName(kind));
-  // One read for a bulk save: a get per row is what a 10,000 card edit paid for.
+  // One read for a bulk save: a get per row is what a 10,000 card edit paid
+  // for. Not for a page of a large store, where it would read far more.
   const all =
-    ids.length > 200
+    ids.length > 200 && ids.length * 4 > (await store.count())
       ? new Map(((await store.getAll()) as StoredRow[]).map((r) => [r.id, r]))
       : undefined;
   await Promise.all(
@@ -378,6 +379,19 @@ export async function rewriteMany(
     })
   );
   await tx.done;
+}
+
+/**
+ * The person's delete: a tombstone the server has not acknowledged (rev 0), so
+ * a row already on its way here can't bring it back (E1205).
+ */
+export async function markDeleted(kind: EntityKind, ids: string[]): Promise<void> {
+  const deletedAt = Date.now();
+  await rewriteMany(kind, ids, (id, row) =>
+    row
+      ? { id, data: null, rev: 0, syncedRev: row.syncedRev ?? Math.max(row.rev, 0), deletedAt }
+      : undefined
+  );
 }
 
 export async function deleteMany(kind: EntityKind, ids: string[]): Promise<void> {

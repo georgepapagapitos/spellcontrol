@@ -1735,7 +1735,8 @@ describe('recordUpsert / recordDelete', () => {
     await recordUpsert('binder', 'b-1', { id: 'b-1' });
     await queue.clear();
     await recordDelete('binder', 'b-1');
-    expect(await estore.getById('binder', 'b-1')).toBeUndefined();
+    // A tombstone the server has not acknowledged, so a late pull can't undo it.
+    expect(await estore.getById('binder', 'b-1')).toMatchObject({ data: null, rev: 0 });
     const batch = await queue.peekBatch(10);
     expect(batch[0].m).toEqual({ op: 'delete', kind: 'binder', id: 'b-1' });
   });

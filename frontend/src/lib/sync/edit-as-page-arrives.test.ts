@@ -141,7 +141,7 @@ describe('a derived save whose IndexedDB read predates the page write', () => {
     server.pageSize = 1;
 
     // The save's read is real, and its result arrives only once the pull is writing.
-    const { getAllLive, putMany } = tab.estore;
+    const { getAllLive, rewriteMany } = tab.estore;
     let armed = false;
     let pullWriting = () => {};
     let readDone = () => {};
@@ -158,13 +158,13 @@ describe('a derived save whose IndexedDB read predates the page write', () => {
       return rows;
     });
     let pulled = false;
-    vi.spyOn(tab.estore, 'putMany').mockImplementation(async (kind, rows) => {
-      if (armed && !pulled && kind === 'cube' && rows[0].rev > 0) {
+    vi.spyOn(tab.estore, 'rewriteMany').mockImplementation(async (kind, ids, build) => {
+      if (armed && !pulled && kind === 'cube') {
         pulled = true;
         pullWriting();
         for (let i = 0; i < 60; i++) await new Promise((r) => setTimeout(r, 2));
       }
-      return putMany(kind, rows);
+      return rewriteMany(kind, ids, build);
     });
     server.before.set(server.served + 1, async () => {
       armed = true;

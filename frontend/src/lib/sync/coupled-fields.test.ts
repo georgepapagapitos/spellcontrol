@@ -28,14 +28,14 @@ async function synced() {
 /** Another device writes `theirs`; `mine` runs once this tab has it in IndexedDB. */
 async function pullWithin(tab: Tab, kind: string, theirs: Row[], mine: () => unknown) {
   for (const row of theirs) put(kind, (row.id ?? row.copyId) as string, row);
-  const putMany = tab.estore.putMany;
+  // The pull's own write is the first for this kind.
+  const write = tab.estore.rewriteMany;
   let done = false;
-  const spy = vi.spyOn(tab.estore, 'putMany').mockImplementation(async (k, rows) => {
-    await putMany(k, rows);
-    if (!done && k === kind && rows[0].rev > 0) {
-      done = true;
-      await mine();
-    }
+  const spy = vi.spyOn(tab.estore, 'rewriteMany').mockImplementation(async (k, ids, build) => {
+    const first = !done && k === kind;
+    if (first) done = true;
+    await write(k, ids, build);
+    if (first) await mine();
   });
   await tab.sync.refreshNow();
   await tab.settle();
