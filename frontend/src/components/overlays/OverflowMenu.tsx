@@ -1,21 +1,11 @@
-import { ExternalLink, Link2, MoreVertical, type LucideIcon } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
-import { useMenuKeyboard } from '@/lib/overlays/use-menu-keyboard';
-import { usePendingItem } from '@/lib/overlays/use-pending-item';
-import {
-  computePopoverPlacement,
-  getSafeViewport,
-  panelRoomStyle,
-} from '@/lib/overlays/popover-placement';
+import { MoreVertical, type LucideIcon } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   isKeyboardContextMenu,
   itemFocusTarget,
   keepsBrowserMenu,
-  markMenuTarget,
 } from '@/lib/overlays/context-menu';
-import { copyToClipboard } from '@/lib/util/clipboard';
-import { toast } from '@/store/toasts';
+import { OverflowMenuPanel, type Opening } from './OverflowMenuPanel';
 import './OverflowMenu.css';
 
 export interface OverflowMenuItem {
@@ -37,7 +27,9 @@ export interface OverflowMenuItem {
 }
 
 interface Props {
-  items: OverflowMenuItem[];
+  /** A function is called only when the menu opens: use it where there are
+   *  thousands of menus. */
+  items: OverflowMenuItem[] | (() => OverflowMenuItem[]);
   /** aria-label + title for the kebab trigger. */
   ariaLabel?: string;
   /** Optional non-interactive node rendered at the top of the panel (e.g. a
@@ -98,15 +90,6 @@ interface Props {
   selection?: { title: string; items: OverflowMenuItem[] } | null;
 }
 
-type PanelPos = {
-  top?: number;
-  bottom?: number;
-  left?: number;
-  right?: number;
-  /** `--panel-room`, so a menu taller than the room beside its trigger scrolls. */
-  vars?: Record<string, string>;
-};
-
 /**
  * A `⋮` kebab that collapses a short list of secondary actions into a popover.
  * Portals the panel to `<body>` and uses `computePopoverPlacement` to flip/clamp
@@ -128,96 +111,49 @@ export function OverflowMenu({
   itemName,
   selection,
 }: Props) {
-  const [open, setOpen] = useState(false);
-  // Opened from a right-click inside a selection: shows the selection's items.
-  const [forSelection, setForSelection] = useState(false);
-  // Where the panel hangs: the ⋮ (null), or the pointer of a right-click.
-  const [point, setPoint] = useState<{ x: number; y: number } | null>(null);
-  const [panelPos, setPanelPos] = useState<PanelPos | null>(null);
+  const [opening, setOpening] = useState<Opening | null>(null);
+  const open = opening !== null;
+  const close = useCallback(() => setOpening(null), []);
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
   // A menu opened from the item hands focus back to the item, not its ⋮.
   const returnFocusRef = useRef<HTMLElement | null>(null);
 
-  // The item whose wait is running, by label (pendingLabel).
-  const { pending, run } = usePendingItem(open);
-
-  const { closeAndReturnFocus } = useMenuKeyboard({
-    open,
-    onClose: () => setOpen(false),
-    panelRef,
-    triggerRef: buttonRef,
-    returnFocusRef,
-  });
-
-  // After the panel renders in the portal, measure it and clamp/flip it into
-  // the safe viewport. useLayoutEffect fires before paint so there's no flash.
-  // A right-click anchors to the pointer as a zero-size rect, so the panel
-  // opens down and right from it like a desktop menu and flips at the edges.
-  useLayoutEffect(() => {
-    if (!open || !panelRef.current || !buttonRef.current) return;
-    const panelEl = panelRef.current;
-    const anchorRect = point
-      ? { top: point.y, bottom: point.y, left: point.x, right: point.x }
-      : buttonRef.current.getBoundingClientRect();
-    const panelRect = panelEl.getBoundingClientRect();
-    const safe = getSafeViewport();
-    const placement = computePopoverPlacement(
-      anchorRect,
-      { width: panelRect.width, height: panelRect.height },
-      safe,
-      point ? 'left' : align,
-      point ? 0 : 4 // tighter gap for the kebab menu
-    );
-    setPanelPos({
-      top: placement.top,
-      bottom: placement.bottom,
-      left: placement.left,
-      right: placement.right,
-      vars: panelRoomStyle(placement, anchorRect),
-    });
-  }, [open, align, point]);
-
-  const openAt = (at: { x: number; y: number } | null, onSelection = false) => {
-    setForSelection(onSelection);
+  const openAt = (at: { x: number; y: number } | null, forSelection = false) => {
     if (at) {
-      setPanelPos({ top: at.y, left: at.x });
-    } else if (buttonRef.current) {
-      // Set an initial position estimate (trigger right-edge aligned, below) so
-      // the panel renders in approximately the right place before the layout
-      // effect refines it. This prevents the panel briefly appearing at 0,0.
-      const r = buttonRef.current.getBoundingClientRect();
-      setPanelPos(
+      setOpening({ point: at, forSelection, estimate: { top: at.y, left: at.x } });
+      return;
+    }
+    // Set an initial position estimate (trigger right-edge aligned, below) so
+    // the panel renders in approximately the right place before its layout
+    // effect refines it. This prevents the panel briefly appearing at 0,0.
+    const r = buttonRef.current?.getBoundingClientRect();
+    if (!r) return;
+    setOpening({
+      point: null,
+      forSelection,
+      estimate:
         align === 'right'
           ? { top: r.bottom + 4, right: Math.max(8, window.innerWidth - r.right) }
-          : { top: r.bottom + 4, left: Math.max(8, r.left) }
-      );
-    }
-    setPoint(at);
-    setOpen(true);
+          : { top: r.bottom + 4, left: Math.max(8, r.left) },
+    });
   };
 
   const handleToggle = () => {
     if (open) {
-      setOpen(false);
+      close();
       return;
     }
     returnFocusRef.current = null;
     openAt(null);
   };
 
-  const selectionRef = useRef(selection);
-  useEffect(() => {
-    selectionRef.current = selection;
-  });
-
   // Right-click on the item. A native listener on the host rather than a prop
   // threaded into every caller's markup: the host is the caller's own element
-  // (a tile, a row), and one selector is all a caller names. `openAt` is read
-  // through a ref so the listener subscribes once per host.
-  const openAtRef = useRef(openAt);
+  // (a tile, a row), and one selector is all a caller names. `openAt` and the
+  // selection are read through a ref so the listener subscribes once per host.
+  const live = useRef({ openAt, selection });
   useEffect(() => {
-    openAtRef.current = openAt;
+    live.current = { openAt, selection };
   });
   useEffect(() => {
     const host = contextHost ? buttonRef.current?.closest(contextHost) : null;
@@ -234,79 +170,15 @@ export function OverflowMenu({
         // it would, and give focus back to what had it (the item).
         returnFocusRef.current =
           document.activeElement instanceof HTMLElement ? document.activeElement : null;
-        openAtRef.current(null, !!selectionRef.current);
+        live.current.openAt(null, !!live.current.selection);
         return;
       }
       returnFocusRef.current = itemFocusTarget(me.target, host);
-      openAtRef.current({ x: me.clientX, y: me.clientY }, !!selectionRef.current);
+      live.current.openAt({ x: me.clientX, y: me.clientY }, !!live.current.selection);
     };
     host.addEventListener('contextmenu', onContextMenu);
     return () => host.removeEventListener('contextmenu', onContextMenu);
   }, [contextHost, itemHref]);
-
-  // The item is the thing the menu acts on, so it says so while the menu is
-  // open, whether the ⋮ or a right-click opened it.
-  useEffect(() => {
-    if (!open || !contextHost) return;
-    return markMenuTarget(buttonRef.current?.closest(contextHost));
-  }, [open, contextHost]);
-
-  const linkItems: OverflowMenuItem[] = itemHref
-    ? [
-        {
-          label: 'Open in new tab',
-          icon: ExternalLink,
-          onClick: () => {
-            window.open(new URL(itemHref, window.location.href).href, '_blank', 'noopener');
-          },
-        },
-        {
-          label: 'Copy link',
-          icon: Link2,
-          onClick: () => {
-            const what = itemName ? `link to ${itemName}` : 'link';
-            void copyToClipboard(new URL(itemHref, window.location.href).href).then((ok) =>
-              toast.show(
-                ok
-                  ? { message: `Copied ${what}`, tone: 'success' }
-                  : { message: `Couldn't copy ${what}.`, tone: 'error' }
-              )
-            );
-          },
-        },
-      ]
-    : [];
-  // The link pair sits above the destructive rows: an item's own actions come
-  // first and Delete comes last.
-  const firstDanger = items.findIndex((item) => item.danger);
-  const showSelection = forSelection && !!selection;
-  const allItems = showSelection
-    ? selection.items
-    : linkItems.length === 0
-      ? items
-      : firstDanger < 0
-        ? [...items, ...linkItems]
-        : [...items.slice(0, firstDanger), ...linkItems, ...items.slice(firstDanger)];
-
-  // Close on scroll outside the panel: the fixed-positioned panel would
-  // otherwise detach from its trigger when the page (or a virtualized row
-  // list) scrolls. Scrolling *inside* a tall panel is exempt. Attach a frame
-  // late so the opening click's micro-scroll doesn't immediately close it.
-  useEffect(() => {
-    if (!open) return;
-    const onScroll = (e: Event) => {
-      const target = e.target as Node | null;
-      if (target && panelRef.current?.contains(target)) return;
-      setOpen(false);
-    };
-    const raf = requestAnimationFrame(() => {
-      document.addEventListener('scroll', onScroll, { capture: true, passive: true });
-    });
-    return () => {
-      cancelAnimationFrame(raf);
-      document.removeEventListener('scroll', onScroll, { capture: true });
-    };
-  }, [open]);
 
   return (
     <div className={`overflow-menu${className ? ` ${className}` : ''}`}>
@@ -328,61 +200,23 @@ export function OverflowMenu({
       >
         {trigger ?? <MoreVertical width={16} height={16} strokeWidth={2} aria-hidden />}
       </button>
-      {open &&
-        panelPos &&
-        createPortal(
-          <div
-            ref={panelRef}
-            className={`deck-row-menu-popover overflow-menu-popover${
-              panelClassName ? ` ${panelClassName}` : ''
-            }`}
-            role="menu"
-            aria-label={showSelection ? selection.title : ariaLabel}
-            style={{
-              position: 'fixed',
-              top: panelPos.top,
-              bottom: panelPos.bottom,
-              left: panelPos.left,
-              right: panelPos.right,
-              ...panelPos.vars,
-              transformOrigin: `${panelPos.top !== undefined ? 'top' : 'bottom'} ${
-                panelPos.left !== undefined ? 'left' : 'right'
-              }`,
-            }}
-          >
-            {showSelection ? (
-              // The same status plate CardRowMenu uses for "In <binder>".
-              <div className="deck-row-menu-status">{selection.title}</div>
-            ) : (
-              header
-            )}
-            {allItems.map((item, i) => {
-              const Icon = item.icon;
-              const busy = pending === item.label;
-              return (
-                <button
-                  key={`${i}-${item.label}`}
-                  type="button"
-                  role="menuitem"
-                  disabled={item.disabled}
-                  aria-busy={busy || undefined}
-                  aria-disabled={busy || undefined}
-                  className={`deck-row-menu-item${item.danger ? ' deck-row-menu-item--danger' : ''}`}
-                  onClick={(e) => {
-                    // Portaled clicks still bubble through the React tree to a
-                    // clickable ancestor row — stop that here.
-                    e.stopPropagation();
-                    run(item.label, !!item.pendingLabel, item.onClick, closeAndReturnFocus);
-                  }}
-                >
-                  {Icon && <Icon width={14} height={14} strokeWidth={1.7} aria-hidden />}
-                  {busy ? item.pendingLabel : item.label}
-                </button>
-              );
-            })}
-          </div>,
-          document.body
-        )}
+      {opening && (
+        <OverflowMenuPanel
+          opening={opening}
+          onClose={close}
+          buttonRef={buttonRef}
+          returnFocusRef={returnFocusRef}
+          items={items}
+          ariaLabel={ariaLabel}
+          header={header}
+          align={align}
+          panelClassName={panelClassName}
+          contextHost={contextHost}
+          itemHref={itemHref}
+          itemName={itemName}
+          selection={selection}
+        />
+      )}
     </div>
   );
 }

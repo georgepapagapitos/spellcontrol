@@ -59,7 +59,7 @@ const LINK_ALLOWED: Record<string, string> = {
   'components/deck/DeckVisibilityChip.tsx': 'Link visibility: anyone with the link',
   'components/deck/ImportDeckDialog.tsx': 'Import from a deck link',
   'components/import/UploadPanel.tsx': 'Import from a link',
-  'components/overlays/OverflowMenu.tsx': 'Copy link',
+  'components/overlays/OverflowMenuPanel.tsx': 'Copy link',
   'components/rules/RulesEntryMenu.tsx': 'Copy link to the rule',
   'playtest/components/PlaytestCardFace.tsx': 'Attached: linked to another permanent',
 };

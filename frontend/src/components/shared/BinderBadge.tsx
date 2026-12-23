@@ -35,9 +35,14 @@ interface Props {
  * `onSelect`, if given). Multiple → unlinked badge with a tooltip listing
  * every binder name (mirrors DeckBadge).
  */
-export function BinderBadge({ binders, onSelect, nonInteractive, placement = 'row' }: Props) {
+export function BinderBadge(props: Props) {
+  // Decided before any hook: every card row mounts one of these, and
+  // `useNavigate` re-renders its caller on each route change.
+  return props.binders.length === 0 ? null : <Badge {...props} />;
+}
+
+function Badge({ binders, onSelect, nonInteractive, placement = 'row' }: Props) {
   const navigate = useNavigate();
-  if (binders.length === 0) return null;
 
   // Dedupe by id — a row's copies may all route to the same binder.
   const byId = new Map<string, BinderInfo>();

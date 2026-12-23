@@ -62,7 +62,7 @@ describe('every role="menu" container runs on the shared keyboard hook', () => {
   );
 
   it('sees the known primitives (guards the guard against a parser regression)', () => {
-    for (const name of ['OverflowMenu', 'SelectMenu', 'ToolbarPopover', 'GuestActionPopover']) {
+    for (const name of ['OverflowMenuPanel', 'SelectMenu', 'ToolbarPopover', 'GuestActionPopover']) {
       expect(primitives.has(name), `${name} should import useMenuKeyboard`).toBe(true);
     }
   });

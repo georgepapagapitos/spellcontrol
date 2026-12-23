@@ -66,13 +66,16 @@ export function CardRowMenu({
   selection,
   groupedRow = false,
 }: Props) {
-  const [binderSheetOpen, setBinderSheetOpen] = useState(false);
-  // Every copy of this printing and finish, read when the sheet opens: a
-  // free twin covers for this copy when another deck holds it.
-  const [deckCopies, setDeckCopies] = useState<EnrichedCard[] | null>(null);
-  const [otagsSheetOpen, setOtagsSheetOpen] = useState(false);
+  // One state for the three sheets: thousands of rows hold one of these each.
+  // 'deck' carries every copy of this printing and finish, read as the sheet
+  // opens: a free twin covers for this copy when another deck holds it.
+  const [sheet, setSheet] = useState<
+    null | { kind: 'binder' | 'tags' } | { kind: 'deck'; copies: EnrichedCard[] }
+  >(null);
+  const close = () => setSheet(null);
 
-  const items: OverflowMenuItem[] = [
+  // Built when the menu opens, not once per row per render.
+  const items = (): OverflowMenuItem[] => [
     { label: 'Edit card', icon: Pencil, onClick: onEditCard },
     ...(onSplitCopy
       ? [{ label: "Change one copy's printing…", icon: Layers, onClick: onSplitCopy }]
@@ -80,7 +83,7 @@ export function CardRowMenu({
     {
       label: currentBinder ? 'Move to binder' : 'Add to binder',
       icon: Notebook,
-      onClick: () => setBinderSheetOpen(true),
+      onClick: () => setSheet({ kind: 'binder' }),
     },
     {
       label: 'Add to deck…',
@@ -90,10 +93,10 @@ export function CardRowMenu({
         const stack = useCollectionStore
           .getState()
           .cards.filter((c) => printingFinishKey(c) === key);
-        setDeckCopies(stack.length > 0 ? stack : [card]);
+        setSheet({ kind: 'deck', copies: stack.length > 0 ? stack : [card] });
       },
     },
-    { label: 'View card tags', icon: Tags, onClick: () => setOtagsSheetOpen(true) },
+    { label: 'View card tags', icon: Tags, onClick: () => setSheet({ kind: 'tags' }) },
     ...(onDelete
       ? [{ label: 'Remove from collection', icon: Trash2, danger: true, onClick: onDelete }]
       : []),
@@ -124,27 +127,23 @@ export function CardRowMenu({
         }
       />
 
-      {binderSheetOpen && (
-        <AddToBinderSheet
-          card={card}
-          currentBinderId={currentBinder?.id ?? null}
-          onClose={() => setBinderSheetOpen(false)}
-        />
+      {sheet?.kind === 'binder' && (
+        <AddToBinderSheet card={card} currentBinderId={currentBinder?.id ?? null} onClose={close} />
       )}
 
-      {deckCopies && (
+      {sheet?.kind === 'deck' && (
         <AddToDeckSheet
           mode="single"
-          copies={deckCopies}
+          copies={sheet.copies}
           // A grouped row's card is just one of the stack, maybe a proxy:
           // pointing at it says nothing, so the usual real-first order picks.
           preferredCopyId={groupedRow ? undefined : card.copyId}
           showQuantity={groupedRow}
-          onClose={() => setDeckCopies(null)}
+          onClose={close}
         />
       )}
 
-      {otagsSheetOpen && <CardOtagsSheet card={card} onClose={() => setOtagsSheetOpen(false)} />}
+      {sheet?.kind === 'tags' && <CardOtagsSheet card={card} onClose={close} />}
     </>
   );
 }
