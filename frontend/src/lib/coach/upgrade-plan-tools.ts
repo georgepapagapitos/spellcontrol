@@ -16,8 +16,11 @@ import { isPowerSignal } from '@/deck-builder/services/deckBuilder/bracketFit';
 import { getCardRole } from '@/deck-builder/services/tagger/client';
 import { comboMatchesToDetected } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
 import type { ScryfallCard } from '@/deck-builder/types';
+import type { WinConditionAnalysis } from '@/deck-builder/services/winConditions/types';
 import type { ComboMatch, ComboMatchResponse } from '@/types/combos';
 import type { Change } from './deck-change';
+import { createCoachProtections } from './coach-protections';
+import { analyzeDeckSynergy } from '@/deck-builder/services/synergy/deckSynergy';
 import { isBasicFetcher, isBasicName } from './upgrade-plan';
 
 export interface UpgradePlanToolsInput {
@@ -32,6 +35,12 @@ export interface UpgradePlanToolsInput {
   stated: number | null | undefined;
   /** EDHREC play-rate per deck card (the deck's persisted cardInclusionMap). */
   cardInclusionMap?: Record<string, number>;
+  /** The commander card(s), whose abilities mark the plan the Coach protects. */
+  commanders: ScryfallCard[];
+  /** The staples the analysis lists as missing (the deck's gapAnalysis). */
+  gaps?: readonly { name: string; inclusion: number }[];
+  /** The deck's win paths: an alt-win card is a finisher, never a cut. */
+  winConditions?: Pick<WinConditionAnalysis, 'primary' | 'secondary'> | null;
 }
 
 export interface UpgradePlanTools {
@@ -53,6 +62,11 @@ export interface UpgradePlanTools {
    * left a budget plan with money and nowhere to put it; these come after it.
    */
   weakestCuts: Change[];
+  /**
+   * Whether the Coach's protections hold `cutName` against this add. The plan
+   * takes no cut they hold, whatever list offered it.
+   */
+  protects: (add: Change, cutName: string) => boolean;
   /** Why a card moves the bracket, in the player's words ("Tutor"). */
   bracketReason: (c: Change) => string;
   /** Basic lands in the list, and lands in it that fetch a basic. */
@@ -102,19 +116,45 @@ export function buildUpgradePlanTools(input: UpgradePlanToolsInput): UpgradePlan
     ).bracket;
   }
 
+  // The one protection set every Coach cut path reads (coach-protections.ts).
+  const inclusion = input.cardInclusionMap ?? {};
+  const protection = createCoachProtections({
+    commanders: input.commanders,
+    invested: analyzeDeckSynergy(deckCards).invested,
+    inclusionOf: (n) => inclusion[n],
+    gameChangerNames: GAME_CHANGERS,
+    altWinNames: new Set(
+      [input.winConditions?.primary, ...(input.winConditions?.secondary ?? [])]
+        .filter((w) => w?.category === 'alt-win')
+        .flatMap((w) => w!.evidence)
+    ),
+    gaps: input.gaps,
+  });
+  const byName = new Map(deckCards.map((c) => [c.name, c]));
+  const protects = (add: Change, cutName: string): boolean => {
+    const cut = byName.get(cutName);
+    const held = cut ? protection(cut) : null;
+    // An engine or commander-plan card may leave for one that does its job.
+    return !!held && !(add.card && held.exempt?.(add.card));
+  };
+
   // Never a combo piece or a basic; the planner's role floor covers the rest.
   const comboPieces = new Set(
     (combos?.inDeck ?? []).flatMap((m) => m.combo.cards.map((c) => c.cardName))
   );
-  const inclusion = input.cardInclusionMap ?? {};
+  // A card with no play rate (not on the commander's page, or not read yet) is
+  // unknown, not weak: only the Coach's own cut lists may offer it.
   const weakestCuts: Change[] = deckCards
     .filter(
       (c) =>
         !/\bBasic\b/.test(c.type_line ?? '') &&
         !comboPieces.has(c.name) &&
-        (inclusion[c.name] ?? 0) <= WEAK_INCLUSION
+        inclusion[c.name] > 0 &&
+        inclusion[c.name] <= WEAK_INCLUSION &&
+        // A soft hold (with a like-for-like exit) is left to `protects`.
+        (protection(c)?.exempt !== undefined || !protection(c))
     )
-    .sort((a, b) => (inclusion[a.name] ?? 0) - (inclusion[b.name] ?? 0))
+    .sort((a, b) => inclusion[a.name] - inclusion[b.name])
     .map((c) => ({
       id: `plan:cut:${c.name}`,
       type: 'cut',
@@ -137,6 +177,7 @@ export function buildUpgradePlanTools(input: UpgradePlanToolsInput): UpgradePlan
     raisesBracket: (c) =>
       c.isGameChanger === true || c.lane === 'combos' || isPowerSignal(c.name, GAME_CHANGERS),
     weakestCuts,
+    protects,
     bracketReason: (c) =>
       c.isGameChanger || isGameChanger(c.name)
         ? 'Game Changer'

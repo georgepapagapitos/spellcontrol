@@ -79,6 +79,7 @@ const tools: UpgradePlanTools = {
   raisesBracket: (c) => c.name === 'Cyclonic Rift',
   estimateAfter: (adds) => (adds.includes('Cyclonic Rift') ? 3 : 2),
   weakestCuts: [],
+  protects: () => false,
   bracketReason: (c) => (c.name === 'Cyclonic Rift' ? 'Game Changer' : 'Raises the bracket'),
   basics: 10,
   fetchers: 0,

@@ -258,6 +258,7 @@ export function UpgradePlanSheet({
         {
           moves,
           cuts: allCuts,
+          protects: tools.protects,
           roleCounts,
           roleTargets,
           openSlots,

@@ -15,6 +15,7 @@ import { createCrossDeckMovesMemo } from '@/lib/coach/cross-deck-moves-memo';
 import { computeRoleCounts } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
 import { useDeckCombos } from '@/lib/deck-analysis/use-deck-combos';
 import { useCommanderBracketAnalysis } from '@/lib/deck-analysis/use-commander-bracket-analysis';
+import { useCardFactsReady } from '@/lib/deck/use-card-facts-ready';
 import { buildUpgradePlanTools } from '@/lib/coach/upgrade-plan-tools';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
 import { deckMainboardSize } from '@/lib/deck/deck-validation';
@@ -184,6 +185,7 @@ export function useDeckAnalysisData({
   // E458: the upgrade plan's bracket side. Built only while the plan is open:
   // it runs the estimator, which a closed sheet has no use for.
   const planAvailable = !!deck?.commander && !!formatConfig?.hasCommander;
+  const factsReady = useCardFactsReady(planOpen);
   const upgradePlanTools = useMemo(() => {
     if (!planOpen || !deck?.commander || !DECK_FORMAT_CONFIGS[deck.format].hasCommander) {
       return null;
@@ -200,8 +202,12 @@ export function useDeckAnalysisData({
       estimate: estimatedBracket(deck) ?? 2,
       stated: statedBracket(deck),
       cardInclusionMap: deck.cardInclusionMap,
+      commanders: [deck.commander, deck.partnerCommander ?? []].flat(),
+      gaps: deck.gapAnalysis,
+      winConditions: deck.winConditions,
     });
-  }, [planOpen, deck, mainboardComboData, liveRoleCounts]);
+    // taggerReady and factsReady: the protections read both.
+  }, [planOpen, deck, mainboardComboData, liveRoleCounts, taggerReady, factsReady]);
 
   const replaceCuts = useReplaceCuts(
     deck,

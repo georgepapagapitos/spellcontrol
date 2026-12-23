@@ -183,6 +183,9 @@ export async function planLaneAdvise(
     estimate: a.bracketEstimation.bracket,
     stated: settings.targetBracket,
     cardInclusionMap: inclusion,
+    commanders: [state.commander, state.partner ?? []].flat(),
+    gaps: a.gapAnalysis,
+    winConditions: a.winConditions,
   });
   const tierById = new Map(pass1.view.feed.map((r) => [r.change.id, r.tier]));
   const moves = pass1.view.feed.map((r) => r.change).filter((c) => c.type !== 'cut');
@@ -221,6 +224,7 @@ export async function planLaneAdvise(
         {
           moves,
           cuts: allCuts,
+          protects: tools.protects,
           roleCounts: computeRoleCounts(state.cards).roleCounts,
           roleTargets: (a.roleTargets ?? {}) as Record<string, number>,
           openSlots: Math.max(0, mainboard - state.cards.length),

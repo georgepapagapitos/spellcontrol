@@ -48,6 +48,8 @@ export interface UpgradePlanContext {
   moves: readonly Change[];
   /** Cut candidates, weakest first. */
   cuts: readonly Change[];
+  /** The Coach's protections: a cut they hold against this add is never taken. */
+  protects?: (add: Change, cutName: string) => boolean;
   roleCounts: Record<string, number>;
   roleTargets: Record<string, number>;
   /** Empty mainboard slots, filled before anything is cut. */
@@ -210,7 +212,8 @@ export function planUpgrades(ctx: UpgradePlanContext, opts: UpgradePlanOptions):
     let gain: number;
     if (c.lane === 'combos') gain = COMBO_GAIN;
     else if (c.lane === 'lands' && c.deltaScore != null) gain = c.deltaScore;
-    else gain = (c.inclusion ?? UNRATED_INCLUSION) - (cut?.inclusion ?? 0);
+    // An unknown (or unlisted, 0) play rate is not a weak one, on either side.
+    else gain = (c.inclusion || UNRATED_INCLUSION) - (cut ? cut.inclusion || UNRATED_INCLUSION : 0);
     if (c.role && short(c.role)) gain += SHORT_ROLE_GAIN;
     return gain;
   }
@@ -301,15 +304,26 @@ export function planUpgrades(ctx: UpgradePlanContext, opts: UpgradePlanOptions):
     // kept that card, then an empty slot, then the pool. With a judge the
     // first slot it accepts wins; without one, the first slot is the only try.
     const options: { cutName: string | null; cut?: Change }[] = [];
+    // A cut the protections hold against this add is never an option, on any path.
+    let held = false;
+    const holds = (name: string) => {
+      const yes = ctx.protects?.(c, name) ?? false;
+      held ||= yes;
+      return yes;
+    };
     if (c.type === 'swap' && c.inName && freeCut(c.inName) && basicAllowed(c, c.inName)) {
-      options.push({
-        cutName: c.inName,
-        cut: cutPool.find((p) => key(p.name) === key(c.inName!)),
-      });
+      if (!holds(c.inName)) {
+        options.push({
+          cutName: c.inName,
+          cut: cutPool.find((p) => key(p.name) === key(c.inName!)),
+        });
+      }
     }
     if (slots > 0) options.push({ cutName: null });
     else
-      for (const cut of cutOptions(c).slice(0, ctx.judge ? MAX_CUT_TRIES : 1))
+      for (const cut of cutOptions(c)
+        .filter((o) => !holds(o.name))
+        .slice(0, ctx.judge ? MAX_CUT_TRIES : 1))
         options.push({ cutName: cut.name, cut });
     // Without a judge the pre-paired cut, or else the first slot, is the only try.
     const tries = ctx.judge ? options : options.slice(0, 1);
@@ -334,7 +348,7 @@ export function planUpgrades(ctx: UpgradePlanContext, opts: UpgradePlanOptions):
       break;
     }
     if (!found) {
-      if (refused) notUpgrades++;
+      if (refused || (held && tries.length === 0)) notUpgrades++;
       continue;
     }
 
