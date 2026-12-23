@@ -48,12 +48,11 @@ import { clearUndo } from '@/lib/play/undo-stack';
 import { withClientIds } from '@/lib/play/client-ids';
 import {
   commutes,
+  createNotice,
   createRefusals,
-  laterNotice,
   LEFT_BEHIND,
   MAYBE_LOST,
   settleFailure,
-  type Unsure,
 } from '@/lib/play/flush-queue';
 import { applyEditToRecord, applyEditToState } from '@/lib/play/edit-game-record';
 import { FORMAT_OPTIONS } from '@/lib/play/game-formats';
@@ -501,9 +500,8 @@ let pollVisibilityHandler: (() => void) | null = null;
  */
 let pendingActions: GameAction[] = [];
 const refusals = createRefusals();
-/** Why the last flush lost something; stays up until the next action. */
-let notice: string | null = null;
-let unsure: Unsure | null = null;
+/** What was lost, kept up long enough to be read. */
+const notice = createNotice();
 let flushPromise: Promise<void> | null = null;
 let serverVersion = 0;
 let serverCode: string | null = null;
@@ -521,14 +519,14 @@ function newSession(): void {
   refusals.add(out);
   inFlight = pendingActions = [];
   flushPromise = null;
-  notice = unsure = null;
+  notice.clear();
 }
 
 /** The notice the table being entered starts with. */
 function takeOwed(): string | null {
-  notice = owed;
+  if (owed) notice.lose(owed);
   owed = null;
-  return notice;
+  return notice.text;
 }
 
 /**
@@ -576,9 +574,9 @@ function applyServerGameState(fresh: GameState, set: PlaySet): void {
   if (pendingActions.length === 0 && fresh.version > serverVersion) {
     serverVersion = fresh.version;
     const { online: before, onlineError } = usePlayStore.getState();
-    const showing = onlineError === notice;
-    notice = laterNotice(notice, unsure, fresh);
-    set({ online: fresh, onlineError: showing ? notice : null });
+    const showing = onlineError === notice.text;
+    const later = notice.seen(fresh);
+    set({ online: fresh, onlineError: showing ? later : null });
     recordIfFinished(fresh, set);
     announceHostChange(fresh, before);
   }
@@ -1175,9 +1173,7 @@ export const usePlayStore = create<PlayState>()(
         pendingActions.push(...list);
 
         if (flushPromise) return refusals.answer(list, flushPromise);
-        // Cleared here, so a second identical failure is a new message.
-        notice = unsure = null;
-        set({ onlineError: null });
+        set({ onlineError: notice.text });
         const mine = session;
         flushPromise = (async () => {
           let base = cur; // the last state the server confirmed, to fall back on
@@ -1197,7 +1193,7 @@ export const usePlayStore = create<PlayState>()(
                 // on top of the server's authoritative state.
                 set({
                   online: pendingActions.reduce(applyAction, result.game),
-                  onlineError: notice,
+                  onlineError: notice.answered(result.game),
                 });
               } catch (err) {
                 const e = err as Error & { status?: number };
@@ -1214,18 +1210,17 @@ export const usePlayStore = create<PlayState>()(
                 // Lost actions leave the queue, and the undo stack, before any send.
                 pendingActions = settled.keep;
                 inFlight = [];
-                unsure = settled.unsure;
-                notice = settled.message ?? notice;
+                if (settled.message) notice.lose(settled.message, settled.unsure);
                 refusals.add(settled.lost);
                 if (fresh) {
                   serverVersion = fresh.version;
                   base = fresh;
                 } else if (serverVersion !== base.version || get().online?.id !== base.id) {
-                  set({ onlineError: notice ?? settled.shown });
+                  set({ onlineError: notice.text ?? settled.shown });
                   return;
                 }
                 const online = settled.keep.reduce(applyAction, base);
-                set({ online, onlineError: notice ?? settled.shown });
+                set({ online, onlineError: notice.text ?? settled.shown });
                 if (fresh) {
                   announceHostChange(fresh);
                   recordIfFinished(fresh, set);
@@ -1257,15 +1252,15 @@ export const usePlayStore = create<PlayState>()(
                         ]);
                         if (mine !== session) break;
                         serverVersion = result.game.version;
-                        set({ online: result.game, onlineError: notice });
+                        set({ online: result.game, onlineError: notice.text });
                       } catch {
-                        if (mine === session) set({ onlineError: (notice = MAYBE_LOST) });
+                        if (mine === session) set({ onlineError: notice.lose(MAYBE_LOST) });
                       }
                     }
 
                     if (droppedHorde && mine === session) {
                       const already = hordeAlreadyMessage(get().online);
-                      if (already) set({ onlineError: (notice = already) });
+                      if (already) set({ onlineError: notice.lose(already) });
                     }
                   }
                 }

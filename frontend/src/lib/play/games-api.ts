@@ -64,12 +64,16 @@ export async function createGame(input: CreateGameInput): Promise<GameState> {
 export const GAME_REQUEST_TIMEOUT_MS = 12_000;
 
 /** `authedFetch` + `handleResponse`, under that limit. */
-function bounded<T>(url: string, init: RequestInit = {}): Promise<T> {
+function bounded<T>(
+  url: string,
+  init: RequestInit = {},
+  timedOut = 'That took too long. Try again.'
+): Promise<T> {
   return fetchWithAbortTimeout(
     url,
     { credentials: 'same-origin', ...init },
     GAME_REQUEST_TIMEOUT_MS,
-    'That took too long. Check your totals.',
+    timedOut,
     (res) => handleResponse<T>(res)
   );
 }
@@ -333,11 +337,16 @@ export async function patchGame(
   baseVersion: number,
   actions: GameAction[]
 ): Promise<{ game: GameState }> {
-  const data = await bounded<{ game: GameState }>(`/api/games/${encodeURIComponent(code)}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ baseVersion, actions }),
-  });
+  const data = await bounded<{ game: GameState }>(
+    `/api/games/${encodeURIComponent(code)}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ baseVersion, actions }),
+    },
+    // The only request a tap rides on.
+    'That took too long. Check your totals.'
+  );
   return { game: data.game };
 }
 

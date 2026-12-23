@@ -41,7 +41,7 @@ const PART_LOST = 'Only part of that went through. Check your totals.';
 const other = (seat: number) => {
   meanwhile((server) => applyAction(server, { type: 'life', seat, delta: -1, actorSeat: seat }));
 };
-const MOVED = 'Someone else moved first. Refreshed.';
+const MOVED = "That didn't go through. The game changed first, so check your totals.";
 
 describe('when only other seats changed', () => {
   it('a queued tap goes out after its lost reply', async () => {
@@ -150,7 +150,7 @@ describe('a request still out when I move to another game', () => {
       await go();
       await a;
       expect(st().online!.id).toBe('next');
-      expect(st().onlineError).toBeNull();
+      expect(st().onlineError).toBe(ELSEWHERE);
       expect(await tap(life(-2))).toBe(true);
       expect(me()).toEqual([31, 0]);
     }

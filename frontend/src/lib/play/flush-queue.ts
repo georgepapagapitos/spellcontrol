@@ -65,16 +65,52 @@ export interface Unsure {
 export const PART_LOST = 'Only part of that went through. Check your totals.';
 /** For a request that may or may not have reached the server. */
 export const MAYBE_LOST = 'That may not have gone through. Check your totals.';
+/** A tap refused as behind. It may have been this player's own late tap that moved it. */
+export const GAME_MOVED = "That didn't go through. The game changed first, so check your totals.";
 export const LEFT_BEHIND = 'Taps at your last table may not have gone through. Check its totals.';
 
-/** The notice to show once a later log can say whether the batch landed. */
-export function laterNotice(
-  notice: string | null,
-  unsure: Unsure | null,
-  fresh: GameState
-): string | null {
-  if (!unsure || notLogged(unsure.batch, fresh).length === unsure.batch.length) return notice;
-  return unsure.alsoLost ? PART_LOST : null;
+/** How long a lost tap's message stays up, however fast the next taps come. */
+export const NOTICE_HOLD_MS = 10_000;
+
+/**
+ * The message about lost taps. It outlasts the taps that follow: it goes when
+ * a later log shows the tap landed after all, or on the first reply once it
+ * has been up for `NOTICE_HOLD_MS`.
+ */
+export function createNotice() {
+  let text: string | null = null;
+  let unsure: Unsure | null = null;
+  let since = 0;
+  const say = (next: string | null, open: Unsure | null) => {
+    text = next;
+    unsure = open;
+    since = Date.now();
+  };
+  return {
+    get text(): string | null {
+      return text;
+    },
+    clear: () => say(null, null),
+    /** Say `message`; `open` is the batch that may still turn out to have landed. */
+    lose(message: string, open: Unsure | null = null): string {
+      // With a message already up, one batch landing can't take back all of it.
+      say(message, open && text ? { ...open, alsoLost: true } : open);
+      return message;
+    },
+    /** The message once `fresh` is on screen. */
+    seen(fresh: GameState): string | null {
+      // All of it: an Undo pressed again is logged on its own, without the rest.
+      if (unsure && !notLogged(unsure.batch, fresh).length) {
+        say(unsure.alsoLost ? PART_LOST : null, null);
+      }
+      return text;
+    },
+    /** The message once the server has answered a tap. */
+    answered(fresh: GameState): string | null {
+      if (text && Date.now() - since >= NOTICE_HOLD_MS) say(null, null);
+      return this.seen(fresh);
+    },
+  };
 }
 
 const isAmount = (a: GameAction) =>
@@ -206,12 +242,10 @@ export function settleFailure(
       ? "That move isn't allowed right now."
       : "That didn't go through. Try again."
   );
-  const words = conflict
-    ? fresh
-      ? 'Someone else moved first. Refreshed.'
-      : "That didn't go through. Try again."
-    : landed
-      ? PART_LOST
+  const words = landed
+    ? PART_LOST
+    : conflict
+      ? GAME_MOVED
       : !unknown
         ? refused
         : error.status === undefined

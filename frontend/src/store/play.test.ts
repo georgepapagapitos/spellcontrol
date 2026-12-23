@@ -1047,7 +1047,9 @@ describe('usePlayStore — online flow', () => {
       throw new Error('network');
     });
     await expect(usePlayStore.getState().dispatchOnline({ ...hit })).resolves.toBe(true);
-    expect(usePlayStore.getState().onlineError).toBeNull();
+    expect(usePlayStore.getState().onlineError).toBe(
+      "That didn't go through. The game changed first, so check your totals."
+    );
   });
 
   it('dispatchOnline surfaces an invalid action without calling the API', async () => {
@@ -1080,7 +1082,9 @@ describe('usePlayStore — online flow', () => {
       .getState()
       .dispatchOnline({ type: 'life', seat: 0, delta: -1, actorSeat: 0 });
     expect(usePlayStore.getState().online).toBe(fresh);
-    expect(usePlayStore.getState().onlineError).toBe('Someone else moved first. Refreshed.');
+    expect(usePlayStore.getState().onlineError).toBe(
+      "That didn't go through. The game changed first, so check your totals."
+    );
   });
 
   it('dispatchOnline re-sends a commutable horde damage step after a 409, rebased to the fresh log length', async () => {
@@ -1225,7 +1229,9 @@ describe('usePlayStore — online flow', () => {
 
     await usePlayStore.getState().dispatchOnline({ type: 'horde-done', actorSeat: 0, done: true });
 
-    expect(usePlayStore.getState().onlineError).toBe('Someone else moved first. Refreshed.');
+    expect(usePlayStore.getState().onlineError).toBe(
+      "That didn't go through. The game changed first, so check your totals."
+    );
   });
 
   it('dispatchOnline surfaces a 403 and refetches authoritative state', async () => {

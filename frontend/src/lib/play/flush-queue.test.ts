@@ -6,7 +6,7 @@ import {
   type GameAction,
   type GameState,
 } from '@spellcontrol/game-core';
-import { afterFailure, createRefusals } from './flush-queue';
+import { afterFailure, createNotice, createRefusals } from './flush-queue';
 
 const tap = (): GameAction => ({ type: 'life', seat: 0, delta: -1, actorSeat: 0 });
 
@@ -25,6 +25,19 @@ describe('createRefusals', () => {
     end();
     await b;
     expect(answers).toEqual(['first false', 'second true']);
+  });
+});
+
+describe('createNotice', () => {
+  const sent = (clientId: string) => ({ ...tap(), clientId }) as GameAction;
+  const logging = (...ids: string[]) =>
+    ({ events: ids.map((clientId) => ({ clientId })) }) as unknown as GameState;
+
+  it('keeps the message until every action of the batch is logged', () => {
+    const notice = createNotice();
+    notice.lose('Lost.', { batch: [sent('a'), sent('b')], alsoLost: false });
+    expect(notice.seen(logging('a'))).toBe('Lost.');
+    expect(notice.seen(logging('a', 'b'))).toBeNull();
   });
 });
 

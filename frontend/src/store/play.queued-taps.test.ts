@@ -40,6 +40,8 @@ import {
 } from './play.online.fixtures';
 
 const PART_LOST = 'Only part of that went through. Check your totals.';
+const MOVED = "That didn't go through. The game changed first, so check your totals.";
+
 describe('taps queued behind a request whose reply was lost', () => {
   it('go out when the table is as they left it, and nothing is reported lost', async () => {
     await setup();
@@ -110,6 +112,7 @@ describe('taps queued behind a request that did not land', () => {
     await st().refreshOnline();
     expect(st().online!.players[1].life).toBe(39);
     expect(st().onlineError).toBe(FAILED);
+    later();
     await tap(life(-1));
     expect(st().onlineError).toBeNull();
   });
@@ -175,7 +178,7 @@ describe('taps queued behind a request that did not land', () => {
     await go();
     await bothDropped(a, b);
     expect(server).toBe(after);
-    expect(st().onlineError).toBe('Someone else moved first. Refreshed.');
+    expect(st().onlineError).toBe(MOVED);
   });
 
   it('are reported when a conflict cannot be refetched', async () => {
@@ -183,10 +186,17 @@ describe('taps queued behind a request that did not land', () => {
     meanwhile((server) => applyAction(server, { type: 'life', seat: 1, delta: -1, actorSeat: 1 }));
     vi.mocked(getGame).mockRejectedValue(offline());
     expect(await tap(life(-1))).toBe(false);
-    expect(st().onlineError).toBe("That didn't go through. Try again.");
+    expect(st().onlineError).toBe(MOVED);
     expect(me(st().online!)).toEqual([40, 0]);
   });
 });
+
+/** Let the message's time on screen run out. */
+let clock = 0;
+const later = () => {
+  clock += 60_000;
+  vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000 + clock);
+};
 
 describe('the lost-tap message', () => {
   /** The next PATCH and its refetch both get no answer. */
@@ -230,6 +240,39 @@ describe('the lost-tap message', () => {
     expect(st().onlineError).toBe(FAILED);
   });
 
+  it('stays through the taps that follow it, then goes', async () => {
+    await setup();
+    const go = hold('lost-request');
+    const a = tap(life(-5));
+    await go();
+    expect(await a).toBe(false);
+    for (let i = 0; i < 4; i++) {
+      const next = tap(life(-1));
+      expect(st().onlineError).toBe(FAILED);
+      expect(await next).toBe(true);
+      expect(st().onlineError).toBe(FAILED);
+    }
+    later();
+    const last = tap(life(-1));
+    expect(st().onlineError).toBe(FAILED); // not before the tap is answered
+    await last;
+    expect(st().onlineError).toBeNull();
+  });
+
+  it('still says part was lost when a later unanswered tap turns out to have landed', async () => {
+    await setup();
+    const first = hold('lost-request');
+    const a = tap(life(-5));
+    await first();
+    await a;
+    const second = lostBoth(true);
+    const b = tap(poison(2));
+    await second();
+    await b;
+    await st().refreshOnline();
+    expect(st().onlineError).toBe(PART_LOST);
+  });
+
   it('is set again by a second identical failure, so it is announced again', async () => {
     await setup();
     const seen: (string | null)[] = [];
@@ -241,9 +284,11 @@ describe('the lost-tap message', () => {
       const a = tap(life(-1));
       await go();
       await a;
+      later();
+      await tap(life(-1));
     }
     stop();
-    expect(seen).toEqual([FAILED, null, FAILED]);
+    expect(seen).toEqual([FAILED, null, FAILED, null]);
   });
 
   it('is up when a queued horde step is lost to a conflict', async () => {
@@ -273,7 +318,7 @@ describe('the lost-tap message', () => {
     release();
     await bothDropped(a, b);
     expect(sent).toHaveLength(1);
-    expect(st().onlineError).toBe('Someone else moved first. Refreshed.');
+    expect(st().onlineError).toBe(MOVED);
   });
 });
 

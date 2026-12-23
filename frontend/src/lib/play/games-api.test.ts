@@ -171,6 +171,19 @@ describe('games-api', () => {
     vi.useRealTimers();
   });
 
+  it('mentions totals only for the request that carries taps', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => pending<Response>())
+    );
+    const watched = expect(getGame('ABCD')).rejects.toThrow('That took too long. Try again.');
+    const left = expect(leaveGame('ABCD')).rejects.toThrow('That took too long. Try again.');
+    await vi.advanceTimersByTimeAsync(GAME_REQUEST_TIMEOUT_MS);
+    await Promise.all([watched, left]);
+    vi.useRealTimers();
+  });
+
   it('leaveGame returns the body verbatim', async () => {
     fetchSpy.mockResolvedValueOnce(json({ deleted: true }));
     expect(await leaveGame('ABCD')).toEqual({ deleted: true });
