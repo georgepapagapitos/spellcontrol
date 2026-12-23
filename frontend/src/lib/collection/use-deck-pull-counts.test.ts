@@ -13,6 +13,7 @@ import type { BinderDef, EnrichedCard } from '@/types/index';
 const buildPullList = vi.fn(() => [{ kind: 'binder', rows: [{ qty: 3 }, { qty: 1 }] }]);
 vi.mock('./pull-list', () => ({
   buildBinderPlacement: () => ({}),
+  indexCollection: () => ({}),
   buildPullList: (...a: unknown[]) => (buildPullList as (...x: unknown[]) => unknown)(...a),
   isPullableKind: (k: string) => k === 'binder',
 }));
