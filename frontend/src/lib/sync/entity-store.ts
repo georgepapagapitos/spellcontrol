@@ -366,9 +366,14 @@ export async function rewriteMany(
   if (!gated) return;
   const { tx } = gated;
   const store = tx.objectStore(storeName(kind));
+  // One read for a bulk save: a get per row is what a 10,000 card edit paid for.
+  const all =
+    ids.length > 200
+      ? new Map(((await store.getAll()) as StoredRow[]).map((r) => [r.id, r]))
+      : undefined;
   await Promise.all(
     ids.map(async (id) => {
-      const row = build(id, (await store.get(id)) as StoredRow | undefined);
+      const row = build(id, all ? all.get(id) : ((await store.get(id)) as StoredRow | undefined));
       if (row) await store.put(row);
     })
   );

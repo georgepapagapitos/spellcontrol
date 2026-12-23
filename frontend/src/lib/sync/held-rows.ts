@@ -47,7 +47,7 @@ export function rowId(kind: EntityKind, row: Row): string {
  * A row in the form two copies of it are compared in: what a save would sync,
  * with the image stamps this device knows (a fresher URL is not an edit).
  */
-function canonical(kind: EntityKind, row: Row): unknown {
+export function comparable(kind: EntityKind, row: Row): unknown {
   if (kind === 'card') {
     return freshenCollectionImages([stripCardPrice(row as { pricedAt?: number })])[0];
   }
@@ -56,7 +56,7 @@ function canonical(kind: EntityKind, row: Row): unknown {
 }
 
 export function sameRow(kind: EntityKind, a: Row, b: Row): boolean {
-  return a === b || JSON.stringify(canonical(kind, a)) === JSON.stringify(canonical(kind, b));
+  return a === b || JSON.stringify(comparable(kind, a)) === JSON.stringify(comparable(kind, b));
 }
 
 const sorted = (_key: string, v: unknown) =>
@@ -72,7 +72,7 @@ export const sameValue = (a: unknown, b: unknown): boolean =>
 export function sameStoredRow(kind: EntityKind, a: Row, b: Row): boolean {
   return (
     a === b ||
-    JSON.stringify(canonical(kind, a), sorted) === JSON.stringify(canonical(kind, b), sorted)
+    JSON.stringify(comparable(kind, a), sorted) === JSON.stringify(comparable(kind, b), sorted)
   );
 }
 

@@ -1152,9 +1152,16 @@ async function pull(): Promise<void> {
     const unsent = async () =>
       (await queue.size()) > 0 || webPushActive > 0 || webUnsyncedIds.size > 0;
     const recount = async () => {
-      const again = await pullPages(epoch);
-      appliedAny ||= again.appliedAny;
-      return isStale(epoch) ? undefined : again.counts;
+      try {
+        const again = await pullPages(epoch);
+        appliedAny ||= again.appliedAny;
+        return isStale(epoch) ? undefined : again.counts;
+      } catch (err) {
+        // The pull that brought the counts stands; the next one checks again.
+        noteSessionRejected(err);
+        logger.warn('[sync] recount failed:', err);
+        return undefined;
+      }
     };
     if (counts && !reconciledThisSession && (await hasDriftedFromServer(counts, unsent, recount))) {
       if (isStale(epoch)) return;
@@ -1173,7 +1180,9 @@ async function pull(): Promise<void> {
 
     // Stores read mid-pull are re-read even if this pull brought nothing new:
     // the corrections that waited for the whole account run on that read.
-    if (appliedAny || storesReadPartial()) await rehydrateStoresFromIdb(epoch);
+    if (appliedAny || storesReadPartial() || unhydratedIds.size > 0) {
+      await rehydrateStoresFromIdb(epoch);
+    }
     broadcastCursor();
     pullError = false;
     if (!pulledOnce) {
