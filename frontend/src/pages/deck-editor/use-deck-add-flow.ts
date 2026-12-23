@@ -8,7 +8,7 @@ import { type ChangeOwnership } from '@/lib/coach/deck-change';
 import { type WhyFactor } from '@/lib/coach/why-factors';
 import { computeAddFit } from '@/lib/coach/card-fit';
 import { classifyCandidate } from '@/lib/deck-analysis/deck-analysis';
-import { type CrossDeckMove } from '@/lib/coach/cross-deck-moves';
+import { isCrossDeckMoveCurrent, type CrossDeckMove } from '@/lib/coach/cross-deck-moves';
 import { buildAllocationMap, pickCollectionCopy, planCardAdd } from '@/lib/collection/allocations';
 import { getMaxCopies } from '@/lib/deck/deck-validation';
 import { useToastsStore } from '@/store/toasts';
@@ -534,19 +534,31 @@ export function useDeckAddFlow({
     place: (deckId: string, card: ScryfallCard, copyId: string) => void
   ): Promise<void> => {
     if (!deck) return;
-    const donor = useDecksStore.getState().decks.find((d) => d.id === move.fromDeckId);
-    const slot = donor?.cards.find((c) => c.slotId === move.slotId);
     const patch = collectionCards.find((c) => c.copyId === move.replacementCopyId);
-    if (!donor || !slot || !patch) {
-      pushToast({
-        message: `${move.cardName} has changed since this suggestion.`,
-        tone: 'error',
-      });
+    // The donor and its slot as they are now, or nothing if the move is stale.
+    const current = () => {
+      const { decks } = useDecksStore.getState();
+      const allocations = buildAllocationMap(decks, useCubeStore.getState().saved);
+      if (!isCrossDeckMoveCurrent(move, decks, allocations)) return null;
+      const donor = decks.find((d) => d.id === move.fromDeckId)!;
+      return { donor, slot: donor.cards.find((c) => c.slotId === move.slotId)! };
+    };
+    const refuse = () =>
+      pushToast({ message: `${move.cardName} has changed since this suggestion.`, tone: 'error' });
+    if (!patch || !current()) {
+      refuse();
       return;
     }
     setAddingEngineNames((prev) => new Set(prev).add(move.cardName));
     try {
       const patchCard = await getOwnedPrinting(patch.scryfallId, patch.name);
+      // The decks can change while the card loads.
+      const now = current();
+      if (!now) {
+        refuse();
+        return;
+      }
+      const { donor, slot } = now;
       executeReallocation({
         donorDeckId: donor.id,
         recipientDeckId: deck.id,

@@ -1,4 +1,3 @@
-import type { Deck } from '../../store/decks';
 import { searchCards } from '../../deck-builder/services/scryfall/client';
 import type { ScryfallCard } from '@/deck-builder/types';
 
@@ -31,8 +30,6 @@ export const DECK_EDITOR_SHORTCUTS = [
 // "Owned only" Coach toggle — persisted here (the page owns the state) so both
 // the feed and the Next-best-move hero, which is built upstream, share it.
 export const OWNED_ONLY_KEY = 'spellcontrol-improve-owned-only';
-/** Stable initial value for the deferred cross-deck scan (a fresh [] would re-render). */
-export const NO_DECKS: Deck[] = [];
 export function readOwnedOnly(): boolean {
   try {
     return window.localStorage.getItem(OWNED_ONLY_KEY) === '1';
