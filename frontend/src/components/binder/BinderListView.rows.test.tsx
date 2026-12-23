@@ -76,11 +76,12 @@ const binder = (list: EnrichedCard[], id = 'b'): MaterializedBinder => ({
   totalValue: list.length,
 });
 
-const view = (b: MaterializedBinder) => (
+const view = (b: MaterializedBinder, density?: 'compact') => (
   <MemoryRouter>
     <BinderListView
       key={b.def.id}
       binder={b}
+      density={density}
       controls={{ view: 'list', onViewChange: () => {}, toggles: [] }}
     />
   </MemoryRouter>
@@ -126,5 +127,24 @@ describe('BinderListView on a large binder', () => {
     const { container } = render(view(binder(cards, 'sampled')));
     const root = container.querySelector<HTMLElement>('.binder-list-rows')!;
     expect(root.style.getPropertyValue('--binder-row-one')).toBe('141px');
+  });
+
+  // Seen on a phone: the list's guess kept for the compact rows made the
+  // scrollbar half as long again as the list.
+  it('guesses again when the list changes layout', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return { height: this.closest('.collection-list.is-compact') ? 25 : 62 } as DOMRect;
+    });
+    const big = binder(cards, 'switched');
+    const { container, rerender } = render(view(big));
+    const guess = () =>
+      container
+        .querySelector<HTMLElement>('.binder-list-rows')!
+        .style.getPropertyValue('--binder-row-one');
+    expect(guess()).toBe('62px');
+    rerender(view(big, 'compact'));
+    expect(guess()).toBe('25px');
   });
 });

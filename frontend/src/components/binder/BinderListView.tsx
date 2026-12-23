@@ -104,7 +104,7 @@ export function BinderListView({
   const updateBinder = useCollectionStore((s) => s.updateBinder);
   const isRefreshingPrices = useCollectionStore((s) => s.isRefreshingPrices);
   const pushToast = useToastsStore((s) => s.push);
-  const rowsRef = useRowHeightMemory();
+  const rowsRef = useRowHeightMemory(`${density}|${isTable}`);
   const sortEditable = binder.def.mode !== 'manual' && !binder.def.manualOrder?.length;
   const allocations = useAllocations();
   const cubeListingsFor = useCubeListings();

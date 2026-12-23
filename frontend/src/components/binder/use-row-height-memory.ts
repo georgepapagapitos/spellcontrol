@@ -20,6 +20,9 @@ function contentHeights(rows: HTMLElement[]): number[] {
   return rows.map((row) => Math.max(0, row.getBoundingClientRect().height - edges));
 }
 
+const keyOf = (root: HTMLElement) =>
+  `${root.dataset.heightKey}|${root.clientWidth}|${getComputedStyle(document.documentElement).fontSize}`;
+
 /**
  * Lays out a spread of rows and sizes the unrendered ones by their average, per
  * kind (with or without a stacked quantity). Phone rows wrap differently at
@@ -47,37 +50,45 @@ function guessFromSample(root: HTMLElement, rows: HTMLElement[]): void {
  * again is sized from guesses, and the scroll position saved against the old
  * list lands on a different card (E1198). This records the heights as the list
  * goes away and hands them back to the next one, before scroll is restored. A
- * list not seen before guesses from a sample of its own rows.
+ * list not seen before guesses from a sample of its own rows, again whenever
+ * `layout` changes: list and compact rows are different sizes.
  *
  * The key is read off `data-height-key` on the root, so what is recorded always
  * names the rows actually there.
  */
-export function useRowHeightMemory() {
+export function useRowHeightMemory(layout: string) {
   const ref = useRef<HTMLDivElement>(null);
+
   useLayoutEffect(() => {
     const root = ref.current;
     if (!root) return;
-    const key = () =>
-      `${root.dataset.heightKey}|${root.clientWidth}|${getComputedStyle(document.documentElement).fontSize}`;
-
-    let gone = false;
+    let stale = false;
     const rows = rowsIn(root);
-    const kept = memory.get(key());
+    const kept = memory.get(keyOf(root));
+    rows.forEach((row) => (row.style.containIntrinsicBlockSize = ''));
     if (kept?.length === rows.length) {
       rows.forEach((row, i) => (row.style.containIntrinsicBlockSize = `auto ${kept[i]}px`));
     } else {
       guessFromSample(root, rows);
       // Rows wrap differently once the web fonts arrive; guess again then.
       if (document.fonts?.status === 'loading') {
-        void document.fonts.ready.then(() => !gone && guessFromSample(root, rowsIn(root)));
+        void document.fonts.ready.then(() => !stale && guessFromSample(root, rowsIn(root)));
       }
     }
-
     return () => {
-      gone = true;
+      stale = true;
+    };
+  }, [layout]);
+
+  // Only on the way out, while the rows are still the ones the key names.
+  useLayoutEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    return () => {
       const leaving = rowsIn(root);
-      if (leaving.length > 0) memory.set(key(), contentHeights(leaving));
+      if (leaving.length > 0) memory.set(keyOf(root), contentHeights(leaving));
     };
   }, []);
+
   return ref;
 }
