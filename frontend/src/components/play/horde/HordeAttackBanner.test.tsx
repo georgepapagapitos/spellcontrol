@@ -36,6 +36,18 @@ describe('HordeAttackBanner', () => {
     expect(screen.getByRole('button', { name: 'Take 999' })).toBeTruthy();
   });
 
+  it('follows the attackers until a number is typed', () => {
+    const banner = (power: number) => (
+      <HordeAttackBanner attackers={2} power={power} groups={[NUMERIC_GROUP]} onTake={vi.fn()} />
+    );
+    const { rerender } = render(banner(5));
+    rerender(banner(3));
+    expect(screen.getByRole('button', { name: 'Take 3' })).toBeTruthy();
+    fireEvent.change(screen.getByDisplayValue('3'), { target: { value: '8' } });
+    rerender(banner(1));
+    expect(screen.getByRole('button', { name: 'Take 8' })).toBeTruthy();
+  });
+
   it('ignores non-digit input and reads Skip at 0', () => {
     const onTake = vi.fn();
     render(<HordeAttackBanner attackers={1} power={5} groups={[NUMERIC_GROUP]} onTake={onTake} />);

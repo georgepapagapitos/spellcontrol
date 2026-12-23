@@ -6,6 +6,7 @@ import { applyHordeAction, createHordeBoard, dealDueBosses } from './board';
 import { hordeBuildFor } from './deck-rev';
 import { buildHordeLibrary, type HordeDeckDef } from './library';
 import {
+  attackOf,
   attackSummary,
   hordeOutcome,
   hordeTurnActions,
@@ -201,6 +202,8 @@ export function replayHorde(
           to: entry.to,
           toIndex: entry.to === 'library' ? 0 : undefined,
         });
+        attackingIds = attackingIds.filter((id) => id !== entry.cardId);
+        if (pendingAttack) pendingAttack = attackOf(board, attackingIds);
         break;
       }
     }

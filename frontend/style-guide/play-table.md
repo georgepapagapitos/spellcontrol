@@ -247,7 +247,10 @@ playtest components, never a bespoke card grid.
   lower when a survivor blocked or removed some of it, higher when a lord
   pumps the horde (E1204). The copy says "base power" so a changed number
   never reads as contradicting it, and nothing recomputes it. Taking 0 reads
-  as "Skip", not "Take 0". A horde creature's accessible name carries its
+  as "Skip", not "Take 0". Until a number is typed it follows the attackers,
+  so one destroyed mid-combat leaves it. An online table's half takes the
+  compact wording below 1280px, where its rail narrows the strip.
+  A horde creature's accessible name carries its
   power/toughness and "attacking". Shared life stops at 0 on all three boards.
 - **Large text wraps, it never pushes a control off screen.** The combat bar,
   the damage stepper and its footer wrap; on a phone on its side the band

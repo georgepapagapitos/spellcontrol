@@ -33,7 +33,7 @@ describe('horde controls at large text', () => {
     expect(block(css, selector)).toContain('flex-wrap: wrap');
   });
 
-  it('the band leaves the zones tab its lane on a phone on its side', () => {
+  it('the band leaves the zones tab its lane on every phone', () => {
     expect(bandCss).toContain('padding-right: var(--pt-zones-lane, 0)');
   });
 

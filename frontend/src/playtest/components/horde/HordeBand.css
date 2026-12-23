@@ -20,6 +20,7 @@
   display: flex;
   align-items: stretch;
   min-height: 44px;
+  background: var(--horde-band-ground);
 }
 
 .horde-band__toggle {
@@ -118,16 +119,14 @@
   min-height: 44px;
 }
 
-/* A phone on its side: the zones tab's lane runs the whole right edge
-   (playtest.css), and at large text the tab is tall enough to cover Take. */
-@media (max-height: 500px) and (orientation: landscape) {
-  .horde-band__bar {
-    padding-right: var(--pt-zones-lane, 0);
-    background: var(--horde-band-ground);
-  }
+/* The zones tab's lane runs the whole right edge on a phone, and at large text
+   the tab is tall enough to cover Take. playtest.css sets the variable only
+   where there is a tab, so this is 0 everywhere else. */
+.horde-band__bar {
+  padding-right: var(--pt-zones-lane, 0);
+}
 
-  .horde-band__bar > .horde-band__combat,
-  .horde-band__bar > .horde-band__toggle {
-    background: none;
-  }
+.horde-band__bar > .horde-band__combat,
+.horde-band__bar > .horde-band__toggle {
+  background: none;
 }

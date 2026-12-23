@@ -69,6 +69,8 @@ export function PlaytestSession({ deck, external: isExternal, back, emptyHint }:
   const hydrate = usePlaytestStore((s) => s.hydrate);
   const teardown = usePlaytestStore((s) => s.teardown);
   const storeDeckId = usePlaytestStore((s) => s.deckId);
+  const phase = usePlaytestStore((s) => s.phase);
+  const setTableGameId = usePlaytestStore((s) => s.setTableGameId);
   const { confirm, dialog: confirmDialog } = useConfirm();
   // Backfills printed power/toughness the deck's own cards are missing, so a
   // creature on the board shows a P/T box whatever era the deck was built in.
@@ -111,6 +113,7 @@ export function PlaytestSession({ deck, external: isExternal, back, emptyHint }:
     function startSession(run: () => void) {
       try {
         run();
+        setTableGameId(seatedGameId(deck.id));
       } catch {
         setInitFailed(true);
       }
@@ -168,7 +171,27 @@ export function PlaytestSession({ deck, external: isExternal, back, emptyHint }:
     startSession(() =>
       init(deck.id, deckToPlaytestInit(deck, { collectionById: ownedCopies }), external)
     );
-  }, [deck, external, storeDeckId, init, hydrate, confirm, awaitingCollection, ownedCopies]);
+  }, [
+    deck,
+    external,
+    storeDeckId,
+    init,
+    hydrate,
+    confirm,
+    awaitingCollection,
+    ownedCopies,
+    setTableGameId,
+  ]);
+
+  // A board reset from the game menu is a new deal too. Never restamped when
+  // only the table's id changes: after a rematch the board still holds the
+  // old game until it is dealt again.
+  const lastPhase = useRef(phase);
+  useEffect(() => {
+    const dealt = phase === 'opening' && lastPhase.current !== 'opening';
+    lastPhase.current = phase;
+    if (dealt && storeDeckId === deck.id) setTableGameId(seatedGameId(deck.id));
+  }, [phase, storeDeckId, deck.id, setTableGameId]);
 
   useEffect(
     () => () => {

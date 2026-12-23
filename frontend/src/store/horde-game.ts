@@ -5,6 +5,7 @@ import { warnSaveFailed } from '@/lib/util/save-warning';
 import { type PlaytestCard, type PlaytestState } from '@/lib/playtest';
 import { type Rect } from '@/playtest/lib/auto-place';
 import {
+  attackOf,
   attackSummary,
   bossTickPhrase,
   buildHordeLibrary,
@@ -301,31 +302,33 @@ function buildHordeGameState(s: HordeStore, id: string, outcome: 'won' | 'lost')
 
 /** Posts a finished Horde game into Play history the same way a real local
  *  game does: a record in `usePlayStore.history` plus a queued/flushed
- *  `pendingResults` entry. Both writes are deduped on `id`, so a repeat call
- *  (there should never be one — every caller transitions `phase` to `ended`
- *  first) can never double-post. */
+ *  `pendingResults` entry. Both are keyed on `id`, so finishing the same game
+ *  again replaces them. (The server keeps the first result it was sent.) */
 function postHordeResult(s: HordeStore, id: string, outcome: 'won' | 'lost'): void {
   const game = buildHordeGameState(s, id, outcome);
-  const play = usePlayStore.getState();
-  if (play.history.some((r) => r.id === game.id)) return;
   usePlayStore.setState((p) => ({
-    history: [gameToRecord(game, game.endedAt!), ...p.history].slice(0, 500),
-    pendingResults: p.pendingResults.some((g) => g.id === game.id)
-      ? p.pendingResults
-      : [...p.pendingResults, game],
+    history: [gameToRecord(game, game.endedAt!), ...p.history.filter((r) => r.id !== id)].slice(
+      0,
+      500
+    ),
+    pendingResults: [...p.pendingResults.filter((g) => g.id !== id), game],
   }));
   void usePlayStore.getState().flushPendingResults();
 }
 
-function recordFinished(s: HordeStore, outcome: 'won' | 'lost'): HordeFinishedRecord | null {
-  if (!s.config || !s.board) return null;
+/** Records the finished game and returns the `finished` list to store. */
+function recordFinished(s: HordeStore, outcome: 'won' | 'lost'): Partial<HordeStore> {
+  if (!s.config || !s.board) return {};
   const bossesBeaten = s.board.zones.graveyard.filter((c) => c.id.startsWith('horde-boss-')).length;
   // Named for the game, not for this finishing of it: a game rewound (a reload
-  // after a failed save, Undo) and finished again is still one result.
-  const id = `horde_${s.startedAt ?? 0}_${s.seed}`;
-  if (s.finished.some((f) => f.id === id)) return null;
+  // after a failed save, Undo) and finished again replaces its result. A game
+  // recorded before ids came from the game is found by when it started.
+  const earlier = usePlayStore
+    .getState()
+    .history.find((r) => r.hordeId === s.config!.hordeId && r.startedAt === s.startedAt);
+  const id = (s.startedAt != null && earlier?.id) || `horde_${s.startedAt ?? 0}_${s.seed}`;
   postHordeResult(s, id, outcome);
-  return {
+  const record: HordeFinishedRecord = {
     id,
     hordeId: s.config.hordeId,
     hordeName: s.config.hordeName,
@@ -339,6 +342,7 @@ function recordFinished(s: HordeStore, outcome: 'won' | 'lost'): HordeFinishedRe
     bossesBeaten,
     finishedAt: Date.now(),
   };
+  return { finished: [record, ...s.finished.filter((f) => f.id !== id)].slice(0, 20) };
 }
 
 export const useHordeGameStore = create<HordeStore>()(
@@ -435,8 +439,7 @@ export const useHordeGameStore = create<HordeStore>()(
             const outcome = hordeOutcome(s.board, s.survivorsLife);
             set({ past, hordeTurn: nextHordeTurn, ...passedTurn(s, outcome) });
             if (outcome) {
-              const record = recordFinished(get(), outcome);
-              if (record) set({ finished: [record, ...get().finished].slice(0, 20) });
+              set(recordFinished(get(), outcome));
             }
             return;
           }
@@ -511,8 +514,7 @@ export const useHordeGameStore = create<HordeStore>()(
         });
         announceBosses(dealt.bossesEntered);
         if (outcome) {
-          const record = recordFinished(get(), outcome);
-          if (record) set({ finished: [record, ...get().finished].slice(0, 20) });
+          set(recordFinished(get(), outcome));
         }
       },
 
@@ -535,8 +537,7 @@ export const useHordeGameStore = create<HordeStore>()(
           nothingAttacked: false,
         });
         if (outcome) {
-          const record = recordFinished(get(), outcome);
-          if (record) set({ finished: [record, ...get().finished].slice(0, 20) });
+          set(recordFinished(get(), outcome));
         }
       },
 
@@ -578,8 +579,7 @@ export const useHordeGameStore = create<HordeStore>()(
           phase: outcome ? 'ended' : s.phase,
         });
         if (outcome) {
-          const record = recordFinished(get(), outcome);
-          if (record) set({ finished: [record, ...get().finished].slice(0, 20) });
+          set(recordFinished(get(), outcome));
         }
       },
 
@@ -598,16 +598,17 @@ export const useHordeGameStore = create<HordeStore>()(
           toIndex: to === 'library' ? 0 : undefined,
         });
         const outcome = hordeOutcome(board, s.survivorsLife);
+        const attackingIds = s.attackingIds.filter((id) => id !== cardId);
         set({
           past,
           board,
-          attackingIds: s.attackingIds.filter((id) => id !== cardId),
+          attackingIds,
+          pendingAttack: s.phase === 'combat' ? attackOf(board, attackingIds) : s.pendingAttack,
           outcome,
           phase: outcome ? 'ended' : s.phase,
         });
         if (outcome) {
-          const record = recordFinished(get(), outcome);
-          if (record) set({ finished: [record, ...get().finished].slice(0, 20) });
+          set(recordFinished(get(), outcome));
         }
       },
 
@@ -622,8 +623,7 @@ export const useHordeGameStore = create<HordeStore>()(
         const s = get();
         if (!s.board || !s.config) return;
         set({ outcome: 'lost', phase: 'ended' });
-        const record = recordFinished(get(), 'lost');
-        if (record) set({ finished: [record, ...get().finished].slice(0, 20) });
+        set(recordFinished(get(), 'lost'));
       },
 
       leaveGame() {
@@ -640,13 +640,7 @@ export const useHordeGameStore = create<HordeStore>()(
     }),
     {
       name: 'spellcontrol-horde-game',
-      version: 2,
-      // Version 1 saved the horde board with the reducer's undo stack inside
-      // it. Migrating writes the smaller save straight back.
-      migrate: (persisted) => {
-        const saved = persisted as HordeData;
-        return saved.board ? { ...saved, board: withoutHistory(saved.board) } : saved;
-      },
+      version: 1,
       storage: createJSONStorage(() => safeStorage(warnSaveFailed)),
       onRehydrateStorage: () => (state) => {
         if (!state) return;
@@ -658,6 +652,13 @@ export const useHordeGameStore = create<HordeStore>()(
         // A game saved before undo stopped being persisted still carries its
         // stack; drop it so a resumed game behaves like any other reload.
         state.past = [];
+        // Saves used to carry the board's own undo stack. Dropped here rather
+        // than by a version bump, which would make an older tab discard the
+        // whole save. The write-back waits for `create` to have returned.
+        if (state.board?.past?.length) {
+          state.board = withoutHistory(state.board);
+          queueMicrotask(() => useHordeGameStore.setState({}));
+        }
       },
       // `pendingStart` (retry-only) is kept across a reload so a mid-game
       // refresh resumes exactly where it was. `past` (undo) is NOT: each entry

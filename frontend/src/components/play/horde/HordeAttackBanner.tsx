@@ -21,7 +21,9 @@ interface Props {
  * total is named as the base one (E1204, #2178).
  */
 export function HordeAttackBanner({ attackers, power, groups, onTake, compact }: Props) {
-  const [value, setValue] = useState(power);
+  // Follows the attackers (one destroyed mid-combat) until a number is typed.
+  const [typed, setTyped] = useState<number | null>(null);
+  const value = typed ?? power;
   const variable = variablePowerCount(groups);
 
   return (
@@ -52,7 +54,7 @@ export function HordeAttackBanner({ attackers, power, groups, onTake, compact }:
           onChange={(e) => {
             const raw = e.target.value;
             if (raw !== '' && !/^\d+$/.test(raw)) return;
-            setValue(raw === '' ? 0 : Math.max(0, Math.min(VARIABLE_POWER_CEILING, Number(raw))));
+            setTyped(raw === '' ? 0 : Math.max(0, Math.min(VARIABLE_POWER_CEILING, Number(raw))));
           }}
         />
       </div>

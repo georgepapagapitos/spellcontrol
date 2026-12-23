@@ -56,7 +56,9 @@ function CombatBar({
   groups: readonly AttackerGroup[];
   onTake(amount: number): void;
 }) {
-  const [draft, setDraft] = useState(() => String(power));
+  // Follows the attackers (one destroyed mid-combat) until a number is typed.
+  const [typed, setTyped] = useState<string | null>(null);
+  const draft = typed ?? String(power);
   const variable = variablePowerCount(groups);
   const value = clampDamage(draft);
   return (
@@ -73,7 +75,7 @@ function CombatBar({
           max={VARIABLE_POWER_CEILING}
           value={draft}
           onFocus={(e) => e.target.select()}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => setTyped(e.target.value)}
         />
       </label>
       <Button variant="primary" onClick={() => onTake(value)}>

@@ -3,19 +3,20 @@
  * E1204: after a rematch the board still offered "Resume game?" for the game
  * before it, and resuming put last game's board on the table as this one's.
  */
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createGameState, makePlayer } from '@spellcontrol/game-core';
 import { createPlaytestState } from '@/lib/playtest';
 import {
   fingerprintDeck,
+  loadPlaytestSnapshot,
   savePlaytestSnapshot,
   type PlaytestSnapshot,
 } from '@/lib/playtest/session-snapshot';
 import { useAuth } from '@/store/auth';
 import { usePlayStore } from '@/store/play';
-import type { Deck } from '@/store/decks';
+import { useDecksStore, type Deck } from '@/store/decks';
 import { usePlaytestStore } from '../store';
 import { PlaytestSession } from './PlaytestSession';
 
@@ -71,7 +72,7 @@ function saveFrom(tableGameId: string) {
 }
 
 function open() {
-  render(
+  return render(
     <MemoryRouter>
       <PlaytestSession deck={deck} external back={{ label: 'Game', to: '/' }} emptyHint="" />
     </MemoryRouter>
@@ -80,6 +81,8 @@ function open() {
 
 beforeEach(() => {
   localStorage.clear();
+  // The board saves only a deck it can find.
+  useDecksStore.setState({ decks: [deck], hydrated: true });
   usePlaytestStore.getState().teardown();
 });
 
@@ -89,6 +92,41 @@ describe('PlaytestSession — a saved game at a table', () => {
     saveFrom('game-1');
     open();
     expect(await screen.findByText('Resume game?')).toBeTruthy();
+  });
+
+  // The host presses Rematch on the end sheet with both boards still up: the
+  // table's id changes under a board that still holds the finished game.
+  it('keeps a board’s own game id when the table starts another under it, twice', async () => {
+    for (const [dealt, next] of [
+      ['game-1', 'game-2'],
+      ['game-2', 'game-3'],
+    ]) {
+      seatedAt(dealt);
+      const view = open();
+      await waitFor(() => expect(screen.getByTestId('board')).toBeTruthy());
+      act(() => usePlaytestStore.getState().keepOpeningHand());
+      act(() => seatedAt(next));
+      expect(usePlaytestStore.getState().tableGameId).toBe(dealt);
+      view.unmount();
+      expect(loadPlaytestSnapshot(deck.id, fingerprintDeck(deck))?.tableGameId).toBe(dealt);
+
+      const again = open();
+      await waitFor(() => expect(usePlaytestStore.getState().tableGameId).toBe(next));
+      expect(screen.queryByText('Resume game?')).toBeNull();
+      expect(usePlaytestStore.getState().phase).toBe('opening');
+      again.unmount();
+      localStorage.clear();
+    }
+  });
+
+  it('restamps a board reset from the game menu', async () => {
+    seatedAt('game-1');
+    open();
+    await waitFor(() => expect(screen.getByTestId('board')).toBeTruthy());
+    act(() => usePlaytestStore.getState().keepOpeningHand());
+    act(() => seatedAt('game-2'));
+    act(() => usePlaytestStore.getState().dispatch({ type: 'RESET' }));
+    expect(usePlaytestStore.getState().tableGameId).toBe('game-2');
   });
 
   it('deals fresh, without asking, after a rematch', async () => {

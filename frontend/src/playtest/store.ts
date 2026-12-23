@@ -61,6 +61,7 @@ import {
   type SoloHordeState,
 } from './lib/horde-solo';
 import {
+  attackOf,
   attackSummary,
   bossTickPhrase,
   buildHordeLibrary,
@@ -210,7 +211,7 @@ interface PlaytestStore {
    *  table's fact, re-read from the table every time. */
   /** The online game this board sits at; null away from a table. */
   tableGameId: string | null;
-  setTableGameId(id: string): void;
+  setTableGameId(id: string | null): void;
   tableMulliganType: MulliganType | null;
   /** On-the-draw choice (Wave 3): `createPlaytestState` deals a fresh seven
    *  with `turn: 1` and no draw — that IS "on the play", the correct default
@@ -848,7 +849,7 @@ export const usePlaytestStore = create<PlaytestStore>((set, get) => ({
     const outcome = hordeOutcome(board, state.life);
     const attackingIds = horde.attackingIds.filter((id) => id !== cardId);
     const pendingAttack =
-      horde.phase === 'combat' ? attackSummary(board.battlefield) : horde.pendingAttack;
+      horde.phase === 'combat' ? attackOf(board, attackingIds) : horde.pendingAttack;
     const nextHorde: SoloHordeState = {
       ...horde,
       board,
@@ -1475,8 +1476,7 @@ export function flushPendingPlaytestSnapshot(): void {
 
 if (typeof window !== 'undefined') {
   usePlaytestStore.subscribe((curr, prev) => {
-    // Keeping the hand (phase) and dismissing a horde damage result (horde)
-    // leave `state` alone, and both must survive a reload.
+    // Keeping a hand and dismissing a horde result leave `state` alone; save both.
     if (
       curr.state === prev.state &&
       curr.phase === prev.phase &&
