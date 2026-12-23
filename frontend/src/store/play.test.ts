@@ -1033,7 +1033,8 @@ describe('usePlayStore — online flow', () => {
       poisonEnabled: false,
     });
     const hit = { type: 'life', seat: 0, delta: -1, actorSeat: 0 } as const;
-    mockPatch.mockRejectedValueOnce(Object.assign(new Error('no'), { status: 409 }));
+    const refused = Object.assign(new Error('no'), { status: 409 });
+    mockPatch.mockRejectedValueOnce(refused).mockRejectedValueOnce(refused);
     mockGet.mockResolvedValue(game);
     await expect(usePlayStore.getState().dispatchOnline(hit)).resolves.toBe(false);
 
@@ -1605,6 +1606,13 @@ describe('usePlayStore — SSE primary transport / poll fallback', () => {
     });
     return FakeEventSource.instances[0];
   }
+
+  it('hosting another table moves the stream to it', async () => {
+    const first = await hostAndGetStream();
+    await hostAndGetStream();
+    expect(first.closed).toBe(true);
+    expect(FakeEventSource.instances).toHaveLength(2);
+  });
 
   it('startPolling opens an SSE stream for the joined game', async () => {
     await hostAndGetStream();

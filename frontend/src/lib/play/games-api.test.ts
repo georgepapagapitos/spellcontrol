@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   cancelGameRequest,
   createGame,
+  GAME_REQUEST_TIMEOUT_MS,
   getGame,
   joinGame,
   leaveGame,
@@ -15,6 +16,7 @@ import {
   type GameListing,
   type GameRequest,
 } from './games-api';
+import { pending } from '@/test/pending';
 import type { GameState } from '@spellcontrol/game-core';
 import type { PublicBoard } from '@/lib/playtest/projection';
 
@@ -153,6 +155,20 @@ describe('games-api', () => {
   it('patchGame throws on non-409 errors', async () => {
     fetchSpy.mockResolvedValueOnce(json({ error: 'nope' }, 403));
     await expect(patchGame('ABCD', 0, [{ type: 'start' }])).rejects.toThrow(/nope/);
+  });
+
+  it('patchGame gives up on a connection that never answers', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => pending<Response>())
+    );
+    const sent = expect(patchGame('ABCD', 4, [{ type: 'start' }])).rejects.toThrow(
+      'That took too long. Check your totals.'
+    );
+    await vi.advanceTimersByTimeAsync(GAME_REQUEST_TIMEOUT_MS);
+    await sent;
+    vi.useRealTimers();
   });
 
   it('leaveGame returns the body verbatim', async () => {

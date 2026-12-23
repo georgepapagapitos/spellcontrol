@@ -2,7 +2,14 @@
  * What becomes of the online dispatch queue: who hears their action was
  * refused, and whether taps queued behind a failed request can still go out.
  */
-import { applyAction, type GameAction, type GameState } from '@spellcontrol/game-core';
+import {
+  applyAction,
+  teamOf,
+  type GameAction,
+  type GamePlayer,
+  type GameState,
+} from '@spellcontrol/game-core';
+import { userMessage } from '@/lib/util/user-error';
 import { notLogged } from './client-ids';
 
 /**
@@ -48,7 +55,7 @@ export function commutes(a: GameAction): boolean {
   return a.type === 'horde-step' && (a.step.k === 'damage' || a.step.k === 'move');
 }
 
-/** A failed batch whose refetch failed too: nobody knows yet whether it landed. */
+/** A failed batch that may yet turn out to have landed. */
 export interface Unsure {
   batch: GameAction[];
   /** Taps queued behind it were dropped too, so those are lost for certain. */
@@ -56,6 +63,9 @@ export interface Unsure {
 }
 
 export const PART_LOST = 'Only part of that went through. Check your totals.';
+/** For a request that may or may not have reached the server. */
+export const MAYBE_LOST = 'That may not have gone through. Check your totals.';
+export const LEFT_BEHIND = 'Taps at your last table may not have gone through. Check its totals.';
 
 /** The notice to show once a later log can say whether the batch landed. */
 export function laterNotice(
@@ -73,28 +83,149 @@ const isAmount = (a: GameAction) =>
   a.type === 'cmd-dmg' ||
   ('undoOf' in a && a.undoOf !== undefined);
 
+/** A seat's totals, in a form two states can be compared by. */
+const totals = (p: GamePlayer) =>
+  JSON.stringify([
+    p.id,
+    p.life,
+    p.poison,
+    p.eliminated,
+    Object.entries(p.commanderDamage)
+      .filter(([, damage]) => damage)
+      .sort(),
+  ]);
+
 /**
- * After `batch` failed, `fresh` is what the server holds (null if unknown).
- * The queue behind it goes out only if the table is exactly the one it was
- * tapped on: the batch landed and nothing else moved, the same game is still
- * being played, and every queued action is a tap or an Undo for a seat that is
- * still there. All or nothing, since a later tap was made seeing the earlier.
+ * Whether `actions`, tapped on `was`, still mean the same on `fresh`: the same
+ * game is being played, and every seat they act on, and my own, reads as it did
+ * (in Two-Headed Giant, both seats of its team). What other seats did is theirs.
  */
-export function afterFailure(
-  batch: GameAction[],
-  queued: GameAction[],
-  base: GameState,
-  fresh: GameState | null
-): { keep: GameAction[]; lost: GameAction[] } {
+function sameForMe(
+  was: GameState,
+  fresh: GameState,
+  actions: GameAction[],
+  me: string | null
+): boolean {
+  if (
+    fresh.status !== 'active' ||
+    fresh.id !== was.id ||
+    fresh.startedAt !== was.startedAt ||
+    fresh.poisonEnabled !== was.poisonEnabled ||
+    fresh.commanderDamageEnabled !== was.commanderDamageEnabled
+  )
+    return false;
+  const at = (game: GameState, seat: number) => game.players.find((p) => p.seat === seat);
+  const acted = actions.flatMap((a) => ('seat' in a && a.seat !== null ? [a.seat] : []));
+  const mine = was.players.filter((p) => me && p.userId === me).map((p) => p.seat);
+  const team = (seat: number) => (was.format === '2hg' ? teamOf(seat) : seat);
+  const watched = new Set([...acted, ...mine].map(team));
+  const unmoved = [...was.players, ...fresh.players]
+    .filter((p) => watched.has(team(p.seat)))
+    .every((p) => {
+      const before = at(was, p.seat);
+      const after = at(fresh, p.seat);
+      return !!before && !!after && totals(before) === totals(after);
+    });
+  // Damage stays on the commander that dealt it, so that seat must not be someone new.
+  return (
+    unmoved &&
+    actions.every(
+      (a) => a.type !== 'cmd-dmg' || at(was, a.fromSeat)?.id === at(fresh, a.fromSeat)?.id
+    )
+  );
+}
+
+/** Actions that have had their one resend after a conflict. */
+const resent = new WeakSet<GameAction>();
+
+interface Failed {
+  batch: GameAction[];
+  queued: GameAction[];
+  /** What the server held when the batch was tapped; null if that isn't known. */
+  base: GameState | null;
+  /** What it holds now; null if the refetch failed too. */
+  fresh: GameState | null;
+  /** The request was refused for being behind, so it did not land. */
+  conflict: boolean;
+  me: string | null;
+}
+
+/**
+ * What to send after `batch` failed. The queue behind it goes out if the batch
+ * landed (only its reply was lost) and, as far as this player is concerned, the
+ * table is the one it was tapped on. A batch refused as behind goes out again
+ * with the queue, once, on the same terms. Every id is applied once, so neither
+ * can count twice. All or nothing, since a later tap was made seeing the
+ * earlier, and anything that sets a total or calls a player out is never resent.
+ */
+export function afterFailure({ batch, queued, base, fresh, conflict, me }: Failed): {
+  keep: GameAction[];
+  lost: GameAction[];
+} {
   const missing = notLogged(batch, fresh);
-  const send =
-    !missing.length &&
-    fresh?.status === 'active' &&
-    fresh.startedAt === base.startedAt &&
-    // One version per change: any other is someone else's.
-    fresh.version === batch.reduce(applyAction, base).version &&
-    queued.every(
-      (a) => isAmount(a) && (!('seat' in a) || fresh.players.some((p) => p.seat === a.seat))
-    );
-  return send ? { keep: queued, lost: [] } : { keep: [], lost: [...missing, ...queued] };
+  const dropped = { keep: [], lost: [...missing, ...queued] };
+  const landed = !missing.length;
+  const again = conflict && missing.length === batch.length && !batch.some((a) => resent.has(a));
+  if (!base || !fresh || !(landed || again)) return dropped;
+  // The log is bounded. Unless it still reaches back to the tap, a batch that
+  // landed could have been trimmed off it and read as never sent.
+  const last = base.events[base.events.length - 1];
+  if (last && !fresh.events.some((e) => e.id === last.id)) return dropped;
+  const keep = landed ? queued : [...batch, ...queued];
+  const was = landed ? batch.reduce(applyAction, base) : base;
+  if (!keep.every(isAmount) || !sameForMe(was, fresh, keep, me)) return dropped;
+  if (!landed) for (const a of batch) resent.add(a);
+  return { keep, lost: [] };
+}
+
+/**
+ * Everything a failed request settles: what goes out next, what is lost, the
+ * words for it, and whether a later log could still show that it landed.
+ */
+export function settleFailure(
+  error: Error & { status?: number },
+  failed: Omit<Failed, 'conflict'>
+): {
+  keep: GameAction[];
+  lost: GameAction[];
+  /** The notice to keep up; null if only the caller's own resends are at stake. */
+  message: string | null;
+  /** What to say now; null when nothing was lost. */
+  shown: string | null;
+  unsure: Unsure | null;
+} {
+  const { batch, fresh } = failed;
+  const conflict = error.status === 409;
+  const { keep, lost } = afterFailure({ ...failed, conflict });
+  const landed = !!fresh && !notLogged(batch, fresh).length;
+  // No answer, or one from a server or proxy that may have acted first.
+  const unknown = error.status === undefined || error.status >= 500;
+  const refused = userMessage(
+    error,
+    error.status === 403
+      ? "That move isn't allowed right now."
+      : "That didn't go through. Try again."
+  );
+  const words = conflict
+    ? fresh
+      ? 'Someone else moved first. Refreshed.'
+      : "That didn't go through. Try again."
+    : landed
+      ? PART_LOST
+      : !unknown
+        ? refused
+        : error.status === undefined
+          ? userMessage(error, MAYBE_LOST)
+          : MAYBE_LOST;
+  // An unknown request may still be on its way.
+  const open = !fresh || (unknown && !landed);
+  // Only the batch's own horde damage and moves are sent again by the caller.
+  const says = lost.some((a) => !conflict || !commutes(a) || !batch.includes(a));
+  return {
+    keep,
+    lost,
+    message: says ? words : null,
+    shown: lost.length ? words : null,
+    unsure: open && lost.length ? { batch, alsoLost: lost.length > batch.length } : null,
+  };
 }

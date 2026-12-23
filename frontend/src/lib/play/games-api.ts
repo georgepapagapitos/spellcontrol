@@ -1,4 +1,4 @@
-import { authedFetch, handleResponse } from '@/lib/api/fetch-utils';
+import { authedFetch, fetchWithAbortTimeout, handleResponse } from '@/lib/api/fetch-utils';
 import type { GameAction, GameState } from '@spellcontrol/game-core';
 import type { PublicBoard } from '@/lib/playtest/projection';
 
@@ -57,6 +57,24 @@ export async function createGame(input: CreateGameInput): Promise<GameState> {
 }
 
 /**
+ * How long a request about the game in play may take before it is given up: a
+ * dead connection would otherwise hang it, and every tap queued behind it, for
+ * minutes. Giving up says nothing about whether the server got it.
+ */
+export const GAME_REQUEST_TIMEOUT_MS = 12_000;
+
+/** `authedFetch` + `handleResponse`, under that limit. */
+function bounded<T>(url: string, init: RequestInit = {}): Promise<T> {
+  return fetchWithAbortTimeout(
+    url,
+    { credentials: 'same-origin', ...init },
+    GAME_REQUEST_TIMEOUT_MS,
+    'That took too long. Check your totals.',
+    (res) => handleResponse<T>(res)
+  );
+}
+
+/**
  * Fetch a game's current state. When `knownVersion` is supplied the server may
  * answer `{ unchanged: true }` (the version still matches), in which case this
  * resolves to `null` so the caller can skip the update entirely — no full
@@ -66,8 +84,7 @@ export async function createGame(input: CreateGameInput): Promise<GameState> {
 export async function getGame(code: string, knownVersion?: number): Promise<GameState | null> {
   const path = `/api/games/${encodeURIComponent(code)}`;
   const url = knownVersion != null ? `${path}?knownVersion=${knownVersion}` : path;
-  const res = await authedFetch(url);
-  const data = await handleResponse<{ game?: GameState; unchanged?: boolean }>(res);
+  const data = await bounded<{ game?: GameState; unchanged?: boolean }>(url);
   return data.unchanged ? null : (data.game ?? null);
 }
 
@@ -316,12 +333,11 @@ export async function patchGame(
   baseVersion: number,
   actions: GameAction[]
 ): Promise<{ game: GameState }> {
-  const res = await authedFetch(`/api/games/${encodeURIComponent(code)}`, {
+  const data = await bounded<{ game: GameState }>(`/api/games/${encodeURIComponent(code)}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ baseVersion, actions }),
   });
-  const data = await handleResponse<{ game: GameState }>(res);
   return { game: data.game };
 }
 
@@ -364,10 +380,7 @@ export async function listGames(): Promise<GameListing[]> {
 }
 
 export async function leaveGame(code: string): Promise<{ deleted?: boolean; game?: GameState }> {
-  const res = await authedFetch(`/api/games/${encodeURIComponent(code)}/leave`, {
-    method: 'POST',
-  });
-  return handleResponse<{ deleted?: boolean; game?: GameState }>(res);
+  return bounded(`/api/games/${encodeURIComponent(code)}/leave`, { method: 'POST' });
 }
 
 /** Whether the caller may take over as host now (the server's 2-minute presence rule, E451). */

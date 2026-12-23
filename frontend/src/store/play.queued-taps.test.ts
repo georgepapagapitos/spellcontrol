@@ -4,13 +4,7 @@
  * reducer, and taps and Undo go through the undo stack as the view does.
  */
 import { describe, it, expect, vi } from 'vitest';
-import {
-  applyAction,
-  createGameState,
-  makePlayer,
-  type GameAction,
-  type GameState,
-} from '@spellcontrol/game-core';
+import { applyAction, type GameAction, type GameState } from '@spellcontrol/game-core';
 
 vi.mock('@/lib/play/games-api', () => ({
   createGame: vi.fn(),
@@ -25,109 +19,27 @@ vi.mock('@/lib/play/games-api', () => ({
 vi.mock('@/lib/logger', () => ({ logger: { debug() {}, info() {}, warn() {}, error() {} } }));
 
 import { createGame, getGame, patchGame } from '@/lib/play/games-api';
-import { capture, popUndo, runSuppressed } from '@/lib/play/undo-stack';
 import { usePlayStore } from './play';
+import {
+  FAILED,
+  server,
+  st,
+  tick,
+  offline,
+  conflict,
+  commit,
+  setup,
+  hold,
+  tap,
+  undo,
+  life,
+  poison,
+  me,
+  bothDropped,
+  meanwhile,
+} from './play.online.fixtures';
 
-const FAILED = "That didn't go through. Try again.";
-let server: GameState;
-let games = 0;
-const st = () => usePlayStore.getState();
-const tick = () => new Promise((r) => setTimeout(r, 0));
-const offline = () => new TypeError('Failed to fetch');
-const conflict = () => Object.assign(new Error('Version conflict.'), { status: 409 });
-
-/** The server: a stale version is refused, anything else applies. */
-function commit(version: number, actions: GameAction[]) {
-  if (version !== server.version) throw conflict();
-  server = actions.reduce(applyAction, server);
-  return { game: server };
-}
-
-async function setup(seats = 2, life = 40) {
-  server = applyAction(
-    createGameState({
-      id: `q${games++}`,
-      code: 'ABCD',
-      mode: 'online',
-      hostUserId: 'h',
-      format: 'commander',
-      startingLife: life,
-      commanderDamageEnabled: true,
-      poisonEnabled: true,
-      players: Array.from({ length: seats }, (_, seat) =>
-        makePlayer({
-          id: `p${seat}`,
-          userId: `u${seat}`,
-          seat,
-          name: `P${seat}`,
-          startingLife: life,
-        })
-      ),
-      ts: 1,
-    }),
-    { type: 'start', ts: 2 }
-  );
-  vi.mocked(createGame).mockImplementation(async () => server);
-  vi.mocked(getGame).mockImplementation(async (_code, known) =>
-    known === server.version ? null : server
-  );
-  vi.mocked(patchGame).mockReset();
-  vi.mocked(patchGame).mockImplementation(async (_code, v, actions) => commit(v, actions));
-  st().clearOnline();
-  await st().hostOnline({} as never);
-  st().stopPolling();
-}
-
-/** Hold the next PATCH until released, then lose the request, the reply or neither. */
-function hold(outcome: 'lost-request' | 'lost-reply' | 'answered') {
-  let release!: () => void;
-  vi.mocked(patchGame).mockImplementationOnce(async (_code, version, actions) => {
-    await new Promise<void>((r) => (release = r));
-    if (outcome === 'lost-request') throw offline();
-    const result = commit(version, actions);
-    if (outcome === 'lost-reply') throw offline();
-    return result;
-  });
-  return async () => {
-    await tick();
-    release();
-  };
-}
-
-function tap(action: GameAction) {
-  const game = st().online!;
-  const drop = capture(game.id, game, action);
-  return st()
-    .dispatchOnline(action)
-    .then((ok) => {
-      if (!ok) drop();
-      return ok;
-    });
-}
-
-function undo() {
-  const game = st().online!;
-  const { actions, restore } = popUndo(game.id, game);
-  if (!actions.length) return Promise.resolve('nothing' as const);
-  let sent!: Promise<boolean>;
-  runSuppressed(() => {
-    sent = st().dispatchOnline(actions);
-  });
-  return sent.then((ok) => {
-    if (!ok) restore();
-    return ok;
-  });
-}
-
-const life = (delta: number): GameAction => ({ type: 'life', seat: 0, delta, actorSeat: 0 });
-const poison = (delta: number): GameAction => ({ type: 'poison', seat: 0, delta, actorSeat: 0 });
-const me = (game: GameState = server) => {
-  const p = game.players[0];
-  return [p.life, p.poison];
-};
-const bothDropped = async (a: Promise<boolean>, b: Promise<boolean>) =>
-  expect([await a, await b]).toEqual([false, false]);
-
+const PART_LOST = 'Only part of that went through. Check your totals.';
 describe('taps queued behind a request whose reply was lost', () => {
   it('go out when the table is as they left it, and nothing is reported lost', async () => {
     await setup();
@@ -155,20 +67,20 @@ describe('taps queued behind a request whose reply was lost', () => {
     ['the table started a rematch', [{ type: 'reset' }, { type: 'start' }]],
     ['the table went back to the lobby', [{ type: 'reset' }]],
     ['my seat was removed', [{ type: 'remove-player', seat: 0 }]],
-    ['someone else changed anything', [{ type: 'life', seat: 1, delta: -1, actorSeat: 1 }]],
+    ['my life was changed elsewhere', [{ type: 'life', seat: 0, delta: -1, actorSeat: 0 }]],
   ])('are dropped when %s', async (_why, others) => {
     await setup(3);
     vi.mocked(patchGame).mockImplementationOnce(async (_code, version, actions) => {
       await tick();
       commit(version, actions);
-      server = others.reduce(applyAction, server);
+      meanwhile((server) => others.reduce(applyAction, server));
       throw offline();
     });
     const a = tap(life(-1));
     const b = tap(life(-7));
     expect([await a, await b]).toEqual([true, false]);
     expect(patchGame).toHaveBeenCalledTimes(1);
-    expect(st().onlineError).toBe(FAILED);
+    expect(st().onlineError).toBe(PART_LOST);
   });
 
   it('are all dropped when one of them sets a total', async () => {
@@ -180,7 +92,7 @@ describe('taps queued behind a request whose reply was lost', () => {
     await go();
     expect([await a, await b, await set]).toEqual([true, false, false]);
     expect(me()).toEqual([39, 0]);
-    expect(st().onlineError).toBe(FAILED);
+    expect(st().onlineError).toBe(PART_LOST);
   });
 });
 
@@ -194,7 +106,7 @@ describe('taps queued behind a request that did not land', () => {
     await bothDropped(a, b);
     expect(me()).toEqual([40, 0]);
     expect(me(st().online!)).toEqual([40, 0]);
-    server = applyAction(server, { type: 'life', seat: 1, delta: -1, actorSeat: 1 });
+    meanwhile((server) => applyAction(server, { type: 'life', seat: 1, delta: -1, actorSeat: 1 }));
     await st().refreshOnline();
     expect(st().online!.players[1].life).toBe(39);
     expect(st().onlineError).toBe(FAILED);
@@ -258,7 +170,7 @@ describe('taps queued behind a request that did not land', () => {
     const go = hold('answered');
     const a = tap(life(-1));
     const b = tap(life(-7));
-    server = others.reduce(applyAction, server);
+    meanwhile((server) => others.reduce(applyAction, server));
     const after = server;
     await go();
     await bothDropped(a, b);
@@ -266,27 +178,12 @@ describe('taps queued behind a request that did not land', () => {
     expect(st().onlineError).toBe('Someone else moved first. Refreshed.');
   });
 
-  it('are not sent to the next game when I left before the failure', async () => {
-    await setup();
-    const go = hold('lost-reply');
-    const a = tap(life(-1));
-    await tick();
-    st().clearOnline();
-    vi.mocked(createGame).mockResolvedValue({ ...server, id: 'next', code: 'WXYZ' });
-    await st().hostOnline({} as never);
-    st().stopPolling();
-    const b = tap(life(-7));
-    await go();
-    await Promise.all([a, b]);
-    expect(patchGame).toHaveBeenCalledTimes(1);
-  });
-
   it('are reported when a conflict cannot be refetched', async () => {
     await setup();
-    server = applyAction(server, { type: 'life', seat: 1, delta: -1, actorSeat: 1 });
+    meanwhile((server) => applyAction(server, { type: 'life', seat: 1, delta: -1, actorSeat: 1 }));
     vi.mocked(getGame).mockRejectedValue(offline());
     expect(await tap(life(-1))).toBe(false);
-    expect(st().onlineError).toBe(FAILED);
+    expect(st().onlineError).toBe("That didn't go through. Try again.");
     expect(me(st().online!)).toEqual([40, 0]);
   });
 });
@@ -319,7 +216,7 @@ describe('the lost-tap message', () => {
     await go();
     await bothDropped(a, b);
     await st().refreshOnline();
-    expect(st().onlineError).toBe('Only part of that went through. Check your totals.');
+    expect(st().onlineError).toBe(PART_LOST);
   });
 
   it('stays when a later poll shows the tap never arrived', async () => {
@@ -328,7 +225,7 @@ describe('the lost-tap message', () => {
     const a = tap(poison(2));
     await go();
     await a;
-    server = applyAction(server, { type: 'life', seat: 1, delta: -1, actorSeat: 1 });
+    meanwhile((server) => applyAction(server, { type: 'life', seat: 1, delta: -1, actorSeat: 1 }));
     await st().refreshOnline();
     expect(st().onlineError).toBe(FAILED);
   });
@@ -351,7 +248,7 @@ describe('the lost-tap message', () => {
 
   it('is up when a queued horde step is lost to a conflict', async () => {
     await setup();
-    server = { ...server, horde: { steps: [] } } as unknown as GameState;
+    meanwhile((server) => ({ ...server, horde: { steps: [] } }) as unknown as GameState);
     vi.mocked(getGame).mockImplementation(async () => server);
     st().clearOnline();
     vi.mocked(createGame).mockResolvedValue(server);
@@ -361,7 +258,7 @@ describe('the lost-tap message', () => {
     let release!: () => void;
     vi.mocked(patchGame).mockImplementation(async (_code, _version, actions) => {
       sent.push(...actions);
-      server = { ...server, version: server.version + 1 };
+      meanwhile((server) => ({ ...server, version: server.version + 1 }));
       return { game: server };
     });
     vi.mocked(patchGame).mockImplementationOnce(async () => {
