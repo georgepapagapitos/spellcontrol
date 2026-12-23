@@ -20,7 +20,7 @@ import {
 } from './lib/resistance';
 import { useDecksStore, type Deck } from '@/store/decks';
 import { fingerprintDeck, loadPlaytestSnapshot } from '@/lib/playtest/session-snapshot';
-import { loadSessionHistory } from '@/lib/playtest/session-history';
+import { appendSessionRecord, loadSessionHistory } from '@/lib/playtest/session-history';
 import { ZOMBIE_HORDE_FIXTURE } from '@/lib/horde/deck.fixtures';
 import { buildHordeLibrary, resolveHordeSettings, type HordeSettings } from '@/lib/horde';
 
@@ -1110,6 +1110,26 @@ describe('playtest store — solo horde (E387 PR 5)', () => {
     expect(store().state!.past).toHaveLength(4);
     expect(store().gameLog.some((e) => e.text.includes('You took 10'))).toBe(true);
     expect(store().gameLog.at(-1)?.text).toBe(`Turn ${turnBefore + 1} begins`);
+  });
+
+  // E1204: solo went to -8 where the paper and online tables stop at 0.
+  it('an attack never takes your life below 0, and records the game once', async () => {
+    localStorage.clear();
+    initPlayer();
+    await store().armHorde('zombies', 'standard', FIXED_REVEAL);
+    store().startHordeTurn();
+    store().confirmHordeReveal();
+    store().resolveHordeAttack(48);
+    expect(store().state!.life).toBe(0);
+    expect(store().horde!.gameId).toBeTruthy();
+    expect(store().horde!.outcome).toBe('lost');
+
+    // Left, reopened and left again: a finished game is one history record.
+    store().teardown();
+    const first = loadSessionHistory('deck-1');
+    expect(first).toHaveLength(1);
+    appendSessionRecord('deck-1', { ...first[0], endedAt: first[0].endedAt + 1 });
+    expect(loadSessionHistory('deck-1')).toHaveLength(1);
   });
 
   it('resolving with 0 damage is legal and still passes the turn', async () => {

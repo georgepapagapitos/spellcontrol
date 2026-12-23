@@ -1,11 +1,12 @@
-import { applyAction, type PlaytestCard, type PlaytestState } from '@/lib/playtest';
+import type { PlaytestCard, PlaytestState } from '@/lib/playtest';
 import type { Rect } from '@/playtest/lib/auto-place';
 import type { HordeTable } from '@spellcontrol/game-core';
 import type { SoloHordeConfig, SoloHordePhase, SoloHordeState } from '@/playtest/lib/horde-solo';
-import { createHordeBoard, dealDueBosses } from './board';
+import { applyHordeAction, createHordeBoard, dealDueBosses } from './board';
 import { hordeBuildFor } from './deck-rev';
 import { buildHordeLibrary, type HordeDeckDef } from './library';
 import {
+  attackOf,
   attackSummary,
   hordeOutcome,
   hordeTurnActions,
@@ -80,8 +81,8 @@ function landReveal(
 ) {
   let next = board;
   if (reveal) {
-    for (const action of reveal.toBattlefield) next = applyAction(next, action);
-    for (const action of resolveActions(reveal.toResolve)) next = applyAction(next, action);
+    for (const action of reveal.toBattlefield) next = applyHordeAction(next, action);
+    for (const action of resolveActions(reveal.toResolve)) next = applyHordeAction(next, action);
   }
   return dealDueBosses(next, librarySizeAtStart, bossTicks, crossed, rect);
 }
@@ -167,7 +168,7 @@ export function replayHorde(
       }
       case 'damage': {
         const before = board.zones.library.length;
-        board = applyAction(board, millForDamage(entry.n));
+        board = applyHordeAction(board, millForDamage(entry.n));
         const after = board.zones.library.length;
         const movedCount = before - after;
         const milled = board.zones.graveyard.slice(board.zones.graveyard.length - movedCount);
@@ -195,12 +196,14 @@ export function replayHorde(
         break;
       }
       case 'move': {
-        board = applyAction(board, {
+        board = applyHordeAction(board, {
           type: 'MOVE_TO_ZONE',
           cardId: entry.cardId,
           to: entry.to,
           toIndex: entry.to === 'library' ? 0 : undefined,
         });
+        attackingIds = attackingIds.filter((id) => id !== entry.cardId);
+        if (pendingAttack) pendingAttack = attackOf(board, attackingIds);
         break;
       }
     }

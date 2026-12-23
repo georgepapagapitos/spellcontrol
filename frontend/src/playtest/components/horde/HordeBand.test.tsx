@@ -90,7 +90,7 @@ describe('HordeBand', () => {
         pendingAttack: { attackers: 3, power: 9, groups: [] },
       }),
     });
-    expect(screen.getByText('Attacks · 9 power')).toBeTruthy();
+    expect(screen.getByText('Attacks · 9 base power')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Take 9' }));
     expect(usePlaytestStore.getState().resolveHordeAttack).toHaveBeenCalledWith(9);
   });
@@ -121,7 +121,7 @@ describe('HordeBand', () => {
         },
       }),
     });
-    expect(screen.getByText('Attacks · 0 power + 1 variable')).toBeTruthy();
+    expect(screen.getByText('Attacks · 0 base power + 1 variable')).toBeTruthy();
     const input = screen.getByDisplayValue('0');
     fireEvent.change(input, { target: { value: '7' } });
     fireEvent.click(screen.getByRole('button', { name: 'Take 7' }));

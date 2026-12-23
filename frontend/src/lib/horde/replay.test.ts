@@ -216,6 +216,20 @@ describe('replayHorde', () => {
     expect(doubled.view.board).toEqual(single.view.board);
   });
 
+  it('takes an attacker destroyed during combat off the attack total', () => {
+    const s = baseSettings({ reveal: { kind: 'fixed', count: 5 }, setupTurns: 0 });
+    const combat: HordeStep[] = [{ k: 'reveal' }, { k: 'confirm' }];
+    const before = replayHorde(def, table(combat, { phase: 'combat' }, s), 80).view;
+    const [cardId] = before.attackingIds;
+    const after = replayHorde(
+      def,
+      table([...combat, { k: 'move', cardId, to: 'graveyard' }], { phase: 'combat' }, s),
+      80
+    ).view;
+    expect(after.attackingIds).not.toContain(cardId);
+    expect(after.pendingAttack!.attackers).toBe(before.pendingAttack!.attackers - 1);
+  });
+
   it('take clears the attackers and accumulates damage taken across takes', () => {
     const s = baseSettings({ reveal: { kind: 'fixed', count: 5 }, setupTurns: 0 });
     const t = table(

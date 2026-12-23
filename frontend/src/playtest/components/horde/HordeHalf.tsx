@@ -5,6 +5,7 @@ import { ZonePile } from '@/playtest/components/ZonePile';
 import type { SoloHordeState } from '@/playtest/lib/horde-solo';
 import { cardsUntilNextBoss, hordeLevelLabel, hordeStatusText } from '@/playtest/lib/horde-view';
 import { useHordeActions } from './horde-actions';
+import { useMediaQuery } from '@/lib/util/use-media-query';
 import { HordeFelt } from './HordeFelt';
 import { HordeDamageControl } from './HordeDamageControl';
 import { HordeAttackBanner } from '@/components/play/horde/HordeAttackBanner';
@@ -52,6 +53,9 @@ export function HordeHalf({
   readOnly,
 }: Props) {
   const { retryLoad, take } = useHordeActions();
+  // An online table's rail takes 15rem of a small desktop, and the full
+  // sentence wraps the banner up over the last row of creatures.
+  const railed = useMediaQuery('(max-width: 1279px)') && statusText !== undefined;
 
   if (blocked) {
     return (
@@ -161,6 +165,7 @@ export function HordeHalf({
             power={horde.pendingAttack.power}
             groups={horde.pendingAttack.groups}
             onTake={take}
+            compact={railed}
           />
         </div>
       )}

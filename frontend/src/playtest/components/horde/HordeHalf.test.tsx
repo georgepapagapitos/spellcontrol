@@ -132,6 +132,24 @@ describe('HordeHalf', () => {
   // The combat total sits in the horde's own reserved bottom strip. It used
   // to float at the top of YOUR half (`.playtest-banners`), right over your
   // top row of artifacts and enchantments (T144).
+  // E1204: a screen reader heard the card's name and nothing else.
+  it('says a horde creature’s power, toughness and that it is attacking', () => {
+    const horde = buildTestHorde();
+    const card = { id: 'z', name: 'Zombie', power: '2', toughness: '2' };
+    renderHalf({
+      horde: buildTestHorde({
+        board: {
+          ...horde.board,
+          battlefield: [
+            { card, x: 0.5, y: 0.5, tapped: false, counters: {}, stickers: [], faceDown: false },
+          ],
+        },
+        attackingIds: ['z'],
+      }),
+    });
+    expect(screen.getByRole('button', { name: 'Zombie, 2/2, attacking' })).toBeTruthy();
+  });
+
   it("puts the combat total in the horde's reserved bottom strip and takes the typed damage", () => {
     renderHalf({
       horde: buildTestHorde({
@@ -140,7 +158,7 @@ describe('HordeHalf', () => {
       }),
     });
     const strip = document.querySelector('.horde-half > .horde-half-combat');
-    expect(strip?.textContent).toContain('3 creatures, 9 power');
+    expect(strip?.textContent).toContain('3 creatures, 9 base power');
     fireEvent.click(screen.getByRole('button', { name: 'Take 9' }));
     expect(usePlaytestStore.getState().resolveHordeAttack).toHaveBeenCalledWith(9);
   });

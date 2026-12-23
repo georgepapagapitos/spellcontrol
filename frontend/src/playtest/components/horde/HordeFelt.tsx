@@ -34,6 +34,7 @@ export function HordeFelt({ board, attackingIds, onCardMenu }: Props) {
         attackingIds={new Set(attackingIds)}
         dropId="horde-battlefield"
         cardsDraggable={false}
+        spokenStats
         onBackgroundClick={() => {}}
         onCardClick={(cardId) => onCardMenu(cardId)}
         onCardContextMenu={(cardId, e) => {
