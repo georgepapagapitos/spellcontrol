@@ -16,7 +16,13 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cssRules, decl } from '@/test/css-rules';
 import { ManaCost } from './ManaCost';
-import { costIsClipped, cueOffset, updateCostClip } from './mana-cost-clip';
+import {
+  costIsClipped,
+  cueOffset,
+  observeCostClip,
+  settleCostClip,
+  updateCostClip,
+} from './mana-cost-clip';
 
 type Box = { left: number; top: number; width: number; height: number };
 
@@ -251,5 +257,58 @@ describe('the cue is styled only on a clipped cell', () => {
     );
     expect(decl(floor?.body ?? '', 'min-width')).toContain('1.3em');
     expect(decl(floor?.body ?? '', 'min-width')).toContain('var(--cost-cue-w)');
+  });
+});
+
+describe('settleCostClip', () => {
+  // The observer's report comes after layout; a list that is about to be
+  // scrolled needs the cue (and the height it costs) before that.
+  it('cues the cells still waiting for the observer, at once', () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    const el = cell('{W}{U}{B}{R}{G}{C}{W}', 4);
+    const release = observeCostClip(el);
+    expect(el.classList.contains('is-clipped')).toBe(false);
+    settleCostClip();
+    expect(el.classList.contains('is-clipped')).toBe(true);
+    release?.();
+    vi.unstubAllGlobals();
+  });
+
+  // The cell can change size before the observer's first report (a font swap,
+  // the sidebar opening), and that report is the only one it gets for it.
+  it('leaves them to be measured again by the first report', async () => {
+    let report: (cells: Element[]) => void = () => {};
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: (entries: { target: Element }[]) => void) {
+          report = (cells) => callback(cells.map((target) => ({ target })));
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    vi.resetModules();
+    const fresh = await import('./mana-cost-clip');
+    const el = cell('{W}{U}{B}{R}{G}{C}{W}', 4);
+    fresh.observeCostClip(el);
+    fresh.settleCostClip();
+    expect(el.classList.contains('is-clipped')).toBe(true);
+    // The cell widens: every symbol is back on the first line.
+    stub(el, { left: 100, top: 0, width: 200, height: 13 });
+    el.querySelectorAll('.ms').forEach((symbol, i) => {
+      stub(symbol, { left: 100 + i * 15, top: 0, width: 13, height: 13 });
+    });
+    report([el]);
+    expect(el.classList.contains('is-clipped')).toBe(false);
+    vi.unstubAllGlobals();
   });
 });
