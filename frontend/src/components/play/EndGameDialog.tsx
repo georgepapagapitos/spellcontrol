@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import './EndGameDialog.css';
 import { Modal } from '@/components/overlays/Modal';
-import type { GamePlayer } from '@spellcontrol/game-core';
+import type { GamePlayer, HordeTable } from '@spellcontrol/game-core';
 import { Button } from '@/components/shared/Button';
 
 /**
@@ -18,7 +18,7 @@ export function EndGameDialog({
   onConfirm,
   onCancel,
 }: {
-  game: { players: GamePlayer[] } | null;
+  game: { players: GamePlayer[]; horde?: HordeTable } | null;
   onConfirm: (winnerSeat: number | null) => void;
   onCancel: () => void;
 }) {
@@ -27,10 +27,16 @@ export function EndGameDialog({
   const [winnerSeat, setWinnerSeat] = useState<number | null>(defaultWinner);
 
   if (!game) return null;
+  const waiting = (game.horde?.held ?? []).reduce((n, e) => n + (e.k === 'damage' ? e.n : 0), 0);
   return (
     <Modal onClose={onCancel} label="End game">
       <h2 className="choice-dialog-title">End the game?</h2>
       <p className="choice-dialog-body">Pick the winner, or end without one.</p>
+      {waiting > 0 && (
+        <p className="choice-dialog-body">
+          {waiting} damage still waiting on the reveal is dropped.
+        </p>
+      )}
       {/* Already native radios — the wrapper just needed to be a real fieldset
           instead of a div carrying role="radiogroup". */}
       <fieldset className="play-end-winners" aria-label="Winner">

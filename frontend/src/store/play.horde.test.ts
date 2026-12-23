@@ -227,11 +227,28 @@ describe('a full table dealing damage at once', () => {
     expect(st().onlineError).toBe('P1 already confirmed the reveal.');
   });
 
-  it('does not say a seat moved first when only damage is waiting', async () => {
+  it('sends a confirm again when only waiting damage refused it', async () => {
     await hordeTable();
     await st().dispatchOnline(step({ k: 'reveal' }, 0));
     other(5);
+    expect(await st().dispatchOnline(step({ k: 'confirm' }, 0))).toBe(true);
+    expect(dealt()).toEqual(['reveal', 'confirm', 5]);
+    expect(st().onlineError).toBeNull();
+  });
+
+  it('drops a confirm when the reveal it was for is gone', async () => {
+    await hordeTable();
+    await st().dispatchOnline(step({ k: 'reveal' }, 0));
+    meanwhile((now) =>
+      applyAction(applyAction(now, { type: 'horde-undo', actorSeat: 1, at: 1 }), {
+        type: 'horde-step',
+        actorSeat: 1,
+        at: 0,
+        step: { k: 'reveal' },
+        ts: 99,
+      })
+    );
     expect(await st().dispatchOnline(step({ k: 'confirm' }, 0))).toBe(false);
-    expect(st().onlineError).toBe(MOVED);
+    expect(server.horde!.phase).toBe('reveal');
   });
 });

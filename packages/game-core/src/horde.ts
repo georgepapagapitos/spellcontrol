@@ -40,11 +40,16 @@ export function isStaleHordeStep(horde: HordeTable, at: number): boolean {
   return at < len || at > len + (horde.held?.length ?? 0);
 }
 
-/** Once no reveal is waiting, the damage that waited joins the log. */
-function release(horde: HordeTable): HordeTable {
+/**
+ * Once no reveal is waiting, the damage that waited joins the log, marked when
+ * it is a confirm that let it through (an undone reveal leaves nothing to put
+ * it back behind).
+ */
+function release(horde: HordeTable, byConfirm = false): HordeTable {
   if (!horde.held || horde.phase === 'reveal') return horde;
   const { held, ...rest } = horde;
-  return { ...rest, steps: [...rest.steps, ...held] };
+  const waited = byConfirm ? held.map((e) => ({ ...e, waited: true as const })) : held;
+  return { ...rest, steps: [...rest.steps, ...waited] };
 }
 
 /** What a combat-ending `take` does to the table (life is the caller's). */
@@ -85,9 +90,10 @@ export function stepHorde(
       // of the same reveal is stale, and a replay of the log reads exactly what
       // a Skip writes. Nothing attacked, so there is no hit (no `dealt`).
       if (pass) {
-        return { horde: release(endCombat(horde, [...steps, { k: 'take', dealt: 0, seat, ts }])) };
+        const taken = endCombat(horde, [...steps, { k: 'take', dealt: 0, seat, ts }]);
+        return { horde: release(taken, true) };
       }
-      return { horde: release({ ...horde, phase: 'combat', steps }) };
+      return { horde: release({ ...horde, phase: 'combat', steps }, true) };
     case 'take':
       if (horde.phase !== 'combat') return null;
       if (!Number.isInteger(step.dealt) || step.dealt < 0 || step.dealt > 999) {
@@ -131,6 +137,14 @@ export function undoHorde(horde: HordeTable, survivors: number[]): HordeUndoResu
 
 function takeBack(horde: HordeTable, survivors: number[]): HordeUndoResult {
   const n = horde.steps.length;
+  // Damage a confirm let through goes back to waiting, with that confirm, in one.
+  let from = n;
+  while (from > 0 && horde.steps[from - 1].waited) from--;
+  if (from < n) {
+    const held = horde.steps.slice(from).map(({ waited: _, ...entry }) => entry);
+    const undone = takeBack({ ...horde, steps: horde.steps.slice(0, from) }, survivors);
+    return { ...undone, horde: { ...undone.horde, held } };
+  }
   const last = horde.steps[n - 1];
   const steps = horde.steps.slice(0, -1);
 

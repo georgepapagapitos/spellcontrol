@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode, RefObject } from 'react';
+import { useEffect, type ComponentProps, type ReactNode, type RefObject } from 'react';
 import type { PlaytestAction } from '@/lib/playtest';
 import { HordeEndSheet } from '@/components/play/horde/HordeEndSheet';
 import { HordeRevealSheet } from '@/components/play/horde/HordeRevealSheet';
@@ -66,6 +66,10 @@ export function BoardHordeSheets({
   onCloseCardMenu,
   onCloseDamage,
 }: BoardHordeSheetsProps) {
+  const over = onlineHorde?.over ?? false;
+  useEffect(() => {
+    if (over && hordeDamageOpen) onCloseDamage();
+  }, [over, hordeDamageOpen, onCloseDamage]);
   return (
     <>
       {!onlineTable && showHordeSetup && (
@@ -85,6 +89,7 @@ export function BoardHordeSheets({
               revealed={onlineHordePendingReveal?.revealed ?? []}
               toResolveIds={new Set(onlineHordePendingReveal?.toResolve.map((c) => c.id) ?? [])}
               waveEndId={onlineHordePendingReveal?.waveEndId ?? null}
+              waiting={onlineHorde.waitingLine}
               onConfirm={() =>
                 onlineHorde.actions.confirmReveal(
                   hordeFeltRef.current ? measureHordeRect(hordeFeltRef.current) : null
@@ -156,7 +161,10 @@ export function BoardHordeSheets({
               horde={{ ...onlineHordeView, lastDamageResult: onlineHorde.damageResult }}
               cardMenuId={hordeCardMenuId}
               onCloseCardMenu={onCloseCardMenu}
-              damageOpen={hordeDamageOpen}
+              // Out of the reveal's way while my damage waits on it; it
+              // comes back with the result.
+              damageOpen={hordeDamageOpen && !onlineHorde.damageWaiting}
+              damageSending={onlineHorde.damageSending}
               onCloseDamage={onCloseDamage}
               feltRef={hordeFeltRef}
             />

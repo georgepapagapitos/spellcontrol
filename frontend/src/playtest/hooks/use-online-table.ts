@@ -58,7 +58,7 @@ export interface OnlineTable {
   /** Mirrors `OnlineGameView`'s `dispatchTracked`: records what the
    *  action changes, for undo (`capture` no-ops for anything `isUndoable`
    *  doesn't cover, e.g. `phase`/`pass-turn`), then dispatches to the server. */
-  dispatch(action: GameAction): void;
+  dispatch(action: GameAction): Promise<boolean> | void;
 }
 
 /** A seated player who hasn't published a board yet this session (just
@@ -175,8 +175,10 @@ export function useOnlineTable(state: PlaytestState): OnlineTable | null {
     (action: GameAction) => {
       if (!online) return;
       const drop = capture(online.id, online, action);
-      void (async () => {
-        if ((await dispatchOnline(action)) === false) drop();
+      return (async () => {
+        const ok = await dispatchOnline(action);
+        if (ok === false) drop();
+        return ok;
       })();
     },
     [online, dispatchOnline]

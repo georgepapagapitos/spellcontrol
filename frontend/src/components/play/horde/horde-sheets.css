@@ -202,3 +202,13 @@
 .horde-reveal-list :is(a, button, input, [tabindex]):focus-visible {
   outline-offset: -2px;
 }
+
+/* Damage waiting on a reveal (E1203): the callout's look, wherever it sits.
+   Empty until there is some: the element stays, so a screen reader hears it
+   arrive. */
+.horde-waiting:empty {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}

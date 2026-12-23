@@ -218,15 +218,37 @@ interface Failed {
  * apart (`hordeAfterFailure`); everything else by `tapsAfterFailure`.
  */
 export function afterFailure(failed: Failed): { keep: GameAction[]; lost: GameAction[] } {
-  const { batch, queued } = failed;
-  const rest = (list: GameAction[]) => list.filter((a) => !commutes(a));
+  const { batch, queued, base, fresh } = failed;
+  // Judged by the horde rules: damage, moves, and a confirm that still stands.
+  const holds = (a: GameAction) => commutes(a) || (!!base && !!fresh && sameReveal(a, base, fresh));
+  const rest = (list: GameAction[]) => list.filter((a) => !holds(a));
   const taps = tapsAfterFailure({ ...failed, batch: rest(batch), queued: rest(queued) });
-  const horde = hordeAfterFailure(failed, rest(batch));
+  const horde = hordeAfterFailure(failed, rest(batch), holds);
   const all = [...batch, ...queued];
   return {
     keep: all.filter((a) => taps.keep.includes(a) || horde.keep.includes(a)),
     lost: all.filter((a) => taps.lost.includes(a) || horde.lost.includes(a)),
   };
+}
+
+/**
+ * A confirm of the very reveal it was tapped on: the log hasn't moved, so what
+ * refused it was damage waiting on that reveal (or a seat's life), and it means
+ * what it meant.
+ */
+function sameReveal(a: GameAction, base: GameState, fresh: GameState): boolean {
+  if (a.type !== 'horde-step' || a.step.k !== 'confirm') return false;
+  const before = base.horde?.steps ?? [];
+  const after = fresh.horde?.steps ?? [];
+  const was = before[before.length - 1];
+  const is = after[after.length - 1];
+  return (
+    fresh.horde?.phase === 'reveal' &&
+    after.length === before.length &&
+    was?.k === 'reveal' &&
+    is?.ts === was.ts &&
+    is.seat === was.seat
+  );
 }
 
 /**
@@ -237,10 +259,11 @@ export function afterFailure(failed: Failed): { keep: GameAction[]; lost: GameAc
  */
 function hordeAfterFailure(
   { batch, queued, base, fresh, conflict }: Failed,
-  taps: GameAction[]
+  taps: GameAction[],
+  holds: (a: GameAction) => boolean
 ): { keep: GameAction[]; lost: GameAction[] } {
-  const sent = batch.filter(commutes);
-  const waiting = queued.filter(commutes);
+  const sent = batch.filter(holds);
+  const waiting = queued.filter(holds);
   // Logged taps that rode in the same request: it landed, and these with it.
   const landed = !!taps.length && !notLogged(taps, fresh).length;
   const playing =

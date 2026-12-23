@@ -262,6 +262,102 @@ describe('useOnlineHorde', () => {
     });
   });
 
+  describe('damage waiting on a reveal', () => {
+    const online = () => usePlayStore.getState().online!;
+    const apply = (a: GameAction) => usePlayStore.setState({ online: applyAction(online(), a) });
+    const step = (step: object, seat = 1) =>
+      apply({
+        type: 'horde-step',
+        step,
+        at: online().horde!.steps.length,
+        actorSeat: seat,
+      } as never);
+
+    /** The hook on a table that answers a dispatch only when told to. */
+    async function revealing() {
+      signIn('me-id');
+      usePlayStore.setState({ online: hordeGame(def.rev) });
+      let answer!: (ok: boolean) => void;
+      const dispatch = (a: GameAction) => {
+        apply(a);
+        return new Promise<boolean>((resolve) => (answer = resolve));
+      };
+      const hook = renderHook(() => useOnlineHorde(fakeOnlineTable(0, dispatch), null));
+      await waitFor(() => expect(hook.result.current?.replay).toBeTruthy());
+      return { hook, answer: (ok = true) => act(async () => answer(ok)) };
+    }
+
+    it('shows no result until the server has the damage', async () => {
+      const { hook, answer } = await revealing();
+      act(() => hook.result.current!.actions.damage(3, null));
+      expect(hook.result.current!.damageSending).toBe(3);
+      expect(hook.result.current!.damageResult).toBeNull();
+      await answer();
+      expect(hook.result.current!.damageSending).toBeNull();
+      expect(hook.result.current!.damageResult?.amount).toBe(3);
+    });
+
+    it('says it waits, then shows my own result, not the last one released', async () => {
+      const { hook, answer } = await revealing();
+      act(() => step({ k: 'reveal' }));
+      act(() => hook.result.current!.actions.damage(3, null));
+      act(() => step({ k: 'damage', n: 5 }));
+      await answer();
+      expect(hook.result.current!.damageResult).toBeNull();
+      expect(hook.result.current!.damageWaiting).toBe(true);
+      expect(hook.result.current!.waitingLine).toBe(
+        '8 damage waits for this reveal (you 3, Maya 5)'
+      );
+      expect(hook.result.current!.lastStepLabel).toBe('the reveal, 8 waiting damage applies');
+
+      act(() => step({ k: 'confirm' }));
+      expect(hook.result.current!.damageWaiting).toBe(false);
+      expect(hook.result.current!.waitingLine).toBeNull();
+      expect(hook.result.current!.damageResult?.amount).toBe(3);
+      expect(hook.result.current!.lastStepLabel).toBe("the horde's attack, 8 damage waits again");
+
+      // Undo takes the confirm back and the damage waits again: no result.
+      act(() => hook.result.current!.undoLast());
+      expect(hook.result.current!.damageResult).toBeNull();
+      expect(hook.result.current!.damageWaiting).toBe(true);
+    });
+
+    it('shows my result when another seat’s Undo shortened the log meanwhile', async () => {
+      const { hook, answer } = await revealing();
+      act(() => step({ k: 'damage', n: 5 }));
+      act(() => hook.result.current!.actions.damage(3, null));
+      // Their Undo reached the server first, and mine was sent again after it.
+      act(() => {
+        const game = online();
+        const steps = game.horde!.steps.filter((e) => e.seat === 0);
+        usePlayStore.setState({ online: { ...game, horde: { ...game.horde!, steps } } });
+      });
+      await answer();
+      expect(hook.result.current!.damageResult?.amount).toBe(3);
+    });
+
+    it('goes back to the form when the damage is refused', async () => {
+      const { hook, answer } = await revealing();
+      act(() => hook.result.current!.actions.damage(3, null));
+      await answer(false);
+      expect(hook.result.current!.damageSending).toBeNull();
+      expect(hook.result.current!.damageResult).toBeNull();
+    });
+
+    it('still tells me when waiting damage lands after I closed the sheet', async () => {
+      const show = vi.spyOn(toast, 'show');
+      const { hook, answer } = await revealing();
+      act(() => step({ k: 'reveal' }));
+      act(() => hook.result.current!.actions.damage(3, null));
+      await answer();
+      act(() => hook.result.current!.actions.clearDamageResult());
+      act(() => step({ k: 'confirm' }));
+      expect(show).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'Your 3 damage landed after the reveal.' })
+      );
+    });
+  });
+
   it('dispatches end{coopOutcome:"won"} once, when the replay reads the horde as beaten', async () => {
     signIn('me-id');
     // An empty library with no horde creatures on the board reads as won

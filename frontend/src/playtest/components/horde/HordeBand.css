@@ -130,3 +130,9 @@
 .horde-band__bar > .horde-band__toggle {
   background: none;
 }
+
+.horde-waiting.horde-waiting--band {
+  margin: 0;
+  border-width: 1px 0 0;
+  border-radius: 0;
+}

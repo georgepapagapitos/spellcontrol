@@ -286,3 +286,56 @@ describe('horde damage during a reveal', () => {
     expect(step(held, 0, hit(5))).toBe(held);
   });
 });
+
+describe('undoing a confirm that let waiting damage through', () => {
+  const step = (s: GameState, step: object, seat = 0): GameState =>
+    applyAction(s, {
+      type: 'horde-step',
+      step,
+      at: s.horde!.steps.length,
+      actorSeat: seat,
+      ts: 5000,
+    } as never);
+  const undo = (s: GameState): GameState =>
+    applyAction(s, { type: 'horde-undo', at: s.horde!.steps.length, actorSeat: 0, ts: 6000 });
+  const hit = (n: number) => ({ k: 'damage', n });
+  const kinds = (s: GameState) => s.horde!.steps.map((e) => (e.k === 'damage' ? e.n : e.k));
+  const waiting = (s: GameState) => s.horde!.held?.map((e) => e.k === 'damage' && e.n);
+  const released = () => step(step(step(revealing(), hit(5), 1), hit(7), 2), { k: 'confirm' });
+
+  it('takes the confirm back in one and the damage waits again', () => {
+    const back = undo(released());
+    expect(kinds(back)).toEqual(['reveal']);
+    expect(back.horde!.phase).toBe('reveal');
+    expect(waiting(back)).toEqual([5, 7]);
+    expect(back.horde!.held!.some((e) => e.waited)).toBe(false);
+    // And confirming again lets the same damage through.
+    expect(kinds(step(back, { k: 'confirm' }))).toEqual(['reveal', 'confirm', 5, 7]);
+  });
+
+  it('undoes damage dealt after the confirm on its own first', () => {
+    const later = step(released(), hit(9));
+    expect(kinds(undo(later))).toEqual(['reveal', 'confirm', 5, 7]);
+    expect(waiting(undo(undo(later)))).toEqual([5, 7]);
+  });
+
+  it('takes back a passing confirm with its take', () => {
+    const passed = passConfirm(step(revealing(), hit(4), 1), 0);
+    const back = undo(passed);
+    expect(kinds(back)).toEqual(['reveal']);
+    expect(back.horde!.survivorTurn).toBe(1);
+    expect(waiting(back)).toEqual([4]);
+  });
+
+  it('leaves a log stored without the mark as it was', () => {
+    const s = released();
+    const steps = s.horde!.steps.map(({ waited: _, ...e }) => e);
+    const old = { ...s, horde: { ...s.horde!, steps } };
+    expect(kinds(undo(old))).toEqual(['reveal', 'confirm', 5]);
+  });
+
+  it('does not mark damage an undone reveal released', () => {
+    const s = undo(step(revealing(), hit(5), 1));
+    expect(s.horde!.steps.map((e) => e.waited)).toEqual([undefined]);
+  });
+});

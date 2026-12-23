@@ -64,8 +64,12 @@ export type HordeStep =
   | { k: 'damage'; n: number }
   | { k: 'move'; cardId: string; to: 'graveyard' | 'exile' | 'library' };
 
-/** A logged `HordeStep`, stamped with who dispatched it and when. */
-export type HordeLogEntry = HordeStep & { seat: number; ts: number };
+/**
+ * A logged `HordeStep`, stamped with who dispatched it and when. `waited` marks
+ * damage a confirm released from `held`: undoing puts it back to waiting with
+ * the confirm, never on its own. Logs from before it have none.
+ */
+export type HordeLogEntry = HordeStep & { seat: number; ts: number; waited?: true };
 
 export type HordePhase = 'survivors' | 'reveal' | 'combat';
 
