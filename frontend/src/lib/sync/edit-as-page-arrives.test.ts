@@ -108,7 +108,7 @@ describe('a derived write on a row a page has just written', () => {
   it('is still derived after a save that failed', async () => {
     const tab = await synced();
     await analyse(tab);
-    const failing = vi.spyOn(tab.estore, 'putMany').mockRejectedValueOnce(new Error('quota'));
+    const failing = vi.spyOn(tab.estore, 'rewriteMany').mockRejectedValueOnce(new Error('quota'));
     await expect(rename(tab)).rejects.toThrow('quota');
     failing.mockRestore();
     await recorded(tab);

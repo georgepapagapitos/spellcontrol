@@ -347,6 +347,22 @@ describe.each(KINDS)('%s', (kind) => {
     expect(nameIn(b, 'x')).toBe('A edit');
   });
 
+  it('different fields edited in both tabs, B never heard: both are kept', async () => {
+    const { a, b } = await twoTabs(kind, signedIn);
+    bus.mode = 'never';
+    const edit = (tab: Tab, patch: object) =>
+      tab.save(
+        kind,
+        tab.rows(kind).map((r) => (idOf(r) === 'x' ? { ...r, ...patch } : r))
+      );
+    await edit(a, { name: 'A edit' });
+    await edit(b, { shade: 'B edit' });
+    const stored = (server.rows.get(`${kind}:x`)!.data ?? {}) as Record<string, unknown>;
+    // A deck has no field merge: the clash is the server's conflict.
+    if (kind === 'deck') expect(b.conflicts()).toHaveLength(1);
+    else expect(stored).toMatchObject({ name: 'A edit', shade: 'B edit' });
+  });
+
   it('edit against delete: the edited row wins and comes back', async () => {
     const { a, b } = await twoTabs(kind, signedIn);
     bus.mode = 'never';
@@ -435,7 +451,7 @@ describe.each(KINDS)('%s', (kind) => {
 
   it('a save that failed to reach IndexedDB is made again', async () => {
     const { b } = await twoTabs(kind, signedIn);
-    const put = vi.spyOn(b.estore, 'putMany').mockRejectedValueOnce(new Error('quota'));
+    const put = vi.spyOn(b.estore, 'rewriteMany').mockRejectedValueOnce(new Error('quota'));
     await expect(
       b.write(
         kind,

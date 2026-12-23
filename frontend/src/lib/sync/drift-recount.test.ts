@@ -6,7 +6,7 @@
  */
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { resetFake, server, synced, type Tab } from '@/test/fake-sync-server';
+import { deck, put, resetFake, server, synced, type Tab } from '@/test/fake-sync-server';
 
 vi.mock('@/lib/account/auth-api', async () => (await import('@/test/fake-sync-server')).authApi);
 vi.mock('@/lib/cards/refresh-image-versions', () => ({
@@ -60,6 +60,28 @@ describe('the drift check against a save made while the pull was out', () => {
     const tab = await pullWith(async (t) => {
       await t.estore.deleteMany('card', ['spare']); // lost here, never tombstoned
     });
+    expect(wholeFetches()).toBe(1);
+    expect(await liveOnDevice(tab, 'card')).toBe(2);
+  });
+
+  it('leaves the pull successful when the second request fails, and checks next time', async () => {
+    await synced();
+    const { openTab } = await import('@/test/fake-sync-server');
+    const tab = await openTab();
+    await tab.sync.startSync('u1');
+    await tab.settle();
+    await tab.estore.deleteMany('card', ['spare']);
+    put('deck', 'd4', deck('d4', []));
+    server.failAt = server.served + 2;
+    await tab.sync.refreshNow();
+    await tab.settle();
+    expect(tab.sync.hasPullError()).toBe(false);
+    // The first pull's row reached the stores.
+    expect(tab.useDecksStore.getState().decks.map((d) => d.id)).toContain('d4');
+
+    server.asked.length = 0;
+    await tab.sync.refreshNow();
+    await tab.settle();
     expect(wholeFetches()).toBe(1);
     expect(await liveOnDevice(tab, 'card')).toBe(2);
   });
