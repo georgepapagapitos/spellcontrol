@@ -41,6 +41,7 @@ import { selectedCountLabel, useSelection } from '@/lib/util/use-selection';
 import { useDebouncedValue } from '@/lib/util/use-debounced-value';
 import { BinderExportDialog } from '@/components/binder/BinderExportDialog';
 import { PlanShelfModal } from '@/components/binder/PlanShelfModal';
+import { onPlanShelfRequest } from '@/lib/binder/plan-shelf-request';
 import { UncategorizedSheet } from '@/components/binder/UncategorizedSheet';
 import { ShareDialog } from '@/components/share/ShareDialog';
 import { useBinderActions } from '@/components/binder/use-binder-actions';
@@ -105,6 +106,7 @@ export function BindersIndexPage() {
     setSawPlanShelfParam(wantsPlanShelf);
     if (!wantsPlanShelf) setPlanShelfOpen(true);
   }
+  useEffect(() => onPlanShelfRequest(() => setPlanShelfOpen(true)), []);
   // Clearing the URL is a router-state write, not local component state, so
   // it stays in an effect (a back-navigation or reload then never re-opens
   // the sheet from a stale param).

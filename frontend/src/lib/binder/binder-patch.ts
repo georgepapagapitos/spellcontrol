@@ -16,9 +16,18 @@ export function changedFields(before: Partial<BinderInput>, after: BinderInput) 
   ) as Partial<BinderInput>;
 }
 
-/** What a binder holds that its editor has no field for: pins, removals, manual order. */
+/** What a binder holds that its editor has no field for: pins, removals, manual order, cover. */
 export function keptCards(binder: BinderDef) {
   const { pinnedCopyIds, pinnedKeys, excludedCopyIds, excludedKeys, manualOrder, manualKeys } =
     binder;
-  return { pinnedCopyIds, pinnedKeys, excludedCopyIds, excludedKeys, manualOrder, manualKeys };
+  const { coverScryfallId } = binder;
+  return {
+    pinnedCopyIds,
+    pinnedKeys,
+    excludedCopyIds,
+    excludedKeys,
+    manualOrder,
+    manualKeys,
+    coverScryfallId,
+  };
 }

@@ -237,7 +237,7 @@ describe('a binder deleted elsewhere while its editor is open', () => {
     rename();
     remove();
     expect(nameField().value).toBe('Renamed');
-    expect(screen.getByText(/deleted on another device/)).toBeTruthy();
+    expect(screen.getByText(/binder has been deleted/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Create binder' }));
     expect(useCollectionStore.getState().binders).toEqual([
       expect.objectContaining({ name: 'Renamed', pinnedCopyIds: ['c1', 'c2'] }),
@@ -281,5 +281,70 @@ describe('typed values that used to wait for blur', () => {
     fireEvent.change(box, { target: { value: 'Elf' } });
     clickBackdropLikeABrowser();
     expect(prompt()).toBeTruthy();
+  });
+});
+
+describe('low findings from review', () => {
+  it('keeps the cover card of a binder re-created after a delete elsewhere', () => {
+    useCollectionStore.setState({ binders: [{ ...binder, coverScryfallId: 'cover-1' }] });
+    open('b1');
+    rename();
+    act(() => useCollectionStore.setState({ binders: [] }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create binder' }));
+    expect(useCollectionStore.getState().binders[0].coverScryfallId).toBe('cover-1');
+  });
+
+  // It may have been deleted in this very browser.
+  it('does not claim the delete happened on another device', () => {
+    open('b1');
+    rename();
+    act(() => useCollectionStore.setState({ binders: [] }));
+    expect(screen.getByText(/binder was deleted|binder has been deleted/).textContent).not.toMatch(
+      /device/
+    );
+  });
+
+  it('reads 1e3 as a thousand, before and after blur', () => {
+    useCollectionStore.setState({ binders: [{ ...binder, fixedCapacity: 100 }] });
+    open('b1');
+    fireEvent.click(screen.getByRole('button', { name: /Pages/ }));
+    const field = () => screen.getByLabelText('Capacity in cards') as HTMLInputElement;
+    fireEvent.change(field(), { target: { value: '1e3' } });
+    fireEvent.blur(field());
+    expect(field().value).toBe('1000');
+  });
+
+  it('re-plans volumes once typing pauses, not on every key', () => {
+    vi.useFakeTimers();
+    const cards = Array.from({ length: 30 }, (_, i) => ({
+      copyId: `c${i}`,
+      scryfallId: `s${i}`,
+      name: `Card ${i}`,
+      setCode: 'TST',
+      setName: 'Test',
+      collectorNumber: `${i}`,
+      rarity: 'common',
+      purchasePrice: 1,
+      sourceCategory: '',
+      sourceFormat: 'plain',
+      foil: false,
+      finish: 'nonfoil',
+    }));
+    useCollectionStore.setState({
+      cards: cards as never,
+      binders: [{ ...binder, fixedCapacity: 100 }],
+    });
+    open('b1');
+    act(() => void vi.advanceTimersByTime(1000));
+    fireEvent.click(screen.getByRole('button', { name: /Pages/ }));
+    const answer = () => document.querySelector('.binder-editor-volumes-answer');
+    fireEvent.change(screen.getByLabelText('Capacity in cards'), { target: { value: '9' } });
+    act(() => void vi.advanceTimersByTime(350));
+    expect(answer()).toBeNull();
+    // The pause, then the preview's own debounce.
+    act(() => void vi.advanceTimersByTime(600));
+    act(() => void vi.advanceTimersByTime(300));
+    expect(answer()).not.toBeNull();
+    vi.useRealTimers();
   });
 });

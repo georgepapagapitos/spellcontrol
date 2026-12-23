@@ -701,8 +701,14 @@ export function BinderEditor() {
   // itself — it's a fresh closure every render (same pattern as
   // `effectiveLanding` above), so listing it would defeat
   // the memo and rebuild the draft def on every unrelated re-render.
+  // A typed size is re-planned once typing pauses: "1" on the way to "1000"
+  // on a 5,000-card binder drew 565 volume rows. The draft itself (what Save
+  // writes, what counts as unsaved) follows every key.
+  const [typedCapacity, setTypedCapacity] = useState<number | null>(null);
+  const pausedCapacity = useDebouncedValue(fixedCapacity, 600);
+  const planCapacity = typedCapacity === fixedCapacity ? pausedCapacity : fixedCapacity;
   const draftInput = useMemo(
-    () => buildDraftInput(),
+    () => ({ ...buildDraftInput(), fixedCapacity: planCapacity }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       name,
@@ -711,7 +717,7 @@ export function BinderEditor() {
       sortValueOrders,
       pocketSize,
       doubleSided,
-      fixedCapacity,
+      planCapacity,
       color,
       routingMode,
       showDeckAllocated,
@@ -1190,6 +1196,7 @@ export function BinderEditor() {
                     // A size sold as a chip, typed on the way to another,
                     // must not take the field away.
                     setHoldsOther(true);
+                    setTypedCapacity(cards);
                     setFixedCapacity(cards);
                   }}
                 />
@@ -1403,7 +1410,7 @@ export function BinderEditor() {
 
           {gone && (
             <p className="binder-seed-note" role="status">
-              This binder was deleted on another device. Saving makes a new one.
+              This binder has been deleted. Saving makes a new one.
             </p>
           )}
 

@@ -1,5 +1,6 @@
 import { useId, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { requestPlanShelf } from '@/lib/binder/plan-shelf-request';
 import {
   CHOOSER_COLOR_KEYS,
   STARTER_TEMPLATES,
@@ -169,7 +170,8 @@ export function BinderStartChooser({
   const planAShelf = async () => {
     if (confirmLeave && !(await confirmLeave())) return;
     setEditingBinder(null);
-    navigate('/collection/binders?planShelf=1');
+    if (window.location.pathname === '/collection/binders') requestPlanShelf();
+    else navigate('/collection/binders?planShelf=1');
   };
   const colorGroupName = useId();
 
