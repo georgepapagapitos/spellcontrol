@@ -63,7 +63,11 @@ describe('Undo of binder and list deletes', () => {
         );
         for (const n of undoOrder) undo[n]();
         expect(names(), `delete ${deleted} undo ${undoOrder}`).toEqual(ALL);
-        expect(store().binders.map((b) => b.position).sort()).toEqual([0, 1, 2, 3]);
+        expect(
+          store()
+            .binders.map((b) => b.position)
+            .sort()
+        ).toEqual([0, 1, 2, 3]);
       }
     }
   });

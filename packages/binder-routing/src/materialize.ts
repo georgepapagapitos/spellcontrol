@@ -492,13 +492,7 @@ function buildSections(
     // pre-merge group sizes) because the leaf re-sorts the merged cards by
     // the full chain, which can reorder across groups.
     if (labels && labels.length > 1 && primary) {
-      stampPageLabels(
-        pages,
-        sectionCards,
-        startPage,
-        slotSize,
-        labelOf
-      );
+      stampPageLabels(pages, sectionCards, startPage, slotSize, labelOf);
     }
     const matchingCards = sectionCards.filter(isMatch);
     if (matchingCards.length === 0) return null;
