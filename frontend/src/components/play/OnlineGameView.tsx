@@ -23,16 +23,14 @@ import { HOLD_JUMP } from '@/lib/play/hold-ramp';
 import { useTapAndHold } from '@/lib/play/tap-and-hold';
 import { useAuth } from '../../store/auth';
 import { usePlayStore } from '../../store/play';
-import { HordeHalf } from '../../playtest/components/horde/HordeHalf';
-import { useHordeReplay } from '../../playtest/hooks/use-horde-replay';
-import { measureHordeRect } from '../../playtest/lib/horde-view';
-import type { Rect } from '../../playtest/lib/auto-place';
 import { ConfirmDialog } from '@/components/overlays/ConfirmDialog';
 import { coopResultLabel } from '@/lib/horde/horde-records';
 import { Chip } from '../shared/Chip';
 import { DungeonControl } from './DungeonControl';
+import { LostTapNotice } from './LostTapNotice';
 import { GameRecap } from './GameRecap';
 import { PhaseChip } from './PhaseChip';
+import { SpectatorHorde } from './SpectatorHorde';
 import './OnlineGameView.css';
 
 import { userMessage } from '@/lib/util/user-error';
@@ -68,6 +66,7 @@ interface Props {
 export function OnlineGameView({ game, errorMessage, onEnd, onLeave, onRematch }: Props) {
   const user = useAuth((s) => s.user);
   const dispatchOnline = usePlayStore((s) => s.dispatchOnline);
+  const dismissOnlineError = usePlayStore((s) => s.dismissOnlineError);
   // Plain dispatch for non-undoable bookkeeping (the phase clock) — phase
   // changes are advisory table state, not a misclick to compensate, so they
   // deliberately skip the undo capture below.
@@ -84,11 +83,16 @@ export function OnlineGameView({ game, errorMessage, onEnd, onLeave, onRematch }
   // action, and the leave/end paths already clearUndo via resetOnlineState
   // (store/play.ts).
   const [undoError, setUndoError] = useState<string | null>(null);
+  // Bumped when the running burst no longer stands (undone, or a tap was lost):
+  // LifeControls drops its floating-delta chip, mirroring GameBoard.
+  const [chipsNonce, setChipsNonce] = useState(0);
   const dispatchTracked = useCallback(
     async (action: GameAction) => {
       setUndoError(null);
       const drop = capture(game.id, game, action);
-      if ((await dispatchOnline(action)) === false) drop();
+      if ((await dispatchOnline(action)) !== false) return;
+      drop();
+      setChipsNonce((n) => n + 1);
     },
     [game, dispatchOnline]
   );
@@ -96,27 +100,25 @@ export function OnlineGameView({ game, errorMessage, onEnd, onLeave, onRematch }
   // Undo = actions reversing the last change, sent as ONE dispatchOnline batch
   // (not N sequential calls) so the optimistic UI and version handling stay
   // atomic. If the server doesn't take it, the entry goes back on the stack and
-  // the error banner says so. `undoNonce` tells LifeControls to drop its
-  // floating-delta chip the instant a burst is undone, mirroring GameBoard.
-  const [undoNonce, setUndoNonce] = useState(0);
+  // the error banner says so.
   const undoLabel = game.status !== 'finished' ? peekLabel(game.id) : null;
   const onUndo = useCallback(async () => {
     const { actions, restore } = popUndo(game.id, game);
     setUndoError(null);
     if (actions.length === 0) {
-      setUndoNonce((n) => n + 1);
+      setChipsNonce((n) => n + 1);
       return;
     }
     let sent: Promise<boolean> | undefined;
     runSuppressed(() => {
       sent = dispatchOnline(actions);
     });
-    setUndoNonce((n) => n + 1);
+    setChipsNonce((n) => n + 1);
     haptics.tap();
     if ((await sent) !== false) return;
     restore();
     setUndoError("Couldn't undo. Try again.");
-    setUndoNonce((n) => n + 1);
+    setChipsNonce((n) => n + 1);
   }, [game, dispatchOnline]);
 
   // Keyboard undo (Cmd/Ctrl+Z) — mirrors GameBoard: skipped while typing in
@@ -169,11 +171,16 @@ export function OnlineGameView({ game, errorMessage, onEnd, onLeave, onRematch }
   const canEditPlayer = (p: GamePlayer) =>
     p.userId === null ? viewerSeated : p.userId === user?.id;
 
+  // Seated in a live game, it is said inside your own panel, by the life
+  // buttons: there it is by the thumb and lies over no total.
+  const error = undoError ?? errorMessage;
+  const errorInPanel = mySeat != null && game.status !== 'finished';
+
   return (
     <div className="ogv" data-status={game.status}>
-      {(undoError ?? errorMessage) && (
+      {error && !errorInPanel && (
         <div className="ogv-error" role="alert">
-          {undoError ?? errorMessage}
+          {error}
         </div>
       )}
 
@@ -315,7 +322,7 @@ export function OnlineGameView({ game, errorMessage, onEnd, onLeave, onRematch }
                 dispatch={dispatchTracked}
                 editable={canEditPlayer(p)}
                 isActiveTurn={game.activeSeat === p.seat}
-                undoNonce={undoNonce}
+                chipsNonce={chipsNonce}
               />
             ))}
           </ul>
@@ -330,9 +337,14 @@ export function OnlineGameView({ game, errorMessage, onEnd, onLeave, onRematch }
               myRequest={onlineRequests[mySeat.seat]}
               raiseGameRequest={raiseGameRequest}
               cancelGameRequest={cancelGameRequest}
-              undoNonce={undoNonce}
+              chipsNonce={chipsNonce}
               onUndo={onUndo}
               undoLabel={undoLabel}
+              error={error}
+              onDismissError={() => {
+                setUndoError(null);
+                dismissOnlineError();
+              }}
             />
           ) : (
             <div className="ogv-spectator">You're viewing this game without a seat.</div>
@@ -343,60 +355,6 @@ export function OnlineGameView({ game, errorMessage, onEnd, onLeave, onRematch }
   );
 }
 
-// ── Spectator horde (E387 online table) ────────────────────────────────────
-
-/** A watcher (no seat) at a horde table sees the horde itself, read-only,
- *  above the survivors' tiles — replayed locally like every seated device
- *  (`useHordeReplay`), never fetched. */
-function SpectatorHorde({ game }: { game: GameState }) {
-  const feltRef = useRef<HTMLDivElement>(null);
-  const [rect, setRect] = useState<Rect | null>(null);
-
-  useEffect(() => {
-    const el = feltRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const measure = () => setRect(measureHordeRect(el));
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  const { status, error, retry, replay } = useHordeReplay(game, rect);
-  const survivorTurn = game.horde?.survivorTurn ?? 1;
-
-  // `blocked` covers both failure states so its "try again"/"reload" action
-  // calls THIS hook's own `retry` — the default `useHordeActions()` a
-  // spectator falls back to (no provider here) is the SOLO playtest store's
-  // `retryHordeLoad`, which has nothing to do with this replay.
-  const blocked =
-    status === 'skew'
-      ? {
-          message: 'This horde needs a newer version. Reload to watch.',
-          actionLabel: 'Reload',
-          onAction: () => window.location.reload(),
-        }
-      : status === 'error'
-        ? { message: error ?? "Couldn't load the horde.", onRetry: retry }
-        : undefined;
-
-  return (
-    <section className="ogv-spectator-horde" aria-label="The horde">
-      <HordeHalf
-        horde={replay?.view ?? null}
-        hordeLoad={{ status: status === 'loading' ? 'loading' : 'idle', error: null }}
-        playerTurn={survivorTurn}
-        feltRef={feltRef}
-        onCardMenu={() => {}}
-        onOpenDamage={() => {}}
-        statusText={`Survivors' team turn ${survivorTurn} · Watching`}
-        blocked={blocked}
-        readOnly
-      />
-    </section>
-  );
-}
-
 // ── Life readout + controls (shared by your panel and guest tiles) ────────
 
 function LifeControls({
@@ -404,15 +362,15 @@ function LifeControls({
   dispatch,
   disabled,
   compact = false,
-  undoNonce,
+  chipsNonce,
 }: {
   player: GamePlayer;
   dispatch: (a: GameAction) => void;
   disabled: boolean;
   compact?: boolean;
-  /** Bumped on every undo — drops this panel's running-burst chip immediately
+  /** Bumped on an undo or a lost tap: drops this panel's running-burst chip immediately
    *  instead of leaving it to its normal 1.5s lifetime (mirrors GameBoard). */
-  undoNonce?: number;
+  chipsNonce?: number;
 }) {
   // Duration 0 → your own total snaps in the same paint as the tap (optimistic
   // dispatch is local); LifeReadout below keeps the tween for REMOTE seats.
@@ -422,7 +380,7 @@ function LifeControls({
 
   useEffect(() => {
     clear();
-  }, [undoNonce, clear]);
+  }, [chipsNonce, clear]);
 
   const adjust = (delta: number, skipTap = false) => {
     if (disabled) return;
@@ -651,14 +609,14 @@ function OpponentTile({
   dispatch,
   editable,
   isActiveTurn,
-  undoNonce,
+  chipsNonce,
 }: {
   player: GamePlayer;
   game: GameState;
   dispatch: (a: GameAction) => void;
   editable: boolean;
   isActiveTurn: boolean;
-  undoNonce?: number;
+  chipsNonce?: number;
 }) {
   const palette = paletteForIndex(player.seat);
   const isGuest = player.userId === null;
@@ -713,7 +671,7 @@ function OpponentTile({
           dispatch={dispatch}
           disabled={game.status === 'finished'}
           compact
-          undoNonce={undoNonce}
+          chipsNonce={chipsNonce}
         />
       ) : (
         <LifeReadout player={player} lethal={lethal} />
@@ -772,10 +730,14 @@ function YourPanel({
   myRequest,
   raiseGameRequest,
   cancelGameRequest,
-  undoNonce,
+  chipsNonce,
   onUndo,
   undoLabel,
+  error,
+  onDismissError,
 }: {
+  error?: string | null;
+  onDismissError: () => void;
   player: GamePlayer;
   game: GameState;
   opponents: GamePlayer[];
@@ -787,7 +749,7 @@ function YourPanel({
     payload: GameRequest['payload']
   ) => Promise<GameRequest>;
   cancelGameRequest: (id: string) => Promise<GameRequest>;
-  undoNonce?: number;
+  chipsNonce?: number;
   onUndo: () => void;
   undoLabel: string | null;
 }) {
@@ -800,6 +762,8 @@ function YourPanel({
   const cmdDmgValues = Object.values(player.commanderDamage);
   const maxCmdDmg = cmdDmgValues.length > 0 ? Math.max(...cmdDmgValues) : 0;
   const flashing = useLethalFlash(player, game);
+  const lossCount = usePlayStore((s) => s.onlineLosses);
+  const lifeRef = useRef<HTMLDivElement>(null);
 
   const claim = (designation: DesignationKind, held: boolean) => {
     dispatch({
@@ -845,7 +809,30 @@ function YourPanel({
         )}
       </div>
 
-      <LifeControls player={player} dispatch={dispatch} disabled={disabled} undoNonce={undoNonce} />
+      {/* The message hangs over the tools, out of flow: nothing moves under the
+          thumb, and it lies over neither your total nor the life buttons. */}
+      <div className="ogv-you-life" ref={lifeRef}>
+        <LifeControls
+          player={player}
+          dispatch={dispatch}
+          disabled={disabled}
+          chipsNonce={chipsNonce}
+        />
+        {error && (
+          <LostTapNotice
+            key={lossCount}
+            message={error}
+            onExpire={onDismissError}
+            onDismiss={() => {
+              onDismissError();
+              // The button goes with the message; keep focus on the taps.
+              lifeRef.current
+                ?.querySelector<HTMLElement>('[aria-label="-1 life"]')
+                ?.focus({ preventScroll: true });
+            }}
+          />
+        )}
+      </div>
 
       <div className="ogv-you-tools">
         <HoldControl

@@ -15,6 +15,8 @@ import type { GameRequest } from '@/lib/play/games-api';
 import { loadHordeDeck, resolveHordeSettings } from '../../lib/horde';
 
 const dispatchOnline = vi.fn(async (_actions: GameAction | GameAction[]) => true);
+const dismissOnlineError = vi.fn();
+const mockLosses = vi.hoisted(() => ({ current: 0 }));
 const raiseGameRequest = vi.fn();
 const cancelGameRequest = vi.fn();
 let mockOnlineRequests: Record<number, GameRequest> = {};
@@ -23,6 +25,8 @@ vi.mock('../../store/play', () => ({
   usePlayStore: <T,>(
     selector: (s: {
       dispatchOnline: typeof dispatchOnline;
+      dismissOnlineError: typeof dismissOnlineError;
+      onlineLosses: number;
       onlineRequests: Record<number, GameRequest>;
       raiseGameRequest: typeof raiseGameRequest;
       cancelGameRequest: typeof cancelGameRequest;
@@ -30,6 +34,8 @@ vi.mock('../../store/play', () => ({
   ): T =>
     selector({
       dispatchOnline,
+      dismissOnlineError,
+      onlineLosses: mockLosses.current,
       onlineRequests: mockOnlineRequests,
       raiseGameRequest,
       cancelGameRequest,
@@ -134,6 +140,7 @@ const undoOf = (actions: GameAction[]) => ({ actions, restore });
 beforeEach(() => {
   restore.mockClear();
   dispatchOnline.mockClear();
+  dismissOnlineError.mockClear();
   raiseGameRequest.mockReset();
   cancelGameRequest.mockReset();
   mockOnlineRequests = {};
@@ -159,6 +166,52 @@ function tap(el: HTMLElement) {
 }
 
 describe('Your panel', () => {
+  it('says a lost tap inside your panel, by the life buttons, and can be put away', () => {
+    render(
+      <OnlineGameView
+        game={makeTestGame([makeTestPlayer({ userId: 'user_1' })])}
+        errorMessage="That may not have gone through."
+      />
+    );
+    const you = screen.getByRole('region', { name: 'Your seat' });
+    const alert = within(you).getByRole('alert');
+    const plus = within(you).getByRole('button', { name: '+1 life' });
+    expect(plus.compareDocumentPosition(alert)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    fireEvent.click(within(alert).getByRole('button', { name: 'Dismiss' }));
+    expect(dismissOnlineError).toHaveBeenCalledOnce();
+    // Not left on <body> when the button goes with the message.
+    expect(document.activeElement).toBe(within(you).getByRole('button', { name: '-1 life' }));
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+  });
+
+  it('shows a second identical loss as a new alert, and a successful tap as none', () => {
+    const game = makeTestGame([makeTestPlayer({ userId: 'user_1' })]);
+    const view = () => <OnlineGameView game={game} errorMessage="Lost." />;
+    mockLosses.current = 1;
+    const { rerender } = render(view());
+    const first = screen.getByRole('alert');
+    rerender(view());
+    expect(screen.getByRole('alert')).toBe(first);
+    mockLosses.current = 2;
+    rerender(view());
+    expect(screen.getByRole('alert')).not.toBe(first);
+    mockLosses.current = 0;
+  });
+
+  it('drops the running count beside the button when the tap is lost', async () => {
+    let lose!: () => void;
+    dispatchOnline.mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => (lose = () => resolve(false)))
+    );
+    const { container } = render(
+      <OnlineGameView game={makeTestGame([makeTestPlayer({ userId: 'user_1' })])} />
+    );
+    tap(screen.getByRole('button', { name: '-1 life' }));
+    expect(container.querySelector('.ogv-life-step-count')?.textContent).toBe('1');
+    await act(async () => lose());
+    expect(container.querySelector('.ogv-life-step-count')).toBeNull();
+  });
+
   it('dispatches only your own seat on a life tap', () => {
     const game = makeTestGame([
       makeTestPlayer({ id: 'p0', userId: 'user_1', seat: 0, name: 'Alice' }),

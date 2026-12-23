@@ -11,11 +11,12 @@
   gap: var(--space-4);
 }
 
-/* Sticky: your own controls sit at the foot of a long page, and this is the
-   only thing that says a tap was lost. */
+/* The only thing that says a tap was lost, and it stays up for a while. A
+   seated player reads it inside their own panel (.ogv-you .ogv-error); anyone
+   else gets it here, pinned below the Play tab strip. */
 .ogv-error {
   position: sticky;
-  top: 0;
+  top: var(--hub-tabs-pin);
   z-index: var(--z-popover);
   background: var(--err-bg);
   border: 1px solid var(--err-border);
@@ -105,6 +106,12 @@
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* A tile with its own buttons needs room for them: in a 7rem column they
+   spilled over the next player's. */
+.ogv-opponents:has(.ogv-life--compact) {
+  grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), 1fr));
 }
 
 .ogv-opp {
@@ -459,10 +466,50 @@
   border-color: var(--accent);
 }
 
+/* Hangs below the life buttons, over the tools: out of flow, so nothing moves
+   when it comes or goes, and it never lies over a total. */
+.ogv-you-life {
+  position: relative;
+}
+
+.ogv-you .ogv-error {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  left: 0;
+  right: 0;
+  display: flex;
+  /* The close button stays at the top, on screen, however long the text runs. */
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-right: 0;
+  padding-block: var(--space-2);
+}
+
+.ogv-error-close {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* px: a 44px target at any text size, without taking the text's width. */
+  width: 44px;
+  height: 44px;
+  margin-block: calc(-1 * var(--space-2)) 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+}
+
+.ogv-error-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 /* Desktop: compose the seat panel instead of stacking phone rows across the
    full card — the life numeral is THE object of a life tracker, so it takes
    the left cell at display size; the tool cluster rows up on the right.
-   Exactly three children (head / LifeControls / tools), so the grid is safe. */
+   Exactly three children (head / life / tools), so the grid is safe. */
 @media (min-width: 1024px) {
   .ogv-you {
     display: grid;
@@ -473,6 +520,20 @@
 
   .ogv-you-head {
     grid-column: 1 / -1;
+  }
+
+  /* Over the tools column, standing on its foot: below the life column it hung
+     out of the panel, off screen when the panel was stuck. Out of flow, so the
+     grid area is only its box and nothing is resized by it. */
+  .ogv-you-life {
+    display: contents;
+  }
+
+  .ogv-you .ogv-error {
+    grid-column: 2;
+    grid-row: 2;
+    top: auto;
+    bottom: 0;
   }
 
   .ogv-life--primary .ogv-life-num {

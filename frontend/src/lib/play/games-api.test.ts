@@ -164,7 +164,7 @@ describe('games-api', () => {
       vi.fn(() => pending<Response>())
     );
     const sent = expect(patchGame('ABCD', 4, [{ type: 'start' }])).rejects.toThrow(
-      'That took too long. Check your totals.'
+      'That took too long. Check the totals.'
     );
     await vi.advanceTimersByTimeAsync(GAME_REQUEST_TIMEOUT_MS);
     await sent;

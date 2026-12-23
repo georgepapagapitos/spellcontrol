@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import {
+  cmdDamageKey,
   GAME_PHASES,
   HORDE_MAX_SEATS,
   type GameAction,
@@ -423,6 +424,9 @@ export const MAX_ACTION_AMOUNT = 1_000_000;
 export function numericFieldError(action: GameAction): string | null {
   const check = (v: unknown, field: string): string | null =>
     Number.isInteger(v) && Math.abs(v as number) <= MAX_ACTION_AMOUNT ? null : `Invalid ${field}.`;
+  // A seat that starts at zero or below is out before the first turn.
+  const positive = (v: unknown, field: string): string | null =>
+    (v as number) >= 1 ? null : `Invalid ${field}.`;
   switch (action.type) {
     case 'life':
     case 'poison':
@@ -431,7 +435,8 @@ export function numericFieldError(action: GameAction): string | null {
     case 'settings':
       return action.patch?.startingLife === undefined
         ? null
-        : check(action.patch.startingLife, 'startingLife');
+        : (check(action.patch.startingLife, 'startingLife') ??
+            positive(action.patch.startingLife, 'startingLife'));
     case 'set-life':
       return check(action.value, 'value');
     case 'cmd-dmg':
@@ -439,10 +444,27 @@ export function numericFieldError(action: GameAction): string | null {
     case 'end':
       return action.winnerSeat === null ? null : check(action.winnerSeat, 'winnerSeat');
     case 'add-player':
-      return check(action.player?.seat, 'player.seat') ?? check(action.player?.life, 'player.life');
+      return (
+        check(action.player?.seat, 'player.seat') ??
+        check(action.player?.life, 'player.life') ??
+        positive(action.player?.life, 'player.life')
+      );
     default:
       return null;
   }
+}
+
+/**
+ * Reject commander damage from a seat that isn't at the table. Damage already
+ * on record from a seat that has since left can still be corrected or undone.
+ */
+export function invalidFromSeatError(action: GameAction, state: GameState): string | null {
+  if (action.type !== 'cmd-dmg') return null;
+  if (state.players.some((p) => p.seat === action.fromSeat)) return null;
+  const taken = state.players.find((p) => p.seat === action.seat)?.commanderDamage;
+  return taken && cmdDamageKey(action.fromSeat, action.fromPartner) in taken
+    ? null
+    : 'Invalid fromSeat.';
 }
 
 /**

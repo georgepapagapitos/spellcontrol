@@ -59,6 +59,16 @@ Two deliberate non-rules:
   open your board" is the route that sets the seat's deck, and it already
   navigates afterwards.
 
+**Where the online table says a tap was lost.** Inside your own panel,
+hanging below the life buttons over the tools and out of flow, with a dismiss
+button: the message stays up for ten seconds or more, a floating one lay over
+your life total, and one in flow moved the buttons under your thumb. From 1024px it
+lies over the tools column instead, standing on its foot, so it stays inside
+the panel. Each loss is a new alert. It puts itself away after 45 seconds,
+never while it has focus or the pointer is on it; Dismiss hands focus to a
+life button. It says "the totals", since the tap may have been for a guest. A watcher with no seat, and a
+finished game, get it at the top, pinned below the Play tab strip.
+
 ## The table's keyboard map (2026-09-20 ruling)
 
 The playtest/online battlefield does **not** use the app-wide `?` registry as
@@ -1407,7 +1417,8 @@ rotate(...)`, not flexbox, is load-bearing: CSS layout runs before a
   `flex-wrap: nowrap` + a fixed `min-height` the numeral's own centered box
   reserves room for (`--cmd-focus-bar-h`, read by both), **not** trimming
   the words: the title stays "Commander damage received" and truncates with
-  an ellipsis if it must, because "Commander damage" is the word that
+  an ellipsis if it must (where the bar stacks on an upright seat, as on a
+  5-6 player board on a phone, it takes a second line instead), because "Commander damage" is the word that
   actually carries the mode's meaning to whoever reads a cut-off title. The
   Return pill matches the hub's own "Return to game" copy (the hub becomes
   the gold dagger and is the other way out, from the middle of the table)

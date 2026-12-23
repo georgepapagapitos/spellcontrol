@@ -1048,7 +1048,7 @@ describe('usePlayStore — online flow', () => {
     });
     await expect(usePlayStore.getState().dispatchOnline({ ...hit })).resolves.toBe(true);
     expect(usePlayStore.getState().onlineError).toBe(
-      "That didn't go through. The game changed first, so check your totals."
+      "That didn't go through. The game changed first, so check the totals."
     );
   });
 
@@ -1083,7 +1083,7 @@ describe('usePlayStore — online flow', () => {
       .dispatchOnline({ type: 'life', seat: 0, delta: -1, actorSeat: 0 });
     expect(usePlayStore.getState().online).toBe(fresh);
     expect(usePlayStore.getState().onlineError).toBe(
-      "That didn't go through. The game changed first, so check your totals."
+      "That didn't go through. The game changed first, so check the totals."
     );
   });
 
@@ -1230,7 +1230,7 @@ describe('usePlayStore — online flow', () => {
     await usePlayStore.getState().dispatchOnline({ type: 'horde-done', actorSeat: 0, done: true });
 
     expect(usePlayStore.getState().onlineError).toBe(
-      "That didn't go through. The game changed first, so check your totals."
+      "That didn't go through. The game changed first, so check the totals."
     );
   });
 

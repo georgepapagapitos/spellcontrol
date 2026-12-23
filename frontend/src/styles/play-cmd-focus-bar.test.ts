@@ -208,6 +208,15 @@ describe('commander-damage focus: the bar never covers the numeral', () => {
   });
 });
 
+describe('a narrow upright seat shows the whole title', () => {
+  it('wraps it over Return where the seat is tall enough (six seats on a phone)', () => {
+    const block = css.slice(css.indexOf('@container (max-width: 12rem) and (min-height: 10rem)'));
+    expect(block).toMatch(
+      /:not\(\[data-sideways\]\) \.pp-cmd-focus-title \{[^}]*white-space:\s*normal/
+    );
+  });
+});
+
 describe('partner halves on the shortest seats', () => {
   // A one-line half (name beside the value, the ± and "N to lethal") left the
   // commander's name ~10px on a 10-player sideways seat at 320px: "P…", "T…".
