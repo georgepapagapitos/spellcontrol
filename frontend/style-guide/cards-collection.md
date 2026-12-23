@@ -300,6 +300,14 @@ Secret Lair and the rest. The ruling:
   (`/api/cards/lookup`) skips renamed printings whenever a plain one exists.
   Collection, binder and search surfaces still lead with the printed name.
 
+## Long grouped lists mount in batches (2026-12-22, E1198)
+
+The binder list view keeps every row in the page, so find in page, the keyboard
+and screen readers reach every card, and mounts them a batch per task
+(`components/binder/row-batches.tsx`): a 5,244-card binder built in one task
+froze the tab for over a second. Where two section headers would read the same
+(one set over several release days), each carries its date.
+
 ## Binder pages — a page labels itself; a header never repeats it
 
 When binder page-filling (`packSections`) merges several groups onto shared

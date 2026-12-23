@@ -459,6 +459,17 @@ with the pull (the deck editor showed "That deck no longer exists" for ~16s). Wh
 that first pull FAILED, the branch is not "not found" either: `NotFoundState`'s
 `account` prop renders the account's `LoadError` instead (components § Empty states).
 
+### An editor asks before it discards (2026-12-22, E1198)
+
+A form that holds unsaved work asks "Discard changes?" (Keep editing, focused,
+/ Discard) on every way out: Escape, the backdrop, browser Back, Close, Cancel
+and a reload. It asks only when what Save would write differs from what the
+form was filled with, so an untouched form and an edit put back both close at
+once. Use `useDiscardGuard` (`components/overlays/use-discard-guard.tsx`) with
+`<Modal canDismiss>`. A required field's error sits under that field, marked
+with `aria-invalid` and `aria-describedby`, and takes focus: a banner at the
+foot of a long form is off screen.
+
 ### Anchored panels sit beside their trigger, and the nightly walk measures it (2026-11-02)
 
 An info tip, kebab, select, toolbar popover, legend or guest popover opens

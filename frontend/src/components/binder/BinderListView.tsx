@@ -33,6 +33,7 @@ import { useAllocations, type AllocationInfo } from '@/lib/collection/allocation
 import { useCubeListings } from '@/lib/cube/cube-listings';
 import { sectionHeading } from '@/lib/binder/section-heading';
 import { printingFinishKey } from '@/lib/collection/collection-mutations';
+import { RowBatches, useRowRamp } from './row-batches';
 
 interface Props {
   binder: MaterializedBinder;
@@ -122,6 +123,19 @@ export function BinderListView({
   // page grid gives (use-binder-card-preview.tsx).
   const cardPreview = useBinderCardPreview(binder);
 
+  const allocationsByPrinting = useMemo(() => {
+    const map = new Map<string, AllocationInfo[]>();
+    for (const c of allCards) {
+      const a = allocations.get(c.copyId);
+      if (!a) continue;
+      const key = `${c.scryfallId}|${c.foil}`;
+      const list = map.get(key);
+      if (list) list.push(a);
+      else map.set(key, [a]);
+    }
+    return map;
+  }, [allCards, allocations]);
+
   /**
    * Deck allocations for a row. Ungrouped rows stand for exactly one
    * physical copy, so we look up that single copyId. Grouped rows stand in
@@ -132,13 +146,7 @@ export function BinderListView({
       const a = allocations.get(card.copyId);
       return a ? [a] : [];
     }
-    const out: AllocationInfo[] = [];
-    for (const c of allCards) {
-      if (c.scryfallId !== card.scryfallId || c.foil !== card.foil) continue;
-      const a = allocations.get(c.copyId);
-      if (a) out.push(a);
-    }
-    return out;
+    return allocationsByPrinting.get(`${card.scryfallId}|${card.foil}`) ?? [];
   };
 
   // Flat page list for "Browse pages" — opens the BinderPagePreview at
@@ -185,7 +193,7 @@ export function BinderListView({
     const pageNumbers: number[] = [];
     const qtys: number[] = [];
     const qtyByCopy = new Map<string, number>();
-    const sectionRows: { sectionKey: string; rows: Row[] }[] = [];
+    const sectionRows: { sectionKey: string; rows: Row[]; offset: number }[] = [];
     for (const section of binder.sections) {
       const cardToSpot = new Map<EnrichedCard, { pageNum: number; slot: number }>();
       for (const page of section.pages) {
@@ -213,9 +221,11 @@ export function BinderListView({
           spots: spot ? [spot] : [],
         });
       });
-      sectionRows.push({ sectionKey: section.key, rows });
+      sectionRows.push({ sectionKey: section.key, rows, offset: cards.length });
+      // `indexOf` per row was quadratic in a binder of one big section.
+      const indexByCard = new Map(section.cards.map((c, i) => [c, i]));
       rows.forEach((r) => {
-        const i = section.cards.indexOf(r.card);
+        const i = indexByCard.get(r.card)!;
         cards.push(r.card);
         sectionLabels.push(section.cardLabels?.[i] ?? section.label);
         pageNumbers.push(r.pageNum);
@@ -226,6 +236,7 @@ export function BinderListView({
     return { cards, sectionLabels, pageNumbers, qtys, qtyByCopy, sectionRows };
   }, [binder, qtyByCopyId]);
   const qtyOf = (card: EnrichedCard) => flat.qtyByCopy.get(card.copyId) ?? 1;
+  const ramp = useRowRamp(flat.cards.length);
 
   // Cond, Lang and Notes earn their tracks only if some copy on this page has
   // something to put in them — otherwise the binder spends three columns, one
@@ -349,7 +360,7 @@ export function BinderListView({
       />
       <CardTableFrame columns={columns} framed={isTable}>
         {isTable && <CardTableHead columns={columns} />}
-        {flat.sectionRows.map(({ sectionKey, rows }, sectionIdx) => {
+        {flat.sectionRows.map(({ sectionKey, rows, offset }, sectionIdx) => {
           const section = binder.sections.find((s) => s.key === sectionKey);
           if (!section) return null;
           const isCollapsed = collapsed.has(sectionKey);
@@ -407,44 +418,49 @@ export function BinderListView({
                   aria-labelledby={headerId}
                   className={`collection-list${isTable ? ' is-table' : isCompact ? ' is-compact' : ''}`}
                 >
-                  {rows.map((r, rowIdx) => (
-                    <CardRow
-                      key={r.key}
-                      card={r.card}
-                      qty={r.qty}
-                      // Only the very last row in the slab drops its divider;
-                      // a section's last row still needs one, because a group
-                      // row follows it.
-                      isLastRow={
-                        isTable &&
-                        sectionIdx === flat.sectionRows.length - 1 &&
-                        rowIdx === rows.length - 1
-                      }
-                      columns={isTable ? columns : undefined}
-                      allocations={allocationsFor(r.card, r.qty)}
-                      cubeListings={cubeListingsFor(r.card.name)}
-                      location={formatLocationSpan(r.spots, {
-                        volume: r.spots[0] ? pageVolume(volumes, r.spots[0].pageNum) : undefined,
-                      })}
-                      pricePending={isRefreshingPrices && !((r.card.purchasePrice ?? 0) > 0)}
-                      onActivate={() => {
-                        const idx = previewIndexFor.get(`${sectionKey}:${r.key}`);
-                        if (idx !== undefined) setPreviewIndex(idx);
-                      }}
-                      menu={
-                        <CardRowMenu
-                          card={r.card}
-                          onEditCard={() => openEdit(r.card, r.qty === 1)}
-                          onSplitCopy={r.qty >= 2 ? () => openEdit(r.card, true) : undefined}
-                          currentBinder={{
-                            id: binder.def.id,
-                            name: binder.def.name,
-                            color: binder.def.color,
-                          }}
-                        />
-                      }
-                    />
-                  ))}
+                  <RowBatches
+                    ramp={ramp}
+                    rows={rows}
+                    offset={offset}
+                    renderRow={(r, rowIdx) => (
+                      <CardRow
+                        key={r.key}
+                        card={r.card}
+                        qty={r.qty}
+                        // Only the very last row in the slab drops its divider;
+                        // a section's last row still needs one, because a group
+                        // row follows it.
+                        isLastRow={
+                          isTable &&
+                          sectionIdx === flat.sectionRows.length - 1 &&
+                          rowIdx === rows.length - 1
+                        }
+                        columns={isTable ? columns : undefined}
+                        allocations={allocationsFor(r.card, r.qty)}
+                        cubeListings={cubeListingsFor(r.card.name)}
+                        location={formatLocationSpan(r.spots, {
+                          volume: r.spots[0] ? pageVolume(volumes, r.spots[0].pageNum) : undefined,
+                        })}
+                        pricePending={isRefreshingPrices && !((r.card.purchasePrice ?? 0) > 0)}
+                        onActivate={() => {
+                          const idx = previewIndexFor.get(`${sectionKey}:${r.key}`);
+                          if (idx !== undefined) setPreviewIndex(idx);
+                        }}
+                        menu={
+                          <CardRowMenu
+                            card={r.card}
+                            onEditCard={() => openEdit(r.card, r.qty === 1)}
+                            onSplitCopy={r.qty >= 2 ? () => openEdit(r.card, true) : undefined}
+                            currentBinder={{
+                              id: binder.def.id,
+                              name: binder.def.name,
+                              color: binder.def.color,
+                            }}
+                          />
+                        }
+                      />
+                    )}
+                  />
                 </div>
               )}
             </div>

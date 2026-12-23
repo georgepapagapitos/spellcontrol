@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import type { BinderSection } from '@/types';
 import { groupPrintRows, printFinishLabel } from '@/lib/binder/print-groups';
 import { CardName } from '@/components/shared/CardName';
@@ -9,7 +9,14 @@ import { CardName } from '@/components/shared/CardName';
  * (styles/print.css's `.print-list`); BinderExportDialog's "Print checklist"
  * action closes itself and calls window.print().
  */
-export function BinderPrintList({ name, sections }: { name: string; sections: BinderSection[] }) {
+// memo: every row is mounted whatever the view, so a view switch must not redo them.
+export const BinderPrintList = memo(function BinderPrintList({
+  name,
+  sections,
+}: {
+  name: string;
+  sections: BinderSection[];
+}) {
   const groups = useMemo(
     () => sections.map((s) => ({ key: s.key, label: s.label, rows: groupPrintRows(s.cards) })),
     [sections]
@@ -40,4 +47,4 @@ export function BinderPrintList({ name, sections }: { name: string; sections: Bi
         ))}
     </div>
   );
-}
+});
