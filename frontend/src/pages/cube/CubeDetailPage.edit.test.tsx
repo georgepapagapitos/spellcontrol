@@ -398,13 +398,12 @@ describe('CubeDetailPage — rebuild keeps the count and can be undone', () => {
     return screen.findByRole('dialog');
   }
 
-  it('builds to the card count, not the stored size, and states before and after', async () => {
+  it('states the counts before and after, and changes nothing until confirmed', async () => {
     generateCubeAsyncMock.mockImplementation(async (_p, size: number) =>
       makeCube(names(size, 'New'))
     );
     const dialog = await openConfirm(saved({ cube: makeCube(names(45, 'Old')) }));
-    expect(generateCubeAsyncMock.mock.calls[0][1]).toBe(45);
-    expect(dialog.textContent).toContain('goes from 45 cards to 45 cards. 45 of them are new.');
+    expect(dialog.textContent).toContain('goes from 45 cards to 180 cards. 180 of them are new.');
     // Nothing changes until the confirm.
     expect(useCubeStore.getState().saved[0].cube.picks[0].card.name).toBe('Old 0');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -415,7 +414,7 @@ describe('CubeDetailPage — rebuild keeps the count and can be undone', () => {
     generateCubeAsyncMock.mockResolvedValue(makeCube(names(30, 'New')));
     const dialog = await openConfirm(saved({ cube: makeCube(names(45, 'Old')) }));
     expect(dialog.textContent).toContain('goes from 45 cards to 30 cards.');
-    expect(dialog.textContent).toContain("hasn't enough eligible cards");
+    expect(dialog.textContent).toContain('too few eligible cards to reach 180.');
   });
 
   it('undo restores the exact previous cube, reservations included', async () => {

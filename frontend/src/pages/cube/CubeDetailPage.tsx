@@ -54,6 +54,13 @@ type DetailTab = 'cards' | 'shopping' | 'pull';
  *  list and Pull list by binder are designed empty states that reserve their
  *  tab slot without pretending to be built. */
 export function CubeDetailPage() {
+  // Keyed, so going from one cube to another starts clean: nothing open or in
+  // flight for the last cube can land on this one.
+  const { id } = useParams();
+  return <CubeDetail key={id} />;
+}
+
+function CubeDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();

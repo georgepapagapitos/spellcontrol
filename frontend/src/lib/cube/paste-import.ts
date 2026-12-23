@@ -91,7 +91,12 @@ export interface PastedCube {
 
 export async function importPastedCube(text: string): Promise<PastedCube> {
   const { text: cleaned, names: zeroed } = dropZeroQuantities(stripDraftmancerStructure(text));
-  if (!cleaned.trim()) throw new CubeImportError('Paste a card list to import.');
+  if (!cleaned.trim())
+    throw new CubeImportError(
+      zeroed.length > 0
+        ? 'Every card line in that paste has a quantity of 0.'
+        : 'Paste a card list to import.'
+    );
   const res = await importDeckText(cleaned);
   // The server files rows by section; a cube takes all of them.
   const all = [

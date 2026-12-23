@@ -137,4 +137,9 @@ describe('ImportCube paste', () => {
     expect(screen.getByText('Skipped a line with a quantity of 0: Counterspell.')).toBeTruthy();
     expect(hoisted.importDeckText.mock.calls[0][0]).not.toContain('Counterspell');
   });
+
+  it('says a paste of zero quantities is that, not comments', async () => {
+    paste('0 Counterspell\n');
+    expect(await screen.findByText(/has a quantity of 0\./)).toBeTruthy();
+  });
 });
