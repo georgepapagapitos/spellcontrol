@@ -1,6 +1,7 @@
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { retryableLazy } from '@/lib/util/retryable-lazy';
-import { Outlet, useLocation, useNavigationType } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
+import { useScrollRestoration } from './use-scroll-restoration';
 import { Header } from './Header';
 import { MobileTabBar } from './MobileTabBar';
 import { ScanFab } from '@/components/scanner/ScanFab';
@@ -101,31 +102,8 @@ function LayoutShell() {
   // can't shift a fixed tab bar (the bug this layout exists to kill).
   const [scrollEl, setScrollEl] = useState<HTMLElement | null>(null);
 
-  // Scroll restoration. The browser only restores window scroll, which no
-  // longer moves, so we keep our own per-history-entry map: reset to top on
-  // forward navigation (PUSH/REPLACE), restore the saved offset on POP
-  // (back/forward). In-page hash links are left alone.
-  const { pathname, hash, key } = useLocation();
-  const navType = useNavigationType();
-  const positions = useRef(new Map<string, number>());
-  const currentKey = useRef(key);
-
-  useEffect(() => {
-    const el = scrollEl;
-    if (!el) return;
-    const onScroll = () => {
-      positions.current.set(currentKey.current, el.scrollTop);
-    };
-    el.addEventListener('scroll', onScroll, { passive: true });
-    return () => el.removeEventListener('scroll', onScroll);
-  }, [scrollEl]);
-
-  useLayoutEffect(() => {
-    currentKey.current = key;
-    const el = scrollEl;
-    if (!el || hash) return;
-    el.scrollTo({ top: navType === 'POP' ? (positions.current.get(key) ?? 0) : 0 });
-  }, [pathname, hash, navType, key, scrollEl]);
+  const { pathname, key } = useLocation();
+  useScrollRestoration(scrollEl);
 
   // Route-change announcement: a hub title in the tab, and focus moved to
   // the new page's <h1> — the same "scroll/focus a heading on arrival" idea
