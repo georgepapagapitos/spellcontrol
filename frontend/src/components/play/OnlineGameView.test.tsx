@@ -15,6 +15,7 @@ import type { GameRequest } from '@/lib/play/games-api';
 import { loadHordeDeck, resolveHordeSettings } from '../../lib/horde';
 
 const dispatchOnline = vi.fn(async (_actions: GameAction | GameAction[]) => true);
+const dismissOnlineError = vi.fn();
 const raiseGameRequest = vi.fn();
 const cancelGameRequest = vi.fn();
 let mockOnlineRequests: Record<number, GameRequest> = {};
@@ -23,6 +24,7 @@ vi.mock('../../store/play', () => ({
   usePlayStore: <T,>(
     selector: (s: {
       dispatchOnline: typeof dispatchOnline;
+      dismissOnlineError: typeof dismissOnlineError;
       onlineRequests: Record<number, GameRequest>;
       raiseGameRequest: typeof raiseGameRequest;
       cancelGameRequest: typeof cancelGameRequest;
@@ -30,6 +32,7 @@ vi.mock('../../store/play', () => ({
   ): T =>
     selector({
       dispatchOnline,
+      dismissOnlineError,
       onlineRequests: mockOnlineRequests,
       raiseGameRequest,
       cancelGameRequest,
@@ -134,6 +137,7 @@ const undoOf = (actions: GameAction[]) => ({ actions, restore });
 beforeEach(() => {
   restore.mockClear();
   dispatchOnline.mockClear();
+  dismissOnlineError.mockClear();
   raiseGameRequest.mockReset();
   cancelGameRequest.mockReset();
   mockOnlineRequests = {};
@@ -159,7 +163,7 @@ function tap(el: HTMLElement) {
 }
 
 describe('Your panel', () => {
-  it('says a lost tap inside your panel, under the life buttons', () => {
+  it('says a lost tap inside your panel, by the life buttons, and can be put away', () => {
     render(
       <OnlineGameView
         game={makeTestGame([makeTestPlayer({ userId: 'user_1' })])}
@@ -170,6 +174,8 @@ describe('Your panel', () => {
     const alert = within(you).getByRole('alert');
     const plus = within(you).getByRole('button', { name: '+1 life' });
     expect(plus.compareDocumentPosition(alert)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    fireEvent.click(within(alert).getByRole('button', { name: 'Dismiss' }));
+    expect(dismissOnlineError).toHaveBeenCalledOnce();
     expect(screen.getAllByRole('alert')).toHaveLength(1);
   });
 

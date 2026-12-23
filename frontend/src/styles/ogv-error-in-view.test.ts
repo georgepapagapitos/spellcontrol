@@ -6,8 +6,10 @@ import { describe, it, expect } from 'vitest';
 describe('the online game error banner', () => {
   const css = readFileSync('src/components/play/OnlineGameView.css', 'utf8');
 
-  it('is in flow inside your panel, over no life total', () => {
-    expect(css).toMatch(/\.ogv-you \.ogv-error\s*\{[^}]*position:\s*static/);
+  it('hangs below your life buttons, out of flow, so nothing moves', () => {
+    expect(css).toMatch(
+      /\.ogv-you \.ogv-error\s*\{[^}]*position:\s*absolute;[^}]*top:\s*calc\(100%/
+    );
   });
 
   it('otherwise sticks below the Play tab strip, not over it', () => {

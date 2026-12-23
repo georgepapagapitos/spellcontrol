@@ -460,15 +460,50 @@
   border-color: var(--accent);
 }
 
-/* In flow under the life buttons, so it never lies over a total. */
+/* Hangs below the life buttons, over the tools: out of flow, so nothing moves
+   when it comes or goes, and it never lies over a total. */
+.ogv-you-life {
+  position: relative;
+}
+
 .ogv-you .ogv-error {
-  position: static;
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  left: 0;
+  right: 0;
+  display: flex;
+  /* The close button stays at the top, on screen, however long the text runs. */
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-right: 0;
+  padding-block: var(--space-2);
+}
+
+.ogv-error-close {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* px: a 44px target at any text size, without taking the text's width. */
+  width: 44px;
+  height: 44px;
+  margin-block: calc(-1 * var(--space-2)) 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+}
+
+.ogv-error-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 /* Desktop: compose the seat panel instead of stacking phone rows across the
    full card — the life numeral is THE object of a life tracker, so it takes
    the left cell at display size; the tool cluster rows up on the right.
-   Head, LifeControls and tools, plus the error across both columns. */
+   Exactly three children (head / life / tools), so the grid is safe. */
 @media (min-width: 1024px) {
   .ogv-you {
     display: grid;
@@ -477,8 +512,7 @@
     column-gap: var(--space-6);
   }
 
-  .ogv-you-head,
-  .ogv-you .ogv-error {
+  .ogv-you-head {
     grid-column: 1 / -1;
   }
 

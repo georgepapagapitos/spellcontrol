@@ -424,6 +424,8 @@ interface PlayState {
   /** Resolves false when the server never took these actions. */
   dispatchOnline(actions: GameAction | GameAction[]): Promise<boolean>;
   leaveOnline(): Promise<void>;
+  /** Put away the message about lost taps. */
+  dismissOnlineError(): void;
   clearOnline(): void;
   startPolling(): void;
   stopPolling(): void;
@@ -1271,6 +1273,11 @@ export const usePlayStore = create<PlayState>()(
           }
         })();
         return refusals.answer(list, flushPromise);
+      },
+
+      dismissOnlineError: () => {
+        notice.clear();
+        set({ onlineError: null });
       },
 
       leaveOnline: async () => {

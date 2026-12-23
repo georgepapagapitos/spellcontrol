@@ -273,6 +273,18 @@ describe('the lost-tap message', () => {
     expect(st().onlineError).toBe(PART_LOST);
   });
 
+  it('can be put away, and does not come back with the next tap', async () => {
+    await setup();
+    const go = hold('lost-request');
+    const a = tap(life(-5));
+    await go();
+    await a;
+    st().dismissOnlineError();
+    expect(st().onlineError).toBeNull();
+    await tap(life(-1));
+    expect(st().onlineError).toBeNull();
+  });
+
   it('is set again by a second identical failure, so it is announced again', async () => {
     await setup();
     const seen: (string | null)[] = [];

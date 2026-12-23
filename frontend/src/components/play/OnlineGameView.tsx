@@ -1,5 +1,5 @@
 import { endTableBody, GAME_OVER_NO_WINNER } from '@/lib/play/shared-copy';
-import { Castle, Clock, Compass, Crown, Hand, Headphones, Trophy, Undo2 } from 'lucide-react';
+import { Castle, Clock, Compass, Crown, Hand, Headphones, Trophy, Undo2, X } from 'lucide-react';
 import { DiscordMark } from '@/components/shared/DiscordMark';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DesignationKind, GameAction, GamePlayer, GameState } from '@spellcontrol/game-core';
@@ -33,7 +33,7 @@ import { SpectatorHorde } from './SpectatorHorde';
 import './OnlineGameView.css';
 
 import { userMessage } from '@/lib/util/user-error';
-import { Button } from '@/components/shared/Button';
+import { Button, IconButton } from '@/components/shared/Button';
 import { useHostClaim } from '@/lib/play/use-host-claim';
 import { isDiscordLink, voiceLinkLabel } from '@/lib/play/voice-link';
 
@@ -65,6 +65,7 @@ interface Props {
 export function OnlineGameView({ game, errorMessage, onEnd, onLeave, onRematch }: Props) {
   const user = useAuth((s) => s.user);
   const dispatchOnline = usePlayStore((s) => s.dispatchOnline);
+  const dismissOnlineError = usePlayStore((s) => s.dismissOnlineError);
   // Plain dispatch for non-undoable bookkeeping (the phase clock) — phase
   // changes are advisory table state, not a misclick to compensate, so they
   // deliberately skip the undo capture below.
@@ -169,7 +170,7 @@ export function OnlineGameView({ game, errorMessage, onEnd, onLeave, onRematch }
   const canEditPlayer = (p: GamePlayer) =>
     p.userId === null ? viewerSeated : p.userId === user?.id;
 
-  // Seated in a live game, it is said inside your own panel, under the life
+  // Seated in a live game, it is said inside your own panel, by the life
   // buttons: there it is by the thumb and lies over no total.
   const error = undoError ?? errorMessage;
   const errorInPanel = mySeat != null && game.status !== 'finished';
@@ -339,6 +340,10 @@ export function OnlineGameView({ game, errorMessage, onEnd, onLeave, onRematch }
               onUndo={onUndo}
               undoLabel={undoLabel}
               error={error}
+              onDismissError={() => {
+                setUndoError(null);
+                dismissOnlineError();
+              }}
             />
           ) : (
             <div className="ogv-spectator">You're viewing this game without a seat.</div>
@@ -728,8 +733,10 @@ function YourPanel({
   onUndo,
   undoLabel,
   error,
+  onDismissError,
 }: {
   error?: string | null;
+  onDismissError: () => void;
   player: GamePlayer;
   game: GameState;
   opponents: GamePlayer[];
@@ -799,18 +806,27 @@ function YourPanel({
         )}
       </div>
 
-      <LifeControls
-        player={player}
-        dispatch={dispatch}
-        disabled={disabled}
-        chipsNonce={chipsNonce}
-      />
-
-      {error && (
-        <div className="ogv-error" role="alert">
-          {error}
-        </div>
-      )}
+      {/* The message hangs over the tools, out of flow: nothing moves under the
+          thumb, and it lies over neither your total nor the life buttons. */}
+      <div className="ogv-you-life">
+        <LifeControls
+          player={player}
+          dispatch={dispatch}
+          disabled={disabled}
+          chipsNonce={chipsNonce}
+        />
+        {error && (
+          <div className="ogv-error" role="alert">
+            <span>{error}</span>
+            <IconButton
+              className="ogv-error-close"
+              label="Dismiss"
+              onClick={onDismissError}
+              icon={<X width={16} height={16} strokeWidth={2} />}
+            />
+          </div>
+        )}
+      </div>
 
       <div className="ogv-you-tools">
         <HoldControl
