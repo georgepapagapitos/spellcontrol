@@ -37,9 +37,31 @@ export async function findOrphanedDeletes(): Promise<string[]> {
 const overtaken = (row: StoredRow | undefined): StoredRow | undefined =>
   row?.deletedAt != null && row.held && row.held.rev > baseRevFor(row) ? row.held : undefined;
 
+/** Key order aside: the server stores JSON and hands it back reordered. */
+const canonical = (value: unknown): string =>
+  JSON.stringify(value, (_key, v: unknown) =>
+    v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : v
+  );
+
+/**
+ * A live row's own write coming back: it reached the server from a tab that
+ * closed before hearing so. Sending it again would be refused for a deck.
+ */
+const echoed = (row: StoredRow): StoredRow | undefined =>
+  row.held?.deletedAt === null && canonical(row.held.data) === canonical(row.data)
+    ? row.held
+    : undefined;
+
+/** The held row an unacknowledged one gives way to, if any. */
+const answered = (row: StoredRow | undefined): StoredRow | undefined =>
+  row && (row.deletedAt != null ? overtaken(row) : echoed(row));
+
 /**
  * What to send and what to put back, once the pull has had its say. A tombstone
- * with a newer server row held on it gives way to that row. Otherwise a delete
+ * with a newer server row held on it gives way to that row, and so does an edit
+ * the server turns out to have already. Otherwise a delete
  * found at start is sent, and so is an edit another row is waiting behind.
  */
 export async function owedRows(
@@ -53,9 +75,9 @@ export async function owedRows(
     const back = new Set<string>();
     for (const row of await estore.unackedRows(kind)) {
       const key = `${kind}:${row.id}`;
-      if (row.deletedAt != null) {
-        if (overtaken(row)) back.add(row.id);
-        else if (orphaned.has(key)) {
+      if (answered(row)) back.add(row.id);
+      else if (row.deletedAt != null) {
+        if (orphaned.has(key)) {
           pending.add(key);
           muts.push({ op: 'delete', kind, id: row.id });
         }
@@ -64,7 +86,7 @@ export async function owedRows(
       }
     }
     if (back.size === 0) continue;
-    await estore.rewriteMany(kind, [...back], (_id, row) => overtaken(row));
+    await estore.rewriteMany(kind, [...back], (_id, row) => answered(row));
     restored = true;
   }
   const settled = [...orphaned].filter((key) => !pending.has(key));

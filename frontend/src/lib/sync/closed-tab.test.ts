@@ -161,6 +161,24 @@ describe('around a tab that stays open', () => {
     expect((await stays.estore.getById('binder', 'x'))!.held).toBeUndefined();
   });
 
+  it('takes an edit another tab landed and closed on as saved, without resending it', async () => {
+    put('deck', 'x', row('deck', 'x', 'Original'));
+    const stays = await open();
+    const goes = await open();
+    server.dies = 'unanswered';
+    void goes.sync.persistDecksState([row('deck', 'x', 'Landed')] as never);
+    await goes.settleIdb();
+    goes.kill();
+    server.dies = null;
+    server.pushed.length = 0;
+    await stays.sync.refreshNow();
+    await stays.settle();
+    expect(server.pushed).toEqual([]);
+    const stored = await stays.estore.getById('deck', 'x');
+    expect(stored).toMatchObject({ rev: server.rev, data: { name: 'Landed' } });
+    expect(stored!.held).toBeUndefined();
+  });
+
   it('follows a collection clear that stopped a pull with another', async () => {
     put('card', 'x', row('card', 'x', 'Original'));
     const tab = await open();
