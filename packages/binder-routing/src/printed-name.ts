@@ -63,7 +63,8 @@ let printingsByFlavor: Map<string, FlavorPrinting[]> | undefined;
  * flavor name also answers to its front face alone.
  *
  * When `set` (and `collectorNumber`) are given, the printings that match them
- * come first. Empty when nothing carries the name.
+ * come first. Empty when nothing carries the name, and for text that folds to
+ * nothing: junk names no card.
  */
 export function printingsWithFlavorName(
   name: string,
@@ -77,13 +78,15 @@ export function printingsWithFlavorName(
       const printing = { set: key.slice(0, split), collectorNumber: key.slice(split + 1) };
       const names = new Set([flavor, flavor.split(' // ')[0]].map(normalizeForSearch));
       for (const n of names) {
+        if (!n) continue;
         const list = printingsByFlavor.get(n);
         if (list) list.push(printing);
         else printingsByFlavor.set(n, [printing]);
       }
     }
   }
-  const found = printingsByFlavor.get(normalizeForSearch(name)) ?? [];
+  const wanted = normalizeForSearch(name);
+  const found = (wanted && printingsByFlavor.get(wanted)) || [];
   const s = set?.toLowerCase();
   const rank = (p: FlavorPrinting) =>
     (p.set === s ? 0 : 2) + (p.collectorNumber === collectorNumber ? 0 : 1);

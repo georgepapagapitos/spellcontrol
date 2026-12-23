@@ -105,4 +105,19 @@ describe('printed name', () => {
       collectorNumber: '370',
     });
   });
+
+  // E1197: three flavor names are Japanese. Folding used to strip them to "",
+  // so any query that also folded to "" (junk, emoji, Cyrillic) named them.
+  it('never names a printing for text with no letters or numbers in common', () => {
+    for (const junk of ['', '   ', '---', '???', '()', '🔥', '「」', 'Молния', '稲妻', '稲妻 2']) {
+      expect(printingsWithFlavorName(junk), junk).toEqual([]);
+    }
+  });
+
+  it('finds a non-Latin flavor name by its own text', () => {
+    expect(printingsWithFlavorName('魔女の予見')).toEqual([{ set: 'rfin', collectorNumber: 'J1' }]);
+    expect(printingsWithFlavorName('フェイタリズム')).toEqual([
+      { set: 'rfin', collectorNumber: 'J2' },
+    ]);
+  });
 });

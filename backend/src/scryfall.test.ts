@@ -10,6 +10,7 @@ import {
 import type { ScryfallCache } from './cache';
 import type { ScryfallCard } from './types';
 import type { ImportRow } from './parsers/types';
+import { parseImport } from './parsers';
 
 function card(overrides: Partial<ScryfallCard> = {}): ScryfallCard {
   return {
@@ -338,6 +339,21 @@ describe('resolveCards', () => {
       expect(out.resolved[0]?.id).toBe('sf-fca');
       expect(out.unresolvedNames).toEqual([]);
       expect(identifiersOf(fetchSpy, 1)).toEqual([{ set: 'fca', collector_number: '39' }]);
+    });
+
+    // E1197: these lines used to import as Force of Negation, whose Japanese
+    // flavor name folded to the same empty key as each of them.
+    it('leaves junk and unknown non-Latin lines of a pasted list unresolved', async () => {
+      const junk = ['---', '???', '()', '🔥', '稲妻', 'Молния'];
+      const { rows } = parseImport(junk.join('\n'));
+      const fetchSpy = vi.spyOn(global, 'fetch').mockImplementation(async () => empty());
+      const pending = resolveCards(rows, fakeCache());
+      await vi.runAllTimersAsync();
+      const out = await pending;
+      expect(rows.length).toBeGreaterThan(0);
+      expect(out.resolved.filter(Boolean)).toEqual([]);
+      expect(out.unresolvedNames).toEqual(rows.map((r) => r.name));
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
     });
 
     it('never retries a name that resolved as a real card', async () => {
