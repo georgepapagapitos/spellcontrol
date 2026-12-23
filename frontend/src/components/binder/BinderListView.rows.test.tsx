@@ -135,7 +135,9 @@ describe('BinderListView on a large binder', () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
       this: HTMLElement
     ) {
-      return { height: this.closest('.collection-list.is-compact, .collection-list.is-table') ? 25 : 62 } as DOMRect;
+      return {
+        height: this.closest('.collection-list.is-compact, .collection-list.is-table') ? 25 : 62,
+      } as DOMRect;
     });
     const big = binder(cards, 'switched');
     const { container, rerender } = render(view(big));
