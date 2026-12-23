@@ -280,4 +280,35 @@ describe('settleCostClip', () => {
     release?.();
     vi.unstubAllGlobals();
   });
+
+  // The cell can change size before the observer's first report (a font swap,
+  // the sidebar opening), and that report is the only one it gets for it.
+  it('leaves them to be measured again by the first report', async () => {
+    let report: (cells: Element[]) => void = () => {};
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: (entries: { target: Element }[]) => void) {
+          report = (cells) => callback(cells.map((target) => ({ target })));
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    vi.resetModules();
+    const fresh = await import('./mana-cost-clip');
+    const el = cell('{W}{U}{B}{R}{G}{C}{W}', 4);
+    fresh.observeCostClip(el);
+    fresh.settleCostClip();
+    expect(el.classList.contains('is-clipped')).toBe(true);
+    // The cell widens: every symbol is back on the first line.
+    stub(el, { left: 100, top: 0, width: 200, height: 13 });
+    el.querySelectorAll('.ms').forEach((symbol, i) => {
+      stub(symbol, { left: 100 + i * 15, top: 0, width: 13, height: 13 });
+    });
+    report([el]);
+    expect(el.classList.contains('is-clipped')).toBe(false);
+    vi.unstubAllGlobals();
+  });
 });
