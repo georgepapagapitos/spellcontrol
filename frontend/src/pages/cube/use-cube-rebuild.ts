@@ -85,6 +85,11 @@ function offerUndo(
   }
 }
 
+/** The largest offered size a cube of `size` fills, or `size` below them all. */
+export function offeredSizeFloor(size: number): CubeSize {
+  return [...CUBE_SIZES].reverse().find((s) => s <= size) ?? (size as CubeSize);
+}
+
 /**
  * "Rebuild the rest": build first, then confirm with the real before and after
  * counts, then apply with an Undo back to the exact previous cube. The new cube
@@ -101,6 +106,8 @@ export function useCubeRebuild(
 ) {
   const [status, setStatus] = useState<'idle' | 'working' | 'error'>('idle');
   const [error, setError] = useState('');
+  /** A result there is nothing to retry: shown above the cube, which stays. */
+  const [notice, setNotice] = useState('');
   const [fetchProgress, setFetchProgress] = useState<{ fetched: number; total: number } | null>(
     null
   );
@@ -117,6 +124,7 @@ export function useCubeRebuild(
     if (!target) return;
     setStatus('working');
     setError('');
+    setNotice('');
     setFetchProgress(null);
     setRefineProgress(null);
     const controller = new AbortController();
@@ -142,16 +150,14 @@ export function useCubeRebuild(
       );
       if (controller.signal.aborted) return;
       if (built.picks.length === 0) {
-        setError('No eligible cards to rebuild from. Your cube is unchanged.');
-        setStatus('error');
+        setNotice('No eligible cards to rebuild from. Your cube is unchanged.');
+        setStatus('idle');
         return;
       }
       // A Commander cube grown past an offered size stores that offered size:
       // older builds have no legend target for any other, and halve the section.
       const cube =
-        built.format === 'commander'
-          ? { ...built, size: Math.max(...CUBE_SIZES.filter((s) => s <= size)) as CubeSize }
-          : built;
+        built.format === 'commander' ? { ...built, size: offeredSizeFloor(size) } : built;
       setPreview({ cubeId: target.id, cube, body: rebuildSummary(target, cube, size) });
       setStatus('idle');
     } catch (e) {
@@ -182,6 +188,7 @@ export function useCubeRebuild(
   return {
     status,
     error,
+    notice,
     fetchProgress,
     refineProgress,
     preview,
