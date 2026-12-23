@@ -33,7 +33,8 @@ export function BinderCapacityInput({ value, onChange }: Props) {
         if (Number.isInteger(cards) && cards > 0) onChange(cards);
       }}
       onBlur={() => {
-        const cards = parseInt(text);
+        // Not parseInt, which reads "1e3" as 1.
+        const cards = Math.floor(Number(text));
         const next = Number.isFinite(cards) && cards > 0 ? cards : 1;
         onChange(next);
         setText(String(next));
