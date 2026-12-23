@@ -249,6 +249,13 @@ export function summarizeGame(state: GameState, now: number = Date.now()): GameS
   const total = state.players.length;
   const placement = new Map<number, number>();
   finalElims.forEach((e, i) => placement.set(e.seat, total - i));
+  // A Two-Headed Giant team goes out as one, so its two seats place as one.
+  if (state.format === '2hg') {
+    for (const e of finalElims) {
+      const team = finalElims.filter((o) => fallsWith(state.format, o.seat, e.seat));
+      placement.set(e.seat, Math.min(...team.map((o) => placement.get(o.seat)!)));
+    }
+  }
   if (state.winnerSeat != null) placement.set(state.winnerSeat, 1);
   // A Two-Headed Giant win is the team's: the teammate shares first place.
   for (const p of state.players) if (isWinningSeat(state, p.seat)) placement.set(p.seat, 1);

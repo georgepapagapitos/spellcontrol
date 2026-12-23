@@ -2462,6 +2462,37 @@ describe('PATCH validates note / add-player payloads and bounds batch size (F2)'
     expect(res.status).toBe(400);
   });
 
+  it('rejects a starting life or added seat below one', async () => {
+    const host = await registerAndGetCookie('games_life_neg');
+    const created = await request(app).post('/api/games').set('Cookie', host).send({});
+    const code = created.body.game.code as string;
+    const send = (action: object) =>
+      request(app)
+        .patch(`/api/games/${code}`)
+        .set('Cookie', host)
+        .send({ baseVersion: created.body.game.version, actions: [action] });
+    for (const startingLife of [-20, 0]) {
+      expect((await send({ type: 'settings', patch: { startingLife } })).status).toBe(400);
+    }
+    const player = { id: 'g', userId: null, seat: 1, name: 'x', life: -5 };
+    expect((await send({ type: 'add-player', player })).status).toBe(400);
+  });
+
+  it('rejects commander damage from a seat that is not at the table', async () => {
+    const host = await registerAndGetCookie('games_from_seat');
+    const created = await request(app).post('/api/games').set('Cookie', host).send({});
+    const code = created.body.game.code as string;
+    const res = await request(app)
+      .patch(`/api/games/${code}`)
+      .set('Cookie', host)
+      .send({
+        baseVersion: created.body.game.version,
+        actions: [{ type: 'cmd-dmg', seat: 0, fromSeat: 7, delta: 3, actorSeat: 0 }],
+      });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('Invalid fromSeat.');
+  });
+
   it('rejects a PATCH action batch over 32KB with 413', async () => {
     const cookie = await registerAndGetCookie('games_patch_big');
     const created = await request(app).post('/api/games').set('Cookie', cookie).send({});

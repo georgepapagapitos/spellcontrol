@@ -159,6 +159,20 @@ function tap(el: HTMLElement) {
 }
 
 describe('Your panel', () => {
+  it('drops the running count beside the button when the tap is lost', async () => {
+    let lose!: () => void;
+    dispatchOnline.mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => (lose = () => resolve(false)))
+    );
+    const { container } = render(
+      <OnlineGameView game={makeTestGame([makeTestPlayer({ userId: 'user_1' })])} />
+    );
+    tap(screen.getByRole('button', { name: '-1 life' }));
+    expect(container.querySelector('.ogv-life-step-count')?.textContent).toBe('1');
+    await act(async () => lose());
+    expect(container.querySelector('.ogv-life-step-count')).toBeNull();
+  });
+
   it('dispatches only your own seat on a life tap', () => {
     const game = makeTestGame([
       makeTestPlayer({ id: 'p0', userId: 'user_1', seat: 0, name: 'Alice' }),

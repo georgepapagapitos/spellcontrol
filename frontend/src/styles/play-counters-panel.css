@@ -841,7 +841,8 @@
 
   @container (max-width: 12rem) and (min-height: 10rem) {
     .player-panel.is-cmd-self:not([data-sideways]) {
-      --cmd-focus-bar-h: 4.5rem;
+      /* Two title lines over the 44px Return. */
+      --cmd-focus-bar-h: 5rem;
     }
 
     .player-panel.is-cmd-self:not([data-sideways]) .pp-cmd-focus-bar {
@@ -850,9 +851,14 @@
       padding-block: var(--space-0-5);
     }
 
+    /* A 5-6 player seat is narrower than the title: it takes a second line
+       rather than reading "Commander damage recei…". */
     .player-panel.is-cmd-self:not([data-sideways]) .pp-cmd-focus-title {
       flex: 0 0 auto;
       max-width: 100%;
+      line-height: 1.15;
+      white-space: normal;
+      text-wrap: balance;
     }
   }
 }

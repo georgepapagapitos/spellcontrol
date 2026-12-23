@@ -386,11 +386,20 @@ describe('summarizeGame in Two-Headed Giant', () => {
   const places = (state: GameState) => summarizeGame(state, 9000).seats.map((s) => s.placement);
 
   it('places both seats of a team from its one concede', () => {
-    expect(places(run(table(), [flag(0, true)]))).toEqual([6, 5, null, null, null, null]);
+    expect(places(run(table(), [flag(0, true)]))).toEqual([5, 5, null, null, null, null]);
+  });
+
+  it.each<[string, GameAction]>([
+    ['concedes', { type: 'eliminate', seat: 2, eliminated: true }],
+    ['is run out of life', { type: 'life', seat: 2, delta: -40, actorSeat: 2 }],
+  ])('gives both teammates one placement when a 2HG team %s', (_how, action) => {
+    const g = run({ ...lobby(), format: '2hg' }, [{ type: 'start' }, action]);
+    const s = summarizeGame(g, 99_000);
+    expect(s.seats.map((x) => x.placement)).toEqual([1, 1, 3, 3]);
   });
 
   it('forgets both seats when the team comes back', () => {
     const state = run(table(), [flag(0, true), flag(0, false), flag(2, true)]);
-    expect(places(state)).toEqual([null, null, 6, 5, null, null]);
+    expect(places(state)).toEqual([null, null, 5, 5, null, null]);
   });
 });
