@@ -64,6 +64,10 @@ const sorted = (_key: string, v: unknown) =>
     ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)))
     : v;
 
+/** Equal content, whatever the key order. */
+export const sameValue = (a: unknown, b: unknown): boolean =>
+  a === b || JSON.stringify(a, sorted) === JSON.stringify(b, sorted);
+
 /** `sameRow` for a copy that went through the server, which reorders keys. */
 export function sameStoredRow(kind: EntityKind, a: Row, b: Row): boolean {
   return (

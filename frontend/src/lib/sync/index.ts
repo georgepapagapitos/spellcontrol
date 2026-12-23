@@ -50,8 +50,8 @@ import {
   storesReadPartial,
   takeBinderRemapOwed,
   unhydratedIds,
-  stillAsPulledOver,
 } from './partial-pull';
+import { changedRow } from './changed-rows';
 import { buildOutbound, upsertMutation } from './outbound';
 import {
   carryDerived,
@@ -64,7 +64,6 @@ import {
   saveFailed,
   removedFromSnapshot,
   replaceHeld,
-  sameStoredRow,
   setHeldRev,
 } from './held-rows';
 import { listenToTabs, stopListeningToTabs, tellTabs, type TabMessage } from './tab-messages';
@@ -949,59 +948,16 @@ async function writeChanges<T>(
 
   const groupConfirmedCounts = kind === 'card' ? confirmedGroupCounts(local) : undefined;
 
-  // O(kind-size) JSON.stringify per call to detect changes — fine at
-  // realistic collection sizes (one diff per user action, no network); hash the
-  // rows if a profiler ever flags it. Identical stringify ⟹ identical content,
-  // so skipping is never lossy. Unpushed rows (rev 0) are never skipped, so a
-  // pending mutation that was dropped pre-ack still gets retried.
-  const changedRows: estore.StoredRow[] = [];
+  // Each row is decided and written in one transaction, so a pull page can't
+  // land between the two (E1201).
+  const byId = new Map(candidates.map((c) => [c.id, c]));
   const muts: queue.Mutation[] = [];
-  for (const candidate of candidates) {
-    const { id, base, derivedFrom } = candidate;
-    const r = toRow(candidate.row);
-    const key = `${kind}:${id}`;
-    // A rewrite of a row a pull has since written: derived from old data, and
-    // the read above may predate that write. A person's edit is never skipped.
-    if (derivedFrom && stillAsPulledOver(key, r)) continue;
-    // The person's own write from here on: an Undo must be able to put it back.
-    unhydratedIds.delete(key);
-    const existing = localById.get(id);
-    const live = existing != null && existing.deletedAt == null ? existing : undefined;
-    // A derived change to a row another tab has since written or deleted is
-    // derived from old data: drop it.
-    if (derivedFrom && !(live && sameStoredRow(kind, live.data as object, derivedFrom))) continue;
-    const unchanged =
-      live != null && live.rev > 0 && JSON.stringify(live.data) === JSON.stringify(r);
-    if (unchanged) continue;
-    // A deck someone else wrote since this tab read it: claim the rev the edit
-    // was made on, so the server reports a conflict instead of taking it.
-    const clash =
-      kind === 'deck' &&
-      candidate.rev !== undefined &&
-      base !== undefined &&
-      live !== undefined &&
-      baseRevFor(live) > candidate.rev &&
-      !sameStoredRow(kind, live.data as object, base);
-    const syncedRev = clash ? candidate.rev! : baseRevFor(existing);
-    changedRows.push({
-      id,
-      data: r,
-      rev: 0,
-      ...(syncedRev > 0 ? { syncedRev } : {}),
-      deletedAt: null,
-      ...(kind === 'card' && getImportId ? { importId: getImportId(r) } : {}),
-    });
-    const mut = upsertMutation(
-      kind,
-      id,
-      r,
-      kind === 'card' && getImportId ? getImportId(r) : undefined,
-      existing == null ? groupConfirmedCounts : undefined
-    );
-    if (mut.op === 'upsert' && kind === 'deck' && syncedRev > 0) mut.clientRev = syncedRev;
-    muts.push(mut);
-  }
-  if (changedRows.length > 0) await estore.putMany(kind, changedRows);
+  await estore.rewriteMany(kind, [...byId.keys()], (id, existing) => {
+    const rowOpts = { toRow, getImportId, groupCounts: groupConfirmedCounts };
+    const change = changedRow(kind, byId.get(id)!, existing, rowOpts);
+    if (change) muts.push(change.mut);
+    return change?.row;
+  });
   if (isStale(epoch)) return;
 
   // A removal is the person's own write even where the pull had already dropped

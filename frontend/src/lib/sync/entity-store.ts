@@ -352,6 +352,29 @@ export async function putTombstones(
 }
 
 /** Hard-delete a row by id. Used on logout / boot wipe, not on tombstone apply. */
+/**
+ * `putMany` where each row is built from what is stored now, in the same
+ * transaction: no other write lands between. `build` must not await.
+ */
+export async function rewriteMany(
+  kind: EntityKind,
+  ids: string[],
+  build: (id: string, stored: StoredRow | undefined) => StoredRow | undefined
+): Promise<void> {
+  if (ids.length === 0) return;
+  const gated = await gatedTx([storeName(kind)]);
+  if (!gated) return;
+  const { tx } = gated;
+  const store = tx.objectStore(storeName(kind));
+  await Promise.all(
+    ids.map(async (id) => {
+      const row = build(id, (await store.get(id)) as StoredRow | undefined);
+      if (row) await store.put(row);
+    })
+  );
+  await tx.done;
+}
+
 export async function deleteMany(kind: EntityKind, ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   const gated = await gatedTx([storeName(kind)]);
