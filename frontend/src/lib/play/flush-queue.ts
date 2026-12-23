@@ -62,11 +62,11 @@ export interface Unsure {
   alsoLost: boolean;
 }
 
-export const PART_LOST = 'Only part of that went through. Check your totals.';
+export const PART_LOST = 'Only part of that went through. Check the totals.';
 /** For a request that may or may not have reached the server. */
-export const MAYBE_LOST = 'That may not have gone through. Check your totals.';
+export const MAYBE_LOST = 'That may not have gone through. Check the totals.';
 /** A tap refused as behind. It may have been this player's own late tap that moved it. */
-export const GAME_MOVED = "That didn't go through. The game changed first, so check your totals.";
+export const GAME_MOVED = "That didn't go through. The game changed first, so check the totals.";
 export const LEFT_BEHIND = 'Taps at your last table may not have gone through. Check its totals.';
 
 /** How long a lost tap's message stays up, however fast the next taps come. */
@@ -77,7 +77,7 @@ export const NOTICE_HOLD_MS = 10_000;
  * a later log shows the tap landed after all, or on the first reply once it
  * has been up for `NOTICE_HOLD_MS`.
  */
-export function createNotice() {
+export function createNotice(onLoss: () => void = () => {}) {
   let text: string | null = null;
   let unsure: Unsure | null = null;
   let since = 0;
@@ -95,6 +95,7 @@ export function createNotice() {
     lose(message: string, open: Unsure | null = null): string {
       // With a message already up, one batch landing can't take back all of it.
       say(message, open && text ? { ...open, alsoLost: true } : open);
+      onLoss();
       return message;
     },
     /** The message once `fresh` is on screen. */

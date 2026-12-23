@@ -108,6 +108,12 @@
   list-style: none;
 }
 
+/* A tile with its own buttons needs room for them: in a 7rem column they
+   spilled over the next player's. */
+.ogv-opponents:has(.ogv-life--compact) {
+  grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), 1fr));
+}
+
 .ogv-opp {
   --ogv-base: var(--border-strong);
   --ogv-edge: var(--border);
@@ -514,6 +520,20 @@
 
   .ogv-you-head {
     grid-column: 1 / -1;
+  }
+
+  /* Over the tools column, standing on its foot: below the life column it hung
+     out of the panel, off screen when the panel was stuck. Out of flow, so the
+     grid area is only its box and nothing is resized by it. */
+  .ogv-you-life {
+    display: contents;
+  }
+
+  .ogv-you .ogv-error {
+    grid-column: 2;
+    grid-row: 2;
+    top: auto;
+    bottom: 0;
   }
 
   .ogv-life--primary .ogv-life-num {

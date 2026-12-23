@@ -16,6 +16,7 @@ import { loadHordeDeck, resolveHordeSettings } from '../../lib/horde';
 
 const dispatchOnline = vi.fn(async (_actions: GameAction | GameAction[]) => true);
 const dismissOnlineError = vi.fn();
+const mockLosses = vi.hoisted(() => ({ current: 0 }));
 const raiseGameRequest = vi.fn();
 const cancelGameRequest = vi.fn();
 let mockOnlineRequests: Record<number, GameRequest> = {};
@@ -25,6 +26,7 @@ vi.mock('../../store/play', () => ({
     selector: (s: {
       dispatchOnline: typeof dispatchOnline;
       dismissOnlineError: typeof dismissOnlineError;
+      onlineLosses: number;
       onlineRequests: Record<number, GameRequest>;
       raiseGameRequest: typeof raiseGameRequest;
       cancelGameRequest: typeof cancelGameRequest;
@@ -33,6 +35,7 @@ vi.mock('../../store/play', () => ({
     selector({
       dispatchOnline,
       dismissOnlineError,
+      onlineLosses: mockLosses.current,
       onlineRequests: mockOnlineRequests,
       raiseGameRequest,
       cancelGameRequest,
@@ -176,7 +179,23 @@ describe('Your panel', () => {
     expect(plus.compareDocumentPosition(alert)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     fireEvent.click(within(alert).getByRole('button', { name: 'Dismiss' }));
     expect(dismissOnlineError).toHaveBeenCalledOnce();
+    // Not left on <body> when the button goes with the message.
+    expect(document.activeElement).toBe(within(you).getByRole('button', { name: '-1 life' }));
     expect(screen.getAllByRole('alert')).toHaveLength(1);
+  });
+
+  it('shows a second identical loss as a new alert, and a successful tap as none', () => {
+    const game = makeTestGame([makeTestPlayer({ userId: 'user_1' })]);
+    const view = () => <OnlineGameView game={game} errorMessage="Lost." />;
+    mockLosses.current = 1;
+    const { rerender } = render(view());
+    const first = screen.getByRole('alert');
+    rerender(view());
+    expect(screen.getByRole('alert')).toBe(first);
+    mockLosses.current = 2;
+    rerender(view());
+    expect(screen.getByRole('alert')).not.toBe(first);
+    mockLosses.current = 0;
   });
 
   it('drops the running count beside the button when the tap is lost', async () => {

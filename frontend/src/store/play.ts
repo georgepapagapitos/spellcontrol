@@ -314,6 +314,8 @@ interface PlayState {
   hydrated: boolean;
   /** Last error from an online action; surfaced in the UI. */
   onlineError: string | null;
+  /** Losses said so far: a second identical one is still a new alert. */
+  onlineLosses: number;
   /** Whether the online poll loop is running. */
   onlinePolling: boolean;
   /**
@@ -503,7 +505,9 @@ let pollVisibilityHandler: (() => void) | null = null;
 let pendingActions: GameAction[] = [];
 const refusals = createRefusals();
 /** What was lost, kept up long enough to be read. */
-const notice = createNotice();
+const notice = createNotice(() =>
+  usePlayStore.setState((s) => ({ onlineLosses: s.onlineLosses + 1 }))
+);
 let flushPromise: Promise<void> | null = null;
 let serverVersion = 0;
 let serverCode: string | null = null;
@@ -888,6 +892,7 @@ export const usePlayStore = create<PlayState>()(
       pendingResults: [],
       hydrated: false,
       onlineError: null,
+      onlineLosses: 0,
       onlinePolling: false,
       boardVisible: true,
       hapticsEnabled: true,

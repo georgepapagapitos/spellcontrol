@@ -62,7 +62,11 @@ Two deliberate non-rules:
 **Where the online table says a tap was lost.** Inside your own panel,
 hanging below the life buttons over the tools and out of flow, with a dismiss
 button: the message stays up for ten seconds or more, a floating one lay over
-your life total, and one in flow moved the buttons under your thumb. A watcher with no seat, and a
+your life total, and one in flow moved the buttons under your thumb. From 1024px it
+lies over the tools column instead, standing on its foot, so it stays inside
+the panel. Each loss is a new alert. It puts itself away after 45 seconds,
+never while it has focus or the pointer is on it; Dismiss hands focus to a
+life button. It says "the totals", since the tap may have been for a guest. A watcher with no seat, and a
 finished game, get it at the top, pinned below the Play tab strip.
 
 ## The table's keyboard map (2026-09-20 ruling)

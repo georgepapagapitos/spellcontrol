@@ -14,7 +14,7 @@ import { createGame, getGame, patchGame } from '@/lib/play/games-api';
 import { capture, popUndo, runSuppressed } from '@/lib/play/undo-stack';
 import { usePlayStore } from './play';
 
-export const FAILED = 'That may not have gone through. Check your totals.';
+export const FAILED = 'That may not have gone through. Check the totals.';
 export let server: GameState;
 let games = 0;
 export const st = () => usePlayStore.getState();

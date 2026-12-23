@@ -12,6 +12,20 @@ describe('the online game error banner', () => {
     );
   });
 
+  it('lies over the tools column on a wide screen, inside the panel', () => {
+    const wide = css.slice(css.indexOf('@media (min-width: 1024px)'));
+    expect(wide).toMatch(/\.ogv-you-life\s*\{\s*display:\s*contents/);
+    expect(wide).toMatch(
+      /\.ogv-you \.ogv-error\s*\{[^}]*grid-column:\s*2;\s*grid-row:\s*2;[^}]*bottom:\s*0/
+    );
+  });
+
+  it('gives a tile with buttons room for them', () => {
+    expect(css).toMatch(
+      /\.ogv-opponents:has\(\.ogv-life--compact\)\s*\{[^}]*minmax\(min\(10rem, 100%\), 1fr\)/
+    );
+  });
+
   it('otherwise sticks below the Play tab strip, not over it', () => {
     expect(css).toMatch(
       /\.ogv-error\s*\{[^}]*position:\s*sticky;[^}]*top:\s*var\(--hub-tabs-pin\)/

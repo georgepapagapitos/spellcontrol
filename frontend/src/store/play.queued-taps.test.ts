@@ -39,8 +39,8 @@ import {
   meanwhile,
 } from './play.online.fixtures';
 
-const PART_LOST = 'Only part of that went through. Check your totals.';
-const MOVED = "That didn't go through. The game changed first, so check your totals.";
+const PART_LOST = 'Only part of that went through. Check the totals.';
+const MOVED = "That didn't go through. The game changed first, so check the totals.";
 
 describe('taps queued behind a request whose reply was lost', () => {
   it('go out when the table is as they left it, and nothing is reported lost', async () => {
@@ -271,6 +271,20 @@ describe('the lost-tap message', () => {
     await b;
     await st().refreshOnline();
     expect(st().onlineError).toBe(PART_LOST);
+  });
+
+  it('counts each loss, the same words or not, and no successful tap', async () => {
+    await setup();
+    const before = st().onlineLosses;
+    for (let i = 0; i < 2; i++) {
+      const go = hold('lost-request');
+      const a = tap(life(-1));
+      await go();
+      await a;
+      expect(st().onlineLosses).toBe(before + i + 1);
+    }
+    await tap(life(-1));
+    expect(st().onlineLosses).toBe(before + 2);
   });
 
   it('can be put away, and does not come back with the next tap', async () => {

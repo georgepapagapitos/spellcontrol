@@ -6,7 +6,14 @@ import {
   type GameAction,
   type GameState,
 } from '@spellcontrol/game-core';
-import { afterFailure, createNotice, createRefusals } from './flush-queue';
+import {
+  afterFailure,
+  createNotice,
+  createRefusals,
+  GAME_MOVED,
+  MAYBE_LOST,
+  PART_LOST,
+} from './flush-queue';
 
 const tap = (): GameAction => ({ type: 'life', seat: 0, delta: -1, actorSeat: 0 });
 
@@ -25,6 +32,15 @@ describe('createRefusals', () => {
     end();
     await b;
     expect(answers).toEqual(['first false', 'second true']);
+  });
+});
+
+describe('the lost-tap messages', () => {
+  it("don't claim a guest's total is yours", () => {
+    for (const said of [PART_LOST, MAYBE_LOST, GAME_MOVED]) {
+      expect(said).toContain('the totals');
+      expect(said).not.toContain('your');
+    }
   });
 });
 

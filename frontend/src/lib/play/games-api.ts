@@ -345,7 +345,7 @@ export async function patchGame(
       body: JSON.stringify({ baseVersion, actions }),
     },
     // The only request a tap rides on.
-    'That took too long. Check your totals.'
+    'That took too long. Check the totals.'
   );
   return { game: data.game };
 }

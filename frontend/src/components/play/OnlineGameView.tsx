@@ -1,5 +1,5 @@
 import { endTableBody, GAME_OVER_NO_WINNER } from '@/lib/play/shared-copy';
-import { Castle, Clock, Compass, Crown, Hand, Headphones, Trophy, Undo2, X } from 'lucide-react';
+import { Castle, Clock, Compass, Crown, Hand, Headphones, Trophy, Undo2 } from 'lucide-react';
 import { DiscordMark } from '@/components/shared/DiscordMark';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DesignationKind, GameAction, GamePlayer, GameState } from '@spellcontrol/game-core';
@@ -27,13 +27,14 @@ import { ConfirmDialog } from '@/components/overlays/ConfirmDialog';
 import { coopResultLabel } from '@/lib/horde/horde-records';
 import { Chip } from '../shared/Chip';
 import { DungeonControl } from './DungeonControl';
+import { LostTapNotice } from './LostTapNotice';
 import { GameRecap } from './GameRecap';
 import { PhaseChip } from './PhaseChip';
 import { SpectatorHorde } from './SpectatorHorde';
 import './OnlineGameView.css';
 
 import { userMessage } from '@/lib/util/user-error';
-import { Button, IconButton } from '@/components/shared/Button';
+import { Button } from '@/components/shared/Button';
 import { useHostClaim } from '@/lib/play/use-host-claim';
 import { isDiscordLink, voiceLinkLabel } from '@/lib/play/voice-link';
 
@@ -761,6 +762,8 @@ function YourPanel({
   const cmdDmgValues = Object.values(player.commanderDamage);
   const maxCmdDmg = cmdDmgValues.length > 0 ? Math.max(...cmdDmgValues) : 0;
   const flashing = useLethalFlash(player, game);
+  const lossCount = usePlayStore((s) => s.onlineLosses);
+  const lifeRef = useRef<HTMLDivElement>(null);
 
   const claim = (designation: DesignationKind, held: boolean) => {
     dispatch({
@@ -808,7 +811,7 @@ function YourPanel({
 
       {/* The message hangs over the tools, out of flow: nothing moves under the
           thumb, and it lies over neither your total nor the life buttons. */}
-      <div className="ogv-you-life">
+      <div className="ogv-you-life" ref={lifeRef}>
         <LifeControls
           player={player}
           dispatch={dispatch}
@@ -816,15 +819,18 @@ function YourPanel({
           chipsNonce={chipsNonce}
         />
         {error && (
-          <div className="ogv-error" role="alert">
-            <span>{error}</span>
-            <IconButton
-              className="ogv-error-close"
-              label="Dismiss"
-              onClick={onDismissError}
-              icon={<X width={16} height={16} strokeWidth={2} />}
-            />
-          </div>
+          <LostTapNotice
+            key={lossCount}
+            message={error}
+            onExpire={onDismissError}
+            onDismiss={() => {
+              onDismissError();
+              // The button goes with the message; keep focus on the taps.
+              lifeRef.current
+                ?.querySelector<HTMLElement>('[aria-label="-1 life"]')
+                ?.focus({ preventScroll: true });
+            }}
+          />
         )}
       </div>
 

@@ -37,11 +37,11 @@ import {
   meanwhile,
 } from './play.online.fixtures';
 
-const PART_LOST = 'Only part of that went through. Check your totals.';
+const PART_LOST = 'Only part of that went through. Check the totals.';
 const other = (seat: number) => {
   meanwhile((server) => applyAction(server, { type: 'life', seat, delta: -1, actorSeat: seat }));
 };
-const MOVED = "That didn't go through. The game changed first, so check your totals.";
+const MOVED = "That didn't go through. The game changed first, so check the totals.";
 
 describe('when only other seats changed', () => {
   it('a queued tap goes out after its lost reply', async () => {
@@ -109,7 +109,7 @@ describe('when only other seats changed', () => {
 });
 
 describe('a request that got no answer', () => {
-  const SLOW = 'That took too long. Check your totals.';
+  const SLOW = 'That took too long. Check the totals.';
 
   it('is not sent again, and the message goes if it lands after all', async () => {
     await setup();
