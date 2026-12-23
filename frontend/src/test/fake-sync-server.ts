@@ -28,6 +28,10 @@ interface FakeServer {
   failAt: number;
   /** Runs before page N is read: another device's writes, or a test's hold. */
   before: Map<number, () => unknown>;
+  /** Runs after page N and its counts are read, before the client gets them. */
+  after: Map<number, () => unknown>;
+  /** The cursor each page request asked from; 0 is a whole-account fetch. */
+  asked: number[];
   pushed: { upserts: Op[]; deletions: Op[] }[];
   conflicted: string[];
   /** Every push rejects, as when the network drops. */
@@ -45,6 +49,8 @@ export const server = ((globalThis as { __fakeSync?: FakeServer }).__fakeSync ??
   failAt: 0,
   /** Runs before page N is read: another device's writes, or a test's hold. */
   before: new Map<number, () => unknown>(),
+  after: new Map<number, () => unknown>(),
+  asked: [] as number[],
   pushed: [] as { upserts: Op[]; deletions: Op[] }[],
   conflicted: [] as string[],
   pushFails: false,
@@ -59,6 +65,7 @@ export const authApi = {
   },
   pullSync: async (since: number, _limit: unknown, fresh?: boolean) => {
     const n = ++server.served;
+    server.asked.push(since);
     await server.before.get(n)?.();
     if (server.failAt === n) throw new Error('network');
     // The server's own rules: by rev, tombstones skipped only on a fresh first page.
@@ -71,6 +78,7 @@ export const authApi = {
     for (const r of server.rows.values()) {
       if (r.deletedAt == null) counts[r.kind] = (counts[r.kind] ?? 0) + 1;
     }
+    await server.after.get(n)?.();
     return {
       rows,
       hasMore,
@@ -245,6 +253,8 @@ export async function resetFake(): Promise<void> {
   server.served = 0;
   server.failAt = 0;
   server.before.clear();
+  server.after.clear();
+  server.asked.length = 0;
   server.pushed.length = 0;
   server.conflicted.length = 0;
   server.pushFails = false;

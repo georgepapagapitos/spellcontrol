@@ -51,6 +51,7 @@ import {
   unhydratedIds,
   stillAsPulledOver,
 } from './partial-pull';
+import { hasDriftedFromServer } from './drift';
 import { buildOutbound, upsertMutation } from './outbound';
 import {
   carryDerived,
@@ -1143,41 +1144,6 @@ async function pullPages(
 }
 
 /**
- * Has this device drifted out of agreement with the account? (E291)
- *
- * A delta pull only ever returns rows newer than the cursor, so a row that
- * stayed at its old rev while the cursor moved past it — an earlier push the
- * server rejected, for instance — is never re-delivered and vanishes from this
- * device with no way back. One account held 36,883 live cards while its app
- * showed 500 and could not act on the rest. Nothing detected it, because
- * nothing ever compared the two. This does.
- *
- * Skipped while the outbound queue is non-empty: unpushed local writes mean the
- * counts SHOULD differ, and re-bootstrapping then would throw them away.
- */
-async function hasDriftedFromServer(
-  serverCounts: Partial<Record<EntityKind, number>>
-): Promise<boolean> {
-  if ((await queue.size()) > 0) return false;
-  // Web's equivalents of a non-empty queue: a push still in flight (a big
-  // import saving in the background while a focus pull runs) or rows waiting
-  // for a retry. Both make the local count legitimately exceed the server's.
-  if (webPushActive > 0 || webUnsyncedIds.size > 0) return false;
-  for (const kind of estore.ALL_KINDS) {
-    const server = serverCounts[kind];
-    if (server === undefined) continue; // older server build — nothing to check
-    if ((await estore.countLive(kind)) !== server) {
-      logger.warn(
-        `[sync] local ${kind} count disagrees with the server ` +
-          `(local ${await estore.countLive(kind)}, server ${server})`
-      );
-      return true;
-    }
-  }
-  return false;
-}
-
-/**
  * After a drift refetch has delivered the whole account: drop the confirmed
  * rows it did not include. Nothing is wiped beforehand, so a refetch that
  * fails partway leaves the device with no less than it had. `before` is each
@@ -1226,7 +1192,15 @@ async function pull(): Promise<void> {
     // away and refetch from scratch. Once per session: if the counts still
     // disagree after a clean refetch the cause is not staleness, and looping
     // would only hammer the server.
-    if (counts && !reconciledThisSession && (await hasDriftedFromServer(counts))) {
+    // Unsent or in-flight local writes make the counts differ by design.
+    const unsent = async () =>
+      (await queue.size()) > 0 || webPushActive > 0 || webUnsyncedIds.size > 0;
+    const recount = async () => {
+      const again = await pullPages(epoch);
+      appliedAny ||= again.appliedAny;
+      return isStale(epoch) ? undefined : again.counts;
+    };
+    if (counts && !reconciledThisSession && (await hasDriftedFromServer(counts, unsent, recount))) {
       if (isStale(epoch)) return;
       reconciledThisSession = true;
       logger.warn('[sync] refetching from scratch to resync with the server');

@@ -1465,8 +1465,10 @@ describe('drift reconcile (E291)', () => {
     ]);
     saveCursorForTest(900);
 
-    // Delta pull: nothing new, but the server says it holds 2 cards.
-    mockPull.mockResolvedValueOnce({ rows: [], cursor: 900, hasMore: false, counts: { card: 2 } });
+    // Delta pull: nothing new, but the server says it holds 2 cards. It is
+    // asked again before this is believed (E1200), and says so again.
+    const short = { rows: [], cursor: 900, hasMore: false, counts: { card: 2 } };
+    mockPull.mockResolvedValueOnce(short).mockResolvedValueOnce(short);
     // Refetch after the wipe delivers the real contents.
     mockPull.mockResolvedValueOnce({
       rows: [
@@ -1496,8 +1498,8 @@ describe('drift reconcile (E291)', () => {
 
     const ids = (await estore.getAllLive('card')).map((r) => r.id).sort();
     expect(ids).toEqual(['real-1', 'real-2']);
-    // Second pull went out from a zeroed cursor — a real bootstrap, not a delta.
-    expect(mockPull.mock.calls[1][0]).toBe(0);
+    // Third pull went out from a zeroed cursor — a real bootstrap, not a delta.
+    expect(mockPull.mock.calls[2][0]).toBe(0);
   });
 
   it('leaves a device that already agrees with the server alone', async () => {
@@ -1549,10 +1551,10 @@ describe('drift reconcile (E291)', () => {
     mockPull.mockResolvedValue({ rows: [], cursor: 900, hasMore: false, counts: { card: 7 } });
 
     await startSync('user-1');
-    expect(mockPull).toHaveBeenCalledTimes(2); // the delta + ONE refetch
+    expect(mockPull).toHaveBeenCalledTimes(3); // the delta, the recount, ONE refetch
 
     await refreshNow();
-    expect(mockPull).toHaveBeenCalledTimes(3); // the new delta only
+    expect(mockPull).toHaveBeenCalledTimes(4); // the new delta only
   });
 
   it('skips the check against a server build that sends no counts', async () => {
