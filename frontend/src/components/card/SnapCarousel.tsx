@@ -27,7 +27,8 @@ interface Props {
   renderSlide: (index: number) => ReactNode;
   windowRadius: number;
   className: string;
-  slideClassName: string | ((index: number) => string);
+  /** One class for every slide: they must all be the same width (see `DOM_RADIUS`). */
+  slideClassName: string;
   /** Tapping a peeking neighbor always centers it; this fires on top for the active slide too. */
   onSlideClick?: (index: number, isActive: boolean) => void;
   /** Arrow keys page the carousel while true (parents turn it off under a stacked sheet). */
@@ -45,28 +46,49 @@ interface Props {
 // content animations while it is on, so a pan is a pure compositor scroll).
 const SETTLE_MS = 150;
 
+// Only slides this close to the focus exist in the DOM; the two edge spacers
+// stand in for the rest, at the same total width. A few thousand slide divs
+// made opening (measure them all) and closing (restyle them all) a preview
+// slow. The DOM window recenters when the scroller settles, like the render
+// window: a mutation mid-gesture makes the browser re-snap. A long run of input
+// that never settles still moves it once the focus nears its edge.
+// ponytail: the spacers have no snap points, so one instant native jump of more
+// than DOM_RADIUS slides would snap back to the window's edge. No gesture makes
+// one (`scroll-snap-stop: always`); add snap points to the spacers if one does.
+export const DOM_RADIUS = 40;
+
+/** Where the slides sit in scroll coordinates: slide `i` is centered at `first + i * pitch`. */
+export interface SlideGeometry {
+  first: number;
+  pitch: number;
+}
+
 /**
- * Index of the slide whose center is nearest `viewCenter`, walking outward
- * from `from`. Centers are sorted, so the walk is O(distance moved) and never
- * scans the whole list — a collection preview can have thousands of slides.
+ * Index of the slide whose center is nearest `viewCenter`. Plain arithmetic,
+ * since the slides are evenly spaced; an exact tie goes to the side nearer `from`.
  */
-export function nearestSlide(centers: readonly number[], viewCenter: number, from: number): number {
-  if (centers.length === 0) return 0;
-  const d = (k: number) => Math.abs(centers[k] - viewCenter);
-  let i = Math.min(Math.max(from, 0), centers.length - 1);
-  while (i < centers.length - 1 && d(i + 1) < d(i)) i++;
-  while (i > 0 && d(i - 1) < d(i)) i--;
-  return i;
+export function slideAt(
+  { first, pitch }: SlideGeometry,
+  viewCenter: number,
+  count: number,
+  from: number
+): number {
+  if (count === 0) return 0;
+  const clamp = (i: number) => Math.min(Math.max(i, 0), count - 1);
+  if (pitch <= 0) return clamp(from);
+  const at = (viewCenter - first) / pitch;
+  const low = Math.floor(at);
+  return clamp(at - low === 0.5 ? (from <= low ? low : low + 1) : Math.round(at));
 }
 
 /**
  * The one centered scroll-snap carousel behind both card-inspect sheets
  * (`CardPreview`, `BinderPagePreview`). Swiping is native scroll-snap; this
- * never writes `scrollLeft` during a gesture. Slide geometry is measured once
- * per layout (mount, resize, count change) into a list of slide centers, and
- * the centered slide is then plain arithmetic on `scrollLeft` — deterministic,
- * no observer guessing. Edge spacers are measured from the real first/last
- * slide so the first and last snap points sit exactly at the scroll extremes.
+ * never writes `scrollLeft` during a gesture. Slide geometry is measured from
+ * the mounted slides (all one width), and the centered slide is then plain
+ * arithmetic on `scrollLeft` — deterministic, no observer guessing. Edge
+ * spacers take that width into account so the first and last snap points sit
+ * exactly at the scroll extremes, and also stand in for the unmounted slides.
  * Styling stays with the caller via `className` / `slideClassName`; this owns
  * behavior and structure only.
  */
@@ -91,60 +113,102 @@ export const SnapCarousel = forwardRef<SnapCarouselHandle, Props>(function SnapC
   const slideRefs = useRef<Array<HTMLDivElement | null>>([]);
   const beforeRef = useRef<HTMLDivElement>(null);
   const afterRef = useRef<HTMLDivElement>(null);
-  const centers = useRef<number[]>([]);
+  const geometry = useRef<(SlideGeometry & { width: number; track: number }) | null>(null);
   const indexRef = useRef(index);
   indexRef.current = index;
   const onIndexChangeRef = useRef(onIndexChange);
   onIndexChangeRef.current = onIndexChange;
 
-  const scrollTo = (i: number, behavior: ScrollBehavior = 'smooth') => {
+  const [domCenter, setDomCenter] = useState(index);
+  if (Math.abs(index - domCenter) > DOM_RADIUS * 0.75) setDomCenter(index);
+  const lo = Math.max(0, Math.min(domCenter, count - 1) - DOM_RADIUS);
+  const hi = Math.min(count - 1, domCenter + DOM_RADIUS);
+
+  const show = (i: number, behavior: ScrollBehavior) => {
     slideRefs.current[i]?.scrollIntoView({ inline: 'center', block: 'nearest', behavior });
+  };
+  // A target beyond the DOM window has to be mounted before it can be scrolled
+  // to: move the focus there first, and finish once that has rendered.
+  const pending = useRef<{ from: number; to: number; behavior: ScrollBehavior } | null>(null);
+  const scrollTo = (i: number, behavior: ScrollBehavior = 'smooth') => {
+    if (i < 0 || i >= count) return;
+    if (slideRefs.current[i]) return show(i, behavior);
+    // A smooth scroll starts two slides short, so it still glides into place.
+    const from = behavior === 'smooth' ? i - Math.sign(i - indexRef.current) * 2 : i;
+    pending.current = { from, to: i, behavior };
+    onIndexChangeRef.current(from);
   };
   useImperativeHandle(ref, () => ({ scrollTo }));
 
   const [windowCenter, setWindowCenter] = useState(index);
 
-  // Geometry. Spacers: (content width − edge slide width) / 2 − gap, so scroll
-  // 0 / scroll max are the first / last snap points. Then every slide's center
-  // in scroll coordinates (the leading spacer sits at the track's padding-left
-  // when scrollLeft is 0). Never runs per scroll event.
+  // Geometry. Spacers: (content width − slide width) / 2 − gap, so scroll 0 /
+  // scroll max are the first / last snap points, plus one pitch per unmounted
+  // slide on that side. Reads two mounted slides, never the whole list, and
+  // never runs per scroll event.
   const measure = () => {
     const track = trackRef.current;
     const before = beforeRef.current;
-    const slides = slideRefs.current;
-    const first = slides[0];
-    const last = slides[count - 1];
+    const first = slideRefs.current[lo];
+    const last = slideRefs.current[hi];
     if (!track || !before || !first || !last) return;
     const cs = getComputedStyle(track);
     const padLeft = parseFloat(cs.paddingLeft) || 0;
     const inner = track.clientWidth - padLeft - (parseFloat(cs.paddingRight) || 0);
-    const gap = parseFloat(cs.columnGap) || 0;
-    const px = (w: number) => `${Math.max(0, (inner - w) / 2 - gap)}px`;
-    before.style.flexBasis = px(first.offsetWidth);
-    if (afterRef.current) afterRef.current.style.flexBasis = px(last.offsetWidth);
-    const origin = before.offsetLeft - padLeft;
-    centers.current = slides
-      .slice(0, count)
-      .map((el) => (el ? el.offsetLeft + el.offsetWidth / 2 - origin : 0));
+    const box = first.getBoundingClientRect();
+    const width = box.width;
+    // Averaged over the whole window: it is multiplied by thousands.
+    const pitch =
+      hi > lo
+        ? (last.getBoundingClientRect().left - box.left) / (hi - lo)
+        : width + (parseFloat(cs.columnGap) || 0);
+    const gap = pitch - width;
+    const base = Math.max(0, (inner - width) / 2 - gap);
+    before.style.flexBasis = `${base + lo * pitch}px`;
+    if (afterRef.current) {
+      afterRef.current.style.flexBasis = `${base + (count - 1 - hi) * pitch}px`;
+    }
+    const was = geometry.current;
+    const center = padLeft + base + gap + width / 2;
+    geometry.current = { first: center, pitch, width, track: track.clientWidth };
+    // New slide sizes (rotation, window resize) move every unmounted slide's
+    // stand-in too. Not every browser follows the snapped slide through that
+    // (Firefox keeps `scrollLeft`), so put the current one back in the middle.
+    if (was && (Math.abs(was.width - width) > 0.5 || Math.abs(was.first - center) > 0.5)) {
+      show(indexRef.current, 'instant' as ScrollBehavior);
+    }
   };
+  const measureRef = useRef(measure);
+  measureRef.current = measure;
   useLayoutEffect(() => {
-    slideRefs.current.length = count;
-    measure();
+    measureRef.current();
+  }, [count, lo, hi]);
+
+  useLayoutEffect(() => {
     const track = trackRef.current;
     if (!track || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(measure);
+    const ro = new ResizeObserver(() => measureRef.current());
     ro.observe(track);
     return () => ro.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [count]);
+  }, [trackRef]);
+
+  useLayoutEffect(() => {
+    const p = pending.current;
+    if (!p || !slideRefs.current[p.to]) return;
+    pending.current = null;
+    if (p.from !== p.to) show(p.from, 'instant' as ScrollBehavior);
+    show(p.to, p.behavior);
+  });
 
   // Initial position: jump to the requested slide without animation (after
   // the spacers above are sized, so the target lands dead center).
   useLayoutEffect(() => {
-    scrollTo(index, 'instant' as ScrollBehavior);
+    show(index, 'instant' as ScrollBehavior);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const countRef = useRef(count);
+  countRef.current = count;
   // The one scroll listener: derive the centered slide, mark the track as
   // moving, and (re)arm the settle timer. Nothing here writes to the scroller.
   useEffect(() => {
@@ -153,16 +217,27 @@ export const SnapCarousel = forwardRef<SnapCarouselHandle, Props>(function SnapC
     let timer = 0;
     const settle = () => {
       setWindowCenter(indexRef.current);
+      setDomCenter(indexRef.current);
       track.classList.remove('is-scrolling');
     };
     const onScroll = () => {
       track.classList.add('is-scrolling');
-      const i = nearestSlide(
-        centers.current,
-        track.scrollLeft + track.clientWidth / 2,
-        indexRef.current
-      );
-      if (i !== indexRef.current) onIndexChangeRef.current(i);
+      const g = geometry.current;
+      const cur = indexRef.current;
+      const width = slideRefs.current[cur]?.getBoundingClientRect().width;
+      const resized =
+        g &&
+        width !== undefined &&
+        (Math.abs(width - g.width) > 0.5 || track.clientWidth !== g.track);
+      if (resized) {
+        // Rotation or a window resize, and this scroll beat the ResizeObserver.
+        // An index worked out from the old sizes could be far off and move the
+        // DOM window away from the current slide: re-measure instead.
+        measureRef.current();
+      } else if (g) {
+        const i = slideAt(g, track.scrollLeft + track.clientWidth / 2, countRef.current, cur);
+        if (i !== cur) onIndexChangeRef.current(i);
+      }
       window.clearTimeout(timer);
       timer = window.setTimeout(settle, SETTLE_MS);
     };
@@ -228,7 +303,7 @@ export const SnapCarousel = forwardRef<SnapCarouselHandle, Props>(function SnapC
       // stacked on `scrollTo` below that skipped a card on every desktop press.
       e.preventDefault();
       if (next === cur) return;
-      scrollTo(next);
+      scrollToRef.current(next);
     };
     // Capture: the sheet is the topmost overlay, so a host page's own
     // document-level key handling never preempts it.
@@ -240,16 +315,16 @@ export const SnapCarousel = forwardRef<SnapCarouselHandle, Props>(function SnapC
     <>
       <div className={className} ref={trackRef} role="region" aria-label={label} tabIndex={0}>
         <div className="snap-spacer" ref={beforeRef} aria-hidden="true" />
-        {Array.from({ length: count }, (_, i) => {
+        {Array.from({ length: hi - lo + 1 }, (_, n) => {
+          const i = lo + n;
           const active = i === index;
-          const cls = typeof slideClassName === 'function' ? slideClassName(i) : slideClassName;
           return (
             <div
               key={i}
               ref={(el) => {
                 slideRefs.current[i] = el;
               }}
-              className={`${cls}${active ? ' is-active' : ''}`}
+              className={`${slideClassName}${active ? ' is-active' : ''}`}
               // A slide holds the page's own controls (a binder page's tappable
               // cards), so it is a group, not a button: a button cannot contain
               // interactive content. Paging by keyboard is the arrow keys and
