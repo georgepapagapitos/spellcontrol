@@ -83,7 +83,8 @@ export function useKeepMeasurements(
     () => () => {
       const { virtualizer, id, count } = latest.current;
       // The measured rows only: `takeSnapshot` would build every row to find them.
-      if (!count || !virtualizer.itemSizeCache.size) return;
+      // Optional: tests that stand in for the virtualizer have no size cache.
+      if (!count || !virtualizer.itemSizeCache?.size) return;
       saved.delete(id); // re-inserted below, so the first key is the oldest
       saved.set(id, { layout: layoutOf(count), sizes: [...virtualizer.itemSizeCache] });
       if (saved.size > KEPT) saved.delete(saved.keys().next().value!);
