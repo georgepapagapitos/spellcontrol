@@ -8,6 +8,7 @@ import {
 } from '@/lib/account/auth-api';
 import * as queue from './mutation-queue';
 import * as estore from './entity-store';
+import { hasDriftedFromServer } from './drift';
 import { isWipePending, reportLoadFailure, wipePersistent } from './local-wipe';
 import { clearOwner, loadOwner, saveOwner } from './owner-key';
 import { areWritesLocked, bumpWipeEpoch, currentWipeEpoch, isStale, isWiped } from './wipe-epoch';
@@ -51,7 +52,6 @@ import {
   unhydratedIds,
   stillAsPulledOver,
 } from './partial-pull';
-import { hasDriftedFromServer } from './drift';
 import { buildOutbound, upsertMutation } from './outbound';
 import {
   carryDerived,
