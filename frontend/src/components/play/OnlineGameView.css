@@ -12,10 +12,10 @@
 }
 
 /* Sticky: your own controls sit at the foot of a long page, and this is the
-   only thing that says a tap was lost. */
+   only thing that says a tap was lost. It pins below the Play tab strip. */
 .ogv-error {
   position: sticky;
-  top: 0;
+  top: var(--hub-tabs-pin);
   z-index: var(--z-popover);
   background: var(--err-bg);
   border: 1px solid var(--err-border);

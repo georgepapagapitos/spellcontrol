@@ -84,11 +84,16 @@ export function OnlineGameView({ game, errorMessage, onEnd, onLeave, onRematch }
   // action, and the leave/end paths already clearUndo via resetOnlineState
   // (store/play.ts).
   const [undoError, setUndoError] = useState<string | null>(null);
+  // Bumped when the running burst no longer stands (undone, or a tap was lost):
+  // LifeControls drops its floating-delta chip, mirroring GameBoard.
+  const [chipsNonce, setChipsNonce] = useState(0);
   const dispatchTracked = useCallback(
     async (action: GameAction) => {
       setUndoError(null);
       const drop = capture(game.id, game, action);
-      if ((await dispatchOnline(action)) === false) drop();
+      if ((await dispatchOnline(action)) !== false) return;
+      drop();
+      setChipsNonce((n) => n + 1);
     },
     [game, dispatchOnline]
   );
@@ -96,27 +101,25 @@ export function OnlineGameView({ game, errorMessage, onEnd, onLeave, onRematch }
   // Undo = actions reversing the last change, sent as ONE dispatchOnline batch
   // (not N sequential calls) so the optimistic UI and version handling stay
   // atomic. If the server doesn't take it, the entry goes back on the stack and
-  // the error banner says so. `undoNonce` tells LifeControls to drop its
-  // floating-delta chip the instant a burst is undone, mirroring GameBoard.
-  const [undoNonce, setUndoNonce] = useState(0);
+  // the error banner says so.
   const undoLabel = game.status !== 'finished' ? peekLabel(game.id) : null;
   const onUndo = useCallback(async () => {
     const { actions, restore } = popUndo(game.id, game);
     setUndoError(null);
     if (actions.length === 0) {
-      setUndoNonce((n) => n + 1);
+      setChipsNonce((n) => n + 1);
       return;
     }
     let sent: Promise<boolean> | undefined;
     runSuppressed(() => {
       sent = dispatchOnline(actions);
     });
-    setUndoNonce((n) => n + 1);
+    setChipsNonce((n) => n + 1);
     haptics.tap();
     if ((await sent) !== false) return;
     restore();
     setUndoError("Couldn't undo. Try again.");
-    setUndoNonce((n) => n + 1);
+    setChipsNonce((n) => n + 1);
   }, [game, dispatchOnline]);
 
   // Keyboard undo (Cmd/Ctrl+Z) — mirrors GameBoard: skipped while typing in
@@ -315,7 +318,7 @@ export function OnlineGameView({ game, errorMessage, onEnd, onLeave, onRematch }
                 dispatch={dispatchTracked}
                 editable={canEditPlayer(p)}
                 isActiveTurn={game.activeSeat === p.seat}
-                undoNonce={undoNonce}
+                chipsNonce={chipsNonce}
               />
             ))}
           </ul>
@@ -330,7 +333,7 @@ export function OnlineGameView({ game, errorMessage, onEnd, onLeave, onRematch }
               myRequest={onlineRequests[mySeat.seat]}
               raiseGameRequest={raiseGameRequest}
               cancelGameRequest={cancelGameRequest}
-              undoNonce={undoNonce}
+              chipsNonce={chipsNonce}
               onUndo={onUndo}
               undoLabel={undoLabel}
             />
@@ -404,15 +407,15 @@ function LifeControls({
   dispatch,
   disabled,
   compact = false,
-  undoNonce,
+  chipsNonce,
 }: {
   player: GamePlayer;
   dispatch: (a: GameAction) => void;
   disabled: boolean;
   compact?: boolean;
-  /** Bumped on every undo — drops this panel's running-burst chip immediately
+  /** Bumped on an undo or a lost tap: drops this panel's running-burst chip immediately
    *  instead of leaving it to its normal 1.5s lifetime (mirrors GameBoard). */
-  undoNonce?: number;
+  chipsNonce?: number;
 }) {
   // Duration 0 → your own total snaps in the same paint as the tap (optimistic
   // dispatch is local); LifeReadout below keeps the tween for REMOTE seats.
@@ -422,7 +425,7 @@ function LifeControls({
 
   useEffect(() => {
     clear();
-  }, [undoNonce, clear]);
+  }, [chipsNonce, clear]);
 
   const adjust = (delta: number, skipTap = false) => {
     if (disabled) return;
@@ -651,14 +654,14 @@ function OpponentTile({
   dispatch,
   editable,
   isActiveTurn,
-  undoNonce,
+  chipsNonce,
 }: {
   player: GamePlayer;
   game: GameState;
   dispatch: (a: GameAction) => void;
   editable: boolean;
   isActiveTurn: boolean;
-  undoNonce?: number;
+  chipsNonce?: number;
 }) {
   const palette = paletteForIndex(player.seat);
   const isGuest = player.userId === null;
@@ -713,7 +716,7 @@ function OpponentTile({
           dispatch={dispatch}
           disabled={game.status === 'finished'}
           compact
-          undoNonce={undoNonce}
+          chipsNonce={chipsNonce}
         />
       ) : (
         <LifeReadout player={player} lethal={lethal} />
@@ -772,7 +775,7 @@ function YourPanel({
   myRequest,
   raiseGameRequest,
   cancelGameRequest,
-  undoNonce,
+  chipsNonce,
   onUndo,
   undoLabel,
 }: {
@@ -787,7 +790,7 @@ function YourPanel({
     payload: GameRequest['payload']
   ) => Promise<GameRequest>;
   cancelGameRequest: (id: string) => Promise<GameRequest>;
-  undoNonce?: number;
+  chipsNonce?: number;
   onUndo: () => void;
   undoLabel: string | null;
 }) {
@@ -845,7 +848,12 @@ function YourPanel({
         )}
       </div>
 
-      <LifeControls player={player} dispatch={dispatch} disabled={disabled} undoNonce={undoNonce} />
+      <LifeControls
+        player={player}
+        dispatch={dispatch}
+        disabled={disabled}
+        chipsNonce={chipsNonce}
+      />
 
       <div className="ogv-you-tools">
         <HoldControl

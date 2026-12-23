@@ -1407,7 +1407,8 @@ rotate(...)`, not flexbox, is load-bearing: CSS layout runs before a
   `flex-wrap: nowrap` + a fixed `min-height` the numeral's own centered box
   reserves room for (`--cmd-focus-bar-h`, read by both), **not** trimming
   the words: the title stays "Commander damage received" and truncates with
-  an ellipsis if it must, because "Commander damage" is the word that
+  an ellipsis if it must (where the bar stacks on an upright seat, as on a
+  5-6 player board on a phone, it takes a second line instead), because "Commander damage" is the word that
   actually carries the mode's meaning to whoever reads a cut-off title. The
   Return pill matches the hub's own "Return to game" copy (the hub becomes
   the gold dagger and is the other way out, from the middle of the table)

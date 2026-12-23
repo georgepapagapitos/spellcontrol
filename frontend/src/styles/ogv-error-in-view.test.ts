@@ -6,7 +6,9 @@ import { describe, it, expect } from 'vitest';
 describe('the online game error banner', () => {
   const css = readFileSync('src/components/play/OnlineGameView.css', 'utf8');
 
-  it('sticks to the top of the view', () => {
-    expect(css).toMatch(/\.ogv-error\s*\{[^}]*position:\s*sticky;[^}]*top:\s*0/);
+  it('sticks below the Play tab strip, not over it', () => {
+    expect(css).toMatch(
+      /\.ogv-error\s*\{[^}]*position:\s*sticky;[^}]*top:\s*var\(--hub-tabs-pin\)/
+    );
   });
 });

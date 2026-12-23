@@ -11,6 +11,7 @@ import {
   MAX_GAME_NAME_LEN,
   actionIsAllowed,
   invalidCoopOutcomeError,
+  invalidFromSeatError,
   invalidHordeSeatCapError,
   invalidHordeSetupError,
   invalidHordeStepError,
@@ -142,7 +143,7 @@ gamesRouter.post('/', createLimiter, requireOwner, async (req: Request, res: Res
       ? (body.format as GameFormat)
       : 'commander';
   const startingLife =
-    typeof body.startingLife === 'number' && body.startingLife > 0 && body.startingLife <= 200
+    typeof body.startingLife === 'number' && body.startingLife >= 1 && body.startingLife <= 200
       ? Math.floor(body.startingLife)
       : format === 'commander' || format === 'brawl'
         ? 40
@@ -430,6 +431,8 @@ gamesRouter.patch('/:code', writeLimiter, requireOwner, async (req: Request, res
     if (denied) return res.status(403).json({ error: denied });
     const numErr = numericFieldError(raw);
     if (numErr) return res.status(400).json({ error: numErr });
+    const fromSeatErr = invalidFromSeatError(raw, next);
+    if (fromSeatErr) return res.status(400).json({ error: fromSeatErr });
     const noteErr = noteMessageError(raw);
     if (noteErr) return res.status(400).json({ error: noteErr });
     const phaseErr = invalidPhaseError(raw);
