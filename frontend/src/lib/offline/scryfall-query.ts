@@ -298,6 +298,8 @@ function matchPositive(card: QueryCard, c: Clause, opts?: MatchOpts): boolean {
       // apostrophes and punctuation. Without it "jotun" and "lim dul" missed
       // here, the offline path, while live Scryfall and the collection found them.
       const q = normalizeForSearch(c.value);
+      // Punctuation alone folds to "", which only the literal name may match.
+      if (!q) return card.name.toLowerCase() === c.value.toLowerCase();
       return (
         normalizeForSearch(card.name) === q ||
         (card.flavorName !== undefined && normalizeForSearch(card.flavorName) === q)

@@ -14,8 +14,11 @@
  *  - drop apostrophes outright so possessives collapse ("Urza's" -> "urzas",
  *    matching a typed "urzas"). Straight AND curly — mobile keyboards emit the
  *    curly one, so folding only the straight form silently misses those queries.
- *  - turn every other run of non-alphanumeric characters (periods, commas,
- *    dashes, colons, the "//" DFC separator, whitespace) into a single space.
+ *  - turn every other run of characters that are not letters or numbers
+ *    (periods, commas, dashes, colons, the "//" DFC separator, emoji,
+ *    whitespace) into a single space. Letters and numbers of any script stay:
+ *    stripping them made "稲妻" or "Молния" an empty query, which matched
+ *    every card, and three Japanese flavor names an empty key (E1197).
  *  - trim.
  *
  * Fold-only: it never mutates stored names, it's purely for comparison. Keep it
@@ -25,7 +28,7 @@ export function normalizeForSearch(text: string): string {
   return foldDiacritics(text)
     .toLowerCase()
     .replace(/['’]/g, '') // drop straight + curly apostrophes ("Urza's" -> "urzas")
-    .replace(/[^a-z0-9]+/g, ' ') // any other punctuation / whitespace -> one space
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ') // punctuation / symbols / whitespace -> one space
     .trim();
 }
 

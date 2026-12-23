@@ -226,3 +226,11 @@ describe('matchesQuery name folding', () => {
     expect(matchesQuery(vault, parseQuery('!"lim duls"'))).toBe(false);
   });
 });
+
+describe('an exact name of punctuation alone (E1197)', () => {
+  it('matches only the literal name, not every card whose name folds to nothing', () => {
+    const blank = mkCard({ name: '_____' });
+    expect(matchesQuery(blank, parseQuery('!"???"'))).toBe(false);
+    expect(matchesQuery(blank, parseQuery('!"_____"'))).toBe(true);
+  });
+});

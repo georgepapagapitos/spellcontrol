@@ -39,6 +39,19 @@ describe('normalizeForSearch', () => {
   });
 });
 
+describe('letters outside Latin (E1197)', () => {
+  it('keeps them, so a non-Latin query is not an empty one', () => {
+    expect(normalizeForSearch('Молния')).not.toBe('');
+    expect(normalizeForSearch('魔女の予見')).toBe('魔女の予見');
+    expect(matchesSearch('Sol Ring', '稲妻')).toBe(false);
+    expect(matchesSearch('Sol Ring', 'Молния')).toBe(false);
+  });
+
+  it('keeps a kana voicing mark with its letter', () => {
+    expect(normalizeForSearch('フェイタリズム')).not.toContain(' ');
+  });
+});
+
 describe('matchesSearch', () => {
   it('matches across missing punctuation', () => {
     expect(matchesSearch('Mr. House, President and CEO', 'mr house')).toBe(true);
