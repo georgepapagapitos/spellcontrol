@@ -68,7 +68,12 @@ describe.each(['Enter', ' '])('the %j key', (key) => {
   it('is left to a button inside a cube row', () => {
     const open = vi.fn();
     render(
-      <div data-testid="row" onKeyDown={(e) => cubeRowKeyDown(e, 3, open)}>
+      <div
+        role="button"
+        tabIndex={0}
+        data-testid="row"
+        onKeyDown={(e) => cubeRowKeyDown(e, 3, open)}
+      >
         <button type="button">Swap</button>
       </div>
     );
