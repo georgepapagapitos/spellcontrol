@@ -8,7 +8,11 @@ import { useCallback, useMemo, useState } from 'react';
 import { useCollectionStore } from '@/store/collection';
 import { useDecksStore } from '@/store/decks';
 import { useCubeStore } from '@/store/cube';
-import { useAllocations, computeSurplusByName } from '@/lib/collection/allocations';
+import {
+  useAllocations,
+  buildAllocationMap,
+  computeSurplusByName,
+} from '@/lib/collection/allocations';
 import { buildAvailableCollection } from '@/lib/collection/collection-availability';
 import { filterPool, type PoolFilters } from './pool-filters';
 import { fetchCubeOracle } from './oracle';
@@ -30,11 +34,23 @@ const NO_TAGS = (): readonly string[] => [];
  * collection" or "Rebuild the rest" does. Cached per `filters` value for the
  * life of the component.
  */
-export function useOwnedCubePool(filters: PoolFilters) {
+export function useOwnedCubePool(
+  filters: PoolFilters,
+  /** The cube being edited: its own reserved copies are free to it. */
+  ownCubeId?: string
+) {
   const collectionCards = useCollectionStore((s) => s.cards);
   const decks = useDecksStore((s) => s.decks);
-  const savedCubes = useCubeStore((s) => s.saved);
-  const allocations = useAllocations();
+  const allCubes = useCubeStore((s) => s.saved);
+  const savedCubes = useMemo(
+    () => (ownCubeId ? allCubes.filter((c) => c.id !== ownCubeId) : allCubes),
+    [allCubes, ownCubeId]
+  );
+  const everyAllocation = useAllocations();
+  const allocations = useMemo(
+    () => (ownCubeId ? buildAllocationMap(decks, savedCubes) : everyAllocation),
+    [ownCubeId, decks, savedCubes, everyAllocation]
+  );
   const tagsReady = useCardTagsReady();
   const tagsOf = tagsReady ? getCardTags : NO_TAGS;
 
@@ -55,7 +71,7 @@ export function useOwnedCubePool(filters: PoolFilters) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
-  const key = JSON.stringify(filters);
+  const key = JSON.stringify([ownCubeId, filters]);
 
   const load = useCallback(
     async (onFetchProgress?: CardFetchProgress): Promise<CubeCard[] | null> => {

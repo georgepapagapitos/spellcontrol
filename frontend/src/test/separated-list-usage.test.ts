@@ -308,7 +308,7 @@ const SEPARATOR_BASELINE: Record<string, number> = {
   'components/share/DeckFeedbackView.tsx': 2,
   'components/share/ShareDialog.tsx': 2,
   'components/share/SharedBinderView.tsx': 1,
-  'components/share/SharedCubeView.tsx': 2,
+  'components/share/SharedCubeView.tsx': 1,
   'components/share/SharedGameSummaryView.tsx': 1,
   'components/share/SharedListView.tsx': 1,
   'components/social/PodRule0Notes.tsx': 1,

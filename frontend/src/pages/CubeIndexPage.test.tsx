@@ -11,7 +11,20 @@ function makeCube(size: 180 | 360 = 180): GeneratedCube {
   return {
     size,
     format: 'limited',
-    picks: [],
+    picks: [
+      {
+        card: {
+          name: 'Sol Ring',
+          oracleId: 'sol',
+          colors: [],
+          cmc: 1,
+          typeLine: 'Artifact',
+          role: null,
+        },
+        bucket: 'colorless',
+        reason: 'goodstuff',
+      },
+    ],
     byBucket: { W: 0, U: 0, B: 0, R: 0, G: 0, multicolor: 0, colorless: 0, land: 0 },
     targetByBucket: { W: 0, U: 0, B: 0, R: 0, G: 0, multicolor: 0, colorless: 0, land: 0 },
     gaps: [],
@@ -58,8 +71,9 @@ describe('CubeIndexPage — rows', () => {
     expect(screen.getByText('Vintage 540')).toBeTruthy();
     expect(screen.getByText('Modern Goodstuff')).toBeTruthy();
     // The meta line reuses SavedCubeMeta's facts: size · players · saved.
-    expect(screen.getAllByText(/180 cards/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/players/).length).toBeGreaterThan(0);
+    // What the cube holds, not the size it was built toward; one card is no draft.
+    expect(screen.getAllByText(/1 card\b/).length).toBe(2);
+    expect(screen.queryByText(/180 cards|players/)).toBeNull();
   });
 
   it("opens the cube's own page from a row", () => {

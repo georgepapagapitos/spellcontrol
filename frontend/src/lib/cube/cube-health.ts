@@ -6,14 +6,7 @@
 import type { Pick } from './generate';
 import { isLand, bucketOf, curveSlotOf } from './core';
 import { typeOf } from './objective';
-import {
-  targetsForSize,
-  type BandRarity,
-  type CubeSize,
-  type CurveSlot,
-  type Role,
-  type Stat,
-} from './targets';
+import { targetsForSize, type BandRarity, type CurveSlot, type Role, type Stat } from './targets';
 import type { CubeFormat } from './play-format';
 
 const CURVE_SLOTS: CurveSlot[] = ['0', '1', '2', '3', '4', '5', '6', '7'];
@@ -93,7 +86,7 @@ function absoluteRow(key: string, label: string, count: number, stat: Stat): Hea
 
 export function computeCubeHealth(
   picks: Pick[],
-  size: CubeSize,
+  size: number,
   format: CubeFormat = 'limited',
   rarity: BandRarity = 'any'
 ): CubeHealth {
@@ -137,7 +130,7 @@ export function computeCubeHealth(
  *  "cubes" generic fallback the color/fixing gaps did); else "360s"
  *  when the band was mined for this exact size, else "cubes". */
 export function corpusWord(
-  size: CubeSize,
+  size: number,
   bandIsSizeSpecific: boolean,
   rarity: BandRarity = 'any',
   format: CubeFormat = 'limited'

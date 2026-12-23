@@ -38,6 +38,24 @@ import { Button } from '@/components/shared/Button';
 type OwnFilter = 'all' | 'owned' | 'in-other-deck' | 'unowned';
 type BuildStatus = 'idle' | 'working' | 'done' | 'error';
 
+/** "8 Forest" plus one Forest reads "Left out 7 extra copies: 7 Forest." */
+function leftOutLines(extras: { name: string; count: number }[], zeroed: string[]): string[] {
+  const lines: string[] = [];
+  const total = extras.reduce((n, e) => n + e.count, 0);
+  if (total > 0) {
+    const named = extras.slice(0, 5).map((e) => `${e.count.toLocaleString()} ${e.name}`);
+    lines.push(
+      `A cube holds one of each card. Left out ${total.toLocaleString()} extra ${total === 1 ? 'copy' : 'copies'}: ${named.join(', ')}${extras.length > 5 ? ', and more' : ''}.`
+    );
+  }
+  if (zeroed.length > 0) {
+    lines.push(
+      `Skipped ${zeroed.length === 1 ? 'a line' : `${zeroed.length.toLocaleString()} lines`} with a quantity of 0: ${zeroed.slice(0, 5).join(', ')}${zeroed.length > 5 ? ', and more' : ''}.`
+    );
+  }
+  return lines;
+}
+
 export function ImportCube() {
   const { ownershipFor, copyFor } = useOwnershipFor();
   const navigate = useNavigate();
@@ -52,6 +70,8 @@ export function ImportCube() {
   );
   const [pasteText, setPasteText] = useState('');
   const [unresolved, setUnresolved] = useState<string[]>([]);
+  /** What a pasted list held that the cube won't: extra copies, zero lines. */
+  const [leftOut, setLeftOut] = useState<string[]>([]);
   const [filter, setFilter] = useState<OwnFilter>('all');
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
 
@@ -76,6 +96,7 @@ export function ImportCube() {
       const overlay = overlayOwnership(cube.cards, ownershipFor);
       setResult({ cube, overlay });
       setUnresolved([]);
+      setLeftOut([]);
       setStatus('done');
       setBuildStatus('idle');
       setMyVersion(null);
@@ -90,9 +111,10 @@ export function ImportCube() {
     setStatus('working');
     setError('');
     try {
-      const { cube, unresolved: missed } = await importPastedCube(pasteText);
+      const { cube, unresolved: missed, extras, zeroed } = await importPastedCube(pasteText);
       setResult({ cube, overlay: overlayOwnership(cube.cards, ownershipFor) });
       setUnresolved(missed);
+      setLeftOut(leftOutLines(extras, zeroed));
       setStatus('done');
       setBuildStatus('idle');
       setMyVersion(null);
@@ -249,6 +271,11 @@ export function ImportCube() {
                   {unresolved.length > 5 ? ', and more' : ''}.
                 </p>
               )}
+              {leftOut.map((line) => (
+                <p key={line} className="cube-import-hint" role="status">
+                  {line}
+                </p>
+              ))}
             </div>
             <div className="cube-pct">
               <strong>{Math.round(result.overlay.pctComplete * 100)}%</strong>

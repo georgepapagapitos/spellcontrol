@@ -124,7 +124,7 @@ export const provenance = data.provenance;
  * its own band. Has no effect on a `commander` cube (format wins).
  */
 export function targetsForSize(
-  size: CubeSize,
+  size: number,
   format: CubeFormat = 'limited',
   rarity: BandRarity = 'any'
 ): BandTargets {
@@ -136,11 +136,18 @@ export function targetsForSize(
   // ABSOLUTE count, so it must scale with the cube — otherwise a 180-card cube is
   // judged against 360-card fixing counts (29 lands flagged "short of 39–70" even
   // though that's a healthy ~16% land density at either size).
-  const sizeBand = exact ?? scaled(data.bands['360'], size);
+  const sizeBand = exact ?? scaled(data.bands[nearestMined(size)], size);
   if (rarity === 'any') return sizeBand;
   const corpus = data.bands[rarity];
   if (!corpus) return sizeBand;
   return { ...scaled(corpus, size), role: sizeBand.role };
+}
+
+/** The mined size band closest to a size we didn't mine: 180/270 read 360, a
+ *  1,080-card cube reads 720. */
+function nearestMined(size: number): string {
+  const mined = [360, 450, 540, 720];
+  return String(mined.reduce((a, b) => (Math.abs(b - size) < Math.abs(a - size) ? b : a)));
 }
 
 const scaleStat = (s: Stat, k: number): Stat => ({
@@ -149,7 +156,7 @@ const scaleStat = (s: Stat, k: number): Stat => ({
   p75: s.p75 * k,
 });
 
-function scaled(base: BandTargets, size: CubeSize): BandTargets {
+function scaled(base: BandTargets, size: number): BandTargets {
   const k = size / base.size;
   const pairs = {} as Record<ColorPair, PairTargets>;
   for (const [pair, t] of Object.entries(base.pairs) as [ColorPair, PairTargets][]) {

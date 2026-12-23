@@ -346,14 +346,14 @@ describe('lookupShareLandingMeta', () => {
     const cookie = await makeUser('og-cube');
     await setSnapshot(cookie, 0, {
       cubes: [
-        { id: 'cube-1', name: 'Powered Vintage', size: 360, cube: { picks: [] }, savedAt: 1 },
+        { id: 'cube-1', name: 'Powered Vintage', size: 360, cube: { picks: [{}, {}] }, savedAt: 1 },
       ],
     });
     const token = await mintShare(cookie, 'cube', 'cube-1');
     const meta = await lookupShareLandingMeta(token);
     expect(meta).not.toBeNull();
     expect(meta!.title).toBe('Powered Vintage — shared by og-cube');
-    expect(meta!.description).toContain('A 360-card cube shared by og-cube');
+    expect(meta!.description).toContain('A 2-card cube shared by og-cube');
     expect(meta!.image).toBeUndefined();
   });
 

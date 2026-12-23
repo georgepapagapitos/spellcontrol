@@ -129,19 +129,19 @@ describe('buildMyVersion', () => {
 });
 
 describe('cubeFromImported', () => {
-  it('keeps every card as a pick in the closest size, with bucket counts', () => {
+  it('keeps every card as a pick at the size of the list, with bucket counts', () => {
     const cards = [
       ccCard({ name: 'Bolt', oracleId: 'bolt', colors: ['R'] }),
       ccCard({ name: 'Counterspell', oracleId: 'cs', colors: ['U'], typeLine: 'Instant' }),
       ccCard({ name: 'Sol Ring', oracleId: 'sol', colors: [], typeLine: 'Artifact' }),
     ];
     const { size, cube } = cubeFromImported(importedOf(cards));
-    expect(size).toBe(180);
-    expect(cube.size).toBe(180);
+    expect(size).toBe(3);
+    expect(cube.size).toBe(3);
     expect(cube.picks.map((p) => p.card.name)).toEqual(['Bolt', 'Counterspell', 'Sol Ring']);
     expect(cube.byBucket.R).toBe(1);
     expect(cube.byBucket.U).toBe(1);
     expect(cube.byBucket.colorless).toBe(1);
-    expect(cube.shortfall).toBe(177);
+    expect(cube.shortfall).toBe(0);
   });
 });

@@ -240,7 +240,6 @@ export function CubeBuildPage() {
   const [friendsStatus, setFriendsStatus] = useState<'loading' | 'done' | 'error'>('loading');
   const [selectedFriendIds, setSelectedFriendIds] = useState<string[]>([]);
   const [friendIssues, setFriendIssues] = useState<FriendIssue[]>([]);
-  const [supplierMap, setSupplierMap] = useState<Map<string, string[]>>(new Map());
 
   const [friendsAttempt, setFriendsAttempt] = useState(0);
   const retryFriends = useCallback(() => {
@@ -285,6 +284,13 @@ export function CubeBuildPage() {
   const genAbort = useRef<AbortController | null>(null);
   useEffect(() => () => genAbort.current?.abort(), []);
   const cube = cubeStore.result;
+  // The result on screen keeps the settings and suppliers that built it, however
+  // the form above has changed since.
+  const built = cubeStore.built;
+  const supplierMap = useMemo(
+    () => new Map(Object.entries(built?.suppliers ?? {})),
+    [built?.suppliers]
+  );
   const { ownershipFor, committedFor, copyFor } = useOwnershipFor();
   const { uniqueNames, hidden, load: loadPool } = useOwnedCubePool(filters);
   // Commander only: how many of the currently filtered names are eligible
@@ -317,7 +323,7 @@ export function CubeBuildPage() {
   // may draw copies decks already hold, so that saves as a draft.
   const [savePhysical, setSavePhysical] = useState(false);
   const openSave = () => {
-    setSavePhysical(filters.source !== 'all');
+    setSavePhysical((built?.settings?.filters ?? filters).source !== 'all');
     setSaveOpen(true);
   };
   const [enrichedMap, setEnrichedMap] = useState<Map<string, ScryfallCard>>(new Map());
@@ -403,15 +409,16 @@ export function CubeBuildPage() {
         pool = merged.pool;
         sm = merged.supplierMap;
       }
-      setSupplierMap(sm);
-
       const newCube = await generateCubeAsync(
         pool,
         size,
         { synergyLevel: priority, format: filters.format, rarity: filters.rarity },
         { onProgress: setRefineProgress, signal: controller.signal }
       );
-      cubeStore.setResult(size, newCube);
+      cubeStore.setResult(size, newCube, {
+        settings: { synergyLevel: priority, filters },
+        ...(sm.size > 0 ? { suppliers: Object.fromEntries(sm) } : {}),
+      });
       setStatus('done');
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return;
@@ -440,14 +447,13 @@ export function CubeBuildPage() {
   }, [cube, pushToast]);
 
   const handleSave = (name: string) => {
-    const suppliers = supplierMap.size > 0 ? Object.fromEntries(supplierMap) : undefined;
     const picks = cube ? picksForSave(cube.picks, savePhysical) : [];
     const id = cubeStore.saveCurrent(
       name,
       savePhysical,
       picks,
-      { synergyLevel: priority, filters },
-      suppliers
+      built?.settings ?? { synergyLevel: priority, filters },
+      built?.suppliers
     );
     setSaveOpen(false);
     if (!id) return;

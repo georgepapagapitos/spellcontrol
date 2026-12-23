@@ -116,4 +116,25 @@ describe('ImportCube paste', () => {
     );
     expect(screen.queryByRole('button', { name: 'Save as a new cube' })).toBeNull();
   });
+
+  // E1199: "8 Forest" plus four one-copy lines became four cards with no word,
+  // and "0 Counterspell" counted as a card.
+  it('says which copies a singleton cube left out, and skips a zero quantity', async () => {
+    const forest = { ...bolt, id: 'f', oracle_id: 'oid-forest', name: 'Forest' };
+    hoisted.importDeckText.mockResolvedValue({
+      commander: null,
+      companion: null,
+      cards: [...Array(8).fill(forest), bolt],
+      unresolvedNames: [],
+      fetchErrors: [],
+      detectedFormat: 'plain',
+      cardCount: 9,
+    });
+    paste('8 Forest\nLightning Bolt\n0 Counterspell\n');
+    expect(
+      await screen.findByText(/holds one of each card\. Left out 7 extra copies: 7 Forest\./)
+    ).toBeTruthy();
+    expect(screen.getByText('Skipped a line with a quantity of 0: Counterspell.')).toBeTruthy();
+    expect(hoisted.importDeckText.mock.calls[0][0]).not.toContain('Counterspell');
+  });
 });

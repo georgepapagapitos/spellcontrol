@@ -286,8 +286,10 @@ export async function lookupShareLandingMeta(token: string): Promise<ShareLandin
     const cube = asRecord(findCubeById(data.cubes, share.resourceId));
     if (!cube) return null;
     const name = asString(cube.name) ?? 'Untitled cube';
-    const size = typeof cube.size === 'number' && Number.isFinite(cube.size) ? cube.size : 0;
-    const sizeText = size > 0 ? `${size}-card cube` : 'cube';
+    // What the cube holds: `size` is what it was built toward.
+    const picks = asRecord(cube.cube)?.picks;
+    const count = Array.isArray(picks) ? picks.length : 0;
+    const sizeText = count > 0 ? `${count}-card cube` : 'cube';
     return {
       title: `${name} — shared by ${owner}`,
       description: `A ${sizeText} shared by ${owner} on ${SITE_NAME}.`,
