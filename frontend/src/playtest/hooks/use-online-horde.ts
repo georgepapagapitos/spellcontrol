@@ -46,7 +46,7 @@ export interface OnlineHordeResult {
   /** Human label for the log's last step, e.g. "8 damage to the horde",
    *  "the horde's attack", "the reveal", "Zombie destroyed" — for an Undo row. */
   lastStepLabel: string | null;
-  /** `replay.lastDamage` when it's MY step and I haven't dismissed it. */
+  /** `replay.lastDamage` when I just dealt it and haven't dismissed it. */
   damageResult: HordeDamageResult | null;
 }
 
@@ -127,7 +127,9 @@ export function useOnlineHorde(
 
   const replayState = useHordeReplay(online, rect);
 
-  const [dismissedDamageStep, setDismissedDamageStep] = useState<number | null>(null);
+  // The log index of the damage this device dealt and has not dismissed. Null
+  // on mount, so neither a reload nor a remount replays a result already seen.
+  const [damageSince, setDamageSince] = useState<number | null>(null);
 
   const undoLast = useCallback(() => {
     const fresh = usePlayStore.getState().online?.horde;
@@ -162,14 +164,16 @@ export function useOnlineHorde(
     };
     return {
       take: (amount) => step({ k: 'take', dealt: amount }),
-      damage: (amount) => step({ k: 'damage', n: amount }),
+      damage: (amount) => {
+        setDamageSince(usePlayStore.getState().online?.horde?.steps.length ?? null);
+        step({ k: 'damage', n: amount });
+      },
       move: (cardId, to) => step({ k: 'move', cardId, to }),
       confirmReveal: () => {
         const steps = usePlayStore.getState().online?.horde?.steps;
         step(steps && steps === passFor ? { k: 'confirm', pass: true } : { k: 'confirm' });
       },
-      clearDamageResult: () =>
-        setDismissedDamageStep(usePlayStore.getState().online?.horde?.steps.length ?? null),
+      clearDamageResult: () => setDamageSince(null),
       retryLoad: () => retryReplay(),
     };
   }, [mySeat, dispatch, retryReplay, passFor]);
@@ -282,7 +286,7 @@ export function useOnlineHorde(
 
   const lastDamage = replayState.replay?.lastDamage ?? null;
   const damageResult =
-    lastDamage && lastDamage.seat === mySeat && lastDamage.stepIndex !== dismissedDamageStep
+    damageSince != null && lastDamage?.seat === mySeat && lastDamage.stepIndex >= damageSince
       ? lastDamage.result
       : null;
 

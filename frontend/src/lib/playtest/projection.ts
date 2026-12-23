@@ -179,6 +179,9 @@ export interface PublicBoard {
    *  use-online-table.ts). Absent reads as "still choosing", which is the
    *  safe default. */
   keptHand?: boolean;
+  /** The table's game id when `keptHand` was published. A rematch keeps the
+   *  boards of the game before it, and their kept hands don't count. */
+  gameId?: string;
 }
 
 /** The slice of the library its owner is currently showing. `undefined`

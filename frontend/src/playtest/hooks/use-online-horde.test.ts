@@ -204,6 +204,64 @@ describe('useOnlineHorde', () => {
     );
   });
 
+  describe('the damage result', () => {
+    /** The hook on a table where dispatches land, as the real store's do. */
+    function seated() {
+      const dispatch = (a: GameAction) =>
+        usePlayStore.setState({ online: applyAction(usePlayStore.getState().online!, a) });
+      return renderHook(() => useOnlineHorde(fakeOnlineTable(0, dispatch), null));
+    }
+    const logLength = () => usePlayStore.getState().online!.horde!.steps.length;
+
+    beforeEach(() => {
+      signIn('me-id');
+      usePlayStore.setState({ online: hordeGame(def.rev) });
+    });
+
+    async function deal(hook: ReturnType<typeof seated>, n: number) {
+      await waitFor(() => expect(hook.result.current?.replay).toBeTruthy());
+      act(() => hook.result.current!.actions.damage(n, null));
+      await waitFor(() => expect(hook.result.current?.damageResult?.amount).toBe(n));
+      act(() => hook.result.current!.actions.clearDamageResult());
+      expect(hook.result.current?.damageResult).toBeNull();
+    }
+
+    // E1202: the dismissed marker was compared with a 0-based log index, so the
+    // sheet stayed on the old result and a seat could damage the horde once.
+    it('stays dismissed, then shows the next damage this seat deals', async () => {
+      const hook = seated();
+      await deal(hook, 1);
+      await deal(hook, 2);
+
+      act(() =>
+        usePlayStore.setState({
+          online: applyAction(usePlayStore.getState().online!, {
+            type: 'horde-step',
+            step: { k: 'damage', n: 4 },
+            at: logLength(),
+            actorSeat: 1,
+          }),
+        })
+      );
+      expect(hook.result.current?.damageResult).toBeNull();
+      await deal(hook, 3);
+
+      act(() => hook.result.current!.undoLast());
+      expect(hook.result.current?.damageResult).toBeNull();
+      await deal(hook, 5);
+    });
+
+    it('is not replayed by a board that mounts after the damage', async () => {
+      const first = seated();
+      await deal(first, 2);
+      first.unmount();
+
+      const again = seated();
+      await waitFor(() => expect(again.result.current?.replay).toBeTruthy());
+      expect(again.result.current?.damageResult).toBeNull();
+    });
+  });
+
   it('dispatches end{coopOutcome:"won"} once, when the replay reads the horde as beaten', async () => {
     signIn('me-id');
     // An empty library with no horde creatures on the board reads as won

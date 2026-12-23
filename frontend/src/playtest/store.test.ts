@@ -762,6 +762,16 @@ describe('device-local session persistence (E137)', () => {
     expect(snap?.phase).toBe('opening');
   });
 
+  // Keeping changes no game state. Unsaved, Back to your board dealt a fresh
+  // opening hand on a game already under way (E1202).
+  it('saves a kept hand, though keeping changes no game state', () => {
+    store().init('deck-1', { library: threatLibrary() });
+    vi.advanceTimersByTime(500);
+    store().keepOpeningHand();
+    vi.advanceTimersByTime(500);
+    expect(loadPlaytestSnapshot('deck-1', '100:0')?.phase).toBe('playing');
+  });
+
   it('coalesces a burst of dispatches into a single write of the latest state', () => {
     store().init('deck-1', { library: threatLibrary() });
     store().dispatch({ type: 'NEXT_TURN' });

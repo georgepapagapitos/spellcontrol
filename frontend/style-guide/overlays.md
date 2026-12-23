@@ -1292,6 +1292,10 @@ sheet is unchanged — a phone has no room for the fan.
   still choosing: absent is never "ready". Seated alone, the curtain says
   "Waiting for players to join" and never counts down — `every()` over no
   opponents is `true`, so the count is checked first.
+  The curtain belongs to the moment of keeping. A board that comes back to a
+  hand already kept (Back to your board, Resume, a reload) shows it only while
+  a seat's board says it is still choosing, and no board shows it once the
+  game is under way (E1202). A hand kept before a rematch does not count.
 - **A phone is walked to the table's best shape, sideways and fullscreen,
   once per visit.** `RotatePrompt` covers the whole board (opening hand
   included). It is an **overlay, not a dialog**: a `Modal` for the focus trap

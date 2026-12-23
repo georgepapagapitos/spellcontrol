@@ -152,6 +152,7 @@ export function useOnlineTable(state: PlaytestState): OnlineTable | null {
   // phase, not in `PlaytestState`, so `toPublicBoard` can't see it — it gets
   // spread in here alongside the ticker.
   const keptHand = usePlaytestStore((s) => s.phase === 'playing');
+  const gameId = online?.id;
   useEffect(() => {
     if (code == null || mySeat == null || !mine) return;
     const ticker = toPublicTicker(gameLog);
@@ -159,9 +160,15 @@ export function useOnlineTable(state: PlaytestState): OnlineTable | null {
     // total for this seat — `toPublicBoard` only knows the local playtest
     // state, which is a second, disconnected life counter while seated (see
     // the OnlineTable.me doc comment).
-    publishBoard(code, { ...toPublicBoard(state, mySeat), life: mine.life, ticker, keptHand });
+    publishBoard(code, {
+      ...toPublicBoard(state, mySeat),
+      life: mine.life,
+      ticker,
+      keptHand,
+      gameId,
+    });
     usePlayStore.getState().ingestTicker(mySeat, ticker);
-  }, [code, mySeat, mine, state, gameLog, keptHand]);
+  }, [code, mySeat, mine, state, gameLog, keptHand, gameId]);
 
   const dispatchOnline = usePlayStore((s) => s.dispatchOnline);
   const dispatch = useCallback(

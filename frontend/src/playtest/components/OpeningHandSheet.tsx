@@ -19,6 +19,10 @@ export interface OpeningHandOnline {
   /** Display names of the seats still choosing (own seat excluded). */
   waitingOn: string[];
   allKept: boolean;
+  /** Some seat's shared board says it is still choosing. */
+  someoneChoosing?: boolean;
+  /** The game is already under way: there is no hand left to wait for. */
+  started?: boolean;
 }
 
 interface Props {
@@ -142,6 +146,19 @@ export function OpeningHandSheet({
     }
   }
 
+  // A board that comes up with the hand already kept (Back to your board,
+  // Resume, a reload) has no kept hand to announce: it waits only on a seat
+  // that is demonstrably still choosing. Latched, so that seat keeping is
+  // counted in rather than dropping the curtain.
+  const [rejoined, setRejoined] = useState(() => phase === 'playing');
+  const [sawChoosing, setSawChoosing] = useState(false);
+  if (rejoined && phase !== 'playing') {
+    setRejoined(false);
+    setSawChoosing(false);
+  }
+  const someoneChoosing = onlineWaiting?.someoneChoosing === true;
+  if (someoneChoosing && !sawChoosing) setSawChoosing(true);
+
   // The countdown seeds in the render the table goes all-kept, not from an
   // effect (`react-hooks/set-state-in-effect`) — same render-phase sync the
   // rest of this file uses. Only the tick itself is a timer.
@@ -175,7 +192,10 @@ export function OpeningHandSheet({
     return () => window.removeEventListener('keydown', onKey);
   }, [peeking]);
 
-  const hidden = curtainDone || (phase === 'playing' && !waiting);
+  const hidden =
+    curtainDone ||
+    (phase === 'playing' &&
+      (!waiting || onlineWaiting?.started === true || (rejoined && !sawChoosing)));
   useLockBodyScroll(!hidden);
   // The sheet is aria-modal, so Tab stays inside it (and focus comes back to
   // whatever opened the table when it goes). It stays unmounted-as-null while

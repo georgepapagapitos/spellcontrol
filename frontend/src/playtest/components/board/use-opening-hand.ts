@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { gameClockStart } from '@spellcontrol/game-core';
 import { usePlayStore } from '@/store/play';
 import type { OnlineTable } from '../../hooks/use-online-table';
 import { usePlaytestStore } from '../../store';
@@ -15,6 +16,17 @@ export function useOpeningHand(onlineTable: OnlineTable | null) {
   // the table doing something (E351 follow-up) — see `openingOnline` below,
   // the one place that wait lives.
   const tableFinished = usePlayStore((s) => s.online?.status === 'finished');
+  const gameId = usePlayStore((s) => s.online?.id);
+  // Something has happened in this game, so no opening hand is left to wait
+  // for: not a late joiner's, not a rejoining player's.
+  const started = usePlayStore((s) => {
+    const g = s.online;
+    if (g?.status !== 'active') return false;
+    return (
+      gameClockStart(g) != null ||
+      (g.horde != null && (g.horde.survivorTurn > 1 || g.horde.steps.length > 0))
+    );
+  });
   // The table's mulligan rule is the pod's, so it lives in the store for the
   // whole session rather than being read at the one call site — the store is
   // what decides whether a kept hand owes the bottom anything.
@@ -32,15 +44,20 @@ export function useOpeningHand(onlineTable: OnlineTable | null) {
   // of the table can never resolve once the table has ended (E351 follow-up)
   // — the curtain must drop and hand the board back, not strand the player
   // behind "Waiting for X" forever.
+  // A board kept in the game before a rematch says nothing about this one.
+  const seats = (onlineTable?.opponents ?? []).map((o) => ({
+    name: o.name,
+    board: !o.pending && (o.board.gameId ?? gameId) === gameId ? o.board : undefined,
+  }));
   const openingOnline =
     onlineTable && !tableFinished
       ? {
-          waitingOn: onlineTable.opponents
-            .filter((o) => o.board.keptHand !== true)
-            .map((o) => o.name),
-          allKept:
-            onlineTable.opponents.length > 0 &&
-            onlineTable.opponents.every((o) => o.board.keptHand === true),
+          waitingOn: seats.filter((o) => o.board?.keptHand !== true).map((o) => o.name),
+          allKept: seats.length > 0 && seats.every((o) => o.board?.keptHand === true),
+          // Someone's shared board says they have not kept, as opposed to no
+          // board having arrived from them.
+          someoneChoosing: seats.some((o) => o.board != null && o.board.keptHand !== true),
+          started,
         }
       : undefined;
   // The exact complement of `OpeningHandSheet`'s own mount condition

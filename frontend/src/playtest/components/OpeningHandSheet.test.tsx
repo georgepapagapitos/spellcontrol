@@ -143,32 +143,47 @@ describe('OpeningHandSheet horde row (E387 PR 5)', () => {
 });
 
 describe('OpeningHandSheet online curtain', () => {
+  type Online = React.ComponentProps<typeof OpeningHandSheet>['online'];
+
+  function withTable(view: ReturnType<typeof renderSheet>) {
+    return (online: Online) =>
+      view.rerender(<OpeningHandSheet {...view.props} phase="playing" online={online} />);
+  }
+
+  /** A board that kept its hand while this sheet was up. */
+  function keepHand(online: Online) {
+    const table = withTable(renderSheet());
+    table(online);
+    return table;
+  }
+
+  /** A board that comes up with the hand already kept: Resume, a reload. */
+  function rejoin(online: Online) {
+    return withTable(renderSheet({ phase: 'playing', online }));
+  }
+
+  function countDown() {
+    // One second per act: each tick's successor is scheduled by the effect
+    // that runs after that render, so the clock can't be jumped in one go.
+    act(() => void vi.advanceTimersByTime(1000));
+    act(() => void vi.advanceTimersByTime(1000));
+    act(() => void vi.advanceTimersByTime(1000));
+    expect(screen.getByText('Game has started')).toBeTruthy();
+    act(() => void vi.advanceTimersByTime(800));
+  }
+
   it('waits on the seats still choosing, counts the table in, then lifts', () => {
     vi.useFakeTimers();
     stubViewport();
-    const { rerender, props } = renderSheet({
-      phase: 'playing',
-      online: { waitingOn: ['Bo', 'Cy'], allKept: false },
-    });
+    const table = keepHand({ waitingOn: ['Bo', 'Cy'], allKept: false });
     expect(root()?.className).toContain('is-waiting');
     expect(screen.getByText('Waiting for Bo and Cy')).toBeTruthy();
     // The decision is already made — no way back to it.
     expect(screen.queryByRole('button', { name: 'Mulligan' })).toBeNull();
 
-    rerender(
-      <OpeningHandSheet {...props} phase="playing" online={{ waitingOn: [], allKept: true }} />
-    );
+    table({ waitingOn: [], allKept: true });
     expect(screen.getByText('Game starts in 3s')).toBeTruthy();
-
-    // One second per act: each tick's successor is scheduled by the effect
-    // that runs after that render, so the clock can't be jumped in one go.
-    act(() => void vi.advanceTimersByTime(1000));
-    expect(screen.getByText('Game starts in 2s')).toBeTruthy();
-    act(() => void vi.advanceTimersByTime(1000));
-    act(() => void vi.advanceTimersByTime(1000));
-    expect(screen.getByText('Game has started')).toBeTruthy();
-
-    act(() => void vi.advanceTimersByTime(800));
+    countDown();
     expect(root()).toBeNull();
   });
 
@@ -177,12 +192,38 @@ describe('OpeningHandSheet online curtain', () => {
     stubViewport();
     // PlaytestBoard checks the opponent COUNT before `every()` — an empty
     // table would otherwise report itself all-kept and start the countdown.
-    renderSheet({ phase: 'playing', online: { waitingOn: [], allKept: false } });
+    keepHand({ waitingOn: [], allKept: false });
     expect(screen.getByText('Waiting for players to join')).toBeTruthy();
 
     act(() => void vi.advanceTimersByTime(5000));
     expect(screen.getByText('Waiting for players to join')).toBeTruthy();
     expect(root()).toBeTruthy();
+  });
+
+  // E1202: the cover stayed over the board for good.
+  it('covers nothing when the board comes back after everyone has kept', () => {
+    stubViewport();
+    rejoin({ waitingOn: [], allKept: true });
+    expect(root()).toBeNull();
+  });
+
+  it('covers nothing on a rejoin until a seat says it is still choosing', () => {
+    vi.useFakeTimers();
+    stubViewport();
+    // Boards arrive after a reload: none yet is not "still choosing".
+    const table = rejoin({ waitingOn: ['Bo'], allKept: false });
+    expect(root()).toBeNull();
+    table({ waitingOn: ['Bo'], allKept: false, someoneChoosing: true });
+    expect(screen.getByText('Waiting for Bo')).toBeTruthy();
+    table({ waitingOn: [], allKept: true });
+    countDown();
+    expect(root()).toBeNull();
+  });
+
+  it('covers nothing once the game is under way, whoever has not kept', () => {
+    stubViewport();
+    keepHand({ waitingOn: ['Bo'], allKept: false, someoneChoosing: true, started: true });
+    expect(root()).toBeNull();
   });
 
   it('is nothing at all once the phase moves on solo', () => {

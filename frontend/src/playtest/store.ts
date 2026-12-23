@@ -1460,7 +1460,9 @@ export function flushPendingPlaytestSnapshot(): void {
 
 if (typeof window !== 'undefined') {
   usePlaytestStore.subscribe((curr, prev) => {
-    if (curr.state === prev.state) return;
+    // Keeping the hand (phase) and dismissing a horde damage result (horde)
+    // leave `state` alone, and both must survive a reload.
+    if (curr.state === prev.state && curr.phase === prev.phase && curr.horde === prev.horde) return;
     const captured = captureSnapshot();
     if (!captured) return; // e.g. teardown() — leave any prior pending save intact
     pendingSave = captured;
