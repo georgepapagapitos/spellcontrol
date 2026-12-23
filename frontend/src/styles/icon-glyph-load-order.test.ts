@@ -37,7 +37,9 @@ function walk(dir: string): string[] {
 }
 
 const files = walk(src);
-const isTest = (f: string) => /\.(test|eval)\.tsx?$/.test(f) || f.includes('/test/');
+/** Paths compare with `/` on Windows too. */
+const slashed = (path: string) => path.replaceAll('\\', '/');
+const isTest = (f: string) => /\.(test|eval)\.tsx?$/.test(f) || slashed(f).includes('/test/');
 const modules = files.filter((f) => /\.tsx?$/.test(f) && !isTest(f));
 const sheets = files.filter((f) => f.endsWith('.css'));
 
@@ -148,8 +150,9 @@ describe('glyph rules do not race the icon-font chunk', () => {
     expect(GLYPH_PROPS.has('display')).toBe(true);
     expect(GLYPH_PROPS.has('line-height')).toBe(true);
     expect(PIP_PROPS.has('border-radius')).toBe(true);
-    expect([...boot].some((f) => f.endsWith('styles/tokens.css'))).toBe(true);
-    expect([...boot].some((f) => f.endsWith('styles/collection-stats.css'))).toBe(false);
+    const booted = [...boot].map(slashed);
+    expect(booted.some((f) => f.endsWith('styles/tokens.css'))).toBe(true);
+    expect(booted.some((f) => f.endsWith('styles/collection-stats.css'))).toBe(false);
   });
 
   it('no one-class rule in a lazily loaded sheet sets a vendor property on a glyph', () => {

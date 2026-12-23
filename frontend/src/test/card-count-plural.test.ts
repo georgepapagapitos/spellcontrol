@@ -6,6 +6,9 @@ import { countCards } from '@/lib/util/format-count';
 
 const SRC = fileURLToPath(new URL('..', import.meta.url));
 
+/** Paths compare with `/` on Windows too. */
+const slashed = (path: string) => path.replaceAll('\\', '/');
+
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const path = join(dir, e.name);
@@ -25,7 +28,7 @@ describe('a card count in copy', () => {
     const raw = /\.length(?:\.toLocaleString\(\))?\} cards\b/;
     const offenders = sources(SRC)
       // Generator services write diagnostics, not interface copy.
-      .filter((f) => !relative(SRC, f).startsWith('deck-builder/services'))
+      .filter((f) => !slashed(relative(SRC, f)).startsWith('deck-builder/services'))
       .flatMap((f) => {
         const lines = readFileSync(f, 'utf8').split('\n');
         return lines.flatMap((line, i) =>
