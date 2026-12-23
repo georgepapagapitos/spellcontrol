@@ -232,6 +232,7 @@ describe('useOnlineTable', () => {
       life: 40,
       ticker: [],
       keptHand: false,
+      gameId: usePlayStore.getState().online!.id,
     });
   });
 
@@ -274,6 +275,7 @@ describe('useOnlineTable', () => {
       life: 40,
       ticker: [],
       keptHand: false,
+      gameId: usePlayStore.getState().online!.id,
     });
     // The publish payload is the redacted projection, never the raw state —
     // a hand card's name/id must not be reachable from what got sent.
