@@ -1,17 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import { type Deck } from '@/store/decks';
 import { type DeckView } from '@/lib/deck-analysis/deck-view';
 import { isCollectionScope, type AiScope } from '@/lib/ai/ai-scope';
 import { buildRefinePool } from '@/lib/ai/ai-refine';
 import { constrainsToCollection } from '@/deck-builder/services/deckBuilder/deckFilters';
-import {
-  buildSubstitutionOptions,
-  type SubstituteCandidate,
-} from '@/deck-builder/services/deckBuilder/substituteFinder';
-import { staplesToSubstitute } from '@/lib/coach/coach-changes';
+import type { SubstituteCandidate } from '@/deck-builder/services/deckBuilder/substituteFinder';
+import { createSubstitutionPlanMemo } from '@/lib/coach/substitution-plan-memo';
 import { collectionLandsAsCards, landUpgradeCandidates } from '@/lib/coach/land-candidates';
 import { useSubstituteRanking } from '@/components/deck/useSubstituteRanking';
-import * as substitutesV2 from '@/deck-builder/services/substitutes/surfaces';
 import type { ScryfallCard } from '@/deck-builder/types';
 import { computeLandUpgrades } from '@/deck-builder/services/deckBuilder/landUpgrades';
 import { useSearchCards } from '@/lib/search/use-search-cards';
@@ -62,29 +58,45 @@ export function useDeckRefineData({
   }, [collectionCards]);
   // E517: v2 re-ranks the owned alternatives once its card facts load (the Coach tab asks).
   const substitutesReady = useSubstituteRanking(view === 'tune');
-  const substitutionPlan = useMemo(() => {
-    if (!deck || !DECK_FORMAT_CONFIGS[deck.format].hasCommander) return null;
-    const gap = deck.gapAnalysis;
-    if (!gap || gap.length === 0) return null;
-    // Staples worth substituting: role-bearing, not owned, in a role the deck is short on.
-    const missingStaples = staplesToSubstitute(
-      gap,
+  // Ranking the owned cards is slow, so it reads a deferred copy of its inputs,
+  // deferred as one value so a plan never mixes two edits: the edit paints
+  // first and the plan follows (E1209).
+  const substitutionDeckId = deck && DECK_FORMAT_CONFIGS[deck.format].hasCommander ? deck.id : null;
+  const { cards, gapAnalysis, roleTargets, cardInclusionMap } = deck;
+  const substitutionNow = useMemo(
+    () => ({
+      deckId: substitutionDeckId,
+      cards,
+      gapAnalysis,
+      roleTargets,
+      cardInclusionMap,
+      roleCounts: liveRoleCounts,
       ownedNames,
-      liveRoleCounts ?? {},
-      deck.roleTargets ?? {}
-    );
-    if (missingStaples.length === 0) return null;
-
-    const deckNames = new Set(deck.cards.map((c) => c.card.name));
-    const inclusionByName = new Map<string, number>(Object.entries(deck.cardInclusionMap ?? {}));
-    // Options variant: each primary carries ranked owned alternatives for the
-    // "N other owned options" expander (deck generation still uses the greedy
-    // single-pick buildSubstitutionPlan).
-    return buildSubstitutionOptions(missingStaples, ownedPool, deckNames, commanderColorIdentity, {
-      inclusionByName,
-      rerank: substitutesReady ? substitutesV2.ownedAlternativesReranker([...deckNames]) : null,
-    });
-  }, [deck, ownedNames, ownedPool, commanderColorIdentity, substitutesReady, liveRoleCounts]);
+      ownedPool,
+      identity: commanderColorIdentity,
+      rerankReady: substitutesReady,
+    }),
+    [
+      substitutionDeckId,
+      cards,
+      gapAnalysis,
+      roleTargets,
+      cardInclusionMap,
+      liveRoleCounts,
+      ownedNames,
+      ownedPool,
+      commanderColorIdentity,
+      substitutesReady,
+    ]
+  );
+  const substitutionInput = useDeferredValue(substitutionNow, null);
+  const [planSubstitutes] = useState(createSubstitutionPlanMemo);
+  const deferredPlan = useMemo(
+    () => (substitutionInput?.deckId ? planSubstitutes(substitutionInput) : null),
+    [substitutionInput, planSubstitutes]
+  );
+  // Straight after switching decks the answer is still the last deck's.
+  const substitutionPlan = substitutionInput?.deckId === substitutionDeckId ? deferredPlan : null;
 
   // Strong on-color duals for the deck's colors, fetched live for the
   // "Re-analyze lands" tool's acquire rows (duals worth getting, not just ones
