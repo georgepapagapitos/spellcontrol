@@ -19,6 +19,12 @@
   contain-intrinsic-block-size: auto var(--binder-row-one, 1.5625rem);
 }
 
+/* The end of the list is always real: End scrolls to the bottom of the sizes it
+   has, and rows that only grew on arrival would push the last one out of view. */
+.binder-list-rows > :last-child .collection-list-row:nth-last-child(-n + 20) {
+  content-visibility: visible;
+}
+
 .binder-list-rows .collection-table-row,
 .binder-list-rows .collection-table-row:has(.collection-list-qty) {
   contain-intrinsic-block-size: auto 2rem;

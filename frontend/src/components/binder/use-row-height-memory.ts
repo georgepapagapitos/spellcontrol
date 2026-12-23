@@ -60,15 +60,21 @@ export function useRowHeightMemory() {
     const key = () =>
       `${root.dataset.heightKey}|${root.clientWidth}|${getComputedStyle(document.documentElement).fontSize}`;
 
+    let gone = false;
     const rows = rowsIn(root);
     const kept = memory.get(key());
     if (kept?.length === rows.length) {
       rows.forEach((row, i) => (row.style.containIntrinsicBlockSize = `auto ${kept[i]}px`));
     } else {
       guessFromSample(root, rows);
+      // Rows wrap differently once the web fonts arrive; guess again then.
+      if (document.fonts?.status === 'loading') {
+        void document.fonts.ready.then(() => !gone && guessFromSample(root, rowsIn(root)));
+      }
     }
 
     return () => {
+      gone = true;
       const leaving = rowsIn(root);
       if (leaving.length > 0) memory.set(key(), contentHeights(leaving));
     };

@@ -29,6 +29,12 @@ describe("the binder list's rows", () => {
     expect(row).toMatch(/overflow-clip-margin:/);
   });
 
+  it('always renders the end of the list, so End reaches the last row', () => {
+    expect(
+      rule('.binder-list-rows > :last-child .collection-list-row:nth-last-child(-n + 20)')
+    ).toMatch(/content-visibility:\s*visible/);
+  });
+
   it.each([
     ".binder-list-rows .collection-list-row:has(.collection-list-qty[aria-hidden='false'])",
     '.binder-list-rows .collection-list.is-compact .collection-list-row',
