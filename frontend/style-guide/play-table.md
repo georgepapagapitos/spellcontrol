@@ -243,9 +243,21 @@ playtest components, never a bespoke card grid.
   own, so "attacking" and "tapped" stay two different facts, the way the ring
   and the printed body already keep hover and selection apart.
 - **The damage-total banner is a proposal, not a fact.** It prefills the
-  numeric field with the horde's full power and lets the number go down (a
-  survivor blocked or removed some of it) — it never recomputes the total
-  itself. Taking 0 reads as "Skip", not "Take 0".
+  numeric field with the horde's base power and takes any number up to 999:
+  lower when a survivor blocked or removed some of it, higher when a lord
+  pumps the horde (E1204). The copy says "base power" so a changed number
+  never reads as contradicting it, and nothing recomputes it. Taking 0 reads
+  as "Skip", not "Take 0". Until a number is typed it follows the attackers,
+  so one destroyed mid-combat leaves it. An online table's half takes the
+  compact wording below 1280px, where its rail narrows the strip.
+  A horde creature's accessible name carries its
+  power/toughness and "attacking". Shared life stops at 0 on all three boards.
+- **Large text wraps, it never pushes a control off screen.** The combat bar,
+  the damage stepper and its footer wrap; on a phone on its side the band
+  leaves the zones tab its lane (`horde-large-text.test.ts`).
+- **A horde board is saved without the reducer's undo stack**, and a save
+  that doesn't fit is said once, in a toast that stays
+  (`lib/horde/horde-storage.test.ts`).
 - **No creature, no combat stop (E1035).** When a horde turn leaves the horde
   nothing to attack with, the turn passes the moment the reveal is confirmed,
   in the same undo step, with exactly what Skip writes (no life lost, the next
@@ -374,7 +386,7 @@ these are the rulings specific to sharing one board with a real, live game.
   them on a narrow screen. It used to float top-center and hid the 4th
   attacker onward on a phone on its side. On a short landscape screen
   (`max-height: 500px`) it takes the band's compact wording ("Attacks · 7
-  power"), since the full sentence wraps taller than the strip. The banner's
+  base power"), since the full sentence wraps taller than the strip. The banner's
   one-row layout is its base rule; neither board floats it. When any
   attacker's power is variable (`*`), the field is not capped at the printed
   total and the copy names the variable attackers, on the paper table too.

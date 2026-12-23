@@ -5,8 +5,10 @@ import { ZonePile } from '@/playtest/components/ZonePile';
 import type { SoloHordeState } from '@/playtest/lib/horde-solo';
 import { cardsUntilNextBoss, hordeLevelLabel, hordeStatusText } from '@/playtest/lib/horde-view';
 import { useHordeActions } from './horde-actions';
+import { useMediaQuery } from '@/lib/util/use-media-query';
 import { HordeFelt } from './HordeFelt';
 import { HordeDamageControl } from './HordeDamageControl';
+import { HordeWaitingLine } from '@/components/play/horde/HordeWaitingLine';
 import { HordeAttackBanner } from '@/components/play/horde/HordeAttackBanner';
 import './HordeHalf.css';
 import { Button } from '@/components/shared/Button';
@@ -32,6 +34,8 @@ interface Props {
     | { message: string; onRetry(): void };
   /** Hides "Damage the horde" and stops card taps — a spectator's view. */
   readOnly?: boolean;
+  /** Damage waiting on a reveal, by the damage button. */
+  waitingLine?: string | null;
 }
 
 /**
@@ -50,8 +54,12 @@ export function HordeHalf({
   statusText,
   blocked,
   readOnly,
+  waitingLine,
 }: Props) {
   const { retryLoad, take } = useHordeActions();
+  // An online table's rail takes 15rem of a small desktop, and the full
+  // sentence wraps the banner up over the last row of creatures.
+  const railed = useMediaQuery('(max-width: 1279px)') && statusText !== undefined;
 
   if (blocked) {
     return (
@@ -161,9 +169,13 @@ export function HordeHalf({
             power={horde.pendingAttack.power}
             groups={horde.pendingAttack.groups}
             onTake={take}
+            compact={railed}
           />
         </div>
       )}
+
+      {/* A spectator has no reveal sheet to hear it from, so announces here. */}
+      <HordeWaitingLine line={waitingLine} announce={readOnly} className="horde-waiting--half" />
 
       {horde.phase !== 'ended' && !readOnly && (
         <div className="horde-table-actions">

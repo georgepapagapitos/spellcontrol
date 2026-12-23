@@ -1,6 +1,7 @@
 import {
   applyAction,
   createPlaytestState,
+  type PlaytestAction,
   type PlaytestCard,
   type PlaytestState,
 } from '@/lib/playtest';
@@ -21,6 +22,20 @@ export function createHordeBoard(
 ): PlaytestState {
   const board = createPlaytestState({ library: [], command: bosses, seed, openingHandSize: 0 });
   return { ...board, zones: { ...board.zones, library: [...library] } };
+}
+
+/**
+ * A horde board without the reducer's own undo stack (up to 50 whole boards).
+ * Nothing reads it, both surfaces keep their own history, and saved with the
+ * game it filled the device's storage, so a reload went back several turns.
+ */
+export function withoutHistory(board: PlaytestState): PlaytestState {
+  return board.past?.length === 0 ? board : { ...board, past: [] };
+}
+
+/** The reducer, for a horde board: `past` stays empty. */
+export function applyHordeAction(board: PlaytestState, action: PlaytestAction): PlaytestState {
+  return withoutHistory(applyAction(board, action));
 }
 
 /**
@@ -55,7 +70,7 @@ export function dealDueBosses(
     const boss = nextBoard.zones.command[0];
     if (!boss) continue;
     const { x, y } = autoPlace(boss, nextBoard.battlefield, rect);
-    nextBoard = applyAction(nextBoard, { type: 'MOVE_TO_BATTLEFIELD', cardId: boss.id, x, y });
+    nextBoard = applyHordeAction(nextBoard, { type: 'MOVE_TO_BATTLEFIELD', cardId: boss.id, x, y });
     bossesEntered.push({ name: boss.name, tick });
   }
   return { board: nextBoard, crossed: nextCrossed, bossesEntered };

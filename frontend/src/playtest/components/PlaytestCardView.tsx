@@ -4,6 +4,7 @@ import { hostDroppableId } from '../lib/zones';
 import type { BattlefieldCard, PlaytestCard } from '@/lib/playtest';
 import { useLongPress } from '@/lib/util/use-long-press';
 import { PlaytestCardFace } from './PlaytestCardFace';
+import { displayPT } from '../lib/power-toughness';
 
 interface Props {
   card: PlaytestCard;
@@ -36,6 +37,9 @@ interface Props {
   /** Wears the fixed red attacking ring (horde table only — see
    *  `Battlefield.attackingIds`). */
   attacking?: boolean;
+  /** Says the power and toughness in the card's accessible name (horde
+   *  permanents, where they are what a survivor blocks by). */
+  spokenStats?: boolean;
   /**
    * False disables dnd-kit's drag activation for this card entirely — no
    * pointer/touch listeners are attached at all (`useDraggable`'s own
@@ -71,6 +75,7 @@ export const PlaytestCardView = memo(function PlaytestCardView({
   size = 'md',
   onStack = false,
   attacking = false,
+  spokenStats = false,
   draggable = true,
 }: Props) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
@@ -90,6 +95,7 @@ export const PlaytestCardView = memo(function PlaytestCardView({
   });
 
   const tapped = bf?.tapped ?? false;
+  const pt = spokenStats && !bf?.faceDown ? displayPT(card, bf) : null;
 
   // Position lives on the slot around the card (`.playtest-card-slot`, which
   // reads the same 0..1 x/y fractions); the card just fills it. The tap
@@ -191,6 +197,8 @@ export const PlaytestCardView = memo(function PlaytestCardView({
       aria-label={[
         card.name,
         card.isToken && !bf?.faceDown && 'token',
+        pt && `${pt.power}/${pt.toughness}`,
+        attacking && 'attacking',
         bf?.phased && 'phased out',
         onStack && 'on the stack',
       ]

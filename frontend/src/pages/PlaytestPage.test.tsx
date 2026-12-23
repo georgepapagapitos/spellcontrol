@@ -40,6 +40,7 @@ interface FakePlaytestStore {
   init: (deckId: string) => void;
   hydrate: (deckId: string) => void;
   teardown: () => void;
+  setTableGameId: () => void;
 }
 const fakePlaytestStore = create<FakePlaytestStore>((set) => ({
   state: null,
@@ -47,6 +48,7 @@ const fakePlaytestStore = create<FakePlaytestStore>((set) => ({
   init: (deckId) => set({ state: { turn: 1 }, deckId }),
   hydrate: (deckId) => set({ state: { turn: 3 }, deckId }),
   teardown: () => set({ state: null, deckId: null }),
+  setTableGameId: () => {},
 }));
 vi.mock('@/playtest/store', () => ({
   usePlaytestStore: (selector: (s: FakePlaytestStore) => unknown) => fakePlaytestStore(selector),
@@ -72,11 +74,16 @@ const fakePlay = create<{
   online: null,
 }));
 vi.mock('@/store/play', () => ({
-  usePlayStore: (selector: (s: ReturnType<typeof fakePlay.getState>) => unknown) =>
-    fakePlay(selector),
+  usePlayStore: Object.assign(
+    (selector: (s: ReturnType<typeof fakePlay.getState>) => unknown) => fakePlay(selector),
+    { getState: () => fakePlay.getState() }
+  ),
 }));
 vi.mock('@/store/auth', () => ({
-  useAuth: (selector: (s: { user: { id: string } }) => unknown) => selector({ user: { id: 'me' } }),
+  useAuth: Object.assign(
+    (selector: (s: { user: { id: string } }) => unknown) => selector({ user: { id: 'me' } }),
+    { getState: () => ({ user: { id: 'me' } }) }
+  ),
 }));
 // The first-pull window: a cold device's store is empty while the account's
 // rows are still on their way. Flipped per test.

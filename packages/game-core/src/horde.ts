@@ -31,6 +31,27 @@ export interface HordeStepResult {
   dealt?: number;
 }
 
+/**
+ * Whether a step tapped at log length `at` is behind. Damage that waits out a
+ * reveal doesn't lengthen the log, so a client that counted it is not behind.
+ */
+export function isStaleHordeStep(horde: HordeTable, at: number): boolean {
+  const len = horde.steps.length;
+  return at < len || at > len + (horde.held?.length ?? 0);
+}
+
+/**
+ * Once no reveal is waiting, the damage that waited joins the log, marked when
+ * it is a confirm that let it through (an undone reveal leaves nothing to put
+ * it back behind).
+ */
+function release(horde: HordeTable, byConfirm = false): HordeTable {
+  if (!horde.held || horde.phase === 'reveal') return horde;
+  const { held, ...rest } = horde;
+  const waited = byConfirm ? held.map((e) => ({ ...e, waited: true as const })) : held;
+  return { ...rest, steps: [...rest.steps, ...waited] };
+}
+
 /** What a combat-ending `take` does to the table (life is the caller's). */
 function endCombat(horde: HordeTable, steps: HordeLogEntry[]): HordeTable {
   return { ...horde, phase: 'survivors', survivorTurn: horde.survivorTurn + 1, done: [], steps };
@@ -48,7 +69,8 @@ export function stepHorde(
   ts: number
 ): HordeStepResult | null {
   const pass = step.k === 'confirm' && step.pass === true;
-  if (horde.steps.length + (pass ? 2 : 1) > MAX_HORDE_STEPS) {
+  const length = horde.steps.length + (horde.held?.length ?? 0);
+  if (length + (pass ? 2 : 1) > MAX_HORDE_STEPS) {
     throw new Error(`Horde log is at its ${MAX_HORDE_STEPS}-step limit.`);
   }
   const entry: HordeLogEntry = { ...step, seat, ts };
@@ -67,8 +89,11 @@ export function stepHorde(
       // action: one `at` check covers both entries, so a second seat's confirm
       // of the same reveal is stale, and a replay of the log reads exactly what
       // a Skip writes. Nothing attacked, so there is no hit (no `dealt`).
-      if (pass) return { horde: endCombat(horde, [...steps, { k: 'take', dealt: 0, seat, ts }]) };
-      return { horde: { ...horde, phase: 'combat', steps } };
+      if (pass) {
+        const taken = endCombat(horde, [...steps, { k: 'take', dealt: 0, seat, ts }]);
+        return { horde: release(taken, true) };
+      }
+      return { horde: release({ ...horde, phase: 'combat', steps }, true) };
     case 'take':
       if (horde.phase !== 'combat') return null;
       if (!Number.isInteger(step.dealt) || step.dealt < 0 || step.dealt > 999) {
@@ -78,6 +103,9 @@ export function stepHorde(
     case 'damage':
       if (!Number.isInteger(step.n) || step.n < 0 || step.n > 999) {
         throw new Error('Horde damage must be 0-999.');
+      }
+      if (horde.phase === 'reveal') {
+        return { horde: { ...horde, held: [...(horde.held ?? []), entry] } };
       }
       return { horde: { ...horde, steps } };
     case 'move':
@@ -103,7 +131,20 @@ export interface HordeUndoResult {
  * every active seat, the team that had to be done for a reveal to happen.
  */
 export function undoHorde(horde: HordeTable, survivors: number[]): HordeUndoResult {
+  const undone = takeBack(horde, survivors);
+  return { ...undone, horde: release(undone.horde) };
+}
+
+function takeBack(horde: HordeTable, survivors: number[]): HordeUndoResult {
   const n = horde.steps.length;
+  // Damage a confirm let through goes back to waiting, with that confirm, in one.
+  let from = n;
+  while (from > 0 && horde.steps[from - 1].waited) from--;
+  if (from < n) {
+    const held = horde.steps.slice(from).map(({ waited: _, ...entry }) => entry);
+    const undone = takeBack({ ...horde, steps: horde.steps.slice(0, from) }, survivors);
+    return { ...undone, horde: { ...undone.horde, held } };
+  }
   const last = horde.steps[n - 1];
   const steps = horde.steps.slice(0, -1);
 

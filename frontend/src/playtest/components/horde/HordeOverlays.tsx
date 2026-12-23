@@ -16,6 +16,8 @@ interface Props {
   onCloseCardMenu(): void;
   damageOpen: boolean;
   onCloseDamage(): void;
+  /** An online table's damage still waiting for the server's answer. */
+  damageSending?: number | null;
   /** The mounted felt (half or band strip) to measure for `autoPlace` when a
    *  boss enters — `null` (e.g. a folded phone band) falls back to
    *  `damageHorde`'s own default rect. */
@@ -38,6 +40,7 @@ export function HordeOverlays({
   onCloseCardMenu,
   damageOpen,
   onCloseDamage,
+  damageSending,
   feltRef,
 }: Props) {
   const { move, damage, clearDamageResult } = useHordeActions();
@@ -59,6 +62,7 @@ export function HordeOverlays({
         <HordeDamageSheet
           libraryCount={horde.board.zones.library.length}
           result={horde.lastDamageResult}
+          sending={damageSending}
           onConfirm={(amount) =>
             damage(amount, feltRef.current ? measureHordeRect(feltRef.current) : null)
           }
@@ -66,7 +70,12 @@ export function HordeOverlays({
             clearDamageResult();
             onCloseDamage();
           }}
-          onClose={onCloseDamage}
+          onClose={() => {
+            // Closed on a send or a result, it is done with. The form isn't:
+            // a lost damage may still turn up.
+            if (damageSending != null || horde.lastDamageResult) clearDamageResult();
+            onCloseDamage();
+          }}
         />
       )}
     </>

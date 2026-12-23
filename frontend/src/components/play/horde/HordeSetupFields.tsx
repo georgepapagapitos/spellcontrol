@@ -7,7 +7,7 @@ import { HordeTile } from './HordeTile';
 import {
   DEFAULT_WAVE_PATTERN,
   HORDE_CATALOG,
-  resolveHordeSettings,
+  hordeSettingsFor,
   type HordeLevel,
   type HordeSettings,
   type RevealMode,
@@ -58,7 +58,9 @@ function revealChoice(mode: RevealMode): RevealChoice {
   return mode.kind;
 }
 
-function revealModeFor(choice: RevealChoice): RevealMode {
+/** `own` is the horde's printed rule: choosing "fixed" again restores it. */
+function revealModeFor(choice: RevealChoice, own?: RevealMode): RevealMode {
+  if (own && choice === own.kind) return own;
   switch (choice) {
     case 'waves':
       return { kind: 'waves', perTurn: 2 };
@@ -78,6 +80,13 @@ const REVEAL_OPTIONS: { value: RevealChoice; label: string }[] = [
   { value: 'waves-pattern', label: '1, 2, 3, 2 waves, repeating' },
   { value: 'fixed', label: 'Reveal two cards' },
 ];
+
+function revealOptions(own: RevealMode | undefined) {
+  if (own?.kind !== 'fixed' || !own.plusPerArtifact) return REVEAL_OPTIONS;
+  return REVEAL_OPTIONS.map((o) =>
+    o.value === 'fixed' ? { ...o, label: 'Two cards, plus one per artifact' } : o
+  );
+}
 
 interface Props {
   hordeId: string;
@@ -111,7 +120,8 @@ export function HordeSetupFields({
   warnings,
 }: Props) {
   const horde = HORDE_CATALOG.find((h) => h.id === hordeId) ?? HORDE_CATALOG[0];
-  const effective = resolveHordeSettings(level, survivorCount, overrides);
+  const effective = hordeSettingsFor(horde.id, level, survivorCount, overrides);
+  const hasBosses = horde.settings?.bossTicks?.length !== 0;
   const history = usePlayStore((s) => s.history);
   const records = aggregateHordeRecords(history);
 
@@ -136,7 +146,7 @@ export function HordeSetupFields({
 
       <fieldset className="horde-difficulty" aria-label="Difficulty">
         {LEVELS.map((l) => {
-          const settings = resolveHordeSettings(l, survivorCount);
+          const settings = hordeSettingsFor(horde.id, l, survivorCount);
           const active = l === level;
           return (
             <label key={l} className={`horde-difficulty-row${active ? ' is-active' : ''}`}>
@@ -216,28 +226,36 @@ export function HordeSetupFields({
               <SelectMenu<RevealChoice>
                 ariaLabel="Reveal rule"
                 value={revealChoice(effective.reveal)}
-                onChange={(v) => patch({ reveal: revealModeFor(v) })}
-                options={REVEAL_OPTIONS}
+                onChange={(v) => patch({ reveal: revealModeFor(v, horde.settings?.reveal) })}
+                options={revealOptions(horde.settings?.reveal)}
               />
             </div>
-            <SwitchRow
-              label="Bosses"
-              hint="Bosses join the fight partway through the library."
-              checked={effective.bossTicks.length > 0}
-              onChange={(on) =>
-                patch({ bossTicks: on ? resolveHordeSettings(level, survivorCount).bossTicks : [] })
-              }
-            />
-            <SwitchRow
-              label="Safe zone"
-              hint="The first reveals skip late-game threats."
-              checked={effective.safeZone !== 'off'}
-              onChange={(on) =>
-                patch({
-                  safeZone: on ? resolveHordeSettings(level, survivorCount).safeZone : 'off',
-                })
-              }
-            />
+            {hasBosses && (
+              <SwitchRow
+                label="Bosses"
+                hint="Bosses join the fight partway through the library."
+                checked={effective.bossTicks.length > 0}
+                onChange={(on) =>
+                  patch({
+                    bossTicks: on ? hordeSettingsFor(horde.id, level, survivorCount).bossTicks : [],
+                  })
+                }
+              />
+            )}
+            {horde.settings?.safeZone !== 'off' && (
+              <SwitchRow
+                label="Safe zone"
+                hint="The first reveals skip late-game threats."
+                checked={effective.safeZone !== 'off'}
+                onChange={(on) =>
+                  patch({
+                    safeZone: on
+                      ? hordeSettingsFor(horde.id, level, survivorCount).safeZone
+                      : 'off',
+                  })
+                }
+              />
+            )}
           </div>
         )}
       </details>

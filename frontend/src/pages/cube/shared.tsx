@@ -144,6 +144,8 @@ export function groupPicksByBucket<P extends { bucket: ColorBucket }>(
 
 /** Enter/Space on a focusable cube row opens its preview. */
 export function cubeRowKeyDown(e: KeyboardEvent, idx: number, open: (idx: number) => void): void {
+  // A control inside the row keeps its own keys.
+  if (e.target !== e.currentTarget) return;
   if (e.key === 'Enter' || e.key === ' ') {
     e.preventDefault();
     open(idx);

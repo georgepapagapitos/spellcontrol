@@ -4193,6 +4193,29 @@ describe('Horde: games routes guard the trust boundary', () => {
       expect(res.status).toBe(400);
     });
 
+    it('keeps a damage id in the log, and drops one that is not a plain token', async () => {
+      const { code, host, version } = await activeHordeTable(
+        'horde_damage_id_host',
+        'horde_damage_id_join'
+      );
+      const damage = (id: unknown, at: number) => ({
+        type: 'horde-step',
+        step: { k: 'damage', n: 1, id },
+        at,
+        actorSeat: 0,
+      });
+      const res = await request(app)
+        .patch(`/api/games/${code}`)
+        .set('Cookie', host)
+        .send({
+          baseVersion: version,
+          actions: [damage('dmg_1-a', 0), damage('x'.repeat(65), 1), damage({ a: 1 }, 2)],
+        });
+      expect(res.status).toBe(200);
+      const ids = res.body.game.horde.steps.map((e: { id?: string }) => e.id);
+      expect(ids).toEqual(['dmg_1-a', undefined, undefined]);
+    });
+
     it('rejects a non-won/lost coopOutcome, and a well-formed one on a non-horde table', async () => {
       const { code, host, version } = await activeHordeTable(
         'horde_coop_bad_host',

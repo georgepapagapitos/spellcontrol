@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { IconButton } from '@/components/shared/Button';
-
-/** How long the message holds your tools before it puts itself away. */
-export const NOTICE_EXPIRE_MS = 45_000;
+import { NOTICE_EXPIRE_MS } from '@/lib/play/flush-queue';
 
 /**
  * The lost-tap message inside your own panel. The caller keys it by the loss

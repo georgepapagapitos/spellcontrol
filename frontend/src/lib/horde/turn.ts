@@ -151,6 +151,15 @@ export function attackSummary(battlefield: readonly BattlefieldCard[]): {
   return { attackers: creatures.length, power, groups: [...groups.values()] };
 }
 
+/** The attack as it stands: only the creatures still attacking, so one removed
+ *  mid-combat leaves the total and one that arrived since never joins it. */
+export function attackOf(
+  board: { battlefield: readonly BattlefieldCard[] },
+  attackingIds: readonly string[]
+): ReturnType<typeof attackSummary> {
+  return attackSummary(board.battlefield.filter((b) => attackingIds.includes(b.card.id)));
+}
+
 /** A sane ceiling for a variable-power attacker's real damage — there is no
  *  printed number to clamp to (Soulless One's `*` is however many Zombies
  *  the horde controls, easily double digits). Shared by both damage-total

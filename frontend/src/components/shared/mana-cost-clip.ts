@@ -1,3 +1,5 @@
+import { onSettleLayout } from '@/lib/util/settle-layout';
+
 /**
  * The "more symbols" cue for a mana cost cut at its cell (board E1169).
  *
@@ -71,12 +73,16 @@ export function updateCostClip(cells: readonly HTMLElement[]): void {
 }
 
 let observer: ResizeObserver | null = null;
+/** Cells observed but not yet measured. */
+const pending = new Set<HTMLElement>();
 
 function shared(): ResizeObserver | null {
   if (typeof ResizeObserver === 'undefined') return null;
-  observer ??= new ResizeObserver((entries) =>
-    updateCostClip(entries.map((e) => e.target as HTMLElement))
-  );
+  observer ??= new ResizeObserver((entries) => {
+    const cells = entries.map((e) => e.target as HTMLElement);
+    cells.forEach((cell) => pending.delete(cell));
+    updateCostClip(cells);
+  });
   return observer;
 }
 
@@ -88,6 +94,29 @@ function shared(): ResizeObserver | null {
 export function observeCostClip(cell: HTMLElement | null): (() => void) | undefined {
   const ro = shared();
   if (!cell || !ro) return undefined;
+  pending.add(cell);
   ro.observe(cell, { box: 'border-box' });
-  return () => ro.unobserve(cell);
+  return () => {
+    pending.delete(cell);
+    ro.unobserve(cell);
+  };
 }
+
+/**
+ * Measure the cells still waiting for their first report, now. The cue takes
+ * room, which can wrap the line beside it and make a row taller, so a list is
+ * not its final height until this has run. Scroll restore calls it first: the
+ * observer reports after that, and on a phone 1,100 rows then grew under a
+ * position that had already been restored (E1198).
+ *
+ * The observer's first report still measures these cells again: a font or the
+ * sidebar can change a cell between now and then, and it reports only once.
+ */
+export function settleCostClip(): void {
+  if (pending.size === 0) return;
+  const cells = [...pending];
+  pending.clear();
+  updateCostClip(cells);
+}
+
+onSettleLayout(settleCostClip);

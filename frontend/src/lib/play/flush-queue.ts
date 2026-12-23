@@ -50,9 +50,31 @@ export function createRefusals() {
   };
 }
 
-/** Horde damage and card moves hold wherever the log stands, so they re-send after a 409. */
-export function commutes(a: GameAction): boolean {
+type HordeStepAction = Extract<GameAction, { type: 'horde-step' }>;
+
+/** Horde damage and card moves hold wherever the log stands, so they can always be sent again. */
+export function commutes(a: GameAction): a is HordeStepAction {
   return a.type === 'horde-step' && (a.step.k === 'damage' || a.step.k === 'move');
+}
+
+/**
+ * Point each queued damage or card move at the log as it will stand when it
+ * arrives: after `confirmed`, which the server holds, and the actions ahead of
+ * it. A step sent with an older length changes nothing and is answered 200, so
+ * it would vanish. Updates the actions in place, since a dispatcher knows its
+ * action by identity.
+ */
+export function restamp(actions: GameAction[], confirmed: GameState): GameAction[] {
+  let state = confirmed;
+  for (const a of actions) {
+    if (commutes(a) && state.horde) a.at = state.horde.steps.length;
+    try {
+      state = applyAction(state, a);
+    } catch {
+      /* refused here, so it changes no length */
+    }
+  }
+  return actions;
 }
 
 /** A failed batch that may yet turn out to have landed. */
@@ -71,6 +93,9 @@ export const LEFT_BEHIND = 'Taps at your last table may not have gone through. C
 
 /** How long a lost tap's message stays up, however fast the next taps come. */
 export const NOTICE_HOLD_MS = 10_000;
+
+/** A lost tap's message puts itself away after this, long enough to read twice. */
+export const NOTICE_EXPIRE_MS = 45_000;
 
 /**
  * The message about lost taps. It outlasts the taps that follow: it goes when
@@ -175,6 +200,10 @@ function sameForMe(
 /** Actions that have had their one resend after a conflict. */
 const resent = new WeakSet<GameAction>();
 
+/** Conflicts a horde damage or card move rides out: a full table acting at once. */
+const HORDE_TRIES = 8;
+const hordeTries = new WeakMap<GameAction, number>();
+
 interface Failed {
   batch: GameAction[];
   queued: GameAction[];
@@ -188,6 +217,85 @@ interface Failed {
 }
 
 /**
+ * What to send after `batch` failed. Horde damage and card moves are judged
+ * apart (`hordeAfterFailure`); everything else by `tapsAfterFailure`.
+ */
+export function afterFailure(failed: Failed): { keep: GameAction[]; lost: GameAction[] } {
+  const { batch, queued, base, fresh } = failed;
+  const all = [...batch, ...queued];
+  // An Undo, a Done or another horde step tapped ahead of a confirm changes
+  // which reveal it meant, and it may be about to be dropped.
+  const alone = (a: GameAction) =>
+    !all
+      .slice(0, all.indexOf(a))
+      .some(
+        (b) =>
+          b.type === 'horde-undo' ||
+          b.type === 'horde-done' ||
+          (b.type === 'horde-step' && !commutes(b))
+      );
+  // Judged by the horde rules: damage, moves, and a confirm that still stands.
+  const holds = (a: GameAction) =>
+    commutes(a) || (!!base && !!fresh && alone(a) && sameReveal(a, base, fresh));
+  const rest = (list: GameAction[]) => list.filter((a) => !holds(a));
+  const taps = tapsAfterFailure({ ...failed, batch: rest(batch), queued: rest(queued) });
+  const horde = hordeAfterFailure(failed, rest(batch), holds);
+  return {
+    keep: all.filter((a) => taps.keep.includes(a) || horde.keep.includes(a)),
+    lost: all.filter((a) => taps.lost.includes(a) || horde.lost.includes(a)),
+  };
+}
+
+/**
+ * A confirm of the very reveal it was tapped on: the log hasn't moved, so what
+ * refused it was damage waiting on that reveal (or a seat's life), and it means
+ * what it meant.
+ */
+function sameReveal(a: GameAction, base: GameState, fresh: GameState): boolean {
+  if (a.type !== 'horde-step' || a.step.k !== 'confirm') return false;
+  const before = base.horde?.steps ?? [];
+  const after = fresh.horde?.steps ?? [];
+  const was = before[before.length - 1];
+  const is = after[after.length - 1];
+  return (
+    fresh.horde?.phase === 'reveal' &&
+    after.length === before.length &&
+    was?.k === 'reveal' &&
+    is?.ts === was.ts &&
+    is.seat === was.seat
+  );
+}
+
+/**
+ * Damage and moves hold wherever the log stands, so only the game has to be the
+ * one they were made in. A refused batch goes out again, up to `HORDE_TRIES`
+ * times; ones still waiting were never sent. After no reply, or any other
+ * answer, the sent ones are not repeated: they have no id to be applied once by.
+ */
+function hordeAfterFailure(
+  { batch, queued, base, fresh, conflict }: Failed,
+  taps: GameAction[],
+  holds: (a: GameAction) => boolean
+): { keep: GameAction[]; lost: GameAction[] } {
+  const sent = batch.filter(holds);
+  const waiting = queued.filter(holds);
+  // Logged taps that rode in the same request: it landed, and these with it.
+  const landed = !!taps.length && !notLogged(taps, fresh).length;
+  const playing =
+    !!base &&
+    !!fresh?.horde &&
+    fresh.status === 'active' &&
+    fresh.id === base.id &&
+    fresh.startedAt === base.startedAt;
+  const again = playing && conflict && sent.every((a) => (hordeTries.get(a) ?? 0) < HORDE_TRIES);
+  if (again) for (const a of sent) hordeTries.set(a, (hordeTries.get(a) ?? 0) + 1);
+  return {
+    keep: [...(again ? sent : []), ...(playing ? waiting : [])],
+    lost: [...(again || landed ? [] : sent), ...(playing ? [] : waiting)],
+  };
+}
+
+/**
  * What to send after `batch` failed. The queue behind it goes out if the batch
  * landed (only its reply was lost) and, as far as this player is concerned, the
  * table is the one it was tapped on. A batch refused as behind goes out again
@@ -195,7 +303,7 @@ interface Failed {
  * can count twice. All or nothing, since a later tap was made seeing the
  * earlier, and anything that sets a total or calls a player out is never resent.
  */
-export function afterFailure({ batch, queued, base, fresh, conflict, me }: Failed): {
+function tapsAfterFailure({ batch, queued, base, fresh, conflict, me }: Failed): {
   keep: GameAction[];
   lost: GameAction[];
 } {
@@ -225,16 +333,16 @@ export function settleFailure(
 ): {
   keep: GameAction[];
   lost: GameAction[];
-  /** The notice to keep up; null if only the caller's own resends are at stake. */
+  /** What to say; null when nothing was lost. */
   message: string | null;
-  /** What to say now; null when nothing was lost. */
-  shown: string | null;
   unsure: Unsure | null;
 } {
   const { batch, fresh } = failed;
   const conflict = error.status === 409;
   const { keep, lost } = afterFailure({ ...failed, conflict });
-  const landed = !!fresh && !notLogged(batch, fresh).length;
+  // Damage and moves carry no id, so the log says nothing about them.
+  const taps = batch.filter((a) => !commutes(a));
+  const landed = !!fresh && !!taps.length && !notLogged(taps, fresh).length;
   // No answer, or one from a server or proxy that may have acted first.
   const unknown = error.status === undefined || error.status >= 500;
   const refused = userMessage(
@@ -254,13 +362,10 @@ export function settleFailure(
           : MAYBE_LOST;
   // An unknown request may still be on its way.
   const open = !fresh || (unknown && !landed);
-  // Only the batch's own horde damage and moves are sent again by the caller.
-  const says = lost.some((a) => !conflict || !commutes(a) || !batch.includes(a));
   return {
     keep,
     lost,
-    message: says ? words : null,
-    shown: lost.length ? words : null,
+    message: lost.length ? words : null,
     unsure: open && lost.length ? { batch, alsoLost: lost.length > batch.length } : null,
   };
 }

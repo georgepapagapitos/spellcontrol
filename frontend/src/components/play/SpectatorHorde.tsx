@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { GameState } from '@spellcontrol/game-core';
 import { HordeHalf } from '../../playtest/components/horde/HordeHalf';
 import { useHordeReplay } from '../../playtest/hooks/use-horde-replay';
+import { heldDamageLine } from '../../lib/horde';
 import { measureHordeRect } from '../../playtest/lib/horde-view';
 import type { Rect } from '../../playtest/lib/auto-place';
 
@@ -51,6 +52,9 @@ export function SpectatorHorde({ game }: { game: GameState }) {
         onOpenDamage={() => {}}
         statusText={`Survivors' team turn ${survivorTurn} · Watching`}
         blocked={blocked}
+        waitingLine={
+          game.status === 'active' ? heldDamageLine(game.horde?.held, game.players, null) : null
+        }
         readOnly
       />
     </section>

@@ -1,6 +1,13 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { applyAction, type PlaytestCard } from '@/lib/playtest';
-import type { HordeSettings, HordeStep, HordeTable } from '@spellcontrol/game-core';
+import {
+  applyAction as applyGameAction,
+  createGameState,
+  makePlayer,
+  type HordeSettings,
+  type HordeStep,
+  type HordeTable,
+} from '@spellcontrol/game-core';
 import type { SoloHordePhase } from '@/playtest/lib/horde-solo';
 import { tableDeckRev } from './deck-rev';
 import { replayHorde } from './replay';
@@ -42,6 +49,54 @@ describe('replayHorde', () => {
       ...patch,
     };
   }
+
+  // E1203, the reducer and the replay together: every card stays in one zone.
+  it('damage dealt during a reveal takes nothing the confirm then brings back', () => {
+    let game = applyGameAction(
+      createGameState({
+        id: 'g',
+        code: 'ABCD',
+        mode: 'online',
+        hostUserId: 'u0',
+        format: 'horde',
+        startingLife: 80,
+        commanderDamageEnabled: false,
+        poisonEnabled: false,
+        players: [makePlayer({ id: 'u0', userId: 'u0', seat: 0, name: 'P', startingLife: 80 })],
+        ts: 1,
+      }),
+      {
+        type: 'horde-setup',
+        hordeId: 'zombies',
+        level: 'standard',
+        settings: baseSettings({ setupTurns: 0 }),
+        seed,
+        deckRev: tableDeckRev(def.rev),
+      }
+    );
+    game = applyGameAction(game, { type: 'start' });
+    const play = (step: HordeStep) => {
+      game = applyGameAction(game, {
+        type: 'horde-step',
+        step,
+        at: game.horde!.steps.length,
+        actorSeat: 0,
+      });
+      const { board } = replayHorde(def, game.horde!, 80).view;
+      const zones = [
+        ...board.zones.library,
+        ...board.zones.graveyard,
+        ...board.zones.exile,
+        ...board.battlefield.map((b) => b.card),
+      ].map((c) => c.id);
+      expect(new Set(zones).size).toBe(zones.length);
+      return board;
+    };
+    play({ k: 'reveal' });
+    const before = play({ k: 'damage', n: 30 });
+    const after = play({ k: 'confirm' });
+    expect(after.zones.graveyard.length).toBeGreaterThanOrEqual(before.zones.graveyard.length + 30);
+  });
 
   it('is deterministic: two replays of the same table deep-equal', () => {
     const t = table([{ k: 'reveal' }, { k: 'confirm' }, { k: 'damage', n: 5 }]);
@@ -214,6 +269,20 @@ describe('replayHorde', () => {
       80
     );
     expect(doubled.view.board).toEqual(single.view.board);
+  });
+
+  it('takes an attacker destroyed during combat off the attack total', () => {
+    const s = baseSettings({ reveal: { kind: 'fixed', count: 5 }, setupTurns: 0 });
+    const combat: HordeStep[] = [{ k: 'reveal' }, { k: 'confirm' }];
+    const before = replayHorde(def, table(combat, { phase: 'combat' }, s), 80).view;
+    const [cardId] = before.attackingIds;
+    const after = replayHorde(
+      def,
+      table([...combat, { k: 'move', cardId, to: 'graveyard' }], { phase: 'combat' }, s),
+      80
+    ).view;
+    expect(after.attackingIds).not.toContain(cardId);
+    expect(after.pendingAttack!.attackers).toBe(before.pendingAttack!.attackers - 1);
   });
 
   it('take clears the attackers and accumulates damage taken across takes', () => {

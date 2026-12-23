@@ -21,15 +21,31 @@ describe('HordeAttackBanner', () => {
     expect(onTake).toHaveBeenCalledWith(14);
   });
 
-  it('accepts a life-sized 3-digit value and clamps to power, never past it, when every attacker is numeric', () => {
+  // E1204: the total is the attackers' own power, so a lord (Muscle Sliver,
+  // Bad Moon, a goblin lord) makes the real hit higher than it.
+  it('takes a higher number than the base power, up to 999', () => {
     const onTake = vi.fn();
     render(
       <HordeAttackBanner attackers={20} power={40} groups={[NUMERIC_GROUP]} onTake={onTake} />
     );
-    const input = screen.getByDisplayValue('40');
-    fireEvent.change(input, { target: { value: '999' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Take 40' }));
-    expect(onTake).toHaveBeenCalledWith(40);
+    fireEvent.change(screen.getByDisplayValue('40'), { target: { value: '60' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Take 60' }));
+    expect(onTake).toHaveBeenCalledWith(60);
+    expect(screen.getByRole('status').textContent).toContain('40 base power');
+    fireEvent.change(screen.getByDisplayValue('60'), { target: { value: '5000' } });
+    expect(screen.getByRole('button', { name: 'Take 999' })).toBeTruthy();
+  });
+
+  it('follows the attackers until a number is typed', () => {
+    const banner = (power: number) => (
+      <HordeAttackBanner attackers={2} power={power} groups={[NUMERIC_GROUP]} onTake={vi.fn()} />
+    );
+    const { rerender } = render(banner(5));
+    rerender(banner(3));
+    expect(screen.getByRole('button', { name: 'Take 3' })).toBeTruthy();
+    fireEvent.change(screen.getByDisplayValue('3'), { target: { value: '8' } });
+    rerender(banner(1));
+    expect(screen.getByRole('button', { name: 'Take 8' })).toBeTruthy();
   });
 
   it('ignores non-digit input and reads Skip at 0', () => {
@@ -65,7 +81,7 @@ describe('HordeAttackBanner', () => {
       />
     );
     expect(screen.getByRole('status').textContent).toContain(
-      'The horde attacks: 2 creatures, 2 power, plus 1 with variable power. How much got through?'
+      'The horde attacks: 2 creatures, 2 base power, plus 1 with variable power. How much got through?'
     );
   });
 
@@ -81,7 +97,7 @@ describe('HordeAttackBanner', () => {
       />
     );
     const status = screen.getByRole('status');
-    expect(status.textContent).toContain('Attacks · 2 power + 1 variable');
+    expect(status.textContent).toContain('Attacks · 2 base power + 1 variable');
     expect(status.textContent).not.toContain('How much got through');
     fireEvent.click(screen.getByRole('button', { name: 'Take 2' }));
     expect(onTake).toHaveBeenCalledWith(2);
@@ -90,7 +106,7 @@ describe('HordeAttackBanner', () => {
   it('says nothing extra when every attacker is numeric', () => {
     render(<HordeAttackBanner attackers={1} power={2} groups={[NUMERIC_GROUP]} onTake={vi.fn()} />);
     expect(screen.getByRole('status').textContent).toContain(
-      'The horde attacks: 1 creature, 2 power. How much got through?'
+      'The horde attacks: 1 creature, 2 base power. How much got through?'
     );
   });
 });

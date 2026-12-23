@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePlayStore } from '@/store/play';
 import { toast } from '@/store/toasts';
-import { bossTickPhrase, type HordeDamageResult } from '@/lib/horde';
+import { genId } from '@/lib/util/id';
+import {
+  bossTickPhrase,
+  damageSheetState,
+  heldDamageLine,
+  type HordeDamageResult,
+  type SentDamage,
+} from '@/lib/horde';
 import {
   isHordePassTake,
   type HordeLogEntry,
@@ -46,8 +53,20 @@ export interface OnlineHordeResult {
   /** Human label for the log's last step, e.g. "8 damage to the horde",
    *  "the horde's attack", "the reveal", "Zombie destroyed" — for an Undo row. */
   lastStepLabel: string | null;
-  /** `replay.lastDamage` when I just dealt it and haven't dismissed it. */
+  /** What my own damage did, once the server has it and it has landed, until
+   *  I dismiss it. */
   damageResult: HordeDamageResult | null;
+  /** The amount I just dealt while no answer has come back for it. */
+  damageSending: number | null;
+  /** The reply is in and the damage is nowhere: close the sheet. */
+  damageGone: boolean;
+  dismissDamageSheet(): void;
+  /** My damage is waiting on a reveal; its result comes with the confirm. */
+  damageWaiting: boolean;
+  /** The game has ended or gone back to the lobby. */
+  over: boolean;
+  /** "30 damage waits for this reveal (Ana 20, you 10)", or null. */
+  waitingLine: string | null;
 }
 
 function findCardName(board: PlaytestState | null, cardId: string): string | null {
@@ -81,12 +100,26 @@ function sameStep(a: HordeLogEntry, b: HordeLogEntry): boolean {
   }
 }
 
-function describeStep(steps: HordeLogEntry[], board: PlaytestState | null): string | null {
+/** What Undo takes back, in a few words. */
+function describeStep(
+  steps: HordeLogEntry[],
+  board: PlaytestState | null,
+  held: HordeLogEntry[] = []
+): string | null {
+  const total = (list: HordeLogEntry[]) =>
+    list.reduce((sum, e) => sum + (e.k === 'damage' ? e.n : 0), 0);
+  // Damage a confirm let through goes back with that confirm, in one.
+  let from = steps.length;
+  while (from > 0 && steps[from - 1].waited) from--;
+  if (from < steps.length) {
+    const before = describeStep(steps.slice(0, from), board);
+    return `${before}, ${total(steps.slice(from))} damage waits again`;
+  }
   const entry = steps[steps.length - 1];
   if (!entry) return null;
   switch (entry.k) {
     case 'reveal':
-      return 'the reveal';
+      return held.length > 0 ? `the reveal, ${total(held)} waiting damage applies` : 'the reveal';
     case 'confirm':
       return "the horde's attack";
     case 'take':
@@ -127,9 +160,21 @@ export function useOnlineHorde(
 
   const replayState = useHordeReplay(online, rect);
 
-  // The log index of the damage this device dealt and has not dismissed. Null
-  // on mount, so neither a reload nor a remount replays a result already seen.
-  const [damageSince, setDamageSince] = useState<number | null>(null);
+  // The damage this device dealt and has not dismissed. Null on mount, so
+  // neither a reload nor a remount replays a result.
+  const [sent, setSent] = useState<SentDamage | null>(null);
+  const sentRef = useRef(sent);
+  useEffect(() => {
+    sentRef.current = sent;
+  }, [sent]);
+
+  // A sheet kept back for waiting damage must not turn up in the next game.
+  const over = online != null && online.status !== 'active';
+  const [wasOver, setWasOver] = useState(over);
+  if (wasOver !== over) {
+    setWasOver(over);
+    if (over) setSent(null);
+  }
 
   const undoLast = useCallback(() => {
     const fresh = usePlayStore.getState().online?.horde;
@@ -150,6 +195,11 @@ export function useOnlineHorde(
     dispatch({ type: 'horde-done', actorSeat: mySeat, done: true, force: true });
   }, [mySeat, dispatch]);
 
+  const dismissDamageSheet = useCallback(
+    () => setSent((now) => now && { ...now, closed: true }),
+    []
+  );
+
   const retryReplay = replayState.retry;
   // The log this device's replay read when it found that confirming the
   // reveal leaves nothing to attack with (E1037). Keyed on the steps array
@@ -165,15 +215,29 @@ export function useOnlineHorde(
     return {
       take: (amount) => step({ k: 'take', dealt: amount }),
       damage: (amount) => {
-        setDamageSince(usePlayStore.getState().online?.horde?.steps.length ?? null);
-        step({ k: 'damage', n: amount });
+        const fresh = usePlayStore.getState().online?.horde;
+        if (!fresh || mySeat == null || !dispatch) return;
+        const id = genId('dmg');
+        const mine = { amount, id, answered: false, closed: false };
+        setSent(mine);
+        const reply = dispatch({
+          type: 'horde-step',
+          step: { k: 'damage', n: amount, id },
+          at: fresh.steps.length,
+          actorSeat: mySeat,
+        });
+        // No result until the server has it: shown off the optimistic log it
+        // could vanish again, if a resend lands it behind a reveal. Refused,
+        // lost or taken, the log then says whether it happened.
+        const answer = () => setSent((now) => (now === mine ? { ...mine, answered: true } : now));
+        void Promise.resolve(reply).then(answer, answer);
       },
       move: (cardId, to) => step({ k: 'move', cardId, to }),
       confirmReveal: () => {
         const steps = usePlayStore.getState().online?.horde?.steps;
         step(steps && steps === passFor ? { k: 'confirm', pass: true } : { k: 'confirm' });
       },
-      clearDamageResult: () => setDamageSince(null),
+      clearDamageResult: () => setSent(null),
       retryLoad: () => retryReplay(),
     };
   }, [mySeat, dispatch, retryReplay, passFor]);
@@ -209,6 +273,10 @@ export function useOnlineHorde(
 
     for (let index = common; index < steps.length; index++) {
       const entry = steps[index];
+      // My damage waited out a reveal and I closed its sheet: still say so.
+      if (entry.k === 'damage' && entry.waited && entry.seat === mySeat && !sentRef.current) {
+        toast.show({ message: `Your ${entry.n} damage landed after the reveal.`, tone: 'info' });
+      }
       if (entry.k !== 'take') continue;
       // Take ends the horde's turn — advance MY OWN board a turn to match,
       // on a live increase only (never on first load, handled by the seed
@@ -284,13 +352,18 @@ export function useOnlineHorde(
     }
   }, [online, dispatch, replayState.replay?.outcome]);
 
-  const lastDamage = replayState.replay?.lastDamage ?? null;
-  const damageResult =
-    damageSince != null && lastDamage?.seat === mySeat && lastDamage.stepIndex >= damageSince
-      ? lastDamage.result
-      : null;
+  const sheet = damageSheetState(
+    sent,
+    table?.steps ?? [],
+    table?.held ?? [],
+    replayState.replay?.damages ?? []
+  );
 
-  const lastStepLabel = describeStep(table?.steps ?? [], replayState.replay?.view.board ?? null);
+  const lastStepLabel = describeStep(
+    table?.steps ?? [],
+    replayState.replay?.view.board ?? null,
+    table?.held
+  );
 
   if (!table || !online) return null;
 
@@ -318,6 +391,12 @@ export function useOnlineHorde(
     startWithout,
     undoLast,
     lastStepLabel,
-    damageResult,
+    damageResult: sheet.result,
+    damageSending: sheet.sending,
+    damageGone: sheet.gone,
+    dismissDamageSheet,
+    damageWaiting: sheet.waiting,
+    over: online.status !== 'active',
+    waitingLine: over ? null : heldDamageLine(table.held, online.players, mySeat),
   };
 }

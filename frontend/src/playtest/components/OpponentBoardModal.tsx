@@ -412,6 +412,7 @@ function BattlefieldTile({
       onKeyDown={
         interactive
           ? (e) => {
+              if (e.target !== e.currentTarget) return;
               if (e.key !== 'Enter' && e.key !== ' ') return;
               e.preventDefault();
               if (onArrow) onArrow();

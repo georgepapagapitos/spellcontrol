@@ -25,6 +25,7 @@ import {
 } from '@/playtest/lib/resistance';
 import type { Deck } from '@/store/decks';
 import type { SoloHordeState } from '@/playtest/lib/horde-solo';
+import { warnSaveFailed } from '@/lib/util/save-warning';
 
 /** Mirrors `PlaytestPhase` in `@/playtest/store` (kept local to avoid a cycle). */
 export type PlaytestSnapshotPhase = 'opening' | 'mulligan-bottom' | 'playing';
@@ -53,6 +54,9 @@ export interface PlaytestSnapshot {
    *  and a present-but-malformed one is dropped the same way (see
    *  `sanitizeHorde`) rather than failing the whole snapshot. */
   horde?: SoloHordeState | null;
+  /** The online game this board sat at, if any. A save from another game at the
+   *  table (the one before a rematch) is not offered back. */
+  tableGameId?: string;
 }
 
 const KEY_PREFIX = 'spellcontrol:playtest:';
@@ -235,7 +239,9 @@ function sanitizeHorde(v: unknown): SoloHordeState | null {
   if (!board || typeof board !== 'object') return null;
   const zones = (board as { zones?: unknown }).zones;
   if (!zones || typeof zones !== 'object') return null;
-  return v as SoloHordeState;
+  const horde = v as SoloHordeState;
+  // The horde's board keeps no undo stack; saves from before that carry up to 50.
+  return horde.board.past?.length ? { ...horde, board: { ...horde.board, past: [] } } : horde;
 }
 
 function readIndex(): string[] {
@@ -253,7 +259,8 @@ export function savePlaytestSnapshot(deckId: string, snapshot: PlaytestSnapshot)
   try {
     localStorage.setItem(KEY_PREFIX + deckId, JSON.stringify(snapshot));
   } catch {
-    return; // storage unavailable/full — best-effort persistence, drop silently
+    warnSaveFailed();
+    return;
   }
   const ids = [deckId, ...readIndex().filter((id) => id !== deckId)];
   for (const stale of ids.slice(MAX_DECKS)) {
@@ -289,12 +296,18 @@ export function loadPlaytestSnapshot(deckId: string, fingerprint: string): Playt
     // Snapshots saved before E140 have no `gameLog` — load them with an empty one.
     // Snapshots saved before E142 have `resistance: boolean` instead of a level.
     // Snapshots saved before E387 PR 5 have no `horde` at all.
-    return {
+    const snapshot = {
       ...parsed,
       gameLog: Array.isArray(parsed.gameLog) ? parsed.gameLog : [],
       resistanceLevel: normalizeResistanceLevel(parsed),
       horde: sanitizeHorde(parsed.horde),
     };
+    // Shrink an oversized save as soon as it is read: it may be what is
+    // keeping every other write on this device from fitting.
+    if ((parsed.horde as SoloHordeState | null | undefined)?.board?.past?.length) {
+      savePlaytestSnapshot(deckId, snapshot);
+    }
+    return snapshot;
   } catch {
     clearPlaytestSnapshot(deckId);
     return null;

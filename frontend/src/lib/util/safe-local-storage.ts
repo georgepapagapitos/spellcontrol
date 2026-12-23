@@ -17,31 +17,36 @@ import { isForeignSession } from '@/lib/sync/device-session';
  * state in `localStorage` uses this rather than the raw object
  * (`safe-local-storage.test.ts` enforces it).
  */
-export const safeLocalStorage: StateStorage = {
-  getItem(name) {
-    try {
-      return localStorage.getItem(name);
-    } catch {
-      return null;
-    }
-  },
-  setItem(name, value) {
-    // A tab another tab has taken the device from is reloading: anything it
-    // persists now is the last account's, over what the hand-over just reset
-    // (E1127). The device's own markers don't go through here.
-    if (isForeignSession()) return;
-    try {
-      localStorage.setItem(name, value);
-    } catch (err) {
-      logger.warn(`[storage] couldn't save "${name}" (${value.length} chars)`, err);
-    }
-  },
-  removeItem(name) {
-    if (isForeignSession()) return;
-    try {
-      localStorage.removeItem(name);
-    } catch {
-      /* best effort */
-    }
-  },
-};
+export function safeStorage(onWriteFailed?: () => void): StateStorage {
+  return {
+    getItem(name) {
+      try {
+        return localStorage.getItem(name);
+      } catch {
+        return null;
+      }
+    },
+    setItem(name, value) {
+      // A tab another tab has taken the device from is reloading: anything it
+      // persists now is the last account's, over what the hand-over just reset
+      // (E1127). The device's own markers don't go through here.
+      if (isForeignSession()) return;
+      try {
+        localStorage.setItem(name, value);
+      } catch (err) {
+        logger.warn(`[storage] couldn't save "${name}" (${value.length} chars)`, err);
+        onWriteFailed?.();
+      }
+    },
+    removeItem(name) {
+      if (isForeignSession()) return;
+      try {
+        localStorage.removeItem(name);
+      } catch {
+        /* best effort */
+      }
+    },
+  };
+}
+
+export const safeLocalStorage = safeStorage();

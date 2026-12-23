@@ -936,6 +936,7 @@ function SetTile({ row, onOpen }: { row: SetGridRow; onOpen: () => void }) {
       className={`collection-grid-item grid-1x set-grid-item${missing ? ' is-missing' : ''}`}
       onClick={onOpen}
       onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           onOpen();

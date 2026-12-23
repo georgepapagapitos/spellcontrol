@@ -201,7 +201,8 @@ export function CardRow({
       if (fromRow(e)) onActivate();
     },
     onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => {
-      if (!fromRow(e)) return;
+      // Only the row's own keys: Enter on its ⋮ or a badge belongs to that control.
+      if (e.target !== e.currentTarget) return;
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         onActivate();

@@ -12,6 +12,8 @@ interface Props {
   /** Set once `onConfirm` has applied the mill — the sheet switches to
    *  showing what came off the top (and any boss that joined). */
   result: HordeDamageResult | null;
+  /** Online only: the amount sent and not yet answered. */
+  sending?: number | null;
   onConfirm(amount: number): void;
   onDone(): void;
   onClose(): void;
@@ -33,7 +35,14 @@ function clampDraft(raw: string, max: number): number {
  * often 14 or 33 damage — a ±1-only stepper meant that many taps, so the
  * field is typed into directly, same as the table's life total.
  */
-export function HordeDamageSheet({ libraryCount, result, onConfirm, onDone, onClose }: Props) {
+export function HordeDamageSheet({
+  libraryCount,
+  result,
+  sending = null,
+  onConfirm,
+  onDone,
+  onClose,
+}: Props) {
   const [draft, setDraft] = useState(() => String(Math.min(1, libraryCount)));
 
   const clamped = clampDraft(draft, libraryCount);
@@ -60,11 +69,11 @@ export function HordeDamageSheet({ libraryCount, result, onConfirm, onDone, onCl
   return (
     <Sheet
       inPlace
-      onClose={result ? onDone : onClose}
+      onClose={result || sending != null ? onDone : onClose}
       className="horde-damage-sheet"
       title="Damage the horde"
       footer={(close) =>
-        !result ? (
+        !result && sending == null ? (
           <>
             <Button onClick={() => close()}>Cancel</Button>
             <Button variant="primary" onClick={confirm}>
@@ -79,7 +88,9 @@ export function HordeDamageSheet({ libraryCount, result, onConfirm, onDone, onCl
       }
     >
       <div className="card-picker-list horde-damage-body">
-        {!result ? (
+        {!result && sending != null ? (
+          <p role="status">Sending {sending} damage…</p>
+        ) : !result ? (
           <>
             <div className="horde-damage-stepper">
               <label htmlFor="horde-damage-amount">Damage</label>

@@ -303,6 +303,7 @@ export function HordeTable() {
             attackingIds={new Set(attackingIds)}
             dropId="horde-battlefield"
             cardsDraggable={false}
+            spokenStats
             onBackgroundClick={() => {}}
             onCardClick={(cardId) => setCardMenuId(cardId)}
             onCardContextMenu={(cardId, e) => {

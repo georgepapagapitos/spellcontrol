@@ -6,6 +6,7 @@ import { hordeBandLine } from '@/playtest/lib/horde-view';
 import { useHordeActions } from './horde-actions';
 import { HordeFelt } from './HordeFelt';
 import { HordeDamageControl } from './HordeDamageControl';
+import { HordeWaitingLine } from '@/components/play/horde/HordeWaitingLine';
 import './HordeBand.css';
 import { Button } from '@/components/shared/Button';
 
@@ -26,6 +27,8 @@ interface Props {
   blocked?: { message: string; actionLabel: string; onAction(): void };
   /** Hides Damage and stops card taps — a spectator's view. */
   readOnly?: boolean;
+  /** Damage waiting on a reveal, under the bar with the damage button. */
+  waitingLine?: string | null;
   /** A bar button beside Damage — an online table's "Go now" (start without
    *  the rest of the team). */
   extraAction?: { label: string; ariaLabel: string; onClick(): void };
@@ -33,19 +36,19 @@ interface Props {
 
 /** '' reads as 0, same rule as the damage sheet's own draft field — never
  *  NaN, always clamped to a real damage amount. */
-function clampDamage(raw: string, max: number): number {
+function clampDamage(raw: string): number {
   if (raw === '') return 0;
   const n = Number(raw);
   if (!Number.isFinite(n)) return 0;
-  return Math.max(0, Math.min(max, Math.floor(n)));
+  return Math.max(0, Math.min(VARIABLE_POWER_CEILING, Math.floor(n)));
 }
 
 /**
  * The combat total, typed into the band's bar instead of a banner floating
  * over either board (design point 2). Same clamp/prefill/Take-Skip rule as
- * the desktop `HordeAttackBanner`, in the band's own compact wording — a
- * `*`/`*` attacker (Soulless One) only clamps to a sane ceiling, never to
- * `power` (which counts it as 0), same reasoning as the banner (#2178).
+ * the desktop `HordeAttackBanner`, in the band's own compact wording: `power`
+ * is the base total, and a higher number (lords, `*`/`*` attackers) is
+ * accepted.
  */
 function CombatBar({
   power,
@@ -56,14 +59,15 @@ function CombatBar({
   groups: readonly AttackerGroup[];
   onTake(amount: number): void;
 }) {
-  const [draft, setDraft] = useState(() => String(power));
+  // Follows the attackers (one destroyed mid-combat) until a number is typed.
+  const [typed, setTyped] = useState<string | null>(null);
+  const draft = typed ?? String(power);
   const variable = variablePowerCount(groups);
-  const max = variable > 0 ? VARIABLE_POWER_CEILING : power;
-  const value = clampDamage(draft, max);
+  const value = clampDamage(draft);
   return (
     <div className="horde-band__combat">
-      <span className="truncate-fill horde-band__combat-label">
-        Attacks · {power} power{variable > 0 ? ` + ${variable} variable` : ''}
+      <span className="horde-band__combat-label">
+        Attacks · {power} base power{variable > 0 ? ` + ${variable} variable` : ''}
       </span>
       <label className="horde-band__combat-field">
         <span className="horde-band__combat-field-label">Damage</span>
@@ -71,10 +75,10 @@ function CombatBar({
           type="number"
           inputMode="numeric"
           min={0}
-          max={max}
+          max={VARIABLE_POWER_CEILING}
           value={draft}
           onFocus={(e) => e.target.select()}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => setTyped(e.target.value)}
         />
       </label>
       <Button variant="primary" onClick={() => onTake(value)}>
@@ -101,6 +105,7 @@ export function HordeBand({
   blocked,
   readOnly,
   extraAction,
+  waitingLine,
 }: Props) {
   const { take, retryLoad } = useHordeActions();
   const [manualOpen, setManualOpen] = useState<boolean | null>(null);
@@ -207,6 +212,7 @@ export function HordeBand({
           </>
         )}
       </div>
+      <HordeWaitingLine line={waitingLine} className="horde-waiting--band" />
       {open && (
         <div ref={feltRef} className="horde-band__field playtest-battlefield-wrap">
           <HordeFelt

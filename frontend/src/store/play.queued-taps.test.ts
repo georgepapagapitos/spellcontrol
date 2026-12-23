@@ -4,7 +4,7 @@
  * reducer, and taps and Undo go through the undo stack as the view does.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { applyAction, type GameAction, type GameState } from '@spellcontrol/game-core';
+import { applyAction, type GameAction } from '@spellcontrol/game-core';
 
 vi.mock('@/lib/play/games-api', () => ({
   createGame: vi.fn(),
@@ -18,7 +18,7 @@ vi.mock('@/lib/play/games-api', () => ({
 }));
 vi.mock('@/lib/logger', () => ({ logger: { debug() {}, info() {}, warn() {}, error() {} } }));
 
-import { createGame, getGame, patchGame } from '@/lib/play/games-api';
+import { getGame, patchGame } from '@/lib/play/games-api';
 import { usePlayStore } from './play';
 import {
   FAILED,
@@ -26,7 +26,6 @@ import {
   st,
   tick,
   offline,
-  conflict,
   commit,
   setup,
   hold,
@@ -315,36 +314,6 @@ describe('the lost-tap message', () => {
     }
     stop();
     expect(seen).toEqual([FAILED, null, FAILED, null]);
-  });
-
-  it('is up when a queued horde step is lost to a conflict', async () => {
-    await setup();
-    meanwhile((server) => ({ ...server, horde: { steps: [] } }) as unknown as GameState);
-    vi.mocked(getGame).mockImplementation(async () => server);
-    st().clearOnline();
-    vi.mocked(createGame).mockResolvedValue(server);
-    await st().hostOnline({} as never);
-    st().stopPolling();
-    const sent: GameAction[] = [];
-    let release!: () => void;
-    vi.mocked(patchGame).mockImplementation(async (_code, _version, actions) => {
-      sent.push(...actions);
-      meanwhile((server) => ({ ...server, version: server.version + 1 }));
-      return { game: server };
-    });
-    vi.mocked(patchGame).mockImplementationOnce(async () => {
-      await new Promise<void>((r) => (release = r));
-      throw conflict();
-    });
-    const step = (n: number) =>
-      ({ type: 'horde-step', actorSeat: 0, at: 0, step: { k: 'damage', seat: 0, n } }) as never;
-    const a = st().dispatchOnline(step(3));
-    const b = st().dispatchOnline(step(4));
-    await tick();
-    release();
-    await bothDropped(a, b);
-    expect(sent).toHaveLength(1);
-    expect(st().onlineError).toBe(MOVED);
   });
 });
 
