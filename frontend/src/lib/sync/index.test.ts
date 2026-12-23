@@ -2004,16 +2004,14 @@ describe('web write-through (no durable outbox)', () => {
       applied: [{ kind: 'binder', id: 'b-1', rev: 5, deletedAt: null }],
       cursor: 5,
     });
-    // …but the local rev-stamp IDB write inside applyPushResult throws. That
-    // write is the one carrying a stamped rev (>0); the optimistic write (rev 0)
-    // must still go through.
-    const orig = estore.putMany;
-    const spy = vi.spyOn(estore, 'putMany').mockImplementation(async (kind, rows) => {
-      if (rows.some((r) => (r.rev ?? 0) > 0)) throw new Error('idb stamp failed');
-      return orig(kind, rows);
-    });
+    // …but the local rev-stamp IDB write inside applyPushResult throws. The
+    // optimistic write before it (`putMany`) must still go through.
+    const spy = vi
+      .spyOn(estore, 'rewriteMany')
+      .mockRejectedValueOnce(new Error('idb stamp failed'));
 
     await recordUpsert('binder', 'b-1', { id: 'b-1', name: 'new' });
+    expect(spy).toHaveBeenCalled();
     spy.mockRestore();
 
     // The server committed 'new'; it must NOT be reverted to 'old'.

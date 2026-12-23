@@ -108,12 +108,13 @@ describe('a push still in flight when the device is wiped', () => {
     ]);
     mockPush.mockRejectedValueOnce(new Error('server error'));
     // The restore's write is where the wipe lands (sign-out pressed just then).
-    const realPutMany = estore.putMany;
-    vi.spyOn(estore, 'putMany').mockImplementationOnce(async (kind, rows) => {
-      await realPutMany(kind, rows);
+    const realRewrite = estore.rewriteMany;
+    const restore = vi.spyOn(estore, 'rewriteMany').mockImplementationOnce(async (...args) => {
+      await realRewrite(...args);
       await stopSyncAndWipeLocal();
     });
     await recordDelete('binder', 'b-3');
+    expect(restore).toHaveBeenCalled();
     expect(useToastsStore.getState().toasts).toEqual([]);
     expect(hasSyncError()).toBe(false);
     expect(useCollectionStore.getState().binders).toEqual([]);

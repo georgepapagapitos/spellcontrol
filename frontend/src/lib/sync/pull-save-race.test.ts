@@ -82,13 +82,12 @@ async function tabStore(tab: Tab, kind: Kind) {
  */
 async function pullWithin(tab: Tab, theirs: Row, act: () => unknown) {
   put(kindUnderTest, 'x', theirs);
-  // The pull's own write is the first for this kind.
-  const write = tab.estore.rewriteMany;
+  const write = tab.estore.rewritePulled;
   let done = false;
-  const spy = vi.spyOn(tab.estore, 'rewriteMany').mockImplementation(async (k, ids, build) => {
+  const spy = vi.spyOn(tab.estore, 'rewritePulled').mockImplementation(async (k, ...rest) => {
     const first = !done && k === kindUnderTest;
     if (first) done = true;
-    await write(k, ids, build);
+    await write(k, ...rest);
     if (first) await act();
   });
   await tab.sync.refreshNow();

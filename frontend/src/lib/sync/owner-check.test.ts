@@ -258,16 +258,19 @@ describe('a stale tab whose cookie changed hands mid-push', () => {
 
   it('a refused delete is not reverted and says nothing', async () => {
     const [t1, t2] = await twoTabsAsA();
-    const putMany = vi.spyOn(t1.estore, 'putMany');
+    let revert: ReturnType<typeof vi.spyOn> | undefined;
     server.onWire = async () => {
       server.onWire = null;
+      // Spied from here: the save's own writes are done, a revert is not.
+      revert = vi.spyOn(t1.estore, 'rewriteMany');
       await handOverToB(t2);
       tabState.current = 0;
     };
     await t1.as().persistBindersState([]);
     await t1.as().flushSync();
     await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
-    expect(putMany).not.toHaveBeenCalled();
+    expect(revert).toBeDefined();
+    expect(revert).not.toHaveBeenCalled();
     expect(t1.toasts()).toEqual([]);
     expect(t1.as().hasSyncError()).toBe(false);
     // The refused delete was never applied to anyone's account.
