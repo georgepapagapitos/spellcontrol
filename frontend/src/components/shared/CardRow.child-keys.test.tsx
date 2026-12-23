@@ -77,7 +77,7 @@ describe.each(['Enter', ' '])('the %j key', (key) => {
         <button type="button">Swap</button>
       </div>
     );
-    expect(press(screen.getByRole('button', { name: 'Swap' }), key)).toBe(true);
+    expect(press(screen.getByText('Swap'), key)).toBe(true);
     expect(open).not.toHaveBeenCalled();
     press(screen.getByTestId('row'), key);
     expect(open).toHaveBeenCalledWith(3);
