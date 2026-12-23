@@ -9,6 +9,7 @@ import { usePlaytestStore } from '../store';
 import { useAuth } from '@/store/auth';
 import { applyAction, createGameState, makePlayer, type GameState } from '@spellcontrol/game-core';
 import { toast } from '@/store/toasts';
+import { NOTICE_EXPIRE_MS } from '@/components/play/LostTapNotice';
 
 vi.mock('@/lib/play/games-board', () => ({ publishBoard: vi.fn(), cancelBoardPublish: vi.fn() }));
 import { publishBoard } from '@/lib/play/games-board';
@@ -385,5 +386,19 @@ describe('useOnlineTable', () => {
       tone: 'error',
     });
     show.mockRestore();
+  });
+
+  it('puts a lost-tap message away after a while, as the Play page does', () => {
+    vi.useFakeTimers();
+    const dismiss = vi.spyOn(toast, 'dismiss');
+    usePlayStore.setState({ online: onlineGame(), onlineBoards: {}, onlineError: 'Lost.' });
+    signIn('me-id');
+    renderHook(() => useOnlineTable(state()));
+    act(() => vi.advanceTimersByTime(NOTICE_EXPIRE_MS - 1));
+    expect(usePlayStore.getState().onlineError).toBe('Lost.');
+    act(() => vi.advanceTimersByTime(1));
+    expect(usePlayStore.getState().onlineError).toBeNull();
+    expect(dismiss).toHaveBeenCalled();
+    vi.useRealTimers();
   });
 });

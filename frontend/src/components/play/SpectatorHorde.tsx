@@ -52,7 +52,9 @@ export function SpectatorHorde({ game }: { game: GameState }) {
         onOpenDamage={() => {}}
         statusText={`Survivors' team turn ${survivorTurn} · Watching`}
         blocked={blocked}
-        waitingLine={heldDamageLine(game.horde?.held, game.players, null)}
+        waitingLine={
+          game.status === 'active' ? heldDamageLine(game.horde?.held, game.players, null) : null
+        }
         readOnly
       />
     </section>

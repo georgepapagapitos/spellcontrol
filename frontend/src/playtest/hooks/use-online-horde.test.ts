@@ -336,12 +336,55 @@ describe('useOnlineHorde', () => {
       expect(hook.result.current!.damageResult?.amount).toBe(3);
     });
 
-    it('goes back to the form when the damage is refused', async () => {
+    // A failed reply: the store rolls the optimistic entry back, or a
+    // refetch shows the server has it after all.
+    const rollBack = (to: GameState) => act(() => usePlayStore.setState({ online: to }));
+
+    it('closes the sheet, not back to the form, when the damage is nowhere', async () => {
+      const { hook, answer } = await revealing();
+      const before = online();
+      act(() => hook.result.current!.actions.damage(3, null));
+      const landed = online();
+      rollBack(before);
+      await answer(false);
+      expect(hook.result.current!.damageGone).toBe(true);
+      expect(hook.result.current!.damageSending).toBeNull();
+      expect(hook.result.current!.damageResult).toBeNull();
+      act(() => hook.result.current!.dismissDamageSheet());
+      expect(hook.result.current!.damageGone).toBe(false);
+
+      // A lost reply whose damage a later poll shows: the result after all.
+      rollBack(landed);
+      expect(hook.result.current!.damageResult?.amount).toBe(3);
+    });
+
+    it('shows the result of a damage whose reply was lost', async () => {
       const { hook, answer } = await revealing();
       act(() => hook.result.current!.actions.damage(3, null));
       await answer(false);
-      expect(hook.result.current!.damageSending).toBeNull();
+      expect(hook.result.current!.damageGone).toBe(false);
+      expect(hook.result.current!.damageResult?.amount).toBe(3);
+    });
+
+    it('closes my result when another seat’s Undo takes the damage back', async () => {
+      const { hook, answer } = await revealing();
+      const before = online();
+      act(() => hook.result.current!.actions.damage(3, null));
+      await answer();
+      expect(hook.result.current!.damageResult?.amount).toBe(3);
+      rollBack(before);
+      expect(hook.result.current!.damageGone).toBe(true);
       expect(hook.result.current!.damageResult).toBeNull();
+      expect(hook.result.current!.damageSending).toBeNull();
+    });
+
+    it('says nothing waits once the game is over', async () => {
+      const { hook } = await revealing();
+      act(() => step({ k: 'reveal' }));
+      act(() => step({ k: 'damage', n: 5 }));
+      expect(hook.result.current!.waitingLine).not.toBeNull();
+      act(() => usePlayStore.setState({ online: { ...online(), status: 'finished' } }));
+      expect(hook.result.current!.waitingLine).toBeNull();
     });
 
     it('still tells me when waiting damage lands after I closed the sheet', async () => {

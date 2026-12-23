@@ -135,6 +135,8 @@ function buildOnlineHorde(overrides: Partial<OnlineHordeResult> = {}): OnlineHor
     team: team(),
     damageSending: null,
     damageWaiting: false,
+    damageGone: false,
+    dismissDamageSheet: vi.fn(),
     over: false,
     waitingLine: null,
     actions: {
@@ -797,5 +799,65 @@ describe('PlaytestBoard — a horde table sent back to the lobby', () => {
     );
     expect(screen.queryByText('Lobby page')).toBeNull();
     expect(document.querySelector('.horde-half')).toBeTruthy();
+  });
+});
+
+describe('PlaytestBoard — a horde at an online table: the damage sheet', () => {
+  const revealing = () =>
+    buildOnlineHorde({
+      team: team({ phase: 'reveal', inSetup: false }),
+      replay: {
+        view: buildTestHorde({
+          phase: 'reveal',
+          pendingReveal: { revealed: [], toBattlefield: [], toResolve: [], waveEndId: null },
+        }),
+        outcome: null,
+        lastDamage: null,
+        damages: [],
+        lastArrivals: null,
+        confirmPasses: false,
+        nothingAttacked: false,
+        quietConfirms: [],
+      },
+    });
+  const sheet = () => screen.queryByRole('dialog', { name: 'Damage the horde' });
+  const board = () => (
+    <MemoryRouter>
+      <PlaytestBoard state={seededState()} />
+    </MemoryRouter>
+  );
+  function open() {
+    onlineTable = seatedTable([opponent(1, 'Maya')]);
+    onlineHorde = buildOnlineHorde();
+    const view = render(board());
+    fireEvent.click(screen.getByRole('button', { name: 'Damage the horde' }));
+    expect(sheet()).not.toBeNull();
+    return (next: OnlineHordeResult) => {
+      onlineHorde = next;
+      view.rerender(board());
+    };
+  }
+
+  it('closes the form when a reveal opens, and it stays closed after it', () => {
+    const show = open();
+    show(revealing());
+    expect(sheet()).toBeNull();
+    show(buildOnlineHorde());
+    expect(sheet()).toBeNull();
+  });
+
+  it('closes on a damage that is nowhere, and shows a result that turns up later', () => {
+    const show = open();
+    const dismiss = vi.fn();
+    show(buildOnlineHorde({ damageGone: true, dismissDamageSheet: dismiss }));
+    expect(sheet()).toBeNull();
+    expect(dismiss).toHaveBeenCalled();
+    show(
+      buildOnlineHorde({
+        damageResult: { amount: 3, before: 5, after: 2, milled: [], bossesEntered: [] },
+      })
+    );
+    expect(sheet()).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull();
   });
 });

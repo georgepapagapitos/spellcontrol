@@ -251,4 +251,30 @@ describe('a full table dealing damage at once', () => {
     expect(await st().dispatchOnline(step({ k: 'confirm' }, 0))).toBe(false);
     expect(server.horde!.phase).toBe('reveal');
   });
+
+  // The Undo and the Reveal ahead of it are dropped, so the Confirm would
+  // confirm the reveal the player had taken back.
+  it.each([
+    ['refused', 409],
+    ['lost', undefined],
+  ])('drops a confirm tapped behind an Undo that is %s', async (_how, status) => {
+    await hordeTable();
+    await st().dispatchOnline(step({ k: 'reveal' }, 0));
+    const patch = vi.mocked(patchGame);
+    const sends = patch.mock.calls.length;
+    let fail!: () => void;
+    patch.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          fail = () => reject(Object.assign(new Error('x'), { status }));
+        })
+    );
+    const undone = st().dispatchOnline({ type: 'horde-undo', actorSeat: 0, at: 1 });
+    const again = st().dispatchOnline(step({ k: 'reveal' }, 0));
+    const confirm = st().dispatchOnline(step({ k: 'confirm' }, 0));
+    fail();
+    expect([await undone, await again, await confirm]).toEqual([false, false, false]);
+    expect(patch.mock.calls.length).toBe(sends + 1);
+    expect(dealt()).toEqual(['reveal']);
+  });
 });

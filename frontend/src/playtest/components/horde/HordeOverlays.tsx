@@ -70,7 +70,12 @@ export function HordeOverlays({
             clearDamageResult();
             onCloseDamage();
           }}
-          onClose={onCloseDamage}
+          onClose={() => {
+            // Closed on a send or a result, it is done with. The form isn't:
+            // a lost damage may still turn up.
+            if (damageSending != null || horde.lastDamageResult) clearDamageResult();
+            onCloseDamage();
+          }}
         />
       )}
     </>

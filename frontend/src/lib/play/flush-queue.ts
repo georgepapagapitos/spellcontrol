@@ -219,12 +219,24 @@ interface Failed {
  */
 export function afterFailure(failed: Failed): { keep: GameAction[]; lost: GameAction[] } {
   const { batch, queued, base, fresh } = failed;
+  const all = [...batch, ...queued];
+  // An Undo, a Done or another horde step tapped ahead of a confirm changes
+  // which reveal it meant, and it may be about to be dropped.
+  const alone = (a: GameAction) =>
+    !all
+      .slice(0, all.indexOf(a))
+      .some(
+        (b) =>
+          b.type === 'horde-undo' ||
+          b.type === 'horde-done' ||
+          (b.type === 'horde-step' && !commutes(b))
+      );
   // Judged by the horde rules: damage, moves, and a confirm that still stands.
-  const holds = (a: GameAction) => commutes(a) || (!!base && !!fresh && sameReveal(a, base, fresh));
+  const holds = (a: GameAction) =>
+    commutes(a) || (!!base && !!fresh && alone(a) && sameReveal(a, base, fresh));
   const rest = (list: GameAction[]) => list.filter((a) => !holds(a));
   const taps = tapsAfterFailure({ ...failed, batch: rest(batch), queued: rest(queued) });
   const horde = hordeAfterFailure(failed, rest(batch), holds);
-  const all = [...batch, ...queued];
   return {
     keep: all.filter((a) => taps.keep.includes(a) || horde.keep.includes(a)),
     lost: all.filter((a) => taps.lost.includes(a) || horde.lost.includes(a)),

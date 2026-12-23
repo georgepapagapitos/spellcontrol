@@ -10,6 +10,7 @@ import { measureHordeRect } from '../../lib/horde-view';
 import { HordeOverlays } from '../horde/HordeOverlays';
 import { HordeSetupSheet } from '../horde/HordeSetupSheet';
 import type { deriveOnlineHorde } from './board-derive';
+import { damageSheetOpen } from '@/lib/horde';
 
 type OnlineHordeDerived = ReturnType<typeof deriveOnlineHorde>;
 
@@ -67,9 +68,22 @@ export function BoardHordeSheets({
   onCloseDamage,
 }: BoardHordeSheetsProps) {
   const over = onlineHorde?.over ?? false;
+  const sheet = {
+    result: onlineHorde?.damageResult ?? null,
+    sending: onlineHorde?.damageSending ?? null,
+    waiting: onlineHorde?.damageWaiting ?? false,
+    gone: onlineHorde?.damageGone ?? false,
+  };
+  const revealOpen = onlineHordeView?.phase === 'reveal';
+  const damageOpen = damageSheetOpen(hordeDamageOpen, revealOpen, sheet);
+  const { gone } = sheet;
+  // Put away, so it doesn't come back by itself; one only waiting does.
+  const closeDamage = hordeDamageOpen && (over || (!damageOpen && !sheet.waiting));
+  const dismissDamageSheet = onlineHorde?.dismissDamageSheet;
   useEffect(() => {
-    if (over && hordeDamageOpen) onCloseDamage();
-  }, [over, hordeDamageOpen, onCloseDamage]);
+    if (closeDamage) onCloseDamage();
+    if (gone) dismissDamageSheet?.();
+  }, [closeDamage, gone, onCloseDamage, dismissDamageSheet]);
   return (
     <>
       {!onlineTable && showHordeSetup && (
@@ -161,9 +175,8 @@ export function BoardHordeSheets({
               horde={{ ...onlineHordeView, lastDamageResult: onlineHorde.damageResult }}
               cardMenuId={hordeCardMenuId}
               onCloseCardMenu={onCloseCardMenu}
-              // Out of the reveal's way while my damage waits on it; it
-              // comes back with the result.
-              damageOpen={hordeDamageOpen && !onlineHorde.damageWaiting}
+              // Out of the reveal's way while my damage waits on it.
+              damageOpen={damageOpen}
               damageSending={onlineHorde.damageSending}
               onCloseDamage={onCloseDamage}
               feltRef={hordeFeltRef}

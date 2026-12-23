@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePlayStore } from '@/store/play';
 import { toast } from '@/store/toasts';
-import { bossTickPhrase, heldDamageLine, type HordeDamageResult } from '@/lib/horde';
+import {
+  bossTickPhrase,
+  damageSheetState,
+  heldDamageLine,
+  type HordeDamageResult,
+  type SentDamage,
+} from '@/lib/horde';
 import {
   isHordePassTake,
   type HordeLogEntry,
@@ -51,6 +57,9 @@ export interface OnlineHordeResult {
   damageResult: HordeDamageResult | null;
   /** The amount I just dealt while no answer has come back for it. */
   damageSending: number | null;
+  /** The reply is in and the damage is nowhere: close the sheet. */
+  damageGone: boolean;
+  dismissDamageSheet(): void;
   /** My damage is waiting on a reveal; its result comes with the confirm. */
   damageWaiting: boolean;
   /** The game has ended or gone back to the lobby. */
@@ -150,15 +159,9 @@ export function useOnlineHorde(
 
   const replayState = useHordeReplay(online, rect);
 
-  // The damage this device dealt and has not dismissed: the amount, whether the
-  // server has answered, and which of my damage entries there already were, so
-  // the new one is known wherever it lands (another seat's Undo shortens the
-  // log). Null on mount, so neither a reload nor a remount replays a result.
-  const [sent, setSent] = useState<{
-    amount: number;
-    before: ReadonlySet<number>;
-    answered: boolean;
-  } | null>(null);
+  // The damage this device dealt and has not dismissed. Null on mount, so
+  // neither a reload nor a remount replays a result.
+  const [sent, setSent] = useState<SentDamage | null>(null);
   const sentRef = useRef(sent);
   useEffect(() => {
     sentRef.current = sent;
@@ -191,6 +194,11 @@ export function useOnlineHorde(
     dispatch({ type: 'horde-done', actorSeat: mySeat, done: true, force: true });
   }, [mySeat, dispatch]);
 
+  const dismissDamageSheet = useCallback(
+    () => setSent((now) => now && { ...now, closed: true }),
+    []
+  );
+
   const retryReplay = replayState.retry;
   // The log this device's replay read when it found that confirming the
   // reveal leaves nothing to attack with (E1037). Keyed on the steps array
@@ -213,7 +221,7 @@ export function useOnlineHorde(
             .filter((e) => e.k === 'damage' && e.seat === mySeat)
             .map((e) => e.ts)
         );
-        const mine = { amount, before, answered: false };
+        const mine = { amount, seat: mySeat, before, answered: false, closed: false };
         setSent(mine);
         const reply = dispatch({
           type: 'horde-step',
@@ -222,10 +230,10 @@ export function useOnlineHorde(
           actorSeat: mySeat,
         });
         // No result until the server has it: shown off the optimistic log it
-        // could vanish again, if a resend lands it behind a reveal.
-        void Promise.resolve(reply).then((ok) =>
-          setSent((now) => (now !== mine ? now : ok === false ? null : { ...mine, answered: true }))
-        );
+        // could vanish again, if a resend lands it behind a reveal. Refused,
+        // lost or taken, the log then says whether it happened.
+        const answer = () => setSent((now) => (now === mine ? { ...mine, answered: true } : now));
+        void Promise.resolve(reply).then(answer, answer);
       },
       move: (cardId, to) => step({ k: 'move', cardId, to }),
       confirmReveal: () => {
@@ -347,21 +355,12 @@ export function useOnlineHorde(
     }
   }, [online, dispatch, replayState.replay?.outcome]);
 
-  // My new entry, still waiting or landed: not merely the log's last damage,
-  // since a confirm lets several seats' through at once.
-  const isNew = (e: HordeLogEntry | undefined) =>
-    !!sent?.answered &&
-    e?.k === 'damage' &&
-    e.seat === mySeat &&
-    e.n === sent.amount &&
-    !sent.before.has(e.ts);
-  const damageWaiting = !!table?.held?.some(isNew);
-  const landed = damageWaiting
-    ? undefined
-    : [...(replayState.replay?.damages ?? [])]
-        .reverse()
-        .find((d) => isNew(table?.steps[d.stepIndex]));
-  const damageResult = landed?.result ?? null;
+  const sheet = damageSheetState(
+    sent,
+    table?.steps ?? [],
+    table?.held ?? [],
+    replayState.replay?.damages ?? []
+  );
 
   const lastStepLabel = describeStep(
     table?.steps ?? [],
@@ -395,10 +394,12 @@ export function useOnlineHorde(
     startWithout,
     undoLast,
     lastStepLabel,
-    damageResult,
-    damageSending: sent && !sent.answered ? sent.amount : null,
-    damageWaiting,
+    damageResult: sheet.result,
+    damageSending: sheet.sending,
+    damageGone: sheet.gone,
+    dismissDamageSheet,
+    damageWaiting: sheet.waiting,
     over: online.status !== 'active',
-    waitingLine: heldDamageLine(table.held, online.players, mySeat),
+    waitingLine: over ? null : heldDamageLine(table.held, online.players, mySeat),
   };
 }
