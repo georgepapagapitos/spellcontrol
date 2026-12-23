@@ -11,6 +11,7 @@
 import { baseRevFor } from './card-rows';
 import * as estore from './entity-store';
 import type { EntityKind, StoredRow } from './entity-store';
+import type { Swapped } from './incoming-rows';
 import type { Mutation } from './mutation-queue';
 import { upsertMutation } from './outbound';
 
@@ -67,16 +68,20 @@ const answered = (row: StoredRow | undefined): StoredRow | undefined =>
 export async function owedRows(
   /** Keys something else already retries. */
   retried: (key: string) => boolean
-): Promise<{ muts: Mutation[]; restored: boolean; settled: string[] }> {
+): Promise<{ muts: Mutation[]; restored: boolean; settled: string[]; swapped: Swapped[] }> {
   const muts: Mutation[] = [];
+  const swapped: Swapped[] = [];
   const pending = new Set<string>();
   let restored = false;
   for (const kind of estore.SYNCED_KINDS) {
     const back = new Set<string>();
     for (const row of await estore.unackedRows(kind)) {
       const key = `${kind}:${row.id}`;
-      if (answered(row)) back.add(row.id);
-      else if (row.deletedAt != null) {
+      if (answered(row)) {
+        back.add(row.id);
+        // An echo is this device's own write: nothing has arrived.
+        if (row.deletedAt != null) swapped.push({ kind, id: row.id });
+      } else if (row.deletedAt != null) {
         if (orphaned.has(key)) {
           pending.add(key);
           muts.push({ op: 'delete', kind, id: row.id });
@@ -91,17 +96,21 @@ export async function owedRows(
   }
   const settled = [...orphaned].filter((key) => !pending.has(key));
   for (const key of settled) orphaned.delete(key);
-  return { muts, restored, settled };
+  return { muts, restored, settled, swapped };
 }
 
 /**
  * Put back the rows of deletes that could not be sent: what was there, or the
- * server's row where it has changed since.
+ * server's row where it has changed since. Returns the latter.
  */
-export async function revertDeletes(kind: EntityKind, priors: StoredRow[]): Promise<void> {
+export async function revertDeletes(kind: EntityKind, priors: StoredRow[]): Promise<Swapped[]> {
   const byId = new Map(priors.map((r) => [r.id, r]));
+  const swapped: Swapped[] = [];
   await estore.rewriteMany(kind, [...byId.keys()], (id, row) => {
     const prior = byId.get(id)!;
-    return row?.held && row.held.rev > baseRevFor(prior) ? row.held : prior;
+    if (!row?.held || row.held.rev <= baseRevFor(prior)) return prior;
+    swapped.push({ kind, id });
+    return row.held;
   });
+  return swapped;
 }

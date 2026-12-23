@@ -318,14 +318,17 @@ export async function unackedRows(kind: EntityKind): Promise<StoredRow[]> {
 }
 
 /**
- * `rewriteMany` for a pulled page: `build` is given the stored row only where
- * the answer can depend on it, one that is unacknowledged or newer than `rev`.
- * Two index reads instead of a get per row.
+ * `rewriteMany` for a pulled page whose revs run from `lowest` to `highest`.
+ * `build` is given the stored row only where the answer can depend on it: one
+ * unacknowledged, or at a rev inside that span. A row newer than the whole page
+ * is left alone and only its key is read, so a page costs about a page of rows
+ * however many newer ones the device holds (its own pushed rows, in a catch-up).
  */
 export async function rewritePulled(
   kind: EntityKind,
   ids: string[],
-  rev: number,
+  lowest: number,
+  highest: number,
   build: (id: string, stored: StoredRow | undefined) => StoredRow | undefined
 ): Promise<void> {
   if (ids.length === 0) return;
@@ -334,13 +337,16 @@ export async function rewritePulled(
   const { tx } = gated;
   const store = tx.objectStore(storeName(kind));
   const byRev = store.index('rev');
-  const [unacked, newer] = (await Promise.all([
-    byRev.getAll(IDBKeyRange.upperBound(0)),
-    byRev.getAll(IDBKeyRange.lowerBound(rev)),
-  ])) as StoredRow[][];
-  const known = new Map([...unacked, ...newer].map((r) => [r.id, r]));
+  const [unacked, within, newer] = await Promise.all([
+    byRev.getAll(IDBKeyRange.upperBound(0)) as Promise<StoredRow[]>,
+    byRev.getAll(IDBKeyRange.bound(lowest, highest)) as Promise<StoredRow[]>,
+    byRev.getAllKeys(IDBKeyRange.lowerBound(highest, true)),
+  ]);
+  const known = new Map([...unacked, ...within].map((r) => [r.id, r]));
+  const past = new Set(newer);
   await Promise.all(
     ids.map(async (id) => {
+      if (past.has(id)) return;
       const row = build(id, known.get(id));
       if (row) await store.put(row);
     })

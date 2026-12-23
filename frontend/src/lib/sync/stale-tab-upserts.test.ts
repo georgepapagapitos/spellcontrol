@@ -774,7 +774,8 @@ describe('random two-tab histories', () => {
     async (kind) => {
       for (const seed of seeds) {
         server.rows.clear();
-        server.rev = 0;
+        // `server.rev` runs on: a server never reissues a rev, and an earlier
+        // seed's tabs are still alive.
         server.gate = null;
         localStorage.clear();
         const { wipeAll } = await import('./entity-store');

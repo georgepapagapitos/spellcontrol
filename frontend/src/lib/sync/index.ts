@@ -53,7 +53,7 @@ import {
   unhydratedIds,
 } from './partial-pull';
 import { changedRow } from './changed-rows';
-import { applyIncoming, stampAcks } from './incoming-rows';
+import { applyIncoming, stampAcks, type Swapped } from './incoming-rows';
 import * as owed from './owed-rows';
 import { buildOutbound, upsertMutation } from './outbound';
 import {
@@ -819,20 +819,35 @@ async function scanUnsyncedRows(): Promise<void> {
   await refreshPending();
 }
 
-/** After a pull has had its say: what a closed tab still owes (owed-rows.ts). */
-async function sendOwedRows(epoch: number): Promise<void> {
+/**
+ * After a pull has had its say: what a closed tab still owes (owed-rows.ts).
+ * Resolves once the rows that give way are back in place; `sent` once the rest
+ * has been answered, which a pull must not wait on before it counts.
+ */
+async function sendOwedRows(epoch: number): Promise<{ sent: Promise<void> }> {
+  const none = { sent: Promise.resolve() };
   // Something is on the wire: what looks owed may be it.
-  if (webPushActive > 0 || shouldQueueLocally()) return;
-  for (const again of [true, false]) {
-    const { muts, restored, settled } = await owed.owedRows((key) => webUnsyncedIds.has(key));
-    if (isStale(epoch)) return;
-    for (const key of settled) webUnsyncedIds.delete(key);
-    if (restored) await rehydrateStoresFromIdb(epoch);
-    // No priors: an unsent delete stays a tombstone, and the next pull retries.
-    if (!again || muts.length === 0) break;
-    await webPush(muts, new Map(), epoch);
-  }
+  if (webPushActive > 0 || shouldQueueLocally()) return none;
+  const muts = await settleOwedRows(epoch);
+  if (muts.length === 0) return none;
+  // No priors: an unsent delete stays a tombstone, and the next pull retries.
+  return {
+    sent: webPush(muts, new Map(), epoch).then(async () => void (await settleOwedRows(epoch))),
+  };
+}
+
+/** Put back the rows that give way to a held one. Returns what is still to send. */
+async function settleOwedRows(epoch: number): Promise<queue.Mutation[]> {
+  if (isStale(epoch)) return [];
+  const { muts, restored, settled, swapped } = await owed.owedRows((key) =>
+    webUnsyncedIds.has(key)
+  );
+  if (isStale(epoch)) return [];
+  for (const key of settled) webUnsyncedIds.delete(key);
+  await heldArrived(swapped);
+  if (restored) await rehydrateStoresFromIdb(epoch);
   await refreshPending();
+  return muts;
 }
 
 // ── Mutation entry points (called from stores) ──────────────────────────────
@@ -1167,6 +1182,8 @@ async function pull(): Promise<void> {
   const epoch = currentWipeEpoch();
   if (pullingEpoch === epoch || !currentOwnerId) return;
   pullingEpoch = epoch;
+  const clears = clearCount;
+  let owedSent = Promise.resolve();
   try {
     const first = await pullPages(epoch);
     if (isStale(epoch)) return;
@@ -1201,7 +1218,6 @@ async function pull(): Promise<void> {
       markPullPartial();
       const before = await confirmedRevs();
       const seen = new Set<string>();
-      const clears = clearCount;
       await pullPages(epoch, seen);
       // Stopped by a clear: `seen` is part of the account, not a basis to sweep.
       if (isStale(epoch) || clears !== clearCount) return;
@@ -1210,12 +1226,17 @@ async function pull(): Promise<void> {
       appliedAny = true;
     }
 
+    // A clear stopped a page before it was applied: what this device holds says
+    // nothing yet about another device's writes, so nothing owed is sent and
+    // the pull does not count. The clear has asked for another (`pullAgain`).
+    if (clears !== clearCount) return;
+
     // Stores read mid-pull are re-read even if this pull brought nothing new:
     // the corrections that waited for the whole account run on that read.
     if (appliedAny || storesReadPartial() || unhydratedIds.size > 0) {
       await rehydrateStoresFromIdb(epoch);
     }
-    await sendOwedRows(epoch);
+    owedSent = (await sendOwedRows(epoch)).sent;
     broadcastCursor();
     pullError = false;
     if (!pulledOnce) {
@@ -1244,6 +1265,8 @@ async function pull(): Promise<void> {
       if (rereadOwed) void rereadStores();
     }
   }
+  // Waited for outside the pull: a push that hangs blocks no later one.
+  await owedSent;
 }
 
 /**
@@ -1318,9 +1341,11 @@ async function applyPushResult(
     }
   }
 
-  const replaced = await stampAcks(result.applied, sent, () => isStale(epoch));
+  const swapped = await stampAcks(result.applied, sent, () => isStale(epoch));
   if (isStale(epoch)) return hint;
-  if (replaced) await rehydrateStoresFromIdb(epoch);
+  await heldArrived(swapped);
+  // A pull that holds rehydration back rebuilds the stores when it ends.
+  if (swapped.length > 0 && hydrationSuspendDepth === 0) await rehydrateStoresFromIdb(epoch);
 
   if (result.cursor > hint) hint = result.cursor;
   return hint;
@@ -1434,7 +1459,7 @@ async function webPushInner(
     }
     for (const [kind, rows] of restoreByKind) {
       if (isStale(epoch)) return;
-      await owed.revertDeletes(kind, rows);
+      await heldArrived(await owed.revertDeletes(kind, rows));
     }
     if (reverted > 0) await rehydrateStoresFromIdb(epoch);
     // No pull will deliver these to the other tabs.
@@ -1626,6 +1651,41 @@ function schedulePush(): void {
 
 // ── Apply server deltas → local IDB + in-memory stores ─────────────────────
 
+/**
+ * A deck another device changed or deleted makes this device's undo/redo
+ * snapshots of it stale: replaying one would clobber that edit (LWW). Drop
+ * them, and say so where there was one to lose (E174). Dynamic import avoids a
+ * load-order cycle (deck-history → decks store → sync).
+ */
+async function resetDeckHistory(ids: ReadonlySet<string>, notify: boolean): Promise<void> {
+  if (ids.size === 0) return;
+  try {
+    const { deckHistory } = await import('@/store/deck-history');
+    // Read BEFORE invalidate() clears the stacks.
+    const lost = notify ? [...ids].filter((id) => deckHistory.hasHistory(id)) : [];
+    deckHistory.invalidate(ids);
+    if (lost.length > 0) notifyForeignDeckEdit(lost.length);
+  } catch {
+    /* history is a UX nicety; never let it break sync */
+  }
+}
+
+/**
+ * Held rows have taken local rows' places (an answered push, a restored or
+ * reverted delete): another device's changes arriving, as much as a pulled page
+ * is. The one path for all of them; the caller rebuilds the stores.
+ */
+async function heldArrived(rows: readonly Swapped[]): Promise<void> {
+  if (rows.length === 0) return;
+  // What the stores still hold, so a derived save can't put it back first.
+  const before = await storeRows([...new Set(rows.map((r) => r.kind))]);
+  for (const { kind, id } of rows) {
+    const key = `${kind}:${id}`;
+    if (!unhydratedIds.has(key)) unhydratedIds.set(key, before.get(key));
+  }
+  await resetDeckHistory(new Set(rows.filter((r) => r.kind === 'deck').map((r) => r.id)), true);
+}
+
 async function applyServerRows(
   rows: SyncRow[],
   notifyForeignDeckEdits: boolean,
@@ -1650,29 +1710,9 @@ async function applyServerRows(
   });
   if (isStale(epoch)) return;
 
-  // A deck row genuinely changed on the server (another device edited it) →
-  // this device's undo/redo snapshots for that deck are now stale; replaying
-  // them would clobber the remote edit (LWW). Drop those stacks. Deletions
-  // always invalidate. Dynamic import avoids a load-order cycle (deck-history
-  // → decks store → sync). Only runs when a delta actually delivered deck
-  // rows, so idle focus-pulls with nothing new don't touch history at all.
-  if (changedDeckIds.size > 0) {
-    try {
-      const { deckHistory } = await import('@/store/deck-history');
-      // Read BEFORE invalidate() clears the stacks: only decks that actually
-      // had an undo/redo entry lost something the user could feel (E174) —
-      // notifyForeignDeckEdits is false for applyPushResult's own re-apply of
-      // OUR rejected push's conflicts, since that path already surfaces its
-      // own panel/toast and would otherwise double-notify for the same deck.
-      const lostHistoryIds = notifyForeignDeckEdits
-        ? [...changedDeckIds].filter((id) => deckHistory.hasHistory(id))
-        : [];
-      deckHistory.invalidate(changedDeckIds);
-      if (lostHistoryIds.length > 0) notifyForeignDeckEdit(lostHistoryIds.length);
-    } catch {
-      /* history is a UX nicety; never let it break sync */
-    }
-  }
+  // notifyForeignDeckEdits is false for applyPushResult's own re-apply of OUR
+  // rejected push's conflicts: that path already surfaces its own panel/toast.
+  await resetDeckHistory(changedDeckIds, notifyForeignDeckEdits);
 
   if (hydrationSuspendDepth === 0) {
     await rehydrateStoresFromIdb(epoch);

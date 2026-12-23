@@ -37,6 +37,8 @@ interface FakeServer {
   conflicted: string[];
   /** While set, a push waits for it before the server takes it. */
   pushGate: null | Promise<void>;
+  /** While set, the server has taken a push and its answer waits for this. */
+  answerGate: null | Promise<void>;
   /**
    * The next push is never answered: the tab is about to go. `unsent`: the
    * server never got it; `unanswered`: it took it.
@@ -64,6 +66,7 @@ export const server = ((globalThis as { __fakeSync?: FakeServer }).__fakeSync ??
   pushFails: false,
   lostAnswers: 0,
   pushGate: null as null | Promise<void>,
+  answerGate: null as null | Promise<void>,
   dies: null as null | 'unsent' | 'unanswered',
 });
 
@@ -129,7 +132,9 @@ export const authApi = {
       server.lostAnswers--;
       throw new Error('network');
     }
-    return { applied, conflicts, cursor: server.rev };
+    const cursor = server.rev;
+    await server.answerGate;
+    return { applied, conflicts, cursor };
   },
 };
 
@@ -286,6 +291,7 @@ export async function resetFake(): Promise<void> {
   server.pushFails = false;
   server.lostAnswers = 0;
   server.pushGate = null;
+  server.answerGate = null;
   server.dies = null;
 }
 
