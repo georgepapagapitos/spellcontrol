@@ -19,6 +19,8 @@ import { buildUpgradePlanTools } from '@/lib/coach/upgrade-plan-tools';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
 import { deckMainboardSize } from '@/lib/deck/deck-validation';
 import { useSuggestGroups } from './use-suggest-groups';
+import { ruleBreak } from '@/lib/deck/suggestion-rules';
+import { useBanList } from '@/lib/deck/use-ban-list';
 import type { ComboMatchResponse } from '@/types/combos';
 import type { EnrichedCard } from '@spellcontrol/binder-routing';
 import type { AllocationInfo } from '@/lib/collection/allocations';
@@ -143,7 +145,19 @@ export function useDeckAnalysisData({
     [crossDeckInput, findMoves]
   );
   // Straight after switching decks the answer is still the last deck's.
-  const crossDeckMoves = crossDeckInput?.toDeckId === crossDeckTarget ? deferredMoves : NO_MOVES;
+  const foundMoves = crossDeckInput?.toDeckId === crossDeckTarget ? deferredMoves : NO_MOVES;
+  // A collection's stored card data can predate a ban: the live list drops those
+  // moves here, without scanning the decks again when it arrives.
+  const bannedNames = useBanList(formatConfig?.legalityKey ?? 'commander');
+  const crossDeckMoves = useMemo(
+    () =>
+      bannedNames?.size
+        ? foundMoves.filter(
+            (m) => !bannedNames.has(m.cardName) && !bannedNames.has(m.replacementName)
+          )
+        : foundMoves,
+    [foundMoves, bannedNames]
+  );
 
   // Curve-derived land-count advice for the hero — the lands RoleHealth from
   // the same analyzeDeck the Analysis panel renders, so badge and hero agree
@@ -217,7 +231,10 @@ export function useDeckAnalysisData({
       planScore: deck.planScore,
       roleCounts,
       roleTargets: deck.roleTargets ?? {},
-      gapAnalysis: gapsThatFit(deck.gapAnalysis, coachSettings.fit, ownershipFor),
+      // The stored list can still name cards added since it was worked out.
+      gapAnalysis: gapsThatFit(deck.gapAnalysis, coachSettings.fit, ownershipFor)?.filter(
+        (g) => !ruleBreak({ name: g.name }, deck)
+      ),
       // Count the commander zone too (incl. a partner) so the total matches
       // the Deck tab's header and the 100-card (deckSize) target — commanders
       // live in their own fields, not in deck.cards.

@@ -113,6 +113,10 @@ export interface CoachFeedProps {
    * incoming card absent; cut rows need their card still present.
    */
   deckNames: Set<string>;
+  /** The commander and partner, never suggested for the 99. */
+  commanderNames?: readonly string[];
+  /** Locked and must-include cards, never suggested out. */
+  keptNames?: ReadonlySet<string>;
   // Apply dispatch
   onApplyMove: (change: Change) => void | Promise<void>;
   onApplyAllDropIns: (
@@ -228,6 +232,8 @@ export function CoachFeed({
   holdsFor,
   ownedNames,
   deckNames,
+  commanderNames,
+  keptNames,
   onApplyMove,
   onApplyAllDropIns,
   onConvergeBracket,
@@ -402,6 +408,8 @@ export function CoachFeed({
           landUpgrades,
           oneAwayCombos,
           crossDeckMoves,
+          commanderNames,
+          kept: keptNames,
         },
         resolveOwnership,
         deckNames,
@@ -421,6 +429,8 @@ export function CoachFeed({
       crossDeckMoves,
       resolveOwnership,
       deckNames,
+      commanderNames,
+      keptNames,
       settingsBreak,
     ]
   );

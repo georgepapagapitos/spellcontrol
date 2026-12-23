@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DeckCardRow } from './DeckCardRow';
 import type { Change } from '@/lib/coach/deck-change';
 import { useCollectionStore } from '@/store/collection';
+import { useCurrencyStore } from '@/lib/collection/currency';
 import { bestOwnedCopyByName } from '@/lib/cards/owned-printing';
 
 function add(over: Partial<Change> = {}): Change {
@@ -265,5 +266,16 @@ describe('DeckCardRow thumbnail printing', () => {
     expect(container.querySelector('.deck-card-row-art img')?.getAttribute('src')).toBe(
       'https://cards.scryfall.io/normal/front/d/e/x.jpg'
     );
+  });
+});
+
+describe('DeckCardRow: the price difference', () => {
+  // The amount is in dollars; with EUR selected it read "€4.00".
+  it('keeps the dollar sign when the app currency is EUR', () => {
+    useCurrencyStore.getState().setCurrency('EUR');
+    render(<DeckCardRow change={add({ deltaPrice: 4 })} />);
+    expect(screen.getByText(/\$4\.00/)).toBeTruthy();
+    expect(screen.queryByText(/€/)).toBeNull();
+    useCurrencyStore.getState().setCurrency('USD');
   });
 });

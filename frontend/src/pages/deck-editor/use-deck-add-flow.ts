@@ -11,6 +11,9 @@ import { classifyCandidate } from '@/lib/deck-analysis/deck-analysis';
 import { isCrossDeckMoveCurrent, type CrossDeckMove } from '@/lib/coach/cross-deck-moves';
 import { buildAllocationMap, pickCollectionCopy, planCardAdd } from '@/lib/collection/allocations';
 import { getMaxCopies } from '@/lib/deck/deck-validation';
+import { addedMeanwhile, copiesInDeck, refusal } from '@/lib/deck/suggestion-rules';
+import { keptFromCuts } from '@/lib/deck/deck-locks';
+import { useBanList } from '@/lib/deck/use-ban-list';
 import { useToastsStore } from '@/store/toasts';
 import type { ScryfallCard } from '@/deck-builder/types';
 import {
@@ -86,6 +89,13 @@ export function useDeckAddFlow({
   const beginEdit = useDeckHistoryStore((s) => s.begin);
   const commitEdit = useDeckHistoryStore((s) => s.commit);
   const [addingEngineNames, setAddingEngineNames] = useState<Set<string>>(new Set());
+  // The deck as the store has it now: another tab or an earlier tap may have
+  // changed it since this render.
+  const currentDeck = (): Deck =>
+    useDecksStore.getState().decks.find((d) => d.id === deck.id) ?? deck;
+  const refuse = (message: string) => pushToast({ message, tone: 'info' });
+  // The card data on this device can be older than a ban.
+  const bannedNames = useBanList(formatConfig?.legalityKey ?? 'commander');
   // Deck-size guard prompts: a pending full-deck add awaiting a replace choice,
   // and a post-cut refill nudge (the card just cut + its role).
   const [pendingAdd, setPendingAdd] = useState<string | null>(null);
@@ -114,6 +124,11 @@ export function useDeckAddFlow({
   const [pendingAddGroup, setPendingAddGroup] = useState<string | null>(null);
   const pendingPrinting =
     pendingAdd && pendingAddPrinting?.name === pendingAdd ? pendingAddPrinting : null;
+  // The pending card was chosen by hand in Fit & cut (an Add cards choice is
+  // known by its printing), so only a change under the prompt can refuse it.
+  const [pendingByHand, setPendingByHand] = useState<string | null>(null);
+  // Copies the deck held when the prompt opened.
+  const [pendingCopies, setPendingCopies] = useState(0);
   const [refillAfterCut, setRefillAfterCut] = useState<{
     name: string;
     role: string | null;
@@ -121,10 +136,32 @@ export function useDeckAddFlow({
   // E20 audition / what-if: a resolved card the user is "previewing the fit" of
   // (from a card-search row or a CoachFeed row) before committing. Drives the
   // CardFitPanel overlay.
-  const [auditionCard, setAuditionCard] = useState<ScryfallCard | null>(null);
+  // With the copies the deck held when the panel opened on it.
+  const [audition, setAudition] = useState<{ card: ScryfallCard; copies: number } | null>(null);
+  const auditionCard = audition?.card ?? null;
+  const setAuditionCard = (card: ScryfallCard | null) =>
+    setAudition(card && { card, copies: copiesInDeck(card.name, currentDeck()) });
   // For swap-row auditions from CoachFeed: the outgoing card name to pin as the
   // first cut suggestion in CardFitPanel. Cleared when the panel closes.
   const [auditionPinnedCutName, setAuditionPinnedCutName] = useState<string | null>(null);
+
+  // Why the deck can't take `card` now. A card a person chose by hand keeps
+  // today's freedom (a duplicate, an off-color card); only a change since they
+  // chose it refuses it. A suggestion has to keep every rule.
+  const applyRefusal = (
+    card: ScryfallCard,
+    {
+      hand,
+      openCopies,
+      removingSlotId,
+    }: { hand: boolean; openCopies?: number; removingSlotId?: string }
+  ): string | null => {
+    const now = currentDeck();
+    if (openCopies !== undefined && addedMeanwhile(card, now, openCopies)) {
+      return refusal(card, now);
+    }
+    return hand ? null : refusal(card, now, { removingSlotId, bannedNames });
+  };
 
   // Resolve the pending-add card so the replace-when-full ranker can use its type
   // + CMC for relatedness. Guarded against races (a newer pendingAdd wins).
@@ -167,6 +204,7 @@ export function useDeckAddFlow({
       // on top of it.
       setShowAddPanel(false);
       setPendingMove(null);
+      setPendingCopies(copiesInDeck(card.name, currentDeck()));
       setPendingAdd(card.name);
       setPendingAddPrinting(card);
       setPendingAddGroup(group);
@@ -322,13 +360,23 @@ export function useDeckAddFlow({
     cardName: string,
     zone: 'main' | 'sideboard' | 'considering' = 'main',
     printing: ScryfallCard | null = null,
-    group: string | null = null
+    group: string | null = null,
+    guard: { hand: boolean; openCopies?: number } = { hand: !!printing }
   ) => {
     if (!deck) return;
     setAddingEngineNames((prev) => new Set(prev).add(cardName));
     try {
       const scry = printing ?? (await getCardByName(cardName));
-      if (!scry) return;
+      if (!scry) {
+        pushToast({ message: `Couldn't add ${cardName}`, tone: 'error' });
+        return;
+      }
+      // Asked after the lookup, with nothing to wait on before the write.
+      const no = zone === 'main' ? applyRefusal(scry, guard) : null;
+      if (no) {
+        refuse(no);
+        return;
+      }
       allocateAndAdd(scry, zone, true, group);
       haptics.tap();
     } catch {
@@ -345,16 +393,48 @@ export function useDeckAddFlow({
   // Add from a Tune lane. A Commander deck at its card limit would overfill, so
   // open the replace-when-full prompt instead of silently going to 101; otherwise
   // add straight away.
+  const openFullPrompt = (cardName: string, byHand = false) => {
+    setPendingMove(null);
+    setPendingByHand(byHand ? cardName : null);
+    setPendingCopies(copiesInDeck(cardName, currentDeck()));
+    setPendingAdd(cardName);
+    setPendingAddPrinting(null);
+    setPendingAddGroup(null);
+  };
   const handleAddEngineCard = async (cardName: string) => {
     if (!deck) return;
     if (deckIsFull) {
-      setPendingMove(null);
-      setPendingAdd(cardName);
-      setPendingAddPrinting(null);
-      setPendingAddGroup(null);
+      // Don't ask what to cut for a card the deck can't take.
+      const no = refusal({ name: cardName }, currentDeck());
+      if (no) refuse(no);
+      else openFullPrompt(cardName);
       return;
     }
     await addResolvedCard(cardName);
+  };
+
+  // Fit & cut's "Add anyway": the player looked at this card and chose it.
+  const handleAuditionAdd = async (cardName: string) => {
+    if (!deck) return;
+    if (deckIsFull) {
+      openFullPrompt(cardName, true);
+      return;
+    }
+    const openCopies = audition?.copies;
+    await addResolvedCard(cardName, 'main', null, null, { hand: true, openCopies });
+  };
+  const auditionOpenCopies = () => audition?.copies ?? 0;
+
+  // Add from the Combos and role panels, which pick the copy themselves.
+  // Returns false when the deck can't take the card any more.
+  const addSuggestedCard = (card: ScryfallCard, allocatedCopyId: string | null): boolean => {
+    const no = applyRefusal(card, { hand: false });
+    if (no) {
+      refuse(no);
+      return false;
+    }
+    addCard(deck.id, card, allocatedCopyId);
+    return true;
   };
 
   // Cut a single in-deck card by name (the Improve lane's "Consider cutting"
@@ -363,8 +443,17 @@ export function useDeckAddFlow({
   const handleCutEngineCard = (cardName: string) => {
     if (!deck) return;
     const key = cardName.toLowerCase();
-    const slotId = deck.cards.find((c) => c.card.name.toLowerCase() === key)?.slotId;
-    if (!slotId) return;
+    const now = currentDeck();
+    const slot = now.cards.find((c) => c.card.name.toLowerCase() === key);
+    if (!slot) {
+      refuse(`${cardName} is no longer in the deck.`);
+      return;
+    }
+    if (keptFromCuts(now).has(slot.card.name)) {
+      refuse(`${cardName} is locked in this deck.`);
+      return;
+    }
+    const slotId = slot.slotId;
     const wasFull = deck.cards.length >= mainboardLimit;
     recordEdit(deck.id, `cut ${cardName}`, () => removeCard(deck.id, slotId));
     pushToast({ message: `Cut ${cardName}`, tone: 'success' });
@@ -381,11 +470,18 @@ export function useDeckAddFlow({
     const name = pendingAdd;
     const printing = pendingPrinting;
     const group = pendingAddGroup;
+    const guard = {
+      hand: !!printing || pendingByHand === name,
+      openCopies: pendingCopies,
+      removingSlotId: cutSlotId,
+    };
     setPendingAdd(null);
     if (pendingMoveFor) {
       // Atomic 1-for-1 here too: the cut frees its copy, the moved one binds.
-      await commitCrossDeckMove(pendingMoveFor, (deckId, card, copyId) =>
-        swapCard(deckId, cutSlotId, card, copyId)
+      await commitCrossDeckMove(
+        pendingMoveFor,
+        (deckId, card, copyId) => swapCard(deckId, cutSlotId, card, copyId),
+        cutSlotId
       );
       return;
     }
@@ -395,6 +491,15 @@ export function useDeckAddFlow({
       const scry = printing ?? (await getCardByName(name));
       if (!scry) {
         pushToast({ message: `Couldn't add ${name}`, tone: 'error' });
+        return;
+      }
+      if (!currentDeck().cards.some((c) => c.slotId === cutSlotId)) {
+        refuse(`${cutName ?? 'That card'} is no longer in the deck.`);
+        return;
+      }
+      const no = applyRefusal(scry, guard);
+      if (no) {
+        refuse(no);
         return;
       }
       const before = beginEdit(deck.id);
@@ -436,9 +541,13 @@ export function useDeckAddFlow({
     const name = pendingAdd;
     const printing = pendingPrinting;
     const group = pendingAddGroup;
+    const guard = {
+      hand: !!printing || pendingByHand === name,
+      openCopies: pendingCopies,
+    };
     setPendingAdd(null);
     if (pendingMoveFor) return commitCrossDeckMove(pendingMoveFor, moveAdd);
-    await addResolvedCard(name, zone, printing, group);
+    await addResolvedCard(name, zone, printing, group, guard);
   };
   const addToSideboardAndClose = () => closeFullPromptInto('sideboard', addSideboardCard);
   const addToConsideringAndClose = () => closeFullPromptInto('considering', addConsideringCard);
@@ -531,7 +640,8 @@ export function useDeckAddFlow({
   // One Undo restores both decks (executeReallocation).
   const commitCrossDeckMove = async (
     move: CrossDeckMove,
-    place: (deckId: string, card: ScryfallCard, copyId: string) => void
+    place: (deckId: string, card: ScryfallCard, copyId: string) => void,
+    removingSlotId?: string
   ): Promise<void> => {
     if (!deck) return;
     const patch = collectionCards.find((c) => c.copyId === move.replacementCopyId);
@@ -543,10 +653,10 @@ export function useDeckAddFlow({
       const donor = decks.find((d) => d.id === move.fromDeckId)!;
       return { donor, slot: donor.cards.find((c) => c.slotId === move.slotId)! };
     };
-    const refuse = () =>
+    const refuseStale = () =>
       pushToast({ message: `${move.cardName} has changed since this suggestion.`, tone: 'error' });
     if (!patch || !current()) {
-      refuse();
+      refuseStale();
       return;
     }
     setAddingEngineNames((prev) => new Set(prev).add(move.cardName));
@@ -555,10 +665,23 @@ export function useDeckAddFlow({
       // The decks can change while the card loads.
       const now = current();
       if (!now) {
-        refuse();
+        refuseStale();
         return;
       }
       const { donor, slot } = now;
+      const here = currentDeck();
+      if (removingSlotId && !here.cards.some((c) => c.slotId === removingSlotId)) {
+        refuseStale();
+        return;
+      }
+      // Both halves of the move keep the rules: here, and in the deck it leaves.
+      const no =
+        refusal(slot.card, here, { removingSlotId, bannedNames }) ??
+        refusal(patchCard, donor, { removingSlotId: slot.slotId });
+      if (no) {
+        refuse(no);
+        return;
+      }
       executeReallocation({
         donorDeckId: donor.id,
         recipientDeckId: deck.id,
@@ -587,6 +710,9 @@ export function useDeckAddFlow({
     setPendingAddGroup,
     commitCrossDeckMove,
     handleAddEngineCard,
+    handleAuditionAdd,
+    auditionOpenCopies,
+    addSuggestedCard,
     handleCutEngineCard,
     setShowFill,
     addingEngineNames,

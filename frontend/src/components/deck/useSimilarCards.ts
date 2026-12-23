@@ -30,7 +30,13 @@ import { classifyCard } from '@/deck-builder/services/synergy/classify';
 import { axisSearchQuery } from '@/deck-builder/services/synergy/oracleSearch';
 import type { AxisKey } from '@/deck-builder/services/synergy/axes';
 import type { AxisSide } from '@/deck-builder/services/synergy/suggest';
-import { getCardsByNames, searchCards } from '@/deck-builder/services/scryfall/client';
+import {
+  commanderSearchIdentity,
+  getCardsByNames,
+  searchCards,
+} from '@/deck-builder/services/scryfall/client';
+import { readsFormatLegal } from '@/lib/deck/card-release';
+import { useBanList } from '@/lib/deck/use-ban-list';
 import { loadTaggerData, getCardRole } from '@/deck-builder/services/tagger/client';
 import { prepareSubstituteRanking } from '@/deck-builder/services/substitutes';
 import { rankSimilarCards, type RankedSimilar } from '@/deck-builder/services/substitutes/surfaces';
@@ -46,8 +52,11 @@ export interface UseSimilarCardsArgs {
   ownershipFor: (name: string) => ChangeOwnership;
   /** Free (unallocated) copies owned of a card name. */
   freeCountFor: (name: string) => number;
-  /** Commander color identity — bounds both passes. */
-  identity: string[];
+  /** Commander color identity, bounding both passes. `[]` is a colorless
+   *  commander; null is a deck nothing restricts. */
+  identity: string[] | null;
+  /** The deck format's legality key: banned cards are never offered. */
+  legalityKey?: string;
   /** EDHREC inclusion % by card name (this commander), for the ranking tiebreak. */
   inclusionMap: Record<string, number>;
   /** Only do work when the carousel is open in deck view. */
@@ -75,13 +84,16 @@ export function useSimilarCards({
   ownershipFor,
   freeCountFor,
   identity,
+  legalityKey = 'commander',
   inclusionMap,
   enabled,
 }: UseSimilarCardsArgs): UseSimilarCardsResult {
   const [result, setResult] = useState<UseSimilarCardsResult>(EMPTY);
+  // The card data on this device can be older than a ban.
+  const bannedNames = useBanList(legalityKey);
 
   // Cheap signatures so the effect re-runs on a real input change, not identity.
-  const identityKey = identity.join('');
+  const identityKey = identity ? `${identity.join('')}|${legalityKey}` : legalityKey;
   const deckKey = deckCardNames.length;
   const collectionKey = collectionCards.length;
   const targetName = target?.name ?? '';
@@ -91,7 +103,7 @@ export function useSimilarCards({
   const ownedPrefilter = useMemo(() => {
     if (!enabled || !target) return [] as EnrichedCard[];
     const inDeck = new Set(deckCardNames.map((n) => n.toLowerCase()));
-    const allowed = new Set(identity);
+    const allowed = identity && new Set(identity);
     const targetType = primaryType(target.type_line);
     const targetRole = getCardRole(target.name);
     const targetCmc = target.cmc;
@@ -102,7 +114,7 @@ export function useSimilarCards({
       const key = c.name.toLowerCase();
       if (key === targetName.toLowerCase() || inDeck.has(key) || seen.has(key)) continue;
       // Within commander identity (collection metadata is enough here).
-      if (identity.length > 0 && (c.colorIdentity ?? []).some((x) => !allowed.has(x))) continue;
+      if (allowed && (c.colorIdentity ?? []).some((x) => !allowed.has(x))) continue;
       // Plausibly similar on cheap signals — same type, same role, or near curve.
       const sameType = !!targetType && primaryType(c.typeLine) === targetType;
       const sameRole = !!targetRole && getCardRole(c.name) === targetRole;
@@ -133,10 +145,13 @@ export function useSimilarCards({
       const targetForScore = { card: target, role: targetRole };
       const rank = async (pool: SimilarInput[]): Promise<RankedSimilar[]> => {
         await factsLoaded;
-        const opts = { identity, maxResults: RESULTS_PER_LIST };
+        const opts = { identity: identity ?? undefined, maxResults: RESULTS_PER_LIST };
+        const legal = pool.filter(
+          (c) => readsFormatLegal(c.card, legalityKey) && !bannedNames?.has(c.card.name)
+        );
         return (
-          rankSimilarCards(target, pool, { ...opts, deckNames: deckCardNames }) ??
-          computeSimilarCards(targetForScore, pool, opts)
+          rankSimilarCards(target, legal, { ...opts, deckNames: deckCardNames }) ??
+          computeSimilarCards(targetForScore, legal, opts)
         );
       };
       const ownedNames = new Set(ownedPrefilter.map((c) => c.name.toLowerCase()));
@@ -189,7 +204,9 @@ export function useSimilarCards({
       let discovery: RankedSimilar[] = [];
       if (queries.length > 0) {
         const responses = await Promise.all(
-          queries.map((q) => searchCards(q, identity, {}).catch(() => null))
+          queries.map((q) =>
+            searchCards(q, identity ? commanderSearchIdentity(identity) : [], {}).catch(() => null)
+          )
         );
         if (cancelled) return;
         const inDeck = new Set(deckCardNames.map((n) => n.toLowerCase()));
@@ -227,7 +244,7 @@ export function useSimilarCards({
     // ownershipFor/freeCountFor are useCallback-stable from the page; the cheap
     // keys below capture the inputs that should re-trigger sourcing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, targetName, identityKey, deckKey, collectionKey, ownedPrefilter]);
+  }, [enabled, targetName, identityKey, deckKey, collectionKey, ownedPrefilter, bannedNames]);
 
   return enabled ? result : EMPTY;
 }

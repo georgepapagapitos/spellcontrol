@@ -130,6 +130,10 @@ export interface CoachChangeSources {
   oneAwayCombos?: ComboMatch[];
   /** E90: owned copies idle in a sibling deck. */
   crossDeckMoves?: CrossDeckMove[];
+  /** The commander and partner: never an incoming card. */
+  commanderNames?: readonly string[];
+  /** Locked and must-include cards (`keptFromCuts`): never suggested out. */
+  kept?: ReadonlySet<string>;
 }
 
 /**
@@ -241,11 +245,18 @@ export function buildCoachChanges(
   const notMoved = (c: Change) => c.type !== 'add' || !moved.has(c.name.toLowerCase());
 
   const inDeck = (n: string) => deckNames.has(n.toLowerCase());
+  // The commander is in the deck already; a locked or must-include card stays in.
+  const commanders = new Set((src.commanderNames ?? []).map((n) => n.toLowerCase()));
+  const keptOut = (c: Change) => {
+    const out = c.type === 'cut' ? c.name : c.inName;
+    return !!out && !!src.kept?.has(out);
+  };
   return [
     ...moveChanges,
     ...[...mergedAdds, ...bracketAdds, ...comboChanges].filter(notMoved),
     ...swapsAndCuts,
   ]
+    .filter((c) => !keptOut(c) && !(c.type !== 'cut' && commanders.has(c.name.toLowerCase())))
     .filter((c) => {
       if (c.type === 'add') return !inDeck(c.name);
       if (c.type === 'cut') return inDeck(c.name);

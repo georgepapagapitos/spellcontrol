@@ -12,6 +12,7 @@ import { DeckTokensSheet } from '@/components/deck/DeckTokensSheet';
 import { DeckPrimerSheet } from '@/components/deck/DeckPrimerSheet';
 import { RecheckLandsSheet } from '@/components/deck/RecheckLandsSheet';
 import { applyUpgradePlan } from '@/lib/coach/apply-upgrade-plan';
+import { takeAllowed } from '@/lib/deck/suggestion-rules';
 import { generatedListAfter, landSwapSteps } from '@/lib/deck/recheck-lands';
 import { useDeckBuilderStore } from '@/deck-builder/store';
 import { AppendDeckDialog } from '@/components/deck/AppendDeckDialog';
@@ -143,7 +144,8 @@ export function DeckEditorOverlays({
     auditionPinnedCutName,
     setAuditionCard,
     setAuditionPinnedCutName,
-    handleAddEngineCard,
+    handleAuditionAdd,
+    auditionOpenCopies,
     showFill,
     setShowFill,
     pendingAdd,
@@ -239,16 +241,22 @@ export function DeckEditorOverlays({
           busySlotId={swappingSlot}
           pinnedCutName={auditionPinnedCutName ?? undefined}
           onSwapCut={(cut) =>
-            void handleSwapInDeck(cut.slotId, cut.card.name, auditionCard.name, () => {
-              setAuditionCard(null);
-              setAuditionPinnedCutName(null);
-            })
+            void handleSwapInDeck(
+              cut.slotId,
+              cut.card.name,
+              auditionCard.name,
+              () => {
+                setAuditionCard(null);
+                setAuditionPinnedCutName(null);
+              },
+              { openCopies: auditionOpenCopies() }
+            )
           }
           onAddAnyway={() => {
             const name = auditionCard.name;
             setAuditionCard(null);
             setAuditionPinnedCutName(null);
-            void handleAddEngineCard(name);
+            void handleAuditionAdd(name);
           }}
           onClose={() => {
             setAuditionCard(null);
@@ -410,8 +418,11 @@ export function DeckEditorOverlays({
           target={mainboardLimit}
           ownedNames={ownedNames}
           onClose={() => setShowFill(false)}
-          onAdd={(cards) => {
+          onAdd={(filled) => {
             setShowFill(false);
+            // The deck may have changed while the sheet was open.
+            const now = useDecksStore.getState().decks.find((d) => d.id === deck.id) ?? deck;
+            const cards = takeAllowed(filled, now);
             // One write and one undo entry for the whole fill, binding free
             // owned copies the same way a quantity increment does.
             recordEdit(deck.id, `fill ${countCards(cards.length)}`, () => {

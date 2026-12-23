@@ -183,3 +183,21 @@ describe('computeSimilarCards', () => {
     expect(out.map((c) => c.name)).toEqual(['Popular', 'Niche']);
   });
 });
+
+describe('computeSimilarCards: a colorless commander', () => {
+  // An empty identity used to read as "anything", so Kozilek was offered
+  // colored cards.
+  it('offers colorless cards only for an empty identity, anything for none', () => {
+    const target = { card: vanilla('Target'), role: null };
+    const pool = [
+      { card: vanilla('Grey'), ownership: 'owned' as const },
+      { card: vanilla('Green', { color_identity: ['G'] }), ownership: 'owned' as const },
+    ];
+    const names = (identity?: string[]) =>
+      computeSimilarCards(target, pool, { identity, minScore: 0 })
+        .map((c) => c.name)
+        .sort();
+    expect(names([])).toEqual(['Grey']);
+    expect(names(undefined)).toEqual(['Green', 'Grey']);
+  });
+});

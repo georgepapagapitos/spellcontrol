@@ -78,12 +78,13 @@ import { ownedPrintingsOf, quickAddPrinting, type OwnedPrinting } from './owned-
 import { PrintingPicker } from '@/components/card/PrintingPicker';
 import { FINISH_LABELS } from '@/lib/scanner/scanner-feedback';
 import type { ComboMatch } from '@/types/combos';
-import { OWNERSHIP_BADGE, type ChangeOwnership } from '@/lib/coach/deck-change';
+import { OWNERSHIP_BADGE, type Change, type ChangeOwnership } from '@/lib/coach/deck-change';
 import {
   buildSuggestionRows,
   type SuggestionRow,
   type SuggestionFilter,
 } from '@/lib/coach/deck-suggestions';
+import { fitSuggestions } from '@/lib/coach/fit-suggestions';
 import { useCardCarousel, type CarouselEntry } from './useCardCarousel';
 import {
   SuggestionsHandoff,
@@ -183,6 +184,8 @@ interface Props {
   oneAwayCombos?: ComboMatch[];
   /** Underrated hidden-gem rows from the deck's analysis (E146). */
   hiddenGems?: HiddenGemRow[];
+  /** Drops suggestions that break the deck's price, bracket or owned-only settings. */
+  settingsFit?: (change: Change) => boolean;
   /** Live tri-state ownership lookup (the deck page's `ownershipFor`). */
   ownershipFor?: (name: string) => ChangeOwnership;
   enableSuggestions?: boolean;
@@ -365,6 +368,7 @@ export const CardSearchPanel = forwardRef<CardSearchPanelHandle, Props>(function
     suggestions,
     oneAwayCombos,
     hiddenGems,
+    settingsFit,
     ownershipFor,
     enableSuggestions,
     suggestionsPending,
@@ -825,6 +829,7 @@ export const CardSearchPanel = forwardRef<CardSearchPanelHandle, Props>(function
               suggestions={suggestions}
               oneAwayCombos={oneAwayCombos}
               hiddenGems={hiddenGems}
+              settingsFit={settingsFit}
               ownershipFor={ownershipFor ?? ALL_UNOWNED}
               pending={suggestionsPending}
               failed={suggestionsMissing}
@@ -1362,6 +1367,7 @@ function CollectionResults({
 
 // ── Suggestions results ──────────────────────────────────────────────────
 interface SuggestionsResultsProps extends ResultsProps {
+  settingsFit?: (change: Change) => boolean;
   suggestions?: GapAnalysisCard[];
   oneAwayCombos?: ComboMatch[];
   hiddenGems?: HiddenGemRow[];
@@ -1393,6 +1399,7 @@ function SuggestionsResults({
   suggestions,
   oneAwayCombos,
   hiddenGems,
+  settingsFit,
   ownershipFor,
   pending,
   failed,
@@ -1430,18 +1437,24 @@ function SuggestionsResults({
     [existingCardCounts]
   );
 
+  // Only what the deck's own settings allow (price, budget, bracket, owned).
+  const fitted = useMemo(
+    () => fitSuggestions({ suggestions, oneAwayCombos, hiddenGems }, settingsFit, ownershipFor),
+    [suggestions, oneAwayCombos, hiddenGems, settingsFit, ownershipFor]
+  );
+
   const hidden = useDismissedSuggestions();
   const { staples, combos, gems, counts } = useMemo(
     () =>
-      buildSuggestionRows(suggestions, oneAwayCombos, {
+      buildSuggestionRows(fitted.suggestions, fitted.oneAwayCombos, {
         ownershipFor,
         query,
         inDeck,
         show,
-        hiddenGems,
+        hiddenGems: fitted.hiddenGems,
         dismissed: hidden.inNames,
       }),
-    [suggestions, oneAwayCombos, hiddenGems, ownershipFor, query, inDeck, show, hidden.inNames]
+    [fitted, ownershipFor, query, inDeck, show, hidden.inNames]
   );
 
   // Flat order for the parent's ↑/↓/Enter handling: staples, combos, gems.
@@ -1531,7 +1544,9 @@ function SuggestionsResults({
           <p className="card-search-empty">
             {query
               ? 'No suggestions match your filter.'
-              : 'No suggestions right now. Your deck already runs the staples for this commander.'}
+              : fitted.dropped
+                ? "No suggestions fit this deck's settings."
+                : 'No suggestions right now. Your deck already runs the staples for this commander.'}
           </p>
           {showHandoff && (
             <SuggestionsHandoff

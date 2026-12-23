@@ -15,6 +15,7 @@ export interface CollectionLandRow {
   cmc?: number;
   colorIdentity?: string[];
   layout?: string;
+  legalities?: Record<string, string>;
 }
 
 /** Collection lands as cards, one per name. */
@@ -32,6 +33,7 @@ export function collectionLandsAsCards(rows: readonly CollectionLandRow[]): Scry
       cmc: c.cmc,
       color_identity: c.colorIdentity,
       layout: c.layout,
+      legalities: c.legalities,
     } as ScryfallCard);
   }
   return out;

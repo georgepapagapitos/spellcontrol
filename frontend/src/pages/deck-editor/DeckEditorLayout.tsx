@@ -159,7 +159,7 @@ export function DeckEditorLayout({
     effectiveCostPlan,
     ownedNames,
   } = ownership;
-  const { handleAddEngineCard, setShowFill, addingEngineNames } = addFlow;
+  const { handleAddEngineCard, addSuggestedCard, setShowFill, addingEngineNames } = addFlow;
   // E260: the Coach feed's free "Lean into" lever reads the commander's abilities.
   useWarmCommanderPage(deck.commander, deck.partnerCommander);
   const commanderProfile = useCommanderProfile(deck.commander, deck.partnerCommander);
@@ -225,7 +225,6 @@ export function DeckEditorLayout({
   const { setAppendOpen, setBulkEditOpen, setResyncOpen } = ui;
   const updateDeck = useDecksStore((s) => s.updateDeck);
   const markArrivalsReviewed = useDecksStore((s) => s.markArrivalsReviewed);
-  const addCard = useDecksStore((s) => s.addCard);
   const decks = useDecksStore((s) => s.decks);
   return (
     <>
@@ -511,7 +510,7 @@ export function DeckEditorLayout({
                   format={deck.format}
                   colorIdentity={comboColorIdentity}
                   combos={comboData}
-                  onAdd={(card, allocatedCopyId) => addCard(deck.id, card, allocatedCopyId)}
+                  onAdd={addSuggestedCard}
                 />
               ) : undefined
             }
@@ -555,6 +554,8 @@ export function DeckEditorLayout({
                   holdsFor={holdsFor}
                   ownedNames={ownedNames}
                   deckNames={deckCardNames}
+                  commanderNames={derived.commanderNames}
+                  keptNames={derived.keptNames}
                   onApplyMove={handleApplyCoachMove}
                   onApplyAllDropIns={handleApplyCostSwaps}
                   onConvergeBracket={(swaps) => handleApplyCostSwaps(swaps, 'bracket')}
@@ -582,7 +583,7 @@ export function DeckEditorLayout({
                       commander={deck.commander}
                       partnerCommander={deck.partnerCommander}
                       mainboard={deck.cards.map((c) => ({ slotId: c.slotId, card: c.card }))}
-                      onAdd={(card, allocatedCopyId) => addCard(deck.id, card, allocatedCopyId)}
+                      onAdd={addSuggestedCard}
                     />
                   }
                   ownedOnly={ownedOnly}

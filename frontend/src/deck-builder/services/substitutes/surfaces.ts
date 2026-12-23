@@ -182,7 +182,7 @@ export function rankSimilarCards(
     const key = cand.card.name.toLowerCase();
     if (seen.has(key)) return false;
     seen.add(key);
-    if (opts.identity?.length && !withinColorIdentity(cand.card, opts.identity)) return false;
+    if (opts.identity && !withinColorIdentity(cand.card, opts.identity)) return false;
     return isLand(cand.card.type_line) === isLand(target.type_line);
   });
   const deck = deckProfileFor(opts.deckNames, target.name);

@@ -44,6 +44,8 @@ import { classifyCard } from '@/deck-builder/services/synergy/classify';
 import { axisLabel } from './axis-overlap';
 import { primaryTypeOf, withinColorIdentity, roleOf } from './card-matching';
 import { effectiveDeckColors } from '@/lib/deck/deck-validation';
+import { keptFromCuts } from '@/lib/deck/deck-locks';
+import { commandZoneNames, formatBreak, ruleBreak } from '@/lib/deck/suggestion-rules';
 import {
   findOwnedSubstitute,
   type SubstituteCandidate,
@@ -180,6 +182,8 @@ export function findCrossDeckMoves(
   // every allocated card before doing any substitute search.
   const raw: RawCandidate[] = [];
   for (const donor of profiles) {
+    // A locked or must-include card is never moved out by a suggestion.
+    const kept = keptFromCuts(donor.deck);
     for (const slot of donor.deck.cards) {
       const card = slot.card;
       // Lands are out of scope for v1 — the "sleeved into the wrong
@@ -190,7 +194,7 @@ export function findCrossDeckMoves(
       // Nothing physical to move — an unbound slot is a wanted-but-unowned
       // proxy, not an allocated copy sleeved in the wrong deck.
       if (!slot.allocatedCopyId) continue;
-      if (freeByName.has(card.name)) continue;
+      if (freeByName.has(card.name) || kept.has(card.name)) continue;
 
       const donorHits = axisHits(card, donor.investedAxes);
       if (donorHits.length > 0) continue; // pulls real weight here — not a donation candidate
@@ -203,6 +207,8 @@ export function findCrossDeckMoves(
         // current suggestion targets are singleton formats, and skipping is
         // conservative even for a hypothetical 4-of target (v2: copies >= maxCopies).
         if (target.names.has(card.name)) continue;
+        // Not the target's commander, and legal there.
+        if (ruleBreak(card, target.deck)) continue;
         if (!withinColorIdentity(card, target.identity)) continue;
         const hits = axisHits(card, target.investedAxes);
         if (hits.length < MIN_TARGET_HITS) continue;
@@ -231,8 +237,9 @@ export function findCrossDeckMoves(
   // One candidate per free NAME, and per role only when a move asks for it: the
   // finder rejects every other role anyway, and it would otherwise walk the
   // whole free pool once per candidate move.
-  let freePool: SubstituteCandidate[] | null = null;
-  const poolByRole = new Map<string, SubstituteCandidate[]>();
+  type FreeCandidate = SubstituteCandidate & { legalities?: Record<string, string> };
+  let freePool: FreeCandidate[] | null = null;
+  const poolByRole = new Map<string, FreeCandidate[]>();
   const poolFor = (role: RoleKey) => {
     let pool = poolByRole.get(role);
     if (!pool) {
@@ -241,6 +248,7 @@ export function findCrossDeckMoves(
         colorIdentity: c.colorIdentity ?? [],
         cmc: c.cmc,
         typeLine: c.typeLine,
+        legalities: c.legalities,
       }));
       pool = freePool.filter((c) => cardMatchesRole(c.name, role));
       poolByRole.set(role, pool);
@@ -263,7 +271,10 @@ export function findCrossDeckMoves(
     const role = roleOf(cand.card);
     if (!role) continue; // no role to patch
     const rolePool = poolFor(role as RoleKey);
-    const pool = claimed.size === 0 ? rolePool : rolePool.filter((c) => !claimed.has(c.name));
+    // The patch has to be legal in the deck it goes into.
+    const pool = rolePool.filter(
+      (c) => !claimed.has(c.name) && !formatBreak(c, cand.donor.deck.format)
+    );
     const missing: GapAnalysisCard = {
       name: cand.card.name,
       price: null,
@@ -273,7 +284,8 @@ export function findCrossDeckMoves(
       cmc: cand.card.cmc,
       role,
     };
-    const sub = findOwnedSubstitute(missing, pool, cand.donor.names, cand.donor.identity);
+    const held = new Set([...cand.donor.names, ...commandZoneNames(cand.donor.deck)]);
+    const sub = findOwnedSubstitute(missing, pool, held, cand.donor.identity);
     if (!sub) continue; // no adequate patch for the donor — no suggestion (see module doc)
 
     const free = freeByName.get(sub.usedName) ?? [];

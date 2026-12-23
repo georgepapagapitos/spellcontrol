@@ -15,6 +15,7 @@ import {
   pickCollectionCopy,
 } from '@/lib/collection/allocations';
 import { genId } from '@/lib/util/id';
+import { refusal } from '@/lib/deck/suggestion-rules';
 
 export interface PlanStep {
   addName: string;
@@ -96,6 +97,10 @@ export async function applyUpgradePlan(
      *  be taken back when the user left, with a "Deleted" toast. Defaults to
      *  `deckId` itself. */
     target?: () => string | null;
+    /** Told why, for each step the deck can't take. */
+    onRefused?: (message: string) => void;
+    /** The live ban list, when loaded. */
+    bannedNames?: ReadonlySet<string> | null;
   }
 ): Promise<number> {
   const cards = await lookupWithDeadline(
@@ -130,6 +135,17 @@ export async function applyUpgradePlan(
     if (step.cutName) {
       slotId = slotsByName.get(step.cutName.toLowerCase())?.shift();
       if (!slotId) continue;
+    }
+    // Against the deck as this plan leaves it: earlier cuts out, earlier adds in.
+    const soFar = [...deck.cards.filter((c) => !cut.has(c.slotId)), ...added];
+    const no = refusal(
+      card,
+      { ...deck, cards: soFar },
+      { removingSlotId: slotId, bannedNames: options.bannedNames }
+    );
+    if (no) {
+      options.onRefused?.(no);
+      continue;
     }
     const claim = pickCollectionCopy(step.addName, collection, allocations, card.id);
     // Claimed here so a second step can't take the same physical copy.

@@ -9,6 +9,9 @@ import { type CrossDeckMove } from '@/lib/coach/cross-deck-moves';
 import { buildAllocationMap, pickCollectionCopy } from '@/lib/collection/allocations';
 import { useToastsStore } from '@/store/toasts';
 import type { ScryfallCard } from '@/deck-builder/types';
+import { addedMeanwhile, refusal } from '@/lib/deck/suggestion-rules';
+import { useBanList } from '@/lib/deck/use-ban-list';
+import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
 import { applyUpgradePlan, type PlanStep } from '@/lib/coach/apply-upgrade-plan';
 import { userMessage } from '@/lib/util/user-error';
 import { getCardByName } from '@/deck-builder/services/scryfall/client';
@@ -39,13 +42,16 @@ export function useDeckCoachApply({
   setPendingAddGroup: Dispatch<SetStateAction<string | null>>;
   commitCrossDeckMove: (
     move: CrossDeckMove,
-    place: (deckId: string, card: ScryfallCard, copyId: string) => void
+    place: (deckId: string, card: ScryfallCard, copyId: string) => void,
+    removingSlotId?: string
   ) => Promise<void>;
   handleAddEngineCard: (cardName: string) => Promise<void>;
   handleCutEngineCard: (cardName: string) => void;
   setPlanOpen: Dispatch<SetStateAction<boolean>>;
 }) {
   const navigate = useNavigate();
+  // The card data on this device can be older than a ban.
+  const bannedNames = useBanList(DECK_FORMAT_CONFIGS[deck.format]?.legalityKey ?? 'commander');
   const renameDeck = useDecksStore((s) => s.renameDeck);
   const deleteDeck = useDecksStore((s) => s.deleteDeck);
   const addCard = useDecksStore((s) => s.addCard);
@@ -72,7 +78,10 @@ export function useDeckCoachApply({
     slotId: string,
     oldName: string,
     newName: string,
-    close: () => void
+    close: () => void,
+    // Fit & cut: the player chose this card themselves, so only a change since
+    // the panel opened can refuse it.
+    byHand?: { openCopies: number }
   ) => {
     if (!deck) return;
     setSwappingSlot(slotId);
@@ -80,6 +89,19 @@ export function useDeckCoachApply({
       const scry = await getCardByName(newName);
       if (!scry) {
         pushToast({ message: `Couldn't find ${newName}`, tone: 'error' });
+        return;
+      }
+      const now = useDecksStore.getState().decks.find((d) => d.id === deck.id) ?? deck;
+      const no = !now.cards.some((c) => c.slotId === slotId)
+        ? `${oldName} is no longer in the deck.`
+        : byHand
+          ? addedMeanwhile(scry, now, byHand.openCopies)
+            ? refusal(scry, now)
+            : null
+          : refusal(scry, now, { removingSlotId: slotId, bannedNames });
+      if (no) {
+        pushToast({ message: no, tone: 'info' });
+        close();
         return;
       }
       const before = beginEdit(deck.id);
@@ -108,7 +130,10 @@ export function useDeckCoachApply({
     if (change.lane === 'decks') {
       // One move per card into this deck (the engine dedupes card × target).
       const move = crossDeckMoves.find((m) => m.cardName === change.name);
-      if (!move) return;
+      if (!move) {
+        pushToast({ message: `${change.name} has changed since this suggestion.`, tone: 'info' });
+        return;
+      }
       if (deckIsFull) {
         setPendingMove(move);
         setPendingAdd(move.cardName);
@@ -126,7 +151,10 @@ export function useDeckCoachApply({
     } else if (change.type === 'swap' && change.inName) {
       if (bracketFitSwapName === change.inName) return;
       const slotId = deck.cards.find((c) => c.card.name === change.inName)?.slotId;
-      if (!slotId) return;
+      if (!slotId) {
+        pushToast({ message: `${change.inName} is no longer in the deck.`, tone: 'info' });
+        return;
+      }
       setBracketFitSwapName(change.inName);
       void handleSwapInDeck(slotId, change.inName, change.name, () => {}).finally(() =>
         setBracketFitSwapName(null)
@@ -156,12 +184,23 @@ export function useDeckCoachApply({
       // commit once after) — Cmd+Z reverts the entire budget plan at once.
       const before = beginEdit(deck.id);
       let done = 0;
+      const skipped: string[] = [];
       for (const { removeName, addName } of swaps) {
         const slotId = slotsByName.get(removeName.toLowerCase())?.shift();
         if (!slotId) continue;
         try {
           const scry = await getCardByName(addName);
           if (!scry) continue;
+          const now = useDecksStore.getState().decks.find((d) => d.id === deck.id) ?? deck;
+          if (!now.cards.some((c) => c.slotId === slotId)) {
+            skipped.push(`${removeName} is no longer in the deck.`);
+            continue;
+          }
+          const no = refusal(scry, now, { removingSlotId: slotId, bannedNames });
+          if (no) {
+            skipped.push(no);
+            continue;
+          }
           const allocations = buildAllocationMap(
             useDecksStore.getState().decks,
             useCubeStore.getState().saved
@@ -173,10 +212,15 @@ export function useDeckCoachApply({
           /* skip cards that won't resolve — leave the original in place */
         }
       }
+      if (done === 0 && skipped.length > 0) {
+        pushToast({ message: skipped[0], tone: 'info' });
+        return;
+      }
       if (before)
         commitEdit(deck.id, `apply ${done} ${kindLabel} swap${done === 1 ? '' : 's'}`, before);
+      const applied = `Applied ${done} ${kindLabel} swap${done === 1 ? '' : 's'}`;
       pushToast({
-        message: `Applied ${done} ${kindLabel} swap${done === 1 ? '' : 's'}`,
+        message: skipped.length > 0 ? `${applied}. Skipped: ${skipped[0]}` : applied,
         tone: 'success',
       });
     } catch {
@@ -208,6 +252,8 @@ export function useDeckCoachApply({
     try {
       done = await applyUpgradePlan(deck.id, steps, {
         signal,
+        onRefused: (message) => (failure = message),
+        bannedNames,
         target: toCopy ? makeCopy : undefined,
       });
     } catch (err) {
