@@ -1,0 +1,5 @@
+import type { Plugin } from 'vite';
+
+export declare const HUB_PAGES: Record<string, string>;
+export declare function pageChunks(bundle: Record<string, unknown>): Record<string, string[]>;
+export declare function pageChunksPlugin(build: string): Plugin;

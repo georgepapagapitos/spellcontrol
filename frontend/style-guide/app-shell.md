@@ -111,6 +111,20 @@ Rakdos stays blood-black). Rulings:
   covered the tab bar's leftmost tab whenever a toast fired on a phone-width
   authed page.
 
+## A tab answers at once (E1209)
+
+A tapped nav link (phone tab bar, header, hub tab strip) is selected on the
+tap, before its page has loaded: `useNavHighlight`, never the NavLink
+`isActive` flag, which stays on the old page for the whole wait. The highlight
+follows the address bar, so a second tap, Back or a failed load move it too.
+
+`aria-current` does **not** follow: it names the page on screen until the next
+one is. A quick page shows nothing more. Past `--motion-patience` the tapped
+tab gets a spinner (a ring round a tab's icon, or in a text link's end
+padding, so nothing shifts) and a polite live region says "Loading Decks".
+Arrival is announced as before, by focus moving to the page heading. Under
+reduced motion the ring is closed, so the still shape reads as deliberate.
+
 ## Short viewports — the chrome compacts, nothing is hidden (2026-12-16)
 
 A phone on its side (844x390, 932x430, 667x375) had a 69px header, a 56px

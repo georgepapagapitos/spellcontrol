@@ -33,6 +33,7 @@ import { NotFoundPage } from '@/pages/NotFoundPage';
 import { DeckIdeaRedirect } from '@/pages/DeckIdeaRedirect';
 import { withPdhRarity } from '@/lib/deck/pdh-rarity';
 import { retryableLazy } from '@/lib/util/retryable-lazy';
+import { installLinkPreload, preloadWhenIdle } from '@/lib/util/page-preload';
 
 /** Named-export adapter for lazy pages (every page below exports by name).
  *  The pages that judge a Pauper Commander commander also wait for the PDH
@@ -181,6 +182,10 @@ function SettingsRedirect() {
   return <Navigate to={`/you${search}`} replace />;
 }
 
+/** Read at boot, before the first-run gate marks this visit: a signed-out
+ *  visitor who has not been here before is loaded nothing ahead. */
+const returningAtBoot = hasEverVisited();
+
 /** How long a guest hydrate may take before the expired-session dialog shows anyway. */
 const GUEST_HYDRATE_WAIT_MS = 10_000;
 
@@ -225,6 +230,18 @@ export default function App() {
   useEffect(() => {
     setUsageSuppressed(isAdmin);
   }, [isAdmin]);
+
+  // Hub pages are fetched ahead of the tap (lib/util/page-preload): on a
+  // link's press, hover or focus, and once boot has settled for the hubs this
+  // visitor is likely to open. A first-time visitor on a shared link or the
+  // landing page has shown no sign of wanting any.
+  useEffect(() => installLinkPreload(), []);
+  useEffect(() => {
+    if (status === 'authed') return preloadWhenIdle(['/home', '/collection', '/decks', '/play']);
+    if (status === 'guest' && returningAtBoot) {
+      return preloadWhenIdle(['/collection', '/decks', '/play']);
+    }
+  }, [status]);
 
   // Vitals are credited to the route they happen on: leaving a route flushes it.
   useEffect(() => {

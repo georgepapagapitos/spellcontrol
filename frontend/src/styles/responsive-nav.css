@@ -361,6 +361,49 @@ body:has(.hub-page--decks) .site-nav-count[data-hub-count='decks'] {
   }
 }
 
+/* A tab whose page is taking a while (components/app-shell/NavPending): a ring
+   round its icon, or in a text link's end padding, so nothing moves. It stays
+   invisible for --motion-patience, so a quick page shows none. */
+.site-nav-link,
+.site-nav-settings {
+  position: relative;
+}
+
+.nav-pending {
+  position: absolute;
+  left: calc(50% - 15px);
+  top: calc(50% - 15px);
+  width: 30px;
+  height: 30px;
+  margin: 0;
+  border-color: currentColor;
+  border-right-color: transparent;
+  pointer-events: none;
+  transition: opacity 0s var(--motion-patience);
+}
+
+@starting-style {
+  .nav-pending {
+    opacity: 0;
+  }
+}
+
+.site-nav-link .nav-pending,
+.site-nav-settings .nav-pending {
+  left: auto;
+  right: 1px;
+  top: calc(50% - 5px);
+  width: 10px;
+  height: 10px;
+}
+
+/* Reduced motion stills the ring (the global rule above), so close it. */
+@media (prefers-reduced-motion: reduce) {
+  .nav-pending {
+    border-right-color: currentColor;
+  }
+}
+
 /* Pending-count badge beside a top-nav Friends link */
 
 /* On the active tab's accent fill the accent badge would vanish — invert. */
