@@ -31,7 +31,7 @@
 // rules allow.
 
 import { COLORS, isLand, identityColors, COLOR_PAIRS, type ColorPair, type CubeCard } from './core';
-import { sizeInfo, type CubeSize } from './targets';
+import { sizeInfo } from './targets';
 import {
   computePowerBasis,
   draftablePoolAxes,
@@ -332,7 +332,7 @@ export interface DraftSimResult {
  */
 export function simulateDraft(
   cube: CubeCard[],
-  size: CubeSize,
+  size: number,
   options: DraftSimOptions = {}
 ): DraftSimResult {
   const runs = Math.max(1, Math.floor(options.runs ?? 50));
@@ -659,7 +659,7 @@ export interface CommanderDraftSimResult {
 export function simulateCommanderDraft(
   spells: CubeCard[],
   legends: CubeCard[],
-  size: CubeSize,
+  size: number,
   options: DraftSimOptions = {}
 ): CommanderDraftSimResult {
   const runs = Math.max(1, Math.floor(options.runs ?? 50));

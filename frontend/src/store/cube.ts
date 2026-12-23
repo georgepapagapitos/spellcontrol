@@ -11,7 +11,7 @@ import { bucketOf, type CubeCard } from '../lib/cube/core';
 import type { GeneratedCube, Pick } from '../lib/cube/generate';
 import type { ColorBucket, CubeSize } from '../lib/cube/targets';
 import type { PoolFilters } from '../lib/cube/pool-filters';
-import { rebindCubePicks } from '@/lib/cube/bind-cube-copies';
+import { rebindCubePicks, releaseClaimed } from '@/lib/cube/bind-cube-copies';
 // Type-only — erased at compile time, so this does NOT create the value-level
 // cycle collection.ts -> cube.ts -> collection.ts (see import-cycles.test.ts).
 // The store stays a dumb setter otherwise: no store-value cross-imports.
@@ -70,6 +70,8 @@ export interface SavedCube {
   suppliers?: Record<string, string[]>;
 }
 
+type BuiltWith = globalThis.Pick<SavedCube, 'settings' | 'suppliers'>;
+
 interface CubeState {
   /** Picker selection / last-generated size. */
   size: CubeSize;
@@ -83,9 +85,12 @@ interface CubeState {
    * copies as "in a cube" — they are in THIS cube.
    */
   loadedId: string | null;
+  /** What actually built `result` (not what the build form says now), so
+   *  Save records it. Persisted beside the result; null for a loaded cube. */
+  built: BuiltWith | null;
   /** Named cubes the user kept, newest first. Synced via IDB; NOT in localStorage. */
   saved: SavedCube[];
-  setResult: (size: CubeSize, cube: GeneratedCube) => void;
+  setResult: (size: CubeSize, cube: GeneratedCube, built?: BuiltWith) => void;
   /** Clear only the working result (used before a regenerate) — keeps saved cubes. */
   clear: () => void;
   /** Snapshot the current working cube into the saved list under `name`. When
@@ -174,6 +179,9 @@ interface CubeState {
     collection?: EnrichedCard[],
     decks?: Deck[]
   ) => void;
+  /** Undo for `replaceCube`: put `before`'s cards, locks and reservations
+   *  back. A copy a deck or another cube has claimed since stays theirs. */
+  restoreCube: (before: SavedCube, collection?: EnrichedCard[], decks?: Deck[]) => void;
   /** Full wipe (logout) — drops the working result AND every saved cube. */
   reset: () => void;
 }
@@ -218,9 +226,11 @@ export const useCubeStore = create<CubeState>()(
       size: 540,
       result: null,
       loadedId: null,
+      built: null,
       saved: [],
-      setResult: (size, result) => set({ size, result, loadedId: null }),
-      clear: () => set({ result: null, loadedId: null }),
+      setResult: (size, result, built) =>
+        set({ size, result, loadedId: null, built: built ?? null }),
+      clear: () => set({ result: null, loadedId: null, built: null }),
       saveCurrent: (name, isPhysical = false, picks = [], settings, suppliers) => {
         let newId: string | null = null;
         set((s) => {
@@ -263,7 +273,7 @@ export const useCubeStore = create<CubeState>()(
       loadSaved: (id) =>
         set((s) => {
           const found = s.saved.find((c) => c.id === id);
-          return found ? { result: found.cube, size: found.size, loadedId: id } : s;
+          return found ? { result: found.cube, size: found.size, loadedId: id, built: null } : s;
         }),
       renameSaved: (id, name) =>
         set((s) => ({
@@ -443,7 +453,23 @@ export const useCubeStore = create<CubeState>()(
             };
           }),
         })),
-      reset: () => set({ result: null, loadedId: null, saved: [] }),
+      restoreCube: (before, collection = [], decks = []) =>
+        set((s) => ({
+          saved: s.saved.map((c) => {
+            if (c.id !== before.id) return c;
+            const others = s.saved.filter((oc) => oc.isPhysical && oc.id !== c.id);
+            return {
+              ...c,
+              cube: before.cube,
+              size: before.size,
+              locked: before.locked,
+              banned: before.banned,
+              isPhysical: before.isPhysical,
+              picks: releaseClaimed(before.picks, collection, decks, others),
+            };
+          }),
+        })),
+      reset: () => set({ result: null, loadedId: null, built: null, saved: [] }),
     }),
     {
       name: 'spellcontrol-cube',
@@ -454,7 +480,12 @@ export const useCubeStore = create<CubeState>()(
       // persist `merge`, which runs before the subscriber attaches and would be
       // clobbered by the authoritative IDB hydrate (losing them for guests, who
       // have no pull to restore them).
-      partialize: (state) => ({ size: state.size, result: state.result, loadedId: state.loadedId }),
+      partialize: (state) => ({
+        size: state.size,
+        result: state.result,
+        loadedId: state.loadedId,
+        built: state.built,
+      }),
     }
   )
 );

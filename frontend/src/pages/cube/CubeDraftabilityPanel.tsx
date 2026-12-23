@@ -5,7 +5,8 @@ import { simulateDraftAsync } from '../../lib/cube/generate-async';
 import type { DraftSimResult } from '../../lib/cube/draft-sim';
 import type { ColorPair } from '../../lib/cube/core';
 import type { GeneratedCube } from '../../lib/cube/generate';
-import { sizeInfo, type ColorBucket } from '../../lib/cube/targets';
+import { sizeInfo, type ColorBucket, type CubeSize } from '../../lib/cube/targets';
+import { intendedSize } from '../../lib/cube/cube-size';
 import { BUCKET_COLOR, BUCKET_LABEL, podArticle } from './shared';
 import { Chip } from '../../components/shared/Chip';
 import { LoadError } from '@/components/shared/LoadError';
@@ -80,7 +81,7 @@ export function CubeDraftabilityPanel({ cube }: { cube: GeneratedCube }): JSX.El
     setStatus({ kind: 'loading' });
     simulateDraftAsync(
       cube.picks.map((p) => p.card),
-      cube.size
+      intendedSize(cube) as CubeSize
     ).then(
       (result) => {
         if (cancelled) return;
@@ -133,7 +134,9 @@ export function CubeDraftabilityPanel({ cube }: { cube: GeneratedCube }): JSX.El
               onRetry={() => setRetryToken((t) => t + 1)}
             />
           )}
-          {status.kind === 'done' && <DraftSimReport result={status.result} size={cube.size} />}
+          {status.kind === 'done' && (
+            <DraftSimReport result={status.result} size={intendedSize(cube) as CubeSize} />
+          )}
         </div>
       )}
     </div>
@@ -157,13 +160,7 @@ function summaryLine(status: Status): string {
   return `Simulated 50 drafts: ${pct}% of decks reached 23 playables in two colors.`;
 }
 
-function DraftSimReport({
-  result,
-  size,
-}: {
-  result: DraftSimResult;
-  size: GeneratedCube['size'];
-}): JSX.Element {
+function DraftSimReport({ result, size }: { result: DraftSimResult; size: number }): JSX.Element {
   const reachPct = Math.round(result.reachedBarShare * 100);
   const reachedCount = Math.round(result.reachedBarShare * result.totalDecks);
   const nominalPlayers = sizeInfo(size).players;

@@ -101,3 +101,14 @@ describe('sizeInfo', () => {
     expect(offenders).toEqual([]);
   });
 });
+
+// E1199: a rebuild keeps the cube's own card count, offered size or not.
+describe('a size we did not mine', () => {
+  it('scales the closest mined band, not always the 360 one', () => {
+    expect(targetsForSize(1080).color).toEqual(targetsForSize(720).color);
+    expect(targetsForSize(1080).fixingLands.median).toBeCloseTo(
+      targetsForSize(720).fixingLands.median * 1.5
+    );
+    expect(targetsForSize(179).color).toEqual(targetsForSize(360).color);
+  });
+});

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { generateCube, bucketOf, curveSlotOf, byQuality, apportion, CubeCard } from './generate';
-import { targetsForSize, CUBE_SIZES } from './targets';
+import { targetsForSize, CUBE_SIZES, type CubeSize } from './targets';
 import { scoreCube } from './objective';
 
 let id = 0;
@@ -735,5 +735,30 @@ describe('apportion', () => {
         expect(sum, `${format} ${size}`).toBe(size);
       }
     }
+  });
+});
+
+// E1199: "Rebuild the rest" builds to the cube's own card count.
+describe('generateCube at any card count', () => {
+  it.each([45, 179, 362, 600])('returns exactly %i cards', (n) => {
+    const cube = generateCube(richPool(), n as CubeSize);
+    expect(cube.picks).toHaveLength(n);
+    expect(cube.shortfall).toBe(0);
+  });
+
+  it('keeps the count when locked cards overflow their color', () => {
+    const pool = richPool();
+    const locked = pool.filter((c) => c.colors[0] === 'R').slice(0, 30);
+    const cube = generateCube(pool, 45 as CubeSize, { locked });
+    expect(cube.picks).toHaveLength(45);
+    const ids = new Set(cube.picks.map((p) => p.card.oracleId));
+    expect(locked.every((c) => ids.has(c.oracleId))).toBe(true);
+    expect(cube.byBucket.R).toBe(cube.picks.filter((p) => p.bucket === 'R').length);
+  });
+
+  it('gives an unoffered size a Commander legend target', () => {
+    const pool = richPool().map((c) => ({ ...c, typeLine: 'Legendary Creature' }));
+    const cube = generateCube(pool, 190 as CubeSize, { format: 'commander' });
+    expect(cube.legends?.length).toBe(60);
   });
 });

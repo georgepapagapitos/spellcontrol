@@ -364,3 +364,34 @@ describe('CubeBuildPage — saving as a physical cube (E503)', () => {
     expect(useCubeStore.getState().saved[0].isPhysical).toBe(false);
   });
 });
+
+// E1199: Save recorded whatever the form said at save time, not what built the
+// cube, so changing "Draw from" afterwards rewrote its settings and could turn
+// reserving copies out of decks on.
+describe('CubeBuildPage — saves what built the cube', () => {
+  function drawFrom(option: string) {
+    fireEvent.click(screen.getByRole('button', { name: /Draw from/, expanded: false }));
+    fireEvent.click(screen.getByRole('button', { name: /^Cards/ }));
+    fireEvent.click(screen.getByRole('option', { name: option }));
+    fireEvent.click(screen.getByRole('button', { name: /Draw from/, expanded: true }));
+  }
+
+  it.each([
+    { built: 'Everything I own', after: 'Available', source: 'all', physical: 'false' },
+    { built: 'Available', after: 'Everything I own', source: 'available', physical: 'true' },
+  ])('built from $built, form changed to $after', async ({ built, after, source, physical }) => {
+    renderPage();
+    drawFrom(built);
+    fireEvent.click(screen.getByRole('button', { name: /Build cube/ }));
+    await screen.findByRole('button', { name: 'Save cube' });
+    drawFrom(after);
+    fireEvent.click(screen.getByRole('button', { name: 'Save cube' }));
+    expect(screen.getByRole('switch', { name: 'Physical cube' }).getAttribute('aria-checked')).toBe(
+      physical
+    );
+    fireEvent.change(screen.getByLabelText('Cube name'), { target: { value: 'Shelf' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(useCubeStore.getState().saved).toHaveLength(1));
+    expect(useCubeStore.getState().saved[0].settings?.filters.source).toBe(source);
+  });
+});

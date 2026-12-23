@@ -270,12 +270,21 @@ const labelFor = (b: LegendIdentity): string => (b === 'other' ? '3+ color' : b)
  * identity via `distributeLegendQuota`. Additional to the cube's stated size —
  * the caller never subtracts this from `size`.
  */
+/** `LEGEND_TARGET` for any size: a rebuilt cube keeps its own card count,
+ *  which needn't be one of the six we offer, so it takes the closest one's. */
+export function legendTargetFor(size: number): number {
+  const closest = (Object.keys(LEGEND_TARGET).map(Number) as CubeSize[]).reduce((a, b) =>
+    Math.abs(b - size) < Math.abs(a - size) ? b : a
+  );
+  return LEGEND_TARGET[closest];
+}
+
 export function selectLegends(
   pool: CubeCard[],
   size: CubeSize,
   alreadyPickedIds: ReadonlySet<string>
 ): LegendPick[] {
-  const target = LEGEND_TARGET[size];
+  const target = legendTargetFor(size);
   const candidates = pool.filter((c) => isLegendCandidate(c) && !alreadyPickedIds.has(c.oracleId));
 
   const supply = {} as Record<LegendIdentity, CubeCard[]>;

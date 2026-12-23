@@ -17,7 +17,20 @@ function makeCube(size: 180 | 360 = 180): GeneratedCube {
   return {
     size,
     format: 'limited',
-    picks: [],
+    picks: [
+      {
+        card: {
+          name: 'Sol Ring',
+          oracleId: 'sol',
+          colors: [],
+          cmc: 1,
+          typeLine: 'Artifact',
+          role: null,
+        },
+        bucket: 'colorless',
+        reason: 'goodstuff',
+      },
+    ],
     byBucket: { W: 0, U: 0, B: 0, R: 0, G: 0, multicolor: 0, colorless: 0, land: 0 },
     targetByBucket: { W: 0, U: 0, B: 0, R: 0, G: 0, multicolor: 0, colorless: 0, land: 0 },
     gaps: [],

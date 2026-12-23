@@ -68,8 +68,7 @@ export function SharedCubeView({ data, action }: Props) {
         </p>
         <h1 className="shared-view-title">{data.name}</h1>
         <p className="shared-view-subtitle">
-          {data.cards.length.toLocaleString()} {data.cards.length === 1 ? 'card' : 'cards'} ·{' '}
-          {data.size}-card cube
+          {data.cards.length.toLocaleString()} {data.cards.length === 1 ? 'card' : 'cards'}
           {data.shortfall > 0 && ` · ${data.shortfall} short`}
         </p>
         {action && <p className="shared-view-actions">{action}</p>}

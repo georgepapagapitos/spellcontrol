@@ -11,6 +11,7 @@
 
 import {
   CubeSize,
+  CUBE_SIZES,
   ColorBucket,
   CurveSlot,
   Role,
@@ -34,7 +35,7 @@ import {
   type ColorPair,
   type CubeCard,
 } from './core';
-import { selectLegends, LEGEND_TARGET, type LegendPick } from './legend';
+import { selectLegends, legendTargetFor, type LegendPick } from './legend';
 
 // The card shape and the pure classifiers live in ./core so `objective` and
 // `refine` can reach them without importing back up into this module — that
@@ -816,6 +817,19 @@ export function generateCube(
     shortfall = Math.max(0, size - picks.length);
   }
 
+  // Locked cards can overflow their bucket's share; drop the weakest unlocked
+  // picks from elsewhere so the cube still holds `size` cards.
+  if (picks.length > size) {
+    const spare = picks
+      .filter((p) => !lockedIds.has(p.card.oracleId))
+      .sort((a, b) => byQuality(b.card, a.card))
+      .slice(0, picks.length - size);
+    for (const p of spare) {
+      picks.splice(picks.indexOf(p), 1);
+      byBucket[p.bucket]--;
+    }
+  }
+
   // Archetype gaps reflect the owned COLLECTION's capacity (not how dense the
   // slider made this cube), and only show once the user engages synergy — so
   // the default goodstuff experience stays unchanged.
@@ -871,8 +885,8 @@ export function generateCube(
   // (board #12 PR2) — the saved/previewed cube's own gap report just states
   // it once more, alongside every other shortfall, instead of a bespoke
   // banner (board #12 PR3, "short" state).
-  if (legends && legends.length < LEGEND_TARGET[size]) {
-    const target = LEGEND_TARGET[size];
+  if (legends && legends.length < legendTargetFor(size)) {
+    const target = legendTargetFor(size);
     gaps.push({
       severity: 'short',
       text: `Only ${legends.length} legendary creatures are eligible, ${target - legends.length} short of the ${target}-commander target.`,
@@ -916,7 +930,9 @@ function buildGaps(
     format === 'commander'
       ? 'Commander cubes'
       : rarity === 'any'
-        ? `${size}-card cubes`
+        ? (CUBE_SIZES as readonly number[]).includes(size)
+          ? `${size}-card cubes`
+          : 'popular cubes'
         : `${rarity} cubes`;
 
   if (shortfall > 0) {

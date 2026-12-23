@@ -21,8 +21,11 @@ import { formatRelativeTime } from '@/lib/util/format-time';
 import type { AllocationInfo } from '@/lib/collection/allocations';
 import type { ScryfallCard } from '@/deck-builder/types';
 import type { EnrichedCard } from '../../types';
-import { ColorBucket, sizeInfo, provenance } from '../../lib/cube/targets';
-import { GeneratedCube } from '../../lib/cube/generate';
+import { ColorBucket, provenance } from '../../lib/cube/targets';
+import { apportion, type GeneratedCube } from '../../lib/cube/generate';
+import { intendedSize } from '../../lib/cube/cube-size';
+import { EmptyState } from '../../components/shared/EmptyState';
+import { countCards } from '@/lib/util/format-count';
 import { samplePack } from '../../lib/cube/sample-pack';
 import { nextSeed } from '../../lib/playtest/rng';
 import type { SavedCube } from '../../store/cube';
@@ -50,9 +53,12 @@ import { ArtBadge } from '@/components/shared/ArtBadge';
 /** "180 cards · 4 players · saved 1h ago · Physical · 180 reserved" — the one
  *  line that identifies a saved cube, on its row AND over the result it's loaded into. */
 export function SavedCubeMeta({ sc }: { sc: SavedCube }) {
+  // What the cube holds, not the size it was built toward. A draft needs two.
+  const count = sc.cube.picks.length;
   return (
     <>
-      {sc.size} cards · {sizeInfo(sc.size).players} players
+      {countCards(count)}
+      {count >= 90 && ` · ${Math.min(8, Math.floor(count / 45))} players`}
       {sc.cube.format === 'commander' && ' · Commander'} · saved {formatRelativeTime(sc.savedAt)}
       {sc.isPhysical && (
         <Chip className="cube-saved-physical-tag">
@@ -112,6 +118,21 @@ export function CubeResult({
   myUsername?: string;
 }) {
   const built = cube.picks.length;
+  const target = intendedSize(cube);
+  const targetByBucket = useMemo(
+    () =>
+      target === cube.size
+        ? cube.targetByBucket
+        : apportion(
+            Object.fromEntries(BUCKET_ORDER.map((b) => [b, cube.targetByBucket[b]])) as Record<
+              ColorBucket,
+              number
+            >,
+            target
+          ),
+    [cube.size, cube.targetByBucket, target]
+  );
+  const empty = built === 0 && !cube.legends?.length;
   const segments = BUCKET_ORDER.filter((b) => cube.byBucket[b] > 0).map((b) => ({
     key: b,
     value: cube.byBucket[b],
@@ -260,295 +281,314 @@ export function CubeResult({
         <CubeSuppliers cube={cube} supplierMap={supplierMap} myUsername={myUsername} />
       )}
 
-      <div className="cube-balance">
-        <h3>Color balance</h3>
-        <StackedBar segments={segments} size="md" />
-        <ul className="cube-legend">
-          {BUCKET_ORDER.filter((b) => cube.byBucket[b] + cube.targetByBucket[b] > 0).map((b) => (
-            <li key={b}>
-              <span className="cube-swatch" style={{ background: BUCKET_COLOR[b] }} aria-hidden />
-              {BUCKET_LABEL[b]}: <strong>{cube.byBucket[b]}</strong>
-              <span className="cube-legend-target"> / {cube.targetByBucket[b]} target</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <CubeArchetypes score={cube.score} />
-
-      <CubeHealthPanel cube={cube} />
-      {cube.format === 'commander' ? (
-        <CommanderCoveragePanel cube={cube} />
+      {empty ? (
+        <EmptyState tagline="This cube is empty." hint="Add cards from your collection." />
       ) : (
-        <CubeDraftabilityPanel cube={cube} />
-      )}
-
-      <div className="cube-gaps">
-        <h3>Where your collection lands</h3>
-        {shorts.length === 0 && notes.length === 0 && (
-          <p className="cube-gap cube-gap-note">No gaps for a cube this size.</p>
-        )}
-        {shorts.map((g, i) => (
-          <p key={`s${i}`} className="cube-gap cube-gap-short">
-            {g.text}
-          </p>
-        ))}
-        {notes.map((g, i) => (
-          <p key={`n${i}`} className="cube-gap cube-gap-note">
-            {g.text}
-          </p>
-        ))}
-        <p className="cube-provenance">
-          Targets derived from{' '}
-          {Object.entries(provenance.bands)
-            .filter(([band]) => (band === 'commander') === (cube.format === 'commander'))
-            .reduce((a, [, b]) => a + b.n, 0)}{' '}
-          popular CubeCobra {cube.format === 'commander' ? 'Commander ' : 'draft '}cubes (updated{' '}
-          {provenance.generatedAt.slice(0, 10)}).
-        </p>
-      </div>
-
-      <div className="cube-sample-pack">
-        <h3 className="cube-sample-pack-head">
-          <button
-            type="button"
-            className="cube-sample-pack-toggle"
-            aria-expanded={packOpen}
-            aria-controls={packOpen ? 'cube-sample-pack-body' : undefined}
-            onClick={togglePack}
-          >
-            <ChevronDown
-              className="cube-group-chevron"
-              width={14}
-              height={14}
-              strokeWidth={1.8}
-              aria-hidden
-            />
-            Sample pack
-          </button>
-        </h3>
-        {packOpen && pack && (
-          <div id="cube-sample-pack-body" className="cube-sample-pack-body">
-            <p className="cube-sample-pack-sub">
-              {pack.length} card{pack.length === 1 ? '' : 's'} drawn at random from this cube.
-            </p>
-            <span className="sr-only" aria-live="polite">
-              Pack {dealCount} dealt, {pack.length} cards.
-            </span>
-            <div className="cube-gallery">
-              {pack.map((p, i) => (
-                <CardGridCell
-                  key={`${p.card.oracleId || p.card.name}-${dealCount}`}
-                  card={packPreviewCards[i]}
-                  qty={1}
-                  size="1x"
-                  onActivate={() => setPackPreviewIndex(i)}
-                  badges={'identity' in p ? <CommanderBadge /> : undefined}
-                />
-              ))}
-            </div>
-            <Button className="cube-sample-pack-deal" onClick={dealAnother}>
-              Deal another pack
-            </Button>
-          </div>
-        )}
-      </div>
-
-      <CubeCommandersSection cube={cube} view={view} enrichedMap={enrichedMap} copyFor={copyFor} />
-
-      <div className="cube-list">
-        <div className="cube-list-head">
-          <h3>The cards</h3>
-          <ViewModeToggle<'gallery' | 'list'>
-            ariaLabel="Cube card view"
-            value={view}
-            onChange={setView}
-            options={[
-              {
-                value: 'gallery',
-                label: 'Gallery view',
-                icon: <LayoutGrid width={14} height={14} strokeWidth={1.8} aria-hidden />,
-              },
-              {
-                value: 'list',
-                label: 'List view (with reasons)',
-                icon: <LayoutList width={14} height={14} strokeWidth={1.8} aria-hidden />,
-              },
-            ]}
-          />
-        </div>
-        {groups.map(({ bucket, items }, groupIndex) => {
-          const isCollapsed = collapsed.has(bucket);
-          return (
-            <div
-              key={bucket}
-              className="cube-group"
-              style={{ '--group-index': groupIndex } as React.CSSProperties}
-            >
-              <h4 className="cube-group-head">
-                <button
-                  type="button"
-                  className="cube-group-toggle"
-                  aria-expanded={!isCollapsed}
-                  onClick={() => toggleBucket(bucket)}
-                >
-                  <ChevronDown
-                    className="cube-group-chevron"
-                    width={14}
-                    height={14}
-                    strokeWidth={1.8}
-                    aria-hidden
-                  />
+        <>
+          <div className="cube-balance">
+            <h3>Color balance</h3>
+            <StackedBar segments={segments} size="md" />
+            <ul className="cube-legend">
+              {BUCKET_ORDER.filter((b) => cube.byBucket[b] + targetByBucket[b] > 0).map((b) => (
+                <li key={b}>
                   <span
                     className="cube-swatch"
-                    style={{ background: BUCKET_COLOR[bucket] }}
+                    style={{ background: BUCKET_COLOR[b] }}
                     aria-hidden
                   />
-                  {BUCKET_LABEL[bucket]} <span className="cube-group-count">{items.length}</span>
-                </button>
-              </h4>
-              {!isCollapsed &&
-                (view === 'gallery' ? (
-                  <div className="cube-gallery">
-                    {items.map(({ pick: p, flatIndex }) => {
-                      const isLocked = edit?.locked.has(p.card.oracleId) ?? false;
-                      return (
-                        <CardGridCell
-                          key={p.card.oracleId || p.card.name}
-                          card={previewCards[flatIndex]}
-                          qty={1}
-                          size="1x"
-                          onActivate={() => setPreviewIndex(flatIndex)}
-                          badges={
-                            <>
-                              {isLocked && (
-                                <ArtBadge
-                                  className="cube-lock-mark"
-                                  tone="accent"
-                                  title="Locked: kept when you rebuild"
-                                  label="Locked: kept when you rebuild"
-                                  icon={<Lock width={12} height={12} strokeWidth={2} />}
-                                />
-                              )}
-                              <DeckBadge allocations={committedFor(p.card.name)} placement="art" />
-                            </>
-                          }
-                        />
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <ul className="cube-rows">
-                    {items.map(({ pick: p, flatIndex }) => {
-                      const own = ownershipFor(p.card.name);
-                      const img = pickThumb(p.card.name, enrichedMap, copyFor);
-                      const isLocked = edit?.locked.has(p.card.oracleId) ?? false;
-                      // A friend-only pick (I don't supply it myself) shows who brings
-                      // it instead of the ownership badge — "not owned" would say less.
-                      const who = p.card.oracleId ? bringer?.get(p.card.oracleId) : undefined;
-                      const friendBrings = who !== undefined && who !== myUsername;
-                      return (
-                        <li
-                          key={p.card.oracleId || p.card.name}
-                          className={`cube-row${isLocked ? ' cube-row-locked' : ''}`}
-                        >
-                          <button
-                            type="button"
-                            className="cube-row-interactive"
-                            aria-label={`Open preview for ${p.card.name}`}
-                            onClick={() => setPreviewIndex(flatIndex)}
-                          >
-                            {img ? (
-                              <img src={img} alt="" loading="lazy" className="cube-row-thumb" />
-                            ) : (
-                              <span className="cube-row-thumb cube-row-thumb-ph" aria-hidden />
-                            )}
-                            <div className="cube-row-body">
-                              <span className="cube-row-title">
-                                <span className="cube-row-name">{p.card.name}</span>
-                                {isLocked && (
-                                  <Chip
-                                    className="cube-row-locked-tag"
-                                    tone="accent"
-                                    icon={<Lock width={12} height={12} strokeWidth={2} />}
-                                  >
-                                    Locked
-                                  </Chip>
-                                )}
-                                {!friendBrings ? (
-                                  // A cube is built from cards you own, so "Owned" on every
-                                  // row is noise that truncates the name on a phone; the
-                                  // row speaks only for the exceptions (in a deck, in
-                                  // another cube).
-                                  own !== 'owned' && <OwnRowBadge own={own} />
-                                ) : (
-                                  <Chip
-                                    className="cube-collab-supplier-chip"
-                                    aria-label={`Supplied by ${who}`}
-                                  >
-                                    {who}
-                                  </Chip>
-                                )}
-                              </span>
-                              {p.reason && <span className="cube-row-reason">{p.reason}</span>}
-                            </div>
-                          </button>
-                          {edit && (
-                            <div className="cube-row-acts">
-                              <IconButton
-                                className="card-edit-btn touch-ghost cube-row-lock-btn"
-                                aria-pressed={isLocked}
-                                label={`${isLocked ? 'Unlock' : 'Lock'} ${p.card.name}`}
-                                title={
-                                  isLocked
-                                    ? 'Kept when you rebuild'
-                                    : 'Lock to keep it when you rebuild'
-                                }
-                                icon={
-                                  isLocked ? (
-                                    <Lock width={16} height={16} strokeWidth={2} />
-                                  ) : (
-                                    <LockOpen width={16} height={16} strokeWidth={2} />
-                                  )
-                                }
-                                onClick={() => edit.onToggleLock(p.card.oracleId, p.card.name)}
-                              />
-                              <IconButton
-                                className="card-edit-btn touch-ghost"
-                                label={`Swap ${p.card.name}`}
-                                title="Swap for a ranked replacement"
-                                icon={<ArrowLeftRight width={16} height={16} strokeWidth={2} />}
-                                onClick={() => edit.onSwap(flatIndex)}
-                              />
-                              <OverflowMenu
-                                triggerClassName="card-edit-btn touch-ghost"
-                                ariaLabel={`More actions for ${p.card.name}`}
-                                contextHost=".cube-row"
-                                items={[
-                                  {
-                                    label: 'Remove from cube',
-                                    icon: Trash2,
-                                    onClick: () => edit.onRemove(flatIndex),
-                                  },
-                                  {
-                                    label: 'Ban from this cube…',
-                                    icon: Ban,
-                                    danger: true,
-                                    onClick: () => edit.onBan(flatIndex),
-                                  },
-                                ]}
-                              />
-                            </div>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ))}
+                  {BUCKET_LABEL[b]}: <strong>{cube.byBucket[b]}</strong>
+                  <span className="cube-legend-target"> / {targetByBucket[b]} target</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <CubeArchetypes score={cube.score} />
+
+          <CubeHealthPanel cube={cube} />
+          {cube.format === 'commander' ? (
+            <CommanderCoveragePanel cube={cube} />
+          ) : (
+            <CubeDraftabilityPanel cube={cube} />
+          )}
+
+          <div className="cube-gaps">
+            <h3>Where your collection lands</h3>
+            {shorts.length === 0 && notes.length === 0 && (
+              <p className="cube-gap cube-gap-note">No gaps for a cube this size.</p>
+            )}
+            {shorts.map((g, i) => (
+              <p key={`s${i}`} className="cube-gap cube-gap-short">
+                {g.text}
+              </p>
+            ))}
+            {notes.map((g, i) => (
+              <p key={`n${i}`} className="cube-gap cube-gap-note">
+                {g.text}
+              </p>
+            ))}
+            <p className="cube-provenance">
+              Targets derived from{' '}
+              {Object.entries(provenance.bands)
+                .filter(([band]) => (band === 'commander') === (cube.format === 'commander'))
+                .reduce((a, [, b]) => a + b.n, 0)}{' '}
+              popular CubeCobra {cube.format === 'commander' ? 'Commander ' : 'draft '}cubes
+              (updated {provenance.generatedAt.slice(0, 10)}).
+            </p>
+          </div>
+
+          <div className="cube-sample-pack">
+            <h3 className="cube-sample-pack-head">
+              <button
+                type="button"
+                className="cube-sample-pack-toggle"
+                aria-expanded={packOpen}
+                aria-controls={packOpen ? 'cube-sample-pack-body' : undefined}
+                onClick={togglePack}
+              >
+                <ChevronDown
+                  className="cube-group-chevron"
+                  width={14}
+                  height={14}
+                  strokeWidth={1.8}
+                  aria-hidden
+                />
+                Sample pack
+              </button>
+            </h3>
+            {packOpen && pack && (
+              <div id="cube-sample-pack-body" className="cube-sample-pack-body">
+                <p className="cube-sample-pack-sub">
+                  {pack.length} card{pack.length === 1 ? '' : 's'} drawn at random from this cube.
+                </p>
+                <span className="sr-only" aria-live="polite">
+                  Pack {dealCount} dealt, {pack.length} cards.
+                </span>
+                <div className="cube-gallery">
+                  {pack.map((p, i) => (
+                    <CardGridCell
+                      key={`${p.card.oracleId || p.card.name}-${dealCount}`}
+                      card={packPreviewCards[i]}
+                      qty={1}
+                      size="1x"
+                      onActivate={() => setPackPreviewIndex(i)}
+                      badges={'identity' in p ? <CommanderBadge /> : undefined}
+                    />
+                  ))}
+                </div>
+                <Button className="cube-sample-pack-deal" onClick={dealAnother}>
+                  Deal another pack
+                </Button>
+              </div>
+            )}
+          </div>
+
+          <CubeCommandersSection
+            cube={cube}
+            view={view}
+            enrichedMap={enrichedMap}
+            copyFor={copyFor}
+          />
+
+          <div className="cube-list">
+            <div className="cube-list-head">
+              <h3>The cards</h3>
+              <ViewModeToggle<'gallery' | 'list'>
+                ariaLabel="Cube card view"
+                value={view}
+                onChange={setView}
+                options={[
+                  {
+                    value: 'gallery',
+                    label: 'Gallery view',
+                    icon: <LayoutGrid width={14} height={14} strokeWidth={1.8} aria-hidden />,
+                  },
+                  {
+                    value: 'list',
+                    label: 'List view (with reasons)',
+                    icon: <LayoutList width={14} height={14} strokeWidth={1.8} aria-hidden />,
+                  },
+                ]}
+              />
             </div>
-          );
-        })}
-      </div>
+            {groups.map(({ bucket, items }, groupIndex) => {
+              const isCollapsed = collapsed.has(bucket);
+              return (
+                <div
+                  key={bucket}
+                  className="cube-group"
+                  style={{ '--group-index': groupIndex } as React.CSSProperties}
+                >
+                  <h4 className="cube-group-head">
+                    <button
+                      type="button"
+                      className="cube-group-toggle"
+                      aria-expanded={!isCollapsed}
+                      onClick={() => toggleBucket(bucket)}
+                    >
+                      <ChevronDown
+                        className="cube-group-chevron"
+                        width={14}
+                        height={14}
+                        strokeWidth={1.8}
+                        aria-hidden
+                      />
+                      <span
+                        className="cube-swatch"
+                        style={{ background: BUCKET_COLOR[bucket] }}
+                        aria-hidden
+                      />
+                      {BUCKET_LABEL[bucket]}{' '}
+                      <span className="cube-group-count">{items.length}</span>
+                    </button>
+                  </h4>
+                  {!isCollapsed &&
+                    (view === 'gallery' ? (
+                      <div className="cube-gallery">
+                        {items.map(({ pick: p, flatIndex }) => {
+                          const isLocked = edit?.locked.has(p.card.oracleId) ?? false;
+                          return (
+                            <CardGridCell
+                              key={p.card.oracleId || p.card.name}
+                              card={previewCards[flatIndex]}
+                              qty={1}
+                              size="1x"
+                              onActivate={() => setPreviewIndex(flatIndex)}
+                              badges={
+                                <>
+                                  {isLocked && (
+                                    <ArtBadge
+                                      className="cube-lock-mark"
+                                      tone="accent"
+                                      title="Locked: kept when you rebuild"
+                                      label="Locked: kept when you rebuild"
+                                      icon={<Lock width={12} height={12} strokeWidth={2} />}
+                                    />
+                                  )}
+                                  <DeckBadge
+                                    allocations={committedFor(p.card.name)}
+                                    placement="art"
+                                  />
+                                </>
+                              }
+                            />
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <ul className="cube-rows">
+                        {items.map(({ pick: p, flatIndex }) => {
+                          const own = ownershipFor(p.card.name);
+                          const img = pickThumb(p.card.name, enrichedMap, copyFor);
+                          const isLocked = edit?.locked.has(p.card.oracleId) ?? false;
+                          // A friend-only pick (I don't supply it myself) shows who brings
+                          // it instead of the ownership badge — "not owned" would say less.
+                          const who = p.card.oracleId ? bringer?.get(p.card.oracleId) : undefined;
+                          const friendBrings = who !== undefined && who !== myUsername;
+                          return (
+                            <li
+                              key={p.card.oracleId || p.card.name}
+                              className={`cube-row${isLocked ? ' cube-row-locked' : ''}`}
+                            >
+                              <button
+                                type="button"
+                                className="cube-row-interactive"
+                                aria-label={`Open preview for ${p.card.name}`}
+                                onClick={() => setPreviewIndex(flatIndex)}
+                              >
+                                {img ? (
+                                  <img src={img} alt="" loading="lazy" className="cube-row-thumb" />
+                                ) : (
+                                  <span className="cube-row-thumb cube-row-thumb-ph" aria-hidden />
+                                )}
+                                <div className="cube-row-body">
+                                  <span className="cube-row-title">
+                                    <span className="cube-row-name">{p.card.name}</span>
+                                    {isLocked && (
+                                      <Chip
+                                        className="cube-row-locked-tag"
+                                        tone="accent"
+                                        icon={<Lock width={12} height={12} strokeWidth={2} />}
+                                      >
+                                        Locked
+                                      </Chip>
+                                    )}
+                                    {!friendBrings ? (
+                                      // A cube is built from cards you own, so "Owned" on every
+                                      // row is noise that truncates the name on a phone; the
+                                      // row speaks only for the exceptions (in a deck, in
+                                      // another cube).
+                                      own !== 'owned' && <OwnRowBadge own={own} />
+                                    ) : (
+                                      <Chip
+                                        className="cube-collab-supplier-chip"
+                                        aria-label={`Supplied by ${who}`}
+                                      >
+                                        {who}
+                                      </Chip>
+                                    )}
+                                  </span>
+                                  {p.reason && <span className="cube-row-reason">{p.reason}</span>}
+                                </div>
+                              </button>
+                              {edit && (
+                                <div className="cube-row-acts">
+                                  <IconButton
+                                    className="card-edit-btn touch-ghost cube-row-lock-btn"
+                                    aria-pressed={isLocked}
+                                    label={`${isLocked ? 'Unlock' : 'Lock'} ${p.card.name}`}
+                                    title={
+                                      isLocked
+                                        ? 'Kept when you rebuild'
+                                        : 'Lock to keep it when you rebuild'
+                                    }
+                                    icon={
+                                      isLocked ? (
+                                        <Lock width={16} height={16} strokeWidth={2} />
+                                      ) : (
+                                        <LockOpen width={16} height={16} strokeWidth={2} />
+                                      )
+                                    }
+                                    onClick={() => edit.onToggleLock(p.card.oracleId, p.card.name)}
+                                  />
+                                  <IconButton
+                                    className="card-edit-btn touch-ghost"
+                                    label={`Swap ${p.card.name}`}
+                                    title="Swap for a ranked replacement"
+                                    icon={<ArrowLeftRight width={16} height={16} strokeWidth={2} />}
+                                    onClick={() => edit.onSwap(flatIndex)}
+                                  />
+                                  <OverflowMenu
+                                    triggerClassName="card-edit-btn touch-ghost"
+                                    ariaLabel={`More actions for ${p.card.name}`}
+                                    contextHost=".cube-row"
+                                    items={[
+                                      {
+                                        label: 'Remove from cube',
+                                        icon: Trash2,
+                                        onClick: () => edit.onRemove(flatIndex),
+                                      },
+                                      {
+                                        label: 'Ban from this cube…',
+                                        icon: Ban,
+                                        danger: true,
+                                        onClick: () => edit.onBan(flatIndex),
+                                      },
+                                    ]}
+                                  />
+                                </div>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ))}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
 
       {previewIndex !== null && previewCards[previewIndex] && (
         <CardPreview

@@ -23,7 +23,7 @@
 
 import { bucketOf, type CubeCard } from './core';
 import type { GeneratedCube, Pick } from './generate';
-import { targetsForSize, type ColorBucket } from './targets';
+import { targetsForSize, type ColorBucket, type CubeSize } from './targets';
 import { computePowerBasis, rawPower } from './objective';
 import { createScorerState, evalSwap } from './scorer-state';
 
@@ -74,9 +74,10 @@ export function buildShoppingList(
   if (eligible.length === 0) return [];
 
   const format = cube.format ?? 'limited';
-  const band = targetsForSize(cube.size, format, cube.rarity ?? 'any');
+  const size = cube.picks.length;
+  const band = targetsForSize(size, format, cube.rarity ?? 'any');
   const basis = computePowerBasis(pool);
-  const state = createScorerState(cube.picks, pool, band, cube.size, basis, synergyLevel);
+  const state = createScorerState(cube.picks, pool, band, size as CubeSize, basis, synergyLevel);
   const baseline = state.terms.total;
   const power = (c: CubeCard) => rawPower(c, basis);
 

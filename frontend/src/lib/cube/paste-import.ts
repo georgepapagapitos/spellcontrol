@@ -42,6 +42,30 @@ function toImportCard(c: ScryfallCard): CubeCobraCard {
   };
 }
 
+/** Lines with a quantity of 0 ("0 Counterspell"): not cards, so they never
+ *  reach the parser, which would read the 0 as 1. */
+export function dropZeroQuantities(text: string): { text: string; names: string[] } {
+  const names: string[] = [];
+  const kept = text.split('\n').filter((line) => {
+    const zero = line.match(/^\s*0+(?:\s*x\s*|\s+)(\S.*?)\s*$/i);
+    if (zero) names.push(zero[1]);
+    return !zero;
+  });
+  return { text: kept.join('\n'), names };
+}
+
+/** The copies a singleton cube leaves out: each name listed more than once. */
+export function extraCopies(cards: ScryfallCard[]): { name: string; count: number }[] {
+  const seen = new Set<string>();
+  const extra = new Map<string, number>();
+  for (const c of cards) {
+    const key = c.oracle_id || c.name;
+    if (seen.has(key)) extra.set(c.name, (extra.get(c.name) ?? 0) + 1);
+    seen.add(key);
+  }
+  return [...extra].map(([name, count]) => ({ name, count }));
+}
+
 /** Pure half: resolved cards → ImportedCube, one entry per distinct card. */
 export function cubeFromResolvedCards(cards: ScryfallCard[], name = 'Pasted list'): ImportedCube {
   const seen = new Set<string>();
@@ -59,11 +83,20 @@ export interface PastedCube {
   cube: ImportedCube;
   /** Names the card service could not match; shown so a typo is visible. */
   unresolved: string[];
+  /** Copies past the first of each card, which a singleton cube leaves out. */
+  extras: { name: string; count: number }[];
+  /** Names on lines with a quantity of 0. */
+  zeroed: string[];
 }
 
 export async function importPastedCube(text: string): Promise<PastedCube> {
-  const cleaned = stripDraftmancerStructure(text);
-  if (!cleaned.trim()) throw new CubeImportError('Paste a card list to import.');
+  const { text: cleaned, names: zeroed } = dropZeroQuantities(stripDraftmancerStructure(text));
+  if (!cleaned.trim())
+    throw new CubeImportError(
+      zeroed.length > 0
+        ? 'Every card line in that paste has a quantity of 0.'
+        : 'Paste a card list to import.'
+    );
   const res = await importDeckText(cleaned);
   // The server files rows by section; a cube takes all of them.
   const all = [
@@ -75,5 +108,5 @@ export async function importPastedCube(text: string): Promise<PastedCube> {
   ];
   const cube = cubeFromResolvedCards(all);
   if (cube.cards.length === 0) throw new CubeImportError("Couldn't match any cards in that list.");
-  return { cube, unresolved: res.unresolvedNames };
+  return { cube, unresolved: res.unresolvedNames, extras: extraCopies(all), zeroed };
 }

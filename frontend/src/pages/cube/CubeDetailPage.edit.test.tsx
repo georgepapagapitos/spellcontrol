@@ -296,7 +296,7 @@ describe('CubeDetailPage — rebuild', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Rebuild the rest' }));
     // Singular: exactly one locked card in the cube.
-    expect(screen.getByText('Rebuild 1 unlocked cards? Your locked card stay.')).toBeTruthy();
+    expect(await screen.findByText(/Your locked card stays\./)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Rebuild' }));
 
     await waitFor(() => expect(generateCubeAsyncMock).toHaveBeenCalled());
@@ -338,7 +338,7 @@ describe('CubeDetailPage — rebuild', () => {
     await waitFor(() => expect(screen.getByText('Color balance')).toBeTruthy());
 
     fireEvent.click(screen.getByRole('button', { name: 'Rebuild the rest' }));
-    expect(screen.getByText('Rebuild 1 unlocked cards? Your 2 locked cards stay.')).toBeTruthy();
+    expect(await screen.findByText(/Your 2 locked cards stay\./)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Rebuild' }));
 
     await waitFor(() => expect(generateCubeAsyncMock).toHaveBeenCalled());
@@ -381,5 +381,70 @@ describe('CubeDetailPage — header actions', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Download CubeCobra CSV' }));
     expect(downloaded[1].name).toMatch(/-cubecobra\.csv$/);
     expect(downloaded[1].text.startsWith('name,CMC,Type,Color,Set,Collector Number')).toBe(true);
+  });
+});
+
+// E1199: "Rebuild the rest" silently turned a 1,080-card paste into 720 and a
+// 45-card one into 180, with no way back.
+describe('CubeDetailPage — rebuild keeps the count and can be undone', () => {
+  const names = (n: number, prefix: string) =>
+    Array.from({ length: n }, (_, i) => pick(`${prefix} ${i}`));
+
+  async function openConfirm(cube: SavedCube) {
+    useCubeStore.setState({ saved: [cube] });
+    renderAt('/decks/cube/cube-1');
+    await waitFor(() => expect(screen.getByText('Color balance')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Rebuild the rest' }));
+    return screen.findByRole('dialog');
+  }
+
+  it('states the counts before and after, and changes nothing until confirmed', async () => {
+    generateCubeAsyncMock.mockImplementation(async (_p, size: number) =>
+      makeCube(names(size, 'New'))
+    );
+    const dialog = await openConfirm(saved({ cube: makeCube(names(45, 'Old')) }));
+    expect(dialog.textContent).toContain('goes from 45 cards to 180 cards. 180 of them are new.');
+    // Nothing changes until the confirm.
+    expect(useCubeStore.getState().saved[0].cube.picks[0].card.name).toBe('Old 0');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(useCubeStore.getState().saved[0].cube.picks[0].card.name).toBe('Old 0');
+  });
+
+  it('says so when the collection cannot fill the count', async () => {
+    generateCubeAsyncMock.mockResolvedValue(makeCube(names(30, 'New')));
+    const dialog = await openConfirm(saved({ cube: makeCube(names(45, 'Old')) }));
+    expect(dialog.textContent).toContain('goes from 45 cards to 30 cards.');
+    expect(dialog.textContent).toContain('too few eligible cards to reach 180.');
+  });
+
+  it('undo restores the exact previous cube, reservations included', async () => {
+    generateCubeAsyncMock.mockResolvedValue(makeCube([pick('Fresh Pick')]));
+    useCollectionStore.setState({
+      cards: [
+        { copyId: 'c-bolt', name: 'Lightning Bolt' },
+        { copyId: 'c-fresh', name: 'Fresh Pick' },
+      ] as ReturnType<typeof useCollectionStore.getState>['cards'],
+    });
+    const cube = makeCube([pick('Lightning Bolt')]);
+    const before = saved({
+      cube,
+      isPhysical: true,
+      locked: ['oracle-Gone'],
+      picks: [
+        {
+          slotId: '0',
+          card: cube.picks[0].card,
+          allocatedCopyId: 'c-bolt',
+          printingFinishKey: 'sf:nonfoil',
+        },
+      ],
+    });
+    await openConfirm(before);
+    fireEvent.click(screen.getByRole('button', { name: 'Rebuild' }));
+    expect(useCubeStore.getState().saved[0].picks[0].allocatedCopyId).toBe('c-fresh');
+
+    const toast = useToastsStore.getState().toasts.find((t) => t.actionLabel === 'Undo');
+    toast!.onAction!();
+    expect(useCubeStore.getState().saved[0]).toEqual(before);
   });
 });

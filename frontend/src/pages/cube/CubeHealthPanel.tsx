@@ -30,9 +30,10 @@ export function CubeHealthPanel({ cube }: { cube: GeneratedCube }): JSX.Element 
   const [open, setOpen] = useState(false);
   const rarity = cube.rarity ?? 'any';
   const format = cube.format ?? 'limited';
-  const health = computeCubeHealth(cube.picks, cube.size, format, rarity);
+  const count = cube.picks.length;
+  const health = computeCubeHealth(cube.picks, count, format, rarity);
   const summary = summarizeCubeHealth(health);
-  const corpus = corpusWord(cube.size, health.bandIsSizeSpecific, rarity, format);
+  const corpus = corpusWord(count, health.bandIsSizeSpecific, rarity, format);
   const summaryLine = summary.allOk
     ? 'This cube sits inside the range everywhere.'
     : `Off target: ${summary.offLabels.join(', ')}.`;
@@ -61,7 +62,7 @@ export function CubeHealthPanel({ cube }: { cube: GeneratedCube }): JSX.Element 
       {open && (
         <div id="cube-health-body" className="cube-health-body">
           <p className="cube-health-sub">
-            How this {cube.size}-card cube&rsquo;s shape compares to {corpus} of its size.
+            How this {count}-card cube&rsquo;s shape compares to {corpus} of its size.
           </p>
           <div className="cube-health-group cube-health-curve-group">
             <h4>Mana curve</h4>

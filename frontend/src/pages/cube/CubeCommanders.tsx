@@ -42,7 +42,8 @@ import { COLORS, COLOR_PAIRS, type GeneratedCube } from '../../lib/cube/generate
 import { legendKindLabel, type LegendIdentity } from '../../lib/cube/legend';
 import { simulateCommanderDraftAsync } from '../../lib/cube/generate-async';
 import { COMMANDER_PLAYABLE_TARGET, type CommanderDraftSimResult } from '../../lib/cube/draft-sim';
-import { sizeInfo } from '../../lib/cube/targets';
+import { sizeInfo, type CubeSize } from '../../lib/cube/targets';
+import { intendedSize } from '../../lib/cube/cube-size';
 import { pickToPreviewCard, pickThumb, podArticle, type CopyFor } from './shared';
 import { Button } from '../../components/shared/Button';
 import { Chip } from '../../components/shared/Chip';
@@ -279,7 +280,7 @@ export function CommanderCoveragePanel({ cube }: { cube: GeneratedCube }) {
     simulateCommanderDraftAsync(
       cube.picks.map((p) => p.card),
       cube.legends.map((l) => l.card),
-      cube.size
+      intendedSize(cube) as CubeSize
     ).then(
       (result) => {
         if (cancelled) return;
@@ -357,7 +358,10 @@ export function CommanderCoveragePanel({ cube }: { cube: GeneratedCube }) {
             />
           )}
           {simStatus.kind === 'done' && (
-            <CommanderDraftSimReport result={simStatus.result} size={cube.size} />
+            <CommanderDraftSimReport
+              result={simStatus.result}
+              size={intendedSize(cube) as CubeSize}
+            />
           )}
         </div>
       )}

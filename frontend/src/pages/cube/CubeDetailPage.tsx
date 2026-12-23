@@ -1,5 +1,5 @@
 import { countCards } from '@/lib/util/format-count';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Ban, Boxes, Copy, Download, Pencil, Plus, Share2, Trash2, X } from 'lucide-react';
 import './cube.css';
@@ -31,12 +31,11 @@ import { DEFAULT_POOL_FILTERS } from '../../lib/cube/pool-filters';
 import { COLOR_LABEL, swapCandidates } from '../../lib/cube/swap';
 import { recordCubeSwap, recordCubeSwapShown } from '@/lib/util/suggestion-labels';
 import { byQuality } from '../../lib/cube/generate';
-import { targetsForSize } from '../../lib/cube/targets';
+import { targetsForSize, type CubeSize } from '../../lib/cube/targets';
 import { scoreCube, computePowerBasis } from '../../lib/cube/objective';
-import { generateCubeAsync, type CubeProgress } from '../../lib/cube/generate-async';
+import { useCubeRebuild } from './use-cube-rebuild';
 import type { CubeCard } from '../../lib/cube/core';
 import type { ScryfallCard } from '@/deck-builder/types';
-import { userMessage } from '@/lib/util/user-error';
 import { useOwnershipFor, CubeLoadingBlock, CubeErrorBlock } from './shared';
 import { CubeResult, SavedCubeMeta, type CubeEditHandlers } from './CubeResult';
 import { CubeCardPickerSheet } from './CubeCardPickerSheet';
@@ -55,6 +54,13 @@ type DetailTab = 'cards' | 'shopping' | 'pull';
  *  list and Pull list by binder are designed empty states that reserve their
  *  tab slot without pretending to be built. */
 export function CubeDetailPage() {
+  // Keyed, so going from one cube to another starts clean: nothing open or in
+  // flight for the last cube can land on this one.
+  const { id } = useParams();
+  return <CubeDetail key={id} />;
+}
+
+function CubeDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -87,16 +93,6 @@ export function CubeDetailPage() {
   const [swapTarget, setSwapTarget] = useState<number | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [addQuery, setAddQuery] = useState('');
-  const [rebuildConfirmOpen, setRebuildConfirmOpen] = useState(false);
-  const [rebuildStatus, setRebuildStatus] = useState<'idle' | 'working' | 'error'>('idle');
-  const [rebuildError, setRebuildError] = useState('');
-  const [rebuildFetchProgress, setRebuildFetchProgress] = useState<{
-    fetched: number;
-    total: number;
-  } | null>(null);
-  const [rebuildRefineProgress, setRebuildRefineProgress] = useState<CubeProgress | null>(null);
-  const rebuildAbort = useRef<AbortController | null>(null);
-  useEffect(() => () => rebuildAbort.current?.abort(), []);
   const [enrichedMap, setEnrichedMap] = useState<Map<string, ScryfallCard>>(new Map());
 
   const { ownershipFor, committedFor, copyFor } = useOwnershipFor(target?.id ?? null);
@@ -106,7 +102,8 @@ export function CubeDetailPage() {
     loading: poolLoading,
     error: poolError,
     load: loadPool,
-  } = useOwnedCubePool(filters);
+  } = useOwnedCubePool(filters, id);
+  const rebuild = useCubeRebuild(target, filters, loadPool);
 
   const lockedIds = useMemo(() => target?.locked ?? [], [target?.locked]);
   const lockedSet = useMemo(() => new Set(lockedIds), [lockedIds]);
@@ -179,12 +176,13 @@ export function CubeDetailPage() {
     const synergyLevel = latest.settings?.synergyLevel ?? 0;
     if (synergyLevel <= 0) return;
     const format = latest.cube.format ?? 'limited';
-    const band = targetsForSize(latest.size, format, latest.cube.rarity ?? 'any');
+    const size = latest.cube.picks.length as CubeSize;
+    const band = targetsForSize(size, format, latest.cube.rarity ?? 'any');
     const score = scoreCube(
       latest.cube.picks,
       builtPool,
       band,
-      latest.size,
+      size,
       computePowerBasis(builtPool),
       synergyLevel
     );
@@ -365,56 +363,6 @@ export function CubeDetailPage() {
     cubeStore.addPick(target.id, card, liveCollection, liveDecks);
     rescoreIfPossible(target.id, pool);
   };
-  const lockedInCube = target.cube.picks.filter((p) => lockedSet.has(p.card.oracleId));
-  const unlockedCount = target.cube.picks.length - lockedInCube.length;
-  /** "Your locked card stayed." / "Your 3 locked cards stayed." */
-  const lockedCardsPhrase = (n: number, verb: string): string =>
-    n === 1 ? `Your locked card ${verb}.` : `Your ${n.toLocaleString()} locked cards ${verb}.`;
-
-  const runRebuild = async () => {
-    setRebuildConfirmOpen(false);
-    setRebuildStatus('working');
-    setRebuildError('');
-    setRebuildFetchProgress(null);
-    setRebuildRefineProgress(null);
-    const controller = new AbortController();
-    rebuildAbort.current = controller;
-    try {
-      const builtPool = await loadPool((fetched, total) =>
-        setRebuildFetchProgress({ fetched, total })
-      );
-      setRebuildFetchProgress(null);
-      if (!builtPool) throw new Error("Couldn't load your collection's cards. Try again.");
-      const newCube = await generateCubeAsync(
-        builtPool,
-        target.size,
-        {
-          synergyLevel: target.settings?.synergyLevel ?? 0,
-          format: target.cube.format ?? filters.format,
-          rarity: target.cube.rarity ?? filters.rarity,
-          locked: lockedInCube.map((p) => p.card),
-          banned: bannedIds,
-        },
-        { onProgress: setRebuildRefineProgress, signal: controller.signal }
-      );
-      const liveCollection = useCollectionStore.getState().cards;
-      const liveDecks = useDecksStore.getState().decks;
-      cubeStore.replaceCube(target.id, newCube, liveCollection, liveDecks);
-      pushToast({
-        message:
-          lockedInCube.length > 0
-            ? `Rebuilt "${target.name}". ${lockedCardsPhrase(lockedInCube.length, 'stayed')}`
-            : `Rebuilt "${target.name}".`,
-        tone: 'success',
-      });
-      setRebuildStatus('idle');
-    } catch (e) {
-      if (e instanceof DOMException && e.name === 'AbortError') return;
-      setRebuildError(userMessage(e, "Couldn't rebuild the cube. Try again."));
-      setRebuildStatus('error');
-    }
-  };
-
   const editHandlers: CubeEditHandlers = {
     locked: lockedSet,
     onToggleLock: handleToggleLock,
@@ -446,9 +394,9 @@ export function CubeDetailPage() {
             label: 'Rebuild the rest',
             icon: Boxes,
             primary: true,
-            disabled: rebuildStatus === 'working' || target.cube.picks.length === 0,
+            disabled: rebuild.status === 'working' || target.cube.picks.length === 0,
             title: 'Locked cards stay.',
-            onClick: () => setRebuildConfirmOpen(true),
+            onClick: () => void rebuild.start(),
           },
           { label: 'Share', icon: Share2, opensDialog: true, onClick: () => setShareOpen(true) },
           { label: 'Copy cube list', icon: Copy, onClick: copyList },
@@ -506,20 +454,20 @@ export function CubeDetailPage() {
         aria-labelledby={`sc-tab-${tab}`}
         className="cube-panel"
       >
-        {tab === 'cards' && rebuildStatus === 'working' && (
+        {tab === 'cards' && rebuild.status === 'working' && (
           <div aria-live="polite" aria-atomic="true">
             <CubeLoadingBlock
-              fetchProgress={rebuildFetchProgress}
-              refineProgress={rebuildRefineProgress}
+              fetchProgress={rebuild.fetchProgress}
+              refineProgress={rebuild.refineProgress}
               lookupLabel="Looking up your cards"
               finalizingLabel="Rebuilding the cube…"
             />
           </div>
         )}
-        {tab === 'cards' && rebuildStatus === 'error' && (
-          <CubeErrorBlock error={rebuildError} onRetry={runRebuild} />
+        {tab === 'cards' && rebuild.status === 'error' && (
+          <CubeErrorBlock error={rebuild.error} onRetry={() => void rebuild.start()} />
         )}
-        {tab === 'cards' && rebuildStatus === 'idle' && (
+        {tab === 'cards' && rebuild.status === 'idle' && (
           <CubeResult
             cube={target.cube}
             onCopy={copyList}
@@ -536,7 +484,7 @@ export function CubeDetailPage() {
             myUsername={myUsername}
           />
         )}
-        {tab === 'cards' && rebuildStatus === 'idle' && (
+        {tab === 'cards' && rebuild.status === 'idle' && (
           <div className="cube-add-from-collection">
             <Button
               icon={<Plus width={14} height={14} strokeWidth={1.8} />}
@@ -546,9 +494,16 @@ export function CubeDetailPage() {
             </Button>
           </div>
         )}
-        {tab === 'shopping' && <CubeShoppingList target={target} loadPool={loadPool} />}
-        {tab === 'pull' && target.isPhysical && <CubePullList cube={target} />}
-        {tab === 'pull' && !target.isPhysical && (
+        {tab !== 'cards' && target.cube.picks.length === 0 && (
+          <EmptyState tagline="This cube is empty." hint="Add cards from your collection first." />
+        )}
+        {tab === 'shopping' && target.cube.picks.length > 0 && (
+          <CubeShoppingList target={target} loadPool={loadPool} />
+        )}
+        {tab === 'pull' && target.cube.picks.length > 0 && target.isPhysical && (
+          <CubePullList cube={target} />
+        )}
+        {tab === 'pull' && target.cube.picks.length > 0 && !target.isPhysical && (
           <EmptyState
             tagline="Mark this cube physical first."
             hint="Pull lists come from cards reserved out of your binders."
@@ -578,17 +533,13 @@ export function CubeDetailPage() {
           onCancel={() => setPhysicalConfirmOpen(false)}
         />
       )}
-      {rebuildConfirmOpen && (
+      {rebuild.preview && (
         <ConfirmDialog
           title="Rebuild the rest?"
-          body={
-            lockedInCube.length > 0
-              ? `Rebuild ${unlockedCount.toLocaleString()} unlocked cards? ${lockedCardsPhrase(lockedInCube.length, 'stay')}`
-              : `Rebuild all ${unlockedCount.toLocaleString()} cards in "${target.name}"?`
-          }
+          body={rebuild.preview.body}
           confirmLabel="Rebuild"
-          onConfirm={runRebuild}
-          onCancel={() => setRebuildConfirmOpen(false)}
+          onConfirm={rebuild.apply}
+          onCancel={rebuild.cancel}
         />
       )}
       {banTarget && (

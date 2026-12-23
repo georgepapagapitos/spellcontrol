@@ -8,6 +8,7 @@ import { CUBE_SIZES, type ColorBucket, type CubeSize } from './targets';
 import { targetsForSize } from './targets';
 import type { CubeCobraCard, ImportedCube } from './import';
 import { COLOR_LABEL } from './swap';
+import { PASTED_REASON } from './cube-size';
 import { cubeRole } from '@/deck-builder/services/tagger/client';
 
 export interface SubstitutedCard {
@@ -97,10 +98,10 @@ export function assembleCube(
   return { size, format: 'limited', picks, byBucket, targetByBucket, gaps, shortfall, poolSize };
 }
 
-/** A pasted list as a saveable cube: every matched card, bucketed, in the
- *  closest cube size we offer. Nothing is dropped; ownership isn't consulted. */
+/** A pasted list as a saveable cube: every matched card, bucketed, at the
+ *  list's own size. Nothing is dropped; ownership isn't consulted. */
 export function cubeFromImported(imported: ImportedCube): { size: CubeSize; cube: GeneratedCube } {
-  const size = closestCubeSize(imported.cards.length);
+  const size = imported.cards.length as CubeSize;
   const picks: Pick[] = imported.cards.map((c) => {
     const card: CubeCard = {
       name: c.name,
@@ -110,7 +111,7 @@ export function cubeFromImported(imported: ImportedCube): { size: CubeSize; cube
       typeLine: c.typeLine,
       role: cubeRole(c.name),
     };
-    return { card, bucket: bucketOf(card), reason: 'From your pasted list' };
+    return { card, bucket: bucketOf(card), reason: PASTED_REASON };
   });
   return { size, cube: assembleCube(size, picks, [], picks.length) };
 }

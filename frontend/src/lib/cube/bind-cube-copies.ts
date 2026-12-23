@@ -117,3 +117,21 @@ export function rebindCubePicks(
     };
   });
 }
+
+/** `slots` minus any binding whose copy has left the collection or has since
+ *  been claimed by a deck or another physical cube (an Undo must not take it
+ *  back). `otherPhysicalCubes` excludes the cube the slots belong to. */
+export function releaseClaimed(
+  slots: CubePickSlot[],
+  collection: EnrichedCard[],
+  decks: Deck[],
+  otherPhysicalCubes: SavedCube[]
+): CubePickSlot[] {
+  const live = new Set(collection.map((c) => c.copyId));
+  const claimed = buildAllocationMap(decks, otherPhysicalCubes);
+  return slots.map((s) =>
+    s.allocatedCopyId && (!live.has(s.allocatedCopyId) || claimed.has(s.allocatedCopyId))
+      ? { ...s, allocatedCopyId: null, printingFinishKey: null }
+      : s
+  );
+}
