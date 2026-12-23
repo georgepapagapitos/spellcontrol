@@ -305,6 +305,15 @@ Secret Lair and the rest. The ruling:
 One set released over several days makes one section per day. Those headers,
 and only those, add the day ("The List · Sep 8, 2023").
 
+## Long grouped lists skip off-screen rows, they don't drop them (2026-12-23, E1198)
+
+A binder can hold thousands of rows. Every row is mounted in one commit, so
+find in page, the keyboard, End and scroll restore work, and off-screen rows
+get `content-visibility: auto`. A skipped row's size is a guess, so sample the
+list's own rows for it (again when the layout changes), hand a list shown
+again the heights it had, and keep the last rows rendered so End lands.
+Mounting in batches was tried and lost the place on Back.
+
 ## Binder pages — a page labels itself; a header never repeats it
 
 When binder page-filling (`packSections`) merges several groups onto shared
