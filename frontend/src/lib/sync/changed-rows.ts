@@ -109,6 +109,8 @@ export function changedRow<T>(
       ...(syncedRev > 0 ? { syncedRev } : {}),
       deletedAt: null,
       ...(importId !== undefined ? { importId } : {}),
+      // Unless it sits on an edit still waiting to be sent.
+      ...(derivedFrom && live && (live.rev > 0 || live.derived) ? { derived: true } : {}),
     },
     mut,
   };

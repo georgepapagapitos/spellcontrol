@@ -63,6 +63,11 @@ export interface StoredRow {
    * separate base rev that survives the local edit.
    */
   syncedRev?: number;
+  /**
+   * With rev 0: the app's own rewrite (allocation re-matching, say), not the
+   * person's edit, so a newer server row still replaces it (E1205).
+   */
+  derived?: boolean;
   /** ms epoch; null on live rows. */
   deletedAt: number | null;
   /** Only set on card rows. */

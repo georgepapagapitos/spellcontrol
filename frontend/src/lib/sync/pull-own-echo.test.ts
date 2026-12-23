@@ -249,6 +249,39 @@ describe('across pages, tabs and a sign-in', () => {
     expect(await tab.estore.getAllLive('card')).toEqual([]);
   });
 
+  /** A rewrite of the app's own that the server never gets. */
+  async function rewrite(tab: Tab) {
+    const held = await import('./held-rows');
+    const rows = tab.useCollectionStore.getState().binders as unknown as Row[];
+    const next = rows.map((r) => ({ ...r, note: 'rewritten' }));
+    held.carryDerived('binder', rows as object[], next);
+    const { setApplyingServer } = await import('./applying-server');
+    setApplyingServer(true);
+    tab.useCollectionStore.setState({ binders: next as never });
+    setApplyingServer(false);
+    await tab.sync.persistBindersState(next as never);
+    await tab.settle();
+  }
+
+  it('lets an unsent rewrite of the app’s own give way to a newer row', async () => {
+    const { tab, s } = await synced('binder');
+    server.pushFails = true;
+    await rewrite(tab);
+    put('binder', 'x', { ...seed('binder'), name: 'theirs' });
+    await again(tab);
+    expect(s.row()).toMatchObject({ name: 'theirs' });
+  });
+
+  it('keeps an unsent edit that such a rewrite sits on', async () => {
+    const { tab, s } = await synced('binder');
+    server.pushFails = true;
+    await s.edit({ name: 'mine' });
+    await rewrite(tab);
+    put('binder', 'x', { ...seed('binder'), name: 'theirs' });
+    await again(tab);
+    expect(s.row()).toMatchObject({ name: 'mine', note: 'rewritten' });
+  });
+
   it('lets a refused write be replaced by the server’s row', async () => {
     const { tab, s } = await synced('deck');
     putDeck({ ...deck('x', []), name: 'theirs' });

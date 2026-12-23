@@ -26,10 +26,12 @@ export function incomingVerdict(
   local: StoredRow | undefined
 ): 'apply' | 'skip' | 'wait' {
   if (!local) return 'apply';
-  // Unacknowledged: an edit (rev 0) or a delete of the person's own.
+  // Unacknowledged (rev 0): the person's edit or delete, or a rewrite of the
+  // app's own, which gives way to a newer row.
   if (local.rev === 0) {
     if (incoming.deletedAt != null && local.deletedAt != null) return 'apply';
-    return incoming.rev > (local.syncedRev ?? 0) ? 'wait' : 'skip';
+    if (incoming.rev <= (local.syncedRev ?? 0)) return 'skip';
+    return local.derived ? 'apply' : 'wait';
   }
   return incoming.rev < local.rev ? 'skip' : 'apply';
 }
@@ -104,7 +106,7 @@ export async function stampAcks(
     await estore.rewriteMany(kind, [...acks.keys()], (id, local) => {
       const ack = acks.get(id)!;
       if (!local) return undefined;
-      const acked = { ...local, rev: ack.rev, syncedRev: ack.rev };
+      const acked = { ...local, rev: ack.rev, syncedRev: ack.rev, derived: undefined };
       // A delete: stamp our own tombstone, never a row put back since.
       if (ack.deletedAt != null)
         return local.deletedAt != null && local.rev === 0 ? acked : undefined;
