@@ -366,15 +366,22 @@ export async function rewriteMany(
   if (!gated) return;
   const { tx } = gated;
   const store = tx.objectStore(storeName(kind));
-  // One read for a bulk save: a get per row is what a 10,000 card edit paid
-  // for. Not for a page of a large store, where it would read far more.
+  // A bulk write asks once which rows exist, so a page of new ones costs no
+  // reads, and reads the store in one go when it is rewriting much of it: a get
+  // per row is what a 10,000 card edit paid for.
+  const there = ids.length > 200 ? new Set(await store.getAllKeys()) : undefined;
   const all =
-    ids.length > 200 && ids.length * 4 > (await store.count())
+    there && ids.filter((id) => there.has(id)).length * 4 > there.size
       ? new Map(((await store.getAll()) as StoredRow[]).map((r) => [r.id, r]))
       : undefined;
+  const read = async (id: string): Promise<StoredRow | undefined> => {
+    if (all) return all.get(id);
+    if (there && !there.has(id)) return undefined;
+    return (await store.get(id)) as StoredRow | undefined;
+  };
   await Promise.all(
     ids.map(async (id) => {
-      const row = build(id, all ? all.get(id) : ((await store.get(id)) as StoredRow | undefined));
+      const row = build(id, await read(id));
       if (row) await store.put(row);
     })
   );
