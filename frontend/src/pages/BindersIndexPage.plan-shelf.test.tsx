@@ -12,6 +12,7 @@ import { BrowserRouter, MemoryRouter, useNavigate } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BindersIndexPage } from './BindersIndexPage';
+import { BinderEditor } from '../components/binder/BinderEditor';
 import { useCollectionStore } from '../store/collection';
 import { useAuth } from '../store/auth';
 import type { EnrichedCard } from '../types';
@@ -128,5 +129,24 @@ describe('BindersIndexPage — Plan a shelf entry points (E496)', () => {
       expect(window.location.search).toBe('');
     }
     await waitFor(() => expect(screen.queryByText('Plan a shelf', { selector: 'h2' })).toBeFalsy());
+  });
+
+  // From this page the planner needs no navigation: a second entry for the same
+  // address cost an extra Back.
+  it('opens from the editor here without adding a page to history', async () => {
+    useCollectionStore.setState({ cards: [card('a'), card('b')], binders: [] });
+    window.history.replaceState(null, '', '/collection/binders');
+    render(
+      <BrowserRouter>
+        <BindersIndexPage />
+        <BinderEditor />
+      </BrowserRouter>
+    );
+    act(() => useCollectionStore.getState().setEditingBinder('new'));
+    const entries = window.history.length;
+    fireEvent.click(await screen.findByRole('button', { name: /Organize my whole collection/ }));
+    expect(await screen.findByText('Plan a shelf', { selector: 'h2' })).toBeTruthy();
+    expect(window.history.length).toBe(entries);
+    expect(window.location.search).toBe('');
   });
 });

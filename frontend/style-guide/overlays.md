@@ -473,8 +473,7 @@ foot of a long form is off screen.
 An editor over a synced object writes only the fields changed in the form,
 so a change made elsewhere meanwhile survives the save; an untouched form
 follows its object. If the object is deleted elsewhere, the form stays and
-says so ("This binder was deleted on another device. Saving makes a new
-one."). A field that commits on blur is a hole in all of this, since a
+says so ("This binder has been deleted. Saving makes a new one."). A field that commits on blur is a hole in all of this, since a
 backdrop press doesn't blur: commit on change, or count the typed text as
 unsaved (`hasPendingText`).
 
