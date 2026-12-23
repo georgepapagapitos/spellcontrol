@@ -1284,9 +1284,9 @@ describe('Secret Lair drop sections + packSections', () => {
     ]) {
       const { binders } = materializeBinders(order, [binder], { ...twelve, setMap });
       expect(binders[0].sections.map((s) => s.label)).toEqual([
-        'The List',
+        'The List · Jan 1, 2021',
         'Commander Masters',
-        'The List',
+        'The List · Jan 1, 2026',
       ]);
       expect(binders[0].sections.flatMap((s) => s.cards.map((c) => c.name))).toEqual([
         'Early',
@@ -2066,5 +2066,27 @@ describe('manualOrder with a repeated id', () => {
     );
     expect(binders[0].totalCards).toBe(2);
     expect(binders[0].sections[0].cards.map((c) => c.copyId)).toEqual(['b', 'a']);
+  });
+});
+
+// E1198: a set printed over many days has one section per day, and every one of
+// them read just "The List", so the headers could not be told apart.
+describe('release-date section headers', () => {
+  const card = (name: string, setName: string, releasedAt: string) =>
+    makeCard({ name, setCode: setName.slice(0, 3).toUpperCase(), setName, releasedAt });
+
+  it('dates a header only when its set name repeats', () => {
+    const cards = [
+      card('A', 'The List', '2023-09-08'),
+      card('B', 'The List', '2024-02-09'),
+      card('C', 'Dominaria', '2018-04-27'),
+    ];
+    const binder = makeBinder({ filter: {}, sorts: [{ field: 'setReleaseDate', dir: 'asc' }] });
+    const { binders } = materializeBinders(cards, [binder], { search: '' });
+    expect(binders[0].sections.map((s) => s.label)).toEqual([
+      'Dominaria',
+      'The List · Sep 8, 2023',
+      'The List · Feb 9, 2024',
+    ]);
   });
 });

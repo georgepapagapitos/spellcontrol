@@ -141,11 +141,14 @@ export function BinderStartChooser({
   binders,
   layout,
   onPick,
+  confirmLeave,
 }: {
   cards: EnrichedCard[];
   binders: BinderDef[];
   layout: Pick<BinderLayoutInputs, 'allocatedCopyIds' | 'setMap'>;
   onPick: (start: BinderStart) => void;
+  /** Asked before the chooser closes the editor to go elsewhere. */
+  confirmLeave?: () => Promise<boolean>;
 }) {
   const tagged = useCardsWithTags(cards, true);
   // Trade binder's filter needs `spareCopy` decorated too — always on, same
@@ -163,7 +166,8 @@ export function BinderStartChooser({
   // Cancel uses) and hand off to the binders index via a query param, since
   // the planner is owned by BindersIndexPage, one layer up from the editor
   // modal this chooser lives inside.
-  const planAShelf = () => {
+  const planAShelf = async () => {
+    if (confirmLeave && !(await confirmLeave())) return;
     setEditingBinder(null);
     navigate('/collection/binders?planShelf=1');
   };

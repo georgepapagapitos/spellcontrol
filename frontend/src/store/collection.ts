@@ -1,3 +1,4 @@
+import { createOrderMemory } from '@/lib/util/restore-order';
 import { countCards } from '@/lib/util/format-count';
 import { logger } from '@/lib/util/logger';
 import { carryDerived } from '@/lib/sync/held-rows';
@@ -456,23 +457,33 @@ function remapBinderRefs(prevCards: EnrichedCard[], newCards: EnrichedCard[]): v
   useCollectionStore.setState({ binders: result.binders });
 }
 
+// What Undo reads to put deleted binders and lists back where they were.
+const binderOrder = createOrderMemory();
+const listOrder = createOrderMemory();
+
+const binderIdsInOrder = (binders: BinderDef[]) =>
+  [...binders].sort((a, b) => a.position - b.position).map((b) => b.id);
+const listIdsInOrder = (lists: ListDef[]) =>
+  [...lists].sort((a, b) => a.order - b.order).map((l) => l.id);
+
 /**
- * Undo for deleteBinder/deleteBinders/deleteAllBinders: reinsert each removed
- * binder — pins, exclusions, manual order and every other field intact, since
- * the whole `BinderDef` was captured before the delete — at its captured
- * `position` among the CURRENT binders (which may have changed since the
- * toast fired: a new binder created, others reordered), then renumber
- * 0..n-1. Same "insert at position, renumber" shape `deleteBinder` itself
- * already uses going forward.
+ * Undo for deleteBinder/deleteBinders/deleteAllBinders: put each removed binder
+ * back (pins, exclusions, manual order and every other field intact, since the
+ * whole `BinderDef` was captured) among the CURRENT binders, then renumber.
  */
 function restoreBinders(removed: BinderDef[]): void {
-  const sorted = [...useCollectionStore.getState().binders].sort((a, b) => a.position - b.position);
-  for (const b of [...removed].sort((a, c) => a.position - c.position)) {
-    sorted.splice(Math.min(b.position, sorted.length), 0, b);
-  }
+  const current = useCollectionStore.getState().binders;
+  const byId = new Map([...removed, ...current].map((b) => [b.id, b]));
+  const order = binderOrder.restore(
+    binderIdsInOrder(current),
+    removed.map((b) => b.id)
+  );
   const now = Date.now();
   useCollectionStore.setState({
-    binders: sorted.map((b, i) => (b.position === i ? b : { ...b, position: i, updatedAt: now })),
+    binders: order.map((id, i) => {
+      const b = byId.get(id)!;
+      return b.position === i ? b : { ...b, position: i, updatedAt: now };
+    }),
   });
   // A public binder comes back private (the delete unpublished it); say so.
   void noticeRestoredPrivate('binder', removed);
@@ -549,18 +560,15 @@ async function persistListsOnly(lists: ReadonlyArray<{ id: string }>): Promise<v
   }
 }
 
-/**
- * Undo for deleteList/deleteLists/deleteAllLists: same "insert at captured
- * `order` among the current lists, renumber 0..n-1" shape as `restoreBinders`.
- * Each `ListDef` was captured whole before the delete, so its entries are
- * restored with it.
- */
+/** `restoreBinders` for lists; each `ListDef` comes back with its entries. */
 function restoreLists(removed: ListDef[]): void {
-  const sorted = [...useCollectionStore.getState().lists].sort((a, b) => a.order - b.order);
-  for (const l of [...removed].sort((a, c) => a.order - c.order)) {
-    sorted.splice(Math.min(l.order, sorted.length), 0, l);
-  }
-  useCollectionStore.setState({ lists: sorted.map((l, i) => ({ ...l, order: i })) });
+  const current = useCollectionStore.getState().lists;
+  const byId = new Map([...removed, ...current].map((l) => [l.id, l]));
+  const order = listOrder.restore(
+    listIdsInOrder(current),
+    removed.map((l) => l.id)
+  );
+  useCollectionStore.setState({ lists: order.map((id, i) => ({ ...byId.get(id)!, order: i })) });
   void persistListsOnly(useCollectionStore.getState().lists);
   // A public list comes back private (the delete unpublished it); say so.
   void noticeRestoredPrivate('list', removed);
@@ -1641,6 +1649,7 @@ export const useCollectionStore = create<CollectionState>()(
       deleteList: (id) => {
         const removed = get().lists.find((l) => l.id === id);
         if (!removed) return;
+        listOrder.remember(listIdsInOrder(get().lists));
         set({
           lists: get()
             .lists.filter((l) => l.id !== id)
@@ -1658,6 +1667,7 @@ export const useCollectionStore = create<CollectionState>()(
         const idSet = new Set(ids);
         const removed = get().lists.filter((l) => idSet.has(l.id));
         if (removed.length === 0) return;
+        listOrder.remember(listIdsInOrder(get().lists));
         set({
           lists: get()
             .lists.filter((l) => !idSet.has(l.id))
@@ -1674,6 +1684,7 @@ export const useCollectionStore = create<CollectionState>()(
       deleteAllLists: () => {
         const removed = get().lists;
         if (removed.length === 0) return;
+        listOrder.remember(listIdsInOrder(get().lists));
         set({ lists: [] });
         void persistListsOnly([]);
         toast.show({
@@ -1899,6 +1910,7 @@ export const useCollectionStore = create<CollectionState>()(
       deleteBinder: (id) => {
         const removed = get().binders.find((b) => b.id === id);
         if (!removed) return;
+        binderOrder.remember(binderIdsInOrder(get().binders));
         set((s) => {
           const now = Date.now();
           const remaining = s.binders
@@ -1924,6 +1936,7 @@ export const useCollectionStore = create<CollectionState>()(
         const idSet = new Set(ids);
         const removed = get().binders.filter((b) => idSet.has(b.id));
         if (removed.length === 0) return;
+        binderOrder.remember(binderIdsInOrder(get().binders));
         set((s) => {
           const now = Date.now();
           const remaining = s.binders
@@ -1946,6 +1959,7 @@ export const useCollectionStore = create<CollectionState>()(
       deleteAllBinders: () => {
         const removed = get().binders;
         if (removed.length === 0) return;
+        binderOrder.remember(binderIdsInOrder(get().binders));
         set({ binders: [], activeTab: 'uncategorized' });
         toast.show({
           message: `Deleted ${removed.length} binder${removed.length === 1 ? '' : 's'}`,

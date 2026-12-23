@@ -300,6 +300,11 @@ Secret Lair and the rest. The ruling:
   (`/api/cards/lookup`) skips renamed printings whenever a plain one exists.
   Collection, binder and search surfaces still lead with the printed name.
 
+## Section headers that would read the same carry their date (2026-12-22, E1198)
+
+One set released over several days makes one section per day. Those headers,
+and only those, add the day ("The List · Sep 8, 2023").
+
 ## Binder pages — a page labels itself; a header never repeats it
 
 When binder page-filling (`packSections`) merges several groups onto shared

@@ -4,6 +4,8 @@
 
 .binder-editor-preview-strip {
   display: flex;
+  /* The editor body is a flex column that would otherwise squash the row. */
+  flex: none;
   align-items: center;
   gap: var(--space-3);
   width: 100%;

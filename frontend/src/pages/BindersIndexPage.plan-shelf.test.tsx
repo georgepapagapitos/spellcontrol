@@ -7,9 +7,9 @@
  * navigates here, since the planner lives one level up from that editor).
  */
 import 'fake-indexeddb/auto';
-import { render, screen, fireEvent } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { BrowserRouter, MemoryRouter, useNavigate } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BindersIndexPage } from './BindersIndexPage';
 import { useCollectionStore } from '../store/collection';
@@ -72,5 +72,61 @@ describe('BindersIndexPage — Plan a shelf entry points (E496)', () => {
     useCollectionStore.setState({ cards: [card('a'), card('b')], binders: [] });
     renderPage(['/collection/binders?planShelf=1']);
     expect(await screen.findByText('Plan a shelf', { selector: 'h2' })).toBeTruthy();
+  });
+
+  // The editor opened from this page hands off to the page already mounted.
+  it('opens from a handoff that arrives while the page is already showing', async () => {
+    useCollectionStore.setState({ cards: [card('a'), card('b')], binders: [] });
+    let go: (to: string) => void = () => {};
+    function Navigator() {
+      go = useNavigate();
+      return null;
+    }
+    render(
+      <MemoryRouter initialEntries={['/collection/binders']}>
+        <BindersIndexPage />
+        <Navigator />
+      </MemoryRouter>
+    );
+    act(() => go('/collection/binders?planShelf=1'));
+    expect(await screen.findByText('Plan a shelf', { selector: 'h2' })).toBeTruthy();
+  });
+
+  // The planner adds its history entry as it opens. Opened while the param was
+  // still in the address, Back landed on the param and opened it again, forever.
+  it('closes on Back and stays closed', async () => {
+    // Reduced motion: a modal close has no exit animation to wait on.
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) =>
+        ({
+          matches: query.includes('reduced-motion'),
+          media: query,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        }) as unknown as MediaQueryList
+    );
+    useCollectionStore.setState({ cards: [card('a'), card('b')], binders: [] });
+    window.history.replaceState(null, '', '/collection/binders');
+    let go: (to: string) => void = () => {};
+    function Navigator() {
+      go = useNavigate();
+      return null;
+    }
+    render(
+      <BrowserRouter>
+        <BindersIndexPage />
+        <Navigator />
+      </BrowserRouter>
+    );
+    act(() => go('/collection/binders?planShelf=1'));
+    await screen.findByText('Plan a shelf', { selector: 'h2' });
+    for (let press = 0; press < 3; press++) {
+      await act(async () => {
+        window.history.back();
+        await new Promise((r) => setTimeout(r, 50));
+      });
+      expect(window.location.search).toBe('');
+    }
+    await waitFor(() => expect(screen.queryByText('Plan a shelf', { selector: 'h2' })).toBeFalsy());
   });
 });

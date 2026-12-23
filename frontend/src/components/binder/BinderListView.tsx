@@ -122,6 +122,19 @@ export function BinderListView({
   // page grid gives (use-binder-card-preview.tsx).
   const cardPreview = useBinderCardPreview(binder);
 
+  const allocationsByPrinting = useMemo(() => {
+    const map = new Map<string, AllocationInfo[]>();
+    for (const c of allCards) {
+      const a = allocations.get(c.copyId);
+      if (!a) continue;
+      const key = `${c.scryfallId}|${c.foil}`;
+      const list = map.get(key);
+      if (list) list.push(a);
+      else map.set(key, [a]);
+    }
+    return map;
+  }, [allCards, allocations]);
+
   /**
    * Deck allocations for a row. Ungrouped rows stand for exactly one
    * physical copy, so we look up that single copyId. Grouped rows stand in
@@ -132,13 +145,7 @@ export function BinderListView({
       const a = allocations.get(card.copyId);
       return a ? [a] : [];
     }
-    const out: AllocationInfo[] = [];
-    for (const c of allCards) {
-      if (c.scryfallId !== card.scryfallId || c.foil !== card.foil) continue;
-      const a = allocations.get(c.copyId);
-      if (a) out.push(a);
-    }
-    return out;
+    return allocationsByPrinting.get(`${card.scryfallId}|${card.foil}`) ?? [];
   };
 
   // Flat page list for "Browse pages" — opens the BinderPagePreview at
@@ -214,8 +221,10 @@ export function BinderListView({
         });
       });
       sectionRows.push({ sectionKey: section.key, rows });
+      // `indexOf` per row was quadratic in a binder of one big section.
+      const indexByCard = new Map(section.cards.map((c, i) => [c, i]));
       rows.forEach((r) => {
-        const i = section.cards.indexOf(r.card);
+        const i = indexByCard.get(r.card)!;
         cards.push(r.card);
         sectionLabels.push(section.cardLabels?.[i] ?? section.label);
         pageNumbers.push(r.pageNum);

@@ -368,6 +368,31 @@ interface SectionGroup {
 }
 
 /**
+ * Release-date sections are one per set per day, so a set released over many
+ * days ("The List") repeats its name down the binder. Those headers, and only
+ * those, carry their date. Relabels `groups` and returns the new labels by key.
+ */
+function dateRepeatedLabels(groups: SectionGroup[]): Map<string, string> {
+  const seen = new Map<string, number>();
+  for (const { meta } of groups) seen.set(meta.label, (seen.get(meta.label) ?? 0) + 1);
+  const dated = new Map<string, string>();
+  for (const group of groups) {
+    const day = group.meta.key.slice(group.meta.key.lastIndexOf('@') + 1);
+    // An undated section keeps the bare name: it is the only one without a date.
+    if (seen.get(group.meta.label)! < 2 || day === 'unknown') continue;
+    const when = new Date(day).toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      timeZone: 'UTC',
+    });
+    group.meta = { ...group.meta, label: `${group.meta.label} · ${when}` };
+    dated.set(group.meta.key, group.meta.label);
+  }
+  return dated;
+}
+
+/**
  * Flow consecutive groups onto shared pages (`BinderDef.packSections`).
  *
  * A group joins the section being built only while it fits *entirely* in the
@@ -448,6 +473,13 @@ function buildSections(
     sparePockets: packSections ? 0 : sparePockets,
   };
 
+  // Headers `dateRepeatedLabels` rewrote, by section key.
+  let dated = new Map<string, string>();
+  const labelOf = (card: EnrichedCard): string => {
+    const meta = getSectionMeta(card, primary.field, ctx);
+    return dated.get(meta.key) ?? meta.label;
+  };
+
   const buildSection = (
     meta: SectionMeta,
     sectionCards: EnrichedCard[],
@@ -460,13 +492,7 @@ function buildSections(
     // pre-merge group sizes) because the leaf re-sorts the merged cards by
     // the full chain, which can reorder across groups.
     if (labels && labels.length > 1 && primary) {
-      stampPageLabels(
-        pages,
-        sectionCards,
-        startPage,
-        slotSize,
-        (c) => getSectionMeta(c, primary.field, ctx).label
-      );
+      stampPageLabels(pages, sectionCards, startPage, slotSize, labelOf);
     }
     const matchingCards = sectionCards.filter(isMatch);
     if (matchingCards.length === 0) return null;
@@ -481,7 +507,7 @@ function buildSections(
             // own group, not the whole joined run.
             ...(primary
               ? {
-                  cardLabels: matchingCards.map((c) => getSectionMeta(c, primary.field, ctx).label),
+                  cardLabels: matchingCards.map(labelOf),
                 }
               : {}),
           }
@@ -557,6 +583,8 @@ function buildSections(
     const lb = b.meta.label.toLowerCase();
     return (la < lb ? -1 : la > lb ? 1 : 0) * labelMult;
   });
+
+  if (primary.field === 'setReleaseDate') dated = dateRepeatedLabels(ordered);
 
   const subSorts = sorts.slice(1);
   const recursing = pageBreakDepth > 1 && subSorts.length > 0;

@@ -40,7 +40,7 @@ describe('BinderPage print list (CB-01)', () => {
   // The defect: the <li> key was name|set|number with no finish, so a foil and
   // a nonfoil of one printing collided. The row key now comes from groupPrintRows.
   const here = dirname(fileURLToPath(import.meta.url));
-  const page = readFileSync(join(here, '../../pages/BinderPage.tsx'), 'utf8');
+  const page = readFileSync(join(here, '../../components/binder/BinderPrintList.tsx'), 'utf8');
 
   it('keys each print row by the finish-aware row key', () => {
     expect(page).toContain('<li key={row.key}>');
