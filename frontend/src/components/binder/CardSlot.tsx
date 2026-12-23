@@ -160,6 +160,7 @@ export function CardSlot({ card, showImage }: Props) {
     if (card) preview?.openCard(card);
   };
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.target !== e.currentTarget) return;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       handleClick();
