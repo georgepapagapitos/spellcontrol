@@ -32,6 +32,7 @@ describe('filterPool', () => {
     ]);
     expect(hidden).toEqual({
       basics: 0,
+      sameCard: 0,
       committed: 1,
       singles: 0,
       rarity: 0,
@@ -157,5 +158,25 @@ describe('filterPool — play format', () => {
     const { hidden } = filterPool(cards, new Set(['Lightning Bolt']), DEFAULT_POOL_FILTERS, tagsOf);
     expect(hidden.committed).toBe(4);
     expect(hidden.commanderOnly).toBe(0);
+  });
+});
+
+// E1199: the build page counted 3,825 cards to draw from, then drew from 3,809.
+describe('filterPool counts cards, not names', () => {
+  it('counts a second name for one card, and a basic with an unfamiliar name, once', () => {
+    const row = (name: string, oracleId: string, typeLine = 'Artifact') =>
+      ({ name, oracleId, typeLine, rarity: 'common' }) as Parameters<typeof filterPool>[0][number];
+    const { names, hidden } = filterPool(
+      [
+        row('Sol Ring', 'ring'),
+        row('Sol Ring (other name)', 'ring'),
+        row('Frozen Grove', 'snow', 'Basic Snow Land — Forest'),
+      ],
+      new Set(),
+      { ...DEFAULT_POOL_FILTERS, source: 'all' }
+    );
+    expect(names).toEqual(['Sol Ring']);
+    expect(hidden.sameCard).toBe(1);
+    expect(hidden.basics).toBe(1);
   });
 });

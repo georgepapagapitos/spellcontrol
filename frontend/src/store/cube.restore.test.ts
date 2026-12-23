@@ -61,3 +61,29 @@ describe('restoreCube', () => {
     expect(bound()).toBeNull();
   });
 });
+
+// E1199: undoing a removal bound the old copy without looking, so one physical
+// card could be reserved twice.
+describe('undoing a removal', () => {
+  const was = { index: 0, reason: 'x', slot: slot('c1') };
+  const undo = (decks: Deck[] = []) =>
+    useCubeStore.getState().addPick('a', card, collection, decks, was);
+  const reserved = () => useCubeStore.getState().saved[0].picks[0].allocatedCopyId;
+  beforeEach(() => useCubeStore.setState({ saved: [cube('a', null)] }));
+
+  it('gives the copy back when it is still free', () => {
+    undo();
+    expect(reserved()).toBe('c1');
+  });
+
+  it('leaves it with the deck that took it', () => {
+    undo([deck]);
+    expect(reserved()).toBeNull();
+  });
+
+  it('leaves it with the cube that took it', () => {
+    useCubeStore.setState({ saved: [cube('a', null), cube('b', 'c1')] });
+    undo();
+    expect(reserved()).toBeNull();
+  });
+});

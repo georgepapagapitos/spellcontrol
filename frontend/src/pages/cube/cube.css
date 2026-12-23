@@ -856,8 +856,8 @@
   gap: var(--space-2);
 }
 .cube-draft-sim-pair-row {
-  display: grid;
-  grid-template-columns: 3rem minmax(2.4rem, auto) 1fr 2.6rem;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 }
@@ -866,8 +866,8 @@
   gap: var(--space-1);
 }
 .cube-draft-sim-pip {
-  width: 20px;
-  height: 20px;
+  width: 1.8em;
+  height: 1.8em;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
@@ -876,15 +876,23 @@
   font-weight: 700;
   font-family: var(--font-label);
   flex: none;
+  color: #000;
+}
+.cube-draft-sim-pip--on-dark {
+  color: #fff;
 }
 .cube-draft-sim-pair-label {
+  min-width: 2.4rem;
   font-size: var(--text-xs);
   color: var(--text-muted);
 }
 .cube-draft-sim-pair-meter {
+  flex: 1 1 3rem;
   min-width: 0;
 }
 .cube-draft-sim-pair-pct {
+  min-width: 2.6rem;
+  margin-left: auto;
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   color: var(--text-secondary);
@@ -1866,18 +1874,35 @@
   min-width: 0;
   padding: var(--space-1) var(--space-2);
   cursor: pointer;
+  flex-wrap: wrap;
 }
-/* `.cube-row-body`/`.cube-row-name` carry no flex sizing of their own (their
-   other host, `.cube-row-interactive`, is a CSS grid, where flex properties
-   are inert) — scoped here so the name is what stretches and truncates,
-   never the price. */
+/* At large text the price and the button label have to be able to move down:
+   without this the name shrank to one letter and the button left the screen. */
+.cube-shop-actions {
+  flex-wrap: wrap;
+}
+.cube-shop-actions button {
+  max-width: 100%;
+  white-space: normal;
+}
+/* The text drops under the tick box and art when 8em no longer fits beside
+   them (large text on a phone), and nothing in it is cut off there. */
 .cube-row-select .cube-row-body {
-  flex: 1;
+  flex: 1 1 8em;
   min-width: 0;
+}
+.cube-row-select .cube-row-title {
+  flex-wrap: wrap;
 }
 .cube-row-select .cube-row-name {
-  flex: 1;
+  flex: 1 1 8em;
   min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.cube-row-select .cube-row-reason {
+  display: block;
+  overflow: visible;
 }
 @media (hover: hover) and (pointer: fine) {
   .cube-row-select:hover {

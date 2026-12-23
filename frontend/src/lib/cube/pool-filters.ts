@@ -49,6 +49,8 @@ export interface PoolHidden {
    * gap between "4,193 cards to draw from" and "drawn from 4,186".
    */
   basics: number;
+  /** A second name for a card already counted: the cube holds one of it. */
+  sameCard: number;
   /** Every copy is committed to a deck or another physical cube. */
   committed: number;
   /** `spares`: no copy beyond the one the collection keeps (the shared spare rule). */
@@ -99,6 +101,7 @@ export function filterPool(
   }
   const hidden: PoolHidden = {
     basics: 0,
+    sameCard: 0,
     committed: 0,
     singles: 0,
     rarity: 0,
@@ -108,8 +111,11 @@ export function filterPool(
     politics: 0,
   };
   const names: string[] = [];
+  const admitted = new Set<string>();
   for (const [name, rows] of byName) {
-    if (isBasicLandName(name)) {
+    // By type line too: "Snow-Covered Forest" and the like are basics the
+    // generator never draws.
+    if (isBasicLandName(name) || /\bbasic\b.*\bland\b/i.test(rows[0].typeLine ?? '')) {
       hidden.basics++;
       continue;
     }
@@ -141,6 +147,12 @@ export function filterPool(
         continue;
       }
     }
+    const oracleId = rows[0].oracleId;
+    if (oracleId && admitted.has(oracleId)) {
+      hidden.sameCard++;
+      continue;
+    }
+    if (oracleId) admitted.add(oracleId);
     names.push(name);
   }
   return { names, hidden };

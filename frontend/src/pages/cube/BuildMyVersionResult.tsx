@@ -1,3 +1,4 @@
+import { countCards } from '@/lib/util/format-count';
 import { useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
@@ -170,7 +171,8 @@ export function BuildMyVersionResult({
           </p>
           {result.requestedSize !== result.cube.size && (
             <p className="cube-result-sub">
-              The original has {result.requestedSize} cards. Your version is a {result.cube.size}
+              The original has {countCards(result.requestedSize)}. Your version is a{' '}
+              {result.cube.size}
               -card cube.
             </p>
           )}

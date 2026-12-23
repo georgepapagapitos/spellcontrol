@@ -95,7 +95,8 @@ export async function importPastedCube(text: string): Promise<PastedCube> {
     throw new CubeImportError(
       zeroed.length > 0
         ? 'Every card line in that paste has a quantity of 0.'
-        : 'Paste a card list to import.'
+        : 'No card lines in that paste. Comments and settings are skipped.',
+      false
     );
   const res = await importDeckText(cleaned);
   // The server files rows by section; a cube takes all of them.
@@ -107,6 +108,7 @@ export async function importPastedCube(text: string): Promise<PastedCube> {
     ...(res.considering ?? []),
   ];
   const cube = cubeFromResolvedCards(all);
-  if (cube.cards.length === 0) throw new CubeImportError("Couldn't match any cards in that list.");
+  if (cube.cards.length === 0)
+    throw new CubeImportError("Couldn't match any cards in that list.", false);
   return { cube, unresolved: res.unresolvedNames, extras: extraCopies(all), zeroed };
 }

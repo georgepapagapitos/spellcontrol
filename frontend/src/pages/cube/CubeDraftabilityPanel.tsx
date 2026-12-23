@@ -252,19 +252,14 @@ function PairRow({
   );
 }
 
-/** White's pip is pale, so it needs dark text; the other four are dark/mid
- *  tones and read fine in the light `--on-accent` used by default. */
-const PIP_DARK_TEXT: ReadonlySet<string> = new Set(['W']);
-
 function ColorPairPip({ color }: { color: string }): JSX.Element {
   const bucket = color as ColorBucket;
   return (
     <span
-      className="cube-draft-sim-pip"
-      style={{
-        background: BUCKET_COLOR[bucket] ?? 'var(--mtg-colorless)',
-        color: PIP_DARK_TEXT.has(color) ? 'var(--text-primary)' : 'var(--on-accent)',
-      }}
+      // The mana colors never change with the theme, so neither does the ink:
+      // white on the dark black pip, black on the other four.
+      className={`cube-draft-sim-pip${color === 'B' ? ' cube-draft-sim-pip--on-dark' : ''}`}
+      style={{ background: BUCKET_COLOR[bucket] ?? 'var(--mtg-colorless)' }}
     >
       {color}
     </span>
