@@ -127,7 +127,7 @@ describe('useOnlineHorde', () => {
     act(() => result.current?.actions.damage(6, null));
     expect(dispatch).toHaveBeenCalledWith({
       type: 'horde-step',
-      step: { k: 'damage', n: 6 },
+      step: { k: 'damage', n: 6, id: expect.any(String) },
       at: 0,
       actorSeat: 0,
     });
@@ -364,6 +364,90 @@ describe('useOnlineHorde', () => {
       await answer(false);
       expect(hook.result.current!.damageGone).toBe(false);
       expect(hook.result.current!.damageResult?.amount).toBe(3);
+    });
+
+    /** A table with several taps out at once. The server stamps its own `ts`
+     *  on what lands, so its log never matches the optimistic one by time. */
+    async function tapping() {
+      signIn('me-id');
+      usePlayStore.setState({ online: hordeGame(def.rev) });
+      const base = online();
+      const taps: { a: GameAction; answer(ok: boolean): void }[] = [];
+      const dispatch = (a: GameAction) => {
+        apply(a);
+        return new Promise<boolean>((answer) => taps.push({ a, answer }));
+      };
+      const hook = renderHook(() => useOnlineHorde(fakeOnlineTable(0, dispatch), null));
+      await waitFor(() => expect(hook.result.current?.replay).toBeTruthy());
+      const tap = (n: number) => act(() => hook.result.current!.actions.damage(n, null));
+      /** The log as the server has it after taking these taps, in this order. */
+      const serverTook = (...which: number[]) =>
+        act(() => {
+          let game = base;
+          which.forEach((i, at) => {
+            game = applyAction(game, { ...taps[i].a, at, ts: 1000 + i } as GameAction);
+          });
+          usePlayStore.setState({ online: game });
+        });
+      const answer = (i: number, ok: boolean) => act(async () => taps[i].answer(ok));
+      return { hook, tap, serverTook, answer };
+    }
+
+    // Refused or lost: the dispatch answers false either way.
+    it('shows no earlier result for a second damage of the same amount that failed', async () => {
+      const { hook, tap, serverTook, answer } = await tapping();
+      tap(1);
+      act(() => hook.result.current!.actions.clearDamageResult());
+      tap(1);
+      serverTook(0);
+      await answer(0, true);
+      expect(hook.result.current!.damageSending).toBe(1);
+      expect(hook.result.current!.damageResult).toBeNull();
+      await answer(1, false);
+      expect(hook.result.current!.damageResult).toBeNull();
+      expect(hook.result.current!.damageGone).toBe(true);
+    });
+
+    it('shows the result of the second damage when the first of the same amount failed', async () => {
+      const { hook, tap, serverTook, answer } = await tapping();
+      tap(1);
+      tap(1);
+      await answer(0, false);
+      serverTook(1);
+      await answer(1, true);
+      expect(hook.result.current!.damageResult?.amount).toBe(1);
+      expect(hook.result.current!.damageGone).toBe(false);
+    });
+
+    it('knows the last of three equal damages from the other two, also after an Undo', async () => {
+      const { hook, tap, serverTook, answer } = await tapping();
+      tap(2);
+      tap(2);
+      tap(2);
+      serverTook(0, 1);
+      await answer(2, false);
+      expect(hook.result.current!.damageResult).toBeNull();
+      expect(hook.result.current!.damageGone).toBe(true);
+      // It had landed after all, and the first was undone meanwhile.
+      serverTook(1, 2);
+      expect(hook.result.current!.damageResult?.amount).toBe(2);
+    });
+
+    // A server from before damage had ids strips it: nothing tells mine apart
+    // from another of the same amount, so the sheet closes with no result.
+    it('closes without a result, never back to the form, when the log carries no ids', async () => {
+      const { hook, tap, answer } = await tapping();
+      tap(3);
+      act(() => {
+        const game = online();
+        const steps = game.horde!.steps.map((e) =>
+          e.k === 'damage' ? { k: e.k, n: e.n, seat: e.seat, ts: 5 } : e
+        );
+        usePlayStore.setState({ online: { ...game, horde: { ...game.horde!, steps } } });
+      });
+      await answer(0, true);
+      expect(hook.result.current!.damageResult).toBeNull();
+      expect(hook.result.current!.damageGone).toBe(true);
     });
 
     it('closes my result when another seat’s Undo takes the damage back', async () => {

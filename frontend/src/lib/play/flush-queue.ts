@@ -94,6 +94,9 @@ export const LEFT_BEHIND = 'Taps at your last table may not have gone through. C
 /** How long a lost tap's message stays up, however fast the next taps come. */
 export const NOTICE_HOLD_MS = 10_000;
 
+/** A lost tap's message puts itself away after this, long enough to read twice. */
+export const NOTICE_EXPIRE_MS = 45_000;
+
 /**
  * The message about lost taps. It outlasts the taps that follow: it goes when
  * a later log shows the tap landed after all, or on the first reply once it

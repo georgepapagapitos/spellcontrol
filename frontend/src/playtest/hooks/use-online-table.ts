@@ -5,7 +5,7 @@ import { publishBoard } from '@/lib/play/games-board';
 import { toPublicBoard, toPublicTicker, type PublicBoard } from '@/lib/playtest/projection';
 import type { PlaytestState } from '@/lib/playtest';
 import { capture } from '@/lib/play/undo-stack';
-import { NOTICE_EXPIRE_MS } from '@/components/play/LostTapNotice';
+import { NOTICE_EXPIRE_MS } from '@/lib/play/flush-queue';
 import { toast } from '@/store/toasts';
 import type {
   GameAction,

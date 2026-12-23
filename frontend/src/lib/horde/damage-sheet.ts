@@ -8,9 +8,9 @@ import type { HordeDamageResult } from './turn';
 
 export interface SentDamage {
   amount: number;
-  seat: number;
-  /** My damage entries there already were, so the new one is known by `ts`. */
-  before: ReadonlySet<number>;
+  /** Names the log entry. Its `ts` can't: the server stamps its own, so an
+   *  earlier damage of the same amount would read as this one. */
+  id: string;
   /** The reply is in, whichever way it went. */
   answered: boolean;
   /** Its sheet was put away for not finding it. */
@@ -34,18 +34,14 @@ export function damageSheetState(
   held: readonly HordeLogEntry[],
   damages: readonly { stepIndex: number; result: HordeDamageResult }[]
 ): DamageSheetState {
-  const isNew = (e: HordeLogEntry | undefined) =>
-    !!sent?.answered &&
-    e?.k === 'damage' &&
-    e.seat === sent.seat &&
-    e.n === sent.amount &&
-    !sent.before.has(e.ts);
-  const waiting = held.some(isNew);
+  const isMine = (e: HordeLogEntry | undefined) =>
+    !!sent?.answered && e?.k === 'damage' && e.id === sent.id;
+  const waiting = held.some(isMine);
   const landed = waiting
     ? undefined
-    : [...damages].reverse().find((d) => isNew(steps[d.stepIndex]));
+    : [...damages].reverse().find((d) => isMine(steps[d.stepIndex]));
   const result = landed?.result ?? null;
-  const gone = !!sent?.answered && !sent.closed && !steps.some(isNew) && !waiting;
+  const gone = !!sent?.answered && !sent.closed && !steps.some(isMine) && !waiting;
   const sending = sent && !sent.closed && !gone && !waiting && !result ? sent.amount : null;
   return { result, sending, waiting, gone };
 }

@@ -60,8 +60,10 @@ export type HordeStep =
   | { k: 'confirm'; pass?: true }
   /** The attack resolved; lowers shared life. */
   | { k: 'take'; dealt: number }
-  /** Survivors hit the horde; the replay mills and deals bosses. */
-  | { k: 'damage'; n: number }
+  /** Survivors hit the horde; the replay mills and deals bosses. `id` is the
+   *  dealing device's, so it can tell its own damage from another of the same
+   *  amount. Optional: older clients send none and older servers strip it. */
+  | { k: 'damage'; n: number; id?: string }
   | { k: 'move'; cardId: string; to: 'graveyard' | 'exile' | 'library' };
 
 /**

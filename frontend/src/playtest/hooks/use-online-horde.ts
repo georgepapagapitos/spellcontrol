@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePlayStore } from '@/store/play';
 import { toast } from '@/store/toasts';
+import { genId } from '@/lib/util/id';
 import {
   bossTickPhrase,
   damageSheetState,
@@ -216,16 +217,12 @@ export function useOnlineHorde(
       damage: (amount) => {
         const fresh = usePlayStore.getState().online?.horde;
         if (!fresh || mySeat == null || !dispatch) return;
-        const before = new Set(
-          [...fresh.steps, ...(fresh.held ?? [])]
-            .filter((e) => e.k === 'damage' && e.seat === mySeat)
-            .map((e) => e.ts)
-        );
-        const mine = { amount, seat: mySeat, before, answered: false, closed: false };
+        const id = genId('dmg');
+        const mine = { amount, id, answered: false, closed: false };
         setSent(mine);
         const reply = dispatch({
           type: 'horde-step',
-          step: { k: 'damage', n: amount },
+          step: { k: 'damage', n: amount, id },
           at: fresh.steps.length,
           actorSeat: mySeat,
         });
