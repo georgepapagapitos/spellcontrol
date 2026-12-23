@@ -1,7 +1,9 @@
-import { useMemo } from 'react';
+import { memo, useDeferredValue, useMemo } from 'react';
 import type { BinderSection } from '@/types';
 import { groupPrintRows, printFinishLabel } from '@/lib/binder/print-groups';
 import { CardName } from '@/components/shared/CardName';
+
+const NONE: BinderSection[] = [];
 
 /**
  * Print-only checklist (name/qty/set-cn), grouped like the binder's own
@@ -9,7 +11,16 @@ import { CardName } from '@/components/shared/CardName';
  * (styles/print.css's `.print-list`); BinderExportDialog's "Print checklist"
  * action closes itself and calls window.print().
  */
-export function BinderPrintList({ name, sections }: { name: string; sections: BinderSection[] }) {
+// A second copy of every card in the binder. Deferred, so it renders after the
+// screen has what was asked for, and memoized, so a view switch leaves it be.
+export const BinderPrintList = memo(function BinderPrintList({
+  name,
+  sections: latest,
+}: {
+  name: string;
+  sections: BinderSection[];
+}) {
+  const sections = useDeferredValue(latest, NONE);
   const groups = useMemo(
     () => sections.map((s) => ({ key: s.key, label: s.label, rows: groupPrintRows(s.cards) })),
     [sections]
@@ -40,4 +51,4 @@ export function BinderPrintList({ name, sections }: { name: string; sections: Bi
         ))}
     </div>
   );
-}
+});
