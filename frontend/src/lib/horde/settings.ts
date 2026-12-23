@@ -20,6 +20,7 @@ import type {
   HordeLevel,
   HordeSettings,
 } from '@spellcontrol/game-core';
+import { HORDE_CATALOG } from './catalog';
 export type RevealMode = HordeRevealMode;
 export type SafeZone = HordeSafeZone;
 
@@ -78,4 +79,27 @@ export function resolveHordeSettings(
 ): HordeSettings {
   const n = Math.max(1, Math.min(4, Math.round(survivors)));
   return { ...presetFor(level, n), ...overrides };
+}
+
+/**
+ * The settings a NEW game of this horde starts with: the difficulty preset,
+ * then the horde's own rules, then Customize. The result is stored with the
+ * game and replay reads only that, so changing a horde's rules never changes
+ * a game already under way.
+ */
+export function hordeSettingsFor(
+  hordeId: string,
+  level: HordeLevel,
+  survivors: number,
+  overrides?: Partial<HordeSettings>
+): HordeSettings {
+  const entry = HORDE_CATALOG.find((h) => h.id === hordeId);
+  const base = resolveHordeSettings(level, survivors);
+  const settings = { ...base, ...entry?.settings, ...overrides };
+  if (entry?.wholeDeck && overrides?.librarySize === undefined) {
+    settings.librarySize = Math.max(base.librarySize, entry.librarySize);
+  }
+  // A Customize choice made for another horde can't give this one bosses.
+  if (entry?.settings?.bossTicks?.length === 0) settings.bossTicks = [];
+  return settings;
 }

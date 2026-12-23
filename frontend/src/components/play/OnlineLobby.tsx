@@ -42,7 +42,7 @@ import {
   HORDE_CATALOG,
   loadHordeDeck,
   tableDeckRev,
-  resolveHordeSettings,
+  hordeSettingsFor,
   type HordeLevel,
   type HordeSettings,
 } from '@/lib/horde';
@@ -231,7 +231,7 @@ export function OnlineLobby({
   useEffect(() => {
     if (!isHost || !isHordeFormat) return;
     if (hordeDeck.status !== 'loaded' || hordeDeck.id !== hordeId || hordeDeckRev == null) return;
-    const settings = resolveHordeSettings(hordeLevel, seatedCount, hordeOverrides);
+    const settings = hordeSettingsFor(hordeId, hordeLevel, seatedCount, hordeOverrides);
     const rev = hordeDeckRev;
     const timer = window.setTimeout(() => {
       dispatchRef.current({
@@ -511,7 +511,12 @@ export function OnlineLobby({
                         type: 'horde-setup',
                         hordeId,
                         level: hordeLevel,
-                        settings: resolveHordeSettings(hordeLevel, seatedCount, hordeOverrides),
+                        settings: hordeSettingsFor(
+                          hordeId,
+                          hordeLevel,
+                          seatedCount,
+                          hordeOverrides
+                        ),
                         seed: Math.floor(Math.random() * 0xffffffff) >>> 0,
                         deckRev: hordeDeck.rev,
                       },
