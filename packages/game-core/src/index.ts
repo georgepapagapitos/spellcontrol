@@ -321,7 +321,7 @@ export type {
   HordeTable,
 } from './horde-types';
 import type { HordeLogEntry, HordeTable } from './horde-types';
-import { stepHorde, undoHorde } from './horde';
+import { isStaleHordeStep, stepHorde, undoHorde } from './horde';
 export { MAX_HORDE_STEPS, isHordePassTake } from './horde';
 
 /** Seat cap for a horde table — 1-4 survivors, never more. */
@@ -1503,7 +1503,7 @@ function reduce(prev: GameState, action: GameAction): GameState {
       if (prev.status !== 'active' || !prev.horde) return prev;
       // Stale view: another device already moved the horde since this client
       // last saw the log.
-      if (action.at !== prev.horde.steps.length) return prev;
+      if (isStaleHordeStep(prev.horde, action.at)) return prev;
       const stepped = stepHorde(prev.horde, action.step, action.actorSeat, ts);
       if (!stepped) return prev;
       next = { ...next, horde: stepped.horde };

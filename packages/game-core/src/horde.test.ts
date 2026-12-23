@@ -244,3 +244,45 @@ describe('isHordePassTake', () => {
     expect(old.map((_, i) => isHordePassTake(old, i))).toEqual([false, false, false]);
   });
 });
+
+// E1203: a replay mills from the top of the library, where a waiting reveal
+// still sits, so damage logged inside a reveal took those cards and the confirm
+// then brought them back.
+describe('horde damage during a reveal', () => {
+  const step = (s: GameState, at: number, step: HordeLogEntry | object, seat = 1): GameState =>
+    applyAction(s, { type: 'horde-step', step, at, actorSeat: seat, ts: 5000 } as never);
+  const hit = (n: number) => ({ k: 'damage', n });
+  const kinds = (s: GameState) => s.horde!.steps.map((e) => e.k);
+
+  it('waits, then joins the log behind the confirm', () => {
+    const held = step(revealing(), 1, hit(30));
+    expect(kinds(held)).toEqual(['reveal']);
+    expect(held.horde!.held).toMatchObject([{ k: 'damage', n: 30, seat: 1 }]);
+    expect(held.version).toBe(revealing().version + 1);
+    const confirmed = step(held, 1, { k: 'confirm' });
+    expect(kinds(confirmed)).toEqual(['reveal', 'confirm', 'damage']);
+    expect(confirmed.horde!.held).toBeUndefined();
+  });
+
+  it('keeps a passing confirm next to its take', () => {
+    const passed = passConfirm(step(revealing(), 1, hit(4)), 0);
+    expect(kinds(passed)).toEqual(['reveal', 'confirm', 'take', 'damage']);
+    expect(isHordePassTake(passed.horde!.steps, 2)).toBe(true);
+  });
+
+  it('joins the log when the reveal is undone instead', () => {
+    const held = step(revealing(), 1, hit(4));
+    const undone = applyAction(held, { type: 'horde-undo', at: 1, actorSeat: 0, ts: 6000 });
+    expect(kinds(undone)).toEqual(['damage']);
+    expect(undone.horde!.held).toBeUndefined();
+  });
+
+  it('takes a client that counted the waiting damage into the log, and no other length', () => {
+    const held = step(revealing(), 1, hit(4));
+    // Tapped on the optimistic log of an app that doesn't hold damage back.
+    expect(step(held, 2, hit(5)).horde!.held).toHaveLength(2);
+    expect(kinds(step(held, 2, { k: 'confirm' }))).toEqual(['reveal', 'confirm', 'damage']);
+    expect(step(held, 3, { k: 'confirm' })).toBe(held);
+    expect(step(held, 0, hit(5))).toBe(held);
+  });
+});

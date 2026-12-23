@@ -87,4 +87,12 @@ export interface HordeTable {
   /** Seats that have ended the current team turn. */
   done: number[];
   steps: HordeLogEntry[];
+  /**
+   * Damage dealt while a reveal waited. The revealed cards are still on top of
+   * the library in a replay, so milling then would take them, and the confirm
+   * would bring them back. It joins `steps` as soon as the reveal is over, so
+   * the log every device replays never holds damage inside a reveal. Absent
+   * when nothing waits.
+   */
+  held?: HordeLogEntry[];
 }

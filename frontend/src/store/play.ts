@@ -47,11 +47,10 @@ import { hordeAlreadyMessage } from '@/lib/play/horde-step-message';
 import { clearUndo } from '@/lib/play/undo-stack';
 import { withClientIds } from '@/lib/play/client-ids';
 import {
-  commutes,
   createNotice,
   createRefusals,
   LEFT_BEHIND,
-  MAYBE_LOST,
+  restamp,
   settleFailure,
 } from '@/lib/play/flush-queue';
 import { applyEditToRecord, applyEditToState } from '@/lib/play/edit-game-record';
@@ -1199,13 +1198,14 @@ export const usePlayStore = create<PlayState>()(
                 // Re-apply any actions queued while this request was in flight
                 // on top of the server's authoritative state.
                 set({
-                  online: pendingActions.reduce(applyAction, result.game),
+                  online: restamp(pendingActions, result.game).reduce(applyAction, result.game),
                   onlineError: notice.answered(result.game),
                 });
               } catch (err) {
                 const e = err as Error & { status?: number };
                 const fresh = await apiGetGame(code).catch(() => null);
                 if (mine !== session) return;
+                const tappedOn = base;
                 const settled = settleFailure(e, {
                   batch,
                   queued: pendingActions,
@@ -1215,7 +1215,7 @@ export const usePlayStore = create<PlayState>()(
                   me: useAuth.getState().user?.id ?? null,
                 });
                 // Lost actions leave the queue, and the undo stack, before any send.
-                pendingActions = settled.keep;
+                pendingActions = fresh ? restamp(settled.keep, fresh) : settled.keep;
                 inFlight = [];
                 if (settled.message) notice.lose(settled.message, settled.unsure);
                 refusals.add(settled.lost);
@@ -1223,53 +1223,19 @@ export const usePlayStore = create<PlayState>()(
                   serverVersion = fresh.version;
                   base = fresh;
                 } else if (serverVersion !== base.version || get().online?.id !== base.id) {
-                  set({ onlineError: notice.text ?? settled.shown });
+                  set({ onlineError: notice.text });
                   return;
                 }
-                const online = settled.keep.reduce(applyAction, base);
-                set({ online, onlineError: notice.text ?? settled.shown });
+                const online = pendingActions.reduce(applyAction, base);
+                set({ online, onlineError: notice.text });
                 if (fresh) {
                   announceHostChange(fresh);
                   recordIfFinished(fresh, set);
                 }
 
                 if (e.status === 409) {
-                  // A rejected horde-step batch: `damage`/`move` commute (they
-                  // don't depend on which phase/turn the log was in when sent),
-                  // so re-send each once against the log length the refetch
-                  // just adopted. `reveal`/`confirm`/`take` and `horde-done`
-                  // don't — they raced another seat's own move on the same
-                  // team turn — so those are dropped, and the log's own last
-                  // step (not the dropped action) says what already happened.
-                  const hordeSteps = batch.filter(
-                    (a): a is Extract<GameAction, { type: 'horde-step' }> => a.type === 'horde-step'
-                  );
-                  if (hordeSteps.length > 0 || batch.some((a) => a.type === 'horde-done')) {
-                    const commutable = hordeSteps.filter(commutes);
-                    const droppedHorde =
-                      hordeSteps.some((a) => a.step.k !== 'damage' && a.step.k !== 'move') ||
-                      batch.some((a) => a.type === 'horde-done');
-
-                    for (const a of commutable) {
-                      const fresh = get().online;
-                      if (mine !== session || !fresh?.horde) break;
-                      try {
-                        const result = await apiPatchGame(code, serverVersion, [
-                          { ...a, at: fresh.horde.steps.length },
-                        ]);
-                        if (mine !== session) break;
-                        serverVersion = result.game.version;
-                        set({ online: result.game, onlineError: notice.text });
-                      } catch {
-                        if (mine === session) set({ onlineError: notice.lose(MAYBE_LOST) });
-                      }
-                    }
-
-                    if (droppedHorde && mine === session) {
-                      const already = hordeAlreadyMessage(get().online);
-                      if (already) set({ onlineError: notice.lose(already) });
-                    }
-                  }
+                  const already = hordeAlreadyMessage(tappedOn, fresh, settled.lost);
+                  if (already) set({ onlineError: notice.lose(already) });
                 }
               }
             }
