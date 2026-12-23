@@ -13,7 +13,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { measuredRows, useKeepMeasurements, useMeasureId } from './list-measure-memory';
 
-const scroller = document.createElement('div');
+const scroller: HTMLElement = document.createElement('div');
 let list: Virtualizer<HTMLElement, Element>;
 
 function List({ order }: { order: string }) {
