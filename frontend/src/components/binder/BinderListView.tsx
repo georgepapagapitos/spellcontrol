@@ -252,9 +252,7 @@ export function BinderListView({
 
   const editingQty = useMemo(() => {
     if (!editingCard) return 0;
-    return allCards.filter(
-      (c) => c.scryfallId === editingCard.scryfallId && c.foil === editingCard.foil
-    ).length;
+    return stackCopies(allCards, editingCard).length;
   }, [editingCard, allCards]);
   // Only meaningful for a grouped (stacked) edit — a single-copy edit is
   // trivially uniform. Mirrors the exact scryfallId+finish match
