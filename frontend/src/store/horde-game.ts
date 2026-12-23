@@ -15,7 +15,7 @@ import {
   millForDamage,
   planHordeTurn,
   resolveActions,
-  resolveHordeSettings,
+  hordeSettingsFor,
   type HordeBossArrival,
   type HordeDamageResult,
   type HordeLevel,
@@ -351,7 +351,7 @@ export const useHordeGameStore = create<HordeStore>()(
         });
         try {
           const def = await loadHordeDeck(hordeId);
-          const settings = resolveHordeSettings(level, survivors.length, overrides);
+          const settings = hordeSettingsFor(hordeId, level, survivors.length, overrides);
           const startSeed = Math.floor(Math.random() * 0xffffffff) >>> 0;
           const { library, bosses, seed } = buildHordeLibrary(def, settings, startSeed);
           const board = createHordeBoard(library, bosses, seed);

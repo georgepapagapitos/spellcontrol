@@ -12,8 +12,13 @@ export interface HordeCatalogEntry {
   specialRule: string;
   /** Scryfall `art_crop` of a signature card. */
   tileArt: string;
+  /** Cards in the deck as authored. Difficulty sets the library's size,
+   *  except for a `wholeDeck` horde, which never goes below this. */
   librarySize: number;
-  /** Field-by-field overrides layered onto the chosen difficulty preset. */
+  /** A deck with no tokens, authored type by type: cutting it drops the tail
+   *  of the list (every artifact, here), so it is only ever extended. */
+  wholeDeck?: boolean;
+  /** This horde's own rules, over the difficulty preset. See `hordeSettingsFor`. */
   settings?: Partial<HordeSettings>;
 }
 
@@ -89,6 +94,12 @@ export const HORDE_CATALOG: HordeCatalogEntry[] = [
     tileArt:
       'https://cards.scryfall.io/art/front/5/5/553ae9d2-3807-4ca8-a575-7fa6667ee212.webp?1783939504',
     librarySize: 60,
-    settings: { reveal: { kind: 'fixed', count: 2, plusPerArtifact: true } },
+    wholeDeck: true,
+    // No tokens, no bosses, no late-game list: nothing for those to do.
+    settings: {
+      reveal: { kind: 'fixed', count: 2, plusPerArtifact: true },
+      bossTicks: [],
+      safeZone: 'off',
+    },
   },
 ];

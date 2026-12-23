@@ -71,7 +71,7 @@ import {
   millForDamage,
   planHordeTurn,
   resolveActions,
-  resolveHordeSettings,
+  hordeSettingsFor,
   type HordeBossArrival,
   type HordeLevel,
   type HordeReveal,
@@ -464,7 +464,7 @@ export const usePlaytestStore = create<PlaytestStore>((set, get) => ({
       set({ hordeLoad: { status: 'idle', error: null, pending: null } });
       return;
     }
-    const settings = resolveHordeSettings(level, 1, overrides);
+    const settings = hordeSettingsFor(hordeId, level, 1, overrides);
     const { library, bosses, seed } = buildHordeLibrary(def, settings, state.rngSeed);
     const board = createHordeBoard(library, bosses, seed);
     const config: SoloHordeConfig = { hordeId, hordeName: def.name, level, overrides, settings };
