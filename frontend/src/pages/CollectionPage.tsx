@@ -2,6 +2,7 @@ import { BarChart3, ClipboardList, Download, History, Plus, Share2, Trash2 } fro
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAnimatedNumber } from '@/lib/util/use-animated-number';
+import { useValueAfterPaint } from '@/lib/util/use-value-after-paint';
 import { useCollectionStore } from '../store/collection';
 import { useAuth } from '../store/auth';
 import { getSyncState, onSyncedChange } from '@/lib/sync';
@@ -132,16 +133,35 @@ export function CollectionPage() {
     return n;
   }, [allocations]);
 
+  // Which binder holds each copy, for the table. Laying the whole collection
+  // out is the slow half of a save, so after a change the last layout stays up
+  // for one painted frame (E1209). Not while the table is deciding by binder (a
+  // binder filter, a bulk move), and not before there is a layout to keep.
+  const layoutInputs = useMemo(
+    () => ({ cards, binders, allocatedCopyIds, setMap }),
+    [cards, binders, allocatedCopyIds, setMap]
+  );
+  const [needsCurrentBinders, setNeedsCurrentBinders] = useState(false);
+  const laidOut = useValueAfterPaint(
+    layoutInputs,
+    (shown) => needsCurrentBinders || shown.cards.length === 0 || shown.binders.length === 0
+  );
   // Materialize without search — the collection table has its own local search.
-  const { materialized } = useMemo(() => {
-    if (cards.length === 0) return { materialized: [] };
-    const result = materializeBinders(cards, binders, {
+  const materialized = useMemo(() => {
+    // No binders means no answer to work out, only an Uncategorized pile to sort.
+    if (laidOut.cards.length === 0 || laidOut.binders.length === 0) return [];
+    return materializeBinders(laidOut.cards, laidOut.binders, {
       search: '',
-      allocatedCopyIds,
-      setMap,
-    });
-    return { materialized: result.binders };
-  }, [cards, binders, allocatedCopyIds, setMap]);
+      allocatedCopyIds: laidOut.allocatedCopyIds,
+      setMap: laidOut.setMap,
+    }).binders;
+  }, [laidOut]);
+  // Copies added since that layout: it has no answer for them yet.
+  const unroutedCopyIds = useMemo(() => {
+    if (laidOut.cards === cards) return undefined;
+    const known = new Set(laidOut.cards.map((c) => c.copyId));
+    return new Set(cards.filter((c) => !known.has(c.copyId)).map((c) => c.copyId));
+  }, [laidOut.cards, cards]);
 
   const isEmpty = collectionCardCount === 0;
   const accountLoadFailed = useAccountLoadFailed();
@@ -318,6 +338,8 @@ export function CollectionPage() {
           <CardListTable
             cards={cards}
             binders={materialized}
+            unroutedCopyIds={unroutedCopyIds}
+            onNeedsCurrentBinders={setNeedsCurrentBinders}
             setMap={setMap}
             onAddCards={(query) => openAddCards('search', query)}
             filterJump={filterJump}

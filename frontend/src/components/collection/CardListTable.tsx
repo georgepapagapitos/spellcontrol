@@ -1,6 +1,6 @@
 import { EmptyState } from '@/components/shared/EmptyState';
 import { Bookmark, ListPlus, Plus } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { EnrichedCard, MaterializedBinder } from '@/types/index';
 import type { SetMap } from '@/lib/api';
 import { CardRowMenu } from './CardRowMenu';
@@ -75,6 +75,12 @@ import {
 interface Props {
   cards: EnrichedCard[];
   binders: MaterializedBinder[];
+  /** Copies `binders` was laid out without (added a frame ago): where they go
+   *  isn't known yet, so they're left out of the where-is-it marks. */
+  unroutedCopyIds?: ReadonlySet<string>;
+  /** True while this table filters or moves by binder, so `binders` must not
+   *  lag behind `cards`. */
+  onNeedsCurrentBinders?: (needs: boolean) => void;
   /** Map of set code -> set summary (release date, name, icon). Drives "Set" sort. */
   setMap?: SetMap;
   /**
@@ -107,6 +113,8 @@ interface Props {
 export function CardListTable({
   cards,
   binders,
+  unroutedCopyIds,
+  onNeedsCurrentBinders,
   setMap,
   hideBinderFilter = false,
   onAddCards,
@@ -216,8 +224,15 @@ export function CardListTable({
   // indexCardLocations needs, so the pages match the binder view.
   const copyLocations = useMemo(() => indexCardLocations(binders).byCopyId, [binders]);
   const placesFor = useCallback(
-    (r: Row) => breakdownCopies(r.copyIds, allocations, cardToBinder),
-    [allocations, cardToBinder]
+    (r: Row) =>
+      breakdownCopies(
+        unroutedCopyIds
+          ? r.copyIds.filter((id) => !unroutedCopyIds.has(id) || allocations.has(id))
+          : r.copyIds,
+        allocations,
+        cardToBinder
+      ),
+    [unroutedCopyIds, allocations, cardToBinder]
   );
 
   const rows = useMemo<Row[]>(
@@ -315,6 +330,11 @@ export function CardListTable({
     confirmDeleteCount,
     handleEditConfirm,
   } = actions;
+  const needsCurrentBinders = !isExpressionEmpty(filters.fields.binderExpr) || actions.bulkMoveOpen;
+  useEffect(
+    () => onNeedsCurrentBinders?.(needsCurrentBinders),
+    [needsCurrentBinders, onNeedsCurrentBinders]
+  );
   const { lists, saveToListOpen, setSaveToListOpen, saveToListCards, handleSaveToList } =
     useSaveToList(filtered);
 
