@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, act } from '@testing-library/react';
-import { LostTapNotice, NOTICE_EXPIRE_MS } from './LostTapNotice';
+import { LostTapNotice } from './LostTapNotice';
+import { NOTICE_EXPIRE_MS } from '@/lib/play/flush-queue';
 
 const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
 

@@ -2,6 +2,7 @@ import { Sheet } from '@/components/overlays/Sheet';
 import { PlaytestCardFace } from '@/playtest/components/PlaytestCardFace';
 import type { PlaytestCard } from '@/lib/playtest';
 import './horde-sheets.css';
+import { HordeWaitingLine } from './HordeWaitingLine';
 import { Button } from '@/components/shared/Button';
 
 interface Props {
@@ -9,6 +10,9 @@ interface Props {
   toResolveIds: ReadonlySet<string>;
   waveEndId: string | null;
   onConfirm(): void;
+  /** Online only: damage waiting on this reveal. Pass `null` when there is
+   *  none, so the live region is there to announce it when there is. */
+  waiting?: string | null;
 }
 
 /**
@@ -19,7 +23,7 @@ interface Props {
  * with `dismissable={false}`, but built on the card-picker shell like every
  * other playtest sheet).
  */
-export function HordeRevealSheet({ revealed, toResolveIds, waveEndId, onConfirm }: Props) {
+export function HordeRevealSheet({ revealed, toResolveIds, waveEndId, onConfirm, waiting }: Props) {
   const spells = revealed.filter((c) => toResolveIds.has(c.id));
 
   return (
@@ -37,6 +41,7 @@ export function HordeRevealSheet({ revealed, toResolveIds, waveEndId, onConfirm 
         </>
       )}
     >
+      {waiting !== undefined && <HordeWaitingLine line={waiting} announce />}
       {revealed.length === 0 ? (
         <p className="horde-reveal-empty">The horde has nothing left to reveal.</p>
       ) : (

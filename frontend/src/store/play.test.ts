@@ -1088,7 +1088,8 @@ describe('usePlayStore — online flow', () => {
   });
 
   it('dispatchOnline re-sends a commutable horde damage step after a 409, rebased to the fresh log length', async () => {
-    mockCreate.mockResolvedValue(makeHordeGame(1));
+    const hosted = makeHordeGame(1);
+    mockCreate.mockResolvedValue(hosted);
     await usePlayStore.getState().hostOnline({
       format: 'horde',
       startingLife: 60,
@@ -1097,9 +1098,9 @@ describe('usePlayStore — online flow', () => {
     });
 
     mockPatch.mockRejectedValueOnce(httpError('conflict', 409));
-    // Maya's reveal landed first — the log the refetch adopts is one step in.
+    // Maya's damage landed first — the log the refetch adopts is one step in.
     // (applyAction bumps `version` by 1 per action, so the base 5 lands at 6.)
-    const fresh = withHordeStep(makeHordeGame(5), { k: 'reveal' }, 1);
+    const fresh = withHordeStep({ ...hosted, version: 5 }, { k: 'damage', n: 2 }, 1);
     expect(fresh.version).toBe(6);
     mockGet.mockResolvedValue(fresh);
     const resent = { ...withHordeStep(fresh, { k: 'damage', n: 6 }, 0), version: 7 };

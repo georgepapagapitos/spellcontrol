@@ -317,7 +317,7 @@ function analyzeServer(file: string) {
       const file = imports.get(n);
       return (
         !!file &&
-        /\/routes\//.test(file) &&
+        /[\\/]routes[\\/]/.test(file) &&
         valueImports(file).includes(READINESS) &&
         callsIsDbReady(parse(file))
       );
