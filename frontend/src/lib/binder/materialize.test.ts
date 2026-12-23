@@ -6,7 +6,7 @@
  * when a reference or an option value actually changes.
  */
 import { describe, expect, it } from 'vitest';
-import { __testing, materializeBinders } from './materialize';
+import { __testing, materializeBinders, routeBinders } from './materialize';
 import type { BinderDef, EnrichedCard } from '@/types/index';
 
 const card = (name: string, copyId: string): EnrichedCard =>
@@ -80,5 +80,37 @@ describe('materializeBinders memo', () => {
     });
     expect(swallowed).not.toBe(base);
     expect(swallowed.binders[0].totalCards).toBe(0);
+  });
+});
+
+describe('routeBinders memo', () => {
+  const copies = (routed: ReturnType<typeof routeBinders>) =>
+    routed.map((b) => [b.def.id, b.cards.map((c) => c.copyId).sort()]);
+
+  it('returns the identical result for the same inputs, within its limit', () => {
+    const cards = [card('Llanowar Elves', 'c1')];
+    const defs = [def];
+    const first = routeBinders(cards, defs, new Set());
+    // No binder hides deck cards, so a new allocation set is the same answer.
+    expect(routeBinders(cards, defs, new Set(['c1']))).toBe(first);
+    expect(routeBinders([...cards], defs)).not.toBe(first);
+    for (let i = 0; i < 6; i++) routeBinders([...cards], defs);
+    expect(__testing.recentRoutes.length).toBeLessThanOrEqual(4);
+  });
+
+  it('reads the answer off a full layout already held for the same inputs', () => {
+    const cards = [card('Llanowar Elves', 'c1'), card('Elvish Mystic', 'c2')];
+    const defs = [def];
+    const full = materializeBinders(cards, defs, { search: '' });
+    const routed = routeBinders(cards, defs);
+    expect(routed[0].def).toBe(full.binders[0].def);
+    expect(copies(routed)).toEqual([['b1', ['c1', 'c2']]]);
+  });
+
+  it('never reads a searched layout, which shows only the matches', () => {
+    const cards = [card('Llanowar Elves', 'c1'), card('Elvish Mystic', 'c2')];
+    const defs = [def];
+    materializeBinders(cards, defs, { search: 'llan' });
+    expect(copies(routeBinders(cards, defs))).toEqual([['b1', ['c1', 'c2']]]);
   });
 });

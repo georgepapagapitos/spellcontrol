@@ -15,11 +15,11 @@
  */
 import {
   materializeBinders as compute,
-  routeBinders,
+  routeBinders as route,
   type MaterializeOptions,
+  type RoutedBinder,
 } from '@spellcontrol/binder-routing';
 
-export { routeBinders };
 export type { MaterializeOptions, RoutedBinder } from '@spellcontrol/binder-routing';
 
 type Args = Parameters<typeof compute>;
@@ -42,14 +42,14 @@ const OPTION_KEYS: (keyof MaterializeOptions)[] = [
 const recent: Entry[] = [];
 const LIMIT = 4;
 
+// Only a binder with `hideDeckAllocated === false` reads the allocated ids.
+// Without one they change nothing, so they stay out of the key: every deck
+// edit rebuilds the allocation map, and each one re-laid the whole collection
+// out for an identical answer (E1049).
+const readsAllocations = (defs: Args[1]) => defs.some((d) => d.hideDeckAllocated === false);
+
 export function materializeBinders(cards: Args[0], defs: Args[1], given: Args[2]): Result {
-  // Only a binder with `hideDeckAllocated === false` reads the allocated ids.
-  // Without one they change nothing, so they stay out of the key: every deck
-  // edit rebuilds the allocation map, and each one re-laid the whole
-  // collection out for an identical answer (E1049).
-  const opts = defs.some((d) => d.hideDeckAllocated === false)
-    ? given
-    : { ...given, allocatedCopyIds: undefined };
+  const opts = readsAllocations(defs) ? given : { ...given, allocatedCopyIds: undefined };
   const hit = recent.find(
     (e) => e.cards === cards && e.defs === defs && OPTION_KEYS.every((k) => e.opts[k] === opts[k])
   );
@@ -60,4 +60,38 @@ export function materializeBinders(cards: Args[0], defs: Args[1], given: Args[2]
   return result;
 }
 
-export const __testing = { recent };
+interface Route {
+  cards: Args[0];
+  defs: Args[1];
+  allocated: MaterializeOptions['allocatedCopyIds'];
+  result: RoutedBinder[];
+}
+const recentRoutes: Route[] = [];
+
+/**
+ * `routeBinders`, memoized the same way. A full layout already held for the same
+ * inputs answers it too (sorts, pages and the set map never move a card between
+ * binders), so arriving from a binder page routes nothing.
+ */
+export function routeBinders(
+  cards: Args[0],
+  defs: Args[1],
+  given?: ReadonlySet<string>
+): RoutedBinder[] {
+  const allocated = readsAllocations(defs) ? given : undefined;
+  const same = (e: { cards: Args[0]; defs: Args[1] }) => e.cards === cards && e.defs === defs;
+  const hit = recentRoutes.find((e) => same(e) && e.allocated === allocated);
+  if (hit) return hit.result;
+  const laidOut = recent.find(
+    (e) =>
+      same(e) && e.opts.allocatedCopyIds === allocated && !e.opts.search && !e.opts.qtyByPrintingKey
+  );
+  const result = laidOut
+    ? laidOut.result.binders.map((b) => ({ def: b.def, cards: b.sections.flatMap((s) => s.cards) }))
+    : route(cards, defs, allocated);
+  recentRoutes.unshift({ cards, defs, allocated, result });
+  if (recentRoutes.length > LIMIT) recentRoutes.length = LIMIT;
+  return result;
+}
+
+export const __testing = { recent, recentRoutes };

@@ -58,6 +58,7 @@ const GATE_ALLOWLIST: Record<string, string> = {
 const MATERIALIZE_ALLOWLIST: Record<string, string> = {
   'lib/binder/materialize.ts': 'defines the memoized materializeBinders',
   'lib/binder/card-locations.ts': 'takes BinderLayoutInputs whole',
+  'lib/binder/use-warm-binder-layout.ts': 'takes BinderLayoutInputs whole',
   'lib/import-export/import-routing.ts': 'takes BinderLayoutInputs whole',
   'lib/binder/use-binder-by-copy.ts': 'its hook reads useBinderLayoutInputs',
   'lib/collection/ownership-lens.ts':

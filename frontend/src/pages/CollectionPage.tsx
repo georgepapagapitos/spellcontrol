@@ -9,6 +9,7 @@ import { getSyncState, onSyncedChange } from '@/lib/sync';
 import { materializeBinders, routeBinders } from '@/lib/binder/materialize';
 import { indexCardLocations, type CardLocation } from '@/lib/binder/card-locations';
 import { useBinderLayoutInputs } from '@/lib/binder/use-binder-layout-inputs';
+import { useWarmBinderLayout } from '@/lib/binder/use-warm-binder-layout';
 import { useAllocations } from '@/lib/collection/allocations';
 import { formatMoney } from '@/lib/collection/format-money';
 import { AddCardsSheet } from '@/components/import/AddCardsSheet';
@@ -30,7 +31,8 @@ import { FirstPullState } from '@/components/shared/AccountLoadError';
 export function CollectionPage() {
   // BinderPage's inputs (decorated cards, allocations, set data), so the
   // table's binder column names the binder each card is actually in.
-  const { cards, binders, allocatedCopyIds, setMap } = useBinderLayoutInputs();
+  const layout = useBinderLayoutInputs();
+  const { cards, binders, allocatedCopyIds, setMap } = layout;
   const hydrating = useCollectionStore((s) => s.hydrating);
   const isRefreshingPrices = useCollectionStore((s) => s.isRefreshingPrices);
   const priceRefreshProgress = useCollectionStore((s) => s.priceRefreshProgress);
@@ -159,6 +161,7 @@ export function CollectionPage() {
     let byCopyId: Map<string, CardLocation> | undefined;
     return {
       get: (copyId: string) => {
+        if (laidOut.binders.length === 0) return undefined;
         byCopyId ??= indexCardLocations(
           materializeBinders(laidOut.cards, laidOut.binders, {
             search: '',
@@ -187,6 +190,9 @@ export function CollectionPage() {
   // account falls through to the empty state once sync settles to 'ready'.
   const loadingCollection =
     hydrating || (isEmpty && authStatus === 'authed' && getSyncState() === 'syncing');
+
+  // Not on top of a load: hydrating, a pull or a price refresh in flight.
+  useWarmBinderLayout(layout, !hydrating && !isRefreshingPrices && getSyncState() !== 'syncing');
 
   return (
     <HubPage
