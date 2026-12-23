@@ -198,10 +198,8 @@ describe('Offer for trade persists through the save whitelist', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 
-    expect(updateBinder).toHaveBeenCalledWith(
-      existing.id,
-      expect.objectContaining({ tradeable: true, name: 'Renamed binder' })
-    );
+    // Save writes only what changed, so the flag is not rewritten at all.
+    expect(updateBinder).toHaveBeenCalledWith(existing.id, { name: 'Renamed binder' });
   });
 });
 

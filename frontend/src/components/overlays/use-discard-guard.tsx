@@ -8,6 +8,8 @@ interface Options {
   epoch: number;
   /** Everything Save would write, serialized. */
   snapshot: string;
+  /** Text typed into a field that hasn't reached the draft yet. Read only when leaving. */
+  hasPendingText?: () => boolean;
   /** Body of the ask. */
   body: string;
   onDiscard: () => void;
@@ -19,14 +21,21 @@ interface Options {
  * `canDismiss` to the Modal (Escape, backdrop, Back), `request` to its own
  * close buttons; a reload or tab close is covered by `beforeunload`.
  */
-export function useDiscardGuard({ active, epoch, snapshot, body, onDiscard }: Options) {
+export function useDiscardGuard({
+  active,
+  epoch,
+  snapshot,
+  hasPendingText,
+  body,
+  onDiscard,
+}: Options) {
   const { confirm, dialog } = useConfirm();
   // The form as it was last filled. Captured on the render that shows the new
   // fill, and held in state so the owner can read `dirty` while rendering.
   const [filled, setFilled] = useState({ epoch, snapshot });
   if (filled.epoch !== epoch) setFilled({ epoch, snapshot });
   const dirty = active && filled.epoch === epoch && snapshot !== filled.snapshot;
-  const isDirty = () => dirty;
+  const isDirty = () => dirty || (active && !!hasPendingText?.());
 
   /** Resolves true when it is fine to leave. */
   const confirmLeave = async () =>
@@ -52,18 +61,19 @@ export function useDiscardGuard({ active, epoch, snapshot, body, onDiscard }: Op
     if (canDismiss()) onDiscard();
   };
 
-  const dirtyRef = useRef(dirty);
+  const isDirtyRef = useRef(isDirty);
   useEffect(() => {
-    dirtyRef.current = dirty;
-  }, [dirty]);
+    isDirtyRef.current = isDirty;
+  });
   useEffect(() => {
     if (!active) return;
     const warn = (e: BeforeUnloadEvent) => {
-      if (dirtyRef.current) e.preventDefault();
+      if (isDirtyRef.current()) e.preventDefault();
     };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [active]);
 
-  return { dirty, canDismiss, confirmLeave, request, dialog };
+  /** `filled` is the snapshot the form was filled with. */
+  return { dirty, filled: filled.snapshot, canDismiss, confirmLeave, request, dialog };
 }

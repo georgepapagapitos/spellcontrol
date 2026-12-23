@@ -64,6 +64,8 @@ import {
 } from './BinderStartChooser';
 import { colorPickFilter } from '@/lib/binder/binder-templates';
 import { BinderLadder } from './BinderLadder';
+import { BinderCapacityInput } from './BinderCapacityInput';
+import { changedFields, keptCards } from '@/lib/binder/binder-patch';
 import { BinderEditorNameField } from './BinderEditorNameField';
 import { BinderNameCollisionDialog, type NameCollision } from './BinderNameCollisionDialog';
 import { useDiscardGuard } from '@/components/overlays/use-discard-guard';
@@ -330,18 +332,6 @@ export function BinderEditor() {
   const [doubleSided, setDoubleSided] = useState(false);
   const [tradeable, setTradeable] = useState(false);
   const [fixedCapacity, setFixedCapacity] = useState<number | null>(null);
-  // Raw text mirror of fixedCapacity — lets the field go blank/mid-edit; the
-  // clamp only runs at commit (blur/Enter), not on every keystroke. Resynced
-  // from fixedCapacity during render (not an effect — avoids
-  // react-hooks/set-state-in-effect) whenever it changes for a reason other
-  // than typing (the Fixed checkbox, pocket-size/double-sided defaults, or
-  // loading an existing binder).
-  const [fixedCapacityText, setFixedCapacityText] = useState('');
-  const [prevFixedCapacity, setPrevFixedCapacity] = useState(fixedCapacity);
-  if (prevFixedCapacity !== fixedCapacity) {
-    setPrevFixedCapacity(fixedCapacity);
-    if (fixedCapacity !== null) setFixedCapacityText(String(fixedCapacity));
-  }
   const [showDeckAllocated, setShowDeckAllocated] = useState(true);
   const [keepPrintingsTogether, setKeepPrintingsTogether] = useState(false);
   const [sectionMode, setSectionMode] = useState<'sort' | 'group'>('sort');
@@ -502,21 +492,23 @@ export function BinderEditor() {
   // Starts closed, not at `isOpen`: Layout loads this editor lazily on its
   // first open, so it can mount already open and must still seed its form.
   const [prevIsOpen, setPrevIsOpen] = useState(false);
-  const [prevExisting, setPrevExisting] = useState(existing);
+  // The binder object the form was filled from.
+  const [filledFrom, setFilledFrom] = useState(existing);
   const [prevSeed, setPrevSeed] = useState(editingBinderSeed);
   const [prevEditing, setPrevEditing] = useState(editingBinder);
   // Whether the form holds unsaved edits, mirrored from the discard guard below.
   const [dirty, setDirty] = useState(false);
   const reopened =
     prevIsOpen !== isOpen || prevEditing !== editingBinder || prevSeed !== editingBinderSeed;
-  if (reopened || prevExisting !== existing) {
+  // The binder itself can change under an open editor (a sync pull, an action
+  // elsewhere): an untouched form follows it, an edited one stays, and so does
+  // any form whose binder is gone.
+  if (reopened || (!!existing && filledFrom !== existing && !dirty)) {
     setPrevIsOpen(isOpen);
-    setPrevExisting(existing);
+    setFilledFrom(existing);
     setPrevSeed(editingBinderSeed);
     setPrevEditing(editingBinder);
-    // The binder itself can change under an open editor (a sync pull, an
-    // action elsewhere): an untouched form follows it, an edited one stays.
-    if (isOpen && (reopened || !dirty)) {
+    if (isOpen) {
       if (existing) {
         setName(existing.name);
         setColor(existing.color);
@@ -591,6 +583,11 @@ export function BinderEditor() {
       setCollisionPrompt(null);
     }
   }
+
+  // Kept so a binder deleted elsewhere can still be saved, with its cards.
+  const [lastKnown, setLastKnown] = useState(existing);
+  if (existing && existing !== lastKnown) setLastKnown(existing);
+  const gone = !isNew && !existing && lastKnown?.id === editingBinder ? lastKnown : undefined;
 
   useEffect(() => {
     const id = window.setTimeout(() => setNextRandomColor(pickRandomPresetColor()), 0);
@@ -763,6 +760,13 @@ export function BinderEditor() {
           importAsProxies,
         ])
       : '',
+    // A condition's chip field only commits on blur or Enter.
+    hasPendingText: () =>
+      [
+        ...document.querySelectorAll<HTMLInputElement>(
+          '.binder-editor .chip-builder-input-wrap input'
+        ),
+      ].some((field) => field.value.trim() !== ''),
     body: existing ? "Your edits to this binder aren't saved." : "This binder isn't saved.",
     onDiscard: () => setEditingBinder(null),
   });
@@ -953,8 +957,13 @@ export function BinderEditor() {
       setSaving(true);
       setErrorMsg(null);
       try {
-        const id = existing ? existing.id : createBinder(input).id;
-        if (existing) updateBinder(id, input);
+        const id = existing
+          ? existing.id
+          : createBinder({ ...input, ...(gone && keptCards(gone)) }).id;
+        if (existing) {
+          const patch = changedFields(JSON.parse(guard.filled)[0], input);
+          if (Object.keys(patch).length > 0) updateBinder(id, patch);
+        }
         if (placeAboveId) moveBinderAbove(id, placeAboveId);
         setEditingBinder(null);
         // A new binder lands wherever its position puts it, often below the
@@ -1175,26 +1184,14 @@ export function BinderEditor() {
           {fixedCapacity !== null && (
             <p className="binder-holds-count">
               {holdsValue === 'other' ? (
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  max={100000}
-                  step={1}
-                  value={fixedCapacityText}
-                  onChange={(e) => setFixedCapacityText(e.target.value)}
-                  onBlur={() => {
-                    const cards = parseInt(fixedCapacityText);
-                    const next = Number.isFinite(cards) && cards > 0 ? cards : 1;
-                    setFixedCapacity(next);
-                    setFixedCapacityText(String(next));
+                <BinderCapacityInput
+                  value={fixedCapacity}
+                  onChange={(cards) => {
+                    // A size sold as a chip, typed on the way to another,
+                    // must not take the field away.
+                    setHoldsOther(true);
+                    setFixedCapacity(cards);
                   }}
-                  enterKeyHint="done"
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') e.currentTarget.blur();
-                  }}
-                  aria-label="Capacity in cards"
-                  className="rule-number-input"
                 />
               ) : (
                 <span className="binder-holds-count-n">{fixedCapacity.toLocaleString()}</span>
@@ -1402,6 +1399,12 @@ export function BinderEditor() {
               onPick={pickStart}
               confirmLeave={guard.confirmLeave}
             />
+          )}
+
+          {gone && (
+            <p className="binder-seed-note" role="status">
+              This binder was deleted on another device. Saving makes a new one.
+            </p>
           )}
 
           {step === 'rules' && (
@@ -1729,7 +1732,7 @@ export function BinderEditor() {
             <FooterResult
               step={step}
               routingMode={routingMode}
-              pinned={existing?.pinnedCopyIds?.length ?? 0}
+              pinned={(existing ?? gone)?.pinnedCopyIds?.length ?? 0}
               landing={effectiveLanding}
               fileCount={importFiles_.length}
             />

@@ -470,6 +470,14 @@ once. Use `useDiscardGuard` (`components/overlays/use-discard-guard.tsx`) with
 with `aria-invalid` and `aria-describedby`, and takes focus: a banner at the
 foot of a long form is off screen.
 
+An editor over a synced object writes only the fields changed in the form,
+so a change made elsewhere meanwhile survives the save; an untouched form
+follows its object. If the object is deleted elsewhere, the form stays and
+says so ("This binder was deleted on another device. Saving makes a new
+one."). A field that commits on blur is a hole in all of this, since a
+backdrop press doesn't blur: commit on change, or count the typed text as
+unsaved (`hasPendingText`).
+
 ### Anchored panels sit beside their trigger, and the nightly walk measures it (2026-11-02)
 
 An info tip, kebab, select, toolbar popover, legend or guest popover opens

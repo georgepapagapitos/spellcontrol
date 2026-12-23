@@ -188,3 +188,98 @@ describe('a binder that changes while its editor is open', () => {
     expect(isOpen()).toBe(false);
   });
 });
+
+const stored = () => useCollectionStore.getState().binders.find((b) => b.id === 'b1')!;
+const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+describe('Save writes only what was changed here', () => {
+  it('keeps what changed elsewhere while a rename was in progress', () => {
+    open('b1');
+    rename();
+    changeBinderElsewhere({ color: '#ff0000', pocketSize: 4, tradeable: true });
+    save();
+    expect(stored()).toMatchObject({
+      name: 'Renamed',
+      color: '#ff0000',
+      pocketSize: 4,
+      tradeable: true,
+    });
+  });
+
+  it('treats the rules as one field', () => {
+    open('b1');
+    rename();
+    const rules = [{ name: 'Theirs', filter: { cmcMin: 3 } }];
+    changeBinderElsewhere({ filterGroups: rules });
+    save();
+    expect(stored().filterGroups).toEqual(rules);
+  });
+
+  it('lets a form that was edited and put back follow the binder', () => {
+    open('b1');
+    rename();
+    changeBinderElsewhere({ name: 'From another device' });
+    fireEvent.change(nameField(), { target: { value: 'Trade box' } });
+    expect(nameField().value).toBe('From another device');
+    save();
+    expect(stored().name).toBe('From another device');
+  });
+});
+
+describe('a binder deleted elsewhere while its editor is open', () => {
+  const remove = () => act(() => useCollectionStore.setState({ binders: [] }));
+
+  it('keeps the edit, says so, and saves it as a new binder with its pins', () => {
+    useCollectionStore.setState({
+      binders: [{ ...binder, mode: 'manual', pinnedCopyIds: ['c1', 'c2'] }],
+    });
+    open('b1');
+    rename();
+    remove();
+    expect(nameField().value).toBe('Renamed');
+    expect(screen.getByText(/deleted on another device/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Create binder' }));
+    expect(useCollectionStore.getState().binders).toEqual([
+      expect.objectContaining({ name: 'Renamed', pinnedCopyIds: ['c1', 'c2'] }),
+    ]);
+  });
+});
+
+describe('typed values that used to wait for blur', () => {
+  it('counts a capacity as soon as it is typed', () => {
+    useCollectionStore.setState({ binders: [{ ...binder, fixedCapacity: 100 }] });
+    open('b1');
+    fireEvent.click(screen.getByRole('button', { name: /Pages/ }));
+    const field = screen.getByLabelText('Capacity in cards') as HTMLInputElement;
+    field.focus();
+    fireEvent.change(field, { target: { value: '777' } });
+    clickBackdropLikeABrowser();
+    expect(prompt()).toBeTruthy();
+  });
+
+  it('leaves a half-typed capacity alone', () => {
+    useCollectionStore.setState({ binders: [{ ...binder, fixedCapacity: 100 }] });
+    open('b1');
+    fireEvent.click(screen.getByRole('button', { name: /Pages/ }));
+    const field = screen.getByLabelText('Capacity in cards') as HTMLInputElement;
+    // Passing through a size sold as a chip must not take the field away.
+    for (const value of ['', '3', '36', '360', '3600']) {
+      fireEvent.change(screen.getByLabelText('Capacity in cards'), { target: { value } });
+      expect((screen.getByLabelText('Capacity in cards') as HTMLInputElement).value).toBe(value);
+    }
+    expect(field.isConnected).toBe(true);
+  });
+
+  it('counts text left in a condition field', () => {
+    const typeChips = { chips: [{ value: 'Goblin', negate: false }], joiners: [] };
+    useCollectionStore.setState({
+      binders: [{ ...binder, filterGroups: [{ filter: { typeChips } }] }],
+    });
+    open('b1');
+    const box = screen.getByRole('combobox', { name: 'Type line' }) as HTMLInputElement;
+    box.focus();
+    fireEvent.change(box, { target: { value: 'Elf' } });
+    clickBackdropLikeABrowser();
+    expect(prompt()).toBeTruthy();
+  });
+});
