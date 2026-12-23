@@ -156,8 +156,9 @@ describe('user_decks.forked_from_slug', () => {
         if (entry.isDirectory()) walk(full);
         else if (/\.ts$/.test(entry.name) && !/\.test\.ts$/.test(entry.name)) {
           const src = readFileSync(full, 'utf8');
+          // `/` on Windows too.
           if (/data\s*->\s*'forkedFrom'/.test(src))
-            offenders.push(path.relative(SRC, full).replace(/\\/g, '/'));
+            offenders.push(path.relative(SRC, full).replaceAll('\\', '/'));
         }
       }
     };

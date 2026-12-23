@@ -6,6 +6,7 @@ import { hordeBandLine } from '@/playtest/lib/horde-view';
 import { useHordeActions } from './horde-actions';
 import { HordeFelt } from './HordeFelt';
 import { HordeDamageControl } from './HordeDamageControl';
+import { HordeWaitingLine } from '@/components/play/horde/HordeWaitingLine';
 import './HordeBand.css';
 import { Button } from '@/components/shared/Button';
 
@@ -26,6 +27,8 @@ interface Props {
   blocked?: { message: string; actionLabel: string; onAction(): void };
   /** Hides Damage and stops card taps — a spectator's view. */
   readOnly?: boolean;
+  /** Damage waiting on a reveal, under the bar with the damage button. */
+  waitingLine?: string | null;
   /** A bar button beside Damage — an online table's "Go now" (start without
    *  the rest of the team). */
   extraAction?: { label: string; ariaLabel: string; onClick(): void };
@@ -102,6 +105,7 @@ export function HordeBand({
   blocked,
   readOnly,
   extraAction,
+  waitingLine,
 }: Props) {
   const { take, retryLoad } = useHordeActions();
   const [manualOpen, setManualOpen] = useState<boolean | null>(null);
@@ -208,6 +212,7 @@ export function HordeBand({
           </>
         )}
       </div>
+      <HordeWaitingLine line={waitingLine} className="horde-waiting--band" />
       {open && (
         <div ref={feltRef} className="horde-band__field playtest-battlefield-wrap">
           <HordeFelt

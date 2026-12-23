@@ -60,12 +60,18 @@ export type HordeStep =
   | { k: 'confirm'; pass?: true }
   /** The attack resolved; lowers shared life. */
   | { k: 'take'; dealt: number }
-  /** Survivors hit the horde; the replay mills and deals bosses. */
-  | { k: 'damage'; n: number }
+  /** Survivors hit the horde; the replay mills and deals bosses. `id` is the
+   *  dealing device's, so it can tell its own damage from another of the same
+   *  amount. Optional: older clients send none and older servers strip it. */
+  | { k: 'damage'; n: number; id?: string }
   | { k: 'move'; cardId: string; to: 'graveyard' | 'exile' | 'library' };
 
-/** A logged `HordeStep`, stamped with who dispatched it and when. */
-export type HordeLogEntry = HordeStep & { seat: number; ts: number };
+/**
+ * A logged `HordeStep`, stamped with who dispatched it and when. `waited` marks
+ * damage a confirm released from `held`: undoing puts it back to waiting with
+ * the confirm, never on its own. Logs from before it have none.
+ */
+export type HordeLogEntry = HordeStep & { seat: number; ts: number; waited?: true };
 
 export type HordePhase = 'survivors' | 'reveal' | 'combat';
 
@@ -87,4 +93,12 @@ export interface HordeTable {
   /** Seats that have ended the current team turn. */
   done: number[];
   steps: HordeLogEntry[];
+  /**
+   * Damage dealt while a reveal waited. The revealed cards are still on top of
+   * the library in a replay, so milling then would take them, and the confirm
+   * would bring them back. It joins `steps` as soon as the reveal is over, so
+   * the log every device replays never holds damage inside a reveal. Absent
+   * when nothing waits.
+   */
+  held?: HordeLogEntry[];
 }

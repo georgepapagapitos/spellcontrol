@@ -126,12 +126,19 @@ function buildOnlineHorde(overrides: Partial<OnlineHordeResult> = {}): OnlineHor
       view: buildTestHorde(),
       outcome: null,
       lastDamage: null,
+      damages: [],
       lastArrivals: null,
       confirmPasses: false,
       nothingAttacked: false,
       quietConfirms: [],
     },
     team: team(),
+    damageSending: null,
+    damageWaiting: false,
+    damageGone: false,
+    dismissDamageSheet: vi.fn(),
+    over: false,
+    waitingLine: null,
     actions: {
       take: vi.fn(),
       damage: vi.fn(),
@@ -340,6 +347,7 @@ describe('PlaytestBoard — a horde at an online table: the team-turn chip', () 
       view: buildTestHorde(),
       outcome: null,
       lastDamage: null,
+      damages: [],
       lastArrivals: null,
       confirmPasses: false,
       nothingAttacked: true,
@@ -378,6 +386,7 @@ describe('PlaytestBoard — a horde at an online table: the team-turn chip', () 
       view,
       outcome: null,
       lastDamage: null,
+      damages: [],
       lastArrivals: null,
       confirmPasses: false,
       nothingAttacked: true,
@@ -465,6 +474,7 @@ describe('PlaytestBoard — a horde at an online table: reveal and combat', () =
         view,
         outcome: null,
         lastDamage: null,
+        damages: [],
         lastArrivals: null,
         confirmPasses: false,
         nothingAttacked: false,
@@ -480,6 +490,31 @@ describe('PlaytestBoard — a horde at an online table: reveal and combat', () =
     expect(onlineHorde!.actions.confirmReveal).toHaveBeenCalledTimes(1);
   });
 
+  it('takes the reveal sheet and its Confirm down once the game is finished', () => {
+    onlineTable = seatedTable([opponent(1, 'Maya')]);
+    const view = buildTestHorde({
+      phase: 'reveal',
+      pendingReveal: {
+        revealed: [{ id: 'z1', name: 'Zombie' }],
+        toBattlefield: [],
+        toResolve: [],
+        waveEndId: 'z1',
+      },
+    });
+    onlineHorde = buildOnlineHorde({
+      team: team({ phase: 'reveal', inSetup: false }),
+      over: true,
+      replay: { ...buildOnlineHorde().replay!, view },
+    });
+    render(
+      <MemoryRouter>
+        <PlaytestBoard state={seededState()} />
+      </MemoryRouter>
+    );
+    expect(screen.queryByText('The horde reveals')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull();
+  });
+
   it('says there is nothing left to reveal on an empty wave', () => {
     onlineTable = seatedTable([opponent(1, 'Maya')]);
     const view = buildTestHorde({
@@ -492,6 +527,7 @@ describe('PlaytestBoard — a horde at an online table: reveal and combat', () =
         view,
         outcome: null,
         lastDamage: null,
+        damages: [],
         lastArrivals: null,
         confirmPasses: false,
         nothingAttacked: false,
@@ -522,6 +558,7 @@ describe('PlaytestBoard — a horde at an online table: reveal and combat', () =
         view,
         outcome: null,
         lastDamage: null,
+        damages: [],
         lastArrivals: null,
         confirmPasses: false,
         nothingAttacked: false,
@@ -647,6 +684,7 @@ describe('PlaytestBoard — a horde at an online table: the end', () => {
         view,
         outcome: 'won',
         lastDamage: null,
+        damages: [],
         lastArrivals: null,
         confirmPasses: false,
         nothingAttacked: false,
@@ -676,6 +714,7 @@ describe('PlaytestBoard — a horde at an online table: the end', () => {
         view,
         outcome: 'lost',
         lastDamage: null,
+        damages: [],
         lastArrivals: null,
         confirmPasses: false,
         nothingAttacked: false,
@@ -700,6 +739,7 @@ describe('PlaytestBoard — a horde at an online table: the end', () => {
         view,
         outcome: 'won',
         lastDamage: null,
+        damages: [],
         lastArrivals: null,
         confirmPasses: false,
         nothingAttacked: false,
@@ -727,6 +767,7 @@ describe('PlaytestBoard — a horde at an online table: the end', () => {
         view,
         outcome: 'won',
         lastDamage: null,
+        damages: [],
         lastArrivals: null,
         confirmPasses: false,
         nothingAttacked: false,
@@ -783,5 +824,65 @@ describe('PlaytestBoard — a horde table sent back to the lobby', () => {
     );
     expect(screen.queryByText('Lobby page')).toBeNull();
     expect(document.querySelector('.horde-half')).toBeTruthy();
+  });
+});
+
+describe('PlaytestBoard — a horde at an online table: the damage sheet', () => {
+  const revealing = () =>
+    buildOnlineHorde({
+      team: team({ phase: 'reveal', inSetup: false }),
+      replay: {
+        view: buildTestHorde({
+          phase: 'reveal',
+          pendingReveal: { revealed: [], toBattlefield: [], toResolve: [], waveEndId: null },
+        }),
+        outcome: null,
+        lastDamage: null,
+        damages: [],
+        lastArrivals: null,
+        confirmPasses: false,
+        nothingAttacked: false,
+        quietConfirms: [],
+      },
+    });
+  const sheet = () => screen.queryByRole('dialog', { name: 'Damage the horde' });
+  const board = () => (
+    <MemoryRouter>
+      <PlaytestBoard state={seededState()} />
+    </MemoryRouter>
+  );
+  function open() {
+    onlineTable = seatedTable([opponent(1, 'Maya')]);
+    onlineHorde = buildOnlineHorde();
+    const view = render(board());
+    fireEvent.click(screen.getByRole('button', { name: 'Damage the horde' }));
+    expect(sheet()).not.toBeNull();
+    return (next: OnlineHordeResult) => {
+      onlineHorde = next;
+      view.rerender(board());
+    };
+  }
+
+  it('closes the form when a reveal opens, and it stays closed after it', () => {
+    const show = open();
+    show(revealing());
+    expect(sheet()).toBeNull();
+    show(buildOnlineHorde());
+    expect(sheet()).toBeNull();
+  });
+
+  it('closes on a damage that is nowhere, and shows a result that turns up later', () => {
+    const show = open();
+    const dismiss = vi.fn();
+    show(buildOnlineHorde({ damageGone: true, dismissDamageSheet: dismiss }));
+    expect(sheet()).toBeNull();
+    expect(dismiss).toHaveBeenCalled();
+    show(
+      buildOnlineHorde({
+        damageResult: { amount: 3, before: 5, after: 2, milled: [], bossesEntered: [] },
+      })
+    );
+    expect(sheet()).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull();
   });
 });

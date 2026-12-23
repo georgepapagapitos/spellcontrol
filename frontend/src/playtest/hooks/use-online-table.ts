@@ -5,6 +5,7 @@ import { publishBoard } from '@/lib/play/games-board';
 import { toPublicBoard, toPublicTicker, type PublicBoard } from '@/lib/playtest/projection';
 import type { PlaytestState } from '@/lib/playtest';
 import { capture } from '@/lib/play/undo-stack';
+import { NOTICE_EXPIRE_MS } from '@/lib/play/flush-queue';
 import { toast } from '@/store/toasts';
 import type {
   GameAction,
@@ -58,7 +59,7 @@ export interface OnlineTable {
   /** Mirrors `OnlineGameView`'s `dispatchTracked`: records what the
    *  action changes, for undo (`capture` no-ops for anything `isUndoable`
    *  doesn't cover, e.g. `phase`/`pass-turn`), then dispatches to the server. */
-  dispatch(action: GameAction): void;
+  dispatch(action: GameAction): Promise<boolean> | void;
 }
 
 /** A seated player who hasn't published a board yet this session (just
@@ -175,8 +176,10 @@ export function useOnlineTable(state: PlaytestState): OnlineTable | null {
     (action: GameAction) => {
       if (!online) return;
       const drop = capture(online.id, online, action);
-      void (async () => {
-        if ((await dispatchOnline(action)) === false) drop();
+      return (async () => {
+        const ok = await dispatchOnline(action);
+        if (ok === false) drop();
+        return ok;
       })();
     },
     [online, dispatchOnline]
@@ -188,9 +191,19 @@ export function useOnlineTable(state: PlaytestState): OnlineTable | null {
   // cmd-dmg/pass-turn tap here would silently fail. Edge-triggered so a
   // resolved-to-null error never fires a stale toast on mount.
   const onlineError = usePlayStore((s) => s.onlineError);
+  const losses = usePlayStore((s) => s.onlineLosses);
+  const dismissOnlineError = usePlayStore((s) => s.dismissOnlineError);
+  // Like the Play page's notice, it is put away after a while, so it isn't
+  // still waiting there turns later.
   useEffect(() => {
-    if (mySeat != null && onlineError) toast.show({ message: onlineError, tone: 'error' });
-  }, [mySeat, onlineError]);
+    if (mySeat == null || !onlineError) return;
+    const id = toast.show({ message: onlineError, tone: 'error' });
+    const timer = setTimeout(() => {
+      toast.dismiss(id);
+      dismissOnlineError();
+    }, NOTICE_EXPIRE_MS);
+    return () => clearTimeout(timer);
+  }, [mySeat, onlineError, losses, dismissOnlineError]);
 
   return useMemo(() => {
     if (!online || !mine) return null;

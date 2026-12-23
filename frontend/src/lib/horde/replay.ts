@@ -25,15 +25,23 @@ import {
  * deterministic: `def`/`table`/`sharedLife` in, the same `HordeReplay` out —
  * no `Date`, no RNG beyond the seed carried in `table`, no store access.
  */
+export interface HordeReplayDamage {
+  stepIndex: number;
+  seat: number;
+  result: HordeDamageResult;
+}
+
 export interface HordeReplay {
   /** The shape HordeHalf/HordeBand/HordeOverlays already render. */
   view: SoloHordeState;
   /** hordeOutcome(view.board, sharedLife): 'won' once the library is empty and
    *  the horde controls no creatures; 'lost' at 0 life. */
   outcome: 'won' | 'lost' | null;
-  /** The most recent `damage` step's result (for the damage sheet of the
-   *  survivor who dealt it), or null when the log has none. */
-  lastDamage: { stepIndex: number; seat: number; result: HordeDamageResult } | null;
+  /** The most recent `damage` step's result, or null when the log has none. */
+  lastDamage: HordeReplayDamage | null;
+  /** Every `damage` step's result, in log order. Damage a confirm released
+   *  together is several steps, and each dealer's sheet shows its own. */
+  damages: HordeReplayDamage[];
   /** Bosses that entered on the most recent step, if any (a damage step or a
    *  confirm). For announcing arrivals to the table. */
   lastArrivals: { stepIndex: number; seat: number; bosses: HordeBossArrival[] } | null;
@@ -115,7 +123,7 @@ export function replayHorde(
   let attackingIds: string[] = [];
   let damageTaken = 0;
   let cardsMilledByDamage = 0;
-  let lastDamage: HordeReplay['lastDamage'] = null;
+  const damages: HordeReplayDamage[] = [];
   let lastArrivals: HordeReplay['lastArrivals'] = null;
   let nothingAttacked = false;
   const quietConfirms: number[] = [];
@@ -189,7 +197,7 @@ export function replayHorde(
           milled,
           bossesEntered: dealt.bossesEntered,
         };
-        lastDamage = { stepIndex, seat: entry.seat, result };
+        damages.push({ stepIndex, seat: entry.seat, result });
         if (dealt.bossesEntered.length > 0) {
           lastArrivals = { stepIndex, seat: entry.seat, bosses: dealt.bossesEntered };
         }
@@ -259,7 +267,8 @@ export function replayHorde(
   return {
     view,
     outcome,
-    lastDamage,
+    lastDamage: damages[damages.length - 1] ?? null,
+    damages,
     lastArrivals,
     confirmPasses,
     nothingAttacked: nothingAttacked && creatureIds(board).length === 0,

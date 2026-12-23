@@ -410,6 +410,7 @@ export function BoardMain({
                 onOpenDamage={() => setHordeDamageOpen(true)}
                 statusText={onlineHordeBandStatusText}
                 blocked={onlineHordeBlocked}
+                waitingLine={onlineTable ? onlineHorde?.waitingLine : null}
                 extraAction={onlineHordeExtraAction}
               />
             ) : (
@@ -422,6 +423,7 @@ export function BoardMain({
                 onOpenDamage={() => setHordeDamageOpen(true)}
                 statusText={onlineHordeStatusText}
                 blocked={onlineHordeBlocked}
+                waitingLine={onlineTable ? onlineHorde?.waitingLine : null}
               />
             )
           )}

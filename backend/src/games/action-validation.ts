@@ -238,7 +238,10 @@ function sanitizeHordeStep(raw: unknown): HordeStep | null {
     case 'damage': {
       const n = r.n;
       if (!Number.isInteger(n) || (n as number) < 0 || (n as number) > 999) return null;
-      return { k: 'damage', n: n as number };
+      const id = r.id;
+      return typeof id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(id)
+        ? { k: 'damage', n: n as number, id }
+        : { k: 'damage', n: n as number };
     }
     case 'move': {
       const cardId = r.cardId;
