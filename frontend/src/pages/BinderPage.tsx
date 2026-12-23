@@ -46,8 +46,6 @@ import type { BinderDef } from '../types';
 
 const BINDER_ACCOUNT = { title: 'Binder', message: "Couldn't load your binders." };
 
-const NO_SECTIONS: never[] = [];
-
 export function BinderPage() {
   const { id: routeId } = useParams<{ id: string }>();
   // Decorated cards (tags/Secret Lair drops/release dates) + binders +
@@ -632,10 +630,7 @@ export function BinderPage() {
           onClose={() => setAddCardSheetOpen(false)}
         />
       )}
-      <BinderPrintList
-        name={active?.def.name ?? 'Binder'}
-        sections={active?.sections ?? NO_SECTIONS}
-      />
+      <BinderPrintList name={active?.def.name ?? 'Binder'} sections={active?.sections ?? []} />
     </>
   );
 }

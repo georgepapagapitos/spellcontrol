@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useConfirm } from './use-confirm';
 
 interface Options {
@@ -21,17 +21,12 @@ interface Options {
  */
 export function useDiscardGuard({ active, epoch, snapshot, body, onDiscard }: Options) {
   const { confirm, dialog } = useConfirm();
-  const latest = useRef(snapshot);
-  const filled = useRef(snapshot);
-  useEffect(() => {
-    latest.current = snapshot;
-  });
-  // Declared after the effect above, so it reads the freshly filled form.
-  useEffect(() => {
-    filled.current = latest.current;
-  }, [epoch]);
-
-  const isDirty = () => active && latest.current !== filled.current;
+  // The form as it was last filled. Captured on the render that shows the new
+  // fill, and held in state so the owner can read `dirty` while rendering.
+  const [filled, setFilled] = useState({ epoch, snapshot });
+  if (filled.epoch !== epoch) setFilled({ epoch, snapshot });
+  const dirty = active && filled.epoch === epoch && snapshot !== filled.snapshot;
+  const isDirty = () => dirty;
 
   /** Resolves true when it is fine to leave. */
   const confirmLeave = async () =>
@@ -57,18 +52,18 @@ export function useDiscardGuard({ active, epoch, snapshot, body, onDiscard }: Op
     if (canDismiss()) onDiscard();
   };
 
-  const isDirtyRef = useRef(isDirty);
+  const dirtyRef = useRef(dirty);
   useEffect(() => {
-    isDirtyRef.current = isDirty;
-  });
+    dirtyRef.current = dirty;
+  }, [dirty]);
   useEffect(() => {
     if (!active) return;
     const warn = (e: BeforeUnloadEvent) => {
-      if (isDirtyRef.current()) e.preventDefault();
+      if (dirtyRef.current) e.preventDefault();
     };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [active]);
 
-  return { canDismiss, confirmLeave, request, dialog };
+  return { dirty, canDismiss, confirmLeave, request, dialog };
 }

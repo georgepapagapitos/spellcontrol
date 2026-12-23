@@ -201,6 +201,15 @@ export function Modal({
             }
           : undefined
       }
+      // A press on the backdrop would blur the focused field before an ask
+      // could note it, leaving nowhere in the dialog to return focus to.
+      onMouseDown={
+        canDismiss
+          ? (e) => {
+              if (e.target === e.currentTarget) e.preventDefault();
+            }
+          : undefined
+      }
       onAnimationEnd={onAnimationEnd}
       role="presentation"
     >

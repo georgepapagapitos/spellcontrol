@@ -7,8 +7,8 @@
  * navigates here, since the planner lives one level up from that editor).
  */
 import 'fake-indexeddb/auto';
-import { render, screen, fireEvent } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { act, render, screen, fireEvent } from '@testing-library/react';
+import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { BindersIndexPage } from './BindersIndexPage';
@@ -71,6 +71,24 @@ describe('BindersIndexPage — Plan a shelf entry points (E496)', () => {
   it('opens from a ?planShelf=1 handoff and consumes the param', async () => {
     useCollectionStore.setState({ cards: [card('a'), card('b')], binders: [] });
     renderPage(['/collection/binders?planShelf=1']);
+    expect(await screen.findByText('Plan a shelf', { selector: 'h2' })).toBeTruthy();
+  });
+
+  // The editor opened from this page hands off to the page already mounted.
+  it('opens from a handoff that arrives while the page is already showing', async () => {
+    useCollectionStore.setState({ cards: [card('a'), card('b')], binders: [] });
+    let go: (to: string) => void = () => {};
+    function Navigator() {
+      go = useNavigate();
+      return null;
+    }
+    render(
+      <MemoryRouter initialEntries={['/collection/binders']}>
+        <BindersIndexPage />
+        <Navigator />
+      </MemoryRouter>
+    );
+    act(() => go('/collection/binders?planShelf=1'));
     expect(await screen.findByText('Plan a shelf', { selector: 'h2' })).toBeTruthy();
   });
 });

@@ -96,14 +96,13 @@ export function BindersIndexPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const wantsPlanShelf = searchParams.get('planShelf') === '1';
   // Render-phase derived state, not an effect (react-hooks' set-state-in-effect
-  // rule is an ERROR here) — opens the sheet the one render the param first
-  // appears; `consumedPlanShelfParam` guards it so the param lingering for a
-  // render or two (or a later unrelated param change) can't reopen a sheet
-  // the user already closed.
-  const [consumedPlanShelfParam, setConsumedPlanShelfParam] = useState(!wantsPlanShelf);
-  if (wantsPlanShelf && !consumedPlanShelfParam) {
-    setConsumedPlanShelfParam(true);
-    setPlanShelfOpen(true);
+  // rule is an ERROR here): the sheet opens on the render the param appears,
+  // whether that is the mount or a handoff to the page already showing, and the
+  // param lingering for a render or two can't reopen a sheet the user closed.
+  const [sawPlanShelfParam, setSawPlanShelfParam] = useState(false);
+  if (wantsPlanShelf !== sawPlanShelfParam) {
+    setSawPlanShelfParam(wantsPlanShelf);
+    if (wantsPlanShelf) setPlanShelfOpen(true);
   }
   // Clearing the URL is a router-state write, not local component state, so
   // it stays in an effect (a back-navigation or reload then never re-opens

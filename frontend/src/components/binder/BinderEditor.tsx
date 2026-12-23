@@ -504,11 +504,19 @@ export function BinderEditor() {
   const [prevIsOpen, setPrevIsOpen] = useState(false);
   const [prevExisting, setPrevExisting] = useState(existing);
   const [prevSeed, setPrevSeed] = useState(editingBinderSeed);
-  if (prevIsOpen !== isOpen || prevExisting !== existing || prevSeed !== editingBinderSeed) {
+  const [prevEditing, setPrevEditing] = useState(editingBinder);
+  // Whether the form holds unsaved edits, mirrored from the discard guard below.
+  const [dirty, setDirty] = useState(false);
+  const reopened =
+    prevIsOpen !== isOpen || prevEditing !== editingBinder || prevSeed !== editingBinderSeed;
+  if (reopened || prevExisting !== existing) {
     setPrevIsOpen(isOpen);
     setPrevExisting(existing);
     setPrevSeed(editingBinderSeed);
-    if (isOpen) {
+    setPrevEditing(editingBinder);
+    // The binder itself can change under an open editor (a sync pull, an
+    // action elsewhere): an untouched form follows it, an edited one stays.
+    if (isOpen && (reopened || !dirty)) {
       if (existing) {
         setName(existing.name);
         setColor(existing.color);
@@ -758,6 +766,7 @@ export function BinderEditor() {
     body: existing ? "Your edits to this binder aren't saved." : "This binder isn't saved.",
     onDiscard: () => setEditingBinder(null),
   });
+  if (guard.dirty !== dirty) setDirty(guard.dirty);
   // The Holds control, so "Use a <size>-card binder" can hand focus to it.
   const holdsRef = useRef<HTMLDivElement>(null);
 

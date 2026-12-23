@@ -142,3 +142,49 @@ describe('saving without a name', () => {
     expect(screen.queryByText('Name is required')).toBeNull();
   });
 });
+
+/** A real backdrop click blurs the focused field on mousedown unless that is prevented. */
+function clickBackdropLikeABrowser() {
+  const backdrop = document.querySelector('.binder-editor')!.closest('.modal-backdrop')!;
+  if (fireEvent.mouseDown(backdrop)) (document.activeElement as HTMLElement | null)?.blur();
+  fireEvent.click(backdrop);
+}
+
+describe('Keep editing after a backdrop click', () => {
+  it('leaves focus inside the editor', async () => {
+    open('b1');
+    rename();
+    nameField().focus();
+    clickBackdropLikeABrowser();
+    await act(async () => {
+      fireEvent.click(within(prompt()!).getByRole('button', { name: 'Keep editing' }));
+    });
+    expect(document.activeElement).toBe(nameField());
+  });
+});
+
+/** The binder changes under the open editor: a sync pull, or an action elsewhere. */
+function changeBinderElsewhere(patch: Partial<BinderDef>) {
+  act(() => {
+    useCollectionStore.setState({ binders: [{ ...binder, ...patch, updatedAt: 2 }] });
+  });
+}
+
+describe('a binder that changes while its editor is open', () => {
+  it('does not overwrite unsaved edits', () => {
+    open('b1');
+    rename();
+    changeBinderElsewhere({ name: 'From another device' });
+    expect(nameField().value).toBe('Renamed');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(prompt()).toBeTruthy();
+  });
+
+  it('refreshes a form nobody touched, with nothing to discard', () => {
+    open('b1');
+    changeBinderElsewhere({ name: 'From another device' });
+    expect(nameField().value).toBe('From another device');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(isOpen()).toBe(false);
+  });
+});
