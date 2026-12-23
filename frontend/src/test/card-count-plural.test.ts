@@ -25,7 +25,7 @@ describe('a card count in copy', () => {
     const raw = /\.length(?:\.toLocaleString\(\))?\} cards\b/;
     const offenders = sources(SRC)
       // Generator services write diagnostics, not interface copy.
-      .filter((f) => !relative(SRC, f).startsWith('deck-builder/services'))
+      .filter((f) => !relative(SRC, f).replace(/\\/g, '/').startsWith('deck-builder/services'))
       .flatMap((f) => {
         const lines = readFileSync(f, 'utf8').split('\n');
         return lines.flatMap((line, i) =>

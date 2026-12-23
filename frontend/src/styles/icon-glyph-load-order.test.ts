@@ -148,8 +148,9 @@ describe('glyph rules do not race the icon-font chunk', () => {
     expect(GLYPH_PROPS.has('display')).toBe(true);
     expect(GLYPH_PROPS.has('line-height')).toBe(true);
     expect(PIP_PROPS.has('border-radius')).toBe(true);
-    expect([...boot].some((f) => f.endsWith('styles/tokens.css'))).toBe(true);
-    expect([...boot].some((f) => f.endsWith('styles/collection-stats.css'))).toBe(false);
+    const inBoot = [...boot].map((f) => f.replace(/\\/g, '/'));
+    expect(inBoot.some((f) => f.endsWith('styles/tokens.css'))).toBe(true);
+    expect(inBoot.some((f) => f.endsWith('styles/collection-stats.css'))).toBe(false);
   });
 
   it('no one-class rule in a lazily loaded sheet sets a vendor property on a glyph', () => {
