@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { SetMap } from '@/lib/api';
 import type { Deck } from '@/store/decks';
 import type { BinderDef, EnrichedCard } from '@/types/index';
-import { buildBinderPlacement, buildPullList, isPullableKind } from './pull-list';
+import { buildBinderPlacement, buildPullList, indexCollection, isPullableKind } from './pull-list';
 import type { AllocationInfo } from './allocations';
 
 export type DeckPullCounts = Map<string, { pullable: number; total: number }>;
@@ -16,14 +16,23 @@ export function computeDeckPullCounts(
   setMap: SetMap | undefined
 ): DeckPullCounts | null {
   if (binderDefs.length === 0) return null;
-  // The expensive step, materializing every binder, runs once for the whole
-  // page; each deck then only pays slot resolution.
+  // Materializing every binder and indexing the collection run once for the
+  // whole page; each deck then only pays slot resolution.
   const placement = buildBinderPlacement(collectionCards, binderDefs, setMap);
+  const index = indexCollection(collectionCards);
   const counts: DeckPullCounts = new Map();
   for (const deck of decks) {
     let pullable = 0;
     let total = 0;
-    const groups = buildPullList(deck, collectionCards, binderDefs, allocations, setMap, placement);
+    const groups = buildPullList(
+      deck,
+      collectionCards,
+      binderDefs,
+      allocations,
+      setMap,
+      placement,
+      index
+    );
     for (const g of groups) {
       for (const r of g.rows) {
         total += r.qty;

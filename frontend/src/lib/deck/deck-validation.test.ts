@@ -905,3 +905,17 @@ describe('legalityCaveat', () => {
     );
   });
 });
+
+describe('validateDeck work (E1209)', () => {
+  it('reads each name a fixed number of times, not once per other name', () => {
+    let reads = 0;
+    const cards = Array.from({ length: 100 }, (_, i) => {
+      const c = card({ id: `id-${i}` });
+      Object.defineProperty(c, 'name', { get: () => (reads++, `Card ${i}`) });
+      return slot(c, `s${i}`);
+    });
+    validateDeck(cards, [], DECK_FORMAT_CONFIGS.modern, {});
+    // A find per name read about 5,000 times here.
+    expect(reads).toBeLessThan(1000);
+  });
+});

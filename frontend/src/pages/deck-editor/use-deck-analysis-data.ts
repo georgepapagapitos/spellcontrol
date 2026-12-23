@@ -1,5 +1,5 @@
 import { estimatedBracket, statedBracket } from '@/lib/deck/bracket-scheme';
-import { useDeferredValue, useMemo } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import { useDecksStore, type Deck } from '@/store/decks';
 import { useBuildTimeNudge } from '@/lib/coach/use-build-time-nudge';
 import { buildNextBestMoves } from '@/deck-builder/services/deckBuilder/nextBestMove';
@@ -10,19 +10,21 @@ import { onPlanCombos } from '@/lib/coach/coach-changes';
 import { combosThatFit, gapsThatFit, useCoachSettings } from '@/lib/coach/deck-settings-fit';
 import { analyzeDeck } from '@/lib/deck-analysis/deck-analysis';
 import { useTaggerReady } from '@/lib/cards/use-tagger-ready';
-import { findCrossDeckMoves } from '@/lib/coach/cross-deck-moves';
+import type { CrossDeckMove } from '@/lib/coach/cross-deck-moves';
+import { createCrossDeckMovesMemo } from '@/lib/coach/cross-deck-moves-memo';
 import { computeRoleCounts } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
 import { useDeckCombos } from '@/lib/deck-analysis/use-deck-combos';
 import { useCommanderBracketAnalysis } from '@/lib/deck-analysis/use-commander-bracket-analysis';
 import { buildUpgradePlanTools } from '@/lib/coach/upgrade-plan-tools';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
 import { deckMainboardSize } from '@/lib/deck/deck-validation';
-import { NO_DECKS } from './deck-editor-helpers';
 import { useSuggestGroups } from './use-suggest-groups';
 import type { ComboMatchResponse } from '@/types/combos';
 import type { EnrichedCard } from '@spellcontrol/binder-routing';
 import type { AllocationInfo } from '@/lib/collection/allocations';
 import type { DeckFormatConfig } from '@/deck-builder/types';
+
+const NO_MOVES: CrossDeckMove[] = [];
 
 export function useDeckAnalysisData({
   deck,
@@ -109,20 +111,39 @@ export function useDeckAnalysisData({
   // the tagger's roles), not read directly.
   // The scan classifies every card of every deck (1.1 s at 4x CPU on 33 decks)
   // and none of it is on screen at first paint, so it reads a deferred copy of
-  // the deck list: the first render scans nothing, the real scan runs in a
+  // its inputs: the first render scans nothing, the real scan runs in a
   // background render after the page commits, and a deck edit's own render
-  // never waits on it (E412).
-  const crossDeckDecks = useDeferredValue(decks, NO_DECKS);
-  const crossDeckMoves = useMemo(
-    () =>
-      deck && DECK_FORMAT_CONFIGS[deck.format].hasCommander
-        ? findCrossDeckMoves(crossDeckDecks, collectionCards, printingAllocationMap, {
-            toDeckId: deck.id,
-          })
-        : [],
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- taggerReady is a recompute trigger, not read directly
-    [deck, crossDeckDecks, collectionCards, printingAllocationMap, taggerReady]
+  // never waits on it (E412). The inputs are deferred as ONE value, so the scan
+  // never sees this edit's allocations beside the last edit's decks, and never
+  // runs twice for one edit (E1209).
+  const crossDeckTarget = deck && DECK_FORMAT_CONFIGS[deck.format].hasCommander ? deck.id : null;
+  const crossDeckNow = useMemo(
+    () => ({
+      toDeckId: crossDeckTarget,
+      decks,
+      collectionCards,
+      allocations: printingAllocationMap,
+      taggerReady,
+    }),
+    [crossDeckTarget, decks, collectionCards, printingAllocationMap, taggerReady]
   );
+  const crossDeckInput = useDeferredValue(crossDeckNow, null);
+  const [findMoves] = useState(createCrossDeckMovesMemo);
+  const deferredMoves = useMemo(
+    () =>
+      crossDeckInput?.toDeckId
+        ? findMoves(
+            crossDeckInput.decks,
+            crossDeckInput.collectionCards,
+            crossDeckInput.allocations,
+            crossDeckInput.toDeckId,
+            crossDeckInput.taggerReady
+          )
+        : NO_MOVES,
+    [crossDeckInput, findMoves]
+  );
+  // Straight after switching decks the answer is still the last deck's.
+  const crossDeckMoves = crossDeckInput?.toDeckId === crossDeckTarget ? deferredMoves : NO_MOVES;
 
   // Curve-derived land-count advice for the hero — the lands RoleHealth from
   // the same analyzeDeck the Analysis panel renders, so badge and hero agree
@@ -148,12 +169,16 @@ export function useDeckAnalysisData({
   // A generated deck's stored `roleCounts` is a generation-time snapshot that
   // never moves after an edit, and a manual deck has none (the coach used to
   // see every role at 0 there), so it only stands in until the tagger loads.
+  // Keyed on the cards, so the analysis writing back onto the deck doesn't hand
+  // everything downstream a new object to recompute from (E1209).
+  const deckSlots = deck?.cards;
+  const storedRoleCounts = deck?.roleCounts;
   const liveRoleCounts = useMemo(
     () =>
-      deck && taggerReady
-        ? computeRoleCounts(deck.cards.map((c) => c.card)).roleCounts
-        : deck?.roleCounts,
-    [deck, taggerReady]
+      deckSlots && taggerReady
+        ? computeRoleCounts(deckSlots.map((c) => c.card)).roleCounts
+        : storedRoleCounts,
+    [deckSlots, storedRoleCounts, taggerReady]
   );
 
   // E458: the upgrade plan's bracket side. Built only while the plan is open:
