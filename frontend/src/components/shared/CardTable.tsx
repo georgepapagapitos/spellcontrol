@@ -236,6 +236,9 @@ interface FrameProps {
    * unconnected cards rather than one table.
    */
   framed?: boolean;
+  ref?: Ref<HTMLDivElement>;
+  /** Passed through for a list that remembers its row heights. */
+  'data-height-key'?: string;
   children: ReactNode;
 }
 
@@ -250,10 +253,14 @@ export function CardTableFrame({
   selectMode = false,
   className,
   framed = false,
+  ref,
+  'data-height-key': heightKey,
   children,
 }: FrameProps) {
   return (
     <div
+      ref={ref}
+      data-height-key={heightKey}
       className={`collection-table${selectMode ? ' is-selecting' : ''}${
         framed ? ' is-framed' : ''
       }${className ? ` ${className}` : ''}`}

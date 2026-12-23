@@ -46,6 +46,8 @@ import type { BinderDef } from '../types';
 
 const BINDER_ACCOUNT = { title: 'Binder', message: "Couldn't load your binders." };
 
+const NO_SECTIONS: never[] = [];
+
 export function BinderPage() {
   const { id: routeId } = useParams<{ id: string }>();
   // Decorated cards (tags/Secret Lair drops/release dates) + binders +
@@ -604,6 +606,8 @@ export function BinderPage() {
                 binder={driftBinders.find((b) => b.def.id === active.def.id) ?? active}
               />
               <BinderListView
+                // One list per binder, so leaving one records its own heights.
+                key={active.def.id}
                 binder={active}
                 controls={controls}
                 qtyByCopyId={qtyByCopyId}
@@ -630,7 +634,10 @@ export function BinderPage() {
           onClose={() => setAddCardSheetOpen(false)}
         />
       )}
-      <BinderPrintList name={active?.def.name ?? 'Binder'} sections={active?.sections ?? []} />
+      <BinderPrintList
+        name={active?.def.name ?? 'Binder'}
+        sections={active?.sections ?? NO_SECTIONS}
+      />
     </>
   );
 }

@@ -1,5 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import '@/styles/binder-grid-slots.css';
+import './BinderListView.css';
+import { useRowHeightMemory } from './use-row-height-memory';
 import { formatLocationSpan } from '@/lib/binder/card-locations';
 import { hasMultipleVolumes, pageVolume, type Volume } from '@/lib/binder/binder-volumes';
 import type { EnrichedCard, MaterializedBinder } from '@/types/index';
@@ -102,6 +104,7 @@ export function BinderListView({
   const updateBinder = useCollectionStore((s) => s.updateBinder);
   const isRefreshingPrices = useCollectionStore((s) => s.isRefreshingPrices);
   const pushToast = useToastsStore((s) => s.push);
+  const rowsRef = useRowHeightMemory();
   const sortEditable = binder.def.mode !== 'manual' && !binder.def.manualOrder?.length;
   const allocations = useAllocations();
   const cubeListingsFor = useCubeListings();
@@ -356,7 +359,13 @@ export function BinderListView({
         }
         controls={controls}
       />
-      <CardTableFrame columns={columns} framed={isTable}>
+      <CardTableFrame
+        ref={rowsRef}
+        data-height-key={`${binder.def.id}|${density}|${isTable}`}
+        className="binder-list-rows"
+        columns={columns}
+        framed={isTable}
+      >
         {isTable && <CardTableHead columns={columns} />}
         {flat.sectionRows.map(({ sectionKey, rows }, sectionIdx) => {
           const section = binder.sections.find((s) => s.key === sectionKey);
