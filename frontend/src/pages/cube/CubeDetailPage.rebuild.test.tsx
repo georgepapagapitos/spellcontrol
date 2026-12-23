@@ -22,6 +22,7 @@ vi.mock('../../lib/cube/use-owned-pool', () => ({
 }));
 
 import { CubeDetailPage } from './CubeDetailPage';
+import { offeredSizeFloor } from './use-cube-rebuild';
 
 const picks = (n: number, prefix: string, reason = 'goodstuff'): Pick[] =>
   Array.from({ length: n }, (_, i) => ({
@@ -161,14 +162,33 @@ describe('the size a rebuild builds to', () => {
     expect(row('a').cube.picks).toHaveLength(184);
   });
 
-  it('offers no rebuild to nothing', async () => {
+  it('offers no rebuild to nothing, and keeps the card list', async () => {
     useCubeStore.setState({ saved: [saved('a', generated(180, picks(90, 'A')))] });
     generate.mockResolvedValue(generated(180, []));
     renderAt('/decks/cube/a');
     rebuild();
     expect(await screen.findByText(/No eligible cards to rebuild from/)).toBeTruthy();
+    expect(screen.getByText('Color balance')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /retry|try again/i })).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(row('a').cube.picks).toHaveLength(90);
+  });
+});
+
+describe('an emptied cube', () => {
+  it('can be rebuilt back to its size', async () => {
+    useCubeStore.setState({ saved: [saved('a', generated(180, []))] });
+    generate.mockResolvedValue(generated(180, picks(180, 'New')));
+    renderAt('/decks/cube/a');
+    rebuild();
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toContain('goes from 0 cards to 180 cards.');
+  });
+});
+
+describe('offeredSizeFloor', () => {
+  it('is the offered size a cube fills, or its own below them all', () => {
+    expect([offeredSizeFloor(184), offeredSizeFloor(45)]).toEqual([180, 45]);
   });
 });
 

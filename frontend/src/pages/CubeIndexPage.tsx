@@ -12,6 +12,7 @@ import { useCubeStore, SavedCube } from '../store/cube';
 import { useCollectionStore } from '../store/collection';
 import { useDecksStore } from '../store/decks';
 import { bindCubeCopies } from '@/lib/cube/bind-cube-copies';
+import { deleteCube } from '@/lib/cube/delete-cube';
 import { FirstPullState, useFirstPull } from '@/components/shared/AccountLoadError';
 import { SavedCubeMeta } from './cube/CubeResult';
 import { Button } from '../components/shared/Button';
@@ -134,8 +135,8 @@ export function CubeIndexPage() {
                       icon: Trash2,
                       danger: true,
                       // Undoable from the toast, so it doesn't confirm first
-                      // (T157) — removeSaved shows the Undo toast itself.
-                      onClick: () => cubeStore.removeSaved(sc.id),
+                      // (T157) — deleteCube shows the Undo toast itself.
+                      onClick: () => deleteCube(sc.id),
                     },
                   ]}
                 />

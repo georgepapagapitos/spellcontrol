@@ -135,3 +135,41 @@ export function releaseClaimed(
       : s
   );
 }
+
+/**
+ * The bindings a deleted cube comes back with. A later claim wins: a pick whose
+ * copy a deck or another cube has taken since (or that left the collection)
+ * gets another free copy of the card, or none. A pick that had no copy stays
+ * that way. `lost` counts the picks that had one and now don't.
+ */
+export function reclaimSlots(
+  slots: CubePickSlot[],
+  collection: EnrichedCard[],
+  decks: Deck[],
+  otherPhysicalCubes: SavedCube[]
+): { picks: CubePickSlot[]; lost: number } {
+  const kept = releaseClaimed(slots, collection, decks, otherPhysicalCubes);
+  const claimed = new Map<string, AllocationInfo>(buildAllocationMap(decks, otherPhysicalCubes));
+  const take = (copyId: string, name: string) =>
+    claimed.set(copyId, makeDeckAllocationInfo('__cube_pending__', '', '', name));
+  for (const s of kept) if (s.allocatedCopyId) take(s.allocatedCopyId, s.card.name);
+
+  let lost = 0;
+  const picks = kept.map((slot, i) => {
+    if (slot.allocatedCopyId || !slots[i].allocatedCopyId) return slot;
+    const copy =
+      collection.find(
+        (c) =>
+          !claimed.has(c.copyId) &&
+          c.name === slot.card.name &&
+          printingFinishKey(c) === slots[i].printingFinishKey
+      ) ?? pickCollectionCopy(slot.card.name, collection, claimed);
+    if (!copy) {
+      lost++;
+      return slot;
+    }
+    take(copy.copyId, copy.name);
+    return { ...slot, allocatedCopyId: copy.copyId, printingFinishKey: printingFinishKey(copy) };
+  });
+  return { picks, lost };
+}

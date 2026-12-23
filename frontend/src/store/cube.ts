@@ -120,7 +120,9 @@ interface CubeState {
   /** Make a saved cube the current working result. */
   loadSaved: (id: string) => void;
   renameSaved: (id: string, name: string) => void;
-  removeSaved: (id: string) => void;
+  /** Delete with an Undo toast. `reclaim` adjusts the row Undo puts back; call
+   *  `deleteCube` (lib/cube/delete-cube), which supplies it. */
+  removeSaved: (id: string, reclaim?: (removed: SavedCube) => SavedCube) => void;
   /** Toggle a saved cube's physical flag. Pass the freshly-bound `picks` when
    *  turning ON (claims copies); pass `[]` when turning OFF (releases them). */
   setPhysical: (id: string, isPhysical: boolean, picks: CubePickSlot[]) => void;
@@ -290,7 +292,7 @@ export const useCubeStore = create<CubeState>()(
       // Deleting the cube on screen takes the view with it — a result that
       // claims to be a cube that no longer exists would be the same confusion
       // loadedId exists to end.
-      removeSaved: (id) => {
+      removeSaved: (id, reclaim = (removed) => removed) => {
         // Whole synced row, same as deleteDeck (store/decks.ts) — undo is a
         // compensating re-insert under LWW.
         const before = useCubeStore.getState();
@@ -308,8 +310,9 @@ export const useCubeStore = create<CubeState>()(
           tone: 'success',
           actionLabel: 'Undo',
           onAction: () => {
+            const restored = reclaim(removed);
             useCubeStore.setState((s) => ({
-              saved: [removed, ...s.saved],
+              saved: [restored, ...s.saved],
               ...(clearedView ? { result: prevResult, loadedId: prevLoadedId } : {}),
             }));
           },

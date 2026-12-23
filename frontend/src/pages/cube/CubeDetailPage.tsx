@@ -17,6 +17,7 @@ import { useDecksStore } from '../../store/decks';
 import { useToastsStore } from '../../store/toasts';
 import { useAuth } from '../../store/auth';
 import { bindCubeCopies } from '@/lib/cube/bind-cube-copies';
+import { deleteCube } from '@/lib/cube/delete-cube';
 import { getCardsByNames } from '../../deck-builder/services/scryfall/client';
 import {
   cubeExportFileName,
@@ -44,6 +45,7 @@ import { CubePullList } from './CubePullList';
 import { Button, IconButton } from '../../components/shared/Button';
 import { copyToClipboard } from '@/lib/util/clipboard';
 import { NotFoundState } from '@/components/shared/NotFoundState';
+import { LoadError } from '@/components/shared/LoadError';
 
 type DetailTab = 'cards' | 'shopping' | 'pull';
 
@@ -250,12 +252,12 @@ function CubeDetail() {
 
   const handleRename = (name: string) => cubeStore.renameSaved(target.id, name);
   // Undoable from the toast, so it doesn't confirm first (T157) —
-  // removeSaved shows the Undo toast itself.
+  // deleteCube shows the Undo toast itself.
   // Back to the cube list, like the deck editor after a delete: staying here
   // left the user on "Cube not found" for the thing they just removed. Undo
   // brings it back on the list.
   const handleDelete = () => {
-    cubeStore.removeSaved(target.id);
+    deleteCube(target.id);
     navigate('/decks/cube');
   };
   const handleTogglePhysical = () => {
@@ -399,7 +401,7 @@ function CubeDetail() {
             label: 'Rebuild the rest',
             icon: Boxes,
             primary: true,
-            disabled: rebuild.status === 'working' || target.cube.picks.length === 0,
+            disabled: rebuild.status === 'working',
             title: 'Locked cards stay.',
             onClick: () => void rebuild.start(),
           },
@@ -472,6 +474,7 @@ function CubeDetail() {
         {tab === 'cards' && rebuild.status === 'error' && (
           <CubeErrorBlock error={rebuild.error} onRetry={() => void rebuild.start()} />
         )}
+        {tab === 'cards' && rebuild.notice && <LoadError message={rebuild.notice} />}
         {tab === 'cards' && rebuild.status === 'idle' && (
           <CubeResult
             cube={target.cube}
