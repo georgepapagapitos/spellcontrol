@@ -54,6 +54,7 @@ import {
 } from './partial-pull';
 import { changedRow } from './changed-rows';
 import { applyIncoming, stampAcks } from './incoming-rows';
+import * as owed from './owed-rows';
 import { buildOutbound, upsertMutation } from './outbound';
 import {
   carryDerived,
@@ -688,6 +689,7 @@ function resetDriverState(): void {
   noteStoresRead(false);
   takeBinderRemapOwed();
   webUnsyncedIds.clear();
+  owed.clearOrphanedDeletes();
   hydratedUnsyncedIds = new Set();
   pushProgress = null;
 }
@@ -722,8 +724,10 @@ export async function clearCollectionRemote(): Promise<boolean> {
   }
   await refreshPending();
   // Pull the tombstones so the cursor advances past them — otherwise the next
-  // pull replays the whole clear as a delta.
-  await pull();
+  // pull replays the whole clear as a delta. A pull already under way stops at
+  // the clear, so it is followed by another.
+  if (pullingEpoch === currentWipeEpoch()) pullAgain = true;
+  else await pull();
   return true;
 }
 
@@ -741,6 +745,8 @@ export async function flushSync(): Promise<void> {
   // left unsent — logout wipes IDB, so this is the last chance for those rows.
   await webPushChain;
   await pushUnsyncedRows();
+  // A pull is what sends the deletes a closed tab left, if they still should go.
+  if (webUnsyncedIds.size > 0) await pull();
 }
 
 /**
@@ -808,6 +814,24 @@ export async function pushUnsyncedRows(): Promise<void> {
 async function scanUnsyncedRows(): Promise<void> {
   if (shouldQueueLocally()) return;
   for (const key of hydratedUnsyncedIds) webUnsyncedIds.add(key);
+  // Counted as unsent like the rows; `pull()` sends them.
+  for (const key of await owed.findOrphanedDeletes()) webUnsyncedIds.add(key);
+  await refreshPending();
+}
+
+/** After a pull has had its say: what a closed tab still owes (owed-rows.ts). */
+async function sendOwedRows(epoch: number): Promise<void> {
+  // Something is on the wire: what looks owed may be it.
+  if (webPushActive > 0 || shouldQueueLocally()) return;
+  for (const again of [true, false]) {
+    const { muts, restored, settled } = await owed.owedRows((key) => webUnsyncedIds.has(key));
+    if (isStale(epoch)) return;
+    for (const key of settled) webUnsyncedIds.delete(key);
+    if (restored) await rehydrateStoresFromIdb(epoch);
+    // No priors: an unsent delete stays a tombstone, and the next pull retries.
+    if (!again || muts.length === 0) break;
+    await webPush(muts, new Map(), epoch);
+  }
   await refreshPending();
 }
 
@@ -1077,25 +1101,20 @@ async function pullPages(
   const fresh = cursor === 0;
   let appliedAny = false;
   let counts: Partial<Record<EntityKind, number>> | undefined;
-  // Where the next page starts. The saved cursor stops short of any row left
-  // waiting on a push (incoming-rows.ts).
-  let from = cursor;
-  let waiting = Infinity;
   const clears = clearCount;
   await withSuspendedHydration(async () => {
     while (true) {
-      const page = await pullPage(from, fresh);
+      const page = await pullPage(cursor, fresh);
       // A collection clear since: these rows are ones the server has dropped.
       if (isStale(epoch) || clears !== clearCount) break;
       if (page.rows.length > 0) {
         // Before the first row lands: a tab closed mid-write leaves a part too.
         markPullPartial();
         for (const r of page.rows) seen?.add(`${r.kind}:${r.id}`);
-        waiting = Math.min(waiting, (await applyServerRows(page.rows, true, epoch)) ?? Infinity);
+        await applyServerRows(page.rows, true, epoch, false, () => clears !== clearCount);
         // Never advance a cursor past rows a wipe just threw away.
         if (isStale(epoch)) break;
-        from = page.cursor;
-        saveCursor(Math.min(from, waiting - 1));
+        saveCursor(page.cursor);
         markSynced();
         appliedAny = true;
       }
@@ -1193,6 +1212,7 @@ async function pull(): Promise<void> {
     if (appliedAny || storesReadPartial() || unhydratedIds.size > 0) {
       await rehydrateStoresFromIdb(epoch);
     }
+    await sendOwedRows(epoch);
     broadcastCursor();
     pullError = false;
     if (!pulledOnce) {
@@ -1295,8 +1315,9 @@ async function applyPushResult(
     }
   }
 
-  await stampAcks(result.applied, sent, () => isStale(epoch));
+  const replaced = await stampAcks(result.applied, sent, () => isStale(epoch));
   if (isStale(epoch)) return hint;
+  if (replaced) await rehydrateStoresFromIdb(epoch);
 
   if (result.cursor > hint) hint = result.cursor;
   return hint;
@@ -1410,7 +1431,7 @@ async function webPushInner(
     }
     for (const [kind, rows] of restoreByKind) {
       if (isStale(epoch)) return;
-      await estore.putMany(kind, rows);
+      await owed.revertDeletes(kind, rows);
     }
     if (reverted > 0) await rehydrateStoresFromIdb(epoch);
     // No pull will deliver these to the other tabs.
@@ -1607,8 +1628,10 @@ async function applyServerRows(
   notifyForeignDeckEdits: boolean,
   epoch: number,
   /** The server refused this device's write: its rows replace what is here. */
-  force = false
-): Promise<number | undefined> {
+  force = false,
+  /** The collection was cleared since these rows were asked for. */
+  cleared: () => boolean = () => false
+): Promise<void> {
   if (isStale(epoch)) return;
   // What the stores hold for these rows, before any of them is overwritten.
   const heldNow = await storeRows([...new Set(rows.map((r) => r.kind))]);
@@ -1618,9 +1641,9 @@ async function applyServerRows(
   };
   // Recorded before anything is written: a derived save must not get in first.
   for (const r of rows) hold(`${r.kind}:${r.id}`);
-  const { waiting, changedDecks: changedDeckIds } = await applyIncoming(rows, {
+  const { changedDecks: changedDeckIds } = await applyIncoming(rows, {
     force,
-    stale: () => isStale(epoch),
+    stale: () => isStale(epoch) || cleared(),
   });
   if (isStale(epoch)) return;
 
@@ -1651,7 +1674,6 @@ async function applyServerRows(
   if (hydrationSuspendDepth === 0) {
     await rehydrateStoresFromIdb(epoch);
   }
-  return waiting;
 }
 
 /**

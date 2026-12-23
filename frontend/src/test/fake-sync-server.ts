@@ -5,6 +5,7 @@
  * Each test file mocks `@/lib/account/auth-api` with `authApi`.
  */
 import { expect, vi } from 'vitest';
+import { pending } from '@/test/pending';
 
 interface Row {
   kind: string;
@@ -36,6 +37,11 @@ interface FakeServer {
   conflicted: string[];
   /** While set, a push waits for it before the server takes it. */
   pushGate: null | Promise<void>;
+  /**
+   * The next push is never answered: the tab is about to go. `unsent`: the
+   * server never got it; `unanswered`: it took it.
+   */
+  dies: null | 'unsent' | 'unanswered';
   /** Every push rejects, as when the network drops. */
   pushFails: boolean;
   /** This many pushes are applied, then reject: the answer never arrives. */
@@ -58,6 +64,7 @@ export const server = ((globalThis as { __fakeSync?: FakeServer }).__fakeSync ??
   pushFails: false,
   lostAnswers: 0,
   pushGate: null as null | Promise<void>,
+  dies: null as null | 'unsent' | 'unanswered',
 });
 
 export const authApi = {
@@ -91,6 +98,9 @@ export const authApi = {
   },
   pushSync: async ({ upserts, deletions }: { upserts: Op[]; deletions: Op[] }) => {
     await server.pushGate;
+    const dies = server.dies;
+    server.dies = null;
+    if (dies === 'unsent') return pending();
     if (server.pushFails) throw new Error('network');
     server.pushed.push(structuredClone({ upserts, deletions }));
     const applied: unknown[] = [];
@@ -114,6 +124,7 @@ export const authApi = {
       remove(d.kind, d.id);
       applied.push({ kind: d.kind, id: d.id, rev: server.rev, deletedAt: 1 });
     }
+    if (dies === 'unanswered') return pending();
     if (server.lostAnswers > 0) {
       server.lostAnswers--;
       throw new Error('network');
@@ -195,12 +206,19 @@ export async function openTab() {
   const estore = await import('@/lib/sync/entity-store');
   const { lockWrites } = await import('@/lib/sync/wipe-epoch');
   const { takeSaveTurn } = await import('@/lib/sync/held-rows');
-  retirers.push(async () => {
+  /** The tab is closed where it stands: nothing it has under way is waited for. */
+  const kill = () => {
+    sync._setAutoPushEnabledForTests(false);
+    lockWrites();
+    retirers.splice(retirers.indexOf(retire), 1);
+  };
+  const retire = async () => {
     sync._setAutoPushEnabledForTests(false);
     lockWrites();
     for (const kind of estore.SYNCED_KINDS) (await takeSaveTurn(kind))();
     await sync.writeThroughSettled();
-  });
+  };
+  retirers.push(retire);
   const { useDecksStore } = await import('@/store/decks');
   const { useCollectionStore } = await import('@/store/collection');
   const settle = async () => {
@@ -209,7 +227,11 @@ export async function openTab() {
       await sync.writeThroughSettled();
     }
   };
-  return { sync, estore, useDecksStore, useCollectionStore, settle };
+  /** Lets saves reach IndexedDB and the wire, without waiting for any answer. */
+  const settleIdb = async () => {
+    for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 10));
+  };
+  return { sync, estore, useDecksStore, useCollectionStore, settle, settleIdb, kill };
 }
 export type Tab = Awaited<ReturnType<typeof openTab>>;
 
@@ -264,6 +286,7 @@ export async function resetFake(): Promise<void> {
   server.pushFails = false;
   server.lostAnswers = 0;
   server.pushGate = null;
+  server.dies = null;
 }
 
 /** A signed-in tab that already holds two cards and three decks. */

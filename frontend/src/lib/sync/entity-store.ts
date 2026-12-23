@@ -68,6 +68,11 @@ export interface StoredRow {
    * person's edit, so a newer server row still replaces it (E1205).
    */
   derived?: boolean;
+  /**
+   * With rev 0: the newest row the pull delivered while this write was
+   * unacknowledged. Applied or dropped once the server answers (E1205).
+   */
+  held?: StoredRow;
   /** ms epoch; null on live rows. */
   deletedAt: number | null;
   /** Only set on card rows. */
@@ -300,6 +305,49 @@ export function isLocalOnly(row: StoredRow): boolean {
   return row.deletedAt == null && row.rev <= 0;
 }
 
+/** Writes and tombstones of the person's own the server has not acknowledged. */
+export async function unackedRows(kind: EntityKind): Promise<StoredRow[]> {
+  const db = await getDB();
+  const rows = (await db.getAllFromIndex(
+    storeName(kind),
+    'rev',
+    IDBKeyRange.upperBound(0)
+  )) as StoredRow[];
+  // The device-session stamp kept in every store is a rev 0 row too.
+  return rows.filter((r) => r.id !== STAMP_ID);
+}
+
+/**
+ * `rewriteMany` for a pulled page: `build` is given the stored row only where
+ * the answer can depend on it, one that is unacknowledged or newer than `rev`.
+ * Two index reads instead of a get per row.
+ */
+export async function rewritePulled(
+  kind: EntityKind,
+  ids: string[],
+  rev: number,
+  build: (id: string, stored: StoredRow | undefined) => StoredRow | undefined
+): Promise<void> {
+  if (ids.length === 0) return;
+  const gated = await gatedTx([storeName(kind)]);
+  if (!gated) return;
+  const { tx } = gated;
+  const store = tx.objectStore(storeName(kind));
+  const byRev = store.index('rev');
+  const [unacked, newer] = (await Promise.all([
+    byRev.getAll(IDBKeyRange.upperBound(0)),
+    byRev.getAll(IDBKeyRange.lowerBound(rev)),
+  ])) as StoredRow[][];
+  const known = new Map([...unacked, ...newer].map((r) => [r.id, r]));
+  await Promise.all(
+    ids.map(async (id) => {
+      const row = build(id, known.get(id));
+      if (row) await store.put(row);
+    })
+  );
+  await tx.done;
+}
+
 /**
  * Local-only rows (`isLocalOnly`) in every synced kind, read through the
  * existing `rev` index so only rev-0 rows are touched, never the whole store.
@@ -401,7 +449,14 @@ export async function markDeleted(kind: EntityKind, ids: string[]): Promise<void
   const deletedAt = Date.now();
   await rewriteMany(kind, ids, (id, row) =>
     row
-      ? { id, data: null, rev: 0, syncedRev: row.syncedRev ?? Math.max(row.rev, 0), deletedAt }
+      ? {
+          id,
+          data: null,
+          rev: 0,
+          syncedRev: row.syncedRev ?? Math.max(row.rev, 0),
+          deletedAt,
+          held: row.held,
+        }
       : undefined
   );
 }

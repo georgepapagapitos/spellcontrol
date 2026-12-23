@@ -187,10 +187,10 @@ describe.each(KINDS)('%s', (kind) => {
 });
 
 describe('across pages, tabs and a sign-in', () => {
-  it('keeps asking from before a held-back row, through the later pages', async () => {
+  it('keeps a held-back row beside the edit, and does not ask for it again', async () => {
     const { tab, s } = await synced('binder');
     put('binder', 'x', { ...seed('binder'), name: 'theirs' });
-    const held = server.rev;
+    const theirs = server.rev;
     putDeck(deck('z1', []));
     putDeck(deck('z2', []));
     server.pageSize = 1;
@@ -198,9 +198,15 @@ describe('across pages, tabs and a sign-in', () => {
     await pullAround(tab, () => void s.edit({ name: 'mine' }));
     expect(s.row()).toMatchObject({ name: 'mine' });
     expect(tab.useDecksStore.getState().decks.map((d) => d.id)).toEqual(['z1', 'z2']);
+    const kept = async () => (await tab.estore.getById('binder', 'x'))!.held;
+    expect(await kept()).toMatchObject({ rev: theirs, data: { name: 'theirs' } });
     server.asked.length = 0;
     await again(tab);
-    expect(server.asked[0]).toBeLessThan(held);
+    expect(server.asked[0]).toBeGreaterThanOrEqual(theirs);
+    server.pushFails = false;
+    await again(tab);
+    expect(await kept()).toBeUndefined();
+    expect(serverData('binder')).toMatchObject({ name: 'mine' });
   });
 
   it('keeps another tab’s edit that the pulling tab has not heard of', async () => {
@@ -302,15 +308,31 @@ function rng(seed: number) {
 /**
  * One device whose pulls keep arriving late, with pushes that sometimes fail.
  * It shows whatever the person did last after every step, and the server holds
- * that once things are quiet. A delete that could not be sent is put back, so
- * it does not count.
+ * that once things are quiet, through tabs closed with a request on the wire. A
+ * delete that could not be sent is put back, so it does not count.
  */
 describe.each(['list', 'binder', 'cube'] as const)('%s: late pulls and failing pushes', (kind) => {
   it.each([1, 2, 3, 4, 5, 6])('seed %i', async (seed) => {
     const next = rng(seed * 7919 + kind.length);
-    const { tab, s } = await synced(kind);
+    let { tab, s } = await synced(kind);
     let want: string | null = 'old';
     const trail: string[] = [];
+    /** A change goes out, the tab closes before the answer, and one opens. */
+    const close = async (step: number) => {
+      if (!s.row()) return;
+      server.dies = next(2) ? 'unsent' : 'unanswered';
+      const drop = next(3) === 0;
+      trail.push(`${drop ? 'delete' : `edit n${step}`}, closed ${server.dies}`);
+      want = drop ? null : `n${step}`;
+      void (drop ? s.drop() : s.edit({ name: want })).catch(() => {});
+      await tab.settleIdb();
+      tab.kill();
+      server.dies = null;
+      tab = await openTab();
+      await tab.sync.startSync('u1');
+      await tab.settle();
+      s = await store(tab, kind);
+    };
     const act = async (step: number) => {
       const what = next(3);
       if (what === 0 && s.row()) {
@@ -324,7 +346,7 @@ describe.each(['list', 'binder', 'cube'] as const)('%s: late pulls and failing p
       }
     };
     for (let step = 0; step < 14; step++) {
-      const what = next(5);
+      const what = next(6);
       if (what === 0) {
         server.pushFails = !server.pushFails;
         trail.push(server.pushFails ? 'offline' : 'online');
@@ -335,7 +357,8 @@ describe.each(['list', 'binder', 'cube'] as const)('%s: late pulls and failing p
         trail.push('late pull [');
         await pullAround(tab, () => void act(step));
         trail.push(']');
-      } else await act(step);
+      } else if (what === 3) await close(step);
+      else await act(step);
       await tab.settle();
       // With one device, what it shows is always what the person did last.
       expect((s.row()?.name as string | undefined) ?? null, trail.join(', ')).toBe(want);
