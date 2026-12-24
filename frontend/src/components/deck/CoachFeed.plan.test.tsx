@@ -54,6 +54,7 @@ const tools: UpgradePlanTools = {
   raisesBracket: () => false,
   estimateAfter: () => 2,
   weakestCuts: [],
+  protects: () => false,
   bracketReason: () => 'Raises the bracket',
   basics: 10,
   fetchers: 0,
