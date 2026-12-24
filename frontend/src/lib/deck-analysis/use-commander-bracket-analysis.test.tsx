@@ -50,7 +50,7 @@ function sig(
   bracketOverride?: 1 | 2 | 3 | 4 | 5 | null
 ): string {
   return [
-    'v30-analysis-facts',
+    'v31-analysis-verdicts',
     deck.commander?.name ?? '',
     deck.partnerCommander?.name ?? '',
     deck.cards
@@ -228,7 +228,7 @@ describe('useCommanderBracketAnalysis — active', () => {
       await vi.advanceTimersByTimeAsync(600);
     });
     expect(analyzeCommanderDeck).toHaveBeenCalledTimes(1);
-    const next = sig(saved).replace(/^v30-analysis-facts\|/, 'v30-analysis-facts~98|');
+    const next = sig(saved).replace(/^v31-analysis-verdicts\|/, 'v31-analysis-verdicts~98|');
     expect(a.updateDeck).toHaveBeenCalledWith(
       'd1',
       expect.objectContaining({ gradeBracketSignature: next }),

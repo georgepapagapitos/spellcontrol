@@ -246,11 +246,12 @@ function withStallTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
  *        more), not the length of the 30-card list; a combo still waiting for
  *        a card it doesn't name is not a win condition; the basic-land swap
  *        for a "short" color needs spells that miss it on curve.
- *        Also: the engine headline names an axis with both halves, and the win
- *        conditions count a death trigger as a payoff and a loop the deck can
- *        finish as a combo win.
+ *   v31 — Win conditions count a death trigger as a payoff and a loop the deck
+ *        can finish as a combo win, lead with the deck's plan over a combo it
+ *        doesn't turn on, and name each evidence card once. Its own version:
+ *        v30 results are already on devices.
  */
-const ANALYSIS_ENGINE_VERSION = 'v30-analysis-facts';
+const ANALYSIS_ENGINE_VERSION = 'v31-analysis-verdicts';
 
 /** Suffix marking a persisted `gradeBracketSignature` as a PARTIAL result
  *  (no EDHREC page), one per reason (E1174). Distinguishes it from a full result
