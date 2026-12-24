@@ -21,6 +21,7 @@ import { Chip } from '@/components/shared/Chip';
 import { X } from 'lucide-react';
 import { PROXY_HINT } from '@/lib/util/shared-copy';
 import { LoadError } from '@/components/shared/LoadError';
+import { RemovalLines } from './RemovalLines';
 /** True when a printing's availability means the user owns at least one copy. */
 function isOwnedAvailability(a: ChangeOwnership): boolean {
   return a === 'owned' || a === 'in-other-deck' || a === 'in-cube';
@@ -122,6 +123,8 @@ interface Props {
     acquiredPrice?: string;
     priceOverride?: string;
   };
+  /** What lowering the quantity to `qty` would take that isn't a plain copy. */
+  removalLines?: (qty: number) => string[];
   /**
    * The copy's current printing, used only when the live printings lookup
    * fails: quantity, condition, flags and prices can still be saved against
@@ -206,6 +209,7 @@ export function CardEditDialog({
   resolveOwnedFinishes,
   details,
   mixedDetails,
+  removalLines,
   fallbackCard,
   onConfirm,
   onCancel,
@@ -789,6 +793,9 @@ export function CardEditDialog({
                     <span className="card-edit-qty-warn">
                       This will remove the card from your collection
                     </span>
+                  )}
+                  {removalLines && qty < quantity && (
+                    <RemovalLines count={quantity - qty} lines={removalLines(qty)} />
                   )}
                 </div>
               )}

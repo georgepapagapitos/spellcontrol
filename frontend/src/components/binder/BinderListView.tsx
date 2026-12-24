@@ -21,10 +21,13 @@ import { useMediaQuery } from '@/lib/util/use-media-query';
 import {
   buildEditedCards,
   isNoOpCardEdit,
+  revertEdit,
   stackCopies,
   stackDetailMix,
   printingStubFromEnriched,
 } from '@/lib/collection/edit-card';
+import { copiesToRemove, removalLines } from '@/lib/collection/removal-order';
+import { useCopyClaims } from '@/lib/collection/use-copy-claims';
 import { useCollectionStore } from '@/store/collection';
 import { useToastsStore } from '@/store/toasts';
 import { BinderSummaryBar, type BinderViewControls } from './BinderSummaryBar';
@@ -262,6 +265,15 @@ export function BinderListView({
     return stackDetailMix(stackCopies(allCards, editingCard));
   }, [editingCard, editingSingle, allCards]);
 
+  const claims = useCopyClaims();
+  const editRemovalLines = (qty: number) =>
+    editingCard
+      ? removalLines(
+          copiesToRemove(stackCopies(allCards, editingCard), editingQty - qty, claims),
+          claims
+        )
+      : [];
+
   const handleEditConfirm = (selection: PrintingSelection) => {
     if (!editingCard) return;
     // Single-copy edit re-points just this one copy, leaving siblings on the old
@@ -273,12 +285,14 @@ export function BinderListView({
     }
     const prevCards = allCards;
     const cardName = editingCard.name;
-    replaceAllCards(buildEditedCards(editingCard, selection, allCards, copyId));
+    const nextCards = buildEditedCards(editingCard, selection, allCards, copyId, claims);
+    replaceAllCards(nextCards);
     pushToast({
       message: `Updated ${cardName}.`,
       tone: 'success',
       actionLabel: 'Undo',
-      onAction: () => replaceAllCards(prevCards),
+      onAction: () =>
+        replaceAllCards(revertEdit(useCollectionStore.getState().cards, prevCards, nextCards)),
     });
     setEditingCard(null);
   };
@@ -501,6 +515,7 @@ export function BinderListView({
             priceOverride: editingCard.priceOverride,
           }}
           mixedDetails={editingMixedDetails}
+          removalLines={editRemovalLines}
           onConfirm={handleEditConfirm}
           onCancel={() => setEditingCard(null)}
         />

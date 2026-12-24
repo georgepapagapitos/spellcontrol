@@ -1,0 +1,99 @@
+import type { EnrichedCard } from '@/types/index';
+import { formatMoney } from './format-money';
+
+/**
+ * Which copies of a stack leave first when it gets smaller (E1224). Every path
+ * that removes N of several copies (the edit dialog's quantity, Remove copies,
+ * a settled trade) orders them here, so none of them can take a written-on or
+ * claimed copy while a plainer one is there.
+ */
+
+/** What outside the card row ties a physical copy down. */
+export interface CopyClaims {
+  /** Copies a deck or physical cube holds (`useAllocations`). */
+  allocated: ReadonlyMap<string, { ownerName: string }>;
+  /** Copies pinned to a binder. */
+  pinned: ReadonlySet<string>;
+}
+
+/** Every copy pinned to any binder. */
+export function pinnedCopies(binders: { pinnedCopyIds?: string[] }[] = []): Set<string> {
+  return new Set(binders.flatMap((b) => b.pinnedCopyIds ?? []));
+}
+
+export const NO_CLAIMS: CopyClaims = { allocated: new Map(), pinned: new Set() };
+
+/** How much a removal would lose, most important first. Lower leaves first. */
+function weight(c: EnrichedCard, claims: CopyClaims): number[] {
+  const recorded = [
+    !!c.notes?.trim(),
+    c.priceOverride !== undefined,
+    (c.acquiredPrice ?? 0) > 0,
+    !!c.altered,
+    !!c.misprint,
+    claims.pinned.has(c.copyId),
+  ].filter(Boolean).length;
+  const graded =
+    Number(!!c.condition && c.condition !== 'nm') + Number(!!c.language && c.language !== 'en');
+  // A proxy goes before a real card that carries no more than it does.
+  return [recorded, Number(claims.allocated.has(c.copyId)), Number(!c.proxy), graded];
+}
+
+/** Negative when `a` should leave before `b`. */
+export function compareRemoval(a: EnrichedCard, b: EnrichedCard, claims: CopyClaims): number {
+  const bw = weight(b, claims);
+  for (const [i, n] of weight(a, claims).entries()) {
+    if (n !== bw[i]) return n - bw[i];
+  }
+  return 0;
+}
+
+/** The `count` copies to remove; among equals the last in the list goes first. */
+export function copiesToRemove(
+  copies: EnrichedCard[],
+  count: number,
+  claims: CopyClaims
+): EnrichedCard[] {
+  return [...copies]
+    .reverse()
+    .sort((a, b) => compareRemoval(a, b, claims))
+    .slice(0, Math.max(0, count));
+}
+
+/** What sets this copy apart, or '' for a plain one. */
+function describeCopy(c: EnrichedCard, claims: CopyClaims): string {
+  const note = c.notes?.trim();
+  const holder = claims.allocated.get(c.copyId);
+  return [
+    c.condition && c.condition !== 'nm'
+      ? c.condition === 'damaged'
+        ? 'DMG'
+        : c.condition.toUpperCase()
+      : null,
+    c.language && c.language !== 'en' ? c.language.toUpperCase() : null,
+    c.proxy ? 'proxy' : null,
+    c.altered ? 'altered' : null,
+    c.misprint ? 'misprint' : null,
+    note ? `note “${note.length > 40 ? `${note.slice(0, 40)}…` : note}”` : null,
+    (c.acquiredPrice ?? 0) > 0
+      ? `paid ${formatMoney(c.acquiredPrice, { currency: c.acquiredCurrency ?? 'USD' })}`
+      : null,
+    c.priceOverride !== undefined
+      ? `market override ${formatMoney(c.priceOverride, { currency: c.priceOverrideCurrency ?? 'USD' })}`
+      : null,
+    claims.pinned.has(c.copyId) ? 'pinned to a binder' : null,
+    holder ? `in ${holder.ownerName}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** One line per kind of copy being removed that isn't plain: "2 × LP · altered". */
+export function removalLines(removed: EnrichedCard[], claims: CopyClaims): string[] {
+  const counts = new Map<string, number>();
+  for (const c of removed) {
+    const text = describeCopy(c, claims);
+    if (text) counts.set(text, (counts.get(text) ?? 0) + 1);
+  }
+  return [...counts].map(([text, n]) => (n > 1 ? `${n} × ${text}` : text));
+}

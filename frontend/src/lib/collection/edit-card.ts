@@ -3,6 +3,7 @@ import type { Condition, EnrichedCard, Finish } from '@/types/index';
 import { getCurrency } from './currency';
 import { getPrice, holdsPriceOverride } from './card-prices';
 import { formatMoney } from './format-money';
+import { copiesToRemove, NO_CLAIMS, type CopyClaims } from './removal-order';
 
 /**
  * Copies in the same printing+finish stack as `card` — the exact set an edit's
@@ -173,7 +174,7 @@ export function pickPrice(card: ScryfallCard, foil: boolean): number {
  * Apply a printing/finish/quantity edit to a collection and return the FULL new
  * cards array. Existing copies of the edited `(scryfallId, finish)` are updated
  * in place — `copyId` preserved so any deck allocations stay bound; surplus
- * copies drop; shortfalls are filled with fresh copies that carry the original
+ * copies drop, plainest first (`copiesToRemove`); shortfalls are filled with fresh copies that carry the original
  * source provenance. Pure: callers wrap the result with `replaceAllCards(...)`
  * (which re-runs allocation remapping) and clear the edit dialog. Shared by the
  * collection table and both binder views so the edit semantics can't drift.
@@ -193,7 +194,8 @@ export function buildEditedCards(
   editingCard: EnrichedCard,
   selection: PrintingSelection,
   allCards: EnrichedCard[],
-  copyId?: string
+  copyId?: string,
+  claims: CopyClaims = NO_CLAIMS
 ): EnrichedCard[] {
   const sc = selection.card;
   const firstFace = sc.card_faces?.[0];
@@ -296,13 +298,36 @@ export function buildEditedCards(
     (c) => !(c.scryfallId === editingCard.scryfallId && c.finish === editingCard.finish)
   );
 
-  const updated = existing.slice(0, targetQty).map((c) => edit(c, c.copyId));
+  const dropped = new Set(copiesToRemove(existing, existing.length - targetQty, claims));
+  const updated = existing.filter((c) => !dropped.has(c)).map((c) => edit(c, c.copyId));
   const added: EnrichedCard[] = [];
   for (let i = updated.length; i < targetQty; i++) {
     added.push(edit(editingCard, crypto.randomUUID()));
   }
 
   return [...others, ...updated, ...added];
+}
+
+/**
+ * Undo one edit against the collection as it is now. Only the copies the edit
+ * added, changed or removed go back; anything that arrived since (a sync pull,
+ * an add in another tab) stays.
+ */
+export function revertEdit(
+  current: EnrichedCard[],
+  before: EnrichedCard[],
+  after: EnrichedCard[]
+): EnrichedCard[] {
+  const was = new Map(before.map((c) => [c.copyId, c]));
+  const made = new Map(after.map((c) => [c.copyId, c]));
+  const here = new Set(current.map((c) => c.copyId));
+  const restored = current
+    .filter((c) => was.has(c.copyId) || !made.has(c.copyId))
+    .map((c) => {
+      const old = was.get(c.copyId);
+      return old && made.has(c.copyId) && made.get(c.copyId) !== old ? old : c;
+    });
+  return [...restored, ...before.filter((c) => !made.has(c.copyId) && !here.has(c.copyId))];
 }
 
 /**

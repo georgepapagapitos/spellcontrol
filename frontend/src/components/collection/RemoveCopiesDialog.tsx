@@ -2,11 +2,14 @@ import '@/styles/card-edit-dialog.css';
 import { useState } from 'react';
 import { Modal } from '@/components/overlays/Modal';
 import { Button } from '@/components/shared/Button';
+import { RemovalLines } from './RemovalLines';
 
 interface Props {
   cardName: string;
   /** Total copies of this printing+finish currently owned. */
   total: number;
+  /** What removing `count` would take that isn't a plain copy. */
+  removalLines?: (count: number) => string[];
   onConfirm: (count: number) => void;
   onCancel: () => void;
 }
@@ -16,7 +19,7 @@ interface Props {
  * many copies of this one printing+finish to delete. Rows never mix
  * printings, so "remove 2 of 3" is unambiguous.
  */
-export function RemoveCopiesDialog({ cardName, total, onConfirm, onCancel }: Props) {
+export function RemoveCopiesDialog({ cardName, total, removalLines, onConfirm, onCancel }: Props) {
   // Default to one copy, not all of them: this dialog exists because the row
   // is stacked, and "remove some" is why the user is here. Defaulting to
   // `total` made the safe path the extra work, and paired with an autofocused
@@ -85,6 +88,7 @@ export function RemoveCopiesDialog({ cardName, total, onConfirm, onCancel }: Pro
         {qty >= total && (
           <span className="card-edit-qty-warn">This removes every copy of this printing.</span>
         )}
+        {removalLines && <RemovalLines count={clamp(qty)} lines={removalLines(clamp(qty))} />}
       </div>
       <div className="choice-dialog-actions">
         {/* Safe default for a destructive dialog — see ConfirmDialog. */}

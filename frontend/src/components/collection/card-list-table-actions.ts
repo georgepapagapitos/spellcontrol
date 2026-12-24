@@ -12,10 +12,13 @@ import type { AllocationInfo } from '@/lib/collection/allocations';
 import {
   buildEditedCards,
   isNoOpCardEdit,
+  revertEdit,
   stackCopies,
   stackDetailMix,
 } from '@/lib/collection/edit-card';
 import type { Row } from './card-list-table-config';
+import { copiesToRemove, removalLines } from '@/lib/collection/removal-order';
+import { useCopyClaims } from '@/lib/collection/use-copy-claims';
 
 // Everything the collection table does TO cards (E549): the edit dialog's
 // target and confirm, single-row and bulk removal, the bulk proxy toggle and
@@ -67,6 +70,10 @@ export function useCollectionRowActions({
     return stackDetailMix(stackCopies(allCards, editingCard));
   }, [editingCard, editingSingle, allCards]);
 
+  const claims = useCopyClaims();
+  const describeRemoval = (copies: EnrichedCard[], count: number) =>
+    removalLines(copiesToRemove(copies, count, claims), claims);
+
   const handleEditConfirm = (selection: PrintingSelection) => {
     if (!editingCard) return;
     // Single-copy edit re-points just this one copy, leaving siblings on the old
@@ -78,12 +85,14 @@ export function useCollectionRowActions({
     }
     const prevCards = allCards;
     const cardName = editingCard.name;
-    replaceAllCards(buildEditedCards(editingCard, selection, allCards, copyId));
+    const nextCards = buildEditedCards(editingCard, selection, allCards, copyId, claims);
+    replaceAllCards(nextCards);
     pushToast({
       message: `Updated ${cardName}.`,
       tone: 'success',
       actionLabel: 'Undo',
-      onAction: () => replaceAllCards(prevCards),
+      onAction: () =>
+        replaceAllCards(revertEdit(useCollectionStore.getState().cards, prevCards, nextCards)),
     });
     setEditingCard(null);
   };
@@ -132,27 +141,22 @@ export function useCollectionRowActions({
       const key = printingFinishKey(row.card);
       const total = allCards.filter((c) => printingFinishKey(c) === key).length;
       if (total <= 1) {
-        applyRemoval(removeCopiesOfPrinting(allCards, key, 1, allocatedCopyIds).removed);
+        applyRemoval(removeCopiesOfPrinting(allCards, key, 1, claims).removed);
         return;
       }
       setDeletingRow({ card: row.card, key, total });
     },
-    [groupPrintings, allCards, allocatedCopyIds, applyRemoval]
+    [groupPrintings, allCards, claims, applyRemoval]
   );
 
   const confirmDeleteCount = useCallback(
     (count: number) => {
       if (!deletingRow) return;
-      const { removed } = removeCopiesOfPrinting(
-        allCards,
-        deletingRow.key,
-        count,
-        allocatedCopyIds
-      );
+      const { removed } = removeCopiesOfPrinting(allCards, deletingRow.key, count, claims);
       applyRemoval(removed);
       setDeletingRow(null);
     },
-    [deletingRow, allCards, allocatedCopyIds, applyRemoval]
+    [deletingRow, allCards, claims, applyRemoval]
   );
 
   // Expand the row-keyed selection into concrete physical copyIds. When
@@ -248,6 +252,17 @@ export function useCollectionRowActions({
     editingSingle,
     editingQty,
     editingMixedDetails,
+    /** What lowering the edited stack to `qty` would take. */
+    editRemovalLines: (qty: number) =>
+      editingCard ? describeRemoval(stackCopies(allCards, editingCard), editingQty - qty) : [],
+    /** What removing `count` from the stacked row would take. */
+    deleteRemovalLines: (count: number) =>
+      deletingRow
+        ? describeRemoval(
+            allCards.filter((c) => printingFinishKey(c) === deletingRow.key),
+            count
+          )
+        : [],
     openEdit,
     closeEdit: () => setEditingCard(null),
     handleEditConfirm,

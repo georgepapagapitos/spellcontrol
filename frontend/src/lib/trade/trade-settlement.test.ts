@@ -395,3 +395,35 @@ describe('describeSettlement', () => {
     );
   });
 });
+
+describe('planSettlement keeps the special copy (E1224)', () => {
+  const give = [
+    line({
+      oracleId: 'o-sol',
+      name: 'Sol Ring',
+      copies: [{ scryfallId: 'scry-c21', finish: 'nonfoil' }],
+    }),
+  ];
+  const sol = (copyId: string, over: Partial<EnrichedCard> = {}) =>
+    owned({ copyId, name: 'Sol Ring', oracleId: 'o-sol', scryfallId: 'scry-c21', ...over });
+
+  it('hands over the plain copy before a cheaper written-on one', () => {
+    const plan = planSettlement(
+      give,
+      [],
+      [sol('signed', { notes: 'signed' }), sol('plain', { purchasePrice: 9 })]
+    );
+    expect(plan.remove.map((r) => r.copyId)).toEqual(['plain']);
+  });
+
+  it('keeps a pinned copy while an unpinned one is there', () => {
+    const plan = planSettlement(
+      give,
+      [],
+      [sol('pinned'), sol('loose')],
+      new Map(),
+      new Set(['pinned'])
+    );
+    expect(plan.remove.map((r) => r.copyId)).toEqual(['loose']);
+  });
+});

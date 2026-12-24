@@ -1,0 +1,53 @@
+// @vitest-environment happy-dom
+import { describe, it, expect, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { CardEditDialog } from './CardEditDialog';
+import { RemoveCopiesDialog } from './RemoveCopiesDialog';
+
+vi.mock('@/lib/api', () => ({
+  fetchPrintings: () =>
+    Promise.resolve([
+      { id: 'sf-a', set: 'lea', set_name: 'Alpha', collector_number: '1', prices: {} },
+    ]),
+  getSetMap: () => Promise.resolve({}),
+}));
+
+// E1224: a copy that isn't plain is named before the button that removes it.
+describe('naming the copies a smaller quantity takes', () => {
+  const lines = (qty: number) => (qty === 0 ? ['LP · note “signed”', 'altered'] : []);
+
+  it('CardEditDialog lists them under the quantity', async () => {
+    render(
+      <CardEditDialog
+        cardName="Sol Ring"
+        currentScryfallId="sf-a"
+        currentFinish="nonfoil"
+        quantity={2}
+        removalLines={lines}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+    await waitFor(() => screen.getByLabelText('Decrease quantity'));
+    fireEvent.click(screen.getByLabelText('Decrease quantity'));
+    expect(screen.queryByText(/Removes/)).toBeNull();
+    fireEvent.click(screen.getByLabelText('Decrease quantity'));
+    expect(screen.getByText('Removes 2 copies, including:')).toBeTruthy();
+    expect(screen.getByText('LP · note “signed”')).toBeTruthy();
+  });
+
+  it('RemoveCopiesDialog lists them before Remove', () => {
+    render(
+      <RemoveCopiesDialog
+        cardName="Sol Ring"
+        total={3}
+        removalLines={(count) => (count === 2 ? ['altered'] : [])}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+    expect(screen.queryByText('altered')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Increase'));
+    expect(screen.getByText('altered')).toBeTruthy();
+  });
+});

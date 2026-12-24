@@ -1,5 +1,6 @@
 import type { EnrichedCard } from '@/types/index';
 import type { AllocationInfo } from '@/lib/collection/allocations-core';
+import { compareRemoval, type CopyClaims } from '@/lib/collection/removal-order';
 import type { TradeCard, TradeCopy } from './trades-client';
 
 /**
@@ -93,6 +94,8 @@ function matchScore(owned: EnrichedCard, oracleId: string, copy: TradeCopy): num
  *   so a trade never pulls a card out of a deck while an identical one sits in
  *   a binder. Printing and finish still outrank it: when the named printing is
  *   only in a deck, that is the card that physically changed hands.
+ * @param pinned copies pinned to a binder. Among copies that match the trade
+ *   equally, the plainest leaves (`compareRemoval`), ahead of the cheapest.
  *
  * Idempotency is the caller's job and is easy to get right: re-running against
  * a collection the plan was already applied to yields a `remove` list that
@@ -105,7 +108,8 @@ export function planSettlement(
   give: TradeCard[],
   receive: TradeCard[],
   owned: EnrichedCard[],
-  allocated: ReadonlyMap<string, AllocationInfo> = new Map()
+  allocated: ReadonlyMap<string, AllocationInfo> = new Map(),
+  pinned: ReadonlySet<string> = new Set()
 ): SettlementPlan {
   const remove: SettlementRemoval[] = [];
   const short: SettlementShortfall[] = [];
@@ -128,7 +132,8 @@ export function planSettlement(
       for (const candidate of owned) {
         if (claimed.has(candidate.copyId)) continue;
         if (matchScore(candidate, card.oracleId, copy) < 0) continue;
-        if (!best || prefer(candidate, best, card.oracleId, copy, allocated)) best = candidate;
+        if (!best || prefer(candidate, best, card.oracleId, copy, { allocated, pinned }))
+          best = candidate;
       }
       if (!best) {
         missing += 1;
@@ -170,7 +175,7 @@ export function planSettlement(
 /**
  * Whether `a` should leave before `b`. Printing and finish come first (they
  * are what physically changed hands), then a free copy over one a deck or cube
- * holds, then condition, then cheapest: the same ruling copiesByValue applies
+ * holds, then condition, then the plainer copy, then cheapest: the same ruling copiesByValue applies
  * to every automatic pick. Price only matters on a degraded match (the pinned
  * printing is gone, any copy of the card will do), where collection order
  * could silently hand over the most valuable printing.
@@ -180,16 +185,18 @@ function prefer(
   b: EnrichedCard,
   oracleId: string,
   copy: TradeCopy,
-  allocated: ReadonlyMap<string, AllocationInfo>
+  claims: CopyClaims
 ): boolean {
   const aScore = matchScore(a, oracleId, copy);
   const bScore = matchScore(b, oracleId, copy);
   // Bit 0 of the score is condition; the rest is printing and finish.
   if (aScore >> 1 !== bScore >> 1) return aScore > bScore;
-  const aFree = !allocated.has(a.copyId);
-  const bFree = !allocated.has(b.copyId);
+  const aFree = !claims.allocated.has(a.copyId);
+  const bFree = !claims.allocated.has(b.copyId);
   if (aFree !== bFree) return aFree;
   if (aScore !== bScore) return aScore > bScore;
+  const plainer = compareRemoval(a, b, claims);
+  if (plainer !== 0) return plainer < 0;
   return (a.purchasePrice || 0) < (b.purchasePrice || 0);
 }
 
