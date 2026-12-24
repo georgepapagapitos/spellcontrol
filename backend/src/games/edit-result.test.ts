@@ -70,7 +70,8 @@ describe('applyResultEdit', () => {
         [1, null],
         [2, 3],
       ]),
-      { winnerSeat: 1, decks: new Map() }
+      { winnerSeat: 1, decks: new Map() },
+      'commander'
     );
     const bySeat = new Map(out.summary!.seats.map((s) => [s.seat, s.placement]));
     expect(bySeat.get(0)).toBe(null);
@@ -80,12 +81,17 @@ describe('applyResultEdit', () => {
 
   it('writes deck attribution only for the seats it was given', () => {
     const before = [seat({ seat: 0, deckName: 'Old' }), seat({ seat: 1, deckName: 'Keep me' })];
-    const out = applyResultEdit(before, null, {
-      winnerSeat: 0,
-      decks: new Map([
-        [0, { deckId: 'd', deckName: 'New', commander: 'Kenrith', colorIdentity: ['W'] }],
-      ]),
-    });
+    const out = applyResultEdit(
+      before,
+      null,
+      {
+        winnerSeat: 0,
+        decks: new Map([
+          [0, { deckId: 'd', deckName: 'New', commander: 'Kenrith', colorIdentity: ['W'] }],
+        ]),
+      },
+      'commander'
+    );
     expect(out.participants[0].deckName).toBe('New');
     expect(out.participants[0].commander).toBe('Kenrith');
     expect(out.participants[1].deckName).toBe('Keep me');
@@ -98,13 +104,18 @@ describe('applyResultEdit', () => {
       seat({ seat: 0, deckId: 'a', deckVersion: '99:0a1b2c3d' }),
       seat({ seat: 1, deckId: 'b', deckVersion: '98:ffffffff' }),
     ];
-    const out = applyResultEdit(before, null, {
-      winnerSeat: 0,
-      decks: new Map([
-        [0, { deckId: 'a', deckName: 'A', commander: null, colorIdentity: [] }],
-        [1, { deckId: 'c', deckName: 'C', commander: null, colorIdentity: [] }],
-      ]),
-    });
+    const out = applyResultEdit(
+      before,
+      null,
+      {
+        winnerSeat: 0,
+        decks: new Map([
+          [0, { deckId: 'a', deckName: 'A', commander: null, colorIdentity: [] }],
+          [1, { deckId: 'c', deckName: 'C', commander: null, colorIdentity: [] }],
+        ]),
+      },
+      'commander'
+    );
     expect(out.participants[0].deckVersion).toBe('99:0a1b2c3d');
     expect('deckVersion' in out.participants[1]).toBe(false);
   });
