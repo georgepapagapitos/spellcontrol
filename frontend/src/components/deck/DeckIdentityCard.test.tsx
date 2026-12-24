@@ -74,7 +74,8 @@ describe('DeckIdentityCard', () => {
   it('lists every check with its detail, passes included', () => {
     renderCard();
     expect(checkRows()).toEqual(['✓ size ok', '✓ identity ok']);
-    expect(hasText(/^2 of 2 pass$/)).toBe(true);
+    // Each row states its fact; no score of passes rolls them up.
+    expect(document.body.textContent).not.toMatch(/\d+ of \d+ pass/);
   });
 
   it('never repeats the verdict words the strip owns ("All clear", "N to fix")', () => {

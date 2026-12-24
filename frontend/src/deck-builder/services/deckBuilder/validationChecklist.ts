@@ -36,21 +36,19 @@ export type ValidationTone = 'success' | 'warn' | 'err';
 export interface ValidationSummary {
   tone: ValidationTone;
   label: string;
-  reason: string;
 }
 
 /**
  * Roll the checklist up into one line: tone + a short label ("All clear" /
- * "N to fix") + the pass-ratio reason. Shared by the ValidationChecklist chip
+ * "N to fix"), with no score of passes. Shared by the ValidationChecklist chip
  * and the Stats-tab hero so there's one roll-up.
  */
 export function summarizeValidation(result: ValidationResult): ValidationSummary {
-  const { passCount, total, hardFails } = result;
-  const reason = `${passCount} of ${total} checks pass.`;
-  if (hardFails > 0) return { tone: 'err', label: `${hardFails} to fix`, reason };
+  const { hardFails } = result;
+  if (hardFails > 0) return { tone: 'err', label: `${hardFails} to fix` };
   // Unfinished is neither a pass nor clear.
-  if (result.pending) return { tone: 'warn', label: 'Checking…', reason };
-  return { tone: 'success', label: 'All clear', reason };
+  if (result.pending) return { tone: 'warn', label: 'Checking…' };
+  return { tone: 'success', label: 'All clear' };
 }
 
 export interface ValidationInput {

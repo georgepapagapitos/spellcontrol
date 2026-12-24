@@ -65,7 +65,7 @@ export function DeckStatStrip({
         type="button"
         className={`deck-stat deck-stat-btn deck-stat-health deck-stat-health--${health.tone}`}
         onClick={onHealthClick}
-        aria-label={`Deck checks: ${health.label}. ${health.reason} Show deck stats.`}
+        aria-label={`Deck checks: ${health.label}. Show deck stats.`}
       >
         <span className="deck-stat-value">{health.label}</span>
         <span className="deck-stat-label">deck checks</span>

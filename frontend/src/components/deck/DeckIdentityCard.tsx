@@ -207,9 +207,6 @@ export function DeckIdentityCard({
           <div className="deck-identity-card-block">
             <div className="deck-identity-card-block-head">
               <span className="deck-identity-card-eyebrow">Deck checks</span>
-              <span className="deck-identity-card-aside">
-                {validation.passCount} of {validation.total} pass
-              </span>
             </div>
             <ul className="deck-identity-card-checks" aria-label="Deck checks">
               {validation.checks.map((check) => {

@@ -268,13 +268,21 @@ export function colorMissReader(
 const CACHED_LISTS = 8;
 const reports = new Map<string, Promise<CastabilityReport>>();
 
-/** What the simulation reads off a list: a backfilled card is a new list. */
+/** What the report reads off a list (cost, production, text, types, keywords):
+ *  a backfilled card is a new list. */
 export function castabilityKey(
   commanders: readonly ScryfallCard[],
   library: readonly ScryfallCard[]
 ): string {
   const read = (c: ScryfallCard) =>
-    `${c.name} ${c.mana_cost ?? ''} ${c.produced_mana?.join('') ?? ''}`;
+    [
+      c.name,
+      c.mana_cost,
+      c.produced_mana?.join(''),
+      c.type_line,
+      c.oracle_text ?? c.card_faces?.map((f) => f.oracle_text).join(' '),
+      c.keywords?.join(' '),
+    ].join(' ');
   return [...commanders.map(read), '', ...library.map(read).sort()].join('|');
 }
 

@@ -52,7 +52,9 @@ export function DeckCastability({
           />
         </h5>
         <span className="deck-castability-count">
-          {under.length === 0 ? `${measured} of ${measured} pass` : `${under.length} under the bar`}
+          {under.length === 0
+            ? `${measured} ${measured === 1 ? 'spell' : 'spells'}`
+            : `${under.length} under the bar`}
         </span>
       </div>
 

@@ -67,7 +67,8 @@ describe('DeckCastability', () => {
 
   it('says so in one line when every spell clears the bar', () => {
     render(<DeckCastability report={report({ under: [], atBar: [], tightSymbol: null })} owner />);
-    expect(screen.getByText('66 of 66 pass')).toBeTruthy();
+    expect(screen.getByText('66 spells')).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/\d+ of \d+ pass/);
     expect(screen.getByText(/Every spell has its colors on curve\. 97% on average\./)).toBeTruthy();
   });
 

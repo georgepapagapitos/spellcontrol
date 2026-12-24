@@ -192,15 +192,6 @@
   gap: var(--space-2);
 }
 
-.deck-identity-card-aside {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  font-size: var(--text-sm);
-  color: var(--text-secondary);
-}
-
 /* Every check, one hairline row each: glyph · label · detail. Two columns
    once the block is wide enough that a row would otherwise be mostly gap. */
 .deck-identity-card-checks {
