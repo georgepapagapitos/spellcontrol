@@ -84,7 +84,7 @@ export function BuyListDialog({ tally, currency, title, onClose, onPickCard }: P
       <p className="buy-list-meta">
         {count} {count === 1 ? 'card' : 'cards'} missing ·{' '}
         {formatMoney(total, { currency, zeroAsDash: true })}
-        {unpriced > 0 && ` · ${unpricedNote(unpriced)}`}
+        {unpriced > 0 && `, ${unpricedNote(unpriced)}`}
       </p>
       <ul className="buy-list-rows">
         {rows.map((r) => (

@@ -92,7 +92,7 @@ describe('a total says what it leaves out', () => {
         onPickCard={() => {}}
       />
     );
-    expect(document.body.textContent).toContain('3 cards missing · €2.50 · 2 without a price');
+    expect(document.body.textContent).toContain('3 cards missing · €2.50, 2 without a price');
     expect(screen.getByRole('button', { name: 'Preview Mox Amber' }).textContent).toContain('—');
     expect(document.body.textContent).not.toContain('€0.00');
   });
