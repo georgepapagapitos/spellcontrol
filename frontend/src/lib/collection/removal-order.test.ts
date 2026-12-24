@@ -169,8 +169,10 @@ describe('new copies are plain', () => {
 
   it('keeps grade and language, and nothing recorded about the opened copy', () => {
     const made = grow(untouched);
+    // The stack is that one proxy, so the new copy is a proxy too.
+    expect(made.proxy).toBe(true);
     expect(made).toMatchObject({ condition: 'lp', language: 'ja', scryfallId: 's1' });
-    for (const key of ['notes', 'acquiredPrice', 'priceOverride', 'altered', 'proxy', 'misprint']) {
+    for (const key of ['notes', 'acquiredPrice', 'priceOverride', 'altered', 'misprint']) {
       expect(made).not.toHaveProperty(key);
     }
   });
@@ -217,5 +219,66 @@ describe('Undo leaves newer changes alone', () => {
       priceOverrideCurrency: 'USD',
     });
     expect(revertEdit(made, old, made)[0]).toEqual(old[0]);
+  });
+});
+
+describe('Undo of a quantity raise', () => {
+  const before = [copy('a')];
+  const after = [copy('a'), copy('new', { condition: 'nm' })];
+
+  it('removes the copy it added while nobody has touched it', () => {
+    const repriced = [after[0], { ...after[1], purchasePrice: 7, updatedAt: 9 }];
+    expect(ids(revertEdit(repriced, before, after))).toEqual(['a']);
+  });
+
+  it.each<[string, Partial<EnrichedCard>]>([
+    ['a note', { notes: 'bought at the shop' }],
+    ['a paid price', { acquiredPrice: 3 }],
+    ['a new grade', { condition: 'lp' }],
+  ])('keeps an added copy that has since had %s', (_, over) => {
+    const current = [after[0], { ...after[1], ...over }];
+    expect(ids(revertEdit(current, before, after))).toEqual(['a', 'new']);
+  });
+
+  it('does not add a removed copy a second time when it is already back', () => {
+    const two = [copy('a'), copy('b')];
+    expect(ids(revertEdit(two, two, [two[0]]))).toEqual(['a', 'b']);
+  });
+});
+
+describe('Undo and the price of a later printing', () => {
+  const before = [copy('a', { condition: 'nm', purchasePrice: 3, pricedAt: 1 })];
+  const after = [{ ...before[0], condition: 'lp' as const, purchasePrice: 3.5, pricedAt: 2 }];
+
+  it('leaves the price of a printing swapped in since', () => {
+    const swapped = { ...after[0], scryfallId: 's2', purchasePrice: 0, pricedAt: undefined };
+    const [back] = revertEdit([swapped], before, after);
+    expect(back).toMatchObject({ scryfallId: 's2', condition: 'nm', purchasePrice: 0 });
+    expect(back.pricedAt).toBeUndefined();
+  });
+
+  it('puts the price back on the printing the edit left', () => {
+    expect(revertEdit(after, before, after)[0]).toMatchObject({ purchasePrice: 3, pricedAt: 1 });
+  });
+});
+
+describe('a copy added to a stack of proxies', () => {
+  const grow = (cards: EnrichedCard[]) =>
+    buildEditedCards(
+      cards[0],
+      {
+        card: { id: 's1', set: 'cmr', set_name: 'CMR', collector_number: '1' } as never,
+        finish: 'nonfoil',
+        quantity: cards.length + 1,
+      },
+      cards
+    ).find((c) => !cards.some((o) => o.copyId === c.copyId))!;
+
+  it('is a proxy, with no market price', () => {
+    expect(grow([copy('a', { proxy: true })])).toMatchObject({ proxy: true, purchasePrice: 0 });
+  });
+
+  it('is a real card when the stack holds a real one', () => {
+    expect(grow([copy('a', { proxy: true }), copy('b')])).not.toHaveProperty('proxy');
   });
 });

@@ -2,8 +2,8 @@ import { useEffect, useRef } from 'react';
 
 /**
  * The copies about to go that aren't plain, named before the button is pressed
- * (E1224). It appears under the control that caused it, which can sit at the
- * bottom of a scrolling dialog, so it scrolls itself into view.
+ * (E1224). It can appear at the bottom of a scrolling box, so it scrolls itself
+ * into view. The caller owns the live region, which has to be there first.
  */
 export function RemovalLines({ count, lines }: { count: number; lines: string[] }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -14,7 +14,7 @@ export function RemovalLines({ count, lines }: { count: number; lines: string[] 
   }, [shown, key]);
   if (!shown) return null;
   return (
-    <div className="card-edit-removes" role="status" ref={ref}>
+    <div className="card-edit-removes" ref={ref}>
       <span>{count === 1 ? 'Removes this copy:' : `Removes ${count} copies, including:`}</span>
       <ul>
         {lines.map((line) => (

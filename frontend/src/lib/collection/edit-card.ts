@@ -303,10 +303,13 @@ export function buildEditedCards(
   const added: EnrichedCard[] = [];
   // A new copy is a plain one of the opened card as it is now: its printing,
   // finish, grade and language, none of what was recorded about that one copy.
+  // Except proxy on a stack of proxies, which is what the whole stack is.
   // What this same edit changed still applies, through `edit`.
   const opened = existing.find((c) => c.copyId === editingCard.copyId) ?? existing[0];
   const plain: EnrichedCard = { ...(opened ?? editingCard) };
   for (const key of RECORDED) delete plain[key];
+  const proxies = existing.length > 0 ? existing.every((c) => c.proxy) : editingCard.proxy;
+  if (proxies) plain.proxy = true;
   for (let i = updated.length; i < targetQty; i++) {
     added.push(edit(plain, crypto.randomUUID()));
   }
@@ -352,16 +355,20 @@ const PRINTING = [
   'layout',
   'finishes',
   'promoTypes',
+  // The market price is the printing's: never put back onto a different one.
+  'purchasePrice',
+  'pricedAt',
 ];
-/** Stamped by the app, not by the person: they follow the copy back. */
-const STAMPS = ['purchasePrice', 'pricedAt', 'updatedAt'];
+/** What a person can change on a copy after it was made. */
+const CHANGEABLE = [...RECORDED, 'condition', 'language', 'scryfallId', 'finish'] as const;
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Put back what the edit changed on one copy, where nothing newer has. */
 function revertCopy(now: EnrichedCard, before: EnrichedCard, after: EnrichedCard): EnrichedCard {
   type Fields = Record<string, unknown>;
   const [was, made, here] = [before, after, now] as unknown as Fields[];
   const out: Fields = { ...here };
-  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
   const restore = (key: string) => {
     if (same(was[key], made[key])) return;
     if (was[key] === undefined) delete out[key];
@@ -371,18 +378,19 @@ function revertCopy(now: EnrichedCard, before: EnrichedCard, after: EnrichedCard
 
   if (untouched('scryfallId', 'finish')) PRINTING.forEach(restore);
   for (const pair of PAIRS) if (untouched(...pair)) pair.forEach(restore);
-  const grouped = new Set([...PRINTING, ...PAIRS.flat(), ...STAMPS]);
+  const grouped = new Set([...PRINTING, ...PAIRS.flat(), 'updatedAt']);
   for (const key of new Set([...Object.keys(was), ...Object.keys(made)])) {
     if (!grouped.has(key) && untouched(key)) restore(key);
   }
-  STAMPS.forEach(restore);
+  restore('updatedAt');
   return out as unknown as EnrichedCard;
 }
 
 /**
  * Undo one edit against the collection as it is now. Only what the edit added,
  * changed or removed goes back. A copy that arrived since stays, and so does a
- * field changed since (a note added on another device).
+ * field changed since (a note added on another device). An added copy that has
+ * been written on since stays too.
  */
 export function revertEdit(
   current: EnrichedCard[],
@@ -393,7 +401,10 @@ export function revertEdit(
   const made = new Map(after.map((c) => [c.copyId, c]));
   const here = new Set(current.map((c) => c.copyId));
   const restored = current
-    .filter((c) => was.has(c.copyId) || !made.has(c.copyId))
+    .filter((c) => {
+      const added = was.has(c.copyId) ? undefined : made.get(c.copyId);
+      return !added || CHANGEABLE.some((key) => !same(c[key], added[key]));
+    })
     .map((c) => {
       const old = was.get(c.copyId);
       const edited = made.get(c.copyId);

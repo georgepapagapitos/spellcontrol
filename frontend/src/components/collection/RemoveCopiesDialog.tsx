@@ -88,7 +88,9 @@ export function RemoveCopiesDialog({ cardName, total, removalLines, onConfirm, o
         {qty >= total && (
           <span className="card-edit-qty-warn">This removes every copy of this printing.</span>
         )}
-        {removalLines && <RemovalLines count={clamp(qty)} lines={removalLines(clamp(qty))} />}
+        <div role="status">
+          {removalLines && <RemovalLines count={clamp(qty)} lines={removalLines(clamp(qty))} />}
+        </div>
       </div>
       <div className="choice-dialog-actions">
         {/* Safe default for a destructive dialog — see ConfirmDialog. */}

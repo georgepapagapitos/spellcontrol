@@ -463,6 +463,7 @@ export function CardEditDialog({
   const removing = quantity === undefined ? 0 : Math.max(0, quantity - qty);
   // The copies about to go that aren't plain.
   const removed = removing > 0 && removalLines ? removalLines(qty) : [];
+  const hasNotes = removed.length > 0 || quantityField.stackChanged || finishLost;
 
   const isDirty =
     selectedId !== currentScryfallId ||
@@ -894,25 +895,32 @@ export function CardEditDialog({
         )}
       </div>
 
-      {(removed.length > 0 || quantityField.stackChanged || finishLost) && (
-        // Between the scroller and Save, so it covers nothing and is in view
-        // wherever the dialog is scrolled to.
-        <div className="card-edit-foot-notes">
+      {/* Between the scroller and Save, so it covers nothing and is in view
+          wherever the dialog is scrolled to. Always mounted: a live region that
+          arrives with its text in it may not be read out. It scrolls and holds
+          nothing focusable, so it takes focus itself. */}
+      <div
+        className={hasNotes ? 'card-edit-foot-notes' : 'sr-only'}
+        role={hasNotes ? 'region' : undefined}
+        aria-label={hasNotes ? 'Before you save' : undefined}
+        tabIndex={hasNotes ? 0 : undefined}
+      >
+        <div role="status">
           {removed.length > 0 && <RemovalLines count={removing} lines={removed} />}
           {quantityField.stackChanged && (
-            <p role="status">
+            <p>
               Stack changed while open: now {quantity} {quantity === 1 ? 'copy' : 'copies'}.
               {removing > 0 && removed.length === 0 && ` Saving removes ${removing}.`}
             </p>
           )}
           {finishLost && (
-            <p role="status">
+            <p>
               Not printed in {FINISH_LABELS[currentFinish].toLowerCase()}. Saves as{' '}
               {FINISH_LABELS[selectedFinish].toLowerCase()}.
             </p>
           )}
         </div>
-      )}
+      </div>
 
       <div className="modal-footer">
         <Button onClick={onCancel}>Cancel</Button>

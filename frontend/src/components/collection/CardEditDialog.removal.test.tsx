@@ -72,4 +72,26 @@ describe('naming the copies a smaller quantity takes', () => {
       screen.getByText('Stack changed while open: now 4 copies. Saving removes 2.')
     ).toBeTruthy();
   });
+
+  it('keeps one live region mounted, and makes the strip reachable by keyboard', async () => {
+    render(
+      <CardEditDialog
+        cardName="Sol Ring"
+        currentScryfallId="sf-a"
+        currentFinish="nonfoil"
+        quantity={2}
+        removalLines={() => ['altered']}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+    await waitFor(() => screen.getByLabelText('Decrease quantity'));
+    const status = screen.getByRole('status');
+    expect(status.textContent).toBe('');
+    expect(screen.queryByRole('region', { name: 'Before you save' })).toBeNull();
+    fireEvent.click(screen.getByLabelText('Decrease quantity'));
+    expect(screen.getByRole('status')).toBe(status);
+    expect(status.textContent).toContain('altered');
+    expect(screen.getByRole('region', { name: 'Before you save' }).tabIndex).toBe(0);
+  });
 });
