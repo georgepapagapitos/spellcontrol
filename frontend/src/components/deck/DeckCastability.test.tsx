@@ -37,6 +37,17 @@ function report(over: Partial<CastabilityReport> = {}): CastabilityReport {
 }
 
 describe('DeckCastability', () => {
+  it('says how many spells were not scored, and nothing when none were', () => {
+    const { rerender } = render(<DeckCastability report={report({ leftOut: 3 })} owner />);
+    expect(
+      screen.getByText(/3 spells aren't scored: what you pay for them varies \(X, convoke/)
+    ).toBeTruthy();
+    rerender(<DeckCastability report={report({ leftOut: 1 })} owner />);
+    expect(screen.getByText(/1 spell isn't scored: what you pay for it varies/)).toBeTruthy();
+    rerender(<DeckCastability report={report({ leftOut: 0 })} owner />);
+    expect(screen.queryByText(/scored/)).toBeNull();
+  });
+
   it('tells the owner what to add, card by card', () => {
     render(<DeckCastability report={report()} owner />);
     expect(screen.getByText('Red is your tight color. Add red sources.')).toBeTruthy();

@@ -78,6 +78,8 @@ export type LandEntry =
   | { kind: 'reveal'; types: ManaMask }
   /** "unless you control a legendary creature". */
   | { kind: 'legendary' }
+  /** "If you control two or more other lands, it enters tapped" (Den of the Bugbear). Deck page only. */
+  | { kind: 'early' }
   | { kind: 'conditional' };
 
 /** A library search that puts lands onto the battlefield (a fetch land, Cultivate). */
@@ -120,6 +122,10 @@ export interface LandFace {
   /** Its mana ability needs this many lands in play (Temple of the False God: 5). 0 = none. */
   minLands: number;
   choice: ManaChoice | null;
+  /** Colors that need a land of one of these basic types (Verge, Tainted). Deck page only. */
+  gate?: { types: ManaMask; locked: ManaMask };
+  /** Makes mana only with a permanent of this `KIND_BITS` type (Gaea's Cradle). Deck page only. */
+  needsKind?: number;
 }
 
 /** What casting a nonland card does to the mana supply. */
@@ -292,6 +298,14 @@ export interface ManaSimOptions {
   drawOnTurnOne?: boolean;
   /** Opponents at the table (bond lands). Default 3. */
   opponents?: number;
+  /**
+   * The deck page's readings, which the deck generator leaves off: restricted
+   * mana is counted card by card (`./restricted.ts`), and a land search takes
+   * a random copy, not the one about to be drawn.
+   */
+  deckPage?: boolean;
+  /** With `deckPage`, the card behind each of `probes`, in order. */
+  probeCards?: readonly ManaCard[];
 }
 
 /** Castability of one cost across the simulated games. Rates are 0–1; null when never measurable. */

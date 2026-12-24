@@ -114,6 +114,8 @@ export function DeckCastability({
       <p className="deck-castability-scope">
         Over {report.games.toLocaleString('en-US')} goldfish games.
         {costChangedBy && ` ${costChangedBy}'s cost changes aren't counted.`}
+        {!!report.leftOut &&
+          ` ${report.leftOut === 1 ? "1 spell isn't" : `${report.leftOut} spells aren't`} scored: what you pay for ${report.leftOut === 1 ? 'it' : 'them'} varies (X, convoke, free casts).`}
       </p>
     </section>
   );

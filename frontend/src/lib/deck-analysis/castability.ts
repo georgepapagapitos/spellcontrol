@@ -6,12 +6,14 @@ import {
   identityMask,
   MANA_SYMBOLS,
   simulateManaDeck,
+  type ManaCard,
   type ManaCost,
   type CardCastability,
   type ManaSymbol,
   type ManaSimResult,
 } from '@/lib/mana-sim';
 import { simulateManaDeckSteps } from '@/lib/mana-sim/engine';
+import { unjudgedCost } from './unjudged-cost';
 
 /**
  * "Can I cast my spells?" per card, for the Color panel: which spells miss
@@ -33,6 +35,12 @@ import { simulateManaDeckSteps } from '@/lib/mana-sim/engine';
  */
 
 export const CASTABILITY_GAMES = 4000;
+
+/** What the deck page asks of the simulator that the deck generator doesn't. */
+const DECK_PAGE = { deckPage: true } as const;
+
+const unjudgedNames = (...lists: ReadonlyArray<readonly ScryfallCard[]>): Set<string> =>
+  new Set(lists.flatMap((list) => list.filter(unjudgedCost).map((c) => c.name)));
 
 /** How each mana type reads in a sentence. */
 export const SYMBOL_WORD: Record<ManaSymbol, string> = {
@@ -74,6 +82,8 @@ export interface CastabilityReport {
   tightSymbol: ManaSymbol | null;
   /** Colors whose own cards mostly can't be cast for want of them. */
   starved: ManaSymbol[];
+  /** Spells not measured because what you pay for them varies (`unjudgedCost`). */
+  leftOut?: number;
 }
 
 /** Upper end of the Wilson score interval for `p` measured over `n` trials. */
@@ -185,7 +195,8 @@ export function analyzeCastability(
   library: readonly ScryfallCard[],
   games = CASTABILITY_GAMES
 ): CastabilityReport {
-  return castabilityReport(evaluateManabase({ commanders, library }, { games }));
+  const result = evaluateManabase({ commanders, library }, { games, ...DECK_PAGE }, DECK_PAGE);
+  return castabilityReport(result, unjudgedNames(commanders, library));
 }
 
 /** Milliseconds of simulation per slice, checked between turns. */
@@ -208,9 +219,10 @@ export async function analyzeCastabilitySliced(
   games = CASTABILITY_GAMES
 ): Promise<CastabilityReport | null> {
   const slice = { until: 0 };
-  const steps = simulateManaDeckSteps(compileManaDeck({ commanders, library }), {
+  const steps = simulateManaDeckSteps(compileManaDeck({ commanders, library }, DECK_PAGE), {
     games,
     budget: slice,
+    ...DECK_PAGE,
   });
   let step: IteratorResult<void, ManaSimResult>;
   do {
@@ -219,7 +231,7 @@ export async function analyzeCastabilitySliced(
     step = steps.next();
     if (!step.done) await yieldToBrowser();
   } while (!step.done);
-  return isCancelled() ? null : castabilityReport(step.value);
+  return isCancelled() ? null : castabilityReport(step.value, unjudgedNames(commanders, library));
 }
 
 /** The Color panel's castability read, simulated once and only if asked, in
@@ -237,11 +249,20 @@ export function colorMissReader(
   };
 }
 
-function castabilityReport(result: ManaSimResult): CastabilityReport {
-  const measuredRows = [
+function castabilityReport(result: ManaSimResult, unjudged: Set<string>): CastabilityReport {
+  const allRows = [
     ...result.commanders.map((r) => ({ r, commander: true })),
     ...result.cards.map((r) => ({ r, commander: false })),
   ].filter(({ r }) => r.onCurveGivenMana !== null);
+  const measuredRows = allRows.filter(({ r }) => !unjudged.has(r.name));
+  // The deck's average over the library spells that can be judged, per copy.
+  let sum = 0;
+  let copies = 0;
+  for (const { r, commander } of measuredRows) {
+    if (commander) continue;
+    sum += (r.onCurveGivenMana as number) * r.copies;
+    copies += r.copies;
+  }
 
   const under: CastabilityRow[] = [];
   const atBar: CastabilityRow[] = [];
@@ -269,11 +290,12 @@ function castabilityReport(result: ManaSimResult): CastabilityReport {
   return {
     games: result.games,
     measured: measuredRows.length,
-    average: result.castability.onCurveGivenMana,
+    average: copies > 0 ? sum / copies : null,
     under,
     atBar,
     tightSymbol,
     starved: starvedColors(measuredRows.map(({ r }) => r)),
+    leftOut: allRows.length - measuredRows.length,
   };
 }
 
@@ -296,16 +318,19 @@ export function candidateShortfalls(
   games = CASTABILITY_GAMES
 ): Map<string, CastabilityRow> {
   const identity = identityMask(commanders);
-  const probed: { card: ScryfallCard; cost: ManaCost }[] = [];
+  const probed: { card: ScryfallCard; mana: ManaCard; cost: ManaCost }[] = [];
   for (const card of candidates) {
     const mana = classifyManaCard(card, identity);
-    if (mana.cost && !mana.landCard) probed.push({ card, cost: mana.cost });
+    if (mana.cost && !mana.landCard && !unjudgedCost(card))
+      probed.push({ card, mana, cost: mana.cost });
   }
   const out = new Map<string, CastabilityRow>();
   if (probed.length === 0) return out;
-  const result = simulateManaDeck(compileManaDeck({ commanders, library }), {
+  const result = simulateManaDeck(compileManaDeck({ commanders, library }, DECK_PAGE), {
     games,
     probes: probed.map((p) => p.cost),
+    probeCards: probed.map((p) => p.mana),
+    ...DECK_PAGE,
   });
   result.probes.forEach((r, i) => {
     if (clearlyUnder(r, result.games)) out.set(probed[i].card.name, toRow(r, false));

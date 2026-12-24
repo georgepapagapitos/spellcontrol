@@ -338,17 +338,22 @@ function landFaceOf(
   card: ScryfallCard,
   face: Face,
   identity: ManaMask,
-  pathway: Face | null
+  pathway: Face | null,
+  deckPage: boolean
 ): LandFace {
   const text = normalise(face.text);
   const names = [face.name, card.name];
   const identitySet = new Set(['W', 'U', 'B', 'R', 'G'].filter((_, i) => identity & (1 << i)));
-  const free = unconditionalMana(face.text);
+  // The deck page counts restricted mana card by card, so its full reading keeps
+  // it: left in, the restriction drops the ability, and Unclaimed Territory
+  // reads as colorless to every spell.
+  const rules = deckPage ? face.text.replace(new RegExp(RESTRICTION, 'gi'), '') : face.text;
+  const free = unconditionalMana(rules);
   const produced = maskOf(
     producedManaColors(
       {
         ...card,
-        oracle_text: free ? free.text : face.text,
+        oracle_text: free ? free.text : rules,
         type_line: face.typeLine,
         ...(free?.colours ? { produced_mana: free.colours } : {}),
       },
@@ -392,6 +397,42 @@ function landFaceOf(
     minLands: minLands ? countWord(minLands[1]) : 0,
     choice,
   };
+}
+
+const GATED_ADD = /: add ([^.]*)\. activate only if you control an? (\w+)(?: or an? (\w+))?\./;
+
+/** What `ClassifyOptions.deckPage` reads differently on a land face. */
+function deckPageLand(land: LandFace, face: Face, card: ScryfallCard): LandFace {
+  const text = normalise(face.text);
+  const out = { ...land };
+  const self = selfSubject([face.name, card.name]);
+  if (new RegExp(`if you control two or more other lands, ${self} enters`).test(text)) {
+    out.entry = { kind: 'early' };
+  }
+  const symbolMask = (s: string): ManaMask =>
+    maskOf([...s.matchAll(/\{([wubrgc])\}/g)].map(([, sym]) => sym));
+  const lines = text.split('\n').filter((l) => /:\s*add\b/.test(l));
+  let free = 0;
+  let locked = 0;
+  let types = 0;
+  for (const line of lines) {
+    const gate = GATED_ADD.exec(line);
+    const wanted = gate ? typesIn(`${gate[2]} ${gate[3] ?? ''}`) : 0;
+    if (gate && wanted) {
+      locked |= symbolMask(gate[1]);
+      types |= wanted;
+    } else {
+      free |= symbolMask(line);
+    }
+  }
+  if (types && locked & ~free) out.gate = { types, locked: locked & ~free };
+  const each = lines.map((l) =>
+    /: add \{[wubrgc]\} for each (creature|artifact|enchantment) you control\./.exec(l)
+  );
+  if (each.length > 0 && each.every(Boolean)) {
+    out.needsKind = KIND_BITS[each[0]![1] as keyof typeof KIND_BITS];
+  }
+  return out;
 }
 
 /** The card naming itself: "this artifact", its name, a legend's short name ("Rasputin"). */
@@ -503,6 +544,12 @@ export interface ClassifyOptions {
    * as `ramp` when this classifier found ramp in its text.
    */
   roleOf?: (name: string) => SimCard['role'];
+  /**
+   * The deck page's land readings (the deck generator leaves them off): a
+   * Verge or Tainted land's colors need their land type, Den of the Bugbear's
+   * cycle enters untapped early, and Gaea's Cradle needs a creature.
+   */
+  deckPage?: boolean;
 }
 
 interface ManaReading {
@@ -517,7 +564,8 @@ function manaOf(
   card: ScryfallCard,
   identity: ManaMask,
   cost: ManaCost | null,
-  withNeeds: boolean
+  withNeeds: boolean,
+  deckPage: boolean
 ): ManaReading {
   const [front, back] = facesOf(card);
   const landCard = isLandType(front.typeLine);
@@ -527,13 +575,10 @@ function manaOf(
     card.layout === 'modal_dfc' && landCard && back !== undefined && isLandType(back.typeLine)
       ? back
       : null;
-  const land = landCard
-    ? landFaceOf(card, front, identity, pathway)
-    : mdfc
-      ? landFaceOf(card, back, identity, null)
-      : null;
+  const landFace = landCard ? front : mdfc ? back : null;
+  const land = landFace ? landFaceOf(card, landFace, identity, pathway, deckPage) : null;
   return {
-    land,
+    land: land && deckPage ? deckPageLand(land, landFace as Face, card) : land,
     mdfc,
     ramp: landCard ? null : rampOf(card, front, identity, withNeeds),
     ritual: landCard ? null : ritualOf(front, cost),
@@ -604,7 +649,8 @@ export function classifyManaCard(
   // The full reading, restricted mana and costly abilities included: what the
   // card makes in a deck that can spend and pay for all of it, and what its
   // role label reads.
-  const full = manaOf(card, identity, cost, true);
+  const deckPage = opts.deckPage ?? false;
+  const full = manaOf(card, identity, cost, true, deckPage);
   const typeForKeep = (card.type_line ?? front.typeLine).toLowerCase();
   const role = opts.roleOf ? opts.roleOf(card.name) : full.ramp ? 'ramp' : null;
   // Restricted mana and abilities whose cost needs more than a goldfish has
@@ -615,7 +661,8 @@ export function classifyManaCard(
   let mana = full;
   let spend: ManaCard['spend'];
   if (restriction || needs) {
-    const base = manaOf(restriction ? withoutRestrictedMana(card) : card, identity, cost, false);
+    const stripped = restriction ? withoutRestrictedMana(card) : card;
+    const base = manaOf(stripped, identity, cost, false, deckPage);
     if (JSON.stringify(base) !== JSON.stringify(full)) {
       mana = base;
       spend = {

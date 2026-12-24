@@ -100,6 +100,14 @@
  * adventure, a split card's second half) is not measured. Opponents never
  * interact. Surfaces should say it is a goldfish.
  *
+ * ## The deck page (`deckPage`)
+ *
+ * The deck page's castability passes `deckPage` to `compileManaDeck` and the
+ * run: restricted mana is counted card by card (`./restricted.ts`), Verge,
+ * Tainted, the Den of the Bugbear cycle and Gaea's Cradle follow their text,
+ * and a land search takes a random copy. Everything else, the deck generator
+ * included, leaves it off.
+ *
  * ## Validation
  *
  * `karsten.test.ts` reproduces Frank Karsten's published 99-card colour-source
