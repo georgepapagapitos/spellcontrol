@@ -6,7 +6,8 @@ import {
   statedBeforeUpdate,
   statedBracket,
 } from '@/lib/deck/bracket-scheme';
-import { primaryEngine } from '@/deck-builder/services/synergy/deckSynergy';
+import { coachRoleTargets } from '@/deck-builder/services/deckBuilder/validationChecklist';
+import { namedEngine } from '@/deck-builder/services/synergy/deckSynergy';
 import { useDecksStore, effectiveBracket, type Deck } from '@/store/decks';
 import { DeckDisplay } from '@/components/deck/DeckDisplay';
 import { type DeckView } from '@/lib/deck-analysis/deck-view';
@@ -231,6 +232,7 @@ export function DeckEditorLayout({
   const updateDeck = useDecksStore((s) => s.updateDeck);
   const markArrivalsReviewed = useDecksStore((s) => s.markArrivalsReviewed);
   const decks = useDecksStore((s) => s.decks);
+  const engine = namedEngine(deck.synergyAnalysis?.axes, deck.winConditions?.primary?.category);
   return (
     <>
       <div className="deck-editor-layout">
@@ -366,6 +368,7 @@ export function DeckEditorLayout({
             onSetArchetypeOverride={(a) => updateDeck(deck.id, { archetypeOverride: a })}
             deckGrade={deck.deckGrade}
             planScore={deck.planScore}
+            winCategory={deck.winConditions?.primary?.category}
             analysisUnfinished={isPartialAnalysis(deck.gradeBracketSignature)}
             edhrecNumDecks={deck.edhrecNumDecks}
             averageSalt={deck.averageSalt}
@@ -424,9 +427,9 @@ export function DeckEditorLayout({
                   bracketEstimate={estimatedBracket(deck) ?? null}
                   statedBeforeUpdate={statedBeforeUpdate(deck)}
                   revealKey={scoreRevealKey}
-                  engineLabel={primaryEngine(deck.synergyAnalysis?.axes)?.label}
-                  engineProducers={primaryEngine(deck.synergyAnalysis?.axes)?.producers}
-                  enginePayoffs={primaryEngine(deck.synergyAnalysis?.axes)?.payoffs}
+                  engineLabel={engine?.label}
+                  engineProducers={engine?.producers}
+                  enginePayoffs={engine?.payoffs}
                   engineUnknown={!deck.synergyAnalysis}
                   comboInDeck={comboInDeckCount}
                   comboOneAway={comboOneAwayCount}
@@ -556,7 +559,7 @@ export function DeckEditorLayout({
                     isPartialAnalysis(deck.gradeBracketSignature) ? undefined : deck.planScore
                   }
                   roleCounts={liveRoleCounts ?? {}}
-                  roleTargets={deck.roleTargets ?? {}}
+                  roleTargets={coachRoleTargets(deck.roleTargets ?? {}, deck.winConditions)}
                   deckSize={
                     deck.cards.length + (deck.commander ? 1 : 0) + (deck.partnerCommander ? 1 : 0)
                   }
@@ -643,6 +646,7 @@ export function DeckEditorLayout({
                 // picks live in the Tune Improve engine (synergy source).
                 <EnginePanel
                   analysis={deck.synergyAnalysis}
+                  winCategory={deck.winConditions?.primary?.category}
                   onAdd={handleAddEngineCard}
                   showSuggestions={false}
                   axisSummaries={axisSummaries}

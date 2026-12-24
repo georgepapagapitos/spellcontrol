@@ -93,6 +93,7 @@ export function DeckAnalysisPane({
       onRetryAnalysis={host.onRetryAnalysis}
       edhrecMissing={host.edhrecMissing}
       analysisUnfinished={host.analysisUnfinished}
+      winCategory={host.winCategory}
       commander={host.commander}
       partnerCommander={host.partnerCommander}
       format={format}

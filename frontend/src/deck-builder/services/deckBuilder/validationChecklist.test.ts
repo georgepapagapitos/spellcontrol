@@ -218,11 +218,21 @@ describe('the checks behind build health (E1218)', () => {
   const run = (extra: Partial<ValidationInput>) =>
     buildValidationChecklist({ cards: legalDeck(), ...extra });
 
-  it('keeps tutors out of the draw count and says so', () => {
+  it('states one draw count, and says how many are tutors when that matters', () => {
     const r = run({ roleCounts: { cardDraw: 9 }, roleTargets: ROLE_TARGETS, drawTutors: 6 });
     expect(r.checks.find((c) => c.id === 'cardDraw')).toMatchObject({
-      detail: '3 / 10, tutors not counted',
+      status: 'warn',
+      detail: '9 / 10, 6 are tutors',
       blocksDialedIn: true,
+    });
+  });
+
+  it('reads counterspells beside removal before calling it far short', () => {
+    const r = run({ roleCounts: { removal: 2 }, roleTargets: { removal: 4 }, counterspells: 4 });
+    expect(r.checks.find((c) => c.id === 'removal')).toMatchObject({
+      status: 'warn',
+      detail: '2 / 4, plus 4 counterspells',
+      blocksDialedIn: false,
     });
   });
 

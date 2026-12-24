@@ -1,3 +1,4 @@
+import type { WinConCategory } from '@/deck-builder/services/winConditions/types';
 import type { DeckView } from '@/lib/deck-analysis/deck-view';
 import type { EdhrecGap } from '@/deck-builder/services/edhrec/missing';
 import type { ClockCard } from '@/lib/mana-sim/opening-hand-sim';
@@ -337,6 +338,8 @@ export interface DeckDisplayProps {
   edhrecMissing?: EdhrecGap | null;
   /** Card lookups didn't finish: what the analysis would score is unchecked. */
   analysisUnfinished?: boolean;
+  /** The deck's main win path (`winConditions.primary`), for naming its engine. */
+  winCategory?: WinConCategory;
   /**
    * Session-scoped reveal key for score animations. When non-null, plays the
    * 0→target reveal tween on first delivery; null/undefined suppresses the reveal.

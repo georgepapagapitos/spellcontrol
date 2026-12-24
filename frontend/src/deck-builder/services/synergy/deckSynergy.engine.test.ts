@@ -1,24 +1,34 @@
 import { describe, expect, it } from 'vitest';
-import { axisBalance, primaryEngine } from './deckSynergy';
+import { namedEngine } from './deckSynergy';
+
+const axis = (
+  key: 'superfriends' | 'poison' | 'equipment' | 'tribal' | 'tokens',
+  producers: number,
+  payoffs: number
+) => ({ axis: key, producers, payoffs });
 
 describe('the engine the deck page names', () => {
-  it('skips a busier axis that has no payoff', () => {
-    const axes = [
-      { label: 'Equipment', producers: 12, payoffs: 0 },
-      { label: 'Tokens', producers: 4, payoffs: 4 },
-    ];
-    expect(primaryEngine(axes)?.label).toBe('Tokens');
+  it('agrees with how the deck wins, not with whatever is busiest', () => {
+    // An Atraxa list: 27 planeswalker-ish cards, 5 planeswalkers, wins by infect.
+    const axes = [axis('superfriends', 27, 2), axis('poison', 20, 4)];
+    expect(namedEngine(axes, 'poison')?.axis).toBe('poison');
   });
 
-  it('names none when no axis has both halves', () => {
-    expect(primaryEngine([{ producers: 7, payoffs: 0 }])).toBeUndefined();
-    expect(primaryEngine(undefined)).toBeUndefined();
+  it('names none on thin evidence', () => {
+    // A Kozilek list: the Eldrazi read as 3 and 3, capped at the payoff count.
+    expect(namedEngine([axis('tribal', 3, 3)], 'go-wide')).toBeUndefined();
+    expect(namedEngine([axis('equipment', 12, 0)], 'go-wide')).toBeUndefined();
+    expect(namedEngine(undefined, undefined)).toBeUndefined();
   });
 
-  it('words each engine from its own numbers', () => {
-    expect(axisBalance(27, 2)).toBe('lopsided');
-    expect(axisBalance(1, 5)).toBe('lopsided');
-    expect(axisBalance(19, 20)).toBe('balanced');
-    expect(axisBalance(15, 4)).toBeNull();
+  it('counts a voltron commander as the payoff of its equipment', () => {
+    const axes = [axis('equipment', 12, 0)];
+    expect(namedEngine(axes, 'voltron')).toMatchObject({ producers: 12, payoffs: 1 });
+  });
+
+  it('takes the busiest engine when the win path says nothing', () => {
+    const axes = [axis('tokens', 8, 4), axis('tribal', 19, 20)];
+    expect(namedEngine(axes, 'infinite-combo')?.axis).toBe('tribal');
+    expect(namedEngine(axes, undefined)?.axis).toBe('tribal');
   });
 });

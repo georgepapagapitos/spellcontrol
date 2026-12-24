@@ -6,7 +6,8 @@ import { buildManaData } from '@/lib/deck-analysis/build-mana-data';
 import { sideboardLimit, type IllegalPair } from '@/lib/deck/deck-validation';
 import { computeRoleCounts } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
 import {
-  alwaysEntersTapped,
+  countTaplands,
+  countCounterspells,
   buildValidationChecklist,
   summarizeValidation,
 } from '@/deck-builder/services/deckBuilder/validationChecklist';
@@ -193,10 +194,7 @@ export function useDeckAnalysis({
         : undefined,
     [format, formatConfig, commander, partnerCommander, cards, bracket, taggerReady]
   );
-  const taplands = useMemo(() => {
-    const lands = allCards.filter((c) => (c.type_line ?? '').split('//')[0].includes('Land'));
-    return { tapped: lands.filter(alwaysEntersTapped).length, lands: lands.length };
-  }, [allCards]);
+  const taplands = useMemo(() => countTaplands(allCards), [allCards]);
   const validation = useMemo(
     () =>
       buildValidationChecklist({
@@ -206,9 +204,11 @@ export function useDeckAnalysis({
         roleTargets,
         expectsRoleTargets: !!formatConfig.hasCommander && !!commander,
         drawTutors: shownRoles.cardDrawSubtypeCounts?.tutor,
-        // The static format band (no curve read yet) isn't worth a check.
+        counterspells: countCounterspells(allCards),
+        // The static format band (no curve read yet) isn't worth a check, and
+        // without a bracket the owner and a visitor would read different ranges.
         lands:
-          landsRole?.suggested != null
+          bracket && landsRole?.suggested != null
             ? { count: landsRole.effective ?? landsRole.count, range: landsRole.range }
             : undefined,
         castableAverage: castability?.average,
@@ -229,6 +229,7 @@ export function useDeckAnalysis({
       roleTargets,
       commander,
       landsRole,
+      bracket,
       castability,
       taplands,
       manaData.averageCmc,

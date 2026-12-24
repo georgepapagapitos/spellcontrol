@@ -19,7 +19,8 @@ import type { ParsedCard } from '../synergy/text';
 import { classifyCard } from '../synergy/classify';
 import type { DeckSynergy } from '../synergy/deckSynergy';
 import type { CardLike } from '../synergy/text';
-import type { WinCondition, WinConditionAnalysis } from './types';
+import type { WinCondition, WinConditionAnalysis, WinConCategory } from './types';
+import type { AxisKey } from '../synergy/axes';
 import { loopConverts, type DeckPayoffs } from './comboPayoffs';
 
 export interface DetectedComboForWinCon {
@@ -43,6 +44,9 @@ export interface WinConditionInput {
   /** What the deck's own cards turn into a win (`deckComboPayoffs`), the rule
    *  the Coach's combo rows read. Omitted, a loop's results alone decide. */
   payoffs?: DeckPayoffs;
+  /** The deck page's reading order: a combo the plan doesn't turn on is named
+   *  after the plan. Generation leaves this off. */
+  leadWithPlan?: boolean;
 }
 
 // ── Alt-win oracle scan ───────────────────────────────────────────────────────
@@ -312,6 +316,18 @@ function aristocratsSummary(outlets: string[], payoffs: string[], drains: string
   return parts.join(', ');
 }
 
+/** The engine axes that make a strategic path the deck's own plan. */
+const PLAN_AXES: Partial<Record<WinConCategory, readonly AxisKey[]>> = {
+  'go-wide': ['tokens', 'tribal'],
+  aristocrats: ['sacrifice'],
+  voltron: ['equipment', 'auras'],
+  poison: ['poison'],
+  mill: ['mill'],
+};
+
+/** Up to eight cards to show for a path; a card run many times is one. */
+const distinct = (names: string[]): string[] => [...new Set(names)].slice(0, 8);
+
 // ── Main detector ─────────────────────────────────────────────────────────────
 
 /**
@@ -388,7 +404,7 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
       category: 'infinite-combo',
       label: 'Infinite combo',
       summary: `${comboWin.length} complete ${what}: ${marquee.slice(0, 2).join(' + ')}`,
-      evidence: allCards.slice(0, 8),
+      evidence: distinct(allCards),
       score: 5 + comboWin.length * 3,
       // Assembled = every library piece of any ONE complete combo drawn.
       assembly: comboWin.map((c) => {
@@ -409,7 +425,7 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
       category: 'alt-win',
       label: 'Alt-win',
       summary: `${altWinCards.length} alternate win-condition card${altWinCards.length === 1 ? '' : 's'}`,
-      evidence: altWinCards,
+      evidence: distinct(altWinCards),
       score: 4 + altWinCards.length * 2,
       // Each alt-win card is a standalone win button — any one suffices.
       assembly: [{ names: library(altWinCards), need: 1 }],
@@ -429,7 +445,7 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
       category: 'mill',
       label: 'Mill',
       summary: `${millCards.length} mill card${millCards.length === 1 ? '' : 's'} targeting opponents`,
-      evidence: millCards.slice(0, 8),
+      evidence: distinct(millCards),
       score: millCards.length + (millInvested ? INVESTED_BONUS : 0),
       assembly: strategicAssembly(millCards, STRATEGIC_MIN_CARDS),
     });
@@ -457,7 +473,7 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
       category: 'poison',
       label: 'Poison / infect',
       summary: `${poisonCards.length} infect/toxic/poison card${poisonCards.length === 1 ? '' : 's'}`,
-      evidence: poisonCards.slice(0, 8),
+      evidence: distinct(poisonCards),
       score: poisonCards.length + (poisonInvested ? INVESTED_BONUS : 0),
       // Matches the ≥2 qualification gate above — poison needs less mass.
       assembly: strategicAssembly(poisonCards, 2),
@@ -508,7 +524,7 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
       category: 'go-wide',
       label: 'Go-wide tokens',
       summary: `${engineNote}${tokenCards.length} token maker${tokenCards.length === 1 ? '' : 's'}${anthemCards.length > 0 ? `, ${anthemCards.length} anthem${anthemCards.length === 1 ? '' : 's'}` : ''}`,
-      evidence: allEvidence.slice(0, 8),
+      evidence: distinct(allEvidence),
       score: goWideCount + (goWideInvested ? INVESTED_BONUS : 0),
       // Flat count over producers+anthems; require-a-payoff-drawn if
       // this reads too optimistic for anthem-light lists.
@@ -542,7 +558,7 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
       label: hasDrain ? 'Aristocrats / drain' : 'Aristocrats',
       // Counted over the 99, as the Engine panel counts its enablers and payoffs.
       summary: aristocratsSummary(library(sacOutlets), library(sacPayoffs), library(drainCards)),
-      evidence: aristoEvidence.slice(0, 8),
+      evidence: distinct(aristoEvidence),
       score:
         aristoEvidence.length +
         (aristoInvested ? INVESTED_BONUS : 0) +
@@ -576,7 +592,7 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
       category: 'burn',
       label: burnEngines.length > 0 ? 'Burn / damage engines' : 'Burn',
       summary: parts.join(', '),
-      evidence: burnCards.slice(0, 8),
+      evidence: distinct(burnCards),
       score: burnCards.length + (burnInvested ? INVESTED_BONUS : 0),
       assembly: strategicAssembly(burnCards, STRATEGIC_MIN_CARDS),
     });
@@ -610,7 +626,7 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
         category: 'voltron',
         label: 'Voltron / commander damage',
         summary: `${equipCards.length} equipment${auraCards.length > 0 ? `, ${auraCards.length} aura${auraCards.length === 1 ? '' : 's'}` : ''}${cmdEvasion ? ', commander has evasion' : ''}`,
-        evidence: allEvidence.slice(0, 8),
+        evidence: distinct(allEvidence),
         score: voltronScore,
         // Two pieces of gear on the (always-available) commander = suited up.
         assembly: strategicAssembly(allEvidence, 2),
@@ -644,6 +660,17 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
   // Each block has already applied its own qualification gate, so any candidate
   // here is a genuine path; rank by score (commitment) descending.
   candidates.sort((a, b) => b.score - a.score);
+  // A combo scores by how many lines there are, which says nothing about how
+  // often one comes together: an elf deck with five loops still wins by elves.
+  // It leads when the commander is a piece, or the deck has no engine-backed
+  // plan of its own.
+  if (input.leadWithPlan && candidates[0]?.category === 'infinite-combo') {
+    const commanderCombos = comboWin.some((c) => c.cards.some((n) => commandZone.has(n)));
+    const plan = candidates.findIndex((c) =>
+      PLAN_AXES[c.category]?.some((axis) => investedSet.has(axis))
+    );
+    if (!commanderCombos && plan > 0) candidates.unshift(...candidates.splice(plan, 1));
+  }
 
   // Assembly-clock wildcards — scanned regardless of which paths qualified.
   const tutors = cards.filter((c) => isTutor(parseCard(c).oracle)).map((c) => c.name);

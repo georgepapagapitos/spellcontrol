@@ -15,15 +15,18 @@ import {
 import { analyzeDeck } from '@/lib/deck-analysis/deck-analysis';
 import { analyzeCastability } from '@/lib/deck-analysis/castability';
 import {
-  alwaysEntersTapped,
   buildValidationChecklist,
+  countCounterspells,
+  countTaplands,
   healthHeldBack,
+  healthVerdict,
+  summarizeValidation,
 } from '@/deck-builder/services/deckBuilder/validationChecklist';
 import { buildNextBestMoves } from '@/deck-builder/services/deckBuilder/nextBestMove';
 import {
   analyzeDeckSynergy,
-  axisBalance,
-  primaryEngine,
+  axisCounts,
+  namedEngine,
 } from '@/deck-builder/services/synergy/deckSynergy';
 
 vi.mock('@/deck-builder/services/tagger/client', async (importOriginal) => {
@@ -61,18 +64,20 @@ function judge(deck: AuditDeck) {
     true
   ).roles.find((r) => r.key === 'lands')!;
   const all = [...deck.commanders, ...deck.library];
-  const allLands = all.filter(isLand);
   const checks = buildValidationChecklist({
     cards: all,
     roleCounts,
     roleTargets: deck.targets,
     drawTutors: tutors,
+    counterspells: countCounterspells(all),
     lands: lands.suggested != null ? { count: lands.effective!, range: lands.range } : undefined,
     castableAverage: analyzeCastability(deck.commanders, deck.library).average,
-    taplands: { tapped: allLands.filter(alwaysEntersTapped).length, lands: allLands.length },
+    taplands: countTaplands(all),
   });
   const moves = buildNextBestMoves({
-    roleCounts: { ...roleCounts, cardDraw: roleCounts.cardDraw - tutors },
+    roleCounts,
+    drawTutors: tutors,
+    counterspells: countCounterspells(all),
     roleTargets: deck.targets ?? {},
     cardCount: all.length,
     deckTarget: 100,
@@ -90,23 +95,15 @@ const judged = new Map(commanderDecks.map((d) => [d.id, judge(d)]));
 describe.each(commanderDecks)('audit deck $id', (deck) => {
   const { lands, checks, moves, roleCounts } = judged.get(deck.id)!;
 
-  it('names an engine only when one axis has both halves, worded from its numbers', () => {
-    const synergy = analyzeDeckSynergy([...deck.commanders, ...deck.library]);
-    const view = synergy.axes.map((a) => ({
-      label: a.label,
-      producers: a.producers.length,
-      payoffs: a.payoffs.length,
-    }));
-    const engine = primaryEngine(view);
-    if (!engine) {
-      expect(synergy.headline).toBe('No clear engine yet.');
-      return;
-    }
-    expect(Math.min(engine.producers, engine.payoffs)).toBeGreaterThan(0);
-    expect(synergy.headline).toContain(engine.label);
-    if (axisBalance(engine.producers, engine.payoffs) === 'balanced') {
-      expect(engine.producers * 3).toBeGreaterThanOrEqual(engine.payoffs);
-      expect(engine.payoffs * 3).toBeGreaterThanOrEqual(engine.producers);
+  it('names no engine on thin or disagreeing evidence', () => {
+    const axes = axisCounts(analyzeDeckSynergy([...deck.commanders, ...deck.library]).axes);
+    for (const win of [undefined, 'go-wide', 'aristocrats', 'poison', 'voltron'] as const) {
+      const engine = namedEngine(axes, win);
+      if (!engine) continue;
+      expect(engine.producers + engine.payoffs).toBeGreaterThanOrEqual(10);
+      expect(Math.min(engine.producers, engine.payoffs)).toBeGreaterThan(0);
+      if (win === 'poison') expect(engine.axis).toBe('poison');
+      if (win === 'aristocrats') expect(engine.axis).toBe('sacrifice');
     }
   });
 
@@ -123,10 +120,37 @@ describe.each(commanderDecks)('audit deck $id', (deck) => {
     }
   });
 
-  it('never counts a tutor as draw, and says so', () => {
-    const draw = checks.checks.find((c) => c.id === 'cardDraw');
+  it('states one draw count, with tutors beside it', () => {
+    const draw = checks.checks.find((x) => x.id === 'cardDraw');
     if (!draw) return;
-    expect(Number(draw.detail.split(' / ')[0])).toBeLessThanOrEqual(roleCounts.cardDraw);
+    // The count the Roles panel shows, and the same pass or miss.
+    expect(Number(draw.detail.split(' / ')[0])).toBe(roleCounts.cardDraw);
+    expect(draw.status).toBe(roleCounts.cardDraw >= deck.targets!.cardDraw ? 'pass' : 'warn');
+  });
+
+  it('never words a verdict its own checks deny', () => {
+    for (const overall of [40, 75, 95]) {
+      const { band, headline } = healthVerdict(overall, checks);
+      if (healthHeldBack(checks)) {
+        expect([band, headline]).toEqual(['Needs work', null]);
+      } else if (checks.hardFails + checks.softWarns > 0 && overall >= 90) {
+        expect([band, headline]).toEqual([null, null]);
+      }
+    }
+  });
+});
+
+describe('an unfinished check', () => {
+  const pending = buildValidationChecklist({ cards: [], castablePending: true });
+
+  it('holds its row, and is neither a pass nor clear', () => {
+    expect(pending.checks.find((c) => c.id === 'castable')?.status).toBe('pending');
+    expect(pending.total).toBe(pending.checks.length - 1);
+    expect(summarizeValidation({ ...pending, hardFails: 0, softWarns: 0 }).label).toBe('Checking…');
+    expect(healthVerdict(95, { ...pending, hardFails: 0, softWarns: 0 })).toEqual({
+      band: null,
+      headline: null,
+    });
   });
 });
 
@@ -160,9 +184,9 @@ describe('planted flaws and healthy decks', () => {
         .checks.checks.filter((c) => c.blocksDialedIn || c.status === 'fail');
       return `${d.id}: ${why.map((c) => `${c.id} ${c.detail}`).join('; ')}`;
     });
-    // Read one by one: two removal spells, a 97-card list, 5 ramp of 14.
+    // Read one by one: a 97-card list, 5 ramp of 14. Najeela's two removal
+    // spells sit beside four counterspells.
     expect(held).toEqual([
-      'edh-najeela: removal 2 / 4',
       'edh-thrasios: size 97 / 100 cards',
       'pre-PoliticalPuppets: ramp 5 / 14',
     ]);

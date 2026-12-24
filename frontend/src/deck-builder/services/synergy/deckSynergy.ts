@@ -9,6 +9,7 @@ import { classifyCard, type CardSynergy } from './classify';
 import { AXES, tribalMembership, type AxisKey } from './axes';
 import { typeAxisMembership } from './typeAxes';
 import type { CardLike } from './text';
+import type { WinConCategory } from '../winConditions/types';
 
 export interface AxisCard {
   name: string;
@@ -46,23 +47,46 @@ export function isEngine(producers: number, payoffs: number): boolean {
   return producers + payoffs >= INVEST_THRESHOLD && producers >= 1 && payoffs >= 1;
 }
 
-/** The engine the deck page names: the busiest axis that is one, or none. */
-export function primaryEngine<T extends { producers: number; payoffs: number }>(
-  axes: readonly T[] | undefined
-): T | undefined {
-  return axes?.find((a) => isEngine(a.producers, a.payoffs));
-}
+/** Cards an engine needs before the deck page puts its name on the deck. */
+const NAMED_ENGINE_MIN = 10;
+
+/** The engines a win path runs on. A path not listed says nothing about the engine. */
+const PATH_AXES: Partial<Record<WinConCategory, readonly AxisKey[]>> = {
+  'go-wide': ['tokens', 'tribal'],
+  aristocrats: ['sacrifice'],
+  voltron: ['equipment', 'auras'],
+  poison: ['poison'],
+  mill: ['mill'],
+  burn: ['spellslinger'],
+};
 
 /**
- * The word an engine's own two numbers earn: "lopsided" when one side is under
- * a fifth of the other (or a lone enabler carries 3 payoffs), "balanced" when
- * the smaller side is at least a third of the larger, otherwise no word.
+ * The one engine the deck page names, or none. The counts come from reading each
+ * card's text, so a name is given only on strong evidence that agrees with how
+ * the deck wins: a planeswalker pile that wins by poison is not "superfriends",
+ * and six cards out of ninety-nine are not an engine. A voltron commander is the
+ * payoff of its own equipment and auras.
  */
-export function axisBalance(producers: number, payoffs: number): 'balanced' | 'lopsided' | null {
-  const small = Math.min(producers, payoffs);
-  const large = Math.max(producers, payoffs);
-  if (small * 5 < large || (producers <= 1 && payoffs >= LOPSIDED_MIN)) return 'lopsided';
-  return small > 0 && small * 3 >= large ? 'balanced' : null;
+export function namedEngine<T extends { axis: AxisKey; producers: number; payoffs: number }>(
+  axes: readonly T[] | undefined,
+  win: WinConCategory | undefined
+): T | undefined {
+  const path = win ? PATH_AXES[win] : undefined;
+  const counted = (axes ?? [])
+    .filter((a) => !path || path.includes(a.axis))
+    .map((a) => (win === 'voltron' ? { ...a, payoffs: a.payoffs + 1 } : a))
+    .filter((a) => isEngine(a.producers, a.payoffs) && a.producers + a.payoffs >= NAMED_ENGINE_MIN);
+  return counted.sort((a, b) => b.producers + b.payoffs - (a.producers + a.payoffs))[0];
+}
+
+/** The axes as counts, the shape the persisted analysis keeps. */
+export function axisCounts(axes: readonly AxisSummary[]) {
+  return axes.map((a) => ({
+    axis: a.axis,
+    label: a.label,
+    producers: a.producers.length,
+    payoffs: a.payoffs.length,
+  }));
 }
 
 const LABELS = new Map(AXES.map((a) => [a.key, a.label]));

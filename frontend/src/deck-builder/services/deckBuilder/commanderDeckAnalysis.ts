@@ -621,6 +621,7 @@ async function buildEdhrecMissingResult(
       deckSynergy,
       format: 'commander',
       payoffs: deckComboPayoffs([...params.cards, params.commander]),
+      leadWithPlan: true,
     });
   } catch (err) {
     logger.warn(
@@ -783,6 +784,7 @@ export async function analyzeCommanderDeck(
         deckSynergy,
         format: 'commander',
         payoffs: deckComboPayoffs([...params.cards, params.commander]),
+        leadWithPlan: true,
       });
     } catch (err) {
       logger.warn('[CommanderDeckAnalysis] Win-condition detection failed:', err);

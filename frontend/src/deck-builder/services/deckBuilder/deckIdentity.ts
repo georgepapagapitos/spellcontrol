@@ -1,6 +1,11 @@
 import { Archetype } from '@/deck-builder/types';
 import type { ArchetypeProvenance, ScryfallCard, ThemeResult } from '@/deck-builder/types';
-import type { DeckSynergy } from '@/deck-builder/services/synergy/deckSynergy';
+import {
+  axisCounts,
+  namedEngine,
+  type DeckSynergy,
+} from '@/deck-builder/services/synergy/deckSynergy';
+import type { WinConCategory } from '@/deck-builder/services/winConditions/types';
 import type { CommanderProfile } from './commanderProfile';
 import type { CurveSlot } from './deckAnalyzer';
 import { inferArchetype } from './roleTargets';
@@ -126,15 +131,20 @@ export function resolveAutoArchetype(input: {
 }
 
 /**
- * One sentence on how the deck is built, from the same engine read the radar
- * draws, so every number in it is on the radar too. Null when no axis is an
- * engine yet (the radar's own fallback says so).
+ * One sentence on how the deck is built, naming the same engine as the Power
+ * tab (`namedEngine`). Null when no engine earns a name.
  */
-export function engineSentence(synergy: DeckSynergy, spellCount: number): string | null {
-  const [top, next] = synergy.axes.filter((a) => synergy.invested.includes(a.axis));
+export function engineSentence(
+  synergy: DeckSynergy,
+  spellCount: number,
+  win?: WinConCategory
+): string | null {
+  const top = namedEngine(axisCounts(synergy.axes), win);
   if (!top) return null;
-  const lead = `${top.total} of ${spellCount} spells build the ${top.label} engine`;
-  return next ? `${lead}, and ${next.total} build ${next.label}.` : `${lead}.`;
+  // Counted off the list: a commander can be on both sides of its own engine.
+  const axis = synergy.axes.find((a) => a.axis === top.axis)!;
+  const cards = new Set([...axis.producers, ...axis.payoffs].map((c) => c.name)).size;
+  return `${cards} of ${spellCount} spells build the ${top.label} engine.`;
 }
 
 export function deriveDeckIdentity(input: {

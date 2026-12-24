@@ -33,7 +33,7 @@ import { useDeckPrices } from '../deck/use-deck-prices';
 import { effectiveBracket } from '../../store/decks';
 import { bracketTextWithEstimate } from '@/lib/deck-analysis/format-bracket-label';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
-import { analyzeDeckSynergy, primaryEngine } from '@/deck-builder/services/synergy/deckSynergy';
+import { analyzeDeckSynergy, namedEngine } from '@/deck-builder/services/synergy/deckSynergy';
 import { DeckDisplay } from '../deck/DeckDisplay';
 import { type DeckView } from '@/lib/deck-analysis/deck-view';
 import type { DeckDisplayProps } from '../deck/deck-display-types';
@@ -240,6 +240,8 @@ export function SharedDeckSurface({
       }).length,
     [oneCardShort, ownedOracleIdSet]
   );
+
+  const engine = namedEngine(deck.synergyAnalysis?.axes, deck.winConditions?.primary?.category);
 
   // Bridge the share page's ownership lens into the shape DeckDisplay's rows
   // expect. Absent for a guest → no ownership chip renders anywhere.
@@ -547,6 +549,7 @@ export function SharedDeckSurface({
         cardInclusionMap={deck.cardInclusionMap}
         edhrecNumDecks={deck.edhrecNumDecks}
         planScore={deck.planScore}
+        winCategory={deck.winConditions?.primary?.category}
         averageSalt={deck.averageSalt}
         saltiestCards={deck.saltiestCards}
         buildReport={deck.buildReport}
@@ -558,9 +561,9 @@ export function SharedDeckSurface({
               bracketOverridden={deck.bracketOverride != null}
               bracketEstimate={estimatedBracket(deck) ?? null}
               statedBeforeUpdate={statedBeforeUpdate(deck)}
-              engineLabel={primaryEngine(deck.synergyAnalysis?.axes)?.label}
-              engineProducers={primaryEngine(deck.synergyAnalysis?.axes)?.producers}
-              enginePayoffs={primaryEngine(deck.synergyAnalysis?.axes)?.payoffs}
+              engineLabel={engine?.label}
+              engineProducers={engine?.producers}
+              enginePayoffs={engine?.payoffs}
               engineUnknown={!deck.synergyAnalysis}
               comboInDeck={completeCombos.complete.length}
               comboOneAway={oneCardShort.length + completeCombos.needsCard.length}
@@ -579,6 +582,7 @@ export function SharedDeckSurface({
           (deck.synergyAnalysis.warnings.length > 0 || deck.synergyAnalysis.axes.length > 0) ? (
             <EnginePanel
               analysis={deck.synergyAnalysis}
+              winCategory={deck.winConditions?.primary?.category}
               showSuggestions={false}
               axisSummaries={axisSummaries}
               allCards={deckCards}

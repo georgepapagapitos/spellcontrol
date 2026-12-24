@@ -394,7 +394,7 @@ describe('DeckIdentityCard', () => {
   });
 
   it('says how the deck is built, with the numbers the radar shows', () => {
-    const equipment = Array.from({ length: 6 }, (_, i) => ({
+    const equipment = Array.from({ length: 10 }, (_, i) => ({
       name: `Blade ${i}`,
       type_line: 'Artifact — Equipment',
       oracle_text: 'Equip {2}',
@@ -411,7 +411,7 @@ describe('DeckIdentityCard', () => {
       identity,
       cards: [sram, ...equipment, land] as unknown as DeckIdentityCardProps['cards'],
     });
-    expect(hasText(/^7 of 7 spells build the Equipment \/ Voltron engine\.$/)).toBe(true);
+    expect(hasText(/^11 of 11 spells build the Equipment \/ Voltron engine\.$/)).toBe(true);
   });
 
   it('shows the archetype as plain text when onSetArchetypeOverride is absent', () => {

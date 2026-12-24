@@ -1,10 +1,13 @@
+import type { WinConditionAnalysis } from '../winConditions/types';
+import { CASTABLE_FLOOR } from '@/lib/deck-analysis/castability';
+import { bandFor, headlineFor } from './planScore';
 import { isBasicLandName } from '@/lib/collection/allocations';
 import { isTopHeavyAvgMv } from '@/lib/deck-analysis/average-mana-value';
 import type { DeckFormatConfig } from '@/deck-builder/types';
 import { getMaxCopies, illegalPairSentence, type IllegalPair } from '@/lib/deck/deck-validation';
 
 /** A single deck-health gate. `fail` = hard rule (legality); `warn` = soft target. */
-export type CheckStatus = 'pass' | 'warn' | 'fail';
+export type CheckStatus = 'pass' | 'warn' | 'fail' | 'pending';
 
 export interface ValidationCheck {
   id: string;
@@ -59,6 +62,8 @@ export function summarizeValidation(result: ValidationResult): ValidationSummary
   if (softWarns > 0) {
     return { tone: 'warn', label: `${softWarns} to tune`, reason };
   }
+  // Unfinished is neither a pass nor clear.
+  if (result.pending) return { tone: 'warn', label: 'Checking…', reason };
   // "All clear" would claim the role counts passed when nobody looked.
   if (rolesUnchecked) return { tone: 'warn', label: 'Roles unchecked', reason };
   return { tone: 'success', label: 'All clear', reason };
@@ -82,6 +87,8 @@ export interface ValidationInput {
   expectsRoleTargets?: boolean;
   /** How many of the deck's card-draw cards are tutors: they find one card, not more. */
   drawTutors?: number;
+  /** Counterspells, which answer a threat as removal does. */
+  counterspells?: number;
   /** The land count the Coach would act on, and the range no screen argues with. */
   lands?: { count: number; range: [number, number] };
   /** Share of games with a spell's colors on its turn, 0 to 1 (the Color panel's read). */
@@ -106,10 +113,8 @@ export interface ValidationInput {
   sideboard?: { count: number; limit: number };
 }
 
-/** Under this share of games with the colors on time, the mana doesn't support the deck. */
-const CASTABLE_FLOOR = 0.75;
 /** Over this share of lands entering tapped, every turn starts late. */
-const TAPPED_CEILING = 1 / 3;
+export const TAPPED_CEILING = 1 / 3;
 
 /**
  * A core role far enough short to hold build health back and reach the Coach:
@@ -129,6 +134,53 @@ export function alwaysEntersTapped(card: { oracle_text?: string }): boolean {
     /\benters (?:the battlefield )?tapped\b/.test(text) &&
     !/\bunless\b|\bif you don't\b|\byou may\b|\bif you control\b/.test(text)
   );
+}
+
+/** Counterspells among the nonland cards. */
+export function countCounterspells(
+  cards: readonly { oracle_text?: string; type_line?: string }[]
+): number {
+  return cards.filter(
+    (c) =>
+      !(c.type_line ?? '').split('//')[0].includes('Land') &&
+      /\bcounter target [^.]*\bspell\b/i.test(c.oracle_text ?? '')
+  ).length;
+}
+
+/**
+ * The one reading of build health. Every place that words a verdict asks this,
+ * so no two of them can disagree. `null` parts are not said: an unfinished or
+ * unchecked deck has no verdict, and a high score over a failing row is not
+ * "Dialed in".
+ */
+export function healthVerdict(
+  overall: number,
+  result: ValidationResult
+): { band: string | null; headline: string | null } {
+  if (healthHeldBack(result)) return { band: bandFor(0), headline: null };
+  const missed = result.hardFails + result.softWarns > 0 || result.rolesUnchecked;
+  if (result.pending || (missed && overall >= 90)) return { band: null, headline: null };
+  return { band: bandFor(overall), headline: headlineFor(overall) };
+}
+
+/** Lands that always enter tapped, out of all lands. */
+export function countTaplands(cards: readonly { oracle_text?: string; type_line?: string }[]): {
+  tapped: number;
+  lands: number;
+} {
+  const lands = cards.filter((c) => (c.type_line ?? '').split('//')[0].includes('Land'));
+  return { tapped: lands.filter(alwaysEntersTapped).length, lands: lands.length };
+}
+
+/** A deck that wins with its own board: a wipe works against it, so no screen
+ *  leads with one. */
+export function coachRoleTargets(
+  targets: Record<string, number>,
+  winConditions: WinConditionAnalysis | undefined
+): Record<string, number> {
+  const win = winConditions?.primary?.category;
+  if (win !== 'go-wide' && win !== 'combat') return targets;
+  return { ...targets, boardwipe: 0 };
 }
 
 /** True when a check says the deck can't be called "Dialed in". */
@@ -261,16 +313,24 @@ export function buildValidationChecklist(input: ValidationInput): ValidationResu
     !!input.expectsRoleTargets && roleSpecs.every((s) => typeof s.want !== 'number');
   for (const spec of roleSpecs) {
     if (typeof spec.want !== 'number') continue; // no target → nothing to gate
+    const have = spec.have ?? 0;
     const tutors = spec.id === 'cardDraw' ? (input.drawTutors ?? 0) : 0;
-    const have = Math.max(0, (spec.have ?? 0) - tutors);
+    const counters = spec.id === 'removal' ? (input.counterspells ?? 0) : 0;
+    const short = have < spec.want;
+    // One count everywhere; what changes its reading is said beside a miss.
+    const beside = !short
+      ? ''
+      : tutors > 0
+        ? `, ${tutors === 1 ? '1 is a tutor' : `${tutors} are tutors`}`
+        : counters > 0
+          ? `, plus ${counters} counterspell${counters === 1 ? '' : 's'}`
+          : '';
     checks.push({
       id: spec.id,
       label: spec.label,
-      status: have >= spec.want ? 'pass' : 'warn',
-      // A passing row stays short (it sits in a narrow column); a miss wraps,
-      // so it can say what was left out.
-      detail: `${have} / ${spec.want}${tutors > 0 && have < spec.want ? ', tutors not counted' : ''}`,
-      blocksDialedIn: roleFarShort(spec.id, have, spec.want),
+      status: short ? 'warn' : 'pass',
+      detail: `${have} / ${spec.want}${beside}`,
+      blocksDialedIn: short && roleFarShort(spec.id, have - tutors + counters, spec.want),
     });
   }
 
@@ -288,7 +348,14 @@ export function buildValidationChecklist(input: ValidationInput): ValidationResu
     });
   }
 
-  if (typeof input.castableAverage === 'number') {
+  if (input.castablePending) {
+    checks.push({
+      id: 'castable',
+      label: 'Colors on curve',
+      status: 'pending',
+      detail: 'Checking…',
+    });
+  } else if (typeof input.castableAverage === 'number') {
     const short = input.castableAverage < CASTABLE_FLOOR;
     checks.push({
       id: 'castable',
@@ -327,7 +394,7 @@ export function buildValidationChecklist(input: ValidationInput): ValidationResu
   return {
     checks,
     passCount,
-    total: checks.length,
+    total: checks.filter((c) => c.status !== 'pending').length,
     hardFails,
     softWarns,
     rolesUnchecked,

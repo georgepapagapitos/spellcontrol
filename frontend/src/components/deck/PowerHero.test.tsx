@@ -155,24 +155,13 @@ describe('PowerHero', () => {
     expect(hasText(/^At least/)).toBe(false);
   });
 
-  it('renders the engine label and a "Balanced engine" verdict with spelled-out counts', () => {
+  it('states the engine as its two counts, with no verdict word', () => {
     renderHero();
     expect(screen.getByText('Tokens / go-wide')).toBeTruthy();
-    expect(screen.getByText('Balanced engine')).toBeTruthy();
     expect(hasText(/10 enablers, 8 payoffs/)).toBe(true);
-    expect(screen.queryByText('Lopsided')).toBeNull();
-  });
-
-  it('shows the lopsided verdict when the engine is lopsided', () => {
+    // The counts come from reading card text: not enough to call one lopsided.
     renderHero({ engineProducers: 27, enginePayoffs: 2 });
-    expect(screen.getByText('Lopsided')).toBeTruthy();
-    expect(screen.queryByText('Balanced engine')).toBeNull();
-  });
-
-  it('gives no verdict word to numbers that earn neither', () => {
-    renderHero({ engineProducers: 15, enginePayoffs: 4 });
-    expect(screen.queryByText('Lopsided')).toBeNull();
-    expect(screen.queryByText('Balanced engine')).toBeNull();
+    expect(screen.queryByText(/Lopsided|Balanced engine/)).toBeNull();
   });
 
   it('pluralizes a single enabler/payoff', () => {

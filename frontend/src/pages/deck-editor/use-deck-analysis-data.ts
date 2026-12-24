@@ -2,6 +2,15 @@ import { isPartialAnalysis } from '@/lib/deck-analysis/partial-analysis';
 import { estimatedBracket, statedBracket } from '@/lib/deck/bracket-scheme';
 import { effectiveBracket } from '@/lib/deck/bracket-scheme';
 import { useDeferredValue, useMemo, useState } from 'react';
+import { useCastability } from '@/components/deck/use-castability';
+import { CASTABLE_FLOOR } from '@/lib/deck-analysis/castability';
+import {
+  coachRoleTargets,
+  countCounterspells,
+  countTaplands,
+  TAPPED_CEILING,
+} from '@/deck-builder/services/deckBuilder/validationChecklist';
+import { COLOR_INFO } from '@spellcontrol/binder-routing';
 import { useDecksStore, type Deck } from '@/store/decks';
 import { useBuildTimeNudge } from '@/lib/coach/use-build-time-nudge';
 import { buildNextBestMoves } from '@/deck-builder/services/deckBuilder/nextBestMove';
@@ -35,7 +44,7 @@ import { keptFromCuts } from '@/lib/deck/deck-locks';
 import type { ComboMatchResponse } from '@/types/combos';
 import type { EnrichedCard } from '@spellcontrol/binder-routing';
 import type { AllocationInfo } from '@/lib/collection/allocations';
-import type { DeckFormatConfig } from '@/deck-builder/types';
+import type { DeckFormatConfig, ScryfallCard } from '@/deck-builder/types';
 
 const NO_MOVES: CrossDeckMove[] = [];
 
@@ -264,12 +273,35 @@ export function useDeckAnalysisData({
   );
   // "Next best move": the highest-leverage change, from the PlanScore, role gaps and near-miss combos.
   const refused = useRefusedNames(deck);
+  // The mana the deck checks fail, from the same reads they use.
+  const commander = deck?.commander;
+  const partnerCommander = deck?.partnerCommander;
+  const [simCommanders, simLibrary] = useMemo(
+    () => [
+      [commander, partnerCommander].filter((c): c is ScryfallCard => !!c),
+      commander && deckSlots ? deckSlots.map((c) => c.card) : [],
+    ],
+    [commander, partnerCommander, deckSlots]
+  );
+  const castability = useCastability(simCommanders, simLibrary);
+  const offColor = useMemo(() => {
+    const average = castability?.average;
+    if (average == null || average >= CASTABLE_FLOOR) return undefined;
+    const tight = castability!.tightSymbol;
+    return {
+      average,
+      color: tight && tight !== 'C' ? COLOR_INFO[tight]?.label.toLowerCase() : undefined,
+    };
+  }, [castability]);
+  const manaCards = useMemo(() => [...simCommanders, ...simLibrary], [simCommanders, simLibrary]);
+  const taplands = useMemo(() => {
+    const count = countTaplands(manaCards);
+    return count.lands > 0 && count.tapped > count.lands * TAPPED_CEILING ? count : undefined;
+  }, [manaCards]);
+  const counterspells = useMemo(() => countCounterspells(manaCards), [manaCards]);
   const nextBestMoves = useMemo(() => {
     if (!deck || !DECK_FORMAT_CONFIGS[deck.format].hasCommander) return [];
-    const roleCounts = {
-      ...liveRoleCounts,
-      cardDraw: Math.max(0, (liveRoleCounts?.cardDraw ?? 0) - drawTutors),
-    };
+    const roleCounts = liveRoleCounts ?? {};
     // Banned, or already refused this session: the next move shows instead.
     const unavailable = (name: string) =>
       !!bannedNames?.has(name) || refused.has(name.toLowerCase());
@@ -277,7 +309,11 @@ export function useDeckAnalysisData({
       // Unscored while lookups are unfinished: no "soft spot" move from it.
       planScore: isPartialAnalysis(deck.gradeBracketSignature) ? undefined : deck.planScore,
       roleCounts,
-      roleTargets: deck.roleTargets ?? {},
+      roleTargets: coachRoleTargets(deck.roleTargets ?? {}, deck.winConditions),
+      drawTutors,
+      counterspells,
+      offColor,
+      taplands,
       // The stored list can still name cards added since it was worked out.
       gapAnalysis: gapsThatFit(deck.gapAnalysis, coachSettings.fit, ownershipFor)?.filter(
         (g) => !unavailable(g.name) && !ruleBreak({ name: g.name }, deck)
@@ -307,6 +343,9 @@ export function useDeckAnalysisData({
     deck,
     liveRoleCounts,
     drawTutors,
+    counterspells,
+    offColor,
+    taplands,
     mainboardComboData,
     ownedNames,
     ownedOnly,

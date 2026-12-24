@@ -1,5 +1,4 @@
 import type { JSX, ReactNode } from 'react';
-import { axisBalance } from '@/deck-builder/services/synergy/deckSynergy';
 import './PowerHero.css';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { bracketLabel } from '@/deck-builder/services/deckBuilder/bracketEstimator';
@@ -221,9 +220,6 @@ export function PowerHero({
 
   const producers = engineProducers ?? 0;
   const payoffs = enginePayoffs ?? 0;
-  // Each word follows from this engine's own numbers: another axis's warning
-  // used to print "Lopsided" on a balanced one.
-  const balance = axisBalance(producers, payoffs);
   // An estimate made before the combo match answered is a floor. On Auto it
   // is the headline; with a stated bracket it is the second half of the verdict.
   const estimateIsFloor =
@@ -341,20 +337,10 @@ export function PowerHero({
                 )}
               </span>
               <span className="power-hero-engine-verdict">
-                <SeparatedList>
-                  {balance === 'lopsided' ? (
-                    <span className="power-hero-lopsided">
-                      <AlertTriangle className="power-hero-warn-icon" aria-hidden="true" />
-                      Lopsided
-                    </span>
-                  ) : balance === 'balanced' ? (
-                    <span className="power-hero-balanced">Balanced engine</span>
-                  ) : null}
-                  <span className="power-hero-engine-counts">
-                    {producers} {producers === 1 ? 'enabler' : 'enablers'}, {payoffs}{' '}
-                    {payoffs === 1 ? 'payoff' : 'payoffs'}
-                  </span>
-                </SeparatedList>
+                <span className="power-hero-engine-counts">
+                  {producers} {producers === 1 ? 'enabler' : 'enablers'}, {payoffs}{' '}
+                  {payoffs === 1 ? 'payoff' : 'payoffs'}
+                </span>
               </span>
             </HeroLink>
           ) : (

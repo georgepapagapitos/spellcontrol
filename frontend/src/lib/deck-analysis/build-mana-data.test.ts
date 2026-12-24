@@ -226,10 +226,8 @@ describe('buildManaData', () => {
     // The card must appear in the curve at cmc-3 (front-face is a spell, so
     // isLand() returns false) even though the back face is a land.
     expect(r.manaCurve[3]).toBe(1);
-    // classifyType() checks the full type_line and finds "Land" first in
-    // CLASSIFY_PRIORITY, so the type-breakdown bucket is Land — that is correct
-    // behavior for the type panel; what matters here is that the curve sees it.
-    expect(r.typeBreakdown.Land).toBe(1);
-    expect(r.typeBreakdown.Instant).toBe(0);
+    // The Types panel reads the front face too: it is a spell there as well.
+    expect(r.typeBreakdown.Land).toBe(0);
+    expect(r.typeBreakdown.Instant).toBe(1);
   });
 });

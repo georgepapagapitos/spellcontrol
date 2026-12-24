@@ -33,6 +33,7 @@ import type { ClockCard } from '@/lib/mana-sim/opening-hand-sim';
 import type { SpeedPath } from '@/lib/mana-sim/speed-path';
 import { DeckAnalysisSkeleton } from './DeckAnalysisSkeleton';
 import { DeckColorPanel } from './DeckColorPanel';
+import type { WinConCategory } from '@/deck-builder/services/winConditions/types';
 import type { CastabilityReport } from '@/lib/deck-analysis/castability';
 import { DeckCurvePhases } from './DeckCurvePhases';
 import { DeckTypeBreakdown } from './DeckTypeBreakdown';
@@ -87,6 +88,7 @@ export function DeckAnalysisView({
   onRetryAnalysis,
   edhrecMissing = null,
   analysisUnfinished,
+  winCategory,
   commander,
   partnerCommander,
   format,
@@ -167,6 +169,7 @@ export function DeckAnalysisView({
    *  are absent even though `analysisState` is 'ready'. */
   edhrecMissing?: EdhrecGap | null;
   analysisUnfinished?: boolean;
+  winCategory?: WinConCategory;
   /** Stronger owned lands found for this deck → the Mana base "Re-analyze lands" CTA. */
   landUpgradeCount?: number;
   /** Session-scoped reveal key for score animations. Null/undefined suppresses the reveal. */
@@ -269,6 +272,7 @@ export function DeckAnalysisView({
               onRetryAnalysis={onRetryAnalysis}
               edhrecMissing={edhrecMissing}
               analysisUnfinished={analysisUnfinished}
+              winCategory={winCategory}
               validation={validation}
               planScore={planScore ?? null}
               edhrecNumDecks={edhrecNumDecks ?? null}

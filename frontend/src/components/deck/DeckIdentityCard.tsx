@@ -1,16 +1,11 @@
 import { useState, useEffect, useMemo, Suspense, type JSX } from 'react';
-import { healthHeldBack } from '@/deck-builder/services/deckBuilder/validationChecklist';
+import { healthVerdict } from '@/deck-builder/services/deckBuilder/validationChecklist';
 import { noPageSubject, type EdhrecGap } from '@/deck-builder/services/edhrec/missing';
 import { retryableLazy } from '@/lib/util/retryable-lazy';
 import { ArrowRight } from 'lucide-react';
 import './DeckIdentityCard.css';
 import type { ScryfallCard } from '@/deck-builder/types';
-import {
-  bandFor,
-  headlineFor,
-  type SubScoreKey,
-  type PlanScore,
-} from '@/deck-builder/services/deckBuilder/planScore';
+import { type SubScoreKey, type PlanScore } from '@/deck-builder/services/deckBuilder/planScore';
 import { buildCommanderKey } from '@/lib/deck/commander-key';
 import { getCommanderStats } from '@/lib/discover/aggregates-client';
 import { CommanderPopularityStat } from './CommanderPopularityStat';
@@ -31,6 +26,7 @@ import {
   engineSentence,
   type DeckIdentity,
 } from '@/deck-builder/services/deckBuilder/deckIdentity';
+import type { WinConCategory } from '@/deck-builder/services/winConditions/types';
 import { analyzeDeckSynergy } from '@/deck-builder/services/synergy/deckSynergy';
 import { getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
@@ -70,6 +66,8 @@ export interface DeckIdentityCardProps {
    */
   edhrecMissing?: EdhrecGap | null;
   analysisUnfinished?: boolean;
+  /** The deck's main win path, which a named engine has to agree with. */
+  winCategory?: WinConCategory;
   validation: ValidationResult;
   planScore: PlanScore | null;
   /**
@@ -97,7 +95,7 @@ export interface DeckIdentityCardProps {
 // ── Constants ──────────────────────────────────────────────────────────────
 
 /** Glyph per check status — never color alone (§ Glyph literacy). */
-const STATUS_GLYPH: Record<CheckStatus, string> = { pass: '✓', warn: '▾', fail: '✗' };
+const STATUS_GLYPH: Record<CheckStatus, string> = { pass: '✓', warn: '▾', fail: '✗', pending: '…' };
 
 /** Build-health rows, in reading order. */
 const SUBSCORES: Array<{ key: SubScoreKey; label: string }> = [
@@ -157,6 +155,7 @@ export function DeckIdentityCard({
   onRetryAnalysis,
   edhrecMissing = null,
   analysisUnfinished = false,
+  winCategory,
   validation,
   planScore: storedPlanScore,
   edhrecNumDecks: edhrecNumDecksProp,
@@ -201,8 +200,8 @@ export function DeckIdentityCard({
 
   const lead = useMemo(() => {
     const spells = cards.filter((c) => !getFrontFaceTypeLine(c).toLowerCase().includes('land'));
-    return engineSentence(analyzeDeckSynergy(cards), spells.length);
-  }, [cards]);
+    return engineSentence(analyzeDeckSynergy(cards), spells.length, winCategory);
+  }, [cards, winCategory]);
 
   // Human format label ("Commander"), falling back to the raw id for unknown formats.
   const formatLabel =
@@ -221,7 +220,9 @@ export function DeckIdentityCard({
 
   // A score worked out without all its card lookups is not the deck's score.
   const planScore = analysisUnfinished ? null : storedPlanScore;
-  const spot = planScore ? softSpot(planScore) : null;
+  const verdict = planScore ? healthVerdict(planScore.overall, validation) : null;
+  // The soft spot names a score; a deck held back is held back by a check above.
+  const spot = planScore && verdict?.headline ? softSpot(planScore) : null;
   // Build health has something to say only while it loads, when it failed,
   // or once there is a score. A deck that never gets one (any non-Commander
   // format) shows no block at all rather than a heading over nothing.
@@ -318,11 +319,7 @@ export function DeckIdentityCard({
                 {planScore && analysisState === 'ready' && (
                   <span className="deck-identity-card-aside">
                     <SeparatedList>
-                      {healthHeldBack(validation) ? (
-                        <span>{bandFor(0)}</span>
-                      ) : validation.pending ? null : (
-                        <span>{bandFor(planScore.overall)}</span>
-                      )}
+                      {verdict?.band && <span>{verdict.band}</span>}
                       {planScore.limitedData && <span>limited data</span>}
                     </SeparatedList>
                     <InfoTip
@@ -394,20 +391,22 @@ export function DeckIdentityCard({
                   </ul>
                   {/* Rebuilt from the stored score, not the stored headline, so
                     a deck analyzed before the bands and headline were aligned
-                    still reads right (planScore.ts headlineFor). */}
-                  <p className="deck-identity-card-foot">
-                    {headlineFor(planScore.overall)}
-                    {spot && (
-                      <>
-                        {' '}
-                        The soft spot is{' '}
-                        <strong className="deck-identity-card-soft">
-                          {spot.label.toLowerCase()}
-                        </strong>
-                        .
-                      </>
-                    )}
-                  </p>
+                    still reads right. */}
+                  {verdict?.headline && (
+                    <p className="deck-identity-card-foot">
+                      {verdict.headline}
+                      {spot && (
+                        <>
+                          {' '}
+                          The soft spot is{' '}
+                          <strong className="deck-identity-card-soft">
+                            {spot.label.toLowerCase()}
+                          </strong>
+                          .
+                        </>
+                      )}
+                    </p>
+                  )}
                 </>
               ) : null}
             </div>

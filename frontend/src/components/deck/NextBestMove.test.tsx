@@ -73,7 +73,7 @@ describe('NextBestMove', () => {
 
   it('renders the healthy state when there are no moves', () => {
     render(<NextBestMove moves={[]} />);
-    expect(screen.getByText(/Looks dialed in/)).toBeTruthy();
+    expect(screen.getByText(/No changes to suggest/)).toBeTruthy();
   });
 
   it('holds a placeholder slot while combos are loading', () => {
@@ -85,7 +85,7 @@ describe('NextBestMove', () => {
     render(<NextBestMove moves={[]} combosLoading />);
     expect(screen.getByText(/Checking for combos/)).toBeTruthy();
     // Not the healthy state — the check is still in flight.
-    expect(screen.queryByText(/Looks dialed in/)).toBeNull();
+    expect(screen.queryByText(/No changes to suggest/)).toBeNull();
   });
 
   it('drops the placeholder once a combo move is present', () => {

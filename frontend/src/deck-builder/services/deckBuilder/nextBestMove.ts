@@ -80,6 +80,14 @@ export interface NextBestMoveInput {
    *  tagger ready, stable nonland sample). Absent → no land-count move. */
   /** Given only when the count is outside the accepted range (`landRangeFor`). */
   landAdvice?: { count: number; suggested: number; basis?: string };
+  /** Tutors inside the card-draw count, and counterspells beside removal: what
+   *  decides whether a role is really short (as in the deck checks). */
+  drawTutors?: number;
+  counterspells?: number;
+  /** The mana the deck checks fail: lands that always enter tapped, or a share
+   *  of games with the colors on time too low to support the deck. */
+  taplands?: { tapped: number; lands: number };
+  offColor?: { average: number; color?: string };
 }
 
 /** Display labels for the functional roles (mirrors planScore's ROLE_LABELS). */
@@ -202,7 +210,9 @@ export function buildNextBestMoves(input: NextBestMoveInput): NextBestMove[] {
     const labelLower = label.charAt(0).toLowerCase() + label.slice(1);
     const gap = gapForRole(gapAnalysis, role, usedCards, ownedNames, ownedOnly);
     const owns = gap != null && (ownedNames?.has(gap.name) ?? false);
-    const light = `Light on ${labelLower} (${current} of ${target}).`;
+    const tutors = role === 'cardDraw' ? (input.drawTutors ?? 0) : 0;
+    const beside = tutors > 0 ? `, ${tutors === 1 ? '1 is a tutor' : `${tutors} are tutors`}` : '';
+    const light = `Light on ${labelLower} (${current} of ${target}${beside}).`;
     return {
       id: `roles-${role}`,
       tier: 2,
@@ -281,13 +291,41 @@ export function buildNextBestMoves(input: NextBestMoveInput): NextBestMove[] {
     }
   }
 
+  // ── Tier 2: mana the deck checks fail ───────────────────────────────────
+  if (input.offColor) {
+    const { average, color } = input.offColor;
+    moves.push({
+      id: 'mana-colors',
+      tier: 2,
+      title: color ? `Add ${color} sources` : 'Fix the mana colors',
+      detail: `Spells have their colors on curve ${Math.round(average * 100)}% of the time.`,
+      navigateTo: 'stats',
+    });
+  }
+  if (input.taplands) {
+    const { tapped, lands } = input.taplands;
+    moves.push({
+      id: 'mana-tapped',
+      tier: 2,
+      title: 'Swap tapped lands',
+      detail: `${tapped} of ${lands} lands always enter tapped.`,
+      navigateTo: 'stats',
+    });
+  }
+
   // ── Tier 2: a core role far short, whatever the score averages out to ────
   // A deck with no removal or no draw can still score well on the other parts,
   // and then nothing here ever said so.
   for (const role of ['removal', 'cardDraw', 'ramp']) {
     const target = roleTargets[role] ?? 0;
     const current = roleCounts[role] ?? 0;
-    if (!roleFarShort(role, current, target)) continue;
+    const real =
+      role === 'cardDraw'
+        ? current - (input.drawTutors ?? 0)
+        : role === 'removal'
+          ? current + (input.counterspells ?? 0)
+          : current;
+    if (current >= target || !roleFarShort(role, real, target)) continue;
     const move = roleMove(role, current, target);
     moves.push(move);
     if (move.cardName) usedCards.add(move.cardName);
