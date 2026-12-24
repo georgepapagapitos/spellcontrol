@@ -912,16 +912,18 @@ export function CardEditDialog({
             )}
           </div>
         )}
-      </div>
 
-      <div className="modal-footer card-edit-footer">
         {finishLost && (
-          // Beside Save, which stays in view while the printings list scrolls.
+          // Stuck to the foot of the dialog's scroller, above Save: in view
+          // wherever the printings list is scrolled to.
           <p className="card-edit-finish-lost" role="status">
             Not printed in {FINISH_LABELS[currentFinish].toLowerCase()}. Saves as{' '}
             {FINISH_LABELS[selectedFinish].toLowerCase()}.
           </p>
         )}
+      </div>
+
+      <div className="modal-footer">
         <Button onClick={onCancel}>Cancel</Button>
         <Button variant="primary" disabled={!isDirty || !selectedCard} onClick={handleConfirm}>
           Save

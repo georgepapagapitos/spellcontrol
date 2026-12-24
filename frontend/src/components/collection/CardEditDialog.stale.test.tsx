@@ -104,9 +104,10 @@ describe('visiting a price field changes nothing (E1223)', () => {
 });
 
 describe('the finish that cannot be kept (E1223)', () => {
-  it('is said beside Save, not up by the Finish control', async () => {
+  it('is said at the foot of the dialog, not up by the Finish control', async () => {
     await open({ currentFinish: 'foil', currentScryfallId: 'sf-old' });
     fireEvent.click(screen.getByRole('button', { name: /#1/ }));
-    expect(screen.getByText(/Not printed in foil/).closest('.modal-footer')).toBeTruthy();
+    const note = screen.getByText(/Not printed in foil/);
+    expect(note.parentElement?.className).toContain('modal-body');
   });
 });

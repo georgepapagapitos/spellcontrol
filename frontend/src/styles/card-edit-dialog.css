@@ -102,14 +102,20 @@
   line-height: 1.4;
 }
 
-/* The finish note takes its own line above Cancel and Save. */
-.card-edit-footer {
-  flex-wrap: wrap;
+/* Stuck to the foot of the dialog's one scroller. In the footer it pushed
+   Save off a 320x640 screen at 200% text. The body gives up its bottom padding
+   so rows don't show under the note. */
+.card-edit-body:has(> .card-edit-finish-lost) {
+  padding-bottom: 0;
 }
 
 .card-edit-finish-lost {
-  flex-basis: 100%;
+  position: sticky;
+  bottom: 0;
   margin: 0;
+  padding-block: var(--space-2);
+  border-top: 0.5px solid var(--border);
+  background: var(--surface);
   font-size: var(--text-xs);
   color: var(--text-muted);
 }
