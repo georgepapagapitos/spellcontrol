@@ -2534,8 +2534,11 @@ raised false alarms. When the data can't support a statement, say nothing.
 - **A combo line claims what the data holds.** "11 combos here end the game,
   for example A + B + C." counts only loops whose own results end the game;
   with none, "3 complete combos here, for example A + B." names no result.
-  Every piece of the example is named. The Coach's combo move is always
-  "Commander Spellbook lists a combo with X, A and B. Add X."
+  Every piece of the example is named.
+- **A suggestion never promises a combo's result.** The Coach's move and feed
+  rows, the add panel, the build-time nudge and the build report say "Commander
+  Spellbook lists a combo with X, A and B." (`comboLine`). Results show only in
+  a combo's own details, with its prerequisites.
 - **A sacrifice outlet can sacrifice something else.** A card that only
   sacrifices itself (Lotus Petal, a fetch land) is not one.
 - **A plan needs its commander.** Go-wide, aristocrats, burn, mill and poison

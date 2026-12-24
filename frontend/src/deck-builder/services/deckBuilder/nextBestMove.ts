@@ -1,5 +1,6 @@
 import type { DeckView } from '@/lib/deck-analysis/deck-view';
 import type { ComboMatch } from '@/types/combos';
+import { comboLine } from '@/deck-builder/services/winConditions/comboLine';
 import { comboEndsGame } from '@/deck-builder/services/winConditions/detect';
 import type { DeckPayoffs } from '@/deck-builder/services/winConditions/comboPayoffs';
 
@@ -118,16 +119,8 @@ export function buildNextBestMoves(input: NextBestMoveInput): NextBestMove[] {
       // Owned-only: can't complete this combo without buying — skip and keep
       // scanning for one the player can finish with cards in hand.
       if (ownedOnly && !input.ownedNames?.has(missingName)) continue;
-      // Every piece, and no result: what the line does is Spellbook's to say.
-      const pieces = [
-        missingName,
-        ...match.combo.cards.filter((c) => c.oracleId !== missingId).map((c) => c.cardName),
-      ];
-      const named =
-        pieces.length === 1
-          ? pieces[0]
-          : `${pieces.slice(0, -1).join(', ')} and ${pieces[pieces.length - 1]}`;
-      const detail = `Commander Spellbook lists a combo with ${named}. Add ${missingName}.`;
+      const pieces = match.combo.cards.map((c) => c.cardName);
+      const detail = `${comboLine(pieces, missingName)} Add ${missingName}.`;
       moves.push({
         id: `combo-${match.combo.id}`,
         tier: 3,

@@ -1,3 +1,4 @@
+import { comboLine } from '@/deck-builder/services/winConditions/comboLine';
 import type { GapAnalysisCard, HiddenGemRow, HiddenGemSignal } from '@/deck-builder/types';
 import type { ComboMatch } from '@/types/combos';
 import type { ChangeOwnership } from './deck-change';
@@ -32,8 +33,8 @@ export interface SuggestionRow {
   imageUrl?: string;
   /** EDHREC price string (staples/gems) — shown for `unowned` buy candidates. */
   price?: string | null;
-  /** What completing the combo produces, e.g. "Infinite mana" (combos only). */
-  produces?: string;
+  /** The combo this card finishes, in words (combos only, `comboLine`). */
+  comboLine?: string;
   /** Evidence behind a gem, strongest first (gems only) — the UI renders the
    *  copy via hiddenGemSignalCopy so the fixed vocabulary lives in one place. */
   signals?: HiddenGemSignal[];
@@ -179,7 +180,10 @@ export function buildSuggestionRows(
       name: key,
       kind: 'combo',
       ownership,
-      produces: m.combo.produces.join(' + ') || undefined,
+      comboLine: comboLine(
+        m.combo.cards.map((c) => c.cardName),
+        key
+      ),
     });
   }
 

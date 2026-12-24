@@ -142,11 +142,12 @@ describe('useBuildTimeNudge — combo signal', () => {
       id: 'combo-c1',
       kind: 'combo',
       headline: 'Kiki-Jiki, Mirror Breaker completes a combo',
-      detail: 'Kiki-Jiki, Mirror Breaker + Restoration Angel: Infinite combat damage',
+      detail:
+        'Commander Spellbook lists a combo with Kiki-Jiki, Mirror Breaker and Restoration Angel.',
     });
   });
 
-  it('falls back to just the card list when the combo has no `produces`', () => {
+  it('reads the same for a combo with no listed result', () => {
     useDecksStore.setState({ decks: [makeDeck()] });
     const { result, rerender } = renderHook((p) => useBuildTimeNudge(p), {
       initialProps: args({ deck: useDecksStore.getState().decks[0] }),
@@ -158,7 +159,7 @@ describe('useBuildTimeNudge — combo signal', () => {
       inDeck: [comboMatch({ id: 'c2', cards: [{ cardName: 'Piece A' }], produces: [] })],
     });
     rerender(args({ deck: useDecksStore.getState().decks[0], comboData: combo }));
-    expect(result.current.nudge?.detail).toBe('Piece A');
+    expect(result.current.nudge?.detail).toBe('Commander Spellbook lists a combo with Piece A.');
   });
 
   it('ignores an in-deck combo that does not involve the just-added card', () => {

@@ -65,13 +65,12 @@ describe('winning results lead (E625)', () => {
     ]);
   });
 
-  it('the combos lane row names the winning results, with an honest +N more', () => {
+  it('the combos lane row names the pieces and no result', () => {
     const [m] = winningCombos({ oneAway: [HENGE] }, DEATH);
-    const c = fromComboCompletion(m, 'The Great Henge', undefined, DEATH);
+    const c = fromComboCompletion(m, 'The Great Henge');
     expect(c.reason).toBe(
-      'Completes Viscera Seer → Infinite death triggers + Infinite creature sacrifice triggers +3 more'
+      'Commander Spellbook lists a combo with The Great Henge and Viscera Seer.'
     );
-    expect(c.reason).not.toContain('scry');
   });
 
   it('Next best move names the pieces and no result', () => {
@@ -88,12 +87,11 @@ describe('winning results lead (E625)', () => {
 });
 
 describe('a one-card combo says it needs no partner (E624)', () => {
-  it('the combos row reads as the card doing it alone', () => {
+  it('the combos row names the one card', () => {
     const c = fromComboCompletion(EMERITUS, 'Emeritus of Abundance // Regrowth');
     expect(c.reason).toBe(
-      'Does it alone: Infinite turns + Return all cards from your graveyard to your hand +1 more'
+      'Commander Spellbook lists a combo with Emeritus of Abundance // Regrowth.'
     );
-    expect(c.reason).not.toMatch(/Completes\s*→/);
   });
 
   it('Next best move says the same', () => {

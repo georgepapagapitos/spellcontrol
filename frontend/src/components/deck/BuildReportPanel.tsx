@@ -563,7 +563,7 @@ export function BuildReportPanel({
                 </span>
                 <span className="build-report-sub-reason">
                   Kept for combo upside over {n.comparedName} ({n.comparedPrice}) — {n.ownedPieces}
-                  -of-{n.totalPieces} toward {n.produces} (needs {n.missingCards.join(', ')})
+                  -of-{n.totalPieces} pieces of a combo (needs {n.missingCards.join(', ')})
                 </span>
               </li>
             ))}
@@ -741,8 +741,6 @@ export function BuildReportPanel({
                 </div>
                 <span className="build-report-sub-reason">
                   Missing: <strong>{missingName}</strong>
-                  {match.combo.produces.length > 0 &&
-                    ` · ${match.combo.produces.slice(0, 3).join(', ')}`}
                 </span>
                 <span className="build-report-lift-chips">
                   <OwnershipBadge owned={owned} showUnowned />
