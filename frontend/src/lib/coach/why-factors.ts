@@ -311,7 +311,8 @@ export function buildOptimizeFactors(kind: 'add' | 'cut', s: OptimizeSignals): W
   const out: WhyFactor[] = [];
   const lead = kind === 'cut' ? optimizeCutLine(s) : optimizeAddLine(s);
   if (lead) out.push(lead);
-  if (typeof s.inclusion === 'number') {
+  // 0 is "not on the page", not a rate to quote.
+  if (typeof s.inclusion === 'number' && s.inclusion > 0) {
     if (kind === 'cut') {
       out.push(
         s.inclusion < 25
@@ -533,7 +534,7 @@ export function buildCutFactors(s: CutSignals): WhyFactor[] {
   } else if (s.sameType && s.typeLabel) {
     out.push({ text: `Same card type (${s.typeLabel})`, tone: 'neutral' });
   }
-  if (typeof s.inclusion === 'number') {
+  if (typeof s.inclusion === 'number' && s.inclusion > 0) {
     out.push(
       s.inclusion < 25
         ? { text: `Lightly played here (${pct(s.inclusion)} of decks)`, tone: 'pro' }

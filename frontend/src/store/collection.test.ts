@@ -18,11 +18,16 @@ vi.mock('@/lib/sync/local-cards', async (importActual) => {
 });
 
 import { useCollectionStore } from './collection';
+import { buildEditedCards, printingStubFromEnriched } from '@/lib/collection/edit-card';
 import { useDecksStore } from './decks';
 import { useToastsStore } from './toasts';
 import { useScannerSettings } from '@/lib/scanner/scanner-settings';
 import { saveCollection, loadCollection, clearCollection } from '@/lib/sync/local-cards';
-import { _resetForTests as resetPriceCache } from '@/lib/collection/card-prices';
+import {
+  _resetForTests as resetPriceCache,
+  getPrice,
+  setPrices,
+} from '@/lib/collection/card-prices';
 import {
   _resetOwnedAlertsForTests,
   readOwnedAlertResult,
@@ -618,6 +623,40 @@ describe('refreshPrices', () => {
     _resetOwnedAlertsForTests();
   });
 
+  it('never carries a manual price override into the shared price cache', async () => {
+    resetPriceCache();
+    localStorage.removeItem('spellcontrol:card-prices');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: true, json: async () => ({ prices: {} }) })
+    );
+    useCollectionStore.setState({
+      cards: [
+        enriched({ copyId: 'c1', scryfallId: 'sf1', purchasePrice: 500, priceOverride: 500 }),
+      ],
+    });
+
+    await useCollectionStore.getState().refreshPrices();
+
+    expect(getPrice('sf1')).toBeUndefined();
+  });
+
+  it('a EUR price survives a save of the card (quantity edit, then reload)', async () => {
+    resetPriceCache();
+    setPrices({ sf1: { usd: 2, eur: 1.7, pricedAt: 7000 } });
+    useCurrencyStore.getState().setCurrency('EUR');
+    try {
+      const one = enriched({ copyId: 'c1', scryfallId: 'sf1', purchasePrice: 1.7, pricedAt: 7000 });
+      await useCollectionStore.getState().replaceAllCards([one, { ...one, copyId: 'c2' }]);
+      useCollectionStore.getState().reapplyCardPrices();
+
+      expect(useCollectionStore.getState().cards.map((c) => c.purchasePrice)).toEqual([1.7, 1.7]);
+      expect(getPrice('sf1')).toEqual({ usd: 2, eur: 1.7, pricedAt: 7000 });
+    } finally {
+      useCurrencyStore.getState().setCurrency('USD');
+    }
+  });
+
   it('stamps a foil copy with the foil price, not the non-foil one', async () => {
     // Server returns a per-finish block for the printing; the foil copy must
     // pick usdFoil, the non-foil copy usd — same scryfallId, different prices.
@@ -1105,7 +1144,7 @@ describe('refreshPrices — binder auto-move notifications (T21)', () => {
 });
 
 describe('autoRefreshStalePrices', () => {
-  const THROTTLE_KEY = 'spellcontrol:lastPriceAutoRefreshAttempt';
+  const THROTTLE_KEY = 'spellcontrol:lastPriceAutoRefreshAttempt.2';
   beforeEach(() => localStorage.removeItem(THROTTLE_KEY));
 
   it('no-ops with an empty collection', async () => {
@@ -2335,5 +2374,179 @@ describe('deleteImports in a tab another tab took the device from (E1126)', () =
     await useCollectionStore.getState().deleteImports(['imp1']);
     expect(useCollectionStore.getState().error).toMatch(/couldn't be saved locally/);
     expect(useToastsStore.getState().toasts.map((t) => t.message)).toEqual(['Removed 1 card']);
+  });
+});
+
+describe('refreshPrices publishes once', () => {
+  const ids = Array.from({ length: 2500 }, (_, i) => `bulk-${i}`);
+  const answer = (batch: string[]) => ({
+    ok: true,
+    json: async () => ({
+      prices: Object.fromEntries(batch.map((id) => [id, { usd: 3, pricedAt: 5000 }])),
+    }),
+  });
+  const reply = (init: RequestInit) =>
+    answer((JSON.parse(init.body as string) as { scryfallIds: string[] }).scryfallIds);
+  const owned = (pricedAt?: number) =>
+    ids.map((id) => enriched({ copyId: id, scryfallId: id, purchasePrice: 1, pricedAt }));
+
+  /** How many times a refresh replaced `cards` and wrote the price cache. */
+  async function run(fetchMock: ReturnType<typeof vi.fn>) {
+    vi.stubGlobal('fetch', fetchMock);
+    let publishes = 0;
+    const stop = useCollectionStore.subscribe((s, prev) => {
+      if (s.cards !== prev.cards) publishes++;
+    });
+    const writes = vi.spyOn(localStorage, 'setItem');
+    await useCollectionStore
+      .getState()
+      .refreshPrices()
+      .catch(() => {});
+    stop();
+    const cacheWrites = writes.mock.calls.filter(([k]) => k === 'spellcontrol:card-prices').length;
+    writes.mockRestore();
+    return { publishes, cacheWrites };
+  }
+
+  beforeEach(() => {
+    resetPriceCache();
+    localStorage.removeItem('spellcontrol:card-prices');
+  });
+  afterEach(() => clearValueHistory());
+
+  it('one publish and one cache write for a collection already priced', async () => {
+    useCollectionStore.setState({ cards: owned(1) });
+    const fetchMock = vi.fn(async (_url: string, init: RequestInit) => reply(init));
+    expect(await run(fetchMock)).toEqual({ publishes: 1, cacheWrites: 1 });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(useCollectionStore.getState().cards.every((c) => c.purchasePrice === 3)).toBe(true);
+  });
+
+  it('fills a never-priced collection chunk by chunk', async () => {
+    useCollectionStore.setState({ cards: owned() });
+    const fetchMock = vi.fn(async (_url: string, init: RequestInit) => reply(init));
+    expect(await run(fetchMock)).toEqual({ publishes: 3, cacheWrites: 3 });
+  });
+
+  it('keeps and publishes once what arrived before a failure', async () => {
+    useCollectionStore.setState({ cards: owned(1) });
+    let calls = 0;
+    const fetchMock = vi.fn(async (_url: string, init: RequestInit) =>
+      ++calls < 3 ? reply(init) : { ok: false, status: 400, json: async () => ({}) }
+    );
+    expect(await run(fetchMock)).toEqual({ publishes: 1, cacheWrites: 1 });
+    expect(getPrice('bulk-1999')?.usd).toBe(3);
+    expect(useCollectionStore.getState().cards[1999].purchasePrice).toBe(3);
+    expect(useCollectionStore.getState().cards[2000].purchasePrice).toBe(1);
+  });
+
+  it('keeps fetched prices when the page is closed mid-run', async () => {
+    useCollectionStore.setState({ cards: owned(1) });
+    let calls = 0;
+    let atClose: number | undefined;
+    const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
+      if (++calls === 2) {
+        window.dispatchEvent(new Event('pagehide'));
+        atClose = getPrice('bulk-0')?.usd;
+      }
+      return reply(init);
+    });
+    await run(fetchMock);
+    expect(atClose).toBe(3);
+  });
+
+  it('a background refresh asks only for the printings that are stale', async () => {
+    const now = Date.now();
+    setPrices({ proxy: { usd: 1, pricedAt: now }, manual: { usd: 1, pricedAt: now } });
+    useCollectionStore.setState({
+      cards: [
+        enriched({ copyId: 'a', scryfallId: 'fresh', pricedAt: now }),
+        enriched({ copyId: 'b', scryfallId: 'proxy', proxy: true, purchasePrice: 0 }),
+        enriched({ copyId: 'c', scryfallId: 'manual', priceOverride: 9, purchasePrice: 9 }),
+        enriched({ copyId: 'd', scryfallId: 'old', pricedAt: 1 }),
+        enriched({ copyId: 'e', scryfallId: 'zero', purchasePrice: 0 }),
+      ],
+    });
+    localStorage.removeItem('spellcontrol:lastPriceAutoRefreshAttempt.2');
+    const fetchMock = vi.fn(async (_url: string, init: RequestInit) => reply(init));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await useCollectionStore.getState().autoRefreshStalePrices();
+
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body as string).scryfallIds).toEqual([
+      'old',
+      'zero',
+    ]);
+  });
+});
+
+describe('a euro viewer and USD figures (E1209)', () => {
+  const SC = 'sf-eur';
+  beforeEach(() => {
+    resetPriceCache();
+    localStorage.removeItem('spellcontrol:card-prices');
+    useCurrencyStore.getState().setCurrency('EUR');
+  });
+  afterEach(() => useCurrencyStore.getState().setCurrency('USD'));
+
+  const row = (over: Partial<EnrichedCard> = {}) =>
+    enriched({ copyId: 'c1', scryfallId: SC, purchasePrice: 9, pricedAt: 100, ...over });
+  /** An edit while the printings lookup is down, as the three editors do it. */
+  async function editWithStub(card: EnrichedCard, details: Record<string, unknown>) {
+    useCollectionStore.setState({ cards: [card] });
+    const next = buildEditedCards(
+      card,
+      { card: printingStubFromEnriched(card), finish: 'nonfoil', quantity: 1, details },
+      [card]
+    );
+    await useCollectionStore.getState().replaceAllCards(next);
+    return useCollectionStore.getState().cards[0];
+  }
+
+  it('a note edit keeps the euro figure out of usd', async () => {
+    setPrices({ [SC]: { usd: 10, eur: 9, pricedAt: 100 } });
+    const after = await editWithStub(row(), { notes: 'signed' });
+    expect(getPrice(SC)).toEqual({ usd: 10, eur: 9, pricedAt: 100 });
+    expect(after.purchasePrice).toBe(9);
+  });
+
+  it('clearing a price override does not cache the old override', async () => {
+    setPrices({ [SC]: { usd: 10, eur: 9, pricedAt: 100 } });
+    const card = row({ purchasePrice: 500, priceOverride: 500, priceOverrideCurrency: 'EUR' });
+    const after = await editWithStub(card, { priceOverride: undefined });
+    expect(getPrice(SC)).toEqual({ usd: 10, eur: 9, pricedAt: 100 });
+    expect(after.purchasePrice).toBe(9);
+  });
+
+  it('a newly added foil is unpriced, not the non-foil euro price', async () => {
+    setPrices({ q9: { usd: 1, eur: 0.9, pricedAt: Date.now() - 1000 } });
+    useCollectionStore.setState({ cards: [] });
+    await useCollectionStore.getState().addCard(
+      {
+        id: 'q9',
+        name: 'Foil',
+        set: 'tst',
+        set_name: 'Test Set',
+        collector_number: '1',
+        rarity: 'common',
+        finishes: ['nonfoil', 'foil'],
+        prices: { usd: '1', usd_foil: '5' },
+      } as never,
+      'foil'
+    );
+    const [foil] = useCollectionStore.getState().cards;
+    expect(foil.purchasePrice).toBe(0);
+    expect(foil.pricedAt).toBeUndefined();
+  });
+
+  it('refetches a wiped euro price despite an attempt made just before the fix', async () => {
+    setPrices({ [SC]: { usd: 9, pricedAt: Date.now() } });
+    localStorage.setItem('spellcontrol:lastPriceAutoRefreshAttempt', String(Date.now()));
+    localStorage.removeItem('spellcontrol:lastPriceAutoRefreshAttempt.2');
+    useCollectionStore.setState({ cards: [row({ purchasePrice: 0, pricedAt: undefined })] });
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ prices: {} }) });
+    vi.stubGlobal('fetch', fetchMock);
+    await useCollectionStore.getState().autoRefreshStalePrices();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

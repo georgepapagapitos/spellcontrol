@@ -2,11 +2,14 @@ import { BarChart3, ClipboardList, Download, History, Plus, Share2, Trash2 } fro
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAnimatedNumber } from '@/lib/util/use-animated-number';
+import { useValueAfterPaint } from '@/lib/util/use-value-after-paint';
 import { useCollectionStore } from '../store/collection';
 import { useAuth } from '../store/auth';
 import { getSyncState, onSyncedChange } from '@/lib/sync';
-import { materializeBinders } from '@/lib/binder/materialize';
+import { materializeBinders, routeBinders } from '@/lib/binder/materialize';
+import { indexCardLocations, type CardLocation } from '@/lib/binder/card-locations';
 import { useBinderLayoutInputs } from '@/lib/binder/use-binder-layout-inputs';
+import { useWarmBinderLayout } from '@/lib/binder/use-warm-binder-layout';
 import { useAllocations } from '@/lib/collection/allocations';
 import { formatMoney } from '@/lib/collection/format-money';
 import { AddCardsSheet } from '@/components/import/AddCardsSheet';
@@ -28,7 +31,8 @@ import { FirstPullState } from '@/components/shared/AccountLoadError';
 export function CollectionPage() {
   // BinderPage's inputs (decorated cards, allocations, set data), so the
   // table's binder column names the binder each card is actually in.
-  const { cards, binders, allocatedCopyIds, setMap } = useBinderLayoutInputs();
+  const layout = useBinderLayoutInputs();
+  const { cards, binders, allocatedCopyIds, setMap } = layout;
   const hydrating = useCollectionStore((s) => s.hydrating);
   const isRefreshingPrices = useCollectionStore((s) => s.isRefreshingPrices);
   const priceRefreshProgress = useCollectionStore((s) => s.priceRefreshProgress);
@@ -132,16 +136,49 @@ export function CollectionPage() {
     return n;
   }, [allocations]);
 
-  // Materialize without search — the collection table has its own local search.
-  const { materialized } = useMemo(() => {
-    if (cards.length === 0) return { materialized: [] };
-    const result = materializeBinders(cards, binders, {
-      search: '',
-      allocatedCopyIds,
-      setMap,
-    });
-    return { materialized: result.binders };
-  }, [cards, binders, allocatedCopyIds, setMap]);
+  // Which binder holds each copy, for the table. Laying the whole collection
+  // out is the slow half of a save, so after a change the last layout stays up
+  // for one painted frame (E1209). Not while the table is deciding by binder (a
+  // binder filter, a bulk move), and not before there is a layout to keep.
+  const layoutInputs = useMemo(
+    () => ({ cards, binders, allocatedCopyIds, setMap }),
+    [cards, binders, allocatedCopyIds, setMap]
+  );
+  const [needsCurrentBinders, setNeedsCurrentBinders] = useState(false);
+  const laidOut = useValueAfterPaint(
+    layoutInputs,
+    (shown) => needsCurrentBinders || shown.cards.length === 0 || shown.binders.length === 0
+  );
+  // Routing only: the table says which binder, never which page, until a copy's
+  // places are opened.
+  const routed = useMemo(() => {
+    // No binders means no answer to work out.
+    if (laidOut.cards.length === 0 || laidOut.binders.length === 0) return [];
+    return routeBinders(laidOut.cards, laidOut.binders, laidOut.allocatedCopyIds);
+  }, [laidOut.cards, laidOut.binders, laidOut.allocatedCopyIds]);
+  // The full page layout, run the first time a pocket is asked for.
+  const locations = useMemo(() => {
+    let byCopyId: Map<string, CardLocation> | undefined;
+    return {
+      get: (copyId: string) => {
+        if (laidOut.binders.length === 0) return undefined;
+        byCopyId ??= indexCardLocations(
+          materializeBinders(laidOut.cards, laidOut.binders, {
+            search: '',
+            allocatedCopyIds: laidOut.allocatedCopyIds,
+            setMap: laidOut.setMap,
+          }).binders
+        ).byCopyId;
+        return byCopyId.get(copyId);
+      },
+    };
+  }, [laidOut]);
+  // Copies added since that layout: it has no answer for them yet.
+  const unroutedCopyIds = useMemo(() => {
+    if (laidOut.cards === cards) return undefined;
+    const known = new Set(laidOut.cards.map((c) => c.copyId));
+    return new Set(cards.filter((c) => !known.has(c.copyId)).map((c) => c.copyId));
+  }, [laidOut.cards, cards]);
 
   const isEmpty = collectionCardCount === 0;
   const accountLoadFailed = useAccountLoadFailed();
@@ -153,6 +190,9 @@ export function CollectionPage() {
   // account falls through to the empty state once sync settles to 'ready'.
   const loadingCollection =
     hydrating || (isEmpty && authStatus === 'authed' && getSyncState() === 'syncing');
+
+  // Not on top of a load: hydrating, a pull or a price refresh in flight.
+  useWarmBinderLayout(layout, !hydrating && !isRefreshingPrices && getSyncState() !== 'syncing');
 
   return (
     <HubPage
@@ -317,7 +357,10 @@ export function CollectionPage() {
           {momentOpen && !isEmpty && <PostImportMoment cards={cards} hidden={addCardsOpen} />}
           <CardListTable
             cards={cards}
-            binders={materialized}
+            binders={routed}
+            locations={locations}
+            unroutedCopyIds={unroutedCopyIds}
+            onNeedsCurrentBinders={setNeedsCurrentBinders}
             setMap={setMap}
             onAddCards={(query) => openAddCards('search', query)}
             filterJump={filterJump}

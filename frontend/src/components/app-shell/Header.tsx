@@ -1,6 +1,7 @@
 import { BookOpen, Globe, LogOut, Search, Settings, UserRound } from 'lucide-react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useSignInPath } from '@/lib/account/sign-in-path';
+import { useNavHighlight } from './use-nav-highlight';
 import { useCollectionStore } from '@/store/collection';
 import { useDecksStore } from '@/store/decks';
 import { usePlayStore } from '@/store/play';
@@ -12,7 +13,13 @@ import { Count } from '@/components/shared/Count';
 import { OverflowMenu } from '@/components/overlays/OverflowMenu';
 import { UserAvatar } from '@/components/profile/UserAvatar';
 
+/** A link's classes; `selected` includes a link whose page is still loading. */
+function linkClass(base: string, selected: boolean): string {
+  return selected ? `${base} active` : base;
+}
+
 export function Header() {
+  const nav = useNavHighlight();
   // Nothing of the last account while it is held back (E1125, `guestViewOf`).
   const shown = useGuestView() === 'open';
   const cardCount = useCollectionStore((s) => (shown ? s.cards.length : 0));
@@ -46,7 +53,8 @@ export function Header() {
           <NavLink
             viewTransition
             to="/home"
-            className={({ isActive }) => (isActive ? 'site-nav-link active' : 'site-nav-link')}
+            replace={nav.replace('/home')}
+            className={() => linkClass('site-nav-link', nav.selected('/home'))}
             aria-label={
               socialCount > 0
                 ? `Home, ${socialCount} notification${socialCount === 1 ? '' : 's'}`
@@ -60,11 +68,13 @@ export function Header() {
               value={socialCount}
               placement="inline"
             />
+            {nav.spinner('/home')}
           </NavLink>
           <NavLink
             viewTransition
             to="/collection"
-            className={({ isActive }) => (isActive ? 'site-nav-link active' : 'site-nav-link')}
+            replace={nav.replace('/collection')}
+            className={() => linkClass('site-nav-link', nav.selected('/collection'))}
           >
             <span>Collection</span>
             {/* Hidden only while the collection hub's tab strip is on screen, whose
@@ -81,11 +91,13 @@ export function Header() {
                 {formatCount(cardCount)}
               </span>
             )}
+            {nav.spinner('/collection')}
           </NavLink>
           <NavLink
             viewTransition
             to="/decks"
-            className={({ isActive }) => (isActive ? 'site-nav-link active' : 'site-nav-link')}
+            replace={nav.replace('/decks')}
+            className={() => linkClass('site-nav-link', nav.selected('/decks'))}
           >
             <span>Decks</span>
             {/* Hidden only while the decks hub's tab strip is on screen, whose
@@ -102,25 +114,30 @@ export function Header() {
                 {formatCount(deckCount)}
               </span>
             )}
+            {nav.spinner('/decks')}
           </NavLink>
           <NavLink
             viewTransition
             to="/play"
-            className={({ isActive }) => (isActive ? 'site-nav-link active' : 'site-nav-link')}
+            replace={nav.replace('/play')}
+            className={() => linkClass('site-nav-link', nav.selected('/play'))}
           >
             <span>Play</span>
             {hasActiveGame && (
               <span className="site-nav-game-dot" aria-label="game in progress" role="img" />
             )}
+            {nav.spinner('/play')}
           </NavLink>
           {/* The Daily card puzzle (E558). Desktop only, like Social: the phone
               tab bar is full, so the phone door is Home's hero menu. */}
           <NavLink
             viewTransition
             to="/daily"
-            className={({ isActive }) => (isActive ? 'site-nav-link active' : 'site-nav-link')}
+            replace={nav.replace('/daily')}
+            className={() => linkClass('site-nav-link', nav.selected('/daily'))}
           >
             <span>Daily</span>
+            {nav.spinner('/daily')}
           </NavLink>
           {/* The social cluster's front door. /friends, /trades, /pods and
               /friends/:id were a four-page cluster with no top-level entry —
@@ -133,7 +150,8 @@ export function Header() {
           <NavLink
             viewTransition
             to="/friends"
-            className={({ isActive }) => (isActive ? 'site-nav-link active' : 'site-nav-link')}
+            replace={nav.replace('/friends')}
+            className={() => linkClass('site-nav-link', nav.selected('/friends'))}
             aria-label={
               actionRequired.length > 0
                 ? `Social, ${actionRequired.length} waiting on you`
@@ -147,6 +165,7 @@ export function Header() {
               value={actionRequired.length}
               placement="inline"
             />
+            {nav.spinner('/friends')}
           </NavLink>
         </nav>
         <nav className="site-nav">
@@ -157,13 +176,13 @@ export function Header() {
           <NavLink
             viewTransition
             to="/search"
-            className={({ isActive }) =>
-              isActive ? 'site-nav-settings active' : 'site-nav-settings'
-            }
+            replace={nav.replace('/search')}
+            className={() => linkClass('site-nav-settings', nav.selected('/search'))}
             aria-label="Card search"
           >
             <Search width={18} height={18} strokeWidth={2} aria-hidden />
             <span className="site-nav-settings-label">Search</span>
+            {nav.spinner('/search')}
           </NavLink>
           {/* Rules is a utility, not a hub — a lookup you reach for from any
               page — so it sits in the utility cluster beside Search rather
@@ -173,13 +192,13 @@ export function Header() {
           <NavLink
             viewTransition
             to="/rules"
-            className={({ isActive }) =>
-              isActive ? 'site-nav-settings active' : 'site-nav-settings'
-            }
+            replace={nav.replace('/rules')}
+            className={() => linkClass('site-nav-settings', nav.selected('/rules'))}
             aria-label="Rules"
           >
             <BookOpen width={18} height={18} strokeWidth={2} aria-hidden />
             <span className="site-nav-settings-label">Rules</span>
+            {nav.spinner('/rules')}
           </NavLink>
           {isAuthed ? (
             <OverflowMenu
@@ -236,13 +255,13 @@ export function Header() {
               <NavLink
                 viewTransition
                 to="/you/appearance"
-                className={({ isActive }) =>
-                  isActive ? 'site-nav-settings active' : 'site-nav-settings'
-                }
+                replace={nav.replace('/you/appearance')}
+                className={() => linkClass('site-nav-settings', nav.selected('/you/appearance'))}
                 aria-label="Settings"
               >
                 <Settings width={18} height={18} strokeWidth={2} aria-hidden />
                 <span className="site-nav-settings-label">Settings</span>
+                {nav.spinner('/you/appearance')}
               </NavLink>
               <Link
                 viewTransition

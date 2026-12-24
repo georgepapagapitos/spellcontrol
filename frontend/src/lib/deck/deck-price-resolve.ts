@@ -43,7 +43,8 @@ export function staleDeckPriceIds(ids: Iterable<string>, now = Date.now()): stri
     const at = attempted.get(id);
     if (at !== undefined && now - at < DECK_PRICE_TTL_MS) continue;
     const e = getPrice(id);
-    if (e && now - e.pricedAt < DECK_PRICE_TTL_MS && (e.usd > 0 || (e.eur ?? 0) > 0)) continue;
+    const oldest = e && Math.min(e.pricedAt, e.eurAt ?? e.pricedAt);
+    if (e && now - oldest! < DECK_PRICE_TTL_MS && (e.usd > 0 || (e.eur ?? 0) > 0)) continue;
     out.push(id);
   }
   return out;

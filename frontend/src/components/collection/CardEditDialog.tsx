@@ -57,6 +57,15 @@ interface Props {
   /** When set, shows a quantity editor. Only used for grouped collection edits. */
   quantity?: number;
   /**
+   * True (the default) when `currentFinish` is a stored fact about the card on
+   * this printing: a collection copy or a list entry. It then stays selected
+   * and offered even if the printing's data doesn't list it, so an edit never
+   * changes a finish nobody changed. False where the caller only has a guess
+   * (a deck slot with no copy of this printing), which reads as the printing's
+   * own finish.
+   */
+  finishRecorded?: boolean;
+  /**
    * Ungrouped "All copies" edit: the change applies to a single physical copy,
    * not the whole printing stack. Hides the quantity editor (you're editing one
    * copy) and shows a note so it's clear siblings stay on the old printing.
@@ -163,6 +172,8 @@ function printingFinishes(card: ScryfallCard): Finish[] {
   return made.length > 0 ? made : ['nonfoil'];
 }
 
+const FINISH_ORDER: readonly Finish[] = ['nonfoil', 'foil', 'etched'];
+
 interface SetGroup {
   setCode: string;
   setName: string;
@@ -187,6 +198,7 @@ export function CardEditDialog({
   cardName,
   currentScryfallId,
   currentFinish,
+  finishRecorded = true,
   quantity,
   singleCopy,
   scope,
@@ -207,7 +219,9 @@ export function CardEditDialog({
   const [setMap, setSetMap] = useState<SetMap | null>(null);
 
   const [selectedId, setSelectedId] = useState(currentScryfallId);
-  const [selectedFinish, setSelectedFinish] = useState<Finish>(currentFinish);
+  // Only an explicit tap on the Finish control, and the printing it was made on.
+  // The selected finish itself is derived below, never stored.
+  const [picked, setPicked] = useState<{ finish: Finish; id: string } | null>(null);
   const [qty, setQty] = useState(quantity ?? 1);
   // Raw text mirror of qty — lets the field go blank/mid-edit; the clamp only
   // runs at commit (blur/Enter), not on every keystroke. Resynced from qty
@@ -366,22 +380,26 @@ export function CardEditDialog({
   const selectedCard =
     printings.find((c) => c.id === selectedId) ??
     (printingsUnavailable && fallbackCard?.id === currentScryfallId ? fallbackCard : null);
-  const availableFinishes = useMemo<Finish[]>(
-    () => (selectedCard ? printingFinishes(selectedCard) : ['nonfoil']),
-    [selectedCard]
-  );
+  const isCurrent = selectedId === currentScryfallId;
+  const availableFinishes = useMemo<Finish[]>(() => {
+    const listed = selectedCard ? printingFinishes(selectedCard) : (['nonfoil'] as Finish[]);
+    // The copy's own finish is offered on its own printing even when the
+    // printing's data doesn't list it.
+    if (!finishRecorded || !isCurrent || listed.includes(currentFinish)) return listed;
+    return FINISH_ORDER.filter((f) => f === currentFinish || listed.includes(f));
+  }, [selectedCard, finishRecorded, isCurrent, currentFinish]);
 
-  // The finish the dialog opens on. A caller's finish can name one the current
-  // printing was never made in (a deck slot bound to a foil copy of a
-  // non-foil-only printing); that reads as the printing's own finish, so the
-  // toggle never opens on an option it doesn't offer and Save stays off until
-  // the user changes something.
+  // The finish the dialog opens on, and what Save is measured against. An
+  // unrecorded finish can name one the current printing was never made in; that
+  // reads as the printing's own, so Save stays off until something changes.
   const currentPrinting =
     printings.find((c) => c.id === currentScryfallId) ??
     (fallbackCard?.id === currentScryfallId ? fallbackCard : undefined);
   const currentMade = currentPrinting ? printingFinishes(currentPrinting) : null;
   const baseFinish =
-    currentMade && !currentMade.includes(currentFinish) ? currentMade[0] : currentFinish;
+    !finishRecorded && currentMade && !currentMade.includes(currentFinish)
+      ? currentMade[0]
+      : currentFinish;
 
   // Finishes of the selected printing the user owns and can bind (empty when
   // the caller doesn't resolve ownership, e.g. collection/binder edits).
@@ -396,34 +414,20 @@ export function CardEditDialog({
   const ownedOffered = availableFinishes.filter((f) => ownedFinishes.includes(f));
   const offeredFinishes = ownedOnly && ownedOffered.length > 0 ? ownedOffered : availableFinishes;
 
-  // Picking a printing you own defaults to a finish you own of it. Compare-
-  // prev-during-render keeps this synchronous without an extra render pass
-  // (effect-based version triggers the react-hooks/set-state-in-effect lint
-  // rule).
-  const [prevSelectedId, setPrevSelectedId] = useState(selectedId);
-  if (prevSelectedId !== selectedId) {
-    setPrevSelectedId(selectedId);
-    if (ownedOffered.length > 0 && !ownedOffered.includes(selectedFinish)) {
-      setSelectedFinish(ownedOffered[0]);
+  // A tap on this printing wins. Otherwise the current printing shows its own
+  // finish, and another printing keeps the finish carried over, unless you own
+  // it only in another or it wasn't made in that one.
+  const selectedFinish = ((): Finish => {
+    if (picked?.id === selectedId && offeredFinishes.includes(picked.finish)) return picked.finish;
+    const wanted = isCurrent ? baseFinish : (picked?.finish ?? baseFinish);
+    if (!isCurrent && ownedOffered.length > 0 && !ownedOffered.includes(wanted)) {
+      return ownedOffered[0];
     }
-  }
-  // The choice is always one the selected printing offers. Checked on every
-  // render, not only when the offered set changes: before printings load the
-  // set reads as non-foil only, so a non-foil-only printing loading in changes
-  // nothing and a stale foil from the caller was never corrected. It opened
-  // on a finish the toggle didn't show, with the price reading "—".
-  if (
-    selectedCard &&
-    selectedId === prevSelectedId &&
-    offeredFinishes.length > 0 &&
-    !offeredFinishes.includes(selectedFinish)
-  ) {
-    setSelectedFinish(
-      selectedId === currentScryfallId && offeredFinishes.includes(baseFinish)
-        ? baseFinish
-        : offeredFinishes[0]
-    );
-  }
+    return offeredFinishes.includes(wanted) ? wanted : offeredFinishes[0];
+  })();
+  // A printing swap that can't keep the copy's finish says so before Save.
+  const finishLost =
+    finishRecorded && selectedCard !== null && !availableFinishes.includes(currentFinish);
 
   // Mixed: only an explicit pick counts as a change — the no-selection
   // display isn't one. Uniform: compare against the effective original,
@@ -456,11 +460,11 @@ export function CardEditDialog({
   const paid = parseMoneyInput(paidText);
   const acquiredChanged = acquiredMixed
     ? paidText.trim() !== ''
-    : (paid ?? 0) !== (details?.acquiredPrice ?? 0);
+    : paidText !== initialPaidText && (paid ?? 0) !== (details?.acquiredPrice ?? 0);
   const override = parseMoneyInput(overrideText);
   const overrideChanged = overrideMixed
     ? overrideText.trim() !== ''
-    : (override ?? 0) !== (details?.priceOverride ?? 0);
+    : overrideText !== initialOverrideText && (override ?? 0) !== (details?.priceOverride ?? 0);
 
   const isDirty =
     selectedId !== currentScryfallId ||
@@ -491,14 +495,17 @@ export function CardEditDialog({
               ...(flags.misprint ? { misprint: true } : {}),
               ...(paid !== undefined ? { acquiredPrice: paid } : {}),
               ...(override !== undefined ? { priceOverride: override } : {}),
-              // Only ever sent when the field is mixed — a uniform field omits
-              // these keys entirely, so buildEditedCards' `?? true` default
-              // keeps its always-write behavior byte-identical to before.
-              ...(conditionMixed ? { conditionTouched } : {}),
-              ...(languageMixed ? { languageTouched: languageChanged } : {}),
-              ...(notesMixed ? { notesTouched: notesChanged } : {}),
-              ...(acquiredMixed ? { acquiredPriceTouched: acquiredChanged } : {}),
-              ...(overrideMixed ? { priceOverrideTouched: overrideChanged } : {}),
+              // Only what the user changed gets written: the values above are
+              // one copy's, and a stack can disagree with it (flags, the
+              // currency a price was recorded in).
+              conditionTouched,
+              languageTouched: languageChanged,
+              notesTouched: notesChanged,
+              acquiredPriceTouched: acquiredChanged,
+              priceOverrideTouched: overrideChanged,
+              alteredTouched: flags.altered !== (details.altered ?? false),
+              proxyTouched: flags.proxy !== (details.proxy ?? false),
+              misprintTouched: flags.misprint !== (details.misprint ?? false),
             },
           }
         : {}),
@@ -598,7 +605,7 @@ export function CardEditDialog({
                     fill
                     ariaLabel="Finish"
                     value={selectedFinish}
-                    onChange={setSelectedFinish}
+                    onChange={(finish) => setPicked({ finish, id: selectedId })}
                     options={offeredFinishes.map((f) => {
                       const label = FINISH_LABELS[f];
                       const owned = ownedFinishes.includes(f);
@@ -622,6 +629,13 @@ export function CardEditDialog({
                     })}
                   />
                 </Field>
+              )}
+
+              {finishLost && (
+                <p className="card-edit-single-note" role="status">
+                  Not printed in {FINISH_LABELS[currentFinish].toLowerCase()}. Saves as{' '}
+                  {FINISH_LABELS[selectedFinish].toLowerCase()}.
+                </p>
               )}
 
               {details !== undefined && (

@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
+import { pageChunksPlugin } from './scripts/page-chunks.mjs';
 import { welcomeHeroPreloadScript } from './scripts/welcome-hero-preload.mjs';
 
 // Build identifier baked in at build time, so a bundle can identify itself.
@@ -41,6 +42,8 @@ export default defineConfig({
   },
   plugins: [
     react(),
+    // The files behind each hub tab, for loading them ahead (lib/util/page-preload).
+    pageChunksPlugin(BUILD_ID),
     {
       // E1105: name the welcome hero's art in the initial HTML (see the script).
       name: 'welcome-hero-preload',

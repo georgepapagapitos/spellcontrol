@@ -222,8 +222,11 @@ function withStallTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
  *        mass land denial floors 5, every counted two-card combo floors 4, a
  *        lone three-card line sets no floor, two extra turns floor 4, and the
  *        tier names change. Every saved estimate and Bracket Fit recomputes.
+ *   v29 — the page's high-lift and battle cards are read (they were dropped, so
+ *        a commander's signature cards scored 0% and were offered as cuts), and
+ *        a card the page doesn't list says so instead of "Played in 0%".
  */
-const ANALYSIS_ENGINE_VERSION = 'v28-brackets-2026-12';
+const ANALYSIS_ENGINE_VERSION = 'v29-high-lift';
 
 /** Suffix marking a persisted `gradeBracketSignature` as a PARTIAL result
  *  (no EDHREC page), one per reason (E1174). Distinguishes it from a full result
