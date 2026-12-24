@@ -33,7 +33,12 @@ import { useSearchCards } from '@/lib/search/use-search-cards';
 import { useConfirm } from '@/components/overlays/use-confirm';
 import { formatMoney } from '@/lib/collection/format-money';
 import { formatRelativeTime } from '@/lib/util/format-time';
-import { CONDITIONS, FINISH_LABELS, entryUnitPrice } from '@/lib/scanner/scanner-feedback';
+import {
+  CONDITIONS,
+  FINISH_LABELS,
+  entryUnitPrice,
+  finishUnitPrice,
+} from '@/lib/scanner/scanner-feedback';
 import { scryfallToEnrichedCard } from '@/lib/cards/scryfall-to-enriched';
 import { bindersUseTags, useCardsWithTags } from '@/lib/cards/card-tags';
 import { rekeyedId, type ScannedEntry } from '@/lib/scanner/use-scan-queue';
@@ -488,7 +493,10 @@ function ScanRow({
             </Chip>
           )}
           {entry.proxy && (
-            <Chip className="scan-row-tag" title="Proxy, priced at $0">
+            <Chip
+              className="scan-row-tag"
+              title={`Proxy, priced at ${formatMoney(0, { wholeDollars: true })}`}
+            >
               Proxy
             </Chip>
           )}
@@ -608,7 +616,8 @@ function AddByName({
             {results.map((c) => {
               const img = c.image_uris?.small || c.card_faces?.[0]?.image_uris?.small;
               const isAdded = added.has(c.id);
-              const usd = c.prices?.usd ? formatMoney(Number.parseFloat(c.prices.usd)) : null;
+              const unit = finishUnitPrice(c.prices, 'nonfoil');
+              const price = unit != null ? formatMoney(unit) : null;
               return (
                 <li key={c.id} className="scan-result">
                   <span className="scan-result-thumb">
@@ -620,7 +629,7 @@ function AddByName({
                       {c.set_name} · #{c.collector_number ?? '—'}
                     </span>
                   </span>
-                  {usd && <span className="scan-result-price">{usd}</span>}
+                  {price && <span className="scan-result-price">{price}</span>}
                   <Button
                     className={isAdded ? 'scan-result-add is-added' : 'scan-result-add'}
                     icon={

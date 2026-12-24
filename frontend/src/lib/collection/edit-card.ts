@@ -301,17 +301,88 @@ export function buildEditedCards(
   const dropped = new Set(copiesToRemove(existing, existing.length - targetQty, claims));
   const updated = existing.filter((c) => !dropped.has(c)).map((c) => edit(c, c.copyId));
   const added: EnrichedCard[] = [];
+  // A new copy is a plain one of the opened card as it is now: its printing,
+  // finish, grade and language, none of what was recorded about that one copy.
+  // What this same edit changed still applies, through `edit`.
+  const opened = existing.find((c) => c.copyId === editingCard.copyId) ?? existing[0];
+  const plain: EnrichedCard = { ...(opened ?? editingCard) };
+  for (const key of RECORDED) delete plain[key];
   for (let i = updated.length; i < targetQty; i++) {
-    added.push(edit(editingCard, crypto.randomUUID()));
+    added.push(edit(plain, crypto.randomUUID()));
   }
 
   return [...others, ...updated, ...added];
 }
 
+/** What a person records about one copy. A new copy starts without it. */
+const RECORDED = [
+  'notes',
+  'acquiredPrice',
+  'acquiredCurrency',
+  'priceOverride',
+  'priceOverrideCurrency',
+  'altered',
+  'proxy',
+  'misprint',
+] as const;
+
+/** Fields that only mean something together: an amount and its currency. */
+const PAIRS = [
+  ['acquiredPrice', 'acquiredCurrency'],
+  ['priceOverride', 'priceOverrideCurrency'],
+];
+/** What a printing swap rewrites; restored or kept as one. */
+const PRINTING = [
+  'scryfallId',
+  'finish',
+  'foil',
+  'name',
+  'setCode',
+  'setName',
+  'collectorNumber',
+  'rarity',
+  'imageSmall',
+  'imageNormal',
+  'imageLarge',
+  'imageNormalBack',
+  'imageLargeBack',
+  'frameEffects',
+  'fullArt',
+  'borderColor',
+  'layout',
+  'finishes',
+  'promoTypes',
+];
+/** Stamped by the app, not by the person: they follow the copy back. */
+const STAMPS = ['purchasePrice', 'pricedAt', 'updatedAt'];
+
+/** Put back what the edit changed on one copy, where nothing newer has. */
+function revertCopy(now: EnrichedCard, before: EnrichedCard, after: EnrichedCard): EnrichedCard {
+  type Fields = Record<string, unknown>;
+  const [was, made, here] = [before, after, now] as unknown as Fields[];
+  const out: Fields = { ...here };
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const restore = (key: string) => {
+    if (same(was[key], made[key])) return;
+    if (was[key] === undefined) delete out[key];
+    else out[key] = was[key];
+  };
+  const untouched = (...keys: string[]) => keys.every((k) => same(here[k], made[k]));
+
+  if (untouched('scryfallId', 'finish')) PRINTING.forEach(restore);
+  for (const pair of PAIRS) if (untouched(...pair)) pair.forEach(restore);
+  const grouped = new Set([...PRINTING, ...PAIRS.flat(), ...STAMPS]);
+  for (const key of new Set([...Object.keys(was), ...Object.keys(made)])) {
+    if (!grouped.has(key) && untouched(key)) restore(key);
+  }
+  STAMPS.forEach(restore);
+  return out as unknown as EnrichedCard;
+}
+
 /**
- * Undo one edit against the collection as it is now. Only the copies the edit
- * added, changed or removed go back; anything that arrived since (a sync pull,
- * an add in another tab) stays.
+ * Undo one edit against the collection as it is now. Only what the edit added,
+ * changed or removed goes back. A copy that arrived since stays, and so does a
+ * field changed since (a note added on another device).
  */
 export function revertEdit(
   current: EnrichedCard[],
@@ -325,7 +396,8 @@ export function revertEdit(
     .filter((c) => was.has(c.copyId) || !made.has(c.copyId))
     .map((c) => {
       const old = was.get(c.copyId);
-      return old && made.has(c.copyId) && made.get(c.copyId) !== old ? old : c;
+      const edited = made.get(c.copyId);
+      return old && edited && edited !== old ? revertCopy(c, old, edited) : c;
     });
   return [...restored, ...before.filter((c) => !made.has(c.copyId) && !here.has(c.copyId))];
 }

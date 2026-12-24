@@ -100,3 +100,122 @@ describe('revertEdit', () => {
     expect(reverted.find((c) => c.copyId === 'b')?.notes).toBe('signed');
   });
 });
+
+describe('what is kept longest (E1224)', () => {
+  const kept = (cards: EnrichedCard[], by: number, with_: CopyClaims = NO_CLAIMS) =>
+    ids(cards.filter((c) => !copiesToRemove(cards, by, with_).includes(c)));
+
+  it('keeps a signed copy over one with only a paid price', () => {
+    const cards = [
+      copy('signed', { notes: 'signed' }),
+      copy('plain'),
+      copy('paid', { condition: 'lp', acquiredPrice: 5 }),
+    ];
+    expect(kept(cards, 2)).toEqual(['signed']);
+  });
+
+  it.each<[string, Partial<EnrichedCard>]>([
+    ['altered', { altered: true }],
+    ['misprint', { misprint: true }],
+  ])('keeps the %s copy over a noted and paid one', (_, over) => {
+    const cards = [copy('rare', over), copy('noted', { notes: 'x', acquiredPrice: 5 })];
+    expect(kept(cards, 1)).toEqual(['rare']);
+  });
+
+  it('ranks a note over an override or pin, and those over a paid price', () => {
+    const noted = copy('noted', { notes: 'x' });
+    const both = copy('both', { priceOverride: 9, acquiredPrice: 5 });
+    expect(kept([noted, both], 1, claims({ pinned: ['both'] }))).toEqual(['noted']);
+    const paid = copy('paid', { acquiredPrice: 5 });
+    expect(kept([copy('priced', { priceOverride: 9 }), paid], 1)).toEqual(['priced']);
+    expect(kept([copy('pinned'), paid], 1, claims({ pinned: ['pinned'] }))).toEqual(['pinned']);
+  });
+});
+
+describe('new copies are plain', () => {
+  const special = copy('a', {
+    condition: 'lp',
+    language: 'ja',
+    notes: 'signed',
+    acquiredPrice: 5,
+    acquiredCurrency: 'USD',
+    priceOverride: 40,
+    priceOverrideCurrency: 'USD',
+    altered: true,
+    proxy: true,
+    misprint: true,
+  });
+  const grow = (details?: object) =>
+    buildEditedCards(
+      special,
+      {
+        card: { id: 's1', set: 'cmr', set_name: 'CMR', collector_number: '1' } as never,
+        finish: 'nonfoil',
+        quantity: 2,
+        details: details as never,
+      },
+      [special]
+    ).find((c) => c.copyId !== 'a')!;
+  const untouched = {
+    conditionTouched: false,
+    languageTouched: false,
+    notesTouched: false,
+    acquiredPriceTouched: false,
+    priceOverrideTouched: false,
+    alteredTouched: false,
+    proxyTouched: false,
+    misprintTouched: false,
+  };
+
+  it('keeps grade and language, and nothing recorded about the opened copy', () => {
+    const made = grow(untouched);
+    expect(made).toMatchObject({ condition: 'lp', language: 'ja', scryfallId: 's1' });
+    for (const key of ['notes', 'acquiredPrice', 'priceOverride', 'altered', 'proxy', 'misprint']) {
+      expect(made).not.toHaveProperty(key);
+    }
+  });
+
+  it('gives the new copy what this same edit changed', () => {
+    expect(grow({ ...untouched, notes: 'bought today', notesTouched: true }).notes).toBe(
+      'bought today'
+    );
+  });
+});
+
+describe('Undo leaves newer changes alone', () => {
+  const before = [copy('a', { condition: 'nm' }), copy('b', { condition: 'nm' })];
+  const after = before.map((c) => ({ ...c, condition: 'lp' as const, updatedAt: 2 }));
+
+  it('keeps a note added after Save and still undoes the edit', () => {
+    const current = [{ ...after[0], notes: 'from another device' }, after[1]];
+    const [a, b] = revertEdit(current, before, after);
+    expect(a).toMatchObject({ condition: 'nm', notes: 'from another device' });
+    expect(b.condition).toBe('nm');
+  });
+
+  it('leaves a field that was changed again', () => {
+    const current = [{ ...after[0], condition: 'hp' as const }, after[1]];
+    expect(revertEdit(current, before, after).map((c) => c.condition)).toEqual(['hp', 'nm']);
+  });
+
+  it('keeps a later printing swap whole, and an amount with its currency', () => {
+    const old = [copy('a', { setCode: 'OLD' })];
+    const made = [
+      {
+        ...old[0],
+        scryfallId: 's2',
+        setCode: 'NEW',
+        priceOverride: 9,
+        priceOverrideCurrency: 'USD',
+      },
+    ];
+    const current = [{ ...made[0], scryfallId: 's3', setCode: 'NEW', priceOverride: 12 }];
+    expect(revertEdit(current, old, made)[0]).toMatchObject({
+      scryfallId: 's3',
+      setCode: 'NEW',
+      priceOverride: 12,
+      priceOverrideCurrency: 'USD',
+    });
+    expect(revertEdit(made, old, made)[0]).toEqual(old[0]);
+  });
+});

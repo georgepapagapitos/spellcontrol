@@ -1,18 +1,16 @@
 import type { ScryfallCard } from '@/deck-builder/types';
 import type { EnrichedCard, Finish } from '@/types/index';
+import { getCurrency, type Currency } from '@/lib/collection/currency';
+import { printingPrice } from '@/lib/collection/printing-prices';
 
 /**
- * Price for the chosen finish, falling back to any available price so a
- * card never lands at $0 just because its specific finish isn't priced.
+ * Price for the chosen finish, falling back to any finish priced in the same
+ * currency so a card never lands at 0 just because its own finish isn't priced.
  */
-function resolvePrice(scryfall: ScryfallCard, finish: Finish): number {
-  const p = scryfall.prices;
-  if (!p) return 0;
-  const preferred = finish === 'foil' ? p.usd_foil : finish === 'etched' ? p.usd_etched : p.usd;
-  for (const raw of [preferred, p.usd, p.usd_foil, p.usd_etched]) {
-    if (!raw) continue;
-    const n = Number(raw);
-    if (Number.isFinite(n) && n > 0) return n;
+function resolvePrice(scryfall: ScryfallCard, finish: Finish, currency: Currency): number {
+  for (const f of [finish, 'nonfoil', 'foil', 'etched'] as const) {
+    const n = printingPrice(scryfall.prices, f, currency);
+    if (n > 0) return n;
   }
   return 0;
 }
@@ -53,6 +51,12 @@ export interface ScryfallToEnrichedOpts {
     rarity?: string;
   };
   sourceFormat?: EnrichedCard['sourceFormat'];
+  /**
+   * Currency of `purchasePrice`: the display currency by default, for a card
+   * that is only shown. A card about to be saved passes `'USD'`: the price
+   * cache reads a saved card's price as dollars (`seedCardPrices`).
+   */
+  priceIn?: Currency;
 }
 
 export function scryfallToEnrichedCard(
@@ -63,7 +67,7 @@ export function scryfallToEnrichedCard(
   const o: ScryfallToEnrichedOpts = typeof opts === 'string' ? { finish: opts } : opts;
   const finish: Finish = o.finish ?? 'nonfoil';
 
-  const price = resolvePrice(scryfall, finish);
+  const price = resolvePrice(scryfall, finish, o.priceIn ?? getCurrency());
   const firstFace = scryfall.card_faces?.[0];
   const backFace = scryfall.card_faces?.[1];
 

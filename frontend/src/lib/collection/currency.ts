@@ -1,3 +1,4 @@
+import type { EnrichedCard } from '@/types/index';
 import { create } from 'zustand';
 import { isEuropean } from '@/deck-builder/lib/region';
 
@@ -13,6 +14,13 @@ import { isEuropean } from '@/deck-builder/lib/region';
  */
 
 export type Currency = 'USD' | 'EUR';
+
+/**
+ * A card with a price on it. `priceCurrency` names the currency of
+ * `purchasePrice` where it isn't the viewer's (a shared projection is priced by
+ * the server in dollars); absent means the viewer's display currency.
+ */
+export type PricedCard = EnrichedCard & { priceCurrency?: Currency };
 
 const LS_KEY = 'spellcontrol:currency';
 /** Pre-global deck-builder key, read once as a migration fallback. */

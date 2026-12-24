@@ -1,5 +1,6 @@
+import { getOwnPrice } from '@/lib/collection/printing-prices';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { getCardByName, getCardPrice } from '@/deck-builder/services/scryfall/client';
+import { getCardByName } from '@/deck-builder/services/scryfall/client';
 import type { EDHRECTopCommander } from '@/deck-builder/types';
 import type { ColorMode } from '@/lib/deck/commander-finder';
 import { getCurrency } from '@/lib/collection/currency';
@@ -93,7 +94,7 @@ export function useBuyCandidates({
         pricedRef.current.add(name);
         let price: string | null = null;
         try {
-          const raw = getCardPrice(await getCardByName(name), getCurrency());
+          const raw = getOwnPrice(await getCardByName(name), getCurrency());
           price = raw ? formatMoney(Number(raw), { wholeDollars: Number(raw) >= 10 }) : null;
         } catch {
           price = null;

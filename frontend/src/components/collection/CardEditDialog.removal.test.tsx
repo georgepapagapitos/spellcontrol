@@ -50,4 +50,26 @@ describe('naming the copies a smaller quantity takes', () => {
     fireEvent.click(screen.getByLabelText('Increase'));
     expect(screen.getByText('altered')).toBeTruthy();
   });
+
+  it('puts the warning above Save, outside the scroller, and counts plain removals after a sync', async () => {
+    const view = (quantity: number, lines: string[]) => (
+      <CardEditDialog
+        cardName="Sol Ring"
+        currentScryfallId="sf-a"
+        currentFinish="nonfoil"
+        quantity={quantity}
+        removalLines={() => lines}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+    const { rerender } = render(view(3, ['altered']));
+    await waitFor(() => screen.getByLabelText('Decrease quantity'));
+    fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '2' } });
+    expect(screen.getByText('altered').closest('.modal-body')).toBeNull();
+    rerender(view(4, []));
+    expect(
+      screen.getByText('Stack changed while open: now 4 copies. Saving removes 2.')
+    ).toBeTruthy();
+  });
 });

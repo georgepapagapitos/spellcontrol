@@ -167,6 +167,7 @@ export function CollectionBrowser({
           {/* Shared projections are server-stamped USD, so pin the symbol. */}
           {formatMoney(
             b.totalValue,
+            // usd: the server's figures
             localValues ? { wholeDollars: true } : { wholeDollars: true, currency: 'USD' }
           )}
         </>
@@ -241,7 +242,6 @@ export function CollectionBrowser({
                     flag={trade?.flag?.(g) ?? undefined}
                     pickedCount={trade?.pickedCount?.(g)}
                     action={trade?.renderAdd?.(g)}
-                    localValues={localValues}
                     captionPrefs={captionPrefs}
                     onClick={() => setPreviewIndex(i)}
                   />

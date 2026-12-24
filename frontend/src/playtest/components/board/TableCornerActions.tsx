@@ -159,7 +159,9 @@ export function TableCornerActions({
         ) : (
           <div className="playtest-turn-chip" aria-live="polite">
             <span className="playtest-turn-chip__label">
-              {isNarrow ? (
+              {onlineHorde.over ? (
+                'Game over'
+              ) : isNarrow ? (
                 <>
                   <span aria-hidden>Horde</span>
                   <span className="sr-only">The horde&apos;s turn</span>

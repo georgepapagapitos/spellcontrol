@@ -23,20 +23,24 @@ export function pinnedCopies(binders: { pinnedCopyIds?: string[] }[] = []): Set<
 
 export const NO_CLAIMS: CopyClaims = { allocated: new Map(), pinned: new Set() };
 
-/** How much a removal would lose, most important first. Lower leaves first. */
+/**
+ * How much a removal would lose, most important first; lower leaves first.
+ * What can't be replaced (altered, misprint, then a note) outranks what a
+ * person can set again (override, pin), and that outranks bookkeeping (paid).
+ */
 function weight(c: EnrichedCard, claims: CopyClaims): number[] {
-  const recorded = [
-    !!c.notes?.trim(),
-    c.priceOverride !== undefined,
-    (c.acquiredPrice ?? 0) > 0,
-    !!c.altered,
-    !!c.misprint,
-    claims.pinned.has(c.copyId),
-  ].filter(Boolean).length;
   const graded =
     Number(!!c.condition && c.condition !== 'nm') + Number(!!c.language && c.language !== 'en');
-  // A proxy goes before a real card that carries no more than it does.
-  return [recorded, Number(claims.allocated.has(c.copyId)), Number(!c.proxy), graded];
+  return [
+    Number(!!c.altered) + Number(!!c.misprint),
+    Number(!!c.notes?.trim()),
+    Number(c.priceOverride !== undefined) + Number(claims.pinned.has(c.copyId)),
+    Number((c.acquiredPrice ?? 0) > 0),
+    Number(claims.allocated.has(c.copyId)),
+    // A proxy goes before a real card that carries no more than it does.
+    Number(!c.proxy),
+    graded,
+  ];
 }
 
 /** Negative when `a` should leave before `b`. */

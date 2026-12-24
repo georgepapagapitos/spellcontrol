@@ -102,6 +102,25 @@
   line-height: 1.4;
 }
 
+/* What Save will do that the person may not have seen. Its own strip between
+   the scroller and the footer: stuck inside the scroller it covered the
+   removal warning on a phone. It scrolls itself when there is no room. */
+.card-edit-foot-notes {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 30dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-2) var(--space-5);
+  border-top: 0.5px solid var(--border);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.card-edit-foot-notes p {
+  margin: 0;
+}
+
 .card-edit-qty-label {
   font-size: var(--text-xs);
   color: var(--text-muted);

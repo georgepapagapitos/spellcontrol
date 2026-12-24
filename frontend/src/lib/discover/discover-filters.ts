@@ -43,10 +43,10 @@ export const DISCOVER_COLOR_ORDER = ['W', 'U', 'B', 'R', 'G', 'C'] as const;
 
 /** Human labels for the budget buckets — shared by the popover and its chips. */
 export const DISCOVER_BUDGET_LABELS: Record<DiscoverBudgetKey, string> = {
-  under50: 'Under $50',
-  '50to150': '$50–$150',
-  '150to400': '$150–$400',
-  '400plus': '$400+',
+  under50: 'Under $50', // usd: dollar estimates
+  '50to150': '$50–$150', // usd: dollar estimates
+  '150to400': '$150–$400', // usd: dollar estimates
+  '400plus': '$400+', // usd: dollar estimates
 };
 
 const VALID_BUDGETS = new Set<DiscoverBudgetKey>(['under50', '50to150', '150to400', '400plus']);

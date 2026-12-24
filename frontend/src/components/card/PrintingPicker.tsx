@@ -3,6 +3,8 @@ import '@/styles/card-edit-dialog.css';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { fetchPrintings } from '@/lib/api';
 import { formatMoney } from '@/lib/collection/format-money';
+import { useCurrency } from '@/lib/collection/currency';
+import { printingPrice } from '@/lib/collection/printing-prices';
 import { imageFromCard } from '@/lib/cards/card-thumbs';
 import { FINISH_LABELS, availableFinishes } from '@/lib/scanner/scanner-feedback';
 import { LANGUAGE_OPTIONS } from '@/lib/collection/copy-options';
@@ -36,13 +38,6 @@ export interface AddExtras {
   language?: string;
   /** The copies are proxies: owned, valued at $0 (see `applyPrices`). */
   proxy?: boolean;
-}
-
-function priceForFinish(card: ScryfallCard, finish: Finish): number {
-  const p = card.prices;
-  if (!p) return 0;
-  const raw = finish === 'foil' ? p.usd_foil : finish === 'etched' ? p.usd_etched : p.usd;
-  return raw ? Number(raw) || 0 : 0;
 }
 
 interface Props {
@@ -83,6 +78,7 @@ export function PrintingPicker({
   onSelectedChange,
   initialFinish,
 }: Props) {
+  const currency = useCurrency();
   const [printings, setPrintings] = useState<ScryfallCard[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -224,9 +220,13 @@ export function PrintingPicker({
                       {p.set.toUpperCase()} #{p.collector_number}
                     </span>
                     <span className="inline-card-search-printing-price">
-                      {formatMoney(priceForFinish(p, 'nonfoil') || priceForFinish(p, 'foil'), {
-                        zeroAsDash: true,
-                      })}
+                      {formatMoney(
+                        printingPrice(p.prices, 'nonfoil', currency) ||
+                          printingPrice(p.prices, 'foil', currency),
+                        {
+                          zeroAsDash: true,
+                        }
+                      )}
                     </span>
                     <span className="inline-card-search-printing-set-name">{p.set_name}</span>
                   </button>
@@ -309,7 +309,7 @@ export function PrintingPicker({
                 {FINISH_LABELS[effectiveFinish]} ·{' '}
                 {showExtras && proxy
                   ? 'Proxy'
-                  : formatMoney(priceForFinish(selected, effectiveFinish) * qty, {
+                  : formatMoney(printingPrice(selected.prices, effectiveFinish, currency) * qty, {
                       zeroAsDash: true,
                     })}
               </button>

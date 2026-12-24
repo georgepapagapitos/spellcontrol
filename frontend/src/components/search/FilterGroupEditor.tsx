@@ -1,3 +1,4 @@
+import { currencySymbol } from '@/lib/collection/currency';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import {
   isFilterEmpty,
@@ -55,11 +56,11 @@ const COLORS: { key: ColorChoice; label: string }[] = [
 ];
 const DEFAULT_EDHREC_TOP_N = 100;
 
-const PRICE_PRESETS: RangePreset[] = [
-  { label: 'Under $1', max: 1 },
-  { label: '$1–$5', min: 1, max: 5 },
-  { label: '$5–$20', min: 5, max: 20 },
-  { label: '$20+', min: 20 },
+const pricePresets = (sym: string): RangePreset[] => [
+  { label: `Under ${sym}1`, max: 1 },
+  { label: `${sym}1–${sym}5`, min: 1, max: 5 },
+  { label: `${sym}5–${sym}20`, min: 5, max: 20 },
+  { label: `${sym}20+`, min: 20 },
 ];
 
 /**
@@ -571,9 +572,9 @@ function FilterGroupFields({
         <PresetRange
           ariaLabel="Filter by price"
           valueLabel="Price"
-          prefix="$"
+          prefix={currencySymbol()}
           step={0.01}
-          presets={PRICE_PRESETS}
+          presets={pricePresets(currencySymbol())}
           value={{ min: filter.priceMin, max: filter.priceMax }}
           onChange={(r) => {
             if (r.min === undefined && r.max === undefined) keepRow('price');

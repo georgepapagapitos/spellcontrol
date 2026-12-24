@@ -22,6 +22,7 @@ import { X } from 'lucide-react';
 import { PROXY_HINT } from '@/lib/util/shared-copy';
 import { LoadError } from '@/components/shared/LoadError';
 import { RemovalLines } from './RemovalLines';
+import { useQuantityField } from './use-quantity-field';
 /** True when a printing's availability means the user owns at least one copy. */
 function isOwnedAvailability(a: ChangeOwnership): boolean {
   return a === 'owned' || a === 'in-other-deck' || a === 'in-cube';
@@ -208,7 +209,7 @@ export function CardEditDialog({
   resolveAvailability,
   resolveOwnedFinishes,
   details,
-  mixedDetails,
+  mixedDetails: liveMixedDetails,
   removalLines,
   fallbackCard,
   onConfirm,
@@ -226,17 +227,8 @@ export function CardEditDialog({
   // Only an explicit tap on the Finish control, and the printing it was made on.
   // The selected finish itself is derived below, never stored.
   const [picked, setPicked] = useState<{ finish: Finish; id: string } | null>(null);
-  const [qty, setQty] = useState(quantity ?? 1);
-  // Raw text mirror of qty — lets the field go blank/mid-edit; the clamp only
-  // runs at commit (blur/Enter), not on every keystroke. Resynced from qty
-  // during render (not an effect — avoids react-hooks/set-state-in-effect)
-  // whenever the stepper buttons change it.
-  const [qtyText, setQtyText] = useState(String(quantity ?? 1));
-  const [prevQty, setPrevQty] = useState(qty);
-  if (prevQty !== qty) {
-    setPrevQty(qty);
-    setQtyText(String(qty));
-  }
+  const quantityField = useQuantityField(quantity);
+  const { qty } = quantityField;
   // Condition has no "not set" grade in ConditionControl — every option is a
   // real grade, always in view (T153) — so an unset copy displays as Near
   // Mint, matching the app-wide "undefined condition = NM" norm, and only
@@ -247,6 +239,9 @@ export function CardEditDialog({
   // representative copy's value — silently pre-filling one copy's
   // condition/language across a stack that disagrees is exactly the
   // homogenization this prop exists to prevent.
+  // Which fields disagreed when the dialog opened. The inputs were filled from
+  // that, so a stack that changes underneath must not turn them into edits.
+  const [mixedDetails] = useState(liveMixedDetails);
   const conditionMixed = !!mixedDetails?.condition;
   const languageMixed = !!mixedDetails?.language;
   const [condition, setCondition] = useState<Condition>(details?.condition ?? 'nm');
@@ -266,7 +261,7 @@ export function CardEditDialog({
     proxy: details?.proxy ?? false,
     misprint: details?.misprint ?? false,
   });
-  // Cost basis. Text-mirrored like qty above (#1378): parsing/clamping happens
+  // Cost basis. Text-mirrored (#1378): parsing/clamping happens
   // at commit (blur/Enter), never per keystroke, so a half-typed "12." isn't
   // rewritten under the cursor. A mixed stack starts blank behind a "Mixed (…)"
   // placeholder — pre-filling one copy's price across copies bought at
@@ -470,10 +465,15 @@ export function CardEditDialog({
     ? overrideText.trim() !== ''
     : overrideText !== initialOverrideText && (override ?? 0) !== (details?.priceOverride ?? 0);
 
+  const qtyChanged = quantity !== undefined && qty !== quantity;
+  const removing = quantity === undefined ? 0 : Math.max(0, quantity - qty);
+  // The copies about to go that aren't plain.
+  const removed = removing > 0 && removalLines ? removalLines(qty) : [];
+
   const isDirty =
     selectedId !== currentScryfallId ||
     selectedFinish !== baseFinish ||
-    (quantity !== undefined && qty !== quantity) ||
+    qtyChanged ||
     (details !== undefined &&
       (conditionChanged ||
         languageChanged ||
@@ -487,7 +487,7 @@ export function CardEditDialog({
     onConfirm({
       card: selectedCard,
       finish: selectedFinish,
-      ...(quantity !== undefined ? { quantity: qty } : {}),
+      ...(qtyChanged ? { quantity: qty } : {}),
       ...(details !== undefined
         ? {
             details: {
@@ -635,13 +635,6 @@ export function CardEditDialog({
                 </Field>
               )}
 
-              {finishLost && (
-                <p className="card-edit-single-note" role="status">
-                  Not printed in {FINISH_LABELS[currentFinish].toLowerCase()}. Saves as{' '}
-                  {FINISH_LABELS[selectedFinish].toLowerCase()}.
-                </p>
-              )}
-
               {details !== undefined && (
                 <div className="card-edit-details">
                   <ConditionControl
@@ -693,6 +686,9 @@ export function CardEditDialog({
                       // stored value is what parseMoneyInput accepted, so the
                       // field can't sit showing "12abc" as if it saved.
                       onBlur={() => {
+                        // An untouched value is not rewritten in this field's
+                        // rounding, cap or currency.
+                        if (paidText === initialPaidText) return;
                         const n = parseMoneyInput(paidText);
                         setPaidText(n === undefined ? '' : String(n));
                       }}
@@ -719,6 +715,9 @@ export function CardEditDialog({
                       // convention as the Paid field above, whose hint already
                       // establishes "blank means not set" in this dialog.
                       onBlur={() => {
+                        // An untouched value is not rewritten in this field's
+                        // rounding, cap or currency.
+                        if (overrideText === initialOverrideText) return;
                         const n = parseMoneyInput(overrideText);
                         setOverrideText(n === undefined ? '' : String(n));
                       }}
@@ -755,7 +754,7 @@ export function CardEditDialog({
                     <button
                       type="button"
                       className="card-edit-qty-btn"
-                      onClick={() => setQty((q) => Math.max(0, q - 1))}
+                      onClick={() => quantityField.press(-1)}
                       aria-label="Decrease quantity"
                     >
                       −
@@ -765,15 +764,10 @@ export function CardEditDialog({
                       inputMode="numeric"
                       className="card-edit-qty-input"
                       min={0}
-                      max={99}
-                      value={qtyText}
-                      onChange={(e) => setQtyText(e.target.value)}
-                      onBlur={() => {
-                        const n = Math.floor(Number(qtyText));
-                        const next = Number.isFinite(n) ? Math.max(0, Math.min(99, n)) : 0;
-                        setQty(next);
-                        setQtyText(String(next));
-                      }}
+                      max={quantityField.max}
+                      value={quantityField.text}
+                      onChange={(e) => quantityField.type(e.target.value)}
+                      onBlur={quantityField.commit}
                       enterKeyHint="done"
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') e.currentTarget.blur();
@@ -783,19 +777,16 @@ export function CardEditDialog({
                     <button
                       type="button"
                       className="card-edit-qty-btn"
-                      onClick={() => setQty((q) => Math.min(99, q + 1))}
+                      onClick={() => quantityField.press(1)}
                       aria-label="Increase quantity"
                     >
                       +
                     </button>
                   </div>
-                  {qty === 0 && (
+                  {qty === 0 && qtyChanged && (
                     <span className="card-edit-qty-warn">
                       This will remove the card from your collection
                     </span>
-                  )}
-                  {removalLines && qty < quantity && (
-                    <RemovalLines count={quantity - qty} lines={removalLines(qty)} />
                   )}
                 </div>
               )}
@@ -907,6 +898,26 @@ export function CardEditDialog({
           </div>
         )}
       </div>
+
+      {(removed.length > 0 || quantityField.stackChanged || finishLost) && (
+        // Between the scroller and Save, so it covers nothing and is in view
+        // wherever the dialog is scrolled to.
+        <div className="card-edit-foot-notes">
+          {removed.length > 0 && <RemovalLines count={removing} lines={removed} />}
+          {quantityField.stackChanged && (
+            <p role="status">
+              Stack changed while open: now {quantity} {quantity === 1 ? 'copy' : 'copies'}.
+              {removing > 0 && removed.length === 0 && ` Saving removes ${removing}.`}
+            </p>
+          )}
+          {finishLost && (
+            <p role="status">
+              Not printed in {FINISH_LABELS[currentFinish].toLowerCase()}. Saves as{' '}
+              {FINISH_LABELS[selectedFinish].toLowerCase()}.
+            </p>
+          )}
+        </div>
+      )}
 
       <div className="modal-footer">
         <Button onClick={onCancel}>Cancel</Button>

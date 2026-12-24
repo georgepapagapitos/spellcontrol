@@ -365,7 +365,8 @@ these are the rulings specific to sharing one board with a real, live game.
   `filter`, in PR 5's first build). The horde's card menu and damage sheet
   mount at board level (`HordeOverlays`), never inside the half or band;
   `horde-containing-block.test.ts` enforces both.
-- **The phone band is one line until its turn, never a modal.** `.horde-band`
+- **The phone band is one bar until its turn, never a modal.** Its line takes a
+  second one before it cuts off (320px leaves it under 150px). `.horde-band`
   folds to a bar (`flex: 0 0 auto`) and opens to `flex: 0 0 48%` on its own
   the moment `phase` becomes `reveal`/`combat`, folding back on `waiting`.
   A real `<button aria-expanded>` lets the player override either way, and a
@@ -373,6 +374,10 @@ these are the rulings specific to sharing one board with a real, live game.
   bar's right end outside combat, so a phone can always hit back. The open
   strip reuses the same `HordeFelt` battlefield the desktop half does, at a
   smaller card density.
+- **A phone on its side never centers an own-row hand** (E1176). When large
+  text leaves no room beside the piles, the hand stands at the left edge over
+  the Hand button, tucked as tightly as beside them; corner controls paint
+  over cards, never cards over controls; and each rail seat takes one line.
 - **In combat, the damage total moves into the horde's own chrome, never
   over a card on either board.** On a phone it goes into the band's bar. On
   desktop (`HordeAttackBanner` in `.horde-half-combat`) it is one row,
