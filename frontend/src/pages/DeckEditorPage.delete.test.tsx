@@ -971,8 +971,8 @@ describe('DeckEditorPage — the cross-deck scan waits for a deferred render (E4
     crossDeckScans.length = 0;
     renderEditor();
 
-    expect(crossDeckScans[0]).toBe(0);
-    expect(crossDeckScans.at(-1)).toBe(2);
+    // One scan, of the whole list, and it isn't the first render's (E1209).
+    expect(crossDeckScans).toEqual([2]);
   });
 });
 

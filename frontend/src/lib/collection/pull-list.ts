@@ -91,6 +91,35 @@ export function buildBinderPlacement(
   return placement;
 }
 
+/** The collection keyed the three ways a pull list asks for a copy. */
+export interface CollectionIndex {
+  byCopyId: Map<string, EnrichedCard>;
+  byName: Map<string, EnrichedCard[]>;
+  byLowerName: Map<string, EnrichedCard[]>;
+}
+
+/**
+ * One pass over the collection. Build it once and pass it to `buildPullList`
+ * when deriving pull lists for many decks, so no slot scans the collection.
+ * Each bucket keeps collection order, which the copy preference ties break on.
+ */
+export function indexCollection(collection: EnrichedCard[]): CollectionIndex {
+  const byCopyId = new Map<string, EnrichedCard>();
+  const byName = new Map<string, EnrichedCard[]>();
+  const byLowerName = new Map<string, EnrichedCard[]>();
+  const add = (map: Map<string, EnrichedCard[]>, key: string, card: EnrichedCard) => {
+    const bucket = map.get(key);
+    if (bucket) bucket.push(card);
+    else map.set(key, [card]);
+  };
+  for (const c of collection) {
+    byCopyId.set(c.copyId, c);
+    add(byName, c.name, c);
+    add(byLowerName, c.name.toLowerCase(), c);
+  }
+  return { byCopyId, byName, byLowerName };
+}
+
 /**
  * Builds the physical pull list for a deck: every card the deck needs, grouped
  * by where it lives — binders in priority (position) order with rows in each
@@ -114,7 +143,8 @@ export function buildPullList(
   binderDefs: BinderDef[],
   allocations: Map<string, AllocationInfo>,
   setMap?: SetMap,
-  placement?: Map<string, BinderPlacement>
+  placement?: Map<string, BinderPlacement>,
+  index?: CollectionIndex
 ): PullListGroup[] {
   const slots: { card: ScryfallCard; allocatedCopyId: string | null }[] = [];
   if (deck.commander) {
@@ -131,7 +161,7 @@ export function buildPullList(
   }
   if (slots.length === 0) return [];
 
-  const byCopyId = new Map(collection.map((c) => [c.copyId, c]));
+  const { byCopyId, byName: copiesByName, byLowerName } = index ?? indexCollection(collection);
 
   // Resolve every slot to a physical copy where one exists.
   const pulledCopies: EnrichedCard[] = [];
@@ -144,26 +174,16 @@ export function buildPullList(
 
   // Borrow free copies for unbound slots, one physical copy per slot, with the
   // same printing/finish/price preference the deck editor's binding uses.
-  const taken = new Map(allocations);
-  const claimEntry = (name: string): AllocationInfo => ({
-    ownerKind: 'deck',
-    ownerId: deck.id,
-    ownerName: deck.name,
-    ownerColor: '',
-    deckId: deck.id,
-    deckName: deck.name,
-    deckColor: '',
-    cardName: name,
-  });
-  for (const c of pulledCopies) {
-    if (!taken.has(c.copyId)) taken.set(c.copyId, claimEntry(c.name));
-  }
+  // `taken` holds only this deck's copies; `allocations` is read, not copied,
+  // because copying it per deck grows with the square of the deck count.
+  const taken = new Set(pulledCopies.map((c) => c.copyId));
   const shortfall = new Map<string, { card: ScryfallCard; qty: number }>();
   for (const card of unbound) {
-    const free = pickCollectionCopy(card.name, collection, taken, card.id);
+    const candidates = (copiesByName.get(card.name) ?? []).filter((c) => !taken.has(c.copyId));
+    const free = pickCollectionCopy(card.name, candidates, allocations, card.id);
     if (free) {
       pulledCopies.push(free);
-      taken.set(free.copyId, claimEntry(free.name));
+      taken.add(free.copyId);
     } else {
       const k = card.name.toLowerCase();
       const entry = shortfall.get(k);
@@ -247,8 +267,7 @@ export function buildPullList(
   const unownedRows: PullListRow[] = [];
   for (const [k, { card, qty }] of shortfall) {
     const owners = new Set<string>();
-    for (const c of collection) {
-      if (c.name.toLowerCase() !== k) continue;
+    for (const c of byLowerName.get(k) ?? []) {
       const holder = allocations.get(c.copyId);
       if (holder && holder.ownerId !== deck.id) owners.add(holder.ownerName);
     }

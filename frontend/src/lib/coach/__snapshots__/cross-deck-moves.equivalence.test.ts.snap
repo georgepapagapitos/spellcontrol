@@ -1,0 +1,17 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`findCrossDeckMoves results > into any deck 1`] = `
+[
+  "one:Idle Cleric:target slot=slot-0 copy=c-cleric-1 fit=1 -> Other Rock other-1",
+  "one:Idle Rock // Idle Rock Back:target slot=slot-2 copy=c-dfc fit=1 -> Spare Rock spare-cheap",
+  "two:Idle Bear:target slot=slot-10 copy=c-bear fit=1 -> Spare Bolt bolt-1",
+]
+`;
+
+exports[`findCrossDeckMoves results > into one deck 1`] = `
+[
+  "one:Idle Cleric:target slot=slot-0 copy=c-cleric-1 fit=1 -> Other Rock other-1",
+  "one:Idle Rock // Idle Rock Back:target slot=slot-2 copy=c-dfc fit=1 -> Spare Rock spare-cheap",
+  "two:Idle Bear:target slot=slot-10 copy=c-bear fit=1 -> Spare Bolt bolt-1",
+]
+`;

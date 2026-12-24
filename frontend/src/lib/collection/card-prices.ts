@@ -120,6 +120,14 @@ export function _resetForTests(): void {
 }
 
 /**
+ * True when a card's `purchasePrice` is its own manual override (E204), not a
+ * market price: it must never enter the shared cache.
+ */
+export function holdsPriceOverride(c: { purchasePrice?: number; priceOverride?: number }): boolean {
+  return c.priceOverride !== undefined && c.purchasePrice === c.priceOverride;
+}
+
+/**
  * Return cards with `purchasePrice`/`pricedAt` filled from the device-local
  * cache, in the app-wide display currency. The synced card row carries NO
  * price, so this is what gives an in-memory card a usable price for display /

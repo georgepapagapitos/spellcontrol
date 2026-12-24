@@ -243,9 +243,7 @@ function SectionList({
   const pushToast = useToastsStore((s) => s.push);
   const editingQty = useMemo(() => {
     if (!editingCard) return 0;
-    return allCards.filter(
-      (c) => c.scryfallId === editingCard.scryfallId && c.foil === editingCard.foil
-    ).length;
+    return stackCopies(allCards, editingCard).length;
   }, [editingCard, allCards]);
   // Only meaningful for a grouped (stacked) edit — an ungrouped (!qtyByCopyId)
   // edit is a single physical copy, trivially uniform. Mirrors the exact

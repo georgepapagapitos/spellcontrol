@@ -36,7 +36,7 @@
  * strict by construction rather than by a knob someone has to remember to
  * tune conservatively.
  */
-import type { Deck } from '@/store/decks';
+import type { Deck, DeckCard } from '@/store/decks';
 import type { EnrichedCard } from '@/types/index';
 import type { ScryfallCard, GapAnalysisCard } from '@/deck-builder/types';
 import { analyzeDeckSynergy, type DeckSynergy } from '@/deck-builder/services/synergy/deckSynergy';
@@ -48,6 +48,7 @@ import {
   findOwnedSubstitute,
   type SubstituteCandidate,
 } from '@/deck-builder/services/deckBuilder/substituteFinder';
+import { cardMatchesRole, type RoleKey } from '@/deck-builder/services/tagger/client';
 import { pickCollectionCopy, type AllocationInfo } from '@/lib/collection/allocations';
 import { buildCrossDeckMoveFactors, type WhyFactor } from './why-factors';
 
@@ -93,28 +94,24 @@ interface DeckProfile {
   names: Set<string>;
 }
 
-// Deck objects are replaced on every edit, never mutated, so a profile holds
-// for as long as its deck object lives. Without this, every edit re-analysed
-// the synergy of every sibling deck, not just the one that changed (E1049).
-const profileCache = new WeakMap<Deck, DeckProfile>();
+// Card lists are replaced on every edit, never mutated, so an analysis holds for
+// as long as its list lives. Keyed on the list, not the deck: an edit replaces
+// only the list it touched (E1049), and a write of anything else on the deck
+// (the analysis writing its result back) re-analyses nothing (E1209).
+type Analysis = Pick<DeckProfile, 'investedAxes' | 'names'>;
+const analysisCache = new WeakMap<DeckCard[], Analysis>();
 
 function profileOf(deck: Deck): DeckProfile {
-  let profile = profileCache.get(deck);
-  if (!profile) {
-    profile = buildProfile(deck);
-    profileCache.set(deck, profile);
+  let analysis = analysisCache.get(deck.cards);
+  if (!analysis) {
+    const synergy: DeckSynergy = analyzeDeckSynergy(deck.cards.map((c) => c.card));
+    analysis = {
+      investedAxes: new Set(synergy.invested),
+      names: new Set(deck.cards.map((c) => c.card.name)),
+    };
+    analysisCache.set(deck.cards, analysis);
   }
-  return profile;
-}
-
-function buildProfile(deck: Deck): DeckProfile {
-  const synergy: DeckSynergy = analyzeDeckSynergy(deck.cards.map((c) => c.card));
-  return {
-    deck,
-    identity: [...effectiveDeckColors(deck)],
-    investedAxes: new Set(synergy.invested),
-    names: new Set(deck.cards.map((c) => c.card.name)),
-  };
+  return { deck, identity: [...effectiveDeckColors(deck)], ...analysis };
 }
 
 interface AxisHit {
@@ -162,14 +159,20 @@ export function findCrossDeckMoves(
 
   const profiles = decks.map(profileOf);
 
-  // Names with at least one FREE (unallocated) copy — if the moved card's own
-  // name is in here, a sibling deck can just claim the spare copy directly;
-  // that's gap analysis's job, not a move (see the T37 "physical copy
-  // reallocation" framing: never suggest stealing a copy when one is free).
-  const freeCountByName = new Map<string, number>();
+  const targets = opts.toDeckId ? profiles.filter((p) => p.deck.id === opts.toDeckId) : profiles;
+  if (targets.length === 0) return [];
+
+  // The FREE (unallocated) copies by name, in one pass over the collection. If
+  // the moved card's own name is in here, a sibling deck can just claim the
+  // spare copy directly; that's gap analysis's job, not a move (see the T37
+  // "physical copy reallocation" framing: never suggest stealing a copy when
+  // one is free).
+  const freeByName = new Map<string, EnrichedCard[]>();
   for (const c of collection) {
     if (allocations.has(c.copyId)) continue;
-    freeCountByName.set(c.name, (freeCountByName.get(c.name) ?? 0) + 1);
+    const copies = freeByName.get(c.name);
+    if (copies) copies.push(c);
+    else freeByName.set(c.name, [c]);
   }
 
   // Pass 1: every candidate move, ranked by fitGain but without a replacement
@@ -187,15 +190,14 @@ export function findCrossDeckMoves(
       // Nothing physical to move — an unbound slot is a wanted-but-unowned
       // proxy, not an allocated copy sleeved in the wrong deck.
       if (!slot.allocatedCopyId) continue;
-      if ((freeCountByName.get(card.name) ?? 0) > 0) continue;
+      if (freeByName.has(card.name)) continue;
 
       const donorHits = axisHits(card, donor.investedAxes);
       if (donorHits.length > 0) continue; // pulls real weight here — not a donation candidate
 
       let best: { target: DeckProfile; hits: AxisHit[] } | null = null;
-      for (const target of profiles) {
+      for (const target of targets) {
         if (target.deck.id === donor.deck.id) continue;
-        if (opts.toDeckId && target.deck.id !== opts.toDeckId) continue;
         // Target already runs this card — a singleton (commander-family) deck
         // would be offered a nonsensical duplicate. Applied universally: all
         // current suggestion targets are singleton formats, and skipping is
@@ -226,19 +228,25 @@ export function findCrossDeckMoves(
   // Pass 2: resolve replacements, greedily claiming names so the same owned
   // card is never offered as the patch for two different suggestions at once
   // (mirrors `buildSubstitutionPlan`'s claimed-name set).
-  const freePool: SubstituteCandidate[] = [];
-  const seenFreeNames = new Set<string>();
-  for (const c of collection) {
-    if (allocations.has(c.copyId)) continue;
-    if (seenFreeNames.has(c.name)) continue;
-    seenFreeNames.add(c.name);
-    freePool.push({
-      name: c.name,
-      colorIdentity: c.colorIdentity ?? [],
-      cmc: c.cmc,
-      typeLine: c.typeLine,
-    });
-  }
+  // One candidate per free NAME, and per role only when a move asks for it: the
+  // finder rejects every other role anyway, and it would otherwise walk the
+  // whole free pool once per candidate move.
+  let freePool: SubstituteCandidate[] | null = null;
+  const poolByRole = new Map<string, SubstituteCandidate[]>();
+  const poolFor = (role: RoleKey) => {
+    let pool = poolByRole.get(role);
+    if (!pool) {
+      freePool ??= [...freeByName.values()].map(([c]) => ({
+        name: c.name,
+        colorIdentity: c.colorIdentity ?? [],
+        cmc: c.cmc,
+        typeLine: c.typeLine,
+      }));
+      pool = freePool.filter((c) => cardMatchesRole(c.name, role));
+      poolByRole.set(role, pool);
+    }
+    return pool;
+  };
 
   const claimed = new Set<string>();
   // One suggestion per (card, target): a multi-copy donor emits one raw
@@ -252,7 +260,10 @@ export function findCrossDeckMoves(
   for (const cand of raw) {
     const moveKey = `${cand.card.name}:${cand.target.deck.id}`;
     if (suggested.has(moveKey)) continue;
-    const pool = claimed.size === 0 ? freePool : freePool.filter((c) => !claimed.has(c.name));
+    const role = roleOf(cand.card);
+    if (!role) continue; // no role to patch
+    const rolePool = poolFor(role as RoleKey);
+    const pool = claimed.size === 0 ? rolePool : rolePool.filter((c) => !claimed.has(c.name));
     const missing: GapAnalysisCard = {
       name: cand.card.name,
       price: null,
@@ -260,12 +271,13 @@ export function findCrossDeckMoves(
       synergy: 0,
       typeLine: cand.card.type_line ?? '',
       cmc: cand.card.cmc,
-      role: roleOf(cand.card) ?? undefined,
+      role,
     };
     const sub = findOwnedSubstitute(missing, pool, cand.donor.names, cand.donor.identity);
     if (!sub) continue; // no adequate patch for the donor — no suggestion (see module doc)
 
-    const copy = pickCollectionCopy(sub.usedName, collection, allocations);
+    const free = freeByName.get(sub.usedName) ?? [];
+    const copy = pickCollectionCopy(sub.usedName, free, allocations);
     if (!copy) continue; // defensive: findOwnedSubstitute only offers owned names
 
     claimed.add(sub.usedName);
@@ -300,4 +312,26 @@ export function findCrossDeckMoves(
   }
 
   return moves;
+}
+
+/**
+ * Whether `move` still describes the decks as they are now. A suggestion is
+ * worked out a render after an edit, and can wait in the "deck is full" prompt
+ * while the decks change under it, so it is re-checked when it is applied.
+ */
+export function isCrossDeckMoveCurrent(
+  move: CrossDeckMove,
+  decks: Deck[],
+  allocations: Map<string, AllocationInfo>
+): boolean {
+  const donor = decks.find((d) => d.id === move.fromDeckId);
+  const target = decks.find((d) => d.id === move.toDeckId);
+  const slot = donor?.cards.find((c) => c.slotId === move.slotId);
+  return (
+    !!target &&
+    slot?.card.name === move.cardName &&
+    slot.allocatedCopyId === move.cardCopyId &&
+    !target.cards.some((c) => c.card.name === move.cardName) &&
+    !allocations.has(move.replacementCopyId)
+  );
 }
