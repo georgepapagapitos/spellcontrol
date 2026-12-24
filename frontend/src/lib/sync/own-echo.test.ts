@@ -179,10 +179,16 @@ describe('the pull that brings this tab its own edit back', () => {
     const tab = await synced();
     await edit(tab, 'ring', 'lp');
     await pull(tab);
-    vi.spyOn(tab.estore, 'rewriteMany').mockRejectedValueOnce(new Error('disk'));
+    const write = tab.estore.rewriteMany;
+    const spy = vi.spyOn(tab.estore, 'rewriteMany').mockImplementation((kind, ids, build) => {
+      if (kind !== 'card' || ids.length === 0) return write(kind, ids, build);
+      spy.mockRestore();
+      return Promise.reject(new Error('disk'));
+    });
     await edit(tab, 'spare', 'mp').catch(() => {});
     await rename(tab, 'd3', 'Three');
     expect((await pull(tab)).rebuilt).toBe(true);
+    expect(cards(tab).find((c) => c.copyId === 'spare')!.condition).toBeUndefined();
   });
 
   it('records a delivered deck as read, so the next edit claims its new rev', async () => {
