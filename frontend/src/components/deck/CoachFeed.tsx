@@ -22,6 +22,7 @@ import {
 import { VerdictBadge } from './VerdictBadge';
 import { Button } from '@/components/shared/Button';
 import { EmptyState } from '@/components/shared/EmptyState';
+import { LoadError } from '@/components/shared/LoadError';
 import { Surface } from '@/components/shared/Surface';
 import { isPartialAnalysis } from '@/lib/deck-analysis/partial-analysis';
 import { useDeckHoverPeek } from './use-deck-hover-peek';
@@ -741,16 +742,10 @@ export function CoachFeed({
         </h4>
         {!isPending && allChanges.length === 0 ? (
           unfinished ? (
-            <EmptyState
-              tagline="Coach hasn't finished checking this deck."
-              hint="Some card prices and details didn't load."
-              actions={
-                onRetryAnalysis && (
-                  <Button type="button" onClick={onRetryAnalysis}>
-                    Try again
-                  </Button>
-                )
-              }
+            <LoadError
+              tone="partial"
+              message="Some card prices didn't load, so Coach hasn't finished checking."
+              onRetry={onRetryAnalysis}
             />
           ) : hiddenBy.length > 0 ? (
             <EmptyState
@@ -994,24 +989,22 @@ export function CoachFeed({
             {filteredRows.length === 0 &&
               !isPending &&
               !cutsLoading &&
-              !(activeFilter === 'cuts' && lane.withheld > 0) && (
+              !(activeFilter === 'cuts' && lane.withheld > 0) &&
+              (unfinished && !isOwnedEmpty && !isOffMetaEmpty && activeFilter !== 'cuts' ? (
+                <LoadError
+                  tone="partial"
+                  message="Some card prices didn't load, so this list may be short."
+                  onRetry={onRetryAnalysis}
+                />
+              ) : (
                 <EmptyFilterNote
                   filter={activeFilter}
-                  kind={
-                    isOwnedEmpty
-                      ? 'owned'
-                      : isOffMetaEmpty
-                        ? 'off-meta'
-                        : unfinished && activeFilter !== 'cuts'
-                          ? 'unfinished'
-                          : 'none'
-                  }
-                  onRetry={onRetryAnalysis}
+                  kind={isOwnedEmpty ? 'owned' : isOffMetaEmpty ? 'off-meta' : 'none'}
                   hiddenByOwned={hiddenByOwned}
                   onShowUnowned={() => onOwnedOnlyChange(false)}
                   onShowAll={() => setOffMetaOnly(false)}
                 />
-              )}
+              ))}
 
             {/* Aligned bracket state */}
             {activeFilter === 'bracket-fit' && bracketFit?.direction === 'aligned' && (

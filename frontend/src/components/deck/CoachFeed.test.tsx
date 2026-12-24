@@ -334,12 +334,12 @@ describe('CoachFeed', () => {
       />
     );
     expect(screen.queryByText(/Nothing to coach/)).toBeNull();
-    expect(screen.getByText("Coach hasn't finished checking this deck.")).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.getByText(/Coach hasn't finished checking/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(retry).toHaveBeenCalled();
   });
 
-  it('says a lane may be short while the check is unfinished', () => {
+  it('says a lane may be short while the check is unfinished', async () => {
     render(
       <CoachFeed
         {...makeProps({ costPlan: undefined, oneAwayCombos: [], deckNames: new Set(['bad card']) })}
@@ -359,8 +359,8 @@ describe('CoachFeed', () => {
         }
       />
     );
+    expect(await screen.findByText(/this list may be short/)).toBeTruthy();
     expect(screen.queryByText(/No suggestions right now/)).toBeNull();
-    expect(screen.getByText(/this list may be short/)).toBeTruthy();
   });
 
   // T171 lane M: the deck's own settings hide the moves that break them, and
