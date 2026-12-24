@@ -88,12 +88,46 @@ function cardsFitting(query: string, deckCards: readonly ScryfallCard[]): Scryfa
   return cards;
 }
 
+/** How long anything waits for the tag snapshot (735 KB over the wire) before
+ *  going on without it. Well inside the analysis's own 20 s limit. */
+export const TAG_WAIT_MS = 5_000;
+
+let tagWaitExpired = false;
+
+/**
+ * Wait for the tag snapshot, but never for ever: true when it is in. Once a wait
+ * has run out, later callers don't sit through it again.
+ */
+export async function waitForCardTags(): Promise<boolean> {
+  const load = ensureCardTags().catch(() => undefined);
+  if (isCardTagsReady() || tagWaitExpired) return isCardTagsReady();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    load,
+    new Promise<void>((resolve) => {
+      timer = setTimeout(() => {
+        tagWaitExpired = true;
+        resolve();
+      }, TAG_WAIT_MS);
+    }),
+  ]);
+  clearTimeout(timer);
+  return isCardTagsReady();
+}
+
+/** True when one of these combos can't be checked until the snapshot is in. */
+export function hasUncheckedCombos(matches: readonly ComboMatch[] | undefined): boolean {
+  return !isCardTagsReady() && !!matches?.some((m) => namesUnnamedCard(m) && readsOracleTags(m));
+}
+
 /** True when the combo needs a card it doesn't name and the deck has none that fits. */
 export function comboStillNeedsCard(
   match: ComboMatch,
   deckCards: readonly ScryfallCard[]
 ): boolean {
   if (!namesUnnamedCard(match)) return false;
+  // A tag clause can't be read yet: not known to be met, and not kept.
+  if (readsOracleTags(match) && !isCardTagsReady()) return true;
   const answers = answersFor(deckKey(deckCards));
   const known = answers.get(match.combo.id);
   if (known !== undefined) return known;
@@ -107,8 +141,7 @@ export function comboStillNeedsCard(
     [...candidates],
     TAGS
   ).satisfied;
-  // Asked before the tag snapshot arrived, a tag clause reads "no": don't keep that.
-  if (isCardTagsReady() || !readsOracleTags(match)) answers.set(id, needs);
+  answers.set(id, needs);
   return needs;
 }
 
@@ -138,7 +171,7 @@ export async function completableOneAway(
   deckCards: readonly ScryfallCard[]
 ): Promise<ComboMatch[]> {
   const oneAway = resp?.oneAway ?? [];
-  if (oneAway.some(readsOracleTags)) await ensureCardTags().catch(() => undefined);
+  if (oneAway.some(readsOracleTags)) await waitForCardTags();
   const needs = await resolveCombosSliced(oneAway, deckCards);
   return oneAway.filter((m) => !needs?.get(m.combo.id));
 }
@@ -150,6 +183,9 @@ export interface CombosByCompleteness {
   needsCard: ComboMatch[];
   /** Not answered yet: a count that leaves these out is not the count. */
   pending: ComboMatch[];
+  /** Can't be answered: the tag snapshot failed or is too slow. Left out, and
+   *  said so; answered if it arrives. */
+  unchecked: ComboMatch[];
 }
 
 /**
@@ -165,14 +201,24 @@ export function useCompleteCombos(
   const key = unnamed.length > 0 ? deckKey(deckCards) : '';
   const wantsTags = wanted && unnamed.some(readsOracleTags);
   const tagsReady = useCardTagsReady(wantsTags);
-  // A snapshot that failed to load leaves tag clauses unmet; don't wait for it.
+  // A snapshot that failed or never answers is not waited for past the bound.
   const tagsFailed = useCardTagsError();
+  const [gaveUp, setGaveUp] = useState(false);
+  useEffect(() => {
+    if (!wantsTags || tagsReady) return;
+    let cancelled = false;
+    void waitForCardTags().then((ready) => {
+      if (!cancelled && !ready) setGaveUp(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [wantsTags, tagsReady]);
+  const givenUp = !tagsReady && (gaveUp || tagsFailed);
   const waiting = useMemo(() => {
     const kept = answersByDeck.get(key);
-    return unnamed.filter(
-      (m) => !kept?.has(m.combo.id) && (tagsReady || tagsFailed || !readsOracleTags(m))
-    );
-  }, [unnamed, key, tagsReady, tagsFailed]);
+    return unnamed.filter((m) => !kept?.has(m.combo.id) && (tagsReady || !readsOracleTags(m)));
+  }, [unnamed, key, tagsReady]);
 
   const [solved, setSolved] = useState<{ key: string; answers: Map<string, boolean> } | null>(null);
   useEffect(() => {
@@ -188,7 +234,7 @@ export function useCompleteCombos(
 
   const commander = deckCards[0]?.name ?? '';
   return useMemo(() => {
-    const out: CombosByCompleteness = { complete: [], needsCard: [], pending: [] };
+    const out: CombosByCompleteness = { complete: [], needsCard: [], pending: [], unchecked: [] };
     const kept = answersByDeck.get(key);
     for (const m of matches ?? []) {
       if (!namesUnnamedCard(m)) {
@@ -203,12 +249,12 @@ export function useCompleteCombos(
         (solved?.key === key ? solved.answers.get(m.combo.id) : undefined) ??
         lastAnswers.get(lastId);
       if (needs === undefined) {
-        out.pending.push(m);
+        (givenUp && readsOracleTags(m) ? out.unchecked : out.pending).push(m);
         continue;
       }
       lastAnswers.set(lastId, needs);
       (needs ? out.needsCard : out.complete).push(m);
     }
     return out;
-  }, [matches, key, solved, commander]);
+  }, [matches, key, solved, commander, givenUp]);
 }

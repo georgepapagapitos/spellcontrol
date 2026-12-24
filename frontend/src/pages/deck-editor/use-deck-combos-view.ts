@@ -74,6 +74,7 @@ export function useDeckCombosView({
   const comboInDeckCount = inDeckSplit.complete.length;
   const comboOneAwayCount = oneCardShort.length + inDeckSplit.needsCard.length;
   const combosPending = inDeckSplit.pending.length + oneAwaySplit.pending.length > 0;
+  const combosUnchecked = inDeckSplit.unchecked.length + oneAwaySplit.unchecked.length;
 
   // Mainboard-scoped combo data already buckets combos into in-deck / one-away
   // — reused here rather than a second match, keyed by oracle id so each deck
@@ -134,6 +135,7 @@ export function useDeckCombosView({
     zoneComboData,
     mainboardComboData,
     combosPending,
+    combosUnchecked,
     comboData,
     comboInDeckCount,
     comboOneAwayCount,

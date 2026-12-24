@@ -93,6 +93,8 @@ export interface ValidationInput {
   lands?: { count: number; range: [number, number] };
   /** Share of games with a spell's colors on its turn, 0 to 1 (the Color panel's read). */
   castableAverage?: number | null;
+  /** Colors whose own cards mostly can't be cast, as words ("blue"). */
+  starvedColors?: string[];
   /** That read is still running: unknown is neither a pass nor a fail. */
   castablePending?: boolean;
   /** Lands that always enter tapped, out of all lands. */
@@ -359,12 +361,16 @@ export function buildValidationChecklist(input: ValidationInput): ValidationResu
       detail: 'Checking…',
     });
   } else if (typeof input.castableAverage === 'number') {
-    const short = input.castableAverage < CASTABLE_FLOOR;
+    const starved = input.starvedColors ?? [];
+    const short = input.castableAverage < CASTABLE_FLOOR || starved.length > 0;
     checks.push({
       id: 'castable',
       label: 'Colors on curve',
       status: short ? 'warn' : 'pass',
-      detail: `${Math.round(input.castableAverage * 100)}%${short ? ' on average' : ''}`,
+      // The average hides a color only a few cards need: name it.
+      detail: starved.length
+        ? `short on ${starved.join(' and ')}`
+        : `${Math.round(input.castableAverage * 100)}%${short ? ' on average' : ''}`,
       blocksDialedIn: short,
     });
   }

@@ -173,8 +173,7 @@ export function DeckDisplay(props: DeckDisplayProps) {
     onBulkEditTag,
   } = props;
   const formatConfig = DECK_FORMAT_CONFIGS[format];
-  // The format has a command zone and it's empty, and this host can fill it
-  // (E465). Drives the open-slot row and the empty state's second door.
+  // An empty command zone this host can fill (E465): the open-slot row and door.
   const chooseCommander = formatConfig.hasCommander && !commander ? onChooseCommander : undefined;
   const currency: CurrencyCode = useCurrency();
   // Resolves printings the device price cache lacks and ticks when prices land,
@@ -320,6 +319,7 @@ export function DeckDisplay(props: DeckDisplayProps) {
     format,
     formatConfig,
     bracket: props.bracketOverride ?? props.bracketEstimation?.bracket,
+    readOnly: props.readOnly,
     illegalCardNames,
     illegalPair,
     taggerReady,

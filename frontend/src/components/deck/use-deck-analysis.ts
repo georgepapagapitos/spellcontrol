@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import type { DeckFormat, DeckFormatConfig, ScryfallCard } from '@/deck-builder/types';
 import { analyzeDeck } from '@/lib/deck-analysis/deck-analysis';
 import { useCastability } from './use-castability';
+import { colorWord } from '@/lib/deck-analysis/castability';
 import { buildManaData } from '@/lib/deck-analysis/build-mana-data';
 import { sideboardLimit, type IllegalPair } from '@/lib/deck/deck-validation';
 import { computeRoleCounts } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
@@ -28,6 +29,8 @@ interface Args {
   partnerCommander: ScryfallCard | null | undefined;
   format: DeckFormat;
   formatConfig: DeckFormatConfig;
+  /** A visitor's view of a shared deck. */
+  readOnly?: boolean;
   illegalCardNames: string[];
   illegalPair: IllegalPair | null;
   taggerReady: boolean;
@@ -56,6 +59,7 @@ export function useDeckAnalysis({
   partnerCommander,
   format,
   formatConfig,
+  readOnly,
   illegalCardNames,
   illegalPair,
   taggerReady,
@@ -202,7 +206,8 @@ export function useDeckAnalysis({
         commanderIdentity,
         roleCounts: shownRoles.roleCounts,
         roleTargets,
-        expectsRoleTargets: !!formatConfig.hasCommander && !!commander,
+        // Said to the owner only: a visitor can't run the analysis.
+        expectsRoleTargets: !!formatConfig.hasCommander && !!commander && !readOnly,
         drawTutors: shownRoles.cardDrawSubtypeCounts?.tutor,
         counterspells: countCounterspells(allCards),
         // The static format band (no curve read yet) isn't worth a check, and
@@ -212,6 +217,7 @@ export function useDeckAnalysis({
             ? { count: landsRole.effective ?? landsRole.count, range: landsRole.range }
             : undefined,
         castableAverage: castability?.average,
+        starvedColors: castability?.starved.map(colorWord),
         castablePending: !!commander && !castability && manaData.averageCmc > 0,
         taplands: commander ? taplands : undefined,
         averageCmc: manaData.averageCmc,
@@ -232,6 +238,7 @@ export function useDeckAnalysis({
       bracket,
       castability,
       taplands,
+      readOnly,
       manaData.averageCmc,
       formatConfig,
       illegalCardNames,

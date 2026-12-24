@@ -35,6 +35,8 @@ export interface PowerHeroProps {
   comboOneAway: number;
   /** The one-away combos whose missing piece the user already owns. */
   comboOwnedMissing: number;
+  /** Combos that couldn't be checked for the card they don't name. */
+  comboUnchecked?: number;
   combosLoading: boolean;
   /**
    * The estimate was made before the combo match answered (slow or failed).
@@ -157,17 +159,21 @@ function verdictTail(stated: number, estimate: number, isFloor: boolean): ReactN
  * "3 combos in deck · none you can complete now" read as if the three
  * complete combos were the unfinished ones (E385).
  */
-function comboLine(inDeck: number, oneAway: number, ownedMissing: number): string[] {
-  const head =
-    inDeck === 0 ? 'No combos in deck' : `${inDeck} ${inDeck === 1 ? 'combo' : 'combos'} in deck`;
+function comboLine(
+  inDeck: number,
+  oneAway: number,
+  ownedMissing: number,
+  unchecked: number
+): string[] {
+  const parts: string[] = [];
+  // With some unchecked, "none" isn't known.
+  if (inDeck > 0) parts.push(`${inDeck} ${inDeck === 1 ? 'combo' : 'combos'} in deck`);
+  else if (unchecked === 0) parts.push('No combos in deck');
   if (ownedMissing > 0) {
-    return [
-      head,
-      `${ownedMissing}${inDeck > 0 ? ' more' : ''} you can finish from your collection`,
-    ];
-  }
-  if (oneAway > 0) return [head, `${oneAway} one card away`];
-  return [head];
+    parts.push(`${ownedMissing}${inDeck > 0 ? ' more' : ''} you can finish from your collection`);
+  } else if (oneAway > 0) parts.push(`${oneAway} one card away`);
+  if (unchecked > 0) parts.push(`${unchecked} ${unchecked === 1 ? 'combo' : 'combos'} not checked`);
+  return parts;
 }
 
 /**
@@ -195,6 +201,7 @@ export function PowerHero({
   comboInDeck,
   comboOneAway,
   comboOwnedMissing,
+  comboUnchecked = 0,
   combosLoading,
   bracketMissesCombos,
   combosError,
@@ -371,9 +378,11 @@ export function PowerHero({
               contentClassName="power-hero-combos"
             >
               <SeparatedList plain>
-                {comboLine(comboInDeck, comboOneAway, comboOwnedMissing).map((part) => (
-                  <span key={part}>{part}</span>
-                ))}
+                {comboLine(comboInDeck, comboOneAway, comboOwnedMissing, comboUnchecked).map(
+                  (part) => (
+                    <span key={part}>{part}</span>
+                  )
+                )}
               </SeparatedList>
               {onViewCombos && <LinkChevron />}
             </HeroLink>

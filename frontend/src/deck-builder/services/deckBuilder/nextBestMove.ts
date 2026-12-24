@@ -87,7 +87,7 @@ export interface NextBestMoveInput {
   /** The mana the deck checks fail: lands that always enter tapped, or a share
    *  of games with the colors on time too low to support the deck. */
   taplands?: { tapped: number; lands: number };
-  offColor?: { average: number; color?: string };
+  offColor?: { average: number; color?: string; starved?: boolean };
 }
 
 /** Display labels for the functional roles (mirrors planScore's ROLE_LABELS). */
@@ -293,12 +293,15 @@ export function buildNextBestMoves(input: NextBestMoveInput): NextBestMove[] {
 
   // ── Tier 2: mana the deck checks fail ───────────────────────────────────
   if (input.offColor) {
-    const { average, color } = input.offColor;
+    const { average, color, starved } = input.offColor;
     moves.push({
       id: 'mana-colors',
       tier: 2,
       title: color ? `Add ${color} sources` : 'Fix the mana colors',
-      detail: `Spells have their colors on curve ${Math.round(average * 100)}% of the time.`,
+      detail:
+        starved && color
+          ? `Most ${color} cards can't be cast on curve.`
+          : `Spells have their colors on curve ${Math.round(average * 100)}% of the time.`,
       navigateTo: 'stats',
     });
   }

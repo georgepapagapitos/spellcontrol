@@ -3,14 +3,13 @@ import { estimatedBracket, statedBracket } from '@/lib/deck/bracket-scheme';
 import { effectiveBracket } from '@/lib/deck/bracket-scheme';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { useCastability } from '@/components/deck/use-castability';
-import { CASTABLE_FLOOR } from '@/lib/deck-analysis/castability';
+import { CASTABLE_FLOOR, colorWord } from '@/lib/deck-analysis/castability';
 import {
   coachRoleTargets,
   countCounterspells,
   countTaplands,
   TAPPED_CEILING,
 } from '@/deck-builder/services/deckBuilder/validationChecklist';
-import { COLOR_INFO } from '@spellcontrol/binder-routing';
 import { useDecksStore, type Deck } from '@/store/decks';
 import { useBuildTimeNudge } from '@/lib/coach/use-build-time-nudge';
 import { buildNextBestMoves } from '@/deck-builder/services/deckBuilder/nextBestMove';
@@ -286,11 +285,14 @@ export function useDeckAnalysisData({
   const castability = useCastability(simCommanders, simLibrary);
   const offColor = useMemo(() => {
     const average = castability?.average;
-    if (average == null || average >= CASTABLE_FLOOR) return undefined;
-    const tight = castability!.tightSymbol;
+    if (average == null) return undefined;
+    const starved = castability!.starved[0];
+    if (!starved && average >= CASTABLE_FLOOR) return undefined;
+    const tight = starved ?? castability!.tightSymbol;
     return {
       average,
-      color: tight && tight !== 'C' ? COLOR_INFO[tight]?.label.toLowerCase() : undefined,
+      color: tight && tight !== 'C' ? colorWord(tight) : undefined,
+      starved: !!starved,
     };
   }, [castability]);
   const manaCards = useMemo(() => [...simCommanders, ...simLibrary], [simCommanders, simLibrary]);

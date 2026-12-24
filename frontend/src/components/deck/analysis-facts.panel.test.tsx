@@ -78,9 +78,11 @@ describe.each(AUDIT_DECKS)('audit deck $id', (deck) => {
     if (deck.library.length === 0) return;
     const report = analyzeCastability(deck.commanders, deck.library);
     const short = shortColorSymbols(report);
-    // At most the one color behind the misses, and none for a deck that casts on time.
-    const problem = (report.average ?? 1) < CASTABLE_FLOOR && report.under.length > 0;
-    expect(short.size).toBe(problem ? 1 : 0);
+    // Only a starved color, or the one behind the misses of a deck that casts badly.
+    const problem =
+      report.starved.length > 0 ||
+      ((report.average ?? 1) < CASTABLE_FLOOR && report.under.length > 0);
+    expect(short.size > 0).toBe(problem);
     render(
       <DeckColorBalance
         colorRequirements={mana.colorDist.counts}

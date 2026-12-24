@@ -13,7 +13,7 @@ import {
 } from '@/deck-builder/services/deckBuilder/__fixtures__/vetoed-commanders';
 import { useDeckAnalysis } from './use-deck-analysis';
 
-function mount(name: string) {
+function mount(name: string, readOnly = false) {
   const commander = vetoedCard(name);
   return renderHook(() =>
     useDeckAnalysis({
@@ -28,6 +28,7 @@ function mount(name: string) {
       selectedThemes: undefined,
       archetypeOverride: undefined,
       buildReport: undefined,
+      readOnly,
       roleCounts: undefined,
       roleTargets: undefined,
       rampSubtypeCounts: undefined,
@@ -49,5 +50,12 @@ describe('useDeckAnalysis identity', () => {
 
   it('keeps the text reading for a commander whose page was never cached', () => {
     expect(mount('Maha, Its Feathers Night').result.current.identity?.themes).toContain('voltron');
+  });
+});
+
+describe('unchecked roles', () => {
+  it('are said to the owner, never to a visitor who cannot run the analysis', () => {
+    expect(mount('Boss').result.current.validation.rolesUnchecked).toBe(true);
+    expect(mount('Boss', true).result.current.validation.rolesUnchecked).toBe(false);
   });
 });

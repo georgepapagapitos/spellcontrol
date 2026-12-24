@@ -228,6 +228,7 @@ export function SharedDeckSurface({
   );
   const oneCardShort = oneAwaySplit.complete;
   const combosPending = completeCombos.pending.length + oneAwaySplit.pending.length > 0;
+  const combosUnchecked = completeCombos.unchecked.length + oneAwaySplit.unchecked.length;
 
   // One-away combos whose missing piece the visitor already owns. Same
   // `oneAway`-not-`almostInCollection` reasoning as the deck editor's copy
@@ -568,6 +569,7 @@ export function SharedDeckSurface({
               comboInDeck={completeCombos.complete.length}
               comboOneAway={oneCardShort.length + completeCombos.needsCard.length}
               comboOwnedMissing={comboOwnedMissingCount}
+              comboUnchecked={combosUnchecked}
               combosLoading={combosEnabled && (comboData.loading || combosPending)}
               winConditionSummary={buildWinConditionSummary(deck.winConditions)}
               winConditionWarn={deck.winConditions?.noClearWinCondition}
