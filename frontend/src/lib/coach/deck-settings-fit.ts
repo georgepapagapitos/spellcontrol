@@ -296,7 +296,9 @@ export function settingsBreak(
   // to fit: an unpriced printing read as free let three shocklands into a $75
   // deck (T171 re-gate). Basics are always affordable.
   const priced = settings.maxCardPrice != null || settings.deckBudget != null;
-  if (priced && price === undefined && !free && !basic) return 'unpriced';
+  // Returned last: a row that also breaks another setting is reported as that
+  // one, so 'unpriced' alone means only the price is unknown.
+  const unpriced = priced && price === undefined && !free && !basic;
   if (price !== undefined && !free) {
     if (settings.maxCardPrice != null && price > settings.maxCardPrice) return 'over-card-price';
     if (settings.deckBudget != null) {
@@ -324,7 +326,7 @@ export function settingsBreak(
 
   if (bracketRestraint(change, settings, deck, out)) return 'over-bracket';
   if (settings.intent === 'casual' && stapleForTheme(change, out, data)) return 'staple-swap';
-  return null;
+  return unpriced ? 'unpriced' : null;
 }
 
 /** The setting a Coach row breaks, bound to one deck; undefined when nothing constrains it. */
@@ -445,6 +447,22 @@ export function useCoachSettings(
     commanders,
     factsReady,
   ]);
+}
+
+/**
+ * The settings' cut over the analysis' gap candidates, which carry no price yet
+ * (they are priced after the cut): an unknown price is not over budget, or a
+ * price cap emptied the list before any card could be priced.
+ */
+export function gapFitBeforePricing(
+  check: ((change: Change) => SettingsBreak | null) | undefined,
+  ownershipFor: (name: string) => ChangeOwnership
+): ((gap: GapAnalysisCard) => boolean) | undefined {
+  if (!check) return undefined;
+  return (gap) => {
+    const broken = check(fromGapCard(gap, ownershipFor(gap.name)));
+    return broken === null || broken === 'unpriced';
+  };
 }
 
 /** The gap staples the settings allow, for the Next-best-move hero's card picks. */

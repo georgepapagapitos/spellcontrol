@@ -3,11 +3,15 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import { useDecksStore, type Deck } from '@/store/decks';
 import { useBuildTimeNudge } from '@/lib/coach/use-build-time-nudge';
 import { buildNextBestMoves } from '@/deck-builder/services/deckBuilder/nextBestMove';
-import { fromGapCard, type ChangeOwnership } from '@/lib/coach/deck-change';
-import type { GapAnalysisCard } from '@/deck-builder/types';
+import { type ChangeOwnership } from '@/lib/coach/deck-change';
 import { useReplaceCuts } from '@/lib/coach/replace-cuts';
 import { onPlanCombos } from '@/lib/coach/coach-changes';
-import { combosThatFit, gapsThatFit, useCoachSettings } from '@/lib/coach/deck-settings-fit';
+import {
+  combosThatFit,
+  gapFitBeforePricing,
+  gapsThatFit,
+  useCoachSettings,
+} from '@/lib/coach/deck-settings-fit';
 import { analyzeDeck } from '@/lib/deck-analysis/deck-analysis';
 import { useTaggerReady } from '@/lib/cards/use-tagger-ready';
 import type { CrossDeckMove } from '@/lib/coach/cross-deck-moves';
@@ -70,12 +74,10 @@ export function useDeckAnalysisData({
   // Coach shows only moves the deck's saved settings allow (price, budget, rarity, …).
   const coachSettings = useCoachSettings(deck, ownedNames, mainboardLimit);
   // The analysis' "cards to consider" fits those settings before its top-30 cut.
-  const gapFit = useMemo(() => {
-    const fit = coachSettings.fit;
-    return fit
-      ? (gap: GapAnalysisCard) => fit(fromGapCard(gap, ownershipFor(gap.name)))
-      : undefined;
-  }, [coachSettings.fit, ownershipFor]);
+  const gapFit = useMemo(
+    () => gapFitBeforePricing(coachSettings.check, ownershipFor),
+    [coachSettings.check, ownershipFor]
+  );
   // Two sizes, never swapped. The format's size (99) keys the role tables and
   // the build plan, as in generation; the mainboard target (98 with a partner)
   // only answers "is the deck full".
