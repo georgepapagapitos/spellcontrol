@@ -115,7 +115,9 @@ export function useCollectionRowActions({
     () =>
       deleting && {
         ...deleting,
-        total: allCards.filter((c) => printingFinishKey(c) === deleting.key).length,
+        total: copiesOfPrinting(allCards, deleting.card.scryfallId).filter(
+          (c) => printingFinishKey(c) === deleting.key
+        ).length,
       },
     [deleting, allCards]
   );
