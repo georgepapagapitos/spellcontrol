@@ -8,13 +8,13 @@ import {
 import {
   buildAllocationMap,
   allocateCardsForImport,
-  pickCollectionCopy,
   type AllocationInfo,
 } from '@/lib/collection/allocations';
 import { getMaxCopies } from '@/lib/deck/deck-validation';
 import { deckNameForCommander, type Deck, type DeckCard } from '@/store/decks';
 import type { DeckImportResponse, EnrichedCard } from '@/types/index';
 import type { SavedCube } from '@/store/cube';
+import { pickOwnedCopy } from '@/lib/collection/derived';
 
 /**
  * Commander-zone decision for pasting into a deck that already exists —
@@ -225,7 +225,7 @@ export function buildAppendPlan(
   let commanderAllocatedCopyId = deck.commanderAllocatedCopyId;
   let partnerCommanderAllocatedCopyId = deck.partnerCommanderAllocatedCopyId;
   if (decision.kind === 'deck-has-none' && chosenCommander) {
-    const pick = pickCollectionCopy(
+    const pick = pickOwnedCopy(
       chosenCommander.name,
       ctx.collectionCards,
       claimed,
@@ -233,7 +233,7 @@ export function buildAppendPlan(
     );
     commanderAllocatedCopyId = pick?.copyId ?? null;
     if (chosenPartner) {
-      const partnerPick = pickCollectionCopy(
+      const partnerPick = pickOwnedCopy(
         chosenPartner.name,
         ctx.collectionCards,
         claimed,

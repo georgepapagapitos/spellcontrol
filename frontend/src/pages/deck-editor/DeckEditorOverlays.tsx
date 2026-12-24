@@ -25,7 +25,6 @@ import { CardFitPanel } from '@/components/deck/CardFitPanel';
 import { CardEditDialog } from '@/components/collection/CardEditDialog';
 import {
   buildAllocationMap,
-  pickCollectionCopy,
   listContestedCards,
   makeDeckAllocationInfo,
 } from '@/lib/collection/allocations';
@@ -59,6 +58,7 @@ import type { useDeckCombosView } from './use-deck-combos-view';
 import type { useDeckCoachApply } from './use-deck-coach-apply';
 import type { useDeckRefineData } from './use-deck-refine-data';
 import type { useDeckCardRenderers } from './use-deck-card-renderers';
+import { pickOwnedCopy } from '@/lib/collection/derived';
 
 /** Every prop but the plain data is a hook's returned object, passed whole. */
 export function DeckEditorOverlays({
@@ -434,7 +434,7 @@ export function DeckEditorOverlays({
                 useCubeStore.getState().saved
               );
               const entries = cards.map((card) => {
-                const claim = pickCollectionCopy(card.name, collectionCards, allocations, card.id);
+                const claim = pickOwnedCopy(card.name, collectionCards, allocations, card.id);
                 const allocatedCopyId = claim?.copyId ?? null;
                 if (allocatedCopyId) {
                   allocations.set(

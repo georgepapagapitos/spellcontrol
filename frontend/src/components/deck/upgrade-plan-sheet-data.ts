@@ -1,0 +1,95 @@
+/** What the upgrade plan sheet (UpgradePlanSheet.tsx) reads and remembers. */
+import { type PlannedMove, type UpgradeGoal } from '@/lib/coach/upgrade-plan';
+import type { UpgradePlanTools } from '@/lib/coach/upgrade-plan-tools';
+import type { PlanJudge } from '@/lib/coach/plan-move-judge';
+import type { Change } from '@/lib/coach/deck-change';
+
+export const PRESETS = [25, 50, 100] as const;
+export type BudgetChoice = (typeof PRESETS)[number] | 'custom';
+
+/** Plan sections in the order upgrade guides use: the mana first, the payoffs last. */
+export const ROLE_GROUPS: Array<[string, string]> = [
+  ['ramp', 'Ramp'],
+  ['cardDraw', 'Card advantage'],
+  ['removal', 'Removal'],
+  ['boardwipe', 'Board wipes'],
+];
+const ROLE_NAMES: Record<string, string> = Object.fromEntries(ROLE_GROUPS);
+/** Every candidate a Coach feed carries, near-miss combos included. A cap
+ *  under the list's length left the tail reading "no price" (E467). */
+export const MAX_PRICED = 1000;
+/** A price lookup that hasn't answered by now ends with what it has (E1231). */
+export const PRICE_WAIT_MS = 15_000;
+/** The longest the sheet loads before it says it couldn't. Past every source's
+ *  own limit (combos 30 s, the analysis 20 s, prices and card facts above). */
+export const PLAN_WAIT_MS = 60_000;
+
+/** Everything a plan is computed from that can arrive late. */
+export interface PlanInputs {
+  moves: Change[];
+  cuts: Change[];
+  tools: UpgradePlanTools;
+  judge?: PlanJudge;
+  tierOf?: (c: Change) => 1 | 2 | 3;
+  roleCounts: Record<string, number>;
+  roleTargets: Record<string, number>;
+  openSlots: number;
+  prices: Map<string, number>;
+  /** The price lookup ended without every answer. */
+  unpriced: boolean;
+  deckKey: string;
+}
+
+export const picksKey = (picks: readonly PlannedMove[]) =>
+  picks
+    .map((p) => `${p.change.name}>${p.cutName ?? ''}:${p.cost}`)
+    .sort()
+    .join('|');
+
+export interface Saved {
+  budgetChoice: BudgetChoice;
+  customAmount: string;
+  goal: UpgradeGoal;
+  ownedFree: boolean;
+}
+
+/** Settings remembered per deck on this device. A convenience only: a missing
+ *  or unreadable entry falls back to the defaults. */
+export function readSaved(key: string): Partial<Saved> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(key) ?? 'null') as Partial<Saved> | null;
+    if (!raw || typeof raw !== 'object') return {};
+    const out: Partial<Saved> = {};
+    if (raw.budgetChoice === 'custom' || PRESETS.includes(raw.budgetChoice as 25)) {
+      out.budgetChoice = raw.budgetChoice;
+    }
+    if (typeof raw.customAmount === 'string') out.customAmount = raw.customAmount;
+    if (raw.goal === 'hold' || raw.goal === 'up' || raw.goal === 'any') out.goal = raw.goal;
+    if (typeof raw.ownedFree === 'boolean') out.ownedFree = raw.ownedFree;
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function groupOf(p: PlannedMove, tools: UpgradePlanTools): string {
+  const c = p.change;
+  if (tools.isGameChanger(c.name) || c.isGameChanger) return 'Game Changers';
+  if (c.role === 'land' || /\bLand\b/.test(c.typeLine ?? '')) return 'Mana base';
+  if (c.role && ROLE_NAMES[c.role]) return ROLE_NAMES[c.role];
+  if (c.lane === 'combos') return 'Combos';
+  return 'Strategy';
+}
+export const GROUP_ORDER = [
+  'Game Changers',
+  'Mana base',
+  ...ROLE_GROUPS.map((g) => g[1]),
+  'Combos',
+  'Strategy',
+];
+
+/** "A", "A and B", "A, B and 2 more". */
+export function nameList(names: string[]): string {
+  if (names.length <= 2) return names.join(' and ');
+  return `${names[0]}, ${names[1]} and ${names.length - 2} more`;
+}

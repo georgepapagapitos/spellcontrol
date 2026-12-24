@@ -18,6 +18,7 @@ import {
 } from '@/lib/collection/edit-card';
 import type { Row } from './card-list-table-config';
 import { copiesToRemove, removalLines } from '@/lib/collection/removal-order';
+import { copiesOfPrinting } from '@/lib/collection/derived';
 import { useCopyClaims } from '@/lib/collection/use-copy-claims';
 
 // Everything the collection table does TO cards (E549): the edit dialog's
@@ -86,7 +87,7 @@ export function useCollectionRowActions({
     const prevCards = allCards;
     const cardName = editingCard.name;
     const nextCards = buildEditedCards(editingCard, selection, allCards, copyId, claims);
-    replaceAllCards(nextCards);
+    replaceAllCards(nextCards, selection);
     pushToast({
       message: `Updated ${cardName}.`,
       tone: 'success',
@@ -259,7 +260,9 @@ export function useCollectionRowActions({
     deleteRemovalLines: (count: number) =>
       deletingRow
         ? describeRemoval(
-            allCards.filter((c) => printingFinishKey(c) === deletingRow.key),
+            copiesOfPrinting(allCards, deletingRow.card.scryfallId).filter(
+              (c) => printingFinishKey(c) === deletingRow.key
+            ),
             count
           )
         : [],

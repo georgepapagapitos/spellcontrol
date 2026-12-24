@@ -26,6 +26,7 @@ import { seatOf, type Seat } from '@/lib/deck/deck-seat';
 import type { EnrichedCard } from '@spellcontrol/binder-routing';
 import { usePrintingFocusStore } from '@/components/deck/printing-focus';
 import { editScopeOf, zoneOfSlot, type EditingSlot, type EditScopeId } from './edit-scope';
+import { pickOwnedCopy } from '@/lib/collection/derived';
 
 /** The toast for an edit that changed part of a stack: how much, and to what.
  *  A printing with no set code or number (some tokens) is named by set name. */
@@ -242,7 +243,7 @@ export function useDeckPrintingEdits({
         }
         // The chosen finish rides along as a preference: owning both finishes
         // of the picked printing binds the one the user asked for.
-        const copy = pickCollectionCopy(
+        const copy = pickOwnedCopy(
           newCard.name,
           collectionCards,
           allocations,

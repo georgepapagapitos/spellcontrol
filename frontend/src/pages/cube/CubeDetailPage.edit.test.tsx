@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import 'fake-indexeddb/auto';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCubeStore, type SavedCube } from '../../store/cube';
@@ -272,6 +272,48 @@ describe('CubeDetailPage — ban', () => {
 
     expect(useCubeStore.getState().saved[0].banned).toEqual(['oracle-Lightning Bolt']);
     expect(useCubeStore.getState().saved[0].cube.picks).toHaveLength(0);
+  });
+});
+
+describe('CubeDetailPage — the cube changes under an open sheet', () => {
+  const names = () => useCubeStore.getState().saved[0].cube.picks.map((p) => p.card.name);
+  /** As another tab or device would: the same cards in another order. */
+  const reorder = () =>
+    act(() => {
+      useCubeStore.setState({
+        saved: useCubeStore
+          .getState()
+          .saved.map((c) => ({ ...c, cube: { ...c.cube, picks: [...c.cube.picks].reverse() } })),
+      });
+    });
+  const open = async () => {
+    useCubeStore.setState({
+      saved: [saved({ cube: makeCube([pick('Goblin Guide'), pick('Lightning Bolt')]) })],
+    });
+    renderAt('/decks/cube/cube-1');
+    await switchToList();
+  };
+
+  it('swaps the card the sheet names', async () => {
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Swap Goblin Guide' }));
+    const use = await screen.findByRole('button', { name: 'Use' });
+    reorder();
+    expect(screen.getByRole('heading', { name: 'Swap Goblin Guide' })).toBeTruthy();
+    fireEvent.click(use);
+    await waitFor(() => expect(names()).toContain('Monastery Swiftspear'));
+    expect(names()).toContain('Lightning Bolt');
+    expect(names()).not.toContain('Goblin Guide');
+  });
+
+  it('bans the card the dialog names', async () => {
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'More actions for Goblin Guide' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Ban from this cube…' }));
+    reorder();
+    fireEvent.click(screen.getByRole('button', { name: 'Ban card' }));
+    expect(useCubeStore.getState().saved[0].banned).toEqual(['oracle-Goblin Guide']);
+    expect(names()).toEqual(['Lightning Bolt']);
   });
 });
 

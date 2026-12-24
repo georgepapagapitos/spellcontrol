@@ -1,14 +1,14 @@
 /**
- * What the in-memory stores hold, row by row. The stores are late-imported:
- * they import the sync driver.
+ * What the in-memory stores hold, row by row. The collection store is
+ * late-imported: it leads back to the sync driver.
  */
 import type { EntityKind } from './entity-store';
+import { useCubeStore } from '@/store/cube';
+import { useDecksStore } from '@/store/decks';
 
 /** `kind:id` → the object the in-memory stores hold, for the given kinds. */
 export async function storeRows(kinds: readonly EntityKind[]): Promise<Map<string, unknown>> {
   const { useCollectionStore } = await import('@/store/collection');
-  const { useDecksStore } = await import('@/store/decks');
-  const { useCubeStore } = await import('@/store/cube');
   const collection = useCollectionStore.getState();
   const byKind: Partial<Record<EntityKind, readonly object[] | undefined>> = {
     card: collection.cards,

@@ -50,7 +50,7 @@ describe('loadCardFacts', () => {
     expect([a, b]).toEqual([true, true]);
     expect(await loadCardFacts()).toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock).toHaveBeenCalledWith('/card-facts.json');
+    expect(fetchMock).toHaveBeenCalledWith('/card-facts.json', expect.anything());
     expect(cardFactsMeta()).toEqual(META);
   });
 

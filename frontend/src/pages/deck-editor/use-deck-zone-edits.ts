@@ -2,11 +2,7 @@ import { countCards } from '@/lib/util/format-count';
 import { useDecksStore, type Deck, type DeckZone } from '@/store/decks';
 import { useCubeStore } from '@/store/cube';
 import { useDeckHistoryStore } from '@/store/deck-history';
-import {
-  buildAllocationMap,
-  pickCollectionCopy,
-  makeDeckAllocationInfo,
-} from '@/lib/collection/allocations';
+import { buildAllocationMap, makeDeckAllocationInfo } from '@/lib/collection/allocations';
 import { planQtyChange } from '@/lib/deck/deck-qty';
 import { getMaxCopies } from '@/lib/deck/deck-validation';
 import { useToastsStore } from '@/store/toasts';
@@ -15,6 +11,7 @@ import type { DeckFormatConfig } from '@/deck-builder/types';
 import type { EnrichedCard } from '@spellcontrol/binder-routing';
 import type { Dispatch, SetStateAction } from 'react';
 import type { EditingSlot } from './edit-scope';
+import { pickOwnedCopy } from '@/lib/collection/derived';
 
 export function useDeckZoneEdits({
   deck,
@@ -234,7 +231,7 @@ export function useDeckZoneEdits({
         );
         const entries: Array<{ card: ScryfallCard; allocatedCopyId: string | null }> = [];
         for (let i = 0; i < plan.addCount; i++) {
-          const claim = pickCollectionCopy(card.name, collectionCards, allocations, card.id);
+          const claim = pickOwnedCopy(card.name, collectionCards, allocations, card.id);
           const allocatedId = claim?.copyId ?? null;
           if (allocatedId) {
             allocations.set(
