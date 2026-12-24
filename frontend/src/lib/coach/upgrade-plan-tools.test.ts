@@ -22,6 +22,7 @@ function input(over: Partial<UpgradePlanToolsInput> = {}): UpgradePlanToolsInput
       card('Hill Giant'),
     ],
     commanderNames: ['Zimone, Mystery Unraveler'],
+    commanders: [],
     combos: null,
     roleCounts: {},
     estimate: 2,

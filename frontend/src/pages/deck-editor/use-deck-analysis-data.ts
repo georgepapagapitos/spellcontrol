@@ -16,6 +16,7 @@ import { createCrossDeckMovesMemo } from '@/lib/coach/cross-deck-moves-memo';
 import { computeRoleCounts } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
 import { useDeckCombos } from '@/lib/deck-analysis/use-deck-combos';
 import { useCommanderBracketAnalysis } from '@/lib/deck-analysis/use-commander-bracket-analysis';
+import { useCardFactsReady } from '@/lib/deck/use-card-facts-ready';
 import { buildUpgradePlanTools } from '@/lib/coach/upgrade-plan-tools';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
 import { deckMainboardSize } from '@/lib/deck/deck-validation';
@@ -212,11 +213,12 @@ export function useDeckAnalysisData({
   // E458: the upgrade plan's bracket side. Built only while the plan is open:
   // it runs the estimator, which a closed sheet has no use for.
   const planAvailable = !!deck?.commander && !!formatConfig?.hasCommander;
+  const cardFacts = useCardFactsReady(planOpen, true);
   const upgradePlanTools = useMemo(() => {
     if (!planOpen || !deck?.commander || !DECK_FORMAT_CONFIGS[deck.format].hasCommander) {
       return null;
     }
-    return buildUpgradePlanTools({
+    const tools = buildUpgradePlanTools({
       deckCards: deck.cards.map((c) => c.card),
       kept: keptFromCuts(deck),
       commanderNames: [deck.commander.name, deck.partnerCommander?.name].filter(
@@ -229,8 +231,14 @@ export function useDeckAnalysisData({
       estimate: estimatedBracket(deck) ?? 2,
       stated: statedBracket(deck),
       cardInclusionMap: deck.cardInclusionMap,
+      commanders: [deck.commander, deck.partnerCommander ?? []].flat(),
+      gaps: deck.gapAnalysis,
+      winConditions: deck.winConditions,
+      flagged: [...(deck.optimizeSwaps?.removals ?? []), ...(deck.misfits ?? [])],
     });
-  }, [planOpen, deck, mainboardComboData, liveRoleCounts]);
+    return { ...tools, cardFacts };
+    // liveRoleCounts is recomputed when the tagger loads, so the protections are too.
+  }, [planOpen, deck, mainboardComboData, liveRoleCounts, cardFacts]);
 
   const replaceCuts = useReplaceCuts(
     deck,
