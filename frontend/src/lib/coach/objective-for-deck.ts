@@ -6,6 +6,8 @@
 import type { ComboMatchResponse } from '@/types/combos';
 import type { Deck } from '@/store/decks';
 import { getGameChangerNamesNow } from '@/deck-builder/services/scryfall/client';
+import { loadTaggerData } from '@/deck-builder/services/tagger/client';
+import { loadCardFacts } from '@/deck-builder/services/cardFacts';
 import { coachCombos, loadCoachObjective, protectionSourcesFrom } from './coach-objective';
 import type { CoachObjectiveResult } from './coach-objective';
 
@@ -22,6 +24,9 @@ export async function loadSourcesObjective(src: CutSwapSources): Promise<CoachOb
   // Not awaited: on a cold page the live list queues behind the analysis's own Scryfall
   // requests, and the objective's time is the pairing's budget (E1039).
   const gameChangerNames = getGameChangerNamesNow();
+  // The protections and role counts read the card facts and the tagger (as the
+  // upgrade plan's tools do): a warm open can get here before either has loaded.
+  await Promise.all([loadTaggerData(), loadCardFacts()]);
   const d = src.deck;
   const ownedNames = new Set(src.owned.map((c) => c.name));
   return loadCoachObjective(d, {

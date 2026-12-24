@@ -298,3 +298,52 @@ describe('useCutSwaps', () => {
     expect(pairCuts).toHaveBeenCalledTimes(1);
   });
 });
+
+// The same cuts, paired before the deck's analysis landed, kept the unscored
+// rows for good.
+describe('useCutSwaps and the analysis it reads', () => {
+  const verdicts = new Map<string, CutOutcome>([
+    ['upgrade:cut:A', { status: 'none', reason: 'x' }],
+  ]);
+  const from = (analyzed: boolean): CutSwapSources => ({
+    deck: {
+      ...deck(['A']),
+      roleTargets: analyzed ? { ramp: 10 } : undefined,
+      gradeBracketSignature: analyzed ? 'v|Meren' : undefined,
+    } as Deck,
+    combos: null,
+    owned: [],
+  });
+  beforeEach(() => {
+    loadCoachObjective.mockImplementation(async (_d: Deck, e: { roleTargets?: object }) =>
+      e.roleTargets
+        ? { ok: true, ctx: { edhrec: new Map() }, deck: { commanders: [], cards: [] } }
+        : { ok: false, reason: 'no-role-targets' }
+    );
+    pairCuts.mockResolvedValue(verdicts);
+  });
+
+  it('pairs the same on a cold open as on a warm one', async () => {
+    const cold = renderHook(({ done }) => useCutSwaps([cut('A')], from(done), env), {
+      initialProps: { done: false },
+    });
+    await waitFor(() => expect(cold.result.current.state.status).toBe('fallback'));
+    cold.rerender({ done: true });
+    await waitFor(() => expect(cold.result.current.state.status).toBe('ready'));
+    const warm = renderHook(() => useCutSwaps([cut('A')], from(true), env));
+    await waitFor(() => expect(warm.result.current.state.status).toBe('ready'));
+    expect(cold.result.current.state).toEqual(warm.result.current.state);
+  });
+
+  it('does not pair twice when a hold comes and goes over the same analysis', async () => {
+    const { result, rerender } = renderHook(
+      ({ hold }) => useCutSwaps([cut('A')], from(true), env, hold),
+      { initialProps: { hold: false } }
+    );
+    await waitFor(() => expect(result.current.buys.status).toBe('ready'));
+    rerender({ hold: true });
+    rerender({ hold: false });
+    await act(async () => {});
+    expect(loadCoachObjective).toHaveBeenCalledTimes(1);
+  });
+});

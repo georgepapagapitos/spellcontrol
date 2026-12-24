@@ -456,9 +456,11 @@ export function CoachFeed({
   // Legacy order stays; the pairing adds the replacement (verdicts land in one batch).
   const cutChanges = useMemo(() => cuts.map((r) => r.change), [cuts]);
   const env = { resolveOwnership, settingsBreak, holds: holdsFor };
-  const cutPairing = useCutSwaps(cutChanges, cutSwaps, env, combosLoading);
+  // Both read the combos and the analysis: built before either lands, they judged looser.
+  const judgeHold = combosLoading || analysisState === 'pending';
+  const cutPairing = useCutSwaps(cutChanges, cutSwaps, env, judgeHold);
   const cutsLoading = cutPairing.state.status === 'loading' && cuts.length > 0;
-  const planJudge = usePlanJudge(cutSwaps, upgradePlan?.open === true, combosLoading);
+  const planJudge = usePlanJudge(cutSwaps, upgradePlan?.open === true, judgeHold);
   // A replacement the player hid counts as unavailable, like one already in the deck.
   const lane = useMemo(
     () =>

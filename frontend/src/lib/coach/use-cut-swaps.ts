@@ -79,7 +79,8 @@ export function useCutSwaps(
   cuts: readonly Change[],
   sources: CutSwapSources | undefined,
   env: CutSwapEnv,
-  /** The deck's combos are still loading: the objective reads them, so wait rather than run twice. */
+  /** The deck's combos or analysis are still loading: the objective reads them,
+   *  so wait rather than run twice. */
   hold = false
 ): { state: CutSwapState; buys: BuyState; retry: () => void } {
   // The last verdict and the run it answers; a newer run's key leaves it stale.
@@ -90,6 +91,7 @@ export function useCutSwaps(
   const retry = useCallback(() => {
     setSettled(null);
     setBuyResult(null);
+    answered.current = '';
     setAttempt((n) => n + 1);
   }, []);
 
@@ -106,17 +108,24 @@ export function useCutSwaps(
         sources.combos ? sources.combos.inDeck.length + ':' + sources.combos.oneAway.length : ''
       }#${sources.owned.length}`
     : '';
+  // The analysis the objective reads: a later one (a partial run completed, a
+  // page that was missing) pairs again.
+  const analysisKey = deck?.gradeBracketSignature ?? '';
   const idle = !hasSources || cutsKey === '';
-  const runKey = `${cutsKey}#${deckKey}#${attempt}`;
+  const runKey = `${cutsKey}#${deckKey}#${analysisKey}#${attempt}`;
 
   // When the lane first waited on this run: the 4 s budget counts from there, so the
   // skeleton never outlasts it (a wait on the combos included).
   const shown = useRef<ReadonlyMap<string, CutOutcome> | undefined>(undefined);
+  // The run already paired, buys included: a hold that comes and goes (the deck
+  // reloading under a sync pull) must not pair it again.
+  const answered = useRef('');
   const started = useRef({ key: '', at: 0, gaveUp: false });
   useEffect(() => {
-    if (idle) return;
-    // The same cuts waiting on the deck's combos are one wait: the key leaves the deck out.
-    const waitKey = `${cutsKey}#${attempt}`;
+    if (idle || answered.current === runKey) return;
+    // The same cuts waiting on the deck's combos are one wait: the key leaves the
+    // deck's cards out. An analysis landing is a new wait, not a spent one.
+    const waitKey = `${cutsKey}#${analysisKey}#${attempt}`;
     if (started.current.key !== waitKey)
       started.current = { key: waitKey, at: Date.now(), gaveUp: false };
     if (started.current.gaveUp) return;
@@ -153,6 +162,7 @@ export function useCutSwaps(
         const tObjective = Date.now();
         if (cancelled) return;
         if (!objective.ok) {
+          answered.current = runKey;
           settle({ status: 'fallback', reason: objective.reason });
           return;
         }
@@ -249,6 +259,7 @@ export function useCutSwaps(
           for (const [, o] of bought)
             if (o.status === 'swap' && o.change.inName)
               buys.push({ cutName: o.change.inName, change: o.change, delta: o.delta });
+          answered.current = runKey;
           setBuyResult({ key: runKey, value: { status: 'ready', buys } });
         } catch (err) {
           logger.warn('[coach] buy pairing failed', err);
@@ -262,7 +273,7 @@ export function useCutSwaps(
     return () => {
       cancelled = true;
     };
-  }, [idle, hold, runKey, cutsKey, attempt]);
+  }, [idle, hold, runKey, cutsKey, analysisKey, attempt]);
 
   let state: CutSwapState;
   if (idle) state = { status: 'idle' };

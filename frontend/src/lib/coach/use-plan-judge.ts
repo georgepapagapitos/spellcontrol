@@ -24,7 +24,11 @@ export type PlanJudgeState =
   | { status: 'ready'; judge: PlanJudge }
   | { status: 'fallback'; reason: string };
 
-/** `hold`: the deck's combos are still loading, and the objective reads them. */
+/**
+ * `hold`: something the objective reads (the combos, the deck's analysis) is
+ * still loading. Built without it, the judge falls back to the plan's own looser
+ * rules, and the same deck got a different plan cold than warm.
+ */
 export function usePlanJudge(
   sources: CutSwapSources | undefined,
   enabled: boolean,
@@ -32,11 +36,12 @@ export function usePlanJudge(
 ): PlanJudgeState {
   const [settled, setSettled] = useState<{ key: string; state: PlanJudgeState } | null>(null);
   const deck = sources?.deck;
-  // The judge answers for the deck's cards as they stand and the combos it was built with.
+  // The judge answers for the deck's cards as they stand, the combos it was built
+  // with and the analysis it read (role targets, gaps, misfits, win paths).
   const key = deck
     ? `${deck.id}#${deck.cards.map((c) => c.card.name).join('|')}#${statedBracket(deck) ?? ''}#${
         sources.combos ? sources.combos.inDeck.length + ':' + sources.combos.oneAway.length : ''
-      }#${sources.owned.length}`
+      }#${sources.owned.length}#${deck.gradeBracketSignature ?? ''}`
     : '';
   const active = enabled && !hold && sources !== undefined;
   // The run reads the latest sources; it restarts only when `key` or `active` changes.
@@ -45,9 +50,12 @@ export function usePlanJudge(
     latest.current = sources;
   });
 
+  // The key already answered: a hold that comes and goes (the deck reloading
+  // under a sync pull) must not build the same judge again.
+  const answered = useRef('');
   useEffect(() => {
     const src = latest.current;
-    if (!active || !src) return;
+    if (!active || !src || answered.current === key) return;
     let cancelled = false;
     void (async () => {
       let state: PlanJudgeState;
@@ -61,7 +69,9 @@ export function usePlanJudge(
         logger.warn('[coach] plan judge failed', err);
         state = { status: 'fallback', reason: 'error' };
       }
-      if (!cancelled) setSettled({ key, state });
+      if (cancelled) return;
+      answered.current = key;
+      setSettled({ key, state });
     })();
     return () => {
       cancelled = true;
