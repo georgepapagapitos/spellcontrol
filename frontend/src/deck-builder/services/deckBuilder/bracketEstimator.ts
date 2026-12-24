@@ -31,6 +31,7 @@ import {
 } from '@/deck-builder/services/tagger/client';
 
 export {
+  BASELINE_BRACKET,
   BRACKET_LABELS,
   bracketLabel,
   isStaxPiece,

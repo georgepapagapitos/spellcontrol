@@ -12,7 +12,7 @@ import {
 
 type Skip = { name: string; reason: string; source: ForcedPickSource };
 const skippedForcedNote = (skips: Skip[]) =>
-  skippedNote(skips, (name) => skips.find((s) => s.name === name)!.source);
+  skippedNote(skips, (name) => skips.find((s) => s.name === name)!.source, []);
 const forcedPreviewNote = previewNote;
 
 describe('skippedForcedNote', () => {

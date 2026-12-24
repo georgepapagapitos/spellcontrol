@@ -24,6 +24,7 @@ import { normalizeCardName } from './cardIdentity';
 import { exceedsBudget, isOwnedBudgetExempt } from './deckFilters';
 import { bracketCeilings } from './bracketGuard';
 import {
+  BASELINE_BRACKET,
   estimateBracket,
   isExtraTurnFloor,
   isMassLandDenialFloor,
@@ -267,7 +268,9 @@ function checkBracket(
     new Set(deck.gameChangerNames ?? []),
     commanders
   );
-  if (estimate.bracket <= target) return;
+  // No deck reads below the estimator's baseline (Core), so a Bracket 1 build
+  // reading 2 on soft score alone is not over its target; a hard floor is.
+  if (estimate.bracket <= Math.max(target, BASELINE_BRACKET)) return;
   const disclosed = cards.some(forcedDisclosed);
   const floors = estimate.hardFloors.map((f) => `B${f.bracket} ${f.reason}`).join('; ');
   add(

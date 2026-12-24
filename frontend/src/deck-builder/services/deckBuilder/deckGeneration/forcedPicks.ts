@@ -2,6 +2,7 @@
 // format-legality rule the must-include intake applies to them, and the build
 // report's words for the ones it couldn't seat and the previews it seated
 // anyway. Pure, so the rule and the copy are testable on their own.
+import { normalizeCardName } from '../cardIdentity';
 import type { Customization, ScryfallCard } from '@/deck-builder/types';
 import { frontFaceName } from '@/lib/cards/card-text';
 import {
@@ -106,14 +107,22 @@ const HEADLINE: Array<[ForcedPickSource, (n: number) => string]> = [
  * The skip note: per source (`sourceOf`), a headline, then `Name: reason.` for
  * each card (deckInvariantHelpers.skipNoteNames reads entries at that
  * `. Name: ` boundary). Undefined when nothing was skipped.
+ *
+ * Composed against the finished deck (`seated`): intake refuses one printing of
+ * a card, a later pass can still seat another (a common reprint under a max
+ * rarity), and the report must not say it couldn't keep a card the deck holds.
  */
 export function skippedNote(
   skips: ReadonlyArray<{ name: string; reason: string }>,
-  sourceOf: (name: string) => ForcedPickSource
+  sourceOf: (name: string) => ForcedPickSource,
+  seated: readonly ScryfallCard[]
 ): string | undefined {
+  const key = (name: string) => normalizeCardName(frontFaceName(name));
+  const inDeck = new Set(seated.map((c) => key(c.name)));
+  const left = skips.filter((s) => !inDeck.has(key(s.name)));
   const parts: string[] = [];
   for (const [source, headline] of HEADLINE) {
-    const group = skips.filter((s) => sourceOf(s.name) === source);
+    const group = left.filter((s) => sourceOf(s.name) === source);
     if (group.length === 0) continue;
     parts.push(headline(group.length), ...group.map((s) => `${s.name}: ${s.reason}.`));
   }

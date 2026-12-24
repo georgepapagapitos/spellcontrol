@@ -1556,15 +1556,6 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     }
   }
 
-  // Disclosure: any explicit must-include intake couldn't seat. Named with the
-  // reason so a forced pick that gets dropped (off-color, not legal in the
-  // format, capped, not on Arena, unresolvable) is never silent, one headline
-  // per place the player chose it (forcedPicks.ts) — see BuildReportPanel.
-  const mustIncludeSkippedNote = forcedPicks.skippedNote(
-    skippedMustIncludes,
-    forcedPicks.sourcesOf(customization, context.optimizeDeckCards)
-  );
-
   // Disclosure: an explicit must-include seated OVER the game-changer limit
   // or max card price (forced picks are never dropped for either). Kept
   // separate from mustIncludeSkippedNote so BuildReportPanel's combo-seed
@@ -5032,7 +5023,13 @@ async function generateDeckInner(context: GenerationContext): Promise<GeneratedD
     thinPoolFillNote,
     unownedLeftOutNote,
     priceCapLeftOutNote,
-    mustIncludeSkippedNote,
+    // Every forced pick intake couldn't seat, named per place it was chosen
+    // (forcedPicks.ts). Composed here, against the deck that ships.
+    mustIncludeSkippedNote: forcedPicks.skippedNote(
+      skippedMustIncludes,
+      forcedPicks.sourcesOf(customization, context.optimizeDeckCards),
+      Object.values(categories).flat()
+    ),
     mustIncludeOverrideNote,
     forcedPreviewNote: forcedPicks.previewNote(seatedForcedPreviews),
     budgetNote,
