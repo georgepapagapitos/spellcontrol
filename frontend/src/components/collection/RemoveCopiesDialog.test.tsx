@@ -61,3 +61,26 @@ describe('RemoveCopiesDialog safe defaults', () => {
     expect(input.value).toBe('1');
   });
 });
+
+describe('RemoveCopiesDialog when the stack shrinks while open (E1242)', () => {
+  it('takes no more than is owned now, and says the count changed', () => {
+    const onConfirm = vi.fn();
+    const dialog = (total: number) => (
+      <RemoveCopiesDialog
+        cardName="Sol Ring"
+        total={total}
+        onConfirm={onConfirm}
+        onCancel={() => {}}
+      />
+    );
+    const { rerender } = render(dialog(3));
+    const increase = screen.getByRole('button', { name: 'Increase' });
+    fireEvent.click(increase);
+    fireEvent.click(increase);
+    rerender(dialog(2));
+    expect((screen.getByLabelText('Copies to remove') as HTMLInputElement).value).toBe('2');
+    expect(screen.getByText(/now 2 copies/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove 2' }));
+    expect(onConfirm).toHaveBeenCalledWith(2);
+  });
+});

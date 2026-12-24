@@ -20,6 +20,7 @@ import type { Row } from './card-list-table-config';
 import { copiesToRemove, removalLines } from '@/lib/collection/removal-order';
 import { copiesOfPrinting } from '@/lib/collection/derived';
 import { useCopyClaims } from '@/lib/collection/use-copy-claims';
+import { holdBindings } from '@/lib/collection/removal-bindings';
 
 // Everything the collection table does TO cards (E549): the edit dialog's
 // target and confirm, single-row and bulk removal, the bulk proxy toggle and
@@ -87,24 +88,37 @@ export function useCollectionRowActions({
     const prevCards = allCards;
     const cardName = editingCard.name;
     const nextCards = buildEditedCards(editingCard, selection, allCards, copyId, claims);
+    const removed = holdBindings(useCollectionStore);
     replaceAllCards(nextCards, selection);
+    const putBindingsBack = removed();
     pushToast({
       message: `Updated ${cardName}.`,
       tone: 'success',
       actionLabel: 'Undo',
       onAction: () =>
-        replaceAllCards(revertEdit(useCollectionStore.getState().cards, prevCards, nextCards)),
+        putBindingsBack(
+          () =>
+            void replaceAllCards(
+              revertEdit(useCollectionStore.getState().cards, prevCards, nextCards)
+            )
+        ),
     });
     setEditingCard(null);
   };
 
   const allocatedCopyIds = useMemo(() => new Set(allocations.keys()), [allocations]);
   // For stacked rows (qty > 1, grouped view), the user picks how many to drop.
-  const [deletingRow, setDeletingRow] = useState<{
-    card: EnrichedCard;
-    key: string;
-    total: number;
-  } | null>(null);
+  const [deleting, setDeletingRow] = useState<{ card: EnrichedCard; key: string } | null>(null);
+  // Counted from the collection as it is now: the stack can shrink while the
+  // dialog is open.
+  const deletingRow = useMemo(
+    () =>
+      deleting && {
+        ...deleting,
+        total: allCards.filter((c) => printingFinishKey(c) === deleting.key).length,
+      },
+    [deleting, allCards]
+  );
 
   // Restore by appending the exact removed copies (copyIds preserved) to the
   // current collection — replaceAllCards re-runs remapAllocations so any deck
@@ -113,7 +127,9 @@ export function useCollectionRowActions({
     (removed: EnrichedCard[]) => {
       if (removed.length === 0) return;
       const removedIds = new Set(removed.map((c) => c.copyId));
+      const held = holdBindings(useCollectionStore);
       replaceAllCards(allCards.filter((c) => !removedIds.has(c.copyId)));
+      const putBindingsBack = held();
       // Naming a card only reads correctly when they are all the same card —
       // the per-row and RemoveCopiesDialog paths. A bulk selection spans many
       // printings, and "Removed 500 copies of Finch Formation" is simply wrong.
@@ -126,7 +142,10 @@ export function useCollectionRowActions({
         message: `Removed ${what}`,
         tone: 'success',
         actionLabel: 'Undo',
-        onAction: () => replaceAllCards([...useCollectionStore.getState().cards, ...removed]),
+        onAction: () =>
+          putBindingsBack(
+            () => void replaceAllCards([...useCollectionStore.getState().cards, ...removed])
+          ),
       });
     },
     [allCards, replaceAllCards, pushToast]
@@ -145,7 +164,7 @@ export function useCollectionRowActions({
         applyRemoval(removeCopiesOfPrinting(allCards, key, 1, claims).removed);
         return;
       }
-      setDeletingRow({ card: row.card, key, total });
+      setDeletingRow({ card: row.card, key });
     },
     [groupPrintings, allCards, claims, applyRemoval]
   );
