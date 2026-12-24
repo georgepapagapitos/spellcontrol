@@ -171,6 +171,14 @@ export function holdAsRead(kind: EntityKind, id: string, row: Row | undefined, r
   heldFor(kind).set(id, { row, rev });
 }
 
+/** Whether a save is in flight or failed: the tab's rows may not be the device's. */
+export function anyForgotten(): boolean {
+  for (const rows of held.values()) {
+    for (const entry of rows.values()) if (!entry.row) return true;
+  }
+  return false;
+}
+
 /** A save that did not land: compare against nothing, so the next one writes. */
 export function forgetHeld(kind: EntityKind, ids: Iterable<string>): void {
   const map = heldFor(kind);

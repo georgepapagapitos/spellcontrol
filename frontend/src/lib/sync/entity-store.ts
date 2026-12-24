@@ -28,6 +28,7 @@ import {
   setDeviceSessionCheck,
 } from './device-session';
 import { noteRowsWritten } from './row-writes';
+import { nextMark, WRITER_ID, type WriterMark } from './writer-marks';
 
 const DB_NAME = 'spellcontrol-sync';
 const DB_VERSION = 2;
@@ -190,13 +191,22 @@ async function gatedTx(names: string[]) {
     logger.warn('[entity-store] another tab signed this device in or out; write skipped');
     return null;
   }
-  // Every row write goes through here (boot-read.ts holds rows across this).
+  // Every row write goes through here (boot-read.ts holds rows across this),
+  // and records its writer beside the rows it writes (writer-marks.ts).
   noteRowsWritten();
+  const marks = await Promise.all(
+    names.map(async (n) => {
+      const store = tx.objectStore(n);
+      const mark = nextMark((await store.get(WRITER_ID)) as WriterMark | undefined);
+      await store.put(mark);
+      return mark;
+    })
+  );
   const newest = copies[0];
   if (newest && copies.length < scope.length) {
     await Promise.all(scope.map((n) => tx.objectStore(n).put(newest)));
   }
-  return { tx, newest };
+  return { tx, newest, marks };
 }
 
 /**
@@ -262,6 +272,58 @@ export async function confirmDeviceSession(): Promise<boolean> {
 }
 
 setDeviceSessionCheck(() => void confirmDeviceSession());
+
+export type WriterMarks = Partial<Record<SyncedKind, WriterMark>>;
+
+/** Who had written each synced store. Read no later than the rows it covers. */
+export async function readWriterMarks(): Promise<WriterMarks> {
+  const db = await getDB();
+  const tx = db.transaction(SYNCED_KINDS.map(storeName), 'readonly');
+  const marks = await Promise.all(
+    SYNCED_KINDS.map((k) => tx.objectStore(storeName(k)).get(WRITER_ID))
+  );
+  return Object.fromEntries(SYNCED_KINDS.map((k, i) => [k, marks[i] as WriterMark | undefined]));
+}
+
+/**
+ * What a tab needs to tell whether its stores still show the device, read in
+ * one transaction: the writer records, each kind's live count, and every row
+ * that is unsent (rev 0) or newer than `sinceRev`, plus the rows of `extra`
+ * (`kind:id`). Undefined when that is more than `max` rows.
+ */
+export async function readForEcho(sinceRev: number, extra: Iterable<string>, max: number) {
+  const db = await getDB();
+  const tx = db.transaction(SYNCED_KINDS.map(storeName), 'readonly');
+  const perKind = await Promise.all(
+    SYNCED_KINDS.map(async (kind) => {
+      const store = tx.objectStore(storeName(kind));
+      const rev = store.index('rev');
+      const [mark, total, tombstones, unsent, newer] = await Promise.all([
+        store.get(WRITER_ID) as Promise<WriterMark | undefined>,
+        store.count(),
+        store.index('deletedAt').count(),
+        // Both over `max` by the records that are not rows.
+        rev.getAllKeys(IDBKeyRange.upperBound(0), max + 3),
+        rev.getAllKeys(IDBKeyRange.lowerBound(sinceRev, true), max + 1),
+      ]);
+      const ids = new Set([...unsent, ...newer] as string[]);
+      for (const key of extra) if (key.startsWith(`${kind}:`)) ids.add(key.slice(kind.length + 1));
+      ids.delete(WRITER_ID);
+      ids.delete(STAMP_ID);
+      return { kind, mark, live: total - tombstones, ids: [...ids] };
+    })
+  );
+  if (perKind.reduce((n, k) => n + k.ids.length, 0) > max) return undefined;
+  const rows = await Promise.all(
+    perKind.flatMap(({ kind, ids }) =>
+      ids.map(async (id) => {
+        const row = (await tx.objectStore(storeName(kind)).get(id)) as StoredRow | undefined;
+        return { kind, id, row };
+      })
+    )
+  );
+  return { rows, kinds: perKind };
+}
 
 /** Read every live (non-tombstoned) row for a kind. */
 export async function getAllLive(kind: EntityKind): Promise<StoredRow[]> {
@@ -399,8 +461,9 @@ export async function wipeKinds(kinds: EntityKind[]): Promise<void> {
   const names = kinds.map(storeName);
   const gated = await gatedTx(names);
   if (!gated) return;
-  const { tx, newest } = gated;
+  const { tx, newest, marks } = gated;
   await Promise.all(names.map((n) => tx.objectStore(n).clear()));
+  await Promise.all(names.map((n, i) => tx.objectStore(n).put(marks[i])));
   // The clear took each store's copy of the stamp with it: put back the one
   // that was there (none stays none).
   if (newest) await Promise.all(names.map((n) => tx.objectStore(n).put(newest)));
@@ -419,6 +482,7 @@ export async function wipeAll(stamp?: string): Promise<void> {
   if (!gated) throw new Error('[entity-store] wipe skipped: another tab owns this device now');
   const { tx } = gated;
   await Promise.all(ALL_STORES.map((n) => tx.objectStore(n).clear()));
+  await Promise.all(ALL_STORES.map((n, i) => tx.objectStore(n).put(gated.marks[i])));
   const next = stamp !== undefined ? stampRow(stamp) : gated.newest;
   if (next) await Promise.all(ALL_STORES.map((n) => tx.objectStore(n).put(next)));
   await tx.done;
