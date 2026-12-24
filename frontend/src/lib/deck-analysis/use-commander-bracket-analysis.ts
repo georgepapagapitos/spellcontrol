@@ -252,8 +252,9 @@ function withStallTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
  *        more), not the length of the 30-card list; a combo still waiting for
  *        a card it doesn't name is not a win condition; the basic-land swap
  *        for a "short" color needs spells that miss it on curve.
+ *   v31 — the mass land denial set and the floor wording changed (E1239).
  */
-const ANALYSIS_ENGINE_VERSION = 'v30-analysis-facts';
+const ANALYSIS_ENGINE_VERSION = 'v31-land-denial';
 
 /** Suffix marking a persisted `gradeBracketSignature` as a PARTIAL result
  *  (no EDHREC page), one per reason (E1174). Distinguishes it from a full result

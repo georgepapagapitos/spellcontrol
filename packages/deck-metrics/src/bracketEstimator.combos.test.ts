@@ -194,7 +194,7 @@ describe('commander as a combo piece', () => {
     const r = estimate([sb(['Cmdr', 'A', 'B'], 'S')], { commanders: ['Cmdr'] });
     expect(r.hardFloors[0].reason).toBe('1 multi-card combo with your commander');
     expect(r.hardFloors[0].detail).toBe(
-      'Early assembly is likely: your commander is a combo piece, so the deck only has to draw the rest. That plays like Bracket 4, where combos are allowed outright.'
+      "Wizards' rules name only two-card combos. Bracket 4 here is SpellControl's own reading, since early assembly is likely: your commander is a combo piece, so the deck only has to draw the rest."
     );
   });
 });
@@ -375,7 +375,7 @@ describe('the combo floor follows the tag, not what the combo produces', () => {
     const r = estimate([drawLoop]);
     expect(r.bracket).toBe(4);
     expect(r.hardFloors[0].detail).toBe(
-      'Brackets 1 to 3 allow no two-card combos. Bracket 4 is the first that does.'
+      "Brackets 1 to 3 allow no two-card combos you built for. The estimate can't tell intent, so it counts every one in the list."
     );
     expect(r.hardFloors[0].detail).not.toMatch(/ends? the game/);
   });
