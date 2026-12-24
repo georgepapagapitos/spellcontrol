@@ -47,6 +47,26 @@ function lastPerRow(muts: queue.Mutation[]): queue.Mutation[] {
   return [...new Map(muts.map((m) => [`${m.kind}:${m.id}`, m])).values()];
 }
 
+/** Printing checks the server takes in one request (backend routes/sync.ts). */
+const MAX_GROUP_CHECKS = 500;
+
+/**
+ * Where the request that begins at `start` ends: after `max` changes, or before
+ * the card that would ask for one printing check too many (E1216).
+ */
+export function batchEnd(muts: readonly queue.Mutation[], start: number, max: number): number {
+  const printings = new Set<string>();
+  let end = start;
+  for (; end < muts.length && end - start < max; end++) {
+    const { kind, cardGroup } = muts[end];
+    if (kind !== 'card' || !cardGroup) continue;
+    const key = cardGroupKeyStr(cardGroup);
+    if (printings.size === MAX_GROUP_CHECKS && !printings.has(key)) break;
+    printings.add(key);
+  }
+  return end;
+}
+
 /**
  * Build the /api/sync POST body from a batch of mutations. For deck upserts the
  * optimistic-concurrency `clientRev` is re-derived from the LIVE IDB `syncedRev`

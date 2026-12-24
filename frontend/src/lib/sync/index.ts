@@ -54,7 +54,7 @@ import {
   unhydratedIds,
 } from './partial-pull';
 import { changedRow } from './changed-rows';
-import { buildOutbound, upsertMutation } from './outbound';
+import { batchEnd, buildOutbound, upsertMutation } from './outbound';
 import {
   carryDerived,
   changedSinceHeld,
@@ -1356,23 +1356,28 @@ async function webPushInner(
   // the server already accepted (F19: that showed a visible revert of committed
   // data). A subsequent pull() stamps the canonical rev idempotently.
   let committed = 0;
-  const totalSlices = Math.ceil(muts.length / WEB_PUSH_CHUNK);
+  const ends: number[] = [];
+  for (let at = 0; at < muts.length; at = ends[ends.length - 1]) {
+    ends.push(batchEnd(muts, at, WEB_PUSH_CHUNK));
+  }
+  const totalSlices = ends.length;
   const reportProgress = totalSlices > 1;
   webPushActive++;
   if (reportProgress) setPushProgress({ done: 0, total: totalSlices, ops: muts.length });
   try {
-    for (let start = 0; start < muts.length; start += WEB_PUSH_CHUNK) {
-      const slice = muts.slice(start, start + WEB_PUSH_CHUNK);
+    for (const [i, end] of ends.entries()) {
+      const start = committed;
+      const slice = muts.slice(start, end);
       // Everything from `start` on is still outstanding on the server, so that
       // remainder — not the slice — is the printing-group baseline.
       const { upserts, deletions, cardGroupChecks } = await buildOutbound(slice, muts.slice(start));
       if (isStale(epoch)) return;
       const result = await pushSync({ upserts, deletions, cardGroupChecks });
       if (isStale(epoch)) return;
-      committed = start + slice.length;
+      committed = end;
       if (reportProgress) {
         setPushProgress({
-          done: Math.ceil(committed / WEB_PUSH_CHUNK),
+          done: i + 1,
           total: totalSlices,
           ops: muts.length,
         });
