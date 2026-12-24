@@ -14,27 +14,27 @@ const src = join(dirname(fileURLToPath(import.meta.url)), '..');
 const css = readFileSync(join(src, 'components/deck/DeckSizePrompt.css'), 'utf8');
 
 const short = /@media \(max-height: \d+em\) \{([\s\S]*?\})\s*\}/.exec(css)?.[1] ?? '';
-const body = (selector: string) =>
-  new RegExp(`${selector.replace(/\./g, '\\.')} \\{([^}]*)\\}`).exec(short)?.[1] ?? '';
+/** The declarations of the rule opening with `selector {` on its own line. */
+function block(within: string, selector: string): string {
+  const at = within.indexOf(`${selector} {`);
+  return at < 0 ? '' : within.slice(at, within.indexOf('}', at));
+}
 
 describe('replace prompt on a screen short for its text size', () => {
   it('scrolls the whole sheet', () => {
-    expect(body('.card-picker-sheet.deck-size-prompt')).toMatch(/overflow-y:\s*auto/);
+    expect(block(short, '.card-picker-sheet.deck-size-prompt')).toMatch(/overflow-y:\s*auto/);
   });
 
   it('gives the suggestions their full height', () => {
-    const rule = body('.deck-size-prompt .deck-size-prompt-body');
+    const rule = block(short, '.deck-size-prompt .deck-size-prompt-body');
     expect(rule).toMatch(/flex:\s*0 0 auto/);
     expect(rule).toMatch(/overflow-y:\s*visible/);
   });
 });
 
 describe('replace prompt rows at large text', () => {
-  const rule = (selector: string) =>
-    new RegExp(`\\n${selector.replace(/\./g, '\\.')} \\{([^}]*)\\}`).exec(css)?.[1] ?? '';
-
   it('lets the button drop to its own line', () => {
-    expect(rule('.deck-size-prompt-row')).toMatch(/flex-wrap:\s*wrap/);
-    expect(rule('.deck-size-prompt-row > .text-stack')).toMatch(/flex:\s*1 1 6rem/);
+    expect(block(css, '\n.deck-size-prompt-row')).toMatch(/flex-wrap:\s*wrap/);
+    expect(block(css, '\n.deck-size-prompt-row > .text-stack')).toMatch(/flex:\s*1 1 6rem/);
   });
 });
