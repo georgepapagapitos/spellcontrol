@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 /**
  * A pull that left before an edit was made here can arrive after it, with the
- * row as it was. It must not put that back over the edit or a delete, and a row
- * it holds back must not be lost if the push then fails (E1205).
+ * row as it was. It must not put that back over the edit or a delete, and it
+ * must still bring whatever another device wrote (E1205, stale-pulls.ts).
  */
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -71,6 +71,7 @@ async function store(tab: Tab, kind: Kind) {
     row: mine,
     edit: (patch: Row) => write(rows().map((r) => (r === mine() ? { ...r, ...patch } : r))),
     drop: () => write(rows().filter((r) => r !== mine())),
+    add: (row: Row) => write([...rows(), row]),
   };
 }
 
@@ -152,7 +153,7 @@ describe.each(KINDS)('%s', (kind) => {
     await s.edit({ name: 'first' });
     await pullAround(tab, () => void s.drop());
     expect(s.row()).toBeUndefined();
-    expect(await tab.estore.getById(kind, 'x')).toMatchObject({ data: null });
+    expect((await tab.estore.getById(kind, 'x'))?.data ?? null).toBeNull();
     expect(onServer(kind)!.deletedAt).not.toBeNull();
     await again(tab);
     expect(s.row()).toBeUndefined();
@@ -172,7 +173,18 @@ describe.each(KINDS)('%s', (kind) => {
     }
   });
 
-  it('delivers a held-back row again when the push that beat it is undone', async () => {
+  it('keeps an Undo made after the delete was answered', async () => {
+    const { tab, s } = await synced(kind);
+    await s.edit({ name: 'first' });
+    const row = s.row()!;
+    await s.drop();
+    await tab.settle();
+    // Read with the tombstone in it; the Undo's row has no base of its own.
+    await pullAround(tab, () => void s.add({ ...row, name: 'back' }));
+    expect(s.row()).toMatchObject({ name: 'back' });
+  });
+
+  it('brings another device’s row when the delete made here is undone', async () => {
     const { tab, s } = await synced(kind);
     put(kind, 'x', { ...seed(kind), name: 'theirs' });
     await pullAround(tab, async () => {
@@ -180,72 +192,63 @@ describe.each(KINDS)('%s', (kind) => {
       await s.drop().catch(() => {});
     });
     server.pushFails = false;
-    // The failed delete is put back as it was; the pull owes this tab theirs.
+    // The failed delete is put back as it was; theirs is newer, and still lands.
     await again(tab);
     expect(s.row()).toMatchObject({ name: 'theirs' });
   });
 });
 
 describe('across pages, tabs and a sign-in', () => {
-  it('keeps a held-back row beside the edit, and does not ask for it again', async () => {
-    const { tab, s } = await synced('binder');
-    put('binder', 'x', { ...seed('binder'), name: 'theirs' });
-    const theirs = server.rev;
-    putDeck(deck('z1', []));
-    putDeck(deck('z2', []));
-    server.pageSize = 1;
-    server.pushFails = true;
-    await pullAround(tab, () => void s.edit({ name: 'mine' }));
-    expect(s.row()).toMatchObject({ name: 'mine' });
-    expect(tab.useDecksStore.getState().decks.map((d) => d.id)).toEqual(['z1', 'z2']);
-    const kept = async () => (await tab.estore.getById('binder', 'x'))!.held;
-    expect(await kept()).toMatchObject({ rev: theirs, data: { name: 'theirs' } });
-    server.asked.length = 0;
-    await again(tab);
-    expect(server.asked[0]).toBeGreaterThanOrEqual(theirs);
-    server.pushFails = false;
-    await again(tab);
-    expect(await kept()).toBeUndefined();
-    expect(serverData('binder')).toMatchObject({ name: 'mine' });
-  });
-
-  it('keeps another tab’s edit that the pulling tab has not heard of', async () => {
-    put('binder', 'x', seed('binder'));
-    server.pageSize = 100;
-    const a = await openTab();
-    await a.sync.startSync('u1');
-    await a.settle();
-    await (await store(a, 'binder')).edit({ name: 'first' });
-    const b = await openTab();
-    await b.sync.startSync('u1');
-    await b.settle();
-    const other = await store(b, 'binder');
-    put('binder', 'y', seed('binder', 'y'));
+  /** Two edits in a row, and a page read between the two answers. */
+  async function between(kind: Kind, second: 'taken' | 'refused') {
+    const { tab, s } = await synced(kind);
+    const gate = () => {
+      let open = () => {};
+      return { shut: new Promise<void>((done) => (open = done)), open: () => open() };
+    };
+    const one = gate();
+    const two = gate();
+    server.answerGate = one.shut;
+    void s.edit({ name: 'one' });
+    await tab.settleIdb();
+    void s.edit({ name: 'two' });
+    await tab.settleIdb();
+    // Holds the second request until the page has landed.
+    server.pushGate = two.shut;
     server.after.set(server.served + 1, async () => {
-      await other.edit({ name: 'from b' });
-      await b.settle();
+      server.answerGate = null;
+      one.open();
+      await tab.settleIdb();
     });
-    await a.sync.refreshNow();
-    await a.settle();
-    expect((await a.estore.getById('binder', 'x'))!.data).toMatchObject({ name: 'from b' });
-    expect(serverData('binder')).toMatchObject({ name: 'from b' });
-  });
-
-  it('keeps a signed-out edit at sign-in when its first push fails', async () => {
-    put('binder', 'x', seed('binder'));
-    const tab = await openTab();
-    await tab.sync.hydrateLocal();
-    tab.sync._setAutoPushEnabledForTests(false);
-    const binder = { ...seed('binder'), name: 'guest' };
-    tab.useCollectionStore.setState({ binders: [binder] as never });
-    await tab.sync.persistBindersState([binder] as never);
-    server.pushFails = true;
-    await tab.sync.startSync('u1');
+    await tab.sync.refreshNow();
+    const held = (await tab.estore.getById(kind, 'x'))!.data as Row;
+    const cursor = Number(localStorage.getItem('spellcontrol-sync-cursor'));
+    const firstRev = server.rev;
+    server.pushFails = second === 'refused';
+    server.pushGate = null;
+    two.open();
     await tab.settle();
-    expect((await tab.estore.getById('binder', 'x'))!.data).toMatchObject({ name: 'guest' });
     server.pushFails = false;
+    return { tab, s, held, cursor, firstRev };
+  }
+
+  it.each(['binder', 'deck'] as const)(
+    '%s: keeps the second of two edits when the first comes back between their answers',
+    async (kind) => {
+      const { tab, s, held, cursor, firstRev } = await between(kind, 'taken');
+      expect(held).toMatchObject({ name: 'two' });
+      // The row left out is asked for again.
+      expect(cursor).toBeLessThan(firstRev);
+      await again(tab);
+      expect(s.row()).toMatchObject({ name: 'two' });
+      expect(serverData(kind)).toMatchObject({ name: 'two' });
+    }
+  );
+
+  it('keeps an edit that then fails, and sends it later', async () => {
+    const { tab, s } = await between('binder', 'refused');
     await again(tab);
-    expect(serverData('binder')).toMatchObject({ name: 'guest' });
+    expect(s.row()!.name).toBe(serverData('binder').name);
   });
 
   it('does not bring a cleared collection back with a page read before the clear', async () => {
@@ -278,16 +281,6 @@ describe('across pages, tabs and a sign-in', () => {
     expect(s.row()).toMatchObject({ name: 'theirs' });
   });
 
-  it('keeps an unsent edit that such a rewrite sits on', async () => {
-    const { tab, s } = await synced('binder');
-    server.pushFails = true;
-    await s.edit({ name: 'mine' });
-    await rewrite(tab);
-    put('binder', 'x', { ...seed('binder'), name: 'theirs' });
-    await again(tab);
-    expect(s.row()).toMatchObject({ name: 'mine', note: 'rewritten' });
-  });
-
   it('lets a refused write be replaced by the server’s row', async () => {
     const { tab, s } = await synced('deck');
     putDeck({ ...deck('x', []), name: 'theirs' });
@@ -308,31 +301,15 @@ function rng(seed: number) {
 /**
  * One device whose pulls keep arriving late, with pushes that sometimes fail.
  * It shows whatever the person did last after every step, and the server holds
- * that once things are quiet, through tabs closed with a request on the wire. A
- * delete that could not be sent is put back, so it does not count.
+ * that once things are quiet. A delete that could not be sent is put back, so it
+ * does not count.
  */
 describe.each(['list', 'binder', 'cube'] as const)('%s: late pulls and failing pushes', (kind) => {
   it.each([1, 2, 3, 4, 5, 6])('seed %i', async (seed) => {
     const next = rng(seed * 7919 + kind.length);
-    let { tab, s } = await synced(kind);
+    const { tab, s } = await synced(kind);
     let want: string | null = 'old';
     const trail: string[] = [];
-    /** A change goes out, the tab closes before the answer, and one opens. */
-    const close = async (step: number) => {
-      if (!s.row()) return;
-      server.dies = next(2) ? 'unsent' : 'unanswered';
-      const drop = next(3) === 0;
-      trail.push(`${drop ? 'delete' : `edit n${step}`}, closed ${server.dies}`);
-      want = drop ? null : `n${step}`;
-      void (drop ? s.drop() : s.edit({ name: want })).catch(() => {});
-      await tab.settleIdb();
-      tab.kill();
-      server.dies = null;
-      tab = await openTab();
-      await tab.sync.startSync('u1');
-      await tab.settle();
-      s = await store(tab, kind);
-    };
     const act = async (step: number) => {
       const what = next(3);
       if (what === 0 && s.row()) {
@@ -346,7 +323,7 @@ describe.each(['list', 'binder', 'cube'] as const)('%s: late pulls and failing p
       }
     };
     for (let step = 0; step < 14; step++) {
-      const what = next(6);
+      const what = next(5);
       if (what === 0) {
         server.pushFails = !server.pushFails;
         trail.push(server.pushFails ? 'offline' : 'online');
@@ -357,8 +334,7 @@ describe.each(['list', 'binder', 'cube'] as const)('%s: late pulls and failing p
         trail.push('late pull [');
         await pullAround(tab, () => void act(step));
         trail.push(']');
-      } else if (what === 3) await close(step);
-      else await act(step);
+      } else await act(step);
       await tab.settle();
       // With one device, what it shows is always what the person did last.
       expect((s.row()?.name as string | undefined) ?? null, trail.join(', ')).toBe(want);

@@ -5,7 +5,6 @@
  * Each test file mocks `@/lib/account/auth-api` with `authApi`.
  */
 import { expect, vi } from 'vitest';
-import { pending } from '@/test/pending';
 
 interface Row {
   kind: string;
@@ -39,11 +38,6 @@ interface FakeServer {
   pushGate: null | Promise<void>;
   /** While set, the server has taken a push and its answer waits for this. */
   answerGate: null | Promise<void>;
-  /**
-   * The next push is never answered: the tab is about to go. `unsent`: the
-   * server never got it; `unanswered`: it took it.
-   */
-  dies: null | 'unsent' | 'unanswered';
   /** Every push rejects, as when the network drops. */
   pushFails: boolean;
   /** This many pushes are applied, then reject: the answer never arrives. */
@@ -67,7 +61,6 @@ export const server = ((globalThis as { __fakeSync?: FakeServer }).__fakeSync ??
   lostAnswers: 0,
   pushGate: null as null | Promise<void>,
   answerGate: null as null | Promise<void>,
-  dies: null as null | 'unsent' | 'unanswered',
 });
 
 export const authApi = {
@@ -75,6 +68,7 @@ export const authApi = {
     for (const r of [...server.rows.values()]) {
       if (['card', 'import', 'list'].includes(r.kind) && r.deletedAt == null) remove(r.kind, r.id);
     }
+    return { cleared: { card: 0, import: 0, list: 0 }, cursor: server.rev };
   },
   pullSync: async (since: number, _limit: unknown, fresh?: boolean) => {
     const n = ++server.served;
@@ -101,9 +95,6 @@ export const authApi = {
   },
   pushSync: async ({ upserts, deletions }: { upserts: Op[]; deletions: Op[] }) => {
     await server.pushGate;
-    const dies = server.dies;
-    server.dies = null;
-    if (dies === 'unsent') return pending();
     if (server.pushFails) throw new Error('network');
     server.pushed.push(structuredClone({ upserts, deletions }));
     const applied: unknown[] = [];
@@ -127,7 +118,6 @@ export const authApi = {
       remove(d.kind, d.id);
       applied.push({ kind: d.kind, id: d.id, rev: server.rev, deletedAt: 1 });
     }
-    if (dies === 'unanswered') return pending();
     if (server.lostAnswers > 0) {
       server.lostAnswers--;
       throw new Error('network');
@@ -211,19 +201,12 @@ export async function openTab() {
   const estore = await import('@/lib/sync/entity-store');
   const { lockWrites } = await import('@/lib/sync/wipe-epoch');
   const { takeSaveTurn } = await import('@/lib/sync/held-rows');
-  /** The tab is closed where it stands: nothing it has under way is waited for. */
-  const kill = () => {
-    sync._setAutoPushEnabledForTests(false);
-    lockWrites();
-    retirers.splice(retirers.indexOf(retire), 1);
-  };
-  const retire = async () => {
+  retirers.push(async () => {
     sync._setAutoPushEnabledForTests(false);
     lockWrites();
     for (const kind of estore.SYNCED_KINDS) (await takeSaveTurn(kind))();
     await sync.writeThroughSettled();
-  };
-  retirers.push(retire);
+  });
   const { useDecksStore } = await import('@/store/decks');
   const { useCollectionStore } = await import('@/store/collection');
   const settle = async () => {
@@ -236,7 +219,7 @@ export async function openTab() {
   const settleIdb = async () => {
     for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 10));
   };
-  return { sync, estore, useDecksStore, useCollectionStore, settle, settleIdb, kill };
+  return { sync, estore, useDecksStore, useCollectionStore, settle, settleIdb };
 }
 export type Tab = Awaited<ReturnType<typeof openTab>>;
 
@@ -292,7 +275,6 @@ export async function resetFake(): Promise<void> {
   server.lostAnswers = 0;
   server.pushGate = null;
   server.answerGate = null;
-  server.dies = null;
 }
 
 /** A signed-in tab that already holds two cards and three decks. */

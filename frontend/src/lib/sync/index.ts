@@ -5,7 +5,6 @@ import {
   clearCollectionSync,
   type SyncRow,
   type SyncPushResult,
-  type SyncUpsert,
 } from '@/lib/account/auth-api';
 import * as queue from './mutation-queue';
 import * as estore from './entity-store';
@@ -53,8 +52,7 @@ import {
   unhydratedIds,
 } from './partial-pull';
 import { changedRow } from './changed-rows';
-import { applyIncoming, stampAcks, type Swapped } from './incoming-rows';
-import * as owed from './owed-rows';
+import * as stalePulls from './stale-pulls';
 import { buildOutbound, upsertMutation } from './outbound';
 import {
   carryDerived,
@@ -67,6 +65,7 @@ import {
   saveFailed,
   removedFromSnapshot,
   replaceHeld,
+  setHeldRev,
 } from './held-rows';
 import { listenToTabs, stopListeningToTabs, tellTabs, type TabMessage } from './tab-messages';
 import { storeRows } from './store-rows';
@@ -134,6 +133,8 @@ const NATIVE_DRAIN_BATCH = 500;
 const FOCUS_PULL_THROTTLE_MS = 3000;
 
 let cursor = 0;
+/** The highest rev a pull has applied, which the saved cursor may stop short of. */
+let pulledTo = 0;
 let currentOwnerId: string | null = null;
 /**
  * The wipe epoch of the pull in flight, or null. By epoch, not a boolean: a
@@ -148,8 +149,6 @@ let rereadOwed = false;
 let rereading = false;
 let isPushing = false;
 let pushPending = false;
-/** Server-side collection clears, so a pull in flight across one stops. */
-let clearCount = 0;
 let pushTimer: ReturnType<typeof setTimeout> | null = null;
 let lastFocusPullAt = 0;
 let listenersAttached = false;
@@ -357,7 +356,7 @@ function saveCursor(v: number): void {
   }
 }
 function clearCursor(): void {
-  cursor = 0;
+  cursor = pulledTo = 0;
   clearPullPartial();
   try {
     localStorage.removeItem(CURSOR_KEY);
@@ -689,7 +688,7 @@ function resetDriverState(): void {
   noteStoresRead(false);
   takeBinderRemapOwed();
   webUnsyncedIds.clear();
-  owed.clearOrphanedDeletes();
+  stalePulls.forgetWrites();
   hydratedUnsyncedIds = new Set();
   pushProgress = null;
 }
@@ -710,8 +709,9 @@ function resetDriverState(): void {
  */
 export async function clearCollectionRemote(): Promise<boolean> {
   if (!currentOwnerId || !(await estore.confirmDeviceSession())) return false;
-  await clearCollectionSync();
-  clearCount++;
+  const { cursor: clearedTo } = await clearCollectionSync();
+  // A page read before the clear must not put its rows back.
+  stalePulls.noteCleared(['card', 'import', 'list'], clearedTo);
   // Nothing of these is held any more: an Undo's rows are new ones.
   for (const kind of ['card', 'import', 'list'] as const) replaceHeld(kind, []);
   // Queued card/import/list ops are now obsolete and would resurrect rows on
@@ -724,10 +724,8 @@ export async function clearCollectionRemote(): Promise<boolean> {
   }
   await refreshPending();
   // Pull the tombstones so the cursor advances past them — otherwise the next
-  // pull replays the whole clear as a delta. A pull already under way stops at
-  // the clear, so it is followed by another.
-  if (pullingEpoch === currentWipeEpoch()) pullAgain = true;
-  else await pull();
+  // pull replays the whole clear as a delta.
+  await pull();
   return true;
 }
 
@@ -745,8 +743,6 @@ export async function flushSync(): Promise<void> {
   // left unsent — logout wipes IDB, so this is the last chance for those rows.
   await webPushChain;
   await pushUnsyncedRows();
-  // A pull is what sends the deletes a closed tab left, if they still should go.
-  if (webUnsyncedIds.size > 0) await pull();
 }
 
 /**
@@ -814,40 +810,7 @@ export async function pushUnsyncedRows(): Promise<void> {
 async function scanUnsyncedRows(): Promise<void> {
   if (shouldQueueLocally()) return;
   for (const key of hydratedUnsyncedIds) webUnsyncedIds.add(key);
-  // Counted as unsent like the rows; `pull()` sends them.
-  for (const key of await owed.findOrphanedDeletes()) webUnsyncedIds.add(key);
   await refreshPending();
-}
-
-/**
- * After a pull has had its say: what a closed tab still owes (owed-rows.ts).
- * Resolves once the rows that give way are back in place; `sent` once the rest
- * has been answered, which a pull must not wait on before it counts.
- */
-async function sendOwedRows(epoch: number): Promise<{ sent: Promise<void> }> {
-  const none = { sent: Promise.resolve() };
-  // Something is on the wire: what looks owed may be it.
-  if (webPushActive > 0 || shouldQueueLocally()) return none;
-  const muts = await settleOwedRows(epoch);
-  if (muts.length === 0) return none;
-  // No priors: an unsent delete stays a tombstone, and the next pull retries.
-  return {
-    sent: webPush(muts, new Map(), epoch).then(async () => void (await settleOwedRows(epoch))),
-  };
-}
-
-/** Put back the rows that give way to a held one. Returns what is still to send. */
-async function settleOwedRows(epoch: number): Promise<queue.Mutation[]> {
-  if (isStale(epoch)) return [];
-  const { muts, restored, settled, swapped } = await owed.owedRows((key) =>
-    webUnsyncedIds.has(key)
-  );
-  if (isStale(epoch)) return [];
-  for (const key of settled) webUnsyncedIds.delete(key);
-  await heldArrived(swapped);
-  if (restored) await rehydrateStoresFromIdb(epoch);
-  await refreshPending();
-  return muts;
 }
 
 // ── Mutation entry points (called from stores) ──────────────────────────────
@@ -870,7 +833,8 @@ export async function recordUpsert(
   unhydratedIds.delete(`${kind}:${id}`);
   const prior = await estore.getById(kind, id);
   if (isStale(epoch)) return;
-  const syncedRev = baseRevFor(prior?.deletedAt == null ? prior : undefined);
+  const syncedRev = baseRevFor(prior);
+  stalePulls.noteWrite(kind, id, syncData, syncedRev);
   await estore.putMany(kind, [
     {
       id,
@@ -911,7 +875,8 @@ export async function recordDelete(kind: EntityKind, id: string): Promise<void> 
   const epoch = currentWipeEpoch();
   const prior = await estore.getById(kind, id);
   if (isStale(epoch)) return;
-  await estore.markDeleted(kind, [id]);
+  stalePulls.noteWrite(kind, id, null, baseRevFor(prior));
+  await estore.deleteMany(kind, [id]);
   forgetHeld(kind, [id]);
   const mut: queue.Mutation = { op: 'delete', kind, id };
   if (isStale(epoch)) return;
@@ -998,7 +963,10 @@ async function writeChanges<T>(
   await estore.rewriteMany(kind, [...byId.keys()], (id, existing) => {
     const rowOpts = { toRow, getImportId, groupCounts: groupConfirmedCounts };
     const change = changedRow(kind, byId.get(id)!, existing, rowOpts);
-    if (change) muts.push(change.mut);
+    if (change) {
+      muts.push(change.mut);
+      stalePulls.noteWrite(kind, id, change.row.data, baseRevFor(existing));
+    }
     return change?.row;
   });
   if (isStale(epoch)) return;
@@ -1009,12 +977,14 @@ async function writeChanges<T>(
   // Only rows this tab held and the snapshot dropped (E1185). IndexedDB also
   // has rows the stores never saw: another tab's, or a pull's still landing.
   const toDelete = [...localById.keys()].filter((id) => removed.has(id));
-  if (toDelete.length > 0) await estore.markDeleted(kind, toDelete);
+  for (const id of toDelete) stalePulls.noteWrite(kind, id, null, baseRevFor(localById.get(id)));
+  if (toDelete.length > 0) await estore.deleteMany(kind, toDelete);
   if (isStale(epoch)) return;
   dropHeld(kind, toDelete);
   for (const id of toDelete) {
     // Removing a copy is always a cardinality change; read its group from the
-    // pre-delete local row (the tombstone carries no data — E129).
+    // pre-delete local row (estore.deleteMany hard-deletes, so this is our
+    // last chance to know which printing it belonged to — E129).
     const prior = localById.get(id);
     const cardGroup = kind === 'card' ? cardGroupIdentity(prior?.data) : undefined;
     const syncedRev = baseRevFor(prior);
@@ -1116,21 +1086,23 @@ async function pullPages(
   const fresh = cursor === 0;
   let appliedAny = false;
   let counts: Partial<Record<EntityKind, number>> | undefined;
-  const clears = clearCount;
+  // Where the next page starts. The saved cursor stops short of it from the
+  // first page holding a row left out for now (stale-pulls.ts).
+  let from = cursor;
+  let echoed = false;
   await withSuspendedHydration(async () => {
     while (true) {
-      const page = await pullPage(cursor, fresh);
-      // A collection clear since: these rows are ones the server has dropped.
-      if (isStale(epoch) || clears !== clearCount) break;
+      const page = await pullPage(from, fresh);
+      if (isStale(epoch)) break;
       if (page.rows.length > 0) {
         // Before the first row lands: a tab closed mid-write leaves a part too.
         markPullPartial();
         for (const r of page.rows) seen?.add(`${r.kind}:${r.id}`);
-        await applyServerRows(page.rows, true, epoch, false, () => clears !== clearCount);
-        // Never advance a cursor past rows a wipe or a clear kept from being
-        // written: a clear stops the whole page, not just its own kinds.
-        if (isStale(epoch) || clears !== clearCount) break;
-        saveCursor(page.cursor);
+        echoed = (await applyServerRows(page.rows, true, epoch)) || echoed;
+        // Never advance a cursor past rows a wipe just threw away.
+        if (isStale(epoch)) break;
+        from = pulledTo = page.cursor;
+        if (!echoed) saveCursor(from);
         markSynced();
         appliedAny = true;
       }
@@ -1182,8 +1154,6 @@ async function pull(): Promise<void> {
   const epoch = currentWipeEpoch();
   if (pullingEpoch === epoch || !currentOwnerId) return;
   pullingEpoch = epoch;
-  const clears = clearCount;
-  let owedSent = Promise.resolve();
   try {
     const first = await pullPages(epoch);
     if (isStale(epoch)) return;
@@ -1219,25 +1189,18 @@ async function pull(): Promise<void> {
       const before = await confirmedRevs();
       const seen = new Set<string>();
       await pullPages(epoch, seen);
-      // Stopped by a clear: `seen` is part of the account, not a basis to sweep.
-      if (isStale(epoch) || clears !== clearCount) return;
+      if (isStale(epoch)) return;
       await sweepUnseen(before, seen, epoch);
       if (isStale(epoch)) return;
       appliedAny = true;
     }
-
-    // A clear stopped a page before it was applied: what this device holds says
-    // nothing yet about another device's writes, so nothing owed is sent and
-    // the pull does not count. The clear has asked for another (`pullAgain`).
-    if (clears !== clearCount) return;
 
     // Stores read mid-pull are re-read even if this pull brought nothing new:
     // the corrections that waited for the whole account run on that read.
     if (appliedAny || storesReadPartial() || unhydratedIds.size > 0) {
       await rehydrateStoresFromIdb(epoch);
     }
-    owedSent = (await sendOwedRows(epoch)).sent;
-    broadcastCursor();
+    broadcastCursor(Math.max(cursor, pulledTo));
     pullError = false;
     if (!pulledOnce) {
       pulledOnce = true;
@@ -1265,8 +1228,6 @@ async function pull(): Promise<void> {
       if (rereadOwed) void rereadStores();
     }
   }
-  // Waited for outside the pull: a push that hangs blocks no later one.
-  await owedSent;
 }
 
 /**
@@ -1292,11 +1253,7 @@ async function pull(): Promise<void> {
  * which path it takes (conflict-metrics.ts) — evidence for whether the
  * whole-deck LWW model needs revisiting.
  */
-async function applyPushResult(
-  result: SyncPushResult,
-  epoch: number,
-  sent: readonly SyncUpsert[]
-): Promise<number> {
+async function applyPushResult(result: SyncPushResult, epoch: number): Promise<number> {
   let hint = 0;
   if (isStale(epoch)) return hint;
   if (result.conflicts && result.conflicts.length > 0) {
@@ -1341,11 +1298,24 @@ async function applyPushResult(
     }
   }
 
-  const swapped = await stampAcks(result.applied, sent, () => isStale(epoch));
-  if (isStale(epoch)) return hint;
-  await heldArrived(swapped);
-  // A pull that holds rehydration back rebuilds the stores when it ends.
-  if (swapped.length > 0 && hydrationSuspendDepth === 0) await rehydrateStoresFromIdb(epoch);
+  // Stamp the canonical server revs onto local rows. For upserts, the local row
+  // exists in IDB with rev=0 — replace its rev so a subsequent pull doesn't
+  // re-deliver it. For deletions / cascades, the local row is already gone (the
+  // mutator removed it) so there's nothing to update.
+  const byKind: Record<string, estore.StoredRow[]> = {};
+  for (const a of result.applied) {
+    stalePulls.noteAck(a.kind, a.id, a.rev);
+    if (a.deletedAt != null) continue;
+    setHeldRev(a.kind, a.id, a.rev);
+    const existing = await estore.getById(a.kind, a.id);
+    if (existing) {
+      (byKind[a.kind] ??= []).push({ ...existing, rev: a.rev, syncedRev: a.rev });
+    }
+  }
+  for (const [kind, rows] of Object.entries(byKind)) {
+    if (isStale(epoch)) return hint;
+    await estore.putMany(kind as EntityKind, rows);
+  }
 
   if (result.cursor > hint) hint = result.cursor;
   return hint;
@@ -1416,6 +1386,7 @@ async function webPushInner(
       // remainder — not the slice — is the printing-group baseline.
       const { upserts, deletions, cardGroupChecks } = await buildOutbound(slice, muts.slice(start));
       if (isStale(epoch)) return;
+      stalePulls.noteSent(upserts, deletions);
       const result = await pushSync({ upserts, deletions, cardGroupChecks });
       if (isStale(epoch)) return;
       committed = start + slice.length;
@@ -1426,7 +1397,7 @@ async function webPushInner(
           ops: muts.length,
         });
       }
-      const hint = await applyPushResult(result, epoch, upserts);
+      const hint = await applyPushResult(result, epoch);
       if (isStale(epoch)) return;
       broadcastCursor(hint);
     }
@@ -1445,6 +1416,7 @@ async function webPushInner(
     let kept = 0;
     let reverted = 0;
     for (const m of muts.slice(committed)) {
+      stalePulls.noteFailed(m.kind, m.id, m.op);
       if (m.op === 'upsert') {
         webUnsyncedIds.add(`${m.kind}:${m.id}`);
         kept++;
@@ -1459,7 +1431,7 @@ async function webPushInner(
     }
     for (const [kind, rows] of restoreByKind) {
       if (isStale(epoch)) return;
-      await heldArrived(await owed.revertDeletes(kind, rows));
+      await estore.putMany(kind, rows);
     }
     if (reverted > 0) await rehydrateStoresFromIdb(epoch);
     // No pull will deliver these to the other tabs.
@@ -1552,9 +1524,10 @@ async function push(): Promise<void> {
         pendingDeletes
       );
       if (isStale(epoch)) return;
+      stalePulls.noteSent(upserts, deletions);
       const result = await pushSync({ upserts, deletions, cardGroupChecks });
       if (isStale(epoch)) return;
-      const hint = await applyPushResult(result, epoch, upserts);
+      const hint = await applyPushResult(result, epoch);
       if (isStale(epoch)) return;
       if (hint > serverRevHint) serverRevHint = hint;
 
@@ -1651,72 +1624,139 @@ function schedulePush(): void {
 
 // ── Apply server deltas → local IDB + in-memory stores ─────────────────────
 
-/**
- * A deck another device changed or deleted makes this device's undo/redo
- * snapshots of it stale: replaying one would clobber that edit (LWW). Drop
- * them, and say so where there was one to lose (E174). Dynamic import avoids a
- * load-order cycle (deck-history → decks store → sync).
- */
-async function resetDeckHistory(ids: ReadonlySet<string>, notify: boolean): Promise<void> {
-  if (ids.size === 0) return;
-  try {
-    const { deckHistory } = await import('@/store/deck-history');
-    // Read BEFORE invalidate() clears the stacks.
-    const lost = notify ? [...ids].filter((id) => deckHistory.hasHistory(id)) : [];
-    deckHistory.invalidate(ids);
-    if (lost.length > 0) notifyForeignDeckEdit(lost.length);
-  } catch {
-    /* history is a UX nicety; never let it break sync */
-  }
-}
-
-/**
- * Held rows have taken local rows' places (an answered push, a restored or
- * reverted delete): another device's changes arriving, as much as a pulled page
- * is. The one path for all of them; the caller rebuilds the stores.
- */
-async function heldArrived(rows: readonly Swapped[]): Promise<void> {
-  if (rows.length === 0) return;
-  // What the stores still hold, so a derived save can't put it back first.
-  const before = await storeRows([...new Set(rows.map((r) => r.kind))]);
-  for (const { kind, id } of rows) {
-    const key = `${kind}:${id}`;
-    if (!unhydratedIds.has(key)) unhydratedIds.set(key, before.get(key));
-  }
-  await resetDeckHistory(new Set(rows.filter((r) => r.kind === 'deck').map((r) => r.id)), true);
-}
-
 async function applyServerRows(
   rows: SyncRow[],
   notifyForeignDeckEdits: boolean,
   epoch: number,
   /** The server refused this device's write: its rows replace what is here. */
-  force = false,
-  /** The collection was cleared since these rows were asked for. */
-  cleared: () => boolean = () => false
-): Promise<void> {
-  if (isStale(epoch)) return;
+  force = false
+): Promise<boolean> {
+  let echoed = false;
+  if (isStale(epoch)) return echoed;
   // What the stores hold for these rows, before any of them is overwritten.
   const heldNow = await storeRows([...new Set(rows.map((r) => r.kind))]);
-  if (isStale(epoch)) return;
+  if (isStale(epoch)) return echoed;
   const hold = (key: string) => {
     if (!unhydratedIds.has(key)) unhydratedIds.set(key, heldNow.get(key));
   };
-  // Recorded before anything is written: a derived save must not get in first.
-  for (const r of rows) hold(`${r.kind}:${r.id}`);
-  const { changedDecks: changedDeckIds } = await applyIncoming(rows, {
-    force,
-    stale: () => isStale(epoch) || cleared(),
-  });
-  if (isStale(epoch)) return;
+  // Batch by kind so we can write all upserts / all deletes in one IDB tx per kind.
+  const upsertsByKind = new Map<EntityKind, estore.StoredRow[]>();
+  const deletionsByKind = new Map<EntityKind, { id: string; rev: number; deletedAt: number }[]>();
+  for (const r of rows) {
+    if (r.deletedAt != null) {
+      const arr = deletionsByKind.get(r.kind) ?? [];
+      arr.push({ id: r.id, rev: r.rev, deletedAt: r.deletedAt });
+      deletionsByKind.set(r.kind, arr);
+    } else {
+      const arr = upsertsByKind.get(r.kind) ?? [];
+      arr.push({
+        id: r.id,
+        data: r.data,
+        rev: r.rev,
+        syncedRev: r.rev,
+        deletedAt: null,
+        ...(r.kind === 'card' ? { importId: r.importId ?? '' } : {}),
+      });
+      upsertsByKind.set(r.kind, arr);
+    }
+  }
+  // Snapshot the deck revs we already had BEFORE the putMany overwrite below,
+  // so we can tell a genuine foreign edit from our own just-pushed row coming
+  // back on a routine focus/online/visibilitychange pull (our push already
+  // stamps the server rev into IDB, so that re-delivery is an idempotent
+  // no-op — see applyPushResult).
+  const deckUpserts = upsertsByKind.get('deck');
+  const priorDeckRevs = new Map<string, number>();
+  if (deckUpserts) {
+    const localDecks = new Map<string, estore.StoredRow | undefined>();
+    for (const u of deckUpserts) {
+      const local = await estore.getById('deck', u.id);
+      localDecks.set(u.id, local);
+      priorDeckRevs.set(u.id, baseRevFor(local));
+    }
+    // A pull that was already in flight when our own push committed delivers
+    // the row at the OLDER rev. Writing it would roll IDB's rev and data back
+    // under the stamp the push just wrote, so the next edit goes out with a
+    // stale clientRev and the server rejects it as another device's change:
+    // the "changed on another device" panel, opened by this device alone.
+    // Only a strictly older row is dropped. At the SAME rev the server row is
+    // applied when the data differs (an edit made after the push was sent
+    // carries the acked rev, and the server copy is what converges), and
+    // skipped when it is identical or when the local row is an unpushed edit.
+    const keep = deckUpserts.filter((u) => {
+      const prior = priorDeckRevs.get(u.id) ?? 0;
+      if (u.rev !== prior) return u.rev > prior;
+      const local = localDecks.get(u.id);
+      if (!local || local.deletedAt != null) return true;
+      if (local.rev === 0) return false;
+      return JSON.stringify(local.data) !== JSON.stringify(u.data);
+    });
+    if (keep.length === 0) upsertsByKind.delete('deck');
+    else upsertsByKind.set('deck', keep);
+  }
 
-  // notifyForeignDeckEdits is false for applyPushResult's own re-apply of OUR
-  // rejected push's conflicts: that path already surfaces its own panel/toast.
-  await resetDeckHistory(changedDeckIds, notifyForeignDeckEdits);
+  // A pull can bring rows older than what was written here (stale-pulls.ts).
+  const dropped = new Set<string>();
+  const keep = (kind: EntityKind, id: string, rev: number, data: unknown) => {
+    const verdict = force ? null : stalePulls.stalePull(kind, id, rev, data);
+    if (!verdict) return true;
+    echoed ||= verdict === 'echo';
+    dropped.add(`${kind}:${id}`);
+    return false;
+  };
+  for (const [kind, rows] of upsertsByKind) {
+    if (isStale(epoch)) return echoed;
+    for (const r of rows) hold(`${kind}:${r.id}`);
+    await estore.putMany(kind, rows, (r) => keep(kind, r.id, r.rev, r.data));
+  }
+  // Write a tombstone row (data: null, deletedAt set) rather than hard-removing
+  // the key, so a re-delivered tombstone on a lagging cursor stays deleted
+  // instead of resurrecting as a live row. getAllLive filters these out.
+  // Batched (one tx per kind) — a delta carrying thousands of tombstones must
+  // not open thousands of IDB transactions.
+  for (const [kind, dels] of deletionsByKind) {
+    if (isStale(epoch)) return echoed;
+    for (const d of dels) hold(`${kind}:${d.id}`);
+    await estore.putTombstones(kind, dels, (d) => keep(kind, d.id, d.rev, null));
+  }
+  if (isStale(epoch)) return echoed;
+
+  // A deck row genuinely changed on the server (another device edited it —
+  // incoming rev strictly higher than what we already had) → this device's
+  // undo/redo snapshots for that deck are now stale; replaying them would
+  // clobber the remote edit (LWW). Drop those stacks. Deletions always
+  // invalidate. A same-rev upsert (our own just-pushed row re-delivered) must
+  // NOT invalidate — that was dropping a mid-edit undo stack on every idle
+  // focus/online pull. Dynamic import avoids a load-order cycle (deck-history
+  // → decks store → sync). Only runs when a delta actually delivered deck
+  // rows, so idle focus-pulls with nothing new don't touch history at all.
+  const changedDeckIds = new Set<string>([
+    ...(deckUpserts?.filter((r) => r.rev > (priorDeckRevs.get(r.id) ?? 0)).map((r) => r.id) ?? []),
+    ...(deletionsByKind.get('deck')?.map((d) => d.id) ?? []),
+  ]);
+  for (const id of changedDeckIds) if (dropped.has(`deck:${id}`)) changedDeckIds.delete(id);
+  if (changedDeckIds.size > 0) {
+    try {
+      const { deckHistory } = await import('@/store/deck-history');
+      // Read BEFORE invalidate() clears the stacks: only decks that actually
+      // had an undo/redo entry lost something the user could feel (E174) —
+      // notifyForeignDeckEdits is false for applyPushResult's own re-apply of
+      // OUR rejected push's conflicts, since that path already surfaces its
+      // own panel/toast and would otherwise double-notify for the same deck.
+      const lostHistoryIds = notifyForeignDeckEdits
+        ? [...changedDeckIds].filter((id) => deckHistory.hasHistory(id))
+        : [];
+      deckHistory.invalidate(changedDeckIds);
+      if (lostHistoryIds.length > 0) notifyForeignDeckEdit(lostHistoryIds.length);
+    } catch {
+      /* history is a UX nicety; never let it break sync */
+    }
+  }
 
   if (hydrationSuspendDepth === 0) {
     await rehydrateStoresFromIdb(epoch);
   }
+  return echoed;
 }
 
 /**

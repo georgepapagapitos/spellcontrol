@@ -63,16 +63,6 @@ export interface StoredRow {
    * separate base rev that survives the local edit.
    */
   syncedRev?: number;
-  /**
-   * With rev 0: the app's own rewrite (allocation re-matching, say), not the
-   * person's edit, so a newer server row still replaces it (E1205).
-   */
-  derived?: boolean;
-  /**
-   * With rev 0: the newest row the pull delivered while this write was
-   * unacknowledged. Applied or dropped once the server answers (E1205).
-   */
-  held?: StoredRow;
   /** ms epoch; null on live rows. */
   deletedAt: number | null;
   /** Only set on card rows. */
@@ -305,55 +295,6 @@ export function isLocalOnly(row: StoredRow): boolean {
   return row.deletedAt == null && row.rev <= 0;
 }
 
-/** Writes and tombstones of the person's own the server has not acknowledged. */
-export async function unackedRows(kind: EntityKind): Promise<StoredRow[]> {
-  const db = await getDB();
-  const rows = (await db.getAllFromIndex(
-    storeName(kind),
-    'rev',
-    IDBKeyRange.upperBound(0)
-  )) as StoredRow[];
-  // The device-session stamp kept in every store is a rev 0 row too.
-  return rows.filter((r) => r.id !== STAMP_ID);
-}
-
-/**
- * `rewriteMany` for a pulled page whose revs run from `lowest` to `highest`.
- * `build` is given the stored row only where the answer can depend on it: one
- * unacknowledged, or at a rev inside that span. A row newer than the whole page
- * is left alone and only its key is read, so a page costs about a page of rows
- * however many newer ones the device holds (its own pushed rows, in a catch-up).
- */
-export async function rewritePulled(
-  kind: EntityKind,
-  ids: string[],
-  lowest: number,
-  highest: number,
-  build: (id: string, stored: StoredRow | undefined) => StoredRow | undefined
-): Promise<void> {
-  if (ids.length === 0) return;
-  const gated = await gatedTx([storeName(kind)]);
-  if (!gated) return;
-  const { tx } = gated;
-  const store = tx.objectStore(storeName(kind));
-  const byRev = store.index('rev');
-  const [unacked, within, newer] = await Promise.all([
-    byRev.getAll(IDBKeyRange.upperBound(0)) as Promise<StoredRow[]>,
-    byRev.getAll(IDBKeyRange.bound(lowest, highest)) as Promise<StoredRow[]>,
-    byRev.getAllKeys(IDBKeyRange.lowerBound(highest, true)),
-  ]);
-  const known = new Map([...unacked, ...within].map((r) => [r.id, r]));
-  const past = new Set(newer);
-  await Promise.all(
-    ids.map(async (id) => {
-      if (past.has(id)) return;
-      const row = build(id, known.get(id));
-      if (row) await store.put(row);
-    })
-  );
-  await tx.done;
-}
-
 /**
  * Local-only rows (`isLocalOnly`) in every synced kind, read through the
  * existing `rev` index so only rev-0 rows are touched, never the whole store.
@@ -379,14 +320,21 @@ export async function getById(kind: EntityKind, id: string): Promise<StoredRow |
   return (await db.get(storeName(kind), id)) as StoredRow | undefined;
 }
 
-/** Bulk upsert. Each row replaces any prior row with the same id. */
-export async function putMany(kind: EntityKind, rows: StoredRow[]): Promise<void> {
+/**
+ * Bulk upsert. Each row replaces any prior row with the same id. `keep` is asked
+ * inside the transaction, so it sees every write that will not land after it.
+ */
+export async function putMany(
+  kind: EntityKind,
+  rows: StoredRow[],
+  keep: (row: StoredRow) => boolean = () => true
+): Promise<void> {
   if (rows.length === 0) return;
   const gated = await gatedTx([storeName(kind)]);
   if (!gated) return;
   const { tx } = gated;
   const store = tx.objectStore(storeName(kind));
-  await Promise.all(rows.map((r) => store.put(r)));
+  await Promise.all(rows.filter(keep).map((r) => store.put(r)));
   await tx.done;
 }
 
@@ -397,7 +345,8 @@ export async function putMany(kind: EntityKind, rows: StoredRow[]): Promise<void
  */
 export async function putTombstones(
   kind: EntityKind,
-  rows: Array<{ id: string; rev: number; deletedAt: number }>
+  rows: Array<{ id: string; rev: number; deletedAt: number }>,
+  keep: (row: { id: string; rev: number }) => boolean = () => true
 ): Promise<void> {
   if (rows.length === 0) return;
   const gated = await gatedTx([storeName(kind)]);
@@ -405,7 +354,9 @@ export async function putTombstones(
   const { tx } = gated;
   const store = tx.objectStore(storeName(kind));
   await Promise.all(
-    rows.map((r) => store.put({ id: r.id, data: null, rev: r.rev, deletedAt: r.deletedAt }))
+    rows
+      .filter(keep)
+      .map((r) => store.put({ id: r.id, data: null, rev: r.rev, deletedAt: r.deletedAt }))
   );
   await tx.done;
 }
@@ -425,46 +376,18 @@ export async function rewriteMany(
   if (!gated) return;
   const { tx } = gated;
   const store = tx.objectStore(storeName(kind));
-  // A bulk write asks once which rows exist, so a page of new ones costs no
-  // reads, and reads the store in one go when it is rewriting much of it: a get
-  // per row is what a 10,000 card edit paid for.
-  const there = ids.length > 200 ? new Set(await store.getAllKeys()) : undefined;
+  // One read for a bulk save: a get per row is what a 10,000 card edit paid for.
   const all =
-    there && ids.filter((id) => there.has(id)).length * 4 > there.size
+    ids.length > 200
       ? new Map(((await store.getAll()) as StoredRow[]).map((r) => [r.id, r]))
       : undefined;
-  const read = async (id: string): Promise<StoredRow | undefined> => {
-    if (all) return all.get(id);
-    if (there && !there.has(id)) return undefined;
-    return (await store.get(id)) as StoredRow | undefined;
-  };
   await Promise.all(
     ids.map(async (id) => {
-      const row = build(id, await read(id));
+      const row = build(id, all ? all.get(id) : ((await store.get(id)) as StoredRow | undefined));
       if (row) await store.put(row);
     })
   );
   await tx.done;
-}
-
-/**
- * The person's delete: a tombstone the server has not acknowledged (rev 0), so
- * a row already on its way here can't bring it back (E1205).
- */
-export async function markDeleted(kind: EntityKind, ids: string[]): Promise<void> {
-  const deletedAt = Date.now();
-  await rewriteMany(kind, ids, (id, row) =>
-    row
-      ? {
-          id,
-          data: null,
-          rev: 0,
-          syncedRev: row.syncedRev ?? Math.max(row.rev, 0),
-          deletedAt,
-          held: row.held,
-        }
-      : undefined
-  );
 }
 
 export async function deleteMany(kind: EntityKind, ids: string[]): Promise<void> {

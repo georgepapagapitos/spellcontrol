@@ -90,15 +90,14 @@ export function changedRow<T>(
   // was made on, so the server reports a conflict instead of taking it.
   const clash =
     kind === 'deck' && candidate.rev !== undefined && moved && baseRevFor(live) > candidate.rev;
-  // A deleted row put back builds on nothing: the server takes it as it comes.
-  const syncedRev = clash ? candidate.rev! : baseRevFor(live);
+  const syncedRev = clash ? candidate.rev! : baseRevFor(existing);
   const importId = kind === 'card' && opts.getImportId ? opts.getImportId(r) : undefined;
   const mut = upsertMutation(
     kind,
     id,
     r,
     importId,
-    live === undefined ? opts.groupCounts : undefined
+    existing == null ? opts.groupCounts : undefined
   );
   if (mut.op === 'upsert' && kind === 'deck' && syncedRev > 0) mut.clientRev = syncedRev;
   return {
@@ -109,9 +108,6 @@ export function changedRow<T>(
       ...(syncedRev > 0 ? { syncedRev } : {}),
       deletedAt: null,
       ...(importId !== undefined ? { importId } : {}),
-      ...(existing?.held ? { held: existing.held } : {}),
-      // Unless it sits on an edit still waiting to be sent.
-      ...(derivedFrom && live && (live.rev > 0 || live.derived) ? { derived: true } : {}),
     },
     mut,
   };
