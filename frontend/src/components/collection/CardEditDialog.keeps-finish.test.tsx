@@ -249,3 +249,24 @@ describe('the pre-filled quantity is the stack being resized', () => {
     expect(offenders).toEqual([]);
   });
 });
+
+describe('the "Not printed in" line under "Owned only"', () => {
+  it('stays away from a printing made in that finish but owned in another', async () => {
+    const other = printing(['nonfoil', 'foil'], { id: 'sf-b', set: 'sld', collector_number: '9' });
+    fetchPrintingsMock.mockResolvedValue([printing(['nonfoil', 'foil']), other]);
+    render(
+      <CardEditDialog
+        cardName="Swords to Plowshares"
+        currentScryfallId="sf-a"
+        currentFinish="foil"
+        resolveAvailability={(p) => (p.id === 'sf-b' ? 'owned' : 'unowned')}
+        resolveOwnedFinishes={(p) => (p.id === 'sf-b' ? ['nonfoil'] : [])}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Owned only' }));
+    fireEvent.click((await screen.findByText('#9')).closest('button')!);
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+});

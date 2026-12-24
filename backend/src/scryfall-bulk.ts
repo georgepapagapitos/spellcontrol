@@ -424,6 +424,7 @@ export function projectBulkCard(card: BulkCard): ScryfallCard | null {
     legalities: card.legalities,
     oracle_text: card.oracle_text,
     finishes: card.finishes,
+    oversized: card.oversized,
     edhrec_rank: card.edhrec_rank,
     frame_effects: card.frame_effects,
     promo_types: card.promo_types,
