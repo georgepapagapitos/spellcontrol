@@ -755,6 +755,7 @@ export function CardListTable({
             priceOverride: editingCard.priceOverride,
           }}
           mixedDetails={editingMixedDetails}
+          removalLines={actions.editRemovalLines}
           onConfirm={handleEditConfirm}
           onCancel={actions.closeEdit}
         />
@@ -764,6 +765,7 @@ export function CardListTable({
         <RemoveCopiesDialog
           cardName={deletingRow.card.name}
           total={deletingRow.total}
+          removalLines={actions.deleteRemovalLines}
           onConfirm={confirmDeleteCount}
           onCancel={actions.closeDeleting}
         />
