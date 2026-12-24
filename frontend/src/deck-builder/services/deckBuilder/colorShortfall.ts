@@ -95,13 +95,13 @@ const BASIC_COLOR: Record<string, string> = {
  * every spell had its colors on curve. `missesOnCurve` is asked only when
  * there is such a swap, since it runs a simulation.
  */
-export function dropUnbackedColorSwaps<
+export async function dropUnbackedColorSwaps<
   T extends { name: string; reasonCategory?: string },
   S extends { removals: T[]; additions: T[] },
->(swaps: S, missesOnCurve: (color: string) => boolean): S {
+>(swaps: S, missesOnCurve: (color: string) => Promise<boolean>): Promise<S> {
   const isSwap = (c: T) => c.reasonCategory === 'color-rebalance';
   const added = swaps.additions.find(isSwap);
-  if (!added || missesOnCurve(BASIC_COLOR[added.name])) return swaps;
+  if (!added || (await missesOnCurve(BASIC_COLOR[added.name]))) return swaps;
   return {
     ...swaps,
     removals: swaps.removals.filter((c) => !isSwap(c)),

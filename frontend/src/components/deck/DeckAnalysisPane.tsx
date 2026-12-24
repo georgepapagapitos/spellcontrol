@@ -92,6 +92,7 @@ export function DeckAnalysisPane({
       onNavigateToTune={host.onNavigateToTune}
       onRetryAnalysis={host.onRetryAnalysis}
       edhrecMissing={host.edhrecMissing}
+      analysisUnfinished={host.analysisUnfinished}
       commander={host.commander}
       partnerCommander={host.partnerCommander}
       format={format}

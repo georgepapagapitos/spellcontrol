@@ -69,6 +69,7 @@ export interface DeckIdentityCardProps {
    * again, instead of silently showing nothing.
    */
   edhrecMissing?: EdhrecGap | null;
+  analysisUnfinished?: boolean;
   validation: ValidationResult;
   planScore: PlanScore | null;
   /**
@@ -155,8 +156,9 @@ export function DeckIdentityCard({
   analysisState,
   onRetryAnalysis,
   edhrecMissing = null,
+  analysisUnfinished = false,
   validation,
-  planScore,
+  planScore: storedPlanScore,
   edhrecNumDecks: edhrecNumDecksProp,
   identity,
   archetypeOverride,
@@ -217,11 +219,14 @@ export function DeckIdentityCard({
       .map(([value, label]) => ({ value, label, triggerLabel })),
   ];
 
+  // A score worked out without all its card lookups is not the deck's score.
+  const planScore = analysisUnfinished ? null : storedPlanScore;
   const spot = planScore ? softSpot(planScore) : null;
   // Build health has something to say only while it loads, when it failed,
   // or once there is a score. A deck that never gets one (any non-Commander
   // format) shows no block at all rather than a heading over nothing.
-  const showHealth = analysisState !== 'ready' || edhrecMissing || planScore !== null;
+  const showHealth =
+    analysisState !== 'ready' || edhrecMissing || analysisUnfinished || planScore !== null;
 
   return (
     <Surface
@@ -353,6 +358,12 @@ export function DeckIdentityCard({
                       ? "You're offline. Build health loads once you're back online."
                       : "Couldn't reach EDHREC for build health."
                   }
+                  onRetry={onRetryAnalysis}
+                />
+              ) : analysisUnfinished ? (
+                <LoadError
+                  tone="partial"
+                  message="Some card lookups didn't finish, so build health isn't scored."
                   onRetry={onRetryAnalysis}
                 />
               ) : planScore ? (

@@ -30,6 +30,7 @@ import {
   getCardByName,
   getCardsByNames,
   getCardsByIds,
+  getBanList,
   getOwnedPrinting,
   getCardByNameResilient,
   getPrintingResilient,
@@ -1937,5 +1938,69 @@ describe('Pauper Commander commander search', () => {
     const urls = fetchMock.mock.calls.map((c) => decodeURIComponent(String(c[0])));
     expect(urls).toHaveLength(3);
     for (const url of urls) expect(url).toContain('r:uncommon (game:paper or game:mtgo)');
+  });
+});
+
+describe('getCardsByNames asked in another casing', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  // The lift pools hand over lowercase names. Scryfall answers in its own
+  // casing, so each one read as not found and was searched for on its own.
+  it('resolves them from the batch, with no search per name', async () => {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        urls.push(url);
+        if (url.endsWith('/api/cards/lookup')) return new Response('{"byName":{},"byId":{}}');
+        return new Response(
+          JSON.stringify({
+            data: [makeCard({ id: 'bs', name: 'Barbed Servitor', prices: { usd: '1' } })],
+            not_found: [],
+          })
+        );
+      })
+    );
+    const found = await getCardsByNames(['barbed servitor'], undefined, undefined, {
+      priceTail: false,
+    });
+    expect(found.get('barbed servitor')?.name).toBe('Barbed Servitor');
+    expect(urls.filter((u) => u.includes('/cards/search'))).toEqual([]);
+  });
+});
+
+describe('getBanList asked by several hooks at once', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  // A deck page asked five times before the first answer: five searches, each
+  // holding a 500 ms slot ahead of the deck analysis.
+  it('sends one search', async () => {
+    const fetchMock = vi.fn(
+      async () => new Response(JSON.stringify({ data: [{ name: 'Channel' }], has_more: false }))
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const lists = await Promise.all([1, 2, 3, 4, 5].map(() => getBanList('standard')));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(lists[4]).toEqual(['Channel']);
+  });
+});
+
+describe('getBanList when the search fails', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  // The empty list was kept for an hour, so every caller saw no bans.
+  it('does not keep the failure as the answer', async () => {
+    let down = true;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        down
+          ? new Response('{}', { status: 500 })
+          : new Response(JSON.stringify({ data: [{ name: 'Channel' }], has_more: false }))
+      )
+    );
+    expect(await getBanList('legacy')).toEqual([]);
+    down = false;
+    expect(await getBanList('legacy')).toEqual(['Channel']);
   });
 });

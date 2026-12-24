@@ -19,6 +19,7 @@ export function useDeckCombosView({
   mainboardOracleIds,
   ownedOracleIdSet,
   combosRef,
+  wanted,
 }: {
   deckOracleIds: string[];
   ownedOracleIds: string[];
@@ -27,6 +28,8 @@ export function useDeckCombosView({
   mainboardOracleIds: Set<string>;
   ownedOracleIdSet: Set<string>;
   combosRef: RefObject<DeckCombosPanelHandle | null>;
+  /** A surface that states which combos the deck can run is on screen. */
+  wanted: boolean;
 }) {
   const comboData = useDeckCombos({
     deckOracleIds,
@@ -58,7 +61,8 @@ export function useDeckCombosView({
   );
   // A combo short a named card AND a card it doesn't name is two cards away,
   // so it is in no "one card away" count, badge or Coach move.
-  const oneCardShort = useCompleteCombos(zoneComboData?.oneAway, deckCards).complete;
+  const oneAwaySplit = useCompleteCombos(zoneComboData?.oneAway, deckCards, wanted);
+  const oneCardShort = oneAwaySplit.complete;
   const mainboardComboData = useMemo(
     () => zoneComboData && { ...zoneComboData, oneAway: oneCardShort },
     [zoneComboData, oneCardShort]
@@ -66,17 +70,18 @@ export function useDeckCombosView({
 
   // Complete means every card is in: a combo still waiting for a card it
   // doesn't name counts with the one-card-away ones, as in the Combos panel.
-  const { complete, needsCard } = useCompleteCombos(mainboardComboData?.inDeck, deckCards);
-  const comboInDeckCount = complete.length;
-  const comboOneAwayCount = (mainboardComboData?.oneAway.length ?? 0) + needsCard.length;
+  const inDeckSplit = useCompleteCombos(zoneComboData?.inDeck, deckCards, wanted);
+  const comboInDeckCount = inDeckSplit.complete.length;
+  const comboOneAwayCount = oneCardShort.length + inDeckSplit.needsCard.length;
+  const combosPending = inDeckSplit.pending.length + oneAwaySplit.pending.length > 0;
 
   // Mainboard-scoped combo data already buckets combos into in-deck / one-away
   // — reused here rather than a second match, keyed by oracle id so each deck
-  // row's inline "CB"/"CB2" badge can look itself up in O(1) and never
-  // disagree with the panel's mainboard-complete list.
+  // row's inline "CB"/"CB2" badge can look itself up in O(1). The badge names a
+  // combo's pieces and claims nothing about unnamed ones, so it asks nothing.
   const combosByOracle = useMemo(() => {
     const map = new Map<string, ComboMatch[]>();
-    const all = [...(mainboardComboData?.inDeck ?? []), ...(mainboardComboData?.oneAway ?? [])];
+    const all = [...(zoneComboData?.inDeck ?? []), ...(zoneComboData?.oneAway ?? [])];
     for (const match of all) {
       for (const c of match.combo.cards) {
         const list = map.get(c.oracleId);
@@ -85,7 +90,7 @@ export function useDeckCombosView({
       }
     }
     return map;
-  }, [mainboardComboData]);
+  }, [zoneComboData]);
 
   // Count one-away combos whose missing piece the user already owns.
   // Uses the `oneAway` bucket (not `almostInCollection`, which is empty for
@@ -126,7 +131,9 @@ export function useDeckCombosView({
   }, [combosRef, comboOwnedMissingCount, comboInDeckCount]);
 
   return {
+    zoneComboData,
     mainboardComboData,
+    combosPending,
     comboData,
     comboInDeckCount,
     comboOneAwayCount,

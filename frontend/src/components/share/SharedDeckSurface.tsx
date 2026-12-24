@@ -212,13 +212,22 @@ export function SharedDeckSurface({
     () => [deck.commander, deck.partnerCommander, ...deckCards].filter((c) => c != null),
     [deck.commander, deck.partnerCommander, deckCards]
   );
+  // Only the Power view states combo counts, so only it checks the deck.
+  const combosShown = searchParams.get('view') === 'power';
   const completeCombos = useCompleteCombos(
     partitionedCombos.mainboardComplete,
-    commandAndDeckCards
+    commandAndDeckCards,
+    combosShown
   );
 
   // Short a named card and an unnamed one too is two cards away, not one.
-  const oneCardShort = useCompleteCombos(partitionedCombos.oneAway, commandAndDeckCards).complete;
+  const oneAwaySplit = useCompleteCombos(
+    partitionedCombos.oneAway,
+    commandAndDeckCards,
+    combosShown
+  );
+  const oneCardShort = oneAwaySplit.complete;
+  const combosPending = completeCombos.pending.length + oneAwaySplit.pending.length > 0;
 
   // One-away combos whose missing piece the visitor already owns. Same
   // `oneAway`-not-`almostInCollection` reasoning as the deck editor's copy
@@ -556,7 +565,7 @@ export function SharedDeckSurface({
               comboInDeck={completeCombos.complete.length}
               comboOneAway={oneCardShort.length + completeCombos.needsCard.length}
               comboOwnedMissing={comboOwnedMissingCount}
-              combosLoading={combosEnabled && comboData.loading}
+              combosLoading={combosEnabled && (comboData.loading || combosPending)}
               winConditionSummary={buildWinConditionSummary(deck.winConditions)}
               winConditionWarn={deck.winConditions?.noClearWinCondition}
               bracketOverride={statedBracket(deck)}

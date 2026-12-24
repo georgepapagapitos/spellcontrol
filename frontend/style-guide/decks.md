@@ -454,10 +454,11 @@ what it did to the curve meant switching tabs every time.
   the pips ("Mono-white", "White, blue and black"; guild names mean nothing
   to a newer player) with the non-land count, then one hairline row per
   color: its cards against its sources on one shared scale, and each count
-  opening the list it counts. "▾ short" flags only a color that "Castable on
-  curve" below finds spells missing (2026-12-23: a count of cards against
-  sources called mono-blue short above "Every spell has its colors on
-  curve"). The count line is the number of cards, never cards once per color.
+  opening the list it counts. "▾ short" flags only the color behind the misses
+  in "Castable on curve" below, and only when the deck as a whole casts under
+  75% of its spells on curve (2026-12-24: a count of cards against sources
+  called mono-blue short above "Every spell has its colors on curve", and any
+  single miss flagged 16 of 21 ordinary decks). The count line is the number of cards, never cards once per color.
   A fetch land counts as a source of the colors of the lands it can find. The
   share-of-deck donut (an unlabeled 67 in the middle, "57% white" beside it)
   and the boxed Demand/Sources cards inside the panel are gone.

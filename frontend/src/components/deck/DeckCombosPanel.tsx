@@ -171,17 +171,23 @@ export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function
   // complete nothing. Without a deck shape the raw match stands.
   const zoneOneAway = partitioned ? partitioned.oneAway : data?.oneAway;
   // Short a named card and an unnamed one too: two cards away, so not listed.
-  const rawOneAway = useCompleteCombos(zoneOneAway, deckCards).complete;
+  const oneAwaySplit = useCompleteCombos(zoneOneAway, deckCards);
+  const rawOneAway = oneAwaySplit.complete;
   // A combo still waiting for a card it doesn't name isn't in the deck: it
   // lists (and counts) with the one-card-away ones, its row saying what it needs.
-  const { needsCard } = useCompleteCombos(data?.inDeck, deckCards);
+  const { needsCard, pending } = useCompleteCombos(data?.inDeck, deckCards);
   const needsCardIds = useMemo(() => new Set(needsCard.map((m) => m.combo.id)), [needsCard]);
+  // Not yet known either way: listed nowhere until it is.
+  const unknownIds = useMemo(() => new Set(pending.map((m) => m.combo.id)), [pending]);
+  const checking = pending.length + oneAwaySplit.pending.length > 0;
   const inDeckMatches = useMemo(
     () =>
       (data?.inDeck ?? []).filter(
-        (m) => !needsCardIds.has(m.combo.id) || sideboardNamesByComboId.has(m.combo.id)
+        (m) =>
+          (!needsCardIds.has(m.combo.id) && !unknownIds.has(m.combo.id)) ||
+          sideboardNamesByComboId.has(m.combo.id)
       ),
-    [data?.inDeck, needsCardIds, sideboardNamesByComboId]
+    [data?.inDeck, needsCardIds, unknownIds, sideboardNamesByComboId]
   );
   const oneAwayMatches = useMemo(
     () => [
@@ -209,10 +215,12 @@ export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function
   // number the Power hero states; a sideboard-completed combo still lists
   // below, marked "Uses sideboard", but isn't counted as in the deck.
   const inDeckCount = partitioned
-    ? partitioned.mainboardComplete.filter((m) => !needsCardIds.has(m.combo.id)).length
+    ? partitioned.mainboardComplete.filter(
+        (m) => !needsCardIds.has(m.combo.id) && !unknownIds.has(m.combo.id)
+      ).length
     : inDeckMatches.length;
   // No count is shown until the match answers: "0" read as "none".
-  const countsUnknown = !data;
+  const countsUnknown = !data || checking;
   const oneAwayCount = oneAwayMatches.length;
   // Open on the tab that has something in it: a deck with no complete combo
   // but seven one card away used to open on "No complete combos in this deck"
@@ -403,7 +411,7 @@ export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function
 
         {error && <LoadError message={error} onRetry={refetch} retrying={loading} />}
 
-        {!error && matches.length === 0 && !loading && (
+        {!error && matches.length === 0 && !loading && !checking && (
           <div className="deck-combos-empty">
             {tab === 'inDeck' ? (
               !deckHasOracleIds ? (

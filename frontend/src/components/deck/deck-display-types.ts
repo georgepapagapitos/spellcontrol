@@ -335,6 +335,8 @@ export interface DeckDisplayProps {
    * retryable notice where that content would otherwise be.
    */
   edhrecMissing?: EdhrecGap | null;
+  /** Card lookups didn't finish: what the analysis would score is unchecked. */
+  analysisUnfinished?: boolean;
   /**
    * Session-scoped reveal key for score animations. When non-null, plays the
    * 0→target reveal tween on first delivery; null/undefined suppresses the reveal.

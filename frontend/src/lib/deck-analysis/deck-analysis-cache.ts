@@ -1,6 +1,7 @@
 import { clear, createStore, delMany, get, keys, set, type UseStore } from 'idb-keyval';
 import type { Deck } from '@/store/decks';
 import { logger } from '@/lib/util/logger';
+import { prunePartialRuns } from './partial-analysis';
 
 /**
  * Device-local copy of each deck's last commander analysis (bracket, grade,
@@ -57,6 +58,7 @@ export async function pruneAnalysisCache(liveDeckIds: Iterable<string>): Promise
   if (!s) return 0;
   try {
     const live = new Set(liveDeckIds);
+    prunePartialRuns(live);
     const stale = (await keys(s)).filter((k) => typeof k !== 'string' || !live.has(k));
     if (stale.length > 0) await delMany(stale, s);
     return stale.length;

@@ -141,13 +141,18 @@ export function costChangingCommander(commanders: readonly ScryfallCard[]): stri
   return null;
 }
 
+/** Under this share of games with the colors on time, the mana doesn't support the deck. */
+export const CASTABLE_FLOOR = 0.75;
+
 /**
- * The color any screen may call short: the one the verdict below names as
- * tight, and none when every spell has its colors on curve, so a "short" flag
- * can never sit beside "every spell has its colors".
+ * The color any screen may call short: the one behind the misses, and only when
+ * the deck as a whole has a castability problem. A few late spells in a deck
+ * that casts on time are listed under Castable on curve, not flagged: flagging
+ * every such color lit 16 of 21 ordinary decks.
  */
 export function shortColorSymbols(report: CastabilityReport): Set<string> {
-  return new Set(report.tightSymbol ? [report.tightSymbol] : []);
+  const short = report.average !== null && report.average < CASTABLE_FLOOR;
+  return new Set(short && report.tightSymbol ? [report.tightSymbol] : []);
 }
 
 /**
@@ -194,6 +199,21 @@ export async function analyzeCastabilitySliced(
     if (!step.done) await yieldToBrowser();
   } while (!step.done);
   return isCancelled() ? null : castabilityReport(step.value);
+}
+
+/** The Color panel's castability read, simulated once and only if asked, in
+ *  slices: as one task its games block every tap on the deck page. */
+export function colorMissReader(
+  commanders: ScryfallCard[],
+  library: ScryfallCard[]
+): (color: string) => Promise<boolean> {
+  let short: Promise<Set<string>> | null = null;
+  return async (color) => {
+    short ??= analyzeCastabilitySliced(commanders, library, () => false).then((report) =>
+      report ? shortColorSymbols(report) : new Set<string>()
+    );
+    return (await short).has(color);
+  };
 }
 
 function castabilityReport(result: ManaSimResult): CastabilityReport {

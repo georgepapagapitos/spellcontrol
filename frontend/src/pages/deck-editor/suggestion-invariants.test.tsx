@@ -81,6 +81,7 @@ import { useDeckAnalysisData } from './use-deck-analysis-data';
 import { useDeckRefineData } from './use-deck-refine-data';
 import { useDeckAddFlow } from './use-deck-add-flow';
 import { useDeckCoachApply } from './use-deck-coach-apply';
+import { useDeckCardRenderers } from './use-deck-card-renderers';
 
 const card = (name: string, colors = '', over: Partial<ScryfallCard> = {}): ScryfallCard => {
   const c = {
@@ -287,6 +288,7 @@ describe('every suggestion surface keeps the hard rules', () => {
               roleTargets: { ramp: 60 },
               planScore: { subscores: { roles: { value: 10, partial: false, surface: '' } } },
             } as unknown as Deck,
+            zoneComboData: null,
             mainboardComboData: null,
             comboData: { loading: false } as never,
             commanderColorIdentity: identity,
@@ -397,6 +399,7 @@ describe('every suggestion surface keeps the hard rules', () => {
             // A measured low rate: the plan's own list takes no card without one.
             cardInclusionMap: Object.fromEntries(deck.cards.map((s) => [s.card.name, 5])),
           } as unknown as Deck,
+          zoneComboData: null,
           mainboardComboData: null,
           comboData: { loading: false } as never,
           commanderColorIdentity: identity,
@@ -517,6 +520,121 @@ describe('every suggestion surface keeps the hard rules', () => {
     'apply-swap',
   ])('%s', (surface) => {
     const t = tally.get(surface);
+    expect(t?.rows ?? 0).toBeGreaterThan(0);
+    expect(t!.bad).toEqual([]);
+  });
+});
+
+// A cap can be set after the analysis ran, and a candidate can reach a saved
+// analysis unpriced: "Swap this card", the refill after a cut and the AI refine
+// pool offered both, and applied them.
+describe.each([1, 5])('a $%i per-card cap on a saved analysis', (cap) => {
+  const found = new Map<string, { rows: number; bad: string[] }>();
+
+  beforeAll(async () => {
+    card('Mid Rock', '', { prices: { usd: '3.00' } });
+    card('Unpriced Rock', '', { prices: {} });
+    const saved = ['Other Rock', 'Mid Rock', 'Pricey Rock', 'Unpriced Rock'];
+    const settings = coachDeckSettings({
+      generationContext: { customization: { maxCardPrice: cap } },
+    } as never);
+
+    for (const [shape, fill] of PANEL) {
+      const base = makeDeck(shape, fill);
+      const deck = { ...base, gapAnalysis: saved.map(gap) } as Deck;
+      const identity = [...new Set(commandersOf(deck).flatMap((c) => c.color_identity))];
+      const settingsFit = fitsSettings(
+        settingsChecker(settings, {
+          cards: deck.cards.map((c) => c.card),
+          isOwned: (n) => ownedNames.has(n),
+          full: false,
+        })
+      )!;
+      useDecksStore.setState({ decks: [deck], hydrated: true });
+      // Only the saved candidates are judged, by a rule written out here.
+      const offer = (surface: string, names: string[]) => {
+        const t = found.get(surface) ?? { rows: 0, bad: [] };
+        for (const name of names.filter((n) => saved.includes(n))) {
+          const price = (world.cards.get(name) as ScryfallCard).prices?.usd;
+          t.rows++;
+          if (price === undefined || Number(price) > cap) {
+            t.bad.push(`${shape}/${fill}: ${name} at ${price ?? 'no price'}`);
+          }
+        }
+        found.set(surface, t);
+      };
+
+      const renderers = renderHook(() =>
+        useDeckCardRenderers({
+          deck,
+          settingsFit,
+          ownershipFor: () => 'unowned',
+          analysisState: 'ready',
+          bracketAnalysis: { edhrecMissing: null },
+        } as unknown as Parameters<typeof useDeckCardRenderers>[0])
+      );
+      const swap = renderers.result.current.renderSwapSuggestions(
+        world.cards.get('Plain Rock') as ScryfallCard,
+        's-Plain Rock',
+        () => {}
+      );
+      const alternatives = (swap?.props as { alternatives?: Change[] })?.alternatives ?? [];
+      offer(
+        'swap-this-card',
+        alternatives.map((c) => c.name)
+      );
+      renderers.unmount();
+
+      const flow = renderHook(() =>
+        useDeckAddFlow({
+          deck,
+          settingsFit,
+          commanderNames: commandersOf(deck).map((k) => k.name),
+          formatConfig: DECK_FORMAT_CONFIGS.commander,
+          mainboardLimit: 99,
+          commanderColorIdentity: identity,
+          collectionCards: [],
+          replaceCuts: { cutsFor: () => [] } as never,
+          ownershipFor: () => 'unowned',
+          buildTimeNudge: { nudge: null, notifyMainboardAdd: () => {}, dismiss: () => {} },
+        } as unknown as Parameters<typeof useDeckAddFlow>[0])
+      );
+      act(() => flow.result.current.setRefillAfterCut({ name: 'Plain Rock', role: null }));
+      offer(
+        'refill',
+        flow.result.current.refillOptions.map((o) => o.name)
+      );
+      flow.unmount();
+
+      const refine = renderHook(() =>
+        useDeckRefineData({
+          collectionCards: [],
+          view: 'tune',
+          deck,
+          settingsFit,
+          ownedNames: new Set(),
+          liveRoleCounts: {},
+          commanderColorIdentity: identity,
+          deckCards: deck.cards.map((c) => c.card),
+          deckCardNames: new Set(deck.cards.map((c) => c.card.name.toLowerCase())),
+        })
+      );
+      await settle();
+      offer(
+        'refine-pool',
+        refine.result.current.refinePool.map((c) => c.name)
+      );
+      refine.unmount();
+    }
+    process.stdout.write(
+      [...found]
+        .map(([s, t]) => `$${cap} ${s}: ${t.bad.length} of ${t.rows} rows break the cap`)
+        .join('\n') + '\n'
+    );
+  }, 60_000);
+
+  it.each(['swap-this-card', 'refill', 'refine-pool'])('%s', (surface) => {
+    const t = found.get(surface);
     expect(t?.rows ?? 0).toBeGreaterThan(0);
     expect(t!.bad).toEqual([]);
   });

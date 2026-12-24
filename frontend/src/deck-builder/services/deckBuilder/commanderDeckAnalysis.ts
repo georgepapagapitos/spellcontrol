@@ -4,7 +4,7 @@ import { HARDCODED_GAME_CHANGERS } from '@spellcontrol/deck-metrics';
 import { deckComboPayoffs } from '../winConditions/comboPayoffs';
 import { comboStillNeedsCard } from '@/lib/deck-analysis/combo-complete';
 import { dropUnbackedColorSwaps } from './colorShortfall';
-import { analyzeCastability, shortColorSymbols } from '@/lib/deck-analysis/castability';
+import { colorMissReader } from '@/lib/deck-analysis/castability';
 import { ensureCardTags } from '@/lib/cards/card-tags';
 import type {
   ScryfallCard,
@@ -48,7 +48,7 @@ import {
 } from './deckAnalyzer';
 import { deriveAnalysisTargets, type DeckBuild } from './analysisTargets';
 import { buildCommanderProfile } from './commanderProfile';
-import { buildGapAnalysis, countHighValueGaps } from './gapAnalysisBuilder';
+import { buildGapAnalysis, countHighValueGaps, DEFAULT_GAP_LIMIT } from './gapAnalysisBuilder';
 import { computeHiddenGems } from './hiddenGems';
 import { loadCardSimilar, getSimilarRank } from './cardSimilar';
 import { computePlanScore, type PlanScore, type StrategyEngineInput } from './planScore';
@@ -71,6 +71,7 @@ import { edhrecMissingReason, isOfflineEmptyPage, type EdhrecMissing } from '../
 import {
   enrichRecommendationPrices,
   stampCandidateCardData,
+  cutGapsByPrice,
   type SuggestionCardData,
 } from './candidateCardData';
 import { loadCardFacts } from '@/deck-builder/services/cardFacts';
@@ -226,18 +227,6 @@ export function countProtectionPieces(cards: RoleCard[]): number {
 }
 
 export { buildInclusionIndex, lookupInclusion, buildCardInclusionMap, buildCardSynergyMap };
-
-/** The Color panel's castability read, simulated once and only if asked. */
-function colorMissReader(
-  commanders: ScryfallCard[],
-  library: ScryfallCard[]
-): (color: string) => boolean {
-  let short: Set<string> | null = null;
-  return (color) => {
-    short ??= shortColorSymbols(analyzeCastability(commanders, library));
-    return short.has(color);
-  };
-}
 
 /**
  * Distil a DeckSynergy into the PlanScore strategy inputs: the primary engine
@@ -471,6 +460,13 @@ export interface CommanderDeckAnalysisResult extends GradeBracketResult {
    * `cardInclusionMap`) is absent rather than stale. Absent on a full one.
    */
   edhrecMissing?: EdhrecMissing;
+  /**
+   * A card lookup was cut off by the budget or went unanswered, so prices and
+   * suggestions may be short. Never saved as a finished analysis.
+   */
+  partial?: boolean;
+  /** Resolves once the cut-off lookups have ended (a re-run is then cheap). */
+  settled?: Promise<unknown>;
   /** Price and rarity of each one-away combo's missing piece, for Coach's
    *  settings check (the combo rows carry neither). */
   suggestionCards?: Record<string, SuggestionCardData>;
@@ -517,6 +513,8 @@ export interface AnalyzeCommanderDeckParams {
   /** Lowercased names hidden with "Not for this deck" (E580); Coach never suggests them. */
   dismissedNames?: ReadonlySet<string>;
   gapFit?: (gap: GapAnalysisCard) => boolean;
+  /** Set under a price cap or a budget: the fit of a candidate once priced. */
+  pricedGapFit?: (gap: GapAnalysisCard) => boolean;
 }
 
 export { enrichRecommendationPrices } from './candidateCardData';
@@ -546,7 +544,8 @@ async function sourceOracleCandidates(
   deckSynergy: DeckSynergy,
   colorIdentity: string[],
   edhrecInclusion: Map<string, number>,
-  inDeck: Set<string>
+  inDeck: Set<string>,
+  onFailed: () => void
 ): Promise<SynergyCandidate[]> {
   const needs = deriveNeeds(deckSynergy);
   if (needs.length === 0) return [];
@@ -559,6 +558,7 @@ async function sourceOracleCandidates(
       const resp = await searchCards(query, commanderSearchIdentity(colorIdentity));
       results.push({ need, cards: resp.data.slice(0, ORACLE_HITS_PER_NEED) });
     } catch (err) {
+      onFailed();
       logger.warn(`[CommanderDeckAnalysis] Oracle search failed for ${need.axis}:`, err);
     }
   }
@@ -675,6 +675,12 @@ export async function analyzeCommanderDeck(
 ): Promise<CommanderDeckAnalysisResult | null> {
   try {
     const scryfallBudget = bestEffortBudget(SCRYFALL_BEST_EFFORT_BUDGET_MS);
+    // Suggestion pools skip the price tail; a lookup left unanswered is partial.
+    const lookup = (names: string[]) =>
+      getCardsByNames(names, undefined, undefined, {
+        priceTail: false,
+        onUnanswered: scryfallBudget.miss,
+      });
     // Ensure tagger data is loaded before any tagger-backed signal (roles, mass
     // land denial, extra turns, stax, tutors) is read. Without this await, a first
     // analysis racing the boot fetch computes every tagger signal as false and the
@@ -710,12 +716,7 @@ export async function analyzeCommanderDeck(
     // The page as the suggestion surfaces read it: high-lift and battle cards
     // join the pools, typed. Targets and themes still read the page as generation does.
     const typed = (page: EDHRECCommanderData) =>
-      scryfallBudget(
-        withUnpooledCards(page, (names) =>
-          getCardsByNames(names, undefined, undefined, { priceTail: false })
-        ),
-        page
-      );
+      scryfallBudget(withUnpooledCards(page, lookup), page);
     const suggestionPage = await typed(edhrecData);
     let targetPool: EDHRECCommanderData | null = null;
     if (params.targetBracket) {
@@ -869,8 +870,21 @@ export async function analyzeCommanderDeck(
     }
 
     // Dedupes against every card name, commanders included; `gapFit` applies before the cut.
-    const { gapFit: fit } = params;
-    const gapAnalysis = buildGapAnalysis(suggestionPage, allCardNames, { liftIndex, fit });
+    const { gapFit: fit, pricedGapFit } = params;
+    const gapAnalysis = buildGapAnalysis(suggestionPage, allCardNames, {
+      liftIndex,
+      fit,
+      limit: pricedGapFit ? Number.POSITIVE_INFINITY : undefined,
+    });
+    if (pricedGapFit) {
+      const priced = await onCopies(scryfallBudget, [gapAnalysis], ([all]) =>
+        cutGapsByPrice(all!, pricedGapFit, DEFAULT_GAP_LIMIT, params.mtgFormat, lookup).then(
+          () => true
+        )
+      );
+      // Cut off: unpriced rows, which the surfaces don't offer under a cap.
+      if (!priced) gapAnalysis.splice(DEFAULT_GAP_LIMIT);
+    }
 
     // Hidden gems (E146): underrated candidates the ranking above missed, backed
     // by lift / similar / axis evidence. Best-effort: a failure yields an empty
@@ -898,8 +912,7 @@ export async function analyzeCommanderDeck(
           gapNames: gapAnalysis.map((g) => g.name),
           liftIndex,
           similarRankFor: getSimilarRank,
-          resolveCards: (names) =>
-            getCardsByNames(names, undefined, undefined, { priceTail: false }),
+          resolveCards: lookup,
         }),
         []
       );
@@ -957,7 +970,8 @@ export async function analyzeCommanderDeck(
         roleTargets,
         curvePhases: gradeBracket.curvePhases,
         misfitInputs,
-        gapCount: countHighValueGaps(gapAnalysis),
+        // A gap the deck's money settings forbid is not one it is missing.
+        gapCount: countHighValueGaps(pricedGapFit ? gapAnalysis.filter(pricedGapFit) : gapAnalysis),
         // Strategy from the deck's own producer↔payoff engine (oracle-text
         // grounded). Scores `partial` when no engine is detected.
         strategyEngine,
@@ -976,7 +990,7 @@ export async function analyzeCommanderDeck(
       // optimizer has priced alternatives and Optimize's curve-fill/confidence
       // bands work (the manual path doesn't get the generator's enrichment).
       await onCopies(scryfallBudget, [gradeBracket.analysis.recommendations], ([recs]) =>
-        enrichRecommendationPrices(recs!)
+        enrichRecommendationPrices(recs!, scryfallBudget.miss)
       );
       const swaps = computeOptimizeSwaps(
         gradeBracket.analysis,
@@ -995,7 +1009,7 @@ export async function analyzeCommanderDeck(
         (card, role) => roleIsIncidental(card, role, commanderProfile),
         params.mainboardTarget
       );
-      optimizeSwaps = dropUnbackedColorSwaps(
+      optimizeSwaps = await dropUnbackedColorSwaps(
         swaps,
         colorMissReader(
           [params.commander, ...(params.partnerCommander ? [params.partnerCommander] : [])],
@@ -1025,6 +1039,33 @@ export async function analyzeCommanderDeck(
       );
     }
 
+    // Price + rarity (and format legality) of every card Coach may suggest.
+    // The page's rows are priced first: the oracle searches below are one
+    // request per engine need, and the budget must not run out before prices.
+    const pageIndex = buildPlayRateIndex(edhrecData);
+    const stamp = (synergy?: SynergyAnalysis['suggestions']) =>
+      onCopies(
+        scryfallBudget,
+        [gapAnalysis, optimizeSwaps?.additions, synergy],
+        ([gaps, additions, suggestions]) =>
+          stampCandidateCardData(
+            {
+              mtgFormat: params.mtgFormat,
+              gaps,
+              additions,
+              synergy: suggestions,
+              loose: (params.oneAwayCombos ?? []).flatMap((m) =>
+                m.combo.cards
+                  .filter((c) => m.missingOracleIds.includes(c.oracleId))
+                  .map((c) => c.cardName)
+              ),
+              inclusionOf: (name) => lookupInclusion(pageIndex, name),
+            },
+            lookup
+          )
+      );
+    const pageCards = await stamp();
+
     // Native synergy engine analysis + off-meta suggestions. Candidates come
     // from two pools: the EDHREC long tail (off-meta inclusion window, enriched
     // with oracle text) and a Scryfall oracle search per engine *need* that
@@ -1052,12 +1093,7 @@ export async function analyzeCommanderDeck(
       const candidates: SynergyCandidate[] = [];
       if (candidateMeta.length > 0) {
         const cardMap = await scryfallBudget(
-          getCardsByNames(
-            candidateMeta.map((c) => c.name),
-            undefined,
-            undefined,
-            { priceTail: false }
-          ),
+          lookup(candidateMeta.map((c) => c.name)),
           new Map<string, ScryfallCard>()
         );
         const byName = new Map<string, ScryfallCard>();
@@ -1069,7 +1105,13 @@ export async function analyzeCommanderDeck(
       }
       const colorIdentity = params.colorIdentity ?? params.commander.color_identity ?? [];
       const oracleCandidates = await scryfallBudget(
-        sourceOracleCandidates(deckSynergy, colorIdentity, edhrecInclusion, inDeck),
+        sourceOracleCandidates(
+          deckSynergy,
+          colorIdentity,
+          edhrecInclusion,
+          inDeck,
+          scryfallBudget.miss
+        ),
         []
       );
       synergyAnalysis = buildSynergyAnalysis(deckSynergy, [...candidates, ...oracleCandidates]);
@@ -1086,34 +1128,11 @@ export async function analyzeCommanderDeck(
     dropExcluded(synergyAnalysis?.suggestions, (x) => x.cardName, excluded);
     if (prefersOneSidedWipes(commanders, commanderProfile, params.cards)) {
       await onCopies(scryfallBudget, [gapAnalysis, optimizeSwaps?.additions], ([gaps, adds]) =>
-        dropSymmetricWipes([gaps!, adds ?? []], (names) =>
-          getCardsByNames(names, undefined, undefined, { priceTail: false })
-        )
+        dropSymmetricWipes([gaps!, adds ?? []], lookup)
       );
     }
-    // Price + rarity (and format legality) of every card Coach may suggest.
-    const pageIndex = buildPlayRateIndex(edhrecData);
-    const suggestionCards =
-      (await onCopies(
-        scryfallBudget,
-        [gapAnalysis, optimizeSwaps?.additions, synergyAnalysis?.suggestions],
-        ([gaps, additions, synergy]) =>
-          stampCandidateCardData(
-            {
-              mtgFormat: params.mtgFormat,
-              gaps,
-              additions,
-              synergy,
-              loose: (params.oneAwayCombos ?? []).flatMap((m) =>
-                m.combo.cards
-                  .filter((c) => m.missingOracleIds.includes(c.oracleId))
-                  .map((c) => c.cardName)
-              ),
-              inclusionOf: (name) => lookupInclusion(pageIndex, name),
-            },
-            (names) => getCardsByNames(names, undefined, undefined, { priceTail: false })
-          )
-      )) ?? {};
+    // Again for the synergy rows; the page's rows are cached by now.
+    const suggestionCards = (await stamp(synergyAnalysis?.suggestions)) ?? pageCards ?? {};
 
     // Bracket Fit coaching plan — only when a target bracket is set. The engine
     // re-runs the real estimateBracket in its verify loop, so it must receive the
@@ -1168,6 +1187,7 @@ export async function analyzeCommanderDeck(
       winConditions,
       bracketFit,
       suggestionCards,
+      ...(scryfallBudget.missed() && { partial: true, settled: scryfallBudget.settled() }),
     };
   } catch (err) {
     logger.warn('[CommanderDeckAnalysis] Failed to analyze manual deck:', err);

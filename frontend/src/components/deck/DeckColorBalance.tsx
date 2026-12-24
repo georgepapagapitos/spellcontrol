@@ -28,8 +28,8 @@ const COLOR_NAME: Record<Color, string> = {
 };
 
 /**
- * A color is flagged "short" only when the castability read below says spells
- * miss it on curve (`shortColors`). The old count of cards against sources
+ * A color is flagged "short" only when the castability read below finds the
+ * deck has a problem casting on curve, and names it (`shortColors`). The old count of cards against sources
  * called mono-blue short above "Every spell has its colors on curve". Colors
  * with no demand are never flagged and render dimmed; colorless is never
  * flagged, since any source makes colorless mana.

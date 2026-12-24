@@ -34,6 +34,7 @@ import {
   offlineGetGameChangerNames,
   peekGameChangerNames,
 } from './gamechangers';
+import { liveGetBanList, offlineGetBanList } from './banList';
 
 /**
  * Cheap synchronous gate used to short-circuit every Scryfall call when the
@@ -1205,6 +1206,17 @@ async function liveGetCardsByNamesResolve(
     }
   }
 
+  // Scryfall answers with its own casing; a name asked in another (the lift
+  // pools' lowercase keys) is the same card. Unaliased it read as not found and
+  // cost one search per name, each on the 500 ms search spacing.
+  const byLowerName = new Map([...result].map(([name, card]) => [name.toLowerCase(), card]));
+  for (const name of liveNames) {
+    const card = !result.has(name) && byLowerName.get(name.toLowerCase());
+    if (!card) continue;
+    result.set(name, card);
+    cardCache.set(cacheKeyFor(name, preferredSet, false, currency), card);
+  }
+
   // Re-fetch cards that came back with no NONFOIL price (e.g. unreleased reprints,
   // or a default printing that's foil-only like a Secret Lair). We gate on
   // `prices.usd` specifically, NOT getCardPrice() — the latter falls back to
@@ -1292,6 +1304,7 @@ async function liveGetCardsByNamesResolve(
     }
   }
 
+  if (unanswered.size > 0) opts?.onUnanswered?.();
   logger.debug(`[Scryfall] Batch fetch complete: ${result.size} cards found`);
   return result;
 }
@@ -1632,60 +1645,6 @@ export function getGameChangerNamesNow(): Set<string> {
 }
 
 // Cached ban list results by format
-const banListCache = new Map<string, { names: string[]; timestamp: number }>();
-const BAN_CACHE_TTL = 60 * 60 * 1000; // 1 hour
-
-/**
- * Live fetch of all cards banned in a given format, paginated.
- */
-async function liveGetBanList(format: string): Promise<string[]> {
-  const cached = banListCache.get(format);
-  if (cached && Date.now() - cached.timestamp < BAN_CACHE_TTL) {
-    return cached.names;
-  }
-
-  const names: string[] = [];
-  let page = 1;
-  let hasMore = true;
-
-  while (hasMore) {
-    try {
-      const response = await scryfallFetch<ScryfallSearchResponse>(
-        `/cards/search?q=${encodeURIComponent(`banned:${format}`)}&unique=cards&order=name&page=${page}`
-      );
-      for (const card of response.data) {
-        names.push(card.name);
-      }
-      hasMore = response.has_more;
-      page++;
-    } catch {
-      break;
-    }
-  }
-
-  banListCache.set(format, { names, timestamp: Date.now() });
-  return names;
-}
-
-/**
- * Offline ban list: walk the local oracle store and pluck rows where the
- * format's legality is "banned". Single pass, no pagination.
- */
-async function offlineGetBanList(format: string): Promise<string[]> {
-  const cached = banListCache.get(format);
-  if (cached && Date.now() - cached.timestamp < BAN_CACHE_TTL) {
-    return cached.names;
-  }
-  const resp = await offlineSearchCards(`banned:${format}`, {
-    skipFormatFilter: true,
-    skipColorFilter: true,
-    order: 'name',
-  });
-  const names = resp.data.map((c) => c.name);
-  banListCache.set(format, { names, timestamp: Date.now() });
-  return names;
-}
-
 /**
  * Fetch all cards banned in a given format.
  */

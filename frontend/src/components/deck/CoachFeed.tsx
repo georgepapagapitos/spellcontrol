@@ -22,7 +22,9 @@ import {
 import { VerdictBadge } from './VerdictBadge';
 import { Button } from '@/components/shared/Button';
 import { EmptyState } from '@/components/shared/EmptyState';
+import { LoadError } from '@/components/shared/LoadError';
 import { Surface } from '@/components/shared/Surface';
+import { isPartialAnalysis } from '@/lib/deck-analysis/partial-analysis';
 import { useDeckHoverPeek } from './use-deck-hover-peek';
 import { useTouchPeek } from '@/lib/overlays/use-touch-peek';
 import { useCardCarousel, type CarouselEntry } from './useCardCarousel';
@@ -142,6 +144,8 @@ export interface CoachFeedProps {
   analysisState?: 'pending' | 'ready' | 'error'; // E162: 'error' = first attempt failed/stalled
   /** E162: retries a failed/stalled first analysis. Passed only when analysisState is 'error'. */
   onRetryAnalysis?: () => void;
+  /** A retry is being answered. */
+  retryingAnalysis?: boolean;
   /** Why the analysis ran without EDHREC (E1174); the skeleton says why. */
   edhrecMissing?: EdhrecGap | null;
   edhrecPair?: boolean; // a partner pair: the no-page note says "these commanders"
@@ -238,6 +242,7 @@ export function CoachFeed({
   onFilterHandled,
   analysisState = 'ready',
   onRetryAnalysis,
+  retryingAnalysis,
   edhrecMissing = null,
   edhrecPair: pair,
   commanderName,
@@ -422,6 +427,8 @@ export function CoachFeed({
   }, [allChanges, ctx]);
 
   const skeletonStatus = feedSkeletonStatus(analysisState, edhrecMissing);
+  // Lookups didn't finish: an empty list is unknown, not "nothing to coach".
+  const unfinished = isPartialAnalysis(cutSwaps?.deck.gradeBracketSignature);
 
   // ── Settle, then never reorder (E627) ─────────────────────────────────────
   const { ranked, holding } = useSettledFeed({
@@ -737,7 +744,14 @@ export function CoachFeed({
           Suggestions
         </h4>
         {!isPending && allChanges.length === 0 ? (
-          hiddenBy.length > 0 ? (
+          unfinished ? (
+            <LoadError
+              tone="partial"
+              message="Some card lookups didn't finish, so Coach hasn't checked everything."
+              onRetry={onRetryAnalysis}
+              retrying={retryingAnalysis}
+            />
+          ) : hiddenBy.length > 0 ? (
             <EmptyState
               tagline="Nothing to coach within this deck's settings."
               hint={settingsEmptyHint(hiddenBy)}
@@ -979,7 +993,15 @@ export function CoachFeed({
             {filteredRows.length === 0 &&
               !isPending &&
               !cutsLoading &&
-              !(activeFilter === 'cuts' && lane.withheld > 0) && (
+              !(activeFilter === 'cuts' && lane.withheld > 0) &&
+              (unfinished && !isOwnedEmpty && !isOffMetaEmpty && activeFilter !== 'cuts' ? (
+                <LoadError
+                  tone="partial"
+                  message="Some card lookups didn't finish, so this list may be short."
+                  onRetry={onRetryAnalysis}
+                  retrying={retryingAnalysis}
+                />
+              ) : (
                 <EmptyFilterNote
                   filter={activeFilter}
                   kind={isOwnedEmpty ? 'owned' : isOffMetaEmpty ? 'off-meta' : 'none'}
@@ -987,7 +1009,7 @@ export function CoachFeed({
                   onShowUnowned={() => onOwnedOnlyChange(false)}
                   onShowAll={() => setOffMetaOnly(false)}
                 />
-              )}
+              ))}
 
             {/* Aligned bracket state */}
             {activeFilter === 'bracket-fit' && bracketFit?.direction === 'aligned' && (

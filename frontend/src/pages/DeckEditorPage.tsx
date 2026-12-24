@@ -174,6 +174,7 @@ function DeckEditor({ deck }: { deck: Deck }) {
     setFeedbackOpen,
     setPrimerOpen,
     setRecheckLandsOpen,
+    showBuildReport,
     setShowBuildReport,
     setTokensOpen,
     setPullListOpen,
@@ -288,8 +289,10 @@ function DeckEditor({ deck }: { deck: Deck }) {
     mainboardOracleIds,
     ownedOracleIdSet,
     combosRef,
+    wanted: view !== 'deck' || showAddPanel || planOpen || showBuildReport,
   });
   const {
+    zoneComboData,
     mainboardComboData,
     comboData,
     handleViewCombos,
@@ -298,6 +301,7 @@ function DeckEditor({ deck }: { deck: Deck }) {
   } = combosView;
   const analysis = useDeckAnalysisData({
     deck,
+    zoneComboData,
     mainboardComboData,
     comboData,
     commanderColorIdentity,
@@ -335,6 +339,7 @@ function DeckEditor({ deck }: { deck: Deck }) {
     mainboardComboData,
     ownershipFor,
     executeReallocation,
+    settingsFit: analysis.coachSettings.fit,
   });
   const {
     setAuditionPinnedCutName,
@@ -374,11 +379,13 @@ function DeckEditor({ deck }: { deck: Deck }) {
     commanderColorIdentity,
     deckCards,
     deckCardNames,
+    settingsFit: analysis.coachSettings.fit,
   });
   const { refinePool, aiScope } = refine;
   const arrivals = useCoachArrivals({
     deck,
-    mainboardComboData,
+    // A watchlist of names, so it asks nothing of the deck's cards.
+    mainboardComboData: zoneComboData,
     arrivalsByType,
     comboData,
   });
