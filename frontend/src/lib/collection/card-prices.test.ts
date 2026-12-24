@@ -6,6 +6,7 @@ import {
   loadPrices,
   priceKey,
   setPrices,
+  stalePrintingIds,
   _resetForTests,
 } from './card-prices';
 import { useCurrencyStore } from './currency';
@@ -250,5 +251,58 @@ describe('card-prices', () => {
       expect(getPrice('s1', 'etched')?.usd).toBe(30);
       expect(getPrice('s1', 'foil')).toBeUndefined();
     });
+  });
+});
+
+describe('stalePrintingIds', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const now = 10 * DAY;
+  const fresh = now - 1000;
+  const old = now - DAY - 1;
+  const ask = (cards: Parameters<typeof stalePrintingIds>[0]) =>
+    stalePrintingIds(cards, DAY, now).sort();
+
+  it('asks for old and never-priced printings, once each', () => {
+    expect(
+      ask([
+        { scryfallId: 'fresh', pricedAt: fresh },
+        { scryfallId: 'old', pricedAt: old },
+        { scryfallId: 'old', pricedAt: old, finish: 'foil' },
+        { scryfallId: 'zero' },
+        { scryfallId: '' },
+      ])
+    ).toEqual(['old', 'zero']);
+  });
+
+  it('reads a proxy or a manual price by its printing in the cache', () => {
+    setPrices({
+      p: { usd: 1, pricedAt: fresh },
+      o: { usd: 1, pricedAt: fresh },
+      stale: { usd: 1, pricedAt: old },
+    });
+    expect(
+      ask([
+        { scryfallId: 'p', proxy: true },
+        { scryfallId: 'p', finish: 'foil', proxy: true },
+        { scryfallId: 'o', priceOverride: 50 },
+        { scryfallId: 'stale', proxy: true },
+        { scryfallId: 'never', priceOverride: 50 },
+      ])
+    ).toEqual(['never', 'stale']);
+  });
+
+  it('EUR: a cached entry without a euro price is stale', () => {
+    useCurrencyStore.setState({ currency: 'EUR' });
+    setPrices({
+      usdOnly: { usd: 1, pricedAt: fresh },
+      both: { usd: 1, eur: 1, pricedAt: fresh },
+    });
+    expect(
+      ask([
+        { scryfallId: 'usdOnly', proxy: true },
+        { scryfallId: 'both', proxy: true },
+      ])
+    ).toEqual(['usdOnly']);
+    useCurrencyStore.setState({ currency: 'USD' });
   });
 });

@@ -142,7 +142,13 @@ export function changedSinceHeld<T>(
     const id = getId(row);
     const entry = heldRow(kind, id);
     const same = entry?.row !== undefined && sameRow(kind, entry.row, row as object);
-    if (same && !entry.from) continue;
+    if (same && !entry.from) {
+      // Equal content in a new object (a price refresh replaces every card):
+      // hold this one, so the next save stops at `===` instead of comparing
+      // the pair again.
+      if (entry.row !== row) setHeld(kind, id, row as object);
+      continue;
+    }
     out.push({
       id,
       row,

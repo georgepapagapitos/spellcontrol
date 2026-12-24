@@ -11,7 +11,6 @@ import {
   holdsPriceOverride,
   type PriceEntry,
 } from '@/lib/collection/card-prices';
-import { getCurrency } from '@/lib/collection/currency';
 import type * as estore from './entity-store';
 import type * as queue from './mutation-queue';
 
@@ -75,12 +74,12 @@ export function cardGroupKeyStr(g: queue.CardGroup): string {
  * what `applyPrices` read from the cache (the display currency, with the
  * cache's own `pricedAt`) or a Scryfall USD price with a later one. So a price
  * is written only where the cache has nothing as new, and only ever as `usd`:
- * a save must not put a euro figure there, or drop the stored `eur`. A manual
- * override and a proxy are about one copy, never the printing.
+ * a save must not put a euro figure there, or drop the stored `eur`, which keeps
+ * its own age. A manual override and a proxy are about one copy, never the
+ * printing.
  */
 export function seedCardPrices(cards: ReadonlyArray<EnrichedCardish>): void {
   const entries: Record<string, PriceEntry> = {};
-  const wantEur = getCurrency() === 'EUR';
   for (const c of cards) {
     const { scryfallId, finish, purchasePrice: usd, pricedAt } = c;
     if (!scryfallId || typeof usd !== 'number' || !(usd > 0)) continue;
@@ -92,12 +91,17 @@ export function seedCardPrices(cards: ReadonlyArray<EnrichedCardish>): void {
     // What `applyPrices` would read for this copy: a foil or etched copy with
     // no entry of its own reads the non-foil one.
     const read = exact ?? getPrice(scryfallId);
-    if (read) {
-      if (!((pricedAt ?? 0) > read.pricedAt)) continue;
-      // A USD-only entry of its own would hide the euro price being read.
-      if (!exact && wantEur && read.eur !== undefined) continue;
-    }
-    entries[key] = { ...exact, usd, pricedAt: pricedAt ?? Date.now() };
+    if (read && !((pricedAt ?? 0) > read.pricedAt)) continue;
+    // The same figure again says nothing new about how old it is.
+    if (exact?.usd === usd) continue;
+    // A foil or etched copy gets its own entry even where the non-foil one holds
+    // a euro price: reading that one would show the wrong finish's price.
+    entries[key] = {
+      ...exact,
+      usd,
+      pricedAt: pricedAt ?? Date.now(),
+      ...(exact?.eur !== undefined ? { eurAt: exact.eurAt ?? exact.pricedAt } : {}),
+    };
   }
   setPrices(entries);
 }
