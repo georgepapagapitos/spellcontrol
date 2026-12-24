@@ -36,6 +36,8 @@ interface FakeServer {
   conflicted: string[];
   /** Every push rejects, as when the network drops. */
   pushFails: boolean;
+  /** Runs before a push is applied: a test's hold, or its failure. */
+  beforePush?: () => unknown;
   /** This many pushes are applied, then reject: the answer never arrives. */
   lostAnswers: number;
 }
@@ -86,29 +88,82 @@ export const authApi = {
       ...(hasMore ? {} : { counts }),
     };
   },
-  pushSync: async ({ upserts, deletions }: { upserts: Op[]; deletions: Op[] }) => {
+  /**
+   * The real route's rules (backend routes/sync.ts): a row in both lists is a
+   * delete; printing checks are judged before the request writes anything
+   * (an add needs the exact copies, a removal only those it names); upserts
+   * then deletions; deleting an import deletes every card under it, the ones
+   * this request wrote included.
+   */
+  pushSync: async ({
+    upserts,
+    deletions,
+    cardGroupChecks = [],
+  }: {
+    upserts: Op[];
+    deletions: Op[];
+    cardGroupChecks?: Check[];
+  }) => {
+    await server.beforePush?.();
     if (server.pushFails) throw new Error('network');
     server.pushed.push(structuredClone({ upserts, deletions }));
+    if (cardGroupChecks.length > 500) throw new Error('400 Too many cardGroupChecks');
+    if (upserts.length + deletions.length > 5000) throw new Error('413 Batch too large');
     const applied: unknown[] = [];
     const conflicts: unknown[] = [];
-    for (const u of upserts) {
+    const conflict = (kind: string, id: string, row: Row | undefined) => {
+      server.conflicted.push(`${kind}:${id}`);
+      conflicts.push({
+        kind,
+        id,
+        serverRev: row?.rev ?? 0,
+        serverData: row && row.deletedAt == null ? row.data : null,
+        ...(row && kind === 'card' && row.deletedAt == null ? { importId: row.importId } : {}),
+      });
+    };
+    const liveCards = () =>
+      [...server.rows.values()].filter((r) => r.kind === 'card' && r.deletedAt == null);
+    const before = liveCards();
+    const staleAdds = new Set<string>();
+    const staleRemovals = new Set<string>();
+    for (const check of cardGroupChecks) {
+      const key = printing(check);
+      const live = new Set(before.filter((r) => printing(r.data) === key).map((r) => r.id));
+      const gone = check.baseline.some((id) => !live.has(id));
+      if (gone || live.size !== new Set(check.baseline).size) staleAdds.add(key);
+      if (gone) staleRemovals.add(key);
+    }
+    const deleted = new Set(deletions.map((d) => `${d.kind}:${d.id}`));
+    for (const u of upserts.filter((w) => !deleted.has(`${w.kind}:${w.id}`))) {
       const prior = server.rows.get(`${u.kind}:${u.id}`);
-      if (u.kind === 'deck' && u.clientRev && prior && prior.rev !== u.clientRev) {
-        server.conflicted.push(`${u.kind}:${u.id}`);
-        conflicts.push({
-          kind: u.kind,
-          id: u.id,
-          serverRev: prior.rev,
-          serverData: prior.deletedAt == null ? prior.data : null,
-        });
+      const stale =
+        (u.kind === 'deck' && u.clientRev && prior && prior.rev !== u.clientRev) ||
+        (u.kind === 'card' && staleAdds.has(printing(u.data)));
+      if (stale) {
+        conflict(u.kind, u.id, u.kind === 'card' && prior?.deletedAt != null ? undefined : prior);
         continue;
       }
       put(u.kind, u.id, structuredClone(u.data), u.importId);
       applied.push({ kind: u.kind, id: u.id, rev: server.rev, deletedAt: null });
     }
     for (const d of deletions) {
+      const prior = server.rows.get(`${d.kind}:${d.id}`);
+      if (
+        d.kind === 'card' &&
+        prior?.deletedAt === null &&
+        staleRemovals.has(printing(prior.data))
+      ) {
+        conflict(d.kind, d.id, prior);
+        continue;
+      }
       remove(d.kind, d.id);
       applied.push({ kind: d.kind, id: d.id, rev: server.rev, deletedAt: 1 });
+    }
+    const imports = new Set(deletions.filter((d) => d.kind === 'import').map((d) => d.id));
+    for (const r of liveCards()) {
+      if (!imports.has(r.importId ?? '')) continue;
+      remove('card', r.id);
+      applied.push({ kind: 'card', id: r.id, rev: server.rev, deletedAt: 1 });
     }
     if (server.lostAnswers > 0) {
       server.lostAnswers--;
@@ -117,6 +172,13 @@ export const authApi = {
     return { applied, conflicts, cursor: server.rev };
   },
 };
+
+type Check = { scryfallId: string; finish: string; baseline: string[] };
+/** The server's printing group of a card row or of a check. */
+function printing(data: unknown): string {
+  const d = data as { scryfallId?: string; finish?: string };
+  return `${d.scryfallId}::${d.finish ?? 'nonfoil'}`;
+}
 
 export function put(kind: string, id: string, data: unknown, importId?: string): void {
   server.rows.set(`${kind}:${id}`, {
@@ -258,6 +320,7 @@ export async function resetFake(): Promise<void> {
   server.pushed.length = 0;
   server.conflicted.length = 0;
   server.pushFails = false;
+  server.beforePush = undefined;
   server.lostAnswers = 0;
 }
 

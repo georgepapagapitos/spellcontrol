@@ -58,9 +58,9 @@ export interface StoredCollection {
  * online, the sync driver drains the queue to the server, which is how a
  * change made on this device propagates to every other device.
  *
- * Each persistXxxState helper handles one entity kind end-to-end (IDB write
- * + queue enqueue + debounced push). The legacy callers pass the whole
- * StoredCollection blob; we decompose it into the per-kind helpers here.
+ * `persistCollectionState` writes the three kinds and sends them in one ordered
+ * push: cards before imports, because deleting an import deletes its cards on
+ * the server.
  */
 /** Thrown by {@link saveCollection} when one or more entity kinds failed to
  *  persist; `kinds` names exactly which (so the caller can report accurately
@@ -109,17 +109,9 @@ export async function saveCollection(
   opts?: sync.PersistOptions
 ): Promise<void> {
   await waitForCollectionHydration();
-  // allSettled (not Promise.all): a single kind's failure must not mask that
-  // the others persisted — otherwise the caller wrongly reports total loss.
-  const results = await Promise.allSettled([
-    sync.persistCardsState(data.cards, opts),
-    sync.persistImportsState(data.importHistory, opts),
-    sync.persistListsState(data.lists, opts),
-  ]);
-  const kinds = ['cards', 'imports', 'lists'];
-  const failed = results
-    .map((r, i) => (r.status === 'rejected' ? kinds[i] : null))
-    .filter((k): k is string => k !== null);
+  // One kind's failure must not mask that the others persisted — otherwise the
+  // caller wrongly reports total loss.
+  const failed = await sync.persistCollectionState(data, opts);
   if (failed.length > 0) throw new SaveCollectionError(failed);
 }
 
@@ -161,8 +153,8 @@ export async function loadCollection(): Promise<StoredCollection | null> {
  * to every other device on its next pull. For a guest, the tombstones sit
  * in the local queue until they sign in and the queue drains.
  *
- * Implemented by handing empty arrays to the per-kind helpers — they diff
- * vs IDB and tombstone the difference, exactly matching the contract of
+ * Implemented by handing empty arrays to `persistCollectionState` — it diffs
+ * vs IDB and tombstones the difference, exactly matching the contract of
  * `saveCollection` with empty `cards`/`importHistory`/`lists`.
  */
 export async function clearCollection(): Promise<void> {
@@ -171,9 +163,6 @@ export async function clearCollection(): Promise<void> {
   // that can be a fraction of the account — see clearCollectionRemote.
   if (await sync.clearCollectionRemote()) return;
   // Guest: no account, so the local entity-store is the whole truth.
-  await Promise.all([
-    sync.persistCardsState([]),
-    sync.persistImportsState([]),
-    sync.persistListsState([]),
-  ]);
+  const failed = await sync.persistCollectionState({ cards: [], importHistory: [], lists: [] });
+  if (failed.length > 0) throw new SaveCollectionError(failed);
 }
