@@ -638,6 +638,58 @@ describe('planUpgrades', () => {
   });
 });
 
+// E1230: with cheap swaps made, what was left of $50 bought a $39.93 land for a
+// small gain over a tapland.
+describe('planUpgrades: a gain worth its price', () => {
+  const moves = (deltaScore: number) => [
+    add('Cheap Card'),
+    landSwap('Pricey Land', 'Tapland', deltaScore),
+  ];
+  const prices = { 'Cheap Card': 1, 'Pricey Land': 39.93 };
+  const cuts = [cut('Filler A'), cut('Tapland', { typeLine: 'Land' })];
+
+  it('leaves money unspent rather than buy a small gain dearly', () => {
+    const plan = planUpgrades(ctx({ moves: moves(22), prices, cuts }), opts());
+    expect(names(plan)).toEqual(['Cheap Card']);
+    expect(plan.spent).toBe(1);
+    expect(plan.notUpgrades).toBe(1);
+    // A bigger budget does not make the same gain worth the same price.
+    const rich = planUpgrades(ctx({ moves: moves(22), prices, cuts }), opts({ budget: 200 }));
+    expect(names(rich)).toEqual(['Cheap Card']);
+    // Nor is a card the value rule declines named as what more money would buy.
+    const broke = planUpgrades(ctx({ moves: moves(22), prices, cuts }), opts({ budget: 25 }));
+    expect(broke.nextOverBudget).toBeNull();
+  });
+
+  it('buys it when the gain is as large as the price asks', () => {
+    const plan = planUpgrades(ctx({ moves: moves(40), prices, cuts }), opts());
+    expect(names(plan)).toContain('Pricey Land');
+  });
+
+  it('asks only for a clear gain of a card at $10 or less', () => {
+    const plan = planUpgrades(
+      ctx({ moves: moves(10), prices: { 'Cheap Card': 1, 'Pricey Land': 10 }, cuts }),
+      opts()
+    );
+    expect(names(plan)).toContain('Pricey Land');
+  });
+
+  it('still buys an owned card, which costs nothing', () => {
+    const owned = [landSwap('Pricey Land', 'Tapland', 22, { ownership: 'owned' })];
+    const plan = planUpgrades(ctx({ moves: owned, prices, cuts }), opts());
+    expect(names(plan)).toEqual(['Pricey Land']);
+  });
+
+  it('does not hold a Game Changer to its play rate', () => {
+    const gc = [add('Changer', { isGameChanger: true, inclusion: 45 })];
+    const plan = planUpgrades(
+      ctx({ moves: gc, prices: { Changer: 39.93 }, gameChangerRoom: 3, ceiling: 3 }),
+      opts({ goal: 'up' })
+    );
+    expect(names(plan)).toEqual(['Changer']);
+  });
+});
+
 describe('planUpgrades: the currency of an amount', () => {
   // With EUR selected, a card with no euro price was costed at its dollar one.
   it('takes a row amount only in the plan currency', () => {
