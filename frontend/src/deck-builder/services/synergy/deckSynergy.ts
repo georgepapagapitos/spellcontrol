@@ -41,6 +41,30 @@ export const INVEST_THRESHOLD = 5;
 /** Lopsided thresholds for warnings. */
 const LOPSIDED_MIN = 3;
 
+/** A real engine: enough cards, and both halves present. */
+export function isEngine(producers: number, payoffs: number): boolean {
+  return producers + payoffs >= INVEST_THRESHOLD && producers >= 1 && payoffs >= 1;
+}
+
+/** The engine the deck page names: the busiest axis that is one, or none. */
+export function primaryEngine<T extends { producers: number; payoffs: number }>(
+  axes: readonly T[] | undefined
+): T | undefined {
+  return axes?.find((a) => isEngine(a.producers, a.payoffs));
+}
+
+/**
+ * The word an engine's own two numbers earn: "lopsided" when one side is under
+ * a fifth of the other (or a lone enabler carries 3 payoffs), "balanced" when
+ * the smaller side is at least a third of the larger, otherwise no word.
+ */
+export function axisBalance(producers: number, payoffs: number): 'balanced' | 'lopsided' | null {
+  const small = Math.min(producers, payoffs);
+  const large = Math.max(producers, payoffs);
+  if (small * 5 < large || (producers <= 1 && payoffs >= LOPSIDED_MIN)) return 'lopsided';
+  return small > 0 && small * 3 >= large ? 'balanced' : null;
+}
+
 const LABELS = new Map(AXES.map((a) => [a.key, a.label]));
 
 export function analyzeDeckSynergy(cards: CardLike[]): DeckSynergy {
@@ -88,7 +112,7 @@ export function analyzeDeckSynergy(cards: CardLike[]): DeckSynergy {
   // Requiring both halves stops payoff-heavy axes (spellslinger, enchantress)
   // from reading as an engine — and over-protecting — without their producers.
   const invested = axes
-    .filter((s) => s.total >= INVEST_THRESHOLD && s.producers.length >= 1 && s.payoffs.length >= 1)
+    .filter((s) => isEngine(s.producers.length, s.payoffs.length))
     .map((s) => s.axis);
 
   const warnings: string[] = [];
@@ -103,11 +127,12 @@ export function analyzeDeckSynergy(cards: CardLike[]): DeckSynergy {
     }
   }
 
-  const top = axes[0];
-  const headline =
-    invested.length === 0
-      ? 'No clear engine yet.'
-      : `Primary engine: ${top.label} (${top.producers.length} producers / ${top.payoffs.length} payoffs).`;
+  // Name the axis that is an engine, not the busiest one: 12 enablers with no
+  // payoff can outnumber it.
+  const top = axes.find((s) => s.axis === invested[0]);
+  const headline = !top
+    ? 'No clear engine yet.'
+    : `Primary engine: ${top.label} (${top.producers.length} producers / ${top.payoffs.length} payoffs).`;
 
   const typeLine = (c: CardLike) =>
     (c.card_faces?.[0]?.type_line ?? c.type_line ?? '').toLowerCase();

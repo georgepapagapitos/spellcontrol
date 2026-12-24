@@ -547,3 +547,24 @@ describe('DeckIdentityCard — commander popularity stat', () => {
     expect(hasText(/156 on SpellControl · 12,400 on EDHREC/)).toBe(true);
   });
 });
+
+describe('Build health over a failed land check (E1218)', () => {
+  it('does not read "Dialed in" for a deck far short of lands', () => {
+    const plan = makePlan(84, {
+      strategy: sub(80, 'x'),
+      roles: sub(90, 'x'),
+      curve: sub(75, 'x'),
+      cardFit: sub(88, 'x'),
+    });
+    const lands: ValidationCheck = {
+      id: 'lands',
+      label: 'Land count',
+      status: 'warn',
+      detail: '28, aim for 35 to 37',
+      blocksDialedIn: true,
+    };
+    renderCard({ planScore: plan, validation: makeValidation([lands]) });
+    expect(hasText(/^Needs work$/)).toBe(true);
+    expect(hasText(/^Dialed in$/)).toBe(false);
+  });
+});

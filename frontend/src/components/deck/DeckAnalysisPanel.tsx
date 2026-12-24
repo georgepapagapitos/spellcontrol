@@ -56,11 +56,13 @@ interface Props {
   partnerCommander: ScryfallCard | null;
   mainboard: { slotId: string; card: ScryfallCard }[];
   onAdd: (card: ScryfallCard, allocatedCopyId: string | null) => void;
+  /** The deck's bracket, for the land range. */
+  bracket?: number | null;
 }
 
 export const DeckAnalysisPanel = forwardRef<DeckAnalysisPanelHandle, Props>(
   function DeckAnalysisPanel(
-    { deckId, format, commander, partnerCommander, mainboard, onAdd },
+    { deckId, format, commander, partnerCommander, mainboard, onAdd, bracket },
     ref
   ) {
     const containerRef = useRef<HTMLDivElement>(null);
@@ -76,8 +78,8 @@ export const DeckAnalysisPanel = forwardRef<DeckAnalysisPanelHandle, Props>(
     const taggerReady = useTaggerReady();
 
     const analysis: DeckAnalysisResult = useMemo(
-      () => analyzeDeck({ format, commander, partnerCommander, mainboard }, taggerReady),
-      [format, commander, partnerCommander, mainboard, taggerReady]
+      () => analyzeDeck({ format, commander, partnerCommander, mainboard, bracket }, taggerReady),
+      [format, commander, partnerCommander, mainboard, bracket, taggerReady]
     );
 
     return (

@@ -22,6 +22,7 @@ interface Props {
   deckCardsByName: Derived['deckCardsByName'];
   shownRoles: Derived['shownRoles'];
   validation: Derived['validation'];
+  castability: Derived['castability'];
   identity: Derived['identity'];
 }
 
@@ -43,6 +44,7 @@ export function DeckAnalysisPane({
   deckCardsByName,
   shownRoles,
   validation,
+  castability,
   identity,
 }: Props) {
   return (
@@ -85,6 +87,7 @@ export function DeckAnalysisPane({
       tableRecordSlot={host.tableRecordSlot}
       aiReviewSlot={host.aiReviewSlot}
       validation={validation}
+      castability={castability}
       analysisState={host.analysisState ?? 'ready'}
       onNavigateToTune={host.onNavigateToTune}
       onRetryAnalysis={host.onRetryAnalysis}

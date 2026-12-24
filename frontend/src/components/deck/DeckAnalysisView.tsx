@@ -33,6 +33,7 @@ import type { ClockCard } from '@/lib/mana-sim/opening-hand-sim';
 import type { SpeedPath } from '@/lib/mana-sim/speed-path';
 import { DeckAnalysisSkeleton } from './DeckAnalysisSkeleton';
 import { DeckColorPanel } from './DeckColorPanel';
+import type { CastabilityReport } from '@/lib/deck-analysis/castability';
 import { DeckCurvePhases } from './DeckCurvePhases';
 import { DeckTypeBreakdown } from './DeckTypeBreakdown';
 import { SaltiestPanel } from './SaltiestPanel';
@@ -96,6 +97,7 @@ export function DeckAnalysisView({
   ownedOracleIds,
   landUpgradeCount,
   validation,
+  castability,
 }: {
   view: AnalysisTabId;
   allCards: ScryfallCard[];
@@ -185,6 +187,8 @@ export function DeckAnalysisView({
   ownedOracleIds?: ReadonlySet<string>;
   /** Deck-health checklist — computed once in DeckDisplay so the tab badge can't drift. */
   validation: ValidationResult;
+  /** The castability read the deck checks use, so the Color panel shows the same one. */
+  castability?: CastabilityReport | null;
 }) {
   const legalityNote = legalityCaveat(illegalCardNames, illegalPair, formatLabel);
   // Lower-cased in-deck names for the Build Report's "+ Add" gate (never
@@ -305,6 +309,7 @@ export function DeckAnalysisView({
                 onReanalyzeLands={onNavigateToTune ? () => onNavigateToTune('lands') : undefined}
                 simCommanders={simCommanders}
                 simLibrary={simLibrary}
+                castability={castability}
                 readOnly={readOnly}
                 bracket={bracketOverride ?? bracketEstimation?.bracket ?? null}
               />

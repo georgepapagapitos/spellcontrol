@@ -229,6 +229,9 @@ function withStallTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
  *        more), not the length of the 30-card list; a combo still waiting for
  *        a card it doesn't name is not a win condition; the basic-land swap
  *        for a "short" color needs spells that miss it on curve.
+ *        Also: the engine headline names an axis with both halves, and the win
+ *        conditions count a death trigger as a payoff and a loop the deck can
+ *        finish as a combo win.
  */
 const ANALYSIS_ENGINE_VERSION = 'v30-analysis-facts';
 

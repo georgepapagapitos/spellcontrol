@@ -5,6 +5,7 @@ import {
   statedBeforeUpdate,
   statedBracket,
 } from '@/lib/deck/bracket-scheme';
+import { primaryEngine } from '@/deck-builder/services/synergy/deckSynergy';
 import { useDecksStore, effectiveBracket, type Deck } from '@/store/decks';
 import { DeckDisplay } from '@/components/deck/DeckDisplay';
 import { type DeckView } from '@/lib/deck-analysis/deck-view';
@@ -418,10 +419,9 @@ export function DeckEditorLayout({
                   bracketEstimate={estimatedBracket(deck) ?? null}
                   statedBeforeUpdate={statedBeforeUpdate(deck)}
                   revealKey={scoreRevealKey}
-                  engineLabel={deck.synergyAnalysis?.axes[0]?.label}
-                  engineProducers={deck.synergyAnalysis?.axes[0]?.producers}
-                  enginePayoffs={deck.synergyAnalysis?.axes[0]?.payoffs}
-                  engineLopsided={(deck.synergyAnalysis?.warnings.length ?? 0) > 0}
+                  engineLabel={primaryEngine(deck.synergyAnalysis?.axes)?.label}
+                  engineProducers={primaryEngine(deck.synergyAnalysis?.axes)?.producers}
+                  enginePayoffs={primaryEngine(deck.synergyAnalysis?.axes)?.payoffs}
                   comboInDeck={comboInDeckCount}
                   comboOneAway={comboOneAwayCount}
                   comboOwnedMissing={comboOwnedMissingCount}
@@ -584,6 +584,7 @@ export function DeckEditorLayout({
                       partnerCommander={deck.partnerCommander}
                       mainboard={deck.cards.map((c) => ({ slotId: c.slotId, card: c.card }))}
                       onAdd={addSuggestedCard}
+                      bracket={effectiveBracket(deck)}
                     />
                   }
                   ownedOnly={ownedOnly}

@@ -1,7 +1,11 @@
 import { type JSX, useMemo, useState } from 'react';
 import type { ScryfallCard } from '@/deck-builder/types';
 import { colorIdentityWords } from '@/lib/cards/colors';
-import { costChangingCommander, shortColorSymbols } from '@/lib/deck-analysis/castability';
+import {
+  costChangingCommander,
+  shortColorSymbols,
+  type CastabilityReport,
+} from '@/lib/deck-analysis/castability';
 import { COLOR_INFO } from '@spellcontrol/binder-routing';
 import { ColorPip } from '../shared/ManaSymbol';
 import { DeckColorBalance } from './DeckColorBalance';
@@ -41,6 +45,7 @@ export function DeckColorPanel({
   simLibrary = NO_CARDS,
   readOnly = false,
   bracket = null,
+  castability: given,
 }: {
   colorDist: { counts: Record<string, number>; total: number };
   manaProduction: {
@@ -62,6 +67,8 @@ export function DeckColorPanel({
   simLibrary?: readonly ScryfallCard[];
   /** The shared deck page: the castability advice describes the deck instead. */
   readOnly?: boolean;
+  /** The host's castability read; left out, the panel runs its own. */
+  castability?: CastabilityReport | null;
   /** The deck's bracket: its turn expectation is the budget the mana-used figure reads to. */
   bracket?: number | null;
 }): JSX.Element {
@@ -70,7 +77,11 @@ export function DeckColorPanel({
   const sourcesCarousel = useCardCarousel('Mana sources');
   const colorsCarousel = useCardCarousel('Color');
   const castCarousel = useCardCarousel('Castable on curve');
-  const castability = useCastability(simCommanders, simLibrary);
+  const own = useCastability(
+    given === undefined ? simCommanders : NO_CARDS,
+    given === undefined ? simLibrary : NO_CARDS
+  );
+  const castability = given === undefined ? own : given;
   const shortColors = useMemo(
     () => (castability ? shortColorSymbols(castability) : undefined),
     [castability]

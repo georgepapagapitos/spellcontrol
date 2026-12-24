@@ -11,6 +11,8 @@ export interface ValidationCheck {
   label: string;
   status: CheckStatus;
   detail: string;
+  /** A miss on lands, colors or a core role: build health can't read "Dialed in" over it. */
+  blocksDialedIn?: boolean;
 }
 
 export interface ValidationResult {
@@ -76,6 +78,14 @@ export interface ValidationInput {
   roleTargets?: Record<string, number>;
   /** True for a deck that gets role targets (it has a commander). */
   expectsRoleTargets?: boolean;
+  /** How many of the deck's card-draw cards are tutors: they find one card, not more. */
+  drawTutors?: number;
+  /** The land count the Coach would act on, and the range no screen argues with. */
+  lands?: { count: number; range: [number, number] };
+  /** Share of games with a spell's colors on its turn, 0 to 1 (the Color panel's read). */
+  castableAverage?: number | null;
+  /** Lands that always enter tapped, out of all lands. */
+  taplands?: { tapped: number; lands: number };
   /** Average mana value of the deck (from the mana analysis). */
   averageCmc?: number;
   /** The deck's format rules — total size (commander[s] included) and the
@@ -90,6 +100,36 @@ export interface ValidationInput {
    *  (`sideboardLimit`). Omit for a format with no cap: Commander's sideboard
    *  is a holding pile, and Considering never counts. */
   sideboard?: { count: number; limit: number };
+}
+
+/** Under this share of games with the colors on time, the mana doesn't support the deck. */
+const CASTABLE_FLOOR = 0.75;
+/** Over this share of lands entering tapped, every turn starts late. */
+const TAPPED_CEILING = 1 / 3;
+
+/**
+ * A core role far enough short to hold build health back and reach the Coach:
+ * half its target or less, or three short and under three quarters. Draw is
+ * judged without tutors against a target that counts them, so only the first.
+ */
+export function roleFarShort(role: string, have: number, want: number): boolean {
+  if (want <= 0 || role === 'boardwipe') return false;
+  if (have * 2 <= want) return true;
+  return role !== 'cardDraw' && want - have >= 3 && have < want * 0.75;
+}
+
+/** Does this land enter tapped every time (no "unless", no price to pay)? */
+export function alwaysEntersTapped(card: { oracle_text?: string }): boolean {
+  const text = (card.oracle_text ?? '').toLowerCase();
+  return (
+    /\benters (?:the battlefield )?tapped\b/.test(text) &&
+    !/\bunless\b|\bif you don't\b|\byou may\b|\bif you control\b/.test(text)
+  );
+}
+
+/** True when a check says the deck can't be called "Dialed in". */
+export function healthHeldBack(result: ValidationResult): boolean {
+  return result.hardFails > 0 || result.checks.some((c) => c.blocksDialedIn);
 }
 
 /** Fallback format rules when no config is passed: Commander (commander[s] + 99). */
@@ -217,12 +257,51 @@ export function buildValidationChecklist(input: ValidationInput): ValidationResu
     !!input.expectsRoleTargets && roleSpecs.every((s) => typeof s.want !== 'number');
   for (const spec of roleSpecs) {
     if (typeof spec.want !== 'number') continue; // no target → nothing to gate
-    const have = spec.have ?? 0;
+    const tutors = spec.id === 'cardDraw' ? (input.drawTutors ?? 0) : 0;
+    const have = Math.max(0, (spec.have ?? 0) - tutors);
     checks.push({
       id: spec.id,
       label: spec.label,
       status: have >= spec.want ? 'pass' : 'warn',
-      detail: `${have} / ${spec.want}`,
+      detail: `${have} / ${spec.want}${tutors > 0 ? ', tutors not counted' : ''}`,
+      blocksDialedIn: roleFarShort(spec.id, have, spec.want),
+    });
+  }
+
+  if (input.lands) {
+    const { count, range } = input.lands;
+    const off = count < range[0] || count > range[1];
+    checks.push({
+      id: 'lands',
+      label: 'Land count',
+      status: off ? 'warn' : 'pass',
+      detail: off ? `${count}, aim for ${range[0]} to ${range[1]}` : `${count}`,
+      // Only a real shortage breaks games: one under the range, or a few
+      // extra, doesn't.
+      blocksDialedIn: count < range[0] - 1,
+    });
+  }
+
+  if (typeof input.castableAverage === 'number') {
+    const short = input.castableAverage < CASTABLE_FLOOR;
+    checks.push({
+      id: 'castable',
+      label: 'Colors on curve',
+      status: short ? 'warn' : 'pass',
+      detail: `${Math.round(input.castableAverage * 100)}% on average`,
+      blocksDialedIn: short,
+    });
+  }
+
+  if (input.taplands && input.taplands.lands > 0) {
+    const { tapped, lands } = input.taplands;
+    const slow = tapped > lands * TAPPED_CEILING;
+    checks.push({
+      id: 'tapped',
+      label: 'Tapped lands',
+      status: slow ? 'warn' : 'pass',
+      detail: `${tapped} of ${lands} always enter tapped`,
+      blocksDialedIn: slow,
     });
   }
 

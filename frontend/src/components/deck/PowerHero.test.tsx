@@ -9,7 +9,6 @@ const base: PowerHeroProps = {
   engineLabel: 'Tokens / go-wide',
   engineProducers: 10,
   enginePayoffs: 8,
-  engineLopsided: false,
   comboInDeck: 2,
   comboOneAway: 3,
   comboOwnedMissing: 0,
@@ -165,8 +164,14 @@ describe('PowerHero', () => {
   });
 
   it('shows the lopsided verdict when the engine is lopsided', () => {
-    renderHero({ engineLopsided: true });
+    renderHero({ engineProducers: 27, enginePayoffs: 2 });
     expect(screen.getByText('Lopsided')).toBeTruthy();
+    expect(screen.queryByText('Balanced engine')).toBeNull();
+  });
+
+  it('gives no verdict word to numbers that earn neither', () => {
+    renderHero({ engineProducers: 15, enginePayoffs: 4 });
+    expect(screen.queryByText('Lopsided')).toBeNull();
     expect(screen.queryByText('Balanced engine')).toBeNull();
   });
 

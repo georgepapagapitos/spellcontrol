@@ -21,6 +21,7 @@ function mount(name: string) {
       sideboardCount: 0,
       commander,
       partnerCommander: null,
+      format: 'commander',
       formatConfig: DECK_FORMAT_CONFIGS.commander,
       illegalCardNames: [],
       taggerReady: false,

@@ -107,7 +107,6 @@ export function DeckDisplay(props: DeckDisplayProps) {
     extras = [],
     fromProduct = false,
     archetypeOverride,
-    // deckGrade: removed from stat-strip (UX-315: one grading system; letter grades dropped)
     roleCounts,
     roleTargets,
     categoryTargets,
@@ -312,12 +311,15 @@ export function DeckDisplay(props: DeckDisplayProps) {
     shownRoles,
     validation,
     health,
+    castability,
   } = useDeckAnalysis({
     cards,
     sideboardCount: sideboard.length,
     commander,
     partnerCommander,
+    format,
     formatConfig,
+    bracket: props.bracketOverride ?? props.bracketEstimation?.bracket,
     illegalCardNames,
     illegalPair,
     taggerReady,
@@ -632,6 +634,7 @@ export function DeckDisplay(props: DeckDisplayProps) {
       deckCardsByName={deckCardsByName}
       shownRoles={shownRoles}
       validation={validation}
+      castability={castability}
       identity={identity}
     />
   );

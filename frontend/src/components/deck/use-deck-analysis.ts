@@ -1,9 +1,12 @@
 import { useMemo } from 'react';
-import type { DeckFormatConfig, ScryfallCard } from '@/deck-builder/types';
+import type { DeckFormat, DeckFormatConfig, ScryfallCard } from '@/deck-builder/types';
+import { analyzeDeck } from '@/lib/deck-analysis/deck-analysis';
+import { useCastability } from './use-castability';
 import { buildManaData } from '@/lib/deck-analysis/build-mana-data';
 import { sideboardLimit, type IllegalPair } from '@/lib/deck/deck-validation';
 import { computeRoleCounts } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
 import {
+  alwaysEntersTapped,
   buildValidationChecklist,
   summarizeValidation,
 } from '@/deck-builder/services/deckBuilder/validationChecklist';
@@ -22,6 +25,7 @@ interface Args {
   sideboardCount: number;
   commander: ScryfallCard | null;
   partnerCommander: ScryfallCard | null | undefined;
+  format: DeckFormat;
   formatConfig: DeckFormatConfig;
   illegalCardNames: string[];
   illegalPair: IllegalPair | null;
@@ -35,6 +39,8 @@ interface Args {
   removalSubtypeCounts: DeckDisplayProps['removalSubtypeCounts'];
   boardwipeSubtypeCounts: DeckDisplayProps['boardwipeSubtypeCounts'];
   cardDrawSubtypeCounts: DeckDisplayProps['cardDrawSubtypeCounts'];
+  /** The deck's bracket, for the land range. */
+  bracket?: number | null;
 }
 
 /**
@@ -47,6 +53,7 @@ export function useDeckAnalysis({
   sideboardCount,
   commander,
   partnerCommander,
+  format,
   formatConfig,
   illegalCardNames,
   illegalPair,
@@ -60,6 +67,7 @@ export function useDeckAnalysis({
   removalSubtypeCounts,
   boardwipeSubtypeCounts,
   cardDrawSubtypeCounts,
+  bracket,
 }: Args) {
   // Flat list for stats panels (commanders included, since color identity
   // and curve are commander-relevant too).
@@ -161,6 +169,34 @@ export function useDeckAnalysis({
   // same verdict upward (E223's tab badge) without a second, drifting
   // computation.
   const sideboardCap = sideboardLimit(formatConfig);
+
+  // Lands, colors and tapped lands, read the way the Coach and Color panel do.
+  const commandCount = (commander ? 1 : 0) + (partnerCommander ? 1 : 0);
+  const [simCommanders, simLibrary] = useMemo(
+    () => [manaCards.slice(0, commandCount), manaCards.slice(commandCount)],
+    [manaCards, commandCount]
+  );
+  const castability = useCastability(simCommanders, simLibrary);
+  const landsRole = useMemo(
+    () =>
+      formatConfig.hasCommander
+        ? analyzeDeck(
+            {
+              format,
+              commander,
+              partnerCommander: partnerCommander ?? null,
+              mainboard: cards.map((c, i) => ({ slotId: String(i), card: c.card })),
+              bracket,
+            },
+            taggerReady
+          ).roles.find((r) => r.key === 'lands')
+        : undefined,
+    [format, formatConfig, commander, partnerCommander, cards, bracket, taggerReady]
+  );
+  const taplands = useMemo(() => {
+    const lands = allCards.filter((c) => (c.type_line ?? '').split('//')[0].includes('Land'));
+    return { tapped: lands.filter(alwaysEntersTapped).length, lands: lands.length };
+  }, [allCards]);
   const validation = useMemo(
     () =>
       buildValidationChecklist({
@@ -169,6 +205,14 @@ export function useDeckAnalysis({
         roleCounts: shownRoles.roleCounts,
         roleTargets,
         expectsRoleTargets: !!formatConfig.hasCommander && !!commander,
+        drawTutors: shownRoles.cardDrawSubtypeCounts?.tutor,
+        // The static format band (no curve read yet) isn't worth a check.
+        lands:
+          landsRole?.suggested != null
+            ? { count: landsRole.effective ?? landsRole.count, range: landsRole.range }
+            : undefined,
+        castableAverage: castability?.average,
+        taplands: commander ? taplands : undefined,
         averageCmc: manaData.averageCmc,
         format: formatConfig,
         illegalCardNames,
@@ -180,8 +224,12 @@ export function useDeckAnalysis({
       allCards,
       commanderIdentity,
       shownRoles.roleCounts,
+      shownRoles.cardDrawSubtypeCounts,
       roleTargets,
       commander,
+      landsRole,
+      castability,
+      taplands,
       manaData.averageCmc,
       formatConfig,
       illegalCardNames,
@@ -203,5 +251,6 @@ export function useDeckAnalysis({
     shownRoles,
     validation,
     health,
+    castability,
   };
 }

@@ -4,6 +4,7 @@ import { synergyStrength, bySynergyStrength } from './synergyLift';
 import type { DeckView } from '@/lib/deck-analysis/deck-view';
 import type { ComboMatch } from '@/types/combos';
 import type { WinConditionAnalysis } from '@/deck-builder/services/winConditions/types';
+import { roleFarShort } from './validationChecklist';
 import { comboEndsGame, winningResultsFirst } from '@/deck-builder/services/winConditions/detect';
 import type { DeckPayoffs } from '@/deck-builder/services/winConditions/comboPayoffs';
 
@@ -77,7 +78,8 @@ export interface NextBestMoveInput {
   /** Curve-derived land-count advice — the lands RoleHealth from
    *  lib/deck-analysis/deck-analysis when its Karsten suggestion applied (commander deck,
    *  tagger ready, stable nonland sample). Absent → no land-count move. */
-  landAdvice?: { count: number; suggested: number };
+  /** Given only when the count is outside the accepted range (`landRangeFor`). */
+  landAdvice?: { count: number; suggested: number; basis?: string };
 }
 
 /** Display labels for the functional roles (mirrors planScore's ROLE_LABELS). */
@@ -195,6 +197,27 @@ export function buildNextBestMoves(input: NextBestMoveInput): NextBestMove[] {
   // same card across tiers.
   const usedCards = new Set<string>();
 
+  const roleMove = (role: string, current: number, target: number): NextBestMove => {
+    const label = roleLabel(role);
+    const labelLower = label.charAt(0).toLowerCase() + label.slice(1);
+    const gap = gapForRole(gapAnalysis, role, usedCards, ownedNames, ownedOnly);
+    const owns = gap != null && (ownedNames?.has(gap.name) ?? false);
+    const light = `Light on ${labelLower} (${current} of ${target}).`;
+    return {
+      id: `roles-${role}`,
+      tier: 2,
+      title: `Add ${label}`,
+      cardName: gap?.name,
+      detail: gap
+        ? owns
+          ? `${light} You own ${gap.name}${playedIn(gap.inclusion, 'decks')}.`
+          : `${light} Add ${gap.name}${playedIn(gap.inclusion, 'decks')}.`
+        : `${light} Add more ${labelLower} to hit the target.`,
+      navigateTo: SUBSCORE_VIEW.roles,
+      focus: 'fill-gaps',
+    };
+  };
+
   // ── Tier 1: structural — no detectable win path ─────────────────────────
   if (winConditions?.noClearWinCondition) {
     moves.push({
@@ -232,7 +255,7 @@ export function buildNextBestMoves(input: NextBestMoveInput): NextBestMove[] {
   // lib/deck-analysis/deck-analysis). Within ±1 is healthy; only a 2+ land gap earns a
   // hero slot so a one-land quibble never displaces a sharper move.
   if (input.landAdvice) {
-    const { count, suggested } = input.landAdvice;
+    const { count, suggested, basis = 'this curve' } = input.landAdvice;
     const delta = suggested - count;
     if (delta >= 2) {
       // A deck already at its card target has no free slot: the lands come
@@ -243,8 +266,8 @@ export function buildNextBestMoves(input: NextBestMoveInput): NextBestMove[] {
         tier: 2,
         title: full ? `Swap ${delta} spells for lands` : `Add ${delta} lands`,
         detail: full
-          ? `The deck is full at ${cardCount}/${deckTarget} and ${delta} lands short of ~${suggested} for this curve. Cut ${delta} of your weakest spells for basics.`
-          : `Add ${delta} lands to reach ~${suggested} for this curve. Basics work.`,
+          ? `The deck is full at ${cardCount}/${deckTarget} and ${delta} lands short of ~${suggested} for ${basis}. Cut ${delta} of your weakest spells for basics.`
+          : `Add ${delta} lands to reach ~${suggested} for ${basis}. Basics work.`,
         navigateTo: 'stats',
       });
     } else if (delta <= -2) {
@@ -252,10 +275,22 @@ export function buildNextBestMoves(input: NextBestMoveInput): NextBestMove[] {
         id: 'land-count',
         tier: 2,
         title: `Trim ${-delta} lands`,
-        detail: `Trim ${-delta} lands to ~${suggested} for this curve. Swap them for spells.`,
+        detail: `Trim ${-delta} lands to ~${suggested} for ${basis}. Swap them for spells.`,
         navigateTo: 'stats',
       });
     }
+  }
+
+  // ── Tier 2: a core role far short, whatever the score averages out to ────
+  // A deck with no removal or no draw can still score well on the other parts,
+  // and then nothing here ever said so.
+  for (const role of ['removal', 'cardDraw', 'ramp']) {
+    const target = roleTargets[role] ?? 0;
+    const current = roleCounts[role] ?? 0;
+    if (!roleFarShort(role, current, target)) continue;
+    const move = roleMove(role, current, target);
+    moves.push(move);
+    if (move.cardName) usedCards.add(move.cardName);
   }
 
   // ── Tier 2: quality — weakest non-partial sub-score < 75 ────────────────
@@ -274,24 +309,11 @@ export function buildNextBestMoves(input: NextBestMoveInput): NextBestMove[] {
       if (key === 'roles') {
         const deficit = mostDeficitRole(roleCounts, roleTargets);
         if (!deficit) continue;
-        const label = roleLabel(deficit.role);
-        const labelLower = label.charAt(0).toLowerCase() + label.slice(1);
-        const gap = gapForRole(gapAnalysis, deficit.role, usedCards, ownedNames, ownedOnly);
-        const owns = gap != null && (ownedNames?.has(gap.name) ?? false);
-        moves.push({
-          id: `roles-${deficit.role}`,
-          tier: 2,
-          title: `Add ${label}`,
-          cardName: gap?.name,
-          detail: gap
-            ? owns
-              ? `Light on ${labelLower} (${deficit.current} of ${deficit.target}). You own ${gap.name}${playedIn(gap.inclusion, 'decks')}.`
-              : `Light on ${labelLower} (${deficit.current} of ${deficit.target}). Add ${gap.name}${playedIn(gap.inclusion, 'decks')}.`
-            : `Light on ${labelLower} (${deficit.current} of ${deficit.target}). Add more ${labelLower} to hit the target.`,
-          navigateTo: SUBSCORE_VIEW.roles,
-          focus: 'fill-gaps',
-        });
-        if (gap) usedCards.add(gap.name);
+        // Already said above: don't name a second card for the same role.
+        if (moves.some((m) => m.id === `roles-${deficit.role}`)) continue;
+        const move = roleMove(deficit.role, deficit.current, deficit.target);
+        moves.push(move);
+        if (move.cardName) usedCards.add(move.cardName);
         continue;
       }
 

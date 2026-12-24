@@ -40,6 +40,9 @@ export interface WinConditionInput {
   deckSynergy: DeckSynergy;
   /** Format string — "commander" gates voltron/commander-damage path. */
   format: string;
+  /** What the deck's own cards turn into a win (`deckComboPayoffs`), the rule
+   *  the Coach's combo rows read. Omitted, a loop's results alone decide. */
+  payoffs?: DeckPayoffs;
 }
 
 // ── Alt-win oracle scan ───────────────────────────────────────────────────────
@@ -350,10 +353,11 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
   // ── 1. Infinite combos ────────────────────────────────────────────────────
   // A combo still waiting for a card it doesn't name is not in the deck.
   const complete = combosInDeck.filter((c) => c.templatesSatisfied !== false);
-  const comboWin = complete.filter((c) => comboBucket(c.results) !== 'other');
+  const comboWin = complete.filter((c) => comboEndsGame(c.results, input.payoffs));
   if (comboWin.length > 0) {
     const allCards = Array.from(new Set(comboWin.flatMap((c) => c.cards)));
-    const buckets = comboWin.map((c) => comboBucket(c.results));
+    // A loop the deck's own card converts has no label bucket of its own.
+    const buckets = comboWin.map((c) => comboBucket(c.results)).filter((b) => b !== 'other');
     const dominant = (['win', 'damage', 'tokens', 'grow', 'mill'] as const).find((b) =>
       buckets.includes(b)
     );
@@ -371,7 +375,7 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
     candidates.push({
       category: 'infinite-combo',
       label: 'Infinite combo',
-      summary: `${comboWin.length} complete ${dominant ? suffixes[dominant] : 'combo'} in the deck: ${marquee.slice(0, 2).join(' + ')}`,
+      summary: `${comboWin.length} complete ${dominant ? suffixes[dominant] : `combo${comboWin.length === 1 ? '' : 's'} a payoff in the deck finishes`} in the deck: ${marquee.slice(0, 2).join(' + ')}`,
       evidence: allCards.slice(0, 8),
       score: 5 + comboWin.length * 3,
       // Assembled = every library piece of any ONE complete combo drawn.
@@ -506,9 +510,10 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
   const drainCards: string[] = [];
   for (const card of scanCards) {
     const parsed = parseCard(card);
-    const s = sacrificeSignals(parsed.oracle);
-    if (s.outlet) sacOutlets.push(card.name);
-    if (s.rewards) sacPayoffs.push(card.name);
+    if (sacrificeSignals(parsed.oracle).outlet) sacOutlets.push(card.name);
+    // The Engine panel's payoff list: "whenever a creature dies" (Blood
+    // Artist) pays off a sacrifice as much as "whenever you sacrifice".
+    if (classifyCard(card).payoffs.some((p) => p.axis === 'sacrifice')) sacPayoffs.push(card.name);
     if (drainsDamage(parsed.oracle)) drainCards.push(card.name);
   }
   const aristoInvested = investedSet.has('sacrifice');
@@ -607,11 +612,16 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
   // runs a few bodies. Below that floor, "no clear win condition" is the honest
   // answer.
   const hasSpecificPath = candidates.length > 0;
+  const idleLoops = complete.length - comboWin.length;
   if (!hasSpecificPath && creatureCount >= COMBAT_MIN_CREATURES) {
     candidates.push({
       category: 'combat',
       label: 'Combat / aggro',
-      summary: `${creatureCount} creature${creatureCount === 1 ? '' : 's'} for combat`,
+      summary: `${creatureCount} creature${creatureCount === 1 ? '' : 's'} for combat${
+        idleLoops > 0
+          ? `. ${idleLoops} combo${idleLoops === 1 ? " doesn't" : "s don't"} end the game on ${idleLoops === 1 ? 'its' : 'their'} own`
+          : ''
+      }`,
       evidence: [],
       score: Math.min(creatureCount, 10),
     });

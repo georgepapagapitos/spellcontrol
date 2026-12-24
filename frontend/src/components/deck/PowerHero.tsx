@@ -1,4 +1,5 @@
 import type { JSX, ReactNode } from 'react';
+import { axisBalance } from '@/deck-builder/services/synergy/deckSynergy';
 import './PowerHero.css';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { bracketLabel } from '@/deck-builder/services/deckBuilder/bracketEstimator';
@@ -30,8 +31,6 @@ export interface PowerHeroProps {
   engineProducers?: number;
   /** Payoff count for the primary axis. */
   enginePayoffs?: number;
-  /** True when the synergy analysis flagged a lopsided engine. */
-  engineLopsided?: boolean;
   comboInDeck: number;
   /** One-away combos: every piece but one is in the deck. */
   comboOneAway: number;
@@ -191,7 +190,6 @@ export function PowerHero({
   engineLabel,
   engineProducers,
   enginePayoffs,
-  engineLopsided,
   comboInDeck,
   comboOneAway,
   comboOwnedMissing,
@@ -220,7 +218,9 @@ export function PowerHero({
 
   const producers = engineProducers ?? 0;
   const payoffs = enginePayoffs ?? 0;
-  const engineBalanced = producers > 0 && payoffs > 0 && !engineLopsided;
+  // Each word follows from this engine's own numbers: another axis's warning
+  // used to print "Lopsided" on a balanced one.
+  const balance = axisBalance(producers, payoffs);
   // An estimate made before the combo match answered is a floor. On Auto it
   // is the headline; with a stated bracket it is the second half of the verdict.
   const estimateIsFloor =
@@ -339,12 +339,12 @@ export function PowerHero({
               </span>
               <span className="power-hero-engine-verdict">
                 <SeparatedList>
-                  {engineLopsided ? (
+                  {balance === 'lopsided' ? (
                     <span className="power-hero-lopsided">
                       <AlertTriangle className="power-hero-warn-icon" aria-hidden="true" />
                       Lopsided
                     </span>
-                  ) : engineBalanced ? (
+                  ) : balance === 'balanced' ? (
                     <span className="power-hero-balanced">Balanced engine</span>
                   ) : null}
                   <span className="power-hero-engine-counts">

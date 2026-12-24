@@ -1,4 +1,5 @@
 import { estimatedBracket, statedBracket } from '@/lib/deck/bracket-scheme';
+import { effectiveBracket } from '@/lib/deck/bracket-scheme';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { useDecksStore, type Deck } from '@/store/decks';
 import { useBuildTimeNudge } from '@/lib/coach/use-build-time-nudge';
@@ -172,11 +173,13 @@ export function useDeckAnalysisData({
         commander: deck.commander,
         partnerCommander: deck.partnerCommander,
         mainboard: deck.cards,
+        bracket: effectiveBracket(deck),
       },
       taggerReady
     ).roles.find((r) => r.key === 'lands');
-    return lands?.suggested != null
-      ? { count: lands.count, suggested: lands.suggested }
+    // Quiet inside the range the deck's curve and bracket accept.
+    return lands?.suggested != null && lands.status !== 'ok'
+      ? { count: lands.effective ?? lands.count, suggested: lands.suggested, basis: lands.basis }
       : undefined;
   }, [deck, taggerReady]);
 
@@ -195,6 +198,15 @@ export function useDeckAnalysisData({
         ? computeRoleCounts(deckSlots.map((c) => c.card)).roleCounts
         : storedRoleCounts,
     [deckSlots, storedRoleCounts, taggerReady]
+  );
+
+  // Tutors find one card; the draw check and the Coach's draw advice leave them out.
+  const drawTutors = useMemo(
+    () =>
+      deckSlots && taggerReady
+        ? (computeRoleCounts(deckSlots.map((c) => c.card)).cardDrawSubtypeCounts.tutor ?? 0)
+        : 0,
+    [deckSlots, taggerReady]
   );
 
   // E458: the upgrade plan's bracket side. Built only while the plan is open:
@@ -230,7 +242,10 @@ export function useDeckAnalysisData({
   const refused = useRefusedNames(deck);
   const nextBestMoves = useMemo(() => {
     if (!deck || !DECK_FORMAT_CONFIGS[deck.format].hasCommander) return [];
-    const roleCounts = liveRoleCounts ?? {};
+    const roleCounts = {
+      ...liveRoleCounts,
+      cardDraw: Math.max(0, (liveRoleCounts?.cardDraw ?? 0) - drawTutors),
+    };
     // Banned, or already refused this session: the next move shows instead.
     const unavailable = (name: string) =>
       !!bannedNames?.has(name) || refused.has(name.toLowerCase());
@@ -266,6 +281,7 @@ export function useDeckAnalysisData({
   }, [
     deck,
     liveRoleCounts,
+    drawTutors,
     mainboardComboData,
     ownedNames,
     ownedOnly,

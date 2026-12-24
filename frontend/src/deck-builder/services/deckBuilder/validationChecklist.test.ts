@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  alwaysEntersTapped,
   buildValidationChecklist,
+  healthHeldBack,
+  roleFarShort,
   summarizeValidation,
   type ValidationInput,
 } from './validationChecklist';
@@ -208,5 +211,39 @@ describe('any-number cards and unknown role targets', () => {
     });
     expect(known.rolesUnchecked).toBe(false);
     expect(buildValidationChecklist({ cards: legalDeck() }).rolesUnchecked).toBe(false);
+  });
+});
+
+describe('the checks behind build health (E1218)', () => {
+  const run = (extra: Partial<ValidationInput>) =>
+    buildValidationChecklist({ cards: legalDeck(), ...extra });
+
+  it('keeps tutors out of the draw count and says so', () => {
+    const r = run({ roleCounts: { cardDraw: 9 }, roleTargets: ROLE_TARGETS, drawTutors: 6 });
+    expect(r.checks.find((c) => c.id === 'cardDraw')).toMatchObject({
+      detail: '3 / 10, tutors not counted',
+      blocksDialedIn: true,
+    });
+  });
+
+  it('holds health for a role far short, not for one short of one', () => {
+    expect(roleFarShort('removal', 7, 10)).toBe(true);
+    expect(roleFarShort('removal', 4, 6)).toBe(false);
+    expect(roleFarShort('removal', 2, 4)).toBe(true);
+    expect(roleFarShort('boardwipe', 0, 2)).toBe(false);
+    expect(healthHeldBack(run({ lands: { count: 34, range: [35, 37] } }))).toBe(false);
+    expect(healthHeldBack(run({ lands: { count: 28, range: [35, 37] } }))).toBe(true);
+  });
+
+  it('counts only lands that always enter tapped', () => {
+    expect(alwaysEntersTapped({ oracle_text: 'This land enters tapped.' })).toBe(true);
+    expect(
+      alwaysEntersTapped({ oracle_text: 'This land enters tapped unless you control a Forest.' })
+    ).toBe(false);
+    expect(
+      alwaysEntersTapped({
+        oracle_text: "As this land enters, you may pay 2 life. If you don't, it enters tapped.",
+      })
+    ).toBe(false);
   });
 });

@@ -33,7 +33,7 @@ import { useDeckPrices } from '../deck/use-deck-prices';
 import { effectiveBracket } from '../../store/decks';
 import { bracketTextWithEstimate } from '@/lib/deck-analysis/format-bracket-label';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
-import { analyzeDeckSynergy } from '@/deck-builder/services/synergy/deckSynergy';
+import { analyzeDeckSynergy, primaryEngine } from '@/deck-builder/services/synergy/deckSynergy';
 import { DeckDisplay } from '../deck/DeckDisplay';
 import { type DeckView } from '@/lib/deck-analysis/deck-view';
 import type { DeckDisplayProps } from '../deck/deck-display-types';
@@ -549,10 +549,9 @@ export function SharedDeckSurface({
               bracketOverridden={deck.bracketOverride != null}
               bracketEstimate={estimatedBracket(deck) ?? null}
               statedBeforeUpdate={statedBeforeUpdate(deck)}
-              engineLabel={deck.synergyAnalysis?.axes[0]?.label}
-              engineProducers={deck.synergyAnalysis?.axes[0]?.producers}
-              enginePayoffs={deck.synergyAnalysis?.axes[0]?.payoffs}
-              engineLopsided={(deck.synergyAnalysis?.warnings.length ?? 0) > 0}
+              engineLabel={primaryEngine(deck.synergyAnalysis?.axes)?.label}
+              engineProducers={primaryEngine(deck.synergyAnalysis?.axes)?.producers}
+              enginePayoffs={primaryEngine(deck.synergyAnalysis?.axes)?.payoffs}
               comboInDeck={completeCombos.complete.length}
               comboOneAway={oneCardShort.length + completeCombos.needsCard.length}
               comboOwnedMissing={comboOwnedMissingCount}

@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, Suspense, type JSX } from 'react';
+import { healthHeldBack } from '@/deck-builder/services/deckBuilder/validationChecklist';
 import { noPageSubject, type EdhrecGap } from '@/deck-builder/services/edhrec/missing';
 import { retryableLazy } from '@/lib/util/retryable-lazy';
 import { ArrowRight } from 'lucide-react';
@@ -119,6 +120,9 @@ const CHECK_TO_LANE: Record<string, LaneId> = {
   cardDraw: 'fill-gaps',
   boardwipe: 'fill-gaps',
   curve: 'fill-gaps',
+  lands: 'lands',
+  castable: 'lands',
+  tapped: 'lands',
 };
 
 // ── Helpers ───────────────────────────────────────────────────────────────
@@ -309,12 +313,14 @@ export function DeckIdentityCard({
                 {planScore && analysisState === 'ready' && (
                   <span className="deck-identity-card-aside">
                     <SeparatedList>
-                      <span>{bandFor(planScore.overall)}</span>
+                      <span>
+                        {healthHeldBack(validation) ? bandFor(0) : bandFor(planScore.overall)}
+                      </span>
                       {planScore.limitedData && <span>limited data</span>}
                     </SeparatedList>
                     <InfoTip
                       label="build health"
-                      text={`Each part scores out of 100. ${DIALED_IN_LINE} or higher reads as Dialed in.`}
+                      text={`Each part scores out of 100. ${DIALED_IN_LINE} or higher reads as Dialed in, unless a deck check on lands, colors or a core role misses badly.`}
                     />
                   </span>
                 )}

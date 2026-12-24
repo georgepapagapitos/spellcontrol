@@ -1,6 +1,7 @@
 import { logger } from '@/lib/util/logger';
 import { bestEffortBudget } from '@/deck-builder/lib/best-effort';
 import { HARDCODED_GAME_CHANGERS } from '@spellcontrol/deck-metrics';
+import { deckComboPayoffs } from '../winConditions/comboPayoffs';
 import { comboStillNeedsCard } from '@/lib/deck-analysis/combo-complete';
 import { dropUnbackedColorSwaps } from './colorShortfall';
 import { analyzeCastability, shortColorSymbols } from '@/lib/deck-analysis/castability';
@@ -619,6 +620,7 @@ async function buildEdhrecMissingResult(
       })),
       deckSynergy,
       format: 'commander',
+      payoffs: deckComboPayoffs([...params.cards, params.commander]),
     });
   } catch (err) {
     logger.warn(
@@ -779,6 +781,7 @@ export async function analyzeCommanderDeck(
         })),
         deckSynergy,
         format: 'commander',
+        payoffs: deckComboPayoffs([...params.cards, params.commander]),
       });
     } catch (err) {
       logger.warn('[CommanderDeckAnalysis] Win-condition detection failed:', err);

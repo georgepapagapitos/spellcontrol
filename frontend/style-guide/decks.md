@@ -2536,3 +2536,17 @@ Model-written text always says so. The rulings:
   a real-oracle fixture, never from memory.
 
 ---
+
+## Analysis verdicts follow from their own numbers (E1218, 2026-12-23)
+
+- **Name an engine only when one axis has both halves** (`primaryEngine`); the
+  hero and the Engine panel name the same one. "Balanced engine" needs the
+  smaller side at least a third of the larger, "Lopsided" a side under a fifth
+  of the other. In between, the counts speak and no word is added.
+- **Land advice stays quiet inside the accepted range** (`landRangeFor`): one
+  either side of the curve's figure, widened to the bracket's measured range.
+  A spell // land card counts as half a land; cheap card draw lowers the figure.
+- **Build health never reads "Dialed in" over a failed foundation**: lands more
+  than one under the range, colors on time in under three quarters of games,
+  over a third of lands always tapped, or a core role far short
+  (`roleFarShort`). The draw check leaves tutors out and says so.

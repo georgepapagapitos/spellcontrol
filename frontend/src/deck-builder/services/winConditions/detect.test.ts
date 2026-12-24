@@ -1184,3 +1184,38 @@ describe('assembly', () => {
     expect(result.noClearWinCondition).toBe(true);
   });
 });
+
+describe('how it wins reads the deck, not only the labels (E1218)', () => {
+  const blood = card(
+    'Blood Artist',
+    'Whenever Blood Artist or another creature dies, target player loses 1 life and you gain 1 life.',
+    'Creature — Vampire'
+  );
+  const altar = card("Ashnod's Altar", 'Sacrifice a creature: Add {C}{C}.', 'Artifact');
+
+  it('counts a "whenever a creature dies" card as an aristocrats payoff', () => {
+    const result = detectWinConditions(
+      input({ cards: [blood, altar], deckSynergy: emptySynergy(['sacrifice']) })
+    );
+    expect(result.primary?.summary).toContain('1 payoff');
+    expect(result.primary?.summary).not.toContain('0 payoffs');
+  });
+
+  const creatures = Array.from({ length: 20 }, (_, i) => card(`Bear ${i}`, '', 'Creature — Bear'));
+  const manaLoop = { results: ['Infinite colorless mana'], cards: ['A', 'B'] };
+
+  it('says combos that do not end the game beside a combat read', () => {
+    const result = detectWinConditions(input({ cards: creatures, combosInDeck: [manaLoop] }));
+    expect(result.primary?.summary).toBe(
+      "20 creatures for combat. 1 combo doesn't end the game on its own"
+    );
+  });
+
+  it('counts a loop the deck can finish as a combo win', () => {
+    const result = detectWinConditions(
+      input({ cards: creatures, combosInDeck: [manaLoop], payoffs: new Set(['mana']) })
+    );
+    expect(result.primary?.category).toBe('infinite-combo');
+    expect(result.primary?.summary).toContain('a payoff in the deck finishes');
+  });
+});
