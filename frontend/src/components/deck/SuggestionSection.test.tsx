@@ -126,9 +126,9 @@ describe('suggestion sections in the card preview', () => {
 
   it('leave out of Similar cards what Swap this card already offers', () => {
     localStorage.setItem(SIMILAR_OPEN_KEY, '1');
-    render(similar(['Farseek']));
+    render(similar(['Cultivate', 'Farseek']));
+    expect(screen.queryByText('Cultivate')).toBeNull();
     expect(screen.queryByText('Farseek')).toBeNull();
-    expect(screen.getByText('Cultivate')).toBeTruthy();
     expect(screen.getByText('Nature’s Lore')).toBeTruthy();
   });
 

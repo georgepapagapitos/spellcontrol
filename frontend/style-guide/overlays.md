@@ -240,7 +240,7 @@ calc(100vw - 4rem)) }`) — the two-class form outweighs the shell rule
     closed one records no "shown" suggestion label, and Similar cards leaves
     out a card Swap this card already lists. Similar cards shows only what
     EDHREC lists as similar, so its closed row says "From EDHREC" and it does
-    nothing at all until opened; opened, it shows at most two rows. Its states
+    nothing at all until opened; opened, it shows at most one row. Its states
     are lines in one `role="status"`: "No close match for {card} in this
     deck.", "EDHREC data doesn’t cover {card} yet." and "Couldn’t load similar
     cards." with Retry. A basic land gets no section.

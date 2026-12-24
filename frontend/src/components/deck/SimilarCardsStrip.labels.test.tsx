@@ -63,18 +63,18 @@ function renderStrip() {
 }
 
 describe('SimilarCardsStrip suggestion labels', () => {
-  it('labels a swap with its rank across both groups', () => {
+  it('labels a swap with its rank', () => {
     const { container } = renderStrip();
     const buttons = container.querySelectorAll<HTMLButtonElement>('.deck-card-row-act');
-    fireEvent.click(buttons[1]);
+    fireEvent.click(buttons[0]);
     expect(sent).toEqual([
-      expect.objectContaining({ surface: 'similar', action: 'shown', n: 2 }),
+      expect.objectContaining({ surface: 'similar', action: 'shown', n: 1 }),
       expect.objectContaining({
         surface: 'similar',
         action: 'accept',
-        rank: 2,
+        rank: 1,
         reason: 'similar',
-        cardIn: 'Farseek',
+        cardIn: 'Cultivate',
         cardOut: 'Rampant Growth',
       }),
     ]);

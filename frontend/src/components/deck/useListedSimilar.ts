@@ -4,7 +4,7 @@
  *
  * Only that list, on purpose. Ranking the whole card pool by tags and card
  * facts was right about two times in three, and the panel is better with
- * nothing than with a guess: blind ratings put the list's first matches near
+ * nothing than with a guess: blind ratings put the list's first match near
  * four in five, and its later ones lower.
  *
  * One lookup of at most six names gives color identity, legality and price.

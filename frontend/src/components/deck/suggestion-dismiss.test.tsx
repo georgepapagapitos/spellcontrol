@@ -125,21 +125,22 @@ describe('Similar cards: Not for this deck', () => {
       />
     );
 
-  it('hides the row from either group, labels it by rank across groups, and Undo restores it', () => {
+  it('hides the row, shows the next match, and Undo restores it', () => {
     renderStrip();
-    hideFromMenu('Farseek');
-    expect(screen.queryByRole('button', { name: 'Swap in Farseek' })).toBeNull();
+    hideFromMenu('Cultivate');
+    expect(screen.queryByRole('button', { name: 'Swap in Cultivate' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Swap in Farseek' })).toBeTruthy();
     expect(labelsOf('dismiss')).toEqual([
       expect.objectContaining({
         surface: 'similar',
-        rank: 2,
+        rank: 1,
         reason: 'similar',
-        cardIn: 'Farseek',
+        cardIn: 'Cultivate',
         cardOut: 'Rampant Growth',
       }),
     ]);
     undo();
-    expect(screen.getByRole('button', { name: 'Swap in Farseek' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Swap in Cultivate' })).toBeTruthy();
     expect(labelsOf('undo')).toEqual([expect.objectContaining({ surface: 'similar' })]);
   });
 
