@@ -1,5 +1,5 @@
 import {
-  keepPrintingPrice,
+  keepEuroPrice,
   settlePickedPrice,
   type PickedPrinting,
 } from '@/lib/collection/picked-printing';
@@ -592,13 +592,14 @@ function restoreListEntry(
 }
 
 /**
- * Ask for the printings a change brought in with no price at all, so they don't
- * read as unpriced until the next load. A refresh clears the store's `error`,
+ * For a euro viewer: ask for the printings a change brought in with no price, so
+ * they don't read as unpriced until the next load. A refresh clears the store's `error`,
  * so it stands aside while a failed save is being reported.
  */
 function priceUnpriced(before: readonly EnrichedCard[]): void {
   const { cards, error, refreshPrices } = useCollectionStore.getState();
-  if (error || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+  if (getCurrency() !== 'EUR' || error) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   const had = new Set(before.map((c) => priceKey(c.scryfallId, c.finish)));
   const ids = cards
     .filter(
@@ -606,7 +607,6 @@ function priceUnpriced(before: readonly EnrichedCard[]): void {
         c.scryfallId &&
         !had.has(priceKey(c.scryfallId, c.finish)) &&
         !c.proxy &&
-        c.pricedAt === undefined &&
         !(c.purchasePrice > 0)
     )
     .map((c) => c.scryfallId);
@@ -716,7 +716,8 @@ export const useCollectionStore = create<CollectionState>()(
         // display currency, as an edit does.
         seedCardPrices(newCards);
         const stateUpdate: Partial<CollectionState> = {
-          cards: applyPrices(newCards),
+          // A dollar viewer's figures are already the server's.
+          cards: basisCurrency === 'EUR' ? applyPrices(newCards) : newCards,
           fileName,
           scryfallHits: response.scryfallHits,
           scryfallMisses: response.scryfallMisses,
@@ -884,6 +885,7 @@ export const useCollectionStore = create<CollectionState>()(
         // An edit hands in USD figures; show what the price cache says in the
         // display currency.
         seedCardPrices(cards);
+        if (picked) keepEuroPrice(picked);
         set({ cards: applyPrices(cards) });
         if (lostCopy) {
           remapCollectionDependents(s.cards, cards);
@@ -925,8 +927,8 @@ export const useCollectionStore = create<CollectionState>()(
         // Cache the Scryfall prices first: applyPrices would otherwise give a foil
         // with no entry the non-foil figure. It is also the proxy-to-$0 chokepoint.
         const before = get().cards;
-        keepPrintingPrice({ card, finish: landed });
         seedCardPrices(rows);
+        keepEuroPrice({ card, finish: landed });
         set({ cards: [...get().cards, ...applyPrices(rows)] });
         try {
           await saveCollection(buildStored({ ...get() }));
@@ -1043,7 +1045,11 @@ export const useCollectionStore = create<CollectionState>()(
             const prev = getPrice(id, c.finish);
             if (prev && (prev.usd > 0 || (prev.eur ?? 0) > 0)) {
               // Both figures were asked for just now.
-              entries[key] = { ...prev, pricedAt: now, eurAt: undefined };
+              // A euro-only entry the server said nothing about still has no dollars.
+              entries[key] =
+                prev.pricedAt === 0
+                  ? { ...prev, eurAt: now }
+                  : { ...prev, pricedAt: now, eurAt: undefined };
             } else if (!prev && !c.proxy && !holdsPriceOverride(c) && getCurrency() === 'USD') {
               // What the card reads once `entries` apply: a foil with no price
               // of its own reads the non-foil one.

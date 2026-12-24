@@ -15,35 +15,50 @@ export interface PickedPrinting {
 }
 
 /**
- * Fill the price cache's gaps from the printing. It never replaces a stored
- * figure: how old the looked-up one is isn't known, and a refresh owns that.
+ * The printing's euro figure for a finish, falling back to another finish's as
+ * the server's refresh does (`pickEurForFinish`); 0 when it has none.
  */
-export function keepPrintingPrice({ card, finish }: PickedPrinting): void {
-  const usd = printingPrice(card.prices, finish, 'USD');
-  const eur = printingPrice(card.prices, finish, 'EUR');
-  if (!card.id || !(usd > 0 || eur > 0)) return;
-  const have = getPrice(card.id, finish);
-  const key = priceKey(card.id, finish);
-  if (!have)
-    setPrices({ [key]: { usd, pricedAt: Date.now(), ...(eur > 0 ? { eur } : undefined) } });
-  else if (have.eur === undefined && eur > 0)
-    setPrices({ [key]: { ...have, eur, eurAt: Date.now() } });
+function euroFigure(card: ScryfallCard, finish: Finish): number {
+  const order: Finish[] = finish === 'nonfoil' ? ['nonfoil', 'foil'] : ['foil', 'nonfoil'];
+  for (const f of order) {
+    const eur = printingPrice(card.prices, f, 'EUR');
+    if (eur > 0) return eur;
+  }
+  return 0;
 }
 
 /**
- * The edited cards, priced for the finish that was picked. An edit fills a
- * missing finish with another finish's figure, and saving that would write it
- * into this finish's cache entry, for every other copy to show: a foil switched
- * to non-foil with the lookup down put 40 dollars on a 2 dollar card. A finish
- * the printing has no figure for carries none.
+ * Add the printing's euro figure to the price cache; call it once the saved rows
+ * have seeded their dollars. It writes no dollar figure (a row does that, with
+ * its own fallback between finishes) and replaces no stored one: how old a
+ * looked-up figure is isn't known, and a refresh owns that.
+ */
+export function keepEuroPrice({ card, finish }: PickedPrinting): void {
+  const eur = euroFigure(card, finish);
+  if (!card.id || !(eur > 0)) return;
+  const have = getPrice(card.id, finish);
+  if (have?.eur !== undefined) return;
+  // Beside a stored dollar figure the euro one takes its age: a later stamp
+  // would pass for a newer row, and `seedCardPrices` would save it as dollars.
+  const entry = have ? { ...have, eur } : { usd: 0, pricedAt: 0, eur, eurAt: Date.now() };
+  setPrices({ [priceKey(card.id, finish)]: entry });
+}
+
+/**
+ * The edited cards, minus a borrowed figure that would replace a stored one. An
+ * edit fills a finish the printing has no dollar figure for with another
+ * finish's, and saving that writes it over this finish's cache entry, for every
+ * other copy to show: a foil switched to non-foil with the lookup down put 40
+ * dollars on a 2 dollar card. With nothing stored, the borrowed figure stands.
  */
 export function settlePickedPrice(cards: EnrichedCard[], picked: PickedPrinting): EnrichedCard[] {
-  keepPrintingPrice(picked);
   const { card, finish } = picked;
-  const usd = printingPrice(card.prices, finish, 'USD'); // usd: a saved card's price
+  if (printingPrice(card.prices, finish, 'USD') > 0) return cards; // usd: a saved card's price
+  const stored = getPrice(card.id, finish);
+  if (!(stored && stored.pricedAt !== 0 && stored.usd > 0)) return cards;
   return cards.map((c) =>
     c.scryfallId !== card.id || c.finish !== finish || c.proxy || holdsPriceOverride(c)
       ? c
-      : { ...c, purchasePrice: usd, pricedAt: usd > 0 ? c.pricedAt : undefined }
+      : { ...c, purchasePrice: 0, pricedAt: undefined }
   );
 }
