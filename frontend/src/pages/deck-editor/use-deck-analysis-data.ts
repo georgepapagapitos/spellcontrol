@@ -200,8 +200,9 @@ export function useDeckAnalysisData({
       },
       taggerReady
     ).roles.find((r) => r.key === 'lands');
-    // Quiet inside the range the deck's curve and bracket accept.
-    return lands?.suggested != null && lands.status !== 'ok'
+    // Quiet inside the range the deck's curve and bracket accept, and until a
+    // bracket is read: the range moves with it, as the checks' land row does.
+    return effectiveBracket(deck) && lands?.suggested != null && lands.status !== 'ok'
       ? { count: lands.effective ?? lands.count, suggested: lands.suggested, basis: lands.basis }
       : undefined;
   }, [deck, taggerReady]);
