@@ -11,6 +11,7 @@
  * once the user changes a row, and hands the result's `toCreate` list to the
  * store's `createBinders`. A row that would land nothing is never created.
  */
+import { currencySymbol } from '@/lib/collection/currency';
 import type {
   BinderDef,
   BinderFilter,
@@ -93,7 +94,9 @@ export interface ShelfRowDef {
 export const SHELF_PULL_OUTS: readonly (ShelfRowDef & { id: PullOutId })[] = [
   {
     id: 'value',
-    name: 'Worth $5 or more',
+    get name() {
+      return `Worth ${currencySymbol()}5 or more`;
+    },
     filter: { priceMin: 5 },
     sortPresetId: 'most-valuable',
     color: '#c9a94a',
@@ -256,11 +259,18 @@ function setSplitBuckets(pile: EnrichedCard[], setMap: SetMap | undefined): Shel
   }));
 }
 
-const PRICE_TIERS: { id: string; name: string; priceMin: number; color: string }[] = [
-  { id: 'price-20', name: 'Worth $20 or more', priceMin: 20, color: '#c9a94a' },
-  { id: 'price-5', name: 'Worth $5 to $20', priceMin: 5, color: '#d4bb6e' },
-  { id: 'price-1', name: 'Worth $1 to $5', priceMin: 1, color: '#e0cf96' },
+const PRICE_TIERS: { id: string; priceMin: number; priceMax?: number; color: string }[] = [
+  { id: 'price-20', priceMin: 20, color: '#c9a94a' },
+  { id: 'price-5', priceMin: 5, priceMax: 20, color: '#d4bb6e' },
+  { id: 'price-1', priceMin: 1, priceMax: 5, color: '#e0cf96' },
 ];
+
+function priceTierName({ priceMin, priceMax }: { priceMin: number; priceMax?: number }): string {
+  const sym = currencySymbol();
+  return priceMax === undefined
+    ? `Worth ${sym}${priceMin} or more`
+    : `Worth ${sym}${priceMin} to ${sym}${priceMax}`;
+}
 
 /** Price tiers first (highest first — first-match-wins means a lower tier's
  *  `priceMin` only ever sees what the tier above it didn't already take, so
@@ -269,7 +279,7 @@ const PRICE_TIERS: { id: string; name: string; priceMin: number; color: string }
 function valueThenColorBuckets(): ShelfRowDef[] {
   const tiers: ShelfRowDef[] = PRICE_TIERS.map((t) => ({
     id: t.id,
-    name: t.name,
+    name: priceTierName(t),
     filter: { priceMin: t.priceMin },
     sortPresetId: 'most-valuable',
     color: t.color,

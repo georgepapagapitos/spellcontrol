@@ -1,3 +1,4 @@
+import { currencySymbol } from '@/lib/collection/currency';
 import type { BinderFilter, ChipExpression } from '@/types/index';
 
 /**
@@ -65,7 +66,9 @@ export const STARTER_TEMPLATES: StarterTemplate[] = [
   // ── Pull out a pile ───────────────────────────────────────────────────
   {
     id: 'value',
-    label: 'Worth $1 or more',
+    get label() {
+      return `Worth ${currencySymbol()}1 or more`;
+    },
     description: 'Cards to keep safe',
     group: 'pull',
     filter: { priceMin: 1 },
@@ -74,7 +77,9 @@ export const STARTER_TEMPLATES: StarterTemplate[] = [
   {
     id: 'trade',
     label: 'Trade binder',
-    description: 'Your spare copies worth $1 or more',
+    get description() {
+      return `Your spare copies worth ${currencySymbol()}1 or more`;
+    },
     group: 'pull',
     // "Spare copies" (E495 coordinator review) is a real per-copy engine
     // decision — see @spellcontrol/binder-routing's computeSpareCopyIds — not

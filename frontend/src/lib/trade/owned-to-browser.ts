@@ -1,3 +1,4 @@
+import { getCurrency } from '@/lib/collection/currency';
 import { computeSpareCopyIds } from '@spellcontrol/binder-routing';
 import type { AllocationInfo } from '@/lib/collection/allocations-core';
 import type { PublicCard } from '@/lib/social/shared-types';
@@ -52,6 +53,7 @@ function toRow(card: EnrichedCard, inDeck: boolean, spare: boolean): PublicCard 
     proxy: card.proxy,
     misprint: card.misprint,
     purchasePrice: card.purchasePrice,
+    priceCurrency: getCurrency(),
     cmc: card.cmc,
     typeLine: card.typeLine,
     colorIdentity: card.colorIdentity,

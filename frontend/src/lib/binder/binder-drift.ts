@@ -388,7 +388,7 @@ export function formatDriftReason(reason: DriftReason): string {
 function formatPrice(p: number): string {
   // Zero keeps its terse historical form ("$0") — drift lines compare two
   // observed prices, so a bare $0 reads as "had/has no price" at a glance.
-  return p === 0 ? '$0' : formatMoney(p);
+  return formatMoney(p, { wholeDollars: p === 0 });
 }
 
 /** Convenience used by the banner: does this binder have anything to show? */
