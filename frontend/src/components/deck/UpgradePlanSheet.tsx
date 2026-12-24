@@ -182,19 +182,36 @@ export function UpgradePlanSheet({
     const seen = new Set(liveCutList.map((c) => c.name));
     return [...liveCutList, ...liveTools.weakestCuts.filter((c) => !seen.has(c.name))];
   }, [liveCutList, liveTools]);
-  const live: PlanInputs = {
-    moves: liveMoves,
-    cuts: liveCuts,
-    tools: liveTools,
-    judge: liveJudge,
-    tierOf: liveTierOf,
-    roleCounts: liveRoleCounts,
-    roleTargets: liveRoleTargets,
-    openSlots: liveOpenSlots,
-    prices,
-    unpriced: pricesIncomplete,
-    deckKey,
-  };
+  // One object until something in it really changes: what a held plan is
+  // compared with.
+  const live = useMemo<PlanInputs>(
+    () => ({
+      moves: liveMoves,
+      cuts: liveCuts,
+      tools: liveTools,
+      judge: liveJudge,
+      tierOf: liveTierOf,
+      roleCounts: liveRoleCounts,
+      roleTargets: liveRoleTargets,
+      openSlots: liveOpenSlots,
+      prices,
+      unpriced: pricesIncomplete,
+      deckKey,
+    }),
+    [
+      liveMoves,
+      liveCuts,
+      liveTools,
+      liveJudge,
+      liveTierOf,
+      liveRoleCounts,
+      liveRoleTargets,
+      liveOpenSlots,
+      prices,
+      pricesIncomplete,
+      deckKey,
+    ]
+  );
   const inputs = held ?? live;
   const { moves, roleCounts } = inputs;
   const ceiling = goal === 'up' ? upTarget : tools.current;
@@ -248,23 +265,32 @@ export function UpgradePlanSheet({
 
   if (!held && !loading && !failed && plan.picks.length > 0) setFrozen(live);
 
-  // What a refresh would show, once everything new has answered.
-  const fresh =
-    held && !waiting && !facts?.failed && analysisState !== 'error' && !pricesIncomplete
-      ? run(live)
-      : null;
+  // What a refresh would show, once everything new has answered. A plan costs
+  // bracket estimates, so this runs only when an input differs from the held one.
+  const answered =
+    !waiting &&
+    !facts?.failed &&
+    analysisState !== 'error' &&
+    (!pricesIncomplete || !!held?.unpriced);
+  const fresh = useMemo(
+    () => (held && live !== held && answered ? run(live) : null),
+    [held, live, answered, run]
+  );
   const newer = !!fresh && picksKey(fresh.picks) !== picksKey(plan.picks);
   const refresh = () => {
     setFrozen(null);
     setLastEvent(null);
   };
 
-  const estimateAfter =
-    plan.estimateAfter ??
-    tools.estimateAfter(
-      plan.picks.map((p) => p.change.name),
-      plan.picks.flatMap((p) => (p.cutName ? [p.cutName] : []))
-    );
+  const estimateAfter = useMemo(
+    () =>
+      plan.estimateAfter ??
+      tools.estimateAfter(
+        plan.picks.map((p) => p.change.name),
+        plan.picks.flatMap((p) => (p.cutName ? [p.cutName] : []))
+      ),
+    [plan, tools]
+  );
   const toBuy = plan.picks.filter((p) => p.cost > 0);
   const left = budget - plan.spent;
   const swapIn =

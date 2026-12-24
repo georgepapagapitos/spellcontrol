@@ -46,6 +46,7 @@ import { usePlanJudge } from '@/lib/coach/use-plan-judge';
 import { useBoundedWait } from '@/lib/coach/use-bounded-wait';
 import { feedSkeletonStatus, useSettledFeed } from './use-settled-feed';
 import { useRowLeave } from './use-row-leave';
+import { usePlanFeed } from './use-plan-feed';
 import { useFilterCycle } from './use-filter-cycle';
 import { useCoachFeedLabels } from './use-coach-feed-labels';
 import { HiddenSuggestions } from './HiddenSuggestions';
@@ -210,6 +211,8 @@ export interface CoachFeedProps {
 
 /** The longest the upgrade plan waits for the fetched lands. */
 const INPUTS_WAIT_MS = 5_000;
+/** One object, so the plan sheet reads "no roles yet" as unchanged. */
+const NO_ROLES: Record<string, number> = {};
 
 // ── Component ──────────────────────────────────────────────────────────────
 
@@ -446,6 +449,8 @@ export function CoachFeed({
     combosLoading: !!combosLoading,
   });
 
+  const planFeed = usePlanFeed(ranked, allChanges);
+
   // ── Separate adds/swaps from cuts ────────────────────────────────────────
 
   // Release departed ids once the deck update has dropped their rows: after that
@@ -651,15 +656,14 @@ export function CoachFeed({
   const planEntry = upgradePlan && (
     <UpgradePlanEntry onOpen={() => upgradePlan.onOpenChange(true)} />
   );
-  const tierById = new Map(ranked.map((r) => [r.change.id, r.tier]));
   const planSheet = upgradePlan?.open && upgradePlan.tools && (
     <UpgradePlanSheet
       deckId={upgradePlan.deckId}
-      moves={ranked.filter((r) => r.change.type !== 'cut').map((r) => r.change)}
-      tierOf={(c) => tierById.get(c.id) ?? 3}
-      cuts={allChanges.filter((c) => c.type === 'cut')}
-      roleCounts={roleCounts ?? {}}
-      roleTargets={roleTargets ?? {}}
+      moves={planFeed.moves}
+      tierOf={planFeed.tierOf}
+      cuts={planFeed.cuts}
+      roleCounts={roleCounts ?? NO_ROLES}
+      roleTargets={roleTargets ?? NO_ROLES}
       openSlots={Math.max(0, deckTarget - deckSize)}
       tools={upgradePlan.tools}
       deckKey={`${deckSize}#${[...deckNames].sort().join('|')}`}

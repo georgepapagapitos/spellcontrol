@@ -47,14 +47,27 @@ const PRICES: Record<string, number> = {
   'hauntwoods shrieker': 1.26,
 };
 const priceState = { loaded: true, incomplete: false, retry: vi.fn() };
+// One map, as the real hook returns until a new lookup answers.
+const priceMap = new Map(Object.entries(PRICES));
 vi.mock('./use-missing-prices', () => ({
   useCardPriceLookup: () => ({
-    prices: new Map(Object.entries(PRICES)),
+    prices: priceMap,
     loaded: priceState.loaded,
     incomplete: priceState.incomplete,
     retry: priceState.retry,
   }),
 }));
+const planRuns = vi.fn();
+vi.mock('@/lib/coach/upgrade-plan', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/coach/upgrade-plan')>();
+  return {
+    ...real,
+    planUpgrades: (...a: Parameters<typeof real.planUpgrades>) => {
+      planRuns();
+      return real.planUpgrades(...a);
+    },
+  };
+});
 const media = { wide: true };
 vi.mock('@/lib/util/use-media-query', () => ({ useMediaQuery: () => media.wide }));
 
@@ -457,6 +470,39 @@ describe('UpgradePlanSheet: late and missing answers', () => {
     view.rerender(<UpgradePlanSheet {...props({ analysisState: 'pending' })} />);
     expect(planRows()).toEqual(rows);
     expect(applyButton().disabled).toBe(false);
+  });
+
+  // A plan costs bracket estimates: one run per change, none for a repaint.
+  it('plans once, and again only when a setting or an input changes', () => {
+    planRuns.mockClear();
+    const given = props({ moves: late });
+    const view = render(<UpgradePlanSheet {...given} />);
+    expect(planRuns).toHaveBeenCalledTimes(1);
+    fireEvent.pointerOver(screen.getByText('Abhorrent Oculus'));
+    view.rerender(<UpgradePlanSheet {...given} />);
+    view.rerender(<UpgradePlanSheet {...given} commanderName="Zimone" />);
+    expect(planRuns).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('radio', { name: '$25' }));
+    expect(planRuns).toHaveBeenCalledTimes(2);
+    // A late land search: one run to see whether a refresh would differ.
+    const landed = [...late, add('Breeding Pool')];
+    view.rerender(<UpgradePlanSheet {...given} moves={landed} />);
+    expect(planRuns).toHaveBeenCalledTimes(3);
+    view.rerender(<UpgradePlanSheet {...given} moves={landed} />);
+    expect(planRuns).toHaveBeenCalledTimes(3);
+  });
+
+  it('offers a refresh when a card in the plan is locked elsewhere', () => {
+    const given = props({ moves: late });
+    const view = render(<UpgradePlanSheet {...given} />);
+    const cutName = button(/^Keep /).textContent!.replace('Keep ', '');
+    view.rerender(
+      <UpgradePlanSheet
+        {...given}
+        tools={{ ...tools, protects: (_: Change, n: string) => n === cutName }}
+      />
+    );
+    expect(screen.getByText(/There are newer suggestions/)).toBeTruthy();
   });
 
   it('plans again when the deck itself changes', () => {
