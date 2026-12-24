@@ -55,8 +55,6 @@ interface Props {
   pickedCount?: number;
   /** A control in the caption (the trade "+"). */
   action?: ReactNode;
-  /** The card is this device's own: price it in the display currency. */
-  localValues?: boolean;
 }
 
 /** The visible words for a spare copy. "Spare" alone was explained only by a
@@ -127,7 +125,6 @@ export function SharedCardTile({
   flag,
   pickedCount,
   action,
-  localValues,
 }: Props) {
   const [storedPrefs] = useGridCaptionPrefs();
   const captionPrefs = captionPrefsProp ?? storedPrefs;
@@ -144,12 +141,10 @@ export function SharedCardTile({
     : captionPrefs.set && enriched.rarity
       ? capitalize(enriched.rarity)
       : null;
-  // Shared projections are server-stamped USD — pin the symbol, as the rest of
-  // the shared views do.
   const caption =
     hideValue || !captionPrefs.sortValue
       ? null
-      : formatMoney(enriched.purchasePrice, localValues ? undefined : { currency: 'USD' });
+      : formatMoney(enriched.purchasePrice, { currency: enriched.priceCurrency });
   const note = noteProp ?? (spare ? spareLabel(spareCount ?? 1) : null);
 
   return (

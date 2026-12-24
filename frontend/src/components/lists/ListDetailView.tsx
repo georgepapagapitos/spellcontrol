@@ -533,13 +533,12 @@ export function ListDetailView({
 
   // Grid caption line 1 — echoes the active sort key's value so any ordering
   // is legible in grid view. Lists have no import/edit timestamps, so it's
-  // rank for the EDHREC sort and the card's market price otherwise (pinned
-  // USD, matching the price sort and the list rows).
+  // rank for the EDHREC sort and the card's market price otherwise.
   const captionFor = (r: EnrichedListRow): string => {
     if (sortKey === 'edhrec') {
       return r.card.edhrecRank != null ? `#${r.card.edhrecRank.toLocaleString('en-US')}` : '—';
     }
-    return formatMoney(r.card.purchasePrice, { currency: 'USD', zeroAsDash: true });
+    return formatMoney(r.card.purchasePrice, { zeroAsDash: true });
   };
 
   const handleEditConfirm = (sel: PrintingSelection) => {

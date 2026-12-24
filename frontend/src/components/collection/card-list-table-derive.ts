@@ -213,7 +213,7 @@ export function gridCaptionFor(
     case 'edhrec':
       return r.card.edhrecRank != null ? `#${r.card.edhrecRank.toLocaleString('en-US')}` : '—';
     default:
-      return formatMoney(r.card.purchasePrice, { currency: 'USD', zeroAsDash: true });
+      return formatMoney(r.card.purchasePrice, { zeroAsDash: true });
   }
 }
 

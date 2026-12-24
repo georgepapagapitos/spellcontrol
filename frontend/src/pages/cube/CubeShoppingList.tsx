@@ -1,3 +1,4 @@
+import { getOwnPrice } from '@/lib/collection/printing-prices';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EmptyState } from '../../components/shared/EmptyState';
 import { Button } from '../../components/shared/Button';
@@ -10,7 +11,7 @@ import { formatMoney } from '@/lib/collection/format-money';
 import { userMessage } from '@/lib/util/user-error';
 import { isTrackingList } from '@/lib/collection/lists';
 import { scryfallToEnrichedCard } from '@/lib/cards/scryfall-to-enriched';
-import { getCardsByNames, getCardPrice } from '../../deck-builder/services/scryfall/client';
+import { getCardsByNames } from '../../deck-builder/services/scryfall/client';
 import type { CardFetchProgress } from '@/deck-builder/services/scryfall/card-repository';
 import type { ScryfallCard } from '@/deck-builder/types';
 import type { EnrichedCard } from '../../types';
@@ -185,7 +186,7 @@ export function CubeShoppingList({ target, loadPool }: Props) {
     () =>
       rows.map((row) => {
         const sc = priceByName.get(row.card.name);
-        const raw = sc ? getCardPrice(sc, currency) : null;
+        const raw = sc ? getOwnPrice(sc, currency) : null;
         const n = raw != null ? Number(raw) : NaN;
         return { row, price: Number.isFinite(n) ? n : null };
       }),

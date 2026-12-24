@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ScryfallCard } from '@/deck-builder/types';
-import {
-  getCachedCard,
-  getCardsByNames,
-  getCardPrice,
-} from '@/deck-builder/services/scryfall/client';
+import { getOwnPrice } from '@/lib/collection/printing-prices';
+import { getCachedCard, getCardsByNames } from '@/deck-builder/services/scryfall/client';
 import { getCurrency } from '@/lib/collection/currency';
 
 /**
@@ -87,7 +84,7 @@ export function useCardPriceLookup(
       clearTimeout(timer);
       const next = new Map<string, number>();
       for (const [name, card] of cards) {
-        const raw = card && getCardPrice(card, currency);
+        const raw = card && getOwnPrice(card, currency);
         const value = raw == null ? NaN : Number(raw);
         if (Number.isFinite(value)) next.set(name.toLowerCase(), value);
       }

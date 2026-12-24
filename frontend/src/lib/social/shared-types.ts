@@ -43,6 +43,8 @@ export interface PublicCard {
   proxy?: boolean;
   misprint?: boolean;
   purchasePrice: number;
+  /** Set only on a row built on this device; the server's figures are dollars. */
+  priceCurrency?: 'USD' | 'EUR';
   cmc?: number;
   typeLine?: string;
   colorIdentity?: string[];

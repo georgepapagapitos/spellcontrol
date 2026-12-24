@@ -83,6 +83,7 @@ function tileAriaLabel(
     );
   }
   if (deck.colorIdentity.length > 0) parts.push(deck.colorIdentity.join(''));
+  // usd: a dollar estimate
   parts.push(formatMoney(deck.estimatedValueUsd, { currency: 'USD' }));
   if (social) parts.push(social);
   if (buildablePercent != null) parts.push(`${buildablePercent}% buildable from your collection`);
@@ -231,6 +232,7 @@ export function DiscoverDeckTile({
           {!isGrid && (
             <div className="discover-tile-stats">
               <span className="discover-tile-value">
+                {/* usd: a dollar estimate */}
                 {formatMoney(deck.estimatedValueUsd, { currency: 'USD' })}
               </span>
               {/* Plain: the link's aria-label already names these. */}
@@ -292,6 +294,7 @@ export function DiscoverDeckTile({
           </div>
         ) : deck.estimatedValueUsd != null ? (
           <div className="discover-tile-footer discover-tile-value-footer">
+            {/* usd: a dollar estimate */}
             {formatMoney(deck.estimatedValueUsd, { currency: 'USD' })}
           </div>
         ) : null)}

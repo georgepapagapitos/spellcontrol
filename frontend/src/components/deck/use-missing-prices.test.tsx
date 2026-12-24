@@ -11,7 +11,8 @@ vi.mock('@/deck-builder/services/scryfall/client', () => ({
   getCachedCard: (name: string) => getCachedCard(name),
   getCardPrice: (card: unknown, currency: string) => getCardPrice(card, currency),
 }));
-vi.mock('@/lib/collection/currency', () => ({ getCurrency: () => 'USD' }));
+const viewer = { currency: 'USD' };
+vi.mock('@/lib/collection/currency', () => ({ getCurrency: () => viewer.currency }));
 
 import { useCardPriceLookup, useMissingCardPrices } from './use-missing-prices';
 
@@ -134,5 +135,30 @@ describe('useCardPriceLookup with a deadline', () => {
     const { result } = renderHook(() => useCardPriceLookup(names, 60, 1000));
     await waitFor(() => expect(result.current.loaded).toBe(true));
     expect(result.current.incomplete).toBe(true);
+  });
+});
+
+// E1225: the sheet prints the viewer's sign, so a dollar figure must not stand
+// in for a missing euro one.
+describe('useCardPriceLookup for a euro viewer', () => {
+  it('has no price for a card that only has a dollar one', async () => {
+    viewer.currency = 'EUR';
+    try {
+      getCardsByNames.mockReset();
+      getCardsByNames.mockResolvedValue(
+        new Map([['Sol Ring', { name: 'Sol Ring', prices: { usd: '1.50' } }]])
+      );
+      // As the real one: asked for euros, it falls back to dollars.
+      getCardPrice
+        .mockReset()
+        .mockImplementation(
+          (c: { prices: { eur?: string; usd?: string } }) => c.prices.eur ?? c.prices.usd ?? null
+        );
+      const { result } = renderHook(() => useCardPriceLookup(['Sol Ring']));
+      await waitFor(() => expect(result.current.loaded).toBe(true));
+      expect(result.current.prices.size).toBe(0);
+    } finally {
+      viewer.currency = 'USD';
+    }
   });
 });

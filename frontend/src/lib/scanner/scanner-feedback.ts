@@ -1,5 +1,6 @@
 import type { ScryfallCard } from '@/deck-builder/types';
 import type { Condition, Finish } from '@/types/index';
+import { getCurrency, type Currency } from '@/lib/collection/currency';
 import { haptics } from '@/lib/util/haptics';
 
 /**
@@ -57,22 +58,27 @@ export function availableFinishes(finishes: string[] | null | undefined): Finish
 export const CONDITIONS: readonly Condition[] = ['nm', 'lp', 'mp', 'hp', 'damaged'];
 
 /**
- * USD unit price for a given finish, falling back across finishes when the
+ * Unit price for a given finish in the display currency, falling back across finishes when the
  * preferred one is missing (Scryfall often omits one). Returns null if no
  * usable numeric price exists. Used for both the running total and the
  * per-card amount shown on the scanner panel, so they stay consistent.
  */
 export function finishUnitPrice(
   prices: ScryfallCard['prices'] | null | undefined,
-  finish: Finish
+  finish: Finish,
+  currency: Currency = getCurrency()
 ): number | null {
   if (!prices) return null;
   const order =
-    finish === 'foil'
-      ? [prices.usd_foil, prices.usd, prices.usd_etched]
-      : finish === 'etched'
-        ? [prices.usd_etched, prices.usd_foil, prices.usd]
-        : [prices.usd, prices.usd_foil, prices.usd_etched];
+    currency === 'EUR'
+      ? finish === 'nonfoil'
+        ? [prices.eur, prices.eur_foil]
+        : [prices.eur_foil, prices.eur]
+      : finish === 'foil'
+        ? [prices.usd_foil, prices.usd, prices.usd_etched] // usd: the USD branch
+        : finish === 'etched'
+          ? [prices.usd_etched, prices.usd_foil, prices.usd] // usd: the USD branch
+          : [prices.usd, prices.usd_foil, prices.usd_etched]; // usd: the USD branch
   for (const raw of order) {
     if (raw == null) continue;
     const v = Number.parseFloat(raw);
