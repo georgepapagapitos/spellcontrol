@@ -347,6 +347,12 @@ describe('findCrossDeckMoves: the rules', () => {
     expect(banned).toHaveLength(0);
   });
 
+  it('keeps an owned preview as the replacement', () => {
+    const legalities = { commander: 'not_legal' };
+    expect(run({ legalities, releasedAt: '2999-01-01' })).toHaveLength(1);
+    expect(run({ legalities, releasedAt: '2000-01-01' })).toHaveLength(0);
+  });
+
   it("never offers the donor's commander as its replacement", () => {
     const moves = run({}, (donor) => {
       donor.commander = card('Spare Rock');

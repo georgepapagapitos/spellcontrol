@@ -105,7 +105,7 @@ export function useDeckCardRenderers({
   refineAlternatives: Map<string, string[]>;
   deckIsFull: boolean;
   setShowAddPanel: Dispatch<SetStateAction<boolean>>;
-  handleApplyCoachMove: (change: Change) => Promise<void>;
+  handleApplyCoachMove: (change: Change) => Promise<unknown>;
   handleApplyCostSwaps: (
     swaps: Array<{ removeName: string; addName: string }>,
     kind?: 'budget' | 'bracket' | 'ai'
@@ -116,7 +116,7 @@ export function useDeckCardRenderers({
     oldName: string,
     newName: string,
     close: () => void
-  ) => Promise<void>;
+  ) => Promise<unknown>;
   collectionCards: EnrichedCard[];
   freeCountFor: (name: string) => number;
 }) {

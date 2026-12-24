@@ -21,6 +21,8 @@ import { deckMainboardSize } from '@/lib/deck/deck-validation';
 import { useSuggestGroups } from './use-suggest-groups';
 import { ruleBreak } from '@/lib/deck/suggestion-rules';
 import { useBanList } from '@/lib/deck/use-ban-list';
+import { useRefusedNames } from '@/lib/coach/refused-suggestions';
+import { keptFromCuts } from '@/lib/deck/deck-locks';
 import type { ComboMatchResponse } from '@/types/combos';
 import type { EnrichedCard } from '@spellcontrol/binder-routing';
 import type { AllocationInfo } from '@/lib/collection/allocations';
@@ -204,6 +206,7 @@ export function useDeckAnalysisData({
     }
     return buildUpgradePlanTools({
       deckCards: deck.cards.map((c) => c.card),
+      kept: keptFromCuts(deck),
       commanderNames: [deck.commander.name, deck.partnerCommander?.name].filter(
         (n): n is string => !!n
       ),
@@ -224,16 +227,20 @@ export function useDeckAnalysisData({
     mainboardLimit
   );
   // "Next best move": the highest-leverage change, from the PlanScore, role gaps and near-miss combos.
+  const refused = useRefusedNames(deck);
   const nextBestMoves = useMemo(() => {
     if (!deck || !DECK_FORMAT_CONFIGS[deck.format].hasCommander) return [];
     const roleCounts = liveRoleCounts ?? {};
+    // Banned, or already refused this session: the next move shows instead.
+    const unavailable = (name: string) =>
+      !!bannedNames?.has(name) || refused.has(name.toLowerCase());
     return buildNextBestMoves({
       planScore: deck.planScore,
       roleCounts,
       roleTargets: deck.roleTargets ?? {},
       // The stored list can still name cards added since it was worked out.
       gapAnalysis: gapsThatFit(deck.gapAnalysis, coachSettings.fit, ownershipFor)?.filter(
-        (g) => !ruleBreak({ name: g.name }, deck)
+        (g) => !unavailable(g.name) && !ruleBreak({ name: g.name }, deck)
       ),
       // Count the commander zone too (incl. a partner) so the total matches
       // the Deck tab's header and the 100-card (deckSize) target — commanders
@@ -243,6 +250,11 @@ export function useDeckAnalysisData({
       oneAwayCombos: onPlanCombos(
         combosThatFit(mainboardComboData?.oneAway, coachSettings.fit, ownershipFor),
         deck.suggestionCards
+      )?.filter(
+        (m) =>
+          !m.combo.cards.some(
+            (c) => m.missingOracleIds.includes(c.oracleId) && unavailable(c.cardName)
+          )
       ),
       deckPayoffs: coachSettings.deckPayoffs,
       ownedNames,
@@ -260,6 +272,8 @@ export function useDeckAnalysisData({
     landAdvice,
     coachSettings,
     ownershipFor,
+    bannedNames,
+    refused,
   ]);
 
   // UX-310: whether the async commander-deck analysis is still in its first

@@ -5,6 +5,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ScryfallCard } from '@/deck-builder/types';
 import { useDecksStore, type Deck } from '@/store/decks';
+import { useCurrencyStore } from '@/lib/collection/currency';
 import { useDeckHistoryStore } from '@/store/deck-history';
 import { useToastsStore } from '@/store/toasts';
 import { setApplyingServer } from '@/lib/sync/applying-server';
@@ -532,5 +533,23 @@ describe('UpgradePlanSheet apply, end to end', () => {
     expect(deckNames()).toEqual(['Zimone']);
     expect(cardsOf('d1')).toEqual(DECK_CARDS);
     expect(useToastsStore.getState().toasts).toEqual([]);
+  });
+});
+
+describe('UpgradePlanSheet: euro amounts', () => {
+  // The plan's costs are in the display currency; its rows read "+$0.34".
+  it('labels every row with the currency the plan is in', () => {
+    useCurrencyStore.getState().setCurrency('EUR');
+    render(
+      <MemoryRouter>
+        <UpgradePlanSheet {...props()} />
+      </MemoryRouter>
+    );
+    const amounts = [...document.querySelectorAll('.deck-card-row-price')].map(
+      (e) => e.textContent
+    );
+    useCurrencyStore.getState().setCurrency('USD');
+    expect(amounts.length).toBeGreaterThan(0);
+    expect(amounts.filter((a) => !a?.includes('€'))).toEqual([]);
   });
 });

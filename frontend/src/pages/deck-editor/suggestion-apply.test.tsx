@@ -18,9 +18,11 @@ vi.mock('@/lib/deck/use-ban-list', () => ({ useBanList: () => null }));
 vi.mock('@/deck-builder/services/scryfall/client', async (orig) => ({
   ...(await orig<typeof import('@/deck-builder/services/scryfall/client')>()),
   getCardByName: async (name: string) => card(name),
+  getCardsByNames: async (names: string[]) => new Map(names.map((n) => [n, card(n)])),
 }));
 
 import { useDecksStore } from '@/store/decks';
+import { useRefusedStore } from '@/lib/coach/refused-suggestions';
 import { useToastsStore } from '@/store/toasts';
 import { useDeckHistoryStore } from '@/store/deck-history';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
@@ -116,7 +118,10 @@ const choose = async (option: { onPick: () => void }) => {
   await new Promise((r) => setTimeout(r, 0));
 };
 
-beforeEach(() => useToastsStore.setState({ toasts: [] }));
+beforeEach(() => {
+  useToastsStore.setState({ toasts: [] });
+  useRefusedStore.setState({ refused: {} });
+});
 afterEach(cleanup);
 
 describe('applying a suggestion', () => {
@@ -138,7 +143,7 @@ describe('applying a suggestion', () => {
     ['Counterspell', "Counterspell is outside your commander's color identity."],
   ])('refuses %s and says why', async (name, why) => {
     const h = hooks(deck([slot('Forest')]));
-    await act(async () => h.current.flow.handleAddEngineCard(name));
+    await act(async () => void (await h.current.flow.handleAddEngineCard(name)));
     expect(count(name)).toBe(0);
     expect(toasts()).toContain(why);
   });
@@ -222,6 +227,47 @@ describe('applying a suggestion', () => {
     );
     expect([count('Sol Ring'), count('Opt')]).toEqual([1, 1]);
     expect(toasts()).toContain('Applied 1 budget swap. Skipped: Sol Ring is already in the deck.');
+  });
+
+  it('the upgrade plan neither offers nor applies a cut of a kept card', async () => {
+    const locked = {
+      generationContext: {
+        customization: { lockedCards: ['Shock'], mustIncludeCards: ['Opt'] },
+      },
+    } as unknown as Partial<Deck>;
+    const h = hooks(deck([slot('Shock'), slot('Opt'), slot('Forest')], locked));
+    let done = -1;
+    await act(async () => {
+      done = await h.current.apply.handleApplyPlan(
+        [
+          { addName: 'Sol Ring', cutName: 'Shock' },
+          { addName: 'Mana Vault', cutName: 'Opt' },
+          { addName: 'Arcane Signet', cutName: 'Forest' },
+        ],
+        false,
+        new AbortController().signal
+      );
+    });
+    expect(done).toBe(1);
+    expect([count('Shock'), count('Opt'), count('Arcane Signet')]).toEqual([1, 1, 1]);
+    expect(toasts()).toContain('Applied 1 swap. Skipped 2: Shock is locked in this deck.');
+  });
+
+  it('a refused card is remembered, so the next one can show', async () => {
+    const h = hooks(deck([slot('Forest')]));
+    await act(async () => void (await h.current.flow.handleAddEngineCard('Mana Crypt')));
+    const refused = Object.values(useRefusedStore.getState().refused).flat();
+    expect(refused).toEqual(['mana crypt']);
+    let landed: unknown;
+    await act(async () => {
+      landed = await h.current.apply.handleApplyCoachMove({
+        id: 'y',
+        type: 'add',
+        lane: 'fill-gaps',
+        name: 'Mana Crypt',
+      } as Change);
+    });
+    expect(landed).toBe(false);
   });
 
   it('never cuts a locked card from a suggestion', async () => {

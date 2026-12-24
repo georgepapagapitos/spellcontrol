@@ -280,22 +280,25 @@ export function DeckEditorOverlays({
           onClose={() => setRecheckLandsOpen(false)}
           onApply={async (swaps, declined, signal) => {
             // Rejects when the sheet closes first; the sheet stays quiet then.
+            const skipped: string[] = [];
             const n = await applyUpgradePlan(deck.id, landSwapSteps(swaps), {
               signal,
+              onRefused: (message) => skipped.push(message),
               label: (count) => `re-check lands (${count} ${count === 1 ? 'swap' : 'swaps'})`,
               patch: (d, applied) => ({
                 generationContext: generatedListAfter(d, applied, declined),
               }),
             });
             if (n === 0) {
-              pushToast({ message: "Couldn't find those lands. Nothing changed.", tone: 'error' });
+              const why = skipped[0] ?? "Couldn't find those lands.";
+              pushToast({ message: `${why} Nothing changed.`, tone: 'error' });
               return;
             }
             pushToast({
               message:
                 n === swaps.length
                   ? `Swapped ${n} ${n === 1 ? 'land' : 'lands'}`
-                  : `Swapped ${n} of ${swaps.length} lands. The rest couldn't be found`,
+                  : `Swapped ${n} of ${swaps.length} lands. ${skipped[0] ?? ''}`.trim(),
               tone: 'success',
               actionLabel: 'Undo',
               onAction: () => undoEdit(deck.id),

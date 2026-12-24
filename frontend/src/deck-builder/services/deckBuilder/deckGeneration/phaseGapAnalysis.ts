@@ -111,6 +111,7 @@ export async function gapAnalysisPhase(
           return {
             name: c.name,
             price: scryfall ? getCardPrice(scryfall, state.cfg.currency) : null,
+            priceCurrency: state.cfg.currency,
             inclusion: c.inclusion,
             synergy: c.synergy ?? 0,
             typeLine: scryfall ? getFrontFaceTypeLine(scryfall) : '',

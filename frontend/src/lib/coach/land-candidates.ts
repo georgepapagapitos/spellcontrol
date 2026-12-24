@@ -5,6 +5,7 @@
  * pool.
  */
 import type { ScryfallCard } from '@/deck-builder/types';
+import { getReleaseDate } from '@/lib/cards/card-release-dates';
 
 /** The collection row fields a land needs to be judged (EnrichedCard's camelCase). */
 export interface CollectionLandRow {
@@ -16,6 +17,8 @@ export interface CollectionLandRow {
   colorIdentity?: string[];
   layout?: string;
   legalities?: Record<string, string>;
+  releasedAt?: string;
+  scryfallId?: string;
 }
 
 /** Collection lands as cards, one per name. */
@@ -34,6 +37,7 @@ export function collectionLandsAsCards(rows: readonly CollectionLandRow[]): Scry
       color_identity: c.colorIdentity,
       layout: c.layout,
       legalities: c.legalities,
+      released_at: c.releasedAt ?? (c.scryfallId ? getReleaseDate(c.scryfallId) : undefined),
     } as ScryfallCard);
   }
   return out;

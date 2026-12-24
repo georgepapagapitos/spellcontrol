@@ -16,6 +16,7 @@ import type { ScryfallCard } from '@/deck-builder/types';
 import type { Deck } from '@/store/decks';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
 import { frontFaceName } from '@/lib/cards/card-text';
+import { getReleaseDate } from '@/lib/cards/card-release-dates';
 import { isPreviewOnlyIllegal } from './card-release';
 import { deckColorIdentity, getMaxCopies, sideboardCountsForLegality } from './deck-validation';
 
@@ -25,7 +26,13 @@ export type RuleBreak = 'commander' | 'copies' | 'banned' | 'not-legal' | 'color
  *  and the copy limit; the rest needs the data. */
 export type RuleCard = Partial<
   Pick<ScryfallCard, 'color_identity' | 'oracle_text' | 'released_at'>
-> & { name: string; legalities?: Record<string, string> };
+> & {
+  name: string;
+  legalities?: Record<string, string>;
+  /** A collection row's date and printing: the date is on the row or in the device's cache. */
+  releasedAt?: string;
+  scryfallId?: string;
+};
 
 export type RuleDeck = Pick<Deck, 'format' | 'commander' | 'partnerCommander' | 'cards'> & {
   sideboard?: Deck['sideboard'];
@@ -77,8 +84,10 @@ export function formatBreak(
   const key = DECK_FORMAT_CONFIGS[format].legalityKey;
   const status = card.legalities?.[key];
   if (status === 'banned' || bannedNames?.has(card.name)) return 'banned';
-  if (status === 'not_legal' && !isPreviewOnlyIllegal(card as ScryfallCard, key)) {
-    return 'not-legal';
+  if (status === 'not_legal') {
+    const releasedAt =
+      card.releasedAt ?? (card.scryfallId ? getReleaseDate(card.scryfallId) : undefined);
+    if (!isPreviewOnlyIllegal({ ...card, releasedAt }, key)) return 'not-legal';
   }
   return null;
 }

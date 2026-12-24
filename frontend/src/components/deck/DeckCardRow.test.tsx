@@ -279,3 +279,11 @@ describe('DeckCardRow: the price difference', () => {
     useCurrencyStore.getState().setCurrency('USD');
   });
 });
+
+describe('DeckCardRow: a euro amount', () => {
+  it('shows the currency the amount came in', () => {
+    render(<DeckCardRow change={add({ deltaPrice: 4, priceCurrency: 'EUR' })} />);
+    expect(screen.getByText(/€4\.00/)).toBeTruthy();
+    expect(screen.queryByText(/\$/)).toBeNull();
+  });
+});

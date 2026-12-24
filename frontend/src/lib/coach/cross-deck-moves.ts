@@ -237,7 +237,10 @@ export function findCrossDeckMoves(
   // One candidate per free NAME, and per role only when a move asks for it: the
   // finder rejects every other role anyway, and it would otherwise walk the
   // whole free pool once per candidate move.
-  type FreeCandidate = SubstituteCandidate & { legalities?: Record<string, string> };
+  type FreeCandidate = SubstituteCandidate & {
+    legalities?: Record<string, string>;
+    releasedAt?: string;
+  };
   let freePool: FreeCandidate[] | null = null;
   const poolByRole = new Map<string, FreeCandidate[]>();
   const poolFor = (role: RoleKey) => {
@@ -249,6 +252,8 @@ export function findCrossDeckMoves(
         cmc: c.cmc,
         typeLine: c.typeLine,
         legalities: c.legalities,
+        releasedAt: c.releasedAt,
+        scryfallId: c.scryfallId,
       }));
       pool = freePool.filter((c) => cardMatchesRole(c.name, role));
       poolByRole.set(role, pool);

@@ -16,6 +16,7 @@ import {
 } from '@/lib/collection/allocations';
 import { genId } from '@/lib/util/id';
 import { refusal } from '@/lib/deck/suggestion-rules';
+import { keptFromCuts } from '@/lib/deck/deck-locks';
 
 export interface PlanStep {
   addName: string;
@@ -128,13 +129,25 @@ export async function applyUpgradePlan(
   const cut = new Set<string>();
   const added: DeckCard[] = [];
   const applied: PlanStep[] = [];
+  const kept = keptFromCuts(deck);
   for (const step of steps) {
     const card = cards.get(step.addName);
-    if (!card) continue;
+    if (!card) {
+      options.onRefused?.(`Couldn't find ${step.addName}.`);
+      continue;
+    }
     let slotId: string | undefined;
     if (step.cutName) {
+      // A locked or must-include card stays, whatever the plan says.
+      if (kept.has(step.cutName)) {
+        options.onRefused?.(`${step.cutName} is locked in this deck.`);
+        continue;
+      }
       slotId = slotsByName.get(step.cutName.toLowerCase())?.shift();
-      if (!slotId) continue;
+      if (!slotId) {
+        options.onRefused?.(`${step.cutName} is no longer in the deck.`);
+        continue;
+      }
     }
     // Against the deck as this plan leaves it: earlier cuts out, earlier adds in.
     const soFar = [...deck.cards.filter((c) => !cut.has(c.slotId)), ...added];

@@ -388,6 +388,31 @@ describe('every suggestion surface keeps the hard rules', () => {
       }
       cleanup();
 
+      // The upgrade plan's own cut list, with a card locked.
+      const planned = renderHook(() =>
+        useDeckAnalysisData({
+          deck: {
+            ...deck,
+            generationContext: { customization: { lockedCards: ['Plain Rock'] } },
+          } as unknown as Deck,
+          mainboardComboData: null,
+          comboData: { loading: false } as never,
+          commanderColorIdentity: identity,
+          collectionCards: [],
+          printingAllocationMap: new Map(),
+          formatConfig: DECK_FORMAT_CONFIGS.commander,
+          planOpen: true,
+          ownedNames,
+          mainboardLimit: 99,
+          ownershipFor: () => 'owned',
+          ownedOnly: false,
+        })
+      );
+      for (const c of planned.result.current.upgradePlanTools?.weakestCuts ?? []) {
+        row('plan-cuts', c.name, c.name === 'Plain Rock' ? 'locked' : null, where);
+      }
+      planned.unmount();
+
       // Cuts: a locked card is never offered up.
       const locked = {
         ...deck,
@@ -485,6 +510,7 @@ describe('every suggestion surface keeps the hard rules', () => {
     'cost-plan',
     'add-panel',
     'cuts',
+    'plan-cuts',
     'apply-add',
     'apply-swap',
   ])('%s', (surface) => {

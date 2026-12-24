@@ -14,6 +14,7 @@ import { getMaxCopies } from '@/lib/deck/deck-validation';
 import { addedMeanwhile, copiesInDeck, refusal } from '@/lib/deck/suggestion-rules';
 import { keptFromCuts } from '@/lib/deck/deck-locks';
 import { useBanList } from '@/lib/deck/use-ban-list';
+import { noteRefusal } from '@/lib/coach/refused-suggestions';
 import { useToastsStore } from '@/store/toasts';
 import type { ScryfallCard } from '@/deck-builder/types';
 import {
@@ -160,7 +161,9 @@ export function useDeckAddFlow({
     if (openCopies !== undefined && addedMeanwhile(card, now, openCopies)) {
       return refusal(card, now);
     }
-    return hand ? null : refusal(card, now, { removingSlotId, bannedNames });
+    if (hand) return null;
+    noteRefusal(card, now, bannedNames);
+    return refusal(card, now, { removingSlotId, bannedNames });
   };
 
   // Resolve the pending-add card so the replace-when-full ranker can use its type
@@ -362,25 +365,27 @@ export function useDeckAddFlow({
     printing: ScryfallCard | null = null,
     group: string | null = null,
     guard: { hand: boolean; openCopies?: number } = { hand: !!printing }
-  ) => {
-    if (!deck) return;
+  ): Promise<boolean> => {
+    if (!deck) return false;
     setAddingEngineNames((prev) => new Set(prev).add(cardName));
     try {
       const scry = printing ?? (await getCardByName(cardName));
       if (!scry) {
         pushToast({ message: `Couldn't add ${cardName}`, tone: 'error' });
-        return;
+        return false;
       }
       // Asked after the lookup, with nothing to wait on before the write.
       const no = zone === 'main' ? applyRefusal(scry, guard) : null;
       if (no) {
         refuse(no);
-        return;
+        return false;
       }
       allocateAndAdd(scry, zone, true, group);
       haptics.tap();
+      return true;
     } catch {
       pushToast({ message: `Couldn't add ${cardName}`, tone: 'error' });
+      return false;
     } finally {
       setAddingEngineNames((prev) => {
         const next = new Set(prev);
@@ -401,16 +406,17 @@ export function useDeckAddFlow({
     setPendingAddPrinting(null);
     setPendingAddGroup(null);
   };
-  const handleAddEngineCard = async (cardName: string) => {
-    if (!deck) return;
+  // False when nothing was added: refused, or waiting on the full-deck prompt.
+  const handleAddEngineCard = async (cardName: string): Promise<boolean> => {
+    if (!deck) return false;
     if (deckIsFull) {
       // Don't ask what to cut for a card the deck can't take.
       const no = refusal({ name: cardName }, currentDeck());
       if (no) refuse(no);
       else openFullPrompt(cardName);
-      return;
+      return false;
     }
-    await addResolvedCard(cardName);
+    return addResolvedCard(cardName);
   };
 
   // Fit & cut's "Add anyway": the player looked at this card and chose it.
@@ -440,18 +446,18 @@ export function useDeckAddFlow({
   // Cut a single in-deck card by name (the Improve lane's "Consider cutting"
   // rows). removeCard is synchronous, so no in-flight gate. If the cut drops a
   // previously-full Commander deck below the limit, nudge for a same-role refill.
-  const handleCutEngineCard = (cardName: string) => {
-    if (!deck) return;
+  const handleCutEngineCard = (cardName: string): boolean => {
+    if (!deck) return false;
     const key = cardName.toLowerCase();
     const now = currentDeck();
     const slot = now.cards.find((c) => c.card.name.toLowerCase() === key);
     if (!slot) {
       refuse(`${cardName} is no longer in the deck.`);
-      return;
+      return false;
     }
     if (keptFromCuts(now).has(slot.card.name)) {
       refuse(`${cardName} is locked in this deck.`);
-      return;
+      return false;
     }
     const slotId = slot.slotId;
     const wasFull = deck.cards.length >= mainboardLimit;
@@ -461,6 +467,7 @@ export function useDeckAddFlow({
     if (isCommander && wasFull) {
       setRefillAfterCut({ name: cardName, role: classifyCandidate(cardName) ?? null });
     }
+    return true;
   };
 
   // Replace a chosen in-deck card with the pending add (1-for-1 keeps the deck
@@ -546,7 +553,10 @@ export function useDeckAddFlow({
       openCopies: pendingCopies,
     };
     setPendingAdd(null);
-    if (pendingMoveFor) return commitCrossDeckMove(pendingMoveFor, moveAdd);
+    if (pendingMoveFor) {
+      await commitCrossDeckMove(pendingMoveFor, moveAdd);
+      return;
+    }
     await addResolvedCard(name, zone, printing, group, guard);
   };
   const addToSideboardAndClose = () => closeFullPromptInto('sideboard', addSideboardCard);
@@ -642,8 +652,8 @@ export function useDeckAddFlow({
     move: CrossDeckMove,
     place: (deckId: string, card: ScryfallCard, copyId: string) => void,
     removingSlotId?: string
-  ): Promise<void> => {
-    if (!deck) return;
+  ): Promise<boolean> => {
+    if (!deck) return false;
     const patch = collectionCards.find((c) => c.copyId === move.replacementCopyId);
     // The donor and its slot as they are now, or nothing if the move is stale.
     const current = () => {
@@ -657,7 +667,7 @@ export function useDeckAddFlow({
       pushToast({ message: `${move.cardName} has changed since this suggestion.`, tone: 'error' });
     if (!patch || !current()) {
       refuseStale();
-      return;
+      return false;
     }
     setAddingEngineNames((prev) => new Set(prev).add(move.cardName));
     try {
@@ -666,21 +676,22 @@ export function useDeckAddFlow({
       const now = current();
       if (!now) {
         refuseStale();
-        return;
+        return false;
       }
       const { donor, slot } = now;
       const here = currentDeck();
       if (removingSlotId && !here.cards.some((c) => c.slotId === removingSlotId)) {
         refuseStale();
-        return;
+        return false;
       }
       // Both halves of the move keep the rules: here, and in the deck it leaves.
       const no =
         refusal(slot.card, here, { removingSlotId, bannedNames }) ??
         refusal(patchCard, donor, { removingSlotId: slot.slotId });
       if (no) {
+        noteRefusal(slot.card, here, bannedNames);
         refuse(no);
-        return;
+        return false;
       }
       executeReallocation({
         donorDeckId: donor.id,
@@ -689,8 +700,10 @@ export function useDeckAddFlow({
         donorApply: () => swapCard(donor.id, slot.slotId, patchCard, patch.copyId),
         label: `Moved ${move.cardName} here. ${patch.name} covers ${donor.name}.`,
       });
+      return true;
     } catch {
       pushToast({ message: `Couldn't move ${move.cardName}`, tone: 'error' });
+      return false;
     } finally {
       setAddingEngineNames((prev) => {
         const next = new Set(prev);

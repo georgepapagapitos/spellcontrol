@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { type Deck } from '@/store/decks';
 import { buildCommanderKey } from '@/lib/deck/commander-key';
+import { useRefusedNames } from '@/lib/coach/refused-suggestions';
 import { analyzeDeckSynergy } from '@/deck-builder/services/synergy/deckSynergy';
 import { toClockLibrary } from '@/lib/mana-sim/hand-classify';
 import { speedPathOf } from '@/lib/mana-sim/speed-path';
@@ -133,13 +134,15 @@ export function useDeckDerived({
     [deck?.synergyAnalysis, deckCards]
   );
 
+  const refused = useRefusedNames(deck);
   // Lowercased mainboard names — the CoachFeed's ground truth for hiding
   // applied suggestions (and resurfacing them when an apply is undone).
   const deckCardNames = useMemo(() => {
-    const names = new Set<string>();
+    // A card the deck refused hides like one it holds.
+    const names = new Set<string>(refused);
     for (const c of deck?.cards ?? []) names.add(c.card.name.toLowerCase());
     return names;
-  }, [deck?.cards]);
+  }, [deck?.cards, refused]);
 
   // The command zone's names, kept out of the add-cards result lists when the
   // add targets the mainboard (the panel gates this on `addZone`).

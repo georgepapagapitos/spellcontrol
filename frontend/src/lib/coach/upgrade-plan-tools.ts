@@ -23,6 +23,8 @@ import { isBasicFetcher, isBasicName } from './upgrade-plan';
 export interface UpgradePlanToolsInput {
   /** The mainboard, commanders excluded. */
   deckCards: ScryfallCard[];
+  /** Locked and must-include cards (`keptFromCuts`): never cut. */
+  kept?: ReadonlySet<string>;
   commanderNames: string[];
   combos: { inDeck: ComboMatch[]; oneAway: ComboMatch[] } | null | undefined;
   roleCounts: Record<string, number>;
@@ -112,6 +114,7 @@ export function buildUpgradePlanTools(input: UpgradePlanToolsInput): UpgradePlan
       (c) =>
         !/\bBasic\b/.test(c.type_line ?? '') &&
         !comboPieces.has(c.name) &&
+        !input.kept?.has(c.name) &&
         (inclusion[c.name] ?? 0) <= WEAK_INCLUSION
     )
     .sort((a, b) => (inclusion[a.name] ?? 0) - (inclusion[b.name] ?? 0))
