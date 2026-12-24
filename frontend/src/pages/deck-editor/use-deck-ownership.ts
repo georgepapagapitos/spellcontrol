@@ -13,6 +13,7 @@ import {
   ownedOracleIdsOf,
 } from '@/lib/collection/derived';
 import {
+  type AllocationInfo,
   classifyPrintingAvailability,
   bindableFinishesByPrinting,
   useCollectionByCopyId,
@@ -22,6 +23,33 @@ import type { Finish } from '@/types';
 import type { EnrichedCard } from '@spellcontrol/binder-routing';
 import { committedElsewhere } from '@/lib/deck/held-elsewhere';
 import { holdsOf, type Hold } from '@/lib/coach/contention';
+
+/** `compute`, once per key: an answer is worked out only when a screen asks. */
+function perKey<T>(compute: (key: string) => T): (key: string) => T {
+  const cache = new Map<string, T>();
+  return (key) => {
+    if (!cache.has(key)) cache.set(key, compute(key));
+    return cache.get(key) as T;
+  };
+}
+
+/** How the copies of one card are spread, seen from the deck `deckId`. */
+function tallyCopies(
+  copies: readonly EnrichedCard[],
+  allocations: ReadonlyMap<string, AllocationInfo>,
+  deckId: string | undefined
+): { free: number; deck: number; cube: number } {
+  const e = { free: 0, deck: 0, cube: 0 };
+  for (const copy of copies) {
+    const claim = allocations.get(copy.copyId);
+    // A copy claimed by THIS deck counts as free (we can keep it); a cube claim
+    // (deckId='') never matches a deck id, so cube copies are never "free here".
+    if (!claim || claim.deckId === deckId) e.free += 1;
+    else if (claim.ownerKind === 'cube') e.cube += 1;
+    else e.deck += 1;
+  }
+  return e;
+}
 
 export function useDeckOwnership({
   collectionCards,
@@ -51,33 +79,15 @@ export function useDeckOwnership({
   // Tallied per name as asked: a deck edit must not re-read the collection.
   const tallyFor = useMemo(() => {
     const { byLowerName } = collectionIndex(collectionCards);
-    const cache = new Map<string, { free: number; deck: number; cube: number } | null>();
-    return (name: string) => {
-      const key = name.toLowerCase();
-      let e = cache.get(key);
-      if (e === undefined) {
-        const copies = key ? byLowerName.get(key) : undefined;
-        e = null;
-        if (copies) {
-          e = { free: 0, deck: 0, cube: 0 };
-          for (const copy of copies) {
-            const claim = printingAllocationMap.get(copy.copyId);
-            // A copy claimed by THIS deck counts as free (we can keep it); a cube claim
-            // (deckId='') never matches deck?.id, so cube copies are never "free here".
-            if (!claim || claim.deckId === deck?.id) e.free += 1;
-            else if (claim.ownerKind === 'cube') e.cube += 1;
-            else e.deck += 1;
-          }
-        }
-        cache.set(key, e);
-      }
-      return e;
-    };
+    return perKey((key) => {
+      const copies = key ? byLowerName.get(key) : undefined;
+      return copies ? tallyCopies(copies, printingAllocationMap, deck?.id) : null;
+    });
   }, [collectionCards, printingAllocationMap, deck?.id]);
 
   const ownershipFor = useCallback(
     (name: string): ChangeOwnership => {
-      const e = tallyFor(name);
+      const e = tallyFor(name.toLowerCase());
       if (!e) return 'unowned';
       if (e.free > 0) return 'owned';
       // Prefer the deck label over the cube label when copies are split — a deck
@@ -105,28 +115,25 @@ export function useDeckOwnership({
 
   // Free (unallocated) owned copies of a card name — drives the "N free" badge on
   // similar-card suggestions. Mirrors `ownershipFor` over the same live tally.
-  const freeCountFor = useCallback((name: string): number => tallyFor(name)?.free ?? 0, [tallyFor]);
+  const freeCountFor = useCallback(
+    (name: string): number => tallyFor(name.toLowerCase())?.free ?? 0,
+    [tallyFor]
+  );
 
   // Cards every copy of which sits in another deck, and what taking one costs
   // that deck (E1038 4.2). Cached per name: the role counts behind a hold are a
   // pass over the other deck, and the Cuts lane asks about each candidate.
   const holdsFor = useMemo(() => {
     const { byLowerName } = collectionIndex(collectionCards);
-    const cache = new Map<string, Hold[]>();
-    return (name: string): Hold[] => {
-      const key = name.toLowerCase();
-      let hit = cache.get(key);
-      if (!hit) {
-        const holders = committedElsewhere(
-          byLowerName.get(key) ?? [],
-          printingAllocationMap,
-          deck?.id ?? ''
-        );
-        hit = holdsOf(name, holders.get(key), decks);
-        cache.set(key, hit);
-      }
-      return hit;
-    };
+    const holds = perKey((key) => {
+      const holders = committedElsewhere(
+        byLowerName.get(key) ?? [],
+        printingAllocationMap,
+        deck?.id ?? ''
+      );
+      return holdsOf(key, holders.get(key), decks);
+    });
+    return (name: string): Hold[] => holds(name.toLowerCase());
   }, [collectionCards, printingAllocationMap, decks, deck?.id]);
 
   // Per-printing availability for the edit-printing picker: does the user own
