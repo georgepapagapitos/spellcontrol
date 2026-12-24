@@ -44,7 +44,7 @@ export function DeckStatStrip({
   health: ReturnType<typeof summarizeValidation>;
   onHealthClick: () => void;
   averageCmc: number;
-  identity: { archetypeLabel: string } | null;
+  identity: { archetypeLabel: string | null } | null;
   /** `price` is null while a viewer's lens prices are still loading. */
   missing: { count: number; price: number | null };
   /** The missing tally has entries, so the stat opens the buy list. */
@@ -80,7 +80,7 @@ export function DeckStatStrip({
           </span>
         </span>
       </span>
-      {identity && (
+      {identity?.archetypeLabel && (
         <span className="deck-stat">
           <span className="deck-stat-value">{identity.archetypeLabel}</span>
           <span className="deck-stat-label">plays as</span>

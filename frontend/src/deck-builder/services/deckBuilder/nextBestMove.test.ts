@@ -67,8 +67,32 @@ describe('buildNextBestMoves', () => {
     expect(moves).toHaveLength(1);
     expect(moves[0].tier).toBe(3);
     expect(moves[0].cardName).toBe('Missing Piece');
-    expect(moves[0].detail).toContain('Win the game');
+    expect(moves[0].detail).toBe(
+      'Commander Spellbook lists a combo with Missing Piece and Have. Add Missing Piece.'
+    );
     expect(moves[0].navigateTo).toBe('power');
+  });
+
+  it('names every piece of a longer combo and claims no result', () => {
+    const cards = ['Gary', 'Yawgmoth', 'Mikaeus', 'Fourth'].map((n) => ({
+      oracleId: n,
+      cardName: n,
+      quantity: 1,
+    }));
+    const moves = buildNextBestMoves(
+      base({
+        oneAwayCombos: [
+          {
+            combo: { id: 'c3', produces: ['Infinite lifeloss'], cards },
+            missingOracleIds: ['Yawgmoth'],
+          } as unknown as ComboMatch,
+        ],
+        ownedNames: new Set(['Yawgmoth']),
+      })
+    );
+    expect(moves[0].detail).toBe(
+      'Commander Spellbook lists a combo with Yawgmoth, Gary, Mikaeus and Fourth. Add Yawgmoth.'
+    );
   });
 
   it('ignores combos missing more than one card', () => {

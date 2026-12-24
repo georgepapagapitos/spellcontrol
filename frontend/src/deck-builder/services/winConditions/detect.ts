@@ -13,11 +13,12 @@ import {
   splitClauses,
   millSignals,
   sacrificeSignals,
+  sacrificesAnother,
   tokenCreation,
 } from '../synergy/text';
 import type { ParsedCard } from '../synergy/text';
 import { classifyCard } from '../synergy/classify';
-import type { DeckSynergy } from '../synergy/deckSynergy';
+import { PATH_AXES, type DeckSynergy } from '../synergy/deckSynergy';
 import type { CardLike } from '../synergy/text';
 import type { WinCondition, WinConditionAnalysis } from './types';
 import { loopConverts, type DeckPayoffs } from './comboPayoffs';
@@ -331,6 +332,35 @@ const PAGE_MIN_ALT_WINS = 5;
 /** Spellbook calls it infinite: a loop, not two cards that simply win. */
 const isLoop = (c: DetectedComboForWinCon): boolean => c.results.some((r) => /infinite/i.test(r));
 
+/** A listed result that is the end of the game, not a board that could win one. */
+const CERTAIN_END_RE =
+  /\bwin the game\b|\bloses? the game\b|(?<!near-)\binfinite (?:damage|lifeloss)\b(?! to (?:target |each |all )?(?:creature|planeswalker))/i;
+
+/** A loop whose own results end the game. Without the loop, a listed win still
+ *  leans on things the data doesn't say (Approach of the Second Sun cast twice). */
+const endsGame = (c: DetectedComboForWinCon): boolean =>
+  isLoop(c) && c.results.some((l) => CERTAIN_END_RE.test(l) && !COMBO_NOT_WIN_RE.test(l));
+
+/** "Commander Spellbook"-neutral line under the combo path: every piece of one
+ *  example, and no kind of result. */
+function comboSummary(
+  winning: readonly DetectedComboForWinCon[],
+  complete: readonly DetectedComboForWinCon[]
+): string {
+  const certain = winning.filter(endsGame);
+  const [from, n] = certain.length > 0 ? [certain, certain.length] : [winning, complete.length];
+  const pieces = [...from].sort((a, b) => a.cards.length - b.cards.length)[0].cards.join(' + ');
+  const what =
+    certain.length > 0
+      ? `${n === 1 ? 'combo here ends' : 'combos here end'} the game`
+      : `complete combo${n === 1 ? '' : 's'} here`;
+  return `${n} ${what}${n === 1 ? ':' : ', for example'} ${pieces}.`;
+}
+
+/** "…except it's a Food artifact … loses all other card types": not a creature. */
+const COPY_IS_NO_CREATURE_RE =
+  /except it'?s an? [^.]*\b(?:artifact|enchantment|land)\b[\s\S]*loses all other card types/;
+
 /** Up to eight cards to show for a path; a card run many times is one. */
 const distinct = (names: string[]): string[] => [...new Set(names)].slice(0, 8);
 
@@ -378,12 +408,42 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
     return [{ names: drawable, need: Math.min(need, drawable.length) }];
   };
 
+  // A plan is only the deck's on the page when its commander takes part: card
+  // counts alone read a spider deck as aristocrats and rats as drain.
+  const commanderAxes = new Set(
+    [commander, partnerCommander].flatMap((c) => {
+      if (!c) return [];
+      const { producers, payoffs } = classifyCard(c);
+      const axes = [...producers, ...payoffs].map((x) => x.axis);
+      // Shelob's Food copies are not creature tokens.
+      return COPY_IS_NO_CREATURE_RE.test(parseCard(c).oracle)
+        ? axes.filter((a) => a !== 'tokens')
+        : axes;
+    })
+  );
+  // The commander's own words, for what the axes don't read: Neyali's "tokens
+  // you control", Atraxa's proliferate (it adds poison counters).
+  const commanderSays = (re: RegExp) =>
+    [commander, partnerCommander].some((c) => !!c && re.test(parseCard(c).oracle));
+  // Going wide is tokens: a commander that only cares about its tribe isn't it.
+  const commanderPlays = (category: WinCondition['category']) => {
+    if (category === 'go-wide') {
+      return commanderAxes.has('tokens') || commanderSays(/\btokens you control\b/);
+    }
+    if (category === 'poison' && commanderSays(/\bproliferate\b/)) return true;
+    return (PATH_AXES[category] ?? []).some((axis) => commanderAxes.has(axis));
+  };
+
   const candidates: WinCondition[] = [];
   // Plans with too few cards behind them to be stated on the deck page.
   const thin = new Set<WinCondition>();
-  const add = (path: WinCondition, backed = true) => {
+  // Plans with the cards but no commander in them: not stated, and still a
+  // reason not to call a combo beside them the way the deck wins.
+  const unled: WinCondition[] = [];
+  const add = (path: WinCondition, backed = true, led = true) => {
     candidates.push(path);
-    if (!backed) thin.add(path);
+    if (backed && !led) unled.push(path);
+    if (!backed || !led) thin.add(path);
   };
   const size = (...lists: string[][]) => new Set(lists.flat()).size;
 
@@ -393,31 +453,11 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
   const comboWin = complete.filter((c) => comboEndsGame(c.results, input.payoffs));
   if (comboWin.length > 0) {
     const allCards = Array.from(new Set(comboWin.flatMap((c) => c.cards)));
-    // A loop the deck's own card converts has no label bucket of its own.
-    const buckets = comboWin.map((c) => comboBucket(c.results)).filter((b) => b !== 'other');
-    const dominant = (['win', 'damage', 'tokens', 'grow', 'mill'] as const).find((b) =>
-      buckets.includes(b)
-    );
-    const suffixes: Record<string, string> = {
-      win: 'auto-win lines',
-      damage: 'infinite damage loops',
-      tokens: 'infinite creature-token loops',
-      grow: 'infinitely large creature loops',
-      mill: 'infinite mill loops',
-    };
-    // Name the marquee pair — the tightest (fewest-card) complete combo reads
-    // as the cleanest line to show the user, e.g. "Sensei's Divining Top +
-    // Mystic Forge" rather than a bare count.
-    const marquee = [...comboWin].sort((a, b) => a.cards.length - b.cards.length)[0].cards;
-    const plural = comboWin.length === 1 ? '' : 's';
-    const what = dominant
-      ? `${suffixes[dominant]} in the deck`
-      : `combo${plural} that a card here turns into a win`;
     add({
       category: 'infinite-combo',
       // Approach of the Second Sun and a wheel win the game; nothing loops.
       label: input.forPage && !comboWin.some(isLoop) ? 'Combo' : 'Infinite combo',
-      summary: `${comboWin.length} complete ${what}: ${marquee.slice(0, 2).join(' + ')}`,
+      summary: comboSummary(comboWin, complete),
       evidence: distinct(allCards),
       score: 5 + comboWin.length * 3,
       // Assembled = every library piece of any ONE complete combo drawn.
@@ -464,7 +504,8 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
         score: millCards.length + (millInvested ? INVESTED_BONUS : 0),
         assembly: strategicAssembly(millCards, STRATEGIC_MIN_CARDS),
       },
-      size(millCards) >= PAGE_MIN.mill
+      size(millCards) >= PAGE_MIN.mill,
+      commanderPlays('mill')
     );
   }
 
@@ -496,7 +537,8 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
         // Matches the ≥2 qualification gate above — poison needs less mass.
         assembly: strategicAssembly(poisonCards, 2),
       },
-      size(poisonCards) >= PAGE_MIN.poison
+      size(poisonCards) >= PAGE_MIN.poison,
+      commanderPlays('poison')
     );
   }
 
@@ -506,7 +548,8 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
   for (const card of scanCards) {
     const parsed = parseCard(card);
     const tc = tokenCreation(parsed.oracle);
-    if (tc.creaturesForYou) tokenCards.push(card.name);
+    if (tc.creaturesForYou && !(input.forPage && COPY_IS_NO_CREATURE_RE.test(parsed.oracle)))
+      tokenCards.push(card.name);
     if (/creatures you control get \+|creature tokens? you control get \+/.test(parsed.oracle)) {
       anthemCards.push(card.name);
     }
@@ -520,6 +563,7 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
   let tokenEngine: { name: string; reason: string } | null = null;
   for (const cmd of [commander, partnerCommander]) {
     if (!cmd || tokenEngine) continue;
+    if (input.forPage && COPY_IS_NO_CREATURE_RE.test(parseCard(cmd).oracle)) continue;
     const cs = classifyCard(cmd);
     const fuel = cs.payoffs.find((p) => investedSet.has(p.axis));
     const repeatable = splitClauses(parseCard(cmd).oracle).some(
@@ -554,7 +598,8 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
       // Makers alone may be sacrifice fodder: going wide needs something that
       // pays for it, an anthem or a commander that keeps making them.
       size(tokenCards, anthemCards) >= PAGE_MIN['go-wide'] &&
-        (anthemCards.length > 0 || tokenEngine !== null)
+        (anthemCards.length > 0 || tokenEngine !== null),
+      commanderPlays('go-wide')
     );
   }
 
@@ -570,7 +615,10 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
   const unread = (name: string) => deckSynergy.axes.length === 0 || commandZone.has(name);
   for (const card of scanCards) {
     const parsed = parseCard(card);
-    if (sacrificeSignals(parsed.oracle).outlet) sacOutlets.push(card.name);
+    const outlet = input.forPage
+      ? sacrificesAnother(parsed.oracle)
+      : sacrificeSignals(parsed.oracle).outlet;
+    if (outlet) sacOutlets.push(card.name);
     if (
       paysOff.has(card.name) ||
       (unread(card.name) && classifyCard(card).payoffs.some((p) => p.axis === 'sacrifice'))
@@ -602,7 +650,8 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
         assembly: strategicAssembly(aristoEvidence, STRATEGIC_MIN_CARDS),
       },
       size(library(sacOutlets)) >= PAGE_MIN_OUTLETS &&
-        size(library(sacPayoffs), library(drainCards)) >= PAGE_MIN_PAYOFFS
+        size(library(sacPayoffs), library(drainCards)) >= PAGE_MIN_PAYOFFS,
+      commanderPlays('aristocrats')
     );
   }
 
@@ -636,7 +685,8 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
         score: burnCards.length + (burnInvested ? INVESTED_BONUS : 0),
         assembly: strategicAssembly(burnCards, STRATEGIC_MIN_CARDS),
       },
-      size(burnCards) >= PAGE_MIN.burn
+      size(burnCards) >= PAGE_MIN.burn,
+      commanderPlays('burn')
     );
   }
 
@@ -731,8 +781,10 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
       return size(altWinCards) >= PAGE_MIN_ALT_WINS || altWinCards.some((n) => commandZone.has(n));
     }
     if (path.category !== 'infinite-combo') return true;
+    // Lines that only win once something else is true don't say how the deck wins.
+    if (!comboWin.some(endsGame)) return false;
     if (comboWin.some((c) => c.cards.some((n) => commandZone.has(n)))) return true;
-    const alone = listed.every((c) => c === path || c.category === 'alt-win');
+    const alone = [...listed, ...unled].every((c) => c === path || c.category === 'alt-win');
     return comboWin.filter(isLoop).length > 1 && alone && creatureCount < PAGE_MIN.combat;
   };
   // No primary with paths listed means "say nothing", not "no way to win".

@@ -921,3 +921,22 @@ export function typalFinderType(oracle: string): string | undefined {
   }
   return undefined;
 }
+
+// The outlet forms above without "this" / "these": a card that can only eat
+// itself (Lotus Petal, Mind Stone) is not an outlet for anything else.
+const SAC_OTHER_COST_RE =
+  /\bsacrifice (?:a|an|another|one or more|two|three|four|five|x) (?:other )?[^:]*:/;
+
+/** Can this card sacrifice some other permanent? What the deck page counts as
+ *  a sacrifice outlet. */
+export function sacrificesAnother(oracle: string): boolean {
+  return splitClauses(oracle).some(
+    (clause) =>
+      !SAC_REWARD_RE.test(clause) &&
+      !SAC_ALT_COST_RE.test(clause) &&
+      !SAC_CONDITIONAL_RE.test(clause) &&
+      (SAC_OTHER_COST_RE.test(clause) ||
+        SAC_OUTLET_SIMPLE_RE.test(clause) ||
+        SAC_OUTLET_VOLUNTARY_RE.test(clause))
+  );
+}

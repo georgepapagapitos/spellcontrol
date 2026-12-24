@@ -74,15 +74,16 @@ describe('winning results lead (E625)', () => {
     expect(c.reason).not.toContain('scry');
   });
 
-  it('Next best move leads with the winning result', () => {
+  it('Next best move names the pieces and no result', () => {
     const [move] = buildNextBestMoves({
       cardCount: 99,
       deckTarget: 100,
       oneAwayCombos: [HENGE],
       deckPayoffs: DEATH,
     }).filter((x) => x.cardName === 'The Great Henge');
-    expect(move.detail).toContain('Infinite death triggers');
-    expect(move.detail).not.toContain('scry');
+    expect(move.detail).toBe(
+      'Commander Spellbook lists a combo with The Great Henge and Viscera Seer. Add The Great Henge.'
+    );
   });
 });
 
@@ -101,6 +102,8 @@ describe('a one-card combo says it needs no partner (E624)', () => {
       deckTarget: 100,
       oneAwayCombos: [EMERITUS],
     }).filter((x) => x.cardName === 'Emeritus of Abundance // Regrowth');
-    expect(move.detail).toBe('Emeritus of Abundance // Regrowth does it alone: Infinite turns.');
+    expect(move.detail).toBe(
+      'Commander Spellbook lists a combo with Emeritus of Abundance // Regrowth. Add Emeritus of Abundance // Regrowth.'
+    );
   });
 });

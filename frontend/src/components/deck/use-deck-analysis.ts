@@ -13,7 +13,6 @@ import {
   deriveDeckIdentity,
   resolveAutoArchetype,
 } from '@/deck-builder/services/deckBuilder/deckIdentity';
-import { analyzeDeckSynergy } from '@/deck-builder/services/synergy/deckSynergy';
 import { useCommanderProfile } from '@/lib/deck/use-commander-profile';
 import { useProducedMana } from './use-produced-mana';
 import { buildSynergyByName } from './deck-display-derive';
@@ -96,12 +95,9 @@ export function useDeckAnalysis({
   const commanderProfile = useCommanderProfile(commander, partnerCommander);
 
   // Live-computed deck identity (archetype + pacing + themes). On Auto the
-  // archetype follows the deck's own engine when one clearly leads, the same
-  // engine the Power tab and the playstyle radar read (`resolveAutoArchetype`
-  // has the precedence), so the strip can't say Goodstuff while Power says
-  // Voltron. The engine is pure oracle-text work over the list, so it is
-  // ready on first paint with no flash from one label to another.
-  const deckEngine = useMemo(() => analyzeDeckSynergy(allCards), [allCards]);
+  // archetype is what the cards support, or nothing (`resolveAutoArchetype`).
+  // It is pure oracle-text work over the list, so it is ready on first paint
+  // with no flash from one label to another.
   const identity = useMemo(
     () =>
       commanderProfile
@@ -112,11 +108,21 @@ export function useDeckAnalysis({
             persistedArchetype: resolveAutoArchetype({
               override: archetypeOverride,
               build: buildReport,
-              engine: deckEngine,
+              cards: cards.map((dc) => dc.card),
+              commanders: [commander, partnerCommander].filter((c): c is ScryfallCard => !!c),
             }),
           })
         : null,
-    [commanderProfile, selectedThemes, allCards, buildReport, archetypeOverride, deckEngine]
+    [
+      commanderProfile,
+      selectedThemes,
+      allCards,
+      cards,
+      commander,
+      partnerCommander,
+      buildReport,
+      archetypeOverride,
+    ]
   );
 
   // "Why this card" synergy reasons, keyed by card name.

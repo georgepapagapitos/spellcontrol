@@ -466,7 +466,7 @@ export async function loadCardEvidence(input: {
  * resolves to nothing, so callers can tell "no signal" apart from "explicitly
  * resolved to GOODSTUFF".
  */
-function firstSelectedThemeArchetype(selectedThemes?: ThemeResult[]): Archetype | undefined {
+export function firstSelectedThemeArchetype(selectedThemes?: ThemeResult[]): Archetype | undefined {
   const selected = (selectedThemes ?? []).filter((t) => t.isSelected);
   if (!selected.length) return undefined;
   return selected[0].archetype ?? themeArchetype(selected[0].name);

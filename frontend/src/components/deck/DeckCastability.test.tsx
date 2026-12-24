@@ -38,9 +38,9 @@ function report(over: Partial<CastabilityReport> = {}): CastabilityReport {
 }
 
 describe('DeckCastability', () => {
-  it('tells the owner what to add, card by card', () => {
+  it('gives the owner the facts, card by card, and no advice', () => {
     render(<DeckCastability report={report()} owner />);
-    expect(screen.getByText('Red is your tight color. Add red sources.')).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/tight color|Add red|short|▾/);
     expect(screen.getByText('3 under the bar')).toBeTruthy();
     expect(
       screen.getByText(
@@ -48,15 +48,14 @@ describe('DeckCastability', () => {
       )
     ).toBeTruthy();
     expect(screen.getByText('Turn 6 · needs 95%')).toBeTruthy();
-    expect(screen.getByText(/short on red in 10% of games/)).toBeTruthy();
+    expect(screen.getByText(/no red on time in 10% of games/)).toBeTruthy();
     expect(screen.getByText('At the bar:')).toBeTruthy();
     expect(screen.getByText('Over 4,000 goldfish games.')).toBeTruthy();
   });
 
   it('describes the deck to a visitor and leads with the worst card', () => {
     render(<DeckCastability report={report()} owner={false} />);
-    expect(screen.getByText("Red is this deck's tight color.")).toBeTruthy();
-    expect(screen.queryByText(/Add red sources/)).toBeNull();
+    expect(screen.getByText(/this deck's spells have their colors on curve/)).toBeTruthy();
     expect(screen.getByText('Incinerator of the Guilty')).toBeTruthy();
     expect(screen.queryByText('Etali, Primal Conqueror')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Show all 3' }));
@@ -70,7 +69,6 @@ describe('DeckCastability', () => {
     render(<DeckCastability report={report({ under: [], atBar: [], tightSymbol: null })} owner />);
     expect(screen.getByText('66 of 66 pass')).toBeTruthy();
     expect(screen.getByText(/Every spell has its colors on curve\. 97% on average\./)).toBeTruthy();
-    expect(screen.queryByText(/tight color/)).toBeNull();
   });
 
   it('names a commander whose cost changes the simulation leaves out', () => {

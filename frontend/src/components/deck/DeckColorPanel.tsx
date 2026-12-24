@@ -1,11 +1,7 @@
-import { type JSX, useMemo, useState } from 'react';
+import { type JSX, useState } from 'react';
 import type { ScryfallCard } from '@/deck-builder/types';
 import { colorIdentityWords } from '@/lib/cards/colors';
-import {
-  costChangingCommander,
-  shortColorSymbols,
-  type CastabilityReport,
-} from '@/lib/deck-analysis/castability';
+import { costChangingCommander, type CastabilityReport } from '@/lib/deck-analysis/castability';
 import { COLOR_INFO } from '@spellcontrol/binder-routing';
 import { ColorPip } from '../shared/ManaSymbol';
 import { DeckColorBalance } from './DeckColorBalance';
@@ -65,7 +61,7 @@ export function DeckColorPanel({
   simCommanders?: readonly ScryfallCard[];
   /** The rest of the deck, one entry per copy, mana-backfilled. Memoized. */
   simLibrary?: readonly ScryfallCard[];
-  /** The shared deck page: the castability advice describes the deck instead. */
+  /** The shared deck page: the castability read speaks of "this deck". */
   readOnly?: boolean;
   /** The host's castability read; left out, the panel runs its own. */
   castability?: CastabilityReport | null;
@@ -82,10 +78,6 @@ export function DeckColorPanel({
     given === undefined ? simLibrary : NO_CARDS
   );
   const castability = given === undefined ? own : given;
-  const shortColors = useMemo(
-    () => (castability ? shortColorSymbols(castability) : undefined),
-    [castability]
-  );
   const budget = turnBudget(bracket);
   const manaMath = useManaBaseMetrics(simCommanders, simLibrary, budget);
 
@@ -155,7 +147,6 @@ export function DeckColorPanel({
           openGroup(sourcesCarousel, manaProduction.sourcesByColor?.[k], `${colorLabel(k)} sources`)
         }
         onShowCards={(k) => openGroup(colorsCarousel, cardsByColor?.[k], `${colorLabel(k)} cards`)}
-        shortColors={shortColors}
         landUpgradeCount={landUpgradeCount}
         onReanalyzeLands={onReanalyzeLands}
       />

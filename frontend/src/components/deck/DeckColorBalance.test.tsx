@@ -3,9 +3,6 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { DeckColorBalance } from './DeckColorBalance';
 
-/** The shortfall flag: the ▾ glyph plus "short" in words. */
-const flag = () => document.querySelector('.deck-color-balance-flag');
-
 describe('DeckColorBalance', () => {
   it('renders a row for each color that has demand or production', () => {
     const { container } = render(
@@ -34,32 +31,21 @@ describe('DeckColorBalance', () => {
     expect(values).toEqual(['20 cards', '18 sources']);
   });
 
-  it('flags only the colors the castability read says spells miss', () => {
-    render(
-      <DeckColorBalance
-        colorRequirements={{ B: 15, R: 8 }}
-        colorProduction={{ B: 4, R: 9 }}
-        shortColors={new Set(['B'])}
-      />
-    );
-    expect(document.querySelectorAll('.deck-color-balance-flag')).toHaveLength(1);
-  });
-
-  it('flags nothing on the counts alone: more cards than sources is not a shortfall', () => {
-    // Mono-blue Talrand: more blue cards than blue sources, every spell castable.
-    render(<DeckColorBalance colorRequirements={{ U: 60 }} colorProduction={{ U: 33 }} />);
-    expect(flag()).toBeNull();
-  });
-
-  it('never flags a color with zero demand and renders it neutral', () => {
+  it('calls no color short, not even one with no source', () => {
     const { container } = render(
       <DeckColorBalance
-        colorRequirements={{ G: 0 }}
-        colorProduction={{ G: 5 }}
-        shortColors={new Set(['G'])}
+        colorRequirements={{ B: 15, R: 8, U: 60 }}
+        colorProduction={{ B: 0, R: 9, U: 33 }}
       />
     );
-    expect(flag()).toBeNull();
+    expect(container.textContent).not.toMatch(/short|▾/);
+    expect(container.querySelector('.is-short, .is-warn')).toBeNull();
+  });
+
+  it('renders a color with no demand neutral', () => {
+    const { container } = render(
+      <DeckColorBalance colorRequirements={{ G: 0 }} colorProduction={{ G: 5 }} />
+    );
     const row = container.querySelector('.deck-color-balance-row');
     expect(row?.classList.contains('deck-color-balance-row-neutral')).toBe(true);
   });

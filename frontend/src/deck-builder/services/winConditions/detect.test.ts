@@ -161,7 +161,9 @@ describe('infinite combo', () => {
       })
     );
     expect(result.primary?.category).toBe('infinite-combo');
-    expect(result.primary?.summary).toContain('infinitely large creature loops');
+    expect(result.primary?.summary).toBe(
+      "1 complete combo here: Sensei's Divining Top + Echoes of Eternity + The Vision and Scarlet Witch."
+    );
   });
 
   // E78 item 1 regression: real produces[] shapes from live decks that the
@@ -219,7 +221,7 @@ describe('infinite creature-token loops', () => {
       })
     );
     expect(result.primary?.category).toBe('infinite-combo');
-    expect(result.primary?.summary).toContain('infinite creature-token loops');
+    expect(result.primary?.summary).toBe('1 complete combo here: Dualcaster Mage + Twinflame.');
   });
 
   it('does not treat infinite noncreature tokens as a win path', () => {
@@ -1216,9 +1218,7 @@ describe('how it wins reads the deck, not only the labels (E1218)', () => {
       input({ cards: creatures, combosInDeck: [manaLoop], payoffs: new Set(['mana']) })
     );
     expect(result.primary?.category).toBe('infinite-combo');
-    expect(result.primary?.summary).toBe(
-      '1 complete combo that a card here turns into a win: A + B'
-    );
+    expect(result.primary?.summary).toBe('1 complete combo here: A + B.');
   });
 });
 
@@ -1231,6 +1231,8 @@ describe('what the deck page states (E1218)', () => {
   const artists = (n: number) =>
     many(n, 'Artist', 'Whenever another creature dies, target opponent loses 1 life.');
 
+  const payer = card('Payer', 'Whenever a creature you control dies, draw a card.', 'Creature');
+
   it('says nothing for aristocrats without enough payoffs', () => {
     const cards = [...outlets, ...artists(3)];
     expect(detectWinConditions(input({ cards })).primary?.category).toBe('aristocrats');
@@ -1239,7 +1241,8 @@ describe('what the deck page states (E1218)', () => {
       secondary: [],
       noClearWinCondition: false,
     });
-    expect(page({ cards: [...outlets, ...artists(6)] }).primary?.category).toBe('aristocrats');
+    const enough = page({ commander: payer, cards: [...outlets, ...artists(6)] });
+    expect(enough.primary?.category).toBe('aristocrats');
   });
 
   it('says nothing for a few burn spells', () => {
@@ -1254,10 +1257,11 @@ describe('what the deck page states (E1218)', () => {
   ];
 
   it('does not choose between a combo and a plan beside it', () => {
-    const result = page({
-      cards: [...outlets, ...artists(6)],
-      combosInDeck: [...loops, { results: ['Infinite damage'], cards: ['E', 'F'] }],
-    });
+    const combosInDeck = [...loops, { results: ['Infinite damage'], cards: ['E', 'F'] }];
+    const cards = [...outlets, ...artists(6)];
+    // With the plan unstated (no commander in it) the combo is still no headline.
+    expect(page({ cards, combosInDeck }).primary).toBeNull();
+    const result = page({ commander: payer, cards, combosInDeck });
     expect(result.primary).toBeNull();
     expect(result.secondary.map((w) => w.category).sort()).toEqual([
       'aristocrats',

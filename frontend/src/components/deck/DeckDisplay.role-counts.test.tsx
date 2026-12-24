@@ -131,6 +131,9 @@ describe('DeckDisplay role counts: one number per role', () => {
       ])
     );
     expect(container.textContent).not.toContain('these overlap');
+    // Every count here is under its target: no arrow says so (no fixed-target verdicts).
+    expect(container.querySelector('[aria-label="below target"]')).toBeNull();
+    expect(rows.join('')).not.toContain('▾');
   });
 
   it('a chip lights exactly the rows it counts', () => {

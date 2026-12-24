@@ -1,0 +1,52 @@
+/** "Plays as" and the engine sentence: nonland counts, and silence without the
+ *  commander. */
+import { describe, expect, it } from 'vitest';
+import type { ScryfallCard } from '@/deck-builder/types';
+import { Archetype } from '@/deck-builder/types';
+import { analyzeDeckSynergy } from '@/deck-builder/services/synergy/deckSynergy';
+import { engineArchetype, engineSentence } from './deckIdentity';
+
+const card = (name: string, type_line: string, oracle_text = ''): ScryfallCard =>
+  ({ name, type_line, oracle_text, keywords: [], cmc: 2 }) as unknown as ScryfallCard;
+const many = (n: number, name: string, type: string, text: string) =>
+  Array.from({ length: n }, (_, i) => card(`${name} ${i}`, type, text));
+
+const outlets = (n: number, type = 'Creature — Human') =>
+  many(n, 'Outlet', type, 'Sacrifice a creature: Scry 1.');
+const payoffs = (n: number) =>
+  many(n, 'Payoff', 'Creature — Human', 'Whenever another creature dies, you gain 1 life.');
+const inIt = card(
+  'Paid',
+  'Legendary Creature — Human',
+  'Whenever a creature you control dies, draw a card.'
+);
+const outside = card('Bystander', 'Legendary Creature — Human', 'Vigilance');
+
+describe('the engine sentence', () => {
+  const sentence = (cards: ScryfallCard[]) =>
+    engineSentence(
+      analyzeDeckSynergy(cards),
+      cards.filter((c) => !c.type_line.includes('Land'))
+    );
+
+  it('counts no land', () => {
+    const cards = [...outlets(8), ...payoffs(8), ...outlets(4, 'Land')];
+    expect(sentence(cards)).toBe('16 of 16 spells build the Sacrifice / aristocrats engine.');
+  });
+
+  it('is silent when lands were what reached the bar', () => {
+    expect(sentence([...outlets(4), ...payoffs(5), ...outlets(8, 'Land')])).toBeNull();
+  });
+});
+
+describe('the archetype on Auto', () => {
+  const deck = [...outlets(8), ...payoffs(8)];
+
+  it('is named when the commander takes part', () => {
+    expect(engineArchetype(deck, [inIt])).toBe(Archetype.ARISTOCRATS);
+  });
+
+  it('is not named off card counts alone', () => {
+    expect(engineArchetype(deck, [outside])).toBeUndefined();
+  });
+});

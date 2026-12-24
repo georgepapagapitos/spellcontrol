@@ -49,11 +49,11 @@ export function isEngine(producers: number, payoffs: number): boolean {
 
 /** Cards an engine needs before the deck page puts its name on the deck, and
  *  how many of them each half needs when the win path doesn't already point there. */
-const NAMED_ENGINE_MIN = 14;
+export const NAMED_ENGINE_MIN = 14;
 const NAMED_HALF_MIN = 3;
 
 /** The engines a win path runs on. A path not listed points at none. */
-const PATH_AXES: Partial<Record<WinConCategory, readonly AxisKey[]>> = {
+export const PATH_AXES: Partial<Record<WinConCategory, readonly AxisKey[]>> = {
   'go-wide': ['tokens', 'tribal'],
   aristocrats: ['sacrifice'],
   voltron: ['equipment', 'auras'],
@@ -77,6 +77,9 @@ export function namedEngine<T extends { axis: AxisKey; producers: number; payoff
   const path = (win && PATH_AXES[win]) || [];
   const big = (axes ?? [])
     .map((a) => (win === 'voltron' && path.includes(a.axis) ? { ...a, payoffs: a.payoffs + 1 } : a))
+    // "Group hug" is a claim about intent the cards don't make: the same
+    // every-player draws feed a punisher deck.
+    .filter((a) => a.axis !== 'grouphug')
     .filter((a) => isEngine(a.producers, a.payoffs) && a.producers + a.payoffs >= NAMED_ENGINE_MIN)
     .sort((a, b) => b.producers + b.payoffs - (a.producers + a.payoffs));
   const onPath = big.find((a) => path.includes(a.axis));

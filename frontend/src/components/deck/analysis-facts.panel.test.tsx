@@ -74,7 +74,7 @@ describe.each(AUDIT_DECKS)('audit deck $id', (deck) => {
     }
   });
 
-  it('calls a color short only when the deck has a castability problem', () => {
+  it('reads a color short only for a castability problem, and prints no flag', () => {
     if (deck.library.length === 0) return;
     const report = analyzeCastability(deck.commanders, deck.library);
     const short = shortColorSymbols(report);
@@ -87,13 +87,9 @@ describe.each(AUDIT_DECKS)('audit deck $id', (deck) => {
       <DeckColorBalance
         colorRequirements={mana.colorDist.counts}
         colorProduction={mana.manaProduction.counts}
-        shortColors={short}
       />
     );
-    for (const row of document.querySelectorAll('.deck-color-balance-row.is-short')) {
-      expect(report.under.length).toBeGreaterThan(0);
-      expect(row.textContent).toContain('short');
-    }
+    expect(document.querySelector('.deck-color-balance-row.is-short')).toBeNull();
   });
 
   it('fails singleton only for a card that really is over its limit', () => {

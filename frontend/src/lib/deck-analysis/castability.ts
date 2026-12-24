@@ -11,6 +11,7 @@ import {
   type ManaSymbol,
   type ManaSimResult,
 } from '@/lib/mana-sim';
+import { couldMakeColor } from './color-makers';
 import { simulateManaDeckSteps } from '@/lib/mana-sim/engine';
 
 /**
@@ -157,12 +158,17 @@ export function colorWord(symbol: ManaSymbol): string {
   return { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green', C: 'colorless' }[symbol];
 }
 
-/** Colors a spell needs and nothing produces: missed in every game. */
-function unsourcedColors(rows: readonly CardCastability[]): ManaSymbol[] {
-  return MANA_SYMBOLS.filter((symbol) => {
-    const wanting = rows.filter((r) => symbol !== 'C' && r.cost.includes(`{${symbol}}`));
-    return wanting.length > 0 && wanting.every((r) => (r.shortBy[symbol] ?? 0) >= 0.999);
-  });
+/** Colors a spell needs and no card in the deck could make, by any means. */
+function unsourcedColors(
+  rows: readonly CardCastability[],
+  deck: readonly ScryfallCard[]
+): ManaSymbol[] {
+  return MANA_SYMBOLS.filter(
+    (symbol) =>
+      symbol !== 'C' &&
+      rows.some((r) => r.cost.includes(`{${symbol}}`)) &&
+      !deck.some((c) => couldMakeColor(c, symbol))
+  );
 }
 
 /** Colors whose own cards are far below their bar, or have no source at all.
@@ -206,7 +212,10 @@ export function analyzeCastability(
   library: readonly ScryfallCard[],
   games = CASTABILITY_GAMES
 ): CastabilityReport {
-  return castabilityReport(evaluateManabase({ commanders, library }, { games }));
+  return castabilityReport(evaluateManabase({ commanders, library }, { games }), [
+    ...commanders,
+    ...library,
+  ]);
 }
 
 /** Milliseconds of simulation per slice, checked between turns. */
@@ -240,7 +249,7 @@ export async function analyzeCastabilitySliced(
     step = steps.next();
     if (!step.done) await yieldToBrowser();
   } while (!step.done);
-  return isCancelled() ? null : castabilityReport(step.value);
+  return isCancelled() ? null : castabilityReport(step.value, [...commanders, ...library]);
 }
 
 /** The Color panel's castability read, simulated once and only if asked, in
@@ -289,7 +298,10 @@ export function sharedCastability(
   return report;
 }
 
-function castabilityReport(result: ManaSimResult): CastabilityReport {
+function castabilityReport(
+  result: ManaSimResult,
+  deck: readonly ScryfallCard[]
+): CastabilityReport {
   const measuredRows = [
     ...result.commanders.map((r) => ({ r, commander: true })),
     ...result.cards.map((r) => ({ r, commander: false })),
@@ -326,7 +338,10 @@ function castabilityReport(result: ManaSimResult): CastabilityReport {
     atBar,
     tightSymbol,
     starved: starvedColors(measuredRows.map(({ r }) => r)),
-    unsourced: unsourcedColors(measuredRows.map(({ r }) => r)),
+    unsourced: unsourcedColors(
+      measuredRows.map(({ r }) => r),
+      deck
+    ),
   };
 }
 

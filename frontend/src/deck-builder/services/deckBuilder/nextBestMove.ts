@@ -1,6 +1,6 @@
 import type { DeckView } from '@/lib/deck-analysis/deck-view';
 import type { ComboMatch } from '@/types/combos';
-import { comboEndsGame, winningResultsFirst } from '@/deck-builder/services/winConditions/detect';
+import { comboEndsGame } from '@/deck-builder/services/winConditions/detect';
 import type { DeckPayoffs } from '@/deck-builder/services/winConditions/comboPayoffs';
 
 /**
@@ -43,8 +43,8 @@ export interface NextBestMoveInput {
   /** What the deck's own cards convert into a win (`deckComboPayoffs`, E578): a loop that
    *  only makes mana or untaps still counts as a combo when the deck holds its payoff. */
   deckPayoffs?: DeckPayoffs;
-  /** Live owned card names, so a combo completion says when the player already
-   *  has the card. Re-derived live — never the persisted `isOwned` snapshot. */
+  /** Live owned card names, for the "Owned only" filter. Re-derived live, never
+   *  the persisted `isOwned` snapshot. */
   ownedNames?: Set<string>;
   /** Whether Bracket Fit has card moves ready (bracketFit?.moves.length > 0). */
   bracketFitHasMoves?: boolean;
@@ -115,26 +115,19 @@ export function buildNextBestMoves(input: NextBestMoveInput): NextBestMove[] {
       const missingCard = match.combo.cards.find((c) => c.oracleId === missingId);
       const missingName = missingCard?.cardName;
       if (!missingName || usedCards.has(missingName)) continue;
-      const produces = winningResultsFirst(match.combo.produces, deckPayoffs)[0] ?? 'a combo';
-      const partnerNames = match.combo.cards
-        .filter((c) => c.oracleId !== missingId)
-        .map((c) => c.cardName);
-      const partnerStr =
-        partnerNames.length <= 2
-          ? partnerNames.join(' + ')
-          : `${partnerNames.slice(0, 2).join(' + ')} +${partnerNames.length - 2} more`;
-      const alreadyOwns = input.ownedNames?.has(missingName) ?? false;
       // Owned-only: can't complete this combo without buying — skip and keep
       // scanning for one the player can finish with cards in hand.
-      if (ownedOnly && !alreadyOwns) continue;
-      const detail =
-        partnerNames.length === 0
-          ? alreadyOwns
-            ? `You already own ${missingName}. It does it alone: ${produces}.`
-            : `${missingName} does it alone: ${produces}.`
-          : alreadyOwns
-            ? `You already own ${missingName}. Add it to complete ${partnerStr} → ${produces}.`
-            : `Completes ${partnerStr} → ${produces}. Add ${missingName}.`;
+      if (ownedOnly && !input.ownedNames?.has(missingName)) continue;
+      // Every piece, and no result: what the line does is Spellbook's to say.
+      const pieces = [
+        missingName,
+        ...match.combo.cards.filter((c) => c.oracleId !== missingId).map((c) => c.cardName),
+      ];
+      const named =
+        pieces.length === 1
+          ? pieces[0]
+          : `${pieces.slice(0, -1).join(', ')} and ${pieces[pieces.length - 1]}`;
+      const detail = `Commander Spellbook lists a combo with ${named}. Add ${missingName}.`;
       moves.push({
         id: `combo-${match.combo.id}`,
         tier: 3,

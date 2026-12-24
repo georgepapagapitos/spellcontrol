@@ -18,7 +18,6 @@ import { countedRoleOf } from '@/deck-builder/services/deckBuilder/commanderDeck
 import { formatChance, roleOdds, type OddsRole } from '@/lib/deck-analysis/role-odds';
 import { ARCHETYPE_LABEL } from '@/deck-builder/services/deckBuilder/strategyVocabulary';
 import { resolveAutoArchetype } from '@/deck-builder/services/deckBuilder/deckIdentity';
-import { analyzeDeckSynergy } from '@/deck-builder/services/synergy/deckSynergy';
 import type { ValidationResult } from '@/deck-builder/services/deckBuilder/validationChecklist';
 import type { BuildReport } from '@/deck-builder/types';
 import { legalityCaveat, type IllegalPair } from '@/lib/deck/deck-validation';
@@ -213,15 +212,16 @@ export function DeckAnalysisView({
     return allCards.filter((c) => !zone.has(c.name));
   }, [allCards, commandZone]);
   // The plan the archetype checks measure against: the same read the identity
-  // strip shows (owner's pick, chosen theme, the deck's engine, the build's read).
+  // strip shows (owner's pick, chosen theme, what the cards support).
   const planArchetype = useMemo(
     () =>
       resolveAutoArchetype({
         override: archetypeOverride,
         build: buildReport,
-        engine: analyzeDeckSynergy(allCards),
+        cards: supportCards,
+        commanders: commandZone,
       }),
-    [archetypeOverride, buildReport, allCards]
+    [archetypeOverride, buildReport, supportCards, commandZone]
   );
   const supportIdentity = useMemo(
     () => [...new Set(commandZone.flatMap((c) => c.color_identity ?? []))],

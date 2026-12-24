@@ -325,12 +325,15 @@ three times on one screen, so these rulings now hold:
   60-card format the sideboard is registered, so legality counts it there.
   The Combos panel's counts and its one-away list read the 99 too. Other
   piles only ever EXCLUDE: nothing already in one is re-offered.
-- **"Plays as" follows the deck's engine (2026-09-24).** On Auto the
-  archetype is the owner's theme from generation if they chose one, else the
-  deck's own engine when one clearly leads (`resolveAutoArchetype`), else the
-  generator's EDHREC read. The strip and the stats can no longer say
-  Goodstuff while Power says Equipment / Voltron. The generator's read stays
-  in the build report, as a record of how the deck was built.
+- **"Plays as" names a plan only when the cards support it (2026-12-24).** On
+  Auto the archetype is the owner's theme from generation if they chose one,
+  else one engine of 14 or more nonland cards that a commander takes part in
+  (spellslinger, artifacts and enchantress also need that card type to be a
+  real share of the list). Otherwise it names none and the headline is the
+  format ("Commander deck"); the strip has no "plays as" stat. Never
+  "Goodstuff" or "Midrange" on the app's own authority, and never the
+  generator's EDHREC read, which stays in the build report
+  (`resolveAutoArchetype`).
 - **Wedge hint strips are scoped to the tab they act on.** The resync strip
   acts on the list, so it renders on the Deck tab only — a strip above
   Power/Coach that cannot act on what is below it is noise.
@@ -450,11 +453,9 @@ what it did to the curve meant switching tabs every time.
   the pips ("Mono-white", "White, blue and black"; guild names mean nothing
   to a newer player) with the non-land count, then one hairline row per
   color: its cards against its sources on one shared scale, and each count
-  opening the list it counts. "▾ short" flags only the color behind the misses
-  in "Castable on curve" below, and only when the deck as a whole casts under
-  75% of its spells on curve (2026-12-24: a count of cards against sources
-  called mono-blue short above "Every spell has its colors on curve", and any
-  single miss flagged 16 of 21 ordinary decks). The count line is the number of cards, never cards once per color.
+  opening the list it counts. No color is flagged "short" (2026-12-24): the
+  counts and the castability rows are the statement. The count line is the
+  number of cards, never cards once per color.
   A fetch land counts as a source of the colors of the lands it can find. The
   share-of-deck donut (an unlabeled 67 in the middle, "57% white" beside it)
   and the boxed Demand/Sources cards inside the panel are gone.
@@ -464,15 +465,15 @@ what it did to the curve meant switching tabs every time.
   (`lib/deck-analysis/castability.ts`, 4,000 goldfish games). A card is listed
   only when its whole 95% interval sits under the bar; a miss inside the noise
   goes on one "At the bar:" line, so the list doesn't reshuffle on every edit.
-  It opens on the verdict, the color most often short, then one row per card:
-  name and cost, the rate, and "Turn 6 · needs 95%" over a "▾ short on red in
-  10% of games" flag in the caution tone. No bars: 90% against 95% look the
-  same on a 0–100 bar, and a zoomed one would break honest length. A deck that
-  clears the bar gets one line ("Every spell has its colors on curve."), never
-  a list of passes. The owner reads advice ("Add red sources.") and five rows
-  before "Show all"; a shared deck (`readOnly`) reads a description ("Red is
-  this deck's tight color.") and its worst row. The scope line names a
-  commander whose cost changes the simulation doesn't model.
+  Then one row per card: name and cost, the rate, and "Turn 6 · needs 95%"
+  over "no red on time in 10% of games" in plain text. No verdict and no
+  advice: "Black is your tight color. Add black sources." showed on most
+  decks, one at 96% on curve. No bars: 90% against 95% look the same on a
+  0–100 bar, and a zoomed one would break honest length. A deck that clears
+  the bar gets one line ("Every spell has its colors on curve."), never a list
+  of passes. The owner sees five rows before "Show all"; a shared deck
+  (`readOnly`) its worst row. The scope line names a commander whose cost
+  changes the simulation doesn't model.
 - **Types files the command zone as its own row**, "Commander" first, the way
   the list does, so the Creature count here is the list's Creature section.
   Count only: on a 100-card deck a percentage beside it just repeated it.
@@ -2521,15 +2522,27 @@ How a deck should be judged depends on the table it is for, and fixed targets
 raised false alarms. When the data can't support a statement, say nothing.
 
 - **A check is a rule**: deck size, sideboard size, color identity, copy limit,
-  card legality, and a color that some spell needs and nothing produces. It
-  passes or fails; there is no warning state.
+  card legality, and a color that some spell needs and nothing could produce.
+  It passes or fails; there is no warning state. "Nothing could" is literal
+  (`color-makers.ts`): a filter, rock, one-shot, Treasure maker or land-type
+  changer keeps the line quiet, so it never disagrees with the source count.
 - **A count against a target is information.** The Roles panel shows "6/8" and
   the curve shows its targets, with no warning tone, arrow or band word.
 - **The Coach's first move is a fact**: over or under the size, a color nothing
   produces, a combo one card short, or Bracket Fit's ready moves. Never a role,
   land, curve or card-fit move.
+- **A combo line claims what the data holds.** "11 combos here end the game,
+  for example A + B + C." counts only loops whose own results end the game;
+  with none, "3 complete combos here, for example A + B." names no result.
+  Every piece of the example is named. The Coach's combo move is always
+  "Commander Spellbook lists a combo with X, A and B. Add X."
+- **A sacrifice outlet can sacrifice something else.** A card that only
+  sacrifices itself (Lotus Petal, a fetch land) is not one.
+- **A plan needs its commander.** Go-wide, aristocrats, burn, mill and poison
+  are stated only when a commander takes part in that engine.
 - **Name an engine only on strong evidence that agrees with the win path**
-  (`namedEngine`, 14 or more cards). Otherwise the line is not there.
+  (`namedEngine`, 14 or more cards; the identity sentence counts nonland cards
+  only). Otherwise the line is not there.
 - **"Wins via" is often absent** (`detectWinConditions` with `forPage`). A plan
   is listed only with enough cards behind it. A combo is the headline only with
   no plan beside it, and only when the commander is a piece or there are two or

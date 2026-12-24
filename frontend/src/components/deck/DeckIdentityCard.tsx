@@ -138,7 +138,7 @@ export function DeckIdentityCard({
   const lead = useMemo(() => {
     const library = cards.slice(inCommandZone);
     const spells = library.filter((c) => !getFrontFaceTypeLine(c).toLowerCase().includes('land'));
-    return engineSentence(analyzeDeckSynergy(library), spells.length, winCategory);
+    return engineSentence(analyzeDeckSynergy(library), spells, winCategory);
   }, [cards, inCommandZone, winCategory]);
 
   // Human format label ("Commander"), falling back to the raw id for unknown formats.
@@ -173,7 +173,7 @@ export function DeckIdentityCard({
           <span className="deck-identity-card-eyebrow">Plays as</span>
           <div className="deck-identity-card-archetype-row">
             <h4 className="deck-identity-card-archetype">
-              {identity ? identity.archetypeLabel : `${formatLabel} deck`}
+              {identity?.archetypeLabel ?? `${formatLabel} deck`}
             </h4>
             {identity && <span className="deck-identity-card-pacing">{identity.pacingShort}</span>}
             {identity && onSetArchetypeOverride && (
