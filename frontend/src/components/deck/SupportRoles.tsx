@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { SeparatedList } from '@/components/shared/SeparatedList';
 import type { Archetype, ScryfallCard } from '@/deck-builder/types';
 import { getCardTags, useCardTagsReady } from '@/lib/cards/card-tags';
-import { hasCardFacts, loadCardFacts } from '@/deck-builder/services/cardFacts';
+import { useCardFactsReady } from '@/lib/deck/use-card-facts-ready';
 import {
   answerCoverageByTarget,
   type AnswerCoverageRow,
@@ -33,22 +33,6 @@ const TARGET_LABEL: Record<AnswerTarget, string> = {
 function nameList(names: readonly string[], max = 3): string {
   if (names.length <= max) return names.join(', ');
   return `${names.slice(0, max).join(', ')} and ${names.length - max} more`;
-}
-
-/** Card facts load on first use; the sections wait for them rather than pop in half-filled. */
-function useCardFactsReady(): boolean {
-  const [ready, setReady] = useState(hasCardFacts);
-  useEffect(() => {
-    if (ready) return;
-    let live = true;
-    void loadCardFacts().then((ok) => {
-      if (live && ok) setReady(true);
-    });
-    return () => {
-      live = false;
-    };
-  }, [ready]);
-  return ready;
 }
 
 function answerSub(row: AnswerCoverageRow): string[] {
@@ -85,7 +69,7 @@ export function SupportRoles({
   /** The deck's resolved archetype; checks run for the ones the density measurement covers. */
   archetype?: Archetype;
 }) {
-  const ready = useCardFactsReady();
+  const { ready } = useCardFactsReady();
   const roles = useMemo<SupportRoleSummary[]>(
     () => (ready ? summarizeSupportRoles(cards).filter((r) => r.role !== 'winCon') : []),
     [cards, ready]

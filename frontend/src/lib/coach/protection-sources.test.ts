@@ -56,6 +56,7 @@ describe('Coach cut protections have one source', () => {
     const asks: Record<string, RegExp> = {
       'lib/coach/intelligent-cuts.ts': /createCoachProtections\(/,
       'lib/coach/coach-objective.ts': /createCoachProtections\(/,
+      'lib/coach/upgrade-plan-tools.ts': /createCoachProtections\(/,
       'deck-builder/services/deckBuilder/commanderDeckAnalysis.ts': /createCoachProtections\(/,
     };
     for (const [rel, re] of Object.entries(asks)) expect(read(rel), rel).toMatch(re);
