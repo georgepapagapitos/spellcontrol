@@ -4,6 +4,7 @@
  * to keep it under its size ceiling.
  */
 const OWNER_KEY = 'spellcontrol-sync-owner';
+export const CURSOR_KEY = 'spellcontrol-sync-cursor';
 
 export function loadOwner(): string | null {
   try {

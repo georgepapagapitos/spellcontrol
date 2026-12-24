@@ -1,6 +1,6 @@
-// Writes `page-chunks.json`: for each hub path, the hashed files its page needs
-// on top of the boot bundle. The app fetches them ahead of a tap
-// (src/lib/util/page-preload.ts).
+// Writes `page-chunks.json`: for each listed path, the hashed files its page
+// needs on top of the boot bundle. The app fetches them ahead of a tap, or ahead
+// of a launch's session check (src/lib/util/page-preload.ts).
 //
 // Only STATIC imports are followed. What a page loads on demand (the scanner,
 // the deck-builder corpora, dialogs) stays on demand.
@@ -27,6 +27,19 @@ export const HUB_PAGES = {
   '/daily': 'pages/DailyPage.tsx',
 };
 
+/** The other pages a signed-in launch can land on. Fetched at launch only, not
+ *  on a link's hover or at idle. Every static route a pattern here would match
+ *  needs its own entry (page-chunks.test.mjs). */
+export const BOOT_PAGES = {
+  '/collection/binders/:id': 'pages/BinderPage.tsx',
+  '/collection/lists/:id': 'pages/ListsPage.tsx',
+  '/collection/sets/:code': 'pages/SetsPage.tsx',
+  '/decks/:id': 'pages/DeckEditorPage.tsx',
+  '/decks/new': 'pages/DeckNewPage.tsx',
+  '/decks/compare': 'pages/DeckComparePage.tsx',
+  '/decks/goldfish': 'pages/GoldfishListPage.tsx',
+};
+
 /** What a page's loader in App.tsx awaits besides the page itself: a dynamic
  *  import, so the walk below would miss it (the test reads App.tsx). */
 export const LOADER_AWAITS = {
@@ -36,10 +49,12 @@ export const LOADER_AWAITS = {
 /** Page module → the loader wrappers App.tsx puts around it. */
 export const PAGE_WRAPPERS = {
   'pages/DecksIndexPage.tsx': ['withPdhRarity'],
+  'pages/DeckEditorPage.tsx': ['withPdhRarity'],
+  'pages/DeckNewPage.tsx': ['withPdhRarity'],
 };
 
 /** @param bundle the output bundle from Rollup's `generateBundle`. */
-export function pageChunks(bundle) {
+export function pageChunks(bundle, pages = HUB_PAGES) {
   const chunks = Object.values(bundle).filter((c) => c.type === 'chunk');
   const byName = new Map(chunks.map((c) => [c.fileName, c]));
 
@@ -72,7 +87,7 @@ export function pageChunks(bundle) {
     return chunk;
   };
   return Object.fromEntries(
-    Object.entries(HUB_PAGES).map(([path, module]) => {
+    Object.entries(pages).map(([path, module]) => {
       const names = closure(chunkOf(module, path));
       for (const wrapper of PAGE_WRAPPERS[module] ?? []) {
         closure(chunkOf(LOADER_AWAITS[wrapper], path), names);
@@ -93,7 +108,11 @@ export function pageChunksPlugin(build) {
       this.emitFile({
         type: 'asset',
         fileName: 'page-chunks.json',
-        source: JSON.stringify({ build, pages: pageChunks(bundle) }),
+        source: JSON.stringify({
+          build,
+          pages: pageChunks(bundle),
+          boot: pageChunks(bundle, BOOT_PAGES),
+        }),
       });
     },
   };
