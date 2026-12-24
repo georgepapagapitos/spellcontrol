@@ -1,6 +1,9 @@
+import { matchRoutes } from 'react-router-dom';
+
 /**
- * Loads a hub page's files before it is asked for, so its tab opens without
- * waiting on the network.
+ * Loads a page's files before it is asked for, so it opens without waiting on
+ * the network: a hub ahead of a tap, and the landing page during a signed-in
+ * launch's session check.
  *
  * It only fills the HTTP cache, with plain fetches of the hashed files the
  * build lists in `page-chunks.json` (scripts/page-chunks.mjs). It never calls
@@ -10,10 +13,12 @@
  * nothing, and the page loads as it would have.
  */
 type Pages = Record<string, string[]>;
+/** `pages` are the hubs; `boot` are the pages only a launch loads ahead. */
+type Manifest = { pages: Pages; boot: Pages };
 
 const IDLE_DELAY_MS = 2500;
 
-let manifest: Promise<Pages | null> | null = null;
+let manifest: Promise<Manifest | null> | null = null;
 const fetched = new Map<string, Promise<void>>();
 
 /** Not offline, not on Save-Data, not on a connection slower than 4g. */
@@ -25,12 +30,12 @@ function allowed(): boolean {
   return !link?.saveData && (!link?.effectiveType || link.effectiveType === '4g');
 }
 
-function pages(): Promise<Pages | null> {
-  manifest ??= fetch('/page-chunks.json', { priority: 'low' })
+function pages(priority: RequestPriority): Promise<Manifest | null> {
+  manifest ??= fetch('/page-chunks.json', { priority })
     .then((res) => (res.ok ? res.json() : null))
     // Another build's list names files this page will never ask for.
-    .then((body: { build: string; pages: Pages } | null) =>
-      body?.build === __BUILD_ID__ ? body.pages : null
+    .then((body: (Manifest & { build: string }) | null) =>
+      body?.build === __BUILD_ID__ ? body : null
     )
     .catch(() => {
       manifest = null;
@@ -39,10 +44,10 @@ function pages(): Promise<Pages | null> {
   return manifest;
 }
 
-function warm(url: string): Promise<void> {
+function warm(url: string, priority: RequestPriority): Promise<void> {
   let done = fetched.get(url);
   if (!done) {
-    done = fetch(url, { priority: 'low' })
+    done = fetch(url, { priority })
       .then(async (res) => {
         if (!res.ok) throw new Error(String(res.status));
         // The body has to be read for the response to be cached.
@@ -59,8 +64,31 @@ function warm(url: string): Promise<void> {
 /** Warms the page at `pathname`, if it is one the build lists. Never rejects. */
 export async function preloadPage(pathname: string): Promise<void> {
   if (!allowed()) return;
-  const files = (await pages())?.[pathname];
-  if (files) await Promise.all(files.map(warm));
+  const files = (await pages('low'))?.pages[pathname];
+  if (files) await Promise.all(files.map((url) => warm(url, 'low')));
+}
+
+/** The listed path a launch on `pathname` lands on, ranked as the router ranks
+ *  its routes, so `/decks/new` is never taken for a deck id. */
+export function bootPageKey(paths: string[], pathname: string): string | undefined {
+  const matches = matchRoutes(
+    paths.map((path) => ({ path })),
+    // A signed-in `/` forwards to Home.
+    pathname === '/' ? '/home' : pathname
+  );
+  return matches?.[0].route.path;
+}
+
+/**
+ * Warms the page a launch lands on. Never rejects. Not held back on a slow
+ * connection or Save-Data: the app is about to ask for these files anyway.
+ */
+export async function preloadBootPage(pathname: string): Promise<void> {
+  const list = await pages('auto');
+  if (!list) return;
+  const all = { ...list.pages, ...list.boot };
+  const key = bootPageKey(Object.keys(all), pathname);
+  if (key) await Promise.all(all[key].map((url) => warm(url, 'auto')));
 }
 
 /** Runs `fn` once the page has loaded; returns the cancel. */
