@@ -57,7 +57,14 @@ import {
   unhydratedIds,
 } from './partial-pull';
 import { changedRow } from './changed-rows';
-import { batchEnd, buildOutbound, upsertMutation } from './outbound';
+import {
+  batchEnd,
+  buildOutbound,
+  isAnswered,
+  noteRefused,
+  noteSaved,
+  upsertMutation,
+} from './outbound';
 import {
   carryDerived,
   changedSinceHeld,
@@ -1002,7 +1009,10 @@ async function writeChanges<T>(
   await estore.rewriteMany(kind, [...byId.keys()], (id, existing) => {
     const rowOpts = { toRow, getImportId, groupCounts: groupConfirmedCounts };
     const change = changedRow(kind, byId.get(id)!, existing, rowOpts);
-    if (change) muts.push(change.mut);
+    if (change) {
+      noteSaved(change.mut);
+      muts.push(change.mut);
+    }
     return change?.row;
   });
   if (isStale(epoch)) return nothing;
@@ -1288,6 +1298,7 @@ async function applyPushResult(result: SyncPushResult, epoch: number): Promise<n
       if (c.kind !== 'deck') continue;
       recordDeckConflict(c.id);
       const local = await estore.getById('deck', c.id);
+      noteRefused(c.id, c.serverRev);
       if (isDeckShaped(local?.data) && isDeckShaped(c.serverData)) {
         panelable.push({
           id: c.id,
@@ -1385,7 +1396,7 @@ export function writeThroughSettled(): Promise<void> {
 const WEB_PUSH_CHUNK = 2000;
 
 async function webPushInner(
-  muts: queue.Mutation[],
+  queued: queue.Mutation[],
   priors: Map<string, estore.StoredRow | undefined>,
   // Captured when the write was made, not when it reaches the chain: a write
   // queued behind a push that a wipe overtook must not go out at all.
@@ -1393,6 +1404,8 @@ async function webPushInner(
 ): Promise<void> {
   // The stored stamp too: a message from another tab can be missed.
   if (isStale(epoch) || !(await estore.confirmDeviceSession())) return;
+  const muts = queued.filter((m) => !isAnswered(m));
+  if (muts.length === 0) return;
   // muts the SERVER has committed — advanced right after pushSync resolves, so a
   // throw in the local rev-stamp (applyPushResult) below never reverts a chunk
   // the server already accepted (F19: that showed a visible revert of committed

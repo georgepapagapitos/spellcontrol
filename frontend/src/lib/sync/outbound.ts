@@ -67,6 +67,35 @@ export function batchEnd(muts: readonly queue.Mutation[], start: number, max: nu
   return end;
 }
 
+// Which came first: a deck save, or the server's refusal of one. In memory
+// only, as the saves waiting to be sent are.
+let order = 0;
+const savedAt = new WeakMap<queue.Mutation, number>();
+const refused = new Map<string, { at: number; rev: number }>();
+
+/** A save has just written this to the device. */
+export function noteSaved(m: queue.Mutation): void {
+  savedAt.set(m, ++order);
+}
+/** The conflict panel has just read the device's copy of a refused deck. */
+export function noteRefused(deckId: string, serverRev: number): void {
+  refused.set(deckId, { at: ++order, rev: serverRev });
+}
+
+/**
+ * A deck save that was waiting behind a refused one, made on a copy older than
+ * the server's. Sent now it would claim the rev the refusal brought back, be
+ * accepted, and take the other device's change with it (E1214). The conflict
+ * panel holds what was on the device then, this save included. A save made on
+ * the server's own copy still goes, and so does a delete: a delete always wins.
+ */
+export function isAnswered(m: queue.Mutation): boolean {
+  if (m.kind !== 'deck' || m.op !== 'upsert' || m.clientRev === undefined) return false;
+  const last = refused.get(m.id);
+  const made = savedAt.get(m);
+  return !!last && made !== undefined && made < last.at && m.clientRev < last.rev;
+}
+
 /**
  * Build the /api/sync POST body from a batch of mutations. For deck upserts the
  * optimistic-concurrency `clientRev` is re-derived from the LIVE IDB `syncedRev`
