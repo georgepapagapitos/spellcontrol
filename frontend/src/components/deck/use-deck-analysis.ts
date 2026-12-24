@@ -23,6 +23,8 @@ interface Args {
   commander: ScryfallCard | null;
   partnerCommander: ScryfallCard | null | undefined;
   formatConfig: DeckFormatConfig;
+  /** A visitor's view of a shared deck. */
+  readOnly?: boolean;
   illegalCardNames: string[];
   illegalPair: IllegalPair | null;
   taggerReady: boolean;
@@ -48,6 +50,7 @@ export function useDeckAnalysis({
   commander,
   partnerCommander,
   formatConfig,
+  readOnly,
   illegalCardNames,
   illegalPair,
   taggerReady,
@@ -168,6 +171,8 @@ export function useDeckAnalysis({
         commanderIdentity,
         roleCounts: shownRoles.roleCounts,
         roleTargets,
+        // Said to the owner only: a visitor can't run the analysis.
+        expectsRoleTargets: !!formatConfig.hasCommander && !!commander && !readOnly,
         averageCmc: manaData.averageCmc,
         format: formatConfig,
         illegalCardNames,
@@ -180,6 +185,8 @@ export function useDeckAnalysis({
       commanderIdentity,
       shownRoles.roleCounts,
       roleTargets,
+      commander,
+      readOnly,
       manaData.averageCmc,
       formatConfig,
       illegalCardNames,

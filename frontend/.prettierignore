@@ -1,0 +1,2 @@
+# Read when prettier runs from this folder (the format scripts); mirrors the root file.
+src/test-fixtures/audit-decks.json

@@ -6,6 +6,8 @@ import {
   partitionCombosByZone,
   toMainboardComboData,
 } from '@/lib/deck-analysis/combo-zone-partition';
+import { useCompleteCombos } from '@/lib/deck-analysis/combo-complete';
+import type { ScryfallCard } from '@/deck-builder/types';
 import type { ComboMatch } from '@/types/combos';
 import type { RefObject } from 'react';
 
@@ -17,6 +19,7 @@ export function useDeckCombosView({
   mainboardOracleIds,
   ownedOracleIdSet,
   combosRef,
+  wanted,
 }: {
   deckOracleIds: string[];
   ownedOracleIds: string[];
@@ -25,6 +28,8 @@ export function useDeckCombosView({
   mainboardOracleIds: Set<string>;
   ownedOracleIdSet: Set<string>;
   combosRef: RefObject<DeckCombosPanelHandle | null>;
+  /** A surface that states which combos the deck can run is on screen. */
+  wanted: boolean;
 }) {
   const comboData = useDeckCombos({
     deckOracleIds,
@@ -43,18 +48,41 @@ export function useDeckCombosView({
     () => partitionCombosByZone(comboData.data, mainboardOracleIds),
     [comboData.data, mainboardOracleIds]
   );
-  const mainboardComboData = useMemo(
+  const zoneComboData = useMemo(
     () => toMainboardComboData(comboData.data, partitionedCombos),
     [comboData.data, partitionedCombos]
   );
+  const deckCards = useMemo(
+    () =>
+      [deck?.commander, deck?.partnerCommander, ...(deck?.cards.map((c) => c.card) ?? [])].filter(
+        (c): c is ScryfallCard => !!c
+      ),
+    [deck?.commander, deck?.partnerCommander, deck?.cards]
+  );
+  // A combo short a named card AND a card it doesn't name is two cards away,
+  // so it is in no "one card away" count, badge or Coach move.
+  const oneAwaySplit = useCompleteCombos(zoneComboData?.oneAway, deckCards, wanted);
+  const oneCardShort = oneAwaySplit.complete;
+  const mainboardComboData = useMemo(
+    () => zoneComboData && { ...zoneComboData, oneAway: oneCardShort },
+    [zoneComboData, oneCardShort]
+  );
+
+  // Complete means every card is in: a combo still waiting for a card it
+  // doesn't name counts with the one-card-away ones, as in the Combos panel.
+  const inDeckSplit = useCompleteCombos(zoneComboData?.inDeck, deckCards, wanted);
+  const comboInDeckCount = inDeckSplit.complete.length;
+  const comboOneAwayCount = oneCardShort.length + inDeckSplit.needsCard.length;
+  const combosPending = inDeckSplit.pending.length + oneAwaySplit.pending.length > 0;
+  const combosUnchecked = inDeckSplit.unchecked.length + oneAwaySplit.unchecked.length;
 
   // Mainboard-scoped combo data already buckets combos into in-deck / one-away
   // — reused here rather than a second match, keyed by oracle id so each deck
-  // row's inline "CB"/"CB2" badge can look itself up in O(1) and never
-  // disagree with the panel's mainboard-complete list.
+  // row's inline "CB"/"CB2" badge can look itself up in O(1). The badge names a
+  // combo's pieces and claims nothing about unnamed ones, so it asks nothing.
   const combosByOracle = useMemo(() => {
     const map = new Map<string, ComboMatch[]>();
-    const all = [...(mainboardComboData?.inDeck ?? []), ...(mainboardComboData?.oneAway ?? [])];
+    const all = [...(zoneComboData?.inDeck ?? []), ...(zoneComboData?.oneAway ?? [])];
     for (const match of all) {
       for (const c of match.combo.cards) {
         const list = map.get(c.oracleId);
@@ -63,7 +91,7 @@ export function useDeckCombosView({
       }
     }
     return map;
-  }, [mainboardComboData]);
+  }, [zoneComboData]);
 
   // Count one-away combos whose missing piece the user already owns.
   // Uses the `oneAway` bucket (not `almostInCollection`, which is empty for
@@ -97,7 +125,6 @@ export function useDeckCombosView({
     () => scrollToPowerPanel('deck-power-wincon'),
     [scrollToPowerPanel]
   );
-  const comboInDeckCount = mainboardComboData?.inDeck.length ?? 0;
   const handleViewCombos = useCallback(() => {
     combosRef.current?.reveal(
       comboOwnedMissingCount > 0 || comboInDeckCount === 0 ? 'oneAway' : 'inDeck'
@@ -105,8 +132,13 @@ export function useDeckCombosView({
   }, [combosRef, comboOwnedMissingCount, comboInDeckCount]);
 
   return {
+    zoneComboData,
     mainboardComboData,
+    combosPending,
+    combosUnchecked,
     comboData,
+    comboInDeckCount,
+    comboOneAwayCount,
     handleViewCombos,
     handleViewWinConditions,
     handleViewBracket,

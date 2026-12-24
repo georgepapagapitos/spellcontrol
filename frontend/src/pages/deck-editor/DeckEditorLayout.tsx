@@ -200,6 +200,10 @@ export function DeckEditorLayout({
     comboData,
     combosByOracle,
     comboOwnedMissingCount,
+    comboInDeckCount,
+    comboOneAwayCount,
+    combosPending,
+    combosUnchecked,
     handleViewBracket,
     handleViewEngine,
     handleViewCombos,
@@ -362,6 +366,7 @@ export function DeckEditorLayout({
             onSetArchetypeOverride={(a) => updateDeck(deck.id, { archetypeOverride: a })}
             deckGrade={deck.deckGrade}
             planScore={deck.planScore}
+            analysisUnfinished={isPartialAnalysis(deck.gradeBracketSignature)}
             edhrecNumDecks={deck.edhrecNumDecks}
             averageSalt={deck.averageSalt}
             saltiestCards={deck.saltiestCards}
@@ -402,7 +407,9 @@ export function DeckEditorLayout({
               analysisState === 'ready' ? handleNavigateToTune : undefined
             }
             onRetryAnalysis={
-              analysisState === 'error' || bracketAnalysis.edhrecMissing
+              analysisState === 'error' ||
+              bracketAnalysis.edhrecMissing ||
+              isPartialAnalysis(deck.gradeBracketSignature)
                 ? bracketAnalysis.retry
                 : undefined
             }
@@ -421,10 +428,13 @@ export function DeckEditorLayout({
                   engineProducers={deck.synergyAnalysis?.axes[0]?.producers}
                   enginePayoffs={deck.synergyAnalysis?.axes[0]?.payoffs}
                   engineLopsided={(deck.synergyAnalysis?.warnings.length ?? 0) > 0}
-                  comboInDeck={mainboardComboData?.inDeck.length ?? 0}
-                  comboOneAway={mainboardComboData?.oneAway.length ?? 0}
+                  comboInDeck={comboInDeckCount}
+                  comboOneAway={comboOneAwayCount}
                   comboOwnedMissing={comboOwnedMissingCount}
-                  combosLoading={!!formatConfig?.hasCommander && comboData.loading}
+                  comboUnchecked={combosUnchecked}
+                  combosLoading={
+                    !!formatConfig?.hasCommander && (comboData.loading || combosPending)
+                  }
                   bracketMissesCombos={bracketAnalysis.missesCombos}
                   combosError={comboData.error}
                   onRetryCombos={comboData.refetch}
@@ -543,7 +553,9 @@ export function DeckEditorLayout({
                   landUpgrades={landUpgrades}
                   oneAwayCombos={winningCombos(mainboardComboData, coachSettings.deckPayoffs)}
                   crossDeckMoves={crossDeckMoves}
-                  planScore={deck.planScore}
+                  planScore={
+                    isPartialAnalysis(deck.gradeBracketSignature) ? undefined : deck.planScore
+                  }
                   roleCounts={liveRoleCounts ?? {}}
                   roleTargets={deck.roleTargets ?? {}}
                   deckSize={
@@ -611,7 +623,9 @@ export function DeckEditorLayout({
                       : undefined
                   }
                   nextBestMoves={nextBestMoves}
-                  combosLoading={!!formatConfig?.hasCommander && comboData.loading}
+                  combosLoading={
+                    !!formatConfig?.hasCommander && (comboData.loading || combosPending)
+                  }
                   onNbmNavigate={handleNbmNavigate}
                   onNbmApply={handleAddEngineCard}
                   onNbmFill={

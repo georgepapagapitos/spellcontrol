@@ -15,7 +15,8 @@ import {
 } from '@/deck-builder/services/deckBuilder/bracketEstimator';
 import { bracketSourceSentence } from '@/lib/deck-analysis/format-bracket-label';
 import type { PlanScore } from '@/deck-builder/services/deckBuilder/planScore';
-import { ROLE_TITLES } from '@/lib/deck-analysis/role-badges';
+import { ROLE_BADGE_BY_TONE, ROLE_TITLES } from '@/lib/deck-analysis/role-badges';
+import { countedRoleOf } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
 import { formatChance, roleOdds, type OddsRole } from '@/lib/deck-analysis/role-odds';
 import { ARCHETYPE_LABEL } from '@/deck-builder/services/deckBuilder/strategyVocabulary';
 import { resolveAutoArchetype } from '@/deck-builder/services/deckBuilder/deckIdentity';
@@ -84,6 +85,7 @@ export function DeckAnalysisView({
   onNavigateToTune,
   onRetryAnalysis,
   edhrecMissing = null,
+  analysisUnfinished,
   commander,
   partnerCommander,
   format,
@@ -162,6 +164,7 @@ export function DeckAnalysisView({
   /** The persisted analysis was computed without EDHREC — grade/plan score
    *  are absent even though `analysisState` is 'ready'. */
   edhrecMissing?: EdhrecGap | null;
+  analysisUnfinished?: boolean;
   /** Stronger owned lands found for this deck → the Mana base "Re-analyze lands" CTA. */
   landUpgradeCount?: number;
   /** Session-scoped reveal key for score animations. Null/undefined suppresses the reveal. */
@@ -261,6 +264,7 @@ export function DeckAnalysisView({
               analysisState={analysisState}
               onRetryAnalysis={onRetryAnalysis}
               edhrecMissing={edhrecMissing}
+              analysisUnfinished={analysisUnfinished}
               validation={validation}
               planScore={planScore ?? null}
               edhrecNumDecks={edhrecNumDecks ?? null}
@@ -300,7 +304,6 @@ export function DeckAnalysisView({
                 colorDist={manaData.colorDist}
                 manaProduction={manaData.manaProduction}
                 cardsByColor={manaData.cardsByColor}
-                manaCurve={manaData.manaCurve}
                 landUpgradeCount={landUpgradeCount}
                 onReanalyzeLands={onNavigateToTune ? () => onNavigateToTune('lands') : undefined}
                 simCommanders={simCommanders}
@@ -447,6 +450,10 @@ export function DeckAnalysisView({
                   boardwipeSubtypeCounts={boardwipeSubtypeCounts}
                   cardDrawSubtypeCounts={cardDrawSubtypeCounts}
                   librarySize={simLibrary?.length}
+                  cheapRamp={
+                    simLibrary?.filter((c) => countedRoleOf(c) === 'ramp' && (c.cmc ?? 0) <= 2)
+                      .length
+                  }
                 />
                 <SupportRoles
                   cards={supportCards}
@@ -538,6 +545,7 @@ function RolesPanel({
   boardwipeSubtypeCounts,
   cardDrawSubtypeCounts,
   librarySize,
+  cheapRamp,
 }: {
   roleCounts?: Record<string, number>;
   roleTargets?: Record<string, number>;
@@ -550,6 +558,8 @@ function RolesPanel({
   cardDrawSubtypeCounts?: Record<string, number>;
   /** Cards in the library (the deck less its command zone); odds wait for it. */
   librarySize?: number;
+  /** Ramp at 2 mana or less: the only ramp that can be cast by turn 2. */
+  cheapRamp?: number;
 }) {
   const ramp = roleCounts?.ramp ?? 0;
   const removal = roleCounts?.singleRemoval ?? roleCounts?.removal ?? 0;
@@ -565,7 +575,7 @@ function RolesPanel({
   const subSummary = (counts: Record<string, number> | undefined): string => {
     if (!counts) return '';
     const entries = Object.entries(counts).filter(([, v]) => v > 0);
-    return entries.map(([k, v]) => `${v} ${k}`).join(' · ');
+    return entries.map(([k, v]) => `${ROLE_BADGE_BY_TONE[k]?.title ?? k}: ${v}`).join(' · ');
   };
 
   const items: {
@@ -622,14 +632,20 @@ function RolesPanel({
       <p className="deck-roles-note">
         Each card counts once, under its main role.
         {librarySize ? (
-          <span className="deck-roles-note-line">Odds are on the play, before a mulligan.</span>
+          <span className="deck-roles-note-line">
+            Odds are on the play, before a mulligan. Ramp counts 2 mana or less.
+          </span>
         ) : null}
       </p>
       <ul className="list-stack deck-roles">
         {items.map((it) => {
           const hasTarget = typeof it.want === 'number';
           const short = hasTarget && it.value < (it.want as number);
-          const odds = roleOdds(it.role, it.value, librarySize);
+          const odds = roleOdds(
+            it.role,
+            it.role === 'ramp' ? (cheapRamp ?? it.value) : it.value,
+            librarySize
+          );
           return (
             <li key={it.label}>
               <div className="deck-roles-row">

@@ -8,8 +8,15 @@ import {
   analyzeCommanderDeck,
   detectCombosForAnalysis,
 } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
+import { completableOneAway, hasUncheckedCombos } from './combo-complete';
+import { ensureCardTags, isCardTagsReady } from '@/lib/cards/card-tags';
 import { setApplyingAnalysis } from '@/lib/sync/applying-analysis';
-import { COMBOS_UNCHECKED, signatureMissesCombos } from './bracket-signature';
+import {
+  ADDS_UNCHECKED_SUFFIX,
+  COMBOS_UNCHECKED,
+  signatureMissesCombos,
+  TAGS_UNCHECKED_SUFFIX,
+} from './bracket-signature';
 import {
   readCachedAnalysis,
   writeCachedAnalysis,
@@ -241,8 +248,12 @@ function withStallTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
  *   v29 — the page's high-lift and battle cards are read (they were dropped, so
  *        a commander's signature cards scored 0% and were offered as cuts), and
  *        a card the page doesn't list says so instead of "Played in 0%".
+ *   v30 — Card fit counts real high-value gaps (played in half the decks or
+ *        more), not the length of the 30-card list; a combo still waiting for
+ *        a card it doesn't name is not a win condition; the basic-land swap
+ *        for a "short" color needs spells that miss it on curve.
  */
-const ANALYSIS_ENGINE_VERSION = 'v29-high-lift';
+const ANALYSIS_ENGINE_VERSION = 'v30-analysis-facts';
 
 /** Suffix marking a persisted `gradeBracketSignature` as a PARTIAL result
  *  (no EDHREC page), one per reason (E1174). Distinguishes it from a full result
@@ -450,6 +461,21 @@ export function useCommanderBracketAnalysis(args: Args): {
     };
   }, [again, signature]);
 
+  // The signature analyzed without the tag snapshot: run it again if that arrives.
+  const [awaitingTags, setAwaitingTags] = useState<string | null>(null);
+  useEffect(() => {
+    if (!awaitingTags || awaitingTags !== signature) return;
+    let cancelled = false;
+    void ensureCardTags().then(() => {
+      if (cancelled || !isCardTagsReady()) return;
+      setAwaitingTags(null);
+      setHeldSignature(null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [awaitingTags, signature]);
+
   // A deck opened with no analysis in memory (every page load: sync never
   // stores it) gets its last result from this device's cache, so the Power
   // tab shows the last bracket at once instead of "Estimating bracket…". The
@@ -522,7 +548,6 @@ export function useCommanderBracketAnalysis(args: Args): {
     // The user's target bracket + the live oneAway combos feed the Bracket Fit
     // plan (target-pool fetch + upshift combo-completion adds happen inside).
     const targetBracket = targetBracketKey ?? undefined;
-    const oneAwayCombos = comboData?.oneAway ?? [];
     // E221: cards generation injected from a theme's EDHREC tag page. Without
     // this the misfit pass flags every one of them (absent from the commander's
     // page by construction) and the Coach recommends cutting exactly what
@@ -563,6 +588,7 @@ export function useCommanderBracketAnalysis(args: Args): {
       });
     const run = () => {
       inFlight.current++;
+      let unchecked = '';
       withStallTimeout(
         // Commanders count as deck cards for a template requirement, as they
         // do in the Combos panel (a template the commander meets is met).
@@ -570,8 +596,22 @@ export function useCommanderBracketAnalysis(args: Args): {
           commander,
           ...(partnerCommander ? [partnerCommander] : []),
           ...cards,
-        ]).then((detectedCombos) =>
-          analyzeCommanderDeck({
+        ]).then(async (detectedCombos) => {
+          // Bracket Fit adds a one-away combo's missing piece, so under a
+          // target it may only see combos one card really completes.
+          const oneAwayCombos = targetBracket
+            ? await completableOneAway(comboData, [
+                commander,
+                ...(partnerCommander ? [partnerCommander] : []),
+                ...cards,
+              ])
+            : (comboData?.oneAway ?? []);
+          unchecked = hasUncheckedCombos(comboData?.inDeck)
+            ? TAGS_UNCHECKED_SUFFIX
+            : targetBracket && hasUncheckedCombos(comboData?.oneAway)
+              ? ADDS_UNCHECKED_SUFFIX
+              : '';
+          return analyzeCommanderDeck({
             commander,
             partnerCommander,
             cards,
@@ -589,8 +629,8 @@ export function useCommanderBracketAnalysis(args: Args): {
             dismissedNames: dismissedNames(deck.dismissedSuggestions),
             gapFit: gapFitRef.current,
             pricedGapFit: pricedGapFitRef.current,
-          })
-        ),
+          });
+        }),
         STALL_TIMEOUT_MS
       )
         .then(async (result) => {
@@ -636,7 +676,7 @@ export function useCommanderBracketAnalysis(args: Args): {
               ? `${signature}${EDHREC_MISSING_SUFFIX[result.edhrecMissing]}`
               : result.partial
                 ? `${signature}${PARTIAL_SUFFIX}`
-                : signature,
+                : `${signature}${unchecked}`,
           };
           publish(analysis);
           // Sync never stores analysis on this device, so keep a copy for the
@@ -650,7 +690,12 @@ export function useCommanderBracketAnalysis(args: Args): {
               rerunRef.current = signature;
               setAgain({ signature, settled: result.settled ?? Promise.resolve() });
             }
-          } else forgetPartialRuns(deckId);
+          } else {
+            forgetPartialRuns(deckId);
+            if (unchecked) setHeldSignature(signature);
+          }
+          // Whatever else the run was, it runs again if the snapshot arrives.
+          if (unchecked) setAwaitingTags(signature);
         })
         .catch(() => {
           if (reqIdRef.current !== myReqId) return;
@@ -695,7 +740,9 @@ export function useCommanderBracketAnalysis(args: Args): {
         ? 'error'
         : 'pending';
 
-  const missesCombos = signatureMissesCombos(persistedSignature);
+  // A partial run keeps its own suffix, so this mount also remembers that it
+  // was made without the snapshot.
+  const missesCombos = signatureMissesCombos(persistedSignature) || awaitingTags === signature;
   const missingReason = edhrecMissingOf(persistedSignature);
   // The effect above fetches this signature again unless this mount already
   // got its answer (a partial result, or a failure): until then it is loading.

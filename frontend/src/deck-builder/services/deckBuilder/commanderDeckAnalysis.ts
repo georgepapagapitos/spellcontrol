@@ -1,7 +1,9 @@
 import { logger } from '@/lib/util/logger';
 import { bestEffortBudget, onCopies } from '@/deck-builder/lib/best-effort';
-import { HARDCODED_GAME_CHANGERS, resolveComboTemplates } from '@spellcontrol/deck-metrics';
-import { ensureCardTags, getCardTags, isKnownCardTag } from '@/lib/cards/card-tags';
+import { HARDCODED_GAME_CHANGERS } from '@spellcontrol/deck-metrics';
+import { comboStillNeedsCard, waitForCardTags } from '@/lib/deck-analysis/combo-complete';
+import { dropUnbackedColorSwaps } from './colorShortfall';
+import { colorMissReader } from '@/lib/deck-analysis/castability';
 import type {
   ScryfallCard,
   EDHRECCommanderData,
@@ -44,7 +46,7 @@ import {
 } from './deckAnalyzer';
 import { deriveAnalysisTargets, type DeckBuild } from './analysisTargets';
 import { buildCommanderProfile } from './commanderProfile';
-import { buildGapAnalysis, DEFAULT_GAP_LIMIT } from './gapAnalysisBuilder';
+import { buildGapAnalysis, countHighValueGaps, DEFAULT_GAP_LIMIT } from './gapAnalysisBuilder';
 import { computeHiddenGems } from './hiddenGems';
 import { loadCardSimilar, getSimilarRank } from './cardSimilar';
 import { computePlanScore, type PlanScore, type StrategyEngineInput } from './planScore';
@@ -274,15 +276,6 @@ export function comboMatchesToDetected(
 ): DetectedCombo[] {
   if (!resp) return [];
   return resp.inDeck.map((m) => {
-    const { satisfied } = resolveComboTemplates(
-      m.combo.templateQueries,
-      m.combo.cards.map((c) => c.cardName),
-      deckCards,
-      {
-        isKnownTag: isKnownCardTag,
-        hasTag: (name, tag) => getCardTags(name).includes(tag),
-      }
-    );
     return {
       comboId: m.combo.id,
       cards: m.combo.cards.map((c) => c.cardName),
@@ -293,7 +286,7 @@ export function comboMatchesToDetected(
       bracket: m.combo.bracket,
       bracketTag: m.combo.bracketTag ?? null,
       cardCount: m.combo.cardCount,
-      templatesSatisfied: satisfied,
+      templatesSatisfied: !comboStillNeedsCard(m, deckCards),
     };
   });
 }
@@ -304,8 +297,9 @@ export function comboMatchesToDetected(
  * before it arrives, the combo reads "unsatisfied" and is persisted under a
  * signature that never recomputes on its own. So wait for the snapshot, but
  * only when an in-deck combo's template actually asks for an oracle tag: the
- * snapshot is 3 MB and every other deck shouldn't pay for it. A failed load
- * leaves those clauses unresolved (no floor), never a wrong "satisfied".
+ * snapshot is 3 MB and every other deck shouldn't pay for it. A failed or slow
+ * load leaves those clauses unresolved (no floor), never a wrong "satisfied",
+ * and the caller runs again once it arrives.
  */
 export async function detectCombosForAnalysis(
   resp: ComboMatchResponse | null | undefined,
@@ -314,7 +308,7 @@ export async function detectCombosForAnalysis(
   const needsTags = resp?.inDeck.some((m) =>
     m.combo.templateQueries?.some((q) => q?.includes('otag:'))
   );
-  if (needsTags) await ensureCardTags().catch(() => undefined);
+  if (needsTags) await waitForCardTags();
   return comboMatchesToDetected(resp, deckCards);
 }
 
@@ -621,6 +615,7 @@ async function buildEdhrecMissingResult(
       combosInDeck: (params.detectedCombos ?? []).map((c) => ({
         results: c.results,
         cards: c.cards,
+        templatesSatisfied: c.templatesSatisfied,
       })),
       deckSynergy,
       format: 'commander',
@@ -781,6 +776,7 @@ export async function analyzeCommanderDeck(
         combosInDeck: (params.detectedCombos ?? []).map((c) => ({
           results: c.results,
           cards: c.cards,
+          templatesSatisfied: c.templatesSatisfied,
         })),
         deckSynergy,
         format: 'commander',
@@ -972,7 +968,7 @@ export async function analyzeCommanderDeck(
         curvePhases: gradeBracket.curvePhases,
         misfitInputs,
         // A gap the deck's money settings forbid is not one it is missing.
-        gapCount: pricedGapFit ? gapAnalysis.filter(pricedGapFit).length : gapAnalysis.length,
+        gapCount: countHighValueGaps(pricedGapFit ? gapAnalysis.filter(pricedGapFit) : gapAnalysis),
         // Strategy from the deck's own producer↔payoff engine (oracle-text
         // grounded). Scores `partial` when no engine is detected.
         strategyEngine,
@@ -993,7 +989,7 @@ export async function analyzeCommanderDeck(
       await onCopies(scryfallBudget, [gradeBracket.analysis.recommendations], ([recs]) =>
         enrichRecommendationPrices(recs!, scryfallBudget.miss)
       );
-      optimizeSwaps = computeOptimizeSwaps(
+      const swaps = computeOptimizeSwaps(
         gradeBracket.analysis,
         params.cards,
         cardInclusionMap,
@@ -1009,6 +1005,13 @@ export async function analyzeCommanderDeck(
         liftIndex ? { index: liftIndex, seedCount: liftSeedCount } : undefined,
         (card, role) => roleIsIncidental(card, role, commanderProfile),
         params.mainboardTarget
+      );
+      optimizeSwaps = await dropUnbackedColorSwaps(
+        swaps,
+        colorMissReader(
+          [params.commander, ...(params.partnerCommander ? [params.partnerCommander] : [])],
+          params.cards
+        )
       );
       // Budget downgrades: cheaper role-equivalents drawn from the same EDHREC
       // recommendation pool. USD-canonical (matches the baked recommendation

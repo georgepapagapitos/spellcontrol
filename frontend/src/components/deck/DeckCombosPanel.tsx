@@ -10,6 +10,8 @@ import { useDecksStore } from '../../store/decks';
 import { useCubeStore } from '../../store/cube';
 import { buildAllocationMap, pickCollectionCopy } from '@/lib/collection/allocations';
 import { useDeckCombos } from '@/lib/deck-analysis/use-deck-combos';
+import { useCompleteCombos } from '@/lib/deck-analysis/combo-complete';
+import { ensureCardTags } from '@/lib/cards/card-tags';
 import { partitionCombosByZone } from '@/lib/deck-analysis/combo-zone-partition';
 import { comboPayoffScore } from '@/lib/deck-analysis/combo-payoff';
 import {
@@ -97,15 +99,6 @@ export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function
 
   const cardIndex = useMemo(() => buildCardIndex(collection, deck), [collection, deck]);
 
-  // The deck's own Scryfall payloads — resolves a template combo's unnamed-card
-  // requirement (see ComboRow's `deckCards` prop) against what's actually here.
-  const deckCards = useMemo((): ScryfallCard[] => {
-    if (!deck) return [];
-    return [deck.commander, deck.partnerCommander, ...deck.cards.map((c) => c.card)].filter(
-      (c): c is ScryfallCard => c != null
-    );
-  }, [deck]);
-
   // Reach: how often each in-deck combo is assembled, timed only for rows that
   // have been on screen. The clock's library is built when the first one is.
   const [reachWanted, setReachWanted] = useState(false);
@@ -157,6 +150,15 @@ export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function
     () => (mainboardOracleIds ? partitionCombosByZone(data, mainboardOracleIds) : null),
     [data, mainboardOracleIds]
   );
+  // The deck's own Scryfall payloads — resolves a template combo's unnamed-card
+  // requirement (see ComboRow's `deckCards` prop) against what's actually here.
+  const deckCards = useMemo((): ScryfallCard[] => {
+    if (!deck) return [];
+    return [deck.commander, deck.partnerCommander, ...deck.cards.map((c) => c.card)].filter(
+      (c): c is ScryfallCard => c != null
+    );
+  }, [deck]);
+
   const sideboardNamesByComboId = useMemo(
     () =>
       new Map(
@@ -168,7 +170,38 @@ export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function
   // include a sideboard card isn't one add from firing in the deck, so it
   // never lists (or counts) here, and its "add the missing piece" would
   // complete nothing. Without a deck shape the raw match stands.
-  const oneAwayMatches = partitioned ? partitioned.oneAway : (data?.oneAway ?? []);
+  const zoneOneAway = partitioned ? partitioned.oneAway : data?.oneAway;
+  // Short a named card and an unnamed one too: two cards away, so not listed.
+  const oneAwaySplit = useCompleteCombos(zoneOneAway, deckCards);
+  const rawOneAway = oneAwaySplit.complete;
+  // A combo still waiting for a card it doesn't name isn't in the deck: it
+  // lists (and counts) with the one-card-away ones, its row saying what it needs.
+  const { needsCard, pending, unchecked } = useCompleteCombos(data?.inDeck, deckCards);
+  const needsCardIds = useMemo(() => new Set(needsCard.map((m) => m.combo.id)), [needsCard]);
+  // Not yet known either way: listed nowhere until it is.
+  const unknownIds = useMemo(
+    () => new Set([...pending, ...unchecked].map((m) => m.combo.id)),
+    [pending, unchecked]
+  );
+  const checking = pending.length + oneAwaySplit.pending.length > 0;
+  const uncheckedCount = unchecked.length + oneAwaySplit.unchecked.length;
+  const inDeckMatches = useMemo(
+    () =>
+      (data?.inDeck ?? []).filter(
+        (m) =>
+          (!needsCardIds.has(m.combo.id) && !unknownIds.has(m.combo.id)) ||
+          sideboardNamesByComboId.has(m.combo.id)
+      ),
+    [data?.inDeck, needsCardIds, unknownIds, sideboardNamesByComboId]
+  );
+  const oneAwayMatches = useMemo(
+    () => [
+      ...(rawOneAway ?? []),
+      // A sideboard-completed one isn't "one card away" from the 99.
+      ...needsCard.filter((m) => !sideboardNamesByComboId.has(m.combo.id)),
+    ],
+    [rawOneAway, needsCard, sideboardNamesByComboId]
+  );
 
   useImperativeHandle(ref, () => ({
     reveal: (revealTab) => {
@@ -187,8 +220,12 @@ export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function
   // number the Power hero states; a sideboard-completed combo still lists
   // below, marked "Uses sideboard", but isn't counted as in the deck.
   const inDeckCount = partitioned
-    ? partitioned.mainboardComplete.length
-    : (data?.inDeck.length ?? 0);
+    ? partitioned.mainboardComplete.filter(
+        (m) => !needsCardIds.has(m.combo.id) && !unknownIds.has(m.combo.id)
+      ).length
+    : inDeckMatches.length;
+  // No count is shown until the match answers: "0" read as "none".
+  const countsUnknown = !data || checking;
   const oneAwayCount = oneAwayMatches.length;
   // Open on the tab that has something in it: a deck with no complete combo
   // but seven one card away used to open on "No complete combos in this deck"
@@ -234,8 +271,8 @@ export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function
   );
 
   const unsortedMatches = useMemo(
-    () => (tab === 'inDeck' ? (data?.inDeck ?? []) : filteredOneAway),
-    [tab, data?.inDeck, filteredOneAway]
+    () => (tab === 'inDeck' ? inDeckMatches : filteredOneAway),
+    [tab, inDeckMatches, filteredOneAway]
   );
   // Float combos EDHREC lists for this commander to the top (by EDHREC rank),
   // keeping the rest in their existing order below. For the one-away tab,
@@ -263,7 +300,7 @@ export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function
   // yet, the buckets will be misleadingly empty. Distinct from "deck has zero
   // combos" — handled by a different empty-state message below.
   const deckHasOracleIds = deckOracleIds.length > 0;
-  const deckEntered = (data?.inDeck.length ?? 0) + oneAwayCount === 0 && !loading;
+  const deckEntered = inDeckMatches.length + oneAwayCount === 0 && !loading;
 
   // Every combo that can be timed, as options for the "any of them" line.
   const reachOptions = useMemo(
@@ -316,14 +353,14 @@ export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function
             {
               id: 'inDeck',
               label: 'In deck',
-              count: inDeckCount,
-              ariaLabel: `In deck, ${inDeckCount} combos`,
+              count: countsUnknown ? null : inDeckCount,
+              ariaLabel: countsUnknown ? 'In deck' : `In deck, ${inDeckCount} combos`,
             },
             {
               id: 'oneAway',
               label: 'One card away',
-              count: oneAwayCount,
-              ariaLabel: `One card away, ${oneAwayCount} combos`,
+              count: countsUnknown ? null : oneAwayCount,
+              ariaLabel: countsUnknown ? 'One card away' : `One card away, ${oneAwayCount} combos`,
             },
           ]}
         />
@@ -379,7 +416,19 @@ export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function
 
         {error && <LoadError message={error} onRetry={refetch} retrying={loading} />}
 
-        {!error && matches.length === 0 && !loading && (
+        {!error && uncheckedCount > 0 && (
+          <LoadError
+            tone="partial"
+            message={
+              uncheckedCount === 1
+                ? "Couldn't check 1 combo that needs a certain kind of card."
+                : `Couldn't check ${uncheckedCount} combos that need a certain kind of card.`
+            }
+            onRetry={() => void ensureCardTags()}
+          />
+        )}
+
+        {!error && matches.length === 0 && !loading && !checking && !uncheckedCount && (
           <div className="deck-combos-empty">
             {tab === 'inDeck' ? (
               !deckHasOracleIds ? (
@@ -428,7 +477,11 @@ export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function
                 edhrec={statFor(match)}
                 cardImageIndex={cardImageIndex}
                 ownedOracleIds={ownedOracleIdSet}
-                onAddMissing={onAdd ? () => void handleAddMissing(match) : undefined}
+                onAddMissing={
+                  onAdd && match.missingOracleIds.length > 0
+                    ? () => void handleAddMissing(match)
+                    : undefined
+                }
                 onCardTap={(tapped) => void preview.open(match.combo.cards, tapped)}
                 sideboardCardNames={
                   tab === 'inDeck' ? sideboardNamesByComboId.get(match.combo.id) : undefined

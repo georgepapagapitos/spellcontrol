@@ -288,6 +288,7 @@ describe('every suggestion surface keeps the hard rules', () => {
               roleTargets: { ramp: 60 },
               planScore: { subscores: { roles: { value: 10, partial: false, surface: '' } } },
             } as unknown as Deck,
+            zoneComboData: null,
             mainboardComboData: null,
             comboData: { loading: false } as never,
             commanderColorIdentity: identity,
@@ -398,6 +399,7 @@ describe('every suggestion surface keeps the hard rules', () => {
             // A measured low rate: the plan's own list takes no card without one.
             cardInclusionMap: Object.fromEntries(deck.cards.map((s) => [s.card.name, 5])),
           } as unknown as Deck,
+          zoneComboData: null,
           mainboardComboData: null,
           comboData: { loading: false } as never,
           commanderColorIdentity: identity,

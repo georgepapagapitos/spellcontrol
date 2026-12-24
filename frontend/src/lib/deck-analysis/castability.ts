@@ -72,6 +72,8 @@ export interface CastabilityReport {
   atBar: CastabilityRow[];
   /** The mana type behind most of `under`; null when nothing is under. */
   tightSymbol: ManaSymbol | null;
+  /** Colors whose own cards mostly can't be cast for want of them. */
+  starved: ManaSymbol[];
 }
 
 /** Upper end of the Wilson score interval for `p` measured over `n` trials. */
@@ -141,6 +143,39 @@ export function costChangingCommander(commanders: readonly ScryfallCard[]): stri
   return null;
 }
 
+/** Under this share of games with the colors on time, the mana doesn't support the deck. */
+export const CASTABLE_FLOOR = 0.75;
+
+/** A color is starved when its cards, on average, lack it in this share of the
+ *  games that had the mana. Ordinary decks stay under a quarter. */
+const STARVED_SHARE = 0.5;
+
+/** Colors whose own cards are far below their bar, or have no source at all.
+ *  Read per color: a deck average hides six blue cards behind sixty red ones. */
+function starvedColors(rows: readonly CardCastability[]): ManaSymbol[] {
+  return MANA_SYMBOLS.filter((symbol) => {
+    let copies = 0;
+    let lacked = 0;
+    for (const r of rows) {
+      if (symbol === 'C' || !r.cost.includes(`{${symbol}}`)) continue;
+      copies += r.copies;
+      lacked += r.copies * (r.shortBy[symbol] ?? 0);
+    }
+    return copies > 0 && lacked / copies > STARVED_SHARE;
+  });
+}
+
+/**
+ * The colors any screen may call short: one whose own cards are starved of it,
+ * and the one behind the misses when the deck as a whole casts badly. A few late
+ * spells in a deck that casts on time are listed under Castable on curve, not
+ * flagged: flagging every such color lit 16 of 21 ordinary decks.
+ */
+export function shortColorSymbols(report: CastabilityReport): Set<string> {
+  const short = report.average !== null && report.average < CASTABLE_FLOOR;
+  return new Set([...report.starved, ...(short && report.tightSymbol ? [report.tightSymbol] : [])]);
+}
+
 /**
  * Simulate the deck and sort its spells against the bar. `library` holds one
  * entry per copy, commanders excluded.
@@ -187,6 +222,21 @@ export async function analyzeCastabilitySliced(
   return isCancelled() ? null : castabilityReport(step.value);
 }
 
+/** The Color panel's castability read, simulated once and only if asked, in
+ *  slices: as one task its games block every tap on the deck page. */
+export function colorMissReader(
+  commanders: ScryfallCard[],
+  library: ScryfallCard[]
+): (color: string) => Promise<boolean> {
+  let short: Promise<Set<string>> | null = null;
+  return async (color) => {
+    short ??= analyzeCastabilitySliced(commanders, library, () => false).then((report) =>
+      report ? shortColorSymbols(report) : new Set<string>()
+    );
+    return (await short).has(color);
+  };
+}
+
 function castabilityReport(result: ManaSimResult): CastabilityReport {
   const measuredRows = [
     ...result.commanders.map((r) => ({ r, commander: true })),
@@ -223,6 +273,7 @@ function castabilityReport(result: ManaSimResult): CastabilityReport {
     under,
     atBar,
     tightSymbol,
+    starved: starvedColors(measuredRows.map(({ r }) => r)),
   };
 }
 

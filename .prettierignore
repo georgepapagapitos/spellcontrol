@@ -7,3 +7,5 @@ package-lock.json
 # The frozen bracket-calibration corpus: one line on purpose (2 MB; rebuilt by
 # packages/deck-metrics/calibration/build-fixtures.mjs, never hand-edited).
 packages/deck-metrics/calibration/fixtures/corpus.json
+# The 2026-12-23 analysis audit's decks for the panel tests: one card per line.
+frontend/src/test-fixtures/audit-decks.json

@@ -58,6 +58,7 @@ async function analyzedWith(deck: Deck) {
   renderHook(() =>
     useDeckAnalysisData({
       deck,
+      zoneComboData: null,
       mainboardComboData: null,
       comboData: { loading: false } as never,
       commanderColorIdentity: ['W', 'U', 'B', 'G'],

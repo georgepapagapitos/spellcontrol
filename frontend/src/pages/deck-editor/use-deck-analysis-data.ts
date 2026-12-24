@@ -1,3 +1,4 @@
+import { isPartialAnalysis } from '@/lib/deck-analysis/partial-analysis';
 import { estimatedBracket, statedBracket } from '@/lib/deck/bracket-scheme';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { useDecksStore, type Deck } from '@/store/decks';
@@ -39,6 +40,7 @@ const NO_MOVES: CrossDeckMove[] = [];
 
 export function useDeckAnalysisData({
   deck,
+  zoneComboData,
   mainboardComboData,
   comboData,
   commanderColorIdentity,
@@ -52,6 +54,8 @@ export function useDeckAnalysisData({
   ownedOnly,
 }: {
   deck: Deck;
+  /** Every mainboard match; the analysis checks what it needs itself. */
+  zoneComboData: ComboMatchResponse | null;
   mainboardComboData: ComboMatchResponse | null;
   comboData: ReturnType<typeof useDeckCombos>;
   commanderColorIdentity: string[];
@@ -95,7 +99,7 @@ export function useDeckAnalysisData({
     : undefined;
   const bracketAnalysis = useCommanderBracketAnalysis({
     deck,
-    comboData: mainboardComboData,
+    comboData: zoneComboData,
     combosLoading: comboData.loading,
     formatMainboardSize,
     mainboardTarget,
@@ -255,7 +259,8 @@ export function useDeckAnalysisData({
     const unavailable = (name: string) =>
       !!bannedNames?.has(name) || refused.has(name.toLowerCase());
     return buildNextBestMoves({
-      planScore: deck.planScore,
+      // Unscored while lookups are unfinished: no "soft spot" move from it.
+      planScore: isPartialAnalysis(deck.gradeBracketSignature) ? undefined : deck.planScore,
       roleCounts,
       roleTargets: deck.roleTargets ?? {},
       // The stored list can still name cards added since it was worked out.

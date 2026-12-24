@@ -26,6 +26,8 @@ export interface DetectedComboForWinCon {
   /** Commander Spellbook produces[] labels: "Win the game", "Infinite damage", etc. */
   results: string[];
   cards: string[];
+  /** False: the combo still needs a card it doesn't name, so it can't win. */
+  templatesSatisfied?: boolean;
 }
 
 export interface WinConditionInput {
@@ -346,7 +348,9 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
   const candidates: WinCondition[] = [];
 
   // ── 1. Infinite combos ────────────────────────────────────────────────────
-  const comboWin = combosInDeck.filter((c) => comboBucket(c.results) !== 'other');
+  // A combo still waiting for a card it doesn't name is not in the deck.
+  const complete = combosInDeck.filter((c) => c.templatesSatisfied !== false);
+  const comboWin = complete.filter((c) => comboBucket(c.results) !== 'other');
   if (comboWin.length > 0) {
     const allCards = Array.from(new Set(comboWin.flatMap((c) => c.cards)));
     const buckets = comboWin.map((c) => comboBucket(c.results));
@@ -627,7 +631,7 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
       secondary: [],
       noClearWinCondition: true,
       tutors,
-      loopsWithoutPayoff: combosInDeck.length - comboWin.length,
+      loopsWithoutPayoff: complete.length - comboWin.length,
     };
   }
 
