@@ -22,7 +22,11 @@ import { useDecksStore } from './decks';
 import { useToastsStore } from './toasts';
 import { useScannerSettings } from '@/lib/scanner/scanner-settings';
 import { saveCollection, loadCollection, clearCollection } from '@/lib/sync/local-cards';
-import { _resetForTests as resetPriceCache } from '@/lib/collection/card-prices';
+import {
+  _resetForTests as resetPriceCache,
+  getPrice,
+  setPrices,
+} from '@/lib/collection/card-prices';
 import {
   _resetOwnedAlertsForTests,
   readOwnedAlertResult,
@@ -616,6 +620,40 @@ describe('refreshPrices', () => {
       after: 20,
     });
     _resetOwnedAlertsForTests();
+  });
+
+  it('never carries a manual price override into the shared price cache', async () => {
+    resetPriceCache();
+    localStorage.removeItem('spellcontrol:card-prices');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: true, json: async () => ({ prices: {} }) })
+    );
+    useCollectionStore.setState({
+      cards: [
+        enriched({ copyId: 'c1', scryfallId: 'sf1', purchasePrice: 500, priceOverride: 500 }),
+      ],
+    });
+
+    await useCollectionStore.getState().refreshPrices();
+
+    expect(getPrice('sf1')).toBeUndefined();
+  });
+
+  it('a EUR price survives a save of the card (quantity edit, then reload)', async () => {
+    resetPriceCache();
+    setPrices({ sf1: { usd: 2, eur: 1.7, pricedAt: 7000 } });
+    useCurrencyStore.getState().setCurrency('EUR');
+    try {
+      const one = enriched({ copyId: 'c1', scryfallId: 'sf1', purchasePrice: 1.7, pricedAt: 7000 });
+      await useCollectionStore.getState().replaceAllCards([one, { ...one, copyId: 'c2' }]);
+      useCollectionStore.getState().reapplyCardPrices();
+
+      expect(useCollectionStore.getState().cards.map((c) => c.purchasePrice)).toEqual([1.7, 1.7]);
+      expect(getPrice('sf1')).toEqual({ usd: 2, eur: 1.7, pricedAt: 7000 });
+    } finally {
+      useCurrencyStore.getState().setCurrency('USD');
+    }
   });
 
   it('stamps a foil copy with the foil price, not the non-foil one', async () => {

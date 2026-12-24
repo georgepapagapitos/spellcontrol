@@ -36,6 +36,7 @@ import {
 import {
   applyPrices,
   getPrice,
+  holdsPriceOverride,
   setPrices,
   priceKey,
   type PriceEntry,
@@ -1101,7 +1102,7 @@ export const useCollectionStore = create<CollectionState>()(
             const id = c.scryfallId;
             if (!id || !requested.has(id)) continue;
             const key = priceKey(id, c.finish);
-            if (key in entries) continue;
+            if (key in entries || holdsPriceOverride(c)) continue;
             const prev = getPrice(id, c.finish);
             if (prev && (prev.usd > 0 || (prev.eur ?? 0) > 0)) {
               entries[key] = { ...prev, pricedAt: now };
