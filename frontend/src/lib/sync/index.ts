@@ -10,7 +10,8 @@ import * as queue from './mutation-queue';
 import * as estore from './entity-store';
 import { hasDriftedFromServer } from './drift';
 import { isWipePending, reportLoadFailure, wipePersistent } from './local-wipe';
-import { clearOwner, loadOwner, saveOwner } from './owner-key';
+import { CURSOR_KEY, clearOwner, loadOwner, saveOwner } from './owner-key';
+import { readSyncedRows, takeBootRead, type SyncedRows } from './boot-read';
 import { areWritesLocked, bumpWipeEpoch, currentWipeEpoch, isStale, isWiped } from './wipe-epoch';
 import { setSettledOwner } from './settled-owner';
 import { lockWrites, unlockWrites } from './wipe-epoch';
@@ -124,8 +125,6 @@ function shouldQueueLocally(): boolean {
  * that group in the batch is rejected together and reported via the same
  * `conflicts[]` channel as decks (HTTP 200, never 409).
  */
-
-const CURSOR_KEY = 'spellcontrol-sync-cursor';
 
 const PUSH_DEBOUNCE_MS = 500;
 /** Ops per /api/sync request when the native durable queue drains. */
@@ -562,7 +561,7 @@ export async function startSync(userId?: string): Promise<void> {
   // stores are empty, and a write diffed against them would tombstone every
   // row (E1125). The read itself is let through the lock.
   try {
-    await rehydrateStoresFromIdb(currentWipeEpoch(), true);
+    await rehydrateStoresFromIdb(currentWipeEpoch(), true, () => takeBootRead(userId));
   } catch (err) {
     // Stores that couldn't be read are not the account: never let a write
     // diff them against the device, locked or not (E1127). The lock marker
@@ -1883,7 +1882,9 @@ function liveData(rows: estore.StoredRow[]): AnyRecord[] {
 /** `epoch`: the caller's captured generation, so a stale caller hydrates nothing. */
 async function rehydrateStoresFromIdb(
   epoch = currentWipeEpoch(),
-  throughLock = false
+  throughLock = false,
+  /** Rows read ahead of this call, if they still stand (boot-read.ts). */
+  readAhead?: () => Promise<SyncedRows | null>
 ): Promise<void> {
   // `throughLock`: startSync's read while an expired session's lock is still on.
   const stale = () => (throughLock ? isWiped(epoch) : isStale(epoch));
@@ -1897,27 +1898,20 @@ async function rehydrateStoresFromIdb(
   // Play history is no longer read here: a finished game's record is the
   // server's `game_results` row (store/play.ts loadHistory), not a per-user
   // synced entity. The 'game' kind stays in the store/schema for old rows.
-  const [cards, imports, lists, binders, decks, cubes] = await Promise.all([
-    estore.getAllLive('card'),
-    estore.getAllLive('import'),
-    estore.getAllLive('list'),
-    estore.getAllLive('binder'),
-    estore.getAllLive('deck'),
-    estore.getAllLive('cube'),
-  ]);
-
-  // Note the rows still at rev 0 while they are in hand (see
-  // hydratedUnsyncedIds) — the same rows a separate scan would have re-read.
-  const unsynced = new Set<string>();
-  // Typed by SYNCED_KINDS, so a kind added there must be read here too.
-  const byKind: Record<estore.SyncedKind, estore.StoredRow[]> = {
+  const byKind: Record<estore.SyncedKind, estore.StoredRow[]> =
+    (await readAhead?.()) ?? (await readSyncedRows());
+  const {
     card: cards,
     import: imports,
     list: lists,
     binder: binders,
     deck: decks,
     cube: cubes,
-  };
+  } = byKind;
+
+  // Note the rows still at rev 0 while they are in hand (see
+  // hydratedUnsyncedIds) — the same rows a separate scan would have re-read.
+  const unsynced = new Set<string>();
   for (const kind of estore.SYNCED_KINDS) {
     for (const r of byKind[kind]) if (estore.isLocalOnly(r)) unsynced.add(`${kind}:${r.id}`);
   }
