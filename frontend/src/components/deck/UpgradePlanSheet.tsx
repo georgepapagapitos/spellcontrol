@@ -18,6 +18,24 @@ import { DeckHoverPeek } from './DeckHoverPeek';
 import { useDeckHoverPeek } from './use-deck-hover-peek';
 import { useCardCarousel, type CarouselEntry } from './useCardCarousel';
 import { useCardPriceLookup } from './use-missing-prices';
+import { LeftOutItem } from './UpgradePlanLeftOutItem';
+import {
+  GROUP_ORDER,
+  groupOf,
+  MAX_PRICED,
+  nameList,
+  picksKey,
+  PLAN_WAIT_MS,
+  PRESETS,
+  PRICE_WAIT_MS,
+  readSaved,
+  ROLE_GROUPS,
+  type BudgetChoice,
+  type PlanInputs,
+  type Saved,
+} from './upgrade-plan-sheet-data';
+import { useBoundedWait } from '@/lib/coach/use-bounded-wait';
+import { LoadError } from '@/components/shared/LoadError';
 import { useTouchPeek } from '@/lib/overlays/use-touch-peek';
 import { useOwnedCardThumb } from '@/lib/cards/owned-printing';
 import { useMediaQuery } from '@/lib/util/use-media-query';
@@ -38,21 +56,6 @@ import type { PlanStep } from '@/lib/coach/apply-upgrade-plan';
 import { useToastsStore } from '@/store/toasts';
 import { logger } from '@/lib/util/logger';
 
-const PRESETS = [25, 50, 100] as const;
-type BudgetChoice = (typeof PRESETS)[number] | 'custom';
-
-/** Plan sections in the order upgrade guides use: the mana first, the payoffs last. */
-const ROLE_GROUPS: Array<[string, string]> = [
-  ['ramp', 'Ramp'],
-  ['cardDraw', 'Card advantage'],
-  ['removal', 'Removal'],
-  ['boardwipe', 'Board wipes'],
-];
-const ROLE_NAMES: Record<string, string> = Object.fromEntries(ROLE_GROUPS);
-/** Every candidate a Coach feed carries, near-miss combos included. A cap
- *  under the list's length left the tail reading "no price" (E467). */
-const MAX_PRICED = 1000;
-
 export interface UpgradePlanSheetProps {
   /** Keys the settings this device remembers for the deck. */
   deckId: string;
@@ -66,6 +69,8 @@ export interface UpgradePlanSheetProps {
   roleTargets: Record<string, number>;
   openSlots: number;
   tools: UpgradePlanTools;
+  /** The deck's cards, as one string: an edit replaces the plan on screen. */
+  deckKey?: string;
   /** The whole-deck objective's judge; absent when the deck cannot be scored (E540 S9). */
   judge?: PlanJudge;
   commanderName?: string;
@@ -80,91 +85,6 @@ export interface UpgradePlanSheetProps {
   onClose: () => void;
 }
 
-interface Saved {
-  budgetChoice: BudgetChoice;
-  customAmount: string;
-  goal: UpgradeGoal;
-  ownedFree: boolean;
-}
-
-/** Settings remembered per deck on this device. A convenience only: a missing
- *  or unreadable entry falls back to the defaults. */
-function readSaved(key: string): Partial<Saved> {
-  try {
-    const raw = JSON.parse(localStorage.getItem(key) ?? 'null') as Partial<Saved> | null;
-    if (!raw || typeof raw !== 'object') return {};
-    const out: Partial<Saved> = {};
-    if (raw.budgetChoice === 'custom' || PRESETS.includes(raw.budgetChoice as 25)) {
-      out.budgetChoice = raw.budgetChoice;
-    }
-    if (typeof raw.customAmount === 'string') out.customAmount = raw.customAmount;
-    if (raw.goal === 'hold' || raw.goal === 'up' || raw.goal === 'any') out.goal = raw.goal;
-    if (typeof raw.ownedFree === 'boolean') out.ownedFree = raw.ownedFree;
-    return out;
-  } catch {
-    return {};
-  }
-}
-
-function groupOf(p: PlannedMove, tools: UpgradePlanTools): string {
-  const c = p.change;
-  if (tools.isGameChanger(c.name) || c.isGameChanger) return 'Game Changers';
-  if (c.role === 'land' || /\bLand\b/.test(c.typeLine ?? '')) return 'Mana base';
-  if (c.role && ROLE_NAMES[c.role]) return ROLE_NAMES[c.role];
-  if (c.lane === 'combos') return 'Combos';
-  return 'Strategy';
-}
-const GROUP_ORDER = [
-  'Game Changers',
-  'Mana base',
-  ...ROLE_GROUPS.map((g) => g[1]),
-  'Combos',
-  'Strategy',
-];
-
-/** "A", "A and B", "A, B and 2 more". */
-function nameList(names: string[]): string {
-  if (names.length <= 2) return names.join(' and ');
-  return `${names[0]}, ${names[1]} and ${names.length - 2} more`;
-}
-
-/** One card in the Left out list: its art opens the preview. */
-function LeftOutItem({
-  name,
-  price,
-  why,
-  onPreview,
-}: {
-  name: string;
-  price: number | null;
-  why: string;
-  onPreview: () => void;
-}): JSX.Element {
-  const thumb = useOwnedCardThumb(name);
-  return (
-    <li className="upgrade-plan-leftout-item">
-      <button
-        type="button"
-        className="upgrade-plan-leftout-art"
-        data-peek-name={name}
-        onClick={onPreview}
-        aria-label={`Preview ${name}`}
-      >
-        {thumb && <img src={thumb} alt="" loading="lazy" />}
-      </button>
-      <span className="upgrade-plan-leftout-text">
-        <span className="upgrade-plan-leftout-name">
-          {name}
-          {price != null && (
-            <span className="upgrade-plan-leftout-price">{formatMoney(price)}</span>
-          )}
-        </span>
-        <span className="upgrade-plan-leftout-why">{why}</span>
-      </span>
-    </li>
-  );
-}
-
 /**
  * The upgrade plan workbench (E458, v2 E467): a budget and a goal in, the
  * best swaps that fit out. A bottom sheet below 1024px, two panes above, the
@@ -173,14 +93,15 @@ function LeftOutItem({
  */
 export function UpgradePlanSheet({
   deckId,
-  moves,
-  tierOf,
-  cuts,
-  roleCounts,
-  roleTargets,
-  openSlots,
-  tools,
-  judge,
+  moves: liveMoves,
+  tierOf: liveTierOf,
+  cuts: liveCutList,
+  roleCounts: liveRoleCounts,
+  roleTargets: liveRoleTargets,
+  openSlots: liveOpenSlots,
+  tools: liveTools,
+  deckKey = '',
+  judge: liveJudge,
   commanderName,
   analysisState,
   edhrecMissing,
@@ -200,6 +121,13 @@ export function UpgradePlanSheet({
   const peekUrl = useOwnedCardThumb(hoverPeek.peek?.name, 'normal');
   const touchPeek = useTouchPeek();
   const touchPeekUrl = useOwnedCardThumb(touchPeek.peek?.name, 'normal');
+
+  // Once Apply is on, the plan reads the inputs it was built from: a late
+  // answer (the land search, the ban list, a re-analysis) never changes the
+  // list the person is reading (E1230). Refresh takes the new ones.
+  const [frozen, setFrozen] = useState<PlanInputs | null>(null);
+  const held = frozen && frozen.deckKey === deckKey ? frozen : null;
+  const tools = held?.tools ?? liveTools;
 
   const canMoveUp = tools.current <= 3;
   const upTarget = tools.current + 1;
@@ -241,68 +169,128 @@ export function UpgradePlanSheet({
     budgetChoice === 'custom' ? Math.max(0, Number.parseFloat(customAmount) || 0) : budgetChoice;
 
   // Owned moves too: the lookup also fills the card cache `protects` reads.
-  const priceNames = useMemo(() => moves.map((c) => c.name), [moves]);
-  const { prices, loaded: pricesLoaded } = useCardPriceLookup(priceNames, MAX_PRICED);
+  const priceNames = useMemo(() => liveMoves.map((c) => c.name), [liveMoves]);
+  const {
+    prices,
+    loaded: pricesLoaded,
+    incomplete: pricesIncomplete,
+    retry: retryPrices,
+  } = useCardPriceLookup(priceNames, MAX_PRICED, PRICE_WAIT_MS);
 
   // The feed's own cuts first, then the deck's weakest cards by play-rate.
-  const allCuts = useMemo(() => {
-    const seen = new Set(cuts.map((c) => c.name));
-    return [...cuts, ...tools.weakestCuts.filter((c) => !seen.has(c.name))];
-  }, [cuts, tools]);
+  const liveCuts = useMemo(() => {
+    const seen = new Set(liveCutList.map((c) => c.name));
+    return [...liveCutList, ...liveTools.weakestCuts.filter((c) => !seen.has(c.name))];
+  }, [liveCutList, liveTools]);
+  // One object until something in it really changes: what a held plan is
+  // compared with.
+  const live = useMemo<PlanInputs>(
+    () => ({
+      moves: liveMoves,
+      cuts: liveCuts,
+      tools: liveTools,
+      judge: liveJudge,
+      tierOf: liveTierOf,
+      roleCounts: liveRoleCounts,
+      roleTargets: liveRoleTargets,
+      openSlots: liveOpenSlots,
+      prices,
+      unpriced: pricesIncomplete,
+      deckKey,
+    }),
+    [
+      liveMoves,
+      liveCuts,
+      liveTools,
+      liveJudge,
+      liveTierOf,
+      liveRoleCounts,
+      liveRoleTargets,
+      liveOpenSlots,
+      prices,
+      pricesIncomplete,
+      deckKey,
+    ]
+  );
+  const inputs = held ?? live;
+  const { moves, roleCounts } = inputs;
   const ceiling = goal === 'up' ? upTarget : tools.current;
 
-  const plan = useMemo(
-    () =>
+  const run = useCallback(
+    (i: PlanInputs) =>
       planUpgrades(
         {
-          moves,
-          cuts: allCuts,
-          protects: tools.protects,
-          roleCounts,
-          roleTargets,
-          openSlots,
+          moves: i.moves,
+          cuts: i.cuts,
+          protects: i.tools.protects,
+          roleCounts: i.roleCounts,
+          roleTargets: i.roleTargets,
+          openSlots: i.openSlots,
           currency,
-          priceOf: (n) => prices.get(n.toLowerCase()) ?? null,
+          priceOf: (n) => i.prices.get(n.toLowerCase()) ?? null,
           // From Bracket 4 up, Game Changers and tutors are allowed, so holding
           // needs no pre-filter: the re-estimate still stops a move to 5.
-          raisesBracket: goal === 'hold' && tools.current >= 4 ? () => false : tools.raisesBracket,
-          isGameChanger: (c) => c.isGameChanger === true || tools.isGameChanger(c.name),
-          gameChangerRoom: upTarget >= 4 ? Infinity : Math.max(0, 3 - tools.gameChangersInDeck),
+          raisesBracket:
+            goal === 'hold' && i.tools.current >= 4 ? () => false : i.tools.raisesBracket,
+          isGameChanger: (c) => c.isGameChanger === true || i.tools.isGameChanger(c.name),
+          gameChangerRoom: upTarget >= 4 ? Infinity : Math.max(0, 3 - i.tools.gameChangersInDeck),
           ceiling,
-          estimate: tools.estimateAfter,
-          tierOf,
-          basics: tools.basics,
-          fetchers: tools.fetchers,
-          judge,
+          estimate: i.tools.estimateAfter,
+          tierOf: i.tierOf,
+          basics: i.tools.basics,
+          fetchers: i.tools.fetchers,
+          judge: i.judge,
         },
         { budget, goal, ownedFree, excluded, kept }
       ),
-    [
-      moves,
-      allCuts,
-      roleCounts,
-      roleTargets,
-      openSlots,
-      prices,
-      tools,
-      judge,
-      upTarget,
-      ceiling,
-      tierOf,
-      budget,
-      goal,
-      ownedFree,
-      excluded,
-      kept,
-    ]
+    [currency, upTarget, ceiling, budget, goal, ownedFree, excluded, kept]
   );
+  const plan = useMemo(() => run(inputs), [run, inputs]);
 
-  const estimateAfter =
-    plan.estimateAfter ??
-    tools.estimateAfter(
-      plan.picks.map((p) => p.change.name),
-      plan.picks.flatMap((p) => (p.cutName ? [p.cutName] : []))
-    );
+  // Finisher and survival protections read the card facts: no plan, and no
+  // Apply, until they are in.
+  const facts = liveTools.cardFacts;
+  const waiting =
+    analysisState === 'pending' ||
+    (analysisState !== 'error' && !pricesLoaded) ||
+    (!!facts && !facts.ready && !facts.failed);
+  const [attempt, setAttempt] = useState(0);
+  const inTime = useBoundedWait(waiting && !held, PLAN_WAIT_MS, attempt);
+  const overdue = waiting && !held && !inTime;
+  const loading = waiting && !held && !overdue;
+
+  // Nothing to stand behind: the body says why, and no figures or Apply go with it.
+  const noAnalysis = analysisState === 'error' || (!!edhrecMissing && moves.length === 0);
+  const failed = !held && (!!facts?.failed || noAnalysis || overdue);
+
+  if (!held && !loading && !failed && plan.picks.length > 0) setFrozen(live);
+
+  // What a refresh would show, once everything new has answered. A plan costs
+  // bracket estimates, so this runs only when an input differs from the held one.
+  const answered =
+    !waiting &&
+    !facts?.failed &&
+    analysisState !== 'error' &&
+    (!pricesIncomplete || !!held?.unpriced);
+  const fresh = useMemo(
+    () => (held && live !== held && answered ? run(live) : null),
+    [held, live, answered, run]
+  );
+  const newer = !!fresh && picksKey(fresh.picks) !== picksKey(plan.picks);
+  const refresh = () => {
+    setFrozen(null);
+    setLastEvent(null);
+  };
+
+  const estimateAfter = useMemo(
+    () =>
+      plan.estimateAfter ??
+      tools.estimateAfter(
+        plan.picks.map((p) => p.change.name),
+        plan.picks.flatMap((p) => (p.cutName ? [p.cutName] : []))
+      ),
+    [plan, tools]
+  );
   const toBuy = plan.picks.filter((p) => p.cost > 0);
   const left = budget - plan.spent;
   const swapIn =
@@ -503,7 +491,7 @@ export function UpgradePlanSheet({
       case 'power':
         return `Pushes the deck's power past Bracket ${ceiling}.`;
       case 'no-price':
-        return 'No price today.';
+        return inputs.unpriced ? "Couldn't get its price." : 'No price today.';
     }
   };
   // Bracket reasons first, then the next pick, then cards with no price.
@@ -527,7 +515,12 @@ export function UpgradePlanSheet({
   const bracketLeftOut = plan.leftOut.some(
     (l) => l.reason === 'bracket' || l.reason === 'game-changer-limit'
   );
-  const noPriceLeftOut = plan.leftOut.some((l) => l.reason === 'no-price');
+  const noPriceCount = plan.leftOut.filter((l) => l.reason === 'no-price').length;
+  const noPriceLeftOut = noPriceCount > 0;
+  const askPricesAgain = () => {
+    refresh();
+    retryPrices();
+  };
   // Why the money is unspent. The budget is only to blame when a card was
   // actually over it; otherwise the goal or a missing price left everything out.
   const unspentCause: 'budget' | 'bracket' | 'no-price' = plan.nextOverBudget
@@ -565,6 +558,23 @@ export function UpgradePlanSheet({
             <span className="upgrade-plan-spend-of">free, no budget used</span>
           </p>
         </div>
+      )}
+      {newer && (
+        <p className="upgrade-plan-note">
+          There are newer suggestions. This list stays as it is until you refresh.{' '}
+          <Button variant="link" onClick={refresh}>
+            Refresh
+          </Button>
+        </p>
+      )}
+      {inputs.unpriced && noPriceLeftOut && !emptyPlan && (
+        <LoadError
+          tone="partial"
+          message={`Couldn't get prices for ${noPriceCount} ${
+            noPriceCount === 1 ? 'card, so it is' : 'cards, so they are'
+          } left out.`}
+          onRetry={askPricesAgain}
+        />
       )}
       {/* The empty state below says why; the money line would contradict it. */}
       {left >= 1 && !(emptyPlan && noUpgrades) && (
@@ -689,13 +699,6 @@ export function UpgradePlanSheet({
     );
   };
 
-  // Finisher and survival protections read the card facts: no plan, and no
-  // Apply, until they are in.
-  const facts = tools.cardFacts;
-  const loading =
-    analysisState === 'pending' ||
-    (analysisState !== 'error' && !pricesLoaded) ||
-    (!!facts && !facts.ready && !facts.failed);
   const keptNote =
     lastEvent?.kind === 'keep'
       ? (() => {
@@ -710,14 +713,19 @@ export function UpgradePlanSheet({
         })()
       : null;
 
-  // Nothing to stand behind: the body says why, and no figures or Apply go with it.
-  const noAnalysis = analysisState === 'error' || (!!edhrecMissing && moves.length === 0);
-  const failed = !!facts?.failed || noAnalysis;
-
+  // Every source that can be asked again is, and the sheet's clock restarts.
+  const retryAll = () => {
+    setAttempt((n) => n + 1);
+    onRetry?.();
+    facts?.retry();
+    retryPrices();
+  };
   let body: JSX.Element;
-  if (facts?.failed) {
+  if (!held && facts?.failed) {
     body = <DeckAnalysisSkeleton status="error" onRetry={facts.retry} />;
-  } else if (noAnalysis) {
+  } else if (overdue) {
+    body = <DeckAnalysisSkeleton status="error" onRetry={retryAll} />;
+  } else if (!held && noAnalysis) {
     body = (
       <DeckAnalysisSkeleton
         status={analysisState === 'error' ? 'error' : (edhrecMissing ?? 'error')}
@@ -727,6 +735,8 @@ export function UpgradePlanSheet({
     );
   } else if (loading) {
     body = <DeckAnalysisSkeleton status="pending" />;
+  } else if (emptyPlan && inputs.unpriced && noPriceLeftOut) {
+    body = <LoadError message="Couldn't get card prices." onRetry={askPricesAgain} />;
   } else if (emptyPlan) {
     body = (
       <EmptyState

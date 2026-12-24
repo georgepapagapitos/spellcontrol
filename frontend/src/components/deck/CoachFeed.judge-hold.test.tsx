@@ -62,11 +62,11 @@ describe('CoachFeed while the deck analysis is loading', () => {
 });
 
 describe('CoachFeed: when the upgrade plan may be applied', () => {
-  const plan = (landsLoading: boolean) => ({
+  const plan = (inputsLoading: boolean) => ({
     deckId: 'd1',
     tools: {} as never,
     open: true,
-    landsLoading,
+    inputsLoading,
     onOpenChange: () => {},
     onApply: async () => 0,
   });

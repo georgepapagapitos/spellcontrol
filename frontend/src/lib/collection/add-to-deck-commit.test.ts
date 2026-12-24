@@ -165,6 +165,32 @@ describe('commitAddToDeck undo', () => {
     expect(deckById('target').cards).toEqual([]);
   });
 
+  // A pick's slotId is its position: a remove renumbers the picks below it.
+  it.each([
+    ['moved up a place', [pick('0', 'Sol Ring', null), pick('1', 'Mox Pearl', null)], 'Sol Ring'],
+    ['gone', [pick('1', 'Mox Pearl', null)], null],
+  ])('finds the released cube pick by its card when it has %s', (_, later, holder) => {
+    useDecksStore.setState({ decks: [deck('target')] });
+    useCubeStore.setState({
+      saved: [cube([pick('0', 'Black Lotus', null), pick('1', 'Sol Ring', 'ring')])],
+    });
+    // Sol Ring starts at position 1; afterwards it is at 0, or not there.
+    const donor = donorForCopy('ring', [], buildAllocationMap([], useCubeStore.getState().saved))!;
+    const undo = commitAddToDeck({
+      deckId: 'target',
+      zone: 'cards',
+      entries: [{ card: sf('Sol Ring'), copyId: 'ring' }],
+      pulls: [donor],
+    });
+    useCubeStore.setState({ saved: [cube(later)] });
+    undo();
+    expect(
+      cubePicks()
+        .filter((p) => p.allocatedCopyId)
+        .map((p) => p.card.name)
+    ).toEqual(holder ? [holder] : []);
+  });
+
   it('does not put a copy back that something else has claimed since', () => {
     useDecksStore.setState({
       decks: [deck('target'), deck('third'), deck('donor', { main: [['Sol Ring', 'ring']] })],

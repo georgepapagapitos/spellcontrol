@@ -8,11 +8,11 @@ import type { Pick } from './generate';
 // pure, store-free leaf (types only) this module's own contract requires.
 import {
   buildAllocationMap,
-  pickCollectionCopy,
   makeDeckAllocationInfo,
   type AllocationInfo,
 } from '@/lib/collection/allocations-core';
 import { printingFinishKey } from '@/lib/collection/collection-mutations';
+import { copiesNamed, pickOwnedCopy } from '@/lib/collection/derived';
 
 /**
  * Bind each pick of a (physical) cube to a free collection copy, mirroring
@@ -38,7 +38,7 @@ export function bindCubeCopies(
 ): CubePickSlot[] {
   const claimed = new Map<string, AllocationInfo>(buildAllocationMap(decks, otherPhysicalCubes));
   return picks.map((pick, i) => {
-    const copy = pickCollectionCopy(pick.card.name, collection, claimed);
+    const copy = pickOwnedCopy(pick.card.name, collection, claimed);
     if (!copy) {
       return { slotId: `${i}`, card: pick.card, allocatedCopyId: null, printingFinishKey: null };
     }
@@ -104,7 +104,7 @@ export function rebindCubePicks(
         printingFinishKey: old.printingFinishKey,
       };
     }
-    const copy = pickCollectionCopy(pick.card.name, collection, claimed);
+    const copy = pickOwnedCopy(pick.card.name, collection, claimed);
     if (!copy) {
       return { slotId: `${i}`, card: pick.card, allocatedCopyId: null, printingFinishKey: null };
     }
@@ -158,12 +158,9 @@ export function reclaimSlots(
   const picks = kept.map((slot, i) => {
     if (slot.allocatedCopyId || !slots[i].allocatedCopyId) return slot;
     const copy =
-      collection.find(
-        (c) =>
-          !claimed.has(c.copyId) &&
-          c.name === slot.card.name &&
-          printingFinishKey(c) === slots[i].printingFinishKey
-      ) ?? pickCollectionCopy(slot.card.name, collection, claimed);
+      copiesNamed(collection, slot.card.name).find(
+        (c) => !claimed.has(c.copyId) && printingFinishKey(c) === slots[i].printingFinishKey
+      ) ?? pickOwnedCopy(slot.card.name, collection, claimed);
     if (!copy) {
       lost++;
       return slot;

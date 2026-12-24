@@ -38,7 +38,8 @@ import { conflictQueue, type DeckConflict } from '@/store/conflicts';
 import { recordDeckConflict } from './conflict-metrics';
 import { describeConflicts, isDeckShaped, notifyForeignDeckEdit } from './conflict-copy';
 import type { EnrichedCard } from '@/types/index';
-import type { Deck } from '@/store/decks';
+import { useDecksStore, type Deck } from '@/store/decks';
+import { useCubeStore } from '@/store/cube';
 import { offlineSavedLine } from '@/lib/util/shared-copy';
 import { reconcileBinderRefs } from '@/lib/binder/binder-refs';
 import {
@@ -1947,8 +1948,6 @@ async function rehydrateStoresFromIdb(
   const cubeData = liveData(cubes);
 
   const { useCollectionStore } = await import('@/store/collection');
-  const { useDecksStore } = await import('@/store/decks');
-  const { useCubeStore } = await import('@/store/cube');
   // A wipe ran while the rows were read: they belong to the last account.
   if (stale()) return;
 

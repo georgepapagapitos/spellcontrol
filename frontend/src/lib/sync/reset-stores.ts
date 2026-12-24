@@ -2,16 +2,18 @@
  * The in-memory half of a local wipe: the account stores emptied and marked
  * hydrated, plus the device keys that hold the last account's data. Split out
  * of the driver (`index.ts`) to keep it under its size ceiling; it imports the
- * stores lazily for the same reason the driver does (they import sync back).
+ * collection and play stores lazily for the same reason the driver does (they
+ * lead back to sync).
  */
 import { setApplyingServer } from './applying-server';
+import { useCubeStore } from '@/store/cube';
+import { useDecksStore } from '@/store/decks';
 
 export async function resetInMemoryStores(): Promise<void> {
   await emptyAccountStores();
   // Wipe the cube store (persisted in localStorage). Not user-account data but
   // must be cleared on logout so one user's working + saved cubes don't leak to
   // the next — reset() drops the saved list too, which clear() intentionally keeps.
-  const { useCubeStore } = await import('@/store/cube');
   useCubeStore.getState().reset();
   localStorage.removeItem('spellcontrol-cube');
   // The retired welcome-digest feature left account-agnostic localStorage keys
@@ -27,7 +29,6 @@ export async function resetInMemoryStores(): Promise<void> {
 /** The account-data stores, emptied and marked hydrated. */
 export async function emptyAccountStores(): Promise<void> {
   const { useCollectionStore } = await import('@/store/collection');
-  const { useDecksStore } = await import('@/store/decks');
   const { usePlayStore } = await import('@/store/play');
   const { deckHistory } = await import('@/store/deck-history');
   deckHistory.clear();
@@ -69,8 +70,6 @@ export async function emptyAccountStores(): Promise<void> {
  */
 export async function hideAccountStores(current: () => boolean = () => true): Promise<void> {
   const { useCollectionStore } = await import('@/store/collection');
-  const { useDecksStore } = await import('@/store/decks');
-  const { useCubeStore } = await import('@/store/cube');
   // A sign-in started meanwhile and is rebuilding these: leave them (E1127).
   if (!current()) return;
   setApplyingServer(true);

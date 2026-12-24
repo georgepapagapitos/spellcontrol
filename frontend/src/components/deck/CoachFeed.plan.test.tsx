@@ -32,9 +32,21 @@ vi.mock('./useCardCarousel', () => ({
 vi.mock('./use-deck-hover-peek', () => ({
   useDeckHoverPeek: () => ({ listHandlers: {}, peek: null }),
 }));
+const prices = vi.hoisted(() => new Map([['cultivate', 1]]));
 vi.mock('./use-missing-prices', () => ({
-  useCardPriceLookup: () => ({ prices: new Map([['cultivate', 1]]), loaded: true }),
+  useCardPriceLookup: () => ({ prices, loaded: true }),
 }));
+const planRuns = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/coach/upgrade-plan', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/coach/upgrade-plan')>();
+  return {
+    ...real,
+    planUpgrades: (...a: Parameters<typeof real.planUpgrades>) => {
+      planRuns();
+      return real.planUpgrades(...a);
+    },
+  };
+});
 vi.mock('@/lib/util/use-media-query', () => ({ useMediaQuery: () => true }));
 const getCardsByNames = vi.fn();
 vi.mock('@/deck-builder/services/scryfall/client', async (importOriginal) => ({
@@ -267,5 +279,34 @@ describe('CoachFeed upgrade plan apply', () => {
     await settle();
     expect(cards()).toEqual([...DECK_CARDS, 'Cultivate']);
     expect(planAccepts()).toHaveLength(1);
+  });
+});
+
+describe('CoachFeed: the plan sheet is not re-planned by a repaint', () => {
+  it('plans once however often the page renders the feed again', () => {
+    planRuns.mockClear();
+    const given = feedProps({
+      upgradePlan: {
+        deckId: 'd1',
+        tools,
+        open: true,
+        onOpenChange: noop,
+        onApply: async () => 0,
+      },
+    });
+    const view = render(
+      <MemoryRouter>
+        <CoachFeed {...given} />
+      </MemoryRouter>
+    );
+    expect(planRuns).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 3; i++) {
+      view.rerender(
+        <MemoryRouter>
+          <CoachFeed {...given} />
+        </MemoryRouter>
+      );
+    }
+    expect(planRuns).toHaveBeenCalledTimes(1);
   });
 });

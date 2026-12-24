@@ -14,7 +14,9 @@
  * a $0.30 staple to go first. A move that doesn't fit what's left is skipped
  * and the next is tried. An owned card costs nothing but still has to earn
  * its slot: a swap that isn't a clear gain over its cut is a sidegrade and
- * isn't proposed, owned or not.
+ * isn't proposed, owned or not. A paid card has to be clearer the more it
+ * costs: every `PRICE_SCALE` of its price asks for another `MIN_GAIN` of
+ * value over the cut, so money left over is not a reason to buy (E1230).
  *
  * Pairing keeps the deck's shape: an empty slot first, then land for land and
  * nonland for nonland, same role first, a role never cut below its target
@@ -122,8 +124,8 @@ export interface UpgradePlan {
   /** The most valuable move the budget couldn't reach, with its cost. */
   nextOverBudget: { change: Change; cost: number } | null;
   /**
-   * Moves the plan did not offer for their cut: no clear gain over it, judged a
-   * loss, or protected. Lets an empty plan say why it is empty.
+   * Moves the plan did not offer for their cut: no clear gain over it (or too
+   * little for the price), judged a loss, or protected. Lets an empty plan say why it is empty.
    */
   notUpgrades: number;
   /** Role counts with the plan applied. */
@@ -151,6 +153,12 @@ const PRICE_SCALE = 10;
 /** Play-rate assumed for a card EDHREC has none for (an off-meta synergy pick,
  *  an owned stand-in): enough to beat a dead card, not a staple. */
 const UNRATED_INCLUSION = 20;
+
+/** The least value over its cut that makes a swap worth `cost`. Ordering by
+ *  value for money alone let whatever was left of a budget buy a $40 land for
+ *  a small gain. Under `PRICE_SCALE` the sidegrade rule already covers it. */
+const worthItsPrice = (value: number, cost: number) =>
+  value >= MIN_GAIN * Math.max(1, cost / PRICE_SCALE);
 
 const BASIC = /^(?:Snow-Covered )?(?:Plains|Island|Swamp|Mountain|Forest)$|^Wastes$/;
 /** Lands that fetch a basic, by name when the Change carries no card text.
@@ -340,6 +348,11 @@ export function planUpgrades(ctx: UpgradePlanContext, opts: UpgradePlanOptions):
       // A pre-paired swap was already judged against its cut by its own engine.
       const prePaired = c.type === 'swap' && o.cutName === c.inName;
       if (!prePaired && o.cutName && gainOver(c, o.cut) < MIN_GAIN) continue;
+      // A Game Changer is on that list because it is stronger than its play
+      // rate reads, so its price is not held against that reading.
+      if (o.cutName && cost > PRICE_SCALE && !ctx.isGameChanger(c)) {
+        if (!worthItsPrice(valueOf(c, o.cut), cost)) continue;
+      }
       if (ctx.judge) {
         const v = ctx.judge.verdict(c, o.cutName, priorPicks());
         if (v.status === 'refused') {

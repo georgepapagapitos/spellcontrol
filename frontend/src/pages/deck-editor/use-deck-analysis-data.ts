@@ -324,5 +324,6 @@ export function useDeckAnalysisData({
     planAvailable,
     upgradePlanTools,
     nextBestMoves,
+    bannedNames,
   };
 }

@@ -1,3 +1,8 @@
+import {
+  keepEuroPrice,
+  settlePickedPrice,
+  type PickedPrinting,
+} from '@/lib/collection/picked-printing';
 import { createOrderMemory } from '@/lib/util/restore-order';
 import { countCards } from '@/lib/util/format-count';
 import { logger } from '@/lib/util/logger';
@@ -195,7 +200,11 @@ interface CollectionState {
    * (drives the global "Refreshing prices (n/m)…" pill); the silent background
    * auto-refresh leaves it off so it never flashes on boot.
    */
-  refreshPrices: (scryfallIds?: string[], opts?: { track?: boolean }) => Promise<void>;
+  refreshPrices: (
+    scryfallIds?: string[],
+    /** `quiet`: leave the store's `error` alone, for a refresh nobody asked for. */
+    opts?: { track?: boolean; quiet?: boolean }
+  ) => Promise<void>;
   /**
    * Silently refreshes prices when they've gone stale (>24h old or missing),
    * delegating to refreshPrices(). Self-gating and safe to call on every boot:
@@ -222,7 +231,8 @@ interface CollectionState {
    * changing quantity (which adds new copies or removes existing ones) so
    * the caller can compute the new array and persist in one round-trip.
    */
-  replaceAllCards: (cards: EnrichedCard[]) => Promise<void>;
+  /** `picked` is the printing an edit chose, so its price is kept. */
+  replaceAllCards: (cards: EnrichedCard[], picked?: PickedPrinting) => Promise<void>;
   /**
    * Adds one or more copies of a card to the collection from a Scryfall card
    * object. Each copy gets a fresh copyId; optional per-copy details
@@ -585,6 +595,29 @@ function restoreListEntry(
   void persistListsOnly(useCollectionStore.getState().lists);
 }
 
+/**
+ * For a euro viewer: ask for the printings a change brought in with no price, so
+ * they don't read as unpriced until the next load.
+ */
+function priceUnpriced(before: readonly EnrichedCard[]): void {
+  const { cards, refreshPrices } = useCollectionStore.getState();
+  if (getCurrency() !== 'EUR') return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  const had = new Set(before.map((c) => priceKey(c.scryfallId, c.finish)));
+  const ids = cards
+    .filter(
+      (c) =>
+        c.scryfallId &&
+        !had.has(priceKey(c.scryfallId, c.finish)) &&
+        !c.proxy &&
+        !(c.purchasePrice > 0)
+    )
+    .map((c) => c.scryfallId);
+  if (ids.length === 0) return;
+  // Nobody asked for it, so a failure is silent: the next stale check retries.
+  void refreshPrices(ids, { quiet: true }).catch(() => {});
+}
+
 export const useCollectionStore = create<CollectionState>()(
   persist(
     (set, get) => ({
@@ -643,6 +676,7 @@ export const useCollectionStore = create<CollectionState>()(
       },
 
       importCards: async (response, fileName, mode, options) => {
+        const beforeImport = get().cards;
         const uploadedAt = Date.now();
         const importId = newImportId();
         const existing = get().cards;
@@ -681,8 +715,12 @@ export const useCollectionStore = create<CollectionState>()(
         const importHistory =
           collectionMode === 'merge' && existing.length > 0 ? [...existingHistory, entry] : [entry];
 
+        // The server's figures are dollars: show what the price cache says in the
+        // display currency, as an edit does.
+        seedCardPrices(newCards);
         const stateUpdate: Partial<CollectionState> = {
-          cards: newCards,
+          // A dollar viewer's figures are already the server's.
+          cards: basisCurrency === 'EUR' ? applyPrices(newCards) : newCards,
           fileName,
           scryfallHits: response.scryfallHits,
           scryfallMisses: response.scryfallMisses,
@@ -766,6 +804,7 @@ export const useCollectionStore = create<CollectionState>()(
             },
           });
         }
+        priceUnpriced(beforeImport);
         return importId;
       },
 
@@ -841,13 +880,15 @@ export const useCollectionStore = create<CollectionState>()(
         }
       },
 
-      replaceAllCards: async (cards) => {
+      replaceAllCards: async (next, picked) => {
         const s = get();
+        const cards = picked ? settlePickedPrice(next, picked) : next;
         const newCopyIds = new Set(cards.map((c) => c.copyId));
         const lostCopy = s.cards.some((c) => !newCopyIds.has(c.copyId));
         // An edit hands in USD figures; show what the price cache says in the
         // display currency.
         seedCardPrices(cards);
+        if (picked) keepEuroPrice(picked);
         set({ cards: applyPrices(cards) });
         if (lostCopy) {
           remapCollectionDependents(s.cards, cards);
@@ -861,6 +902,7 @@ export const useCollectionStore = create<CollectionState>()(
               "Change saved in memory but couldn't be saved locally. It will be lost if you refresh the page.",
           });
         }
+        if (picked) priceUnpriced(s.cards);
       },
 
       addCard: async (card, finish, extras) => {
@@ -887,7 +929,9 @@ export const useCollectionStore = create<CollectionState>()(
         });
         // Cache the Scryfall prices first: applyPrices would otherwise give a foil
         // with no entry the non-foil figure. It is also the proxy-to-$0 chokepoint.
+        const before = get().cards;
         seedCardPrices(rows);
+        keepEuroPrice({ card, finish: landed });
         set({ cards: [...get().cards, ...applyPrices(rows)] });
         try {
           await saveCollection(buildStored({ ...get() }));
@@ -898,6 +942,7 @@ export const useCollectionStore = create<CollectionState>()(
               "Card added in memory but couldn't be saved locally. It will be lost if you refresh the page.",
           });
         }
+        priceUnpriced(before);
         return rows.map((r) => r.copyId);
       },
 
@@ -919,8 +964,9 @@ export const useCollectionStore = create<CollectionState>()(
         // succeeds must not leave the old error on screen. Nothing else cleared
         // it, so a one-off network blip's message persisted through every later
         // successful refresh until the user hit Dismiss.
+        const quiet = opts?.quiet ?? false;
         set({
-          error: null,
+          ...(quiet ? {} : { error: null }),
           isRefreshingPrices: true,
           priceRefreshProgress: track ? { done: 0, total: totalChunks } : null,
         });
@@ -1003,7 +1049,11 @@ export const useCollectionStore = create<CollectionState>()(
             const prev = getPrice(id, c.finish);
             if (prev && (prev.usd > 0 || (prev.eur ?? 0) > 0)) {
               // Both figures were asked for just now.
-              entries[key] = { ...prev, pricedAt: now, eurAt: undefined };
+              // A euro-only entry the server said nothing about still has no dollars.
+              entries[key] =
+                prev.pricedAt === 0
+                  ? { ...prev, eurAt: now }
+                  : { ...prev, pricedAt: now, eurAt: undefined };
             } else if (!prev && !c.proxy && !holdsPriceOverride(c) && getCurrency() === 'USD') {
               // What the card reads once `entries` apply: a foil with no price
               // of its own reads the non-foil one.
@@ -1078,7 +1128,7 @@ export const useCollectionStore = create<CollectionState>()(
         } catch (err) {
           const msg = userMessage(err, "Couldn't refresh prices. Try again in a moment.");
           logger.warn('[store] refreshPrices failed:', err);
-          set({ error: msg });
+          if (!quiet) set({ error: msg });
           // Re-throw so callers can tell success from failure. SettingsPage's
           // handler shows a truthful success/error toast; the lone background
           // caller (autoRefreshStalePrices) swallows it. Without this, a failed
@@ -1687,6 +1737,7 @@ export const useCollectionStore = create<CollectionState>()(
         });
         remapDeckAllocations(cards);
         await get().persistCollection();
+        priceUnpriced(cards.slice(0, -newOwned.length));
         toast.show({
           message: `Moved ${entry.name} to your collection`,
           tone: 'success',

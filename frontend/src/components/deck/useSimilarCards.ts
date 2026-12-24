@@ -1,40 +1,20 @@
 /**
- * Sources "cards like this one" for the deck-view carousel, in two passes:
+ * The owned cards that could take a card's place in the deck it is leaving
+ * (the steal and move flows' "Replace it").
  *
- *   1. **From your collection** — owned cards that play like the focused card.
- *      Pre-filtered cheaply on the collection's own metadata (type / role / curve
- *      within the commander's identity), then the survivors are resolved to full
- *      oracle text and scored by {@link computeSimilarCards}. Owned cards lack
- *      `oracle_text` in the collection store, so this pass is async even though
- *      the candidate set is local.
- *   2. **Discovery** — the broader card pool. The focused card is classified for
- *      its synergy axes; each axis becomes a Scryfall oracle search (the same
- *      `AXIS_QUERIES` recall nets the off-meta suggester uses), and the hits are
- *      re-scored by the same similarity function. Network-backed, owned cards
- *      excluded (they're the job of pass 1).
- *
- * Both passes share one scorer, so the two lists rank by the same rules:
- * substitute ranking v2 (services/substitutes, E517) once its card facts have
- * loaded, the synergy-axis scorer in `lib/coach/similar-cards` before that or when
- * the focused card isn't in the facts snapshot. The
- * effect is cancellable — flipping the carousel to another card abandons any
- * in-flight resolution/search. All the network/tagger glue lives here (an
- * un-gated component-tree hook); the pure scoring lives in `lib/coach/similar-cards`.
+ * Owned cards are pre-filtered cheaply on the collection's own metadata (type /
+ * role / curve within the commander's identity), then the survivors are
+ * resolved to full oracle text and scored: substitute ranking v2
+ * (services/substitutes, E517) once its card facts have loaded, the synergy-axis
+ * scorer in `lib/coach/similar-cards` before that or when the card isn't in the
+ * facts snapshot. The card preview's "Similar cards" is `useListedSimilar`.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { computeSimilarCards, primaryType, type SimilarInput } from '@/lib/coach/similar-cards';
 import type { ChangeOwnership } from '@/lib/coach/deck-change';
 import type { ScryfallCard } from '@/deck-builder/types';
 import type { EnrichedCard } from '@/types';
-import { classifyCard } from '@/deck-builder/services/synergy/classify';
-import { axisSearchQuery } from '@/deck-builder/services/synergy/oracleSearch';
-import type { AxisKey } from '@/deck-builder/services/synergy/axes';
-import type { AxisSide } from '@/deck-builder/services/synergy/suggest';
-import {
-  commanderSearchIdentity,
-  getCardsByNames,
-  searchCards,
-} from '@/deck-builder/services/scryfall/client';
+import { getCardsByNames } from '@/deck-builder/services/scryfall/client';
 import { readsFormatLegal } from '@/lib/deck/card-release';
 import { useBanList } from '@/lib/deck/use-ban-list';
 import { loadTaggerData, getCardRole } from '@/deck-builder/services/tagger/client';
@@ -65,17 +45,14 @@ export interface UseSimilarCardsArgs {
 
 export interface UseSimilarCardsResult {
   owned: RankedSimilar[];
-  discovery: RankedSimilar[];
   loading: boolean;
 }
 
 /** Cap how many owned candidates we resolve to full cards per open (latency guard). */
 const OWNED_RESOLVE_CAP = 80;
-/** Cap distinct axis searches per open (each is a network round-trip). */
-const DISCOVERY_QUERY_CAP = 4;
 const RESULTS_PER_LIST = 6;
 
-const EMPTY: UseSimilarCardsResult = { owned: [], discovery: [], loading: false };
+const EMPTY: UseSimilarCardsResult = { owned: [], loading: false };
 
 export function useSimilarCards({
   target,
@@ -134,7 +111,7 @@ export function useSimilarCards({
 
     void (async () => {
       // Clear stale results + show loading the moment the focused card changes.
-      setResult({ owned: [], discovery: [], loading: true });
+      setResult({ owned: [], loading: true });
       // v2's card facts download alongside the resolves below; ranking waits
       // for them once, and falls back to the axis scorer if they can't load.
       const factsLoaded = prepareSubstituteRanking().catch(() => false);
@@ -154,9 +131,7 @@ export function useSimilarCards({
           computeSimilarCards(targetForScore, legal, opts)
         );
       };
-      const ownedNames = new Set(ownedPrefilter.map((c) => c.name.toLowerCase()));
 
-      // ── Pass 1: owned ──
       let owned: RankedSimilar[] = [];
       if (ownedPrefilter.length > 0) {
         // Pool-sized resolve (every owned candidate): skip the per-card price
@@ -184,58 +159,7 @@ export function useSimilarCards({
         if (cancelled) return;
       }
 
-      // ── Pass 2: discovery (axis searches over the broader pool) ──
-      const synergy = classifyCard(target);
-      const pairs: Array<{ axis: AxisKey; side: AxisSide }> = [
-        ...synergy.producers.map((p) => ({ axis: p.axis, side: 'producer' as const })),
-        ...synergy.payoffs.map((o) => ({ axis: o.axis, side: 'payoff' as const })),
-      ];
-      const queries: string[] = [];
-      const seenQ = new Set<string>();
-      for (const { axis, side } of pairs) {
-        const q = axisSearchQuery(axis, side);
-        if (q && !seenQ.has(q)) {
-          seenQ.add(q);
-          queries.push(q);
-          if (queries.length >= DISCOVERY_QUERY_CAP) break;
-        }
-      }
-
-      let discovery: RankedSimilar[] = [];
-      if (queries.length > 0) {
-        const responses = await Promise.all(
-          queries.map((q) =>
-            searchCards(q, identity ? commanderSearchIdentity(identity) : [], {}).catch(() => null)
-          )
-        );
-        if (cancelled) return;
-        const inDeck = new Set(deckCardNames.map((n) => n.toLowerCase()));
-        const byName = new Map<string, ScryfallCard>();
-        for (const res of responses) {
-          for (const hit of res?.data ?? []) {
-            const key = hit.name.toLowerCase();
-            if (
-              key === target.name.toLowerCase() ||
-              inDeck.has(key) ||
-              ownedNames.has(key) ||
-              byName.has(key)
-            ) {
-              continue;
-            }
-            byName.set(key, hit);
-          }
-        }
-        const pool: SimilarInput[] = [...byName.values()].map((c) => ({
-          card: c,
-          ownership: ownershipFor(c.name),
-          freeCount: freeCountFor(c.name),
-          inclusion: inclusionMap[c.name],
-          role: getCardRole(c.name),
-        }));
-        discovery = await rank(pool);
-      }
-
-      if (!cancelled) setResult({ owned, discovery, loading: false });
+      if (!cancelled) setResult({ owned, loading: false });
     })();
 
     return () => {
