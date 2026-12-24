@@ -90,7 +90,12 @@ export function TableCornerActions({
           counter was two pieces of chrome saying one thing. When it is not
           your turn there is nothing to press, so it degrades to a readout
           that says whose turn it is instead. */}
-      {onlineHorde ? (
+      {onlineHorde?.over ? (
+        <div className="playtest-turn-chip">
+          <span className="playtest-turn-chip__label">{isNarrow ? 'Game' : 'Game over'}</span>
+          <span className="playtest-turn-chip__value">{isNarrow ? 'Over' : '—'}</span>
+        </div>
+      ) : onlineHorde ? (
         onlineHordePhase === 'setup' || onlineHordePhase === 'survivors' ? (
           onlineHorde.team.iAmDone ? (
             <div className="playtest-team-turn">
