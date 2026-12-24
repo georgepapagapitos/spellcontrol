@@ -99,6 +99,27 @@ describe('a euro viewer sees the price of a printing just added or picked (E1225
     expect(getPrice('p1')).toMatchObject({ eur: 50, eurAt: 500 });
   });
 
+  it('never shows an imported dollar figure as euros, and asks for the euro one', async () => {
+    await store().importCards(
+      {
+        cards: [{ ...copy('a', 'nonfoil'), purchasePrice: 80 }],
+        totalRows: 1,
+        scryfallHits: 1,
+        scryfallMisses: 0,
+        unresolvedNames: [],
+        fetchErrors: [],
+        detectedFormat: 'plain',
+        malformedRows: [],
+        skippedUnownedRows: 0,
+        clampedRows: 0,
+      },
+      'list.txt',
+      'merge'
+    );
+    expect(priceOf('a')).not.toBe(80);
+    await vi.waitFor(() => expect(priceOf('a')).toBe(4));
+  });
+
   it('asks for a printing that arrives with no euro figure', async () => {
     await store().addCard(printing('p1', { usd: '80' }), 'nonfoil');
     await vi.waitFor(() => expect(store().cards[0].purchasePrice).toBe(4));

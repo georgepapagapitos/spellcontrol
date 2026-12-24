@@ -712,8 +712,11 @@ export const useCollectionStore = create<CollectionState>()(
         const importHistory =
           collectionMode === 'merge' && existing.length > 0 ? [...existingHistory, entry] : [entry];
 
+        // The server's figures are dollars: show what the price cache says in the
+        // display currency, as an edit does.
+        seedCardPrices(newCards);
         const stateUpdate: Partial<CollectionState> = {
-          cards: newCards,
+          cards: applyPrices(newCards),
           fileName,
           scryfallHits: response.scryfallHits,
           scryfallMisses: response.scryfallMisses,
