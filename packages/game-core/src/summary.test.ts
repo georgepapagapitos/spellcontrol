@@ -340,7 +340,8 @@ describe('reseatSummaryWinner', () => {
         [1, null],
       ]),
       1,
-      new Set()
+      new Set(),
+      'commander'
     );
     expect(out.winnerSeat).toBe(1);
     expect(out.seats.filter((s) => s.placement === 1).map((s) => s.seat)).toEqual([1]);
@@ -355,20 +356,35 @@ describe('reseatSummaryWinner', () => {
         [2, 3],
       ]),
       1,
-      new Set([2])
+      new Set([2]),
+      'commander'
     );
     expect(out.seats.find((s) => s.seat === 2)?.placement).toBe(3);
   });
 
+  it.each<[number, number]>([
+    [4, 2],
+    [4, 3],
+    [6, 4],
+  ])('moves first place to the whole team in a %i-seat 2HG game (seat %i)', (seats, winner) => {
+    const before = summary(
+      Array.from({ length: seats }, (_, s) => [s, s < 2 ? 1 : null] as [number, number | null])
+    );
+    const out = reseatSummaryWinner(before, winner, new Set(), '2hg');
+    const team = [winner - (winner % 2), winner - (winner % 2) + 1];
+    expect(out.seats.filter((s) => s.placement === 1).map((s) => s.seat)).toEqual(team);
+    expect(out.seats.filter((s) => s.placement === null)).toHaveLength(seats - 2);
+  });
+
   it('drops first place entirely when the winner is cleared', () => {
-    const out = reseatSummaryWinner(summary([[0, 1]]), null, new Set());
+    const out = reseatSummaryWinner(summary([[0, 1]]), null, new Set(), 'commander');
     expect(out.winnerSeat).toBe(null);
     expect(out.seats.every((s) => s.placement === null)).toBe(true);
   });
 
   it('leaves every other stat alone', () => {
     const before = summary([[0, 1]]);
-    const out = reseatSummaryWinner(before, null, new Set());
+    const out = reseatSummaryWinner(before, null, new Set(), 'commander');
     expect(out.turns).toBe(before.turns);
     expect(out.durationMs).toBe(before.durationMs);
     expect(out.startingSeat).toBe(before.startingSeat);

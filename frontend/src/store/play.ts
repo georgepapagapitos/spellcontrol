@@ -1530,12 +1530,16 @@ export const usePlayStore = create<PlayState>()(
         set({ hiddenCount });
         set((s) => {
           // A game still waiting to post is real history the server doesn't
-          // know yet — keep its on-device record ahead of the server's list.
-          const serverIds = new Set(fromServer.map((r) => r.id));
+          // know yet — keep its on-device record ahead of the server's list. A
+          // rewound game finished again is newer than the server's copy of it.
+          const onServer = new Map(fromServer.map((r) => [r.id, r.endedAt]));
           const waiting = s.history.filter(
-            (r) => !serverIds.has(r.id) && s.pendingResults.some((g) => g.id === r.id)
+            (r) =>
+              r.endedAt > (onServer.get(r.id) ?? -Infinity) &&
+              s.pendingResults.some((g) => g.id === r.id)
           );
-          const merged = [...waiting, ...fromServer].sort((a, b) => b.endedAt - a.endedAt);
+          const rows = fromServer.filter((r) => !waiting.some((w) => w.id === r.id));
+          const merged = [...waiting, ...rows].sort((a, b) => b.endedAt - a.endedAt);
           return { history: merged.slice(0, 500), hydrated: true };
         });
       },
@@ -1548,17 +1552,24 @@ export const usePlayStore = create<PlayState>()(
             while (ownsDevice()) {
               const game = get().pendingResults[0];
               if (!game) break;
+              // A rewound Horde game can be finished again while this one is
+              // in flight: same id, later `endedAt`, and it still has to go.
+              const sent = (g: GameState) => g.id === game.id && g.endedAt === game.endedAt;
               try {
                 const result = await postLocalResult(game);
                 const record = resultToRecord(result);
-                set((s) => ({
-                  pendingResults: s.pendingResults.filter((g) => g.id !== game.id),
-                  // Swap in the server's copy so the row now carries who
-                  // recorded it (and the friends' usernames it resolved).
-                  history: s.history.some((r) => r.id === record.id)
-                    ? s.history.map((r) => (r.id === record.id ? record : r))
-                    : [record, ...s.history].slice(0, 500),
-                }));
+                set((s) => {
+                  const pendingResults = s.pendingResults.filter((g) => !sent(g));
+                  if (pendingResults.some((g) => g.id === game.id)) return { pendingResults };
+                  return {
+                    pendingResults,
+                    // Swap in the server's copy so the row now carries who
+                    // recorded it (and the friends' usernames it resolved).
+                    history: s.history.some((r) => r.id === record.id)
+                      ? s.history.map((r) => (r.id === record.id ? record : r))
+                      : [record, ...s.history].slice(0, 500),
+                  };
+                });
               } catch (err) {
                 if (isPermanentRejection(err)) {
                   // Say so once: the game stays on this device's list, but
@@ -1569,9 +1580,7 @@ export const usePlayStore = create<PlayState>()(
                     message: userMessage(err, "Couldn't save a game to your record."),
                     tone: 'error',
                   });
-                  set((s) => ({
-                    pendingResults: s.pendingResults.filter((g) => g.id !== game.id),
-                  }));
+                  set((s) => ({ pendingResults: s.pendingResults.filter((g) => !sent(g)) }));
                   continue;
                 }
                 // Offline or a server hiccup: leave the queue for next time.

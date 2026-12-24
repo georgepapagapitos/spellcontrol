@@ -303,7 +303,7 @@ function buildHordeGameState(s: HordeStore, id: string, outcome: 'won' | 'lost')
 /** Posts a finished Horde game into Play history the same way a real local
  *  game does: a record in `usePlayStore.history` plus a queued/flushed
  *  `pendingResults` entry. Both are keyed on `id`, so finishing the same game
- *  again replaces them. (The server keeps the first result it was sent.) */
+ *  again replaces them, and the server takes the later finish too. */
 function postHordeResult(s: HordeStore, id: string, outcome: 'won' | 'lost'): void {
   const game = buildHordeGameState(s, id, outcome);
   usePlayStore.setState((p) => ({

@@ -400,6 +400,35 @@ describe('POST /api/game-results (horde game)', () => {
     expect(res.body.result.winnerUserId).toBeNull();
   });
 
+  it('replaces the result of a rewound game finished again, and nothing else (E1204)', async () => {
+    const ana = await makeUser('horde-rewound');
+    const bob = await makeUser('horde-rewound-other');
+    const finish = (endedAt: number, coopOutcome: 'won' | 'lost', life: number) =>
+      localGame({
+        id: 'horde_rewound_1',
+        seats: [{ life }],
+        format: 'horde',
+        winnerSeat: null,
+        coopOutcome,
+        hordeId: 'zombies',
+        endedAt,
+      });
+    const post = (who: string, game: unknown) =>
+      request(app).post('/api/game-results').set('Cookie', who).send({ game });
+    expect((await post(ana, finish(5000, 'lost', 20))).status).toBe(201);
+    const second = await post(ana, finish(9000, 'won', 7));
+    expect(second.body.result.coopOutcome).toBe('won');
+    expect(second.body.result.endedAt).toBe(9000);
+    expect(second.body.result.participants[0].finalLife).toBe(7);
+    // A late resend of the first finish changes nothing, nor does another account.
+    expect((await post(ana, finish(5000, 'lost', 20))).body.result.coopOutcome).toBe('won');
+    expect((await post(bob, finish(12_000, 'lost', 1))).status).toBe(409);
+    const rows = await pool.query(
+      `SELECT coop_outcome FROM game_results WHERE session_id = 'horde_rewound_1'`
+    );
+    expect(rows.rows).toEqual([{ coop_outcome: 'won' }]);
+  });
+
   it('accepts up to 4 survivors and rejects a 5th', async () => {
     const ana = await makeUser('horde-4up');
     const ok = await request(app)

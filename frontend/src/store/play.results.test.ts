@@ -1,6 +1,6 @@
 import { setSettledOwner } from '@/lib/sync/settled-owner';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import type { GameRecord, GameState } from '@spellcontrol/game-core';
+import { gameToRecord, type GameRecord, type GameState } from '@spellcontrol/game-core';
 import type { PublicGameResult } from '@/lib/play/game-results-client';
 
 /**
@@ -178,6 +178,31 @@ describe('a finished local game and the server record', () => {
     expect(s.history).toHaveLength(1);
     expect(s.history[0].recordedByUserId).toBe('me');
     expect(s.history[0].players[0].deckId).toBe('da');
+  });
+
+  it('keeps a finish made while the first is still posting, and posts it too (E1204)', async () => {
+    await signIn();
+    const sent: GameState[] = [];
+    let release = () => {};
+    mockPost.mockImplementation(async (g) => {
+      sent.push(g);
+      if (sent.length === 1) await new Promise<void>((r) => (release = r));
+      return serverCopy(g);
+    });
+    const first = playAGame();
+    await flush();
+    // Rewound and finished again: same id, a later finish.
+    const again = { ...first, winnerSeat: 1, endedAt: first.endedAt! + 60_000 };
+    usePlayStore.setState((s) => ({
+      history: [gameToRecord(again, again.endedAt), ...s.history.filter((r) => r.id !== again.id)],
+      pendingResults: [again],
+    }));
+    release();
+    await flush();
+    await flush();
+    expect(sent.map((g) => g.winnerSeat)).toEqual([0, 1]);
+    expect(usePlayStore.getState().pendingResults).toEqual([]);
+    expect(usePlayStore.getState().history.map((r) => r.winnerSeat)).toEqual([1]);
   });
 
   it('a queued game posts once sync settles the device on the account that signed in', async () => {

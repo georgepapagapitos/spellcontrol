@@ -45,10 +45,15 @@ function summary(placements: Array<[number, number | null]>): GameSummary {
 describe('applyResultEdit', () => {
   it('moves the winner, the credited account and the first place together', () => {
     const before = [seat({ seat: 0, userId: 'u0' }), seat({ seat: 1, userId: 'u1' })];
-    const out = applyResultEdit(before, summary([[0, 1]]), {
-      winnerSeat: 1,
-      decks: new Map(),
-    });
+    const out = applyResultEdit(
+      before,
+      summary([[0, 1]]),
+      {
+        winnerSeat: 1,
+        decks: new Map(),
+      },
+      'commander'
+    );
     expect(out.winnerSeat).toBe(1);
     expect(out.winnerUserId).toBe('u1');
     expect(out.summary?.winnerSeat).toBe(1);
@@ -105,10 +110,15 @@ describe('applyResultEdit', () => {
   });
 
   it('never keeps a stale first place when the winner is cleared', () => {
-    const out = applyResultEdit([seat({ seat: 0 }), seat({ seat: 1 })], summary([[0, 1]]), {
-      winnerSeat: null,
-      decks: new Map(),
-    });
+    const out = applyResultEdit(
+      [seat({ seat: 0 }), seat({ seat: 1 })],
+      summary([[0, 1]]),
+      {
+        winnerSeat: null,
+        decks: new Map(),
+      },
+      'commander'
+    );
     expect(out.winnerSeat).toBe(null);
     expect(out.winnerUserId).toBe(null);
     expect(out.summary?.seats[0].placement).toBe(null);

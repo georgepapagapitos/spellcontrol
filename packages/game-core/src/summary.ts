@@ -342,13 +342,15 @@ export function isKeyMoment(row: { kind: GameEvent['kind']; delta?: number }): b
 export function reseatSummaryWinner(
   summary: GameSummary,
   winnerSeat: number | null,
-  eliminatedSeats: ReadonlySet<number>
+  eliminatedSeats: ReadonlySet<number>,
+  format: string
 ): GameSummary {
   return {
     ...summary,
     winnerSeat,
     seats: summary.seats.map((s) => {
-      if (s.seat === winnerSeat) return { ...s, placement: 1 };
+      // A Two-Headed Giant win is the team's, as in `summarizeGame`.
+      if (isWinningSeat({ format, winnerSeat }, s.seat)) return { ...s, placement: 1 };
       if (s.placement === 1 && !eliminatedSeats.has(s.seat)) return { ...s, placement: null };
       return s;
     }),
