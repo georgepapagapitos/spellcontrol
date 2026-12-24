@@ -15,26 +15,33 @@ import type { ScryfallCard } from '@/deck-builder/types';
 // a card Swap this card already lists.
 
 const sent = vi.hoisted(() => [] as Record<string, unknown>[]);
+const sourced = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/util/analytics', () => ({
   sendBeaconPayload: (p: Record<string, unknown>) => sent.push(p),
   normalizePath: (p: string) => p,
 }));
 
-vi.mock('./useSimilarCards', () => {
+vi.mock('./useListedSimilar', () => {
   const row = (name: string, ownership: string) => ({
     name,
     card: { name, cmc: 2, type_line: 'Sorcery' },
     ownership,
     inclusion: 30,
-    sharedAxes: [],
     freeCount: 0,
   });
   return {
-    useSimilarCards: () => ({
-      owned: [row('Cultivate', 'owned')],
-      discovery: [row('Farseek', 'unowned'), row('Nature’s Lore', 'unowned')],
-      loading: false,
-    }),
+    useListedSimilar: () => {
+      sourced();
+      return {
+        status: 'ready',
+        cards: [
+          row('Cultivate', 'owned'),
+          row('Farseek', 'unowned'),
+          row('Nature’s Lore', 'unowned'),
+        ],
+        retry: () => {},
+      };
+    },
   };
 });
 
@@ -57,7 +64,6 @@ const similar = (excludeNames?: string[]) => (
     target={{ name: 'Rampant Growth' } as ScryfallCard}
     deckCardNames={[]}
     excludeNames={excludeNames}
-    collectionCards={[]}
     ownershipFor={() => 'unowned'}
     freeCountFor={() => 0}
     identity={['G']}
@@ -90,9 +96,14 @@ describe('suggestion sections in the card preview', () => {
     expect(swapToggle.getAttribute('aria-expanded')).toBe('false');
     expect(swapToggle.textContent).toContain('2 options · 1 in your collection');
     const similarToggle = screen.getByRole('button', { name: /Similar cards/ });
-    expect(similarToggle.textContent).toContain('3 cards · 1 in your collection');
+    // Similar cards states no count: counting would mean doing its work unasked.
+    expect(similarToggle.textContent).toContain('From EDHREC');
     expect(screen.queryAllByText('Swap in')).toHaveLength(0);
     expect(sent).toEqual([]);
+    // Closed means no work: nothing is sourced until the section is opened.
+    expect(sourced).not.toHaveBeenCalled();
+    fireEvent.click(similarToggle);
+    expect(sourced).toHaveBeenCalled();
   });
 
   it('open on a tap, record the rows as shown, and stay open for the next card', () => {
@@ -114,9 +125,9 @@ describe('suggestion sections in the card preview', () => {
 
   it('leave out of Similar cards what Swap this card already offers', () => {
     localStorage.setItem(SIMILAR_OPEN_KEY, '1');
-    render(similar(['Farseek']));
+    render(similar(['Cultivate', 'Farseek']));
+    expect(screen.queryByText('Cultivate')).toBeNull();
     expect(screen.queryByText('Farseek')).toBeNull();
-    expect(screen.getByText('Cultivate')).toBeTruthy();
     expect(screen.getByText('Nature’s Lore')).toBeTruthy();
   });
 

@@ -55,7 +55,6 @@ function panelFor(
     bracketAnalysis: { status: 'ready', retry, missesCombos: false, edhrecMissing },
     refinePool: [],
     refineAlternatives: new Map(),
-    collectionCards: [],
   } as unknown as Parameters<typeof useDeckCardRenderers>[0];
   function Harness() {
     const { renderAddPanelContent } = useDeckCardRenderers(args);

@@ -468,7 +468,6 @@ function DeckEditor({ deck }: { deck: Deck }) {
     handleApplyCostSwaps,
     swappingSlot,
     handleSwapInDeck,
-    collectionCards,
     freeCountFor,
   });
   const zoneEdits = useDeckZoneEdits({ deck, formatConfig, collectionCards, setEditingSlot });
