@@ -31,20 +31,19 @@ vi.mock('@/deck-builder/services/scryfall/client', async (orig) => ({
   ...(await orig<typeof import('@/deck-builder/services/scryfall/client')>()),
   getCardByNameResilient: async (name: string) => ({ id: `id-${name}`, name }),
 }));
-vi.mock('./useSimilarCards', () => {
-  const row = (name: string) => ({
+vi.mock('./useListedSimilar', () => {
+  const row = (name: string, ownership: string) => ({
     name,
     card: { name, cmc: 2, type_line: 'Sorcery' },
-    ownership: 'owned',
+    ownership,
     inclusion: 30,
-    sharedAxes: [],
     freeCount: 1,
   });
   return {
-    useSimilarCards: () => ({
-      owned: [row('Cultivate')],
-      discovery: [row('Farseek')],
-      loading: false,
+    useListedSimilar: () => ({
+      status: 'ready',
+      cards: [row('Cultivate', 'owned'), row('Farseek', 'unowned')],
+      retry: () => {},
     }),
   };
 });
@@ -117,7 +116,6 @@ describe('Similar cards: Not for this deck', () => {
       <SimilarCardsStrip
         target={{ name: 'Rampant Growth' } as ScryfallCard}
         deckCardNames={[]}
-        collectionCards={[]}
         ownershipFor={() => 'owned'}
         freeCountFor={() => 1}
         identity={['G']}
@@ -127,29 +125,30 @@ describe('Similar cards: Not for this deck', () => {
       />
     );
 
-  it('hides the row from either group, labels it by rank across groups, and Undo restores it', () => {
+  it('hides the row, shows the next match, and Undo restores it', () => {
     renderStrip();
-    hideFromMenu('Farseek');
-    expect(screen.queryByRole('button', { name: 'Swap in Farseek' })).toBeNull();
+    hideFromMenu('Cultivate');
+    expect(screen.queryByRole('button', { name: 'Swap in Cultivate' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Swap in Farseek' })).toBeTruthy();
     expect(labelsOf('dismiss')).toEqual([
       expect.objectContaining({
         surface: 'similar',
-        rank: 2,
+        rank: 1,
         reason: 'similar',
-        cardIn: 'Farseek',
+        cardIn: 'Cultivate',
         cardOut: 'Rampant Growth',
       }),
     ]);
     undo();
-    expect(screen.getByRole('button', { name: 'Swap in Farseek' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Swap in Cultivate' })).toBeTruthy();
     expect(labelsOf('undo')).toEqual([expect.objectContaining({ surface: 'similar' })]);
   });
 
-  it('renders nothing once every similar card is hidden', () => {
-    const { container } = renderStrip();
+  it('says there is no match once every similar card is hidden', () => {
+    renderStrip();
     hideFromMenu('Cultivate');
     hideFromMenu('Farseek');
-    expect(container.querySelector('.similar-cards')).toBeNull();
+    expect(screen.getByText(/^No close match for /)).toBeTruthy();
   });
 });
 
