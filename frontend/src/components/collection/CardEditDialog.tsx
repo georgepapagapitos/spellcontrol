@@ -205,7 +205,7 @@ export function CardEditDialog({
   resolveAvailability,
   resolveOwnedFinishes,
   details,
-  mixedDetails,
+  mixedDetails: liveMixedDetails,
   fallbackCard,
   onConfirm,
   onCancel,
@@ -222,7 +222,15 @@ export function CardEditDialog({
   // Only an explicit tap on the Finish control, and the printing it was made on.
   // The selected finish itself is derived below, never stored.
   const [picked, setPicked] = useState<{ finish: Finish; id: string } | null>(null);
-  const [qty, setQty] = useState(quantity ?? 1);
+  // The stack can change while the dialog is open (a sync pull, another tab).
+  // Only the person's own change is kept, as a step from the stack as it is
+  // now, so Save never sends a count they didn't choose (E1223).
+  const [qtyStep, setQtyStep] = useState(0);
+  const stackQty = quantity ?? 1;
+  // A stack already over 99 keeps its size: the cap only stops it growing.
+  const maxQty = Math.max(99, stackQty);
+  const qty = qtyStep === 0 ? stackQty : Math.max(0, Math.min(maxQty, stackQty + qtyStep));
+  const setQty = (next: number) => setQtyStep(next - stackQty);
   // Raw text mirror of qty — lets the field go blank/mid-edit; the clamp only
   // runs at commit (blur/Enter), not on every keystroke. Resynced from qty
   // during render (not an effect — avoids react-hooks/set-state-in-effect)
@@ -243,6 +251,9 @@ export function CardEditDialog({
   // representative copy's value — silently pre-filling one copy's
   // condition/language across a stack that disagrees is exactly the
   // homogenization this prop exists to prevent.
+  // Which fields disagreed when the dialog opened. The inputs were filled from
+  // that, so a stack that changes underneath must not turn them into edits.
+  const [mixedDetails] = useState(liveMixedDetails);
   const conditionMixed = !!mixedDetails?.condition;
   const languageMixed = !!mixedDetails?.language;
   const [condition, setCondition] = useState<Condition>(details?.condition ?? 'nm');
@@ -466,10 +477,12 @@ export function CardEditDialog({
     ? overrideText.trim() !== ''
     : overrideText !== initialOverrideText && (override ?? 0) !== (details?.priceOverride ?? 0);
 
+  const qtyChanged = quantity !== undefined && qty !== quantity;
+
   const isDirty =
     selectedId !== currentScryfallId ||
     selectedFinish !== baseFinish ||
-    (quantity !== undefined && qty !== quantity) ||
+    qtyChanged ||
     (details !== undefined &&
       (conditionChanged ||
         languageChanged ||
@@ -483,7 +496,7 @@ export function CardEditDialog({
     onConfirm({
       card: selectedCard,
       finish: selectedFinish,
-      ...(quantity !== undefined ? { quantity: qty } : {}),
+      ...(qtyChanged ? { quantity: qty } : {}),
       ...(details !== undefined
         ? {
             details: {
@@ -631,13 +644,6 @@ export function CardEditDialog({
                 </Field>
               )}
 
-              {finishLost && (
-                <p className="card-edit-single-note" role="status">
-                  Not printed in {FINISH_LABELS[currentFinish].toLowerCase()}. Saves as{' '}
-                  {FINISH_LABELS[selectedFinish].toLowerCase()}.
-                </p>
-              )}
-
               {details !== undefined && (
                 <div className="card-edit-details">
                   <ConditionControl
@@ -689,6 +695,9 @@ export function CardEditDialog({
                       // stored value is what parseMoneyInput accepted, so the
                       // field can't sit showing "12abc" as if it saved.
                       onBlur={() => {
+                        // An untouched value is not rewritten in this field's
+                        // rounding, cap or currency.
+                        if (paidText === initialPaidText) return;
                         const n = parseMoneyInput(paidText);
                         setPaidText(n === undefined ? '' : String(n));
                       }}
@@ -715,6 +724,9 @@ export function CardEditDialog({
                       // convention as the Paid field above, whose hint already
                       // establishes "blank means not set" in this dialog.
                       onBlur={() => {
+                        // An untouched value is not rewritten in this field's
+                        // rounding, cap or currency.
+                        if (overrideText === initialOverrideText) return;
                         const n = parseMoneyInput(overrideText);
                         setOverrideText(n === undefined ? '' : String(n));
                       }}
@@ -751,7 +763,7 @@ export function CardEditDialog({
                     <button
                       type="button"
                       className="card-edit-qty-btn"
-                      onClick={() => setQty((q) => Math.max(0, q - 1))}
+                      onClick={() => setQty(Math.max(0, qty - 1))}
                       aria-label="Decrease quantity"
                     >
                       −
@@ -761,12 +773,13 @@ export function CardEditDialog({
                       inputMode="numeric"
                       className="card-edit-qty-input"
                       min={0}
-                      max={99}
+                      max={maxQty}
                       value={qtyText}
                       onChange={(e) => setQtyText(e.target.value)}
                       onBlur={() => {
+                        if (qtyText === String(qty)) return;
                         const n = Math.floor(Number(qtyText));
-                        const next = Number.isFinite(n) ? Math.max(0, Math.min(99, n)) : 0;
+                        const next = Number.isFinite(n) ? Math.max(0, Math.min(maxQty, n)) : 0;
                         setQty(next);
                         setQtyText(String(next));
                       }}
@@ -779,13 +792,13 @@ export function CardEditDialog({
                     <button
                       type="button"
                       className="card-edit-qty-btn"
-                      onClick={() => setQty((q) => Math.min(99, q + 1))}
+                      onClick={() => setQty(Math.min(maxQty, qty + 1))}
                       aria-label="Increase quantity"
                     >
                       +
                     </button>
                   </div>
-                  {qty === 0 && (
+                  {qty === 0 && qtyChanged && (
                     <span className="card-edit-qty-warn">
                       This will remove the card from your collection
                     </span>
@@ -901,7 +914,14 @@ export function CardEditDialog({
         )}
       </div>
 
-      <div className="modal-footer">
+      <div className="modal-footer card-edit-footer">
+        {finishLost && (
+          // Beside Save, which stays in view while the printings list scrolls.
+          <p className="card-edit-finish-lost" role="status">
+            Not printed in {FINISH_LABELS[currentFinish].toLowerCase()}. Saves as{' '}
+            {FINISH_LABELS[selectedFinish].toLowerCase()}.
+          </p>
+        )}
         <Button onClick={onCancel}>Cancel</Button>
         <Button variant="primary" disabled={!isDirty || !selectedCard} onClick={handleConfirm}>
           Save

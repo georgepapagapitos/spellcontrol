@@ -102,6 +102,18 @@
   line-height: 1.4;
 }
 
+/* The finish note takes its own line above Cancel and Save. */
+.card-edit-footer {
+  flex-wrap: wrap;
+}
+
+.card-edit-finish-lost {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
 .card-edit-qty-label {
   font-size: var(--text-xs);
   color: var(--text-muted);

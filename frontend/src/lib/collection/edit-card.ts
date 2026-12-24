@@ -298,8 +298,10 @@ export function buildEditedCards(
 
   const updated = existing.slice(0, targetQty).map((c) => edit(c, c.copyId));
   const added: EnrichedCard[] = [];
+  // Copy the card as it is now, not as it was when the dialog opened.
+  const template = existing.find((c) => c.copyId === editingCard.copyId) ?? existing[0];
   for (let i = updated.length; i < targetQty; i++) {
-    added.push(edit(editingCard, crypto.randomUUID()));
+    added.push(edit(template ?? editingCard, crypto.randomUUID()));
   }
 
   return [...others, ...updated, ...added];
