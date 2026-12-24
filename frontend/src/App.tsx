@@ -22,6 +22,9 @@ const VerifyEmailPage = retryableLazy(() => import('./pages/VerifyEmailPage'));
 import { useAuth } from './store/auth';
 import { useCollectionStore } from './store/collection';
 import { deviceOwnerId, startSync, hydrateLocal } from '@/lib/sync';
+import { discardUnoptedComboCache } from '@/lib/offline/ensure-combos';
+import { pruneAnalysisCache } from '@/lib/deck-analysis/deck-analysis-cache';
+import { useDecksStore } from '@/store/decks';
 import { setAppNavigator } from '@/lib/util/navigate-bridge';
 import { AutoLinkBanner } from '@/components/account/AutoLinkBanner';
 import { RecoveryBanner } from '@/components/account/RecoveryBanner';
@@ -205,21 +208,14 @@ export default function App() {
 
   // The combo dataset is opt-in (Settings, offline card data) since E560, but
   // earlier builds downloaded it the first time any visitor opened a deck. Once
-  // the app has settled, drop that copy for anyone who didn't opt in. A timer,
-  // not a boot dependency: the cleanup chunk stays out of the entry's graph.
+  // the app has settled, drop that copy for anyone who didn't opt in.
   useEffect(() => {
     const t = window.setTimeout(() => {
-      void import('@/lib/offline/ensure-combos')
-        .then((m) => m.discardUnoptedComboCache())
-        .catch(() => {});
+      void discardUnoptedComboCache().catch(() => {});
       // Same pass: analysis entries of decks that no longer exist. Skipped while
       // the deck list is empty, which also reads as "not loaded yet".
-      void Promise.all([import('@/store/decks'), import('@/lib/deck-analysis/deck-analysis-cache')])
-        .then(([{ useDecksStore }, cache]) => {
-          const ids = useDecksStore.getState().decks.map((d) => d.id);
-          if (ids.length > 0) return cache.pruneAnalysisCache(ids);
-        })
-        .catch(() => {});
+      const ids = useDecksStore.getState().decks.map((d) => d.id);
+      if (ids.length > 0) void pruneAnalysisCache(ids).catch(() => {});
     }, 4000);
     return () => window.clearTimeout(t);
   }, []);

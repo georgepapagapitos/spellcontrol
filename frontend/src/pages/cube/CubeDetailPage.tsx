@@ -91,8 +91,10 @@ function CubeDetail() {
   const [shareOpen, setShareOpen] = useState(false);
   const [physicalConfirmOpen, setPhysicalConfirmOpen] = useState(false);
   const [bannedOpen, setBannedOpen] = useState(false);
-  const [banTarget, setBanTarget] = useState<{ pickIndex: number; name: string } | null>(null);
-  const [swapTarget, setSwapTarget] = useState<number | null>(null);
+  // Both sheets name their pick by card, not by position: a change from another
+  // tab or device while one is open moves the positions.
+  const [banTarget, setBanTarget] = useState<{ oracleId: string; name: string } | null>(null);
+  const [swapOracle, setSwapOracle] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [addQuery, setAddQuery] = useState('');
   const [enrichedMap, setEnrichedMap] = useState<Map<string, ScryfallCard>>(new Map());
@@ -117,6 +119,8 @@ function CubeDetail() {
       if (c.oracleId && !m.has(c.oracleId)) m.set(c.oracleId, c.name);
     return m;
   }, [collectionCards]);
+  const swapAt = target?.cube.picks.findIndex((p) => p.card.oracleId === swapOracle) ?? -1;
+  const swapTarget = swapOracle !== null && swapAt >= 0 ? swapAt : null;
   const swapList = useMemo(
     () =>
       swapTarget !== null && pool && target
@@ -290,7 +294,7 @@ function CubeDetail() {
   };
 
   const handleSwapOpen = (pickIndex: number) => {
-    setSwapTarget(pickIndex);
+    setSwapOracle(target.cube.picks[pickIndex]?.card.oracleId ?? null);
     void loadPool();
   };
   const swapCardName = swapTarget !== null ? (target.cube.picks[swapTarget]?.card.name ?? '') : '';
@@ -311,7 +315,7 @@ function CubeDetail() {
     const liveCollection = useCollectionStore.getState().cards;
     const liveDecks = useDecksStore.getState().decks;
     cubeStore.swapPick(target.id, swapTarget, card, liveCollection, liveDecks);
-    setSwapTarget(null);
+    setSwapOracle(null);
     rescoreIfPossible(target.id, pool);
   };
   // The sheet closed without a pick: the player looked at the candidates and kept the card.
@@ -319,7 +323,7 @@ function CubeDetail() {
   const dismissSwap = () => {
     if (!poolLoading && swapList.length > 0)
       recordCubeSwap({ action: 'dismiss', reason: swapReason(), cardOut: swapCardName });
-    setSwapTarget(null);
+    setSwapOracle(null);
   };
 
   const handleRemove = (pickIndex: number) => {
@@ -347,15 +351,12 @@ function CubeDetail() {
 
   const handleBanOpen = (pickIndex: number) => {
     const p = target.cube.picks[pickIndex];
-    if (p) setBanTarget({ pickIndex, name: p.card.name });
+    if (p) setBanTarget({ oracleId: p.card.oracleId, name: p.card.name });
   };
   const confirmBan = () => {
     if (!banTarget) return;
-    const p = target.cube.picks[banTarget.pickIndex];
-    if (p) {
-      cubeStore.banCard(target.id, p.card.oracleId);
-      rescoreIfPossible(target.id, pool);
-    }
+    cubeStore.banCard(target.id, banTarget.oracleId);
+    rescoreIfPossible(target.id, pool);
     setBanTarget(null);
   };
 
