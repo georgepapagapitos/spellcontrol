@@ -346,3 +346,18 @@ describe('one-card deck wording', () => {
     expect(moves.find((m) => m.id === 'size-under')!.detail).toMatch(/^Your deck has 1 card,/);
   });
 });
+
+describe('mana the deck checks fail', () => {
+  it('names the short color and the tapped lands', () => {
+    const moves = buildNextBestMoves(
+      base({
+        offColor: { average: 0.9, color: 'blue', starved: true },
+        taplands: { tapped: 15, lands: 37 },
+      })
+    );
+    expect(moves.map((m) => [m.id, m.title])).toEqual([
+      ['mana-colors', 'Add blue sources'],
+      ['mana-tapped', 'Swap tapped lands'],
+    ]);
+  });
+});

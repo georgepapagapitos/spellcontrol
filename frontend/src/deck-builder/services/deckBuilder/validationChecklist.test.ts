@@ -3,6 +3,7 @@ import {
   alwaysEntersTapped,
   buildValidationChecklist,
   healthHeldBack,
+  coachRoleTargets,
   healthVerdict,
   roleFarShort,
   summarizeValidation,
@@ -270,5 +271,17 @@ describe('the checks behind build health (E1218)', () => {
         oracle_text: "As this land enters, you may pay 2 life. If you don't, it enters tapped.",
       })
     ).toBe(false);
+  });
+});
+
+describe('a deck that wins with its board', () => {
+  const targets = { removal: 8, boardwipe: 3 };
+  const winBy = (category: string) =>
+    ({ primary: { category } }) as unknown as Parameters<typeof coachRoleTargets>[1];
+
+  it('is offered no board wipe', () => {
+    expect(coachRoleTargets(targets, winBy('go-wide')).boardwipe).toBe(0);
+    expect(coachRoleTargets(targets, winBy('combat')).boardwipe).toBe(0);
+    expect(coachRoleTargets(targets, winBy('aristocrats')).boardwipe).toBe(3);
   });
 });

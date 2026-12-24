@@ -48,6 +48,18 @@ describe('a color the deck cannot cast', () => {
     expect([...shortColorSymbols(report)]).toEqual(['U']);
   });
 
+  it('is not short for one hard card, unless nothing makes the color', () => {
+    const hard = card('Triple', 'Creature', '{U}{U}{U}', { cmc: 3 });
+    const deck = (islands: number) => [
+      hard,
+      ...spells('R', 61),
+      ...times(land('Island', 'U'), islands),
+      ...times(land('Mountain', 'R'), 37 - islands),
+    ];
+    expect(analyzeCastability([commander], deck(6)).starved).toEqual([]);
+    expect(analyzeCastability([commander], deck(0)).starved).toEqual(['U']);
+  });
+
   it('flags none of the real decks', () => {
     const flagged = REAL_DECKS.flatMap((d) => {
       const short = [...shortColorSymbols(analyzeCastability(d.commanders, d.library))];

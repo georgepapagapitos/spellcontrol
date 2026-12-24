@@ -1221,3 +1221,60 @@ describe('how it wins reads the deck, not only the labels (E1218)', () => {
     );
   });
 });
+
+describe('what the deck page states (E1218)', () => {
+  const page = (overrides: Partial<WinConditionInput>) =>
+    detectWinConditions(input({ forPage: true, ...overrides }));
+  const many = (n: number, prefix: string, text: string, type = 'Creature') =>
+    Array.from({ length: n }, (_, i) => card(`${prefix} ${i}`, text, type));
+  const outlets = many(5, 'Altar', 'Sacrifice a creature: Add {C}.', 'Artifact');
+  const artists = (n: number) =>
+    many(n, 'Artist', 'Whenever another creature dies, target opponent loses 1 life.');
+
+  it('says nothing for aristocrats without enough payoffs', () => {
+    const cards = [...outlets, ...artists(3)];
+    expect(detectWinConditions(input({ cards })).primary?.category).toBe('aristocrats');
+    expect(page({ cards })).toMatchObject({
+      primary: null,
+      secondary: [],
+      noClearWinCondition: false,
+    });
+    expect(page({ cards: [...outlets, ...artists(6)] }).primary?.category).toBe('aristocrats');
+  });
+
+  it('says nothing for a few burn spells', () => {
+    const bolts = many(5, 'Bolt', 'Deals 3 damage to any target.', 'Instant');
+    expect(detectWinConditions(input({ cards: bolts })).primary?.category).toBe('burn');
+    expect(page({ cards: bolts }).primary).toBeNull();
+  });
+
+  const loops = [
+    { results: ['Win the game'], cards: ['A', 'B'] },
+    { results: ['Win the game'], cards: ['C', 'D'] },
+  ];
+
+  it('does not choose between a combo and a plan beside it', () => {
+    const result = page({
+      cards: [...outlets, ...artists(6)],
+      combosInDeck: [...loops, { results: ['Win the game'], cards: ['E', 'F'] }],
+    });
+    expect(result.primary).toBeNull();
+    expect(result.secondary.map((w) => w.category).sort()).toEqual([
+      'aristocrats',
+      'infinite-combo',
+    ]);
+  });
+
+  it('names a combo the commander is part of, or several with nothing else', () => {
+    expect(page({ combosInDeck: loops }).primary?.category).toBe('infinite-combo');
+    expect(page({ combosInDeck: [loops[0]] }).primary).toBeNull();
+    const commander = card('A', '', 'Legendary Creature');
+    expect(page({ commander, combosInDeck: [loops[0]] }).primary?.category).toBe('infinite-combo');
+  });
+
+  it('says nothing for one alternate win card', () => {
+    const cards = [card('Felidar', 'At your upkeep, you win the game.', 'Creature')];
+    expect(page({ cards }).primary).toBeNull();
+    expect(page({ cards }).secondary.map((w) => w.category)).toEqual(['alt-win']);
+  });
+});
