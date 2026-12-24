@@ -61,8 +61,7 @@ vi.mock('@/deck-builder/services/substitutes', async (orig) => ({
 vi.mock('@/deck-builder/services/deckBuilder/cardSimilar', async (orig) => ({
   ...(await orig<typeof import('@/deck-builder/services/deckBuilder/cardSimilar')>()),
   loadCardSimilar: async () => ({}),
-  getSimilarRank: () =>
-    new Map([...world.cards.keys()].map((name, i) => [name, i] as const)),
+  getSimilarRank: () => new Map([...world.cards.keys()].map((name, i) => [name, i] as const)),
 }));
 vi.mock('@/lib/search/use-search-cards', () => ({ useSearchCards: () => ({ results: [] }) }));
 vi.mock('@/components/deck/useSubstituteRanking', () => ({ useSubstituteRanking: () => false }));

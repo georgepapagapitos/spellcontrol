@@ -105,9 +105,7 @@ export function useListedSimilar({
     };
   }, [enabled, targetName, needPrices, attempt]);
 
-  const inDeck = new Set(
-    [targetName, ...deckCardNames].map((n) => frontFaceName(n).toLowerCase())
-  );
+  const inDeck = new Set([targetName, ...deckCardNames].map((n) => frontFaceName(n).toLowerCase()));
   // A panel that moved to another card shows nothing of the last one's.
   const current = found.of === targetName;
   const cards = (current ? found.cards : []).flatMap((card): SimilarCandidate[] => {

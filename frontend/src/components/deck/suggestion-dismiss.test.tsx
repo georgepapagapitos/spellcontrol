@@ -116,7 +116,7 @@ describe('Similar cards: Not for this deck', () => {
       <SimilarCardsStrip
         target={{ name: 'Rampant Growth' } as ScryfallCard}
         deckCardNames={[]}
-          ownershipFor={() => 'owned'}
+        ownershipFor={() => 'owned'}
         freeCountFor={() => 1}
         identity={['G']}
         inclusionMap={{}}
