@@ -185,13 +185,13 @@ export function DeckCurvePhases({
                 <>
                   <ul className="info-tip-list">
                     <li>
-                      <strong>lean</strong>: avg under 2.8. Plays out early
+                      <strong>lean</strong>: avg 2.7 or less, with many cards at 2 or less
                     </li>
                     <li>
-                      <strong>balanced</strong>: avg 2.8–3.5. A healthy mix
+                      <strong>top-heavy</strong>: avg 3.8 or more, or over a quarter of cards at 5+
                     </li>
                     <li>
-                      <strong>top-heavy</strong>: avg over 3.5. Leans on big spells
+                      <strong>balanced</strong>: anything in between
                     </li>
                   </ul>
                 </>

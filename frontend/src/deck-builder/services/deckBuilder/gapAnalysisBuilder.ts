@@ -6,6 +6,15 @@ import { frontFaceName } from '@/lib/cards/card-text';
 /** Default number of EDHREC-recommended cards to surface as "cards to consider". */
 const DEFAULT_GAP_LIMIT = 30;
 
+/** A gap is worth a penalty when most decks of this commander play the card. */
+export const HIGH_VALUE_GAP_INCLUSION = 50;
+
+/** Real gaps in a "cards to consider" list. The list's length is its cap (30
+ *  for almost every deck), so it never measured what a deck was missing. */
+export function countHighValueGaps(gaps: ReadonlyArray<{ inclusion: number }>): number {
+  return gaps.filter((g) => g.inclusion >= HIGH_VALUE_GAP_INCLUSION).length;
+}
+
 /** Display labels for functional roles (mirrors the generator's gap-analysis phase). */
 const ROLE_LABELS: Record<string, string> = {
   ramp: 'Ramp',

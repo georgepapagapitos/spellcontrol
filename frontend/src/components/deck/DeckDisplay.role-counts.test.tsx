@@ -30,10 +30,11 @@ const TAGS: Record<string, string[]> = {
 vi.mock('@/deck-builder/services/tagger/client', () => ({
   validateCardRole: (card: { name: string }) => TAGS[card.name]?.[0] ?? null,
   getCardRole: (name: string) => TAGS[name]?.[0] ?? null,
+  stampedRole: () => null,
   cardMatchesRole: (name: string, role: string) => TAGS[name]?.includes(role) ?? false,
   hasMultipleRoles: (name: string) => (TAGS[name]?.length ?? 0) > 1,
   getAllCardRoles: (name: string) => TAGS[name] ?? [],
-  getRampSubtype: () => null,
+  getRampSubtype: (name: string) => (name === 'Cultivate' ? 'ramp' : null) as string | null,
   getRemovalSubtype: () => null,
   getBoardwipeSubtype: () => null,
   getCardDrawSubtype: () => null,
@@ -152,5 +153,22 @@ describe('DeckDisplay role counts: one number per role', () => {
     // the sideboard's Path to Exile is neither counted nor dimmed.
     const outzone = container.querySelectorAll('.deck-outzone .deck-row.is-role-dimmed');
     expect(outzone).toHaveLength(0);
+  });
+
+  it('names ramp subtypes in words, and quotes turn-2 odds from 2-mana ramp only', () => {
+    const rows = renderDeck({ activeView: 'power' }).container.querySelectorAll('.deck-roles li');
+    expect(rows[0].textContent).toContain('Ramp: 1');
+    expect(rows[0].textContent).toContain('2 mana or less, by turn 2');
+    const threeDrop = slots([{ ...card('Cultivate', 'Sorcery'), cmc: 3 }]);
+    const slow = renderDeck({ activeView: 'power', cards: threeDrop });
+    expect(slow.container.querySelector('.deck-roles li')!.textContent).not.toContain('turn 2');
+  });
+
+  it('says role counts were not checked when there are no targets to check against', () => {
+    const { container } = renderDeck({
+      roleTargets: undefined,
+      commander: card('Boss', 'Legendary Creature'),
+    });
+    expect(container.textContent).toContain('pass, roles not checked');
   });
 });

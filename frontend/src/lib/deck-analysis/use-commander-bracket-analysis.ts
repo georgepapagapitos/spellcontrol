@@ -225,8 +225,12 @@ function withStallTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
  *   v29 — the page's high-lift and battle cards are read (they were dropped, so
  *        a commander's signature cards scored 0% and were offered as cuts), and
  *        a card the page doesn't list says so instead of "Played in 0%".
+ *   v30 — Card fit counts real high-value gaps (played in half the decks or
+ *        more), not the length of the 30-card list; a combo still waiting for
+ *        a card it doesn't name is not a win condition; the basic-land swap
+ *        for a "short" color needs spells that miss it on curve.
  */
-const ANALYSIS_ENGINE_VERSION = 'v29-high-lift';
+const ANALYSIS_ENGINE_VERSION = 'v30-analysis-facts';
 
 /** Suffix marking a persisted `gradeBracketSignature` as a PARTIAL result
  *  (no EDHREC page), one per reason (E1174). Distinguishes it from a full result

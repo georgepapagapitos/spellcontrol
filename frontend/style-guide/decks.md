@@ -453,8 +453,12 @@ what it did to the curve meant switching tabs every time.
   (2026-09-25, E415). The panel opens on the deck's colors in words beside
   the pips ("Mono-white", "White, blue and black"; guild names mean nothing
   to a newer player) with the non-land count, then one hairline row per
-  color: its cards against its sources on one shared scale, a thin color
-  flagged "▾ short" in words, and each count opening the list it counts. The
+  color: its cards against its sources on one shared scale, and each count
+  opening the list it counts. "▾ short" flags only a color that "Castable on
+  curve" below finds spells missing (2026-12-23: a count of cards against
+  sources called mono-blue short above "Every spell has its colors on
+  curve"). The count line is the number of cards, never cards once per color.
+  A fetch land counts as a source of the colors of the lands it can find. The
   share-of-deck donut (an unlabeled 67 in the middle, "57% white" beside it)
   and the boxed Demand/Sources cards inside the panel are gone.
 - **"Castable on curve" lists misses only, and only real ones** (2026-10-10,
@@ -1560,6 +1564,10 @@ Three words map a deck's avg-CMC pacing, rendered beside the number in `DeckCurv
 | `lean`      | < 2.8           | `aggressive-early`, `fast-tempo` |
 | `balanced`  | 2.8 – 3.5       | `midrange`, `balanced`           |
 | `top-heavy` | > 3.5           | `late-game`                      |
+
+The word follows the curve's shape (`estimatePacingFromStats`), so the InfoTip
+beside it states that rule (average and share of cheap or expensive cards), not
+the typical averages in this table.
 
 The mapping is a pure exported function `avgCmcBandWord(pacing)` in `DeckCurvePhases.tsx`. Do not duplicate the logic elsewhere.
 

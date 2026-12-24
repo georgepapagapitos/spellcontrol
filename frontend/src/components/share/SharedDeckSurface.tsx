@@ -38,6 +38,7 @@ import { DeckDisplay } from '../deck/DeckDisplay';
 import { type DeckView } from '@/lib/deck-analysis/deck-view';
 import type { DeckDisplayProps } from '../deck/deck-display-types';
 import { DeckCombosPanel } from '../deck/DeckCombosPanel';
+import { useCompleteCombos } from '@/lib/deck-analysis/combo-complete';
 import { EnginePanel } from '../deck/EnginePanel';
 import { PowerHero } from '../deck/PowerHero';
 import { WinConditionPanel } from '../deck/WinConditionPanel';
@@ -205,6 +206,15 @@ export function SharedDeckSurface({
   const partitionedCombos = useMemo(
     () => partitionCombosByZone(comboData.data, mainboardOracleIds),
     [comboData.data, mainboardOracleIds]
+  );
+
+  const commandAndDeckCards = useMemo(
+    () => [deck.commander, deck.partnerCommander, ...deckCards].filter((c) => c != null),
+    [deck.commander, deck.partnerCommander, deckCards]
+  );
+  const completeCombos = useCompleteCombos(
+    partitionedCombos.mainboardComplete,
+    commandAndDeckCards
   );
 
   // One-away combos whose missing piece the visitor already owns. Same
@@ -540,8 +550,8 @@ export function SharedDeckSurface({
               engineProducers={deck.synergyAnalysis?.axes[0]?.producers}
               enginePayoffs={deck.synergyAnalysis?.axes[0]?.payoffs}
               engineLopsided={(deck.synergyAnalysis?.warnings.length ?? 0) > 0}
-              comboInDeck={partitionedCombos.mainboardComplete.length}
-              comboOneAway={partitionedCombos.oneAway.length}
+              comboInDeck={completeCombos.complete.length}
+              comboOneAway={partitionedCombos.oneAway.length + completeCombos.needsCard.length}
               comboOwnedMissing={comboOwnedMissingCount}
               combosLoading={combosEnabled && comboData.loading}
               winConditionSummary={buildWinConditionSummary(deck.winConditions)}

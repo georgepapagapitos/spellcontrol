@@ -6,6 +6,8 @@ import {
   partitionCombosByZone,
   toMainboardComboData,
 } from '@/lib/deck-analysis/combo-zone-partition';
+import { useCompleteCombos } from '@/lib/deck-analysis/combo-complete';
+import type { ScryfallCard } from '@/deck-builder/types';
 import type { ComboMatch } from '@/types/combos';
 import type { RefObject } from 'react';
 
@@ -47,6 +49,19 @@ export function useDeckCombosView({
     () => toMainboardComboData(comboData.data, partitionedCombos),
     [comboData.data, partitionedCombos]
   );
+
+  // Complete means every card is in: a combo still waiting for a card it
+  // doesn't name counts with the one-card-away ones, as in the Combos panel.
+  const deckCards = useMemo(
+    () =>
+      [deck?.commander, deck?.partnerCommander, ...(deck?.cards.map((c) => c.card) ?? [])].filter(
+        (c): c is ScryfallCard => !!c
+      ),
+    [deck?.commander, deck?.partnerCommander, deck?.cards]
+  );
+  const { complete, needsCard } = useCompleteCombos(mainboardComboData?.inDeck, deckCards);
+  const comboInDeckCount = complete.length;
+  const comboOneAwayCount = (mainboardComboData?.oneAway.length ?? 0) + needsCard.length;
 
   // Mainboard-scoped combo data already buckets combos into in-deck / one-away
   // — reused here rather than a second match, keyed by oracle id so each deck
@@ -97,7 +112,6 @@ export function useDeckCombosView({
     () => scrollToPowerPanel('deck-power-wincon'),
     [scrollToPowerPanel]
   );
-  const comboInDeckCount = mainboardComboData?.inDeck.length ?? 0;
   const handleViewCombos = useCallback(() => {
     combosRef.current?.reveal(
       comboOwnedMissingCount > 0 || comboInDeckCount === 0 ? 'oneAway' : 'inDeck'
@@ -107,6 +121,8 @@ export function useDeckCombosView({
   return {
     mainboardComboData,
     comboData,
+    comboInDeckCount,
+    comboOneAwayCount,
     handleViewCombos,
     handleViewWinConditions,
     handleViewBracket,

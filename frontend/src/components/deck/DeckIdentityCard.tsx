@@ -268,6 +268,7 @@ export function DeckIdentityCard({
               <span className="deck-identity-card-eyebrow">Deck checks</span>
               <span className="deck-identity-card-aside">
                 {validation.passCount} of {validation.total} pass
+                {validation.rolesUnchecked && ', roles not checked'}
               </span>
             </div>
             <ul className="deck-identity-card-checks" aria-label="Deck checks">

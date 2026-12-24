@@ -37,6 +37,7 @@ function makeValidation(checks: ValidationCheck[]): ValidationResult {
     total: checks.length,
     hardFails: checks.filter((c) => c.status === 'fail').length,
     softWarns: checks.filter((c) => c.status === 'warn').length,
+    rolesUnchecked: false,
   };
 }
 

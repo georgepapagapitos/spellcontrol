@@ -142,6 +142,15 @@ export function costChangingCommander(commanders: readonly ScryfallCard[]): stri
 }
 
 /**
+ * The color any screen may call short: the one the verdict below names as
+ * tight, and none when every spell has its colors on curve, so a "short" flag
+ * can never sit beside "every spell has its colors".
+ */
+export function shortColorSymbols(report: CastabilityReport): Set<string> {
+  return new Set(report.tightSymbol ? [report.tightSymbol] : []);
+}
+
+/**
  * Simulate the deck and sort its spells against the bar. `library` holds one
  * entry per copy, commanders excluded.
  */

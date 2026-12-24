@@ -94,7 +94,28 @@ describe('buildManaData', () => {
       null
     );
     expect(r.colorDist.counts).toEqual({ W: 1, U: 1, B: 0, R: 0, G: 0, C: 1 });
-    expect(r.colorDist.total).toBe(3); // WU card = 2, colorless = 1; the land is excluded
+    expect(r.colorDist.total).toBe(2); // two non-land cards, though the WU one sits in two counts
+  });
+
+  it('counts a fetch land for the colors it can find in this deck, and no others', () => {
+    const wilds = card({
+      name: 'Evolving Wilds',
+      type_line: 'Land',
+      oracle_text:
+        '{T}, Sacrifice Evolving Wilds: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.',
+    });
+    const strand = card({
+      name: 'Flooded Strand',
+      type_line: 'Land',
+      oracle_text:
+        '{T}, Pay 1 life, Sacrifice Flooded Strand: Search your library for a Plains or Island card, put it onto the battlefield, then shuffle.',
+    });
+    const forest = card({ name: 'Forest', type_line: 'Basic Land — Forest' });
+    const boss = card({ type_line: 'Legendary Creature', color_identity: ['W', 'U', 'G'] });
+    const r = buildManaData([boss, wilds, strand, forest], boss);
+    expect(r.manaProduction.counts.G).toBe(2); // Forest, and Wilds finding it
+    expect(r.manaProduction.counts.W).toBe(0); // no Plains for either fetch
+    expect(r.manaProduction.sourcesByColor!.G.map((t) => t.name)).toContain('Evolving Wilds');
   });
 
   it('manaProduction tallies mana sources (rocks via produced_mana, basics via subtype) and skips rituals', () => {

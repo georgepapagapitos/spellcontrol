@@ -5,6 +5,7 @@ import {
   isColorShort,
   pacingAwareShortfallThresholds,
   shortfallThresholdsForCurve,
+  dropUnbackedColorSwaps,
 } from './colorShortfall';
 
 describe('pacingAwareShortfallThresholds', () => {
@@ -97,5 +98,28 @@ describe('isColorShort', () => {
     // aggressive floor drops to 2 and the source fails the higher coverage bar.
     expect(isColorShort(2, 1, base)).toBe(false);
     expect(isColorShort(2, 1, aggro)).toBe(true); // 1 < 2*0.70=1.4 and demand 2 >= 2
+  });
+});
+
+describe('dropUnbackedColorSwaps', () => {
+  const swaps = {
+    removals: [{ name: 'Plains', reasonCategory: 'color-rebalance' }, { name: 'Bad Card' }],
+    additions: [{ name: 'Island', reasonCategory: 'color-rebalance' }],
+  };
+
+  it('drops the basic swap when the spells have that color on curve', () => {
+    const out = dropUnbackedColorSwaps(swaps, () => false);
+    expect(out.additions).toEqual([]);
+    expect(out.removals).toEqual([{ name: 'Bad Card' }]);
+  });
+
+  it('keeps it when spells miss that color, and never asks without a swap', () => {
+    expect(dropUnbackedColorSwaps(swaps, (c) => c === 'U')).toBe(swaps);
+    const none = { removals: [], additions: [{ name: 'Sol Ring' }] };
+    expect(
+      dropUnbackedColorSwaps(none, () => {
+        throw new Error('simulated for nothing');
+      })
+    ).toBe(none);
   });
 });

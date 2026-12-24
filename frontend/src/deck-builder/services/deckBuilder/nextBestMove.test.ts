@@ -482,3 +482,10 @@ describe('buildNextBestMoves', () => {
     });
   });
 });
+
+describe('one-card deck wording', () => {
+  it('says "1 card", not "1 cards"', () => {
+    const moves = buildNextBestMoves(base({ cardCount: 1, deckTarget: 99 }));
+    expect(moves.find((m) => m.id === 'size-under')!.detail).toMatch(/^Your deck has 1 card,/);
+  });
+});

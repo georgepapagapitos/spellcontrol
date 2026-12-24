@@ -199,6 +199,8 @@ export function DeckEditorLayout({
     comboData,
     combosByOracle,
     comboOwnedMissingCount,
+    comboInDeckCount,
+    comboOneAwayCount,
     handleViewBracket,
     handleViewEngine,
     handleViewCombos,
@@ -420,8 +422,8 @@ export function DeckEditorLayout({
                   engineProducers={deck.synergyAnalysis?.axes[0]?.producers}
                   enginePayoffs={deck.synergyAnalysis?.axes[0]?.payoffs}
                   engineLopsided={(deck.synergyAnalysis?.warnings.length ?? 0) > 0}
-                  comboInDeck={mainboardComboData?.inDeck.length ?? 0}
-                  comboOneAway={mainboardComboData?.oneAway.length ?? 0}
+                  comboInDeck={comboInDeckCount}
+                  comboOneAway={comboOneAwayCount}
                   comboOwnedMissing={comboOwnedMissingCount}
                   combosLoading={!!formatConfig?.hasCommander && comboData.loading}
                   bracketMissesCombos={bracketAnalysis.missesCombos}

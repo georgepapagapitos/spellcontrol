@@ -1,7 +1,7 @@
 import { isBasicLandName } from '@/lib/collection/allocations';
 import { isTopHeavyAvgMv } from '@/lib/deck-analysis/average-mana-value';
 import type { DeckFormatConfig } from '@/deck-builder/types';
-import { illegalPairSentence, type IllegalPair } from '@/lib/deck/deck-validation';
+import { getMaxCopies, illegalPairSentence, type IllegalPair } from '@/lib/deck/deck-validation';
 
 /** A single deck-health gate. `fail` = hard rule (legality); `warn` = soft target. */
 export type CheckStatus = 'pass' | 'warn' | 'fail';
@@ -21,6 +21,9 @@ export interface ValidationResult {
   hardFails: number;
   /** Soft-target shortfalls (role counts / curve). */
   softWarns: number;
+  /** The deck should have role targets and none are known (EDHREC unreachable,
+   *  no page, still loading): the role counts were not checked at all. */
+  rolesUnchecked: boolean;
 }
 
 /**
@@ -42,24 +45,37 @@ export interface ValidationSummary {
  * ValidationChecklist chip and the Stats-tab hero so there's one verdict roll-up.
  */
 export function summarizeValidation(result: ValidationResult): ValidationSummary {
-  const { passCount, total, hardFails, softWarns } = result;
-  const reason = `${passCount} of ${total} checks pass.`;
+  const { passCount, total, hardFails, softWarns, rolesUnchecked } = result;
+  const reason = `${passCount} of ${total} checks pass.${
+    rolesUnchecked ? " Role counts weren't checked." : ''
+  }`;
   if (hardFails > 0) {
     return { tone: 'err', label: `${hardFails} to fix`, reason };
   }
   if (softWarns > 0) {
     return { tone: 'warn', label: `${softWarns} to tune`, reason };
   }
+  // "All clear" would claim the role counts passed when nobody looked.
+  if (rolesUnchecked) return { tone: 'warn', label: 'Roles unchecked', reason };
   return { tone: 'success', label: 'All clear', reason };
 }
 
 export interface ValidationInput {
-  /** The full deck incl. commander(s) — each card's name / type_line / cmc / color_identity. */
-  cards: Array<{ name: string; type_line?: string; cmc?: number; color_identity?: string[] }>;
+  /** The full deck incl. commander(s) — each card's name / type_line / cmc /
+   *  color_identity, and the text that lifts its copy limit. */
+  cards: Array<{
+    name: string;
+    oracle_text?: string;
+    type_line?: string;
+    cmc?: number;
+    color_identity?: string[];
+  }>;
   /** The deck's legal color identity (commander union). Omit to skip the identity gate. */
   commanderIdentity?: string[];
   roleCounts?: Record<string, number>;
   roleTargets?: Record<string, number>;
+  /** True for a deck that gets role targets (it has a commander). */
+  expectsRoleTargets?: boolean;
   /** Average mana value of the deck (from the mana analysis). */
   averageCmc?: number;
   /** The deck's format rules — total size (commander[s] included) and the
@@ -130,11 +146,14 @@ export function buildValidationChecklist(input: ValidationInput): ValidationResu
   }
 
   const nameCounts = new Map<string, number>();
+  const limits = new Map<string, number>();
   for (const c of cards) {
     if (isBasicLandName(c.name)) continue; // basics may repeat
     nameCounts.set(c.name, (nameCounts.get(c.name) ?? 0) + 1);
+    // Relentless Rats, Nazgûl and friends raise their own limit.
+    limits.set(c.name, getMaxCopies({ name: c.name, oracle_text: c.oracle_text }, maxCopies === 1));
   }
-  const over = [...nameCounts.values()].filter((n) => n > maxCopies).length;
+  const over = [...nameCounts].filter(([name, n]) => n > limits.get(name)!).length;
   checks.push({
     id: 'singleton',
     label: maxCopies === 1 ? 'Singleton' : 'Copy limit',
@@ -194,6 +213,8 @@ export function buildValidationChecklist(input: ValidationInput): ValidationResu
       want: roleValue(roleTargets, 'boardWipes', 'boardwipe'),
     },
   ];
+  const rolesUnchecked =
+    !!input.expectsRoleTargets && roleSpecs.every((s) => typeof s.want !== 'number');
   for (const spec of roleSpecs) {
     if (typeof spec.want !== 'number') continue; // no target → nothing to gate
     const have = spec.have ?? 0;
@@ -218,5 +239,5 @@ export function buildValidationChecklist(input: ValidationInput): ValidationResu
   const passCount = checks.filter((c) => c.status === 'pass').length;
   const hardFails = checks.filter((c) => c.status === 'fail').length;
   const softWarns = checks.filter((c) => c.status === 'warn').length;
-  return { checks, passCount, total: checks.length, hardFails, softWarns };
+  return { checks, passCount, total: checks.length, hardFails, softWarns, rolesUnchecked };
 }

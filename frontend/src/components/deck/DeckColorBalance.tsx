@@ -1,8 +1,4 @@
 import { type JSX, useMemo } from 'react';
-import {
-  isColorShort,
-  shortfallThresholdsForCurve,
-} from '@/deck-builder/services/deckBuilder/colorShortfall';
 import type { CardTally } from '@/lib/deck-analysis/card-tally';
 import { MeterBar } from '../shared/MeterBar';
 import './DeckColorBalance.css';
@@ -32,16 +28,11 @@ const COLOR_NAME: Record<Color, string> = {
 };
 
 /**
- * Shortfall heuristic (simple + transparent).
- *
- * A color is flagged "short" when it has real card demand but its sources cover
- * too little of it. The bar — a coverage ratio plus a splash-forgiveness
- * floor — is **pacing-aware**: it's derived from the deck's own mana curve so an
- * aggressive deck (which must hit its colors on curve) is judged stricter and a
- * late-game deck more forgiving. The thresholds + predicate live in the tested
- * `colorShortfall` helper; see it for the bands. Colors with zero demand are
- * never flagged and render in a neutral, dimmed style. Colorless is never
- * flagged: any source makes colorless mana.
+ * A color is flagged "short" only when the castability read below says spells
+ * miss it on curve (`shortColors`). The old count of cards against sources
+ * called mono-blue short above "Every spell has its colors on curve". Colors
+ * with no demand are never flagged and render dimmed; colorless is never
+ * flagged, since any source makes colorless mana.
  */
 export function DeckColorBalance({
   colorRequirements,
@@ -50,7 +41,7 @@ export function DeckColorBalance({
   cardsByColor,
   onShowSources,
   onShowCards,
-  manaCurve,
+  shortColors,
   landUpgradeCount = 0,
   onReanalyzeLands,
 }: {
@@ -60,9 +51,9 @@ export function DeckColorBalance({
   cardsByColor?: Record<string, CardTally[]>;
   onShowSources?: (color: string) => void;
   onShowCards?: (color: string) => void;
-  /** The deck's nonland mana curve (CMC → count), used to derive pacing for the
-   *  shortfall thresholds. Absent → balanced pacing → the static base bar. */
-  manaCurve?: Record<number, number>;
+  /** Colors spells miss on curve (`shortColorSymbols`). Absent while the
+   *  simulation is still running: nothing is flagged yet. */
+  shortColors?: ReadonlySet<string>;
   /** How many stronger owned lands the merit-based engine found for this deck.
    *  Drives the "Re-analyze lands" call-to-action — hidden at 0 (no nag). */
   landUpgradeCount?: number;
@@ -70,7 +61,6 @@ export function DeckColorBalance({
   onReanalyzeLands?: () => void;
 }): JSX.Element {
   const { rows, scaleMax } = useMemo(() => {
-    const thresholds = shortfallThresholdsForCurve(manaCurve ?? {});
     const colored = WUBRG.map((color) => {
       const demand = colorRequirements[color] ?? 0;
       const production = colorProduction[color] ?? 0;
@@ -78,7 +68,7 @@ export function DeckColorBalance({
         color: color as Color,
         demand,
         production,
-        short: isColorShort(demand, production, thresholds),
+        short: demand > 0 && !!shortColors?.has(color),
       };
     });
     const colorless = {
@@ -91,7 +81,7 @@ export function DeckColorBalance({
     // One shared scale so cards and sources compare across every row.
     const scaleMax = rows.reduce((m, r) => Math.max(m, r.demand, r.production), 0);
     return { rows, scaleMax };
-  }, [colorRequirements, colorProduction, manaCurve]);
+  }, [colorRequirements, colorProduction, shortColors]);
 
   const listed = (lists: Record<string, CardTally[]> | undefined, color: string) =>
     lists?.[color]?.length ?? 0;

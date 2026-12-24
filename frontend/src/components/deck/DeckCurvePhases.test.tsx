@@ -255,6 +255,14 @@ describe('DeckCurvePhases avg-CMC band word', () => {
     expect(screen.getByText(/lean/)).toBeTruthy();
   });
 
+  it('explains the band word by the rule that picks it', () => {
+    render(<DeckCurvePhases manaCurve={manaCurve} averageCmc={3.1} />);
+    fireEvent.focus(screen.getByRole('button', { name: /avg mana value/i }));
+    // The word comes from the curve's shape, not the old 2.8 / 3.5 averages.
+    expect(document.body.textContent).toContain('over a quarter of cards at 5+');
+    expect(document.body.textContent).not.toContain('avg over 3.5');
+  });
+
   it('shows "avg mana value" label text', () => {
     render(<DeckCurvePhases manaCurve={manaCurve} averageCmc={3.1} />);
     expect(screen.getByText('avg mana value')).toBeTruthy();

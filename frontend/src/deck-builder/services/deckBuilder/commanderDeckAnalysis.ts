@@ -1,7 +1,10 @@
 import { logger } from '@/lib/util/logger';
 import { bestEffortBudget } from '@/deck-builder/lib/best-effort';
-import { HARDCODED_GAME_CHANGERS, resolveComboTemplates } from '@spellcontrol/deck-metrics';
-import { ensureCardTags, getCardTags, isKnownCardTag } from '@/lib/cards/card-tags';
+import { HARDCODED_GAME_CHANGERS } from '@spellcontrol/deck-metrics';
+import { comboStillNeedsCard } from '@/lib/deck-analysis/combo-complete';
+import { dropUnbackedColorSwaps } from './colorShortfall';
+import { analyzeCastability, shortColorSymbols } from '@/lib/deck-analysis/castability';
+import { ensureCardTags } from '@/lib/cards/card-tags';
 import type {
   ScryfallCard,
   EDHRECCommanderData,
@@ -44,7 +47,7 @@ import {
 } from './deckAnalyzer';
 import { deriveAnalysisTargets, type DeckBuild } from './analysisTargets';
 import { buildCommanderProfile } from './commanderProfile';
-import { buildGapAnalysis } from './gapAnalysisBuilder';
+import { buildGapAnalysis, countHighValueGaps } from './gapAnalysisBuilder';
 import { computeHiddenGems } from './hiddenGems';
 import { loadCardSimilar, getSimilarRank } from './cardSimilar';
 import { computePlanScore, type PlanScore, type StrategyEngineInput } from './planScore';
@@ -223,6 +226,18 @@ export function countProtectionPieces(cards: RoleCard[]): number {
 
 export { buildInclusionIndex, lookupInclusion, buildCardInclusionMap, buildCardSynergyMap };
 
+/** The Color panel's castability read, simulated once and only if asked. */
+function colorMissReader(
+  commanders: ScryfallCard[],
+  library: ScryfallCard[]
+): (color: string) => boolean {
+  let short: Set<string> | null = null;
+  return (color) => {
+    short ??= shortColorSymbols(analyzeCastability(commanders, library));
+    return short.has(color);
+  };
+}
+
 /**
  * Distil a DeckSynergy into the PlanScore strategy inputs: the primary engine
  * axis (busiest invested axis), its producer/payoff counts, and how many deck
@@ -273,15 +288,6 @@ export function comboMatchesToDetected(
 ): DetectedCombo[] {
   if (!resp) return [];
   return resp.inDeck.map((m) => {
-    const { satisfied } = resolveComboTemplates(
-      m.combo.templateQueries,
-      m.combo.cards.map((c) => c.cardName),
-      deckCards,
-      {
-        isKnownTag: isKnownCardTag,
-        hasTag: (name, tag) => getCardTags(name).includes(tag),
-      }
-    );
     return {
       comboId: m.combo.id,
       cards: m.combo.cards.map((c) => c.cardName),
@@ -292,7 +298,7 @@ export function comboMatchesToDetected(
       bracket: m.combo.bracket,
       bracketTag: m.combo.bracketTag ?? null,
       cardCount: m.combo.cardCount,
-      templatesSatisfied: satisfied,
+      templatesSatisfied: !comboStillNeedsCard(m, deckCards),
     };
   });
 }
@@ -609,6 +615,7 @@ async function buildEdhrecMissingResult(
       combosInDeck: (params.detectedCombos ?? []).map((c) => ({
         results: c.results,
         cards: c.cards,
+        templatesSatisfied: c.templatesSatisfied,
       })),
       deckSynergy,
       format: 'commander',
@@ -768,6 +775,7 @@ export async function analyzeCommanderDeck(
         combosInDeck: (params.detectedCombos ?? []).map((c) => ({
           results: c.results,
           cards: c.cards,
+          templatesSatisfied: c.templatesSatisfied,
         })),
         deckSynergy,
         format: 'commander',
@@ -946,7 +954,7 @@ export async function analyzeCommanderDeck(
         roleTargets,
         curvePhases: gradeBracket.curvePhases,
         misfitInputs,
-        gapCount: gapAnalysis.length,
+        gapCount: countHighValueGaps(gapAnalysis),
         // Strategy from the deck's own producer↔payoff engine (oracle-text
         // grounded). Scores `partial` when no engine is detected.
         strategyEngine,
@@ -968,7 +976,7 @@ export async function analyzeCommanderDeck(
         enrichRecommendationPrices(gradeBracket.analysis.recommendations),
         undefined
       );
-      optimizeSwaps = computeOptimizeSwaps(
+      const swaps = computeOptimizeSwaps(
         gradeBracket.analysis,
         params.cards,
         cardInclusionMap,
@@ -984,6 +992,13 @@ export async function analyzeCommanderDeck(
         liftIndex ? { index: liftIndex, seedCount: liftSeedCount } : undefined,
         (card, role) => roleIsIncidental(card, role, commanderProfile),
         params.mainboardTarget
+      );
+      optimizeSwaps = dropUnbackedColorSwaps(
+        swaps,
+        colorMissReader(
+          [params.commander, ...(params.partnerCommander ? [params.partnerCommander] : [])],
+          params.cards
+        )
       );
       // Budget downgrades: cheaper role-equivalents drawn from the same EDHREC
       // recommendation pool. USD-canonical (matches the baked recommendation
