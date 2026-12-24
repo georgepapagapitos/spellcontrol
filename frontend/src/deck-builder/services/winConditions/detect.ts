@@ -562,12 +562,21 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
   const sacOutlets: string[] = [];
   const sacPayoffs: string[] = [];
   const drainCards: string[] = [];
+  // The Engine panel's payoff list: "whenever a creature dies" (Blood Artist)
+  // pays off a sacrifice as much as "whenever you sacrifice". Read off the
+  // synergy already worked out; only a card it didn't see is classified again.
+  const paid = deckSynergy.axes.find((a) => a.axis === 'sacrifice')?.payoffs ?? [];
+  const paysOff = new Set(paid.map((p) => p.name));
+  const unread = (name: string) => deckSynergy.axes.length === 0 || commandZone.has(name);
   for (const card of scanCards) {
     const parsed = parseCard(card);
     if (sacrificeSignals(parsed.oracle).outlet) sacOutlets.push(card.name);
-    // The Engine panel's payoff list: "whenever a creature dies" (Blood
-    // Artist) pays off a sacrifice as much as "whenever you sacrifice".
-    if (classifyCard(card).payoffs.some((p) => p.axis === 'sacrifice')) sacPayoffs.push(card.name);
+    if (
+      paysOff.has(card.name) ||
+      (unread(card.name) && classifyCard(card).payoffs.some((p) => p.axis === 'sacrifice'))
+    ) {
+      sacPayoffs.push(card.name);
+    }
     if (drainsDamage(parsed.oracle)) drainCards.push(card.name);
   }
   const aristoInvested = investedSet.has('sacrifice');
