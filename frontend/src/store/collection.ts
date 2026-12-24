@@ -33,6 +33,7 @@ import {
   type ImportHistoryEntry,
   type StoredCollection,
 } from '@/lib/sync/local-cards';
+import { seedCardPrices } from '@/lib/sync/card-rows';
 import {
   applyPrices,
   getPrice,
@@ -106,7 +107,9 @@ const PRICE_REFRESH_RETRY_MS = 60 * 60 * 1000;
 // Throttle timestamp lives in localStorage, NOT the synced store: "when did
 // THIS device last try a price refresh" is a device concern and must never
 // ride the sync path (it would clobber another device's clock for no reason).
-const PRICE_REFRESH_LS_KEY = 'spellcontrol:lastPriceAutoRefreshAttempt';
+// The `.2` forgets the last attempt made before E1209, so a device whose euro
+// prices a save had wiped refetches them on the next open, not an hour later.
+const PRICE_REFRESH_LS_KEY = 'spellcontrol:lastPriceAutoRefreshAttempt.2';
 interface CollectionState {
   cards: EnrichedCard[];
   fileName: string;
@@ -842,7 +845,10 @@ export const useCollectionStore = create<CollectionState>()(
         const s = get();
         const newCopyIds = new Set(cards.map((c) => c.copyId));
         const lostCopy = s.cards.some((c) => !newCopyIds.has(c.copyId));
-        set({ cards });
+        // An edit hands in USD figures; show what the price cache says in the
+        // display currency.
+        seedCardPrices(cards);
+        set({ cards: applyPrices(cards) });
         if (lostCopy) {
           remapCollectionDependents(s.cards, cards);
         }
@@ -878,7 +884,9 @@ export const useCollectionStore = create<CollectionState>()(
           if (extras?.proxy) enriched.proxy = true;
           return enriched;
         });
-        // applyPrices is the proxy-to-$0 chokepoint; a real copy passes through.
+        // Cache the Scryfall prices first: applyPrices would otherwise give a foil
+        // with no entry the non-foil figure. It is also the proxy-to-$0 chokepoint.
+        seedCardPrices(rows);
         set({ cards: [...get().cards, ...applyPrices(rows)] });
         try {
           await saveCollection(buildStored({ ...get() }));
@@ -993,7 +1001,8 @@ export const useCollectionStore = create<CollectionState>()(
             if (key in entries) continue;
             const prev = getPrice(id, c.finish);
             if (prev && (prev.usd > 0 || (prev.eur ?? 0) > 0)) {
-              entries[key] = { ...prev, pricedAt: now };
+              // Both figures were asked for just now.
+              entries[key] = { ...prev, pricedAt: now, eurAt: undefined };
             } else if (!prev && !c.proxy && !holdsPriceOverride(c) && getCurrency() === 'USD') {
               // What the card reads once `entries` apply: a foil with no price
               // of its own reads the non-foil one.

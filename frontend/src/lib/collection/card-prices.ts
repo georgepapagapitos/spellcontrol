@@ -33,6 +33,8 @@ export interface PriceEntry {
   eur?: number;
   /** Epoch ms when this entry was last sourced/checked. */
   pricedAt: number;
+  /** When `eur` was sourced, where that is older than `pricedAt`: a save had a newer `usd` only. */
+  eurAt?: number;
 }
 
 /**
@@ -92,7 +94,14 @@ export function setPrices(entries: Record<string, PriceEntry>): void {
   let changed = false;
   for (const [id, e] of Object.entries(entries)) {
     const cur = cache.get(id);
-    if (cur && cur.usd === e.usd && cur.eur === e.eur && cur.pricedAt === e.pricedAt) continue; // no-op
+    if (
+      cur &&
+      cur.usd === e.usd &&
+      cur.eur === e.eur &&
+      cur.pricedAt === e.pricedAt &&
+      cur.eurAt === e.eurAt
+    )
+      continue; // no-op
     cache.set(id, e);
     changed = true;
   }
@@ -125,6 +134,12 @@ export function _resetForTests(): void {
  */
 export function holdsPriceOverride(c: { purchasePrice?: number; priceOverride?: number }): boolean {
   return c.priceOverride !== undefined && c.purchasePrice === c.priceOverride;
+}
+
+/** When the display currency's figure was sourced; undefined when it never was. */
+function pricedAtIn(e: PriceEntry | undefined, currency: string): number | undefined {
+  if (!e || currency !== 'EUR') return e?.pricedAt;
+  return e.eur === undefined ? undefined : (e.eurAt ?? e.pricedAt);
 }
 
 /** True while a card's manual override is in the display currency, so it applies. */
@@ -165,7 +180,7 @@ export function stalePrintingIds(
       const e =
         cache.get(priceKey(c.scryfallId, c.finish)) ??
         (c.finish && c.finish !== 'nonfoil' ? cache.get(c.scryfallId) : undefined);
-      pricedAt = currency === 'EUR' && e?.eur === undefined ? undefined : e?.pricedAt;
+      pricedAt = pricedAtIn(e, currency);
     }
     if (now - (pricedAt ?? 0) > maxAgeMs) ids.add(c.scryfallId);
   }
@@ -250,7 +265,7 @@ export function applyPrices<
       pricedAt = undefined;
     } else {
       price = wantEur ? (e.eur as number) : e.usd;
-      pricedAt = e.pricedAt;
+      pricedAt = pricedAtIn(e, activeCurrency);
     }
     if (c.purchasePrice === price && c.pricedAt === pricedAt) return c;
     mutated = true;
