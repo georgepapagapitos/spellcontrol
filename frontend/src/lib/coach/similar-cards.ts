@@ -178,11 +178,7 @@ export function computeSimilarCards(
     const name = cand.card.name;
     const key = name.toLowerCase();
     if (key === targetName || seen.has(key)) continue;
-    if (
-      opts.identity &&
-      opts.identity.length > 0 &&
-      !withinColorIdentity(cand.card, opts.identity)
-    ) {
+    if (opts.identity && !withinColorIdentity(cand.card, opts.identity)) {
       continue;
     }
     const { score, sharedAxes } = scoreSimilarity(target, cand);

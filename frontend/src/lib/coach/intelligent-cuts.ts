@@ -46,6 +46,8 @@ import type { WinConditionAnalysis } from '@/deck-builder/services/winConditions
 import { isUtilityLand, landSlotMerit } from '@/deck-builder/services/deckBuilder/landUpgrades';
 import { planJobServed, readDeckLandPlan } from '@/deck-builder/services/deckBuilder/landPlan';
 import { getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
+import { keptFromCuts } from '@/lib/deck/deck-locks';
+import type { Deck } from '@/store/decks';
 import { isBasicLandName } from '@/lib/collection/allocations';
 import {
   computeRoleCounts,
@@ -89,6 +91,8 @@ export interface CutAnalysis {
   cardInclusionMap?: Record<string, number>;
   /** Role targets: a cut never takes a role below its target (see below). */
   roleTargets?: Record<string, number>;
+  /** The deck's locks and must-includes (`keptFromCuts`). */
+  generationContext?: Deck['generationContext'];
   /** The staples the deck is missing, with their play rate here: the incoming
    *  card's inclusion when it is one of them. */
   gapAnalysis?: { name: string; inclusion: number }[];
@@ -280,8 +284,10 @@ export function rankReplacementCuts({
 
   // Never a cut, on any path: the card itself, a card of the other slot type,
   // a combo piece, one the deck settings rule out, a card the protection set holds.
+  const kept = keptFromCuts({ generationContext: analysis.generationContext, cards: deckCards });
   const cuttable = ({ card }: CutCandidate, likeForLike = true): boolean =>
     card.name !== addCard.name &&
+    !kept.has(card.name) &&
     isLandSlot(card) === addIsLand &&
     !comboPieces.has(card.name.toLowerCase()) &&
     !(keepsSettings && !keepsSettings(card)) &&

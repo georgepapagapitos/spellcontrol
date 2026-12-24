@@ -42,3 +42,29 @@ export function withLock(
     customization: { ...gc.customization, lockedCards: locked ? [...rest, name] : rest },
   };
 }
+
+/**
+ * Cards no suggestion may take out: the locked ones, the must-includes, and
+ * cards the player forced in. A person can still remove any of them by hand.
+ */
+export function keptFromCuts(deck: {
+  generationContext?: Deck['generationContext'];
+  cards: ReadonlyArray<{ card: { name: string; mustIncludeSource?: string } }>;
+}): ReadonlySet<string> {
+  const c = deck.generationContext?.customization;
+  const named = new Set([
+    ...(c?.lockedCards ?? []),
+    ...(c?.mustIncludeCards ?? []),
+    ...(c?.tempMustIncludeCards ?? []),
+  ]);
+  return new Set(
+    deck.cards
+      .filter(
+        ({ card }) =>
+          named.has(card.name) ||
+          card.mustIncludeSource === 'user' ||
+          card.mustIncludeSource === 'deck'
+      )
+      .map(({ card }) => card.name)
+  );
+}

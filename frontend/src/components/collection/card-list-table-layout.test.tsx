@@ -10,6 +10,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { render, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { ScrollContainerContext } from '@/lib/util/scroll-container';
 import { GRID_GAP_PX, zoomCols, zoomTier } from '@/lib/util/grid-zoom';
 import { useTableLayout } from './card-list-table-layout';
@@ -62,9 +63,11 @@ describe('useTableLayout grid that mounts after an empty state', () => {
   it('measures the late grid and sizes the hand-off row at full card height', async () => {
     const scrollEl = document.createElement('div');
     const tree = (gridMounted: boolean) => (
-      <ScrollContainerContext.Provider value={scrollEl}>
-        <Harness gridMounted={gridMounted} />
-      </ScrollContainerContext.Provider>
+      <MemoryRouter>
+        <ScrollContainerContext.Provider value={scrollEl}>
+          <Harness gridMounted={gridMounted} />
+        </ScrollContainerContext.Provider>
+      </MemoryRouter>
     );
     const { rerender, getByTestId } = render(tree(false));
     rerender(tree(true));

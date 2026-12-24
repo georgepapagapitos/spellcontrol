@@ -1,7 +1,7 @@
 import '@/styles/deck-builder-analysis.css';
 import './CoachFeed.css';
 import type { EdhrecGap } from '@/deck-builder/services/edhrec/missing';
-import { type JSX, useMemo, useState, useEffect, useRef, useCallback, type ReactNode } from 'react';
+import { type JSX, useMemo, useState, useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from 'lucide-react';
 import { DeckCardRow } from './DeckCardRow';
@@ -28,7 +28,7 @@ import { useTouchPeek } from '@/lib/overlays/use-touch-peek';
 import { useCardCarousel, type CarouselEntry } from './useCardCarousel';
 import { useOwnedCardThumb } from '@/lib/cards/owned-printing';
 import { classifyInclusion } from '@/lib/deck-analysis/inclusion-label';
-import { buildCoachChanges } from '@/lib/coach/coach-changes';
+import { buildCoachChanges, deckGuards } from '@/lib/coach/coach-changes';
 import type { Hold } from '@/lib/coach/contention';
 import { CutsBuys } from './CutsBuys';
 import { isOffMetaChange, type Change, type ChangeOwnership } from '@/lib/coach/deck-change';
@@ -42,6 +42,7 @@ import { cutLane, isPairedCut } from '@/lib/coach/coach-cut-swaps';
 import { useCutSwaps, type CutSwapSources } from '@/lib/coach/use-cut-swaps';
 import { usePlanJudge } from '@/lib/coach/use-plan-judge';
 import { feedSkeletonStatus, useSettledFeed } from './use-settled-feed';
+import { useRowLeave } from './use-row-leave';
 import { useFilterCycle } from './use-filter-cycle';
 import { useCoachFeedLabels } from './use-coach-feed-labels';
 import { HiddenSuggestions } from './HiddenSuggestions';
@@ -114,7 +115,8 @@ export interface CoachFeedProps {
    */
   deckNames: Set<string>;
   // Apply dispatch
-  onApplyMove: (change: Change) => void | Promise<void>;
+  /** False when nothing was applied: the row comes back. */
+  onApplyMove: (change: Change) => void | Promise<boolean | void>;
   onApplyAllDropIns: (
     swaps: Array<{ removeName: string; addName: string }>
   ) => void | Promise<void>;
@@ -323,71 +325,15 @@ export function CoachFeed({
     onFilterHandled?.();
   }, [initialFilter, onFilterHandled]);
 
-  // ── Row-leave animation (animate, THEN apply) ────────────────────────────
-  // The persisted analyses don't recompute synchronously, and a cut mutates the
-  // store synchronously — so "apply first, animate the survivor" either snaps
-  // the row back (adds) or never shows the animation at all (cuts). Instead:
-  // clicking Apply marks the row leaving and PARKS the Change; the apply fires
-  // on animationend (or immediately under reduced motion / on unmount, so a
-  // mid-animation tab switch can't lose the user's click). After the apply the
-  // id sits in `departedIds` to bridge any async gap before the deck update
-  // drops the row from the data; an effect prunes departed ids the moment the
-  // data no longer contains them, so an UNDONE apply brings its row back.
-  const [leavingIds, setLeavingIds] = useState<Set<string>>(new Set());
-  const [departedIds, setDepartedIds] = useState<Set<string>>(new Set());
-  const pendingApplyRef = useRef(new Map<string, Change>());
-  const onApplyMoveRef = useRef(onApplyMove);
-  useEffect(() => {
-    onApplyMoveRef.current = onApplyMove;
-  }, [onApplyMove]);
-
-  const prefersReducedMotion = useCallback(
-    () =>
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true,
-    []
-  );
-
-  const handleApplyWithLeave = useCallback(
-    (change: Change) => {
-      if (prefersReducedMotion()) {
-        void onApplyMoveRef.current(change);
-        return;
-      }
-      pendingApplyRef.current.set(change.id, change);
-      setLeavingIds((prev) => new Set([...prev, change.id]));
-    },
-    [prefersReducedMotion]
-  );
-
-  const handleLeavingAnimationEnd = useCallback((id: string, e: React.AnimationEvent) => {
-    if (e.animationName !== 'coach-row-leave') return;
-    const change = pendingApplyRef.current.get(id);
-    pendingApplyRef.current.delete(id);
-    if (change) void onApplyMoveRef.current(change);
-    setLeavingIds((prev) => {
-      const next = new Set(prev);
-      next.delete(id);
-      return next;
-    });
-    // Hide the row while the (possibly async) apply propagates to the deck;
-    // the pruning effect below releases the id once the data drops the row.
-    setDepartedIds((prev) => new Set([...prev, id]));
-  }, []);
-
-  // A mid-animation unmount must not swallow the click — flush pending applies.
-  useEffect(
-    () => () => {
-      for (const change of pendingApplyRef.current.values()) {
-        void onApplyMoveRef.current(change);
-      }
-      pendingApplyRef.current.clear();
-    },
-    []
-  );
+  const {
+    leavingIds,
+    departedIds,
+    setDepartedIds,
+    handleApplyWithLeave,
+    handleLeavingAnimationEnd,
+  } = useRowLeave(onApplyMove);
 
   // ── Build all changes ────────────────────────────────────────────────────
-
   const unfiltered = useMemo<Change[]>(
     () =>
       buildCoachChanges(
@@ -402,6 +348,7 @@ export function CoachFeed({
           landUpgrades,
           oneAwayCombos,
           crossDeckMoves,
+          ...deckGuards(cutSwaps?.deck),
         },
         resolveOwnership,
         deckNames,
@@ -421,6 +368,7 @@ export function CoachFeed({
       crossDeckMoves,
       resolveOwnership,
       deckNames,
+      cutSwaps?.deck,
       settingsBreak,
     ]
   );
@@ -486,9 +434,8 @@ export function CoachFeed({
 
   // ── Separate adds/swaps from cuts ────────────────────────────────────────
 
-  // Release departed ids once the deck update has genuinely dropped their rows
-  // from the data — after that the id is stale bookkeeping, and if the row ever
-  // legitimately returns (the apply was undone), it must not stay hidden.
+  // Release departed ids once the deck update has dropped their rows: after that
+  // the id is stale, and a row that returns (the apply was undone) must show.
   // Render-phase adjustment (react.dev "storing information from previous renders"):
   // guarded setState during render, NOT an effect, so no stale frame commits.
   const liveIds = useMemo(() => new Set(ranked.map((r) => r.change.id)), [ranked]);

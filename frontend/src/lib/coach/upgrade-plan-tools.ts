@@ -27,6 +27,8 @@ import { isBasicFetcher, isBasicName } from './upgrade-plan';
 export interface UpgradePlanToolsInput {
   /** The mainboard, commanders excluded. */
   deckCards: ScryfallCard[];
+  /** Locked and must-include cards (`keptFromCuts`): never cut. */
+  kept?: ReadonlySet<string>;
   commanderNames: string[];
   combos: { inDeck: ComboMatch[]; oneAway: ComboMatch[] } | null | undefined;
   roleCounts: Record<string, number>;
@@ -139,6 +141,8 @@ export function buildUpgradePlanTools(input: UpgradePlanToolsInput): UpgradePlan
   });
   const byName = new Map(deckCards.map((c) => [c.name, c]));
   const protects = (add: Change, cutName: string): boolean => {
+    // Locks and must-includes come first: no like-for-like swap opens them.
+    if (input.kept?.has(cutName)) return true;
     const cut = byName.get(cutName);
     const held = cut ? protection(cut) : null;
     if (!held?.exempt) return !!held;
@@ -159,6 +163,7 @@ export function buildUpgradePlanTools(input: UpgradePlanToolsInput): UpgradePlan
       (c) =>
         !/\bBasic\b/.test(c.type_line ?? '') &&
         !comboPieces.has(c.name) &&
+        !input.kept?.has(c.name) &&
         inclusion[c.name] > 0 &&
         inclusion[c.name] <= WEAK_INCLUSION &&
         // A soft hold (with a like-for-like exit) is left to `protects`.

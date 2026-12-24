@@ -318,3 +318,54 @@ describe('findCrossDeckMoves', () => {
     expect(findCrossDeckMoves(decks, collection, allocations, { toDeckId: 'donor' })).toEqual([]);
   });
 });
+
+describe('findCrossDeckMoves: the rules', () => {
+  const run = (
+    spare: Partial<EnrichedCard>,
+    edit: (donor: Deck, target: Deck) => void = () => {}
+  ) => {
+    const { donor, target } = buildScene();
+    edit(donor, target);
+    const decks = [donor, target];
+    const collection = [owned('Spare Rock', { cmc: 2, ...spare })];
+    return findCrossDeckMoves(decks, collection, buildAllocationMap(decks, []));
+  };
+
+  it('never leaves a banned card behind as the replacement', () => {
+    expect(run({})).toHaveLength(1);
+    expect(run({ legalities: { commander: 'banned' } })).toHaveLength(0);
+  });
+
+  it('never moves a banned card', () => {
+    const banned = run({}, (donor) => {
+      donor.cards = donor.cards.map((s) =>
+        s.card.name === 'Idle Cleric'
+          ? { ...s, card: { ...s.card, legalities: { commander: 'banned' } as never } }
+          : s
+      );
+    });
+    expect(banned).toHaveLength(0);
+  });
+
+  it('keeps an owned preview as the replacement', () => {
+    const legalities = { commander: 'not_legal' };
+    expect(run({ legalities, releasedAt: '2999-01-01' })).toHaveLength(1);
+    expect(run({ legalities, releasedAt: '2000-01-01' })).toHaveLength(0);
+  });
+
+  it("never offers the donor's commander as its replacement", () => {
+    const moves = run({}, (donor) => {
+      donor.commander = card('Spare Rock');
+    });
+    expect(moves).toHaveLength(0);
+  });
+
+  it('never moves a locked card out of its deck', () => {
+    const moves = run({}, (donor) => {
+      donor.generationContext = {
+        customization: { lockedCards: ['Idle Cleric'] },
+      } as never;
+    });
+    expect(moves).toHaveLength(0);
+  });
+});

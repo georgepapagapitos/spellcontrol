@@ -24,12 +24,15 @@ export function formatReleaseDate(isoDate: string): string {
 /** Scryfall's field names, so a ScryfallCard passes as is. */
 interface Dated {
   released_at?: string;
+  /** The same date on a collection row (EnrichedCard). */
+  releasedAt?: string;
   legalities?: Record<string, string>;
 }
 
 /** The card's release date when it hasn't released yet, else null. */
 export function upcomingReleaseDate(card: Dated, now: Date = new Date()): string | null {
-  return card.released_at && card.released_at > localIsoDate(now) ? card.released_at : null;
+  const date = card.released_at ?? card.releasedAt;
+  return date && date > localIsoDate(now) ? date : null;
 }
 
 /**

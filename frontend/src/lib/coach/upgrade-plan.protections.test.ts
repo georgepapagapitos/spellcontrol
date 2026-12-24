@@ -166,6 +166,34 @@ describe('the upgrade plan over a held card with a like-for-like exit', () => {
     }
   });
 
+  it('never lets the like-for-like exit open a locked or must-include card', () => {
+    for (const cut of soft()) {
+      const twin = `Twin of ${cut.name}`;
+      cached.set(twin, { ...cut, id: twin, name: twin });
+      const locked = tools({ kept: new Set([cut.name]), cardInclusionMap: { [cut.name]: 3 } });
+      expect(locked.protects(bare(twin), cut.name), cut.name).toBe(true);
+      expect(locked.weakestCuts).toEqual([]);
+      // Offered by every list: a paired swap, and the plan's own cut pool.
+      const plan = planUpgrades(
+        {
+          moves: [{ ...bare(twin), type: 'swap', inName: cut.name }],
+          cuts: [{ id: 'c', type: 'cut', lane: 'upgrade', name: cut.name, inclusion: 3 }],
+          protects: locked.protects,
+          roleCounts: {},
+          roleTargets: {},
+          openSlots: 0,
+          priceOf: () => 0,
+          raisesBracket: () => false,
+          isGameChanger: () => false,
+          gameChangerRoom: 0,
+          ceiling: 5,
+        },
+        { budget: 0, goal: 'any', ownedFree: true }
+      );
+      expect(plan.picks).toEqual([]);
+    }
+  });
+
   it('keeps it against an add that does another job, or one not in the cache', () => {
     cached.set('Blank', { id: 'b', name: 'Blank', type_line: 'Artifact', oracle_text: '' });
     for (const cut of soft()) {
