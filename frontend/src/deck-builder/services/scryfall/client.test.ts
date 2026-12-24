@@ -30,6 +30,7 @@ import {
   getCardByName,
   getCardsByNames,
   getCardsByIds,
+  getBanList,
   getOwnedPrinting,
   getCardByNameResilient,
   getPrintingResilient,
@@ -1965,5 +1966,21 @@ describe('getCardsByNames asked in another casing', () => {
     });
     expect(found.get('barbed servitor')?.name).toBe('Barbed Servitor');
     expect(urls.filter((u) => u.includes('/cards/search'))).toEqual([]);
+  });
+});
+
+describe('getBanList asked by several hooks at once', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  // A deck page asked five times before the first answer: five searches, each
+  // holding a 500 ms slot ahead of the deck analysis.
+  it('sends one search', async () => {
+    const fetchMock = vi.fn(
+      async () => new Response(JSON.stringify({ data: [{ name: 'Channel' }], has_more: false }))
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const lists = await Promise.all([1, 2, 3, 4, 5].map(() => getBanList('standard')));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(lists[4]).toEqual(['Channel']);
   });
 });

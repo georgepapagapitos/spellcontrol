@@ -1650,12 +1650,23 @@ const BAN_CACHE_TTL = 60 * 60 * 1000; // 1 hour
 /**
  * Live fetch of all cards banned in a given format, paginated.
  */
-async function liveGetBanList(format: string): Promise<string[]> {
+const banListInflight = new Map<string, Promise<string[]>>();
+function liveGetBanList(format: string): Promise<string[]> {
   const cached = banListCache.get(format);
   if (cached && Date.now() - cached.timestamp < BAN_CACHE_TTL) {
-    return cached.names;
+    return Promise.resolve(cached.names);
   }
+  // Several hooks on one deck page ask at once: share the request, or each one
+  // takes a 500 ms search slot ahead of the analysis' own lookups.
+  let pending = banListInflight.get(format);
+  if (!pending) {
+    pending = fetchBanList(format).finally(() => banListInflight.delete(format));
+    banListInflight.set(format, pending);
+  }
+  return pending;
+}
 
+async function fetchBanList(format: string): Promise<string[]> {
   const names: string[] = [];
   let page = 1;
   let hasMore = true;
