@@ -2,7 +2,7 @@ import { useEffect, type JSX } from 'react';
 import './SimilarCardsStrip.css';
 import { DeckCardRow } from './DeckCardRow';
 import { useListedSimilar } from './useListedSimilar';
-import { Button } from '@/components/shared/Button';
+import { LoadError } from '@/components/shared/LoadError';
 import { toSwapAgainst, type Change, type ChangeOwnership } from '@/lib/coach/deck-change';
 import { swapFits } from '@/lib/coach/deck-settings-fit';
 import type { ScryfallCard } from '@/deck-builder/types';
@@ -186,7 +186,7 @@ function SimilarRows({
     status === 'loading'
       ? 'Finding similar cards…'
       : status === 'failed'
-        ? 'Couldn’t load similar cards.'
+        ? ''
         : status === 'no-data'
           ? `EDHREC data doesn’t cover ${target.name} yet.`
           : shown === 0
@@ -221,9 +221,7 @@ function SimilarRows({
         {message}
       </p>
       {status === 'failed' && (
-        <Button placement="row" className="similar-cards-retry" onClick={retry}>
-          Retry
-        </Button>
+        <LoadError tone="partial" message="Couldn’t load similar cards." onRetry={retry} />
       )}
       {group('From your collection', owned, 0)}
       {group('Other cards', others, owned.length)}

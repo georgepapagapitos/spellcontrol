@@ -33,7 +33,3 @@
 .similar-cards-status:empty {
   position: absolute;
 }
-
-.similar-cards-retry {
-  align-self: flex-start;
-}

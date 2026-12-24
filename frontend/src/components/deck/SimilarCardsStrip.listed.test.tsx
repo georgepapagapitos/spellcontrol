@@ -159,8 +159,8 @@ describe('Similar cards: nothing rather than something wrong', () => {
   it('says it could not load, and Retry tries again', async () => {
     world.down = true;
     strip();
-    await screen.findByText('Couldn’t load similar cards.');
-    expect(status()).toBe('Couldn’t load similar cards.');
+    const failed = await screen.findByText('Couldn’t load similar cards.');
+    expect(failed.getAttribute('role')).toBe('status');
     world.down = false;
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await offered()).toEqual(['Path to Exile']);
