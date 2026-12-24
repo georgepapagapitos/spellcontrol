@@ -140,18 +140,18 @@ export function scoreSimilarity(
 /** A candidate costing more than this above the card isn't a replacement. */
 const MAX_MV_ABOVE = 2;
 /** Past this EDHREC rank a card is too rarely played to recommend unprompted. */
-const MAX_RANK = 16000;
+const MAX_RANK = 8000;
 /** Tag overlap that admits a card by itself, and with a score over the floor. */
-const JOB_ALONE = 0.5;
-const JOB_WITH_FACTS = 0.25;
+const JOB_ALONE = 0.6;
+const JOB_WITH_FACTS = 0.4;
 /** A row scoring under this share of the best one is filler, not a second answer. */
-const KEEP_SHARE = 0.55;
+const KEEP_SHARE = 0.65;
 /**
  * Tags that ARE the card: a card carrying one is only replaced by a card that
  * shares one (Zuran Orb by another land outlet, not any outlet).
  */
 const DEFINING =
-  /^(sacrifice-outlet-.+|alternate-win-condition|token-doubler|trigger-doubler|counter-doubler|overrun|tutor|counterspell|sweeper|anthem|group-slug|creaturefall|hand-size-increase)$/;
+  /^(sacrifice-outlet-.+|typal-(?!creature$).+|alternate-win-condition|token-doubler|trigger-doubler|counter-doubler|overrun|tutor|counterspell|sweeper|anthem|group-slug|landfall|creaturefall|death-trigger|hand-size-increase)$/;
 
 export interface JobRankInput {
   target: { name: string; type_line?: string; cmc?: number; mana_cost?: string };
@@ -201,6 +201,29 @@ function typesCaredAbout(job: CardJob | undefined, index: CardJobsIndex): string
     if (m) out.push(m[1]!);
   }
   return out;
+}
+
+const COLOR_WORDS: Record<string, string> = {
+  white: 'W', plains: 'W', blue: 'U', island: 'U', black: 'B', swamp: 'B',
+  red: 'R', mountain: 'R', green: 'G', forest: 'G',
+};
+
+/**
+ * Whether a card's text only rewards colors the deck can't have: a Ruby
+ * Medallion is colorless, so identity lets it into a mono-black deck where it
+ * discounts nothing.
+ */
+export function servesOnlyOtherColors(
+  oracleText: string | undefined,
+  identity: readonly string[] | null
+): boolean {
+  if (!identity || !oracleText) return false;
+  const named = [
+    ...oracleText.matchAll(
+      /\b(white|blue|black|red|green) (?:spells?|creatures? you control|permanents? you control)|\b(?:snow )?(plains|island|swamp|mountain|forest)s?\b(?: cards?)?/gi
+    ),
+  ].map((m) => COLOR_WORDS[(m[1] ?? m[2])!.toLowerCase()]!);
+  return named.length > 0 && !named.some((c) => identity.includes(c));
 }
 
 export function rankByJob(input: JobRankInput): { owned: JobRow[]; discovery: JobRow[] } {

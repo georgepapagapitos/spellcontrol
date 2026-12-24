@@ -5,7 +5,7 @@
 // below are each card's real ones from card-jobs.json.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { indexCardJobs, loadCardJobs, resetCardJobs, type CardJobsPayload } from './card-jobs';
-import { rankByJob, type JobRankInput } from './similar-cards';
+import { rankByJob, servesOnlyOtherColors, type JobRankInput } from './similar-cards';
 
 type Row = [identity: string, rank: number, tags: string[]];
 
@@ -152,5 +152,16 @@ describe('loadCardJobs', () => {
     });
     expect(dfc.get('Front')?.name).toBe('Front // Back');
     expect(dfc.get('Front')?.rank).toBeNull();
+  });
+});
+
+describe('servesOnlyOtherColors', () => {
+  it('drops a card that only rewards colors the deck cannot have', () => {
+    const ruby = 'Red spells you cast cost {1} less to cast.';
+    expect(servesOnlyOtherColors(ruby, ['B'])).toBe(true);
+    expect(servesOnlyOtherColors(ruby, ['R', 'B'])).toBe(false);
+    expect(servesOnlyOtherColors('Search your library for a snow Forest card.', ['W'])).toBe(true);
+    expect(servesOnlyOtherColors('Destroy target creature.', ['B'])).toBe(false);
+    expect(servesOnlyOtherColors(ruby, null)).toBe(false);
   });
 });

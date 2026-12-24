@@ -80,8 +80,8 @@ function toChange(c: SimilarCandidate, group: 'owned' | 'discovery', anchorName:
   };
 }
 
-/** Rows shown per group. */
-const SHOWN_PER_GROUP = 6;
+/** Rows shown per group: the fourth match and below were right far less often than the first. */
+const SHOWN_PER_GROUP = 3;
 
 /**
  * The "Similar cards" section for the card-preview carousel panel: cards that

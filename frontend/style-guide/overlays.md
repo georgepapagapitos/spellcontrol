@@ -238,7 +238,10 @@ calc(100vw - 4rem)) }`) — the two-class form outweighs the shell rule
     and pushed Printing, Rulings and Legalities out of reach of a player who
     opened the card to read it. Opening one is remembered for every card, a
     closed one records no "shown" suggestion label, and Similar cards leaves
-    out a card Swap this card already lists.
+    out a card Swap this card already lists. Similar cards does nothing at all
+    until it is opened, so its closed row says what it is ("Cards that do the
+    same job"), not a count; opened, it shows at most three owned and three
+    other rows, and "No close match for {card}." rather than a near miss.
   - **Played in** (`components/card/PlayedInSection.tsx`, E519) lists the
     commanders EDHREC sees the card played under: the card's own rate across
     decks that can play it, the Top commanders (five, then Show all) and New

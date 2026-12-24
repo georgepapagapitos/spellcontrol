@@ -11,7 +11,7 @@
  * section is open.
  */
 import { useEffect, useState } from 'react';
-import { rankByJob, type SimilarCandidate } from '@/lib/coach/similar-cards';
+import { rankByJob, servesOnlyOtherColors, type SimilarCandidate } from '@/lib/coach/similar-cards';
 import { loadCardJobs } from '@/lib/coach/card-jobs';
 import { withinColorIdentity } from '@/lib/coach/card-matching';
 import type { ChangeOwnership } from '@/lib/coach/deck-change';
@@ -139,6 +139,7 @@ export function useSimilarCards({
           if (!card) return [];
           if (!readsFormatLegal(card, legalityKey) || bannedNames?.has(card.name)) return [];
           if (identity && !withinColorIdentity(card, identity)) return [];
+          if (servesOnlyOtherColors(card.oracle_text, identity)) return [];
           return [
             {
               name: card.name,
