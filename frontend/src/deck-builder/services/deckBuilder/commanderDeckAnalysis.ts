@@ -1,5 +1,5 @@
 import { logger } from '@/lib/util/logger';
-import { bestEffortBudget } from '@/deck-builder/lib/best-effort';
+import { bestEffortBudget, onCopies } from '@/deck-builder/lib/best-effort';
 import { HARDCODED_GAME_CHANGERS, resolveComboTemplates } from '@spellcontrol/deck-metrics';
 import { ensureCardTags, getCardTags, isKnownCardTag } from '@/lib/cards/card-tags';
 import type {
@@ -964,9 +964,8 @@ export async function analyzeCommanderDeck(
       // Backfill price/cmc/type onto the EDHREC recommendation pool so the Cost
       // optimizer has priced alternatives and Optimize's curve-fill/confidence
       // bands work (the manual path doesn't get the generator's enrichment).
-      await scryfallBudget(
-        enrichRecommendationPrices(gradeBracket.analysis.recommendations),
-        undefined
+      await onCopies(scryfallBudget, [gradeBracket.analysis.recommendations], ([recs]) =>
+        enrichRecommendationPrices(recs!)
       );
       optimizeSwaps = computeOptimizeSwaps(
         gradeBracket.analysis,
@@ -1068,33 +1067,35 @@ export async function analyzeCommanderDeck(
     dropExcluded(optimizeSwaps?.additions, (a) => a.name, excluded);
     dropExcluded(synergyAnalysis?.suggestions, (x) => x.cardName, excluded);
     if (prefersOneSidedWipes(commanders, commanderProfile, params.cards)) {
-      await scryfallBudget(
-        dropSymmetricWipes([gapAnalysis, optimizeSwaps?.additions ?? []], (names) =>
+      await onCopies(scryfallBudget, [gapAnalysis, optimizeSwaps?.additions], ([gaps, adds]) =>
+        dropSymmetricWipes([gaps!, adds ?? []], (names) =>
           getCardsByNames(names, undefined, undefined, { priceTail: false })
-        ),
-        undefined
+        )
       );
     }
     // Price + rarity (and format legality) of every card Coach may suggest.
     const pageIndex = buildPlayRateIndex(edhrecData);
-    const suggestionCards = await scryfallBudget(
-      stampCandidateCardData(
-        {
-          mtgFormat: params.mtgFormat,
-          gaps: gapAnalysis,
-          additions: optimizeSwaps?.additions,
-          synergy: synergyAnalysis?.suggestions,
-          loose: (params.oneAwayCombos ?? []).flatMap((m) =>
-            m.combo.cards
-              .filter((c) => m.missingOracleIds.includes(c.oracleId))
-              .map((c) => c.cardName)
-          ),
-          inclusionOf: (name) => lookupInclusion(pageIndex, name),
-        },
-        (names) => getCardsByNames(names, undefined, undefined, { priceTail: false })
-      ),
-      {}
-    );
+    const suggestionCards =
+      (await onCopies(
+        scryfallBudget,
+        [gapAnalysis, optimizeSwaps?.additions, synergyAnalysis?.suggestions],
+        ([gaps, additions, synergy]) =>
+          stampCandidateCardData(
+            {
+              mtgFormat: params.mtgFormat,
+              gaps,
+              additions,
+              synergy,
+              loose: (params.oneAwayCombos ?? []).flatMap((m) =>
+                m.combo.cards
+                  .filter((c) => m.missingOracleIds.includes(c.oracleId))
+                  .map((c) => c.cardName)
+              ),
+              inclusionOf: (name) => lookupInclusion(pageIndex, name),
+            },
+            (names) => getCardsByNames(names, undefined, undefined, { priceTail: false })
+          )
+      )) ?? {};
 
     // Bracket Fit coaching plan — only when a target bracket is set. The engine
     // re-runs the real estimateBracket in its verify loop, so it must receive the
