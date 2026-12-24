@@ -64,7 +64,6 @@ const similar = (excludeNames?: string[]) => (
     target={{ name: 'Rampant Growth' } as ScryfallCard}
     deckCardNames={[]}
     excludeNames={excludeNames}
-    collectionCards={[]}
     ownershipFor={() => 'unowned'}
     freeCountFor={() => 0}
     identity={['G']}
