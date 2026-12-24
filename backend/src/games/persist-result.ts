@@ -115,10 +115,11 @@ export async function buildGameResultRow(
 }
 
 /**
- * Insert a row, idempotently. `ON CONFLICT (session_id) DO NOTHING` absorbs
- * retries and replays; resolves `true` when this call wrote the row and
- * `false` when one already existed (whoever wrote it first wins — a result is
- * immutable once recorded).
+ * Insert a row, idempotently: resolves `true` when this call wrote the row and
+ * `false` when the one already there stands. Retries and replays leave it
+ * alone, since a result is immutable once recorded. The one exception is a
+ * paper Horde game its recorder rewound and finished again (E1204): the same
+ * id arrives with a later `endedAt`, and that finish replaces the row.
  */
 export async function insertGameResult(row: GameResultRow, pool: Pool): Promise<boolean> {
   const res = await pool.query(
@@ -128,7 +129,15 @@ export async function insertGameResult(row: GameResultRow, pool: Pool): Promise<
         mode, recorded_by_user_id, host_user_id, coop_outcome, horde_id, turn_order,
         commander_damage_enabled, poison_enabled)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
-     ON CONFLICT (session_id) DO NOTHING`,
+     ON CONFLICT (session_id) DO UPDATE SET
+       winner_seat = EXCLUDED.winner_seat, winner_user_id = EXCLUDED.winner_user_id,
+       ended_at = EXCLUDED.ended_at, duration_ms = EXCLUDED.duration_ms,
+       participants = EXCLUDED.participants, notable_events = EXCLUDED.notable_events,
+       summary = EXCLUDED.summary, coop_outcome = EXCLUDED.coop_outcome
+     WHERE game_results.mode = 'local' AND game_results.format = 'horde'
+       AND EXCLUDED.mode = 'local' AND EXCLUDED.format = 'horde'
+       AND game_results.recorded_by_user_id = EXCLUDED.recorded_by_user_id
+       AND game_results.ended_at < EXCLUDED.ended_at`,
     [
       row.sessionId,
       row.code,
