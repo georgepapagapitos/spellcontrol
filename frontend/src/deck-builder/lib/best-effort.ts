@@ -35,3 +35,34 @@ export function bestEffortBudget(ms: number) {
     }
   };
 }
+
+/**
+ * A best-effort step that edits rows where they are (stamps a price, drops a
+ * row). It works on copies, and the lists change only when it finishes inside
+ * the budget: work that timed out keeps running, and must never reach a result
+ * already returned, which the deck store holds and freezes.
+ */
+export async function onCopies<L extends (object[] | undefined)[], R>(
+  within: ReturnType<typeof bestEffortBudget>,
+  lists: [...L],
+  step: (copies: L) => Promise<R>
+): Promise<R | undefined> {
+  const original = new Map<object, object>();
+  const copies = lists.map((list) =>
+    list?.map((row) => {
+      const copy = { ...row };
+      original.set(copy, row);
+      return copy;
+    })
+  ) as L;
+  const done = await within<{ value: R } | null>(
+    step(copies).then((value) => ({ value })),
+    null
+  );
+  if (!done) return undefined;
+  // Written back onto the same row objects, which other lists may share.
+  lists.forEach((list, i) =>
+    list?.splice(0, list.length, ...copies[i]!.map((c) => Object.assign(original.get(c)!, c)))
+  );
+  return done.value;
+}
