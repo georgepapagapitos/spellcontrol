@@ -128,3 +128,236 @@ describe('Use my copy on an In the box card', () => {
     expect(current().extras![0].allocatedCopyId).toBe('c1019');
   });
 });
+
+// E1159: Undo used to write both decks' pre-move snapshots back, which under
+// last-write-wins sync wiped whatever had changed in either deck since.
+describe('Undo of a cross-deck move', () => {
+  const spare = { name: 'Arcane Signet', id: 'sf-signet' } as ScryfallCard;
+  const byId = (id: string) => useDecksStore.getState().decks.find((d) => d.id === id)!;
+  const two = (donor: Partial<Deck> = {}) => [
+    makeDeck({ id: 'd1', cards: [slot('mine', null)] }),
+    makeDeck({ id: 'd2', name: 'Donor', cards: [slot('theirs', 'c1')], ...donor }),
+  ];
+  const move = () => {
+    const view = hook();
+    act(() => view.current.handleMoveSharedCopy('mine'));
+    return () => act(() => useToastsStore.getState().toasts.at(-1)!.onAction!());
+  };
+  const lastMessage = () => useToastsStore.getState().toasts.at(-1)?.message;
+  const refusal = "Couldn't undo. The card has changed since the move.";
+
+  it('gives the copy back and keeps edits made to either deck since', () => {
+    useDecksStore.setState({ decks: two() });
+    const undo = move();
+    expect(byId('d1').cards[0].allocatedCopyId).toBe('c1');
+    expect(byId('d2').cards[0].allocatedCopyId).toBeNull();
+    act(() => {
+      useDecksStore.getState().addCard('d2', spare, null);
+      useDecksStore.getState().addCard('d1', spare, null);
+      useDecksStore.getState().renameDeck('d2', 'Renamed elsewhere');
+    });
+    undo();
+    expect(byId('d2').name).toBe('Renamed elsewhere');
+    expect(byId('d2').cards.map((c) => [c.card.name, c.allocatedCopyId])).toEqual([
+      ['Sol Ring', 'c1'],
+      ['Arcane Signet', null],
+    ]);
+    expect(byId('d1').cards.map((c) => [c.card.name, c.allocatedCopyId])).toEqual([
+      ['Sol Ring', null],
+      ['Arcane Signet', null],
+    ]);
+  });
+
+  it('refuses, changing nothing, when the donor slot changed meanwhile', () => {
+    useDecksStore.setState({ decks: two() });
+    const undo = move();
+    act(() => {
+      useDecksStore.getState().removeCard('d2', 'theirs');
+    });
+    const before = useDecksStore.getState().decks;
+    undo();
+    expect(useDecksStore.getState().decks).toBe(before);
+    expect(lastMessage()).toBe(refusal);
+  });
+
+  it('refuses when the moved slot holds another copy now', () => {
+    useDecksStore.setState({ decks: two() });
+    const undo = move();
+    act(() => {
+      useDecksStore.getState().setCardAllocation('d1', 'mine', 'c9');
+    });
+    undo();
+    expect(byId('d1').cards[0].allocatedCopyId).toBe('c9');
+    expect(byId('d2').cards[0].allocatedCopyId).toBeNull();
+    expect(lastMessage()).toBe(refusal);
+  });
+
+  it('gives a commander seat its copy back', () => {
+    useDecksStore.setState({
+      decks: two({ cards: [], commander: card, commanderAllocatedCopyId: 'c1' }),
+    });
+    const undo = move();
+    expect(byId('d2').commanderAllocatedCopyId).toBeNull();
+    undo();
+    expect(byId('d2').commanderAllocatedCopyId).toBe('c1');
+    expect(byId('d1').cards[0].allocatedCopyId).toBeNull();
+  });
+
+  it('puts a re-seated sideboard slot back', () => {
+    useDecksStore.setState({ decks: two({ cards: [], sideboard: [slot('sb', 'c1')] }) });
+    const undo = move();
+    undo();
+    expect(byId('d2').sideboard).toMatchObject([{ slotId: 'sb', allocatedCopyId: 'c1' }]);
+    expect(byId('d2').sideboard).toHaveLength(1);
+  });
+
+  type Cube = ReturnType<typeof useCubeStore.getState>['saved'][number];
+  const cubeCard = (name: string) => ({
+    name,
+    oracleId: `o-${name}`,
+    colors: [],
+    cmc: 1,
+    typeLine: 'Artifact',
+    role: null,
+  });
+  /** A physical cube of these cards; only the Sol Ring holds a copy. */
+  const seedCube = (names: string[]) => {
+    const picks = names.map((n) => ({ card: cubeCard(n), bucket: 'C', reason: '' }));
+    useCubeStore.setState({
+      saved: [
+        {
+          id: 'q',
+          name: 'Cube',
+          isPhysical: true,
+          size: 360,
+          cube: { picks, byBucket: { C: picks.length }, size: 360 },
+          picks: names.map((n, i) => ({
+            slotId: `${i}`,
+            card: cubeCard(n),
+            allocatedCopyId: n === card.name ? 'c1' : null,
+            printingFinishKey: null,
+          })),
+        } as unknown as Cube,
+      ],
+    });
+    useDecksStore.setState({ decks: [two()[0]] });
+  };
+  const bound = () =>
+    useCubeStore
+      .getState()
+      .saved[0].picks.filter((p) => p.allocatedCopyId)
+      .map((p) => [p.card.name, p.allocatedCopyId]);
+  const cubeStore = () => useCubeStore.getState();
+  const refused = () => {
+    expect(bound()).toEqual([]);
+    expect(byId('d1').cards[0].allocatedCopyId).toBe('c1');
+    expect(lastMessage()).toBe(refusal);
+  };
+
+  it('gives a cube pick its copy back', () => {
+    seedCube(['Mox', card.name]);
+    const undo = move();
+    expect(bound()).toEqual([]);
+    undo();
+    expect(bound()).toEqual([[card.name, 'c1']]);
+    expect(byId('d1').cards[0].allocatedCopyId).toBeNull();
+  });
+
+  // A pick's slotId is its position: these edits renumber the picks.
+  it('follows the pick after a removal above it', () => {
+    seedCube(['Ancestral', card.name, 'Mox']);
+    const undo = move();
+    act(() => {
+      cubeStore().removePick('q', 0);
+    });
+    undo();
+    expect(bound()).toEqual([[card.name, 'c1']]);
+  });
+
+  it('refuses when the released pick was swapped for another card', () => {
+    seedCube([card.name, 'Mox']);
+    const undo = move();
+    act(() => {
+      cubeStore().swapPick('q', 0, cubeCard('Counterspell'), [], []);
+    });
+    undo();
+    refused();
+  });
+
+  it('refuses when the released card was banned', () => {
+    seedCube([card.name, 'Mox']);
+    const undo = move();
+    act(() => {
+      cubeStore().banCard('q', `o-${card.name}`);
+    });
+    undo();
+    refused();
+  });
+
+  it('gives the copy to an empty pick of the same card when there are two', () => {
+    seedCube(['Mox', card.name, card.name]);
+    useCubeStore.setState({
+      saved: cubeStore().saved.map((c) => ({
+        ...c,
+        picks: c.picks.map((p, i) => (i === 2 ? { ...p, allocatedCopyId: null } : p)),
+      })),
+    });
+    const undo = move();
+    // The released pick goes, and the other one of the card changes places.
+    act(() => {
+      useCubeStore.setState({
+        saved: cubeStore().saved.map((c) => ({
+          ...c,
+          picks: [
+            { ...c.picks[2], slotId: '0' },
+            { ...c.picks[0], slotId: '1' },
+          ],
+        })),
+      });
+    });
+    undo();
+    expect(bound()).toEqual([[card.name, 'c1']]);
+  });
+
+  it('follows a cube reordered on another device', () => {
+    seedCube([card.name, 'Mox']);
+    const undo = move();
+    act(() => {
+      useCubeStore.setState({
+        saved: cubeStore().saved.map((c) => ({
+          ...c,
+          picks: [...c.picks].reverse().map((p, i) => ({ ...p, slotId: `${i}` })),
+        })),
+      });
+    });
+    undo();
+    expect(bound()).toEqual([[card.name, 'c1']]);
+  });
+
+  it('refuses when a removed donor slot is back in another zone', () => {
+    useDecksStore.setState({ decks: two() });
+    const view = hook();
+    act(() => {
+      view.current.executeReallocation({
+        donorDeckId: 'd2',
+        recipientDeckId: 'd1',
+        recipientApply: () => useDecksStore.getState().setCardAllocation('d1', 'mine', 'c1'),
+        donorApply: () => useDecksStore.getState().removeCard('d2', 'theirs'),
+        label: 'Moved',
+      });
+    });
+    const undo = () => useToastsStore.getState().toasts.at(-1)!.onAction!();
+    act(() => {
+      useDecksStore.setState({
+        decks: useDecksStore
+          .getState()
+          .decks.map((d) => (d.id === 'd2' ? { ...d, sideboard: [slot('theirs', null)] } : d)),
+      });
+    });
+    act(() => {
+      undo();
+    });
+    expect(byId('d2').cards).toEqual([]);
+    expect(lastMessage()).toBe(refusal);
+  });
+});
