@@ -256,14 +256,32 @@ describe('UpgradePlanSheet', () => {
     expect(planRows()).toEqual(['Harrow']);
   });
 
+  it('holds the plan and Apply until the card facts load, and offers a retry', () => {
+    const retry = vi.fn();
+    const facts = (ready: boolean, failed: boolean) => ({
+      ...tools,
+      cardFacts: { ready, failed, retry },
+    });
+    const { rerender } = render(<UpgradePlanSheet {...props({ tools: facts(false, false) })} />);
+    expect(planRows()).toEqual([]);
+    const apply = screen.queryByRole('button', { name: /^Apply [0-9]+ swap/ });
+    expect((apply as HTMLButtonElement | null)?.disabled ?? true).toBe(true);
+    rerender(<UpgradePlanSheet {...props({ tools: facts(false, true) })} />);
+    fireEvent.click(button(/retry|try again/i));
+    expect(retry).toHaveBeenCalled();
+    expect(planRows()).toEqual([]);
+    rerender(<UpgradePlanSheet {...props({ tools: facts(true, false) })} />);
+    expect(planRows().length).toBeGreaterThan(0);
+  });
+
   it('says the objective found no upgrade, not that the budget is short', () => {
-    // E540 S9: every swap Coach found scores worse, or would cut a card the deck needs.
+    // E540 S9: every swap scores worse, or gives up a card the deck relies on.
     const refuseAll = {
       verdict: () => ({ status: 'refused' as const, delta: -1, reason: 'scores worse' }),
       loss: () => ({ loss: false as const }),
     };
     render(<UpgradePlanSheet {...props({ judge: refuseAll })} />);
-    expect(screen.getByText('Nothing here improves the deck.')).toBeTruthy();
+    expect(screen.getByText('No clear upgrade to plan.')).toBeTruthy();
     expect(screen.queryByText(/Nothing fits/)).toBeNull();
     expect(planRows()).toEqual([]);
   });

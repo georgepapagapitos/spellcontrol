@@ -69,7 +69,7 @@ export function SupportRoles({
   /** The deck's resolved archetype; checks run for the ones the density measurement covers. */
   archetype?: Archetype;
 }) {
-  const ready = useCardFactsReady();
+  const { ready } = useCardFactsReady();
   const roles = useMemo<SupportRoleSummary[]>(
     () => (ready ? summarizeSupportRoles(cards).filter((r) => r.role !== 'winCon') : []),
     [cards, ready]

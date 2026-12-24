@@ -14,6 +14,7 @@ import {
 } from '@/deck-builder/services/deckBuilder/bracketEstimator';
 import { isPowerSignal } from '@/deck-builder/services/deckBuilder/bracketFit';
 import { getCardRole } from '@/deck-builder/services/tagger/client';
+import { getCachedCard } from '@/deck-builder/services/scryfall/client';
 import { comboMatchesToDetected } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
 import type { ScryfallCard } from '@/deck-builder/types';
 import type { WinConditionAnalysis } from '@/deck-builder/services/winConditions/types';
@@ -39,6 +40,9 @@ export interface UpgradePlanToolsInput {
   commanders: ScryfallCard[];
   /** The staples the analysis lists as missing (the deck's gapAnalysis). */
   gaps?: readonly { name: string; inclusion: number }[];
+  /** The cards Coach already flags as weak (optimizer removals and misfits): the
+   *  missing-staple floor doesn't hold them, as in the replace prompt. */
+  flagged?: readonly { name: string }[];
   /** The deck's win paths: an alt-win card is a finisher, never a cut. */
   winConditions?: Pick<WinConditionAnalysis, 'primary' | 'secondary'> | null;
 }
@@ -67,6 +71,8 @@ export interface UpgradePlanTools {
    * takes no cut they hold, whatever list offered it.
    */
   protects: (add: Change, cutName: string) => boolean;
+  /** Set by the deck page: the protections aren't whole until the card facts load. */
+  cardFacts?: { ready: boolean; failed: boolean; retry: () => void };
   /** Why a card moves the bracket, in the player's words ("Tutor"). */
   bracketReason: (c: Change) => string;
   /** Basic lands in the list, and lands in it that fetch a basic. */
@@ -129,13 +135,17 @@ export function buildUpgradePlanTools(input: UpgradePlanToolsInput): UpgradePlan
         .flatMap((w) => w!.evidence)
     ),
     gaps: input.gaps,
+    flagged: new Set((input.flagged ?? []).map((f) => f.name.toLowerCase())),
   });
   const byName = new Map(deckCards.map((c) => [c.name, c]));
   const protects = (add: Change, cutName: string): boolean => {
     const cut = byName.get(cutName);
     const held = cut ? protection(cut) : null;
-    // An engine or commander-plan card may leave for one that does its job.
-    return !!held && !(add.card && held.exempt?.(add.card));
+    if (!held?.exempt) return !!held;
+    // An engine or commander-plan card may leave for one that does its job. Gap
+    // and optimizer adds carry no card: it is in the cache the analysis filled.
+    const incoming = add.card ?? getCachedCard(add.name);
+    return !incoming || !held.exempt(incoming);
   };
 
   // Never a combo piece or a basic; the planner's role floor covers the rest.

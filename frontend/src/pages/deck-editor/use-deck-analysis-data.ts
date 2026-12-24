@@ -185,12 +185,12 @@ export function useDeckAnalysisData({
   // E458: the upgrade plan's bracket side. Built only while the plan is open:
   // it runs the estimator, which a closed sheet has no use for.
   const planAvailable = !!deck?.commander && !!formatConfig?.hasCommander;
-  const factsReady = useCardFactsReady(planOpen);
+  const cardFacts = useCardFactsReady(planOpen);
   const upgradePlanTools = useMemo(() => {
     if (!planOpen || !deck?.commander || !DECK_FORMAT_CONFIGS[deck.format].hasCommander) {
       return null;
     }
-    return buildUpgradePlanTools({
+    const tools = buildUpgradePlanTools({
       deckCards: deck.cards.map((c) => c.card),
       commanderNames: [deck.commander.name, deck.partnerCommander?.name].filter(
         (n): n is string => !!n
@@ -205,9 +205,11 @@ export function useDeckAnalysisData({
       commanders: [deck.commander, deck.partnerCommander ?? []].flat(),
       gaps: deck.gapAnalysis,
       winConditions: deck.winConditions,
+      flagged: [...(deck.optimizeSwaps?.removals ?? []), ...(deck.misfits ?? [])],
     });
-    // taggerReady and factsReady: the protections read both.
-  }, [planOpen, deck, mainboardComboData, liveRoleCounts, taggerReady, factsReady]);
+    return { ...tools, cardFacts };
+    // taggerReady: the protections read the tagger.
+  }, [planOpen, deck, mainboardComboData, liveRoleCounts, taggerReady, cardFacts]);
 
   const replaceCuts = useReplaceCuts(
     deck,

@@ -186,6 +186,7 @@ export async function planLaneAdvise(
     commanders: [state.commander, state.partner ?? []].flat(),
     gaps: a.gapAnalysis,
     winConditions: a.winConditions,
+    flagged: [...(a.optimizeSwaps?.removals ?? []), ...(a.misfits ?? [])],
   });
   const tierById = new Map(pass1.view.feed.map((r) => [r.change.id, r.tier]));
   const moves = pass1.view.feed.map((r) => r.change).filter((c) => c.type !== 'cut');

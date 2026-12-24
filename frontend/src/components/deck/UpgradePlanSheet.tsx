@@ -239,10 +239,8 @@ export function UpgradePlanSheet({
   const budget =
     budgetChoice === 'custom' ? Math.max(0, Number.parseFloat(customAmount) || 0) : budgetChoice;
 
-  const priceNames = useMemo(
-    () => moves.filter((c) => c.ownership !== 'owned').map((c) => c.name),
-    [moves]
-  );
+  // Owned moves too: the lookup also fills the card cache `protects` reads.
+  const priceNames = useMemo(() => moves.map((c) => c.name), [moves]);
   const { prices, loaded: pricesLoaded } = useCardPriceLookup(priceNames, MAX_PRICED);
 
   // The feed's own cuts first, then the deck's weakest cards by play-rate.
@@ -686,7 +684,13 @@ export function UpgradePlanSheet({
 
   // Empty because the objective refused every swap, not because the budget is short.
   const noUpgrades = plan.notUpgrades > 0 && !plan.nextOverBudget;
-  const loading = analysisState === 'pending' || (analysisState !== 'error' && !pricesLoaded);
+  // Finisher and survival protections read the card facts: no plan, and no
+  // Apply, until they are in.
+  const facts = tools.cardFacts;
+  const loading =
+    analysisState === 'pending' ||
+    (analysisState !== 'error' && !pricesLoaded) ||
+    (!!facts && !facts.ready && !facts.failed);
   const keptNote =
     lastEvent?.kind === 'keep'
       ? (() => {
@@ -702,7 +706,9 @@ export function UpgradePlanSheet({
       : null;
 
   let body: JSX.Element;
-  if (analysisState === 'error' || (edhrecMissing && moves.length === 0)) {
+  if (facts?.failed) {
+    body = <DeckAnalysisSkeleton status="error" onRetry={facts.retry} />;
+  } else if (analysisState === 'error' || (edhrecMissing && moves.length === 0)) {
     body = (
       <DeckAnalysisSkeleton
         status={analysisState === 'error' ? 'error' : (edhrecMissing ?? 'error')}
@@ -718,7 +724,7 @@ export function UpgradePlanSheet({
         className="upgrade-plan-empty"
         tagline={
           noUpgrades
-            ? 'Nothing here improves the deck.'
+            ? 'No clear upgrade to plan.'
             : unspentCause === 'bracket'
               ? `Everything left out goes past ${bracketGoalPhrase}.`
               : unspentCause === 'no-price'
@@ -727,7 +733,7 @@ export function UpgradePlanSheet({
         }
         hint={
           noUpgrades
-            ? 'Every swap Coach found scores worse, or would cut a card the deck needs.'
+            ? 'Each swap here scores worse or gives up a card the deck relies on. Single swaps are still in Coach.'
             : unspentCause === 'bracket'
               ? canMoveUp
                 ? `Plan for Bracket ${upTarget} or any bracket to see them.`
@@ -844,7 +850,7 @@ export function UpgradePlanSheet({
   }
 
   const count = plan.picks.length;
-  const ready = !loading && count > 0;
+  const ready = !loading && !facts?.failed && count > 0;
   const applyLabel = `Apply ${count} ${count === 1 ? 'swap' : 'swaps'}`;
 
   return (

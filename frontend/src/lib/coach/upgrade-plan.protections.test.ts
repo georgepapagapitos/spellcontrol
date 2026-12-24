@@ -1,7 +1,7 @@
 // The upgrade plan cut by play rate alone: Sylvan Library, a cEDH list's Mystic
 // Remora, all four of Grand Arbiter's high-lift cards. It reads the Coach's one
 // protection set now, and a card with no play rate is unknown, not weak.
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ScryfallCard } from '@/deck-builder/types';
 import { setCardFactsSnapshot } from '@/deck-builder/services/cardFacts';
 import {
@@ -12,7 +12,15 @@ import { analyzeDeckSynergy } from '@/deck-builder/services/synergy/deckSynergy'
 import { createCoachProtections } from './coach-protections';
 import type { Change } from './deck-change';
 import { planUpgrades } from './upgrade-plan';
-import { buildUpgradePlanTools } from './upgrade-plan-tools';
+import { buildUpgradePlanTools, type UpgradePlanToolsInput } from './upgrade-plan-tools';
+
+// Gap and optimizer adds carry no card: the tools read it from the Scryfall
+// cache, stood in for here.
+const cached = vi.hoisted(() => new Map<string, unknown>());
+vi.mock('@/deck-builder/services/scryfall/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/deck-builder/services/scryfall/client')>()),
+  getCachedCard: (name: string) => cached.get(name),
+}));
 
 beforeAll(() => setCardFactsSnapshot(coachCardFactsSnapshot()));
 afterAll(() => setCardFactsSnapshot(null));
@@ -99,4 +107,89 @@ describe('the upgrade plan over the Coach protections', () => {
       });
     }
   }
+});
+
+describe('the upgrade plan over a held card with a like-for-like exit', () => {
+  const tools = (over: Partial<UpgradePlanToolsInput> = {}) =>
+    buildUpgradePlanTools({
+      deckCards: deck,
+      commanders: commanders.slice(0, 1),
+      commanderNames: [commanders[0].name],
+      combos: null,
+      roleCounts: {},
+      estimate: 2,
+      stated: null,
+      ...over,
+    });
+  // Held, but only until a card doing the same job comes in.
+  const soft = () => {
+    const hold = createCoachProtections({
+      commanders: commanders.slice(0, 1),
+      invested: analyzeDeckSynergy(deck).invested,
+      inclusionOf: () => undefined,
+    });
+    const found = deck.filter((c) => !isLand(c) && !commanders.includes(c) && hold(c)?.exempt);
+    expect(found.length).toBeGreaterThan(0);
+    return found;
+  };
+  const bare = (name: string): Change => ({
+    id: `add:${name}`,
+    type: 'add',
+    lane: 'fill-gaps',
+    name,
+    ownership: 'owned',
+    inclusion: 90,
+  });
+
+  it('lets it leave for an add that does its job, when the add carries no card', () => {
+    for (const cut of soft()) {
+      const twin = `Twin of ${cut.name}`;
+      cached.set(twin, { ...cut, id: twin, name: twin });
+      expect(tools().protects(bare(twin), cut.name), cut.name).toBe(false);
+      const plan = planUpgrades(
+        {
+          moves: [bare(twin)],
+          cuts: [{ id: 'c', type: 'cut', lane: 'upgrade', name: cut.name, inclusion: 3 }],
+          protects: tools().protects,
+          roleCounts: {},
+          roleTargets: {},
+          openSlots: 0,
+          priceOf: () => 0,
+          raisesBracket: () => false,
+          isGameChanger: () => false,
+          gameChangerRoom: 0,
+          ceiling: 5,
+        },
+        { budget: 0, goal: 'any', ownedFree: true }
+      );
+      expect(plan.picks.map((p) => p.cutName)).toEqual([cut.name]);
+    }
+  });
+
+  it('keeps it against an add that does another job, or one not in the cache', () => {
+    cached.set('Blank', { id: 'b', name: 'Blank', type_line: 'Artifact', oracle_text: '' });
+    for (const cut of soft()) {
+      expect(tools().protects(bare('Blank'), cut.name), cut.name).toBe(true);
+      expect(tools().protects(bare('Never Looked Up'), cut.name), cut.name).toBe(true);
+    }
+  });
+
+  it('does not hold a card Coach already flags under the missing-staple floor', () => {
+    const held = deck.find(
+      (c) =>
+        !isLand(c) &&
+        tools({
+          gaps: [{ name: 'Missing', inclusion: 10 }],
+          cardInclusionMap: { [c.name]: 20 },
+        }).protects(bare('Blank'), c.name) &&
+        !tools({ cardInclusionMap: { [c.name]: 20 } }).protects(bare('Blank'), c.name)
+    )!;
+    expect(held).toBeDefined();
+    const flagged = tools({
+      gaps: [{ name: 'Missing', inclusion: 10 }],
+      cardInclusionMap: { [held.name]: 20 },
+      flagged: [{ name: held.name }],
+    });
+    expect(flagged.protects(bare('Blank'), held.name)).toBe(false);
+  });
 });
