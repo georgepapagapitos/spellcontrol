@@ -98,6 +98,13 @@ describe('mana for one creature type', () => {
     expect(rate('Charm')).toBe(0);
   });
 
+  it('names the commander’s type when another is just as common', () => {
+    // Two Goblins against the commander, who counts as two.
+    const rate = play(VAMPIRE, [...copies(TERRITORY, 24), GOBLIN, GOBLIN]);
+    near(rate('Vampire Chief'), 1 - none(24, 8));
+    expect(rate('Lone Goblin')).toBe(0);
+  });
+
   it('pays a kindred spell of the type when the land says any spell of it', () => {
     const realms = printed('Eclipsed Realms', 'Land', {
       oracle_text:
@@ -114,6 +121,125 @@ describe('mana for one creature type', () => {
     const rate = play(VAMPIRE, [...copies(ZIGGURAT, 24), GOBLIN, CHARM]);
     near(rate('Lone Goblin'), 1 - none(24, 8));
     expect(rate('Charm')).toBe(0);
+  });
+});
+
+const land = (name: string, oracle_text: string, produced_mana: string[]) =>
+  printed(name, 'Land', { oracle_text, produced_mana });
+const ANY = ['B', 'C', 'G', 'R', 'U', 'W'];
+
+describe('mana that waits for something', () => {
+  const red = spell('Plain Red', 'Creature — Devil', '{R}', 1);
+  const legend = spell('Red Legend', 'Legendary Creature — Devil', '{R}', 1);
+  const lands24 = 1 - none(24, 8);
+
+  it('gives Plaza of Heroes to a legend, and to the rest only beside one', () => {
+    const plaza = land(
+      'Plaza of Heroes',
+      '{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a legendary spell.\n{T}: Add one mana of any color among legendary permanents you control.',
+      ANY
+    );
+    const rate = play(legend, [...copies(plaza, 24), red]);
+    near(rate('Red Legend'), lands24);
+    expect(rate('Plain Red')).toBe(0);
+  });
+
+  it('gives Spire of Industry no color without an artifact, nor Mox Jasper without a Dragon', () => {
+    const spire = land(
+      'Spire of Industry',
+      '{T}: Add {C}.\n{T}, Pay 1 life: Add one mana of any color. Activate only if you control an artifact.',
+      ANY
+    );
+    expect(play(red, copies(spire, 24))('Plain Red')).toBe(0);
+    const mox = printed('Mox Jasper', 'Legendary Artifact', {
+      mana_cost: '{0}',
+      oracle_text: '{T}: Add one mana of any color. Activate only if you control a Dragon.',
+      produced_mana: ['B', 'G', 'R', 'U', 'W'],
+    });
+    expect(play(red, copies(mox, 24))('Plain Red')).toBe(0);
+  });
+
+  it('keeps Shrine of the Forsaken Gods one colorless land until the seventh', () => {
+    const shrine = land(
+      'Shrine of the Forsaken Gods',
+      '{T}: Add {C}.\n{T}: Add {C}{C}. Spend this mana only to cast colorless spells. Activate only if you control seven or more lands.',
+      ['C']
+    );
+    const seer = spell('Seer', 'Creature — Eldrazi', '{2}{C}', 3);
+    const wastes = land('Wastes', '{T}: Add {C}.', ['C']);
+    near(play(seer, copies(shrine, 40))('Seer'), play(seer, copies(wastes, 40))('Seer') as number);
+  });
+
+  it('lets Great Hall of the Citadel color a legend once a second land pays for it', () => {
+    const hall = land(
+      'Great Hall of the Citadel',
+      '{T}: Add {C}.\n{1}, {T}: Add two mana in any combination of colors. Spend this mana only to cast legendary spells.',
+      ANY
+    );
+    const two = spell('Two Legend', 'Legendary Creature — Devil', '{1}{R}', 2);
+    const rate = play(two, [...copies(hall, 24), red]);
+    near(rate('Two Legend'), 1 - none(24, 9) - (24 * choose(75, 8)) / choose(99, 9));
+    expect(rate('Plain Red')).toBe(0);
+  });
+
+  it('gives Corrupted Crossroads to a devoid spell', () => {
+    const roads = land(
+      'Corrupted Crossroads',
+      '{T}: Add {C}.\n{T}, Pay 1 life: Add one mana of any color. Spend this mana only to cast a spell with devoid.',
+      ANY
+    );
+    const devoid = spell('Devoid Red', 'Creature — Eldrazi', '{R}', 1);
+    devoid.keywords = ['Devoid'];
+    const rate = play(red, [...copies(roads, 24), devoid]);
+    near(rate('Devoid Red'), lands24);
+    expect(rate('Plain Red')).toBe(0);
+  });
+
+  it('gives Hidden Lair its colors the turn it enters, and after that beside a basic', () => {
+    const lair = land(
+      'Hidden Lair',
+      '{T}: Add {C}.\n{T}: Add {U} or {B}. Activate only if this land entered this turn or if you control a basic land.',
+      ['B', 'C', 'U']
+    );
+    const one = spell('One Black', 'Creature — Rat', '{B}', 1);
+    const double = spell('Two Black', 'Creature — Rat', '{B}{B}', 2);
+    const gold = spell('Gold Rat', 'Creature — Rat', '{B}{R}', 2);
+    const rate = play(one, [
+      ...copies(lair, 12),
+      ...copies(basic('Mountain', 'R'), 12),
+      double,
+      gold,
+    ]);
+    near(rate('One Black'), 1 - none(12, 8));
+    expect(rate('Two Black')).toBe(0);
+    near(rate('Gold Rat'), both(12, 9));
+  });
+});
+
+describe('a land that reads its way in untapped', () => {
+  const elf = spell('One Elf', 'Legendary Creature — Elf', '{B}', 1);
+  const palace = land(
+    'Gilt-Leaf Palace',
+    "As this land enters, you may reveal an Elf card from your hand. If you don't, this land enters tapped.\n{T}: Add {B} or {G}.",
+    ['B', 'G']
+  );
+
+  it('enters untapped beside an Elf in hand and tapped without one', () => {
+    expect(play(elf, copies(palace, 24))('One Elf')).toBe(0);
+    const full = play(elf, [
+      ...copies(palace, 24),
+      ...copies(spell('Elf', 'Creature — Elf', '{15}', 15), 75),
+    ]);
+    near(full('One Elf'), 1 - none(24, 8));
+  });
+
+  it('untaps Starting Town early in the game only', () => {
+    const town = land(
+      'Starting Town',
+      "This land enters tapped unless it's your first, second, or third turn of the game.\n{T}: Add {C}.\n{T}, Pay 1 life: Add one mana of any color.",
+      ANY
+    );
+    near(play(elf, copies(town, 24))('One Elf'), 1 - none(24, 8));
   });
 });
 

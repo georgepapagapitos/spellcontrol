@@ -57,6 +57,8 @@ export interface SpendFilter {
   chosenColor: boolean;
   /** Your commander. */
   commander: boolean;
+  /** Spell has devoid. Deck page only. */
+  devoid?: boolean;
 }
 
 export interface SpendRestriction {
@@ -114,6 +116,9 @@ function itemFilter(item: string, extra: Partial<SpendFilter>): SpendFilter {
   return f;
 }
 
+/** Corrupted Crossroads. Read for the deck page only, so the generator's reading stays. */
+const DEVOID: [RegExp, () => Partial<SpendFilter>] = [/^ with devoid/, () => ({ devoid: true })];
+
 const SUFFIXES: ReadonlyArray<[RegExp, (m: RegExpMatchArray) => Partial<SpendFilter>]> = [
   [/^ with mana value (\d+) or_greater/, (m) => ({ minMv: Number(m[1]) })],
   [/^ with \{x\} in (?:its|their) mana costs?/, () => ({ xCost: true })],
@@ -122,7 +127,7 @@ const SUFFIXES: ReadonlyArray<[RegExp, (m: RegExpMatchArray) => Partial<SpendFil
 ];
 
 /** The filters of a "cast …" alternative: "an instant or sorcery spell", "Myr spells". */
-function castFilters(part: string): SpendFilter[] {
+function castFilters(part: string, deckPage: boolean): SpendFilter[] {
   if (/^(?:your commander|a commander spell|commander spells)\b/.test(part)) {
     return [{ ...blankFilter(), commander: true }];
   }
@@ -134,7 +139,7 @@ function castFilters(part: string): SpendFilter[] {
     if (!m) break;
     rest = rest.slice(m[0].length);
     let extra: Partial<SpendFilter> = {};
-    for (const [re, read] of SUFFIXES) {
+    for (const [re, read] of deckPage ? [...SUFFIXES, DEVOID] : SUFFIXES) {
       const s = rest.match(re);
       if (s) {
         extra = read(s);
@@ -166,7 +171,7 @@ const ALTERNATIVES = new RegExp(
  * null when the mana is unrestricted. `text` is the ability's line (or the
  * whole face) lowercased, as `classify.ts` normalizes it.
  */
-export function parseSpendRestriction(text: string): SpendRestriction | null {
+export function parseSpendRestriction(text: string, deckPage = false): SpendRestriction | null {
   const m = text.match(RESTRICTION);
   if (!m) return null;
   const sentence = m[0];
@@ -178,7 +183,7 @@ export function parseSpendRestriction(text: string): SpendRestriction | null {
     const filters: SpendFilter[] = [];
     for (const alt of body.split(ALTERNATIVES)) {
       const cast = /^(?:to\s+)?cast\s+(.*)$/.exec(alt.trim());
-      if (cast) filters.push(...castFilters(cast[1].trim()));
+      if (cast) filters.push(...castFilters(cast[1].trim(), deckPage));
       // "activate abilities …", "pay cumulative upkeep costs", "unlock a door":
       // nothing the goldfish casts.
     }
@@ -224,6 +229,7 @@ export function matches(
   if (f.chosenType && !(chosenTribe && has(chosenTribe))) return false;
   if (f.chosenType && !anyCardType && !(c.kinds & KIND_BITS.creature)) return false;
   if (f.legendary && !c.legendary) return false;
+  if (f.devoid && !c.devoid) return false;
   if (f.colorless && c.colors !== 0) return false;
   if (f.multicolored && bitCount(c.colors) < 2) return false;
   if (f.monocolored && bitCount(c.colors) !== 1) return false;
@@ -375,7 +381,10 @@ export function createSpendRoll(
   const ids = fromCards.map((r) => r.id);
   return (game) => {
     for (const r of all) {
-      const spendable = mulberry32((gameSeed(seed, game) ^ r.salt) >>> 0)() < r.share;
+      // A sure thing draws nothing: each card's stream is its own.
+      const spendable =
+        r.share >= 1 ||
+        (r.share > 0 && mulberry32((gameSeed(seed, game) ^ r.salt) >>> 0)() < r.share);
       r.table[r.id] = spendable ? r.usable : r.base;
     }
     return ids;

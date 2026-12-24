@@ -39,9 +39,8 @@ export interface LandPerm {
   ready: number;
   /** Played as a land drop (a fetch's land counts); false = put in by a ramp spell. */
   fromDrop: boolean;
-  /** Restricted mana: the source's bit and the units any other card gets. */
+  /** Restricted mana: the source's bit. */
   bit?: number;
-  alt?: ManaMask[];
 }
 
 /** A rock, dork or other nonland mana permanent. */
@@ -51,8 +50,11 @@ export interface SourcePerm {
   oneShot: boolean;
   /** One-shot units not yet spent. */
   left: number;
+  /** Restricted mana: the source's bit and the units any other card gets. */
   bit?: number;
   alt?: ManaMask[];
+  /** In-play bits its mana waits for (`./gates.ts`). */
+  needs?: number;
 }
 
 /** A fetch in hand, for the re-chosen-drops supply. */
@@ -102,10 +104,6 @@ export function takeCopy(order: number[], from: number, id: number, roll: number
   for (let i = order.indexOf(id, from); i >= 0; i = order.indexOf(id, i + 1)) at.push(i);
   order.splice(at[Math.floor(roll * at.length)], 1);
 }
-
-/** A Verge or Tainted land's units: the locked colors only when `met`. */
-export const unlockedUnits = (face: LandFace, units: readonly ManaMask[], met: unknown) =>
-  face.gate && !met ? units.map((u) => u & ~face.gate!.locked) : units.slice();
 
 /** A fresh counter for one cost measured on one turn. */
 export function newCostStat(cost: ManaCost, onTurn: number): CostStat {

@@ -168,6 +168,9 @@ function dropAble(s: DropSupply, mask: ManaMask): number {
   return able;
 }
 
+/** Whether one Hall condition of a cost fails under every choice of drops. */
+export const dropShort = (s: DropSupply, c: CostCheck): boolean => dropAble(s, c.mask) < c.need;
+
 /** Total mana the re-chosen drops could give (the "enough mana" test). */
 export function dropTotal(s: DropSupply): number {
   const lands = Math.min(s.drops, s.early.length) + Math.min(1, s.today.length) + s.flex.length;

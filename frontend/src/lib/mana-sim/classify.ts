@@ -28,6 +28,7 @@ import { parseDraw } from './draw';
 import type { SimCard } from './opening-hand-sim';
 import { maskOf, parseManaCost } from './cost';
 import { CHOSEN_OTHER_THAN, costMana, unconditionalMana } from './unconditional-mana';
+import { deckPageLand, rockNeeds } from './land-conditions';
 import { kindsOf, KIND_BITS, parseReducers, subtypesOf } from './reducers';
 import {
   blankFilter,
@@ -399,42 +400,6 @@ function landFaceOf(
   };
 }
 
-const GATED_ADD = /: add ([^.]*)\. activate only if you control an? (\w+)(?: or an? (\w+))?\./;
-
-/** What `ClassifyOptions.deckPage` reads differently on a land face. */
-function deckPageLand(land: LandFace, face: Face, card: ScryfallCard): LandFace {
-  const text = normalise(face.text);
-  const out = { ...land };
-  const self = selfSubject([face.name, card.name]);
-  if (new RegExp(`if you control two or more other lands, ${self} enters`).test(text)) {
-    out.entry = { kind: 'early' };
-  }
-  const symbolMask = (s: string): ManaMask =>
-    maskOf([...s.matchAll(/\{([wubrgc])\}/g)].map(([, sym]) => sym));
-  const lines = text.split('\n').filter((l) => /:\s*add\b/.test(l));
-  let free = 0;
-  let locked = 0;
-  let types = 0;
-  for (const line of lines) {
-    const gate = GATED_ADD.exec(line);
-    const wanted = gate ? typesIn(`${gate[2]} ${gate[3] ?? ''}`) : 0;
-    if (gate && wanted) {
-      locked |= symbolMask(gate[1]);
-      types |= wanted;
-    } else {
-      free |= symbolMask(line);
-    }
-  }
-  if (types && locked & ~free) out.gate = { types, locked: locked & ~free };
-  const each = lines.map((l) =>
-    /: add \{[wubrgc]\} for each (creature|artifact|enchantment) you control\./.exec(l)
-  );
-  if (each.length > 0 && each.every(Boolean)) {
-    out.needsKind = KIND_BITS[each[0]![1] as keyof typeof KIND_BITS];
-  }
-  return out;
-}
-
 /** The card naming itself: "this artifact", its name, a legend's short name ("Rasputin"). */
 const ownName = (card: ScryfallCard, face: Face): string =>
   selfSubject([face.name, card.name, card.name.split(',')[0]]);
@@ -559,6 +524,12 @@ interface ManaReading {
   ritual: ManaMask[] | null;
 }
 
+/** A rock that needs a permanent first (Mox Amber), on the deck page. */
+function gatedRamp(ramp: RampEffect | null, face: Face, deckPage: boolean): RampEffect | null {
+  const needs = deckPage && ramp?.kind === 'source' ? rockNeeds(normalise(face.text)) : 0;
+  return needs ? { ...(ramp as RampEffect & { kind: 'source' }), needs } : ramp;
+}
+
 /** The mana a card makes: its land face, its ramp when cast, its ritual. */
 function manaOf(
   card: ScryfallCard,
@@ -578,9 +549,17 @@ function manaOf(
   const landFace = landCard ? front : mdfc ? back : null;
   const land = landFace ? landFaceOf(card, landFace, identity, pathway, deckPage) : null;
   return {
-    land: land && deckPage ? deckPageLand(land, landFace as Face, card) : land,
+    land:
+      land && deckPage
+        ? deckPageLand(
+            land,
+            normalise((landFace as Face).text),
+            selfSubject([(landFace as Face).name, card.name]),
+            identity
+          )
+        : land,
     mdfc,
-    ramp: landCard ? null : rampOf(card, front, identity, withNeeds),
+    ramp: landCard ? null : gatedRamp(rampOf(card, front, identity, withNeeds), front, deckPage),
     ritual: landCard ? null : ritualOf(front, cost),
   };
 }
@@ -588,12 +567,12 @@ function manaOf(
 const isRestrictedLine = (line: string): boolean => RESTRICTION.test(normalise(line));
 
 /** The spend restriction on any of the card's mana, every restricted ability's spells united; null when none. */
-function spendRestrictionOf(faces: readonly Face[]): SpendRestriction | null {
+function spendRestrictionOf(faces: readonly Face[], deckPage: boolean): SpendRestriction | null {
   let out: SpendFilter[] | null = null;
   for (const face of faces) {
     for (const line of face.text.split('\n')) {
       if (!isRestrictedLine(line)) continue;
-      const r = parseSpendRestriction(normalise(line));
+      const r = parseSpendRestriction(normalise(line), deckPage);
       if (r) (out ??= []).push(...r.filters);
     }
   }
@@ -656,7 +635,7 @@ export function classifyManaCard(
   // Restricted mana and abilities whose cost needs more than a goldfish has
   // read as no mana; `spend` carries the full reading for the engine to use
   // in the share of games the deck can spend and pay for it.
-  const restriction = spendRestrictionOf(faces);
+  const restriction = spendRestrictionOf(faces, deckPage);
   const needs = landCard ? null : needsOf(card, front);
   let mana = full;
   let spend: ManaCard['spend'];
@@ -693,6 +672,7 @@ export function classifyManaCard(
     legendaryCreature:
       /\blegendary\b/i.test(front.typeLine) && /\bcreature\b/i.test(front.typeLine),
     legendary: /\blegendary\b/i.test(front.typeLine),
+    ...((card.keywords ?? []).includes('Devoid') ? { devoid: true } : {}),
     sim: {
       // Mirrors hand-classify's isLand/cardCmc so the keep rule sees the
       // same hand the deck view's test-hand panel does.

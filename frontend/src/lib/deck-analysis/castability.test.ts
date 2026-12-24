@@ -122,20 +122,20 @@ describe('analyzeCastability', () => {
 describe('candidateShortfalls', () => {
   const lord = card('Lord of Atlantis');
 
-  it('reads a probe exactly as the same card inside the deck', () => {
+  it('reads a probe exactly as the same card inside the deck', async () => {
     const library = lordDeck(15);
     const inDeck = analyzeCastability([], library).under[0];
     // The deck has no Lord to find in; give the probe a deck of its own shape.
-    const probed = candidateShortfalls([], library, [lord]).get('Lord of Atlantis');
+    const probed = (await candidateShortfalls([], library, [lord]))?.get('Lord of Atlantis');
     expect(probed).toBeDefined();
     expect(probed?.rate).toBeCloseTo(inDeck.rate, 10);
     expect(probed?.short?.symbol).toBe('U');
   });
 
-  it('stays quiet for a candidate the mana base supports', () => {
-    expect(candidateShortfalls([], lordDeck(15), [card('Plains')]).size).toBe(0);
+  it('stays quiet for a candidate the mana base supports', async () => {
+    expect((await candidateShortfalls([], lordDeck(15), [card('Plains')]))?.size).toBe(0);
     // Plenty of blue: the same {U}{U} two-drop clears its bar.
-    expect(candidateShortfalls([], lordDeck(37), [lord]).size).toBe(0);
+    expect((await candidateShortfalls([], lordDeck(37), [lord]))?.size).toBe(0);
   });
 
   it('measures probes without changing how the deck plays', () => {

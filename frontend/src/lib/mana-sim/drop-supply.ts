@@ -9,127 +9,216 @@
  * the drops, and Gaea's Cradle needs its creature.
  */
 
-import { canPayWithDrops, dropShortMask, dropTotal, popcount, type DropSupply } from './cost';
+import {
+  canPayWithDrops,
+  dropShort,
+  dropShortMask,
+  dropTotal,
+  popcount,
+  type DropSupply,
+} from './cost';
 import type { CostStat, HandFetch, LandPerm, SourcePerm } from './engine-helpers';
-import { ANY_COLOR, type LandFace, type LandSearch, type ManaCard, type ManaMask } from './types';
+import { boardMet, isDropGate, landTypes, offMask } from './gates';
+import { ANY_COLOR, type LandFace, type LandSearch, type ManaMask } from './types';
 
 type Group = 'early' | 'flex' | 'today';
+
+const GROUPS: readonly Group[] = ['early', 'flex', 'today'];
 
 interface Gated {
   group: Group;
   index: number;
   locked: ManaMask;
   types: ManaMask;
+  fresh: boolean;
 }
 
-interface Enabler {
-  group: Group;
+/** One unit of restricted mana in the supply, and what it is to a card it can't pay for. */
+interface Swap {
+  group: Group | 'fixed';
   index: number;
-  types: ManaMask;
+  bit: number;
+  /** 0 = nothing; -1 = the supply has to be built again for that card. */
+  blocked: ManaMask;
 }
 
-/** The engine's live game state, read at build time. */
-export interface SupplyState {
-  cards: readonly ManaCard[];
+/** Every restricted source usable: the supply each card's is made from. */
+const EVERY = -1;
+
+/** What the supply reads of the engine; fixed for a run. */
+export interface SupplyContext {
   libCount: Int32Array;
-  hand: () => readonly number[];
-  lands: () => readonly LandPerm[];
-  sources: () => readonly SourcePerm[];
-  treasures: () => number;
-  /** Card types of the permanents cast so far, as `KIND_BITS`. */
-  kindsInPlay: () => number;
+  /** The deck holds a land whose color waits on which lands are dropped. */
+  dropGates: boolean;
   /** The land a hand card reads as for the card being measured. */
   landFor: (id: number, profile: number) => LandFace | null;
+  faceOf: (id: number) => LandFace;
   /** A card's bit as a restricted source; 0 for any other card. */
   bitOf: (id: number) => number;
-  faceOf: (id: number) => LandFace;
   entersUntapped: (face: LandFace, self: number) => boolean;
   matchesOf: (search: LandSearch) => readonly number[];
   fetchReach: (search: LandSearch) => { all: ManaMask; now: ManaMask };
   targetMask: (id: number) => ManaMask;
 }
 
-/** A permanent's units as the card being measured (`profile`) can use them. */
-const unitsFor = (
-  p: { units: ManaMask[]; bit?: number; alt?: ManaMask[] },
-  profile: number
-): ManaMask[] => (p.bit && !(profile & p.bit) ? (p.alt as ManaMask[]) : p.units);
+/** The turn being measured. */
+export interface SupplyTurn {
+  turn: number;
+  drops: number;
+  /** The hand index where this turn's draw starts. */
+  newFrom: number;
+  hand: readonly number[];
+  lands: readonly LandPerm[];
+  sources: readonly SourcePerm[];
+  treasures: number;
+  /** In-play bits of the permanents down (`./gates.ts`). */
+  inPlay: number;
+}
 
-export function createDropSupply(state: SupplyState) {
+export function createDropSupply(ctx: SupplyContext) {
   const drop: DropSupply = {
     fixed: [],
     early: [],
     flex: [],
     today: [],
     drops: 0,
+    cap: undefined,
     memo: new Int32Array(64),
   };
   const gated: Gated[] = [];
-  const enablers: Enabler[] = [];
+  /** The land types of each re-choosable entry, side by side with `drop`'s groups. */
+  const typesOf: Record<Group, ManaMask[]> = { early: [], flex: [], today: [] };
+  /** Every color some gated entry is waiting on. */
+  let lockedAll = 0;
+  const swaps: Swap[] = [];
+  const variant: DropSupply = {
+    fixed: [],
+    early: [],
+    flex: [],
+    today: [],
+    drops: 0,
+    cap: undefined,
+    memo: new Int32Array(64),
+  };
+  /** The supply the next measure reads, and the profile `drop` itself was built for. */
+  let current = drop;
+  let builtFor = EVERY;
+  /** Note the unit just put in `group` as restricted. */
+  const swap = (group: Swap['group'], bit: number, blocked: ManaMask): void => {
+    swaps.push({ group, index: drop[group].length - 1, bit, blocked });
+  };
   /** Land types a land put in by a ramp spell already gives (not re-chosen). */
   let fixedTypes = 0;
+  let landCount = 0;
+  let inPlay = 0;
 
-  /** Add one re-choosable land, noting a locked color and what it unlocks. */
-  const add = (group: Group, mask: ManaMask, face: LandFace | null, types: ManaMask): void => {
+  /** Add one re-choosable land, noting a color that waits and what unlocks it. */
+  const add = (group: Group, mask: ManaMask, face: LandFace | null, types: ManaMask): boolean => {
     const g = face?.gate;
-    if (g && !(fixedTypes & g.types)) {
-      gated.push({ group, index: drop[group].length, locked: g.locked, types: g.types });
-      mask &= ~g.locked;
+    if (g) {
+      if (!isDropGate(g)) {
+        if (!boardMet(g, landCount + 1, inPlay)) mask = offMask(g);
+      } else if (!(fixedTypes & g.types)) {
+        const locked = mask & ~offMask(g);
+        mask &= ~locked;
+        lockedAll |= locked;
+        gated.push({ group, index: drop[group].length, locked, types: g.types, fresh: g.fresh });
+      }
+      if (!mask) return false;
     }
-    if (types) enablers.push({ group, index: drop[group].length, types });
+    if (ctx.dropGates) typesOf[group].push(types);
     drop[group].push(mask);
+    return true;
+  };
+
+  /** A restricted land's units as a card it can't pay for gets them; null = build again. */
+  const blockedUnits = (id: number, full: LandFace): readonly ManaMask[] | null => {
+    const base = ctx.landFor(id, 0) as LandFace;
+    const g = base.gate;
+    if (base.minLands !== full.minLands || (g && isDropGate(g))) return null;
+    if (full.gate && isDropGate(full.gate)) return null;
+    return g && !boardMet(g, landCount + 1, inPlay) ? g.off : base.units;
   };
 
   /**
-   * The re-chosen-drops supply for this turn. `newFrom` is the hand index where
-   * this turn's draw starts; `profile` the restricted sources the card being
-   * measured can use.
+   * The re-chosen-drops supply for this turn. `profile` is the restricted
+   * sources the card being measured can use.
    */
-  const build = (turn: number, drops: number, newFrom: number, profile: number): void => {
-    const lands = state.lands();
+  const build = (at: SupplyTurn, profile: number): void => {
+    current = drop;
+    builtFor = profile;
+    swaps.length = 0;
+    const { turn, drops, newFrom, lands, hand, sources } = at;
+    landCount = lands.length;
+    inPlay = at.inPlay;
     drop.fixed.length = 0;
     drop.early.length = 0;
     drop.flex.length = 0;
     drop.today.length = 0;
     drop.drops = drops;
     (drop.memo as Int32Array).fill(-1);
-    gated.length = 0;
-    enablers.length = 0;
-    fixedTypes = 0;
-    for (const l of lands) if (!l.fromDrop) fixedTypes |= state.faceOf(l.card).types;
-    const idle = (f: LandFace): boolean =>
-      f.needsKind !== undefined && !(state.kindsInPlay() & f.needsKind);
-    for (const s of state.sources()) {
-      if (s.ready > turn) continue;
-      const units = unitsFor(s, profile);
-      const n = s.oneShot ? Math.min(s.left, units.length) : units.length;
-      for (let k = 0; k < n; k++) drop.fixed.push(s.oneShot ? units[0] : units[k]);
+    if (ctx.dropGates) {
+      gated.length = 0;
+      lockedAll = 0;
+      typesOf.early.length = 0;
+      typesOf.flex.length = 0;
+      typesOf.today.length = 0;
+      fixedTypes = 0;
+      for (const l of lands) if (!l.fromDrop) fixedTypes |= landTypes(ctx.faceOf(l.card));
     }
-    for (let k = 0; k < state.treasures(); k++) drop.fixed.push(ANY_COLOR);
+    for (const s of sources) {
+      if (s.ready > turn || (s.needs && !(inPlay & s.needs))) continue;
+      const units = s.bit && !(profile & s.bit) ? (s.alt as ManaMask[]) : s.units;
+      const n = s.oneShot ? Math.min(s.left, units.length) : units.length;
+      for (let k = 0; k < n; k++) {
+        drop.fixed.push(s.oneShot ? units[0] : units[k]);
+        if (profile === EVERY && s.bit) {
+          const alt = s.alt as ManaMask[];
+          swap('fixed', s.bit, (s.oneShot ? (k < alt.length ? alt[0] : 0) : alt[k]) ?? 0);
+        }
+      }
+    }
+    for (let k = 0; k < at.treasures; k++) drop.fixed.push(ANY_COLOR);
     for (const l of lands) {
-      const f = state.faceOf(l.card);
-      if (f.minLands > lands.length + 1 || idle(f)) continue;
-      const units = unitsFor(l, profile);
+      let f = ctx.faceOf(l.card);
+      if (f.minLands > landCount + 1) continue;
+      let units: readonly ManaMask[] = l.units;
+      if (l.bit && !(profile & l.bit)) {
+        f = ctx.landFor(l.card, profile) as LandFace;
+        units = f.units;
+      }
+      const g = f.gate;
+      if (g && !isDropGate(g) && !boardMet(g, landCount + 1, inPlay)) units = g.off;
+      const bit = profile === EVERY ? (l.bit ?? 0) : 0;
+      const other = bit ? blockedUnits(l.card, f) : null;
+      const otherAt = (k: number): ManaMask => (other ? (other[k] ?? 0) : -1);
       if (!l.fromDrop) {
-        if (l.ready <= turn) drop.fixed.push(...units);
+        if (l.ready <= turn)
+          for (let k = 0; k < units.length; k++) {
+            drop.fixed.push(units[k]);
+            if (bit) swap('fixed', bit, otherAt(k));
+          }
         continue;
       }
       // A multi-mana land already down keeps its extra mana whatever the order.
-      for (let k = 1; k < units.length; k++) drop.fixed.push(units[k]);
+      for (let k = 1; k < units.length; k++) {
+        drop.fixed.push(units[k]);
+        if (bit) swap('fixed', bit, otherAt(k));
+      }
       if (units.length === 0) continue;
-      add(state.entersUntapped(f, -1) ? 'flex' : 'early', units[0], f, f.types);
+      const group = ctx.entersUntapped(f, -1) ? 'flex' : 'early';
+      if (add(group, units[0], f, landTypes(f)) && bit) swap(group, bit, otherAt(0));
     }
     const fetches: HandFetch[] = [];
-    const hand = state.hand();
     for (let h = 0; h < hand.length; h++) {
       const id = hand[h];
-      const f = state.landFor(id, profile);
-      if (!f || f.minLands > lands.length + 1 || idle(f)) continue;
+      const f = ctx.landFor(id, profile);
+      if (!f || f.minLands > landCount + 1) continue;
       if (f.fetch) {
         // A fetch counts as one land of every color it can reach,
         // even as today's drop where only its untapped targets could serve
         // (a fetch into a tapped triome). Split the mask by use if it matters.
-        const r = state.fetchReach(f.fetch);
+        const r = ctx.fetchReach(f.fetch);
         if (r.all)
           fetches.push({ mask: r.all, now: r.now !== 0, today: h >= newFrom, search: f.fetch });
         continue;
@@ -138,19 +227,22 @@ export function createDropSupply(state: SupplyState) {
       for (const u of f.units) all |= u;
       if (f.choice) all |= f.choice.fixed | f.choice.options;
       if (!all) continue;
-      const now = !f.bounce && state.entersUntapped(f, id);
-      if (h >= newFrom) {
-        if (now) add('today', all, f, f.types);
-      } else {
-        add(now ? 'flex' : 'early', all, f, f.types);
+      const now = !f.bounce && ctx.entersUntapped(f, id);
+      if (h >= newFrom && !now) continue;
+      const group = h >= newFrom ? 'today' : now ? 'flex' : 'early';
+      const bit = profile === EVERY ? ctx.bitOf(id) : 0;
+      if (add(group, all, f, landTypes(f)) && bit && ctx.landFor(id, 0) !== f) {
+        const other = blockedUnits(id, f);
+        swap(group, bit, other ? other.reduce((m, u) => m | u, 0) : -1);
       }
     }
     if (fetches.length > 1) capFetches(fetches);
     for (const x of fetches) {
       if (!x.mask) continue;
       let types = 0;
-      for (const t of state.matchesOf(x.search))
-        if (state.libCount[t] > 0) types |= state.faceOf(t).types;
+      if (ctx.dropGates)
+        for (const t of ctx.matchesOf(x.search))
+          if (ctx.libCount[t] > 0) types |= landTypes(ctx.faceOf(t));
       if (x.today) {
         if (x.now) add('today', x.mask, null, types);
       } else {
@@ -167,11 +259,11 @@ export function createDropSupply(state: SupplyState) {
   const capFetches = (list: HandFetch[]): void => {
     const targets = new Set<number>();
     for (const x of list)
-      for (const t of state.matchesOf(x.search)) if (state.libCount[t] > 0) targets.add(t);
+      for (const t of ctx.matchesOf(x.search)) if (ctx.libCount[t] > 0) targets.add(t);
     for (let b = 0; b < 6; b++) {
       const bit = 1 << b;
       let supply = 0;
-      for (const t of targets) if (state.targetMask(t) & bit) supply += state.libCount[t];
+      for (const t of targets) if (ctx.targetMask(t) & bit) supply += ctx.libCount[t];
       const wanting = list.filter((x) => x.mask & bit);
       if (wanting.length <= supply) continue;
       wanting.sort((a, c) => popcount(c.mask) - popcount(a.mask));
@@ -180,62 +272,151 @@ export function createDropSupply(state: SupplyState) {
   };
 
   /**
-   * The cost paid with the locked colors unlocked: one land of a wanted type is
-   * made one of the drops (the rest are re-chosen around it).
-   * ponytail: one enabler, so two gates wanting different land types at once
-   * read low. Force a pair if a deck runs both kinds.
+   * Set the supply to what a card of this profile can use: the one built with
+   * every source, its restricted units swapped. Built again only where a swap
+   * would move the lands a drop gate points at.
    */
-  const payWithEnabler = (cost: CostStat['cost']): boolean => {
-    for (const e of enablers) {
-      if (e.group === 'early' && drop.drops === 0) continue;
-      if (!gated.some((g) => g.types & e.types)) continue;
-      const forced: DropSupply = {
-        fixed: drop.fixed.slice(),
-        early: drop.early.slice(),
-        flex: drop.flex.slice(),
-        today: drop.today.slice(),
-        drops: e.group === 'early' ? drop.drops - 1 : drop.drops,
-        cap: drop.drops,
-      };
-      for (const g of gated)
-        if (g.types & e.types && !(g.group === e.group && g.index === e.index))
-          forced[g.group][g.index] |= g.locked;
-      forced.fixed.push(forced[e.group][e.index]);
-      forced[e.group].splice(e.index, 1);
-      if (e.group === 'today') forced.today.length = 0;
-      if (canPayWithDrops(cost, forced)) return true;
+  const select = (at: SupplyTurn, profile: number): void => {
+    if (builtFor !== EVERY) build(at, EVERY);
+    let changed = false;
+    for (const s of swaps) {
+      if (profile & s.bit) continue;
+      if (s.blocked < 0 || (s.blocked === 0 && s.group !== 'fixed' && ctx.dropGates)) {
+        build(at, profile);
+        return;
+      }
+      changed = true;
     }
-    return false;
+    current = changed ? variant : drop;
+    if (!changed) return;
+    variant.drops = drop.drops;
+    variant.fixed = drop.fixed.slice();
+    variant.early = drop.early.slice();
+    variant.flex = drop.flex.slice();
+    variant.today = drop.today.slice();
+    (variant.memo as Int32Array).fill(-1);
+    let emptied = false;
+    for (const s of swaps)
+      if (!(profile & s.bit)) {
+        variant[s.group][s.index] = s.blocked;
+        emptied ||= s.blocked === 0;
+      }
+    if (!emptied) return;
+    variant.fixed = variant.fixed.filter(Boolean);
+    variant.early = variant.early.filter(Boolean);
+    variant.flex = variant.flex.filter(Boolean);
+    variant.today = variant.today.filter(Boolean);
   };
 
-  /** Count one cost in this game against the supply last built. */
-  const measure = (s: CostStat, onCurve: boolean): void => {
-    if (dropTotal(drop) < s.cost.units) return;
-    const ok = canPayWithDrops(s.cost, drop) || (gated.length > 0 && payWithEnabler(s.cost));
-    if (onCurve) {
-      s.onEnough++;
-      if (ok) s.on++;
-      else {
-        const short = dropShortMask(s.cost, drop);
-        for (let b = 0; b < 6; b++) if (short & (1 << b)) s.short[b]++;
-      }
-    } else {
-      s.nextEnough++;
-      if (ok) s.next++;
-    }
+  /** The supply with one land made a certain drop, so the rest are re-chosen around it. */
+  const forcing = (
+    group: Group,
+    index: number,
+    unlock: (forced: DropSupply) => void
+  ): DropSupply => {
+    const forced: DropSupply = {
+      fixed: current.fixed.slice(),
+      early: current.early.slice(),
+      flex: current.flex.slice(),
+      today: current.today.slice(),
+      drops: group === 'early' ? current.drops - 1 : current.drops,
+      cap: current.drops,
+      memo: undefined,
+    };
+    unlock(forced);
+    forced.fixed.push(forced[group][index]);
+    forced[group].splice(index, 1);
+    if (group === 'today') forced.today.length = 0;
+    return forced;
   };
 
   /**
-   * The restricted sources drawn or in play. Costs whose profiles agree on
-   * these share a supply, so a game without any builds it once, as before.
+   * The cost paid with the waiting colors unlocked: by a land of a wanted type
+   * among the drops, or by the land itself being this turn's drop.
+   * ponytail: one unlock, so two gates wanting different land types at once
+   * read low. Force a pair if a deck runs both kinds.
    */
-  const present = (): number => {
-    let bits = 0;
-    for (const id of state.hand()) bits |= state.bitOf(id);
-    for (const l of state.lands()) bits |= l.bit ?? 0;
-    for (const s of state.sources()) bits |= s.bit ?? 0;
-    return bits;
+  const payUnlocked = (cost: CostStat['cost']): boolean => {
+    // No unlocked color can help a shortfall in colors nothing is waiting on.
+    for (const c of cost.checks) if (!(c.mask & lockedAll) && dropShort(current, c)) return false;
+    for (const group of GROUPS) {
+      if (group === 'early' && current.drops === 0) continue;
+      const types = typesOf[group];
+      for (let index = 0; index < types.length; index++) {
+        const type = types[index];
+        if (!type || !gated.some((g) => g.types & type)) continue;
+        const forced = forcing(group, index, (f) => {
+          for (const g of gated)
+            if (g.types & type && !(g.group === group && g.index === index))
+              f[g.group][g.index] |= g.locked;
+        });
+        if (canPayWithDrops(cost, forced)) return true;
+      }
+    }
+    return gated.some(
+      (g) =>
+        g.fresh &&
+        g.group !== 'early' &&
+        canPayWithDrops(
+          cost,
+          forcing(g.group, g.index, (f) => {
+            f[g.group][g.index] |= g.locked;
+          })
+        )
+    );
   };
 
-  return { build, measure, present };
+  /** -1 = not enough mana, 0 = payable, else the types short (`dropShortMask`). */
+  const evaluate = (cost: CostStat['cost']): number => {
+    if (dropTotal(current) < cost.units) return -1;
+    if (canPayWithDrops(cost, current) || (gated.length > 0 && payUnlocked(cost))) return 0;
+    return dropShortMask(cost, current);
+  };
+
+  // What each distinct cost came to this turn: cards of one cost read alike
+  // unless restricted mana drawn this game tells them apart.
+  const answer: number[] = [];
+  const askedOn: number[] = [];
+  const askedAs: number[] = [];
+  let now = 0;
+  /** The profile the supply holds; only read once something was asked this turn. */
+  let held = 0;
+  let holds = false;
+
+  /** Start a turn: nothing is built until a cost asks. */
+  const reset = (): void => {
+    now++;
+    holds = false;
+    builtFor = 0;
+  };
+
+  /** Count one cost in this game. `costId` is shared by the cards that cost the same. */
+  const measure = (
+    s: CostStat,
+    costId: number,
+    profile: number,
+    at: SupplyTurn,
+    onCurve: boolean
+  ): void => {
+    if (askedOn[costId] !== now || askedAs[costId] !== profile) {
+      if (!holds || held !== profile) select(at, profile);
+      holds = true;
+      held = profile;
+      askedOn[costId] = now;
+      askedAs[costId] = profile;
+      answer[costId] = evaluate(s.cost);
+    }
+    const short = answer[costId];
+    if (short < 0) return;
+    if (onCurve) {
+      s.onEnough++;
+      if (short === 0) s.on++;
+      else for (let b = 0; b < 6; b++) if (short & (1 << b)) s.short[b]++;
+    } else {
+      s.nextEnough++;
+      if (short === 0) s.next++;
+    }
+  };
+
+  return { reset, measure };
 }

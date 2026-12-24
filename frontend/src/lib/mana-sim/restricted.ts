@@ -20,16 +20,16 @@ export interface Restrictions {
    * For a permanent just put down: its bit and the units any other card gets,
    * when this game reads it with its restricted mana (`card` isn't `base`).
    */
-  permOf: (
-    card: ManaCard,
-    base: ManaCard,
-    units: (c: ManaCard) => ManaMask[]
-  ) => { bit?: number; alt?: ManaMask[] };
+  permOf: (card: ManaCard, base: ManaCard) => { bit?: number; alt?: ManaMask[] };
   /** The restricted sources that can pay for this card. */
   profileOf: (card: ManaCard, commander: boolean) => number;
 }
 
-export function createRestrictions(cards: readonly ManaCard[], deck: ManaDeck): Restrictions {
+/** Null when the deck has no restricted source, so it plays and measures as any other. */
+export function createRestrictions(
+  cards: readonly ManaCard[],
+  deck: ManaDeck
+): Restrictions | null {
   const tribe = chosenTribeOf(deck);
   const color = chosenColorOf(deck);
   const bits = new Map<string, number>();
@@ -41,11 +41,15 @@ export function createRestrictions(cards: readonly ManaCard[], deck: ManaDeck): 
     bits.set(c.name, 1 << list.length);
     list.push(c);
   }
+  if (list.length === 0) return null;
   return {
     bitOf: (name) => bits.get(name) ?? 0,
-    permOf: (card, base, units) => {
+    permOf: (card, base) => {
       const bit = bits.get(card.name);
-      return bit && card !== base ? { bit, alt: units(base) } : {};
+      if (!bit || card === base) return {};
+      // A land's fallback units are read off its base face when the pool is built.
+      if (base.land) return { bit };
+      return { bit, alt: base.ramp?.kind === 'source' ? base.ramp.units.slice() : [] };
     },
     profileOf: (card, commander) => {
       let profile = 0;
@@ -57,6 +61,37 @@ export function createRestrictions(cards: readonly ManaCard[], deck: ManaDeck): 
       return profile;
     },
   };
+}
+
+/** What one card may spend of the pool, as masks; `whole` when that is all of it. */
+export function masksFor(
+  pool: readonly PoolUnit[],
+  profile: number,
+  whole: ManaMask[]
+): ManaMask[] {
+  let masks: ManaMask[] | null = null;
+  for (let i = 0; i < pool.length; i++) {
+    const u = pool[i];
+    const blocked = u.bit !== undefined && !(profile & u.bit);
+    if (blocked && !masks) masks = whole.slice(0, i);
+    if (masks) {
+      const mask = blocked ? u.alt : u.mask;
+      if (mask) masks.push(mask);
+    }
+  }
+  return masks ?? whole;
+}
+
+/** The restricted sources drawn or in play: no other can change what a cost can be paid with. */
+export function drawnSources(
+  hand: readonly number[],
+  bitById: readonly number[],
+  ...perms: ReadonlyArray<ReadonlyArray<{ bit?: number }>>
+): number {
+  let bits = 0;
+  for (const id of hand) bits |= bitById[id];
+  for (const list of perms) for (const p of list) bits |= p.bit ?? 0;
+  return bits;
 }
 
 /**

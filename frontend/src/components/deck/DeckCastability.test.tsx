@@ -37,6 +37,18 @@ function report(over: Partial<CastabilityReport> = {}): CastabilityReport {
 }
 
 describe('DeckCastability', () => {
+  it('claims neither "every" nor "N of N" once a spell was left out', () => {
+    const clean = report({ under: [], atBar: [], tightSymbol: null, measured: 3 });
+    const { rerender } = render(<DeckCastability report={{ ...clean, leftOut: 3 }} owner />);
+    expect(screen.getByText('3 pass')).toBeTruthy();
+    expect(screen.getByText(/The 3 spells scored have their colors on curve/)).toBeTruthy();
+    expect(screen.queryByText(/Every spell|of 3 pass/)).toBeNull();
+    // A color only the skipped spells want: no pass line, the advice instead.
+    rerender(<DeckCastability report={{ ...clean, leftOut: 2, starved: ['U'] }} owner />);
+    expect(screen.getByText('Blue is your tight color. Add blue sources.')).toBeTruthy();
+    expect(screen.queryByText(/colors on curve\./)).toBeNull();
+  });
+
   it('says how many spells were not scored, and nothing when none were', () => {
     const { rerender } = render(<DeckCastability report={report({ leftOut: 3 })} owner />);
     expect(

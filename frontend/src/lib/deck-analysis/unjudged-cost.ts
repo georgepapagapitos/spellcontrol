@@ -1,35 +1,23 @@
 /**
- * Spells whose odds of being cast on time can't be judged from the printed
- * cost: X, a cost other cards or creatures pay part of, a cost that shrinks
- * with the board, or a free or other cost the card is normally cast for. The
- * simulator pays printed costs, so these are left out rather than guessed.
+ * Spells whose odds of being cast on time can't be judged: what you pay isn't
+ * fixed. X, a cost creatures or other cards pay part of, and a cost that shrinks
+ * with the board. A card with another way to be cast (evoke, ninjutsu, a free
+ * cast) is scored at its printed cost like any other.
  */
 
 import type { ScryfallCard } from '@/deck-builder/types';
 
-const KEYWORDS = new Set([
-  'affinity',
-  'commander ninjutsu',
-  'convoke',
-  'delve',
-  'emerge',
-  'evoke',
-  'improvise',
-  'miracle',
-  'ninjutsu',
-  'sneak',
-  'suspend',
-  'undaunted',
-]);
+const KEYWORDS = new Set(['affinity', 'convoke', 'delve', 'improvise', 'undaunted']);
 
-/** Reminder text removed first: a keyword is read from `keywords`. */
-const OTHER_COST =
-  /rather than pay this spell's mana cost|cast this spell without paying its mana cost|this spell costs \{[^}]*\} less to cast for each/i;
+/** "Costs {1} less to cast for each …" and "{X} less, where X is …" (The Great Henge, Ghalta). */
+const SHRINKS = /this spell costs \{[^}]*\} less to cast,? (?:for each|where x is)/i;
 
 export function unjudgedCost(card: ScryfallCard): boolean {
   const front = card.card_faces?.[0];
-  if (/\{X\}/i.test(front?.mana_cost ?? card.mana_cost ?? '')) return true;
+  const cost = front?.mana_cost ?? card.mana_cost ?? '';
+  if (/\{X\}/i.test(cost)) return true;
+  // No printed cost at all (Ancestral Vision): only the other way exists.
+  if (!cost && (card.keywords ?? []).includes('Suspend')) return true;
   if ((card.keywords ?? []).some((k) => KEYWORDS.has(k.toLowerCase()))) return true;
-  const text = front?.oracle_text ?? card.oracle_text ?? '';
-  return OTHER_COST.test(text.replace(/\([^)]*\)/g, ''));
+  return SHRINKS.test(front?.oracle_text ?? card.oracle_text ?? '');
 }
