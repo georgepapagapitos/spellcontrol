@@ -11,6 +11,7 @@ import * as estore from './entity-store';
 import { hasDriftedFromServer } from './drift';
 import { confirmedRevs, sweepUnseen } from './drift-sweep';
 import { sendWrites, type KindWrite, type Written } from './send-writes';
+import { ownedPrintings } from './owned-printings';
 import { isWipePending, reportLoadFailure, wipePersistent } from './local-wipe';
 import { CURSOR_KEY, clearOwner, loadOwner, saveOwner } from './owner-key';
 import { readSyncedRows, takeBootRead, type SyncedRows } from './boot-read';
@@ -976,11 +977,23 @@ async function writeChanges<T>(
   toRow: (row: T) => T
 ): Promise<Written> {
   const nothing: Written = { muts: [], priors: new Map() };
-  const local = await estore.getAllLive(kind);
-  if (isStale(epoch)) return nothing;
+  // Only the rows this save touches (E1209). A removed row's stored copy is
+  // its revert snapshot and names its printing; a card's says if it is new.
+  const touched = [...removed, ...(kind === 'card' ? candidates.map((c) => c.id) : [])];
+  // A save of many rows reads the whole store to find them.
+  let all: estore.StoredRow[] | undefined;
+  const local = await estore.getLive(kind, touched, (rows) => (all = rows));
   const localById = new Map(local.map((r) => [r.id, r]));
 
-  const groupConfirmedCounts = kind === 'card' ? confirmedGroupCounts(local) : undefined;
+  const groupConfirmedCounts =
+    kind === 'card'
+      ? await ownedPrintings(
+          candidates.filter((c) => !localById.has(c.id)).map((c) => toRow(c.row)),
+          all ?? local,
+          all !== undefined
+        )
+      : undefined;
+  if (isStale(epoch)) return nothing;
 
   // Each row is decided and written in one transaction, so a pull page can't
   // land between the two (E1201).
@@ -999,7 +1012,8 @@ async function writeChanges<T>(
   for (const id of removed) unhydratedIds.delete(`${kind}:${id}`);
   // Only rows this tab held and the snapshot dropped (E1185). IndexedDB also
   // has rows the stores never saw: another tab's, or a pull's still landing.
-  const toDelete = [...localById.keys()].filter((id) => removed.has(id));
+  // In key order, the order a read of the whole store gave.
+  const toDelete = [...removed].sort().filter((id) => localById.has(id));
   if (toDelete.length > 0) await estore.deleteMany(kind, toDelete);
   if (isStale(epoch)) return nothing;
   dropHeld(kind, toDelete);
@@ -1019,8 +1033,8 @@ async function writeChanges<T>(
     });
   }
 
-  // localById holds the pre-edit rows (read before the optimistic IDB writes
-  // above), so it doubles as the revert snapshot.
+  // localById holds the deleted rows as read before the writes above, so it is
+  // their revert snapshot.
   const priors: Written['priors'] = new Map();
   for (const m of muts) priors.set(`${m.kind}:${m.id}`, localById.get(m.id));
   return { muts, priors };
