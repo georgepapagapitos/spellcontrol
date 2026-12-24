@@ -864,9 +864,8 @@ meaning)`, no `(not X)`. A count qualifier `(4 of 10)` is fine. Placeholders
       period, and a color in generated text is a word, never a raw letter.
 18. **Shared facts are shared strings.** A fact stated on more than one surface
     (ownership status = "committed to another deck", the hand verdict
-    `Keepable` / `Mulligan`, `Bracket N · Label` via `formatBracketLabel()`, the
-    build-health words `Dialed in` / `Needs work`) is one constant, not
-    independently authored prose per file. A fact with no better home goes
+    `Keepable` / `Mulligan`, `Bracket N · Label` via `formatBracketLabel()`)
+    is one constant, not independently authored prose per file. A fact with no better home goes
     in `lib/util/shared-copy.ts` (`PROXY_HINT`, `aiConsentBlurb()`).
 19. **Plain words over precise ones.** Write what the player sees happen, not
     the property the engine guarantees. "Sections share a page when they fit

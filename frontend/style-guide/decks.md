@@ -424,14 +424,10 @@ what it did to the curve meant switching tabs every time.
   on the radar), and the playstyle radar itself, always mounted at full size.
   It was collapsed behind a "Playstyle" expander and drew ~180px wide in a
   1,100px box, which is what made the section read as lazy. Below that sit
-  the workings of the two verdicts: **every** deck check as a hairline row
-  (glyph, label, number; a failing tunable one carries "Fix in Coach"), and
-  build health as four sub-score meters with the 70 line ticked. The verdict
-  WORDS are not here: "All clear" / "N to tune" belong to the strip, the
-  bracket to the hero. The band and the sentence under the meters are built
-  from the stored score (`bandFor` / `headlineFor(overall)`), never from the
-  stored headline, so they can't disagree; a "Needs work" over "Your deck is
-  solid" came from exactly that.
+  every deck check as a hairline row (glyph, label, figure; a missing mana
+  color carries "Fix in Coach"). "All clear" / "N to fix" belongs to the strip
+  and the bracket to the hero. The deck is not graded (§ Analysis states
+  facts).
 - **Under the list the board spans the list's width** (`--analysis-max: none`
   inside `.deck-stats-below`). The 1320px cap centered a board on its own tab;
   beside a full-width list it read as a ragged inset.
@@ -1372,29 +1368,10 @@ below hero), with `--border-strong` border + chevron arrow.
 
 ## One scoring vocabulary (UX-315)
 
-The app's analysis surfaces speak **one vocabulary** so users learn it once:
-
-**Rule: band words are the public language; raw numbers are panel-internal.**
-
-| Tier           | Where it lives                                     | Examples                                                          |
-| -------------- | -------------------------------------------------- | ----------------------------------------------------------------- |
-| **Band words** | Cross-panel: heroes, lane headers, stat-strip, NBM | "Dialed in", "Needs work", "Optimized", "Exhibition"              |
-| **Numbers**    | Inside their own panel only                        | `78/100` in BracketBreakdown's Power signal table; sub-score bars |
-| **Bracket**    | A number but also a named tier — use "Bracket N"   | "Bracket 3 · Clash" in the hero; never just "3"                   |
-
-**One grading system.** A letter grade (`A`, `B+`) is a third dialect — it has been removed from the stat-strip. Don't re-introduce letter grades in cross-panel summaries. The `deckGrade` prop exists for backwards compatibility but is not rendered. This applies by name to **Deck Compare** (the bracket columns show bracket number + `BracketVerdictStrip` only — not `gradeLetter`) and to **SharedDeckView**'s subtitle (the most public surface — no ` · B+`). Both regressed and were re-fixed; don't let the letter creep back into either.
-
-**Renamed terms (settled UX-315):**
-
-| Old label  | New label    | Surface                               | Rationale                                                                             |
-| ---------- | ------------ | ------------------------------------- | ------------------------------------------------------------------------------------- |
-| Soft score | Power signal | BracketBreakdown panel heading + aria | "Soft score" collided with Build health vocabulary; "Power signal" is self-explaining |
-
-**Anti-patterns this rule kills:**
-
-- Showing a raw 0–100 number in the stat-strip or a lane header (panel-internal; use the band label)
-- A third grading scale (letter grades) appearing next to band words and bracket numbers
-- "Soft score" being confused with Build health's subscore bands
+The app does not grade a deck (E1218): no score, band word, headline or letter
+grade, on the deck page, the compare page or a public page. The one named tier
+is the bracket: write "Bracket 3 · Clash", never a bare "3". Raw numbers stay
+inside their own panel (BracketBreakdown's "Power signal" table).
 
 ## Bracket: the owner's word, the Estimate is computed (2026-09-24 ruling)
 
@@ -2538,35 +2515,24 @@ Model-written text always says so. The rulings:
 
 ---
 
-## Analysis verdicts follow from their own numbers (E1218, 2026-12-24)
+## Analysis states facts (E1218, 2026-12-24)
 
-When the data can't support a judgement, say less. A missing headline is fine;
-a wrong or contradictory one is not.
+How a deck should be judged depends on the table it is for, and fixed targets
+raised false alarms. When the data can't support a statement, say nothing.
 
-- **One verdict.** The band and headline come from `healthVerdict`: "Needs
-  work" with no sentence when a check holds the deck back; while any row fails
-  or warns, never "Dialed in" (no band, "Plays well" at most); nothing while a
-  check is still running.
-- **Hold back only for clear structural problems**: a failed rule (size,
-  legality), lands four or more under a range that starts at 31 or higher,
-  colors on time in under three quarters of games or a short color, or a core
-  role under half its target (`roleFarShort`; counterspells count beside
-  removal, tutors don't count as draw). A near miss, tapped lands included,
-  warns on its own row and nowhere else.
-- **One draw count.** Tutors stay in the count every surface shows, and are
-  named beside it where they change the reading ("9 / 10, 6 are tutors").
+- **A check is a rule**: deck size, sideboard size, color identity, copy limit,
+  card legality, and a color that some spell needs and nothing produces. It
+  passes or fails; there is no warning state.
+- **A count against a target is information.** The Roles panel shows "6/8" and
+  the curve shows its targets, with no warning tone, arrow or band word.
+- **The Coach's first move is a fact**: over or under the size, a color nothing
+  produces, a combo one card short, or Bracket Fit's ready moves. Never a role,
+  land, curve or card-fit move.
 - **Name an engine only on strong evidence that agrees with the win path**
-  (`namedEngine`, 14 or more cards), with its two counts and no "balanced" or
-  "lopsided" word: the counts come from reading card text. The strategy score,
-  its sentence and the soft spot say nothing about an engine no screen names.
-- **A role move names the gap, never a card**, and only for a role far short:
-  the role tags can't say a card does that job in this deck.
-- **Never lead with a role that works against the plan**: no board wipe for a
-  go-wide or combat deck (`coachRoleTargets`).
+  (`namedEngine`, 14 or more cards). Otherwise the line is not there.
 - **"Wins via" is often absent** (`detectWinConditions` with `forPage`). A plan
   is listed only with enough cards behind it. A combo is the headline only with
   no plan beside it, and only when the commander is a piece or there are two or
   more infinite lines and no army. With no headline, the paths are listed
   without a "primary" or "Backup paths"; with nothing listed, no section.
-- **Land advice stays quiet inside the accepted range** (`landRangeFor`), and a
-  deck with no bracket gets no range check.
+  Never "No clear win condition": the detector can't prove there is none.
