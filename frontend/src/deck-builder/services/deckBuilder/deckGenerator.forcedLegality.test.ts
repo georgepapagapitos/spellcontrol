@@ -18,7 +18,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ScryfallCard, ScryfallSearchResponse } from '@/deck-builder/types';
-import { searchCards } from '@/deck-builder/services/scryfall/client';
+import { getCardsByNames, searchCards } from '@/deck-builder/services/scryfall/client';
 import { formatReleaseDate } from '@/lib/deck/card-release';
 import { H } from './__fixtures__/settings-mocks';
 import {
@@ -236,5 +236,33 @@ describe('a forced card the deck page reads as legal', () => {
     } finally {
       POOL.scMap.set('Arcane Signet', signet);
     }
+  });
+});
+
+// The weekly stress matrix (#3330): the intake judged a forced card by the one
+// printing it fetched, a later pass seated another printing of it, and the
+// report said "Couldn't build around Darksteel Ingot" about a deck holding it.
+describe('the skip note', () => {
+  it('does not name a card that a later pass seated', async () => {
+    const real = vi.mocked(getCardsByNames).getMockImplementation()!;
+    // Intake's fetch is the first ask for exactly the forced names; it gets an
+    // uncommon printing, every later fetch gets the common one.
+    let asked = false;
+    vi.mocked(getCardsByNames).mockImplementation(async (names, ...rest) => {
+      const found = await real(names, ...rest);
+      if (!asked && names.length === 1 && names[0] === 'Creature_1') {
+        asked = true;
+        found.set('Creature_1', { ...found.get('Creature_1')!, rarity: 'uncommon' });
+      }
+      return found;
+    });
+    const ctx = baseContext();
+    ctx.customization = customization({ maxRarity: 'common', lockedCards: ['Creature_1'] });
+    const deck = await generateDeck(ctx);
+    vi.mocked(getCardsByNames).mockImplementation(real);
+    expect(asked).toBe(true);
+    expect(namesOf(deck)).toContain('Creature_1');
+    expect(deck.mustIncludeSkippedNote).toBeUndefined();
+    expect(findings(deck, ctx, 'HARD').filter((v) => v.check === 'report-consistency')).toEqual([]);
   });
 });
