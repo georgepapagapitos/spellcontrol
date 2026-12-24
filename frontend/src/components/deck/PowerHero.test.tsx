@@ -301,4 +301,10 @@ describe('PowerHero stated before the December 2026 update (E1153, ruling D10)',
     renderHero({ bracket: 5, bracketOverridden: true, bracketEstimate: 4 });
     expect(hasText(/Set before the December 2026 update/)).toBe(false);
   });
+
+  it('says the engine was not read, not that there is none, when the analysis lacks it', () => {
+    renderHero({ engineLabel: undefined, engineUnknown: true });
+    expect(screen.getByText('Engine not read yet')).toBeTruthy();
+    expect(screen.queryByText('No dominant engine yet')).toBeNull();
+  });
 });

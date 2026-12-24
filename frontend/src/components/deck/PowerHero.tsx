@@ -57,6 +57,8 @@ export interface PowerHeroProps {
   bracketPending?: boolean;
   /** Reveal the Bracket panel below. When omitted, the bracket line is static. */
   onViewBracket?: () => void;
+  /** The engine hasn't been read (analysis pending, or EDHREC unreachable). */
+  engineUnknown?: boolean;
   /** Reveal the Engine panel below. When omitted, the engine line is static. */
   onViewEngine?: () => void;
   /** Reveal the Combos panel below. When omitted, the combo line is static. */
@@ -190,6 +192,7 @@ export function PowerHero({
   engineLabel,
   engineProducers,
   enginePayoffs,
+  engineUnknown,
   comboInDeck,
   comboOneAway,
   comboOwnedMissing,
@@ -355,7 +358,9 @@ export function PowerHero({
               </span>
             </HeroLink>
           ) : (
-            <p className="power-hero-muted">No dominant engine yet</p>
+            <p className="power-hero-muted">
+              {engineUnknown ? 'Engine not read yet' : 'No dominant engine yet'}
+            </p>
           )}
           {combosLoading ? (
             <p className="power-hero-combos is-loading" aria-live="polite">

@@ -552,6 +552,7 @@ export function SharedDeckSurface({
               engineLabel={primaryEngine(deck.synergyAnalysis?.axes)?.label}
               engineProducers={primaryEngine(deck.synergyAnalysis?.axes)?.producers}
               enginePayoffs={primaryEngine(deck.synergyAnalysis?.axes)?.payoffs}
+              engineUnknown={!deck.synergyAnalysis}
               comboInDeck={completeCombos.complete.length}
               comboOneAway={oneCardShort.length + completeCombos.needsCard.length}
               comboOwnedMissing={comboOwnedMissingCount}

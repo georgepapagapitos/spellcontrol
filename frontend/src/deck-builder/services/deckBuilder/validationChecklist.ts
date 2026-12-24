@@ -267,7 +267,9 @@ export function buildValidationChecklist(input: ValidationInput): ValidationResu
       id: spec.id,
       label: spec.label,
       status: have >= spec.want ? 'pass' : 'warn',
-      detail: `${have} / ${spec.want}${tutors > 0 ? ', tutors not counted' : ''}`,
+      // A passing row stays short (it sits in a narrow column); a miss wraps,
+      // so it can say what was left out.
+      detail: `${have} / ${spec.want}${tutors > 0 && have < spec.want ? ', tutors not counted' : ''}`,
       blocksDialedIn: roleFarShort(spec.id, have, spec.want),
     });
   }
@@ -292,7 +294,7 @@ export function buildValidationChecklist(input: ValidationInput): ValidationResu
       id: 'castable',
       label: 'Colors on curve',
       status: short ? 'warn' : 'pass',
-      detail: `${Math.round(input.castableAverage * 100)}% on average`,
+      detail: `${Math.round(input.castableAverage * 100)}%${short ? ' on average' : ''}`,
       blocksDialedIn: short,
     });
   }
@@ -304,7 +306,7 @@ export function buildValidationChecklist(input: ValidationInput): ValidationResu
       id: 'tapped',
       label: 'Tapped lands',
       status: slow ? 'warn' : 'pass',
-      detail: `${tapped} of ${lands} always enter tapped`,
+      detail: `${tapped} of ${lands}${slow ? ' always enter tapped' : ''}`,
       blocksDialedIn: slow,
     });
   }

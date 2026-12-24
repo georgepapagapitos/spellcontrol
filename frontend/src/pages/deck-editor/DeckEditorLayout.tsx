@@ -422,6 +422,7 @@ export function DeckEditorLayout({
                   engineLabel={primaryEngine(deck.synergyAnalysis?.axes)?.label}
                   engineProducers={primaryEngine(deck.synergyAnalysis?.axes)?.producers}
                   enginePayoffs={primaryEngine(deck.synergyAnalysis?.axes)?.payoffs}
+                  engineUnknown={!deck.synergyAnalysis}
                   comboInDeck={comboInDeckCount}
                   comboOneAway={comboOneAwayCount}
                   comboOwnedMissing={comboOwnedMissingCount}
