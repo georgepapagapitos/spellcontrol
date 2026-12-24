@@ -282,9 +282,12 @@ describe('UpgradePlanSheet', () => {
       verdict: () => ({ status: 'refused' as const, delta: -1, reason: 'scores worse' }),
       loss: () => ({ loss: false as const }),
     };
-    render(<UpgradePlanSheet {...props({ judge: refuseAll })} />);
+    // No bracket raiser, so nothing but the money line could speak of the budget.
+    const moves = props().moves.filter((m) => m.name !== 'Cyclonic Rift');
+    render(<UpgradePlanSheet {...props({ judge: refuseAll, moves })} />);
     expect(screen.getByText('No clear upgrade to plan.')).toBeTruthy();
-    expect(screen.queryByText(/Nothing worth buying/)).toBeNull();
+    // Nor does the summary's money line, which would say something else.
+    expect(document.querySelector('.upgrade-plan-note')).toBeNull();
     expect(screen.queryByText(/Nothing fits/)).toBeNull();
     expect(planRows()).toEqual([]);
   });
