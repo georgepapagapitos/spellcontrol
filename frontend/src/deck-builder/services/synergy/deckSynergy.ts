@@ -47,10 +47,12 @@ export function isEngine(producers: number, payoffs: number): boolean {
   return producers + payoffs >= INVEST_THRESHOLD && producers >= 1 && payoffs >= 1;
 }
 
-/** Cards an engine needs before the deck page puts its name on the deck. */
+/** Cards an engine needs before the deck page puts its name on the deck, and
+ *  how many of them each half needs when the win path doesn't already point there. */
 const NAMED_ENGINE_MIN = 10;
+const NAMED_HALF_MIN = 3;
 
-/** The engines a win path runs on. A path not listed says nothing about the engine. */
+/** The engines a win path runs on. A path not listed points at none. */
 const PATH_AXES: Partial<Record<WinConCategory, readonly AxisKey[]>> = {
   'go-wide': ['tokens', 'tribal'],
   aristocrats: ['sacrifice'],
@@ -62,21 +64,25 @@ const PATH_AXES: Partial<Record<WinConCategory, readonly AxisKey[]>> = {
 
 /**
  * The one engine the deck page names, or none. The counts come from reading each
- * card's text, so a name is given only on strong evidence that agrees with how
- * the deck wins: a planeswalker pile that wins by poison is not "superfriends",
- * and six cards out of ninety-nine are not an engine. A voltron commander is the
+ * card's text, so a name is given only on strong evidence: an engine the win
+ * path runs on, or one with real numbers on both sides that dwarfs it. A
+ * planeswalker pile that wins by poison is not "superfriends" (27 and 2), and
+ * six cards out of ninety-nine are not an engine. A voltron commander is the
  * payoff of its own equipment and auras.
  */
 export function namedEngine<T extends { axis: AxisKey; producers: number; payoffs: number }>(
   axes: readonly T[] | undefined,
   win: WinConCategory | undefined
 ): T | undefined {
-  const path = win ? PATH_AXES[win] : undefined;
-  const counted = (axes ?? [])
-    .filter((a) => !path || path.includes(a.axis))
-    .map((a) => (win === 'voltron' ? { ...a, payoffs: a.payoffs + 1 } : a))
-    .filter((a) => isEngine(a.producers, a.payoffs) && a.producers + a.payoffs >= NAMED_ENGINE_MIN);
-  return counted.sort((a, b) => b.producers + b.payoffs - (a.producers + a.payoffs))[0];
+  const path = (win && PATH_AXES[win]) || [];
+  const big = (axes ?? [])
+    .map((a) => (win === 'voltron' && path.includes(a.axis) ? { ...a, payoffs: a.payoffs + 1 } : a))
+    .filter((a) => isEngine(a.producers, a.payoffs) && a.producers + a.payoffs >= NAMED_ENGINE_MIN)
+    .sort((a, b) => b.producers + b.payoffs - (a.producers + a.payoffs));
+  const onPath = big.find((a) => path.includes(a.axis));
+  const strong = big.find((a) => Math.min(a.producers, a.payoffs) >= NAMED_HALF_MIN);
+  const size = (a: T) => a.producers + a.payoffs;
+  return onPath && (!strong || size(onPath) * 2 >= size(strong)) ? onPath : strong;
 }
 
 /** The axes as counts, the shape the persisted analysis keeps. */

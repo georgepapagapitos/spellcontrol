@@ -102,8 +102,6 @@ describe.each(commanderDecks)('audit deck $id', (deck) => {
       if (!engine) continue;
       expect(engine.producers + engine.payoffs).toBeGreaterThanOrEqual(10);
       expect(Math.min(engine.producers, engine.payoffs)).toBeGreaterThan(0);
-      if (win === 'poison') expect(engine.axis).toBe('poison');
-      if (win === 'aristocrats') expect(engine.axis).toBe('sacrifice');
     }
   });
 
@@ -133,8 +131,8 @@ describe.each(commanderDecks)('audit deck $id', (deck) => {
       const { band, headline } = healthVerdict(overall, checks);
       if (healthHeldBack(checks)) {
         expect([band, headline]).toEqual(['Needs work', null]);
-      } else if (checks.hardFails + checks.softWarns > 0 && overall >= 90) {
-        expect([band, headline]).toEqual([null, null]);
+      } else if (checks.hardFails + checks.softWarns > 0) {
+        expect(headline).not.toBe("Your deck's dialed in.");
       }
     }
   });

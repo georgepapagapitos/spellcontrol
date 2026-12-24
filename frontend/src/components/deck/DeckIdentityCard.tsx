@@ -159,7 +159,7 @@ export function DeckIdentityCard({
   validation,
   planScore: storedPlanScore,
   edhrecNumDecks: edhrecNumDecksProp,
-  identity,
+  identity: detected,
   archetypeOverride,
   onSetArchetypeOverride,
   onNavigate,
@@ -222,6 +222,9 @@ export function DeckIdentityCard({
   const planScore = analysisUnfinished ? null : storedPlanScore;
   const verdict = planScore ? healthVerdict(planScore.overall, validation) : null;
   // The soft spot names a score; a deck held back is held back by a check above.
+  // A deck that is only its commander plays as nothing yet.
+  const commandZone = (commander ? 1 : 0) + (partnerCommander ? 1 : 0);
+  const identity = commandZone > 0 && cards.length === commandZone ? null : detected;
   const spot = planScore && verdict?.headline ? softSpot(planScore) : null;
   // Build health has something to say only while it loads, when it failed,
   // or once there is a score. A deck that never gets one (any non-Commander

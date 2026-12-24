@@ -328,6 +328,9 @@ const PLAN_AXES: Partial<Record<WinConCategory, readonly AxisKey[]>> = {
 /** Up to eight cards to show for a path; a card run many times is one. */
 const distinct = (names: string[]): string[] => [...new Set(names)].slice(0, 8);
 
+/** Burn cards needed for the deck page to lead with burn. */
+const BURN_LEAD_MIN = 6;
+
 // ── Main detector ─────────────────────────────────────────────────────────────
 
 /**
@@ -551,7 +554,13 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
   // utility (Lotus Petal, Mind Stone, Goblin Engineer) are outlets by text,
   // and five of them made a Godo equipment deck read as Aristocrats.
   const aristoHasPayoff = sacPayoffs.length + drainCards.length >= 1;
-  if (aristoInvested || (aristoHasPayoff && strategicQualifies(aristoEvidence.length, false))) {
+  // Outlets alone are not a plan to lead with: a self-mill or cheat deck runs
+  // a dozen and one payoff. The deck page wants payoffs to say aristocrats.
+  const aristoBacked = !input.leadWithPlan || library(sacPayoffs).length >= 3;
+  if (
+    aristoBacked &&
+    (aristoInvested || (aristoHasPayoff && strategicQualifies(aristoEvidence.length, false)))
+  ) {
     const hasDrain = drainCards.length > 0;
     candidates.push({
       category: 'aristocrats',
@@ -581,7 +590,13 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
   // not that those spells burn face. Without it a Talrand drake list rendered
   // "Burn — 0 direct-damage spells" as its primary plan. One incidental Bolt
   // still isn't a plan, so an invested shell needs a couple of real finishers.
-  if (burnCards.length >= BURN_MIN_INVESTED && strategicQualifies(burnCards.length, burnInvested)) {
+  // A few burn cards are not the deck page's only account of how a deck wins.
+  const thinBurn = input.leadWithPlan && !candidates.length && burnCards.length < BURN_LEAD_MIN;
+  if (
+    !thinBurn &&
+    burnCards.length >= BURN_MIN_INVESTED &&
+    strategicQualifies(burnCards.length, burnInvested)
+  ) {
     const parts = [
       burnSpells.length > 0 &&
         `${burnSpells.length} direct-damage spell${burnSpells.length === 1 ? '' : 's'}`,

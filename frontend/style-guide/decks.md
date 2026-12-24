@@ -2538,16 +2538,27 @@ Model-written text always says so. The rulings:
 
 ---
 
-## Analysis verdicts follow from their own numbers (E1218, 2026-12-23)
+## Analysis verdicts follow from their own numbers (E1218, 2026-12-24)
 
-- **Name an engine only when one axis has both halves** (`primaryEngine`); the
-  hero and the Engine panel name the same one. "Balanced engine" needs the
-  smaller side at least a third of the larger, "Lopsided" a side under a fifth
-  of the other. In between, the counts speak and no word is added.
-- **Land advice stays quiet inside the accepted range** (`landRangeFor`): one
-  either side of the curve's figure, widened to the bracket's measured range.
-  A spell // land card counts as half a land; cheap card draw lowers the figure.
-- **Build health never reads "Dialed in" over a failed foundation**: lands more
-  than one under the range, colors on time in under three quarters of games,
-  over a third of lands always tapped, or a core role far short
-  (`roleFarShort`). The draw check leaves tutors out and says so.
+When the data can't support a judgement, say less. A missing headline is fine;
+a wrong or contradictory one is not.
+
+- **One verdict.** The band and headline come from `healthVerdict`: "Needs
+  work" with no sentence when a check holds the deck back; "Plays well" at most
+  while any row is missed; nothing while a check is still running.
+- **Hold back only for clear structural problems**: a failed rule (size,
+  legality), lands four or more under the range, colors on time in under three
+  quarters of games, over a third of lands always tapped, or a core role far
+  short (`roleFarShort`; counterspells count beside removal, tutors don't count
+  as draw). A near miss warns on its own row and nowhere else.
+- **One draw count.** Tutors stay in the count every surface shows, and are
+  named beside it where they change the reading ("9 / 10, 6 are tutors").
+- **Name an engine only on strong evidence that agrees with the win path**
+  (`namedEngine`), with its two counts and no "balanced" or "lopsided" word:
+  the counts come from reading card text, which is not enough for one.
+- **Never lead with a role that works against the plan**: no board wipe move
+  for a go-wide or combat deck (`coachRoleTargets`).
+- **A combo leads "Wins via" only when the plan turns on it** (the commander is a
+  piece, or the deck has no engine-backed plan).
+- **Land advice stays quiet inside the accepted range** (`landRangeFor`), and a
+  deck with no bracket gets no range check.

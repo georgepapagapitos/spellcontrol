@@ -158,9 +158,12 @@ export function healthVerdict(
   result: ValidationResult
 ): { band: string | null; headline: string | null } {
   if (healthHeldBack(result)) return { band: bandFor(0), headline: null };
-  const missed = result.hardFails + result.softWarns > 0 || result.rolesUnchecked;
-  if (result.pending || (missed && overall >= 90)) return { band: null, headline: null };
-  return { band: bandFor(overall), headline: headlineFor(overall) };
+  if (result.pending || (result.rolesUnchecked && overall >= 90)) {
+    return { band: null, headline: null };
+  }
+  // With a row missed, the most a score says is that a few cards need tuning.
+  const said = result.hardFails + result.softWarns > 0 ? Math.min(overall, 89) : overall;
+  return { band: bandFor(said), headline: headlineFor(said) };
 }
 
 /** Lands that always enter tapped, out of all lands. */
@@ -342,9 +345,9 @@ export function buildValidationChecklist(input: ValidationInput): ValidationResu
       label: 'Land count',
       status: off ? 'warn' : 'pass',
       detail: off ? `${count}, aim for ${range[0]} to ${range[1]}` : `${count}`,
-      // Only a real shortage breaks games: one under the range, or a few
-      // extra, doesn't.
-      blocksDialedIn: count < range[0] - 1,
+      // Only a real shortage breaks games: a land or three under the range (a
+      // cEDH list on fast mana), or a few extra, doesn't.
+      blocksDialedIn: count < range[0] - 3,
     });
   }
 

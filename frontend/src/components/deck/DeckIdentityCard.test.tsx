@@ -409,6 +409,7 @@ describe('DeckIdentityCard', () => {
     const land = { name: 'Plains', type_line: 'Basic Land — Plains', oracle_text: '', cmc: 0 };
     renderCard({
       identity,
+      winCategory: 'voltron',
       cards: [sram, ...equipment, land] as unknown as DeckIdentityCardProps['cards'],
     });
     expect(hasText(/^11 of 11 spells build the Equipment \/ Voltron engine\.$/)).toBe(true);

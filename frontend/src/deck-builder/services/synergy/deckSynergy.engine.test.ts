@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { namedEngine } from './deckSynergy';
 
 const axis = (
-  key: 'superfriends' | 'poison' | 'equipment' | 'tribal' | 'tokens',
+  key: 'superfriends' | 'poison' | 'equipment' | 'tribal' | 'tokens' | 'sacrifice' | 'graveyard',
   producers: number,
   payoffs: number
 ) => ({ axis: key, producers, payoffs });
@@ -19,6 +19,12 @@ describe('the engine the deck page names', () => {
     expect(namedEngine([axis('tribal', 3, 3)], 'go-wide')).toBeUndefined();
     expect(namedEngine([axis('equipment', 12, 0)], 'go-wide')).toBeUndefined();
     expect(namedEngine(undefined, undefined)).toBeUndefined();
+  });
+
+  it('keeps a big engine over the thin one the win path names', () => {
+    // A Sidisi list: sacrifice outlets with two payoffs beside a real graveyard engine.
+    const axes = [axis('sacrifice', 8, 2), axis('graveyard', 18, 12)];
+    expect(namedEngine(axes, 'aristocrats')?.axis).toBe('graveyard');
   });
 
   it('counts a voltron commander as the payoff of its equipment', () => {
