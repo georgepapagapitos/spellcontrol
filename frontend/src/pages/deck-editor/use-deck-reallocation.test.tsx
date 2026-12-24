@@ -128,3 +128,101 @@ describe('Use my copy on an In the box card', () => {
     expect(current().extras![0].allocatedCopyId).toBe('c1019');
   });
 });
+
+// E1159: Undo used to write both decks' pre-move snapshots back, which under
+// last-write-wins sync wiped whatever had changed in either deck since.
+describe('Undo of a cross-deck move', () => {
+  const spare = { name: 'Arcane Signet', id: 'sf-signet' } as ScryfallCard;
+  const byId = (id: string) => useDecksStore.getState().decks.find((d) => d.id === id)!;
+  const two = (donor: Partial<Deck> = {}) => [
+    makeDeck({ id: 'd1', cards: [slot('mine', null)] }),
+    makeDeck({ id: 'd2', name: 'Donor', cards: [slot('theirs', 'c1')], ...donor }),
+  ];
+  const move = () => {
+    const view = hook();
+    act(() => view.current.handleMoveSharedCopy('mine'));
+    return () => act(() => useToastsStore.getState().toasts.at(-1)!.onAction!());
+  };
+  const lastMessage = () => useToastsStore.getState().toasts.at(-1)?.message;
+  const refusal = "Couldn't undo. The card has changed since the move.";
+
+  it('gives the copy back and keeps edits made to either deck since', () => {
+    useDecksStore.setState({ decks: two() });
+    const undo = move();
+    expect(byId('d1').cards[0].allocatedCopyId).toBe('c1');
+    expect(byId('d2').cards[0].allocatedCopyId).toBeNull();
+    act(() => {
+      useDecksStore.getState().addCard('d2', spare, null);
+      useDecksStore.getState().addCard('d1', spare, null);
+      useDecksStore.getState().renameDeck('d2', 'Renamed elsewhere');
+    });
+    undo();
+    expect(byId('d2').name).toBe('Renamed elsewhere');
+    expect(byId('d2').cards.map((c) => [c.card.name, c.allocatedCopyId])).toEqual([
+      ['Sol Ring', 'c1'],
+      ['Arcane Signet', null],
+    ]);
+    expect(byId('d1').cards.map((c) => [c.card.name, c.allocatedCopyId])).toEqual([
+      ['Sol Ring', null],
+      ['Arcane Signet', null],
+    ]);
+  });
+
+  it('refuses, changing nothing, when the donor slot changed meanwhile', () => {
+    useDecksStore.setState({ decks: two() });
+    const undo = move();
+    act(() => {
+      useDecksStore.getState().removeCard('d2', 'theirs');
+    });
+    const before = useDecksStore.getState().decks;
+    undo();
+    expect(useDecksStore.getState().decks).toBe(before);
+    expect(lastMessage()).toBe(refusal);
+  });
+
+  it('refuses when the moved slot holds another copy now', () => {
+    useDecksStore.setState({ decks: two() });
+    const undo = move();
+    act(() => {
+      useDecksStore.getState().setCardAllocation('d1', 'mine', 'c9');
+    });
+    undo();
+    expect(byId('d1').cards[0].allocatedCopyId).toBe('c9');
+    expect(byId('d2').cards[0].allocatedCopyId).toBeNull();
+    expect(lastMessage()).toBe(refusal);
+  });
+
+  it('gives a commander seat its copy back', () => {
+    useDecksStore.setState({
+      decks: two({ cards: [], commander: card, commanderAllocatedCopyId: 'c1' }),
+    });
+    const undo = move();
+    expect(byId('d2').commanderAllocatedCopyId).toBeNull();
+    undo();
+    expect(byId('d2').commanderAllocatedCopyId).toBe('c1');
+    expect(byId('d1').cards[0].allocatedCopyId).toBeNull();
+  });
+
+  it('puts a re-seated sideboard slot back', () => {
+    useDecksStore.setState({ decks: two({ cards: [], sideboard: [slot('sb', 'c1')] }) });
+    const undo = move();
+    undo();
+    expect(byId('d2').sideboard).toMatchObject([{ slotId: 'sb', allocatedCopyId: 'c1' }]);
+    expect(byId('d2').sideboard).toHaveLength(1);
+  });
+
+  it('gives a cube pick its copy back', () => {
+    const pick = { slotId: '0', card: { name: card.name }, allocatedCopyId: 'c1' };
+    useDecksStore.setState({ decks: [two()[0]] });
+    useCubeStore.setState({
+      saved: [{ id: 'q', name: 'Cube', isPhysical: true, picks: [pick] }] as unknown as ReturnType<
+        typeof useCubeStore.getState
+      >['saved'],
+    });
+    const undo = move();
+    expect(useCubeStore.getState().saved[0].picks[0].allocatedCopyId).toBeNull();
+    undo();
+    expect(useCubeStore.getState().saved[0].picks[0].allocatedCopyId).toBe('c1');
+    expect(byId('d1').cards[0].allocatedCopyId).toBeNull();
+  });
+});
