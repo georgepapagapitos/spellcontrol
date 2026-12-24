@@ -463,6 +463,18 @@
   content: '\00a0·\00a0';
 }
 
+/* With "N without a price" after it the value is too long never to shrink: the
+   detail gives way first, then the value wraps inside itself. */
+.decks-index-card-value.is-noted {
+  flex-shrink: 1;
+  min-width: 0;
+  white-space: normal;
+}
+
+.decks-index-card-detail:has(+ .is-noted) {
+  flex-shrink: 9999;
+}
+
 .decks-index-card-pips {
   display: inline-flex;
   flex-wrap: wrap;

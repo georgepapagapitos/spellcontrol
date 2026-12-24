@@ -392,7 +392,9 @@ export function DeckCardGrid({
           tools={
             <>
               {showSubtotal && (
-                <span className="deck-section-subtotal">{formatMoney(subtotal, { currency })}</span>
+                <span className="deck-section-subtotal">
+                  {formatMoney(subtotal, { currency, zeroAsDash: true })}
+                </span>
               )}
               {g.icon === 'commander' && onEditPartner && (
                 <PartnerHeaderButton hasPartner={!!hasPartner} onClick={onEditPartner} />

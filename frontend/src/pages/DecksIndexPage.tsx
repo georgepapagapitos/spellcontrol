@@ -879,7 +879,7 @@ export function DecksIndexPage() {
                             </span>
                             {(value > 0 || unpriced > 0) && (
                               <span
-                                className="decks-index-card-value"
+                                className={`decks-index-card-value${unpriced > 0 ? ' is-noted' : ''}`}
                                 title={
                                   proxied > 0
                                     ? `${formatMoney(proxied)} in proxies not counted`
