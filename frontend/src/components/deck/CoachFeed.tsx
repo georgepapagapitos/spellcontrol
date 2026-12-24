@@ -144,6 +144,8 @@ export interface CoachFeedProps {
   analysisState?: 'pending' | 'ready' | 'error'; // E162: 'error' = first attempt failed/stalled
   /** E162: retries a failed/stalled first analysis. Passed only when analysisState is 'error'. */
   onRetryAnalysis?: () => void;
+  /** A retry is being answered. */
+  retryingAnalysis?: boolean;
   /** Why the analysis ran without EDHREC (E1174); the skeleton says why. */
   edhrecMissing?: EdhrecGap | null;
   edhrecPair?: boolean; // a partner pair: the no-page note says "these commanders"
@@ -240,6 +242,7 @@ export function CoachFeed({
   onFilterHandled,
   analysisState = 'ready',
   onRetryAnalysis,
+  retryingAnalysis,
   edhrecMissing = null,
   edhrecPair: pair,
   commanderName,
@@ -744,8 +747,9 @@ export function CoachFeed({
           unfinished ? (
             <LoadError
               tone="partial"
-              message="Some card prices didn't load, so Coach hasn't finished checking."
+              message="Some card lookups didn't finish, so Coach hasn't checked everything."
               onRetry={onRetryAnalysis}
+              retrying={retryingAnalysis}
             />
           ) : hiddenBy.length > 0 ? (
             <EmptyState
@@ -993,8 +997,9 @@ export function CoachFeed({
               (unfinished && !isOwnedEmpty && !isOffMetaEmpty && activeFilter !== 'cuts' ? (
                 <LoadError
                   tone="partial"
-                  message="Some card prices didn't load, so this list may be short."
+                  message="Some card lookups didn't finish, so this list may be short."
                   onRetry={onRetryAnalysis}
+                  retrying={retryingAnalysis}
                 />
               ) : (
                 <EmptyFilterNote

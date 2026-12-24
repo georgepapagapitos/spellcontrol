@@ -67,6 +67,8 @@ interface Args {
    * Read through a ref: it never enters the signature or re-runs the analysis.
    */
   gapFit?: (gap: GapAnalysisCard) => boolean;
+  /** Set under a price cap or a budget: the fit of a candidate once priced. */
+  pricedGapFit?: (gap: GapAnalysisCard) => boolean;
 }
 
 const DEBOUNCE_MS = 500;
@@ -339,6 +341,8 @@ function buildSignature(
 export function useCommanderBracketAnalysis(args: Args): {
   status: 'pending' | 'ready' | 'error';
   retry: () => void;
+  /** A `retry()` is still being answered. */
+  retrying: boolean;
   /**
    * The persisted estimate was made before the combo match answered (it timed
    * out or failed), so its bracket is a floor: combos can only raise it.
@@ -367,8 +371,10 @@ export function useCommanderBracketAnalysis(args: Args): {
     gapFit,
   } = args;
   const gapFitRef = useRef(gapFit);
+  const pricedGapFitRef = useRef(args.pricedGapFit);
   useEffect(() => {
     gapFitRef.current = gapFit;
+    pricedGapFitRef.current = args.pricedGapFit;
   });
 
   const enabled = Boolean(deck && hasCommander && deck.commander && formatMainboardSize != null);
@@ -472,8 +478,12 @@ export function useCommanderBracketAnalysis(args: Args): {
     };
   }, [cacheDeckId, needsRestore, updateDeck]);
 
+  // A retry the user pressed and is waiting on; and the runs still going.
+  const [retrying, setRetrying] = useState(false);
+  const inFlight = useRef(0);
   const retryDeckId = deck?.id;
   const retry = useCallback(() => {
+    setRetrying(true);
     if (retryDeckId) forgetPartialRuns(retryDeckId);
     rerunRef.current = null;
     setAgain(null);
@@ -523,6 +533,7 @@ export function useCommanderBracketAnalysis(args: Args): {
 
     const myReqId = ++reqIdRef.current;
     const publish = (analysis: CachedAnalysis) => {
+      setRetrying(false);
       // Flag the write as analysis-derived so the decks-store subscriber
       // skips enqueueing it into the sync queue. The flag is set
       // synchronously around the store mutation so the subscriber (which
@@ -551,6 +562,7 @@ export function useCommanderBracketAnalysis(args: Args): {
         return waiting ? c : null;
       });
     const run = () => {
+      inFlight.current++;
       withStallTimeout(
         // Commanders count as deck cards for a template requirement, as they
         // do in the Combos panel (a template the commander meets is met).
@@ -576,6 +588,7 @@ export function useCommanderBracketAnalysis(args: Args): {
             buildRemovals: deck.buildReport,
             dismissedNames: dismissedNames(deck.dismissedSuggestions),
             gapFit: gapFitRef.current,
+            pricedGapFit: pricedGapFitRef.current,
           })
         ),
         STALL_TIMEOUT_MS
@@ -585,6 +598,7 @@ export function useCommanderBracketAnalysis(args: Args): {
           if (!result) {
             // EDHREC unreachable / commander not found — leave existing
             // grade/bracket as-is and avoid re-looping this session.
+            setRetrying(false);
             setFailedSignature(signature);
             return;
           }
@@ -640,7 +654,11 @@ export function useCommanderBracketAnalysis(args: Args): {
         })
         .catch(() => {
           if (reqIdRef.current !== myReqId) return;
+          setRetrying(false);
           setFailedSignature(signature);
+        })
+        .finally(() => {
+          inFlight.current--;
         });
     };
     const timer = window.setTimeout(() => {
@@ -687,17 +705,28 @@ export function useCommanderBracketAnalysis(args: Args): {
     signature !== heldSignature &&
     signature !== failedSignature;
 
-  // Back online: fetch what was missing for that reason.
-  const retryOnline = missingReason === 'offline' || isPartialAnalysis(persistedSignature);
+  // Back online: fetch what was missing for that reason. Never while a run is
+  // going, and a partial one keeps to its backoff: a flapping connection fires
+  // this over and over.
+  const partial = isPartialAnalysis(persistedSignature);
+  const retryOnline = missingReason === 'offline' || partial;
   useEffect(() => {
-    if (!retryOnline) return;
-    window.addEventListener('online', retry);
-    return () => window.removeEventListener('online', retry);
-  }, [retryOnline, retry]);
+    if (!retryOnline || !retryDeckId) return;
+    const again = () => {
+      if (inFlight.current > 0) return;
+      if (partial && !partialRetryDue(retryDeckId, signature)) return;
+      setFailedSignature(null);
+      setHeldSignature(null);
+      setRetryNonce((n) => n + 1);
+    };
+    window.addEventListener('online', again);
+    return () => window.removeEventListener('online', again);
+  }, [retryOnline, partial, retryDeckId, signature]);
 
   return {
     status,
     retry,
+    retrying,
     missesCombos,
     edhrecMissing: refetching ? 'loading' : missingReason,
   };

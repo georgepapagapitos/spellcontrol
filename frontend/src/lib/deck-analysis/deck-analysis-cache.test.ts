@@ -6,6 +6,7 @@ import {
   readCachedAnalysis,
   writeCachedAnalysis,
 } from './deck-analysis-cache';
+import { notePartialRun, partialRetryDue } from './partial-analysis';
 
 describe('deck-analysis-cache', () => {
   it('reads back what was written, per deck', async () => {
@@ -43,5 +44,27 @@ describe('deck-analysis-cache', () => {
     await vi.waitFor(async () => expect(await readCachedAnalysis('deck-d')).not.toBeNull());
     await clearAnalysisCache();
     expect(await readCachedAnalysis('deck-d')).toBeNull();
+  });
+});
+
+describe('partial re-run records', () => {
+  it('are dropped with their deck, and never wait on a clock set back', async () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => kept.get(k) ?? null,
+      setItem: (k: string, v: string) => void kept.set(k, v),
+    });
+    for (let i = 0; i < 5; i++) {
+      notePartialRun('live', 'sig');
+      notePartialRun('gone', 'sig');
+    }
+    expect(partialRetryDue('live', 'sig')).toBe(false);
+    vi.spyOn(Date, 'now').mockReturnValue(0);
+    expect(partialRetryDue('live', 'sig')).toBe(true);
+    vi.restoreAllMocks();
+    await pruneAnalysisCache(['live']);
+    expect(partialRetryDue('live', 'sig')).toBe(false);
+    expect(partialRetryDue('gone', 'sig')).toBe(true);
+    vi.unstubAllGlobals();
   });
 });

@@ -197,3 +197,50 @@ describe('useCommanderBracketAnalysis: a partial result', () => {
     expect(r.current.deck.gradeBracketSignature).not.toMatch(/#/);
   });
 });
+
+describe('useCommanderBracketAnalysis: coming back online', () => {
+  const online = () => act(() => void window.dispatchEvent(new Event('online')));
+
+  // 20 events gave 20 runs, 8 at once, whatever the backoff said.
+  it('runs one at a time and keeps to the backoff', async () => {
+    let end: (v: unknown) => void = () => {};
+    answer(partial());
+    mount();
+    await wait(60_000);
+    expect(runs()).toBe(2);
+    vi.mocked(analyzeCommanderDeck).mockImplementation(
+      () => new Promise((r) => (end = r)) as never
+    );
+    const burst = async () => {
+      for (let i = 0; i < 20; i++) {
+        online();
+        await wait(1_000);
+      }
+    };
+    await burst();
+    expect(runs()).toBe(3); // one, still going
+    end(partial());
+    await wait(30_000);
+    await burst();
+    expect(runs()).toBe(3); // three partial runs: waiting out the backoff
+    await wait(5 * 60_000);
+    await burst();
+    expect(runs()).toBe(4);
+  });
+
+  it('says a retry is being answered until it is', async () => {
+    answer(partial());
+    const { result: r } = mount();
+    await wait(60_000);
+    let end: (v: unknown) => void = () => {};
+    vi.mocked(analyzeCommanderDeck).mockImplementation(
+      () => new Promise((done) => (end = done)) as never
+    );
+    act(() => r.current.hook.retry());
+    await wait(2_000);
+    expect(r.current.hook.retrying).toBe(true);
+    end(result('A'));
+    await wait(2_000);
+    expect(r.current.hook.retrying).toBe(false);
+  });
+});

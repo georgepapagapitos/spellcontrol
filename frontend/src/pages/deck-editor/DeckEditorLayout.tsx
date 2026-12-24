@@ -569,6 +569,7 @@ export function DeckEditorLayout({
                       ? bracketAnalysis.retry
                       : undefined
                   }
+                  retryingAnalysis={bracketAnalysis.retrying}
                   edhrecMissing={bracketAnalysis.edhrecMissing}
                   edhrecPair={!!deck.partnerCommander}
                   commanderName={deck.commander?.name}

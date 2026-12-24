@@ -44,7 +44,7 @@ import {
 } from './deckAnalyzer';
 import { deriveAnalysisTargets, type DeckBuild } from './analysisTargets';
 import { buildCommanderProfile } from './commanderProfile';
-import { buildGapAnalysis } from './gapAnalysisBuilder';
+import { buildGapAnalysis, DEFAULT_GAP_LIMIT } from './gapAnalysisBuilder';
 import { computeHiddenGems } from './hiddenGems';
 import { loadCardSimilar, getSimilarRank } from './cardSimilar';
 import { computePlanScore, type PlanScore, type StrategyEngineInput } from './planScore';
@@ -67,6 +67,7 @@ import { edhrecMissingReason, isOfflineEmptyPage, type EdhrecMissing } from '../
 import {
   enrichRecommendationPrices,
   stampCandidateCardData,
+  cutGapsByPrice,
   type SuggestionCardData,
 } from './candidateCardData';
 import { loadCardFacts } from '@/deck-builder/services/cardFacts';
@@ -517,6 +518,8 @@ export interface AnalyzeCommanderDeckParams {
   /** Lowercased names hidden with "Not for this deck" (E580); Coach never suggests them. */
   dismissedNames?: ReadonlySet<string>;
   gapFit?: (gap: GapAnalysisCard) => boolean;
+  /** Set under a price cap or a budget: the fit of a candidate once priced. */
+  pricedGapFit?: (gap: GapAnalysisCard) => boolean;
 }
 
 export { enrichRecommendationPrices } from './candidateCardData';
@@ -868,8 +871,21 @@ export async function analyzeCommanderDeck(
     }
 
     // Dedupes against every card name, commanders included; `gapFit` applies before the cut.
-    const { gapFit: fit } = params;
-    const gapAnalysis = buildGapAnalysis(suggestionPage, allCardNames, { liftIndex, fit });
+    const { gapFit: fit, pricedGapFit } = params;
+    const gapAnalysis = buildGapAnalysis(suggestionPage, allCardNames, {
+      liftIndex,
+      fit,
+      limit: pricedGapFit ? Number.POSITIVE_INFINITY : undefined,
+    });
+    if (pricedGapFit) {
+      const priced = await onCopies(scryfallBudget, [gapAnalysis], ([all]) =>
+        cutGapsByPrice(all!, pricedGapFit, DEFAULT_GAP_LIMIT, params.mtgFormat, lookup).then(
+          () => true
+        )
+      );
+      // Cut off: unpriced rows, which the surfaces don't offer under a cap.
+      if (!priced) gapAnalysis.splice(DEFAULT_GAP_LIMIT);
+    }
 
     // Hidden gems (E146): underrated candidates the ranking above missed, backed
     // by lift / similar / axis evidence. Best-effort: a failure yields an empty
@@ -955,7 +971,8 @@ export async function analyzeCommanderDeck(
         roleTargets,
         curvePhases: gradeBracket.curvePhases,
         misfitInputs,
-        gapCount: gapAnalysis.length,
+        // A gap the deck's money settings forbid is not one it is missing.
+        gapCount: pricedGapFit ? gapAnalysis.filter(pricedGapFit).length : gapAnalysis.length,
         // Strategy from the deck's own producer↔payoff engine (oracle-text
         // grounded). Scores `partial` when no engine is detected.
         strategyEngine,

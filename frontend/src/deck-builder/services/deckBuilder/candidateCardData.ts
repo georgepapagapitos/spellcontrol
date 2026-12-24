@@ -179,3 +179,27 @@ export async function stampCandidateCardData(
   }
   return out;
 }
+
+/** Gap candidates priced per lookup under a price cap or a budget. */
+const PRICE_CHUNK = 100;
+
+/**
+ * Cut the ranked gap candidates to `keep` that fit the deck's money settings,
+ * in place: they carry no price until resolved, so price them a chunk at a
+ * time and stop once enough fit (E1003: the cut is over what fits).
+ */
+export async function cutGapsByPrice(
+  gaps: GapAnalysisCard[],
+  fits: (gap: GapAnalysisCard) => boolean,
+  keep: number,
+  mtgFormat: string | undefined,
+  resolveCards: (names: string[]) => Promise<Map<string, ScryfallCard>>
+): Promise<void> {
+  const kept: GapAnalysisCard[] = [];
+  for (let i = 0; i < gaps.length && kept.length < keep; i += PRICE_CHUNK) {
+    const chunk = gaps.slice(i, i + PRICE_CHUNK);
+    await stampCandidateCardData({ mtgFormat, gaps: chunk }, resolveCards);
+    kept.push(...chunk.filter(fits));
+  }
+  gaps.splice(0, gaps.length, ...kept.slice(0, keep));
+}

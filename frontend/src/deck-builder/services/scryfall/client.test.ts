@@ -1984,3 +1984,23 @@ describe('getBanList asked by several hooks at once', () => {
     expect(lists[4]).toEqual(['Channel']);
   });
 });
+
+describe('getBanList when the search fails', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  // The empty list was kept for an hour, so every caller saw no bans.
+  it('does not keep the failure as the answer', async () => {
+    let down = true;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        down
+          ? new Response('{}', { status: 500 })
+          : new Response(JSON.stringify({ data: [{ name: 'Channel' }], has_more: false }))
+      )
+    );
+    expect(await getBanList('legacy')).toEqual([]);
+    down = false;
+    expect(await getBanList('legacy')).toEqual(['Channel']);
+  });
+});

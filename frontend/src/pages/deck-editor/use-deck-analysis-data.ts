@@ -3,7 +3,8 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import { useDecksStore, type Deck } from '@/store/decks';
 import { useBuildTimeNudge } from '@/lib/coach/use-build-time-nudge';
 import { buildNextBestMoves } from '@/deck-builder/services/deckBuilder/nextBestMove';
-import { type ChangeOwnership } from '@/lib/coach/deck-change';
+import { fromGapCard, type ChangeOwnership } from '@/lib/coach/deck-change';
+import type { GapAnalysisCard } from '@/deck-builder/types';
 import { useReplaceCuts } from '@/lib/coach/replace-cuts';
 import { onPlanCombos } from '@/lib/coach/coach-changes';
 import {
@@ -78,6 +79,13 @@ export function useDeckAnalysisData({
     () => gapFitBeforePricing(coachSettings.check, ownershipFor),
     [coachSettings.check, ownershipFor]
   );
+  // Under a cap or a budget the cut is made again, over priced cards.
+  const pricedGapFit = useMemo(() => {
+    const { fit, savesMoney } = coachSettings;
+    return fit && savesMoney
+      ? (gap: GapAnalysisCard) => fit(fromGapCard(gap, ownershipFor(gap.name)))
+      : undefined;
+  }, [coachSettings, ownershipFor]);
   // Two sizes, never swapped. The format's size (99) keys the role tables and
   // the build plan, as in generation; the mainboard target (98 with a partner)
   // only answers "is the deck full".
@@ -98,6 +106,7 @@ export function useDeckAnalysisData({
     // hook recomputes the plan when the target changes, not only when cards do.
     bracketOverride: deck?.bracketOverride,
     gapFit,
+    pricedGapFit,
   });
 
   // Build-time coach nudge (E169 Half B) — surfaces at most one combo/

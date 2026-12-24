@@ -331,10 +331,11 @@ describe('CoachFeed', () => {
           } as never
         }
         onRetryAnalysis={retry}
+        retryingAnalysis={false}
       />
     );
     expect(screen.queryByText(/Nothing to coach/)).toBeNull();
-    expect(screen.getByText(/Coach hasn't finished checking/)).toBeTruthy();
+    expect(screen.getByText(/Coach hasn't checked everything/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(retry).toHaveBeenCalled();
   });
@@ -939,5 +940,25 @@ describe('CoachFeed', () => {
       render(<CoachFeed {...makeProps()} />);
       expect(screen.queryByRole('button', { name: /Upgrade plan/ })).toBeNull();
     });
+  });
+});
+
+describe('CoachFeed retry', () => {
+  it('shows that the press was taken', () => {
+    render(
+      <CoachFeed
+        {...makeProps({ gaps: [], costPlan: undefined, oneAwayCombos: [] })}
+        cutSwaps={
+          {
+            deck: { cards: [], gradeBracketSignature: 'v|a#partial' },
+            combos: null,
+            owned: [],
+          } as never
+        }
+        onRetryAnalysis={vi.fn()}
+        retryingAnalysis
+      />
+    );
+    expect(screen.getByRole('button', { name: /Retrying/ })).toBeTruthy();
   });
 });

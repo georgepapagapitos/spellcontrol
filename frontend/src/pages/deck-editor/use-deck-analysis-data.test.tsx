@@ -99,3 +99,27 @@ describe('useDeckAnalysisData: the analysis reads the format size, and full at t
     }
   );
 });
+
+// The analysis cuts its "cards to consider" to what the settings allow only
+// when the page hands it both checks.
+describe('useDeckAnalysisData: the deck settings reach the analysis', () => {
+  const capped = (cap: number | null) =>
+    ({
+      ...deckOf('commander', false, 99),
+      generationContext: cap === null ? null : { customization: { maxCardPrice: cap } },
+    }) as unknown as Deck;
+  const row = (price: string | null) =>
+    ({ name: 'Grave Pact', price, inclusion: 50, typeLine: 'Enchantment' }) as never;
+
+  it('under a price cap: the cut before pricing and the cut after it', async () => {
+    const call = (await analyzedWith(capped(5)))!;
+    expect(call.gapFit!(row(null))).toBe(true);
+    expect(call.gapFit!(row('9'))).toBe(false);
+    expect(call.pricedGapFit!(row(null))).toBe(false);
+    expect(call.pricedGapFit!(row('4'))).toBe(true);
+  });
+
+  it('with no setting on money, no second cut', async () => {
+    expect((await analyzedWith(capped(null)))!.pricedGapFit).toBeUndefined();
+  });
+});

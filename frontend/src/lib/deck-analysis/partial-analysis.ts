@@ -44,6 +44,13 @@ function writeAll(all: Record<string, PartialRecord>): void {
   }
 }
 
+/** Drop the records of decks that no longer exist. */
+export function prunePartialRuns(liveDeckIds: ReadonlySet<string>): void {
+  const all = readAll();
+  const live = Object.entries(all).filter(([id]) => liveDeckIds.has(id));
+  if (live.length < Object.keys(all).length) writeAll(Object.fromEntries(live));
+}
+
 /** How many runs of this exact analysis have ended partial on this device. */
 function partialRuns(deckId: string, signature: string): number {
   const record = readAll()[deckId];
@@ -67,6 +74,7 @@ export function forgetPartialRuns(deckId: string): void {
 export function partialRetryDue(deckId: string, signature: string): boolean {
   const record = readAll()[deckId];
   if (record?.signature !== signature || record.runs <= FREE_RUNS) return true;
+  if (Date.now() < record.at) return true; // the clock was set back
   const wait = record.runs < LONG_WAIT_FROM ? SHORT_WAIT_MS : LONG_WAIT_MS;
   return Date.now() - record.at >= wait;
 }

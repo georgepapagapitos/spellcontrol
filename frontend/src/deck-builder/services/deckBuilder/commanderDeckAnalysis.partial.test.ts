@@ -5,6 +5,9 @@ import { pending } from '@/test/pending';
 import type { ScryfallCard } from '@/deck-builder/types';
 
 const mode = vi.hoisted(() => ({
+  staples: 12,
+  /** Names from this index on cost $1, the ones before it $40. */
+  cheapFrom: 0,
   lookup: 'quick' as 'quick' | 'slow' | 'unanswered',
   search: 'quick' as 'quick' | 'failing' | 'slow',
 }));
@@ -37,19 +40,21 @@ vi.mock('@/deck-builder/services/edhrec/client', async (importOriginal) => {
     potential_decks: 100,
     lift: 3,
   });
-  const staples = Array.from({ length: 12 }, (_, i) => row(`Staple ${i}`, 70 - i));
   return {
     ...real,
     fetchCardLiftPool: vi.fn(async () => []),
-    fetchCommanderData: vi.fn(async () =>
-      real.parseEdhrecResponse(
+    fetchCommanderData: vi.fn(async () => {
+      const staples = Array.from({ length: mode.staples }, (_, i) =>
+        row(`Staple ${i}`, 90 - i / 10)
+      );
+      return real.parseEdhrecResponse(
         {
           num_decks_avg: 1000,
           container: { json_dict: { cardlists: [{ tag: 'creatures', cardviews: staples }] } },
         } as never,
         'boss'
-      )
-    ),
+      );
+    }),
   };
 });
 vi.mock('@/deck-builder/services/scryfall/client', async (importOriginal) => ({
@@ -67,7 +72,15 @@ vi.mock('@/deck-builder/services/scryfall/client', async (importOriginal) => ({
         opts?.onUnanswered?.();
         return new Map();
       }
-      return new Map(names.map((n) => [n, creature(n)]));
+      return new Map(
+        names.map((n) => [
+          n,
+          {
+            ...creature(n),
+            prices: { usd: Number(n.split(' ')[1]) < mode.cheapFrom ? '40.00' : '1.00' },
+          },
+        ])
+      );
     }
   ),
 }));
@@ -82,7 +95,7 @@ vi.mock('@/deck-builder/services/cardFacts', async (importOriginal) => ({
 
 import { analyzeCommanderDeck } from './commanderDeckAnalysis';
 
-async function analyze() {
+async function analyze(extra: Partial<Parameters<typeof analyzeCommanderDeck>[0]> = {}) {
   vi.useFakeTimers();
   let result: Awaited<ReturnType<typeof analyzeCommanderDeck>> | undefined;
   const run = analyzeCommanderDeck({
@@ -90,6 +103,7 @@ async function analyze() {
     cards: Array.from({ length: 40 }, (_, i) => creature(`Body ${i}`)),
     deckSize: 99,
     colorIdentity: ['W'],
+    ...extra,
   }).then((r) => (result = r));
   for (let i = 0; i < 40 && !result; i++) await vi.advanceTimersByTimeAsync(1000);
   await run;
@@ -100,6 +114,8 @@ afterEach(() => {
   vi.useRealTimers();
   mode.lookup = 'quick';
   mode.search = 'quick';
+  mode.staples = 12;
+  mode.cheapFrom = 0;
 });
 
 describe('analyzeCommanderDeck: a result whose lookups did not finish', () => {
@@ -127,5 +143,32 @@ describe('analyzeCommanderDeck: what is asked for first', () => {
     expect(result.partial).toBe(true);
     expect(result.gapAnalysis?.length).toBeGreaterThan(0);
     expect(result.gapAnalysis?.every((g) => g.price === '1.00')).toBe(true);
+  });
+});
+
+// The 30 "cards to consider" are cut after pricing, so 30 that fit stay 30.
+describe('analyzeCommanderDeck under a price cap', () => {
+  const fits = (g: { price?: string | null }) => g.price != null && Number(g.price) <= 5;
+
+  it('prices past the first chunk until 30 fit, and counts no forbidden gap', async () => {
+    mode.staples = 220;
+    mode.cheapFrom = 110;
+    const result = await analyze({ gapFit: () => true, pricedGapFit: fits });
+    expect(result.gapAnalysis).toHaveLength(30);
+    expect(result.gapAnalysis!.every(fits)).toBe(true);
+    expect(result.gapAnalysis![0].name).toBe('Staple 110');
+    expect(result.partial).toBeUndefined();
+    const plain = await analyze({ gapFit: () => true });
+    expect(result.planScore?.subscores.cardFit.value).toBe(
+      plain.planScore?.subscores.cardFit.value
+    );
+  });
+
+  it('keeps no more than 30 rows when pricing is cut off', async () => {
+    mode.staples = 220;
+    mode.lookup = 'slow';
+    const result = await analyze({ gapFit: () => true, pricedGapFit: fits });
+    expect(result.gapAnalysis).toHaveLength(30);
+    expect(result.partial).toBe(true);
   });
 });

@@ -43,7 +43,7 @@ async function fetchBanList(format: string): Promise<string[]> {
       hasMore = response.has_more;
       page++;
     } catch {
-      break;
+      return names; // a failure is not the list: ask again next time
     }
   }
 

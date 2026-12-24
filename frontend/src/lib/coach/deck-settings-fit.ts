@@ -27,6 +27,7 @@ import {
   fromComboCompletion,
   fromGapCard,
   parsePrice,
+  toSwapAgainst,
   type Change,
   type ChangeOwnership,
 } from './deck-change';
@@ -463,6 +464,22 @@ export function gapFitBeforePricing(
     const broken = check(fromGapCard(gap, ownershipFor(gap.name)));
     return broken === null || broken === 'unpriced';
   };
+}
+
+/**
+ * Whether the add `incoming` may take `out`'s place: the settings' check reads a
+ * swap's price as a difference, and a suggestion row carries the card's own.
+ */
+export function swapFits(
+  fit: (change: Change) => boolean,
+  incoming: Change,
+  out: ScryfallCard
+): boolean {
+  const price = incoming.deltaPrice;
+  return fit({
+    ...toSwapAgainst(incoming, out.name),
+    deltaPrice: price === undefined ? undefined : price - usd(out),
+  });
 }
 
 /** The gap staples the settings allow, for the Next-best-move hero's card picks. */
