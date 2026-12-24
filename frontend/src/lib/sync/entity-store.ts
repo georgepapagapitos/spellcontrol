@@ -333,6 +333,31 @@ export async function getAllLive(kind: EntityKind): Promise<StoredRow[]> {
 }
 
 /**
+ * The live rows among `ids`, in one transaction, without reading the rest of
+ * the store (E1209). Past a couple of hundred ids one `getAll` is cheaper.
+ */
+export async function getLive(
+  kind: EntityKind,
+  ids: readonly string[],
+  /** Gets every live row, when finding `ids` meant reading them all. */
+  onAll?: (rows: StoredRow[]) => void
+): Promise<StoredRow[]> {
+  // No ids still opens the transaction: a save keeps its place in the queue of
+  // IndexedDB work, as it had when it read the whole store.
+  if (ids.length > 200) {
+    const wanted = new Set(ids);
+    const all = await getAllLive(kind);
+    onAll?.(all);
+    return all.filter((r) => wanted.has(r.id));
+  }
+  const db = await getDB();
+  const tx = db.transaction(storeName(kind), 'readonly');
+  const rows = (await Promise.all(ids.map((id) => tx.store.get(id)))) as (StoredRow | undefined)[];
+  await tx.done;
+  return rows.filter((r): r is StoredRow => r != null && r.deletedAt == null);
+}
+
+/**
  * Number of live rows for a kind, without materializing any of them.
  *
  * IndexedDB does not index a record whose key-path value is null, so the
