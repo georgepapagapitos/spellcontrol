@@ -86,13 +86,18 @@ export function changedRow<T>(
   // Unpushed rows (rev 0) are never skipped, so a pending mutation that was
   // dropped pre-ack still gets retried.
   if (live && live.rev > 0 && JSON.stringify(live.data) === JSON.stringify(r)) return null;
-  // A deck someone else wrote since this tab read it: claim the rev the edit
-  // was made on, so the server reports a conflict instead of taking it.
-  const clash =
-    kind === 'deck' && candidate.rev !== undefined && moved && baseRevFor(live) > candidate.rev;
+  // A deck written since this tab read it, to a newer server copy or an older
+  // one: claim the rev the edit was made on. Newer, and the server reports a
+  // conflict instead of taking it.
+  const elsewhere =
+    kind === 'deck' && moved && candidate.rev !== undefined && candidate.rev !== baseRevFor(live);
   // A card's tombstone is not a confirmed copy: a copy brought back over one is
   // new to the server, and naming it in a printing check gets it refused.
-  const syncedRev = clash ? candidate.rev! : baseRevFor(kind === 'card' ? live : existing);
+  const syncedRev = elsewhere ? candidate.rev! : baseRevFor(kind === 'card' ? live : existing);
+  // A deck written from a copy this device had already moved past: its base
+  // must never follow this device's other saves.
+  const forked =
+    kind === 'deck' && live !== undefined && (moved || (live.rev <= 0 && live.forked === true));
   const importId = kind === 'card' && opts.getImportId ? opts.getImportId(r) : undefined;
   const mut = upsertMutation(
     kind,
@@ -108,6 +113,7 @@ export function changedRow<T>(
       data: r,
       rev: 0,
       ...(syncedRev > 0 ? { syncedRev } : {}),
+      ...(forked ? { forked } : {}),
       deletedAt: null,
       ...(importId !== undefined ? { importId } : {}),
     },

@@ -8,6 +8,7 @@ const makeConflict = (id: string): DeckConflict => ({
   id,
   localDeck: deck(id, 'mine'),
   serverDeck: deck(id, 'theirs'),
+  serverRev: 1,
   detectedAt: 0,
 });
 

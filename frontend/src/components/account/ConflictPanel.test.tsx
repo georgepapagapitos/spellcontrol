@@ -35,6 +35,7 @@ const makeConflict = (id = 'd-1'): DeckConflict => ({
     { slotId: 's1', card: card('Sol Ring'), allocatedCopyId: null, addedAt: 0 },
   ]),
   serverDeck: deck(id, 'My Deck', []),
+  serverRev: 1,
   detectedAt: 0,
 });
 
