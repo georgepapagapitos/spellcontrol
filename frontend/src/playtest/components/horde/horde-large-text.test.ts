@@ -43,3 +43,11 @@ describe('horde controls at large text', () => {
     expect(actions).toContain('bottom:');
   });
 });
+
+describe('the folded band line on a narrow phone (E1204)', () => {
+  it('takes a second line before it cuts off', () => {
+    const rule = block(bandCss, '.horde-band__toggle > .horde-band__line');
+    expect(rule).toMatch(/-webkit-line-clamp:\s*2/);
+    expect(rule).toMatch(/white-space:\s*normal/);
+  });
+});
