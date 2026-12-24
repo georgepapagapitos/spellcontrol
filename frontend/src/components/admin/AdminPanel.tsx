@@ -57,6 +57,7 @@ const HIDE_ALREADY: Record<AdminReportRow['kind'], string> = {
 };
 
 /** AI spend is billed in USD whatever the display currency is. */
+// usd: the AI provider bills in dollars
 const usd = (n: number) => formatMoney(n, { currency: 'USD' });
 
 const SPEND_WINDOWS: { key: keyof AiSpend['windows']; label: string }[] = [

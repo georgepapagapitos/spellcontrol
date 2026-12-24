@@ -878,7 +878,8 @@ export const useCollectionStore = create<CollectionState>()(
         const condition = extras?.condition ?? defaults?.defaultCondition;
         const language = extras?.language ?? defaults?.defaultLanguage;
         const rows = Array.from({ length: qty }, () => {
-          const enriched = { ...scryfallToEnrichedCard(card, landed), updatedAt: now };
+          const saved = scryfallToEnrichedCard(card, { finish: landed, priceIn: 'USD' }); // usd: saved
+          const enriched = { ...saved, updatedAt: now };
           if (condition && condition !== 'nm') enriched.condition = condition;
           if (language) enriched.language = language;
           if (extras?.proxy) enriched.proxy = true;

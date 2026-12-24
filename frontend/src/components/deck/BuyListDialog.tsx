@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Download, ExternalLink, X } from 'lucide-react';
 import { Modal } from '@/components/overlays/Modal';
 import { formatMoney } from '@/lib/collection/format-money';
-import { getCardPrice } from '@/deck-builder/services/scryfall/client';
+import { getOwnPrice } from '@/lib/collection/printing-prices';
 import type { CardTally } from '@/lib/deck-analysis/card-tally';
 import './BuyListDialog.css';
 import { Button, IconButton } from '@/components/shared/Button';
@@ -45,7 +45,7 @@ export function BuyListDialog({ tally, currency, title, onClose, onPickCard }: P
   const rows = useMemo(
     () =>
       tally.map((t) => {
-        const unit = t.card ? Number(getCardPrice(t.card, currency)) : NaN;
+        const unit = t.card ? Number(getOwnPrice(t.card, currency)) : NaN;
         return { ...t, price: Number.isFinite(unit) ? unit * t.count : 0 };
       }),
     [tally, currency]

@@ -141,6 +141,7 @@ function checkBudget(
     add('HARD', 'budget-note', `the budget note says over budget, spend ${spend.toFixed(2)}`);
   }
   if (!over) return;
+  // usd: a developer report, not a price a person reads
   const overPct = budget > 0 ? `${(((spend - budget) / budget) * 100).toFixed(1)}%` : 'a $0 budget';
   add(
     ownedUp ? 'SOFT' : 'HARD',

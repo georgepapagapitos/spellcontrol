@@ -17,6 +17,7 @@ import {
   type DonorOutcome,
   type DonorZone,
 } from '@/lib/collection/allocations';
+import { planUndoMove, recordCubeReleases, recordMove } from '@/lib/deck/revert-move';
 import { planProxyToggle, proxyToastMessage } from '@/lib/deck/proxy-slot';
 import { useToastsStore } from '@/store/toasts';
 import type { ScryfallCard } from '@/deck-builder/types';
@@ -60,8 +61,9 @@ export function useDeckReallocation({
   // A move pulls one physical copy out of a donor deck and (optionally) into a
   // recipient deck, with an explicit donor outcome. A cross-deck move can't be a
   // single per-deck undo command, so it reverses via one toast "Undo" that
-  // atomically restores BOTH decks' pre-move snapshots (the blessed
-  // compensating-mutation pattern under LWW). Ctrl+Z stays in-deck-only.
+  // takes the move back in both decks at once. Never a whole-deck snapshot:
+  // under last-write-wins sync that wipes edits made since (E1159). Ctrl+Z
+  // stays in-deck-only.
 
   // Locate the slot in the current deck to move a copy of `name` OUT of. Prefers
   // an allocated slot (a real physical copy to move), else an unowned slot
@@ -164,11 +166,11 @@ export function useDeckReallocation({
   };
 
   // Execute a cross-deck reallocation and offer a single toast-Undo that
-  // atomically restores both decks.
+  // puts back only the slots and seats the move touched, in both decks.
   const executeReallocation = (opts: {
     donorDeckId: string;
-    /** Set when the donor is a physical cube (instead of a deck) — snapshot the
-     *  cube so Undo restores the released pick atomically alongside the deck. */
+    /** Set when the donor is a physical cube (instead of a deck), so Undo can
+     *  give the released pick its copy back. */
     donorCubeId?: string;
     recipientDeckId: string;
     recipientApply: () => void;
@@ -201,18 +203,34 @@ export function useDeckReallocation({
         opts.donorApply();
       }
     });
+    // What the move changed, read back from what it left behind.
+    const after = useDecksStore.getState().decks;
+    const changes = [snapDonor, snapRecipient].flatMap((before) => {
+      const now = before && after.find((d) => d.id === before.id);
+      return before && now ? [recordMove(before, now)] : [];
+    });
+    const cubeNow = useCubeStore.getState().saved.find((c) => c.id === opts.donorCubeId);
+    const releases = snapCube && cubeNow ? recordCubeReleases(snapCube, cubeNow) : [];
     haptics.tap();
     pushToast({
       message: opts.label,
       tone: 'success',
       actionLabel: 'Undo',
       onAction: () => {
+        const cube = useCubeStore.getState();
+        const plan = planUndoMove(changes, releases, useDecksStore.getState().decks, cube.saved);
+        if (!plan) {
+          pushToast({
+            message: "Couldn't undo. The card has changed since the move.",
+            tone: 'info',
+          });
+          return;
+        }
         withAllocationHealDeferred(() => {
-          if (snapDonor) replaceDeck(opts.donorDeckId, snapDonor);
-          if (snapRecipient) replaceDeck(opts.recipientDeckId, snapRecipient);
+          for (const d of plan.decks) replaceDeck(d.id, d);
         });
-        // Restore the cube's pre-release picks (re-binds the freed copy).
-        if (snapCube) useCubeStore.getState().updateSaved(snapCube.id, { picks: snapCube.picks });
+        for (const r of plan.claims)
+          cube.claimCubePick(r.cubeId, r.slotId, r.copyId, r.printingFinishKey);
         haptics.tap();
       },
     });

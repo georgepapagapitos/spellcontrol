@@ -13,6 +13,7 @@
  *
  * Kept store-agnostic: shared views must not touch zustand stores.
  */
+import type { PricedCard } from '@/lib/collection/currency';
 import type { PublicCard, PublicDeckCard } from './shared-types';
 import type { BinderFilter, ChipExpression, EnrichedCard } from '@/types/index';
 import { getCardTags } from '@/lib/cards/card-tags';
@@ -63,7 +64,7 @@ export interface SharedFilterState {
  * carry through for the carousel, and the required-but-unread copy fields get
  * harmless stubs.
  */
-export function publicCardToEnriched(pc: PublicCard): EnrichedCard {
+export function publicCardToEnriched(pc: PublicCard): PricedCard {
   return {
     copyId: pc.scryfallId,
     name: pc.name,
@@ -74,6 +75,7 @@ export function publicCardToEnriched(pc: PublicCard): EnrichedCard {
     rarity: pc.rarity,
     scryfallId: pc.scryfallId,
     purchasePrice: pc.purchasePrice,
+    priceCurrency: pc.priceCurrency ?? 'USD', // usd: the server stamps dollars
     sourceCategory: '',
     sourceFormat: '',
     finish: pc.finish,

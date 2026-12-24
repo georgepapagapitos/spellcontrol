@@ -1,3 +1,4 @@
+import { currencySymbol } from '@/lib/collection/currency';
 import type { BinderFilter, ChipExpression, EnrichedCard } from '@/types/index';
 import { cardMatchesAnyGroup, compileFilterGroups } from '@spellcontrol/binder-routing';
 
@@ -79,8 +80,12 @@ const CANDIDATES: Candidate[] = [
   {
     id: 'value',
     kind: 'price',
-    name: 'Cards worth $1+',
-    description: 'Price ≥ $1',
+    get name() {
+      return `Cards worth ${currencySymbol()}1+`;
+    },
+    get description() {
+      return `Price ≥ ${currencySymbol()}1`;
+    },
     filter: { priceMin: 1 },
   },
 ];

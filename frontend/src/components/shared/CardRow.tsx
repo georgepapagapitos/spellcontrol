@@ -1,3 +1,4 @@
+import type { PricedCard } from '@/lib/collection/currency';
 import {
   cloneElement,
   type ComponentProps,
@@ -7,7 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { Check } from 'lucide-react';
-import type { Condition, EnrichedCard } from '../../types';
+import type { Condition } from '../../types';
 import type { AllocationInfo } from '@/lib/collection/allocations';
 import type { CubeListing } from '@/lib/cube/cube-listings';
 import { FoilBadge } from './FoilBadge';
@@ -64,7 +65,7 @@ export function ConditionChip({ condition }: { condition: Condition }) {
 }
 
 interface CardRowProps {
-  card: EnrichedCard;
+  card: PricedCard;
   /** Copies this row stands for; `×qty` shows only when >1. */
   qty: number;
   /** Deck allocations for the DeckBadge (caller resolves grouped vs single).
@@ -223,7 +224,7 @@ export function CardRow({
           —
         </span>
       ) : (
-        formatMoney(amount, { currency: 'USD' })
+        formatMoney(amount, { currency: card.priceCurrency })
       );
     // One entry per `CardTableCol`. The record is exhaustive by type, so a
     // column added to the vocabulary fails to compile until it has a cell —
@@ -438,8 +439,7 @@ export function CardRow({
                 </span>
               ) : (
                 <>
-                  {/* Shared projections are server-stamped USD — pin the symbol. */}
-                  {formatMoney(card.purchasePrice * qty, { currency: 'USD' })}
+                  {formatMoney(card.purchasePrice * qty, { currency: card.priceCurrency })}
                   <PriceOverrideBadge card={card} />
                 </>
               )}

@@ -1,3 +1,4 @@
+import type { PricedCard } from '@/lib/collection/currency';
 import {
   ChevronUp,
   ExternalLink,
@@ -96,7 +97,7 @@ export interface CardPreviewAction {
 }
 
 interface Props {
-  cards: EnrichedCard[];
+  cards: PricedCard[];
   index: number;
   binderName: string;
   /** Section label per card (parallel to `cards`). Updates as the user navigates across sections. */
@@ -473,7 +474,7 @@ export function CardPreview({
     { panelRef: sheetRef, escape: false }
   );
 
-  const current = cards[selected] as EnrichedCard | undefined;
+  const current = cards[selected] as PricedCard | undefined;
   const turnCycle = current?.layout ? TURN_CYCLE[current.layout] : undefined;
   const turnAngle = turned[selected] ?? 0;
   // indexOf(-1) + 1 === 0, so an unknown angle safely resets to the cycle start.
@@ -978,7 +979,7 @@ export function CardPreview({
               </h2>
               {!hidePrice && !isPlaytest && (
                 <span className="card-preview-price">
-                  {formatMoney(current.purchasePrice)}
+                  {formatMoney(current.purchasePrice, { currency: current.priceCurrency })}
                   <PriceOverrideBadge card={current} />
                 </span>
               )}

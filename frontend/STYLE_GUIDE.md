@@ -1172,6 +1172,23 @@ deliberately atmospheric MTG flavor — the app's one cinematic moment. This is
 the _only_ surface exempt from the functional-prose rules above. Don't extend
 this register elsewhere, and don't flatten it here.
 
+### Money keeps its currency (E1225)
+
+The amount and its sign always come from the same currency. `formatMoney` prints
+the viewer's sign, so it takes a figure in the viewer's currency, and a price is
+never borrowed from the other one: a card with no euro price shows a dash, not
+its dollar figure with a euro sign.
+
+- A figure that is always in one currency (a server's shared projection, a
+  deck's dollar estimate, EDHREC's price, a saved target price) passes that
+  `currency`. A card carrying such a figure says so (`PricedCard.priceCurrency`).
+- Never type `$` or `€` next to an amount. Filter prefixes and binder names use
+  `currencySymbol()`.
+- Scryfall figures come from `printingPrice` / `getOwnPrice`.
+
+`src/test/money-currency.test.ts` enforces this; an exception states its reason
+with `// usd:`.
+
 ### Third-party numbers name their source
 
 A number another site counted (EDHREC's play rates and deck counts, a Scryfall
