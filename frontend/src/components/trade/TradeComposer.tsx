@@ -478,7 +478,7 @@ export function TradeComposer({
                 detail:
                   line.copies.length > 1
                     ? `${line.copies.length} copies · from ${formatMoney(copiesByValue(line)[0]?.purchasePrice)}`
-                    : formatMoney(line.copies[0]?.purchasePrice),
+                    : formatMoney(line.copies[0]?.purchasePrice, { zeroAsDash: true }),
               }))}
               onPick={(key) => {
                 const line = ownedByKey.get(key);

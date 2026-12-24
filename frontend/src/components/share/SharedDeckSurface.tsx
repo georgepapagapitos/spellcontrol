@@ -25,10 +25,10 @@ import { formatCount } from '@/lib/util/format-count';
 import { renderMarkdownLite } from '@/lib/util/markdown-lite';
 import { buildWinConditionSummary } from '@/lib/deck-analysis/win-condition-summary';
 import { toClockLibrary } from '@/lib/mana-sim/hand-classify';
-import { formatMoney } from '@/lib/collection/format-money';
+import { formatMoney, unpricedNote } from '@/lib/collection/format-money';
 import { useCurrency } from '@/lib/collection/currency';
 import { deckCoverArt } from '@/lib/deck/deck-cover';
-import { deckValue } from '@/lib/deck/deck-value';
+import { deckUnpriced, deckValue } from '@/lib/deck/deck-value';
 import { useDeckPrices } from '../deck/use-deck-prices';
 import { effectiveBracket } from '../../store/decks';
 import { bracketTextWithEstimate } from '@/lib/deck-analysis/format-bracket-label';
@@ -307,6 +307,7 @@ export function SharedDeckSurface({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [deck, currency, pricesVersion]
   );
+  const heroUnpriced = deckUnpriced(deck, currency);
   const bracketValue = effectiveBracket(deck);
   // A stated bracket that differs from the estimate carries the estimate
   // alongside it — the same "shown to other people, so it can't hide the
@@ -374,8 +375,13 @@ export function SharedDeckSurface({
             <span className="deck-hero-count">
               {`${mainboardCount.toLocaleString()} ${mainboardCount === 1 ? 'card' : 'cards'}`}
             </span>
-            {heroValue > 0 && (
-              <span className="deck-hero-value">{formatMoney(heroValue, { currency })}</span>
+            {(heroValue > 0 || heroUnpriced > 0) && (
+              <span className="deck-hero-value">
+                {formatMoney(heroValue, { currency, zeroAsDash: true })}
+              </span>
+            )}
+            {heroUnpriced > 0 && (
+              <span className="deck-hero-proxied">{unpricedNote(heroUnpriced)}</span>
             )}
             {data.sideboard.length > 0 && `+${data.sideboard.length} sideboard`}
             {bracketHeroText && <span className="deck-hero-bracket">{bracketHeroText}</span>}

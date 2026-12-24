@@ -42,9 +42,9 @@ describe('BuyListDialog', () => {
         onPickCard={() => {}}
       />
     );
-    // 2 × $3.20 line total; priceless card renders $0.00 and doesn't poison the sum.
+    // 2 × $3.20 line total; a card with no price reads a dash and the total says so.
     expect(getByText('$6.40')).toBeTruthy();
-    expect(getByText('3 cards missing · $6.40')).toBeTruthy();
+    expect(getByText('3 cards missing · $6.40, 1 without a price')).toBeTruthy();
     expect(container.querySelectorAll('button.buy-list-row')).toHaveLength(2);
     const link = container.querySelector('a.btn-primary')!;
     expect(link.getAttribute('href')).toBe(tcgplayerMassEntryUrl(tally));

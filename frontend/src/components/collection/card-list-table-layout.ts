@@ -1,3 +1,4 @@
+import { useCurrency } from '@/lib/collection/currency';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type { SortField } from '@/types/index';
@@ -60,6 +61,7 @@ export function useGroupedRows(sorted: Row[], groupKey: GroupKey, setMap: SetMap
   // as full-width rows via `gridLayout` below. Everything downstream (the
   // carousel, the add-handoff trigger index, the virtualizers) indexes off
   // `displayRows`, never `sorted`.
+  const currency = useCurrency();
   const groupField: SortField | null = groupKey !== 'none' ? GROUP_KEY_TO_FIELD[groupKey] : null;
   const { displayRows, sectionHeaders } = useMemo<{
     displayRows: Row[];
@@ -67,10 +69,10 @@ export function useGroupedRows(sorted: Row[], groupKey: GroupKey, setMap: SetMap
   }>(() => {
     if (!groupField) return { displayRows: sorted, sectionHeaders: null };
     const { rows: grouped, headers } = groupRowsIntoSections(sorted, (r) =>
-      getSectionMeta(r.card, groupField, { setMap })
+      getSectionMeta(r.card, groupField, { setMap, currency })
     );
     return { displayRows: grouped, sectionHeaders: headers };
-  }, [sorted, groupField, setMap]);
+  }, [sorted, groupField, setMap, currency]);
 
   // Every section key in the current grouping, for the collapse-all/expand-all
   // toggle. Empty when ungrouped.

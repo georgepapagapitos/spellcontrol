@@ -22,7 +22,7 @@ import { deckPickerMeta } from '@/lib/deck/compare-picker-meta';
 import { buildManaData, type DeckManaData } from '@/lib/deck-analysis/build-mana-data';
 import { gradeCurve, type CurveGrading } from '@/deck-builder/services/deckBuilder/curveGrading';
 import { useCurrency } from '@/lib/collection/currency';
-import { formatMoney } from '@/lib/collection/format-money';
+import { formatMoney, unpricedNote } from '@/lib/collection/format-money';
 import { useTaggerReady } from '@/lib/cards/use-tagger-ready';
 import { EmptyState } from '../components/shared/EmptyState';
 import { Button } from '@/components/shared/Button';
@@ -360,11 +360,12 @@ export function DeckComparePage() {
         : null,
     [deckA, deckB, taggerReady, currency, proxyCopyIds, pricesVersion]
   );
-  // What each deck's proxies would add, said under its price like the hero does.
-  const proxied = useMemo(
+  // What each total leaves out, said under the price like the hero does: cards
+  // with no price, and what the proxies would add.
+  const leftOut = useMemo(
     () => (
       void pricesVersion,
-      [deckA, deckB].map((d) => (d ? ownDeckValue(d, proxyCopyIds, currency).proxied : 0))
+      [deckA, deckB].map((d) => (d ? ownDeckValue(d, proxyCopyIds, currency) : null))
     ),
     [deckA, deckB, currency, proxyCopyIds, pricesVersion]
   );
@@ -434,8 +435,10 @@ export function DeckComparePage() {
               deckA={deckA}
               deckB={deckB}
               diff={diff}
-              proxiedA={proxied[0]}
-              proxiedB={proxied[1]}
+              unpricedA={leftOut[0]?.unpriced ?? 0}
+              unpricedB={leftOut[1]?.unpriced ?? 0}
+              proxiedA={leftOut[0]?.proxied ?? 0}
+              proxiedB={leftOut[1]?.proxied ?? 0}
               manaA={manaA}
               manaB={manaB}
               phasesA={phasesA}
@@ -489,6 +492,8 @@ function CompareBody({
   diff,
   proxiedA,
   proxiedB,
+  unpricedA,
+  unpricedB,
   manaA,
   manaB,
   phasesA,
@@ -501,6 +506,8 @@ function CompareBody({
   /** What each deck's proxies would add; left out of its price. */
   proxiedA: number;
   proxiedB: number;
+  unpricedA: number;
+  unpricedB: number;
   manaA: DeckManaData;
   manaB: DeckManaData;
   phasesA: CurveGrading;
@@ -825,12 +832,29 @@ function CompareBody({
 
         <div className="deck-compare-price-panel">
           {[
-            { deck: deckA, name: nameA, total: diff.price.aTotal, proxied: proxiedA },
-            { deck: deckB, name: nameB, total: diff.price.bTotal, proxied: proxiedB },
-          ].map(({ deck, name, total, proxied }) => (
+            {
+              deck: deckA,
+              name: nameA,
+              total: diff.price.aTotal,
+              proxied: proxiedA,
+              unpriced: unpricedA,
+            },
+            {
+              deck: deckB,
+              name: nameB,
+              total: diff.price.bTotal,
+              proxied: proxiedB,
+              unpriced: unpricedB,
+            },
+          ].map(({ deck, name, total, proxied, unpriced }) => (
             <div key={deck.id} className="deck-compare-price-col">
               <span className="deck-compare-price-name">{name}</span>
-              <span className="deck-compare-price-amount">{money(total)}</span>
+              <span className="deck-compare-price-amount">
+                {formatMoney(total, { zeroAsDash: unpriced > 0 })}
+              </span>
+              {unpriced > 0 && (
+                <span className="deck-compare-price-note">{unpricedNote(unpriced)}</span>
+              )}
               {proxied > 0 && (
                 <span className="deck-compare-price-note">
                   {money(proxied)} in proxies not counted

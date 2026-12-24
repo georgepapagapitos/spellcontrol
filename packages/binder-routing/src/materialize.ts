@@ -20,7 +20,13 @@ import {
 } from './rules.js';
 import { normalizeForSearch } from './normalize-search.js';
 import { nameMatchesNormalized } from './printed-name.js';
-import { ALL_SECTION, UNKNOWN_ORDER, getSectionMeta, type SectionMeta } from './sections.js';
+import {
+  ALL_SECTION,
+  UNKNOWN_ORDER,
+  getSectionMeta,
+  type SectionMeta,
+  type SectionContext,
+} from './sections.js';
 import {
   sortCards,
   buildQtyByPrintingKey,
@@ -49,6 +55,8 @@ export interface MaterializeOptions {
    * a pre-collapsed input is 1 everywhere, i.e. a Quantity sort that does nothing.
    */
   qtyByPrintingKey?: Map<string, number>;
+  /** Currency of the cards' prices, named in the price headers. Default USD. */
+  currency?: SectionContext['currency'];
 }
 
 const DEFAULT_UNCATEGORIZED_SORTS: SortEntry[] = [
@@ -288,6 +296,7 @@ export function materializeBinders(
     const effectiveSorts = useManualOrder ? [] : withImplicitTiebreakers(defSorts);
     const sortCtx = {
       setMap: opts.setMap,
+      currency: opts.currency,
       qtyByPrintingKey: opts.qtyByPrintingKey ?? buildQtyByPrintingKey(rawCards),
       valueOrders: def.sortValueOrders,
     };
@@ -336,6 +345,7 @@ export function materializeBinders(
   );
   const uncatCtx = {
     setMap: opts.setMap,
+    currency: opts.currency,
     qtyByPrintingKey: opts.qtyByPrintingKey ?? buildQtyByPrintingKey(uncategorized),
   };
   const uncategorizedSections = buildSections(
@@ -484,6 +494,7 @@ function buildSections(
   isMatch: (c: EnrichedCard) => boolean,
   ctx?: {
     setMap?: SetMap;
+    currency?: SectionContext['currency'];
     qtyByPrintingKey?: Map<string, number>;
     valueOrders?: Partial<Record<SortField, string[]>>;
   },
@@ -696,7 +707,7 @@ function buildGroupSections(
   sorts: SortEntry[],
   slotSize: number,
   isMatch: (c: EnrichedCard) => boolean,
-  ctx?: { setMap?: SetMap; qtyByPrintingKey?: Map<string, number> }
+  ctx?: SectionContext & { qtyByPrintingKey?: Map<string, number> }
 ): BinderSection[] {
   // No groups defined → no sections. Guards the buckets[buckets.length-1]
   // fall-through below, which would be buckets[-1] (undefined) → crash the
