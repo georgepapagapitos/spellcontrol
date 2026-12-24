@@ -733,7 +733,7 @@ export function UpgradePlanSheet({
         }
         hint={
           noUpgrades
-            ? 'Each swap here scores worse or gives up a card the deck relies on. Single swaps are still in Coach.'
+            ? "Each swap here isn't clearly better, or gives up a card the deck relies on. Single swaps are still in Coach."
             : unspentCause === 'bracket'
               ? canMoveUp
                 ? `Plan for Bracket ${upTarget} or any bracket to see them.`

@@ -91,6 +91,20 @@ describe('planUpgrades', () => {
       expect(plan.notUpgrades).toBe(1);
     });
 
+    it('counts a move with no clear gain, so an empty plan does not blame the budget', () => {
+      const plan = planUpgrades(
+        ctx({
+          moves: [add('Sidegrade', { inclusion: 12 })],
+          prices: { Sidegrade: 1 },
+          cuts: [cut('Fine Card', { inclusion: 9 })],
+        }),
+        opts()
+      );
+      expect(plan.picks).toEqual([]);
+      expect(plan.notUpgrades).toBe(1);
+      expect(plan.nextOverBudget).toBeNull();
+    });
+
     it('does not read an unknown play rate as a weak one', () => {
       // 25% over a card with no play rate is no clear gain: it may be played more.
       const moves = [add('Modest Card', { inclusion: 25 })];

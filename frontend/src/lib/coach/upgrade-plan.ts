@@ -119,8 +119,8 @@ export interface UpgradePlan {
   /** The most valuable move the budget couldn't reach, with its cost. */
   nextOverBudget: { change: Change; cost: number } | null;
   /**
-   * Moves the objective judged a loss or refused (a protected cut) and the plan
-   * therefore did not offer. Lets an empty plan say why it is empty.
+   * Moves the plan did not offer for their cut: no clear gain over it, judged a
+   * loss, or protected. Lets an empty plan say why it is empty.
    */
   notUpgrades: number;
   /** Role counts with the plan applied. */
@@ -331,7 +331,6 @@ export function planUpgrades(ctx: UpgradePlanContext, opts: UpgradePlanOptions):
     let cutName: string | null = null;
     let cut: Change | undefined;
     let found = false;
-    let refused = false;
     for (const o of tries) {
       // A pre-paired swap was already judged against its cut by its own engine.
       const prePaired = c.type === 'swap' && o.cutName === c.inName;
@@ -339,7 +338,6 @@ export function planUpgrades(ctx: UpgradePlanContext, opts: UpgradePlanOptions):
       if (ctx.judge) {
         const v = ctx.judge.verdict(c, o.cutName, priorPicks());
         if (v.status === 'refused') {
-          refused = true;
           continue;
         }
       }
@@ -348,7 +346,8 @@ export function planUpgrades(ctx: UpgradePlanContext, opts: UpgradePlanOptions):
       break;
     }
     if (!found) {
-      if (refused || (held && tries.length === 0)) notUpgrades++;
+      // It had a slot and none took it (no clear gain, or refused), or every cut is held.
+      if (options.length > 0 || held) notUpgrades++;
       continue;
     }
 
