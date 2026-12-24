@@ -16,7 +16,7 @@
 import 'fake-indexeddb/auto';
 import path from 'node:path';
 import { build, type Rollup } from 'vite';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 const SEEDS = 200;
 const STEPS = 30;
@@ -399,6 +399,8 @@ async function reset() {
 }
 
 beforeAll(async () => {
+  // The driver warns at each resync it starts, hundreds of times over a run.
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
   load = await bundle();
 }, 60_000);
 
