@@ -11,7 +11,11 @@
  * slices off the render, and each answer is kept per deck list and combo.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { resolveComboTemplates } from '@spellcontrol/deck-metrics';
+import {
+  evaluateTemplate,
+  resolveComboTemplates,
+  type OracleTagLookup,
+} from '@spellcontrol/deck-metrics';
 import type { ScryfallCard } from '@/deck-builder/types';
 import {
   ensureCardTags,
@@ -64,6 +68,26 @@ function readsOracleTags(match: ComboMatch): boolean {
   return !!match.combo.templateQueries?.some((q) => q?.includes('otag:'));
 }
 
+const TAGS: OracleTagLookup = {
+  isKnownTag: isKnownCardTag,
+  hasTag: (name, tag) => getCardTags(name).includes(tag),
+};
+
+/** Deck → template query → the cards that meet it. Hundreds of combos share a
+ *  few dozen queries, so each is read against the deck once. */
+const fitting = new WeakMap<readonly ScryfallCard[], Map<string, ScryfallCard[]>>();
+
+function cardsFitting(query: string, deckCards: readonly ScryfallCard[]): ScryfallCard[] {
+  let byQuery = fitting.get(deckCards);
+  if (!byQuery) fitting.set(deckCards, (byQuery = new Map()));
+  let cards = byQuery.get(query);
+  if (!cards) {
+    cards = deckCards.filter((c) => evaluateTemplate(query, c, TAGS) === true);
+    if (isCardTagsReady() || !query.includes('otag:')) byQuery.set(query, cards);
+  }
+  return cards;
+}
+
 /** True when the combo needs a card it doesn't name and the deck has none that fits. */
 export function comboStillNeedsCard(
   match: ComboMatch,
@@ -74,11 +98,14 @@ export function comboStillNeedsCard(
   const known = answers.get(match.combo.id);
   if (known !== undefined) return known;
   const { id, templateQueries, cards } = match.combo;
+  const candidates = new Set(
+    templateQueries?.flatMap((q) => (q == null ? [] : cardsFitting(q, deckCards)))
+  );
   const needs = !resolveComboTemplates(
     templateQueries,
     cards.map((c) => c.cardName),
-    deckCards,
-    { isKnownTag: isKnownCardTag, hasTag: (name, tag) => getCardTags(name).includes(tag) }
+    [...candidates],
+    TAGS
   ).satisfied;
   // Asked before the tag snapshot arrived, a tag clause reads "no": don't keep that.
   if (isCardTagsReady() || !readsOracleTags(match)) answers.set(id, needs);

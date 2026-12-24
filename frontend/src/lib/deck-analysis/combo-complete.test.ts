@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { resolveComboTemplates } from '@spellcontrol/deck-metrics';
 import type { ScryfallCard } from '@/deck-builder/types';
 import type { ComboMatch } from '@/types/combos';
 import { comboMatchesToDetected } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
@@ -52,5 +53,42 @@ describe('a combo that needs an unnamed card', () => {
       format: 'commander',
     });
     expect(wins.primary?.summary).toContain('1 complete');
+  });
+});
+
+describe('the per-query card cache', () => {
+  const deck = [
+    card('Altar', 'Artifact'),
+    card('Bear', 'Creature — Bear'),
+    card('Wolf', 'Creature — Wolf'),
+    card('Bear', 'Creature — Bear'),
+    card('Rock', 'Artifact'),
+    card('Bolt', 'Instant'),
+  ];
+  const queries = [
+    't:creature',
+    't:artifact',
+    't:instant',
+    't:planeswalker',
+    't:bear',
+    'produces:U',
+  ];
+  const combos = queries.flatMap((a, i) =>
+    queries.map((b, j) => {
+      const m = match(`${i}-${j}--2`, ['Altar'], a);
+      m.combo.templates = [a, b];
+      m.combo.templateQueries = [a, b];
+      return m;
+    })
+  );
+
+  it('answers as reading the whole deck for every combo does', () => {
+    for (const m of combos) {
+      const whole = resolveComboTemplates(m.combo.templateQueries, ['Altar'], deck, {
+        isKnownTag: () => false,
+        hasTag: () => false,
+      });
+      expect([m.combo.id, comboStillNeedsCard(m, deck)]).toEqual([m.combo.id, !whole.satisfied]);
+    }
   });
 });
