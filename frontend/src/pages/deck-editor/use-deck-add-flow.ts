@@ -7,6 +7,7 @@ import { type SizePromptOption } from '@/components/deck/DeckSizePrompt';
 import { type ChangeOwnership } from '@/lib/coach/deck-change';
 import { type WhyFactor } from '@/lib/coach/why-factors';
 import { computeAddFit } from '@/lib/coach/card-fit';
+import { fromGapCard, type Change } from '@/lib/coach/deck-change';
 import { classifyCandidate } from '@/lib/deck-analysis/deck-analysis';
 import { isCrossDeckMoveCurrent, type CrossDeckMove } from '@/lib/coach/cross-deck-moves';
 import { buildAllocationMap, pickCollectionCopy, planCardAdd } from '@/lib/collection/allocations';
@@ -50,7 +51,10 @@ export function useDeckAddFlow({
   mainboardComboData,
   ownershipFor,
   executeReallocation,
+  settingsFit,
 }: {
+  /** The deck settings' keep-or-drop check (`useCoachSettings`). */
+  settingsFit?: (change: Change) => boolean;
   deckIsFull: boolean;
   addZone: AddZone;
   setShowAddPanel: Dispatch<SetStateAction<boolean>>;
@@ -631,6 +635,7 @@ export function useDeckAddFlow({
           const deckNames = new Set(deck.cards.map((c) => c.card.name.toLowerCase()));
           return (deck.gapAnalysis ?? [])
             .filter((g) => (!role || g.role === role) && !deckNames.has(g.name.toLowerCase()))
+            .filter((g) => !settingsFit || settingsFit(fromGapCard(g, ownershipFor(g.name))))
             .slice(0, 8)
             .map((g) => ({
               key: g.name,

@@ -335,6 +335,7 @@ function DeckEditor({ deck }: { deck: Deck }) {
     mainboardComboData,
     ownershipFor,
     executeReallocation,
+    settingsFit: analysis.coachSettings.fit,
   });
   const {
     setAuditionPinnedCutName,
@@ -374,6 +375,7 @@ function DeckEditor({ deck }: { deck: Deck }) {
     commanderColorIdentity,
     deckCards,
     deckCardNames,
+    settingsFit: analysis.coachSettings.fit,
   });
   const { refinePool, aiScope } = refine;
   const arrivals = useCoachArrivals({

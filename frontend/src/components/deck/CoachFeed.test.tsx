@@ -315,6 +315,55 @@ describe('CoachFeed', () => {
     expect(screen.getByText(/Nothing to coach/)).toBeTruthy();
   });
 
+  // A run whose price lookups didn't finish: every row is unpriced, which a
+  // price cap hides. That is unknown, not "nothing to coach".
+  it('says the check is unfinished instead of claiming nothing fits', () => {
+    const retry = vi.fn();
+    render(
+      <CoachFeed
+        {...makeProps({ costPlan: undefined, oneAwayCombos: [] })}
+        settingsBreak={() => 'unpriced'}
+        cutSwaps={
+          {
+            deck: { cards: [], gradeBracketSignature: 'v|a#partial' },
+            combos: null,
+            owned: [],
+          } as never
+        }
+        onRetryAnalysis={retry}
+        retryingAnalysis={false}
+      />
+    );
+    expect(screen.queryByText(/Nothing to coach/)).toBeNull();
+    expect(screen.getByText(/Coach hasn't checked everything/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(retry).toHaveBeenCalled();
+  });
+
+  it('says a lane may be short while the check is unfinished', async () => {
+    render(
+      <CoachFeed
+        {...makeProps({ costPlan: undefined, oneAwayCombos: [], deckNames: new Set(['bad card']) })}
+        optimize={
+          {
+            additions: [],
+            removals: [{ name: 'Bad Card', reason: 'weak fit', inclusion: 2 }],
+          } as never
+        }
+        settingsBreak={(c) => (c.type === 'cut' ? null : 'unpriced')}
+        cutSwaps={
+          {
+            deck: { cards: [], gradeBracketSignature: 'v|a#partial' },
+            combos: null,
+            owned: [],
+          } as never
+        }
+      />
+    );
+    expect(await screen.findByText(/this list may be short/)).toBeTruthy();
+    expect(screen.queryByText(/No suggestions right now/)).toBeNull();
+  });
+
   // T171 lane M: the deck's own settings hide the moves that break them, and
   // an empty feed says which setting did it instead of calling the deck tuned.
   it("hides moves the deck's settings rule out and names the setting when none are left", () => {
@@ -891,5 +940,25 @@ describe('CoachFeed', () => {
       render(<CoachFeed {...makeProps()} />);
       expect(screen.queryByRole('button', { name: /Upgrade plan/ })).toBeNull();
     });
+  });
+});
+
+describe('CoachFeed retry', () => {
+  it('shows that the press was taken', () => {
+    render(
+      <CoachFeed
+        {...makeProps({ gaps: [], costPlan: undefined, oneAwayCombos: [] })}
+        cutSwaps={
+          {
+            deck: { cards: [], gradeBracketSignature: 'v|a#partial' },
+            combos: null,
+            owned: [],
+          } as never
+        }
+        onRetryAnalysis={vi.fn()}
+        retryingAnalysis
+      />
+    );
+    expect(screen.getByRole('button', { name: /Retrying/ })).toBeTruthy();
   });
 });

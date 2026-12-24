@@ -1,3 +1,4 @@
+import { isPartialAnalysis } from '@/lib/deck-analysis/partial-analysis';
 import {
   bracketOverridePatch,
   estimateInCurrentScheme,
@@ -562,10 +563,13 @@ export function DeckEditorLayout({
                   onFilterHandled={clearTuneFocus}
                   analysisState={analysisState}
                   onRetryAnalysis={
-                    analysisState === 'error' || bracketAnalysis.edhrecMissing
+                    analysisState === 'error' ||
+                    bracketAnalysis.edhrecMissing ||
+                    isPartialAnalysis(deck.gradeBracketSignature)
                       ? bracketAnalysis.retry
                       : undefined
                   }
+                  retryingAnalysis={bracketAnalysis.retrying}
                   edhrecMissing={bracketAnalysis.edhrecMissing}
                   edhrecPair={!!deck.partnerCommander}
                   commanderName={deck.commander?.name}

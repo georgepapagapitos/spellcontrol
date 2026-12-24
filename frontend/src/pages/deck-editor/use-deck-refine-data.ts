@@ -1,3 +1,5 @@
+import { poolThatFits } from '@/lib/coach/refine-pool-fit';
+import type { Change } from '@/lib/coach/deck-change';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { type Deck } from '@/store/decks';
 import { type DeckView } from '@/lib/deck-analysis/deck-view';
@@ -45,7 +47,10 @@ export function useDeckRefineData({
   commanderColorIdentity,
   deckCards,
   deckCardNames,
+  settingsFit,
 }: {
+  /** The deck settings' keep-or-drop check (`useCoachSettings`). */
+  settingsFit?: (change: Change) => boolean;
   collectionCards: EnrichedCard[];
   view: DeckView;
   deck: Deck;
@@ -219,16 +224,22 @@ export function useDeckRefineData({
     () =>
       deck
         ? buildRefinePool({
-            gaps: deck.gapAnalysis ?? [],
-            synergy: deck.synergyAnalysis?.suggestions ?? [],
-            substitutes: substitutionPlan?.rows ?? [],
-            hiddenGems: deck.hiddenGems ?? [],
-            landUpgrades: legalLandUpgrades,
+            ...poolThatFits(
+              {
+                gaps: deck.gapAnalysis ?? [],
+                synergy: deck.synergyAnalysis?.suggestions ?? [],
+                substitutes: substitutionPlan?.rows ?? [],
+                hiddenGems: deck.hiddenGems ?? [],
+                landUpgrades: legalLandUpgrades,
+              },
+              settingsFit,
+              ownedNames
+            ),
             deckNames: deckCardNames,
             ownedNames: isCollectionScope(aiScope) ? ownedNames : undefined,
           })
         : [],
-    [deck, substitutionPlan, legalLandUpgrades, deckCardNames, aiScope, ownedNames]
+    [deck, substitutionPlan, legalLandUpgrades, deckCardNames, aiScope, ownedNames, settingsFit]
   );
 
   return {
