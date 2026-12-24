@@ -115,12 +115,15 @@ export function EmptyFilterNote({
   hiddenByOwned,
   onShowUnowned,
   onShowAll,
+  onRetry,
 }: {
   filter: FilterId;
-  kind: 'owned' | 'off-meta' | 'none';
+  /** `unfinished`: the lane is empty only as far as the lookups that loaded. */
+  kind: 'owned' | 'off-meta' | 'none' | 'unfinished';
   hiddenByOwned: number;
   onShowUnowned: () => void;
   onShowAll: () => void;
+  onRetry?: () => void;
 }): JSX.Element {
   const lane = filter === 'all' ? '' : FILTER_LABELS[filter] + ' ';
   if (kind === 'owned') {
@@ -143,6 +146,18 @@ export function EmptyFilterNote({
         <Button variant="link" onClick={onShowAll}>
           Show all suggestions
         </Button>
+      </div>
+    );
+  }
+  if (kind === 'unfinished') {
+    return (
+      <div className="coach-feed-empty-filter coach-feed-empty-owned">
+        <p>Some card prices and details didn't load, so this list may be short.</p>
+        {onRetry && (
+          <Button variant="link" onClick={onRetry}>
+            Try again
+          </Button>
+        )}
       </div>
     );
   }

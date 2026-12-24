@@ -423,6 +423,8 @@ export function CoachFeed({
   }, [allChanges, ctx]);
 
   const skeletonStatus = feedSkeletonStatus(analysisState, edhrecMissing);
+  // Lookups didn't finish: an empty list is unknown, not "nothing to coach".
+  const unfinished = isPartialAnalysis(cutSwaps?.deck.gradeBracketSignature);
 
   // ── Settle, then never reorder (E627) ─────────────────────────────────────
   const { ranked, holding } = useSettledFeed({
@@ -738,8 +740,7 @@ export function CoachFeed({
           Suggestions
         </h4>
         {!isPending && allChanges.length === 0 ? (
-          isPartialAnalysis(cutSwaps?.deck.gradeBracketSignature) ? (
-            // Lookups didn't finish: unpriced cards are unknown, not ruled out.
+          unfinished ? (
             <EmptyState
               tagline="Coach hasn't finished checking this deck."
               hint="Some card prices and details didn't load."
@@ -996,7 +997,16 @@ export function CoachFeed({
               !(activeFilter === 'cuts' && lane.withheld > 0) && (
                 <EmptyFilterNote
                   filter={activeFilter}
-                  kind={isOwnedEmpty ? 'owned' : isOffMetaEmpty ? 'off-meta' : 'none'}
+                  kind={
+                    isOwnedEmpty
+                      ? 'owned'
+                      : isOffMetaEmpty
+                        ? 'off-meta'
+                        : unfinished && activeFilter !== 'cuts'
+                          ? 'unfinished'
+                          : 'none'
+                  }
+                  onRetry={onRetryAnalysis}
                   hiddenByOwned={hiddenByOwned}
                   onShowUnowned={() => onOwnedOnlyChange(false)}
                   onShowAll={() => setOffMetaOnly(false)}

@@ -339,6 +339,30 @@ describe('CoachFeed', () => {
     expect(retry).toHaveBeenCalled();
   });
 
+  it('says a lane may be short while the check is unfinished', () => {
+    render(
+      <CoachFeed
+        {...makeProps({ costPlan: undefined, oneAwayCombos: [], deckNames: new Set(['bad card']) })}
+        optimize={
+          {
+            additions: [],
+            removals: [{ name: 'Bad Card', reason: 'weak fit', inclusion: 2 }],
+          } as never
+        }
+        settingsBreak={(c) => (c.type === 'cut' ? null : 'unpriced')}
+        cutSwaps={
+          {
+            deck: { cards: [], gradeBracketSignature: 'v|a#partial' },
+            combos: null,
+            owned: [],
+          } as never
+        }
+      />
+    );
+    expect(screen.queryByText(/No suggestions right now/)).toBeNull();
+    expect(screen.getByText(/this list may be short/)).toBeTruthy();
+  });
+
   // T171 lane M: the deck's own settings hide the moves that break them, and
   // an empty feed says which setting did it instead of calling the deck tuned.
   it("hides moves the deck's settings rule out and names the setting when none are left", () => {
