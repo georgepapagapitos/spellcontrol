@@ -311,9 +311,6 @@ export function DeckEditorLayout({
               window.requestAnimationFrame(() => searchPanelRef.current?.seed(q));
             }}
             roleCounts={deck.roleCounts}
-            roleTargets={deck.roleTargets}
-            roleEdhrecCounts={deck.roleEdhrecCounts}
-            categoryTargets={deck.categoryTargets}
             buildReport={deck.buildReport}
             onAddSuggestedCard={handleAddEngineCard}
             {...(isCommander &&

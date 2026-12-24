@@ -5,7 +5,6 @@ import type { ClockCard } from '@/lib/mana-sim/opening-hand-sim';
 import type { SpeedPath } from '@/lib/mana-sim/speed-path';
 import type {
   ScryfallCard,
-  DeckCategory,
   DeckFormat,
   ThemeResult,
   BuildReport,
@@ -107,14 +106,6 @@ export interface DeckDisplayProps {
   saltiestCards?: Array<{ name: string; salt: number }>;
   /** Role counts from the generator (only present on generated decks). */
   roleCounts?: Record<string, number>;
-  /** Target role counts (balanced-roles generation); drives have/want display. */
-  roleTargets?: Record<string, number>;
-  /** This commander's EDHREC role counts (cards 1 in 4 of its decks play); the Roles tip's reference. */
-  roleEdhrecCounts?: Record<string, number>;
-  /** Target counts per DeckCategory bucket (generated decks only) — feeds the
-   *  category-view section gauges (E124). Snapshotted at generation, never
-   *  recomputed. */
-  categoryTargets?: Partial<Record<DeckCategory, number>>;
   /** Post-generation fill+flag report (set at generation only). */
   buildReport?: BuildReport;
   /**

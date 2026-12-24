@@ -299,22 +299,12 @@ three times on one screen, so these rulings now hold:
   the turn it matters, on the play before a mulligan: ramp by turn 2, removal
   and card advantage by 4, board wipes by 6 (`lib/deck-analysis/role-odds.ts`,
   hypergeometric, so the same deck always reads the same number). The note line
-  names the assumption once. The odds never take the warning color: the red
-  count against its target already carries that. A role with no cards shows no
+  names the assumption once. The odds never take the warning color. A role with no cards shows no
   odds, and the shared deck page reads the same.
-- **A role target shows its basis, and what kind of number each basis is
-  (2026-10-25, roadmap 3.3).** A "Where the targets come from" disclosure under
-  the Roles bars (a table is too tall for an `InfoTip` to clear the phone tab bar)
-  sets each target beside three references: this commander's EDHREC count (cards
-  1 in 4 of its decks play, with the deck count; an estimate), the median and
-  middle half across 93 EDHREC average decks (measured), and the Command Zone's
-  2025 template (an estimate, from a secondary summary). Numerals are tabular and
-  right-aligned, the middle half a small second line, a legend defines each
-  column, and the abbreviated headers keep 320px from overflowing. With a
-  bracket, stated or estimated, a last line adds that bracket's lands, tutors and
-  average mana value. EDHREC gives no per-commander spread, so it never claims a
-  commander's "middle 50%". Display only: `roleBasis.ts` holds the references and
-  never feeds the generator, whose targets `roleBasis.test.ts` pins.
+- **A role shows its count alone (2026-12-24).** No "6/8", no target tick or
+  bar, and no table of where targets come from: a fixed target read as a
+  verdict on decks it didn't fit. The generator still builds to targets, and
+  the build report says which.
 - **The deck is the commander and the mainboard (2026-09-25).** Every stat,
   verdict, score and count on the deck page (the stats, Power, Coach) reads
   the commander zone and the mainboard, never the sideboard or Considering.
@@ -442,12 +432,10 @@ what it did to the curve meant switching tabs every time.
   two-row salt list's scores 1,000px from their names and drew eight curve
   bars 140px wide. Never make a stats panel full-width to "use the space".
 - **The curve reads without a key it doesn't have.** Each count rides on its
-  bar (or on the target mark, when that sits higher); the pacing targets are
-  a dashed notch with a "Target for this pacing" legend; the phases are rules
-  under the columns they roll up (Early under 0–2, Mid 3–4, Late 5+), in the
-  bars' own 8-column grid, not three boxed tiles. Off target is a caution
-  tone (the tip says it can be what the deck wants), never error red. The
-  average is two decimals, the strip's figure.
+  bar; the phases are rules under the columns they roll up (Early under 0–2,
+  Mid 3–4, Late 5+), in the bars' own 8-column grid, not three boxed tiles. No
+  target marks and no band word (§ Analysis states facts). The average is two
+  decimals, the strip's figure.
 - **Color answers "can I cast my spells?", not "what share is blue?"**
   (2026-09-25, E415). The panel opens on the deck's colors in words beside
   the pips ("Mono-white", "White, blue and black"; guild names mean nothing
@@ -1528,27 +1516,11 @@ A section under the Roles panel's support roles (`SupportRoles`), not a panel of
 
 - **Each row carries its claim and its denominator.** "Most Aristocrats decks run 4 or more repeatable sacrifice outlets. This one has 1." then "11 of 12 EDHREC average aristocrats decks and 8 of 8 Archidekt lists run 4 or more." A bare "you're low" is never shown: players distrust a number with no sample behind it.
 - **Floors are measured, not borrowed.** Every threshold is in `archetypeChecks.ts` with its sample pair, taken from `docs/research/deck-intelligence-2026-10/08-archetype-densities-measured.md` section 7.2. A new check needs its sample first; a floor that fires on more than a quarter of the real lists is a note, not a warning.
-- **Warning and note differ by count color only on the number.** The sentence carries the meaning (the count is the same muted or error color the Roles bars use), so nothing depends on color.
+- **The count never takes a warning color.** The sentence carries the claim and its sample.
 - **Finished lists only.** Under 90 mainboard cards the section stays out: every floor was measured on 99-card lists, and an unfinished deck is short of everything.
 - **The archetype is the app's own read** (`resolveAutoArchetype`: the owner's pick, a chosen theme, the deck's engine), so the row never contradicts the identity strip. Archetypes the measurement does not cover get no checks.
 
 ## Deck-analysis band words
-
-### Avg mana value (curve)
-
-Three words map a deck's avg-CMC pacing, rendered beside the number in `DeckCurvePhases`:
-
-| Band word   | Typical avg CMC | Pacing keys                      |
-| ----------- | --------------- | -------------------------------- |
-| `lean`      | < 2.8           | `aggressive-early`, `fast-tempo` |
-| `balanced`  | 2.8 – 3.5       | `midrange`, `balanced`           |
-| `top-heavy` | > 3.5           | `late-game`                      |
-
-The word follows the curve's shape (`estimatePacingFromStats`), so the InfoTip
-beside it states that rule (average and share of cheap or expensive cards), not
-the typical averages in this table.
-
-The mapping is a pure exported function `avgCmcBandWord(pacing)` in `DeckCurvePhases.tsx`. Do not duplicate the logic elsewhere.
 
 ### Salt score (EDHREC)
 
@@ -2526,8 +2498,9 @@ raised false alarms. When the data can't support a statement, say nothing.
   It passes or fails; there is no warning state. "Nothing could" is literal
   (`color-makers.ts`): a filter, rock, one-shot, Treasure maker or land-type
   changer keeps the line quiet, so it never disagrees with the source count.
-- **A count against a target is information.** The Roles panel shows "6/8" and
-  the curve shows its targets, with no warning tone, arrow or band word.
+- **No count is shown against a target.** Roles, curve phases and a generated
+  deck's section headers state counts alone, and a suggestion names the card's
+  role or cost, never "you're light on" one.
 - **The Coach's first move is a fact**: over or under the size, a color nothing
   produces, a combo one card short, or Bracket Fit's ready moves. Never a role,
   land, curve or card-fit move.
