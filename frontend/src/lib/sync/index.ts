@@ -9,6 +9,8 @@ import {
 import * as queue from './mutation-queue';
 import * as estore from './entity-store';
 import { hasDriftedFromServer } from './drift';
+import { confirmedRevs, sweepUnseen } from './drift-sweep';
+import { sendWrites, type KindWrite, type Written } from './send-writes';
 import { isWipePending, reportLoadFailure, wipePersistent } from './local-wipe';
 import { CURSOR_KEY, clearOwner, loadOwner, saveOwner } from './owner-key';
 import { readSyncedRows, takeBootRead, type SyncedRows } from './boot-read';
@@ -705,6 +707,8 @@ function resetDriverState(): void {
  */
 export async function clearCollectionRemote(): Promise<boolean> {
   if (!currentOwnerId || !(await estore.confirmDeviceSession())) return false;
+  // An import still being sent would land after the clear and bring cards back.
+  await webPushChain;
   await clearCollectionSync();
   // Nothing of these is held any more: an Undo's rows are new ones.
   for (const kind of ['card', 'import', 'list'] as const) replaceHeld(kind, []);
@@ -906,29 +910,61 @@ export interface PersistOptions {
  * (E38) — one card edit re-enqueued the entire collection — and it also reset
  * every row's server rev to 0 locally. The diff still computes deletions.
  */
+/** Compare a kind's snapshot with what the tab held, and write the delta to IDB. */
+function startWrite<T>(
+  kind: EntityKind,
+  rows: T[],
+  getId: (row: T) => string,
+  epoch: number,
+  getImportId?: (row: T) => string,
+  /** The synced form of a row, where the store's carries more. */
+  toRow: (row: T) => T = (row) => row
+): KindWrite {
+  // All before the first await, so two quick saves are read in the order made.
+  const removed = removedFromSnapshot(kind, new Set(rows.map(getId)));
+  const candidates = changedSinceHeld(kind, rows, getId);
+  const turn = takeSaveTurn(kind);
+  const failed = () => saveFailed(kind, candidates);
+  const written = turn
+    .then(() => writeChanges(kind, candidates, removed, epoch, getImportId, toRow))
+    .catch((err: unknown) => {
+      failed();
+      throw err;
+    });
+  return { kind, written, release: async () => (await turn)(), failed };
+}
+
+/** A save's one ordered list, on its way out (see `sendWrites`). */
+const sender =
+  (epoch: number) =>
+  async (
+    muts: queue.Mutation[],
+    priors: Map<string, estore.StoredRow | undefined>
+  ): Promise<{ pushed?: Promise<void> }> => {
+    // Web: no durable outbox. Upserts that fail stay local, deletes are
+    // reverted from `priors` (see webPushInner).
+    if (!shouldQueueLocally()) return { pushed: webPush(muts, priors, epoch) };
+    await queue.enqueueBatch(muts);
+    tellRowsSaved();
+    void refreshPending();
+    schedulePush();
+    return {};
+  };
+
 async function persistKind<T>(
   kind: EntityKind,
   rows: T[],
   getId: (row: T) => string,
-  getImportId?: (row: T) => string,
-  opts?: PersistOptions,
-  /** The synced form of a row, where the store's carries more. */
-  toRow: (row: T) => T = (row) => row
+  opts?: PersistOptions
 ): Promise<void> {
   const epoch = currentWipeEpoch();
-  // Both before the first await, so two quick saves are read in the order made.
-  const removed = removedFromSnapshot(kind, new Set(rows.map(getId)));
-  const candidates = changedSinceHeld(kind, rows, getId);
-  const done = await takeSaveTurn(kind);
-  try {
-    await writeChanges(kind, candidates, removed, epoch, done, getImportId, opts, toRow);
-  } catch (err) {
-    // Nothing is known to have been saved: the next save must write these.
-    saveFailed(kind, candidates);
-    throw err;
-  } finally {
-    done();
-  }
+  const [result] = await sendWrites(
+    [startWrite(kind, rows, getId, epoch)],
+    epoch,
+    opts?.detachPush,
+    sender(epoch)
+  );
+  if (result.status === 'rejected') throw result.reason;
 }
 
 async function writeChanges<T>(
@@ -936,14 +972,12 @@ async function writeChanges<T>(
   candidates: Candidate<T>[],
   removed: Set<string>,
   epoch: number,
-  /** Lets the next save of this kind read IndexedDB. */
-  done: () => void,
   getImportId: ((row: T) => string) | undefined,
-  opts: PersistOptions | undefined,
   toRow: (row: T) => T
-): Promise<void> {
+): Promise<Written> {
+  const nothing: Written = { muts: [], priors: new Map() };
   const local = await estore.getAllLive(kind);
-  if (isStale(epoch)) return;
+  if (isStale(epoch)) return nothing;
   const localById = new Map(local.map((r) => [r.id, r]));
 
   const groupConfirmedCounts = kind === 'card' ? confirmedGroupCounts(local) : undefined;
@@ -958,7 +992,7 @@ async function writeChanges<T>(
     if (change) muts.push(change.mut);
     return change?.row;
   });
-  if (isStale(epoch)) return;
+  if (isStale(epoch)) return nothing;
 
   // A removal is the person's own write even where the pull had already dropped
   // the row from IndexedDB and there is nothing to send: its Undo must go through.
@@ -967,7 +1001,7 @@ async function writeChanges<T>(
   // has rows the stores never saw: another tab's, or a pull's still landing.
   const toDelete = [...localById.keys()].filter((id) => removed.has(id));
   if (toDelete.length > 0) await estore.deleteMany(kind, toDelete);
-  if (isStale(epoch)) return;
+  if (isStale(epoch)) return nothing;
   dropHeld(kind, toDelete);
   for (const id of toDelete) {
     // Removing a copy is always a cardinality change; read its group from the
@@ -985,56 +1019,84 @@ async function writeChanges<T>(
     });
   }
 
-  if (muts.length > 0) {
-    if (shouldQueueLocally()) {
-      await queue.enqueueBatch(muts);
-      tellRowsSaved();
-      void refreshPending();
-      schedulePush();
-    } else {
-      // Web: no durable outbox. localById holds the pre-edit rows (read before
-      // the optimistic IDB writes above), so it doubles as the revert snapshot
-      // for the deletes (upserts that fail stay local — see webPushInner).
-      const priors = new Map<string, estore.StoredRow | undefined>();
-      for (const m of muts) priors.set(`${m.kind}:${m.id}`, localById.get(m.id));
-      const pushed = webPush(muts, priors, epoch);
-      done();
-      if (!opts?.detachPush) await pushed;
-    }
-  }
+  // localById holds the pre-edit rows (read before the optimistic IDB writes
+  // above), so it doubles as the revert snapshot.
+  const priors: Written['priors'] = new Map();
+  for (const m of muts) priors.set(`${m.kind}:${m.id}`, localById.get(m.id));
+  return { muts, priors };
 }
 
-export const persistCardsState = (
+const startCards = (
   cards: ReadonlyArray<{ copyId: string; importId?: string }>,
-  opts?: PersistOptions
-): Promise<void> => {
+  epoch: number
+): KindWrite => {
   // Seed device-local prices from the live cards BEFORE stripping them, so every
   // card-persist path (import/add/move/restore) keeps its price across reloads.
   seedCardPrices(cards as EnrichedCardish[]);
-  return persistKind(
+  return startWrite(
     'card',
     cards as EnrichedCardish[],
     (c) => c.copyId,
+    epoch,
     (c) => c.importId ?? '',
-    opts,
     stripCardPrice
   );
 };
 
+export async function persistCardsState(
+  cards: ReadonlyArray<{ copyId: string; importId?: string }>,
+  opts?: PersistOptions
+): Promise<void> {
+  const epoch = currentWipeEpoch();
+  const [result] = await sendWrites(
+    [startCards(cards, epoch)],
+    epoch,
+    opts?.detachPush,
+    sender(epoch)
+  );
+  if (result.status === 'rejected') throw result.reason;
+}
+
 export const persistImportsState = (
   imports: ReadonlyArray<{ id: string }>,
   opts?: PersistOptions
-): Promise<void> =>
-  persistKind('import', imports as Array<{ id: string }>, (i) => i.id, undefined, opts);
+): Promise<void> => persistKind('import', imports as Array<{ id: string }>, (i) => i.id, opts);
 
-export const persistBindersState = (binders: ReadonlyArray<{ id: string }>): Promise<void> =>
-  persistKind('binder', binders as Array<{ id: string }>, (b) => b.id);
+/**
+ * Save a collection: cards, imports and lists, written to the device together
+ * and sent in that order (see `sendWrites`). Returns the kinds that couldn't be
+ * written.
+ */
+export async function persistCollectionState(
+  data: {
+    cards: ReadonlyArray<{ copyId: string; importId?: string }>;
+    importHistory: ReadonlyArray<{ id: string }>;
+    lists: ReadonlyArray<{ id: string }>;
+  },
+  opts?: PersistOptions
+): Promise<string[]> {
+  const epoch = currentWipeEpoch();
+  const byId = (r: { id: string }) => r.id;
+  const results = await sendWrites(
+    [
+      startCards(data.cards, epoch),
+      startWrite('import', [...data.importHistory], byId, epoch),
+      startWrite('list', [...data.lists], byId, epoch),
+    ],
+    epoch,
+    opts?.detachPush,
+    sender(epoch)
+  );
+  return ['cards', 'imports', 'lists'].filter((_, i) => results[i].status === 'rejected');
+}
 
 export const persistListsState = (
   lists: ReadonlyArray<{ id: string }>,
   opts?: PersistOptions
-): Promise<void> =>
-  persistKind('list', lists as Array<{ id: string }>, (l) => l.id, undefined, opts);
+): Promise<void> => persistKind('list', lists as Array<{ id: string }>, (l) => l.id, opts);
+
+export const persistBindersState = (binders: ReadonlyArray<{ id: string }>): Promise<void> =>
+  persistKind('binder', binders as Array<{ id: string }>, (b) => b.id);
 
 export const persistDecksState = (decks: ReadonlyArray<{ id: string }>): Promise<void> =>
   persistKind('deck', decks as Array<{ id: string }>, (d) => d.id);
@@ -1097,40 +1159,6 @@ async function pullPages(
     }
   });
   return { appliedAny, counts };
-}
-
-/**
- * After a drift refetch has delivered the whole account: drop the confirmed
- * rows it did not include. Nothing is wiped beforehand, so a refetch that
- * fails partway leaves the device with no less than it had. `before` is each
- * row's rev when the refetch started: a row written since is not stale.
- */
-async function sweepUnseen(
-  before: Map<string, number>,
-  seen: Set<string>,
-  epoch: number
-): Promise<void> {
-  const held = await storeRows(estore.ALL_KINDS);
-  for (const kind of estore.ALL_KINDS) {
-    const gone = (await estore.getAllLive(kind))
-      .filter((r) => !seen.has(`${kind}:${r.id}`) && before.get(`${kind}:${r.id}`) === r.rev)
-      .map((r) => r.id);
-    if (gone.length === 0) continue;
-    if (isStale(epoch)) return;
-    for (const id of gone) unhydratedIds.set(`${kind}:${id}`, held.get(`${kind}:${id}`));
-    await estore.deleteMany(kind, gone);
-  }
-}
-
-/** `kind:id` → rev of every row the server has confirmed. */
-async function confirmedRevs(): Promise<Map<string, number>> {
-  const out = new Map<string, number>();
-  for (const kind of estore.ALL_KINDS) {
-    for (const r of await estore.getAllLive(kind)) {
-      if (r.rev > 0) out.set(`${kind}:${r.id}`, r.rev);
-    }
-  }
-  return out;
 }
 
 async function pull(): Promise<void> {
