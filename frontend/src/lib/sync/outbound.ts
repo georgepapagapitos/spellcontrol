@@ -147,7 +147,19 @@ export async function buildOutbound(
 
   let cardGroupChecks: SyncCardGroupCheck[] | undefined;
   if (candidateGroups.size > 0) {
-    const liveCards = await estore.getAllLive('card');
+    // Every confirmed copy of a printing, another tab's included: nothing
+    // short of the whole store has them. One pass for all the groups.
+    const confirmed = new Map<string, string[]>();
+    for (const row of await estore.getAllLive('card')) {
+      if (baseRevFor(row) <= 0) continue;
+      const g = cardGroupIdentity(row.data);
+      if (!g) continue;
+      const key = cardGroupKeyStr(g);
+      if (!candidateGroups.has(key)) continue;
+      const ids = confirmed.get(key);
+      if (ids) ids.push(row.id);
+      else confirmed.set(key, [row.id]);
+    }
     const checks: SyncCardGroupCheck[] = [];
     for (const g of candidateGroups.values()) {
       const key = cardGroupKeyStr(g);
@@ -155,15 +167,7 @@ export async function buildOutbound(
       // IDB while its delete is still queued, and a duplicated id would fail
       // the server's exact set comparison for no reason.
       const baseline = [
-        ...new Set(
-          liveCards
-            .filter((row) => {
-              const identity = cardGroupIdentity(row.data);
-              return baseRevFor(row) > 0 && identity != null && cardGroupKeyStr(identity) === key;
-            })
-            .map((row) => row.id)
-            .concat(deletedConfirmedByGroup.get(key) ?? [])
-        ),
+        ...new Set([...(confirmed.get(key) ?? []), ...(deletedConfirmedByGroup.get(key) ?? [])]),
       ].sort();
       // An empty baseline means the group has no confirmed members yet (a
       // first-time add) — nothing for the server to compare against, so skip

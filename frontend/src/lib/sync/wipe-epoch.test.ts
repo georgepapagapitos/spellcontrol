@@ -147,11 +147,11 @@ describe('a push still in flight when the device is wiped', () => {
 describe('a persist diff still running when the device is wiped', () => {
   it('writes nothing and sends nothing once it resumes', async () => {
     let release!: (rows: estore.StoredRow[]) => void;
-    vi.spyOn(estore, 'getAllLive').mockImplementationOnce(
+    vi.spyOn(estore, 'getLive').mockImplementationOnce(
       () => new Promise((resolve) => (release = resolve))
     );
     const persist = persistBindersState([{ id: 'b-new' }]);
-    await vi.waitFor(() => expect(estore.getAllLive).toHaveBeenCalled());
+    await vi.waitFor(() => expect(estore.getLive).toHaveBeenCalled());
     await stopSyncAndWipeLocal();
     release([]);
     await persist;
