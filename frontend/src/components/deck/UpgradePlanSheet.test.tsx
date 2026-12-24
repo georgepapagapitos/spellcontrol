@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ScryfallCard } from '@/deck-builder/types';
 import { useDecksStore, type Deck } from '@/store/decks';
@@ -14,6 +14,7 @@ import {
   APPLY_LOOKUP_TIMEOUT_MESSAGE,
   APPLY_LOOKUP_TIMEOUT_MS,
 } from '@/lib/coach/apply-upgrade-plan';
+import { PLAN_WAIT_MS } from './upgrade-plan-sheet-data';
 import { useDeckCoachApply } from '@/pages/deck-editor/use-deck-coach-apply';
 import { UpgradePlanSheet, type UpgradePlanSheetProps } from './UpgradePlanSheet';
 import type { Change } from '@/lib/coach/deck-change';
@@ -45,11 +46,13 @@ const PRICES: Record<string, number> = {
   'cyclonic rift': 39.16,
   'hauntwoods shrieker': 1.26,
 };
-const priceState = { loaded: true };
+const priceState = { loaded: true, incomplete: false, retry: vi.fn() };
 vi.mock('./use-missing-prices', () => ({
   useCardPriceLookup: () => ({
     prices: new Map(Object.entries(PRICES)),
     loaded: priceState.loaded,
+    incomplete: priceState.incomplete,
+    retry: priceState.retry,
   }),
 }));
 const media = { wide: true };
@@ -424,6 +427,84 @@ describe('UpgradePlanSheet', () => {
 /** The sheet over the real handleApplyPlan, which applies, toasts and closes
  *  the sheet on success. It skips CoachFeed, the sheet's only host, whose
  *  wrapper sits in between in the app: CoachFeed.plan.test.tsx covers that. */
+// E1230/E1231: every wait ends, and a plan on screen stays put.
+describe('UpgradePlanSheet: late and missing answers', () => {
+  beforeEach(() => {
+    priceState.loaded = true;
+    priceState.incomplete = false;
+    priceState.retry.mockClear();
+    media.wide = true;
+    localStorage.clear();
+  });
+  const late = [add('Cyclonic Rift'), add('Abhorrent Oculus')];
+  const applyButton = () =>
+    screen.getByRole('button', { name: /^Apply \d+ swaps?$/ }) as HTMLButtonElement;
+
+  it('keeps the shown list when more arrives, until Refresh', () => {
+    const view = render(<UpgradePlanSheet {...props({ moves: late })} />);
+    expect(planRows()).toEqual(['Abhorrent Oculus']);
+    view.rerender(<UpgradePlanSheet {...props()} />);
+    expect(planRows()).toEqual(['Abhorrent Oculus']);
+    expect(screen.getByText(/There are newer suggestions/)).toBeTruthy();
+    fireEvent.click(button('Refresh'));
+    expect(planRows()).toContain('Threats Around Every Corner');
+    expect(screen.queryByText(/There are newer suggestions/)).toBeNull();
+  });
+
+  it('keeps the list and Apply while a source loads again', () => {
+    const view = render(<UpgradePlanSheet {...props()} />);
+    const rows = planRows();
+    view.rerender(<UpgradePlanSheet {...props({ analysisState: 'pending' })} />);
+    expect(planRows()).toEqual(rows);
+    expect(applyButton().disabled).toBe(false);
+  });
+
+  it('plans again when the deck itself changes', () => {
+    const view = render(<UpgradePlanSheet {...props({ moves: late, deckKey: 'a' })} />);
+    view.rerender(<UpgradePlanSheet {...props({ deckKey: 'b' })} />);
+    expect(planRows()).toContain('Threats Around Every Corner');
+  });
+
+  it('stops loading with an error and Retry when a source never answers', () => {
+    vi.useFakeTimers();
+    try {
+      const onRetry = vi.fn();
+      render(<UpgradePlanSheet {...props({ analysisState: 'pending', onRetry })} />);
+      expect(screen.getByRole('status', { name: 'Analyzing your deck…' })).toBeTruthy();
+      act(() => void vi.advanceTimersByTime(PLAN_WAIT_MS));
+      expect(screen.queryByRole('status', { name: 'Analyzing your deck…' })).toBeNull();
+      expect(
+        screen.queryByRole('button', { name: /^Apply \d+ swaps?$/ })?.hasAttribute('disabled')
+      ).not.toBe(false);
+      fireEvent.click(button(/retry/i));
+      expect(onRetry).toHaveBeenCalled();
+      expect(priceState.retry).toHaveBeenCalled();
+      // The clock starts again.
+      expect(screen.getByRole('status', { name: 'Analyzing your deck…' })).toBeTruthy();
+      act(() => void vi.advanceTimersByTime(PLAN_WAIT_MS));
+      expect(screen.queryByRole('status', { name: 'Analyzing your deck…' })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('names the cards a cut-off price lookup left out, and asks again', () => {
+    priceState.incomplete = true;
+    render(<UpgradePlanSheet {...props()} />);
+    expect(screen.getByText("Couldn't get prices for 1 card, so it is left out.")).toBeTruthy();
+    const list = screen.getByText('Left out').closest('details')!;
+    expect(list.textContent).toContain("Breeding PoolCouldn't get its price.");
+    fireEvent.click(button(/retry/i));
+    expect(priceState.retry).toHaveBeenCalled();
+  });
+
+  it('is an error, not an empty plan, when no price came back for anything to buy', () => {
+    priceState.incomplete = true;
+    render(<UpgradePlanSheet {...props({ moves: [add('Breeding Pool')], openSlots: 1 })} />);
+    expect(screen.getByText("Couldn't get card prices.")).toBeTruthy();
+  });
+});
+
 describe('UpgradePlanSheet apply, end to end', () => {
   const card = (name: string) => ({ id: `sf-${name}`, name }) as unknown as ScryfallCard;
   const DECK_CARDS = ['Kefnet the Mindful', 'Skaab Ruinator', 'Kianne', 'Body of Knowledge'];

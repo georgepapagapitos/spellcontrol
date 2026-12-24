@@ -32,6 +32,7 @@ export { similarityTags, jaccard, mostSimilar } from './similarity';
 // to parse); random oracle ids are ~half the compressed bytes, so a
 // core/detail split saves little. Shard by oracle-id prefix if the universe
 // or the record grows enough that a deck-builder cold load feels it.
+const FETCH_TIMEOUT_MS = 60_000;
 const FACTS_URL = (import.meta.env.VITE_CARD_FACTS_URL as string | undefined) ?? '/card-facts.json';
 
 interface Loaded {
@@ -78,7 +79,8 @@ export async function loadCardFacts(): Promise<boolean> {
   if (loading) return loading;
   loading = (async () => {
     try {
-      const res = await fetch(FACTS_URL);
+      // A connection that never answers is dropped, so a retry asks again.
+      const res = await fetch(FACTS_URL, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
       if (!res.ok) throw new Error("Couldn't load the card facts snapshot.");
       const snapshot = (await res.json()) as Snapshot;
       if (snapshot.version !== CARD_FACTS_VERSION) {
