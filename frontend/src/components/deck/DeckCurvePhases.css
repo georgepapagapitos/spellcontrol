@@ -260,7 +260,7 @@
 }
 
 /* The phases sit on the bars' own 8-column grid, each spanning the columns it
-   rolls up, with a rule in its band's tone across the top: a reading aid under
+   rolls up, with a rule across the top: a reading aid under
    the chart, not three more boxes inside the panel. */
 .deck-curve-phases-phases {
   list-style: none;
@@ -279,18 +279,6 @@
   padding-top: var(--space-2);
   border-top: 3px solid var(--border-strong);
   min-width: 0;
-}
-
-.deck-curve-phases-phase--on-target {
-  border-top-color: var(--success);
-}
-
-.deck-curve-phases-phase--a-little-off {
-  border-top-color: var(--text-muted);
-}
-
-.deck-curve-phases-phase--off-target {
-  border-top-color: var(--warn-text);
 }
 
 .deck-curve-phases-phase-btn {
@@ -334,27 +322,6 @@
   font-weight: 600;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
-}
-
-.deck-curve-phases-grade {
-  font-size: var(--text-xs);
-  font-weight: 600;
-  text-align: center;
-}
-
-/* Tones follow the rule above them. Off target is a caution, not an error:
-   the tip says it can be just what the deck wants (a lean Voltron list is
-   light in the late game on purpose), and red is for things that are wrong. */
-.deck-curve-phases-grade-on-target {
-  color: var(--success);
-}
-
-.deck-curve-phases-grade-a-little-off {
-  color: var(--text-secondary);
-}
-
-.deck-curve-phases-grade-off-target {
-  color: var(--warn-text);
 }
 
 .deck-curve-phases-empty {

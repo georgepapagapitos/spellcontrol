@@ -1,15 +1,13 @@
-import type { PlanScore, SubScoreKey } from './planScore';
 import type { DeckView } from '@/lib/deck-analysis/deck-view';
 import type { ComboMatch } from '@/types/combos';
-import type { WinConditionAnalysis } from '@/deck-builder/services/winConditions/types';
-import { roleFarShort } from './validationChecklist';
 import { comboEndsGame, winningResultsFirst } from '@/deck-builder/services/winConditions/detect';
 import type { DeckPayoffs } from '@/deck-builder/services/winConditions/comboPayoffs';
 
 /**
- * One ranked, data-grounded suggestion for the single highest-leverage change
- * to a Commander deck. Tier orders priority (1 = structural, 2 = weak sub-score,
- * 3 = polish); the UI shows at most the top 3.
+ * One ranked suggestion for a change the deck's own facts call for: a size
+ * rule, a color nothing produces, a combo one card short, or the moves Bracket
+ * Fit already has. Never a role count against a target or a guessed engine.
+ * Tier orders priority; the UI shows at most the top 3.
  */
 export interface NextBestMove {
   /** Stable identity — also the primary dedup key. */
@@ -36,12 +34,6 @@ export type NextBestMoveFocus =
   'combos' | 'fill-gaps' | 'upgrade' | 'budget' | 'collection' | 'bracket-fit';
 
 export interface NextBestMoveInput {
-  /** Live PlanScore on the deck (deck.planScore). Tier-2 + limited-data note. */
-  planScore?: PlanScore;
-  /** Actual role counts (deck.roleCounts). */
-  roleCounts: Record<string, number>;
-  /** Target role counts (deck.roleTargets). */
-  roleTargets: Record<string, number>;
   /** Current mainboard size (deck.cards.length). */
   cardCount: number;
   /** Target mainboard size, e.g. 99 (DECK_FORMAT_CONFIGS[format].mainboardSize). */
@@ -54,51 +46,17 @@ export interface NextBestMoveInput {
   /** Live owned card names, so a combo completion says when the player already
    *  has the card. Re-derived live — never the persisted `isOwned` snapshot. */
   ownedNames?: Set<string>;
-  /** Win-condition analysis from detect.ts — drives the "no clear win condition" move. */
-  winConditions?: WinConditionAnalysis;
   /** Whether Bracket Fit has card moves ready (bracketFit?.moves.length > 0). */
   bracketFitHasMoves?: boolean;
   /** Mirrors the Coach feed's "Owned only" toggle. When set, an unowned-only
    *  combo completion is dropped, so the hero never
    *  tells you to go buy a card while you've asked to see owned moves only. */
   ownedOnly?: boolean;
-  /** Curve-derived land-count advice — the lands RoleHealth from
-   *  lib/deck-analysis/deck-analysis when its Karsten suggestion applied (commander deck,
-   *  tagger ready, stable nonland sample). Absent → no land-count move. */
-  /** Given only when the count is outside the accepted range (`landRangeFor`). */
-  landAdvice?: { count: number; suggested: number; basis?: string };
-  /** Tutors inside the card-draw count, and counterspells beside removal: what
-   *  decides whether a role is really short (as in the deck checks). */
-  drawTutors?: number;
-  counterspells?: number;
-  /** The mana the deck checks fail: lands that always enter tapped, or a share
-   *  of games with the colors on time too low to support the deck. */
-  taplands?: { tapped: number; lands: number };
-  offColor?: { average: number; color?: string; starved?: boolean };
+  /** A color some spell needs and nothing in the deck produces, as a word. */
+  unsourcedColor?: string;
 }
 
-/** Display labels for the functional roles (mirrors planScore's ROLE_LABELS). */
-const ROLE_LABELS: Record<string, string> = {
-  ramp: 'ramp',
-  removal: 'removal',
-  boardwipe: 'board wipes',
-  cardDraw: 'card draw',
-};
-
-/** Sub-score → the analysis view that surfaces it. */
-const SUBSCORE_VIEW: Record<SubScoreKey, DeckView> = {
-  strategy: 'tune',
-  roles: 'tune',
-  curve: 'stats',
-  cardFit: 'tune',
-};
-
-const WEAK_THRESHOLD = 75;
 const MAX_MOVES = 3;
-
-function roleLabel(role: string): string {
-  return ROLE_LABELS[role] ?? role;
-}
 
 /**
  * Pure, isomorphic ranking of deck-improvement moves. Walks the tiers in
@@ -106,49 +64,12 @@ function roleLabel(role: string): string {
  * top 3. No React/DOM/network — safe on server and client.
  */
 export function buildNextBestMoves(input: NextBestMoveInput): NextBestMove[] {
-  const {
-    planScore,
-    roleCounts,
-    roleTargets,
-    cardCount,
-    deckTarget,
-    oneAwayCombos,
-    deckPayoffs,
-    winConditions,
-    ownedOnly,
-  } = input;
+  const { cardCount, deckTarget, oneAwayCombos, deckPayoffs, ownedOnly } = input;
 
   const moves: NextBestMove[] = [];
   // Card names already claimed by a move — prevents two moves recommending the
-  // same card across tiers.
+  // same card.
   const usedCards = new Set<string>();
-
-  // The gap, never a card: the role tags can't say a card does that job here
-  // (a nine-mana creature as removal, a storm spell as removal).
-  const roleMove = (role: string, current: number, target: number): NextBestMove => {
-    const label = roleLabel(role);
-    const tutors = role === 'cardDraw' ? (input.drawTutors ?? 0) : 0;
-    const beside = tutors > 0 ? `, ${tutors === 1 ? '1 is a tutor' : `${tutors} are tutors`}` : '';
-    return {
-      id: `roles-${role}`,
-      tier: 2,
-      title: `Add ${label}`,
-      detail: `Light on ${label} (${current} of ${target}${beside}). Add more ${label} to hit the target.`,
-      navigateTo: SUBSCORE_VIEW.roles,
-      focus: 'fill-gaps',
-    };
-  };
-
-  // ── Tier 1: structural — no detectable win path ─────────────────────────
-  if (winConditions?.noClearWinCondition) {
-    moves.push({
-      id: 'no-win-condition',
-      tier: 1,
-      title: 'Define a win condition',
-      detail: 'No clear way to win yet. Add a combo, an alt-win plan or one more win synergy.',
-      navigateTo: 'power',
-    });
-  }
 
   // ── Tier 1: structural — deck size vs target ────────────────────────────
   const excess = cardCount - deckTarget;
@@ -171,114 +92,16 @@ export function buildNextBestMoves(input: NextBestMoveInput): NextBestMove[] {
     });
   }
 
-  // ── Tier 2: mana base — land count vs the deck's own curve ──────────────
-  // `suggested` is Karsten's formula computed from the real deck (see
-  // lib/deck-analysis/deck-analysis). Within ±1 is healthy; only a 2+ land gap earns a
-  // hero slot so a one-land quibble never displaces a sharper move.
-  if (input.landAdvice) {
-    const { count, suggested, basis = 'this curve' } = input.landAdvice;
-    const delta = suggested - count;
-    if (delta >= 2) {
-      // A deck already at its card target has no free slot: the lands come
-      // out of the spells, so the move is a swap, not an add.
-      const full = cardCount >= deckTarget;
-      moves.push({
-        id: 'land-count',
-        tier: 2,
-        title: full ? `Swap ${delta} spells for lands` : `Add ${delta} lands`,
-        detail: full
-          ? `The deck is full at ${cardCount}/${deckTarget} and ${delta} lands short of ~${suggested} for ${basis}. Cut ${delta} of your weakest spells for basics.`
-          : `Add ${delta} lands to reach ~${suggested} for ${basis}. Basics work.`,
-        navigateTo: 'stats',
-      });
-    } else if (delta <= -2) {
-      moves.push({
-        id: 'land-count',
-        tier: 2,
-        title: `Trim ${-delta} lands`,
-        detail: `Trim ${-delta} lands to ~${suggested} for ${basis}. Swap them for spells.`,
-        navigateTo: 'stats',
-      });
-    }
-  }
-
-  // ── Tier 2: mana the deck checks fail ───────────────────────────────────
-  if (input.offColor) {
-    const { average, color, starved } = input.offColor;
+  // ── Tier 2: spells the mana can't cast ──────────────────────────────────
+  if (input.unsourcedColor) {
+    const color = input.unsourcedColor;
     moves.push({
       id: 'mana-colors',
       tier: 2,
-      title: color ? `Add ${color} sources` : 'Fix the mana colors',
-      detail:
-        starved && color
-          ? `Most ${color} cards can't be cast on curve.`
-          : `Spells have their colors on curve ${Math.round(average * 100)}% of the time.`,
+      title: `Add ${color} sources`,
+      detail: `Nothing in the deck makes ${color} mana.`,
       navigateTo: 'stats',
     });
-  }
-  if (input.taplands) {
-    const { tapped, lands } = input.taplands;
-    moves.push({
-      id: 'mana-tapped',
-      tier: 2,
-      title: 'Swap tapped lands',
-      detail: `${tapped} of ${lands} lands always enter tapped.`,
-      navigateTo: 'stats',
-    });
-  }
-
-  // ── Tier 2: a core role far short, whatever the score averages out to ────
-  // A deck with no removal or no draw can still score well on the other parts,
-  // and then nothing here ever said so.
-  for (const role of ['removal', 'cardDraw', 'ramp']) {
-    const target = roleTargets[role] ?? 0;
-    const current = roleCounts[role] ?? 0;
-    const real =
-      role === 'cardDraw'
-        ? current - (input.drawTutors ?? 0)
-        : role === 'removal'
-          ? current + (input.counterspells ?? 0)
-          : current;
-    if (current >= target || !roleFarShort(role, real, target)) continue;
-    moves.push(roleMove(role, current, target));
-  }
-
-  // ── Tier 2: quality — weakest non-partial sub-score < 75 ────────────────
-  if (planScore) {
-    const weak: Array<{ key: SubScoreKey; value: number }> = [];
-    for (const key of Object.keys(planScore.subscores) as SubScoreKey[]) {
-      const s = planScore.subscores[key];
-      if (s.partial) continue;
-      if (s.value < WEAK_THRESHOLD) weak.push({ key, value: s.value });
-    }
-    weak.sort((a, b) => a.value - b.value);
-
-    for (const { key } of weak) {
-      const sub = planScore.subscores[key];
-
-      if (key === 'curve') {
-        moves.push({
-          id: 'curve',
-          tier: 2,
-          title: 'Fix the curve',
-          detail: `${sub.surface} Add cards to the light phase.`,
-          navigateTo: SUBSCORE_VIEW.curve,
-        });
-        continue;
-      }
-
-      if (key === 'cardFit') {
-        moves.push({
-          id: 'cardfit',
-          tier: 2,
-          title: 'Tighten card fit',
-          detail: `${sub.surface} Swap low-fit cards for stronger options.`,
-          navigateTo: SUBSCORE_VIEW.cardFit,
-          focus: 'upgrade',
-        });
-        continue;
-      }
-    }
   }
 
   // ── Tier 3: polish — near-miss combo (exactly 1 missing card) ───────────
@@ -335,17 +158,6 @@ export function buildNextBestMoves(input: NextBestMoveInput): NextBestMove[] {
       detail: 'Bracket Fit has card moves ready to close the gap to the bracket you set.',
       navigateTo: 'tune',
       focus: 'bracket-fit',
-    });
-  }
-
-  // limited-data info note (tier 3)
-  if (planScore?.limitedData) {
-    moves.push({
-      id: 'limited-data',
-      tier: 3,
-      title: 'Limited data',
-      detail:
-        'Some sub-scores were excluded due to limited EDHREC data. The score will shift as the deck fills out.',
     });
   }
 

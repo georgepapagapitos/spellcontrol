@@ -701,8 +701,6 @@ function CompareBody({
                 } mana)`}
                 a={phase.count}
                 b={phasesB.phases[i]?.count ?? 0}
-                subA={phase.grade}
-                subB={phasesB.phases[i]?.grade}
               />
             ))}
           </CompareGroup>

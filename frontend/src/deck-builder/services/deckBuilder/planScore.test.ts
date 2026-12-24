@@ -104,7 +104,7 @@ describe('computeStrategyFromEngine', () => {
     });
     expect(s.partial).toBeUndefined();
     expect(s.value).toBe(100);
-    expect(s.surface).toBe('Your Tokens / go-wide engine has 10 producers and 8 payoffs.');
+    expect(s.surface).toMatch(/10 producers, 8 payoffs/);
   });
 
   it('penalizes a payoff-starved engine via the balance term', () => {
@@ -191,7 +191,7 @@ describe('computePlanScore', () => {
   it('drops a partial strategy dim without tanking overall', () => {
     const ps = computePlanScore(healthyInput());
     expect(ps.subscores.strategy.partial).toBe(true);
-    expect(ps.limitedData).toBe(false);
+    expect(ps.limitedData).toBe(true);
     // roles=100, curve=100, cardFit=100 → overall 100, NOT diluted by a 0 strategy.
     expect(ps.overall).toBe(100);
     expect(ps.bandLabel).toBe('Dialed in');

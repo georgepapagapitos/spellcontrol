@@ -259,7 +259,6 @@ export function SharedDeckSurface({
     !!(
       deck.bracketEstimation ||
       deck.bracketOverride != null ||
-      deck.planScore ||
       deck.synergyAnalysis ||
       deck.winConditions
     );
@@ -549,7 +548,6 @@ export function SharedDeckSurface({
         cardDrawSubtypeCounts={deck.cardDrawSubtypeCounts}
         cardInclusionMap={deck.cardInclusionMap}
         edhrecNumDecks={deck.edhrecNumDecks}
-        planScore={deck.planScore}
         winCategory={deck.winConditions?.primary?.category}
         averageSalt={deck.averageSalt}
         saltiestCards={deck.saltiestCards}
@@ -565,14 +563,12 @@ export function SharedDeckSurface({
               engineLabel={engine?.label}
               engineProducers={engine?.producers}
               enginePayoffs={engine?.payoffs}
-              engineUnknown={!deck.synergyAnalysis}
               comboInDeck={completeCombos.complete.length}
               comboOneAway={oneCardShort.length + completeCombos.needsCard.length}
               comboOwnedMissing={comboOwnedMissingCount}
               comboUnchecked={combosUnchecked}
               combosLoading={combosEnabled && (comboData.loading || combosPending)}
               winConditionSummary={buildWinConditionSummary(deck.winConditions)}
-              winConditionWarn={deck.winConditions?.noClearWinCondition}
               bracketOverride={statedBracket(deck)}
               // No onSetBracketOverride: the target is the owner's call, so the
               // pillar renders as a read-only statement of where the deck sits.

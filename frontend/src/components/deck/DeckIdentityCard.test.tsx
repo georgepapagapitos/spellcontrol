@@ -7,11 +7,6 @@ import type {
   ValidationCheck,
   ValidationResult,
 } from '@/deck-builder/services/deckBuilder/validationChecklist';
-import type {
-  PlanScore,
-  SubScore,
-  SubScoreKey,
-} from '@/deck-builder/services/deckBuilder/planScore';
 import { getCommanderStats, type CommanderStats } from '@/lib/discover/aggregates-client';
 
 // Stub the CDN thumb resolver. Rendering the card calls `useCardThumb(commanderName)`,
@@ -36,46 +31,16 @@ function makeValidation(checks: ValidationCheck[]): ValidationResult {
     passCount: checks.filter((c) => c.status === 'pass').length,
     total: checks.length,
     hardFails: checks.filter((c) => c.status === 'fail').length,
-    softWarns: checks.filter((c) => c.status === 'warn').length,
-    rolesUnchecked: false,
   };
 }
 
 const PASS = (id: string): ValidationCheck => ({ id, label: id, status: 'pass', detail: 'ok' });
-
-function sub(value: number, bandLabel: string, partial = false): SubScore {
-  return { value, surface: `${bandLabel} surface`, bandLabel, partial };
-}
-
-function makePlan(
-  overall: number,
-  subscores: Record<SubScoreKey, SubScore>,
-  overrides: Partial<PlanScore> = {}
-): PlanScore {
-  return {
-    overall,
-    bandLabel: 'Healthy',
-    headline: 'Your deck is performing well, with a little room to grow.',
-    byline: 'Based on aggregated EDHREC data.',
-    subscores,
-    limitedData: false,
-    ...overrides,
-  };
-}
-
-const healthyPlan = makePlan(82, {
-  strategy: sub(85, 'Healthy'),
-  roles: sub(80, 'Healthy'),
-  curve: sub(48, 'Rough'),
-  cardFit: sub(78, 'Healthy'),
-});
 
 const base: DeckIdentityCardProps = {
   commander: null,
   format: 'commander',
   analysisState: 'ready',
   validation: makeValidation([PASS('size'), PASS('identity')]),
-  planScore: healthyPlan,
   identity: null,
 };
 
@@ -121,33 +86,33 @@ describe('DeckIdentityCard', () => {
     expect(hasText(/All clear|to fix|to tune/)).toBe(false);
   });
 
-  it('marks warn and fail rows with their own glyph, not color alone', () => {
+  it('grades nothing: no score, band or headline', () => {
+    const { container } = renderCard();
+    expect(container.textContent).not.toMatch(/Build health|Dialed in|Needs work|Plays well/);
+  });
+
+  it('marks a broken rule with its own glyph, not color alone', () => {
     const checks: ValidationCheck[] = [
       { id: 'size', label: 'Deck size', status: 'fail', detail: '98 / 100 cards' },
-      { id: 'removal', label: 'Removal count', status: 'warn', detail: '6 / 8' },
-      PASS('curve'),
+      PASS('identity'),
     ];
     const { container } = renderCard({ validation: makeValidation(checks) });
-    expect(checkRows()).toEqual([
-      '✗ Deck size 98 / 100 cards',
-      '▾ Removal count 6 / 8',
-      '✓ curve ok',
-    ]);
+    expect(checkRows()).toEqual(['✗ Deck size 98 / 100 cards', '✓ identity ok']);
     expect(container.querySelector('.deck-identity-card-check.is-fail')).not.toBeNull();
-    expect(container.querySelector('.deck-identity-card-check.is-warn')).not.toBeNull();
   });
 
   // ── UX-311: a check that needs work links to the Coach lane that fixes it ─
 
-  it('offers "Fix in Coach" on a tunable check and navigates to fill-gaps', () => {
+  it('offers "Fix in Coach" on a missing mana color', () => {
     const onNavigate = vi.fn();
     const checks: ValidationCheck[] = [
-      PASS('size'),
-      { id: 'removal', label: 'Removal count', status: 'warn', detail: '6 / 8' },
+      { id: 'colors', label: 'Mana colors', status: 'fail', detail: 'no blue source' },
     ];
     renderCard({ validation: makeValidation(checks), onNavigate });
-    fireEvent.click(screen.getByRole('button', { name: 'Removal count 6 / 8, fix in Coach' }));
-    expect(onNavigate).toHaveBeenCalledWith('fill-gaps');
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Mana colors no blue source, fix in Coach' })
+    );
+    expect(onNavigate).toHaveBeenCalledWith('lands');
   });
 
   it('offers no fix link on a hard rule or a passing check', () => {
@@ -165,189 +130,10 @@ describe('DeckIdentityCard', () => {
   it('offers no fix link without onNavigate', () => {
     renderCard({
       validation: makeValidation([
-        { id: 'ramp', label: 'Ramp count', status: 'warn', detail: '4 / 10' },
+        { id: 'ramp', label: 'Ramp count', status: 'fail', detail: '4 / 10' },
       ]),
     });
     expect(screen.queryAllByRole('button', { name: /fix in Coach/i })).toHaveLength(0);
-  });
-
-  // ── Build health: four meters, the 70 line, a headline that agrees ───────
-
-  it('shows each sub-score with the 70 line marked, and names the soft spot', () => {
-    const { container } = renderCard();
-    const rows = Array.from(container.querySelectorAll('.deck-identity-card-health-row'));
-    expect(rows.map(rowText)).toEqual(['Strategy 85', 'Roles 80', 'Curve 48', 'Card fit 78']);
-    expect(container.querySelectorAll('.meterbar-tick')).toHaveLength(4);
-    // Curve (48) is under the line, so it is the soft spot.
-    expect(rows[2].classList.contains('is-soft')).toBe(true);
-    expect(hasText(/The soft spot is curve\.$/)).toBe(true);
-  });
-
-  it('builds the band and headline from the score, not the stored copy', () => {
-    // A 64 was stored as "Needs work" over "Your deck is solid"; the page now
-    // derives both from the number so they agree, old analyses included.
-    const plan = makePlan(
-      64,
-      {
-        strategy: sub(58, 'x'),
-        roles: sub(70, 'x'),
-        curve: sub(72, 'x'),
-        cardFit: sub(60, 'x'),
-      },
-      { bandLabel: 'Needs work', headline: 'Your deck is solid, with clear room for improvement.' }
-    );
-    renderCard({ planScore: plan });
-    expect(hasText(/^Needs work$/)).toBe(true);
-    expect(hasText(/The base is there\. It needs tuning\./)).toBe(true);
-    expect(hasText(/is solid/)).toBe(false);
-  });
-
-  it('names no soft spot when every scored part clears the line', () => {
-    const plan = makePlan(84, {
-      strategy: sub(80, 'x'),
-      roles: sub(90, 'x'),
-      curve: sub(75, 'x'),
-      cardFit: sub(88, 'x'),
-    });
-    renderCard({ planScore: plan });
-    expect(hasText(/soft spot/)).toBe(false);
-  });
-
-  it('tags "limited data" and skips partial sub-scores for the soft spot', () => {
-    const plan = makePlan(
-      70,
-      {
-        strategy: sub(50, 'Unscored', true), // partial — excluded
-        roles: sub(72, 'x'),
-        curve: sub(64, 'x'),
-        cardFit: sub(80, 'x'),
-      },
-      { limitedData: true }
-    );
-    renderCard({ planScore: plan });
-    expect(hasText(/Dialed in · limited data/)).toBe(true);
-    const strategy = document.querySelector('.deck-identity-card-health-row');
-    expect(rowText(strategy as Element)).toBe('Strategy not scored');
-    expect(hasText(/The soft spot is curve\./)).toBe(true);
-  });
-
-  it('gives no score for an analysis whose card lookups did not finish', () => {
-    const { container } = renderCard({ analysisUnfinished: true, onRetryAnalysis: () => {} });
-    expect(container.querySelector('.deck-identity-card-health')).toBeNull();
-    expect(hasText(/build health isn't scored/)).toBe(true);
-    expect(hasText(/Healthy|Dialed in|pulls its weight/)).toBe(false);
-  });
-
-  it('shows no scores when planScore is null and analysis is ready', () => {
-    renderCard({ planScore: null });
-    expect(document.querySelector('.deck-identity-card-health')).toBeNull();
-  });
-
-  it('shows the Build health skeleton while analysis is pending (no planScore yet)', () => {
-    const { container } = renderCard({ analysisState: 'pending', planScore: null });
-    expect(container.querySelector('.deck-identity-card-skeleton')).not.toBeNull();
-    expect(hasText(/^Analyzing this deck…$/)).toBe(true);
-  });
-
-  // ── E162: error/stalled analysis state ────────────────────────────────────
-
-  it('shows a Build health failure message with retry when analysis errors (no planScore)', () => {
-    const onRetryAnalysis = vi.fn();
-    const { container } = renderCard({
-      analysisState: 'error',
-      planScore: null,
-      onRetryAnalysis,
-    });
-    expect(container.querySelector('.deck-identity-card-skeleton')).toBeNull();
-    expect(hasText(/Couldn.t analyze this deck\./)).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(onRetryAnalysis).toHaveBeenCalledTimes(1);
-  });
-
-  it('omits the retry button when onRetryAnalysis is not provided', () => {
-    renderCard({ analysisState: 'error', planScore: null });
-    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
-  });
-
-  // ── Defect 2: a partial (EDHREC-missing) analysis ─────────────────────────
-
-  it('shows a retryable EDHREC-missing notice in Build health when ready but planScore never landed', () => {
-    const onRetryAnalysis = vi.fn();
-    renderCard({
-      analysisState: 'ready',
-      edhrecMissing: 'unreachable',
-      planScore: null,
-      onRetryAnalysis,
-    });
-    expect(hasText(/Couldn.t reach EDHREC/)).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(onRetryAnalysis).toHaveBeenCalledTimes(1);
-  });
-
-  it('shows the real planScore instead of the EDHREC-missing notice once one lands', () => {
-    renderCard({ analysisState: 'ready', edhrecMissing: 'unreachable', planScore: healthyPlan });
-    expect(hasText(/Couldn.t reach EDHREC/)).toBe(false);
-    expect(hasText(/^Dialed in$/)).toBe(true);
-  });
-
-  // E1174: each reason reads differently; only those Retry can fix offer it.
-  it('says EDHREC has no page for an unindexed commander, with no Retry', () => {
-    const onRetryAnalysis = vi.fn();
-    renderCard({
-      analysisState: 'ready',
-      edhrecMissing: 'no-page',
-      planScore: null,
-      onRetryAnalysis,
-    });
-    expect(hasText(/EDHREC has no page for this commander yet/)).toBe(true);
-    expect(hasText(/Couldn.t reach EDHREC/)).toBe(false);
-    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
-  });
-
-  it('says offline in the offline words, keeping Retry', () => {
-    const onRetryAnalysis = vi.fn();
-    renderCard({
-      analysisState: 'ready',
-      edhrecMissing: 'offline',
-      planScore: null,
-      onRetryAnalysis,
-    });
-    expect(hasText(/You.re offline\. Build health loads once you.re back online\./)).toBe(true);
-    // A partial result: a polite status, never an alert (STYLE_GUIDE § Verbs).
-    expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getByRole('status').textContent).toMatch(/You.re offline/);
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(onRetryAnalysis).toHaveBeenCalledTimes(1);
-  });
-
-  it('says "these commanders" for a partner pair with no page', () => {
-    renderCard({
-      analysisState: 'ready',
-      edhrecMissing: 'no-page',
-      planScore: null,
-      partnerCommander: { name: 'Thrasios, Triton Hero', oracle_id: 'thrasios' } as never,
-    });
-    expect(
-      hasText(/^EDHREC has no page for these commanders yet, so build health can.t be scored\.$/)
-    ).toBe(true);
-  });
-
-  it('reads unreachable as a polite status with Retry, not an alert', () => {
-    renderCard({
-      analysisState: 'ready',
-      edhrecMissing: 'unreachable',
-      planScore: null,
-      onRetryAnalysis: vi.fn(),
-    });
-    expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
-  });
-
-  it('shows the loading bar, not the stale reason, while EDHREC is fetched again', () => {
-    renderCard({ analysisState: 'ready', edhrecMissing: 'loading', planScore: null });
-    expect(screen.getByRole('status', { name: 'Build health loading…' })).toBeTruthy();
-    expect(hasText(/Couldn.t reach EDHREC|no page/)).toBe(false);
-    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 
   // ── One fact, one place ──────────────────────────────────────────────────
@@ -555,37 +341,5 @@ describe('DeckIdentityCard — commander popularity stat', () => {
       await Promise.resolve();
     });
     expect(hasText(/156 on SpellControl · 12,400 on EDHREC/)).toBe(true);
-  });
-});
-
-describe('Build health over a failed land check (E1218)', () => {
-  it('does not read "Dialed in" for a deck far short of lands', () => {
-    const plan = makePlan(84, {
-      strategy: sub(80, 'x'),
-      roles: sub(90, 'x'),
-      curve: sub(75, 'x'),
-      cardFit: sub(88, 'x'),
-    });
-    const lands: ValidationCheck = {
-      id: 'lands',
-      label: 'Land count',
-      status: 'warn',
-      detail: '28, aim for 35 to 37',
-      blocksDialedIn: true,
-    };
-    renderCard({ planScore: plan, validation: makeValidation([lands]) });
-    expect(hasText(/^Needs work$/)).toBe(true);
-    expect(hasText(/^Dialed in$/)).toBe(false);
-  });
-
-  it('claims no band while a foundation check is still running', () => {
-    const plan = makePlan(84, {
-      strategy: sub(80, 'x'),
-      roles: sub(90, 'x'),
-      curve: sub(75, 'x'),
-      cardFit: sub(88, 'x'),
-    });
-    renderCard({ planScore: plan, validation: { ...makeValidation([]), pending: true } });
-    expect(hasText(/^(Dialed in|Needs work)$/)).toBe(false);
   });
 });

@@ -169,12 +169,6 @@ describe('PowerHero', () => {
     expect(hasText(/1 enabler, 1 payoff$/)).toBe(true);
   });
 
-  it('shows "No dominant engine yet" when there is no engine', () => {
-    renderHero({ engineLabel: undefined });
-    expect(screen.getByText('No dominant engine yet')).toBeTruthy();
-    expect(screen.queryByText('Tokens / go-wide')).toBeNull();
-  });
-
   it('shows the combo-loading placeholder and hides the counts while loading', () => {
     renderHero({ combosLoading: true });
     expect(screen.getByText('Checking for combos…')).toBeTruthy();
@@ -289,11 +283,5 @@ describe('PowerHero stated before the December 2026 update (E1153, ruling D10)',
   it('says nothing for a bracket stated under the current scheme', () => {
     renderHero({ bracket: 5, bracketOverridden: true, bracketEstimate: 4 });
     expect(hasText(/Set before the December 2026 update/)).toBe(false);
-  });
-
-  it('says the engine was not read, not that there is none, when the analysis lacks it', () => {
-    renderHero({ engineLabel: undefined, engineUnknown: true });
-    expect(screen.getByText('Engine not read yet')).toBeTruthy();
-    expect(screen.queryByText('No dominant engine yet')).toBeNull();
   });
 });

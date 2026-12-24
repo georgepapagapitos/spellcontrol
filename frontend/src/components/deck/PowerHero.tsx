@@ -1,6 +1,6 @@
 import type { JSX, ReactNode } from 'react';
 import './PowerHero.css';
-import { AlertTriangle, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { bracketLabel } from '@/deck-builder/services/deckBuilder/bracketEstimator';
 import { SelectMenu } from '@/components/overlays/SelectMenu';
 import { type SelectOption } from '@/lib/util/select-option';
@@ -58,16 +58,12 @@ export interface PowerHeroProps {
   bracketPending?: boolean;
   /** Reveal the Bracket panel below. When omitted, the bracket line is static. */
   onViewBracket?: () => void;
-  /** The engine hasn't been read (analysis pending, or EDHREC unreachable). */
-  engineUnknown?: boolean;
   /** Reveal the Engine panel below. When omitted, the engine line is static. */
   onViewEngine?: () => void;
   /** Reveal the Combos panel below. When omitted, the combo line is static. */
   onViewCombos?: () => void;
   /** One-line win-condition summary, e.g. "Wins via Infinite combo · backup: Mill". */
   winConditionSummary?: string;
-  /** True when noClearWinCondition — renders a warn tone instead of normal text. */
-  winConditionWarn?: boolean;
   /** Reveal the Win conditions panel below. When omitted, the line is static. */
   onViewWinConditions?: () => void;
   /**
@@ -197,7 +193,6 @@ export function PowerHero({
   engineLabel,
   engineProducers,
   enginePayoffs,
-  engineUnknown,
   comboInDeck,
   comboOneAway,
   comboOwnedMissing,
@@ -211,7 +206,6 @@ export function PowerHero({
   onViewEngine,
   onViewCombos,
   winConditionSummary,
-  winConditionWarn,
   onViewWinConditions,
   bracketOverride,
   onSetBracketOverride,
@@ -350,11 +344,7 @@ export function PowerHero({
                 </span>
               </span>
             </HeroLink>
-          ) : (
-            <p className="power-hero-muted">
-              {engineUnknown ? 'Engine not read yet' : 'No dominant engine yet'}
-            </p>
-          )}
+          ) : null}
           {combosLoading ? (
             <p className="power-hero-combos is-loading" aria-live="polite">
               <Loader2 className="power-hero-spinner" aria-hidden="true" />
@@ -391,16 +381,8 @@ export function PowerHero({
             <HeroLink
               onClick={onViewWinConditions}
               ariaLabel="View win conditions"
-              contentClassName={`power-hero-wincon${winConditionWarn ? ' power-hero-wincon--warn' : ''}`}
+              contentClassName="power-hero-wincon"
             >
-              {winConditionWarn && (
-                <AlertTriangle
-                  className="power-hero-warn-icon"
-                  width={12}
-                  height={12}
-                  aria-hidden
-                />
-              )}{' '}
               {winConditionSummary}
               {onViewWinConditions && <LinkChevron />}
             </HeroLink>

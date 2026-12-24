@@ -253,10 +253,9 @@
     ]
   },
   "679236ec9c": {
-    "size": 3,
+    "size": 2,
     "locations": [
       "components/card/PlayedInSection.css:.played-in-name",
-      "components/deck/SubScoreTile.css:.sub-score-tile-label",
       "styles/deck-builder-analysis-panel.css:.deck-analysis-suggest-name"
     ]
   },

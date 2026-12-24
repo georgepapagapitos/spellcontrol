@@ -76,8 +76,6 @@ describe('winning results lead (E625)', () => {
 
   it('Next best move leads with the winning result', () => {
     const [move] = buildNextBestMoves({
-      roleCounts: {},
-      roleTargets: {},
       cardCount: 99,
       deckTarget: 100,
       oneAwayCombos: [HENGE],
@@ -99,8 +97,6 @@ describe('a one-card combo says it needs no partner (E624)', () => {
 
   it('Next best move says the same', () => {
     const [move] = buildNextBestMoves({
-      roleCounts: {},
-      roleTargets: {},
       cardCount: 99,
       deckTarget: 100,
       oneAwayCombos: [EMERITUS],

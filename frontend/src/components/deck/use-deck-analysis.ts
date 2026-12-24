@@ -1,14 +1,11 @@
 import { useMemo } from 'react';
-import type { DeckFormat, DeckFormatConfig, ScryfallCard } from '@/deck-builder/types';
-import { analyzeDeck } from '@/lib/deck-analysis/deck-analysis';
+import type { DeckFormatConfig, ScryfallCard } from '@/deck-builder/types';
 import { useCastability } from './use-castability';
 import { colorWord } from '@/lib/deck-analysis/castability';
 import { buildManaData } from '@/lib/deck-analysis/build-mana-data';
 import { sideboardLimit, type IllegalPair } from '@/lib/deck/deck-validation';
 import { computeRoleCounts } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
 import {
-  countTaplands,
-  countCounterspells,
   buildValidationChecklist,
   summarizeValidation,
 } from '@/deck-builder/services/deckBuilder/validationChecklist';
@@ -27,10 +24,7 @@ interface Args {
   sideboardCount: number;
   commander: ScryfallCard | null;
   partnerCommander: ScryfallCard | null | undefined;
-  format: DeckFormat;
   formatConfig: DeckFormatConfig;
-  /** A visitor's view of a shared deck. */
-  readOnly?: boolean;
   illegalCardNames: string[];
   illegalPair: IllegalPair | null;
   taggerReady: boolean;
@@ -38,13 +32,10 @@ interface Args {
   archetypeOverride: DeckDisplayProps['archetypeOverride'];
   buildReport: DeckDisplayProps['buildReport'];
   roleCounts: DeckDisplayProps['roleCounts'];
-  roleTargets: DeckDisplayProps['roleTargets'];
   rampSubtypeCounts: DeckDisplayProps['rampSubtypeCounts'];
   removalSubtypeCounts: DeckDisplayProps['removalSubtypeCounts'];
   boardwipeSubtypeCounts: DeckDisplayProps['boardwipeSubtypeCounts'];
   cardDrawSubtypeCounts: DeckDisplayProps['cardDrawSubtypeCounts'];
-  /** The deck's bracket, for the land range. */
-  bracket?: number | null;
 }
 
 /**
@@ -57,9 +48,7 @@ export function useDeckAnalysis({
   sideboardCount,
   commander,
   partnerCommander,
-  format,
   formatConfig,
-  readOnly,
   illegalCardNames,
   illegalPair,
   taggerReady,
@@ -67,12 +56,10 @@ export function useDeckAnalysis({
   archetypeOverride,
   buildReport,
   roleCounts,
-  roleTargets,
   rampSubtypeCounts,
   removalSubtypeCounts,
   boardwipeSubtypeCounts,
   cardDrawSubtypeCounts,
-  bracket,
 }: Args) {
   // Flat list for stats panels (commanders included, since color identity
   // and curve are commander-relevant too).
@@ -175,52 +162,20 @@ export function useDeckAnalysis({
   // computation.
   const sideboardCap = sideboardLimit(formatConfig);
 
-  // Lands, colors and tapped lands, read the way the Coach and Color panel do.
+  // A color nothing produces, read the way the Coach and Color panel do.
   const commandCount = (commander ? 1 : 0) + (partnerCommander ? 1 : 0);
   const [simCommanders, simLibrary] = useMemo(
     () => [manaCards.slice(0, commandCount), manaCards.slice(commandCount)],
     [manaCards, commandCount]
   );
   const castability = useCastability(simCommanders, simLibrary);
-  const landsRole = useMemo(
-    () =>
-      formatConfig.hasCommander
-        ? analyzeDeck(
-            {
-              format,
-              commander,
-              partnerCommander: partnerCommander ?? null,
-              mainboard: cards.map((c, i) => ({ slotId: String(i), card: c.card })),
-              bracket,
-            },
-            taggerReady
-          ).roles.find((r) => r.key === 'lands')
-        : undefined,
-    [format, formatConfig, commander, partnerCommander, cards, bracket, taggerReady]
-  );
-  const taplands = useMemo(() => countTaplands(allCards), [allCards]);
   const validation = useMemo(
     () =>
       buildValidationChecklist({
         cards: allCards,
         commanderIdentity,
-        roleCounts: shownRoles.roleCounts,
-        roleTargets,
-        // Said to the owner only: a visitor can't run the analysis.
-        expectsRoleTargets: !!formatConfig.hasCommander && !!commander && !readOnly,
-        drawTutors: shownRoles.cardDrawSubtypeCounts?.tutor,
-        counterspells: countCounterspells(allCards),
-        // The static format band (no curve read yet) isn't worth a check, and
-        // without a bracket the owner and a visitor would read different ranges.
-        lands:
-          bracket && landsRole?.suggested != null
-            ? { count: landsRole.effective ?? landsRole.count, range: landsRole.range }
-            : undefined,
-        castableAverage: castability?.average,
-        starvedColors: castability?.starved.map(colorWord),
-        castablePending: !!commander && !castability && manaData.averageCmc > 0,
-        taplands: commander ? taplands : undefined,
-        averageCmc: manaData.averageCmc,
+        unsourcedColors: castability?.unsourced.map(colorWord),
+        colorsPending: !!commander && !castability && manaData.averageCmc > 0,
         format: formatConfig,
         illegalCardNames,
         illegalPair,
@@ -230,15 +185,8 @@ export function useDeckAnalysis({
     [
       allCards,
       commanderIdentity,
-      shownRoles.roleCounts,
-      shownRoles.cardDrawSubtypeCounts,
-      roleTargets,
       commander,
-      landsRole,
-      bracket,
       castability,
-      taplands,
-      readOnly,
       manaData.averageCmc,
       formatConfig,
       illegalCardNames,

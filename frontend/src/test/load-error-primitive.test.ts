@@ -329,7 +329,6 @@ describe('one failed-load strip', () => {
     'pages/ProxySheetPage.tsx',
     'components/collection/CardEditDialog.tsx',
     'components/deck/DeckAnalysisSkeleton.tsx',
-    'components/deck/DeckIdentityCard.tsx',
   ])('%s marks its partial failure tone="partial"', (file) => {
     expect(stripped(join(srcDir, file))).toMatch(/<LoadError\s[^>]*tone="partial"/);
   });

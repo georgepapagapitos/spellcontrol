@@ -57,7 +57,9 @@ describe('a color the deck cannot cast', () => {
       ...times(land('Mountain', 'R'), 37 - islands),
     ];
     expect(analyzeCastability([commander], deck(6)).starved).toEqual([]);
+    expect(analyzeCastability([commander], deck(6)).unsourced).toEqual([]);
     expect(analyzeCastability([commander], deck(0)).starved).toEqual(['U']);
+    expect(analyzeCastability([commander], deck(0)).unsourced).toEqual(['U']);
   });
 
   it('flags none of the real decks', () => {

@@ -78,7 +78,6 @@ export function DeckAnalysisPane({
       cardDrawSubtypeCounts={shownRoles.cardDrawSubtypeCounts}
       averageSalt={host.averageSalt}
       saltiestCards={host.saltiestCards}
-      planScore={host.planScore}
       edhrecNumDecks={host.edhrecNumDecks}
       combosSlot={host.combosSlot}
       coachFeedSlot={host.coachFeedSlot}
@@ -92,8 +91,6 @@ export function DeckAnalysisPane({
       analysisState={host.analysisState ?? 'ready'}
       onNavigateToTune={host.onNavigateToTune}
       onRetryAnalysis={host.onRetryAnalysis}
-      edhrecMissing={host.edhrecMissing}
-      analysisUnfinished={host.analysisUnfinished}
       winCategory={host.winCategory}
       commander={host.commander}
       partnerCommander={host.partnerCommander}

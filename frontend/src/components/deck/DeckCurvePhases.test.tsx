@@ -47,15 +47,6 @@ describe('DeckCurvePhases', () => {
     expect(countFor('Late')).toBe('10'); // 5 + 3 + 2
   });
 
-  it('renders a band word for each phase (no letter grades)', () => {
-    const { container } = render(<DeckCurvePhases manaCurve={manaCurve} averageCmc={3.1} />);
-    const grades = container.querySelectorAll('.deck-curve-phases-grade');
-    expect(grades.length).toBe(3);
-    for (const g of grades) {
-      expect(g.textContent).toMatch(/^(on target|a little off|off target)$/);
-    }
-  });
-
   it("shows the average at two decimals, the stat strip's figure", () => {
     // The strip said 2.09 while the curve said 2.1.
     const { container } = render(<DeckCurvePhases manaCurve={manaCurve} averageCmc={3.14} />);
@@ -146,9 +137,9 @@ describe('DeckCurvePhases', () => {
     const { container } = render(<DeckCurvePhases manaCurve={{}} averageCmc={0} />);
     const counts = container.querySelectorAll('.deck-curve-phases-bar-count');
     expect(Array.from(counts).every((n) => n.textContent === '0')).toBe(true);
-    // Late phase with zero everywhere is graded against its target band.
-    const grades = container.querySelectorAll('.deck-curve-phases-grade');
-    expect(grades.length).toBe(3);
+    expect(container.querySelectorAll('.deck-curve-phases-phase')).toHaveLength(3);
+    // Counts only: no phase is graded against a target.
+    expect(container.textContent).not.toMatch(/on target|off target/);
   });
 
   // ── Color-stacked ("by color") mode ──────────────────────────────────────

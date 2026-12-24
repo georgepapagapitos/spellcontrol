@@ -32,6 +32,7 @@ function report(over: Partial<CastabilityReport> = {}): CastabilityReport {
     atBar: [row('Massacre Wurm', 0.947, 0.95, 6)],
     tightSymbol: 'R',
     starved: [],
+    unsourced: [],
     ...over,
   };
 }

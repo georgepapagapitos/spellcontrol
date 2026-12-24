@@ -1,14 +1,7 @@
-import { isPartialAnalysis } from '@/lib/deck-analysis/partial-analysis';
 import { estimatedBracket, statedBracket } from '@/lib/deck/bracket-scheme';
-import { effectiveBracket } from '@/lib/deck/bracket-scheme';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { useCastability } from '@/components/deck/use-castability';
-import { CASTABLE_FLOOR, colorWord } from '@/lib/deck-analysis/castability';
-import {
-  countCounterspells,
-  countTaplands,
-  TAPPED_CEILING,
-} from '@/deck-builder/services/deckBuilder/validationChecklist';
+import { colorWord } from '@/lib/deck-analysis/castability';
 import { useDecksStore, type Deck } from '@/store/decks';
 import { useBuildTimeNudge } from '@/lib/coach/use-build-time-nudge';
 import { buildNextBestMoves } from '@/deck-builder/services/deckBuilder/nextBestMove';
@@ -21,7 +14,6 @@ import {
   gapFitBeforePricing,
   useCoachSettings,
 } from '@/lib/coach/deck-settings-fit';
-import { analyzeDeck } from '@/lib/deck-analysis/deck-analysis';
 import { useTaggerReady } from '@/lib/cards/use-tagger-ready';
 import type { CrossDeckMove } from '@/lib/coach/cross-deck-moves';
 import { createCrossDeckMovesMemo } from '@/lib/coach/cross-deck-moves-memo';
@@ -185,28 +177,6 @@ export function useDeckAnalysisData({
     [foundMoves, bannedNames]
   );
 
-  // Curve-derived land-count advice for the hero — the lands RoleHealth from
-  // the same analyzeDeck the Analysis panel renders, so badge and hero agree
-  // on both the number and when it applies (Karsten gate lives in there).
-  const landAdvice = useMemo(() => {
-    if (!deck || !DECK_FORMAT_CONFIGS[deck.format].hasCommander) return undefined;
-    const lands = analyzeDeck(
-      {
-        format: deck.format,
-        commander: deck.commander,
-        partnerCommander: deck.partnerCommander,
-        mainboard: deck.cards,
-        bracket: effectiveBracket(deck),
-      },
-      taggerReady
-    ).roles.find((r) => r.key === 'lands');
-    // Quiet inside the range the deck's curve and bracket accept, and until a
-    // bracket is read: the range moves with it, as the checks' land row does.
-    return effectiveBracket(deck) && lands?.suggested != null && lands.status !== 'ok'
-      ? { count: lands.effective ?? lands.count, suggested: lands.suggested, basis: lands.basis }
-      : undefined;
-  }, [deck, taggerReady]);
-
   // The deck's live role counts: the same count DeckDisplay shows in the
   // role chips, the Roles panel and the checks (mainboard, one role per card).
   // A generated deck's stored `roleCounts` is a generation-time snapshot that
@@ -222,15 +192,6 @@ export function useDeckAnalysisData({
         ? computeRoleCounts(deckSlots.map((c) => c.card)).roleCounts
         : storedRoleCounts,
     [deckSlots, storedRoleCounts, taggerReady]
-  );
-
-  // Tutors find one card; the draw check and the Coach's draw advice leave them out.
-  const drawTutors = useMemo(
-    () =>
-      deckSlots && taggerReady
-        ? (computeRoleCounts(deckSlots.map((c) => c.card)).cardDrawSubtypeCounts.tutor ?? 0)
-        : 0,
-    [deckSlots, taggerReady]
   );
 
   // E458: the upgrade plan's bracket side. Built only while the plan is open:
@@ -269,9 +230,9 @@ export function useDeckAnalysisData({
     coachSettings.cutFits,
     mainboardLimit
   );
-  // "Next best move": the highest-leverage change, from the PlanScore, role gaps and near-miss combos.
+  // "Next best move": rules, a color nothing produces, near-miss combos, Bracket Fit.
   const refused = useRefusedNames(deck);
-  // The mana the deck checks fail, from the same reads they use.
+  // The colors nothing produces, from the same read the deck checks use.
   const commander = deck?.commander;
   const partnerCommander = deck?.partnerCommander;
   const [simCommanders, simLibrary] = useMemo(
@@ -281,40 +242,15 @@ export function useDeckAnalysisData({
     ],
     [commander, partnerCommander, deckSlots]
   );
-  const castability = useCastability(simCommanders, simLibrary);
-  const offColor = useMemo(() => {
-    const average = castability?.average;
-    if (average == null) return undefined;
-    const starved = castability!.starved[0];
-    if (!starved && average >= CASTABLE_FLOOR) return undefined;
-    const tight = starved ?? castability!.tightSymbol;
-    return {
-      average,
-      color: tight && tight !== 'C' ? colorWord(tight) : undefined,
-      starved: !!starved,
-    };
-  }, [castability]);
-  const manaCards = useMemo(() => [...simCommanders, ...simLibrary], [simCommanders, simLibrary]);
-  const taplands = useMemo(() => {
-    const count = countTaplands(manaCards);
-    return count.lands > 0 && count.tapped > count.lands * TAPPED_CEILING ? count : undefined;
-  }, [manaCards]);
-  const counterspells = useMemo(() => countCounterspells(manaCards), [manaCards]);
+  const unsourced = useCastability(simCommanders, simLibrary)?.unsourced[0];
+  const unsourcedColor = unsourced && colorWord(unsourced);
   const nextBestMoves = useMemo(() => {
     if (!deck || !DECK_FORMAT_CONFIGS[deck.format].hasCommander) return [];
-    const roleCounts = liveRoleCounts ?? {};
     // Banned, or already refused this session: the next move shows instead.
     const unavailable = (name: string) =>
       !!bannedNames?.has(name) || refused.has(name.toLowerCase());
     return buildNextBestMoves({
-      // Unscored while lookups are unfinished: no "soft spot" move from it.
-      planScore: isPartialAnalysis(deck.gradeBracketSignature) ? undefined : deck.planScore,
-      roleCounts,
-      roleTargets: deck.roleTargets ?? {},
-      drawTutors,
-      counterspells,
-      offColor,
-      taplands,
+      unsourcedColor,
       // Count the commander zone too (incl. a partner) so the total matches
       // the Deck tab's header and the 100-card (deckSize) target — commanders
       // live in their own fields, not in deck.cards.
@@ -333,22 +269,15 @@ export function useDeckAnalysisData({
       ),
       deckPayoffs: coachSettings.deckPayoffs,
       ownedNames,
-      winConditions: deck.winConditions,
       bracketFitHasMoves: (deck.bracketFit?.moves.length ?? 0) > 0,
       ownedOnly,
-      landAdvice,
     });
   }, [
     deck,
-    liveRoleCounts,
-    drawTutors,
-    counterspells,
-    offColor,
-    taplands,
+    unsourcedColor,
     mainboardComboData,
     ownedNames,
     ownedOnly,
-    landAdvice,
     coachSettings,
     ownershipFor,
     bannedNames,

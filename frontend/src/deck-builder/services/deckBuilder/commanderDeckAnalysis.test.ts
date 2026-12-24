@@ -409,41 +409,31 @@ describe('computeGradeAndBracket', () => {
 
 describe('buildStrategyEngineInput', () => {
   const c = (name: string) => ({ name, reason: '' });
-  const side = (prefix: string, n: number) =>
-    Array.from({ length: n }, (_, i) => c(`${prefix} ${i}`));
-  const synergy = (producers: number, payoffs: number): DeckSynergy => ({
-    axes: [
-      {
-        axis: 'tokens',
-        label: 'Tokens / go-wide',
-        producers: side('Maker', producers),
-        payoffs: side('Payoff', payoffs),
-        total: producers + payoffs,
-      },
-      { axis: 'lifegain', label: 'Lifegain', producers: [c('Maker 0')], payoffs: [], total: 1 },
-    ],
-    invested: ['tokens'],
-    warnings: [],
-    headline: '',
-  });
 
-  it('distils the engine every screen names + distinct engine cards', () => {
-    expect(buildStrategyEngineInput(synergy(10, 5), 60)).toEqual({
+  it('distils the primary invested axis + distinct engine cards', () => {
+    const synergy: DeckSynergy = {
+      axes: [
+        {
+          axis: 'tokens',
+          label: 'Tokens / go-wide',
+          producers: [c('A'), c('B')],
+          payoffs: [c('C')], // A,B,C distinct → 3 engine cards
+          total: 3,
+        },
+        { axis: 'lifegain', label: 'Lifegain', producers: [c('A')], payoffs: [], total: 1 },
+      ],
+      invested: ['tokens'],
+      warnings: [],
+      headline: '',
+    };
+    expect(buildStrategyEngineInput(synergy, 60)).toEqual({
       primaryLabel: 'Tokens / go-wide',
-      primaryProducers: 10,
-      primaryPayoffs: 5,
-      engineCards: 15,
+      primaryProducers: 2,
+      primaryPayoffs: 1,
+      engineCards: 3,
       nonLandCount: 60,
     });
-  });
-
-  it('quotes no engine the deck page would not name', () => {
-    expect(buildStrategyEngineInput(synergy(2, 1), 60).primaryLabel).toBeNull();
-  });
-
-  it('returns a null primaryLabel when nothing is invested', () => {
-    const synergy: DeckSynergy = { axes: [], invested: [], warnings: [], headline: '' };
-    expect(buildStrategyEngineInput(synergy, 50).primaryLabel).toBeNull();
+    expect(buildStrategyEngineInput({ ...synergy, invested: [] }, 60).primaryLabel).toBeNull();
   });
 });
 

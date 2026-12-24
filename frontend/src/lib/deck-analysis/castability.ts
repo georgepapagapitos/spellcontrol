@@ -74,6 +74,8 @@ export interface CastabilityReport {
   tightSymbol: ManaSymbol | null;
   /** Colors whose own cards mostly can't be cast for want of them. */
   starved: ManaSymbol[];
+  /** Colors some spell needs and nothing in the deck produces. */
+  unsourced: ManaSymbol[];
 }
 
 /** Upper end of the Wilson score interval for `p` measured over `n` trials. */
@@ -153,6 +155,14 @@ const STARVED_SHARE = 0.5;
 /** A mana symbol as copy: "blue". */
 export function colorWord(symbol: ManaSymbol): string {
   return { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green', C: 'colorless' }[symbol];
+}
+
+/** Colors a spell needs and nothing produces: missed in every game. */
+function unsourcedColors(rows: readonly CardCastability[]): ManaSymbol[] {
+  return MANA_SYMBOLS.filter((symbol) => {
+    const wanting = rows.filter((r) => symbol !== 'C' && r.cost.includes(`{${symbol}}`));
+    return wanting.length > 0 && wanting.every((r) => (r.shortBy[symbol] ?? 0) >= 0.999);
+  });
 }
 
 /** Colors whose own cards are far below their bar, or have no source at all.
@@ -316,6 +326,7 @@ function castabilityReport(result: ManaSimResult): CastabilityReport {
     atBar,
     tightSymbol,
     starved: starvedColors(measuredRows.map(({ r }) => r)),
+    unsourced: unsourcedColors(measuredRows.map(({ r }) => r)),
   };
 }
 

@@ -1,6 +1,6 @@
 import { useMemo, type JSX } from 'react';
 import './WinConditionPanel.css';
-import { AlertTriangle, Hourglass, Tag, Trophy } from 'lucide-react';
+import { Hourglass, Tag, Trophy } from 'lucide-react';
 import type {
   WinConditionAnalysis,
   WinCondition,
@@ -16,12 +16,6 @@ import { Chip } from '@/components/shared/Chip';
 
 export interface WinConditionPanelProps {
   analysis: WinConditionAnalysis;
-  /**
-   * The analysis ran before the combo match answered. "No clear win condition
-   * — add a combo" would then be advice to a deck whose win may be a combo, so
-   * the panel says the answer is waiting instead.
-   */
-  combosUncounted?: boolean;
   /**
    * Mainboard cards (one entry per physical copy, commanders excluded) — feeds
    * the assembly clock on the primary path, which needs each card's mana value
@@ -158,12 +152,10 @@ function WinConRow({
 
 /**
  * Power-tab panel: how a commander deck wins (primary + secondary paths).
- * Mirrors EnginePanel structure — headline, per-path rows, no-clear-wincon
- * fallback message.
+ * Mirrors EnginePanel structure — per-path rows. Nothing to state, nothing shown.
  */
 export function WinConditionPanel({
   analysis,
-  combosUncounted = false,
   library,
   winConTags,
   onToggleWinConTag,
@@ -216,45 +208,6 @@ export function WinConditionPanel({
       </ul>
     </div>
   );
-
-  if (analysis.noClearWinCondition && combosUncounted) {
-    return (
-      <section className="win-con-panel" aria-label="Win condition analysis">
-        <p className="win-con-headline">Win condition unclear until combos are counted</p>
-        {taggedSection}
-        {carousel.preview}
-      </section>
-    );
-  }
-
-  if (analysis.noClearWinCondition) {
-    // Complete combos that don't end the game (E380): say they need a payoff,
-    // not "add a combo" above a combo list the deck already fills.
-    const loops = analysis.loopsWithoutPayoff ?? 0;
-    const emptyCopy =
-      loops === 0
-        ? 'No dominant path to victory yet. Add a combo, a damage plan, or a synergy engine.'
-        : loops === 1
-          ? "The combo in this deck doesn't end the game on its own. Add a payoff for it, a damage plan, or a synergy engine."
-          : `The ${loops} combos in this deck don't end the game on their own. Add a payoff for one of them, a damage plan, or a synergy engine.`;
-    return (
-      <section className="win-con-panel" aria-label="Win condition analysis">
-        <p className="win-con-headline win-con-headline--warn">
-          <AlertTriangle
-            className="win-con-warn-icon"
-            width={14}
-            height={14}
-            strokeWidth={1.8}
-            aria-hidden
-          />
-          No clear win condition detected
-        </p>
-        <p className="win-con-empty">{emptyCopy}</p>
-        {taggedSection}
-        {carousel.preview}
-      </section>
-    );
-  }
 
   return (
     <section className="win-con-panel" aria-label="Win condition analysis">

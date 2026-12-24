@@ -42,7 +42,6 @@ import { buildSuggestionRows, type SuggestionRows } from '@/lib/coach/deck-sugge
 import { combosThatFit, cutKeepsSettings } from '@/lib/coach/deck-settings-fit';
 import { replaceCuts } from '@/lib/coach/replace-cuts';
 import { landUpgradeCandidates } from '@/lib/coach/land-candidates';
-import { analyzeDeck } from '@/lib/deck-analysis/deck-analysis';
 import { frontFaceName } from '@/lib/cards/card-text';
 import { deckComboPayoffs } from '@/deck-builder/services/winConditions/comboPayoffs';
 
@@ -260,20 +259,8 @@ export function buildCoachView(input: CoachViewInputs): CoachView {
   );
   const cuts = ranked.filter((r) => r.change.type === 'cut');
 
-  // DeckEditorPage `landAdvice` + `nextBestMoves`.
-  const lands = analyzeDeck(
-    {
-      format: 'commander',
-      commander,
-      partnerCommander: partner,
-      mainboard: cards.map((card, i) => ({ slotId: String(i), card })),
-    },
-    true
-  ).roles.find((r) => r.key === 'lands');
+  // DeckEditorPage `nextBestMoves`.
   const nbm = buildNextBestMoves({
-    planScore: analysis.planScore,
-    roleCounts,
-    roleTargets: analysis.roleTargets ?? {},
     cardCount: deckSize,
     deckTarget: COMMANDER_DECK_TARGET,
     oneAwayCombos: onPlanCombos(
@@ -282,11 +269,8 @@ export function buildCoachView(input: CoachViewInputs): CoachView {
     ),
     deckPayoffs,
     ownedNames: new Set(ownedNames),
-    winConditions: analysis.winConditions,
     bracketFitHasMoves: (analysis.bracketFit?.moves.length ?? 0) > 0,
     ownedOnly: input.ownedOnly,
-    landAdvice:
-      lands?.suggested != null ? { count: lands.count, suggested: lands.suggested } : undefined,
   });
 
   // CardSearchPanel `SuggestionsResults`, every availability toggle on.

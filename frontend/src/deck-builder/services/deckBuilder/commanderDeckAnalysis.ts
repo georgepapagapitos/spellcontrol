@@ -910,11 +910,7 @@ export async function analyzeCommanderDeck(
     // Native synergy engine over the deck's real oracle text. Drives both the
     // PlanScore "strategy" dimension (producer↔payoff balance, not EDHREC
     // conformance) and the Optimize cut guard (load-bearing cards never cut).
-    const strategyEngine = buildStrategyEngineInput(
-      deckSynergy,
-      nonLand.length,
-      winConditions?.primary?.category
-    );
+    const strategyEngine = buildStrategyEngineInput(deckSynergy, nonLand.length);
 
     let planScore: PlanScore | undefined;
     // E222: the misfit cascade computed for the cardFit sub-score, surfaced as

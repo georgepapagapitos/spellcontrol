@@ -52,10 +52,3 @@ describe('useDeckAnalysis identity', () => {
     expect(mount('Maha, Its Feathers Night').result.current.identity?.themes).toContain('voltron');
   });
 });
-
-describe('unchecked roles', () => {
-  it('are said to the owner, never to a visitor who cannot run the analysis', () => {
-    expect(mount('Boss').result.current.validation.rolesUnchecked).toBe(true);
-    expect(mount('Boss', true).result.current.validation.rolesUnchecked).toBe(false);
-  });
-});

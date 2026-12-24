@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  alwaysEntersTapped,
   buildValidationChecklist,
-  healthHeldBack,
   coachRoleTargets,
-  healthVerdict,
-  roleFarShort,
   summarizeValidation,
   type ValidationInput,
 } from './validationChecklist';
@@ -33,8 +29,6 @@ function sixtyCardFourOfDeck(): ValidationInput['cards'] {
     cards.push({ name: 'Mountain', color_identity: [], type_line: 'Basic Land' });
   return cards;
 }
-
-const ROLE_TARGETS = { ramp: 10, removal: 8, boardwipe: 3, cardDraw: 10 };
 
 describe('buildValidationChecklist', () => {
   it('passes the hard gates for a legal 100-card singleton deck', () => {
@@ -152,28 +146,6 @@ describe('buildValidationChecklist', () => {
     expect(copyLimit?.status).toBe('fail');
     expect(copyLimit?.detail).toBe('1 name over 4 copies');
   });
-
-  it('warns when a role target is short and passes when met', () => {
-    const r = buildValidationChecklist({
-      cards: legalDeck(),
-      roleCounts: { ramp: 10, removal: 4, boardwipe: 3, cardDraw: 12 },
-      roleTargets: ROLE_TARGETS,
-    });
-    const byId = Object.fromEntries(r.checks.map((c) => [c.id, c]));
-    expect(byId.ramp.status).toBe('pass'); // 10 >= 10
-    expect(byId.removal.status).toBe('warn'); // 4 < 8
-    expect(byId.cardDraw.status).toBe('pass'); // 12 >= 10
-    expect(byId.removal.detail).toBe('4 / 8');
-  });
-
-  it('omits role gates with no target and gates the curve', () => {
-    const lean = buildValidationChecklist({ cards: legalDeck(), averageCmc: 2.8 });
-    expect(lean.checks.some((c) => c.id === 'ramp')).toBe(false);
-    expect(lean.checks.find((c) => c.id === 'curve')?.status).toBe('pass');
-
-    const heavy = buildValidationChecklist({ cards: legalDeck(), averageCmc: 4.2 });
-    expect(heavy.checks.find((c) => c.id === 'curve')?.status).toBe('warn');
-  });
 });
 
 describe('any-number cards and unknown role targets', () => {
@@ -196,82 +168,6 @@ describe('any-number cards and unknown role targets', () => {
     expect(singleton(Array(10).fill(nazgul)).status).toBe('fail');
     expect(singleton([{ name: 'Sol Ring' }, { name: 'Sol Ring' }]).status).toBe('fail');
   });
-
-  it('says role counts were not checked when a commander deck has no targets', () => {
-    const r = buildValidationChecklist({ cards: legalDeck(), expectsRoleTargets: true });
-    expect(r.rolesUnchecked).toBe(true);
-    const summary = summarizeValidation({ ...r, hardFails: 0, softWarns: 0 });
-    expect(summary.label).toBe('Roles unchecked');
-    expect(summary.reason).toContain("Role counts weren't checked");
-  });
-
-  it('stays quiet when the targets are known, or the format has none', () => {
-    const known = buildValidationChecklist({
-      cards: legalDeck(),
-      expectsRoleTargets: true,
-      roleTargets: ROLE_TARGETS,
-    });
-    expect(known.rolesUnchecked).toBe(false);
-    expect(buildValidationChecklist({ cards: legalDeck() }).rolesUnchecked).toBe(false);
-  });
-});
-
-describe('the checks behind build health (E1218)', () => {
-  const run = (extra: Partial<ValidationInput>) =>
-    buildValidationChecklist({ cards: legalDeck(), ...extra });
-
-  it('states one draw count, and says how many are tutors when that matters', () => {
-    const r = run({ roleCounts: { cardDraw: 9 }, roleTargets: ROLE_TARGETS, drawTutors: 6 });
-    expect(r.checks.find((c) => c.id === 'cardDraw')).toMatchObject({
-      status: 'warn',
-      detail: '9 / 10, 6 are tutors',
-      blocksDialedIn: true,
-    });
-  });
-
-  it('reads counterspells beside removal before calling it far short', () => {
-    const r = run({ roleCounts: { removal: 2 }, roleTargets: { removal: 4 }, counterspells: 4 });
-    expect(r.checks.find((c) => c.id === 'removal')).toMatchObject({
-      status: 'warn',
-      detail: '2 / 4, plus 4 counterspells',
-      blocksDialedIn: false,
-    });
-  });
-
-  it('holds health for a role under half its target, not for one near it', () => {
-    expect(roleFarShort('removal', 4, 10)).toBe(true);
-    // Healthy precons sit here: three short of nine, half of six.
-    expect(roleFarShort('removal', 6, 9)).toBe(false);
-    expect(roleFarShort('removal', 3, 6)).toBe(false);
-    expect(roleFarShort('boardwipe', 0, 2)).toBe(false);
-    expect(healthHeldBack(run({ lands: { count: 34, range: [35, 37] } }))).toBe(false);
-    expect(healthHeldBack(run({ lands: { count: 28, range: [35, 37] } }))).toBe(true);
-    // A range starting under 31 is a fast-mana bracket: 24 lands is the plan.
-    expect(healthHeldBack(run({ lands: { count: 24, range: [28, 37] } }))).toBe(false);
-  });
-
-  it('never says "Dialed in" over a check that fails or warns', () => {
-    const missed = run({ lands: { count: 42, range: [35, 37] } });
-    expect(healthVerdict(97, missed)).toEqual({
-      band: null,
-      headline: 'Plays well. A few cards need tuning.',
-    });
-    expect(healthVerdict(97, run({ lands: { count: 36, range: [35, 37] } })).band).toBe(
-      'Dialed in'
-    );
-  });
-
-  it('counts only lands that always enter tapped', () => {
-    expect(alwaysEntersTapped({ oracle_text: 'This land enters tapped.' })).toBe(true);
-    expect(
-      alwaysEntersTapped({ oracle_text: 'This land enters tapped unless you control a Forest.' })
-    ).toBe(false);
-    expect(
-      alwaysEntersTapped({
-        oracle_text: "As this land enters, you may pay 2 life. If you don't, it enters tapped.",
-      })
-    ).toBe(false);
-  });
 });
 
 describe('a deck that wins with its board', () => {
@@ -283,5 +179,25 @@ describe('a deck that wins with its board', () => {
     expect(coachRoleTargets(targets, winBy('go-wide')).boardwipe).toBe(0);
     expect(coachRoleTargets(targets, winBy('combat')).boardwipe).toBe(0);
     expect(coachRoleTargets(targets, winBy('aristocrats')).boardwipe).toBe(3);
+  });
+});
+
+describe('mana colors', () => {
+  const colors = (input: Parameters<typeof buildValidationChecklist>[0]) =>
+    buildValidationChecklist(input).checks.find((c) => c.id === 'colors');
+
+  it('fails only for a color nothing produces', () => {
+    expect(colors({ cards: [], unsourcedColors: [] })).toMatchObject({ status: 'pass' });
+    expect(colors({ cards: [], unsourcedColors: ['blue', 'red'] })).toMatchObject({
+      status: 'fail',
+      detail: 'no blue or red source',
+    });
+  });
+
+  it('holds its row while the read runs, and is neither a pass nor clear', () => {
+    const pending = buildValidationChecklist({ cards: [], colorsPending: true });
+    expect(pending.checks.find((c) => c.id === 'colors')?.status).toBe('pending');
+    expect(pending.total).toBe(pending.checks.length - 1);
+    expect(summarizeValidation({ ...pending, hardFails: 0 }).label).toBe('Checking…');
   });
 });

@@ -2,7 +2,6 @@
 // deck card list. Split out of DeckDisplay.tsx purely to shrink the file —
 // no logic changes.
 import '@/styles/deck-builder-analysis.css';
-import type { EdhrecGap } from '@/deck-builder/services/edhrec/missing';
 import { useMemo } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { ScryfallCard, Archetype } from '@/deck-builder/types';
@@ -14,7 +13,6 @@ import {
   type BracketEstimation,
 } from '@/deck-builder/services/deckBuilder/bracketEstimator';
 import { bracketSourceSentence } from '@/lib/deck-analysis/format-bracket-label';
-import type { PlanScore } from '@/deck-builder/services/deckBuilder/planScore';
 import { ROLE_BADGE_BY_TONE, ROLE_TITLES } from '@/lib/deck-analysis/role-badges';
 import { countedRoleOf } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
 import { formatChance, roleOdds, type OddsRole } from '@/lib/deck-analysis/role-odds';
@@ -76,7 +74,6 @@ export function DeckAnalysisView({
   cardDrawSubtypeCounts,
   averageSalt,
   saltiestCards,
-  planScore,
   edhrecNumDecks,
   combosSlot,
   coachFeedSlot,
@@ -88,8 +85,6 @@ export function DeckAnalysisView({
   analysisState = 'ready',
   onNavigateToTune,
   onRetryAnalysis,
-  edhrecMissing = null,
-  analysisUnfinished,
   winCategory,
   commander,
   partnerCommander,
@@ -146,7 +141,6 @@ export function DeckAnalysisView({
   cardDrawSubtypeCounts?: Record<string, number>;
   averageSalt?: number;
   saltiestCards?: Array<{ name: string; salt: number }>;
-  planScore?: PlanScore;
   /** EDHREC's own sample size for this commander (its `numDecks`); feeds
    *  CommanderPopularityStat (social W4) in DeckIdentityCard. */
   edhrecNumDecks?: number | null;
@@ -168,10 +162,6 @@ export function DeckAnalysisView({
   onNavigateToTune?: (lane: LaneId) => void;
   /** E162: retries a failed/stalled first analysis. */
   onRetryAnalysis?: () => void;
-  /** The persisted analysis was computed without EDHREC — grade/plan score
-   *  are absent even though `analysisState` is 'ready'. */
-  edhrecMissing?: EdhrecGap | null;
-  analysisUnfinished?: boolean;
   winCategory?: WinConCategory;
   /** Stronger owned lands found for this deck → the Mana base "Re-analyze lands" CTA. */
   landUpgradeCount?: number;
@@ -272,12 +262,8 @@ export function DeckAnalysisView({
               partnerCommander={partnerCommander}
               format={format}
               analysisState={analysisState}
-              onRetryAnalysis={onRetryAnalysis}
-              edhrecMissing={edhrecMissing}
-              analysisUnfinished={analysisUnfinished}
               winCategory={winCategory}
               validation={validation}
-              planScore={planScore ?? null}
               edhrecNumDecks={edhrecNumDecks ?? null}
               identity={identity}
               archetypeOverride={archetypeOverride}
@@ -653,7 +639,6 @@ function RolesPanel({
       <ul className="list-stack deck-roles">
         {items.map((it) => {
           const hasTarget = typeof it.want === 'number';
-          const short = hasTarget && it.value < (it.want as number);
           const odds = roleOdds(
             it.role,
             it.role === 'ramp' ? (cheapRamp ?? it.value) : it.value,
@@ -664,23 +649,7 @@ function RolesPanel({
               <div className="deck-roles-row">
                 <span className="deck-roles-name">{it.label}</span>
                 <span className="deck-roles-count">
-                  {hasTarget ? (
-                    <span className={short ? 'deck-roles-count-short' : undefined}>
-                      {it.value}/{it.want}
-                      {short && (
-                        <span
-                          title={`${(it.want as number) - it.value} short of target`}
-                          aria-label="below target"
-                          role="img"
-                        >
-                          {' '}
-                          ▾
-                        </span>
-                      )}
-                    </span>
-                  ) : (
-                    it.value
-                  )}
+                  {hasTarget ? `${it.value}/${it.want}` : it.value}
                 </span>
               </div>
               {/* The want is a tick on the bar, so have-vs-want reads as one

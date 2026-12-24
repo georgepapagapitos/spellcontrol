@@ -1,5 +1,4 @@
-import { axisCounts, namedEngine, type DeckSynergy } from '../synergy/deckSynergy';
-import type { WinConCategory } from '../winConditions/types';
+import type { DeckSynergy } from '../synergy/deckSynergy';
 import type { StrategyEngineInput } from './planScore';
 
 /**
@@ -10,12 +9,9 @@ import type { StrategyEngineInput } from './planScore';
  */
 export function buildStrategyEngineInput(
   synergy: DeckSynergy,
-  nonLandCount: number,
-  win?: WinConCategory
+  nonLandCount: number
 ): StrategyEngineInput {
-  // Scored and quoted only where every other screen names the same engine.
-  const named = namedEngine(axisCounts(synergy.axes), win);
-  const primaryKey = synergy.invested[0] === named?.axis ? named?.axis : undefined;
+  const primaryKey = synergy.invested[0];
   const primary = primaryKey ? synergy.axes.find((a) => a.axis === primaryKey) : undefined;
   const investedSet = new Set(synergy.invested);
   const engineNames = new Set<string>();

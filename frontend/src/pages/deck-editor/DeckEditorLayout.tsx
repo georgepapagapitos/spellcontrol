@@ -369,10 +369,7 @@ export function DeckEditorLayout({
             }
             archetypeOverride={deck.archetypeOverride}
             onSetArchetypeOverride={(a) => updateDeck(deck.id, { archetypeOverride: a })}
-            deckGrade={deck.deckGrade}
-            planScore={deck.planScore}
             winCategory={deck.winConditions?.primary?.category}
-            analysisUnfinished={isPartialAnalysis(deck.gradeBracketSignature)}
             edhrecNumDecks={deck.edhrecNumDecks}
             averageSalt={deck.averageSalt}
             saltiestCards={deck.saltiestCards}
@@ -419,7 +416,6 @@ export function DeckEditorLayout({
                 ? bracketAnalysis.retry
                 : undefined
             }
-            edhrecMissing={bracketAnalysis.edhrecMissing}
             renderSwapSuggestions={renderSwapSuggestions}
             renderSimilarCards={renderSimilarCards}
             powerHeroSlot={
@@ -433,7 +429,6 @@ export function DeckEditorLayout({
                   engineLabel={engine?.label}
                   engineProducers={engine?.producers}
                   enginePayoffs={engine?.payoffs}
-                  engineUnknown={!deck.synergyAnalysis}
                   comboInDeck={comboInDeckCount}
                   comboOneAway={comboOneAwayCount}
                   comboOwnedMissing={comboOwnedMissingCount}
@@ -459,13 +454,7 @@ export function DeckEditorLayout({
                       : undefined
                   }
                   onViewCombos={handleViewCombos}
-                  winConditionSummary={buildWinConditionSummary(
-                    deck.winConditions,
-                    bracketAnalysis.missesCombos
-                  )}
-                  winConditionWarn={
-                    deck.winConditions?.noClearWinCondition && !bracketAnalysis.missesCombos
-                  }
+                  winConditionSummary={buildWinConditionSummary(deck.winConditions)}
                   onViewWinConditions={deck.winConditions ? handleViewWinConditions : undefined}
                   // UX-313: target bracket control in the PowerHero
                   bracketOverride={statedBracket(deck)}
@@ -666,7 +655,6 @@ export function DeckEditorLayout({
                 <WinConditionPanel
                   analysis={deck.winConditions}
                   library={deckLibrary}
-                  combosUncounted={bracketAnalysis.missesCombos}
                   winConTags={deck.winConTags}
                   onToggleWinConTag={(name) =>
                     updateDeck(deck.id, { winConTags: toggleWinConTag(deck.winConTags, name) })
