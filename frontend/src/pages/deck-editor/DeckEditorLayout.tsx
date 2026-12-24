@@ -554,8 +554,6 @@ export function DeckEditorLayout({
                   holdsFor={holdsFor}
                   ownedNames={ownedNames}
                   deckNames={deckCardNames}
-                  commanderNames={derived.commanderNames}
-                  keptNames={derived.keptNames}
                   onApplyMove={handleApplyCoachMove}
                   onApplyAllDropIns={handleApplyCostSwaps}
                   onConvergeBracket={(swaps) => handleApplyCostSwaps(swaps, 'bracket')}

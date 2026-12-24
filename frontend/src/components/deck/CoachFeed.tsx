@@ -28,7 +28,7 @@ import { useTouchPeek } from '@/lib/overlays/use-touch-peek';
 import { useCardCarousel, type CarouselEntry } from './useCardCarousel';
 import { useOwnedCardThumb } from '@/lib/cards/owned-printing';
 import { classifyInclusion } from '@/lib/deck-analysis/inclusion-label';
-import { buildCoachChanges } from '@/lib/coach/coach-changes';
+import { buildCoachChanges, deckGuards } from '@/lib/coach/coach-changes';
 import type { Hold } from '@/lib/coach/contention';
 import { CutsBuys } from './CutsBuys';
 import { isOffMetaChange, type Change, type ChangeOwnership } from '@/lib/coach/deck-change';
@@ -113,10 +113,6 @@ export interface CoachFeedProps {
    * incoming card absent; cut rows need their card still present.
    */
   deckNames: Set<string>;
-  /** The commander and partner, never suggested for the 99. */
-  commanderNames?: readonly string[];
-  /** Locked and must-include cards, never suggested out. */
-  keptNames?: ReadonlySet<string>;
   // Apply dispatch
   onApplyMove: (change: Change) => void | Promise<void>;
   onApplyAllDropIns: (
@@ -232,8 +228,6 @@ export function CoachFeed({
   holdsFor,
   ownedNames,
   deckNames,
-  commanderNames,
-  keptNames,
   onApplyMove,
   onApplyAllDropIns,
   onConvergeBracket,
@@ -393,7 +387,6 @@ export function CoachFeed({
   );
 
   // ── Build all changes ────────────────────────────────────────────────────
-
   const unfiltered = useMemo<Change[]>(
     () =>
       buildCoachChanges(
@@ -408,8 +401,7 @@ export function CoachFeed({
           landUpgrades,
           oneAwayCombos,
           crossDeckMoves,
-          commanderNames,
-          kept: keptNames,
+          ...deckGuards(cutSwaps?.deck),
         },
         resolveOwnership,
         deckNames,
@@ -429,8 +421,7 @@ export function CoachFeed({
       crossDeckMoves,
       resolveOwnership,
       deckNames,
-      commanderNames,
-      keptNames,
+      cutSwaps?.deck,
       settingsBreak,
     ]
   );
@@ -496,9 +487,8 @@ export function CoachFeed({
 
   // ── Separate adds/swaps from cuts ────────────────────────────────────────
 
-  // Release departed ids once the deck update has genuinely dropped their rows
-  // from the data — after that the id is stale bookkeeping, and if the row ever
-  // legitimately returns (the apply was undone), it must not stay hidden.
+  // Release departed ids once the deck update has dropped their rows: after that
+  // the id is stale, and a row that returns (the apply was undone) must show.
   // Render-phase adjustment (react.dev "storing information from previous renders"):
   // guarded setState during render, NOT an effect, so no stale frame commits.
   const liveIds = useMemo(() => new Set(ranked.map((r) => r.change.id)), [ranked]);

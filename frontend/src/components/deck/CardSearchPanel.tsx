@@ -79,12 +79,8 @@ import { PrintingPicker } from '@/components/card/PrintingPicker';
 import { FINISH_LABELS } from '@/lib/scanner/scanner-feedback';
 import type { ComboMatch } from '@/types/combos';
 import { OWNERSHIP_BADGE, type Change, type ChangeOwnership } from '@/lib/coach/deck-change';
-import {
-  buildSuggestionRows,
-  type SuggestionRow,
-  type SuggestionFilter,
-} from '@/lib/coach/deck-suggestions';
-import { fitSuggestions } from '@/lib/coach/fit-suggestions';
+import { type SuggestionRow, type SuggestionFilter } from '@/lib/coach/deck-suggestions';
+import { useFittedRows } from '@/lib/coach/fit-suggestions';
 import { useCardCarousel, type CarouselEntry } from './useCardCarousel';
 import {
   SuggestionsHandoff,
@@ -1437,24 +1433,11 @@ function SuggestionsResults({
     [existingCardCounts]
   );
 
-  // Only what the deck's own settings allow (price, budget, bracket, owned).
-  const fitted = useMemo(
-    () => fitSuggestions({ suggestions, oneAwayCombos, hiddenGems }, settingsFit, ownershipFor),
-    [suggestions, oneAwayCombos, hiddenGems, settingsFit, ownershipFor]
-  );
-
   const hidden = useDismissedSuggestions();
-  const { staples, combos, gems, counts } = useMemo(
-    () =>
-      buildSuggestionRows(fitted.suggestions, fitted.oneAwayCombos, {
-        ownershipFor,
-        query,
-        inDeck,
-        show,
-        hiddenGems: fitted.hiddenGems,
-        dismissed: hidden.inNames,
-      }),
-    [fitted, ownershipFor, query, inDeck, show, hidden.inNames]
+  const { staples, combos, gems, counts, dropped } = useFittedRows(
+    { suggestions, oneAwayCombos, hiddenGems },
+    settingsFit,
+    { ownershipFor, query, inDeck, show, dismissed: hidden.inNames }
   );
 
   // Flat order for the parent's ↑/↓/Enter handling: staples, combos, gems.
@@ -1544,7 +1527,7 @@ function SuggestionsResults({
           <p className="card-search-empty">
             {query
               ? 'No suggestions match your filter.'
-              : fitted.dropped
+              : dropped
                 ? "No suggestions fit this deck's settings."
                 : 'No suggestions right now. Your deck already runs the staples for this commander.'}
           </p>

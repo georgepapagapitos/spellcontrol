@@ -19,6 +19,9 @@ import {
   type Change,
   type ChangeOwnership,
 } from './deck-change';
+import { keptFromCuts } from '@/lib/deck/deck-locks';
+import { commandZoneNames } from '@/lib/deck/suggestion-rules';
+import type { Deck } from '@/store/decks';
 import type { CrossDeckMove } from './cross-deck-moves';
 import { wouldBeSuggestedBack } from './coach-protections';
 import type { GapAnalysisCard } from '@/deck-builder/types';
@@ -134,6 +137,11 @@ export interface CoachChangeSources {
   commanderNames?: readonly string[];
   /** Locked and must-include cards (`keptFromCuts`): never suggested out. */
   kept?: ReadonlySet<string>;
+}
+
+/** What the live deck rules out: see `commanderNames` and `kept` above. */
+export function deckGuards(deck?: Deck): Pick<CoachChangeSources, 'commanderNames' | 'kept'> {
+  return deck ? { commanderNames: commandZoneNames(deck), kept: keptFromCuts(deck) } : {};
 }
 
 /**

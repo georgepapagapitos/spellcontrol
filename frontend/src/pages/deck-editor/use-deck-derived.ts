@@ -1,7 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import { type Deck } from '@/store/decks';
 import { buildCommanderKey } from '@/lib/deck/commander-key';
-import { keptFromCuts } from '@/lib/deck/deck-locks';
 import { analyzeDeckSynergy } from '@/deck-builder/services/synergy/deckSynergy';
 import { toClockLibrary } from '@/lib/mana-sim/hand-classify';
 import { speedPathOf } from '@/lib/mana-sim/speed-path';
@@ -153,15 +152,6 @@ export function useDeckDerived({
     return names;
   }, [commanderName, partnerCommanderName]);
 
-  // Locked and must-include cards, never suggested out. Keyed on the two things
-  // it reads, so another write to the deck hands Coach the same set.
-  const deckSlots = deck?.cards;
-  const generationContext = deck?.generationContext;
-  const keptNames = useMemo(
-    () => keptFromCuts({ generationContext, cards: deckSlots ?? [] }),
-    [generationContext, deckSlots]
-  );
-
   const commanderColorIdentity = useMemo(() => {
     if (!deck) return [];
     const ci = new Set<string>();
@@ -193,7 +183,6 @@ export function useDeckDerived({
     deckCardNames,
     deckIsFull,
     commanderNames,
-    keptNames,
     existingCardCounts,
     atCopyLimit,
     commanderKey,
