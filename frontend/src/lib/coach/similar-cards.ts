@@ -204,8 +204,16 @@ function typesCaredAbout(job: CardJob | undefined, index: CardJobsIndex): string
 }
 
 const COLOR_WORDS: Record<string, string> = {
-  white: 'W', plains: 'W', blue: 'U', island: 'U', black: 'B', swamp: 'B',
-  red: 'R', mountain: 'R', green: 'G', forest: 'G',
+  white: 'W',
+  plains: 'W',
+  blue: 'U',
+  island: 'U',
+  black: 'B',
+  swamp: 'B',
+  red: 'R',
+  mountain: 'R',
+  green: 'G',
+  forest: 'G',
 };
 
 /**

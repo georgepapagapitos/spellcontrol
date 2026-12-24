@@ -151,7 +151,9 @@ async function build() {
     // Parallel array; `cards` values are indices into it.
     tags: tags.map((t) => ({ s: t.slug, l: t.label, d: t.description ?? '' })),
     cards: Object.fromEntries(
-      [...cards].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([n, s]) => [n, [...s].sort((x, y) => x - y)])
+      [...cards]
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([n, s]) => [n, [...s].sort((x, y) => x - y)])
     ),
   };
   return { index, jobs: buildCardJobs(index, oracleCards) };
