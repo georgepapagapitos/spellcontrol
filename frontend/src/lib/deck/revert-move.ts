@@ -5,7 +5,7 @@
  * slots and seats the move touched, and put those back into the live deck.
  */
 import type { Deck, DeckCard } from '@/store/decks';
-import type { SavedCube } from '@/store/cube';
+import type { CubePickSlot, SavedCube } from '@/store/cube';
 import { buildAllocationMap } from '@/lib/collection/allocations-core';
 import { DECK_SLOT_ZONES, type DeckZone } from '@/store/deck-zones';
 
@@ -76,7 +76,9 @@ export function revertMove(change: DeckMoveChange, live: Deck): Deck | null {
     const list = [...(next[zone] ?? [])];
     const at = list.findIndex((c) => c.slotId === slotId);
     const current = at < 0 ? null : list[at];
-    if (after ? !current || binding(current) !== binding(after) : current) return null;
+    // A slot the move removed must still be gone from every zone.
+    const back = !after && DECK_SLOT_ZONES.some((z) => next[z]?.some((c) => c.slotId === slotId));
+    if (back || (after && (!current || binding(current) !== binding(after)))) return null;
     if (!before) list.splice(at, 1);
     else if (!current) list.splice(Math.min(index, list.length), 0, before);
     // Only the binding goes back: tags and order set since the move stay.
@@ -102,10 +104,15 @@ export function revertMove(change: DeckMoveChange, live: Deck): Deck | null {
   return next;
 }
 
-/** A pick a physical cube let go of for the move. */
+/**
+ * A pick a physical cube let go of for the move. Named by its card: a cube's
+ * `slotId` is the pick's position, renumbered by every remove, swap and ban.
+ */
 export interface CubeRelease {
   cubeId: string;
   slotId: string;
+  oracleId: string;
+  name: string;
   copyId: string;
   printingFinishKey: string | null;
 }
@@ -118,6 +125,8 @@ export function recordCubeReleases(before: SavedCube, after: SavedCube): CubeRel
           {
             cubeId: before.id,
             slotId: p.slotId,
+            oracleId: p.card.oracleId,
+            name: p.card.name,
             copyId: p.allocatedCopyId,
             printingFinishKey: p.printingFinishKey,
           },
@@ -126,18 +135,32 @@ export function recordCubeReleases(before: SavedCube, after: SavedCube): CubeRel
   );
 }
 
+/** The empty pick of the released card, wherever it sits now. */
+function findReleased(cube: SavedCube, r: CubeRelease): CubePickSlot | undefined {
+  const free = cube.picks.filter(
+    (p) => !p.allocatedCopyId && p.card.oracleId === r.oracleId && p.card.name === r.name
+  );
+  return free.find((p) => p.slotId === r.slotId) ?? free[0];
+}
+
+export interface UndoMovePlan {
+  decks: Deck[];
+  /** The releases to claim back, each at its pick's position now. */
+  claims: CubeRelease[];
+}
+
 /**
- * The decks to write to take a whole move back, or null when any part of it
- * can no longer go back: a slot, seat or pick changed or left, or a copy that
- * would return is claimed somewhere else now. All or nothing, so an Undo never
- * leaves half a move behind.
+ * What to write to take a whole move back, or null when any part of it can no
+ * longer go back: a slot, seat or pick changed or left, or a copy that would
+ * return is claimed somewhere else now. All or nothing, so an Undo never leaves
+ * half a move behind.
  */
 export function planUndoMove(
   changes: readonly DeckMoveChange[],
   releases: readonly CubeRelease[],
   decks: readonly Deck[],
   cubes: readonly SavedCube[]
-): Deck[] | null {
+): UndoMovePlan | null {
   const reverted: Deck[] = [];
   for (const change of changes) {
     const live = decks.find((d) => d.id === change.deckId);
@@ -146,16 +169,17 @@ export function planUndoMove(
     reverted.push(next);
   }
   let nextCubes = cubes;
+  const claims: CubeRelease[] = [];
   for (const r of releases) {
-    const pick = nextCubes.find((c) => c.id === r.cubeId)?.picks.find((p) => p.slotId === r.slotId);
-    if (!pick || pick.allocatedCopyId) return null;
+    const cube = nextCubes.find((c) => c.id === r.cubeId);
+    const pick = cube && findReleased(cube, r);
+    if (!pick) return null;
+    claims.push({ ...r, slotId: pick.slotId });
     nextCubes = nextCubes.map((c) =>
-      c.id === r.cubeId
+      c === cube
         ? {
             ...c,
-            picks: c.picks.map((p) =>
-              p.slotId === r.slotId ? { ...p, allocatedCopyId: r.copyId } : p
-            ),
+            picks: c.picks.map((p) => (p === pick ? { ...p, allocatedCopyId: r.copyId } : p)),
           }
         : c
     );
@@ -167,7 +191,7 @@ export function planUndoMove(
     nextCubes,
     ({ copyId }) => (taken ||= rebound.has(copyId))
   );
-  return taken ? null : reverted;
+  return taken ? null : { decks: reverted, claims };
 }
 
 /** The copies an Undo would bind again. */

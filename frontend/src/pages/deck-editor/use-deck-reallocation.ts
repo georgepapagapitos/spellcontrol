@@ -218,13 +218,8 @@ export function useDeckReallocation({
       actionLabel: 'Undo',
       onAction: () => {
         const cube = useCubeStore.getState();
-        const restored = planUndoMove(
-          changes,
-          releases,
-          useDecksStore.getState().decks,
-          cube.saved
-        );
-        if (!restored) {
+        const plan = planUndoMove(changes, releases, useDecksStore.getState().decks, cube.saved);
+        if (!plan) {
           pushToast({
             message: "Couldn't undo. The card has changed since the move.",
             tone: 'info',
@@ -232,9 +227,9 @@ export function useDeckReallocation({
           return;
         }
         withAllocationHealDeferred(() => {
-          for (const d of restored) replaceDeck(d.id, d);
+          for (const d of plan.decks) replaceDeck(d.id, d);
         });
-        for (const r of releases)
+        for (const r of plan.claims)
           cube.claimCubePick(r.cubeId, r.slotId, r.copyId, r.printingFinishKey);
         haptics.tap();
       },
