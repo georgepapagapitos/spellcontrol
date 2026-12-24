@@ -2544,21 +2544,29 @@ When the data can't support a judgement, say less. A missing headline is fine;
 a wrong or contradictory one is not.
 
 - **One verdict.** The band and headline come from `healthVerdict`: "Needs
-  work" with no sentence when a check holds the deck back; "Plays well" at most
-  while any row is missed; nothing while a check is still running.
+  work" with no sentence when a check holds the deck back; while any row fails
+  or warns, never "Dialed in" (no band, "Plays well" at most); nothing while a
+  check is still running.
 - **Hold back only for clear structural problems**: a failed rule (size,
-  legality), lands four or more under the range, colors on time in under three
-  quarters of games, over a third of lands always tapped, or a core role far
-  short (`roleFarShort`; counterspells count beside removal, tutors don't count
-  as draw). A near miss warns on its own row and nowhere else.
+  legality), lands four or more under a range that starts at 31 or higher,
+  colors on time in under three quarters of games or a short color, or a core
+  role under half its target (`roleFarShort`; counterspells count beside
+  removal, tutors don't count as draw). A near miss, tapped lands included,
+  warns on its own row and nowhere else.
 - **One draw count.** Tutors stay in the count every surface shows, and are
   named beside it where they change the reading ("9 / 10, 6 are tutors").
 - **Name an engine only on strong evidence that agrees with the win path**
-  (`namedEngine`), with its two counts and no "balanced" or "lopsided" word:
-  the counts come from reading card text, which is not enough for one.
-- **Never lead with a role that works against the plan**: no board wipe move
-  for a go-wide or combat deck (`coachRoleTargets`).
-- **A combo leads "Wins via" only when the plan turns on it** (the commander is a
-  piece, or the deck has no engine-backed plan).
+  (`namedEngine`, 14 or more cards), with its two counts and no "balanced" or
+  "lopsided" word: the counts come from reading card text. The strategy score,
+  its sentence and the soft spot say nothing about an engine no screen names.
+- **A role move names the gap, never a card**, and only for a role far short:
+  the role tags can't say a card does that job in this deck.
+- **Never lead with a role that works against the plan**: no board wipe for a
+  go-wide or combat deck (`coachRoleTargets`).
+- **"Wins via" is often absent** (`detectWinConditions` with `forPage`). A plan
+  is listed only with enough cards behind it. A combo is the headline only with
+  no plan beside it, and only when the commander is a piece or there are two or
+  more infinite lines and no army. With no headline, the paths are listed
+  without a "primary" or "Backup paths"; with nothing listed, no section.
 - **Land advice stays quiet inside the accepted range** (`landRangeFor`), and a
   deck with no bracket gets no range check.
