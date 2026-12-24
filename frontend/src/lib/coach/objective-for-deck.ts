@@ -6,6 +6,8 @@
 import type { ComboMatchResponse } from '@/types/combos';
 import type { Deck } from '@/store/decks';
 import { getGameChangerNamesNow } from '@/deck-builder/services/scryfall/client';
+import { loadTaggerData } from '@/deck-builder/services/tagger/client';
+import { loadCardFacts } from '@/deck-builder/services/cardFacts';
 import { coachCombos, loadCoachObjective, protectionSourcesFrom } from './coach-objective';
 import type { CoachObjectiveResult } from './coach-objective';
 
@@ -17,11 +19,38 @@ export interface CutSwapSources {
   owned: readonly { name: string; colorIdentity?: readonly string[] }[];
 }
 
+/** Settles with `work`, or after `ms` if it hasn't: never a failure either way. */
+function atMost(work: Promise<unknown>, ms: number): Promise<void> {
+  return new Promise((done) => {
+    const timer = setTimeout(done, ms);
+    void work
+      .catch(() => {})
+      .finally(() => {
+        clearTimeout(timer);
+        done();
+      });
+  });
+}
+
+/**
+ * The protections and role counts read the card facts and the tagger (as the
+ * upgrade plan's tools do), and a warm open can get here before either has
+ * loaded. Waits for them at most `ms`: a file that never answers leaves the
+ * read to what has loaded.
+ */
+export function factsSettled(ms: number): Promise<void> {
+  return atMost(Promise.all([loadTaggerData(), loadCardFacts()]), ms);
+}
+
 /** The objective for the sources' deck, or why it can't be scored. */
-export async function loadSourcesObjective(src: CutSwapSources): Promise<CoachObjectiveResult> {
+export async function loadSourcesObjective(
+  src: CutSwapSources,
+  factsWaitMs = 0
+): Promise<CoachObjectiveResult> {
   // Not awaited: on a cold page the live list queues behind the analysis's own Scryfall
   // requests, and the objective's time is the pairing's budget (E1039).
   const gameChangerNames = getGameChangerNamesNow();
+  if (factsWaitMs > 0) await factsSettled(factsWaitMs);
   const d = src.deck;
   const ownedNames = new Set(src.owned.map((c) => c.name));
   return loadCoachObjective(d, {

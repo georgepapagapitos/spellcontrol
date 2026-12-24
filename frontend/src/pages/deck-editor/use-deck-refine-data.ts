@@ -151,7 +151,7 @@ export function useDeckRefineData({
     () => [...commanderColorIdentity].sort().join(''),
     [commanderColorIdentity]
   );
-  const { results: fetchedFixingLands } = useSearchCards(identityKey, {
+  const { results: fetchedFixingLands, loading: landsLoading } = useSearchCards(identityKey, {
     fetcher: fetchFixingLands,
     limit: 60,
     minLength: 2,
@@ -246,6 +246,7 @@ export function useDeckRefineData({
     refinePool,
     aiScope,
     landUpgrades: legalLandUpgrades,
+    landsLoading,
     setAiAgrees,
     substitutionPlan,
     aiAgrees,

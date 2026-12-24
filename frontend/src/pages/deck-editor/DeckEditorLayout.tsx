@@ -614,6 +614,7 @@ export function DeckEditorLayout({
                           deckId: deck.id,
                           tools: upgradePlanTools,
                           open: planOpen,
+                          landsLoading: refine.landsLoading,
                           onOpenChange: setPlanOpen,
                           onApply: handleApplyPlan,
                         }
