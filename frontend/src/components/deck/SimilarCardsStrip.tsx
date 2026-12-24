@@ -27,7 +27,8 @@ export interface SimilarCardsStripProps {
   /** Free (unallocated) copy count for a card name. */
   freeCountFor: (name: string) => number;
   /** Commander color identity — gates both passes. */
-  identity: string[];
+  identity: string[] | null;
+  legalityKey?: string;
   /** EDHREC inclusion % by card name for this commander. */
   inclusionMap: Record<string, number>;
   /** Swap the focused card for the named candidate (cut + add). */
@@ -92,6 +93,7 @@ export function SimilarCardsStrip({
   ownershipFor,
   freeCountFor,
   identity,
+  legalityKey,
   inclusionMap,
   onSwap,
   onPreview,
@@ -111,6 +113,7 @@ export function SimilarCardsStrip({
     ownershipFor,
     freeCountFor,
     identity,
+    legalityKey,
     inclusionMap,
     enabled,
   });

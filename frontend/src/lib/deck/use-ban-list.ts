@@ -23,5 +23,5 @@ export function useBanList(format: string): ReadonlySet<string> | null {
       live = false;
     };
   }, [format]);
-  return loaded?.format === format ? loaded.names : null;
+  return loaded && loaded.format === format ? loaded.names : null;
 }

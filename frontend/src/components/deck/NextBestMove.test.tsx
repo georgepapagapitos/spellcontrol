@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { fireEvent, render, screen } from '@testing-library/react';
+import { createEvent, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { NextBestMove } from './NextBestMove';
 import type { NextBestMove as Move } from '@/deck-builder/services/deckBuilder/nextBestMove';
@@ -227,5 +227,26 @@ describe('NextBestMove', () => {
 
     rerender(<NextBestMove moves={moves} onFill={onFill} />);
     expect(screen.queryByRole('button', { name: 'Fill' })).toBeNull();
+  });
+});
+
+describe('NextBestMove: repeat taps', () => {
+  // The list retargets as soon as a card lands, so a double tap added two
+  // different cards, and four taps a second copy.
+  it('takes a double or quadruple tap as one, and the next tap after a pause', () => {
+    const tap = (name: string, at: number) => {
+      const button = screen.getByRole('button', { name });
+      const click = createEvent.click(button);
+      Object.defineProperty(click, 'timeStamp', { value: at });
+      fireEvent(button, click);
+    };
+    const onApply = vi.fn();
+    const { rerender } = render(<NextBestMove moves={moves} onApply={onApply} />);
+    tap('Add Cultivate', 1000);
+    rerender(<NextBestMove moves={[{ ...moves[1], cardName: 'Farseek' }]} onApply={onApply} />);
+    for (const at of [1150, 1300, 1450]) tap('Add Farseek', at);
+    expect(onApply.mock.calls).toEqual([['Cultivate']]);
+    tap('Add Farseek', 2100);
+    expect(onApply.mock.calls).toEqual([['Cultivate'], ['Farseek']]);
   });
 });

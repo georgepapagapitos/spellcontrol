@@ -429,6 +429,7 @@ function DeckEditor({ deck }: { deck: Deck }) {
     if (newId) navigate(`/decks/${newId}`);
   };
   const renderers = useDeckCardRenderers({
+    settingsFit: analysis.coachSettings.fit,
     addZone,
     setAddZone,
     formatConfig,

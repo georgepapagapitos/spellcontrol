@@ -11,6 +11,8 @@ import { staplesToSubstitute } from './coach-changes';
 
 export interface SubstitutionInput {
   cards: Deck['cards'];
+  /** The command zone: in the deck too, so never a stand-in. */
+  commanderNames?: readonly string[];
   gapAnalysis: Deck['gapAnalysis'];
   roleTargets: Deck['roleTargets'];
   cardInclusionMap: Deck['cardInclusionMap'];
@@ -45,7 +47,10 @@ export function createSubstitutionPlanMemo() {
     );
     if (missing.length === 0) return null;
 
-    const deckNames = new Set(input.cards.map((c) => c.card.name));
+    const deckNames = new Set([
+      ...input.cards.map((c) => c.card.name),
+      ...(input.commanderNames ?? []),
+    ]);
     const inclusion = Object.entries(input.cardInclusionMap ?? {});
     const key = JSON.stringify([
       missing,

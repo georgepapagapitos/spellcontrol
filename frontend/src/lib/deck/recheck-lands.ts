@@ -4,6 +4,7 @@ import { getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
 import { generateDeck } from '@/deck-builder/services/deckBuilder/deckGenerator';
 import type { SubstituteCandidate } from '@/deck-builder/services/deckBuilder/substituteFinder';
 import { deckColorIdentity } from './deck-validation';
+import { keptFromCuts } from './deck-locks';
 import {
   buildAvailableCollection,
   buildBasicPrintingAvailability,
@@ -187,7 +188,11 @@ export async function recheckLands(deck: Deck, env: RecheckEnv): Promise<LandRec
 
   // Hand edits since the build: added lands stay put, cut cards stay out.
   const edits = deckEdits(deck);
-  const pinned = new Set([...(s.mustIncludeCards ?? []), ...(edits?.added ?? [])]);
+  const pinned = new Set([
+    ...(s.mustIncludeCards ?? []),
+    ...(edits?.added ?? []),
+    ...keptFromCuts(deck),
+  ]);
   const keptNames = new Set(
     lands.filter((c) => !isBasic(c) && pinned.has(c.name)).map((c) => c.name)
   );

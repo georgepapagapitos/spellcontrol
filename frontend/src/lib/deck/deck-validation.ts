@@ -38,6 +38,11 @@ export function isCardLegal(card: ScryfallCard, legalityKey: string): boolean {
   return status === 'legal' || status === 'restricted';
 }
 
+/** Indexed by value. */
+const NUMBER_WORDS = 'zero one two three four five six seven eight nine ten eleven twelve'.split(
+  ' '
+);
+
 export function getMaxCopies(
   card: Pick<ScryfallCard, 'name' | 'oracle_text'>,
   isSingleton: boolean
@@ -45,8 +50,10 @@ export function getMaxCopies(
   if (BASIC_LAND_NAMES.has(card.name)) return 99;
   const text = card.oracle_text ?? '';
   if (/a deck can have any number of cards named/i.test(text)) return 99;
-  const upToMatch = text.match(/a deck can have up to (\d+)/i);
-  if (upToMatch) return parseInt(upToMatch[1], 10);
+  // "up to seven" (Seven Dwarves), "up to nine" (Nazgûl).
+  const upTo = text.match(/a deck can have up to (\w+)/i)?.[1].toLowerCase();
+  const limit = upTo ? Number(upTo) || NUMBER_WORDS.indexOf(upTo) : 0;
+  if (limit > 0) return limit;
   return isSingleton ? 1 : 4;
 }
 

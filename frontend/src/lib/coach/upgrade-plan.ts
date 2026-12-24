@@ -24,6 +24,7 @@
  * Price, the bracket predicates and the re-estimate are injected, so this file
  * carries no card data and no I/O (the deck-metrics `TagLookup` pattern).
  */
+import type { Currency } from '@/lib/collection/currency';
 import type { Change } from './deck-change';
 import type { PlanJudge, PlanPick } from './plan-move-judge';
 
@@ -52,6 +53,8 @@ export interface UpgradePlanContext {
   roleTargets: Record<string, number>;
   /** Empty mainboard slots, filled before anything is cut. */
   openSlots: number;
+  /** The display currency; absent means USD. */
+  currency?: Currency;
   /** One copy's price in the display currency, or null when unknown. */
   priceOf: (name: string) => number | null;
   /** Adding this card can raise the bracket (Game Changer, tutor, fast mana,
@@ -221,6 +224,8 @@ export function planUpgrades(ctx: UpgradePlanContext, opts: UpgradePlanOptions):
     if (opts.ownedFree && c.ownership === 'owned') return 0;
     const price = ctx.priceOf(c.name);
     if (price != null) return price;
+    // The row's own amount stands in only when it is in the plan's currency.
+    if ((c.priceCurrency ?? 'USD') !== (ctx.currency ?? 'USD')) return null;
     return c.type === 'add' && c.deltaPrice != null && c.deltaPrice > 0 ? c.deltaPrice : null;
   };
 

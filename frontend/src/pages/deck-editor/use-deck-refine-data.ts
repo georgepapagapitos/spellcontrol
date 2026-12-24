@@ -4,7 +4,10 @@ import { type DeckView } from '@/lib/deck-analysis/deck-view';
 import { isCollectionScope, type AiScope } from '@/lib/ai/ai-scope';
 import { buildRefinePool } from '@/lib/ai/ai-refine';
 import { constrainsToCollection } from '@/deck-builder/services/deckBuilder/deckFilters';
-import type { SubstituteCandidate } from '@/deck-builder/services/deckBuilder/substituteFinder';
+import type {
+  SubstituteCandidate,
+  SubstitutionPlan,
+} from '@/deck-builder/services/deckBuilder/substituteFinder';
 import { createSubstitutionPlanMemo } from '@/lib/coach/substitution-plan-memo';
 import { collectionLandsAsCards, landUpgradeCandidates } from '@/lib/coach/land-candidates';
 import { useSubstituteRanking } from '@/components/deck/useSubstituteRanking';
@@ -13,7 +16,25 @@ import { computeLandUpgrades } from '@/deck-builder/services/deckBuilder/landUpg
 import { useSearchCards } from '@/lib/search/use-search-cards';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
 import { fetchFixingLands } from './deck-editor-helpers';
+import { commandZoneNames, formatBreak } from '@/lib/deck/suggestion-rules';
+import { useBanList } from '@/lib/deck/use-ban-list';
 import type { EnrichedCard } from '@spellcontrol/binder-routing';
+
+/** The plan without the cards the live ban list names; a row whose pick is one
+ *  takes its next owned option. */
+function withoutBanned(
+  plan: SubstitutionPlan | null,
+  banned: ReadonlySet<string> | null
+): SubstitutionPlan | null {
+  if (!plan || !banned?.size) return plan;
+  const rows = plan.rows.flatMap((row) => {
+    const [pick, ...rest] = [row, ...(row.alternatives ?? [])].filter(
+      (r) => !banned.has(r.usedName)
+    );
+    return pick ? [{ ...pick, alternatives: rest }] : [];
+  });
+  return { ...plan, rows };
+}
 
 export function useDeckRefineData({
   collectionCards,
@@ -43,10 +64,13 @@ export function useDeckRefineData({
   // One candidate per NAME, not per physical copy: the finder ranks by name
   // (role, identity, similarity are all per card, not per copy), so 11.5k
   // copies collapse to ~4.4k names — and the pool survives deck edits (E276).
+  const format = deck?.format ?? 'commander';
+  const bannedNames = useBanList(DECK_FORMAT_CONFIGS[format].legalityKey);
+  // Banned and not-legal cards never enter the owned pools.
   const ownedPool = useMemo(() => {
     const byName = new Map<string, SubstituteCandidate>();
     for (const c of collectionCards) {
-      if (byName.has(c.name)) continue;
+      if (byName.has(c.name) || formatBreak(c, format)) continue;
       byName.set(c.name, {
         name: c.name,
         colorIdentity: c.colorIdentity ?? [],
@@ -55,7 +79,7 @@ export function useDeckRefineData({
       });
     }
     return [...byName.values()];
-  }, [collectionCards]);
+  }, [collectionCards, format]);
   // E517: v2 re-ranks the owned alternatives once its card facts load (the Coach tab asks).
   const substitutesReady = useSubstituteRanking(view === 'tune');
   // Ranking the owned cards is slow, so it reads a deferred copy of its inputs,
@@ -63,10 +87,18 @@ export function useDeckRefineData({
   // first and the plan follows (E1209).
   const substitutionDeckId = deck && DECK_FORMAT_CONFIGS[deck.format].hasCommander ? deck.id : null;
   const { cards, gapAnalysis, roleTargets, cardInclusionMap } = deck;
+  // The commander and partner are in the deck too: never a stand-in for the 99.
+  const commander = deck?.commander;
+  const partner = deck?.partnerCommander;
+  const commanderNames = useMemo(
+    () => commandZoneNames({ commander: commander ?? null, partnerCommander: partner ?? null }),
+    [commander, partner]
+  );
   const substitutionNow = useMemo(
     () => ({
       deckId: substitutionDeckId,
       cards,
+      commanderNames,
       gapAnalysis,
       roleTargets,
       cardInclusionMap,
@@ -79,6 +111,7 @@ export function useDeckRefineData({
     [
       substitutionDeckId,
       cards,
+      commanderNames,
       gapAnalysis,
       roleTargets,
       cardInclusionMap,
@@ -96,7 +129,13 @@ export function useDeckRefineData({
     [substitutionInput, planSubstitutes]
   );
   // Straight after switching decks the answer is still the last deck's.
-  const substitutionPlan = substitutionInput?.deckId === substitutionDeckId ? deferredPlan : null;
+  const rankedPlan = substitutionInput?.deckId === substitutionDeckId ? deferredPlan : null;
+  // A ban newer than the stored data is dropped from the answer, without ranking
+  // the collection again when the list arrives.
+  const substitutionPlan = useMemo(
+    () => withoutBanned(rankedPlan, bannedNames),
+    [rankedPlan, bannedNames]
+  );
 
   // Strong on-color duals for the deck's colors, fetched live for the
   // "Re-analyze lands" tool's acquire rows (duals worth getting, not just ones
@@ -125,9 +164,16 @@ export function useDeckRefineData({
     const identity = new Set(commanderColorIdentity);
     if (!deck || identity.size === 0) return [];
     const owned = collectionLandsAsCards(collectionCards);
-    const pool = landUpgradeCandidates(owned, fetchedFixingLands);
+    const pool = landUpgradeCandidates(owned, fetchedFixingLands).filter(
+      (c) => !formatBreak(c, deck.format)
+    );
     return computeLandUpgrades(deckCards, identity, pool, ownedNames, deck.cardInclusionMap);
   }, [deck, commanderColorIdentity, collectionCards, deckCards, fetchedFixingLands, ownedNames]);
+  const legalLandUpgrades = useMemo(
+    () =>
+      bannedNames?.size ? landUpgrades.filter((m) => !bannedNames.has(m.inName)) : landUpgrades,
+    [landUpgrades, bannedNames]
+  );
 
   /**
    * The engine's suggestions for the AI refine pass (T102 slice 4). Assembled
@@ -177,13 +223,20 @@ export function useDeckRefineData({
             synergy: deck.synergyAnalysis?.suggestions ?? [],
             substitutes: substitutionPlan?.rows ?? [],
             hiddenGems: deck.hiddenGems ?? [],
-            landUpgrades,
+            landUpgrades: legalLandUpgrades,
             deckNames: deckCardNames,
             ownedNames: isCollectionScope(aiScope) ? ownedNames : undefined,
           })
         : [],
-    [deck, substitutionPlan, landUpgrades, deckCardNames, aiScope, ownedNames]
+    [deck, substitutionPlan, legalLandUpgrades, deckCardNames, aiScope, ownedNames]
   );
 
-  return { refinePool, aiScope, landUpgrades, setAiAgrees, substitutionPlan, aiAgrees };
+  return {
+    refinePool,
+    aiScope,
+    landUpgrades: legalLandUpgrades,
+    setAiAgrees,
+    substitutionPlan,
+    aiAgrees,
+  };
 }

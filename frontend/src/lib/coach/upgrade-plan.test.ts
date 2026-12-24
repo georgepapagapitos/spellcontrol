@@ -569,3 +569,15 @@ describe('planUpgrades', () => {
     });
   });
 });
+
+describe('planUpgrades: the currency of an amount', () => {
+  // With EUR selected, a card with no euro price was costed at its dollar one.
+  it('takes a row amount only in the plan currency', () => {
+    const row = add('Rock', { deltaPrice: 3 });
+    const cost = (over: object) =>
+      planUpgrades(ctx({ moves: [row], openSlots: 1, ...over }), opts()).picks.map((p) => p.cost);
+    expect(cost({})).toEqual([3]);
+    expect(cost({ currency: 'EUR' })).toEqual([]);
+    expect(cost({ currency: 'EUR', moves: [{ ...row, priceCurrency: 'EUR' }] })).toEqual([3]);
+  });
+});

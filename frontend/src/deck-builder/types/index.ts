@@ -339,6 +339,8 @@ export interface DeckComposition {
 export interface GapAnalysisCard {
   name: string;
   price: string | null;
+  /** What `price` is in; absent means USD. */
+  priceCurrency?: 'USD' | 'EUR';
   inclusion: number;
   synergy: number;
   typeLine: string;

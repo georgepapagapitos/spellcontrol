@@ -421,3 +421,19 @@ describe('buildCostPlan suggestion quality', () => {
     expect(row.confidence).toBe('sidegrade');
   });
 });
+
+describe('buildCostPlan: one replacement is offered once', () => {
+  // Two expensive cards of one role were both offered the same cheap card, so
+  // "Apply all drop-ins" added two copies.
+  it('gives the second card another replacement', () => {
+    const plan = buildCostPlan(
+      [card({ name: 'Dear One', usd: '30.00' }), card({ name: 'Dear Two', usd: '30.00' })],
+      'Boss',
+      undefined,
+      [rec({ name: 'Cheap', price: '1.00' }), rec({ name: 'Cheap Too', price: '2.00' })]
+    );
+    const offered = plan.spellRows.map((r) => r.suggestionName);
+    expect(offered).toHaveLength(2);
+    expect(new Set(offered).size).toBe(2);
+  });
+});

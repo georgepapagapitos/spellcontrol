@@ -26,7 +26,7 @@ export interface EnginePanelProps {
    * button is then not rendered at all rather than rendered disabled, since
    * "disabled" would imply the action exists for this viewer.
    */
-  onAdd?: (cardName: string) => void | Promise<void>;
+  onAdd?: (cardName: string) => unknown;
   /** Names currently being added (disables their button). */
   addingNames?: Set<string>;
   /**

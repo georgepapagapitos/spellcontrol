@@ -59,7 +59,8 @@ interface Props {
    * (a shared/public deck) — `ComboRow` then renders no Add button at all, and
    * the combo lists stay pure information.
    */
-  onAdd?: (card: ScryfallCard, allocatedCopyId: string | null) => void;
+  /** False when the deck can't take the card (the caller says why). */
+  onAdd?: (card: ScryfallCard, allocatedCopyId: string | null) => boolean | void;
   /**
    * The caller's own combo match for these same inputs. The deck page passes
    * the result its hero and bracket already use, so the panel shows the same
@@ -291,7 +292,7 @@ export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function
     }
     if (!onAdd) return;
     const claim = pickCollectionCopy(card.cardName, collection, allocations, resolved.id);
-    onAdd(resolved, claim?.copyId ?? null);
+    if (onAdd(resolved, claim?.copyId ?? null) === false) return;
     setAnnounce(`Added ${card.cardName} to complete combo.`);
   };
 

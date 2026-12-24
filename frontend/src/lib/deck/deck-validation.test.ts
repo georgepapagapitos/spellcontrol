@@ -919,3 +919,14 @@ describe('validateDeck work (E1209)', () => {
     expect(reads).toBeLessThan(1000);
   });
 });
+
+describe('getMaxCopies: a limit written as a word', () => {
+  // "up to seven" read as no limit, so a second Dwarf was refused.
+  it.each([
+    ['Seven Dwarves', 'seven', 7],
+    ['Nazgûl', 'nine', 9],
+  ])('%s', (name, word, limit) => {
+    const text = `A deck can have up to ${word} cards named ${name}.`;
+    expect(getMaxCopies(card({ name, oracle_text: text }), true)).toBe(limit);
+  });
+});

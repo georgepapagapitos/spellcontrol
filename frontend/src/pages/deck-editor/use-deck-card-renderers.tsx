@@ -11,6 +11,7 @@ import { SimilarCardsStrip } from '@/components/deck/SimilarCardsStrip';
 import * as substitutesV2 from '@/deck-builder/services/substitutes/surfaces';
 import { classifyCandidate } from '@/lib/deck-analysis/deck-analysis';
 import type { ScryfallCard } from '@/deck-builder/types';
+import { commandZoneNames, identityLimit } from '@/lib/deck/suggestion-rules';
 import { AddZoneToggle } from './AddZoneToggle';
 import type { AddZone } from './add-zone';
 import type { Dispatch, SetStateAction, RefObject } from 'react';
@@ -59,7 +60,10 @@ export function useDeckCardRenderers({
   handleSwapInDeck,
   collectionCards,
   freeCountFor,
+  settingsFit,
 }: {
+  /** The deck settings' keep-or-drop check (`useCoachSettings`). */
+  settingsFit: ((change: Change) => boolean) | undefined;
   addZone: AddZone;
   setAddZone: Dispatch<SetStateAction<AddZone>>;
   formatConfig: DeckFormatConfig | null;
@@ -85,7 +89,7 @@ export function useDeckCardRenderers({
     full?: boolean,
     group?: string | null
   ) => 'added' | 'full';
-  setAuditionCard: Dispatch<SetStateAction<ScryfallCard | null>>;
+  setAuditionCard: (card: ScryfallCard | null) => void;
   mainboardComboData: ComboMatchResponse | null;
   ownershipFor: (name: string) => ChangeOwnership;
   analysisState: 'error' | 'pending' | 'ready';
@@ -101,7 +105,7 @@ export function useDeckCardRenderers({
   refineAlternatives: Map<string, string[]>;
   deckIsFull: boolean;
   setShowAddPanel: Dispatch<SetStateAction<boolean>>;
-  handleApplyCoachMove: (change: Change) => Promise<void>;
+  handleApplyCoachMove: (change: Change) => Promise<unknown>;
   handleApplyCostSwaps: (
     swaps: Array<{ removeName: string; addName: string }>,
     kind?: 'budget' | 'bracket' | 'ai'
@@ -112,7 +116,7 @@ export function useDeckCardRenderers({
     oldName: string,
     newName: string,
     close: () => void
-  ) => Promise<void>;
+  ) => Promise<unknown>;
   collectionCards: EnrichedCard[];
   freeCountFor: (name: string) => number;
 }) {
@@ -171,6 +175,7 @@ export function useDeckCardRenderers({
         suggestions={deck.gapAnalysis}
         oneAwayCombos={mainboardComboData?.oneAway}
         hiddenGems={deck.hiddenGems}
+        settingsFit={settingsFit}
         ownershipFor={ownershipFor}
         // Suggestions are read against a commander, so they wait for one; the
         // format's own rules (legality, and identity once there is one) don't.
@@ -234,7 +239,10 @@ export function useDeckCardRenderers({
     if (!role) return [];
     // Never re-propose a card already in the deck (addCard doesn't dedup, so it
     // would duplicate a slot) — guards the gapAnalysis recompute/offline window.
-    const deckCardNames = new Set(deck.cards.map((c) => c.card.name));
+    const deckCardNames = new Set([
+      ...deck.cards.map((c) => c.card.name),
+      ...commandZoneNames(deck),
+    ]);
     const gaps = (deck.gapAnalysis ?? []).filter(
       (g) => g.role === role && g.name !== card.name && !deckCardNames.has(g.name)
     );
@@ -287,11 +295,12 @@ export function useDeckCardRenderers({
       <SimilarCardsStrip
         target={card}
         deckCardNames={deck.cards.map((c) => c.card.name)}
-        excludeNames={swapAlternativesFor(card).map((c) => c.name)}
+        excludeNames={[...swapAlternativesFor(card).map((c) => c.name), ...commandZoneNames(deck)]}
         collectionCards={collectionCards}
         ownershipFor={ownershipFor}
         freeCountFor={freeCountFor}
-        identity={commanderColorIdentity}
+        identity={identityLimit(deck)}
+        legalityKey={formatConfig?.legalityKey}
         inclusionMap={deck.cardInclusionMap ?? {}}
         onSwap={(name) => void handleSwapInDeck(slotId, card.name, name, close)}
         swapping={swappingSlot === slotId}

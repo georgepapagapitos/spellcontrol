@@ -192,7 +192,8 @@ export function UpgradePlanSheet({
   const titleId = useId();
   const amountId = useId();
   const wide = useMediaQuery('(min-width: 1024px)');
-  const symbol = currencySymbol(useCurrency());
+  const currency = useCurrency();
+  const symbol = currencySymbol(currency);
   const pushToast = useToastsStore((s) => s.push);
   const carousel = useCardCarousel('Upgrade plan');
   const hoverPeek = useDeckHoverPeek();
@@ -261,6 +262,7 @@ export function UpgradePlanSheet({
           roleCounts,
           roleTargets,
           openSlots,
+          currency,
           priceOf: (n) => prices.get(n.toLowerCase()) ?? null,
           // From Bracket 4 up, Game Changers and tutors are allowed, so holding
           // needs no pre-filter: the re-estimate still stops a move to 5.
@@ -649,6 +651,7 @@ export function UpgradePlanSheet({
           : (base.reason ?? 'Fills an empty slot'),
       isGameChanger: base.isGameChanger || tools.isGameChanger(base.name) || undefined,
       deltaPrice: p.cost > 0 ? p.cost : undefined,
+      priceCurrency: currency,
     };
     return (
       <li key={p.change.name} className={`upgrade-plan-row${isNew ? ' is-new' : ''}`}>

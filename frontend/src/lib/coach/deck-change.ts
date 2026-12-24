@@ -14,6 +14,7 @@
  * the full `ScryfallCard` is carried only when already resolved; thin EDHREC
  * rows carry `name` + `imageUrl` and resolve lazily on apply.
  */
+import type { Currency } from '@/lib/collection/currency';
 import '@/styles/deck-builder-card-list.css';
 import type { ScryfallCard, GapAnalysisCard } from '@/deck-builder/types';
 import type { SynergySuggestion } from '@/deck-builder/services/synergy/suggest';
@@ -164,8 +165,10 @@ export interface Change {
    * exists). `undefined` means "unknown" — summers must NOT coerce it to 0.
    */
   deltaScore?: number;
-  /** Signed USD delta. add = +acquire · cut = -value freed · swap = signed (negative = savings). */
+  /** Signed delta. add = +acquire · cut = -value freed · swap = signed (negative = savings). */
   deltaPrice?: number;
+  /** What `deltaPrice` is in; absent means USD. */
+  priceCurrency?: Currency;
   /** Budget-swap confidence tier: how closely the suggestion matches the card being replaced. */
   confidence?: string;
 
@@ -321,6 +324,7 @@ export function fromGapCard(g: GapAnalysisCard, ownership?: ChangeOwnership): Ch
     }),
     ownership,
     deltaPrice: parsePrice(g.price) ?? undefined,
+    priceCurrency: g.priceCurrency,
     role: g.role,
     roleLabel: g.roleLabel,
     inclusion: g.inclusion,

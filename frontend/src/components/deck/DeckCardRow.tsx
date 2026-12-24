@@ -286,7 +286,7 @@ export function DeckCardRow({
           {typeof deltaPrice === 'number' && (
             <span className="deck-card-row-price">
               {deltaPrice >= 0 ? '+' : '−'}
-              {formatMoney(Math.abs(deltaPrice))}
+              {formatMoney(Math.abs(deltaPrice), { currency: change.priceCurrency ?? 'USD' })}
             </span>
           )}
         </span>
