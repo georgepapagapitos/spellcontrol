@@ -22,7 +22,8 @@ import type { ResultEdit } from './local-result';
 export function applyResultEdit(
   participants: GameResultParticipant[],
   summary: GameSummary | null,
-  edit: ResultEdit
+  edit: ResultEdit,
+  format: string
 ): {
   participants: GameResultParticipant[];
   winnerSeat: number | null;
@@ -48,7 +49,7 @@ export function applyResultEdit(
 
   const eliminated = new Set(nextParticipants.filter((p) => p.eliminated).map((p) => p.seat));
   const nextSummary: GameSummary | null =
-    summary === null ? null : reseatSummaryWinner(summary, edit.winnerSeat, eliminated);
+    summary === null ? null : reseatSummaryWinner(summary, edit.winnerSeat, eliminated, format);
 
   return {
     participants: nextParticipants,

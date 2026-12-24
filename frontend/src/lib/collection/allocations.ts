@@ -1,5 +1,3 @@
-import { useMemo } from 'react';
-import { memoByArgs } from '@/lib/util/memo-by-args';
 import { useDecksStore, newDeckCard, type Deck, type DeckCard } from '@/store/decks';
 import { allZoneSlots } from '@/store/deck-zones';
 import { useCollectionStore } from '@/store/collection';
@@ -14,6 +12,7 @@ import {
   compareCopyPreference,
   type AllocationInfo,
 } from './allocations-core';
+import { allocationMap, collectionIndex } from './derived';
 
 // The pure claim model + the functions the stores need at module scope live in
 // ./allocations-core, so the stores can import them without cycling back
@@ -31,12 +30,10 @@ export * from './allocations-core';
 export function useAllocations(): Map<string, AllocationInfo> {
   const decks = useDecksStore((s) => s.decks);
   const cubes = useCubeStore((s) => s.saved);
-  return useMemo(() => buildAllocationMapShared(decks, cubes), [decks, cubes]);
+  // One map per (decks, cubes) for every caller, so what is derived from it
+  // (the allocated copy ids, the spare-copy decoration) shares identity too (E1049).
+  return allocationMap(decks, cubes);
 }
-
-// One map per (decks, cubes) for every caller, so what is derived from it
-// (the allocated copy ids, the spare-copy decoration) shares identity too (E1049).
-const buildAllocationMapShared = memoByArgs(buildAllocationMap);
 
 // SURPLUS_KEEP_COPIES / computeSurplusByName moved to ./allocations-core (pure,
 // store-free) so lib/collection/collection-insights.ts can compute the same tradeable-
@@ -138,12 +135,7 @@ export function bindableFinishesByPrinting(
 export function useCollectionByCopyId(): Map<string, EnrichedCard> | undefined {
   const cards = useCollectionStore((s) => s.cards);
   const hydrating = useCollectionStore((s) => s.hydrating);
-  return useMemo(() => {
-    if (hydrating) return undefined;
-    const m = new Map<string, EnrichedCard>();
-    for (const c of cards) m.set(c.copyId, c);
-    return m;
-  }, [cards, hydrating]);
+  return hydrating ? undefined : collectionIndex(cards).byCopyId;
 }
 
 /**

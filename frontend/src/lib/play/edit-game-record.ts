@@ -35,7 +35,7 @@ export function applyEditToRecord(rec: GameRecord, edit: GameResultEdit): GameRe
     players,
     winnerSeat: edit.winnerSeat,
     ...(rec.summary
-      ? { summary: reseatSummaryWinner(rec.summary, edit.winnerSeat, eliminated) }
+      ? { summary: reseatSummaryWinner(rec.summary, edit.winnerSeat, eliminated, rec.format) }
       : {}),
   };
 }

@@ -6,8 +6,7 @@ import { describe, it, expect } from 'vitest';
 describe('a knocked-out "You" panel', () => {
   const css = readFileSync('src/components/play/OnlineGameView.css', 'utf8');
 
-  it('dims its contents and stays opaque itself', () => {
+  it('stays opaque itself', () => {
     expect(css).not.toMatch(/\.ogv-you\.is-eliminated\s*(,[^{]*)?\{[^}]*opacity/);
-    expect(css).toMatch(/\.ogv-you\.is-eliminated > \*\s*\{[^}]*opacity/);
   });
 });

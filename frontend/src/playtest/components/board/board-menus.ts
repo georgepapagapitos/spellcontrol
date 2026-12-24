@@ -205,7 +205,7 @@ export function buildGameMenuSections({
           note: heldDesignations.length > 0 ? heldDesignations.join(', ') : undefined,
           onClick: () => setShowDesignations(true),
         },
-        ...(onlineHorde
+        ...(onlineHorde && !onlineHorde.over
           ? [
               {
                 label: "Undo the horde's last step",

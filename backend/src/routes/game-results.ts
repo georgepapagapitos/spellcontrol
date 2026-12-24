@@ -307,7 +307,7 @@ gameResultsRouter.patch(
       return res.status(400).json({ error: 'A seat that was eliminated cannot be the winner.' });
     }
 
-    const next = applyResultEdit(row.participants, row.summary, edit);
+    const next = applyResultEdit(row.participants, row.summary, edit, row.format);
     const updated = await pool.query<ResultRow>(
       `UPDATE game_results
           SET winner_seat = $3, winner_user_id = $4, participants = $5::jsonb, summary = $6::jsonb

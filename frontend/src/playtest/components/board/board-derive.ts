@@ -165,10 +165,14 @@ export function deriveOnlineHorde(onlineHorde: OnlineHordeResult | null) {
   // groups them (STYLE_GUIDE "Horde at an online table") — 'reveal'/'combat'
   // are the horde's own turn, and 'ended' overrides all of it once the
   // replay has an outcome.
+  // A table the host ended by hand (E1210) is over with no co-op outcome,
+  // and its log can still sit on a reveal or an attack.
+  const over = onlineHorde?.over ?? false;
+  const endedByHand = over && !onlineHorde?.replay?.outcome;
   const onlineHordePhase: 'setup' | 'survivors' | 'reveal' | 'combat' | 'ended' | null =
     !onlineHorde
       ? null
-      : onlineHorde.replay?.view.phase === 'ended'
+      : over || onlineHorde.replay?.view.phase === 'ended'
         ? 'ended'
         : onlineHorde.team.inSetup
           ? 'setup'
@@ -177,21 +181,23 @@ export function deriveOnlineHorde(onlineHorde: OnlineHordeResult | null) {
   // team-turn chip's readout copy — "team" instead of solo's "you" throughout.
   const onlineHordeStatusText = !onlineHorde
     ? undefined
-    : onlineHordePhase === 'setup'
-      ? `Arrives after team turn ${onlineHorde.team.setupTurns}`
-      : onlineHordePhase === 'survivors'
-        ? // A turn that passed with nothing to attack: the only note of it
-          // (no toast, the reveal sheet showed it), as on the paper table.
-          onlineHorde.replay?.nothingAttacked
-          ? 'Nothing attacked · its turn comes when the team is done'
-          : 'Its turn comes when the team is done'
-        : onlineHordePhase === 'reveal'
-          ? 'The horde reveals'
-          : onlineHordePhase === 'combat'
-            ? 'The horde attacks'
-            : onlineHorde.replay?.outcome === 'won'
-              ? 'The horde is gone'
-              : 'Overrun';
+    : endedByHand
+      ? 'Game over'
+      : onlineHordePhase === 'setup'
+        ? `Arrives after team turn ${onlineHorde.team.setupTurns}`
+        : onlineHordePhase === 'survivors'
+          ? // A turn that passed with nothing to attack: the only note of it
+            // (no toast, the reveal sheet showed it), as on the paper table.
+            onlineHorde.replay?.nothingAttacked
+            ? 'Nothing attacked · its turn comes when the team is done'
+            : 'Its turn comes when the team is done'
+          : onlineHordePhase === 'reveal'
+            ? 'The horde reveals'
+            : onlineHordePhase === 'combat'
+              ? 'The horde attacks'
+              : onlineHorde.replay?.outcome === 'won'
+                ? 'The horde is gone'
+                : 'Overrun';
   // HordeBand's folded line needs the setup case's own wording ("team turn",
   // not solo's "your turn") — every other phase already reads correctly off
   // the default `hordeBandLine` once `playerTurn` is the team's own turn
@@ -200,8 +206,9 @@ export function deriveOnlineHorde(onlineHorde: OnlineHordeResult | null) {
   // "0 creatures · 0 power", as the paper table's one status row does at
   // every width.
   const bandView = onlineHorde?.replay?.view;
-  const onlineHordeBandStatusText =
-    onlineHorde && onlineHordePhase === 'setup'
+  const onlineHordeBandStatusText = endedByHand
+    ? `${bandView?.config.hordeName} · game over`
+    : onlineHorde && onlineHordePhase === 'setup'
       ? `${bandView?.config.hordeName} · arrives after team turn ${onlineHorde.team.setupTurns}`
       : onlineHordePhase === 'survivors' && bandView && onlineHorde?.replay?.nothingAttacked
         ? `${bandView.config.hordeName} · nothing attacked · ${bandView.board.zones.library.length} left`
@@ -231,6 +238,7 @@ export function deriveOnlineHorde(onlineHorde: OnlineHordeResult | null) {
   // "Start without …" button under the team-turn chip.
   const onlineHordeExtraAction =
     onlineHorde &&
+    !over &&
     onlineHorde.team.iAmDone &&
     onlineHorde.team.waitingOn.length > 0 &&
     onlineHordePhase !== 'reveal' &&
@@ -245,7 +253,19 @@ export function deriveOnlineHorde(onlineHorde: OnlineHordeResult | null) {
   // the same `onlineHorde?.replay?.…` chain (and so narrowing on a plain
   // `const` — not a repeated optional chain — is what decides whether they
   // render).
-  const onlineHordeView: SoloHordeState | null = onlineHorde?.replay?.view ?? null;
+  // A finished table's horde stops where it is: nothing left to reveal,
+  // attack with or damage.
+  const replayView = onlineHorde?.replay?.view ?? null;
+  const onlineHordeView: SoloHordeState | null =
+    replayView && endedByHand
+      ? {
+          ...replayView,
+          phase: 'ended',
+          pendingReveal: null,
+          pendingAttack: null,
+          attackingIds: [],
+        }
+      : replayView;
   const onlineHordeOutcome: 'won' | 'lost' | null = onlineHorde?.replay?.outcome ?? null;
   const onlineHordePendingReveal =
     onlineHordeView?.phase === 'reveal' ? (onlineHordeView.pendingReveal ?? null) : null;

@@ -27,9 +27,10 @@ export function TableFinishedBanner() {
   const leaveOnline = usePlayStore((s) => s.leaveOnline);
   const navigate = useNavigate();
 
-  // A horde game's end is announced by the Horde end sheet instead (its own
-  // "Leave table" button covers this banner's one job) — never both at once.
-  if (!online || online.status !== 'finished' || online.format === 'horde') return null;
+  // A horde game won or lost is announced by the Horde end sheet instead (its
+  // own "Leave table" button covers this banner's one job), never both at once.
+  // One the host ended by hand has no outcome and no sheet (E1210).
+  if (!online || online.status !== 'finished' || online.coopOutcome) return null;
 
   const winner =
     online.winnerSeat == null

@@ -8,7 +8,7 @@ import { buildCardImageIndex, buildCardIndex } from '@/lib/deck-analysis/deck-ca
 import { useCollectionStore } from '../../store/collection';
 import { useDecksStore } from '../../store/decks';
 import { useCubeStore } from '../../store/cube';
-import { buildAllocationMap, pickCollectionCopy } from '@/lib/collection/allocations';
+import { allocationMap, ownedOracleIdsOf, pickOwnedCopy } from '@/lib/collection/derived';
 import { useDeckCombos } from '@/lib/deck-analysis/use-deck-combos';
 import { useCompleteCombos } from '@/lib/deck-analysis/combo-complete';
 import { retryCardTags } from '@/lib/cards/card-tags';
@@ -83,15 +83,9 @@ export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function
   const collection = useCollectionStore((s) => s.cards);
   const decks = useDecksStore((s) => s.decks);
   const savedCubes = useCubeStore((s) => s.saved);
-  const allocations = useMemo(() => buildAllocationMap(decks, savedCubes), [decks, savedCubes]);
+  const allocations = allocationMap(decks, savedCubes);
 
-  const ownedOracleIdSet = useMemo(() => {
-    const ids = new Set<string>();
-    for (const c of collection) if (c.oracleId) ids.add(c.oracleId);
-    return ids;
-  }, [collection]);
-
-  const ownedOracleIds = useMemo(() => Array.from(ownedOracleIdSet), [ownedOracleIdSet]);
+  const { list: ownedOracleIds, set: ownedOracleIdSet } = ownedOracleIdsOf(collection);
 
   const deck = useDecksStore((s) => s.decks.find((d) => d.id === _deckId) ?? null);
 
@@ -328,7 +322,7 @@ export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function
       return;
     }
     if (!onAdd) return;
-    const claim = pickCollectionCopy(card.cardName, collection, allocations, resolved.id);
+    const claim = pickOwnedCopy(card.cardName, collection, allocations, resolved.id);
     if (onAdd(resolved, claim?.copyId ?? null) === false) return;
     setAnnounce(`Added ${card.cardName} to complete combo.`);
   };
