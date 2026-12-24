@@ -20,6 +20,7 @@ const writes = vi.hoisted(() => [] as boolean[]);
 
 import { analyzeCommanderDeck } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
 import { isApplyingAnalysis } from '@/lib/sync/applying-analysis';
+import { readCachedAnalysis } from './deck-analysis-cache';
 import { useCommanderBracketAnalysis } from './use-commander-bracket-analysis';
 
 const result = (grade: string, over: object = {}) => ({
@@ -119,6 +120,26 @@ describe('useCommanderBracketAnalysis: a partial result', () => {
     // The first visit runs twice; the next runs once; then 5 minutes apart,
     // then an hour apart.
     expect(counts).toEqual([2, 3, 3, 4, 5, 5, 6]);
+  });
+
+  it('keeps to the backoff when the cache restore is slower than the debounce', async () => {
+    answer(partial());
+    let saved = base;
+    for (let i = 0; i < 2; i++) {
+      const view = mount(saved);
+      await wait(60_000);
+      saved = view.result.current.deck;
+      view.unmount();
+    }
+    expect(runs()).toBe(3);
+    // A reload: nothing on the deck, and the restore answers late.
+    vi.mocked(readCachedAnalysis).mockImplementationOnce(
+      () => new Promise((r) => setTimeout(() => r((cache.get('d1') as never) ?? null), 5_000))
+    );
+    const { result: r } = mount(base);
+    await wait(30_000);
+    expect(runs()).toBe(3);
+    expect(r.current.deck.gradeBracketSignature).toMatch(/#partial$/);
   });
 
   it('runs again on demand, whatever the backoff says', async () => {

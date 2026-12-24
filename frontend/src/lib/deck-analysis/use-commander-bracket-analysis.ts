@@ -540,6 +540,16 @@ export function useCommanderBracketAnalysis(args: Args): {
     // incomplete one (a later run's, or another device's) never replaces it.
     const finished = () =>
       readCachedAnalysis(deckId).then((c) => (c?.gradeBracketSignature === signature ? c : null));
+    // What this device already holds that stands in for a run: the finished
+    // analysis, or the partial one while its next run isn't due.
+    const standIn = () =>
+      readCachedAnalysis(deckId).then((c) => {
+        if (c?.gradeBracketSignature === signature) return c;
+        const waiting =
+          c?.gradeBracketSignature === `${signature}${PARTIAL_SUFFIX}` &&
+          !partialRetryDue(deckId, signature);
+        return waiting ? c : null;
+      });
     const run = () => {
       withStallTimeout(
         // Commanders count as deck cards for a template requirement, as they
@@ -634,8 +644,10 @@ export function useCommanderBracketAnalysis(args: Args): {
         });
     };
     const timer = window.setTimeout(() => {
-      if (!persistedSignature?.startsWith(`${signature}#`)) return run();
-      void finished().then((kept) => {
+      // A reload can get here before the restore from this device's cache does.
+      const known = persistedSignature?.startsWith(`${signature}#`);
+      if (!known && partialRetryDue(deckId, signature)) return run();
+      void standIn().then((kept) => {
         if (reqIdRef.current !== myReqId) return;
         if (kept) publish(kept);
         else run();
