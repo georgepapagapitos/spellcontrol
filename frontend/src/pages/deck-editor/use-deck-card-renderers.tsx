@@ -294,7 +294,7 @@ export function useDeckCardRenderers({
   };
 
   // In-context "Similar cards" for an in-deck card: owned look-alikes from the
-  // collection, then broader synergy-axis discovery (see <SimilarCardsStrip>).
+  // collection, then other cards that do the same job (see <SimilarCardsStrip>).
   // Same `(card, slotId, close)` shape + swap mechanics as renderSwapSuggestions.
   const renderSimilarCards = (card: ScryfallCard, slotId: string, close: () => void) => {
     if (!deck) return null;
@@ -312,6 +312,7 @@ export function useDeckCardRenderers({
         onSwap={(name) => void handleSwapInDeck(slotId, card.name, name, close)}
         swapping={swappingSlot === slotId}
         commanderName={deck.commander?.name}
+        settingsFit={settingsFit}
         enabled
       />
     );

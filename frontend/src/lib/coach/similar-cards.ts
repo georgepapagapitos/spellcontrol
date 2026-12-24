@@ -1,31 +1,32 @@
 /**
- * "Cards like this one" — a pure, offline similarity scorer for a single deck
- * card. Given a focused card and a pool of candidates, it ranks the candidates
- * by how mechanically alike they are, so the deck-view carousel can surface
- * replacement / discovery suggestions ("here's what you could swap this for").
+ * "Cards like this one": which cards do the focused card's job in THIS deck.
  *
- * Similarity is the sum of four explainable layers (max 1.0):
- *   - Synergy-axis overlap (0.50) — the dominant signal. Two cards are alike if
- *     they play the same engine role: both make tokens, both pay off sacrifice,
- *     etc. Computed as the Jaccard overlap of their `(axis, side)` pairs from the
- *     shared 23-axis classifier (`classifyCard`), which reads real oracle text.
- *   - Tagger role match (0.25) — same functional role (ramp / removal / boardwipe
- *     / cardDraw). Catches role-homogeneous swaps two rocks that the axis
- *     classifier may split because their text differs. Roles are *injected* by
- *     the caller (the tagger is keyed by card name, not card data) so this module
- *     stays pure and unit-testable.
- *   - CMC proximity (0.15) — keeps the curve intact when swapping.
- *   - Primary-type match (0.10) — don't offer a land as a replacement for a
- *     creature.
+ * `rankByJob` picks them from data the app already ships, with no card search:
+ * the card-jobs index (color identity, popularity, oracle tags), card facts
+ * (roles, effects, cost) and EDHREC's similar lists. Identity and the deck are
+ * filtered before a single card is fetched, so only the rows shown are.
  *
- * Pure + isomorphic: no React, no store, no network. The candidate pool, each
- * candidate's live ownership/inclusion, and both cards' tagger roles are all
- * supplied by the caller. Lives in `src/lib/**` so it's coverage-gated.
+ * A candidate has to earn its place: the same jobs by its tags, or a name EDHREC
+ * lists as a substitute, and no more than two mana above the card. When nothing
+ * does, the answer is empty, not the nearest wrong card.
+ *
+ * `scoreSimilarity` below is the older synergy-axis scorer, kept as the baseline
+ * scripts/substitute-eval.mjs measures against.
+ *
+ * Pure: no React, no store, no network.
  */
 import type { ScryfallCard } from '@/deck-builder/types';
+import { getCardFacts } from '@/deck-builder/services/cardFacts';
+import type { CardFacts } from '@/deck-builder/services/cardFacts/schema';
+import { RUNTIME_SOURCES, deckProfileFor } from '@/deck-builder/services/substitutes';
+import { primaryRole } from '@/deck-builder/services/substitutes/features';
+import { SIMILAR_FLOOR, scoreSubstitute } from '@/deck-builder/services/substitutes/ranker';
+import { substituteFactors } from '@/deck-builder/services/substitutes/reasons';
+import { frontFaceName, getByCardName } from '@/lib/cards/card-text';
+import type { CardJob, CardJobsIndex } from './card-jobs';
+import type { WhyFactor } from './why-factors';
 import type { RoleKey } from '@/deck-builder/services/tagger/client';
 import { axisKeys, axisJaccard, sharedAxisNames } from './axis-overlap';
-import { withinColorIdentity } from './card-matching';
 import type { ChangeOwnership } from './deck-change';
 
 /** The focused card the suggestions are "like". */
@@ -48,19 +49,6 @@ export interface SimilarInput {
   role?: RoleKey | null;
 }
 
-export interface SimilarCardsOptions {
-  /**
-   * Commander color identity. Candidates whose color identity isn't a subset of
-   * this are dropped (a card you can't legally run isn't a replacement). Omit to
-   * skip the filter.
-   */
-  identity?: string[];
-  /** Max results returned. Default 6. */
-  maxResults?: number;
-  /** Noise floor — candidates scoring below this are dropped. Default 0.15. */
-  minScore?: number;
-}
-
 export interface SimilarCandidate {
   name: string;
   card: ScryfallCard;
@@ -69,8 +57,8 @@ export interface SimilarCandidate {
   ownership?: ChangeOwnership;
   freeCount?: number;
   inclusion?: number;
-  /** Axis keys both cards share — the explainable "why these are alike". */
-  sharedAxes: string[];
+  /** Grounded reasons and tradeoffs, when card facts cover both cards. */
+  whyFactors?: WhyFactor[];
 }
 
 // ── Layer weights (sum to 1.0) ──
@@ -78,9 +66,6 @@ const W_AXIS = 0.5;
 const W_ROLE = 0.25;
 const W_CMC = 0.15;
 const W_TYPE = 0.1;
-
-const DEFAULT_MAX = 6;
-const DEFAULT_MIN_SCORE = 0.15;
 
 /**
  * Magic's primary card types, in the order we resolve a card's *single* primary
@@ -150,59 +135,153 @@ export function scoreSimilarity(
   return { score: axisScore + roleScore + cmcScore + typeScore, sharedAxes: shared };
 }
 
-/** Owned (free copy) ranks above only-in-other-deck, above unowned. */
-function ownershipRank(o: ChangeOwnership): number {
-  if (o === 'owned') return 0;
-  if (o === 'in-other-deck') return 1;
-  return 2;
+// ── Ranking by job ─────────────────────────────────────────────────────────
+
+/** A candidate costing more than this above the card isn't a replacement. */
+const MAX_MV_ABOVE = 2;
+/** Past this EDHREC rank a card is too rarely played to recommend unprompted. */
+const MAX_RANK = 16000;
+/** Tag overlap that admits a card by itself, and with a score over the floor. */
+const JOB_ALONE = 0.5;
+const JOB_WITH_FACTS = 0.25;
+/** A row scoring under this share of the best one is filler, not a second answer. */
+const KEEP_SHARE = 0.55;
+/**
+ * Tags that ARE the card: a card carrying one is only replaced by a card that
+ * shares one (Zuran Orb by another land outlet, not any outlet).
+ */
+const DEFINING =
+  /^(sacrifice-outlet-.+|alternate-win-condition|token-doubler|trigger-doubler|counter-doubler|overrun|tutor|counterspell|sweeper|anthem|group-slug|creaturefall|hand-size-increase)$/;
+
+export interface JobRankInput {
+  target: { name: string; type_line?: string; cmc?: number; mana_cost?: string };
+  index: CardJobsIndex;
+  /** Every card in the deck, commanders included: never offered, and the fit's context. */
+  deckNames: readonly string[];
+  /** Commander color identity: null is unrestricted, [] is colorless. */
+  identity: readonly string[] | null;
+  /** EDHREC inclusion % by name on this commander's page. */
+  inclusionMap: Record<string, number>;
+  /** Names the user owns, lower-cased. */
+  ownedNames: ReadonlySet<string>;
+  /** Rows kept per group, owned and unowned. */
+  perList: number;
 }
 
-/**
- * Rank a pool of candidates by similarity to `target`. Drops the target itself,
- * off-identity cards (when `opts.identity` is given), and anything below the
- * noise floor. Sorts owned-first → score desc → inclusion desc → name, then caps
- * to `maxResults`.
- */
-export function computeSimilarCards(
-  target: SimilarTarget,
-  pool: readonly SimilarInput[],
-  opts: SimilarCardsOptions = {}
-): SimilarCandidate[] {
-  const maxResults = opts.maxResults ?? DEFAULT_MAX;
-  const minScore = opts.minScore ?? DEFAULT_MIN_SCORE;
-  const targetName = target.card.name.toLowerCase();
+export interface JobRow {
+  name: string;
+  /** Orders rows; means nothing on its own. */
+  score: number;
+  whyFactors: WhyFactor[];
+}
 
-  const scored: SimilarCandidate[] = [];
-  const seen = new Set<string>();
-  for (const cand of pool) {
-    const name = cand.card.name;
-    const key = name.toLowerCase();
-    if (key === targetName || seen.has(key)) continue;
-    if (opts.identity && !withinColorIdentity(cand.card, opts.identity)) {
+const isLandType = (typeLine: string | undefined) => /\bLand\b/.test(typeLine ?? '');
+
+/** The share of the target's tag weight the candidate covers, tempered by its own extras. */
+function jobOverlap(q: CardJob, c: CardJob, idf: readonly number[]): number {
+  if (q.tags.length === 0 || c.tags.length === 0) return 0;
+  const mine = new Set(q.tags);
+  let shared = 0;
+  let theirs = 0;
+  let all = 0;
+  for (const t of c.tags) {
+    theirs += idf[t]!;
+    if (mine.has(t)) shared += idf[t]!;
+  }
+  if (shared === 0) return 0;
+  for (const t of q.tags) all += idf[t]!;
+  return 0.65 * (shared / all) + 0.35 * (shared / theirs);
+}
+
+/** Creature types a card's tags care about ("typal-goblin" → goblin). */
+function typesCaredAbout(job: CardJob | undefined, index: CardJobsIndex): string[] {
+  const out: string[] = [];
+  for (const t of job?.tags ?? []) {
+    const m = /^typal-(?!creature$)(.+)$/.exec(index.tags[t]!);
+    if (m) out.push(m[1]!);
+  }
+  return out;
+}
+
+export function rankByJob(input: JobRankInput): { owned: JobRow[]; discovery: JobRow[] } {
+  const { target, index, identity, inclusionMap, ownedNames, perList } = input;
+  const q = index.get(target.name);
+  const qf = getCardFacts(target.name);
+  if (!q && !qf) return { owned: [], discovery: [] };
+  const land = isLandType(target.type_line) || !!qf?.types.includes('land');
+  const mv = qf?.mv ?? target.cmc ?? null;
+  const role = qf ? primaryRole(qf) : null;
+  // An X spell's printed cost says nothing about what it is cast for.
+  const scales = !!target.mana_cost?.includes('{X}');
+  const defining = (q?.tags ?? []).filter((t) => DEFINING.test(index.tags[t]!));
+  // A land that makes more than one mana is only replaced by another that does.
+  const multiMana = land && (q?.tags ?? []).find((t) => index.tags[t] === 'adds-multiple-mana');
+
+  const lower = (n: string) => frontFaceName(n).toLowerCase();
+  const inDeck = new Set([target.name, ...input.deckNames].map(lower));
+  const allowed = identity && new Set(identity);
+  const deck = deckProfileFor(input.deckNames, target.name);
+
+  // A card that only works with a creature type needs the deck to run it.
+  const typeCounts = new Map<string, number>();
+  for (const name of input.deckNames) {
+    for (const t of typesCaredAbout(index.get(name), index)) {
+      typeCounts.set(t, (typeCounts.get(t) ?? 0) + 1);
+    }
+  }
+  const own = new Set(typesCaredAbout(q, index));
+  const similar = RUNTIME_SOURCES.similarRank?.(target.name) ?? null;
+
+  const scored: Array<{ row: JobRow; facts?: CardFacts; owned: boolean }> = [];
+  for (const c of index.cards) {
+    if (allowed && [...c.identity].some((x) => !allowed.has(x))) continue;
+    const key = lower(c.name);
+    if (inDeck.has(key)) continue;
+    const job = q ? jobOverlap(q, c, index.idf) : 0;
+    const listed = !!similar && getByCardName(similar, c.name) !== undefined;
+    if (job < JOB_WITH_FACTS && !listed) continue;
+    if (defining.length > 0 && !defining.some((t) => c.tags.includes(t))) continue;
+    if (typeof multiMana === 'number' && !c.tags.includes(multiMana)) continue;
+    const owned = ownedNames.has(c.name.toLowerCase()) || ownedNames.has(key);
+    const inclusion = inclusionMap[c.name] ?? inclusionMap[frontFaceName(c.name)] ?? 0;
+    if (!listed && !inclusion && (c.rank === null || c.rank > MAX_RANK)) continue;
+    const facts = getCardFacts(c.name);
+    if (facts && facts.types.includes('land') !== land) continue;
+    const cmv = facts?.mv ?? null;
+    if (!land && !scales && mv !== null && cmv !== null && cmv > mv + MAX_MV_ABOVE) continue;
+    if (typesCaredAbout(c, index).some((t) => !own.has(t) && (typeCounts.get(t) ?? 0) < 2)) {
       continue;
     }
-    const { score, sharedAxes } = scoreSimilarity(target, cand);
-    if (score < minScore) continue;
-    seen.add(key);
+
+    const s = qf && facts ? scoreSubstitute(qf, facts, RUNTIME_SOURCES, { role, deck }) : null;
+    const fits = job >= JOB_ALONE || listed || (s !== null && s.score >= SIMILAR_FLOOR);
+    if (!fits) continue;
+
+    const popularity = c.rank === null ? 0 : 1 - Math.log(c.rank) / Math.log(40000);
+    const dearer = !scales && mv !== null && cmv !== null ? cmv - mv : 0;
+    const score =
+      12 * job +
+      0.7 * (s?.score ?? 0) +
+      5 * popularity +
+      3 * (inclusion / 100) -
+      (dearer > 0 ? 1.5 * dearer : -0.3 * dearer);
     scored.push({
-      name,
-      card: cand.card,
-      score,
-      ownership: cand.ownership,
-      freeCount: cand.freeCount,
-      inclusion: cand.inclusion,
-      sharedAxes,
+      owned,
+      facts,
+      row: {
+        name: c.name,
+        score,
+        whyFactors:
+          qf && facts && s ? substituteFactors(qf, facts, s, { mana: 'all', edhrec: true }) : [],
+      },
     });
   }
-
-  scored.sort((a, b) => {
-    const own = ownershipRank(a.ownership) - ownershipRank(b.ownership);
-    if (own !== 0) return own;
-    if (b.score !== a.score) return b.score - a.score;
-    const incl = (b.inclusion ?? -1) - (a.inclusion ?? -1);
-    if (incl !== 0) return incl;
-    return a.name.localeCompare(b.name);
-  });
-
-  return scored.slice(0, maxResults);
+  scored.sort((a, b) => b.row.score - a.row.score || a.row.name.localeCompare(b.row.name));
+  const floor = KEEP_SHARE * (scored[0]?.row.score ?? 0);
+  const top = (owned: boolean) =>
+    scored
+      .filter((x) => x.owned === owned && x.row.score >= floor)
+      .slice(0, perList)
+      .map((x) => x.row);
+  return { owned: top(true), discovery: top(false) };
 }

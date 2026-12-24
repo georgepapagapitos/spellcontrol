@@ -1,48 +1,32 @@
 /**
- * Sources "cards like this one" for the deck-view carousel, in two passes:
+ * "Cards like this one" for a deck card: which cards do its job in this deck.
  *
- *   1. **From your collection** — owned cards that play like the focused card.
- *      Pre-filtered cheaply on the collection's own metadata (type / role / curve
- *      within the commander's identity), then the survivors are resolved to full
- *      oracle text and scored by {@link computeSimilarCards}. Owned cards lack
- *      `oracle_text` in the collection store, so this pass is async even though
- *      the candidate set is local.
- *   2. **Discovery** — the broader card pool. The focused card is classified for
- *      its synergy axes; each axis becomes a Scryfall oracle search (the same
- *      `AXIS_QUERIES` recall nets the off-meta suggester uses), and the hits are
- *      re-scored by the same similarity function. Network-backed, owned cards
- *      excluded (they're the job of pass 1).
+ * Ranked from data the app ships (the card-jobs index, card facts, the tagger
+ * and EDHREC's similar lists; see `rankByJob` in `lib/coach/similar-cards`), with
+ * no card search. Color identity and the deck are filtered before anything is
+ * fetched, so the only request is one lookup of the handful of rows shown, and
+ * legality and the ban list are read off those.
  *
- * Both passes share one scorer, so the two lists rank by the same rules:
- * substitute ranking v2 (services/substitutes, E517) once its card facts have
- * loaded, the synergy-axis scorer in `lib/coach/similar-cards` before that or when
- * the focused card isn't in the facts snapshot. The
- * effect is cancellable — flipping the carousel to another card abandons any
- * in-flight resolution/search. All the network/tagger glue lives here (an
- * un-gated component-tree hook); the pure scoring lives in `lib/coach/similar-cards`.
+ * Nothing runs until `enabled`: the preview strip mounts this only once its
+ * section is open.
  */
-import { useEffect, useMemo, useState } from 'react';
-import { computeSimilarCards, primaryType, type SimilarInput } from '@/lib/coach/similar-cards';
+import { useEffect, useState } from 'react';
+import { rankByJob, type SimilarCandidate } from '@/lib/coach/similar-cards';
+import { loadCardJobs } from '@/lib/coach/card-jobs';
+import { withinColorIdentity } from '@/lib/coach/card-matching';
 import type { ChangeOwnership } from '@/lib/coach/deck-change';
 import type { ScryfallCard } from '@/deck-builder/types';
 import type { EnrichedCard } from '@/types';
-import { classifyCard } from '@/deck-builder/services/synergy/classify';
-import { axisSearchQuery } from '@/deck-builder/services/synergy/oracleSearch';
-import type { AxisKey } from '@/deck-builder/services/synergy/axes';
-import type { AxisSide } from '@/deck-builder/services/synergy/suggest';
-import {
-  commanderSearchIdentity,
-  getCardsByNames,
-  searchCards,
-} from '@/deck-builder/services/scryfall/client';
+import { getCardsByNames } from '@/deck-builder/services/scryfall/client';
 import { readsFormatLegal } from '@/lib/deck/card-release';
 import { useBanList } from '@/lib/deck/use-ban-list';
-import { loadTaggerData, getCardRole } from '@/deck-builder/services/tagger/client';
+import { frontFaceName } from '@/lib/cards/card-text';
+import { loadTaggerData } from '@/deck-builder/services/tagger/client';
+import { loadCardSimilar } from '@/deck-builder/services/deckBuilder/cardSimilar';
 import { prepareSubstituteRanking } from '@/deck-builder/services/substitutes';
-import { rankSimilarCards, type RankedSimilar } from '@/deck-builder/services/substitutes/surfaces';
 
 export interface UseSimilarCardsArgs {
-  /** The focused, full deck card (carries oracle text). */
+  /** The focused, full deck card. */
   target: ScryfallCard;
   /** Names already in the deck (commanders included) — never suggested. */
   deckCardNames: readonly string[];
@@ -52,30 +36,31 @@ export interface UseSimilarCardsArgs {
   ownershipFor: (name: string) => ChangeOwnership;
   /** Free (unallocated) copies owned of a card name. */
   freeCountFor: (name: string) => number;
-  /** Commander color identity, bounding both passes. `[]` is a colorless
-   *  commander; null is a deck nothing restricts. */
+  /** Commander color identity. `[]` is a colorless commander; null is a deck
+   *  nothing restricts. */
   identity: string[] | null;
   /** The deck format's legality key: banned cards are never offered. */
   legalityKey?: string;
-  /** EDHREC inclusion % by card name (this commander), for the ranking tiebreak. */
+  /** EDHREC inclusion % by card name (this commander). */
   inclusionMap: Record<string, number>;
-  /** Only do work when the carousel is open in deck view. */
+  /** The caller checks price caps, so rows must carry a price. */
+  needPrices?: boolean;
+  /** Only do work when the rows are on screen. */
   enabled: boolean;
 }
 
 export interface UseSimilarCardsResult {
-  owned: RankedSimilar[];
-  discovery: RankedSimilar[];
+  owned: SimilarCandidate[];
+  discovery: SimilarCandidate[];
   loading: boolean;
+  /** The data or the card lookup didn't load: not the same as no match. */
+  failed: boolean;
 }
 
-/** Cap how many owned candidates we resolve to full cards per open (latency guard). */
-const OWNED_RESOLVE_CAP = 80;
-/** Cap distinct axis searches per open (each is a network round-trip). */
-const DISCOVERY_QUERY_CAP = 4;
-const RESULTS_PER_LIST = 6;
+/** Rows asked for per group: more than are shown, for what the checks drop. */
+const PER_LIST = 10;
 
-const EMPTY: UseSimilarCardsResult = { owned: [], discovery: [], loading: false };
+const EMPTY: UseSimilarCardsResult = { owned: [], discovery: [], loading: false, failed: false };
 
 export function useSimilarCards({
   target,
@@ -86,6 +71,7 @@ export function useSimilarCards({
   identity,
   legalityKey = 'commander',
   inclusionMap,
+  needPrices = false,
   enabled,
 }: UseSimilarCardsArgs): UseSimilarCardsResult {
   const [result, setResult] = useState<UseSimilarCardsResult>(EMPTY);
@@ -98,144 +84,79 @@ export function useSimilarCards({
   const collectionKey = collectionCards.length;
   const targetName = target?.name ?? '';
 
-  // De-duped owned names within identity, excluding the deck — pre-filtered on
-  // the collection's own metadata (no fetch yet).
-  const ownedPrefilter = useMemo(() => {
-    if (!enabled || !target) return [] as EnrichedCard[];
-    const inDeck = new Set(deckCardNames.map((n) => n.toLowerCase()));
-    const allowed = identity && new Set(identity);
-    const targetType = primaryType(target.type_line);
-    const targetRole = getCardRole(target.name);
-    const targetCmc = target.cmc;
-    const seen = new Set<string>();
-    const out: EnrichedCard[] = [];
-    for (const c of collectionCards) {
-      if (!c.name) continue;
-      const key = c.name.toLowerCase();
-      if (key === targetName.toLowerCase() || inDeck.has(key) || seen.has(key)) continue;
-      // Within commander identity (collection metadata is enough here).
-      if (allowed && (c.colorIdentity ?? []).some((x) => !allowed.has(x))) continue;
-      // Plausibly similar on cheap signals — same type, same role, or near curve.
-      const sameType = !!targetType && primaryType(c.typeLine) === targetType;
-      const sameRole = !!targetRole && getCardRole(c.name) === targetRole;
-      const nearCurve = c.cmc != null && targetCmc != null && Math.abs(c.cmc - targetCmc) <= 1;
-      if (!sameType && !sameRole && !nearCurve) continue;
-      seen.add(key);
-      out.push(c);
-      if (out.length >= OWNED_RESOLVE_CAP) break;
-    }
-    return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, targetName, identityKey, deckKey, collectionKey]);
-
   useEffect(() => {
     if (!enabled || !target) return;
     let cancelled = false;
 
     void (async () => {
-      // Clear stale results + show loading the moment the focused card changes.
-      setResult({ owned: [], discovery: [], loading: true });
-      // v2's card facts download alongside the resolves below; ranking waits
-      // for them once, and falls back to the axis scorer if they can't load.
-      const factsLoaded = prepareSubstituteRanking().catch(() => false);
-      await loadTaggerData().catch(() => null);
+      setResult({ ...EMPTY, loading: true });
+      // Card facts, the tagger and the similar lists sharpen the ranking; the
+      // jobs index is the one it can't rank without.
+      const [jobs] = await Promise.all([
+        loadCardJobs(),
+        loadTaggerData().catch(() => null),
+        prepareSubstituteRanking().catch(() => false),
+        loadCardSimilar(),
+      ]);
       if (cancelled) return;
-
-      const targetRole = getCardRole(target.name);
-      const targetForScore = { card: target, role: targetRole };
-      const rank = async (pool: SimilarInput[]): Promise<RankedSimilar[]> => {
-        await factsLoaded;
-        const opts = { identity: identity ?? undefined, maxResults: RESULTS_PER_LIST };
-        const legal = pool.filter(
-          (c) => readsFormatLegal(c.card, legalityKey) && !bannedNames?.has(c.card.name)
-        );
-        return (
-          rankSimilarCards(target, legal, { ...opts, deckNames: deckCardNames }) ??
-          computeSimilarCards(targetForScore, legal, opts)
-        );
-      };
-      const ownedNames = new Set(ownedPrefilter.map((c) => c.name.toLowerCase()));
-
-      // ── Pass 1: owned ──
-      let owned: RankedSimilar[] = [];
-      if (ownedPrefilter.length > 0) {
-        // Pool-sized resolve (every owned candidate): skip the per-card price
-        // tail — see GetCardsByNamesOptions.priceTail.
-        const resolved = await getCardsByNames(
-          ownedPrefilter.map((c) => c.name),
-          undefined,
-          undefined,
-          { priceTail: false }
-        ).catch(() => new Map<string, ScryfallCard>());
-        if (cancelled) return;
-        const pool: SimilarInput[] = [];
-        for (const c of ownedPrefilter) {
-          const full = resolved.get(c.name);
-          if (!full) continue;
-          pool.push({
-            card: full,
-            ownership: ownershipFor(c.name),
-            freeCount: freeCountFor(c.name),
-            inclusion: inclusionMap[c.name],
-            role: getCardRole(c.name),
-          });
-        }
-        owned = await rank(pool);
-        if (cancelled) return;
+      if (!jobs) {
+        setResult({ ...EMPTY, failed: true });
+        return;
       }
 
-      // ── Pass 2: discovery (axis searches over the broader pool) ──
-      const synergy = classifyCard(target);
-      const pairs: Array<{ axis: AxisKey; side: AxisSide }> = [
-        ...synergy.producers.map((p) => ({ axis: p.axis, side: 'producer' as const })),
-        ...synergy.payoffs.map((o) => ({ axis: o.axis, side: 'payoff' as const })),
-      ];
-      const queries: string[] = [];
-      const seenQ = new Set<string>();
-      for (const { axis, side } of pairs) {
-        const q = axisSearchQuery(axis, side);
-        if (q && !seenQ.has(q)) {
-          seenQ.add(q);
-          queries.push(q);
-          if (queries.length >= DISCOVERY_QUERY_CAP) break;
-        }
+      const ownedNames = new Set<string>();
+      for (const c of collectionCards) {
+        if (!c.name) continue;
+        ownedNames.add(c.name.toLowerCase());
+        ownedNames.add(frontFaceName(c.name).toLowerCase());
+      }
+      const ranked = rankByJob({
+        target,
+        index: jobs,
+        deckNames: deckCardNames,
+        identity,
+        inclusionMap,
+        ownedNames,
+        perList: PER_LIST,
+      });
+      const names = [...ranked.owned, ...ranked.discovery].map((r) => r.name);
+      if (names.length === 0) {
+        setResult(EMPTY);
+        return;
       }
 
-      let discovery: RankedSimilar[] = [];
-      if (queries.length > 0) {
-        const responses = await Promise.all(
-          queries.map((q) =>
-            searchCards(q, identity ? commanderSearchIdentity(identity) : [], {}).catch(() => null)
-          )
-        );
-        if (cancelled) return;
-        const inDeck = new Set(deckCardNames.map((n) => n.toLowerCase()));
-        const byName = new Map<string, ScryfallCard>();
-        for (const res of responses) {
-          for (const hit of res?.data ?? []) {
-            const key = hit.name.toLowerCase();
-            if (
-              key === target.name.toLowerCase() ||
-              inDeck.has(key) ||
-              ownedNames.has(key) ||
-              byName.has(key)
-            ) {
-              continue;
-            }
-            byName.set(key, hit);
-          }
-        }
-        const pool: SimilarInput[] = [...byName.values()].map((c) => ({
-          card: c,
-          ownership: ownershipFor(c.name),
-          freeCount: freeCountFor(c.name),
-          inclusion: inclusionMap[c.name],
-          role: getCardRole(c.name),
-        }));
-        discovery = await rank(pool);
+      const cards = await getCardsByNames(names, undefined, undefined, {
+        priceTail: needPrices,
+      }).catch(() => new Map<string, ScryfallCard>());
+      if (cancelled) return;
+      if (cards.size === 0) {
+        setResult({ ...EMPTY, failed: true });
+        return;
       }
-
-      if (!cancelled) setResult({ owned, discovery, loading: false });
+      const toRows = (rows: typeof ranked.owned): SimilarCandidate[] =>
+        rows.flatMap((r) => {
+          const card = cards.get(r.name);
+          if (!card) return [];
+          if (!readsFormatLegal(card, legalityKey) || bannedNames?.has(card.name)) return [];
+          if (identity && !withinColorIdentity(card, identity)) return [];
+          return [
+            {
+              name: card.name,
+              card,
+              score: r.score,
+              whyFactors: r.whyFactors,
+              ownership: ownershipFor(r.name),
+              freeCount: freeCountFor(r.name),
+              inclusion: inclusionMap[r.name],
+            },
+          ];
+        });
+      setResult({
+        owned: toRows(ranked.owned),
+        discovery: toRows(ranked.discovery),
+        loading: false,
+        failed: false,
+      });
     })();
 
     return () => {
@@ -244,7 +165,7 @@ export function useSimilarCards({
     // ownershipFor/freeCountFor are useCallback-stable from the page; the cheap
     // keys below capture the inputs that should re-trigger sourcing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, targetName, identityKey, deckKey, collectionKey, ownedPrefilter, bannedNames]);
+  }, [enabled, targetName, identityKey, deckKey, collectionKey, needPrices, bannedNames]);
 
   return enabled ? result : EMPTY;
 }

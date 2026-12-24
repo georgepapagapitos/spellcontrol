@@ -3,12 +3,13 @@ import './SimilarCardsStrip.css';
 import { DeckCardRow } from './DeckCardRow';
 import { useSimilarCards } from './useSimilarCards';
 import { toSwapAgainst, type Change, type ChangeOwnership } from '@/lib/coach/deck-change';
+import { swapFits } from '@/lib/coach/deck-settings-fit';
 import type { ScryfallCard } from '@/deck-builder/types';
 import type { EnrichedCard } from '@/types';
 import { recordShown, recordSuggestion } from '@/lib/util/suggestion-labels';
 import { useDismissedSuggestions } from '@/lib/coach/dismissed-suggestions';
-import type { RankedSimilar } from '@/deck-builder/services/substitutes/surfaces';
-import { SuggestionSection, suggestionSummary, useRememberedOpen } from './SuggestionSection';
+import type { SimilarCandidate } from '@/lib/coach/similar-cards';
+import { SuggestionSection, useRememberedOpen } from './SuggestionSection';
 
 /** The open/closed choice, shared by every card's preview. */
 export const SIMILAR_OPEN_KEY = 'sc-preview-similar-open';
@@ -37,6 +38,8 @@ export interface SimilarCardsStripProps {
   onPreview?: (name: string, card: ScryfallCard) => void;
   /** A swap is in flight — disables every row's action button. */
   swapping?: boolean;
+  /** The deck settings' keep-or-drop check (`useCoachSettings`). */
+  settingsFit?: (change: Change) => boolean;
   /** Commander name, for the inclusion line wording. */
   commanderName?: string;
   /** Gate: only do work when the carousel is open in deck view. */
@@ -45,20 +48,21 @@ export interface SimilarCardsStripProps {
 
 /** Build a human-readable reason line for a SimilarCandidate row.
  *  `Plays like {card}` always names the anchor card — never a pronoun. */
-function buildReason(c: RankedSimilar, group: 'owned' | 'discovery', anchorName: string): string {
+function buildReason(
+  c: SimilarCandidate,
+  group: 'owned' | 'discovery',
+  anchorName: string
+): string {
   if (group === 'owned' && (c.freeCount ?? 0) > 0) {
     return `${c.freeCount} free in your collection`;
   }
-  if (c.sharedAxes.length > 0) {
-    return `Plays like ${anchorName}, shares your ${c.sharedAxes[0]} engine`;
-  }
-  return 'Similar role & curve';
+  return `Plays like ${anchorName}`;
 }
 
 /** Build the INCOMING add-Change for a SimilarCandidate. The caller promotes it
  *  to a real `type:'swap'` against the focused card via `toSwapAgainst`, so the
  *  row renders the trade (focused card → this candidate) in <DeckCardRow>. */
-function toChange(c: RankedSimilar, group: 'owned' | 'discovery', anchorName: string): Change {
+function toChange(c: SimilarCandidate, group: 'owned' | 'discovery', anchorName: string): Change {
   return {
     id: `similar:${group}:${c.name}`,
     type: 'add',
@@ -69,23 +73,40 @@ function toChange(c: RankedSimilar, group: 'owned' | 'discovery', anchorName: st
     inclusion: c.inclusion,
     imageUrl: c.card.image_uris?.normal,
     reason: buildReason(c, group, anchorName),
-    // v2's grounded reasons (same effect, deck fit, tradeoffs) when it ranked the row.
+    // v2's grounded reasons (same effect, deck fit, tradeoffs).
     whyFactors: c.whyFactors,
     cmc: c.card.cmc,
     typeLine: c.card.type_line,
   };
 }
 
+/** Rows shown per group. */
+const SHOWN_PER_GROUP = 6;
+
 /**
- * The "Similar cards" section for the card-preview carousel panel.
- *
- * Surfaces replacement / discovery suggestions for the currently focused deck
- * card in two groups — owned cards from the collection first, then broader
- * discovery. Uses the same <DeckCardRow> shared row as "Swap this card" so
- * the two sections look and behave consistently. Delegates all sourcing to
- * <useSimilarCards>; this component is purely presentational.
+ * The "Similar cards" section for the card-preview carousel panel: cards that
+ * do the focused card's job, owned ones first. Uses the same <DeckCardRow>
+ * shared row as "Swap this card". Closed, it is one row and does no work at
+ * all; the rows (and everything that sources them) mount when it is opened.
  */
-export function SimilarCardsStrip({
+export function SimilarCardsStrip(props: SimilarCardsStripProps): JSX.Element | null {
+  const [open, toggle] = useRememberedOpen(SIMILAR_OPEN_KEY);
+  if (!props.enabled) return null;
+  return (
+    <SuggestionSection
+      className="similar-cards"
+      label={`Cards like ${props.target.name}`}
+      title="Similar cards"
+      summary="Cards that do the same job"
+      open={open}
+      onToggle={toggle}
+    >
+      <SimilarRows {...props} />
+    </SuggestionSection>
+  );
+}
+
+function SimilarRows({
   target,
   deckCardNames,
   excludeNames,
@@ -98,14 +119,15 @@ export function SimilarCardsStrip({
   onSwap,
   onPreview,
   swapping,
+  settingsFit,
   commanderName,
-  enabled,
-}: SimilarCardsStripProps): JSX.Element | null {
+}: SimilarCardsStripProps): JSX.Element {
   const hidden = useDismissedSuggestions();
   const {
     owned: allOwned,
     discovery: allDiscovery,
     loading,
+    failed,
   } = useSimilarCards({
     target,
     deckCardNames,
@@ -115,32 +137,30 @@ export function SimilarCardsStrip({
     identity,
     legalityKey,
     inclusionMap,
-    enabled,
+    needPrices: !!settingsFit,
+    enabled: true,
   });
 
   // "Not for this deck" (E580): what the player hid stays out of both groups,
-  // and so does a card Swap this card already lists above.
-  const skip = useMemo(() => {
-    const names = new Set(hidden.inNames);
-    for (const n of excludeNames ?? []) names.add(n.toLowerCase());
-    return names;
-  }, [hidden.inNames, excludeNames]);
-  const owned = useMemo(
-    () => allOwned.filter((c) => !skip.has(c.name.toLowerCase())),
-    [allOwned, skip]
-  );
-  const discovery = useMemo(
-    () => allDiscovery.filter((c) => !skip.has(c.name.toLowerCase())),
-    [allDiscovery, skip]
-  );
+  // and so do a card Swap this card already lists above and one that would
+  // break the deck's settings.
+  const { owned, discovery } = useMemo(() => {
+    const skip = new Set(hidden.inNames);
+    for (const n of excludeNames ?? []) skip.add(n.toLowerCase());
+    const keep = (rows: SimilarCandidate[], group: 'owned' | 'discovery') =>
+      rows
+        .filter(
+          (c) =>
+            !skip.has(c.name.toLowerCase()) &&
+            (!settingsFit || swapFits(settingsFit, toChange(c, group, target.name), target))
+        )
+        .slice(0, SHOWN_PER_GROUP);
+    return { owned: keep(allOwned, 'owned'), discovery: keep(allDiscovery, 'discovery') };
+  }, [hidden.inNames, excludeNames, settingsFit, allOwned, allDiscovery, target]);
   const shown = owned.length + discovery.length;
-  const [open, toggle] = useRememberedOpen(SIMILAR_OPEN_KEY);
-  // "Shown" means the rows were on screen, so a closed section records nothing.
   useEffect(() => {
-    if (open) recordShown('similar', shown, target.name);
-  }, [open, shown, target.name]);
-
-  if (!loading && shown === 0) return null;
+    recordShown('similar', shown, target.name);
+  }, [shown, target.name]);
 
   function swapIn(name: string, rank: number) {
     recordSuggestion({
@@ -170,28 +190,19 @@ export function SimilarCardsStrip({
   // Bridge: the page-level onPreview is (name, card) → void, but DeckCardRow
   // delivers onPreview as (change: Change) → void. Adapt per-candidate so we
   // always have the right ScryfallCard in scope.
-  function makeRowPreview(c: RankedSimilar): ((change: Change) => void) | undefined {
+  function makeRowPreview(c: SimilarCandidate): ((change: Change) => void) | undefined {
     if (!onPreview) return undefined;
     return (_change: Change) => onPreview(c.name, c.card);
   }
 
+  if (loading) return <p className="similar-cards-status">Finding similar cards…</p>;
+  if (failed) return <p className="similar-cards-status">Couldn’t load similar cards.</p>;
+  if (shown === 0) {
+    return <p className="similar-cards-status">No close match for {target.name}.</p>;
+  }
+
   return (
-    <SuggestionSection
-      className="similar-cards"
-      label={`Cards like ${target.name}`}
-      title="Similar cards"
-      summary={
-        shown === 0
-          ? 'Finding similar cards…'
-          : suggestionSummary(
-              shown,
-              ['card', 'cards'],
-              [...owned.map((c) => c.ownership), ...discovery.map((c) => c.ownership)]
-            )
-      }
-      open={open}
-      onToggle={toggle}
-    >
+    <>
       {owned.length > 0 && (
         <div className="similar-cards-group">
           <span className="similar-cards-group-label">From your collection</span>
@@ -212,29 +223,25 @@ export function SimilarCardsStrip({
         </div>
       )}
 
-      {(discovery.length > 0 || loading) && (
+      {discovery.length > 0 && (
         <div className="similar-cards-group">
           <span className="similar-cards-group-label">Cards like this</span>
-          {loading && discovery.length === 0 ? (
-            <p className="similar-cards-loading">Finding similar cards…</p>
-          ) : (
-            <ul className="list-stack list-stack--snug">
-              {discovery.map((c, i) => (
-                <DeckCardRow
-                  key={`discovery:${c.name}`}
-                  change={toSwapAgainst(toChange(c, 'discovery', target.name), target.name)}
-                  commanderName={commanderName}
-                  actLabel="Swap in"
-                  onAct={() => swapIn(c.name, owned.length + i + 1)}
-                  onDismiss={dismissRow(c.name, owned.length + i + 1)}
-                  acting={swapping}
-                  onPreview={makeRowPreview(c)}
-                />
-              ))}
-            </ul>
-          )}
+          <ul className="list-stack list-stack--snug">
+            {discovery.map((c, i) => (
+              <DeckCardRow
+                key={`discovery:${c.name}`}
+                change={toSwapAgainst(toChange(c, 'discovery', target.name), target.name)}
+                commanderName={commanderName}
+                actLabel="Swap in"
+                onAct={() => swapIn(c.name, owned.length + i + 1)}
+                onDismiss={dismissRow(c.name, owned.length + i + 1)}
+                acting={swapping}
+                onPreview={makeRowPreview(c)}
+              />
+            ))}
+          </ul>
         </div>
       )}
-    </SuggestionSection>
+    </>
   );
 }

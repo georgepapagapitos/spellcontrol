@@ -84,7 +84,7 @@ export function DonorOutcomeInline({
   const groupName = useId();
   const identity = donorDeck.commander?.color_identity ?? [];
 
-  const { owned, loading } = useSimilarCards({
+  const { owned, loading, failed } = useSimilarCards({
     target: donorCard,
     deckCardNames: donorDeckNames(donorDeck),
     collectionCards,
@@ -151,13 +151,15 @@ export function DonorOutcomeInline({
         <div className="donor-outcome-replace">
           {loading && owned.length === 0 ? (
             <p className="donor-outcome-replace-empty">Finding cards you own…</p>
+          ) : failed ? (
+            <p className="donor-outcome-replace-empty">Couldn’t load cards you own.</p>
           ) : owned.length === 0 ? (
             <p className="donor-outcome-replace-empty">
               No owned alternatives found. Pick another option.
             </p>
           ) : (
             <ul className="list-stack list-stack--snug">
-              {owned.map((c) => (
+              {owned.slice(0, 6).map((c) => (
                 <DeckCardRow
                   key={c.name}
                   change={toChange(c)}
