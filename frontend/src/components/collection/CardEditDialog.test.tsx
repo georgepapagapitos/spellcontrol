@@ -122,8 +122,8 @@ describe('CardEditDialog owned-finish awareness', () => {
 });
 
 describe('CardEditDialog with a finish the current printing lacks', () => {
-  // A deck slot bound to a foil copy of a printing only made in non-foil: the
-  // caller passes 'foil', the printing offers nonfoil alone.
+  // A deck slot bound to a foil copy of another printing, whose own printing
+  // is only made in non-foil: the finish is not a fact about this printing.
   const nonfoilOnly = printing({ finishes: ['nonfoil'] });
   const bothFinishes = printing({ id: 'sf-c', set: 'sld', collector_number: '2783' });
 
@@ -133,6 +133,7 @@ describe('CardEditDialog with a finish the current printing lacks', () => {
         cardName="Sol Ring"
         currentScryfallId="sf-a"
         currentFinish="foil"
+        finishRecorded={false}
         onConfirm={onConfirm}
         onCancel={vi.fn()}
       />

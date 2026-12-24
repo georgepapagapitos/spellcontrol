@@ -32,7 +32,6 @@ interface Args {
 }
 
 export function useCollectionRowActions({
-  cards,
   allCards,
   allocations,
   groupPrintings,
@@ -55,10 +54,10 @@ export function useCollectionRowActions({
   };
   const editingQty = useMemo(() => {
     if (!editingCard) return 0;
-    return cards.filter(
-      (c) => c.scryfallId === editingCard.scryfallId && c.foil === editingCard.foil
-    ).length;
-  }, [editingCard, cards]);
+    // The stack buildEditedCards will resize: a filtered view shows fewer, and
+    // foil and etched are two stacks.
+    return stackCopies(allCards, editingCard).length;
+  }, [editingCard, allCards]);
   // Only meaningful for a grouped (stacked) edit — a single-copy edit is
   // trivially uniform. Mirrors the exact scryfallId+finish match
   // buildEditedCards edits by, so "mixed" here means buildEditedCards would
