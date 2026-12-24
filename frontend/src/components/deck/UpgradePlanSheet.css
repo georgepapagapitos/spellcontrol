@@ -415,10 +415,15 @@
   }
 }
 
-/* Large text on a narrow screen (E1230): the header and footer left the plan
+/* A sheet too narrow for its words (E1230): the header and footer left the plan
    no height, and the spend and Estimate lines ran off the side. The whole
    sheet scrolls, and those lines wrap. No match at the default text size. */
-@media (width <= 17em) {
+/* The query asks the backdrop: a container can't style itself. */
+.modal-backdrop.upgrade-plan-backdrop {
+  container: upgrade-plan / inline-size;
+}
+
+@container upgrade-plan (max-width: 17em) {
   .modal-backdrop.upgrade-plan-backdrop > .upgrade-plan-modal {
     overflow-y: auto;
   }
