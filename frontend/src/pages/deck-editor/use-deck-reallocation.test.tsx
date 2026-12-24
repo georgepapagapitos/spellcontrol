@@ -334,6 +334,43 @@ describe('Undo of a cross-deck move', () => {
     expect(bound()).toEqual([[card.name, 'c1']]);
   });
 
+  const removeThenAddBack = (name: string, donor: Partial<Deck> = {}) => {
+    const moved = { ...card, name };
+    useDecksStore.setState({
+      decks: two({ cards: [{ slotId: 'theirs', card: moved, allocatedCopyId: 'c1' }], ...donor }),
+    });
+    const view = hook();
+    act(() => {
+      view.current.executeReallocation({
+        donorDeckId: 'd2',
+        recipientDeckId: 'd1',
+        recipientApply: () => useDecksStore.getState().setCardAllocation('d1', 'mine', 'c1'),
+        donorApply: () => useDecksStore.getState().removeCard('d2', 'theirs'),
+        label: 'Moved',
+      });
+    });
+    const undo = useToastsStore.getState().toasts.at(-1)!.onAction!;
+    act(() => {
+      useDecksStore.getState().addCard('d2', moved, null);
+    });
+    act(() => {
+      undo();
+    });
+  };
+
+  it('refuses rather than give a singleton deck a second copy', () => {
+    removeThenAddBack('Sol Ring');
+    expect(byId('d2').cards).toHaveLength(1);
+    expect(byId('d1').cards[0].allocatedCopyId).toBe('c1');
+    expect(lastMessage()).toBe(refusal);
+  });
+
+  it('still undoes when the format allows the extra copy', () => {
+    removeThenAddBack('Island');
+    expect(byId('d2').cards).toHaveLength(2);
+    expect(byId('d1').cards[0].allocatedCopyId).toBeNull();
+  });
+
   it('refuses when a removed donor slot is back in another zone', () => {
     useDecksStore.setState({ decks: two() });
     const view = hook();

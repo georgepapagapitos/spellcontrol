@@ -5,6 +5,7 @@ import type { ScryfallCard } from '@/deck-builder/types';
 import { getCardsByIds, getOwnedPrinting } from '@/deck-builder/services/scryfall/client';
 import type { EnrichedCard } from '@/types/index';
 import { buildAllocationMap, type StealableCopy } from './allocations';
+import { findReleased, recordCubeReleases, type CubeRelease } from '@/lib/deck/revert-move';
 import type { AddToDeckZone } from './add-to-deck';
 
 /**
@@ -28,35 +29,18 @@ export async function resolveCopyPrintings(
   return found;
 }
 
-/** Where a pulled copy sat, recorded at the move so Undo can put back just
- *  that one binding (never a whole-row snapshot: under last-write-wins sync a
- *  snapshot would wipe any edit made to the donor in the meantime). */
+/** Where a pulled copy sat in a deck, recorded at the move so Undo can put back
+ *  just that one binding (never a whole-row snapshot: under last-write-wins sync
+ *  a snapshot would wipe any edit made to the donor in the meantime). A cube
+ *  donor is recorded as a {@link CubeRelease}. */
 type PulledFrom =
   | { kind: 'slot'; deckId: string; slotId: string; copyId: string }
-  | { kind: 'commander' | 'partner'; deckId: string; cardName: string; copyId: string }
-  | {
-      kind: 'cube';
-      cubeId: string;
-      slotId: string;
-      printingFinishKey: string | null;
-      copyId: string;
-    };
+  | { kind: 'commander' | 'partner'; deckId: string; cardName: string; copyId: string };
 
 function recordDonor(donor: StealableCopy): PulledFrom | null {
   switch (donor.donorZone) {
-    case 'cube': {
-      const cube = useCubeStore.getState().saved.find((c) => c.id === donor.donorId);
-      const pick = cube?.picks.find((p) => p.allocatedCopyId === donor.copyId);
-      return pick
-        ? {
-            kind: 'cube',
-            cubeId: donor.donorId,
-            slotId: pick.slotId,
-            printingFinishKey: pick.printingFinishKey,
-            copyId: donor.copyId,
-          }
-        : null;
-    }
+    case 'cube':
+      return null;
     case 'commander':
     case 'partner':
       return donor.donorCard
@@ -111,7 +95,7 @@ function leaveGaps(from: readonly PulledFrom[]): void {
 /** Put each pulled copy back where it was, one binding at a time. A binding
  *  is skipped when the copy has been claimed since, or its slot, seat or pick
  *  is gone, holds another copy, or now names another card. */
-function restoreDonors(from: readonly PulledFrom[]): void {
+function restoreDonors(from: readonly PulledFrom[], releases: readonly CubeRelease[]): void {
   const live = useDecksStore.getState().decks;
   const claimed = buildAllocationMap(live, useCubeStore.getState().saved);
   const free = from.filter((f) => !claimed.has(f.copyId));
@@ -129,11 +113,15 @@ function restoreDonors(from: readonly PulledFrom[]): void {
       binds.map((f) => ({ slotId: f.slotId, copyId: f.copyId }))
     );
   }
+  // A pick is found by its card: every remove, swap and ban renumbers them.
+  for (const r of releases) {
+    if (claimed.has(r.copyId)) continue;
+    const cube = useCubeStore.getState().saved.find((c) => c.id === r.cubeId);
+    const pick = cube && findReleased(cube, r);
+    if (pick)
+      useCubeStore.getState().claimCubePick(r.cubeId, pick.slotId, r.copyId, r.printingFinishKey);
+  }
   for (const f of free) {
-    if (f.kind === 'cube') {
-      useCubeStore.getState().claimCubePick(f.cubeId, f.slotId, f.copyId, f.printingFinishKey);
-      continue;
-    }
     if (f.kind !== 'commander' && f.kind !== 'partner') continue;
     const deck = live.find((d) => d.id === f.deckId);
     if (!deck) continue;
@@ -176,6 +164,8 @@ export function commitAddToDeck({
 }): () => void {
   const from = pulls.map(recordDonor).filter((f): f is PulledFrom => !!f);
 
+  const cubesBefore = useCubeStore.getState().saved;
+  let releases: CubeRelease[] = [];
   let slotIds: string[] = [];
   withAllocationHealDeferred(() => {
     // A cube and a deck are separate rows with no shared heal, so the cube
@@ -184,6 +174,11 @@ export function commitAddToDeck({
     for (const p of pulls) {
       if (p.donorKind === 'cube') useCubeStore.getState().releaseCubePick(p.donorId, p.copyId);
     }
+    const cubesNow = useCubeStore.getState().saved;
+    releases = cubesBefore.flatMap((before) => {
+      const now = cubesNow.find((c) => c.id === before.id);
+      return now ? recordCubeReleases(before, now) : [];
+    });
     slotIds = useDecksStore.getState().bulkAddCards(
       deckId,
       zone,
@@ -195,7 +190,7 @@ export function commitAddToDeck({
   return () => {
     withAllocationHealDeferred(() => {
       useDecksStore.getState().bulkRemoveCards(deckId, zone, slotIds);
-      restoreDonors(from);
+      restoreDonors(from, releases);
     });
   };
 }
