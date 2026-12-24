@@ -404,6 +404,20 @@ body:has(.hub-page--decks) .site-nav-count[data-hub-count='decks'] {
   }
 }
 
+/* Forced colours drop the fill that marks the current tab: an edge marks it,
+   unlike the focus outline. */
+@media (forced-colors: active) {
+  .mobile-tab-bar-link.active::before,
+  .mobile-tab-bar-search.active::before {
+    border: 2px solid;
+  }
+
+  .site-nav-link.active,
+  .site-nav-settings.active {
+    text-decoration: underline 2px;
+  }
+}
+
 /* Pending-count badge beside a top-nav Friends link */
 
 /* On the active tab's accent fill the accent badge would vanish — invert. */

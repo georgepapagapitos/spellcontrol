@@ -73,15 +73,19 @@ function afterLoad(fn: () => void): () => void {
   return () => window.removeEventListener('load', fn);
 }
 
-/** Warms a link's page as soon as it is pressed, hovered or focused. */
-export function installLinkPreload(): () => void {
+/**
+ * Warms a link's page when it is pressed. With `eager`, on hover and focus
+ * too: a pointer passing over or a Tab through the nav is not yet a choice, so
+ * a first-time visitor is loaded nothing for it.
+ */
+export function installLinkPreload(eager: boolean): () => void {
   const onIntent = (e: Event) => {
     const link = e.target instanceof Element ? e.target.closest('a[href]') : null;
     if (link instanceof HTMLAnchorElement && link.origin === window.location.origin) {
       void preloadPage(link.pathname);
     }
   };
-  const events = ['pointerdown', 'pointerover', 'focusin'];
+  const events = eager ? ['pointerdown', 'pointerover', 'focusin'] : ['pointerdown'];
   const cancel = afterLoad(() => {
     for (const name of events) document.addEventListener(name, onIntent, { passive: true });
   });
@@ -91,8 +95,14 @@ export function installLinkPreload(): () => void {
   };
 }
 
-/** Warms `paths` one at a time, well after boot and only when the browser is idle. */
+/**
+ * Warms `paths` one at a time, well after boot and only when the browser is
+ * idle. Not where the browser can't say what the connection is (Safari,
+ * Firefox): with no Save-Data or slow-network signal, nothing is fetched that
+ * no one has reached for.
+ */
 export function preloadWhenIdle(paths: string[]): () => void {
+  if (!('connection' in navigator)) return () => {};
   let cancelled = false;
   let timer: number | undefined;
   const run = async () => {

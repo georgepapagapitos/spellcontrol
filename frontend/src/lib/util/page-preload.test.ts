@@ -9,10 +9,14 @@ const PAGES = {
 let broken: Set<string>;
 let asked: string[];
 
+const connection = (value: object) =>
+  vi.stubGlobal('navigator', { onLine: true, connection: value });
+
 beforeEach(() => {
   _resetForTests();
   broken = new Set();
   asked = [];
+  connection({ effectiveType: '4g' });
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string) => {
@@ -29,9 +33,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
-
-const connection = (value: object) =>
-  vi.stubGlobal('navigator', { onLine: true, connection: value });
 
 describe('preloadPage', () => {
   it('fetches a listed page once', async () => {
@@ -79,17 +80,43 @@ describe('preloadPage', () => {
 });
 
 describe('when it loads', () => {
+  const link = (href: string) => {
+    const a = document.body.appendChild(document.createElement('a'));
+    a.href = href;
+    return a;
+  };
+
   it('warms a link on press and on focus', async () => {
-    const remove = installLinkPreload();
-    const link = document.body.appendChild(document.createElement('a'));
-    link.href = '/play';
-    link.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    const remove = installLinkPreload(true);
+    const a = link('/play');
+    a.dispatchEvent(new Event('pointerdown', { bubbles: true }));
     await vi.waitFor(() => expect(asked).toContain('/assets/p.js'));
-    link.href = '/decks';
-    link.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    a.href = '/decks';
+    a.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
     await vi.waitFor(() => expect(asked).toContain('/assets/decks-a1.js'));
     remove();
-    link.remove();
+    a.remove();
+  });
+
+  it('for a first-time visitor, warms on a press and not on hover or focus', async () => {
+    const remove = installLinkPreload(false);
+    const a = link('/play');
+    a.dispatchEvent(new Event('pointerover', { bubbles: true }));
+    a.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    await Promise.resolve();
+    expect(asked).toEqual([]);
+    a.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await vi.waitFor(() => expect(asked).toContain('/assets/p.js'));
+    remove();
+    a.remove();
+  });
+
+  it('warms nothing at idle where the connection is unknown', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('navigator', { onLine: true });
+    preloadWhenIdle(['/play']);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(asked).toEqual([]);
   });
 
   it('waits well past boot before warming hubs, and can be cancelled', async () => {

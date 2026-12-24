@@ -27,6 +27,17 @@ export const HUB_PAGES = {
   '/daily': 'pages/DailyPage.tsx',
 };
 
+/** What a page's loader in App.tsx awaits besides the page itself: a dynamic
+ *  import, so the walk below would miss it (the test reads App.tsx). */
+export const LOADER_AWAITS = {
+  withPdhRarity: 'lib/deck/pdh-rarity.json',
+};
+
+/** Page module → the loader wrappers App.tsx puts around it. */
+export const PAGE_WRAPPERS = {
+  'pages/DecksIndexPage.tsx': ['withPdhRarity'],
+};
+
 /** @param bundle the output bundle from Rollup's `generateBundle`. */
 export function pageChunks(bundle) {
   const chunks = Object.values(bundle).filter((c) => c.type === 'chunk');
@@ -53,13 +64,20 @@ export function pageChunks(bundle) {
   const boot = files(
     chunks.filter((c) => c.isEntry).reduce((set, c) => closure(c, set), new Set())
   );
+  const chunkOf = (module, path) => {
+    const chunk = chunks.find((c) =>
+      c.moduleIds.some((id) => id.replaceAll('\\', '/').endsWith(`/src/${module}`))
+    );
+    if (!chunk) throw new Error(`page-chunks: no chunk holds src/${module} (${path})`);
+    return chunk;
+  };
   return Object.fromEntries(
     Object.entries(HUB_PAGES).map(([path, module]) => {
-      const chunk = chunks.find((c) =>
-        c.moduleIds.some((id) => id.replaceAll('\\', '/').endsWith(`/src/${module}`))
-      );
-      if (!chunk) throw new Error(`page-chunks: no chunk holds src/${module} (${path})`);
-      const own = [...files(closure(chunk))].filter((f) => !boot.has(f));
+      const names = closure(chunkOf(module, path));
+      for (const wrapper of PAGE_WRAPPERS[module] ?? []) {
+        closure(chunkOf(LOADER_AWAITS[wrapper], path), names);
+      }
+      const own = [...files(names)].filter((f) => !boot.has(f));
       return [path, own.map((f) => `/${f}`)];
     })
   );

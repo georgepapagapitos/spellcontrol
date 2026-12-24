@@ -117,6 +117,13 @@ describe('a tab tapped before its page is ready', () => {
     expect(read('responsive-nav.css')).toContain('transition: opacity 0s var(--motion-patience);');
   });
 
+  it('keeps the selected tab visible under forced colours', () => {
+    const css = readFileSync('src/styles/responsive-nav.css', 'utf8');
+    const block = css.slice(css.indexOf('@media (forced-colors: active)'));
+    expect(block).toMatch(/\.mobile-tab-bar-link\.active::before,[^{]*{\s*border: 2px solid;/);
+    expect(block).toMatch(/\.site-nav-link\.active,[^{]*{\s*text-decoration: underline 2px;/);
+  });
+
   it('follows a second tap, and Back to the page showing', async () => {
     const { decks } = renderApp();
     await tap(tab(bar(), '/play'));

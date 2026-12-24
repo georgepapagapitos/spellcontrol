@@ -124,6 +124,8 @@ tab gets a spinner (a ring round a tab's icon, or in a text link's end
 padding, so nothing shifts) and a polite live region says "Loading Decks".
 Arrival is announced as before, by focus moving to the page heading. Under
 reduced motion the ring is closed, so the still shape reads as deliberate.
+Under forced colours the fill is dropped, so the selected tab carries an edge
+(tab bar) or an underline (header and strips) instead.
 
 ## Short viewports — the chrome compacts, nothing is hidden (2026-12-16)
 

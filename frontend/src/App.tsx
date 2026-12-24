@@ -232,15 +232,15 @@ export default function App() {
   }, [isAdmin]);
 
   // Hub pages are fetched ahead of the tap (lib/util/page-preload): on a
-  // link's press, hover or focus, and once boot has settled for the hubs this
-  // visitor is likely to open. A first-time visitor on a shared link or the
-  // landing page has shown no sign of wanting any.
-  useEffect(() => installLinkPreload(), []);
+  // link's press, and for someone signed in or back again on hover and focus
+  // too, plus the hubs they are likely to open once boot has settled. A
+  // first-time visitor on a shared link or the landing page has shown no sign
+  // of wanting any until they press.
+  const eagerPreload = status === 'authed' || returningAtBoot;
+  useEffect(() => installLinkPreload(eagerPreload), [eagerPreload]);
   useEffect(() => {
-    if (status === 'authed') return preloadWhenIdle(['/home', '/collection', '/decks', '/play']);
-    if (status === 'guest' && returningAtBoot) {
-      return preloadWhenIdle(['/collection', '/decks', '/play']);
-    }
+    if (status === 'authed') return preloadWhenIdle(['/home', '/collection', '/decks']);
+    if (status === 'guest' && returningAtBoot) return preloadWhenIdle(['/collection', '/decks']);
   }, [status]);
 
   // Vitals are credited to the route they happen on: leaving a route flushes it.
