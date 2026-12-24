@@ -31,7 +31,10 @@ export interface PriceEntry {
    * fetched and Scryfall has no EUR price (an honest dash).
    */
   eur?: number;
-  /** Epoch ms when this entry was last sourced/checked. */
+  /**
+   * Epoch ms when this entry was last sourced/checked. 0 means no dollar figure
+   * is known: the entry holds a euro one only, and a dollar lookup passes it by.
+   */
   pricedAt: number;
   /** When `eur` was sourced, where that is older than `pricedAt`: a save had a newer `usd` only. */
   eurAt?: number;
@@ -142,6 +145,24 @@ function pricedAtIn(e: PriceEntry | undefined, currency: string): number | undef
   return e.eur === undefined ? undefined : (e.eurAt ?? e.pricedAt);
 }
 
+/**
+ * The entry a copy reads: its finish's own, else the non-foil one (a legacy
+ * cache, or a finish not refreshed yet). A euro-only entry doesn't exist for a
+ * dollar lookup.
+ */
+function entryIn(
+  scryfallId: string,
+  finish: string | undefined,
+  currency: string
+): PriceEntry | undefined {
+  const usable = (e: PriceEntry | undefined) =>
+    e && (currency === 'EUR' || e.pricedAt !== 0) ? e : undefined;
+  return (
+    usable(cache.get(priceKey(scryfallId, finish))) ??
+    (finish && finish !== 'nonfoil' ? usable(cache.get(scryfallId)) : undefined)
+  );
+}
+
 /** True while a card's manual override is in the display currency, so it applies. */
 function overrideApplies(
   c: { priceOverride?: number; priceOverrideCurrency?: string },
@@ -177,10 +198,7 @@ export function stalePrintingIds(
     if (!c.scryfallId) continue;
     let { pricedAt } = c;
     if (c.proxy || overrideApplies(c, currency)) {
-      const e =
-        cache.get(priceKey(c.scryfallId, c.finish)) ??
-        (c.finish && c.finish !== 'nonfoil' ? cache.get(c.scryfallId) : undefined);
-      pricedAt = pricedAtIn(e, currency);
+      pricedAt = pricedAtIn(entryIn(c.scryfallId, c.finish, currency), currency);
     }
     if (now - (pricedAt ?? 0) > maxAgeMs) ids.add(c.scryfallId);
   }
@@ -251,13 +269,14 @@ export function applyPrices<
       mutated = true;
       return { ...c, purchasePrice: 0, pricedAt: undefined };
     }
-    // Exact finish, then the bare non-foil entry as a transitional fallback.
-    const e =
-      cache.get(priceKey(c.scryfallId, c.finish)) ??
-      (c.finish && c.finish !== 'nonfoil' ? cache.get(c.scryfallId) : undefined);
+    const e = entryIn(c.scryfallId, c.finish, activeCurrency);
     let price: number;
     let pricedAt: number | undefined;
-    if (!e) {
+    if (!e && (cache.has(priceKey(c.scryfallId, c.finish)) || cache.has(c.scryfallId))) {
+      // A euro-only entry, read for dollars: the row's own figure may be euros.
+      price = 0;
+      pricedAt = undefined;
+    } else if (!e) {
       price = c.purchasePrice ?? 0;
       pricedAt = c.pricedAt;
     } else if (wantEur && e.eur === undefined) {

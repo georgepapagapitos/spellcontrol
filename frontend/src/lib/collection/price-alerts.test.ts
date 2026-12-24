@@ -128,3 +128,11 @@ describe('filterNewPriceTargetHits (once-only)', () => {
     expect(second.map((h) => h.entryId)).toEqual(['e2']);
   });
 });
+
+describe('an unknown price is not a price of 0 (E1225)', () => {
+  it('never reports a dollar target met by a euro-only cache entry', () => {
+    setPrices({ sf: { usd: 0, pricedAt: 0, eur: 3, eurAt: 1 } });
+    const lists = [list('wants', [entry({ name: 'Sol Ring', targetPrice: 5 })])];
+    expect(findPriceTargetHits(lists)).toEqual([]);
+  });
+});
