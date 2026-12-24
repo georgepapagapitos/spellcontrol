@@ -157,6 +157,22 @@ function statusFor(count: number, range: [number, number]): RoleStatus {
 /** Landfall decks run lands past what a curve needs; never told to trim below this. */
 const LANDFALL_LAND_CEILING = 42;
 
+/** Card list → is landfall one of its engines. Reading every card's text for it
+ *  on each land count of every screen is the same answer several times over. */
+const landfallByList = new Map<string, boolean>();
+
+function isLandfallDeck(mainboard: DeckAnalysisInput['mainboard']): boolean {
+  const key = [...new Set(mainboard.map((m) => m.card.name))].sort().join('|');
+  let answer = landfallByList.get(key);
+  if (answer === undefined) {
+    answer = analyzeDeckSynergy(mainboard.map((m) => m.card)).invested.includes('landfall');
+    if (landfallByList.size >= 8)
+      landfallByList.delete(landfallByList.keys().next().value as string);
+    landfallByList.set(key, answer);
+  }
+  return answer;
+}
+
 /**
  * The land counts no screen argues with: within one of the curve's own figure,
  * widened to the bracket's measured range (`bracketReference`), so advice can't
@@ -387,11 +403,7 @@ function buildRoles(
     const contributingSlotIds = slotsByRole[key];
     const count = contributingSlotIds.length;
     if (key === 'lands' && suggestedLands != null) {
-      const range = landRangeFor(
-        suggestedLands,
-        input.bracket,
-        analyzeDeckSynergy(input.mainboard.map((m) => m.card)).invested.includes('landfall')
-      );
+      const range = landRangeFor(suggestedLands, input.bracket, isLandfallDeck(input.mainboard));
       const effective = count + Math.round(modalLands / 2);
       // With a bracket the move is to the nearest edge of its range: a curve
       // figure past it told a 22-land cEDH deck to add 16.
