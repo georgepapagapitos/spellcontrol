@@ -26,6 +26,8 @@ export interface ValidationResult {
   /** The deck should have role targets and none are known (EDHREC unreachable,
    *  no page, still loading): the role counts were not checked at all. */
   rolesUnchecked: boolean;
+  /** A foundation check is still being worked out, so no band can be claimed. */
+  pending?: boolean;
 }
 
 /**
@@ -84,6 +86,8 @@ export interface ValidationInput {
   lands?: { count: number; range: [number, number] };
   /** Share of games with a spell's colors on its turn, 0 to 1 (the Color panel's read). */
   castableAverage?: number | null;
+  /** That read is still running: unknown is neither a pass nor a fail. */
+  castablePending?: boolean;
   /** Lands that always enter tapped, out of all lands. */
   taplands?: { tapped: number; lands: number };
   /** Average mana value of the deck (from the mana analysis). */
@@ -318,5 +322,13 @@ export function buildValidationChecklist(input: ValidationInput): ValidationResu
   const passCount = checks.filter((c) => c.status === 'pass').length;
   const hardFails = checks.filter((c) => c.status === 'fail').length;
   const softWarns = checks.filter((c) => c.status === 'warn').length;
-  return { checks, passCount, total: checks.length, hardFails, softWarns, rolesUnchecked };
+  return {
+    checks,
+    passCount,
+    total: checks.length,
+    hardFails,
+    softWarns,
+    rolesUnchecked,
+    pending: input.castablePending,
+  };
 }

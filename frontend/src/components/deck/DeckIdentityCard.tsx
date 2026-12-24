@@ -313,9 +313,11 @@ export function DeckIdentityCard({
                 {planScore && analysisState === 'ready' && (
                   <span className="deck-identity-card-aside">
                     <SeparatedList>
-                      <span>
-                        {healthHeldBack(validation) ? bandFor(0) : bandFor(planScore.overall)}
-                      </span>
+                      {healthHeldBack(validation) ? (
+                        <span>{bandFor(0)}</span>
+                      ) : validation.pending ? null : (
+                        <span>{bandFor(planScore.overall)}</span>
+                      )}
                       {planScore.limitedData && <span>limited data</span>}
                     </SeparatedList>
                     <InfoTip

@@ -567,4 +567,15 @@ describe('Build health over a failed land check (E1218)', () => {
     expect(hasText(/^Needs work$/)).toBe(true);
     expect(hasText(/^Dialed in$/)).toBe(false);
   });
+
+  it('claims no band while a foundation check is still running', () => {
+    const plan = makePlan(84, {
+      strategy: sub(80, 'x'),
+      roles: sub(90, 'x'),
+      curve: sub(75, 'x'),
+      cardFit: sub(88, 'x'),
+    });
+    renderCard({ planScore: plan, validation: { ...makeValidation([]), pending: true } });
+    expect(hasText(/^(Dialed in|Needs work)$/)).toBe(false);
+  });
 });

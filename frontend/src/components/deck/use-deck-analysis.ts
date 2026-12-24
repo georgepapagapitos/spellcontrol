@@ -212,6 +212,7 @@ export function useDeckAnalysis({
             ? { count: landsRole.effective ?? landsRole.count, range: landsRole.range }
             : undefined,
         castableAverage: castability?.average,
+        castablePending: !!commander && !castability && manaData.averageCmc > 0,
         taplands: commander ? taplands : undefined,
         averageCmc: manaData.averageCmc,
         format: formatConfig,
