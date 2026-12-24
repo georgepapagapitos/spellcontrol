@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
+import { useNavHighlight } from './use-nav-highlight';
 import { formatCount } from '@/lib/util/format-count';
 import './HubTabsNav.css';
 
@@ -46,11 +47,16 @@ export interface HubTab {
 export function HubTabsNav({ ariaLabel, tabs }: { ariaLabel: string; tabs: HubTab[] }) {
   const navRef = useRef<HTMLElement>(null);
   const activeRef = useRef<HTMLAnchorElement>(null);
+  const highlight = useNavHighlight();
+  // A tab being loaded is selected at once; a navigation that leaves the strip
+  // keeps the current one.
+  const heading = tabs.find((t) => t.to === highlight.pending)?.to;
+  const isSelected = (t: Pick<HubTab, 'to' | 'active'>) => (heading ? t.to === heading : t.active);
   // Re-run on anything that moves the tabs, not just the route. The count
   // chips ("12K") arrive ASYNC — they widen the strip after first paint and
   // pushed the active tab back out of view when this only keyed on the route.
   const layoutKey = tabs
-    .map((t) => `${t.to}:${t.active ? 1 : 0}:${t.count ?? ''}:${t.live ?? ''}`)
+    .map((t) => `${t.to}:${isSelected(t) ? 1 : 0}:${t.count ?? ''}:${t.live ?? ''}`)
     .join('|');
 
   // Keep the current tab visible. The strip is a horizontal scroller
@@ -94,8 +100,9 @@ export function HubTabsNav({ ariaLabel, tabs }: { ariaLabel: string; tabs: HubTa
         <Link
           key={to}
           to={to}
-          ref={active ? activeRef : undefined}
-          className={active ? 'site-nav-link active' : 'site-nav-link'}
+          replace={highlight.replace(to)}
+          ref={isSelected({ to, active }) ? activeRef : undefined}
+          className={isSelected({ to, active }) ? 'site-nav-link active' : 'site-nav-link'}
           aria-current={active ? 'page' : undefined}
           // One string, so the name reads "Local, game in progress"; a
           // visually hidden suffix computes as "Local , game in progress".
@@ -112,6 +119,7 @@ export function HubTabsNav({ ariaLabel, tabs }: { ariaLabel: string; tabs: HubTa
             <span>{label}</span>
           )}
           {live && <span className="site-nav-dot" aria-hidden="true" />}
+          {heading === to && <span className="spinner nav-pending" aria-hidden="true" />}
           {count !== undefined && count > 0 && (
             <span
               className="site-nav-count"
