@@ -1216,6 +1216,8 @@ describe('how it wins reads the deck, not only the labels (E1218)', () => {
       input({ cards: creatures, combosInDeck: [manaLoop], payoffs: new Set(['mana']) })
     );
     expect(result.primary?.category).toBe('infinite-combo');
-    expect(result.primary?.summary).toContain('a payoff in the deck finishes');
+    expect(result.primary?.summary).toBe(
+      '1 complete combo that a card here turns into a win: A + B'
+    );
   });
 });

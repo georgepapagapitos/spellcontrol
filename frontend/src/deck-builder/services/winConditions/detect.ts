@@ -304,6 +304,14 @@ function strategicQualifies(evidenceCount: number, invested: boolean): boolean {
  *  base (vs. a control/spells shell that happens to run a few bodies). */
 const COMBAT_MIN_CREATURES = 15;
 
+function aristocratsSummary(outlets: string[], payoffs: string[], drains: string[]): string {
+  const count = (names: string[], word: string) =>
+    `${names.length} ${word}${names.length === 1 ? '' : 's'}`;
+  const parts = [count(outlets, 'sacrifice outlet'), count(payoffs, 'payoff')];
+  if (drains.length > 0) parts.push(count(drains, 'drain effect'));
+  return parts.join(', ');
+}
+
 // ── Main detector ─────────────────────────────────────────────────────────────
 
 /**
@@ -372,10 +380,14 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
     // as the cleanest line to show the user, e.g. "Sensei's Divining Top +
     // Mystic Forge" rather than a bare count.
     const marquee = [...comboWin].sort((a, b) => a.cards.length - b.cards.length)[0].cards;
+    const plural = comboWin.length === 1 ? '' : 's';
+    const what = dominant
+      ? `${suffixes[dominant]} in the deck`
+      : `combo${plural} that a card here turns into a win`;
     candidates.push({
       category: 'infinite-combo',
       label: 'Infinite combo',
-      summary: `${comboWin.length} complete ${dominant ? suffixes[dominant] : `combo${comboWin.length === 1 ? '' : 's'} a payoff in the deck finishes`} in the deck: ${marquee.slice(0, 2).join(' + ')}`,
+      summary: `${comboWin.length} complete ${what}: ${marquee.slice(0, 2).join(' + ')}`,
       evidence: allCards.slice(0, 8),
       score: 5 + comboWin.length * 3,
       // Assembled = every library piece of any ONE complete combo drawn.
@@ -528,7 +540,8 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
     candidates.push({
       category: 'aristocrats',
       label: hasDrain ? 'Aristocrats / drain' : 'Aristocrats',
-      summary: `${sacOutlets.length} sacrifice outlet${sacOutlets.length === 1 ? '' : 's'}, ${sacPayoffs.length} payoff${sacPayoffs.length === 1 ? '' : 's'}${hasDrain ? `, ${drainCards.length} drain effect${drainCards.length === 1 ? '' : 's'}` : ''}`,
+      // Counted over the 99, as the Engine panel counts its enablers and payoffs.
+      summary: aristocratsSummary(library(sacOutlets), library(sacPayoffs), library(drainCards)),
       evidence: aristoEvidence.slice(0, 8),
       score:
         aristoEvidence.length +
