@@ -52,3 +52,26 @@ describe('the archetype on Auto', () => {
     expect(engineArchetype(deck, [outside])).toBeUndefined();
   });
 });
+
+describe('a Food commander and its sacrifices', () => {
+  const ygra = card(
+    'Ygra',
+    'Legendary Creature — Elemental Cat',
+    'Other creatures are Food artifacts. Whenever you sacrifice a Food, put a +1/+1 counter on Ygra.'
+  );
+  const deck = [...outlets(8), ...payoffs(8)];
+
+  it('is not called aristocrats, in the heading or the sentence', () => {
+    expect(engineArchetype(deck, [ygra])).toBeUndefined();
+    expect(engineSentence(analyzeDeckSynergy(deck), deck, undefined, [ygra]) ?? '').not.toContain(
+      'aristocrats'
+    );
+  });
+});
+
+describe('analyzeDeckSynergy', () => {
+  it('reads one list once, however many places ask', () => {
+    const deck = [...outlets(3), ...payoffs(3)];
+    expect(analyzeDeckSynergy([...deck])).toBe(analyzeDeckSynergy([...deck]));
+  });
+});

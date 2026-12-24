@@ -47,6 +47,26 @@ describe('the combo line', () => {
     );
   });
 
+  // Results that end one player, most creatures, or only run once.
+  it.each([
+    'Each opponent with an even life total loses the game',
+    'Infinite damage to most creatures',
+    'Target opponent loses the game',
+    'Near-infinite lifeloss',
+  ])('does not say "%s" ends the game', (result) => {
+    expect(summary([combo(['A', 'B'], 'Infinite ETB', result)])).toBe(
+      '1 complete combo here: A + B.'
+    );
+  });
+
+  it('nor a near-infinite line that also lists a win', () => {
+    expect(
+      summary([
+        combo(['Sheoldred', 'Peer'], 'Near-infinite lifeloss', 'Each opponent loses the game'),
+      ])
+    ).toBe('1 complete combo here: Sheoldred + Peer.');
+  });
+
   it.each([
     'Infinite creature tokens',
     'Infinitely large creature',
@@ -94,5 +114,38 @@ describe('a plan needs its commander', () => {
     ];
     const { paths } = read(makers, [], shelob);
     expect(paths.map((p) => p.label)).not.toContain('Go-wide tokens');
+  });
+});
+
+describe('"N equipment"', () => {
+  it('counts Equipment, not cards that mention equipping', () => {
+    const gear = many(13, 'Blade', 'Equip {2}').map((c) => ({
+      ...c,
+      type_line: 'Artifact — Equipment',
+    }));
+    const talk = card(
+      'Puresteel Paladin',
+      'Creature — Human',
+      'Equipment you control have equip {0}.'
+    );
+    const { paths } = read([...gear, talk]);
+    expect(paths.find((p) => p.category === 'voltron')?.summary).toContain('13 equipment');
+  });
+});
+
+describe('a Food commander', () => {
+  const ragost = card(
+    'Ragost',
+    'Legendary Creature — Lobster',
+    'Artifacts you control are Foods. {1}, {T}, Sacrifice a Food: Ragost deals 3 damage to each opponent.'
+  );
+  const deck = [
+    ...many(8, 'Outlet', 'Sacrifice a creature: Scry 1.'),
+    ...many(8, 'Payoff', 'Whenever you sacrifice a permanent, you gain 1 life.'),
+  ];
+
+  it('is not aristocrats', () => {
+    const { paths } = read(deck, [], ragost);
+    expect(paths.map((p) => p.category)).not.toContain('aristocrats');
   });
 });

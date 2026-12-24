@@ -104,7 +104,31 @@ export function cardCount(side: readonly { name: string }[]): number {
 
 const LABELS = new Map(AXES.map((a) => [a.key, a.label]));
 
+/**
+ * The deck page reads the same list from several places in one paint, so each
+ * list of card objects is analyzed once. Callers only read the result.
+ */
 export function analyzeDeckSynergy(cards: CardLike[]): DeckSynergy {
+  const key = cards.map(cardId).join();
+  let hit = recent.get(key);
+  if (!hit) {
+    if (recent.size >= REMEMBERED_LISTS) recent.delete(recent.keys().next().value as string);
+    recent.set(key, (hit = computeDeckSynergy(cards)));
+  }
+  return hit;
+}
+
+const REMEMBERED_LISTS = 16;
+const recent = new Map<string, DeckSynergy>();
+const cardIds = new WeakMap<CardLike, number>();
+let nextCardId = 0;
+function cardId(card: CardLike): number {
+  let id = cardIds.get(card);
+  if (id === undefined) cardIds.set(card, (id = nextCardId++));
+  return id;
+}
+
+function computeDeckSynergy(cards: CardLike[]): DeckSynergy {
   const byAxis = new Map<AxisKey, AxisSummary>();
   const ensure = (axis: AxisKey): AxisSummary => {
     let s = byAxis.get(axis);
