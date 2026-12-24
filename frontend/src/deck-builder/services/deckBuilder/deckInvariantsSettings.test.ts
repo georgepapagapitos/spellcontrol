@@ -238,6 +238,18 @@ describe('bracket', () => {
     );
     expect(checks(high)).not.toContain('bracket-estimate');
   });
+
+  // The weekly stress matrix (#3330) flagged 13 Bracket 1 builds that read 2,
+  // the lowest the estimator ever says for a deck with no hard floor.
+  it('passes a Bracket 1 deck reading the estimator baseline, not one with a floor', () => {
+    const cz = customization({ targetBracket: 1 });
+    const plain = checkDeckInvariants(assemble(cleanCategories()), context({ customization: cz }));
+    expect(checks(plain)).not.toContain('bracket-estimate');
+    const cats = cleanCategories();
+    swap(cats, 'Explore', card('Cyclonic Rift'));
+    const floored = checkDeckInvariants(assemble(cats), context({ customization: cz }));
+    expect(levelOf(floored, 'bracket-estimate')).toEqual(['HARD']);
+  });
 });
 
 describe('color sources', () => {
