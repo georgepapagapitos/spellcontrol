@@ -15,6 +15,7 @@ import {
   fetchCommanderThemeData,
   fetchPartnerThemeData,
 } from '@/deck-builder/services/edhrec/client';
+import { unpooledOnly } from '@/deck-builder/services/edhrec/unpooled';
 import { calculateCardPriority } from '../cardPicking';
 
 // ── Merge cardlists from multiple theme results ──
@@ -22,6 +23,7 @@ import { calculateCardPriority } from '../cardPicking';
 export function mergeThemeCardlists(themeDataResults: EDHRECCommanderData[]): {
   cardlists: EDHRECCommanderData['cardlists'];
   themeOverlapCounts: Map<string, number>;
+  analysisOnly: EDHRECCard[];
 } {
   // Track how many themes each card appears in (for hyper focus mode)
   const themeOverlapCounts = new Map<string, number>();
@@ -75,7 +77,9 @@ export function mergeThemeCardlists(themeDataResults: EDHRECCommanderData[]): {
     allNonLand: mergeCards(themeDataResults.map((r) => r.cardlists.allNonLand)),
   };
 
-  return { cardlists, themeOverlapCounts };
+  // Not through mergeCards: the overlap counts steer generation, which never reads these.
+  const unpooled = themeDataResults.flatMap((r) => r.analysisOnly ?? []);
+  return { cardlists, themeOverlapCounts, analysisOnly: unpooledOnly(unpooled, cardlists) };
 }
 
 /**
@@ -136,7 +140,13 @@ export async function fetchMergedThemeData(
       : [];
   });
   return {
-    data: { themes: [], stats: ok[0].stats, cardlists: merged.cardlists, similarCommanders: [] },
+    data: {
+      themes: [],
+      stats: ok[0].stats,
+      cardlists: merged.cardlists,
+      analysisOnly: merged.analysisOnly,
+      similarCommanders: [],
+    },
     themeOverlapCounts: merged.themeOverlapCounts,
     failedThemeNames,
     thinThemes,

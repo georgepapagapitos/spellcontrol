@@ -416,6 +416,13 @@ describe('projectDeck', () => {
     }
   });
 
+  it('projects no plan score from an analysis whose lookups did not finish', () => {
+    const project = (gradeBracketSignature: string) =>
+      projectDeck(ALICE, { ...ANALYSIS_DECK, gradeBracketSignature })?.planScore;
+    expect(project('v30|x')).toEqual(ANALYSIS_DECK.planScore);
+    expect(project('v30|x#partial')).toBeUndefined();
+  });
+
   it('projects only a floor flag from the private gradeBracketSignature', () => {
     const project = (gradeBracketSignature: string) =>
       projectDeck(ALICE, { ...ANALYSIS_DECK, gradeBracketSignature })?.bracketEstimateIsFloor;

@@ -55,3 +55,31 @@ describe('buildCoachChanges', () => {
     expect(changes.map((c) => c.lane)).toEqual(['decks']);
   });
 });
+
+describe('buildCoachChanges: the command zone and locked cards', () => {
+  it('adds no commander and takes out no kept card', () => {
+    const swap = {
+      currentName: 'Locked Card',
+      currentPrice: 30,
+      currentInclusion: 1,
+      suggestionName: 'Cheap',
+      suggestionPrice: 1,
+      suggestionInclusion: 1,
+      savings: 29,
+      confidence: 'drop-in',
+      category: 'spell',
+    };
+    const src = {
+      gaps: [{ name: 'The Boss', inclusion: 50, synergy: 0, price: null }] as never,
+      synergy: [],
+      substitutes: [],
+      costPlan: { spellRows: [swap], landRows: [] } as never,
+    };
+    const run = (over: object) =>
+      buildCoachChanges({ ...src, ...over }, () => 'owned', new Set(['locked card']))
+        .map((c) => c.name)
+        .sort();
+    expect(run({})).toEqual(['Cheap', 'The Boss']);
+    expect(run({ commanderNames: ['The Boss'], kept: new Set(['Locked Card']) })).toEqual([]);
+  });
+});

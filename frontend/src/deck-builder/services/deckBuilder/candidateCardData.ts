@@ -57,7 +57,10 @@ function byLowerName(cards: Map<string, ScryfallCard>): Map<string, ScryfallCard
  * one batched, cache-backed `/cards/collection` call. Best-effort: on failure
  * the recommendations are left as-is (the prior behavior).
  */
-export async function enrichRecommendationPrices(recs: RecommendedCard[]): Promise<void> {
+export async function enrichRecommendationPrices(
+  recs: RecommendedCard[],
+  onUnanswered?: () => void
+): Promise<void> {
   const need = recs.filter(
     (r) =>
       r.price == null ||
@@ -75,7 +78,7 @@ export async function enrichRecommendationPrices(recs: RecommendedCard[]): Promi
         need.map((r) => r.name),
         undefined,
         undefined,
-        { priceTail: false }
+        { priceTail: false, onUnanswered }
       )
     );
     for (const r of recs) {
@@ -101,6 +104,7 @@ export async function enrichRecommendationPrices(recs: RecommendedCard[]): Promi
       }
     }
   } catch (err) {
+    onUnanswered?.();
     logger.warn('[CommanderDeckAnalysis] Recommendation price enrichment failed:', err);
   }
 }
@@ -174,4 +178,28 @@ export async function stampCandidateCardData(
     if (inclusion !== undefined) out[name].inclusion = inclusion;
   }
   return out;
+}
+
+/** Gap candidates priced per lookup under a price cap or a budget. */
+const PRICE_CHUNK = 100;
+
+/**
+ * Cut the ranked gap candidates to `keep` that fit the deck's money settings,
+ * in place: they carry no price until resolved, so price them a chunk at a
+ * time and stop once enough fit (E1003: the cut is over what fits).
+ */
+export async function cutGapsByPrice(
+  gaps: GapAnalysisCard[],
+  fits: (gap: GapAnalysisCard) => boolean,
+  keep: number,
+  mtgFormat: string | undefined,
+  resolveCards: (names: string[]) => Promise<Map<string, ScryfallCard>>
+): Promise<void> {
+  const kept: GapAnalysisCard[] = [];
+  for (let i = 0; i < gaps.length && kept.length < keep; i += PRICE_CHUNK) {
+    const chunk = gaps.slice(i, i + PRICE_CHUNK);
+    await stampCandidateCardData({ mtgFormat, gaps: chunk }, resolveCards);
+    kept.push(...chunk.filter(fits));
+  }
+  gaps.splice(0, gaps.length, ...kept.slice(0, keep));
 }

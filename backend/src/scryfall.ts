@@ -165,8 +165,42 @@ export async function resolveCards(rows: ImportRow[], cache: ScryfallCache): Pro
       : null;
   });
 
+  preferPrintingInFinish(rows, result.resolved, cache);
   return result;
 }
+
+/**
+ * A line with a name and a premium finish but no printing ("1 Sol Ring *F*")
+ * gets whichever printing a bare name resolves to, which often wasn't made in
+ * that finish. Swap it for a cached printing that was, else keep it. A row that
+ * names a set, number or id keeps exactly what it named, and so does one with
+ * no premium finish. One lookup per distinct card and finish.
+ */
+function preferPrintingInFinish(
+  rows: ImportRow[],
+  resolved: Array<ScryfallCard | undefined>,
+  cache: ScryfallCache
+): void {
+  const picks = new Map<string, ScryfallCard | null>();
+  rows.forEach((row, i) => {
+    const card = resolved[i];
+    const { finish } = row;
+    if (finish !== 'foil' && finish !== 'etched') return;
+    if (row.scryfallId || row.setCode || row.collectorNumber) return;
+    if (!card?.finishes || card.finishes.includes(finish)) return;
+    // A flavor name resolves to one printing, and naming it names that printing.
+    if (frontName(row.name) !== frontName(card.name)) return;
+    const key = `${finish}|${card.oracle_id}`;
+    let pick = picks.get(key);
+    if (pick === undefined) {
+      pick = cache.getCheapestInFinish(card, finish);
+      picks.set(key, pick);
+    }
+    if (pick) resolved[i] = pick;
+  });
+}
+
+const frontName = (name: string): string => name.split(' // ')[0].trim().toLowerCase();
 
 /**
  * Re-resolves the rows a pass left unresolved, each rewritten by `rewrite`

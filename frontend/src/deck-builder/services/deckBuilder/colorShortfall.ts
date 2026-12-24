@@ -80,3 +80,31 @@ export function isColorShort(
 ): boolean {
   return demand > 0 && production < demand * ratio && (production === 0 || demand >= minDemand);
 }
+
+const BASIC_COLOR: Record<string, string> = {
+  Plains: 'W',
+  Island: 'U',
+  Swamp: 'B',
+  Mountain: 'R',
+  Forest: 'G',
+};
+
+/**
+ * Drop a basic-for-basic "color is short" swap the castability read doesn't
+ * back: the count of pips against sources alone called a color short while
+ * every spell had its colors on curve. `missesOnCurve` is asked only when
+ * there is such a swap, since it runs a simulation.
+ */
+export async function dropUnbackedColorSwaps<
+  T extends { name: string; reasonCategory?: string },
+  S extends { removals: T[]; additions: T[] },
+>(swaps: S, missesOnCurve: (color: string) => Promise<boolean>): Promise<S> {
+  const isSwap = (c: T) => c.reasonCategory === 'color-rebalance';
+  const added = swaps.additions.find(isSwap);
+  if (!added || (await missesOnCurve(BASIC_COLOR[added.name]))) return swaps;
+  return {
+    ...swaps,
+    removals: swaps.removals.filter((c) => !isSwap(c)),
+    additions: swaps.additions.filter((c) => !isSwap(c)),
+  };
+}

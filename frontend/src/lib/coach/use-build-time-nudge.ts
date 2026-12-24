@@ -1,3 +1,5 @@
+import type { ScryfallCard } from '@/deck-builder/types';
+import { comboStillNeedsCard } from '@/lib/deck-analysis/combo-complete';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getLocalMutationToken } from '@/store/decks';
 import type { Deck } from '@/store/decks';
@@ -146,8 +148,13 @@ export function useBuildTimeNudge(args: {
     // 1. Combo completion — the highest-signal, least ambiguous event. A
     // combo can only be `inDeck` (every piece present) with the just-added
     // card among its pieces if this add was the piece that completed it.
-    const completed = comboData?.inDeck.find((m) =>
-      m.combo.cards.some((c) => c.cardName.toLowerCase() === cardName.toLowerCase())
+    const held = [deck.commander, deck.partnerCommander, ...deck.cards.map((c) => c.card)].filter(
+      (c): c is ScryfallCard => !!c
+    );
+    const completed = comboData?.inDeck.find(
+      (m) =>
+        m.combo.cards.some((c) => c.cardName.toLowerCase() === cardName.toLowerCase()) &&
+        !comboStillNeedsCard(m, held)
     );
     if (completed) {
       baselineRef.current = null;

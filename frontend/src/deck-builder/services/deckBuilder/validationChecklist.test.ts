@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { buildValidationChecklist, type ValidationInput } from './validationChecklist';
+import {
+  buildValidationChecklist,
+  summarizeValidation,
+  type ValidationInput,
+} from './validationChecklist';
 
 /** A 100-card Izzet deck: commander + 99 within {U,R}, no dupes. */
 function legalDeck(): ValidationInput['cards'] {
@@ -164,5 +168,45 @@ describe('buildValidationChecklist', () => {
 
     const heavy = buildValidationChecklist({ cards: legalDeck(), averageCmc: 4.2 });
     expect(heavy.checks.find((c) => c.id === 'curve')?.status).toBe('warn');
+  });
+});
+
+describe('any-number cards and unknown role targets', () => {
+  const rats = {
+    name: 'Relentless Rats',
+    color_identity: [],
+    oracle_text: 'A deck can have any number of cards named Relentless Rats.',
+  };
+  const nazgul = {
+    name: 'Nazgûl',
+    color_identity: [],
+    oracle_text: 'A deck can have up to nine cards named Nazgûl.',
+  };
+  const singleton = (cards: ValidationInput['cards']) =>
+    buildValidationChecklist({ cards }).checks.find((c) => c.id === 'singleton')!;
+
+  it('passes singleton for cards that lift their own limit', () => {
+    expect(singleton([rats, rats, rats]).status).toBe('pass');
+    expect(singleton(Array(9).fill(nazgul)).status).toBe('pass');
+    expect(singleton(Array(10).fill(nazgul)).status).toBe('fail');
+    expect(singleton([{ name: 'Sol Ring' }, { name: 'Sol Ring' }]).status).toBe('fail');
+  });
+
+  it('says role counts were not checked when a commander deck has no targets', () => {
+    const r = buildValidationChecklist({ cards: legalDeck(), expectsRoleTargets: true });
+    expect(r.rolesUnchecked).toBe(true);
+    const summary = summarizeValidation({ ...r, hardFails: 0, softWarns: 0 });
+    expect(summary.label).toBe('Roles unchecked');
+    expect(summary.reason).toContain("Role counts weren't checked");
+  });
+
+  it('stays quiet when the targets are known, or the format has none', () => {
+    const known = buildValidationChecklist({
+      cards: legalDeck(),
+      expectsRoleTargets: true,
+      roleTargets: ROLE_TARGETS,
+    });
+    expect(known.rolesUnchecked).toBe(false);
+    expect(buildValidationChecklist({ cards: legalDeck() }).rolesUnchecked).toBe(false);
   });
 });

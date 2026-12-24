@@ -101,6 +101,21 @@ describe('buildNextBestMoves', () => {
     expect(moves.map((m) => m.id)).toEqual(['curve']);
   });
 
+  it('never says a card is played in 0% of decks', () => {
+    const detail = (inclusion: number) =>
+      buildNextBestMoves(
+        base({
+          roleCounts: { ramp: 2 },
+          roleTargets: { ramp: 10 },
+          gapAnalysis: [gap('Cultivate', { role: 'ramp', inclusion })],
+          planScore: plan({ roles: sub(40) }),
+        })
+      ).find((m) => m.id === 'roles-ramp')?.detail;
+    expect(detail(0)).toContain("Add Cultivate, not on this commander's EDHREC page.");
+    expect(detail(0.3)).toContain('played in under 1% of decks like this.');
+    expect(detail(60)).toContain('played in 60% of decks like this.');
+  });
+
   it('matches a role-deficit to a same-role gap card', () => {
     const moves = buildNextBestMoves(
       base({
@@ -465,5 +480,12 @@ describe('buildNextBestMoves', () => {
       expect(moves[0].id).toBe('size-over');
       expect(moves[1].id).toBe('land-count');
     });
+  });
+});
+
+describe('one-card deck wording', () => {
+  it('says "1 card", not "1 cards"', () => {
+    const moves = buildNextBestMoves(base({ cardCount: 1, deckTarget: 99 }));
+    expect(moves.find((m) => m.id === 'size-under')!.detail).toMatch(/^Your deck has 1 card,/);
   });
 });

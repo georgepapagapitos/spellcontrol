@@ -25,7 +25,8 @@ export interface WhyFactor {
   tone: FactorTone;
 }
 
-const pct = (n: number): string => `${Math.round(n)}%`;
+// A listed card can sit under half a percent: never worded as 0%.
+const pct = (n: number): string => (n > 0 && n < 1 ? 'under 1%' : `${Math.round(n)}%`);
 
 /**
  * EDHREC synergy as a whole percent. The score is a -1..1 fraction (0.12 is
@@ -66,7 +67,7 @@ export function buildSwapAlternativeFactors(s: SwapAlternativeSignals): WhyFacto
       ? { text: 'Already in your collection.', tone: 'pro' }
       : { text: 'Not in your collection yet', tone: 'con' }
   );
-  if (typeof s.inclusion === 'number') {
+  if (typeof s.inclusion === 'number' && s.inclusion > 0) {
     const word = stapleWord(s.inclusion);
     out.push(
       word === 'fringe'
@@ -124,7 +125,7 @@ export function buildBudgetSwapFactors(s: BudgetSwapSignals): WhyFactor[] {
   } else {
     out.push({ text: 'A step down in power for the savings.', tone: 'con' });
   }
-  if (typeof s.suggestionInclusion === 'number') {
+  if (typeof s.suggestionInclusion === 'number' && s.suggestionInclusion > 0) {
     const word = stapleWord(s.suggestionInclusion);
     out.push(
       word === 'fringe'
@@ -171,7 +172,7 @@ export function buildGapAddFactors(s: GapAddSignals): WhyFactor[] {
       tone: 'pro',
     });
   }
-  if (typeof s.inclusion === 'number') {
+  if (typeof s.inclusion === 'number' && s.inclusion > 0) {
     const word = stapleWord(s.inclusion);
     out.push(
       word === 'fringe'
@@ -217,7 +218,7 @@ export function buildSynergyPickFactors(s: SynergyPickSignals): WhyFactor[] {
       : { text: `Feeds your ${s.axisLabel} payoffs.`, tone: 'pro' }
   );
   out.push(
-    typeof s.inclusion === 'number'
+    typeof s.inclusion === 'number' && s.inclusion > 0
       ? { text: `Under the radar: ${pct(s.inclusion)} of similar decks run it`, tone: 'neutral' }
       : {
           text: 'An off-meta pick with no play-rate data.',
@@ -311,7 +312,8 @@ export function buildOptimizeFactors(kind: 'add' | 'cut', s: OptimizeSignals): W
   const out: WhyFactor[] = [];
   const lead = kind === 'cut' ? optimizeCutLine(s) : optimizeAddLine(s);
   if (lead) out.push(lead);
-  if (typeof s.inclusion === 'number') {
+  // 0 is "not on the page", not a rate to quote.
+  if (typeof s.inclusion === 'number' && s.inclusion > 0) {
     if (kind === 'cut') {
       out.push(
         s.inclusion < 25
@@ -379,7 +381,7 @@ export function buildBracketMoveFactors(s: BracketMoveSignals): WhyFactor[] {
       tone: 'neutral',
     });
   }
-  if (s.type !== 'cut' && typeof s.inclusion === 'number') {
+  if (s.type !== 'cut' && typeof s.inclusion === 'number' && s.inclusion > 0) {
     const word = stapleWord(s.inclusion);
     out.push(
       word === 'fringe'
@@ -533,7 +535,7 @@ export function buildCutFactors(s: CutSignals): WhyFactor[] {
   } else if (s.sameType && s.typeLabel) {
     out.push({ text: `Same card type (${s.typeLabel})`, tone: 'neutral' });
   }
-  if (typeof s.inclusion === 'number') {
+  if (typeof s.inclusion === 'number' && s.inclusion > 0) {
     out.push(
       s.inclusion < 25
         ? { text: `Lightly played here (${pct(s.inclusion)} of decks)`, tone: 'pro' }

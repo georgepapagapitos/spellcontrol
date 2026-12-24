@@ -93,6 +93,7 @@ function setup(first: Deck) {
     ({ deck, allocations }: Props) => {
       const analysis = useDeckAnalysisData({
         deck,
+        zoneComboData: null,
         mainboardComboData: null,
         comboData: { loading: false } as never,
         commanderColorIdentity: identity,

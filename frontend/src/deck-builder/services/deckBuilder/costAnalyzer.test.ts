@@ -89,6 +89,13 @@ describe('classifyConfidence', () => {
     );
   });
 
+  it('never calls a swap a drop-in when the current card is not on the page', () => {
+    // 0 is unknown, not a rate the suggestion can match.
+    expect(classifyConfidence(0, 3, { name: 's', price: 1, inclusion: 8, cmc: 3 })).toBe(
+      'sidegrade'
+    );
+  });
+
   it('budget when suggestion has zero inclusion', () => {
     expect(classifyConfidence(60, 3, { name: 's', price: 1, inclusion: 0, cmc: 3 })).toBe('budget');
   });
@@ -412,5 +419,21 @@ describe('buildCostPlan suggestion quality', () => {
     }).spellRows;
     expect(row.currentInclusion).toBe(45);
     expect(row.confidence).toBe('sidegrade');
+  });
+});
+
+describe('buildCostPlan: one replacement is offered once', () => {
+  // Two expensive cards of one role were both offered the same cheap card, so
+  // "Apply all drop-ins" added two copies.
+  it('gives the second card another replacement', () => {
+    const plan = buildCostPlan(
+      [card({ name: 'Dear One', usd: '30.00' }), card({ name: 'Dear Two', usd: '30.00' })],
+      'Boss',
+      undefined,
+      [rec({ name: 'Cheap', price: '1.00' }), rec({ name: 'Cheap Too', price: '2.00' })]
+    );
+    const offered = plan.spellRows.map((r) => r.suggestionName);
+    expect(offered).toHaveLength(2);
+    expect(new Set(offered).size).toBe(2);
   });
 });

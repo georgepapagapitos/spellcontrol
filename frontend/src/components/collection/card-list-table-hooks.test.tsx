@@ -34,10 +34,7 @@ function row(key: string, c: EnrichedCard, qty = 1): Row {
     key,
     card: c,
     qty,
-    binderId: null,
     binderName: null,
-    binderColor: null,
-    binders: [],
     copyIds: [c.copyId],
   };
 }
@@ -225,7 +222,7 @@ describe('useAllocationsFor', () => {
     const etched = { ...card('e1', 'p1', 'Bolt'), foil: true, finish: 'etched' } as EnrichedCard;
     const foil = { ...card('f1', 'p1', 'Bolt'), foil: true, finish: 'foil' } as EnrichedCard;
     const allCards = [etched, foil];
-    const rows = buildRows(allCards, new Map(), true);
+    const rows = buildRows(allCards, true);
     expect(rows).toHaveLength(2);
     const { result } = renderHook(() =>
       useAllocationsFor(true, allCards, new Map([['e1', inDeck]]))

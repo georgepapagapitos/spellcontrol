@@ -7,6 +7,13 @@ import type { WinConditionAnalysis } from '@/deck-builder/services/winConditions
 import { comboEndsGame, winningResultsFirst } from '@/deck-builder/services/winConditions/detect';
 import type { DeckPayoffs } from '@/deck-builder/services/winConditions/comboPayoffs';
 
+/** The play-rate clause after a card's name. 0 is a card the page doesn't list. */
+function playedIn(inclusion: number, place: string): string {
+  if (!(inclusion > 0)) return ", not on this commander's EDHREC page";
+  const share = inclusion < 1 ? 'under 1%' : `${Math.round(inclusion)}%`;
+  return `, played in ${share} of ${place} like this`;
+}
+
 /**
  * One ranked, data-grounded suggestion for the single highest-leverage change
  * to a Commander deck. Tier orders priority (1 = structural, 2 = weak sub-score,
@@ -206,7 +213,7 @@ export function buildNextBestMoves(input: NextBestMoveInput): NextBestMove[] {
       id: 'size-over',
       tier: 1,
       title: `Trim ${excess} card${excess === 1 ? '' : 's'}`,
-      detail: `Your deck has ${cardCount} cards, ${excess} over the ${deckTarget}-card target. Cut your weakest ${excess === 1 ? 'card' : 'cards'}.`,
+      detail: `Your deck has ${cardCount} card${cardCount === 1 ? '' : 's'}, ${excess} over the ${deckTarget}-card target. Cut your weakest ${excess === 1 ? 'card' : 'cards'}.`,
       navigateTo: 'deck',
     });
   } else if (excess < 0) {
@@ -215,7 +222,7 @@ export function buildNextBestMoves(input: NextBestMoveInput): NextBestMove[] {
       id: 'size-under',
       tier: 1,
       title: `Add ${short} card${short === 1 ? '' : 's'}`,
-      detail: `Your deck has ${cardCount} cards, ${short} under the ${deckTarget}-card target. Fill the remaining ${short === 1 ? 'slot' : 'slots'}.`,
+      detail: `Your deck has ${cardCount} card${cardCount === 1 ? '' : 's'}, ${short} under the ${deckTarget}-card target. Fill the remaining ${short === 1 ? 'slot' : 'slots'}.`,
       navigateTo: 'deck',
     });
   }
@@ -278,8 +285,8 @@ export function buildNextBestMoves(input: NextBestMoveInput): NextBestMove[] {
           cardName: gap?.name,
           detail: gap
             ? owns
-              ? `Light on ${labelLower} (${deficit.current} of ${deficit.target}). You own ${gap.name}, played in ${Math.round(gap.inclusion)}% of decks like this.`
-              : `Light on ${labelLower} (${deficit.current} of ${deficit.target}). Add ${gap.name}, played in ${Math.round(gap.inclusion)}% of decks like this.`
+              ? `Light on ${labelLower} (${deficit.current} of ${deficit.target}). You own ${gap.name}${playedIn(gap.inclusion, 'decks')}.`
+              : `Light on ${labelLower} (${deficit.current} of ${deficit.target}). Add ${gap.name}${playedIn(gap.inclusion, 'decks')}.`
             : `Light on ${labelLower} (${deficit.current} of ${deficit.target}). Add more ${labelLower} to hit the target.`,
           navigateTo: SUBSCORE_VIEW.roles,
           focus: 'fill-gaps',
@@ -321,8 +328,8 @@ export function buildNextBestMoves(input: NextBestMoveInput): NextBestMove[] {
           cardName: gap?.name,
           detail: gap
             ? owns
-              ? `${sub.surface} You own ${gap.name}, played in ${Math.round(gap.inclusion)}% of builds like this.`
-              : `${sub.surface} Add ${gap.name}, played in ${Math.round(gap.inclusion)}% of builds like this.`
+              ? `${sub.surface} You own ${gap.name}${playedIn(gap.inclusion, 'builds')}.`
+              : `${sub.surface} Add ${gap.name}${playedIn(gap.inclusion, 'builds')}.`
             : `${sub.surface} Add more on-theme cards.`,
           navigateTo: SUBSCORE_VIEW.strategy,
           focus: 'upgrade',

@@ -1,3 +1,4 @@
+import { isPartialAnalysis } from '@/lib/deck-analysis/partial-analysis';
 import { estimatedBracket, statedBracket } from '@/lib/deck/bracket-scheme';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { useDecksStore, type Deck } from '@/store/decks';
@@ -7,7 +8,12 @@ import { fromGapCard, type ChangeOwnership } from '@/lib/coach/deck-change';
 import type { GapAnalysisCard } from '@/deck-builder/types';
 import { useReplaceCuts } from '@/lib/coach/replace-cuts';
 import { onPlanCombos } from '@/lib/coach/coach-changes';
-import { combosThatFit, gapsThatFit, useCoachSettings } from '@/lib/coach/deck-settings-fit';
+import {
+  combosThatFit,
+  gapFitBeforePricing,
+  gapsThatFit,
+  useCoachSettings,
+} from '@/lib/coach/deck-settings-fit';
 import { analyzeDeck } from '@/lib/deck-analysis/deck-analysis';
 import { useTaggerReady } from '@/lib/cards/use-tagger-ready';
 import type { CrossDeckMove } from '@/lib/coach/cross-deck-moves';
@@ -15,10 +21,16 @@ import { createCrossDeckMovesMemo } from '@/lib/coach/cross-deck-moves-memo';
 import { computeRoleCounts } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
 import { useDeckCombos } from '@/lib/deck-analysis/use-deck-combos';
 import { useCommanderBracketAnalysis } from '@/lib/deck-analysis/use-commander-bracket-analysis';
+import { PARTIAL_SUFFIX } from '@/lib/deck-analysis/partial-analysis';
+import { useCardFactsReady } from '@/lib/deck/use-card-facts-ready';
 import { buildUpgradePlanTools } from '@/lib/coach/upgrade-plan-tools';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
 import { deckMainboardSize } from '@/lib/deck/deck-validation';
 import { useSuggestGroups } from './use-suggest-groups';
+import { ruleBreak } from '@/lib/deck/suggestion-rules';
+import { useBanList } from '@/lib/deck/use-ban-list';
+import { useRefusedNames } from '@/lib/coach/refused-suggestions';
+import { keptFromCuts } from '@/lib/deck/deck-locks';
 import type { ComboMatchResponse } from '@/types/combos';
 import type { EnrichedCard } from '@spellcontrol/binder-routing';
 import type { AllocationInfo } from '@/lib/collection/allocations';
@@ -28,6 +40,7 @@ const NO_MOVES: CrossDeckMove[] = [];
 
 export function useDeckAnalysisData({
   deck,
+  zoneComboData,
   mainboardComboData,
   comboData,
   commanderColorIdentity,
@@ -41,6 +54,8 @@ export function useDeckAnalysisData({
   ownedOnly,
 }: {
   deck: Deck;
+  /** Every mainboard match; the analysis checks what it needs itself. */
+  zoneComboData: ComboMatchResponse | null;
   mainboardComboData: ComboMatchResponse | null;
   comboData: ReturnType<typeof useDeckCombos>;
   commanderColorIdentity: string[];
@@ -64,12 +79,17 @@ export function useDeckAnalysisData({
   // Coach shows only moves the deck's saved settings allow (price, budget, rarity, …).
   const coachSettings = useCoachSettings(deck, ownedNames, mainboardLimit);
   // The analysis' "cards to consider" fits those settings before its top-30 cut.
-  const gapFit = useMemo(() => {
-    const fit = coachSettings.fit;
-    return fit
+  const gapFit = useMemo(
+    () => gapFitBeforePricing(coachSettings.check, ownershipFor),
+    [coachSettings.check, ownershipFor]
+  );
+  // Under a cap or a budget the cut is made again, over priced cards.
+  const pricedGapFit = useMemo(() => {
+    const { fit, savesMoney } = coachSettings;
+    return fit && savesMoney
       ? (gap: GapAnalysisCard) => fit(fromGapCard(gap, ownershipFor(gap.name)))
       : undefined;
-  }, [coachSettings.fit, ownershipFor]);
+  }, [coachSettings, ownershipFor]);
   // Two sizes, never swapped. The format's size (99) keys the role tables and
   // the build plan, as in generation; the mainboard target (98 with a partner)
   // only answers "is the deck full".
@@ -79,7 +99,7 @@ export function useDeckAnalysisData({
     : undefined;
   const bracketAnalysis = useCommanderBracketAnalysis({
     deck,
-    comboData: mainboardComboData,
+    comboData: zoneComboData,
     combosLoading: comboData.loading,
     formatMainboardSize,
     mainboardTarget,
@@ -90,6 +110,7 @@ export function useDeckAnalysisData({
     // hook recomputes the plan when the target changes, not only when cards do.
     bracketOverride: deck?.bracketOverride,
     gapFit,
+    pricedGapFit,
   });
 
   // Build-time coach nudge (E169 Half B) — surfaces at most one combo/
@@ -143,7 +164,19 @@ export function useDeckAnalysisData({
     [crossDeckInput, findMoves]
   );
   // Straight after switching decks the answer is still the last deck's.
-  const crossDeckMoves = crossDeckInput?.toDeckId === crossDeckTarget ? deferredMoves : NO_MOVES;
+  const foundMoves = crossDeckInput?.toDeckId === crossDeckTarget ? deferredMoves : NO_MOVES;
+  // A collection's stored card data can predate a ban: the live list drops those
+  // moves here, without scanning the decks again when it arrives.
+  const bannedNames = useBanList(formatConfig?.legalityKey ?? 'commander');
+  const crossDeckMoves = useMemo(
+    () =>
+      bannedNames?.size
+        ? foundMoves.filter(
+            (m) => !bannedNames.has(m.cardName) && !bannedNames.has(m.replacementName)
+          )
+        : foundMoves,
+    [foundMoves, bannedNames]
+  );
 
   // Curve-derived land-count advice for the hero — the lands RoleHealth from
   // the same analyzeDeck the Analysis panel renders, so badge and hero agree
@@ -184,12 +217,14 @@ export function useDeckAnalysisData({
   // E458: the upgrade plan's bracket side. Built only while the plan is open:
   // it runs the estimator, which a closed sheet has no use for.
   const planAvailable = !!deck?.commander && !!formatConfig?.hasCommander;
+  const cardFacts = useCardFactsReady(planOpen, true);
   const upgradePlanTools = useMemo(() => {
     if (!planOpen || !deck?.commander || !DECK_FORMAT_CONFIGS[deck.format].hasCommander) {
       return null;
     }
-    return buildUpgradePlanTools({
+    const tools = buildUpgradePlanTools({
       deckCards: deck.cards.map((c) => c.card),
+      kept: keptFromCuts(deck),
       commanderNames: [deck.commander.name, deck.partnerCommander?.name].filter(
         (n): n is string => !!n
       ),
@@ -200,8 +235,14 @@ export function useDeckAnalysisData({
       estimate: estimatedBracket(deck) ?? 2,
       stated: statedBracket(deck),
       cardInclusionMap: deck.cardInclusionMap,
+      commanders: [deck.commander, deck.partnerCommander ?? []].flat(),
+      gaps: deck.gapAnalysis,
+      winConditions: deck.winConditions,
+      flagged: [...(deck.optimizeSwaps?.removals ?? []), ...(deck.misfits ?? [])],
     });
-  }, [planOpen, deck, mainboardComboData, liveRoleCounts]);
+    return { ...tools, cardFacts };
+    // liveRoleCounts is recomputed when the tagger loads, so the protections are too.
+  }, [planOpen, deck, mainboardComboData, liveRoleCounts, cardFacts]);
 
   const replaceCuts = useReplaceCuts(
     deck,
@@ -210,14 +251,22 @@ export function useDeckAnalysisData({
     mainboardLimit
   );
   // "Next best move": the highest-leverage change, from the PlanScore, role gaps and near-miss combos.
+  const refused = useRefusedNames(deck);
   const nextBestMoves = useMemo(() => {
     if (!deck || !DECK_FORMAT_CONFIGS[deck.format].hasCommander) return [];
     const roleCounts = liveRoleCounts ?? {};
+    // Banned, or already refused this session: the next move shows instead.
+    const unavailable = (name: string) =>
+      !!bannedNames?.has(name) || refused.has(name.toLowerCase());
     return buildNextBestMoves({
-      planScore: deck.planScore,
+      // Unscored while lookups are unfinished: no "soft spot" move from it.
+      planScore: isPartialAnalysis(deck.gradeBracketSignature) ? undefined : deck.planScore,
       roleCounts,
       roleTargets: deck.roleTargets ?? {},
-      gapAnalysis: gapsThatFit(deck.gapAnalysis, coachSettings.fit, ownershipFor),
+      // The stored list can still name cards added since it was worked out.
+      gapAnalysis: gapsThatFit(deck.gapAnalysis, coachSettings.fit, ownershipFor)?.filter(
+        (g) => !unavailable(g.name) && !ruleBreak({ name: g.name }, deck)
+      ),
       // Count the commander zone too (incl. a partner) so the total matches
       // the Deck tab's header and the 100-card (deckSize) target — commanders
       // live in their own fields, not in deck.cards.
@@ -226,6 +275,11 @@ export function useDeckAnalysisData({
       oneAwayCombos: onPlanCombos(
         combosThatFit(mainboardComboData?.oneAway, coachSettings.fit, ownershipFor),
         deck.suggestionCards
+      )?.filter(
+        (m) =>
+          !m.combo.cards.some(
+            (c) => m.missingOracleIds.includes(c.oracleId) && unavailable(c.cardName)
+          )
       ),
       deckPayoffs: coachSettings.deckPayoffs,
       ownedNames,
@@ -243,6 +297,8 @@ export function useDeckAnalysisData({
     landAdvice,
     coachSettings,
     ownershipFor,
+    bannedNames,
+    refused,
   ]);
 
   // UX-310: whether the async commander-deck analysis is still in its first
@@ -267,7 +323,8 @@ export function useDeckAnalysisData({
     if (!deck) return null;
     if (analysisState !== 'ready') return null;
     if (!deck.gradeBracketSignature) return null;
-    return `${deck.id}:${deck.gradeBracketSignature}`;
+    // The score reveal fires once per content: a partial run completing is not new.
+    return `${deck.id}:${deck.gradeBracketSignature.replace(PARTIAL_SUFFIX, '')}`;
   }, [deck, analysisState]);
 
   return {

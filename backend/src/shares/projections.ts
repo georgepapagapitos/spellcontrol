@@ -620,7 +620,10 @@ export function projectDeck(owner: ShareOwner, deckRaw: unknown): PublicDeck | n
     // bracketFit / misfits / aiScope — are absent by omission: this projection
     // is an allowlist, so a new Deck field is withheld until someone adds it
     // here on purpose.
-    planScore: r.planScore ?? undefined,
+    // Scored without all its card lookups: not the deck's score (E1218).
+    planScore: String(r.gradeBracketSignature).endsWith('#partial')
+      ? undefined
+      : (r.planScore ?? undefined),
     synergyAnalysis: r.synergyAnalysis ?? undefined,
     winConditions: r.winConditions ?? undefined,
     winConTags: asStringArray(r.winConTags),

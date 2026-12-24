@@ -15,6 +15,8 @@ import {
   pickCollectionCopy,
 } from '@/lib/collection/allocations';
 import { genId } from '@/lib/util/id';
+import { refusal } from '@/lib/deck/suggestion-rules';
+import { keptFromCuts } from '@/lib/deck/deck-locks';
 
 export interface PlanStep {
   addName: string;
@@ -96,6 +98,10 @@ export async function applyUpgradePlan(
      *  be taken back when the user left, with a "Deleted" toast. Defaults to
      *  `deckId` itself. */
     target?: () => string | null;
+    /** Told why, for each step the deck can't take. */
+    onRefused?: (message: string) => void;
+    /** The live ban list, when loaded. */
+    bannedNames?: ReadonlySet<string> | null;
   }
 ): Promise<number> {
   const cards = await lookupWithDeadline(
@@ -123,13 +129,36 @@ export async function applyUpgradePlan(
   const cut = new Set<string>();
   const added: DeckCard[] = [];
   const applied: PlanStep[] = [];
+  const kept = keptFromCuts(deck);
   for (const step of steps) {
     const card = cards.get(step.addName);
-    if (!card) continue;
+    if (!card) {
+      options.onRefused?.(`Couldn't find ${step.addName}.`);
+      continue;
+    }
     let slotId: string | undefined;
     if (step.cutName) {
+      // A locked or must-include card stays, whatever the plan says.
+      if (kept.has(step.cutName)) {
+        options.onRefused?.(`${step.cutName} is locked in this deck.`);
+        continue;
+      }
       slotId = slotsByName.get(step.cutName.toLowerCase())?.shift();
-      if (!slotId) continue;
+      if (!slotId) {
+        options.onRefused?.(`${step.cutName} is no longer in the deck.`);
+        continue;
+      }
+    }
+    // Against the deck as this plan leaves it: earlier cuts out, earlier adds in.
+    const soFar = [...deck.cards.filter((c) => !cut.has(c.slotId)), ...added];
+    const no = refusal(
+      card,
+      { ...deck, cards: soFar },
+      { removingSlotId: slotId, bannedNames: options.bannedNames }
+    );
+    if (no) {
+      options.onRefused?.(no);
+      continue;
     }
     const claim = pickCollectionCopy(step.addName, collection, allocations, card.id);
     // Claimed here so a second step can't take the same physical copy.

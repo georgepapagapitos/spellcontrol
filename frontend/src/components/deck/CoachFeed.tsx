@@ -1,7 +1,7 @@
 import '@/styles/deck-builder-analysis.css';
 import './CoachFeed.css';
 import type { EdhrecGap } from '@/deck-builder/services/edhrec/missing';
-import { type JSX, useMemo, useState, useEffect, useRef, useCallback, type ReactNode } from 'react';
+import { type JSX, useMemo, useState, useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from 'lucide-react';
 import { DeckCardRow } from './DeckCardRow';
@@ -22,13 +22,15 @@ import {
 import { VerdictBadge } from './VerdictBadge';
 import { Button } from '@/components/shared/Button';
 import { EmptyState } from '@/components/shared/EmptyState';
+import { LoadError } from '@/components/shared/LoadError';
 import { Surface } from '@/components/shared/Surface';
+import { isPartialAnalysis } from '@/lib/deck-analysis/partial-analysis';
 import { useDeckHoverPeek } from './use-deck-hover-peek';
 import { useTouchPeek } from '@/lib/overlays/use-touch-peek';
 import { useCardCarousel, type CarouselEntry } from './useCardCarousel';
 import { useOwnedCardThumb } from '@/lib/cards/owned-printing';
 import { classifyInclusion } from '@/lib/deck-analysis/inclusion-label';
-import { buildCoachChanges } from '@/lib/coach/coach-changes';
+import { buildCoachChanges, deckGuards } from '@/lib/coach/coach-changes';
 import type { Hold } from '@/lib/coach/contention';
 import { CutsBuys } from './CutsBuys';
 import { isOffMetaChange, type Change, type ChangeOwnership } from '@/lib/coach/deck-change';
@@ -41,7 +43,9 @@ import {
 import { cutLane, isPairedCut } from '@/lib/coach/coach-cut-swaps';
 import { useCutSwaps, type CutSwapSources } from '@/lib/coach/use-cut-swaps';
 import { usePlanJudge } from '@/lib/coach/use-plan-judge';
+import { useBoundedWait } from '@/lib/coach/use-bounded-wait';
 import { feedSkeletonStatus, useSettledFeed } from './use-settled-feed';
+import { useRowLeave } from './use-row-leave';
 import { useFilterCycle } from './use-filter-cycle';
 import { useCoachFeedLabels } from './use-coach-feed-labels';
 import { HiddenSuggestions } from './HiddenSuggestions';
@@ -114,7 +118,8 @@ export interface CoachFeedProps {
    */
   deckNames: Set<string>;
   // Apply dispatch
-  onApplyMove: (change: Change) => void | Promise<void>;
+  /** False when nothing was applied: the row comes back. */
+  onApplyMove: (change: Change) => void | Promise<boolean | void>;
   onApplyAllDropIns: (
     swaps: Array<{ removeName: string; addName: string }>
   ) => void | Promise<void>;
@@ -140,6 +145,8 @@ export interface CoachFeedProps {
   analysisState?: 'pending' | 'ready' | 'error'; // E162: 'error' = first attempt failed/stalled
   /** E162: retries a failed/stalled first analysis. Passed only when analysisState is 'error'. */
   onRetryAnalysis?: () => void;
+  /** A retry is being answered. */
+  retryingAnalysis?: boolean;
   /** Why the analysis ran without EDHREC (E1174); the skeleton says why. */
   edhrecMissing?: EdhrecGap | null;
   edhrecPair?: boolean; // a partner pair: the no-page note says "these commanders"
@@ -191,12 +198,17 @@ export interface CoachFeedProps {
     /** Null until the plan opens: building them runs the estimator. */
     tools: UpgradePlanTools | null;
     open: boolean;
+    /** The land pool is still being fetched: its moves would join a plan already shown. */
+    landsLoading?: boolean;
     onOpenChange: (open: boolean) => void;
     /** Resolves with how many steps landed (0 when none did or the sheet
      *  closed first). `signal` is required so no wrapper can drop it. */
     onApply: (steps: PlanStep[], toCopy: boolean, signal: AbortSignal) => Promise<number>;
   };
 }
+
+/** The longest the upgrade plan waits for the fetched lands. */
+const LANDS_WAIT_MS = 5_000;
 
 // ── Component ──────────────────────────────────────────────────────────────
 
@@ -236,6 +248,7 @@ export function CoachFeed({
   onFilterHandled,
   analysisState = 'ready',
   onRetryAnalysis,
+  retryingAnalysis,
   edhrecMissing = null,
   edhrecPair: pair,
   commanderName,
@@ -323,71 +336,15 @@ export function CoachFeed({
     onFilterHandled?.();
   }, [initialFilter, onFilterHandled]);
 
-  // ── Row-leave animation (animate, THEN apply) ────────────────────────────
-  // The persisted analyses don't recompute synchronously, and a cut mutates the
-  // store synchronously — so "apply first, animate the survivor" either snaps
-  // the row back (adds) or never shows the animation at all (cuts). Instead:
-  // clicking Apply marks the row leaving and PARKS the Change; the apply fires
-  // on animationend (or immediately under reduced motion / on unmount, so a
-  // mid-animation tab switch can't lose the user's click). After the apply the
-  // id sits in `departedIds` to bridge any async gap before the deck update
-  // drops the row from the data; an effect prunes departed ids the moment the
-  // data no longer contains them, so an UNDONE apply brings its row back.
-  const [leavingIds, setLeavingIds] = useState<Set<string>>(new Set());
-  const [departedIds, setDepartedIds] = useState<Set<string>>(new Set());
-  const pendingApplyRef = useRef(new Map<string, Change>());
-  const onApplyMoveRef = useRef(onApplyMove);
-  useEffect(() => {
-    onApplyMoveRef.current = onApplyMove;
-  }, [onApplyMove]);
-
-  const prefersReducedMotion = useCallback(
-    () =>
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true,
-    []
-  );
-
-  const handleApplyWithLeave = useCallback(
-    (change: Change) => {
-      if (prefersReducedMotion()) {
-        void onApplyMoveRef.current(change);
-        return;
-      }
-      pendingApplyRef.current.set(change.id, change);
-      setLeavingIds((prev) => new Set([...prev, change.id]));
-    },
-    [prefersReducedMotion]
-  );
-
-  const handleLeavingAnimationEnd = useCallback((id: string, e: React.AnimationEvent) => {
-    if (e.animationName !== 'coach-row-leave') return;
-    const change = pendingApplyRef.current.get(id);
-    pendingApplyRef.current.delete(id);
-    if (change) void onApplyMoveRef.current(change);
-    setLeavingIds((prev) => {
-      const next = new Set(prev);
-      next.delete(id);
-      return next;
-    });
-    // Hide the row while the (possibly async) apply propagates to the deck;
-    // the pruning effect below releases the id once the data drops the row.
-    setDepartedIds((prev) => new Set([...prev, id]));
-  }, []);
-
-  // A mid-animation unmount must not swallow the click — flush pending applies.
-  useEffect(
-    () => () => {
-      for (const change of pendingApplyRef.current.values()) {
-        void onApplyMoveRef.current(change);
-      }
-      pendingApplyRef.current.clear();
-    },
-    []
-  );
+  const {
+    leavingIds,
+    departedIds,
+    setDepartedIds,
+    handleApplyWithLeave,
+    handleLeavingAnimationEnd,
+  } = useRowLeave(onApplyMove);
 
   // ── Build all changes ────────────────────────────────────────────────────
-
   const unfiltered = useMemo<Change[]>(
     () =>
       buildCoachChanges(
@@ -402,6 +359,7 @@ export function CoachFeed({
           landUpgrades,
           oneAwayCombos,
           crossDeckMoves,
+          ...deckGuards(cutSwaps?.deck),
         },
         resolveOwnership,
         deckNames,
@@ -421,6 +379,7 @@ export function CoachFeed({
       crossDeckMoves,
       resolveOwnership,
       deckNames,
+      cutSwaps?.deck,
       settingsBreak,
     ]
   );
@@ -474,6 +433,8 @@ export function CoachFeed({
   }, [allChanges, ctx]);
 
   const skeletonStatus = feedSkeletonStatus(analysisState, edhrecMissing);
+  // Lookups didn't finish: an empty list is unknown, not "nothing to coach".
+  const unfinished = isPartialAnalysis(cutSwaps?.deck.gradeBracketSignature);
 
   // ── Settle, then never reorder (E627) ─────────────────────────────────────
   const { ranked, holding } = useSettledFeed({
@@ -486,9 +447,8 @@ export function CoachFeed({
 
   // ── Separate adds/swaps from cuts ────────────────────────────────────────
 
-  // Release departed ids once the deck update has genuinely dropped their rows
-  // from the data — after that the id is stale bookkeeping, and if the row ever
-  // legitimately returns (the apply was undone), it must not stay hidden.
+  // Release departed ids once the deck update has dropped their rows: after that
+  // the id is stale, and a row that returns (the apply was undone) must show.
   // Render-phase adjustment (react.dev "storing information from previous renders"):
   // guarded setState during render, NOT an effect, so no stale frame commits.
   const liveIds = useMemo(() => new Set(ranked.map((r) => r.change.id)), [ranked]);
@@ -509,9 +469,16 @@ export function CoachFeed({
   // Legacy order stays; the pairing adds the replacement (verdicts land in one batch).
   const cutChanges = useMemo(() => cuts.map((r) => r.change), [cuts]);
   const env = { resolveOwnership, settingsBreak, holds: holdsFor };
-  const cutPairing = useCutSwaps(cutChanges, cutSwaps, env, combosLoading);
+  // Both read the combos and the analysis: built before either lands, they judged looser.
+  const judgeHold = combosLoading || analysisState === 'pending';
+  const cutPairing = useCutSwaps(cutChanges, cutSwaps, env, judgeHold);
   const cutsLoading = cutPairing.state.status === 'loading' && cuts.length > 0;
-  const planJudge = usePlanJudge(cutSwaps, upgradePlan?.open === true, combosLoading);
+  const planJudge = usePlanJudge(cutSwaps, upgradePlan?.open === true, judgeHold);
+  // Apply waits for the lands the plan would take, not for ever.
+  const awaitingLands = useBoundedWait(
+    !!upgradePlan?.open && !!upgradePlan.landsLoading,
+    LANDS_WAIT_MS
+  );
   // A replacement the player hid counts as unavailable, like one already in the deck.
   const lane = useMemo(
     () =>
@@ -696,7 +663,13 @@ export function CoachFeed({
       tools={upgradePlan.tools}
       commanderName={commanderName}
       // The plan's bracket and judge read the combos too, so it waits for them.
-      analysisState={combosLoading || planJudge.status === 'loading' ? 'pending' : analysisState}
+      // A failed analysis wins: nothing it would wait for can mend it.
+      analysisState={
+        analysisState !== 'error' &&
+        (combosLoading || awaitingLands || planJudge.status === 'loading')
+          ? 'pending'
+          : analysisState
+      }
       judge={planJudge.status === 'ready' ? planJudge.judge : undefined}
       edhrecMissing={edhrecMissing}
       edhrecPair={pair}
@@ -790,7 +763,14 @@ export function CoachFeed({
           Suggestions
         </h4>
         {!isPending && allChanges.length === 0 ? (
-          hiddenBy.length > 0 ? (
+          unfinished ? (
+            <LoadError
+              tone="partial"
+              message="Some card lookups didn't finish, so Coach hasn't checked everything."
+              onRetry={onRetryAnalysis}
+              retrying={retryingAnalysis}
+            />
+          ) : hiddenBy.length > 0 ? (
             <EmptyState
               tagline="Nothing to coach within this deck's settings."
               hint={settingsEmptyHint(hiddenBy)}
@@ -1032,7 +1012,15 @@ export function CoachFeed({
             {filteredRows.length === 0 &&
               !isPending &&
               !cutsLoading &&
-              !(activeFilter === 'cuts' && lane.withheld > 0) && (
+              !(activeFilter === 'cuts' && lane.withheld > 0) &&
+              (unfinished && !isOwnedEmpty && !isOffMetaEmpty && activeFilter !== 'cuts' ? (
+                <LoadError
+                  tone="partial"
+                  message="Some card lookups didn't finish, so this list may be short."
+                  onRetry={onRetryAnalysis}
+                  retrying={retryingAnalysis}
+                />
+              ) : (
                 <EmptyFilterNote
                   filter={activeFilter}
                   kind={isOwnedEmpty ? 'owned' : isOffMetaEmpty ? 'off-meta' : 'none'}
@@ -1040,7 +1028,7 @@ export function CoachFeed({
                   onShowUnowned={() => onOwnedOnlyChange(false)}
                   onShowAll={() => setOffMetaOnly(false)}
                 />
-              )}
+              ))}
 
             {/* Aligned bracket state */}
             {activeFilter === 'bracket-fit' && bracketFit?.direction === 'aligned' && (

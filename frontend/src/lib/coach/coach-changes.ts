@@ -19,6 +19,9 @@ import {
   type Change,
   type ChangeOwnership,
 } from './deck-change';
+import { keptFromCuts } from '@/lib/deck/deck-locks';
+import { commandZoneNames } from '@/lib/deck/suggestion-rules';
+import type { Deck } from '@/store/decks';
 import type { CrossDeckMove } from './cross-deck-moves';
 import { wouldBeSuggestedBack } from './coach-protections';
 import type { GapAnalysisCard } from '@/deck-builder/types';
@@ -130,6 +133,15 @@ export interface CoachChangeSources {
   oneAwayCombos?: ComboMatch[];
   /** E90: owned copies idle in a sibling deck. */
   crossDeckMoves?: CrossDeckMove[];
+  /** The commander and partner: never an incoming card. */
+  commanderNames?: readonly string[];
+  /** Locked and must-include cards (`keptFromCuts`): never suggested out. */
+  kept?: ReadonlySet<string>;
+}
+
+/** What the live deck rules out: see `commanderNames` and `kept` above. */
+export function deckGuards(deck?: Deck): Pick<CoachChangeSources, 'commanderNames' | 'kept'> {
+  return deck ? { commanderNames: commandZoneNames(deck), kept: keptFromCuts(deck) } : {};
 }
 
 /**
@@ -241,11 +253,18 @@ export function buildCoachChanges(
   const notMoved = (c: Change) => c.type !== 'add' || !moved.has(c.name.toLowerCase());
 
   const inDeck = (n: string) => deckNames.has(n.toLowerCase());
+  // The commander is in the deck already; a locked or must-include card stays in.
+  const commanders = new Set((src.commanderNames ?? []).map((n) => n.toLowerCase()));
+  const keptOut = (c: Change) => {
+    const out = c.type === 'cut' ? c.name : c.inName;
+    return !!out && !!src.kept?.has(out);
+  };
   return [
     ...moveChanges,
     ...[...mergedAdds, ...bracketAdds, ...comboChanges].filter(notMoved),
     ...swapsAndCuts,
   ]
+    .filter((c) => !keptOut(c) && !(c.type !== 'cut' && commanders.has(c.name.toLowerCase())))
     .filter((c) => {
       if (c.type === 'add') return !inDeck(c.name);
       if (c.type === 'cut') return inDeck(c.name);

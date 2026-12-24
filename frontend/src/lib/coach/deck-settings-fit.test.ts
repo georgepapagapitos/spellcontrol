@@ -15,6 +15,7 @@ import {
   gapsThatFit,
   settingsBreak,
   settingsChecker,
+  gapFitBeforePricing,
   type CoachDeckSettings,
   type SettingsFitDeck,
 } from './deck-settings-fit';
@@ -267,5 +268,31 @@ describe('gapsThatFit', () => {
     const fit = fitsSettings(settingsChecker({ ...open, maxCardPrice: 5 }, deckOf(cheapDeck)));
     expect(gapsThatFit(gaps, fit, () => 'unowned')?.map((g) => g.name)).toEqual(['Murder']);
     expect(gapsThatFit(gaps, undefined, () => 'unowned')).toBe(gaps);
+  });
+});
+
+// Gap candidates are cut to 30 before any card is priced. Read as not fitting,
+// every one was dropped under a price cap or a budget, whatever it cost.
+describe('gapFitBeforePricing', () => {
+  const s = coachDeckSettings({
+    generationContext: {
+      customization: { maxCardPrice: 500, maxRarity: 'rare' },
+    } as never,
+    bracketOverride: null,
+  });
+  const fit = gapFitBeforePricing(
+    settingsChecker(s, { cards: [], isOwned: () => false, full: true }),
+    () => 'unowned'
+  )!;
+  const gap = (over: object) =>
+    ({ name: 'Cultivate', price: null, inclusion: 60, typeLine: 'Sorcery', ...over }) as never;
+
+  it('keeps a card whose price is not known yet', () => {
+    expect(fit(gap({}))).toBe(true);
+    expect(fit(gap({ price: '501' }))).toBe(false);
+  });
+
+  it('still drops one that breaks another setting', () => {
+    expect(fit(gap({ rarity: 'mythic' }))).toBe(false);
   });
 });

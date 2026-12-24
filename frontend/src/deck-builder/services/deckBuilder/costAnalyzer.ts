@@ -148,6 +148,9 @@ export function classifyConfidence(
   currentCmc: number | undefined,
   suggestion: SwapSuggestion
 ): CostConfidence {
+  // 0 is "not on the page": with no rate to hold the swap against, it is never
+  // called a drop-in.
+  if (!currentInclusion) return suggestion.inclusion > 0 ? 'sidegrade' : 'budget';
   const inclusionDelta = currentInclusion - suggestion.inclusion;
   const cmcDelta =
     currentCmc != null && suggestion.cmc != null ? Math.abs(currentCmc - suggestion.cmc) : Infinity;
@@ -282,6 +285,8 @@ export function buildCostPlan(
   const landRows: CostSwapRow[] = [];
   let protectedCount = 0;
   let currentTotal = 0;
+  // A replacement already offered for another card: a deck takes it once.
+  const offered = new Set<string>();
 
   for (const card of cards) {
     const price = parsePrice(getCardPrice(card, 'USD'));
@@ -298,7 +303,12 @@ export function buildCostPlan(
       continue;
     }
 
-    const exclude = new Set<string>([card.name, ...inDeckNames, ...excludeFromSuggestions]);
+    const exclude = new Set<string>([
+      card.name,
+      ...inDeckNames,
+      ...excludeFromSuggestions,
+      ...offered,
+    ]);
 
     const isLand = isLandCard(card);
     let pool: RecommendedCard[];
@@ -325,6 +335,7 @@ export function buildCostPlan(
 
     const suggestion = pickCheapestAlternative(pool, price, exclude, MIN_SUGGESTION_INCLUSION);
     if (!suggestion) continue;
+    if (!PROTECTED_BASICS.has(suggestion.name)) offered.add(suggestion.name);
 
     const currentInclusion = opts.inclusionOf?.(card.name) ?? inclusionByName.get(card.name) ?? 0;
     const confidence = classifyConfidence(currentInclusion, card.cmc, suggestion);

@@ -15,6 +15,7 @@ import type { CardTally } from '@/lib/deck-analysis/card-tally';
 import type { DeckManaData } from '@/lib/deck-analysis/deck-mana-types';
 import type { CurveColorBucket } from '@/lib/deck-analysis/deck-mana-types';
 import { producedManaColors, isManaSourceType, deckColorIdentity } from './mana-sources';
+import { fetchedColorsInDeck } from './fetch-sources';
 
 export type { DeckManaData };
 
@@ -134,22 +135,20 @@ export function buildManaData(
   }
   const averageCmc = averageNonlandMv(nonLand);
 
-  // Color demand — nonland cards counted per color in their identity.
+  // Color demand — nonland cards counted per color in their identity, so a
+  // two-color card sits in two counts; `total` is the number of cards.
   const colorCounts: Record<string, number> = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 };
-  let colorTotal = 0;
   for (const c of nonLand) {
     const ci = c.color_identity ?? [];
     if (ci.length === 0) {
       colorCounts.C += 1;
-      colorTotal += 1;
       continue;
     }
     for (const k of ci) {
       colorCounts[k] = (colorCounts[k] ?? 0) + 1;
-      colorTotal += 1;
     }
   }
-  const colorDist = { counts: colorCounts, total: colorTotal };
+  const colorDist = { counts: colorCounts, total: nonLand.length };
 
   // Mana production — only permanents that make mana (lands/rocks/dorks),
   // clamped to the deck's color identity.
@@ -159,7 +158,10 @@ export function buildManaData(
   let totalSources = 0;
   for (const c of allCards) {
     if (!isManaSourceType(c)) continue;
-    const colors = producedManaColors(c, identity);
+    let colors: string[] = producedManaColors(c, identity);
+    // A fetch land makes no mana itself: it counts for the colors of the lands
+    // it can actually find in this deck.
+    if (colors.length === 0 && isLand(c)) colors = fetchedColorsInDeck(c, allCards, identity);
     if (colors.length === 0) continue;
     totalSources += 1;
     for (const k of colors) {

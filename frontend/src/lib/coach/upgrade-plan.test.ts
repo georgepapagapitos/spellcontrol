@@ -56,6 +56,74 @@ const leftOut = (plan: ReturnType<typeof planUpgrades>) =>
   plan.leftOut.map((l) => `${l.change.name}:${l.reason}`);
 
 describe('planUpgrades', () => {
+  describe('protections and unknown play rates', () => {
+    it('passes over a cut the protections hold, with or without a judge', () => {
+      const plan = planUpgrades(
+        ctx({
+          moves: [add('Great Card')],
+          prices: { 'Great Card': 1 },
+          protects: (_, name) => name === 'Filler A' || name === 'Filler B',
+        }),
+        opts()
+      );
+      expect(plan.picks.map((p) => p.cutName)).toEqual(['Filler C']);
+      expect(plan.notUpgrades).toBe(0);
+    });
+
+    it('re-slots a paired swap whose own cut is held', () => {
+      const plan = planUpgrades(
+        ctx({
+          moves: [add('Great Card', { type: 'swap', inName: 'Filler B' })],
+          prices: { 'Great Card': 1 },
+          protects: (_, name) => name === 'Filler B',
+        }),
+        opts()
+      );
+      expect(plan.picks.map((p) => p.cutName)).toEqual(['Filler A']);
+    });
+
+    it('offers nothing, and says why, when every cut is held', () => {
+      const plan = planUpgrades(
+        ctx({ moves: [add('Great Card')], prices: { 'Great Card': 1 }, protects: () => true }),
+        opts()
+      );
+      expect(plan.picks).toEqual([]);
+      expect(plan.notUpgrades).toBe(1);
+    });
+
+    it('counts a move with no clear gain, so an empty plan does not blame the budget', () => {
+      const plan = planUpgrades(
+        ctx({
+          moves: [add('Sidegrade', { inclusion: 12 })],
+          prices: { Sidegrade: 1 },
+          cuts: [cut('Fine Card', { inclusion: 9 })],
+        }),
+        opts()
+      );
+      expect(plan.picks).toEqual([]);
+      expect(plan.notUpgrades).toBe(1);
+      expect(plan.nextOverBudget).toBeNull();
+    });
+
+    it('does not read an unknown play rate as a weak one', () => {
+      // 25% over a card with no play rate is no clear gain: it may be played more.
+      const moves = [add('Modest Card', { inclusion: 25 })];
+      const prices = { 'Modest Card': 1 };
+      for (const inclusion of [undefined, 0]) {
+        const plan = planUpgrades(
+          ctx({ moves, prices, cuts: [cut('Unknown', { inclusion })] }),
+          opts()
+        );
+        expect(plan.picks).toEqual([]);
+      }
+      const known = planUpgrades(
+        ctx({ moves, prices, cuts: [cut('Known', { inclusion: 4 })] }),
+        opts()
+      );
+      expect(known.picks.map((p) => p.cutName)).toEqual(['Known']);
+    });
+  });
+
   describe('ranking', () => {
     it('takes the most valuable swaps first, not the Coach order', () => {
       const plan = planUpgrades(
@@ -567,5 +635,17 @@ describe('planUpgrades', () => {
       expect(names(plan)).toEqual(['Trap']);
       expect(plan.notUpgrades).toBe(0);
     });
+  });
+});
+
+describe('planUpgrades: the currency of an amount', () => {
+  // With EUR selected, a card with no euro price was costed at its dollar one.
+  it('takes a row amount only in the plan currency', () => {
+    const row = add('Rock', { deltaPrice: 3 });
+    const cost = (over: object) =>
+      planUpgrades(ctx({ moves: [row], openSlots: 1, ...over }), opts()).picks.map((p) => p.cost);
+    expect(cost({})).toEqual([3]);
+    expect(cost({ currency: 'EUR' })).toEqual([]);
+    expect(cost({ currency: 'EUR', moves: [{ ...row, priceCurrency: 'EUR' }] })).toEqual([3]);
   });
 });

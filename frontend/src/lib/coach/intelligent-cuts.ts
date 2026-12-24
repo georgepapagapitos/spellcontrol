@@ -46,6 +46,8 @@ import type { WinConditionAnalysis } from '@/deck-builder/services/winConditions
 import { isUtilityLand, landSlotMerit } from '@/deck-builder/services/deckBuilder/landUpgrades';
 import { planJobServed, readDeckLandPlan } from '@/deck-builder/services/deckBuilder/landPlan';
 import { getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
+import { keptFromCuts } from '@/lib/deck/deck-locks';
+import type { Deck } from '@/store/decks';
 import { isBasicLandName } from '@/lib/collection/allocations';
 import {
   computeRoleCounts,
@@ -55,6 +57,7 @@ import type { ComboMatch } from '@/types/combos';
 import { analyzeDeckSynergy, type DeckSynergy } from '@/deck-builder/services/synergy/deckSynergy';
 import { axisKeys, axisJaccard, sharedAxisNames, axisLabel } from './axis-overlap';
 import { createCoachProtections } from './coach-protections';
+import { playRateReason } from '@/lib/deck-analysis/inclusion-label';
 import { roleOf, primaryTypeOf, colorsOverlap } from './card-matching';
 import { buildCutFactors, type WhyFactor } from './why-factors';
 
@@ -88,6 +91,8 @@ export interface CutAnalysis {
   cardInclusionMap?: Record<string, number>;
   /** Role targets: a cut never takes a role below its target (see below). */
   roleTargets?: Record<string, number>;
+  /** The deck's locks and must-includes (`keptFromCuts`). */
+  generationContext?: Deck['generationContext'];
   /** The staples the deck is missing, with their play rate here: the incoming
    *  card's inclusion when it is one of them. */
   gapAnalysis?: { name: string; inclusion: number }[];
@@ -279,8 +284,10 @@ export function rankReplacementCuts({
 
   // Never a cut, on any path: the card itself, a card of the other slot type,
   // a combo piece, one the deck settings rule out, a card the protection set holds.
+  const kept = keptFromCuts({ generationContext: analysis.generationContext, cards: deckCards });
   const cuttable = ({ card }: CutCandidate, likeForLike = true): boolean =>
     card.name !== addCard.name &&
+    !kept.has(card.name) &&
     isLandSlot(card) === addIsLand &&
     !comboPieces.has(card.name.toLowerCase()) &&
     !(keepsSettings && !keepsSettings(card)) &&
@@ -359,9 +366,7 @@ export function rankReplacementCuts({
             ? 'Overlapping role'
             : sameType
               ? 'Overlapping type'
-              : candInclusion === undefined
-                ? "Not played in this commander's decks"
-                : `Played in ${Math.round(candInclusion)}% of decklists`));
+              : playRateReason(candInclusion)));
 
     const inclusion = candInclusion ?? inclusionOf(card, flag?.inclusion);
     const factors = buildCutFactors({
@@ -371,7 +376,8 @@ export function rankReplacementCuts({
       roleLabel: addRole ? ROLE_LABELS[addRole] : undefined,
       sameType,
       typeLabel: sameType ? addType : undefined,
-      inclusion,
+      // Only this page's rate: never the popularity proxy, never an absent 0.
+      inclusion: (candInclusion ?? flag?.inclusion) || undefined,
     });
 
     scored.push({ slotId, card, reason, related, factors, tier, relScore, inclusion });
@@ -416,11 +422,7 @@ function rankComboCuts(
         flagged: flag ? 0 : 1,
         // Off the commander's page reads as the least played.
         inclusion: relevancy?.[card.name] ?? played ?? -1,
-        reason:
-          flag?.reason ??
-          (played === undefined
-            ? "Not played in this commander's decks"
-            : `Played in ${Math.round(played)}% of decklists`),
+        reason: flag?.reason ?? playRateReason(played),
       };
     })
     .sort((a, b) => a.flagged - b.flagged || a.inclusion - b.inclusion)

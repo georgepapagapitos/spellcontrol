@@ -8,9 +8,27 @@ import {
   analyzeCommanderDeck,
   detectCombosForAnalysis,
 } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
+import { completableOneAway, hasUncheckedCombos } from './combo-complete';
+import { ensureCardTags, isCardTagsReady } from '@/lib/cards/card-tags';
 import { setApplyingAnalysis } from '@/lib/sync/applying-analysis';
-import { COMBOS_UNCHECKED, signatureMissesCombos } from './bracket-signature';
-import { readCachedAnalysis, writeCachedAnalysis } from './deck-analysis-cache';
+import {
+  ADDS_UNCHECKED_SUFFIX,
+  COMBOS_UNCHECKED,
+  signatureMissesCombos,
+  TAGS_UNCHECKED_SUFFIX,
+} from './bracket-signature';
+import {
+  readCachedAnalysis,
+  writeCachedAnalysis,
+  type CachedAnalysis,
+} from './deck-analysis-cache';
+import {
+  forgetPartialRuns,
+  isPartialAnalysis,
+  notePartialRun,
+  PARTIAL_SUFFIX,
+  partialRetryDue,
+} from './partial-analysis';
 import { dismissedNames } from '@/lib/coach/dismissed-suggestions';
 import { coachTargetBracket } from '@/lib/coach/deck-settings-fit';
 import { persistedEstimate } from '@/lib/deck/bracket-scheme';
@@ -56,6 +74,8 @@ interface Args {
    * Read through a ref: it never enters the signature or re-runs the analysis.
    */
   gapFit?: (gap: GapAnalysisCard) => boolean;
+  /** Set under a price cap or a budget: the fit of a candidate once priced. */
+  pricedGapFit?: (gap: GapAnalysisCard) => boolean;
 }
 
 const DEBOUNCE_MS = 500;
@@ -68,6 +88,9 @@ const DEBOUNCE_MS = 500;
  * signature, the UI calls it a floor, and it recomputes once combos land.
  */
 const COMBO_WAIT_MS = 6_000;
+
+/** After a partial result's cut-off lookups end, the pause before the one re-run. */
+const PARTIAL_RETRY_MS = 5_000;
 
 /**
  * E162: a defensive ceiling on a single analysis attempt. `analyzeCommanderDeck`
@@ -222,14 +245,21 @@ function withStallTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
  *        mass land denial floors 5, every counted two-card combo floors 4, a
  *        lone three-card line sets no floor, two extra turns floor 4, and the
  *        tier names change. Every saved estimate and Bracket Fit recomputes.
+ *   v29 — the page's high-lift and battle cards are read (they were dropped, so
+ *        a commander's signature cards scored 0% and were offered as cuts), and
+ *        a card the page doesn't list says so instead of "Played in 0%".
+ *   v30 — Card fit counts real high-value gaps (played in half the decks or
+ *        more), not the length of the 30-card list; a combo still waiting for
+ *        a card it doesn't name is not a win condition; the basic-land swap
+ *        for a "short" color needs spells that miss it on curve.
  */
-const ANALYSIS_ENGINE_VERSION = 'v28-brackets-2026-12';
+const ANALYSIS_ENGINE_VERSION = 'v30-analysis-facts';
 
 /** Suffix marking a persisted `gradeBracketSignature` as a PARTIAL result
  *  (no EDHREC page), one per reason (E1174). Distinguishes it from a full result
  *  computed for the exact same signature so a fresh mount (the next visit)
  *  retries EDHREC even though the deck's content hasn't changed — see
- *  `edhrecMissingAttempted` below for the within-session half of that (don't
+ *  `heldSignature` below for the within-session half of that (don't
  *  loop on every re-render). `#edhrec-missing` is the suffix every partial
  *  result carried before the reasons were told apart, so a deck saved then
  *  reads as unreachable (with a Retry), and is re-fetched on its next visit
@@ -322,6 +352,8 @@ function buildSignature(
 export function useCommanderBracketAnalysis(args: Args): {
   status: 'pending' | 'ready' | 'error';
   retry: () => void;
+  /** A `retry()` is still being answered. */
+  retrying: boolean;
   /**
    * The persisted estimate was made before the combo match answered (it timed
    * out or failed), so its bracket is a floor: combos can only raise it.
@@ -350,8 +382,10 @@ export function useCommanderBracketAnalysis(args: Args): {
     gapFit,
   } = args;
   const gapFitRef = useRef(gapFit);
+  const pricedGapFitRef = useRef(args.pricedGapFit);
   useEffect(() => {
     gapFitRef.current = gapFit;
+    pricedGapFitRef.current = args.pricedGapFit;
   });
 
   const enabled = Boolean(deck && hasCommander && deck.commander && formatMainboardSize != null);
@@ -399,14 +433,48 @@ export function useCommanderBracketAnalysis(args: Args): {
     return () => window.clearTimeout(timer);
   }, [combosLoading, signature]);
 
-  // The signature whose EDHREC fetch already came back missing THIS MOUNT.
-  // Local (not persisted), so it resets on the next visit and EDHREC gets
-  // retried then — even though the deck's persisted signature (below) already
-  // carries the partial result for this exact signature and would otherwise
-  // never look stale. Without this, `signature !== persistedSignature`
-  // (guaranteed by the suffix) would re-fire the fetch on every unrelated
-  // re-run of this effect within the same session.
-  const [edhrecMissingAttempted, setEdhrecMissingAttempted] = useState<string | null>(null);
+  // The signature whose answer already came back incomplete THIS MOUNT (no
+  // EDHREC page, or a partial run). Local (not persisted), so it resets on the
+  // next visit and the deck is analyzed again then — even though the persisted
+  // signature already carries the incomplete result for this exact signature.
+  // Without this, `signature !== persistedSignature` (guaranteed by the suffix)
+  // would re-fire on every unrelated re-run of this effect.
+  const [heldSignature, setHeldSignature] = useState<string | null>(null);
+
+  // A partial result's one re-run this mount, waiting for the cut-off lookups.
+  const [again, setAgain] = useState<{ signature: string; settled: Promise<unknown> } | null>(null);
+  const rerunRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!again || again.signature !== signature) return;
+    let cancelled = false;
+    let timer: number | undefined;
+    void again.settled.then(() => {
+      if (cancelled) return;
+      timer = window.setTimeout(() => {
+        setAgain(null);
+        setHeldSignature(null);
+      }, PARTIAL_RETRY_MS);
+    });
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [again, signature]);
+
+  // The signature analyzed without the tag snapshot: run it again if that arrives.
+  const [awaitingTags, setAwaitingTags] = useState<string | null>(null);
+  useEffect(() => {
+    if (!awaitingTags || awaitingTags !== signature) return;
+    let cancelled = false;
+    void ensureCardTags().then(() => {
+      if (cancelled || !isCardTagsReady()) return;
+      setAwaitingTags(null);
+      setHeldSignature(null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [awaitingTags, signature]);
 
   // A deck opened with no analysis in memory (every page load: sync never
   // stores it) gets its last result from this device's cache, so the Power
@@ -436,11 +504,19 @@ export function useCommanderBracketAnalysis(args: Args): {
     };
   }, [cacheDeckId, needsRestore, updateDeck]);
 
+  // A retry the user pressed and is waiting on; and the runs still going.
+  const [retrying, setRetrying] = useState(false);
+  const inFlight = useRef(0);
+  const retryDeckId = deck?.id;
   const retry = useCallback(() => {
+    setRetrying(true);
+    if (retryDeckId) forgetPartialRuns(retryDeckId);
+    rerunRef.current = null;
+    setAgain(null);
     setFailedSignature(null);
-    setEdhrecMissingAttempted(null);
+    setHeldSignature(null);
     setRetryNonce((n) => n + 1);
-  }, []);
+  }, [retryDeckId]);
 
   useEffect(() => {
     if (!enabled || !deck || formatMainboardSize == null || !deck.commander) {
@@ -457,7 +533,13 @@ export function useCommanderBracketAnalysis(args: Args): {
     if (combosLoading && (persistedSignature || comboWaitOver !== signature)) return;
     if (signature === persistedSignature) return;
     if (signature === failedSignature) return;
-    if (signature === edhrecMissingAttempted) return;
+    if (signature === heldSignature) return;
+    // A partial result that keeps coming back waits longer each visit.
+    if (
+      persistedSignature === `${signature}${PARTIAL_SUFFIX}` &&
+      !partialRetryDue(deck.id, signature)
+    )
+      return;
 
     const deckId = deck.id;
     const commander = deck.commander;
@@ -466,7 +548,6 @@ export function useCommanderBracketAnalysis(args: Args): {
     // The user's target bracket + the live oneAway combos feed the Bracket Fit
     // plan (target-pool fetch + upshift combo-completion adds happen inside).
     const targetBracket = targetBracketKey ?? undefined;
-    const oneAwayCombos = comboData?.oneAway ?? [];
     // E221: cards generation injected from a theme's EDHREC tag page. Without
     // this the misfit pass flags every one of them (absent from the commander's
     // page by construction) and the Coach recommends cutting exactly what
@@ -476,7 +557,38 @@ export function useCommanderBracketAnalysis(args: Args): {
     const edhrecSource = deckEdhrecSource(deck);
 
     const myReqId = ++reqIdRef.current;
-    const timer = window.setTimeout(() => {
+    const publish = (analysis: CachedAnalysis) => {
+      setRetrying(false);
+      // Flag the write as analysis-derived so the decks-store subscriber
+      // skips enqueueing it into the sync queue. The flag is set
+      // synchronously around the store mutation so the subscriber (which
+      // also checks synchronously, before the lazy sync import) sees it.
+      setApplyingAnalysis(true);
+      try {
+        // silent: derived analysis, not a user edit — don't bump updatedAt
+        // (else merely viewing a deck marks it "edited just now").
+        updateDeck(deckId, analysis, true);
+      } finally {
+        setApplyingAnalysis(false);
+      }
+    };
+    // A finished analysis of exactly this content, if this device holds one: an
+    // incomplete one (a later run's, or another device's) never replaces it.
+    const finished = () =>
+      readCachedAnalysis(deckId).then((c) => (c?.gradeBracketSignature === signature ? c : null));
+    // What this device already holds that stands in for a run: the finished
+    // analysis, or the partial one while its next run isn't due.
+    const standIn = () =>
+      readCachedAnalysis(deckId).then((c) => {
+        if (c?.gradeBracketSignature === signature) return c;
+        const waiting =
+          c?.gradeBracketSignature === `${signature}${PARTIAL_SUFFIX}` &&
+          !partialRetryDue(deckId, signature);
+        return waiting ? c : null;
+      });
+    const run = () => {
+      inFlight.current++;
+      let unchecked = '';
       withStallTimeout(
         // Commanders count as deck cards for a template requirement, as they
         // do in the Combos panel (a template the commander meets is met).
@@ -484,8 +596,22 @@ export function useCommanderBracketAnalysis(args: Args): {
           commander,
           ...(partnerCommander ? [partnerCommander] : []),
           ...cards,
-        ]).then((detectedCombos) =>
-          analyzeCommanderDeck({
+        ]).then(async (detectedCombos) => {
+          // Bracket Fit adds a one-away combo's missing piece, so under a
+          // target it may only see combos one card really completes.
+          const oneAwayCombos = targetBracket
+            ? await completableOneAway(comboData, [
+                commander,
+                ...(partnerCommander ? [partnerCommander] : []),
+                ...cards,
+              ])
+            : (comboData?.oneAway ?? []);
+          unchecked = hasUncheckedCombos(comboData?.inDeck)
+            ? TAGS_UNCHECKED_SUFFIX
+            : targetBracket && hasUncheckedCombos(comboData?.oneAway)
+              ? ADDS_UNCHECKED_SUFFIX
+              : '';
+          return analyzeCommanderDeck({
             commander,
             partnerCommander,
             cards,
@@ -502,19 +628,27 @@ export function useCommanderBracketAnalysis(args: Args): {
             buildRemovals: deck.buildReport,
             dismissedNames: dismissedNames(deck.dismissedSuggestions),
             gapFit: gapFitRef.current,
-          })
-        ),
+            pricedGapFit: pricedGapFitRef.current,
+          });
+        }),
         STALL_TIMEOUT_MS
       )
-        .then((result) => {
+        .then(async (result) => {
           if (reqIdRef.current !== myReqId) return;
           if (!result) {
             // EDHREC unreachable / commander not found — leave existing
             // grade/bracket as-is and avoid re-looping this session.
+            setRetrying(false);
             setFailedSignature(signature);
             return;
           }
           setFailedSignature(null);
+          const incomplete = result.edhrecMissing || result.partial;
+          if (incomplete) {
+            const kept = await finished();
+            if (reqIdRef.current !== myReqId) return;
+            if (kept) return publish(kept);
+          }
           const analysis = {
             deckGrade: result.deckGrade,
             // Stamped with the scheme it was computed under (E1153).
@@ -540,29 +674,47 @@ export function useCommanderBracketAnalysis(args: Args): {
             // EDHREC back up) doesn't read as "already done" and skip.
             gradeBracketSignature: result.edhrecMissing
               ? `${signature}${EDHREC_MISSING_SUFFIX[result.edhrecMissing]}`
-              : signature,
+              : result.partial
+                ? `${signature}${PARTIAL_SUFFIX}`
+                : `${signature}${unchecked}`,
           };
-          // Flag the write as analysis-derived so the decks-store subscriber
-          // skips enqueueing it into the sync queue. The flag is set
-          // synchronously around the store mutation so the subscriber (which
-          // also checks synchronously, before the lazy sync import) sees it.
-          setApplyingAnalysis(true);
-          try {
-            // silent: derived analysis, not a user edit — don't bump updatedAt
-            // (else merely viewing a deck marks it "edited just now").
-            updateDeck(deckId, analysis, true);
-          } finally {
-            setApplyingAnalysis(false);
-          }
+          publish(analysis);
           // Sync never stores analysis on this device, so keep a copy for the
           // next visit to show at once (see deck-analysis-cache.ts).
           writeCachedAnalysis(deckId, analysis);
-          if (result.edhrecMissing) setEdhrecMissingAttempted(signature);
+          if (result.edhrecMissing) setHeldSignature(signature);
+          else if (result.partial) {
+            notePartialRun(deckId, signature);
+            setHeldSignature(signature);
+            if (rerunRef.current !== signature) {
+              rerunRef.current = signature;
+              setAgain({ signature, settled: result.settled ?? Promise.resolve() });
+            }
+          } else {
+            forgetPartialRuns(deckId);
+            if (unchecked) setHeldSignature(signature);
+          }
+          // Whatever else the run was, it runs again if the snapshot arrives.
+          if (unchecked) setAwaitingTags(signature);
         })
         .catch(() => {
           if (reqIdRef.current !== myReqId) return;
+          setRetrying(false);
           setFailedSignature(signature);
+        })
+        .finally(() => {
+          inFlight.current--;
         });
+    };
+    const timer = window.setTimeout(() => {
+      // A reload can get here before the restore from this device's cache does.
+      const known = persistedSignature?.startsWith(`${signature}#`);
+      if (!known && partialRetryDue(deckId, signature)) return run();
+      void standIn().then((kept) => {
+        if (reqIdRef.current !== myReqId) return;
+        if (kept) publish(kept);
+        else run();
+      });
     }, DEBOUNCE_MS);
 
     return () => window.clearTimeout(timer);
@@ -575,7 +727,7 @@ export function useCommanderBracketAnalysis(args: Args): {
     persistedSignature,
     enabled,
     failedSignature,
-    edhrecMissingAttempted,
+    heldSignature,
     retryNonce,
     combosLoading,
     comboWaitOver,
@@ -588,26 +740,40 @@ export function useCommanderBracketAnalysis(args: Args): {
         ? 'error'
         : 'pending';
 
-  const missesCombos = signatureMissesCombos(persistedSignature);
+  // A partial run keeps its own suffix, so this mount also remembers that it
+  // was made without the snapshot.
+  const missesCombos = signatureMissesCombos(persistedSignature) || awaitingTags === signature;
   const missingReason = edhrecMissingOf(persistedSignature);
   // The effect above fetches this signature again unless this mount already
   // got its answer (a partial result, or a failure): until then it is loading.
   const refetching =
     missingReason !== null &&
     enabled &&
-    signature !== edhrecMissingAttempted &&
+    signature !== heldSignature &&
     signature !== failedSignature;
 
-  // Back online: fetch the page that was missing for that reason.
+  // Back online: fetch what was missing for that reason. Never while a run is
+  // going, and a partial one keeps to its backoff: a flapping connection fires
+  // this over and over.
+  const partial = isPartialAnalysis(persistedSignature);
+  const retryOnline = missingReason === 'offline' || partial;
   useEffect(() => {
-    if (missingReason !== 'offline') return;
-    window.addEventListener('online', retry);
-    return () => window.removeEventListener('online', retry);
-  }, [missingReason, retry]);
+    if (!retryOnline || !retryDeckId) return;
+    const again = () => {
+      if (inFlight.current > 0) return;
+      if (partial && !partialRetryDue(retryDeckId, signature)) return;
+      setFailedSignature(null);
+      setHeldSignature(null);
+      setRetryNonce((n) => n + 1);
+    };
+    window.addEventListener('online', again);
+    return () => window.removeEventListener('online', again);
+  }, [retryOnline, partial, retryDeckId, signature]);
 
   return {
     status,
     retry,
+    retrying,
     missesCombos,
     edhrecMissing: refetching ? 'loading' : missingReason,
   };

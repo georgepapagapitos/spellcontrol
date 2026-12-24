@@ -33,6 +33,8 @@ export interface PriceEntry {
   eur?: number;
   /** Epoch ms when this entry was last sourced/checked. */
   pricedAt: number;
+  /** When `eur` was sourced, where that is older than `pricedAt`: a save had a newer `usd` only. */
+  eurAt?: number;
 }
 
 /**
@@ -92,7 +94,14 @@ export function setPrices(entries: Record<string, PriceEntry>): void {
   let changed = false;
   for (const [id, e] of Object.entries(entries)) {
     const cur = cache.get(id);
-    if (cur && cur.usd === e.usd && cur.eur === e.eur && cur.pricedAt === e.pricedAt) continue; // no-op
+    if (
+      cur &&
+      cur.usd === e.usd &&
+      cur.eur === e.eur &&
+      cur.pricedAt === e.pricedAt &&
+      cur.eurAt === e.eurAt
+    )
+      continue; // no-op
     cache.set(id, e);
     changed = true;
   }
@@ -117,6 +126,65 @@ export function _resetForTests(): void {
   loaded = false;
   version = 0;
   listeners.clear();
+}
+
+/**
+ * True when a card's `purchasePrice` is its own manual override (E204), not a
+ * market price: it must never enter the shared cache.
+ */
+export function holdsPriceOverride(c: { purchasePrice?: number; priceOverride?: number }): boolean {
+  return c.priceOverride !== undefined && c.purchasePrice === c.priceOverride;
+}
+
+/** When the display currency's figure was sourced; undefined when it never was. */
+function pricedAtIn(e: PriceEntry | undefined, currency: string): number | undefined {
+  if (!e || currency !== 'EUR') return e?.pricedAt;
+  return e.eur === undefined ? undefined : (e.eurAt ?? e.pricedAt);
+}
+
+/** True while a card's manual override is in the display currency, so it applies. */
+function overrideApplies(
+  c: { priceOverride?: number; priceOverrideCurrency?: string },
+  currency: string
+): boolean {
+  return c.priceOverride !== undefined && (c.priceOverrideCurrency ?? 'USD') === currency;
+}
+
+/**
+ * The printings among `cards` whose market price is missing or older than
+ * `maxAgeMs`: what a background refresh has to ask for.
+ *
+ * A card's `pricedAt` answers that, except for a proxy or a manually priced
+ * copy: `applyPrices` gives those none, though their printing is priced in the
+ * cache like any other, so their age is read there.
+ */
+export function stalePrintingIds(
+  cards: ReadonlyArray<{
+    scryfallId: string;
+    finish?: string;
+    pricedAt?: number;
+    proxy?: boolean;
+    priceOverride?: number;
+    priceOverrideCurrency?: string;
+  }>,
+  maxAgeMs: number,
+  now: number
+): string[] {
+  loadPrices();
+  const currency = getCurrency();
+  const ids = new Set<string>();
+  for (const c of cards) {
+    if (!c.scryfallId) continue;
+    let { pricedAt } = c;
+    if (c.proxy || overrideApplies(c, currency)) {
+      const e =
+        cache.get(priceKey(c.scryfallId, c.finish)) ??
+        (c.finish && c.finish !== 'nonfoil' ? cache.get(c.scryfallId) : undefined);
+      pricedAt = pricedAtIn(e, currency);
+    }
+    if (now - (pricedAt ?? 0) > maxAgeMs) ids.add(c.scryfallId);
+  }
+  return [...ids];
 }
 
 /**
@@ -173,10 +241,10 @@ export function applyPrices<
   const activeCurrency = wantEur ? 'EUR' : 'USD';
   let mutated = false;
   const out = cards.map((c) => {
-    if (c.priceOverride !== undefined && (c.priceOverrideCurrency ?? 'USD') === activeCurrency) {
+    if (overrideApplies(c, activeCurrency)) {
       if (c.purchasePrice === c.priceOverride && c.pricedAt === undefined) return c;
       mutated = true;
-      return { ...c, purchasePrice: c.priceOverride, pricedAt: undefined };
+      return { ...c, purchasePrice: c.priceOverride as number, pricedAt: undefined };
     }
     if (c.proxy) {
       if (c.purchasePrice === 0 && c.pricedAt === undefined) return c;
@@ -197,7 +265,7 @@ export function applyPrices<
       pricedAt = undefined;
     } else {
       price = wantEur ? (e.eur as number) : e.usd;
-      pricedAt = e.pricedAt;
+      pricedAt = pricedAtIn(e, activeCurrency);
     }
     if (c.purchasePrice === price && c.pricedAt === pricedAt) return c;
     mutated = true;

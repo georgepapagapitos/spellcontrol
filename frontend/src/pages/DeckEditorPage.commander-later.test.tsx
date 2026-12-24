@@ -210,8 +210,12 @@ vi.mock('../components/deck/CardSearchPanel', () => ({
     return <div data-testid="card-search-panel" />;
   },
 }));
+const coachProps: Record<string, unknown>[] = [];
 vi.mock('../components/deck/CoachFeed', () => ({
-  CoachFeed: () => <div data-testid="coach-feed" />,
+  CoachFeed: (props: Record<string, unknown>) => {
+    coachProps.push(props);
+    return <div data-testid="coach-feed" />;
+  },
 }));
 vi.mock('../components/deck/DeckVisibilityChip', () => ({ DeckVisibilityChip: () => null }));
 vi.mock('../components/deck/DeckPublishNudge', () => ({ DeckPublishNudge: () => null }));
@@ -235,8 +239,9 @@ vi.mock('../components/deck/PartnerCommanderSelector', () => ({
 }));
 vi.mock('@/lib/binder/materialize', () => ({ materializeBinders: () => ({ binders: [] }) }));
 vi.mock('@/lib/deck-analysis/use-deck-combos', () => ({ useDeckCombos: () => ({ combos: [] }) }));
+const retryAnalysis = vi.hoisted(() => () => {});
 vi.mock('@/lib/deck-analysis/use-commander-bracket-analysis', () => ({
-  useCommanderBracketAnalysis: () => ({ status: 'ready', retry: () => {} }),
+  useCommanderBracketAnalysis: () => ({ status: 'ready', retry: retryAnalysis, retrying: true }),
 }));
 vi.mock('@/lib/deck/use-undo-redo-keyboard', () => ({ useUndoRedoKeyboard: () => {} }));
 // The binder chain (tags, Secret Lair drops, release dates, allocations, set
@@ -440,5 +445,26 @@ describe('DeckEditorPage — picking the commander (E465)', () => {
       fromSlotId: 'slot-k',
       keepPrevious: true,
     });
+  });
+});
+
+describe('DeckEditorPage — an unfinished analysis can be retried from Coach', () => {
+  it.each([
+    ['v|Krenko#partial', retryAnalysis],
+    ['v|Krenko', undefined],
+  ])('signature %s', (gradeBracketSignature, retry) => {
+    mockDeck = { ...mockDeck, commander: KRENKO, gradeBracketSignature } as MockDeck;
+    renderEditor('/decks/deck-1?view=tune');
+    expect(coachProps.at(-1)?.onRetryAnalysis).toBe(retry);
+    expect(coachProps.at(-1)?.retryingAnalysis).toBe(true);
+  });
+});
+
+describe('DeckEditorPage — the plan learns the lands are still being fetched', () => {
+  it('hands Coach the land search state of a two-color deck', () => {
+    mockDeck = { ...mockDeck, commander: sf('Two Colors', ['R', 'W']) };
+    renderEditor('/decks/deck-1?view=tune');
+    const plan = coachProps.at(-1)?.upgradePlan as { landsLoading?: boolean } | undefined;
+    expect(plan?.landsLoading).toBe(true);
   });
 });

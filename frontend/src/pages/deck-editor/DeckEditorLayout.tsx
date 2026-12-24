@@ -1,3 +1,4 @@
+import { isPartialAnalysis } from '@/lib/deck-analysis/partial-analysis';
 import {
   bracketOverridePatch,
   estimateInCurrentScheme,
@@ -159,7 +160,7 @@ export function DeckEditorLayout({
     effectiveCostPlan,
     ownedNames,
   } = ownership;
-  const { handleAddEngineCard, setShowFill, addingEngineNames } = addFlow;
+  const { handleAddEngineCard, addSuggestedCard, setShowFill, addingEngineNames } = addFlow;
   // E260: the Coach feed's free "Lean into" lever reads the commander's abilities.
   useWarmCommanderPage(deck.commander, deck.partnerCommander);
   const commanderProfile = useCommanderProfile(deck.commander, deck.partnerCommander);
@@ -199,6 +200,10 @@ export function DeckEditorLayout({
     comboData,
     combosByOracle,
     comboOwnedMissingCount,
+    comboInDeckCount,
+    comboOneAwayCount,
+    combosPending,
+    combosUnchecked,
     handleViewBracket,
     handleViewEngine,
     handleViewCombos,
@@ -225,7 +230,6 @@ export function DeckEditorLayout({
   const { setAppendOpen, setBulkEditOpen, setResyncOpen } = ui;
   const updateDeck = useDecksStore((s) => s.updateDeck);
   const markArrivalsReviewed = useDecksStore((s) => s.markArrivalsReviewed);
-  const addCard = useDecksStore((s) => s.addCard);
   const decks = useDecksStore((s) => s.decks);
   return (
     <>
@@ -362,6 +366,7 @@ export function DeckEditorLayout({
             onSetArchetypeOverride={(a) => updateDeck(deck.id, { archetypeOverride: a })}
             deckGrade={deck.deckGrade}
             planScore={deck.planScore}
+            analysisUnfinished={isPartialAnalysis(deck.gradeBracketSignature)}
             edhrecNumDecks={deck.edhrecNumDecks}
             averageSalt={deck.averageSalt}
             saltiestCards={deck.saltiestCards}
@@ -402,7 +407,9 @@ export function DeckEditorLayout({
               analysisState === 'ready' ? handleNavigateToTune : undefined
             }
             onRetryAnalysis={
-              analysisState === 'error' || bracketAnalysis.edhrecMissing
+              analysisState === 'error' ||
+              bracketAnalysis.edhrecMissing ||
+              isPartialAnalysis(deck.gradeBracketSignature)
                 ? bracketAnalysis.retry
                 : undefined
             }
@@ -421,10 +428,13 @@ export function DeckEditorLayout({
                   engineProducers={deck.synergyAnalysis?.axes[0]?.producers}
                   enginePayoffs={deck.synergyAnalysis?.axes[0]?.payoffs}
                   engineLopsided={(deck.synergyAnalysis?.warnings.length ?? 0) > 0}
-                  comboInDeck={mainboardComboData?.inDeck.length ?? 0}
-                  comboOneAway={mainboardComboData?.oneAway.length ?? 0}
+                  comboInDeck={comboInDeckCount}
+                  comboOneAway={comboOneAwayCount}
                   comboOwnedMissing={comboOwnedMissingCount}
-                  combosLoading={!!formatConfig?.hasCommander && comboData.loading}
+                  comboUnchecked={combosUnchecked}
+                  combosLoading={
+                    !!formatConfig?.hasCommander && (comboData.loading || combosPending)
+                  }
                   bracketMissesCombos={bracketAnalysis.missesCombos}
                   combosError={comboData.error}
                   onRetryCombos={comboData.refetch}
@@ -511,7 +521,7 @@ export function DeckEditorLayout({
                   format={deck.format}
                   colorIdentity={comboColorIdentity}
                   combos={comboData}
-                  onAdd={(card, allocatedCopyId) => addCard(deck.id, card, allocatedCopyId)}
+                  onAdd={addSuggestedCard}
                 />
               ) : undefined
             }
@@ -543,7 +553,9 @@ export function DeckEditorLayout({
                   landUpgrades={landUpgrades}
                   oneAwayCombos={winningCombos(mainboardComboData, coachSettings.deckPayoffs)}
                   crossDeckMoves={crossDeckMoves}
-                  planScore={deck.planScore}
+                  planScore={
+                    isPartialAnalysis(deck.gradeBracketSignature) ? undefined : deck.planScore
+                  }
                   roleCounts={liveRoleCounts ?? {}}
                   roleTargets={deck.roleTargets ?? {}}
                   deckSize={
@@ -563,10 +575,13 @@ export function DeckEditorLayout({
                   onFilterHandled={clearTuneFocus}
                   analysisState={analysisState}
                   onRetryAnalysis={
-                    analysisState === 'error' || bracketAnalysis.edhrecMissing
+                    analysisState === 'error' ||
+                    bracketAnalysis.edhrecMissing ||
+                    isPartialAnalysis(deck.gradeBracketSignature)
                       ? bracketAnalysis.retry
                       : undefined
                   }
+                  retryingAnalysis={bracketAnalysis.retrying}
                   edhrecMissing={bracketAnalysis.edhrecMissing}
                   edhrecPair={!!deck.partnerCommander}
                   commanderName={deck.commander?.name}
@@ -582,7 +597,7 @@ export function DeckEditorLayout({
                       commander={deck.commander}
                       partnerCommander={deck.partnerCommander}
                       mainboard={deck.cards.map((c) => ({ slotId: c.slotId, card: c.card }))}
-                      onAdd={(card, allocatedCopyId) => addCard(deck.id, card, allocatedCopyId)}
+                      onAdd={addSuggestedCard}
                     />
                   }
                   ownedOnly={ownedOnly}
@@ -601,13 +616,16 @@ export function DeckEditorLayout({
                           deckId: deck.id,
                           tools: upgradePlanTools,
                           open: planOpen,
+                          landsLoading: refine.landsLoading,
                           onOpenChange: setPlanOpen,
                           onApply: handleApplyPlan,
                         }
                       : undefined
                   }
                   nextBestMoves={nextBestMoves}
-                  combosLoading={!!formatConfig?.hasCommander && comboData.loading}
+                  combosLoading={
+                    !!formatConfig?.hasCommander && (comboData.loading || combosPending)
+                  }
                   onNbmNavigate={handleNbmNavigate}
                   onNbmApply={handleAddEngineCard}
                   onNbmFill={

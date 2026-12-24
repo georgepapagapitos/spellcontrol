@@ -5,6 +5,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ScryfallCard } from '@/deck-builder/types';
 import { useDecksStore, type Deck } from '@/store/decks';
+import { useCurrencyStore } from '@/lib/collection/currency';
 import { useDeckHistoryStore } from '@/store/deck-history';
 import { useToastsStore } from '@/store/toasts';
 import { setApplyingServer } from '@/lib/sync/applying-server';
@@ -79,6 +80,7 @@ const tools: UpgradePlanTools = {
   raisesBracket: (c) => c.name === 'Cyclonic Rift',
   estimateAfter: (adds) => (adds.includes('Cyclonic Rift') ? 3 : 2),
   weakestCuts: [],
+  protects: () => false,
   bracketReason: (c) => (c.name === 'Cyclonic Rift' ? 'Game Changer' : 'Raises the bracket'),
   basics: 10,
   fetchers: 0,
@@ -255,14 +257,49 @@ describe('UpgradePlanSheet', () => {
     expect(planRows()).toEqual(['Harrow']);
   });
 
+  it('holds the plan and Apply until the card facts load, and offers a retry', () => {
+    const retry = vi.fn();
+    const facts = (ready: boolean, failed: boolean) => ({
+      ...tools,
+      cardFacts: { ready, failed, retry },
+    });
+    const { rerender } = render(<UpgradePlanSheet {...props({ tools: facts(false, false) })} />);
+    expect(planRows()).toEqual([]);
+    const apply = screen.queryByRole('button', { name: /^Apply [0-9]+ swap/ });
+    expect((apply as HTMLButtonElement | null)?.disabled ?? true).toBe(true);
+    rerender(<UpgradePlanSheet {...props({ tools: facts(false, true) })} />);
+    // No half-computed plan beside the error.
+    expect(screen.queryByText('To buy')).toBeNull();
+    fireEvent.click(button(/retry|try again/i));
+    expect(retry).toHaveBeenCalled();
+    expect(planRows()).toEqual([]);
+    rerender(<UpgradePlanSheet {...props({ tools: facts(true, false) })} />);
+    expect(planRows().length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ['the analysis failed', { analysisState: 'error' as const }],
+    ['there is no commander data', { edhrecMissing: 'no-page' as const, moves: [] }],
+  ])('offers no Apply and no figures when %s', (_case, over) => {
+    render(<UpgradePlanSheet {...props(over)} />);
+    expect(screen.queryByText('To buy')).toBeNull();
+    const apply = screen.queryByRole('button', { name: /^Apply [0-9]+ swap/ });
+    expect((apply as HTMLButtonElement | null)?.disabled ?? true).toBe(true);
+    expect(screen.queryByText(/to buy$/)).toBeNull();
+  });
+
   it('says the objective found no upgrade, not that the budget is short', () => {
-    // E540 S9: every swap Coach found scores worse, or would cut a card the deck needs.
+    // E540 S9: every swap scores worse, or gives up a card the deck relies on.
     const refuseAll = {
       verdict: () => ({ status: 'refused' as const, delta: -1, reason: 'scores worse' }),
       loss: () => ({ loss: false as const }),
     };
-    render(<UpgradePlanSheet {...props({ judge: refuseAll })} />);
-    expect(screen.getByText('Nothing here improves the deck.')).toBeTruthy();
+    // No bracket raiser, so nothing but the money line could speak of the budget.
+    const moves = props().moves.filter((m) => m.name !== 'Cyclonic Rift');
+    render(<UpgradePlanSheet {...props({ judge: refuseAll, moves })} />);
+    expect(screen.getByText('No clear upgrade to plan.')).toBeTruthy();
+    // Nor does the summary's money line, which would say something else.
+    expect(document.querySelector('.upgrade-plan-note')).toBeNull();
     expect(screen.queryByText(/Nothing fits/)).toBeNull();
     expect(planRows()).toEqual([]);
   });
@@ -532,5 +569,23 @@ describe('UpgradePlanSheet apply, end to end', () => {
     expect(deckNames()).toEqual(['Zimone']);
     expect(cardsOf('d1')).toEqual(DECK_CARDS);
     expect(useToastsStore.getState().toasts).toEqual([]);
+  });
+});
+
+describe('UpgradePlanSheet: euro amounts', () => {
+  // The plan's costs are in the display currency; its rows read "+$0.34".
+  it('labels every row with the currency the plan is in', () => {
+    useCurrencyStore.getState().setCurrency('EUR');
+    render(
+      <MemoryRouter>
+        <UpgradePlanSheet {...props()} />
+      </MemoryRouter>
+    );
+    const amounts = [...document.querySelectorAll('.deck-card-row-price')].map(
+      (e) => e.textContent
+    );
+    useCurrencyStore.getState().setCurrency('USD');
+    expect(amounts.length).toBeGreaterThan(0);
+    expect(amounts.filter((a) => !a?.includes('€'))).toEqual([]);
   });
 });

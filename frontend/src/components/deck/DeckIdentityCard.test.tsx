@@ -37,6 +37,7 @@ function makeValidation(checks: ValidationCheck[]): ValidationResult {
     total: checks.length,
     hardFails: checks.filter((c) => c.status === 'fail').length,
     softWarns: checks.filter((c) => c.status === 'warn').length,
+    rolesUnchecked: false,
   };
 }
 
@@ -228,6 +229,13 @@ describe('DeckIdentityCard', () => {
     const strategy = document.querySelector('.deck-identity-card-health-row');
     expect(rowText(strategy as Element)).toBe('Strategy not scored');
     expect(hasText(/The soft spot is curve\./)).toBe(true);
+  });
+
+  it('gives no score for an analysis whose card lookups did not finish', () => {
+    const { container } = renderCard({ analysisUnfinished: true, onRetryAnalysis: () => {} });
+    expect(container.querySelector('.deck-identity-card-health')).toBeNull();
+    expect(hasText(/build health isn't scored/)).toBe(true);
+    expect(hasText(/Healthy|Dialed in|pulls its weight/)).toBe(false);
   });
 
   it('shows no scores when planScore is null and analysis is ready', () => {

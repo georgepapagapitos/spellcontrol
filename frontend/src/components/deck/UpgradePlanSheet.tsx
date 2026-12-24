@@ -192,7 +192,8 @@ export function UpgradePlanSheet({
   const titleId = useId();
   const amountId = useId();
   const wide = useMediaQuery('(min-width: 1024px)');
-  const symbol = currencySymbol(useCurrency());
+  const currency = useCurrency();
+  const symbol = currencySymbol(currency);
   const pushToast = useToastsStore((s) => s.push);
   const carousel = useCardCarousel('Upgrade plan');
   const hoverPeek = useDeckHoverPeek();
@@ -239,10 +240,8 @@ export function UpgradePlanSheet({
   const budget =
     budgetChoice === 'custom' ? Math.max(0, Number.parseFloat(customAmount) || 0) : budgetChoice;
 
-  const priceNames = useMemo(
-    () => moves.filter((c) => c.ownership !== 'owned').map((c) => c.name),
-    [moves]
-  );
+  // Owned moves too: the lookup also fills the card cache `protects` reads.
+  const priceNames = useMemo(() => moves.map((c) => c.name), [moves]);
   const { prices, loaded: pricesLoaded } = useCardPriceLookup(priceNames, MAX_PRICED);
 
   // The feed's own cuts first, then the deck's weakest cards by play-rate.
@@ -258,9 +257,11 @@ export function UpgradePlanSheet({
         {
           moves,
           cuts: allCuts,
+          protects: tools.protects,
           roleCounts,
           roleTargets,
           openSlots,
+          currency,
           priceOf: (n) => prices.get(n.toLowerCase()) ?? null,
           // From Bracket 4 up, Game Changers and tutors are allowed, so holding
           // needs no pre-filter: the re-estimate still stops a move to 5.
@@ -536,6 +537,9 @@ export function UpgradePlanSheet({
       : plan.picks.length === 0 && noPriceLeftOut
         ? 'no-price'
         : 'budget';
+  // Empty because no swap is a clear upgrade, not because the budget is short.
+  const noUpgrades = plan.notUpgrades > 0 && !plan.nextOverBudget;
+  const emptyPlan = plan.picks.length === 0 && kept.size === 0 && excluded.size === 0;
   const bracketGoalPhrase =
     goal === 'hold' ? `Bracket ${tools.current}` : `the Game Changer limit for Bracket ${upTarget}`;
 
@@ -562,7 +566,8 @@ export function UpgradePlanSheet({
           </p>
         </div>
       )}
-      {left >= 1 && (
+      {/* The empty state below says why; the money line would contradict it. */}
+      {left >= 1 && !(emptyPlan && noUpgrades) && (
         <p className="upgrade-plan-note">
           {unspentCause === 'bracket'
             ? `Nothing else fits ${bracketGoalPhrase}.`
@@ -649,6 +654,7 @@ export function UpgradePlanSheet({
           : (base.reason ?? 'Fills an empty slot'),
       isGameChanger: base.isGameChanger || tools.isGameChanger(base.name) || undefined,
       deltaPrice: p.cost > 0 ? p.cost : undefined,
+      priceCurrency: currency,
     };
     return (
       <li key={p.change.name} className={`upgrade-plan-row${isNew ? ' is-new' : ''}`}>
@@ -683,9 +689,13 @@ export function UpgradePlanSheet({
     );
   };
 
-  // Empty because the objective refused every swap, not because the budget is short.
-  const noUpgrades = plan.notUpgrades > 0 && !plan.nextOverBudget;
-  const loading = analysisState === 'pending' || (analysisState !== 'error' && !pricesLoaded);
+  // Finisher and survival protections read the card facts: no plan, and no
+  // Apply, until they are in.
+  const facts = tools.cardFacts;
+  const loading =
+    analysisState === 'pending' ||
+    (analysisState !== 'error' && !pricesLoaded) ||
+    (!!facts && !facts.ready && !facts.failed);
   const keptNote =
     lastEvent?.kind === 'keep'
       ? (() => {
@@ -700,8 +710,14 @@ export function UpgradePlanSheet({
         })()
       : null;
 
+  // Nothing to stand behind: the body says why, and no figures or Apply go with it.
+  const noAnalysis = analysisState === 'error' || (!!edhrecMissing && moves.length === 0);
+  const failed = !!facts?.failed || noAnalysis;
+
   let body: JSX.Element;
-  if (analysisState === 'error' || (edhrecMissing && moves.length === 0)) {
+  if (facts?.failed) {
+    body = <DeckAnalysisSkeleton status="error" onRetry={facts.retry} />;
+  } else if (noAnalysis) {
     body = (
       <DeckAnalysisSkeleton
         status={analysisState === 'error' ? 'error' : (edhrecMissing ?? 'error')}
@@ -711,13 +727,13 @@ export function UpgradePlanSheet({
     );
   } else if (loading) {
     body = <DeckAnalysisSkeleton status="pending" />;
-  } else if (plan.picks.length === 0 && kept.size === 0 && excluded.size === 0) {
+  } else if (emptyPlan) {
     body = (
       <EmptyState
         className="upgrade-plan-empty"
         tagline={
           noUpgrades
-            ? 'Nothing here improves the deck.'
+            ? 'No clear upgrade to plan.'
             : unspentCause === 'bracket'
               ? `Everything left out goes past ${bracketGoalPhrase}.`
               : unspentCause === 'no-price'
@@ -726,7 +742,7 @@ export function UpgradePlanSheet({
         }
         hint={
           noUpgrades
-            ? 'Every swap Coach found scores worse, or would cut a card the deck needs.'
+            ? "Each swap here isn't clearly better, or gives up a card the deck relies on. Single swaps are still in Coach."
             : unspentCause === 'bracket'
               ? canMoveUp
                 ? `Plan for Bracket ${upTarget} or any bracket to see them.`
@@ -843,7 +859,7 @@ export function UpgradePlanSheet({
   }
 
   const count = plan.picks.length;
-  const ready = !loading && count > 0;
+  const ready = !loading && !failed && count > 0;
   const applyLabel = `Apply ${count} ${count === 1 ? 'swap' : 'swaps'}`;
 
   return (
@@ -878,7 +894,7 @@ export function UpgradePlanSheet({
               {controls}
             </Disclosure>
           )}
-          {!loading && summary}
+          {!loading && !failed && summary}
         </div>
         <div className="upgrade-plan-main">{body}</div>
       </div>

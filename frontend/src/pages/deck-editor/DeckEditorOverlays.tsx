@@ -12,6 +12,7 @@ import { DeckTokensSheet } from '@/components/deck/DeckTokensSheet';
 import { DeckPrimerSheet } from '@/components/deck/DeckPrimerSheet';
 import { RecheckLandsSheet } from '@/components/deck/RecheckLandsSheet';
 import { applyUpgradePlan } from '@/lib/coach/apply-upgrade-plan';
+import { takeAllowed } from '@/lib/deck/suggestion-rules';
 import { generatedListAfter, landSwapSteps } from '@/lib/deck/recheck-lands';
 import { useDeckBuilderStore } from '@/deck-builder/store';
 import { AppendDeckDialog } from '@/components/deck/AppendDeckDialog';
@@ -143,7 +144,8 @@ export function DeckEditorOverlays({
     auditionPinnedCutName,
     setAuditionCard,
     setAuditionPinnedCutName,
-    handleAddEngineCard,
+    handleAuditionAdd,
+    auditionOpenCopies,
     showFill,
     setShowFill,
     pendingAdd,
@@ -239,16 +241,22 @@ export function DeckEditorOverlays({
           busySlotId={swappingSlot}
           pinnedCutName={auditionPinnedCutName ?? undefined}
           onSwapCut={(cut) =>
-            void handleSwapInDeck(cut.slotId, cut.card.name, auditionCard.name, () => {
-              setAuditionCard(null);
-              setAuditionPinnedCutName(null);
-            })
+            void handleSwapInDeck(
+              cut.slotId,
+              cut.card.name,
+              auditionCard.name,
+              () => {
+                setAuditionCard(null);
+                setAuditionPinnedCutName(null);
+              },
+              { openCopies: auditionOpenCopies() }
+            )
           }
           onAddAnyway={() => {
             const name = auditionCard.name;
             setAuditionCard(null);
             setAuditionPinnedCutName(null);
-            void handleAddEngineCard(name);
+            void handleAuditionAdd(name);
           }}
           onClose={() => {
             setAuditionCard(null);
@@ -272,22 +280,25 @@ export function DeckEditorOverlays({
           onClose={() => setRecheckLandsOpen(false)}
           onApply={async (swaps, declined, signal) => {
             // Rejects when the sheet closes first; the sheet stays quiet then.
+            const skipped: string[] = [];
             const n = await applyUpgradePlan(deck.id, landSwapSteps(swaps), {
               signal,
+              onRefused: (message) => skipped.push(message),
               label: (count) => `re-check lands (${count} ${count === 1 ? 'swap' : 'swaps'})`,
               patch: (d, applied) => ({
                 generationContext: generatedListAfter(d, applied, declined),
               }),
             });
             if (n === 0) {
-              pushToast({ message: "Couldn't find those lands. Nothing changed.", tone: 'error' });
+              const why = skipped[0] ?? "Couldn't find those lands.";
+              pushToast({ message: `${why} Nothing changed.`, tone: 'error' });
               return;
             }
             pushToast({
               message:
                 n === swaps.length
                   ? `Swapped ${n} ${n === 1 ? 'land' : 'lands'}`
-                  : `Swapped ${n} of ${swaps.length} lands. The rest couldn't be found`,
+                  : `Swapped ${n} of ${swaps.length} lands. ${skipped[0] ?? ''}`.trim(),
               tone: 'success',
               actionLabel: 'Undo',
               onAction: () => undoEdit(deck.id),
@@ -321,6 +332,11 @@ export function DeckEditorOverlays({
           currentFinish={(() => {
             const copyId = boundCopyId(deck, editingSlot.slotId);
             return (copyId && collectionById?.get(copyId)?.finish) || 'nonfoil';
+          })()}
+          // Recorded only when the bound copy is this very printing.
+          finishRecorded={(() => {
+            const copyId = boundCopyId(deck, editingSlot.slotId);
+            return !!copyId && collectionById?.get(copyId)?.scryfallId === editingSlot.card.id;
           })()}
           resolveAvailability={resolveAvailability}
           resolveOwnedFinishes={resolveOwnedFinishes}
@@ -405,8 +421,11 @@ export function DeckEditorOverlays({
           target={mainboardLimit}
           ownedNames={ownedNames}
           onClose={() => setShowFill(false)}
-          onAdd={(cards) => {
+          onAdd={(filled) => {
             setShowFill(false);
+            // The deck may have changed while the sheet was open.
+            const now = useDecksStore.getState().decks.find((d) => d.id === deck.id) ?? deck;
+            const cards = takeAllowed(filled, now);
             // One write and one undo entry for the whole fill, binding free
             // owned copies the same way a quantity increment does.
             recordEdit(deck.id, `fill ${countCards(cards.length)}`, () => {

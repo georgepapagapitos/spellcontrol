@@ -1,4 +1,4 @@
-import type { JSX } from 'react';
+import { useRef, type JSX } from 'react';
 import './NextBestMove.css';
 import {
   ArrowDown,
@@ -56,6 +56,9 @@ export interface NextBestMoveProps {
   currentView?: DeckView;
 }
 
+/** An add retargets the list at once, so a second tap this soon is the same tap. */
+const REPEAT_TAP_MS = 600;
+
 /**
  * Presentational list of the top deck-improvement moves (max 3). Each row gets
  * a tier-tinted rank chip, title, detail, and — when the move deep-links to an
@@ -71,6 +74,12 @@ export function NextBestMove({
   combosLoading,
   currentView,
 }: NextBestMoveProps): JSX.Element {
+  const lastTap = useRef(-Infinity);
+  const addOnce = (cardName: string, at: number) => {
+    const repeat = at - lastTap.current < REPEAT_TAP_MS;
+    lastTap.current = at;
+    if (!repeat) onApply?.(cardName);
+  };
   // A numbered step always has something to do (E415): a move with no card,
   // no fill and no place to go is a note under the steps, not a step.
   const actionable = (m: NextBestMove) =>
@@ -137,7 +146,7 @@ export function NextBestMove({
                     <button
                       type="button"
                       className="next-best-move-add"
-                      onClick={() => onApply!(move.cardName!)}
+                      onClick={(e) => addOnce(move.cardName!, e.timeStamp)}
                       disabled={adding}
                       aria-label={`Add ${move.cardName}`}
                     >

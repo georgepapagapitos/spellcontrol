@@ -35,6 +35,9 @@
  */
 import type { ManabaseSummary, ManabaseColorLine, ScryfallCard } from '@/deck-builder/types';
 import { producedManaColors, isManaSourceType } from '@/lib/deck-analysis/mana-sources';
+import { fetchedBasicRequirement, fetchedColorsInDeck } from '@/lib/deck-analysis/fetch-sources';
+
+export { BASIC_TYPE_COLORS, fetchedBasicRequirement } from '@/lib/deck-analysis/fetch-sources';
 import { karstenMinimumSources } from '@/lib/deck-analysis/karsten-table';
 import { shortfallThresholdsForCurve } from './colorShortfall';
 
@@ -163,33 +166,6 @@ export function rawColorPips(cards: ScryfallCard[]): Record<ManaColor, number> {
   return pips;
 }
 
-/** Basic land type word per color — also matches type lines ("Snow Land — Island"). */
-export const BASIC_TYPE_COLORS: ReadonlyArray<[RegExp, ManaColor]> = [
-  [/\bplains\b/, 'W'],
-  [/\bisland\b/, 'U'],
-  [/\bswamp\b/, 'B'],
-  [/\bmountain\b/, 'R'],
-  [/\bforest\b/, 'G'],
-];
-
-/**
- * What a fetch-type card's search clause asks for: any basic land ("basic land
- * card" — Evolving Wilds, Prismatic Vista) or specific basic types (Flooded
- * Strand: "Plains or Island card"). Null for non-fetch text. The single fetch
- * parser — the coherence audit and fetchableBasicColors both read it.
- */
-export function fetchedBasicRequirement(
-  card: ScryfallCard
-): { anyBasic: boolean; colors: ManaColor[] } | null {
-  const ot = (card.oracle_text ?? card.card_faces?.[0]?.oracle_text ?? '').toLowerCase();
-  const m = ot.match(/search your library for [^.]*?card/);
-  if (!m) return null;
-  const clause = m[0];
-  if (/\bbasic land\b/.test(clause)) return { anyBasic: true, colors: [...WUBRG] };
-  const colors = BASIC_TYPE_COLORS.filter(([re]) => re.test(clause)).map(([, c]) => c);
-  return colors.length > 0 ? { anyBasic: false, colors } : null;
-}
-
 /**
  * Colors a fetch-type LAND effectively provides (Karsten counts a fetch as a
  * source of every color it can find). Evolving Wilds / Prismatic Vista ("basic
@@ -245,19 +221,11 @@ export function deckColorSourceCounts(
   const sources: Record<ManaColor, number> = { W: 0, U: 0, B: 0, R: 0, G: 0 };
   const typeOf = (c: ScryfallCard) =>
     (c.type_line || c.card_faces?.[0]?.type_line || '').toLowerCase();
-  const lands = cards.filter((c) => typeOf(c).includes('land'));
   for (const card of cards) {
     if (!isManaSourceType(card)) continue;
     let colors: string[] = producedManaColors(card, identity);
-    const req =
-      colors.length === 0 && typeOf(card).includes('land') ? fetchedBasicRequirement(card) : null;
-    if (req) {
-      const finds = (l: ScryfallCard) =>
-        l !== card &&
-        (req.anyBasic
-          ? typeOf(l).includes('basic')
-          : BASIC_TYPE_COLORS.some(([re, c]) => req.colors.includes(c) && re.test(typeOf(l))));
-      colors = [...new Set(lands.filter(finds).flatMap((l) => producedManaColors(l, identity)))];
+    if (colors.length === 0 && typeOf(card).includes('land')) {
+      colors = fetchedColorsInDeck(card, cards, identity);
     }
     for (const c of colors) {
       if ((WUBRG as readonly string[]).includes(c) && identity.has(c)) sources[c as ManaColor] += 1;

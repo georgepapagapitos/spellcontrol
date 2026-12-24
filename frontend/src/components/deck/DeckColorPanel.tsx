@@ -1,7 +1,7 @@
-import { type JSX, useState } from 'react';
+import { type JSX, useMemo, useState } from 'react';
 import type { ScryfallCard } from '@/deck-builder/types';
 import { colorIdentityWords } from '@/lib/cards/colors';
-import { costChangingCommander } from '@/lib/deck-analysis/castability';
+import { costChangingCommander, shortColorSymbols } from '@/lib/deck-analysis/castability';
 import { COLOR_INFO } from '@spellcontrol/binder-routing';
 import { ColorPip } from '../shared/ManaSymbol';
 import { DeckColorBalance } from './DeckColorBalance';
@@ -35,7 +35,6 @@ export function DeckColorPanel({
   colorDist,
   manaProduction,
   cardsByColor,
-  manaCurve,
   landUpgradeCount,
   onReanalyzeLands,
   simCommanders = NO_CARDS,
@@ -52,8 +51,6 @@ export function DeckColorPanel({
   /** Per-color card lists for the Distribution donut drill-down (non-land cards
    *  by color identity). */
   cardsByColor?: Record<string, CardTally[]>;
-  /** Nonland mana curve (CMC → count) → pacing for the Mana base shortfall bar. */
-  manaCurve?: Record<number, number>;
   /** Count of stronger owned lands found → drives the Mana base "Re-analyze
    *  lands" CTA (hidden at 0). */
   landUpgradeCount?: number;
@@ -74,6 +71,10 @@ export function DeckColorPanel({
   const colorsCarousel = useCardCarousel('Color');
   const castCarousel = useCardCarousel('Castable on curve');
   const castability = useCastability(simCommanders, simLibrary);
+  const shortColors = useMemo(
+    () => (castability ? shortColorSymbols(castability) : undefined),
+    [castability]
+  );
   const budget = turnBudget(bracket);
   const manaMath = useManaBaseMetrics(simCommanders, simLibrary, budget);
 
@@ -143,7 +144,7 @@ export function DeckColorPanel({
           openGroup(sourcesCarousel, manaProduction.sourcesByColor?.[k], `${colorLabel(k)} sources`)
         }
         onShowCards={(k) => openGroup(colorsCarousel, cardsByColor?.[k], `${colorLabel(k)} cards`)}
-        manaCurve={manaCurve}
+        shortColors={shortColors}
         landUpgradeCount={landUpgradeCount}
         onReanalyzeLands={onReanalyzeLands}
       />

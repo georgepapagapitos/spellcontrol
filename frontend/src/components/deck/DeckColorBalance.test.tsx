@@ -34,49 +34,30 @@ describe('DeckColorBalance', () => {
     expect(values).toEqual(['20 cards', '18 sources']);
   });
 
-  it('flags a shortfall when production is well below demand', () => {
-    // B: demand 15, production 4 → 4 < 15 * 0.6 (9) → short.
-    render(<DeckColorBalance colorRequirements={{ B: 15 }} colorProduction={{ B: 4 }} />);
-    expect(flag()).not.toBeNull();
-  });
-
-  it('does not flag a color whose sources comfortably meet demand', () => {
-    // R: demand 8, production 9 → no flag.
-    render(<DeckColorBalance colorRequirements={{ R: 8 }} colorProduction={{ R: 9 }} />);
-    expect(flag()).toBeNull();
-  });
-
-  it('does not flag a tiny splash even when sources are below the ratio', () => {
-    // R: demand 2, production 1 → 1 < 2 * 0.6 (1.2) but demand < MIN_FLAG_DEMAND (3)
-    // and production > 0 → small-splash forgiveness, no flag.
-    render(<DeckColorBalance colorRequirements={{ R: 2 }} colorProduction={{ R: 1 }} />);
-    expect(flag()).toBeNull();
-  });
-
-  it('flags a tiny splash that balanced forgives when the deck curve reads aggressive', () => {
-    // Same R: demand 2, production 1 as the splash-forgiveness case, but an
-    // aggressive curve tightens the bar (floor drops to 2, coverage bar rises),
-    // so the under-covered splash is now flagged.
-    const aggroCurve = { 1: 20, 2: 20, 3: 8, 4: 2 }; // avg 1.84, early 80% → aggressive-early
+  it('flags only the colors the castability read says spells miss', () => {
     render(
       <DeckColorBalance
-        colorRequirements={{ R: 2 }}
-        colorProduction={{ R: 1 }}
-        manaCurve={aggroCurve}
+        colorRequirements={{ B: 15, R: 8 }}
+        colorProduction={{ B: 4, R: 9 }}
+        shortColors={new Set(['B'])}
       />
     );
-    expect(flag()).not.toBeNull();
+    expect(document.querySelectorAll('.deck-color-balance-flag')).toHaveLength(1);
   });
 
-  it('flags a color with demand but zero sources even when demand is small', () => {
-    // B: demand 2, production 0 → you can't produce a color you need → always flag.
-    render(<DeckColorBalance colorRequirements={{ B: 2 }} colorProduction={{ B: 0 }} />);
-    expect(flag()).not.toBeNull();
+  it('flags nothing on the counts alone: more cards than sources is not a shortfall', () => {
+    // Mono-blue Talrand: more blue cards than blue sources, every spell castable.
+    render(<DeckColorBalance colorRequirements={{ U: 60 }} colorProduction={{ U: 33 }} />);
+    expect(flag()).toBeNull();
   });
 
   it('never flags a color with zero demand and renders it neutral', () => {
     const { container } = render(
-      <DeckColorBalance colorRequirements={{ G: 0 }} colorProduction={{ G: 5 }} />
+      <DeckColorBalance
+        colorRequirements={{ G: 0 }}
+        colorProduction={{ G: 5 }}
+        shortColors={new Set(['G'])}
+      />
     );
     expect(flag()).toBeNull();
     const row = container.querySelector('.deck-color-balance-row');

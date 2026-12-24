@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CircleUserRound, Home, Layers, List, Search, Users } from 'lucide-react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
+import { useNavHighlight } from './use-nav-highlight';
 import { usePlayStore } from '@/store/play';
 import { useAuth, useGuestView } from '@/store/auth';
 import { useActivity } from '@/lib/social/use-activity';
@@ -25,6 +26,11 @@ function useSyncNeedsAttention(): boolean {
   return !isOnline() || hasSyncError() || getPendingCount() > 0;
 }
 
+/** A tab's classes; `selected` includes a tab whose page is still loading. */
+function tabClass(base: string, selected: boolean): string {
+  return selected ? `${base} active` : base;
+}
+
 /**
  * The phone bar has no Social slot, so the social cluster (/friends, /trades,
  * /pods and their subroutes) lives under You: those routes light the You tab
@@ -32,10 +38,6 @@ function useSyncNeedsAttention(): boolean {
  * subroutes match the same way NavLink would.
  */
 const YOU_PREFIXES = ['/you', '/friends', '/trades', '/pods'];
-function isYouPath(pathname: string): boolean {
-  return YOU_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
-}
-
 const ICON_PROPS = {
   className: 'mobile-tab-bar-icon',
   width: 22,
@@ -69,16 +71,17 @@ export function MobileTabBar() {
   const { count } = useActivity();
   const syncNeedsAttention = useSyncNeedsAttention();
   const { pathname } = useLocation();
-  const youActive = isYouPath(pathname);
+  const nav = useNavHighlight();
+  // Where the page on screen is, for aria-current; the highlight can lead it.
+  const youCurrent = YOU_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
   const isSearchPath = pathname === '/search';
   return (
     <nav className="mobile-tab-bar" aria-label="Primary mobile">
       <NavLink
         viewTransition
         to="/home"
-        className={({ isActive }) =>
-          isActive ? 'mobile-tab-bar-link active' : 'mobile-tab-bar-link'
-        }
+        replace={nav.replace('/home')}
+        className={() => tabClass('mobile-tab-bar-link', nav.selected('/home'))}
         aria-label={count > 0 ? `Home, ${count} notification${count === 1 ? '' : 's'}` : 'Home'}
       >
         <span className="mobile-tab-bar-glyph mobile-tab-bar-glyph-wrap">
@@ -90,19 +93,20 @@ export function MobileTabBar() {
             display={count > 9 ? '9+' : undefined}
             placement="corner"
           />
+          {nav.spinner('/home')}
         </span>
         <span className="mobile-tab-bar-label">Home</span>
       </NavLink>
       <NavLink
         viewTransition
         to="/collection"
-        className={({ isActive }) =>
-          isActive ? 'mobile-tab-bar-link active' : 'mobile-tab-bar-link'
-        }
+        replace={nav.replace('/collection')}
+        className={() => tabClass('mobile-tab-bar-link', nav.selected('/collection'))}
         aria-label="Collection"
       >
         <span className="mobile-tab-bar-glyph">
           <List {...ICON_PROPS} />
+          {nav.spinner('/collection')}
         </span>
         {/* Long/short pair (STYLE_GUIDE short-label ruling): "Collection" is
             the one label wider than a 1/5 cell on narrow phones — it swaps to
@@ -115,35 +119,36 @@ export function MobileTabBar() {
       <NavLink
         viewTransition
         to="/decks"
-        className={({ isActive }) =>
-          isActive ? 'mobile-tab-bar-link active' : 'mobile-tab-bar-link'
-        }
+        replace={nav.replace('/decks')}
+        className={() => tabClass('mobile-tab-bar-link', nav.selected('/decks'))}
       >
         <span className="mobile-tab-bar-glyph">
           <Layers {...ICON_PROPS} />
+          {nav.spinner('/decks')}
         </span>
         <span className="mobile-tab-bar-label">Decks</span>
       </NavLink>
       <NavLink
         viewTransition
         to="/play"
-        className={({ isActive }) =>
-          isActive ? 'mobile-tab-bar-link active' : 'mobile-tab-bar-link'
-        }
+        replace={nav.replace('/play')}
+        className={() => tabClass('mobile-tab-bar-link', nav.selected('/play'))}
       >
         <span className="mobile-tab-bar-glyph">
           <Users {...ICON_PROPS} />
           {hasActiveGame && (
             <span className="mobile-tab-bar-game-dot" aria-label="game in progress" role="img" />
           )}
+          {nav.spinner('/play')}
         </span>
         <span className="mobile-tab-bar-label">Play</span>
       </NavLink>
       <Link
         viewTransition
         to="/you"
-        className={youActive ? 'mobile-tab-bar-link active' : 'mobile-tab-bar-link'}
-        aria-current={youActive ? 'page' : undefined}
+        replace={nav.replace('/you')}
+        className={tabClass('mobile-tab-bar-link', nav.selected(...YOU_PREFIXES))}
+        aria-current={youCurrent ? 'page' : undefined}
         aria-label={
           isAuthed
             ? `You, signed in as @${user?.username}${syncNeedsAttention ? ', sync needs attention' : ''}`
@@ -161,6 +166,7 @@ export function MobileTabBar() {
             <CircleUserRound {...ICON_PROPS} />
           )}
           {syncNeedsAttention && <span className="mobile-tab-bar-sync-dot" aria-hidden="true" />}
+          {nav.spinner(...YOU_PREFIXES)}
         </span>
         <span className="mobile-tab-bar-label">You</span>
       </Link>
@@ -172,12 +178,12 @@ export function MobileTabBar() {
         onClick={() => {
           if (!isSearchPath) primeKeyboard();
         }}
-        className={({ isActive }) =>
-          isActive ? 'mobile-tab-bar-search active' : 'mobile-tab-bar-search'
-        }
+        replace={nav.replace('/search')}
+        className={() => tabClass('mobile-tab-bar-search', nav.selected('/search'))}
         aria-label="Search"
       >
         <Search {...ICON_PROPS} />
+        {nav.spinner('/search')}
       </NavLink>
     </nav>
   );

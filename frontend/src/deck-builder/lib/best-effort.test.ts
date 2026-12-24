@@ -40,3 +40,27 @@ describe('bestEffortBudget', () => {
     expect(await within(Promise.reject(new Error('429')), 'fallback')).toBe('fallback');
   });
 });
+
+describe('bestEffortBudget: what did not finish', () => {
+  it('remembers a step that fell back, and says when the work left running ends', async () => {
+    vi.useFakeTimers();
+    const within = bestEffortBudget(100);
+    expect(await within(Promise.resolve(1), 0)).toBe(1);
+    expect(within.missed()).toBe(false);
+    let end = (): void => {};
+    const cut = within(new Promise<number>((r) => (end = () => r(2))), 0);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await cut).toBe(0);
+    expect(within.missed()).toBe(true);
+    // Out of time altogether: the late failure is still handled.
+    expect(await within(Promise.reject(new Error('late')), 3)).toBe(3);
+    let settled = false;
+    void within.settled().then(() => (settled = true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(settled).toBe(false);
+    end();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(settled).toBe(true);
+    vi.useRealTimers();
+  });
+});

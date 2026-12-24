@@ -294,6 +294,11 @@ export interface EDHRECCommanderData {
     // All non-land cards combined
     allNonLand: EDHRECCard[];
   };
+  /**
+   * Cards listed only where generation never looks (high lift, battles). Coach
+   * reads them; the generator must not. See edhrec/unpooled.ts.
+   */
+  analysisOnly?: EDHRECCard[];
   similarCommanders: EDHRECSimilarCommander[];
 }
 
@@ -334,6 +339,8 @@ export interface DeckComposition {
 export interface GapAnalysisCard {
   name: string;
   price: string | null;
+  /** What `price` is in; absent means USD. */
+  priceCurrency?: 'USD' | 'EUR';
   inclusion: number;
   synergy: number;
   typeLine: string;

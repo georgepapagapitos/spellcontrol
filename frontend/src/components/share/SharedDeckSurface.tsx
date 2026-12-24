@@ -38,6 +38,7 @@ import { DeckDisplay } from '../deck/DeckDisplay';
 import { type DeckView } from '@/lib/deck-analysis/deck-view';
 import type { DeckDisplayProps } from '../deck/deck-display-types';
 import { DeckCombosPanel } from '../deck/DeckCombosPanel';
+import { useCompleteCombos } from '@/lib/deck-analysis/combo-complete';
 import { EnginePanel } from '../deck/EnginePanel';
 import { PowerHero } from '../deck/PowerHero';
 import { WinConditionPanel } from '../deck/WinConditionPanel';
@@ -207,16 +208,38 @@ export function SharedDeckSurface({
     [comboData.data, mainboardOracleIds]
   );
 
+  const commandAndDeckCards = useMemo(
+    () => [deck.commander, deck.partnerCommander, ...deckCards].filter((c) => c != null),
+    [deck.commander, deck.partnerCommander, deckCards]
+  );
+  // Only the Power view states combo counts, so only it checks the deck.
+  const combosShown = searchParams.get('view') === 'power';
+  const completeCombos = useCompleteCombos(
+    partitionedCombos.mainboardComplete,
+    commandAndDeckCards,
+    combosShown
+  );
+
+  // Short a named card and an unnamed one too is two cards away, not one.
+  const oneAwaySplit = useCompleteCombos(
+    partitionedCombos.oneAway,
+    commandAndDeckCards,
+    combosShown
+  );
+  const oneCardShort = oneAwaySplit.complete;
+  const combosPending = completeCombos.pending.length + oneAwaySplit.pending.length > 0;
+  const combosUnchecked = completeCombos.unchecked.length + oneAwaySplit.unchecked.length;
+
   // One-away combos whose missing piece the visitor already owns. Same
   // `oneAway`-not-`almostInCollection` reasoning as the deck editor's copy
   // (see match.ts:112 — the latter is empty for decks carrying oracle ids).
   const comboOwnedMissingCount = useMemo(
     () =>
-      partitionedCombos.oneAway.filter((m) => {
+      oneCardShort.filter((m) => {
         const id = m.missingOracleIds[0];
         return id && ownedOracleIdSet.has(id);
       }).length,
-    [partitionedCombos.oneAway, ownedOracleIdSet]
+    [oneCardShort, ownedOracleIdSet]
   );
 
   // Bridge the share page's ownership lens into the shape DeckDisplay's rows
@@ -540,10 +563,11 @@ export function SharedDeckSurface({
               engineProducers={deck.synergyAnalysis?.axes[0]?.producers}
               enginePayoffs={deck.synergyAnalysis?.axes[0]?.payoffs}
               engineLopsided={(deck.synergyAnalysis?.warnings.length ?? 0) > 0}
-              comboInDeck={partitionedCombos.mainboardComplete.length}
-              comboOneAway={partitionedCombos.oneAway.length}
+              comboInDeck={completeCombos.complete.length}
+              comboOneAway={oneCardShort.length + completeCombos.needsCard.length}
               comboOwnedMissing={comboOwnedMissingCount}
-              combosLoading={combosEnabled && comboData.loading}
+              comboUnchecked={combosUnchecked}
+              combosLoading={combosEnabled && (comboData.loading || combosPending)}
               winConditionSummary={buildWinConditionSummary(deck.winConditions)}
               winConditionWarn={deck.winConditions?.noClearWinCondition}
               bracketOverride={statedBracket(deck)}
