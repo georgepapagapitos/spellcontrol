@@ -611,6 +611,7 @@ export function PlaytestBoard({ state, backLabel, onBack }: Props) {
       <BoardTableOverlays
         state={state}
         onlineTable={onlineTable}
+        hordeSheet={onlineHorde?.status === 'loading' || onlineHordeOutcome !== null}
         myTurn={myTurn}
         keyFor={keyFor}
         viewingBoardSeat={viewingBoardSeat}

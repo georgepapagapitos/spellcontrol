@@ -78,11 +78,15 @@ export function BoardEndSheets({
           result: the same winner picker /play ends a game with. */}
       {endingTable && onlineTable && (
         <EndGameDialog
-          game={{ players: onlineTable.players, horde: usePlayStore.getState().online?.horde }}
+          game={{
+            players: onlineTable.players,
+            format: usePlayStore.getState().online?.format,
+            horde: usePlayStore.getState().online?.horde,
+          }}
           onCancel={() => setEndingTable(false)}
-          onConfirm={(winnerSeat) => {
+          onConfirm={(choice) => {
             setEndingTable(false);
-            onlineTable.dispatch({ type: 'end', winnerSeat });
+            onlineTable.dispatch({ type: 'end', ...choice });
             navigate('/play');
           }}
         />

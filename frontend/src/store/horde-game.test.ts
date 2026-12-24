@@ -372,7 +372,7 @@ describe('leaveGame / concede', () => {
 
   it('concede records a loss without clearing the board', async () => {
     await start();
-    useHordeGameStore.getState().concede();
+    useHordeGameStore.getState().endGame('lost');
     const s = useHordeGameStore.getState();
     expect(s.outcome).toBe('lost');
     expect(s.phase).toBe('ended');
@@ -384,7 +384,7 @@ describe('leaveGame / concede', () => {
 describe('posting the result (T118: same durable path as a real local game)', () => {
   it('a finished game lands in Play history as a co-op record, and queues for post', async () => {
     await start();
-    useHordeGameStore.getState().concede();
+    useHordeGameStore.getState().endGame('lost');
     const finishedId = useHordeGameStore.getState().finished[0]?.id;
     const play = usePlayStore.getState();
     const record = play.history.find((r) => r.id === finishedId);
@@ -402,7 +402,7 @@ describe('posting the result (T118: same durable path as a real local game)', ()
   it('every survivor posts with the shared life total at the end', async () => {
     await start();
     useHordeGameStore.setState({ survivorsLife: 17 });
-    useHordeGameStore.getState().concede();
+    useHordeGameStore.getState().endGame('lost');
     const finishedId = useHordeGameStore.getState().finished[0]?.id;
     const game = usePlayStore.getState().pendingResults.find((g) => g.id === finishedId);
     expect(game?.players.every((p) => p.life === 17)).toBe(true);
@@ -430,7 +430,7 @@ describe('posting the result (T118: same durable path as a real local game)', ()
         colorIdentity: ['W', 'U', 'B', 'G'],
       },
     ]);
-    useHordeGameStore.getState().concede();
+    useHordeGameStore.getState().endGame('lost');
     const finishedId = useHordeGameStore.getState().finished[0]?.id;
     const game = usePlayStore.getState().pendingResults.find((g) => g.id === finishedId);
     expect(game?.players[0]).toMatchObject({
@@ -450,7 +450,7 @@ describe('posting the result (T118: same durable path as a real local game)', ()
     // the shape a game saved to localStorage before this change would resume
     // with, since `HordeSurvivor` only ever gained these as optional fields.
     await start();
-    useHordeGameStore.getState().concede();
+    useHordeGameStore.getState().endGame('lost');
     const finishedId = useHordeGameStore.getState().finished[0]?.id;
     const game = usePlayStore.getState().pendingResults.find((g) => g.id === finishedId);
     expect(game?.players.every((p) => p.commander === null)).toBe(true);
@@ -505,7 +505,7 @@ describe('persistence (a long game once overflowed localStorage)', () => {
 describe('rematch from a Play-history record', () => {
   it('restarts the same horde at the same difficulty with the same survivors and decks', async () => {
     await start({ setupTurns: 0 });
-    useHordeGameStore.getState().concede();
+    useHordeGameStore.getState().endGame('lost');
     const posted = usePlayStore.getState().history[0];
     const finished = useHordeGameStore.getState().finished[0];
     expect(finished.id).toBe(posted.id);
@@ -533,10 +533,58 @@ describe('rematch from a Play-history record', () => {
 
   it('plays a record this device never saw at Standard', async () => {
     await start({ setupTurns: 0 });
-    useHordeGameStore.getState().concede();
+    useHordeGameStore.getState().endGame('lost');
     const posted = usePlayStore.getState().history[0];
     useHordeGameStore.setState({ finished: [] });
     await useHordeGameStore.getState().rematch(posted);
     expect(useHordeGameStore.getState().config?.level).toBe('standard');
+  });
+});
+
+describe('a horde game rewound and finished again (E1236)', () => {
+  const withDeck = <T extends { players: { seat: number }[] }>(g: T): T => ({
+    ...g,
+    players: g.players.map((p) =>
+      p.seat === 0
+        ? {
+            ...p,
+            deckId: 'fixed',
+            deckName: 'Fixed deck',
+            commander: 'Atraxa',
+            colorIdentity: ['W'],
+          }
+        : p
+    ),
+  });
+
+  it('keeps a deck corrected in Play history, on the list and in the upload', async () => {
+    await start({ setupTurns: 0 });
+    useHordeGameStore.getState().endGame('lost');
+    const first = usePlayStore.getState();
+    // What `editHistory` writes to a game still waiting to post.
+    usePlayStore.setState({
+      history: first.history.map(withDeck),
+      pendingResults: first.pendingResults.map(withDeck),
+    });
+    useHordeGameStore.getState().endGame('won');
+    const after = usePlayStore.getState();
+    expect(after.history[0].coopOutcome).toBe('won');
+    for (const g of [after.history[0], after.pendingResults[0]]) {
+      expect(g.players[0]).toMatchObject({
+        deckId: 'fixed',
+        deckName: 'Fixed deck',
+        commander: 'Atraxa',
+        colorIdentity: ['W'],
+      });
+      expect(g.players[1].deckId).toBeNull();
+    }
+  });
+
+  it('keeps it once the first result has already posted', async () => {
+    await start({ setupTurns: 0 });
+    useHordeGameStore.getState().endGame('lost');
+    usePlayStore.setState((s) => ({ history: s.history.map(withDeck), pendingResults: [] }));
+    useHordeGameStore.getState().endGame('won');
+    expect(usePlayStore.getState().pendingResults[0].players[0].deckId).toBe('fixed');
   });
 });

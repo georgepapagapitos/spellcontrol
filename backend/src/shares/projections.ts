@@ -878,6 +878,9 @@ export interface PublicGameResultShare {
   format: string;
   startingLife: number;
   winnerSeat: number | null;
+  /** Co-op Horde only: which side won, and against which horde. */
+  coopOutcome: 'won' | 'lost' | null;
+  hordeId: string | null;
   participants: PublicGameResultParticipant[];
   notableEvents: GameEvent[] | null;
   endedAt: number;
@@ -943,7 +946,10 @@ export function projectGameResult(raw: unknown): PublicGameResultShare | null {
     sessionId,
     format,
     startingLife,
-    winnerSeat: typeof r.winnerSeat === 'number' ? r.winnerSeat : null,
+    // A horde row saved with a survivor's seat before E1204 names no winner.
+    winnerSeat: format !== 'horde' && typeof r.winnerSeat === 'number' ? r.winnerSeat : null,
+    coopOutcome: r.coopOutcome === 'won' || r.coopOutcome === 'lost' ? r.coopOutcome : null,
+    hordeId: asString(r.hordeId) ?? null,
     participants,
     notableEvents: Array.isArray(r.notableEvents) ? (r.notableEvents as GameEvent[]) : null,
     endedAt,

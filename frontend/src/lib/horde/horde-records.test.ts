@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aggregateHordeRecords, coopResultLabel } from './horde-records';
+import { aggregateHordeRecords, coopResultLabel, coopShortLabel } from './horde-records';
 import type { GameRecord } from '@spellcontrol/game-core';
 
 function hordeGame(
@@ -90,6 +90,16 @@ describe('coopResultLabel (the Play-history line for a co-op Horde game)', () =>
     expect(
       coopResultLabel({ ...hordeGame('e', 'won', 'zombies'), format: 'commander' })
     ).toBeNull();
-    expect(coopResultLabel(hordeGame('f', undefined, 'zombies'))).toBeNull();
+    // Ended by hand with no result, or saved with a survivor as "winner".
+    expect(coopResultLabel(hordeGame('f', undefined, 'zombies'))).toBe('No result recorded');
+  });
+});
+
+describe('coopShortLabel (the one-line result)', () => {
+  it('says which side won, never a player, and is null off a horde game', () => {
+    expect(coopShortLabel({ format: 'horde', coopOutcome: 'won' })).toBe('Survivors won');
+    expect(coopShortLabel({ format: 'horde', coopOutcome: 'lost' })).toBe('Horde won');
+    expect(coopShortLabel({ format: 'horde' })).toBe('No result');
+    expect(coopShortLabel({ format: 'commander' })).toBeNull();
   });
 });
