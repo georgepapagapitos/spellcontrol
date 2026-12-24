@@ -9,6 +9,14 @@ import type { Change } from './deck-change';
 import type { CutOutcome } from './coach-cut-swaps';
 import { useCutSwaps, type CutSwapEnv, type CutSwapSources } from './use-cut-swaps';
 
+const facts = vi.hoisted(() => ({ hang: false }));
+vi.mock('@/deck-builder/services/cardFacts', async (importOriginal) => {
+  const { pending } = await import('@/test/pending');
+  return {
+    ...(await importOriginal<typeof import('@/deck-builder/services/cardFacts')>()),
+    loadCardFacts: () => (facts.hang ? pending(false) : Promise.resolve(false)),
+  };
+});
 const loadCoachObjective = vi.fn();
 vi.mock('./coach-objective', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./coach-objective')>()),
@@ -296,5 +304,82 @@ describe('useCutSwaps', () => {
     );
     await waitFor(() => expect(result.current.buys).toEqual({ status: 'ready', buys: [] }));
     expect(pairCuts).toHaveBeenCalledTimes(1);
+  });
+});
+
+// The same cuts, paired before the deck's analysis landed, kept the unscored
+// rows for good.
+describe('useCutSwaps and the analysis it reads', () => {
+  const verdicts = new Map<string, CutOutcome>([
+    ['upgrade:cut:A', { status: 'none', reason: 'x' }],
+  ]);
+  const from = (analyzed: boolean): CutSwapSources => ({
+    deck: {
+      ...deck(['A']),
+      roleTargets: analyzed ? { ramp: 10 } : undefined,
+      gradeBracketSignature: analyzed ? 'v|Meren' : undefined,
+    } as Deck,
+    combos: null,
+    owned: [],
+  });
+  beforeEach(() => {
+    loadCoachObjective.mockImplementation(async (_d: Deck, e: { roleTargets?: object }) =>
+      e.roleTargets
+        ? { ok: true, ctx: { edhrec: new Map() }, deck: { commanders: [], cards: [] } }
+        : { ok: false, reason: 'no-role-targets' }
+    );
+    pairCuts.mockResolvedValue(verdicts);
+  });
+
+  it('pairs the same on a cold open as on a warm one', async () => {
+    const cold = renderHook(({ done }) => useCutSwaps([cut('A')], from(done), env), {
+      initialProps: { done: false },
+    });
+    await waitFor(() => expect(cold.result.current.state.status).toBe('fallback'));
+    cold.rerender({ done: true });
+    await waitFor(() => expect(cold.result.current.state.status).toBe('ready'));
+    const warm = renderHook(() => useCutSwaps([cut('A')], from(true), env));
+    await waitFor(() => expect(warm.result.current.state.status).toBe('ready'));
+    expect(cold.result.current.state).toEqual(warm.result.current.state);
+  });
+
+  it('does not pair twice when a hold comes and goes over the same analysis', async () => {
+    const { result, rerender } = renderHook(
+      ({ hold }) => useCutSwaps([cut('A')], from(true), env, hold),
+      { initialProps: { hold: false } }
+    );
+    await waitFor(() => expect(result.current.buys.status).toBe('ready'));
+    rerender({ hold: true });
+    rerender({ hold: false });
+    await act(async () => {});
+    expect(loadCoachObjective).toHaveBeenCalledTimes(1);
+  });
+});
+
+// A card facts file that never answered left the lane on "Analyzing your
+// deck…" for good; waited for inside the pairing's own budget, it then turned
+// paired cuts into "cards still loading".
+describe('useCutSwaps with a card facts file that never answers', () => {
+  it('pairs after a short wait, with the whole budget still to pair in', async () => {
+    vi.useFakeTimers();
+    facts.hang = true;
+    loadCoachObjective.mockResolvedValue({
+      ok: true,
+      ctx: { edhrec: new Map() },
+      deck: { commanders: [], cards: [] },
+    });
+    pairCuts.mockResolvedValue(new Map([['upgrade:cut:A', { status: 'none', reason: 'x' }]]));
+    getCardsByNames.mockImplementationOnce(
+      () => new Promise((done) => setTimeout(() => done(new Map()), 3_900))
+    );
+    const src = sources(['A']);
+    src.deck.gapAnalysis = [{ name: 'Grave Pact' }] as unknown as typeof src.deck.gapAnalysis;
+    const { result } = renderHook(() => useCutSwaps([cut('A')], src, env));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4_300);
+    });
+    expect(result.current.state.status).toBe('ready');
+    facts.hang = false;
+    vi.useRealTimers();
   });
 });
