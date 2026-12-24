@@ -94,8 +94,8 @@ function matchScore(owned: EnrichedCard, oracleId: string, copy: TradeCopy): num
  *   so a trade never pulls a card out of a deck while an identical one sits in
  *   a binder. Printing and finish still outrank it: when the named printing is
  *   only in a deck, that is the card that physically changed hands.
- * @param pinned copies pinned to a binder. Among copies that match the trade
- *   equally, the plainest leaves (`compareRemoval`), ahead of the cheapest.
+ * @param pinned copies pinned to a binder. Used only to break a tie between
+ *   copies this ruling would otherwise treat alike (see `prefer`).
  *
  * Idempotency is the caller's job and is easy to get right: re-running against
  * a collection the plan was already applied to yields a `remove` list that
@@ -175,10 +175,14 @@ export function planSettlement(
 /**
  * Whether `a` should leave before `b`. Printing and finish come first (they
  * are what physically changed hands), then a free copy over one a deck or cube
- * holds, then condition, then the plainer copy, then cheapest: the same ruling copiesByValue applies
+ * holds, then condition, then cheapest: the same ruling copiesByValue applies
  * to every automatic pick. Price only matters on a degraded match (the pinned
  * printing is gone, any copy of the card will do), where collection order
  * could silently hand over the most valuable printing.
+ *
+ * Only copies still level after all that are told apart by the named language,
+ * then by which is plainer (`compareRemoval`). Plainness never outranks what
+ * was agreed, or the price.
  */
 function prefer(
   a: EnrichedCard,
@@ -195,9 +199,14 @@ function prefer(
   const bFree = !claims.allocated.has(b.copyId);
   if (aFree !== bFree) return aFree;
   if (aScore !== bScore) return aScore > bScore;
-  const plainer = compareRemoval(a, b, claims);
-  if (plainer !== 0) return plainer < 0;
-  return (a.purchasePrice || 0) < (b.purchasePrice || 0);
+  const aPrice = a.purchasePrice || 0;
+  const bPrice = b.purchasePrice || 0;
+  if (aPrice !== bPrice) return aPrice < bPrice;
+  if (copy.language) {
+    const aSpeaks = (a.language ?? 'en') === copy.language;
+    if (aSpeaks !== ((b.language ?? 'en') === copy.language)) return aSpeaks;
+  }
+  return compareRemoval(a, b, claims) < 0;
 }
 
 /** Human summary for the settlement toast. Counts copies, not card lines —
