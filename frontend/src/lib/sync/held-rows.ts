@@ -161,6 +161,16 @@ export function changedSinceHeld<T>(
   return out;
 }
 
+/**
+ * What a read of this one row into the stores would leave behind: held as the
+ * store's own object, or not at all when neither has it.
+ */
+export function holdAsRead(kind: EntityKind, id: string, row: Row | undefined, rev?: number): void {
+  if (row === undefined) return void heldFor(kind).delete(id);
+  freeze(row);
+  heldFor(kind).set(id, { row, rev });
+}
+
 /** A save that did not land: compare against nothing, so the next one writes. */
 export function forgetHeld(kind: EntityKind, ids: Iterable<string>): void {
   const map = heldFor(kind);

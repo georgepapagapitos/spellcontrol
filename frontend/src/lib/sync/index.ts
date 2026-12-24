@@ -68,6 +68,7 @@ import {
 } from './held-rows';
 import { listenToTabs, stopListeningToTabs, tellTabs, type TabMessage } from './tab-messages';
 import { storeRows } from './store-rows';
+import { noteOtherTab, noteStoresReread, watchStores } from './own-echo';
 
 /**
  * Whether a mutation should go to the durable IDB outbox + debounced drain
@@ -1138,7 +1139,10 @@ async function pull(): Promise<void> {
   if (pullingEpoch === epoch || !currentOwnerId) return;
   pullingEpoch = epoch;
   try {
-    const first = await pullPages(epoch);
+    // `kind:id` of every row this pull is handed (E1209, own-echo.ts).
+    const delivered = new Set<string>();
+    let alreadyShown = pulledOnce ? await watchStores() : undefined;
+    const first = await pullPages(epoch, delivered);
     if (isStale(epoch)) return;
     const counts = first.counts;
     let appliedAny = first.appliedAny;
@@ -1153,7 +1157,7 @@ async function pull(): Promise<void> {
       (await queue.size()) > 0 || webPushActive > 0 || webUnsyncedIds.size > 0;
     const recount = async () => {
       try {
-        const again = await pullPages(epoch);
+        const again = await pullPages(epoch, delivered);
         appliedAny ||= again.appliedAny;
         return isStale(epoch) ? undefined : again.counts;
       } catch (err) {
@@ -1176,12 +1180,15 @@ async function pull(): Promise<void> {
       await sweepUnseen(before, seen, epoch);
       if (isStale(epoch)) return;
       appliedAny = true;
+      alreadyShown = undefined; // a resync rebuilds, whatever came back
     }
 
     // Stores read mid-pull are re-read even if this pull brought nothing new:
     // the corrections that waited for the whole account run on that read.
     if (appliedAny || storesReadPartial() || unhydratedIds.size > 0) {
-      await rehydrateStoresFromIdb(epoch);
+      // Rows the stores already show (this tab's own edits coming back) change
+      // nothing: rebuilding would redraw every screen.
+      if (!(await alreadyShown?.(delivered))) await rehydrateStoresFromIdb(epoch);
     }
     broadcastCursor();
     pullError = false;
@@ -1833,6 +1840,7 @@ function tellRowsSaved(): void {
 
 function onTabMessage(msg: TabMessage): void {
   if (msg.userId !== currentOwnerId) return;
+  noteOtherTab();
   if (msg.type === 'rows-saved') return void rereadStores();
   if (msg.cursor <= cursor) return;
   if (pullingEpoch === currentWipeEpoch()) pullAgain = true;
@@ -1891,6 +1899,7 @@ async function rehydrateStoresFromIdb(
   // so they're part of the hydrated set (no flash, and guests — who have no pull
   // to restore them — don't lose them). Idempotent + self-disabling.
   await migrateLegacyCubes();
+  noteStoresReread();
   // Read on both sides of the rows: another tab's pull may start meanwhile.
   const markedBefore = isPullMarkedPartial();
   // Play history is no longer read here: a finished game's record is the
