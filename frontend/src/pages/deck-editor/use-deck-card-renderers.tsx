@@ -4,6 +4,7 @@ import { collectGroupNames } from '@/lib/deck/deck-tags';
 import { CardSearchPanel, type CardSearchPanelHandle } from '@/components/deck/CardSearchPanel';
 import { BuildTimeCoachStrip } from '@/components/deck/BuildTimeCoachStrip';
 import { DeckAiRefine } from '@/components/deck/DeckAiRefine';
+import { swapFits } from '@/lib/coach/deck-settings-fit';
 import { fromGapCard, toSwapAgainst, sortOwnedFirst, type Change } from '@/lib/coach/deck-change';
 import { buildSwapAlternativeFactors } from '@/lib/coach/why-factors';
 import { SwapThisCard } from '@/components/deck/SwapThisCard';
@@ -266,9 +267,15 @@ export function useDeckCardRenderers({
       };
     });
     // E517: owned first, then by how well each replaces this card (v2), else by play rate.
+    // A cap can be set after the analysis ran, and a partial one has unpriced rows.
+    const allowed = settingsFit
+      ? built.filter((_, i) =>
+          swapFits(settingsFit, fromGapCard(gaps[i]!, ownershipFor(gaps[i]!.name)), card)
+        )
+      : built;
     return (
-      substitutesV2.rankSwapAlternatives(card.name, role, built, [...deckCardNames]) ??
-      sortOwnedFirst(built)
+      substitutesV2.rankSwapAlternatives(card.name, role, allowed, [...deckCardNames]) ??
+      sortOwnedFirst(allowed)
     ).slice(0, 6);
   };
 

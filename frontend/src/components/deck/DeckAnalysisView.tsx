@@ -85,6 +85,7 @@ export function DeckAnalysisView({
   onNavigateToTune,
   onRetryAnalysis,
   edhrecMissing = null,
+  analysisUnfinished,
   commander,
   partnerCommander,
   format,
@@ -163,6 +164,7 @@ export function DeckAnalysisView({
   /** The persisted analysis was computed without EDHREC — grade/plan score
    *  are absent even though `analysisState` is 'ready'. */
   edhrecMissing?: EdhrecGap | null;
+  analysisUnfinished?: boolean;
   /** Stronger owned lands found for this deck → the Mana base "Re-analyze lands" CTA. */
   landUpgradeCount?: number;
   /** Session-scoped reveal key for score animations. Null/undefined suppresses the reveal. */
@@ -262,6 +264,7 @@ export function DeckAnalysisView({
               analysisState={analysisState}
               onRetryAnalysis={onRetryAnalysis}
               edhrecMissing={edhrecMissing}
+              analysisUnfinished={analysisUnfinished}
               validation={validation}
               planScore={planScore ?? null}
               edhrecNumDecks={edhrecNumDecks ?? null}

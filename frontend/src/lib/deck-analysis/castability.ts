@@ -201,6 +201,21 @@ export async function analyzeCastabilitySliced(
   return isCancelled() ? null : castabilityReport(step.value);
 }
 
+/** The Color panel's castability read, simulated once and only if asked, in
+ *  slices: as one task its games block every tap on the deck page. */
+export function colorMissReader(
+  commanders: ScryfallCard[],
+  library: ScryfallCard[]
+): (color: string) => Promise<boolean> {
+  let short: Promise<Set<string>> | null = null;
+  return async (color) => {
+    short ??= analyzeCastabilitySliced(commanders, library, () => false).then((report) =>
+      report ? shortColorSymbols(report) : new Set<string>()
+    );
+    return (await short).has(color);
+  };
+}
+
 function castabilityReport(result: ManaSimResult): CastabilityReport {
   const measuredRows = [
     ...result.commanders.map((r) => ({ r, commander: true })),

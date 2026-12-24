@@ -109,4 +109,11 @@ export interface GetCardsByNamesOptions {
    * in EUR is found and never leaks into a USD lookup.
    */
   currency?: 'usd' | 'eur';
+
+  /**
+   * Live path only. Called when some names got no answer (Scryfall throttled,
+   * down or unreachable), as opposed to "no such card": the result is missing
+   * cards that exist.
+   */
+  onUnanswered?: () => void;
 }

@@ -1,3 +1,4 @@
+import { isPartialAnalysis } from '@/lib/deck-analysis/partial-analysis';
 import { estimatedBracket, statedBracket } from '@/lib/deck/bracket-scheme';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { useDecksStore, type Deck } from '@/store/decks';
@@ -7,7 +8,12 @@ import { fromGapCard, type ChangeOwnership } from '@/lib/coach/deck-change';
 import type { GapAnalysisCard } from '@/deck-builder/types';
 import { useReplaceCuts } from '@/lib/coach/replace-cuts';
 import { onPlanCombos } from '@/lib/coach/coach-changes';
-import { combosThatFit, gapsThatFit, useCoachSettings } from '@/lib/coach/deck-settings-fit';
+import {
+  combosThatFit,
+  gapFitBeforePricing,
+  gapsThatFit,
+  useCoachSettings,
+} from '@/lib/coach/deck-settings-fit';
 import { analyzeDeck } from '@/lib/deck-analysis/deck-analysis';
 import { useTaggerReady } from '@/lib/cards/use-tagger-ready';
 import type { CrossDeckMove } from '@/lib/coach/cross-deck-moves';
@@ -15,6 +21,7 @@ import { createCrossDeckMovesMemo } from '@/lib/coach/cross-deck-moves-memo';
 import { computeRoleCounts } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
 import { useDeckCombos } from '@/lib/deck-analysis/use-deck-combos';
 import { useCommanderBracketAnalysis } from '@/lib/deck-analysis/use-commander-bracket-analysis';
+import { PARTIAL_SUFFIX } from '@/lib/deck-analysis/partial-analysis';
 import { useCardFactsReady } from '@/lib/deck/use-card-facts-ready';
 import { buildUpgradePlanTools } from '@/lib/coach/upgrade-plan-tools';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
@@ -72,12 +79,17 @@ export function useDeckAnalysisData({
   // Coach shows only moves the deck's saved settings allow (price, budget, rarity, …).
   const coachSettings = useCoachSettings(deck, ownedNames, mainboardLimit);
   // The analysis' "cards to consider" fits those settings before its top-30 cut.
-  const gapFit = useMemo(() => {
-    const fit = coachSettings.fit;
-    return fit
+  const gapFit = useMemo(
+    () => gapFitBeforePricing(coachSettings.check, ownershipFor),
+    [coachSettings.check, ownershipFor]
+  );
+  // Under a cap or a budget the cut is made again, over priced cards.
+  const pricedGapFit = useMemo(() => {
+    const { fit, savesMoney } = coachSettings;
+    return fit && savesMoney
       ? (gap: GapAnalysisCard) => fit(fromGapCard(gap, ownershipFor(gap.name)))
       : undefined;
-  }, [coachSettings.fit, ownershipFor]);
+  }, [coachSettings, ownershipFor]);
   // Two sizes, never swapped. The format's size (99) keys the role tables and
   // the build plan, as in generation; the mainboard target (98 with a partner)
   // only answers "is the deck full".
@@ -98,6 +110,7 @@ export function useDeckAnalysisData({
     // hook recomputes the plan when the target changes, not only when cards do.
     bracketOverride: deck?.bracketOverride,
     gapFit,
+    pricedGapFit,
   });
 
   // Build-time coach nudge (E169 Half B) — surfaces at most one combo/
@@ -246,7 +259,8 @@ export function useDeckAnalysisData({
     const unavailable = (name: string) =>
       !!bannedNames?.has(name) || refused.has(name.toLowerCase());
     return buildNextBestMoves({
-      planScore: deck.planScore,
+      // Unscored while lookups are unfinished: no "soft spot" move from it.
+      planScore: isPartialAnalysis(deck.gradeBracketSignature) ? undefined : deck.planScore,
       roleCounts,
       roleTargets: deck.roleTargets ?? {},
       // The stored list can still name cards added since it was worked out.
@@ -309,7 +323,8 @@ export function useDeckAnalysisData({
     if (!deck) return null;
     if (analysisState !== 'ready') return null;
     if (!deck.gradeBracketSignature) return null;
-    return `${deck.id}:${deck.gradeBracketSignature}`;
+    // The score reveal fires once per content: a partial run completing is not new.
+    return `${deck.id}:${deck.gradeBracketSignature.replace(PARTIAL_SUFFIX, '')}`;
   }, [deck, analysisState]);
 
   return {

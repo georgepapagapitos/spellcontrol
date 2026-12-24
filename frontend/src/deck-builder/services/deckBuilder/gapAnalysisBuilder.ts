@@ -4,7 +4,7 @@ import { isBasicLandName } from '@/lib/collection/allocations';
 import { frontFaceName } from '@/lib/cards/card-text';
 
 /** Default number of EDHREC-recommended cards to surface as "cards to consider". */
-const DEFAULT_GAP_LIMIT = 30;
+export const DEFAULT_GAP_LIMIT = 30;
 
 /** A gap is worth a penalty when most decks of this commander play the card. */
 export const HIGH_VALUE_GAP_INCLUSION = 50;
