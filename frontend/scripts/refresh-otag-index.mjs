@@ -1,8 +1,6 @@
 #!/usr/bin/env node
 // Builds otag-index.json in public/ — the full Scryfall oracle-tag corpus,
-// keyed by card name, for binder tag rules and the card-tags sheet — and
-// card-jobs.json beside it, the small index the deck view's "Similar cards"
-// ranks from (scripts/card-jobs-lib.mjs).
+// keyed by card name, for binder tag rules and the card-tags sheet.
 //
 // This is the RICH counterpart to tagger-tags.json. That file stays: it holds 23
 // hand-curated functional buckets the deck builder's role classification depends
@@ -36,7 +34,6 @@ import { createInterface } from 'node:readline';
 import { Readable } from 'node:stream';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildCardJobs } from './card-jobs-lib.mjs';
 
 const BULK_URL = 'https://api.scryfall.com/bulk-data';
 const UA = 'SpellControl-OtagRefresh/1.0';
@@ -52,7 +49,6 @@ const force = process.argv.includes('--force');
 const noFetch = !force && process.argv.includes('--no-fetch');
 const here = dirname(fileURLToPath(import.meta.url));
 const dest = resolve(here, '..', 'public', 'otag-index.json');
-const jobsDest = resolve(here, '..', 'public', 'card-jobs.json');
 
 async function readSnapshot(path) {
   try {
@@ -99,14 +95,8 @@ async function build() {
 
   console.log('[otag] Fetching oracle_cards (for the oracle_id → name join)…');
   const nameByOracleId = new Map();
-  const oracleCards = [];
   for await (const c of streamJsonl(await bulkUri('oracle_cards'))) {
-    if (c.oracle_id && c.name) {
-      nameByOracleId.set(c.oracle_id, c.name);
-      // Only what card-jobs reads: the full objects are hundreds of MB.
-      const { name, color_identity, edhrec_rank, legalities } = c;
-      oracleCards.push({ name, color_identity, edhrec_rank, legalities });
-    }
+    if (c.oracle_id && c.name) nameByOracleId.set(c.oracle_id, c.name);
   }
   console.log(`[otag]   ${nameByOracleId.size} oracle ids`);
 
@@ -146,17 +136,14 @@ async function build() {
   if (unmatched) console.log(`[otag]   ${unmatched} tagging(s) had no matching card, skipped`);
   if (cards.size === 0) throw new Error('join produced zero tagged cards');
 
-  const index = {
+  return {
     generatedAt: new Date().toISOString(),
     // Parallel array; `cards` values are indices into it.
     tags: tags.map((t) => ({ s: t.slug, l: t.label, d: t.description ?? '' })),
     cards: Object.fromEntries(
-      [...cards]
-        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-        .map(([n, s]) => [n, [...s].sort((x, y) => x - y)])
+      [...cards].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([n, s]) => [n, [...s].sort((x, y) => x - y)])
     ),
   };
-  return { index, jobs: buildCardJobs(index, oracleCards) };
 }
 
 /** Refuse a rebuild that guts the corpus — see MAX_SHRINK_RATIO. */
@@ -173,8 +160,7 @@ function assertNoCollapse(next, previous) {
 }
 
 const previous = await readSnapshot(dest);
-// A missing card-jobs file counts as stale: the two are written together.
-const age = (await readSnapshot(jobsDest)) ? ageDays(previous) : Infinity;
+const age = ageDays(previous);
 // An unusable/absent snapshot falls through even under --no-fetch: there is
 // nothing to keep, so the fetch below runs and fails loudly if it must.
 if (noFetch && Number.isFinite(age)) {
@@ -187,9 +173,8 @@ if (!force && age < MAX_AGE_DAYS) {
 }
 
 let payload;
-let jobs;
 try {
-  ({ index: payload, jobs } = await build());
+  payload = await build();
   if (!force) assertNoCollapse(payload, previous);
 } catch (err) {
   // A stale corpus beats none: the committed copy ships, and nothing reads the
@@ -205,7 +190,6 @@ try {
 const body = `${JSON.stringify(payload)}\n`;
 await mkdir(dirname(dest), { recursive: true });
 await writeFile(dest, body);
-await writeFile(jobsDest, `${JSON.stringify(jobs)}\n`);
 console.log(
   `[otag] Wrote ${dest} — ${payload.tags.length} tags, ` +
     `${Object.keys(payload.cards).length} cards, ${(body.length / 1048576).toFixed(2)} MB`

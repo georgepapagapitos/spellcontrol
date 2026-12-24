@@ -173,8 +173,7 @@ jobs:
           discard '${{ steps.tagger.outcome }}' 'Refresh tagger tags (Scryfall)' \
             frontend/public/tagger-tags.json
           discard '${{ steps.otag.outcome }}' 'Refresh oracle-tag index (Scryfall bulk)' \
-            frontend/public/otag-index.json \
-            frontend/public/card-jobs.json
+            frontend/public/otag-index.json
           discard '${{ steps.rules.outcome }}' 'Refresh comprehensive rules' \
             frontend/public/comprehensive-rules.json \
             frontend/public/keyword-glossary.json \
@@ -213,7 +212,6 @@ jobs:
             const checks = [
               ["public/tagger-tags.json", (d) => Object.keys(d.tags || {}).length >= 20],
               ["public/otag-index.json", (d) => Object.keys(d.tags || d.index || {}).length > 0],
-              ["public/card-jobs.json", (d) => !!d.generatedAt && Object.keys(d.cards || {}).length > 25000],
               ["public/comprehensive-rules.json", (d) => !!d.meta],
               ["public/keyword-glossary.json", (d) => (d.keywords || []).length > 200],
               ["public/rules-glossary.json", (d) => (d.terms || []).length > 300],
@@ -270,7 +268,6 @@ jobs:
             const targets = [
               ["public/tagger-tags.json", "scripts/refresh-tagger.mjs"],
               ["public/otag-index.json", "scripts/refresh-otag-index.mjs"],
-              ["public/card-jobs.json", "scripts/refresh-otag-index.mjs"],
               ["public/comprehensive-rules.json", "scripts/refresh-rules.mjs"],
               ["public/sld-drops.json", "scripts/refresh-sld-drops.mjs"],
               ["public/idea-index.json", "scripts/refresh-idea-index.mjs"],
@@ -321,7 +318,6 @@ jobs:
           add-paths: |
             frontend/public/tagger-tags.json
             frontend/public/otag-index.json
-            frontend/public/card-jobs.json
             frontend/public/comprehensive-rules.json
             frontend/public/keyword-glossary.json
             frontend/public/rules-glossary.json

@@ -21,22 +21,25 @@ vi.mock('@/lib/util/analytics', () => ({
   normalizePath: (p: string) => p,
 }));
 
-vi.mock('./useSimilarCards', () => {
+vi.mock('./useListedSimilar', () => {
   const row = (name: string, ownership: string) => ({
     name,
     card: { name, cmc: 2, type_line: 'Sorcery' },
     ownership,
     inclusion: 30,
-    sharedAxes: [],
     freeCount: 0,
   });
   return {
-    useSimilarCards: () => {
+    useListedSimilar: () => {
       sourced();
       return {
-        owned: [row('Cultivate', 'owned')],
-        discovery: [row('Farseek', 'unowned'), row('Nature’s Lore', 'unowned')],
-        loading: false,
+        status: 'ready',
+        cards: [
+          row('Cultivate', 'owned'),
+          row('Farseek', 'unowned'),
+          row('Nature’s Lore', 'unowned'),
+        ],
+        retry: () => {},
       };
     },
   };
@@ -95,7 +98,7 @@ describe('suggestion sections in the card preview', () => {
     expect(swapToggle.textContent).toContain('2 options · 1 in your collection');
     const similarToggle = screen.getByRole('button', { name: /Similar cards/ });
     // Similar cards states no count: counting would mean doing its work unasked.
-    expect(similarToggle.textContent).toContain('Cards that do the same job');
+    expect(similarToggle.textContent).toContain('From EDHREC');
     expect(screen.queryAllByText('Swap in')).toHaveLength(0);
     expect(sent).toEqual([]);
     // Closed means no work: nothing is sourced until the section is opened.

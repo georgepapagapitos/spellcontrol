@@ -31,20 +31,19 @@ vi.mock('@/deck-builder/services/scryfall/client', async (orig) => ({
   ...(await orig<typeof import('@/deck-builder/services/scryfall/client')>()),
   getCardByNameResilient: async (name: string) => ({ id: `id-${name}`, name }),
 }));
-vi.mock('./useSimilarCards', () => {
-  const row = (name: string) => ({
+vi.mock('./useListedSimilar', () => {
+  const row = (name: string, ownership: string) => ({
     name,
     card: { name, cmc: 2, type_line: 'Sorcery' },
-    ownership: 'owned',
+    ownership,
     inclusion: 30,
-    sharedAxes: [],
     freeCount: 1,
   });
   return {
-    useSimilarCards: () => ({
-      owned: [row('Cultivate')],
-      discovery: [row('Farseek')],
-      loading: false,
+    useListedSimilar: () => ({
+      status: 'ready',
+      cards: [row('Cultivate', 'owned'), row('Farseek', 'unowned')],
+      retry: () => {},
     }),
   };
 });
@@ -117,8 +116,7 @@ describe('Similar cards: Not for this deck', () => {
       <SimilarCardsStrip
         target={{ name: 'Rampant Growth' } as ScryfallCard}
         deckCardNames={[]}
-        collectionCards={[]}
-        ownershipFor={() => 'owned'}
+          ownershipFor={() => 'owned'}
         freeCountFor={() => 1}
         identity={['G']}
         inclusionMap={{}}

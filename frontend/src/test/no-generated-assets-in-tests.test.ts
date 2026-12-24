@@ -33,7 +33,6 @@ const srcDir = resolve(dirname(selfPath), '..');
 const REGENERATED_ASSETS = [
   'tagger-tags.json',
   'otag-index.json',
-  'card-jobs.json',
   'comprehensive-rules.json',
   'keyword-glossary.json',
   'rules-glossary.json',

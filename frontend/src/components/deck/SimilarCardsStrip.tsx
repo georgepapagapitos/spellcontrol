@@ -1,11 +1,11 @@
-import { useEffect, useMemo, type JSX } from 'react';
+import { useEffect, type JSX } from 'react';
 import './SimilarCardsStrip.css';
 import { DeckCardRow } from './DeckCardRow';
-import { useSimilarCards } from './useSimilarCards';
+import { useListedSimilar } from './useListedSimilar';
+import { Button } from '@/components/shared/Button';
 import { toSwapAgainst, type Change, type ChangeOwnership } from '@/lib/coach/deck-change';
 import { swapFits } from '@/lib/coach/deck-settings-fit';
 import type { ScryfallCard } from '@/deck-builder/types';
-import type { EnrichedCard } from '@/types';
 import { recordShown, recordSuggestion } from '@/lib/util/suggestion-labels';
 import { useDismissedSuggestions } from '@/lib/coach/dismissed-suggestions';
 import type { SimilarCandidate } from '@/lib/coach/similar-cards';
@@ -21,13 +21,11 @@ export interface SimilarCardsStripProps {
   deckCardNames: string[];
   /** Cards another section of the same panel already offers (Swap this card). */
   excludeNames?: string[];
-  /** The user's collection, one entry per physical copy. */
-  collectionCards: EnrichedCard[];
   /** Render-time ownership for a card name — never cached. */
   ownershipFor: (name: string) => ChangeOwnership;
   /** Free (unallocated) copy count for a card name. */
   freeCountFor: (name: string) => number;
-  /** Commander color identity — gates both passes. */
+  /** Commander color identity: nothing outside it is offered. */
   identity: string[] | null;
   legalityKey?: string;
   /** EDHREC inclusion % by card name for this commander. */
@@ -46,25 +44,18 @@ export interface SimilarCardsStripProps {
   enabled: boolean;
 }
 
-/** Build a human-readable reason line for a SimilarCandidate row.
- *  `Plays like {card}` always names the anchor card — never a pronoun. */
-function buildReason(
-  c: SimilarCandidate,
-  group: 'owned' | 'discovery',
-  anchorName: string
-): string {
-  if (group === 'owned' && (c.freeCount ?? 0) > 0) {
-    return `${c.freeCount} free in your collection`;
-  }
-  return `Plays like ${anchorName}`;
+/** The row's reason: a free copy to use, else where the match comes from. */
+function buildReason(c: SimilarCandidate, anchorName: string): string {
+  if ((c.freeCount ?? 0) > 0) return `${c.freeCount} free in your collection`;
+  return `On EDHREC’s similar list for ${anchorName}`;
 }
 
 /** Build the INCOMING add-Change for a SimilarCandidate. The caller promotes it
  *  to a real `type:'swap'` against the focused card via `toSwapAgainst`, so the
  *  row renders the trade (focused card → this candidate) in <DeckCardRow>. */
-function toChange(c: SimilarCandidate, group: 'owned' | 'discovery', anchorName: string): Change {
+function toChange(c: SimilarCandidate, anchorName: string): Change {
   return {
-    id: `similar:${group}:${c.name}`,
+    id: `similar:${c.name}`,
     type: 'add',
     lane: 'similar',
     name: c.name,
@@ -72,32 +63,32 @@ function toChange(c: SimilarCandidate, group: 'owned' | 'discovery', anchorName:
     ownership: c.ownership,
     inclusion: c.inclusion,
     imageUrl: c.card.image_uris?.normal,
-    reason: buildReason(c, group, anchorName),
-    // v2's grounded reasons (same effect, deck fit, tradeoffs).
-    whyFactors: c.whyFactors,
+    reason: buildReason(c, anchorName),
     cmc: c.card.cmc,
     typeLine: c.card.type_line,
   };
 }
 
-/** Rows shown per group: the fourth match and below were right far less often than the first. */
-const SHOWN_PER_GROUP = 3;
+/** Rows shown in all: the list's later matches were right far less often. */
+const SHOWN = 2;
 
 /**
- * The "Similar cards" section for the card-preview carousel panel: cards that
- * do the focused card's job, owned ones first. Uses the same <DeckCardRow>
- * shared row as "Swap this card". Closed, it is one row and does no work at
- * all; the rows (and everything that sources them) mount when it is opened.
+ * The "Similar cards" section for the card-preview carousel panel: the closest
+ * cards on EDHREC's similar list that the deck can take, or a line saying there
+ * are none. Uses the same <DeckCardRow> shared row as "Swap this card". Closed,
+ * it is one row and does no work at all; the rows (and everything that sources
+ * them) mount when it is opened. A basic land has nothing to stand in for it,
+ * so it gets no section.
  */
 export function SimilarCardsStrip(props: SimilarCardsStripProps): JSX.Element | null {
   const [open, toggle] = useRememberedOpen(SIMILAR_OPEN_KEY);
-  if (!props.enabled) return null;
+  if (!props.enabled || /\bBasic\b/.test(props.target.type_line ?? '')) return null;
   return (
     <SuggestionSection
       className="similar-cards"
       label={`Cards like ${props.target.name}`}
       title="Similar cards"
-      summary="Cards that do the same job"
+      summary="From EDHREC"
       open={open}
       onToggle={toggle}
     >
@@ -110,7 +101,6 @@ function SimilarRows({
   target,
   deckCardNames,
   excludeNames,
-  collectionCards,
   ownershipFor,
   freeCountFor,
   identity,
@@ -123,15 +113,9 @@ function SimilarRows({
   commanderName,
 }: SimilarCardsStripProps): JSX.Element {
   const hidden = useDismissedSuggestions();
-  const {
-    owned: allOwned,
-    discovery: allDiscovery,
-    loading,
-    failed,
-  } = useSimilarCards({
+  const { status, cards, retry } = useListedSimilar({
     target,
     deckCardNames,
-    collectionCards,
     ownershipFor,
     freeCountFor,
     identity,
@@ -141,23 +125,26 @@ function SimilarRows({
     enabled: true,
   });
 
-  // "Not for this deck" (E580): what the player hid stays out of both groups,
-  // and so do a card Swap this card already lists above and one that would
-  // break the deck's settings.
-  const { owned, discovery } = useMemo(() => {
-    const skip = new Set(hidden.inNames);
-    for (const n of excludeNames ?? []) skip.add(n.toLowerCase());
-    const keep = (rows: SimilarCandidate[], group: 'owned' | 'discovery') =>
-      rows
-        .filter(
-          (c) =>
-            !skip.has(c.name.toLowerCase()) &&
-            (!settingsFit || swapFits(settingsFit, toChange(c, group, target.name), target))
-        )
-        .slice(0, SHOWN_PER_GROUP);
-    return { owned: keep(allOwned, 'owned'), discovery: keep(allDiscovery, 'discovery') };
-  }, [hidden.inNames, excludeNames, settingsFit, allOwned, allDiscovery, target]);
-  const shown = owned.length + discovery.length;
+  // Everything that rules a card out comes before the cut to what's shown, so
+  // a match further down the list takes its place: what the player hid
+  // ("Not for this deck", E580), what Swap this card already lists above, and
+  // what would break the deck's settings.
+  const skip = new Set(hidden.inNames);
+  for (const n of excludeNames ?? []) skip.add(n.toLowerCase());
+  const picked =
+    status === 'ready'
+      ? cards
+          .filter(
+            (c) =>
+              !skip.has(c.name.toLowerCase()) &&
+              (!settingsFit || swapFits(settingsFit, toChange(c, target.name), target))
+          )
+          .slice(0, SHOWN)
+      : [];
+  const isOwned = (c: SimilarCandidate) => !!c.ownership && c.ownership !== 'unowned';
+  const owned = picked.filter(isOwned);
+  const others = picked.filter((c) => !isOwned(c));
+  const shown = picked.length;
   useEffect(() => {
     recordShown('similar', shown, target.name);
   }, [shown, target.name]);
@@ -195,53 +182,51 @@ function SimilarRows({
     return (_change: Change) => onPreview(c.name, c.card);
   }
 
-  if (loading) return <p className="similar-cards-status">Finding similar cards…</p>;
-  if (failed) return <p className="similar-cards-status">Couldn’t load similar cards.</p>;
-  if (shown === 0) {
-    return <p className="similar-cards-status">No close match for {target.name}.</p>;
-  }
+  const message =
+    status === 'loading'
+      ? 'Finding similar cards…'
+      : status === 'failed'
+        ? 'Couldn’t load similar cards.'
+        : status === 'no-data'
+          ? `EDHREC data doesn’t cover ${target.name} yet.`
+          : shown === 0
+            ? `No close match for ${target.name} in this deck.`
+            : '';
+
+  const group = (label: string, rows: SimilarCandidate[], before: number) =>
+    rows.length > 0 && (
+      <div className="similar-cards-group">
+        <span className="similar-cards-group-label">{label}</span>
+        <ul className="list-stack list-stack--snug">
+          {rows.map((c, i) => (
+            <DeckCardRow
+              key={c.name}
+              change={toSwapAgainst(toChange(c, target.name), target.name)}
+              commanderName={commanderName}
+              actLabel="Swap in"
+              onAct={() => swapIn(c.name, before + i + 1)}
+              onDismiss={dismissRow(c.name, before + i + 1)}
+              acting={swapping}
+              onPreview={makeRowPreview(c)}
+            />
+          ))}
+        </ul>
+      </div>
+    );
 
   return (
     <>
-      {owned.length > 0 && (
-        <div className="similar-cards-group">
-          <span className="similar-cards-group-label">From your collection</span>
-          <ul className="list-stack list-stack--snug">
-            {owned.map((c, i) => (
-              <DeckCardRow
-                key={`owned:${c.name}`}
-                change={toSwapAgainst(toChange(c, 'owned', target.name), target.name)}
-                commanderName={commanderName}
-                actLabel="Swap in"
-                onAct={() => swapIn(c.name, i + 1)}
-                onDismiss={dismissRow(c.name, i + 1)}
-                acting={swapping}
-                onPreview={makeRowPreview(c)}
-              />
-            ))}
-          </ul>
-        </div>
+      {/* Stays mounted, so a screen reader hears the answer arrive. */}
+      <p className="similar-cards-status" role="status">
+        {message}
+      </p>
+      {status === 'failed' && (
+        <Button placement="row" className="similar-cards-retry" onClick={retry}>
+          Retry
+        </Button>
       )}
-
-      {discovery.length > 0 && (
-        <div className="similar-cards-group">
-          <span className="similar-cards-group-label">Cards like this</span>
-          <ul className="list-stack list-stack--snug">
-            {discovery.map((c, i) => (
-              <DeckCardRow
-                key={`discovery:${c.name}`}
-                change={toSwapAgainst(toChange(c, 'discovery', target.name), target.name)}
-                commanderName={commanderName}
-                actLabel="Swap in"
-                onAct={() => swapIn(c.name, owned.length + i + 1)}
-                onDismiss={dismissRow(c.name, owned.length + i + 1)}
-                acting={swapping}
-                onPreview={makeRowPreview(c)}
-              />
-            ))}
-          </ul>
-        </div>
-      )}
+      {group('From your collection', owned, 0)}
+      {group('Other cards', others, owned.length)}
     </>
   );
 }

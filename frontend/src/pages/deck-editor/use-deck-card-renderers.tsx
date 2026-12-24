@@ -294,7 +294,7 @@ export function useDeckCardRenderers({
   };
 
   // In-context "Similar cards" for an in-deck card: owned look-alikes from the
-  // collection, then other cards that do the same job (see <SimilarCardsStrip>).
+  // EDHREC's similar list (see <SimilarCardsStrip>).
   // Same `(card, slotId, close)` shape + swap mechanics as renderSwapSuggestions.
   const renderSimilarCards = (card: ScryfallCard, slotId: string, close: () => void) => {
     if (!deck) return null;
@@ -303,7 +303,6 @@ export function useDeckCardRenderers({
         target={card}
         deckCardNames={deck.cards.map((c) => c.card.name)}
         excludeNames={[...swapAlternativesFor(card).map((c) => c.name), ...commandZoneNames(deck)]}
-        collectionCards={collectionCards}
         ownershipFor={ownershipFor}
         freeCountFor={freeCountFor}
         identity={identityLimit(deck)}

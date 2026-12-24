@@ -1,6 +1,5 @@
 /**
- * Substitute ranking v2 on two suggestion surfaces (E517); "Similar cards" ranks
- * with it through `rankByJob` in lib/coach/similar-cards:
+ * Substitute ranking v2 on the three suggestion surfaces (E517):
  *
  *  - the Coach collection lane's owned alternatives: `ownedAlternativesReranker`
  *    re-orders the candidates `buildSubstitutionOptions` already gated (same
@@ -8,23 +7,28 @@
  *    reasons change;
  *  - the card preview's "Swap this card": `rankSwapAlternatives` orders the
  *    same-role staples by how well each replaces the card being looked at,
- *    owned first as before.
+ *    owned first as before;
+ *  - the card preview's "Similar cards": `rankSimilarCards` scores the pool
+ *    the strip already sourced.
  *
  * Each returns null when v2 can't rank (the facts aren't loaded, or the card
  * being replaced isn't in the snapshot), and the caller keeps its v1 order.
  * Deck generation never comes through here: it keeps the validated greedy
  * `buildSubstitutionPlan`.
  */
+import { axisKeys, sharedAxisNames } from '@/lib/coach/axis-overlap';
+import { withinColorIdentity } from '@/lib/coach/card-matching';
 import { ownershipRank, type ChangeOwnership } from '@/lib/coach/deck-change';
+import type { SimilarCandidate, SimilarInput } from '@/lib/coach/similar-cards';
 import type { WhyFactor } from '@/lib/coach/why-factors';
-import type { GapAnalysisCard } from '@/deck-builder/types';
+import type { GapAnalysisCard, ScryfallCard } from '@/deck-builder/types';
 import { getCardFacts } from '../cardFacts';
 import { ROLE_TO_TAGGER, countsAsRole, type CardFacts } from '../cardFacts/schema';
 import type { OptionsReranker } from '../deckBuilder/substituteFinder';
 import type { DeckProfile } from './deckContext';
 import { primaryRole, type SubstituteRole } from './features';
 import { RUNTIME_SOURCES, deckProfileFor, substituteRankingReady } from './index';
-import { scoreSubstitute, type SubstituteScore } from './ranker';
+import { SIMILAR_FLOOR, scoreSubstitute, type SubstituteScore } from './ranker';
 import { substituteFactors, type FactorOptions } from './reasons';
 
 /** The tagger roles' plain fact-role counterparts. */
@@ -149,4 +153,59 @@ export function rankSwapAlternatives<T extends SwapLike>(
       ? { ...item, whyFactors: mergeFactors(substituteFactors(q, facts, s, opts), item.whyFactors) }
       : item
   );
+}
+
+// ── Similar cards ──────────────────────────────────────────────────────────
+
+/** A Similar cards row ranked by v2: `score` orders rows and means nothing on its own. */
+export interface RankedSimilar extends SimilarCandidate {
+  whyFactors?: WhyFactor[];
+}
+
+const isLand = (typeLine: string | undefined) => /\bLand\b/.test(typeLine ?? '');
+
+/**
+ * The strip's rows by v2, from the pool it already sourced: owned first (as
+ * v1), then by score; a card under SIMILAR_FLOOR doesn't replace the target
+ * well enough to show. Lands only stand in for lands, as in the finder.
+ */
+export function rankSimilarCards(
+  target: ScryfallCard,
+  pool: readonly SimilarInput[],
+  opts: { identity?: string[]; maxResults?: number; deckNames: readonly string[] }
+): RankedSimilar[] | null {
+  if (!substituteRankingReady()) return null;
+  const q = getCardFacts(target);
+  if (!q) return null;
+  const seen = new Set<string>([target.name.toLowerCase()]);
+  const eligible = pool.filter((cand) => {
+    const key = cand.card.name.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    if (opts.identity && !withinColorIdentity(cand.card, opts.identity)) return false;
+    return isLand(cand.card.type_line) === isLand(target.type_line);
+  });
+  const deck = deckProfileFor(opts.deckNames, target.name);
+  const scored = scoreAll(q, eligible, (c) => c.card, primaryRole(q), deck)
+    .filter((x) => x.s && x.s.score >= SIMILAR_FLOOR)
+    .sort(
+      (a, b) =>
+        ownershipRank(a.item.ownership) - ownershipRank(b.item.ownership) ||
+        scoreOf(b) - scoreOf(a) ||
+        (b.item.inclusion ?? -1) - (a.item.inclusion ?? -1) ||
+        a.item.card.name.localeCompare(b.item.card.name)
+    )
+    .slice(0, opts.maxResults ?? 6);
+  const targetAxes = axisKeys(target);
+  const factorOpts: FactorOptions = { mana: 'all', edhrec: true };
+  return scored.map(({ item, facts, s }) => ({
+    name: item.card.name,
+    card: item.card,
+    score: s!.score,
+    ownership: item.ownership,
+    freeCount: item.freeCount,
+    inclusion: item.inclusion,
+    sharedAxes: sharedAxisNames(targetAxes, axisKeys(item.card)),
+    whyFactors: substituteFactors(q, facts!, s!, factorOpts),
+  }));
 }

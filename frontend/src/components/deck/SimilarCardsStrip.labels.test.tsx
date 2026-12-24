@@ -15,20 +15,19 @@ vi.mock('@/lib/util/analytics', () => ({
   normalizePath: (p: string) => p,
 }));
 
-vi.mock('./useSimilarCards', () => {
-  const row = (name: string) => ({
+vi.mock('./useListedSimilar', () => {
+  const row = (name: string, ownership: string) => ({
     name,
     card: { name, cmc: 2, type_line: 'Sorcery' },
-    ownership: 'owned',
+    ownership,
     inclusion: 30,
-    sharedAxes: [],
     freeCount: 1,
   });
   return {
-    useSimilarCards: () => ({
-      owned: [row('Cultivate')],
-      discovery: [row('Farseek'), row('Nature’s Lore')],
-      loading: false,
+    useListedSimilar: () => ({
+      status: 'ready',
+      cards: [row('Cultivate', 'owned'), row('Farseek', 'unowned')],
+      retry: () => {},
     }),
   };
 });
@@ -53,7 +52,6 @@ function renderStrip() {
     <SimilarCardsStrip
       target={{ name: 'Rampant Growth' } as ScryfallCard}
       deckCardNames={[]}
-      collectionCards={[]}
       ownershipFor={() => 'owned'}
       freeCountFor={() => 1}
       identity={['G']}
@@ -68,15 +66,15 @@ describe('SimilarCardsStrip suggestion labels', () => {
   it('labels a swap with its rank across both groups', () => {
     const { container } = renderStrip();
     const buttons = container.querySelectorAll<HTMLButtonElement>('.deck-card-row-act');
-    fireEvent.click(buttons[2]);
+    fireEvent.click(buttons[1]);
     expect(sent).toEqual([
-      expect.objectContaining({ surface: 'similar', action: 'shown', n: 3 }),
+      expect.objectContaining({ surface: 'similar', action: 'shown', n: 2 }),
       expect.objectContaining({
         surface: 'similar',
         action: 'accept',
-        rank: 3,
+        rank: 2,
         reason: 'similar',
-        cardIn: 'Nature’s Lore',
+        cardIn: 'Farseek',
         cardOut: 'Rampant Growth',
       }),
     ]);
