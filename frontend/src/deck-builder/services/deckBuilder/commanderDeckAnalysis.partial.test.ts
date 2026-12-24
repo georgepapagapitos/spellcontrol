@@ -6,7 +6,7 @@ import type { ScryfallCard } from '@/deck-builder/types';
 
 const mode = vi.hoisted(() => ({
   lookup: 'quick' as 'quick' | 'slow' | 'unanswered',
-  search: 'quick' as 'quick' | 'failing',
+  search: 'quick' as 'quick' | 'failing' | 'slow',
 }));
 
 const creature = (name: string): ScryfallCard =>
@@ -57,6 +57,7 @@ vi.mock('@/deck-builder/services/scryfall/client', async (importOriginal) => ({
   getGameChangerNames: vi.fn(async () => new Set<string>()),
   searchCards: vi.fn(async () => {
     if (mode.search === 'failing') throw new Error('Scryfall is down');
+    if (mode.search === 'slow') await pending(null);
     return { data: [] };
   }),
   getCardsByNames: vi.fn(
@@ -114,5 +115,17 @@ describe('analyzeCommanderDeck: a result whose lookups did not finish', () => {
     mode.lookup = lookup;
     mode.search = search;
     expect((await analyze()).partial).toBe(true);
+  });
+});
+
+describe('analyzeCommanderDeck: what is asked for first', () => {
+  // The oracle searches are one request per engine need. Prices came after
+  // them, so on a cold load the budget ran out before a single card had one.
+  it('prices the suggested cards even when the card searches run out the budget', async () => {
+    mode.search = 'slow';
+    const result = await analyze();
+    expect(result.partial).toBe(true);
+    expect(result.gapAnalysis?.length).toBeGreaterThan(0);
+    expect(result.gapAnalysis?.every((g) => g.price === '1.00')).toBe(true);
   });
 });

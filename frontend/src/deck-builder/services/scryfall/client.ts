@@ -1205,6 +1205,17 @@ async function liveGetCardsByNamesResolve(
     }
   }
 
+  // Scryfall answers with its own casing; a name asked in another (the lift
+  // pools' lowercase keys) is the same card. Unaliased it read as not found and
+  // cost one search per name, each on the 500 ms search spacing.
+  const byLowerName = new Map([...result].map(([name, card]) => [name.toLowerCase(), card]));
+  for (const name of liveNames) {
+    const card = !result.has(name) && byLowerName.get(name.toLowerCase());
+    if (!card) continue;
+    result.set(name, card);
+    cardCache.set(cacheKeyFor(name, preferredSet, false, currency), card);
+  }
+
   // Re-fetch cards that came back with no NONFOIL price (e.g. unreleased reprints,
   // or a default printing that's foil-only like a Secret Lair). We gate on
   // `prices.usd` specifically, NOT getCardPrice() — the latter falls back to

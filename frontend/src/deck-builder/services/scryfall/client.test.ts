@@ -1939,3 +1939,31 @@ describe('Pauper Commander commander search', () => {
     for (const url of urls) expect(url).toContain('r:uncommon (game:paper or game:mtgo)');
   });
 });
+
+describe('getCardsByNames asked in another casing', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  // The lift pools hand over lowercase names. Scryfall answers in its own
+  // casing, so each one read as not found and was searched for on its own.
+  it('resolves them from the batch, with no search per name', async () => {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        urls.push(url);
+        if (url.endsWith('/api/cards/lookup')) return new Response('{"byName":{},"byId":{}}');
+        return new Response(
+          JSON.stringify({
+            data: [makeCard({ id: 'bs', name: 'Barbed Servitor', prices: { usd: '1' } })],
+            not_found: [],
+          })
+        );
+      })
+    );
+    const found = await getCardsByNames(['barbed servitor'], undefined, undefined, {
+      priceTail: false,
+    });
+    expect(found.get('barbed servitor')?.name).toBe('Barbed Servitor');
+    expect(urls.filter((u) => u.includes('/cards/search'))).toEqual([]);
+  });
+});

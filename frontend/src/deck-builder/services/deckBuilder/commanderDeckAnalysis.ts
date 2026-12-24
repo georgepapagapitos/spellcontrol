@@ -1016,6 +1016,33 @@ export async function analyzeCommanderDeck(
       );
     }
 
+    // Price + rarity (and format legality) of every card Coach may suggest.
+    // The page's rows are priced first: the oracle searches below are one
+    // request per engine need, and the budget must not run out before prices.
+    const pageIndex = buildPlayRateIndex(edhrecData);
+    const stamp = (synergy?: SynergyAnalysis['suggestions']) =>
+      onCopies(
+        scryfallBudget,
+        [gapAnalysis, optimizeSwaps?.additions, synergy],
+        ([gaps, additions, suggestions]) =>
+          stampCandidateCardData(
+            {
+              mtgFormat: params.mtgFormat,
+              gaps,
+              additions,
+              synergy: suggestions,
+              loose: (params.oneAwayCombos ?? []).flatMap((m) =>
+                m.combo.cards
+                  .filter((c) => m.missingOracleIds.includes(c.oracleId))
+                  .map((c) => c.cardName)
+              ),
+              inclusionOf: (name) => lookupInclusion(pageIndex, name),
+            },
+            lookup
+          )
+      );
+    const pageCards = await stamp();
+
     // Native synergy engine analysis + off-meta suggestions. Candidates come
     // from two pools: the EDHREC long tail (off-meta inclusion window, enriched
     // with oracle text) and a Scryfall oracle search per engine *need* that
@@ -1081,29 +1108,8 @@ export async function analyzeCommanderDeck(
         dropSymmetricWipes([gaps!, adds ?? []], lookup)
       );
     }
-    // Price + rarity (and format legality) of every card Coach may suggest.
-    const pageIndex = buildPlayRateIndex(edhrecData);
-    const suggestionCards =
-      (await onCopies(
-        scryfallBudget,
-        [gapAnalysis, optimizeSwaps?.additions, synergyAnalysis?.suggestions],
-        ([gaps, additions, synergy]) =>
-          stampCandidateCardData(
-            {
-              mtgFormat: params.mtgFormat,
-              gaps,
-              additions,
-              synergy,
-              loose: (params.oneAwayCombos ?? []).flatMap((m) =>
-                m.combo.cards
-                  .filter((c) => m.missingOracleIds.includes(c.oracleId))
-                  .map((c) => c.cardName)
-              ),
-              inclusionOf: (name) => lookupInclusion(pageIndex, name),
-            },
-            lookup
-          )
-      )) ?? {};
+    // Again for the synergy rows; the page's rows are cached by now.
+    const suggestionCards = (await stamp(synergyAnalysis?.suggestions)) ?? pageCards ?? {};
 
     // Bracket Fit coaching plan — only when a target bracket is set. The engine
     // re-runs the real estimateBracket in its verify loop, so it must receive the
