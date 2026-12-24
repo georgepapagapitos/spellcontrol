@@ -2096,16 +2096,17 @@ TableMoments.tsx` / `TableSignals.tsx` for the reference shape.
 
 ### Tokens (styles/tokens.css)
 
-| Token             | Value                             | Use                                 |
-| ----------------- | --------------------------------- | ----------------------------------- |
-| `--motion-fast`   | 120ms                             | hovers, presses, popover enter      |
-| `--motion-base`   | 200ms                             | fades, drawer exits, toast leave    |
-| `--motion-gentle` | 320ms                             | sheet exits, emphasis one-shots     |
-| `--motion-drawer` | 500ms                             | full-screen sheet rise (entry only) |
-| `--ease-out-soft` | cubic-bezier(0.2, 0.9, 0.3, 1)    | default for every entrance/move     |
-| `--ease-drawer`   | cubic-bezier(0.32, 0.72, 0, 1)    | full-distance sheet travel          |
-| `--ease-pop`      | cubic-bezier(0.2, 0.9, 0.25, 1.4) | overshoot: counters, numeric pops   |
-| `linear`          |                                   | spinners, progress, confetti        |
+| Token               | Value                             | Use                                                                                                                       |
+| ------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `--motion-fast`     | 120ms                             | hovers, presses, popover enter                                                                                            |
+| `--motion-base`     | 200ms                             | fades, drawer exits, toast leave                                                                                          |
+| `--motion-gentle`   | 320ms                             | sheet exits, emphasis one-shots                                                                                           |
+| `--motion-drawer`   | 500ms                             | full-screen sheet rise (entry only)                                                                                       |
+| `--motion-patience` | 400ms                             | the wait before a slow navigation shows ([§ A tab answers at once](style-guide/app-shell.md#a-tab-answers-at-once-e1209)) |
+| `--ease-out-soft`   | cubic-bezier(0.2, 0.9, 0.3, 1)    | default for every entrance/move                                                                                           |
+| `--ease-drawer`     | cubic-bezier(0.32, 0.72, 0, 1)    | full-distance sheet travel                                                                                                |
+| `--ease-pop`        | cubic-bezier(0.2, 0.9, 0.25, 1.4) | overshoot: counters, numeric pops                                                                                         |
+| `linear`            |                                   | spinners, progress, confetti                                                                                              |
 
 **`motion-tokens.test.ts` ratchets raw durations (T157 W5).** A per-file count
 of raw (non-token) `transition`/`animation` durations outside `@keyframes` may

@@ -2,7 +2,13 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { createRef, useRef, useState } from 'react';
-import { DOM_RADIUS, SnapCarousel, slideAt, type SnapCarouselHandle } from './SnapCarousel';
+import {
+  DOM_RADIUS,
+  MAX_TRACK_PX,
+  SnapCarousel,
+  slideAt,
+  type SnapCarouselHandle,
+} from './SnapCarousel';
 
 beforeAll(() => {
   // happy-dom has no layout: stub the scroll/observe APIs the carousel uses.
@@ -270,17 +276,17 @@ describe('SnapCarousel DOM window', () => {
       parseFloat(el.style.flexBasis)
     );
 
-  /** happy-dom has no layout: lay slides out at a fixed pitch inside an 800px track. */
+  /** happy-dom has no layout: lay slides out at a fixed pitch, in an 800px track by default. */
   let slideWidth = SLIDE;
-  function withLayout(run: () => void) {
-    slideWidth = SLIDE;
+  function withLayout(run: () => void, pitch = PITCH, slide = SLIDE, trackWidth = 800) {
+    slideWidth = slide;
     const rect = vi
       .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
       .mockImplementation(function (this: HTMLElement) {
-        const left = Number(this.dataset.slide ?? 0) * PITCH;
+        const left = Number(this.dataset.slide ?? 0) * pitch;
         return { left, width: slideWidth } as DOMRect;
       });
-    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(trackWidth);
     try {
       run();
     } finally {
@@ -411,11 +417,153 @@ describe('SnapCarousel DOM window', () => {
     spy.mockRestore();
   });
 
+  // A desktop card preview 2560px wide: 620px cards, 96px apart.
+  const WIDE = { pitch: 716, slide: 620, track: 2560 };
+  const onWideTrack = (run: () => void) => withLayout(run, WIDE.pitch, WIDE.slide, WIDE.track);
+  /** Where a mounted slide's center really is, from what is laid out before it. */
+  const centerOf = (c: HTMLElement, i: number) =>
+    spacers(c)[0] + (WIDE.pitch - WIDE.slide) + (i - slides(c)[0]) * WIDE.pitch + WIDE.slide / 2;
+  const scrollWidth = (c: HTMLElement) =>
+    spacers(c)[0] + spacers(c)[1] + slides(c).length * WIDE.pitch;
+
+  it.each([
+    [25_000, 0],
+    [25_000, 12_500],
+    [25_000, 24_999],
+    [100_000, 0],
+    [100_000, 50_000],
+    [100_000, 99_999],
+  ])('a wide track of %i slides stays inside the browser limit, open at %i', (count, start) => {
+    onWideTrack(() => {
+      const { container } = render(<Controlled count={count} start={start} />);
+      const track = container.querySelector('.track') as HTMLDivElement;
+      expect(scrollWidth(container)).toBeLessThan(MAX_TRACK_PX + WIDE.track);
+      const active = () =>
+        Number(container.querySelector<HTMLElement>('.slide.is-active')?.dataset.slide);
+      // One slide either way lands on exactly the neighbor.
+      for (const step of [-1, -1, 1, 1, 1]) {
+        const next = Math.min(count - 1, Math.max(0, active() + step));
+        track.scrollLeft = centerOf(container, next) - WIDE.track / 2;
+        fireEvent.scroll(track);
+        expect(active()).toBe(next);
+      }
+    });
+  });
+
+  it('a long continuous run moves the stretch the spacers cover, and keeps the slide centered', () => {
+    onWideTrack(() => {
+      const { container } = render(<Controlled count={100_000} start={50_000} />);
+      const track = container.querySelector('.track') as HTMLDivElement;
+      const spy = vi.spyOn(Element.prototype, 'scrollIntoView').mockClear();
+      let i = 50_000;
+      // Scroll one window step at a time until the stretch has to move.
+      while (spy.mock.calls.length === 0 && i < 70_000) {
+        i += DOM_RADIUS / 2;
+        track.scrollLeft = centerOf(container, i) - WIDE.track / 2;
+        fireEvent.scroll(track);
+      }
+      expect((spy.mock.contexts[0] as HTMLElement).dataset.slide).toBe(`${i}`);
+      expect(scrollWidth(container)).toBeLessThan(MAX_TRACK_PX + WIDE.track);
+      spy.mockRestore();
+    });
+  });
+
   it('keeps up when the list shrinks under it', () => {
     const { container, rerender } = render(<Controlled count={1000} start={999} />);
     rerender(<Controlled count={998} start={999} />);
     expect(slides(container).at(-1)).toBe(997);
     rerender(<Controlled count={3} start={999} />);
     expect(slides(container)).toEqual([0, 1, 2]);
+  });
+});
+
+/**
+ * The list under an open preview changes: a copy is removed or added, a filter
+ * narrows it, a sync brings rows in. Slides are keyed by position, so the
+ * window has to follow the new list without stranding the focus.
+ */
+describe('SnapCarousel with a list that changes while open', () => {
+  function List({ cards, at }: { cards: string[]; at: number }) {
+    const trackRef = useRef<HTMLDivElement>(null);
+    const [index, setIndex] = useState(at);
+    return (
+      <SnapCarousel
+        trackRef={trackRef}
+        count={cards.length}
+        index={index}
+        onIndexChange={setIndex}
+        windowRadius={2}
+        className="track"
+        slideClassName="slide"
+        renderSlide={(i) => <span>{cards[i]}</span>}
+      />
+    );
+  }
+  const names = (n: number) => Array.from({ length: n }, (_, i) => `card ${i}`);
+  const all = (c: HTMLElement) => [...c.querySelectorAll<HTMLElement>('.slide')];
+  const current = (c: HTMLElement) => c.querySelector('.slide.is-active');
+
+  /** The first and last mounted slides, the active one, and what the labels count to. */
+  function expectList(c: HTMLElement, cards: string[], at: number) {
+    const mounted = all(c);
+    expect(mounted.length).toBe(
+      Math.min(cards.length - 1, at + DOM_RADIUS) - Math.max(0, at - DOM_RADIUS) + 1
+    );
+    expect(current(c)?.textContent).toBe(cards[at]);
+    expect(current(c)?.getAttribute('aria-label')).toBe(`Slide ${at + 1} of ${cards.length}`);
+    expect((screen.getByLabelText('Next') as HTMLButtonElement | null)?.disabled).toBe(
+      at >= cards.length - 1
+    );
+  }
+
+  it.each([1, 2, 80, 81, 82])('pages a list of %i from either end', (count) => {
+    for (const at of [0, count - 1]) {
+      const { container, unmount } = render(<List cards={names(count)} at={at} />);
+      expect(current(container)?.textContent).toBe(`card ${at}`);
+      expect(all(container).length).toBe(Math.min(count, DOM_RADIUS + 1));
+      if (count > 1) expectList(container, names(count), at);
+      else expect(screen.queryByLabelText('Next')).toBeNull();
+      unmount();
+    }
+  });
+
+  it('follows a removal before, at and after the focus', () => {
+    let cards = names(200);
+    const { container, rerender } = render(<List cards={cards} at={100} />);
+    // Before the focus, at it and after it: the position holds, the card shown is what moved into it.
+    for (const gone of [10, 100, 150]) {
+      cards = cards.filter((_, i) => i !== gone);
+      rerender(<List cards={cards} at={100} />);
+      expectList(container, cards, 100);
+    }
+  });
+
+  it('shows an edited row in place (quantity, finish, printing)', () => {
+    const cards = names(200);
+    const { container, rerender } = render(<List cards={cards} at={100} />);
+    const edited = cards.map((c, i) => (i === 101 || i === 100 ? `${c} x3` : c));
+    rerender(<List cards={edited} at={100} />);
+    expectList(container, edited, 100);
+    expect(screen.getByText('card 101 x3')).toBeTruthy();
+  });
+
+  it('keeps up with a filter that narrows the list, then clears', () => {
+    const cards = names(5000);
+    const { container, rerender } = render(<List cards={cards} at={30} />);
+    for (const n of [82, 81, 80, 2, 5000]) {
+      // A focus past the end of a narrowed list is the parent's to correct;
+      // the carousel must still have the last slides mounted.
+      rerender(<List cards={cards.slice(0, n)} at={30} />);
+      if (n > 30) expectList(container, cards.slice(0, n), 30);
+      else expect(all(container).map((e) => Number(e.dataset.slide))).toEqual([...Array(n).keys()]);
+    }
+  });
+
+  it('takes in rows a sync adds ahead of the focus', () => {
+    const cards = names(100);
+    const { container, rerender } = render(<List cards={cards} at={50} />);
+    const synced = [...names(300).map((c) => `new ${c}`), ...cards];
+    rerender(<List cards={synced} at={50} />);
+    expectList(container, synced, 50);
   });
 });

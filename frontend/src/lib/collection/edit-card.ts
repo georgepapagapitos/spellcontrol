@@ -1,6 +1,7 @@
 import type { ScryfallCard } from '@/deck-builder/types';
 import type { Condition, EnrichedCard, Finish } from '@/types/index';
 import { getCurrency } from './currency';
+import { getPrice, holdsPriceOverride } from './card-prices';
 import { formatMoney } from './format-money';
 
 /**
@@ -100,6 +101,20 @@ export function stackDetailMix(copies: EnrichedCard[]): {
  * no positive, finite price is present.
  */
 /**
+ * The row's market price in USD, for the stub's `prices.usd`. The row's own
+ * figure is in the display currency and may be a manual override, so it serves
+ * only a USD viewer whose device has no cached price for the printing at all.
+ */
+function stubUsdPrice(card: EnrichedCard): string | null {
+  const own = getPrice(card.scryfallId, card.finish);
+  if (own) return own.usd > 0 ? String(own.usd) : null;
+  // A foil with only the non-foil cached: leave it to `applyPrices`.
+  if (getPrice(card.scryfallId) || getCurrency() !== 'USD') return null;
+  if (holdsPriceOverride(card) || !(card.purchasePrice > 0)) return null;
+  return String(card.purchasePrice);
+}
+
+/**
  * The current printing, rebuilt from the collection row, for when the live
  * printings lookup fails. `buildEditedCards` re-stamps every printing field
  * from the selected ScryfallCard, so a stub must round-trip the row's own
@@ -108,8 +123,8 @@ export function stackDetailMix(copies: EnrichedCard[]): {
  * unavailable — never offered as a swap target.
  */
 export function printingStubFromEnriched(card: EnrichedCard): ScryfallCard {
-  const price = card.purchasePrice > 0 ? String(card.purchasePrice) : null;
   const foil = card.finish ? card.finish !== 'nonfoil' : card.foil;
+  const price = stubUsdPrice(card);
   const images =
     card.imageSmall || card.imageNormal || card.imageLarge
       ? { small: card.imageSmall, normal: card.imageNormal, large: card.imageLarge }

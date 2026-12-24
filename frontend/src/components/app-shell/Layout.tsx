@@ -22,6 +22,8 @@ import { useDocumentTitle } from '@/lib/util/use-document-title';
 import { focusArrivalHeading } from '@/lib/util/scroll-to-heading';
 import { useCollectionStore } from '@/store/collection';
 import { useGuestView } from '@/store/auth';
+import { hubTitle } from '@/lib/util/hub-titles';
+import { NavPendingProvider } from './NavPending';
 
 // The binder editor (and its stylesheet) loads on its first open, not at boot:
 // it is the largest dialog in the app and a first-time visitor never opens it
@@ -43,25 +45,6 @@ function LazyBinderEditor() {
   );
 }
 
-/** Route→label map for the app's primary hub destinations. Sub-routes (e.g.
- * `/decks/:id`) inherit their hub's title until/unless they set a more
- * specific one of their own — a strict improvement over the boot-time title
- * that stuck across every navigation before this existed. */
-const HUB_TITLES: Record<string, string> = {
-  home: 'Home',
-  collection: 'Collection',
-  decks: 'Decks',
-  play: 'Play',
-  you: 'You',
-  friends: 'Social',
-  trades: 'Trades',
-  pods: 'Pods',
-  search: 'Search',
-  rules: 'Rules',
-  daily: 'Daily',
-  tags: 'Tags',
-  admin: 'Admin',
-};
 import {
   ShortcutRegistryProvider,
   isTypingTarget,
@@ -111,7 +94,7 @@ function LayoutShell() {
   // extended to ordinary top-level navigation so a screen-reader user isn't
   // silently left wherever focus last was. Skips the very first render (the
   // browser already places focus sensibly on initial load).
-  useDocumentTitle(HUB_TITLES[pathname.split('/')[1] ?? ''], { hub: true });
+  useDocumentTitle(hubTitle(pathname), { hub: true });
   const isFirstRender = useRef(true);
   useEffect(() => {
     if (isFirstRender.current) {
@@ -240,7 +223,9 @@ function LayoutShell() {
 export function Layout() {
   return (
     <ShortcutRegistryProvider>
-      <LayoutShell />
+      <NavPendingProvider>
+        <LayoutShell />
+      </NavPendingProvider>
     </ShortcutRegistryProvider>
   );
 }
