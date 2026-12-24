@@ -394,6 +394,8 @@ describe('every suggestion surface keeps the hard rules', () => {
           deck: {
             ...deck,
             generationContext: { customization: { lockedCards: ['Plain Rock'] } },
+            // A measured low rate: the plan's own list takes no card without one.
+            cardInclusionMap: Object.fromEntries(deck.cards.map((s) => [s.card.name, 5])),
           } as unknown as Deck,
           mainboardComboData: null,
           comboData: { loading: false } as never,
