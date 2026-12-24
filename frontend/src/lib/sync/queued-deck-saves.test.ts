@@ -34,7 +34,11 @@ async function conflicts() {
   return useConflictsStore.getState().queue;
 }
 /** Another device renames d1, then this tab saves it `names`, one behind another. */
-async function saveBehindARefusal(tab: Tab, ...names: (string | null)[]) {
+async function saveBehindARefusal(
+  tab: Tab,
+  names: (string | null)[],
+  whileHeld: () => Promise<unknown> = async () => {}
+) {
   putDeck({ ...deck('d1', [['Sol Ring', 'ring']]), name: 'Theirs' });
   let release = () => {};
   gate.next = new Promise<void>((done) => (release = done));
@@ -45,6 +49,7 @@ async function saveBehindARefusal(tab: Tab, ...names: (string | null)[]) {
     else void store.updateDeck('d1', { name });
     await new Promise((r) => setTimeout(r, 30));
   }
+  await whileHeld();
   release();
   await tab.settle();
 }
@@ -54,7 +59,7 @@ beforeEach(resetFake);
 describe('a second save of a deck queued behind a refused one', () => {
   it('is not sent: the other device’s change stands, and the panel holds the latest edit', async () => {
     const tab = await synced();
-    await saveBehindARefusal(tab, 'Mine', 'Mine again');
+    await saveBehindARefusal(tab, ['Mine', 'Mine again']);
     expect(onServer()).toBe('Theirs');
     expect((await conflicts()).map((c) => [c.localDeck.name, c.serverDeck.name])).toEqual([
       ['Mine again', 'Theirs'],
@@ -63,7 +68,7 @@ describe('a second save of a deck queued behind a refused one', () => {
 
   it('does not hold back a save made after the refusal', async () => {
     const tab = await synced();
-    await saveBehindARefusal(tab, 'Mine', 'Mine again');
+    await saveBehindARefusal(tab, ['Mine', 'Mine again']);
     void tab.useDecksStore.getState().updateDeck('d1', { name: 'Mine after all' });
     await tab.settle();
     expect(onServer()).toBe('Mine after all');
@@ -71,7 +76,7 @@ describe('a second save of a deck queued behind a refused one', () => {
 
   it('still retries a later save that could not be sent', async () => {
     const tab = await synced();
-    await saveBehindARefusal(tab, 'Mine', 'Mine again');
+    await saveBehindARefusal(tab, ['Mine', 'Mine again']);
     server.pushFails = true;
     void tab.useDecksStore.getState().updateDeck('d1', { name: 'Offline' });
     await tab.settle();
@@ -83,7 +88,48 @@ describe('a second save of a deck queued behind a refused one', () => {
 
   it('still sends a queued delete, as a delete always wins', async () => {
     const tab = await synced();
-    await saveBehindARefusal(tab, 'Mine', null);
+    await saveBehindARefusal(tab, ['Mine', null]);
     expect(server.rows.get('deck:d1')!.deletedAt).not.toBeNull();
+  });
+});
+
+/** A pull brings the other device's deck while the refused save is in flight (E1214). */
+describe('a pull lands while the refused save is in flight', () => {
+  const panel = async () => (await conflicts()).map((c) => [c.localDeck.name, c.serverDeck.name]);
+
+  it.each([
+    [['Mine'], 'Mine'],
+    [['Mine', 'Mine again'], 'Mine again'],
+  ])('keeps this device’s latest edit in the panel (%j)', async (names, latest) => {
+    const tab = await synced();
+    await saveBehindARefusal(tab, names, () => tab.sync.refreshNow());
+    expect(onServer()).toBe('Theirs');
+    expect(await panel()).toEqual([[latest, 'Theirs']]);
+  });
+
+  it('keeps the refused edit when a later one was made on the other device’s copy', async () => {
+    const tab = await synced();
+    await saveBehindARefusal(tab, ['Mine'], async () => {
+      await tab.sync.refreshNow();
+      void tab.useDecksStore.getState().updateDeck('d1', { format: 'modern' });
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    expect((await panel())[0][0]).toBe('Mine');
+  });
+
+  it.each([
+    ['Keep server version', 'Theirs'],
+    ['Restore my changes', 'Mine again'],
+  ])('%s leaves the server and the device on the chosen one', async (choice, name) => {
+    const tab = await synced();
+    await saveBehindARefusal(tab, ['Mine', 'Mine again'], () => tab.sync.refreshNow());
+    const [conflict] = await conflicts();
+    // What ConflictPanel does for each button.
+    if (choice === 'Restore my changes') {
+      tab.useDecksStore.getState().replaceDeck(conflict.id, conflict.localDeck);
+    }
+    await tab.settle();
+    expect(onServer()).toBe(name);
+    expect(tab.useDecksStore.getState().decks.find((d) => d.id === 'd1')!.name).toBe(name);
   });
 });

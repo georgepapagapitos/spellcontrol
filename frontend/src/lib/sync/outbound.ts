@@ -72,14 +72,26 @@ export function batchEnd(muts: readonly queue.Mutation[], start: number, max: nu
 let order = 0;
 const savedAt = new WeakMap<queue.Mutation, number>();
 const refused = new Map<string, { at: number; rev: number }>();
+/** Per deck, the latest save made on each of its last two server copies. */
+const latest = new Map<string, Map<number, { at: number; data: unknown }>>();
 
 /** A save has just written this to the device. */
 export function noteSaved(m: queue.Mutation): void {
   savedAt.set(m, ++order);
+  if (m.kind !== 'deck' || m.op !== 'upsert' || m.clientRev === undefined) return;
+  const saves = latest.get(m.id) ?? new Map<number, { at: number; data: unknown }>();
+  latest.set(m.id, saves.set(m.clientRev, { at: order, data: m.data }));
+  if (saves.size > 2) saves.delete(Math.min(...saves.keys()));
 }
-/** The conflict panel has just read the device's copy of a refused deck. */
-export function noteRefused(deckId: string, serverRev: number): void {
+/**
+ * The server has refused a deck. Returns the latest save this tab made on a
+ * copy older than the server's, for the panel: a pull that landed meanwhile
+ * may have written the other device's deck over it on the device.
+ */
+export function noteRefused(deckId: string, serverRev: number): unknown {
   refused.set(deckId, { at: ++order, rev: serverRev });
+  const stale = [...(latest.get(deckId) ?? [])].filter(([rev]) => rev < serverRev);
+  return stale.sort(([, a], [, b]) => b.at - a.at)[0]?.[1].data;
 }
 
 /**

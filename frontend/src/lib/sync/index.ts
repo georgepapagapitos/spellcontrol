@@ -1298,11 +1298,14 @@ async function applyPushResult(result: SyncPushResult, epoch: number): Promise<n
       if (c.kind !== 'deck') continue;
       recordDeckConflict(c.id);
       const local = await estore.getById('deck', c.id);
-      noteRefused(c.id, c.serverRev);
-      if (isDeckShaped(local?.data) && isDeckShaped(c.serverData)) {
+      const saved = noteRefused(c.id, c.serverRev);
+      // The device's row, unless a pull has put the server's copy over the edit.
+      const mine = local?.rev === 0 && baseRevFor(local) < c.serverRev ? local.data : saved;
+      const localDeck = mine ?? local?.data;
+      if (isDeckShaped(localDeck) && isDeckShaped(c.serverData)) {
         panelable.push({
           id: c.id,
-          localDeck: local!.data,
+          localDeck,
           serverDeck: c.serverData,
           detectedAt: Date.now(),
         });
