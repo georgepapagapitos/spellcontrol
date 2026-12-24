@@ -267,9 +267,6 @@
   }
 }
 
-/* A check that needs attention reads as a tinted row, so the one to act on
-   is findable in a list of passes. Warn and fail differ by glyph AND tone. */
-.deck-identity-card-check.is-warn,
 .deck-identity-card-check.is-fail {
   border-bottom-color: transparent;
   border-radius: var(--radius);
@@ -277,32 +274,19 @@
   margin: 0 calc(-1 * var(--space-2));
 }
 
-.deck-identity-card-check.is-warn {
-  background: color-mix(in srgb, var(--warn-bg) 70%, transparent);
-}
-
 .deck-identity-card-check.is-fail {
   background: color-mix(in srgb, var(--err-bg) 70%, transparent);
-}
-
-.deck-identity-card-check.is-warn .deck-identity-card-check-glyph {
-  color: var(--warn-text);
 }
 
 .deck-identity-card-check.is-fail .deck-identity-card-check-glyph {
   color: var(--err-text);
 }
 
-/* The fix link takes the row's ink too: --accent is not chosen against the
-   status tints (3.65:1 on Rakdos's warn tint). */
-.deck-identity-card-check.is-warn .btn-link,
 .deck-identity-card-check.is-fail .btn-link {
   color: var(--text-primary);
 }
 
-.deck-identity-card-check.is-warn .deck-identity-card-check-label,
 .deck-identity-card-check.is-fail .deck-identity-card-check-label,
-.deck-identity-card-check.is-warn .deck-identity-card-check-detail,
 .deck-identity-card-check.is-fail .deck-identity-card-check-detail {
   color: var(--text-primary);
 }
@@ -322,58 +306,6 @@
   }
 }
 
-/* Build health: four scored meters, the 70 line marked on each. */
-.deck-identity-card-health {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--space-2);
-}
-
-.deck-identity-card-health-row {
-  display: grid;
-  grid-template-columns: 5.5rem minmax(0, 1fr) 4.5rem;
-  align-items: center;
-  gap: var(--space-3);
-  font-size: var(--text-sm);
-}
-
-.deck-identity-card-health-label {
-  color: var(--text-secondary);
-}
-
-.deck-identity-card-health-value {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  font-size: var(--text-xs);
-  color: var(--text-secondary);
-}
-
-.deck-identity-card-health-row.is-soft .deck-identity-card-health-label,
-.deck-identity-card-health-row.is-soft .deck-identity-card-health-value {
-  color: var(--warn-text);
-}
-
-.deck-identity-card-foot {
-  margin: 0;
-  font-size: var(--text-sm);
-  line-height: 1.45;
-  color: var(--text-secondary);
-}
-
-.deck-identity-card-soft {
-  font-weight: 600;
-  color: var(--warn-text);
-}
-
-/* ── Skeleton shimmer (uses global .deck-analysis-skeleton-bar) ──────────── */
-
-.deck-identity-card-skeleton {
-  height: 5rem;
-  border-radius: var(--radius);
-}
-
 /* ── Build health error state (E162) ──────────────────────────────────────── */
 
 .deck-identity-card-error-text {
@@ -381,18 +313,4 @@
   font-size: var(--text-sm);
   line-height: 1.4;
   color: var(--text-secondary);
-}
-
-/* The large-text phone (`page` container, STYLE_GUIDE § Responsive): the
-   5.5rem + 4.5rem columns are 320px at 200% text, wider than the card. The
-   label and value share the first line and the meter takes the second. */
-@container page (max-width: 17em) {
-  .deck-identity-card-health-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .deck-identity-card-health-meter {
-    grid-row: 2;
-    grid-column: 1 / -1;
-  }
 }

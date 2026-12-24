@@ -593,7 +593,6 @@ export function DeckEditorLayout({
                       partnerCommander={deck.partnerCommander}
                       mainboard={deck.cards.map((c) => ({ slotId: c.slotId, card: c.card }))}
                       onAdd={addSuggestedCard}
-                      bracket={effectiveBracket(deck)}
                     />
                   }
                   ownedOnly={ownedOnly}

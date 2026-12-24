@@ -390,9 +390,8 @@
     ]
   },
   "8a91b9239d": {
-    "size": 3,
+    "size": 2,
     "locations": [
-      "components/deck/DeckIdentityCard.css:.deck-identity-card-health",
       "components/friends/FollowingPanel.css:.following-list",
       "pages/DailyPage.css:.daily-friends-skeleton ul"
     ]

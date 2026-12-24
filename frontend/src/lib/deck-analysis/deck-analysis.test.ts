@@ -517,12 +517,3 @@ describe('lands health — curve-derived (Karsten) suggestion', () => {
     expect(lands.suggested).toBeUndefined();
   });
 });
-
-describe('landRangeFor (E1218)', () => {
-  it('widens to the bracket range, and never trims a landfall deck early', async () => {
-    const { landRangeFor } = await import('./deck-analysis');
-    expect(landRangeFor(36, null, false)).toEqual([35, 37]);
-    expect(landRangeFor(38, 5, false)).toEqual([28, 39]);
-    expect(landRangeFor(36, 3, true)).toEqual([35, 42]);
-  });
-});

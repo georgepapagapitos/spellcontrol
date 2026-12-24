@@ -16,14 +16,7 @@ import {
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
 import { deckMainboardSize } from '@/lib/deck/deck-validation';
 import { computeAutoLandCount } from '@/deck-builder/services/deckBuilder/targetCounts';
-import {
-  getCardRole,
-  getCardDrawSubtype,
-  getAllCardRoles,
-  type RoleKey,
-} from '@/deck-builder/services/tagger/client';
-import { bracketReference } from '@/deck-builder/services/deckBuilder/roleBasis';
-import { analyzeDeckSynergy } from '@/deck-builder/services/synergy/deckSynergy';
+import { getCardRole, getAllCardRoles, type RoleKey } from '@/deck-builder/services/tagger/client';
 
 export type RoleStatus = 'low' | 'ok' | 'high';
 
@@ -45,10 +38,6 @@ export interface RoleHealth {
    *  computable: commander-like format, tagger loaded, and a stable nonland
    *  sample; the static format band applies otherwise. */
   suggested?: number;
-  /** Lands row only: `count` plus half of each spell // land card, what the range is read against. */
-  effective?: number;
-  /** Lands row only: what `suggested` is for, as copy ("this curve"). */
-  basis?: string;
 }
 
 export interface CurveBucket {
@@ -91,8 +80,6 @@ export interface DeckAnalysisInput {
   commander: ScryfallCard | null;
   partnerCommander: ScryfallCard | null;
   mainboard: { slotId: string; card: ScryfallCard }[];
-  /** The deck's bracket: land advice stays quiet inside its reference range. */
-  bracket?: number | null;
 }
 
 export interface DeckAnalysisResult {
@@ -154,46 +141,6 @@ function statusFor(count: number, range: [number, number]): RoleStatus {
   return 'ok';
 }
 
-/** Landfall decks run lands past what a curve needs; never told to trim below this. */
-const LANDFALL_LAND_CEILING = 42;
-
-/** Card list → is landfall one of its engines. Reading every card's text for it
- *  on each land count of every screen is the same answer several times over. */
-const landfallByList = new Map<string, boolean>();
-
-function isLandfallDeck(mainboard: DeckAnalysisInput['mainboard']): boolean {
-  const key = [...new Set(mainboard.map((m) => m.card.name))].sort().join('|');
-  let answer = landfallByList.get(key);
-  if (answer === undefined) {
-    answer = analyzeDeckSynergy(mainboard.map((m) => m.card)).invested.includes('landfall');
-    if (landfallByList.size >= 8)
-      landfallByList.delete(landfallByList.keys().next().value as string);
-    landfallByList.set(key, answer);
-  }
-  return answer;
-}
-
-/**
- * The land counts no screen argues with: within one of the curve's own figure,
- * widened to the bracket's measured range (`bracketReference`), so advice can't
- * contradict the range the Roles panel prints for the same deck.
- */
-export function landRangeFor(
-  suggested: number,
-  bracket: number | null | undefined,
-  landfall: boolean
-): [number, number] {
-  let [lo, hi] = [suggested - 1, suggested + 1];
-  if (bracket) {
-    const [refLo, refHi] = bracketReference(bracket as 1 | 2 | 3 | 4 | 5)
-      .lands.split(' to ')
-      .map(Number);
-    lo = Math.min(lo, refLo);
-    hi = Math.max(hi, refHi);
-  }
-  return [lo, landfall ? Math.max(hi, LANDFALL_LAND_CEILING) : hi];
-}
-
 /** Nonland cards needed before the curve average is stable enough to trust
  *  Karsten's formula — below this the static format band applies (a mid-build
  *  deck's average MV swings too hard per card to coach a precise count). */
@@ -207,17 +154,16 @@ function landsMessageFor(
   range: [number, number],
   suggested: number,
   avgCmc: number,
-  rampCount: number,
-  goal: string
+  rampCount: number
 ): string {
   const basis = `avg mana value ${avgCmc.toFixed(1)}, ${rampCount} ramp`;
   if (count < range[0]) {
-    return `Add ${suggested - count} to reach ~${suggested} for ${goal} (${basis}).`;
+    return `Add ${suggested - count} to reach ~${suggested} for this curve (${basis}).`;
   }
   if (count > range[1]) {
-    return `${count - suggested} over the ~${suggested} ${goal} needs (${basis}). Swap for spells.`;
+    return `${count - suggested} over the ~${suggested} this curve needs (${basis}). Swap for spells.`;
   }
-  return `In range of the ~${suggested} ${goal} needs (${basis}).`;
+  return `In range of the ~${suggested} this curve needs (${basis}).`;
 }
 
 function messageFor(role: string, count: number, range: [number, number]): string {
@@ -376,59 +322,31 @@ function buildRoles(
   const cfg = DECK_FORMAT_CONFIGS[input.format];
   const isCommanderLike = cfg.hasCommander && cfg.mainboardSize >= 99;
   const nonlandSample = curve.buckets.reduce((n, b) => n + b.count, 0);
-  // Karsten counts cheap card draw beside ramp, and a spell // land card as
-  // part of a land; without both, cantrip and MDFC decks were told to add lands.
-  const cheapDraw = !taggerReady
-    ? 0
-    : input.mainboard.filter(
-        ({ card }) =>
-          !isLand(card) &&
-          (card.cmc ?? 0) <= 2 &&
-          getCardRole(card.name) === 'cardDraw' &&
-          getCardDrawSubtype(card.name) !== 'tutor'
-      ).length;
-  const modalLands = input.mainboard.filter(
-    ({ card }) => !isLand(card) && card.card_faces?.some((face) => face.type_line?.includes('Land'))
-  ).length;
   const suggestedLands =
     isCommanderLike && taggerReady && nonlandSample >= MIN_LAND_SUGGESTION_SAMPLE
-      ? computeAutoLandCount(
-          Archetype.GOODSTUFF,
-          slotsByRole.ramp.length + cheapDraw,
-          curve.averageCmc
-        )
+      ? computeAutoLandCount(Archetype.GOODSTUFF, slotsByRole.ramp.length, curve.averageCmc)
       : null;
   const order: (RoleKey | 'lands')[] = ['lands', 'ramp', 'cardDraw', 'removal', 'boardwipe'];
   return order.map((key) => {
     const contributingSlotIds = slotsByRole[key];
     const count = contributingSlotIds.length;
     if (key === 'lands' && suggestedLands != null) {
-      const range = landRangeFor(suggestedLands, input.bracket, isLandfallDeck(input.mainboard));
-      const effective = count + Math.round(modalLands / 2);
-      // With a bracket the move is to the nearest edge of its range: a curve
-      // figure past it told a 22-land cEDH deck to add 16.
-      const inside = effective >= range[0] && effective <= range[1];
-      const edge = Math.min(range[1], Math.max(range[0], effective));
-      const suggested = input.bracket && !inside ? edge : suggestedLands;
-      const basis = suggested === suggestedLands ? 'this curve' : `a bracket ${input.bracket} deck`;
+      const range: [number, number] = [suggestedLands - 1, suggestedLands + 1];
       return {
         key,
         label: ROLE_LABELS[key],
         count,
         range,
-        status: statusFor(effective, range),
+        status: statusFor(count, range),
         message: landsMessageFor(
-          effective,
+          count,
           range,
-          suggested,
+          suggestedLands,
           curve.averageCmc,
-          slotsByRole.ramp.length,
-          basis
+          slotsByRole.ramp.length
         ),
         contributingSlotIds,
-        suggested,
-        effective,
-        basis,
+        suggested: suggestedLands,
       };
     }
     const range = targets[key];
