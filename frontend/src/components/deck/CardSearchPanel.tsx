@@ -1,3 +1,6 @@
+import { getCurrency } from '@/lib/collection/currency';
+import { getOwnPrice } from '@/lib/collection/printing-prices';
+import { formatMoney } from '@/lib/collection/format-money';
 import { countCards } from '@/lib/util/format-count';
 import {
   forwardRef,
@@ -1563,7 +1566,10 @@ function SuggestionsResults({
     // What is wrong with this card here; empty for most rows.
     const problems = problemSegmentsFor(row.name, addProblems);
     // Unowned buy candidates show their price when EDHREC has one.
-    const badgeLabel = row.ownership === 'unowned' && row.price ? `$${row.price}` : badge.label;
+    const badgeLabel =
+      row.ownership === 'unowned' && row.price
+        ? formatMoney(Number(row.price), { currency: 'USD' }) // usd: EDHREC's price
+        : badge.label;
     return (
       <SearchResultRow
         key={`${row.kind}:${row.name}`}
@@ -1806,7 +1812,7 @@ function ScryfallResults({
       key: {
         name: printedName(c),
         cmc: c.cmc,
-        price: c.prices?.usd ? parseFloat(c.prices.usd) : undefined,
+        price: Number(getOwnPrice(c, getCurrency()) ?? NaN) || undefined,
         inclusion: gapByName.get(c.name.toLowerCase())?.inclusion,
         edhrecRank: c.edhrec_rank,
       },

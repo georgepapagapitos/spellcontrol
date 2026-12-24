@@ -282,7 +282,8 @@ function DeckLibraryTile({
   // show (the same rule that put the number on the bracket chip).
   const price =
     deck.estimatedValueUsd != null
-      ? formatMoneyTally(deck.estimatedValueUsd, { currency: 'USD' })
+      ? // usd: a dollar estimate
+        formatMoneyTally(deck.estimatedValueUsd, { currency: 'USD' })
       : null;
   // Carries everything the tile shows, including the stats overlay — which is
   // `aria-hidden` on the art, so without it here a screen reader would lose the

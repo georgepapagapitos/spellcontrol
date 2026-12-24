@@ -1,5 +1,5 @@
 import type { ScryfallCard } from '@/deck-builder/types';
-import { getCardPrice } from '@/deck-builder/services/scryfall/client';
+import { getOwnPrice } from '@/lib/collection/printing-prices';
 import type { Deck, DeckCard } from '@/store/decks';
 import { getCurrency, type Currency } from '@/lib/collection/currency';
 import { getPrice } from '@/lib/collection/card-prices';
@@ -17,7 +17,7 @@ import { getPrice } from '@/lib/collection/card-prices';
 export function priceOf(card: ScryfallCard, currency: Currency): number {
   const live = card.id ? livePrice(card.id, currency) : undefined;
   if (live !== undefined) return live;
-  const raw = getCardPrice(card, currency);
+  const raw = getOwnPrice(card, currency);
   const n = raw ? Number(raw) : NaN;
   return Number.isFinite(n) ? n : 0;
 }

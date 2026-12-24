@@ -1,3 +1,4 @@
+import { currencySymbol } from '@/lib/collection/currency';
 import { ListFilter, X } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -319,11 +320,11 @@ const TYPE_CHIPS = [
 const TYPE_OPTIONS = TYPE_CHIPS.map((t) => ({ value: t, label: cap(t) }));
 const MODE_OPTIONS = colorModeOptions(COLOR_MATCH_MODES);
 
-const PRICE_PRESETS: RangePreset[] = [
-  { label: 'Under $1', max: 1 },
-  { label: '$1–$5', min: 1, max: 5 },
-  { label: '$5–$20', min: 5, max: 20 },
-  { label: '$20+', min: 20 },
+const pricePresets = (sym: string): RangePreset[] => [
+  { label: `Under ${sym}1`, max: 1 },
+  { label: `${sym}1–${sym}5`, min: 1, max: 5 },
+  { label: `${sym}5–${sym}20`, min: 5, max: 20 },
+  { label: `${sym}20+`, min: 20 },
 ];
 
 /**
@@ -727,9 +728,9 @@ function DialogBody(props: Props & { onClose: () => void }) {
                 <PresetRange
                   ariaLabel="Filter by price"
                   valueLabel="Price"
-                  prefix="$"
+                  prefix={currencySymbol()}
                   step={0.01}
-                  presets={PRICE_PRESETS}
+                  presets={pricePresets(currencySymbol())}
                   value={{ min: d.priceMin, max: d.priceMax }}
                   onChange={(r) => patch({ priceMin: r.min, priceMax: r.max })}
                 />

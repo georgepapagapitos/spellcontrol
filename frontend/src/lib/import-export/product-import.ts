@@ -27,8 +27,9 @@ export function physicalCardsToUploadResponse(
   physicalCards: ProductPhysicalCard[]
 ): UploadResponse {
   const cards = physicalCards.flatMap((pc) =>
-    Array.from({ length: Math.max(1, pc.quantity) }, () =>
-      scryfallToEnrichedCard(pc.card, pc.finish)
+    Array.from(
+      { length: Math.max(1, pc.quantity) },
+      () => scryfallToEnrichedCard(pc.card, { finish: pc.finish, priceIn: 'USD' }) // usd: saved
     )
   );
   return {

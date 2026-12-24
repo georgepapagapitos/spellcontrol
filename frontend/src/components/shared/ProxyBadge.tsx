@@ -1,3 +1,4 @@
+import { formatMoney } from '@/lib/collection/format-money';
 import './ProxyBadge.css';
 import type { JSX } from 'react';
 
@@ -28,7 +29,7 @@ export function ProxyBadge({ card, className }: ProxyBadgeProps): JSX.Element | 
       className={`proxy-badge${className ? ` ${className}` : ''}`}
       role="img"
       aria-label="Proxy"
-      title="Proxy, priced at $0"
+      title={`Proxy, priced at ${formatMoney(0, { wholeDollars: true })}`}
     />
   );
 }

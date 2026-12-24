@@ -106,6 +106,7 @@ export function SharedBinderView({ data }: Props) {
           {data.totalValue > 0
             ? // Shared projections are server-stamped USD — pin the symbol so an
               // EUR viewer isn't shown a $ amount relabeled as €.
+              // usd: the server's total
               ` · ~${formatMoney(data.totalValue, { wholeDollars: true, currency: 'USD' })}`
             : ''}
         </p>
