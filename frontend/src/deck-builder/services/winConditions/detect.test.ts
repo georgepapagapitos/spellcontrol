@@ -1249,14 +1249,14 @@ describe('what the deck page states (E1218)', () => {
   });
 
   const loops = [
-    { results: ['Win the game'], cards: ['A', 'B'] },
-    { results: ['Win the game'], cards: ['C', 'D'] },
+    { results: ['Infinite damage'], cards: ['A', 'B'] },
+    { results: ['Infinite damage'], cards: ['C', 'D'] },
   ];
 
   it('does not choose between a combo and a plan beside it', () => {
     const result = page({
       cards: [...outlets, ...artists(6)],
-      combosInDeck: [...loops, { results: ['Win the game'], cards: ['E', 'F'] }],
+      combosInDeck: [...loops, { results: ['Infinite damage'], cards: ['E', 'F'] }],
     });
     expect(result.primary).toBeNull();
     expect(result.secondary.map((w) => w.category).sort()).toEqual([
@@ -1270,6 +1270,16 @@ describe('what the deck page states (E1218)', () => {
     expect(page({ combosInDeck: [loops[0]] }).primary).toBeNull();
     const commander = card('A', '', 'Legendary Creature');
     expect(page({ commander, combosInDeck: [loops[0]] }).primary?.category).toBe('infinite-combo');
+  });
+
+  it('calls two lines that simply win neither infinite nor the plan', () => {
+    const wins = [
+      { results: ['Win the game'], cards: ['Approach of the Second Sun', 'Windfall'] },
+      { results: ['Win the game'], cards: ['Approach of the Second Sun', 'Reprieve'] },
+    ];
+    const result = page({ combosInDeck: wins });
+    expect(result.primary).toBeNull();
+    expect(result.secondary[0].label).toBe('Combo');
   });
 
   it('says nothing for one alternate win card', () => {

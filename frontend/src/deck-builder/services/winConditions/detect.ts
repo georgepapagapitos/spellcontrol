@@ -328,6 +328,9 @@ const PAGE_MIN_PAYOFFS = 6;
 /** Alternate win cards before they are called the way the deck wins. */
 const PAGE_MIN_ALT_WINS = 5;
 
+/** Spellbook calls it infinite: a loop, not two cards that simply win. */
+const isLoop = (c: DetectedComboForWinCon): boolean => c.results.some((r) => /infinite/i.test(r));
+
 /** Up to eight cards to show for a path; a card run many times is one. */
 const distinct = (names: string[]): string[] => [...new Set(names)].slice(0, 8);
 
@@ -412,7 +415,8 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
       : `combo${plural} that a card here turns into a win`;
     add({
       category: 'infinite-combo',
-      label: 'Infinite combo',
+      // Approach of the Second Sun and a wheel win the game; nothing loops.
+      label: input.forPage && !comboWin.some(isLoop) ? 'Combo' : 'Infinite combo',
       summary: `${comboWin.length} complete ${what}: ${marquee.slice(0, 2).join(' + ')}`,
       evidence: distinct(allCards),
       score: 5 + comboWin.length * 3,
@@ -720,7 +724,7 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
     if (path.category !== 'infinite-combo') return true;
     if (comboWin.some((c) => c.cards.some((n) => commandZone.has(n)))) return true;
     const alone = listed.every((c) => c === path || c.category === 'alt-win');
-    return comboWin.length > 1 && alone && creatureCount < PAGE_MIN.combat;
+    return comboWin.filter(isLoop).length > 1 && alone && creatureCount < PAGE_MIN.combat;
   };
   // No primary with paths listed means "say nothing", not "no way to win".
   const primary = listed.length > 0 && stated(listed[0]) ? listed[0] : null;
