@@ -1,10 +1,14 @@
 import { materializeBinders } from '@/lib/binder/materialize';
 import { printingFinishKey } from './collection-mutations';
 import { pickCollectionCopy, type AllocationInfo } from './allocations';
+import { indexCollection, type CollectionIndex } from './derived';
 import type { Deck } from '@/store/decks';
 import type { ScryfallCard } from '@/deck-builder/types';
 import type { SetMap } from '@/lib/api';
 import type { BinderDef, EnrichedCard } from '@/types/index';
+
+// Moved to ./derived with the other shared lookups.
+export { indexCollection, type CollectionIndex };
 
 /** One pull-list row — a pile of identical (same printing+finish) copies. */
 export interface PullListRow {
@@ -89,35 +93,6 @@ export function buildBinderPlacement(
     }
   }
   return placement;
-}
-
-/** The collection keyed the three ways a pull list asks for a copy. */
-export interface CollectionIndex {
-  byCopyId: Map<string, EnrichedCard>;
-  byName: Map<string, EnrichedCard[]>;
-  byLowerName: Map<string, EnrichedCard[]>;
-}
-
-/**
- * One pass over the collection. Build it once and pass it to `buildPullList`
- * when deriving pull lists for many decks, so no slot scans the collection.
- * Each bucket keeps collection order, which the copy preference ties break on.
- */
-export function indexCollection(collection: EnrichedCard[]): CollectionIndex {
-  const byCopyId = new Map<string, EnrichedCard>();
-  const byName = new Map<string, EnrichedCard[]>();
-  const byLowerName = new Map<string, EnrichedCard[]>();
-  const add = (map: Map<string, EnrichedCard[]>, key: string, card: EnrichedCard) => {
-    const bucket = map.get(key);
-    if (bucket) bucket.push(card);
-    else map.set(key, [card]);
-  };
-  for (const c of collection) {
-    byCopyId.set(c.copyId, c);
-    add(byName, c.name, c);
-    add(byLowerName, c.name.toLowerCase(), c);
-  }
-  return { byCopyId, byName, byLowerName };
 }
 
 /**

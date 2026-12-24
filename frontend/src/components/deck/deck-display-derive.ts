@@ -15,6 +15,7 @@ import {
   type AllocationInfo,
   type AllocationStatus,
 } from '@/lib/collection/allocations';
+import { lowerNameGroups } from '@/lib/collection/derived';
 import {
   validateDeckZones,
   COMMANDER_SLOT_ID,
@@ -52,13 +53,8 @@ export function buildCrossDeckCtx(
   deckId: string | undefined
 ): CrossDeckCtx {
   if (!collectionByCopyId) return {};
-  const copiesByName = new Map<string, EnrichedCard[]>();
-  for (const copy of collectionByCopyId.values()) {
-    const key = copy.name.toLowerCase();
-    const list = copiesByName.get(key);
-    if (list) list.push(copy);
-    else copiesByName.set(key, [copy]);
-  }
+  // Regrouped only when the collection changes, never for a deck edit.
+  const copiesByName = lowerNameGroups(collectionByCopyId);
   const others = deckId ? allDecks.filter((d) => d.id !== deckId) : allDecks;
   // Physical cubes are always "other" (a cube is never the deck being viewed),
   // so a copy committed to a cube reads as claimed-elsewhere here too.

@@ -6,7 +6,13 @@ import type { BinderInfo } from '@/lib/binder/binder-refs';
 import { filterCostPlanByOwnership } from '@/deck-builder/services/deckBuilder/costAnalyzer';
 import { type ChangeOwnership } from '@/lib/coach/deck-change';
 import {
-  buildAllocationMap,
+  allocationMap,
+  collectionIndex,
+  copiesOfPrinting,
+  ownedNamesOf,
+  ownedOracleIdsOf,
+} from '@/lib/collection/derived';
+import {
   classifyPrintingAvailability,
   bindableFinishesByPrinting,
   useCollectionByCopyId,
@@ -29,22 +35,12 @@ export function useDeckOwnership({
 
   const collectionById = useCollectionByCopyId();
 
-  const ownedOracleIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const c of collectionCards) if (c.oracleId) ids.add(c.oracleId);
-    return Array.from(ids);
-  }, [collectionCards]);
-
-  // Set-form of ownedOracleIds for O(1) membership checks in combo filtering.
-  const ownedOracleIdSet = useMemo(() => new Set(ownedOracleIds), [ownedOracleIds]);
-
+  // Cards-only lookups, shared with every other screen (lib/collection/derived).
+  const { list: ownedOracleIds, set: ownedOracleIdSet } = ownedOracleIdsOf(collectionCards);
   // Owned card names — lets the gap-analysis suggestions flag cards the user
   // already has in their collection.
-  const ownedNames = useMemo(() => {
-    const names = new Set<string>();
-    for (const c of collectionCards) names.add(c.name);
-    return names;
-  }, [collectionCards]);
+  const ownedNames = ownedNamesOf(collectionCards);
+  const printingAllocationMap = allocationMap(decks, savedCubes);
 
   // Allocation-aware ownership for a card name (mirrors DeckAnalysisPanel) so
   // every Tune surface agrees: 'owned' = a free/unallocated copy (or one already
@@ -52,27 +48,36 @@ export function useDeckOwnership({
   // else 'unowned'. Re-derived live — never the persisted isOwned snapshot. This
   // matters because pickCollectionCopy only claims FREE copies, so a card whose
   // copies are all elsewhere can't actually be added tonight.
-  const ownershipByName = useMemo(() => {
-    const allocations = buildAllocationMap(decks, savedCubes);
-    const byName = new Map<string, { free: number; deck: number; cube: number }>();
-    for (const copy of collectionCards) {
-      if (!copy.name) continue;
-      const key = copy.name.toLowerCase();
-      const e = byName.get(key) ?? { free: 0, deck: 0, cube: 0 };
-      const claim = allocations.get(copy.copyId);
-      // A copy claimed by THIS deck counts as free (we can keep it); a cube claim
-      // (deckId='') never matches deck?.id, so cube copies are never "free here".
-      if (!claim || claim.deckId === deck?.id) e.free += 1;
-      else if (claim.ownerKind === 'cube') e.cube += 1;
-      else e.deck += 1;
-      byName.set(key, e);
-    }
-    return byName;
-  }, [collectionCards, decks, savedCubes, deck?.id]);
+  // Tallied per name as asked: a deck edit must not re-read the collection.
+  const tallyFor = useMemo(() => {
+    const { byLowerName } = collectionIndex(collectionCards);
+    const cache = new Map<string, { free: number; deck: number; cube: number } | null>();
+    return (name: string) => {
+      const key = name.toLowerCase();
+      let e = cache.get(key);
+      if (e === undefined) {
+        const copies = key ? byLowerName.get(key) : undefined;
+        e = null;
+        if (copies) {
+          e = { free: 0, deck: 0, cube: 0 };
+          for (const copy of copies) {
+            const claim = printingAllocationMap.get(copy.copyId);
+            // A copy claimed by THIS deck counts as free (we can keep it); a cube claim
+            // (deckId='') never matches deck?.id, so cube copies are never "free here".
+            if (!claim || claim.deckId === deck?.id) e.free += 1;
+            else if (claim.ownerKind === 'cube') e.cube += 1;
+            else e.deck += 1;
+          }
+        }
+        cache.set(key, e);
+      }
+      return e;
+    };
+  }, [collectionCards, printingAllocationMap, deck?.id]);
 
   const ownershipFor = useCallback(
     (name: string): ChangeOwnership => {
-      const e = ownershipByName.get(name.toLowerCase());
+      const e = tallyFor(name);
       if (!e) return 'unowned';
       if (e.free > 0) return 'owned';
       // Prefer the deck label over the cube label when copies are split — a deck
@@ -81,7 +86,7 @@ export function useDeckOwnership({
       if (e.cube > 0) return 'in-cube';
       return 'unowned';
     },
-    [ownershipByName]
+    [tallyFor]
   );
 
   // Ownership-aware trim-cost plan (E23). Suppress cheaper-swap rows for cards the
@@ -99,55 +104,55 @@ export function useDeckOwnership({
   );
 
   // Free (unallocated) owned copies of a card name — drives the "N free" badge on
-  // similar-card suggestions. Mirrors `ownershipFor` over the same live map.
-  const freeCountFor = useCallback(
-    (name: string): number => ownershipByName.get(name.toLowerCase())?.free ?? 0,
-    [ownershipByName]
-  );
+  // similar-card suggestions. Mirrors `ownershipFor` over the same live tally.
+  const freeCountFor = useCallback((name: string): number => tallyFor(name)?.free ?? 0, [tallyFor]);
 
   // Cards every copy of which sits in another deck, and what taking one costs
   // that deck (E1038 4.2). Cached per name: the role counts behind a hold are a
   // pass over the other deck, and the Cuts lane asks about each candidate.
   const holdsFor = useMemo(() => {
-    const holders = committedElsewhere(
-      collectionCards,
-      buildAllocationMap(decks, savedCubes),
-      deck?.id ?? ''
-    );
+    const { byLowerName } = collectionIndex(collectionCards);
     const cache = new Map<string, Hold[]>();
     return (name: string): Hold[] => {
       const key = name.toLowerCase();
       let hit = cache.get(key);
       if (!hit) {
+        const holders = committedElsewhere(
+          byLowerName.get(key) ?? [],
+          printingAllocationMap,
+          deck?.id ?? ''
+        );
         hit = holdsOf(name, holders.get(key), decks);
         cache.set(key, hit);
       }
       return hit;
     };
-  }, [collectionCards, decks, savedCubes, deck?.id]);
+  }, [collectionCards, printingAllocationMap, decks, deck?.id]);
 
   // Per-printing availability for the edit-printing picker: does the user own
   // this exact printing, and is a copy free to bind here? Same live sources as
   // ownershipFor, but keyed by scryfallId rather than name.
-  const printingAllocationMap = useMemo(
-    () => buildAllocationMap(decks, savedCubes),
-    [decks, savedCubes]
-  );
   const resolveAvailability = useCallback(
     (printing: ScryfallCard): ChangeOwnership =>
-      classifyPrintingAvailability(printing.id, collectionCards, printingAllocationMap, deck?.id),
+      classifyPrintingAvailability(
+        printing.id,
+        copiesOfPrinting(collectionCards, printing.id),
+        printingAllocationMap,
+        deck?.id
+      ),
     [collectionCards, printingAllocationMap, deck?.id]
   );
-  // Owned finishes per printing (one pass over the collection) so the picker
-  // can show what you physically have — and constrain the finish choice —
-  // instead of offering every finish Scryfall says exists.
-  const ownedFinishesByPrinting = useMemo(
-    () => bindableFinishesByPrinting(collectionCards, printingAllocationMap, deck?.id),
-    [collectionCards, printingAllocationMap, deck?.id]
-  );
+  // The finishes you physically have of a printing, so the picker can show
+  // them and constrain the finish choice instead of offering every finish
+  // Scryfall says exists.
   const resolveOwnedFinishes = useCallback(
-    (printing: ScryfallCard): Finish[] => ownedFinishesByPrinting.get(printing.id) ?? [],
-    [ownedFinishesByPrinting]
+    (printing: ScryfallCard): Finish[] =>
+      bindableFinishesByPrinting(
+        copiesOfPrinting(collectionCards, printing.id),
+        printingAllocationMap,
+        deck?.id
+      ).get(printing.id) ?? [],
+    [collectionCards, printingAllocationMap, deck?.id]
   );
 
   // Which binder each collection copy lives in, laid out from BinderPage's
