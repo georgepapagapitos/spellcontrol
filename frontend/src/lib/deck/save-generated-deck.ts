@@ -6,7 +6,6 @@ import { useCubeStore } from '@/store/cube';
 import { useDecksStore, newDeckCard } from '@/store/decks';
 import {
   buildAllocationMap,
-  pickCollectionCopy,
   makeDeckAllocationInfo,
   type AllocationInfo,
 } from '@/lib/collection/allocations';
@@ -15,6 +14,7 @@ import { regenerateSettings, snapshotGeneratedList } from './regenerate-edits';
 import { nextTakes, withoutTakeMarks } from './another-take';
 import { persistedEstimate } from './bracket-scheme';
 import { defaultNewDeckVisibility, type NewDeckVisibility } from './new-deck-visibility';
+import { ownedNamesOf, pickOwnedCopy } from '@/lib/collection/derived';
 
 export { regenerateSettings };
 
@@ -47,7 +47,7 @@ export function saveGeneratedDeck(
     // Pass card.id as the preferred printing so generated-deck allocation
     // respects the printing the builder chose. Without this, allocation
     // falls back to "cheapest same-name" and ignores intent.
-    const pick = pickCollectionCopy(card.name, collection, claimed, card.id);
+    const pick = pickOwnedCopy(card.name, collection, claimed, card.id);
     if (!pick) return null;
     claimed.set(pick.copyId, makeDeckAllocationInfo('__pending__', '__pending__', '', card.name));
     return pick.copyId;
@@ -65,7 +65,7 @@ export function saveGeneratedDeck(
     }
   }
 
-  const collectionNames = new Set(collection.map((c) => c.name));
+  const collectionNames = ownedNamesOf(collection);
 
   // Count cards where all owned copies are allocated to other decks.
   let claimedConflicts = 0;

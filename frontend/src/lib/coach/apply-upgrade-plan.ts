@@ -9,14 +9,11 @@ import { useCollectionStore } from '@/store/collection';
 import { useCubeStore } from '@/store/cube';
 import { useDeckHistoryStore } from '@/store/deck-history';
 import { getCardsByNames } from '@/deck-builder/services/scryfall/client';
-import {
-  buildAllocationMap,
-  makeDeckAllocationInfo,
-  pickCollectionCopy,
-} from '@/lib/collection/allocations';
+import { buildAllocationMap, makeDeckAllocationInfo } from '@/lib/collection/allocations';
 import { genId } from '@/lib/util/id';
 import { refusal } from '@/lib/deck/suggestion-rules';
 import { keptFromCuts } from '@/lib/deck/deck-locks';
+import { pickOwnedCopy } from '@/lib/collection/derived';
 
 export interface PlanStep {
   addName: string;
@@ -160,7 +157,7 @@ export async function applyUpgradePlan(
       options.onRefused?.(no);
       continue;
     }
-    const claim = pickCollectionCopy(step.addName, collection, allocations, card.id);
+    const claim = pickOwnedCopy(step.addName, collection, allocations, card.id);
     // Claimed here so a second step can't take the same physical copy.
     if (claim) {
       allocations.set(

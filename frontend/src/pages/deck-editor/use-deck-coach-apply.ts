@@ -19,6 +19,7 @@ import { userMessage } from '@/lib/util/user-error';
 import { getCardByName } from '@/deck-builder/services/scryfall/client';
 import type { EnrichedCard } from '@spellcontrol/binder-routing';
 import type { Dispatch, SetStateAction } from 'react';
+import { pickOwnedCopy } from '@/lib/collection/derived';
 
 export function useDeckCoachApply({
   deck,
@@ -218,7 +219,7 @@ export function useDeckCoachApply({
             useDecksStore.getState().decks,
             useCubeStore.getState().saved
           );
-          const claim = pickCollectionCopy(addName, collectionCards, allocations, scry.id);
+          const claim = pickOwnedCopy(addName, collectionCards, allocations, scry.id);
           swapCard(deck.id, slotId, scry, claim?.copyId ?? null);
           done += 1;
         } catch {

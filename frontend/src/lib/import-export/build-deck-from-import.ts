@@ -15,6 +15,7 @@ import type { DeckImportResponse, EnrichedCard } from '@/types/index';
 import type { Finish } from '@spellcontrol/binder-routing';
 import type { Deck } from '@/store/decks';
 import type { SavedCube } from '@/store/cube';
+import { copiesOfPrinting, pickOwnedCopy } from '@/lib/collection/derived';
 
 export interface SourceProduct {
   code: string;
@@ -85,7 +86,7 @@ export function allocateBoxExtras(
   claim: Map<string, AllocationInfo>
 ): DeckCard[] {
   return extras.map(({ card, finish }) => {
-    const samePrinting = collectionCards.filter((c) => c.scryfallId === card.id);
+    const samePrinting = copiesOfPrinting(collectionCards, card.id);
     const pick = pickCollectionCopy(card.name, samePrinting, claim, card.id, finish);
     if (pick) claim.set(pick.copyId, pendingClaim(card.name));
     return newDeckCard(card, pick?.copyId ?? null);
@@ -139,7 +140,7 @@ export function buildDeckInputFromImport(
       (c) => c.name !== commander.name && (!partner || c.name !== partner.name)
     );
     const cards = allocate(mainCards);
-    const commanderPick = pickCollectionCopy(
+    const commanderPick = pickOwnedCopy(
       commander.name,
       ctx.collectionCards,
       claim,
@@ -148,7 +149,7 @@ export function buildDeckInputFromImport(
     );
     if (commanderPick) claim.set(commanderPick.copyId, pendingClaim(commander.name));
     const partnerPick = partner
-      ? pickCollectionCopy(partner.name, ctx.collectionCards, claim, partner.id, partnerFinish)
+      ? pickOwnedCopy(partner.name, ctx.collectionCards, claim, partner.id, partnerFinish)
       : null;
     if (partner && partnerPick) claim.set(partnerPick.copyId, pendingClaim(partner.name));
 
