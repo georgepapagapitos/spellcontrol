@@ -62,7 +62,12 @@ describe('the combo line', () => {
   it('nor a near-infinite line that also lists a win', () => {
     expect(
       summary([
-        combo(['Sheoldred', 'Peer'], 'Near-infinite lifeloss', 'Each opponent loses the game'),
+        combo(
+          ['Sheoldred', 'Peer'],
+          'Infinite draw triggers',
+          'Near-infinite lifeloss',
+          'Each opponent loses the game'
+        ),
       ])
     ).toBe('1 complete combo here: Sheoldred + Peer.');
   });
