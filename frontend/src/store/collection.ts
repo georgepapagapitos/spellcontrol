@@ -1,3 +1,8 @@
+import {
+  keepPrintingPrice,
+  settlePickedPrice,
+  type PickedPrinting,
+} from '@/lib/collection/picked-printing';
 import { createOrderMemory } from '@/lib/util/restore-order';
 import { countCards } from '@/lib/util/format-count';
 import { logger } from '@/lib/util/logger';
@@ -222,7 +227,8 @@ interface CollectionState {
    * changing quantity (which adds new copies or removes existing ones) so
    * the caller can compute the new array and persist in one round-trip.
    */
-  replaceAllCards: (cards: EnrichedCard[]) => Promise<void>;
+  /** `picked` is the printing an edit chose, so its price is kept. */
+  replaceAllCards: (cards: EnrichedCard[], picked?: PickedPrinting) => Promise<void>;
   /**
    * Adds one or more copies of a card to the collection from a Scryfall card
    * object. Each copy gets a fresh copyId; optional per-copy details
@@ -585,6 +591,30 @@ function restoreListEntry(
   void persistListsOnly(useCollectionStore.getState().lists);
 }
 
+/**
+ * Ask for the printings a change brought in with no price at all, so they don't
+ * read as unpriced until the next load. A refresh clears the store's `error`,
+ * so it stands aside while a failed save is being reported.
+ */
+function priceUnpriced(before: readonly EnrichedCard[]): void {
+  const { cards, error, refreshPrices } = useCollectionStore.getState();
+  if (error || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+  const had = new Set(before.map((c) => priceKey(c.scryfallId, c.finish)));
+  const ids = cards
+    .filter(
+      (c) =>
+        c.scryfallId &&
+        !had.has(priceKey(c.scryfallId, c.finish)) &&
+        !c.proxy &&
+        c.pricedAt === undefined &&
+        !(c.purchasePrice > 0)
+    )
+    .map((c) => c.scryfallId);
+  if (ids.length === 0) return;
+  // Silent, as the launch refresh is: the next stale check retries.
+  void refreshPrices(ids).catch(() => useCollectionStore.setState({ error: null }));
+}
+
 export const useCollectionStore = create<CollectionState>()(
   persist(
     (set, get) => ({
@@ -643,6 +673,7 @@ export const useCollectionStore = create<CollectionState>()(
       },
 
       importCards: async (response, fileName, mode, options) => {
+        const beforeImport = get().cards;
         const uploadedAt = Date.now();
         const importId = newImportId();
         const existing = get().cards;
@@ -766,6 +797,7 @@ export const useCollectionStore = create<CollectionState>()(
             },
           });
         }
+        priceUnpriced(beforeImport);
         return importId;
       },
 
@@ -841,8 +873,9 @@ export const useCollectionStore = create<CollectionState>()(
         }
       },
 
-      replaceAllCards: async (cards) => {
+      replaceAllCards: async (next, picked) => {
         const s = get();
+        const cards = picked ? settlePickedPrice(next, picked) : next;
         const newCopyIds = new Set(cards.map((c) => c.copyId));
         const lostCopy = s.cards.some((c) => !newCopyIds.has(c.copyId));
         // An edit hands in USD figures; show what the price cache says in the
@@ -861,6 +894,7 @@ export const useCollectionStore = create<CollectionState>()(
               "Change saved in memory but couldn't be saved locally. It will be lost if you refresh the page.",
           });
         }
+        if (picked) priceUnpriced(s.cards);
       },
 
       addCard: async (card, finish, extras) => {
@@ -887,6 +921,8 @@ export const useCollectionStore = create<CollectionState>()(
         });
         // Cache the Scryfall prices first: applyPrices would otherwise give a foil
         // with no entry the non-foil figure. It is also the proxy-to-$0 chokepoint.
+        const before = get().cards;
+        keepPrintingPrice({ card, finish: landed });
         seedCardPrices(rows);
         set({ cards: [...get().cards, ...applyPrices(rows)] });
         try {
@@ -898,6 +934,7 @@ export const useCollectionStore = create<CollectionState>()(
               "Card added in memory but couldn't be saved locally. It will be lost if you refresh the page.",
           });
         }
+        priceUnpriced(before);
         return rows.map((r) => r.copyId);
       },
 
@@ -1687,6 +1724,7 @@ export const useCollectionStore = create<CollectionState>()(
         });
         remapDeckAllocations(cards);
         await get().persistCollection();
+        priceUnpriced(cards.slice(0, -newOwned.length));
         toast.show({
           message: `Moved ${entry.name} to your collection`,
           tone: 'success',

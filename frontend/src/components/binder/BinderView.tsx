@@ -264,7 +264,7 @@ function SectionList({
     }
     const prevCards = allCards;
     const cardName = editingCard.name;
-    replaceAllCards(buildEditedCards(editingCard, selection, allCards, copyId));
+    replaceAllCards(buildEditedCards(editingCard, selection, allCards, copyId), selection);
     pushToast({
       message: `Updated ${cardName}.`,
       tone: 'success',
