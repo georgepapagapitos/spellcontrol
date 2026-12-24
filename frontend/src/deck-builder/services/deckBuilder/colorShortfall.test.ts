@@ -107,17 +107,17 @@ describe('dropUnbackedColorSwaps', () => {
     additions: [{ name: 'Island', reasonCategory: 'color-rebalance' }],
   };
 
-  it('drops the basic swap when the spells have that color on curve', () => {
-    const out = dropUnbackedColorSwaps(swaps, () => false);
+  it('drops the basic swap when the spells have that color on curve', async () => {
+    const out = await dropUnbackedColorSwaps(swaps, async () => false);
     expect(out.additions).toEqual([]);
     expect(out.removals).toEqual([{ name: 'Bad Card' }]);
   });
 
-  it('keeps it when spells miss that color, and never asks without a swap', () => {
-    expect(dropUnbackedColorSwaps(swaps, (c) => c === 'U')).toBe(swaps);
+  it('keeps it when spells miss that color, and never asks without a swap', async () => {
+    expect(await dropUnbackedColorSwaps(swaps, async (c) => c === 'U')).toBe(swaps);
     const none = { removals: [], additions: [{ name: 'Sol Ring' }] };
     expect(
-      dropUnbackedColorSwaps(none, () => {
+      await dropUnbackedColorSwaps(none, () => {
         throw new Error('simulated for nothing');
       })
     ).toBe(none);

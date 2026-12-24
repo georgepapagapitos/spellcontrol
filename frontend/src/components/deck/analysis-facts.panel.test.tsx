@@ -8,7 +8,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { ScryfallCard } from '@/deck-builder/types';
 import { AUDIT_DECKS, type AuditDeck } from '@/lib/deck-analysis/audit-decks.fixture';
 import { buildManaData } from '@/lib/deck-analysis/build-mana-data';
-import { analyzeCastability, shortColorSymbols } from '@/lib/deck-analysis/castability';
+import {
+  analyzeCastability,
+  CASTABLE_FLOOR,
+  shortColorSymbols,
+} from '@/lib/deck-analysis/castability';
 import { buildValidationChecklist } from '@/deck-builder/services/deckBuilder/validationChecklist';
 import { DeckColorBalance } from './DeckColorBalance';
 
@@ -70,12 +74,13 @@ describe.each(AUDIT_DECKS)('audit deck $id', (deck) => {
     }
   });
 
-  it('never calls a color short unless spells miss it on curve', () => {
+  it('calls a color short only when the deck has a castability problem', () => {
     if (deck.library.length === 0) return;
     const report = analyzeCastability(deck.commanders, deck.library);
     const short = shortColorSymbols(report);
-    // At most the one color the verdict names, and none when nothing misses.
-    expect(short.size).toBe(report.under.length === 0 ? 0 : 1);
+    // At most the one color behind the misses, and none for a deck that casts on time.
+    const problem = (report.average ?? 1) < CASTABLE_FLOOR && report.under.length > 0;
+    expect(short.size).toBe(problem ? 1 : 0);
     render(
       <DeckColorBalance
         colorRequirements={mana.colorDist.counts}

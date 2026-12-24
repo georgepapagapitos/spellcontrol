@@ -8,6 +8,7 @@ import {
   analyzeCommanderDeck,
   detectCombosForAnalysis,
 } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
+import { completableOneAway } from './combo-complete';
 import { setApplyingAnalysis } from '@/lib/sync/applying-analysis';
 import { COMBOS_UNCHECKED, signatureMissesCombos } from './bracket-signature';
 import { readCachedAnalysis, writeCachedAnalysis } from './deck-analysis-cache';
@@ -473,7 +474,6 @@ export function useCommanderBracketAnalysis(args: Args): {
     // The user's target bracket + the live oneAway combos feed the Bracket Fit
     // plan (target-pool fetch + upshift combo-completion adds happen inside).
     const targetBracket = targetBracketKey ?? undefined;
-    const oneAwayCombos = comboData?.oneAway ?? [];
     // E221: cards generation injected from a theme's EDHREC tag page. Without
     // this the misfit pass flags every one of them (absent from the commander's
     // page by construction) and the Coach recommends cutting exactly what
@@ -491,8 +491,17 @@ export function useCommanderBracketAnalysis(args: Args): {
           commander,
           ...(partnerCommander ? [partnerCommander] : []),
           ...cards,
-        ]).then((detectedCombos) =>
-          analyzeCommanderDeck({
+        ]).then(async (detectedCombos) => {
+          // Bracket Fit adds a one-away combo's missing piece, so under a
+          // target it may only see combos one card really completes.
+          const oneAwayCombos = targetBracket
+            ? await completableOneAway(comboData, [
+                commander,
+                ...(partnerCommander ? [partnerCommander] : []),
+                ...cards,
+              ])
+            : (comboData?.oneAway ?? []);
+          return analyzeCommanderDeck({
             commander,
             partnerCommander,
             cards,
@@ -509,8 +518,8 @@ export function useCommanderBracketAnalysis(args: Args): {
             buildRemovals: deck.buildReport,
             dismissedNames: dismissedNames(deck.dismissedSuggestions),
             gapFit: gapFitRef.current,
-          })
-        ),
+          });
+        }),
         STALL_TIMEOUT_MS
       )
         .then((result) => {

@@ -5,58 +5,183 @@
  * know names, so without the second half an EDHREC-average Meren listed five
  * combos when it could run one. Everything that says a combo is in the deck
  * reads this: the hero, the Combos panel, the public page, win conditions.
+ *
+ * The test reads the whole deck per combo and a deck can be one card away from
+ * hundreds, so a surface asks only while it is showing combos, the work runs in
+ * slices off the render, and each answer is kept per deck list and combo.
  */
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { resolveComboTemplates } from '@spellcontrol/deck-metrics';
 import type { ScryfallCard } from '@/deck-builder/types';
-import { getCardTags, isKnownCardTag, useCardTagsReady } from '@/lib/cards/card-tags';
-import type { ComboMatch } from '@/types/combos';
+import {
+  ensureCardTags,
+  getCardTags,
+  isCardTagsReady,
+  isKnownCardTag,
+  useCardTagsError,
+  useCardTagsReady,
+} from '@/lib/cards/card-tags';
+import type { ComboMatch, ComboMatchResponse } from '@/types/combos';
+
+/** Milliseconds of checking per slice before the browser gets the thread back. */
+const SLICE_MS = 6;
+/** Deck lists remembered; the oldest is forgotten past this. */
+const REMEMBERED_DECKS = 8;
+
+/** Deck list → combo id → still needs a card. A list is its set of card names:
+ *  a quantity change asks nothing new. */
+const answersByDeck = new Map<string, Map<string, boolean>>();
+const lastAnswers = new Map<string, boolean>();
+const deckKeys = new WeakMap<readonly ScryfallCard[], string>();
+
+function deckKey(deckCards: readonly ScryfallCard[]): string {
+  let key = deckKeys.get(deckCards);
+  if (key === undefined) {
+    key = [...new Set(deckCards.map((c) => c.name))].sort().join('|');
+    deckKeys.set(deckCards, key);
+  }
+  return key;
+}
+
+function answersFor(key: string): Map<string, boolean> {
+  let answers = answersByDeck.get(key);
+  if (!answers) {
+    if (answersByDeck.size >= REMEMBERED_DECKS) {
+      answersByDeck.delete(answersByDeck.keys().next().value as string);
+    }
+    answersByDeck.set(key, (answers = new Map()));
+  }
+  return answers;
+}
+
+/** Spellbook marks a variant with unnamed cards with "--" in its id; a row can
+ *  carry the names without it, and the reverse on stale ingest data. */
+function namesUnnamedCard({ combo }: ComboMatch): boolean {
+  return !!combo.templates?.length || combo.id.includes('--');
+}
+
+function readsOracleTags(match: ComboMatch): boolean {
+  return !!match.combo.templateQueries?.some((q) => q?.includes('otag:'));
+}
 
 /** True when the combo needs a card it doesn't name and the deck has none that fits. */
 export function comboStillNeedsCard(
   match: ComboMatch,
   deckCards: readonly ScryfallCard[]
 ): boolean {
-  const { id, templates, templateQueries, cards } = match.combo;
-  // Spellbook marks a variant with unnamed cards with "--" in its id; a row
-  // can carry the names without it, and the reverse on stale ingest data.
-  if (!templates?.length && !id.includes('--')) return false;
-  return !resolveComboTemplates(
+  if (!namesUnnamedCard(match)) return false;
+  const answers = answersFor(deckKey(deckCards));
+  const known = answers.get(match.combo.id);
+  if (known !== undefined) return known;
+  const { id, templateQueries, cards } = match.combo;
+  const needs = !resolveComboTemplates(
     templateQueries,
     cards.map((c) => c.cardName),
     deckCards,
     { isKnownTag: isKnownCardTag, hasTag: (name, tag) => getCardTags(name).includes(tag) }
   ).satisfied;
+  // Asked before the tag snapshot arrived, a tag clause reads "no": don't keep that.
+  if (isCardTagsReady() || !readsOracleTags(match)) answers.set(id, needs);
+  return needs;
+}
+
+/** Answer each match, yielding to the browser between slices. Null once cancelled. */
+export async function resolveCombosSliced(
+  matches: readonly ComboMatch[],
+  deckCards: readonly ScryfallCard[],
+  isCancelled: () => boolean = () => false
+): Promise<Map<string, boolean> | null> {
+  const answers = new Map<string, boolean>();
+  let until = 0;
+  for (const m of matches) {
+    if (performance.now() >= until) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (isCancelled()) return null;
+      until = performance.now() + SLICE_MS;
+    }
+    answers.set(m.combo.id, comboStillNeedsCard(m, deckCards));
+  }
+  return answers;
+}
+
+/** The one-away combos that one card completes: not the ones also short a card
+ *  they don't name. Tag clauses wait for the snapshot, as in-deck ones do. */
+export async function completableOneAway(
+  resp: ComboMatchResponse | null | undefined,
+  deckCards: readonly ScryfallCard[]
+): Promise<ComboMatch[]> {
+  const oneAway = resp?.oneAway ?? [];
+  if (oneAway.some(readsOracleTags)) await ensureCardTags().catch(() => undefined);
+  const needs = await resolveCombosSliced(oneAway, deckCards);
+  return oneAway.filter((m) => !needs?.get(m.combo.id));
 }
 
 export interface CombosByCompleteness {
-  /** Every card is in the deck. */
+  /** Known: every card is in the deck. */
   complete: ComboMatch[];
-  /** Named pieces are in; a card of a required kind is still missing. */
+  /** Known: named pieces are in, a card of a required kind is still missing. */
   needsCard: ComboMatch[];
+  /** Not answered yet: a count that leaves these out is not the count. */
+  pending: ComboMatch[];
 }
 
-export function splitCompleteCombos(
-  matches: readonly ComboMatch[],
-  deckCards: readonly ScryfallCard[]
-): CombosByCompleteness {
-  const complete: ComboMatch[] = [];
-  const needsCard: ComboMatch[] = [];
-  for (const m of matches) (comboStillNeedsCard(m, deckCards) ? needsCard : complete).push(m);
-  return { complete, needsCard };
-}
-
-/** `splitCompleteCombos`, recomputed once the oracle-tag snapshot lands. */
+/**
+ * Sort `matches` by whether the deck can really run them. Nothing is checked
+ * while `wanted` is false (no combo is on screen): those matches are `pending`.
+ */
 export function useCompleteCombos(
   matches: readonly ComboMatch[] | undefined,
-  deckCards: readonly ScryfallCard[]
+  deckCards: readonly ScryfallCard[],
+  wanted = true
 ): CombosByCompleteness {
-  const tagsReady = useCardTagsReady(
-    !!matches?.some((m) => (m.combo.templates?.length ?? 0) > 0 || m.combo.id.includes('--'))
-  );
-  return useMemo(
-    () => splitCompleteCombos(matches ?? [], deckCards),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [matches, deckCards, tagsReady]
-  );
+  const unnamed = useMemo(() => (matches ?? []).filter(namesUnnamedCard), [matches]);
+  const key = unnamed.length > 0 ? deckKey(deckCards) : '';
+  const wantsTags = wanted && unnamed.some(readsOracleTags);
+  const tagsReady = useCardTagsReady(wantsTags);
+  // A snapshot that failed to load leaves tag clauses unmet; don't wait for it.
+  const tagsFailed = useCardTagsError();
+  const waiting = useMemo(() => {
+    const kept = answersByDeck.get(key);
+    return unnamed.filter(
+      (m) => !kept?.has(m.combo.id) && (tagsReady || tagsFailed || !readsOracleTags(m))
+    );
+  }, [unnamed, key, tagsReady, tagsFailed]);
+
+  const [solved, setSolved] = useState<{ key: string; answers: Map<string, boolean> } | null>(null);
+  useEffect(() => {
+    if (!wanted || waiting.length === 0) return;
+    let cancelled = false;
+    void resolveCombosSliced(waiting, deckCards, () => cancelled).then((answers) => {
+      if (answers) setSolved({ key, answers });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [wanted, waiting, deckCards, key]);
+
+  const commander = deckCards[0]?.name ?? '';
+  return useMemo(() => {
+    const out: CombosByCompleteness = { complete: [], needsCard: [], pending: [] };
+    const kept = answersByDeck.get(key);
+    for (const m of matches ?? []) {
+      if (!namesUnnamedCard(m)) {
+        out.complete.push(m);
+        continue;
+      }
+      // The last answer for this commander stands in while an edit's new one is
+      // worked out, so a count doesn't blank for those few milliseconds.
+      const lastId = `${commander}|${m.combo.id}`;
+      const needs =
+        kept?.get(m.combo.id) ??
+        (solved?.key === key ? solved.answers.get(m.combo.id) : undefined) ??
+        lastAnswers.get(lastId);
+      if (needs === undefined) {
+        out.pending.push(m);
+        continue;
+      }
+      lastAnswers.set(lastId, needs);
+      (needs ? out.needsCard : out.complete).push(m);
+    }
+    return out;
+  }, [matches, key, solved, commander]);
 }

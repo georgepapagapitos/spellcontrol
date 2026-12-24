@@ -56,16 +56,16 @@ describe('Combos panel counts', () => {
     expect(screen.getByRole('tab', { name: 'One card away' }).textContent).toBe('One card away');
   });
 
-  it('lists a combo waiting for an unnamed card as one card away, not in the deck', () => {
+  it('lists a combo waiting for an unnamed card as one card away, not in the deck', async () => {
     panel(false, [waiting]);
-    expect(screen.getByRole('tab', { name: 'In deck, 0 combos' })).toBeTruthy();
+    expect(await screen.findByRole('tab', { name: 'In deck, 0 combos' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'One card away, 1 combos' })).toBeTruthy();
     expect(screen.getByText('A creature you can sacrifice')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^add/i })).toBeNull();
   });
 
-  it('does not call a combo two cards short "one card away"', () => {
+  it('does not call a combo two cards short "one card away"', async () => {
     panel(false, [], [twoShort]);
-    expect(screen.getByRole('tab', { name: 'One card away, 0 combos' })).toBeTruthy();
+    expect(await screen.findByRole('tab', { name: 'One card away, 0 combos' })).toBeTruthy();
   });
 });

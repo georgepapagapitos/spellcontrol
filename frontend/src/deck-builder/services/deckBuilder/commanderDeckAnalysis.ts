@@ -3,7 +3,7 @@ import { bestEffortBudget, onCopies } from '@/deck-builder/lib/best-effort';
 import { HARDCODED_GAME_CHANGERS } from '@spellcontrol/deck-metrics';
 import { comboStillNeedsCard } from '@/lib/deck-analysis/combo-complete';
 import { dropUnbackedColorSwaps } from './colorShortfall';
-import { analyzeCastability, shortColorSymbols } from '@/lib/deck-analysis/castability';
+import { analyzeCastabilitySliced, shortColorSymbols } from '@/lib/deck-analysis/castability';
 import { ensureCardTags } from '@/lib/cards/card-tags';
 import type {
   ScryfallCard,
@@ -226,15 +226,18 @@ export function countProtectionPieces(cards: RoleCard[]): number {
 
 export { buildInclusionIndex, lookupInclusion, buildCardInclusionMap, buildCardSynergyMap };
 
-/** The Color panel's castability read, simulated once and only if asked. */
+/** The Color panel's castability read, simulated once and only if asked, in
+ *  slices: as one task its games block every tap on the deck page. */
 function colorMissReader(
   commanders: ScryfallCard[],
   library: ScryfallCard[]
-): (color: string) => boolean {
-  let short: Set<string> | null = null;
-  return (color) => {
-    short ??= shortColorSymbols(analyzeCastability(commanders, library));
-    return short.has(color);
+): (color: string) => Promise<boolean> {
+  let short: Promise<Set<string>> | null = null;
+  return async (color) => {
+    short ??= analyzeCastabilitySliced(commanders, library, () => false).then((report) =>
+      report ? shortColorSymbols(report) : new Set<string>()
+    );
+    return (await short).has(color);
   };
 }
 
@@ -992,7 +995,7 @@ export async function analyzeCommanderDeck(
         (card, role) => roleIsIncidental(card, role, commanderProfile),
         params.mainboardTarget
       );
-      optimizeSwaps = dropUnbackedColorSwaps(
+      optimizeSwaps = await dropUnbackedColorSwaps(
         swaps,
         colorMissReader(
           [params.commander, ...(params.partnerCommander ? [params.partnerCommander] : [])],

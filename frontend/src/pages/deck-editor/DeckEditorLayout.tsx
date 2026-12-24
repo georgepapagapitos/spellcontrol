@@ -201,6 +201,7 @@ export function DeckEditorLayout({
     comboOwnedMissingCount,
     comboInDeckCount,
     comboOneAwayCount,
+    combosPending,
     handleViewBracket,
     handleViewEngine,
     handleViewCombos,
@@ -425,7 +426,9 @@ export function DeckEditorLayout({
                   comboInDeck={comboInDeckCount}
                   comboOneAway={comboOneAwayCount}
                   comboOwnedMissing={comboOwnedMissingCount}
-                  combosLoading={!!formatConfig?.hasCommander && comboData.loading}
+                  combosLoading={
+                    !!formatConfig?.hasCommander && (comboData.loading || combosPending)
+                  }
                   bracketMissesCombos={bracketAnalysis.missesCombos}
                   combosError={comboData.error}
                   onRetryCombos={comboData.refetch}
@@ -608,7 +611,9 @@ export function DeckEditorLayout({
                       : undefined
                   }
                   nextBestMoves={nextBestMoves}
-                  combosLoading={!!formatConfig?.hasCommander && comboData.loading}
+                  combosLoading={
+                    !!formatConfig?.hasCommander && (comboData.loading || combosPending)
+                  }
                   onNbmNavigate={handleNbmNavigate}
                   onNbmApply={handleAddEngineCard}
                   onNbmFill={

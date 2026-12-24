@@ -33,6 +33,7 @@ const NO_MOVES: CrossDeckMove[] = [];
 
 export function useDeckAnalysisData({
   deck,
+  zoneComboData,
   mainboardComboData,
   comboData,
   commanderColorIdentity,
@@ -46,6 +47,8 @@ export function useDeckAnalysisData({
   ownedOnly,
 }: {
   deck: Deck;
+  /** Every mainboard match; the analysis checks what it needs itself. */
+  zoneComboData: ComboMatchResponse | null;
   mainboardComboData: ComboMatchResponse | null;
   comboData: ReturnType<typeof useDeckCombos>;
   commanderColorIdentity: string[];
@@ -84,7 +87,7 @@ export function useDeckAnalysisData({
     : undefined;
   const bracketAnalysis = useCommanderBracketAnalysis({
     deck,
-    comboData: mainboardComboData,
+    comboData: zoneComboData,
     combosLoading: comboData.loading,
     formatMainboardSize,
     mainboardTarget,
