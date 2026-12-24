@@ -24,7 +24,6 @@ import type { ComboMatchResponse } from '@/types/combos';
 import type { ChangeOwnership } from '@/lib/coach/deck-change';
 import type { RefineCard } from '@/lib/ai/ai-refine';
 import type { AiScope } from '@/lib/ai/ai-scope';
-import type { EnrichedCard } from '@spellcontrol/binder-routing';
 import type { EdhrecGap } from '@/deck-builder/services/edhrec/missing';
 
 export function useDeckCardRenderers({
@@ -59,7 +58,6 @@ export function useDeckCardRenderers({
   handleApplyCostSwaps,
   swappingSlot,
   handleSwapInDeck,
-  collectionCards,
   freeCountFor,
   settingsFit,
 }: {
@@ -118,7 +116,6 @@ export function useDeckCardRenderers({
     newName: string,
     close: () => void
   ) => Promise<unknown>;
-  collectionCards: EnrichedCard[];
   freeCountFor: (name: string) => number;
 }) {
   // Why there are no suggestions (E1174): a failed first analysis reads as
@@ -294,7 +291,7 @@ export function useDeckCardRenderers({
   };
 
   // In-context "Similar cards" for an in-deck card: owned look-alikes from the
-  // collection, then broader synergy-axis discovery (see <SimilarCardsStrip>).
+  // EDHREC's similar list (see <SimilarCardsStrip>).
   // Same `(card, slotId, close)` shape + swap mechanics as renderSwapSuggestions.
   const renderSimilarCards = (card: ScryfallCard, slotId: string, close: () => void) => {
     if (!deck) return null;
@@ -303,7 +300,6 @@ export function useDeckCardRenderers({
         target={card}
         deckCardNames={deck.cards.map((c) => c.card.name)}
         excludeNames={[...swapAlternativesFor(card).map((c) => c.name), ...commandZoneNames(deck)]}
-        collectionCards={collectionCards}
         ownershipFor={ownershipFor}
         freeCountFor={freeCountFor}
         identity={identityLimit(deck)}
@@ -312,6 +308,7 @@ export function useDeckCardRenderers({
         onSwap={(name) => void handleSwapInDeck(slotId, card.name, name, close)}
         swapping={swappingSlot === slotId}
         commanderName={deck.commander?.name}
+        settingsFit={settingsFit}
         enabled
       />
     );

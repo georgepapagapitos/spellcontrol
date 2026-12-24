@@ -1,7 +1,6 @@
 import type { ScryfallCard, DeckFormatConfig } from '@/deck-builder/types';
 import {
   buildAllocationMap,
-  pickCollectionCopy,
   makeDeckAllocationInfo,
   type AllocationInfo,
 } from '@/lib/collection/allocations';
@@ -11,6 +10,7 @@ import { commanderEligibleFor } from '@/lib/import-export/deck-import-format';
 import { cardKey, type CardDelta, type CardListDiff } from './deck-diff';
 import type { EnrichedCard } from '@/types/index';
 import type { SavedCube } from '@/store/cube';
+import { pickOwnedCopy } from '@/lib/collection/derived';
 
 /**
  * Text/bulk-edit view (E168 slice 4, the last one). The whole point of this
@@ -329,7 +329,7 @@ export function buildBulkEditPlan(
   fillPool(deck.considering ?? []);
 
   // Claims across every OTHER deck (and this deck's current, pre-edit state —
-  // reused slots below never call pickCollectionCopy, so this deck's own
+  // reused slots below never call so this deck's own
   // surviving claims never spuriously block its own growth).
   const claimed = new Map<string, AllocationInfo>(buildAllocationMap(ctx.decks, ctx.cubes));
 
@@ -349,7 +349,7 @@ export function buildBulkEditPlan(
       const growBy = line.qty - reused.length;
       if (growBy > 0) added.set(card.name, (added.get(card.name) ?? 0) + growBy);
       for (let i = 0; i < growBy; i++) {
-        const pick = pickCollectionCopy(card.name, ctx.collectionCards, claimed, card.id);
+        const pick = pickOwnedCopy(card.name, ctx.collectionCards, claimed, card.id);
         if (pick) {
           claimed.set(
             pick.copyId,
@@ -418,7 +418,7 @@ export function buildBulkEditPlan(
     if (existingCard && existingCard.name.toLowerCase() === card.name.toLowerCase()) {
       return { card, copyId: existingCopyId };
     }
-    const pick = pickCollectionCopy(card.name, ctx.collectionCards, claimed, card.id);
+    const pick = pickOwnedCopy(card.name, ctx.collectionCards, claimed, card.id);
     if (pick) {
       claimed.set(pick.copyId, makeDeckAllocationInfo('__pending__', '__pending__', '', card.name));
     }

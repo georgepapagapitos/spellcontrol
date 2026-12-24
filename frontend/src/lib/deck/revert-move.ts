@@ -7,6 +7,9 @@
 import type { Deck, DeckCard } from '@/store/decks';
 import type { CubePickSlot, SavedCube } from '@/store/cube';
 import { buildAllocationMap } from '@/lib/collection/allocations-core';
+import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
+import { getMaxCopies } from './deck-validation';
+import { copiesInDeck } from './suggestion-rules';
 import { DECK_SLOT_ZONES, type DeckZone } from '@/store/deck-zones';
 
 type Seat = 'commander' | 'partnerCommander';
@@ -26,6 +29,8 @@ interface SlotChange {
   index: number;
   before: DeckCard | null;
   after: DeckCard | null;
+  /** For a slot the move removed: the copies of its card the deck held then. */
+  had?: number;
 }
 
 export interface DeckMoveChange {
@@ -53,7 +58,14 @@ export function recordMove(before: Deck, after: Deck): DeckMoveChange {
       const next = now.get(c.slotId) ?? null;
       now.delete(c.slotId);
       if (!next || binding(next) !== binding(c))
-        slots.push({ zone, slotId: c.slotId, index, before: c, after: next });
+        slots.push({
+          zone,
+          slotId: c.slotId,
+          index,
+          before: c,
+          after: next,
+          had: next ? undefined : copiesInDeck(c.card.name, before),
+        });
     });
     for (const c of now.values())
       slots.push({ zone, slotId: c.slotId, index: is.indexOf(c), before: null, after: c });
@@ -101,7 +113,21 @@ export function revertMove(change: DeckMoveChange, live: Deck): Deck | null {
       [s.released]: before[s.released],
     });
   }
-  return next;
+  return change.slots.some((c) => overfills(c, next)) ? null : next;
+}
+
+/**
+ * Whether putting a removed slot back leaves more copies than the format
+ * allows: the player added the card again since the move.
+ */
+function overfills({ before, after, had = 0 }: SlotChange, deck: Deck): boolean {
+  if (!before || after) return false;
+  const config = DECK_FORMAT_CONFIGS[deck.format];
+  const { name } = before.card;
+  if (config.hasCommander && [deck.commander, deck.partnerCommander].some((c) => c?.name === name))
+    return true;
+  const copies = copiesInDeck(name, deck);
+  return copies > had && copies > getMaxCopies(before.card, config.isSingleton);
 }
 
 /**
@@ -136,7 +162,7 @@ export function recordCubeReleases(before: SavedCube, after: SavedCube): CubeRel
 }
 
 /** The empty pick of the released card, wherever it sits now. */
-function findReleased(cube: SavedCube, r: CubeRelease): CubePickSlot | undefined {
+export function findReleased(cube: SavedCube, r: CubeRelease): CubePickSlot | undefined {
   const free = cube.picks.filter(
     (p) => !p.allocatedCopyId && p.card.oracleId === r.oracleId && p.card.name === r.name
   );

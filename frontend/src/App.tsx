@@ -22,6 +22,10 @@ const VerifyEmailPage = retryableLazy(() => import('./pages/VerifyEmailPage'));
 import { useAuth } from './store/auth';
 import { useCollectionStore } from './store/collection';
 import { deviceOwnerId, startSync, hydrateLocal } from '@/lib/sync';
+import { discardUnoptedComboCache } from '@/lib/offline/ensure-combos';
+import { pruneAnalysisCache } from '@/lib/deck-analysis/deck-analysis-cache';
+import { useDecksStore } from '@/store/decks';
+import { dropBootRead, startBootRead } from '@/lib/sync/boot-read';
 import { setAppNavigator } from '@/lib/util/navigate-bridge';
 import { AutoLinkBanner } from '@/components/account/AutoLinkBanner';
 import { RecoveryBanner } from '@/components/account/RecoveryBanner';
@@ -33,7 +37,7 @@ import { NotFoundPage } from '@/pages/NotFoundPage';
 import { DeckIdeaRedirect } from '@/pages/DeckIdeaRedirect';
 import { withPdhRarity } from '@/lib/deck/pdh-rarity';
 import { retryableLazy } from '@/lib/util/retryable-lazy';
-import { installLinkPreload, preloadWhenIdle } from '@/lib/util/page-preload';
+import { installLinkPreload, preloadBootPage, preloadWhenIdle } from '@/lib/util/page-preload';
 
 /** Named-export adapter for lazy pages (every page below exports by name).
  *  The pages that judge a Pauper Commander commander also wait for the PDH
@@ -182,6 +186,13 @@ function SettingsRedirect() {
   return <Navigate to={`/you${search}`} replace />;
 }
 
+/** On a device that holds the remembered account's rows, start reading them and
+ *  fetching the landing page's files while `/api/auth/me` is out
+ *  (lib/sync/boot-read, lib/util/page-preload). */
+function startAheadOfSessionCheck(pathname: string): void {
+  if (startBootRead(useAuth.getState().user?.id)) void preloadBootPage(pathname);
+}
+
 /** Read at boot, before the first-run gate marks this visit: a signed-out
  *  visitor who has not been here before is loaded nothing ahead. */
 const returningAtBoot = hasEverVisited();
@@ -199,27 +210,23 @@ export default function App() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
 
+  const bootPath = useRef(pathname);
   useEffect(() => {
+    // The request goes out first: nothing below may delay it.
     void bootstrap();
+    startAheadOfSessionCheck(bootPath.current);
   }, [bootstrap]);
 
   // The combo dataset is opt-in (Settings, offline card data) since E560, but
   // earlier builds downloaded it the first time any visitor opened a deck. Once
-  // the app has settled, drop that copy for anyone who didn't opt in. A timer,
-  // not a boot dependency: the cleanup chunk stays out of the entry's graph.
+  // the app has settled, drop that copy for anyone who didn't opt in.
   useEffect(() => {
     const t = window.setTimeout(() => {
-      void import('@/lib/offline/ensure-combos')
-        .then((m) => m.discardUnoptedComboCache())
-        .catch(() => {});
+      void discardUnoptedComboCache().catch(() => {});
       // Same pass: analysis entries of decks that no longer exist. Skipped while
       // the deck list is empty, which also reads as "not loaded yet".
-      void Promise.all([import('@/store/decks'), import('@/lib/deck-analysis/deck-analysis-cache')])
-        .then(([{ useDecksStore }, cache]) => {
-          const ids = useDecksStore.getState().decks.map((d) => d.id);
-          if (ids.length > 0) return cache.pruneAnalysisCache(ids);
-        })
-        .catch(() => {});
+      const ids = useDecksStore.getState().decks.map((d) => d.id);
+      if (ids.length > 0) void pruneAnalysisCache(ids).catch(() => {});
     }, 4000);
     return () => window.clearTimeout(t);
   }, []);
@@ -310,6 +317,7 @@ export default function App() {
   useEffect(() => {
     if (status === 'guest') {
       syncStartedFor.current = null;
+      dropBootRead();
       // Guests run fully local — no account, no sync. Hydrate the cached
       // collection from IndexedDB so the collection page isn't stuck on its
       // loading state; signing in later promotes this data to the account.

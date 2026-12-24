@@ -91,7 +91,10 @@ export function seedCardPrices(cards: ReadonlyArray<EnrichedCardish>): void {
     // What `applyPrices` would read for this copy: a foil or etched copy with
     // no entry of its own reads the non-foil one.
     const read = exact ?? getPrice(scryfallId);
-    if (read && !((pricedAt ?? 0) > read.pricedAt)) continue;
+    // A row stamped with an entry's `eurAt` got its figure from that euro price.
+    if (pricedAt !== undefined && (pricedAt === exact?.eurAt || pricedAt === read?.eurAt)) continue;
+    // `pricedAt` 0 is a euro figure alone, which no dollar figure is older than.
+    if (read && read.pricedAt !== 0 && !((pricedAt ?? 0) > read.pricedAt)) continue;
     // The same figure again says nothing new about how old it is.
     if (exact?.usd === usd) continue;
     // A foil or etched copy gets its own entry even where the non-foil one holds

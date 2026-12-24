@@ -76,7 +76,7 @@ import { ownDeckValue, type OwnDeckValue } from '@/lib/deck/deck-value';
 import { useProxyCopyIds } from '@/lib/deck/use-proxy-copy-ids';
 import { useDeckPrices } from '@/components/deck/use-deck-prices';
 import { useCurrency } from '@/lib/collection/currency';
-import { formatMoney } from '@/lib/collection/format-money';
+import { formatMoney, unpricedNote } from '@/lib/collection/format-money';
 import type { Deck, DeckSource } from '../store/decks';
 import type { DeckFormat } from '../deck-builder/types';
 import { DECK_FORMAT_CONFIGS } from '../deck-builder/lib/constants/archetypes';
@@ -745,6 +745,7 @@ export function DecksIndexPage() {
                 const pull = pullCounts?.get(deck.id);
                 const value = deckValues.get(deck.id) ?? 0;
                 const proxied = deckValueParts.get(deck.id)?.proxied ?? 0;
+                const unpriced = deckValueParts.get(deck.id)?.unpriced ?? 0;
                 const selected = sel.selected.has(deck.id);
                 return (
                   <Surface
@@ -876,16 +877,20 @@ export function DecksIndexPage() {
                             <span className="decks-index-card-detail" title={detail}>
                               {detail}
                             </span>
-                            {value > 0 && (
+                            {(value > 0 || unpriced > 0) && (
                               <span
-                                className="decks-index-card-value"
+                                className={`decks-index-card-value${unpriced > 0 ? ' is-noted' : ''}`}
                                 title={
                                   proxied > 0
                                     ? `${formatMoney(proxied)} in proxies not counted`
                                     : undefined
                                 }
                               >
-                                {formatMoney(value, { wholeDollars: value >= 10 })}
+                                {formatMoney(value, {
+                                  wholeDollars: value >= 10,
+                                  zeroAsDash: true,
+                                })}
+                                {unpriced > 0 && `, ${unpricedNote(unpriced)}`}
                               </span>
                             )}
                           </span>

@@ -13,7 +13,7 @@ import { truncateLongWords } from '@/lib/binder/slot-text';
 import { getSafeViewport } from '@/lib/overlays/popover-placement';
 import { CardPreviewContext } from './CardPreviewContext';
 import { getSetMap, type SetMap } from '@/lib/api';
-import { formatMoney } from '@/lib/collection/format-money';
+import { formatCardPrice } from '@/lib/collection/format-money';
 import { useAllocations } from '@/lib/collection/allocations';
 import { PriceOverrideBadge } from '@/components/shared/PriceOverrideBadge';
 import { ArtBadge } from '@/components/shared/ArtBadge';
@@ -291,7 +291,7 @@ export function CardSlot({ card, showImage }: Props) {
                   {card.foil && <span className="tooltip-foil">Foil</span>}
                 </span>
                 <span>
-                  {formatMoney(card.purchasePrice)}
+                  {formatCardPrice(card.purchasePrice, card)}
                   <PriceOverrideBadge card={card} />
                 </span>
               </SeparatedList>

@@ -183,6 +183,8 @@ describe('the finish that cannot be kept (E1223)', () => {
     await open({ currentFinish: 'foil', currentScryfallId: 'sf-old' });
     fireEvent.click(screen.getByRole('button', { name: /#1/ }));
     const note = screen.getByText(/Not printed in foil/);
-    expect(note.closest('.card-edit-foot-notes')?.parentElement?.className).toContain('modal-body');
+    // Its own strip, outside the scroller, so it can't cover the body.
+    expect(note.closest('.modal-body')).toBeNull();
+    expect(note.closest('.card-edit-foot-notes')).toBeTruthy();
   });
 });

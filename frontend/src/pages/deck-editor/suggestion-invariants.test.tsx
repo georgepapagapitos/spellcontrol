@@ -57,6 +57,12 @@ vi.mock('@/deck-builder/services/substitutes', async (orig) => ({
   ...(await orig<typeof import('@/deck-builder/services/substitutes')>()),
   prepareSubstituteRanking: async () => false,
 }));
+// EDHREC lists every card here as similar, so only the rules can keep one off.
+vi.mock('@/deck-builder/services/deckBuilder/cardSimilar', async (orig) => ({
+  ...(await orig<typeof import('@/deck-builder/services/deckBuilder/cardSimilar')>()),
+  loadCardSimilar: async () => ({}),
+  getSimilarRank: () => new Map([...world.cards.keys()].map((name, i) => [name, i] as const)),
+}));
 vi.mock('@/lib/search/use-search-cards', () => ({ useSearchCards: () => ({ results: [] }) }));
 vi.mock('@/components/deck/useSubstituteRanking', () => ({ useSubstituteRanking: () => false }));
 vi.mock('@/deck-builder/services/deckBuilder/commanderDeckAnalysis', async (orig) => ({
@@ -73,6 +79,7 @@ import { useDecksStore } from '@/store/decks';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
 import { CardSearchPanel } from '@/components/deck/CardSearchPanel';
 import { useSimilarCards } from '@/components/deck/useSimilarCards';
+import { useListedSimilar } from '@/components/deck/useListedSimilar';
 import { buildCoachChanges } from '@/lib/coach/coach-changes';
 import { coachDeckSettings, settingsChecker, fitsSettings } from '@/lib/coach/deck-settings-fit';
 import { replaceCuts } from '@/lib/coach/replace-cuts';
@@ -338,9 +345,31 @@ describe('every suggestion surface keeps the hard rules', () => {
       );
       await settle();
       await settle();
-      const found = [...similar.result.current.owned, ...similar.result.current.discovery];
+      const found = similar.result.current.owned;
       for (const c of found) row('similar', c.name, hardRule(c.name, deck), where);
       similar.unmount();
+
+      // The preview's Similar cards strip.
+      const listed = renderHook(() =>
+        useListedSimilar({
+          target: world.cards.get('Plain Rock') as ScryfallCard,
+          deckCardNames: [...deck.cards, ...commandersOf(deck).map((c) => slot(c))].map(
+            (c) => c.card.name
+          ),
+          ownershipFor: () => 'owned',
+          freeCountFor: () => 1,
+          identity,
+          inclusionMap: {},
+          enabled: true,
+        })
+      );
+      await settle();
+      await settle();
+      const shown = listed.result.current.cards;
+      for (const c of shown) row('similar', c.name, hardRule(c.name, deck), where);
+      // An empty list would pass every rule.
+      expect(shown.length, `listed ${where}`).toBeGreaterThan(0);
+      listed.unmount();
 
       // Cost plan: what "Apply all drop-ins" would add.
       const plan = buildCostPlan(

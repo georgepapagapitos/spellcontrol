@@ -21,10 +21,13 @@ import { type PrintingSelection } from '@/lib/collection/edit-card';
 import {
   buildEditedCards,
   isNoOpCardEdit,
+  revertEdit,
   stackCopies,
   stackDetailMix,
   printingStubFromEnriched,
 } from '@/lib/collection/edit-card';
+import { copiesToRemove, removalLines } from '@/lib/collection/removal-order';
+import { useCopyClaims } from '@/lib/collection/use-copy-claims';
 import { BinderPagePreview } from './BinderPagePreview';
 import { hasMultipleVolumes, pageVolume, type Volume } from '@/lib/binder/binder-volumes';
 import { useBinderCardPreview } from './use-binder-card-preview';
@@ -253,6 +256,15 @@ function SectionList({
     return stackDetailMix(stackCopies(allCards, editingCard));
   }, [editingCard, qtyByCopyId, allCards]);
 
+  const claims = useCopyClaims();
+  const editRemovalLines = (qty: number) =>
+    editingCard
+      ? removalLines(
+          copiesToRemove(stackCopies(allCards, editingCard), editingQty - qty, claims),
+          claims
+        )
+      : [];
+
   const handleEditConfirm = (selection: PrintingSelection) => {
     if (!editingCard) return;
     // Ungrouped: each row is one physical copy — edit just that copy so a stack
@@ -264,12 +276,14 @@ function SectionList({
     }
     const prevCards = allCards;
     const cardName = editingCard.name;
-    replaceAllCards(buildEditedCards(editingCard, selection, allCards, copyId));
+    const nextCards = buildEditedCards(editingCard, selection, allCards, copyId, claims);
+    replaceAllCards(nextCards, selection);
     pushToast({
       message: `Updated ${cardName}.`,
       tone: 'success',
       actionLabel: 'Undo',
-      onAction: () => replaceAllCards(prevCards),
+      onAction: () =>
+        replaceAllCards(revertEdit(useCollectionStore.getState().cards, prevCards, nextCards)),
     });
     setEditingCard(null);
   };
@@ -570,6 +584,7 @@ function SectionList({
             priceOverride: editingCard.priceOverride,
           }}
           mixedDetails={editingMixedDetails}
+          removalLines={editRemovalLines}
           onConfirm={handleEditConfirm}
           onCancel={() => setEditingCard(null)}
         />
