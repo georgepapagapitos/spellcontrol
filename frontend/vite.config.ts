@@ -4,6 +4,7 @@ import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { pageChunksPlugin } from './scripts/page-chunks.mjs';
 import { welcomeHeroPreloadScript } from './scripts/welcome-hero-preload.mjs';
+import { isAllowedIneffectiveImport } from './scripts/ineffective-dynamic-import.mjs';
 
 // Build identifier baked in at build time, so a bundle can identify itself.
 // Honor VITE_BUILD_ID if the CI/release pipeline sets one (stable, reproducible);
@@ -22,18 +23,14 @@ export default defineConfig({
       input: path.resolve(__dirname, 'index.html'),
       // A dynamic import() of a module that is also imported statically moves
       // nothing into another chunk (E312). Fail the build on a new one. The
-      // only allowed case is store/collection: lib/sync reaches it dynamically
-      // on purpose, to break the collection -> local-cards -> sync cycle that
-      // src/import-cycles.test.ts keeps at zero. The warning there is expected.
+      // few allowed targets, and why, are in scripts/ineffective-dynamic-import.mjs;
+      // their warnings are expected.
       onLog(
         level: string,
         log: { code?: string; message: string },
         handler: (l: string, g: unknown) => void
       ) {
-        if (
-          log.code === 'INEFFECTIVE_DYNAMIC_IMPORT' &&
-          !/src[/\\]store[/\\]collection\.ts is dynamically/.test(log.message)
-        ) {
+        if (log.code === 'INEFFECTIVE_DYNAMIC_IMPORT' && !isAllowedIneffectiveImport(log.message)) {
           throw new Error(log.message);
         }
         handler(level, log);
