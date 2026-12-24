@@ -15,6 +15,8 @@ const outlets = (n: number, type = 'Creature — Human') =>
   many(n, 'Outlet', type, 'Sacrifice a creature: Scry 1.');
 const payoffs = (n: number) =>
   many(n, 'Payoff', 'Creature — Human', 'Whenever another creature dies, you gain 1 life.');
+/** Lands that sacrifice creatures (Phyrexian Tower, High Market): outlets, not spells. */
+const towers = (n: number) => many(n, 'Tower', 'Land', 'Sacrifice a creature: Add {B}{B}.');
 const inIt = card(
   'Paid',
   'Legendary Creature — Human',
@@ -30,12 +32,12 @@ describe('the engine sentence', () => {
     );
 
   it('counts no land', () => {
-    const cards = [...outlets(8), ...payoffs(8), ...outlets(4, 'Land')];
+    const cards = [...outlets(8), ...payoffs(8), ...towers(4)];
     expect(sentence(cards)).toBe('16 of 16 spells build the Sacrifice / aristocrats engine.');
   });
 
   it('is silent when lands were what reached the bar', () => {
-    expect(sentence([...outlets(4), ...payoffs(5), ...outlets(8, 'Land')])).toBeNull();
+    expect(sentence([...outlets(4), ...payoffs(5), ...towers(8)])).toBeNull();
   });
 });
 
