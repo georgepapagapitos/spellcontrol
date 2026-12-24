@@ -147,6 +147,12 @@
   .card-edit-dialog .card-edit-foot-notes {
     max-height: 20dvh;
   }
+
+  /* A list of 50px can't spare 34 of them to a pinned set name, which left no
+     whole printing row to tap at 740x360. */
+  .card-edit-dialog .card-edit-set-name {
+    position: static;
+  }
 }
 
 .card-edit-qty-label {

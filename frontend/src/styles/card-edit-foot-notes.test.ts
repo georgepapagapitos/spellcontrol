@@ -18,4 +18,10 @@ describe('the edit dialog foot strip on a short screen', () => {
     );
     expect(Number(short?.[1])).toBeLessThanOrEqual(20);
   });
+
+  it('lets the set name scroll away, so a whole printing row fits', () => {
+    expect(css).toMatch(
+      /@media \(height <= 480px\) \{[\s\S]*?\.card-edit-dialog \.card-edit-set-name \{\s*position: static;/
+    );
+  });
 });

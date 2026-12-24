@@ -132,6 +132,11 @@ const show = (view: React.ReactElement) =>
 const click = (name: string) => fireEvent.click(screen.getAllByRole('button', { name })[0]);
 
 beforeEach(() => {
+  // The views ask for card catalogs on mount; none of it matters here.
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response('{"data":[]}'))
+  );
   localStorage.setItem('mtg-collection-view-mode', 'list');
   useToastsStore.setState({ toasts: [] });
   useCollectionStore.setState({ cards: stack, activeTab: 'b', binders: [] });
