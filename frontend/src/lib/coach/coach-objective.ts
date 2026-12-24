@@ -49,6 +49,7 @@ import {
   type ObjectiveRole,
 } from '@/deck-builder/services/deckBuilder/deckObjective';
 import { edhrecRowsFrom } from '@/deck-builder/services/deckBuilder/deckObjective/panelDump';
+import { withUnpooledRows } from '@/deck-builder/services/edhrec/unpooled';
 import { getByCardName } from '@/lib/cards/card-text';
 import { analyzeDeckSynergy } from '@/deck-builder/services/synergy/deckSynergy';
 import { comboEndsGame } from '@/deck-builder/services/winConditions/detect';
@@ -313,7 +314,7 @@ export async function loadCoachObjective(
   let rows: Map<string, EdhrecRow>;
   try {
     const page = await fetchPage(deck.commander, deck.partnerCommander, deckEdhrecSource(deck));
-    rows = edhrecRowsFrom(page);
+    rows = edhrecRowsFrom(withUnpooledRows(page));
   } catch {
     return { ok: false, reason: 'no-page' };
   }

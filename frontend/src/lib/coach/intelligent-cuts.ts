@@ -55,6 +55,7 @@ import type { ComboMatch } from '@/types/combos';
 import { analyzeDeckSynergy, type DeckSynergy } from '@/deck-builder/services/synergy/deckSynergy';
 import { axisKeys, axisJaccard, sharedAxisNames, axisLabel } from './axis-overlap';
 import { createCoachProtections } from './coach-protections';
+import { playRateReason } from '@/lib/deck-analysis/inclusion-label';
 import { roleOf, primaryTypeOf, colorsOverlap } from './card-matching';
 import { buildCutFactors, type WhyFactor } from './why-factors';
 
@@ -359,9 +360,7 @@ export function rankReplacementCuts({
             ? 'Overlapping role'
             : sameType
               ? 'Overlapping type'
-              : candInclusion === undefined
-                ? "Not played in this commander's decks"
-                : `Played in ${Math.round(candInclusion)}% of decklists`));
+              : playRateReason(candInclusion)));
 
     const inclusion = candInclusion ?? inclusionOf(card, flag?.inclusion);
     const factors = buildCutFactors({
@@ -371,7 +370,8 @@ export function rankReplacementCuts({
       roleLabel: addRole ? ROLE_LABELS[addRole] : undefined,
       sameType,
       typeLabel: sameType ? addType : undefined,
-      inclusion,
+      // Only this page's rate: never the popularity proxy, never an absent 0.
+      inclusion: (candInclusion ?? flag?.inclusion) || undefined,
     });
 
     scored.push({ slotId, card, reason, related, factors, tier, relScore, inclusion });
@@ -416,11 +416,7 @@ function rankComboCuts(
         flagged: flag ? 0 : 1,
         // Off the commander's page reads as the least played.
         inclusion: relevancy?.[card.name] ?? played ?? -1,
-        reason:
-          flag?.reason ??
-          (played === undefined
-            ? "Not played in this commander's decks"
-            : `Played in ${Math.round(played)}% of decklists`),
+        reason: flag?.reason ?? playRateReason(played),
       };
     })
     .sort((a, b) => a.flagged - b.flagged || a.inclusion - b.inclusion)

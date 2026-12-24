@@ -294,6 +294,11 @@ export interface EDHRECCommanderData {
     // All non-land cards combined
     allNonLand: EDHRECCard[];
   };
+  /**
+   * Cards listed only where generation never looks (high lift, battles). Coach
+   * reads them; the generator must not. See edhrec/unpooled.ts.
+   */
+  analysisOnly?: EDHRECCard[];
   similarCommanders: EDHRECSimilarCommander[];
 }
 
