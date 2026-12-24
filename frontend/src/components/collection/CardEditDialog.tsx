@@ -427,7 +427,7 @@ export function CardEditDialog({
   })();
   // A printing swap that can't keep the copy's finish says so before Save.
   const finishLost =
-    finishRecorded && selectedCard !== null && !offeredFinishes.includes(currentFinish);
+    finishRecorded && selectedCard !== null && !availableFinishes.includes(currentFinish);
 
   // Mixed: only an explicit pick counts as a change — the no-selection
   // display isn't one. Uniform: compare against the effective original,
