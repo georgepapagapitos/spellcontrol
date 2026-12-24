@@ -315,6 +315,30 @@ describe('CoachFeed', () => {
     expect(screen.getByText(/Nothing to coach/)).toBeTruthy();
   });
 
+  // A run whose price lookups didn't finish: every row is unpriced, which a
+  // price cap hides. That is unknown, not "nothing to coach".
+  it('says the check is unfinished instead of claiming nothing fits', () => {
+    const retry = vi.fn();
+    render(
+      <CoachFeed
+        {...makeProps({ costPlan: undefined, oneAwayCombos: [] })}
+        settingsBreak={() => 'unpriced'}
+        cutSwaps={
+          {
+            deck: { cards: [], gradeBracketSignature: 'v|a#partial' },
+            combos: null,
+            owned: [],
+          } as never
+        }
+        onRetryAnalysis={retry}
+      />
+    );
+    expect(screen.queryByText(/Nothing to coach/)).toBeNull();
+    expect(screen.getByText("Coach hasn't finished checking this deck.")).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(retry).toHaveBeenCalled();
+  });
+
   // T171 lane M: the deck's own settings hide the moves that break them, and
   // an empty feed says which setting did it instead of calling the deck tuned.
   it("hides moves the deck's settings rule out and names the setting when none are left", () => {

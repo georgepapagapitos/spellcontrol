@@ -23,6 +23,7 @@ import { VerdictBadge } from './VerdictBadge';
 import { Button } from '@/components/shared/Button';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { Surface } from '@/components/shared/Surface';
+import { isPartialAnalysis } from '@/lib/deck-analysis/partial-analysis';
 import { useDeckHoverPeek } from './use-deck-hover-peek';
 import { useTouchPeek } from '@/lib/overlays/use-touch-peek';
 import { useCardCarousel, type CarouselEntry } from './useCardCarousel';
@@ -737,7 +738,20 @@ export function CoachFeed({
           Suggestions
         </h4>
         {!isPending && allChanges.length === 0 ? (
-          hiddenBy.length > 0 ? (
+          isPartialAnalysis(cutSwaps?.deck.gradeBracketSignature) ? (
+            // Lookups didn't finish: unpriced cards are unknown, not ruled out.
+            <EmptyState
+              tagline="Coach hasn't finished checking this deck."
+              hint="Some card prices and details didn't load."
+              actions={
+                onRetryAnalysis && (
+                  <Button type="button" onClick={onRetryAnalysis}>
+                    Try again
+                  </Button>
+                )
+              }
+            />
+          ) : hiddenBy.length > 0 ? (
             <EmptyState
               tagline="Nothing to coach within this deck's settings."
               hint={settingsEmptyHint(hiddenBy)}

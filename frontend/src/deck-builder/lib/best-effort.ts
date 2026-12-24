@@ -11,29 +11,53 @@
  *
  * The budget is shared, not per step: three steps cannot each spend the full
  * allowance and blow the outer timer together.
+ *
+ * A step that fell back (out of time, or it threw) is remembered: the result it
+ * fed is partial, and must not be saved as a finished one. `miss()` records a
+ * step that finished with lookups unanswered. `settled()` resolves once the
+ * work left running has ended, so a re-run can read the cache it warmed.
  */
 export function bestEffortBudget(ms: number) {
   const deadline = Date.now() + ms;
-  return async function within<T>(work: Promise<T>, fallback: T): Promise<T> {
+  let missed = false;
+  const late: Promise<unknown>[] = [];
+  function cut<T>(work: Promise<T>, fallback: T): T {
+    missed = true;
+    late.push(work.catch(() => {}));
+    return fallback;
+  }
+  async function within<T>(work: Promise<T>, fallback: T): Promise<T> {
     const remaining = deadline - Date.now();
-    if (remaining <= 0) return fallback;
+    if (remaining <= 0) return cut(work, fallback);
+    let timedOut = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let settle = (): void => {};
     const timeout = new Promise<T>((resolve) => {
       settle = () => resolve(fallback);
-      timer = setTimeout(settle, remaining);
+      timer = setTimeout(() => {
+        timedOut = true;
+        settle();
+      }, remaining);
     });
     try {
-      return await Promise.race([work, timeout]);
+      const value = await Promise.race([work, timeout]);
+      return timedOut ? cut(work, value) : value;
     } catch {
-      return fallback;
+      return cut(work, fallback);
     } finally {
       // Settle the loser too: a cleared timer would otherwise leave `timeout`
       // (and the race's subscription to it) pending forever.
       clearTimeout(timer);
       settle();
     }
-  };
+  }
+  return Object.assign(within, {
+    miss: (): void => {
+      missed = true;
+    },
+    missed: (): boolean => missed,
+    settled: (): Promise<unknown> => Promise.allSettled(late),
+  });
 }
 
 /**

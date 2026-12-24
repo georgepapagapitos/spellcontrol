@@ -1292,6 +1292,7 @@ async function liveGetCardsByNamesResolve(
     }
   }
 
+  if (unanswered.size > 0) opts?.onUnanswered?.();
   logger.debug(`[Scryfall] Batch fetch complete: ${result.size} cards found`);
   return result;
 }

@@ -10,7 +10,18 @@ import {
 } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
 import { setApplyingAnalysis } from '@/lib/sync/applying-analysis';
 import { COMBOS_UNCHECKED, signatureMissesCombos } from './bracket-signature';
-import { readCachedAnalysis, writeCachedAnalysis } from './deck-analysis-cache';
+import {
+  readCachedAnalysis,
+  writeCachedAnalysis,
+  type CachedAnalysis,
+} from './deck-analysis-cache';
+import {
+  forgetPartialRuns,
+  isPartialAnalysis,
+  notePartialRun,
+  PARTIAL_SUFFIX,
+  partialRetryDue,
+} from './partial-analysis';
 import { dismissedNames } from '@/lib/coach/dismissed-suggestions';
 import { coachTargetBracket } from '@/lib/coach/deck-settings-fit';
 import { persistedEstimate } from '@/lib/deck/bracket-scheme';
@@ -68,6 +79,9 @@ const DEBOUNCE_MS = 500;
  * signature, the UI calls it a floor, and it recomputes once combos land.
  */
 const COMBO_WAIT_MS = 6_000;
+
+/** After a partial result's cut-off lookups end, the pause before the one re-run. */
+const PARTIAL_RETRY_MS = 5_000;
 
 /**
  * E162: a defensive ceiling on a single analysis attempt. `analyzeCommanderDeck`
@@ -232,7 +246,7 @@ const ANALYSIS_ENGINE_VERSION = 'v29-high-lift';
  *  (no EDHREC page), one per reason (E1174). Distinguishes it from a full result
  *  computed for the exact same signature so a fresh mount (the next visit)
  *  retries EDHREC even though the deck's content hasn't changed — see
- *  `edhrecMissingAttempted` below for the within-session half of that (don't
+ *  `heldSignature` below for the within-session half of that (don't
  *  loop on every re-render). `#edhrec-missing` is the suffix every partial
  *  result carried before the reasons were told apart, so a deck saved then
  *  reads as unreachable (with a Retry), and is re-fetched on its next visit
@@ -402,14 +416,33 @@ export function useCommanderBracketAnalysis(args: Args): {
     return () => window.clearTimeout(timer);
   }, [combosLoading, signature]);
 
-  // The signature whose EDHREC fetch already came back missing THIS MOUNT.
-  // Local (not persisted), so it resets on the next visit and EDHREC gets
-  // retried then — even though the deck's persisted signature (below) already
-  // carries the partial result for this exact signature and would otherwise
-  // never look stale. Without this, `signature !== persistedSignature`
-  // (guaranteed by the suffix) would re-fire the fetch on every unrelated
-  // re-run of this effect within the same session.
-  const [edhrecMissingAttempted, setEdhrecMissingAttempted] = useState<string | null>(null);
+  // The signature whose answer already came back incomplete THIS MOUNT (no
+  // EDHREC page, or a partial run). Local (not persisted), so it resets on the
+  // next visit and the deck is analyzed again then — even though the persisted
+  // signature already carries the incomplete result for this exact signature.
+  // Without this, `signature !== persistedSignature` (guaranteed by the suffix)
+  // would re-fire on every unrelated re-run of this effect.
+  const [heldSignature, setHeldSignature] = useState<string | null>(null);
+
+  // A partial result's one re-run this mount, waiting for the cut-off lookups.
+  const [again, setAgain] = useState<{ signature: string; settled: Promise<unknown> } | null>(null);
+  const rerunRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!again || again.signature !== signature) return;
+    let cancelled = false;
+    let timer: number | undefined;
+    void again.settled.then(() => {
+      if (cancelled) return;
+      timer = window.setTimeout(() => {
+        setAgain(null);
+        setHeldSignature(null);
+      }, PARTIAL_RETRY_MS);
+    });
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [again, signature]);
 
   // A deck opened with no analysis in memory (every page load: sync never
   // stores it) gets its last result from this device's cache, so the Power
@@ -439,11 +472,15 @@ export function useCommanderBracketAnalysis(args: Args): {
     };
   }, [cacheDeckId, needsRestore, updateDeck]);
 
+  const retryDeckId = deck?.id;
   const retry = useCallback(() => {
+    if (retryDeckId) forgetPartialRuns(retryDeckId);
+    rerunRef.current = null;
+    setAgain(null);
     setFailedSignature(null);
-    setEdhrecMissingAttempted(null);
+    setHeldSignature(null);
     setRetryNonce((n) => n + 1);
-  }, []);
+  }, [retryDeckId]);
 
   useEffect(() => {
     if (!enabled || !deck || formatMainboardSize == null || !deck.commander) {
@@ -460,7 +497,13 @@ export function useCommanderBracketAnalysis(args: Args): {
     if (combosLoading && (persistedSignature || comboWaitOver !== signature)) return;
     if (signature === persistedSignature) return;
     if (signature === failedSignature) return;
-    if (signature === edhrecMissingAttempted) return;
+    if (signature === heldSignature) return;
+    // A partial result that keeps coming back waits longer each visit.
+    if (
+      persistedSignature === `${signature}${PARTIAL_SUFFIX}` &&
+      !partialRetryDue(deck.id, signature)
+    )
+      return;
 
     const deckId = deck.id;
     const commander = deck.commander;
@@ -479,7 +522,25 @@ export function useCommanderBracketAnalysis(args: Args): {
     const edhrecSource = deckEdhrecSource(deck);
 
     const myReqId = ++reqIdRef.current;
-    const timer = window.setTimeout(() => {
+    const publish = (analysis: CachedAnalysis) => {
+      // Flag the write as analysis-derived so the decks-store subscriber
+      // skips enqueueing it into the sync queue. The flag is set
+      // synchronously around the store mutation so the subscriber (which
+      // also checks synchronously, before the lazy sync import) sees it.
+      setApplyingAnalysis(true);
+      try {
+        // silent: derived analysis, not a user edit — don't bump updatedAt
+        // (else merely viewing a deck marks it "edited just now").
+        updateDeck(deckId, analysis, true);
+      } finally {
+        setApplyingAnalysis(false);
+      }
+    };
+    // A finished analysis of exactly this content, if this device holds one: an
+    // incomplete one (a later run's, or another device's) never replaces it.
+    const finished = () =>
+      readCachedAnalysis(deckId).then((c) => (c?.gradeBracketSignature === signature ? c : null));
+    const run = () => {
       withStallTimeout(
         // Commanders count as deck cards for a template requirement, as they
         // do in the Combos panel (a template the commander meets is met).
@@ -509,7 +570,7 @@ export function useCommanderBracketAnalysis(args: Args): {
         ),
         STALL_TIMEOUT_MS
       )
-        .then((result) => {
+        .then(async (result) => {
           if (reqIdRef.current !== myReqId) return;
           if (!result) {
             // EDHREC unreachable / commander not found — leave existing
@@ -518,6 +579,12 @@ export function useCommanderBracketAnalysis(args: Args): {
             return;
           }
           setFailedSignature(null);
+          const incomplete = result.edhrecMissing || result.partial;
+          if (incomplete) {
+            const kept = await finished();
+            if (reqIdRef.current !== myReqId) return;
+            if (kept) return publish(kept);
+          }
           const analysis = {
             deckGrade: result.deckGrade,
             // Stamped with the scheme it was computed under (E1153).
@@ -543,29 +610,36 @@ export function useCommanderBracketAnalysis(args: Args): {
             // EDHREC back up) doesn't read as "already done" and skip.
             gradeBracketSignature: result.edhrecMissing
               ? `${signature}${EDHREC_MISSING_SUFFIX[result.edhrecMissing]}`
-              : signature,
+              : result.partial
+                ? `${signature}${PARTIAL_SUFFIX}`
+                : signature,
           };
-          // Flag the write as analysis-derived so the decks-store subscriber
-          // skips enqueueing it into the sync queue. The flag is set
-          // synchronously around the store mutation so the subscriber (which
-          // also checks synchronously, before the lazy sync import) sees it.
-          setApplyingAnalysis(true);
-          try {
-            // silent: derived analysis, not a user edit — don't bump updatedAt
-            // (else merely viewing a deck marks it "edited just now").
-            updateDeck(deckId, analysis, true);
-          } finally {
-            setApplyingAnalysis(false);
-          }
+          publish(analysis);
           // Sync never stores analysis on this device, so keep a copy for the
           // next visit to show at once (see deck-analysis-cache.ts).
           writeCachedAnalysis(deckId, analysis);
-          if (result.edhrecMissing) setEdhrecMissingAttempted(signature);
+          if (result.edhrecMissing) setHeldSignature(signature);
+          else if (result.partial) {
+            notePartialRun(deckId, signature);
+            setHeldSignature(signature);
+            if (rerunRef.current !== signature) {
+              rerunRef.current = signature;
+              setAgain({ signature, settled: result.settled ?? Promise.resolve() });
+            }
+          } else forgetPartialRuns(deckId);
         })
         .catch(() => {
           if (reqIdRef.current !== myReqId) return;
           setFailedSignature(signature);
         });
+    };
+    const timer = window.setTimeout(() => {
+      if (!persistedSignature?.startsWith(`${signature}#`)) return run();
+      void finished().then((kept) => {
+        if (reqIdRef.current !== myReqId) return;
+        if (kept) publish(kept);
+        else run();
+      });
     }, DEBOUNCE_MS);
 
     return () => window.clearTimeout(timer);
@@ -578,7 +652,7 @@ export function useCommanderBracketAnalysis(args: Args): {
     persistedSignature,
     enabled,
     failedSignature,
-    edhrecMissingAttempted,
+    heldSignature,
     retryNonce,
     combosLoading,
     comboWaitOver,
@@ -598,15 +672,16 @@ export function useCommanderBracketAnalysis(args: Args): {
   const refetching =
     missingReason !== null &&
     enabled &&
-    signature !== edhrecMissingAttempted &&
+    signature !== heldSignature &&
     signature !== failedSignature;
 
-  // Back online: fetch the page that was missing for that reason.
+  // Back online: fetch what was missing for that reason.
+  const retryOnline = missingReason === 'offline' || isPartialAnalysis(persistedSignature);
   useEffect(() => {
-    if (missingReason !== 'offline') return;
+    if (!retryOnline) return;
     window.addEventListener('online', retry);
     return () => window.removeEventListener('online', retry);
-  }, [missingReason, retry]);
+  }, [retryOnline, retry]);
 
   return {
     status,

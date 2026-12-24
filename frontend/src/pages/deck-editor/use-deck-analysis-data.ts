@@ -15,6 +15,7 @@ import { createCrossDeckMovesMemo } from '@/lib/coach/cross-deck-moves-memo';
 import { computeRoleCounts } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
 import { useDeckCombos } from '@/lib/deck-analysis/use-deck-combos';
 import { useCommanderBracketAnalysis } from '@/lib/deck-analysis/use-commander-bracket-analysis';
+import { PARTIAL_SUFFIX } from '@/lib/deck-analysis/partial-analysis';
 import { buildUpgradePlanTools } from '@/lib/coach/upgrade-plan-tools';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
 import { deckMainboardSize } from '@/lib/deck/deck-validation';
@@ -298,7 +299,8 @@ export function useDeckAnalysisData({
     if (!deck) return null;
     if (analysisState !== 'ready') return null;
     if (!deck.gradeBracketSignature) return null;
-    return `${deck.id}:${deck.gradeBracketSignature}`;
+    // The score reveal fires once per content: a partial run completing is not new.
+    return `${deck.id}:${deck.gradeBracketSignature.replace(PARTIAL_SUFFIX, '')}`;
   }, [deck, analysisState]);
 
   return {

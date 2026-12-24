@@ -57,7 +57,10 @@ function byLowerName(cards: Map<string, ScryfallCard>): Map<string, ScryfallCard
  * one batched, cache-backed `/cards/collection` call. Best-effort: on failure
  * the recommendations are left as-is (the prior behavior).
  */
-export async function enrichRecommendationPrices(recs: RecommendedCard[]): Promise<void> {
+export async function enrichRecommendationPrices(
+  recs: RecommendedCard[],
+  onUnanswered?: () => void
+): Promise<void> {
   const need = recs.filter(
     (r) =>
       r.price == null ||
@@ -75,7 +78,7 @@ export async function enrichRecommendationPrices(recs: RecommendedCard[]): Promi
         need.map((r) => r.name),
         undefined,
         undefined,
-        { priceTail: false }
+        { priceTail: false, onUnanswered }
       )
     );
     for (const r of recs) {
@@ -101,6 +104,7 @@ export async function enrichRecommendationPrices(recs: RecommendedCard[]): Promi
       }
     }
   } catch (err) {
+    onUnanswered?.();
     logger.warn('[CommanderDeckAnalysis] Recommendation price enrichment failed:', err);
   }
 }
