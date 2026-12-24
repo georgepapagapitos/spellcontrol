@@ -45,13 +45,10 @@ export function useDeckCombosView({
     () => partitionCombosByZone(comboData.data, mainboardOracleIds),
     [comboData.data, mainboardOracleIds]
   );
-  const mainboardComboData = useMemo(
+  const zoneComboData = useMemo(
     () => toMainboardComboData(comboData.data, partitionedCombos),
     [comboData.data, partitionedCombos]
   );
-
-  // Complete means every card is in: a combo still waiting for a card it
-  // doesn't name counts with the one-card-away ones, as in the Combos panel.
   const deckCards = useMemo(
     () =>
       [deck?.commander, deck?.partnerCommander, ...(deck?.cards.map((c) => c.card) ?? [])].filter(
@@ -59,6 +56,16 @@ export function useDeckCombosView({
       ),
     [deck?.commander, deck?.partnerCommander, deck?.cards]
   );
+  // A combo short a named card AND a card it doesn't name is two cards away,
+  // so it is in no "one card away" count, badge or Coach move.
+  const oneCardShort = useCompleteCombos(zoneComboData?.oneAway, deckCards).complete;
+  const mainboardComboData = useMemo(
+    () => zoneComboData && { ...zoneComboData, oneAway: oneCardShort },
+    [zoneComboData, oneCardShort]
+  );
+
+  // Complete means every card is in: a combo still waiting for a card it
+  // doesn't name counts with the one-card-away ones, as in the Combos panel.
   const { complete, needsCard } = useCompleteCombos(mainboardComboData?.inDeck, deckCards);
   const comboInDeckCount = complete.length;
   const comboOneAwayCount = (mainboardComboData?.oneAway.length ?? 0) + needsCard.length;

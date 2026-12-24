@@ -217,16 +217,19 @@ export function SharedDeckSurface({
     commandAndDeckCards
   );
 
+  // Short a named card and an unnamed one too is two cards away, not one.
+  const oneCardShort = useCompleteCombos(partitionedCombos.oneAway, commandAndDeckCards).complete;
+
   // One-away combos whose missing piece the visitor already owns. Same
   // `oneAway`-not-`almostInCollection` reasoning as the deck editor's copy
   // (see match.ts:112 — the latter is empty for decks carrying oracle ids).
   const comboOwnedMissingCount = useMemo(
     () =>
-      partitionedCombos.oneAway.filter((m) => {
+      oneCardShort.filter((m) => {
         const id = m.missingOracleIds[0];
         return id && ownedOracleIdSet.has(id);
       }).length,
-    [partitionedCombos.oneAway, ownedOracleIdSet]
+    [oneCardShort, ownedOracleIdSet]
   );
 
   // Bridge the share page's ownership lens into the shape DeckDisplay's rows
@@ -551,7 +554,7 @@ export function SharedDeckSurface({
               enginePayoffs={deck.synergyAnalysis?.axes[0]?.payoffs}
               engineLopsided={(deck.synergyAnalysis?.warnings.length ?? 0) > 0}
               comboInDeck={completeCombos.complete.length}
-              comboOneAway={partitionedCombos.oneAway.length + completeCombos.needsCard.length}
+              comboOneAway={oneCardShort.length + completeCombos.needsCard.length}
               comboOwnedMissing={comboOwnedMissingCount}
               combosLoading={combosEnabled && comboData.loading}
               winConditionSummary={buildWinConditionSummary(deck.winConditions)}

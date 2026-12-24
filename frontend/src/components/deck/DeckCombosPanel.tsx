@@ -169,7 +169,9 @@ export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function
   // include a sideboard card isn't one add from firing in the deck, so it
   // never lists (or counts) here, and its "add the missing piece" would
   // complete nothing. Without a deck shape the raw match stands.
-  const rawOneAway = partitioned ? partitioned.oneAway : data?.oneAway;
+  const zoneOneAway = partitioned ? partitioned.oneAway : data?.oneAway;
+  // Short a named card and an unnamed one too: two cards away, so not listed.
+  const rawOneAway = useCompleteCombos(zoneOneAway, deckCards).complete;
   // A combo still waiting for a card it doesn't name isn't in the deck: it
   // lists (and counts) with the one-card-away ones, its row saying what it needs.
   const { needsCard } = useCompleteCombos(data?.inDeck, deckCards);

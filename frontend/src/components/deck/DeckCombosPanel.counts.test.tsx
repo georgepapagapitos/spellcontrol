@@ -21,10 +21,17 @@ const waiting = {
   missingOracleIds: [],
 } as unknown as ComboMatch;
 
-function panel(loading: boolean, inDeck: ComboMatch[] | null) {
+const twoShort = {
+  ...waiting,
+  combo: { ...waiting.combo, id: '5-6--7' },
+  presentOracleIds: ['Altar'],
+  missingOracleIds: ['Mikaeus'],
+} as ComboMatch;
+
+function panel(loading: boolean, inDeck: ComboMatch[] | null, oneAway: ComboMatch[] = []) {
   const data = inDeck && {
     inDeck,
-    oneAway: [],
+    oneAway,
     almostInCollection: [],
     almostInCollectionTotal: 0,
     source: 'local',
@@ -55,5 +62,10 @@ describe('Combos panel counts', () => {
     expect(screen.getByRole('tab', { name: 'One card away, 1 combos' })).toBeTruthy();
     expect(screen.getByText('A creature you can sacrifice')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^add/i })).toBeNull();
+  });
+
+  it('does not call a combo two cards short "one card away"', () => {
+    panel(false, [], [twoShort]);
+    expect(screen.getByRole('tab', { name: 'One card away, 0 combos' })).toBeTruthy();
   });
 });
