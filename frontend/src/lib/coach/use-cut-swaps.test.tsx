@@ -9,6 +9,14 @@ import type { Change } from './deck-change';
 import type { CutOutcome } from './coach-cut-swaps';
 import { useCutSwaps, type CutSwapEnv, type CutSwapSources } from './use-cut-swaps';
 
+const facts = vi.hoisted(() => ({ hang: false }));
+vi.mock('@/deck-builder/services/cardFacts', async (importOriginal) => {
+  const { pending } = await import('@/test/pending');
+  return {
+    ...(await importOriginal<typeof import('@/deck-builder/services/cardFacts')>()),
+    loadCardFacts: () => (facts.hang ? pending(false) : Promise.resolve(false)),
+  };
+});
 const loadCoachObjective = vi.fn();
 vi.mock('./coach-objective', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./coach-objective')>()),
@@ -345,5 +353,33 @@ describe('useCutSwaps and the analysis it reads', () => {
     rerender({ hold: false });
     await act(async () => {});
     expect(loadCoachObjective).toHaveBeenCalledTimes(1);
+  });
+});
+
+// A card facts file that never answered left the lane on "Analyzing your
+// deck…" for good; waited for inside the pairing's own budget, it then turned
+// paired cuts into "cards still loading".
+describe('useCutSwaps with a card facts file that never answers', () => {
+  it('pairs after a short wait, with the whole budget still to pair in', async () => {
+    vi.useFakeTimers();
+    facts.hang = true;
+    loadCoachObjective.mockResolvedValue({
+      ok: true,
+      ctx: { edhrec: new Map() },
+      deck: { commanders: [], cards: [] },
+    });
+    pairCuts.mockResolvedValue(new Map([['upgrade:cut:A', { status: 'none', reason: 'x' }]]));
+    getCardsByNames.mockImplementationOnce(
+      () => new Promise((done) => setTimeout(() => done(new Map()), 3_900))
+    );
+    const src = sources(['A']);
+    src.deck.gapAnalysis = [{ name: 'Grave Pact' }] as unknown as typeof src.deck.gapAnalysis;
+    const { result } = renderHook(() => useCutSwaps([cut('A')], src, env));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4_300);
+    });
+    expect(result.current.state.status).toBe('ready');
+    facts.hang = false;
+    vi.useRealTimers();
   });
 });

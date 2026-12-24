@@ -22,7 +22,7 @@ import { logger } from '@/lib/util/logger';
 import { coachExclusions } from '@/deck-builder/services/deckBuilder/coachExclusions';
 import { analyzeDeckSynergy } from '@/deck-builder/services/synergy/deckSynergy';
 import type { Change, ChangeOwnership } from './deck-change';
-import { loadSourcesObjective, type CutSwapSources } from './objective-for-deck';
+import { factsSettled, loadSourcesObjective, type CutSwapSources } from './objective-for-deck';
 import {
   CUT_PAIRING_BUDGET_MS,
   ownedInIdentity,
@@ -40,6 +40,8 @@ import type { BuyCandidate } from './coach-buys';
 /** The weakest slots a buy is looked for, and the time the search gets after the owned pairing. */
 const BUY_SLOTS = 6;
 const BUY_BUDGET_MS = 3000;
+/** Long enough for an HTTP-cached facts file; a slower one the lane reads without. */
+const FACTS_WAIT_MS = 300;
 
 export type BuyState =
   | { status: 'idle' }
@@ -129,7 +131,7 @@ export function useCutSwaps(
     if (started.current.key !== waitKey)
       started.current = { key: waitKey, at: Date.now(), gaveUp: false };
     if (started.current.gaveUp) return;
-    const t0 = started.current.at;
+    let t0 = started.current.at;
     let cancelled = false;
     const settle = (value: CutSwapState) => {
       if (cancelled) return;
@@ -155,6 +157,14 @@ export function useCutSwaps(
       const { cuts: allCuts, sources: src, env: e } = latest.current;
       if (!src) return;
       try {
+        // Waiting for the facts is not pairing time: counted against the budget,
+        // it left a lane that used to pair on "cards still loading".
+        const tFacts = Date.now();
+        await factsSettled(FACTS_WAIT_MS);
+        if (cancelled) return;
+        const waited = Date.now() - tFacts;
+        t0 += waited;
+        started.current.at += waited;
         const tRun = Date.now();
         const tGc = tRun;
         const d = src.deck;

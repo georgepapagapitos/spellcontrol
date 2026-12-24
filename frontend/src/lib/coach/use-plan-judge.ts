@@ -18,6 +18,10 @@ import { logger } from '@/lib/util/logger';
 import { loadSourcesObjective, type CutSwapSources } from './objective-for-deck';
 import { createPlanJudge, type PlanJudge } from './plan-move-judge';
 
+/** The plan sheet waits for the card facts itself, so its judge can wait longer
+ *  than the Cuts lane before reading without them. */
+const FACTS_WAIT_MS = 10_000;
+
 export type PlanJudgeState =
   | { status: 'idle' }
   | { status: 'loading' }
@@ -60,7 +64,7 @@ export function usePlanJudge(
     void (async () => {
       let state: PlanJudgeState;
       try {
-        const objective = await loadSourcesObjective(src);
+        const objective = await loadSourcesObjective(src, FACTS_WAIT_MS);
         const judge = createPlanJudge(objective, getCachedCard);
         state = judge
           ? { status: 'ready', judge }

@@ -43,6 +43,7 @@ import {
 import { cutLane, isPairedCut } from '@/lib/coach/coach-cut-swaps';
 import { useCutSwaps, type CutSwapSources } from '@/lib/coach/use-cut-swaps';
 import { usePlanJudge } from '@/lib/coach/use-plan-judge';
+import { useBoundedWait } from '@/lib/coach/use-bounded-wait';
 import { feedSkeletonStatus, useSettledFeed } from './use-settled-feed';
 import { useRowLeave } from './use-row-leave';
 import { useFilterCycle } from './use-filter-cycle';
@@ -197,12 +198,17 @@ export interface CoachFeedProps {
     /** Null until the plan opens: building them runs the estimator. */
     tools: UpgradePlanTools | null;
     open: boolean;
+    /** The land pool is still being fetched: its moves would join a plan already shown. */
+    landsLoading?: boolean;
     onOpenChange: (open: boolean) => void;
     /** Resolves with how many steps landed (0 when none did or the sheet
      *  closed first). `signal` is required so no wrapper can drop it. */
     onApply: (steps: PlanStep[], toCopy: boolean, signal: AbortSignal) => Promise<number>;
   };
 }
+
+/** The longest the upgrade plan waits for the fetched lands. */
+const LANDS_WAIT_MS = 5_000;
 
 // ── Component ──────────────────────────────────────────────────────────────
 
@@ -468,6 +474,11 @@ export function CoachFeed({
   const cutPairing = useCutSwaps(cutChanges, cutSwaps, env, judgeHold);
   const cutsLoading = cutPairing.state.status === 'loading' && cuts.length > 0;
   const planJudge = usePlanJudge(cutSwaps, upgradePlan?.open === true, judgeHold);
+  // Apply waits for the lands the plan would take, not for ever.
+  const awaitingLands = useBoundedWait(
+    !!upgradePlan?.open && !!upgradePlan.landsLoading,
+    LANDS_WAIT_MS
+  );
   // A replacement the player hid counts as unavailable, like one already in the deck.
   const lane = useMemo(
     () =>
@@ -652,7 +663,13 @@ export function CoachFeed({
       tools={upgradePlan.tools}
       commanderName={commanderName}
       // The plan's bracket and judge read the combos too, so it waits for them.
-      analysisState={combosLoading || planJudge.status === 'loading' ? 'pending' : analysisState}
+      // A failed analysis wins: nothing it would wait for can mend it.
+      analysisState={
+        analysisState !== 'error' &&
+        (combosLoading || awaitingLands || planJudge.status === 'loading')
+          ? 'pending'
+          : analysisState
+      }
       judge={planJudge.status === 'ready' ? planJudge.judge : undefined}
       edhrecMissing={edhrecMissing}
       edhrecPair={pair}
