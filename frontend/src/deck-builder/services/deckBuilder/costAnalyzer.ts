@@ -148,6 +148,9 @@ export function classifyConfidence(
   currentCmc: number | undefined,
   suggestion: SwapSuggestion
 ): CostConfidence {
+  // 0 is "not on the page": with no rate to hold the swap against, it is never
+  // called a drop-in.
+  if (!currentInclusion) return suggestion.inclusion > 0 ? 'sidegrade' : 'budget';
   const inclusionDelta = currentInclusion - suggestion.inclusion;
   const cmcDelta =
     currentCmc != null && suggestion.cmc != null ? Math.abs(currentCmc - suggestion.cmc) : Infinity;

@@ -1,0 +1,5445 @@
+[
+  {
+    "header": "Aang, at the Crossroads (Commander)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Ennis, Debate Moderator",
+            "num_decks": 361,
+            "potential_decks": 2679,
+            "lift": 28.162159770420097
+          },
+          {
+            "name": "Icewind Stalwart",
+            "num_decks": 2650,
+            "potential_decks": 6700,
+            "lift": 28.134928652273715
+          },
+          {
+            "name": "Sakashima's Student",
+            "num_decks": 1050,
+            "potential_decks": 6700,
+            "lift": 25.870967939905736
+          },
+          {
+            "name": "Gigantoplasm",
+            "num_decks": 1413,
+            "potential_decks": 6700,
+            "lift": 25.58003399918835
+          },
+          {
+            "name": "Waxen Shapethief",
+            "num_decks": 2360,
+            "potential_decks": 6700,
+            "lift": 25.49876151159098
+          },
+          {
+            "name": "Mirror Image",
+            "num_decks": 2118,
+            "potential_decks": 6700,
+            "lift": 25.454269087774126
+          },
+          {
+            "name": "Vizier of Many Faces",
+            "num_decks": 2235,
+            "potential_decks": 6700,
+            "lift": 25.374359634189794
+          },
+          {
+            "name": "Glimmerpoint Stag",
+            "num_decks": 338,
+            "potential_decks": 6700,
+            "lift": 24.69959301055697
+          },
+          {
+            "name": "Copycrook",
+            "num_decks": 1552,
+            "potential_decks": 6700,
+            "lift": 24.35806259430975
+          },
+          {
+            "name": "Mirrorhall Mimic",
+            "num_decks": 1753,
+            "potential_decks": 6700,
+            "lift": 23.679761718907717
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Aang, at the Crossroads (Commander) - cEDH",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Ennis, Debate Moderator",
+            "num_decks": 63,
+            "potential_decks": 222,
+            "lift": 7.09009009009009
+          },
+          {
+            "name": "Diamond Lion",
+            "num_decks": 91,
+            "potential_decks": 445,
+            "lift": 5.98876404494382
+          },
+          {
+            "name": "Volrath's Shapeshifter",
+            "num_decks": 68,
+            "potential_decks": 445,
+            "lift": 5.98876404494382
+          },
+          {
+            "name": "Fallaji Wayfarer",
+            "num_decks": 28,
+            "potential_decks": 445,
+            "lift": 5.98876404494382
+          },
+          {
+            "name": "Mirrorhall Mimic",
+            "num_decks": 221,
+            "potential_decks": 445,
+            "lift": 5.98876404494382
+          },
+          {
+            "name": "Guardian of Ghirapur",
+            "num_decks": 71,
+            "potential_decks": 445,
+            "lift": 5.98876404494382
+          },
+          {
+            "name": "Nadaar, Selfless Paladin",
+            "num_decks": 25,
+            "potential_decks": 445,
+            "lift": 5.98876404494382
+          },
+          {
+            "name": "Brenard, Ginger Sculptor",
+            "num_decks": 175,
+            "potential_decks": 445,
+            "lift": 5.98876404494382
+          },
+          {
+            "name": "Salvation Swan",
+            "num_decks": 81,
+            "potential_decks": 445,
+            "lift": 5.98876404494382
+          },
+          {
+            "name": "Gigantoplasm",
+            "num_decks": 238,
+            "potential_decks": 445,
+            "lift": 5.98876404494382
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Aatchik, Emerald Radian (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Radiant Performer",
+            "num_decks": 388,
+            "potential_decks": 2205,
+            "lift": 92.32034044386985
+          },
+          {
+            "name": "Verdant Succession",
+            "num_decks": 839,
+            "potential_decks": 18428,
+            "lift": 72.81141378191214
+          },
+          {
+            "name": "Nantuko Elder",
+            "num_decks": 4858,
+            "potential_decks": 18428,
+            "lift": 72.62250230430693
+          },
+          {
+            "name": "Voracious Brood",
+            "num_decks": 373,
+            "potential_decks": 4712,
+            "lift": 68.46159832808328
+          },
+          {
+            "name": "Kraul Harpooner",
+            "num_decks": 2812,
+            "potential_decks": 18428,
+            "lift": 66.27990678895459
+          },
+          {
+            "name": "Stinging Cave Crawler",
+            "num_decks": 3529,
+            "potential_decks": 18428,
+            "lift": 65.38000292917239
+          },
+          {
+            "name": "Bone Harvest",
+            "num_decks": 2081,
+            "potential_decks": 18428,
+            "lift": 65.08361644864772
+          },
+          {
+            "name": "Living Hive",
+            "num_decks": 3899,
+            "potential_decks": 18428,
+            "lift": 64.94688982007973
+          },
+          {
+            "name": "Footbottom Feast",
+            "num_decks": 2637,
+            "potential_decks": 18428,
+            "lift": 64.8212983168856
+          },
+          {
+            "name": "Caustic Wasps",
+            "num_decks": 2308,
+            "potential_decks": 18428,
+            "lift": 64.6418416135058
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Abzan Battle Priest (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Mer-Ek Nightblade",
+            "num_decks": 2086,
+            "potential_decks": 10316,
+            "lift": 119.14092274191363
+          },
+          {
+            "name": "Ion Storm",
+            "num_decks": 508,
+            "potential_decks": 11050,
+            "lift": 93.97473840136094
+          },
+          {
+            "name": "Ivorytusk Fortress",
+            "num_decks": 1391,
+            "potential_decks": 5185,
+            "lift": 87.35791992571163
+          },
+          {
+            "name": "Death-Greeter's Champion",
+            "num_decks": 1359,
+            "potential_decks": 11050,
+            "lift": 85.94966017848971
+          },
+          {
+            "name": "Daghatar the Adamant",
+            "num_decks": 278,
+            "potential_decks": 5185,
+            "lift": 85.84019905472815
+          },
+          {
+            "name": "Mirror-Style Master",
+            "num_decks": 1639,
+            "potential_decks": 11050,
+            "lift": 80.48229967468735
+          },
+          {
+            "name": "Falkenrath Exterminator",
+            "num_decks": 651,
+            "potential_decks": 11050,
+            "lift": 77.70206039155951
+          },
+          {
+            "name": "Hagra Constrictor",
+            "num_decks": 1317,
+            "potential_decks": 10316,
+            "lift": 74.9157721851053
+          },
+          {
+            "name": "Skatewing Spy",
+            "num_decks": 271,
+            "potential_decks": 8600,
+            "lift": 72.96312199621893
+          },
+          {
+            "name": "Mirror-Shield Hoplite",
+            "num_decks": 317,
+            "potential_decks": 11050,
+            "lift": 71.80243597615696
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Moag",
+            "num_decks": 337,
+            "potential_decks": 26935,
+            "lift": 7.458020390732383
+          },
+          {
+            "name": "Invasion of Gobakhan",
+            "num_decks": 395,
+            "potential_decks": 45460,
+            "lift": 2.6664153585352675
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Abzan Falconer (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Mer-Ek Nightblade",
+            "num_decks": 2724,
+            "potential_decks": 25510,
+            "lift": 62.91506264591974
+          },
+          {
+            "name": "Winged Hive Tyrant",
+            "num_decks": 1983,
+            "potential_decks": 8101,
+            "lift": 55.284905657852
+          },
+          {
+            "name": "Hagra Constrictor",
+            "num_decks": 2290,
+            "potential_decks": 25510,
+            "lift": 52.677340713318934
+          },
+          {
+            "name": "Ivorytusk Fortress",
+            "num_decks": 2031,
+            "potential_decks": 13194,
+            "lift": 50.125343169454126
+          },
+          {
+            "name": "Tormented Hero",
+            "num_decks": 480,
+            "potential_decks": 25510,
+            "lift": 45.33445024406668
+          },
+          {
+            "name": "Daghatar the Adamant",
+            "num_decks": 366,
+            "potential_decks": 13194,
+            "lift": 44.41189317254195
+          },
+          {
+            "name": "Hurl Through Hell",
+            "num_decks": 674,
+            "potential_decks": 6748,
+            "lift": 42.53449937007575
+          },
+          {
+            "name": "Ashiok's Adept",
+            "num_decks": 268,
+            "potential_decks": 25510,
+            "lift": 41.49746984642544
+          },
+          {
+            "name": "Skatewing Spy",
+            "num_decks": 480,
+            "potential_decks": 27166,
+            "lift": 40.911755007465615
+          },
+          {
+            "name": "Fire Lord Ozai",
+            "num_decks": 1587,
+            "potential_decks": 6168,
+            "lift": 39.35106000545133
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Gobakhan",
+            "num_decks": 1169,
+            "potential_decks": 114921,
+            "lift": 3.121585629283617
+          },
+          {
+            "name": "Invasion of Fiora",
+            "num_decks": 228,
+            "potential_decks": 25510,
+            "lift": 1.79510937104446
+          },
+          {
+            "name": "Invasion of Moag",
+            "num_decks": 667,
+            "potential_decks": 75363,
+            "lift": 5.2756782491301655
+          },
+          {
+            "name": "Invasion of Kaldheim",
+            "num_decks": 291,
+            "potential_decks": 35904,
+            "lift": 3.5469621704602794
+          },
+          {
+            "name": "Invasion of Ikoria",
+            "num_decks": 393,
+            "potential_decks": 75363,
+            "lift": 0.30669145745208404
+          },
+          {
+            "name": "Invasion of Zendikar",
+            "num_decks": 278,
+            "potential_decks": 75363,
+            "lift": 0.6760820054918523
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Academy Manufactor (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Tangletrove Kelp",
+            "num_decks": 22807,
+            "potential_decks": 120041,
+            "lift": 34.92603659170582
+          },
+          {
+            "name": "Erdwal Illuminator",
+            "num_decks": 21804,
+            "potential_decks": 120041,
+            "lift": 34.24077131228683
+          },
+          {
+            "name": "Ongoing Investigation",
+            "num_decks": 9388,
+            "potential_decks": 54123,
+            "lift": 33.52204771271532
+          },
+          {
+            "name": "Follow the Bodies",
+            "num_decks": 5880,
+            "potential_decks": 120041,
+            "lift": 31.68079770828034
+          },
+          {
+            "name": "Contraband Kingpin",
+            "num_decks": 2441,
+            "potential_decks": 41956,
+            "lift": 29.700859778661382
+          },
+          {
+            "name": "Martha Jones",
+            "num_decks": 9567,
+            "potential_decks": 120041,
+            "lift": 28.681438263695277
+          },
+          {
+            "name": "Senator Peacock",
+            "num_decks": 5986,
+            "potential_decks": 120041,
+            "lift": 28.416983229787736
+          },
+          {
+            "name": "Floodhound",
+            "num_decks": 4221,
+            "potential_decks": 120041,
+            "lift": 27.866958220843603
+          },
+          {
+            "name": "Fleeting Memories",
+            "num_decks": 2307,
+            "potential_decks": 120041,
+            "lift": 27.742066683025723
+          },
+          {
+            "name": "Lonis, Genetics Expert",
+            "num_decks": 5992,
+            "potential_decks": 54123,
+            "lift": 27.692190588901656
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Ikoria",
+            "num_decks": 4119,
+            "potential_decks": 203976,
+            "lift": 0.8357898985957537
+          },
+          {
+            "name": "Invasion of Kaladesh",
+            "num_decks": 730,
+            "potential_decks": 60126,
+            "lift": 5.2658076264682165
+          },
+          {
+            "name": "Invasion of Kaldheim",
+            "num_decks": 1647,
+            "potential_decks": 231544,
+            "lift": 2.257818399303268
+          },
+          {
+            "name": "Invasion of New Capenna",
+            "num_decks": 413,
+            "potential_decks": 91199,
+            "lift": 0.850698344509608
+          },
+          {
+            "name": "Invasion of Tolvada",
+            "num_decks": 394,
+            "potential_decks": 91199,
+            "lift": 0.8074478005533169
+          },
+          {
+            "name": "Invasion of Gobakhan",
+            "num_decks": 786,
+            "potential_decks": 183015,
+            "lift": 1.3179410882959988
+          },
+          {
+            "name": "Invasion of Zendikar",
+            "num_decks": 427,
+            "potential_decks": 203976,
+            "lift": 0.21293611237995716
+          },
+          {
+            "name": "Invasion of Segovia",
+            "num_decks": 247,
+            "potential_decks": 120041,
+            "lift": 0.37200659367114336
+          },
+          {
+            "name": "Invasion of Fiora",
+            "num_decks": 284,
+            "potential_decks": 225293,
+            "lift": 0.2876210972713296
+          },
+          {
+            "name": "Invasion of Tarkir",
+            "num_decks": 247,
+            "potential_decks": 231544,
+            "lift": 0.31963840850906977
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Accursed Marauder (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Rootcoil Creeper",
+            "num_decks": 2459,
+            "potential_decks": 12250,
+            "lift": 27.99231436108747
+          },
+          {
+            "name": "Yathan Roadwatcher",
+            "num_decks": 469,
+            "potential_decks": 6566,
+            "lift": 25.040621808691707
+          },
+          {
+            "name": "Saffi Eriksdotter",
+            "num_decks": 1689,
+            "potential_decks": 7793,
+            "lift": 24.16681286130312
+          },
+          {
+            "name": "Celes, Rune Knight",
+            "num_decks": 5751,
+            "potential_decks": 13672,
+            "lift": 21.266824265090197
+          },
+          {
+            "name": "Renegade Rallier",
+            "num_decks": 307,
+            "potential_decks": 7793,
+            "lift": 19.745460795636102
+          },
+          {
+            "name": "Hardened Academic",
+            "num_decks": 578,
+            "potential_decks": 6232,
+            "lift": 18.61920224185047
+          },
+          {
+            "name": "Doc Aurlock, Grizzled Genius",
+            "num_decks": 4616,
+            "potential_decks": 12250,
+            "lift": 18.4417782036717
+          },
+          {
+            "name": "Hama Pashar, Ruin Seeker",
+            "num_decks": 2049,
+            "potential_decks": 11783,
+            "lift": 17.98665439160655
+          },
+          {
+            "name": "Banon, the Returners' Leader",
+            "num_decks": 3600,
+            "potential_decks": 12728,
+            "lift": 17.81722814280313
+          },
+          {
+            "name": "Crack the Earth",
+            "num_decks": 606,
+            "potential_decks": 56420,
+            "lift": 17.72084091121103
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Amonkhet",
+            "num_decks": 1918,
+            "potential_decks": 60243,
+            "lift": 4.95869722970132
+          },
+          {
+            "name": "Invasion of Ergamon",
+            "num_decks": 409,
+            "potential_decks": 14919,
+            "lift": 4.519885775201002
+          },
+          {
+            "name": "Invasion of Ikoria",
+            "num_decks": 1199,
+            "potential_decks": 69327,
+            "lift": 1.2260758907887481
+          },
+          {
+            "name": "Invasion of Mercadia",
+            "num_decks": 724,
+            "potential_decks": 56420,
+            "lift": 5.132577920493494
+          },
+          {
+            "name": "Invasion of Zendikar",
+            "num_decks": 721,
+            "potential_decks": 69327,
+            "lift": 1.2909737988826937
+          },
+          {
+            "name": "Invasion of New Capenna",
+            "num_decks": 343,
+            "potential_decks": 58921,
+            "lift": 1.0678626346665663
+          },
+          {
+            "name": "Invasion of Shandalar",
+            "num_decks": 336,
+            "potential_decks": 69327,
+            "lift": 1.0692237507292432
+          },
+          {
+            "name": "Invasion of Innistrad",
+            "num_decks": 1303,
+            "potential_decks": 270143,
+            "lift": 2.5375358056949526
+          },
+          {
+            "name": "Invasion of Tolvada",
+            "num_decks": 281,
+            "potential_decks": 58921,
+            "lift": 0.8736449729909115
+          },
+          {
+            "name": "Invasion of Fiora",
+            "num_decks": 1143,
+            "potential_decks": 270143,
+            "lift": 0.9477305419681437
+          },
+          {
+            "name": "Invasion of Gobakhan",
+            "num_decks": 230,
+            "potential_decks": 58921,
+            "lift": 1.7545641966714804
+          },
+          {
+            "name": "Invasion of Azgol",
+            "num_decks": 205,
+            "potential_decks": 56420,
+            "lift": 2.823937294377177
+          },
+          {
+            "name": "Invasion of Eldraine",
+            "num_decks": 232,
+            "potential_decks": 270143,
+            "lift": 1.0123696459503386
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Acererak the Archlich (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Intrepid Outlander",
+            "num_decks": 224,
+            "potential_decks": 4029,
+            "lift": 309.8704495500406
+          },
+          {
+            "name": "Varis, Silverymoon Ranger",
+            "num_decks": 994,
+            "potential_decks": 4029,
+            "lift": 231.66280786486422
+          },
+          {
+            "name": "Zalto, Fire Giant Duke",
+            "num_decks": 276,
+            "potential_decks": 4180,
+            "lift": 222.625343770993
+          },
+          {
+            "name": "Ellywick Tumblestrum",
+            "num_decks": 1201,
+            "potential_decks": 4029,
+            "lift": 212.88791376457277
+          },
+          {
+            "name": "Find the Path",
+            "num_decks": 542,
+            "potential_decks": 4029,
+            "lift": 210.8065348685796
+          },
+          {
+            "name": "Kick in the Door",
+            "num_decks": 340,
+            "potential_decks": 4180,
+            "lift": 207.17048820398102
+          },
+          {
+            "name": "Wandering Troubadour",
+            "num_decks": 493,
+            "potential_decks": 4029,
+            "lift": 198.65823101582595
+          },
+          {
+            "name": "You Find a Cursed Idol",
+            "num_decks": 960,
+            "potential_decks": 4029,
+            "lift": 158.05837128669904
+          },
+          {
+            "name": "Undermountain Adventurer",
+            "num_decks": 1222,
+            "potential_decks": 4029,
+            "lift": 152.85391295304336
+          },
+          {
+            "name": "Aluren",
+            "num_decks": 940,
+            "potential_decks": 4029,
+            "lift": 143.78326950073637
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Ikoria",
+            "num_decks": 251,
+            "potential_decks": 4029,
+            "lift": 4.424794276702629
+          },
+          {
+            "name": "Invasion of Amonkhet",
+            "num_decks": 303,
+            "potential_decks": 19684,
+            "lift": 2.400471577362692
+          },
+          {
+            "name": "Invasion of Innistrad",
+            "num_decks": 310,
+            "potential_decks": 24099,
+            "lift": 6.775507056418477
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Adeline, Resplendent Cathar (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Xerex Strobe-Knight",
+            "num_decks": 2646,
+            "potential_decks": 60260,
+            "lift": 22.452399536004048
+          },
+          {
+            "name": "Marshal of Zhalfir",
+            "num_decks": 9846,
+            "potential_decks": 60260,
+            "lift": 21.511600417001063
+          },
+          {
+            "name": "Herald of Hoofbeats",
+            "num_decks": 13202,
+            "potential_decks": 60260,
+            "lift": 20.284089317325943
+          },
+          {
+            "name": "Elenda and Azor",
+            "num_decks": 8874,
+            "potential_decks": 33119,
+            "lift": 20.14471899223445
+          },
+          {
+            "name": "Haytham Kenway",
+            "num_decks": 7252,
+            "potential_decks": 60260,
+            "lift": 19.65301502964119
+          },
+          {
+            "name": "Katilda and Lier",
+            "num_decks": 243,
+            "potential_decks": 12336,
+            "lift": 18.953999086070553
+          },
+          {
+            "name": "Vodalian Wave-Knight",
+            "num_decks": 11758,
+            "potential_decks": 60260,
+            "lift": 18.476198436797375
+          },
+          {
+            "name": "Laid to Rest",
+            "num_decks": 4195,
+            "potential_decks": 61517,
+            "lift": 18.460359058845754
+          },
+          {
+            "name": "Invasion of New Phyrexia",
+            "num_decks": 5366,
+            "potential_decks": 60260,
+            "lift": 17.92828643523679
+          },
+          {
+            "name": "Mass Appeal",
+            "num_decks": 7642,
+            "potential_decks": 60260,
+            "lift": 17.83820805681935
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Ikoria",
+            "num_decks": 1047,
+            "potential_decks": 61517,
+            "lift": 0.9799027088738781
+          },
+          {
+            "name": "Invasion of Segovia",
+            "num_decks": 672,
+            "potential_decks": 60260,
+            "lift": 2.147893588251672
+          },
+          {
+            "name": "Invasion of Tolvada",
+            "num_decks": 1269,
+            "potential_decks": 131580,
+            "lift": 1.770645040874986
+          },
+          {
+            "name": "Invasion of New Capenna",
+            "num_decks": 1113,
+            "potential_decks": 131580,
+            "lift": 1.5547239734568064
+          },
+          {
+            "name": "Invasion of Gobakhan",
+            "num_decks": 1765,
+            "potential_decks": 259079,
+            "lift": 2.0599485707414678
+          },
+          {
+            "name": "Invasion of Fiora",
+            "num_decks": 801,
+            "potential_decks": 131580,
+            "lift": 1.2035095758642798
+          },
+          {
+            "name": "Invasion of Zendikar",
+            "num_decks": 208,
+            "potential_decks": 61517,
+            "lift": 0.6089194772736777
+          },
+          {
+            "name": "Invasion of Xerex",
+            "num_decks": 203,
+            "potential_decks": 60260,
+            "lift": 3.710397102288189
+          },
+          {
+            "name": "Invasion of Belenon",
+            "num_decks": 631,
+            "potential_decks": 259079,
+            "lift": 2.6342633426765074
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Aesi, Tyrant of Gyre Strait (Commander) - cEDH",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Trench Behemoth",
+            "num_decks": 5,
+            "potential_decks": 84,
+            "lift": 56.0969387755102
+          },
+          {
+            "name": "Jungle Basin",
+            "num_decks": 8,
+            "potential_decks": 84,
+            "lift": 52.357142857142854
+          },
+          {
+            "name": "Khalni Heart Expedition",
+            "num_decks": 7,
+            "potential_decks": 84,
+            "lift": 45.8125
+          },
+          { "name": "Coral Atoll", "num_decks": 7, "potential_decks": 84, "lift": 45.8125 },
+          {
+            "name": "Cultivator Colossus",
+            "num_decks": 16,
+            "potential_decks": 84,
+            "lift": 41.885714285714286
+          },
+          {
+            "name": "Courser of Kruphix",
+            "num_decks": 10,
+            "potential_decks": 84,
+            "lift": 39.267857142857146
+          },
+          {
+            "name": "Mossborn Hydra",
+            "num_decks": 9,
+            "potential_decks": 82,
+            "lift": 35.802439024390246
+          },
+          {
+            "name": "Ancient Greenwarden",
+            "num_decks": 43,
+            "potential_decks": 84,
+            "lift": 34.45954810495627
+          },
+          { "name": "Horn of Greed", "num_decks": 7, "potential_decks": 84, "lift": 34.359375 },
+          {
+            "name": "Greensleeves, Maro-Sorcerer",
+            "num_decks": 6,
+            "potential_decks": 84,
+            "lift": 33.65816326530612
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Ikoria",
+            "num_decks": 12,
+            "potential_decks": 84,
+            "lift": 0.28732578397212544
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Alela, Cunning Conqueror (Commander) - Upgraded",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Peppersmoke",
+            "num_decks": 267,
+            "potential_decks": 2157,
+            "lift": 12.39364230659778
+          },
+          {
+            "name": "Mistbind Clique",
+            "num_decks": 778,
+            "potential_decks": 2157,
+            "lift": 12.142750482474582
+          },
+          {
+            "name": "Shadow Puppeteers",
+            "num_decks": 1156,
+            "potential_decks": 2157,
+            "lift": 11.97414773108417
+          },
+          {
+            "name": "Faerie Fencing",
+            "num_decks": 923,
+            "potential_decks": 2157,
+            "lift": 11.903000007794832
+          },
+          {
+            "name": "Blightwing Bandit",
+            "num_decks": 1174,
+            "potential_decks": 2157,
+            "lift": 11.687099752265455
+          },
+          {
+            "name": "Keep Watch",
+            "num_decks": 734,
+            "potential_decks": 2157,
+            "lift": 11.568108021305957
+          },
+          {
+            "name": "Faerie Harbinger",
+            "num_decks": 1088,
+            "potential_decks": 2157,
+            "lift": 11.431518189991717
+          },
+          {
+            "name": "Faerie Tauntings",
+            "num_decks": 479,
+            "potential_decks": 2157,
+            "lift": 11.396303745354516
+          },
+          {
+            "name": "Nettling Nuisance",
+            "num_decks": 679,
+            "potential_decks": 2157,
+            "lift": 11.33338473844646
+          },
+          {
+            "name": "Wavebreak Hippocamp",
+            "num_decks": 1136,
+            "potential_decks": 2157,
+            "lift": 11.218674345883692
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Ancient Greenwarden (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Hazezon, Shaper of Sand",
+            "num_decks": 5953,
+            "potential_decks": 39646,
+            "lift": 22.350553746404973
+          },
+          {
+            "name": "Sand Scout",
+            "num_decks": 9091,
+            "potential_decks": 62204,
+            "lift": 22.148964813647314
+          },
+          {
+            "name": "Kirri, Talented Sprout",
+            "num_decks": 4200,
+            "potential_decks": 39646,
+            "lift": 20.958646023890378
+          },
+          {
+            "name": "Overgrown Estate",
+            "num_decks": 861,
+            "potential_decks": 26311,
+            "lift": 20.789751529022006
+          },
+          {
+            "name": "Shefet Dunes",
+            "num_decks": 11509,
+            "potential_decks": 62204,
+            "lift": 19.232945428476853
+          },
+          {
+            "name": "Desert of the True",
+            "num_decks": 11941,
+            "potential_decks": 62204,
+            "lift": 18.8709807411262
+          },
+          {
+            "name": "Yuma, Proud Protector",
+            "num_decks": 4109,
+            "potential_decks": 39646,
+            "lift": 18.851900124357023
+          },
+          {
+            "name": "Ruin Ghost",
+            "num_decks": 2016,
+            "potential_decks": 62204,
+            "lift": 18.157069471226613
+          },
+          {
+            "name": "Cataclysmic Prospecting",
+            "num_decks": 5716,
+            "potential_decks": 89544,
+            "lift": 17.630068528942942
+          },
+          {
+            "name": "Descend upon the Sinful",
+            "num_decks": 1620,
+            "potential_decks": 62204,
+            "lift": 17.206668454505483
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Ikoria",
+            "num_decks": 3686,
+            "potential_decks": 199800,
+            "lift": 0.7635618893864683
+          },
+          {
+            "name": "Invasion of Zendikar",
+            "num_decks": 3680,
+            "potential_decks": 199800,
+            "lift": 1.8734963507821174
+          },
+          {
+            "name": "Invasion of Kaldheim",
+            "num_decks": 742,
+            "potential_decks": 89544,
+            "lift": 2.5317669622760555
+          },
+          {
+            "name": "Invasion of Shandalar",
+            "num_decks": 518,
+            "potential_decks": 199800,
+            "lift": 0.7511591452606382
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Animar, Soul of Elements (Commander) - Upgraded",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Ainok Survivalist",
+            "num_decks": 139,
+            "potential_decks": 1955,
+            "lift": 14.83614663256607
+          },
+          {
+            "name": "Den Protector",
+            "num_decks": 159,
+            "potential_decks": 1955,
+            "lift": 14.770919768873734
+          },
+          {
+            "name": "Myr Scrapling",
+            "num_decks": 105,
+            "potential_decks": 1955,
+            "lift": 14.365542897000697
+          },
+          {
+            "name": "Draining Whelk",
+            "num_decks": 100,
+            "potential_decks": 1955,
+            "lift": 14.06506202643593
+          },
+          {
+            "name": "Willbender",
+            "num_decks": 155,
+            "potential_decks": 1955,
+            "lift": 13.802902586298218
+          },
+          {
+            "name": "Primordial Sage",
+            "num_decks": 590,
+            "potential_decks": 1955,
+            "lift": 13.766315747734888
+          },
+          {
+            "name": "Stratus Dancer",
+            "num_decks": 195,
+            "potential_decks": 1955,
+            "lift": 13.713435475775032
+          },
+          {
+            "name": "Artisan of Kozilek",
+            "num_decks": 605,
+            "potential_decks": 1955,
+            "lift": 13.529001341475928
+          },
+          {
+            "name": "Man-o'-War",
+            "num_decks": 113,
+            "potential_decks": 1955,
+            "lift": 13.182997283847817
+          },
+          {
+            "name": "Conduit of Ruin",
+            "num_decks": 240,
+            "potential_decks": 1955,
+            "lift": 13.134210648686352
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Arabella, Abandoned Doll (Commander) - Upgraded",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Ragged Playmate",
+            "num_decks": 593,
+            "potential_decks": 1600,
+            "lift": 18.704903766556292
+          },
+          {
+            "name": "Goblin Tunneler",
+            "num_decks": 190,
+            "potential_decks": 1600,
+            "lift": 17.83180418719212
+          },
+          {
+            "name": "Break Through the Line",
+            "num_decks": 247,
+            "potential_decks": 1600,
+            "lift": 17.4289375
+          },
+          {
+            "name": "Subira, Tulzidi Caravanner",
+            "num_decks": 567,
+            "potential_decks": 1600,
+            "lift": 17.256250998402557
+          },
+          {
+            "name": "Underfoot Underdogs",
+            "num_decks": 96,
+            "potential_decks": 1499,
+            "lift": 17.178405541388962
+          },
+          {
+            "name": "Saradoc, Master of Buckland",
+            "num_decks": 166,
+            "potential_decks": 1600,
+            "lift": 17.095195945945946
+          },
+          {
+            "name": "Living Phone",
+            "num_decks": 166,
+            "potential_decks": 1600,
+            "lift": 16.91235962566845
+          },
+          {
+            "name": "Irreverent Gremlin",
+            "num_decks": 243,
+            "potential_decks": 1600,
+            "lift": 16.019396626297578
+          },
+          {
+            "name": "Meekstone",
+            "num_decks": 367,
+            "potential_decks": 1600,
+            "lift": 15.5724679844098
+          },
+          {
+            "name": "Assemble the Players",
+            "num_decks": 268,
+            "potential_decks": 1600,
+            "lift": 15.425687311178248
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Aragorn, the Uniter (Commander) - Upgraded",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Tam, Mindful First-Year",
+            "num_decks": 144,
+            "potential_decks": 1272,
+            "lift": 3.0825621920442257
+          },
+          {
+            "name": "Merry, Esquire of Rohan",
+            "num_decks": 528,
+            "potential_decks": 2210,
+            "lift": 3.0425339366515836
+          },
+          {
+            "name": "Horn of the Mark",
+            "num_decks": 165,
+            "potential_decks": 2210,
+            "lift": 3.0425339366515836
+          },
+          {
+            "name": "Riders of Rohan",
+            "num_decks": 229,
+            "potential_decks": 2210,
+            "lift": 3.0425339366515836
+          },
+          {
+            "name": "Frodo Baggins",
+            "num_decks": 446,
+            "potential_decks": 2210,
+            "lift": 3.0357273730349137
+          },
+          {
+            "name": "Friendly Rivalry",
+            "num_decks": 426,
+            "potential_decks": 2210,
+            "lift": 3.035408564434601
+          },
+          {
+            "name": "Elrond, Master of Healing",
+            "num_decks": 412,
+            "potential_decks": 2210,
+            "lift": 3.0351670263933475
+          },
+          {
+            "name": "Théoden, King of Rohan",
+            "num_decks": 1024,
+            "potential_decks": 2210,
+            "lift": 3.0336463010041106
+          },
+          {
+            "name": "Éomer, Marshal of Rohan",
+            "num_decks": 307,
+            "potential_decks": 2210,
+            "lift": 3.0326555797144032
+          },
+          {
+            "name": "Legolas, Counter of Kills",
+            "num_decks": 276,
+            "potential_decks": 2210,
+            "lift": 3.0315500596239606
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Ascendant Packleader (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Tundra Wolves",
+            "num_decks": 443,
+            "potential_decks": 4500,
+            "lift": 209.12194735110234
+          },
+          {
+            "name": "Skalla Wolf",
+            "num_decks": 1539,
+            "potential_decks": 17102,
+            "lift": 175.43970810257488
+          },
+          {
+            "name": "Somberwald Alpha",
+            "num_decks": 1486,
+            "potential_decks": 17102,
+            "lift": 174.1494177854301
+          },
+          {
+            "name": "Fang of the Pack",
+            "num_decks": 683,
+            "potential_decks": 17102,
+            "lift": 163.3490228974604
+          },
+          {
+            "name": "Spirit of the Hunt",
+            "num_decks": 3208,
+            "potential_decks": 17102,
+            "lift": 163.15485100549523
+          },
+          {
+            "name": "Packsong Pup",
+            "num_decks": 9673,
+            "potential_decks": 17102,
+            "lift": 159.59009548072342
+          },
+          {
+            "name": "Predator's Howl",
+            "num_decks": 1918,
+            "potential_decks": 17102,
+            "lift": 151.98282176447736
+          },
+          {
+            "name": "Witchstalker",
+            "num_decks": 1378,
+            "potential_decks": 17102,
+            "lift": 144.59357691259552
+          },
+          {
+            "name": "Primal Adversary",
+            "num_decks": 4429,
+            "potential_decks": 17102,
+            "lift": 144.586695033249
+          },
+          {
+            "name": "Wolfir Avenger",
+            "num_decks": 897,
+            "potential_decks": 17102,
+            "lift": 144.14523952541435
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Innistrad",
+            "num_decks": 453,
+            "potential_decks": 3398,
+            "lift": 81.01828540227787
+          },
+          {
+            "name": "Invasion of Ikoria",
+            "num_decks": 1237,
+            "potential_decks": 17102,
+            "lift": 2.993692535394033
+          },
+          {
+            "name": "Invasion of Zendikar",
+            "num_decks": 1213,
+            "potential_decks": 17102,
+            "lift": 7.214635849942575
+          },
+          {
+            "name": "Invasion of Shandalar",
+            "num_decks": 843,
+            "potential_decks": 17102,
+            "lift": 14.28164901789046
+          },
+          {
+            "name": "Invasion of Ixalan",
+            "num_decks": 542,
+            "potential_decks": 17102,
+            "lift": 21.006298219940003
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Bard, Heir of Girion (Commander)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Esquire of the King",
+            "num_decks": 6,
+            "potential_decks": 119,
+            "lift": 40.83904330963154
+          },
+          {
+            "name": "Bilbo, Unexpected Adventurer",
+            "num_decks": 7,
+            "potential_decks": 119,
+            "lift": 35.734162895927604
+          },
+          {
+            "name": "Repel the Abominable",
+            "num_decks": 7,
+            "potential_decks": 119,
+            "lift": 33.48065712771595
+          },
+          {
+            "name": "Minas Tirith Garrison",
+            "num_decks": 31,
+            "potential_decks": 119,
+            "lift": 33.24875647228588
+          },
+          {
+            "name": "The Black Arrow",
+            "num_decks": 20,
+            "potential_decks": 119,
+            "lift": 31.22985664854177
+          },
+          {
+            "name": "Beregond of the Guard",
+            "num_decks": 30,
+            "potential_decks": 119,
+            "lift": 30.62928248222366
+          },
+          {
+            "name": "Wedding Announcement",
+            "num_decks": 14,
+            "potential_decks": 119,
+            "lift": 29.850224427120246
+          },
+          {
+            "name": "Sanctuary Lockdown",
+            "num_decks": 6,
+            "potential_decks": 119,
+            "lift": 29.77051755281552
+          },
+          {
+            "name": "Coppercoat Vanguard",
+            "num_decks": 31,
+            "potential_decks": 119,
+            "lift": 29.077976066751788
+          },
+          {
+            "name": "Westfold Rider",
+            "num_decks": 10,
+            "potential_decks": 119,
+            "lift": 28.39077877140161
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Bloodghast (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Cryptic Pursuit",
+            "num_decks": 1548,
+            "potential_decks": 6822,
+            "lift": 80.47302167196626
+          },
+          {
+            "name": "Baral and Kari Zev",
+            "num_decks": 1618,
+            "potential_decks": 6822,
+            "lift": 57.093997085090095
+          },
+          {
+            "name": "Maestros Ascendancy",
+            "num_decks": 828,
+            "potential_decks": 6822,
+            "lift": 41.234557730640276
+          },
+          {
+            "name": "Sinister Concierge",
+            "num_decks": 1464,
+            "potential_decks": 23940,
+            "lift": 33.031846424572066
+          },
+          {
+            "name": "Meloku the Clouded Mirror",
+            "num_decks": 1081,
+            "potential_decks": 23940,
+            "lift": 32.49277097221512
+          },
+          {
+            "name": "Dúnedain Rangers",
+            "num_decks": 3839,
+            "potential_decks": 44159,
+            "lift": 31.79367854921012
+          },
+          {
+            "name": "Martyr of Dusk",
+            "num_decks": 5786,
+            "potential_decks": 40297,
+            "lift": 31.18751385152097
+          },
+          {
+            "name": "Maestros Confluence",
+            "num_decks": 711,
+            "potential_decks": 6822,
+            "lift": 25.82298476547401
+          },
+          {
+            "name": "Narcomoeba",
+            "num_decks": 1128,
+            "potential_decks": 23940,
+            "lift": 25.456183126469078
+          },
+          {
+            "name": "Minn, Wily Illusionist",
+            "num_decks": 1597,
+            "potential_decks": 23940,
+            "lift": 24.51913202000223
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of New Capenna",
+            "num_decks": 488,
+            "potential_decks": 40297,
+            "lift": 2.274902138583168
+          },
+          {
+            "name": "Invasion of Ikoria",
+            "num_decks": 430,
+            "potential_decks": 44159,
+            "lift": 0.705102479143731
+          },
+          {
+            "name": "Invasion of Tolvada",
+            "num_decks": 247,
+            "potential_decks": 40297,
+            "lift": 1.145598795364312
+          },
+          {
+            "name": "Invasion of Fiora",
+            "num_decks": 337,
+            "potential_decks": 153706,
+            "lift": 0.5002523954952101
+          },
+          {
+            "name": "Invasion of Innistrad",
+            "num_decks": 201,
+            "potential_decks": 153706,
+            "lift": 0.6975430306027555
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Cackling Counterpart (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Dune-Brood Nephilim",
+            "num_decks": 302,
+            "potential_decks": 1768,
+            "lift": 61.31814113136268
+          },
+          {
+            "name": "Fated Infatuation",
+            "num_decks": 10819,
+            "potential_decks": 57198,
+            "lift": 57.928734114808535
+          },
+          {
+            "name": "Mirage Mockery",
+            "num_decks": 7713,
+            "potential_decks": 57198,
+            "lift": 51.203832530874536
+          },
+          {
+            "name": "Ink-Treader Nephilim",
+            "num_decks": 363,
+            "potential_decks": 2065,
+            "lift": 50.77542286503507
+          },
+          {
+            "name": "Witch-Maw Nephilim",
+            "num_decks": 295,
+            "potential_decks": 1959,
+            "lift": 50.639171646198044
+          },
+          {
+            "name": "Sorin's Vengeance",
+            "num_decks": 591,
+            "potential_decks": 18874,
+            "lift": 46.34483579649875
+          },
+          {
+            "name": "Seven Dwarves",
+            "num_decks": 236,
+            "potential_decks": 20737,
+            "lift": 41.560703997540266
+          },
+          {
+            "name": "Yore-Tiller Nephilim",
+            "num_decks": 312,
+            "potential_decks": 1857,
+            "lift": 39.89163947252328
+          },
+          {
+            "name": "Mirror Mockery",
+            "num_decks": 3053,
+            "potential_decks": 57198,
+            "lift": 37.877936010197445
+          },
+          {
+            "name": "Grave Endeavor",
+            "num_decks": 1202,
+            "potential_decks": 18874,
+            "lift": 36.42318890078054
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Amonkhet",
+            "num_decks": 219,
+            "potential_decks": 18874,
+            "lift": 1.8318792635899952
+          },
+          {
+            "name": "Invasion of Ikoria",
+            "num_decks": 202,
+            "potential_decks": 20386,
+            "lift": 0.49491030478450887
+          },
+          {
+            "name": "Invasion of Segovia",
+            "num_decks": 558,
+            "potential_decks": 57198,
+            "lift": 1.762355075181334
+          },
+          {
+            "name": "Invasion of Arcavios",
+            "num_decks": 305,
+            "potential_decks": 57198,
+            "lift": 2.3720797101306785
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Coastal Piracy (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Shaun & Rebecca, Agents",
+            "num_decks": 1906,
+            "potential_decks": 14191,
+            "lift": 38.02685885921956
+          },
+          {
+            "name": "Ezio, Brash Novice",
+            "num_decks": 1983,
+            "potential_decks": 14971,
+            "lift": 35.91479872290911
+          },
+          {
+            "name": "Aveline de Grandpré",
+            "num_decks": 3739,
+            "potential_decks": 14700,
+            "lift": 33.93824318416313
+          },
+          {
+            "name": "Altaïr Ibn-La'Ahad",
+            "num_decks": 5538,
+            "potential_decks": 9241,
+            "lift": 33.44603953813994
+          },
+          {
+            "name": "Aya of Alexandria",
+            "num_decks": 6100,
+            "potential_decks": 14971,
+            "lift": 31.771023226408495
+          },
+          {
+            "name": "Bleeding Effect",
+            "num_decks": 3328,
+            "potential_decks": 19428,
+            "lift": 29.31472397010704
+          },
+          {
+            "name": "Neurok Commando",
+            "num_decks": 1559,
+            "potential_decks": 106793,
+            "lift": 28.316984494819692
+          },
+          {
+            "name": "Olivia, Opulent Outlaw",
+            "num_decks": 3817,
+            "potential_decks": 9241,
+            "lift": 28.24221948556772
+          },
+          {
+            "name": "Fell Flagship",
+            "num_decks": 4612,
+            "potential_decks": 106793,
+            "lift": 27.948756674670516
+          },
+          {
+            "name": "Palazzo Archers",
+            "num_decks": 367,
+            "potential_decks": 25187,
+            "lift": 27.538020009989427
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Kaladesh",
+            "num_decks": 562,
+            "potential_decks": 42276,
+            "lift": 5.775941387860903
+          },
+          {
+            "name": "Invasion of Segovia",
+            "num_decks": 1106,
+            "potential_decks": 106793,
+            "lift": 1.8564659897973697
+          },
+          {
+            "name": "Invasion of Theros",
+            "num_decks": 301,
+            "potential_decks": 39322,
+            "lift": 0.9010143155723714
+          },
+          {
+            "name": "Invasion of Gobakhan",
+            "num_decks": 266,
+            "potential_decks": 39322,
+            "lift": 3.4131709528174285
+          },
+          {
+            "name": "Invasion of New Phyrexia",
+            "num_decks": 248,
+            "potential_decks": 39322,
+            "lift": 1.2697941535871804
+          },
+          {
+            "name": "Invasion of Arcavios",
+            "num_decks": 213,
+            "potential_decks": 106793,
+            "lift": 0.8784597142054722
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Curiosity (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Keen Sense",
+            "num_decks": 12960,
+            "potential_decks": 35039,
+            "lift": 53.57124057865173
+          },
+          {
+            "name": "Spellwild Ouphe",
+            "num_decks": 2642,
+            "potential_decks": 35039,
+            "lift": 42.70872361036391
+          },
+          {
+            "name": "Sixth Sense",
+            "num_decks": 3920,
+            "potential_decks": 35039,
+            "lift": 40.456231455404804
+          },
+          {
+            "name": "Timber Paladin",
+            "num_decks": 1594,
+            "potential_decks": 35039,
+            "lift": 35.65480680691185
+          },
+          {
+            "name": "Gnarlback Rhino",
+            "num_decks": 1055,
+            "potential_decks": 35039,
+            "lift": 31.719903308378193
+          },
+          {
+            "name": "Snake Umbra",
+            "num_decks": 11278,
+            "potential_decks": 35039,
+            "lift": 29.70027029977803
+          },
+          {
+            "name": "Tanglespan Lookout",
+            "num_decks": 1946,
+            "potential_decks": 35039,
+            "lift": 29.445675752154415
+          },
+          {
+            "name": "Rune of Might",
+            "num_decks": 2071,
+            "potential_decks": 35039,
+            "lift": 29.159020794726214
+          },
+          {
+            "name": "Whip Silk",
+            "num_decks": 1425,
+            "potential_decks": 35039,
+            "lift": 25.787986518778812
+          },
+          {
+            "name": "Setessan Training",
+            "num_decks": 1006,
+            "potential_decks": 35039,
+            "lift": 24.296494657496613
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Theros",
+            "num_decks": 1720,
+            "potential_decks": 79028,
+            "lift": 2.6268290002702486
+          },
+          {
+            "name": "Invasion of Ikoria",
+            "num_decks": 574,
+            "potential_decks": 35039,
+            "lift": 0.8182148103846149
+          },
+          {
+            "name": "Invasion of Arcavios",
+            "num_decks": 852,
+            "potential_decks": 235736,
+            "lift": 1.6077701730466825
+          },
+          {
+            "name": "Invasion of Segovia",
+            "num_decks": 752,
+            "potential_decks": 235736,
+            "lift": 0.5762779313108571
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Diregraf Colossus (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Pride Sovereign",
+            "num_decks": 325,
+            "potential_decks": 1133,
+            "lift": 295.95768798223384
+          },
+          {
+            "name": "Bast, Panther Goddess",
+            "num_decks": 317,
+            "potential_decks": 766,
+            "lift": 94.17074870452292
+          },
+          {
+            "name": "Dreadhorde Twins",
+            "num_decks": 346,
+            "potential_decks": 2423,
+            "lift": 80.09399794764994
+          },
+          {
+            "name": "Unscythe, Killer of Kings",
+            "num_decks": 289,
+            "potential_decks": 1861,
+            "lift": 67.01360775826015
+          },
+          {
+            "name": "Wayward Servant",
+            "num_decks": 16899,
+            "potential_decks": 20260,
+            "lift": 60.262523480013904
+          },
+          {
+            "name": "Feline Sovereign",
+            "num_decks": 468,
+            "potential_decks": 3902,
+            "lift": 58.02460620779569
+          },
+          {
+            "name": "Ghoulcaller's Harvest",
+            "num_decks": 248,
+            "potential_decks": 3902,
+            "lift": 57.41183216027426
+          },
+          {
+            "name": "Llanowar Dead",
+            "num_decks": 474,
+            "potential_decks": 3902,
+            "lift": 54.365738002416826
+          },
+          {
+            "name": "Noxious Ghoul",
+            "num_decks": 29099,
+            "potential_decks": 76974,
+            "lift": 53.960838643432645
+          },
+          {
+            "name": "Tomb Tyrant",
+            "num_decks": 23054,
+            "potential_decks": 76974,
+            "lift": 53.784655187869376
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of New Capenna",
+            "num_decks": 610,
+            "potential_decks": 20260,
+            "lift": 5.5339904716112995
+          },
+          {
+            "name": "Invasion of Amonkhet",
+            "num_decks": 1607,
+            "potential_decks": 58725,
+            "lift": 4.267368501661023
+          },
+          {
+            "name": "Invasion of Innistrad",
+            "num_decks": 2011,
+            "potential_decks": 76974,
+            "lift": 13.76090969532807
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Drana, Liberator of Malakir (Commander) - +1/+1 Counters",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Signal Pest",
+            "num_decks": 5,
+            "potential_decks": 56,
+            "lift": 31.839285714285715
+          },
+          {
+            "name": "Vicious Conquistador",
+            "num_decks": 9,
+            "potential_decks": 56,
+            "lift": 28.65535714285714
+          },
+          {
+            "name": "Gurmag Swiftwing",
+            "num_decks": 6,
+            "potential_decks": 56,
+            "lift": 27.290816326530614
+          },
+          {
+            "name": "Dusk Legion Sergeant",
+            "num_decks": 8,
+            "potential_decks": 56,
+            "lift": 21.226190476190474
+          },
+          {
+            "name": "Prickly Boggart",
+            "num_decks": 5,
+            "potential_decks": 56,
+            "lift": 19.899553571428573
+          },
+          {
+            "name": "New Blood",
+            "num_decks": 16,
+            "potential_decks": 56,
+            "lift": 18.193877551020407
+          },
+          {
+            "name": "Tenured Inkcaster",
+            "num_decks": 20,
+            "potential_decks": 56,
+            "lift": 17.21042471042471
+          },
+          {
+            "name": "Sanctum Seeker",
+            "num_decks": 29,
+            "potential_decks": 56,
+            "lift": 16.787987012987013
+          },
+          {
+            "name": "Bloodlord of Vaasgoth",
+            "num_decks": 24,
+            "potential_decks": 56,
+            "lift": 16.611801242236027
+          },
+          {
+            "name": "Urge to Feed",
+            "num_decks": 18,
+            "potential_decks": 56,
+            "lift": 16.374489795918368
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Edgar, Ancient Bloodlord (Commander) - Aristocrats",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Indulging Patrician",
+            "num_decks": 4,
+            "potential_decks": 13,
+            "lift": 15.966735966735968
+          },
+          {
+            "name": "Rise of the Dark Realms",
+            "num_decks": 4,
+            "potential_decks": 13,
+            "lift": 13.128205128205128
+          },
+          {
+            "name": "Sorin, Imperious Bloodlord",
+            "num_decks": 4,
+            "potential_decks": 13,
+            "lift": 8.205128205128204
+          },
+          {
+            "name": "Edgar, Charmed Groom",
+            "num_decks": 5,
+            "potential_decks": 13,
+            "lift": 6.774876499647142
+          },
+          {
+            "name": "Mavren Fein, Dusk Apostle",
+            "num_decks": 6,
+            "potential_decks": 13,
+            "lift": 6.375207526286663
+          },
+          {
+            "name": "Baron Bertram Graywater",
+            "num_decks": 4,
+            "potential_decks": 13,
+            "lift": 5.04930966469428
+          },
+          {
+            "name": "Marauding Blight-Priest",
+            "num_decks": 6,
+            "potential_decks": 13,
+            "lift": 4.544378698224852
+          },
+          {
+            "name": "Carmen, Cruel Skymarcher",
+            "num_decks": 6,
+            "potential_decks": 13,
+            "lift": 4.179970972423803
+          },
+          {
+            "name": "March of the Canonized",
+            "num_decks": 4,
+            "potential_decks": 13,
+            "lift": 4.160346695557963
+          },
+          {
+            "name": "Vampiric Rites",
+            "num_decks": 6,
+            "potential_decks": 13,
+            "lift": 3.5588507877664504
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Entish Restoration (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Dwarven Bloodboiler",
+            "num_decks": 343,
+            "potential_decks": 125229,
+            "lift": 11.571559584832924
+          },
+          {
+            "name": "Fearless Liberator",
+            "num_decks": 338,
+            "potential_decks": 125229,
+            "lift": 10.105776390826877
+          },
+          {
+            "name": "Dwarven Grunt",
+            "num_decks": 349,
+            "potential_decks": 125229,
+            "lift": 9.928943900138435
+          },
+          {
+            "name": "Dwarven Recruiter",
+            "num_decks": 538,
+            "potential_decks": 125229,
+            "lift": 9.334359268598254
+          },
+          {
+            "name": "Everbark Shaman",
+            "num_decks": 1962,
+            "potential_decks": 281641,
+            "lift": 8.749137275839315
+          },
+          {
+            "name": "Skyclave Pick-Axe",
+            "num_decks": 5973,
+            "potential_decks": 281641,
+            "lift": 8.6743986366262
+          },
+          {
+            "name": "Overgrown Estate",
+            "num_decks": 308,
+            "potential_decks": 23258,
+            "lift": 8.413212381551137
+          },
+          {
+            "name": "Black Poplar Shaman",
+            "num_decks": 1339,
+            "potential_decks": 82522,
+            "lift": 8.25958513353484
+          },
+          {
+            "name": "Battlewand Oak",
+            "num_decks": 1677,
+            "potential_decks": 281641,
+            "lift": 8.246926337489002
+          },
+          {
+            "name": "Thorntooth Witch",
+            "num_decks": 394,
+            "potential_decks": 82522,
+            "lift": 8.136648720838439
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Ikoria",
+            "num_decks": 6451,
+            "potential_decks": 281641,
+            "lift": 0.9480157686501924
+          },
+          {
+            "name": "Invasion of Zendikar",
+            "num_decks": 6135,
+            "potential_decks": 281641,
+            "lift": 2.215742082530953
+          },
+          {
+            "name": "Invasion of Tarkir",
+            "num_decks": 569,
+            "potential_decks": 125229,
+            "lift": 1.0199812575283904
+          },
+          {
+            "name": "Invasion of Segovia",
+            "num_decks": 433,
+            "potential_decks": 97086,
+            "lift": 1.7644986996956995
+          },
+          {
+            "name": "Invasion of Fiora",
+            "num_decks": 354,
+            "potential_decks": 82522,
+            "lift": 0.802069340423135
+          },
+          {
+            "name": "Invasion of Shandalar",
+            "num_decks": 1188,
+            "potential_decks": 281641,
+            "lift": 1.222132367262895
+          },
+          {
+            "name": "Invasion of Kaldheim",
+            "num_decks": 522,
+            "potential_decks": 125229,
+            "lift": 1.2735673134597965
+          },
+          {
+            "name": "Invasion of Ergamon",
+            "num_decks": 483,
+            "potential_decks": 125229,
+            "lift": 1.0477709728607936
+          },
+          {
+            "name": "Invasion of Arcavios",
+            "num_decks": 273,
+            "potential_decks": 97086,
+            "lift": 1.5837205098864795
+          },
+          {
+            "name": "Invasion of Mercadia",
+            "num_decks": 208,
+            "potential_decks": 125229,
+            "lift": 0.6645419553641879
+          },
+          {
+            "name": "Invasion of Ixalan",
+            "num_decks": 365,
+            "potential_decks": 281641,
+            "lift": 0.8590019092077275
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Favorable Winds (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Winged Portent",
+            "num_decks": 2381,
+            "potential_decks": 5302,
+            "lift": 100.41939407005428
+          },
+          {
+            "name": "Bower Passage",
+            "num_decks": 1760,
+            "potential_decks": 5302,
+            "lift": 76.79181894555488
+          },
+          {
+            "name": "Tawnos, the Toymaker",
+            "num_decks": 2241,
+            "potential_decks": 5302,
+            "lift": 73.35285259166687
+          },
+          {
+            "name": "Gravitational Shift",
+            "num_decks": 17814,
+            "potential_decks": 51430,
+            "lift": 71.95570053069741
+          },
+          {
+            "name": "Windstorm Drake",
+            "num_decks": 2208,
+            "potential_decks": 51430,
+            "lift": 70.54328145969053
+          },
+          {
+            "name": "Tide Skimmer",
+            "num_decks": 6134,
+            "potential_decks": 51430,
+            "lift": 64.09545557603204
+          },
+          {
+            "name": "River Hoopoe",
+            "num_decks": 321,
+            "potential_decks": 5302,
+            "lift": 61.49650062233855
+          },
+          {
+            "name": "Owlbear Cub",
+            "num_decks": 1044,
+            "potential_decks": 5302,
+            "lift": 61.13326895511128
+          },
+          {
+            "name": "Sprite Noble",
+            "num_decks": 3662,
+            "potential_decks": 51430,
+            "lift": 59.99798368351488
+          },
+          {
+            "name": "Aerie Mystics",
+            "num_decks": 324,
+            "potential_decks": 4457,
+            "lift": 56.929508931604026
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Segovia",
+            "num_decks": 671,
+            "potential_decks": 51430,
+            "lift": 2.3387330505393287
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Forgotten Ancient (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Mirror-Shield Hoplite",
+            "num_decks": 492,
+            "potential_decks": 23591,
+            "lift": 32.21393492779723
+          },
+          {
+            "name": "Bright-Palm, Soul Awakener",
+            "num_decks": 5608,
+            "potential_decks": 23591,
+            "lift": 29.115941578085376
+          },
+          {
+            "name": "Duskfang Mentor",
+            "num_decks": 5041,
+            "potential_decks": 65942,
+            "lift": 24.67407704961891
+          },
+          {
+            "name": "Unexpected Fangs",
+            "num_decks": 6380,
+            "potential_decks": 65942,
+            "lift": 21.30197009977379
+          },
+          {
+            "name": "Blood Curdle",
+            "num_decks": 3892,
+            "potential_decks": 65942,
+            "lift": 19.794604306002274
+          },
+          {
+            "name": "Valakut Invoker",
+            "num_decks": 2940,
+            "potential_decks": 86432,
+            "lift": 19.084590258216252
+          },
+          {
+            "name": "Falkenrath Exterminator",
+            "num_decks": 842,
+            "potential_decks": 86432,
+            "lift": 18.598772990447205
+          },
+          {
+            "name": "Flamewave Invoker",
+            "num_decks": 2602,
+            "potential_decks": 86432,
+            "lift": 18.278063977820647
+          },
+          {
+            "name": "Daring Fiendbonder",
+            "num_decks": 5152,
+            "potential_decks": 65942,
+            "lift": 18.235994499278938
+          },
+          {
+            "name": "Call of the Death-Dweller",
+            "num_decks": 3673,
+            "potential_decks": 65942,
+            "lift": 18.20916795269798
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Alara",
+            "num_decks": 240,
+            "potential_decks": 5900,
+            "lift": 2.849275660125347
+          },
+          {
+            "name": "Invasion of Ikoria",
+            "num_decks": 3207,
+            "potential_decks": 309994,
+            "lift": 0.4227345440610229
+          },
+          {
+            "name": "Invasion of Zendikar",
+            "num_decks": 1739,
+            "potential_decks": 309994,
+            "lift": 0.5613359697895786
+          },
+          {
+            "name": "Invasion of Moag",
+            "num_decks": 673,
+            "potential_decks": 130076,
+            "lift": 3.0387443730026282
+          },
+          {
+            "name": "Invasion of Gobakhan",
+            "num_decks": 557,
+            "potential_decks": 130076,
+            "lift": 1.712436556458254
+          },
+          {
+            "name": "Invasion of Fiora",
+            "num_decks": 237,
+            "potential_decks": 65942,
+            "lift": 0.6600085640662644
+          },
+          {
+            "name": "Invasion of Shandalar",
+            "num_decks": 515,
+            "potential_decks": 309994,
+            "lift": 0.47328279262807543
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Gix, Yawgmoth Praetor (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Lukka, Bound to Ruin",
+            "num_decks": 293,
+            "potential_decks": 5574,
+            "lift": 30.55548252186959
+          },
+          {
+            "name": "Glissa, Herald of Predation",
+            "num_decks": 1768,
+            "potential_decks": 13566,
+            "lift": 28.610615163310204
+          },
+          {
+            "name": "Vorinclex",
+            "num_decks": 3184,
+            "potential_decks": 13566,
+            "lift": 27.28987719902392
+          },
+          {
+            "name": "Neriv, Crackling Vanguard",
+            "num_decks": 4668,
+            "potential_decks": 16644,
+            "lift": 27.081040123990608
+          },
+          {
+            "name": "Suspicious Stowaway",
+            "num_decks": 401,
+            "potential_decks": 8107,
+            "lift": 25.92870135285972
+          },
+          {
+            "name": "Goldnight Commander",
+            "num_decks": 5122,
+            "potential_decks": 32488,
+            "lift": 25.69483695601933
+          },
+          {
+            "name": "Eliminate the Competition",
+            "num_decks": 3788,
+            "potential_decks": 79221,
+            "lift": 22.81328356829877
+          },
+          {
+            "name": "Dauthi Warlord",
+            "num_decks": 1669,
+            "potential_decks": 79221,
+            "lift": 22.710813472734472
+          },
+          {
+            "name": "Dauthi Slayer",
+            "num_decks": 3181,
+            "potential_decks": 79221,
+            "lift": 22.703473649545614
+          },
+          {
+            "name": "Release the Dogs",
+            "num_decks": 1868,
+            "potential_decks": 32488,
+            "lift": 21.732346303894094
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Ikoria",
+            "num_decks": 342,
+            "potential_decks": 13566,
+            "lift": 1.8254809679406696
+          },
+          {
+            "name": "Invasion of Zendikar",
+            "num_decks": 307,
+            "potential_decks": 13566,
+            "lift": 2.864360824873554
+          },
+          {
+            "name": "Invasion of Shandalar",
+            "num_decks": 237,
+            "potential_decks": 13566,
+            "lift": 3.9175175064164507
+          },
+          {
+            "name": "Invasion of Fiora",
+            "num_decks": 1065,
+            "potential_decks": 79221,
+            "lift": 3.067322105291668
+          },
+          {
+            "name": "Invasion of New Capenna",
+            "num_decks": 435,
+            "potential_decks": 32488,
+            "lift": 2.5152542573816272
+          },
+          {
+            "name": "Invasion of Gobakhan",
+            "num_decks": 391,
+            "potential_decks": 32488,
+            "lift": 5.5058100754415005
+          },
+          {
+            "name": "Invasion of Tolvada",
+            "num_decks": 358,
+            "potential_decks": 32488,
+            "lift": 2.059531128919212
+          },
+          {
+            "name": "Invasion of Innistrad",
+            "num_decks": 216,
+            "potential_decks": 79221,
+            "lift": 1.4543843686199505
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Gray Merchant of Asphodel (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Roxanne, Starfall Savant",
+            "num_decks": 3329,
+            "potential_decks": 7659,
+            "lift": 31.874006063525464
+          },
+          {
+            "name": "Floating-Dream Zubera",
+            "num_decks": 2084,
+            "potential_decks": 91719,
+            "lift": 21.805113444324512
+          },
+          {
+            "name": "Impaler Shrike",
+            "num_decks": 652,
+            "potential_decks": 91719,
+            "lift": 20.240509632260224
+          },
+          {
+            "name": "Enchanter's Bane",
+            "num_decks": 4984,
+            "potential_decks": 66740,
+            "lift": 20.13191988984116
+          },
+          {
+            "name": "Siege Rhino",
+            "num_decks": 680,
+            "potential_decks": 8495,
+            "lift": 19.025622039819414
+          },
+          {
+            "name": "Skirmish Rhino",
+            "num_decks": 581,
+            "potential_decks": 7796,
+            "lift": 18.733306714620344
+          },
+          {
+            "name": "Laboratory Drudge",
+            "num_decks": 3895,
+            "potential_decks": 91719,
+            "lift": 17.887724697903113
+          },
+          {
+            "name": "Empty the Laboratory",
+            "num_decks": 14485,
+            "potential_decks": 91719,
+            "lift": 17.75299407802962
+          },
+          {
+            "name": "Temmet, Naktamun's Will",
+            "num_decks": 4859,
+            "potential_decks": 20809,
+            "lift": 17.330267327170716
+          },
+          {
+            "name": "Cleaver Skaab",
+            "num_decks": 20390,
+            "potential_decks": 91719,
+            "lift": 16.957795408178104
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Amonkhet",
+            "num_decks": 2259,
+            "potential_decks": 91719,
+            "lift": 3.8360344581902277
+          },
+          {
+            "name": "Invasion of Ikoria",
+            "num_decks": 665,
+            "potential_decks": 49050,
+            "lift": 0.9611323840487728
+          },
+          {
+            "name": "Invasion of Zendikar",
+            "num_decks": 466,
+            "potential_decks": 49050,
+            "lift": 1.17931948911978
+          },
+          {
+            "name": "Invasion of Innistrad",
+            "num_decks": 2412,
+            "potential_decks": 425001,
+            "lift": 2.9857183231633115
+          },
+          {
+            "name": "Invasion of New Capenna",
+            "num_decks": 346,
+            "potential_decks": 75163,
+            "lift": 0.8444294523062514
+          },
+          {
+            "name": "Invasion of Tolvada",
+            "num_decks": 321,
+            "potential_decks": 75163,
+            "lift": 0.7823474978960221
+          },
+          {
+            "name": "Invasion of Fiora",
+            "num_decks": 1404,
+            "potential_decks": 425001,
+            "lift": 0.7399621755522398
+          },
+          {
+            "name": "Invasion of Eldraine",
+            "num_decks": 384,
+            "potential_decks": 425001,
+            "lift": 1.065089543948837
+          },
+          {
+            "name": "Invasion of Ulgrotha",
+            "num_decks": 234,
+            "potential_decks": 425001,
+            "lift": 0.9641472359037884
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Hei Bai, Forest Guardian (Commander) - cEDH",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Go-Shintai of Life's Origin",
+            "num_decks": 33,
+            "potential_decks": 52,
+            "lift": 112.92980769230769
+          },
+          { "name": "Daydream", "num_decks": 5, "potential_decks": 32, "lift": 107.79017857142857 },
+          {
+            "name": "The Spirit Oasis",
+            "num_decks": 34,
+            "potential_decks": 51,
+            "lift": 88.98113207547169
+          },
+          {
+            "name": "Splash Portal",
+            "num_decks": 5,
+            "potential_decks": 52,
+            "lift": 85.55288461538461
+          },
+          {
+            "name": "Honden of Seeing Winds",
+            "num_decks": 36,
+            "potential_decks": 52,
+            "lift": 82.13076923076923
+          },
+          {
+            "name": "Flicker of Fate",
+            "num_decks": 8,
+            "potential_decks": 52,
+            "lift": 78.21978021978022
+          },
+          {
+            "name": "Crescent Island Temple",
+            "num_decks": 11,
+            "potential_decks": 52,
+            "lift": 75.28653846153846
+          },
+          {
+            "name": "Northern Air Temple",
+            "num_decks": 19,
+            "potential_decks": 52,
+            "lift": 72.15331196581197
+          },
+          {
+            "name": "Sanctum of Fruitful Harvest",
+            "num_decks": 24,
+            "potential_decks": 52,
+            "lift": 60.837606837606835
+          },
+          {
+            "name": "Southern Air Temple",
+            "num_decks": 11,
+            "potential_decks": 52,
+            "lift": 60.22923076923077
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Ichor Wellspring (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Mephitic Draught",
+            "num_decks": 13593,
+            "potential_decks": 56655,
+            "lift": 76.98705055992667
+          },
+          {
+            "name": "Servo Schematic",
+            "num_decks": 24600,
+            "potential_decks": 158228,
+            "lift": 53.76243264594258
+          },
+          {
+            "name": "Lifespark Spellbomb",
+            "num_decks": 588,
+            "potential_decks": 33975,
+            "lift": 53.66123867038793
+          },
+          {
+            "name": "Mycosynth Wellspring",
+            "num_decks": 54825,
+            "potential_decks": 158228,
+            "lift": 52.73521812072702
+          },
+          {
+            "name": "Implement of Ferocity",
+            "num_decks": 1137,
+            "potential_decks": 33975,
+            "lift": 52.520465860798595
+          },
+          {
+            "name": "Nimblewright Schematic",
+            "num_decks": 19552,
+            "potential_decks": 158228,
+            "lift": 52.19070421596113
+          },
+          {
+            "name": "Glint Raker",
+            "num_decks": 1078,
+            "potential_decks": 54640,
+            "lift": 49.75003961245451
+          },
+          {
+            "name": "Foratog",
+            "num_decks": 508,
+            "potential_decks": 33975,
+            "lift": 47.26149664534125
+          },
+          {
+            "name": "Elsewhere Flask",
+            "num_decks": 6349,
+            "potential_decks": 158228,
+            "lift": 44.905143416042726
+          },
+          {
+            "name": "Prized Statue",
+            "num_decks": 48747,
+            "potential_decks": 158228,
+            "lift": 44.69830759731558
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Kaladesh",
+            "num_decks": 263,
+            "potential_decks": 33055,
+            "lift": 3.4508257378754115
+          },
+          {
+            "name": "Invasion of Ikoria",
+            "num_decks": 251,
+            "potential_decks": 33975,
+            "lift": 0.3057726611908513
+          },
+          {
+            "name": "Invasion of Zendikar",
+            "num_decks": 230,
+            "potential_decks": 33975,
+            "lift": 0.6886029633669372
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Jacob Hauken, Inspector (Commander)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Rise of the Eldrazi",
+            "num_decks": 366,
+            "potential_decks": 1274,
+            "lift": 46.87057935100034
+          },
+          {
+            "name": "Desolation Twin",
+            "num_decks": 151,
+            "potential_decks": 1274,
+            "lift": 43.26870843442272
+          },
+          {
+            "name": "Flayer of Loyalties",
+            "num_decks": 170,
+            "potential_decks": 1274,
+            "lift": 40.92496970588329
+          },
+          {
+            "name": "Kozilek, the Great Distortion",
+            "num_decks": 403,
+            "potential_decks": 1274,
+            "lift": 37.820547512375335
+          },
+          {
+            "name": "Emrakul, the Promised End",
+            "num_decks": 298,
+            "potential_decks": 1274,
+            "lift": 33.120715271027585
+          },
+          {
+            "name": "Ulamog, the Defiler",
+            "num_decks": 374,
+            "potential_decks": 1274,
+            "lift": 32.85555724733938
+          },
+          {
+            "name": "Emrakul, the World Anew",
+            "num_decks": 224,
+            "potential_decks": 1274,
+            "lift": 31.539024406207254
+          },
+          {
+            "name": "Void Winnower",
+            "num_decks": 331,
+            "potential_decks": 1274,
+            "lift": 30.003459949340755
+          },
+          {
+            "name": "Ulamog, the Ceaseless Hunger",
+            "num_decks": 424,
+            "potential_decks": 1274,
+            "lift": 27.222813347124667
+          },
+          {
+            "name": "Ugin's Labyrinth",
+            "num_decks": 99,
+            "potential_decks": 1274,
+            "lift": 23.26420129146627
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Karn's Bastion (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Scar",
+            "num_decks": 1148,
+            "potential_decks": 51975,
+            "lift": 22.587494899700207
+          },
+          {
+            "name": "Chandra, Legacy of Fire",
+            "num_decks": 14499,
+            "potential_decks": 157077,
+            "lift": 20.769835548836276
+          },
+          {
+            "name": "Jaya's Phoenix",
+            "num_decks": 10496,
+            "potential_decks": 157077,
+            "lift": 20.48287174616269
+          },
+          {
+            "name": "Keral Keep Disciples",
+            "num_decks": 1348,
+            "potential_decks": 157077,
+            "lift": 19.17989771421935
+          },
+          {
+            "name": "Grief Tyrant",
+            "num_decks": 258,
+            "potential_decks": 51975,
+            "lift": 19.131764293993804
+          },
+          {
+            "name": "Phyresis Outbreak",
+            "num_decks": 31815,
+            "potential_decks": 195257,
+            "lift": 18.948956464884024
+          },
+          {
+            "name": "Bloated Processor",
+            "num_decks": 6554,
+            "potential_decks": 195257,
+            "lift": 17.50983838462547
+          },
+          {
+            "name": "Geth's Summons",
+            "num_decks": 9035,
+            "potential_decks": 195257,
+            "lift": 17.15385986654738
+          },
+          {
+            "name": "Hand of the Praetors",
+            "num_decks": 9576,
+            "potential_decks": 195257,
+            "lift": 17.115386312629617
+          },
+          {
+            "name": "Caress of Phyrexia",
+            "num_decks": 6534,
+            "potential_decks": 195257,
+            "lift": 17.0712232635516
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of New Capenna",
+            "num_decks": 1522,
+            "potential_decks": 95752,
+            "lift": 2.91580299642886
+          },
+          {
+            "name": "Invasion of Theros",
+            "num_decks": 1872,
+            "potential_decks": 138413,
+            "lift": 1.5887074958370766
+          },
+          {
+            "name": "Invasion of Alara",
+            "num_decks": 279,
+            "potential_decks": 24466,
+            "lift": 0.7981919852063949
+          },
+          {
+            "name": "Invasion of Tolvada",
+            "num_decks": 974,
+            "potential_decks": 95752,
+            "lift": 1.8634162322879464
+          },
+          {
+            "name": "Invasion of Ikoria",
+            "num_decks": 2712,
+            "potential_decks": 280598,
+            "lift": 0.3944343662010784
+          },
+          {
+            "name": "Invasion of Gobakhan",
+            "num_decks": 1341,
+            "potential_decks": 237049,
+            "lift": 1.7074088635208788
+          },
+          {
+            "name": "Invasion of Fiora",
+            "num_decks": 1013,
+            "potential_decks": 195257,
+            "lift": 1.1620777814653418
+          },
+          {
+            "name": "Invasion of Zendikar",
+            "num_decks": 1112,
+            "potential_decks": 280598,
+            "lift": 0.3961273669407529
+          },
+          {
+            "name": "Invasion of Amonkhet",
+            "num_decks": 357,
+            "potential_decks": 95457,
+            "lift": 0.5824867014166629
+          },
+          {
+            "name": "Invasion of Moag",
+            "num_decks": 395,
+            "potential_decks": 129964,
+            "lift": 1.7836863366222724
+          },
+          {
+            "name": "Invasion of Shandalar",
+            "num_decks": 748,
+            "potential_decks": 280598,
+            "lift": 0.7590603980294933
+          },
+          {
+            "name": "Invasion of Segovia",
+            "num_decks": 592,
+            "potential_decks": 243044,
+            "lift": 0.4361151390313505
+          },
+          {
+            "name": "Invasion of New Phyrexia",
+            "num_decks": 335,
+            "potential_decks": 138413,
+            "lift": 0.4864176457408675
+          },
+          {
+            "name": "Invasion of Innistrad",
+            "num_decks": 374,
+            "potential_decks": 195257,
+            "lift": 1.0076888929364975
+          },
+          {
+            "name": "Invasion of Kaldheim",
+            "num_decks": 212,
+            "potential_decks": 157077,
+            "lift": 0.42261422353909434
+          },
+          {
+            "name": "Invasion of Arcavios",
+            "num_decks": 322,
+            "potential_decks": 243044,
+            "lift": 0.5833990674857025
+          },
+          {
+            "name": "Invasion of Kamigawa",
+            "num_decks": 213,
+            "potential_decks": 243044,
+            "lift": 1.393615888166415
+          },
+          {
+            "name": "Invasion of Vryn",
+            "num_decks": 213,
+            "potential_decks": 243044,
+            "lift": 0.8128562559602621
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Koma, World-Eater (Commander) - Tokens",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Fireshrieker",
+            "num_decks": 43,
+            "potential_decks": 154,
+            "lift": 36.82865094089584
+          },
+          {
+            "name": "Leyline Axe",
+            "num_decks": 25,
+            "potential_decks": 154,
+            "lift": 28.356440856440855
+          },
+          {
+            "name": "Genji Glove",
+            "num_decks": 9,
+            "potential_decks": 107,
+            "lift": 21.259345794392523
+          },
+          {
+            "name": "The Pride of Hull Clade",
+            "num_decks": 12,
+            "potential_decks": 154,
+            "lift": 20.144415584415583
+          },
+          {
+            "name": "Gwenna, Eyes of Gaea",
+            "num_decks": 24,
+            "potential_decks": 154,
+            "lift": 14.186208158039143
+          },
+          {
+            "name": "Tolarian Terror",
+            "num_decks": 9,
+            "potential_decks": 154,
+            "lift": 13.98917748917749
+          },
+          {
+            "name": "Basilisk Collar",
+            "num_decks": 12,
+            "potential_decks": 154,
+            "lift": 13.98917748917749
+          },
+          {
+            "name": "Hunter's Insight",
+            "num_decks": 15,
+            "potential_decks": 154,
+            "lift": 11.4456906729634
+          },
+          {
+            "name": "Aqueous Form",
+            "num_decks": 28,
+            "potential_decks": 154,
+            "lift": 11.40864960282436
+          },
+          {
+            "name": "Bite Down",
+            "num_decks": 10,
+            "potential_decks": 154,
+            "lift": 11.342576342576342
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Lathril, Blade of the Elves (Commander) - Optimized +1/+1 Counters",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "High Perfect Morcant",
+            "num_decks": 32,
+            "potential_decks": 49,
+            "lift": 9.922902494331066
+          },
+          { "name": "Rope", "num_decks": 4, "potential_decks": 75, "lift": 9.826666666666666 },
+          {
+            "name": "Elderfang Ritualist",
+            "num_decks": 4,
+            "potential_decks": 75,
+            "lift": 9.826666666666666
+          },
+          {
+            "name": "Stoneforge Masterwork",
+            "num_decks": 8,
+            "potential_decks": 75,
+            "lift": 9.826666666666666
+          },
+          {
+            "name": "Alpha Status",
+            "num_decks": 10,
+            "potential_decks": 75,
+            "lift": 8.933333333333334
+          },
+          {
+            "name": "Throne of the God-Pharaoh",
+            "num_decks": 16,
+            "potential_decks": 75,
+            "lift": 8.734814814814815
+          },
+          {
+            "name": "Sutina, Speaker of the Tajuru",
+            "num_decks": 4,
+            "potential_decks": 75,
+            "lift": 7.8613333333333335
+          },
+          {
+            "name": "Nissa's Chosen",
+            "num_decks": 4,
+            "potential_decks": 75,
+            "lift": 7.8613333333333335
+          },
+          {
+            "name": "Timberwatch Elf",
+            "num_decks": 31,
+            "potential_decks": 75,
+            "lift": 7.615666666666667
+          },
+          {
+            "name": "Nullmage Shepherd",
+            "num_decks": 13,
+            "potential_decks": 75,
+            "lift": 7.097037037037037
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Life from the Loam (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Hazezon, Shaper of Sand",
+            "num_decks": 3087,
+            "potential_decks": 13293,
+            "lift": 34.56729582174793
+          },
+          {
+            "name": "Rielle, the Everwise",
+            "num_decks": 761,
+            "potential_decks": 13870,
+            "lift": 26.145471074830915
+          },
+          {
+            "name": "Kirri, Talented Sprout",
+            "num_decks": 1719,
+            "potential_decks": 13293,
+            "lift": 25.58386654580765
+          },
+          {
+            "name": "Seismic Assault",
+            "num_decks": 1830,
+            "potential_decks": 57610,
+            "lift": 24.42571351585724
+          },
+          {
+            "name": "Barrel Down Sokenzan",
+            "num_decks": 298,
+            "potential_decks": 57610,
+            "lift": 23.96539699719499
+          },
+          {
+            "name": "Knight of the Reliquary",
+            "num_decks": 9983,
+            "potential_decks": 39398,
+            "lift": 19.963438116404795
+          },
+          {
+            "name": "Ruination Rioter",
+            "num_decks": 379,
+            "potential_decks": 57610,
+            "lift": 19.712273307019462
+          },
+          {
+            "name": "Diviner of Mist",
+            "num_decks": 9440,
+            "potential_decks": 76550,
+            "lift": 19.12293316024829
+          },
+          {
+            "name": "Steward of the Harvest",
+            "num_decks": 12888,
+            "potential_decks": 173608,
+            "lift": 18.78362904654943
+          },
+          {
+            "name": "Molten Vortex",
+            "num_decks": 269,
+            "potential_decks": 57610,
+            "lift": 18.454122423737914
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Ikoria",
+            "num_decks": 5797,
+            "potential_decks": 196653,
+            "lift": 1.2200766657193658
+          },
+          {
+            "name": "Invasion of Kaldheim",
+            "num_decks": 1024,
+            "potential_decks": 57610,
+            "lift": 5.430732297686419
+          },
+          {
+            "name": "Invasion of Mercadia",
+            "num_decks": 1023,
+            "potential_decks": 57610,
+            "lift": 7.10463451127382
+          },
+          {
+            "name": "Invasion of Ergamon",
+            "num_decks": 974,
+            "potential_decks": 57610,
+            "lift": 4.592881349684242
+          },
+          {
+            "name": "Invasion of Amonkhet",
+            "num_decks": 751,
+            "potential_decks": 67956,
+            "lift": 2.3013704368639627
+          },
+          {
+            "name": "Invasion of Zendikar",
+            "num_decks": 1485,
+            "potential_decks": 196653,
+            "lift": 0.7681152618501418
+          },
+          {
+            "name": "Invasion of Shandalar",
+            "num_decks": 1243,
+            "potential_decks": 196653,
+            "lift": 1.8313368561514283
+          },
+          {
+            "name": "Invasion of Fiora",
+            "num_decks": 820,
+            "potential_decks": 152934,
+            "lift": 1.0025088221750973
+          },
+          {
+            "name": "Invasion of Innistrad",
+            "num_decks": 208,
+            "potential_decks": 152934,
+            "lift": 0.8265469120798298
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Maha, Its Feathers Night (Commander)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Caltrops",
+            "num_decks": 2030,
+            "potential_decks": 6503,
+            "lift": 61.900582635456246
+          },
+          {
+            "name": "Nausea",
+            "num_decks": 2532,
+            "potential_decks": 6503,
+            "lift": 59.21616721362442
+          },
+          {
+            "name": "Noxious Field",
+            "num_decks": 2118,
+            "potential_decks": 6503,
+            "lift": 58.87226165079182
+          },
+          {
+            "name": "Plague Mare",
+            "num_decks": 3145,
+            "potential_decks": 6503,
+            "lift": 58.195590459155376
+          },
+          {
+            "name": "Cower in Fear",
+            "num_decks": 3397,
+            "potential_decks": 6503,
+            "lift": 57.84190862958355
+          },
+          {
+            "name": "Make Obsolete",
+            "num_decks": 3804,
+            "potential_decks": 6503,
+            "lift": 57.23900045988906
+          },
+          {
+            "name": "Shrivel",
+            "num_decks": 2042,
+            "potential_decks": 6503,
+            "lift": 56.956324253940736
+          },
+          {
+            "name": "Suffocating Fumes",
+            "num_decks": 3634,
+            "potential_decks": 6503,
+            "lift": 56.58386808423253
+          },
+          {
+            "name": "Night Clubber",
+            "num_decks": 3653,
+            "potential_decks": 6503,
+            "lift": 54.7495334967521
+          },
+          {
+            "name": "Dry Spell",
+            "num_decks": 556,
+            "potential_decks": 6503,
+            "lift": 52.9156723711883
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Mesa Enchantress (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Galvanic Arc",
+            "num_decks": 826,
+            "potential_decks": 40790,
+            "lift": 33.94601562365426
+          },
+          {
+            "name": "Crackling Club",
+            "num_decks": 227,
+            "potential_decks": 40790,
+            "lift": 31.446283684316096
+          },
+          {
+            "name": "Messenger's Speed",
+            "num_decks": 1796,
+            "potential_decks": 40790,
+            "lift": 26.91466428817602
+          },
+          {
+            "name": "Grakk the Pacifist",
+            "num_decks": 212,
+            "potential_decks": 21481,
+            "lift": 26.751029813722425
+          },
+          {
+            "name": "Forgeborn Oreads",
+            "num_decks": 631,
+            "potential_decks": 40790,
+            "lift": 25.987457441699966
+          },
+          {
+            "name": "Storm Herald",
+            "num_decks": 206,
+            "potential_decks": 40790,
+            "lift": 24.146824408221036
+          },
+          {
+            "name": "Glassworks // Shattered Yard",
+            "num_decks": 3950,
+            "potential_decks": 40790,
+            "lift": 23.143447494796746
+          },
+          {
+            "name": "Flamespeaker's Will",
+            "num_decks": 267,
+            "potential_decks": 40790,
+            "lift": 22.537560119133985
+          },
+          {
+            "name": "Keldon Warcaller",
+            "num_decks": 521,
+            "potential_decks": 40790,
+            "lift": 22.380386567808046
+          },
+          {
+            "name": "Rune of Speed",
+            "num_decks": 1692,
+            "potential_decks": 40790,
+            "lift": 22.041865396881775
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Theros",
+            "num_decks": 7040,
+            "potential_decks": 76346,
+            "lift": 10.853933731110107
+          },
+          {
+            "name": "Invasion of Tolvada",
+            "num_decks": 323,
+            "potential_decks": 105982,
+            "lift": 0.5595387635557484
+          },
+          {
+            "name": "Invasion of Gobakhan",
+            "num_decks": 210,
+            "potential_decks": 175576,
+            "lift": 0.36165795666322925
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Mikaeus, the Lunarch (Commander) - +1/+1 Counters",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          { "name": "Dauntless Aven", "num_decks": 4, "potential_decks": 64, "lift": 98.890625 },
+          {
+            "name": "Drillworks Mole",
+            "num_decks": 5,
+            "potential_decks": 64,
+            "lift": 41.204427083333336
+          },
+          {
+            "name": "Herald of Anafenza",
+            "num_decks": 5,
+            "potential_decks": 64,
+            "lift": 41.204427083333336
+          },
+          { "name": "Dromoka Captain", "num_decks": 4, "potential_decks": 64, "lift": 39.55625 },
+          {
+            "name": "Tempered Veteran",
+            "num_decks": 12,
+            "potential_decks": 64,
+            "lift": 34.90257352941177
+          },
+          {
+            "name": "Custodi Soulbinders",
+            "num_decks": 10,
+            "potential_decks": 64,
+            "lift": 32.963541666666664
+          },
+          {
+            "name": "Twilight Drover",
+            "num_decks": 8,
+            "potential_decks": 64,
+            "lift": 25.52016129032258
+          },
+          {
+            "name": "Gleam of Authority",
+            "num_decks": 16,
+            "potential_decks": 64,
+            "lift": 20.81907894736842
+          },
+          {
+            "name": "High Sentinels of Arashin",
+            "num_decks": 9,
+            "potential_decks": 64,
+            "lift": 20.22762784090909
+          },
+          { "name": "Chaplain of Alms", "num_decks": 5, "potential_decks": 64, "lift": 19.778125 }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Gobakhan",
+            "num_decks": 4,
+            "potential_decks": 64,
+            "lift": 3.01956106870229
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Myrkul's Edict (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Farideh, Devil's Chosen",
+            "num_decks": 288,
+            "potential_decks": 907,
+            "lift": 614.7130200394032
+          },
+          {
+            "name": "Scion of Stygia",
+            "num_decks": 230,
+            "potential_decks": 2283,
+            "lift": 573.4569807251493
+          },
+          {
+            "name": "Power of Persuasion",
+            "num_decks": 374,
+            "potential_decks": 2283,
+            "lift": 504.72202518403225
+          },
+          {
+            "name": "Journey to the Lost City",
+            "num_decks": 216,
+            "potential_decks": 1747,
+            "lift": 374.6560039123935
+          },
+          {
+            "name": "Feywild Trickster",
+            "num_decks": 530,
+            "potential_decks": 2283,
+            "lift": 358.49402598066956
+          },
+          {
+            "name": "Druid of the Emerald Grove",
+            "num_decks": 349,
+            "potential_decks": 1747,
+            "lift": 331.90506833006503
+          },
+          {
+            "name": "Song of Inspiration",
+            "num_decks": 254,
+            "potential_decks": 1747,
+            "lift": 325.7941719871428
+          },
+          {
+            "name": "Pixie Guide",
+            "num_decks": 581,
+            "potential_decks": 2283,
+            "lift": 311.81302162872464
+          },
+          {
+            "name": "Vedalken Squirrel-Whacker",
+            "num_decks": 344,
+            "potential_decks": 2283,
+            "lift": 288.2673038589014
+          },
+          {
+            "name": "Bamboozling Beeble",
+            "num_decks": 344,
+            "potential_decks": 2283,
+            "lift": 282.7277991284273
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Nine Lives (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Forbidden Crypt",
+            "num_decks": 425,
+            "potential_decks": 5074,
+            "lift": 334.83969947021603
+          },
+          {
+            "name": "Immortal Coil",
+            "num_decks": 559,
+            "potential_decks": 5074,
+            "lift": 309.78180531046087
+          },
+          {
+            "name": "Nefarious Lich",
+            "num_decks": 830,
+            "potential_decks": 5074,
+            "lift": 263.4735225185972
+          },
+          {
+            "name": "Blim, Comedic Genius",
+            "num_decks": 445,
+            "potential_decks": 1866,
+            "lift": 199.9061742177853
+          },
+          {
+            "name": "Demonic Pact",
+            "num_decks": 1368,
+            "potential_decks": 5074,
+            "lift": 168.92256104128816
+          },
+          {
+            "name": "Rust Elemental",
+            "num_decks": 8960,
+            "potential_decks": 24356,
+            "lift": 166.34265941405903
+          },
+          {
+            "name": "Transcendence",
+            "num_decks": 7318,
+            "potential_decks": 24356,
+            "lift": 164.79813064711888
+          },
+          {
+            "name": "Greed's Gambit",
+            "num_decks": 325,
+            "potential_decks": 5074,
+            "lift": 164.74785030933108
+          },
+          {
+            "name": "Grid Monitor",
+            "num_decks": 7916,
+            "potential_decks": 24356,
+            "lift": 163.81903464912642
+          },
+          {
+            "name": "Grafted Skullcap",
+            "num_decks": 2084,
+            "potential_decks": 24356,
+            "lift": 162.74797434820093
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Theros",
+            "num_decks": 290,
+            "potential_decks": 15097,
+            "lift": 2.3205825419894506
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Omnath, Locus of Creation (Commander) - Upgraded",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Twinflame Travelers",
+            "num_decks": 108,
+            "potential_decks": 1021,
+            "lift": 4.177277179236043
+          },
+          {
+            "name": "Risen Reef",
+            "num_decks": 769,
+            "potential_decks": 1760,
+            "lift": 3.75214501335191
+          },
+          {
+            "name": "Ruin Ghost",
+            "num_decks": 195,
+            "potential_decks": 1760,
+            "lift": 3.724943181818182
+          },
+          {
+            "name": "Planar Engineering",
+            "num_decks": 117,
+            "potential_decks": 779,
+            "lift": 3.720484137172199
+          },
+          {
+            "name": "Murasa Rootgrazer",
+            "num_decks": 223,
+            "potential_decks": 1760,
+            "lift": 3.720355299722112
+          },
+          {
+            "name": "Omnath, Locus of Mana",
+            "num_decks": 141,
+            "potential_decks": 1760,
+            "lift": 3.715062695924765
+          },
+          {
+            "name": "Sabotender",
+            "num_decks": 280,
+            "potential_decks": 1449,
+            "lift": 3.714294977790747
+          },
+          {
+            "name": "Llanowar Scout",
+            "num_decks": 178,
+            "potential_decks": 1760,
+            "lift": 3.695874505928854
+          },
+          {
+            "name": "Ashaya, Soul of the Wild",
+            "num_decks": 839,
+            "potential_decks": 1760,
+            "lift": 3.680093414048638
+          },
+          {
+            "name": "Titania, Protector of Argoth",
+            "num_decks": 504,
+            "potential_decks": 1760,
+            "lift": 3.6746356696738376
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Phyrexian Soulgorger (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Woolly Razorback",
+            "num_decks": 1735,
+            "potential_decks": 3742,
+            "lift": 804.5743484651314
+          },
+          {
+            "name": "Cosmic Larva",
+            "num_decks": 1244,
+            "potential_decks": 4108,
+            "lift": 660.8584585270736
+          },
+          {
+            "name": "Inferno Hellion",
+            "num_decks": 204,
+            "potential_decks": 4108,
+            "lift": 296.0321176541433
+          },
+          {
+            "name": "Alms Beast",
+            "num_decks": 201,
+            "potential_decks": 2905,
+            "lift": 278.51508097256567
+          },
+          {
+            "name": "Taniwha",
+            "num_decks": 2429,
+            "potential_decks": 8513,
+            "lift": 268.8076416175375
+          },
+          {
+            "name": "Thought Devourer",
+            "num_decks": 2335,
+            "potential_decks": 8513,
+            "lift": 266.13341202628385
+          },
+          {
+            "name": "Thought Eater",
+            "num_decks": 2864,
+            "potential_decks": 8513,
+            "lift": 255.30680810524024
+          },
+          {
+            "name": "Lupine Prototype",
+            "num_decks": 7572,
+            "potential_decks": 26149,
+            "lift": 205.869599607356
+          },
+          {
+            "name": "Waning Wurm",
+            "num_decks": 1831,
+            "potential_decks": 20091,
+            "lift": 176.12285891541185
+          },
+          {
+            "name": "Relic Golem",
+            "num_decks": 6674,
+            "potential_decks": 26149,
+            "lift": 174.00721920392874
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Ikoria",
+            "num_decks": 1076,
+            "potential_decks": 12268,
+            "lift": 3.6301360428582603
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Quintorius, History Chaser (Commander)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "On Wings of Gold",
+            "num_decks": 4422,
+            "potential_decks": 10191,
+            "lift": 16.572593670269733
+          },
+          {
+            "name": "Kami of Ancient Law",
+            "num_decks": 2911,
+            "potential_decks": 10191,
+            "lift": 16.53438781349361
+          },
+          {
+            "name": "Deification",
+            "num_decks": 2294,
+            "potential_decks": 10191,
+            "lift": 16.487864202902383
+          },
+          {
+            "name": "Shenanigans",
+            "num_decks": 3059,
+            "potential_decks": 10191,
+            "lift": 16.12281310315652
+          },
+          {
+            "name": "Scrabbling Claws",
+            "num_decks": 1198,
+            "potential_decks": 10191,
+            "lift": 15.912670120833424
+          },
+          {
+            "name": "Drogskol Reinforcements",
+            "num_decks": 2244,
+            "potential_decks": 10191,
+            "lift": 15.78443642594117
+          },
+          {
+            "name": "Wave of Reckoning",
+            "num_decks": 1583,
+            "potential_decks": 10191,
+            "lift": 15.675716057237223
+          },
+          {
+            "name": "Perpetual Timepiece",
+            "num_decks": 3941,
+            "potential_decks": 10191,
+            "lift": 15.633422317567305
+          },
+          {
+            "name": "Millikin",
+            "num_decks": 6167,
+            "potential_decks": 10191,
+            "lift": 15.277297851189894
+          },
+          {
+            "name": "Ghost Vacuum",
+            "num_decks": 4999,
+            "potential_decks": 10191,
+            "lift": 15.25759678991286
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Raph & Mikey, Troublemakers (Commander)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Irencrag Feat",
+            "num_decks": 3522,
+            "potential_decks": 7603,
+            "lift": 21.396771706389373
+          },
+          {
+            "name": "Vessel of Volatility",
+            "num_decks": 1512,
+            "potential_decks": 7603,
+            "lift": 19.94249573804054
+          },
+          {
+            "name": "Warrior's Oath",
+            "num_decks": 963,
+            "potential_decks": 7603,
+            "lift": 19.46119764418386
+          },
+          {
+            "name": "Galactus, Devourer of Worlds",
+            "num_decks": 359,
+            "potential_decks": 3628,
+            "lift": 18.97010388237208
+          },
+          {
+            "name": "Not of This World",
+            "num_decks": 1608,
+            "potential_decks": 7603,
+            "lift": 17.267337937946248
+          },
+          {
+            "name": "Last Chance",
+            "num_decks": 1311,
+            "potential_decks": 7603,
+            "lift": 17.151236434037976
+          },
+          {
+            "name": "Peter Parker's Camera",
+            "num_decks": 1651,
+            "potential_decks": 7603,
+            "lift": 16.871100418417758
+          },
+          {
+            "name": "Michelangelo, Improviser",
+            "num_decks": 1546,
+            "potential_decks": 7603,
+            "lift": 15.401092138279214
+          },
+          {
+            "name": "Scroll Rack",
+            "num_decks": 1478,
+            "potential_decks": 7603,
+            "lift": 14.684834401455428
+          },
+          {
+            "name": "Darksteel Colossus",
+            "num_decks": 1223,
+            "potential_decks": 7603,
+            "lift": 14.604624815674462
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Ikoria",
+            "num_decks": 476,
+            "potential_decks": 7603,
+            "lift": 2.2994536636633116
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Raph & Mikey, Troublemakers (Commander) - cEDH",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Wulfgar of Icewind Dale",
+            "num_decks": 24,
+            "potential_decks": 411,
+            "lift": 5.978102189781022
+          },
+          {
+            "name": "Irencrag Feat",
+            "num_decks": 358,
+            "potential_decks": 411,
+            "lift": 5.944890510948905
+          },
+          {
+            "name": "Relentless Assault",
+            "num_decks": 314,
+            "potential_decks": 411,
+            "lift": 5.940266099972281
+          },
+          {
+            "name": "Fury of the Horde",
+            "num_decks": 216,
+            "potential_decks": 411,
+            "lift": 5.923257215562847
+          },
+          {
+            "name": "Not of This World",
+            "num_decks": 193,
+            "potential_decks": 411,
+            "lift": 5.916788321167883
+          },
+          {
+            "name": "World at War",
+            "num_decks": 277,
+            "potential_decks": 411,
+            "lift": 5.914051094890511
+          },
+          {
+            "name": "Grim Reaper's Sprint",
+            "num_decks": 260,
+            "potential_decks": 411,
+            "lift": 5.909910910049679
+          },
+          {
+            "name": "Savage Beating",
+            "num_decks": 221,
+            "potential_decks": 411,
+            "lift": 5.898038321167883
+          },
+          {
+            "name": "Full Throttle",
+            "num_decks": 289,
+            "potential_decks": 411,
+            "lift": 5.89648987319698
+          },
+          {
+            "name": "Silver Shroud Costume",
+            "num_decks": 123,
+            "potential_decks": 411,
+            "lift": 5.882452554744526
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Ikoria",
+            "num_decks": 89,
+            "potential_decks": 411,
+            "lift": 1.6574800463878845
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Resplendent Angel (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Archangel of Wrath",
+            "num_decks": 200,
+            "potential_decks": 3147,
+            "lift": 55.13735195299223
+          },
+          {
+            "name": "Horizon Chimera",
+            "num_decks": 292,
+            "potential_decks": 2371,
+            "lift": 50.48715930506921
+          },
+          {
+            "name": "Renegade Reaper",
+            "num_decks": 3355,
+            "potential_decks": 21326,
+            "lift": 47.94599869824357
+          },
+          {
+            "name": "Break Down",
+            "num_decks": 3508,
+            "potential_decks": 16634,
+            "lift": 45.35855716524777
+          },
+          {
+            "name": "Rampage of the Valkyries",
+            "num_decks": 5457,
+            "potential_decks": 21326,
+            "lift": 45.04841302684792
+          },
+          {
+            "name": "Sapseep Forest",
+            "num_decks": 2376,
+            "potential_decks": 16634,
+            "lift": 41.56201347965312
+          },
+          {
+            "name": "Conclave Evangelist",
+            "num_decks": 2907,
+            "potential_decks": 16634,
+            "lift": 39.64863013948132
+          },
+          {
+            "name": "Bishop of Wings",
+            "num_decks": 29773,
+            "potential_decks": 82330,
+            "lift": 38.922618806833235
+          },
+          {
+            "name": "Healing Technique",
+            "num_decks": 1358,
+            "potential_decks": 16634,
+            "lift": 38.50593195930824
+          },
+          {
+            "name": "Eradicator Valkyrie",
+            "num_decks": 3148,
+            "potential_decks": 21326,
+            "lift": 38.2942028985199
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Dominaria",
+            "num_decks": 1369,
+            "potential_decks": 82330,
+            "lift": 14.151818521760015
+          },
+          {
+            "name": "Invasion of Gobakhan",
+            "num_decks": 509,
+            "potential_decks": 82330,
+            "lift": 1.8694056333190758
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Saheeli, Sublime Artificer (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Sandsteppe War Riders",
+            "num_decks": 1241,
+            "potential_decks": 12560,
+            "lift": 62.16318252164889
+          },
+          {
+            "name": "Root Out",
+            "num_decks": 1156,
+            "potential_decks": 12560,
+            "lift": 44.33189932196425
+          },
+          {
+            "name": "Crack Open",
+            "num_decks": 1578,
+            "potential_decks": 12560,
+            "lift": 38.72782100911496
+          },
+          {
+            "name": "Pia Nalaar, Chief Mechanic",
+            "num_decks": 2768,
+            "potential_decks": 11747,
+            "lift": 36.61956937727706
+          },
+          {
+            "name": "Aid from the Cowl",
+            "num_decks": 562,
+            "potential_decks": 12560,
+            "lift": 35.46301168404398
+          },
+          {
+            "name": "Garruk, Cursed Huntsman",
+            "num_decks": 582,
+            "potential_decks": 3416,
+            "lift": 34.24112068811228
+          },
+          {
+            "name": "Peema Aether-Seer",
+            "num_decks": 2096,
+            "potential_decks": 12560,
+            "lift": 34.227887590116886
+          },
+          {
+            "name": "Weirding Wood",
+            "num_decks": 802,
+            "potential_decks": 12560,
+            "lift": 33.36826751889577
+          },
+          {
+            "name": "Servant of the Conduit",
+            "num_decks": 2582,
+            "potential_decks": 12560,
+            "lift": 32.9540744136134
+          },
+          {
+            "name": "Aetherwind Basker",
+            "num_decks": 2326,
+            "potential_decks": 12560,
+            "lift": 31.48498627870569
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Segovia",
+            "num_decks": 2243,
+            "potential_decks": 66083,
+            "lift": 5.5511221153346515
+          },
+          {
+            "name": "Invasion of Kaladesh",
+            "num_decks": 957,
+            "potential_decks": 66083,
+            "lift": 6.274585415473037
+          },
+          {
+            "name": "Invasion of Arcavios",
+            "num_decks": 211,
+            "potential_decks": 66083,
+            "lift": 1.3218711114821513
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Selfless Spirit (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Rapid Augmenter",
+            "num_decks": 7938,
+            "potential_decks": 21415,
+            "lift": 38.40262592637604
+          },
+          {
+            "name": "Patrician Geist",
+            "num_decks": 4786,
+            "potential_decks": 59939,
+            "lift": 27.217118311996977
+          },
+          {
+            "name": "Shacklegeist",
+            "num_decks": 4438,
+            "potential_decks": 59939,
+            "lift": 26.143026535602395
+          },
+          {
+            "name": "Rattlechains",
+            "num_decks": 6292,
+            "potential_decks": 59939,
+            "lift": 25.178868044864775
+          },
+          {
+            "name": "Mausoleum Wanderer",
+            "num_decks": 6945,
+            "potential_decks": 59939,
+            "lift": 24.726964999356323
+          },
+          {
+            "name": "Spectral Arcanist",
+            "num_decks": 3819,
+            "potential_decks": 59939,
+            "lift": 24.560138880732094
+          },
+          {
+            "name": "Spectral Shepherd",
+            "num_decks": 2535,
+            "potential_decks": 59939,
+            "lift": 24.02563793274568
+          },
+          {
+            "name": "Nebelgast Herald",
+            "num_decks": 4810,
+            "potential_decks": 59939,
+            "lift": 23.95900029624157
+          },
+          {
+            "name": "Supreme Phantom",
+            "num_decks": 6344,
+            "potential_decks": 59939,
+            "lift": 23.943758857067163
+          },
+          {
+            "name": "Rowdy Research",
+            "num_decks": 2905,
+            "potential_decks": 59939,
+            "lift": 23.276461450763158
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Tolvada",
+            "num_decks": 1643,
+            "potential_decks": 100661,
+            "lift": 2.996650474233694
+          },
+          {
+            "name": "Invasion of Ikoria",
+            "num_decks": 564,
+            "potential_decks": 45466,
+            "lift": 0.714206471428402
+          },
+          {
+            "name": "Invasion of Gobakhan",
+            "num_decks": 2441,
+            "potential_decks": 229033,
+            "lift": 3.222653389960872
+          },
+          {
+            "name": "Invasion of New Capenna",
+            "num_decks": 856,
+            "potential_decks": 100661,
+            "lift": 1.5630056114875308
+          },
+          {
+            "name": "Invasion of Segovia",
+            "num_decks": 312,
+            "potential_decks": 59939,
+            "lift": 1.0025769527380186
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Sisay, Weatherlight Captain (Commander) - Core",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Dynaheir, Invoker Adept",
+            "num_decks": 131,
+            "potential_decks": 627,
+            "lift": 29.385722868392957
+          },
+          {
+            "name": "Gerrard, Weatherlight Hero",
+            "num_decks": 55,
+            "potential_decks": 627,
+            "lift": 25.4332059198275
+          },
+          {
+            "name": "Brion Stoutarm",
+            "num_decks": 32,
+            "potential_decks": 627,
+            "lift": 24.988233878005477
+          },
+          {
+            "name": "Cultist of the Absolute",
+            "num_decks": 44,
+            "potential_decks": 627,
+            "lift": 23.197675717957313
+          },
+          {
+            "name": "Lavinia, Azorius Renegade",
+            "num_decks": 77,
+            "potential_decks": 627,
+            "lift": 18.85669054292536
+          },
+          {
+            "name": "Weatherlight",
+            "num_decks": 36,
+            "potential_decks": 627,
+            "lift": 18.281269263510143
+          },
+          {
+            "name": "Emiel the Blessed",
+            "num_decks": 53,
+            "potential_decks": 627,
+            "lift": 18.1280859925923
+          },
+          {
+            "name": "Jirina, Dauntless General",
+            "num_decks": 67,
+            "potential_decks": 627,
+            "lift": 17.94765746375353
+          },
+          {
+            "name": "Derevi, Empyrial Tactician",
+            "num_decks": 82,
+            "potential_decks": 627,
+            "lift": 17.675596424774056
+          },
+          {
+            "name": "Ashiok, Dream Render",
+            "num_decks": 54,
+            "potential_decks": 627,
+            "lift": 17.4600403708134
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Stitcher's Supplier (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Phantom Nishoba",
+            "num_decks": 1123,
+            "potential_decks": 15076,
+            "lift": 32.85685542457896
+          },
+          {
+            "name": "Cyan, Vengeful Samurai",
+            "num_decks": 8242,
+            "potential_decks": 47527,
+            "lift": 30.091117962500935
+          },
+          {
+            "name": "General Leo Cristophe",
+            "num_decks": 10783,
+            "potential_decks": 47585,
+            "lift": 29.96059129248285
+          },
+          {
+            "name": "Banon, the Returners' Leader",
+            "num_decks": 10945,
+            "potential_decks": 24109,
+            "lift": 29.048636448399094
+          },
+          {
+            "name": "Mog, Moogle Warrior",
+            "num_decks": 8817,
+            "potential_decks": 24109,
+            "lift": 28.930102830986794
+          },
+          {
+            "name": "Edgar, Master Machinist",
+            "num_decks": 4888,
+            "potential_decks": 24109,
+            "lift": 27.217731271135133
+          },
+          {
+            "name": "Gau, Feral Youth",
+            "num_decks": 10024,
+            "potential_decks": 51081,
+            "lift": 26.48659327243057
+          },
+          {
+            "name": "Floating-Dream Zubera",
+            "num_decks": 2016,
+            "potential_decks": 76398,
+            "lift": 25.628119067919055
+          },
+          {
+            "name": "Coin of Fate",
+            "num_decks": 3386,
+            "potential_decks": 47527,
+            "lift": 25.148493692843434
+          },
+          {
+            "name": "Umaro, Raging Yeti",
+            "num_decks": 2623,
+            "potential_decks": 51081,
+            "lift": 24.39088845680453
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Ergamon",
+            "num_decks": 1433,
+            "potential_decks": 24750,
+            "lift": 9.823754082884925
+          },
+          {
+            "name": "Invasion of Amonkhet",
+            "num_decks": 2410,
+            "potential_decks": 76398,
+            "lift": 4.9847234453802045
+          },
+          {
+            "name": "Invasion of Mercadia",
+            "num_decks": 1860,
+            "potential_decks": 60826,
+            "lift": 12.48465046112745
+          },
+          {
+            "name": "Invasion of Ikoria",
+            "num_decks": 2537,
+            "potential_decks": 126476,
+            "lift": 1.4524973925598321
+          },
+          {
+            "name": "Invasion of Zendikar",
+            "num_decks": 1831,
+            "potential_decks": 126476,
+            "lift": 1.8324046492342103
+          },
+          {
+            "name": "Invasion of Shandalar",
+            "num_decks": 1291,
+            "potential_decks": 126476,
+            "lift": 2.288930114298326
+          },
+          {
+            "name": "Invasion of Fiora",
+            "num_decks": 1731,
+            "potential_decks": 220375,
+            "lift": 1.792193258781502
+          },
+          {
+            "name": "Invasion of Innistrad",
+            "num_decks": 747,
+            "potential_decks": 220375,
+            "lift": 1.8081066510710173
+          },
+          {
+            "name": "Invasion of Eldraine",
+            "num_decks": 247,
+            "potential_decks": 220375,
+            "lift": 1.3457051992786042
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Teferi, Temporal Archmage (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Vronos, Masked Inquisitor",
+            "num_decks": 11401,
+            "potential_decks": 37925,
+            "lift": 72.11367354586885
+          },
+          {
+            "name": "Chandra, Legacy of Fire",
+            "num_decks": 10064,
+            "potential_decks": 20024,
+            "lift": 70.39448552724508
+          },
+          {
+            "name": "Interplanar Beacon",
+            "num_decks": 15731,
+            "potential_decks": 37925,
+            "lift": 69.88174978684877
+          },
+          {
+            "name": "The Chain Veil",
+            "num_decks": 22324,
+            "potential_decks": 37925,
+            "lift": 67.19540364582313
+          },
+          {
+            "name": "Oath of Nissa",
+            "num_decks": 8635,
+            "potential_decks": 19200,
+            "lift": 64.62276922744441
+          },
+          {
+            "name": "Jaya's Phoenix",
+            "num_decks": 5685,
+            "potential_decks": 20024,
+            "lift": 61.644407128490236
+          },
+          {
+            "name": "Sparkshaper Visionary",
+            "num_decks": 1854,
+            "potential_decks": 37925,
+            "lift": 61.25175320291792
+          },
+          {
+            "name": "Rowan's Talent",
+            "num_decks": 2693,
+            "potential_decks": 20024,
+            "lift": 58.22277561936522
+          },
+          {
+            "name": "Teferi's Talent",
+            "num_decks": 6798,
+            "potential_decks": 37925,
+            "lift": 57.59526524565629
+          },
+          {
+            "name": "Will Kenrith",
+            "num_decks": 3458,
+            "potential_decks": 37925,
+            "lift": 56.709668076790976
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of New Phyrexia",
+            "num_decks": 345,
+            "potential_decks": 27979,
+            "lift": 2.482585119864886
+          },
+          {
+            "name": "Invasion of Segovia",
+            "num_decks": 223,
+            "potential_decks": 37925,
+            "lift": 1.0540323269611074
+          },
+          {
+            "name": "Invasion of Arcavios",
+            "num_decks": 217,
+            "potential_decks": 37925,
+            "lift": 2.5201081418087297
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "The Parting of the Ways (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Sibylline Soothsayer",
+            "num_decks": 5782,
+            "potential_decks": 12949,
+            "lift": 283.7851431245088
+          },
+          {
+            "name": "Amy Pond",
+            "num_decks": 4591,
+            "potential_decks": 12949,
+            "lift": 270.0352661465536
+          },
+          {
+            "name": "Rotating Fireplace",
+            "num_decks": 8154,
+            "potential_decks": 12949,
+            "lift": 254.23606251380616
+          },
+          {
+            "name": "Coward // Killer",
+            "num_decks": 3038,
+            "potential_decks": 12949,
+            "lift": 244.16459984108994
+          },
+          {
+            "name": "The Moment",
+            "num_decks": 3224,
+            "potential_decks": 12949,
+            "lift": 241.06005876590416
+          },
+          {
+            "name": "Ecstatic Beauty",
+            "num_decks": 5881,
+            "potential_decks": 12949,
+            "lift": 221.499424911272
+          },
+          {
+            "name": "Crack in Time",
+            "num_decks": 4565,
+            "potential_decks": 9342,
+            "lift": 201.07704042736822
+          },
+          {
+            "name": "Atraxi Warden",
+            "num_decks": 3286,
+            "potential_decks": 9342,
+            "lift": 198.4258243023883
+          },
+          {
+            "name": "Shivan Sand-Mage",
+            "num_decks": 2374,
+            "potential_decks": 12949,
+            "lift": 192.22652100828412
+          },
+          {
+            "name": "Jhoira's Timebug",
+            "num_decks": 5772,
+            "potential_decks": 12949,
+            "lift": 191.49268765681236
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Titania, Nature's Force (Commander)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Thicket Crasher",
+            "num_decks": 156,
+            "potential_decks": 2204,
+            "lift": 53.40287168944638
+          },
+          {
+            "name": "Titania, Voice of Gaea",
+            "num_decks": 781,
+            "potential_decks": 2204,
+            "lift": 18.13675842947741
+          },
+          {
+            "name": "Fortitude",
+            "num_decks": 150,
+            "potential_decks": 2204,
+            "lift": 14.83996778700433
+          },
+          {
+            "name": "The Mending of Dominaria",
+            "num_decks": 259,
+            "potential_decks": 2204,
+            "lift": 10.61319701851795
+          },
+          {
+            "name": "Splendid Reclamation",
+            "num_decks": 1080,
+            "potential_decks": 2204,
+            "lift": 10.346722138313316
+          },
+          {
+            "name": "Edge of Autumn",
+            "num_decks": 222,
+            "potential_decks": 2204,
+            "lift": 9.700754090916313
+          },
+          {
+            "name": "World Shaper",
+            "num_decks": 440,
+            "potential_decks": 2204,
+            "lift": 9.1042812091512
+          },
+          {
+            "name": "Perilous Forays",
+            "num_decks": 135,
+            "potential_decks": 2204,
+            "lift": 9.007649269938463
+          },
+          {
+            "name": "Zendikar's Roil",
+            "num_decks": 638,
+            "potential_decks": 2204,
+            "lift": 8.825984048184834
+          },
+          {
+            "name": "Zuran Orb",
+            "num_decks": 1273,
+            "potential_decks": 2204,
+            "lift": 8.761757438081814
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Zendikar",
+            "num_decks": 172,
+            "potential_decks": 2204,
+            "lift": 5.411508817197317
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Underworld Breach (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Auriok Salvagers",
+            "num_decks": 3591,
+            "potential_decks": 89563,
+            "lift": 18.024787869344923
+          },
+          {
+            "name": "Ranger-Captain of Eos",
+            "num_decks": 42054,
+            "potential_decks": 89563,
+            "lift": 14.569217959663366
+          },
+          {
+            "name": "Tainted Pact",
+            "num_decks": 70287,
+            "potential_decks": 149735,
+            "lift": 13.254955092751102
+          },
+          {
+            "name": "Metamorphosis",
+            "num_decks": 6078,
+            "potential_decks": 81922,
+            "lift": 13.199567532025942
+          },
+          {
+            "name": "Ad Nauseam",
+            "num_decks": 59004,
+            "potential_decks": 149735,
+            "lift": 13.193558072379538
+          },
+          {
+            "name": "Demonic Consultation",
+            "num_decks": 58488,
+            "potential_decks": 149735,
+            "lift": 12.952020922655246
+          },
+          {
+            "name": "Land Grant",
+            "num_decks": 1883,
+            "potential_decks": 81922,
+            "lift": 12.85314500016809
+          },
+          {
+            "name": "Flicker",
+            "num_decks": 2997,
+            "potential_decks": 89563,
+            "lift": 12.801620349068424
+          },
+          {
+            "name": "Flamescroll Celebrant",
+            "num_decks": 4460,
+            "potential_decks": 89563,
+            "lift": 12.770857357421194
+          },
+          {
+            "name": "Tinder Wall",
+            "num_decks": 32041,
+            "potential_decks": 81922,
+            "lift": 12.672473793446576
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Ikoria",
+            "num_decks": 7688,
+            "potential_decks": 81922,
+            "lift": 3.8371707173961838
+          },
+          {
+            "name": "Invasion of Kaldheim",
+            "num_decks": 1087,
+            "potential_decks": 309935,
+            "lift": 1.0991200677747444
+          },
+          {
+            "name": "Invasion of Segovia",
+            "num_decks": 589,
+            "potential_decks": 194834,
+            "lift": 0.48862966214028336
+          },
+          {
+            "name": "Invasion of Ergamon",
+            "num_decks": 206,
+            "potential_decks": 81922,
+            "lift": 0.6665667342105905
+          },
+          {
+            "name": "Invasion of Karsus",
+            "num_decks": 295,
+            "potential_decks": 309935,
+            "lift": 0.6743348097816088
+          },
+          {
+            "name": "Invasion of Mercadia",
+            "num_decks": 250,
+            "potential_decks": 309935,
+            "lift": 0.47527948438276996
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Vastwood Surge (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Coralhelm Chronicler",
+            "num_decks": 786,
+            "potential_decks": 10835,
+            "lift": 164.11898422056768
+          },
+          {
+            "name": "Roost of Drakes",
+            "num_decks": 947,
+            "potential_decks": 10835,
+            "lift": 162.22441859808066
+          },
+          {
+            "name": "Cunning Geysermage",
+            "num_decks": 268,
+            "potential_decks": 10835,
+            "lift": 159.76971724629777
+          },
+          {
+            "name": "Sphinx of Lost Truths",
+            "num_decks": 631,
+            "potential_decks": 10835,
+            "lift": 153.4337500086893
+          },
+          {
+            "name": "Merfolk Falconer",
+            "num_decks": 242,
+            "potential_decks": 10835,
+            "lift": 143.4545871691187
+          },
+          {
+            "name": "Spell Contortion",
+            "num_decks": 262,
+            "potential_decks": 10835,
+            "lift": 140.25474416808717
+          },
+          {
+            "name": "Tazeem Roilmage",
+            "num_decks": 593,
+            "potential_decks": 10835,
+            "lift": 130.43935862794208
+          },
+          {
+            "name": "Vineshaper Prodigy",
+            "num_decks": 614,
+            "potential_decks": 10835,
+            "lift": 125.33650854073932
+          },
+          {
+            "name": "Field Research",
+            "num_decks": 797,
+            "potential_decks": 10835,
+            "lift": 102.98515631926274
+          },
+          {
+            "name": "Path of the Animist",
+            "num_decks": 7178,
+            "potential_decks": 31393,
+            "lift": 100.40108342956337
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Zendikar",
+            "num_decks": 8944,
+            "potential_decks": 31393,
+            "lift": 28.98007380839862
+          },
+          {
+            "name": "Invasion of Ikoria",
+            "num_decks": 310,
+            "potential_decks": 31393,
+            "lift": 0.4087081243182392
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Whelming Wave (Card)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Valiant Changeling",
+            "num_decks": 1416,
+            "potential_decks": 4091,
+            "lift": 120.31487108942058
+          },
+          {
+            "name": "Avian Changeling",
+            "num_decks": 1264,
+            "potential_decks": 4091,
+            "lift": 117.96276884343713
+          },
+          {
+            "name": "Impostor of the Sixth Pride",
+            "num_decks": 1206,
+            "potential_decks": 4091,
+            "lift": 108.18210281449402
+          },
+          {
+            "name": "Changeling Sentinel",
+            "num_decks": 207,
+            "potential_decks": 4091,
+            "lift": 103.38697252036481
+          },
+          {
+            "name": "Lochmere Serpent",
+            "num_decks": 3199,
+            "potential_decks": 15423,
+            "lift": 96.31858317594912
+          },
+          {
+            "name": "Irregular Cohort",
+            "num_decks": 1784,
+            "potential_decks": 4091,
+            "lift": 73.54761741543473
+          },
+          {
+            "name": "Rot-Tide Gargantua",
+            "num_decks": 963,
+            "potential_decks": 15423,
+            "lift": 69.19044397149234
+          },
+          {
+            "name": "Quest for Ula's Temple",
+            "num_decks": 13917,
+            "potential_decks": 69128,
+            "lift": 66.97890628520909
+          },
+          {
+            "name": "Runo Stromkirk",
+            "num_decks": 2786,
+            "potential_decks": 15423,
+            "lift": 66.20348381502745
+          },
+          {
+            "name": "Changeling Hero",
+            "num_decks": 258,
+            "potential_decks": 4091,
+            "lift": 64.84993815661088
+          }
+        ]
+      },
+      {
+        "tag": "battles",
+        "cardviews": [
+          {
+            "name": "Invasion of Segovia",
+            "num_decks": 2741,
+            "potential_decks": 69128,
+            "lift": 7.168665770481505
+          },
+          {
+            "name": "Invasion of Zendikar",
+            "num_decks": 744,
+            "potential_decks": 45322,
+            "lift": 1.8850806284458814
+          },
+          {
+            "name": "Invasion of Ikoria",
+            "num_decks": 438,
+            "potential_decks": 45322,
+            "lift": 0.483302565311792
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Witch-Maw +1/+1 Counters",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Luminarch Aspirant",
+            "num_decks": 240,
+            "potential_decks": 2779,
+            "lift": 6.177540936403682
+          },
+          {
+            "name": "Wave Goodbye",
+            "num_decks": 400,
+            "potential_decks": 2779,
+            "lift": 6.155576346407581
+          },
+          {
+            "name": "Arwen, Weaver of Hope",
+            "num_decks": 294,
+            "potential_decks": 2779,
+            "lift": 5.874760147086528
+          },
+          {
+            "name": "Retribution of the Ancients",
+            "num_decks": 143,
+            "potential_decks": 2779,
+            "lift": 5.869359558607869
+          },
+          {
+            "name": "Reyhan, Last of the Abzan",
+            "num_decks": 351,
+            "potential_decks": 2779,
+            "lift": 5.601685125801285
+          },
+          {
+            "name": "Andúril, Narsil Reforged",
+            "num_decks": 173,
+            "potential_decks": 2779,
+            "lift": 5.564980706148158
+          },
+          {
+            "name": "Loyal Guardian",
+            "num_decks": 185,
+            "potential_decks": 2779,
+            "lift": 5.520205649328153
+          },
+          { "name": "Vigor", "num_decks": 158, "potential_decks": 2779, "lift": 5.519338658060672 },
+          {
+            "name": "Herald of Secret Streams",
+            "num_decks": 812,
+            "potential_decks": 2779,
+            "lift": 5.349238006510012
+          },
+          {
+            "name": "Court of Garenbrig",
+            "num_decks": 339,
+            "potential_decks": 2779,
+            "lift": 5.3131969244776185
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Yawgmoth, Thran Physician (Commander) - cEDH",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Arnyn, Deathbloom Botanist",
+            "num_decks": 17,
+            "potential_decks": 79,
+            "lift": 22.164556962025316
+          },
+          {
+            "name": "Sightless Ghoul",
+            "num_decks": 143,
+            "potential_decks": 237,
+            "lift": 19.109704641350213
+          },
+          {
+            "name": "Halo Hopper",
+            "num_decks": 73,
+            "potential_decks": 237,
+            "lift": 19.109704641350213
+          },
+          {
+            "name": "Evernight Shade",
+            "num_decks": 149,
+            "potential_decks": 237,
+            "lift": 18.982306610407875
+          },
+          {
+            "name": "Treacherous Pit-Dweller",
+            "num_decks": 142,
+            "potential_decks": 237,
+            "lift": 18.976070343158952
+          },
+          {
+            "name": "Hancock, Ghoulish Mayor",
+            "num_decks": 170,
+            "potential_decks": 237,
+            "lift": 18.35395361033636
+          },
+          {
+            "name": "Markov Baron",
+            "num_decks": 94,
+            "potential_decks": 237,
+            "lift": 18.329716696805303
+          },
+          {
+            "name": "Bridge from Below",
+            "num_decks": 140,
+            "potential_decks": 237,
+            "lift": 18.076747633709658
+          },
+          {
+            "name": "Magus of the Bridge",
+            "num_decks": 49,
+            "potential_decks": 237,
+            "lift": 18.007221681272313
+          },
+          {
+            "name": "Myr Moonvessel",
+            "num_decks": 126,
+            "potential_decks": 237,
+            "lift": 17.70457930007446
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "header": "Zur the Enchanter (Commander)",
+    "cardlists": [
+      {
+        "tag": "highliftcards",
+        "cardviews": [
+          {
+            "name": "Energy Field",
+            "num_decks": 2443,
+            "potential_decks": 17325,
+            "lift": 21.088975304503297
+          },
+          {
+            "name": "Diplomatic Immunity",
+            "num_decks": 7405,
+            "potential_decks": 17325,
+            "lift": 20.348124660172466
+          },
+          {
+            "name": "Vanishing",
+            "num_decks": 2897,
+            "potential_decks": 17325,
+            "lift": 20.026611952700545
+          },
+          {
+            "name": "Energy Flux",
+            "num_decks": 1386,
+            "potential_decks": 17325,
+            "lift": 19.905276073619632
+          },
+          {
+            "name": "Spirit of the Labyrinth",
+            "num_decks": 2230,
+            "potential_decks": 17325,
+            "lift": 19.565097752900137
+          },
+          {
+            "name": "Mana Breach",
+            "num_decks": 1216,
+            "potential_decks": 17325,
+            "lift": 19.28114473375557
+          },
+          {
+            "name": "Phyrexian Unlife",
+            "num_decks": 5185,
+            "potential_decks": 17325,
+            "lift": 18.9009370112711
+          },
+          {
+            "name": "Battle Mastery",
+            "num_decks": 3368,
+            "potential_decks": 17325,
+            "lift": 18.34728237984426
+          },
+          {
+            "name": "Daybreak Coronet",
+            "num_decks": 3735,
+            "potential_decks": 17325,
+            "lift": 17.767971286057374
+          },
+          {
+            "name": "Nevermore",
+            "num_decks": 939,
+            "potential_decks": 17325,
+            "lift": 16.087622849539017
+          }
+        ]
+      }
+    ]
+  }
+]

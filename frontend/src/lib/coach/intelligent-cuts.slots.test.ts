@@ -332,12 +332,13 @@ describe('rankReplacementCuts — play rate', () => {
       addCard: real('Harmonize'),
       deckCards: slots(['Aetherjacket', 'Crib Swap']),
       analysis: {
-        cardInclusionMap: { 'Crib Swap': 9 },
+        cardInclusionMap: { Aetherjacket: 0, 'Crib Swap': 9 },
         gapAnalysis: [{ name: 'Harmonize', inclusion: 35 }],
       },
     });
     expect(cutNames(cuts)).toEqual(['Aetherjacket', 'Crib Swap']);
-    expect(cuts[0].reason).toBe("Not played in this commander's decks");
+    expect(cuts[0].reason).toBe("Not on this commander's EDHREC page");
+    expect(cuts[0].factors.map((f) => f.text).join()).not.toContain('0%');
     expect(cuts[1].reason).toBe('Played in 9% of decklists');
   });
 });

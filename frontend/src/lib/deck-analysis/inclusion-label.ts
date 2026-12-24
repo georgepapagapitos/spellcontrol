@@ -23,6 +23,23 @@ export function classifyInclusion(inclusion: number | null | undefined): Inclusi
 }
 
 /**
+ * A cut or misfit reason's play-rate sentence. The analysis writes 0 for a card
+ * the commander's EDHREC page doesn't list, which is not a measured rate, so it
+ * never reads "0%". `undefined`: nothing to compare (no page, or not read yet).
+ */
+export function playRateReason(inclusion: number | undefined): string {
+  if (inclusion === undefined) return 'No play rate to compare';
+  if (inclusion === 0) return "Not on this commander's EDHREC page";
+  if (inclusion < 1) return 'Played in under 1% of decklists';
+  return `Played in ${Math.round(inclusion)}% of decklists`;
+}
+
+/** A category label, unless the card isn't on the page: then that is the reason. */
+export function offPageOr(inclusion: number | null | undefined, label: string): string {
+  return inclusion === 0 ? playRateReason(0) : label;
+}
+
+/**
  * Inclusion-% → a hue, so a glance reads "how-staple is this". A real
  * percentage is never rendered below 1% (see `classifyInclusion` — 0/missing
  * render as the calm "Off-meta" chip instead), so this ramp never needs to

@@ -265,6 +265,19 @@ describe('computeMisfits — archetype-blend exemption', () => {
     ]);
   });
 
+  it('never words an off-page card as played in 0% of decklists', () => {
+    // The analysis writes 0 for "not on the page": unknown, not a rate.
+    const [misfit] = computeMisfits({
+      cards: [card('Random Card')],
+      cardInclusionMap: { 'Random Card': 0 },
+    });
+    expect(misfit.reasons[0]).toMatchObject({
+      kind: 'inclusion-absent',
+      label: "Not on this commander's EDHREC page",
+    });
+    expect(misfit.inclusion).toBeUndefined();
+  });
+
   it('does not flag the same card once it is marked as blended', () => {
     const misfits = computeMisfits({
       cards: [card('Sol Ring')],
