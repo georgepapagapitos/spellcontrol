@@ -28,10 +28,10 @@ vi.mock('@spellcontrol/binder-routing', async (importOriginal) => {
 });
 // A real set map, and a binder that reads the allocations, so that dropping
 // either argument from one side misses the memo.
-const setMap = vi.hoisted(() => ({}));
+const sets = vi.hoisted(() => ({ map: {} as object | undefined }));
 vi.mock('@/lib/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api')>()),
-  useSetMap: () => setMap,
+  useSetMap: () => sets.map,
 }));
 interface TableProps {
   locations: { get: (copyId: string) => unknown };
@@ -96,6 +96,7 @@ const open = (page: React.ReactElement) => render(<MemoryRouter>{page}</MemoryRo
 const reset = () => Object.assign(engine, { layouts: 0, routes: 0 });
 
 beforeEach(() => {
+  sets.map = {};
   vi.useFakeTimers({
     toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'],
   });
@@ -144,6 +145,21 @@ describe('binder work across Collection and the Binders index', () => {
     reset();
     open(<BindersIndexPage />);
     expect(engine).toEqual({ layouts: 1, routes: 0 });
+  });
+
+  it('warms again when the set map arrives after the first warm', async () => {
+    sets.map = undefined;
+    const collection = open(<CollectionPage />);
+    await settle();
+    sets.map = {};
+    // Any re-render of the page picks the new map up, as useSetMap would.
+    await act(async () => useCollectionStore.setState({ isRefreshingPrices: true }));
+    await act(async () => useCollectionStore.setState({ isRefreshingPrices: false }));
+    await settle();
+    collection.unmount();
+    reset();
+    open(<BindersIndexPage />);
+    expect(engine.layouts).toBe(0);
   });
 
   it('Binders to Collection with nothing changed works nothing out', async () => {

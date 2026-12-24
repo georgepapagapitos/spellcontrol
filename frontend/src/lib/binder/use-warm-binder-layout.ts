@@ -7,7 +7,8 @@ import type { BinderLayoutInputs } from './use-binder-layout-inputs';
 export const WARM_QUIET_MS = 1000;
 
 /**
- * Lays the binders out once per mount, when the browser is idle, so the Binders
+ * Lays the binders out once per mount (once more if the set map only arrives
+ * afterwards), when the browser is idle, so the Binders
  * index finds the answer already memoized instead of working it out in its own
  * render (E1209). Collection only routes, which the index can't use.
  *
@@ -18,13 +19,15 @@ export function useWarmBinderLayout(
   { cards, binders, allocatedCopyIds, setMap, settled }: BinderLayoutInputs,
   quiet: boolean
 ): void {
-  const warmed = useRef(false);
+  // Whether the layout warmed had the set map; null until one is.
+  const warmed = useRef<'with-sets' | 'without-sets' | null>(null);
   useEffect(() => {
-    if (warmed.current || !quiet || !settled) return;
+    if (warmed.current === 'with-sets' || (warmed.current && !setMap)) return;
+    if (!quiet || !settled) return;
     if (cards.length === 0 || binders.length === 0) return;
     let idle: number | undefined;
     const warm = () => {
-      warmed.current = true;
+      warmed.current = setMap ? 'with-sets' : 'without-sets';
       materializeBinders(cards, binders, { search: '', allocatedCopyIds, setMap });
     };
     const wait = window.setTimeout(() => {
