@@ -230,9 +230,9 @@ export function buildEditedCards(
     if (selection.details.notesTouched ?? true) {
       cardFields.notes = selection.details.notes?.trim() || undefined;
     }
-    cardFields.altered = selection.details.altered;
-    cardFields.proxy = selection.details.proxy;
-    cardFields.misprint = selection.details.misprint;
+    if (selection.details.alteredTouched ?? true) cardFields.altered = selection.details.altered;
+    if (selection.details.proxyTouched ?? true) cardFields.proxy = selection.details.proxy;
+    if (selection.details.misprintTouched ?? true) cardFields.misprint = selection.details.misprint;
     // Cost basis, gated by *Touched like condition/language. The currency is
     // stamped here rather than in the dialog: the dialog collects a number, and
     // the applier is what decides how it's persisted. A cleared (or 0) price
@@ -251,19 +251,26 @@ export function buildEditedCards(
       const override = selection.details.priceOverride ?? 0;
       cardFields.priceOverride = override > 0 ? override : undefined;
       cardFields.priceOverrideCurrency = override > 0 ? getCurrency() : undefined;
-      // Show it immediately rather than waiting for the next applyPrices pass
-      // (rehydrate/refresh) — mirrors exactly what applyPrices would compute,
-      // since purchasePrice above was just stamped to the fresh Scryfall price.
-      if (override > 0) cardFields.purchasePrice = override;
     }
   }
+
+  // The market price stamped above is the printing's. A copy that keeps its own
+  // override or proxy flag keeps the value those give it (see applyPrices).
+  const edit = (c: EnrichedCard, id: string): EnrichedCard => {
+    const next = { ...c, ...cardFields, copyId: id } as EnrichedCard;
+    const own = next.priceOverride;
+    if (own !== undefined && (next.priceOverrideCurrency ?? 'USD') === getCurrency()) {
+      next.purchasePrice = own;
+    } else if (next.proxy) {
+      next.purchasePrice = 0;
+    }
+    return next;
+  };
 
   // Single-copy split (ungrouped view): re-point just this one physical copy,
   // leaving any siblings on the old printing.
   if (copyId !== undefined) {
-    return allCards.map((c) =>
-      c.copyId === copyId ? ({ ...c, ...cardFields, copyId: c.copyId } as EnrichedCard) : c
-    );
+    return allCards.map((c) => (c.copyId === copyId ? edit(c, c.copyId) : c));
   }
 
   // Existing copies of this printing/finish — updated in place, copyId kept so
@@ -274,19 +281,10 @@ export function buildEditedCards(
     (c) => !(c.scryfallId === editingCard.scryfallId && c.finish === editingCard.finish)
   );
 
-  const updated = existing
-    .slice(0, targetQty)
-    .map((c) => ({ ...c, ...cardFields, copyId: c.copyId }));
+  const updated = existing.slice(0, targetQty).map((c) => edit(c, c.copyId));
   const added: EnrichedCard[] = [];
   for (let i = updated.length; i < targetQty; i++) {
-    added.push({
-      ...editingCard,
-      ...cardFields,
-      copyId: crypto.randomUUID(),
-      sourceCategory: editingCard.sourceCategory,
-      sourceFormat: editingCard.sourceFormat,
-      importId: editingCard.importId,
-    } as EnrichedCard);
+    added.push(edit(editingCard, crypto.randomUUID()));
   }
 
   return [...others, ...updated, ...added];
@@ -372,11 +370,9 @@ export interface PrintingSelection {
    * condition/language/flag keys mean the user cleared (or never set) that
    * field — appliers should overwrite, not merge.
    *
-   * `conditionTouched`/`languageTouched`/`acquiredPriceTouched`/`priceOverrideTouched`
-   * are only ever sent `false` — and only when the corresponding `mixedDetails`
-   * field was set — meaning the user left that field at its "Mixed" placeholder.
-   * Absent (or `true`) tells the applier to write the field across the whole
-   * stack, same as before mixed detection existed.
+   * A `*Touched` flag of `false` means the user didn't change that field, so the
+   * applier leaves every copy's own value alone. Absent (or `true`) writes it
+   * across the whole stack.
    */
   details?: CardDetails & {
     conditionTouched?: boolean;
@@ -384,5 +380,8 @@ export interface PrintingSelection {
     notesTouched?: boolean;
     acquiredPriceTouched?: boolean;
     priceOverrideTouched?: boolean;
+    alteredTouched?: boolean;
+    proxyTouched?: boolean;
+    misprintTouched?: boolean;
   };
 }

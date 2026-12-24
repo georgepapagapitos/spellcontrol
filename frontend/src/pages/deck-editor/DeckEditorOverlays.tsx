@@ -322,6 +322,11 @@ export function DeckEditorOverlays({
             const copyId = boundCopyId(deck, editingSlot.slotId);
             return (copyId && collectionById?.get(copyId)?.finish) || 'nonfoil';
           })()}
+          // Recorded only when the bound copy is this very printing.
+          finishRecorded={(() => {
+            const copyId = boundCopyId(deck, editingSlot.slotId);
+            return !!copyId && collectionById?.get(copyId)?.scryfallId === editingSlot.card.id;
+          })()}
           resolveAvailability={resolveAvailability}
           resolveOwnedFinishes={resolveOwnedFinishes}
           scope={

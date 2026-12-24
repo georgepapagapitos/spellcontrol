@@ -45,6 +45,8 @@ export interface ScryfallCard {
   oracle_text?: string;
   /** Available finishes for this printing. e.g. ["nonfoil","foil"] or ["etched"]. */
   finishes?: string[];
+  /** An oversized card (a display commander, a plane): not a copy a list line means. */
+  oversized?: boolean;
   /** EDHREC popularity rank. Lower = more popular. Missing for some cards (tokens, weird sets). */
   edhrec_rank?: number;
   /** Scryfall's parsed keyword list (e.g. ["Flying","Lifelink"]). Feeds synergy classification. */

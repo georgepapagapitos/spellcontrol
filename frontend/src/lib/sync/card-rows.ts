@@ -4,7 +4,14 @@
  * printing-group identity (E129). Split out of the driver (`index.ts`) to keep
  * it under its size ceiling.
  */
-import { setPrices, priceKey } from '@/lib/collection/card-prices';
+import {
+  getPrice,
+  setPrices,
+  priceKey,
+  holdsPriceOverride,
+  type PriceEntry,
+} from '@/lib/collection/card-prices';
+import { getCurrency } from '@/lib/collection/currency';
 import type * as estore from './entity-store';
 import type * as queue from './mutation-queue';
 
@@ -22,6 +29,8 @@ export type EnrichedCardish = {
   finish?: string;
   purchasePrice?: number;
   pricedAt?: number;
+  proxy?: boolean;
+  priceOverride?: number;
 };
 
 /** Return a copy of a card's data with the device-local price fields removed. */
@@ -61,18 +70,34 @@ export function cardGroupKeyStr(g: queue.CardGroup): string {
  * next hydrate. Only positive prices are seeded: a placeholder $0 (e.g. a
  * cache-miss card from a prior hydrate) must stay unseeded so it keeps counting
  * as stale and gets a real price on the next refresh, rather than freezing at $0.
+ *
+ * A card does not say which currency its `purchasePrice` is in. It is either
+ * what `applyPrices` read from the cache (the display currency, with the
+ * cache's own `pricedAt`) or a Scryfall USD price with a later one. So a price
+ * is written only where the cache has nothing as new, and only ever as `usd`:
+ * a save must not put a euro figure there, or drop the stored `eur`. A manual
+ * override and a proxy are about one copy, never the printing.
  */
 export function seedCardPrices(cards: ReadonlyArray<EnrichedCardish>): void {
-  const entries: Record<string, { usd: number; pricedAt: number }> = {};
+  const entries: Record<string, PriceEntry> = {};
+  const wantEur = getCurrency() === 'EUR';
   for (const c of cards) {
-    if (c.scryfallId && typeof c.purchasePrice === 'number' && c.purchasePrice > 0) {
-      // Key by printing+finish so a foil copy's price doesn't overwrite the
-      // non-foil entry for the same printing (and vice versa).
-      entries[priceKey(c.scryfallId, c.finish)] = {
-        usd: c.purchasePrice,
-        pricedAt: c.pricedAt ?? Date.now(),
-      };
+    const { scryfallId, finish, purchasePrice: usd, pricedAt } = c;
+    if (!scryfallId || typeof usd !== 'number' || !(usd > 0)) continue;
+    if (c.proxy || holdsPriceOverride(c)) continue;
+    // Key by printing+finish so a foil copy's price doesn't overwrite the
+    // non-foil entry for the same printing (and vice versa).
+    const key = priceKey(scryfallId, finish);
+    const exact = entries[key] ?? getPrice(scryfallId, finish);
+    // What `applyPrices` would read for this copy: a foil or etched copy with
+    // no entry of its own reads the non-foil one.
+    const read = exact ?? getPrice(scryfallId);
+    if (read) {
+      if (!((pricedAt ?? 0) > read.pricedAt)) continue;
+      // A USD-only entry of its own would hide the euro price being read.
+      if (!exact && wantEur && read.eur !== undefined) continue;
     }
+    entries[key] = { ...exact, usd, pricedAt: pricedAt ?? Date.now() };
   }
   setPrices(entries);
 }

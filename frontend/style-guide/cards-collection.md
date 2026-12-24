@@ -833,6 +833,10 @@ same controls, from `components/card/CopyControls` plus the kit:
   convention below. Language keeps its own SelectMenu, now in a `Field` like
   the add picker's, with the same touched-tracking so an edit never rewrites
   a stored language the user didn't touch.
+- **An edit writes only what was changed.** The copy's own finish stays selected
+  and offered on its printing even when Scryfall doesn't list it there, and
+  every untouched field keeps each copy's own value. When a printing swap can't
+  keep the finish, say so before Save: "Not printed in foil. Saves as non-foil."
 - **One finish vocabulary: Non-foil / Foil / Etched** (`FINISH_LABELS`), never
   "Normal", which reads as a frame or a layout beside those fields. The CSV
   export keeps "Normal" because that is what other tools import.
