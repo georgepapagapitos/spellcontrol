@@ -38,7 +38,8 @@ export function bracketPodLine(
   } else absent.push('Game Changers');
 
   const ruthless = ratingOnlyComboFloor(est)?.ruthlessCombos;
-  const combos = b.twoCardComboCount + b.multiCardComboCount;
+  // Loops Spellbook rates low set no floor, but the deck still runs them.
+  const combos = b.twoCardComboCount + b.multiCardComboCount + (b.lowPowerComboCount ?? 0);
   if (ruthless) {
     const more = combos - 1;
     parts.push(

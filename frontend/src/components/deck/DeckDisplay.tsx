@@ -318,6 +318,7 @@ export function DeckDisplay(props: DeckDisplayProps) {
     commander,
     partnerCommander,
     formatConfig,
+    readOnly: props.readOnly,
     illegalCardNames,
     illegalPair,
     taggerReady,

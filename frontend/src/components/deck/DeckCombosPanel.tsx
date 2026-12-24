@@ -11,6 +11,7 @@ import { useCubeStore } from '../../store/cube';
 import { buildAllocationMap, pickCollectionCopy } from '@/lib/collection/allocations';
 import { useDeckCombos } from '@/lib/deck-analysis/use-deck-combos';
 import { useCompleteCombos } from '@/lib/deck-analysis/combo-complete';
+import { ensureCardTags } from '@/lib/cards/card-tags';
 import { partitionCombosByZone } from '@/lib/deck-analysis/combo-zone-partition';
 import { comboPayoffScore } from '@/lib/deck-analysis/combo-payoff';
 import {
@@ -175,11 +176,15 @@ export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function
   const rawOneAway = oneAwaySplit.complete;
   // A combo still waiting for a card it doesn't name isn't in the deck: it
   // lists (and counts) with the one-card-away ones, its row saying what it needs.
-  const { needsCard, pending } = useCompleteCombos(data?.inDeck, deckCards);
+  const { needsCard, pending, unchecked } = useCompleteCombos(data?.inDeck, deckCards);
   const needsCardIds = useMemo(() => new Set(needsCard.map((m) => m.combo.id)), [needsCard]);
   // Not yet known either way: listed nowhere until it is.
-  const unknownIds = useMemo(() => new Set(pending.map((m) => m.combo.id)), [pending]);
+  const unknownIds = useMemo(
+    () => new Set([...pending, ...unchecked].map((m) => m.combo.id)),
+    [pending, unchecked]
+  );
   const checking = pending.length + oneAwaySplit.pending.length > 0;
+  const uncheckedCount = unchecked.length + oneAwaySplit.unchecked.length;
   const inDeckMatches = useMemo(
     () =>
       (data?.inDeck ?? []).filter(
@@ -411,7 +416,19 @@ export const DeckCombosPanel = forwardRef<DeckCombosPanelHandle, Props>(function
 
         {error && <LoadError message={error} onRetry={refetch} retrying={loading} />}
 
-        {!error && matches.length === 0 && !loading && !checking && (
+        {!error && uncheckedCount > 0 && (
+          <LoadError
+            tone="partial"
+            message={
+              uncheckedCount === 1
+                ? "Couldn't check 1 combo that needs a certain kind of card."
+                : `Couldn't check ${uncheckedCount} combos that need a certain kind of card.`
+            }
+            onRetry={() => void ensureCardTags()}
+          />
+        )}
+
+        {!error && matches.length === 0 && !loading && !checking && !uncheckedCount && (
           <div className="deck-combos-empty">
             {tab === 'inDeck' ? (
               !deckHasOracleIds ? (

@@ -8,9 +8,15 @@ import {
   analyzeCommanderDeck,
   detectCombosForAnalysis,
 } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
-import { completableOneAway } from './combo-complete';
+import { completableOneAway, hasUncheckedCombos } from './combo-complete';
+import { ensureCardTags, isCardTagsReady } from '@/lib/cards/card-tags';
 import { setApplyingAnalysis } from '@/lib/sync/applying-analysis';
-import { COMBOS_UNCHECKED, signatureMissesCombos } from './bracket-signature';
+import {
+  ADDS_UNCHECKED_SUFFIX,
+  COMBOS_UNCHECKED,
+  signatureMissesCombos,
+  TAGS_UNCHECKED_SUFFIX,
+} from './bracket-signature';
 import {
   readCachedAnalysis,
   writeCachedAnalysis,
@@ -455,6 +461,21 @@ export function useCommanderBracketAnalysis(args: Args): {
     };
   }, [again, signature]);
 
+  // The signature analyzed without the tag snapshot: run it again if that arrives.
+  const [awaitingTags, setAwaitingTags] = useState<string | null>(null);
+  useEffect(() => {
+    if (!awaitingTags || awaitingTags !== signature) return;
+    let cancelled = false;
+    void ensureCardTags().then(() => {
+      if (cancelled || !isCardTagsReady()) return;
+      setAwaitingTags(null);
+      setHeldSignature(null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [awaitingTags, signature]);
+
   // A deck opened with no analysis in memory (every page load: sync never
   // stores it) gets its last result from this device's cache, so the Power
   // tab shows the last bracket at once instead of "Estimating bracket…". The
@@ -567,6 +588,7 @@ export function useCommanderBracketAnalysis(args: Args): {
       });
     const run = () => {
       inFlight.current++;
+      let unchecked = '';
       withStallTimeout(
         // Commanders count as deck cards for a template requirement, as they
         // do in the Combos panel (a template the commander meets is met).
@@ -584,6 +606,11 @@ export function useCommanderBracketAnalysis(args: Args): {
                 ...cards,
               ])
             : (comboData?.oneAway ?? []);
+          unchecked = hasUncheckedCombos(comboData?.inDeck)
+            ? TAGS_UNCHECKED_SUFFIX
+            : targetBracket && hasUncheckedCombos(comboData?.oneAway)
+              ? ADDS_UNCHECKED_SUFFIX
+              : '';
           return analyzeCommanderDeck({
             commander,
             partnerCommander,
@@ -649,7 +676,7 @@ export function useCommanderBracketAnalysis(args: Args): {
               ? `${signature}${EDHREC_MISSING_SUFFIX[result.edhrecMissing]}`
               : result.partial
                 ? `${signature}${PARTIAL_SUFFIX}`
-                : signature,
+                : `${signature}${unchecked}`,
           };
           publish(analysis);
           // Sync never stores analysis on this device, so keep a copy for the
@@ -663,7 +690,13 @@ export function useCommanderBracketAnalysis(args: Args): {
               rerunRef.current = signature;
               setAgain({ signature, settled: result.settled ?? Promise.resolve() });
             }
-          } else forgetPartialRuns(deckId);
+          } else {
+            forgetPartialRuns(deckId);
+            if (unchecked) {
+              setHeldSignature(signature);
+              setAwaitingTags(signature);
+            }
+          }
         })
         .catch(() => {
           if (reqIdRef.current !== myReqId) return;

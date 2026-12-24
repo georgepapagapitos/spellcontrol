@@ -68,7 +68,8 @@ export function DeckColorBalance({
         color: color as Color,
         demand,
         production,
-        short: demand > 0 && !!shortColors?.has(color),
+        // No source at all is short whatever the simulation made of it.
+        short: demand > 0 && (production === 0 || !!shortColors?.has(color)),
       };
     });
     const colorless = {

@@ -1,10 +1,9 @@
 import { logger } from '@/lib/util/logger';
 import { bestEffortBudget, onCopies } from '@/deck-builder/lib/best-effort';
 import { HARDCODED_GAME_CHANGERS } from '@spellcontrol/deck-metrics';
-import { comboStillNeedsCard } from '@/lib/deck-analysis/combo-complete';
+import { comboStillNeedsCard, waitForCardTags } from '@/lib/deck-analysis/combo-complete';
 import { dropUnbackedColorSwaps } from './colorShortfall';
 import { colorMissReader } from '@/lib/deck-analysis/castability';
-import { ensureCardTags } from '@/lib/cards/card-tags';
 import type {
   ScryfallCard,
   EDHRECCommanderData,
@@ -298,8 +297,9 @@ export function comboMatchesToDetected(
  * before it arrives, the combo reads "unsatisfied" and is persisted under a
  * signature that never recomputes on its own. So wait for the snapshot, but
  * only when an in-deck combo's template actually asks for an oracle tag: the
- * snapshot is 3 MB and every other deck shouldn't pay for it. A failed load
- * leaves those clauses unresolved (no floor), never a wrong "satisfied".
+ * snapshot is 3 MB and every other deck shouldn't pay for it. A failed or slow
+ * load leaves those clauses unresolved (no floor), never a wrong "satisfied",
+ * and the caller runs again once it arrives.
  */
 export async function detectCombosForAnalysis(
   resp: ComboMatchResponse | null | undefined,
@@ -308,7 +308,7 @@ export async function detectCombosForAnalysis(
   const needsTags = resp?.inDeck.some((m) =>
     m.combo.templateQueries?.some((q) => q?.includes('otag:'))
   );
-  if (needsTags) await ensureCardTags().catch(() => undefined);
+  if (needsTags) await waitForCardTags();
   return comboMatchesToDetected(resp, deckCards);
 }
 

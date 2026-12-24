@@ -71,6 +71,12 @@ describe('bracketPodLine', () => {
     expect(bracketPodLine(atraxa, 4, null)).toMatch(/^Bracket 4 \(High-Power\)\. /);
   });
 
+  it('counts a complete loop that set no floor: the page lists it', () => {
+    const line = bracketPodLine(est({ lowPowerComboCount: 1 }), null, null);
+    expect(line).toContain('1 infinite combo.');
+    expect(line).not.toContain('No infinite combos');
+  });
+
   it('says what a clean deck does not run', () => {
     const clean = est({ gameChangerCount: 1, gameChangerNames: ['Rhystic Study'] }, [
       { bracket: 3, reason: '1 Game Changer card' },

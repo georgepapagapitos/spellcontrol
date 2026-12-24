@@ -6,5 +6,9 @@
  * owner-private and never leaves the backend; only this boolean does.
  */
 export function signatureMissesCombos(signature: unknown): boolean {
-  return typeof signature === 'string' && signature.split('|').at(-2) === '?';
+  // `#combos-unchecked`: an in-deck combo couldn't be checked for its unnamed card.
+  return (
+    typeof signature === 'string' &&
+    (signature.endsWith('#combos-unchecked') || signature.split('|').at(-2) === '?')
+  );
 }

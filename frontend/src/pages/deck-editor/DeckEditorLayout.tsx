@@ -203,6 +203,7 @@ export function DeckEditorLayout({
     comboInDeckCount,
     comboOneAwayCount,
     combosPending,
+    combosUnchecked,
     handleViewBracket,
     handleViewEngine,
     handleViewCombos,
@@ -430,6 +431,7 @@ export function DeckEditorLayout({
                   comboInDeck={comboInDeckCount}
                   comboOneAway={comboOneAwayCount}
                   comboOwnedMissing={comboOwnedMissingCount}
+                  comboUnchecked={combosUnchecked}
                   combosLoading={
                     !!formatConfig?.hasCommander && (comboData.loading || combosPending)
                   }
