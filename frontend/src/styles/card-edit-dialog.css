@@ -106,15 +106,31 @@
    the scroller and the footer: stuck inside the scroller it covered the
    removal warning on a phone. It scrolls itself when there is no room. */
 .card-edit-foot-notes {
-  flex: 0 1 auto;
-  min-height: 0;
-  max-height: 30dvh;
+  /* Keeps its own height; the body is what gives way. */
+  flex: 0 0 auto;
+  max-height: 40dvh;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: var(--space-2) var(--space-5);
   border-top: 0.5px solid var(--border);
   font-size: var(--text-xs);
   color: var(--text-muted);
+}
+
+/* With the strip there, the body gives up its floor: the floor squeezed the
+   strip to one unreadable line at 200% text. */
+.card-edit-body:has(~ .card-edit-foot-notes) {
+  min-height: 0;
+}
+
+/* Cancel and Save side by side however large the text: stacked, they pushed
+   Save off a 320x640 screen. */
+.card-edit-dialog .modal-footer {
+  flex-wrap: nowrap;
+}
+
+.card-edit-dialog .modal-footer > button {
+  min-width: 0;
 }
 
 .card-edit-foot-notes p {
