@@ -190,6 +190,27 @@ describe.each([
     await expectCopies(copies('a', 20));
   });
 
+  // A pull delivers the removed copies' tombstones to the device. A copy
+  // brought back over one was counted as already on the server, so the printing
+  // checks named it and the server refused the copy.
+  it.each([
+    ['Undo', () => undo!()],
+    ['a backup restore', (backup: unknown) => store().restoreFromBackup(backup as never)],
+  ])('brings the old cards back with %s after a pull', async (_name, bringBack) => {
+    const backup = store().buildBackupSnapshot();
+    // The device's cursor is past the file, so the next pull hands it the
+    // tombstones of the copies the Replace removed.
+    await tab.sync.refreshNow();
+    await importFile('b', 21);
+    await tab.sync.refreshNow();
+    await tab.settle();
+    server.conflicted.length = 0;
+    await bringBack(backup);
+    await tab.settle();
+    expect(server.conflicted).toEqual([]);
+    await expectCopies(copies('a', 20));
+  });
+
   const replaceAgain = () => store().importCards(file('b', 21) as never, 'b.csv', 'replace');
 
   it('keeps every card when Undo comes while the Replace is still being sent', async () => {
