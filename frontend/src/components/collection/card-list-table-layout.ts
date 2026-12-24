@@ -3,6 +3,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import type { SortField } from '@/types/index';
 import type { SetMap } from '@/lib/api';
 import { getSectionMeta } from '@spellcontrol/binder-routing';
+import { useKeepMeasurements, useMeasureId, useMeasuredRows } from './list-measure-memory';
 import { useScrollContainer } from '@/lib/util/scroll-container';
 import { GRID_GAP_PX, zoomCols, zoomTier } from '@/lib/util/grid-zoom';
 import { GRID_CAPTION_H, GRID_CAPTION_PLATE_PAD, remScale } from '@/components/shared/CardGridCell';
@@ -301,13 +302,18 @@ export function useTableLayout({
     [listLayout, view, phone]
   );
 
+  // Measured row heights survive a trip away, so Back lands on the same rows.
+  const measureId = useMeasureId(resetKey);
+  const listCount = view !== 'grid' ? listLayout.length : 0;
   const listVirtualizer = useVirtualizer({
-    count: view !== 'grid' ? listLayout.length : 0,
+    ...useMeasuredRows(measureId, listCount),
+    count: listCount,
     getScrollElement: () => scrollEl,
     estimateSize: estimateListRowHeight,
     overscan: 20,
     scrollMargin,
   });
+  useKeepMeasurements(listVirtualizer, measureId, listCount);
 
   const gridVirtualizer = useVirtualizer({
     count: gridLayout.length,
