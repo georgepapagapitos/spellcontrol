@@ -111,9 +111,12 @@ describe('analysis with a tag snapshot that does not answer', () => {
 
     // The Combos panel's Retry: the first request is still out and never answers,
     // so the retry must send its own and the analysis must follow that one.
+    const hung = arrive;
     await act(async () => {
       void retryCardTags();
     });
+    // A second request went out; without it, only the hung one could answer.
+    expect(arrive).not.toBe(hung);
     arrive();
     await wait(3_000);
     expect(analyzeCommanderDeck).toHaveBeenCalledTimes(2);
