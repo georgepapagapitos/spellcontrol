@@ -10,6 +10,7 @@ const ensureCardTags = vi.fn(async () => {
 });
 vi.mock('@/lib/cards/card-tags', () => ({
   ensureCardTags: () => ensureCardTags(),
+  isCardTagsReady: () => tagsLoaded,
   isKnownCardTag: (tag: string) => tagsLoaded && tag === 'mana-rock',
   getCardTags: (name: string) => (tagsLoaded && name === 'Mind Stone' ? ['mana-rock'] : []),
 }));
