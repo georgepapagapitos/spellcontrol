@@ -268,6 +268,20 @@ describe('settleTrade', () => {
     expect(replaceAllCardsMock).not.toHaveBeenCalled();
   });
 
+  it('says so when the copy leaving is not the kind agreed (E1238)', async () => {
+    getCardByIdMock.mockResolvedValue({ id: 'scry-jud' } as ScryfallCard);
+    const [sol] = offer().give;
+
+    await settleTrade(
+      offer({ give: [{ ...sol, copies: [{ ...sol.copies[0], language: 'ja' }] }] })
+    );
+
+    const messages = toastShowMock.mock.calls.map((c) => (c[0] as { message: string }).message);
+    expect(messages).toContain(
+      'Gave a different copy. Sol Ring: agreed Japanese; this one is English.'
+    );
+  });
+
   it('still settles when the collection no longer has a card it owed', async () => {
     storeCards = [];
     getCardByIdMock.mockResolvedValue({ id: 'scry-jud' } as ScryfallCard);

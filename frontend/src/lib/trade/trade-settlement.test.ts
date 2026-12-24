@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { planSettlement, describeSettlement } from './trade-settlement';
+import { planSettlement, describeMismatch, describeSettlement } from './trade-settlement';
 import type { TradeCard } from './trades-client';
 import type { EnrichedCard } from '@/types/index';
 import { makeDeckAllocationInfo, type AllocationInfo } from '@/lib/collection/allocations-core';
@@ -390,7 +390,7 @@ describe('describeSettlement', () => {
   });
 
   it('says so plainly when nothing moves', () => {
-    expect(describeSettlement({ remove: [], add: [], short: [], released: [] })).toBe(
+    expect(describeSettlement({ remove: [], add: [], short: [], released: [], differs: [] })).toBe(
       'No collection changes'
     );
   });
@@ -495,12 +495,13 @@ describe('planSettlement keeps the special copy (E1224)', () => {
         condition: pick(grades),
         language: pick([undefined, 'ja']),
       };
-      // The ruling before E1224: printing and finish, a free copy, the grade,
-      // then the price.
+      // The ruling before E1224, with the agreed kind whole (E1238): printing,
+      // finish, grade and language, then a free copy, then the price.
       const old = (c: EnrichedCard) => [
-        -((c.scryfallId === copy.scryfallId ? 4 : 0) + (c.finish === copy.finish ? 2 : 0)),
+        -((c.scryfallId === copy.scryfallId ? 8 : 0) + (c.finish === copy.finish ? 4 : 0)),
+        -Number((c.condition ?? 'nm') === (copy.condition ?? 'nm')),
+        -Number((c.language ?? 'en') === (copy.language ?? 'en')),
         Number(held.has(c.copyId)),
-        -Number(!!copy.condition && c.condition === copy.condition),
         c.purchasePrice,
       ];
       const best = [...collection].sort((x, y) => {
@@ -510,5 +511,56 @@ describe('planSettlement keeps the special copy (E1224)', () => {
       const [chosen] = leaves(named(copy), collection, held);
       expect(old(collection.find((c) => c.copyId === chosen)!)).toEqual(old(best));
     }
+  });
+});
+
+describe('planSettlement gives the agreed kind (E1238)', () => {
+  const sol = (copyId: string, over: Partial<EnrichedCard> = {}) =>
+    owned({ copyId, name: 'Sol Ring', oracleId: 'o-sol', scryfallId: 'scry-c21', ...over });
+  const named = (copy: Partial<TradeCard['copies'][number]> = {}) => [
+    line({
+      oracleId: 'o-sol',
+      name: 'Sol Ring',
+      copies: [{ scryfallId: 'scry-c21', finish: 'nonfoil', ...copy }],
+    }),
+  ];
+  const held = (id: string) =>
+    new Map([[id, makeDeckAllocationInfo('d', 'Elves', '#000', 'Sol Ring')]]);
+
+  it('keeps the agreed Japanese copy ahead of a cheaper English one', () => {
+    const plan = planSettlement(
+      named({ language: 'ja' }),
+      [],
+      [sol('ja', { language: 'ja', purchasePrice: 40 }), sol('en', { purchasePrice: 1 })]
+    );
+    expect(plan.remove.map((r) => r.copyId)).toEqual(['ja']);
+    expect(plan.differs).toEqual([]);
+  });
+
+  it('keeps an agreed English copy ahead of a cheaper Japanese one', () => {
+    const collection = [
+      sol('ja', { language: 'ja', purchasePrice: 1 }),
+      sol('en', { purchasePrice: 9 }),
+    ];
+    expect(planSettlement(named(), [], collection).remove[0].copyId).toBe('en');
+  });
+
+  it('gives the agreed copy even when only a deck holds it', () => {
+    const collection = [sol('ja', { language: 'ja' }), sol('en')];
+    const plan = planSettlement(named({ language: 'ja' }), [], collection, held('ja'));
+    expect(plan.remove[0].copyId).toBe('ja');
+  });
+
+  it('says so when the agreed kind is not there', () => {
+    const plan = planSettlement(named({ language: 'ja', condition: 'lp' }), [], [sol('en')]);
+    expect(plan.remove[0].copyId).toBe('en');
+    expect(plan.differs.map(describeMismatch)).toEqual([
+      'Sol Ring: agreed LP, Japanese; this one is NM, English.',
+    ]);
+  });
+
+  it('never gives a proxy for a real card', () => {
+    const collection = [sol('proxy', { proxy: true, purchasePrice: 0 }), sol('real')];
+    expect(planSettlement(named(), [], collection).remove[0].copyId).toBe('real');
   });
 });

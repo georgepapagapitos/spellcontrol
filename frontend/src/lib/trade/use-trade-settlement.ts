@@ -12,7 +12,7 @@ import { waitForCollectionHydration } from '@/lib/sync/local-cards';
 import { waitForPullQuiescent } from '@/lib/sync';
 import { isPullPartial } from '@/lib/sync/partial-pull';
 import { pinnedCopies } from '@/lib/collection/removal-order';
-import { planSettlement, describeSettlement } from './trade-settlement';
+import { planSettlement, describeSettlement, describeMismatch } from './trade-settlement';
 import {
   listTrades,
   markTradeSettled,
@@ -188,6 +188,10 @@ async function applySettlement(offer: TradeOffer): Promise<boolean> {
         .join(', ')}. Removed what was there instead.`,
       tone: 'warn',
     });
+  }
+  if (plan.differs.length > 0) {
+    const lines = [...new Set(plan.differs.map(describeMismatch))];
+    toast.show({ message: `Gave a different copy. ${lines.join(' ')}`, tone: 'warn' });
   }
   if (plan.released.length > 0) {
     // The remap has already left each slot as a card still needed (the

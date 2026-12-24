@@ -1,6 +1,13 @@
 import type { EnrichedCard } from '@/types/index';
 import type { AllocationInfo } from '@/lib/collection/allocations-core';
 import { compareRemoval, type CopyClaims } from '@/lib/collection/removal-order';
+import {
+  finishLabel,
+  gradeLabel,
+  gradeOf,
+  languageLabel,
+  languageOf,
+} from '@/lib/collection/copy-kind';
 import type { TradeCard, TradeCopy } from './trades-client';
 
 /**
@@ -59,6 +66,8 @@ export interface SettlementPlan {
   short: SettlementShortfall[];
   /** Claimed copies that left with nothing free to replace them. */
   released: SettlementRelease[];
+  /** Copies leaving that are not the kind agreed. */
+  differs: AgreedMismatch[];
 }
 
 /**
@@ -69,17 +78,50 @@ export interface SettlementPlan {
  * an edit: someone who changed a card's quantity between proposing and settling
  * has different copyIds for the same physical cards. Matching on
  * scryfallId + finish survives that, and degrades to "any copy of this card"
- * only when the exact printing genuinely is not there.
+ * only when the exact printing genuinely is not there. Then the grade, then the
+ * language.
  */
 function matchScore(owned: EnrichedCard, oracleId: string, copy: TradeCopy): number {
   const sameCard =
     (owned.oracleId && owned.oracleId === oracleId) || owned.scryfallId === copy.scryfallId;
   if (!sameCard) return -1;
   let score = 0;
-  if (owned.scryfallId === copy.scryfallId) score += 4;
-  if (owned.finish === copy.finish) score += 2;
-  if (copy.condition && owned.condition === copy.condition) score += 1;
+  if (owned.scryfallId === copy.scryfallId) score += 8;
+  if (owned.finish === copy.finish) score += 4;
+  // A line that names no printing agreed no grade or language either.
+  if (!copy.scryfallId) return score;
+  if (gradeOf(owned) === gradeOf(copy)) score += 2;
+  if (languageOf(owned) === languageOf(copy)) score += 1;
   return score;
+}
+
+/** Every bit of the score: the copy is the kind that was agreed. */
+const AS_AGREED = 15;
+
+/** A copy leaving that is not the kind agreed, because none of that kind was there. */
+export interface AgreedMismatch {
+  name: string;
+  agreed: TradeCopy;
+  leaving: EnrichedCard;
+}
+
+/** "Sol Ring: agreed Japanese, this one is English." */
+export function describeMismatch({ name, agreed, leaving }: AgreedMismatch): string {
+  const wanted: string[] = [];
+  const got: string[] = [];
+  const compare = (want: string, has: string) => {
+    if (want === has) return;
+    wanted.push(want);
+    got.push(has);
+  };
+  if (leaving.scryfallId !== agreed.scryfallId) {
+    wanted.push('another printing');
+    got.push(`${leaving.setCode.toUpperCase()} #${leaving.collectorNumber}`);
+  }
+  compare(finishLabel(agreed.finish), finishLabel(leaving.finish));
+  compare(gradeLabel(agreed), gradeLabel(leaving));
+  compare(languageLabel(agreed), languageLabel(leaving));
+  return `${name}: agreed ${wanted.join(', ')}; this one is ${got.join(', ')}.`;
 }
 
 /**
@@ -90,10 +132,10 @@ function matchScore(owned: EnrichedCard, oracleId: string, copy: TradeCopy): num
  * @param receive what they get (the counterparty's side, printings resolved)
  * @param owned  the person's current collection
  * @param allocated copies decks and physical cubes hold (`buildAllocationMap`).
- *   A free copy leaves before a claimed one of the same printing and finish,
- *   so a trade never pulls a card out of a deck while an identical one sits in
- *   a binder. Printing and finish still outrank it: when the named printing is
- *   only in a deck, that is the card that physically changed hands.
+ *   A free copy leaves before a claimed one of the same kind, so a trade never
+ *   pulls a card out of a deck while an identical one sits in a binder. The
+ *   agreed kind still outranks it: when that is only in a deck, that is the
+ *   card that physically changed hands.
  * @param pinned copies pinned to a binder. Used only to break a tie between
  *   copies this ruling would otherwise treat alike (see `prefer`).
  *
@@ -113,6 +155,7 @@ export function planSettlement(
 ): SettlementPlan {
   const remove: SettlementRemoval[] = [];
   const short: SettlementShortfall[] = [];
+  const differs: AgreedMismatch[] = [];
   // A copy may only be spent once across the whole plan — two lines asking for
   // the same printing must not both claim it.
   const claimed = new Set<string>();
@@ -130,7 +173,8 @@ export function planSettlement(
     for (const copy of wanted) {
       let best: EnrichedCard | null = null;
       for (const candidate of owned) {
-        if (claimed.has(candidate.copyId)) continue;
+        // A proxy is never traded, so it never leaves in a real copy's place.
+        if (claimed.has(candidate.copyId) || candidate.proxy) continue;
         if (matchScore(candidate, card.oracleId, copy) < 0) continue;
         if (!best || prefer(candidate, best, card.oracleId, copy, { allocated, pinned }))
           best = candidate;
@@ -141,6 +185,9 @@ export function planSettlement(
       }
       claimed.add(best.copyId);
       remove.push({ copyId: best.copyId, name: best.name });
+      if (copy.scryfallId && matchScore(best, card.oracleId, copy) < AS_AGREED) {
+        differs.push({ name: card.name, agreed: copy, leaving: best });
+      }
     }
     if (missing > 0) short.push({ name: card.name, missing });
   }
@@ -151,7 +198,7 @@ export function planSettlement(
   const released: SettlementRelease[] = [];
   const freeLeft = new Map<string, number>();
   for (const c of owned) {
-    if (claimed.has(c.copyId) || allocated.has(c.copyId)) continue;
+    if (claimed.has(c.copyId) || allocated.has(c.copyId) || c.proxy) continue;
     freeLeft.set(c.name, (freeLeft.get(c.name) ?? 0) + 1);
   }
   for (const r of remove) {
@@ -169,20 +216,19 @@ export function planSettlement(
     }
   }
 
-  return { remove, add, short, released };
+  return { remove, add, short, released, differs };
 }
 
 /**
- * Whether `a` should leave before `b`. Printing and finish come first (they
- * are what physically changed hands), then a free copy over one a deck or cube
- * holds, then condition, then cheapest: the same ruling copiesByValue applies
- * to every automatic pick. Price only matters on a degraded match (the pinned
- * printing is gone, any copy of the card will do), where collection order
- * could silently hand over the most valuable printing.
+ * Whether `a` should leave before `b`. The agreed kind comes first (printing,
+ * finish, grade, language: what physically changes hands), then a free copy
+ * over one a deck or cube holds, then cheapest: the same ruling copiesByValue
+ * applies to every automatic pick. Price only matters between copies that are
+ * equally what was agreed, where collection order could silently hand over the
+ * most valuable one.
  *
- * Only copies still level after all that are told apart by the named language,
- * then by which is plainer (`compareRemoval`). Plainness never outranks what
- * was agreed, or the price.
+ * Only copies still level after all that are told apart by which is plainer
+ * (`compareRemoval`). Plainness never outranks what was agreed, or the price.
  */
 function prefer(
   a: EnrichedCard,
@@ -193,19 +239,13 @@ function prefer(
 ): boolean {
   const aScore = matchScore(a, oracleId, copy);
   const bScore = matchScore(b, oracleId, copy);
-  // Bit 0 of the score is condition; the rest is printing and finish.
-  if (aScore >> 1 !== bScore >> 1) return aScore > bScore;
+  if (aScore !== bScore) return aScore > bScore;
   const aFree = !claims.allocated.has(a.copyId);
   const bFree = !claims.allocated.has(b.copyId);
   if (aFree !== bFree) return aFree;
-  if (aScore !== bScore) return aScore > bScore;
   const aPrice = a.purchasePrice || 0;
   const bPrice = b.purchasePrice || 0;
   if (aPrice !== bPrice) return aPrice < bPrice;
-  if (copy.language) {
-    const aSpeaks = (a.language ?? 'en') === copy.language;
-    if (aSpeaks !== ((b.language ?? 'en') === copy.language)) return aSpeaks;
-  }
   return compareRemoval(a, b, claims) < 0;
 }
 

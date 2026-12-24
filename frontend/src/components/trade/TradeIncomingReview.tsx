@@ -24,6 +24,7 @@ import type { TradeCard } from '@/lib/trade/trades-client';
 import type { EnrichedCard } from '@/types/index';
 import { toast } from '@/store/toasts';
 import { Button } from '@/components/shared/Button';
+import { LeavingCopies } from './LeavingCopies';
 import { PrintingChoices } from './PrintingChoices';
 import { ThumbButton } from './ReviewThumb';
 import { TradePreviewCarousel, type TradePreviewState } from './TradePreviewCarousel';
@@ -199,6 +200,8 @@ export function TradeIncomingReview({
     resolved.flatMap((r) => r.choice.line.copies)
   );
 
+  const giveCards = resolved.map((r) => toTradeCardFromCopies(r.choice.line, r.copies));
+
   // The server checks the resolved side against the ask, so a short line would
   // be rejected there anyway. Catching it here keeps the reason legible.
   const short = resolved.filter((r) => r.copies.length !== r.choice.asked.quantity);
@@ -218,7 +221,7 @@ export function TradeIncomingReview({
 
   function accept() {
     if (blocked || busy) return;
-    onAccept(resolved.map((r) => toTradeCardFromCopies(r.choice.line, r.copies)));
+    onAccept(giveCards);
   }
 
   // Tapping any thumb opens the carousel across the whole deal, give then get.
@@ -317,6 +320,7 @@ export function TradeIncomingReview({
                 </li>
               ))}
             </ul>
+            <LeavingCopies give={giveCards} title="Leaves your collection when you accept:" />
           </section>
 
           <section className="trade-review-side" aria-label="You get">

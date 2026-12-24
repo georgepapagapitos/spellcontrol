@@ -282,3 +282,21 @@ describe('incoming review', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
+
+describe('the copies an accept takes are named first (E1238)', () => {
+  it('lists the exact copy with its kind and what makes it special', () => {
+    storeState = {
+      cards: [copyOf({ ...cheap, altered: true, notes: 'signed', language: 'ja' }), beta],
+      binders: [],
+    };
+    mount();
+    const dialog = openReview();
+    const leaving = within(dialog).getByText(
+      'Leaves your collection when you accept:'
+    ).parentElement!;
+    expect(leaving.textContent).toContain(
+      'Sol Ring: CMD #120 · Non-foil · NM · Japanese · altered · note “signed”'
+    );
+    expect(leaving.textContent).not.toContain('LEA');
+  });
+});
