@@ -109,8 +109,8 @@ describe('a euro viewer sees the price of a printing just added or picked (E1225
 describe('a finish change with the printings lookup down (E1225)', () => {
   it('does not write the foil price into the non-foil entry', async () => {
     setPrices({
-      p1: { usd: 2, pricedAt: Date.now() },
-      'p1:foil': { usd: 40, pricedAt: Date.now() },
+      p1: { usd: 2, pricedAt: Date.now() - 3_600_000 },
+      'p1:foil': { usd: 40, pricedAt: Date.now() - 3_600_000 },
     });
     useCollectionStore.setState({
       cards: [
