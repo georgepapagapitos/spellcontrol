@@ -47,12 +47,20 @@
 
 .deck-size-prompt-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-2) var(--space-3);
   background: var(--surface-raised);
   border: 0.5px solid var(--border);
   border-radius: var(--radius);
+}
+
+/* At large text the button drops to its own line: beside the text it covered
+   the card's name and ran out of the row. */
+.deck-size-prompt-row > .text-stack {
+  flex: 1 1 6rem;
+  min-width: 0;
 }
 
 /* Portrait mini-card thumb (add-panel treatment) — inside the row's preview
@@ -155,6 +163,7 @@
 .deck-size-prompt-act {
   /* A primary Button: look and floor come from `.btn-primary`. */
   flex: 0 0 auto;
+  margin-left: auto;
 }
 
 .deck-size-prompt-empty {
@@ -203,5 +212,21 @@
 @media (pointer: coarse) {
   .deck-size-prompt-showall {
     min-height: 44px;
+  }
+}
+
+/* Short on room for the text size (a phone at 200% text, a landscape phone):
+   the header and the stacked footer buttons took the whole sheet, leaving the
+   suggestions and "Pick another card…" a strip of padding. The sheet scrolls
+   as one instead. `em` in a media query follows the browser's text size. */
+@media (max-height: 36em) {
+  .card-picker-sheet.deck-size-prompt {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .deck-size-prompt .deck-size-prompt-body {
+    flex: 0 0 auto;
+    overflow-y: visible;
   }
 }
