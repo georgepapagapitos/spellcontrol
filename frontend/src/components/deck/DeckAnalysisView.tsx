@@ -629,7 +629,9 @@ function RolesPanel({
       <p className="deck-roles-note">
         Each card counts once, under its main role.
         {librarySize ? (
-          <span className="deck-roles-note-line">Odds are on the play, before a mulligan.</span>
+          <span className="deck-roles-note-line">
+            Odds are on the play, before a mulligan. Ramp counts 2 mana or less.
+          </span>
         ) : null}
       </p>
       <ul className="list-stack deck-roles">
@@ -679,8 +681,7 @@ function RolesPanel({
                   <span>{it.sub}</span>
                   {odds && (
                     <span className="deck-roles-odds">
-                      {it.role === 'ramp' ? '2 mana or less, by' : 'By'} turn {odds.turn} ·{' '}
-                      <b>{formatChance(odds.chance)}</b>
+                      By turn {odds.turn} · <b>{formatChance(odds.chance)}</b>
                     </span>
                   )}
                 </div>

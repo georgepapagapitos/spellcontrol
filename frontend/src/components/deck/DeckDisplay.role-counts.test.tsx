@@ -158,7 +158,7 @@ describe('DeckDisplay role counts: one number per role', () => {
   it('names ramp subtypes in words, and quotes turn-2 odds from 2-mana ramp only', () => {
     const rows = renderDeck({ activeView: 'power' }).container.querySelectorAll('.deck-roles li');
     expect(rows[0].textContent).toContain('Ramp: 1');
-    expect(rows[0].textContent).toContain('2 mana or less, by turn 2');
+    expect(rows[0].textContent).toContain('By turn 2');
     const threeDrop = slots([{ ...card('Cultivate', 'Sorcery'), cmc: 3 }]);
     const slow = renderDeck({ activeView: 'power', cards: threeDrop });
     expect(slow.container.querySelector('.deck-roles li')!.textContent).not.toContain('turn 2');
