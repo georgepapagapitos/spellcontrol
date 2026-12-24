@@ -4,13 +4,13 @@ import { useDecksStore } from '@/store/decks';
 import {
   buildAllocationMap,
   dedupeCubeAllocations,
-  pickCollectionCopy,
   makeDeckAllocationInfo,
   type AllocationInfo,
 } from '@/lib/collection/allocations-core';
 import { printingFinishKey } from '@/lib/collection/collection-mutations';
 import { carryDerived } from '@/lib/sync/held-rows';
 import { isPullPartial } from '@/lib/sync/partial-pull';
+import { copiesNamed, pickOwnedCopy } from '@/lib/collection/derived';
 
 /**
  * Re-resolve every physical cube's pick→copy bindings against a replaced
@@ -68,14 +68,11 @@ export function remapCubeAllocations(newCollection: EnrichedCard[]): void {
       let pick: EnrichedCard | null = null;
       if (slot.printingFinishKey) {
         pick =
-          newCollection.find(
-            (c) =>
-              !claimed.has(c.copyId) &&
-              c.name === slot.card.name &&
-              printingFinishKey(c) === slot.printingFinishKey
+          copiesNamed(newCollection, slot.card.name).find(
+            (c) => !claimed.has(c.copyId) && printingFinishKey(c) === slot.printingFinishKey
           ) ?? null;
       }
-      if (!pick) pick = pickCollectionCopy(slot.card.name, newCollection, claimed);
+      if (!pick) pick = pickOwnedCopy(slot.card.name, newCollection, claimed);
       const allocatedCopyId = pick ? pick.copyId : null;
       const newKey = pick ? printingFinishKey(pick) : null;
       if (pick) take(pick.copyId, pick.name);

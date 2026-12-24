@@ -12,7 +12,7 @@ import {
   compareCopyPreference,
   type AllocationInfo,
 } from './allocations-core';
-import { allocationMap, collectionIndex } from './derived';
+import { allocationMap, collectionIndex, pickOwnedCopy } from './derived';
 
 // The pure claim model + the functions the stores need at module scope live in
 // ./allocations-core, so the stores can import them without cycling back
@@ -82,7 +82,7 @@ export function allocateCardsForImport(
   claimed: Map<string, AllocationInfo>
 ): DeckCard[] {
   return cardList.map((card) => {
-    const pick = pickCollectionCopy(card.name, collection, claimed, card.id);
+    const pick = pickOwnedCopy(card.name, collection, claimed, card.id);
     if (pick)
       claimed.set(pick.copyId, makeDeckAllocationInfo('__pending__', '__pending__', '', card.name));
     return newDeckCard(card, pick?.copyId ?? null);
