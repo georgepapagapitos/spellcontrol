@@ -419,3 +419,18 @@
     animation: none;
   }
 }
+
+/* A phone on its side has no height to give the strip: each seat's name and
+   permanent count share a line, and wrap only where they can't (E1176: at
+   200% text two lines took 136px of 320). */
+@media (max-height: 500px) and (orientation: landscape) {
+  .opponent-rail--presence .opponent-entry__trigger {
+    flex-flow: row wrap;
+    align-items: center;
+    column-gap: var(--space-3);
+  }
+
+  .opponent-rail--presence .opponent-entry__head {
+    flex: 1 1 auto;
+  }
+}

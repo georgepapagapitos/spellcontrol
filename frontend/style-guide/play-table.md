@@ -373,6 +373,10 @@ these are the rulings specific to sharing one board with a real, live game.
   bar's right end outside combat, so a phone can always hit back. The open
   strip reuses the same `HordeFelt` battlefield the desktop half does, at a
   smaller card density.
+- **A phone on its side never centers an own-row hand** (E1176). When large
+  text leaves no room beside the piles, the hand stands at the left edge over
+  the Hand button, tucked as tightly as beside them; corner controls paint
+  over cards, never cards over controls; and each rail seat takes one line.
 - **In combat, the damage total moves into the horde's own chrome, never
   over a card on either board.** On a phone it goes into the band's bar. On
   desktop (`HordeAttackBanner` in `.horde-half-combat`) it is one row,

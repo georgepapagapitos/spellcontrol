@@ -4937,8 +4937,38 @@ button.playtest-card-pt__value--editable {
      completes. (The corner stack stands clear of the lane, above.) */
   .playtest-zones-tab {
     top: auto;
-    bottom: 4.5rem;
+    /* Never off the top: at 200% text the label is 246px on a screen of 320
+       (E1176). 11em is its length plus a little, at the tab's own size. */
+    bottom: max(0px, min(4.5rem, calc(100% - 11em)));
     transform: none;
+  }
+
+  /* A hand on a row of its own has no free row to take here: centered above
+     the shelf it rose into the corner stacks and covered React and Hold at
+     200% text (E1176). It stands at the left edge, just over the Hand
+     button, tucked as tightly as beside the piles (so not `own`, which
+     Hand.tsx spreads across the whole width). No bottom padding: its box
+     would cover the button. */
+  .playtest-board[data-fan-row='own'] .playtest-hand--fan {
+    --pt-fan-row: squat;
+    /* Narrower cards on the narrowest screens: at 568px wide the full size
+       reached over the library's label. */
+    --pt-card-w: min(22vh, max(56px, 30vw - 118px));
+    --pt-card-h: calc(var(--pt-card-w) * 1.4);
+    left: var(--space-3);
+    bottom: 2.25rem;
+    padding-bottom: 0;
+    transform: none;
+  }
+
+  .playtest-board[data-fan-row='own'] .playtest-hand--fan .playtest-hand__cards {
+    padding-bottom: 0;
+  }
+
+  /* Where the two still meet (an online table at 568 by 320), the controls
+     paint over the cards, never the cards over the controls. */
+  .playtest-corner.playtest-corner--tr {
+    z-index: 4;
   }
 }
 
