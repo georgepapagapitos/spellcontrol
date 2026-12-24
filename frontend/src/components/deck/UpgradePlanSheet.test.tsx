@@ -277,6 +277,17 @@ describe('UpgradePlanSheet', () => {
     expect(planRows().length).toBeGreaterThan(0);
   });
 
+  it.each([
+    ['the analysis failed', { analysisState: 'error' as const }],
+    ['there is no commander data', { edhrecMissing: 'no-page' as const, moves: [] }],
+  ])('offers no Apply and no figures when %s', (_case, over) => {
+    render(<UpgradePlanSheet {...props(over)} />);
+    expect(screen.queryByText('To buy')).toBeNull();
+    const apply = screen.queryByRole('button', { name: /^Apply [0-9]+ swap/ });
+    expect((apply as HTMLButtonElement | null)?.disabled ?? true).toBe(true);
+    expect(screen.queryByText(/to buy$/)).toBeNull();
+  });
+
   it('says the objective found no upgrade, not that the budget is short', () => {
     // E540 S9: every swap scores worse, or gives up a card the deck relies on.
     const refuseAll = {

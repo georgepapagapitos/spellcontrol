@@ -710,10 +710,14 @@ export function UpgradePlanSheet({
         })()
       : null;
 
+  // Nothing to stand behind: the body says why, and no figures or Apply go with it.
+  const noAnalysis = analysisState === 'error' || (!!edhrecMissing && moves.length === 0);
+  const failed = !!facts?.failed || noAnalysis;
+
   let body: JSX.Element;
   if (facts?.failed) {
     body = <DeckAnalysisSkeleton status="error" onRetry={facts.retry} />;
-  } else if (analysisState === 'error' || (edhrecMissing && moves.length === 0)) {
+  } else if (noAnalysis) {
     body = (
       <DeckAnalysisSkeleton
         status={analysisState === 'error' ? 'error' : (edhrecMissing ?? 'error')}
@@ -855,7 +859,7 @@ export function UpgradePlanSheet({
   }
 
   const count = plan.picks.length;
-  const ready = !loading && !facts?.failed && count > 0;
+  const ready = !loading && !failed && count > 0;
   const applyLabel = `Apply ${count} ${count === 1 ? 'swap' : 'swaps'}`;
 
   return (
@@ -890,7 +894,7 @@ export function UpgradePlanSheet({
               {controls}
             </Disclosure>
           )}
-          {!loading && !facts?.failed && summary}
+          {!loading && !failed && summary}
         </div>
         <div className="upgrade-plan-main">{body}</div>
       </div>
