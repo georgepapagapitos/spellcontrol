@@ -109,7 +109,9 @@ export function PrintingChoices({
               <span className="printing-choice-meta">
                 <DeckBadge allocations={claims} nonInteractive />
                 <BinderBadge binders={binders} nonInteractive />
-                <span className="printing-choice-price">{formatMoney(group.price)}</span>
+                <span className="printing-choice-price">
+                  {formatMoney(group.price, { zeroAsDash: true })}
+                </span>
               </span>
             </span>
             {onSet ? (

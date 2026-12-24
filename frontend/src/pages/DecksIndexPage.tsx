@@ -876,7 +876,12 @@ export function DecksIndexPage() {
                             <span className="decks-index-card-detail" title={detail}>
                               {detail}
                             </span>
-                            {value > 0 && (
+                            {unpriced > 0 && (
+                              <span className="decks-index-card-unpriced">
+                                {unpricedNote(unpriced)}
+                              </span>
+                            )}
+                            {(value > 0 || unpriced > 0) && (
                               <span
                                 className="decks-index-card-value"
                                 title={
@@ -885,7 +890,10 @@ export function DecksIndexPage() {
                                     : undefined
                                 }
                               >
-                                {formatMoney(value, { wholeDollars: value >= 10 })}
+                                {formatMoney(value, {
+                                  wholeDollars: value >= 10,
+                                  zeroAsDash: true,
+                                })}
                               </span>
                             )}
                           </span>

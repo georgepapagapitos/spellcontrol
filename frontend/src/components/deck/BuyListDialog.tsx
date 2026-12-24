@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { Download, ExternalLink, X } from 'lucide-react';
 import { Modal } from '@/components/overlays/Modal';
-import { formatMoney } from '@/lib/collection/format-money';
+import { formatMoney, unpricedNote } from '@/lib/collection/format-money';
 import { getOwnPrice } from '@/lib/collection/printing-prices';
 import type { CardTally } from '@/lib/deck-analysis/card-tally';
 import './BuyListDialog.css';
@@ -52,6 +52,10 @@ export function BuyListDialog({ tally, currency, title, onClose, onPickCard }: P
   );
   const total = useMemo(() => rows.reduce((sum, r) => sum + r.price, 0), [rows]);
   const count = useMemo(() => tally.reduce((sum, t) => sum + t.count, 0), [tally]);
+  const unpriced = useMemo(
+    () => rows.reduce((sum, r) => sum + (r.price > 0 ? 0 : r.count), 0),
+    [rows]
+  );
 
   const handleDownload = () => {
     const blob = new Blob([text], { type: 'text/plain' });
@@ -78,7 +82,9 @@ export function BuyListDialog({ tally, currency, title, onClose, onPickCard }: P
         />
       </div>
       <p className="buy-list-meta">
-        {count} {count === 1 ? 'card' : 'cards'} missing · {formatMoney(total, { currency })}
+        {count} {count === 1 ? 'card' : 'cards'} missing ·{' '}
+        {formatMoney(total, { currency, zeroAsDash: true })}
+        {unpriced > 0 && ` · ${unpricedNote(unpriced)}`}
       </p>
       <ul className="buy-list-rows">
         {rows.map((r) => (
@@ -91,7 +97,9 @@ export function BuyListDialog({ tally, currency, title, onClose, onPickCard }: P
             >
               <span className="buy-list-row-qty">{r.count}×</span>
               <span className="buy-list-row-name">{r.name}</span>
-              <span className="buy-list-row-price">{formatMoney(r.price, { currency })}</span>
+              <span className="buy-list-row-price">
+                {formatMoney(r.price, { currency, zeroAsDash: true })}
+              </span>
             </button>
           </li>
         ))}

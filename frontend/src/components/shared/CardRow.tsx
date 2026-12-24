@@ -24,7 +24,7 @@ import { TypeIcon } from './ManaSymbol';
 import { CONDITION_OPTIONS, LANGUAGE_OPTIONS } from '@/lib/collection/copy-options';
 import { getCardType } from '@spellcontrol/binder-routing';
 import { getColorKey, COLOR_INFO } from '@spellcontrol/binder-routing';
-import { formatMoney } from '@/lib/collection/format-money';
+import { formatCardPrice } from '@/lib/collection/format-money';
 import { useCardThumb } from '@/lib/cards/card-thumbs';
 import { CARD_TABLE_COLUMNS, type CardTableCol } from './CardTable';
 import { CardName } from '@/components/shared/CardName';
@@ -224,7 +224,7 @@ export function CardRow({
           —
         </span>
       ) : (
-        formatMoney(amount, { currency: card.priceCurrency })
+        formatCardPrice(amount, card)
       );
     // One entry per `CardTableCol`. The record is exhaustive by type, so a
     // column added to the vocabulary fails to compile until it has a cell —
@@ -439,7 +439,7 @@ export function CardRow({
                 </span>
               ) : (
                 <>
-                  {formatMoney(card.purchasePrice * qty, { currency: card.priceCurrency })}
+                  {formatCardPrice(card.purchasePrice * qty, card)}
                   <PriceOverrideBadge card={card} />
                 </>
               )}

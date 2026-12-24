@@ -46,6 +46,16 @@ export function deckValue(
   return total;
 }
 
+/** How many of a deck's cards {@link deckValue} has no price for. */
+export function deckUnpriced(
+  deck: Pick<Deck, 'commander' | 'partnerCommander' | 'cards'>,
+  currency: Currency = getCurrency()
+): number {
+  return [deck.commander, deck.partnerCommander, ...deck.cards.map((c) => c.card)].filter(
+    (card) => card && !(priceOf(card, currency) > 0)
+  ).length;
+}
+
 /** The copy ids of collection copies flagged as proxies (`EnrichedCard.proxy`). */
 export function proxyCopyIdsOf(
   collection: readonly { copyId: string; proxy?: boolean }[]
@@ -68,6 +78,8 @@ export interface OwnDeckValue {
   value: number;
   /** What the proxies would add at market. Left out of `value`. */
   proxied: number;
+  /** Cards left out of `value`: they have no price in this currency. */
+  unpriced: number;
 }
 
 /**
@@ -93,14 +105,18 @@ export function ownDeckValue(
 ): OwnDeckValue {
   let value = 0;
   let proxied = 0;
+  let unpriced = 0;
   const add = (card: ScryfallCard, proxy: boolean) => {
     const price = priceOf(card, currency);
     if (proxy) proxied += price;
-    else value += price;
+    else {
+      value += price;
+      if (!(price > 0)) unpriced++;
+    }
   };
   const seat = (copyId: string | null | undefined) => !!copyId && proxyCopyIds.has(copyId);
   if (deck.commander) add(deck.commander, seat(deck.commanderAllocatedCopyId));
   if (deck.partnerCommander) add(deck.partnerCommander, seat(deck.partnerCommanderAllocatedCopyId));
   for (const dc of deck.cards) add(dc.card, isProxySlot(dc, proxyCopyIds));
-  return { value, proxied };
+  return { value, proxied, unpriced };
 }

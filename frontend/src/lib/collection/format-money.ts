@@ -76,3 +76,19 @@ export function formatMoneyTally(
 ) {
   return formatMoney(value, { ...opts, wholeDollars: Math.abs(value) >= 10 });
 }
+
+/**
+ * One card's price. A missing price is stored as 0 and reads "—", never 0.00; a
+ * proxy really is worth 0.
+ */
+export function formatCardPrice(
+  amount: number | null | undefined,
+  card: { proxy?: boolean; priceCurrency?: string }
+): string {
+  return formatMoney(amount, { currency: card.priceCurrency, zeroAsDash: !card.proxy });
+}
+
+/** A total's footnote for the cards it leaves out: `3 without a price`. */
+export function unpricedNote(count: number): string {
+  return `${count.toLocaleString('en-US')} without a price`;
+}

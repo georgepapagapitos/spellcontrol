@@ -14,7 +14,7 @@ import {
   useGridCaptionPrefs,
   type GridCaptionPrefs,
 } from '../shared/CardGridCell';
-import { formatMoney } from '@/lib/collection/format-money';
+import { formatCardPrice } from '@/lib/collection/format-money';
 
 export interface CardOwnership {
   owned: boolean;
@@ -142,9 +142,7 @@ export function SharedCardTile({
       ? capitalize(enriched.rarity)
       : null;
   const caption =
-    hideValue || !captionPrefs.sortValue
-      ? null
-      : formatMoney(enriched.purchasePrice, { currency: enriched.priceCurrency });
+    hideValue || !captionPrefs.sortValue ? null : formatCardPrice(enriched.purchasePrice, enriched);
   const note = noteProp ?? (spare ? spareLabel(spareCount ?? 1) : null);
 
   return (
