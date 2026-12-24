@@ -727,29 +727,7 @@ export class ScryfallCache {
     if (!front) return null;
 
     try {
-      const stmt = this.db.prepare(
-        `SELECT c.data AS data, l.cached_at AS lookup_cached_at, c.cached_at AS card_cached_at
-           FROM card_lookups l
-           JOIN cards c ON c.scryfall_id = l.scryfall_id
-          WHERE l.lookup_key >= ? AND l.lookup_key < ?`
-      );
-      const rows = stmt.all(`ns:${front}|`, `ns:${front}|￿`) as Array<{
-        data: string;
-        lookup_cached_at: number;
-        card_cached_at: number;
-      }>;
-
-      const now = Date.now();
-      const cards: ScryfallCard[] = [];
-      for (const row of rows) {
-        if (now - row.lookup_cached_at > maxAgeMs) continue;
-        if (now - row.card_cached_at > maxAgeMs) continue;
-        try {
-          cards.push(normalizeCardImages(JSON.parse(row.data)));
-        } catch {
-          /* skip malformed */
-        }
-      }
+      const cards = this.printingsByFrontName(front, maxAgeMs);
       if (cards.length === 0) return null;
       const plain = opts.avoidRenamed ? cards.filter((c) => !flavorNameOf(c)) : cards;
       const pool = plain.length > 0 ? plain : cards;
@@ -778,6 +756,66 @@ export class ScryfallCache {
         : (cheapestBy('usd') ?? cheapestBy('usd_foil') ?? pool[0]);
     } catch (err) {
       logger.error('[cache] getCheapestByName failed, treating as cache miss:', err);
+      return null;
+    }
+  }
+
+  /** Every cached printing under a lowercased front-face name, inside `maxAgeMs`. */
+  private printingsByFrontName(front: string, maxAgeMs: number): ScryfallCard[] {
+    const stmt = this.db.prepare(
+      `SELECT c.data AS data, l.cached_at AS lookup_cached_at, c.cached_at AS card_cached_at
+         FROM card_lookups l
+         JOIN cards c ON c.scryfall_id = l.scryfall_id
+        WHERE l.lookup_key >= ? AND l.lookup_key < ?`
+    );
+    const rows = stmt.all(`ns:${front}|`, `ns:${front}|￿`) as Array<{
+      data: string;
+      lookup_cached_at: number;
+      card_cached_at: number;
+    }>;
+
+    const now = Date.now();
+    const cards: ScryfallCard[] = [];
+    for (const row of rows) {
+      if (now - row.lookup_cached_at > maxAgeMs) continue;
+      if (now - row.card_cached_at > maxAgeMs) continue;
+      try {
+        cards.push(normalizeCardImages(JSON.parse(row.data)));
+      } catch {
+        /* skip malformed */
+      }
+    }
+    return cards;
+  }
+
+  /**
+   * The cheapest cached printing of `card` (same oracle id) made in `finish`,
+   * for a list line that names a card and a finish but no printing. A printing
+   * under its own crossover name and an oversized card are passed over, as is
+   * anything priced higher; unpriced ones lose to any price. Null when none is
+   * cached, which leaves the caller's choice standing.
+   */
+  getCheapestInFinish(
+    card: Pick<ScryfallCard, 'name' | 'oracle_id'>,
+    finish: 'foil' | 'etched',
+    maxAgeMs: number = TTL_MS
+  ): ScryfallCard | null {
+    if (!card.oracle_id) return null;
+    try {
+      const front = card.name.split(' // ')[0].trim().toLowerCase();
+      const made = this.printingsByFrontName(front, maxAgeMs).filter(
+        (c) => c.oracle_id === card.oracle_id && c.finishes?.includes(finish) && !c.oversized
+      );
+      const plain = made.filter((c) => !flavorNameOf(c));
+      const priceOf = (c: ScryfallCard): number =>
+        Number(c.prices?.[finish === 'foil' ? 'usd_foil' : 'usd_etched'] || Infinity);
+      let best: ScryfallCard | null = null;
+      for (const c of plain.length > 0 ? plain : made) {
+        if (!best || priceOf(c) < priceOf(best)) best = c;
+      }
+      return best;
+    } catch (err) {
+      logger.error('[cache] getCheapestInFinish failed, keeping the name lookup:', err);
       return null;
     }
   }
