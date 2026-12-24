@@ -34,7 +34,11 @@ export async function loadTaggerData(): Promise<TaggerData | null> {
 
   fetchPromise = (async () => {
     try {
-      const res = await fetch(TAG_REPO_URL, { cache: 'no-cache' });
+      // A connection that never answers is dropped, so a retry asks again.
+      const res = await fetch(TAG_REPO_URL, {
+        cache: 'no-cache',
+        signal: AbortSignal.timeout(60_000),
+      });
       if (!res.ok) throw new Error("Couldn't load the tagger snapshot.");
       const data: TaggerData = await res.json();
       cached = data;

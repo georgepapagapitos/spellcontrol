@@ -221,6 +221,7 @@ export function DeckEditorLayout({
     crossDeckMoves,
     liveRoleCounts,
     replaceCuts,
+    bannedNames,
   } = analysis;
   const { landUpgrades, aiScope, setAiAgrees, refinePool, substitutionPlan, aiAgrees } = refine;
   const { handleApplyCoachMove, handleApplyCostSwaps, bracketFitSwapName, handleApplyPlan } =
@@ -616,7 +617,7 @@ export function DeckEditorLayout({
                           deckId: deck.id,
                           tools: upgradePlanTools,
                           open: planOpen,
-                          landsLoading: refine.landsLoading,
+                          inputsLoading: refine.landsLoading || !bannedNames,
                           onOpenChange: setPlanOpen,
                           onApply: handleApplyPlan,
                         }

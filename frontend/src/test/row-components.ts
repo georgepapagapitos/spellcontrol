@@ -77,7 +77,7 @@ export const NOT_COVERED: Record<string, string> = {
   'components/collection/StatsBar.tsx#BreakdownRow': INTERNAL,
   'components/collection/StatsBar.tsx#InsightRow': INTERNAL,
   'components/deck/NewArrivalsSheet.tsx#ArrivalRowItem': INTERNAL,
-  'components/deck/UpgradePlanSheet.tsx#LeftOutItem': INTERNAL,
+  'components/deck/UpgradePlanLeftOutItem.tsx#LeftOutItem': INTERNAL,
   'components/deck/DeckAnalysisPanel.tsx#SuggestionRow': INTERNAL,
   'components/deck/EnginePanel.tsx#SuggestionTile': INTERNAL,
   'components/deck/DeckCastability.tsx#CastabilityItem': INTERNAL,
