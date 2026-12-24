@@ -414,3 +414,50 @@
     height: 62px;
   }
 }
+
+/* Large text on a narrow screen (E1230): the header and footer left the plan
+   no height, and the spend and Estimate lines ran off the side. The whole
+   sheet scrolls, and those lines wrap. No match at the default text size. */
+@media (width <= 17em) {
+  .modal-backdrop.upgrade-plan-backdrop > .upgrade-plan-modal {
+    overflow-y: auto;
+  }
+
+  .upgrade-plan-panes {
+    flex: none;
+    overflow: visible;
+  }
+
+  .upgrade-plan-side,
+  .upgrade-plan-main {
+    padding-inline: var(--space-2);
+  }
+
+  .upgrade-plan-spend,
+  .upgrade-plan-line,
+  .upgrade-plan-leftout-item {
+    flex-wrap: wrap;
+  }
+
+  /* A figure never breaks (E1165), so the big one gives up some size. */
+  .upgrade-plan-spend-amount {
+    font-size: max(var(--text-lg), min(var(--text-2xl), 13vw));
+  }
+
+  .upgrade-plan-line-key,
+  .upgrade-plan-leftout-text {
+    flex: 1 1 100%;
+  }
+
+  .upgrade-plan-leftout-text {
+    overflow-wrap: anywhere;
+  }
+
+  /* "Keep {card}" is a nowrap button, and a card name can be one long word. */
+  .upgrade-plan-row-main .upgrade-plan-keep {
+    max-width: 100%;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

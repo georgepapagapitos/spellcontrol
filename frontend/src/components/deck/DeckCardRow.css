@@ -464,3 +464,36 @@
 .deck-card-row-contention.is-short {
   color: var(--warn-text);
 }
+
+/* Large text on a narrow screen (E1235). At 320px with 200% text the art and
+   the nowrap buttons took the whole row, the body shrank to nothing and its
+   badges ran about 217px off the side. The body takes its own line, the
+   buttons wrap under it, and a chip or a long name may break. A media query
+   in em, not @container page: the sheets and the card preview that hold this
+   row are portaled outside `.app-main`. No match at the default text size. */
+@media (width <= 17em) {
+  .deck-card-row {
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
+  }
+
+  /* min-width beats the basis the Coach feed gives the body (CoachFeed.css). */
+  .deck-card-row > .deck-card-row-body {
+    flex-basis: 100%;
+    min-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .deck-card-row .deck-card-row-badges * {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  .deck-card-row > .deck-card-row-secondary-act,
+  .deck-card-row > .deck-card-row-act {
+    max-width: 100%;
+    margin-left: auto;
+    white-space: normal;
+  }
+}
