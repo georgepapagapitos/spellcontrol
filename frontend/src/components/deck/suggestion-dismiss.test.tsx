@@ -145,11 +145,11 @@ describe('Similar cards: Not for this deck', () => {
     expect(labelsOf('undo')).toEqual([expect.objectContaining({ surface: 'similar' })]);
   });
 
-  it('renders nothing once every similar card is hidden', () => {
-    const { container } = renderStrip();
+  it('says there is no match once every similar card is hidden', () => {
+    renderStrip();
     hideFromMenu('Cultivate');
     hideFromMenu('Farseek');
-    expect(container.querySelector('.similar-cards')).toBeNull();
+    expect(screen.getByText(/^No close match for /)).toBeTruthy();
   });
 });
 

@@ -57,6 +57,30 @@ vi.mock('@/deck-builder/services/substitutes', async (orig) => ({
   ...(await orig<typeof import('@/deck-builder/services/substitutes')>()),
   prepareSubstituteRanking: async () => false,
 }));
+// Similar cards ranks from the jobs index: every card here does the same job,
+// so only the rules can keep one off the list.
+vi.mock('@/lib/coach/card-jobs', async (orig) => {
+  const actual = await orig<typeof import('@/lib/coach/card-jobs')>();
+  return {
+    ...actual,
+    loadCardJobs: async () =>
+      actual.indexCardJobs({
+        generatedAt: '',
+        tags: ['rock', 'other'],
+        cards: Object.fromEntries(
+          [...(world.cards as Map<string, ScryfallCard>).values()].map((c) => [
+            c.name,
+            // Popular enough to be offered; a filler shares nothing.
+            `${c.color_identity.join('')}|1|${c.name.startsWith('Filler') ? '1' : '0'}`,
+          ])
+        ),
+      }),
+  };
+});
+vi.mock('@/deck-builder/services/deckBuilder/cardSimilar', async (orig) => ({
+  ...(await orig<typeof import('@/deck-builder/services/deckBuilder/cardSimilar')>()),
+  loadCardSimilar: async () => null,
+}));
 vi.mock('@/lib/search/use-search-cards', () => ({ useSearchCards: () => ({ results: [] }) }));
 vi.mock('@/components/deck/useSubstituteRanking', () => ({ useSubstituteRanking: () => false }));
 vi.mock('@/deck-builder/services/deckBuilder/commanderDeckAnalysis', async (orig) => ({
@@ -340,6 +364,8 @@ describe('every suggestion surface keeps the hard rules', () => {
       await settle();
       const found = [...similar.result.current.owned, ...similar.result.current.discovery];
       for (const c of found) row('similar', c.name, hardRule(c.name, deck), where);
+      // An empty list would pass every rule.
+      expect(found.length, `similar ${where}`).toBeGreaterThan(0);
       similar.unmount();
 
       // Cost plan: what "Apply all drop-ins" would add.

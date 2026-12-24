@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { GapAnalysisCard, ScryfallCard } from '@/deck-builder/types';
+import type { GapAnalysisCard } from '@/deck-builder/types';
 import type { Change } from '@/lib/coach/deck-change';
 import { encodeSnapshot, type SnapshotMeta } from '../cardFacts/codec';
 import { extractCardFacts } from '../cardFacts/extract';
@@ -10,12 +10,7 @@ import {
   substituteRankingReady,
   subscribeSubstituteRanking,
 } from './index';
-import {
-  ownedAlternativesReranker,
-  rankSimilarCards,
-  rankSwapAlternatives,
-  roleForTaggerRole,
-} from './surfaces';
+import { ownedAlternativesReranker, rankSwapAlternatives, roleForTaggerRole } from './surfaces';
 import { SUBSTITUTE_TEST_CARDS } from './test-cards.fixtures';
 
 const META: SnapshotMeta = {
@@ -42,8 +37,6 @@ const snapshot = JSON.parse(
   )
 );
 const facts = (name: string) => extractCardFacts(SUBSTITUTE_TEST_CARDS[name]);
-const scryfall = (name: string, colorIdentity: string[] = []): ScryfallCard =>
-  ({ ...SUBSTITUTE_TEST_CARDS[name], color_identity: colorIdentity }) as unknown as ScryfallCard;
 const staple = (name: string, role: string): GapAnalysisCard => ({
   name,
   role,
@@ -65,7 +58,6 @@ describe('before the card facts load', () => {
     expect(
       rankSwapAlternatives('Grave Pact', 'removal', [{ name: 'Dictate of Erebos' }], [])
     ).toBeNull();
-    expect(rankSimilarCards(scryfall('Grave Pact'), [], { deckNames: [] })).toBeNull();
   });
 
   it('loads them once, tells subscribers, and survives a failed fetch', async () => {
@@ -158,21 +150,5 @@ describe('once the facts are loaded', () => {
       'Dictate of Erebos',
     ]);
     expect(out[0].whyFactors?.[0].text).toMatch(/^Same effect/);
-  });
-
-  it('ranks Similar cards owned-first, drops what the deck identity or a land rule forbids', () => {
-    const pool = [
-      { card: scryfall('Swords to Plowshares', ['W']), ownership: 'owned' as const },
-      { card: scryfall('Dictate of Erebos', ['B']), ownership: 'unowned' as const },
-      { card: scryfall('Butcher of Malakir', ['B']), ownership: 'owned' as const },
-      { card: scryfall('Butcher of Malakir', ['B']), ownership: 'owned' as const },
-    ];
-    const out = rankSimilarCards(scryfall('Grave Pact', ['B']), pool, {
-      identity: ['B'],
-      deckNames: [],
-    })!;
-    expect(out.map((c) => c.name)).toEqual(['Butcher of Malakir', 'Dictate of Erebos']);
-    expect(out[0].whyFactors?.[0].text).toMatch(/^Same effect/);
-    expect(out[0].ownership).toBe('owned');
   });
 });

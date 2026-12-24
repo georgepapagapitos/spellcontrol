@@ -15,6 +15,7 @@ import type { ScryfallCard } from '@/deck-builder/types';
 // a card Swap this card already lists.
 
 const sent = vi.hoisted(() => [] as Record<string, unknown>[]);
+const sourced = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/util/analytics', () => ({
   sendBeaconPayload: (p: Record<string, unknown>) => sent.push(p),
   normalizePath: (p: string) => p,
@@ -30,11 +31,14 @@ vi.mock('./useSimilarCards', () => {
     freeCount: 0,
   });
   return {
-    useSimilarCards: () => ({
-      owned: [row('Cultivate', 'owned')],
-      discovery: [row('Farseek', 'unowned'), row('Nature’s Lore', 'unowned')],
-      loading: false,
-    }),
+    useSimilarCards: () => {
+      sourced();
+      return {
+        owned: [row('Cultivate', 'owned')],
+        discovery: [row('Farseek', 'unowned'), row('Nature’s Lore', 'unowned')],
+        loading: false,
+      };
+    },
   };
 });
 
@@ -90,9 +94,14 @@ describe('suggestion sections in the card preview', () => {
     expect(swapToggle.getAttribute('aria-expanded')).toBe('false');
     expect(swapToggle.textContent).toContain('2 options · 1 in your collection');
     const similarToggle = screen.getByRole('button', { name: /Similar cards/ });
-    expect(similarToggle.textContent).toContain('3 cards · 1 in your collection');
+    // Similar cards states no count: counting would mean doing its work unasked.
+    expect(similarToggle.textContent).toContain('Cards that do the same job');
     expect(screen.queryAllByText('Swap in')).toHaveLength(0);
     expect(sent).toEqual([]);
+    // Closed means no work: nothing is sourced until the section is opened.
+    expect(sourced).not.toHaveBeenCalled();
+    fireEvent.click(similarToggle);
+    expect(sourced).toHaveBeenCalled();
   });
 
   it('open on a tap, record the rows as shown, and stay open for the next card', () => {
