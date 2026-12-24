@@ -305,16 +305,15 @@ export function useTableLayout({
   // Measured row heights survive a trip away, so Back lands on the same rows.
   const measureId = useMeasureId(resetKey);
   const listCount = view !== 'grid' ? listLayout.length : 0;
-  const measured = useMeasuredRows(measureId, listCount);
   const listVirtualizer = useVirtualizer({
-    initialMeasurementsCache: measured,
+    ...useMeasuredRows(measureId, listCount),
     count: listCount,
     getScrollElement: () => scrollEl,
     estimateSize: estimateListRowHeight,
     overscan: 20,
     scrollMargin,
   });
-  useKeepMeasurements(listVirtualizer, measureId, listCount, measured);
+  useKeepMeasurements(listVirtualizer, measureId, listCount);
 
   const gridVirtualizer = useVirtualizer({
     count: gridLayout.length,

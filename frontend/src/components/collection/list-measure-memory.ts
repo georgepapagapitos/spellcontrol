@@ -1,6 +1,11 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual';
+import {
+  measureElement,
+  type VirtualItem,
+  type Virtualizer,
+  type VirtualizerOptions,
+} from '@tanstack/react-virtual';
 
 /**
  * Row heights a virtualized list had measured, kept per history entry and list
@@ -10,17 +15,23 @@ import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual';
  *
  * A remembered height can be wrong: the rows were edited while the list was
  * away, or the text size changed while it was on screen. The virtualizer
- * corrects the scroll position when an estimate turns out wrong, but not when a
- * measured height changes while you scroll up, so stale heights made the rows
- * jump. So until a remembered row has been measured again, it is corrected the
- * way an estimate is, whatever made it stale. The row count, viewport width,
- * text size and type set are checked too, so heights known to be for another
- * layout are not used at all.
+ * corrects the scroll position when a row's first measurement differs from its
+ * estimate, but not when a measured height changes while you scroll up, so
+ * stale heights made the rows jump. So a remembered height that proves wrong is
+ * forgotten just before the virtualizer takes the new one, which makes that a
+ * first measurement again. The row count, viewport width, text size and type
+ * set are checked too, so heights known to be for another layout are not used.
  *
- * Call `useMeasuredRows` for the virtualizer's `initialMeasurementsCache`, then
- * hand the virtualizer and those rows to `useKeepMeasurements`.
+ * Do not reach for `shouldAdjustScrollPositionOnItemSizeChange` instead: while
+ * it is set, the virtualizer walks the whole list for every row that changes.
+ *
+ * Spread `useMeasuredRows` into the virtualizer's options and hand the
+ * virtualizer to `useKeepMeasurements`.
  */
 type Sizes = Array<[key: VirtualItem['key'], size: number]>;
+type Seeded = Partial<
+  Pick<VirtualizerOptions<HTMLElement, Element>, 'initialMeasurementsCache' | 'measureElement'>
+>;
 
 const saved = new Map<string, { layout: string; sizes: Sizes }>();
 
@@ -37,48 +48,50 @@ export function useMeasureId(order: string): string {
   return `${useLocation().key}|${order}`;
 }
 
-/** Read once, on mount: the only time the virtualizer takes a seed. */
-export function useMeasuredRows(id: string, count: number): VirtualItem[] | undefined {
-  const [rows] = useState(() => {
-    const entry = saved.get(id);
-    if (!entry || entry.layout !== layoutOf(count)) return undefined;
+function seeded(sizes: Sizes): Seeded {
+  // Remembered rows that no measurement has confirmed or replaced yet.
+  const unchecked = new Set(sizes.map(([key]) => key));
+  return {
     // The virtualizer reads only key and size from a seed; it lays rows out itself.
-    return entry.sizes.map(([key, size]) => ({
+    initialMeasurementsCache: sizes.map(([key, size]) => ({
       key,
       size,
       index: Number(key),
       start: 0,
       end: size,
       lane: 0,
-    }));
+    })),
+    measureElement: (element, entry, list) => {
+      const size = measureElement(element, entry, list);
+      const key = list.options.getItemKey(list.indexFromElement(element));
+      if (!unchecked.has(key)) return size;
+      // Without an entry the answer is only the remembered height read back.
+      const wrong = size !== list.itemSizeCache.get(key);
+      if (wrong) list.itemSizeCache.delete(key);
+      if (wrong || entry) unchecked.delete(key);
+      return size;
+    },
+  };
+}
+
+/** Read once, on mount: the only time the virtualizer takes a seed. */
+export function useMeasuredRows(id: string, count: number): Seeded {
+  const [options] = useState(() => {
+    const entry = saved.get(id);
+    return entry && entry.layout === layoutOf(count) ? seeded(entry.sizes) : {};
   });
-  return rows;
+  return options;
 }
 
 export function useKeepMeasurements(
   virtualizer: Virtualizer<HTMLElement, Element>,
   id: string,
-  count: number,
-  seed: VirtualItem[] | undefined
+  count: number
 ): void {
-  // Seeded rows that have not been measured on this visit.
-  const [unchecked] = useState(() => new Set(seed?.map((row) => row.key)));
   const latest = useRef({ virtualizer, id, count });
   useLayoutEffect(() => {
     latest.current = { virtualizer, id, count };
   });
-  // In an effect is early enough: the rows that attach before it do so at the
-  // top of the list, and the restored offset is set after it.
-  useLayoutEffect(() => {
-    if (!seed) return;
-    latest.current.virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (row, _delta, list) => {
-      const offset = list.scrollOffset ?? 0;
-      // The virtualizer's own rule, with a seeded row counted as unmeasured.
-      return unchecked.delete(row.key) || !list.itemSizeCache.has(row.key)
-        ? row.start < offset
-        : row.start + row.size <= offset && list.scrollDirection !== 'backward';
-    };
-  }, [seed, unchecked]);
   useLayoutEffect(
     () => () => {
       const { virtualizer, id, count } = latest.current;
