@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { hasCardFacts, loadCardFacts } from '@/deck-builder/services/cardFacts';
 
 /** The card facts snapshot: loaded when first `wanted`, `retry` after a failure. */
@@ -22,5 +22,6 @@ export function useCardFactsReady(wanted = true) {
     setFailed(false);
     setAttempt((n) => n + 1);
   }, []);
-  return { ready, failed, retry };
+  // One object per state: the upgrade plan's tools are memoized on it.
+  return useMemo(() => ({ ready, failed, retry }), [ready, failed, retry]);
 }

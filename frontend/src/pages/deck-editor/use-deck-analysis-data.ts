@@ -208,8 +208,8 @@ export function useDeckAnalysisData({
       flagged: [...(deck.optimizeSwaps?.removals ?? []), ...(deck.misfits ?? [])],
     });
     return { ...tools, cardFacts };
-    // taggerReady: the protections read the tagger.
-  }, [planOpen, deck, mainboardComboData, liveRoleCounts, taggerReady, cardFacts]);
+    // liveRoleCounts is recomputed when the tagger loads, so the protections are too.
+  }, [planOpen, deck, mainboardComboData, liveRoleCounts, cardFacts]);
 
   const replaceCuts = useReplaceCuts(
     deck,
