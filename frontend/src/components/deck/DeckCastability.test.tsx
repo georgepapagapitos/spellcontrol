@@ -48,7 +48,7 @@ describe('DeckCastability', () => {
       )
     ).toBeTruthy();
     expect(screen.getByText('Turn 6 · needs 95%')).toBeTruthy();
-    expect(screen.getByText(/no red on time in 10% of games/)).toBeTruthy();
+    expect(screen.getByText(/not enough red on time in 10% of games/)).toBeTruthy();
     expect(screen.getByText('At the bar:')).toBeTruthy();
     expect(screen.getByText('Over 4,000 goldfish games.')).toBeTruthy();
   });

@@ -69,7 +69,7 @@ describe('winning results lead (E625)', () => {
     const [m] = winningCombos({ oneAway: [HENGE] }, DEATH);
     const c = fromComboCompletion(m, 'The Great Henge');
     expect(c.reason).toBe(
-      'Commander Spellbook lists a combo with The Great Henge and Viscera Seer.'
+      'Commander Spellbook lists a combo with The Great Henge + Viscera Seer.'
     );
   });
 
@@ -81,7 +81,7 @@ describe('winning results lead (E625)', () => {
       deckPayoffs: DEATH,
     }).filter((x) => x.cardName === 'The Great Henge');
     expect(move.detail).toBe(
-      'Commander Spellbook lists a combo with The Great Henge and Viscera Seer. Add The Great Henge.'
+      'Commander Spellbook lists a combo with The Great Henge + Viscera Seer. Add The Great Henge.'
     );
   });
 });

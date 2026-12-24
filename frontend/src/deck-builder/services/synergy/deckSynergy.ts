@@ -70,16 +70,15 @@ export const PATH_AXES: Partial<Record<WinConCategory, readonly AxisKey[]>> = {
  * six cards out of ninety-nine are not an engine. A voltron commander is the
  * payoff of its own equipment and auras.
  */
-export function namedEngine<T extends { axis: AxisKey; producers: number; payoffs: number }>(
-  axes: readonly T[] | undefined,
-  win: WinConCategory | undefined
-): T | undefined {
+export function namedEngine<
+  T extends { axis: AxisKey; producers: number; payoffs: number; unnamed?: boolean },
+>(axes: readonly T[] | undefined, win: WinConCategory | undefined): T | undefined {
   const path = (win && PATH_AXES[win]) || [];
   const big = (axes ?? [])
     .map((a) => (win === 'voltron' && path.includes(a.axis) ? { ...a, payoffs: a.payoffs + 1 } : a))
     // "Group hug" is a claim about intent the cards don't make: the same
     // every-player draws feed a punisher deck.
-    .filter((a) => a.axis !== 'grouphug')
+    .filter((a) => a.axis !== 'grouphug' && !a.unnamed)
     .filter((a) => isEngine(a.producers, a.payoffs) && a.producers + a.payoffs >= NAMED_ENGINE_MIN)
     .sort((a, b) => b.producers + b.payoffs - (a.producers + a.payoffs));
   const onPath = big.find((a) => path.includes(a.axis));

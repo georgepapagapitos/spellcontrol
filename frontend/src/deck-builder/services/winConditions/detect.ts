@@ -19,6 +19,7 @@ import {
 import type { ParsedCard } from '../synergy/text';
 import { classifyCard } from '../synergy/classify';
 import { PATH_AXES, type DeckSynergy } from '../synergy/deckSynergy';
+import { caresAboutDeaths } from '../synergy/deaths';
 import type { CardLike } from '../synergy/text';
 import type { WinCondition, WinConditionAnalysis } from './types';
 import { loopConverts, type DeckPayoffs } from './comboPayoffs';
@@ -329,17 +330,22 @@ const PAGE_MIN_PAYOFFS = 6;
 /** Alternate win cards before they are called the way the deck wins. */
 const PAGE_MIN_ALT_WINS = 5;
 
-/** Spellbook calls it infinite: a loop, not two cards that simply win. */
-const isLoop = (c: DetectedComboForWinCon): boolean => c.results.some((r) => /infinite/i.test(r));
-
-/** A listed result that is the end of the game, not a board that could win one. */
+/** A listed result that is the end of the game, matched whole: any qualifier
+ *  ("with an even life total", "to most creatures", "target opponent") is not. */
 const CERTAIN_END_RE =
-  /\bwin the game\b|\bloses? the game\b|(?<!near-)\binfinite (?:damage|lifeloss)\b(?! to (?:target |each |all )?(?:creature|planeswalker))/i;
+  /^(?:(?:you )?win the game|each (?:opponent|other player) loses the game|infinite (?:damage|lifeloss)(?: to (?:each|all) (?:opponents?|players?))?)\.?$/i;
+
+/** A loop proper: "near-infinite" lines run out. */
+const isLoop = (c: DetectedComboForWinCon): boolean =>
+  c.results.some((r) => /(?<!near-)\binfinite/i.test(r));
 
 /** A loop whose own results end the game. Without the loop, a listed win still
- *  leans on things the data doesn't say (Approach of the Second Sun cast twice). */
+ *  leans on things the data doesn't say (Approach of the Second Sun cast twice);
+ *  a near-infinite result anywhere makes it a one-shot. */
 const endsGame = (c: DetectedComboForWinCon): boolean =>
-  isLoop(c) && c.results.some((l) => CERTAIN_END_RE.test(l) && !COMBO_NOT_WIN_RE.test(l));
+  isLoop(c) &&
+  !c.results.some((l) => /near-infinite/i.test(l)) &&
+  c.results.some((l) => CERTAIN_END_RE.test(l));
 
 /** "Commander Spellbook"-neutral line under the combo path: every piece of one
  *  example, and no kind of result. */
@@ -421,6 +427,7 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
         : axes;
     })
   );
+  const commandersIn = [commander, partnerCommander].filter((c): c is CardLike => !!c);
   // The commander's own words, for what the axes don't read: Neyali's "tokens
   // you control", Atraxa's proliferate (it adds poison counters).
   const commanderSays = (re: RegExp) =>
@@ -431,6 +438,7 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
       return commanderAxes.has('tokens') || commanderSays(/\btokens you control\b/);
     }
     if (category === 'poison' && commanderSays(/\bproliferate\b/)) return true;
+    if (category === 'aristocrats' && !caresAboutDeaths(commandersIn)) return false;
     return (PATH_AXES[category] ?? []).some((axis) => commanderAxes.has(axis));
   };
 
@@ -696,8 +704,15 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
     const auraCards: string[] = [];
     for (const card of cards) {
       const parsed = parseCard(card);
-      if (/\bequip\b/.test(parsed.oracle)) equipCards.push(card.name);
-      if (/enchant creature\b/.test(parsed.oracle)) auraCards.push(card.name);
+      // On the page "N equipment" counts Equipment, not cards that mention
+      // equip costs (Puresteel Paladin, Forge Anew).
+      const equips = input.forPage
+        ? /\bequipment\b/.test(parsed.typeLine)
+        : /\bequip\b/.test(parsed.oracle);
+      const enchants = /enchant creature\b/.test(parsed.oracle);
+      if (equips) equipCards.push(card.name);
+      if (enchants && (!input.forPage || /\baura\b/.test(parsed.typeLine)))
+        auraCards.push(card.name);
     }
     const gearCount = equipCards.length + auraCards.length;
     const voltronInvested = investedSet.has('equipment') || investedSet.has('auras');

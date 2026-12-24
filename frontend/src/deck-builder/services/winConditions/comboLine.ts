@@ -5,7 +5,6 @@
  */
 export function comboLine(pieces: readonly string[], lead?: string): string {
   const named = lead ? [lead, ...pieces.filter((p) => p !== lead)] : [...pieces];
-  const list =
-    named.length > 1 ? `${named.slice(0, -1).join(', ')} and ${named[named.length - 1]}` : named[0];
-  return `Commander Spellbook lists a combo with ${list}.`;
+  // Plus signs, since card names hold commas ("Grimgrin, Corpse-Born").
+  return `Commander Spellbook lists a combo with ${named.join(' + ')}.`;
 }

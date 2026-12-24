@@ -37,7 +37,7 @@ function read(id: string) {
   }).primary?.category;
   const engine = namedEngine(axisCounts(analyzeDeckSynergy(library).axes), win)?.axis;
 
-  const unsourced = analyzeCastability(commanders, library).unsourced.map(colorWord);
+  const unsourced = analyzeCastability(commanders, library).unsourced?.map(colorWord) ?? [];
   const identity = [...new Set(commanders.flatMap((c) => c.color_identity ?? []))];
   const broken = buildValidationChecklist({
     cards: all,

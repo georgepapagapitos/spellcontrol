@@ -43,6 +43,17 @@ describe('a card that could make blue', () => {
     }
   );
 
+  // No reminder text to fall back on: the token's name is the whole evidence.
+  it.each(['Create two Treasure tokens.', 'Create a Gold token.'])('"%s"', (oracle_text) => {
+    const maker = { name: 'Maker', type_line: 'Sorcery', oracle_text } as ScryfallCard;
+    expect(couldMakeColor(maker, 'U')).toBe(true);
+  });
+
+  it('says nothing while a card has no text to read', () => {
+    const unread = { name: 'Unread', type_line: 'Artifact' } as ScryfallCard;
+    expect(analyzeCastability([], [CARDS.Counterspell, unread]).unsourced).toBeUndefined();
+  });
+
   it('reads a land-type changer and a basic by their type', () => {
     expect(couldMakeColor(bare('Urborg, Tomb of Yawgmoth'), 'B')).toBe(true);
     expect(couldMakeColor(bare('Yavimaya, Cradle of Growth'), 'G')).toBe(true);

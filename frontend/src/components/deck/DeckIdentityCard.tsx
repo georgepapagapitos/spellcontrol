@@ -23,6 +23,7 @@ import {
 } from '@/deck-builder/services/deckBuilder/deckIdentity';
 import type { WinConCategory } from '@/deck-builder/services/winConditions/types';
 import { analyzeDeckSynergy } from '@/deck-builder/services/synergy/deckSynergy';
+import { creatureTypePlurals } from '@/deck-builder/services/synergy/text';
 import { getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
 import { gluePhrases } from '@/lib/util/glue-phrases';
@@ -76,6 +77,31 @@ const STATUS_GLYPH: Record<CheckStatus, string> = { pass: '✓', fail: '✗', pe
 const CHECK_TO_LANE: Record<string, LaneId> = { colors: 'lands' };
 
 // ── Helpers ───────────────────────────────────────────────────────────────
+
+/** Win paths that are also a plain name for how a deck plays. */
+const PATH_NAMES: Partial<Record<WinConCategory | 'none', string>> = {
+  voltron: 'Voltron',
+  mill: 'Mill',
+};
+
+/** Fewest creatures of one type before the type speaks for the deck. */
+const TRIBE_MIN = 12;
+
+/** The creature type most of the creatures share, plural ("Vampires"). */
+function sharedCreatureType(cards: readonly ScryfallCard[]): string | null {
+  const counts = new Map<string, number>();
+  let creatures = 0;
+  for (const card of cards) {
+    const [types, subtypes] = getFrontFaceTypeLine(card).split('—');
+    if (!/\bCreature\b/.test(types)) continue;
+    creatures++;
+    for (const t of subtypes?.trim().split(/\s+/) ?? []) counts.set(t, (counts.get(t) ?? 0) + 1);
+  }
+  const top = [...counts].sort((a, b) => b[1] - a[1])[0];
+  if (!top || top[1] < TRIBE_MIN || top[1] * 2 <= creatures) return null;
+  const plural = creatureTypePlurals(top[0].toLowerCase())[0];
+  return plural.charAt(0).toUpperCase() + plural.slice(1);
+}
 
 // ── Main component ─────────────────────────────────────────────────────────
 
@@ -135,15 +161,20 @@ export function DeckIdentityCard({
 
   // The engine is read off the 99, as the analysis behind the Power tab reads it.
   const inCommandZone = (commander ? 1 : 0) + (partnerCommander ? 1 : 0);
+  const named = !!detected?.archetypeLabel;
   const lead = useMemo(() => {
     const library = cards.slice(inCommandZone);
     const spells = library.filter((c) => !getFrontFaceTypeLine(c).toLowerCase().includes('land'));
-    return engineSentence(analyzeDeckSynergy(library), spells, winCategory);
-  }, [cards, inCommandZone, winCategory]);
-
-  // Human format label ("Commander"), falling back to the raw id for unknown formats.
-  const formatLabel =
-    (DECK_FORMAT_CONFIGS as Partial<Record<string, { label: string }>>)[format]?.label ?? format;
+    // A named archetype is read without the win path, so the sentence is too:
+    // the two lines name one engine.
+    return engineSentence(
+      analyzeDeckSynergy(library),
+      spells,
+      // Voltron keeps it: the path is what counts the commander as a payoff.
+      named && winCategory !== 'voltron' ? undefined : winCategory,
+      cards.slice(0, inCommandZone)
+    );
+  }, [cards, inCommandZone, winCategory, named]);
 
   // Archetype picker: "Auto" plus the full archetype vocabulary, alphabetized.
   // The headline states the archetype; the closed trigger says whose call it
@@ -159,6 +190,14 @@ export function DeckIdentityCard({
   // A deck that is only its commander plays as nothing yet.
   const commandZone = (commander ? 1 : 0) + (partnerCommander ? 1 : 0);
   const identity = commandZone > 0 && cards.length === commandZone ? null : detected;
+  // What it plays as, only where something certain can be said: the archetype
+  // the cards support, a creature type most creatures share, or the path the
+  // win panel names (when no other engine is named beside it).
+  const playsAs = identity
+    ? (identity.archetypeLabel ??
+      sharedCreatureType(cards.slice(commandZone)) ??
+      (lead ? null : (PATH_NAMES[winCategory ?? 'none'] ?? null)))
+    : null;
 
   return (
     <Surface
@@ -170,11 +209,9 @@ export function DeckIdentityCard({
       <div className="deck-identity-card-glance">
         {/* ── What it plays as ── */}
         <div className="deck-identity-card-plays">
-          <span className="deck-identity-card-eyebrow">Plays as</span>
+          {playsAs && <span className="deck-identity-card-eyebrow">Plays as</span>}
           <div className="deck-identity-card-archetype-row">
-            <h4 className="deck-identity-card-archetype">
-              {identity?.archetypeLabel ?? `${formatLabel} deck`}
-            </h4>
+            {playsAs && <h4 className="deck-identity-card-archetype">{playsAs}</h4>}
             {identity && <span className="deck-identity-card-pacing">{identity.pacingShort}</span>}
             {identity && onSetArchetypeOverride && (
               <SelectMenu

@@ -632,7 +632,11 @@ async function buildEdhrecMissingResult(
     winConditions,
     bracketFit,
     // The engine is read off the list itself: no EDHREC page needed.
-    synergyAnalysis: buildSynergyAnalysis(deckSynergy, []),
+    synergyAnalysis: buildSynergyAnalysis(
+      deckSynergy,
+      [],
+      [params.commander, ...(params.partnerCommander ? [params.partnerCommander] : [])]
+    ),
     edhrecMissing,
   };
 }
@@ -1091,10 +1095,18 @@ export async function analyzeCommanderDeck(
         ),
         []
       );
-      synergyAnalysis = buildSynergyAnalysis(deckSynergy, [...candidates, ...oracleCandidates]);
+      synergyAnalysis = buildSynergyAnalysis(
+        deckSynergy,
+        [...candidates, ...oracleCandidates],
+        [params.commander, ...(params.partnerCommander ? [params.partnerCommander] : [])]
+      );
     } catch (err) {
       logger.warn('[CommanderDeckAnalysis] Synergy analysis failed:', err);
-      synergyAnalysis = buildSynergyAnalysis(deckSynergy, []);
+      synergyAnalysis = buildSynergyAnalysis(
+        deckSynergy,
+        [],
+        [params.commander, ...(params.partnerCommander ? [params.partnerCommander] : [])]
+      );
     }
 
     // A deck that builds a board isn't offered a symmetric wipe (E109/E112).

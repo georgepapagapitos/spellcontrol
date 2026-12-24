@@ -1,6 +1,7 @@
 import { estimatedBracket, statedBracket } from '@/lib/deck/bracket-scheme';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { useCastability } from '@/components/deck/use-castability';
+import { useProducedMana } from '@/components/deck/use-produced-mana';
 import { colorWord } from '@/lib/deck-analysis/castability';
 import { useDecksStore, type Deck } from '@/store/decks';
 import { useBuildTimeNudge } from '@/lib/coach/use-build-time-nudge';
@@ -235,14 +236,22 @@ export function useDeckAnalysisData({
   // The colors nothing produces, from the same read the deck checks use.
   const commander = deck?.commander;
   const partnerCommander = deck?.partnerCommander;
-  const [simCommanders, simLibrary] = useMemo(
+  // The same backfilled card data the deck checks read (`useProducedMana`), so
+  // the two can't disagree.
+  const stored = useMemo(
     () => [
-      [commander, partnerCommander].filter((c): c is ScryfallCard => !!c),
-      commander && deckSlots ? deckSlots.map((c) => c.card) : [],
+      ...[commander, partnerCommander].filter((c): c is ScryfallCard => !!c),
+      ...(commander && deckSlots ? deckSlots.map((c) => c.card) : []),
     ],
     [commander, partnerCommander, deckSlots]
   );
-  const unsourced = useCastability(simCommanders, simLibrary)?.unsourced[0];
+  const manaCards = useProducedMana(stored);
+  const zone = (commander ? 1 : 0) + (partnerCommander ? 1 : 0);
+  const [simCommanders, simLibrary] = useMemo(
+    () => [manaCards.slice(0, zone), manaCards.slice(zone)],
+    [manaCards, zone]
+  );
+  const unsourced = useCastability(simCommanders, simLibrary)?.unsourced?.[0];
   const unsourcedColor = unsourced && colorWord(unsourced);
   const nextBestMoves = useMemo(() => {
     if (!deck || !DECK_FORMAT_CONFIGS[deck.format].hasCommander) return [];

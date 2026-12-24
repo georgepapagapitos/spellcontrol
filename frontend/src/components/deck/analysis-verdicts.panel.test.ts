@@ -19,7 +19,8 @@ import {
 
 function judge(deck: AuditDeck) {
   const all = [...deck.commanders, ...deck.library];
-  const unsourced = analyzeCastability(deck.commanders, deck.library).unsourced.map(colorWord);
+  const unsourced =
+    analyzeCastability(deck.commanders, deck.library).unsourced?.map(colorWord) ?? [];
   const checks = buildValidationChecklist({
     cards: all,
     commanderIdentity: [...new Set(deck.commanders.flatMap((c) => c.color_identity ?? []))],

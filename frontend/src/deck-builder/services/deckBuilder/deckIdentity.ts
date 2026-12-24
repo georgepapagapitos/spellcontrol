@@ -1,3 +1,5 @@
+import { caresAboutDeaths, feedsOnFood } from '@/deck-builder/services/synergy/deaths';
+import type { CardLike } from '@/deck-builder/services/synergy/text';
 import { Archetype } from '@/deck-builder/types';
 import type { ArchetypeProvenance, ScryfallCard, ThemeResult } from '@/deck-builder/types';
 import {
@@ -84,15 +86,21 @@ const CAPPED_AXES: ReadonlySet<AxisKey> = new Set(['tribal', 'enchantress', 'spe
 function spellEngine(
   synergy: DeckSynergy,
   spells: readonly { name: string }[],
-  win?: WinConCategory
+  win?: WinConCategory,
+  commanders: readonly CardLike[] = []
 ) {
   const names = new Set(spells.map((c) => c.name));
+  const food = feedsOnFood(commanders);
   const axes = synergy.axes.map((a) => ({
     ...a,
+    unnamed: food && a.axis === 'sacrifice',
     producers: a.producers.filter((c) => names.has(c.name)),
     payoffs: a.payoffs.filter((c) => names.has(c.name)),
   }));
-  const top = namedEngine(axisCounts(axes), win);
+  const top = namedEngine(
+    axisCounts(axes).map((a, i) => ({ ...a, unnamed: axes[i].unnamed })),
+    win
+  );
   const engine = top && axes.find((a) => a.axis === top.axis)!;
   // A card on both halves is one card: the bar is on the number that is printed.
   const distinct = engine && new Set([...engine.producers, ...engine.payoffs].map((c) => c.name));
@@ -129,6 +137,8 @@ export function engineArchetype(
     return [...producers, ...payoffs].some((x) => x.axis === engine.axis);
   });
   if (!takesPart) return undefined;
+  // Sacrificing alone is not aristocrats: Food commanders sacrifice too.
+  if (engine.axis === 'sacrifice' && !caresAboutDeaths(commanders)) return undefined;
   const need = TYPE_SHARE[engine.axis];
   if (need) {
     const of = spells.filter((c) => need[0].test(getFrontFaceTypeLine(c))).length;
@@ -165,9 +175,10 @@ export function resolveAutoArchetype(input: {
 export function engineSentence(
   synergy: DeckSynergy,
   spells: readonly { name: string }[],
-  win?: WinConCategory
+  win?: WinConCategory,
+  commanders: readonly CardLike[] = []
 ): string | null {
-  const axis = spellEngine(synergy, spells, win);
+  const axis = spellEngine(synergy, spells, win, commanders);
   if (!axis) return null;
   // Counted off the list: a commander can be on both sides of its own engine.
   const names = new Set([...axis.producers, ...axis.payoffs].map((c) => c.name));

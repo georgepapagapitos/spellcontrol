@@ -143,7 +143,7 @@ describe('useBuildTimeNudge — combo signal', () => {
       kind: 'combo',
       headline: 'Kiki-Jiki, Mirror Breaker completes a combo',
       detail:
-        'Commander Spellbook lists a combo with Kiki-Jiki, Mirror Breaker and Restoration Angel.',
+        'Commander Spellbook lists a combo with Kiki-Jiki, Mirror Breaker + Restoration Angel.',
     });
   });
 

@@ -76,7 +76,8 @@ export interface CastabilityReport {
   /** Colors whose own cards mostly can't be cast for want of them. */
   starved: ManaSymbol[];
   /** Colors some spell needs and nothing in the deck produces. */
-  unsourced: ManaSymbol[];
+  /** Undefined while any card's text is missing: nothing is claimed either way. */
+  unsourced?: ManaSymbol[];
 }
 
 /** Upper end of the Wilson score interval for `p` measured over `n` trials. */
@@ -162,7 +163,10 @@ export function colorWord(symbol: ManaSymbol): string {
 function unsourcedColors(
   rows: readonly CardCastability[],
   deck: readonly ScryfallCard[]
-): ManaSymbol[] {
+): ManaSymbol[] | undefined {
+  const unread = (c: ScryfallCard) =>
+    !c.type_line || (c.oracle_text == null && !c.card_faces?.some((f) => f.oracle_text != null));
+  if (deck.some(unread)) return undefined;
   return MANA_SYMBOLS.filter(
     (symbol) =>
       symbol !== 'C' &&

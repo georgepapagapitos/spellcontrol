@@ -250,7 +250,9 @@ describe('DeckIdentityCard', () => {
   it('does not render a picker for non-commander decks (no identity)', () => {
     renderCard({ identity: null, onSetArchetypeOverride: vi.fn() });
     expect(screen.queryByRole('button', { name: /change deck archetype/i })).toBeNull();
-    expect(screen.getByRole('heading', { level: 4, name: 'Commander deck' })).toBeTruthy();
+    // Nothing certain to say: no "Plays as" line at all.
+    expect(screen.queryByRole('heading', { level: 4 })).toBeNull();
+    expect(screen.queryByText('Plays as')).toBeNull();
   });
 });
 
@@ -342,5 +344,39 @@ describe('DeckIdentityCard — commander popularity stat', () => {
       await Promise.resolve();
     });
     expect(hasText(/156 on SpellControl · 12,400 on EDHREC/)).toBe(true);
+  });
+});
+
+describe('DeckIdentityCard: "Plays as" without a named archetype', () => {
+  const creatures = (n: number, subtype: string) =>
+    Array.from({ length: n }, (_, i) => ({
+      name: `${subtype} ${i}`,
+      type_line: `Creature — ${subtype}`,
+      oracle_text: '',
+      cmc: 2,
+    }));
+  const boss = { name: 'Boss', type_line: 'Legendary Creature — Human', oracle_text: '', cmc: 3 };
+  const unnamed = { archetypeLabel: null, pacingShort: 'Midrange', themes: [] };
+  const heading = (cards: object[], winCategory?: 'voltron' | 'combat') => {
+    renderCard({
+      identity: unnamed,
+      winCategory,
+      commander: boss as unknown as DeckIdentityCardProps['commander'],
+      cards: [boss, ...cards] as unknown as DeckIdentityCardProps['cards'],
+    });
+    return screen.queryByRole('heading', { level: 4 })?.textContent ?? null;
+  };
+
+  it('names the creature type most creatures share', () => {
+    expect(heading([...creatures(14, 'Vampire'), ...creatures(5, 'Zombie')])).toBe('Vampires');
+  });
+
+  it('else the path the win panel names', () => {
+    expect(heading(creatures(5, 'Zombie'), 'voltron')).toBe('Voltron');
+  });
+
+  it('else says nothing', () => {
+    expect(heading(creatures(5, 'Zombie'), 'combat')).toBeNull();
+    expect(screen.queryByText('Plays as')).toBeNull();
   });
 });

@@ -132,7 +132,7 @@ function CastabilityItem({
         </span>
         {row.short && (
           <span className="deck-castability-missing">
-            no {SYMBOL_WORD[row.short.symbol]} on time in {pct(row.short.share)}% of games
+            not enough {SYMBOL_WORD[row.short.symbol]} on time in {pct(row.short.share)}% of games
           </span>
         )}
       </span>

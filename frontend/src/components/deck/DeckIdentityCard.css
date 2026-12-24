@@ -109,6 +109,9 @@
    Hero tier, so the display face at --text-xl (§ Typography, Display). */
 .deck-identity-card-archetype {
   margin: 0;
+  /* "Commander deck" is one long word wider than a 320px screen at 200% text. */
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-family: var(--font-display);
   font-size: var(--text-xl);
   font-weight: 400;

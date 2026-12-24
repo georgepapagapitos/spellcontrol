@@ -180,7 +180,7 @@ export function useDeckAnalysis({
       buildValidationChecklist({
         cards: allCards,
         commanderIdentity,
-        unsourcedColors: castability?.unsourced.map(colorWord),
+        unsourcedColors: castability?.unsourced?.map(colorWord),
         colorsPending: !!commander && !castability && manaData.averageCmc > 0,
         format: formatConfig,
         illegalCardNames,

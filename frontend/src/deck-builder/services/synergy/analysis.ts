@@ -4,6 +4,8 @@
  * and the off-meta suggestions. Holds names + primitives only (no ScryfallCards)
  * so it can live on the deck in IndexedDB without bloating it.
  */
+import { feedsOnFood } from './deaths';
+import type { CardLike } from './text';
 import { cardCount, type DeckSynergy } from './deckSynergy';
 import { suggestOffMeta, type SynergyCandidate, type SynergySuggestion } from './suggest';
 import type { AxisKey } from './axes';
@@ -13,6 +15,8 @@ export interface SynergyAxisView {
   label: string;
   producers: number;
   payoffs: number;
+  /** Counted, never named as the deck's engine (a Food commander's sacrifice). */
+  unnamed?: boolean;
 }
 
 export interface SynergyAnalysis {
@@ -33,8 +37,10 @@ const OFFMETA_QUOTA = 2;
 /** Compose the persistable analysis from an already-computed DeckSynergy. */
 export function buildSynergyAnalysis(
   deck: DeckSynergy,
-  candidates: SynergyCandidate[]
+  candidates: SynergyCandidate[],
+  commanders: readonly CardLike[] = []
 ): SynergyAnalysis {
+  const food = feedsOnFood(commanders);
   return {
     headline: deck.headline,
     warnings: deck.warnings,
@@ -43,6 +49,7 @@ export function buildSynergyAnalysis(
       label: a.label,
       producers: cardCount(a.producers),
       payoffs: cardCount(a.payoffs),
+      ...(food && a.axis === 'sacrifice' ? { unnamed: true } : {}),
     })),
     suggestions: suggestOffMeta(deck, candidates, { offMetaQuota: OFFMETA_QUOTA }),
   };

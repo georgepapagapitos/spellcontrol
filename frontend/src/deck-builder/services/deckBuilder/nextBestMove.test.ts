@@ -68,7 +68,7 @@ describe('buildNextBestMoves', () => {
     expect(moves[0].tier).toBe(3);
     expect(moves[0].cardName).toBe('Missing Piece');
     expect(moves[0].detail).toBe(
-      'Commander Spellbook lists a combo with Missing Piece and Have. Add Missing Piece.'
+      'Commander Spellbook lists a combo with Missing Piece + Have. Add Missing Piece.'
     );
     expect(moves[0].navigateTo).toBe('power');
   });
@@ -91,7 +91,7 @@ describe('buildNextBestMoves', () => {
       })
     );
     expect(moves[0].detail).toBe(
-      'Commander Spellbook lists a combo with Yawgmoth, Gary, Mikaeus and Fourth. Add Yawgmoth.'
+      'Commander Spellbook lists a combo with Yawgmoth + Gary + Mikaeus + Fourth. Add Yawgmoth.'
     );
   });
 
