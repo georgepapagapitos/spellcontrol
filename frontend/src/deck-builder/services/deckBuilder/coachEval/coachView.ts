@@ -39,7 +39,7 @@ import {
 import { rankCoachMoves, diversifyRankedMoves, type RankedMove } from '@/lib/coach/coach-rank';
 import type { Change, ChangeOwnership } from '@/lib/coach/deck-change';
 import { buildSuggestionRows, type SuggestionRows } from '@/lib/coach/deck-suggestions';
-import { combosThatFit, cutKeepsSettings, gapsThatFit } from '@/lib/coach/deck-settings-fit';
+import { combosThatFit, cutKeepsSettings } from '@/lib/coach/deck-settings-fit';
 import { replaceCuts } from '@/lib/coach/replace-cuts';
 import { landUpgradeCandidates } from '@/lib/coach/land-candidates';
 import { analyzeDeck } from '@/lib/deck-analysis/deck-analysis';
@@ -274,7 +274,6 @@ export function buildCoachView(input: CoachViewInputs): CoachView {
     planScore: analysis.planScore,
     roleCounts,
     roleTargets: analysis.roleTargets ?? {},
-    gapAnalysis: gapsThatFit(analysis.gapAnalysis, input.settingsFit, ownershipFor),
     cardCount: deckSize,
     deckTarget: COMMANDER_DECK_TARGET,
     oneAwayCombos: onPlanCombos(

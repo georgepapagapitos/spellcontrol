@@ -9,7 +9,7 @@ import {
   detectCombosForAnalysis,
 } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
 import { completableOneAway, hasUncheckedCombos } from './combo-complete';
-import { ensureCardTags, isCardTagsReady } from '@/lib/cards/card-tags';
+import { ensureCardTags, isCardTagsReady, useCardTagsReady } from '@/lib/cards/card-tags';
 import { setApplyingAnalysis } from '@/lib/sync/applying-analysis';
 import {
   ADDS_UNCHECKED_SUFFIX,
@@ -467,6 +467,8 @@ export function useCommanderBracketAnalysis(args: Args): {
 
   // The signature analyzed without the tag snapshot: run it again if that arrives.
   const [awaitingTags, setAwaitingTags] = useState<string | null>(null);
+  // Readiness, not one load's promise: a retry elsewhere starts a new load.
+  const tagsReady = useCardTagsReady(false);
   useEffect(() => {
     if (!awaitingTags || awaitingTags !== signature) return;
     let cancelled = false;
@@ -478,7 +480,7 @@ export function useCommanderBracketAnalysis(args: Args): {
     return () => {
       cancelled = true;
     };
-  }, [awaitingTags, signature]);
+  }, [awaitingTags, signature, tagsReady]);
 
   // A deck opened with no analysis in memory (every page load: sync never
   // stores it) gets its last result from this device's cache, so the Power

@@ -25,3 +25,9 @@ export function buildWinConditionSummary(
   }
   return parts.join(' · ');
 }
+
+/** Whether the win condition section has anything to show: a path, the "no clear
+ *  win condition" message, or the owner's own tags. */
+export function hasWinContent(wc: WinConditionAnalysis, tags?: readonly string[]): boolean {
+  return !!wc.primary || wc.secondary.length > 0 || wc.noClearWinCondition || !!tags?.length;
+}

@@ -50,7 +50,7 @@ import { buildCommanderProfile } from './commanderProfile';
 import { buildGapAnalysis, countHighValueGaps, DEFAULT_GAP_LIMIT } from './gapAnalysisBuilder';
 import { computeHiddenGems } from './hiddenGems';
 import { loadCardSimilar, getSimilarRank } from './cardSimilar';
-import { computePlanScore, type PlanScore, type StrategyEngineInput } from './planScore';
+import { computePlanScore, type PlanScore } from './planScore';
 import { computeMisfits, summarizeMisfits, type MisfitSummary } from './cardFit';
 import { createCoachProtections } from '@/lib/coach/coach-protections';
 import { isUtilityLand } from './landUpgrades';
@@ -78,6 +78,7 @@ import { buildCostPlan, type CostPlan } from './costAnalyzer';
 import { getByCardName } from '@/lib/cards/card-text';
 import { isSignatureSynergy } from './synergyLift';
 import { analyzeDeckSynergy, type DeckSynergy } from '../synergy/deckSynergy';
+import { buildStrategyEngineInput } from './strategyEngineInput';
 import {
   buildSynergyAnalysis,
   type SynergyAnalysis,
@@ -226,34 +227,6 @@ export function countProtectionPieces(cards: RoleCard[]): number {
 }
 
 export { buildInclusionIndex, lookupInclusion, buildCardInclusionMap, buildCardSynergyMap };
-
-/**
- * Distil a DeckSynergy into the PlanScore strategy inputs: the primary engine
- * axis (busiest invested axis), its producer/payoff counts, and how many deck
- * cards participate in any invested axis. `primaryLabel` is null when the deck
- * has no real engine → the strategy dim scores `partial` and drops out.
- */
-export function buildStrategyEngineInput(
-  synergy: DeckSynergy,
-  nonLandCount: number
-): StrategyEngineInput {
-  const primaryKey = synergy.invested[0];
-  const primary = primaryKey ? synergy.axes.find((a) => a.axis === primaryKey) : undefined;
-  const investedSet = new Set(synergy.invested);
-  const engineNames = new Set<string>();
-  for (const ax of synergy.axes) {
-    if (!investedSet.has(ax.axis)) continue;
-    for (const c of ax.producers) engineNames.add(c.name);
-    for (const c of ax.payoffs) engineNames.add(c.name);
-  }
-  return {
-    primaryLabel: primary?.label ?? null,
-    primaryProducers: primary?.producers.length ?? 0,
-    primaryPayoffs: primary?.payoffs.length ?? 0,
-    engineCards: engineNames.size,
-    nonLandCount,
-  };
-}
 
 // ── Combo adaptation ────────────────────────────────────────────────────────
 
@@ -621,7 +594,7 @@ async function buildEdhrecMissingResult(
       deckSynergy,
       format: 'commander',
       payoffs: deckComboPayoffs([...params.cards, params.commander]),
-      leadWithPlan: true,
+      forPage: true,
     });
   } catch (err) {
     logger.warn(
@@ -658,6 +631,8 @@ async function buildEdhrecMissingResult(
     bracketEstimation: gradeBracket.bracketEstimation,
     winConditions,
     bracketFit,
+    // The engine is read off the list itself: no EDHREC page needed.
+    synergyAnalysis: buildSynergyAnalysis(deckSynergy, []),
     edhrecMissing,
   };
 }
@@ -784,7 +759,7 @@ export async function analyzeCommanderDeck(
         deckSynergy,
         format: 'commander',
         payoffs: deckComboPayoffs([...params.cards, params.commander]),
-        leadWithPlan: true,
+        forPage: true,
       });
     } catch (err) {
       logger.warn('[CommanderDeckAnalysis] Win-condition detection failed:', err);
@@ -935,7 +910,11 @@ export async function analyzeCommanderDeck(
     // Native synergy engine over the deck's real oracle text. Drives both the
     // PlanScore "strategy" dimension (producer↔payoff balance, not EDHREC
     // conformance) and the Optimize cut guard (load-bearing cards never cut).
-    const strategyEngine = buildStrategyEngineInput(deckSynergy, nonLand.length);
+    const strategyEngine = buildStrategyEngineInput(
+      deckSynergy,
+      nonLand.length,
+      winConditions?.primary?.category
+    );
 
     let planScore: PlanScore | undefined;
     // E222: the misfit cascade computed for the cardFit sub-score, surfaced as

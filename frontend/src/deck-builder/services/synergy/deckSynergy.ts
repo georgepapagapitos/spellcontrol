@@ -49,7 +49,7 @@ export function isEngine(producers: number, payoffs: number): boolean {
 
 /** Cards an engine needs before the deck page puts its name on the deck, and
  *  how many of them each half needs when the win path doesn't already point there. */
-const NAMED_ENGINE_MIN = 10;
+const NAMED_ENGINE_MIN = 14;
 const NAMED_HALF_MIN = 3;
 
 /** The engines a win path runs on. A path not listed points at none. */
@@ -90,9 +90,14 @@ export function axisCounts(axes: readonly AxisSummary[]) {
   return axes.map((a) => ({
     axis: a.axis,
     label: a.label,
-    producers: a.producers.length,
-    payoffs: a.payoffs.length,
+    producers: cardCount(a.producers),
+    payoffs: cardCount(a.payoffs),
   }));
+}
+
+/** Cards on one side of an axis: eight copies of one card are one card. */
+export function cardCount(side: readonly { name: string }[]): number {
+  return new Set(side.map((c) => c.name)).size;
 }
 
 const LABELS = new Map(AXES.map((a) => [a.key, a.label]));

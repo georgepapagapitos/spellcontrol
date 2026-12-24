@@ -83,7 +83,7 @@ export function computeStrategyFromEngine(input: StrategyEngineInput | null | un
   if (!input || !input.primaryLabel) {
     return {
       value: 50,
-      surface: 'No producer/payoff engine detected. Strategy not scored.',
+      surface: 'No engine stands out. Strategy not scored.',
       bandLabel: 'Unscored',
       partial: true,
     };
@@ -97,7 +97,7 @@ export function computeStrategyFromEngine(input: StrategyEngineInput | null | un
   const balanceScore = Math.min(1, balance / ENGINE_BALANCE_TARGET);
 
   const value = Math.round((densityScore * 0.6 + balanceScore * 0.4) * 100);
-  const surface = `${engineCards} of ${nonLandCount} non-land cards drive your ${primaryLabel} engine: ${p} producer${p === 1 ? '' : 's'}, ${o} payoff${o === 1 ? '' : 's'}.`;
+  const surface = `Your ${primaryLabel} engine has ${p} producer${p === 1 ? '' : 's'} and ${o} payoff${o === 1 ? '' : 's'}.`;
   return { value, surface, bandLabel: bandFor(value) };
 }
 
@@ -249,7 +249,8 @@ export function computePlanScore(input: PlanScoreInput): PlanScore {
   for (const k of Object.keys(subscores) as SubScoreKey[]) {
     const s = subscores[k];
     if (s.partial) {
-      limitedData = true;
+      // A deck with no engine is not short of data.
+      if (k !== 'strategy') limitedData = true;
       continue;
     }
     weighted += s.value * WEIGHTS[k];

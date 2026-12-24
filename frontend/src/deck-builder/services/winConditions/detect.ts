@@ -19,8 +19,7 @@ import type { ParsedCard } from '../synergy/text';
 import { classifyCard } from '../synergy/classify';
 import type { DeckSynergy } from '../synergy/deckSynergy';
 import type { CardLike } from '../synergy/text';
-import type { WinCondition, WinConditionAnalysis, WinConCategory } from './types';
-import type { AxisKey } from '../synergy/axes';
+import type { WinCondition, WinConditionAnalysis } from './types';
 import { loopConverts, type DeckPayoffs } from './comboPayoffs';
 
 export interface DetectedComboForWinCon {
@@ -44,9 +43,10 @@ export interface WinConditionInput {
   /** What the deck's own cards turn into a win (`deckComboPayoffs`), the rule
    *  the Coach's combo rows read. Omitted, a loop's results alone decide. */
   payoffs?: DeckPayoffs;
-  /** The deck page's reading order: a combo the plan doesn't turn on is named
-   *  after the plan. Generation leaves this off. */
-  leadWithPlan?: boolean;
+  /** The deck page: list a plan only when enough cards back it, and name a
+   *  primary only when one path clearly is how the deck wins. Generation leaves
+   *  this off. */
+  forPage?: boolean;
 }
 
 // ── Alt-win oracle scan ───────────────────────────────────────────────────────
@@ -316,20 +316,20 @@ function aristocratsSummary(outlets: string[], payoffs: string[], drains: string
   return parts.join(', ');
 }
 
-/** The engine axes that make a strategic path the deck's own plan. */
-const PLAN_AXES: Partial<Record<WinConCategory, readonly AxisKey[]>> = {
-  'go-wide': ['tokens', 'tribal'],
-  aristocrats: ['sacrifice'],
-  voltron: ['equipment', 'auras'],
-  poison: ['poison'],
-  mill: ['mill'],
-};
+/**
+ * Cards a plan needs before the deck page says anything about it. The counts
+ * come from reading card text, so a few hits are chance: an Eldrazi deck makes
+ * four tokens and a fight deck has five sacrifice outlets.
+ */
+const PAGE_MIN = { 'go-wide': 12, poison: 10, mill: 10, burn: 12, voltron: 12, combat: 30 };
+/** Aristocrats needs both halves: outlets, and cards that pay them off. */
+const PAGE_MIN_OUTLETS = 5;
+const PAGE_MIN_PAYOFFS = 6;
+/** Alternate win cards before they are called the way the deck wins. */
+const PAGE_MIN_ALT_WINS = 5;
 
 /** Up to eight cards to show for a path; a card run many times is one. */
 const distinct = (names: string[]): string[] => [...new Set(names)].slice(0, 8);
-
-/** Burn cards needed for the deck page to lead with burn. */
-const BURN_LEAD_MIN = 6;
 
 // ── Main detector ─────────────────────────────────────────────────────────────
 
@@ -376,6 +376,13 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
   };
 
   const candidates: WinCondition[] = [];
+  // Plans with too few cards behind them to be stated on the deck page.
+  const thin = new Set<WinCondition>();
+  const add = (path: WinCondition, backed = true) => {
+    candidates.push(path);
+    if (!backed) thin.add(path);
+  };
+  const size = (...lists: string[][]) => new Set(lists.flat()).size;
 
   // ── 1. Infinite combos ────────────────────────────────────────────────────
   // A combo still waiting for a card it doesn't name is not in the deck.
@@ -403,7 +410,7 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
     const what = dominant
       ? `${suffixes[dominant]} in the deck`
       : `combo${plural} that a card here turns into a win`;
-    candidates.push({
+    add({
       category: 'infinite-combo',
       label: 'Infinite combo',
       summary: `${comboWin.length} complete ${what}: ${marquee.slice(0, 2).join(' + ')}`,
@@ -424,7 +431,7 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
     if (isAltWin(parsed.oracle, card.name)) altWinCards.push(card.name);
   }
   if (altWinCards.length > 0) {
-    candidates.push({
+    add({
       category: 'alt-win',
       label: 'Alt-win',
       summary: `${altWinCards.length} alternate win-condition card${altWinCards.length === 1 ? '' : 's'}`,
@@ -444,14 +451,17 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
   }
   const millInvested = investedSet.has('mill');
   if (strategicQualifies(millCards.length, millInvested)) {
-    candidates.push({
-      category: 'mill',
-      label: 'Mill',
-      summary: `${millCards.length} mill card${millCards.length === 1 ? '' : 's'} targeting opponents`,
-      evidence: distinct(millCards),
-      score: millCards.length + (millInvested ? INVESTED_BONUS : 0),
-      assembly: strategicAssembly(millCards, STRATEGIC_MIN_CARDS),
-    });
+    add(
+      {
+        category: 'mill',
+        label: 'Mill',
+        summary: `${millCards.length} mill card${millCards.length === 1 ? '' : 's'} targeting opponents`,
+        evidence: distinct(millCards),
+        score: millCards.length + (millInvested ? INVESTED_BONUS : 0),
+        assembly: strategicAssembly(millCards, STRATEGIC_MIN_CARDS),
+      },
+      size(millCards) >= PAGE_MIN.mill
+    );
   }
 
   // ── 4. Poison / infect ────────────────────────────────────────────────────
@@ -472,15 +482,18 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
   // poison cards or an invested poison axis.
   const poisonInvested = investedSet.has('poison');
   if (poisonInvested || poisonCards.length >= 2) {
-    candidates.push({
-      category: 'poison',
-      label: 'Poison / infect',
-      summary: `${poisonCards.length} infect/toxic/poison card${poisonCards.length === 1 ? '' : 's'}`,
-      evidence: distinct(poisonCards),
-      score: poisonCards.length + (poisonInvested ? INVESTED_BONUS : 0),
-      // Matches the ≥2 qualification gate above — poison needs less mass.
-      assembly: strategicAssembly(poisonCards, 2),
-    });
+    add(
+      {
+        category: 'poison',
+        label: 'Poison / infect',
+        summary: `${poisonCards.length} infect/toxic/poison card${poisonCards.length === 1 ? '' : 's'}`,
+        evidence: distinct(poisonCards),
+        score: poisonCards.length + (poisonInvested ? INVESTED_BONUS : 0),
+        // Matches the ≥2 qualification gate above — poison needs less mass.
+        assembly: strategicAssembly(poisonCards, 2),
+      },
+      size(poisonCards) >= PAGE_MIN.poison
+    );
   }
 
   // ── 5. Go-wide tokens ────────────────────────────────────────────────────
@@ -523,16 +536,22 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
     const engineNote = tokenEngine
       ? `${tokenEngine.name} makes tokens (${tokenEngine.reason}), `
       : '';
-    candidates.push({
-      category: 'go-wide',
-      label: 'Go-wide tokens',
-      summary: `${engineNote}${tokenCards.length} token maker${tokenCards.length === 1 ? '' : 's'}${anthemCards.length > 0 ? `, ${anthemCards.length} anthem${anthemCards.length === 1 ? '' : 's'}` : ''}`,
-      evidence: distinct(allEvidence),
-      score: goWideCount + (goWideInvested ? INVESTED_BONUS : 0),
-      // Flat count over producers+anthems; require-a-payoff-drawn if
-      // this reads too optimistic for anthem-light lists.
-      assembly: strategicAssembly(allEvidence, STRATEGIC_MIN_CARDS),
-    });
+    add(
+      {
+        category: 'go-wide',
+        label: 'Go-wide tokens',
+        summary: `${engineNote}${tokenCards.length} token maker${tokenCards.length === 1 ? '' : 's'}${anthemCards.length > 0 ? `, ${anthemCards.length} anthem${anthemCards.length === 1 ? '' : 's'}` : ''}`,
+        evidence: distinct(allEvidence),
+        score: goWideCount + (goWideInvested ? INVESTED_BONUS : 0),
+        // Flat count over producers+anthems; require-a-payoff-drawn if
+        // this reads too optimistic for anthem-light lists.
+        assembly: strategicAssembly(allEvidence, STRATEGIC_MIN_CARDS),
+      },
+      // Makers alone may be sacrifice fodder: going wide needs something that
+      // pays for it, an anthem or a commander that keeps making them.
+      size(tokenCards, anthemCards) >= PAGE_MIN['go-wide'] &&
+        (anthemCards.length > 0 || tokenEngine !== null)
+    );
   }
 
   // ── 6. Aristocrats / life-drain ──────────────────────────────────────────
@@ -554,26 +573,24 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
   // utility (Lotus Petal, Mind Stone, Goblin Engineer) are outlets by text,
   // and five of them made a Godo equipment deck read as Aristocrats.
   const aristoHasPayoff = sacPayoffs.length + drainCards.length >= 1;
-  // Outlets alone are not a plan to lead with: a self-mill or cheat deck runs
-  // a dozen and one payoff. The deck page wants payoffs to say aristocrats.
-  const aristoBacked = !input.leadWithPlan || library(sacPayoffs).length >= 3;
-  if (
-    aristoBacked &&
-    (aristoInvested || (aristoHasPayoff && strategicQualifies(aristoEvidence.length, false)))
-  ) {
+  if (aristoInvested || (aristoHasPayoff && strategicQualifies(aristoEvidence.length, false))) {
     const hasDrain = drainCards.length > 0;
-    candidates.push({
-      category: 'aristocrats',
-      label: hasDrain ? 'Aristocrats / drain' : 'Aristocrats',
-      // Counted over the 99, as the Engine panel counts its enablers and payoffs.
-      summary: aristocratsSummary(library(sacOutlets), library(sacPayoffs), library(drainCards)),
-      evidence: distinct(aristoEvidence),
-      score:
-        aristoEvidence.length +
-        (aristoInvested ? INVESTED_BONUS : 0) +
-        (investedSet.has('lifegain') ? 1 : 0),
-      assembly: strategicAssembly(aristoEvidence, STRATEGIC_MIN_CARDS),
-    });
+    add(
+      {
+        category: 'aristocrats',
+        label: hasDrain ? 'Aristocrats / drain' : 'Aristocrats',
+        // Counted over the 99, as the Engine panel counts its enablers and payoffs.
+        summary: aristocratsSummary(library(sacOutlets), library(sacPayoffs), library(drainCards)),
+        evidence: distinct(aristoEvidence),
+        score:
+          aristoEvidence.length +
+          (aristoInvested ? INVESTED_BONUS : 0) +
+          (investedSet.has('lifegain') ? 1 : 0),
+        assembly: strategicAssembly(aristoEvidence, STRATEGIC_MIN_CARDS),
+      },
+      size(library(sacOutlets)) >= PAGE_MIN_OUTLETS &&
+        size(library(sacPayoffs), library(drainCards)) >= PAGE_MIN_PAYOFFS
+    );
   }
 
   // ── 7. Burn / direct damage ──────────────────────────────────────────────
@@ -590,27 +607,24 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
   // not that those spells burn face. Without it a Talrand drake list rendered
   // "Burn — 0 direct-damage spells" as its primary plan. One incidental Bolt
   // still isn't a plan, so an invested shell needs a couple of real finishers.
-  // A few burn cards are not the deck page's only account of how a deck wins.
-  const thinBurn = input.leadWithPlan && !candidates.length && burnCards.length < BURN_LEAD_MIN;
-  if (
-    !thinBurn &&
-    burnCards.length >= BURN_MIN_INVESTED &&
-    strategicQualifies(burnCards.length, burnInvested)
-  ) {
+  if (burnCards.length >= BURN_MIN_INVESTED && strategicQualifies(burnCards.length, burnInvested)) {
     const parts = [
       burnSpells.length > 0 &&
         `${burnSpells.length} direct-damage spell${burnSpells.length === 1 ? '' : 's'}`,
       burnEngines.length > 0 &&
         `${burnEngines.length} damage engine${burnEngines.length === 1 ? '' : 's'}`,
     ].filter(Boolean);
-    candidates.push({
-      category: 'burn',
-      label: burnEngines.length > 0 ? 'Burn / damage engines' : 'Burn',
-      summary: parts.join(', '),
-      evidence: distinct(burnCards),
-      score: burnCards.length + (burnInvested ? INVESTED_BONUS : 0),
-      assembly: strategicAssembly(burnCards, STRATEGIC_MIN_CARDS),
-    });
+    add(
+      {
+        category: 'burn',
+        label: burnEngines.length > 0 ? 'Burn / damage engines' : 'Burn',
+        summary: parts.join(', '),
+        evidence: distinct(burnCards),
+        score: burnCards.length + (burnInvested ? INVESTED_BONUS : 0),
+        assembly: strategicAssembly(burnCards, STRATEGIC_MIN_CARDS),
+      },
+      size(burnCards) >= PAGE_MIN.burn
+    );
   }
 
   // ── 8. Voltron / commander damage (commander-only) ───────────────────────
@@ -637,15 +651,18 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
         (voltronInvested ? INVESTED_BONUS : 0) +
         (cmdPower >= 5 ? 2 : cmdPower >= 3 ? 1 : 0) +
         (cmdEvasion ? 2 : 0);
-      candidates.push({
-        category: 'voltron',
-        label: 'Voltron / commander damage',
-        summary: `${equipCards.length} equipment${auraCards.length > 0 ? `, ${auraCards.length} aura${auraCards.length === 1 ? '' : 's'}` : ''}${cmdEvasion ? ', commander has evasion' : ''}`,
-        evidence: distinct(allEvidence),
-        score: voltronScore,
-        // Two pieces of gear on the (always-available) commander = suited up.
-        assembly: strategicAssembly(allEvidence, 2),
-      });
+      add(
+        {
+          category: 'voltron',
+          label: 'Voltron / commander damage',
+          summary: `${equipCards.length} equipment${auraCards.length > 0 ? `, ${auraCards.length} aura${auraCards.length === 1 ? '' : 's'}` : ''}${cmdEvasion ? ', commander has evasion' : ''}`,
+          evidence: distinct(allEvidence),
+          score: voltronScore,
+          // Two pieces of gear on the (always-available) commander = suited up.
+          assembly: strategicAssembly(allEvidence, 2),
+        },
+        size(equipCards, auraCards) >= PAGE_MIN.voltron
+      );
     }
   }
 
@@ -658,35 +675,26 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
   const hasSpecificPath = candidates.length > 0;
   const idleLoops = complete.length - comboWin.length;
   if (!hasSpecificPath && creatureCount >= COMBAT_MIN_CREATURES) {
-    candidates.push({
-      category: 'combat',
-      label: 'Combat / aggro',
-      summary: `${creatureCount} creature${creatureCount === 1 ? '' : 's'} for combat${
-        idleLoops > 0
-          ? `. ${idleLoops} combo${idleLoops === 1 ? " doesn't" : "s don't"} end the game on ${idleLoops === 1 ? 'its' : 'their'} own`
-          : ''
-      }`,
-      evidence: [],
-      score: Math.min(creatureCount, 10),
-    });
+    add(
+      {
+        category: 'combat',
+        label: 'Combat / aggro',
+        summary: `${creatureCount} creature${creatureCount === 1 ? '' : 's'} for combat${
+          idleLoops > 0
+            ? `. ${idleLoops} combo${idleLoops === 1 ? " doesn't" : "s don't"} end the game on ${idleLoops === 1 ? 'its' : 'their'} own`
+            : ''
+        }`,
+        evidence: [],
+        score: Math.min(creatureCount, 10),
+      },
+      creatureCount >= PAGE_MIN.combat
+    );
   }
 
   // ── Rank and return ───────────────────────────────────────────────────────
   // Each block has already applied its own qualification gate, so any candidate
   // here is a genuine path; rank by score (commitment) descending.
   candidates.sort((a, b) => b.score - a.score);
-  // A combo scores by how many lines there are, which says nothing about how
-  // often one comes together: an elf deck with five loops still wins by elves.
-  // It leads when the commander is a piece, or the deck has no engine-backed
-  // plan of its own.
-  if (input.leadWithPlan && candidates[0]?.category === 'infinite-combo') {
-    const commanderCombos = comboWin.some((c) => c.cards.some((n) => commandZone.has(n)));
-    const plan = candidates.findIndex((c) =>
-      PLAN_AXES[c.category]?.some((axis) => investedSet.has(axis))
-    );
-    if (!commanderCombos && plan > 0) candidates.unshift(...candidates.splice(plan, 1));
-  }
-
   // Assembly-clock wildcards — scanned regardless of which paths qualified.
   const tutors = cards.filter((c) => isTutor(parseCard(c).oracle)).map((c) => c.name);
 
@@ -700,10 +708,26 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
     };
   }
 
-  const [primary, ...rest] = candidates;
+  const listed = input.forPage ? candidates.filter((c) => !thin.has(c)) : candidates;
+  // A combo scores by how many lines there are, not how often one comes
+  // together. It is the way the deck wins when the commander is a piece, or
+  // when there are several lines and no plan or army beside them.
+  const stated = (path: WinCondition): boolean => {
+    if (!input.forPage) return true;
+    if (path.category === 'alt-win') {
+      return size(altWinCards) >= PAGE_MIN_ALT_WINS || altWinCards.some((n) => commandZone.has(n));
+    }
+    if (path.category !== 'infinite-combo') return true;
+    if (comboWin.some((c) => c.cards.some((n) => commandZone.has(n)))) return true;
+    const alone = listed.every((c) => c === path || c.category === 'alt-win');
+    return comboWin.length > 1 && alone && creatureCount < PAGE_MIN.combat;
+  };
+  // No primary with paths listed means "say nothing", not "no way to win".
+  const primary = listed.length > 0 && stated(listed[0]) ? listed[0] : null;
+
   return {
     primary,
-    secondary: rest,
+    secondary: primary ? listed.slice(1) : listed,
     noClearWinCondition: false,
     tutors,
   };

@@ -23,7 +23,7 @@ import { publicDeckToDeck } from '@/lib/social/public-deck-to-deck';
 import { formatIdentity } from '@/lib/social/display-name';
 import { formatCount } from '@/lib/util/format-count';
 import { renderMarkdownLite } from '@/lib/util/markdown-lite';
-import { buildWinConditionSummary } from '@/lib/deck-analysis/win-condition-summary';
+import { buildWinConditionSummary, hasWinContent } from '@/lib/deck-analysis/win-condition-summary';
 import { toClockLibrary } from '@/lib/mana-sim/hand-classify';
 import { formatMoney } from '@/lib/collection/format-money';
 import { useCurrency } from '@/lib/collection/currency';
@@ -592,7 +592,7 @@ export function SharedDeckSurface({
           ) : undefined
         }
         winConditionSlot={
-          deck.winConditions ? (
+          deck.winConditions && hasWinContent(deck.winConditions, deck.winConTags) ? (
             <WinConditionPanel
               analysis={deck.winConditions}
               library={deckLibrary}

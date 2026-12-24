@@ -28,8 +28,8 @@ describe('the engine the deck page names', () => {
   });
 
   it('counts a voltron commander as the payoff of its equipment', () => {
-    const axes = [axis('equipment', 12, 0)];
-    expect(namedEngine(axes, 'voltron')).toMatchObject({ producers: 12, payoffs: 1 });
+    const axes = [axis('equipment', 13, 0)];
+    expect(namedEngine(axes, 'voltron')).toMatchObject({ producers: 13, payoffs: 1 });
   });
 
   it('takes the busiest engine when the win path says nothing', () => {

@@ -155,9 +155,7 @@ describe('an unfinished check', () => {
 describe('planted flaws and healthy decks', () => {
   it.each([
     ['flaw-28lands', 'lands'],
-    ['flaw-noremoval', 'removal'],
     ['flaw-nodraw', 'cardDraw'],
-    ['flaw-tapped', 'tapped'],
     ['flaw-onecolour', 'castable'],
   ])('%s is not dialed in, because of %s', (id, check) => {
     const { checks } = judged.get(id)!;
@@ -168,9 +166,19 @@ describe('planted flaws and healthy decks', () => {
     expect(healthHeldBack(checks)).toBe(true);
   });
 
-  it('tells the Coach about missing removal and missing draw', () => {
+  // Healthy precons sit as near their targets as these two do, so neither is
+  // "Needs work": the row warns, and "Dialed in" is not said over it.
+  it.each([
+    ['flaw-noremoval', 'removal'],
+    ['flaw-tapped', 'tapped'],
+  ])('%s warns on %s', (id, check) => {
+    const { checks } = judged.get(id)!;
+    expect(checks.checks.find((c) => c.id === check)).toMatchObject({ status: 'warn' });
+    expect(healthVerdict(97, checks).band).not.toBe('Dialed in');
+  });
+
+  it('tells the Coach about missing draw and missing lands', () => {
     const ids = (id: string) => judged.get(id)!.moves.map((m) => m.id);
-    expect(ids('flaw-noremoval')).toContain('roles-removal');
     expect(ids('flaw-nodraw')).toContain('roles-cardDraw');
     expect(ids('flaw-28lands')).toContain('land-count');
   });

@@ -131,7 +131,8 @@ function softSpot(plan: PlanScore): { key: SubScoreKey; label: string } | null {
   let weakest: { key: SubScoreKey; label: string; value: number } | null = null;
   for (const { key, label } of SUBSCORES) {
     const sub = plan.subscores[key];
-    if (!sub || sub.partial) continue;
+    // The engine counts can't say a deck is lopsided, so it is never the soft spot.
+    if (key === 'strategy' || !sub || sub.partial) continue;
     if (!weakest || sub.value < weakest.value) weakest = { key, label, value: sub.value };
   }
   return weakest && weakest.value < DIALED_IN_LINE ? weakest : null;
@@ -198,10 +199,13 @@ export function DeckIdentityCard({
   // with the loading gate below never renders a premature/wrong number.
   const edhrecNumDecks = edhrecNumDecksProp ?? 0;
 
+  // The engine is read off the 99, as the analysis behind the Power tab reads it.
+  const inCommandZone = (commander ? 1 : 0) + (partnerCommander ? 1 : 0);
   const lead = useMemo(() => {
-    const spells = cards.filter((c) => !getFrontFaceTypeLine(c).toLowerCase().includes('land'));
-    return engineSentence(analyzeDeckSynergy(cards), spells.length, winCategory);
-  }, [cards, winCategory]);
+    const library = cards.slice(inCommandZone);
+    const spells = library.filter((c) => !getFrontFaceTypeLine(c).toLowerCase().includes('land'));
+    return engineSentence(analyzeDeckSynergy(library), spells.length, winCategory);
+  }, [cards, inCommandZone, winCategory]);
 
   // Human format label ("Commander"), falling back to the raw id for unknown formats.
   const formatLabel =
@@ -327,7 +331,7 @@ export function DeckIdentityCard({
                     </SeparatedList>
                     <InfoTip
                       label="build health"
-                      text={`Each part scores out of 100. ${DIALED_IN_LINE} or higher reads as Dialed in, unless a deck check on lands, colors or a core role misses badly.`}
+                      text={`Each part scores out of 100. ${DIALED_IN_LINE} or higher reads as Dialed in when every deck check passes.`}
                     />
                   </span>
                 )}

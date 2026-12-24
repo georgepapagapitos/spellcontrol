@@ -5,7 +5,6 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import { useCastability } from '@/components/deck/use-castability';
 import { CASTABLE_FLOOR, colorWord } from '@/lib/deck-analysis/castability';
 import {
-  coachRoleTargets,
   countCounterspells,
   countTaplands,
   TAPPED_CEILING,
@@ -20,7 +19,6 @@ import { onPlanCombos } from '@/lib/coach/coach-changes';
 import {
   combosThatFit,
   gapFitBeforePricing,
-  gapsThatFit,
   useCoachSettings,
 } from '@/lib/coach/deck-settings-fit';
 import { analyzeDeck } from '@/lib/deck-analysis/deck-analysis';
@@ -36,8 +34,8 @@ import { buildUpgradePlanTools } from '@/lib/coach/upgrade-plan-tools';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
 import { deckMainboardSize } from '@/lib/deck/deck-validation';
 import { useSuggestGroups } from './use-suggest-groups';
-import { ruleBreak } from '@/lib/deck/suggestion-rules';
 import { useBanList } from '@/lib/deck/use-ban-list';
+import { ruleBreak } from '@/lib/deck/suggestion-rules';
 import { useRefusedNames } from '@/lib/coach/refused-suggestions';
 import { keptFromCuts } from '@/lib/deck/deck-locks';
 import type { ComboMatchResponse } from '@/types/combos';
@@ -311,15 +309,11 @@ export function useDeckAnalysisData({
       // Unscored while lookups are unfinished: no "soft spot" move from it.
       planScore: isPartialAnalysis(deck.gradeBracketSignature) ? undefined : deck.planScore,
       roleCounts,
-      roleTargets: coachRoleTargets(deck.roleTargets ?? {}, deck.winConditions),
+      roleTargets: deck.roleTargets ?? {},
       drawTutors,
       counterspells,
       offColor,
       taplands,
-      // The stored list can still name cards added since it was worked out.
-      gapAnalysis: gapsThatFit(deck.gapAnalysis, coachSettings.fit, ownershipFor)?.filter(
-        (g) => !unavailable(g.name) && !ruleBreak({ name: g.name }, deck)
-      ),
       // Count the commander zone too (incl. a partner) so the total matches
       // the Deck tab's header and the 100-card (deckSize) target — commanders
       // live in their own fields, not in deck.cards.
@@ -331,7 +325,9 @@ export function useDeckAnalysisData({
       )?.filter(
         (m) =>
           !m.combo.cards.some(
-            (c) => m.missingOracleIds.includes(c.oracleId) && unavailable(c.cardName)
+            (c) =>
+              m.missingOracleIds.includes(c.oracleId) &&
+              (unavailable(c.cardName) || !!ruleBreak({ name: c.cardName }, deck))
           )
       ),
       deckPayoffs: coachSettings.deckPayoffs,

@@ -327,7 +327,8 @@ export function WinConditionPanel({
       )}
       {analysis.secondary.length > 0 && (
         <>
-          <h3 className="win-con-secondary-title">Backup paths</h3>
+          {/* With no primary these are the paths, not backups to one. */}
+          {analysis.primary && <h3 className="win-con-secondary-title">Backup paths</h3>}
           {analysis.secondary.map((wc) => (
             <WinConRow
               key={wc.category}

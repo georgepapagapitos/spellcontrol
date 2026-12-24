@@ -4,7 +4,7 @@
  * and the off-meta suggestions. Holds names + primitives only (no ScryfallCards)
  * so it can live on the deck in IndexedDB without bloating it.
  */
-import type { DeckSynergy } from './deckSynergy';
+import { cardCount, type DeckSynergy } from './deckSynergy';
 import { suggestOffMeta, type SynergyCandidate, type SynergySuggestion } from './suggest';
 import type { AxisKey } from './axes';
 
@@ -41,8 +41,8 @@ export function buildSynergyAnalysis(
     axes: deck.axes.slice(0, MAX_AXES_SHOWN).map((a) => ({
       axis: a.axis,
       label: a.label,
-      producers: a.producers.length,
-      payoffs: a.payoffs.length,
+      producers: cardCount(a.producers),
+      payoffs: cardCount(a.payoffs),
     })),
     suggestions: suggestOffMeta(deck, candidates, { offMetaQuota: OFFMETA_QUOTA }),
   };

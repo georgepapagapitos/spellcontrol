@@ -1,5 +1,5 @@
-import type { WinConditionAnalysis } from '../winConditions/types';
 import { CASTABLE_FLOOR } from '@/lib/deck-analysis/castability';
+import type { WinConditionAnalysis } from '../winConditions/types';
 import { bandFor, headlineFor } from './planScore';
 import { isBasicLandName } from '@/lib/collection/allocations';
 import { isTopHeavyAvgMv } from '@/lib/deck-analysis/average-mana-value';
@@ -120,13 +120,11 @@ export const TAPPED_CEILING = 1 / 3;
 
 /**
  * A core role far enough short to hold build health back and reach the Coach:
- * half its target or less, or three short and under three quarters. Draw is
- * judged without tutors against a target that counts them, so only the first.
+ * under half its target. Anything closer is a row in the checks, not a verdict:
+ * healthy precons sit three short.
  */
 export function roleFarShort(role: string, have: number, want: number): boolean {
-  if (want <= 0 || role === 'boardwipe') return false;
-  if (have * 2 <= want) return true;
-  return role !== 'cardDraw' && want - have >= 3 && have < want * 0.75;
+  return want > 0 && role !== 'boardwipe' && have * 2 < want;
 }
 
 /** Does this land enter tapped every time (no "unless", no price to pay)? */
@@ -163,9 +161,14 @@ export function healthVerdict(
   if (result.pending || (result.rolesUnchecked && overall >= 90)) {
     return { band: null, headline: null };
   }
-  // With a row missed, the most a score says is that a few cards need tuning.
-  const said = result.hardFails + result.softWarns > 0 ? Math.min(overall, 89) : overall;
-  return { band: bandFor(said), headline: headlineFor(said) };
+  // With a row missed, the most a score says is that a few cards need tuning,
+  // and "Dialed in" is not said at all.
+  if (result.hardFails + result.softWarns === 0) {
+    return { band: bandFor(overall), headline: headlineFor(overall) };
+  }
+  const said = Math.min(overall, 89);
+  const band = bandFor(said) === bandFor(100) ? null : bandFor(said);
+  return { band, headline: headlineFor(said) };
 }
 
 /** Lands that always enter tapped, out of all lands. */
@@ -347,9 +350,10 @@ export function buildValidationChecklist(input: ValidationInput): ValidationResu
       label: 'Land count',
       status: off ? 'warn' : 'pass',
       detail: off ? `${count}, aim for ${range[0]} to ${range[1]}` : `${count}`,
-      // Only a real shortage breaks games: a land or three under the range (a
-      // cEDH list on fast mana), or a few extra, doesn't.
-      blocksDialedIn: count < range[0] - 3,
+      // Only a real shortage breaks games: a land or three under the range, or
+      // a few extra, doesn't. A range starting under 31 is a fast-mana bracket,
+      // where a short count is the plan.
+      blocksDialedIn: range[0] >= 31 && count < range[0] - 3,
     });
   }
 
@@ -383,7 +387,6 @@ export function buildValidationChecklist(input: ValidationInput): ValidationResu
       label: 'Tapped lands',
       status: slow ? 'warn' : 'pass',
       detail: `${tapped} of ${lands}${slow ? ' always enter tapped' : ''}`,
-      blocksDialedIn: slow,
     });
   }
 

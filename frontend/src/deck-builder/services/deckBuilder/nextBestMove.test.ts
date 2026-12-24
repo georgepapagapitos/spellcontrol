@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildNextBestMoves, type NextBestMoveInput } from './nextBestMove';
 import type { PlanScore, SubScore } from './planScore';
-import type { GapAnalysisCard } from '@/deck-builder/types';
 import type { ComboMatch } from '@/types/combos';
 
 function sub(value: number, partial = false): SubScore {
@@ -22,17 +21,6 @@ function plan(overrides: Partial<PlanScore['subscores']>, limitedData = false): 
       cardFit: sub(90),
       ...overrides,
     },
-  };
-}
-
-function gap(name: string, extra: Partial<GapAnalysisCard> = {}): GapAnalysisCard {
-  return {
-    name,
-    price: null,
-    inclusion: 50,
-    synergy: 1,
-    typeLine: 'Creature',
-    ...extra,
   };
 }
 
@@ -101,68 +89,28 @@ describe('buildNextBestMoves', () => {
     expect(moves.map((m) => m.id)).toEqual(['curve']);
   });
 
-  it('never says a card is played in 0% of decks', () => {
-    const detail = (inclusion: number) =>
-      buildNextBestMoves(
-        base({
-          roleCounts: { ramp: 2 },
-          roleTargets: { ramp: 10 },
-          gapAnalysis: [gap('Cultivate', { role: 'ramp', inclusion })],
-          planScore: plan({ roles: sub(40) }),
-        })
-      ).find((m) => m.id === 'roles-ramp')?.detail;
-    expect(detail(0)).toContain("Add Cultivate, not on this commander's EDHREC page.");
-    expect(detail(0.3)).toContain('played in under 1% of decks like this.');
-    expect(detail(60)).toContain('played in 60% of decks like this.');
+  it('names a role gap, never a card for it', () => {
+    const [move] = buildNextBestMoves(
+      base({ roleCounts: { removal: 2 }, roleTargets: { removal: 10 } })
+    );
+    expect(move).toMatchObject({
+      id: 'roles-removal',
+      title: 'Add removal',
+      detail: 'Light on removal (2 of 10). Add more removal to hit the target.',
+      focus: 'fill-gaps',
+    });
+    expect(move.cardName).toBeUndefined();
   });
 
-  it('matches a role-deficit to a same-role gap card', () => {
+  it('stays quiet about a role that is not far short', () => {
     const moves = buildNextBestMoves(
       base({
-        roleCounts: { ramp: 2, removal: 8 },
-        roleTargets: { ramp: 10, removal: 10 },
-        gapAnalysis: [gap('Cultivate', { role: 'ramp', inclusion: 60 })],
-        planScore: plan({ roles: sub(40) }),
+        roleCounts: { removal: 6, boardwipe: 0 },
+        roleTargets: { removal: 8, boardwipe: 3 },
+        planScore: plan({ roles: sub(40), strategy: sub(40) }),
       })
     );
-    const roleMove = moves.find((m) => m.id === 'roles-ramp');
-    expect(roleMove).toBeDefined();
-    expect(roleMove?.cardName).toBe('Cultivate');
-    expect(roleMove?.detail).toContain('ramp');
-    expect(roleMove?.detail).toContain('Cultivate');
-    expect(roleMove?.navigateTo).toBe('tune');
-    expect(roleMove?.focus).toBe('fill-gaps');
-  });
-
-  it('prefers an OWNED role-gap card over a higher-listed unowned one (owned-first)', () => {
-    const moves = buildNextBestMoves(
-      base({
-        roleCounts: { ramp: 2 },
-        roleTargets: { ramp: 10 },
-        gapAnalysis: [
-          gap('Sol Ring', { role: 'ramp', inclusion: 95 }),
-          gap('Arcane Signet', { role: 'ramp', inclusion: 80 }),
-        ],
-        planScore: plan({ roles: sub(40) }),
-        ownedNames: new Set(['Arcane Signet']),
-      })
-    );
-    const roleMove = moves.find((m) => m.id === 'roles-ramp');
-    expect(roleMove?.cardName).toBe('Arcane Signet'); // owned beats the higher-listed Sol Ring
-    expect(roleMove?.detail).toContain('You own Arcane Signet');
-  });
-
-  it('prefers an OWNED synergy card for a weak strategy sub-score (owned-first)', () => {
-    const moves = buildNextBestMoves(
-      base({
-        gapAnalysis: [gap('High', { synergy: 3 }), gap('Owned', { synergy: 1 })],
-        planScore: plan({ strategy: sub(40) }),
-        ownedNames: new Set(['Owned']),
-      })
-    );
-    const strat = moves.find((m) => m.id === 'strategy');
-    expect(strat?.cardName).toBe('Owned'); // owned beats the higher-synergy unowned card
-    expect(strat?.detail).toContain('You own Owned');
+    expect(moves).toEqual([]);
   });
 
   it('picks the lowest-ratio role when several have deficits', () => {
@@ -174,24 +122,6 @@ describe('buildNextBestMoves', () => {
       })
     );
     expect(moves.find((m) => m.tier === 2)?.id).toBe('roles-removal');
-  });
-
-  it('uses the strongest-synergy gap for a weak strategy sub-score, read as a ratio (E510)', () => {
-    // Real Sythis, Harvest's Hand rows. Reliquary Tower: 59.6% vs 28.1% in the
-    // colors (+0.315, 2.1x). Overgrowth: 31.7% vs 3.7% (+0.280, 8.6x). The
-    // subtraction picked the tower; the ratio picks the enchantress card.
-    const moves = buildNextBestMoves(
-      base({
-        gapAnalysis: [
-          gap('Reliquary Tower', { inclusion: 59.614, synergy: 0.315 }),
-          gap('Overgrowth', { inclusion: 31.712, synergy: 0.28031627345224963 }),
-        ],
-        planScore: plan({ strategy: sub(40) }),
-      })
-    );
-    const strat = moves.find((m) => m.id === 'strategy');
-    expect(strat?.cardName).toBe('Overgrowth');
-    expect(strat?.focus).toBe('upgrade');
   });
 
   it('surfaces a near-miss combo with exactly one missing card as tier 3', () => {
@@ -254,43 +184,6 @@ describe('buildNextBestMoves', () => {
     expect(moves[0].navigateTo).toBeUndefined();
   });
 
-  it('dedupes by card name across tiers (one card → one move)', () => {
-    const oneAway: ComboMatch[] = [
-      {
-        combo: {
-          id: 'c3',
-          identity: 'G',
-          produces: ['Value'],
-          prerequisites: null,
-          description: null,
-          manaNeeded: null,
-          popularity: 10,
-          cardCount: 2,
-          bracket: null,
-          cards: [
-            { oracleId: 'o1', cardName: 'Other', quantity: 1 },
-            { oracleId: 'o2', cardName: 'Shared Card', quantity: 1 },
-          ],
-        },
-        presentOracleIds: ['o1'],
-        missingOracleIds: ['o2'],
-      },
-    ];
-    const moves = buildNextBestMoves(
-      base({
-        roleCounts: { ramp: 1 },
-        roleTargets: { ramp: 10 },
-        gapAnalysis: [gap('Shared Card', { role: 'ramp', synergy: 5 })],
-        planScore: plan({ roles: sub(40) }),
-        oneAwayCombos: oneAway,
-      })
-    );
-    const withShared = moves.filter((m) => m.cardName === 'Shared Card');
-    expect(withShared).toHaveLength(1);
-    // The role move (tier 2) wins; the combo move is dropped as a card dup.
-    expect(withShared[0].id).toBe('roles-ramp');
-  });
-
   it('caps output at the top 3 moves', () => {
     const moves = buildNextBestMoves(
       base({
@@ -298,7 +191,6 @@ describe('buildNextBestMoves', () => {
         deckTarget: 99,
         roleCounts: { ramp: 1, removal: 1 },
         roleTargets: { ramp: 10, removal: 10 },
-        gapAnalysis: [gap('R', { synergy: 4 })],
         planScore: plan(
           { roles: sub(30), curve: sub(40), cardFit: sub(50), strategy: sub(60) },
           true
@@ -352,40 +244,6 @@ describe('buildNextBestMoves', () => {
 
   // ── "Owned only" filter (mirrors the Coach feed toggle) ──────────────────
 
-  it('ownedOnly: a role gap with no owned card falls back to generic advice (no cardName)', () => {
-    const moves = buildNextBestMoves(
-      base({
-        roleCounts: { ramp: 2 },
-        roleTargets: { ramp: 10 },
-        gapAnalysis: [gap('Sol Ring', { role: 'ramp', inclusion: 95 })],
-        planScore: plan({ roles: sub(40) }),
-        ownedNames: new Set(), // Sol Ring not owned
-        ownedOnly: true,
-      })
-    );
-    const roleMove = moves.find((m) => m.id === 'roles-ramp');
-    expect(roleMove).toBeDefined();
-    expect(roleMove?.cardName).toBeUndefined(); // never names a card to go buy
-    expect(roleMove?.detail).not.toContain('Sol Ring');
-  });
-
-  it('ownedOnly: still names an OWNED role gap', () => {
-    const moves = buildNextBestMoves(
-      base({
-        roleCounts: { ramp: 2 },
-        roleTargets: { ramp: 10 },
-        gapAnalysis: [
-          gap('Sol Ring', { role: 'ramp', inclusion: 95 }),
-          gap('Arcane Signet', { role: 'ramp', inclusion: 80 }),
-        ],
-        planScore: plan({ roles: sub(40) }),
-        ownedNames: new Set(['Arcane Signet']),
-        ownedOnly: true,
-      })
-    );
-    expect(moves.find((m) => m.id === 'roles-ramp')?.cardName).toBe('Arcane Signet');
-  });
-
   it('ownedOnly: skips an unowned combo completion but keeps an owned one', () => {
     const combo = (id: string, missName: string): ComboMatch => ({
       combo: {
@@ -427,7 +285,6 @@ describe('buildNextBestMoves', () => {
         deckTarget: 99,
         roleCounts: { ramp: 1, removal: 1 },
         roleTargets: { ramp: 10, removal: 10 },
-        gapAnalysis: [gap('R', { synergy: 4 })],
         planScore: plan({ roles: sub(30), curve: sub(40), cardFit: sub(50), strategy: sub(60) }),
         winConditions: { primary: null, secondary: [], noClearWinCondition: true },
       })

@@ -156,17 +156,23 @@ export function colorWord(symbol: ManaSymbol): string {
 }
 
 /** Colors whose own cards are far below their bar, or have no source at all.
- *  Read per color: a deck average hides six blue cards behind sixty red ones. */
+ *  Read per color: a deck average hides six blue cards behind sixty red ones.
+ *  One hard card ({U}{U}{U} on six Islands) is not a short color. */
 function starvedColors(rows: readonly CardCastability[]): ManaSymbol[] {
   return MANA_SYMBOLS.filter((symbol) => {
     let copies = 0;
     let lacked = 0;
+    let struggling = 0;
+    let unsourced = false;
     for (const r of rows) {
       if (symbol === 'C' || !r.cost.includes(`{${symbol}}`)) continue;
       copies += r.copies;
-      lacked += r.copies * (r.shortBy[symbol] ?? 0);
+      const share = r.shortBy[symbol] ?? 0;
+      lacked += r.copies * share;
+      if (share > STARVED_SHARE) struggling++;
+      if (share > 0.99) unsourced = true;
     }
-    return copies > 0 && lacked / copies > STARVED_SHARE;
+    return copies > 0 && lacked / copies > STARVED_SHARE && (struggling > 1 || unsourced);
   });
 }
 

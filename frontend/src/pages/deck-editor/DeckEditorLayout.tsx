@@ -32,7 +32,7 @@ import { WinConditionPanel } from '@/components/deck/WinConditionPanel';
 import { toggleWinConTag } from '@/deck-builder/services/winConditions/winConTags';
 import { type Change } from '@/lib/coach/deck-change';
 import { winningCombos } from '@/lib/coach/coach-changes';
-import { buildWinConditionSummary } from '@/lib/deck-analysis/win-condition-summary';
+import { buildWinConditionSummary, hasWinContent } from '@/lib/deck-analysis/win-condition-summary';
 import { isValidCommander, isPdhCommanderEligible } from '@/lib/deck/commanders';
 import { canHavePartner } from '@/deck-builder/lib/partnerUtils';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
@@ -660,7 +660,9 @@ export function DeckEditorLayout({
               ) : undefined
             }
             winConditionSlot={
-              formatConfig?.hasCommander && deck.winConditions ? (
+              formatConfig?.hasCommander &&
+              deck.winConditions &&
+              hasWinContent(deck.winConditions, deck.winConTags) ? (
                 <WinConditionPanel
                   analysis={deck.winConditions}
                   library={deckLibrary}

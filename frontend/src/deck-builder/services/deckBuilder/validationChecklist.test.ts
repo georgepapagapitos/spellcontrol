@@ -3,6 +3,7 @@ import {
   alwaysEntersTapped,
   buildValidationChecklist,
   healthHeldBack,
+  healthVerdict,
   roleFarShort,
   summarizeValidation,
   type ValidationInput,
@@ -236,13 +237,27 @@ describe('the checks behind build health (E1218)', () => {
     });
   });
 
-  it('holds health for a role far short, not for one short of one', () => {
-    expect(roleFarShort('removal', 7, 10)).toBe(true);
-    expect(roleFarShort('removal', 4, 6)).toBe(false);
-    expect(roleFarShort('removal', 2, 4)).toBe(true);
+  it('holds health for a role under half its target, not for one near it', () => {
+    expect(roleFarShort('removal', 4, 10)).toBe(true);
+    // Healthy precons sit here: three short of nine, half of six.
+    expect(roleFarShort('removal', 6, 9)).toBe(false);
+    expect(roleFarShort('removal', 3, 6)).toBe(false);
     expect(roleFarShort('boardwipe', 0, 2)).toBe(false);
     expect(healthHeldBack(run({ lands: { count: 34, range: [35, 37] } }))).toBe(false);
     expect(healthHeldBack(run({ lands: { count: 28, range: [35, 37] } }))).toBe(true);
+    // A range starting under 31 is a fast-mana bracket: 24 lands is the plan.
+    expect(healthHeldBack(run({ lands: { count: 24, range: [28, 37] } }))).toBe(false);
+  });
+
+  it('never says "Dialed in" over a check that fails or warns', () => {
+    const missed = run({ lands: { count: 42, range: [35, 37] } });
+    expect(healthVerdict(97, missed)).toEqual({
+      band: null,
+      headline: 'Plays well. A few cards need tuning.',
+    });
+    expect(healthVerdict(97, run({ lands: { count: 36, range: [35, 37] } })).band).toBe(
+      'Dialed in'
+    );
   });
 
   it('counts only lands that always enter tapped', () => {

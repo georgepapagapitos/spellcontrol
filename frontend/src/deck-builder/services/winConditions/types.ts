@@ -51,7 +51,8 @@ export interface WinCondition {
 }
 
 export interface WinConditionAnalysis {
-  /** Primary win path (highest scoring), or null if nothing exceeded threshold. */
+  /** Primary win path (highest scoring). Null if nothing exceeded threshold, or
+   *  if no path is clear enough to state (`noClearWinCondition` false). */
   primary: WinCondition | null;
   /** Secondary paths (ranked descending). Empty when there's only one or none. */
   secondary: WinCondition[];
