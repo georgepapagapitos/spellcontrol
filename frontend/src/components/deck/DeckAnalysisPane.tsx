@@ -61,6 +61,7 @@ export function DeckAnalysisPane({
       deckCardsByName={deckCardsByName}
       bracketOverride={host.bracketOverride}
       bracketMissesCombos={host.bracketMissesCombos}
+      podCombos={host.podCombos}
       onSetBracketOverride={host.onSetBracketOverride}
       clockLibrary={host.clockLibrary}
       speedPath={host.speedPath}

@@ -34,6 +34,7 @@ import type { SpeedPath } from '@/lib/mana-sim/speed-path';
 import { DeckAnalysisSkeleton } from './DeckAnalysisSkeleton';
 import { DeckColorPanel } from './DeckColorPanel';
 import type { WinConCategory } from '@/deck-builder/services/winConditions/types';
+import type { PodCombo } from '@/lib/deck-analysis/bracket-pod-line';
 import type { CastabilityReport } from '@/lib/deck-analysis/castability';
 import { DeckCurvePhases } from './DeckCurvePhases';
 import { DeckTypeBreakdown } from './DeckTypeBreakdown';
@@ -58,6 +59,7 @@ export function DeckAnalysisView({
   formatLabel = 'Commander',
   bracketOverride,
   bracketMissesCombos,
+  podCombos,
   onSetBracketOverride,
   clockLibrary,
   speedPath,
@@ -123,6 +125,7 @@ export function DeckAnalysisView({
   /** The estimate was made before the combo match answered, so it is a floor
    *  (combos only raise a bracket). See useCommanderBracketAnalysis. */
   bracketMissesCombos?: boolean;
+  podCombos?: readonly PodCombo[];
   onSetBracketOverride?: (bracket: 1 | 2 | 3 | 4 | 5 | null) => void;
   /** Mainboard, one entry per copy: lets the Bracket judgment quote the combo clock. */
   clockLibrary?: readonly ClockCard[];
@@ -430,6 +433,7 @@ export function DeckAnalysisView({
                       estimation={bracketEstimation}
                       deckCardsByName={deckCardsByName}
                       combosUncounted={bracketMissesCombos}
+                      podCombos={podCombos}
                       bracketOverride={bracketOverride ?? null}
                       onSetBracketOverride={onSetBracketOverride}
                       clockLibrary={clockLibrary}

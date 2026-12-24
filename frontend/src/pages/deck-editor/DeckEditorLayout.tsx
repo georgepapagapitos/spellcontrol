@@ -206,6 +206,7 @@ export function DeckEditorLayout({
     comboOneAwayCount,
     combosPending,
     combosUnchecked,
+    podCombos,
     handleViewBracket,
     handleViewEngine,
     handleViewCombos,
@@ -338,6 +339,7 @@ export function DeckEditorLayout({
             bracketEstimation={estimateInCurrentScheme(deck.bracketEstimation)}
             bracketOverride={statedBracket(deck)}
             bracketMissesCombos={bracketAnalysis.missesCombos}
+            podCombos={podCombos}
             onSetBracketOverride={(b) => updateDeck(deck.id, bracketOverridePatch(b))}
             clockLibrary={deckLibrary}
             speedPath={speedPath}

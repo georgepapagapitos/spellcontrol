@@ -1,3 +1,4 @@
+import type { PodCombo } from '@/lib/deck-analysis/bracket-pod-line';
 import type { WinConCategory } from '@/deck-builder/services/winConditions/types';
 import type { DeckView } from '@/lib/deck-analysis/deck-view';
 import type { EdhrecGap } from '@/deck-builder/services/edhrec/missing';
@@ -85,6 +86,8 @@ export interface DeckDisplayProps {
   /** The estimate was made before the combo match answered, so it is a floor
    *  (combos only raise a bracket). See useCommanderBracketAnalysis. */
   bracketMissesCombos?: boolean;
+  /** The deck's complete combos, for the pod line; omitted while unknown. */
+  podCombos?: readonly PodCombo[];
   /** Set/clear the manual bracket override. Passing null reverts to auto. */
   onSetBracketOverride?: (bracket: 1 | 2 | 3 | 4 | 5 | null) => void;
   /** Mainboard, one entry per copy: lets the Bracket judgment quote the combo clock. */
