@@ -267,6 +267,8 @@ describe('UpgradePlanSheet', () => {
     const apply = screen.queryByRole('button', { name: /^Apply [0-9]+ swap/ });
     expect((apply as HTMLButtonElement | null)?.disabled ?? true).toBe(true);
     rerender(<UpgradePlanSheet {...props({ tools: facts(false, true) })} />);
+    // No half-computed plan beside the error.
+    expect(screen.queryByText('To buy')).toBeNull();
     fireEvent.click(button(/retry|try again/i));
     expect(retry).toHaveBeenCalled();
     expect(planRows()).toEqual([]);
@@ -282,6 +284,7 @@ describe('UpgradePlanSheet', () => {
     };
     render(<UpgradePlanSheet {...props({ judge: refuseAll })} />);
     expect(screen.getByText('No clear upgrade to plan.')).toBeTruthy();
+    expect(screen.queryByText(/Nothing worth buying/)).toBeNull();
     expect(screen.queryByText(/Nothing fits/)).toBeNull();
     expect(planRows()).toEqual([]);
   });

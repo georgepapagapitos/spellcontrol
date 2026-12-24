@@ -9,7 +9,23 @@ vi.mock('@/deck-builder/services/cardFacts', () => ({
   loadCardFacts: () => load(),
 }));
 
+const tagger = { loaded: true };
+vi.mock('@/deck-builder/services/tagger/client', () => ({
+  hasTaggerData: () => tagger.loaded,
+  loadTaggerData: async () => null,
+}));
+
 describe('useCardFactsReady', () => {
+  it('waits on the tagger too: without it every role counts 0', async () => {
+    tagger.loaded = false;
+    load.mockResolvedValueOnce(true);
+    const { result } = renderHook(() => useCardFactsReady(true, true));
+    await waitFor(() => expect(result.current.failed).toBe(true));
+    expect(result.current.ready).toBe(false);
+    tagger.loaded = true;
+    load.mockClear();
+  });
+
   it('says a failed load, loads again on retry, and keeps one object per state', async () => {
     const { result, rerender } = renderHook(() => useCardFactsReady());
     await waitFor(() => expect(result.current.failed).toBe(true));

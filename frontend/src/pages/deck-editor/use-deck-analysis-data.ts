@@ -185,7 +185,7 @@ export function useDeckAnalysisData({
   // E458: the upgrade plan's bracket side. Built only while the plan is open:
   // it runs the estimator, which a closed sheet has no use for.
   const planAvailable = !!deck?.commander && !!formatConfig?.hasCommander;
-  const cardFacts = useCardFactsReady(planOpen);
+  const cardFacts = useCardFactsReady(planOpen, true);
   const upgradePlanTools = useMemo(() => {
     if (!planOpen || !deck?.commander || !DECK_FORMAT_CONFIGS[deck.format].hasCommander) {
       return null;

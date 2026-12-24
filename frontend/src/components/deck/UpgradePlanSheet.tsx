@@ -535,6 +535,9 @@ export function UpgradePlanSheet({
       : plan.picks.length === 0 && noPriceLeftOut
         ? 'no-price'
         : 'budget';
+  // Empty because no swap is a clear upgrade, not because the budget is short.
+  const noUpgrades = plan.notUpgrades > 0 && !plan.nextOverBudget;
+  const emptyPlan = plan.picks.length === 0 && kept.size === 0 && excluded.size === 0;
   const bracketGoalPhrase =
     goal === 'hold' ? `Bracket ${tools.current}` : `the Game Changer limit for Bracket ${upTarget}`;
 
@@ -561,7 +564,8 @@ export function UpgradePlanSheet({
           </p>
         </div>
       )}
-      {left >= 1 && (
+      {/* The empty state below says why; the money line would contradict it. */}
+      {left >= 1 && !(emptyPlan && noUpgrades) && (
         <p className="upgrade-plan-note">
           {unspentCause === 'bracket'
             ? `Nothing else fits ${bracketGoalPhrase}.`
@@ -682,8 +686,6 @@ export function UpgradePlanSheet({
     );
   };
 
-  // Empty because the objective refused every swap, not because the budget is short.
-  const noUpgrades = plan.notUpgrades > 0 && !plan.nextOverBudget;
   // Finisher and survival protections read the card facts: no plan, and no
   // Apply, until they are in.
   const facts = tools.cardFacts;
@@ -718,7 +720,7 @@ export function UpgradePlanSheet({
     );
   } else if (loading) {
     body = <DeckAnalysisSkeleton status="pending" />;
-  } else if (plan.picks.length === 0 && kept.size === 0 && excluded.size === 0) {
+  } else if (emptyPlan) {
     body = (
       <EmptyState
         className="upgrade-plan-empty"
@@ -885,7 +887,7 @@ export function UpgradePlanSheet({
               {controls}
             </Disclosure>
           )}
-          {!loading && summary}
+          {!loading && !facts?.failed && summary}
         </div>
         <div className="upgrade-plan-main">{body}</div>
       </div>
