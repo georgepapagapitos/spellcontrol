@@ -21,6 +21,7 @@ import { Chip } from '@/components/shared/Chip';
 import { X } from 'lucide-react';
 import { PROXY_HINT } from '@/lib/util/shared-copy';
 import { LoadError } from '@/components/shared/LoadError';
+import { useQuantityField } from './use-quantity-field';
 /** True when a printing's availability means the user owns at least one copy. */
 function isOwnedAvailability(a: ChangeOwnership): boolean {
   return a === 'owned' || a === 'in-other-deck' || a === 'in-cube';
@@ -222,25 +223,8 @@ export function CardEditDialog({
   // Only an explicit tap on the Finish control, and the printing it was made on.
   // The selected finish itself is derived below, never stored.
   const [picked, setPicked] = useState<{ finish: Finish; id: string } | null>(null);
-  // The stack can change while the dialog is open (a sync pull, another tab).
-  // Only the person's own change is kept, as a step from the stack as it is
-  // now, so Save never sends a count they didn't choose (E1223).
-  const [qtyStep, setQtyStep] = useState(0);
-  const stackQty = quantity ?? 1;
-  // A stack already over 99 keeps its size: the cap only stops it growing.
-  const maxQty = Math.max(99, stackQty);
-  const qty = qtyStep === 0 ? stackQty : Math.max(0, Math.min(maxQty, stackQty + qtyStep));
-  const setQty = (next: number) => setQtyStep(next - stackQty);
-  // Raw text mirror of qty — lets the field go blank/mid-edit; the clamp only
-  // runs at commit (blur/Enter), not on every keystroke. Resynced from qty
-  // during render (not an effect — avoids react-hooks/set-state-in-effect)
-  // whenever the stepper buttons change it.
-  const [qtyText, setQtyText] = useState(String(quantity ?? 1));
-  const [prevQty, setPrevQty] = useState(qty);
-  if (prevQty !== qty) {
-    setPrevQty(qty);
-    setQtyText(String(qty));
-  }
+  const quantityField = useQuantityField(quantity);
+  const { qty } = quantityField;
   // Condition has no "not set" grade in ConditionControl — every option is a
   // real grade, always in view (T153) — so an unset copy displays as Near
   // Mint, matching the app-wide "undefined condition = NM" norm, and only
@@ -273,7 +257,7 @@ export function CardEditDialog({
     proxy: details?.proxy ?? false,
     misprint: details?.misprint ?? false,
   });
-  // Cost basis. Text-mirrored like qty above (#1378): parsing/clamping happens
+  // Cost basis. Text-mirrored (#1378): parsing/clamping happens
   // at commit (blur/Enter), never per keystroke, so a half-typed "12." isn't
   // rewritten under the cursor. A mixed stack starts blank behind a "Mixed (…)"
   // placeholder — pre-filling one copy's price across copies bought at
@@ -763,7 +747,7 @@ export function CardEditDialog({
                     <button
                       type="button"
                       className="card-edit-qty-btn"
-                      onClick={() => setQty(Math.max(0, qty - 1))}
+                      onClick={() => quantityField.press(-1)}
                       aria-label="Decrease quantity"
                     >
                       −
@@ -773,16 +757,10 @@ export function CardEditDialog({
                       inputMode="numeric"
                       className="card-edit-qty-input"
                       min={0}
-                      max={maxQty}
-                      value={qtyText}
-                      onChange={(e) => setQtyText(e.target.value)}
-                      onBlur={() => {
-                        if (qtyText === String(qty)) return;
-                        const n = Math.floor(Number(qtyText));
-                        const next = Number.isFinite(n) ? Math.max(0, Math.min(maxQty, n)) : 0;
-                        setQty(next);
-                        setQtyText(String(next));
-                      }}
+                      max={quantityField.max}
+                      value={quantityField.text}
+                      onChange={(e) => quantityField.type(e.target.value)}
+                      onBlur={quantityField.commit}
                       enterKeyHint="done"
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') e.currentTarget.blur();
@@ -792,7 +770,7 @@ export function CardEditDialog({
                     <button
                       type="button"
                       className="card-edit-qty-btn"
-                      onClick={() => setQty(Math.min(maxQty, qty + 1))}
+                      onClick={() => quantityField.press(1)}
                       aria-label="Increase quantity"
                     >
                       +
@@ -913,13 +891,22 @@ export function CardEditDialog({
           </div>
         )}
 
-        {finishLost && (
+        {(finishLost || quantityField.stackChanged) && (
           // Stuck to the foot of the dialog's scroller, above Save: in view
           // wherever the printings list is scrolled to.
-          <p className="card-edit-finish-lost" role="status">
-            Not printed in {FINISH_LABELS[currentFinish].toLowerCase()}. Saves as{' '}
-            {FINISH_LABELS[selectedFinish].toLowerCase()}.
-          </p>
+          <div className="card-edit-foot-notes" role="status">
+            {quantityField.stackChanged && (
+              <p>
+                Stack changed while open: now {quantity} {quantity === 1 ? 'copy' : 'copies'}.
+              </p>
+            )}
+            {finishLost && (
+              <p>
+                Not printed in {FINISH_LABELS[currentFinish].toLowerCase()}. Saves as{' '}
+                {FINISH_LABELS[selectedFinish].toLowerCase()}.
+              </p>
+            )}
+          </div>
         )}
       </div>
 
