@@ -360,15 +360,12 @@ export function DeckComparePage() {
         : null,
     [deckA, deckB, taggerReady, currency, proxyCopyIds, pricesVersion]
   );
-  // What each deck's proxies would add, said under its price like the hero does.
-  const unpriced = useMemo(
-    () => [deckA, deckB].map((d) => (d ? ownDeckValue(d, proxyCopyIds, currency).unpriced : 0)),
-    [deckA, deckB, proxyCopyIds, currency]
-  );
-  const proxied = useMemo(
+  // What each total leaves out, said under the price like the hero does: cards
+  // with no price, and what the proxies would add.
+  const leftOut = useMemo(
     () => (
       void pricesVersion,
-      [deckA, deckB].map((d) => (d ? ownDeckValue(d, proxyCopyIds, currency).proxied : 0))
+      [deckA, deckB].map((d) => (d ? ownDeckValue(d, proxyCopyIds, currency) : null))
     ),
     [deckA, deckB, currency, proxyCopyIds, pricesVersion]
   );
@@ -438,10 +435,10 @@ export function DeckComparePage() {
               deckA={deckA}
               deckB={deckB}
               diff={diff}
-              unpricedA={unpriced[0]}
-              unpricedB={unpriced[1]}
-              proxiedA={proxied[0]}
-              proxiedB={proxied[1]}
+              unpricedA={leftOut[0]?.unpriced ?? 0}
+              unpricedB={leftOut[1]?.unpriced ?? 0}
+              proxiedA={leftOut[0]?.proxied ?? 0}
+              proxiedB={leftOut[1]?.proxied ?? 0}
               manaA={manaA}
               manaB={manaB}
               phasesA={phasesA}
@@ -856,7 +853,7 @@ function CompareBody({
                 {formatMoney(total, { zeroAsDash: unpriced > 0 })}
               </span>
               {unpriced > 0 && (
-                <span className="deck-compare-price-proxied">{unpricedNote(unpriced)}</span>
+                <span className="deck-compare-price-note">{unpricedNote(unpriced)}</span>
               )}
               {proxied > 0 && (
                 <span className="deck-compare-price-note">
