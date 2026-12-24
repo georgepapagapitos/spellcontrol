@@ -21,7 +21,7 @@ import { usePendingAdds } from './use-pending-adds';
 import { useCollectionStore } from '../../store/collection';
 import { useDecksStore } from '../../store/decks';
 import { useCubeStore } from '../../store/cube';
-import { buildAllocationMap, pickCollectionCopy } from '@/lib/collection/allocations';
+import { allocationMap, copiesNamed, ownedNamesOf, pickOwnedCopy } from '@/lib/collection/derived';
 import { classifyInclusion } from '@/lib/deck-analysis/inclusion-label';
 import { getCommanderStats } from '@/lib/discover/aggregates-client';
 import { buildCollectionSearch, compareResults, type AddSort } from '@/lib/search/deck-add-search';
@@ -971,7 +971,7 @@ function CollectionResults({
   const pushToast = useToastsStore((s) => s.push);
   const decks = useDecksStore((s) => s.decks);
   const savedCubes = useCubeStore((s) => s.saved);
-  const allocations = useMemo(() => buildAllocationMap(decks, savedCubes), [decks, savedCubes]);
+  const allocations = allocationMap(decks, savedCubes);
 
   // `otag:` needs the tagger snapshot — load it only when the query asks, and
   // surface loading/failed states instead of silently matching everything.
@@ -1100,14 +1100,14 @@ function CollectionResults({
   const addByName = async (name: string, rowPrintingId?: string) => {
     return pendingAdds.track(name, async () => {
       const realFree = (id: string) =>
-        collection.some(
-          (c) => c.name === name && c.scryfallId === id && !c.proxy && !allocations.has(c.copyId)
+        copiesNamed(collection, name).some(
+          (c) => c.scryfallId === id && !c.proxy && !allocations.has(c.copyId)
         );
       const prefer =
         rowPrintingId && realFree(rowPrintingId)
           ? rowPrintingId
-          : quickAddPrinting(name, deck, collection, allocations, rowPrintingId);
-      const claim = pickCollectionCopy(name, collection, allocations, prefer);
+          : quickAddPrinting(name, deck, copiesNamed(collection, name), allocations, rowPrintingId);
+      const claim = pickOwnedCopy(name, collection, allocations, prefer);
       const printingId = claim?.scryfallId ?? rowPrintingId;
       const card =
         (printingId ? await getCardById(printingId).catch(() => null) : null) ??
@@ -1148,7 +1148,7 @@ function CollectionResults({
         pushToast({ message: `Couldn't load ${name}. Try again.`, tone: 'error' });
         return;
       }
-      const claim = pickCollectionCopy(name, collection, allocations, p.scryfallId, p.finish);
+      const claim = pickOwnedCopy(name, collection, allocations, p.scryfallId, p.finish);
       const exact = claim?.scryfallId === p.scryfallId && claim.finish === p.finish;
       onAdd({ card, allocatedCopyId: exact ? claim.copyId : null });
       onAnnounce(`Added ${name}, ${p.setCode} #${p.collectorNumber}`);
@@ -1163,11 +1163,9 @@ function CollectionResults({
   // Carousel entries mirror `filtered` 1:1; the context line under the art
   // shows how many copies are owned (the row's leading fact).
   const previewEntries = useMemo<CarouselEntry[]>(() => {
-    const ownedCounts = new Map<string, number>();
-    for (const c of collection) ownedCounts.set(c.name, (ownedCounts.get(c.name) ?? 0) + 1);
     return filtered.map((c) => ({
       name: c.name,
-      label: `Owned ×${ownedCounts.get(c.name) ?? 0}`,
+      label: `Owned ×${copiesNamed(collection, c.name).length}`,
     }));
   }, [filtered, collection]);
 
@@ -1258,7 +1256,7 @@ function CollectionResults({
       {blockedNote}
       <ResultList>
         {filtered.map((c, i) => {
-          const ownedCount = collection.filter((x) => x.name === c.name).length;
+          const ownedCount = copiesNamed(collection, c.name).length;
           const inDeck = existingCardCounts.get(c.name) ?? 0;
           const active = i === activeIndex;
           const nameKey = c.name.toLowerCase();
@@ -1307,7 +1305,12 @@ function CollectionResults({
                   <OwnedPrintingChoices
                     id={printingsId}
                     name={c.name}
-                    printings={ownedPrintingsOf(c.name, collection, allocations, deckId)}
+                    printings={ownedPrintingsOf(
+                      c.name,
+                      copiesNamed(collection, c.name),
+                      allocations,
+                      deckId
+                    )}
                     atLimit={atCopyLimit(c.name)}
                     pending={pendingAdds.isPending(c.name)}
                     onPick={(p) => void addOwnedPrinting(c.name, p)}
@@ -1408,7 +1411,7 @@ function SuggestionsResults({
   const pushToast = useToastsStore((s) => s.push);
   const decks = useDecksStore((s) => s.decks);
   const savedCubes = useCubeStore((s) => s.saved);
-  const allocations = useMemo(() => buildAllocationMap(decks, savedCubes), [decks, savedCubes]);
+  const allocations = allocationMap(decks, savedCubes);
 
   // Availability chips narrow the list: none pressed is the full discovery
   // list, and each pressed chip adds its bucket to what shows. They used to be
@@ -1460,7 +1463,7 @@ function SuggestionsResults({
         pushToast({ message: `Couldn't load ${name}. Try again.`, tone: 'error' });
         return;
       }
-      const claim = pickCollectionCopy(name, collection, allocations, full.id);
+      const claim = pickOwnedCopy(name, collection, allocations, full.id);
       onAdd({ card: full, allocatedCopyId: claim?.copyId ?? null });
       onAnnounce(`Added ${name}`);
       labelAdd(name);
@@ -1715,8 +1718,8 @@ function ScryfallResults({
 
   const pushToast = useToastsStore((s) => s.push);
 
-  const allocations = useMemo(() => buildAllocationMap(decks, savedCubes), [decks, savedCubes]);
-  const ownedNames = useMemo(() => new Set(collection.map((c) => c.name)), [collection]);
+  const allocations = allocationMap(decks, savedCubes);
+  const ownedNames = ownedNamesOf(collection);
 
   // Tri-state ownership with a plain owned/unowned fallback when the page
   // didn't supply a lookup.
@@ -1829,7 +1832,7 @@ function ScryfallResults({
       return;
     }
     const owned = ownedNames.has(c.name);
-    const claim = owned ? pickCollectionCopy(c.name, collection, allocations, c.id, picked) : null;
+    const claim = owned ? pickOwnedCopy(c.name, collection, allocations, c.id, picked) : null;
     const bind = !picked || (claim?.scryfallId === c.id && claim.finish === picked);
     const bound = bind ? (claim?.copyId ?? null) : null;
     onAdd({ card: c, allocatedCopyId: bound });
