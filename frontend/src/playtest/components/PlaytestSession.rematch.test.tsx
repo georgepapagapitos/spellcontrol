@@ -129,6 +129,19 @@ describe('PlaytestSession — a saved game at a table', () => {
     expect(usePlaytestStore.getState().tableGameId).toBe('game-2');
   });
 
+  it('asks the server first: a rematch made while the tab was closed deals fresh (E1204)', async () => {
+    // The table kept from last time still says game-1; the server has moved on.
+    seatedAt('game-1');
+    const before = usePlayStore.getState().refreshOnline;
+    usePlayStore.setState({ refreshOnline: async () => seatedAt('game-2') });
+    saveFrom('game-1');
+    open();
+    await waitFor(() => expect(screen.getByTestId('board')).toBeTruthy());
+    expect(screen.queryByText('Resume game?')).toBeNull();
+    expect(usePlaytestStore.getState().tableGameId).toBe('game-2');
+    usePlayStore.setState({ refreshOnline: before });
+  });
+
   it('deals fresh, without asking, after a rematch', async () => {
     seatedAt('game-2');
     saveFrom('game-1');

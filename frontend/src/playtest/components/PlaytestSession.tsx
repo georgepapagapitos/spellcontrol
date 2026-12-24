@@ -98,6 +98,14 @@ export function PlaytestSession({ deck, external: isExternal, back, emptyHint }:
   // forever with no way out but the browser's back button.
   const [initFailed, setInitFailed] = useState(false);
 
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
   useEffect(() => {
     if (storeDeckId === deck.id) return;
     if (awaitingCollection) return;
@@ -141,6 +149,18 @@ export function PlaytestSession({ deck, external: isExternal, back, emptyHint }:
       promptingForRef.current = forDeck.id;
       let resume: boolean;
       try {
+        if (snap.tableGameId) {
+          // A rematch made while this tab was closed is only known to the
+          // server: the table kept from last time still names the old game.
+          await usePlayStore.getState().refreshOnline();
+          if (!mounted.current) return;
+          // The game before a rematch is over: there is nothing to resume into.
+          const tableGame = seatedGameId(forDeck.id);
+          if (tableGame && snap.tableGameId !== tableGame) {
+            startFresh(forDeck, snap);
+            return;
+          }
+        }
         resume = await confirm({
           title: 'Resume game?',
           body: `Turn ${snap.state.turn} is still in progress. Starting fresh discards that game.`,
@@ -159,12 +179,6 @@ export function PlaytestSession({ deck, external: isExternal, back, emptyHint }:
 
     const snapshot = loadPlaytestSnapshot(deck.id, fingerprintDeck(deck));
     if (snapshot && isResumeWorthy(snapshot)) {
-      // The game before a rematch is over: there is nothing to resume into.
-      const tableGame = seatedGameId(deck.id);
-      if (snapshot.tableGameId && tableGame && snapshot.tableGameId !== tableGame) {
-        startFresh(deck, snapshot);
-        return;
-      }
       void offerResume(deck, snapshot);
       return;
     }
