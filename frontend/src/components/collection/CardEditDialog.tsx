@@ -1,3 +1,4 @@
+import { printingPrice } from '@/lib/collection/printing-prices';
 import '@/styles/card-edit-dialog.css';
 import type { CardDetails, PrintingSelection } from '@/lib/collection/edit-card';
 import { useEffect, useMemo, useState } from 'react';
@@ -21,6 +22,7 @@ import { Chip } from '@/components/shared/Chip';
 import { X } from 'lucide-react';
 import { PROXY_HINT } from '@/lib/util/shared-copy';
 import { LoadError } from '@/components/shared/LoadError';
+import { RemovalLines } from './RemovalLines';
 import { useQuantityField } from './use-quantity-field';
 /** True when a printing's availability means the user owns at least one copy. */
 function isOwnedAvailability(a: ChangeOwnership): boolean {
@@ -123,6 +125,8 @@ interface Props {
     acquiredPrice?: string;
     priceOverride?: string;
   };
+  /** What lowering the quantity to `qty` would take that isn't a plain copy. */
+  removalLines?: (qty: number) => string[];
   /**
    * The copy's current printing, used only when the live printings lookup
    * fails: quantity, condition, flags and prices can still be saved against
@@ -156,13 +160,6 @@ function parseMoneyInput(raw: string): number | undefined {
 
 function frontImage(card: ScryfallCard): string | undefined {
   return card.image_uris?.normal ?? card.card_faces?.[0]?.image_uris?.normal;
-}
-
-function priceForFinish(card: ScryfallCard, finish: Finish): number {
-  const p = card.prices;
-  if (!p) return 0;
-  const raw = finish === 'foil' ? p.usd_foil : finish === 'etched' ? p.usd_etched : p.usd;
-  return raw ? Number(raw) || 0 : 0;
 }
 
 /** The finishes a printing was made in; a card with no list reads as non-foil. */
@@ -207,6 +204,7 @@ export function CardEditDialog({
   resolveOwnedFinishes,
   details,
   mixedDetails: liveMixedDetails,
+  removalLines,
   fallbackCard,
   onConfirm,
   onCancel,
@@ -462,6 +460,10 @@ export function CardEditDialog({
     : overrideText !== initialOverrideText && (override ?? 0) !== (details?.priceOverride ?? 0);
 
   const qtyChanged = quantity !== undefined && qty !== quantity;
+  const removing = quantity === undefined ? 0 : Math.max(0, quantity - qty);
+  // The copies about to go that aren't plain.
+  const removed = removing > 0 && removalLines ? removalLines(qty) : [];
+  const hasNotes = removed.length > 0 || quantityField.stackChanged || finishLost;
 
   const isDirty =
     selectedId !== currentScryfallId ||
@@ -565,7 +567,7 @@ export function CardEditDialog({
                     {selectedCard.set.toUpperCase()} #{selectedCard.collector_number}
                   </span>
                   <span className="card-edit-preview-price">
-                    {formatMoney(priceForFinish(selectedCard, selectedFinish), {
+                    {formatMoney(printingPrice(selectedCard.prices, selectedFinish, currency), {
                       zeroAsDash: true,
                     })}
                   </span>
@@ -606,7 +608,7 @@ export function CardEditDialog({
                     options={offeredFinishes.map((f) => {
                       const label = FINISH_LABELS[f];
                       const owned = ownedFinishes.includes(f);
-                      const price = priceForFinish(selectedCard, f);
+                      const price = printingPrice(selectedCard.prices, f, currency);
                       const name = price > 0 ? `${label}, ${formatMoney(price)}` : label;
                       return {
                         value: f,
@@ -833,9 +835,10 @@ export function CardEditDialog({
                       {group.cards.map((card) => {
                         const active = card.id === selectedId;
                         const finishes: string[] = card.finishes ?? ['nonfoil'];
-                        const price = priceForFinish(
-                          card,
-                          finishes.includes('nonfoil') ? 'nonfoil' : (finishes[0] as Finish)
+                        const price = printingPrice(
+                          card.prices,
+                          finishes.includes('nonfoil') ? 'nonfoil' : (finishes[0] as Finish),
+                          currency
                         );
                         const availability = resolveAvailability?.(card);
                         const availBadge =
@@ -890,24 +893,33 @@ export function CardEditDialog({
             )}
           </div>
         )}
+      </div>
 
-        {(finishLost || quantityField.stackChanged) && (
-          // Stuck to the foot of the dialog's scroller, above Save: in view
-          // wherever the printings list is scrolled to.
-          <div className="card-edit-foot-notes" role="status">
-            {quantityField.stackChanged && (
-              <p>
-                Stack changed while open: now {quantity} {quantity === 1 ? 'copy' : 'copies'}.
-              </p>
-            )}
-            {finishLost && (
-              <p>
-                Not printed in {FINISH_LABELS[currentFinish].toLowerCase()}. Saves as{' '}
-                {FINISH_LABELS[selectedFinish].toLowerCase()}.
-              </p>
-            )}
-          </div>
-        )}
+      {/* Between the scroller and Save, so it covers nothing and is in view
+          wherever the dialog is scrolled to. Always mounted: a live region that
+          arrives with its text in it may not be read out. It scrolls and holds
+          nothing focusable, so it takes focus itself. */}
+      <div
+        className={hasNotes ? 'card-edit-foot-notes' : 'sr-only'}
+        role={hasNotes ? 'region' : undefined}
+        aria-label={hasNotes ? 'Before you save' : undefined}
+        tabIndex={hasNotes ? 0 : undefined}
+      >
+        <div role="status">
+          {removed.length > 0 && <RemovalLines count={removing} lines={removed} />}
+          {quantityField.stackChanged && (
+            <p>
+              Stack changed while open: now {quantity} {quantity === 1 ? 'copy' : 'copies'}.
+              {removing > 0 && removed.length === 0 && ` Saving removes ${removing}.`}
+            </p>
+          )}
+          {finishLost && (
+            <p>
+              Not printed in {FINISH_LABELS[currentFinish].toLowerCase()}. Saves as{' '}
+              {FINISH_LABELS[selectedFinish].toLowerCase()}.
+            </p>
+          )}
+        </div>
       </div>
 
       <div className="modal-footer">

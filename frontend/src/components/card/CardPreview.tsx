@@ -30,7 +30,7 @@ import { cardFaces } from '@/lib/cards/card-details';
 import { getRoleBadge, multiRoleTitle, rolesForCard } from '@/lib/deck-analysis/role-badges';
 import { getSetMap, type SetMap } from '@/lib/api';
 import { SLD_CODE, dropsForNumber, useSldDrops } from '@/lib/cards/sld-drops';
-import { formatMoney } from '@/lib/collection/format-money';
+import { formatCardPrice } from '@/lib/collection/format-money';
 import { formatPricedDate } from '@/lib/collection/price-freshness';
 import { CardImageFrame } from './CardImageFrame';
 import { PriceOverrideBadge } from '@/components/shared/PriceOverrideBadge';
@@ -979,7 +979,7 @@ export function CardPreview({
               </h2>
               {!hidePrice && !isPlaytest && (
                 <span className="card-preview-price">
-                  {formatMoney(current.purchasePrice, { currency: current.priceCurrency })}
+                  {formatCardPrice(current.purchasePrice, current)}
                   <PriceOverrideBadge card={current} />
                 </span>
               )}

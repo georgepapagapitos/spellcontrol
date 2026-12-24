@@ -27,6 +27,7 @@ import {
   rotateDeviceSession,
   setDeviceSessionCheck,
 } from './device-session';
+import { noteRowsWritten } from './row-writes';
 
 const DB_NAME = 'spellcontrol-sync';
 const DB_VERSION = 2;
@@ -189,6 +190,8 @@ async function gatedTx(names: string[]) {
     logger.warn('[entity-store] another tab signed this device in or out; write skipped');
     return null;
   }
+  // Every row write goes through here (boot-read.ts holds rows across this).
+  noteRowsWritten();
   const newest = copies[0];
   if (newest && copies.length < scope.length) {
     await Promise.all(scope.map((n) => tx.objectStore(n).put(newest)));

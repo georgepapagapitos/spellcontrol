@@ -6,7 +6,7 @@ import { CardLegalities, CardText } from '@/components/card/CardDetails';
 import { CardRulings } from '@/components/card/CardRulings';
 import { RarityBadge } from '@/components/shared/RarityBadge';
 import { scryfallToEnrichedCard } from '@/lib/cards/scryfall-to-enriched';
-import { formatMoney } from '@/lib/collection/format-money';
+import { formatCardPrice } from '@/lib/collection/format-money';
 import { getFrontFaceTypeLine } from '@/deck-builder/services/scryfall/client';
 import type { ScryfallCard } from '@/deck-builder/types';
 import { CardStatusStrip, type CardStatusStripProps } from './CardStatusStrip';
@@ -140,7 +140,10 @@ export function CardInfoDialog({
           <CardLegalities legalities={card.legalities} />
 
           <div className="card-info-links">
-            <ExternalAnchor href={priceUrl} label={formatMoney(enriched.purchasePrice)} />
+            <ExternalAnchor
+              href={priceUrl}
+              label={formatCardPrice(enriched.purchasePrice, enriched)}
+            />
             {scryfallUrl && <ExternalAnchor href={scryfallUrl} label="Scryfall" />}
           </div>
         </div>

@@ -172,7 +172,8 @@ describe('changing the printing', () => {
     await pick('#9');
     await pick('#134');
     expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Foil' }).checked).toBe(true);
-    expect(screen.queryByRole('status')).toBeNull();
+    // The live region stays mounted; it just says nothing.
+    expect(screen.getByRole('status').textContent).toBe('');
     expect(screen.getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(true);
   });
 });
@@ -267,6 +268,7 @@ describe('the "Not printed in" line under "Owned only"', () => {
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Owned only' }));
     fireEvent.click((await screen.findByText('#9')).closest('button')!);
-    expect(screen.queryByRole('status')).toBeNull();
+    // The live region stays mounted; it just says nothing.
+    expect(screen.getByRole('status').textContent).toBe('');
   });
 });

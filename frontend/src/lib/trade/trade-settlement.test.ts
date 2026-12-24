@@ -395,3 +395,120 @@ describe('describeSettlement', () => {
     );
   });
 });
+
+describe('planSettlement keeps the special copy (E1224)', () => {
+  const sol = (copyId: string, over: Partial<EnrichedCard> = {}) =>
+    owned({ copyId, name: 'Sol Ring', oracleId: 'o-sol', scryfallId: 'scry-c21', ...over });
+  const named = (copy: Partial<TradeCard['copies'][number]> = {}) => [
+    line({
+      oracleId: 'o-sol',
+      name: 'Sol Ring',
+      copies: [{ scryfallId: 'scry-c21', finish: 'nonfoil', ...copy }],
+    }),
+  ];
+  const leaves = (
+    give: TradeCard[],
+    collection: EnrichedCard[],
+    allocated?: Map<string, AllocationInfo>,
+    pinned?: Set<string>
+  ) => planSettlement(give, [], collection, allocated, pinned).remove.map((r) => r.copyId);
+
+  it('hands over the plain copy of two the trade cannot tell apart', () => {
+    expect(leaves(named(), [sol('signed', { notes: 'signed' }), sol('plain')])).toEqual(['plain']);
+    expect(leaves(named(), [sol('pinned'), sol('loose')], new Map(), new Set(['pinned']))).toEqual([
+      'loose',
+    ]);
+  });
+
+  it('hands over the language that was agreed, not the plainer English copy', () => {
+    const give = named({ language: 'ja' });
+    const ja = sol('ja', { language: 'ja' });
+    const en = sol('en', { language: 'en' });
+    expect(leaves(give, [ja, en])).toEqual(['ja']);
+    expect(leaves(give, [en, ja])).toEqual(['ja']);
+  });
+
+  // The named printing is gone. The cheap copy leaves, whatever is recorded on
+  // it: a plainer one worth far more is not handed over in its place.
+  const gone = (over: Partial<EnrichedCard>) => [
+    sol('dear', { scryfallId: 'scry-other', purchasePrice: 900, ...over }),
+    sol('cheap', { scryfallId: 'scry-other', purchasePrice: 2, acquiredPrice: 1, ...over }),
+  ];
+
+  it('keeps the price order ahead of plainness on a partial match', () => {
+    expect(leaves(named(), gone({}))).toEqual(['cheap']);
+  });
+
+  it.each(['foil', 'etched'] as const)('does the same within the agreed %s finish', (finish) => {
+    const collection = [...gone({ finish, foil: true }), sol('wrong', { scryfallId: 'scry-x' })];
+    expect(leaves(named({ finish }), collection)).toEqual(['cheap']);
+  });
+
+  it('does the same within the agreed grade', () => {
+    const collection = [...gone({ condition: 'lp' }), sol('nm', { scryfallId: 'scry-other' })];
+    expect(leaves(named({ condition: 'lp' }), collection)).toEqual(['cheap']);
+  });
+
+  it('does the same for an altered copy the trade matched', () => {
+    const collection = gone({}).map((c) =>
+      c.copyId === 'cheap' ? { ...c, altered: true, notes: 'signed' } : c
+    );
+    expect(leaves(named(), collection)).toEqual(['cheap']);
+  });
+
+  it('does the same when decks hold every candidate', () => {
+    const held = new Map(
+      ['dear', 'cheap'].map((id) => [id, makeDeckAllocationInfo('d', 'Elves', '#000', 'Sol Ring')])
+    );
+    expect(leaves(named(), gone({}), held)).toEqual(['cheap']);
+  });
+
+  it('differs from the old choice only between copies the old ruling tied', () => {
+    let seed = 1;
+    const pick = <T>(xs: readonly T[]): T => {
+      seed = (seed * 48271) % 2147483647;
+      return xs[seed % xs.length];
+    };
+    const printings = ['scry-c21', 'scry-other'];
+    const finishes = ['nonfoil', 'foil', 'etched'] as const;
+    const grades = [undefined, 'nm', 'lp'] as const;
+    for (let run = 0; run < 2000; run++) {
+      const collection = ['a', 'b', 'c', 'd'].map((id) =>
+        sol(id, {
+          scryfallId: pick(printings),
+          finish: pick(finishes),
+          condition: pick(grades),
+          language: pick([undefined, 'en', 'ja']),
+          purchasePrice: pick([1, 1, 900]),
+          notes: pick([undefined, 'signed']),
+          acquiredPrice: pick([undefined, 3]),
+        })
+      );
+      const held = new Map(
+        collection
+          .filter(() => pick([true, false, false]))
+          .map((c) => [c.copyId, makeDeckAllocationInfo('d', 'Elves', '#000', 'Sol Ring')])
+      );
+      const copy = {
+        scryfallId: 'scry-c21',
+        finish: pick(finishes),
+        condition: pick(grades),
+        language: pick([undefined, 'ja']),
+      };
+      // The ruling before E1224: printing and finish, a free copy, the grade,
+      // then the price.
+      const old = (c: EnrichedCard) => [
+        -((c.scryfallId === copy.scryfallId ? 4 : 0) + (c.finish === copy.finish ? 2 : 0)),
+        Number(held.has(c.copyId)),
+        -Number(!!copy.condition && c.condition === copy.condition),
+        c.purchasePrice,
+      ];
+      const best = [...collection].sort((x, y) => {
+        const oy = old(y);
+        return old(x).reduce((diff, n, i) => diff || n - oy[i], 0);
+      })[0];
+      const [chosen] = leaves(named(copy), collection, held);
+      expect(old(collection.find((c) => c.copyId === chosen)!)).toEqual(old(best));
+    }
+  });
+});

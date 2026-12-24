@@ -101,7 +101,7 @@ describe('ownDeckValue', () => {
         slot(card('Sol Ring', '1.50', null)),
       ],
     });
-    expect(ownDeckValue(d, new Set(), 'USD')).toEqual({ value: 1.5, proxied: 180 });
+    expect(ownDeckValue(d, new Set(), 'USD')).toEqual({ value: 1.5, proxied: 180, unpriced: 0 });
   });
 
   it('leaves out a slot or commander seat holding a collection proxy copy', () => {
@@ -116,6 +116,7 @@ describe('ownDeckValue', () => {
     expect(ownDeckValue(d, new Set(['fake', 'fake-cmdr']), 'USD')).toEqual({
       value: 1.5,
       proxied: 185,
+      unpriced: 0,
     });
   });
 
@@ -126,7 +127,7 @@ describe('ownDeckValue', () => {
         slot(card('To buy', '3.00', null)),
       ],
     });
-    expect(ownDeckValue(d, new Set(), 'USD')).toEqual({ value: 5, proxied: 0 });
+    expect(ownDeckValue(d, new Set(), 'USD')).toEqual({ value: 5, proxied: 0, unpriced: 0 });
   });
 
   it('matches deckValue when there are no proxies', () => {

@@ -102,25 +102,57 @@
   line-height: 1.4;
 }
 
-/* Stuck to the foot of the dialog's one scroller. In the footer it pushed
-   Save off a 320x640 screen at 200% text. The body gives up its bottom padding
-   so rows don't show under the note. */
-.card-edit-body:has(> .card-edit-foot-notes) {
-  padding-bottom: 0;
-}
-
+/* What Save will do that the person may not have seen. Its own strip between
+   the scroller and the footer: stuck inside the scroller it covered the
+   removal warning on a phone. It scrolls itself when there is no room. */
 .card-edit-foot-notes {
-  position: sticky;
-  bottom: 0;
-  padding-block: var(--space-2);
+  /* Keeps its own height; the body is what gives way. */
+  flex: 0 0 auto;
+  max-height: 40dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-2) var(--space-5);
   border-top: 0.5px solid var(--border);
-  background: var(--surface);
   font-size: var(--text-xs);
   color: var(--text-muted);
 }
 
+/* With the strip there, the body gives up its floor: the floor squeezed the
+   strip to one unreadable line at 200% text. */
+.card-edit-body:has(~ .card-edit-foot-notes) {
+  min-height: 0;
+}
+
+/* Cancel and Save side by side however large the text: stacked, they pushed
+   Save off a 320x640 screen. */
+.card-edit-dialog .modal-footer {
+  flex-wrap: nowrap;
+}
+
+.card-edit-dialog .modal-footer > button {
+  min-width: 0;
+}
+
 .card-edit-foot-notes p {
   margin: 0;
+}
+
+.card-edit-foot-notes:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* A sideways phone: 40dvh of strip left the printings list no height at all. */
+@media (height <= 480px) {
+  .card-edit-dialog .card-edit-foot-notes {
+    max-height: 20dvh;
+  }
+
+  /* A list of 50px can't spare 34 of them to a pinned set name, which left no
+     whole printing row to tap at 740x360. */
+  .card-edit-dialog .card-edit-set-name {
+    position: static;
+  }
 }
 
 .card-edit-qty-label {
@@ -183,6 +215,18 @@
 .card-edit-qty-warn {
   font-size: var(--text-xs);
   color: var(--err-text);
+}
+
+/* The copies a smaller quantity takes, named (RemovalLines). */
+.card-edit-removes {
+  font-size: var(--text-xs);
+  color: var(--err-text);
+  overflow-wrap: anywhere;
+}
+
+.card-edit-removes ul {
+  margin: var(--space-0-5) 0 0;
+  padding-left: var(--space-4);
 }
 
 .card-edit-notes-input {

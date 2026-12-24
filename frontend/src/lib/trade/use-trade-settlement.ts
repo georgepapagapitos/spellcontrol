@@ -11,6 +11,7 @@ import { logger } from '@/lib/util/logger';
 import { waitForCollectionHydration } from '@/lib/sync/local-cards';
 import { waitForPullQuiescent } from '@/lib/sync';
 import { isPullPartial } from '@/lib/sync/partial-pull';
+import { pinnedCopies } from '@/lib/collection/removal-order';
 import { planSettlement, describeSettlement } from './trade-settlement';
 import {
   listTrades,
@@ -96,7 +97,13 @@ async function applySettlement(offer: TradeOffer): Promise<boolean> {
     useDecksStore.getState().decks,
     useCubeStore.getState().saved
   );
-  const plan = planSettlement(offer.give, offer.receive, store.cards, allocated);
+  const plan = planSettlement(
+    offer.give,
+    offer.receive,
+    store.cards,
+    allocated,
+    pinnedCopies(store.binders)
+  );
 
   // Removals first, in one write: replaceAllCards is the store's own bulk path
   // (it exists for exactly this "compute the new array, persist once" case).

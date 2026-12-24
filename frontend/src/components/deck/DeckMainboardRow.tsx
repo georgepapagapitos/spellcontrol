@@ -352,7 +352,9 @@ export function CategorySection({
         tools={
           <>
             {showPrefs.price && rows.length > 0 && (
-              <span className="deck-section-subtotal">{formatMoney(subtotal, { currency })}</span>
+              <span className="deck-section-subtotal">
+                {formatMoney(subtotal, { currency, zeroAsDash: true })}
+              </span>
             )}
             {headerAction}
           </>
