@@ -412,6 +412,7 @@ export function BoardMain({
                 blocked={onlineHordeBlocked}
                 waitingLine={onlineTable ? onlineHorde?.waitingLine : null}
                 extraAction={onlineHordeExtraAction}
+                readOnly={onlineHorde?.over}
               />
             ) : (
               <HordeHalf
@@ -424,6 +425,7 @@ export function BoardMain({
                 statusText={onlineHordeStatusText}
                 blocked={onlineHordeBlocked}
                 waitingLine={onlineTable ? onlineHorde?.waitingLine : null}
+                readOnly={onlineHorde?.over}
               />
             )
           )}

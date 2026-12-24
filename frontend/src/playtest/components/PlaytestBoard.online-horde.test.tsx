@@ -674,6 +674,40 @@ describe('PlaytestBoard — a horde at an online table: undo', () => {
   });
 });
 
+describe('PlaytestBoard — a horde at an online table: ended by hand (E1210)', () => {
+  it.each(['reveal', 'combat', 'survivors'] as const)(
+    'offers no Undo and no Damage, and stops saying the %s is on',
+    (phase) => {
+      onlineTable = seatedTable([opponent(1, 'Maya')]);
+      const base = buildOnlineHorde({ lastStepLabel: 'the reveal', over: true });
+      onlineHorde = {
+        ...base,
+        replay: {
+          ...base.replay!,
+          view: {
+            ...base.replay!.view,
+            phase: phase === 'survivors' ? 'waiting' : phase,
+            pendingAttack: { attackers: 1, power: 2, groups: [] },
+          },
+        },
+        team: team({ phase, inSetup: false, iAmDone: true, waitingOn: ['Maya'] }),
+      };
+      render(
+        <MemoryRouter>
+          <PlaytestBoard state={seededState()} />
+        </MemoryRouter>
+      );
+      const panel = document.querySelector('.horde-half, .horde-band')?.textContent;
+      expect(panel).toMatch(/game over/i);
+      expect(panel).not.toMatch(/reveals|attacks|team is done/i);
+      expect(screen.queryByRole('button', { name: /Damage|Take \d|Start without/ })).toBeNull();
+      expect(screen.queryByText("The horde's turn")).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Game menu' }));
+      expect(screen.queryByRole('button', { name: /Undo the horde/ })).toBeNull();
+    }
+  );
+});
+
 describe('PlaytestBoard — a horde at an online table: the end', () => {
   it('host: Rematch dispatches reset, Leave table leaves the table', async () => {
     const tableDispatch = vi.fn();
@@ -747,7 +781,7 @@ describe('PlaytestBoard — a horde at an online table: the end', () => {
       },
     });
     usePlayStore.setState({
-      online: fakeOnline({ status: 'finished', format: 'horde', players: [] }),
+      online: fakeOnline({ status: 'finished', format: 'horde', coopOutcome: 'won', players: [] }),
     });
     render(
       <MemoryRouter>
@@ -784,7 +818,12 @@ describe('PlaytestBoard — a horde at an online table: the end', () => {
     );
     act(() => {
       usePlayStore.setState({
-        online: fakeOnline({ status: 'finished', format: 'horde', players: [] }),
+        online: fakeOnline({
+          status: 'finished',
+          format: 'horde',
+          coopOutcome: 'won',
+          players: [],
+        }),
       });
     });
     expect(document.querySelector('.table-win-backdrop')).toBeNull();

@@ -365,7 +365,8 @@ these are the rulings specific to sharing one board with a real, live game.
   `filter`, in PR 5's first build). The horde's card menu and damage sheet
   mount at board level (`HordeOverlays`), never inside the half or band;
   `horde-containing-block.test.ts` enforces both.
-- **The phone band is one line until its turn, never a modal.** `.horde-band`
+- **The phone band is one bar until its turn, never a modal.** Its line takes a
+  second one before it cuts off (320px leaves it under 150px). `.horde-band`
   folds to a bar (`flex: 0 0 auto`) and opens to `flex: 0 0 48%` on its own
   the moment `phase` becomes `reveal`/`combat`, folding back on `waiting`.
   A real `<button aria-expanded>` lets the player override either way, and a

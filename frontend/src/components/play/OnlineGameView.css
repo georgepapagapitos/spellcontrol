@@ -136,9 +136,20 @@
   box-shadow: 0 0 0 2px var(--accent-light);
 }
 
+/* Knocked out reads as a dashed edge, a drained seat color, a struck total
+   and the Out tag, never faded text: opacity took it to 1.7:1, and a
+   grayscale filter still took accent text under 4.5:1 (E1193). */
 .ogv-opp.is-eliminated {
-  filter: grayscale(0.6);
-  opacity: 0.55;
+  border-style: dashed;
+}
+
+.ogv-opp.is-eliminated .ogv-opp-dot {
+  filter: grayscale(1);
+}
+
+.ogv-opp.is-eliminated .ogv-life-num,
+.ogv-you.is-eliminated .ogv-life-num {
+  text-decoration: line-through;
 }
 
 .ogv-opp.is-winner {
@@ -541,10 +552,14 @@
   }
 }
 
-/* Dim what's on the panel, never the panel: it is sticky over the opponent
-   tiles, which would show through it. */
-.ogv-you.is-eliminated > * {
-  opacity: 0.6;
+/* Never fade the panel: it is sticky over the opponent tiles, which would
+   show through it, and Undo takes the knock-out back. */
+.ogv-you.is-eliminated {
+  border-style: dashed;
+}
+
+.ogv-you.is-eliminated .ogv-you-label {
+  color: var(--text-secondary);
 }
 
 .ogv-you.is-lethal-flash::after {

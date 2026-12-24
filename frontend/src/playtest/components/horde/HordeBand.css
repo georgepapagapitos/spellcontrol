@@ -41,6 +41,15 @@
   text-align: left;
 }
 
+/* The line takes a second one before it cuts off: at 320px the damage button
+   and the zones tab's lane leave it under 150px (E1204). */
+.horde-band__toggle > .horde-band__line {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
+
 /* The damage button sits to the right of the toggle, never wider than its
    own compact label needs — `.btn` already carries the 44px coarse-pointer
    floor (tabs.css). The extra `.horde-band` ancestor class, not just

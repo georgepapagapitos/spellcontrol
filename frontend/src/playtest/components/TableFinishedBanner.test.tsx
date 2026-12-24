@@ -95,6 +95,27 @@ describe('TableFinishedBanner', () => {
     expect(screen.getByRole('button', { name: 'Leave table' })).not.toBeNull();
   });
 
+  it('announces a horde table ended by hand, which has no end sheet (E1210)', () => {
+    const finished = applyAction(onlineGame({ format: 'horde' }), {
+      type: 'end',
+      winnerSeat: null,
+    });
+    usePlayStore.setState({ online: finished });
+    renderBanner();
+    expect(screen.getByRole('button', { name: 'Leave table' })).not.toBeNull();
+  });
+
+  it('leaves a horde game won or lost to its end sheet', () => {
+    const finished = applyAction(onlineGame({ format: 'horde' }), {
+      type: 'end',
+      winnerSeat: null,
+      coopOutcome: 'won',
+    });
+    usePlayStore.setState({ online: finished });
+    renderBanner();
+    expect(document.body.querySelector('.playtest-finished-banner')).toBeNull();
+  });
+
   it('shows a draw as "Game over", never a fabricated winner', () => {
     const active = onlineGame();
     usePlayStore.setState({ online: active });

@@ -228,8 +228,12 @@
   text-shadow: none;
 }
 
+/* Darken the seat color, not the panel: a brightness filter darkened the ink
+   with it (E1193, names at 2.8:1). The inset shadow paints over the
+   background and under everything written on it. */
 .player-panel.is-eliminated {
-  filter: grayscale(0.9) brightness(0.55);
+  filter: grayscale(0.9);
+  box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--table-ink-inverse) 65%, transparent);
 }
 
 .player-panel.is-winner {
