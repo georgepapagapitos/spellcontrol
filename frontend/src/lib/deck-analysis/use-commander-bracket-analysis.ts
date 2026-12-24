@@ -692,11 +692,10 @@ export function useCommanderBracketAnalysis(args: Args): {
             }
           } else {
             forgetPartialRuns(deckId);
-            if (unchecked) {
-              setHeldSignature(signature);
-              setAwaitingTags(signature);
-            }
+            if (unchecked) setHeldSignature(signature);
           }
+          // Whatever else the run was, it runs again if the snapshot arrives.
+          if (unchecked) setAwaitingTags(signature);
         })
         .catch(() => {
           if (reqIdRef.current !== myReqId) return;
@@ -741,7 +740,9 @@ export function useCommanderBracketAnalysis(args: Args): {
         ? 'error'
         : 'pending';
 
-  const missesCombos = signatureMissesCombos(persistedSignature);
+  // A partial run keeps its own suffix, so this mount also remembers that it
+  // was made without the snapshot.
+  const missesCombos = signatureMissesCombos(persistedSignature) || awaitingTags === signature;
   const missingReason = edhrecMissingOf(persistedSignature);
   // The effect above fetches this signature again unless this mount already
   // got its answer (a partial result, or a failure): until then it is loading.
