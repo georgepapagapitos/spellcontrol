@@ -34,6 +34,7 @@ import { DeckComparePage } from './DeckComparePage';
 import { useDecksStore } from '../store/decks';
 import { diffDecks } from '@/lib/deck/deck-diff';
 import { TAKE_EXHAUSTED_HINT } from '@/lib/deck/another-take';
+import { setPrices } from '@/lib/collection/card-prices';
 
 const mockUseDecksStore = useDecksStore as unknown as ReturnType<typeof vi.fn>;
 const mockDiffDecks = diffDecks as unknown as ReturnType<typeof vi.fn>;
@@ -348,5 +349,19 @@ describe('DeckComparePage', () => {
     expect(totalOf(proxied)).toBe(2);
     expect(screen.getByText('$400.00 in proxies not counted')).toBeTruthy();
     expect(screen.getAllByText(/in proxies not counted/)).toHaveLength(1);
+  });
+
+  // The totals recompute when the price cache lands; so must the note beside them.
+  it('stops saying a card has no price once its price arrives', () => {
+    const ring = { id: 'sf-late', name: 'Sol Ring', prices: {} };
+    const late = { ...deckB, cards: [{ slotId: 'r', card: ring, allocatedCopyId: null }] };
+    mockUseDecksStore.mockImplementation(
+      (sel: (s: { decks: unknown[]; hydrated: boolean }) => unknown) =>
+        sel({ decks: [deckA, late], hydrated: true })
+    );
+    renderPage('?a=a&b=b');
+    expect(screen.getByText('1 without a price').className).toBe('deck-compare-price-note');
+    act(() => setPrices({ 'sf-late': { usd: 2, pricedAt: Date.now() } }));
+    expect(screen.queryByText(/without a price/)).toBeNull();
   });
 });

@@ -13,6 +13,7 @@
  * answer; re-mounting a page, or two surfaces asking in the same render, now
  * recomputes nothing. Results are treated as read-only by every caller.
  */
+import { getCurrency } from '@/lib/collection/currency';
 import {
   materializeBinders as compute,
   routeBinders as route,
@@ -37,6 +38,7 @@ const OPTION_KEYS: (keyof MaterializeOptions)[] = [
   'allocatedCopyIds',
   'setMap',
   'qtyByPrintingKey',
+  'currency',
 ];
 /** Most-recent-first; a handful covers every surface mounted at once. */
 const recent: Entry[] = [];
@@ -49,7 +51,9 @@ const LIMIT = 4;
 const readsAllocations = (defs: Args[1]) => defs.some((d) => d.hideDeckAllocated === false);
 
 export function materializeBinders(cards: Args[0], defs: Args[1], given: Args[2]): Result {
-  const opts = readsAllocations(defs) ? given : { ...given, allocatedCopyIds: undefined };
+  // Every screen's cards are priced in the display currency (`applyPrices`).
+  const priced = { currency: getCurrency(), ...given };
+  const opts = readsAllocations(defs) ? priced : { ...priced, allocatedCopyIds: undefined };
   const hit = recent.find(
     (e) => e.cards === cards && e.defs === defs && OPTION_KEYS.every((k) => e.opts[k] === opts[k])
   );
