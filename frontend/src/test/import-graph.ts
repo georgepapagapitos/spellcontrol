@@ -21,7 +21,7 @@ export function sourceFiles(dir: string = SRC, out: string[] = []): string[] {
 }
 
 /** Resolve an import specifier to a file in src, or null for externals. */
-function resolveSpec(fromFile: string, spec: string): string | null {
+export function resolveSpec(fromFile: string, spec: string): string | null {
   let base: string;
   if (spec.startsWith('@/')) base = join(SRC, spec.slice(2));
   else if (spec.startsWith('.')) base = resolve(dirname(fromFile), spec);
