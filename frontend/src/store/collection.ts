@@ -200,7 +200,11 @@ interface CollectionState {
    * (drives the global "Refreshing prices (n/m)…" pill); the silent background
    * auto-refresh leaves it off so it never flashes on boot.
    */
-  refreshPrices: (scryfallIds?: string[], opts?: { track?: boolean }) => Promise<void>;
+  refreshPrices: (
+    scryfallIds?: string[],
+    /** `quiet`: leave the store's `error` alone, for a refresh nobody asked for. */
+    opts?: { track?: boolean; quiet?: boolean }
+  ) => Promise<void>;
   /**
    * Silently refreshes prices when they've gone stale (>24h old or missing),
    * delegating to refreshPrices(). Self-gating and safe to call on every boot:
@@ -593,12 +597,11 @@ function restoreListEntry(
 
 /**
  * For a euro viewer: ask for the printings a change brought in with no price, so
- * they don't read as unpriced until the next load. A refresh clears the store's `error`,
- * so it stands aside while a failed save is being reported.
+ * they don't read as unpriced until the next load.
  */
 function priceUnpriced(before: readonly EnrichedCard[]): void {
-  const { cards, error, refreshPrices } = useCollectionStore.getState();
-  if (getCurrency() !== 'EUR' || error) return;
+  const { cards, refreshPrices } = useCollectionStore.getState();
+  if (getCurrency() !== 'EUR') return;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   const had = new Set(before.map((c) => priceKey(c.scryfallId, c.finish)));
   const ids = cards
@@ -611,8 +614,8 @@ function priceUnpriced(before: readonly EnrichedCard[]): void {
     )
     .map((c) => c.scryfallId);
   if (ids.length === 0) return;
-  // Silent, as the launch refresh is: the next stale check retries.
-  void refreshPrices(ids).catch(() => useCollectionStore.setState({ error: null }));
+  // Nobody asked for it, so a failure is silent: the next stale check retries.
+  void refreshPrices(ids, { quiet: true }).catch(() => {});
 }
 
 export const useCollectionStore = create<CollectionState>()(
@@ -961,8 +964,9 @@ export const useCollectionStore = create<CollectionState>()(
         // succeeds must not leave the old error on screen. Nothing else cleared
         // it, so a one-off network blip's message persisted through every later
         // successful refresh until the user hit Dismiss.
+        const quiet = opts?.quiet ?? false;
         set({
-          error: null,
+          ...(quiet ? {} : { error: null }),
           isRefreshingPrices: true,
           priceRefreshProgress: track ? { done: 0, total: totalChunks } : null,
         });
@@ -1124,7 +1128,7 @@ export const useCollectionStore = create<CollectionState>()(
         } catch (err) {
           const msg = userMessage(err, "Couldn't refresh prices. Try again in a moment.");
           logger.warn('[store] refreshPrices failed:', err);
-          set({ error: msg });
+          if (!quiet) set({ error: msg });
           // Re-throw so callers can tell success from failure. SettingsPage's
           // handler shows a truthful success/error toast; the lone background
           // caller (autoRefreshStalePrices) swallows it. Without this, a failed

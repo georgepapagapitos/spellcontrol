@@ -26,12 +26,12 @@ export interface PriceTargetHit {
 }
 
 /** The live price for one entry's own printing, in whichever currency its
- *  `targetPrice` was entered in. `undefined` when that currency's price has
- *  never been fetched for this printing — never treated as a $0 hit. */
+ *  `targetPrice` was entered in. `undefined` when that currency's price isn't
+ *  known (never fetched, or stored as 0), so it is never a hit at 0. */
 function defaultPriceFor(entry: ListEntry): number | undefined {
   const raw = getPrice(entry.scryfallId, entry.finish);
   if (!raw) return undefined;
-  return (entry.currency ?? 'USD') === 'EUR' ? raw.eur : raw.usd;
+  return ((entry.currency ?? 'USD') === 'EUR' ? raw.eur : raw.usd) || undefined;
 }
 
 /**

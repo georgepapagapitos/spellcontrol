@@ -127,6 +127,29 @@ describe('a euro viewer sees the price of a printing just added or picked (E1225
   });
 });
 
+describe('the price request after an add (E1225)', () => {
+  it('leaves a failed save on screen when it fails itself', async () => {
+    useCurrencyStore.setState({ currency: 'EUR' });
+    let fail = () => {};
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        String(url).includes('/api/refresh-prices')
+          ? new Promise<Response>((resolve) => {
+              fail = () => resolve(new Response('{}', { status: 400 }));
+            })
+          : Promise.resolve(new Response('{}', { status: 200 }))
+      )
+    );
+    await store().addCard(printing('p1', { usd: '80' }), 'nonfoil');
+    await vi.waitFor(() => expect(store().isRefreshingPrices).toBe(true));
+    store().setError('Change saved in memory only.');
+    fail();
+    await vi.waitFor(() => expect(store().isRefreshingPrices).toBe(false));
+    expect(store().error).toBe('Change saved in memory only.');
+  });
+});
+
 describe('a finish change with the printings lookup down (E1225)', () => {
   it('does not write the foil price into the non-foil entry', async () => {
     setPrices({
