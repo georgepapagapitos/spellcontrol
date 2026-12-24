@@ -1,7 +1,8 @@
 import { EmptyState } from '@/components/shared/EmptyState';
 import { Bookmark, ListPlus, Plus } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
-import type { EnrichedCard, MaterializedBinder } from '@/types/index';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { EnrichedCard } from '@/types/index';
+import type { RoutedBinder } from '@spellcontrol/binder-routing';
 import type { SetMap } from '@/lib/api';
 import { CardRowMenu } from './CardRowMenu';
 import { CardPreview } from '@/components/card/CardPreview';
@@ -14,7 +15,7 @@ import { useCollectionStore } from '@/store/collection';
 import { useAllocations, computeSurplusByName } from '@/lib/collection/allocations';
 import { useCubeListings } from '@/lib/cube/cube-listings';
 import { breakdownCopies } from '@/lib/collection/copy-locations';
-import { indexCardLocations } from '@/lib/binder/card-locations';
+import type { CardLocation } from '@/lib/binder/card-locations';
 import type { CollectionFilterJump } from '@/lib/collection/collection-insights';
 import { GRID_GAP_PX, clampZoom, readStoredZoom, zoomBucket } from '@/lib/util/grid-zoom';
 import { SearchPill } from '@/components/search/SearchPill';
@@ -51,6 +52,7 @@ import { useCollectionRowActions, useSaveToList } from './card-list-table-action
 import { AddToDeckSheet } from './AddToDeckSheet';
 import { useGroupedRows, useTableLayout } from './card-list-table-layout';
 import {
+  bindersOfCopies,
   buildCardToBinder,
   buildLanguageOptions,
   buildRows,
@@ -74,7 +76,16 @@ import {
 
 interface Props {
   cards: EnrichedCard[];
-  binders: MaterializedBinder[];
+  binders: RoutedBinder[];
+  /** Page and pocket by copyId. Read only when a copy's places are opened, so
+   *  the caller can leave the page layout until then. */
+  locations?: Pick<ReadonlyMap<string, CardLocation>, 'get'>;
+  /** Copies `binders` was laid out without (added a frame ago): where they go
+   *  isn't known yet, so they're left out of the where-is-it marks. */
+  unroutedCopyIds?: ReadonlySet<string>;
+  /** True while this table filters or moves by binder, so `binders` must not
+   *  lag behind `cards`. */
+  onNeedsCurrentBinders?: (needs: boolean) => void;
   /** Map of set code -> set summary (release date, name, icon). Drives "Set" sort. */
   setMap?: SetMap;
   /**
@@ -104,9 +115,14 @@ interface Props {
   onFilterJumpApplied?: () => void;
 }
 
+const NO_LOCATIONS: ReadonlyMap<string, CardLocation> = new Map();
+
 export function CardListTable({
   cards,
   binders,
+  locations = NO_LOCATIONS,
+  unroutedCopyIds,
+  onNeedsCurrentBinders,
   setMap,
   hideBinderFilter = false,
   onAddCards,
@@ -211,18 +227,38 @@ export function CardListTable({
     [allCards, allocations]
   );
 
-  // Where each row's copies are, one place per copy, and each filed copy's
-  // page and pocket. `binders` is the unsearched materialization, the one
-  // indexCardLocations needs, so the pages match the binder view.
-  const copyLocations = useMemo(() => indexCardLocations(binders).byCopyId, [binders]);
+  // Where each row's copies are, one place per copy.
   const placesFor = useCallback(
-    (r: Row) => breakdownCopies(r.copyIds, allocations, cardToBinder),
-    [allocations, cardToBinder]
+    (r: Row) =>
+      breakdownCopies(
+        unroutedCopyIds
+          ? r.copyIds.filter((id) => !unroutedCopyIds.has(id) || allocations.has(id))
+          : r.copyIds,
+        allocations,
+        cardToBinder
+      ),
+    [unroutedCopyIds, allocations, cardToBinder]
   );
 
+  // The binder map feeds the rows only while the binder filter reads it: a new
+  // layout must not rebuild, filter and sort the whole table (E1209).
+  const filteringByBinder = !isExpressionEmpty(filters.fields.binderExpr);
+  const rowBinders = filteringByBinder ? cardToBinder : undefined;
   const rows = useMemo<Row[]>(
-    () => buildRows(cardsForMatch, cardToBinder, groupPrintings),
-    [cardsForMatch, cardToBinder, groupPrintings]
+    () => buildRows(cardsForMatch, groupPrintings, rowBinders),
+    [cardsForMatch, groupPrintings, rowBinders]
+  );
+  // The Filters dialog counts a draft binder filter, so it needs the names even
+  // while none is applied; built only if the dialog is open to ask.
+  const countRows = useCallback(
+    () =>
+      rowBinders
+        ? rows
+        : rows.map((r) => ({
+            card: r.card,
+            binderName: bindersOfCopies(r.copyIds, cardToBinder)[0]?.name ?? null,
+          })),
+    [rows, rowBinders, cardToBinder]
   );
 
   const filtered = useFilteredRows(rows, filters, surplusByName);
@@ -315,6 +351,11 @@ export function CardListTable({
     confirmDeleteCount,
     handleEditConfirm,
   } = actions;
+  const needsCurrentBinders = filteringByBinder || actions.bulkMoveOpen;
+  useEffect(
+    () => onNeedsCurrentBinders?.(needsCurrentBinders),
+    [needsCurrentBinders, onNeedsCurrentBinders]
+  );
   const { lists, saveToListOpen, setSaveToListOpen, saveToListCards, handleSaveToList } =
     useSaveToList(filtered);
 
@@ -379,11 +420,7 @@ export function CardListTable({
       onSplitCopy={groupPrintings && r.qty >= 2 ? () => openEdit(r.card, true) : undefined}
       onDelete={() => handleDeleteRow(r)}
       groupedRow={groupPrintings}
-      currentBinder={
-        r.binderId && r.binderName
-          ? { id: r.binderId, name: r.binderName, color: r.binderColor }
-          : null
-      }
+      currentBinder={bindersOfCopies(r.copyIds, cardToBinder)[0] ?? null}
     />
   );
 
@@ -410,7 +447,7 @@ export function CardListTable({
               hideBinderFilter={hideBinderFilter}
               setMap={setMap}
               activeCount={activeFilterCount}
-              rows={rows}
+              rows={countRows}
               surplusByName={surplusByName}
               searchTerm={debouncedSearch}
             />
@@ -535,7 +572,9 @@ export function CardListTable({
           sectionLabels={previewSectionLabels}
           pageNumbers={previewPageNumbers}
           totalPages={0}
-          getStackBinders={(i) => displayRows[i]?.binders ?? []}
+          getStackBinders={(i) =>
+            displayRows[i] ? bindersOfCopies(displayRows[i].copyIds, cardToBinder) : []
+          }
           getStackAllocations={(i) => (displayRows[i] ? allocationsFor(displayRows[i].card) : [])}
           getStackCubeListings={(i) =>
             displayRows[i] ? cubeListingsFor(displayRows[i].card.name) : []
@@ -622,7 +661,7 @@ export function CardListTable({
                   surplusByName={surplusByName}
                   places={placesFor(r)}
                   cubeListings={cubeListingsFor(r.card.name)}
-                  locations={copyLocations}
+                  locations={locations}
                   onActivate={() => (selectMode ? toggleRow(r.key) : setPreviewIndex(idx))}
                   menu={cardMenu(r, 'tile')}
                 />
@@ -670,7 +709,7 @@ export function CardListTable({
                       card: r.card,
                       breakdown: placesFor(r),
                       listedIn: cubeListingsFor(r.card.name),
-                      locations: copyLocations,
+                      locations,
                       interactive: !selectMode,
                     }}
                     surplusCount={surplusOnly ? surplusByName.get(r.card.name) : undefined}

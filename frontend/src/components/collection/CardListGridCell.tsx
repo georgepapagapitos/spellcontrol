@@ -32,7 +32,7 @@ interface Props {
   places: CopyBreakdown;
   cubeListings: CubeListing[];
   /** Pages and pockets by copyId, for the where-your-copies list. */
-  locations: ReadonlyMap<string, CardLocation>;
+  locations: Pick<ReadonlyMap<string, CardLocation>, 'get'>;
   onActivate: () => void;
   menu: ReactNode;
 }

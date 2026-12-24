@@ -135,7 +135,10 @@ function RowMark({ group }: { group: MarkGroup }) {
 
 /** The second line of a place's row, one fact each: what it is and where its
  *  copies sit ("Deck", "its pocket is …"). */
-function placeDetail(place: CopyPlace, locations: ReadonlyMap<string, CardLocation>): string[] {
+function placeDetail(
+  place: CopyPlace,
+  locations: Pick<ReadonlyMap<string, CardLocation>, 'get'>
+): string[] {
   const spots = place.copyIds.map((id) => locations.get(id)).filter((l): l is CardLocation => !!l);
   if (place.kind === 'binder') {
     const volumes = new Set(spots.map((s) => s.volume));
@@ -154,7 +157,10 @@ function placeDetail(place: CopyPlace, locations: ReadonlyMap<string, CardLocati
 }
 
 /** A binder row opens the page viewer at its first copy's pocket. */
-function placeHref(place: CopyPlace, locations: ReadonlyMap<string, CardLocation>): string {
+function placeHref(
+  place: CopyPlace,
+  locations: Pick<ReadonlyMap<string, CardLocation>, 'get'>
+): string {
   if (place.kind !== 'binder') return place.href;
   let first: { copyId: string; at: CardLocation } | null = null;
   for (const copyId of place.copyIds) {
@@ -176,7 +182,7 @@ function PlaceRow({
   onNavigate,
 }: {
   place: CopyPlace;
-  locations: ReadonlyMap<string, CardLocation>;
+  locations: Pick<ReadonlyMap<string, CardLocation>, 'get'>;
   onNavigate: () => void;
 }) {
   const Icon = ICON[place.kind];
@@ -231,7 +237,7 @@ function CopyPlacesList({
   card: EnrichedCard;
   breakdown: CopyBreakdown;
   listedIn: readonly CubeListing[];
-  locations: ReadonlyMap<string, CardLocation>;
+  locations: Pick<ReadonlyMap<string, CardLocation>, 'get'>;
   onNavigate: () => void;
 }) {
   const listed = listedNotHeld(breakdown, listedIn);
@@ -318,7 +324,7 @@ export interface CopyPlacesProps {
   breakdown: CopyBreakdown;
   listedIn?: readonly CubeListing[];
   /** Pages and pockets by copyId (`indexCardLocations(...).byCopyId`). */
-  locations: ReadonlyMap<string, CardLocation>;
+  locations: Pick<ReadonlyMap<string, CardLocation>, 'get'>;
   /** `art` on a grid tile, `row` beside a name. */
   placement: 'art' | 'row';
   /** Which marks this trigger draws; the list always shows every place. */
