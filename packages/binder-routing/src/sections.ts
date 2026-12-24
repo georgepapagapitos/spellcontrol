@@ -7,6 +7,11 @@ import { foldDiacritics } from './normalize-search.js';
 
 export interface SectionContext {
   setMap?: SetMap;
+  /**
+   * Currency of the cards' `purchasePrice`, for the price headers. The server's
+   * shared projections are priced in dollars, the default.
+   */
+  currency?: 'USD' | 'EUR';
 }
 
 /**
@@ -53,12 +58,13 @@ function cmcBucket(cmc: number | undefined): SectionMeta {
   return { key: `cmc-${cmc}`, label: `CMC ${cmc}`, order: cmc };
 }
 
-function priceBucket(p: number): SectionMeta {
-  if (!p || p <= 0) return { key: 'price-0', label: '$0', order: 0 };
-  if (p < 1) return { key: 'price-lt1', label: '< $1', order: 1 };
-  if (p < 5) return { key: 'price-1-5', label: '$1 – $5', order: 2 };
-  if (p < 20) return { key: 'price-5-20', label: '$5 – $20', order: 3 };
-  return { key: 'price-20+', label: '$20+', order: 4 };
+function priceBucket(p: number, currency: SectionContext['currency']): SectionMeta {
+  const sym = currency === 'EUR' ? '€' : '$';
+  if (!p || p <= 0) return { key: 'price-0', label: `${sym}0`, order: 0 };
+  if (p < 1) return { key: 'price-lt1', label: `< ${sym}1`, order: 1 };
+  if (p < 5) return { key: 'price-1-5', label: `${sym}1 – ${sym}5`, order: 2 };
+  if (p < 20) return { key: 'price-5-20', label: `${sym}5 – ${sym}20`, order: 3 };
+  return { key: 'price-20+', label: `${sym}20+`, order: 4 };
 }
 
 function edhrecBucket(rank: number | undefined): SectionMeta {
@@ -127,7 +133,7 @@ export function getSectionMeta(
     case 'name':
       return nameBucket(printedName(card));
     case 'price':
-      return priceBucket(card.purchasePrice);
+      return priceBucket(card.purchasePrice, ctx?.currency);
     case 'edhrec':
       return edhrecBucket(card.edhrecRank);
     case 'collectorNumber':

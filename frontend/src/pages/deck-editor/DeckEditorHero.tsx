@@ -9,7 +9,7 @@ import { isOfficialFork } from '@/lib/social/official-source';
 import { Button, IconButton } from '@/components/shared/Button';
 import { InlineRename } from '@/components/shared/InlineRename';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
-import { formatMoney } from '@/lib/collection/format-money';
+import { formatMoney, unpricedNote } from '@/lib/collection/format-money';
 import { DECK_NAME_MAX } from '@/lib/deck/deck-name';
 import type { heroBracketReadout } from '@/lib/deck-analysis/format-bracket-label';
 import { BackLink } from '@/components/app-shell/BackLink';
@@ -25,6 +25,7 @@ interface DeckEditorHeroProps {
     value: number;
     /** What the deck's proxies would add; left out of `value`. */
     proxied: number;
+    unpriced: number;
     sideboard: number;
     considering: number;
     /** In the box: the box's physical extras, like a display commander. */
@@ -134,7 +135,12 @@ export function DeckEditorHero({
             {'\u00A0'}
             {heroTotals.count === 1 ? 'card' : 'cards'}
           </span>
-          <span className="deck-hero-value">{formatMoney(heroTotals.value)}</span>
+          <span className="deck-hero-value">
+            {formatMoney(heroTotals.value, { zeroAsDash: heroTotals.unpriced > 0 })}
+          </span>
+          {heroTotals.unpriced > 0 && (
+            <span className="deck-hero-proxied">{unpricedNote(heroTotals.unpriced)}</span>
+          )}
           {/* The value leaves proxies out, and says so right beside it: a
               deck that lost value when a card was marked would otherwise read
               as wrong. */}

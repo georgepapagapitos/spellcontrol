@@ -1,3 +1,4 @@
+import { printingPrice } from '@/lib/collection/printing-prices';
 import '@/styles/card-edit-dialog.css';
 import type { CardDetails, PrintingSelection } from '@/lib/collection/edit-card';
 import { useEffect, useMemo, useState } from 'react';
@@ -156,13 +157,6 @@ function parseMoneyInput(raw: string): number | undefined {
 
 function frontImage(card: ScryfallCard): string | undefined {
   return card.image_uris?.normal ?? card.card_faces?.[0]?.image_uris?.normal;
-}
-
-function priceForFinish(card: ScryfallCard, finish: Finish): number {
-  const p = card.prices;
-  if (!p) return 0;
-  const raw = finish === 'foil' ? p.usd_foil : finish === 'etched' ? p.usd_etched : p.usd;
-  return raw ? Number(raw) || 0 : 0;
 }
 
 /** The finishes a printing was made in; a card with no list reads as non-foil. */
@@ -565,7 +559,7 @@ export function CardEditDialog({
                     {selectedCard.set.toUpperCase()} #{selectedCard.collector_number}
                   </span>
                   <span className="card-edit-preview-price">
-                    {formatMoney(priceForFinish(selectedCard, selectedFinish), {
+                    {formatMoney(printingPrice(selectedCard.prices, selectedFinish, currency), {
                       zeroAsDash: true,
                     })}
                   </span>
@@ -606,7 +600,7 @@ export function CardEditDialog({
                     options={offeredFinishes.map((f) => {
                       const label = FINISH_LABELS[f];
                       const owned = ownedFinishes.includes(f);
-                      const price = priceForFinish(selectedCard, f);
+                      const price = printingPrice(selectedCard.prices, f, currency);
                       const name = price > 0 ? `${label}, ${formatMoney(price)}` : label;
                       return {
                         value: f,
@@ -833,9 +827,10 @@ export function CardEditDialog({
                       {group.cards.map((card) => {
                         const active = card.id === selectedId;
                         const finishes: string[] = card.finishes ?? ['nonfoil'];
-                        const price = priceForFinish(
-                          card,
-                          finishes.includes('nonfoil') ? 'nonfoil' : (finishes[0] as Finish)
+                        const price = printingPrice(
+                          card.prices,
+                          finishes.includes('nonfoil') ? 'nonfoil' : (finishes[0] as Finish),
+                          currency
                         );
                         const availability = resolveAvailability?.(card);
                         const availBadge =

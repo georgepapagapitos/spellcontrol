@@ -1185,6 +1185,9 @@ its dollar figure with a euro sign.
 - Never type `$` or `€` next to an amount. Filter prefixes and binder names use
   `currencySymbol()`.
 - Scryfall figures come from `printingPrice` / `getOwnPrice`.
+- A card with no price reads "—", never 0.00 (`formatCardPrice`; a proxy really
+  is 0). A total that leaves cards out says so beside it: "3 without a price"
+  (`unpricedNote`), as the buy list and deck values do.
 
 `src/test/money-currency.test.ts` enforces this; an exception states its reason
 with `// usd:`.

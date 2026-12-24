@@ -1,11 +1,19 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { _resetForTests, installLinkPreload, preloadPage, preloadWhenIdle } from './page-preload';
+import {
+  _resetForTests,
+  bootPageKey,
+  installLinkPreload,
+  preloadBootPage,
+  preloadPage,
+  preloadWhenIdle,
+} from './page-preload';
 
 const PAGES = {
   '/decks': ['/assets/decks-a1.js', '/assets/decks-a1.css'],
   '/play': ['/assets/p.js'],
 };
+const BOOT = { '/decks/:id': ['/assets/editor.js'], '/decks/new': ['/assets/new.js'] };
 let broken: Set<string>;
 let asked: string[];
 
@@ -23,7 +31,7 @@ beforeEach(() => {
       asked.push(url);
       if (broken.has(url)) throw new TypeError('Failed to fetch');
       if (url === '/page-chunks.json') {
-        return Response.json({ build: __BUILD_ID__, pages: PAGES });
+        return Response.json({ build: __BUILD_ID__, pages: PAGES, boot: BOOT });
       }
       return new Response('x');
     })
@@ -76,6 +84,46 @@ describe('preloadPage', () => {
     expect(asked.filter((u) => u === '/assets/p.js')).toHaveLength(2);
     expect(seen).not.toHaveBeenCalled();
     window.removeEventListener('vite:preloadError', seen);
+  });
+});
+
+describe('preloadBootPage', () => {
+  const fetched = () => asked.filter((u) => u !== '/page-chunks.json');
+
+  it('fetches the page of the route a launch lands on, and no other', async () => {
+    await preloadBootPage('/decks/abc');
+    expect(fetched()).toEqual(['/assets/editor.js']);
+    asked = [];
+    await preloadBootPage('/decks/new');
+    expect(fetched()).toEqual(['/assets/new.js']);
+    asked = [];
+    await preloadBootPage('/decks/new/generate');
+    await preloadBootPage('/rules/walkthroughs');
+    expect(fetched()).toEqual([]);
+  });
+
+  it('takes a signed-in / for Home, and is not held back by a slow connection', async () => {
+    expect(bootPageKey(['/home'], '/')).toBe('/home');
+    connection({ saveData: true, effectiveType: '3g' });
+    await preloadBootPage('/play');
+    expect(fetched()).toEqual(['/assets/p.js']);
+  });
+
+  it('a failed fetch reloads nothing, and the next try asks again', async () => {
+    const seen = vi.fn();
+    window.addEventListener('vite:preloadError', seen);
+    broken.add('/assets/editor.js');
+    await expect(preloadBootPage('/decks/abc')).resolves.toBeUndefined();
+    broken.clear();
+    await preloadBootPage('/decks/abc');
+    expect(fetched()).toEqual(['/assets/editor.js', '/assets/editor.js']);
+    expect(seen).not.toHaveBeenCalled();
+    window.removeEventListener('vite:preloadError', seen);
+  });
+
+  it('leaves the pages only a launch loads out of link and idle preloads', async () => {
+    await preloadPage('/decks/new');
+    expect(fetched()).toEqual([]);
   });
 });
 
