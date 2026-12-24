@@ -246,23 +246,25 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* A pass keeps one line: its detail only restates the ✓ ("no duplicates"),
-   so it truncates rather than wrap a row taller than its neighbors in the
-   two-column list. A row that needs attention wraps, so its detail and its
-   fix link are read in full. */
-.deck-identity-card-check.is-pass {
-  flex-wrap: nowrap;
-}
+/* In two columns a pass keeps one line: its detail only restates the ✓ ("no
+   duplicates"), so it truncates rather than make a row taller than its
+   neighbor. In one column there is no neighbor, and at 320px with large text
+   truncating left a detail no width at all, so it wraps and is read. */
+@container identity (min-width: 560px) {
+  .deck-identity-card-check.is-pass {
+    flex-wrap: nowrap;
+  }
 
-.deck-identity-card-check.is-pass .deck-identity-card-check-label {
-  flex: none;
-}
+  .deck-identity-card-check.is-pass .deck-identity-card-check-label {
+    flex: none;
+  }
 
-.deck-identity-card-check.is-pass .deck-identity-card-check-detail {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  .deck-identity-card-check.is-pass .deck-identity-card-check-detail {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
 }
 
 /* A check that needs attention reads as a tinted row, so the one to act on

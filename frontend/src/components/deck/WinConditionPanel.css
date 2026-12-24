@@ -1,4 +1,5 @@
 .win-con-panel {
+  container: win-con / inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -120,6 +121,13 @@
   transition:
     background var(--motion-fast) ease,
     color var(--motion-fast) ease;
+}
+
+/* A name too long for its chip wraps: beside the tag button on a narrow screen
+   with large text, truncating left one letter. */
+.win-con-evidence-button .card-name-chip-text {
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 
 .win-con-evidence-button:not(:only-child) {
@@ -318,4 +326,20 @@
   font-size: var(--text-xs);
   font-weight: 700;
   color: var(--text-muted);
+}
+
+/* A very narrow panel (a small phone with large text) gives its padding to the
+   card names. */
+@container win-con (max-width: 240px) {
+  .win-con-row {
+    padding-inline: var(--space-1);
+  }
+
+  .win-con-evidence-button {
+    padding-inline: var(--space-1);
+  }
+
+  .win-con-evidence-item .win-con-evidence-tag-btn {
+    padding-inline: 0;
+  }
 }
