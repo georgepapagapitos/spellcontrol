@@ -55,6 +55,14 @@ import { roleIsIncidental } from './incidentalRole';
 import { dropSymmetricWipes, prefersOneSidedWipes } from './coachWipes';
 import { coachExclusions, dropExcluded, type BuildRemovals } from './coachExclusions';
 import { fetchDeckEdhrecPage, pageThemesFor, type DeckEdhrecSource } from './deckEdhrecSource';
+import { withUnpooledCards } from '../edhrec/unpooled';
+import {
+  buildCardInclusionMap,
+  buildCardSynergyMap,
+  buildInclusionIndex,
+  buildPlayRateIndex,
+  lookupInclusion,
+} from './playRates';
 import { edhrecMissingReason, isOfflineEmptyPage, type EdhrecMissing } from '../edhrec/missing';
 import {
   enrichRecommendationPrices,
@@ -63,7 +71,7 @@ import {
 } from './candidateCardData';
 import { loadCardFacts } from '@/deck-builder/services/cardFacts';
 import { buildCostPlan, type CostPlan } from './costAnalyzer';
-import { frontFaceName, getByCardName } from '@/lib/cards/card-text';
+import { getByCardName } from '@/lib/cards/card-text';
 import { isSignatureSynergy } from './synergyLift';
 import { analyzeDeckSynergy, type DeckSynergy } from '../synergy/deckSynergy';
 import {
@@ -213,67 +221,7 @@ export function countProtectionPieces(cards: RoleCard[]): number {
   ).length;
 }
 
-// ── EDHREC inclusion lookup (shared with the generator) ─────────────────────
-
-/** Index every EDHREC card (non-land + non-basic land) by name → inclusion %. */
-export function buildInclusionIndex(edhrecData: EDHRECCommanderData): Map<string, number> {
-  const index = new Map<string, number>();
-  for (const c of edhrecData.cardlists.allNonLand) {
-    index.set(c.name, c.inclusion);
-  }
-  for (const c of edhrecData.cardlists.lands) {
-    if (!isBasicLandName(c.name)) index.set(c.name, c.inclusion);
-  }
-  return index;
-}
-
-/** Inclusion % for a card name, with a front-face fallback for DFCs. */
-export function lookupInclusion(index: Map<string, number>, name: string): number | undefined {
-  const direct = index.get(name);
-  if (direct !== undefined) return direct;
-  if (name.includes(' // ')) return index.get(frontFaceName(name));
-  return undefined;
-}
-
-/**
- * Build the `cardName → EDHREC inclusion %` map analyzeDeck consumes.
- * Basic lands are skipped (they have no meaningful inclusion signal).
- */
-export function buildCardInclusionMap(
-  edhrecData: EDHRECCommanderData,
-  cardNames: string[]
-): Record<string, number> {
-  const index = buildInclusionIndex(edhrecData);
-  const map: Record<string, number> = {};
-  for (const name of cardNames) {
-    if (isBasicLandName(name)) continue;
-    map[name] = lookupInclusion(index, name) ?? 0;
-  }
-  return map;
-}
-
-/**
- * Build a `cardName → EDHREC synergy` map (synergy ∈ roughly [-1, 1]) for the
- * cards in the deck. Feeds the PlanScore "card fit" dimension — a card with
- * negative synergy and low inclusion reads as a misfit. Basics are skipped.
- */
-export function buildCardSynergyMap(
-  edhrecData: EDHRECCommanderData,
-  cardNames: string[]
-): Record<string, number> {
-  const index = new Map<string, number>();
-  for (const c of edhrecData.cardlists.allNonLand) {
-    if (c.synergy != null) index.set(c.name, c.synergy);
-  }
-  const map: Record<string, number> = {};
-  for (const name of cardNames) {
-    if (isBasicLandName(name)) continue;
-    const direct = index.get(name);
-    const val = direct ?? (name.includes(' // ') ? index.get(frontFaceName(name)) : undefined);
-    if (val != null) map[name] = val;
-  }
-  return map;
-}
+export { buildInclusionIndex, lookupInclusion, buildCardInclusionMap, buildCardSynergyMap };
 
 /**
  * Distil a DeckSynergy into the PlanScore strategy inputs: the primary engine
@@ -750,6 +698,16 @@ export async function analyzeCommanderDeck(
     // run, the source for downshift replacements and upshift adds. Best-effort:
     // an empty pool (offline / cache miss) degrades the plan to tagger-local
     // cuts only, never an error.
+    // The page as the suggestion surfaces read it: high-lift and battle cards
+    // join the pools, typed. Targets and themes still read the page as generation does.
+    const typed = (page: EDHRECCommanderData) =>
+      scryfallBudget(
+        withUnpooledCards(page, (names) =>
+          getCardsByNames(names, undefined, undefined, { priceTail: false })
+        ),
+        page
+      );
+    const suggestionPage = await typed(edhrecData);
     let targetPool: EDHRECCommanderData | null = null;
     if (params.targetBracket) {
       try {
@@ -763,7 +721,7 @@ export async function analyzeCommanderDeck(
           : await fetchCommanderData(params.commander.name, undefined, params.targetBracket);
         // An empty pool (offline short-circuit / no data) is treated as "no pool"
         // so the engine flags offlineDegraded rather than matching nothing.
-        targetPool = pool.cardlists.allNonLand.length > 0 ? pool : null;
+        targetPool = pool.cardlists.allNonLand.length > 0 ? await typed(pool) : null;
       } catch {
         targetPool = null;
       }
@@ -851,7 +809,7 @@ export async function analyzeCommanderDeck(
       allCards: params.cards,
       roleCounts,
       roleTargets,
-      edhrecData,
+      edhrecData: suggestionPage,
       deckSize: params.deckSize,
       cardInclusionMap,
       colorIdentity: params.colorIdentity,
@@ -901,7 +859,7 @@ export async function analyzeCommanderDeck(
 
     // Dedupes against every card name, commanders included; `gapFit` applies before the cut.
     const { gapFit: fit } = params;
-    const gapAnalysis = buildGapAnalysis(edhrecData, allCardNames, { liftIndex, fit });
+    const gapAnalysis = buildGapAnalysis(suggestionPage, allCardNames, { liftIndex, fit });
 
     // Hidden gems (E146): underrated candidates the ranking above missed, backed
     // by lift / similar / axis evidence. Best-effort: a failure yields an empty
@@ -924,7 +882,7 @@ export async function analyzeCommanderDeck(
               ...(params.partnerCommander?.color_identity ?? []),
             ]),
           ],
-          edhrecData,
+          edhrecData: suggestionPage,
           mtgFormat: params.mtgFormat,
           gapNames: gapAnalysis.map((g) => g.name),
           liftIndex,
@@ -1062,9 +1020,9 @@ export async function analyzeCommanderDeck(
       inDeck.add(params.commander.name.toLowerCase());
       if (params.partnerCommander) inDeck.add(params.partnerCommander.name.toLowerCase());
       const edhrecInclusion = new Map<string, number>();
-      for (const c of edhrecData.cardlists.allNonLand)
+      for (const c of suggestionPage.cardlists.allNonLand)
         edhrecInclusion.set(c.name.toLowerCase(), c.inclusion);
-      const candidateMeta = edhrecData.cardlists.allNonLand
+      const candidateMeta = suggestionPage.cardlists.allNonLand
         .filter(
           (c) =>
             c.inclusion >= 2 &&
@@ -1118,7 +1076,7 @@ export async function analyzeCommanderDeck(
       );
     }
     // Price + rarity (and format legality) of every card Coach may suggest.
-    const pageIndex = buildInclusionIndex(edhrecData);
+    const pageIndex = buildPlayRateIndex(edhrecData);
     const suggestionCards = await scryfallBudget(
       stampCandidateCardData(
         {

@@ -4,6 +4,7 @@ import type {
   EDHRECCard,
   DetectedCombo,
 } from '@/deck-builder/types';
+import { offPageOr } from '@/lib/deck-analysis/inclusion-label';
 import {
   getCardRole,
   cardMatchesRole,
@@ -1499,7 +1500,7 @@ export function computeOptimizeSwaps(
     if (!role && (inclusion ?? 100) < LOW_SYNERGY_INCLUSION_FLOOR) {
       generalCandidates.push({
         ...base,
-        reason: offPackage ? OFF_PACKAGE_REASON : 'Low synergy',
+        reason: offPackage ? OFF_PACKAGE_REASON : offPageOr(inclusion, 'Low synergy'),
         reasonCategory: offPackage ? 'off-package' : 'low-synergy',
         sortScore: (inclusion ?? 0) + curveAdjust - (offPackage ? 5 : 0),
       });
@@ -1513,7 +1514,7 @@ export function computeOptimizeSwaps(
     } else if (!role && (inclusion ?? 100) < LOW_INCLUSION_FLOOR) {
       generalCandidates.push({
         ...base,
-        reason: offPackage ? OFF_PACKAGE_REASON : 'Low inclusion',
+        reason: offPackage ? OFF_PACKAGE_REASON : offPageOr(inclusion, 'Low inclusion'),
         reasonCategory: offPackage ? 'off-package' : 'low-inclusion',
         sortScore: (inclusion ?? 0) + 20 + curveAdjust - (offPackage ? 5 : 0),
       });
@@ -1745,7 +1746,7 @@ export function computeOptimizeSwaps(
       };
       fallbackCandidates.push({
         ...base,
-        reason: 'Low inclusion',
+        reason: offPageOr(inclusion, 'Low inclusion'),
         reasonCategory: 'low-inclusion',
         sortScore: inclusion ?? 50,
       });
@@ -1754,7 +1755,6 @@ export function computeOptimizeSwaps(
     const needed = deckExcess - removalCandidates.length;
     removalCandidates.push(...fallbackCandidates.slice(0, needed));
   }
-
   // Final sort across all categories
   removalCandidates.sort((a, b) => a.sortScore - b.sortScore);
 

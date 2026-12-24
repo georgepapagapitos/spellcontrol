@@ -89,6 +89,13 @@ describe('classifyConfidence', () => {
     );
   });
 
+  it('never calls a swap a drop-in when the current card is not on the page', () => {
+    // 0 is unknown, not a rate the suggestion can match.
+    expect(classifyConfidence(0, 3, { name: 's', price: 1, inclusion: 8, cmc: 3 })).toBe(
+      'sidegrade'
+    );
+  });
+
   it('budget when suggestion has zero inclusion', () => {
     expect(classifyConfidence(60, 3, { name: 's', price: 1, inclusion: 0, cmc: 3 })).toBe('budget');
   });

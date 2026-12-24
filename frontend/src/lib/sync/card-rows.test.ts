@@ -76,7 +76,7 @@ describe.each(['USD', 'EUR'] as const)('seedCardPrices, %s viewer', (currency) =
 
   it('a newer Scryfall (USD) price updates usd and keeps eur', () => {
     seedCardPrices([card({ purchasePrice: 11, pricedAt: 200 })]);
-    expect(getPrice('s1')).toEqual({ usd: 11, eur: 9, pricedAt: 200 });
+    expect(getPrice('s1')).toEqual({ usd: 11, eur: 9, pricedAt: 200, eurAt: 100 });
     expect(getPrice('s1')?.[own]).toBe(currency === 'EUR' ? 9 : 11);
   });
 
@@ -96,10 +96,30 @@ describe('seedCardPrices, no cache entry', () => {
     expect((after as { pricedAt?: number }).pricedAt).toBeUndefined();
   });
 
-  it('does not hide a EUR non-foil fallback behind a USD-only foil entry', () => {
+  it('gives a new foil its own entry, not the non-foil euro price', () => {
     useCurrencyStore.setState({ currency: 'EUR' });
     setPrices({ s1: { usd: 10, eur: 9, pricedAt: 100 } });
     seedCardPrices([card({ finish: 'foil', purchasePrice: 40, pricedAt: 200 })]);
-    expect(applyPrices([card({ finish: 'foil' })])[0].purchasePrice).toBe(9);
+    const [foil] = applyPrices([card({ finish: 'foil' })]);
+    expect(foil.purchasePrice).toBe(0);
+    expect((foil as { pricedAt?: number }).pricedAt).toBeUndefined();
+    useCurrencyStore.setState({ currency: 'USD' });
+    expect(applyPrices([card({ finish: 'foil' })])[0].purchasePrice).toBe(40);
+  });
+
+  it('keeps the age of the euro figure when a newer USD price arrives', () => {
+    useCurrencyStore.setState({ currency: 'EUR' });
+    setPrices({ s1: { usd: 10, eur: 9, pricedAt: 100 } });
+    seedCardPrices([card({ purchasePrice: 11, pricedAt: 200 })]);
+    seedCardPrices([card({ purchasePrice: 12, pricedAt: 300 })]);
+    expect(applyPrices([card()])[0]).toMatchObject({ purchasePrice: 9, pricedAt: 100 });
+    useCurrencyStore.setState({ currency: 'USD' });
+    expect(applyPrices([card()])[0]).toMatchObject({ purchasePrice: 12, pricedAt: 300 });
+  });
+
+  it('does not restamp a price it already holds', () => {
+    setPrices({ s1: { usd: 10, pricedAt: 100 } });
+    seedCardPrices([card({ purchasePrice: 10, pricedAt: 999 })]);
+    expect(getPrice('s1')).toEqual({ usd: 10, pricedAt: 100 });
   });
 });

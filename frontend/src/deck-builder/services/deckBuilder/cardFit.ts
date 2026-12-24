@@ -2,6 +2,7 @@ import type { ScryfallCard, GapAnalysisCard } from '@/deck-builder/types';
 import { getCardRole, type RoleKey } from '@/deck-builder/services/tagger/client';
 import { getFrontFaceTypeLine, isMdfcLand } from '@/deck-builder/services/scryfall/client';
 import { isBasicLandName } from '@/lib/collection/allocations';
+import { playRateReason } from '@/lib/deck-analysis/inclusion-label';
 
 // ── Thresholds ──────────────────────────────────────────────────────────────
 const INCLUSION_LOW = 5; // %
@@ -144,19 +145,20 @@ export function computeMisfits(inputs: MisfitInputs): Misfit[] {
     // expected — attribute it, don't penalize it.
     const isBlended = blendedNames?.has(card.name) ?? false;
 
-    const incl = cardInclusionMap[card.name];
-    if (incl == null) {
+    // 0 is the analysis's "not on the page": unknown, not a rate.
+    const incl = cardInclusionMap[card.name] || undefined;
+    if (incl === undefined) {
       if (!isBlended) {
         reasons.push({
           kind: 'inclusion-absent',
-          label: "Not played in this commander's decks",
-          detail: 'No EDHREC inclusion data for this commander',
+          label: playRateReason(0),
+          detail: 'No EDHREC play rate for this card',
         });
       }
     } else if (incl < INCLUSION_LOW) {
       reasons.push({
         kind: 'inclusion-low',
-        label: `Played in ${incl.toFixed(0)}% of decklists`,
+        label: playRateReason(incl),
         detail: `Below the inclusion floor (${INCLUSION_LOW}%)`,
       });
     }
@@ -167,7 +169,7 @@ export function computeMisfits(inputs: MisfitInputs): Misfit[] {
         reasons.push({
           kind: 'synergy-absent',
           label: 'No commander synergy data',
-          detail: "Not on this commander's EDHREC page",
+          detail: 'No EDHREC synergy score for this card',
         });
       }
     } else if (syn <= SYNERGY_LOW) {

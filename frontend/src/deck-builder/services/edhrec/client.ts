@@ -43,6 +43,7 @@ import {
   isEdhrecTimeout,
 } from './request';
 import { edhrecMissingReason, isAbsentAnswer } from './missing';
+import { UNPOOLED_TAGS, parseUnpooled, unpooledOnly } from './unpooled';
 
 /**
  * Network short-circuit for EDHREC. Unlike Scryfall + combos (which mirror
@@ -516,6 +517,7 @@ export function parseEdhrecResponse(
     themes,
     stats,
     cardlists,
+    analysisOnly: unpooledOf(response, cardlists),
     similarCommanders,
   };
 
@@ -563,6 +565,9 @@ function parseCardlists(response: RawEDHRECResponse): EDHRECCommanderData['cardl
     const tag = list.tag.toLowerCase();
     if (!isKnownCardlistTag(tag)) reportUnknownTag('cardlists', tag);
     logger.debug(`[EDHREC] Processing list "${list.tag}" with ${list.cardviews.length} cards`);
+
+    // Read apart (unpooled.ts), so they can't hide a card's typed row.
+    if (UNPOOLED_TAGS.has(tag)) continue;
 
     // Determine the type this tag implies (if any)
     const impliedType = tagType(tag);
@@ -658,6 +663,11 @@ function parseCardlists(response: RawEDHRECResponse): EDHRECCommanderData['cardl
   }
 
   return cardlists;
+}
+
+/** The page's lists generation never pools. */
+function unpooledOf(response: RawEDHRECResponse, pooled = parseCardlists(response)) {
+  return parseUnpooled(response.container?.json_dict?.cardlists, parseCard, pooled);
 }
 
 /**
@@ -828,6 +838,8 @@ export async function fetchPartnerCommanderData(
       cardlists: mergeCardlists(data1, data2),
       similarCommanders: data1.similarCommanders,
     };
+    const both = [data1, data2].flatMap((d) => d.analysisOnly ?? []);
+    mergedData.analysisOnly = unpooledOnly(both, mergedData.cardlists);
     commanderCache.set(slugA, { data: mergedData, timestamp: Date.now() });
     notifyCommanderPageCached();
     return mergedData;
@@ -892,6 +904,7 @@ export async function fetchCommanderThemeData(
       themes: [], // Theme-specific pages don't have sub-themes
       stats,
       cardlists,
+      analysisOnly: unpooledOf(response, cardlists),
       similarCommanders: [], // Not relevant for theme pages
     };
 
@@ -944,6 +957,7 @@ export async function fetchPartnerThemeData(
       themes: [],
       stats: parseEdhrecStats(response),
       cardlists: parseCardlists(response),
+      analysisOnly: unpooledOf(response),
       similarCommanders: [],
     };
     commanderCache.set(cacheKey, { data, timestamp: Date.now() });

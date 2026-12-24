@@ -17,6 +17,8 @@ import {
   fetchPartnerCommanderData,
   fetchPartnerThemeData,
 } from '@/deck-builder/services/edhrec/client';
+import { withUnpooledCards } from '@/deck-builder/services/edhrec/unpooled';
+import { getCardsByNames } from '@/deck-builder/services/scryfall/client';
 import type { EDHRECCard, EDHRECTheme } from '@/deck-builder/types';
 import { useTaggerReady } from '@/lib/cards/use-tagger-ready';
 import {
@@ -186,6 +188,12 @@ function SuggestionsSection({
         ? fetchCommanderThemeData(commander.name, themeSlug)
         : fetchCommanderData(commander.name);
     fetcher
+      .then((page) =>
+        // High-lift and battle cards are suggestions too: a removed one comes back.
+        withUnpooledCards(page, (names) =>
+          getCardsByNames(names, undefined, undefined, { priceTail: false })
+        )
+      )
       .then((data) => {
         if (cancelled) return;
         const seen = new Set<string>();

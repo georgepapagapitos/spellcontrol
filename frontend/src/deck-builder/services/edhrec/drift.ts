@@ -29,6 +29,7 @@ export const HIGHLIGHT_TAGS: ReadonlySet<string> = new Set([
   'gamechangers',
   'highsynergycards',
   'highliftcards',
+  'battles',
 ]);
 
 /** Commander lists on tag pages: not card pools, so no card-field checks. */

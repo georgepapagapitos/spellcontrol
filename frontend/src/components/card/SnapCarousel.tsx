@@ -57,6 +57,11 @@ const SETTLE_MS = 150;
 // one (`scroll-snap-stop: always`); add snap points to the spacers if one does.
 export const DOM_RADIUS = 40;
 
+// The widest the track may get, in device pixels. Past 2^24 (about 24,000 card
+// slides on a desktop) positions round off and one arrow press runs away through
+// the list, so the spacers stand in for only as much of a longer list as fits.
+export const MAX_TRACK_PX = 12_000_000;
+
 /** Where the slides sit in scroll coordinates: slide `i` is centered at `first + i * pitch`. */
 export interface SlideGeometry {
   first: number;
@@ -88,7 +93,8 @@ export function slideAt(
  * the mounted slides (all one width), and the centered slide is then plain
  * arithmetic on `scrollLeft` — deterministic, no observer guessing. Edge
  * spacers take that width into account so the first and last snap points sit
- * exactly at the scroll extremes, and also stand in for the unmounted slides.
+ * exactly at the scroll extremes, and also stand in for the unmounted slides
+ * (up to `MAX_TRACK_PX`).
  * Styling stays with the caller via `className` / `slideClassName`; this owns
  * behavior and structure only.
  */
@@ -113,7 +119,11 @@ export const SnapCarousel = forwardRef<SnapCarouselHandle, Props>(function SnapC
   const slideRefs = useRef<Array<HTMLDivElement | null>>([]);
   const beforeRef = useRef<HTMLDivElement>(null);
   const afterRef = useRef<HTMLDivElement>(null);
-  const geometry = useRef<(SlideGeometry & { width: number; track: number }) | null>(null);
+  const geometry = useRef<
+    (SlideGeometry & { width: number; track: number; center: number; start: number }) | null
+  >(null);
+  // The slide the spacers' stretch of the list is centered on.
+  const anchor = useRef(index);
   const indexRef = useRef(index);
   indexRef.current = index;
   const onIndexChangeRef = useRef(onIndexChange);
@@ -144,7 +154,9 @@ export const SnapCarousel = forwardRef<SnapCarouselHandle, Props>(function SnapC
 
   // Geometry. Spacers: (content width − slide width) / 2 − gap, so scroll 0 /
   // scroll max are the first / last snap points, plus one pitch per unmounted
-  // slide on that side. Reads two mounted slides, never the whole list, and
+  // slide on that side. A list too long for `MAX_TRACK_PX` is represented by the
+  // stretch `start`…`end` around the focus, which moves only after the focus has
+  // crossed half of it. Reads two mounted slides, never the whole list, and
   // never runs per scroll event.
   const measure = () => {
     const track = trackRef.current;
@@ -164,17 +176,35 @@ export const SnapCarousel = forwardRef<SnapCarouselHandle, Props>(function SnapC
         : width + (parseFloat(cs.columnGap) || 0);
     const gap = pitch - width;
     const base = Math.max(0, (inner - width) / 2 - gap);
-    before.style.flexBasis = `${base + lo * pitch}px`;
-    if (afterRef.current) {
-      afterRef.current.style.flexBasis = `${base + (count - 1 - hi) * pitch}px`;
-    }
+    // Slides each side of the anchor, never so few that the window outruns them.
+    const reach = Math.max(
+      4 * DOM_RADIUS,
+      Math.floor(MAX_TRACK_PX / 2 / (pitch * (window.devicePixelRatio || 1)))
+    );
+    if (Math.abs(indexRef.current - anchor.current) > reach / 2) anchor.current = indexRef.current;
+    const start = Math.max(0, anchor.current - reach);
+    const end = Math.min(count - 1, anchor.current + reach);
+    before.style.flexBasis = `${base + (lo - start) * pitch}px`;
+    if (afterRef.current) afterRef.current.style.flexBasis = `${base + (end - hi) * pitch}px`;
     const was = geometry.current;
     const center = padLeft + base + gap + width / 2;
-    geometry.current = { first: center, pitch, width, track: track.clientWidth };
-    // New slide sizes (rotation, window resize) move every unmounted slide's
-    // stand-in too. Not every browser follows the snapped slide through that
-    // (Firefox keeps `scrollLeft`), so put the current one back in the middle.
-    if (was && (Math.abs(was.width - width) > 0.5 || Math.abs(was.first - center) > 0.5)) {
+    geometry.current = {
+      first: center - start * pitch,
+      pitch,
+      width,
+      track: track.clientWidth,
+      center,
+      start,
+    };
+    // New slide sizes (rotation, window resize) or a moved stretch shift every
+    // slide. Not every browser follows the snapped one through that (Firefox
+    // keeps `scrollLeft`), so put the current one back in the middle.
+    if (
+      was &&
+      (was.start !== start ||
+        Math.abs(was.width - width) > 0.5 ||
+        Math.abs(was.center - center) > 0.5)
+    ) {
       show(indexRef.current, 'instant' as ScrollBehavior);
     }
   };
