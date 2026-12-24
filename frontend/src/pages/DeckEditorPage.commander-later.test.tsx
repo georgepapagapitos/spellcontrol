@@ -459,3 +459,12 @@ describe('DeckEditorPage — an unfinished analysis can be retried from Coach', 
     expect(coachProps.at(-1)?.retryingAnalysis).toBe(true);
   });
 });
+
+describe('DeckEditorPage — the plan learns the lands are still being fetched', () => {
+  it('hands Coach the land search state of a two-color deck', () => {
+    mockDeck = { ...mockDeck, commander: sf('Two Colors', ['R', 'W']) };
+    renderEditor('/decks/deck-1?view=tune');
+    const plan = coachProps.at(-1)?.upgradePlan as { landsLoading?: boolean } | undefined;
+    expect(plan?.landsLoading).toBe(true);
+  });
+});
