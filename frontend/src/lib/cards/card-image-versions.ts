@@ -29,6 +29,12 @@ const LS_KEY = 'spellcontrol:card-image-versions';
 
 let cache = new Map<string, number>();
 let loaded = false;
+/**
+ * Rows already on the newest stamps, so the pull that keeps the stores (E1209)
+ * doesn't read every URL of every card again. A row is replaced, never edited.
+ * Forgotten whenever a stamp moves.
+ */
+let checked = new WeakSet<object>();
 
 /** Load the map from localStorage into memory. Idempotent. */
 export function loadImageVersions(): void {
@@ -64,6 +70,7 @@ export function setImageVersions(entries: Record<string, string>): boolean {
     changed = true;
   }
   if (changed) {
+    checked = new WeakSet();
     try {
       localStorage.setItem(LS_KEY, JSON.stringify(Object.fromEntries(cache)));
     } catch {
@@ -77,6 +84,7 @@ export function setImageVersions(entries: Record<string, string>): boolean {
 export function _resetForTests(): void {
   cache = new Map();
   loaded = false;
+  checked = new WeakSet();
 }
 
 const SCRYFALL_IMAGE =
@@ -159,12 +167,14 @@ export function freshenCollectionImages<T extends EnrichedImages>(cards: T[]): T
   loadImageVersions();
   let touched = false;
   const out = cards.map((card) => {
+    if (checked.has(card)) return card;
     let next: T | undefined;
     for (const field of ENRICHED_IMAGE_FIELDS) {
       const v = card[field];
       const fresh = freshImageUrl(v);
       if (fresh !== v) (next ??= { ...card })[field] = fresh as T[typeof field];
     }
+    checked.add(next ?? card);
     if (!next) return card;
     touched = true;
     return next;
@@ -200,6 +210,7 @@ export function freshenDeckImages<D extends DeckImages>(decks: D[]): D[] {
   loadImageVersions();
   let touched = false;
   const out = decks.map((d) => {
+    if (checked.has(d)) return d;
     const commander = freshenScryfallCard(d.commander);
     const partnerCommander = freshenScryfallCard(d.partnerCommander);
     const cards = freshSlots(d.cards);
@@ -211,10 +222,14 @@ export function freshenDeckImages<D extends DeckImages>(decks: D[]): D[] {
       cards === d.cards &&
       sideboard === d.sideboard &&
       considering === d.considering
-    )
+    ) {
+      checked.add(d);
       return d;
+    }
     touched = true;
-    return { ...d, commander, partnerCommander, cards, sideboard, considering };
+    const next = { ...d, commander, partnerCommander, cards, sideboard, considering };
+    checked.add(next);
+    return next;
   });
   return touched ? out : decks;
 }
