@@ -58,6 +58,7 @@ describe('captureCollectionSnapshot', () => {
       [
         'cards',
         'detectedFormat',
+        'fetchErrors',
         'fileName',
         'importHistory',
         'lists',
