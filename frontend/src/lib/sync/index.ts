@@ -677,11 +677,11 @@ function resetDriverState(): void {
   reconciledThisSession = false;
   unhydratedIds.clear();
   clearHeld();
-  forgetAcked();
   noteStoresRead(false);
   takeBinderRemapOwed();
   webUnsyncedIds.clear();
   hydratedUnsyncedIds = new Set();
+  forgetAcked();
   pushProgress = null;
 }
 
