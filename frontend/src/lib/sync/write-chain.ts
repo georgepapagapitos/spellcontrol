@@ -14,16 +14,29 @@ import * as queue from './mutation-queue';
  * wedge later writes; callers still await their own run for its own result.
  */
 let chain: Promise<void> = Promise.resolve();
-/** A queued batch is being sent: a write-through made now waits behind it. */
+/** Turns in the chain not yet finished: a write made now waits behind them. */
+let turns = 0;
+/** A queued batch is being sent, and may go unanswered for a long time. */
 let drainSending = false;
+export const isDrainSending = (): boolean => drainSending;
+
+/**
+ * One tab sends at a time: another's drain of the shared queue would otherwise
+ * send a removal in the middle of the save that is making it.
+ */
+function alone<T>(run: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+  return locks ? locks.request('spellcontrol-sync-send', run) : run();
+}
 
 /** Run after the write-throughs already started, and before any started later. */
 export function inWriteChain<T>(run: () => Promise<T>): Promise<T> {
-  const result = chain.then(run);
-  chain = result.then(
-    () => {},
-    () => {}
-  );
+  turns++;
+  const result = chain.then(() => alone(run));
+  const done = () => {
+    turns--;
+  };
+  chain = result.then(done, done);
   return result;
 }
 
@@ -47,14 +60,18 @@ export function inDrainTurn<T>(send: () => Promise<T>): Promise<T> {
 
 /**
  * `inWriteChain` for a write-through of `muts`. A removal leaves no row on the
- * device to be sent again from, so one that has to wait behind a queued batch
- * is stored in the queue: a tab closed meanwhile still sends it.
+ * device to be sent again from, so one that has to wait is stored in the queue:
+ * a tab closed meanwhile still sends it. `run` is told when that happened, as a
+ * drain may then have sent it first.
  */
-export function inWriteTurn(muts: queue.Mutation[], run: () => Promise<void>): Promise<void> {
-  const removals = drainSending ? muts.filter((m) => m.op === 'delete') : [];
+export function inWriteTurn(
+  muts: queue.Mutation[],
+  run: (stored: boolean) => Promise<void>
+): Promise<void> {
+  const removals = turns > 0 ? muts.filter((m) => m.op === 'delete') : [];
   const stored = removals.length > 0 ? queue.enqueueBatch(removals) : undefined;
   return inWriteChain(async () => {
     await stored;
-    await run();
+    await run(stored !== undefined);
   });
 }

@@ -1,5 +1,4 @@
 import { logger } from '@/lib/util/logger';
-import { setApplyingServer } from './applying-server';
 import { pushSync, clearCollectionSync } from '@/lib/account/auth-api';
 import * as queue from './mutation-queue';
 import * as estore from './entity-store';
@@ -8,20 +7,20 @@ import { confirmedRevs, sweepUnseen } from './drift-sweep';
 import { sendWrites, type KindWrite, type Written } from './send-writes';
 import { ownedPrintings } from './owned-printings';
 import { isWipePending, reportLoadFailure, wipePersistent } from './local-wipe';
-import { CURSOR_KEY, clearOwner, loadOwner, saveOwner } from './owner-key';
-import { readSyncedRows, takeBootRead, type SyncedRows } from './boot-read';
-import { areWritesLocked, bumpWipeEpoch, currentWipeEpoch, isStale, isWiped } from './wipe-epoch';
+import { CURSOR_KEY, clearOwner, isSignedOutDevice, loadOwner, saveOwner } from './owner-key';
+import { takeBootRead, type SyncedRows } from './boot-read';
+import { areWritesLocked, currentWipeEpoch, isStale, isWiped, sessionGuard } from './wipe-epoch';
 import { setSettledOwner } from './settled-owner';
-import { lockWrites, unlockWrites } from './wipe-epoch';
+import { beginWipe, endWipe, lockWrites, unlockWrites } from './wipe-epoch';
 import { announceDeviceSession, isForeignSession, rotateDeviceSession } from './device-session';
 import { markForeignSession } from './device-session';
 import { emptyAccountStores, hideAccountStores, resetInMemoryStores } from './reset-stores';
 import { clearLockMark, isLockMarked, markLock } from './session-lock';
 import { migrateLegacyCubesWith } from './legacy-cubes';
+import { rebuildStores } from './store-rebuild';
 import { noteSessionRejected } from './session-rejected';
 import { pullPage } from './pull-page';
 import type { EntityKind } from './entity-store';
-import { applyPrices } from '@/lib/collection/card-prices';
 import {
   baseRevFor,
   cardGroupIdentity,
@@ -30,16 +29,10 @@ import {
   stripCardPrice,
   type EnrichedCardish,
 } from './card-rows';
-import { freshenCollectionImages, freshenDeckImages } from '@/lib/cards/card-image-versions';
-import { toast } from '@/store/toasts';
-import type { EnrichedCard } from '@/types/index';
-import { useDecksStore, type Deck } from '@/store/decks';
-import { useCubeStore } from '@/store/cube';
+import { toast, useToastsStore } from '@/store/toasts';
 import { offlineSavedLine } from '@/lib/util/shared-copy';
-import { reconcileBinderRefs } from '@/lib/binder/binder-refs';
 import {
   clearPullPartial,
-  isPullMarkedPartial,
   isPullPartial,
   markPullPartial,
   noteStoresRead,
@@ -50,7 +43,6 @@ import {
 import { changedRow } from './changed-rows';
 import { batchEnd, buildOutbound, forgetAcked, upsertMutation } from './outbound';
 import {
-  carryDerived,
   changedSinceHeld,
   type Candidate,
   clearHeld,
@@ -62,18 +54,14 @@ import {
   replaceHeld,
 } from './held-rows';
 import { inDrainTurn, inWriteChain, inWriteTurn, writeThroughSettled } from './write-chain';
+import { isDrainSending } from './write-chain';
+import { askAgain, isRefusal } from './lost-answer';
 
 export { inWriteChain, writeThroughSettled };
 import { applyPushResult, applyServerRows, type Driver } from './server-answers';
 import { listenToTabs, stopListeningToTabs, tellTabs, type TabMessage } from './tab-messages';
-import { storeRows, watchForEdits } from './store-rows';
-import {
-  afterStoresRead,
-  forgetStoresRead,
-  movedByOthers,
-  noteStoresReread,
-  watchStores,
-} from './own-echo';
+import { storeRows } from './store-rows';
+import { forgetStoresRead, movedByOthers, watchStores } from './own-echo';
 
 /**
  * Whether a mutation should go to the durable IDB outbox + debounced drain
@@ -407,6 +395,9 @@ export type LocalHydrate = SessionLock | 'recheck' | null;
  */
 /** Bumped by every sign-in: a guest hydrate that started before one stops (E1127). */
 let signInGeneration = 0;
+/** A sign-out, or a sign-in as someone else, stops one under way at its next step. */
+let signOutGeneration = 0;
+let signingInAs: string | undefined;
 
 export async function hydrateLocal(checkpoint?: string): Promise<LocalHydrate> {
   const generation = signInGeneration;
@@ -444,6 +435,8 @@ export async function hydrateLocal(checkpoint?: string): Promise<LocalHydrate> {
     if (checkpoint !== undefined && checkpoint !== now) return 'recheck';
     return lockEndedSession(() => generation === signInGeneration);
   }
+  // A guest's own rows are never server-confirmed: any that are were left behind.
+  if (isSignedOutDevice() && (await estore.dropAccountRows()) > 0) clearCursor();
   loadCursor();
   await estore.deleteLegacyDatabasesOnce();
   await rehydrateStoresFromIdb();
@@ -517,9 +510,12 @@ export async function clearLockedDevice(): Promise<boolean> {
  */
 export async function startSync(userId?: string): Promise<void> {
   signInGeneration++;
+  const signOuts = signOutGeneration;
+  signingInAs = userId;
+  const signedOut = () => signOuts !== signOutGeneration || signingInAs !== userId;
   syncedState = 'syncing';
   emit();
-  if (!(await estore.confirmDeviceSession())) return;
+  if (!(await estore.confirmDeviceSession()) || signedOut()) return;
 
   if (userId) {
     const prior = loadOwner();
@@ -532,6 +528,7 @@ export async function startSync(userId?: string): Promise<void> {
       // the prior user's mutations.
       try {
         await stopSyncAndWipeLocalInternal();
+        if (signedOut()) return;
       } catch (err) {
         // Still blocked: never hydrate or adopt those rows. Settle on the
         // sync-error path so loaders stop, and keep the old owner key so the
@@ -548,6 +545,9 @@ export async function startSync(userId?: string): Promise<void> {
         throw err;
       }
     }
+    // Rows the server confirmed, found on a signed-out device: not this account's.
+    if (isSignedOutDevice() && (await estore.dropAccountRows()) > 0) clearCursor();
+    if (signedOut()) return;
     const ownerSaved = saveOwner(userId);
     currentOwnerId = userId;
     setSettledOwner(userId);
@@ -559,14 +559,17 @@ export async function startSync(userId?: string): Promise<void> {
       await handOverDevice(rotateDeviceSession());
     }
   }
+  if (signedOut()) return;
   loadCursor();
   await estore.deleteLegacyDatabasesOnce();
+  if (signedOut()) return;
   // A lock stays on until the stores hold the account again: the hidden
   // stores are empty, and a write diffed against them would tombstone every
   // row (E1125). The read itself is let through the lock.
   try {
     await rehydrateStoresFromIdb(currentWipeEpoch(), true, () => takeBootRead(userId));
   } catch (err) {
+    if (signedOut()) return;
     // Stores that couldn't be read are not the account: never let a write
     // diff them against the device, locked or not (E1127). The lock marker
     // stays, so the reload the notice offers is still locked too.
@@ -576,6 +579,7 @@ export async function startSync(userId?: string): Promise<void> {
     emit();
     return;
   }
+  if (signedOut()) return;
   unlockWrites();
   clearLockMark();
   const epoch = currentWipeEpoch();
@@ -606,6 +610,7 @@ export async function startSync(userId?: string): Promise<void> {
  * logout and on cross-user sign-in. Resets the in-memory stores to empty.
  */
 export async function stopSyncAndWipeLocal(): Promise<void> {
+  signOutGeneration++;
   detachLifecycleListeners();
   try {
     await stopSyncAndWipeLocalInternal();
@@ -619,9 +624,20 @@ export async function stopSyncAndWipeLocal(): Promise<void> {
 let storesResetByWipe = false;
 
 async function stopSyncAndWipeLocalInternal(): Promise<void> {
+  // Before any await: everything in flight, or started until the wipe ends, is
+  // stale (wipe-epoch.ts).
+  beginWipe();
+  try {
+    await wipeDevice();
+  } finally {
+    endWipe();
+  }
+}
+
+async function wipeDevice(): Promise<void> {
   storesResetByWipe = false;
-  // Before any await: everything already in flight is now stale (wipe-epoch.ts).
-  bumpWipeEpoch();
+  // An Undo or Retry raised up to now acts on the account that is leaving.
+  useToastsStore.getState().dropAccountActions();
   // A hand-over: the new stamp is stored with the row wipe, so no other tab's
   // write lands after it, and they all hear of it (device-session.ts).
   const stamp = rotateDeviceSession();
@@ -705,32 +721,96 @@ function resetDriverState(): void {
  * a delta pull, so they are invisible here and survive every attempt. One
  * account held 36,883 live cards while the app could see 500.
  *
- * Returns false for a guest (no account to clear) so the caller falls back to
- * the local-only path. Throws if the request fails, so the caller can report it
- * rather than claiming a wipe that never happened.
+ * The rows this device holds are queued as removals first, and leave it at
+ * once: a tab closed before the server answers still removes them, as for any
+ * removal. Returns false for a guest (no account to clear) so the caller falls
+ * back to the local-only path. Throws if the server refuses, after putting the
+ * collection back.
  */
 export async function clearCollectionRemote(): Promise<boolean> {
-  if (!currentOwnerId || !(await estore.confirmDeviceSession())) return false;
-  // In the chain: an import still being sent would land after and bring cards back.
-  await inWriteChain(async () => {
-    await clearCollectionSync();
-    // Queued card/import/list ops are now obsolete and would resurrect rows on
-    // the next drain.
-    await queue.dropKinds(['card', 'import', 'list']);
-  });
+  if (!currentOwnerId) return false;
+  // True once the account is gone too: the local-only path would empty the
+  // next person's device.
+  const live = sessionGuard();
+  if (!(await estore.confirmDeviceSession())) return false;
+  if (!live()) return true;
+  const removals = await removalsOf(CLEARED_KINDS);
+  if (!live()) return true;
+  // Queued card/import/list ops are obsolete and would resurrect rows.
+  await queue.dropKinds(CLEARED_KINDS);
+  if (!live()) return true;
+  await queue.enqueueBatch(removals);
   forgetAcked();
   // Nothing of these is held any more: an Undo's rows are new ones.
-  for (const kind of ['card', 'import', 'list'] as const) replaceHeld(kind, []);
-  // The local rows are gone server-side too.
-  await estore.wipeKinds(['card', 'import', 'list']);
+  for (const kind of CLEARED_KINDS) replaceHeld(kind, []);
+  if (!live()) return true;
+  await estore.wipeKinds(CLEARED_KINDS);
   // The clear is the person's own write too: its Undo restores these rows.
   for (const key of unhydratedIds.keys()) {
     if (/^(card|import|list):/.test(key)) unhydratedIds.delete(key);
   }
+  tellRowsSaved();
   await refreshPending();
-  // Pull the tombstones so the cursor advances past them — otherwise the next
-  // pull replays the whole clear as a delta.
-  await pull();
+  // In the chain: an import still being sent would land after and bring cards
+  // back. Behind a batch that gets no answer, the caller doesn't wait.
+  const behind = isDrainSending();
+  const sent = inWriteChain(() => sendClear(removals, live));
+  // Pull the tombstones so the cursor advances past them, after an Undo made
+  // meanwhile has gone out: its rows are not to be overwritten by them.
+  const settled = sent.then(async (cleared) => {
+    if (!cleared) return;
+    await writeThroughSettled();
+    await pull();
+  });
+  if (behind) void settled.catch((err: unknown) => logger.warn('[sync] clear failed:', err));
+  else await settled;
+  return true;
+}
+
+const CLEARED_KINDS: EntityKind[] = ['card', 'import', 'list'];
+
+/** A removal of every live row of `kinds` on this device. */
+async function removalsOf(kinds: EntityKind[]): Promise<queue.Mutation[]> {
+  const out: queue.Mutation[] = [];
+  for (const kind of kinds) {
+    for (const row of await estore.getAllLive(kind)) out.push({ op: 'delete', kind, id: row.id });
+  }
+  return out;
+}
+
+/** The server's clear, in its turn. True once the server has done it. */
+async function sendClear(removals: queue.Mutation[], live: () => boolean): Promise<boolean> {
+  // Waited behind a push: signed in as someone else, this would clear theirs.
+  if (!live()) return false;
+  const mine = new Set(removals.map((m) => `${m.kind}:${m.id}`));
+  try {
+    await askAgain(clearCollectionSync);
+  } catch (err) {
+    if (!live()) return false;
+    noteSessionRejected(err);
+    logger.warn('[sync] clearing the collection failed:', err);
+    pushError = true;
+    recomputeError();
+    if (!isRefusal(err)) {
+      // The queued removals are sent when the server answers again.
+      const n = removals.length;
+      toast.show(
+        n > 0
+          ? keptToast(n === 1 ? '1 change' : `${n.toLocaleString()} changes`)
+          : { message: "Couldn't clear your collection. Try again.", tone: 'error' }
+      );
+      return false;
+    }
+    await queue.dropRows(new Set(), mine);
+    await refreshPending();
+    // Refused: the server still has it all, so read it back.
+    clearCursor();
+    await pull();
+    throw err;
+  }
+  if (!live()) return false;
+  await queue.dropRows(new Set(), mine);
+  await refreshPending();
   return true;
 }
 
@@ -1305,7 +1385,7 @@ function webPush(
   priors: Map<string, estore.StoredRow | undefined>,
   epoch: number
 ): Promise<void> {
-  return inWriteTurn(muts, () => webPushInner(muts, priors, epoch));
+  return inWriteTurn(muts, (stored) => webPushInner(muts, priors, epoch, stored));
 }
 
 /**
@@ -1340,7 +1420,9 @@ async function webPushInner(
   priors: Map<string, estore.StoredRow | undefined>,
   // Captured when the write was made, not when it reaches the chain: a write
   // queued behind a push that a wipe overtook must not go out at all.
-  epoch: number
+  epoch: number,
+  /** Its removals waited in the queue, where a drain may have sent them. */
+  stored: boolean
 ): Promise<void> {
   // The stored stamp too: a message from another tab can be missed.
   if (isStale(epoch) || !(await estore.confirmDeviceSession())) return;
@@ -1350,9 +1432,26 @@ async function webPushInner(
   // removal only once the server has it, as a failed one is put back.
   const queued = (await queue.size()) > 0;
   const keys = (list: queue.Mutation[]) => new Set(list.map((m) => `${m.kind}:${m.id}`));
+  const removals = muts.filter((m) => m.op === 'delete');
+  const removing = keys(removals);
+  // Removals that got no answer, or are not sent yet: the server may hold them.
+  const waiting = queued ? await queue.queuedDeletes() : [];
+  const owed = waiting.filter((m) => !removing.has(`${m.kind}:${m.id}`));
+  const unsure = keys(owed);
+  if (stored) {
+    const still = keys(waiting);
+    for (const key of removing) if (!still.has(key)) unsure.add(key);
+  }
   if (queued) {
     const upserts = muts.filter((m) => m.op === 'upsert');
     await queue.dropRows(keys(upserts), await undoneImportRemovals(upserts));
+  }
+  // Every removal is stored before it is sent, and dropped once the server has
+  // it: a lost answer or a closed tab leaves it to be sent again.
+  if (isStale(epoch)) return;
+  if (removals.length > 0) {
+    await queue.dropRows(new Set(), removing);
+    await queue.enqueueBatch(removals);
   }
   // muts the SERVER has committed — advanced right after pushSync resolves, so a
   // throw in the local rev-stamp (applyPushResult) below never reverts a chunk
@@ -1375,20 +1474,31 @@ async function webPushInner(
       // remainder — not the slice — is the printing-group baseline. Before the
       // account has been read there is no baseline to state.
       const read = !isPullPartial() && (cursor > 0 || pulledOnce);
-      const { upserts, deletions, cardGroupChecks } = await buildOutbound(
-        slice,
-        read ? muts.slice(start) : null,
-        webUnsyncedIds
-      );
+      const doubt = new Set([...webUnsyncedIds, ...unsure]);
+      let body = await buildOutbound(slice, read ? [...owed, ...muts.slice(start)] : null, doubt);
       if (isStale(epoch)) return;
-      // Nothing left to send: every deck in it has been answered since.
+      const none = { applied: [], conflicts: [], cursor: 0 };
+      // Nothing left to send: every deck in it has been answered since. A
+      // removal with no answer is asked about before anyone is told.
+      const ask =
+        body.deletions.length > 0 ? askAgain : (send: () => ReturnType<typeof pushSync>) => send();
       const result =
-        upserts.length + deletions.length > 0
-          ? await pushSync({ upserts, deletions, cardGroupChecks })
-          : { applied: [], conflicts: [], cursor: 0 };
+        body.upserts.length + body.deletions.length > 0
+          ? await ask(
+              () => pushSync(body),
+              // Some of it may be in: a printing check could now refuse the rest.
+              async () => {
+                if (isStale(epoch)) return none;
+                body = await buildOutbound(slice, null, doubt);
+                return isStale(epoch) ? none : pushSync(body);
+              }
+            )
+          : none;
       if (isStale(epoch)) return;
       committed = end;
-      if (queued) await queue.dropRows(keys(slice));
+      const gone = slice.filter((m) => m.op === 'delete');
+      // With any older copy of the row still queued from before.
+      if (gone.length > 0) await queue.dropRows(keys(gone));
       if (reportProgress) {
         setPushProgress({
           done: i + 1,
@@ -1396,7 +1506,7 @@ async function webPushInner(
           ops: muts.length,
         });
       }
-      const hint = await applyPushResult(result, upserts, epoch, answers);
+      const hint = await applyPushResult(result, body.upserts, epoch, answers);
       if (isStale(epoch)) return;
       broadcastCursor(hint);
     }
@@ -1412,16 +1522,17 @@ async function webPushInner(
     logger.warn('[sync] web write failed; keeping unsent rows on this device:', err);
     // Committed chunks keep their optimistic value (the server has them;
     // pull() reconciles the rev). Of the rest, upserts are kept locally and
-    // marked unsynced; deletes are reverted.
-    // Put back below, so a queued copy of the removal must not go out later.
-    const failed = muts.slice(committed).filter((m) => m.op === 'delete');
-    await queue.dropRows(new Set(), new Set(failed.map((m) => `${m.kind}:${m.id}`)));
+    // marked unsynced. Removals the server refused are put back; ones that got
+    // no answer stay removed here and stay queued (lost-answer.ts).
+    const refused = isRefusal(err);
+    const rest = muts.slice(committed);
+    if (refused) await queue.dropRows(new Set(), keys(rest.filter((m) => m.op === 'delete')));
     const restoreByKind = new Map<EntityKind, estore.StoredRow[]>();
     let kept = 0;
     let reverted = 0;
-    for (const m of muts.slice(committed)) {
-      if (m.op === 'upsert') {
-        webUnsyncedIds.add(`${m.kind}:${m.id}`);
+    for (const m of rest) {
+      if (m.op === 'upsert') webUnsyncedIds.add(`${m.kind}:${m.id}`);
+      if (m.op === 'upsert' || !refused) {
         kept++;
         continue;
       }
@@ -1455,19 +1566,15 @@ async function webPushInner(
             }
           : overCap
             ? { message: `${(err as Error).message} ${what} kept on this device.`, tone: 'error' }
-            : {
-                message: `Couldn't save ${what}. Kept on this device.`,
-                tone: 'error',
-                actionLabel: 'Retry',
-                onAction: () => void retryUnsent(),
-              }
+            : keptToast(what)
       );
     } else {
       toast.show({
-        message: offline
-          ? "You're offline. Changes can't be saved."
-          : overCap
-            ? (err as Error).message
+        message: overCap
+          ? (err as Error).message
+          : committed > 0
+            ? // The server has the rest: say which part was put back.
+              `Couldn't save ${reverted.toLocaleString()} of ${muts.length.toLocaleString()} changes. Try again.`
             : "Couldn't save that change. Try again.",
         tone: 'error',
       });
@@ -1699,6 +1806,13 @@ function detachLifecycleListeners(): void {
   stopListeningToTabs();
 }
 
+const keptToast = (what: string) => ({
+  message: `Couldn't save ${what}. Kept on this device.`,
+  tone: 'error' as const,
+  actionLabel: 'Retry',
+  onAction: () => void retryUnsent(),
+});
+
 /**
  * Send what the device still holds: a queue whose drain was cut off, in its
  * order, then the rows a failed write-through left behind.
@@ -1812,19 +1926,10 @@ async function rereadStores(): Promise<void> {
 /** One-time move of pre-sync cubes into IDB (`legacy-cubes.ts`). */
 export const migrateLegacyCubes = (): Promise<void> => migrateLegacyCubesWith(recordUpsert);
 
-type AnyRecord = Record<string, unknown>;
-
-/** Extract the non-null data payloads from a set of IDB rows. */
-function liveData(rows: estore.StoredRow[]): AnyRecord[] {
-  return rows.map((r) => r.data).filter((d): d is AnyRecord => d != null && typeof d === 'object');
-}
-
 /**
- * Read every live row from IDB and set it onto the appropriate Zustand store.
- * Late-imports the stores to break a circular dependency (stores import this
- * module for the persist helpers).
+ * IndexedDB into the stores (store-rebuild.ts). `epoch`: the caller's captured
+ * generation, so a stale caller hydrates nothing.
  */
-/** `epoch`: the caller's captured generation, so a stale caller hydrates nothing. */
 async function rehydrateStoresFromIdb(
   epoch = currentWipeEpoch(),
   throughLock = false,
@@ -1843,133 +1948,7 @@ async function rehydrateStoresFromIdb(
   // so they're part of the hydrated set (no flash, and guests — who have no pull
   // to restore them — don't lose them). Idempotent + self-disabling.
   await migrateLegacyCubes();
-  const untouched = keepEdits ? await watchForEdits() : undefined;
-  // Asked for before the rows: a write in between shows as one since this read.
-  const marksRead = estore.readWriterMarks().catch(() => null);
-  // Read on both sides of the rows: another tab's pull may start meanwhile.
-  const markedBefore = isPullMarkedPartial();
-  // Play history is no longer read here: a finished game's record is the
-  // server's `game_results` row (store/play.ts loadHistory), not a per-user
-  // synced entity. The 'game' kind stays in the store/schema for old rows.
-  const byKind: Record<estore.SyncedKind, estore.StoredRow[]> =
-    (await readAhead?.()) ?? (await readSyncedRows());
-  const marks = await marksRead;
-  const {
-    card: cards,
-    import: imports,
-    list: lists,
-    binder: binders,
-    deck: decks,
-    cube: cubes,
-  } = byKind;
-
-  // Note the rows still at rev 0 while they are in hand (see
-  // hydratedUnsyncedIds) — the same rows a separate scan would have re-read.
-  const unsynced = new Set<string>();
-  for (const kind of estore.SYNCED_KINDS) {
-    for (const r of byKind[kind]) if (estore.isLocalOnly(r)) unsynced.add(`${kind}:${r.id}`);
-  }
-  hydratedUnsyncedIds = unsynced;
-
-  // Card rows are stored WITHOUT price (it lives device-local, see card-prices).
-  // Merge the live price back on before the cards reach the in-memory store, so
-  // every downstream consumer (display, sort, binder routing) sees a price.
-  // Image URLs move onto the newest stamp this device knows the same way, so a
-  // card stored before Scryfall replaced its preview photo shows the scan (see
-  // card-image-versions). In memory only, like the price.
-  const cardData = freshenCollectionImages(
-    applyPrices(
-      liveData(cards) as unknown as Array<{
-        scryfallId: string;
-        purchasePrice?: number;
-        pricedAt?: number;
-        imageNormal?: string;
-      }>
-    )
-  );
-  const importData = liveData(imports);
-  const listData = liveData(lists);
-  const binderData = liveData(binders);
-  const deckData = freshenDeckImages(
-    liveData(decks) as unknown as Deck[]
-  ) as unknown as AnyRecord[];
-  const cubeData = liveData(cubes);
-
-  const { useCollectionStore } = await import('@/store/collection');
-  // A wipe ran while the rows were read: they belong to the last account.
-  if (stale()) return;
-  if (untouched && !(await untouched())) return;
-
-  // Both before the setState: the double-claim heals it triggers ask. The
-  // stores are about to hold everything IDB holds.
-  noteStoresRead(markedBefore || isPullMarkedPartial());
-  unhydratedIds.clear();
-
-  setApplyingServer(true);
-  try {
-    // Casts: rows are stored with a typed shape on write (see persistKind),
-    // but the read path passes through `unknown` for IDB hygiene. The state
-    // setters take a partial of their state shape, so a `Parameters<…>[0]`
-    // structural cast lets us hand off the concrete arrays without giving
-    // them their original element type back here.
-    useCollectionStore.setState({
-      cards: cardData,
-      importHistory: importData,
-      lists: listData,
-      binders: binderData,
-      hydrating: false,
-    } as unknown as Parameters<typeof useCollectionStore.setState>[0]);
-    useDecksStore.setState({ decks: deckData, hydrated: true } as unknown as Parameters<
-      typeof useDecksStore.setState
-    >[0]);
-    useCubeStore.setState({ saved: cubeData } as unknown as Parameters<
-      typeof useCubeStore.setState
-    >[0]);
-  } finally {
-    setApplyingServer(false);
-  }
-  const inStores = {
-    // the stores' own objects: untouched rows compare by reference
-    card: cardData,
-    import: importData,
-    list: listData,
-    binder: binderData,
-    deck: deckData,
-    cube: cubeData,
-  } as Record<estore.SyncedKind, object[]>;
-  const deckRevs = new Map(decks.map((r) => [r.id, baseRevFor(r)]));
-  for (const kind of estore.SYNCED_KINDS) {
-    const rows = byKind[kind].filter((r) => r.data && typeof r.data === 'object'); // as liveData
-    replaceHeld(
-      kind,
-      rows.map((r, i) => [r.id, inStores[kind][i]] as const),
-      kind === 'deck' ? deckRevs : undefined
-    );
-  }
-  noteStoresReread(marks);
-
-  // Release allocatedCopyId pointers orphaned by the collection/decks state
-  // just applied above (E133) — without this, a stale pointer sits until the
-  // next LOCAL collection mutation happens to trigger the same remap via
-  // store/collection.ts's remapCollectionDependents. Runs after the
-  // applyingServer guard has cleared (not inside the try/finally above) so
-  // any release this performs is a genuine local correction that gets pushed
-  // like any other decks-store write — same reasoning as the cross-deck
-  // double-claim self-heal in store/decks.ts's subscriber. Mirrors
-  // remapDeckAllocations's own decks-then-cubes ordering (store/collection.ts)
-  // so a cube can't claim a copy a deck just reclaimed.
-  // Never from part of a pull: a deck whose card rows are still on their way
-  // would be unbound, or re-bound to another copy, and pushed (E1171).
-  if (!isPullPartial() && takeBinderRemapOwed()) {
-    const { binders } = useCollectionStore.getState();
-    const result = reconcileBinderRefs(binders, cardData as unknown as EnrichedCard[], []);
-    if (result.changed) {
-      carryDerived('binder', binders, result.binders);
-      useCollectionStore.setState({ binders: result.binders });
-    }
-  }
-  // Same structural cast as the setState calls above: cardData's static
-  // type is narrowed by applyPrices's generic to the price-relevant fields
-  // only, but the underlying objects are full EnrichedCard rows.
-  afterStoresRead(cardData as unknown as EnrichedCard[], deckData.length, cubeData.length);
+  await rebuildStores(stale, readAhead, keepEdits, (unsynced) => {
+    hydratedUnsyncedIds = unsynced;
+  });
 }

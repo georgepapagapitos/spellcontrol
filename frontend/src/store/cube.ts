@@ -1,4 +1,5 @@
 import { logger } from '@/lib/util/logger';
+import { sessionGuard } from '@/lib/sync/wipe-epoch';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { safeLocalStorage } from '@/lib/util/safe-local-storage';
@@ -519,8 +520,10 @@ export const useCubeStore = create<CubeState>()(
 useCubeStore.subscribe((state, prev) => {
   if (state.saved === prev.saved) return;
   if (isApplyingServer()) return;
+  // Not after a sign-out: these are the account's cubes, and the load takes a moment.
+  const live = sessionGuard();
   void import('@/lib/sync')
-    .then((s) => s.persistCubesState(state.saved))
+    .then((s) => (live() ? s.persistCubesState(state.saved) : undefined))
     // Best-effort, but a swallowed rejection means an IDB write silently
     // stopped happening and the change never reached the sync queue —
     // invisible data loss. Log it, as collection.ts's persist helpers do.

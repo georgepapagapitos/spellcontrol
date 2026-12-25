@@ -170,11 +170,11 @@ describe('the ordinary path, with no wipe', () => {
     expect(await estore.getById('binder', 'b-ok')).toMatchObject({ rev: 7, syncedRev: 7 });
   });
 
-  it('still reverts a failed delete and says so', async () => {
+  it('still reverts a refused delete and says so', async () => {
     await estore.putMany('binder', [
       { id: 'b-keep', data: { id: 'b-keep' }, rev: 2, deletedAt: null },
     ]);
-    mockPush.mockRejectedValueOnce(new Error('server error'));
+    mockPush.mockRejectedValueOnce(Object.assign(new Error('Bad request'), { status: 400 }));
     await recordDelete('binder', 'b-keep');
     expect(await estore.getById('binder', 'b-keep')).toMatchObject({ rev: 2 });
     expect(useToastsStore.getState().toasts.map((t) => t.message)).toContain(

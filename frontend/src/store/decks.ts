@@ -1,4 +1,5 @@
 import { logger } from '@/lib/util/logger';
+import { sessionGuard } from '@/lib/sync/wipe-epoch';
 import { create } from 'zustand';
 import { isApplyingServer } from '@/lib/sync/applying-server';
 import { carryDerived } from '@/lib/sync/held-rows';
@@ -1685,15 +1686,14 @@ useDecksStore.subscribe((state, prev) => {
     return;
   }
 
-  // Synchronous guards — see store/collection.ts for why the async-import check
-  // was too late and let pulled state re-persist.
+  // Checked now, not after the import: see store/collection.ts.
   if (isApplyingServer()) return;
   // Analysis writes (bracket/grade/gap) are derived/cached data — skip sync so
   // merely opening a deck doesn't enqueue a full persistDecksState for all decks.
   if (isApplyingAnalysis())
     return carryUnhydrated('deck', prev.decks, carryDerived('deck', prev.decks, state.decks));
+  const live = sessionGuard(); // the decks of an account that leaves first are not saved
   void import('@/lib/sync')
-    .then((sync) => sync.persistDecksState(state.decks))
-    // See store/cube.ts — a swallowed persist rejection is invisible data loss.
+    .then((sync) => (live() ? sync.persistDecksState(state.decks) : undefined))
     .catch((err) => logger.warn('[store] Failed to persist decks:', err));
 });

@@ -9,6 +9,8 @@ import { logger } from '@/lib/util/logger';
 import { carryDerived } from '@/lib/sync/held-rows';
 import { isApplyingServer } from '@/lib/sync/applying-server';
 import { isPullPartial, oweBinderRemap } from '@/lib/sync/partial-pull';
+import { sessionGuard } from '@/lib/sync/wipe-epoch';
+import { isRefusal } from '@/lib/sync/lost-answer';
 import { isForeignSession } from '@/lib/sync/device-session';
 import { track } from '@/lib/util/analytics';
 import { create } from 'zustand';
@@ -542,6 +544,8 @@ function notifyBinderMoves(moves: BinderMove[]): void {
   }
 }
 
+const CLEAR_REFUSED = "Couldn't clear your collection. Try again.";
+
 /**
  * Persists only the lists kind. Used by list-only mutators so they don't
  * fan out to cards + importHistory unnecessarily (those are unchanged and
@@ -550,8 +554,10 @@ function notifyBinderMoves(moves: BinderMove[]): void {
  * the collection subscriber so the store→sync cycle stays broken.
  */
 async function persistListsOnly(lists: ReadonlyArray<{ id: string }>): Promise<void> {
+  const live = sessionGuard();
   try {
     const sync = await import('@/lib/sync');
+    if (!live()) return;
     await sync.persistListsState(lists);
   } catch (err) {
     logger.warn('[store] Failed to persist lists:', err);
@@ -677,6 +683,7 @@ export const useCollectionStore = create<CollectionState>()(
       },
 
       importCards: async (response, fileName, mode, options) => {
+        const live = sessionGuard();
         const beforeImport = get().cards;
         const uploadedAt = Date.now();
         const importId = newImportId();
@@ -799,6 +806,8 @@ export const useCollectionStore = create<CollectionState>()(
               : `Cards imported, but some data (${failed.join(', ')}) couldn't be saved locally.`,
           });
         }
+        // Signed out while it saved: nothing of it is for whoever is here now.
+        if (!live()) return importId;
         if (replaced) {
           toast.show({
             message: 'Collection replaced on import.',
@@ -813,6 +822,7 @@ export const useCollectionStore = create<CollectionState>()(
 
       deleteImports: async (ids) => {
         if (ids.length === 0) return;
+        const live = sessionGuard();
         const snap = captureCollectionSnapshot(get());
         const idSet = new Set(ids);
         const s = get();
@@ -852,6 +862,11 @@ export const useCollectionStore = create<CollectionState>()(
           }
         } catch (err) {
           logger.warn('[store] Failed to persist after deleteImports:', err);
+          // The server said no and the collection is back: nothing to undo.
+          if (isRefusal(err)) {
+            set({ error: CLEAR_REFUSED });
+            return;
+          }
           // A foreign tab (another tab took the device) writes nothing and reloads.
           if (!isForeignSession())
             set({
@@ -859,7 +874,7 @@ export const useCollectionStore = create<CollectionState>()(
                 "Cards removed in memory but couldn't be saved locally. They will reappear if you refresh the page.",
             });
         }
-        if (removedCount > 0) {
+        if (removedCount > 0 && live()) {
           toast.show({
             message: `Removed ${removedCount} card${removedCount === 1 ? '' : 's'}`,
             tone: 'success',
@@ -958,6 +973,7 @@ export const useCollectionStore = create<CollectionState>()(
         // Only a user-initiated refresh surfaces the progress pill; the silent
         // boot auto-refresh leaves `track` off so it never flashes on launch.
         const track = opts?.track ?? false;
+        const live = sessionGuard();
         const s = get();
         if (s.cards.length === 0) return;
 
@@ -1035,6 +1051,8 @@ export const useCollectionStore = create<CollectionState>()(
           // cards. No enqueue, no server push, no IDB-synced-row write: a price
           // refresh must not touch sync at all (that was the ~12k-row re-push
           // churn + the boot OOM).
+          // Signed out while fetching: what moved is the last account's news.
+          if (!live()) return;
           const requested = new Set(ids);
           const now = Date.now();
           const entries = fanOutPrices(prices);
@@ -1235,6 +1253,7 @@ export const useCollectionStore = create<CollectionState>()(
       },
 
       clearCards: async () => {
+        const live = sessionGuard();
         const snap = captureCollectionSnapshot(get());
         const prevCards = get().cards;
         const held = holdBindings(useCollectionStore);
@@ -1261,13 +1280,17 @@ export const useCollectionStore = create<CollectionState>()(
           await clearCollection();
         } catch (err) {
           logger.warn('[store] Failed to clear cache:', err);
+          if (isRefusal(err)) {
+            set({ error: CLEAR_REFUSED });
+            return;
+          }
           set({
             error:
               "Collection cleared in memory but couldn't be cleared locally. It may reappear if you refresh the page.",
           });
         }
         // Offer one-shot undo of this hard-to-reverse wipe.
-        if (snapshotHasContent(snap)) {
+        if (snapshotHasContent(snap) && live()) {
           toast.show({
             message: 'Collection cleared.',
             tone: 'success',
@@ -1700,6 +1723,7 @@ export const useCollectionStore = create<CollectionState>()(
         const entryIndex = list?.entries.findIndex((e) => e.id === entryId) ?? -1;
         const entry = entryIndex === -1 ? undefined : list!.entries[entryIndex];
         if (!entry) return;
+        const live = sessionGuard();
         set({
           lists: get().lists.map((l) =>
             l.id === listId
@@ -1708,6 +1732,7 @@ export const useCollectionStore = create<CollectionState>()(
           ),
         });
         await persistListsOnly(get().lists);
+        if (!live()) return;
         toast.show({
           message: `Removed ${entry.name}`,
           tone: 'success',
@@ -1732,7 +1757,9 @@ export const useCollectionStore = create<CollectionState>()(
           ),
         });
         remapDeckAllocations(cards);
+        const live = sessionGuard();
         await get().persistCollection();
+        if (!live()) return;
         priceUnpriced(cards.slice(0, -newOwned.length));
         toast.show({
           message: `Moved ${entry.name} to your collection`,
@@ -1995,7 +2022,10 @@ useCollectionStore.subscribe((state, prev) => {
   // a missing IDB (tests) or network-down push must never crash the mutation;
   // the sync driver retries on next focus / online.
   if (isApplyingServer()) return;
-  void import('@/lib/sync').then((sync) => sync.persistBindersState(state.binders)).catch(() => {});
+  const live = sessionGuard();
+  void import('@/lib/sync')
+    .then((sync) => (live() ? sync.persistBindersState(state.binders) : undefined))
+    .catch(() => {});
 });
 
 /**
