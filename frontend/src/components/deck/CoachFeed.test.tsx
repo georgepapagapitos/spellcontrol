@@ -394,6 +394,40 @@ describe('CoachFeed', () => {
     expect(rowNames('Cards to try')).toContain('Cultivate');
   });
 
+  it('says EDHREC was not reached, with Retry, where the lands painted without it', () => {
+    const retry = vi.fn();
+    render(
+      <CoachFeed
+        {...makeProps({
+          gaps: [],
+          costPlan: undefined,
+          oneAwayCombos: [],
+          synergy: [],
+          landUpgrades: [
+            {
+              outName: 'Tranquil Thicket',
+              inName: 'Command Tower',
+              inCard: { name: 'Command Tower', type_line: 'Land', cmc: 0 },
+              reason: 'x',
+              fixesShortColors: [],
+              addsColors: ['B'],
+              inScore: 50,
+              outScore: 20,
+              owned: false,
+            },
+          ] as unknown as CoachFeedProps['landUpgrades'],
+          deckNames: new Set(['tranquil thicket']),
+        })}
+        edhrecMissing="unreachable"
+        onRetryAnalysis={retry}
+      />
+    );
+    expect(screen.queryByText('No cards to add right now.')).toBeNull();
+    expect(screen.getByText(/Couldn't reach EDHREC/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /retry|try again/i }));
+    expect(retry).toHaveBeenCalled();
+  });
+
   it('opens a row menu on right-click, with no ⋮ to see or tab to', () => {
     setActiveDeckId('d1');
     useDecksStore.setState({ decks: [{ id: 'd1', cards: [] }] as never });

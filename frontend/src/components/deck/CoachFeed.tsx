@@ -661,6 +661,11 @@ export function CoachFeed({
         />
       );
     }
+    // The lands don't need EDHREC, so they paint without it: the empty section
+    // says which part is missing instead of claiming there is nothing to add.
+    if (edhrecMissing) {
+      return <DeckAnalysisSkeleton status={edhrecMissing} onRetry={onRetryAnalysis} pair={pair} />;
+    }
     return <p className="coach-feed-note">No cards to add right now.</p>;
   };
 
