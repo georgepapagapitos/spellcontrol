@@ -112,9 +112,10 @@
  * search left open is chosen for the card being measured, from the board and
  * hand as the land came down (`./open-choice.ts`); a free mana artifact counts
  * from the hand; a Signet or filter land takes another source's mana
- * (`./drop-supply.ts`); a Karoo already down uses the drop it returned; a
- * fetch that enters tapped is cracked the turn after; Gemstone Caverns, Great
- * Hall of the Citadel, Plaza of Heroes, Mox Amber, The World Tree and a land
+ * (`./drop-supply.ts`); a Karoo already down uses the drop it returned (one
+ * that wants an untapped Island back is held until it has one); a fetch that
+ * enters tapped is cracked the turn after; Gemstone Caverns, Great Hall of the
+ * Citadel, Plaza of Heroes, Mox Amber, The World Tree, Thran Portal and a land
  * with a list of creature types follow their text.
  *
  * ## Validation

@@ -50,6 +50,10 @@ import {
 } from './types';
 
 const BOUNCE = /return (?:a land|an untapped \w+) you control to its owner's hand/;
+/** The Visions bounce lands: only an untapped land of one type will do. */
+const BOUNCE_TYPE = /return an untapped (\w+) you control to its owner's hand/;
+/** Thran Portal and Multiversal Passage: a basic land type named as they enter. */
+const NAMES_A_TYPE = /\bthis land is the chosen type\b/;
 
 const NUMBER_WORDS: Record<string, number> = {
   a: 1,
@@ -390,6 +394,9 @@ function landFaceOf(
     const own = maskOf([...text.matchAll(/add \{([wubrgc])\}/g)].map(([, s]) => s));
     choice = { fixed: 0, options: own | other };
   }
+  // The deck page reads the mana of the type named (the deck generator: none).
+  // ponytail: the land has no type here, so it turns on no check land.
+  if (deckPage && NAMES_A_TYPE.test(text)) choice = { fixed: 0, options: identity || ANY_COLOR };
   const units = fetch
     ? []
     : choice
@@ -403,7 +410,11 @@ function landFaceOf(
     basic: /\bbasic\b/.test(typeLine),
     fetch,
     // The deck page also reads "an untapped Island you control" (Coral Atoll).
+    // ponytail: a land that sacrifices lands to enter (Lotus Field, Lake of
+    // the Dead) gives its mana without the sacrifice. Model it if a deck
+    // leans on one.
     bounce: (deckPage ? BOUNCE : /return a land you control to its owner's hand/).test(text),
+    ...(deckPage ? { returns: typesIn(BOUNCE_TYPE.exec(text)?.[1] ?? '') } : {}),
     minLands: minLands ? countWord(minLands[1]) : 0,
     choice,
   };
@@ -483,7 +494,8 @@ function rampOf(
   );
   // The deck page leaves a bigger ability that waits for something it can't see
   // (Fanatic of Rhonas, Whisperer of the Wilds), when the card has another.
-  // ponytail: one that has no other (Mox Opal) still counts in full once cast.
+  // ponytail: one that has no other (Mox Opal without metalcraft) still counts
+  // in full once cast. Track the artifacts in play if a deck leans on it.
   if (deckPage && clauses.some((c) => !c.conditional))
     clauses = clauses.filter((c) => !c.conditional);
   if (!clauses.some((c) => c.net > 0)) return null;

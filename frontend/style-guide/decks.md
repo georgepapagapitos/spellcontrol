@@ -2542,8 +2542,9 @@ raised false alarms. When the data can't support a statement, say nothing.
   deck has no odds; a deck that gets its mana mostly from other cards has no
   land-drop line. There is no commander line for a commander with X, a cost cut,
   another way in, a command-zone ability or a cost of seven or more, nor for a
-  deck with a land that costs a land (a bounce land, Lotus Field). Mana that
-  needs something first is left out of those games (`goldfish-limits.ts`). The
+  deck with a land that costs a land some other way than a plain bounce land
+  does (Lotus Field, Coral Atoll, the Lair lands; a Chancery or a Guildless
+  Commons is played as printed). Mana that needs something first is left out of those games (`goldfish-limits.ts`). The
   count of tapped lands is stated here only, so Mana math no longer repeats it.
   Castable on curve marks a commander's percentage as colors only, so it doesn't
   read as this figure. The

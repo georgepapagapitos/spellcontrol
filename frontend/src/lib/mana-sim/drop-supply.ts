@@ -193,6 +193,20 @@ export function createDropSupply(ctx: SupplyContext) {
     return true;
   };
 
+  /** Whether a land of a type to send back is down, held or fetchable from the hand. */
+  const canSendBack = (at: SupplyTurn, profile: number, types: ManaMask): boolean => {
+    for (const l of at.lands) if (ctx.faceOf(l.card).types & types) return true;
+    for (let h = 0; h < at.newFrom; h++) {
+      const f = ctx.landFor(at.hand[h], profile);
+      if (!f) continue;
+      if (f.types & types) return true;
+      if (f.fetch)
+        for (const t of ctx.matchesOf(f.fetch))
+          if (ctx.libCount[t] > 0 && ctx.faceOf(t).types & types) return true;
+    }
+    return false;
+  };
+
   /** A source's mana as the legends in play color it (Mox Amber). */
   const sourceMask = (mask: ManaMask, needs: number | undefined): ManaMask =>
     needs && needs & LEGEND_IN_PLAY ? mask & (inPlay >> LEGEND_COLORS_AT) & 31 : mask;
@@ -329,7 +343,8 @@ export function createDropSupply(ctx: SupplyContext) {
       const f = ctx.landFor(id, profile);
       if (!f || f.minLands > landCount + 1) continue;
       if (ctx.deckPage && f.bounce) {
-        if (h < newFrom) inHand.push(f.units);
+        if (h < newFrom && (!f.returns || canSendBack(at, profile, f.returns)))
+          inHand.push(f.units);
         continue;
       }
       if (f.fetch) {
@@ -473,8 +488,11 @@ export function createDropSupply(ctx: SupplyContext) {
    * other from the supply and puts its two mana in as certain ones, so each
    * requirement is recounted with those moved (`filteredSupply`), and nothing
    * is copied.
-   * ponytail: two filters a cost, a later one fed by an earlier one's mana and
-   * not the reverse. Raise `FILTER_DEPTH` if a deck's costs need three.
+   * A filter's mana goes in only once its feeder is out, so it can't eat its
+   * own, and a later filter may eat an earlier one's.
+   * ponytail: two filters a cost (a third or fourth is never worked), and only
+   * a later one in `filtered` eats an earlier one's mana. Raise `FILTER_DEPTH`
+   * if a deck's costs need more.
    */
   const payFiltered = (cost: CostStat['cost'], profile: number, from: DropSupply): boolean => {
     filtering.reset(from);
@@ -483,19 +501,15 @@ export function createDropSupply(ctx: SupplyContext) {
         const { group, index, bit, filter } = filtered[n];
         if (bit && !(profile & bit)) continue;
         if (!filtering.take(group, index)) continue;
-        const two = filter.out.length > 1;
-        if (two) filtering.give(filter.out[0] | tree);
-        const out = filter.out[two ? 1 : 0] | tree;
         const paid = filtering.anyOther(
           (mask) => feeds(filter, mask),
           () => {
-            filtering.give(out);
+            for (const out of filter.out) filtering.give(out | tree);
             const ok = filtering.pays(cost) || (depth > 1 && work(n + 1, depth - 1));
-            filtering.drop();
+            for (let k = 0; k < filter.out.length; k++) filtering.drop();
             return ok;
           }
         );
-        if (two) filtering.drop();
         filtering.back();
         if (paid) return true;
       }

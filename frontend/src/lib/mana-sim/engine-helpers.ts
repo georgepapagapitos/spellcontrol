@@ -91,6 +91,25 @@ export interface CostStat {
   short: Float64Array;
 }
 
+/** Where the lowest `value` sits, `except` skipped; -1 when none is finite. */
+export function lowestIndex<T>(
+  items: readonly T[],
+  except: number,
+  value: (item: T) => number
+): number {
+  let at = -1;
+  let low = Infinity;
+  items.forEach((item, i) => {
+    if (i === except) return;
+    const v = value(item);
+    if (v < low) {
+      low = v;
+      at = i;
+    }
+  });
+  return at;
+}
+
 /** Karsten's 2022 keep rule for Commander: `lands` of `size` cards kept after bottoming. */
 export function karstenKeeps(lands: number, size: number, free: boolean): boolean {
   if (size >= 7) return free ? lands >= 3 && lands <= 5 : lands >= 2 && lands <= 5;

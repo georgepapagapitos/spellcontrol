@@ -65,9 +65,18 @@ export function createFilteredSupply() {
 
   /**
    * Take one more unit `eats` accepts and run `then`, for each different one
-   * there is, until `then` succeeds. Alike units of one group are one choice.
+   * there is, until `then` succeeds: one an earlier filter gave, or one from
+   * the supply. Alike units of one group are one choice.
    */
   const anyOther = (eats: (mask: ManaMask) => boolean, then: () => boolean): boolean => {
+    for (let i = 0; i < given.length; i++) {
+      const mask = given[i];
+      if (!eats(mask) || given.indexOf(mask) < i) continue;
+      given.splice(i, 1);
+      const ok = then();
+      given.splice(i, 0, mask);
+      if (ok) return true;
+    }
     for (const group of GROUPS) {
       const masks = from[group];
       for (let i = 0; i < masks.length; i++) {

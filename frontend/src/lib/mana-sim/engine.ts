@@ -8,6 +8,7 @@ import {
   bottomCards,
   createCastNow,
   karstenKeeps,
+  lowestIndex,
   ManaTally,
   newCostStat,
   reachOf,
@@ -395,7 +396,8 @@ function* playGames(
   const unitsIfPlayed = (id: number): ManaMask[] => {
     const f = faceOf(id);
     if (f.fetch) {
-      const { now } = fetchReach(f.fetch);
+      // Deck page: a fetch that enters tapped is cracked next turn.
+      const now = deckPage && f.entry.kind === 'tapped' ? 0 : fetchReach(f.fetch).now;
       return now ? [now] : [];
     }
     if (f.bounce || !entersUntapped(f, id) || f.minLands > lands.length + 1) return [];
@@ -548,20 +550,14 @@ function* playGames(
     return now;
   };
 
-  /** Least useful land on the battlefield other than index `except` (Karoo bounce, Harrow). */
-  const worstLand = (except: number): number => {
-    let worst = -1;
-    let worstV = Infinity;
-    lands.forEach((l, i) => {
-      if (i === except) return;
-      const v = colourValue(unionOf(l.units));
-      if (v < worstV) {
-        worstV = v;
-        worst = i;
-      }
-    });
-    return worst;
-  };
+  /**
+   * Least useful land on the battlefield other than index `except` (Karoo
+   * bounce, Harrow), of one of `types` when any are asked for.
+   */
+  const worstLand = (except: number, types: ManaMask = 0): number =>
+    lowestIndex(lands, except, (l) =>
+      types && !(faceOf(l.card).types & types) ? Infinity : colourValue(unionOf(l.units))
+    );
 
   const sourceUnit = (s: SourcePerm, k: number, spend: 0 | 2, source: number): PoolUnit => {
     const mask = s.units[s.oneShot ? 0 : k];
@@ -755,6 +751,9 @@ function* playGames(
         if (!c.landCard && (hasRealLand || (c.cost && canPay(c.cost, base)))) continue;
         // A Karoo with nothing to return returns itself; the deck page holds it.
         if (c.land.bounce && lands.length === 0 && (hasOtherThanKaroo || deckPage)) continue;
+        // Coral Atoll with no Island to send back is sacrificed: held too.
+        const returns = c.land.returns;
+        if (returns && !lands.some((l) => faceOf(l.card).types & returns)) continue;
         const units = unitsIfPlayed(id);
         const key = [
           castNow(units),
@@ -787,13 +786,15 @@ function* playGames(
           putLand(choice, untapped ? turn : turn + 1, true);
           if (face.bounce) {
             // A Karoo returns a land: the least useful other one, else itself.
-            const other = worstLand(lands.length - 1);
+            const other = worstLand(lands.length - 1, face.returns);
             const back = other >= 0 ? other : lands.length - 1;
             noteSource(lands[back].units, -1);
             hand.push(lands[back].card);
             const [gone] = lands.splice(back, 1);
             // Deck page: a player taps it for mana before it goes back.
-            if (deckPage && other >= 0 && gone.ready <= turn) returned = gone.units;
+            // One that has to go back untapped (Coral Atoll) can't be.
+            if (deckPage && !face.returns && other >= 0 && gone.ready <= turn)
+              returned = gone.units;
           }
         }
         pool = buildPool(turn);

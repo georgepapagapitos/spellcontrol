@@ -220,11 +220,23 @@ describe('commander odds', () => {
 
 describe('lands that cost a land', () => {
   it.each([
-    'Azorius Chancery',
+    'Karoo',
+    'Dormant Volcano',
+    'Everglades',
     'Coral Atoll',
-    'Undiscovered Paradise',
+    'Jungle Basin',
     'Lotus Field',
+    'Lotus Vale',
+    'Scorched Ruins',
     'Lake of the Dead',
+    'Heart of Yavimaya',
+    'Glacial Chasm',
+    'Undiscovered Paradise',
+    "Darigaaz's Caldera",
+    "Treva's Ruins",
+    "Rith's Grove",
+    "Crosis's Catacombs",
+    "Dromar's Cavern",
   ])('%s leaves the commander unjudged', (name) => {
     expect(givesUpALand(card(name))).toBe(true);
     const facts = read(['Talrand, Sky Summoner'], { Island: 36, [name]: 1 });
@@ -232,6 +244,27 @@ describe('lands that cost a land', () => {
     // The other facts are still counts and exact odds.
     expect(facts?.tapped).not.toBeNull();
     expect(facts?.landDrops).not.toBeNull();
+  });
+
+  it.each([
+    'Azorius Chancery',
+    'Boros Garrison',
+    'Dimir Aqueduct',
+    'Golgari Rot Farm',
+    'Gruul Turf',
+    'Izzet Boilerworks',
+    'Orzhov Basilica',
+    'Rakdos Carnarium',
+    'Selesnya Sanctuary',
+    'Simic Growth Chamber',
+    'Guildless Commons',
+    'Arid Archway',
+  ])('%s is played as printed, so the commander is judged', async (name) => {
+    expect(givesUpALand(card(name))).toBe(false);
+    const facts = read(['Talrand, Sky Summoner'], { Island: 30, [name]: 8 })!;
+    expect(facts.castable.map((c) => c.name)).toEqual(['Talrand, Sky Summoner']);
+    const [odds] = (await commanderOdds(facts, undefined, 500))!;
+    expect(odds.chance).toBeGreaterThan(0.2);
   });
 
   it.each(['Evolving Wilds', 'Blighted Woodland', 'Sink into Stupor // Soporific Springs'])(

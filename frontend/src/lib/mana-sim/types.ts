@@ -139,6 +139,11 @@ export interface LandFace {
   fetch: LandSearch | null;
   /** Karoo: returns a land you control to hand on entry. */
   bounce: boolean;
+  /**
+   * The basic land type the returned land must have, untapped, or the Karoo is
+   * sacrificed (Coral Atoll's Island); 0 = any land. Deck page only.
+   */
+  returns?: ManaMask;
   /** Its mana ability needs this many lands in play (Temple of the False God: 5). 0 = none. */
   minLands: number;
   choice: ManaChoice | null;

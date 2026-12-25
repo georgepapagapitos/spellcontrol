@@ -4,6 +4,8 @@ import { classifyManaCard } from './classify';
 import { evaluateManabase } from './index';
 import { chosenFor, uncoveredPips, type OpenChoice } from './open-choice';
 import { parseManaCost } from './cost';
+import { createBoardChoices } from './board-choices';
+import type { LandPerm } from './engine-helpers';
 
 /**
  * Lands that leave a color open, and the mana that depends on the rest of the
@@ -213,6 +215,26 @@ describe('a filter', () => {
     const fromWastes = play([...copies(HEATH, 12), ...copies(WASTES, 12), double]);
     expect(fromWastes('Double')).toBe(0);
   });
+
+  it('feeds one filter with another’s mana', () => {
+    const PRAIRIE = land(
+      'Rugged Prairie',
+      '{T}: Add {C}.\n{R/W}, {T}: Add {R}{R}, {R}{W}, or {W}{W}.',
+      ['C', 'R', 'W']
+    );
+    const rate = play([
+      ...copies(basic('Mountain', 'R'), 12),
+      ...copies(PRAIRIE, 12),
+      spell('Three Hybrid', '{R/W}{R/W}{R/W}', 3),
+    ]);
+    // Three lands among ten cards, one of them a Mountain: with one Mountain the
+    // second Prairie eats what the first gave.
+    let exact = 0;
+    for (let m = 1; m <= 10; m++)
+      for (let p = Math.max(0, 3 - m); m + p <= 10; p++)
+        exact += (choose(12, m) * choose(12, p) * choose(75, 10 - m - p)) / choose(99, 10);
+    near(rate('Three Hybrid'), exact);
+  });
 });
 
 describe('mana that depends on the board', () => {
@@ -375,6 +397,139 @@ describe('a bounce land', () => {
       { deckPage: true }
     );
     expect(result.mana.average[2]).toBeGreaterThanOrEqual(result.mana.average[1]);
+  });
+});
+
+describe('a bounce land that wants one type of land back', () => {
+  const ATOLL = land(
+    'Coral Atoll',
+    "This land enters tapped.\nWhen this land enters, sacrifice it unless you return an untapped Island you control to its owner's hand.\n{T}: Add {C}{U}.",
+    ['C', 'U']
+  );
+  const FOREST = basic('Forest', 'G');
+  const ISLAND = basic('Island', 'U');
+  const run = (cards: ScryfallCard[], maxTurn: number, commander = COMMANDER) =>
+    evaluateManabase(
+      { commanders: [commander], library: [...cards, ...copies(BLANK, 99 - cards.length)] },
+      { games: 4000, seed: 7, mulliganDepth: 0, maxTurn, deckPage: true },
+      { deckPage: true }
+    );
+
+  it('makes nothing without that land to send back', () => {
+    const simic = printed('Simic Chief', 'Legendary Creature — Elf', {
+      mana_cost: '{3}{G}{U}',
+      cmc: 5,
+      color_identity: ['G', 'U'],
+    });
+    const [chief] = run([...copies(ATOLL, 8), ...copies(FOREST, 30)], 6, simic).commanders;
+    expect(chief.onCurve).toBe(0);
+    expect(chief.nextTurn).toBe(0);
+  });
+
+  it('is held, not thrown away, while there is nothing to send back', () => {
+    const mana = (card: ScryfallCard) =>
+      run([...copies(card, 20), ...copies(FOREST, 30)], 4).mana.average[4];
+    expect(Math.abs(mana(ATOLL) - mana(BLANK))).toBeLessThan(0.1);
+  });
+
+  it('works with that land, which goes back without giving its mana', () => {
+    const three = spell('Blue Three', '{2}{U}', 3);
+    const without = play([...copies(ISLAND, 12), three])('Blue Three') as number;
+    const rate = play([...copies(ISLAND, 12), ...copies(ATOLL, 12), three]);
+    expect(rate('Blue Three')).toBeGreaterThan(without + 0.1);
+    const { average } = run([...copies(ISLAND, 40), ...copies(ATOLL, 40)], 3).mana;
+    expect(average[2]).toBeLessThan(average[1]);
+  });
+});
+
+describe('a fetch that enters tapped', () => {
+  const VALLEY = land(
+    'Mountain Valley',
+    'This land enters tapped.\n{T}, Sacrifice this land: Search your library for a Mountain or Forest card, put it onto the battlefield, then shuffle.',
+    []
+  );
+  const MOUNTAIN = basic('Mountain', 'R');
+
+  it('gives nothing the turn it lands', () => {
+    const rate = play([...copies(VALLEY, 24), ...copies(MOUNTAIN, 10), spell('Red One', '{R}', 1)]);
+    near(rate('Red One'), 1 - none(10, 8));
+  });
+
+  it('is not cracked at once by the games', () => {
+    const library = [...copies(VALLEY, 24), ...copies(MOUNTAIN, 10), ...copies(BLANK, 65)];
+    const { mana } = evaluateManabase(
+      { commanders: [COMMANDER], library },
+      { games: 4000, seed: 7, maxTurn: 2, deckPage: true },
+      { deckPage: true }
+    );
+    expect(mana.average[1]).toBeLessThan(0.1);
+  });
+
+  it('leaves the land it fetched as an earlier drop, never this turn’s', () => {
+    // Two red on turn 2 needs a Mountain drawn: two fetches are not enough.
+    const rate = play([...copies(VALLEY, 30), ...copies(MOUNTAIN, 2), spell('Two', '{R}{R}', 2)]);
+    expect(rate('Two')).toBeLessThan(0.2);
+  });
+});
+
+describe('a choice land played while another land is held', () => {
+  const faces = [
+    { units: [3], choice: { fixed: 0, options: 3 }, bounce: false },
+    { units: [32], choice: null, bounce: false },
+  ];
+  const landDown = (hand: number[], untapped: boolean): LandPerm => {
+    const choices = createBoardChoices({
+      cards: faces.map((face) => ({ landCard: true, land: face })),
+      faceOf: (id: number) => faces[id],
+      libCount: new Int32Array(faces.length),
+      lands: () => [],
+      sources: () => [],
+      hand: () => hand,
+      entersUntapped: () => untapped,
+    } as unknown as Parameters<typeof createBoardChoices>[0]);
+    const perm = { card: 0, units: [1], ready: 1, fromDrop: true } as LandPerm;
+    choices.landDown(perm, 0);
+    return perm;
+  };
+
+  it('waits to choose when it enters untapped', () => {
+    const perm = landDown([1], true);
+    expect(perm.wide).toBe(3);
+    expect(perm.open).toBeUndefined();
+  });
+
+  it('chooses as it enters with no other land held, or when it enters tapped', () => {
+    expect(landDown([], true).open?.candidates).toEqual([1, 2]);
+    expect(landDown([1], false).open?.candidates).toEqual([1, 2]);
+  });
+});
+
+describe('a land that names a basic land type', () => {
+  const PORTAL = land(
+    'Thran Portal',
+    'This land enters tapped unless you control two or fewer other lands.\nAs this land enters, choose a basic land type.\nThis land is the chosen type in addition to its other types.\nMana abilities of this land cost an additional 1 life to activate.',
+    [],
+    'Land — Gate'
+  );
+  const PASSAGE = land(
+    'Multiversal Passage',
+    "As this land enters, choose a basic land type. Then you may pay 2 life. If you don't, it enters tapped.\nThis land is the chosen type.",
+    []
+  );
+
+  it.each([PORTAL, PASSAGE])('taps for the color of the card held: $name', (card) => {
+    const rate = play([
+      ...copies(card, 24),
+      ...copies(WASTES, 24),
+      spell('Black One', '{B}', 1),
+      spell('Red One', '{R}', 1),
+    ]);
+    near(rate('Black One'), 1 - none(24, 8));
+    near(rate('Red One'), 1 - none(24, 8));
+  });
+
+  it('is left as it was for the deck generator', () => {
+    expect(classifyManaCard(PORTAL, 31).land?.units).toEqual([]);
   });
 });
 
