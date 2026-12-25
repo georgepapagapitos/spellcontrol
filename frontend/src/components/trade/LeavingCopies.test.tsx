@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 /** E1238: the list is the settlement's own plan, and calls out another kind. */
 import { render, screen } from '@testing-library/react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { BinderDef, EnrichedCard } from '@/types/index';
 import { useCollectionStore } from '@/store/collection';
@@ -97,8 +96,14 @@ describe('LeavingCopies', () => {
   });
 
   it('mounts the live region empty, then fills it', () => {
-    const first = renderToStaticMarkup(<LeavingCopies give={give(1, 'ja')} title="Leaves:" />);
-    expect(first).toContain('<div role="status"></div>');
+    const container = document.body.appendChild(document.createElement('div'));
+    const observer = new MutationObserver(() => {});
+    observer.observe(container, { childList: true, subtree: true });
+    render(<LeavingCopies give={give(1, 'ja')} title="Leaves:" />, { container });
+    const status = container.querySelector('[role="status"]');
+    // Text put in after the region is in the page is a change to the region.
+    const filled = observer.takeRecords().some((r) => r.target === status && r.addedNodes.length);
+    expect(filled).toBe(true);
   });
 
   it('shows nothing when no copy leaves', () => {
