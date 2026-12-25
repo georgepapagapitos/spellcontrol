@@ -21,6 +21,8 @@ import { HordeAttackBanner } from './HordeAttackBanner';
 import { HordeDamageSheet } from './HordeDamageSheet';
 import { HordeEndSheet } from './HordeEndSheet';
 import { HordeCardMenu } from './HordeCardMenu';
+import { EndGameDialog } from '@/components/play/EndGameDialog';
+import { hordeOutcome } from '@/lib/horde';
 import { Button, IconButton } from '@/components/shared/Button';
 
 const EMPTY_SET: ReadonlySet<string> = new Set();
@@ -121,7 +123,7 @@ export function HordeTable() {
   const clearLastDamageResult = useHordeGameStore((s) => s.clearLastDamageResult);
   const moveHordeCard = useHordeGameStore((s) => s.moveHordeCard);
   const undo = useHordeGameStore((s) => s.undo);
-  const concede = useHordeGameStore((s) => s.concede);
+  const endGame = useHordeGameStore((s) => s.endGame);
   const leaveGame = useHordeGameStore((s) => s.leaveGame);
   const hideBoard = useHordeGameStore((s) => s.hideBoard);
 
@@ -385,23 +387,34 @@ export function HordeTable() {
           damageTaken={damageTaken}
           cardsMilledByDamage={cardsMilledByDamage}
           bossesBeaten={bossesBeaten}
+          declared={!hordeOutcome(board, survivorsLife)}
           onPlayAgain={leaveGame}
           onDone={leaveGame}
           doneCloses
         />
       )}
 
-      {pendingLeave && (
+      {pendingLeave === 'end' && (
+        <EndGameDialog
+          game={{ players: [], format: 'horde' }}
+          noResult={false}
+          note="This can't be undone."
+          onConfirm={({ coopOutcome }) => {
+            if (coopOutcome) endGame(coopOutcome);
+            setPendingLeave(null);
+          }}
+          onCancel={() => setPendingLeave(null)}
+        />
+      )}
+
+      {pendingLeave === 'discard' && (
         <ConfirmDialog
-          title={pendingLeave === 'end' ? 'End this game?' : 'Discard this game?'}
-          body={
-            pendingLeave === 'end' ? "Counts as a loss. This can't be undone." : DISCARD_GAME_BODY
-          }
-          confirmLabel={pendingLeave === 'end' ? 'End game' : 'Discard'}
+          title="Discard this game?"
+          body={DISCARD_GAME_BODY}
+          confirmLabel="Discard"
           danger
           onConfirm={() => {
-            if (pendingLeave === 'end') concede();
-            else leaveGame();
+            leaveGame();
             setPendingLeave(null);
           }}
           onCancel={() => setPendingLeave(null)}

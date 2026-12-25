@@ -77,3 +77,20 @@ describe('GameResultEditDialog', () => {
     expect(screen.getByText('Pick a deck')).toBeTruthy();
   });
 });
+
+describe('GameResultEditDialog on a co-op horde game', () => {
+  it('offers no winning player, and clears one an older row holds', () => {
+    const onSave = vi.fn();
+    render(
+      <GameResultEditDialog
+        record={{ ...record, format: 'horde' }}
+        decks={[]}
+        onCancel={() => {}}
+        onSave={onSave}
+      />
+    );
+    expect(screen.queryByRole('radio')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onSave).toHaveBeenCalledWith({ winnerSeat: null, decks: [] });
+  });
+});

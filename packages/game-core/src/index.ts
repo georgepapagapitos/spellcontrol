@@ -994,9 +994,10 @@ function reduce(prev: GameState, action: GameAction): GameState {
     }
     case 'end': {
       if (prev.status === 'finished') return prev;
-      // Co-op has no winning seat — a coopOutcome always forces null,
-      // regardless of what the caller passed.
-      const isCoop = prev.format === 'horde' && action.coopOutcome !== undefined;
+      // Co-op has no winning seat, whatever the caller passed: a horde table
+      // ends with `coopOutcome`, or with no result (an older client may still
+      // send a seat).
+      const isCoop = prev.format === 'horde';
       // A player who is eliminated (or a seat that doesn't exist) can never be
       // the winner — coerce any such client-supplied winnerSeat to null rather
       // than trusting it, so a losing participant can't forge a self-win into
@@ -1011,7 +1012,7 @@ function reduce(prev: GameState, action: GameAction): GameState {
         ...next,
         status: 'finished',
         winnerSeat,
-        ...(isCoop ? { coopOutcome: action.coopOutcome } : {}),
+        ...(isCoop && action.coopOutcome ? { coopOutcome: action.coopOutcome } : {}),
         endedAt: ts,
         events: pushEvent(next, {
           kind: 'end',

@@ -4,6 +4,7 @@ import { Trophy } from 'lucide-react';
 import type { PublicGameResultShare } from '@/lib/social/shared-types';
 import { describeGameEvent, formatGameEventSentence } from '@/lib/play/game-event-text';
 import { formatRelativeTime } from '@/lib/util/format-time';
+import { coopResultLabel } from '@/lib/horde/horde-records';
 import { ReportDialog } from './ReportDialog';
 import './SharedGameSummaryView.css';
 import { Button } from '@/components/shared/Button';
@@ -29,8 +30,13 @@ interface Props {
 export function SharedGameSummaryView({ data, token }: Props) {
   const [reportOpen, setReportOpen] = useState(false);
 
+  // Co-op Horde names a side, never a player: a seat saved as its winner before
+  // E1204 is ignored, here and in the moments.
+  const coop = coopResultLabel(data);
   const winner =
-    data.winnerSeat != null ? data.participants.find((p) => p.seat === data.winnerSeat) : undefined;
+    !coop && data.winnerSeat != null
+      ? data.participants.find((p) => p.seat === data.winnerSeat)
+      : undefined;
 
   const seatName = (seat: number | null | undefined): string | undefined => {
     if (seat == null) return undefined;
@@ -44,7 +50,9 @@ export function SharedGameSummaryView({ data, token }: Props) {
   return (
     <div className="shared-view game-summary-view">
       <header className="shared-view-header">
-        {winner ? (
+        {coop ? (
+          <h1 className="shared-view-title">{coop}</h1>
+        ) : winner ? (
           <div className="game-summary-winner">
             <Trophy
               className="game-summary-winner-icon"
@@ -99,7 +107,14 @@ export function SharedGameSummaryView({ data, token }: Props) {
           </h2>
           <ul className="game-summary-moments-list">
             {data.notableEvents.map((ev) => (
-              <li key={ev.id}>{formatGameEventSentence(describeGameEvent(ev, seatName))}</li>
+              <li key={ev.id}>
+                {formatGameEventSentence(
+                  describeGameEvent(
+                    coop && ev.kind === 'end' ? { ...ev, targetSeat: null } : ev,
+                    seatName
+                  )
+                )}
+              </li>
             ))}
           </ul>
         </section>

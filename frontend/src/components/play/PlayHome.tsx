@@ -5,6 +5,7 @@ import type { GameNight } from '@/lib/play/game-nights-api';
 import { isWinningSeat, type GameRecord, type GameState } from '@spellcontrol/game-core';
 import { gameFormatLabel } from '@/lib/play/game-formats';
 import { winnerOf } from '@/lib/play/winners';
+import { coopShortLabel } from '@/lib/horde/horde-records';
 import { aggregateDeckRecords } from '../../store/play';
 import { Button } from '@/components/shared/Button';
 import { Surface } from '@/components/shared/Surface';
@@ -297,7 +298,7 @@ export function PlayHome({
               return (
                 <li key={rec.id} className="play-home-recent-row">
                   <span className="play-home-recent-main">
-                    {winner ? `${winner.name} won` : 'No winner'}
+                    {coopShortLabel(rec) ?? (winner ? `${winner.name} won` : 'No winner')}
                     <span className="play-home-recent-format">
                       {/* One truncating line, so no wrap to guard: the dots are glued
                           on both sides and can't be left at a line's edge. */}
@@ -371,7 +372,8 @@ function summarizeRecord(
     let wins = 0;
     for (const rec of history) {
       const mine = rec.players.find((p) => p.userId === userId);
-      if (!mine || rec.winnerSeat === null) continue;
+      // Horde is co-op: no winning seat, so it stays out of the win rate.
+      if (!mine || rec.format === 'horde' || rec.winnerSeat === null) continue;
       decided += 1;
       if (isWinningSeat(rec, mine.seat)) wins += 1;
     }
