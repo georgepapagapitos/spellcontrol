@@ -192,7 +192,7 @@ export function Disclosure({
    *  Several settings (an array, or a string joined with " · ") are a list:
    *  they wrap between settings, never inside one, and never leave a
    *  separator dot at a line's edge. One setting clamps to two lines. */
-  summary: string | readonly string[];
+  summary?: string | readonly string[];
   defaultOpen?: boolean;
   children: ReactNode;
 }) {
@@ -200,7 +200,7 @@ export function Disclosure({
   const bodyId = useId();
   // A dot-joined summary ("$50 · Stay at Bracket 3 · Cards I own") is a list
   // of settings, so it wraps between them and never inside one.
-  const parts = typeof summary === 'string' ? summary.split(' · ') : summary;
+  const parts = typeof summary === 'string' ? summary.split(' · ') : (summary ?? []);
   return (
     <section className="disclosure">
       <button
@@ -212,6 +212,7 @@ export function Disclosure({
       >
         <span className="disclosure-title">{title}</span>
         {!open &&
+          parts.length > 0 &&
           (parts.length > 1 ? (
             <span className="disclosure-summary">
               <SeparatedList plain>{parts}</SeparatedList>

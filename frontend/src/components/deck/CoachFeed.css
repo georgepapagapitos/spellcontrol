@@ -32,6 +32,16 @@
   align-self: flex-start;
 }
 
+@media (pointer: coarse) {
+  .coach-section > .btn-link,
+  .coach-folds .btn-link,
+  .coach-feed-note .btn-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
 .coach-section-head {
   display: flex;
   flex-wrap: wrap;
@@ -87,10 +97,34 @@
 .coach-folds {
   display: flex;
   flex-direction: column;
+  border-bottom: 1px solid var(--border);
 }
 
-.coach-folds [data-coach-focus] {
+/* Each fold wraps one Disclosure, which would otherwise close itself too. */
+.coach-fold > .disclosure:last-of-type {
+  border-bottom: 0;
+}
+
+.coach-fold {
   scroll-margin-top: var(--space-5);
+}
+
+/* A fold reads as a line of the page: its name, then how many, wrapping
+   rather than clipping at large text. */
+.coach-fold > .disclosure > .disclosure-toggle > .disclosure-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+  font-size: var(--text-sm);
+  font-weight: 400;
+  color: var(--text-primary);
+}
+
+.coach-fold > .disclosure > .disclosure-toggle > .disclosure-summary {
+  display: block;
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .coach-bulk {

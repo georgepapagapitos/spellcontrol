@@ -487,7 +487,7 @@ export function CoachFeed({
       const { notes } = leanRank(rows, t.id, visible, commanderProfile);
       return {
         ...t,
-        title: `Cards for ${t.label.replace(/ synergy$/i, '').toLowerCase()}`,
+        title: `${t.label.replace(/ synergy$/i, '')} cards`,
         rows: visible.flatMap((c) => {
           const leanNote = notes.get(c.id);
           return leanNote ? [{ ...c, leanNote }] : [];
@@ -655,8 +655,12 @@ export function CoachFeed({
     </section>
   );
 
-  const fold = (id: string, title: string, summary: string, children: ReactNode) => (
-    <div data-coach-focus={id} key={`${id}:${focus?.target === id ? focus.nonce : ''}`}>
+  const fold = (id: string, title: string, summary: string | undefined, children: ReactNode) => (
+    <div
+      className="coach-fold"
+      data-coach-focus={id}
+      key={`${id}:${focus?.target === id ? focus.nonce : ''}`}
+    >
       <Disclosure title={title} summary={summary} defaultOpen={focus?.target === id}>
         {children}
       </Disclosure>
@@ -757,15 +761,17 @@ export function CoachFeed({
                 {!cutsLoading &&
                   cutPairing.buys.status !== 'idle' &&
                   cutPairing.buys.status !== 'error' && (
-                    <Disclosure title="Cards worth buying for these slots" summary="You don't own">
-                      <CutsBuys
-                        buys={cutPairing.buys}
-                        deckNames={deckNames}
-                        commanderName={commanderShort}
-                        onAct={applyBuy}
-                        busy={handlers.busy}
-                      />
-                    </Disclosure>
+                    <div className="coach-fold">
+                      <Disclosure title="Cards worth buying for these slots">
+                        <CutsBuys
+                          buys={cutPairing.buys}
+                          deckNames={deckNames}
+                          commanderName={commanderShort}
+                          onAct={applyBuy}
+                          busy={handlers.busy}
+                        />
+                      </Disclosure>
+                    </div>
                   )}
               </>
             )}
@@ -853,7 +859,7 @@ export function CoachFeed({
           fold(
             'edhrec',
             `Everything EDHREC lists${commanderShort ? ` for ${commanderShort}` : ''}`,
-            'Browse by theme',
+            undefined,
             <div className="coach-feed-browser">{browser}</div>
           )}
         <HiddenSuggestions />

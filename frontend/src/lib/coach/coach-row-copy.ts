@@ -15,8 +15,12 @@ export interface RowCopyContext {
   targetBracket?: number | 'all';
 }
 
-/** A comma-less short form: "Tyvar, the Bellicose" reads as "Tyvar". */
-export const shortName = (name: string): string => name.split(',')[0].trim();
+/** "Tyvar, the Bellicose" reads as "Tyvar", 'Henzie "Toolbox" Torre' as "Henzie Torre". */
+export const shortName = (name: string): string =>
+  name
+    .split(',')[0]
+    .replace(/ "[^"]*"/, '')
+    .trim();
 
 const and = (items: string[]): string =>
   items.length < 3
@@ -45,6 +49,13 @@ const ROLE_SENTENCE: Record<string, string> = {
   cardDraw: 'Adds card draw.',
 };
 
+const ROLE_WORD: Record<string, string> = {
+  ramp: 'ramp',
+  removal: 'removal',
+  boardwipe: 'board wipes',
+  cardDraw: 'card draw',
+};
+
 const CURVE_SENTENCE: Record<string, string> = {
   early: 'Something to cast early.',
   mid: 'Fills your middle turns.',
@@ -64,11 +75,13 @@ function landReason(c: Change): string {
   return `${lead}A better land for this deck.`;
 }
 
+/** The last resort: how established the card is. The facts line carries the number. */
 function popular(c: Change, commander?: string): string {
-  const who = commander ? `${commander} ` : '';
+  const who = commander ?? 'this commander';
   const pct = c.inclusion ?? 0;
-  if (pct >= 40) return `Popular in ${who}decks.`;
-  if (pct >= 1) return `Some ${who}decks play it.`;
+  if (pct >= 40) return `A staple for ${who}.`;
+  if (pct >= 20) return `A common pick for ${who}.`;
+  if (pct >= 1) return `An occasional pick for ${who}.`;
   return 'Fits what this deck does.';
 }
 
@@ -84,10 +97,36 @@ function optimizerReason(c: Change, commander?: string): string | null {
   return null;
 }
 
+/** The first two cards it is played with, short-named unless the short names collide. */
+function playedWith(names: string[]): string {
+  const two = names.slice(0, 2);
+  const short = two.map(shortName);
+  return and(new Set(short).size < short.length ? two : short);
+}
+
+/** A cut on its own, without the analysis's shorthand ("Excess Ramp", "Off-package"). */
+function cutReason(c: Change): string {
+  const cat = c.group ?? '';
+  // The play-rate sentence stands where the card isn't on the page at all.
+  if (c.reason?.startsWith("Not on this commander's")) return c.reason;
+  if (cat.startsWith('excess:')) {
+    const role = c.role ? ROLE_WORD[c.role] : undefined;
+    return role ? `More ${role} than the deck needs.` : 'More of this job than the deck needs.';
+  }
+  if (cat === 'excess-land') return 'More lands than the deck needs.';
+  if (cat === 'tapland') return 'It enters tapped.';
+  if (cat === 'off-package') return 'Not played with your key cards.';
+  if (cat === 'low-synergy') return 'Fits this commander less than most.';
+  if (cat === 'low-inclusion') return 'Few decks with this commander play it.';
+  if (cat === 'curve-fix') return 'Too many cards cost this much.';
+  return c.reason ?? '';
+}
+
 /** The one reason under the name. */
 export function rowReason(c: Change, ctx: RowCopyContext = {}): string {
   const { commander, targetBracket } = ctx;
-  if (c.type === 'cut' || c.pairedCut) return c.reason ?? '';
+  if (c.pairedCut) return c.reason ?? '';
+  if (c.type === 'cut') return cutReason(c);
   switch (c.lane) {
     case 'lands':
       return landReason(c);
@@ -120,7 +159,7 @@ export function rowReason(c: Change, ctx: RowCopyContext = {}): string {
       break;
   }
   if (c.liftedBy?.length) {
-    return `Often played with ${and(c.liftedBy.slice(0, 2).map(shortName))}.`;
+    return `Often played with ${playedWith(c.liftedBy)}.`;
   }
   if (c.axis && c.group) {
     const theme = c.group.toLowerCase();

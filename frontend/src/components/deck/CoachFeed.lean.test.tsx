@@ -76,7 +76,7 @@ const rowNames = (list: string) =>
   [...screen.getByRole('list', { name: list }).querySelectorAll('.coach-row-name')].map(
     (h) => h.textContent
   );
-const FOLD = 'Cards for lifegain payoff';
+const FOLD = 'Lifegain payoff cards';
 const openFold = () =>
   fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${FOLD}`) }));
 
@@ -88,7 +88,7 @@ describe('CoachFeed lean into', () => {
 
   it('offers nothing when no row serves a theme', () => {
     render(<CoachFeed {...props({ commanderProfile: null })} />);
-    expect(screen.queryByRole('button', { name: /^Cards for / })).toBeNull();
+    expect(screen.queryByRole('button', { name: /payoff cards/i })).toBeNull();
   });
 
   it('lists only the serving rows in the fold, and never reorders the main list', () => {
