@@ -31,7 +31,6 @@ import { useCardCarousel, type CarouselEntry } from './useCardCarousel';
 import { useOwnedCardThumb } from '@/lib/cards/owned-printing';
 import { classifyInclusion } from '@/lib/deck-analysis/inclusion-label';
 import { buildCoachChanges, deckGuards } from '@/lib/coach/coach-changes';
-import type { LandChange } from '@/lib/coach/upgrade-plan';
 import type { Hold } from '@/lib/coach/contention';
 import { CutsBuys } from './CutsBuys';
 import { isOffMetaChange, type Change, type ChangeOwnership } from '@/lib/coach/deck-change';
@@ -51,11 +50,7 @@ import { usePlanFeed } from './use-plan-feed';
 import { useFilterCycle } from './use-filter-cycle';
 import { useCoachFeedLabels } from './use-coach-feed-labels';
 import { HiddenSuggestions } from './HiddenSuggestions';
-import {
-  keepRiders,
-  useDismissedSuggestions,
-  withoutDismissed,
-} from '@/lib/coach/dismissed-suggestions';
+import { useDismissedSuggestions, withoutDismissed } from '@/lib/coach/dismissed-suggestions';
 import type { GapAnalysisCard } from '@/deck-builder/types';
 import type { OptimizeSwaps } from '@/deck-builder/services/deckBuilder/deckAnalyzer';
 import type { SynergySuggestion } from '@/deck-builder/services/synergy/suggest';
@@ -397,10 +392,7 @@ export function CoachFeed({
     const reasons = settingsBreak ? unfiltered.map(settingsBreak) : [];
     const kept = settingsBreak ? unfiltered.filter((_, i) => reasons[i] === null) : unfiltered;
     return [
-      withoutDismissed(
-        settingsBreak ? keepRiders(kept as LandChange[], (c) => settingsBreak(c) === null) : kept,
-        hidden.list
-      ),
+      withoutDismissed(kept, hidden.list, settingsBreak && ((c) => !settingsBreak(c))),
       reasons.filter((r): r is SettingsBreak => r !== null),
     ] as const;
   }, [unfiltered, settingsBreak, hidden.list]);

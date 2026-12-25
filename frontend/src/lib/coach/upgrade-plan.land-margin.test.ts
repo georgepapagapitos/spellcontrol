@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { planUpgrades, type LandChange, type UpgradePlanContext } from './upgrade-plan';
-import { keepRiders, withoutDismissed } from './dismissed-suggestions';
+import { withoutDismissed } from './dismissed-suggestions';
 import type { Change } from './deck-change';
 
 // The land margins (E1230), with the deck's reading of each land given.
@@ -119,7 +119,7 @@ describe('a land the player hid', () => {
   });
 
   it('nor one the deck settings break', () => {
-    const [kept] = keepRiders([row], (c) => c.name !== 'Other');
+    const [kept] = withoutDismissed([row], undefined, (c) => c.name !== 'Other');
     expect(kept.landOptions?.map((c) => c.name)).toEqual(['Cheap']);
   });
 });

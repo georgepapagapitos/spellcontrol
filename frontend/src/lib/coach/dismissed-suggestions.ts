@@ -41,20 +41,22 @@ export function isDismissedChange(
 }
 
 /** The changes the player has not hidden, with hidden substitutes and cheaper
- *  lands dropped from the rows that carry them. */
+ *  lands dropped from the rows that carry them. `riderFits` (the deck's
+ *  settings) drops any of those that the rows themselves were filtered by. */
 export function withoutDismissed<
   C extends { name: string; type: string; alternatives?: C[]; landOptions?: C[] },
->(changes: readonly C[], list: readonly DismissedSuggestion[] | undefined): C[] {
-  if (!list || list.length === 0) return [...changes];
-  return keepRiders(
-    changes.filter((c) => !isDismissedChange(list, c)),
-    (a) => !isDismissedChange(list, a)
-  );
+>(
+  changes: readonly C[],
+  list: readonly DismissedSuggestion[] | undefined,
+  riderFits?: (c: C) => boolean
+): C[] {
+  const shown = (c: C) => !isDismissedChange(list, c);
+  return keepRiders(changes.filter(shown), (c) => shown(c) && (!riderFits || riderFits(c)));
 }
 
 /** Applies `keep` to the cards that ride along on a row (`alternatives`,
  *  `landOptions`): they are offered too, so they pass the same filters. */
-export function keepRiders<C extends { alternatives?: C[]; landOptions?: C[] }>(
+function keepRiders<C extends { alternatives?: C[]; landOptions?: C[] }>(
   changes: readonly C[],
   keep: (c: C) => boolean
 ): C[] {
