@@ -35,9 +35,10 @@ export function poolThatFits(
         lane: 'similar',
         name: g.name,
         deltaPrice: parsePrice(g.price) ?? undefined,
+        priceCurrency: g.priceCurrency,
         ownership: owns(g.name),
       })
     ),
-    landUpgrades: pool.landUpgrades.filter((m) => fit(fromLandUpgradeMove(m, 'owned'))),
+    landUpgrades: pool.landUpgrades.filter((m) => fit(fromLandUpgradeMove(m, owns(m.inName)))),
   };
 }

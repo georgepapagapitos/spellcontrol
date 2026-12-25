@@ -878,3 +878,32 @@ describe('useCommanderBracketAnalysis — why EDHREC is missing (E1174)', () => 
     expect(analyzeCommanderDeck).toHaveBeenCalledTimes(2);
   });
 });
+
+// E1229: a cap or budget set, changed or removed recomputes the list with no card changing.
+describe('useCommanderBracketAnalysis — money settings', () => {
+  const withMoney = (customization: Record<string, unknown>) =>
+    makeDeck({
+      gradeBracketSignature: sig(makeDeck()),
+      generationContext: { customization } as never,
+    });
+
+  it.each<[string, { currency?: string; maxCardPrice?: number; deckBudget?: number }]>([
+    ['a price cap', { maxCardPrice: 5 }],
+    ['a budget', { deckBudget: 100 }],
+    ['a euro deck', { currency: 'EUR' }],
+  ])('runs again for %s', async (_, customization) => {
+    vi.mocked(analyzeCommanderDeck).mockReturnValue(pending());
+    renderHook(() => useCommanderBracketAnalysis(args({ deck: withMoney(customization) })));
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(analyzeCommanderDeck).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(analyzeCommanderDeck).mock.calls[0]![0].currency).toBe(
+      customization.currency ?? 'USD'
+    );
+  });
+
+  it('leaves a dollar deck with neither as it was', async () => {
+    renderHook(() => useCommanderBracketAnalysis(args({ deck: withMoney({ currency: 'USD' }) })));
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(analyzeCommanderDeck).not.toHaveBeenCalled();
+  });
+});

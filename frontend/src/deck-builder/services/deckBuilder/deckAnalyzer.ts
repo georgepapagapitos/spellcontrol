@@ -1239,8 +1239,7 @@ export function countBasicFetchers(cards: ScryfallCard[]): number {
   return n;
 }
 
-/** Minimum basics to keep so basic-fetchers have live targets — each fetch
- *  effect can grab up to two basics (Cultivate-style). */
+/** Basics to keep so basic-fetchers have targets: up to two each (Cultivate-style). */
 export function computeBasicFloor(basicFetcherCount: number): number {
   return Math.max(2, basicFetcherCount * 2);
 }
@@ -1250,7 +1249,8 @@ export interface OptimizeCard {
   reason: string; // "Excess Ramp", "Low synergy", "Fills Removal gap", etc.
   reasonCategory: string; // grouping key for UI sections
   inclusion: number | null;
-  price?: string;
+  price?: string; // in `priceCurrency`; absent means USD
+  priceCurrency?: 'USD' | 'EUR';
   rarity?: string; // stamped for additions by candidateCardData.ts
   role?: string;
   roleLabel?: string;

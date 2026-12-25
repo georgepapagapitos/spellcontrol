@@ -281,6 +281,19 @@ function edhrecMissingOf(signature: string | undefined): EdhrecMissing | null {
 }
 
 /**
+ * The deck's money settings, which decide the suggested rows and their prices:
+ * a cap or a budget set, changed or removed recomputes the list without a card
+ * changing. Empty for a dollar deck with neither, so its signature is unchanged.
+ */
+function moneyKey(deck: Deck): string {
+  const c = deck.generationContext?.customization;
+  const currency = c?.currency ?? 'USD';
+  if (c?.maxCardPrice == null && c?.deckBudget == null && currency === 'USD') return '';
+  const exempt = c?.ignoreOwnedBudget ? 'x' : '';
+  return `;${c?.maxCardPrice ?? ''},${c?.deckBudget ?? ''},${currency}${exempt}`;
+}
+
+/**
  * Signature of every input that materially affects grade/bracket: commander(s)
  * + the sorted mainboard card-name multiset + the matched in-deck combo ids +
  * the user's target bracket. Combo ids are folded in because they load
@@ -322,7 +335,7 @@ function buildSignature(
       ? `${formatVersion}~${mainboardTarget}`
       : formatVersion;
   return [
-    version,
+    `${version}${moneyKey(deck)}`,
     deck.commander?.name ?? '',
     deck.partnerCommander?.name ?? '',
     cardNames.join(','),
@@ -625,6 +638,7 @@ export function useCommanderBracketAnalysis(args: Args): {
             mainboardTarget: mainboardTarget ?? formatMainboardSize,
             colorIdentity,
             mtgFormat: deck.format,
+            currency: deck.generationContext?.customization?.currency ?? 'USD',
             detectedCombos,
             targetBracket,
             oneAwayCombos,

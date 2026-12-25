@@ -12,18 +12,24 @@
  *    (`stampCandidateCardData`). Gap rows reached the feed with `price: null`
  *    and no rarity; a one-away combo's missing piece had nothing at all.
  *
- * Best-effort throughout: a card that doesn't resolve keeps what it had, and
- * the settings check treats unknown data as allowed.
+ * Prices are stamped in the deck's currency (the one its cap and budget were set
+ * in), and each row says which. In euros a card with no euro figure carries no
+ * price: never its dollar one.
+ *
+ * Best-effort throughout: a card that doesn't resolve keeps what it had (in
+ * euros, no price), and the settings check decides what an unknown price means.
  */
 import { dropExcluded } from './coachExclusions';
 import { notLegalForFormat } from './deckFilters';
-import type { GapAnalysisCard, ScryfallCard } from '@/deck-builder/types';
+import type { GapAnalysisCard, HiddenGemRow, ScryfallCard } from '@/deck-builder/types';
 import type { SynergySuggestion } from '@/deck-builder/services/synergy/suggest';
 import {
   getCardPrice,
   getCardsByNames,
   getFrontFaceTypeLine,
 } from '@/deck-builder/services/scryfall/client';
+import { getOwnPrice } from '@/lib/collection/printing-prices';
+import type { Currency } from '@/lib/collection/currency';
 import { frontFaceName } from '@/lib/cards/card-text';
 import { logger } from '@/lib/util/logger';
 import { alwaysProducedMana } from '@/lib/mana-sim/unconditional-mana';
@@ -59,8 +65,11 @@ function byLowerName(cards: Map<string, ScryfallCard>): Map<string, ScryfallCard
  */
 export async function enrichRecommendationPrices(
   recs: RecommendedCard[],
-  onUnanswered?: () => void
+  onUnanswered?: () => void,
+  currency: Currency = 'USD'
 ): Promise<void> {
+  // The page's own figures are dollars: in euros every row is priced afresh.
+  if (currency === 'EUR') for (const r of recs) r.price = undefined;
   const need = recs.filter(
     (r) =>
       r.price == null ||
@@ -90,8 +99,9 @@ export async function enrichRecommendationPrices(
         if (pt) r.primaryType = pt;
       }
       if (r.price == null) {
-        const usd = c.prices?.usd ?? c.prices?.usd_foil ?? undefined;
-        if (usd) r.price = usd;
+        const price =
+          currency === 'EUR' ? getOwnPrice(c, 'EUR') : (c.prices?.usd ?? c.prices?.usd_foil);
+        if (price) r.price = price;
       }
       // Backfill land color-fixing for the budget land-swap floor. A land whose
       // produced_mana is known and colorless (Karn's Bastion) records [] rather
@@ -109,9 +119,11 @@ export async function enrichRecommendationPrices(
   }
 }
 
-/** USD price and rarity of a card Coach may suggest whose row carries neither. */
+/** Price and rarity of a card Coach may suggest whose row carries neither. */
 export interface SuggestionCardData {
   price: string | null;
+  /** What `price` is in; absent means USD. */
+  priceCurrency?: Currency;
   rarity?: string;
   /** Its play rate on this commander's EDHREC page; absent when it isn't there. */
   inclusion?: number;
@@ -119,6 +131,7 @@ export interface SuggestionCardData {
 
 interface StampableRow {
   price?: string | null;
+  priceCurrency?: Currency;
   rarity?: string;
 }
 
@@ -126,6 +139,9 @@ export interface CandidateSources {
   gaps?: GapAnalysisCard[];
   additions?: OptimizeCard[];
   synergy?: SynergySuggestion[];
+  gems?: HiddenGemRow[];
+  /** What the deck's cap and budget are in (default USD). */
+  currency?: Currency;
   /** The deck's format: rows whose resolved card isn't legal in it are dropped
    *  in place (EDHREC lists Commander staples that Brawl and Pauper ban, E617).
    *  A card that doesn't resolve is kept, as everywhere else in this module. */
@@ -148,6 +164,11 @@ export async function stampCandidateCardData(
     ...(sources.gaps ?? []).map((g): [string, StampableRow] => [g.name, g]),
     ...(sources.additions ?? []).map((a): [string, StampableRow] => [a.name, a]),
     ...(sources.synergy ?? []).map((s): [string, StampableRow] => [s.cardName, s]),
+    // Gems carry the page's dollar figure already; only another currency restamps them.
+    ...(sources.currency === 'EUR' ? (sources.gems ?? []) : []).map((g): [string, StampableRow] => [
+      g.name,
+      g,
+    ]),
   ];
   const loose = [...new Set(sources.loose ?? [])];
   const names = [...new Set([...entries.map(([name]) => name), ...loose])];
@@ -162,10 +183,15 @@ export async function stampCandidateCardData(
   dropExcluded(sources.gaps, (g) => g.name, illegal);
   dropExcluded(sources.additions, (a) => a.name, illegal);
   dropExcluded(sources.synergy, (s) => s.cardName, illegal);
+  const euros = sources.currency === 'EUR';
   for (const [name, row] of entries) {
     const card = find(name);
+    if (euros) {
+      row.price = card ? getOwnPrice(card, 'EUR') : null;
+      row.priceCurrency = 'EUR';
+    }
     if (!card || illegal(name)) continue;
-    const price = getCardPrice(card, 'USD');
+    const price = euros ? null : getCardPrice(card, 'USD');
     if (row.price == null && price != null) row.price = price;
     if (card.rarity) row.rarity = card.rarity;
   }
@@ -174,7 +200,9 @@ export async function stampCandidateCardData(
     const card = find(name);
     if (!card) continue;
     const inclusion = sources.inclusionOf?.(name);
-    out[name] = { price: getCardPrice(card, 'USD'), rarity: card.rarity };
+    out[name] = euros
+      ? { price: getOwnPrice(card, 'EUR'), priceCurrency: 'EUR', rarity: card.rarity }
+      : { price: getCardPrice(card, 'USD'), rarity: card.rarity };
     if (inclusion !== undefined) out[name].inclusion = inclusion;
   }
   return out;
@@ -193,12 +221,13 @@ export async function cutGapsByPrice(
   fits: (gap: GapAnalysisCard) => boolean,
   keep: number,
   mtgFormat: string | undefined,
-  resolveCards: (names: string[]) => Promise<Map<string, ScryfallCard>>
+  resolveCards: (names: string[]) => Promise<Map<string, ScryfallCard>>,
+  currency?: Currency
 ): Promise<void> {
   const kept: GapAnalysisCard[] = [];
   for (let i = 0; i < gaps.length && kept.length < keep; i += PRICE_CHUNK) {
     const chunk = gaps.slice(i, i + PRICE_CHUNK);
-    await stampCandidateCardData({ mtgFormat, gaps: chunk }, resolveCards);
+    await stampCandidateCardData({ mtgFormat, gaps: chunk, currency }, resolveCards);
     kept.push(...chunk.filter(fits));
   }
   gaps.splice(0, gaps.length, ...kept.slice(0, keep));

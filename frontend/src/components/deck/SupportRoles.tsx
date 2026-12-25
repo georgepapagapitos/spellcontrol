@@ -159,13 +159,7 @@ export function SupportRoles({
               <li key={c.id}>
                 <div className="deck-roles-row">
                   <span className="deck-roles-name">{c.title}</span>
-                  <span
-                    className={
-                      c.severity === 'warn' ? 'deck-roles-count-short' : 'deck-roles-count'
-                    }
-                  >
-                    {c.count}
-                  </span>
+                  <span className="deck-roles-count">{c.count}</span>
                 </div>
                 <div className="deck-roles-sub">
                   <span>

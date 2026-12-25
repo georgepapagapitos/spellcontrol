@@ -228,16 +228,6 @@
   color: var(--text-secondary);
 }
 
-.deck-curve-phases-legend-target {
-  font-weight: 400;
-}
-
-.deck-curve-phases-legend-dash {
-  width: 0.9rem;
-  height: 0;
-  border-top: 2px dashed var(--text-secondary);
-}
-
 .deck-curve-phases-legend-swatch {
   width: 0.7rem;
   height: 0.7rem;
