@@ -165,6 +165,59 @@ describe.each([
   });
 });
 
+describe('a sign-in upload that was cut off', () => {
+  const onServer = () =>
+    [...server.rows.values()].filter((r) => r.kind === 'card' && r.deletedAt == null).length;
+
+  /** Signed out with three copies, then a sign-in whose upload is answered 503. */
+  async function cutOff() {
+    await guest();
+    await importFile([opt('a'), opt('b'), opt('c')], 'replace');
+    server.beforePush = () => {
+      throw Object.assign(new Error('503'), { status: 503 });
+    };
+    await signIn();
+    server.beforePush = undefined;
+    expect(onServer()).toBe(0);
+    expect(tab.sync.hasSyncError()).toBe(true);
+  }
+  const expectSent = async () => {
+    await vi.waitFor(async () => {
+      await tab.settle();
+      expect(tab.sync.getPendingCount()).toBe(0);
+    });
+    expect(tab.sync.hasSyncError()).toBe(false);
+    await expectCopies(['a', 'b', 'c']);
+  };
+
+  it.each(['focus', 'online'])('is sent again on %s', async (event) => {
+    await cutOff();
+    window.dispatchEvent(new Event(event));
+    await expectSent();
+  });
+
+  // The queue sends its rows in order; the unsent-row retry would not.
+  it('is left to the queue by the unsent-row retry', async () => {
+    await cutOff();
+    server.pushed.length = 0;
+    await tab.sync.pushUnsyncedRows();
+    await tab.settle();
+    expect(server.pushed).toEqual([]);
+    // Three copies and their import.
+    expect(tab.sync.getPendingCount()).toBe(4);
+  });
+
+  it('is taken up once another save gets through', async () => {
+    await cutOff();
+    await add('d');
+    await vi.waitFor(async () => {
+      await tab.settle();
+      expect(onServer()).toBe(4);
+      expect(await tab.sync.countPendingNow()).toBe(0);
+    });
+  });
+});
+
 describe('a signed-in device', () => {
   beforeEach(async () => {
     put('card', 'keep', opt('keep'), '');

@@ -1388,6 +1388,8 @@ async function webPushInner(
     pushError = false;
     recomputeError();
     markSynced();
+    // The server answers: take up a drain that was cut off.
+    if ((await queue.size()) > 0) schedulePush();
   } catch (err) {
     // The device was wiped meanwhile: nothing to keep, revert or report.
     if (isStale(epoch)) return;
@@ -1439,7 +1441,7 @@ async function webPushInner(
                 message: `Couldn't save ${what}. Kept on this device.`,
                 tone: 'error',
                 actionLabel: 'Retry',
-                onAction: () => void pushUnsyncedRows(),
+                onAction: () => void retryUnsent(),
               }
       );
     } else {
@@ -1670,10 +1672,18 @@ function detachLifecycleListeners(): void {
   stopListeningToTabs();
 }
 
+/**
+ * Send what the device still holds: a queue whose drain was cut off, in its
+ * order, then the rows a failed write-through left behind.
+ */
+async function retryUnsent(): Promise<void> {
+  await push();
+  await pushUnsyncedRows();
+}
+
 function onOnline(): void {
   setOnline(true);
-  void push();
-  void pushUnsyncedRows();
+  void retryUnsent();
   void pull();
 }
 function onOffline(): void {
@@ -1683,7 +1693,7 @@ function onFocus(): void {
   const now = Date.now();
   if (now - lastFocusPullAt < FOCUS_PULL_THROTTLE_MS) return;
   lastFocusPullAt = now;
-  void pushUnsyncedRows();
+  void retryUnsent();
   void pull();
 }
 /**
