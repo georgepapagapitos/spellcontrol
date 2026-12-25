@@ -1,13 +1,51 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 
+/** A new process: fresh module state, same SQLite file. */
 async function freshModule() {
+  closeCache?.();
   vi.resetModules();
+  closeCache = (await import('./scryfall-cache')).closeScryfallCache;
   return import('./sets');
 }
 
+let closeCache: (() => void) | undefined;
+let dir: string;
+
 beforeEach(() => {
   vi.restoreAllMocks();
+  dir = mkdtempSync(path.join(tmpdir(), 'sets-'));
+  process.env.DB_PATH = path.join(dir, 'scryfall-cache.db');
 });
+
+afterEach(() => {
+  vi.useRealTimers();
+  closeCache?.();
+  delete process.env.DB_PATH;
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function setsResponse(...codes: string[]) {
+  return new Response(
+    JSON.stringify({
+      object: 'list',
+      data: codes.map((code) => ({ code, name: code, icon_svg_uri: `${code}.svg` })),
+    }),
+    { status: 200 }
+  );
+}
+
+function deferred() {
+  let resolve!: (v: Response) => void;
+  const promise = new Promise<Response>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
 
 describe('getSetMap', () => {
   it('returns an upper-cased, normalized map keyed by set code', async () => {
@@ -45,35 +83,116 @@ describe('getSetMap', () => {
   });
 
   it('caches the response across calls within the TTL', async () => {
-    const fetchSpy = vi
+    const outside = vi.spyOn(global, 'fetch').mockResolvedValue(setsResponse('cmr'));
+    const { getSetMap } = await freshModule();
+    await getSetMap();
+    await getSetMap();
+    expect(outside).toHaveBeenCalledTimes(1);
+  });
+
+  it('shares one request between callers, cold and stale', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const first = deferred();
+    const second = deferred();
+    const outside = vi
       .spyOn(global, 'fetch')
-      .mockResolvedValue(
-        new Response(JSON.stringify({ object: 'list', data: [] }), { status: 200 })
-      );
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
     const { getSetMap } = await freshModule();
+    const cold = [getSetMap(), getSetMap()];
+    first.resolve(setsResponse('old'));
+    await Promise.all(cold);
+    expect(outside).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(Date.now() + DAY_MS);
     await getSetMap();
     await getSetMap();
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(outside).toHaveBeenCalledTimes(2);
+    second.resolve(setsResponse('new'));
+    await vi.waitFor(async () => expect(await getSetMap()).toHaveProperty('NEW'));
   });
 
-  it('shares an in-flight request across concurrent callers', async () => {
-    let resolveFetch!: (v: Response) => void;
-    const pending = new Promise<Response>((r) => {
-      resolveFetch = r;
-    });
-    const fetchSpy = vi.spyOn(global, 'fetch').mockReturnValue(pending);
+  it('serves the old list at once while Scryfall is slow', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const outside = vi
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(setsResponse('old'))
+      .mockReturnValueOnce(new Promise<Response>(() => {}));
     const { getSetMap } = await freshModule();
-    const a = getSetMap();
-    const b = getSetMap();
-    resolveFetch(new Response(JSON.stringify({ object: 'list', data: [] }), { status: 200 }));
-    await Promise.all([a, b]);
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    await getSetMap();
+    vi.setSystemTime(Date.now() + DAY_MS);
+    await expect(getSetMap()).resolves.toHaveProperty('OLD');
+    expect(outside).toHaveBeenCalledTimes(2);
   });
 
-  it('throws and clears in-flight on a non-OK response', async () => {
-    vi.spyOn(global, 'fetch').mockResolvedValue(new Response('nope', { status: 500 }));
+  it('keeps the old list through an outage, backs off, then recovers', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const outside = vi.spyOn(global, 'fetch').mockResolvedValueOnce(setsResponse('old'));
+    const { getSetMap } = await freshModule();
+    await getSetMap();
+    vi.setSystemTime(Date.now() + DAY_MS);
+
+    outside.mockRejectedValue(new TypeError('unreachable'));
+    await expect(getSetMap()).resolves.toHaveProperty('OLD');
+    await new Promise((r) => setImmediate(r));
+    await expect(getSetMap()).resolves.toHaveProperty('OLD');
+    expect(outside).toHaveBeenCalledTimes(2);
+
+    outside.mockResolvedValue(setsResponse('new'));
+    vi.setSystemTime(Date.now() + 60_000);
+    await expect(getSetMap()).resolves.toHaveProperty('OLD');
+    await vi.waitFor(async () => expect(await getSetMap()).toHaveProperty('NEW'));
+  });
+
+  it('serves the stored list after a restart, however old, during an outage', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const outside = vi.spyOn(global, 'fetch').mockResolvedValueOnce(setsResponse('old'));
+    await (await freshModule()).getSetMap();
+    vi.setSystemTime(Date.now() + 30 * DAY_MS);
+
+    outside.mockRejectedValue(new TypeError('unreachable'));
+    const { getSetMap } = await freshModule();
+    await expect(getSetMap()).resolves.toHaveProperty('OLD');
+  });
+
+  it('fails at once inside the retry wait when no list was ever loaded', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const outside = vi.spyOn(global, 'fetch').mockResolvedValue(new Response('', { status: 500 }));
     const { getSetMap } = await freshModule();
     await expect(getSetMap()).rejects.toThrow(/HTTP 500/);
+    await expect(getSetMap()).rejects.toThrow(/unavailable/);
+    expect(outside).toHaveBeenCalledTimes(1);
+
+    outside.mockResolvedValue(setsResponse('new'));
+    vi.setSystemTime(Date.now() + 60_000);
+    await expect(getSetMap()).resolves.toHaveProperty('NEW');
+  });
+
+  it('gives up on a cold wait, and keeps the late answer', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    const slow = deferred();
+    const outside = vi.spyOn(global, 'fetch').mockReturnValue(slow.promise);
+    const { getSetMap } = await freshModule();
+    const waiting = expect(getSetMap()).rejects.toThrow(/Timed out/);
+    await vi.advanceTimersByTimeAsync(3_000);
+    await waiting;
+
+    slow.resolve(setsResponse('late'));
+    await vi.advanceTimersByTimeAsync(0);
+    await expect(getSetMap()).resolves.toHaveProperty('LATE');
+    expect(outside).toHaveBeenCalledTimes(1);
+  });
+
+  it('never replaces a good list with an empty one', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const outside = vi.spyOn(global, 'fetch').mockResolvedValueOnce(setsResponse('old'));
+    const { getSetMap } = await freshModule();
+    await getSetMap();
+    vi.setSystemTime(Date.now() + DAY_MS);
+    outside.mockResolvedValue(setsResponse());
+    await getSetMap();
+    await new Promise((r) => setImmediate(r));
+    await expect(getSetMap()).resolves.toHaveProperty('OLD');
   });
 });
 

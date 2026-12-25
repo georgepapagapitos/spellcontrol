@@ -55,6 +55,8 @@ export interface ShareLandingMeta {
    * by the server from escaped values only; never pass user text through raw.
    */
   body?: string;
+  /** The page was built from incomplete data: don't let anyone keep it. */
+  noStore?: boolean;
 }
 
 export function escapeHtmlAttr(s: string): string {
@@ -386,7 +388,7 @@ export function createShareLandingHandler(
     // 200 so a DB blip never tells Google a live page is gone.
     if (!meta && !lookupFailed) res.status(404);
     const html = injectShareHead(shell, meta);
-    res.setHeader('Cache-Control', 'private, max-age=60');
+    res.setHeader('Cache-Control', meta?.noStore ? 'no-store' : 'private, max-age=60');
     res.type('html').send(html);
   };
 }

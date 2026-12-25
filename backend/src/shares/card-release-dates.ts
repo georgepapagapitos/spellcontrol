@@ -50,19 +50,20 @@ export function decorateCardsWithReleaseDates(cards: EnrichedCard[]): EnrichedCa
 }
 
 /**
- * The set map for projecting one binder, or undefined when it does not sort by
- * release date: the only thing that reads it. `getSetMap` can be a Scryfall
- * request, so asking for it anyway made every public and shared binder read
- * wait on Scryfall (10 s per read while it was unreachable).
+ * The set map for projecting one binder, asked for only when it sorts by
+ * release date: the only thing that reads it. `incomplete` means the binder
+ * needs the map and there is none to be had, so the projection is in undated
+ * (tie-broken) order and must not be cached as the binder's real one.
  */
 export async function setMapForBinder(
   bindersRaw: unknown,
   binderId: string
-): Promise<SetMap | undefined> {
+): Promise<{ setMap?: SetMap; incomplete: boolean }> {
   const target = Array.isArray(bindersRaw)
     ? bindersRaw.filter((b) => (b as { id?: unknown } | null)?.id === binderId)
     : [];
-  if (!anyBinderUsesReleaseDateSort(target)) return undefined;
-  // A Scryfall hiccup degrades to undated (tie-broken) order, never a 500.
-  return getSetMap().catch(() => undefined);
+  if (!anyBinderUsesReleaseDateSort(target)) return { incomplete: false };
+  // A Scryfall outage degrades to undated order, never a 500.
+  const setMap = await getSetMap().catch(() => undefined);
+  return { setMap, incomplete: !setMap };
 }

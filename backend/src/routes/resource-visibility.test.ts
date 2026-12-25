@@ -4,11 +4,17 @@ import type { Server } from 'node:http';
 import { createTestEnv, extractSessionCookie, setSnapshotViaSyncApi } from '../test-helpers';
 import { unpublishDeleted } from '../publications/unpublish';
 import { MAX_RESTORE_IDS } from './publications';
-import { resourceLandingLookup } from '../publications/resource-pages';
+import { resourceLandingLookup, resourcePageCache } from '../publications/resource-pages';
 import { loadDynamicEntries } from '../sitemap';
 import type { PoolClient } from 'pg';
 import { getPool } from '../db';
 import { lookupPublicUserLandingMeta } from './public';
+
+// The set list is stored in the card cache: give this file its own, so a list
+// an earlier run stored can't hide the outage case below.
+vi.hoisted(() => {
+  process.env.DB_PATH = ':memory:';
+});
 
 // Who can see a binder or a list (E401): Public / Friends / Private, for every
 // kind of viewer. Public is a /b/:slug or /l/:slug page; Friends is a
@@ -63,7 +69,11 @@ const card = (name: string, typeLine: string) => ({
   sourceCategory: 'x',
 });
 
-async function seed(cookie: string, names = { list: 'Wantlist', binder: 'Artifacts <b>' }) {
+async function seed(
+  cookie: string,
+  names = { list: 'Wantlist', binder: 'Artifacts <b>' },
+  sortField = 'color'
+) {
   await setSnapshotViaSyncApi(request(app), cookie, {
     collection: {
       fileName: 'export.csv',
@@ -100,7 +110,7 @@ async function seed(cookie: string, names = { list: 'Wantlist', binder: 'Artifac
         filterGroups: [
           { filter: { typeChips: { chips: [{ value: 'artifact', negate: false }], joiners: [] } } },
         ],
-        sorts: [{ field: 'color', dir: 'asc' }],
+        sorts: [{ field: sortField, dir: 'asc' }],
         pocketSize: 9,
         doubleSided: false,
         fixedCapacity: null,
@@ -131,6 +141,44 @@ describe('a binder page does not wait on Scryfall', () => {
       200
     );
     expect(outside).not.toHaveBeenCalled();
+    outside.mockRestore();
+  });
+});
+
+describe('a release-date binder while the set list is unavailable', () => {
+  it('is served undated and not kept, then dated once Scryfall answers', async () => {
+    const outside = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValue(new TypeError('Scryfall is unreachable'));
+    const owner = await makeUser('rv-own-undated');
+    await seed(owner, undefined, 'setReleaseDate');
+    const pub = await request(app).post('/api/publications/binders/b-1').set('Cookie', owner);
+    const slug = pub.body.publication.slug as string;
+    const page = await request(app).get(`/api/public/binders/${slug}`);
+    expect(page.status).toBe(200);
+    expect(page.headers['cache-control']).toBe('no-store');
+    expect((await resourceLandingLookup('binder')(slug))?.noStore).toBe(true);
+    expect(resourcePageCache.get(slug)).toBeNull();
+
+    // A link share takes a binder off its public page, so it has its own owner.
+    const sharer = await makeUser('rv-own-undated-link');
+    await seed(sharer, undefined, 'setReleaseDate');
+    const link = await request(app)
+      .post('/api/shares')
+      .set('Cookie', sharer)
+      .send({ kind: 'binder', resourceId: 'b-1' });
+    const shared = await request(app).get(`/api/shares/public/${link.body.share.token}`);
+    expect(shared.status).toBe(200);
+    expect(shared.headers['cache-control']).toBe('no-store');
+
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 60_000 });
+    outside.mockResolvedValue(
+      new Response(JSON.stringify({ data: [{ code: 'cmr', released_at: '2020-11-20' }] }))
+    );
+    const res = await request(app).get(`/api/public/binders/${slug}`);
+    expect(res.headers['cache-control']).toBeUndefined();
+    expect(resourcePageCache.get(slug)).not.toBeNull();
+    vi.useRealTimers();
     outside.mockRestore();
   });
 });

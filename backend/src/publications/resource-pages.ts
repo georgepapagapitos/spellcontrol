@@ -47,6 +47,13 @@ export interface PublicResourceSummary {
 
 export const resourcePageCache = new LruTtlCache<PublicResourcePage>();
 
+/** Pages projected without the set list they sort by: served, never cached. */
+const undatedPages = new WeakSet<PublicResourcePage>();
+
+export function isUndatedPage(page: PublicResourcePage): boolean {
+  return undatedPages.has(page);
+}
+
 export function invalidateResourcePageCache(slug: string): void {
   resourcePageCache.invalidate(slug);
 }
@@ -91,14 +98,16 @@ export async function loadPublicResourcePage(
   const data = await loadOwnerShareData(pub.user_id, kind);
   const base = { slug, publishedAt: Number(pub.published_at), updatedAt: Number(pub.updated_at) };
   let page: PublicResourcePage | null = null;
+  let incomplete = false;
   if (kind === 'binder') {
-    const setMap = await setMapForBinder(data.binders, pub.resource_id);
+    const dates = await setMapForBinder(data.binders, pub.resource_id);
+    incomplete = dates.incomplete;
     const projected = projectBinder(
       owner,
       pub.resource_id,
       data.collection,
       data.binders,
-      setMap,
+      dates.setMap,
       collectAllocatedCopyIds(data.decks, data.cubes)
     );
     if (projected) page = { ...base, kind, data: projected };
@@ -106,7 +115,8 @@ export async function loadPublicResourcePage(
     const projected = projectList(owner, findListById(data.collection, pub.resource_id));
     if (projected) page = { ...base, kind, data: projected };
   }
-  if (page) resourcePageCache.set(slug, page);
+  if (page && incomplete) undatedPages.add(page);
+  else if (page) resourcePageCache.set(slug, page);
   return page;
 }
 
@@ -133,6 +143,7 @@ export function resourceLandingLookup(kind: ResourceKind) {
       description: `${n} card${n === 1 ? '' : 's'} in ${owner}'s ${noun} on SpellControl.`,
       url: `${ORIGIN}${RESOURCE_PATH[kind]}${slug}`,
       indexable: true,
+      noStore: isUndatedPage(page),
     };
   };
 }

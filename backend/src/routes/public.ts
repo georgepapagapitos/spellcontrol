@@ -9,6 +9,7 @@ import { projectDeck, type PublicDeck } from '../shares/projections';
 import {
   listPublishedResources,
   loadPublicResourcePage,
+  isUndatedPage,
   RP_HAS_LIVE_RESOURCE,
   type ResourceKind,
 } from '../publications/resource-pages';
@@ -171,6 +172,7 @@ function registerResourcePage(kind: ResourceKind, segment: string): void {
   publicRouter.get(`/${segment}/:slug`, publicReadLimiter, async (req: Request, res: Response) => {
     const page = await loadPublicResourcePage(kind, readSlugParam(req));
     if (!page) return res.status(404).json({ error: 'Page not found.' });
+    if (isUndatedPage(page)) res.set('Cache-Control', 'no-store');
     res.json(page);
   });
 }

@@ -111,9 +111,9 @@ describe('setMapForBinder', () => {
       { id: 'by-color', sorts: [{ field: 'color', dir: 'asc' }] },
       { id: 'by-date', sorts: [{ field: 'setReleaseDate', dir: 'asc' }] },
     ];
-    await expect(setMapForBinder(binders, 'by-color')).resolves.toBeUndefined();
+    await expect(setMapForBinder(binders, 'by-color')).resolves.toEqual({ incomplete: false });
     expect(outside).not.toHaveBeenCalled();
-    await expect(setMapForBinder(binders, 'by-date')).resolves.toBeUndefined();
+    await expect(setMapForBinder(binders, 'by-date')).resolves.toEqual({ incomplete: true });
     expect(outside).toHaveBeenCalledTimes(1);
     outside.mockRestore();
   });
