@@ -19,10 +19,10 @@ import { notifyUser } from '../notify';
  * losing racer gets a 409.
  *
  * ⚠️ It never touches user_cards. Accepting a trade does not move anybody's
- * collection rows server-side — each side's own client settles locally and
- * pushes through the normal sync queue (see frontend lib/trade-settlement.ts).
- * The settled_at columns only record that it happened, so the UI can
- * distinguish "accepted" from "accepted and already in your collection".
+ * collection rows server-side — each side's own client plans its changes (see
+ * frontend lib/trade/trade-settlement.ts) and sends them to POST /api/sync,
+ * which writes them and the settled_at mark in one transaction
+ * (trades/settle-claim.ts), so a side is settled exactly once.
  */
 export const tradesRouter: Router = Router();
 
@@ -533,11 +533,10 @@ tradesRouter.patch('/:id', tradeWriteLimiter, requireOwner, async (req: Request,
  * POST /api/trades/:id/settled — the caller records that they have applied
  * their own side to their own collection.
  *
- * Idempotent by construction (the UPDATE is guarded on IS NULL), and it is
- * only ever a report of something the client already did: the client settles
- * locally FIRST and calls this second, so a crash in between re-settles on
- * next load rather than silently losing cards. Client-side settlement is
- * itself idempotent, which is what makes that ordering safe.
+ * Only for clients that predate the claim on POST /api/sync: they change their
+ * own cards first and report here. The mark itself is idempotent (guarded on
+ * IS NULL); their card changes are not, so a lost report can settle twice on
+ * such a client. Current clients do not call this.
  */
 tradesRouter.post(
   '/:id/settled',

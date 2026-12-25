@@ -45,25 +45,43 @@ vi.mock('@/store/cube', () => ({
   useCubeStore: { getState: () => ({ saved: storeCubes }) },
 }));
 
-const replaceAllCardsMock = vi.fn<(cards: EnrichedCard[]) => Promise<void>>();
-const addCardMock = vi.fn<(...args: unknown[]) => Promise<string[]>>();
+/**
+ * The server: it takes a side's card changes and marks it settled together, or
+ * not at all, and they reach the store by a pull.
+ */
+const settledOnServer = new Set<string>();
+const commitMock =
+  vi.fn<(id: string, added: EnrichedCard[], removed: string[]) => Promise<string>>();
+async function serverCommit(id: string, added: EnrichedCard[], removed: string[]) {
+  if (settledOnServer.has(id)) return 'already';
+  if (removed.some((r) => !storeCards.some((c) => c.copyId === r))) return 'stale';
+  settledOnServer.add(id);
+  storeCards = [...storeCards.filter((c) => !removed.includes(c.copyId)), ...added];
+  return 'done';
+}
+vi.mock('@/lib/sync/trade-commit', () => ({
+  catchUp: async () => {},
+  commitTradeRows: (id: string, added: EnrichedCard[], removed: string[]) =>
+    commitMock(id, added, removed),
+}));
+const added = () => commitMock.mock.calls.flatMap((c) => c[1]);
+const removedIds = () => commitMock.mock.calls.flatMap((c) => c[2]);
+const lookup = (id: string, name = 'Rhystic Study') =>
+  ({ id, name, set: 'jud', set_name: 'Judgment', collector_number: '1' }) as ScryfallCard;
+
 let storeCards: EnrichedCard[] = [];
 let storeHydrating = false;
 type StoreShape = { cards: EnrichedCard[]; hydrating: boolean };
 const storeListeners = new Set<(s: StoreShape) => void>();
-function storeState(): StoreShape & {
-  replaceAllCards: typeof replaceAllCardsMock;
-  addCard: typeof addCardMock;
-} {
+function storeState(): StoreShape & { binders: [] } {
   return {
+    binders: [],
     get cards() {
       return storeCards;
     },
     get hydrating() {
       return storeHydrating;
     },
-    replaceAllCards: replaceAllCardsMock,
-    addCard: addCardMock,
   };
 }
 /** Flip the mock store to hydrated (optionally with rows) and notify subscribers. */
@@ -141,12 +159,10 @@ beforeEach(() => {
   markTradeSettledMock.mockReset();
   listTradesMock.mockReset();
   toastShowMock.mockReset();
-  replaceAllCardsMock.mockReset();
-  addCardMock.mockReset();
+  commitMock.mockReset().mockImplementation(serverCommit);
+  settledOnServer.clear();
   getCardsByNamesMock.mockResolvedValue(new Map());
   markTradeSettledMock.mockResolvedValue(offer({ settled: true }));
-  replaceAllCardsMock.mockResolvedValue(undefined);
-  addCardMock.mockResolvedValue(['new-copy']);
   storeHydrating = false;
   storeDecks = [];
   storeCubes = [];
@@ -158,28 +174,32 @@ beforeEach(() => {
 
 describe('settleTrade', () => {
   it('removes what was given and adds what was received, then records it', async () => {
-    getCardByIdMock.mockResolvedValue({ id: 'scry-jud', name: 'Rhystic Study' } as ScryfallCard);
+    getCardByIdMock.mockResolvedValue(lookup('scry-jud'));
 
     const applied = await settleTrade(offer());
 
     expect(applied).toBe(true);
     // The given copy left the collection.
-    expect(replaceAllCardsMock).toHaveBeenCalledWith([]);
+    expect(removedIds()).toEqual(['a']);
     // The received copy arrived at the printing that changed hands.
     expect(getCardByIdMock).toHaveBeenCalledWith('scry-jud');
-    expect(addCardMock).toHaveBeenCalledWith({ id: 'scry-jud', name: 'Rhystic Study' }, 'foil', {
-      quantity: 1,
-      condition: 'lp',
-      language: undefined,
-    });
-    expect(markTradeSettledMock).toHaveBeenCalledWith('offer-1');
+    expect(added()).toEqual([
+      expect.objectContaining({
+        copyId: 'trade-offer-1-0',
+        scryfallId: 'scry-jud',
+        finish: 'foil',
+        condition: 'lp',
+      }),
+    ]);
+    // The mark went with the cards, not on its own.
+    expect(markTradeSettledMock).not.toHaveBeenCalled();
     // The open offer lists are told to re-fetch so the row stops saying
     // "Adding to your collection…".
     expect(notifyTradesChangedMock).toHaveBeenCalledTimes(1);
   });
 
   it('gives away the free copy, not the one a deck holds (E542)', async () => {
-    getCardByIdMock.mockResolvedValue({ id: 'scry-jud' } as ScryfallCard);
+    getCardByIdMock.mockResolvedValue(lookup('scry-jud'));
     storeCards = [
       owned({ copyId: 'a', name: 'Sol Ring', oracleId: 'o-sol', scryfallId: 'scry-c21' }),
       owned({ copyId: 'b', name: 'Sol Ring', oracleId: 'o-sol', scryfallId: 'scry-c21' }),
@@ -196,13 +216,13 @@ describe('settleTrade', () => {
     await settleTrade(offer());
 
     // The deck keeps copy A; the free copy B is the one that leaves.
-    expect(replaceAllCardsMock).toHaveBeenCalledWith([storeCards[0]]);
+    expect(removedIds()).toEqual(['b']);
     const messages = toastShowMock.mock.calls.map((c) => (c[0] as { message: string }).message);
     expect(messages.some((m) => m.includes('needs a copy'))).toBe(false);
   });
 
   it('says which cube lost a card when its only copy was traded (E542)', async () => {
-    getCardByIdMock.mockResolvedValue({ id: 'scry-jud' } as ScryfallCard);
+    getCardByIdMock.mockResolvedValue(lookup('scry-jud'));
     storeCubes = [
       {
         id: 'c1',
@@ -214,34 +234,72 @@ describe('settleTrade', () => {
 
     await settleTrade(offer());
 
-    expect(replaceAllCardsMock).toHaveBeenCalledWith([]);
+    expect(removedIds()).toEqual(['a']);
     expect(toastShowMock).toHaveBeenCalledWith({
       message: 'Sol Ring left Vintage Cube, which now needs a copy.',
       tone: 'warn',
     });
   });
 
-  it('applies locally BEFORE telling the server', async () => {
-    getCardByIdMock.mockResolvedValue({ id: 'scry-jud' } as ScryfallCard);
-    const order: string[] = [];
-    replaceAllCardsMock.mockImplementation(async () => {
-      order.push('local');
-    });
-    markTradeSettledMock.mockImplementation(async () => {
-      order.push('server');
-      return offer({ settled: true });
+  it('changes nothing when the write does not reach the server, and goes next time', async () => {
+    getCardByIdMock.mockResolvedValue(lookup('scry-jud'));
+    commitMock.mockRejectedValueOnce(new TypeError('offline'));
+
+    expect(await settleTrade(offer())).toBe(false);
+    expect(storeCards.map((c) => c.copyId)).toEqual(['a']);
+    expect(toastShowMock).not.toHaveBeenCalled();
+
+    expect(await settleTrade(offer())).toBe(true);
+    expect(storeCards.map((c) => c.copyId)).toEqual(['trade-offer-1-0']);
+  });
+
+  it('applies nothing when the side is already settled elsewhere', async () => {
+    getCardByIdMock.mockResolvedValue(lookup('scry-jud'));
+    storeCards = ['a', 'b', 'c'].map((copyId) =>
+      owned({ copyId, name: 'Sol Ring', oracleId: 'o-sol', scryfallId: 'scry-c21' })
+    );
+    // The same stale offer twice, as a second tab or a lost response sends it.
+    expect(await settleTrade(offer())).toBe(true);
+    expect(await settleTrade(offer())).toBe(false);
+
+    expect(storeCards).toHaveLength(3);
+    expect(storeCards.filter((c) => c.copyId.startsWith('trade-'))).toHaveLength(1);
+  });
+
+  it('plans again when the copy it chose has just left', async () => {
+    getCardByIdMock.mockResolvedValue(lookup('scry-jud'));
+    storeCards = ['a', 'b'].map((copyId) =>
+      owned({ copyId, name: 'Sol Ring', oracleId: 'o-sol', scryfallId: 'scry-c21' })
+    );
+    commitMock.mockImplementationOnce(async (_id, _added, removed) => {
+      storeCards = storeCards.filter((c) => !removed.includes(c.copyId));
+      return 'stale';
     });
 
-    await settleTrade(offer());
+    expect(await settleTrade(offer())).toBe(true);
+    expect(commitMock).toHaveBeenCalledTimes(2);
+    expect(commitMock.mock.calls[1][2]).not.toEqual(commitMock.mock.calls[0][2]);
+  });
 
-    // A crash between the two must lose nothing — so the collection change
-    // has to land first.
-    expect(order).toEqual(['local', 'server']);
+  it('marks the offer itself only for a server with no claim', async () => {
+    getCardByIdMock.mockResolvedValue(lookup('scry-jud'));
+    commitMock.mockResolvedValueOnce('unclaimed');
+
+    expect(await settleTrade(offer())).toBe(true);
+    expect(markTradeSettledMock).toHaveBeenCalledWith('offer-1');
+  });
+
+  it('stays unsettled when no card lookup can be reached', async () => {
+    getCardByIdMock.mockRejectedValue(new TypeError('offline'));
+    getCardsByNamesMock.mockRejectedValue(new TypeError('offline'));
+
+    expect(await settleTrade(offer())).toBe(false);
+    expect(commitMock).not.toHaveBeenCalled();
   });
 
   it('does nothing for an offer that was not accepted', async () => {
     expect(await settleTrade(offer({ status: 'proposed' }))).toBe(false);
-    expect(replaceAllCardsMock).not.toHaveBeenCalled();
+    expect(commitMock).not.toHaveBeenCalled();
     expect(markTradeSettledMock).not.toHaveBeenCalled();
   });
 
@@ -250,26 +308,25 @@ describe('settleTrade', () => {
     // that is an EMPTY store with the first pull still in flight. Planning
     // then reads every owed card as "no longer owned" and the persist that
     // follows tombstoned 2,001 pulled rows. The plan must wait the pull out.
-    getCardByIdMock.mockResolvedValue({ id: 'scry-jud' } as ScryfallCard);
+    getCardByIdMock.mockResolvedValue(lookup('scry-jud'));
     let release: () => void = () => {};
     const held = withSuspendedHydration(() => new Promise<void>((r) => (release = r)));
     const settling = settleTrade(offer());
     await new Promise((r) => setTimeout(r, 250));
-    expect(replaceAllCardsMock).not.toHaveBeenCalled();
-    expect(markTradeSettledMock).not.toHaveBeenCalled();
+    expect(commitMock).not.toHaveBeenCalled();
     release();
     await held;
     expect(await settling).toBe(true);
-    expect(replaceAllCardsMock).toHaveBeenCalledWith([]);
+    expect(removedIds()).toEqual(['a']);
   });
 
   it('does nothing for an offer this device already settled', async () => {
     expect(await settleTrade(offer({ settled: true }))).toBe(false);
-    expect(replaceAllCardsMock).not.toHaveBeenCalled();
+    expect(commitMock).not.toHaveBeenCalled();
   });
 
   it('says so when the copy leaving is not the kind agreed (E1238)', async () => {
-    getCardByIdMock.mockResolvedValue({ id: 'scry-jud' } as ScryfallCard);
+    getCardByIdMock.mockResolvedValue(lookup('scry-jud'));
     const [sol] = offer().give;
 
     await settleTrade(
@@ -284,14 +341,14 @@ describe('settleTrade', () => {
 
   it('still settles when the collection no longer has a card it owed', async () => {
     storeCards = [];
-    getCardByIdMock.mockResolvedValue({ id: 'scry-jud' } as ScryfallCard);
+    getCardByIdMock.mockResolvedValue(lookup('scry-jud'));
 
     expect(await settleTrade(offer())).toBe(true);
     // Nothing to remove, but the incoming card still arrives and the trade is
     // recorded rather than wedging.
-    expect(replaceAllCardsMock).not.toHaveBeenCalled();
-    expect(addCardMock).toHaveBeenCalled();
-    expect(markTradeSettledMock).toHaveBeenCalled();
+    expect(removedIds()).toEqual([]);
+    expect(added()).toHaveLength(1);
+    expect(settledOnServer.has('offer-1')).toBe(true);
     const warned = toastShowMock.mock.calls.some(
       (c) => (c[0] as { tone?: string }).tone === 'warn'
     );
@@ -302,20 +359,9 @@ describe('settleTrade', () => {
     getCardByIdMock.mockResolvedValue(null);
 
     expect(await settleTrade(offer())).toBe(true);
-    expect(addCardMock).not.toHaveBeenCalled();
+    expect(added()).toEqual([]);
     const messages = toastShowMock.mock.calls.map((c) => (c[0] as { message: string }).message);
     expect(messages.some((m) => m.includes('Rhystic Study'))).toBe(true);
-  });
-
-  it('keeps the local change when recording it fails', async () => {
-    getCardByIdMock.mockResolvedValue({ id: 'scry-jud' } as ScryfallCard);
-    markTradeSettledMock.mockRejectedValue(new Error('offline'));
-
-    // The cards are already in the collection; a failed report is not a
-    // failed settlement.
-    expect(await settleTrade(offer())).toBe(true);
-    expect(replaceAllCardsMock).toHaveBeenCalled();
-    expect(addCardMock).toHaveBeenCalled();
   });
 
   it('refuses to run twice concurrently for the same offer', async () => {
@@ -323,14 +369,12 @@ describe('settleTrade', () => {
     // stop an overlap — the inline accept racing the focus sweep would both
     // read "unsettled" and both ADD. The in-flight guard is the only thing
     // between that and a double-added collection.
-    getCardByIdMock.mockResolvedValue({ id: 'scry-jud' } as ScryfallCard);
+    getCardByIdMock.mockResolvedValue(lookup('scry-jud'));
 
     const [first, second] = await Promise.all([settleTrade(offer()), settleTrade(offer())]);
 
     expect([first, second].sort()).toEqual([false, true]);
-    expect(addCardMock).toHaveBeenCalledTimes(1);
-    expect(replaceAllCardsMock).toHaveBeenCalledTimes(1);
-    expect(markTradeSettledMock).toHaveBeenCalledTimes(1);
+    expect(commitMock).toHaveBeenCalledTimes(1);
   });
 
   it('falls back to the card by NAME when the pinned printing cannot resolve', async () => {
@@ -338,17 +382,12 @@ describe('settleTrade', () => {
     // the same ruling the preview carousel applies. The substitution is said
     // out loud, never silent.
     getCardByIdMock.mockResolvedValue(null);
-    getCardsByNamesMock.mockResolvedValue(
-      new Map([['Rhystic Study', { id: 'scry-fallback', name: 'Rhystic Study' } as ScryfallCard]])
-    );
+    getCardsByNamesMock.mockResolvedValue(new Map([['Rhystic Study', lookup('scry-fallback')]]));
 
     expect(await settleTrade(offer())).toBe(true);
-    expect(addCardMock).toHaveBeenCalledWith(
-      { id: 'scry-fallback', name: 'Rhystic Study' },
-      'foil',
-      { quantity: 1, condition: 'lp', language: undefined }
-    );
-    expect(markTradeSettledMock).toHaveBeenCalled();
+    expect(added()).toEqual([
+      expect.objectContaining({ scryfallId: 'scry-fallback', finish: 'foil', condition: 'lp' }),
+    ]);
     const messages = toastShowMock.mock.calls.map((c) => (c[0] as { message: string }).message);
     expect(messages.some((m) => m.includes('different printing'))).toBe(true);
   });
@@ -357,7 +396,7 @@ describe('settleTrade', () => {
     // Two cards promised, one unresolvable: the success toast must say
     // "1 card in", not announce the one that never landed.
     getCardByIdMock.mockImplementation(async (id) =>
-      id === 'scry-jud' ? ({ id: 'scry-jud' } as ScryfallCard) : null
+      id === 'scry-jud' ? lookup('scry-jud') : null
     );
     const twoIn = offer({
       receive: [
@@ -388,7 +427,7 @@ describe('settleTrade before the collection has hydrated', () => {
     // Fresh page load: the store is still reading IndexedDB (cards = []).
     storeHydrating = true;
     storeCards = [];
-    getCardByIdMock.mockResolvedValue({ id: 'scry-jud', name: 'Rhystic Study' } as ScryfallCard);
+    getCardByIdMock.mockResolvedValue(lookup('scry-jud'));
 
     const pending = settleTrade(offer());
     await Promise.resolve();
@@ -396,8 +435,7 @@ describe('settleTrade before the collection has hydrated', () => {
     // Nothing may touch the collection yet — planning now would report Sol
     // Ring as "no longer owned" and the first write would tombstone every row
     // that hadn't loaded.
-    expect(replaceAllCardsMock).not.toHaveBeenCalled();
-    expect(addCardMock).not.toHaveBeenCalled();
+    expect(commitMock).not.toHaveBeenCalled();
 
     finishHydration([
       owned({ copyId: 'a', name: 'Sol Ring', oracleId: 'o-sol', scryfallId: 'scry-c21' }),
@@ -405,9 +443,7 @@ describe('settleTrade before the collection has hydrated', () => {
     ]);
     expect(await pending).toBe(true);
     // Planned against the REAL collection: Sol Ring out, Counterspell kept.
-    expect(replaceAllCardsMock).toHaveBeenCalledWith([
-      expect.objectContaining({ copyId: 'b', name: 'Counterspell' }),
-    ]);
+    expect(removedIds()).toEqual(['a']);
     expect(toastShowMock).not.toHaveBeenCalledWith(
       expect.objectContaining({ message: expect.stringContaining('no longer had') })
     );
@@ -415,29 +451,24 @@ describe('settleTrade before the collection has hydrated', () => {
 });
 
 describe('useTradeSettlement', () => {
-  it('re-lists between settles and stops when a settle could not be recorded', async () => {
+  it('re-lists between settles and stops when a settle could not be written', async () => {
     // The sweep re-fetches before EVERY settle so another device settling in
-    // the window is seen — and when recording fails (the offer keeps listing
-    // as unsettled), it must stop after one attempt rather than spin against
-    // the rate limiter.
-    getCardByIdMock.mockResolvedValue({ id: 'scry-jud' } as ScryfallCard);
-    markTradeSettledMock.mockRejectedValue(new Error('offline'));
+    // the window is seen, and when the write fails (the offer keeps listing as
+    // unsettled) it must stop after one attempt rather than spin.
+    getCardByIdMock.mockResolvedValue(lookup('scry-jud'));
+    commitMock.mockRejectedValue(new TypeError('offline'));
     listTradesMock.mockResolvedValue({ offers: [offer()], truncated: false });
 
     renderHook(() => useTradeSettlement());
 
-    await vi.waitFor(() => expect(addCardMock).toHaveBeenCalledTimes(1));
-    // Re-listed once after the settle, saw the same offer still unsettled and
-    // already attempted, and stopped.
     await vi.waitFor(() => expect(listTradesMock).toHaveBeenCalledTimes(2));
-    expect(addCardMock).toHaveBeenCalledTimes(1);
-    expect(markTradeSettledMock).toHaveBeenCalledTimes(1);
+    expect(commitMock).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('settleTrade with only a proxy left for the deck (E1238)', () => {
   it('says the proxy took the slot, not that it needs a copy', async () => {
-    getCardByIdMock.mockResolvedValue({ id: 'scry-jud' } as ScryfallCard);
+    getCardByIdMock.mockResolvedValue(lookup('scry-jud'));
     storeCards = [
       owned({ copyId: 'a', name: 'Sol Ring', oracleId: 'o-sol', scryfallId: 'scry-c21' }),
       owned({
