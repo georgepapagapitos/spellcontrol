@@ -1611,8 +1611,16 @@ they're different severities, not the same event from two call sites:
 - **The deck was deleted on the other device** (E1251) — the same panel with no
   diff: it says so and offers **Restore deck** (the same deck again, on every
   device) or **Keep it deleted**.
-- **A save replaced another tab's unsent version** (E1251) — the same panel in
-  the saving tab, worded for two tabs. Neither version is called "yours".
+- **The panel asks for a choice** (E1251). It opens by itself, so focus starts
+  on its heading, never a button; its body text is the dialog's description.
+  Escape, a tap outside and Back leave it open, because dismissing could drop
+  the only copy of an edit. It shows what differs beyond the cards (name, notes,
+  format). It never swaps under the pointer: after a newer offer for the same
+  deck it says "This deck changed again", and either choice shows it first.
+- **An offer belongs to the account it was raised for**: sign-out, wipe, lock,
+  account switch and deletion drop it.
+- **A restored deleted deck comes back private** (the panel, and Undo of a
+  delete), and says so when it was created public.
 - **Foreign revision arrives via pull** (`applyServerRows`, gated to a
   strictly-higher incoming rev — see the rev-comparison note in `sync.ts`) —
   the user's current deck state is untouched; only that deck's ephemeral

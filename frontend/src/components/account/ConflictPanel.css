@@ -47,6 +47,11 @@
   line-height: 1.5;
 }
 
+.conflict-panel-details p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .conflict-panel-diff {
   overflow-y: auto;
   min-height: 8rem;

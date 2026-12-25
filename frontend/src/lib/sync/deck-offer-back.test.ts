@@ -1,9 +1,8 @@
 // @vitest-environment happy-dom
 /**
- * A version of a deck that does not stand is offered back, not dropped: an edit
- * to a deck another device deleted, and a save that replaced another tab's
- * unsent one (E1251). Then the rules that decide which edit is sent, on which
- * rev, and when the person is asked.
+ * An edit to a deck another device deleted is offered back, not dropped (E1251).
+ * Then what "Restore" may act on, and the rules that decide which edit is sent,
+ * on which rev, and when the person is asked.
  */
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -155,6 +154,21 @@ describe('an edit to a deck another device deleted', () => {
     expect(await panel()).toEqual([]);
   });
 
+  it('comes back private when it was created public', async () => {
+    const tab = await synced();
+    void tab.useDecksStore.getState().updateDeck('d1', { initialVisibility: 'public' } as never);
+    await pause();
+    await tab.settle();
+    server.pushFails = true;
+    await rename(tab, 'Mine');
+    remove('deck', 'd1');
+    server.pushFails = false;
+    await tab.sync.pushUnsyncedRows();
+    await tab.settle();
+    await restore(tab);
+    expect(server.rows.get('deck:d1')!.data).toMatchObject({ initialVisibility: 'private' });
+  });
+
   it('stays deleted when the person leaves it', async () => {
     const tab = await deletedMeanwhile('send first');
     const { useConflictsStore } = await import('@/store/conflicts');
@@ -166,65 +180,71 @@ describe('an edit to a deck another device deleted', () => {
   });
 });
 
-describe('a save over another tab’s unsent version', () => {
-  it('offers that version back, and restoring it saves it', async () => {
-    const { second, inFirst, inSecond } = await twoTabs();
-    server.pushFails = true;
-    await inFirst('From the first');
-    server.pushFails = false;
-    await inSecond('From the second');
-    await second.settle();
-    expect(onServer()).toBe('From the second');
-    expect(await panel()).toEqual([['From the first', 'From the second']]);
-    expect((await conflicts())[0].tab).toBe(true);
-    // Its own save coming back leaves it a question about two tabs.
-    await second.sync.refreshNow();
-    await second.settle();
-    expect((await conflicts())[0].tab).toBe(true);
-    await restore(second);
-    expect(onServer()).toBe('From the first');
-    expect(await panel()).toEqual([]);
-  });
-
-  it('keeps the offer when the server then refuses the save', async () => {
-    const { second, inFirst, inSecond } = await twoTabs();
-    server.pushFails = true;
-    await inFirst('From the first');
-    theirs('From another device');
-    server.pushFails = false;
-    await inSecond('From the second');
-    await second.settle();
-    expect(await panel()).toEqual([
-      // The two-tab offer now compares against the copy that stands.
-      ['From the first', 'From another device'],
-      ['From the second', 'From another device'],
-    ]);
-    const { useConflictsStore } = await import('@/store/conflicts');
-    useConflictsStore.getState().dismiss('d1');
-    expect(await panel()).toEqual([['From the second', 'From another device']]);
-  });
-
-  it('asks nothing of tabs taking turns', async () => {
-    // The tabs hear each other, as they do in a browser.
-    vi.unstubAllGlobals();
-    const { first, second, inFirst, inSecond } = await twoTabs();
-    server.pushFails = true;
-    await inFirst('One');
-    await pause();
-    await second.settle();
-    server.pushFails = false;
-    await inSecond('Two');
-    await second.settle();
-    await first.sync.refreshNow();
-    await first.settle();
-    await inFirst('Three');
-    await first.settle();
-    expect(await panel()).toEqual([]);
-    expect(onServer()).toBe('Three');
-  });
-});
-
 describe('restoring is about the version the panel showed', () => {
+  /** A refused save: the panel holds 'Mine' against 'Theirs'. */
+  async function refused() {
+    const tab = await synced();
+    theirs('Theirs');
+    await rename(tab, 'Mine');
+    await tab.settle();
+    return tab;
+  }
+  const restoreShown = async (tab: Tab, shownOffer: Awaited<ReturnType<typeof conflicts>>[0]) => {
+    const { restoreConflict } = await import('@/lib/sync/restore-conflict');
+    const done = restoreConflict(shownOffer);
+    await pause();
+    await tab.settle();
+    return done;
+  };
+
+  it('saves the offered edit over the copy it showed, asking nothing more', async () => {
+    const tab = await refused();
+    await restore(tab);
+    expect(onServer()).toBe('Mine');
+    expect(await panel()).toEqual([]);
+  });
+
+  it('claims the rev it showed once a newer copy has reached the stores', async () => {
+    const tab = await refused();
+    const [shownOffer] = await conflicts();
+    theirs('Theirs since');
+    await tab.sync.refreshNow();
+    await tab.settle();
+    expect(shown(tab)).toBe('Theirs since');
+    await restoreShown(tab, shownOffer);
+    expect(onServer()).toBe('Theirs since');
+  });
+
+  it('is written where the stores have not re-read the delete yet', async () => {
+    const tab = await synced();
+    await rename(tab, 'Mine');
+    await tab.settle();
+    const localDeck = tab.useDecksStore.getState().decks.find((d) => d.id === 'd1')!;
+    remove('deck', 'd1');
+    const rev = server.rows.get('deck:d1')!.rev;
+    // The pull's page is on the device; the stores still hold the deck.
+    await tab.estore.putTombstones('deck', [{ id: 'd1', rev, deletedAt: Date.now() }]);
+    await restoreShown(tab, {
+      id: 'd1',
+      localDeck,
+      serverDeck: null,
+      serverRev: rev,
+      owner: 'u1',
+      detectedAt: 0,
+    });
+    expect(onServer()).toBe('Mine');
+  });
+
+  it('turns into the deleted offer when the deck is deleted while it waits', async () => {
+    const tab = await refused();
+    remove('deck', 'd1');
+    await tab.sync.refreshNow();
+    await tab.settle();
+    expect(await panel()).toEqual([['Mine', null]]);
+    await restore(tab);
+    expect(onServer()).toBe('Mine');
+  });
+
   it('asks again when the deck has moved on since', async () => {
     const tab = await synced();
     theirs('Theirs');
@@ -245,6 +265,42 @@ describe('restoring is about the version the panel showed', () => {
     await restore(tab);
     expect(onServer()).toBe('Theirs since');
     expect(await panel()).toEqual([['Mine', 'Theirs since']]);
+  });
+});
+
+describe('an offer belongs to the account it was raised for', () => {
+  async function offered() {
+    const tab = await synced();
+    server.pushFails = true;
+    await rename(tab, 'Mine');
+    remove('deck', 'd1');
+    server.pushFails = false;
+    await tab.sync.pushUnsyncedRows();
+    await tab.settle();
+    expect(await panel()).toEqual([['Mine', null]]);
+    return tab;
+  }
+
+  it.each(['signing out', 'another account signing in'])('is gone after %s', async (how) => {
+    const tab = await offered();
+    if (how === 'signing out') await tab.sync.stopSyncAndWipeLocal();
+    else await tab.sync.startSync('u2');
+    expect(await panel()).toEqual([]);
+  });
+
+  it('cannot be restored into another account', async () => {
+    const tab = await offered();
+    const [offer] = await conflicts();
+    await tab.sync.stopSyncAndWipeLocal();
+    await tab.sync.startSync('u2');
+    await tab.settle();
+    const pushed = server.pushed.length;
+    const { restoreConflict } = await import('@/lib/sync/restore-conflict');
+    expect(restoreConflict(offer)).toBe(false);
+    await pause();
+    await tab.settle();
+    expect(server.pushed).toHaveLength(pushed);
+    expect(shown(tab)).toBeUndefined();
   });
 });
 

@@ -4,7 +4,7 @@
  * keep it under its size ceiling.
  */
 import type { SyncPushResult, SyncRow, SyncUpsert } from '@/lib/account/auth-api';
-import { conflictQueue, useConflictsStore, type DeckConflict } from '@/store/conflicts';
+import { conflictQueue, type DeckConflict } from '@/store/conflicts';
 import type { Deck } from '@/store/decks';
 import { toast } from '@/store/toasts';
 import { baseRevFor } from './card-rows';
@@ -13,18 +13,12 @@ import { recordDeckConflict } from './conflict-metrics';
 import { ackedDeck, pulledDeck, refusedDeck } from './deck-base';
 import * as estore from './entity-store';
 import type { EntityKind } from './entity-store';
-import { sameStoredRow, setHeldRev } from './held-rows';
+import { setHeldRev } from './held-rows';
 import type * as queue from './mutation-queue';
 import { upsertMutation } from './outbound';
 import { unhydratedIds } from './partial-pull';
 import type { storeRows } from './store-rows';
 import { isStale } from './wipe-epoch';
-
-/** The server's copy is the one another tab's panel is already holding out. */
-function replacedByTab(id: string, data: unknown): boolean {
-  const open = useConflictsStore.getState().queue.find((c) => c.id === id);
-  return !!open?.tab && !!data && sameStoredRow('deck', open.localDeck, data as object);
-}
 
 /** What applying an answer asks of the driver that received it. */
 export interface Driver {
@@ -205,7 +199,6 @@ export async function applyPushResult(
             localDeck: out.mine,
             serverDeck: c.serverData == null ? null : (c.serverData as Deck),
             serverRev: c.serverRev,
-            tab: replacedByTab(c.id, c.serverData),
             detectedAt: Date.now(),
           });
         } else if (!existing || out.mine !== undefined) {

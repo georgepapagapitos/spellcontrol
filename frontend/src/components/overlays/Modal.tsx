@@ -14,6 +14,8 @@ interface Props {
   onClose: () => void;
   /** id of an element inside the modal that labels it (sets aria-labelledby). */
   labelledBy?: string;
+  /** id of the element inside that describes it (sets aria-describedby). */
+  describedBy?: string;
   /** Static aria-label, used when there is no visible title element to reference. */
   label?: string;
   /** Class for the inner dialog container. Defaults to `choice-dialog`. */
@@ -57,6 +59,7 @@ interface Props {
 export function Modal({
   onClose,
   labelledBy,
+  describedBy,
   label,
   className = 'choice-dialog',
   backdropClassName,
@@ -220,6 +223,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={labelledBy}
+        aria-describedby={describedBy}
         aria-label={label}
       >
         {children}

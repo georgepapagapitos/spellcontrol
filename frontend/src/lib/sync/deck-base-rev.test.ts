@@ -295,7 +295,7 @@ describe('the other tab after a refusal', () => {
 });
 
 describe('an edit made on a newer copy than the row holds', () => {
-  it('claims the rev it was made on, so the server takes it', async () => {
+  it('claims the rev it was made on, so it asks nothing', async () => {
     const { second, inFirst, inSecond } = await twoTabs();
     theirs('Theirs');
     await second.sync.refreshNow();
@@ -307,9 +307,7 @@ describe('an edit made on a newer copy than the row holds', () => {
     server.pushFails = false;
     await second.sync.refreshNow();
     await second.settle();
-    // Accepted with no refusal, and the save it replaced is offered back.
     expect(onServer()).toBe('Theirs, and more');
-    expect(server.conflicted).toEqual([]);
-    expect(await panel()).toEqual([['Stale', 'Theirs, and more']]);
+    expect(await panel()).toEqual([]);
   });
 });

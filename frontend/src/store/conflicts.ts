@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { onSettledOwner, settledOwner } from '@/lib/sync/settled-owner';
 import type { Deck } from './decks';
 
 /**
@@ -17,9 +18,9 @@ export interface DeckConflict {
   serverDeck: Deck | null;
   /** The server rev `serverDeck` is. */
   serverRev: number;
-  /** The two versions are two tabs' of this device, not another device's. */
-  tab?: boolean;
   detectedAt: number;
+  /** The account it was raised for, stamped by `push`. */
+  owner?: string | null;
 }
 
 interface ConflictsState {
@@ -32,29 +33,35 @@ interface ConflictsState {
 export const useConflictsStore = create<ConflictsState>((set) => ({
   queue: [],
   push: (conflicts) =>
-    set((s) => ({
-      // A retried push for the same deck can re-detect the same conflict —
-      // replace rather than stack a duplicate entry for it. A two-tab offer may
-      // hold the only copy of a version, so a device conflict leaves it queued.
-      queue: [
-        ...s.queue.filter((q) => !conflicts.some((c) => c.id === q.id && !!c.tab === !!q.tab)),
-        ...conflicts,
-      ],
-    })),
-  // The first for that deck: the one on screen.
-  dismiss: (id) =>
     set((s) => {
-      const at = s.queue.findIndex((c) => c.id === id);
-      return { queue: s.queue.filter((_, i) => i !== at) };
+      const owner = settledOwner();
+      // A retried push for the same deck can re-detect the same conflict —
+      // replace it, where it stands, rather than stack a duplicate: the panel
+      // stays on the deck it opened on.
+      const queue = [...s.queue];
+      for (const c of conflicts) {
+        const at = queue.findIndex((q) => q.id === c.id);
+        queue.splice(at < 0 ? queue.length : at, at < 0 ? 0 : 1, { ...c, owner });
+      }
+      return { queue };
     }),
+  dismiss: (id) => set((s) => ({ queue: s.queue.filter((c) => c.id !== id) })),
   clear: () => set({ queue: [] }),
 }));
+
+// An offer holds an account's deck: it goes the moment this tab stops showing
+// that account (sign-out, wipe, session lock, account switch or deletion).
+onSettledOwner(() =>
+  useConflictsStore.setState((s) => ({
+    queue: s.queue.filter((c) => c.owner === settledOwner()),
+  }))
+);
 
 /** Imperative helper for non-component callers (mirrors `store/toasts.ts`'s `toast`). */
 export const conflictQueue = {
   push: (conflicts: DeckConflict[]) => useConflictsStore.getState().push(conflicts),
   /**
-   * The deck moved on while its panel was open: compare against the newer
+   * The deck moved on (or was deleted) while its panel was open: note the newer
    * copy, so that "Restore" is never a choice about one the panel didn't show.
    */
   follow: (id: string, serverDeck: Deck | null, serverRev: number) =>
