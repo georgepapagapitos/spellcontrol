@@ -80,8 +80,8 @@ import { clampListName, entryToCards, makeListEntry } from '@/lib/collection/lis
 import {
   captureCollectionSnapshot,
   snapshotHasContent,
-  type CollectionSnapshot,
 } from '@/lib/collection/collection-snapshot';
+import { holdRemoval, revertRemoval, type Removal } from '@/lib/collection/removal-undo';
 import { holdBindings } from '@/lib/collection/removal-bindings';
 import { toast } from './toasts';
 import { noticeRestoredPrivate } from '@/lib/social/restored-visibility';
@@ -260,12 +260,12 @@ interface CollectionState {
   buildBackupSnapshot: () => { collection: StoredCollection | null; binders: BinderDef[] };
   restoreFromBackup: (backup: Backup) => Promise<void>;
   /**
-   * Restore a {@link CollectionSnapshot} captured before a destructive op
-   * (clear / delete-import / replace-import). Sets the collection slice back and
-   * lets deck allocations + binder refs self-heal from the restored cards, then
-   * persists. Backs the "Undo" toast those ops surface.
+   * Take back one clear / delete-import / replace-import: what it removed comes
+   * back and what it added goes, and everything newer stays. Deck allocations
+   * and binder refs self-heal from the restored cards. Returns the lists that
+   * came back. Backs the "Undo" toast those ops surface.
    */
-  restoreCollectionSnapshot: (snap: CollectionSnapshot) => Promise<void>;
+  undoRemoval: (removal: Removal) => Promise<ListDef[]>;
 
   // Binder card customization actions
   /** Add a card to a binder's pinned list. No-op if already pinned. Returns true if added.
@@ -768,6 +768,8 @@ export const useCollectionStore = create<CollectionState>()(
         // equivalent new copies instead of silently dropping them.
         remapCollectionDependents(existing, newCards);
         const putBindingsBack = held();
+        const replaced =
+          replacedSnapshot && holdRemoval(replacedSnapshot, captureCollectionSnapshot(get()));
 
         try {
           // detachPush: resolve once the rows are on the device. A big import
@@ -797,13 +799,12 @@ export const useCollectionStore = create<CollectionState>()(
               : `Cards imported, but some data (${failed.join(', ')}) couldn't be saved locally.`,
           });
         }
-        if (replacedSnapshot) {
+        if (replaced) {
           toast.show({
             message: 'Collection replaced on import.',
             tone: 'success',
             actionLabel: 'Undo',
-            onAction: () =>
-              putBindingsBack(() => void get().restoreCollectionSnapshot(replacedSnapshot)),
+            onAction: () => putBindingsBack(() => void get().undoRemoval(replaced)),
           });
         }
         priceUnpriced(beforeImport);
@@ -818,10 +819,13 @@ export const useCollectionStore = create<CollectionState>()(
         const remainingCards = s.cards.filter((c) => !c.importId || !idSet.has(c.importId));
         const remainingHistory = s.importHistory.filter((h) => !idSet.has(h.id));
         const removedCount = s.cards.length - remainingCards.length;
+        // Removing the last import wipes the lists too; any other leaves them.
+        const wiped = remainingCards.length === 0 && remainingHistory.length === 0;
         const held = holdBindings(useCollectionStore);
         set({
           cards: remainingCards,
           importHistory: remainingHistory,
+          ...(wiped ? { lists: [] } : {}),
           // Drop top-level metadata that referred to a since-removed import.
           ...(remainingHistory.length === 0
             ? {
@@ -839,7 +843,7 @@ export const useCollectionStore = create<CollectionState>()(
           remapCollectionDependents(s.cards, remainingCards);
         }
         const putBindingsBack = held();
-        const wiped = remainingCards.length === 0 && remainingHistory.length === 0;
+        const removal = holdRemoval(snap, captureCollectionSnapshot(get()));
         try {
           if (wiped) {
             await clearCollection();
@@ -860,13 +864,12 @@ export const useCollectionStore = create<CollectionState>()(
             message: `Removed ${removedCount} card${removedCount === 1 ? '' : 's'}`,
             tone: 'success',
             actionLabel: 'Undo',
-            // Removing the last import wipes the lists too; any other leaves them.
             onAction: () =>
               putBindingsBack(() => {
                 void get()
-                  .restoreCollectionSnapshot(snap)
-                  .then(() => {
-                    if (wiped) void noticeRestoredPrivate('list', snap.lists);
+                  .undoRemoval(removal)
+                  .then((lists) => {
+                    if (lists.length > 0) void noticeRestoredPrivate('list', lists);
                   });
               }),
           });
@@ -1245,6 +1248,7 @@ export const useCollectionStore = create<CollectionState>()(
           fetchErrors: [],
           detectedFormat: '',
           importHistory: [],
+          lists: [],
           error: null,
         });
         // Empties each binder's resolved pinnedCopyIds but RETAINS the durable
@@ -1252,6 +1256,7 @@ export const useCollectionStore = create<CollectionState>()(
         // rather than clearing them forever.
         remapCollectionDependents(prevCards, []);
         const putBindingsBack = held();
+        const removal = holdRemoval(snap, captureCollectionSnapshot(get()));
         try {
           await clearCollection();
         } catch (err) {
@@ -1271,8 +1276,10 @@ export const useCollectionStore = create<CollectionState>()(
             onAction: () =>
               putBindingsBack(() => {
                 void get()
-                  .restoreCollectionSnapshot(snap)
-                  .then(() => noticeRestoredPrivate('list', snap.lists));
+                  .undoRemoval(removal)
+                  .then((lists) => {
+                    if (lists.length > 0) void noticeRestoredPrivate('list', lists);
+                  });
               }),
           });
         }
@@ -1369,38 +1376,18 @@ export const useCollectionStore = create<CollectionState>()(
         }
       },
 
-      restoreCollectionSnapshot: async (snap) => {
-        const prevCards = get().cards;
-        set({
-          cards: snap.cards,
-          fileName: snap.fileName,
-          scryfallHits: snap.scryfallHits,
-          scryfallMisses: snap.scryfallMisses,
-          unresolvedNames: snap.unresolvedNames,
-          // Snapshots predate/omit the retry bucket — a restored collection has
-          // no pending degraded import to retry.
-          fetchErrors: [],
-          detectedFormat: snap.detectedFormat,
-          uploadedAt: snap.uploadedAt,
-          importHistory: snap.importHistory,
-          lists: snap.lists,
-          error: null,
-        });
-        // Deck allocations and binder pins re-derive deterministically from the
-        // restored cards (binders keep their durable key shadow), so restoring
-        // just the collection slice reproduces the prior deck/binder state —
-        // same self-healing path as importCards / restoreFromBackup.
-        remapCollectionDependents(prevCards, snap.cards);
+      undoRemoval: async (removal) => {
+        const current = captureCollectionSnapshot(get());
+        const next = revertRemoval(removal, current);
+        const had = new Set(current.lists.map((l) => l.id));
+        const restoredLists = next.lists.filter((l) => !had.has(l.id));
+        set({ ...next, error: null });
+        // Deck allocations and binder pins re-derive from the restored cards
+        // (binders keep their durable key shadow), the same self-healing path
+        // as importCards / restoreFromBackup.
+        remapCollectionDependents(current.cards, next.cards);
         try {
-          if (
-            snap.cards.length === 0 &&
-            snap.importHistory.length === 0 &&
-            snap.lists.length === 0
-          ) {
-            await clearCollection();
-          } else {
-            await saveCollection(buildStored({ ...get() }));
-          }
+          await saveCollection(buildStored({ ...get() }));
         } catch (err) {
           logger.warn('[store] Failed to persist restored collection:', err);
           set({
@@ -1408,6 +1395,7 @@ export const useCollectionStore = create<CollectionState>()(
               "Undo applied in memory but couldn't be saved locally. It will be lost if you refresh the page.",
           });
         }
+        return restoredLists;
       },
 
       // Binder card customization actions

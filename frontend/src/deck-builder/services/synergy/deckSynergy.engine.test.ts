@@ -38,3 +38,16 @@ describe('the engine the deck page names', () => {
     expect(namedEngine(axes, undefined)?.axis).toBe('tribal');
   });
 });
+
+describe('lands matter is named by its payoffs, not by its lands', () => {
+  const lands = (payoffs: number) => [{ axis: 'landfall' as const, producers: 22, payoffs }];
+
+  it('stays unnamed on a few payoffs among the ramp', () => {
+    expect(namedEngine(lands(3), undefined)).toBeUndefined();
+    expect(namedEngine(lands(5), undefined)).toBeUndefined();
+  });
+
+  it('is named on a real set of them', () => {
+    expect(namedEngine(lands(6), undefined)?.axis).toBe('landfall');
+  });
+});

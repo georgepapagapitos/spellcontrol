@@ -2069,7 +2069,9 @@ describe('web write-through (no durable outbox)', () => {
     expect(toasts.some((t) => /another device/i.test(t.message))).toBe(false);
     const row = await estore.getById('deck', 'd-1');
     expect((row?.data as { n: number }).n).toBe(2);
-    expect(row).toMatchObject({ rev: 102, syncedRev: 102 });
+    expect((serverData as { n: number }).n).toBe(2);
+    // One push or two (the first reads the row, and may already hold both).
+    expect(row).toMatchObject({ rev: serverRev, syncedRev: serverRev });
   });
 
   it('adopts a server deck conflict (reject-stale works on web too)', async () => {
@@ -2212,6 +2214,7 @@ describe('deck conflict panel (E170)', () => {
       // not the value passed to recordUpsert (which is already in IDB by then).
       localDeck: { id: 'd-1', name: 'mine edited' },
       serverDeck: { id: 'd-1', name: 'theirs' },
+      serverRev: 6,
     });
     expect(getDeckConflictCount()).toBe(1);
 

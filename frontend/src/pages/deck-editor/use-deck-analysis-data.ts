@@ -80,14 +80,17 @@ export function useDeckAnalysisData({
   const coachSettings = useCoachSettings(deck, ownedNames, mainboardLimit);
   // The analysis' "cards to consider" fits those settings before its top-30 cut.
   const gapFit = useMemo(
-    () => gapFitBeforePricing(coachSettings.check, ownershipFor),
-    [coachSettings.check, ownershipFor]
+    () => gapFitBeforePricing(coachSettings.check, ownershipFor, coachSettings.cheaperSwap),
+    [coachSettings.check, coachSettings.cheaperSwap, ownershipFor]
   );
   // Under a cap or a budget the cut is made again, over priced cards.
   const pricedGapFit = useMemo(() => {
-    const { fit, savesMoney } = coachSettings;
+    const { fit, cheaperSwap, savesMoney } = coachSettings;
     return fit && savesMoney
-      ? (gap: GapAnalysisCard) => fit(fromGapCard(gap, ownershipFor(gap.name)))
+      ? (gap: GapAnalysisCard) => {
+          const change = fromGapCard(gap, ownershipFor(gap.name));
+          return fit(change) || !!cheaperSwap?.(change);
+        }
       : undefined;
   }, [coachSettings, ownershipFor]);
   // Two sizes, never swapped. The format's size (99) keys the role tables and

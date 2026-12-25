@@ -339,19 +339,68 @@ const CERTAIN_END_RE =
 const isLoop = (c: DetectedComboForWinCon): boolean =>
   c.results.some((r) => /(?<!near-)\binfinite/i.test(r));
 
-/** A loop whose own results end the game. Without the loop, a listed win still
- *  leans on things the data doesn't say (Approach of the Second Sun cast twice);
- *  a near-infinite result anywhere makes it a one-shot. */
-const endsGame = (c: DetectedComboForWinCon): boolean =>
-  isLoop(c) &&
-  !c.results.some((l) => /near-infinite/i.test(l)) &&
-  c.results.some((l) => CERTAIN_END_RE.test(l));
+/** Each opponent's life or library runs out: the loop that mills without end
+ *  finishes it, however Spellbook words the life loss beside it. */
+const millsEveryoneOut = (results: string[]): boolean =>
+  results.some((r) => /^infinite mill$/i.test(r)) &&
+  results.some((r) => /^each (?:opponent|other player) loses the game$/i.test(r));
+
+const BARE_WIN_RE = /^(?:you )?win the game\.?$/i;
+const WINS_ON_EMPTY_RE =
+  /(?:library has no cards in it|greater than or equal to the number of cards in your library), you win the game/;
+
+const noRepeatedName = (library: CardLike[]): boolean =>
+  new Set(library.map((c) => c.name)).size === library.length;
+const noBasicLand = (library: CardLike[]): boolean =>
+  !library.some((c) => /\bbasic\b.*\bland\b/i.test(c.type_line ?? ''));
+
+/** Text that empties your own library, and what the library must be for it to. */
+const EMPTIES_LIBRARY: ReadonlyArray<[RegExp, (library: CardLike[]) => boolean]> = [
+  // Not the one that shuffles the graveyard straight back in.
+  [/exile all (?:the )?cards from your library(?![^]*shuffle your graveyard)/, () => true],
+  [/from the top of your library until you reveal a card with the chosen name/, () => true],
+  [/exile two cards with the same name/, noRepeatedName],
+  [/until you reveal a basic land card/, noBasicLand],
+];
+
+/** A listed win with no loop behind it: the result alone says nothing of what
+ *  it leans on (Approach of the Second Sun cast twice), so the pieces must show
+ *  it. One wins with an empty library, another empties this deck's. */
+function emptiesAndWins(
+  c: DetectedComboForWinCon,
+  deck: ReadonlyMap<string, CardLike>,
+  library: CardLike[]
+): boolean {
+  if (!c.results.some((r) => BARE_WIN_RE.test(r))) return false;
+  const texts = c.cards.map((name) => {
+    const card = deck.get(name);
+    return card ? parseCard(card).oracle : '';
+  });
+  return (
+    texts.some((t) => WINS_ON_EMPTY_RE.test(t)) &&
+    texts.some((t) => EMPTIES_LIBRARY.some(([re, can]) => re.test(t) && can(library)))
+  );
+}
+
+/** A loop whose own results end the game, or a library emptied into a win.
+ *  A near-infinite result makes any other line a one-shot. */
+function certainEnd(
+  c: DetectedComboForWinCon,
+  deck: ReadonlyMap<string, CardLike>,
+  library: CardLike[]
+): boolean {
+  if (millsEveryoneOut(c.results)) return true;
+  if (c.results.some((l) => /near-infinite/i.test(l))) return false;
+  if (isLoop(c) && c.results.some((l) => CERTAIN_END_RE.test(l))) return true;
+  return emptiesAndWins(c, deck, library);
+}
 
 /** "Commander Spellbook"-neutral line under the combo path: every piece of one
  *  example, and no kind of result. */
 function comboSummary(
   winning: readonly DetectedComboForWinCon[],
-  complete: readonly DetectedComboForWinCon[]
+  complete: readonly DetectedComboForWinCon[],
+  endsGame: (c: DetectedComboForWinCon) => boolean
 ): string {
   const certain = winning.filter(endsGame);
   const [from, n] = certain.length > 0 ? [certain, certain.length] : [winning, complete.length];
@@ -407,6 +456,9 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
     if (cmd && !cards.some((c) => c.name === cmd.name)) scanCards.push(cmd);
   }
   const library = (names: string[]) => names.filter((n) => !commandZone.has(n));
+  const byName = new Map(scanCards.map((c) => [c.name, c]));
+  const drawn = cards.filter((c) => !commandZone.has(c.name));
+  const endsGame = (c: DetectedComboForWinCon) => certainEnd(c, byName, drawn);
   // "Online" for a strategic plan = the same critical mass the detector itself
   // required to call it a plan (see strategicQualifies / the poison gate).
   const strategicAssembly = (names: string[], need: number) => {
@@ -465,7 +517,7 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
       category: 'infinite-combo',
       // Approach of the Second Sun and a wheel win the game; nothing loops.
       label: input.forPage && !comboWin.some(isLoop) ? 'Combo' : 'Infinite combo',
-      summary: comboSummary(comboWin, complete),
+      summary: comboSummary(comboWin, complete, endsGame),
       evidence: distinct(allCards),
       score: 5 + comboWin.length * 3,
       // Assembled = every library piece of any ONE complete combo drawn.
@@ -800,7 +852,8 @@ export function detectWinConditions(input: WinConditionInput): WinConditionAnaly
     if (!comboWin.some(endsGame)) return false;
     if (comboWin.some((c) => c.cards.some((n) => commandZone.has(n)))) return true;
     const alone = [...listed, ...unled].every((c) => c === path || c.category === 'alt-win');
-    return comboWin.filter(isLoop).length > 1 && alone && creatureCount < PAGE_MIN.combat;
+    const lines = comboWin.filter((c) => isLoop(c) || endsGame(c));
+    return lines.length > 1 && alone && creatureCount < PAGE_MIN.combat;
   };
   // No primary with paths listed means "say nothing", not "no way to win".
   const primary = listed.length > 0 && stated(listed[0]) ? listed[0] : null;

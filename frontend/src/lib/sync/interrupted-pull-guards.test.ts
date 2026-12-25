@@ -247,8 +247,13 @@ describe('a tab whose stores were read mid-pull', () => {
     const { settleTrade } = await import('@/lib/trade/use-trade-settlement');
     const offer = { id: 't1', status: 'accepted', settled: false, give: [], receive: [] };
 
+    // Settlement catches up first; while that fails too, it must not settle.
+    server.failAt = server.served + 1;
     expect(await settleTrade(offer as never)).toBe(false);
     expect(spies.settled).not.toHaveBeenCalled();
+
+    server.failAt = 0;
+    expect(await settleTrade(offer as never)).toBe(true);
   });
 });
 

@@ -31,8 +31,10 @@ export interface SuggestionRow {
   /** Functional role label, e.g. "Ramp" (staples only). */
   roleLabel?: string;
   imageUrl?: string;
-  /** EDHREC price string (staples/gems) — shown for `unowned` buy candidates. */
+  /** Price string (staples/gems) — shown for `unowned` buy candidates. */
   price?: string | null;
+  /** What `price` is in; absent means USD. */
+  priceCurrency?: 'USD' | 'EUR';
   /** The combo this card finishes, in words (combos only, `comboLine`). */
   comboLine?: string;
   /** Evidence behind a gem, strongest first (gems only) — the UI renders the
@@ -144,6 +146,7 @@ export function buildSuggestionRows(
       roleLabel: g.roleLabel,
       imageUrl: g.imageUrl,
       price: g.price,
+      priceCurrency: g.priceCurrency,
     });
   }
   // Available-first, then by inclusion %.
@@ -204,6 +207,7 @@ export function buildSuggestionRows(
       kind: 'gem',
       ownership,
       price: g.price,
+      priceCurrency: g.priceCurrency,
       signals: g.signals,
     });
   }

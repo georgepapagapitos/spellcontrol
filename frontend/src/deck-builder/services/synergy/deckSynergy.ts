@@ -51,6 +51,8 @@ export function isEngine(producers: number, payoffs: number): boolean {
  *  how many of them each half needs when the win path doesn't already point there. */
 export const NAMED_ENGINE_MIN = 14;
 const NAMED_HALF_MIN = 3;
+/** Every deck runs lands and most ramp, so lands-matter is named by its payoffs. */
+const NAMED_PAYOFF_MIN: Partial<Record<AxisKey, number>> = { landfall: 6 };
 
 /** The engines a win path runs on. A path not listed points at none. */
 export const PATH_AXES: Partial<Record<WinConCategory, readonly AxisKey[]>> = {
@@ -80,6 +82,7 @@ export function namedEngine<
     // every-player draws feed a punisher deck.
     .filter((a) => a.axis !== 'grouphug' && !a.unnamed)
     .filter((a) => isEngine(a.producers, a.payoffs) && a.producers + a.payoffs >= NAMED_ENGINE_MIN)
+    .filter((a) => a.payoffs >= (NAMED_PAYOFF_MIN[a.axis] ?? 0))
     .sort((a, b) => b.producers + b.payoffs - (a.producers + a.payoffs));
   const onPath = big.find((a) => path.includes(a.axis));
   const strong = big.find((a) => Math.min(a.producers, a.payoffs) >= NAMED_HALF_MIN);

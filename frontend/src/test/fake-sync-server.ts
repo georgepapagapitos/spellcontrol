@@ -40,6 +40,10 @@ interface FakeServer {
   beforePush?: () => unknown;
   /** This many pushes are applied, then reject: the answer never arrives. */
   lostAnswers: number;
+  /** Trade offers whose side is marked settled. */
+  settled: Set<string>;
+  /** Every push is refused with this status and message. */
+  refusal?: { status: number; message: string };
 }
 
 export const server = ((globalThis as { __fakeSync?: FakeServer }).__fakeSync ??= {
@@ -57,6 +61,7 @@ export const server = ((globalThis as { __fakeSync?: FakeServer }).__fakeSync ??
   conflicted: [] as string[],
   pushFails: false,
   lostAnswers: 0,
+  settled: new Set<string>(),
 });
 
 export const authApi = {
@@ -99,13 +104,37 @@ export const authApi = {
     upserts,
     deletions,
     cardGroupChecks = [],
+    settleTrade,
   }: {
     upserts: Op[];
     deletions: Op[];
     cardGroupChecks?: Check[];
+    settleTrade?: { offerId: string; counterpartyId: string };
   }) => {
     await server.beforePush?.();
     if (server.pushFails) throw new Error('network');
+    if (server.refusal) {
+      throw Object.assign(new Error(server.refusal.message), { status: server.refusal.status });
+    }
+    // The claim (backend trades/settle-claim.ts): nothing is written without it.
+    let settle: 'done' | undefined;
+    if (settleTrade) {
+      const verdict = (v: string) => ({
+        applied: [],
+        conflicts: [],
+        settle: v,
+        cursor: server.rev,
+      });
+      if (server.settled.has(settleTrade.offerId)) return verdict('already');
+      const mustExist = [
+        ...deletions.filter((d) => d.kind === 'card'),
+        ...upserts.filter((u) => u.kind === 'binder'),
+      ];
+      const gone = (o: Op) => server.rows.get(`${o.kind}:${o.id}`)?.deletedAt !== null;
+      if (mustExist.some(gone)) return verdict('stale');
+      server.settled.add(settleTrade.offerId);
+      settle = 'done';
+    }
     server.pushed.push(structuredClone({ upserts, deletions }));
     if (cardGroupChecks.length > 500) throw new Error('400 Too many cardGroupChecks');
     if (upserts.length + deletions.length > 5000) throw new Error('413 Batch too large');
@@ -169,7 +198,7 @@ export const authApi = {
       server.lostAnswers--;
       throw new Error('network');
     }
-    return { applied, conflicts, cursor: server.rev };
+    return { applied, conflicts, cursor: server.rev, ...(settle ? { settle } : {}) };
   },
 };
 
@@ -322,6 +351,8 @@ export async function resetFake(): Promise<void> {
   server.pushFails = false;
   server.beforePush = undefined;
   server.lostAnswers = 0;
+  server.settled.clear();
+  server.refusal = undefined;
 }
 
 /** A signed-in tab that already holds two cards and three decks. */

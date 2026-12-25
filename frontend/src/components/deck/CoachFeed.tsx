@@ -392,7 +392,7 @@ export function CoachFeed({
     const reasons = settingsBreak ? unfiltered.map(settingsBreak) : [];
     const kept = settingsBreak ? unfiltered.filter((_, i) => reasons[i] === null) : unfiltered;
     return [
-      withoutDismissed(kept, hidden.list),
+      withoutDismissed(kept, hidden.list, settingsBreak && ((c) => !settingsBreak(c))),
       reasons.filter((r): r is SettingsBreak => r !== null),
     ] as const;
   }, [unfiltered, settingsBreak, hidden.list]);

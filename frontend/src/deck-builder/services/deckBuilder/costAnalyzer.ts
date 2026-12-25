@@ -3,6 +3,8 @@ import type { RecommendedCard } from './deckAnalyzer';
 import { getCardPrice, getCardImageUrl } from '@/deck-builder/services/scryfall/client';
 import { primaryTypeOf } from '@/lib/coach/card-matching';
 import { stampedRole } from '@/deck-builder/services/tagger/client';
+import { getOwnPrice } from '@/lib/collection/printing-prices';
+import type { Currency } from '@/lib/collection/currency';
 
 /**
  * Cost optimizer — suggests cheaper, role-equivalent replacements for the most
@@ -20,7 +22,9 @@ export type CostConfidence = 'drop-in' | 'sidegrade' | 'budget';
 export interface CostSwapRow {
   id: string; // current card name (unique within a deck list)
   currentName: string;
-  currentPrice: number; // USD
+  currentPrice: number;
+  /** What the row's figures are in; absent means USD. */
+  currency?: Currency;
   currentInclusion: number;
   currentCmc?: number;
   currentImageUrl?: string; // if cheaply available; else omit (UI falls back)
@@ -57,6 +61,8 @@ export interface BuildCostPlanOptions {
    * Fierce Bee "plays nearly the same" as Undead Warchief, T171 re-gate).
    */
   inclusionOf?: (name: string) => number | undefined;
+  /** What the deck's cap and budget are in (default USD); the pool is priced in it. */
+  currency?: Currency;
 }
 
 /**
@@ -253,7 +259,8 @@ function resolveImageUrl(card: ScryfallCard): string | undefined {
  * commander(s), must-includes, basic lands, and any card with no price.
  *
  * Pure — no I/O. Prices come from the already-resolved `ScryfallCard.prices`
- * (current cards) and `RecommendedCard.price` strings (the candidate pool).
+ * (current cards) and `RecommendedCard.price` strings (the candidate pool),
+ * both in `opts.currency`. A card with no price in it gets no row.
  */
 export function buildCostPlan(
   cards: ScryfallCard[],
@@ -288,8 +295,9 @@ export function buildCostPlan(
   // A replacement already offered for another card: a deck takes it once.
   const offered = new Set<string>();
 
+  const euros = opts.currency === 'EUR';
   for (const card of cards) {
-    const price = parsePrice(getCardPrice(card, 'USD'));
+    const price = parsePrice(euros ? getOwnPrice(card, 'EUR') : getCardPrice(card, 'USD'));
     if (price != null) currentTotal += price;
 
     if (
@@ -354,6 +362,7 @@ export function buildCostPlan(
       savings: price - suggestion.price,
       confidence,
       category: isLand ? 'land' : 'spell',
+      ...(euros && { currency: 'EUR' as const }),
     };
     if (isLand) landRows.push(row);
     else spellRows.push(row);

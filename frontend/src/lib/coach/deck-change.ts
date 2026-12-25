@@ -168,6 +168,8 @@ export interface Change {
   deltaPrice?: number;
   /** What `deltaPrice` is in; absent means USD. */
   priceCurrency?: Currency;
+  /** A swap's incoming card's own price, in `priceCurrency`, when the row has no difference to read. */
+  inPrice?: number;
   /** Budget-swap confidence tier: how closely the suggestion matches the card being replaced. */
   confidence?: string;
 
@@ -288,6 +290,7 @@ export function fromSynergySuggestion(s: SynergySuggestion, ownership?: ChangeOw
     }),
     ownership,
     deltaPrice: parsePrice(s.price ?? null) ?? undefined,
+    priceCurrency: s.priceCurrency,
     inclusion: s.inclusion,
     isThemeSynergy: true,
     group: s.axisLabel,
@@ -416,6 +419,7 @@ export function fromOptimizeCard(
     }),
     ownership: kind === 'cut' ? undefined : ownership,
     deltaPrice: o.price != null ? (parsePrice(o.price) ?? undefined) : undefined,
+    priceCurrency: o.priceCurrency,
     role: o.role,
     roleLabel: o.roleLabel,
     inclusion: o.inclusion ?? undefined,
@@ -819,6 +823,7 @@ export function fromCostSwapRow(row: CostSwapRow, ownership?: ChangeOwnership): 
     reason: COST_REASON[row.confidence],
     ownership,
     deltaPrice: -row.savings,
+    priceCurrency: row.currency,
     confidence: row.confidence,
     inclusion: row.suggestionInclusion,
     cmc: row.suggestionCmc,

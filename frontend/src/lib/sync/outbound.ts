@@ -68,16 +68,11 @@ export function batchEnd(muts: readonly queue.Mutation[], start: number, max: nu
 }
 
 /**
- * Build the /api/sync POST body from a batch of mutations. For deck upserts the
- * optimistic-concurrency `clientRev` is re-derived from the LIVE IDB `syncedRev`
- * at send time — never the value baked when the edit was enqueued. A second
- * same-device edit to a deck, made before the first push's ack stamped the new
- * `syncedRev`, would otherwise carry a stale base rev: the server's strict
- * `rev = clientRev` check would reject it as a cross-device conflict, firing a
- * spurious "changed on another device" toast and silently dropping the edit —
- * all on one device. Reading the freshly-stamped `syncedRev` here keeps each
- * dependent push chained to the rev our own prior push produced. A genuine
- * cross-device conflict still trips: that base never got stamped forward locally.
+ * Build the /api/sync POST body from a batch of mutations. A deck upsert is sent
+ * from the device's row, not from the mutation: the row holds the latest edit
+ * together with the rev of the server copy it was made on (`syncedRev`, moved
+ * only as `deck-base.ts` allows). A row with a rev of its own has nothing left to
+ * send: the server holds it already, or it replaced the edit after a refusal.
  *
  * `cardGroupChecks` (E129) gets the same send-time re-derivation treatment,
  * for the same reason: a mutation's `cardGroup` tag (baked at enqueue time)
@@ -130,8 +125,13 @@ export async function buildOutbound(
         ...(m.kind === 'card' && m.importId !== undefined ? { importId: m.importId } : {}),
       };
       if (m.kind === 'deck') {
-        const rev = baseRevFor(await estore.getById('deck', m.id));
-        if (rev > 0) upsert.clientRev = rev;
+        const row = await estore.getById('deck', m.id);
+        if (row) {
+          if (row.deletedAt != null || row.rev > 0) continue;
+          upsert.data = row.data;
+          const rev = baseRevFor(row);
+          if (rev > 0) upsert.clientRev = rev;
+        }
       }
       if (m.kind === 'card' && m.cardGroup) {
         candidateGroups.set(cardGroupKeyStr(m.cardGroup), m.cardGroup);

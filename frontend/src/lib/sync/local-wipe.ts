@@ -3,6 +3,7 @@ import * as queue from './mutation-queue';
 import * as estore from './entity-store';
 import { clearAnalysisCache } from '@/lib/deck-analysis/deck-analysis-cache';
 import { clearMovers, clearValueHistory } from '@/lib/collection/value-history';
+import { TRADE_NOTES_KEY } from '@/lib/trade/trade-notes';
 import { toast, useToastsStore } from '@/store/toasts';
 import { isForeignSession } from './device-session';
 
@@ -119,6 +120,12 @@ export async function wipePersistent(stamp?: string): Promise<boolean> {
   // and price movers. Best effort, like the log's writes: a blocked IndexedDB
   // must not stop a logout.
   await Promise.all([clearValueHistory(), clearMovers()]).catch(() => {});
+  // And what an unfinished trade still had to say names its cards and decks.
+  try {
+    localStorage.removeItem(TRADE_NOTES_KEY);
+  } catch {
+    /* no storage: nothing was kept */
+  }
   if (ok) clearMarker();
   reportWipe(ok);
   return ok;

@@ -38,6 +38,11 @@ vi.mock('@/lib/collection/card-prices', async () => {
     getPrice: (id: string) => (id in pinned ? { usd: pinned[id], eur: pinned[id] } : undefined),
   };
 });
+let refusal: string | undefined;
+vi.mock('@/lib/trade/use-trade-settlement', () => ({
+  settleTrade: vi.fn(),
+  settlementRefusal: () => refusal,
+}));
 const removeTrade = vi.fn();
 const declineTrade = vi.fn();
 const withdrawTrade = vi.fn();
@@ -189,6 +194,16 @@ describe('settled note', () => {
     });
     // Three named, the tail counted — 40 lines a side is legal on the wire.
     expect(screen.getByRole('status').textContent).toContain('and 1 more');
+  });
+
+  it('says why a trade the server refuses is not in the collection (E1238)', () => {
+    refusal = 'This account has reached its 200 MB storage limit.';
+    storeState = { cards: [card({ copyId: 'c1' })], binders: [binder()] };
+    mount({ ...settled, settled: false });
+    expect(screen.getByRole('status').textContent).toBe(
+      'Not in your collection yet. This account has reached its 200 MB storage limit.'
+    );
+    refusal = undefined;
   });
 
   it('says nothing about filing while the trade is still settling', () => {

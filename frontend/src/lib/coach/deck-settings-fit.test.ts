@@ -37,6 +37,7 @@ const gapRow = (name: string, owned = false) =>
 const open: CoachDeckSettings = {
   maxCardPrice: null,
   deckBudget: null,
+  currency: 'USD',
   maxRarity: null,
   collectionStrategy: null,
   collectionOwnedPercent: 75,

@@ -230,6 +230,9 @@
 }
 
 .deck-identity-card-check-label {
+  /* "Commander identity" at 200% text on 320px: break rather than run off. */
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--text-secondary);
 }
 

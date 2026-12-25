@@ -384,6 +384,8 @@ export interface HiddenGemRow {
   name: string;
   typeLine: string;
   price: string | null;
+  /** What `price` is in; absent means USD. */
+  priceCurrency?: 'USD' | 'EUR';
   cmc?: number;
   /** EDHREC inclusion % when the commander page lists the card (always below
    *  the engine's low-inclusion ceiling — that's what makes it hidden). */
