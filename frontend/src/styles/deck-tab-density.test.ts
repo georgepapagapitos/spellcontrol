@@ -84,6 +84,46 @@ describe('Coach rows', () => {
   });
 });
 
+describe('Coach tab layout', () => {
+  const feed = read('../components/deck/CoachFeed.css');
+
+  it('runs the page width, lined up with the header and tabs', () => {
+    expect(rule(feed, '.coach-feed')).not.toMatch(/max-width|margin-inline/);
+    expect(rule(read('deck-builder-analysis.css'), '.deck-bento.deck-bento--tune')).toMatch(
+      /max-width:\s*none/
+    );
+    expect(rule(feed, '.coach-section > .btn-link,\n.coach-folds .btn-link')).toMatch(
+      /padding-inline:\s*0/
+    );
+  });
+
+  it('labels a fold in bold', () => {
+    expect(
+      rule(feed, '.coach-fold > .disclosure > .disclosure-toggle > .disclosure-title')
+    ).toMatch(/font-weight:\s*600/);
+  });
+
+  it('sets the cut note and the switch label at body size', () => {
+    expect(feed).toMatch(
+      /\.coach-feed-collection-strip,\s*\.coach-feed-empty-filter \{[^}]*font-size:\s*var\(--text-sm\)/
+    );
+    expect(rule(feed, '.coach-owned .switch-row-label')).toMatch(/font-size:\s*var\(--text-sm\)/);
+    expect(rule(feed, '.coach-owned .switch-row')).toMatch(/min-height:\s*44px/);
+  });
+
+  it('draws a switch track, and no row ⋮', () => {
+    expect(rule(read('../components/shared/form.css'), '.switch-row-track')).toMatch(
+      /width:\s*40px/
+    );
+    expect(
+      rule(
+        read('../components/deck/CoachRow.css'),
+        '.coach-row .coach-row-menu .suggestion-menu-trigger'
+      )
+    ).toMatch(/visibility:\s*hidden/);
+  });
+});
+
 describe('Next best move', () => {
   const css = read('../components/deck/NextBestMove.css');
 

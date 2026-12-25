@@ -23,6 +23,8 @@ export interface WhyFactor {
   /** Plain-English, self-contained line. */
   text: string;
   tone: FactorTone;
+  /** A grade or a target, not a measured fact: the Coach preview leaves it out. */
+  claim?: boolean;
 }
 
 // A listed card can sit under half a percent: never worded as 0%.
@@ -71,8 +73,8 @@ export function buildSwapAlternativeFactors(s: SwapAlternativeSignals): WhyFacto
     const word = stapleWord(s.inclusion);
     out.push(
       word === 'fringe'
-        ? { text: `A fringe pick (${pct(s.inclusion)})`, tone: 'neutral' }
-        : { text: `A ${word} in similar decks (${pct(s.inclusion)})`, tone: 'pro' }
+        ? { text: `A fringe pick (${pct(s.inclusion)})`, tone: 'neutral', claim: true }
+        : { text: `A ${word} in similar decks (${pct(s.inclusion)})`, tone: 'pro', claim: true }
     );
   }
   if (typeof s.synergy === 'number' && synergyPct(s.synergy) >= 1) {
@@ -119,18 +121,23 @@ export function buildBudgetSwapFactors(s: BudgetSwapSignals): WhyFactor[] {
         ? 'Plays nearly the same. Same curve slot and play-rate.'
         : 'Plays nearly the same. Similar play-rate.',
       tone: 'pro',
+      claim: true,
     });
   } else if (s.confidence === 'sidegrade') {
     out.push({ text: 'Less played, but the same mana cost.', tone: 'neutral' });
   } else {
-    out.push({ text: 'A step down in power for the savings.', tone: 'con' });
+    out.push({ text: 'A step down in power for the savings.', tone: 'con', claim: true });
   }
   if (typeof s.suggestionInclusion === 'number' && s.suggestionInclusion > 0) {
     const word = stapleWord(s.suggestionInclusion);
     out.push(
       word === 'fringe'
-        ? { text: `A fringe pick (${pct(s.suggestionInclusion)})`, tone: 'neutral' }
-        : { text: `Still a ${word} in similar decks (${pct(s.suggestionInclusion)})`, tone: 'pro' }
+        ? { text: `A fringe pick (${pct(s.suggestionInclusion)})`, tone: 'neutral', claim: true }
+        : {
+            text: `Still a ${word} in similar decks (${pct(s.suggestionInclusion)})`,
+            tone: 'pro',
+            claim: true,
+          }
     );
   }
   if (s.owned) {
@@ -168,7 +175,8 @@ export function buildGapAddFactors(s: GapAddSignals): WhyFactor[] {
   }
   if (s.liftedBy?.length) {
     out.push({
-      text: `Often played with ${s.liftedBy.join(', ')}`,
+      // A name with its own comma would read as two.
+      text: `Often played with ${s.liftedBy.join(s.liftedBy.some((n) => n.includes(',')) ? '; ' : ', ')}`,
       tone: 'pro',
     });
   }
@@ -176,8 +184,8 @@ export function buildGapAddFactors(s: GapAddSignals): WhyFactor[] {
     const word = stapleWord(s.inclusion);
     out.push(
       word === 'fringe'
-        ? { text: `A fringe pick (${pct(s.inclusion)})`, tone: 'neutral' }
-        : { text: `A ${word} in similar decks (${pct(s.inclusion)})`, tone: 'pro' }
+        ? { text: `A fringe pick (${pct(s.inclusion)})`, tone: 'neutral', claim: true }
+        : { text: `A ${word} in similar decks (${pct(s.inclusion)})`, tone: 'pro', claim: true }
     );
   }
   if (typeof s.synergy === 'number' && synergyPct(s.synergy) >= 1) {
@@ -191,6 +199,7 @@ export function buildGapAddFactors(s: GapAddSignals): WhyFactor[] {
     out.push({
       text: 'Fits the commander, though few decks play it.',
       tone: 'neutral',
+      claim: true,
     });
   }
   return out;
@@ -219,7 +228,11 @@ export function buildSynergyPickFactors(s: SynergyPickSignals): WhyFactor[] {
   );
   out.push(
     typeof s.inclusion === 'number' && s.inclusion > 0
-      ? { text: `Under the radar: ${pct(s.inclusion)} of similar decks run it`, tone: 'neutral' }
+      ? {
+          text: `Under the radar: ${pct(s.inclusion)} of similar decks run it`,
+          tone: 'neutral',
+          claim: true,
+        }
       : {
           text: 'EDHREC lists no play rate for it with this commander.',
           tone: 'neutral',
@@ -243,24 +256,29 @@ export interface OptimizeSignals {
 function optimizeCutLine(s: OptimizeSignals): WhyFactor | null {
   const cat = s.reasonCategory ?? '';
   if (cat === 'tapland')
-    return { text: 'Enters tapped: a tempo tax every time you draw it', tone: 'pro' };
+    return { text: 'Enters tapped: a tempo tax every time you draw it', tone: 'pro', claim: true };
   if (cat === 'excess-land') return { text: 'Cuts a land.', tone: 'pro' };
   if (cat === 'oversupplied-basic')
-    return { text: 'More basics of this color than you need', tone: 'pro' };
+    return { text: 'More basics of this color than you need', tone: 'pro', claim: true };
   if (cat === 'color-rebalance')
     return {
       text: 'A spare basic in this color. Land count stays the same.',
       tone: 'pro',
     };
   if (cat.startsWith('excess:'))
-    return { text: `Role: ${s.roleLabel ?? 'this one'}. The weakest card in it.`, tone: 'pro' };
+    return {
+      text: `Role: ${s.roleLabel ?? 'this one'}. The weakest card in it.`,
+      tone: 'pro',
+      claim: true,
+    };
   if (cat === 'off-package')
     return {
       text: 'Nothing else here plays with it.',
       tone: 'pro',
+      claim: true,
     };
   if (cat === 'low-synergy')
-    return { text: "Underperforms in this commander's decks", tone: 'pro' };
+    return { text: "Underperforms in this commander's decks", tone: 'pro', claim: true };
   if (cat === 'curve-fix' && s.cmc !== undefined)
     return { text: `Costs ${s.cmc} mana.`, tone: 'pro' };
   return null; // low-inclusion & unknown: the inclusion line below carries it
@@ -276,11 +294,13 @@ function optimizeAddLine(s: OptimizeSignals): WhyFactor | null {
       text: 'Adds a mana source.',
       tone: 'pro',
     };
-  if (cat === 'color-fix') return { text: "Fixes a color you're short on", tone: 'pro' };
+  if (cat === 'color-fix')
+    return { text: "Fixes a color you're short on", tone: 'pro', claim: true };
   if (cat === 'color-rebalance')
     return {
       text: 'Fixes a color shortfall. Land count stays the same.',
       tone: 'pro',
+      claim: true,
     };
   if (cat === 'flex-land')
     return { text: "A land that's also a spell, so flooding costs less.", tone: 'pro' };
@@ -308,15 +328,15 @@ export function buildOptimizeFactors(kind: 'add' | 'cut', s: OptimizeSignals): W
     if (kind === 'cut') {
       out.push(
         s.inclusion < 25
-          ? { text: `Lightly played here (${pct(s.inclusion)} of decks)`, tone: 'pro' }
+          ? { text: `Lightly played here (${pct(s.inclusion)} of decks)`, tone: 'pro', claim: true }
           : { text: `Played in ${pct(s.inclusion)} of decks`, tone: 'neutral' }
       );
     } else {
       const word = stapleWord(s.inclusion);
       out.push(
         word === 'fringe'
-          ? { text: `A fringe pick (${pct(s.inclusion)})`, tone: 'neutral' }
-          : { text: `A ${word} in similar decks (${pct(s.inclusion)})`, tone: 'pro' }
+          ? { text: `A fringe pick (${pct(s.inclusion)})`, tone: 'neutral', claim: true }
+          : { text: `A ${word} in similar decks (${pct(s.inclusion)})`, tone: 'pro', claim: true }
       );
     }
   }
@@ -358,6 +378,8 @@ const BRACKET_SIGNAL_LINES: Record<string, string> = {
   'upshift-fill': 'A proven staple that adds power',
 };
 
+const GRADED_SIGNALS = new Set(['stax', 'upshift-fill']);
+
 /**
  * Why a Bracket Fit move gets the deck to its target — the signal line says
  * what the card means for bracket rules; a swap adds the like-for-like comfort.
@@ -365,7 +387,7 @@ const BRACKET_SIGNAL_LINES: Record<string, string> = {
 export function buildBracketMoveFactors(s: BracketMoveSignals): WhyFactor[] {
   const out: WhyFactor[] = [];
   const line = BRACKET_SIGNAL_LINES[s.signal];
-  if (line) out.push({ text: line, tone: 'pro' });
+  if (line) out.push({ text: line, tone: 'pro', claim: GRADED_SIGNALS.has(s.signal) });
   if (s.type === 'swap' && s.roleLabel) {
     out.push({
       text: `Same ${s.roleLabel} slot. Only the power changes.`,
@@ -376,8 +398,8 @@ export function buildBracketMoveFactors(s: BracketMoveSignals): WhyFactor[] {
     const word = stapleWord(s.inclusion);
     out.push(
       word === 'fringe'
-        ? { text: `A fringe pick (${pct(s.inclusion)})`, tone: 'neutral' }
-        : { text: `A ${word} in similar decks (${pct(s.inclusion)})`, tone: 'pro' }
+        ? { text: `A fringe pick (${pct(s.inclusion)})`, tone: 'neutral', claim: true }
+        : { text: `A ${word} in similar decks (${pct(s.inclusion)})`, tone: 'pro', claim: true }
     );
   }
   return out;
@@ -408,6 +430,7 @@ export function buildLandUpgradeFactors(s: LandUpgradeSignals): WhyFactor[] {
     out.push({
       text: `Covers ${s.fixesShortColors.join(' and ')}, which the deck was short on`,
       tone: 'pro',
+      claim: true,
     });
   } else if (s.addsColors.length > 0) {
     out.push({
@@ -416,12 +439,12 @@ export function buildLandUpgradeFactors(s: LandUpgradeSignals): WhyFactor[] {
     });
   }
   if (s.strongerFixing) {
-    out.push({ text: 'Stronger fixing or extra upside', tone: 'neutral' });
+    out.push({ text: 'Stronger fixing or extra upside', tone: 'neutral', claim: true });
   }
   out.push(
     s.owned
       ? { text: 'A land you already own.', tone: 'pro' }
-      : { text: "Worth acquiring. You don't own it yet.", tone: 'neutral' }
+      : { text: "Worth acquiring. You don't own it yet.", tone: 'neutral', claim: true }
   );
   return out;
 }
@@ -447,7 +470,7 @@ export function buildComboCompletionFactors(s: ComboCompletionSignals): WhyFacto
   });
   if (typeof s.popularity === 'number' && s.popularity >= 1000) {
     out.push({
-      text: `A proven line: ${s.popularity.toLocaleString()} decks run this combo`,
+      text: `${s.popularity.toLocaleString()} decks run this combo.`,
       tone: 'pro',
     });
   }
@@ -529,7 +552,7 @@ export function buildCutFactors(s: CutSignals): WhyFactor[] {
   if (typeof s.inclusion === 'number' && s.inclusion > 0) {
     out.push(
       s.inclusion < 25
-        ? { text: `Lightly played here (${pct(s.inclusion)} of decks)`, tone: 'pro' }
+        ? { text: `Lightly played here (${pct(s.inclusion)} of decks)`, tone: 'pro', claim: true }
         : { text: `Played in ${pct(s.inclusion)} of decks`, tone: 'neutral' }
     );
   }
@@ -549,5 +572,10 @@ export function buildCutFactors(s: CutSignals): WhyFactor[] {
  * "Lightly played here".
  */
 export function buildMisfitFactors(reasons: { label: string; detail: string }[]): WhyFactor[] {
-  return reasons.map((r) => ({ text: r.detail, tone: 'pro' as const }));
+  return reasons.map((r) => ({
+    text: r.detail,
+    tone: 'pro' as const,
+    // The inclusion floor is a target, and "theme bucket" is the engine's word.
+    ...(/inclusion floor|theme bucket/.test(r.detail) && { claim: true }),
+  }));
 }

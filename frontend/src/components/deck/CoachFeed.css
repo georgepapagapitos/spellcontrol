@@ -13,8 +13,6 @@
   flex-direction: column;
   gap: var(--space-5);
   width: 100%;
-  max-width: 74rem;
-  margin-inline: auto;
   min-width: 0;
 }
 
@@ -27,9 +25,11 @@
   scroll-margin-top: var(--space-5);
 }
 
+/* "Show N more" starts where the text above it does. */
 .coach-section > .btn-link,
 .coach-folds .btn-link {
   align-self: flex-start;
+  padding-inline: 0;
 }
 
 @media (pointer: coarse) {
@@ -61,12 +61,20 @@
 /* "Only cards I own": the settings switch, sized to its words beside a title. */
 .coach-owned .switch-row {
   width: auto;
+  min-height: 44px;
   border: 0;
   padding-block: 0;
   gap: var(--space-2);
 }
 
-.coach-feed-note {
+.coach-owned .switch-row-label {
+  font-size: var(--text-sm);
+  text-wrap: balance;
+}
+
+.coach-feed-note,
+.coach-feed-collection-strip,
+.coach-feed-empty-filter {
   margin: var(--space-1) 0;
   font-size: var(--text-sm);
   color: var(--text-secondary);
@@ -117,7 +125,7 @@
   overflow-wrap: anywhere;
   font-family: inherit;
   font-size: var(--text-sm);
-  font-weight: 400;
+  font-weight: 600;
   color: var(--text-primary);
 }
 

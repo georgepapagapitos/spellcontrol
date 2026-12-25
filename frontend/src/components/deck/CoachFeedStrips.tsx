@@ -56,11 +56,7 @@ export function CutsLaneStatus({
     );
   }
   if (rows === 0 && lane.withheld > 0) {
-    return (
-      <p className="coach-feed-empty-filter">
-        Nothing to cut. No weak card here has a better one to take its place.
-      </p>
-    );
+    return <p className="coach-feed-empty-filter">No cut here has a replacement to suggest.</p>;
   }
   return null;
 }

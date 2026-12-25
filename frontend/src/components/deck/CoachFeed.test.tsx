@@ -204,9 +204,7 @@ describe('CoachFeed', () => {
         })}
       />
     );
-    expect(
-      screen.getByText('Often played with Beast Whisperer and Canopy Tactician.')
-    ).toBeTruthy();
+    expect(screen.getByText('Adds ramp.')).toBeTruthy();
     expect(screen.getByRole('list', { name: 'Cards to try' }).textContent).toContain(
       '64% of Lathril decks'
     );
@@ -361,9 +359,51 @@ describe('CoachFeed', () => {
     expect(rowNames('Cards to try')).not.toContain('Bad Card');
     expect(rowNames('Cards you could cut')).toEqual(['Bad Card']);
     expect(screen.getByRole('button', { name: 'Cut Bad Card' })).toBeTruthy();
-    expect(screen.getByRole('list', { name: 'Cards you could cut' }).textContent).toContain(
+    // The engine's own label is a verdict: the row states its play rate and no more.
+    expect(screen.getByRole('list', { name: 'Cards you could cut' }).textContent).not.toContain(
       'weak fit'
     );
+  });
+
+  it('lists a land with a swap under "Better lands" only, not also as an add', () => {
+    const land = { name: 'Command Tower', inclusion: 70 } as GapAnalysisCard;
+    const landUpgrades = [
+      {
+        outName: 'Tranquil Thicket',
+        inName: 'Command Tower',
+        inCard: { name: 'Command Tower', type_line: 'Land', cmc: 0 },
+        reason: 'x',
+        fixesShortColors: [],
+        addsColors: ['B'],
+        inScore: 50,
+        outScore: 20,
+        owned: false,
+      },
+    ] as unknown as CoachFeedProps['landUpgrades'];
+    render(
+      <CoachFeed
+        {...makeProps({
+          gaps: [gap, land],
+          landUpgrades,
+          deckNames: new Set(['smothering tithe', 'tranquil thicket']),
+        })}
+      />
+    );
+    expect(rowNames('Better lands')).toEqual(['Command Tower']);
+    expect(rowNames('Cards to try')).not.toContain('Command Tower');
+    expect(rowNames('Cards to try')).toContain('Cultivate');
+  });
+
+  it('opens a row menu on right-click, with no ⋮ to see or tab to', () => {
+    setActiveDeckId('d1');
+    useDecksStore.setState({ decks: [{ id: 'd1', cards: [] }] as never });
+    render(<CoachFeed {...makeProps()} />);
+    const row = screen.getByRole('list', { name: 'Cards to try' }).querySelector('.coach-row')!;
+    // Hidden by CoachRow.css; guarded in deck-tab-density.test.ts.
+    expect(row.querySelector('.coach-row-menu .suggestion-menu-trigger')).not.toBeNull();
+    fireEvent.contextMenu(row, { button: 2 });
+    expect(screen.getByRole('menuitem', { name: 'Not for this deck' })).toBeTruthy();
+    setActiveDeckId(null);
   });
 
   it('"Plan upgrades" stands in its own box', () => {
@@ -391,7 +431,7 @@ describe('CoachFeed', () => {
         {...makeProps({ gaps: [], costPlan: undefined, oneAwayCombos: [], synergy: [] })}
       />
     );
-    expect(screen.getByText(/Nothing to coach/)).toBeTruthy();
+    expect(screen.getByText(/No suggestions for this deck/)).toBeTruthy();
   });
 
   // A run whose price lookups didn't finish: every row is unpriced, which a
@@ -413,7 +453,7 @@ describe('CoachFeed', () => {
         retryingAnalysis={false}
       />
     );
-    expect(screen.queryByText(/Nothing to coach/)).toBeNull();
+    expect(screen.queryByText(/No suggestions for this deck/)).toBeNull();
     expect(screen.getByText(/Coach hasn't checked everything/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(retry).toHaveBeenCalled();

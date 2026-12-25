@@ -9,6 +9,7 @@ import { useCardThumb } from '@/lib/cards/card-thumbs';
 import { useOwnedPrintingImage } from '@/lib/cards/owned-printing';
 import type { RowFact } from '@/lib/coach/coach-row-copy';
 import { AiMarker } from './AiMarker';
+import { SuggestionDismissMenu } from './SuggestionDismissMenu';
 
 /** A price or a percentage never breaks inside itself. */
 const figures = (text: string) =>
@@ -47,6 +48,8 @@ export interface CoachRowProps {
   acting?: boolean;
   onAct: () => void;
   onOpen: () => void;
+  /** "Not for this deck", in the row's right-click and Shift+F10 menu. */
+  onDismiss?: () => void;
   changeId: string;
   leaving?: boolean;
   onLeft?: (id: string, e: AnimationEvent) => void;
@@ -65,6 +68,7 @@ export function CoachRow({
   acting,
   onAct,
   onOpen,
+  onDismiss,
   changeId,
   leaving,
   onLeft,
@@ -126,6 +130,16 @@ export function CoachRow({
       >
         {actionLabel}
       </Button>
+      {onDismiss && (
+        <span className="coach-row-menu">
+          <SuggestionDismissMenu
+            name={name}
+            host=".coach-row"
+            focusTarget=".coach-row-name button"
+            onDismiss={onDismiss}
+          />
+        </span>
+      )}
     </li>
   );
 }
