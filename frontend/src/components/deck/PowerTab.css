@@ -31,8 +31,9 @@
 .power-head-title {
   margin: 0;
   font-family: var(--font-serif);
-  /* The viewport cap keeps a tier name whole at 200% text on a 320px phone. */
-  font-size: min(var(--text-xl), 11vw);
+  /* The viewport cap keeps "2 · Battlecruiser", which wraps as one word,
+     whole at 200% text on a 320px phone. */
+  font-size: min(var(--text-xl), 10.5vw);
   font-weight: 600;
   line-height: 1.2;
   overflow-wrap: break-word;
