@@ -418,13 +418,6 @@
       "styles/deck-builder-decks-index.css:.decks-index-search-row"
     ]
   },
-  "9ab4f14f86": {
-    "size": 2,
-    "locations": [
-      "components/deck/CardGroupSheet.css:.card-group-head",
-      "playtest/components/OpponentBoardModal.css:.opponent-board-head"
-    ]
-  },
   "a4c87b3ff6": {
     "size": 2,
     "locations": [

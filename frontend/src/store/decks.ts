@@ -1575,9 +1575,9 @@ export const useDecksStore = create<DecksState>()(
           // first-claim-wins via `allocated`, but funnel the result through
           // the shared dedupe so the no-double-claim invariant holds by
           // construction (and stays green if the pass logic ever regresses).
-          return {
-            decks: carryDerived('deck', s.decks, dedupeDeckAllocations(remappedDecks).decks),
-          };
+          // Nothing moved: the same list, so no screen redraws and nothing is re-saved.
+          const moved = remappedDecks.some((d, i) => d !== s.decks[i]) ? remappedDecks : s.decks;
+          return { decks: carryDerived('deck', s.decks, dedupeDeckAllocations(moved).decks) };
         }),
     }),
     {
