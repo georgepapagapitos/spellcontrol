@@ -28,7 +28,7 @@ import { parseDraw } from './draw';
 import type { SimCard } from './opening-hand-sim';
 import { maskOf, parseManaCost } from './cost';
 import { CHOSEN_OTHER_THAN, costMana, unconditionalMana } from './unconditional-mana';
-import { deckPageLand, rockNeeds } from './land-conditions';
+import { deckPageLand, filterOf, readyFromHand, rockNeeds } from './land-conditions';
 import { kindsOf, KIND_BITS, parseReducers, subtypesOf } from './reducers';
 import {
   blankFilter,
@@ -48,6 +48,12 @@ import {
   type ManaMask,
   type RampEffect,
 } from './types';
+
+const BOUNCE = /return (?:a land|an untapped \w+) you control to its owner's hand/;
+/** The Visions bounce lands: only an untapped land of one type will do. */
+const BOUNCE_TYPE = /return an untapped (\w+) you control to its owner's hand/;
+/** Thran Portal and Multiversal Passage: a basic land type named as they enter. */
+const NAMES_A_TYPE = /\bthis land is the chosen type\b/;
 
 const NUMBER_WORDS: Record<string, number> = {
   a: 1,
@@ -110,6 +116,8 @@ interface ManaClause {
   oneShot: boolean;
   /** What the cost asks for beyond what a goldfish always has (`costNeed`). */
   need: CostNeed;
+  /** "Activate only if …" something no reader tracks (Fanatic of Rhonas's ferocious). */
+  conditional: boolean;
 }
 
 /**
@@ -168,6 +176,7 @@ function costNeed(cost: string, self: string): CostNeed {
 function manaClauses(text: string, self = selfSubject([])): ManaClause[] {
   const out: ManaClause[] = [];
   for (const line of text.split('\n')) {
+    const conditional = line.includes('activate only if') && rockNeeds(line) === 0;
     for (const [, written, effect] of line.matchAll(/([^:.]*):\s*adds?\s([^.]*)/g)) {
       // An ability word or flavor word before the cost ("Metalcraft — {T}")
       // labels the ability; it is not part of the cost.
@@ -182,7 +191,7 @@ function manaClauses(text: string, self = selfSubject([])): ManaClause[] {
       );
       if (any) {
         const k = countWord(any[1]);
-        out.push({ net: k - generic, symbols: [], anyCount: k, oneShot, need });
+        out.push({ net: k - generic, symbols: [], anyCount: k, oneShot, need, conditional });
         continue;
       }
       const syms = [...effect.split(' for each')[0].matchAll(/\{([wubrgc])\}/g)].map(([, s]) =>
@@ -200,6 +209,7 @@ function manaClauses(text: string, self = selfSubject([])): ManaClause[] {
         anyCount: 0,
         oneShot,
         need,
+        conditional,
       });
     }
   }
@@ -384,18 +394,27 @@ function landFaceOf(
     const own = maskOf([...text.matchAll(/add \{([wubrgc])\}/g)].map(([, s]) => s));
     choice = { fixed: 0, options: own | other };
   }
+  // The deck page reads the mana of the type named (the deck generator: none).
+  // ponytail: the land has no type here, so it turns on no check land.
+  if (deckPage && NAMES_A_TYPE.test(text)) choice = { fixed: 0, options: identity || ANY_COLOR };
   const units = fetch
     ? []
     : choice
       ? [choice.fixed | choice.options]
       : unitsFrom(manaClauses(text), produced);
   return {
+    ...(deckPage && /\bartifact\b/.test(typeLine) ? { artifact: true } : {}),
     units,
     entry: parseLandEntry(text, names),
     types: typesIn(typeLine.split('—')[1] ?? ''),
     basic: /\bbasic\b/.test(typeLine),
     fetch,
-    bounce: /return a land you control to its owner's hand/.test(text),
+    // The deck page also reads "an untapped Island you control" (Coral Atoll).
+    // ponytail: a land that sacrifices lands to enter (Lotus Field, Lake of
+    // the Dead) gives its mana without the sacrifice. Model it if a deck
+    // leans on one.
+    bounce: (deckPage ? BOUNCE : /return a land you control to its owner's hand/).test(text),
+    ...(deckPage ? { returns: typesIn(BOUNCE_TYPE.exec(text)?.[1] ?? '') } : {}),
     minLands: minLands ? countWord(minLands[1]) : 0,
     choice,
   };
@@ -424,9 +443,14 @@ function rampOf(
   card: ScryfallCard,
   face: Face,
   identity: ManaMask,
-  withNeeds: boolean
+  withNeeds: boolean,
+  deckPage: boolean
 ): RampEffect | null {
-  const text = normalise(face.text);
+  // The deck page reads "any type that a land you control could produce"
+  // (Incubation Druid) as a color, which the wording below doesn't match.
+  const text = deckPage
+    ? normalise(face.text).replace('mana of any type', 'mana of any color')
+    : normalise(face.text);
   const typeLine = face.typeLine.toLowerCase();
   const spell = /\b(instant|sorcery)\b/.test(typeLine);
   const self = selfSubject([face.name, card.name]);
@@ -465,9 +489,15 @@ function rampOf(
   // play, not one in the deck, is what pays it); a graveyard, a discard or
   // someone else's counters read as unpayable, though a late game pays them.
   // Model the board and graveyard per turn if a deck leans on such a rock.
-  const clauses = manaClauses(text, ownName(card, face)).filter(
+  let clauses = manaClauses(text, ownName(card, face)).filter(
     (c) => withNeeds || c.need === 'free'
   );
+  // The deck page leaves a bigger ability that waits for something it can't see
+  // (Fanatic of Rhonas, Whisperer of the Wilds), when the card has another.
+  // ponytail: one that has no other (Mox Opal without metalcraft) still counts
+  // in full once cast. Track the artifacts in play if a deck leans on it.
+  if (deckPage && clauses.some((c) => !c.conditional))
+    clauses = clauses.filter((c) => !c.conditional);
   if (!clauses.some((c) => c.net > 0)) return null;
   const identitySet = new Set(['W', 'U', 'B', 'R', 'G'].filter((_, i) => identity & (1 << i)));
   const produced = maskOf(producedManaColors({ ...card, oracle_text: face.text }, identitySet));
@@ -525,10 +555,28 @@ interface ManaReading {
   ritual: ManaMask[] | null;
 }
 
-/** A rock that needs a permanent first (Mox Amber), on the deck page. */
-function gatedRamp(ramp: RampEffect | null, face: Face, deckPage: boolean): RampEffect | null {
-  const needs = deckPage && ramp?.kind === 'source' ? rockNeeds(normalise(face.text)) : 0;
-  return needs ? { ...(ramp as RampEffect & { kind: 'source' }), needs } : ramp;
+/**
+ * The deck page's reading of a rock: what it needs first (Mox Amber), the mana
+ * it filters (a Signet), and whether it costs nothing and so is a source from the hand (Mox Opal is not).
+ */
+function gatedRamp(
+  ramp: RampEffect | null,
+  face: Face,
+  cost: ManaCost | null,
+  identity: ManaMask,
+  deckPage: boolean
+): RampEffect | null {
+  if (!deckPage || ramp?.kind !== 'source') return ramp;
+  const filter = filterOf(normalise(face.text), identity);
+  const text = normalise(face.text);
+  const needs = rockNeeds(text);
+  const fromHand = cost?.units === 0 && ramp.delay === 0 && readyFromHand(text);
+  return {
+    ...ramp,
+    ...(needs ? { needs } : {}),
+    ...(filter ? { filter } : {}),
+    ...(fromHand ? { fromHand } : {}),
+  };
 }
 
 /** The mana a card makes: its land face, its ramp when cast, its ritual. */
@@ -560,9 +608,23 @@ function manaOf(
           )
         : land,
     mdfc,
-    ramp: landCard ? null : gatedRamp(rampOf(card, front, identity, withNeeds), front, deckPage),
+    ramp: landCard
+      ? null
+      : gatedRamp(
+          rampOf(card, front, identity, withNeeds, deckPage),
+          front,
+          cost,
+          identity,
+          deckPage
+        ),
     ritual: landCard ? null : ritualOf(front, cost),
   };
+}
+
+/** "Choose Elemental, Elf, …, or Treefolk": the only types the land can name. */
+function typeListOf(text: string): string[] | null {
+  const m = /choose ((?:[a-z]+, )+or [a-z]+)\./i.exec(text);
+  return m ? m[1].toLowerCase().replace('or ', '').split(', ') : null;
 }
 
 const isRestrictedLine = (line: string): boolean => RESTRICTION.test(normalise(line));
@@ -574,7 +636,9 @@ function spendRestrictionOf(faces: readonly Face[], deckPage: boolean): SpendRes
     for (const line of face.text.split('\n')) {
       if (!isRestrictedLine(line)) continue;
       const r = parseSpendRestriction(normalise(line), deckPage);
-      if (r) (out ??= []).push(...r.filters);
+      if (!r) continue;
+      const among = deckPage ? typeListOf(face.text) : null;
+      (out ??= []).push(...r.filters.map((f) => (among && f.chosenType ? { ...f, among } : f)));
     }
   }
   return out ? { filters: out } : null;

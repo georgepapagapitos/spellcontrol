@@ -11,7 +11,14 @@
  * come from one subset-sum transform over the 64 masks.
  */
 
-import { MANA_C, MANA_SYMBOLS, type CostCheck, type ManaCost, type ManaMask } from './types';
+import {
+  ALL_MANA,
+  MANA_C,
+  MANA_SYMBOLS,
+  type CostCheck,
+  type ManaCost,
+  type ManaMask,
+} from './types';
 
 const SYMBOL_BIT: Record<string, ManaMask> = { W: 1, U: 2, B: 4, R: 8, G: 16, C: 32 };
 
@@ -151,6 +158,8 @@ export interface DropSupply {
   flex: ManaMask[];
   today: ManaMask[];
   drops: number;
+  /** Some entry is 0 (a Signet before anything is fed to it): not mana, so not counted. */
+  blanks?: boolean;
   /** Lands that may be chosen; `drops + 1` when absent. */
   cap?: number;
   /** Optional per-mask memo of `able` (-1 = unset); reset it whenever the groups change. */
@@ -171,10 +180,20 @@ function dropAble(s: DropSupply, mask: ManaMask): number {
 /** Whether one Hall condition of a cost fails under every choice of drops. */
 export const dropShort = (s: DropSupply, c: CostCheck): boolean => dropAble(s, c.mask) < c.need;
 
-/** Total mana the re-chosen drops could give (the "enough mana" test). */
+/**
+ * Total mana the re-chosen drops could give (the "enough mana" test). A unit of
+ * no type (a Signet before anything is fed to it) is not mana.
+ */
 export function dropTotal(s: DropSupply): number {
-  const lands = Math.min(s.drops, s.early.length) + Math.min(1, s.today.length) + s.flex.length;
-  return s.fixed.length + Math.min(s.cap ?? s.drops + 1, lands);
+  if (!s.blanks) {
+    const all = Math.min(s.drops, s.early.length) + Math.min(1, s.today.length) + s.flex.length;
+    return s.fixed.length + Math.min(s.cap ?? s.drops + 1, all);
+  }
+  const lands =
+    Math.min(s.drops, countAble(s.early, ALL_MANA)) +
+    Math.min(1, countAble(s.today, ALL_MANA)) +
+    countAble(s.flex, ALL_MANA);
+  return countAble(s.fixed, ALL_MANA) + Math.min(s.cap ?? s.drops + 1, lands);
 }
 
 /** Can some choice of land drops pay `cost`? Exact under the model above. */

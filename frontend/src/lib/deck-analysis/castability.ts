@@ -36,7 +36,8 @@ import { unjudgedCost } from './unjudged-cost';
  * estimate but inside the noise are "at the bar" instead.
  */
 
-export const CASTABILITY_GAMES = 4000;
+/** 2,500 keeps a run as quick as 4,000 were before the games read open colors. */
+export const CASTABILITY_GAMES = 2500;
 
 /** What the deck page asks of the simulator that the deck generator doesn't. */
 const DECK_PAGE = { deckPage: true } as const;
@@ -272,7 +273,7 @@ const yieldToBrowser = (): Promise<void> => new Promise((resolve) => setTimeout(
 
 /**
  * {@link analyzeCastability} run in slices that hand the main thread back
- * every few milliseconds. 4,000 games are ~150 ms at full speed and well over
+ * every few milliseconds. The games are ~150 ms at full speed and well over
  * half a second on a mid-range phone, and as one task they blocked every tap
  * on the deck page while they ran. The games are the same (each draws from
  * its seed and index, and a yield changes no state), so the report is too.
@@ -416,7 +417,7 @@ let asked: { deck: string; rows: Map<string, CastabilityRow | null> } | null = n
  * One simulation of the current deck answers every candidate: a candidate's
  * cost rides the same games as a probe, so the price is one run however long
  * the list, and adding one card to a hundred barely moves the mana base. The
- * deck is not rebuilt per candidate (4,000 games each is seconds per list), so
+ * deck is not rebuilt per candidate (a run each is seconds per list), so
  * a candidate that is itself a mana source reads against the base without it.
  * A candidate already answered for this deck is not measured again, and the
  * run is sliced like the report. Resolves null once `isCancelled` turns true.

@@ -18,18 +18,25 @@ const landTexts = (card: ScryfallCard): string[] =>
 const GIVES_UP_A_LAND =
   /\breturn (?!target\b)(?![^.]*graveyard)[^.]*\bto (?:its owner's|your) hand\b|\bsacrifice (?:a|an|two) [^.]*\b(?:lands?|plains|islands?|swamps?|mountains?|forests?)\b/;
 
+/** The bounce lands' whole sentence (the Ravnica ten, Guildless Commons, Arid Archway). */
+const PLAIN_BOUNCE =
+  /^when [^,.]+ enters(?: the battlefield)?, return a land you control to its owner's hand\./;
+
 /**
- * A land that returns a land to hand (the bounce lands, itself included) or
- * takes one to enter (Lotus Field, Lake of the Dead). The goldfish gives these
- * their mana without the land they cost. Activated abilities are a choice, so
- * only the rest of the text counts.
+ * A land that takes a land away in a way the goldfish doesn't play: it
+ * sacrifices one to enter (Lotus Field, Lake of the Dead), or wants a certain
+ * one back (Coral Atoll, the Lair lands). A plain bounce land is played as
+ * printed (`ClassifyOptions.deckPage`), so it isn't one. Activated abilities
+ * are a choice, so only the rest of the text counts.
  */
 export function givesUpALand(card: ScryfallCard): boolean {
   return landTexts(card).some(
     (text) =>
       // Undiscovered Paradise goes back as part of tapping it, which isn't a choice.
       /during your next untap step[^.]*return this land/.test(text) ||
-      text.split('\n').some((line) => !line.includes(':') && GIVES_UP_A_LAND.test(line))
+      text
+        .split('\n')
+        .some((line) => !line.includes(':') && GIVES_UP_A_LAND.test(line.replace(PLAIN_BOUNCE, '')))
   );
 }
 

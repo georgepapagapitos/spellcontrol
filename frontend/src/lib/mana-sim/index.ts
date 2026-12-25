@@ -108,6 +108,16 @@
  * and a land search takes a random copy. Everything else, the deck generator
  * included, leaves it off.
  *
+ * It also reads the mana a player decides about. A color a land, a fetch or a
+ * search left open is chosen for the card being measured, from the board and
+ * hand as the land came down (`./open-choice.ts`); a free mana artifact counts
+ * from the hand; a Signet or filter land takes another source's mana
+ * (`./drop-supply.ts`); a Karoo already down uses the drop it returned (one
+ * that wants an untapped Island back is held until it has one); a fetch that
+ * enters tapped is cracked the turn after; Gemstone Caverns, Great Hall of the
+ * Citadel, Plaza of Heroes, Mox Amber, The World Tree, Thran Portal and a land
+ * with a list of creature types follow their text.
+ *
  * ## Validation
  *
  * `karsten.test.ts` reproduces Frank Karsten's published 99-card colour-source

@@ -23,8 +23,6 @@
  * a dork, when the real card is a whole dork on the turns a creature is in
  * hand. The deck page counts it card by card instead (`./restricted.ts`); this
  * share is what the deck generator and the other goldfish runs still read.
- * ponytail: the deck page takes the deck's top type even for a land that only
- * offers a list (Eclipsed Realms). Read the list if an off-list deck runs one.
  */
 
 import type { ManaCard, ManaDeck, ManaMask } from './types';
@@ -57,6 +55,8 @@ export interface SpendFilter {
   chosenColor: boolean;
   /** Your commander. */
   commander: boolean;
+  /** With `chosenType`: the only types that may be chosen (Eclipsed Realms). Deck page only. */
+  among?: readonly string[];
   /** Spell has devoid. Deck page only. */
   devoid?: boolean;
 }
@@ -248,12 +248,16 @@ function spellsOf(deck: ManaDeck): Array<{ c: ManaCard; w: number; cmd: boolean 
   return spells;
 }
 
-/** The creature type a player would name: the most common, a commander's on a tie. */
-export function chosenTribeOf(deck: ManaDeck): string | null {
+/**
+ * The creature type a player would name: the most common, a commander's on a
+ * tie, from `among` when the land offers only a list.
+ */
+export function chosenTribeOf(deck: ManaDeck, among?: readonly string[]): string | null {
   const weight = new Map<string, number>();
   for (const { c, w } of spellsOf(deck)) {
     if (!(c.kinds & KIND_BITS.creature)) continue;
-    for (const t of c.tribes) if (t !== '*') weight.set(t, (weight.get(t) ?? 0) + w);
+    for (const t of c.tribes)
+      if (t !== '*' && (among?.includes(t) ?? true)) weight.set(t, (weight.get(t) ?? 0) + w);
   }
   let best: string | null = null;
   for (const [t, w] of weight) if (!best || w > (weight.get(best) as number)) best = t;

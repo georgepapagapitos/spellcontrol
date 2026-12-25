@@ -9,7 +9,7 @@ import {
 /**
  * The castability report for a deck, computed after the panel paints.
  *
- * 4,000 goldfish games take about 150 ms for a 100-card list (over half a
+ * The goldfish games take about 150 ms for a 100-card list (over half a
  * second on a mid-range phone), so they run off the render, in slices that
  * yield the main thread, once per card list (`sharedCastability`). Until then,
  * and for a deck with no spells to measure, the report is null. While an edited

@@ -30,7 +30,14 @@ export function createRestrictions(
   cards: readonly ManaCard[],
   deck: ManaDeck
 ): Restrictions | null {
-  const tribe = chosenTribeOf(deck);
+  // A land that offers a list of types names the deck's best one on it.
+  const tribes = new Map<string, string | null>();
+  const tribeFor = (among?: readonly string[]): string | null => {
+    const key = among?.join() ?? '';
+    let tribe = tribes.get(key);
+    if (tribe === undefined) tribes.set(key, (tribe = chosenTribeOf(deck, among)));
+    return tribe;
+  };
   const color = chosenColorOf(deck);
   const bits = new Map<string, number>();
   const list: ManaCard[] = [];
@@ -55,7 +62,7 @@ export function createRestrictions(
       let profile = 0;
       for (const source of list) {
         const filters = source.spend!.restriction!.filters;
-        if (filters.some((f) => matches(f, card, commander, tribe, color, true)))
+        if (filters.some((f) => matches(f, card, commander, tribeFor(f.among), color, true)))
           profile |= bits.get(source.name) as number;
       }
       return profile;
