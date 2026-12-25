@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { onSettledOwner, settledOwner } from '@/lib/sync/settled-owner';
 import type { Deck } from './decks';
 
 /**
@@ -11,11 +12,15 @@ import type { Deck } from './decks';
  */
 export interface DeckConflict {
   id: string;
+  /** The version that did not stand, offered back. */
   localDeck: Deck;
-  serverDeck: Deck;
-  /** The rev `serverDeck` is. */
+  /** The version that stands. Null: the deck was deleted on another device. */
+  serverDeck: Deck | null;
+  /** The server rev `serverDeck` is. */
   serverRev: number;
   detectedAt: number;
+  /** The account it was raised for, stamped by `push`. */
+  owner?: string | null;
 }
 
 interface ConflictsState {
@@ -28,23 +33,38 @@ interface ConflictsState {
 export const useConflictsStore = create<ConflictsState>((set) => ({
   queue: [],
   push: (conflicts) =>
-    set((s) => ({
+    set((s) => {
+      const owner = settledOwner();
       // A retried push for the same deck can re-detect the same conflict —
-      // replace rather than stack a duplicate entry for it.
-      queue: [...s.queue.filter((q) => !conflicts.some((c) => c.id === q.id)), ...conflicts],
-    })),
+      // replace it, where it stands, rather than stack a duplicate: the panel
+      // stays on the deck it opened on.
+      const queue = [...s.queue];
+      for (const c of conflicts) {
+        const at = queue.findIndex((q) => q.id === c.id);
+        queue.splice(at < 0 ? queue.length : at, at < 0 ? 0 : 1, { ...c, owner });
+      }
+      return { queue };
+    }),
   dismiss: (id) => set((s) => ({ queue: s.queue.filter((c) => c.id !== id) })),
   clear: () => set({ queue: [] }),
 }));
+
+// An offer holds an account's deck: it goes the moment this tab stops showing
+// that account (sign-out, wipe, session lock, account switch or deletion).
+onSettledOwner(() =>
+  useConflictsStore.setState((s) => ({
+    queue: s.queue.filter((c) => c.owner === settledOwner()),
+  }))
+);
 
 /** Imperative helper for non-component callers (mirrors `store/toasts.ts`'s `toast`). */
 export const conflictQueue = {
   push: (conflicts: DeckConflict[]) => useConflictsStore.getState().push(conflicts),
   /**
-   * The deck moved on while its panel was open: compare against the newer
+   * The deck moved on (or was deleted) while its panel was open: note the newer
    * copy, so that "Restore" is never a choice about one the panel didn't show.
    */
-  follow: (id: string, serverDeck: Deck, serverRev: number) =>
+  follow: (id: string, serverDeck: Deck | null, serverRev: number) =>
     useConflictsStore.setState((s) => ({
       queue: s.queue.map((c) =>
         c.id === id && serverRev > c.serverRev ? { ...c, serverDeck, serverRev } : c

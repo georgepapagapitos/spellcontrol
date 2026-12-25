@@ -93,6 +93,10 @@ export interface Refusal {
   resend?: boolean;
 }
 
+/** A deck without its edit time: two that differ in nothing else look the same. */
+const undated = (deck: unknown): unknown =>
+  deck && typeof deck === 'object' ? { ...deck, updatedAt: 0 } : deck;
+
 /** The server refused `sent`; `theirs` is the row it holds instead. */
 export function refusedDeck(
   existing: StoredRow | undefined,
@@ -101,8 +105,6 @@ export function refusedDeck(
 ): Refusal {
   const base = baseRevFor(existing);
   const pending = unsent(existing);
-  // The server already holds what was sent: an answer that never arrived.
-  const landed = same(sent?.data, theirs.data);
   if (pending && !same(existing.data, theirs.data)) {
     const moved = rebased(existing, theirs.data, theirs.rev);
     if (moved) return { write: moved, resend: true };
@@ -113,6 +115,7 @@ export function refusedDeck(
   // there is nothing to ask.
   if (!existing || existing.derived) return { write };
   // The row is the latest edit, unless it is no longer the one behind the clash.
-  const mine = pending && base < theirs.rev ? existing.data : landed ? undefined : sent?.data;
-  return same(mine, theirs.data) ? { write } : { write, mine };
+  // A send the server already holds (its answer never came) equals theirs below.
+  const mine = pending && base < theirs.rev ? existing.data : sent?.data;
+  return same(undated(mine), undated(theirs.data)) ? { write } : { write, mine };
 }

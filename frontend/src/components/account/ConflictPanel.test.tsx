@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { ConflictPanel } from './ConflictPanel';
-import { useConflictsStore, type DeckConflict } from '@/store/conflicts';
+import { conflictQueue, useConflictsStore, type DeckConflict } from '@/store/conflicts';
+import { setSettledOwner } from '@/lib/sync/settled-owner';
 import { useDecksStore, type Deck } from '@/store/decks';
 import { useToastsStore } from '@/store/toasts';
 import type { ScryfallCard } from '@/deck-builder/types';
@@ -48,6 +49,7 @@ function renderPanel() {
 }
 
 beforeEach(() => {
+  setSettledOwner('u1');
   useConflictsStore.setState({ queue: [] });
   useDecksStore.setState({ decks: [], hydrated: true });
   useToastsStore.setState({ toasts: [] });
@@ -99,9 +101,69 @@ describe('ConflictPanel', () => {
     ).toBe(true);
   });
 
-  it('focuses "Restore my changes" on open, mirroring ConfirmDialog\'s autoFocus convention', () => {
+  it('focuses its heading on open, so a stray Enter answers nothing', () => {
     useConflictsStore.getState().push([makeConflict('d-1')]);
     renderPanel();
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Restore my changes' }));
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2 }));
+  });
+
+  it('is described by its body text', () => {
+    useConflictsStore.getState().push([makeConflict('d-1')]);
+    renderPanel();
+    const id = screen.getByRole('dialog').getAttribute('aria-describedby')!;
+    expect(document.getElementById(id)?.textContent).toMatch(/^Another device saved/);
+  });
+
+  it('stays open on Escape and on a tap outside', () => {
+    // Reduced motion closes without waiting for an exit animation.
+    const real = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ matches: q.includes('reduce') })) as never;
+    useConflictsStore.getState().push([makeConflict('d-1')]);
+    renderPanel();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.click(document.querySelector('.modal-backdrop')!);
+    window.matchMedia = real;
+    expect(useConflictsStore.getState().queue).toHaveLength(1);
+    expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  it('shows what differs in a clash about name, notes and format only', () => {
+    const conflict = makeConflict('d-1');
+    conflict.localDeck = { ...deck('d-1', 'Mine'), primer: 'Attack early', format: 'commander' };
+    conflict.serverDeck = { ...deck('d-1', 'Theirs'), primer: '', format: 'modern' };
+    useConflictsStore.getState().push([conflict]);
+    renderPanel();
+    expect(screen.getByText('Name: yours "Mine", kept "Theirs"')).toBeTruthy();
+    expect(screen.getByText('Notes: yours "Attack early", kept none')).toBeTruthy();
+    expect(screen.getByText(/^Format: yours .*Commander.*, kept .*Modern/)).toBeTruthy();
+    expect(screen.getByText('No card differences.')).toBeTruthy();
+  });
+
+  it('keeps what was read when a newer offer arrives, and shows it on request', () => {
+    useConflictsStore.getState().push([makeConflict('d-1')]);
+    renderPanel();
+    const newer = makeConflict('d-1');
+    newer.serverDeck = deck('d-1', 'Renamed since');
+    act(() => conflictQueue.push([newer, makeConflict('d-2')]));
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toMatch(/My Deck/);
+    expect(screen.getByText('This deck changed again')).toBeTruthy();
+    // Either choice shows it first; a double click's second press does nothing.
+    fireEvent.click(screen.getByRole('button', { name: 'Keep server version' }), { detail: 2 });
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toMatch(/My Deck/);
+    fireEvent.click(screen.getByRole('button', { name: 'Keep server version' }));
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toMatch(/Renamed since/);
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2 }));
+    expect(useConflictsStore.getState().queue.map((c) => c.id)).toEqual(['d-1', 'd-2']);
+    expect(useDecksStore.getState().decks).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Restore my changes' })).toBeTruthy();
+  });
+
+  it('says the deck was deleted when it is deleted while the panel is open', () => {
+    useConflictsStore.getState().push([makeConflict('d-1')]);
+    renderPanel();
+    act(() => conflictQueue.follow('d-1', null, 5));
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toMatch(/changed on another/);
+    fireEvent.click(screen.getByRole('button', { name: 'Show newest version' }));
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toMatch(/was deleted/);
   });
 });

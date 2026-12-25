@@ -5,6 +5,7 @@
  */
 import type { SyncPushResult, SyncRow, SyncUpsert } from '@/lib/account/auth-api';
 import { conflictQueue, type DeckConflict } from '@/store/conflicts';
+import type { Deck } from '@/store/decks';
 import { toast } from '@/store/toasts';
 import { baseRevFor } from './card-rows';
 import { describeConflicts, isDeckShaped, notifyForeignDeckEdit } from './conflict-copy';
@@ -95,7 +96,7 @@ export async function applyServerRows(
   if (isStale(epoch)) return;
 
   for (const [id, r] of decks) {
-    if (isDeckShaped(r.data)) conflictQueue.follow(id, r.data, r.rev);
+    conflictQueue.follow(id, isDeckShaped(r.data) ? r.data : null, r.rev);
   }
   if (decks.size > 0) {
     await estore.rewriteMany('deck', [...decks.keys()], (id, existing) => {
@@ -192,12 +193,12 @@ export async function applyPushResult(
         const c = result.conflicts!.find((x) => x.kind === 'deck' && x.id === theirs.id)!;
         if (out.resend) {
           resend.push(upsertMutation('deck', c.id, out.write!.data, undefined, undefined));
-        } else if (isDeckShaped(out.mine) && isDeckShaped(c.serverData)) {
+        } else if (isDeckShaped(out.mine) && (c.serverData == null || isDeckShaped(c.serverData))) {
           recordDeckConflict(c.id);
           panelable.push({
             id: c.id,
             localDeck: out.mine,
-            serverDeck: c.serverData,
+            serverDeck: c.serverData == null ? null : (c.serverData as Deck),
             serverRev: c.serverRev,
             detectedAt: Date.now(),
           });

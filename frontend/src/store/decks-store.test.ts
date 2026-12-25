@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   useDecksStore,
   newDeckCard,
@@ -11,6 +11,7 @@ import {
 import { BRACKET_SCHEME } from '@spellcontrol/deck-metrics';
 import { useDeckHistoryStore } from './deck-history';
 import { useToastsStore } from './toasts';
+import { setSettledOwner } from '@/lib/sync/settled-owner';
 import type { ScryfallCard } from '@/deck-builder/types';
 
 // Every deck mutation fires a fire-and-forget `import('@/lib/sync')` persist.
@@ -241,6 +242,44 @@ describe('useDecksStore — update / rename / delete', () => {
   it('deleteAllDecks on an empty list does nothing and shows no toast', () => {
     store().deleteAllDecks();
     expect(undoToast()).toBeUndefined();
+  });
+});
+
+describe('undoing the delete of a deck created public (E1251)', () => {
+  const make = (name: string) =>
+    store().createDeck({ name, source: 'manual', commander: null, initialVisibility: 'public' });
+  const undo = () => {
+    undoToast()!.onAction!();
+    return store().decks.map((d) => d.initialVisibility);
+  };
+  const said = () => useToastsStore.getState().toasts.map((t) => t.message);
+  beforeEach(() => setSettledOwner('u1'));
+  afterEach(() => setSettledOwner(null));
+
+  it.each([
+    ['deleteDeck', () => store().deleteDeck(store().decks[0].id)],
+    ['deleteDecks', () => store().deleteDecks(store().decks.map((d) => d.id))],
+    ['deleteAllDecks', () => store().deleteAllDecks()],
+  ] as const)('%s: comes back private, and says so', (_name, remove) => {
+    make('A');
+    remove();
+    expect(undo()).toEqual(['private']);
+    expect(said()).toContain('Restored as private.');
+  });
+
+  it('counts several', () => {
+    make('A');
+    make('B');
+    store().deleteAllDecks();
+    expect(undo()).toEqual(['private', 'private']);
+    expect(said()).toContain('Restored 2 decks as private.');
+  });
+
+  it('says nothing of a deck that was never public', () => {
+    store().createDeck({ name: 'A', source: 'manual', commander: null });
+    store().deleteAllDecks();
+    expect(undo()).toEqual([undefined]);
+    expect(said().some((m) => /private/.test(m))).toBe(false);
   });
 });
 

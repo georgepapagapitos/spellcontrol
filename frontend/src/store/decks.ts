@@ -54,6 +54,7 @@ import {
 import type { EnrichedCard } from '../types';
 import type { SavedCube } from './cube';
 import { toast } from './toasts';
+import { restoreDecksPrivately } from '@/lib/social/restored-visibility';
 import { bumpLocalMutationToken, getLocalMutationToken } from './deck-mutation-token';
 import { genId } from '@/lib/util/id';
 import type { DismissedSuggestion } from '@/lib/coach/dismissed-suggestions';
@@ -812,7 +813,7 @@ export const useDecksStore = create<DecksState>()(
           message: `Deleted ${deck.name}`,
           tone: 'success',
           actionLabel: 'Undo',
-          onAction: () => set((s) => ({ decks: [...s.decks, deck] })),
+          onAction: () => set((s) => ({ decks: [...s.decks, ...restoreDecksPrivately([deck])] })),
         });
       },
 
@@ -825,9 +826,8 @@ export const useDecksStore = create<DecksState>()(
           message: `Deleted ${removed.length} deck${removed.length === 1 ? '' : 's'}`,
           tone: 'success',
           actionLabel: 'Undo',
-          // Re-insert the captured decks (compensating upserts under LWW),
-          // keeping any decks created during the toast window.
-          onAction: () => set((s) => ({ decks: [...removed, ...s.decks] })),
+          // Re-insert the captured decks, keeping any made during the toast window.
+          onAction: () => set((s) => ({ decks: [...restoreDecksPrivately(removed), ...s.decks] })),
         });
       },
 
@@ -840,7 +840,7 @@ export const useDecksStore = create<DecksState>()(
           tone: 'success',
           actionLabel: 'Undo',
           // Keep any decks created during the toast window, then restore.
-          onAction: () => set((s) => ({ decks: [...removed, ...s.decks] })),
+          onAction: () => set((s) => ({ decks: [...restoreDecksPrivately(removed), ...s.decks] })),
         });
       },
 

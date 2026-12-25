@@ -61,7 +61,7 @@ describe('a second save of a deck queued behind a refused one', () => {
     const tab = await synced();
     await saveBehindARefusal(tab, ['Mine', 'Mine again']);
     expect(onServer()).toBe('Theirs');
-    expect((await conflicts()).map((c) => [c.localDeck.name, c.serverDeck.name])).toEqual([
+    expect((await conflicts()).map((c) => [c.localDeck.name, c.serverDeck?.name])).toEqual([
       ['Mine again', 'Theirs'],
     ]);
   });
@@ -95,7 +95,7 @@ describe('a second save of a deck queued behind a refused one', () => {
 
 /** A pull brings the other device's deck while the refused save is in flight (E1214). */
 describe('a pull lands while the refused save is in flight', () => {
-  const panel = async () => (await conflicts()).map((c) => [c.localDeck.name, c.serverDeck.name]);
+  const panel = async () => (await conflicts()).map((c) => [c.localDeck.name, c.serverDeck?.name]);
 
   it.each([
     [['Mine'], 'Mine'],

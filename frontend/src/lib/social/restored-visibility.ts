@@ -28,6 +28,30 @@ const NOUN: Record<ResourcePublicationKind, [string, string]> = {
 };
 const counted = (kind: ResourcePublicationKind, n: number) => `${n} ${NOUN[kind][n === 1 ? 0 : 1]}`;
 
+/**
+ * A deck comes back from a delete with no publication row, so a creation intent
+ * of 'public' would publish it all over again, even one made private since.
+ * Every restore of a deleted deck goes through this.
+ */
+export function asRestoredDeck<T extends { initialVisibility?: string }>(deck: T): T {
+  return deck.initialVisibility === 'public'
+    ? { ...deck, initialVisibility: 'private' as const }
+    : deck;
+}
+
+/** The decks an Undo put back, saying so when any was created public. */
+export function restoreDecksPrivately<T extends { initialVisibility?: string }>(removed: T[]): T[] {
+  const count = removed.filter((d) => d.initialVisibility === 'public').length;
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  if (count > 0 && settledOwner() && !offline) {
+    toast.show({
+      message: count === 1 ? 'Restored as private.' : `Restored ${count} decks as private.`,
+      tone: 'info',
+    });
+  }
+  return removed.map(asRestoredDeck);
+}
+
 /** Fire-and-forget after an Undo that restored binders or lists of one kind. */
 export async function noticeRestoredPrivate(
   kind: ResourcePublicationKind,
