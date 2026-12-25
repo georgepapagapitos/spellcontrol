@@ -92,9 +92,9 @@ describe('Coach tab layout', () => {
     expect(rule(read('deck-builder-analysis.css'), '.deck-bento.deck-bento--tune')).toMatch(
       /max-width:\s*none/
     );
-    expect(rule(feed, '.coach-section > .btn-link,\n.coach-folds .btn-link')).toMatch(
-      /padding-inline:\s*0/
-    );
+    expect(
+      rule(feed, '.coach-section > .btn-link,\n.coach-folds .btn-link,\n.coach-feed-note .btn-link')
+    ).toMatch(/padding-inline:\s*0/);
   });
 
   it('labels a fold in bold', () => {

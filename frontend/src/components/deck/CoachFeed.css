@@ -29,6 +29,11 @@
 .coach-section > .btn-link,
 .coach-folds .btn-link {
   align-self: flex-start;
+}
+
+.coach-section > .btn-link,
+.coach-folds .btn-link,
+.coach-feed-note .btn-link {
   padding-inline: 0;
 }
 

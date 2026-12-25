@@ -386,7 +386,7 @@ describe('the words of a cut and its replacement', () => {
       { name: 'Animate Dead', term: 'roles', value: 0.3, note: 'roles: ramp 16 → 15 of target 12' },
     ]);
     expect(text).toBe(
-      "Not on this commander's EDHREC page. Animate Dead is in 35% of this commander's decks and the swap moves the deck's ramp from 16 to 15."
+      "Cloud Key isn't on this commander's EDHREC page. Animate Dead is in 35% of this commander's decks and the swap moves the deck's ramp from 16 to 15."
     );
   });
 
@@ -418,7 +418,7 @@ describe('the words of a cut and its replacement', () => {
     ]);
     // No "12% of decks" (the row shows it), and no list of feeders (the row has no room).
     expect(text).toBe(
-      "Not on this commander's EDHREC page. Vito pays off the deck's lifegain theme."
+      "Ornithopter isn't on this commander's EDHREC page. Vito pays off the deck's lifegain theme."
     );
   });
 
@@ -427,6 +427,12 @@ describe('the words of a cut and its replacement', () => {
       { name: 'Vito', term: 'quality', value: 1, note: 'plays 0.3 strength over its colors' },
     ]);
     expect(text).toContain('Vito is played more with this commander than in other decks');
+    // Beside a second reason the long clause goes.
+    const two = cutSwapReason(cut('Ornithopter'), 'Ornithopter', 'Vito', [
+      { name: 'Vito', term: 'quality', value: 1, note: 'plays 0.3 strength over its colors' },
+      { name: 'Vito', term: 'interaction', value: 1, note: 'answer #3: static (0.8)' },
+    ]);
+    expect(two).toBe('Vito adds a static-speed answer.');
   });
 
   it('does not call two incidental producers a theme', () => {
@@ -453,7 +459,7 @@ describe('the words of a cut and its replacement', () => {
       [{ name: 'Intruder Alarm', term: 'interaction', value: 1, note: 'answer #3: static (0.8)' }]
     );
     expect(text).toBe(
-      "Not on this commander's EDHREC page. Intruder Alarm adds a static-speed answer."
+      "Fyndhorn Elves isn't on this commander's EDHREC page. Intruder Alarm adds a static-speed answer."
     );
   });
 

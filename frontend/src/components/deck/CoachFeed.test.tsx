@@ -652,8 +652,8 @@ describe('CoachFeed', () => {
   it('with none owned, says so and offers the way back', () => {
     const onOwnedOnlyChange = vi.fn();
     render(<CoachFeed {...makeProps({ ownedOnly: true, onOwnedOnlyChange, oneAwayCombos: [] })} />);
-    expect(screen.getByText("All 2 suggestions are cards you don't own yet.")).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: "Show cards I don't own" }));
+    expect(screen.getByText('You have no spare copy of any of the 2 suggestions.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Show all suggestions' }));
     expect(onOwnedOnlyChange).toHaveBeenLastCalledWith(false);
   });
 
