@@ -96,6 +96,8 @@ export function changedRow<T>(
   // new to the server, and naming it in a printing check gets it refused.
   const syncedRev = elsewhere ? candidate.rev! : baseRevFor(kind === 'card' ? live : existing);
   const descent = kind === 'deck' ? madeOn(live, moved ? was : undefined) : [];
+  const derived =
+    kind === 'deck' && !!derivedFrom && !!live && (live.rev > 0 || live.derived === true);
   const importId = kind === 'card' && opts.getImportId ? opts.getImportId(r) : undefined;
   const mut = upsertMutation(
     kind,
@@ -112,6 +114,7 @@ export function changedRow<T>(
       rev: 0,
       ...(syncedRev > 0 ? { syncedRev } : {}),
       ...(descent.length > 0 ? { madeOn: descent } : {}),
+      ...(derived ? { derived } : {}),
       deletedAt: null,
       ...(importId !== undefined ? { importId } : {}),
     },

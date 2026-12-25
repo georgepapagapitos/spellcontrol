@@ -32,9 +32,9 @@ export function madeOn(live: StoredRow | undefined, apart: unknown): string[] {
 
 const same = (a: unknown, b: unknown): boolean =>
   !!a && !!b && sameStoredRow('deck', a as object, b as object);
-/** A live row with an edit the server hasn't confirmed. */
+/** A live row with an edit of the person's the server hasn't confirmed. */
 const unsent = (row: StoredRow | undefined): row is StoredRow & { deletedAt: null } =>
-  !!row && row.deletedAt == null && row.rev <= 0;
+  !!row && row.deletedAt == null && row.rev <= 0 && !row.derived;
 
 /** The unsent `row`, moved onto `rev` if it was made on `data`. */
 function rebased(row: StoredRow, data: unknown, rev: number): StoredRow | undefined {
@@ -53,6 +53,8 @@ export function pulledDeck(
     // A pull already in flight when our push committed brings the older rev.
     if (incoming.rev !== base) return incoming.rev > base ? incoming : undefined;
     if (!existing || existing.deletedAt != null) return incoming;
+    // An automatic write still to be sent: the next pull or refusal settles it.
+    if (existing.rev <= 0) return undefined;
     return JSON.stringify(existing.data) === JSON.stringify(incoming.data) ? undefined : incoming;
   }
   // The edit stays as it is: its send will be refused, and the person asked.
@@ -107,8 +109,9 @@ export function refusedDeck(
   }
   // Nothing newer to adopt: an edit made on the server's copy is kept.
   const write = base < theirs.rev || (!pending && base === theirs.rev) ? theirs : undefined;
-  // Deleted here meanwhile: the delete goes next, and there is nothing to ask.
-  if (!existing) return { write };
+  // Deleted here meanwhile (the delete goes next), or nothing the person did:
+  // there is nothing to ask.
+  if (!existing || existing.derived) return { write };
   // The row is the latest edit, unless it is no longer the one behind the clash.
   const mine = pending && base < theirs.rev ? existing.data : landed ? undefined : sent?.data;
   return same(mine, theirs.data) ? { write } : { write, mine };

@@ -66,6 +66,8 @@ export interface StoredRow {
   syncedRev?: number;
   /** Decks: fingerprints of what an unsent edit was made on (deck-base.ts). */
   madeOn?: string[];
+  /** Decks: unsent, but nothing in it is the person's (a rebound copy, say). */
+  derived?: boolean;
   /** ms epoch; null on live rows. */
   deletedAt: number | null;
   /** Only set on card rows. */
