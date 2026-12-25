@@ -202,6 +202,10 @@
   cursor: pointer;
 }
 
+.power-count-wait .power-head-skel {
+  flex: 1;
+}
+
 .power-count:disabled {
   cursor: default;
 }

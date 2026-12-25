@@ -105,7 +105,7 @@ export function PowerCounts({
   readOnly?: boolean;
 }): JSX.Element {
   const taggerReady = useTaggerReady();
-  const { ready: factsReady } = useCardFactsReady();
+  const { ready: factsReady, failed: factsFailed } = useCardFactsReady();
   const support = useMemo(
     () => (factsReady ? summarizeSupportRoles(cards) : []),
     [cards, factsReady]
@@ -175,10 +175,13 @@ export function PowerCounts({
       }
     : undefined;
 
-  const loading = !taggerReady || !factsReady;
+  // The four counts the deck already knows show at once; the rest of the roles
+  // read a second data file, and hold their places until it lands.
+  const waiting = factsReady || factsFailed ? 0 : SUPPORT.length;
+  const loading = does.length === 0 && waiting > 0;
   const whose = readOnly ? 'in this deck' : 'here';
 
-  const grid = (tiles: Tile[]) => (
+  const grid = (tiles: Tile[], placeholders = 0) => (
     <ul className="power-counts">
       {tiles.map((t) => (
         <li key={t.key}>
@@ -193,6 +196,13 @@ export function PowerCounts({
             <span className="power-count-label">{t.label}</span>
             <ChevronRight className="power-count-chevron" aria-hidden="true" />
           </button>
+        </li>
+      ))}
+      {Array.from({ length: placeholders }, (_, i) => (
+        <li key={`wait-${i}`} aria-hidden="true">
+          <span className="power-count power-count-wait">
+            <span className="power-head-skel is-short" />
+          </span>
         </li>
       ))}
     </ul>
@@ -211,7 +221,7 @@ export function PowerCounts({
             <h3 id="power-does-title" className="power-h">
               {readOnly ? 'What the cards do' : 'What your cards do'}
             </h3>
-            {grid(does)}
+            {grid(does, waiting)}
           </section>
         )
       )}
