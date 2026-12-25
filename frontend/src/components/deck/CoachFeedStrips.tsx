@@ -71,7 +71,7 @@ export function PlanBox({ onOpen }: { onOpen: () => void }): JSX.Element {
           Have a budget?
         </h2>
         <p>
-          Get the best swaps for {first}, {second} or any amount.
+          See which swaps fit {first}, {second} or any amount.
         </p>
       </div>
       <Button onClick={onOpen}>Plan upgrades</Button>

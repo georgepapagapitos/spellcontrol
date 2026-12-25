@@ -503,7 +503,8 @@ export function CoachFeed({
       const { notes } = leanRank(rows, t.id, visible, commanderProfile);
       return {
         ...t,
-        title: `${t.label.replace(/ synergy$/i, '')} cards`,
+        // "Graveyard / recursion synergy" heads its fold as "Graveyard cards".
+        title: `${t.label.replace(/ synergy$/i, '').split(' / ')[0]} cards`,
         rows: visible.flatMap((c) => {
           const leanNote = notes.get(c.id);
           return leanNote ? [{ ...c, leanNote }] : [];

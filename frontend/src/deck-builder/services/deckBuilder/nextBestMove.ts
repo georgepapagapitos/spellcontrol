@@ -79,7 +79,7 @@ export function buildNextBestMoves(input: NextBestMoveInput): NextBestMove[] {
       id: 'size-over',
       tier: 1,
       title: `Trim ${excess} card${excess === 1 ? '' : 's'}`,
-      detail: `Your deck has ${cardCount} card${cardCount === 1 ? '' : 's'}, ${excess} over the ${deckTarget}-card target. Cut your weakest ${excess === 1 ? 'card' : 'cards'}.`,
+      detail: `Your deck has ${cardCount} card${cardCount === 1 ? '' : 's'}, ${excess} over the limit of ${deckTarget}.`,
       navigateTo: 'deck',
     });
   } else if (excess < 0) {
@@ -88,7 +88,7 @@ export function buildNextBestMoves(input: NextBestMoveInput): NextBestMove[] {
       id: 'size-under',
       tier: 1,
       title: `Add ${short} card${short === 1 ? '' : 's'}`,
-      detail: `Your deck has ${cardCount} card${cardCount === 1 ? '' : 's'}, ${short} under the ${deckTarget}-card target. Fill the remaining ${short === 1 ? 'slot' : 'slots'}.`,
+      detail: `Your deck has ${cardCount} card${cardCount === 1 ? '' : 's'}, ${short} short of ${deckTarget}.`,
       navigateTo: 'deck',
     });
   }

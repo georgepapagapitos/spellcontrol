@@ -125,6 +125,9 @@ export interface Change {
    *  Optional: budget-swap rows convey tier + savings via the confidence badge
    *  and price delta instead, so they carry no reason. */
   reason?: string;
+  /** A paired cut: the one sentence about the card leaving. `reason` adds why the
+   *  card coming in, which only the preview shows. */
+  cutFact?: string;
   /** A bare cut that fixes a rule the deck breaks: `reason` is the rule. */
   repair?: boolean;
   /** Optional structured breakdown behind `reason` — the engine's grounded,

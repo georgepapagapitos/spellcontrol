@@ -60,4 +60,28 @@ describe('CoachCardDetail', () => {
     );
     expect(container.textContent).toContain('Skullclamp: 46% of decks.');
   });
+
+  it('carries both sentences of a paired cut, where the row holds one', () => {
+    const cutFact = "Aether Snap isn't on this commander's EDHREC page.";
+    const reason = `${cutFact} Skullclamp draws extra cards on every trigger.`;
+    const { container } = render(
+      <CoachCardDetail
+        change={{
+          id: 'x',
+          type: 'swap',
+          lane: 'upgrade',
+          pairedCut: true,
+          name: 'Skullclamp',
+          inName: 'Aether Snap',
+          cutFact,
+          reason,
+        }}
+        ctx={{}}
+        onPreview={vi.fn()}
+        onAct={vi.fn()}
+        acting={() => false}
+      />
+    );
+    expect(container.querySelector('.coach-detail-reason')?.textContent).toBe(reason);
+  });
 });

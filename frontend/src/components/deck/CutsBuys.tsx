@@ -65,7 +65,6 @@ export function CutsBuys({
         </p>
       ) : (
         <>
-          <p className="coach-feed-note">Ranked by how much the deck gains per dollar.</p>
           <CoachBuyRows
             rows={ranked}
             ctx={{ commander: commanderName }}

@@ -215,6 +215,16 @@ export function cutSwapReason(
   inName: string,
   reasons: SwapReason[]
 ): string {
+  return cutSwapParts(cut, outName, inName, reasons).filter(Boolean).join(' ');
+}
+
+/** The two sentences apart, either empty when nothing measured is left to say. */
+export function cutSwapParts(
+  cut: Change,
+  outName: string,
+  inName: string,
+  reasons: SwapReason[]
+): [out: string, incoming: string] {
   // The role counts a swap moves belong to the swap, not to the card coming in
   // (Animate Dead does not "move the deck's ramp"): they are said as the swap's.
   const roles = reasons.find((r) => r.term === 'roles');
@@ -254,7 +264,7 @@ export function cutSwapReason(
         ? `${why.slice(0, -1)} and the swap ${counts}.`
         : why;
   const out = weaker ? present(weaker) : weakerFromLegacy(cut, outName);
-  return [out, better === fallback ? '' : present(better)].filter(Boolean).join(' ');
+  return [out, better === fallback ? '' : present(better)];
 }
 
 interface PairEnv {
@@ -287,10 +297,11 @@ function swapRow(cut: Change, s: ScoredRow, env: PairEnv): Change | null {
         env.objective.ctx.edhrec.get(frontFaceName(inName)))
       : undefined;
   const ownership = env.ownership(inName);
+  const [cutFact, incoming] = cutSwapParts(cut, outName, inName, s.reasons);
   const base = fromSwap({
     inCard,
     outName,
-    reason: cutSwapReason(cut, outName, inName, s.reasons),
+    reason: [cutFact, incoming].filter(Boolean).join(' '),
     ownership,
     lane: cut.lane,
     inclusion: row?.inclusion,
@@ -302,6 +313,7 @@ function swapRow(cut: Change, s: ScoredRow, env: PairEnv): Change | null {
     // The cut's id: the feed's leave/depart bookkeeping and its React key already follow it.
     id: cut.id,
     pairedCut: true,
+    cutFact,
     synergy: row?.synergy,
     rarity: inCard.rarity,
     // The cut's why (about the card leaving), then why the replacement is a fair one.
