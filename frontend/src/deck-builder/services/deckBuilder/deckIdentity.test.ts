@@ -1,7 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { deriveDeckIdentity, engineArchetype, resolveAutoArchetype } from './deckIdentity';
-import { analyzeDeckSynergy, type DeckSynergy } from '@/deck-builder/services/synergy/deckSynergy';
-import type { AxisKey } from '@/deck-builder/services/synergy/axes';
 import { buildCommanderProfile } from './commanderProfile';
 import { Archetype, type ScryfallCard, type ThemeResult } from '@/deck-builder/types';
 
@@ -48,15 +46,15 @@ describe('deriveDeckIdentity', () => {
     expect(id.themes).toEqual(['tokens']);
   });
 
-  it('falls back to the commander archetype when no themes are selected', () => {
-    const aristocrats = buildCommanderProfile(
+  it('names no archetype off the commander text alone', () => {
+    const drainer = buildCommanderProfile(
       makeCard({
         name: 'Drainer',
         oracle_text: 'Whenever you gain life, each opponent loses that much life.',
       })
     );
-    const id = deriveDeckIdentity({ profile: aristocrats, cards: [makeCard({ cmc: 3 })] });
-    expect(id.archetypeLabel).toBe('Aristocrats');
+    const id = deriveDeckIdentity({ profile: drainer, cards: [makeCard({ cmc: 3 })] });
+    expect(id.archetypeLabel).toBeNull();
     // No selected themes → chips come from the commander's suggestions.
     expect(id.themes.length).toBeGreaterThan(0);
   });
@@ -91,7 +89,7 @@ describe('deriveDeckIdentity', () => {
     expect(id.archetypeLabel).toBe('Enchantress');
   });
 
-  it('falls back to pickArchetype for manual/imported decks with no persisted archetype', () => {
+  it('takes a selected theme when no archetype is persisted', () => {
     const id = deriveDeckIdentity({
       profile: vanillaProfile,
       selectedThemes: [theme('tokens')],
@@ -119,120 +117,46 @@ describe('deriveDeckIdentity', () => {
   });
 });
 
-// The strip and the stats said "Goodstuff" while the Power tab said
-// "Equipment / Voltron, 28 enablers" on the same Sram deck: the label only
-// ever echoed the generator's EDHREC read. On Auto it now follows the deck's
-// own engine when one clearly leads.
-describe("resolveAutoArchetype: the deck's engine decides Auto", () => {
-  const engine = (...axes: Array<[AxisKey, number]>): DeckSynergy => ({
-    axes: axes.map(([axis, total]) => ({
-      axis,
-      label: axis,
-      producers: Array.from({ length: total - 1 }, (_, i) => ({ name: `p${i}`, reason: '' })),
-      payoffs: [{ name: 'payoff', reason: '' }],
-      total,
-    })),
-    invested: axes.filter(([, total]) => total >= 5).map(([axis]) => axis),
-    warnings: [],
-    headline: '',
+// The strip said "Goodstuff" while the Power tab said "Equipment / Voltron" on a
+// Sram deck: Auto follows what the cards support, and says nothing otherwise.
+describe('resolveAutoArchetype: what the cards support', () => {
+  const many = (n: number, name: string, type_line: string, oracle_text: string) =>
+    Array.from({ length: n }, (_, i) => makeCard({ name: `${name} ${i}`, type_line, oracle_text }));
+  const blades = many(14, 'Blade', 'Artifact — Equipment', 'Equip {2}');
+  const sram = makeCard({
+    name: 'Sram',
+    type_line: 'Legendary Creature — Dwarf Advisor',
+    oracle_text: 'Whenever you cast an Aura, Equipment, or Vehicle spell, draw a card.',
   });
+  const squires = many(
+    4,
+    'Squire',
+    'Creature — Human',
+    'Whenever you cast an Equipment spell, draw a card.'
+  );
+  const cards = [...blades, ...squires];
   const neutralBuild = { archetype: Archetype.GOODSTUFF, archetypeProvenance: 'neutral' as const };
+  const auto = (input: Partial<Parameters<typeof resolveAutoArchetype>[0]> = {}) =>
+    resolveAutoArchetype({ cards, commanders: [sram], ...input });
 
-  it("a decisive equipment engine reads as Voltron over the generator's Goodstuff", () => {
+  it("reads an equipment deck as Voltron over the generator's Goodstuff", () => {
+    expect(auto({ build: neutralBuild })).toBe(Archetype.VOLTRON);
+    expect(engineArchetype(cards, [sram])).toBe(Archetype.VOLTRON);
+  });
+
+  it("never falls back to the generator's read", () => {
+    expect(auto({ cards: [], build: neutralBuild })).toBeUndefined();
+  });
+
+  it('a theme the owner chose at generation outranks the cards', () => {
     expect(
-      resolveAutoArchetype({
-        build: neutralBuild,
-        engine: engine(['equipment', 30], ['auras', 13]),
-      })
-    ).toBe(Archetype.VOLTRON);
-  });
-
-  it('works from the real card text: equipment plus a cast-equipment payoff', () => {
-    const equipment = Array.from({ length: 6 }, (_, i) =>
-      makeCard({ name: `Blade ${i}`, type_line: 'Artifact — Equipment', oracle_text: 'Equip {2}' })
-    );
-    const sram = makeCard({
-      name: 'Sram',
-      type_line: 'Legendary Creature — Dwarf Advisor',
-      oracle_text: 'Whenever you cast an Aura, Equipment, or Vehicle spell, draw a card.',
-    });
-    expect(engineArchetype(analyzeDeckSynergy([sram, ...equipment]))).toBe(Archetype.VOLTRON);
-  });
-
-  it("keeps the generator's read when two engines run close", () => {
-    expect(
-      resolveAutoArchetype({
-        build: neutralBuild,
-        engine: engine(['equipment', 12], ['tokens', 9]),
-      })
-    ).toBe(Archetype.GOODSTUFF);
-  });
-
-  it('ignores an axis that is not a real engine yet', () => {
-    expect(engineArchetype(engine(['equipment', 4]))).toBeUndefined();
-  });
-
-  it('pools Equipment and Auras into one Voltron engine before the lead test (E417)', () => {
-    // Neither axis alone doubles Tokens; together they do.
-    expect(engineArchetype(engine(['equipment', 12], ['tokens', 10], ['auras', 9]))).toBe(
-      Archetype.VOLTRON
-    );
-  });
-
-  it('keeps value axes apart: Midrange engines are never summed into a rival', () => {
-    // 25 typal cards against 12 lifegain and 10 counters: a 2x lead over each,
-    // though summed they would be a 22-card rival.
-    expect(engineArchetype(engine(['tribal', 25], ['lifegain', 12], ['counters', 10]))).toBe(
-      Archetype.TRIBAL
-    );
-  });
-
-  it('reads a Ninja engine as Tempo, from the real card text', () => {
-    const ninja = (i: number) =>
-      makeCard({
-        name: `Ninja ${i}`,
-        type_line: 'Creature — Human Ninja',
-        oracle_text:
-          'Whenever a Ninja you control deals combat damage to a player, reveal the top card of your library and put that card into your hand.',
-      });
-    const changeling = makeCard({
-      name: 'Changeling Outcast',
-      type_line: 'Creature — Shapeshifter',
-      oracle_text:
-        "Changeling (This card is every creature type.)\nThis creature can't block and can't be blocked.",
-      keywords: ['Changeling'],
-    });
-    const synergy = analyzeDeckSynergy([
-      ...Array.from({ length: 5 }, (_, i) => ninja(i)),
-      changeling,
-    ]);
-    expect(engineArchetype(synergy)).toBe(Archetype.TEMPO);
-  });
-
-  it('never trades a named archetype for Midrange', () => {
-    expect(engineArchetype(engine(['counters', 20]))).toBeUndefined();
-  });
-
-  it('a theme the owner chose at generation outranks the engine', () => {
-    expect(
-      resolveAutoArchetype({
-        build: { archetype: Archetype.TOKENS, archetypeProvenance: 'user-theme' },
-        engine: engine(['equipment', 30]),
-      })
+      auto({ build: { archetype: Archetype.TOKENS, archetypeProvenance: 'user-theme' } })
     ).toBe(Archetype.TOKENS);
   });
 
   it("the owner's pick outranks everything", () => {
-    expect(
-      resolveAutoArchetype({
-        override: Archetype.ARISTOCRATS,
-        build: neutralBuild,
-        engine: engine(['equipment', 30]),
-      })
-    ).toBe(Archetype.ARISTOCRATS);
-  });
-
-  it('a hand-built deck with no engine leaves the commander guess in charge', () => {
-    expect(resolveAutoArchetype({ engine: engine() })).toBeUndefined();
+    expect(auto({ override: Archetype.ARISTOCRATS, build: neutralBuild })).toBe(
+      Archetype.ARISTOCRATS
+    );
   });
 });

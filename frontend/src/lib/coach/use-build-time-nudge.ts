@@ -1,3 +1,4 @@
+import { comboLine } from '@/deck-builder/services/winConditions/comboLine';
 import type { ScryfallCard } from '@/deck-builder/types';
 import { comboStillNeedsCard } from '@/lib/deck-analysis/combo-complete';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -158,13 +159,12 @@ export function useBuildTimeNudge(args: {
     );
     if (completed) {
       baselineRef.current = null;
-      const produces = completed.combo.produces[0];
-      const pieces = completed.combo.cards.map((c) => c.cardName).join(' + ');
+      const pieces = completed.combo.cards.map((c) => c.cardName);
       setNudge({
         id: `combo-${completed.combo.id}`,
         kind: 'combo',
         headline: `${cardName} completes a combo`,
-        detail: produces ? `${pieces}: ${produces}` : pieces,
+        detail: comboLine(pieces),
       });
       return;
     }

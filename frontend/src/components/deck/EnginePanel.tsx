@@ -3,6 +3,8 @@ import { type JSX, useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { OwnershipBadge } from './OwnershipBadge';
 import type { SynergyAnalysis, SynergyAxisView } from '@/deck-builder/services/synergy/analysis';
+import { namedEngine } from '@/deck-builder/services/synergy/deckSynergy';
+import type { WinConCategory } from '@/deck-builder/services/winConditions/types';
 import type { SynergySuggestion } from '@/deck-builder/services/synergy/suggest';
 import type { AxisSummary } from '@/deck-builder/services/synergy/deckSynergy';
 import type { ScryfallCard } from '@/deck-builder/types';
@@ -18,6 +20,8 @@ import { StackedBar } from '../shared/MeterBar';
 
 export interface EnginePanelProps {
   analysis: SynergyAnalysis;
+  /** The deck's main win path, which the named engine has to agree with. */
+  winCategory?: WinConCategory;
   /** Card names the player already owns — surfaces an "Owned" badge. */
   ownedNames?: Set<string>;
   /**
@@ -169,6 +173,7 @@ function SuggestionTile({
 
 export function EnginePanel({
   analysis,
+  winCategory,
   ownedNames,
   onAdd,
   addingNames,
@@ -245,6 +250,8 @@ export function EnginePanel({
     return Array.from(map.entries()).map(([label, items]) => ({ label, items }));
   }, [analysis.suggestions]);
 
+  const named = namedEngine(analysis.axes, winCategory);
+
   // Only show axes the deck actually engages with (has at least one card).
   const axes = analysis.axes.filter((a) => a.producers + a.payoffs > 0);
   // Shared scale for the balance bars — the busiest axis spans the full track.
@@ -252,7 +259,13 @@ export function EnginePanel({
 
   return (
     <section className="engine-panel" aria-label="Deck engine analysis">
-      <p className="engine-headline">{gluePhrases(analysis.headline)}</p>
+      {named && (
+        <p className="engine-headline">
+          {gluePhrases(
+            `Primary engine: ${named.label} (${named.producers} producers / ${named.payoffs} payoffs).`
+          )}
+        </p>
+      )}
 
       {axes.length > 0 && (
         <ul className="list-stack engine-axes">
@@ -261,16 +274,6 @@ export function EnginePanel({
             const onTap = summary && allCards ? () => openAxis(summary) : undefined;
             return <AxisBalance key={a.axis} axis={a} maxTotal={maxAxisTotal} onTap={onTap} />;
           })}
-        </ul>
-      )}
-
-      {analysis.warnings.length > 0 && (
-        <ul className="list-stack list-stack--snug">
-          {analysis.warnings.map((w) => (
-            <li key={w} className="engine-warning">
-              {w}
-            </li>
-          ))}
         </ul>
       )}
 

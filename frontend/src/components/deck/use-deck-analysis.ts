@@ -1,5 +1,7 @@
 import { useMemo } from 'react';
 import type { DeckFormatConfig, ScryfallCard } from '@/deck-builder/types';
+import { useCastability } from './use-castability';
+import { colorWord } from '@/lib/deck-analysis/castability';
 import { buildManaData } from '@/lib/deck-analysis/build-mana-data';
 import { sideboardLimit, type IllegalPair } from '@/lib/deck/deck-validation';
 import { computeRoleCounts } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
@@ -11,7 +13,6 @@ import {
   deriveDeckIdentity,
   resolveAutoArchetype,
 } from '@/deck-builder/services/deckBuilder/deckIdentity';
-import { analyzeDeckSynergy } from '@/deck-builder/services/synergy/deckSynergy';
 import { useCommanderProfile } from '@/lib/deck/use-commander-profile';
 import { useProducedMana } from './use-produced-mana';
 import { buildSynergyByName } from './deck-display-derive';
@@ -23,8 +24,6 @@ interface Args {
   commander: ScryfallCard | null;
   partnerCommander: ScryfallCard | null | undefined;
   formatConfig: DeckFormatConfig;
-  /** A visitor's view of a shared deck. */
-  readOnly?: boolean;
   illegalCardNames: string[];
   illegalPair: IllegalPair | null;
   taggerReady: boolean;
@@ -32,7 +31,6 @@ interface Args {
   archetypeOverride: DeckDisplayProps['archetypeOverride'];
   buildReport: DeckDisplayProps['buildReport'];
   roleCounts: DeckDisplayProps['roleCounts'];
-  roleTargets: DeckDisplayProps['roleTargets'];
   rampSubtypeCounts: DeckDisplayProps['rampSubtypeCounts'];
   removalSubtypeCounts: DeckDisplayProps['removalSubtypeCounts'];
   boardwipeSubtypeCounts: DeckDisplayProps['boardwipeSubtypeCounts'];
@@ -50,7 +48,6 @@ export function useDeckAnalysis({
   commander,
   partnerCommander,
   formatConfig,
-  readOnly,
   illegalCardNames,
   illegalPair,
   taggerReady,
@@ -58,7 +55,6 @@ export function useDeckAnalysis({
   archetypeOverride,
   buildReport,
   roleCounts,
-  roleTargets,
   rampSubtypeCounts,
   removalSubtypeCounts,
   boardwipeSubtypeCounts,
@@ -99,12 +95,9 @@ export function useDeckAnalysis({
   const commanderProfile = useCommanderProfile(commander, partnerCommander);
 
   // Live-computed deck identity (archetype + pacing + themes). On Auto the
-  // archetype follows the deck's own engine when one clearly leads, the same
-  // engine the Power tab and the playstyle radar read (`resolveAutoArchetype`
-  // has the precedence), so the strip can't say Goodstuff while Power says
-  // Voltron. The engine is pure oracle-text work over the list, so it is
-  // ready on first paint with no flash from one label to another.
-  const deckEngine = useMemo(() => analyzeDeckSynergy(allCards), [allCards]);
+  // archetype is what the cards support, or nothing (`resolveAutoArchetype`).
+  // It is pure oracle-text work over the list, so it is ready on first paint
+  // with no flash from one label to another.
   const identity = useMemo(
     () =>
       commanderProfile
@@ -115,11 +108,21 @@ export function useDeckAnalysis({
             persistedArchetype: resolveAutoArchetype({
               override: archetypeOverride,
               build: buildReport,
-              engine: deckEngine,
+              cards: cards.map((dc) => dc.card),
+              commanders: [commander, partnerCommander].filter((c): c is ScryfallCard => !!c),
             }),
           })
         : null,
-    [commanderProfile, selectedThemes, allCards, buildReport, archetypeOverride, deckEngine]
+    [
+      commanderProfile,
+      selectedThemes,
+      allCards,
+      cards,
+      commander,
+      partnerCommander,
+      buildReport,
+      archetypeOverride,
+    ]
   );
 
   // "Why this card" synergy reasons, keyed by card name.
@@ -164,16 +167,21 @@ export function useDeckAnalysis({
   // same verdict upward (E223's tab badge) without a second, drifting
   // computation.
   const sideboardCap = sideboardLimit(formatConfig);
+
+  // A color nothing produces, read the way the Coach and Color panel do.
+  const commandCount = (commander ? 1 : 0) + (partnerCommander ? 1 : 0);
+  const [simCommanders, simLibrary] = useMemo(
+    () => [manaCards.slice(0, commandCount), manaCards.slice(commandCount)],
+    [manaCards, commandCount]
+  );
+  const castability = useCastability(simCommanders, simLibrary);
   const validation = useMemo(
     () =>
       buildValidationChecklist({
         cards: allCards,
         commanderIdentity,
-        roleCounts: shownRoles.roleCounts,
-        roleTargets,
-        // Said to the owner only: a visitor can't run the analysis.
-        expectsRoleTargets: !!formatConfig.hasCommander && !!commander && !readOnly,
-        averageCmc: manaData.averageCmc,
+        unsourcedColors: castability?.unsourced?.map(colorWord),
+        colorsPending: !!commander && !castability && manaData.averageCmc > 0,
         format: formatConfig,
         illegalCardNames,
         illegalPair,
@@ -183,10 +191,8 @@ export function useDeckAnalysis({
     [
       allCards,
       commanderIdentity,
-      shownRoles.roleCounts,
-      roleTargets,
       commander,
-      readOnly,
+      castability,
       manaData.averageCmc,
       formatConfig,
       illegalCardNames,
@@ -208,5 +214,6 @@ export function useDeckAnalysis({
     shownRoles,
     validation,
     health,
+    castability,
   };
 }

@@ -916,7 +916,7 @@ function computeUpshiftPlanWithTarget(
         imageUrl: poolCard?.image_uris?.[0]?.normal,
         isGameChanger: poolCard?.isGameChanger,
       },
-      `Completes an infinite combo. Moves the deck toward Bracket ${target}.`,
+      `Completes a combo. Moves the deck toward Bracket ${target}.`,
       'upshift-combo',
       asComplete
     );

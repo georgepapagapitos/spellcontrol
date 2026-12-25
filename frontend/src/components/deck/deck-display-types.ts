@@ -1,5 +1,6 @@
+import type { PodCombo } from '@/lib/deck-analysis/bracket-pod-line';
+import type { WinConCategory } from '@/deck-builder/services/winConditions/types';
 import type { DeckView } from '@/lib/deck-analysis/deck-view';
-import type { EdhrecGap } from '@/deck-builder/services/edhrec/missing';
 import type { ClockCard } from '@/lib/mana-sim/opening-hand-sim';
 import type { SpeedPath } from '@/lib/mana-sim/speed-path';
 import type {
@@ -13,7 +14,6 @@ import type {
 import type { DeckZone } from '../../store/decks';
 import type { EnrichedCard } from '../../types';
 import type { BracketEstimation } from '@/deck-builder/services/deckBuilder/bracketEstimator';
-import type { PlanScore } from '@/deck-builder/services/deckBuilder/planScore';
 import type { LaneId, ChangeOwnership } from '@/lib/coach/deck-change';
 import type { ArrivalsByType } from '@/lib/coach/new-arrivals';
 import type { ComboMatch } from '@/types/combos';
@@ -84,6 +84,8 @@ export interface DeckDisplayProps {
   /** The estimate was made before the combo match answered, so it is a floor
    *  (combos only raise a bracket). See useCommanderBracketAnalysis. */
   bracketMissesCombos?: boolean;
+  /** The deck's complete combos, for the pod line; omitted while unknown. */
+  podCombos?: readonly PodCombo[];
   /** Set/clear the manual bracket override. Passing null reverts to auto. */
   onSetBracketOverride?: (bracket: 1 | 2 | 3 | 4 | 5 | null) => void;
   /** Mainboard, one entry per copy: lets the Bracket judgment quote the combo clock. */
@@ -96,11 +98,8 @@ export interface DeckDisplayProps {
   archetypeOverride?: Archetype | null;
   /** Set/clear the manual archetype override. Passing null reverts to auto. */
   onSetArchetypeOverride?: (archetype: Archetype | null) => void;
-  deckGrade?: { letter: string; headline: string };
-  /** 0-100 PlanScore (strategy/roles/curve/cardFit); kept live by the analysis hook. */
-  planScore?: PlanScore;
   /** EDHREC's own sample size for this commander (its `numDecks`); kept live
-   *  by the analysis hook alongside planScore. Feeds CommanderPopularityStat
+   *  by the analysis hook. Feeds CommanderPopularityStat
    *  (social W4) in DeckIdentityCard. */
   edhrecNumDecks?: number | null;
   /** Mean EDHREC salt score across non-land cards (generated decks only). */
@@ -328,15 +327,8 @@ export interface DeckDisplayProps {
   onNavigateToTune?: (lane: LaneId) => void;
   /** E162: retries a failed/stalled first analysis. Passed only when analysisState is 'error'. */
   onRetryAnalysis?: () => void;
-  /**
-   * The persisted analysis was computed without EDHREC (unreachable / this
-   * commander isn't indexed) — bracket + win conditions are real, but
-   * grade/plan score/gap/optimize/cost lanes are absent. Drives a small
-   * retryable notice where that content would otherwise be.
-   */
-  edhrecMissing?: EdhrecGap | null;
-  /** Card lookups didn't finish: what the analysis would score is unchecked. */
-  analysisUnfinished?: boolean;
+  /** The deck's main win path (`winConditions.primary`), for naming its engine. */
+  winCategory?: WinConCategory;
   /**
    * Session-scoped reveal key for score animations. When non-null, plays the
    * 0→target reveal tween on first delivery; null/undefined suppresses the reveal.

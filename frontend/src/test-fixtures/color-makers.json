@@ -1,0 +1,243 @@
+{
+  "Prophetic Prism": {
+    "name": "Prophetic Prism",
+    "type_line": "Artifact",
+    "oracle_text": "When this artifact enters, draw a card.\n{1}, {T}: Add one mana of any color.",
+    "mana_cost": "{2}",
+    "cmc": 2,
+    "color_identity": [],
+    "keywords": [],
+    "produced_mana": ["B", "G", "R", "U", "W"]
+  },
+  "Dryad of the Ilysian Grove": {
+    "name": "Dryad of the Ilysian Grove",
+    "type_line": "Enchantment Creature — Nymph Dryad",
+    "oracle_text": "You may play an additional land on each of your turns.\nLands you control are every basic land type in addition to their other types.",
+    "mana_cost": "{2}{G}",
+    "cmc": 3,
+    "color_identity": ["G"],
+    "keywords": []
+  },
+  "Prismatic Omen": {
+    "name": "Prismatic Omen",
+    "type_line": "Enchantment",
+    "oracle_text": "Lands you control are every basic land type in addition to their other types.",
+    "mana_cost": "{1}{G}",
+    "cmc": 2.0,
+    "color_identity": ["G"],
+    "keywords": [],
+    "oracle_id": "d90882ae-6572-4214-8d9c-0bdfb75f9be2"
+  },
+  "Lotus Petal": {
+    "name": "Lotus Petal",
+    "type_line": "Artifact",
+    "oracle_text": "{T}, Sacrifice this artifact: Add one mana of any color.",
+    "mana_cost": "{0}",
+    "cmc": 0,
+    "color_identity": [],
+    "keywords": [],
+    "produced_mana": ["B", "G", "R", "U", "W"]
+  },
+  "Springleaf Drum": {
+    "name": "Springleaf Drum",
+    "type_line": "Artifact",
+    "oracle_text": "{T}, Tap an untapped creature you control: Add one mana of any color.",
+    "mana_cost": "{1}",
+    "cmc": 1,
+    "color_identity": [],
+    "keywords": [],
+    "produced_mana": ["B", "G", "R", "U", "W"]
+  },
+  "Phyrexian Altar": {
+    "name": "Phyrexian Altar",
+    "type_line": "Artifact",
+    "oracle_text": "Sacrifice a creature: Add one mana of any color.",
+    "mana_cost": "{3}",
+    "cmc": 3.0,
+    "color_identity": [],
+    "keywords": [],
+    "produced_mana": ["B", "G", "R", "U", "W"],
+    "oracle_id": "8d02b297-97c4-4379-9862-0a462400f66f"
+  },
+  "Chromatic Sphere": {
+    "name": "Chromatic Sphere",
+    "type_line": "Artifact",
+    "oracle_text": "{1}, {T}, Sacrifice this artifact: Add one mana of any color. Draw a card. (Activate only as an instant.)",
+    "mana_cost": "{1}",
+    "cmc": 1.0,
+    "color_identity": [],
+    "keywords": [],
+    "produced_mana": ["B", "G", "R", "U", "W"],
+    "oracle_id": "2e03e44a-9fff-4490-859f-b42e89e8563a"
+  },
+  "Chrome Mox": {
+    "name": "Chrome Mox",
+    "type_line": "Artifact",
+    "oracle_text": "Imprint — When this artifact enters, you may exile a nonartifact, nonland card from your hand.\n{T}: Add one mana of any of the exiled card's colors.",
+    "mana_cost": "{0}",
+    "cmc": 0,
+    "color_identity": [],
+    "keywords": ["Imprint"],
+    "produced_mana": ["B", "G", "R", "U", "W"]
+  },
+  "Mox Diamond": {
+    "name": "Mox Diamond",
+    "type_line": "Artifact",
+    "oracle_text": "If this artifact would enter, you may discard a land card instead. If you do, put this artifact onto the battlefield. If you don't, put it into its owner's graveyard.\n{T}: Add one mana of any color.",
+    "mana_cost": "{0}",
+    "cmc": 0,
+    "color_identity": [],
+    "keywords": [],
+    "produced_mana": ["B", "G", "R", "U", "W"]
+  },
+  "Cascading Cataracts": {
+    "name": "Cascading Cataracts",
+    "type_line": "Land",
+    "oracle_text": "Indestructible\n{T}: Add {C}.\n{5}, {T}: Add five mana in any combination of colors.",
+    "mana_cost": "",
+    "cmc": 0,
+    "color_identity": [],
+    "keywords": ["Indestructible"],
+    "produced_mana": ["B", "C", "G", "R", "U", "W"],
+    "oracle_id": "d98b4250-3492-4864-9c4c-42db09b3ccd4"
+  },
+  "Pitiless Plunderer": {
+    "name": "Pitiless Plunderer",
+    "type_line": "Creature — Human Pirate",
+    "oracle_text": "Whenever another creature you control dies, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+    "mana_cost": "{3}{B}",
+    "cmc": 4,
+    "color_identity": ["B"],
+    "keywords": ["Treasure"],
+    "produced_mana": ["B", "G", "R", "U", "W"],
+    "oracle_id": "a784481f-eccb-4112-bb38-04a659319660"
+  },
+  "Urborg, Tomb of Yawgmoth": {
+    "name": "Urborg, Tomb of Yawgmoth",
+    "type_line": "Legendary Land",
+    "oracle_text": "Each land is a Swamp in addition to its other land types.",
+    "mana_cost": "",
+    "cmc": 0,
+    "color_identity": [],
+    "keywords": [],
+    "produced_mana": ["B"]
+  },
+  "Yavimaya, Cradle of Growth": {
+    "name": "Yavimaya, Cradle of Growth",
+    "type_line": "Legendary Land",
+    "oracle_text": "Each land is a Forest in addition to its other land types.",
+    "mana_cost": "",
+    "cmc": 0,
+    "color_identity": [],
+    "keywords": [],
+    "produced_mana": ["G"]
+  },
+  "Chromatic Orrery": {
+    "name": "Chromatic Orrery",
+    "type_line": "Legendary Artifact",
+    "oracle_text": "You may spend mana as though it were mana of any color.\n{T}: Add {C}{C}{C}{C}{C}.\n{5}, {T}: Draw a card for each color among permanents you control.",
+    "mana_cost": "{7}",
+    "cmc": 7.0,
+    "color_identity": [],
+    "keywords": [],
+    "produced_mana": ["C"],
+    "oracle_id": "95c3976c-33f3-490b-bfd3-7f1af2fe0416"
+  },
+  "Island": {
+    "name": "Island",
+    "type_line": "Basic Land — Island",
+    "oracle_text": "({T}: Add {U}.)",
+    "mana_cost": "",
+    "cmc": 0,
+    "color_identity": ["U"],
+    "keywords": [],
+    "produced_mana": ["U"]
+  },
+  "Command Tower": {
+    "name": "Command Tower",
+    "type_line": "Land",
+    "oracle_text": "{T}: Add one mana of any color in your commander's color identity.",
+    "mana_cost": "",
+    "cmc": 0,
+    "color_identity": [],
+    "keywords": [],
+    "produced_mana": ["B", "G", "R", "U", "W"]
+  },
+  "Sol Ring": {
+    "name": "Sol Ring",
+    "type_line": "Artifact",
+    "oracle_text": "{T}: Add {C}{C}.",
+    "mana_cost": "{1}",
+    "cmc": 1,
+    "color_identity": [],
+    "keywords": [],
+    "produced_mana": ["C"]
+  },
+  "Llanowar Elves": {
+    "name": "Llanowar Elves",
+    "type_line": "Creature — Elf Druid",
+    "oracle_text": "{T}: Add {G}.",
+    "mana_cost": "{G}",
+    "cmc": 1,
+    "color_identity": ["G"],
+    "keywords": [],
+    "produced_mana": ["G"]
+  },
+  "Cultivate": {
+    "name": "Cultivate",
+    "type_line": "Sorcery",
+    "oracle_text": "Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle.",
+    "mana_cost": "{2}{G}",
+    "cmc": 3,
+    "color_identity": ["G"],
+    "keywords": []
+  },
+  "Wayfarer's Bauble": {
+    "name": "Wayfarer's Bauble",
+    "type_line": "Artifact",
+    "oracle_text": "{2}, {T}, Sacrifice this artifact: Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
+    "mana_cost": "{1}",
+    "cmc": 1,
+    "color_identity": [],
+    "keywords": []
+  },
+  "Counterspell": {
+    "name": "Counterspell",
+    "type_line": "Instant",
+    "oracle_text": "Counter target spell.",
+    "mana_cost": "{U}{U}",
+    "cmc": 2,
+    "color_identity": ["U"],
+    "keywords": []
+  },
+  "Shelob, Child of Ungoliant": {
+    "name": "Shelob, Child of Ungoliant",
+    "type_line": "Legendary Creature — Spider Demon",
+    "oracle_text": "Deathtouch, ward {2}\nOther Spiders you control have deathtouch and ward {2}.\nWhenever another creature dealt damage this turn by a Spider you controlled dies, create a token that's a copy of that creature, except it's a Food artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life,\" and it loses all other card types.",
+    "mana_cost": "{4}{B}{G}",
+    "cmc": 6.0,
+    "color_identity": ["B", "G"],
+    "keywords": ["Food", "Ward", "Deathtouch"],
+    "oracle_id": "8372115d-c963-4a41-8759-72f7f6a8935a"
+  },
+  "Mind Stone": {
+    "name": "Mind Stone",
+    "type_line": "Artifact",
+    "oracle_text": "{T}: Add {C}.\n{1}, {T}, Sacrifice this artifact: Draw a card.",
+    "mana_cost": "{2}",
+    "cmc": 2,
+    "color_identity": [],
+    "keywords": [],
+    "produced_mana": ["C"]
+  },
+  "Lolth, Spider Queen": {
+    "name": "Lolth, Spider Queen",
+    "type_line": "Legendary Planeswalker — Lolth",
+    "oracle_text": "Whenever a creature you control dies, put a loyalty counter on Lolth.\n0: You draw a card and you lose 1 life.\n−3: Create two 2/1 black Spider creature tokens with reach and menace.\n−8: You get an emblem with \"Whenever an opponent is dealt combat damage by one or more creatures you control, if that player lost less than 8 life this turn, they lose life equal to the difference.\"",
+    "mana_cost": "{3}{B}{B}",
+    "cmc": 5.0,
+    "color_identity": ["B"],
+    "keywords": [],
+    "oracle_id": "7a8edf45-206e-4d0e-bd69-06f1ca70d17c"
+  }
+}

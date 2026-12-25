@@ -170,3 +170,24 @@ describe('EnginePanel tappable axis rows (E60)', () => {
     expect(chips).toContain('Payoff');
   });
 });
+
+describe('EnginePanel headline', () => {
+  const axes = [
+    { axis: 'tokens' as const, label: 'Tokens', producers: 10, payoffs: 4 },
+    { axis: 'sacrifice' as const, label: 'Sacrifice', producers: 8, payoffs: 8 },
+  ];
+  const headline = (winCategory?: 'go-wide') =>
+    render(
+      <EnginePanel
+        analysis={analysis({ axes })}
+        onAdd={() => {}}
+        showSuggestions={false}
+        winCategory={winCategory}
+      />
+    ).container.querySelector('.engine-headline')?.textContent;
+
+  it('names the engine the win path runs on', () => {
+    expect(headline()).toMatch(/Sacrifice/);
+    expect(headline('go-wide')).toMatch(/Tokens/);
+  });
+});

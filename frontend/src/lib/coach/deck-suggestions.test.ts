@@ -160,7 +160,7 @@ describe('buildSuggestionRows', () => {
     expect(combos.map((c) => c.name)).toEqual(["Thassa's Oracle"]);
   });
 
-  it('within the same payoff tier, builds combo rows sorted by popularity with produces text', () => {
+  it('within the same payoff tier, builds combo rows sorted by popularity with every piece named', () => {
     const { combos } = buildSuggestionRows(
       [],
       [
@@ -170,7 +170,8 @@ describe('buildSuggestionRows', () => {
       opts()
     );
     expect(combos.map((c) => c.name)).toEqual(['Tainted Pact', 'Demonic Consultation']);
-    expect(combos[0].produces).toBe('Infinite mana + Infinite draw');
+    expect(combos[0].comboLine).toMatch(/^Commander Spellbook lists a combo with Tainted Pact\b/);
+    expect(combos[0].comboLine).not.toContain('Infinite');
   });
 
   it('ranks by payoff quality (E83) ahead of raw popularity', () => {

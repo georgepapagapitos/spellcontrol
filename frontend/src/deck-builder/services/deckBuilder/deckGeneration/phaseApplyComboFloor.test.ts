@@ -371,9 +371,7 @@ describe('applyComboFloor', () => {
     expect(state.usedNames.has('Niche Card')).toBe(true);
     expect(state.usedNames.has('Altar')).toBe(false);
     // The line names the combo it completes, never a setting or a ban.
-    expect(result.repair?.reason).toBe(
-      'Completes the Niche Card + Gravecrawler combo: Win the game'
-    );
+    expect(result.repair?.reason).toBe('Completes the Niche Card + Gravecrawler combo');
 
     // With only the demoted piece's combo left, it is still a last resort, not a ban.
     const alone = makeState({ combos: [popularCombo] });

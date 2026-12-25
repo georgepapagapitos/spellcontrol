@@ -70,12 +70,16 @@ describe('FitSignal', () => {
     expect(noGap.textContent).not.toContain('SpellControl');
   });
 
-  it('keeps roleLabel and combo produces text alongside the new fragment', () => {
+  it('keeps roleLabel and the combo line alongside the new fragment', () => {
     const { container } = render(
-      <FitSignal gap={gap({ roleLabel: 'Ramp' })} platformCount={12} produces="Infinite mana" />
+      <FitSignal
+        gap={gap({ roleLabel: 'Ramp' })}
+        platformCount={12}
+        combo="Commander Spellbook lists a combo with A and B."
+      />
     );
     const text = container.textContent ?? '';
     expect(text).toContain('Ramp');
-    expect(text).toContain('Completes: Infinite mana');
+    expect(text).toContain('Commander Spellbook lists a combo with A and B.');
   });
 });

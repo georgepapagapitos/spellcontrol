@@ -343,8 +343,8 @@ export function rankCoachMoves(changes: Change[], ctx: CoachContext): RankedMove
  * lane is never deferred.
  */
 export function diversityKey(c: Change): string | null {
-  if (c.lane !== 'combos' || !c.reason) return null;
-  return c.reason.split(' → ')[0];
+  if (c.lane !== 'combos') return null;
+  return c.comboPartners || null;
 }
 
 /**

@@ -332,7 +332,6 @@ export function applyComboFloor(state: GenerationState, ctx: ComboFloorContext):
     updated.unshift(seededDetected);
   }
 
-  const producesText = best.combo.results.length > 0 ? `: ${best.combo.results.join(', ')}` : '';
   return {
     detectedCombos: updated.length > 0 ? updated : undefined,
     seeded: true,
@@ -340,7 +339,7 @@ export function applyComboFloor(state: GenerationState, ctx: ComboFloorContext):
     repair: {
       cut: out.card.name,
       added: best.missingCard.name,
-      reason: `Completes the ${best.combo.cards.map((p) => p.name).join(' + ')} combo${producesText}`,
+      reason: `Completes the ${best.combo.cards.map((p) => p.name).join(' + ')} combo`,
       kind: 'comboAdd',
     },
   };
