@@ -383,3 +383,17 @@ describe('answering an offer — the accept-side picker', () => {
     ]);
   });
 });
+
+describe('groupByPrinting and language (E1238)', () => {
+  it('gives another language its own row, so it can be picked on purpose', () => {
+    const copy = (copyId: string, language?: string) =>
+      owned({ copyId, name: 'Sol Ring', oracleId: 'o-sol', scryfallId: 'sf', language });
+    const rows = groupByPrinting({
+      oracleId: 'o-sol',
+      name: 'Sol Ring',
+      copies: [copy('unset'), copy('en', 'en'), copy('ja', 'ja')],
+    });
+    expect(rows.map((g) => g.copies.map((c) => c.copyId))).toEqual([['unset', 'en'], ['ja']]);
+    expect(rows[1].language).toBe('ja');
+  });
+});

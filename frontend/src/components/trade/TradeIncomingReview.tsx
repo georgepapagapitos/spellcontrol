@@ -5,10 +5,12 @@ import { useBinderByCopyId } from '@/lib/binder/use-binder-by-copy';
 import { formatLocation, useCardLocations } from '@/lib/binder/card-locations';
 import { useAllocations } from '@/lib/collection/allocations';
 import { formatMoney } from '@/lib/collection/format-money';
+import { collectionIndex } from '@/lib/collection/derived';
 import {
   copiesFromCounts,
   defaultPrintingCounts,
   groupByPrinting,
+  printingKeyOf,
   printingShortfall,
   setPrintingCountBalanced,
   sumCopyValue,
@@ -22,6 +24,7 @@ import { resolveTradePreview } from '@/lib/trade/trade-preview';
 import { describeNet, type SideValue } from '@/lib/trade/trade-value';
 import type { TradeCard } from '@/lib/trade/trades-client';
 import type { EnrichedCard } from '@/types/index';
+import { useCollectionStore } from '@/store/collection';
 import { toast } from '@/store/toasts';
 import { Button } from '@/components/shared/Button';
 import { LeavingCopies } from './LeavingCopies';
@@ -141,16 +144,28 @@ export function TradeIncomingReview({
   const allocations = useAllocations();
   const locations = useCardLocations(receive.length > 0).byOracleId;
 
-  // Stable for the life of the sheet: it opens over a snapshot, and
-  // re-grouping mid-choice (a sync landing) would reshuffle rows under a thumb.
+  // Rows are the ones the sheet opened with, so a sync landing mid-choice never
+  // reshuffles them under a thumb. A copy that has since left, or changed kind,
+  // drops out of its row: what is offered is what can still leave, so what the
+  // friend records is what leaves.
+  const cards = useCollectionStore((s) => s.cards);
   const claimed = useMemo(() => new Set(allocations.keys()), [allocations]);
   const groupsByKey = useMemo(() => {
+    const { byCopyId } = collectionIndex(cards);
+    const stillIn = (copyId: string, key: string) => {
+      const card = byCopyId.get(copyId);
+      return !!card && !card.proxy && printingKeyOf(card) === key;
+    };
     const map = new Map<string, PrintingGroup[]>();
     for (const choice of choices) {
-      map.set(keyOf(choice.asked), groupByPrinting(choice.line, claimed));
+      const groups = groupByPrinting(choice.line, claimed).flatMap((g) => {
+        const copies = g.copies.filter((c) => stillIn(c.copyId, g.key));
+        return copies.length > 0 ? [{ ...g, copies }] : [];
+      });
+      map.set(keyOf(choice.asked), groups);
     }
     return map;
-  }, [choices, claimed]);
+  }, [choices, claimed, cards]);
 
   const [counts, setCounts] = useState<Record<string, PrintingCounts>>(() => {
     const seeded: Record<string, PrintingCounts> = {};
@@ -169,10 +184,16 @@ export function TradeIncomingReview({
   function setPrinting(cardKey: string, printingKey: string, next: number, target: number) {
     const groups = groupsByKey.get(cardKey);
     if (!groups) return;
-    setCounts((prev) => ({
-      ...prev,
-      [cardKey]: setPrintingCountBalanced(groups, prev[cardKey] ?? {}, printingKey, next, target),
-    }));
+    setCounts((prev) => {
+      // Only what is still there counts against the number asked for.
+      const current = Object.fromEntries(
+        groups.map((g) => [g.key, Math.min(prev[cardKey]?.[g.key] ?? 0, g.copies.length)])
+      );
+      return {
+        ...prev,
+        [cardKey]: setPrintingCountBalanced(groups, current, printingKey, next, target),
+      };
+    });
   }
 
   const resolved = choices.map((choice) => {
@@ -284,9 +305,11 @@ export function TradeIncomingReview({
                     <PrintingChoices
                       cardName={choice.asked.name}
                       groups={groups}
-                      countOf={(group) => counts[cardKey]?.[group.key] ?? 0}
+                      countOf={(group) =>
+                        Math.min(counts[cardKey]?.[group.key] ?? 0, group.copies.length)
+                      }
                       onSet={
-                        groups.length === 1
+                        groups.length === 1 && copies.length === asked
                           ? undefined
                           : (printingKey, next) => setPrinting(cardKey, printingKey, next, asked)
                       }

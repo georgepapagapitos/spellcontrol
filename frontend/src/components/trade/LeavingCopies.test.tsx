@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 /** E1238: the list is the settlement's own plan, and calls out another kind. */
 import { render, screen } from '@testing-library/react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { EnrichedCard } from '@/types/index';
+import type { BinderDef, EnrichedCard } from '@/types/index';
 import { useCollectionStore } from '@/store/collection';
-import { useDecksStore } from '@/store/decks';
+import { useDecksStore, type Deck } from '@/store/decks';
 import { LeavingCopies } from './LeavingCopies';
 
 const card = (copyId: string, over: Partial<EnrichedCard> = {}) =>
@@ -49,6 +50,55 @@ describe('LeavingCopies', () => {
   it('says when the agreed language is not there', () => {
     render(<LeavingCopies give={give(1, 'ja')} title="Leaves:" />);
     expect(screen.getByText('Sol Ring: agreed Japanese; this one is English.')).toBeTruthy();
+  });
+
+  // Two copies alike but for what was paid, so the line shows which one leaves.
+  const paid = () => card('paid', { acquiredPrice: 3, acquiredCurrency: 'USD' });
+  const listed = () => screen.getByRole('listitem').textContent;
+
+  it('takes the free copy over the one a deck holds', () => {
+    useCollectionStore.setState({ cards: [card('held'), paid()] });
+    useDecksStore.setState({
+      decks: [
+        {
+          id: 'd',
+          name: 'Elves',
+          cards: [{ slotId: 's', card: { id: 'sf', name: 'Sol Ring' }, allocatedCopyId: 'held' }],
+          sideboard: [],
+          considering: [],
+        } as unknown as Deck,
+      ],
+    });
+    render(<LeavingCopies give={give(1)} title="Leaves:" />);
+    expect(listed()).toContain('paid $3.00');
+  });
+
+  it('leaves a pinned copy in its binder', () => {
+    useCollectionStore.setState({
+      cards: [card('pinned'), paid()],
+      binders: [{ id: 'b', pinnedCopyIds: ['pinned'] } as unknown as BinderDef],
+    });
+    render(<LeavingCopies give={give(1)} title="Leaves:" />);
+    expect(listed()).toContain('paid $3.00');
+  });
+
+  it('finds a copy by its printing when the row has no card id', () => {
+    useCollectionStore.setState({ cards: [card('a', { oracleId: undefined })] });
+    render(<LeavingCopies give={give(1)} title="Leaves:" />);
+    expect(listed()).toContain('CMR #7');
+  });
+
+  it('finds another printing of the card when the agreed one is gone', () => {
+    useCollectionStore.setState({
+      cards: [card('a', { scryfallId: 'other', setCode: 'LEA' })],
+    });
+    render(<LeavingCopies give={give(1)} title="Leaves:" />);
+    expect(listed()).toContain('LEA #7');
+  });
+
+  it('mounts the live region empty, then fills it', () => {
+    const first = renderToStaticMarkup(<LeavingCopies give={give(1, 'ja')} title="Leaves:" />);
+    expect(first).toContain('<div role="status"></div>');
   });
 
   it('shows nothing when no copy leaves', () => {

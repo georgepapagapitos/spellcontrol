@@ -52,6 +52,8 @@ export interface SettlementShortfall {
 export interface SettlementRelease {
   name: string;
   ownerName: string;
+  /** The slot was not left empty: a proxy of the card takes it over. */
+  proxy?: true;
 }
 
 export interface SettlementPlan {
@@ -192,21 +194,27 @@ export function planSettlement(
     if (missing > 0) short.push({ name: card.name, missing });
   }
 
-  // Which claimed removals leave a slot with no copy. The remap rebinds a
-  // stripped slot to any free copy of the same name, so count what stays free
-  // after this plan and spend it on the claimed removals in order.
+  // Which claimed removals leave a slot without a real card. The remap rebinds
+  // a stripped slot to any free copy of the same name, a proxy last, so count
+  // what stays free after this plan and spend it on the claimed removals.
   const released: SettlementRelease[] = [];
-  const freeLeft = new Map<string, number>();
+  const freeReal = new Map<string, number>();
+  const freeProxy = new Map<string, number>();
   for (const c of owned) {
-    if (claimed.has(c.copyId) || allocated.has(c.copyId) || c.proxy) continue;
-    freeLeft.set(c.name, (freeLeft.get(c.name) ?? 0) + 1);
+    if (claimed.has(c.copyId) || allocated.has(c.copyId)) continue;
+    const free = c.proxy ? freeProxy : freeReal;
+    free.set(c.name, (free.get(c.name) ?? 0) + 1);
   }
+  const spend = (free: Map<string, number>, name: string) => {
+    const left = free.get(name) ?? 0;
+    if (left > 0) free.set(name, left - 1);
+    return left > 0;
+  };
   for (const r of remove) {
     const holder = allocated.get(r.copyId);
-    if (!holder) continue;
-    const spare = freeLeft.get(r.name) ?? 0;
-    if (spare > 0) freeLeft.set(r.name, spare - 1);
-    else released.push({ name: r.name, ownerName: holder.ownerName });
+    if (!holder || spend(freeReal, r.name)) continue;
+    const release = { name: r.name, ownerName: holder.ownerName };
+    released.push(spend(freeProxy, r.name) ? { ...release, proxy: true } : release);
   }
 
   const add: SettlementAddition[] = [];

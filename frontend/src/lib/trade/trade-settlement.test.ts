@@ -564,3 +564,36 @@ describe('planSettlement gives the agreed kind (E1238)', () => {
     expect(planSettlement(named(), [], collection).remove[0].copyId).toBe('real');
   });
 });
+
+describe('planSettlement and proxies, and lines naming no printing (E1238)', () => {
+  const sol = (copyId: string, over: Partial<EnrichedCard> = {}) =>
+    owned({ copyId, name: 'Sol Ring', oracleId: 'o-sol', scryfallId: 'scry-c21', ...over });
+
+  it('says a proxy takes the slot when it is the only spare', () => {
+    const give = [
+      line({
+        oracleId: 'o-sol',
+        name: 'Sol Ring',
+        copies: [{ scryfallId: 'scry-c21', finish: 'nonfoil' }],
+      }),
+    ];
+    const held = new Map([['real', makeDeckAllocationInfo('d', 'Elves', '#000', 'Sol Ring')]]);
+    const plan = planSettlement(give, [], [sol('real'), sol('proxy', { proxy: true })], held);
+    expect(plan.remove.map((r) => r.copyId)).toEqual(['real']);
+    expect(plan.released).toEqual([{ name: 'Sol Ring', ownerName: 'Elves', proxy: true }]);
+  });
+
+  it('compares no grade or language for a line that names no printing', () => {
+    const give = [line({ oracleId: 'o-sol', name: 'Sol Ring', copies: [] })];
+    const plan = planSettlement(
+      give,
+      [],
+      [
+        sol('dear', { purchasePrice: 9 }),
+        sol('cheap', { condition: 'lp', language: 'ja', purchasePrice: 1 }),
+      ]
+    );
+    expect(plan.remove.map((r) => r.copyId)).toEqual(['cheap']);
+    expect(plan.differs).toEqual([]);
+  });
+});

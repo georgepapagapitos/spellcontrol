@@ -284,6 +284,33 @@ describe('incoming review', () => {
 });
 
 describe('the copies an accept takes are named first (E1238)', () => {
+  it('drops a copy that left while the sheet was open, and sends what will leave', async () => {
+    const japanese = copyOf({ ...cheap, copyId: 'ja', language: 'ja', purchasePrice: 3 });
+    storeState = { cards: [cheap, japanese], binders: [] };
+    const view = mount();
+    const dialog = openReview();
+    const accept = () =>
+      within(dialog).getByRole('button', { name: 'Accept trade' }) as HTMLButtonElement;
+    expect(accept().disabled).toBe(false);
+
+    // Another device removes the English copy the sheet had picked.
+    storeState = { cards: [japanese], binders: [] };
+    view.rerender(
+      <MemoryRouter>
+        <TradeOfferList offers={[incoming]} onChanged={onChanged} onCounter={onCounter} />
+      </MemoryRouter>
+    );
+    expect(accept().disabled).toBe(true);
+    expect(dialog.textContent).toContain('Pick 1 copy of Sol Ring to continue.');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /^One more CMD .*Japanese/ }));
+    fireEvent.click(accept());
+    await waitFor(() => expect(acceptTrade).toHaveBeenCalled());
+    expect(acceptTrade.mock.calls[0][1][0].copies).toEqual([
+      { scryfallId: 'scry-cmd', finish: 'nonfoil', language: 'ja' },
+    ]);
+  });
+
   it('lists the exact copy with its kind and what makes it special', () => {
     storeState = {
       cards: [copyOf({ ...cheap, altered: true, notes: 'signed', language: 'ja' }), beta],

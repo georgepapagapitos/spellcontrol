@@ -1,12 +1,14 @@
 import './LeavingCopies.css';
-import { useMemo } from 'react';
+import { useDeferredValue, useMemo } from 'react';
 import { RemovalLines } from '@/components/collection/RemovalLines';
 import { useAllocations } from '@/lib/collection/allocations';
-import { collectionIndex, copiesNamed, copiesOfPrinting } from '@/lib/collection/derived';
+import { collectionIndex, copiesOfOracle, copiesOfPrinting } from '@/lib/collection/derived';
 import { leavingLines, pinnedCopies } from '@/lib/collection/removal-order';
 import { describeMismatch, planSettlement } from '@/lib/trade/trade-settlement';
 import type { TradeCard } from '@/lib/trade/trades-client';
 import { useCollectionStore } from '@/store/collection';
+
+const NONE: string[] = [];
 
 /**
  * The exact copies a trade takes, named before the person commits to it: the
@@ -23,7 +25,7 @@ export function LeavingCopies({ give, title }: { give: TradeCard[]; title: strin
     const pool = [
       ...new Set(
         give.flatMap((g) => [
-          ...copiesNamed(cards, g.name),
+          ...copiesOfOracle(cards, g.oracleId),
           ...g.copies.flatMap((c) => copiesOfPrinting(cards, c.scryfallId)),
         ])
       ),
@@ -38,12 +40,15 @@ export function LeavingCopies({ give, title }: { give: TradeCard[]; title: strin
     };
   }, [give, cards, binders, allocated]);
 
-  if (count === 0) return null;
+  // The live region is in the page, empty, before anything is put in it, or a
+  // screen reader may never announce it.
+  const announced = useDeferredValue(differs, NONE);
+
   return (
     <div className="trade-leaving">
-      <RemovalLines count={count} lines={lines} title={title} />
+      {count > 0 && <RemovalLines count={count} lines={lines} title={title} />}
       <div role="status">
-        {differs.map((line) => (
+        {announced.map((line) => (
           <p key={line} className="trade-leaving-differs">
             {line}
           </p>

@@ -434,3 +434,32 @@ describe('useTradeSettlement', () => {
     expect(markTradeSettledMock).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('settleTrade with only a proxy left for the deck (E1238)', () => {
+  it('says the proxy took the slot, not that it needs a copy', async () => {
+    getCardByIdMock.mockResolvedValue({ id: 'scry-jud' } as ScryfallCard);
+    storeCards = [
+      owned({ copyId: 'a', name: 'Sol Ring', oracleId: 'o-sol', scryfallId: 'scry-c21' }),
+      owned({
+        copyId: 'p',
+        name: 'Sol Ring',
+        oracleId: 'o-sol',
+        scryfallId: 'scry-c21',
+        proxy: true,
+      }),
+    ];
+    storeDecks = [
+      {
+        id: 'd1',
+        name: 'Atraxa',
+        color: '#fff',
+        cards: [{ slotId: 's1', card: { name: 'Sol Ring' }, allocatedCopyId: 'a' }],
+      } as unknown as Deck,
+    ];
+
+    await settleTrade(offer());
+
+    const messages = toastShowMock.mock.calls.map((c) => (c[0] as { message: string }).message);
+    expect(messages).toContain('Sol Ring left Atraxa, where your proxy holds its place.');
+  });
+});
