@@ -37,6 +37,7 @@ import {
   type Saved,
 } from './upgrade-plan-sheet-data';
 import { useBoundedWait } from '@/lib/coach/use-bounded-wait';
+import { useUpgradePlan } from './use-upgrade-plan';
 import { LoadError } from '@/components/shared/LoadError';
 import { useTouchPeek } from '@/lib/overlays/use-touch-peek';
 import { useOwnedCardThumb } from '@/lib/cards/owned-printing';
@@ -47,7 +48,6 @@ import { formatBracketLabel } from '@/lib/deck-analysis/format-bracket-label';
 import { KeepTogether, SeparatedList } from '@/components/shared/SeparatedList';
 import { toSwapAgainst, type Change } from '@/lib/coach/deck-change';
 import {
-  planUpgrades,
   type LandChange,
   type LeftOut,
   type PlannedMove,
@@ -138,12 +138,12 @@ export function UpgradePlanSheet({
   const [saved] = useState(() => readSaved(storeKey));
   const [budgetChoice, setBudgetChoice] = useState<BudgetChoice>(saved.budgetChoice ?? 50);
   const [customAmount, setCustomAmount] = useState(saved.customAmount ?? '40');
-  const [goal, setGoal] = useState<UpgradeGoal>(
+  const [askedGoal, setGoal] = useState<UpgradeGoal>(
     saved.goal === 'up' && !canMoveUp ? 'hold' : (saved.goal ?? 'hold')
   );
-  const [ownedFree, setOwnedFree] = useState(saved.ownedFree ?? true);
-  const [excluded, setExcluded] = useState<Set<string>>(new Set());
-  const [kept, setKept] = useState<Set<string>>(new Set());
+  const [askedOwnedFree, setOwnedFree] = useState(saved.ownedFree ?? true);
+  const [askedExcluded, setExcluded] = useState<Set<string>>(new Set());
+  const [askedKept, setKept] = useState<Set<string>>(new Set());
   const [applying, setApplying] = useState(false);
   // The apply in flight. Closing the sheet abandons it: its only wait is the
   // card lookup, and nothing lands until that answers (E1122).
@@ -161,14 +161,19 @@ export function UpgradePlanSheet({
     try {
       localStorage.setItem(
         storeKey,
-        JSON.stringify({ budgetChoice, customAmount, goal, ownedFree } satisfies Saved)
+        JSON.stringify({
+          budgetChoice,
+          customAmount,
+          goal: askedGoal,
+          ownedFree: askedOwnedFree,
+        } satisfies Saved)
       );
     } catch {
       /* private mode or storage full: the settings just don't persist */
     }
-  }, [storeKey, budgetChoice, customAmount, goal, ownedFree]);
+  }, [storeKey, budgetChoice, customAmount, askedGoal, askedOwnedFree]);
 
-  const budget =
+  const askedBudget =
     budgetChoice === 'custom' ? Math.max(0, Number.parseFloat(customAmount) || 0) : budgetChoice;
 
   // Owned moves too: the lookup also fills the card cache `protects` reads.
@@ -221,39 +226,6 @@ export function UpgradePlanSheet({
   );
   const inputs = held ?? live;
   const { moves, roleCounts } = inputs;
-  const ceiling = goal === 'up' ? upTarget : tools.current;
-
-  const run = useCallback(
-    (i: PlanInputs) =>
-      planUpgrades(
-        {
-          moves: i.moves,
-          cuts: i.cuts,
-          protects: i.tools.protects,
-          roleCounts: i.roleCounts,
-          roleTargets: i.roleTargets,
-          openSlots: i.openSlots,
-          currency,
-          priceOf: (n) => i.prices.get(n.toLowerCase()) ?? null,
-          // From Bracket 4 up, Game Changers and tutors are allowed, so holding
-          // needs no pre-filter: the re-estimate still stops a move to 5.
-          raisesBracket:
-            goal === 'hold' && i.tools.current >= 4 ? () => false : i.tools.raisesBracket,
-          isGameChanger: (c) => c.isGameChanger === true || i.tools.isGameChanger(c.name),
-          gameChangerRoom: upTarget >= 4 ? Infinity : Math.max(0, 3 - i.tools.gameChangersInDeck),
-          ceiling,
-          estimate: i.tools.estimateAfter,
-          tierOf: i.tierOf,
-          basics: i.tools.basics,
-          fetchers: i.tools.fetchers,
-          judge: i.judge,
-          landWorth: i.tools.landWorth,
-        },
-        { budget, goal, ownedFree, excluded, kept }
-      ),
-    [currency, upTarget, ceiling, budget, goal, ownedFree, excluded, kept]
-  );
-  const plan = useMemo(() => run(inputs), [run, inputs]);
 
   // Finisher and survival protections read the card facts: no plan, and no
   // Apply, until they are in.
@@ -265,26 +237,40 @@ export function UpgradePlanSheet({
   const [attempt, setAttempt] = useState(0);
   const inTime = useBoundedWait(waiting && !held, PLAN_WAIT_MS, attempt);
   const overdue = waiting && !held && !inTime;
-  const loading = waiting && !held && !overdue;
+  const reading = waiting && !held && !overdue;
 
   // Nothing to stand behind: the body says why, and no figures or Apply go with it.
   const noAnalysis = analysisState === 'error' || (!!edhrecMissing && moves.length === 0);
   const failed = !held && (!!facts?.failed || noAnalysis || overdue);
 
-  if (!held && !loading && !failed && plan.picks.length > 0) setFrozen(live);
-
-  // What a refresh would show, once everything new has answered. A plan costs
-  // bracket estimates, so this runs only when an input differs from the held one.
+  // What a refresh would show, once everything new has answered.
   const answered =
     !waiting &&
     !facts?.failed &&
     analysisState !== 'error' &&
     (!pricesIncomplete || !!held?.unpriced);
-  const fresh = useMemo(
-    () => (held && live !== held && answered ? run(live) : null),
-    [held, live, answered, run]
-  );
-  const newer = !!fresh && picksKey(fresh.picks) !== picksKey(plan.picks);
+  const { plan, shown, pending, first, fresh } = useUpgradePlan({
+    inputs,
+    // Planned once the inputs are in.
+    wanted: !reading && !failed,
+    refreshFrom: held && live !== held && answered ? live : null,
+    tools,
+    currency,
+    asked: {
+      budget: askedBudget,
+      goal: askedGoal,
+      ownedFree: askedOwnedFree,
+      excluded: askedExcluded,
+      kept: askedKept,
+    },
+  });
+  const { budget, goal, ownedFree, excluded, kept } = shown;
+  const loading = reading || first;
+  const ceiling = goal === 'up' ? upTarget : tools.current;
+
+  if (!held && !loading && !pending && !failed && plan.picks.length > 0) setFrozen(live);
+
+  const newer = !pending && !!fresh && picksKey(fresh.picks) !== picksKey(plan.picks);
   const refresh = () => {
     setFrozen(null);
     setLastEvent(null);
@@ -302,12 +288,12 @@ export function UpgradePlanSheet({
   const toBuy = plan.picks.filter((p) => p.cost > 0);
   const left = budget - plan.spent;
   const swapIn =
-    lastEvent?.kind === 'drop'
+    !pending && lastEvent?.kind === 'drop'
       ? plan.picks.filter((p) => !lastEvent.before.has(p.change.name))
       : [];
 
   const toggle = (name: string) => {
-    const dropping = !excluded.has(name);
+    const dropping = !askedExcluded.has(name);
     setLastEvent(
       dropping
         ? { kind: 'drop', name, before: new Set(plan.picks.map((p) => p.change.name)) }
@@ -461,7 +447,7 @@ export function UpgradePlanSheet({
       <Field label="Goal">
         <ChoiceList<UpgradeGoal>
           ariaLabel="Goal"
-          value={goal}
+          value={askedGoal}
           onChange={setGoal}
           options={[
             {
@@ -484,7 +470,7 @@ export function UpgradePlanSheet({
       <SwitchRow
         label="Use cards I own"
         hint="Free copies you own don't use the budget."
-        checked={ownedFree}
+        checked={askedOwnedFree}
         onChange={setOwnedFree}
       />
     </div>
@@ -681,7 +667,7 @@ export function UpgradePlanSheet({
         <input
           type="checkbox"
           className="upgrade-plan-check"
-          checked
+          checked={!askedExcluded.has(p.change.name)}
           onChange={() => toggle(p.change.name)}
           aria-label={`Include ${p.change.name}`}
         />
@@ -879,7 +865,9 @@ export function UpgradePlanSheet({
   }
 
   const count = plan.picks.length;
-  const ready = !loading && !failed && count > 0;
+  const answerShown = !loading && !failed && count > 0;
+  // A plan still being made is not one to apply or copy.
+  const ready = answerShown && !pending;
   const applyLabel = `Apply ${count} ${count === 1 ? 'swap' : 'swaps'}`;
 
   return (
@@ -902,7 +890,12 @@ export function UpgradePlanSheet({
           onClick={leave}
         />
       </div>
-      <div className="upgrade-plan-panes" {...hoverPeek.listHandlers} {...touchPeek.listHandlers}>
+      <div
+        className="upgrade-plan-panes"
+        aria-busy={pending || undefined}
+        {...hoverPeek.listHandlers}
+        {...touchPeek.listHandlers}
+      >
         <div className="upgrade-plan-side">
           {wide ? (
             controls
@@ -920,7 +913,7 @@ export function UpgradePlanSheet({
       </div>
       <div className="modal-footer upgrade-plan-footer">
         <p className="upgrade-plan-answer">
-          {ready ? (
+          {answerShown ? (
             <>
               <SeparatedList>
                 <strong>

@@ -4,6 +4,7 @@ import {
   type LeftOut,
   type PlannedMove,
   type UpgradeGoal,
+  type UpgradePlan,
 } from '@/lib/coach/upgrade-plan';
 import { formatMoney } from '@/lib/collection/format-money';
 import type { UpgradePlanTools } from '@/lib/coach/upgrade-plan-tools';
@@ -45,6 +46,18 @@ export interface PlanInputs {
   unpriced: boolean;
   deckKey: string;
 }
+
+/** What stands in before the first plan is made. */
+export const NO_PLAN: UpgradePlan = {
+  picks: [],
+  spent: 0,
+  fromCollection: 0,
+  leftOut: [],
+  nextOverBudget: null,
+  notUpgrades: 0,
+  rolesAfter: {},
+  estimateAfter: null,
+};
 
 export const picksKey = (picks: readonly PlannedMove[]) =>
   picks

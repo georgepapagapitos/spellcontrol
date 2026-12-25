@@ -19,6 +19,7 @@ import { useDeckCoachApply } from '@/pages/deck-editor/use-deck-coach-apply';
 import { UpgradePlanSheet, type UpgradePlanSheetProps } from './UpgradePlanSheet';
 import type { Change } from '@/lib/coach/deck-change';
 import type { UpgradePlanTools } from '@/lib/coach/upgrade-plan-tools';
+import type { PlanJudge } from '@/lib/coach/plan-move-judge';
 
 /** The Estimate line's value, read whole: each bracket label in it is a
  *  KeepTogether span, so it never tears across a phone line. */
@@ -752,5 +753,49 @@ describe('UpgradePlanSheet: euro amounts', () => {
     useCurrencyStore.getState().setCurrency('USD');
     expect(amounts.length).toBeGreaterThan(0);
     expect(amounts.filter((a) => !a?.includes('€'))).toEqual([]);
+  });
+});
+
+// A plan is a few hundred judged moves: seconds on a slow phone (E1230).
+describe('UpgradePlanSheet: a plan that takes a while', () => {
+  it('answers the tap at once, holds Apply, and drops the plan a newer tap replaces', async () => {
+    priceState.loaded = true;
+    media.wide = true;
+    localStorage.clear();
+    let clock = 0;
+    const now = vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    let slow = false;
+    const judge: PlanJudge = {
+      verdict: () => {
+        if (slow) clock += 1000;
+        return { status: 'unscored' };
+      },
+      loss: () => ({ loss: null }),
+    };
+    const moves = Array.from({ length: 30 }, (_, i) => add(`Card ${i}`));
+    for (const m of moves) priceMap.set(m.name.toLowerCase(), 4);
+    const cuts = moves.map((_, i) => cut(`Old ${i}`));
+    render(<UpgradePlanSheet {...props({ judge, moves, cuts })} />);
+    const radio = (name: string) => screen.getByRole('radio', { name }) as HTMLInputElement;
+    const apply = () => button(/^Apply [0-9]+ swaps?$/) as HTMLButtonElement;
+    const panes = () => document.querySelector('.upgrade-plan-panes')!;
+    expect(planRows()).toHaveLength(12);
+
+    slow = true;
+    fireEvent.click(radio('$100'));
+    // The control has moved; the last plan stays, marked busy and not to be applied.
+    expect(radio('$100').checked).toBe(true);
+    expect(panes().getAttribute('aria-busy')).toBe('true');
+    expect(planRows()).toHaveLength(12);
+    expect(screen.getByText(/of \$50 · 12 cards/)).toBeTruthy();
+    expect(apply().disabled).toBe(true);
+
+    fireEvent.click(radio('$25'));
+    await waitFor(() => expect(panes().getAttribute('aria-busy')).toBeNull());
+    expect(planRows()).toHaveLength(6);
+    expect(screen.getByText(/of \$25 · 6 cards/)).toBeTruthy();
+    expect(apply().disabled).toBe(false);
+    now.mockRestore();
+    for (const m of moves) priceMap.delete(m.name.toLowerCase());
   });
 });

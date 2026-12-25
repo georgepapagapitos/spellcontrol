@@ -232,7 +232,33 @@ export function isBasicFetcher(c: Change): boolean {
   return FETCH_TEXT.test(c.card?.oracle_text ?? '');
 }
 
-export function planUpgrades(ctx: UpgradePlanContext, opts: UpgradePlanOptions): UpgradePlan {
+/**
+ * The same plan a step at a time: it yields before each piece of costly work (a
+ * queued move, a judge's verdict, a re-estimate), so the sheet can let the page
+ * answer in between and drop a plan a newer setting has replaced.
+ */
+export function planUpgrades(
+  ctx: UpgradePlanContext,
+  opts: UpgradePlanOptions,
+  run: 'stepped'
+): Generator<void, UpgradePlan>;
+export function planUpgrades(ctx: UpgradePlanContext, opts: UpgradePlanOptions): UpgradePlan;
+export function planUpgrades(
+  ctx: UpgradePlanContext,
+  opts: UpgradePlanOptions,
+  run?: 'stepped'
+): UpgradePlan | Generator<void, UpgradePlan> {
+  const steps = planSteps(ctx, opts);
+  if (run) return steps;
+  let next = steps.next();
+  while (!next.done) next = steps.next();
+  return next.value;
+}
+
+function* planSteps(
+  ctx: UpgradePlanContext,
+  opts: UpgradePlanOptions
+): Generator<void, UpgradePlan> {
   const excluded = new Set([...(opts.excluded ?? [])].map(key));
   const kept = new Set([...(opts.kept ?? [])].map(key));
   const counts = { ...ctx.roleCounts };
@@ -405,6 +431,7 @@ export function planUpgrades(ctx: UpgradePlanContext, opts: UpgradePlanOptions):
   for (let at = 0; at < queue.length; at++) {
     const c = queue[at];
     if (excluded.has(key(c.name)) || picked(c.name)) continue;
+    yield;
     const cost = costOf(c);
     if (cost == null) {
       leftOut.push({ change: c, reason: 'no-price', cost: null });
@@ -481,6 +508,7 @@ export function planUpgrades(ctx: UpgradePlanContext, opts: UpgradePlanOptions):
         continue;
       }
       if (ctx.judge) {
+        yield;
         const v = ctx.judge.verdict(c, o.cutName, priorPicks());
         if (v.status === 'refused') {
           continue;
@@ -543,6 +571,7 @@ export function planUpgrades(ctx: UpgradePlanContext, opts: UpgradePlanOptions):
       let best = -1;
       let bestEstimate = Infinity;
       for (let i = picks.length - 1; i >= 0; i--) {
+        yield;
         const without = run(picks.filter((_, j) => j !== i));
         const raiser = ctx.raisesBracket(picks[i].change);
         // Lower is better; on a tie prefer a known raiser, then the latest pick.

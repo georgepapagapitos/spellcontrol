@@ -6,15 +6,22 @@ import type { ScryfallCard } from '@/deck-builder/types';
 
 /** Case/punctuation/diacritic-insensitive name key. Mirrors the generator's
  *  must-include `normalizeName` (deckGenerator.ts), plus diacritics, so
- *  "Lim-Dûl" and "Lim-Dul" agree. */
+ *  "Lim-Dûl" and "Lim-Dul" agree. Kept by name: scoring one move asks for
+ *  every card's key several times over, and names are a bounded set. */
 export function normalizeCardName(name: string): string {
-  return name
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
+  let found = nameKeys.get(name);
+  if (found === undefined) {
+    found = name
+      .normalize('NFKD')
+      .replace(/[̀-ͯ]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+    nameKeys.set(name, found);
+  }
+  return found;
 }
+const nameKeys = new Map<string, string>();
 
 function isBasic(card: ScryfallCard): boolean {
   const front =

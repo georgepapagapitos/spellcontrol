@@ -466,3 +466,16 @@
     overflow-wrap: anywhere;
   }
 }
+
+/* The next plan is being made: the last one stays, dimmed. The delay keeps a
+   quick re-plan from flashing. */
+.upgrade-plan-panes .upgrade-plan-summary,
+.upgrade-plan-panes .upgrade-plan-main {
+  transition: opacity var(--motion-fast) linear;
+}
+
+.upgrade-plan-panes[aria-busy='true'] .upgrade-plan-summary,
+.upgrade-plan-panes[aria-busy='true'] .upgrade-plan-main {
+  opacity: 0.6;
+  transition-delay: 0.2s;
+}
