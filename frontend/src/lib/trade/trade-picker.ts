@@ -1,4 +1,5 @@
 import { buildCollectionSearch } from '@/lib/search/deck-add-search';
+import { languageOf } from '@/lib/collection/copy-kind';
 import type { EnrichedCard } from '@/types/index';
 import type { TradeCard, TradeCopy } from './trades-client';
 
@@ -270,12 +271,13 @@ export function sumCopyValue(copies: EnrichedCard[]): number {
 
 /** Every owned copy of ONE printing, at one price. */
 export interface PrintingGroup {
-  /** Stable within a line: printing + finish + condition. */
+  /** Stable within a line: printing + finish + condition + language. */
   key: string;
   setCode: string;
   collectorNumber: string;
   finish: string;
   condition?: string;
+  language?: string;
   /** Per-copy market price — identical across the group by construction. */
   price: number;
   copies: EnrichedCard[];
@@ -288,11 +290,13 @@ export interface PrintingGroup {
  * thorough and was useless: 37 Evolving Wilds rendered as 37 checkboxes, eight
  * of them the identical "AFR #256 nm" at $0.17 — asking which of eight
  * indistinguishable objects to trade is a question with no answer, and it
- * buried the eight printings that DO differ. Condition is part of the key
- * because a played copy of the same printing is a different thing to trade.
+ * buried the eight printings that DO differ. Condition and language are part of
+ * the key because a played or a Japanese copy of the same printing is a
+ * different thing to trade.
  */
 export function printingKeyOf(card: EnrichedCard): string {
-  return `${card.scryfallId}|${card.finish}|${card.condition ?? ''}`;
+  const language = languageOf(card) === 'en' ? '' : `|${languageOf(card)}`;
+  return `${card.scryfallId}|${card.finish}|${card.condition ?? ''}${language}`;
 }
 
 export function groupByPrinting(
@@ -312,6 +316,7 @@ export function groupByPrinting(
         collectorNumber: card.collectorNumber,
         finish: card.finish,
         condition: card.condition,
+        language: card.language,
         price: card.purchasePrice || 0,
         copies: [card],
       });

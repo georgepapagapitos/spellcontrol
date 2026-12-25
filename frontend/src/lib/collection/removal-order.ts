@@ -1,4 +1,5 @@
 import type { EnrichedCard } from '@/types/index';
+import { finishLabel, gradeLabel, languageLabel } from './copy-kind';
 import { formatMoney } from './format-money';
 
 /**
@@ -66,15 +67,20 @@ export function copiesToRemove(
 
 /** What sets this copy apart, or '' for a plain one. */
 function describeCopy(c: EnrichedCard, claims: CopyClaims): string {
+  return [
+    c.condition && c.condition !== 'nm' ? gradeLabel(c) : null,
+    c.language && c.language !== 'en' ? c.language.toUpperCase() : null,
+    ...marks(c, claims),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** What is recorded about this copy, or ties it down, beyond its kind. */
+function marks(c: EnrichedCard, claims: CopyClaims): (string | null)[] {
   const note = c.notes?.trim();
   const holder = claims.allocated.get(c.copyId);
   return [
-    c.condition && c.condition !== 'nm'
-      ? c.condition === 'damaged'
-        ? 'DMG'
-        : c.condition.toUpperCase()
-      : null,
-    c.language && c.language !== 'en' ? c.language.toUpperCase() : null,
     c.proxy ? 'proxy' : null,
     c.altered ? 'altered' : null,
     c.misprint ? 'misprint' : null,
@@ -87,17 +93,33 @@ function describeCopy(c: EnrichedCard, claims: CopyClaims): string {
       : null,
     claims.pinned.has(c.copyId) ? 'pinned to a binder' : null,
     holder ? `in ${holder.ownerName}` : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  ];
+}
+
+/** "2 × …" for each kind of line, in the order given. */
+function counted(lines: string[]): string[] {
+  const counts = new Map<string, number>();
+  for (const text of lines) counts.set(text, (counts.get(text) ?? 0) + 1);
+  return [...counts].map(([text, n]) => (n > 1 ? `${n} × ${text}` : text));
+}
+
+/** Every copy leaving, plain or not, named in full: card, printing and kind. */
+export function leavingLines(leaving: EnrichedCard[], claims: CopyClaims): string[] {
+  return counted(
+    leaving.map((c) => {
+      const printing = [
+        c.setCode ? `${c.setCode.toUpperCase()} #${c.collectorNumber}` : null,
+        finishLabel(c.finish),
+        gradeLabel(c),
+        languageLabel(c),
+        ...marks(c, claims),
+      ];
+      return `${c.name}: ${printing.filter(Boolean).join(' · ')}`;
+    })
+  );
 }
 
 /** One line per kind of copy being removed that isn't plain: "2 × LP · altered". */
 export function removalLines(removed: EnrichedCard[], claims: CopyClaims): string[] {
-  const counts = new Map<string, number>();
-  for (const c of removed) {
-    const text = describeCopy(c, claims);
-    if (text) counts.set(text, (counts.get(text) ?? 0) + 1);
-  }
-  return [...counts].map(([text, n]) => (n > 1 ? `${n} × ${text}` : text));
+  return counted(removed.map((c) => describeCopy(c, claims)).filter(Boolean));
 }

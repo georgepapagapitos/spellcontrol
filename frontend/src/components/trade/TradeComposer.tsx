@@ -13,6 +13,7 @@ import { formatMoney } from '@/lib/collection/format-money';
 import { PrintingChoices, describePrinting } from './PrintingChoices';
 import { useBinderByCopyId, type BinderRef } from '@/lib/binder/use-binder-by-copy';
 import { useAllocations, computeSurplusByName } from '@/lib/collection/allocations';
+import { LeavingCopies } from './LeavingCopies';
 import {
   groupOwnedForTrade,
   filterOwnedLines,
@@ -572,6 +573,8 @@ export function TradeComposer({
               }
             />
           </div>
+
+          <LeavingCopies give={giveCards} title="Leaves your collection if they accept:" />
 
           <div className="trade-composer-note">
             <label htmlFor={noteId} className="trade-composer-note-label">
