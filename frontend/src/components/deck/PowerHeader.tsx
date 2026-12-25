@@ -1,4 +1,4 @@
-import type { JSX } from 'react';
+import { Fragment, useState, type JSX } from 'react';
 import { Share2 } from 'lucide-react';
 import {
   bracketBorderline,
@@ -6,9 +6,10 @@ import {
   type BracketEstimation,
 } from '@/deck-builder/services/deckBuilder/bracketEstimator';
 import {
-  bracketPodFacts,
   bracketPodLine,
+  bracketPodParts,
   type PodCombo,
+  type PodFact,
 } from '@/lib/deck-analysis/bracket-pod-line';
 import { formatBracketLabel } from '@/lib/deck-analysis/format-bracket-label';
 import { borderlineSentence, raisedBecause, type Voice } from '@/lib/deck-analysis/power-words';
@@ -21,8 +22,14 @@ import { Button } from '@/components/shared/Button';
 import { LoadError } from '@/components/shared/LoadError';
 import { KeepTogether } from '@/components/shared/SeparatedList';
 import { BracketUpdateNotice } from './BracketUpdateNotice';
+import { CardGroupSheet } from './CardGroupSheet';
+import { tallyToEntries, useCardCarousel } from './useCardCarousel';
+import type { ScryfallCard } from '@/deck-builder/types';
 
 type Bracket = 1 | 2 | 3 | 4 | 5;
+
+/** Names said in the head before "and N more" stands for the rest. */
+const NAMED = 3;
 
 /** "Auto" clears the stated bracket. The closed control names the action: the
  *  number is the heading's to say. */
@@ -53,6 +60,7 @@ export interface PowerHeaderProps {
   onRetryCombos?: () => void;
   /** The deck's complete combos; omitted while any is still unknown. */
   podCombos?: readonly PodCombo[];
+  deckCardsByName: ReadonlyMap<string, ScryfallCard>;
   onSetBracket?: (bracket: Bracket | null) => void;
   legalityNote?: string | null;
   /** The first estimate is still being worked out. */
@@ -60,6 +68,67 @@ export interface PowerHeaderProps {
   voice: Voice;
   /** Cards so far and the format's size, when the list is short of it. */
   unfinished?: { have: number; of: number } | null;
+}
+
+/** What the list does and does not run, long lists held back behind a count. */
+function PodFacts({
+  estimation,
+  combos,
+  cardsByName,
+}: {
+  estimation: BracketEstimation;
+  combos?: readonly PodCombo[];
+  cardsByName: ReadonlyMap<string, ScryfallCard>;
+}): JSX.Element {
+  const { facts, absent } = bracketPodParts(estimation, combos, true);
+  const [open, setOpen] = useState<PodFact | null>(null);
+  const carousel = useCardCarousel('Deck cards');
+  const tally = (open?.names ?? []).map((name) => ({
+    name,
+    count: 1,
+    card: cardsByName.get(name),
+  }));
+
+  return (
+    <>
+      <p className="power-head-facts">
+        {facts.map((f) => {
+          // The pieces of one combo are one thing, so all of them are named.
+          const more = f.joiner === ', ' ? f.names.length - NAMED : 0;
+          return (
+            <Fragment key={f.kind}>
+              {f.lead}
+              {(more > 0 ? f.names.slice(0, NAMED) : f.names).join(f.joiner)}
+              {more > 0 && (
+                <>
+                  {' and '}
+                  <Button
+                    variant="link"
+                    className="power-head-more"
+                    aria-label={`${more} more: show all of ${f.title}`}
+                    onClick={() => setOpen(f)}
+                  >
+                    {more} more
+                  </Button>
+                </>
+              )}
+              {'. '}
+            </Fragment>
+          );
+        })}
+        {absent}
+      </p>
+      {open && (
+        <CardGroupSheet
+          title={open.title}
+          tally={tally}
+          onPick={(picked) => void carousel.open(tallyToEntries(tally), picked.name)}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {carousel.preview}
+    </>
+  );
 }
 
 /**
@@ -74,6 +143,7 @@ export function PowerHeader({
   combosError,
   onRetryCombos,
   podCombos,
+  deckCardsByName,
   onSetBracket,
   legalityNote,
   pending,
@@ -88,6 +158,7 @@ export function PowerHeader({
   // While combos are uncounted nothing is claimed about what the list lacks.
   const settled = estimation && !floorOnly ? estimation : null;
   const borderline = settled ? borderlineSentence(settled) : null;
+  const because = settled ? raisedBecause(settled) : null;
 
   return (
     <section id="deck-power-bracket" className="power-head" aria-labelledby="power-head-title">
@@ -142,13 +213,10 @@ export function PowerHeader({
               : "The estimate didn't include combos, so it may be higher."}
           </p>
         ))}
-      {settled && <p className="power-head-facts">{bracketPodFacts(settled, podCombos, true)}</p>}
-      {settled &&
-        raisedBecause(settled).map((line) => (
-          <p key={line} className="power-head-because">
-            {line}
-          </p>
-        ))}
+      {settled && (
+        <PodFacts estimation={settled} combos={podCombos} cardsByName={deckCardsByName} />
+      )}
+      {because && <p className="power-head-because">{because}</p>}
       {borderline && <p className="power-head-line">{borderline}</p>}
       {unfinished && (
         <p className="power-head-line">

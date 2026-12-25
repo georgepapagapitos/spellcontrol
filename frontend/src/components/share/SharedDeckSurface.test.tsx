@@ -110,6 +110,9 @@ describe('SharedDeckSurface', () => {
       })
     );
     expect(screen.getByRole('heading', { name: 'Before you sit down' })).toBeTruthy();
+    // The header states the bracket; the card does not say it a second time.
+    expect(document.querySelector('.pregame-card')!.textContent).not.toMatch(/Bracket\s*3/);
+    expect(document.querySelector('.deck-hero-bracket')!.textContent).toBe('Bracket 3');
     // PS-05: Copy summary and Copy link live in the Share menu, not beside it.
     expect(screen.getByRole('button', { name: 'Share this deck' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Copy link' })).toBeNull();

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ComboMatch } from '@/types/combos';
@@ -66,5 +66,22 @@ describe('Combos panel counts', () => {
   it('does not call a combo two cards short "one card away"', async () => {
     panel(false, [], [twoShort]);
     expect(await screen.findByRole('tab', { name: 'One card away, 0 combos' })).toBeTruthy();
+  });
+});
+
+describe('a long combo list', () => {
+  const many = Array.from({ length: 12 }, (_, i) => ({
+    ...waiting,
+    combo: { ...waiting.combo, id: `n${i}`, templates: undefined, templateQueries: undefined },
+  })) as ComboMatch[];
+
+  it('shows three rows until asked for the rest', async () => {
+    panel(false, many);
+    await screen.findByRole('button', { name: 'Show all 12 combos' });
+    const list = document.querySelector('.deck-combos-list')!;
+    expect(list.querySelectorAll(':scope > li')).toHaveLength(3);
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 12 combos' }));
+    expect(list.querySelectorAll(':scope > li')).toHaveLength(12);
+    expect(screen.queryByRole('button', { name: /show all/i })).toBeNull();
   });
 });

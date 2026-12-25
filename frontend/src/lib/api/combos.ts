@@ -52,11 +52,15 @@ export async function matchCombos(req: MatchRequest): Promise<ComboMatchResponse
   // `/api/combos/match` caps candidates at 2000 for memory safety (see
   // MAX_CANDIDATE_COMBOS). It says when the cap dropped any (`truncated`), so
   // callers only present the answer as partial when it is (E212).
-  const server = await fetchJson<Omit<ComboMatchResponse, 'source'>>('/api/combos/match', {
+  const { unavailable, ...server } = await fetchJson<
+    Omit<ComboMatchResponse, 'source'> & { unavailable?: boolean }
+  >('/api/combos/match', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(req),
   });
+  // A server with no combo dataset answered nothing: a failure, never "none".
+  if (unavailable) throw new Error("Couldn't load combos.");
   return { ...server, source: 'server' };
 }
 
