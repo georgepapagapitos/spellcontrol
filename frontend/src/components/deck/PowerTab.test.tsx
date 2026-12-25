@@ -378,3 +378,19 @@ describe('Power tab, short facts', () => {
     expect(container.textContent).not.toContain('Spells on the stack');
   });
 });
+
+describe('Power tab, names with commas', () => {
+  it('separates them so one card never reads as two', () => {
+    const names = ['Kozilek, Butcher of Truth', 'Blood Moon'];
+    const { container } = tab({
+      bracketEstimation: estimation({
+        breakdown: {
+          ...estimation().breakdown,
+          massLandDenialCount: 2,
+          massLandDenialNames: names,
+        },
+      }),
+    });
+    expect(container.querySelector('.power-head-facts')!.textContent).toContain(names.join('; '));
+  });
+});
