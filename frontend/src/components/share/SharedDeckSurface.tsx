@@ -225,6 +225,7 @@ export function SharedDeckSurface({
     combosShown
   );
   const oneCardShort = oneAwaySplit.complete;
+  const combosPending = completeCombos.pending.length + oneAwaySplit.pending.length > 0;
   const combosUnchecked = completeCombos.unchecked.length + oneAwaySplit.unchecked.length;
 
   // The Combos section shows only when there is one to show (or the check failed).
@@ -237,6 +238,18 @@ export function SharedDeckSurface({
         combosUnchecked +
         partitionedCombos.mainboardComplete.length >
         0);
+
+  // What the head may say about combos: only a finished answer.
+  const podCombos = useMemo(
+    () =>
+      comboData.data && !combosPending && combosUnchecked === 0
+        ? completeCombos.complete.map((m) => ({
+            cards: m.combo.cards.map((c) => c.cardName),
+            produces: m.combo.produces,
+          }))
+        : undefined,
+    [comboData.data, combosPending, combosUnchecked, completeCombos]
+  );
 
   // Bridge the share page's ownership lens into the shape DeckDisplay's rows
   // expect. Absent for a guest → no ownership chip renders anywhere.
@@ -555,6 +568,7 @@ export function SharedDeckSurface({
         engineAxes={deck.synergyAnalysis?.axes}
         statedBeforeUpdate={statedBeforeUpdate(deck)}
         bracketMissesCombos={data.bracketEstimateIsFloor}
+        podCombos={podCombos}
         engineSlot={
           deck.synergyAnalysis ? (
             <EnginePanel
