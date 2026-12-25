@@ -295,7 +295,7 @@ export async function readWriterMarks(): Promise<WriterMarks> {
  * that is unsent (rev 0) or newer than `sinceRev`, plus the rows of `extra`
  * (`kind:id`). Undefined when that is more than `max` rows.
  */
-export async function readForEcho(sinceRev: number, extra: Iterable<string>, max: number) {
+export async function readForEcho(sinceRev: number, extra: readonly string[], max: number) {
   const db = await getDB();
   const tx = db.transaction(SYNCED_KINDS.map(storeName), 'readonly');
   const perKind = await Promise.all(

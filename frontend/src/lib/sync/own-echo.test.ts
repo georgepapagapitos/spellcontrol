@@ -175,6 +175,22 @@ describe('the pull that brings this tab its own edit back', () => {
     expect((await pull(tab)).rebuilt).toBe(true);
   });
 
+  // Every kind reads the same list of such rows: a deck's was once used up by
+  // the cards' read, and a refused edit stayed on screen.
+  it('compares a refused deck the answer put back while the pull ran', async () => {
+    const tab = await synced();
+    await edit(tab, 'ring', 'lp');
+    const { unhydratedIds } = await import('./partial-pull');
+    server.before.set(server.served + 1, async () => {
+      const stored = (await tab.estore.getById('deck', 'd1'))!;
+      const data = { ...(stored.data as D), name: 'Other device' };
+      await tab.estore.putMany('deck', [{ ...stored, data }]);
+      unhydratedIds.set('deck:d1', undefined);
+    });
+    expect((await pull(tab)).rebuilt).toBe(true);
+    expect(theDeck(tab, 'd1').name).toBe('Other device');
+  });
+
   it('rebuilds after a save that failed, so the store shows the device again', async () => {
     const tab = await synced();
     await edit(tab, 'ring', 'lp');

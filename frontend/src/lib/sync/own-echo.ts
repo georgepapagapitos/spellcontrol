@@ -111,7 +111,7 @@ export async function watchStores(sinceRev: number): Promise<(() => Promise<bool
   const before = await storeLists();
 
   return async () => {
-    const found = await estore.readForEcho(sinceRev, unhydratedIds.keys(), COMPARE_MAX);
+    const found = await estore.readForEcho(sinceRev, [...unhydratedIds.keys()], COMPARE_MAX);
     const now = await storeLists();
     // Nothing below awaits until the stores are proven, so no edit slips in.
     const marks = readAt;
