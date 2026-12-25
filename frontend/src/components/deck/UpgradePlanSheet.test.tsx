@@ -758,6 +758,91 @@ describe('UpgradePlanSheet: euro amounts', () => {
 
 // A plan is a few hundred judged moves: seconds on a slow phone (E1230).
 describe('UpgradePlanSheet: a plan that takes a while', () => {
+  // Verdicts take a second each once `slow` is set, so a plan spans many slices.
+  function slowJudge() {
+    const state = { clock: 0, slow: false };
+    const now = vi.spyOn(performance, 'now').mockImplementation(() => state.clock);
+    const judge: PlanJudge = {
+      verdict: () => {
+        if (state.slow) state.clock += 1000;
+        return { status: 'unscored' };
+      },
+      loss: () => ({ loss: null }),
+    };
+    return { state, judge, restore: () => now.mockRestore() };
+  }
+  const settled = () =>
+    waitFor(() =>
+      expect(document.querySelector('.upgrade-plan-panes')!.getAttribute('aria-busy')).toBeNull()
+    );
+
+  it('says only what is already true while the next plan is being made', async () => {
+    priceState.loaded = true;
+    media.wide = false;
+    localStorage.clear();
+    const { state, judge, restore } = slowJudge();
+    const moves = Array.from({ length: 30 }, (_, i) => add(`Card ${i}`));
+    for (const m of moves) priceMap.set(m.name.toLowerCase(), 4);
+    const cuts = moves.map((_, i) => cut(`Old ${i}`));
+    render(<UpgradePlanSheet {...props({ judge, moves, cuts })} />);
+    await settled();
+    state.slow = true;
+    const note = () => document.querySelector('.upgrade-plan-change')?.textContent;
+
+    // Keep: where the freed card goes is not known yet, so neither is a New chip.
+    const keepButton = screen.getAllByRole('button', { name: /^Keep / })[0];
+    const keptName = keepButton.textContent!.replace(/^Keep /, '');
+    fireEvent.click(keepButton);
+    expect(note()).toBe(`Kept ${keptName}.`);
+    expect(screen.queryByText('New')).toBeNull();
+    await settled();
+    expect(note()).toMatch(/ instead\.$| no other slot\.$/);
+    expect(note()).not.toContain(`replaces ${keptName} `);
+
+    // Two left out before the plan lands: one note names both.
+    const included = screen.getAllByRole('checkbox', { name: /^Include / });
+    const names = included.slice(0, 2).map((b) => b.getAttribute('aria-label')!.slice(8));
+    fireEvent.click(included[0]);
+    fireEvent.click(screen.getByRole('checkbox', { name: `Include ${names[1]}` }));
+    expect(note()).toBe(`Left out ${names[0]} and ${names[1]}.`);
+    await settled();
+    expect(note()).toMatch(/ and .* take their place\.$/);
+
+    // The collapsed settings show what was asked, not the last plan's.
+    const summary = () =>
+      document.querySelector('.upgrade-plan-side summary, .upgrade-plan-side [aria-expanded]')!
+        .textContent;
+    expect(summary()).toContain('$50');
+    fireEvent.click(button(/Settings/));
+    fireEvent.click(screen.getByRole('radio', { name: '$100', hidden: true }));
+    expect(document.querySelector('.upgrade-plan-panes')!.getAttribute('aria-busy')).toBe('true');
+    fireEvent.click(button(/Settings/));
+    expect(summary()).toContain('$100');
+    restore();
+    for (const m of moves) priceMap.delete(m.name.toLowerCase());
+  });
+
+  it('keeps the note about newer suggestions through a new plan', async () => {
+    priceState.loaded = true;
+    media.wide = true;
+    localStorage.clear();
+    const { state, judge, restore } = slowJudge();
+    const moves = Array.from({ length: 30 }, (_, i) => add(`Card ${i}`));
+    for (const m of moves) priceMap.set(m.name.toLowerCase(), 4);
+    const cuts = moves.map((_, i) => cut(`Old ${i}`));
+    const given = props({ judge, moves: moves.slice(4), cuts });
+    const view = render(<UpgradePlanSheet {...given} />);
+    await settled();
+    view.rerender(<UpgradePlanSheet {...given} moves={moves} />);
+    await waitFor(() => expect(screen.getByText(/There are newer suggestions/)).toBeTruthy());
+    state.slow = true;
+    fireEvent.click(screen.getByRole('radio', { name: '$100' }));
+    expect(document.querySelector('.upgrade-plan-panes')!.getAttribute('aria-busy')).toBe('true');
+    expect(screen.getByText(/There are newer suggestions/)).toBeTruthy();
+    restore();
+    for (const m of moves) priceMap.delete(m.name.toLowerCase());
+  });
+
   it('answers the tap at once, holds Apply, and drops the plan a newer tap replaces', async () => {
     priceState.loaded = true;
     media.wide = true;

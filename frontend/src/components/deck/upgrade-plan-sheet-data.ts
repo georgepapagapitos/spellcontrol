@@ -127,3 +127,23 @@ export function droppedRows(moves: readonly Change[], excluded: ReadonlySet<stri
   const all = moves.flatMap((c: LandChange) => [c, ...(c.landOptions ?? [])]);
   return [...excluded].flatMap((name) => all.find((c) => c.name === name) ?? []);
 }
+
+/** The last untick or keep, so the note can name what took its place. */
+export type PlanEvent =
+  | { kind: 'drop'; names: string[]; before: Set<string> }
+  | { kind: 'keep'; name: string; freed: string | null };
+
+/** What keeping a card did. While the next plan is `pending`, where the freed
+ *  card goes isn't known, and the old plan would name the wrong one. */
+export function keptText(
+  event: Extract<PlanEvent, { kind: 'keep' }>,
+  plan: UpgradePlan,
+  pending: boolean
+): string {
+  const kept = `Kept ${event.name}.`;
+  if (pending || !event.freed) return kept;
+  const moved = plan.picks.find((p) => p.change.name === event.freed);
+  return moved?.cutName
+    ? `${kept} ${moved.change.name} replaces ${moved.cutName} instead.`
+    : `${kept} ${event.freed} has no other slot.`;
+}

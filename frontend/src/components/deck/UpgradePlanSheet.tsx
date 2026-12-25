@@ -34,6 +34,8 @@ import {
   ROLE_GROUPS,
   type BudgetChoice,
   type PlanInputs,
+  keptText,
+  type PlanEvent,
   type Saved,
 } from './upgrade-plan-sheet-data';
 import { useBoundedWait } from '@/lib/coach/use-bounded-wait';
@@ -151,11 +153,7 @@ export function UpgradePlanSheet({
   useEffect(() => () => applyRef.current?.abort(), []);
   // The last untick or keep, with the plan just before it, so the note can
   // name what took its place.
-  const [lastEvent, setLastEvent] = useState<
-    | { kind: 'drop'; name: string; before: Set<string> }
-    | { kind: 'keep'; name: string; freed: string | null }
-    | null
-  >(null);
+  const [lastEvent, setLastEvent] = useState<PlanEvent | null>(null);
 
   useEffect(() => {
     try {
@@ -249,7 +247,7 @@ export function UpgradePlanSheet({
     !facts?.failed &&
     analysisState !== 'error' &&
     (!pricesIncomplete || !!held?.unpriced);
-  const { plan, shown, pending, first, fresh } = useUpgradePlan({
+  const { plan, shown, pending, first, fresh, refreshing } = useUpgradePlan({
     inputs,
     // Planned once the inputs are in.
     wanted: !reading && !failed,
@@ -270,7 +268,11 @@ export function UpgradePlanSheet({
 
   if (!held && !loading && !pending && !failed && plan.picks.length > 0) setFrozen(live);
 
-  const newer = !pending && !!fresh && picksKey(fresh.picks) !== picksKey(plan.picks);
+  // Holds its last answer while plans are being made, so the note stays put.
+  const [newer, setNewer] = useState(false);
+  const newerNow =
+    pending || refreshing ? newer : !!fresh && picksKey(fresh.picks) !== picksKey(plan.picks);
+  if (newerNow !== newer) setNewer(newerNow);
   const refresh = () => {
     setFrozen(null);
     setLastEvent(null);
@@ -296,7 +298,12 @@ export function UpgradePlanSheet({
     const dropping = !askedExcluded.has(name);
     setLastEvent(
       dropping
-        ? { kind: 'drop', name, before: new Set(plan.picks.map((p) => p.change.name)) }
+        ? {
+            kind: 'drop',
+            // One still waiting for its plan is answered by the same plan.
+            names: [...(pending && lastEvent?.kind === 'drop' ? lastEvent.names : []), name],
+            before: new Set(plan.picks.map((p) => p.change.name)),
+          }
         : null
     );
     setExcluded((prev) => {
@@ -397,12 +404,13 @@ export function UpgradePlanSheet({
   };
 
   const goalLabel =
-    goal === 'hold'
+    askedGoal === 'hold'
       ? `Stay at Bracket ${tools.current}`
-      : goal === 'up'
+      : askedGoal === 'up'
         ? `Move up to Bracket ${upTarget}`
         : 'Any bracket';
-  const budgetLabel = formatMoney(budget, { wholeDollars: Number.isInteger(budget) });
+  const wholeMoney = (n: number) => formatMoney(n, { wholeDollars: Number.isInteger(n) });
+  const budgetLabel = wholeMoney(budget);
 
   const controls = (
     <div className="upgrade-plan-controls">
@@ -695,19 +703,7 @@ export function UpgradePlanSheet({
     );
   };
 
-  const keptNote =
-    lastEvent?.kind === 'keep'
-      ? (() => {
-          const moved = lastEvent.freed
-            ? plan.picks.find((p) => p.change.name === lastEvent.freed)
-            : undefined;
-          return moved?.cutName
-            ? `Kept ${lastEvent.name}. ${moved.change.name} replaces ${moved.cutName} instead.`
-            : lastEvent.freed
-              ? `Kept ${lastEvent.name}. ${lastEvent.freed} has no other slot.`
-              : `Kept ${lastEvent.name}.`;
-        })()
-      : null;
+  const keptNote = lastEvent?.kind === 'keep' ? keptText(lastEvent, plan, pending) : null;
 
   // Every source that can be asked again is, and the sheet's clock restarts.
   const retryAll = () => {
@@ -776,14 +772,14 @@ export function UpgradePlanSheet({
     );
   } else {
     const newNames = new Set(swapIn.map((p) => p.change.name));
-    if (lastEvent?.kind === 'keep' && lastEvent.freed) newNames.add(lastEvent.freed);
+    if (!pending && lastEvent?.kind === 'keep' && lastEvent.freed) newNames.add(lastEvent.freed);
     body = (
       <>
         {lastEvent?.kind === 'drop' && (
           <p className="upgrade-plan-note upgrade-plan-change" role="status">
-            Left out {lastEvent.name}.
+            Left out {nameList(lastEvent.names)}.
             {swapIn.length > 0 &&
-              ` ${nameList(swapIn.map((p) => p.change.name))} ${swapIn.length === 1 ? 'takes' : 'take'} its place.`}
+              ` ${nameList(swapIn.map((p) => p.change.name))} ${swapIn.length === 1 ? 'takes' : 'take'} ${lastEvent.names.length === 1 ? 'its' : 'their'} place.`}
           </p>
         )}
         {keptNote && (
@@ -902,7 +898,11 @@ export function UpgradePlanSheet({
           ) : (
             <Disclosure
               title="Settings"
-              summary={[budgetLabel, goalLabel, ownedFree ? 'Cards I own' : 'Buy everything']}
+              summary={[
+                wholeMoney(askedBudget),
+                goalLabel,
+                askedOwnedFree ? 'Cards I own' : 'Buy everything',
+              ]}
             >
               {controls}
             </Disclosure>

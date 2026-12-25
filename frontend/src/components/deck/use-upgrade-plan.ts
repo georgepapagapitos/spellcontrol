@@ -36,6 +36,8 @@ export interface UpgradePlanRun {
   first: boolean;
   /** The plan over `refreshFrom`, once made. */
   fresh: UpgradePlan | null;
+  /** `fresh` is still being made. */
+  refreshing: boolean;
 }
 
 export function useUpgradePlan({
@@ -95,5 +97,6 @@ export function useUpgradePlan({
     pending: main.pending,
     first: main.pending && !main.value,
     fresh: fresh.pending ? null : (fresh.value?.plan ?? null),
+    refreshing: fresh.pending,
   };
 }
