@@ -54,9 +54,11 @@ describe('rowReason says only what the change holds, in plain words', () => {
   it('says how a cheaper card compares', () => {
     const c = change({ type: 'swap', lane: 'budget', inName: 'Sol Ring', confidence: 'drop-in' });
     expect(rowReason(c)).toBe('Cheaper than Sol Ring.');
-    expect(rowReason({ ...c, confidence: 'sidegrade' })).toBe(
-      'Cheaper than Sol Ring. Played less.'
-    );
+    // A "sidegrade" from a mana value gap alone is not played less.
+    const side = { ...c, confidence: 'sidegrade', inclusion: 30, outInclusion: 30 };
+    expect(rowReason(side)).toBe('Cheaper than Sol Ring.');
+    expect(rowReason({ ...side, outInclusion: undefined })).toBe('Cheaper than Sol Ring.');
+    expect(rowReason({ ...side, outInclusion: 45 })).toBe('Cheaper than Sol Ring. Played less.');
   });
 
   it('states a measured fact about a cut, or nothing', () => {
@@ -109,6 +111,27 @@ describe('rowReason says only what the change holds, in plain words', () => {
           expect(line).not.toMatch(graded);
           if (line) expect(line).toMatch(/[.!?]$/);
         }
+  });
+});
+
+describe('card draw is said only of a card that draws', () => {
+  const draws = (yes?: boolean) => ({ draws: () => yes, roleCounts: { cardDraw: 14 } });
+  const add = change({ role: 'cardDraw', liftedBy: [] });
+  const cut = change({ type: 'cut', lane: 'upgrade', group: 'excess:cardDraw', role: 'cardDraw' });
+
+  it('says nothing for a searcher, or for a card not read yet', () => {
+    for (const ctx of [draws(false), draws(undefined)]) {
+      expect(rowReason(add, ctx)).toBe('');
+      expect(rowReason(cut, ctx)).toBe('');
+    }
+    expect(rowReason(add, draws(true))).toBe('Adds card draw.');
+    expect(rowReason(cut, draws(true))).toBe('One of 14 card draw cards.');
+  });
+
+  it('names a theme in the singular', () => {
+    expect(rowReason(change({ axis: 'tokens', group: 'Tokens / go-wide', side: 'payoff' }))).toBe(
+      'Pays off your token cards.'
+    );
   });
 });
 

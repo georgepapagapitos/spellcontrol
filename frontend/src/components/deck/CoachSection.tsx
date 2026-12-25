@@ -1,11 +1,12 @@
-import { useState, type AnimationEvent, type JSX, type ReactNode } from 'react';
+import { useRef, useState, type AnimationEvent, type JSX, type ReactNode } from 'react';
 import { ArrowLeftRight, EyeOff, Minus, Plus, Scale } from 'lucide-react';
 import type { CardPreviewAction } from '@/components/card/CardPreview';
 import { Button } from '@/components/shared/Button';
 import { rowFacts, rowReason, type RowCopyContext, type RowFact } from '@/lib/coach/coach-row-copy';
 import { isPairedCut } from '@/lib/coach/coach-cut-swaps';
 import { classifyInclusion } from '@/lib/deck-analysis/inclusion-label';
-import { focusNeighborAfterRemoval } from '@/lib/util/focus-neighbor';
+import { focusNeighborAfterRemoval, neighborTarget } from '@/lib/util/focus-neighbor';
+import { isOffMetaChange } from '@/lib/coach/deck-change';
 import type { Change } from '@/lib/coach/deck-change';
 import { CoachCardDetail } from './CoachCardDetail';
 import { CoachRow } from './CoachRow';
@@ -83,7 +84,8 @@ function rowView(change: Change, ctx: RowCopyContext): RowView {
 function slideLabel(change: Change): string {
   if (change.lane === 'decks') return 'From your decks';
   const incl = classifyInclusion(change.inclusion);
-  return incl.kind === 'pct' ? incl.label : 'No play rate listed';
+  if (incl.kind === 'pct') return incl.label;
+  return isOffMetaChange(change) ? 'Less common pick' : 'Suggestion';
 }
 
 /**
@@ -111,6 +113,14 @@ export function CoachSection({
   children?: ReactNode;
 }): JSX.Element {
   const [showAll, setShowAll] = useState(false);
+  // "Apply all" lists what it will change before it does.
+  const [reviewing, setReviewing] = useState(false);
+  // This section's own rows: a card can show in a fold and above it.
+  const listRef = useRef<HTMLUListElement>(null);
+  const rowOf = (change: Change) =>
+    [...(listRef.current?.querySelectorAll<HTMLElement>('.coach-row') ?? [])].find(
+      (el) => el.dataset.changeId === change.id
+    ) ?? null;
   const labels = useCoachFeedLabels(surface, rows, loading);
   const { ctx, apply, busy } = handlers;
 
@@ -165,7 +175,8 @@ export function CoachSection({
           closesPreview: true,
         });
       }
-      if (change.type === 'swap' && change.inName) {
+      // A paired cut's preview already opens on the two cards side by side.
+      if (change.type === 'swap' && change.inName && !isPairedCut(change)) {
         const out = change.inName;
         actions.push({
           key: 'compare',
@@ -182,10 +193,7 @@ export function CoachSection({
           label: 'Not for this deck',
           shortLabel: 'Hide',
           onClick: () => {
-            const row = [...document.querySelectorAll<HTMLElement>('.coach-row')].find(
-              (el) => el.dataset.changeId === change.id
-            );
-            focusNeighborAfterRemoval(row ?? null, '.coach-row', '.coach-row-name button');
+            focusNeighborAfterRemoval(rowOf(change), '.coach-row', '.coach-row-name button');
             labels.dismiss(change);
           },
           closesPreview: true,
@@ -226,18 +234,38 @@ export function CoachSection({
     <>
       {children}
       {bulk && bulk.changes.length > 0 && (
-        <Button
-          className="coach-bulk"
-          onClick={() => {
-            labels.acceptAll(bulk.changes);
-            bulk.onApply();
-          }}
-        >
-          {bulk.label}
-        </Button>
+        <div className="coach-bulk">
+          <Button aria-expanded={reviewing} onClick={() => setReviewing((v) => !v)}>
+            {bulk.label}
+          </Button>
+          {reviewing && (
+            <>
+              <ul className="coach-bulk-list">
+                {bulk.changes.map((c) => (
+                  <li key={c.id}>
+                    Replace {c.inName} with {c.name}.
+                  </li>
+                ))}
+              </ul>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setReviewing(false);
+                  labels.acceptAll(bulk.changes);
+                  bulk.onApply();
+                }}
+              >
+                {bulk.changes.length === 1 ? 'Apply 1 swap' : `Apply ${bulk.changes.length} swaps`}
+              </Button>
+              <Button variant="link" onClick={() => setReviewing(false)}>
+                Cancel
+              </Button>
+            </>
+          )}
+        </div>
       )}
       {rows.length > 0 && (
-        <ul className="coach-rows" aria-label={listLabel}>
+        <ul className="coach-rows" aria-label={listLabel} ref={listRef}>
           {shown.map((change) => {
             const view = rowView(change, ctx);
             return (
@@ -253,7 +281,14 @@ export function CoachSection({
                 actionName={view.name}
                 primary={change.type === 'add'}
                 acting={busy(change)}
-                onAct={() => act(change)}
+                onAct={(e) => {
+                  // A key press leaves with the row: move on to the next one.
+                  if (e.detail === 0)
+                    neighborTarget(rowOf(change), '.coach-row', '.coach-row-name button')?.focus({
+                      preventScroll: true,
+                    });
+                  act(change);
+                }}
                 onOpen={() => open(change)}
                 onDismiss={handlers.canDismiss ? () => labels.dismiss(change) : undefined}
                 leaving={handlers.leavingIds.has(change.id)}

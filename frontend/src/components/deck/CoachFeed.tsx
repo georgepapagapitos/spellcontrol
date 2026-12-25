@@ -34,7 +34,10 @@ import { useCutSwaps, type CutSwapSources } from '@/lib/coach/use-cut-swaps';
 import { usePlanJudge } from '@/lib/coach/use-plan-judge';
 import { useBoundedWait } from '@/lib/coach/use-bounded-wait';
 import { deriveLeanThemes, leanRank } from '@/lib/coach/lean-into';
-import { shortName } from '@/lib/coach/coach-row-copy';
+import { shortName, themeWord } from '@/lib/coach/coach-row-copy';
+import { useCardDraw } from './use-card-draw';
+import { drawsCards } from '@/lib/coach/card-draw';
+import { getCardRole } from '@/deck-builder/services/tagger/client';
 import { feedSkeletonStatus, useSettledFeed } from './use-settled-feed';
 import { useRowLeave } from './use-row-leave';
 import { usePlanFeed } from './use-plan-feed';
@@ -211,14 +214,22 @@ const LANE_FOLDS: Array<{ lane: Change['lane']; title: string }> = [
 ];
 
 /** The counts a cut row states: "One of 38 lands.", "One of 12 Forests." */
-function mainboardCounts(deck: CutSwapSources['deck'] | undefined) {
+function mainboardCounts(
+  deck: CutSwapSources['deck'] | undefined,
+  roleCounts: Record<string, number> | undefined
+) {
   const copies = new Map<string, number>();
   let landCount = 0;
   for (const { card } of deck?.cards ?? []) {
     copies.set(card.name, (copies.get(card.name) ?? 0) + 1);
     if (/\bLand\b/.test(card.type_line?.split(' // ')[0] ?? '')) landCount++;
   }
-  return { copies, landCount };
+  // "Card draw cards" counts only those that draw, not the searchers the tag
+  // also holds.
+  const cardDraw = (deck?.cards ?? []).filter(
+    ({ card }) => getCardRole(card.name) === 'cardDraw' && drawsCards(card)
+  ).length;
+  return { copies, landCount, roleCounts: { ...roleCounts, cardDraw } };
 }
 
 const count = (n: number): string => `${n} card${n === 1 ? '' : 's'}`;
@@ -504,7 +515,7 @@ export function CoachFeed({
       return {
         ...t,
         // "Graveyard / recursion synergy" heads its fold as "Graveyard cards".
-        title: `${t.label.replace(/ synergy$/i, '').split(' / ')[0]} cards`,
+        title: `${themeWord(t.label)} cards`,
         rows: visible.flatMap((c) => {
           const leanNote = notes.get(c.id);
           return leanNote ? [{ ...c, leanNote }] : [];
@@ -535,13 +546,14 @@ export function CoachFeed({
     const aiWhy = c.type === 'cut' || c.pairedCut ? undefined : aiAgrees?.get(c.name);
     return aiWhy ? { ...c, aiWhy } : c;
   };
+  const draws = useCardDraw(allChanges);
   const handlers: CoachRowHandlers = {
     ctx: {
       commander: commanderShort,
       targetBracket,
       commanders: deckGuards(cutSwaps?.deck).commanderNames,
-      roleCounts,
-      ...mainboardCounts(cutSwaps?.deck),
+      draws,
+      ...mainboardCounts(cutSwaps?.deck, roleCounts),
     },
     leavingIds,
     onLeft: handleLeavingAnimationEnd,
@@ -613,9 +625,9 @@ export function CoachFeed({
   const ready = !holding && !(skeletonStatus && allChanges.length === 0);
   useEffect(() => {
     if (!focus || !ready) return;
-    rootRef.current
-      ?.querySelector(`[data-coach-focus="${focus.target}"]`)
-      ?.scrollIntoView?.({ block: 'start' });
+    const root = rootRef.current;
+    const at = root?.querySelector(`[data-coach-focus="${focus.target}"]`);
+    (at ?? root)?.scrollIntoView?.({ block: 'start' });
   }, [focus, ready]);
 
   if (!ready) {
@@ -625,6 +637,7 @@ export function CoachFeed({
         <DeckAnalysisSkeleton
           status={skeletonStatus ?? 'pending'}
           onRetry={onRetryAnalysis}
+          retrying={retryingAnalysis}
           pair={pair}
         />
         {planBox}
@@ -666,7 +679,14 @@ export function CoachFeed({
     // The lands don't need EDHREC, so they paint without it: the empty section
     // says which part is missing instead of claiming there is nothing to add.
     if (edhrecMissing) {
-      return <DeckAnalysisSkeleton status={edhrecMissing} onRetry={onRetryAnalysis} pair={pair} />;
+      return (
+        <DeckAnalysisSkeleton
+          status={edhrecMissing}
+          onRetry={onRetryAnalysis}
+          retrying={retryingAnalysis}
+          pair={pair}
+        />
+      );
     }
     return <p className="coach-feed-note">No cards to add right now.</p>;
   };
@@ -822,9 +842,7 @@ export function CoachFeed({
               rows={offMeta.map(withAi)}
               listLabel="Less common picks"
               handlers={handlers}
-            >
-              <p className="coach-feed-note">EDHREC lists no play rate for these cards.</p>
-            </CoachSection>
+            />
           )}
         {themes.map((t) =>
           fold(
@@ -840,7 +858,12 @@ export function CoachFeed({
           )
         )}
         {LANE_FOLDS.map(({ lane: laneId, title }) => {
-          const rows = visible.filter((c) => c.lane === laneId);
+          const own = visible.filter((c) => c.lane === laneId);
+          // A bracket move can be a cut alone, which the lists above don't hold here.
+          const rows =
+            laneId === 'bracket-fit'
+              ? [...own, ...cutChanges.filter((c) => c.lane === laneId)]
+              : own;
           if (rows.length === 0) return null;
           const bulk =
             laneId === 'budget'

@@ -34,7 +34,11 @@ export function CoachCardDetail({
   const reason = rowReason(change, ctx);
   const facts = rowFacts(change, ctx).map((f) => f.text);
   // Measured lines only: the factors that grade a card stay off this tab.
-  const factors = change.whyFactors?.filter((f) => !f.claim) ?? [];
+  const drawn = change.role !== 'cardDraw' || ctx.draws?.(change.name);
+  const factors =
+    change.whyFactors?.filter(
+      (f) => !f.claim && (drawn || !/card (draw|advantage)/i.test(f.text))
+    ) ?? [];
   return (
     <div className="coach-detail">
       {reason && <p className="coach-detail-reason">{reason}</p>}
@@ -52,7 +56,10 @@ export function CoachCardDetail({
           ))}
         </ul>
       )}
-      {out && !change.pairedCut && <p className="coach-detail-line">Replaces {out}.</p>}
+      {/* A land's or a bracket move's line already opens with what it replaces. */}
+      {out && !change.pairedCut && !reason.startsWith('Replaces ') && (
+        <p className="coach-detail-line">Replaces {out}.</p>
+      )}
       {/* A paired cut's preview opens on the card leaving, and these facts are
           about the card coming in: name it. */}
       {facts.length > 0 && (
@@ -64,7 +71,10 @@ export function CoachCardDetail({
       {change.ownership === 'owned' && price && (
         <p className="coach-detail-line">Price: {price}.</p>
       )}
-      {change.contention && <p className="coach-detail-line">{sentence(change.contention)}</p>}
+      {/* A short deck's line is already among the facts above. */}
+      {change.contention && !change.contentionShort && (
+        <p className="coach-detail-line">{sentence(change.contention)}</p>
+      )}
       {change.leanNote && <p className="coach-detail-line">{sentence(change.leanNote)}</p>}
       {change.aiWhy && (
         <p className="coach-detail-line">
