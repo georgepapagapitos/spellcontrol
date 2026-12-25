@@ -271,7 +271,6 @@ const SEPARATOR_BASELINE: Record<string, number> = {
   'components/deck/DeckCardInspector.tsx': 1,
   'components/deck/DeckCardPreviewMeta.tsx': 1,
   'components/deck/DeckCastability.tsx': 1,
-  'components/deck/DeckCurvePhases.tsx': 1,
   'components/deck/DeckCustomizer.tsx': 1,
   'components/deck/DeckPrintingSubRows.tsx': 1,
   'components/deck/DeckTestHandPanel.tsx': 1,

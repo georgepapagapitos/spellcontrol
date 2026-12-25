@@ -21,9 +21,7 @@ import { resolveAutoArchetype } from '@/deck-builder/services/deckBuilder/deckId
 import type { ValidationResult } from '@/deck-builder/services/deckBuilder/validationChecklist';
 import type { BuildReport } from '@/deck-builder/types';
 import { legalityCaveat, type IllegalPair } from '@/lib/deck/deck-validation';
-import { MeterBar } from '../shared/MeterBar';
 import { Button } from '@/components/shared/Button';
-import { RoleBasis } from './RoleBasis';
 import { BuildReportPanel } from './BuildReportPanel';
 import { BracketBreakdown } from './BracketBreakdown';
 import type { ClockCard } from '@/lib/mana-sim/opening-hand-sim';
@@ -64,8 +62,6 @@ export function DeckAnalysisView({
   archetypeOverride,
   onSetArchetypeOverride,
   roleCounts,
-  roleTargets,
-  roleEdhrecCounts,
   buildReport,
   rampSubtypeCounts,
   removalSubtypeCounts,
@@ -130,9 +126,6 @@ export function DeckAnalysisView({
   archetypeOverride?: Archetype | null;
   onSetArchetypeOverride?: (archetype: Archetype | null) => void;
   roleCounts?: Record<string, number>;
-  roleTargets?: Record<string, number>;
-  /** This commander's EDHREC role counts: the Roles tip's reference. */
-  roleEdhrecCounts?: Record<string, number>;
   buildReport?: BuildReport;
   rampSubtypeCounts?: Record<string, number>;
   removalSubtypeCounts?: Record<string, number>;
@@ -434,16 +427,6 @@ export function DeckAnalysisView({
               <Panel title="Roles">
                 <RolesPanel
                   roleCounts={roleCounts}
-                  roleTargets={roleTargets}
-                  roleEdhrecCounts={roleEdhrecCounts}
-                  commanderDecks={edhrecNumDecks}
-                  bracket={
-                    bracketOverride != null
-                      ? { value: bracketOverride, stated: true }
-                      : bracketEstimation
-                        ? { value: bracketEstimation.bracket, stated: false }
-                        : null
-                  }
                   rampSubtypeCounts={rampSubtypeCounts}
                   removalSubtypeCounts={removalSubtypeCounts}
                   boardwipeSubtypeCounts={boardwipeSubtypeCounts}
@@ -535,10 +518,6 @@ function Panel({
 
 function RolesPanel({
   roleCounts,
-  roleTargets,
-  roleEdhrecCounts,
-  commanderDecks,
-  bracket,
   rampSubtypeCounts,
   removalSubtypeCounts,
   boardwipeSubtypeCounts,
@@ -547,10 +526,6 @@ function RolesPanel({
   cheapRamp,
 }: {
   roleCounts?: Record<string, number>;
-  roleTargets?: Record<string, number>;
-  roleEdhrecCounts?: Record<string, number>;
-  commanderDecks?: number | null;
-  bracket?: { value: 1 | 2 | 3 | 4 | 5; stated: boolean } | null;
   rampSubtypeCounts?: Record<string, number>;
   removalSubtypeCounts?: Record<string, number>;
   boardwipeSubtypeCounts?: Record<string, number>;
@@ -565,12 +540,6 @@ function RolesPanel({
   const wipes = roleCounts?.boardWipes ?? roleCounts?.boardwipe ?? 0;
   const draw = roleCounts?.cardDraw ?? roleCounts?.cardAdvantage ?? 0;
 
-  // Targets share the canonical role keys with roleCounts; tolerate either casing.
-  const rampWant = roleTargets?.ramp;
-  const removalWant = roleTargets?.singleRemoval ?? roleTargets?.removal;
-  const wipesWant = roleTargets?.boardWipes ?? roleTargets?.boardwipe;
-  const drawWant = roleTargets?.cardDraw ?? roleTargets?.cardAdvantage;
-
   const subSummary = (counts: Record<string, number> | undefined): string => {
     if (!counts) return '';
     const entries = Object.entries(counts).filter(([, v]) => v > 0);
@@ -581,45 +550,33 @@ function RolesPanel({
     label: string;
     role: OddsRole;
     value: number;
-    want?: number;
     sub: string;
-    color: string;
   }[] = [
     {
       label: ROLE_TITLES.ramp,
       role: 'ramp',
       value: ramp,
-      want: rampWant,
       sub: subSummary(rampSubtypeCounts),
-      color: 'var(--accent)',
     },
     {
       label: ROLE_TITLES.removal,
       role: 'removal',
       value: removal,
-      want: removalWant,
       sub: subSummary(removalSubtypeCounts),
-      color: '#d8442a',
     },
     {
       label: ROLE_TITLES.boardwipe,
       role: 'boardwipe',
       value: wipes,
-      want: wipesWant,
       sub: subSummary(boardwipeSubtypeCounts),
-      color: '#d4a838',
     },
     {
       label: ROLE_TITLES.cardDraw,
       role: 'cardDraw',
       value: draw,
-      want: drawWant,
       sub: subSummary(cardDrawSubtypeCounts),
-      color: '#3a85cc',
     },
   ];
-
-  const max = Math.max(1, ...items.map((it) => Math.max(it.value, it.want ?? 0)));
 
   return (
     <>
@@ -638,7 +595,6 @@ function RolesPanel({
       </p>
       <ul className="list-stack deck-roles">
         {items.map((it) => {
-          const hasTarget = typeof it.want === 'number';
           const odds = roleOdds(
             it.role,
             it.role === 'ramp' ? (cheapRamp ?? it.value) : it.value,
@@ -648,19 +604,8 @@ function RolesPanel({
             <li key={it.label}>
               <div className="deck-roles-row">
                 <span className="deck-roles-name">{it.label}</span>
-                <span className="deck-roles-count">
-                  {hasTarget ? `${it.value}/${it.want}` : it.value}
-                </span>
+                <span className="deck-roles-count">{it.value}</span>
               </div>
-              {/* The want is a tick on the bar, so have-vs-want reads as one
-                  mark against a line rather than two numbers to compare. */}
-              <MeterBar
-                className="deck-roles-bar"
-                value={it.value}
-                max={max}
-                color={it.color}
-                tick={hasTarget ? (it.want as number) : undefined}
-              />
               {(it.sub || odds) && (
                 <div className="deck-roles-sub">
                   <span>{it.sub}</span>
@@ -675,19 +620,6 @@ function RolesPanel({
           );
         })}
       </ul>
-      {roleTargets && (
-        <RoleBasis
-          targets={{
-            ramp: rampWant,
-            removal: removalWant,
-            boardwipe: wipesWant,
-            cardDraw: drawWant,
-          }}
-          commanderCounts={roleEdhrecCounts}
-          commanderDecks={commanderDecks}
-          bracket={bracket}
-        />
-      )}
     </>
   );
 }

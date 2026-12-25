@@ -35,7 +35,6 @@ import type { ComboMatch } from '@/types/combos';
 import type { LegalityIssue } from '@/lib/deck/deck-validation';
 import { getRoleBadge, type RoleKey } from '@/lib/deck-analysis/role-badges';
 import { formatMoney } from '@/lib/collection/format-money';
-import { MeterBar } from '../shared/MeterBar';
 import { ManaCost } from '@/components/shared/ManaCost';
 import { countedRoleOf } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
 import { FoilBadge } from '@/components/shared/FoilBadge';
@@ -95,7 +94,6 @@ export function CategorySection({
   cardInclusionMap,
   combosByOracle,
   cardProvenance,
-  target,
   empty,
   selectMode,
   isRowSelected,
@@ -112,8 +110,6 @@ export function CategorySection({
   title: string;
   icon: string;
   rows: Row[];
-  /** Target count for this bucket's header gauge (category view only). */
-  target?: number;
   /** Shown under the header when there are no rows; without it an empty
    *  section renders nothing. See TypedGroup.empty. */
   empty?: string;
@@ -222,10 +218,7 @@ export function CategorySection({
     onDragCancel: ({ active }) => `Reordering ${active.id} was canceled.`,
   };
 
-  // A bucket with no rows still renders when it carries a target (the 0/N
-  // gap story) — see groupByCategory. Type-mode buckets never set `target`,
-  // so this is a no-op there — byte-identical to the pre-E124 early return.
-  if (rows.length === 0 && target === undefined && !empty) return null;
+  if (rows.length === 0 && !empty) return null;
   // Proxies left out, like the deck's value (lib/deck/deck-value).
   const subtotal = rows.reduce((sum, r) => sum + countedPrice(r), 0);
   const count = rows.reduce((sum, r) => sum + r.qty, 0);
@@ -326,29 +319,10 @@ export function CategorySection({
         titleTabIndex={-1}
         title={
           <>
-            {title}{' '}
-            <span className="deck-section-count">
-              ({count}
-              {target !== undefined ? ` / ${target}` : ''})
-            </span>
+            {title} <span className="deck-section-count">({count})</span>
           </>
         }
-        // A <div> (MeterBar's root) can't nest inside <h3> (phrasing content
-        // only), so the gauge follows the heading and the two are wrapped as
-        // the header's one title cell.
         titleWrapClassName="deck-section-title-row"
-        titleAfter={
-          target !== undefined && (
-            <MeterBar
-              value={count}
-              max={Math.max(target, count)}
-              size="sm"
-              role="meter"
-              label={`${title}: ${count} of ${target}`}
-              className="deck-section-gauge"
-            />
-          )
-        }
         tools={
           <>
             {showPrefs.price && rows.length > 0 && (

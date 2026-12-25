@@ -18,7 +18,6 @@ import { stackWidth, zoomBucket, zoomCols, zoomMinCol, zoomTier } from '@/lib/ut
 import { useElementWidth } from '@/lib/util/use-element-width';
 import type { LegalityIssue } from '@/lib/deck/deck-validation';
 import { countedRoleOf } from '@/deck-builder/services/deckBuilder/commanderDeckAnalysis';
-import { MeterBar } from '../shared/MeterBar';
 import { BinderBadge } from '@/components/shared/BinderBadge';
 import { type BinderInfo } from '@/lib/binder/binder-refs';
 import { formatMoney } from '@/lib/collection/format-money';
@@ -281,11 +280,8 @@ export function DeckCardGrid({
   );
 
   function renderSection(g: TypedGroup) {
-    // A bucket with no rows still renders when it carries a target (the
-    // 0/N gap story) — see groupByCategory. Type-mode buckets never set
-    // `target`, so this is a no-op there.
     const emptyLine = g.rows.length === 0 ? g.empty : undefined;
-    if (g.rows.length === 0 && g.target === undefined && !emptyLine) return null;
+    if (g.rows.length === 0 && !emptyLine) return null;
     const count = g.rows.reduce((s, r) => s + r.qty, 0);
     // Proxies left out, like the deck's value (lib/deck/deck-value).
     const subtotal = g.rows.reduce((s, r) => s + countedPrice(r), 0);
@@ -366,29 +362,10 @@ export function DeckCardGrid({
           titleClassName="deck-section-title"
           title={
             <>
-              {g.title}{' '}
-              <span className="deck-section-count">
-                ({count}
-                {g.target !== undefined ? ` / ${g.target}` : ''})
-              </span>
+              {g.title} <span className="deck-section-count">({count})</span>
             </>
           }
-          // A <div> (MeterBar's root) can't nest inside <h3> (phrasing
-          // content only), so the gauge follows the heading and the two are
-          // wrapped as the header's one title cell.
           titleWrapClassName="deck-section-title-row"
-          titleAfter={
-            g.target !== undefined && (
-              <MeterBar
-                value={count}
-                max={Math.max(g.target, count)}
-                size="sm"
-                role="meter"
-                label={`${g.title}: ${count} of ${g.target}`}
-                className="deck-section-gauge"
-              />
-            )
-          }
           tools={
             <>
               {showSubtotal && (

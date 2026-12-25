@@ -69,8 +69,6 @@ export function DeckAnalysisPane({
       archetypeOverride={host.archetypeOverride}
       onSetArchetypeOverride={host.onSetArchetypeOverride}
       roleCounts={shownRoles.roleCounts}
-      roleTargets={host.roleTargets}
-      roleEdhrecCounts={host.roleEdhrecCounts}
       buildReport={host.buildReport}
       rampSubtypeCounts={shownRoles.rampSubtypeCounts}
       removalSubtypeCounts={shownRoles.removalSubtypeCounts}
