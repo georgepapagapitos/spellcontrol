@@ -21,9 +21,35 @@ vi.mock('@/lib/util/analytics', async (orig) => ({
   normalizePath: (p: string) => p,
 }));
 vi.mock('@/lib/cards/card-thumbs', () => ({ useCardThumb: () => undefined }));
-vi.mock('./useCardCarousel', () => ({
-  useCardCarousel: () => ({ open: vi.fn(), preview: null }),
-}));
+// The preview's action bar, without the preview: what a Coach row's ⋮ used to hold.
+vi.mock('./useCardCarousel', async () => {
+  const { useState } = await import('react');
+  type Actions = (e: unknown, i: number) => { key: string; label: string; onClick: () => void }[];
+  return {
+    useCardCarousel: (_binder: string, getActions?: Actions) => {
+      const [entry, setEntry] = useState<{ name: string } | null>(null);
+      return {
+        open: (entries: { name: string }[], name: string) =>
+          setEntry(entries.find((e) => e.name === name) ?? null),
+        close: () => setEntry(null),
+        preview: entry
+          ? (getActions?.(entry, 0) ?? []).map((a) => (
+              <button
+                key={a.key}
+                type="button"
+                onClick={() => {
+                  setEntry(null);
+                  a.onClick();
+                }}
+              >
+                {a.label}
+              </button>
+            ))
+          : null,
+      };
+    },
+  };
+});
 vi.mock('./use-deck-hover-peek', () => ({
   useDeckHoverPeek: () => ({ listHandlers: {}, peek: null }),
 }));
@@ -218,6 +244,12 @@ describe('Add panel: Not for this deck', () => {
   });
 });
 
+/** The Coach row has no menu: the preview it opens carries the action. */
+function hideFromPreview(name: string) {
+  fireEvent.click(screen.getByRole('button', { name }));
+  fireEvent.click(screen.getByRole('button', { name: 'Not for this deck' }));
+}
+
 describe('Coach feed: Not for this deck', () => {
   const heliod: ComboMatch = {
     combo: {
@@ -263,7 +295,7 @@ describe('Coach feed: Not for this deck', () => {
 
   it('hides the row, labels it with the lane the player was in, and Undo restores it', () => {
     render(<CoachFeed {...props()} />);
-    hideFromMenu('Cultivate');
+    hideFromPreview('Cultivate');
     expect(screen.queryByRole('button', { name: 'Add Cultivate' })).toBeNull();
     expect(screen.getByRole('button', { name: /^Add Heliod/ })).toBeTruthy();
     expect(labelsOf('dismiss')).toEqual([
@@ -282,7 +314,7 @@ describe('Coach feed: Not for this deck', () => {
 
   it('keeps a hidden suggestion hidden across a reload of the deck, and Show again brings it back', () => {
     const { unmount } = render(<CoachFeed {...props()} />);
-    hideFromMenu('Cultivate');
+    hideFromPreview('Cultivate');
     unmount();
 
     // The reload: the deck comes back from storage as plain JSON, nothing in memory.
@@ -303,14 +335,14 @@ describe('Coach feed: Not for this deck', () => {
   it('does not change updatedAt: hiding a suggestion is not an edit to the deck', () => {
     const before = useDecksStore.getState().decks[0].updatedAt;
     render(<CoachFeed {...props()} />);
-    hideFromMenu('Cultivate');
+    hideFromPreview('Cultivate');
     expect(useDecksStore.getState().decks[0].updatedAt).toBe(before);
   });
 
   it('shows the way back even when everything is hidden', () => {
     render(<CoachFeed {...props({ oneAwayCombos: [] })} />);
-    hideFromMenu('Cultivate');
-    expect(screen.getByText(/Nothing to coach/)).toBeTruthy();
+    hideFromPreview('Cultivate');
+    expect(screen.getByText('You hid every suggestion for this deck.')).toBeTruthy();
     expect(screen.getByRole('button', { name: /Hidden for this deck \(1\)/ })).toBeTruthy();
   });
 });

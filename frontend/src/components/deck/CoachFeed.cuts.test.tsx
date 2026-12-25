@@ -78,17 +78,15 @@ function makeProps(over: Partial<CoachFeedProps> = {}): CoachFeedProps {
   };
 }
 
-/** Render the feed and open the Cuts lane. */
 function renderCuts(props: Partial<CoachFeedProps> = {}) {
-  const view = render(<CoachFeed {...makeProps(props)} />);
-  fireEvent.click(screen.getByRole('button', { name: /^Cuts/ }));
-  return view;
+  return render(<CoachFeed {...makeProps(props)} />);
 }
 
 const rowNames = (container: HTMLElement) =>
-  [...container.querySelectorAll('.coach-feed-rows > li .deck-card-row-name')].map(
+  [...container.querySelectorAll('[aria-label="Cards you could cut"] .coach-row-name')].map(
     (n) => n.textContent
   );
+const section = () => screen.queryByRole('heading', { name: 'Cards you could cut' });
 
 beforeEach(() => {
   pairing = { status: 'idle' };
@@ -102,24 +100,23 @@ beforeEach(() => {
 });
 
 describe('the Cuts lane while the pairing runs', () => {
-  it('shows the existing skeleton, no rows and no count on the chip', () => {
+  it('shows the existing skeleton and no rows', () => {
     pairing = { status: 'loading' };
     const { container } = renderCuts();
     expect(screen.getByRole('status', { name: /Analyzing your deck/ })).toBeTruthy();
-    expect(container.querySelector('.coach-feed-rows')).toBeNull();
-    const chip = screen.getByRole('button', { name: /^Cuts/ });
-    expect(chip.querySelector('.coach-feed-chip-count')).toBeNull();
+    expect(container.querySelector('.coach-row')).toBeNull();
+    expect(section()).toBeTruthy();
   });
 });
 
 describe('the Cuts lane once paired', () => {
-  it('keeps the In other deck chip when there is no contention line', () => {
+  it('says a replacement is in another deck when there is no contention line', () => {
     const swap = swapFor('Skull Prophet', 'Toxic Deluge');
     if (swap.status !== 'swap') throw new Error('fixture');
     swap.change.ownership = 'in-other-deck';
     pairing = outcomes([['Skull Prophet', swap]]);
     const { container } = renderCuts();
-    expect(container.textContent).toContain('In other deck');
+    expect(container.textContent).toContain('In another of your decks');
   });
 
   it('says which other deck holds a replacement and what taking it costs there', () => {
@@ -131,15 +128,14 @@ describe('the Cuts lane once paired', () => {
     pairing = outcomes([['Skull Prophet', swap]]);
     swap.change.contentionShort = true;
     const { container } = renderCuts();
-    // The line names the decks, so the chip that says the same is dropped; a role loss takes the warn ink.
-    expect(container.textContent).not.toContain('In other deck');
-    expect(container.querySelector('.deck-card-row-contention.is-short')).not.toBeNull();
-    expect(container.querySelector('.deck-card-row-contention')?.textContent).toBe(
+    // The line names the decks, so the general fact is dropped; a role loss takes the warn ink.
+    expect(container.textContent).not.toContain('In another of your decks');
+    expect(container.querySelector('.coach-row-warn')?.textContent).toBe(
       'In your Atraxa deck. Taking it leaves that deck short on board wipes (1 of 2).'
     );
   });
 
-  it('leads each row with the cut and its replacement, and applies both with one action', () => {
+  it('shows each cut with its replacement, and applies both with one action', () => {
     pairing = outcomes([
       ['Skull Prophet', swapFor('Skull Prophet', 'Gilded Lotus')],
       ['Strionic Resonator', swapFor('Strionic Resonator', 'Cultivate')],
@@ -148,14 +144,9 @@ describe('the Cuts lane once paired', () => {
     const onApplyMove = vi.fn();
     const { container } = renderCuts({ onApplyMove });
     // The bare cut with no replacement is not shown; the others are, in legacy order.
-    expect(rowNames(container)).toEqual(['Gilded Lotus', 'Cultivate']);
-    expect(screen.getByText('Cut Skull Prophet, add')).toBeTruthy();
+    expect(rowNames(container)).toEqual(['Skull Prophet', 'Strionic Resonator']);
+    expect(screen.getByText('Swap in Gilded Lotus')).toBeTruthy();
     expect(screen.queryByText('Dread Return')).toBeNull();
-    // The chip counts the lane, not the legacy cuts.
-    expect(
-      screen.getByRole('button', { name: /^Cuts/ }).querySelector('.coach-feed-chip-count')
-        ?.textContent
-    ).toBe('2');
     fireEvent.click(screen.getByRole('button', { name: 'Cut Skull Prophet and add Gilded Lotus' }));
     expect(onApplyMove).toHaveBeenCalledTimes(1);
     expect(onApplyMove).toHaveBeenCalledWith(
@@ -188,29 +179,14 @@ describe('the Cuts lane once paired', () => {
   });
 
   it('says so when no cut has a replacement and none fixes a rule', () => {
-    // The user is on the lane while it loads; it settles with nothing to show.
-    pairing = { status: 'loading' };
-    const { container, rerender } = renderCuts();
     pairing = outcomes([
       ['Skull Prophet', { status: 'none', reason: 'x' }],
       ['Strionic Resonator', { status: 'none', reason: 'x' }],
       ['Dread Return', { status: 'none', reason: 'x' }],
     ]);
-    rerender(<CoachFeed {...makeProps()} />);
-    expect(container.querySelector('.coach-feed-rows')).toBeNull();
+    const { container } = renderCuts();
+    expect(container.querySelector('.coach-row')).toBeNull();
     expect(screen.getByText(/Nothing to cut\. No weak card here has a better one/)).toBeTruthy();
-    // The chip stays while it is the open lane, so the user is not stranded.
-    expect(screen.getByRole('button', { name: /^Cuts/ })).toBeTruthy();
-  });
-
-  it('shows no Cuts chip when no cut survives and the user is elsewhere', () => {
-    pairing = outcomes([
-      ['Skull Prophet', { status: 'none', reason: 'x' }],
-      ['Strionic Resonator', { status: 'none', reason: 'x' }],
-      ['Dread Return', { status: 'none', reason: 'x' }],
-    ]);
-    render(<CoachFeed {...makeProps()} />);
-    expect(screen.queryByRole('button', { name: /^Cuts/ })).toBeNull();
   });
 
   it('puts rows the budget left unscored below the scored ones, in their own order', () => {
@@ -220,7 +196,7 @@ describe('the Cuts lane once paired', () => {
     ]);
     const { container } = renderCuts();
     // Cuts read weakest first by the legacy order; the scored row leads, the rest follow.
-    expect(rowNames(container)).toEqual(['Cultivate', 'Skull Prophet', 'Strionic Resonator']);
+    expect(rowNames(container)).toEqual(['Dread Return', 'Skull Prophet', 'Strionic Resonator']);
   });
 });
 

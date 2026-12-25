@@ -190,6 +190,13 @@ export interface Change {
   comboEarly?: boolean;
   /** EDHREC synergy delta. Secondary signal; can be negative. */
   synergy?: number;
+  /** Gap staples: cards in this deck that decks play it alongside, strongest first (lift). */
+  liftedBy?: string[];
+  /** Collection lane: the staple this owned card does the job of. */
+  standsInFor?: string;
+  /** Lands lane: color words the incoming land adds over the one it replaces,
+   *  and the ones the deck is short on. */
+  landColors?: { adds: string[]; short: string[] };
   /** Game-changer (bracket-relevant high-power) — must survive (protection + correctness). */
   isGameChanger?: boolean;
   /** Native-engine load-bearing synergy axis card — drives the "Synergy" accent. */
@@ -333,6 +340,7 @@ export function fromGapCard(g: GapAnalysisCard, ownership?: ChangeOwnership): Ch
     roleLabel: g.roleLabel,
     inclusion: g.inclusion,
     synergy: g.synergy,
+    liftedBy: g.liftedBy,
     cmc: g.cmc,
     typeLine: g.typeLine,
     imageUrl: g.imageUrl,
@@ -512,6 +520,7 @@ export function fromSubstituteRow(r: SubstituteRow): Change {
     lane: 'collection',
     name: r.usedName,
     reason: r.reason,
+    standsInFor: r.wantedName,
     whyFactors: r.whyFactors,
     ownership: 'owned',
     role: r.wantedRole,
@@ -708,6 +717,10 @@ export function fromLandUpgradeMove(move: LandUpgradeMove, ownership: ChangeOwne
       outName: move.outName,
     }),
     ownership,
+    landColors: {
+      adds: move.addsColors.map((c) => COLOR_NAME[c] ?? c),
+      short: move.fixesShortColors.map((c) => COLOR_NAME[c] ?? c),
+    },
     role: 'land',
     roleLabel: 'Lands',
     deltaScore: move.inScore - move.outScore,

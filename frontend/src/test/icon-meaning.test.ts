@@ -43,7 +43,6 @@ const WAND_ALLOWED: Record<string, string> = {
   'components/card/use-build-deck-action.tsx':
     'Build a deck: opens the generator on an owned commander from the collection preview',
   'components/share/SharedDeckSurface.tsx': 'Generate your own from a precon commander',
-  'components/deck/NextBestMove.tsx': 'Fill: generates the remaining slots',
   'pages/DeckNewPage.tsx': 'Generate a deck',
   'pages/DecksIndexPage.tsx': 'Build a deck, the empty index door to the generator',
   'pages/WelcomePage.tsx': 'Generate Commander decks, the feature row',

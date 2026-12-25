@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CoachFeed, type CoachFeedProps } from './CoachFeed';
 import type { GapAnalysisCard, ScryfallCard } from '@/deck-builder/types';
@@ -128,8 +128,9 @@ describe('CoachFeed suggestion labels', () => {
 
   it('names the lane the player was in', () => {
     render(<CoachFeed {...makeProps()} />);
-    fireEvent.click(screen.getByRole('button', { name: /Combos/ }));
-    fireEvent.click(screen.getByRole('button', { name: /^Add Heliod/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Finishes a combo/ }));
+    const fold = screen.getByRole('list', { name: 'Finishes a combo' });
+    fireEvent.click(within(fold).getByRole('button', { name: /^Add Heliod/ }));
     expect(sent.map((p) => [p.surface, p.action])).toContainEqual(['coach:combos', 'shown']);
     expect(sent[sent.length - 1]).toMatchObject({
       surface: 'coach:combos',

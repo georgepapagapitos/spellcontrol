@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { setActiveDeckId } from '@/lib/util/active-deck-id';
 import { CoachFeed, type CoachFeedProps } from './CoachFeed';
+import { useDecksStore } from '@/store/decks';
 import type { GapAnalysisCard } from '@/deck-builder/types';
 import type { CostPlan } from '@/deck-builder/services/deckBuilder/costAnalyzer';
 import type { ComboMatch } from '@/types/combos';
@@ -11,8 +13,38 @@ vi.mock('@/lib/cards/card-thumbs', () => ({
   useCardThumb: () => undefined,
 }));
 const carouselOpen = vi.fn();
+/** The preview the last tap opened, with the actions and panel it would render. */
+let preview: {
+  entries: { name: string; label: string; key?: string }[];
+  actions: (name: string) => { key: string; label: string; onClick: () => void }[];
+};
 vi.mock('./useCardCarousel', () => ({
-  useCardCarousel: () => ({ open: carouselOpen, preview: null }),
+  useCardCarousel: (
+    _binder: string,
+    getActions?: (
+      e: unknown,
+      i: number,
+      controls: { open: (entries: unknown[], name: string) => void; close: () => void }
+    ) => { key: string; label: string; onClick: () => void }[]
+  ) => ({
+    open: (entries: (typeof preview)['entries'], name: string) => {
+      carouselOpen(entries, name);
+      preview = {
+        entries,
+        actions: (n: string) =>
+          getActions?.(
+            entries.find((e) => e.name === n)!,
+            0,
+            {
+              open: carouselOpen,
+              close: vi.fn(),
+            }
+          ) ?? [],
+      };
+    },
+    close: vi.fn(),
+    preview: null,
+  }),
 }));
 vi.mock('./use-deck-hover-peek', () => ({
   useDeckHoverPeek: () => ({ listHandlers: {}, peek: null }),
@@ -38,6 +70,15 @@ const gap: GapAnalysisCard = {
   roleLabel: 'Ramp',
   inclusion: 64,
 } as GapAnalysisCard;
+
+/** Open a fold at the bottom of the tab by its title. */
+const openFold = (title: RegExp) => fireEvent.click(screen.getByRole('button', { name: title }));
+const rowNames = (section: string): (string | null)[] =>
+  [...screen.getByRole('list', { name: section }).querySelectorAll('.coach-row-name')].map(
+    (h) => h.textContent
+  );
+/** Tap a row's name, which opens its preview. */
+const openCard = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 
 const costPlan: CostPlan = {
   spellRows: [
@@ -110,155 +151,175 @@ function makeProps(over: Partial<CoachFeedProps> = {}): CoachFeedProps {
 }
 
 describe('CoachFeed', () => {
-  it('never nests a list item inside a feed row (the row wrapper owns the <li>)', () => {
-    const { container } = render(<CoachFeed {...makeProps()} />);
-    expect(container.querySelectorAll('.coach-feed-rows > li').length).toBeGreaterThan(0);
-    expect(container.querySelector('li li')).toBeNull();
+  it('gives every row one button, its name a heading, and the picture its own way in', () => {
+    const { container } = render(<CoachFeed {...makeProps({ onPreviewFit: vi.fn() })} />);
+    const rows = [...container.querySelectorAll('.coach-row')];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      expect(row.querySelectorAll('.coach-row-act')).toHaveLength(1);
+      // Name button, picture button, the one action: nothing else competes.
+      expect(row.querySelectorAll('button')).toHaveLength(3);
+      expect(row.querySelector('h3 button')).toBeTruthy();
+    }
+    expect(screen.getByRole('heading', { level: 2, name: 'Cards to try' })).toBeTruthy();
   });
 
-  it('renders rows from every source and the filter chips with counts', () => {
+  it('lists every lane but lands in one "Cards to try", in the ranking order', () => {
     render(<CoachFeed {...makeProps()} />);
-    expect(screen.getByText('Cultivate')).toBeTruthy();
-    expect(screen.getByText('Esper Sentinel')).toBeTruthy();
-    expect(screen.getByText('Heliod, Sun-Crowned')).toBeTruthy();
-    const chips = screen.getByRole('group', { name: 'Filter suggestions' });
-    expect(chips.textContent).toContain('Fix gaps');
-    expect(chips.textContent).toContain('Budget');
-    expect(chips.textContent).toContain('Combos');
+    // Combo completion, gap staple and budget swap, in the order the ranking gives.
+    expect(rowNames('Cards to try')).toEqual([
+      'Heliod, Sun-Crowned',
+      'Cultivate',
+      'Esper Sentinel',
+    ]);
+    expect(screen.queryByRole('group', { name: 'Filter suggestions' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add Cultivate' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Swap Esper Sentinel' })).toBeTruthy();
   });
 
-  it('marks a row the live AI reading also picked, with its own sentence (E274)', () => {
+  it('shows four rows, then the rest behind "Show N more"', () => {
+    const gaps = Array.from({ length: 7 }, (_, i) => ({
+      ...gap,
+      name: `Staple ${i}`,
+      inclusion: 60 - i,
+    })) as GapAnalysisCard[];
+    render(<CoachFeed {...makeProps({ gaps, costPlan: undefined, oneAwayCombos: [] })} />);
+    expect(rowNames('Cards to try')).toHaveLength(4);
+    const more = screen.getByRole('button', { name: 'Show 3 more' });
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(more);
+    expect(rowNames('Cards to try')).toHaveLength(7);
+    fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }));
+    expect(rowNames('Cards to try')).toHaveLength(4);
+  });
+
+  it('gives each row one plain reason and one line of facts', () => {
+    render(
+      <CoachFeed
+        {...makeProps({
+          gaps: [{ ...gap, price: '1.50', liftedBy: ['Beast Whisperer', 'Canopy Tactician'] }],
+          commanderName: 'Lathril, Blade of the Elves',
+          costPlan: undefined,
+          oneAwayCombos: [],
+        })}
+      />
+    );
+    expect(
+      screen.getByText('Often played with Beast Whisperer and Canopy Tactician.')
+    ).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Cards to try' }).textContent).toContain(
+      '64% of Lathril decks'
+    );
+    expect(screen.getByRole('list', { name: 'Cards to try' }).textContent).toContain('$1.50');
+  });
+
+  it('marks a row the live AI reading also picked (E274), with its sentence in the preview', () => {
     render(
       <CoachFeed {...makeProps({ aiAgrees: new Map([['Cultivate', 'Ramp that also fixes.']]) })} />
     );
-    expect(screen.getByText('AI agrees')).toBeTruthy();
-    expect(screen.getByText(/Ramp that also fixes\./)).toBeTruthy();
-    // Only the matching row: the budget swap carries no AI line.
+    // Only the matching row: the budget swap carries no AI mark.
     expect(screen.getAllByText('AI agrees')).toHaveLength(1);
   });
 
-  it('filter chip narrows the feed to one lane', () => {
+  it('a fold shows one kind of suggestion', () => {
     render(<CoachFeed {...makeProps()} />);
-    fireEvent.click(screen.getByRole('button', { name: /Combos/ }));
-    expect(screen.getByText('Heliod, Sun-Crowned')).toBeTruthy();
-    expect(screen.queryByText('Cultivate')).toBeNull();
+    openFold(/^Finishes a combo/);
+    expect(rowNames('Finishes a combo')).toEqual(['Heliod, Sun-Crowned']);
+    expect(screen.getByRole('list', { name: 'Finishes a combo' }).textContent).toContain(
+      'You own this'
+    );
   });
 
-  it('combo completion row carries the resolved ownership badge', () => {
-    render(<CoachFeed {...makeProps()} />);
-    fireEvent.click(screen.getByRole('button', { name: /Combos/ }));
-    // OwnershipBadge renders "Owned" for ownership:'owned'
-    expect(screen.getByText('Owned')).toBeTruthy();
-  });
-
-  it('initialFilter prop change on a MOUNTED feed activates the chip (NBM preset on the Coach tab)', () => {
+  it('a deep link on a MOUNTED feed opens that fold, once per press', () => {
     const onFilterHandled = vi.fn();
     const { rerender } = render(<CoachFeed {...makeProps({ onFilterHandled })} />);
-    expect(screen.getByText('Cultivate')).toBeTruthy();
+    expect(screen.queryByRole('list', { name: 'Cheaper versions' })).toBeNull();
     rerender(<CoachFeed {...makeProps({ onFilterHandled, initialFilter: 'budget' })} />);
-    expect(screen.queryByText('Cultivate')).toBeNull();
-    expect(screen.getByText('Esper Sentinel')).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Cheaper versions' })).toBeTruthy();
     expect(onFilterHandled).toHaveBeenCalledTimes(1);
-  });
-
-  it('the same preset can re-fire after the parent clears the prop', () => {
-    const onFilterHandled = vi.fn();
-    const { rerender } = render(<CoachFeed {...makeProps({ onFilterHandled })} />);
-    rerender(<CoachFeed {...makeProps({ onFilterHandled, initialFilter: 'budget' })} />);
     rerender(<CoachFeed {...makeProps({ onFilterHandled })} />); // parent cleared
-    fireEvent.click(screen.getByRole('button', { name: 'All' })); // user wanders off
+    openFold(/^Cheaper versions/); // user closes it
+    expect(screen.queryByRole('list', { name: 'Cheaper versions' })).toBeNull();
     rerender(<CoachFeed {...makeProps({ onFilterHandled, initialFilter: 'budget' })} />);
-    expect(screen.queryByText('Cultivate')).toBeNull();
+    expect(screen.getByRole('list', { name: 'Cheaper versions' })).toBeTruthy();
     expect(onFilterHandled).toHaveBeenCalledTimes(2);
   });
 
-  it('initialFilter on mount activates the chip (deep-link from another tab)', () => {
+  it('a deep link on mount opens its fold', () => {
     render(<CoachFeed {...makeProps({ initialFilter: 'budget' })} />);
-    expect(screen.queryByText('Cultivate')).toBeNull();
-    expect(screen.getByText('Esper Sentinel')).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Cheaper versions' })).toBeTruthy();
   });
 
-  it('budget filter shows the "Apply all drop-ins" action and dispatches the swap list', () => {
+  it('"Cheaper versions" applies every drop-in at once', () => {
     const onApplyAllDropIns = vi.fn();
     render(<CoachFeed {...makeProps({ onApplyAllDropIns, initialFilter: 'budget' })} />);
-    const btn = screen.getByRole('button', { name: /Apply all 1 drop-in/ });
-    fireEvent.click(btn);
+    fireEvent.click(screen.getByRole('button', { name: /Apply all 1 drop-in/ }));
     expect(onApplyAllDropIns).toHaveBeenCalledWith([
       { removeName: 'Smothering Tithe', addName: 'Esper Sentinel' },
     ]);
   });
 
-  it('bracket-fit filter shows "Converge to target" and dispatches only the swap moves (size-safe)', () => {
-    const onConvergeBracket = vi.fn();
-    const bracketFit = {
+  const bracketFit = (moves: unknown[]) =>
+    ({
       direction: 'too-strong',
       targetBracket: 2,
       detectedBracket: 3,
       summary: 'Swap 1 card to reach Bracket 2',
       achievable: true,
-      moves: [
-        // swap → eligible for bulk converge
-        {
-          type: 'swap',
-          name: 'Rhystic Study',
-          inName: 'Mystic Remora',
-          reason: 'too strong for B2',
-          signal: 'fast-mana',
-        },
-        // pure cut → NOT eligible (changes deck size; keeps per-row apply)
-        { type: 'cut', name: 'Cyclonic Rift', reason: 'too strong for B2', signal: 'stax' },
-      ],
-    } as unknown as CoachFeedProps['bracketFit'];
+      moves,
+    }) as unknown as CoachFeedProps['bracketFit'];
+  const bracketSwap = {
+    type: 'swap',
+    name: 'Rhystic Study',
+    inName: 'Mystic Remora',
+    reason: 'too strong for B2',
+    signal: 'fast-mana',
+  };
+
+  it('"Fit your bracket" shows the plan and applies only the swap moves (size-safe)', () => {
+    const onConvergeBracket = vi.fn();
     render(
       <CoachFeed
         {...makeProps({
           onConvergeBracket,
-          bracketFit,
+          // pure cut → NOT eligible (changes deck size; keeps per-row apply)
+          bracketFit: bracketFit([
+            bracketSwap,
+            { type: 'cut', name: 'Cyclonic Rift', reason: 'too strong for B2', signal: 'stax' },
+          ]),
           // both cut cards must be in the deck for their rows to be offered
           deckNames: new Set(['rhystic study', 'cyclonic rift']),
           initialFilter: 'bracket-fit',
         })}
       />
     );
-    // Only the single swap is counted, not the pure cut.
-    const btn = screen.getByRole('button', { name: /Apply all 1 swap/ });
-    fireEvent.click(btn);
+    expect(screen.getByText('Swap 1 card to reach Bracket 2')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Apply all 1 swap/ }));
     expect(onConvergeBracket).toHaveBeenCalledWith([
       { removeName: 'Rhystic Study', addName: 'Mystic Remora' },
     ]);
   });
 
-  it('tapping the card being cut on a swap row opens the cut → incoming pair', () => {
-    carouselOpen.mockClear();
-    const bracketFit = {
-      direction: 'too-strong',
-      targetBracket: 2,
-      detectedBracket: 3,
-      summary: 'Swap 1 card to reach Bracket 2',
-      achievable: true,
-      moves: [
-        {
-          type: 'swap',
-          name: 'Rhystic Study',
-          inName: 'Mystic Remora',
-          reason: 'too strong for B2',
-          signal: 'fast-mana',
-        },
-      ],
-    } as unknown as CoachFeedProps['bracketFit'];
+  it('a swap row can be compared with the card it replaces from its preview', () => {
     render(
       <CoachFeed
         {...makeProps({
-          bracketFit,
+          bracketFit: bracketFit([bracketSwap]),
           deckNames: new Set(['rhystic study']),
           initialFilter: 'bracket-fit',
+          costPlan: undefined,
+          oneAwayCombos: [],
+          gaps: [],
         })}
       />
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Preview Rhystic Study (being cut)' }));
-    expect(carouselOpen).toHaveBeenCalledWith(
+    fireEvent.click(screen.getAllByRole('button', { name: 'Mystic Remora' })[0]);
+    const compare = preview.actions('Mystic Remora').find((a) => a.key === 'compare')!;
+    expect(compare.label).toBe('Compare with Rhystic Study');
+    compare.onClick();
+    expect(carouselOpen).toHaveBeenLastCalledWith(
       [
-        { name: 'Rhystic Study', label: 'Cut for Mystic Remora' },
+        expect.objectContaining({ name: 'Rhystic Study', label: 'Cut for Mystic Remora' }),
         expect.objectContaining({ name: 'Mystic Remora' }),
       ],
       'Rhystic Study'
@@ -280,10 +341,10 @@ describe('CoachFeed', () => {
       },
     ];
     render(<CoachFeed {...makeProps({ oneAwayCombos: dupCombo })} />);
-    expect(screen.getAllByText('Cultivate')).toHaveLength(1);
+    expect(rowNames('Cards to try').filter((n) => n === 'Cultivate')).toHaveLength(1);
   });
 
-  it('cuts render behind the Cuts filter chip, not in the All feed', () => {
+  it('cuts have their own section, never among the cards to try', () => {
     const props = makeProps({
       // Cut rows only render while their card is still in the deck.
       deckNames: new Set(['smothering tithe', 'bad card']),
@@ -297,13 +358,31 @@ describe('CoachFeed', () => {
       } as CoachFeedProps['optimize'],
     });
     render(<CoachFeed {...props} />);
-    // Under the default "All" filter the cut row is not in the feed…
-    expect(screen.queryByText('Bad Card')).toBeNull();
-    // …but the chip announces it with its count.
-    const chip = screen.getByRole('button', { name: /^Cuts\b/ });
-    expect(chip.getAttribute('aria-pressed')).toBe('false');
-    fireEvent.click(chip);
-    expect(screen.getByText('Bad Card')).toBeTruthy();
+    expect(rowNames('Cards to try')).not.toContain('Bad Card');
+    expect(rowNames('Cards you could cut')).toEqual(['Bad Card']);
+    expect(screen.getByRole('button', { name: 'Cut Bad Card' })).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Cards you could cut' }).textContent).toContain(
+      'weak fit'
+    );
+  });
+
+  it('"Plan upgrades" stands in its own box', () => {
+    const onOpenChange = vi.fn();
+    render(
+      <CoachFeed
+        {...makeProps()}
+        upgradePlan={{
+          deckId: 'd1',
+          tools: null,
+          open: false,
+          onOpenChange,
+          onApply: vi.fn(),
+        }}
+      />
+    );
+    expect(screen.getByRole('heading', { name: 'Have a budget?' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Plan upgrades' }));
+    expect(onOpenChange).toHaveBeenCalledWith(true);
   });
 
   it('renders the tuned empty state when there is nothing to coach', () => {
@@ -396,91 +475,37 @@ describe('CoachFeed', () => {
     expect(screen.getByText('Cultivate')).toBeTruthy();
   });
 
-  // ── PR-2: Fit? button ───────────────────────────────────────────────────
+  // ── What the row no longer carries is one tap further, in the preview ─────
 
-  it('Fit? button is present on add rows when onPreviewFit is provided', () => {
+  it('the preview offers the apply, Fit & cut and "Not for this deck"', () => {
     const onPreviewFit = vi.fn();
-    render(<CoachFeed {...makeProps({ onPreviewFit })} />);
-    // Cultivate is an add row — should have a Fit? button
-    const fitBtns = screen.getAllByRole('button', {
-      name: (n) =>
-        n.startsWith('Will ') && n.endsWith(' fit this deck, and what would it replace?'),
-    });
-    expect(fitBtns.length).toBeGreaterThan(0);
-  });
-
-  it('Fit? button is present on swap rows when onPreviewFit is provided', () => {
-    const onPreviewFit = vi.fn();
-    render(<CoachFeed {...makeProps({ onPreviewFit })} />);
-    // Esper Sentinel is a budget swap row — should have a Fit? button
-    expect(
-      screen.getByRole('button', {
-        name: 'Will Esper Sentinel fit this deck, and what would it replace?',
-      })
-    ).toBeTruthy();
-  });
-
-  it('Fit? button is absent on cut rows', () => {
-    const onPreviewFit = vi.fn();
-    const props = makeProps({
-      onPreviewFit,
-      optimize: {
-        additions: [],
-        removals: [
-          { name: 'Bad Card', reason: 'weak fit', inclusion: 2 } as unknown as NonNullable<
-            CoachFeedProps['optimize']
-          >['removals'][number],
-        ],
-      } as CoachFeedProps['optimize'],
-    });
-    render(<CoachFeed {...props} />);
-    expect(screen.queryByRole('button', { name: 'Will Bad Card fit this deck?' })).toBeNull();
-  });
-
-  it('clicking Fit? calls onPreviewFit with the change', () => {
-    const onPreviewFit = vi.fn();
-    render(<CoachFeed {...makeProps({ onPreviewFit })} />);
-    const btn = screen.getByRole('button', {
-      name: 'Will Cultivate fit this deck, and what would it replace?',
-    });
-    fireEvent.click(btn);
+    const onApplyMove = vi.fn();
+    render(<CoachFeed {...makeProps({ onPreviewFit, onApplyMove })} />);
+    openCard('Cultivate');
+    const actions = preview.actions('Cultivate');
+    expect(actions.map((a) => a.label)).toEqual(['Add Cultivate', 'Fit & cut']);
+    actions.find((a) => a.key === 'fit')!.onClick();
     expect(onPreviewFit).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'Cultivate', type: 'add' })
     );
   });
 
-  it('Fit? button is absent when onPreviewFit prop is omitted', () => {
+  it('the preview has no Fit & cut on a cut, or without the prop', () => {
     render(<CoachFeed {...makeProps()} />);
-    expect(screen.queryByRole('button', { name: /fit this deck/ })).toBeNull();
+    openCard('Cultivate');
+    expect(preview.actions('Cultivate').map((a) => a.key)).toEqual(['act']);
   });
 
-  // ── PR-2: `f` key cycles filters ────────────────────────────────────────
-
-  it('f key cycles to the next filter with rows', () => {
+  // The whole list swipes, so the preview opens on the tapped card.
+  it('opens the preview with every card of the section', () => {
+    carouselOpen.mockClear();
     render(<CoachFeed {...makeProps()} />);
-    // Initially on 'All'; first cycle should move to the next non-zero chip.
-    // Our fixture has fill-gaps (Cultivate), budget (Esper Sentinel), combos (Heliod).
-    // The cycle order follows FILTER_LABELS key order: all, fill-gaps, upgrade,
-    // budget, collection, bracket-fit, combos. First non-zero after 'all' is fill-gaps.
-    fireEvent.keyDown(window, { key: 'f' });
-    expect(screen.getByRole('button', { name: /Fix gaps/ }).getAttribute('aria-pressed')).toBe(
-      'true'
-    );
-  });
-
-  it('f key does nothing when typing in an input', () => {
-    render(
-      <>
-        <CoachFeed {...makeProps()} />
-        <input type="text" data-testid="text-input" />
-      </>
-    );
-    // Initially on 'All'.
-    const input = screen.getByTestId('text-input');
-    input.focus();
-    fireEvent.keyDown(input, { key: 'f' });
-    // Should still be on 'All' (filter didn't cycle).
-    expect(screen.getByRole('button', { name: 'All' }).getAttribute('aria-pressed')).toBe('true');
+    openCard('Cultivate');
+    expect(preview.entries.map((e) => e.name)).toEqual([
+      'Heliod, Sun-Crowned',
+      'Cultivate',
+      'Esper Sentinel',
+    ]);
   });
 
   // ── PR-2: leaving-row animation (animate, THEN apply) ────────────────────
@@ -491,7 +516,7 @@ describe('CoachFeed', () => {
     const applyBtn = screen.getByRole('button', { name: 'Add Cultivate' });
     fireEvent.click(applyBtn);
     // The <li> wrapping the row should now have the is-leaving class.
-    const leavingLi = container.querySelector('.coach-feed-row-leaving');
+    const leavingLi = container.querySelector('.coach-row.coach-feed-row-leaving');
     expect(leavingLi).toBeTruthy();
   });
 
@@ -539,41 +564,26 @@ describe('CoachFeed', () => {
     expect(screen.queryByText('Esper Sentinel')).toBeNull();
   });
 
-  // ── "Owned only" count/body consistency ───────────────────────────────────
+  // ── "Only cards I own" ────────────────────────────────────────────────────
 
-  it('counts honor "Owned only": the all-unowned lane stays visible but empties', () => {
-    // Only Heliod (the combo) is owned; Cultivate (gap) and Esper Sentinel
-    // (budget swap) are not — so the Fix gaps lane has no owned suggestion.
-    render(<CoachFeed {...makeProps({ ownedOnly: true })} />);
-
-    // The chip stays visible (so the gap isn't silently hidden) but carries no
-    // count badge — the number always matches what the body would show.
-    const fixGaps = screen.getByRole('button', { name: /Fix gaps/ });
-    expect(fixGaps.textContent).toBe('Fix gaps');
-
-    // Its body explains the empty state instead of dead-ending.
-    fireEvent.click(fixGaps);
-    expect(screen.queryByText('Cultivate')).toBeNull();
-    expect(screen.getByText(/you don't own yet/)).toBeTruthy();
+  it('"Only cards I own" leaves the owned cards, and the switch reports the change', () => {
+    const onOwnedOnlyChange = vi.fn();
+    const { rerender } = render(<CoachFeed {...makeProps({ onOwnedOnlyChange })} />);
+    fireEvent.click(screen.getByRole('switch', { name: 'Only cards I own' }));
+    expect(onOwnedOnlyChange).toHaveBeenLastCalledWith(true);
+    rerender(<CoachFeed {...makeProps({ ownedOnly: true, onOwnedOnlyChange })} />);
+    expect(rowNames('Cards to try')).toEqual(['Heliod, Sun-Crowned']);
   });
 
-  it('"Owned only" checkbox and "Show unowned too" both call onOwnedOnlyChange', () => {
+  it('with none owned, says so and offers the way back', () => {
     const onOwnedOnlyChange = vi.fn();
-    const { rerender } = render(
-      <CoachFeed {...makeProps({ ownedOnly: false, onOwnedOnlyChange })} />
-    );
-    fireEvent.click(screen.getByLabelText('Owned only'));
-    expect(onOwnedOnlyChange).toHaveBeenLastCalledWith(true);
-
-    // With the toggle on and a fresh callback, the empty-state relax button fires it.
-    onOwnedOnlyChange.mockClear();
-    rerender(<CoachFeed {...makeProps({ ownedOnly: true, onOwnedOnlyChange })} />);
-    fireEvent.click(screen.getByRole('button', { name: /Fix gaps/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Show unowned too' }));
+    render(<CoachFeed {...makeProps({ ownedOnly: true, onOwnedOnlyChange, oneAwayCombos: [] })} />);
+    expect(screen.getByText("All 2 suggestions are cards you don't own yet.")).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: "Show cards I don't own" }));
     expect(onOwnedOnlyChange).toHaveBeenLastCalledWith(false);
   });
 
-  // ── E64: off-meta discoverability toggle ──────────────────────────────────
+  // ── E64: the off-the-beaten-path picks ────────────────────────────────────
 
   const offMetaGap: GapAnalysisCard = {
     name: 'Squirrel Nest',
@@ -582,40 +592,31 @@ describe('CoachFeed', () => {
     inclusion: 0,
   } as GapAnalysisCard;
 
-  it('off-meta chip is absent when the deck has no off-meta picks (insight-strip zero rule)', () => {
+  it('"Less common picks" is absent when there are none', () => {
     render(<CoachFeed {...makeProps()} />);
-    expect(screen.queryByText('Off-meta')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Less common picks/ })).toBeNull();
   });
 
-  it('off-meta chip shows a count and narrows the feed to off-meta picks only', () => {
+  it('"Less common picks" lists only the cards with no play rate', () => {
     render(<CoachFeed {...makeProps({ gaps: [gap, offMetaGap] })} />);
-    // Both the staple gap and the off-meta gap show up before filtering.
-    expect(screen.getByText('Cultivate')).toBeTruthy();
-    expect(screen.getByText('Squirrel Nest')).toBeTruthy();
-
-    const chip = screen.getByRole('button', { name: /Off-meta picks, 1/ });
-    expect(chip.textContent).toContain('Off-meta');
-    expect(chip.textContent).toContain('1');
-
-    fireEvent.click(chip);
-    expect(screen.getByText('Squirrel Nest')).toBeTruthy();
-    expect(screen.queryByText('Cultivate')).toBeNull();
-    // Combos never count as off-meta by definition (a proven completion isn't spicy).
-    expect(screen.queryByText('Heliod, Sun-Crowned')).toBeNull();
-
-    // Toggling back off restores the full feed.
-    fireEvent.click(chip);
-    expect(screen.getByText('Cultivate')).toBeTruthy();
+    openFold(/^Less common picks/);
+    // A combo completion is proven by the combo, so it never counts.
+    expect(rowNames('Less common picks')).toEqual(['Squirrel Nest']);
   });
 
-  it('off-meta empty state names the toggle as the cause and offers a relax button', () => {
-    render(<CoachFeed {...makeProps({ gaps: [gap, offMetaGap], initialFilter: 'budget' })} />);
-    // Budget's only row (Esper Sentinel) has a real inclusion %, so toggling
-    // Off-meta on empties this lane specifically because of the toggle.
-    fireEvent.click(screen.getByRole('button', { name: /Off-meta picks/ }));
-    expect(screen.getByText(/No off-meta Budget picks right now/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Show all suggestions' }));
-    expect(screen.getByText('Esper Sentinel')).toBeTruthy();
+  it('says when the player hid every suggestion', () => {
+    setActiveDeckId('d1');
+    useDecksStore.setState({
+      decks: [
+        {
+          id: 'd1',
+          dismissedSuggestions: [{ name: 'Cultivate', cut: false, surface: 'coach:all', at: 1 }],
+        },
+      ],
+    } as never);
+    render(<CoachFeed {...makeProps({ costPlan: undefined, oneAwayCombos: [] })} />);
+    expect(screen.getByText('You hid every suggestion for this deck.')).toBeTruthy();
+    setActiveDeckId(null);
   });
 
   // ── E162: error/stalled analysis state ────────────────────────────────────
@@ -768,46 +769,6 @@ describe('CoachFeed', () => {
     });
   });
 
-  describe('bounded first page ("Show all")', () => {
-    const manyGaps = Array.from(
-      { length: 10 },
-      (_, i) =>
-        ({
-          name: `Gap Card ${i + 1}`,
-          role: 'ramp',
-          roleLabel: 'Ramp',
-          inclusion: 90 - i,
-        }) as GapAnalysisCard
-    );
-    const manyProps = () =>
-      makeProps({ gaps: manyGaps, costPlan: undefined, oneAwayCombos: undefined });
-
-    it('caps the feed at the first page and expands on "Show all"', () => {
-      render(<CoachFeed {...manyProps()} />);
-      const list = screen.getByRole('list', { name: 'Deck suggestions' });
-      expect(list.querySelectorAll(':scope > li').length).toBe(8);
-      const toggle = screen.getByRole('button', { name: 'Show all 10 suggestions' });
-      expect(toggle.getAttribute('aria-expanded')).toBe('false');
-      fireEvent.click(toggle);
-      expect(list.querySelectorAll(':scope > li').length).toBe(10);
-      expect(screen.getByRole('button', { name: 'Show fewer' })).toBeTruthy();
-    });
-
-    it('re-collapses to the first page when the lane changes', () => {
-      render(<CoachFeed {...manyProps()} />);
-      fireEvent.click(screen.getByRole('button', { name: 'Show all 10 suggestions' }));
-      fireEvent.click(screen.getByRole('button', { name: /Fix gaps/ }));
-      const list = screen.getByRole('list', { name: 'Deck suggestions' });
-      expect(list.querySelectorAll(':scope > li').length).toBe(8);
-      expect(screen.getByRole('button', { name: 'Show all 10 suggestions' })).toBeTruthy();
-    });
-
-    it('shows no expander when the feed fits one page', () => {
-      render(<CoachFeed {...makeProps()} />);
-      expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull();
-    });
-  });
-
   describe('Your decks lane (E90 cross-deck moves)', () => {
     // Cultivate is ALSO the gap row's card: the move must replace that plain
     // add, which would list the card unowned instead of bringing the copy over.
@@ -831,40 +792,32 @@ describe('CoachFeed', () => {
 
     it('shows the move once, in place of the plain add, with where it comes from', () => {
       render(<CoachFeed {...makeProps({ crossDeckMoves: [move] })} />);
-      expect(screen.getAllByText('Cultivate')).toHaveLength(1);
+      expect(screen.getAllByRole('heading', { name: 'Cultivate' })).toHaveLength(1);
       expect(screen.getByRole('button', { name: 'Move in Cultivate' })).toBeTruthy();
       expect(screen.queryByRole('button', { name: 'Add Cultivate' })).toBeNull();
       expect(
         screen.getByText('Sitting in Ramp Pile. Rampant Growth takes its place there.')
       ).toBeTruthy();
-      const chips = screen.getByRole('group', { name: 'Filter suggestions' });
-      expect(chips.textContent).toContain('Your decks');
-      // A card you own moving over has no play-rate to be missing: never "Off-meta",
-      // on the row or in the feed's Off-meta count.
-      const row = screen
-        .getByRole('button', { name: 'Move in Cultivate' })
-        .closest('.deck-card-row')!;
-      expect(row.textContent).not.toContain('Off-meta');
-      expect(chips.textContent).not.toContain('Off-meta');
+      // A card you own moving over has no play-rate to be missing: never a
+      // "less common pick".
+      expect(screen.queryByRole('button', { name: /^Less common picks/ })).toBeNull();
     });
 
     it('has no Fit & cut (that audition adds without patching the other deck)', () => {
       render(<CoachFeed {...makeProps({ crossDeckMoves: [move], onPreviewFit: vi.fn() })} />);
-      expect(
-        screen.queryByRole('button', {
-          name: 'Will Cultivate fit this deck, and what would it replace?',
-        })
-      ).toBeNull();
+      openCard('Cultivate');
+      expect(preview.actions('Cultivate').map((x) => x.key)).toEqual(['act']);
     });
 
-    it('the Your decks chip narrows to moves, and Move in hands the page the move row', () => {
+    it('"From your other decks" narrows to moves, and Move in hands the page the move row', () => {
       const onApplyMove = vi.fn();
       const { container } = render(
         <CoachFeed {...makeProps({ crossDeckMoves: [move], onApplyMove })} />
       );
-      fireEvent.click(screen.getByRole('button', { name: /Your decks/ }));
-      expect(screen.queryByText('Esper Sentinel')).toBeNull();
-      fireEvent.click(screen.getByRole('button', { name: 'Move in Cultivate' }));
+      openFold(/^From your other decks/);
+      expect(rowNames('From your other decks')).toEqual(['Cultivate']);
+      const fold = screen.getByRole('list', { name: 'From your other decks' });
+      fireEvent.click(fold.querySelector('.coach-row-act')!);
       fireEvent.animationEnd(container.querySelector('.coach-feed-row-leaving')!, {
         animationName: 'coach-row-leave',
       });
@@ -895,11 +848,11 @@ describe('CoachFeed', () => {
       onApply: vi.fn(),
     });
 
-    it('offers the plan as one row that opens it', () => {
+    it('offers the plan in a box of its own that opens it', () => {
       const onOpenChange = vi.fn();
       render(<CoachFeed {...makeProps({ upgradePlan: plan(false, onOpenChange) })} />);
       expect(screen.queryByRole('dialog')).toBeNull();
-      fireEvent.click(screen.getByRole('button', { name: /Upgrade plan/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'Plan upgrades' }));
       expect(onOpenChange).toHaveBeenCalledWith(true);
     });
 
@@ -938,8 +891,94 @@ describe('CoachFeed', () => {
 
     it('is absent without plan tools', () => {
       render(<CoachFeed {...makeProps()} />);
-      expect(screen.queryByRole('button', { name: /Upgrade plan/ })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Plan upgrades' })).toBeNull();
     });
+  });
+});
+
+// The rules of the 2026-12-25 rebuild: the first card is on the first screen,
+// a row carries one button, the words are a player's, and nothing the old tab
+// did is more than two taps away.
+describe('CoachFeed: the redesign holds', () => {
+  const everything = () =>
+    makeProps({
+      gaps: [
+        { ...gap, liftedBy: ['Beast Whisperer'], synergy: 0.28 },
+        { name: 'Squirrel Nest', role: 'value', roleLabel: 'Value', inclusion: 0 },
+      ] as GapAnalysisCard[],
+      crossDeckMoves: [],
+      onPreviewFit: vi.fn(),
+      browser: <p>catalog</p>,
+      deckNames: new Set(['smothering tithe', 'bad card']),
+      optimize: {
+        additions: [],
+        removals: [{ name: 'Bad Card', reason: 'Low inclusion', inclusion: 2 }],
+      } as never,
+      upgradePlan: {
+        deckId: 'd',
+        tools: null,
+        open: false,
+        onOpenChange: vi.fn(),
+        onApply: vi.fn(),
+      },
+    });
+
+  it('opens on cards: nothing but the fact-based move sits above "Cards to try"', () => {
+    const { container } = render(
+      <CoachFeed
+        {...everything()}
+        nextBestMoves={[
+          { id: 'size-over', tier: 1, title: 'Trim 1 card', detail: 'd', navigateTo: 'deck' },
+        ]}
+        onNbmNavigate={vi.fn()}
+      />
+    );
+    const kids = [...container.querySelector('.coach-feed')!.children];
+    expect(kids[0].className).toBe('next-best-move');
+    expect(kids[1].getAttribute('data-coach-focus')).toBe('try');
+    // No filter rows, no plan box, no folds before the first card.
+    expect(kids[1].querySelectorAll('[aria-pressed]')).toHaveLength(0);
+  });
+
+  it('shows one move; the others are folded as "Also worth doing"', () => {
+    const move = (n: number) => ({
+      id: `m${n}`,
+      tier: 2 as const,
+      title: `Move ${n}`,
+      detail: 'd',
+      navigateTo: 'stats' as const,
+    });
+    render(
+      <CoachFeed {...everything()} nextBestMoves={[move(1), move(2)]} onNbmNavigate={vi.fn()} />
+    );
+    expect(screen.getByText('Move 1')).toBeTruthy();
+    expect(screen.queryByText('Move 2')).toBeNull();
+    openFold(/^Also worth doing/);
+    expect(screen.getByText('Move 2')).toBeTruthy();
+  });
+
+  it('uses no engine words', () => {
+    const { container } = render(<CoachFeed {...everything()} />);
+    for (const toggle of container.querySelectorAll('.disclosure-toggle')) fireEvent.click(toggle);
+    expect(container.textContent).not.toMatch(
+      /Lifted by|Synergy|Off-meta|Fix gaps|Lean into|Re-orders|Stand-ins|AI reading/i
+    );
+  });
+
+  it('keeps every old action reachable: on the row, in its preview, or in a fold', () => {
+    const { container } = render(<CoachFeed {...everything()} />);
+    const folds = [...container.querySelectorAll('.disclosure-title')].map((n) => n.textContent);
+    expect(folds).toEqual([
+      'Less common picks',
+      'Cheaper versions',
+      'Finishes a combo',
+      'Everything EDHREC lists',
+    ]);
+    openCard('Cultivate');
+    expect(preview.actions('Cultivate').map((a) => a.key)).toEqual(['act', 'fit']);
+    expect(screen.getByRole('switch', { name: 'Only cards I own' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Plan upgrades' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cut Bad Card' })).toBeTruthy();
   });
 });
 

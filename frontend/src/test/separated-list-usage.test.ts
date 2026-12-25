@@ -265,7 +265,6 @@ const SEPARATOR_BASELINE: Record<string, number> = {
   'components/deck/ComboCollectionAside.tsx': 2,
   'components/deck/CommanderPopularityStat.tsx': 1,
   'components/deck/CommanderSearch.tsx': 2,
-  'components/deck/CutsBuys.tsx': 1,
   'components/deck/DeckAnalysisPanel.tsx': 1,
   'components/deck/DeckAnalysisView.tsx': 1,
   'components/deck/DeckCardInspector.tsx': 1,

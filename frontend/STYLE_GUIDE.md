@@ -1045,7 +1045,8 @@ elements), not just a naming nit.
 `Lifted by {A}, {B}` for cluster connectivity (up to 3 card names) and
 `Pairs hard with {A}` for a single bomb pairing. Reuse these verbatim on any
 surface explaining a lift-driven suggestion (Build Report hidden-synergy picks
-and synergy fills, Coach fix-gaps rows); don't coin new synonyms ("synergizes
+and synergy fills). The Coach tab says it in plain words instead, "Often played
+with {A} and {B}" (§ Suggestion feeds); don't coin new synonyms ("synergizes
 with", "co-played with"). Combine with other evidence using the mid-dot
 separator: `Fits your deck's {tags} · Lifted by {A}, {B}`. Concrete card names
 are the point — never replace them with a count or "AI" phrasing (rule 3).
@@ -1387,8 +1388,7 @@ a listed file that grows, fails: fix it with the primitive, never with an
 entry.
 
 **Actionable filter/toggle chips share one look (T152 W8k).** Every family in
-this role — the deck/combo Format/Source/Result/Pieces chips, the Coach feed
-lanes, the card-search availability toggles, the deck role bar, the theme
+this role — the deck/combo Format/Source/Result/Pieces chips, the card-search availability toggles, the deck role bar, the theme
 picker, the product-type facets, and the combos ownership filters — paints
 through one `.filter-chip` class (`styles/search-controls.css`): a
 `var(--radius)` rect, `--text-xs`, an accent-tint hover, an **accent fill**

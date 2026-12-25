@@ -374,7 +374,8 @@ describe('coarse-pointer touch floor', () => {
     ['components/card/CardDetails.css', '.card-disc-toggle'],
     ['styles/binder-card-management.css', '.add-to-binder-btn'],
     ['components/deck/DeckSizePrompt.css', '.deck-size-prompt-showall'],
-    ['components/deck/NextBestMove.css', '.next-best-move-add'],
+    ['components/deck/NextBestMove.css', '.next-best-move-act'],
+    ['components/deck/CoachRow.css', '.coach-row-act'],
     ['styles/forms-banners.css', '.role-badge-btn::after'],
     ['styles/deck-builder-row-qty.css', '.deck-row-qty-edit::after'],
     // B3-01: collection/deck row "Card actions" kebab — 20px glyph, ghosted

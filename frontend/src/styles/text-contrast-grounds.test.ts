@@ -194,10 +194,6 @@ describe('no opacity on text that must clear AA', () => {
     expect(block).not.toMatch(/opacity/);
     expect(block).toMatch(/color:\s*var\(--text-muted\)/);
   });
-  it('the loading next-best-move row is dimmed by color, not opacity', () => {
-    const css = read('../components/deck/NextBestMove.css');
-    expect(css).not.toMatch(/\.next-best-move-row\.is-loading\s*\{[^}]*opacity/);
-  });
 });
 
 // `.deck-identity-card-check.is-warn/.is-fail` tint the row with the status

@@ -1,0 +1,55 @@
+/* The Coach row's detail inside the card preview. The preview panel is always
+   dark, so color comes from the shared text tokens it remaps. */
+.coach-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.coach-detail p {
+  margin: 0;
+}
+
+.coach-detail-reason {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.coach-detail-line {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.coach-detail-factors {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.coach-detail-factors li {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.coach-detail-factors li::before {
+  content: '';
+  flex: 0 0 auto;
+  width: 0.45rem;
+  height: 0.45rem;
+  margin-top: 0.45em;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+.coach-detail-factors li.is-pro::before {
+  background: var(--success);
+}
+
+.coach-detail-factors li.is-con::before {
+  background: var(--warn-text);
+}

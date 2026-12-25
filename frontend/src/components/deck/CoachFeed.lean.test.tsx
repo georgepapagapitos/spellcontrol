@@ -2,7 +2,7 @@
 // E260: "Lean into <theme>" is the FREE lever. It re-orders the feed's rows and
 // must never reach the AI refine pool: pool names feed the server's
 // `hashRefineInput`, so touching them would silently spend a reading.
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CoachFeed, type CoachFeedProps } from './CoachFeed';
 import { DeckAiRefine } from './DeckAiRefine';
@@ -72,39 +72,31 @@ function props(over: Partial<CoachFeedProps> = {}): CoachFeedProps {
   };
 }
 
-const rowNames = () =>
-  within(screen.getByRole('list', { name: 'Deck suggestions' }))
-    .getAllByRole('listitem')
-    .map((li) => POOL.find((p) => li.textContent?.includes(p.name))?.name);
+const rowNames = (list: string) =>
+  [...screen.getByRole('list', { name: list }).querySelectorAll('.coach-row-name')].map(
+    (h) => h.textContent
+  );
+const FOLD = 'Cards for lifegain payoff';
+const openFold = () =>
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${FOLD}`) }));
 
 describe('CoachFeed lean into', () => {
-  it('offers the commander theme the rows serve, labelled free', () => {
+  it('offers the commander theme the rows serve as a fold', () => {
     render(<CoachFeed {...props()} />);
-    const group = screen.getByRole('group', { name: 'Lean into a theme' });
-    expect(within(group).getByRole('button', { name: /Lifegain payoff/ })).toBeTruthy();
-    expect(
-      screen.getByText(/Free\. Re-orders this list and doesn't use an AI reading/)
-    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: new RegExp(`^${FOLD}`) })).toBeTruthy();
   });
 
   it('offers nothing when no row serves a theme', () => {
     render(<CoachFeed {...props({ commanderProfile: null })} />);
-    expect(screen.queryByRole('group', { name: 'Lean into a theme' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Cards for / })).toBeNull();
   });
 
-  it('floats serving rows to the top, names the theme on them, and toggles back', () => {
+  it('lists only the serving rows in the fold, and never reorders the main list', () => {
     render(<CoachFeed {...props()} />);
-    const before = rowNames();
-    const chip = screen.getByRole('button', { name: /Lifegain payoff/ });
-    fireEvent.click(chip);
-    const after = rowNames();
-    expect(after.slice(0, 2).sort()).toEqual(['Essence Warden', 'Vito, Thorn of the Dusk Rose']);
-    expect(after.slice().sort()).toEqual(before.slice().sort());
-    expect(screen.getAllByText(/Leans into lifegain payoff/i)).toHaveLength(2);
-    expect(chip.getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(chip);
-    expect(rowNames()).toEqual(before);
-    expect(screen.queryByText(/Leans into lifegain payoff/i)).toBeNull();
+    const before = rowNames('Cards to try');
+    openFold();
+    expect(rowNames(FOLD).sort()).toEqual(['Essence Warden', 'Vito, Thorn of the Dusk Rose']);
+    expect(rowNames('Cards to try')).toEqual(before);
   });
 });
 
@@ -155,11 +147,8 @@ describe('the lever is free: it cannot change what the AI refine pass sends', ()
     await waitFor(() => expect(refine).toHaveBeenCalledTimes(1));
     const callsBeforeLever = fetchMock.mock.calls.length;
 
-    fireEvent.click(screen.getByRole('button', { name: /Lifegain payoff/ }));
-    expect(rowNames().slice(0, 2).sort()).toEqual([
-      'Essence Warden',
-      'Vito, Thorn of the Dusk Rose',
-    ]);
+    openFold();
+    expect(rowNames(FOLD)).toHaveLength(2);
     // Pressing the lever called nothing.
     expect(refine).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls.length).toBe(callsBeforeLever);
