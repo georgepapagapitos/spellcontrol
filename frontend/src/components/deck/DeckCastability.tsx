@@ -77,10 +77,11 @@ export function DeckCastability({
         )
       ) : (
         <>
-          {average !== null && (
+          {/* An average hides a color the deck can barely make, so it says nothing then. */}
+          {average !== null && starved.length === 0 && (
             <p className="deck-castability-lead">
-              With the mana there, {whose} spells have their colors on curve {pct(average)}% of the
-              time.
+              With the mana there, {leftOut ? 'the scored' : whose} spells have their colors on
+              curve {pct(average)}% of the time.
             </p>
           )}
           <ul className="deck-castability-list">

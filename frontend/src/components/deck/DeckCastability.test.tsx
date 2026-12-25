@@ -50,6 +50,13 @@ describe('DeckCastability', () => {
     expect(screen.queryByText(/colors on curve\./)).toBeNull();
   });
 
+  it('gives no average while a color is starved, and names whose average it is', () => {
+    const { rerender } = render(<DeckCastability report={report({ starved: ['U'] })} owner />);
+    expect(screen.queryByText(/of the time/)).toBeNull();
+    rerender(<DeckCastability report={report({ leftOut: 2 })} owner />);
+    expect(screen.getByText(/the scored spells have their colors on curve 97%/)).toBeTruthy();
+  });
+
   it('says how many spells were not scored, and nothing when none were', () => {
     const { rerender } = render(<DeckCastability report={report({ leftOut: 3 })} owner />);
     expect(
