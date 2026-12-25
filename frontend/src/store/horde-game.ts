@@ -189,7 +189,6 @@ interface HordeStore extends HordeData {
    *  removal/combat kills, since this board never simulates their side. */
   moveHordeCard(cardId: string, to: 'graveyard' | 'exile' | 'library'): void;
   undo(): void;
-  /** Concede — counts as a loss, same as running out of life. */
   /** The table calls the game by hand: who won. */
   endGame(outcome: 'won' | 'lost'): void;
   /** Clears the whole game and returns to setup. */
