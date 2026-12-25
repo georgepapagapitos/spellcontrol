@@ -45,7 +45,7 @@ export function useDeckFacts(
       const facts = readDeckFacts({ commanders, library, hasCommander, deckSize });
       setRead({ key, facts });
       if (!facts?.castable.length) return;
-      const odds = await sharedCommanderOdds({ commanders, library }, facts.castable);
+      const odds = await sharedCommanderOdds(key, facts);
       if (!cancelled) setPlayed({ key, odds });
     };
     const start = () => void run();

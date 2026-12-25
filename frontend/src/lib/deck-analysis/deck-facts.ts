@@ -8,12 +8,12 @@
 import type { ScryfallCard } from '@/deck-builder/types';
 import { compileManaDeck } from '@/lib/mana-sim';
 import type { ManaCard, ManaDeck } from '@/lib/mana-sim/types';
-import { castabilityKey, simulateSliced } from './castability';
+import { simulateSliced } from './castability';
 import { unjudgedCost } from './unjudged-cost';
 import type { CardTally } from './card-tally';
 
-/** Games behind the commander figure: about a point of noise. */
-export const COMMANDER_GAMES = 4000;
+/** Games behind the commander figure: about two points of noise at most. */
+export const COMMANDER_GAMES = 2000;
 
 /** A commander costing this much is mostly reached by things the goldfish doesn't count. */
 export const BIG_COMMANDER_MV = 7;
@@ -60,12 +60,16 @@ export interface DeckFacts {
   tapped: TappedFact | null;
   /** The commanders whose first cast can be judged. */
   castable: ScryfallCard[];
+  /** The deck as the simulator reads it, for the commander games. */
+  deck: ManaDeck;
   /** Cards draw from turn 1 (multiplayer), or the game is counted on the play. */
   onDraw: boolean;
 }
 
+// A reversible card keeps both its type line and its text on the faces.
 const unread = (c: ScryfallCard): boolean =>
-  !c.type_line || (c.oracle_text == null && !c.card_faces?.some((f) => f.oracle_text != null));
+  !(c.type_line || c.card_faces?.[0]?.type_line) ||
+  (c.oracle_text == null && !c.card_faces?.some((f) => f.oracle_text != null));
 
 /** P(at least `k` of `copies` among `seen` cards of a library of `size`). */
 export function chanceAtLeast(k: number, size: number, copies: number, seen: number): number {
@@ -82,8 +86,10 @@ export function chanceAtLeast(k: number, size: number, copies: number, seen: num
 }
 
 /** Other ways to pay, or words that change what the first cast costs. */
+// The keyword has to be the card's own ("Blitz {2}{R}"), not a rule about it
+// ("Blitz costs you pay cost {1} less").
 const OTHER_WAY =
-  /^(?:eminence|commander ninjutsu|ninjutsu|sneak|blitz|dash|evoke|emerge|spectacle|prowl|surge|madness|mutate|morph|megamorph|disguise|foretell|suspend|miracle|overload|bestow|freerunning|impending|plot|warp|harmonize|offering|web-slinging|mayhem)\b|[a-z]+ offering\b/m;
+  /^(?:eminence|commander ninjutsu|ninjutsu|sneak|blitz|dash|evoke|emerge|spectacle|prowl|surge|madness|mutate|morph|megamorph|disguise|foretell|suspend|miracle|overload|bestow|freerunning|impending|plot|warp|harmonize|web-slinging|mayhem)(?: \d+)? ?(?:\{|—)|^[a-z]+ offering\b/m;
 const SELF_COST =
   /this spell costs [^.]*(?:less|more)|rather than pay (?:this spell's|its) mana cost|as an additional cost to cast this spell|you may cast this spell without paying|cast this spell only|this spell can't be cast/;
 
@@ -104,7 +110,10 @@ export function commanderCanBeJudged(card: ScryfallCard): boolean {
   const text = (front?.oracle_text ?? card.oracle_text ?? '')
     .toLowerCase()
     .replace(/\([^)]*\)/g, '')
-    .replace(new RegExp(`\\b${escape(card.name.split(' //')[0].toLowerCase())}\\b`, 'g'), 'this spell');
+    .replace(
+      new RegExp(`\\b${escape(card.name.split(' //')[0].toLowerCase())}\\b`, 'g'),
+      'this spell'
+    );
   return !OTHER_WAY.test(text) && !SELF_COST.test(text);
 }
 
@@ -167,10 +176,12 @@ export function readDeckFacts({
   }
 
   // A deck still being built has no odds: they are of a list that isn't there yet.
-  const finished = commanders.length + library.length >= deckSize && (!hasCommander || commanders.length > 0);
+  const finished =
+    commanders.length + library.length >= deckSize && (!hasCommander || commanders.length > 0);
   const landsAreTheMana =
     lands >= LAND_SHARE * library.length && lands >= LANDS_PER_OTHER_SOURCE * others;
   return {
+    deck,
     onDraw,
     landDrops:
       finished && landsAreTheMana
@@ -228,14 +239,13 @@ export interface CommanderOdds {
  * it can't be cast often enough to say anything. Null once cancelled.
  */
 export async function commanderOdds(
-  { commanders, library }: Pick<DeckFactsInput, 'commanders' | 'library'>,
-  castable: readonly ScryfallCard[],
+  { deck, castable }: Pick<DeckFacts, 'deck' | 'castable'>,
   isCancelled: () => boolean = () => false,
   games = COMMANDER_GAMES
 ): Promise<CommanderOdds[] | null> {
   const result = await simulateSliced(
-    savingForCommander(compileManaDeck({ commanders, library }, { deckPage: true })),
-    { games, commandersOnly: true, mulliganDepth: 0, freeMulligan: false },
+    savingForCommander(deck),
+    { games, holdCommanders: true, mulliganDepth: 0, freeMulligan: false },
     isCancelled
   );
   if (!result) return null;
@@ -255,14 +265,13 @@ const cache = new Map<string, Promise<CommanderOdds[]>>();
 
 /** One run per card list, shared by every mount. */
 export function sharedCommanderOdds(
-  input: Pick<DeckFactsInput, 'commanders' | 'library'>,
-  castable: readonly ScryfallCard[]
+  key: string,
+  facts: Pick<DeckFacts, 'deck' | 'castable'>
 ): Promise<CommanderOdds[]> {
-  const key = `${castabilityKey(input.commanders, input.library)}#${castable.map((c) => c.name)}`;
   let odds = cache.get(key);
   if (!odds) {
     if (cache.size >= CACHED_LISTS) cache.delete(cache.keys().next().value as string);
-    odds = commanderOdds(input, castable) as Promise<CommanderOdds[]>;
+    odds = commanderOdds(facts) as Promise<CommanderOdds[]>;
     cache.set(key, odds);
   }
   return odds;

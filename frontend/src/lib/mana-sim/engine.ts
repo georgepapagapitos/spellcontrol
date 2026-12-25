@@ -248,7 +248,7 @@ function* playGames(
   const nextAt: number[][] = Array.from({ length: maxTurn + 1 }, () => []);
   if (!goal) {
     costStats.forEach((s, i) => {
-      if (options.commandersOnly && !commanderCost.includes(i)) return;
+      if (options.holdCommanders && !commanderCost.includes(i)) return;
       if (s.onTurn <= maxTurn) onAt[s.onTurn].push(i);
       if (s.onTurn + 1 <= maxTurn) nextAt[s.onTurn + 1].push(i);
     });
@@ -818,7 +818,7 @@ function* playGames(
           }
         }
         let pickCmd = -1;
-        if (!goalPlay && pickRank >= 1000) {
+        if (!goalPlay && !options.holdCommanders && pickRank >= 1000) {
           for (let i = 0; i < commanders.length && pickCmd < 0; i++) {
             const cost = commanders[i].cost;
             if (

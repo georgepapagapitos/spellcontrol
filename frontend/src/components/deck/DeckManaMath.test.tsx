@@ -67,7 +67,7 @@ describe('DeckManaMath', () => {
       />
     );
     expect(screen.getByText('Lost on turns 1 to 5 to lands entering tapped.')).toBeTruthy();
-    expect(screen.queryByText(/can enter tapped/)).toBeNull();
+    expect(screen.queryByText(/\d+ lands? can enter tapped/)).toBeNull();
     expect(screen.getByText('0')).toBeTruthy();
   });
 

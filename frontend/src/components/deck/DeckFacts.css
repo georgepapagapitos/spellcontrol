@@ -28,6 +28,10 @@
   overflow-wrap: anywhere;
 }
 
+.deck-facts-open {
+  text-align: left;
+}
+
 .deck-facts-sub,
 .deck-facts-scope {
   font-size: var(--text-sm);

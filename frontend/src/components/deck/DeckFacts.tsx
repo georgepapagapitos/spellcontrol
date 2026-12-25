@@ -42,7 +42,7 @@ export function DeckFacts({
     !!config?.hasCommander,
     config?.deckSize ?? Infinity
   );
-  const carousel = useCardCarousel('Lands that can enter tapped');
+  const carousel = useCardCarousel('Tapped lands');
   const [showLands, setShowLands] = useState(false);
 
   const waiting = !!facts?.castable.length && !odds;
@@ -115,8 +115,10 @@ export function DeckFacts({
       )}
       {showLands && tapped && (
         <CardGroupSheet
-          title="Lands that can enter tapped"
-          tally={[...tapped.cards].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))}
+          title="Tapped lands"
+          tally={[...tapped.cards].sort(
+            (a, b) => b.count - a.count || a.name.localeCompare(b.name)
+          )}
           onPick={pick}
           onClose={() => setShowLands(false)}
         />
@@ -147,10 +149,7 @@ function tappedNote({ spellLands, fetchTapped, payLife }: TappedFact): string {
   if (spellLands > 0) notes.push(`Counts ${spellLands} spell-or-land ${plural(spellLands)}.`);
   if (fetchTapped > 0)
     notes.push(`${fetchTapped} ${fetchTapped === 1 ? 'fetches' : 'fetch'} a land tapped.`);
-  if (payLife > 0)
-    notes.push(
-      `${payLife} you can pay life for ${payLife === 1 ? "isn't" : "aren't"} counted as tapped.`
-    );
+  if (payLife > 0) notes.push(`Not counting ${payLife} you can pay life to keep untapped.`);
   return notes.join(' ');
 }
 

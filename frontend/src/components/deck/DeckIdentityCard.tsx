@@ -61,6 +61,8 @@ export interface DeckIdentityCardProps {
   onSetArchetypeOverride?: (archetype: Archetype | null) => void;
   /** Deep-link handler for a failing check → the Coach lane that fixes it. */
   onNavigate?: (lane: LaneId) => void;
+  /** The shared deck page: the facts speak of "this deck", not "your deck". */
+  readOnly?: boolean;
   /**
    * The deck's cards (commander included) — the radar and the engine
    * sentence both read them, so their numbers match.
@@ -144,6 +146,7 @@ export function DeckIdentityCard({
   archetypeOverride,
   onSetArchetypeOverride,
   onNavigate,
+  readOnly = false,
   cards = [],
 }: DeckIdentityCardProps): JSX.Element {
   // Commander-popularity stat (social W4): SpellControl's own threshold-gated
@@ -290,13 +293,7 @@ export function DeckIdentityCard({
               })}
             </ul>
           </div>
-          {/* The owner's page is the one that can change the archetype. */}
-          <DeckFacts
-            cards={cards}
-            commandCount={inCommandZone}
-            format={format}
-            owner={!!onSetArchetypeOverride}
-          />
+          <DeckFacts cards={cards} commandCount={inCommandZone} format={format} owner={!readOnly} />
         </div>
       </div>
     </Surface>

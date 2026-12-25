@@ -69,6 +69,9 @@
 .card-group-head {
   position: relative;
   display: flex;
+  /* At 320px with large text the title and the two controls don't share a row:
+     the controls drop under it instead of covering its words. */
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-3);
@@ -105,6 +108,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-0-5);
+  flex: 1 1 8rem;
   min-width: 0;
 }
 
@@ -127,6 +131,7 @@
   align-items: center;
   gap: var(--space-2);
   flex: none;
+  margin-left: auto;
 }
 
 .card-group-close {
