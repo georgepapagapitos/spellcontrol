@@ -532,3 +532,31 @@ describe('SharedDeckSurface', () => {
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('SharedDeckSurface, stored combo claims', () => {
+  it('repeats no stored combo the live match cannot vouch for', async () => {
+    const path = (category: string, evidence: string[]) => ({
+      category,
+      label: category,
+      summary: '',
+      evidence,
+      score: 1,
+    });
+    const deck = makeDeck({
+      commander: { name: 'Atraxa', type_line: 'Creature', cmc: 4 },
+      bracketEstimation: estimation(3),
+      winConditions: {
+        primary: null,
+        secondary: [path('infinite-combo', ['Sol Ring']), path('go-wide', ['Sol Ring'])],
+        noClearWinCondition: false,
+      } as unknown as PublicDeck['winConditions'],
+    });
+    render(
+      <MemoryRouter initialEntries={['/s/x?view=power']}>
+        <SharedDeckSurface data={deck} sourceKey="x" />
+      </MemoryRouter>
+    );
+    expect(await screen.findByText(/It can win by going wide with tokens\./)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/infinite combo or/);
+  });
+});

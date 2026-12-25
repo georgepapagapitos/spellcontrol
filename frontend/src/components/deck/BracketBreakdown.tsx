@@ -12,7 +12,7 @@ import {
   ratingOnlyComboFloor,
 } from '@/deck-builder/services/deckBuilder/bracketEstimator';
 import { readSpeed, TURN_EXPECTATIONS, type ClockSignal } from '@spellcontrol/deck-metrics';
-import { formatBracketLabel } from '@/lib/deck-analysis/format-bracket-label';
+import { formatBracketLabel, readsAsFloor } from '@/lib/deck-analysis/format-bracket-label';
 import { KeepTogether } from '@/components/shared/SeparatedList';
 import { bracketSpeedLine, SPEED_MILESTONES } from '@/lib/deck-analysis/bracket-speed-line';
 import type { SpeedPath } from '@/lib/mana-sim/speed-path';
@@ -449,7 +449,9 @@ export function BracketBreakdown({
     ) : null;
 
   const sureness = combosUncounted
-    ? "Not final: combos aren't counted yet."
+    ? readsAsFloor(bracket, true)
+      ? "Not final: combos aren't counted yet."
+      : null
     : judgment
       ? null
       : bracket > floor

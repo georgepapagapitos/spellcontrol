@@ -1,17 +1,26 @@
 import './ComboReach.css';
 import { type JSX, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  REACH_GAMES,
-  REACH_HORIZON,
-  REACH_TURNS,
-  reachTurns,
-  type ReachPlan,
-} from '@/lib/mana-sim/combo-reach';
+import { REACH_GAMES, REACH_HORIZON, reachTurns, type ReachPlan } from '@/lib/mana-sim/combo-reach';
 import type { ClockCard } from '@/lib/mana-sim/opening-hand-sim';
-import { MeterBar } from '@/components/shared/MeterBar';
 import { useAssemblyClock } from '@/lib/mana-sim/use-assembly-clock';
 
 const pct = (x: number): number => Math.round(x * 100);
+
+/** "61% by turn 6, 77% by turn 8, 85% by turn 10." */
+function byTurn(clock: NonNullable<ReturnType<typeof useAssemblyClock>['clock']>): string {
+  return `${reachTurns(clock)
+    .map((t) => `${pct(t.p)}% by turn ${t.turn}`)
+    .join(', ')}.`;
+}
+
+/** What the odds are read from, for a row's opened details. */
+export function reachScope(tutors: readonly string[]): string {
+  const outs =
+    tutors.length > 0
+      ? `${tutors.length} ${tutors.length === 1 ? 'tutor' : 'tutors'} counted as extra outs`
+      : 'no tutors in the deck';
+  return `Odds of having it assembled and castable, from ${REACH_GAMES.toLocaleString('en-US')} games, ${outs}.`;
+}
 
 /** True once the element has been on screen. Without IntersectionObserver it is true at once. */
 function useSeen(ref: React.RefObject<Element | null>): boolean {
@@ -34,10 +43,10 @@ const REASONS: Record<'templates' | 'sideboard', string> = {
 };
 
 /**
- * How often a combo in the deck is assembled by turns 6, 8 and 10, with the
- * games behind it. Runs only once the row has been on screen, after paint, and
+ * How often a combo in the deck is assembled by turns 6, 8 and 10, in one line
+ * of words (the games behind it are `reachScope`). Runs only once the row has been on screen, after paint, and
  * shares its result with every other ask for the same deck (the clock's cache).
- * The placeholder and the result are one structure, so the row does not move.
+ * The placeholder holds the line, so the row does not move.
  */
 export function ComboReach({
   plan,
@@ -69,7 +78,6 @@ export function ComboReach({
   if (plan.kind === 'none') return null;
   if (plan.kind === 'untimed') return <p className="combo-reach-note">{REASONS[plan.reason]}</p>;
 
-  const turns = clock ? reachTurns(clock) : null;
   const waiting = !clock && (pending || !library || !seen);
   if (!clock && !waiting)
     return <p className="combo-reach-note">Not timed: a piece isn't in the deck.</p>;
@@ -77,43 +85,12 @@ export function ComboReach({
   return (
     <div
       ref={ref}
-      className={`combo-reach${turns ? '' : ' is-pending'}`}
-      aria-busy={!turns}
+      className="combo-reach"
+      aria-busy={!clock}
       role="group"
       aria-label="Chance this combo is assembled and castable"
     >
-      <p className="combo-reach-title">Assembled and castable by turn</p>
-      <ul className="combo-reach-bars">
-        {REACH_TURNS.map((turn, i) => {
-          const t = turns?.[i];
-          return (
-            <li
-              key={turn}
-              className="combo-reach-bar"
-              aria-label={
-                t
-                  ? `Turn ${turn}: ${pct(t.p)}%, 95% range ${pct(t.lo)} to ${pct(t.hi)}`
-                  : `Turn ${turn}: working it out`
-              }
-            >
-              <span className="combo-reach-label" aria-hidden="true">
-                <span>T{turn}</span>
-                <span className="combo-reach-pct">{t ? `${pct(t.p)}%` : '…'}</span>
-              </span>
-              <MeterBar value={t ? t.p * 100 : 0} />
-            </li>
-          );
-        })}
-      </ul>
-      <p className="combo-reach-scope">
-        {clock
-          ? `${clock.runs.toLocaleString('en-US')} games${
-              tutors.length > 0
-                ? `, ${tutors.length} ${tutors.length === 1 ? 'tutor' : 'tutors'} counted as extra outs`
-                : ', no tutors in the deck'
-            }.`
-          : '\u00a0'}
-      </p>
+      {clock ? byTurn(clock) : 'Working out the odds…'}
     </div>
   );
 }
@@ -146,12 +123,9 @@ export function ComboReachAny({
   );
   const { clock } = useAssemblyClock(library, path, opts);
   if (options.length < 2) return null;
-  const turns = clock ? reachTurns(clock) : null;
   return (
-    <p ref={ref} className="combo-reach-any" aria-busy={!turns}>
-      {turns
-        ? `Any of the ${options.length} combos, by turn ${turns.map((t) => `${t.turn} ${pct(t.p)}%`).join(', ')}.`
-        : `Any of the ${options.length} combos, by turn …`}
+    <p ref={ref} className="combo-reach-any" aria-busy={!clock}>
+      At least one of them: {clock ? byTurn(clock) : '…'}
     </p>
   );
 }

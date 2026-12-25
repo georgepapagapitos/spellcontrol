@@ -24,6 +24,7 @@ import { formatIdentity } from '@/lib/social/display-name';
 import { formatCount } from '@/lib/util/format-count';
 import { renderMarkdownLite } from '@/lib/util/markdown-lite';
 import { hasWinContent } from '@/lib/deck-analysis/win-condition-summary';
+import { isWholeAnswer, winFromCombos } from '@/lib/deck-analysis/combo-answer';
 import { toClockLibrary } from '@/lib/mana-sim/hand-classify';
 import { formatMoney, unpricedNote } from '@/lib/collection/format-money';
 import { useCurrency } from '@/lib/collection/currency';
@@ -31,7 +32,7 @@ import { deckCoverArt } from '@/lib/deck/deck-cover';
 import { deckUnpriced, deckValue } from '@/lib/deck/deck-value';
 import { useDeckPrices } from '../deck/use-deck-prices';
 import { effectiveBracket } from '../../store/decks';
-import { bracketTextWithEstimate } from '@/lib/deck-analysis/format-bracket-label';
+import { heroBracketReadout } from '@/lib/deck-analysis/format-bracket-label';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
 import { analyzeDeckSynergy } from '@/deck-builder/services/synergy/deckSynergy';
 import { DeckDisplay } from '../deck/DeckDisplay';
@@ -50,7 +51,6 @@ import { PregameCard } from './PregameCard';
 import { useAuth } from '../../store/auth';
 import { useCollectionStore } from '../../store/collection';
 import { useDeckCombos } from '@/lib/deck-analysis/use-deck-combos';
-import { isWholeAnswer } from '@/lib/deck-analysis/combo-answer';
 import { partitionCombosByZone } from '@/lib/deck-analysis/combo-zone-partition';
 import type { ChangeOwnership } from '@/lib/coach/deck-change';
 import type { CardOwnership } from './SharedCardTile';
@@ -256,6 +256,12 @@ export function SharedDeckSurface({
     [comboData.data, deckOracleIds, combosPending, combosUnchecked, completeCombos]
   );
 
+  // The stored win paths, less any combo the live match can't vouch for.
+  const winConditions = useMemo(
+    () => winFromCombos(deck.winConditions, podCombos),
+    [deck.winConditions, podCombos]
+  );
+
   // Bridge the share page's ownership lens into the shape DeckDisplay's rows
   // expect. Absent for a guest → no ownership chip renders anywhere.
   const ownershipFor = useMemo(() => {
@@ -329,9 +335,12 @@ export function SharedDeckSurface({
   const heroEstimate = estimatedBracket(deck);
   const bracketHeroText =
     bracketValue != null
-      ? deck.bracketOverride != null && heroEstimate != null && heroEstimate !== bracketValue
-        ? bracketTextWithEstimate(bracketValue, heroEstimate, data.bracketEstimateIsFloor)
-        : `Bracket ${bracketValue}${data.bracketEstimateIsFloor && deck.bracketOverride == null ? '+' : ''}`
+      ? heroBracketReadout({
+          bracket: bracketValue,
+          stated: deck.bracketOverride,
+          estimate: heroEstimate ?? undefined,
+          missesCombos: data.bracketEstimateIsFloor,
+        }).text
       : null;
 
   // The pregame card carries the commander's art and name, so the header drops
@@ -564,12 +573,12 @@ export function SharedDeckSurface({
         cardDrawSubtypeCounts={deck.cardDrawSubtypeCounts}
         cardInclusionMap={deck.cardInclusionMap}
         edhrecNumDecks={deck.edhrecNumDecks}
-        winCategory={deck.winConditions?.primary?.category}
+        winCategory={winConditions?.primary?.category}
         averageSalt={deck.averageSalt}
         saltiestCards={deck.saltiestCards}
         buildReport={deck.buildReport}
         // ── Power tab panels, each read-only by handler omission ────────────
-        winConditions={deck.winConditions}
+        winConditions={winConditions}
         engineAxes={deck.synergyAnalysis?.axes}
         statedBeforeUpdate={statedBeforeUpdate(deck)}
         bracketMissesCombos={data.bracketEstimateIsFloor}
@@ -584,9 +593,9 @@ export function SharedDeckSurface({
           ) : undefined
         }
         winConditionSlot={
-          deck.winConditions && hasWinContent(deck.winConditions, deck.winConTags) ? (
+          winConditions && hasWinContent(winConditions, deck.winConTags) ? (
             <WinConditionPanel
-              analysis={deck.winConditions}
+              analysis={winConditions}
               library={deckLibrary}
               winConTags={deck.winConTags}
             />

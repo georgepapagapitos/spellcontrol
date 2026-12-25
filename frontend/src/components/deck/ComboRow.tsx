@@ -109,6 +109,11 @@ export interface ComboRowProps {
    *  requirement (see `needsTemplate` below). Omit on a surface with no deck
    *  card list handy — the requirement then just stays unresolved. */
   deckCards?: readonly ScryfallCard[];
+  /** One line per combo (the Power tab): names and `aside`, with the result,
+   *  pictures and steps behind a tap. */
+  compact?: boolean;
+  /** Said inside a compact row once opened (what its odds are read from). */
+  detailNote?: string;
 }
 
 export function ComboRow({
@@ -124,6 +129,8 @@ export function ComboRow({
   missingPrice,
   sideboardCardNames,
   deckCards = [],
+  compact = false,
+  detailNote,
 }: ComboRowProps) {
   const { combo } = match;
   // E216: a match can now be missing MORE than one piece (card-scoped search
@@ -167,6 +174,7 @@ export function ComboRow({
   // One unified collapsible covering Prerequisites + Steps so the user toggles
   // them together. Results (produces) are always visible above the card grid.
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [rowOpen, setRowOpen] = useState(false);
   const hasDetails =
     !!combo.prerequisites?.easy ||
     !!combo.prerequisites?.notable ||
@@ -187,8 +195,8 @@ export function ComboRow({
   // collection scope "missing" already means "not owned".
   const showOwnedAside = inDeckScope && isOneAway && missingIsOwned;
 
-  return (
-    <li className="deck-combos-row expanded">
+  const results = (
+    <>
       {/* ── Result headline — the "what does this do?" answer, always visible ── */}
       {combo.produces.length > 0 && (
         <div className="deck-combos-produces" aria-label="Result" role="group">
@@ -231,34 +239,10 @@ export function ComboRow({
           </span>
         </p>
       )}
-
-      {/* ── Row header — status icon + color identity + combo name ── */}
-      <header className="deck-combos-row-header">
-        <span
-          className={`deck-combos-row-status ${missingCount > 0 || (needsTemplate && !templatesSatisfied) ? 'is-near-miss' : 'is-complete'}`}
-          aria-label={
-            missingCount === 0
-              ? needsTemplate && !templatesSatisfied
-                ? 'Also needs a card by type'
-                : 'Complete'
-              : missingCount === 1
-                ? 'One card away'
-                : `${missingCount} cards away`
-          }
-          role="img"
-        >
-          {missingCount > 0 || (needsTemplate && !templatesSatisfied) ? (
-            <AlertTriangle width={14} height={14} strokeWidth={1.8} aria-hidden />
-          ) : (
-            <CheckCircle2 width={14} height={14} strokeWidth={1.8} aria-hidden />
-          )}
-        </span>
-        <ColorIdentityPips identity={combo.identity} />
-        <span className="deck-combos-row-title card-name-chip-text" title={comboTitle}>
-          {comboTitle}
-        </span>
-      </header>
-
+    </>
+  );
+  const pieceCount = (
+    <>
       {/* ── Piece count — scans at a glance ("3 of 4 in deck · {mana}") ── */}
       <p
         className="deck-combos-piece-count"
@@ -279,7 +263,10 @@ export function ComboRow({
           {combo.manaNeeded && <MagicText text={combo.manaNeeded} />}
         </SeparatedList>
       </p>
-
+    </>
+  );
+  const sideNote = (
+    <>
       {/* ── Sideboard note — this combo is assembled, but only counts as
             "in deck" here because a sideboard card fills one of its slots.
             It sets no bracket floor and isn't in any combo total. ── */}
@@ -288,7 +275,10 @@ export function ComboRow({
           Uses sideboard: {sideboardCardNames.join(', ')}. Not counted toward the bracket.
         </p>
       )}
-
+    </>
+  );
+  const cardArt = (
+    <>
       {/* ── Card art grid — present cards full colour; missing dimmed ── */}
       <ul className="deck-combos-card-grid" role="list">
         {combo.cards.map((c, i) => {
@@ -360,7 +350,10 @@ export function ComboRow({
           );
         })}
       </ul>
-
+    </>
+  );
+  const missingNotes = (
+    <>
       {/* ── Missing piece footer (one-away only) — name + ownership in text ── */}
       {isOneAway && missingCardName && (
         <div className="deck-combos-missing-footer">
@@ -400,11 +393,10 @@ export function ComboRow({
           </span>
         </div>
       )}
-
-      {aside}
-
-      {/* Bracket meta is now inside the detail section (see below). */}
-
+    </>
+  );
+  const detailToggle = (
+    <>
       {/* ── Details toggle — prerequisites + steps (results are already visible) ── */}
       {hasDetails && (
         <>
@@ -507,7 +499,10 @@ export function ComboRow({
           )}
         </>
       )}
-
+    </>
+  );
+  const addButton = (
+    <>
       {/* ── Add button — primary CTA for one-away combos, when there's a deck
             to add into (omitted on the collection-wide view) ── */}
       {isOneAway && missingCardName && onAddMissing && (
@@ -523,6 +518,83 @@ export function ComboRow({
           </span>
         </button>
       )}
+    </>
+  );
+  const statusIcon = (
+    <>
+      <span
+        className={`deck-combos-row-status ${missingCount > 0 || (needsTemplate && !templatesSatisfied) ? 'is-near-miss' : 'is-complete'}`}
+        aria-label={
+          missingCount === 0
+            ? needsTemplate && !templatesSatisfied
+              ? 'Also needs a card by type'
+              : 'Complete'
+            : missingCount === 1
+              ? 'One card away'
+              : `${missingCount} cards away`
+        }
+        role="img"
+      >
+        {missingCount > 0 || (needsTemplate && !templatesSatisfied) ? (
+          <AlertTriangle width={14} height={14} strokeWidth={1.8} aria-hidden />
+        ) : (
+          <CheckCircle2 width={14} height={14} strokeWidth={1.8} aria-hidden />
+        )}
+      </span>
+    </>
+  );
+
+  if (compact) {
+    const panelId = `combo-row-${combo.id}`;
+    return (
+      <li className="deck-combos-line">
+        <button
+          type="button"
+          className="deck-combos-line-head"
+          aria-expanded={rowOpen}
+          aria-controls={panelId}
+          onClick={() => setRowOpen((v) => !v)}
+        >
+          {statusIcon}
+          <span className="deck-combos-line-names">{comboTitle}</span>
+          <ChevronDown className="deck-combos-line-chevron" width={16} height={16} aria-hidden />
+        </button>
+        {missingNotes}
+        {sideNote}
+        {aside}
+        {addButton}
+        {rowOpen && (
+          <div id={panelId} className="deck-combos-line-body">
+            {results}
+            {cardArt}
+            {pieceCount}
+            {detailToggle}
+            {detailNote && <p className="deck-combos-row-meta">{detailNote}</p>}
+          </div>
+        )}
+      </li>
+    );
+  }
+
+  return (
+    <li className="deck-combos-row expanded">
+      {results}
+      {/* ── Row header — status icon + color identity + combo name ── */}
+      <header className="deck-combos-row-header">
+        {statusIcon}
+        <ColorIdentityPips identity={combo.identity} />
+        <span className="deck-combos-row-title card-name-chip-text" title={comboTitle}>
+          {comboTitle}
+        </span>
+      </header>
+
+      {pieceCount}
+      {sideNote}
+      {cardArt}
+      {missingNotes}
+      {aside}
+      {detailToggle}
+      {addButton}
     </li>
   );
 }

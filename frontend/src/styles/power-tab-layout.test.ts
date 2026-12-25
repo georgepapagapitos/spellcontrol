@@ -18,10 +18,8 @@ describe('Power tab layout', () => {
     expect(rule(tab, '.power-fold-summary')).not.toMatch(/text-align|margin-left/);
   });
 
-  it('keeps combo shares and names readable at large text', () => {
-    const bars = rule(css('../components/deck/ComboReach.css'), '.combo-reach-bars');
-    expect(bars).toContain('auto-fit');
-    expect(rule(tab, '.power-tab .deck-combos-row-title')).toContain('white-space: normal');
+  it('leaves the empty state its space above the button', () => {
+    expect(rule(tab, '.power-tab .empty-state-tagline')).toContain('margin: 0 0 var(--space-3)');
   });
 
   it('gives the December note air and one size of control', () => {

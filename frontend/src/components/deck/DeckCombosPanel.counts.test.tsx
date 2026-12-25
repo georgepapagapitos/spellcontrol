@@ -78,10 +78,28 @@ describe('a long combo list', () => {
   it('shows three rows until asked for the rest', async () => {
     panel(false, many);
     await screen.findByRole('button', { name: 'Show all 12 combos' });
-    const list = document.querySelector('.deck-combos-list')!;
+    const list = document.querySelector('.deck-combos-lines')!;
     expect(list.querySelectorAll(':scope > li')).toHaveLength(3);
     fireEvent.click(screen.getByRole('button', { name: 'Show all 12 combos' }));
     expect(list.querySelectorAll(':scope > li')).toHaveLength(12);
     expect(screen.queryByRole('button', { name: /show all/i })).toBeNull();
+  });
+});
+
+describe('a combo row', () => {
+  const inDeck = {
+    ...waiting,
+    combo: { ...waiting.combo, id: 'plain', templates: undefined, templateQueries: undefined },
+  } as ComboMatch;
+
+  it('is one line of names, with the result and pictures behind a tap', async () => {
+    panel(false, [inDeck]);
+    const head = await screen.findByRole('button', { name: /Altar \+ Mikaeus/ });
+    expect(head.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('button', { name: /^Preview Altar/ })).toBeNull();
+    // The section is already called Combos: a lone in-deck list takes no name.
+    expect(screen.queryByText(/In the deck \(/)).toBeNull();
+    fireEvent.click(head);
+    expect(screen.getByRole('button', { name: /^Preview Altar/ })).toBeTruthy();
   });
 });

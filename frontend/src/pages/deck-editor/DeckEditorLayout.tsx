@@ -27,6 +27,7 @@ import { buildSpellbookRequest } from '@/lib/deck-analysis/spellbook-bracket';
 import { CoachFeed } from '@/components/deck/CoachFeed';
 import { EnginePanel } from '@/components/deck/EnginePanel';
 import { WinConditionPanel } from '@/components/deck/WinConditionPanel';
+import { winFromCombos } from '@/lib/deck-analysis/combo-answer';
 import { toggleWinConTag } from '@/deck-builder/services/winConditions/winConTags';
 import { type Change } from '@/lib/coach/deck-change';
 import { winningCombos } from '@/lib/coach/coach-changes';
@@ -234,6 +235,10 @@ export function DeckEditorLayout({
     ? !bracketAnalysis.missesCombos
     : comboInDeckCount + comboOneAwayCount + combosUnchecked > 0 ||
       (comboData.data?.inDeck.length ?? 0) > 0;
+  // Out-of-date combo data: the saved combo path is not repeated while it re-runs.
+  const winConditions = bracketAnalysis.combosStale
+    ? winFromCombos(deck.winConditions, undefined)
+    : deck.winConditions;
   return (
     <>
       <div className="deck-editor-layout">
@@ -332,7 +337,11 @@ export function DeckEditorLayout({
             removalSubtypeCounts={deck.removalSubtypeCounts}
             boardwipeSubtypeCounts={deck.boardwipeSubtypeCounts}
             cardDrawSubtypeCounts={deck.cardDrawSubtypeCounts}
-            bracketEstimation={estimateInCurrentScheme(deck.bracketEstimation)}
+            bracketEstimation={
+              bracketAnalysis.combosStale
+                ? undefined
+                : estimateInCurrentScheme(deck.bracketEstimation)
+            }
             bracketOverride={statedBracket(deck)}
             bracketMissesCombos={bracketAnalysis.missesCombos}
             podCombos={podCombos}
@@ -364,14 +373,14 @@ export function DeckEditorLayout({
             }
             tableReadSlot={<BracketTableRead deckId={deck.id} />}
             tableReadSummary={<BracketTableSummary deckId={deck.id} />}
-            winConditions={deck.winConditions}
+            winConditions={winConditions}
             engineAxes={deck.synergyAnalysis?.axes}
             statedBeforeUpdate={statedBeforeUpdate(deck)}
             combosError={comboData.error}
             onRetryCombos={comboData.refetch}
             archetypeOverride={deck.archetypeOverride}
             onSetArchetypeOverride={(a) => updateDeck(deck.id, { archetypeOverride: a })}
-            winCategory={deck.winConditions?.primary?.category}
+            winCategory={winConditions?.primary?.category}
             edhrecNumDecks={deck.edhrecNumDecks}
             averageSalt={deck.averageSalt}
             saltiestCards={deck.saltiestCards}
@@ -404,7 +413,7 @@ export function DeckEditorLayout({
             onChooseCommander={
               formatConfig?.hasCommander ? () => setShowCommanderPicker(true) : undefined
             }
-            analysisState={analysisState}
+            analysisState={bracketAnalysis.combosStale ? bracketAnalysis.status : analysisState}
             scoreRevealKey={scoreRevealKey}
             onNavigateToTune={
               // Only wire the deep-link when analysis has run — until then the
@@ -413,6 +422,7 @@ export function DeckEditorLayout({
             }
             onRetryAnalysis={
               analysisState === 'error' ||
+              (bracketAnalysis.combosStale && bracketAnalysis.status === 'error') ||
               bracketAnalysis.edhrecMissing ||
               isPartialAnalysis(deck.gradeBracketSignature)
                 ? bracketAnalysis.retry
@@ -600,10 +610,10 @@ export function DeckEditorLayout({
             }
             winConditionSlot={
               formatConfig?.hasCommander &&
-              deck.winConditions &&
-              hasWinContent(deck.winConditions, deck.winConTags) ? (
+              winConditions &&
+              hasWinContent(winConditions, deck.winConTags) ? (
                 <WinConditionPanel
-                  analysis={deck.winConditions}
+                  analysis={winConditions}
                   library={deckLibrary}
                   winConTags={deck.winConTags}
                   onToggleWinConTag={(name) =>
