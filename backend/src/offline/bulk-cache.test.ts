@@ -454,3 +454,46 @@ describe('bulk-cache image URLs', () => {
     }
   });
 });
+
+describe('bulk-cache slimCard rules text', () => {
+  const originalOfflineDir = process.env.OFFLINE_DATA_DIR;
+  let tmpDir: string;
+
+  beforeEach(async () => {
+    await __resetOracleBulkForTesting();
+    tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'bulk-cache-text-'));
+    process.env.OFFLINE_DATA_DIR = tmpDir;
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await __resetOracleBulkForTesting();
+    if (originalOfflineDir === undefined) delete process.env.OFFLINE_DATA_DIR;
+    else process.env.OFFLINE_DATA_DIR = originalOfflineDir;
+    await fs.promises.rm(tmpDir, { recursive: true, force: true });
+  });
+
+  it('keeps the empty text of a card with none, faces included', async () => {
+    mockScryfallFetch([
+      { ...DEFAULT_BULK_CARD, name: 'Grizzly Bears', oracle_text: '' },
+      {
+        ...DEFAULT_BULK_CARD,
+        id: 's-2',
+        oracle_id: 'o-2',
+        name: 'Two Faces',
+        card_faces: [
+          { name: 'Front', type_line: 'Creature', oracle_text: '' },
+          { name: 'Back', type_line: 'Creature', oracle_text: 'Flying' },
+        ],
+      },
+    ]);
+    const bulk = await getOracleBulk();
+    const slims = JSON.parse(gunzipSync(bulk.gzipped).toString('utf8')) as Array<{
+      oracleText?: string;
+      faces?: Array<{ oracleText?: string }>;
+    }>;
+    expect(slims[0].oracleText).toBe('');
+    expect(slims[1].oracleText).toBeUndefined();
+    expect(slims[1].faces?.map((f) => f.oracleText)).toEqual(['', 'Flying']);
+  });
+});

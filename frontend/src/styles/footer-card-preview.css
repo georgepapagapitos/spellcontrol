@@ -886,6 +886,7 @@
    Stacked, each line is clipped to ONE line so every card's header is the same
    height; the full type line is in Rules text. The split column wraps. */
 .card-preview-head {
+  container: preview-head / inline-size;
   flex: 0 0 auto;
   padding: 0 var(--space-5) var(--space-3);
 }
@@ -920,6 +921,20 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: #fff;
+}
+
+/* Large text on a phone (E1247): beside the price the name shrank to "Aci…".
+   It takes its own line and wraps. */
+@container preview-head (max-width: 12em) {
+  .card-preview-name-row {
+    flex-wrap: wrap;
+  }
+
+  .card-preview-name {
+    flex-basis: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 .card-preview-typeline {

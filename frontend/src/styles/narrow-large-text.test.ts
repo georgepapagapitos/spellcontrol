@@ -80,3 +80,42 @@ describe('large text on a narrow screen', () => {
     );
   });
 });
+
+// E1247: what the deck page still cut at the same size.
+describe('large text on a narrow screen, the deck page', () => {
+  const src = join(deck, '..', '..');
+  const rules = (file: string) => cssRules(join(src, file));
+  const inQuery = (file: string, query: string, selector: string) =>
+    rules(file)
+      .filter((r) => r.at.some((a) => a.includes(query)) && r.selectors.includes(selector))
+      .map((r) => r.body)
+      .join(';');
+  const base = (file: string, selector: string) =>
+    rules(file)
+      .filter((r) => r.at.length === 0 && r.selectors.includes(selector))
+      .map((r) => r.body)
+      .join(';');
+
+  it('a deck check label breaks rather than run past the screen', () => {
+    const label = base('components/deck/DeckIdentityCard.css', '.deck-identity-card-check-label');
+    expect(label).toMatch(/min-width:\s*0/);
+    expect(label).toMatch(/overflow-wrap:\s*anywhere/);
+  });
+
+  it('a suggestion name gets a line of its own and wraps', () => {
+    const file = 'styles/deck-builder-analysis-panel.css';
+    const query = 'analysis-suggest (max-width: 12em)';
+    expect(base(file, '.deck-analysis-suggest-row')).toMatch(/container:\s*analysis-suggest/);
+    expect(inQuery(file, query, '.deck-analysis-suggest-body')).toMatch(/grid-column:\s*1 \/ -1/);
+    expect(inQuery(file, query, '.deck-analysis-suggest-name')).toMatch(/white-space:\s*normal/);
+  });
+
+  it('the card preview gives the name its own line beside a long price', () => {
+    const file = 'styles/footer-card-preview.css';
+    const query = 'preview-head (max-width: 12em)';
+    expect(base(file, '.card-preview-head')).toMatch(/container:\s*preview-head/);
+    expect(inQuery(file, query, '.card-preview-name-row')).toMatch(/flex-wrap:\s*wrap/);
+    expect(inQuery(file, query, '.card-preview-name')).toMatch(/flex-basis:\s*100%/);
+    expect(inQuery(file, query, '.card-preview-name')).toMatch(/white-space:\s*normal/);
+  });
+});
