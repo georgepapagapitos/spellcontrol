@@ -9,6 +9,7 @@ import type { ScryfallCard } from '@/deck-builder/types';
 import { compileManaDeck } from '@/lib/mana-sim';
 import type { ManaCard, ManaDeck } from '@/lib/mana-sim/types';
 import { simulateSliced } from './castability';
+import { alwaysOnMana, givesUpALand, sacrificesALandToRamp } from './goldfish-limits';
 import { unjudgedCost } from './unjudged-cost';
 import type { CardTally } from './card-tally';
 
@@ -37,6 +38,8 @@ export interface DeckFactsInput {
   hasCommander: boolean;
   /** The format's deck size, command zone included. */
   deckSize: number;
+  /** A format played one on one (Brawl): no draw on turn 1 on the play. */
+  twoPlayer?: boolean;
 }
 
 export interface TappedFact {
@@ -140,12 +143,27 @@ export function readDeckFacts({
   library,
   hasCommander,
   deckSize,
+  twoPlayer,
 }: DeckFactsInput): DeckFacts | null {
   if (library.length === 0 || [...commanders, ...library].some(unread)) return null;
-  const onDraw = hasCommander;
-  const deck = compileManaDeck({ commanders, library }, { deckPage: true });
-  // Commander games are multiplayer, where a bond land enters untapped.
-  const untapped = new Set(hasCommander ? ['untapped', 'shock', 'bond'] : ['untapped', 'shock']);
+  // Only a multiplayer game draws on turn 1 and lets a bond land enter untapped.
+  const multiplayer = hasCommander && !twoPlayer;
+  const onDraw = multiplayer;
+  const compiled = compileManaDeck(
+    { commanders, library: library.map(alwaysOnMana) },
+    { deckPage: true }
+  );
+  const ramps = new Set(library.filter(sacrificesALandToRamp).map((c) => c.name));
+  const deck: ManaDeck = {
+    commanders: compiled.commanders,
+    library: compiled.library.map((c) =>
+      ramps.has(c.name) && c.ramp?.kind === 'search'
+        ? { ...c, ramp: { ...c.ramp, sacrificeLand: true } }
+        : c
+    ),
+  };
+  const conditional = new Set(library.filter((c) => alwaysOnMana(c) !== c).map((c) => c.name));
+  const untapped = new Set(multiplayer ? ['untapped', 'shock', 'bond'] : ['untapped', 'shock']);
 
   // The compiled deck is in its own order, so cards are matched back by name.
   const cardOf = new Map(library.map((c) => [c.name, c]));
@@ -159,7 +177,8 @@ export function readDeckFacts({
   for (const mana of deck.library) {
     const face = mana.land;
     if (!face) {
-      if (mana.ramp || mana.ritual || mana.spend?.ramp || mana.spend?.ritual) others++;
+      // A conditional source is still one of the ways the deck gets mana.
+      if (mana.ramp || mana.ritual || mana.spend || conditional.has(mana.name)) others++;
       continue;
     }
     lands++;
@@ -200,7 +219,7 @@ export function readDeckFacts({
           }
         : null,
     castable:
-      finished && hasCommander
+      finished && hasCommander && !library.some(givesUpALand)
         ? commanders.filter(
             (card) =>
               commanderCanBeJudged(card) &&
@@ -239,13 +258,20 @@ export interface CommanderOdds {
  * it can't be cast often enough to say anything. Null once cancelled.
  */
 export async function commanderOdds(
-  { deck, castable }: Pick<DeckFacts, 'deck' | 'castable'>,
+  { deck, castable, onDraw }: Pick<DeckFacts, 'deck' | 'castable' | 'onDraw'>,
   isCancelled: () => boolean = () => false,
   games = COMMANDER_GAMES
 ): Promise<CommanderOdds[] | null> {
   const result = await simulateSliced(
     savingForCommander(deck),
-    { games, holdCommanders: true, mulliganDepth: 0, freeMulligan: false },
+    {
+      games,
+      holdCommanders: true,
+      mulliganDepth: 0,
+      freeMulligan: false,
+      drawOnTurnOne: onDraw,
+      opponents: onDraw ? 3 : 1,
+    },
     isCancelled
   );
   if (!result) return null;
@@ -266,7 +292,7 @@ const cache = new Map<string, Promise<CommanderOdds[]>>();
 /** One run per card list, shared by every mount. */
 export function sharedCommanderOdds(
   key: string,
-  facts: Pick<DeckFacts, 'deck' | 'castable'>
+  facts: Pick<DeckFacts, 'deck' | 'castable' | 'onDraw'>
 ): Promise<CommanderOdds[]> {
   let odds = cache.get(key);
   if (!odds) {

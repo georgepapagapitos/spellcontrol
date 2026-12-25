@@ -40,7 +40,8 @@ export function DeckFacts({
     commanders,
     library,
     !!config?.hasCommander,
-    config?.deckSize ?? Infinity
+    config?.deckSize ?? Infinity,
+    format === 'brawl'
   );
   const carousel = useCardCarousel('Tapped lands');
   const [showLands, setShowLands] = useState(false);
@@ -130,8 +131,7 @@ export function DeckFacts({
 
 function commanderLine(o: CommanderOdds, several: boolean, owner: boolean): string {
   const who = several ? o.name : owner ? 'Your commander' : "This deck's commander";
-  const hand = owner ? 'your' : 'the';
-  return `${who} can be cast by turn ${o.turn} in ${inTen(o.chance)}, keeping ${hand} first seven cards.`;
+  return `${who} can be cast by turn ${o.turn} in ${inTen(o.chance)}, before mulligans.`;
 }
 
 function tappedLine({ tapped, lands }: TappedFact, owner: boolean): string {

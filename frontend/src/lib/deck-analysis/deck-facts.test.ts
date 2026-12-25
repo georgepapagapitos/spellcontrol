@@ -10,6 +10,7 @@ import {
   inTen,
   readDeckFacts,
 } from './deck-facts';
+import { alwaysOnMana, givesUpALand } from './goldfish-limits';
 
 const byName = new Map(
   (fixture.cards as unknown as ScryfallCard[]).map((c) => [c.name, c] as const)
@@ -214,6 +215,104 @@ describe('commander odds', () => {
       read(['Talrand, Sky Summoner'], { Island: 45, 'Sol Ring': 1 })!
     ))!;
     expect(after.chance).toBeGreaterThan(before.chance);
+  });
+});
+
+describe('lands that cost a land', () => {
+  it.each([
+    'Azorius Chancery',
+    'Coral Atoll',
+    'Undiscovered Paradise',
+    'Lotus Field',
+    'Lake of the Dead',
+  ])('%s leaves the commander unjudged', (name) => {
+    expect(givesUpALand(card(name))).toBe(true);
+    const facts = read(['Talrand, Sky Summoner'], { Island: 36, [name]: 1 });
+    expect(facts?.castable).toEqual([]);
+    // The other facts are still counts and exact odds.
+    expect(facts?.tapped).not.toBeNull();
+    expect(facts?.landDrops).not.toBeNull();
+  });
+
+  it.each(['Evolving Wilds', 'Blighted Woodland', 'Sink into Stupor // Soporific Springs'])(
+    '%s costs no land',
+    (name) => expect(givesUpALand(card(name))).toBe(false)
+  );
+});
+
+describe('mana that needs something first', () => {
+  const addLines = (name: string): string[] =>
+    (alwaysOnMana(card(name)).oracle_text ?? '').split('\n').filter((l) => /: add/i.test(l));
+
+  it.each([
+    ['Fanatic of Rhonas', ['{T}: Add {G}.']],
+    ['Whisperer of the Wilds', ['{T}: Add {G}.']],
+    ['Sceptre of Eternal Glory', ['{T}: Add one mana of any color.']],
+    ['Mox Opal', []],
+    ['Joraga Treespeaker', []],
+  ])('%s keeps only what it always makes', (name, left) => {
+    expect(addLines(name as string)).toEqual(left);
+  });
+
+  it('reads a deck of Fanatics as a deck of one-mana creatures', async () => {
+    const list = library({ Forest: 28, 'Fanatic of Rhonas': 12 });
+    const facts = readDeckFacts({
+      commanders: [card("Yeva, Nature's Herald")],
+      library: list,
+      hasCommander: true,
+      deckSize: 100,
+    })!;
+    const [odds] = (await commanderOdds(facts, undefined, 8000))!;
+    const inFull = {
+      ...facts,
+      deck: compileManaDeck(
+        { commanders: [card("Yeva, Nature's Herald")], library: list },
+        { deckPage: true }
+      ),
+    };
+    const [counted] = (await commanderOdds(inFull, undefined, 8000))!;
+    expect(counted.chance).toBeGreaterThan(odds.chance + 0.08);
+  });
+
+  it('takes the land Springbloom Druid sacrifices', () => {
+    const facts = read(["Yeva, Nature's Herald"], { Forest: 36, 'Springbloom Druid': 1 });
+    const druid = facts?.deck.library.find((c) => c.name === 'Springbloom Druid');
+    expect(druid?.ramp).toMatchObject({ kind: 'search', sacrificeLand: true });
+  });
+});
+
+describe('a two-player commander game', () => {
+  const brawl = (list: Record<string, number>, twoPlayer: boolean) =>
+    readDeckFacts({
+      commanders: [card('Talrand, Sky Summoner')],
+      library: library(list, 59),
+      hasCommander: true,
+      deckSize: 60,
+      twoPlayer,
+    })!;
+
+  it('is counted on the play, where a bond land enters tapped', () => {
+    const facts = brawl({ Island: 23, 'Spectator Seating': 1 }, true);
+    expect(facts.onDraw).toBe(false);
+    expect(facts.tapped?.tapped).toBe(1);
+    expect(facts.landDrops).toBeCloseTo(chanceAtLeast(3, 59, 24, 9), 12);
+  });
+
+  it('gives the commander one card fewer than a multiplayer game', async () => {
+    const [alone] = (await commanderOdds(brawl({ Island: 24 }, true), undefined, 8000))!;
+    const [table] = (await commanderOdds(brawl({ Island: 24 }, false), undefined, 8000))!;
+    expect(alone.turn).toBeGreaterThanOrEqual(table.turn);
+    expect(table.chance - alone.chance + (alone.turn - table.turn)).toBeGreaterThan(0.03);
+  });
+});
+
+describe('a legend named by its short name', () => {
+  it.each([
+    'Boseiju, Who Shelters All',
+    'Untaidake, the Cloud Keeper',
+    'Minas Morgul, Dark Fortress',
+  ])('%s enters tapped', (name) => {
+    expect(read(['Talrand, Sky Summoner'], { Island: 36, [name]: 1 })?.tapped?.tapped).toBe(1);
   });
 });
 

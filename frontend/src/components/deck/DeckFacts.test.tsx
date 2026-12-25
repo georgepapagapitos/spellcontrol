@@ -38,7 +38,7 @@ describe('DeckFacts', () => {
     show('Talrand, Sky Summoner', LANDS);
     expect(
       await screen.findByText(
-        /^Your commander can be cast by turn 4 in about \d games in 10, keeping your first seven cards\.$/,
+        /^Your commander can be cast by turn 4 in about \d games in 10, before mulligans\.$/,
         {},
         { timeout: 10000 }
       )
