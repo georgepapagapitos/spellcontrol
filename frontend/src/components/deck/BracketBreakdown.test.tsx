@@ -103,10 +103,11 @@ describe('BracketBreakdown', () => {
   it('names what else it looks at, with the cards and no points', () => {
     const { container } = render(<BracketBreakdown estimation={makeEstimation()} />);
     expect(screen.getByRole('heading', { name: 'What else it looks at' })).toBeTruthy();
-    expect(screen.getByText('3 fast mana cards')).toBeTruthy();
-    expect(screen.getByText('2 tutors')).toBeTruthy();
+    expect(screen.getByText('Fast mana')).toBeTruthy();
+    expect(screen.getByText('Tutors the estimate counts')).toBeTruthy();
     expect(screen.getByText('Average mana value 2.80')).toBeTruthy();
-    expect(screen.getByText('11 removal spells, counterspells and board wipes')).toBeTruthy();
+    // Counts that would disagree with the tab's own tiles are not restated.
+    expect(container.textContent).not.toMatch(/removal spells|\d+ tutors/);
     expect(screen.getByRole('button', { name: 'Preview Mana Crypt' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Preview Demonic Tutor' })).toBeTruthy();
     expect(container.textContent).not.toMatch(/\/100|\bpts\b|points|score|power signal|floor/i);
@@ -245,7 +246,7 @@ describe('BracketBreakdown close call', () => {
     expect(
       screen.getByText(
         // E1153 (D4): the soft count is "mana acceleration".
-        'The list has no tutors and 1 mana accelerant, too few to call the combo fast.'
+        'The estimate counts no tutors and 1 mana accelerant, too few to call the combo fast.'
       )
     ).toBeTruthy();
     expect(screen.getByText('Our call').closest('.bracket-call-side')?.textContent).toMatch(
@@ -258,7 +259,7 @@ describe('BracketBreakdown close call', () => {
     render(<BracketBreakdown estimation={ratingOnly()} deckCardsByName={cards} />);
     expect(
       screen.getByText(
-        'The list has no tutors and 1 mana accelerant besides Sol Ring, too few to call the combo fast.'
+        'The estimate counts no tutors and 1 mana accelerant besides Sol Ring, too few to call the combo fast.'
       )
     ).toBeTruthy();
   });

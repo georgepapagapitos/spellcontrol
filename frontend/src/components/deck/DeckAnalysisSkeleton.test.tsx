@@ -54,7 +54,6 @@ function renderOnView(
   extraSlots?: {
     coachFeedSlot?: React.ReactNode;
     bracketOverride?: 3;
-    engineSlot?: React.ReactNode;
     onRetryAnalysis?: () => void;
   }
 ) {

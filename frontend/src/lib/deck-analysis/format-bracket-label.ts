@@ -98,8 +98,13 @@ export function heroBracketReadout(input: {
   estimate?: number;
   /** The Estimate ran without the combo match, so it is only a floor. */
   missesCombos?: boolean;
-}): { text: string; aria?: string } {
-  const { bracket, stated, estimate, missesCombos } = input;
+  /** The Estimate is being read again: the Power tab shows none, so neither
+   *  does the header. A stated bracket stays, without it. */
+  restating?: boolean;
+}): { text: string; aria?: string } | undefined {
+  const { bracket, stated, missesCombos, restating } = input;
+  if (restating && stated == null) return undefined;
+  const estimate = restating ? undefined : input.estimate;
   if (stated != null && estimate !== undefined && estimate !== stated) {
     return {
       text: bracketTextWithEstimate(stated, estimate, missesCombos),

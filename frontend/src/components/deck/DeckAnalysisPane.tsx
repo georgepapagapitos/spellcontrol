@@ -69,7 +69,6 @@ export function DeckAnalysisPane({
       tableReadSlot={host.tableReadSlot}
       tableReadSummary={host.tableReadSummary}
       winConditions={host.winConditions}
-      engineAxes={host.engineAxes}
       statedBeforeUpdate={host.statedBeforeUpdate}
       combosError={host.combosError}
       onRetryCombos={host.onRetryCombos}
@@ -83,7 +82,6 @@ export function DeckAnalysisPane({
       edhrecNumDecks={host.edhrecNumDecks}
       combosSlot={host.combosSlot}
       coachFeedSlot={host.coachFeedSlot}
-      engineSlot={host.engineSlot}
       winConditionSlot={host.winConditionSlot}
       tableRecordSlot={host.tableRecordSlot}
       aiReviewSlot={host.aiReviewSlot}

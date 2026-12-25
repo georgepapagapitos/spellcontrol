@@ -10,7 +10,6 @@ import type { ScryfallCard } from '@/deck-builder/types';
 import type { BracketEstimation } from '@/deck-builder/services/deckBuilder/bracketEstimator';
 import type { WinConditionAnalysis } from '@/deck-builder/services/winConditions/types';
 import { PowerTab, type PowerTabProps } from './PowerTab';
-import { EnginePanel } from './EnginePanel';
 import { BracketBreakdown } from './BracketBreakdown';
 import { BRACKET_UPDATE_SEEN_KEY } from './BracketUpdateNotice';
 
@@ -55,7 +54,11 @@ function card(name: string, type_line: string, oracle_text = ''): ScryfallCard {
 
 const commander = card('Test Commander', 'Legendary Creature — Elf');
 const cards = [
-  card('Cultivate', 'Sorcery'),
+  card(
+    'Cultivate',
+    'Sorcery',
+    'Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle.'
+  ),
   card('Swords to Plowshares', 'Instant', 'Exile target creature.'),
   card('Token Maker', 'Creature — Elf'),
 ];
@@ -100,11 +103,6 @@ const win: WinConditionAnalysis = {
   noClearWinCondition: false,
 };
 
-const AXES = [
-  { axis: 'tribal' as const, label: 'Tribal / typal', producers: 31, payoffs: 30 },
-  { axis: 'tokens' as const, label: 'Tokens / go-wide', producers: 9, payoffs: 4 },
-];
-
 function props(over: Partial<PowerTabProps> = {}): PowerTabProps {
   return {
     format: 'commander',
@@ -113,17 +111,11 @@ function props(over: Partial<PowerTabProps> = {}): PowerTabProps {
     cards,
     deckCardsByName: new Map([commander, ...cards].map((c) => [c.name, c])),
     colorIdentity: ['G', 'W'],
-    identity: null,
     analysisState: 'ready',
     bracketEstimation: estimation(),
     onSetBracketOverride: vi.fn(),
     podCombos: [],
-    roleCounts: { ramp: 1, removal: 1, cardDraw: 0, boardwipe: 0 },
     winConditions: win,
-    engineAxes: AXES,
-    engineSlot: (
-      <EnginePanel analysis={{ axes: AXES, warnings: [], suggestions: [], headline: '' }} />
-    ),
     ...over,
   };
 }
@@ -200,7 +192,7 @@ describe('Power tab', () => {
   it('says how it wins plainly, with the cards as buttons', () => {
     tab();
     expect(
-      screen.getByText(/Wins by going wide\. Tokens keep coming from Test Commander\./)
+      screen.getByText(/Wins by going wide with tokens\. Tokens keep coming from Test Commander\./)
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Preview Token Maker' })).toBeTruthy();
   });
@@ -208,13 +200,11 @@ describe('Power tab', () => {
   it('leaves out every block that has nothing to say', () => {
     const { container } = tab({
       winConditions: { primary: null, secondary: [], noClearWinCondition: false },
-      engineAxes: [],
-      roleCounts: { ramp: 1 },
     });
     expect(container.querySelector('.power-plays')).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Combos' })).toBeNull();
     expect(container.textContent).not.toMatch(/no combos|no complete combos|other themes/i);
-    expect(screen.queryByRole('button', { name: /^Removal,/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Board wipes,/ })).toBeNull();
     for (const s of container.querySelectorAll('.power-section, .power-counts')) {
       expect(s.textContent?.trim()).not.toBe('');
     }
@@ -351,22 +341,14 @@ describe('Power tab, short facts', () => {
     expect(container.textContent).not.toMatch(/wins by|attacking/i);
   });
 
-  it('names the shared creature type instead of "Creature types", and only once', () => {
+  it('names the shared creature type, and guesses no other theme name', () => {
     const elves = Array.from({ length: 12 }, (_, i) => card(`Elf ${i}`, 'Creature — Elf'));
-    const listed = () =>
-      [...document.querySelectorAll('.engine-axis-label')].map((n) => n.textContent);
     const headed = tab({ cards: [...cards, ...elves] });
-    openAll(headed.container);
     expect(screen.getByRole('heading', { name: 'Elves' })).toBeTruthy();
-    expect(listed()).toEqual(['Tokens']);
     headed.unmount();
-    // With no "How it plays" heading, the theme list is what names the type.
-    const quiet = tab({
-      cards: [...cards, ...elves],
-      winConditions: { primary: null, secondary: [], noClearWinCondition: true },
-    });
-    openAll(quiet.container);
-    expect(listed()).toEqual(['Elves', 'Tokens']);
+    const { container } = tab();
+    expect(screen.getByRole('heading', { name: 'How it wins' })).toBeTruthy();
+    expect(container.textContent).not.toMatch(/other themes|aristocrats/i);
   });
 
   it('labels the stack tile to fit a phone, and says which spells in a sentence', () => {
@@ -425,5 +407,63 @@ describe('Power tab, combos unchecked', () => {
   it('says a floor below 5', () => {
     tab({ bracketEstimation: moon(3), bracketMissesCombos: true, combosError: 'Down' });
     expect(screen.getByRole('heading', { name: /^At least Bracket 3\s·/ })).toBeTruthy();
+  });
+});
+
+describe('Power tab, names what it means', () => {
+  const path = (category: 'voltron' | 'aristocrats', summary: string) => ({
+    primary: { category, label: category, summary, evidence: [], score: 1 },
+    secondary: [],
+    noClearWinCondition: false,
+  });
+
+  it('counts Auras by type line, not from the path', () => {
+    const auras = Array.from({ length: 3 }, (_, i) =>
+      card(`Aura ${i}`, 'Enchantment — Aura', 'Enchant creature')
+    );
+    const { container } = tab({
+      cards: [...cards, ...auras],
+      winConditions: path('voltron', '0 equipment, 1 aura'),
+    });
+    expect(container.querySelector('.power-plays')!.textContent).toMatch(
+      /The\sdeck\shas\s3\sAuras\./
+    );
+  });
+
+  it('says "Sacrifice", not the archetype slang', () => {
+    tab({ winConditions: path('aristocrats', '11 sacrifice outlets') });
+    expect(screen.getByRole('heading', { name: 'Sacrifice' })).toBeTruthy();
+  });
+
+  it('names fast mana in the rule that decides', () => {
+    const { container } = tab({
+      bracketEstimation: estimation({
+        bracket: 4,
+        hardFloors: [{ bracket: 4, reason: 'A fast mana Game Changer (Mana Vault)' }],
+      }),
+    });
+    expect(container.querySelector('.power-head')!.textContent).toContain(
+      'Bracket 3 allows no fast mana Game Changers.'
+    );
+  });
+
+  it('does not say "no extra turns" over a card that takes two', () => {
+    const teferi = card(
+      'Teferi, Master of Time',
+      'Legendary Planeswalker — Teferi',
+      '−10: Take two extra turns after this one.'
+    );
+    const { container } = tab({
+      cards: [...cards, teferi],
+      deckCardsByName: new Map([...cards, teferi].map((c) => [c.name, c])),
+    });
+    expect(container.querySelector('.power-head')!.textContent).not.toContain('no extra turns');
+  });
+
+  it('says how the counts were made', () => {
+    const { container } = tab();
+    expect(container.textContent).toContain(
+      'Counted from card text, your commander aside. A few cards may be missed.'
+    );
   });
 });

@@ -11,7 +11,7 @@ import { useAssemblyClock } from '@/lib/mana-sim/use-assembly-clock';
 import { isKillClock, speedPathOf } from '@/lib/mana-sim/speed-path';
 import { InfoTip } from '@/components/overlays/InfoTip';
 import { useCardCarousel, type CarouselEntry } from './useCardCarousel';
-import { PLAIN_PATH, winSentence, type Voice } from '@/lib/deck-analysis/power-words';
+import { PLAIN_PATH, winSentence } from '@/lib/deck-analysis/power-words';
 import { IconButton } from '@/components/shared/Button';
 import { Chip } from '@/components/shared/Chip';
 
@@ -107,14 +107,12 @@ function WinConEvidenceItem({
 
 function WinConRow({
   wincon,
-  voice,
   primary,
   taggedNames,
   onToggleTag,
   onTapCard,
 }: {
   wincon: WinCondition;
-  voice: Voice;
   primary: boolean;
   taggedNames: Set<string>;
   onToggleTag?: (name: string) => void;
@@ -124,7 +122,7 @@ function WinConRow({
   // Combat is the detector's fallback off a creature count: never the main way,
   // and the count is all its row says.
   const main = primary && wincon.category !== 'combat';
-  const summary = main ? '' : winSentence(wincon, voice);
+  const summary = main ? '' : winSentence(wincon);
 
   return (
     <div className={`win-con-row${main ? ' win-con-row--primary' : ''}`}>
@@ -172,8 +170,6 @@ export function WinConditionPanel({
   onToggleWinConTag,
 }: WinConditionPanelProps): JSX.Element {
   const carousel = useCardCarousel('Win conditions');
-  const voice: Voice = onToggleWinConTag ? 'owner' : 'reader';
-
   // "Typically kills by turn N" for the primary path. Null (→ hidden) when the
   // path isn't a kill category, the analysis predates the assembly field, the
   // path has no discrete assembly (generic combat), or the deck no longer
@@ -226,7 +222,6 @@ export function WinConditionPanel({
       {analysis.primary && (
         <WinConRow
           wincon={analysis.primary}
-          voice={voice}
           primary
           taggedNames={taggedNames}
           onToggleTag={onToggleWinConTag}
@@ -299,7 +294,6 @@ export function WinConditionPanel({
             <WinConRow
               key={wc.category}
               wincon={wc}
-              voice={voice}
               primary={false}
               taggedNames={taggedNames}
               onToggleTag={onToggleWinConTag}

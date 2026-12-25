@@ -34,13 +34,11 @@ import { useDeckPrices } from '../deck/use-deck-prices';
 import { effectiveBracket } from '../../store/decks';
 import { heroBracketReadout } from '@/lib/deck-analysis/format-bracket-label';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
-import { analyzeDeckSynergy } from '@/deck-builder/services/synergy/deckSynergy';
 import { DeckDisplay } from '../deck/DeckDisplay';
 import { type DeckView } from '@/lib/deck-analysis/deck-view';
 import type { DeckDisplayProps } from '../deck/deck-display-types';
 import { DeckCombosPanel } from '../deck/DeckCombosPanel';
 import { useCompleteCombos } from '@/lib/deck-analysis/combo-complete';
-import { EnginePanel } from '../deck/EnginePanel';
 import { WinConditionPanel } from '../deck/WinConditionPanel';
 import { ForkedFromBadge } from '../deck/ForkedFromBadge';
 import { DeckHero } from '../deck/DeckHero';
@@ -140,14 +138,9 @@ export function SharedDeckSurface({
   const formatConfig = DECK_FORMAT_CONFIGS[deck.format];
   const hasCommander = !!formatConfig?.hasCommander;
 
-  // Mainboard cards for the engine panel's axis drill-through, and a
-  // per-physical-copy library for the win-condition assembly clock.
+  // Mainboard cards, and a per-physical-copy library for the win-condition assembly clock.
   const deckCards = useMemo(() => deck.cards.map((c) => c.card), [deck.cards]);
   const deckLibrary = useMemo(() => toClockLibrary(deckCards), [deckCards]);
-  const axisSummaries = useMemo(
-    () => (deck.synergyAnalysis ? analyzeDeckSynergy(deckCards).axes : undefined),
-    [deck.synergyAnalysis, deckCards]
-  );
 
   const deckOracleIds = useMemo(() => {
     const ids = new Set<string>();
@@ -340,7 +333,7 @@ export function SharedDeckSurface({
           stated: deck.bracketOverride,
           estimate: heroEstimate ?? undefined,
           missesCombos: data.bracketEstimateIsFloor,
-        }).text
+        })!.text
       : null;
 
   // The pregame card carries the commander's art and name, so the header drops
@@ -579,19 +572,9 @@ export function SharedDeckSurface({
         buildReport={deck.buildReport}
         // ── Power tab panels, each read-only by handler omission ────────────
         winConditions={winConditions}
-        engineAxes={deck.synergyAnalysis?.axes}
         statedBeforeUpdate={statedBeforeUpdate(deck)}
         bracketMissesCombos={data.bracketEstimateIsFloor}
         podCombos={podCombos}
-        engineSlot={
-          deck.synergyAnalysis ? (
-            <EnginePanel
-              analysis={deck.synergyAnalysis}
-              axisSummaries={axisSummaries}
-              allCards={deckCards}
-            />
-          ) : undefined
-        }
         winConditionSlot={
           winConditions && hasWinContent(winConditions, deck.winConTags) ? (
             <WinConditionPanel

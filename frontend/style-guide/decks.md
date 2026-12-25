@@ -258,16 +258,14 @@ three times on one screen, so these rulings now hold:
   the two lists empty there are no tabs, only that list's name and count: a tab
   that says 0 is a way of saying "none".
 - **A role has one number on the page (2026-09-24).** The role chips above
-  the list, the Power tab's counts, the deck checks, the Coach and Next
-  best move all read one live count: the mainboard, each card once under its
-  main role (`countedRoleOf`), lands and the commander excluded, the same
-  count the generator and the AI's `check_bracket` use. A chip lights exactly
-  the rows it counts, and it leaves "Not in the deck" alone. A generation-time
-  `roleCounts` snapshot only stands in until the tagger loads. There used to
-  be three counts (overlapping chips over the sideboard and lands, an
-  overlapping density line, the frozen snapshot), and one Sram deck showed
-  Removal as 11, 10 and 6. Never add a second tally beside it; if a card's
-  other roles matter, they belong on that card (the inspector lists them).
+  the list and the Power tab's counts and odds read one set of rules
+  (`ROLE_RULE`, `lib/deck-analysis/card-jobs.ts`): the mainboard, commander
+  excluded, each card under every role its text does. A chip lights exactly the
+  rows it counts, and it leaves "Not in the deck" alone. The generator, the
+  analysis, Coach and the AI's `check_bracket` keep their one-role-per-card
+  count (`countedRoleOf`), which this never feeds. There used to be three
+  numbers on one page, and one Sram deck showed Removal as 11, 10 and 6. Never
+  add a second tally beside these.
 - **A role carries one chance, in neutral tone (2026-10-10).** The Power tab's
   folded "Odds by turn" says the exact odds of at least one card of the role by
   the turn it matters, on the play before a mulligan: ramp by turn 2, removal
@@ -1433,30 +1431,32 @@ certain to say: never a filler heading, never "No combos".
    (the whole pod line: the share sheet, else the clipboard with a toast) and
    "Change bracket" (the stated bracket control; its closed label is the
    action, not the number).
-2. **How it plays** (`PowerPlays`): a name only when certain (a creature type
-   most creatures share, or the archetype `resolveAutoArchetype` gives), one
-   plain sentence on how it wins (`howItWins`), and the cards that do it as a
-   sideways strip of whole card images that open the carousel. A card that
-   wins is named ("Thassa's Oracle says you win the game."). Absent when the
-   detector states no path, and for plain combat: a creature count is not a way
-   the deck wins.
+2. **How it plays** (`PowerPlays`): a name only when it can be checked (the
+   creature type most creatures share, or "Sacrifice" for a sacrifice deck),
+   one plain sentence on how it wins (`howItWins`), and the cards that do it as
+   a sideways strip of whole card images that open the carousel. A card that
+   wins is named. No count comes from the win detector; Equipment and Auras are
+   counted by type line. Absent when no path is stated, and for plain combat.
 3. **Combos**, only when one is in the deck or a card away. One row each
    (`ComboRow compact`): the card names, and its odds in words ("61% by turn
    6, 77% by turn 8, 85% by turn 10."). The result, pictures, steps and what the
    odds are read from are behind a tap; a near miss keeps "Missing:" and Add on
    the row. Two or more get "At least one of them: …" above. A lone in-deck list
    has no sub-heading. Three rows, then "Show all N combos".
-4. **What your cards do**: Ramp, Card draw, Removal, Board wipes, Protection,
-   Gets cards back, Tutors, Mana sinks. Two across on a phone, four on a
-   computer; a tap opens the cards (`CardGroupSheet`). No targets, no warning
-   colors, empty ones left out.
-5. **What you can answer**: the same for Creatures, Artifacts, Enchantments,
-   Planeswalkers, Graveyards and Spells (on the stack; "Spells" fits a tile),
-   then one line naming what
-   nothing answers (only what the colors could answer).
+4. **What your cards do** and 5. **What you can answer**: Ramp, Card draw,
+   Removal, Board wipes, Protection, Gets cards back, Tutors; then Creatures,
+   Artifacts, Enchantments, Planeswalkers, Graveyards, Spells. Each is a rule
+   over oracle text (`lib/deck-analysis/card-jobs.ts`), the sheet states it, and
+   a card can count under several. These are display rules only, shared with the
+   role chips: the generator, the estimate and Coach keep their own
+   one-role-per-card counts. A line under the heading says the counts are read
+   from card text and can miss a card. "Nothing here deals with …" is said only
+   when not one card so much as mentions it. No targets, no warning colors,
+   empty ones left out.
 6. **Folded, closed** (`PowerFold`, body mounted on first open): How the
-   bracket is estimated, Odds by turn, Ways to win, Other themes in the deck,
-   the archetype checks, Your games with this deck.
+   bracket is estimated, Odds by turn (the same rules as the counts), Ways to
+   win, the archetype checks, Your games with this deck. There is no theme list:
+   the synergy read names a theme off one card.
 
 **Combos unchecked.** The head keeps what the cards alone prove (Game
 Changers, mass land denial, extra turns, the rule that decides) and Share with
@@ -1477,12 +1477,13 @@ bracket, anywhere the estimate is shown (the bracket checker too). The
 estimator is unchanged; "What else it looks at" lists the cards in words.
 
 **Plain words.** Not "enablers", "payoffs", "producers", "Settled", "hard
-floors" or "tribal / typal". A theme row says "31 feed it, 30 reward it"; its
-name is `plainAxisLabel`, which names the creature-type theme by the type the
-deck shares; the theme the heading names is not listed again under "Other
-themes". A folded row's summary sits at the row's end, and starts under the
-title, left aligned, when it wraps. A visitor reads "this deck" and "the cards", and gets
-no owner controls.
+floors", "Aristocrats" or "tribal / typal". A visitor reads "this deck" and "the
+cards", and gets no owner controls. A folded row's summary sits at the row's
+end, and starts under the title, left aligned, when it wraps.
+
+**Absent claims are read wide.** "No extra turns" and "no mass land denial" are
+not said over a card whose text could do it, whatever the estimate's tags say
+(`readWide`); the bracket number is the estimate's.
 
 **How it is estimated** lists "What sets it" (one hairline row per rule, `tag |
 body`, its cards as art tiles; stacked under a 26rem container), a "Close call"

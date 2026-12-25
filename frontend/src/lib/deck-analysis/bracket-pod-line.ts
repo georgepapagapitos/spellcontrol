@@ -1,5 +1,7 @@
 import type { BracketEstimation } from '@/deck-builder/services/deckBuilder/bracketEstimator';
 import { readsAsFloor } from './format-bracket-label';
+import { mightDenyLands, takesExtraTurn } from './card-jobs';
+import type { ScryfallCard } from '@/deck-builder/types';
 import {
   bracketLabel,
   ratingOnlyComboFloor,
@@ -7,6 +9,35 @@ import {
 
 function count(n: number, noun: string): string {
   return `${n} ${noun}${n === 1 ? '' : 's'}`;
+}
+
+/** The estimate, plus what a wider read of the cards says it may have missed. */
+export type ReadEstimate = BracketEstimation & {
+  /** A card might take lands: "no mass land denial" is not said. */
+  landsAtRisk?: boolean;
+};
+
+/**
+ * "No extra turns" and "no mass land denial" are claims about the whole list,
+ * read wider than the estimate's own tags: Teferi, Master of Time takes turns
+ * the tags miss. The bracket number is the estimate's, unchanged.
+ */
+export function readWide(est: BracketEstimation, cards: Iterable<ScryfallCard>): ReadEstimate {
+  const turns = new Set(est.breakdown.extraTurnNames);
+  let landsAtRisk = false;
+  for (const card of cards) {
+    if (takesExtraTurn(card)) turns.add(card.name);
+    if (mightDenyLands(card)) landsAtRisk = true;
+  }
+  return {
+    ...est,
+    landsAtRisk,
+    breakdown: {
+      ...est.breakdown,
+      extraTurnNames: [...turns],
+      extraTurnCount: Math.max(est.breakdown.extraTurnCount, turns.size),
+    },
+  };
 }
 
 /** A complete combo as the Combos panel lists it. */
@@ -55,7 +86,7 @@ function decidingKinds(est: BracketEstimation): FactKind[] {
  * cards may be what raised the bracket.
  */
 export function bracketPodParts(
-  est: BracketEstimation,
+  est: ReadEstimate,
   /** The deck's complete combos; omitted while any of them is still unknown. */
   deckCombos?: readonly PodCombo[],
   nameCards = false,
@@ -156,12 +187,13 @@ export function bracketPodParts(
   };
   facts.sort((x, y) => rank(x) - rank(y));
 
-  return { facts, absent: absent.length > 0 ? `No ${absent.join(', no ')}.` : null };
+  const said = absent.filter((a) => !(a === 'mass land denial' && est.landsAtRisk));
+  return { facts, absent: said.length > 0 ? `No ${said.join(', no ')}.` : null };
 }
 
 /** `bracketPodParts` as one string, every name in it. */
 export function bracketPodFacts(
-  est: BracketEstimation,
+  est: ReadEstimate,
   deckCombos?: readonly PodCombo[],
   unchecked = false
 ): string {
@@ -176,7 +208,7 @@ export function bracketPodFacts(
  * bracket the estimate disagrees with.
  */
 export function bracketPodLine(
-  est: BracketEstimation,
+  est: ReadEstimate,
   stated: number | null,
   borderline: number | null,
   deckCombos?: readonly PodCombo[],

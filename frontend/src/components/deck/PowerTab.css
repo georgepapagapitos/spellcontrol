@@ -51,6 +51,7 @@
 .power-tab .power-head-line,
 .power-tab .power-plays-line,
 .power-tab .power-counts-none,
+.power-tab .power-counts-basis,
 .power-tab .power-note {
   color: var(--text-secondary);
   font-size: var(--text-sm);
@@ -124,8 +125,7 @@
   min-height: 8rem;
 }
 
-.power-head-skel,
-.power-counts-skel {
+.power-head-skel {
   display: block;
   border-radius: var(--radius);
   background: var(--surface-raised);
@@ -138,16 +138,6 @@
 .power-head-skel.is-short {
   width: 60%;
   max-width: 16rem;
-}
-
-.power-counts-loading {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.power-counts-skel {
-  height: 12rem;
 }
 
 /* ── The cards that do it ── whole card images, scrolled sideways. */
@@ -200,7 +190,9 @@
 /* ── Counts ── two across on a phone, four on a computer. */
 .power-counts {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr));
+  /* In `ch`, so enlarged text (however it was enlarged) drops to one column
+     before "Planeswalkers" has to break inside the word. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18ch), 1fr));
   gap: 0 var(--space-5);
   margin: 0;
   padding: 0;
@@ -228,18 +220,6 @@
   cursor: pointer;
 }
 
-.power-count-wait .power-head-skel {
-  flex: 1;
-}
-
-.power-count:disabled {
-  cursor: default;
-}
-
-.power-count:disabled .power-count-chevron {
-  visibility: hidden;
-}
-
 .power-count-num {
   min-width: 2ch;
   font-size: min(var(--text-xl), 10vw);
@@ -264,7 +244,7 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .power-count:hover:not(:disabled) .power-count-label {
+  .power-count:hover .power-count-label {
     color: var(--accent);
   }
 

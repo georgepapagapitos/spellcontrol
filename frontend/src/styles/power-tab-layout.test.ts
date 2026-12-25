@@ -30,3 +30,16 @@ describe('Power tab layout', () => {
     );
   });
 });
+
+describe('Power tab, small screens', () => {
+  it('drops to one column before a tile label breaks inside a word', () => {
+    expect(rule(tab, '.power-counts')).toContain('minmax(min(100%, 18ch), 1fr)');
+  });
+
+  it('wraps the odds note of an opened combo', () => {
+    const combos = css('./deck-builder-combos-list.css');
+    expect(rule(combos, '.deck-combos-line-body .deck-combos-row-meta')).toContain(
+      'white-space: normal'
+    );
+  });
+});

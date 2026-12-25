@@ -25,7 +25,6 @@ import { deckListText } from '@/lib/deck-analysis/bracket-vote';
 import { SpellbookSecondOpinion } from '@/components/deck/SpellbookSecondOpinion';
 import { buildSpellbookRequest } from '@/lib/deck-analysis/spellbook-bracket';
 import { CoachFeed } from '@/components/deck/CoachFeed';
-import { EnginePanel } from '@/components/deck/EnginePanel';
 import { WinConditionPanel } from '@/components/deck/WinConditionPanel';
 import { winFromCombos } from '@/lib/deck-analysis/combo-answer';
 import { toggleWinConTag } from '@/deck-builder/services/winConditions/winConTags';
@@ -179,8 +178,6 @@ export function DeckEditorLayout({
     mainboardOracleIds,
     comboColorIdentity,
     deckCardNames,
-    axisSummaries,
-    deckCards,
   } = derived;
   const {
     exportOpen,
@@ -374,7 +371,6 @@ export function DeckEditorLayout({
             tableReadSlot={<BracketTableRead deckId={deck.id} />}
             tableReadSummary={<BracketTableSummary deckId={deck.id} />}
             winConditions={winConditions}
-            engineAxes={deck.synergyAnalysis?.axes}
             statedBeforeUpdate={statedBeforeUpdate(deck)}
             combosError={comboData.error}
             onRetryCombos={comboData.refetch}
@@ -596,15 +592,6 @@ export function DeckEditorLayout({
                       ? () => setShowFill(true)
                       : undefined
                   }
-                />
-              ) : undefined
-            }
-            engineSlot={
-              formatConfig?.hasCommander && deck.synergyAnalysis ? (
-                <EnginePanel
-                  analysis={deck.synergyAnalysis}
-                  axisSummaries={axisSummaries}
-                  allCards={deckCards}
                 />
               ) : undefined
             }

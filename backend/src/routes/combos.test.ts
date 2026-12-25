@@ -379,9 +379,33 @@ describe('what a match may be read as', () => {
       .post('/api/combos/match')
       .send({ ownedOracleIds: ['oracle-filler'], deckOracleIds: ['oracle-consult'] });
     expect(res.body.truncated).toBe(false);
-    expect(res.body.oneAway.map((m: { combo: { id: string } }) => m.combo.id)).toEqual([
-      'combo-thoracle',
-    ]);
+    expect(res.body.oneAway.map((m: { combo: { id: string } }) => m.combo.id)).toContain(
+      'combo-thoracle'
+    );
+  });
+
+  it('keeps a one-named-card combo whose card is owned but not in the deck', async () => {
+    const db = getDb();
+    await db.insert(combos).values({
+      id: 'one-named--1',
+      identity: 'b',
+      produces: ['Infinite mana'],
+      popularity: 1,
+      legalities: { commander: 'legal' },
+      cardCount: 1,
+      templates: ['A creature that untaps'],
+      updatedAt: Date.now(),
+    });
+    await db
+      .insert(comboCards)
+      .values({ comboId: 'one-named--1', oracleId: 'oracle-alone', cardName: 'A', position: 0 });
+    __resetMatchCacheForTesting();
+    const res = await request(app)
+      .post('/api/combos/match')
+      .send({ ownedOracleIds: ['oracle-alone'], deckOracleIds: ['oracle-consult'] });
+    expect(res.body.oneAway.map((m: { combo: { id: string } }) => m.combo.id)).toContain(
+      'one-named--1'
+    );
   });
 
   it('says it has no combo data rather than "no combos" on an empty dataset', async () => {

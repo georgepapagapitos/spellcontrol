@@ -235,14 +235,10 @@ export interface DeckDisplayProps {
    *  Fit). Replaces the old improveSlot/nextBestMoveSlot/costSlot/bracketFitSlot.
    *  Built by the page (owns all data + handlers). */
   coachFeedSlot?: React.ReactNode;
-  /** Engine *diagnostics* (axis-balance bars + warnings), rendered on the Power
-   *  tab. */
-  engineSlot?: React.ReactNode;
   /** Win-condition detection panel, rendered on the Power tab. */
   winConditionSlot?: React.ReactNode;
   /** The detector's win paths and the synergy axes: the Power tab words them. */
   winConditions?: import('@/deck-builder/services/winConditions/types').WinConditionAnalysis;
-  engineAxes?: readonly import('@/deck-builder/services/synergy/analysis').SynergyAxisView[];
   /** The stated bracket predates the December 2026 update. */
   statedBeforeUpdate?: boolean;
   combosError?: string | null;
