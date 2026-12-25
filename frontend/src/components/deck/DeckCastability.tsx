@@ -142,6 +142,9 @@ function CastabilityItem({
         <span>
           Turn {row.mv} · needs {pct(row.bar)}%
         </span>
+        {/* The deck facts say how often the commander can be cast; this is a
+            narrower figure, and says so where the two could be compared. */}
+        {row.commander && <span>Colors only, once the mana is there.</span>}
         {row.short && (
           <span className="deck-castability-missing">
             not enough {SYMBOL_WORD[row.short.symbol]} on time in {pct(row.short.share)}% of games

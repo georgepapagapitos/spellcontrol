@@ -262,6 +262,7 @@ export function DeckAnalysisView({
               archetypeOverride={archetypeOverride}
               onSetArchetypeOverride={onSetArchetypeOverride}
               onNavigate={onNavigateToTune}
+              readOnly={readOnly}
               cards={allCards}
             />
           </div>
