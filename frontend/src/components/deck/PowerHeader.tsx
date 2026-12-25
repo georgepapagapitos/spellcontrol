@@ -95,10 +95,13 @@ function PodFacts({
         {facts.map((f) => {
           // The pieces of one combo are one thing, so all of them are named.
           const more = f.joiner === ', ' ? f.names.length - NAMED : 0;
+          // "Kreat, the Boltbringer" in a comma list reads as two cards.
+          const joiner =
+            f.joiner === ', ' && f.names.some((n) => n.includes(',')) ? '; ' : f.joiner;
           return (
             <Fragment key={f.kind}>
               {f.lead}
-              {(more > 0 ? f.names.slice(0, NAMED) : f.names).join(f.joiner)}
+              {(more > 0 ? f.names.slice(0, NAMED) : f.names).join(joiner)}
               {more > 0 && (
                 <>
                   {' and '}
@@ -178,7 +181,9 @@ export function PowerHeader({
       ) : (
         <h3 id="power-head-title" className="power-head-title">
           {floorOnly && stated == null ? 'At least ' : ''}
-          <KeepTogether>{formatBracketLabel(shown)}</KeepTogether>
+          {/* Too long for one line, it breaks after the dot, never before it. */}
+          <KeepTogether>Bracket {shown} ·</KeepTogether>{' '}
+          <KeepTogether>{bracketLabel(shown)}</KeepTogether>
         </h3>
       )}
       {stated != null && estimate != null && estimate !== stated && (
