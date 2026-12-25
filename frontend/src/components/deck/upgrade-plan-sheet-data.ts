@@ -102,7 +102,9 @@ export function nameList(names: string[]): string {
 
 /** Why a declined land was left out, against the land or cut that beat it. */
 export function declinedLandWhy({ against, better }: LeftOut): string {
-  const price = against?.cost == null ? '' : `, ${formatMoney(against.cost)}`;
+  const cost = against?.cost;
+  // Only an owned card costs the plan nothing.
+  const price = cost == null ? '' : cost === 0 ? ', which you own' : `, ${formatMoney(cost)}`;
   return `${better ? 'Little better' : 'No better'} here than ${against?.name}${price}.`;
 }
 
