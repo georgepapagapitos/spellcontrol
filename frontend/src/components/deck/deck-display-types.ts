@@ -91,8 +91,11 @@ export interface DeckDisplayProps {
   clockLibrary?: readonly ClockCard[];
   /** The win path the Bracket panel's Speed read times (`speedPathOf`); null when there is none. */
   speedPath?: SpeedPath | null;
-  /** The Bracket panel's "At the table" read (owner only). */
-  bracketTableSlot?: React.ReactNode;
+  /** Owner extras under the estimate's working: Spellbook's read, feedback. */
+  bracketExtrasSlot?: React.ReactNode;
+  /** "Your games with this deck" (owner only), with its one-line summary. */
+  tableReadSlot?: React.ReactNode;
+  tableReadSummary?: React.ReactNode;
   /** User-pinned archetype; when set it overrides the derived identity headline. */
   archetypeOverride?: Archetype | null;
   /** Set/clear the manual archetype override. Passing null reverts to auto. */
@@ -237,8 +240,13 @@ export interface DeckDisplayProps {
   engineSlot?: React.ReactNode;
   /** Win-condition detection panel, rendered on the Power tab. */
   winConditionSlot?: React.ReactNode;
-  /** Power-tab verdict hero (bracket + gameplan), rendered atop the Power view. */
-  powerHeroSlot?: React.ReactNode;
+  /** The detector's win paths and the synergy axes: the Power tab words them. */
+  winConditions?: import('@/deck-builder/services/winConditions/types').WinConditionAnalysis;
+  engineAxes?: readonly import('@/deck-builder/services/synergy/analysis').SynergyAxisView[];
+  /** The stated bracket predates the December 2026 update. */
+  statedBeforeUpdate?: boolean;
+  combosError?: string | null;
+  onRetryCombos?: () => void;
   /** "Since you last looked" strip, rendered above the Deck tab's toolbar when
    *  something changed. Built by the page (owns the per-device baseline). */
   sinceSlot?: React.ReactNode;

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   heroBracketReadout,
   formatBracketLabel,
-  bracketSourceSentence,
   bracketBadge,
   bracketTextWithEstimate,
   bracketAriaWithEstimate,
@@ -39,23 +38,6 @@ describe('bracketTextWithEstimate', () => {
 describe('bracketAriaWithEstimate', () => {
   it('spells out both facts in plain words', () => {
     expect(bracketAriaWithEstimate(2, 4)).toBe('Bracket 2 stated, estimate 4');
-  });
-});
-
-describe('bracketSourceSentence', () => {
-  it('says nothing extra when the list contents set the estimate', () => {
-    expect(bracketSourceSentence('contents')).toBe('');
-  });
-
-  it('names the power signal as the source', () => {
-    expect(bracketSourceSentence('power')).toBe('The power signal raised the estimate.');
-  });
-
-  it('names the Bracket 2 baseline when nothing pushed it higher', () => {
-    expect(bracketSourceSentence('baseline')).toBe(
-      // E1153: Bracket 2 is no longer called Core.
-      'Nothing in the list pushes the estimate past Bracket 2.'
-    );
   });
 });
 

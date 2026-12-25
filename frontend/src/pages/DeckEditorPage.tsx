@@ -491,14 +491,8 @@ function DeckEditor({ deck }: { deck: Deck }) {
           estimate: estimatedBracket(deck),
           missesCombos: bracketAnalysis.missesCombos,
         });
-  const bracketText =
-    bracketValue === undefined
-      ? undefined
-      : bracketAnalysis.missesCombos && deck.bracketOverride == null
-        ? `${bracketValue}+`
-        : String(bracketValue);
   // Power + Coach are Commander-only (deckViewTabs says why).
-  const viewTabs = deckViewTabs(hasCommanderFormat, bracketValue, bracketText);
+  const viewTabs = deckViewTabs(hasCommanderFormat);
   // Guard against a stale view that no longer has a tab. Map any legacy
   // analysis id that might still be in `view` from an earlier restructure, then
   // fall back to the Deck tab. (improve → tune; stats and its older names are
@@ -570,7 +564,6 @@ function DeckEditor({ deck }: { deck: Deck }) {
             tabs={viewTabs.map((t) => ({
               id: t.id,
               label: t.label,
-              badge: t.badge,
               controls: `deck-view-panel-${t.id}`,
             }))}
           />

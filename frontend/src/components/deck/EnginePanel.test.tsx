@@ -22,9 +22,7 @@ function analysis(overrides: Partial<SynergyAnalysis> = {}): SynergyAnalysis {
 
 describe('EnginePanel axis balance bars', () => {
   it('sizes each axis bar proportionally to its weight (producers + payoffs)', () => {
-    const { container } = render(
-      <EnginePanel analysis={analysis()} onAdd={() => {}} showSuggestions={false} />
-    );
+    const { container } = render(<EnginePanel analysis={analysis()} />);
     const stacks = Array.from(
       container.querySelectorAll('.engine-axis .meterbar-segments')
     ) as HTMLElement[];
@@ -36,10 +34,8 @@ describe('EnginePanel axis balance bars', () => {
     expect(stacks[1].style.width).toBe('20%');
   });
 
-  it('splits each bar into producer/payoff segments by their share', () => {
-    const { container } = render(
-      <EnginePanel analysis={analysis()} onAdd={() => {}} showSuggestions={false} />
-    );
+  it('splits each bar into two segments by their share', () => {
+    const { container } = render(<EnginePanel analysis={analysis()} />);
     const tokensSegs = Array.from(
       container
         .querySelectorAll('.engine-axis .meterbar-segments')[0]
@@ -51,13 +47,11 @@ describe('EnginePanel axis balance bars', () => {
   });
 
   it('keeps the bars decorative — counts are the accessible text', () => {
-    const { container, getByText } = render(
-      <EnginePanel analysis={analysis()} onAdd={() => {}} showSuggestions={false} />
-    );
+    const { container, getByText } = render(<EnginePanel analysis={analysis()} />);
     const bar = container.querySelector('.engine-axis .meterbar') as HTMLElement;
     expect(bar.getAttribute('aria-hidden')).toBe('true');
-    expect(getByText('6 producers')).toBeTruthy();
-    expect(getByText('4 payoffs')).toBeTruthy();
+    expect(getByText('6 feed it')).toBeTruthy();
+    expect(getByText('4 reward it')).toBeTruthy();
   });
 });
 
@@ -96,8 +90,7 @@ describe('EnginePanel tappable axis rows (E60)', () => {
     const { container } = render(
       <EnginePanel
         analysis={analysis()}
-        onAdd={() => {}}
-        showSuggestions={false}
+
         axisSummaries={axisSummaries}
         allCards={allCards}
       />
@@ -110,9 +103,7 @@ describe('EnginePanel tappable axis rows (E60)', () => {
   });
 
   it('axis rows are NOT buttons when axisSummaries is absent', () => {
-    const { container } = render(
-      <EnginePanel analysis={analysis()} onAdd={() => {}} showSuggestions={false} />
-    );
+    const { container } = render(<EnginePanel analysis={analysis()} />);
     expect(container.querySelectorAll('.engine-axis-btn').length).toBe(0);
   });
 
@@ -120,8 +111,7 @@ describe('EnginePanel tappable axis rows (E60)', () => {
     const { container } = render(
       <EnginePanel
         analysis={analysis()}
-        onAdd={() => {}}
-        showSuggestions={false}
+
         axisSummaries={axisSummaries}
         allCards={allCards}
       />
@@ -139,8 +129,7 @@ describe('EnginePanel tappable axis rows (E60)', () => {
     const { container } = render(
       <EnginePanel
         analysis={analysis()}
-        onAdd={() => {}}
-        showSuggestions={false}
+
         axisSummaries={axisSummaries}
         allCards={allCards}
       />
@@ -151,12 +140,11 @@ describe('EnginePanel tappable axis rows (E60)', () => {
     expect(document.body.querySelector('[role="dialog"]')).toBeTruthy();
   });
 
-  it('the opened sheet shows Producer and Payoff annotation chips', () => {
+  it('the opened sheet shows Feeds it and Rewards it chips', () => {
     const { container } = render(
       <EnginePanel
         analysis={analysis()}
-        onAdd={() => {}}
-        showSuggestions={false}
+
         axisSummaries={axisSummaries}
         allCards={allCards}
       />
@@ -166,28 +154,7 @@ describe('EnginePanel tappable axis rows (E60)', () => {
     const chips = Array.from(
       document.body.querySelectorAll('.card-group-annotation .verdict-chip')
     ).map((el) => el.textContent);
-    expect(chips).toContain('Producer');
-    expect(chips).toContain('Payoff');
-  });
-});
-
-describe('EnginePanel headline', () => {
-  const axes = [
-    { axis: 'tokens' as const, label: 'Tokens', producers: 10, payoffs: 4 },
-    { axis: 'sacrifice' as const, label: 'Sacrifice', producers: 8, payoffs: 8 },
-  ];
-  const headline = (winCategory?: 'go-wide') =>
-    render(
-      <EnginePanel
-        analysis={analysis({ axes })}
-        onAdd={() => {}}
-        showSuggestions={false}
-        winCategory={winCategory}
-      />
-    ).container.querySelector('.engine-headline')?.textContent;
-
-  it('names the engine the win path runs on', () => {
-    expect(headline()).toMatch(/Sacrifice/);
-    expect(headline('go-wide')).toMatch(/Tokens/);
+    expect(chips).toContain('Feeds it');
+    expect(chips).toContain('Rewards it');
   });
 });

@@ -261,11 +261,6 @@ vi.mock('../components/deck/DeckTokensSheet', () => ({
 vi.mock('../components/deck/use-deck-tokens', () => ({
   useDeckTokens: () => [],
 }));
-vi.mock('../components/deck/PowerHero', () => ({
-  PowerHero: ({ engineLabel }: { engineLabel?: string }) => (
-    <div data-testid="power-hero">{engineLabel ?? 'no engine'}</div>
-  ),
-}));
 vi.mock('../components/deck/CoachFeed', () => ({
   CoachFeed: () => <div />,
 }));
@@ -577,13 +572,13 @@ describe('DeckEditorPage — the format in the hero meta', () => {
     vi.unstubAllGlobals();
   });
 
-  // A phone's Power tab badge sits straight under the header and already says
-  // the bracket, so the phone's one-line meta doesn't repeat it.
-  it('leaves the bracket to the Power tab badge on a phone', () => {
+  // The Power tab label carries no number, so the header says the bracket at
+  // every width.
+  it('states the bracket in the header on a phone, not on the Power tab label', () => {
     atWidth(390);
     const { container } = renderEditor();
-    expect(container.querySelector('.deck-hero-bracket')).toBeNull();
-    expect(screen.getByRole('tab', { name: /Power/ }).textContent).toContain('3');
+    expect(container.querySelector('.deck-hero-bracket')).not.toBeNull();
+    expect(screen.getByRole('tab', { name: 'Power' }).textContent).toBe('Power');
     vi.unstubAllGlobals();
   });
 });
@@ -1141,36 +1136,5 @@ describe('DeckEditorPage — every slot field reaches the deck view', () => {
     const view = screen.getByTestId('deck-display');
     expect(view.dataset.proxySlots).toBe('s1');
     expect(view.dataset.sortIndexes).toBe('7');
-  });
-});
-
-describe("DeckEditorPage: the header names the deck's engine, not its busiest axis", () => {
-  const axis = (label: string, producers: number, payoffs: number) => ({
-    axis: label === 'Tokens' ? 'tokens' : 'sacrifice',
-    label,
-    producers,
-    payoffs,
-  });
-
-  it('skips an axis with no payoffs that outnumbers the real engine', async () => {
-    mockDecks = [
-      {
-        ...mockDeck,
-        synergyAnalysis: {
-          axes: [axis('Tokens', 40, 0), axis('Sacrifice', 10, 8)],
-          warnings: [],
-          suggestions: [],
-        },
-      } as never,
-    ];
-    render(
-      <MemoryRouter initialEntries={['/decks/deck-1']}>
-        <Routes>
-          <Route path="/decks/:id" element={<DeckEditorPage />} />
-        </Routes>
-      </MemoryRouter>
-    );
-    expect((await screen.findByTestId('power-hero')).textContent).toBe('Sacrifice');
-    mockDecks = [mockDeck];
   });
 });

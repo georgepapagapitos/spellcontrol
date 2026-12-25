@@ -23,7 +23,7 @@ import { publicDeckToDeck } from '@/lib/social/public-deck-to-deck';
 import { formatIdentity } from '@/lib/social/display-name';
 import { formatCount } from '@/lib/util/format-count';
 import { renderMarkdownLite } from '@/lib/util/markdown-lite';
-import { buildWinConditionSummary, hasWinContent } from '@/lib/deck-analysis/win-condition-summary';
+import { hasWinContent } from '@/lib/deck-analysis/win-condition-summary';
 import { toClockLibrary } from '@/lib/mana-sim/hand-classify';
 import { formatMoney, unpricedNote } from '@/lib/collection/format-money';
 import { useCurrency } from '@/lib/collection/currency';
@@ -33,14 +33,13 @@ import { useDeckPrices } from '../deck/use-deck-prices';
 import { effectiveBracket } from '../../store/decks';
 import { bracketTextWithEstimate } from '@/lib/deck-analysis/format-bracket-label';
 import { DECK_FORMAT_CONFIGS } from '@/deck-builder/lib/constants/archetypes';
-import { analyzeDeckSynergy, namedEngine } from '@/deck-builder/services/synergy/deckSynergy';
+import { analyzeDeckSynergy } from '@/deck-builder/services/synergy/deckSynergy';
 import { DeckDisplay } from '../deck/DeckDisplay';
 import { type DeckView } from '@/lib/deck-analysis/deck-view';
 import type { DeckDisplayProps } from '../deck/deck-display-types';
 import { DeckCombosPanel } from '../deck/DeckCombosPanel';
 import { useCompleteCombos } from '@/lib/deck-analysis/combo-complete';
 import { EnginePanel } from '../deck/EnginePanel';
-import { PowerHero } from '../deck/PowerHero';
 import { WinConditionPanel } from '../deck/WinConditionPanel';
 import { ForkedFromBadge } from '../deck/ForkedFromBadge';
 import { DeckHero } from '../deck/DeckHero';
@@ -188,7 +187,6 @@ export function SharedDeckSurface({
     for (const c of collectionCards) if (c.oracleId) ids.add(c.oracleId);
     return Array.from(ids);
   }, [collectionCards]);
-  const ownedOracleIdSet = useMemo(() => new Set(ownedOracleIds), [ownedOracleIds]);
 
   // Gated on having a commander, not on auth or ownership: the match endpoint
   // is public (E560), so a signed-out visitor sees combos too. Passing an empty
@@ -227,22 +225,18 @@ export function SharedDeckSurface({
     combosShown
   );
   const oneCardShort = oneAwaySplit.complete;
-  const combosPending = completeCombos.pending.length + oneAwaySplit.pending.length > 0;
   const combosUnchecked = completeCombos.unchecked.length + oneAwaySplit.unchecked.length;
 
-  // One-away combos whose missing piece the visitor already owns. Same
-  // `oneAway`-not-`almostInCollection` reasoning as the deck editor's copy
-  // (see match.ts:112 — the latter is empty for decks carrying oracle ids).
-  const comboOwnedMissingCount = useMemo(
-    () =>
-      oneCardShort.filter((m) => {
-        const id = m.missingOracleIds[0];
-        return id && ownedOracleIdSet.has(id);
-      }).length,
-    [oneCardShort, ownedOracleIdSet]
-  );
-
-  const engine = namedEngine(deck.synergyAnalysis?.axes, deck.winConditions?.primary?.category);
+  // The Combos section shows only when there is one to show (or the check failed).
+  const hasCombos =
+    combosEnabled &&
+    (!!comboData.error ||
+      completeCombos.complete.length +
+        oneCardShort.length +
+        completeCombos.needsCard.length +
+        combosUnchecked +
+        partitionedCombos.mainboardComplete.length >
+        0);
 
   // Bridge the share page's ownership lens into the shape DeckDisplay's rows
   // expect. Absent for a guest → no ownership chip renders anywhere.
@@ -557,35 +551,14 @@ export function SharedDeckSurface({
         saltiestCards={deck.saltiestCards}
         buildReport={deck.buildReport}
         // ── Power tab panels, each read-only by handler omission ────────────
-        powerHeroSlot={
-          hasPowerContent ? (
-            <PowerHero
-              bracket={effectiveBracket(deck) ?? null}
-              bracketOverridden={deck.bracketOverride != null}
-              bracketEstimate={estimatedBracket(deck) ?? null}
-              statedBeforeUpdate={statedBeforeUpdate(deck)}
-              engineLabel={engine?.label}
-              engineProducers={engine?.producers}
-              enginePayoffs={engine?.payoffs}
-              comboInDeck={completeCombos.complete.length}
-              comboOneAway={oneCardShort.length + completeCombos.needsCard.length}
-              comboOwnedMissing={comboOwnedMissingCount}
-              comboUnchecked={combosUnchecked}
-              combosLoading={combosEnabled && (comboData.loading || combosPending)}
-              winConditionSummary={buildWinConditionSummary(deck.winConditions)}
-              bracketOverride={statedBracket(deck)}
-              // No onSetBracketOverride: the target is the owner's call, so the
-              // pillar renders as a read-only statement of where the deck sits.
-            />
-          ) : undefined
-        }
+        winConditions={deck.winConditions}
+        engineAxes={deck.synergyAnalysis?.axes}
+        statedBeforeUpdate={statedBeforeUpdate(deck)}
+        bracketMissesCombos={data.bracketEstimateIsFloor}
         engineSlot={
-          deck.synergyAnalysis &&
-          (deck.synergyAnalysis.warnings.length > 0 || deck.synergyAnalysis.axes.length > 0) ? (
+          deck.synergyAnalysis ? (
             <EnginePanel
               analysis={deck.synergyAnalysis}
-              winCategory={deck.winConditions?.primary?.category}
-              showSuggestions={false}
               axisSummaries={axisSummaries}
               allCards={deckCards}
             />
@@ -601,7 +574,7 @@ export function SharedDeckSurface({
           ) : undefined
         }
         combosSlot={
-          combosEnabled ? (
+          hasCombos ? (
             <DeckCombosPanel
               deckId={deck.id}
               deckOracleIds={deckOracleIds}

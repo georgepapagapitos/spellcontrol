@@ -134,11 +134,11 @@ describe('DeckCombosPanel: counts and one-away read the mainboard', () => {
 
   it('drops a one-away combo whose present piece is only in the sideboard', () => {
     renderWith(withOneAway(), new Set(['o1', 'o2'])); // o3 (Kiki-Jiki) only in the sideboard
-    expect(screen.getByRole('tab', { name: 'One card away, 0 combos' })).toBeTruthy();
+    expect(screen.queryByText(/^One card away/)).toBeNull();
   });
 
   it('keeps a one-away combo whose present pieces are all in the 99', () => {
     renderWith(withOneAway(), new Set(['o1', 'o2', 'o3']));
-    expect(screen.getByRole('tab', { name: 'One card away, 1 combos' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /^One card away, 1/ })).toBeTruthy();
   });
 });

@@ -179,12 +179,8 @@ export function DeckEditorHero({
           {/* Bracket — glanceable on every view (it left the feature strip).
                   The hero is the one place the Deck tab states it, so a stated
                   bracket the Estimate disagrees with carries the Estimate here
-                  ("Bracket 2 · est. 4", § Bracket: the owner's word); the deck
-                  stats under the list no longer repeat either. On a phone the
-                  Power tab's badge, straight under the header, already shows
-                  it, so the one-line meta leaves it out rather than say it
-                  twice on one screen. */}
-          {bracketValue != null && !isPhone && (
+                  ("Bracket 2 · est. 4", § Bracket: the owner's word). */}
+          {bracketValue != null && (
             <span
               className="deck-hero-bracket"
               aria-label={heroBracket?.aria}

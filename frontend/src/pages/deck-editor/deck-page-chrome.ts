@@ -2,13 +2,10 @@ import type { LucideIcon } from 'lucide-react';
 import { ClipboardPaste, Coins, FileText, Library, Package, RefreshCw } from 'lucide-react';
 import type { DeckView } from '@/lib/deck-analysis/deck-view';
 import type { ListAction } from '../../components/deck/DeckToolbar';
-import type { TabBadge } from '@/components/overlays/Tabs';
-import { bracketLabel } from '@/deck-builder/services/deckBuilder/bracketEstimator';
 
 export interface DeckViewTab {
   id: DeckView;
   label: string;
-  badge?: TabBadge | null;
 }
 
 /**
@@ -18,28 +15,16 @@ export interface DeckViewTab {
  * it read as misleading (E2/T19). A commander format still shows them before
  * cards are added, for its early power signals.
  *
- * Coach carries no count badge: a bare number there read as a mystery (it was
- * the in-deck combo count). Power's badge is its already-computed verdict
- * (E223); the checks verdict leads the Deck tab's stat strip instead.
+ * No tab carries a badge: a bare number on Coach read as a mystery (the in-deck
+ * combo count), and a bracket number on Power repeated the header and the
+ * tab's own heading. The checks verdict leads the Deck tab's stat strip.
  */
-export function deckViewTabs(
-  showAnalysisExtras: boolean,
-  bracketValue: number | undefined,
-  bracketText: string | undefined
-): DeckViewTab[] {
-  const powerBadge: TabBadge | null =
-    bracketValue !== undefined && bracketText !== undefined
-      ? {
-          text: bracketText,
-          description: `bracket ${bracketText} of 5, ${bracketLabel(bracketValue)}`,
-          tone: 'neutral',
-        }
-      : null;
+export function deckViewTabs(showAnalysisExtras: boolean): DeckViewTab[] {
   return [
     { id: 'deck', label: 'Deck' },
     ...(showAnalysisExtras
       ? [
-          { id: 'power' as DeckView, label: 'Power', badge: powerBadge },
+          { id: 'power' as DeckView, label: 'Power' },
           { id: 'tune' as DeckView, label: 'Coach' },
         ]
       : []),

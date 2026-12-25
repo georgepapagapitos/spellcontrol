@@ -9,7 +9,8 @@ import { useDecksStore, type Deck } from '../store/decks';
 import type { ScryfallCard } from '@/deck-builder/types';
 import { SelectMenu } from '@/components/overlays/SelectMenu';
 import { type SelectOption } from '@/lib/util/select-option';
-import { BracketVerdictStrip } from '../components/deck/BracketVerdictStrip';
+import { formatBracketLabel } from '@/lib/deck-analysis/format-bracket-label';
+import { KeepTogether } from '@/components/shared/SeparatedList';
 import { MeterBar, StackedBar } from '../components/shared/MeterBar';
 import { Chip } from '../components/shared/Chip';
 import { InfoTip } from '@/components/overlays/InfoTip';
@@ -809,11 +810,17 @@ function CompareBody({
               <h3 className="deck-compare-deck-label">{name}</h3>
               {read.bracket != null ? (
                 <>
-                  <p className="deck-compare-bracket-num">Bracket {read.bracket}</p>
-                  <BracketVerdictStrip
-                    bracket={statedBracket(deck) ?? undefined}
-                    estimate={read.bracket}
-                  />
+                  <p className="deck-compare-bracket-num">
+                    <KeepTogether>
+                      {formatBracketLabel(statedBracket(deck) ?? read.bracket)}
+                    </KeepTogether>
+                  </p>
+                  {statedBracket(deck) != null && statedBracket(deck) !== read.bracket && (
+                    <p className="deck-compare-bracket-note">
+                      Set by its owner. The list plays{' '}
+                      <KeepTogether>{formatBracketLabel(read.bracket)}.</KeepTogether>
+                    </p>
+                  )}
                 </>
               ) : (
                 <p className="deck-compare-empty-hint">
